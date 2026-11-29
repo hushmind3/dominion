@@ -38,7 +38,13 @@ fn key(workspace:&Path,name:&str,args:&Value)->Option<String>{
             // For a new nested file, find the nearest existing ancestor.
             // An unresolved parent is not proof the target is outside the
             // workspace. Never let a nested create race an active writer.
-            let parent=path.parent().unwrap_or(Path::new("/"));
+            // Resolve an existing symlink target itself, not only its
+            // parent; a symlink inside one workspace may point into another.
+            // Both calls must acquire the same writer key in that case.
+            let parent=path.canonicalize().ok()
+                .and_then(|resolved|resolved.parent().map(Path::to_path_buf))
+                .unwrap_or_else(||path.parent().unwrap_or(Path::new("/")).to_path_buf());
+            let parent=parent.as_path();
             let mut ancestor=parent;
             loop{
                 if let Ok(root)=ancestor.canonicalize(){
@@ -60,7 +66,8 @@ fn key(workspace:&Path,name:&str,args:&Value)->Option<String>{
             }
         },
         "browser_control"=>Some("global:browser".to_string()),
-        "github_api"=>Some("global:github-write-potential".to_string()),
+        "github_api"|"github_file_commit"=>
+            Some("global:github-write-potential".to_string()),
         // Delegate tools spawn nested workers: do not retain a lock through
         // child execution, or recursive delegation would deadlock.
         _=>None,
@@ -252,6 +259,23 @@ mod tests{
         let _=std::fs::remove_dir_all(root);
         let _=std::fs::remove_dir_all(external);
     }
+    #[cfg(unix)]
+    #[test]
+    fn file_symlink_targets_use_their_real_workspace_writer_key(){
+        use std::os::unix::fs::symlink;
+        let root=std::env::temp_dir().join(format!("lock-alias-{}",uuid::Uuid::new_v4()));
+        let a=root.join("a");let b=root.join("b");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        std::fs::write(b.join("real.txt"),"value").unwrap();
+        symlink(b.join("real.txt"),a.join("alias.txt")).unwrap();
+        let alias=json!({"path":a.join("alias.txt").to_string_lossy()});
+        assert_eq!(key(&a,"file_write",&alias),
+            key(&b,"workspace_write",&Value::Null));
+        assert_ne!(key(&a,"file_write",&alias),
+            key(&a,"workspace_write",&Value::Null));
+        let _=std::fs::remove_dir_all(root);
+    }
     #[test]
     fn resource_keys_match_workspace_scope_without_crossing_into_browser(){
         let ws=std::path::Path::new("/tmp/dominion");
@@ -261,6 +285,8 @@ mod tests{
             key(ws,"workspace_write",&Value::Null));
         assert_ne!(key(ws,"workspace_write",&Value::Null),
             key(ws,"browser_control",&Value::Null));
+        assert_eq!(key(ws,"github_file_commit",&Value::Null),
+            key(ws,"github_api",&Value::Null));
         assert!(key(ws,"web_search",&Value::Null).is_none());
     }
 }
