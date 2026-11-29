@@ -19,6 +19,7 @@ pub(super) fn router() -> Router<AppState> {
         .route("/api/improvements/:id/:action", post(improvements::decide))
         .route("/api/memory/overview", get(memory::memory_overview))
         .route("/api/memory/source/:id", get(memory::source_message))
+        .route("/api/memory/transitions/:id", get(memory::memory_transitions))
         .route("/api/experience", get(experience::list))
         .route("/api/transfer", get(experience::transfer))
 }
