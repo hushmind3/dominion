@@ -168,6 +168,19 @@ impl Store {
                  sha256 TEXT NOT NULL,
                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
              );
+             CREATE TABLE IF NOT EXISTS memory_transitions(
+                 id TEXT PRIMARY KEY, partition_key TEXT NOT NULL, agent_id TEXT NOT NULL,
+                 memory_key TEXT NOT NULL, from_memory_id TEXT NOT NULL, to_memory_id TEXT NOT NULL,
+                 occurred_at TEXT NOT NULL, transition_kind TEXT NOT NULL,
+                 source_message_ids TEXT NOT NULL, evidence_quote TEXT NOT NULL,
+                 before_snapshot TEXT NOT NULL, after_snapshot TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_memory_transition_key_time
+                 ON memory_transitions(partition_key,agent_id,memory_key,occurred_at);
+             CREATE TRIGGER IF NOT EXISTS memory_transitions_no_update BEFORE UPDATE ON memory_transitions BEGIN
+                 SELECT RAISE(ABORT,'memory transition ledger is append-only'); END;
+             CREATE TRIGGER IF NOT EXISTS memory_transitions_no_delete BEFORE DELETE ON memory_transitions BEGIN
+                 SELECT RAISE(ABORT,'memory transition ledger is append-only'); END;
              -- Append-only RoomEvent facts with room-local sequence. This
              -- is distinct from the global event_log SSE cursor.
              CREATE TABLE IF NOT EXISTS room_events(
@@ -1073,6 +1086,31 @@ impl Store {
         }
         tx.commit().map_err(|error| error.to_string())?;
         Ok(saved)
+    }
+
+    pub fn transition_memory(&self, saved: &Value, previous: &[Value], transitions: &[Value]) -> Result<(), String> {
+        let mut conn=self.conn.lock().map_err(|e|e.to_string())?;
+        let tx=conn.transaction().map_err(|e|e.to_string())?;
+        upsert_tx(&tx,"memory",saved)?;
+        for record in previous { upsert_tx(&tx,"memory",record)?; }
+        for event in transitions {
+            tx.execute("INSERT OR IGNORE INTO memory_transitions
+                (id,partition_key,agent_id,memory_key,from_memory_id,to_memory_id,occurred_at,transition_kind,source_message_ids,evidence_quote,before_snapshot,after_snapshot)
+                VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",params![
+                event["id"].as_str().ok_or("transition id missing")?,event["partitionKey"].as_str().unwrap_or("local"),
+                event["agentId"].as_str().unwrap_or("default"),event["key"].as_str().ok_or("transition key missing")?,
+                event["fromMemoryId"].as_str().ok_or("transition source missing")?,event["toMemoryId"].as_str().ok_or("transition target missing")?,
+                event["occurredAt"].as_str().ok_or("transition time missing")?,event["kind"].as_str().unwrap_or("superseded"),
+                event["sourceMessageIds"].to_string(),event["evidenceQuote"].as_str().unwrap_or(""),event["before"].to_string(),event["after"].to_string()
+            ]).map_err(|e|e.to_string())?;
+        }
+        tx.commit().map_err(|e|e.to_string())
+    }
+
+    pub fn memory_transitions(&self, partition: &str, agent: &str, key: &str) -> Vec<Value> {
+        let Ok(conn)=self.conn.lock() else{return Vec::new()};
+        let Ok(mut stmt)=conn.prepare("SELECT id,from_memory_id,to_memory_id,occurred_at,transition_kind,source_message_ids,evidence_quote,before_snapshot,after_snapshot FROM memory_transitions WHERE partition_key=?1 AND agent_id=?2 AND memory_key=?3 ORDER BY occurred_at,id") else{return Vec::new()};
+        stmt.query_map(params![partition,agent,key],|r|{let sources:String=r.get(5)?;let before:String=r.get(7)?;let after:String=r.get(8)?;Ok(json!({"id":r.get::<_,String>(0)?,"fromMemoryId":r.get::<_,String>(1)?,"toMemoryId":r.get::<_,String>(2)?,"occurredAt":r.get::<_,String>(3)?,"kind":r.get::<_,String>(4)?,"sourceMessageIds":serde_json::from_str::<Value>(&sources).unwrap_or(json!([])),"evidenceQuote":r.get::<_,String>(6)?,"before":serde_json::from_str::<Value>(&before).unwrap_or(Value::Null),"after":serde_json::from_str::<Value>(&after).unwrap_or(Value::Null)}))}).map(|rows|rows.filter_map(Result::ok).collect()).unwrap_or_default()
     }
 
     /// Read/modify one durable aggregate and optional new records under the
