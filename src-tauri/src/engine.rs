@@ -55,9 +55,16 @@ impl EngineConnection {
             .build()
             .map_err(|e| e.to_string())?;
         let standalone = std::env::var("DOMINION_DESKTOP_STANDALONE").ok().as_deref() == Some("1");
-        if !standalone && health(&client, "http://127.0.0.1:4317", None) {
+        // Borrow only this branch's engine; never attach to a different checkout.
+        let default_port = std::env::var("DOMINION_PORT")
+            .ok()
+            .and_then(|value| value.parse::<u16>().ok())
+            .filter(|port| *port >= 1024)
+            .unwrap_or(4323);
+        let default_origin = format!("http://127.0.0.1:{default_port}");
+        if !standalone && health(&client, &default_origin, None) {
             return Ok(Self {
-                origin: "http://127.0.0.1:4317".into(),
+                origin: default_origin,
                 child: None,
             });
         }
