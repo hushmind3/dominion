@@ -1,5 +1,5 @@
 //! OpenAI-compatible provider resolution, native thinking controls and HTTP streaming.
-use super::{protocol::SseBuffer, Completion, ProviderRef, ToolCall, TurnRequest, MAX_TOOL_CALLS};
+use super::{protocol::SseBuffer, protocol, codex_ws, continuity, room_context, Completion, ProviderRef, ToolCall, TurnRequest, MAX_TOOL_CALLS};
 use crate::state::AppState;
 use futures_util::StreamExt;
 use serde_json::{json, Value};

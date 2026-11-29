@@ -6,6 +6,7 @@ use std::time::{Duration,Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use super::response::error;
+use super::cli_oauth;
 use crate::features::providers::connections::{self, ConnectionDraft, ConnectionError, public_provider};
 #[cfg(test)]
 use crate::features::providers::connections::normalize_endpoint as official_opencode_go_url;
