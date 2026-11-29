@@ -1,0 +1,66 @@
+/* DOMINION visual contract — the CSS-first source of truth for React UI.
+ * Component classes consume these semantic Tailwind CSS 4 theme variables.
+ * Vendor CSS is isolated at its integration boundary.
+ */
+@theme {
+  --font-sans: "Pretendard Variable", Pretendard, Inter, SUIT, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+
+  /* Primary action colors meet 4.5:1 with white body-sized button labels. */
+  --color-brand: #B75B3A;
+  --color-brand-hover: #A94E30;
+  --color-brand-deep: #9D5039;
+  --color-brand-warm: #A4583E;
+  --color-brand-subtle: #F7E8E1;
+  --color-brand-wash: #F1DCCF;
+
+  --color-canvas: #F6F3EC;
+  --color-surface: #FFFDF9;
+  --color-surface-raised: #FFFFFF;
+  --color-surface-soft: #FAF7F1;
+  --color-surface-warm: #F3EEE5;
+  --color-surface-hover: #F7F2EA;
+  --color-surface-muted: #FCFAF6;
+  --color-surface-active: #F7F1E6;
+  --color-surface-cool: #F0F2F5;
+
+  --color-ink: #24211D;
+  --color-ink-deep: #292622;
+  --color-ink-soft: #3A342D;
+  --color-ink-muted: #5C544A;
+  --color-ink-warm: #4A443C;
+  --color-ink-stone: #514940;
+  --color-muted: #7C7469;
+  --color-muted-strong: #6F675D;
+  --color-muted-medium: #8A8176;
+  --color-muted-faint: #9C9388;
+  --color-muted-placeholder: #746B5F;
+  --color-caption: #81766A;
+
+  --color-divider: #E7E0D5;
+  --color-divider-strong: #E1D9CC;
+  --color-divider-soft: #EFE9DF;
+  --color-divider-warm: #E0D8CC;
+  --color-divider-quiet: #EEE8DE;
+
+  --color-feature-positive: #4F6F52;
+  --color-feature-positive-surface: #F4FAF3;
+  --color-feature-positive-border: #CFE0CF;
+  --color-feature-info: #5979E8;
+  --color-feature-violet: #6B4FA0;
+  --color-feature-violet-surface: #E9E1F5;
+  --color-feature-teal: #15AAA1;
+  --color-feature-amber: #F2934E;
+  --color-feature-rose: #E86E86;
+  --color-feature-sky: #6D8B9F;
+  --color-feature-gold: #AA8B63;
+  --color-status-success: #17804B;
+  --color-status-danger: #BE3B30;
+  --color-status-warning: #B77C14;
+  --color-status-warning-surface: #FFF3E8;
+  --color-status-danger-surface: #FBF1EC;
+
+  --radius-panel: 1rem;
+  --radius-control: .65rem;
+  --shadow-panel: 0 1px 2px rgb(36 33 29 / .04), 0 10px 30px rgb(36 33 29 / .04);
+  --shadow-action: 0 4px 12px rgb(183 91 58 / .16);
+}
