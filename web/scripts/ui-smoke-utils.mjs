@@ -61,7 +61,7 @@ function fixture() {
   }
   if(p==='/api/sdk/runs'&&method==='POST'){
    db.sdkWrites.push({method,path:p,body})
-   const run={id:'mock-native-'+(db.sdkRuns.length+1),instruction:body.instruction,status:'awaiting_approval',checkpoint:{rounds:1,toolCalls:0,pendingCall:{id:'sdk-call-'+(db.sdkRuns.length+1),name:'workspace_write',arguments:{path:'fixture-output.txt'}}}}
+   const run={id:'mock-native-'+(db.sdkRuns.length+1),instruction:body.instruction,algorithmId:body.algorithmId,status:'awaiting_approval',checkpoint:{rounds:1,toolCalls:0,pendingCall:{id:'sdk-call-'+(db.sdkRuns.length+1),name:'workspace_write',arguments:{path:'fixture-output.txt'}}}}
    db.sdkRuns.push(run)
    return ok(route,run,202)
   }

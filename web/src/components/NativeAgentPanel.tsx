@@ -7,7 +7,7 @@ import {RunEventTimeline} from './RunEventTimeline'
 
 type SdkState = {state: string; detail?: {call_id?: string; tool?: string}}
 type SdkRun = {
- id: string; status: string; instruction: string; answer?: string; error?: string; createdAt?:string; model?:string; sessionId?:string; runRef?:{executionId:string}; readOnly?:boolean; failureClass?:string|null;
+ id: string; status: string; instruction: string; answer?: string; error?: string; createdAt?:string; model?:string; sessionId?:string; runRef?:{executionId:string}; readOnly?:boolean; failureClass?:string|null; algorithmId?:string; algorithmRevision?:string|null;
  checkpoint?: {
   state?: SdkState; rounds?: number; toolCalls?: number; answer?: string; executionId?:string;
   usage?: {prompt_tokens?:number|null; completion_tokens?:number|null; cached_prompt_tokens?:number|null; estimated?:boolean};
@@ -33,6 +33,8 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
  const [instruction,setInstruction]=useState('')
  const [providerId,setProviderId]=useState('')
  const [verification,setVerification]=useState('')
+ const [algorithmId,setAlgorithmId]=useState('standard-v1')
+ const [roundLimit,setRoundLimit]=useState('')
  const [observation,setObservation]=useState('')
  const [run,setRun]=useState<SdkRun|null>(null)
  const [history,setHistory]=useState<SdkRun[]>([])
@@ -111,6 +113,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
   try{
    const created=await post<SdkRun>('/api/sdk/runs',{
     instruction:instruction.trim(),providerId:providerId||undefined,
+    algorithmId,...(roundLimit?{maxRounds:Math.min(80,Math.max(1,Number(roundLimit)||1))}:{}),
     verifyCommand:verification.trim()||undefined
    })
    if(selection===selectionGeneration.current){showRun(created);setHistoryOpen(false);setNotice('')}
@@ -219,6 +222,17 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
     </button>
    </div>
    <details className="text-[11px] text-muted">
+    <summary className="cursor-pointer select-none">{en?'Advanced: execution algorithm and limits':'고급 설정: 실행 알고리즘과 한도'}</summary>
+    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+     <label className="flex flex-col gap-1" htmlFor="sdk-algorithm">{en?'Execution algorithm':'실행 알고리즘'}
+      <select id="sdk-algorithm" value={algorithmId} onChange={e=>setAlgorithmId(e.target.value)} className="min-h-10 rounded-lg border border-divider bg-surface px-3 text-sm"><option value="standard-v1">Standard v1</option><option value="focused-v1">Focused v1</option></select>
+     </label>
+     <label className="flex flex-col gap-1" htmlFor="sdk-round-limit">{en?'Max model rounds (1–80, optional)':'최대 모델 판단 횟수 (1~80, 선택)'}
+      <input id="sdk-round-limit" type="number" min={1} max={80} step={1} value={roundLimit} onChange={e=>setRoundLimit(e.target.value)} placeholder={en?'Backend default':'백엔드 기본값'} className="min-h-10 rounded-lg border border-divider bg-surface px-3 text-sm"/>
+     </label>
+    </div>
+   </details>
+   <details className="text-[11px] text-muted">
     <summary className="cursor-pointer select-none">{en?'Optional: verify the result with a command':'선택 사항: 명령어로 결과 검증'}</summary>
     <label className="mt-2 block" htmlFor="sdk-verify">
      {en?'Verification command (runs after the agent finishes)':'검증 명령어 (작업 결과를 확인할 때 실행)'}
@@ -231,7 +245,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
    {run&&<div className="rounded-xl border border-divider bg-surface p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
      <strong className="text-[12px]">{en?stateNames[status]?.[1]||status:stateNames[status]?.[0]||status}</strong>
-     <span className="text-[11px] text-muted">{run.checkpoint?.rounds??0} {en?'rounds':'회 판단'} · {run.checkpoint?.toolCalls??0} {en?'actions':'회 도구 실행'}</span>
+     <span className="text-[11px] text-muted">{run.checkpoint?.rounds??0} {en?'rounds':'회 판단'} · {run.checkpoint?.toolCalls??0} {en?'actions':'회 도구 실행'}{run.algorithmId?' · '+run.algorithmId:''}</span>
     {run.checkpoint?.usage&&<p className="mt-2 text-[11px] text-muted">
      {run.checkpoint.usage.estimated?(en?'Estimated tokens':'추정 토큰'):(en?'Token usage':'토큰 사용량')}: {fmtTokens(run.checkpoint.usage.prompt_tokens)} {en?'input':'입력'} · {fmtTokens(run.checkpoint.usage.completion_tokens)} {en?'output':'출력'} · {fmtTokens(run.checkpoint.usage.cached_prompt_tokens)} {en?'cached input':'캐시 입력'}
     </p>}
