@@ -71,3 +71,17 @@ test('MLX repair clears only the previous missing-engine warning after verified 
  assert.match(engine,/guard\.status = "idle"\.into\(\)/)
  assert.match(engine,/guard\.error\.clear\(\)/)
 })
+
+test('model workspace tabs survive refresh and history while local installer stays explicit',async()=>{
+ const {modelHubTabHref}=await import('../src/utils/modelHubRoute.ts')
+ for(const tab of ['providers','cloud','connect','free','catalog','local','huggingface','oauth']){
+  const href=modelHubTabHref(tab)
+  assert.equal(modelHubLanding(href).tab,tab)
+ }
+ assert.deepEqual(modelHubLanding('#/models?tab=local&view=import'),{tab:'local',localView:'import'})
+ assert.deepEqual(modelHubLanding('#/models?tab=local&view=search'),{tab:'local',localView:'search'})
+ assert.deepEqual(modelHubLanding('#/models?tab=invalid&view=import'),{tab:'providers',localView:'installed'})
+ const hook=source('../src/hooks/useModelHub.ts')
+ assert.match(hook,/window\.history\.pushState/)
+ assert.match(hook,/addEventListener\('popstate',sync\)/)
+})

@@ -1,10 +1,10 @@
-import { useEffect,useMemo,useRef,useState } from 'react'
+import { useCallback,useEffect,useMemo,useRef,useState } from 'react'
 import { Provider,del,get,post } from '../api'
 import { type CliAuthStatus } from '../components/CliAuthProgress'
 import { refresh,useRemote } from '../components/UI'
 import { useProviderModels } from '../hooks/useProviderModels'
 import { t,useLocale } from '../i18n'
-import { modelHubLanding } from '../utils/modelHubRoute'
+import { modelHubLanding,modelHubTabHref } from '../utils/modelHubRoute'
 
 import { opencodeGoPreset,providerPresets,type CatalogProvider,type CatalogResponse,type CliCredential,type FreeCatalog,type PresetCategory,type ProviderPreset,type Tab } from '../features/models/catalog'
 
@@ -20,8 +20,26 @@ export function useModelHub(){
  const providerList=useRef<HTMLDetailsElement>(null)
  const [modal,setModal]=useState(false),[presetMode,setPresetMode]=useState(false)
  const [edit,setEdit]=useState<Provider|null>(null)
- const [tab,setTab]=useState<Tab>(()=>modelHubLanding(window.location.hash).tab),[category,setCategory]=useState<'all'|PresetCategory>('all'),[query,setQuery]=useState('')
- const [localExplorerView]=useState(()=>modelHubLanding(window.location.hash).localView)
+ const [tab,setTabState]=useState<Tab>(()=>modelHubLanding(window.location.hash).tab),[category,setCategory]=useState<'all'|PresetCategory>('all'),[query,setQuery]=useState('')
+ const setTab=useCallback((next:Tab)=>{
+  setTabState(next)
+  if(!window.location.hash.startsWith('#/models'))return
+  const href=modelHubTabHref(next)
+  if(window.location.hash!==href)window.history.pushState(null,'',href)
+ },[])
+ useEffect(()=>{
+  const sync=()=>setTabState(modelHubLanding(window.location.hash).tab)
+  window.addEventListener('hashchange',sync)
+  window.addEventListener('popstate',sync)
+  return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync)}
+ },[])
+ const [localExplorerView,setLocalExplorerView]=useState(()=>modelHubLanding(window.location.hash).localView)
+ useEffect(()=>{
+  const sync=()=>setLocalExplorerView(modelHubLanding(window.location.hash).localView)
+  window.addEventListener('hashchange',sync)
+  window.addEventListener('popstate',sync)
+  return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync)}
+ },[])
  const [catalogSort,setCatalogSort]=useState<'name'|'models'>('name'),[catalogLimit,setCatalogLimit]=useState(60)
  const [browseProviderId,setBrowseProviderId]=useState('')
  const catalog=useRemote<CatalogResponse>(tab==='catalog'?'/api/providers/catalog':null,{providers:[]})

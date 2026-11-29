@@ -34,7 +34,7 @@ export function ModelHub(){
 
   <ModelAccountsPanel hub={hub}/>
 
-  {tab==='local'&&<div className="mb-4"><ModelExplorer initialView={localExplorerView}/></div>}
+  {tab==='local'&&<div className="mb-4"><ModelExplorer initialView={localExplorerView} key={localExplorerView}/></div>}
   {(tab==='providers'||tab==='local')&&<section className="rounded-2xl border border-divider bg-surface p-4 shadow-[0_1px_2px_rgba(36,33,29,.04)]">
    <details open={tab==='providers'}>
     <summary className="cursor-pointer text-[12px] font-semibold text-ink-strong">{tab==='local'?'외부 로컬 서버 연결 (고급) · Ollama / LM Studio 등': 'API 연결 추가·관리'}</summary>
