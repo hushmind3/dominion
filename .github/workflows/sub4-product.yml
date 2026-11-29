@@ -39,7 +39,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --workspace --lib
-      - run: cargo test --locked --bin dominion-rust
+      - run: cargo test --locked --bin dominion
       - run: cargo test --locked --test e2e
   desktop-browser:
     if: github.ref == 'refs/heads/branch4'
@@ -54,6 +54,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: npm ci --prefix web --no-audit --no-fund
       - run: npm run build --prefix web
-      - run: cargo build --locked --bin dominion-rust
+      - run: cargo build --locked --bin dominion
       - run: cd web && npx playwright install chromium
       - run: node --test web/browser-tests/product.test.mjs

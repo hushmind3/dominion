@@ -514,6 +514,7 @@ test('home resumes persisted chats and distinguishes unavailable data from empty
 
 test('2026 provider presets do not mislabel paid or trial-only APIs as renewable free',()=>{
  const models=source('src/pages/Models.tsx')
+ const presetGrid=source('src/features/models/ProviderPresetGrid.tsx')
  const ko=source('src/i18n/ko.ts')
  const en=source('src/i18n/en.ts')
  assert.match(models,/\{name:'Chutes',baseUrl:'https:\/\/llm\.chutes\.ai\/v1',kind:'openai',local:false,category:'cloud'\}/)
@@ -526,7 +527,8 @@ test('2026 provider presets do not mislabel paid or trial-only APIs as renewable
  assert.match(models,/if\(p\.name==='Nebius'&&url==='https:\/\/api\.studio\.nebius\.ai\/v1'\)/)
  assert.match(models,/setBaseUrl\(p\?\(updatedProviderEndpoint\(p\)\|\|p\.baseUrl\):''\)/)
  assert.match(models,/const migratingHyperbolic=Boolean\(edit&&edit\.name==='Hyperbolic'/)
- assert.match(models,/t\('models\.endpointOutdated'\)/)
+ assert.match(models,/endpointOutdatedText=\{t\('models\.endpointOutdated'\)\}/)
+ assert.match(presetGrid,/endpointOutdated\?\.\(existing\)/)
  assert.match(models,/t\('models\.endpointMigrated'\)/)
  assert.match(ko,/'models\.endpointNewKey': 'Hyperbolic/)
  assert.match(en,/'models\.endpointNewKey': 'Hyperbolic/)

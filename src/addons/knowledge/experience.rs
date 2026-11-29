@@ -4,9 +4,46 @@
 use crate::engine::memory::{self, MemoryScope};
 use crate::state::AppState;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::{collections::{HashMap, BTreeMap}, sync::{Mutex, OnceLock}};
 
-use dominion_algorithms::experience_rank::{normalize,tokens,signature,balanced_rerank};
+use dominion_algorithms::experience_rank::{normalize,tokens,signature};
+
+
+fn adaptive_cache() -> &'static Mutex<HashMap<String, Vec<String>>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Vec<String>>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn adaptive_key(state: &AppState, scope: &MemoryScope, query: &str, execution_id: Option<&str>) -> String {
+    memory::stable_id(&[&state.config.data_dir.to_string_lossy(), &scope.partition_key, scope.agent_id.as_deref().unwrap_or(""), query, execution_id.unwrap_or("")])
+}
+
+/// Precompute local semantic ranking before the synchronous prompt compiler
+/// freezes the selected case ids into its evidence manifest.
+pub async fn prime_retrieval(state: &AppState, scope: &MemoryScope, query: &str, execution_id: Option<&str>) {
+    let candidates = state.store.all("experience").into_iter()
+        .filter(|record| record["status"] == "active" && visible(record, scope))
+        .take(256).collect::<Vec<_>>();
+    if candidates.is_empty() { return; }
+    let documents = candidates.iter().map(|record| format!("{}\n{}\n{}",
+        record["request"].as_str().unwrap_or(""), record["lesson"].as_str().unwrap_or(""),
+        record["signature"].as_str().unwrap_or(""))).collect::<Vec<_>>();
+    let (scores, _) = crate::engine::chat::hybrid_retrieval::scores(query, &documents).await;
+    if scores.len() != candidates.len() || scores.iter().all(|score| *score <= 0.0) { return; }
+    let failure_weight=crate::engine::algorithms::choose_for_agent(
+        state,"memory.retrieval",scope.agent_id.as_deref(),execution_id,
+    ).and_then(|algorithm|algorithm["parameters"]["failureWeight"].as_f64()).unwrap_or(1.12).clamp(1.0,2.0);
+    let mut ranked = candidates.into_iter().zip(scores).map(|(record, score)| {
+        let outcome_weight = if record["outcome"] == "failure" { failure_weight } else { 1.0 };
+        (score * outcome_weight, record["id"].as_str().unwrap_or("").to_string())
+    }).filter(|(_, id)| !id.is_empty()).collect::<Vec<_>>();
+    ranked.sort_by(|a,b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    let ids = ranked.into_iter().filter(|(score,_)| *score > 0.0)
+        .take(32).map(|(_,id)|id).collect();
+    let mut cache=adaptive_cache().lock().unwrap();
+    if cache.len()>4096 { cache.clear(); }
+    cache.insert(adaptive_key(state,scope,query,execution_id),ids);
+}
 
 pub(crate) fn visible(record: &Value, scope: &MemoryScope) -> bool {
     if record["scope"].as_str() == Some("global") {
@@ -271,54 +308,35 @@ pub fn retrieve_with_execution(
     limit: usize,
     execution_id: Option<&str>,
 ) -> Vec<Value> {
-    let retrieval = crate::engine::algorithms::choose_for_agent(
-        state,
-        "memory.retrieval",
-        scope.agent_id.as_deref(),
-        execution_id,
-    );
-    let failure_boost = retrieval
-        .as_ref()
-        .and_then(|algorithm| algorithm["parameters"]["failureBoost"].as_f64())
-        .unwrap_or(2.0);
-    let query_tokens = tokens(query);
-    if query_tokens.is_empty() {
-        return Vec::new();
-    }
-    let kernel = retrieval.as_ref()
-        .and_then(|algorithm| algorithm["implementation"].as_str())
-        .unwrap_or("lexical");
     let candidates = state.store.all("experience").into_iter()
         .filter(|record| record["status"].as_str() == Some("active") && visible(record, scope))
         .collect::<Vec<_>>();
-    let mut scored = if kernel == "balanced" {
-        balanced_rerank(query, &candidates, failure_boost)
+    let key=adaptive_key(state,scope,query,execution_id);
+    let primed=adaptive_cache().lock().unwrap().remove(&key);
+    let mut scored = if let Some(ids)=primed {
+        let by_id=candidates.into_iter().map(|record|(record["id"].as_str().unwrap_or("").to_string(),record)).collect::<BTreeMap<_,_>>();
+        ids.into_iter().enumerate().filter_map(|(rank,id)| by_id.get(&id).cloned().map(|record|(((1.0 / (rank as f64 + 1.0))),record))).collect::<Vec<_>>()
     } else {
-        let mut legacy = Vec::new();
+        let query_tokens=tokens(query);
+        if query_tokens.is_empty() { return Vec::new(); }
+        let mut lexical=Vec::new();
         for record in candidates {
-            let haystack = format!(
-                "{} {} {}",
-                record["signature"].as_str().unwrap_or(""),
-                record["request"].as_str().unwrap_or(""),
-                record["lesson"].as_str().unwrap_or("")
-            ).to_lowercase();
-            let overlap = query_tokens.iter()
-                .filter(|token| haystack.contains(token.as_str())).count();
-            if overlap == 0 {
-                continue;
-            }
-            let boost = if record["outcome"] == "failure" { failure_boost } else { 1.0 };
-            let occurrences = record["occurrences"].as_u64().unwrap_or(1) as f64;
-            legacy.push((overlap as f64 * 3.0 + boost + occurrences * 0.1, record));
+            let haystack=format!("{} {} {}",record["signature"].as_str().unwrap_or(""),
+                record["request"].as_str().unwrap_or(""),record["lesson"].as_str().unwrap_or("")).to_lowercase();
+            let overlap=query_tokens.iter().filter(|token|haystack.contains(token.as_str())).count() as f64;
+            let query_compact=normalize(query);
+            let document_compact=normalize(&haystack);
+            let phrase=if query_compact.chars().count()>=3 && document_compact.contains(&query_compact) { 3.0 } else { 0.0 };
+            let query_grams=query_compact.chars().collect::<Vec<_>>().windows(3).map(|gram|gram.iter().collect::<String>()).collect::<std::collections::BTreeSet<_>>();
+            let document_grams=document_compact.chars().collect::<Vec<_>>().windows(3).map(|gram|gram.iter().collect::<String>()).collect::<std::collections::BTreeSet<_>>();
+            let fuzzy=if query_grams.is_empty(){0.0}else{query_grams.intersection(&document_grams).count() as f64/query_grams.len() as f64};
+            let score=overlap+phrase+fuzzy;
+            if score>0.0 { lexical.push((score,record)); }
         }
-        legacy
+        lexical
     };
-    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-    let selected = scored
-        .into_iter()
-        .take(limit.clamp(1, 8))
-        .map(|(_, record)| record)
-        .collect::<Vec<_>>();
+    scored.sort_by(|a,b| b.0.total_cmp(&a.0));
+    let selected=scored.into_iter().take(limit.clamp(1,8)).map(|(_,record)|record).collect::<Vec<_>>();
     for record in &selected {
         if let Some(mut stored) = state.store.get("experience", record["id"].as_str().unwrap_or("")) {
             stored["uses"] = json!(stored["uses"].as_u64().unwrap_or(0) + 1);
@@ -1340,47 +1358,25 @@ mod hybrid_retrieval_tests {
     use crate::{config::Config, db::Store, vault::Vault};
 
     #[test]
-    fn balanced_kernel_finds_korean_spacing_variants_without_an_llm() {
-        let dir = std::env::temp_dir()
-            .join(format!("dominion-hybrid-{}", uuid::Uuid::new_v4()));
+    fn korean_spacing_fallback_matches_compact_terms_without_rrf_or_remote_calls() {
+        let dir = std::env::temp_dir().join(format!("dominion-hybrid-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let config = Config {port:0, data_dir:dir.clone(),
-            web_dir:dir.join("web"), workspace:dir.clone()};
+        let config = Config {port:0, data_dir:dir.clone(), web_dir:dir.join("web"), workspace:dir.clone()};
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         let state = AppState::new(config, store, vault);
         state.store.put("session", &json!({"id":"hybrid-session","agentId":"agent-a"}));
         let scope = MemoryScope::for_session(&state.store, "hybrid-session", Some("agent-a"));
-        state.store.put("experience", &json!({
-            "id":"hybrid-1","status":"active","scope":"agent",
-            "partitionKey":scope.partition_key,"agentId":"agent-a",
-            "request":"데이터 베이스 백업", "signature":"데이터 베이스 백업",
-            "lesson":"백업 파일을 검증한다","outcome":"success","occurrences":1
-        }));
-        state.store.put("experience", &json!({
-            "id":"hybrid-2","status":"active","scope":"agent",
-            "partitionKey":scope.partition_key,"agentId":"agent-a",
-            "request":"비디오 렌더링", "signature":"비디오 렌더링",
-            "lesson":"프레임 레이트 확인","outcome":"failure","occurrences":5
-        }));
-        let lexical = retrieve(&state, &scope, "데이터베이스", 5);
-        assert!(lexical.is_empty(), "lexical must not pretend to be semantic");
-        crate::engine::algorithms::seed(&state);
-        for mut item in state.store.all("algorithm") {
-            if item["kind"] == "memory.retrieval" {
-                item["status"] = json!("disabled");
-                state.store.put("algorithm", &item);
-            }
-        }
-        state.store.put("algorithm", &json!({
-            "id":"balanced-test","kind":"memory.retrieval",
-            "status":"active","revision":"balanced-test",
-            "implementation":"balanced","parameters":{"failureBoost":2.0}
-        }));
-        let matches = retrieve(&state, &scope, "데이터베이스", 5);
-        assert_eq!(matches.len(), 1, "{matches:?}");
-        assert_eq!(matches[0]["id"], "hybrid-1");
-        let _ = std::fs::remove_dir_all(dir);
+        state.store.put("experience", &json!({"id":"hybrid-1","status":"active","scope":"agent",
+            "partitionKey":scope.partition_key,"agentId":"agent-a","request":"데이터 베이스 백업",
+            "signature":"데이터 베이스 백업","lesson":"백업 파일을 검증한다","outcome":"success"}));
+        state.store.put("experience", &json!({"id":"hybrid-2","status":"active","scope":"agent",
+            "partitionKey":scope.partition_key,"agentId":"agent-a","request":"비디오 렌더링",
+            "signature":"비디오 렌더링","lesson":"프레임 레이트 확인","outcome":"failure"}));
+        let matches=retrieve(&state,&scope,"데이터베이스",5);
+        assert_eq!(matches.len(),1,"{matches:?}");
+        assert_eq!(matches[0]["id"],"hybrid-1");
+        let _=std::fs::remove_dir_all(dir);
     }
 }
 

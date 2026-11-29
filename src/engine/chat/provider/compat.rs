@@ -84,7 +84,7 @@ pub(super) async fn stream_completion_once_body(
     let started = std::time::Instant::now();
     let compatible = provider.tool_mode == "compat";
     let manual = if compatible && !tools.is_empty() {
-        Some(super::super::protocol::tool_manual(state,tools, &request.input).await)
+        Some(super::super::protocol::tool_manual(state, tools, &request.input).await)
     } else {
         None
     };

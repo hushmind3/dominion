@@ -39,9 +39,9 @@ jobs:
       - name: Public Rust SDK and HTTP contracts
         run: cargo test --locked -p dominion-sdk
       - name: Verify the product actually compiles with the embedded SDK
-        run: cargo check --locked --bin dominion-rust
+        run: cargo check --locked --bin dominion
       - name: Backend SDK status and recovery contracts
-        run: cargo test --locked --bin dominion-rust api::sdk::view_tests
+        run: cargo test --locked --bin dominion api::sdk::view_tests
       - name: External Rust client against the real product and scripted model
         run: cargo test --locked --test e2e external_rust_sdk_runs_real_product_with_approval_and_retry -- --nocapture
       - name: Scoped application credential and quota isolation

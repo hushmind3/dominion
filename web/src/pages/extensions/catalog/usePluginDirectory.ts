@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {get} from '../../../api'
 import {useRemote} from '../../../components/UI'
 export type Category={slug:string;label:string;description:string;icon:string}
-export type Connection={id?:string;name?:string;description?:string;packageName?:string;url?:string;transport?:'http'|'stdio';command?:string;args?:string[];enabled?:boolean}
+export type Connection={id?:string;name?:string;description?:string;packageName?:string;packageVersion?:string;url?:string;transport?:'http'|'stdio';command?:string;args?:string[];enabled?:boolean}
 export type HostPlugin={id:string;name:string;description?:string;installed:boolean;enabled:boolean;state?:string;packageName?:string;clawhubPackage?:string;categories?:string[];version?:string;removable?:boolean;hasIcon?:boolean}
 export type Plugin={name:string;displayName?:string;summary?:string;categories?:string[];ownerHandle?:string;ownerOfficial?:boolean;icon?:string|null;ownerImage?:string;latestVersion?:string;family?:string;runtimeId?:string;featured?:boolean;featuredRank?:number;trending?:boolean;trendingRank?:number;stats?:{downloads?:number};connection?:Connection;installed?:boolean;enabled?:boolean;host?:HostPlugin;appId?:string;nativeKind?:string;nativeTools?:{name:string;description:string}[]}
 type Page={items:Plugin[];nextCursor?:string|null}

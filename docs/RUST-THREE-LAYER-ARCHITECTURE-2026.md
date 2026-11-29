@@ -30,7 +30,7 @@ External apps (separate repositories/processes)       MCP servers
 | `dominion-sdk` | Public native embedding and HTTP client; product chat calls the same SDK execution entry |
 | `dominion-extensions` | Versioned external application manifest and lifecycle validation; no model, database or runtime dependencies |
 | `dominion-core` | Compatibility re-export facade only; original public paths preserve type identity |
-| `dominion-rust` | Product Host, SQLite, actual provider/OS/approval adapters, UI/API and persisted extension registry |
+| `dominion` | Product Host, SQLite, actual provider/OS/approval adapters, UI/API and persisted extension registry |
 
 Dependencies point from algorithms to harness and core contracts, never the
 other way. The product Host implements the shared ports. External SDK apps do

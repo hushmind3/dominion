@@ -37,7 +37,7 @@ export function HarnessPromptsPanel(){
  }
  const save=async(reset=false)=>{
   if(!current||busy||conflict)return
-  if(reset&&(!current.customized||!window.confirm('서브2 기본 지침으로 복원하시겠습니까?')))return
+  if(reset&&(!current.customized||!window.confirm('기본 지침으로 복원하시겠습니까?')))return
   if(!reset&&(!dirty||missing.length>0||draft.length>12000))return
   setBusy(true);setError('');setNotice('')
   try{
@@ -46,7 +46,7 @@ export function HarnessPromptsPanel(){
    const saved=response.items.find(item=>item.id===selected)
    if(saved)adopt(saved)
    else if(response.items.length)adopt(response.items.find(item=>item.id==='chat.lightweight')||response.items[0])
-   setNotice(reset?'서브2 기본값을 복원했습니다.':'저장했습니다. 다음 모델 호출부터 반영됩니다.')
+   setNotice(reset?'기본 지침으로 복원했습니다.':'저장했습니다. 다음 모델 호출부터 반영됩니다.')
   }catch(e){
    setError((e as Error).message)
    if(e instanceof ApiError&&e.status===409){setConflict(true);await reload()}
@@ -55,10 +55,10 @@ export function HarnessPromptsPanel(){
  const discard=()=>{if(current)adopt(current)}
  const rebase=()=>{if(current){setBaseline(current.text);setBaseRevision(current.revision);setConflict(false);setError('')}}
  const copy=async()=>{try{await navigator.clipboard.writeText(draft);setNotice('수정 중인 내용을 복사했습니다.')}catch(e){setError((e as Error).message)}}
- if(loading)return <Panel className="p-6 text-sm text-[#81786D]">서브2 지침을 불러오는 중입니다.</Panel>
+ if(loading)return <Panel className="p-6 text-sm text-[#81786D]">실행 지침을 불러오는 중입니다.</Panel>
  return <div className="space-y-4">
   <div className="flex flex-wrap items-start justify-between gap-3">
-   <div><h2 className="text-lg font-bold">서브2 하네스 실행 지침</h2>
+   <div><h2 className="text-lg font-bold">하네스 실행 지침</h2>
     <p className="mt-1 max-w-2xl text-[12px] leading-6 text-[#81786D]">하네스의 실제 모델 지침을 단계별로 수정합니다. 중복 기본 지침은 통합했으며 이전에 수정한 문구는 보존합니다. 도구 권한과 실행 승인·검증 판정은 Rust에서 그대로 관리합니다.</p></div>
    <Button variant="secondary" disabled={busy} onClick={()=>void reload()}>새로고침</Button>
   </div>

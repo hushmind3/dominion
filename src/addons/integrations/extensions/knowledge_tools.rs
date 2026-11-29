@@ -13,7 +13,7 @@ fn scope(ctx:&ToolContext<'_>)->memory::MemoryScope {
     memory::MemoryScope::for_session(ctx.store,ctx.session_id,ctx.agent_id)
 }
 
-pub fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,String>{
+pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,String>{
     let extension=match name {
         "memory_store"|"memory_search"=>Extension::Memory,
         "skill_view"|"skill_propose"=>Extension::Skills,
@@ -27,7 +27,7 @@ pub fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,String>
     match name {
         "memory_store"=>memory::store_tool(ctx.store,&scope(ctx),args),
         "memory_search"=>Ok(json!({
-            "results":memory::retrieve(ctx.store,&scope(ctx),&required(args,"query")?,10)
+            "results":memory::retrieve_semantic(ctx.store,&scope(ctx),&required(args,"query")?,10).await
         })),
         "skill_view"=>{
             let id=required(args,"id")?;

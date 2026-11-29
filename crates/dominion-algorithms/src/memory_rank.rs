@@ -60,64 +60,10 @@ pub fn terms(text: &str) -> BTreeSet<String> {
     out
 }
 
-pub fn bm25_scores(
-    query_terms: &BTreeSet<String>,
-    documents: &[BTreeSet<String>],
-    k1: f64,
-    b: f64,
-) -> Vec<f64> {
-    let count = documents.len().max(1) as f64;
-    let average = documents
-        .iter()
-        .map(|document| document.len() as f64)
-        .sum::<f64>()
-        / count;
-    query_terms
-        .iter()
-        .map(|term| {
-            let df = documents
-                .iter()
-                .filter(|document| document.contains(term))
-                .count() as f64;
-            let idf = (1.0 + (count - df + 0.5) / (df + 0.5)).ln();
-            documents
-                .iter()
-                .map(|document| {
-                    let tf = if document.contains(term) { 1.0 } else { 0.0 };
-                    let length = document.len() as f64;
-                    let norm = k1 * (1.0 - b + b * length / average.max(1.0));
-                    idf * tf * (k1 + 1.0) / (tf + norm)
-                })
-                .collect::<Vec<_>>()
-        })
-        .fold(vec![0.0; documents.len()], |mut total, scores| {
-            for (index, score) in scores.into_iter().enumerate() {
-                total[index] += score;
-            }
-            total
-        })
-}
-
-
-pub fn rank_score(bm25:Option<f64>,rerank_strategy:&str,phrase:bool,always:bool,matched:usize,relevance:f64,importance:f64,bonus:f64)->f64{
-    if let Some(lexical) = bm25 {
-                if rerank_strategy == "bm25-importance" {
-                    lexical * 2.0 + if phrase { 4.0 } else { 0.0 }
-                        + importance + bonus
-                } else if always && matched == 0 && !phrase {
-                    // The BM25 path must not silently drop standing owner
-                    // preferences/procedures when the query shares no words
-                    // with them. Keep the same non-BM25 baseline for exactly
-                    // the records the filter above promised to keep.
-                    1.0 + importance + bonus
-                } else {
-                    lexical * 2.0 + if phrase { 4.0 } else { 0.0 }
-                }
-            } else if always {
-                1.0 + importance + bonus
-            } else {
-                relevance * 10.0 + if phrase { 4.0 } else { 0.0 } + importance + bonus
-            }
+pub fn rank_score(rerank_strategy:&str,phrase:bool,always:bool,relevance:f64,importance:f64,bonus:f64)->f64{
+    let provenance = if rerank_strategy == "evidence-lineage-2026" { importance * 0.15 } else { 0.0 };
+    if always { 2.0 + importance + bonus + provenance }
+    else { relevance * 10.0 + if phrase { 4.0 } else { 0.0 } + importance + bonus + provenance }
 }
 #[cfg(test)]
 mod tests{
@@ -125,9 +71,6 @@ mod tests{
     #[test]fn unicode_terms_and_standing_preference_are_preserved(){
         assert!(terms("데이터베이스").contains("데이"));
         assert_eq!(normalize("Data Base"),"database");
-        assert_eq!(rank_score(Some(0.0),"bm25",false,true,0,0.0,0.75,0.5),2.25);
-        let docs=[terms("데이터베이스"),terms("파일")];
-        let scores=bm25_scores(&terms("데이터"),&docs,1.2,0.75);
-        assert!(scores[0]>scores[1]);
+        assert_eq!(rank_score("evidence-lineage-2026",false,true,0.0,0.75,0.5),3.3625);
     }
 }

@@ -26,7 +26,7 @@ const englishCommands:Record<string,EnglishCommand>={
  model:{name:'Switch model',description:'Choose a model from the current provider',group:'Model · agents'},
  agent:{name:'Switch agent',description:'Choose the agent that runs work',group:'Model · agents'},
  tools:{name:'Tool list',description:'List built-in and MCP tools',group:'Tools · extensions'},
- mcp:{name:'MCP settings',description:'Open MCP connections and servers',group:'Tools · extensions'},
+ mcp:{name:'MCP settings',description:'Open MCP catalog; /mcp search <query> or /mcp list',group:'Tools · extensions'},
  skills:{name:'Manage skills',description:'Manage installed skills and extensions',group:'Tools · extensions'},
  memory:{name:'Manage memory',description:'Open saved long-term memories',group:'Tools · extensions'},
  agents:{name:'Manage agents',description:'Open agent settings',group:'Screens'},

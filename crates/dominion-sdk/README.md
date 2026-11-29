@@ -19,7 +19,7 @@ In a checkout, add the dependency using the local path (or a Git revision
 with package = "dominion-sdk"). Registry publication is not implied.
 
 ```toml
-dominion-sdk = { path = "/path/to/dominion-rust/crates/dominion-sdk" }
+dominion-sdk = { path = "/path/to/dominion/crates/dominion-sdk" }
 ```
 
 ```rust,no_run

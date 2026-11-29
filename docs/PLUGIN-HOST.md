@@ -16,7 +16,7 @@ The question pane uses the selected plugin context and the regular Dominion agen
 
 ## Validation and limits
 
-The ignored Rust integration test executes a local multi-surface fixture through the real SDK: install, service startup, tool invocation, hook, configuration reload, disable, removal and stop. It has passed with the existing 2026.10.8 SDK and official 2026.11.10. CI provisions the pinned SDK independently. Run with both runtime overrides and `cargo test --locked --bin dominion-rust plugin_host::tests -- --ignored --nocapture`.
+The ignored Rust integration test executes a local multi-surface fixture through the real SDK: install, service startup, tool invocation, hook, configuration reload, disable, removal and stop. It has passed with the existing 2026.10.8 SDK and official 2026.11.10. CI provisions the pinned SDK independently. Run with both runtime overrides and `cargo test --locked --bin dominion plugin_host::tests -- --ignored --nocapture`.
 
 Chromium tests exercise directory categories, lifecycle controls, progress receipts, full-workspace details and selected-plugin agent chat against a real Dominion backend; catalog and install responses are deterministic fixtures in that browser test. Separate screenshots use live public metadata. Public third-party packages, external accounts, provider authentication and arbitrary plugin-specific interfaces have not all been tested.
 

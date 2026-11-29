@@ -19,6 +19,35 @@ use super::*;
         AppState::new(config, store, vault)
     }
 
+    #[test]
+    fn super_mcp_routes_enabled_servers_and_keeps_vault_tokens_out_of_its_config_file() {
+        let state=temp_state();
+        state.store.put("mcp",&json!({"id":"github","name":"GitHub","transport":"http",
+            "url":"https://example.test/mcp","enabled":true}));
+        state.store.put("mcp",&json!({"id":"disabled","name":"Disabled","transport":"http",
+            "url":"https://disabled.test/mcp","enabled":false}));
+        state.store.put("mcp",&json!({"id":"local","name":"Local tools","transport":"stdio",
+            "command":"node","args":["server.js"],"env":{"API_KEY":"stdio-secret"},"enabled":true}));
+        state.save_secret("mcp:github","private-token");
+        let prepared=prepare_super_mcp_record(&state,&json!({"id":"super","name":"Super MCP Router",
+            "args":["-y","super-mcp-router"],"enabled":true})).unwrap();
+        let args=prepared["args"].as_array().unwrap();
+        let path=args.windows(2).find(|pair|pair[0]=="--config").unwrap()[1].as_str().unwrap();
+        let bytes=std::fs::read_to_string(path).unwrap();
+        let config:Value=serde_json::from_str(&bytes).unwrap();
+        let packages=config["mcpServers"].as_object().unwrap();
+        assert_eq!(packages.len(),2);
+        let github=packages.values().find(|item|item["url"].is_string()).unwrap();
+        assert_eq!(github["url"],"https://example.test/mcp");
+        assert!(github["headers"]["Authorization"].as_str().unwrap().contains("DOMINION_MCP_TOKEN_"));
+        assert!(!bytes.contains("private-token"));
+        assert!(!bytes.contains("stdio-secret"));
+        assert!(config["security"]["blockedTools"].as_array().unwrap().iter().any(|tool|tool=="search_tools"));
+        assert!(bytes.contains("${DOMINION_MCP_ENV_"));
+        assert!(prepared["env"].as_object().unwrap().values().any(|value|value=="private-token"));
+        let _=std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
 
     #[test]
     fn sse_parser_ignores_heartbeats_foreign_replies_and_crlf_boundaries() {

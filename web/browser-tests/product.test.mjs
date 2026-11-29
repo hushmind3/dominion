@@ -38,8 +38,9 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   for await(const chunk of req)body+=chunk
   const parsed=JSON.parse(body)
   calls.push(parsed)
-  if(parsed.stream&&['browser-sdk.md','browser-proposal.md'].some(file=>JSON.stringify(parsed.messages||[]).includes(file+' 파일을 만들어줘'))){
-   const target=JSON.stringify(parsed.messages||[]).includes('browser-proposal.md 파일을 만들어줘')?'browser-proposal.md':'browser-sdk.md'
+  const currentUserText=[...(parsed.messages||[])].reverse().find(message=>message.role==='user')?.content
+  if(parsed.stream&&typeof currentUserText==='string'&&['browser-sdk.md','browser-proposal.md'].some(file=>currentUserText.includes(file+' 파일을 만들어줘'))){
+   const target=currentUserText.includes('browser-proposal.md 파일을 만들어줘')?'browser-proposal.md':'browser-sdk.md'
    res.setHeader('Content-Type','text/event-stream')
    res.end('data: '+JSON.stringify({choices:[{delta:{tool_calls:[{index:0,id:'browser-sdk-write',type:'function',function:{name:'workspace_write',arguments:JSON.stringify({path:target,content:''})}}]},finish_reason:'tool_calls'}],usage:{prompt_tokens:40,completion_tokens:10,total_tokens:50}})+'\n\ndata: [DONE]\n\n')
    return
@@ -57,7 +58,7 @@ test('desktop app: actual model selection, persistent chat, settings and room na
  const port=await listen(reservation)
  await new Promise(ok=>reservation.close(ok))
  const base='http://127.0.0.1:'+port
- const child=spawn(process.env.DOMINION_TEST_BIN||resolve(root,'target/debug/dominion-rust'),[],{env:{...process.env,DOMINION_PORT:String(port),DOMINION_DATA:join(directory,'data'),DOMINION_WEB:resolve(root,'web/dist'),DOMINION_WORKSPACE:directory},stdio:['ignore','ignore','pipe']})
+ const child=spawn(process.env.DOMINION_TEST_BIN||resolve(root,'target/debug/dominion'),[],{env:{...process.env,DOMINION_PORT:String(port),DOMINION_DATA:join(directory,'data'),DOMINION_WEB:resolve(root,'web/dist'),DOMINION_WORKSPACE:directory},stdio:['ignore','ignore','pipe']})
  let stderr=''
  child.stderr.on('data',b=>stderr+=String(b))
  let browser
@@ -259,10 +260,14 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   const bounds=await assistant.boundingBox();assert.ok(bounds.width>=350&&bounds.height>=600)
   await assistant.getByLabel('선택한 플러그인에 대한 질문',{exact:true}).fill('이 플러그인의 기능을 설명해줘')
   const pluginQuestion=page.waitForRequest(req=>new URL(req.url()).pathname==='/api/chat'&&req.method()==='POST')
+  const pluginReply=page.waitForResponse(res=>new URL(res.url()).pathname==='/api/chat'&&res.request().method()==='POST')
   await assistant.getByRole('button',{name:'플러그인 질문 보내기',exact:true}).click()
   const question=(await pluginQuestion).postDataJSON()
   assert.equal(question.directChat,false);assert.equal(question.toolsEnabled,true);assert.ok(question.agentId);assert.match(question.input,/@fixture\/suite/)
-  await assistant.getByText('Browser integration reply',{exact:true}).first().waitFor({state:'visible',timeout:30000})
+  const replyResponse=await pluginReply
+  assert.equal(replyResponse.status(),200)
+  try{await assistant.getByText('Browser integration reply',{exact:true}).first().waitFor({state:'visible',timeout:30000})}
+  catch(error){throw Error(`${error.message}\nPlugin panel: ${await assistant.innerText()}\nModel calls: ${JSON.stringify(calls.slice(-4).map(call=>({model:call.model,stream:call.stream,messages:call.messages?.slice(-2)})))}`,{cause:error})}
   await assistant.getByRole('button',{name:'플러그인 질문 닫기',exact:true}).click()
   await detail.getByRole('button',{name:'제거',exact:true}).click()
   await catalog.getByRole('button',{name:'Future category',exact:true}).click()
@@ -274,7 +279,7 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   await catalog.getByRole('button',{name:'설치',exact:true}).click()
   await catalog.getByRole('region',{name:'플러그인 연결 설정',exact:true}).waitFor({state:'visible'})
   const registered=(await api('/api/mcp')).find(row=>row.name==='test/desktop-catalog')
-  assert.ok(registered);assert.equal(registered.enabled,false)
+  assert.ok(registered);assert.equal(registered.enabled,true)
   await catalog.getByRole('navigation',{name:'플러그인 경로',exact:true}).getByRole('button',{name:'플러그인',exact:true}).click()
   await catalog.getByLabel('플러그인 검색',{exact:true}).fill('___no_plugin___')
   await catalog.getByText('일치하는 플러그인이 없어요. 검색어나 분야를 바꿔 보세요.',{exact:true}).waitFor({state:'visible'})

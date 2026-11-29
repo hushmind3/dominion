@@ -3,14 +3,9 @@ use super::{TurnRequest, HISTORY_LIMIT};
 use crate::state::AppState;
 use serde_json::{json, Value};
 
-fn customized(state:&AppState,id:&str)->Option<String>{crate::engine::chat::harness_prompts::customized_text(state,id)}
-
 /// Private chat retains its established identity order for compatibility.
 /// Group rooms use the SAME instruction fragments, but put the shared owner
 /// contract before the persona to maximize cross-participant prefix reuse.
-const DOMINION_IDENTITY: &str =
-    "DOMINION 지속 에이전트. 정체성과 개인 경험은 에이전트 ID에 속하며 대화 장소가 바뀌어도 유지한다. 실제 권한과 도구는 현재 실행 경계에 따른다.";
-
 fn persona_identity(state:&AppState,request:&TurnRequest)->(String,Vec<Value>){
     let mut text=String::new();
     let mut items=Vec::new();
@@ -38,7 +33,9 @@ fn owner_identity(state:&AppState)->(String,Vec<Value>){
 
 /// The established private chat prefix does not change: persona then owner.
 pub(super) fn identity_prefix(state:&AppState,request:&TurnRequest)->(String,Vec<Value>){
-    let mut text=if request.direct_chat { let mut value=crate::engine::chat::harness_prompts::effective(state,"chat.lightweight");value.push('\n');value.push_str(&crate::engine::chat::harness_prompts::effective(state,"identity.chat"));value.push('\n');value.push_str(&crate::engine::chat::harness_prompts::effective(state,"chat.general"));value } else { crate::engine::chat::harness_prompts::effective(state,"identity.agent") };
+    let mut text=if request.direct_chat {
+        crate::engine::chat::harness_prompts::effective(state,"identity.chat")
+    } else { crate::engine::chat::harness_prompts::effective(state,"identity.agent") };
     let (persona,mut items)=persona_identity(state,request);
     let (owner,owner_items)=owner_identity(state);
     text.push_str(&persona);
@@ -142,25 +139,25 @@ pub(super) fn system_prompt_with_manifest_at(
     }
     if custom_prompt.is_none() && !social {
         if request.direct_chat {
-            prompt.push('\n');prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"chat.no_tools"));
+            prompt.push_str("\n");
+            prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"chat.direct_no_tools"));
         } else {
-            prompt.push_str(
-                "\n당신은 Rust 엔진에서 동작하는 에이전트형 AI 작업 공간 DOMINION입니다. \
-                 사용자가 다른 언어로 쓰지 않는 한 한국어로 답하십시오.",
-            );
+            prompt.push_str("\n");
+            prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"agent.general"));
             if request.tools_enabled && request.tools_execution_enabled {
-                prompt.push_str(" 작업에 필요하면 사용 가능한 도구를 사용하십시오. 도구 결과를 정확히 보고하십시오.");
+                prompt.push(' ');
+                prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"agent.tools"));
             } else {
-                prompt.push('\n');prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"chat.no_tools"));
+                prompt.push(' ');
+                prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"chat.no_tools"));
             }
             prompt.push_str(&format!("\n작업 공간 루트: {}",state.config.workspace.display()));
         }
     }
-    // Social/generic turns can skip the larger context compiler, but tool
-    // availability is still part of the model-facing contract.
-    if custom_prompt.is_none()
+    // Social turns can use the short prompt path, but must still state the
+    // current tool boundary whenever tools are unavailable.
+    if custom_prompt.is_none() && social
         && (!request.tools_enabled || !request.tools_execution_enabled)
-        && !prompt.contains("도구가 비활성화")
     {
         prompt.push('\n');
         prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"chat.no_tools"));
@@ -187,6 +184,26 @@ pub(super) fn system_prompt_with_manifest_at(
     }
     let mut items = Vec::new();
     items.append(&mut identity_items);
+    // The owner's persistent profile is core identity context, not a
+    // toggleable memory plugin. Keep it available even when optional memory
+    // retrieval is disabled or skipped for this turn.
+    if private {
+        if let Some(profile)=crate::engine::room_state::context_block_for_query(
+            state,crate::engine::room_state::GLOBAL_OWNER_STATE,query
+        ) {
+            let block=format!(
+                "[Persistent owner preferences and decisions. These were stated by the owner; follow active entries and let explicit corrections supersede earlier entries.]\n{profile}"
+            );
+            dynamic.push_str("\n\n");
+            dynamic.push_str(&block);
+            items.push(json!({
+                "kind":"owner_profile",
+                "id":crate::engine::room_state::GLOBAL_OWNER_STATE,
+                "digest":crate::engine::memory::stable_id(&[&block]),
+                "chars":block.chars().count(),
+            }));
+        }
+    }
     if !skip_optional_context && crate::engine::extensions::enabled(
         state,session_id,request.agent_id.as_deref(),
         crate::engine::extensions::Extension::Memory
@@ -826,6 +843,23 @@ mod tests {
         assert!(timed.dynamic_context.contains("Current date:"));
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn persistent_owner_profile_is_core_context_when_memory_extension_is_off() {
+        let (state,dir)=state();
+        state.store.put("session",&json!({"id":"private:profile","extensions":{"memory":false}})).unwrap();
+        let owner=json!({"id":"profile-source","session_id":"private:profile","role":"user",
+            "agent_id":null,"content":"앞으로 답변은 한국어로 짧게 작성해.",
+            "metadata":{"authorKind":"owner"}});
+        crate::engine::room_state::observe_owner_message(&state,
+            crate::engine::room_state::GLOBAL_OWNER_STATE,"private:profile",&owner).unwrap();
+        let request=TurnRequest::from_value(&json!({"input":"다음 작업을 설명해줘","sessionId":"private:profile"})).unwrap();
+        let built=system_prompt_with_manifest_at(&state,&request,"private:profile",
+            "다음 작업을 설명해줘",None,None);
+        assert!(built.dynamic_context.contains("한국어로 짧게 작성해"));
+        assert!(built.items.iter().any(|item|item["kind"]=="owner_profile"));
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -1,6 +1,63 @@
 //! MCP stdio transport and contract.
 use super::*;
 
+/// GUI-launched macOS daemons do not inherit Homebrew's PATH. Resolve common
+/// Node managers explicitly so catalog installs using `npx` work from launchd.
+fn resolve_command(command: &str) -> std::path::PathBuf {
+    let path = std::path::Path::new(command);
+    if path.components().count() > 1 || path.is_absolute() {
+        return path.to_path_buf();
+    }
+
+    let mut directories = std::env::var_os("PATH")
+        .map(|value| std::env::split_paths(&value).collect::<Vec<_>>())
+        .unwrap_or_default();
+    if let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) {
+        directories.extend([
+            home.join(".volta/bin"),
+            home.join(".local/share/mise/shims"),
+            home.join(".asdf/shims"),
+        ]);
+        if let Ok(versions) = std::fs::read_dir(home.join(".nvm/versions/node")) {
+            let mut bins = versions
+                .flatten()
+                .map(|entry| entry.path().join("bin"))
+                .collect::<Vec<_>>();
+            bins.sort();
+            bins.reverse();
+            directories.extend(bins);
+        }
+    }
+    directories.extend([
+        std::path::PathBuf::from("/opt/homebrew/bin"),
+        std::path::PathBuf::from("/usr/local/bin"),
+        std::path::PathBuf::from("/usr/bin"),
+        std::path::PathBuf::from("/bin"),
+    ]);
+    directories
+        .into_iter()
+        .map(|directory| directory.join(command))
+        .find(|candidate| candidate.is_file())
+        .unwrap_or_else(|| path.to_path_buf())
+}
+
+fn child_search_path(executable: &std::path::Path) -> Option<std::ffi::OsString> {
+    let mut directories = Vec::new();
+    if let Some(parent) = executable.parent() {
+        directories.push(parent.to_path_buf());
+    }
+    if let Some(path) = std::env::var_os("PATH") {
+        directories.extend(std::env::split_paths(&path));
+    }
+    directories.extend([
+        std::path::PathBuf::from("/opt/homebrew/bin"),
+        std::path::PathBuf::from("/usr/local/bin"),
+        std::path::PathBuf::from("/usr/bin"),
+        std::path::PathBuf::from("/bin"),
+    ]);
+    std::env::join_paths(directories).ok()
+}
+
 pub(super) struct StdioSession {
     _child: Child,
     stdin: ChildStdin,
@@ -26,13 +83,17 @@ impl StdioSession {
             })
             .unwrap_or_default();
 
-        let mut child = Command::new(command);
+        let resolved_command = resolve_command(command);
+        let mut child = Command::new(&resolved_command);
+        if let Some(path) = child_search_path(&resolved_command) {
+            child.env("PATH", path);
+        }
         child
             .args(&args)
             .current_dir(workspace)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
             .kill_on_drop(true);
         if let Some(env) = record.get("env").and_then(|value| value.as_object()) {
             for (key, value) in env {
@@ -47,8 +108,6 @@ impl StdioSession {
             .map_err(|error| format!("MCP 서버 실행 실패 ({command}): {error}"))?;
         let stdin = child.stdin.take().ok_or("MCP stdin 을 열 수 없습니다.")?;
         let stdout = child.stdout.take().ok_or("MCP stdout 을 열 수 없습니다.")?;
-        drop(child.stderr.take());
-
         let mut session = Self {
             _child: child,
             stdin,
@@ -61,7 +120,7 @@ impl StdioSession {
                 json!({
                     "protocolVersion": "2024-11-05",
                     "capabilities": {},
-                    "clientInfo": { "name": "dominion-rust", "version": env!("CARGO_PKG_VERSION") }
+                    "clientInfo": { "name": "dominion", "version": env!("CARGO_PKG_VERSION") }
                 }),
             )
             .await?;

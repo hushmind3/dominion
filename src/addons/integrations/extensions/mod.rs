@@ -207,7 +207,7 @@ mod tests {
             "run").await;
         assert!(memory_result.is_err(),"disabled memory cannot execute through the builtin gateway");
         let skills_result=crate::engine::extensions::knowledge_tools::execute(
-            &ctx,"skill_propose",&json!({"name":"untrusted","instructions":"untrusted"}));
+            &ctx,"skill_propose",&json!({"name":"untrusted","instructions":"untrusted"})).await;
         assert!(skills_result.is_err(),"disabled skills cannot execute even directly in the adapter");
         assert!(state.store.all("memory").is_empty());
         assert!(state.store.all("skill").is_empty());

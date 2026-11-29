@@ -37,4 +37,4 @@ jobs:
       - name: Real SDK install, tool invocation, service, hook, config reload, disable and removal
         env:
           DOMINION_OPENCLAW_ROOT: ${{ runner.temp }}/dominion-openclaw/node_modules/openclaw
-        run: cargo test --locked --bin dominion-rust plugin_host::tests -- --ignored --nocapture
+        run: cargo test --locked --bin dominion plugin_host::tests -- --ignored --nocapture

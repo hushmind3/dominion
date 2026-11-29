@@ -20,6 +20,7 @@ pub const KINDS: &[&str] = &[
     "memory.retrieval",
     "memory.rerank",
     "memory.importance",
+    "memory.forgetting",
     "learning.counterexample",
     "recovery.strategy",
     "multiagent.sharing",
@@ -44,9 +45,10 @@ pub fn executable_kernels(kind: &str) -> &'static [&'static str] {
         "tool.arguments" => &["none", "normalize-paths"],
         "task.decomposition" => &["acceptance-lineage-dag-2026"],
         "execution.budget" => &["standard", "extended", "lean"],
-        "memory.retrieval" => &["lexical", "failure-first", "balanced"],
+        "memory.retrieval" => &["local-semantic-hybrid-2026"],
         "memory.rerank" => &["evidence-lineage-2026"],
         "memory.importance" => &["recency-uses", "fixed", "evidence-weighted"],
+        "memory.forgetting" => &["never"],
         "learning.counterexample" => &["narrow", "hold", "disable"],
         "recovery.strategy" => &["fingerprint", "block-identical", "allow-all"],
         "multiagent.sharing" => &["two-agents", "three-agents", "never"],
@@ -89,6 +91,7 @@ pub fn kind_label(kind: &str) -> &str {
         "memory.retrieval" => "기억 검색",
         "memory.rerank" => "기억 재랭킹",
         "memory.importance" => "기억 중요도 평가",
+        "memory.forgetting" => "기억 보존 정책",
         "learning.counterexample" => "반례 처리",
         "recovery.strategy" => "복구 전략",
         "multiagent.sharing" => "에이전트 지식 공유",
@@ -352,6 +355,13 @@ pub fn builtins() -> Vec<Value> {
             json!({"usesWeight": 0.1, "evidenceWeight": 0.2}),
         ),
         builtin(
+            "memory.forgetting",
+            "never",
+            "never",
+            "사용자가 명시적으로 삭제하지 않는 한 기억을 자동으로 보관하거나 삭제하지 않는다.",
+            json!({"automaticDeletion": false, "explicitUserDeletionOnly": true}),
+        ),
+        builtin(
             "tool.discovery",
             "all",
             "all",
@@ -430,24 +440,10 @@ pub fn builtins() -> Vec<Value> {
         ),
         builtin(
             "memory.retrieval",
-            "lexical",
-            "lexical",
-            "어휘 중첩과 실패 가중치로 경험을 검색한다.",
-            json!({"failureBoost": 2.0}),
-        ),
-        builtin(
-            "memory.retrieval",
-            "failure-first",
-            "failure-first",
-            "실패 경험을 더 강하게 우선한다.",
-            json!({"failureBoost": 4.0}),
-        ),
-        builtin(
-            "memory.retrieval",
-            "balanced",
-            "balanced",
-            "한국어 띄어쓰기 차이와 문서 희소도를 반영하는 모델 없는 경험 검색 재정렬.",
-            json!({"failureBoost": 2.0}),
+            "local-semantic-hybrid-2026",
+            "local-semantic-hybrid-2026",
+            "로컬 임베딩과 선택적 로컬 교차 인코더로 경험을 검색하고, 로컬 모델이 없으면 한국어 어휘 유사도로 제한한다.",
+            json!({"failureWeight": 1.12, "candidateLimit": 256}),
         ),
         builtin(
             "learning.counterexample",
@@ -573,6 +569,24 @@ pub fn builtins() -> Vec<Value> {
 
 pub fn seed(state: &AppState) -> Vec<Value> {
     let mut saved = Vec::new();
+    // A prior active forgetting policy must not remain displayed as active
+    // when this host only supports explicit-user-delete retention.
+    for mut old in state.store.all("algorithm").into_iter().filter(|item|
+        item["kind"] == "memory.forgetting" && item["status"] == "active"
+            && !kernel_exists("memory.forgetting", item["implementation"].as_str().unwrap_or(""))) {
+        old["status"] = json!("retired");
+        old["retired"] = json!(true);
+        old["retiredReason"] = json!("Unsupported automatic-forgetting policy; replaced by explicit-user-delete retention.");
+        if let Some(record)=state.store.put("algorithm",&old) { state.bus.record("algorithm",&record); }
+    }
+    for mut old in state.store.all("algorithm").into_iter().filter(|item|
+        item["kind"] == "memory.retrieval" && item["implementation"] != "local-semantic-hybrid-2026"
+            && item["status"] == "active") {
+        old["status"] = json!("retired");
+        old["retired"] = json!(true);
+        old["retiredReason"] = json!("Replaced by local semantic retrieval with an explicit local lexical fallback.");
+        if let Some(record)=state.store.put("algorithm",&old) { state.bus.record("algorithm",&record); }
+    }
     let mut active_kinds = state
         .store
         .all("algorithm")
@@ -590,7 +604,7 @@ pub fn seed(state: &AppState) -> Vec<Value> {
         if !active_kinds.contains(&kind) {
             algorithm["status"] = json!("active");
             algorithm["activatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-            active_kinds.insert(kind);
+            active_kinds.insert(kind.clone());
         }
         let id = algorithm["id"].as_str().unwrap_or("").to_string();
         if state.store.get("algorithm", &id).is_none() {
@@ -607,6 +621,16 @@ pub fn seed(state: &AppState) -> Vec<Value> {
             }
             if existing["affects"].is_null() {
                 existing["affects"] = existing["kind"].clone();
+                changed = true;
+            }
+            if algorithm["status"] == "active"
+                && existing["source"] == "builtin"
+                && existing["status"] != "active"
+                && existing["implementation"].as_str().is_some_and(|implementation|
+                    kernel_exists(&kind, implementation)) {
+                existing["status"] = json!("active");
+                existing["activatedAt"] = json!(chrono::Utc::now().to_rfc3339());
+                active_kinds.insert(kind.clone());
                 changed = true;
             }
             if changed {
@@ -770,6 +794,7 @@ pub fn variant(state: &AppState, kind: &str) -> String {
             "verification.predicate" => "three-valued".into(),
             "learning.applicability" => "conservative".into(),
             "task.decomposition" => "acceptance-lineage-dag-2026".into(),
+            "memory.retrieval" => "local-semantic-hybrid-2026".into(),
             _ => "balanced".into(),
         })
 }
@@ -1592,6 +1617,19 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         (AppState::new(config, store, vault), dir)
+    }
+
+    #[test]
+    fn unsupported_active_forgetting_policy_migrates_to_never() {
+        let (state, dir) = state();
+        state.store.put("algorithm", &json!({
+            "id":"legacy-decay", "kind":"memory.forgetting",
+            "implementation":"decay", "name":"decay", "status":"active"
+        }));
+        seed(&state);
+        assert_eq!(state.store.get("algorithm", "legacy-decay").unwrap()["status"], "retired");
+        assert_eq!(active(&state, "memory.forgetting").unwrap()["implementation"], "never");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
