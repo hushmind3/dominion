@@ -50,7 +50,8 @@ fn resource_inventory(root:&str)->(Vec<String>,bool){
                 if !readable {continue}
                 // No path-to-content expansion here. Optional reference files
                 // remain untrusted text and scripts are never executed.
-                if let Ok(relative)=entry.path().strip_prefix(&root_for_inventory) {
+                let full_path=entry.path();
+                if let Ok(relative)=full_path.strip_prefix(&root_for_inventory) {
                     found.push(relative.to_string_lossy().replace('\\',"/"));
                 }
             }
