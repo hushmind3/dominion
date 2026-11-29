@@ -116,3 +116,29 @@ mod tests {
         assert!(!valid_effort("ultra\n"));
     }
 }
+
+/// A legacy boolean must not invent an unsupported `none` tier. Explicit
+/// effort selections remain strict and are never silently downgraded.
+pub fn codex_request_options(catalog:Option<&Value>,model:&str,effort:Option<&str>,thinking:Option<bool>)->Result<Option<Value>,String>{
+    if effort.is_some_and(|value|!value.is_empty()) {return codex_options(catalog,model,effort);}
+    if thinking==Some(false) {
+        let supported=catalog.and_then(|row|row["models"].as_array())
+            .and_then(|rows|rows.iter().find(|row|row["id"]==model))
+            .and_then(|row|row["reasoningEfforts"].as_array());
+        if supported.is_some_and(|levels|!levels.is_empty()&&!levels.iter().any(|level|level=="none")) {
+            return Ok(None);
+        }
+        return codex_options(catalog,model,Some("none"));
+    }
+    Ok(None)
+}
+#[cfg(test)]
+mod legacy_codex_boolean_tests {
+    use super::*;
+    #[test]fn inherited_false_does_not_invent_unsupported_none(){
+        let catalog=serde_json::json!({"models":[{"id":"m","reasoningEfforts":["low","high"]}]});
+        assert_eq!(codex_request_options(Some(&catalog),"m",None,Some(false)).unwrap(),None);
+        assert!(codex_request_options(Some(&catalog),"m",Some("none"),Some(false)).is_err());
+        assert_eq!(codex_request_options(Some(&catalog),"m",Some("low"),Some(false)).unwrap(),Some(serde_json::json!({"effort":"low"})));
+    }
+}
