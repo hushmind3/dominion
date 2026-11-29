@@ -39,6 +39,19 @@ test('core autonomous task launcher uses the real SDK path in Tasks workspace',(
  assert.match(native,/idempotencyKey:retryStart\.current\.key/)
 })
 
+test('model account subpages are deep-linked and SDK task refresh uses SSE rather than redundant polling',()=>{
+ const models=source('src/pages/Models.tsx')
+ const search=source('src/components/FeatureSearch.tsx')
+ const tasks=source('src/pages/Tasks.tsx')
+ assert.match(models,/modelTabFromLocation\(\)/)
+ assert.match(models,/#\/models\?tab=/)
+ assert.match(search,/page==='models-cloud'/)
+ assert.match(search,/page==='models-local'/)
+ assert.match(search,/page==='models-oauth'/)
+ assert.match(tasks,/useRemote<SdkRunSummary\[\]>\('\/api\/sdk\/runs'/)
+ assert.doesNotMatch(tasks,/window\.setInterval/)
+})
+
 test('agents, activity and feature search remain visible from compact workspace navigation',()=>{
  const nav=source('src/components/WorkspaceShell.tsx')
  const css=source('src/styles/workspace.css')
