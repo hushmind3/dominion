@@ -13,6 +13,7 @@ const primitives=source('src/components/Primitives.tsx')
 const theme=source('src/theme.css')
 const locale=source('src/i18n/index.ts')
 const dialog=source('src/components/Dialog.tsx')
+const tokens=source('src/design-system/tokens.css')
 
 test('connection tabs mount the requested view and preserve plugin CSS scope',()=>{
  assert.match(connections,/<ExtensionsPage key=\{section\} section=\{section\} embedded\/>/)
@@ -49,8 +50,15 @@ function contrast(a,b){
  return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)
 }
 test('shared form and composer placeholders meet WCAG AA normal-text contrast',()=>{
- assert.match(primitives,/placeholder:text-\[#746B5F\]/)
- assert.match(theme,/\.conversation-composer-input::placeholder\{color:#746B5F\}/)
+ assert.match(primitives,/placeholder:text-muted-placeholder/)
+ assert.match(theme,/\.conversation-composer-input::placeholder\{color:var\(--color-muted-placeholder\)\}/)
  assert.ok(contrast('#746B5F','#FFFDF9')>=4.5,'light-surface placeholder contrast')
  assert.ok(contrast('#746B5F','#F3EEE5')>=4.5,'muted-surface placeholder contrast')
+})
+
+test('CSS-first brand and readable caption tokens are explicitly defined',()=>{
+ assert.match(theme,/@import "\.\/design-system\/tokens\.css"/)
+ assert.match(tokens,/--color-brand:\s*#B75B3A;/)
+ assert.match(tokens,/--color-muted:\s*#7C7469;/)
+ assert.ok(contrast('#B75B3A','#FFFFFF')>=4.5,'white labels on brand buttons')
 })
