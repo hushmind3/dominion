@@ -94,7 +94,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const approval=(liveApproval?.sessionId===current?liveApproval:null)||
   approvals.value.find(item=>item.sessionId===current&&item.status==='pending');
  const [dismissedError,setDismissedError]=useState<{session?:string;message:string}>();
- const [error,setError]=useState(''),[busy,setBusy]=useState(false),[live,setLive]=useState(''),[thought,setThought]=useState(''),[toolStatus,setToolStatus]=useState('');
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false),[live,setLive]=useState(''),[thought,setThought]=useState(''),[thinking,setThinking]=useState(false),[toolStatus,setToolStatus]=useState('');
  const {open:showHistory,setOpen:setShowHistory,width:sidebarWidth,resize:resizeSidebar,mobile:sidebarMobile,panel:sidebarPanel}=useConversationSidebar('dominion.chat.sidebar',active);
 
  const [reasoningKo,setReasoningKo]=usePersistentKoreanReasoning();
