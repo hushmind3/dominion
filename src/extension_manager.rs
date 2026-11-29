@@ -248,9 +248,21 @@ mod tests{
             assert_eq!(status["integrityOk"],true);assert_eq!(status["runtimeOk"],true);
             assert_eq!(definitions(&state)[0]["function"]["name"],name);
             assert!(crate::engine::tools::requires_approval(&name));
-            assert!(!crate::engine::tools::parallel_read_only_tool(&name));
-            assert!(!crate::engine::tools::ui_tool_allowed(&json!({"mcpEnabled":true}),&name));
-            assert!(crate::engine::tools::ui_tool_allowed(&json!({"mcpEnabled":false,"extensionsEnabled":true}),&name));
+            // Package tools are not observational and must not run in
+            // parallel read batches or escape a read-only worker.
+            assert!(!crate::engine::tools::observational(&name));
+            // The current product gates tools through the package extension
+            // policy (not the retired legacy UI/MCP boolean flags).
+            state.store.put("session",&json!({"id":"package-admission","extensions":{
+                "mcp":true,"packages":false
+            }})).unwrap();
+            assert!(!crate::engine::extensions::tool_allowed(
+                &state,"package-admission",None,&name));
+            state.store.put("session",&json!({"id":"package-admission","extensions":{
+                "mcp":false,"packages":true
+            }})).unwrap();
+            assert!(crate::engine::extensions::tool_allowed(
+                &state,"package-admission",None,&name));
             assert_eq!(execute(&state,&name,&json!({"text":"real child process"})).await.unwrap()["result"]["text"],"real child process");
             let data=root(&state).join(&m.id).join("data");
             std::fs::write(data.join("keep"),b"persistent").unwrap();
