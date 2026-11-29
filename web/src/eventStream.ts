@@ -39,6 +39,11 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void):()=
        item=JSON.parse(frame.data)
        if(!item||typeof item!=='object'||Array.isArray(item))continue
       }catch{continue}
+      if(item.type==='stream_resync'){
+       if(item.reason==='reset')lastSeq=0
+       try{onEvent(item)}catch{/* keep the transport healthy */}
+       continue
+      }
       const seq=sseSequence(frame,item)
       if(seq!==null){
        if(seq<=lastSeq)continue

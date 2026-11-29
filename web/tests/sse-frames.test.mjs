@@ -31,3 +31,11 @@ test('malformed IDs and oversized unframed events cannot poison the decoder',()=
  const huge=new SseFrameDecoder()
  assert.throws(()=>huge.feed('x'.repeat(16*1024*1024+1)),RangeError)
 })
+
+test('SSE control events have no durable cursor ID',()=>{
+ const decoder=new SseFrameDecoder()
+ const frames=decoder.feed('data: {"type":"stream_resync","reason":"reset"}\n\n')
+ assert.equal(frames.length,1)
+ assert.equal(frames[0].id,undefined)
+ assert.equal(sseSequence(frames[0],JSON.parse(frames[0].data)),null)
+})

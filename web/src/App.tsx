@@ -180,6 +180,13 @@ export default function App(){
   }
   const stopStream=subscribeDominionEvents(item=>{
    try{
+    if(item.type==='stream_resync'){
+     // A restored DB or retention gap invalidates all local list snapshots.
+     window.dispatchEvent(new Event('dominion-refresh'))
+     scheduleStatus()
+     scheduleApprovals()
+     return
+    }
     if(item.type==='room_event'){
      window.dispatchEvent(new CustomEvent('dominion-room-event',{detail:item}))
      return

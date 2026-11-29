@@ -75,6 +75,18 @@ pub async fn status(State(state): State<AppState>) -> Json<Value> {
     }))
 }
 
+/// A reconnect cursor can become invalid when its original database was
+/// restored, replaced or its event retention window advanced.
+fn stream_replay_mode(after: u64, earliest: Option<u64>, latest: u64) -> (u64, Option<&'static str>) {
+    if after > latest {
+        return (0, Some("reset"));
+    }
+    if after > 0 && earliest.is_some_and(|first| after.saturating_add(1) < first) {
+        return (after, Some("gap"));
+    }
+    (after, None)
+}
+
 pub async fn events(
     State(state): State<AppState>,
     Query(params): Query<HashMap<String, String>>,
@@ -92,11 +104,21 @@ pub async fn events(
         })
         .unwrap_or(0);
     let bus = state.bus.clone();
+    let earliest = bus.earliest_event_seq();
+    let latest = state.store.last_event_seq();
+    let (replay_after, resync_reason) = stream_replay_mode(after, earliest, latest);
     // Subscribe before the replay snapshot; otherwise events between replay
     // and subscribe would never reach this connection.
     let mut receiver = bus.subscribe();
     let stream = async_stream::stream! {
-        let mut last = after;
+        let mut last = replay_after;
+        if let Some(reason) = resync_reason {
+            // No SSE id: this control event must not advance the durable cursor.
+            yield Ok(Event::default().data(json!({
+                "type":"stream_resync","reason":reason,
+                "earliestSeq":earliest,"latestSeq":latest
+            }).to_string()));
+        }
         // Replay every available page, not only the first 500 global events.
         // The persistent journal is bounded, but can still exceed one page.
         loop {
@@ -531,4 +553,18 @@ pub async fn restore_backup(
         "executions": state.store.count("execution"),
     }))
     .into_response()
+}
+
+#[cfg(test)]
+mod stream_replay_tests {
+    use super::stream_replay_mode;
+    #[test]
+    fn reconnects_resume_or_resync_without_skipping_new_server_events() {
+        assert_eq!(stream_replay_mode(15,Some(1),20),(15,None));
+        assert_eq!(stream_replay_mode(25,Some(1),20),(0,Some("reset")));
+        assert_eq!(stream_replay_mode(5,Some(11),20),(5,Some("gap")));
+        assert_eq!(stream_replay_mode(10,Some(11),20),(10,None));
+        assert_eq!(stream_replay_mode(0,Some(100),200),(0,None));
+        assert_eq!(stream_replay_mode(1,None,0),(0,Some("reset")));
+    }
 }
