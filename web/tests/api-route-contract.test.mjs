@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync,existsSync} from 'node:fs'
-import {join,relative} from 'node:path'
+import {dirname,join,relative} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import ts from 'typescript'
 
@@ -91,6 +91,31 @@ test('frontend API calls resolve against Rust router and collection methods',t=>
    ts.forEachChild(n,bind)
   }
   bind(source)
+  // Independent UI modules import their API root from one shared contract.
+  // Resolve exported literal constants from relative modules instead of
+  // letting those new calls disappear from the route audit as "dynamic".
+  for(const statement of source.statements){
+   if(!ts.isImportDeclaration(statement)||!ts.isStringLiteral(statement.moduleSpecifier))continue
+   const spec=statement.moduleSpecifier.text
+   if(!spec.startsWith('.')||!statement.importClause?.namedBindings||
+      !ts.isNamedImports(statement.importClause.namedBindings))continue
+   const importedPath=[join(dirname(p),spec+'.ts'),join(dirname(p),spec+'.tsx'),join(dirname(p),spec,'index.ts')].find(existsSync)
+   if(!importedPath)continue
+   const importedSource=ts.createSourceFile(importedPath,read(importedPath),ts.ScriptTarget.Latest,true)
+   const constants=new Map()
+   for(const definition of importedSource.statements){
+    if(!ts.isVariableStatement(definition)||!definition.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword))continue
+    for(const declaration of definition.declarationList.declarations){
+     if(ts.isIdentifier(declaration.name)&&declaration.initializer&&ts.isStringLiteralLike(declaration.initializer))
+      constants.set(declaration.name.text,declaration.initializer)
+    }
+   }
+   for(const item of statement.importClause.namedBindings.elements){
+    if(item.isTypeOnly)continue
+    const staticValue=constants.get(item.propertyName?.text||item.name.text)
+    if(staticValue&&!bindings.has(item.name.text))bindings.set(item.name.text,staticValue)
+   }
+  }
   for(const name of duplicate)bindings.delete(name)
   function visit(n){
    if((ts.isCallExpression(n)||ts.isNewExpression(n))&&ts.isIdentifier(n.expression)){
