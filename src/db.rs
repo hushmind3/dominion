@@ -242,6 +242,12 @@ impl Store {
              CREATE INDEX IF NOT EXISTS idx_execution_task
                  ON records(json_extract(data,'$.taskId'))
                  WHERE kind='execution';
+             -- Bounded Activity history: fast newest-first paging without
+             -- deserializing every completed execution or its evidence.
+             CREATE INDEX IF NOT EXISTS idx_execution_started
+                 ON records(COALESCE(json_extract(data,'$.startedAt'),
+                                     json_extract(data,'$.createdAt'),created_at) DESC,id DESC)
+                 WHERE kind='execution';
              -- Only work records for one immutable owner instruction may be
              -- injected into a speaker's context. Never scan all room history.
              CREATE INDEX IF NOT EXISTS idx_room_work_scope
@@ -287,6 +293,24 @@ impl Store {
             Err(_) => return Vec::new(),
         };
         rows.filter_map(|row| row.ok()).collect()
+    }
+
+    /// Stable, bounded execution listing. The partial expression index
+    /// makes this independent of the lifetime execution record count.
+    pub fn execution_page(&self,limit:usize,offset:usize)->Result<Vec<Value>,String>{
+        let conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let mut stmt=conn.prepare(
+            "SELECT data,id,created_at,updated_at FROM records
+             WHERE kind='execution'
+             ORDER BY COALESCE(json_extract(data,'$.startedAt'),
+                               json_extract(data,'$.createdAt'),created_at) DESC,id DESC
+             LIMIT ?1 OFFSET ?2"
+        ).map_err(|error|error.to_string())?;
+        let limit=i64::try_from(limit.clamp(1,1000)).unwrap_or(1000);
+        let offset=i64::try_from(offset).unwrap_or(i64::MAX);
+        let rows=stmt.query_map(params![limit,offset],record_from_row)
+            .map_err(|error|error.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())
     }
 
     /// Short-circuit scope-aware existence checks without allocating every
@@ -2835,6 +2859,39 @@ mod tests {
         assert!(outcomes.contains(&FinalizeOutcome::Applied));
         assert!(outcomes.contains(&FinalizeOutcome::AlreadyApplied));
         assert_eq!(store.try_all("execution_finalization").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn indexed_execution_page_is_ordered_bounded_and_scoped(){
+        let (store,dir)=temp_store();
+        for (id,started) in [
+            ("old","2026-11-23T09:00:00Z"),
+            ("new","2026-11-29T09:00:00Z"),
+            ("middle","2026-11-27T09:00:00Z")
+        ]{
+            store.put("execution",&json!({"id":id,"startedAt":started,
+                "request":"private task"})).unwrap();
+        }
+        store.put("job",&json!({"id":"newer-other-kind",
+            "startedAt":"2027-01-01T00:00:00Z"})).unwrap();
+        let top=store.execution_page(2,0).unwrap();
+        assert_eq!(top.len(),2);
+        assert_eq!(top[0]["id"],"new");
+        assert_eq!(top[1]["id"],"middle");
+        let tail=store.execution_page(2,2).unwrap();
+        assert_eq!(tail.len(),1);
+        assert_eq!(tail[0]["id"],"old");
+        assert!(store.execution_page(1,9).unwrap().is_empty());
+        let conn=store.conn.lock().unwrap();
+        let plan:String=conn.query_row(
+            "EXPLAIN QUERY PLAN SELECT data FROM records
+             INDEXED BY idx_execution_started WHERE kind='execution'
+             ORDER BY COALESCE(json_extract(data,'$.startedAt'),
+                               json_extract(data,'$.createdAt'),created_at) DESC,id DESC
+             LIMIT 2 OFFSET 0",[],|row|row.get(3)).unwrap();
+        assert!(plan.contains("idx_execution_started"),"{plan}");
+        drop(conn);drop(store);
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]
