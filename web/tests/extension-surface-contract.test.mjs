@@ -42,3 +42,14 @@ test('embedded plugin marketplace inherits the same semantic Tailwind palette',(
  assert.match(plugins,/--border: var\(--color-divider\)/);
  assert.doesNotMatch(plugins,/--accent: #[0-9a-f]{3,8}/i);
 });
+
+test('skill navigation distinguishes owned workflows from marketplace results',()=>{
+ const extensions=read('web/src/pages/Extensions.tsx')
+ const skills=read('web/src/pages/extensions/SkillLibrary.tsx')
+ assert.match(extensions,/section==='skill-market'\?'catalog':'installed'/)
+ assert.match(skills,/data-skill-surface=\{mode\}/)
+ assert.match(skills,/mode!=='catalog'/)
+ assert.match(skills,/mode!=='installed'/)
+ assert.match(skills,/\/api\/skill-catalog\/import/)
+ assert.match(skills,/\/api\/skills\/import-repo/)
+})

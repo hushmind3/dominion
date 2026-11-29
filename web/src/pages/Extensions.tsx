@@ -21,7 +21,7 @@ export function ExtensionsPage({initialCategory='all',section,embedded=false}:{i
  const content=active==='plugins'
   ?<PluginCatalog key={embedded?(section||'market'):'standalone'} initialCategory={section==='installed'?'all':initialCategory} initialInstalledOnly={section==='installed'} mcpServersOnly={embedded&&section==='installed'} embedded={embedded}/>
   :active==='packages'?<ExtensionPackagesPanel/>
-  :<div className="min-h-0 flex-1 overflow-y-auto"><SkillLibrary/></div>
+  :<div className="min-h-0 flex-1 overflow-y-auto"><SkillLibrary mode={embedded?(section==='skill-market'?'catalog':'installed'):'all'}/></div>
  // The imported marketplace CSS is deliberately scoped to this workspace.
  // Embedded Connections must keep that boundary, or the card grid/toolbar
  // lose their layout while the standalone Extensions screen stays correct.

@@ -30,6 +30,8 @@ try{
  const entry={manifest,source,revision:'aaaa1111bbbb',compatible:true}
  const updated={...entry,manifest:{...manifest,version:'2.0.0'},revision:'bbbb2222cccc'}
  let installed=[],registries={urls:[source],githubDiscovery:false}
+ const catalogSkill={id:'fixture.catalog.skill',name:'새로운 마켓 스킬',description:'스킬 마켓에서 가져오는 기능',source:'https://example.invalid/skill'}
+ let savedSkills=[{id:'fixture.owned.skill',name:'설치된 작업 스킬',instructions:'작업을 수행하는 로컬 지침',enabled:true,source:'local'}]
  await page.route(url=>new URL(url).pathname.startsWith('/api/'),async route=>{
   const req=route.request(),url=new URL(req.url()),path=url.pathname,method=req.method()
   if(path==='/api/events'){await route.fulfill({status:200,contentType:'text/event-stream',body:': fixture\n\n'});return}
@@ -46,6 +48,14 @@ try{
   else if(path==='/api/mcp')body=[{name:'연결된 MCP 서버',description:'설치 상태 검증',enabled:true}]
   else if(path==='/api/mcp/catalog')body=[]
   else if(path==='/api/extensions/apps')body=[{id:'unrelated-sdk-app',manifest:{name:'SDK 플러그인',version:'1.0.0',description:'SDK 확장'},enabled:true}]
+  else if(path==='/api/skills')body=savedSkills
+  else if(path==='/api/skill-catalog')body={items:[catalogSkill]}
+  else if(path==='/api/skill-catalog/import'&&method==='POST'){
+   const payload=req.postDataJSON()
+   assert.equal(payload.id,catalogSkill.id)
+   savedSkills=[...savedSkills,{id:catalogSkill.id,name:catalogSkill.name,instructions:catalogSkill.description,enabled:false,source:catalogSkill.source}]
+   body=savedSkills.at(-1)
+  }
   else if(path==='/api/capabilities')body={items:[]}
   else if(path==='/api/channels/catalog')body=[]
   else if(path==='/api/channels')body=[]
@@ -129,8 +139,22 @@ try{
  await market.getByRole('checkbox',{name:'설치된 항목만'}).waitFor()
  assert.equal(await market.getByRole('checkbox',{name:'설치된 항목만'}).isChecked(),false,'switching back must reset installed-only filter')
  await market.getByText('검색 가능한 플러그인',{exact:true}).waitFor()
+ // Skills and the skill marketplace are distinct operations, not two
+ // buttons rendering the same mixed skill list.
+ await page.getByRole('button',{name:'스킬',exact:true}).click()
+ const ownedSurface=page.locator('[data-skill-surface="installed"]')
+ await ownedSurface.getByText('설치된 작업 스킬',{exact:true}).waitFor()
+ assert.equal(await ownedSurface.getByText('새로운 마켓 스킬',{exact:true}).count(),0)
+ await page.getByRole('button',{name:'스킬 마켓',exact:true}).click()
+ const catalogSurface=page.locator('[data-skill-surface="catalog"]')
+ await catalogSurface.getByText('새로운 마켓 스킬',{exact:true}).waitFor()
+ assert.equal(await catalogSurface.getByText('설치된 작업 스킬',{exact:true}).count(),0)
+ await catalogSurface.getByRole('button',{name:'추가',exact:true}).click()
+ await catalogSurface.getByText('추가할 수 있는 스킬이 없습니다.').waitFor()
+ await page.getByRole('button',{name:'스킬',exact:true}).click()
+ await ownedSurface.getByText('새로운 마켓 스킬',{exact:true}).waitFor()
  assert.ok(calls.some(c=>c.path==='/api/extensions/catalog'&&c.q==='문서'))
  assert.ok(calls.some(c=>c.path==='/api/extensions/fixture/versions'))
  assert.deepEqual(errors,[])
- console.log('PASS: SDK extension lifecycle, mobile removal, MCP discovery/installed routing, shared plugin layout')
+ console.log('PASS: SDK extension lifecycle, MCP navigation, embedded layout and skill marketplace import')
 }finally{await browser?.close();server.kill('SIGTERM')}
