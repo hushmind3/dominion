@@ -7,6 +7,8 @@ export type HostPlugin={id:string;name:string;description?:string;installed:bool
 export type Plugin={name:string;displayName?:string;summary?:string;categories?:string[];ownerHandle?:string;ownerOfficial?:boolean;icon?:string|null;ownerImage?:string;latestVersion?:string;family?:string;runtimeId?:string;featured?:boolean;featuredRank?:number;trending?:boolean;trendingRank?:number;stats?:{downloads?:number};connection?:Connection;installed?:boolean;enabled?:boolean;host?:HostPlugin;appId?:string;nativeKind?:string;nativeTools?:{name:string;description:string}[]}
 type Page={items:Plugin[];nextCursor?:string|null}
 type Overview=Page&{categories:Category[]}
+// A registry can have live installable MCP entries but no category metadata.
+export const isUncategorizedPlugin=(item:Plugin,categories:Category[])=>!item.installed&&!item.featured&&!item.trending&&!(item.categories||[]).some(slug=>categories.some(category=>category.slug===slug))
 export function usePluginDirectory(filter:string,query:string,installedOnly=false){
  const overview=useRemote<Overview>(installedOnly?null:'/api/plugins/catalog?view=overview',{items:[],categories:[]},false)
  const installed=useRemote<Connection[]>('/api/mcp',[])
@@ -18,7 +20,7 @@ export function usePluginDirectory(filter:string,query:string,installedOnly=fals
  const mcp=useRemote<Connection[]>(installedOnly?null:'/api/mcp/catalog'+(query?'?q='+encodeURIComponent(query):''),[],false)
  const params=new URLSearchParams({view:query?'search':'list',sort:filter==='popular'?'trending':'recommended'})
  if(query)params.set('q',query)
- if(filter==='featured')params.set('featured','true');else if(!['all','popular'].includes(filter))params.set('category',filter)
+ if(filter==='featured')params.set('featured','true');else if(!['all','popular','uncategorized'].includes(filter))params.set('category',filter)
  const endpoint='/api/plugins/catalog?'+params,isOverview=filter==='all'&&!query
  const page=useRemote<Page>(isOverview||installedOnly?null:endpoint,{items:[]},false)
  const [more,setMore]=useState<{key:string;items:Plugin[];cursor?:string|null}>({key:'',items:[]})
@@ -40,7 +42,7 @@ export function usePluginDirectory(filter:string,query:string,installedOnly=fals
   ...channels.value.filter(channel=>channel.available&&!remoteItems.some(item=>item.runtimeId===channel.id)&&!hosts.some(item=>item.id===channel.id)).map(channel=>({name:'channel:'+channel.id,displayName:channel.name,summary:channel.description,categories:['channels'],nativeKind:channel.id,installed:bindings.value.some(row=>row.kind===channel.id),enabled:bindings.value.some(row=>row.kind===channel.id&&row.enabled)})),
   ...(native.value.items.length?[{name:'native:dominion',displayName:'Dominion',summary:'도미니온의 파일·코드·검색·계정 연결과 기본 도구',ownerHandle:'dominion',categories:['developer-tools'],nativeTools:native.value.items.filter(item=>item.namespace==='builtin').map(item=>({name:item.name,description:item.description})),installed:true,enabled:true}]:[]),
  ]
- const items=[...remoteItems,...localItems].filter(item=>(!installedOnly||item.installed)&&(!query||[item.displayName,item.name,item.summary].join(' ').toLowerCase().includes(query.toLowerCase()))&&(filter==='all'||(filter==='featured'&&item.featured===true)||(filter==='popular'&&item.trending===true)||(!['all','featured','popular'].includes(filter)&&item.categories?.includes(filter))))
+ const items=[...remoteItems,...localItems].filter(item=>(!installedOnly||item.installed)&&(!query||[item.displayName,item.name,item.summary].join(' ').toLowerCase().includes(query.toLowerCase()))&&(filter==='all'||(filter==='featured'&&item.featured===true)||(filter==='popular'&&item.trending===true)||(filter==='uncategorized'&&isUncategorizedPlugin(item,overview.value.categories))||(!['all','featured','popular','uncategorized'].includes(filter)&&item.categories?.includes(filter))))
  const loadMore=async()=>{if(!cursor||request.current)return;const controller=new AbortController();request.current=controller;setMoreBusy(true);setMoreError('');try{const next=await get<Page>(endpoint+'&cursor='+encodeURIComponent(cursor),controller.signal);if(!controller.signal.aborted)setMore(previous=>({key:endpoint,items:[...(previous.key===endpoint?previous.items:[]),...next.items],cursor:next.nextCursor}))}catch(e){if(!controller.signal.aborted)setMoreError((e as Error).message)}finally{if(request.current===controller){request.current=null;setMoreBusy(false)}}}
  const reload=()=>Promise.all([overview.reload(),page.reload(),mcp.reload(),installed.reload(),host.reload(),apps.reload(),bindings.reload()])
  return {categories:overview.value.categories,items,loading:feed.loading,error:feed.error||overview.error||mcp.error||installed.error||host.error||apps.error||moreError,hasMore:!isOverview&&!installedOnly&&Boolean(cursor),moreBusy,loadMore,reload,installed}

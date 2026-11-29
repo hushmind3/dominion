@@ -14,7 +14,7 @@ import {SdkExtensionsPanel} from './SdkExtensionsPanel'
 import {McpPluginSettings} from './McpPluginSettings'
 import {PluginConfiguration} from './PluginConfiguration'
 import {PluginAssistant} from './PluginAssistant'
-import {usePluginDirectory,type Category,type Plugin} from './catalog/usePluginDirectory'
+import {usePluginDirectory,isUncategorizedPlugin,type Category,type Plugin} from './catalog/usePluginDirectory'
 import {loadArtwork} from './catalog/artwork'
 import {usePluginInstall,type Installation} from './catalog/usePluginInstall'
 import {registryCategoryIcon} from '../../vendor/openclaw/RegistryCategoryIcon'
@@ -40,8 +40,9 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
   // Installed integrations must remain visible when the remote catalog has
   // not returned category metadata (or the registry is temporarily offline).
   {id:'installed',label:en?'Installed':'설치됨',items:visibleItems.filter(item=>item.installed).slice(0,8)},
+  {id:'uncategorized',label:en?'Other integrations':'기타 연결',items:visibleItems.filter(item=>isUncategorizedPlugin(item,catalog.categories)).slice(0,8)},
   ...catalog.categories.map(category=>({id:category.slug,label:category.label,items:visibleItems.filter(item=>item.categories?.includes(category.slug)).slice(0,8)})),
- ]:[{id:filter,label:installedOnly?(en?'Installed plugins':'설치된 플러그인'):catalog.categories.find(category=>category.slug===filter)?.label||(filter==='featured'?(en?'Featured':'추천'):filter==='popular'?(en?'Popular':'인기'):(en?'Plugins':'플러그인')),items:visibleItems}]
+ ]:[{id:filter,label:installedOnly?(en?'Installed plugins':'설치된 플러그인'):catalog.categories.find(category=>category.slug===filter)?.label||(filter==='featured'?(en?'Featured':'추천'):filter==='popular'?(en?'Popular':'인기'):filter==='uncategorized'?(en?'Other integrations':'기타 연결'):(en?'Plugins':'플러그인')),items:visibleItems}]
  const install=async(plugin:Plugin)=>{
   if(plugin.connection){
    const connection=plugin.connection
@@ -61,7 +62,7 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
   <Notice message={mcpError}/>
   {current?<PluginDetails item={current} en={en} onBack={()=>setSelected(undefined)} onChanged={()=>void catalog.reload()} onInstall={()=>void install(current)} operation={operations.entries.get(current.name)} onProgress={()=>setProgress(current.name)}/>:<div className="plugin-directory-scroll">
    <div className="mb-6 flex items-center gap-4"><label className="plugin-search"><Search size={23}/><TextInput aria-label={en?'Search plugins':'플러그인 검색'} placeholder={en?'Search plugins':'플러그인 검색'} value={query} onChange={e=>setQuery(e.target.value)} className="!border-0 !bg-transparent !text-base !shadow-none focus:!ring-0"/>{query&&<Button variant="ghost" size="icon" aria-label={en?'Clear search':'검색 지우기'} onClick={()=>setQuery('')}><X size={16}/></Button>}</label><Button variant="secondary" size="icon" aria-label={en?'Plugin administration':'플러그인 관리 설정'} onClick={()=>setAdministration(true)}><Settings size={21}/></Button></div>
-   <PluginFilters categories={catalog.categories} selected={filter} onSelect={setFilter} en={en}/>
+   <PluginFilters categories={catalog.categories} selected={filter} onSelect={setFilter} en={en} showUncategorized={filter==='uncategorized'||visibleItems.some(item=>isUncategorizedPlugin(item,catalog.categories))}/>
    <label className="mb-6 flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={installedOnly} onChange={e=>setInstalledOnly(e.target.checked)}/>{en?'Installed only':'설치된 항목만'}</label>
    <Notice message={catalog.error||operations.error} onRetry={()=>void catalog.reload()} retrying={catalog.loading}/>
    {catalog.loading&&<p role="status" className="my-5 flex items-center gap-2 text-sm text-muted"><LoaderCircle size={17} className="animate-spin"/>{en?'Loading registry…':'레지스트리를 불러오는 중…'}</p>}
@@ -74,8 +75,8 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
   {administration&&<DialogBackdrop onDismiss={()=>setAdministration(false)}><DialogPanel size="wide" aria-label={en?'Plugin administration':'플러그인 관리 설정'} className="p-6"><PluginAdministration onChanged={()=>void catalog.reload()} onClose={()=>setAdministration(false)}/></DialogPanel></DialogBackdrop>}
  </section>
 }
-function PluginFilters({categories,selected,onSelect,en}:{categories:Category[];selected:string;onSelect:(id:string)=>void;en:boolean}){
- return <nav aria-label={en?'Plugin categories':'플러그인 분야'} className="plugin-category-filters">{[{slug:'all',label:en?'All':'전체',icon:<Blocks size={20}/>},{slug:'featured',label:en?'Featured':'추천',icon:<Star size={20}/>},{slug:'popular',label:en?'Popular':'인기',icon:<Flame size={20}/>}].map(item=><button type="button" key={item.slug} aria-pressed={selected===item.slug} onClick={()=>onSelect(item.slug)}>{item.icon}{item.label}</button>)}{categories.map(category=><button type="button" key={category.slug} title={category.description} aria-pressed={selected===category.slug} onClick={()=>onSelect(category.slug)}>{registryCategoryIcon(category.icon)}{category.label}</button>)}</nav>
+function PluginFilters({categories,selected,onSelect,en,showUncategorized}:{categories:Category[];selected:string;onSelect:(id:string)=>void;en:boolean;showUncategorized:boolean}){
+ return <nav aria-label={en?'Plugin categories':'플러그인 분야'} className="plugin-category-filters">{[{slug:'all',label:en?'All':'전체',icon:<Blocks size={20}/>},{slug:'featured',label:en?'Featured':'추천',icon:<Star size={20}/>},{slug:'popular',label:en?'Popular':'인기',icon:<Flame size={20}/>}].map(item=><button type="button" key={item.slug} aria-pressed={selected===item.slug} onClick={()=>onSelect(item.slug)}>{item.icon}{item.label}</button>)}{categories.map(category=><button type="button" key={category.slug} title={category.description} aria-pressed={selected===category.slug} onClick={()=>onSelect(category.slug)}>{registryCategoryIcon(category.icon)}{category.label}</button>)}{showUncategorized&&<button type="button" aria-pressed={selected==='uncategorized'} onClick={()=>onSelect('uncategorized')}><Plus size={20}/>{en?'Other integrations':'기타 연결'}</button>}</nav>
 }
 function artwork(value?:string|null){if(!value)return undefined;try{const url=new URL(value,'https://clawhub.ai');return url.protocol==='https:'?'/api/plugins/artwork?src='+encodeURIComponent(url.href):undefined}catch{return undefined}}
 function PluginArtwork({item,large=false}:{item:Plugin;large?:boolean}){

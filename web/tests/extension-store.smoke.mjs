@@ -167,6 +167,7 @@ try{
  assert.equal(hostPlugins.length,0,'confirmed uninstall must remove selected plugin')
  await market.getByRole('button',{name:'플러그인',exact:true}).click()
  // A local MCP package may execute code. The user must see its command before POST/discovery.
+ await market.getByRole('region',{name:'기타 연결'}).getByText('새 MCP 서버',{exact:true}).waitFor()
  const mcpCard=market.locator('.plugin-catalog-card').filter({hasText:'새 MCP 서버'})
  await mcpCard.getByRole('button',{name:'설치',exact:true}).waitFor()
  page.once('dialog',dialog=>{assert.match(dialog.message(),/npx -y example-mcp@1\.2\.3/);void dialog.dismiss()})
