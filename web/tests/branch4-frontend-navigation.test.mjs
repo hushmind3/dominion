@@ -25,6 +25,24 @@ test('branch4 Vite proxy and Rust engine use their own default port',()=>{
  assert.match(read('../src/config.rs'),/env_or\("DOMINION_PORT", "4323"\)\.parse\(\)\.unwrap_or\(4323\)/)
 })
 
+test('the Tauri desktop host, worker onboarding and SDK never default to another branch',()=>{
+ const tauri=read('../src-tauri/src/engine.rs')
+ const worker=read('../src/bin/dominion-worker.rs')
+ const launcher=read('../scripts/install-launch-agent.sh')
+ const ui=read('src/components/RemoteWorkPanel.tsx')
+ const sdk=read('../packages/sdk-typescript/src/index.ts')
+ const ko=read('src/i18n/ko.ts')
+ const en=read('src/i18n/en.ts')
+ assert.match(tauri,/unwrap_or\(4323\)/)
+ assert.doesNotMatch(tauri,/http:\/\/127\.0\.0\.1:4317/)
+ assert.match(worker,/http:\/\/127\.0\.0\.1:4323/)
+ assert.match(launcher,/<string>4323<\/string>/)
+ assert.match(ui,/DOMINION_WORKER_LOCAL_URL.*4323/)
+ assert.equal((sdk.match(/http:\/\/127\.0\.0\.1:4323/g)||[]).length,2)
+ assert.match(ko,/기본 주소는 127\.0\.0\.1:4323/)
+ assert.match(en,/default address is 127\.0\.0\.1:4323/)
+})
+
 test('Cloud login has a keyboard-focused dialog and checkout is an inline region',()=>{
  const cloud=read('src/components/DominionCloudAccount.tsx')
  const login=read('src/components/cloud/CloudLoginDialog.tsx')
