@@ -50,6 +50,7 @@ pub(super) fn router() -> Router<AppState> {
         .route("/api/model-route", get(system::model_route))
         .route("/api/memory/overview", get(memory::memory_overview))
         .route("/api/memory/sources/:id", get(memory::source_message))
+        .route("/api/memory/transitions/:id", get(memory::memory_transitions))
         .route("/api/capabilities", get(system::capabilities))
         .route("/api/commands", get(system::commands))
         .route("/api/dev/jobs/:id", get(dev::get_job))

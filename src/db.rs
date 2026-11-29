@@ -35,6 +35,19 @@ fn upsert_tx(
     Ok(())
 }
 
+fn insert_memory_transition_tx(tx:&rusqlite::Transaction<'_>,event:&Value)->Result<(),String>{
+    tx.execute("INSERT OR IGNORE INTO memory_transitions
+        (id,partition_key,agent_id,memory_key,from_memory_id,to_memory_id,occurred_at,transition_kind,source_message_ids,evidence_quote,before_snapshot,after_snapshot)
+        VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",params![
+        event["id"].as_str().ok_or("transition id missing")?,event["partitionKey"].as_str().unwrap_or("local"),
+        event["agentId"].as_str().unwrap_or("default"),event["key"].as_str().ok_or("transition key missing")?,
+        event["fromMemoryId"].as_str().ok_or("transition source missing")?,event["toMemoryId"].as_str().ok_or("transition target missing")?,
+        event["occurredAt"].as_str().ok_or("transition time missing")?,event["kind"].as_str().unwrap_or("superseded"),
+        event["sourceMessageIds"].to_string(),event["evidenceQuote"].as_str().unwrap_or(""),event["before"].to_string(),event["after"].to_string()
+    ]).map_err(|e|e.to_string())?;
+    Ok(())
+}
+
 fn upsert_secret(conn: &Connection, name: &str, sealed: &str) -> rusqlite::Result<usize> {
     conn.execute(
         "INSERT INTO secrets(name, value) VALUES(?1, ?2)
@@ -1125,7 +1138,13 @@ impl Store {
         if value["id"].as_str()!=Some(id){return Err("원자적 갱신 기록의 식별자가 다릅니다.".into());}
         let extra=mutate(&mut value)?;
         upsert_tx(&tx,kind,&value)?;
-        for (kind,record) in extra {upsert_tx(&tx,&kind,&record)?;}
+        for (kind,record) in extra {
+            if kind=="memory_transition" {
+                insert_memory_transition_tx(&tx,&record)?;
+            } else {
+                upsert_tx(&tx,&kind,&record)?;
+            }
+        }
         tx.commit().map_err(|e|e.to_string())?;
         Ok(value)
     }
