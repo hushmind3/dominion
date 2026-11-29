@@ -168,6 +168,33 @@ impl Store {
                  sha256 TEXT NOT NULL,
                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
              );
+             -- Immutable before/after evidence for every keyed memory revision.
+             -- Source records remain queryable in `records`; this ledger makes
+             -- each temporal transition independently auditable and replayable.
+             CREATE TABLE IF NOT EXISTS memory_transitions(
+                 id TEXT PRIMARY KEY,
+                 partition_key TEXT NOT NULL,
+                 agent_id TEXT NOT NULL,
+                 memory_key TEXT NOT NULL,
+                 from_memory_id TEXT NOT NULL,
+                 to_memory_id TEXT NOT NULL,
+                 occurred_at TEXT NOT NULL,
+                 transition_kind TEXT NOT NULL,
+                 source_message_ids TEXT NOT NULL,
+                 evidence_quote TEXT NOT NULL,
+                 before_snapshot TEXT NOT NULL,
+                 after_snapshot TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_memory_transition_key_time
+                 ON memory_transitions(partition_key,agent_id,memory_key,occurred_at);
+             CREATE TRIGGER IF NOT EXISTS memory_transitions_no_update
+             BEFORE UPDATE ON memory_transitions BEGIN
+                 SELECT RAISE(ABORT,'memory transition ledger is append-only');
+             END;
+             CREATE TRIGGER IF NOT EXISTS memory_transitions_no_delete
+             BEFORE DELETE ON memory_transitions BEGIN
+                 SELECT RAISE(ABORT,'memory transition ledger is append-only');
+             END;
              -- Append-only RoomEvent facts with room-local sequence. This
              -- is distinct from the global event_log SSE cursor.
              CREATE TABLE IF NOT EXISTS room_events(
@@ -1079,6 +1106,60 @@ impl Store {
         }
         tx.commit().map_err(|error| error.to_string())?;
         Ok(saved)
+    }
+
+    /// Atomically persist a new memory revision, supersede prior revisions,
+    /// and append immutable before/after transition evidence.
+    pub fn transition_memory(
+        &self,
+        saved: &Value,
+        previous: &[Value],
+        transitions: &[Value],
+    ) -> Result<(), String> {
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        upsert_tx(&tx, "memory", saved)?;
+        for record in previous { upsert_tx(&tx, "memory", record)?; }
+        for event in transitions {
+            tx.execute(
+                "INSERT OR IGNORE INTO memory_transitions
+                 (id,partition_key,agent_id,memory_key,from_memory_id,to_memory_id,
+                  occurred_at,transition_kind,source_message_ids,evidence_quote,
+                  before_snapshot,after_snapshot)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+                params![event["id"].as_str().ok_or("transition id missing")?,
+                    event["partitionKey"].as_str().unwrap_or("local"),
+                    event["agentId"].as_str().unwrap_or("default"),
+                    event["key"].as_str().ok_or("transition key missing")?,
+                    event["fromMemoryId"].as_str().ok_or("transition source missing")?,
+                    event["toMemoryId"].as_str().ok_or("transition target missing")?,
+                    event["occurredAt"].as_str().ok_or("transition time missing")?,
+                    event["kind"].as_str().unwrap_or("superseded"),
+                    event["sourceMessageIds"].to_string(),
+                    event["evidenceQuote"].as_str().unwrap_or(""),
+                    event["before"].to_string(), event["after"].to_string()],
+            ).map_err(|e| e.to_string())?;
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn memory_transitions(&self, partition: &str, agent: &str, key: &str) -> Vec<Value> {
+        let Ok(conn) = self.conn.lock() else { return Vec::new(); };
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT id,from_memory_id,to_memory_id,occurred_at,transition_kind,
+                    source_message_ids,evidence_quote,before_snapshot,after_snapshot
+             FROM memory_transitions WHERE partition_key=?1 AND agent_id=?2 AND memory_key=?3
+             ORDER BY occurred_at,id") else { return Vec::new(); };
+        stmt.query_map(params![partition,agent,key], |row| {
+            let sources: String = row.get(5)?;
+            let before: String = row.get(7)?;
+            let after: String = row.get(8)?;
+            Ok(json!({"id":row.get::<_,String>(0)?,"fromMemoryId":row.get::<_,String>(1)?,
+                "toMemoryId":row.get::<_,String>(2)?,"occurredAt":row.get::<_,String>(3)?,
+                "kind":row.get::<_,String>(4)?,"sourceMessageIds":serde_json::from_str::<Value>(&sources).unwrap_or(json!([])),
+                "evidenceQuote":row.get::<_,String>(6)?,"before":serde_json::from_str::<Value>(&before).unwrap_or(Value::Null),
+                "after":serde_json::from_str::<Value>(&after).unwrap_or(Value::Null)}))
+        }).map(|rows| rows.filter_map(Result::ok).collect()).unwrap_or_default()
     }
 
     /// Read/modify one durable aggregate and optional new records under the
@@ -2201,6 +2282,24 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let store = Store::open(&dir.join("dominion.sqlite")).unwrap();
         (store, dir)
+    }
+
+    #[test]
+    fn memory_transition_ledger_is_immutable_and_atomic() {
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        let saved = json!({"id":"next","text":"new"});
+        let invalid = json!({"id":"broken"});
+        assert!(store.transition_memory(&saved, &[], &[invalid]).is_err());
+        assert!(store.get("memory", "next").is_none(), "failed ledger insert must roll back memory write");
+
+        let event = json!({"id":"t1","partitionKey":"local","agentId":"a","key":"k",
+            "fromMemoryId":"old","toMemoryId":"next","occurredAt":"2026-11-29T00:00:00Z",
+            "kind":"superseded","sourceMessageIds":["source"],"evidenceQuote":"changed",
+            "before":{"id":"old"},"after":saved});
+        store.transition_memory(&saved, &[], &[event]).unwrap();
+        let conn = store.conn.lock().unwrap();
+        assert!(conn.execute("UPDATE memory_transitions SET evidence_quote='tampered' WHERE id='t1'", []).is_err());
+        assert!(conn.execute("DELETE FROM memory_transitions WHERE id='t1'", []).is_err());
     }
 
     #[test]
