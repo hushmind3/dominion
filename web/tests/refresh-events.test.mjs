@@ -76,6 +76,14 @@ test('memory changes refresh actual collection endpoints and provider changes re
  assert.equal(matchesRefreshTarget('/api/tools',mcp.targets),true)
 })
 
+test('SDK run state transitions invalidate the Tasks list without periodic polling',()=>{
+ const scope=classifyRefreshEvent({type:'record',kind:'sdk_run',record:{id:'run-123',status:'awaiting_approval'}})
+ assert.ok(matchesRefreshTarget('/api/sdk/runs',scope.targets))
+ assert.ok(matchesRefreshTarget('/api/sdk/runs/run-123',scope.targets))
+ assert.equal(matchesRefreshTarget('/api/sdk/runs/run-other',scope.targets),false)
+ assert.equal(matchesRefreshTarget('/api/jobs',scope.targets),false)
+})
+
 test('SDK app run refresh targets only its own history',()=>{
  const scope=classifyRefreshEvent({type:'record',kind:'sdk_run',record:{id:'run-a',source:{kind:'extension',id:'app.a'}}})
  assert.ok(matchesRefreshTarget('/api/extensions/apps/app.a/history',scope.targets))
