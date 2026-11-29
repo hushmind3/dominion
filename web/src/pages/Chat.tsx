@@ -94,7 +94,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const approval=(liveApproval?.sessionId===current?liveApproval:null)||
   approvals.value.find(item=>item.sessionId===current&&item.status==='pending');
  const [dismissedError,setDismissedError]=useState<{session?:string;message:string}>();
- const [error,setError]=useState(''),[busy,setBusy]=useState(false),[live,setLive]=useState(''),[thought,setThought]=useState(''),[thinking,setThinking]=useState(false),[toolStatus,setToolStatus]=useState('');
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false),[live,setLive]=useState(''),[thought,setThought]=useState(''),[toolStatus,setToolStatus]=useState('');
  const {open:showHistory,setOpen:setShowHistory,width:sidebarWidth,resize:resizeSidebar,mobile:sidebarMobile,panel:sidebarPanel}=useConversationSidebar('dominion.chat.sidebar',active);
 
  const [reasoningKo,setReasoningKo]=usePersistentKoreanReasoning();
@@ -311,8 +311,13 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     chooseAgent(found.id);setCommandInfo(t('chat.cmd.agentSwitched',{agent:found.name}));return;
    }
    if(name==='think'){
-    const enabled=arg==='on'?true:arg==='off'?false:!thinking;
-    setThinking(enabled);setCommandInfo(t('chat.cmd.thinking',{state:enabled?t('chat.cmd.on'):t('chat.cmd.off')}));return;
+    const enabled=arg==='on'?true:arg==='off'?false:!thinkingEnabled;
+    setThinkingEnabled(enabled);
+    // A slash command changes the same persisted inference preference as the settings UI.
+    // It must never mutate a disconnected visual-only flag.
+    if(canDisableThinking && supportedEfforts.includes('none') && !enabled)setReasoningEffort('none');
+    else if(enabled&&effectiveReasoningEffort==='none')setReasoningEffort(supportedEfforts.find(effort=>effort!=='none')||'');
+    setCommandInfo(t('chat.cmd.thinking',{state:enabled?t('chat.cmd.on'):t('chat.cmd.off')}));return;
    }
    if(name==='help'){setCommandInfo(slashCommands.map(x=>x.command+' · '+slashCommandLabel(x,loc).name).join('\n'));return;}
    if(name==='stop'){await stopChat();return;}
@@ -339,7 +344,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     return;
    }
    if(['skills','memory','agents','settings'].includes(name)){
-    window.location.hash='#/'+(name==='skills'?'extensions':name);return;
+    window.location.hash=name==='skills'?'#/extensions?tab=skills':'#/'+name;return;
    }
    if(!current)throw Error(t('chat.cmd.noSession'));
    if(name==='name'){
