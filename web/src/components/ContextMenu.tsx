@@ -59,7 +59,7 @@ export function ContextMenu() {
     setTranslation({pending:true});
     try {
       const result = await request<{text:string}>('/api/translate',{
-        method:'POST',body:JSON.stringify({text,target:'ko'}),signal:controller.signal,
+        method:'POST',body:JSON.stringify({text,target:language==='en'?'en':'ko'}),signal:controller.signal,
       });
       if (!controller.signal.aborted) setTranslation({pending:false,text:result.text});
     } catch (error) {
@@ -82,8 +82,9 @@ export function ContextMenu() {
       const editor=target.closest<HTMLElement>("input, textarea, [contenteditable='true']");
       originRef.current=target;
       editorRef.current=editor;
-      textSelectionRef.current=editor instanceof HTMLInputElement || editor instanceof HTMLTextAreaElement
-        ? {start:editor.selectionStart??0,end:editor.selectionEnd??0} : null;
+      textSelectionRef.current=(editor instanceof HTMLInputElement || editor instanceof HTMLTextAreaElement)
+        && editor.selectionStart!==null && editor.selectionEnd!==null
+        ? {start:editor.selectionStart,end:editor.selectionEnd} : null;
       richSelectionRef.current=editor&&!textSelectionRef.current&&window.getSelection()?.rangeCount
         ? window.getSelection()!.getRangeAt(0).cloneRange() : null;
       const editable = Boolean(editor);
