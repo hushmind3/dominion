@@ -123,7 +123,7 @@ pub(super) fn envelope(payload:&Value)->Result<Value,String>{
         .cloned().unwrap_or_default();
     meta.insert("io.modelcontextprotocol/protocolVersion".into(),json!(VERSION));
     meta.insert("io.modelcontextprotocol/clientInfo".into(),
-        json!({"name":"dominion-rust","version":env!("CARGO_PKG_VERSION")}));
+        json!({"name":"dominion","version":env!("CARGO_PKG_VERSION")}));
     meta.insert("io.modelcontextprotocol/clientCapabilities".into(),json!({}));
     params.insert("_meta".into(),Value::Object(meta));
     let mut body=payload.clone();

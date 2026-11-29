@@ -3,7 +3,6 @@ use super::{TurnRequest, HISTORY_LIMIT};
 use crate::state::AppState;
 use serde_json::{json, Value};
 
-
 // Room speakers reuse this exact block BEFORE their individual persona.
 // Keep owner instructions byte-stable and authoritative for all speakers.
 pub(super) fn room_common_identity(state:&AppState)->(String,Vec<Value>){
@@ -121,14 +120,14 @@ pub(super) fn system_prompt_with_manifest_at(
         None=>identity_prefix(state,request),
     };
     if custom_prompt.is_none() {
-        prompt.push_str(
-            "\n당신은 Rust 엔진에서 동작하는 에이전트형 AI 작업 공간 DOMINION입니다. \
-             사용자가 다른 언어로 쓰지 않는 한 한국어로 답하십시오.",
-        );
+        prompt.push('\n');
+        prompt.push_str(&super::harness_prompts::effective(state,"agent.general"));
         if request.tools_enabled && request.tools_execution_enabled {
-            prompt.push_str(" 작업에 필요하면 사용 가능한 도구를 사용하십시오. 도구 결과를 정확히 보고하십시오.");
+            prompt.push(' ');
+            prompt.push_str(&super::harness_prompts::effective(state,"agent.tools"));
         } else {
-            prompt.push_str(" 이번 턴에는 도구가 비활성화되어 있습니다. 외부 작업을 수행했다고 말하지 마십시오.");
+            prompt.push(' ');
+            prompt.push_str(&super::harness_prompts::effective(state,"chat.no_tools"));
         }
         prompt.push_str(&format!(
             "\n작업 공간 루트: {}\n현재 날짜: {}",
@@ -139,6 +138,19 @@ pub(super) fn system_prompt_with_manifest_at(
     let mut dynamic = String::new();
     let mut items = Vec::new();
     items.append(&mut identity_items);
+    let private_session=!state.store.get("session",session_id)
+        .is_some_and(|session|session["roomId"].is_string());
+    if private_session {
+        if let Some(profile)=crate::engine::room_state::context_block_for_query(
+            state,crate::engine::room_state::GLOBAL_OWNER_STATE,query
+        ) {
+            let block=format!("[Persistent owner preferences and decisions stated by the owner; follow active entries and let explicit corrections supersede earlier entries.]\n{profile}");
+            dynamic.push_str("\n\n");
+            dynamic.push_str(&block);
+            items.push(json!({"kind":"owner_profile","id":crate::engine::room_state::GLOBAL_OWNER_STATE,
+                "digest":crate::engine::memory::stable_id(&[&block]),"chars":block.chars().count()}));
+        }
+    }
     if let Some(agent_id) = &request.agent_id {
         if let Some((growth, growth_items)) =
             crate::engine::agent_growth::context_block(state, agent_id)
@@ -612,6 +624,23 @@ mod tests {
             crate::vault::Vault::open(&config.key_path()),
         );
         (state, dir)
+    }
+
+    #[test]
+    fn private_prompt_receives_persistent_owner_profile_with_manifest_provenance() {
+        let (state,dir)=state();
+        state.store.put("session",&json!({"id":"private-a"}));
+        let owner=json!({"id":"profile-source","session_id":"private-a","role":"user",
+            "agent_id":null,"content":"앞으로 답변은 한국어로 짧게 작성해.",
+            "metadata":{"authorKind":"owner"}});
+        crate::engine::room_state::observe_owner_message(&state,
+            crate::engine::room_state::GLOBAL_OWNER_STATE,"private-a",&owner).unwrap();
+        let request=TurnRequest::from_value(&json!({"input":"다음 작업을 설명해줘","sessionId":"private-a"})).unwrap();
+        let compiled=system_prompt_with_manifest_at(&state,&request,"private-a",
+            "다음 작업을 설명해줘",None,None);
+        assert!(compiled.dynamic_context.contains("한국어로 짧게 작성해"));
+        assert!(compiled.items.iter().any(|item|item["kind"]=="owner_profile"));
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]

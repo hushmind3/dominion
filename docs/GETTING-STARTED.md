@@ -46,7 +46,7 @@ cargo run --release -- --home .
 node scripts/check-lean-product.mjs
 cargo test -p dominion-agent-sdk --lib
 cargo test -p dominion-sdk --lib
-cargo test --bin dominion-rust engine::chat::provider::tests
+cargo test --bin dominion engine::chat::provider::tests
 npm run typecheck --prefix web
 npm run build --prefix web
 ```

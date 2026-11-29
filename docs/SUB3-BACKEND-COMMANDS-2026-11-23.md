@@ -44,7 +44,7 @@ model executor or replace sub3 with another branch's architecture.
 
 ## Verification
 
-- Rust `cargo check --locked --offline --bin dominion-rust`: passed.
+- Rust `cargo check --locked --offline --bin dominion`: passed.
 - Frontend `npm run typecheck --prefix web`: passed.
 - Architecture source gate: passed after replacing its requirement for the
   previously deleted browser fixture with checks that channel ingestion cannot

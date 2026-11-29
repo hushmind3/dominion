@@ -322,16 +322,28 @@ dependencies = [
 ]
 
 [[package]]
-name = "dominion-sdk"
+name = "dominion"
 version = "0.3.0"
 dependencies = [
- "dominion-agent-sdk",
  "async-stream",
+ "axum",
+ "base64 0.22.1",
+ "chacha20poly1305",
+ "chrono",
+ "dominion-agent-sdk",
+ "dominion-extensions",
+ "dominion-sdk",
  "futures-util",
+ "rand 0.8.8",
  "reqwest",
+ "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
+ "tokio-tungstenite",
+ "tower-http 0.5.2",
+ "uuid",
 ]
 
 [[package]]
@@ -363,27 +375,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "dominion-rust"
+name = "dominion-extensions"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "dominion-sdk"
 version = "0.3.0"
 dependencies = [
- "dominion-agent-sdk",
- "dominion-sdk",
  "async-stream",
- "axum",
- "base64 0.22.1",
- "chacha20poly1305",
- "chrono",
+ "dominion-agent-sdk",
  "futures-util",
- "rand 0.8.8",
  "reqwest",
- "rusqlite",
  "serde",
  "serde_json",
- "sha2",
  "tokio",
- "tokio-tungstenite",
- "tower-http 0.5.2",
- "uuid",
 ]
 
 [[package]]

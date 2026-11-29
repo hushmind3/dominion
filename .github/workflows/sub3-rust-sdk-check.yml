@@ -53,9 +53,9 @@ jobs:
           # Without this line, new progressive-discovery tests compiled but never ran.
           cargo test -p dominion-agent-sdk --test progressive_tool_discovery
           cargo test -p dominion-agent-sdk --test algorithm_policy_injection
-          cargo test --bin dominion-rust features::cognition::profiles::tests
-          cargo test --bin dominion-rust api::jobs::algorithm_profile_api_tests
-          cargo test --bin dominion-rust conversation::chat::kernel_bridge::tests
-          cargo test --bin dominion-rust api::sdk_runs::tests
-          cargo test --bin dominion-rust features::providers::native_stream::tests
-          cargo test --bin dominion-rust native_stream_chat_http_fragmented_calls_are_durable_and_unexecuted
+          cargo test --bin dominion features::cognition::profiles::tests
+          cargo test --bin dominion api::jobs::algorithm_profile_api_tests
+          cargo test --bin dominion conversation::chat::kernel_bridge::tests
+          cargo test --bin dominion api::sdk_runs::tests
+          cargo test --bin dominion features::providers::native_stream::tests
+          cargo test --bin dominion native_stream_chat_http_fragmented_calls_are_durable_and_unexecuted

@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {BookOpenText,Check,FileText,Pencil,Plus,Trash2,UsersRound} from 'lucide-react'
+import {BookOpenText,Check,FileText,Pencil,Plus,SlidersHorizontal,Trash2,UsersRound} from 'lucide-react'
 import {ViewTabs} from '../components/ui/WorkspaceUI'
 import {workspaceView} from '../utils/workspaceRouting'
 import {PromptsPage} from './Prompts'
@@ -149,7 +149,7 @@ export function MemoryPage(){
     {id:'shared',label:tr('공통·시스템 지침','Shared & system instructions'),icon:FileText},
     {id:'personas',label:tr('AI·페르소나','AIs & personas'),icon:UsersRound},
     {id:'groups',label:tr('그룹 지침','Group instructions'),icon:UsersRound},
-    {id:'harness',label:tr('체계적 프롬프트','Harness prompts'),icon:FileText},
+    {id:'harness',label:tr('실행 지침','Execution prompts'),icon:SlidersHorizontal},
    ]}/>
   </div>
   {visited.has('memories')&&<div hidden={view!=='memories'}><MemoryRecordsPage/></div>}

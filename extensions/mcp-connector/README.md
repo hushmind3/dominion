@@ -6,4 +6,4 @@ Install the independently published OCI package through the common extension man
 
 Use `cargo test --manifest-path Cargo.toml` or `docker build -t dominion-mcp-connector .`. The extension does not invoke an LLM. For source migration to a dedicated repository, copy this directory as-is; the host knows only the generic SDK.
 
-The source repository is `hushmind3/dominion`, branch `branch3`. The public digest-pinned GHCR connector remains under `hushmind3/dominion-rust/mcp-connector`: a GitHub repository rename does not relocate that published artifact. The host recognizes this exact connector alias for the renamed source repository; other repositories, sibling images and mutable tags remain rejected.
+The source repository is `hushmind3/dominion`, branch `branch3`. The public digest-pinned GHCR connector remains under `hushmind3/dominion/mcp-connector`: a GitHub repository rename does not relocate that published artifact. The host recognizes this exact connector alias for the renamed source repository; other repositories, sibling images and mutable tags remain rejected.

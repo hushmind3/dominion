@@ -41,6 +41,10 @@ pub struct AppState {
     pub instance_id: String,
     /// Explicit maintenance flag. While true, non-GET writes are rejected.
     pub maintenance: Arc<std::sync::atomic::AtomicBool>,
+    pub plugin_host: Arc<tokio::sync::Mutex<crate::plugin_host::Host>>,
+    pub plugin_host_operation: Arc<tokio::sync::Mutex<()>>,
+    pub restore_guard: Arc<tokio::sync::Mutex<()>>,
+    pub managed_apps: Arc<tokio::sync::Mutex<HashMap<String,tokio::process::Child>>>,
 }
 
 impl AppState {
@@ -69,6 +73,10 @@ impl AppState {
             policy_settlement: Arc::new(Mutex::new(())),
             instance_id,
             maintenance: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            plugin_host: Arc::new(tokio::sync::Mutex::new(crate::plugin_host::Host::default())),
+            plugin_host_operation: Arc::new(tokio::sync::Mutex::new(())),
+            restore_guard: Arc::new(tokio::sync::Mutex::new(())),
+            managed_apps: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
         }
     }
 

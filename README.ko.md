@@ -140,12 +140,12 @@ Rust 에이전트 실행 루프는 모델 요청·외부 도구·사용자가 �
 ```sh
 cargo test -p dominion-agent-sdk --lib
 cargo test -p dominion-sdk --lib
-cargo test --bin dominion-rust engine::rooms::tests
-cargo test --bin dominion-rust api::providers::tests
-cargo test --bin dominion-rust api::cli_oauth::tests
-cargo test --bin dominion-rust engine::chat::context::tests
-cargo test --bin dominion-rust engine::skill_discovery::tests
-cargo test --bin dominion-rust api::sdk::tests
+cargo test --bin dominion engine::rooms::tests
+cargo test --bin dominion api::providers::tests
+cargo test --bin dominion api::cli_oauth::tests
+cargo test --bin dominion engine::chat::context::tests
+cargo test --bin dominion engine::skill_discovery::tests
+cargo test --bin dominion api::sdk::tests
 ```
 
 서브3 제품 CI는 프론트 타입 검사·API/SDK 계약 검사·Rust 검사를 수행하며, 별도의 Chromium 잡에서 Vite 개발 서버를 띄워 1440/768/390/320px 화면과 전체 9개 메뉴를 실제 클릭·입력·스크린샷으로 검증합니다. 모달 포커스, 메뉴 검색, 작업 실행·팀·원격 장치 조작, 채널 연결 위저드, 가로 화면 넘침을 검사합니다. 일반 CI에서 릴리스 빌드는 하지 않으며 스크린샷은 GitHub Actions 아티팩트에 첨부됩니다.

@@ -31,7 +31,7 @@ trait ExternalAdapter: Sync {
 }
 struct LegacyMcpAdapter;
 impl ExternalAdapter for LegacyMcpAdapter {
- fn owns(&self,name:&str)->bool{name.starts_with("mcp__")}
+ fn owns(&self,name:&str)->bool{name.starts_with("mcp__")&&name!=crate::plugin_host::MANAGE_TOOL&&name!=crate::plugin_host::TOOL}
  fn list<'a>(&'a self,state:&'a AppState)->BoxFuture<'a,Vec<ToolSpec>>{Box::pin(async move{
   mcp::tools(state).await.into_iter().map(|item|ToolSpec{
    name:item.qualified(),description:item.description,schema:item.schema,read_only:false
@@ -60,7 +60,33 @@ impl ExternalAdapter for InstalledAdapter {
  fn call<'a>(&'a self,state:&'a AppState,name:&'a str,args:&'a Value)->BoxFuture<'a,Result<Value,String>>{Box::pin(async move{let expected=installed::approval_binding(state,name)?;installed::call(state,name,args,Some(&expected)).await})}
  fn call_pinned<'a>(&'a self,state:&'a AppState,spec:&'a ToolSpec,args:&'a Value)->BoxFuture<'a,Result<Value,String>>{Box::pin(async move{let expected=installed::fingerprint(state,spec)?;installed::call(state,&spec.name,args,Some(&expected)).await})}
 }
-fn adapters()->[&'static dyn ExternalAdapter;2]{[&INSTALLED,&LEGACY_MCP]}
+
+struct OpenClawAdapter;
+static OPENCLAW:OpenClawAdapter=OpenClawAdapter;
+impl ExternalAdapter for OpenClawAdapter {
+ fn owns(&self,name:&str)->bool{name==crate::plugin_host::MANAGE_TOOL||name==crate::plugin_host::TOOL}
+ fn list<'a>(&'a self,state:&'a AppState)->BoxFuture<'a,Vec<ToolSpec>>{Box::pin(async move{
+  crate::plugin_host::definitions(state).await.into_iter().filter_map(|item|{
+   let f=&item["function"];
+   Some(ToolSpec{name:f["name"].as_str()?.to_string(),description:f["description"].as_str()?.to_string(),schema:f["parameters"].clone(),read_only:false})
+  }).collect()
+ })}
+ fn fingerprint(&self,_:&AppState,spec:&ToolSpec)->Result<String,String>{
+  Ok(format!("openclaw-plugin-host:{}:{}:{}",spec.name,spec.description,spec.schema))
+ }
+ fn requires_approval(&self,_:&AppState,_:&str)->bool{true}
+ fn call<'a>(&'a self,state:&'a AppState,name:&'a str,args:&'a Value)->BoxFuture<'a,Result<Value,String>>{Box::pin(async move{
+  if name==crate::plugin_host::MANAGE_TOOL{crate::plugin_host::manage(state,args).await}
+  else{crate::plugin_host::invoke(state,args).await}
+ })}
+ fn call_pinned<'a>(&'a self,state:&'a AppState,spec:&'a ToolSpec,args:&'a Value)->BoxFuture<'a,Result<Value,String>>{Box::pin(async move{
+  let expected=self.fingerprint(state,spec)?;
+  if expected!=format!("openclaw-plugin-host:{}:{}:{}",spec.name,spec.description,spec.schema){return Err("Plugin host contract changed after approval".into())}
+  self.call(state,&spec.name,args).await
+ })}
+}
+
+fn adapters()->[&'static dyn ExternalAdapter;3]{[&INSTALLED,&LEGACY_MCP,&OPENCLAW]}
 fn adapter(name:&str)->Option<&'static dyn ExternalAdapter>{adapters().into_iter().find(|a|a.owns(name))}
 pub fn is_external(name:&str)->bool{adapter(name).is_some()}
 pub async fn native_external_tools(state:&AppState)->Vec<ToolSpec>{
@@ -80,16 +106,20 @@ pub fn tool_requires_approval(state:&AppState,name:&str)->bool{
  adapter(name).map(|a|a.requires_approval(state,name)).unwrap_or_else(||crate::engine::tools::requires_approval(name))
 }
 pub fn approval_binding(state:&AppState,name:&str)->Result<Option<String>,String>{
- if installed::owns(name){installed::approval_binding(state,name).map(Some)}else{Ok(None)}
+ if installed::owns(name){installed::approval_binding(state,name).map(Some)}
+ else if OPENCLAW.owns(name){Ok(Some(format!("openclaw-plugin-host:{name}")))}
+ else{Ok(None)}
 }
 pub async fn call_external(state:&AppState,name:&str,args:&Value,expected:Option<&str>)->Result<Value,String>{
  if installed::owns(name){return installed::call(state,name,args,expected).await}
+ if OPENCLAW.owns(name){return if name==crate::plugin_host::MANAGE_TOOL{crate::plugin_host::manage(state,args).await}else{crate::plugin_host::invoke(state,args).await}}
  adapter(name).ok_or("External tool adapter unavailable")?.call(state,name,args).await
 }
 pub async fn call_pinned_external(state:&AppState,spec:&ToolSpec,args:&Value,expected:&str)->Result<Value,String>{
  let a=adapter(&spec.name).ok_or("External tool adapter unavailable")?;
  if a.fingerprint(state,spec)?!=expected{return Err("External tool authorization changed after approval".into())}
  if installed::owns(&spec.name){return installed::call(state,&spec.name,args,Some(expected)).await}
+ if OPENCLAW.owns(&spec.name){return if a.fingerprint(state,spec)?!=expected{Err("OpenClaw plugin contract changed after approval".into())}else if spec.name==crate::plugin_host::MANAGE_TOOL{crate::plugin_host::manage(state,args).await}else{crate::plugin_host::invoke(state,args).await}}
  a.call_pinned(state,spec,args).await
 }
 pub fn external_contracts(state:&AppState,specs:&[ToolSpec])->Result<Value,String>{

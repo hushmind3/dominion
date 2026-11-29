@@ -11,6 +11,7 @@ mod events;
 mod features;
 mod integrations;
 mod platform;
+mod plugin_host;
 mod plain;
 mod storage;
 pub(crate) use crate::host::state;

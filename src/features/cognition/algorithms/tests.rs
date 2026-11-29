@@ -4,6 +4,17 @@
     use crate::db::Store;
     use crate::vault::Vault;
 
+    #[test]
+    fn legacy_forgetting_is_retired_and_never_becomes_the_default() {
+        let (state,dir)=state();
+        state.store.put("algorithm", &json!({"id":"legacy-decay","kind":"memory.forgetting","implementation":"decay","variant":"decay","status":"active"}));
+        seed(&state);
+        assert_eq!(state.store.get("algorithm","legacy-decay").unwrap()["status"],"retired");
+        assert_eq!(active(&state,"memory.forgetting").unwrap()["implementation"],"never");
+        assert!(!kernel_exists("memory.forgetting","decay"));
+        let _=std::fs::remove_dir_all(dir);
+    }
+
     fn state() -> (AppState, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("dominion-alg-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -84,17 +95,21 @@
     }
 
     #[test]
-    fn genuine_multistep_goals_use_the_improved_kernel_in_live_selection() {
+    fn frozen_acceptance_selects_the_only_executable_decomposition_kernel() {
         let (state,dir)=state();
         let input="설정을 읽고 결과를 저장한 다음 검증해";
         let initial=choose_for_agent(&state,"task.decomposition",Some("agent"),None).unwrap();
-        assert_eq!(initial["implementation"],"single-step");
+        assert_eq!(initial["implementation"],"acceptance-lineage-dag-2026");
         let chosen=choose_decomposition_for_agent(
             &state,Some("agent"),Some("real-execution"),input).unwrap();
-        assert_ne!(chosen["implementation"],"single-step");
-        let actual=crate::engine::decompose::decompose(input,&chosen);
-        assert_eq!(actual["subtasks"].as_array().unwrap().len(),3);
-        assert!(actual["qualityScore"].as_f64().unwrap()>0.75);
+        assert_eq!(chosen["implementation"],"acceptance-lineage-dag-2026");
+        let checks=json!([
+            {"type":"file_exists","path":"out/result.txt"},
+            {"type":"file_contains","path":"out/result.txt","needle":"READY","dependsOnCheck":1}
+        ]);
+        let actual=crate::engine::decompose::decompose_with_acceptance(input,&chosen,&checks);
+        assert_eq!(actual["subtasks"].as_array().unwrap().len(),2);
+        assert_eq!(actual["edges"].as_array().unwrap().len(),1);
         let id=format!("algorithm-usage-{}",
             crate::engine::memory::stable_id(&["real-execution","task.decomposition"]));
         let usage=state.store.get("algorithm_usage",&id).unwrap();
@@ -102,8 +117,8 @@
             "feedback must reach the kernel that actually ran");
         let simple=choose_decomposition_for_agent(
             &state,Some("other-agent"),Some("simple-execution"),"파일을 열어").unwrap();
-        assert_eq!(simple["implementation"],"single-step",
-            "single actions should still use the learned/default kernel");
+        assert_eq!(simple["implementation"],"acceptance-lineage-dag-2026",
+            "the DAG is the only registered executable decomposition kernel");
         let _=std::fs::remove_dir_all(dir);
     }
 
@@ -112,7 +127,7 @@
         let (state,dir)=state();
         seed(&state);
         let record=register(&state,&json!({
-            "kind":"memory.rerank","name":"bm25-candidate","implementation":"bm25"
+            "kind":"memory.rerank","name":"lineage-candidate","implementation":"evidence-lineage-2026"
         })).unwrap();
         assert!(activate_checked(&state,record["id"].as_str().unwrap(),false).is_ok());
         assert_eq!(active(&state,"memory.rerank").unwrap()["id"],record["id"]);

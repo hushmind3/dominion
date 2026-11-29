@@ -538,6 +538,50 @@ impl Store {
         rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
     }
 
+    /// Atomically consume one extension grant and persist its native prompt job
+    /// together with the idempotency receipt. A retry never charges twice.
+    pub fn claim_extension_job(&self,grant_id:&str,generation:&str,key:&str,
+        fingerprint:&str,job:&Value)->Result<(Value,bool),String>{
+        let mut conn=self.conn.lock().map_err(|e|e.to_string())?;
+        let tx=conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(|e|e.to_string())?;
+        let raw:Option<String>=tx.query_row("SELECT data FROM records WHERE kind='sdk_extension_grant' AND id=?1",[grant_id],|r|r.get(0)).optional().map_err(|e|e.to_string())?;
+        let mut grant:Value=serde_json::from_str(&raw.ok_or("grant_revoked")?).map_err(|e|e.to_string())?;
+        if grant["generation"].as_str()!=Some(generation){return Err("grant_revoked".into())}
+        let prior:Option<String>=tx.query_row("SELECT data FROM records WHERE kind='sdk_extension_job_claim' AND id=?1",[key],|r|r.get(0)).optional().map_err(|e|e.to_string())?;
+        if let Some(raw)=prior{
+            let claim:Value=serde_json::from_str(&raw).map_err(|e|e.to_string())?;
+            if claim["fingerprint"]!=fingerprint||claim["generation"]!=generation{return Err("retry_conflict".into())}
+            let id=claim["jobId"].as_str().ok_or("invalid_claim")?;
+            let raw:Option<String>=tx.query_row("SELECT data FROM records WHERE kind='job' AND id=?1",[id],|r|r.get(0)).optional().map_err(|e|e.to_string())?;
+            let saved:Value=serde_json::from_str(&raw.ok_or("job_missing")?).map_err(|e|e.to_string())?;
+            return Ok((saved,false))
+        }
+        let remaining=grant["remainingRuns"].as_u64().unwrap_or(0);
+        if remaining==0{return Err("quota_exhausted".into())}
+        let app=job.pointer("/input/sdkExtension/id").and_then(Value::as_str).ok_or("missing_extension_id")?;
+        let job_id=job["id"].as_str().ok_or("missing_job_id")?;
+        grant["remainingRuns"]=json!(remaining-1);
+        upsert_tx(&tx,"sdk_extension_grant",&grant)?;
+        upsert_tx(&tx,"sdk_extension_job_claim",&json!({"id":key,"extensionId":app,"generation":generation,"fingerprint":fingerprint,"jobId":job_id}))?;
+        upsert_tx(&tx,"job",job)?;
+        tx.commit().map_err(|e|e.to_string())?;
+        Ok((job.clone(),true))
+    }
+
+    pub fn sdk_extension_job_history(&self,app_id:&str,limit:usize)->Result<Vec<Value>,String>{
+        let conn=self.conn.lock().map_err(|e|e.to_string())?;
+        let mut stmt=conn.prepare("SELECT data,id,created_at,updated_at FROM records WHERE kind='job' AND json_extract(data,'$.input.sdkExtension.id')=?1 ORDER BY created_at DESC LIMIT ?2").map_err(|e|e.to_string())?;
+        let rows=stmt.query_map(params![app_id,limit.clamp(1,100) as i64],record_from_row).map_err(|e|e.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
+    }
+
+    pub fn extension_requests(&self,app_id:&str,limit:usize)->Result<Vec<Value>,String>{
+        let conn=self.conn.lock().map_err(|e|e.to_string())?;
+        let mut stmt=conn.prepare("SELECT data,id,created_at,updated_at FROM records WHERE kind='sdk_extension_request' AND json_extract(data,'$.appId')=?1 ORDER BY created_at DESC LIMIT ?2").map_err(|e|e.to_string())?;
+        let rows=stmt.query_map(params![app_id,limit.clamp(1,200) as i64],record_from_row).map_err(|e|e.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
+    }
+
     /// The compatibility SDK view only displays the latest 30 rows. Keep the
     /// history bound in SQLite so old jobs are never materialized per request.
     pub fn recent_compat_sdk_jobs(&self,limit:usize)->Result<Vec<Value>,String>{

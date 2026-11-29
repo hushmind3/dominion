@@ -7,7 +7,7 @@ fn chat_sse_persistence_and_origin_guard() {
     let provider_port = start_mock_provider();
     let port = free_port();
     let root = temp_root();
-    let binary = env!("CARGO_BIN_EXE_dominion-rust");
+    let binary = env!("CARGO_BIN_EXE_dominion");
 
     let child = Command::new(binary)
         .env("DOMINION_PORT", port.to_string())
@@ -116,7 +116,7 @@ fn concurrent_turns_on_one_session_are_rejected() {
     let provider_port = start_mock_provider();
     let port = free_port();
     let root = temp_root();
-    let binary = env!("CARGO_BIN_EXE_dominion-rust");
+    let binary = env!("CARGO_BIN_EXE_dominion");
 
     let child = Command::new(binary)
         .env("DOMINION_PORT", port.to_string())
@@ -602,6 +602,7 @@ fn compat_mode_executes_a_bare_json_tool_call_from_a_weak_model() {
     assert_eq!(app.get("/api/executions")[0]["status"], "completed");
 }
 
+#[cfg(feature = "legacy-mcp")]
 #[test]
 fn delegate_task_runs_a_real_child_agent_and_returns_its_result() {
     let _serial = serial();

@@ -259,7 +259,10 @@ async fn popular_mcp(client:&reqwest::Client)->Vec<Value>{
     items
 }
 pub async fn mcp_catalog(Query(query): Query<HashMap<String, String>>) -> Response {
+    const SUPER_MCP_PACKAGE: &str = "super-mcp-router";
+    let super_mcp = json!({"name":"Super MCP Router","description":"Mindstone Super MCP: aggregates configured MCP servers and loads tool schemas on demand.","packageName":SUPER_MCP_PACKAGE,"packageVersion":"2.9.4","publisher":"mindstone","official":true});
     let search=query.get("q").map(String::as_str).unwrap_or("").trim();
+    let normalized=search.to_lowercase().replace(['-','_']," ");let wants_super=normalized.is_empty()||["super","mcp","router","mindstone"].iter().any(|word|normalized.contains(word));
     if search.len()>160||search.chars().any(char::is_control){return error(StatusCode::BAD_REQUEST,"Invalid MCP registry query")}
     let client=match reqwest::Client::builder().user_agent("DOMINION-MCP-catalog/1").timeout(Duration::from_secs(8)).redirect(reqwest::redirect::Policy::none()).build(){
         Ok(client)=>client,Err(e)=>return error(StatusCode::INTERNAL_SERVER_ERROR,&e.to_string())
@@ -269,11 +272,16 @@ pub async fn mcp_catalog(Query(query): Query<HashMap<String, String>>) -> Respon
     }else{(mcp_registry_page(&client,search).await,vec![])};
     match page{
         Ok(v)=>items.extend(mcp_registry_cards(&v)),
-        Err(e) if items.is_empty()=>return error(StatusCode::BAD_GATEWAY,&e),
+        Err(e) if items.is_empty()&&!wants_super=>return error(StatusCode::BAD_GATEWAY,&e),
         Err(_)=>{}
     }
     let mut seen=std::collections::HashSet::new();
     items.retain(|v|v["name"].as_str().is_some_and(|n|seen.insert(n.to_owned())));
+    let mut items=items;
+    if wants_super {
+        items.retain(|item|item["packageName"]!=SUPER_MCP_PACKAGE);
+        items.insert(0,super_mcp);
+    }
     Json(json!(items)).into_response()
 }
 #[cfg(test)]

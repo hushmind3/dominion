@@ -21,6 +21,36 @@ mod settings_tests {
         )
     }
     #[tokio::test]
+    async fn harness_prompt_edit_is_saved_used_by_runtime_and_resettable() {
+        let state=state();
+        let changed=save_harness_prompt(State(state.clone()),Json(json!({
+            "id":"chat.lightweight","expectedRevision":"builtin",
+            "text":"짧은 한국어 답변을 작성하고, 수행하지 않은 행동은 보고하지 마십시오."
+        }))).await;
+        let status=changed.status();
+        let body=axum::body::to_bytes(changed.into_body(),8192).await.unwrap();
+        assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&body));
+        assert_eq!(crate::conversation::chat::harness_prompts::effective(&state,"chat.lightweight"),
+            "짧은 한국어 답변을 작성하고, 수행하지 않은 행동은 보고하지 마십시오.");
+        let preview=crate::conversation::chat::private_system_prompt_preview(&state,None,None,"안녕",false,false).unwrap();
+        assert!(preview["systemPrompt"].as_str().unwrap().contains("짧은 한국어 답변을 작성하고, 수행하지 않은 행동은 보고하지 마십시오."));
+        let revision=crate::conversation::chat::harness_prompts::revision(&state,"chat.lightweight");
+        assert_ne!(revision,"builtin");
+        let conflict=save_harness_prompt(State(state.clone()),Json(json!({
+            "id":"chat.lightweight","expectedRevision":"builtin","text":"stale"
+        }))).await;
+        assert_eq!(conflict.status(),StatusCode::CONFLICT);
+        assert_eq!(state.store.get("harness_prompt_override","chat.lightweight").unwrap()["revision"],revision);
+        let reset=save_harness_prompt(State(state.clone()),Json(json!({
+            "id":"chat.lightweight","expectedRevision":revision,"reset":true
+        }))).await;
+        let status=reset.status();
+        let body=axum::body::to_bytes(reset.into_body(),8192).await.unwrap();
+        assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&body));
+        assert_eq!(crate::conversation::chat::harness_prompts::effective(&state,"chat.lightweight"),
+            crate::conversation::chat::harness_prompts::spec("chat.lightweight").unwrap().default);
+    }
+    #[tokio::test]
     async fn ordinary_chat_mutations_cannot_destroy_room_or_channel_history() {
         let state = state();
         for (id, binding) in [

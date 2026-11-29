@@ -33,8 +33,8 @@ is made: the added frame may increase prompt tokens for evidence-heavy rooms.
 
 ## Verification
 
-`cargo test --bin dominion-rust features::collaboration::workboard::tests`
-`cargo test --bin dominion-rust conversation::chat::room_context::tests`
+`cargo test --bin dominion features::collaboration::workboard::tests`
+`cargo test --bin dominion conversation::chat::room_context::tests`
 
 2026 source patterns compared: Codex multi-agent task delegation, ZeroClaw's
 separate runtime/agents/providers. This adapts the isolation principle to

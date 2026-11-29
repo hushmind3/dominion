@@ -85,11 +85,11 @@ turn/start RPC response, avoiding a short-turn deadlock.
 
 ## Regression entrypoints
 
-\`cargo test --bin dominion-rust features::collaboration::task_team::tests\`\n\`cargo test --bin dominion-rust api::task_teams::tests\`\n\`cargo test --bin dominion-rust host::execution::lease::tests\`\n\`cargo test --bin dominion-rust host::execution::jobs::tests\`
-\`cargo test --bin dominion-rust integrations::agent_bridge::tests\`
-\`cargo test --bin dominion-rust features::providers::gateway::tests\`
-\`cargo test --bin dominion-rust features::cognition::strategy_eval::tests\`
-\`cargo test --bin dominion-rust conversation::chat::room_context::tests\`
+\`cargo test --bin dominion features::collaboration::task_team::tests\`\n\`cargo test --bin dominion api::task_teams::tests\`\n\`cargo test --bin dominion host::execution::lease::tests\`\n\`cargo test --bin dominion host::execution::jobs::tests\`
+\`cargo test --bin dominion integrations::agent_bridge::tests\`
+\`cargo test --bin dominion features::providers::gateway::tests\`
+\`cargo test --bin dominion features::cognition::strategy_eval::tests\`
+\`cargo test --bin dominion conversation::chat::room_context::tests\`
 
 \`cargo test -p dominion-agent-sdk --test kernel_replanning\`
 

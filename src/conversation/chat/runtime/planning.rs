@@ -39,7 +39,7 @@ pub(super) async fn action_plan(state: &AppState, request: &TurnRequest, text: &
         state,
         request.provider_id.as_deref().unwrap_or(""),
         request.model.as_deref().unwrap_or(""),
-        &crate::conversation::chat::harness_prompts::effective(state,"decision.planner"),
+        &crate::conversation::chat::harness_prompts::effective(state,"agent.plan"),
         &format!("요청: {text}"),
         request.session_id.as_deref(),
     )

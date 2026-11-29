@@ -57,10 +57,10 @@ The former independent `crates/harness` and `dominion-harness` CLI were removed.
 cargo test -p dominion-agent-runtime --lib
 cargo test -p dominion-agent-algorithms --lib
 cargo test -p dominion-sdk --lib
-cargo test --bin dominion-rust host::execution::run_state::tests
-cargo test --bin dominion-rust host::execution::run_view::tests
-cargo test --bin dominion-rust features::collaboration::room_cursor::tests
-cargo test --bin dominion-rust features::collaboration::task_team::tests
+cargo test --bin dominion host::execution::run_state::tests
+cargo test --bin dominion host::execution::run_view::tests
+cargo test --bin dominion features::collaboration::room_cursor::tests
+cargo test --bin dominion features::collaboration::task_team::tests
 npm test --prefix sdk/typescript
 ```
 

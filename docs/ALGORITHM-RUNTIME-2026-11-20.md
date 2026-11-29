@@ -105,8 +105,8 @@ The TypeScript SDK exposes `AlgorithmId` on both `jobs.create` and `nativeRuns.s
 cargo test -p dominion-agent-runtime --lib
 cargo test -p dominion-agent-algorithms --lib
 cargo test -p dominion-agent-sdk --test algorithm_policy_injection
-cargo test --bin dominion-rust features::cognition::profiles::tests
-cargo test --bin dominion-rust api::jobs::algorithm_profile_api_tests
+cargo test --bin dominion features::cognition::profiles::tests
+cargo test --bin dominion api::jobs::algorithm_profile_api_tests
 cargo test -p dominion-agent-sdk --lib
 node --test scripts/algorithm-boundary.test.mjs
 ```

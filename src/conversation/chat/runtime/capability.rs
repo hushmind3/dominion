@@ -104,7 +104,34 @@ pub(super) async fn search(
             .ok_or("Capability limit must be 1-8")? as usize
     };
     let catalog=authorized_catalog(state,session_id).await;
-    let matches=rank(&catalog,query,limit).into_iter().filter_map(|definition|{
+    let documents=catalog.iter().map(|definition|format!("{}\n{}\n{}",
+        tool_name(definition),
+        definition["function"]["description"].as_str().unwrap_or(""),
+        definition["function"]["parameters"].to_string()
+    )).collect::<Vec<_>>();
+    let (scores,retrieval_method)=super::super::hybrid_retrieval::scores(query,&documents).await;
+    let lower_query=query.to_lowercase();
+    let asks_read=["read","list","show","조회","읽","목록","확인"].iter()
+        .any(|word|lower_query.contains(word));
+    let asks_effect=["write","edit","delete","remove","create","send","publish",
+        "수정","작성","삭제","보내","게시","생성"].iter()
+        .any(|word|lower_query.contains(word));
+    let mut ranked=catalog.iter().enumerate().filter_map(|(index,definition)|{
+        let label=tool_name(definition).to_lowercase();
+        if asks_read&&!asks_effect&&["write","edit","delete","remove","send","publish",
+            "create","replace","patch","execute","run"]
+            .iter().any(|verb|label.contains(verb)){return None}
+        let metadata=dominion_agent_sdk::tool_relevance_with_schema(
+            tool_name(definition),
+            definition["function"]["description"].as_str().unwrap_or(""),
+            &definition["function"]["parameters"],query);
+        if metadata<0{return None}
+        let score=scores.get(index).copied().unwrap_or(0.0)
+            +if metadata>0{0.08}else{0.0};
+        (score>0.0).then_some((score,definition))
+    }).collect::<Vec<_>>();
+    ranked.sort_by(|a,b|b.0.total_cmp(&a.0).then_with(||tool_name(a.1).cmp(tool_name(b.1))));
+    let matches=ranked.into_iter().take(limit.min(8)).filter_map(|(_,definition)|{
         let schema=schema_of(definition)?;
         let name=tool_name(definition);
         Some(json!({
@@ -118,6 +145,7 @@ pub(super) async fn search(
     }).collect::<Vec<_>>();
     Ok(json!({
         "query":query,"matches":matches,"availableCount":catalog.len(),
+        "retrievalMethod":retrieval_method,
         "invocation":"Call dominion_tool_call with a name and arguments from these matches. Every call still needs ordinary approval and passes the existing effect journal."
     }))
 }

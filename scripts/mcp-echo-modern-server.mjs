@@ -12,7 +12,7 @@ rl.on('line',line=>{
   const metadata=request.params?._meta||{}
   const valid=metadata['io.modelcontextprotocol/protocolVersion']==='2026-07-28'
     &&metadata['io.modelcontextprotocol/clientCapabilities']
-    &&metadata['io.modelcontextprotocol/clientInfo']?.name==='dominion-rust'
+    &&metadata['io.modelcontextprotocol/clientInfo']?.name==='dominion'
   if(!valid){
     if(log)appendFileSync(log,'invalid-or-initialize\n')
     send({jsonrpc:'2.0',id:request.id,error:{code:-32020,message:'missing modern request metadata'}})

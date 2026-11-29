@@ -96,9 +96,9 @@ This is **not** another SDK optimizer or candidate-armed success counter. It cor
 Targeted Rust commands for a Rust-enabled **macOS** developer/CI environment:
 
 ```bash
-cargo test --bin dominion-rust engine::program::tests
-cargo test --bin dominion-rust engine::adaptation_loop::selection_tests
-cargo test --bin dominion-rust engine::chat::runtime::program::evidence_join_tests
+cargo test --bin dominion engine::program::tests
+cargo test --bin dominion engine::adaptation_loop::selection_tests
+cargo test --bin dominion engine::chat::runtime::program::evidence_join_tests
 ```
 
 **Verification provenance:** Source written and read through the connected GitHub repository on `branch3`. This editor has no `cargo`/`rustc`, so the above Rust tests have **not** been executed here. No real-model improvement, cost reduction, run completion, or pass-rate increase is claimed. The independent grader should check the exact branch HEAD and run the listed filters. The SDK's native job loop and chat's Program IR are still separate orchestration paths; this patch improves the actual chat path without claiming full engine unification.
@@ -116,9 +116,9 @@ cargo test --bin dominion-rust engine::chat::runtime::program::evidence_join_tes
 
 **Regression tests added but not run here:** actual filesystem witness and unsafe path; mismatched kernel/file verdict; initial witness mismatch; dependency graph topology; pre-intervention host result drift; connected job/host-operation replay and candidate outcome comparison. Cargo/rustc are absent from the current editing container. Run focused tests:
 
-    cargo test --bin dominion-rust engine::native_adjudication::tests
-    cargo test --bin dominion-rust engine::native_replay::tests
-    cargo test --bin dominion-rust api::native_replay::tests
+    cargo test --bin dominion engine::native_adjudication::tests
+    cargo test --bin dominion engine::native_replay::tests
+    cargo test --bin dominion api::native_replay::tests
 
 **Missing:** true isolated causal fork with identical full-world state and replay agreement measurement; quantified pass-rate or token gains. The algorithm refuses causalWinner instead of fabricating certainty. This is evidence-specific code integrated with Dominion's own SDK and host journal, not a generic PRISM/Harness² clone.
 

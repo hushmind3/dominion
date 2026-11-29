@@ -74,7 +74,7 @@ pub(crate) fn conversation_context(
         text.push_str(&format!(" 확인된 작업: {}.",observed_work.join("; ")));
     }
     // Missing names are derived from the full member roster, not from the
-    // BM25-selected peer excerpts. No full roster or long boilerplate repeats.
+    // Budget-selected peer excerpts. No full roster or long boilerplate repeats.
     let text_digest=memory::stable_id(&[&text]);
     let snapshot=json!({"sessionId":session_id,"sourceMessageId":source_id,"memberIds":members,
         "previousOwnerMessageId":previous_id,"participants":participants,"text":text,
@@ -87,6 +87,8 @@ pub(crate) fn conversation_context(
 }
 
 const MAX_ENTRIES: usize = 256;
+/// Workspace-wide owner profile; separate from resettable per-room facts.
+pub const GLOBAL_OWNER_STATE: &str = "__dominion_owner_profile__";
 const MAX_CONTEXT_ENTRIES: usize = 12;
 const MAX_CONTEXT_CHARS: usize = 2_400;
 const MAX_ENTRY_CHARS: usize = 1_200;
@@ -125,7 +127,9 @@ fn is_durable_owner_text(text: &str) -> bool {
         "누구",
     ];
     let lower = text.to_lowercase();
-    if REQUEST_MARKERS.iter().any(|marker| lower.contains(marker)) {
+    let persistent_instruction=["앞으로","항상","절대","금지","약속","원한다","원해","잊지","명심"]
+        .iter().any(|marker|lower.contains(marker));
+    if !persistent_instruction && REQUEST_MARKERS.iter().any(|marker| lower.contains(marker)) {
         return false;
     }
     const MARKERS: &[&str] = &[
@@ -164,6 +168,9 @@ fn entry_kind(text: &str) -> &'static str {
         .any(|marker| lower.contains(marker))
     {
         "correction"
+    } else if ["앞으로","항상","절대","금지","원한다","원해","잊지","명심"]
+        .iter().any(|marker|lower.contains(marker)) {
+        "preference"
     } else if [
         "확정",
         "정한다",
@@ -295,7 +302,7 @@ pub fn observe_owner_message(
         "status": "active",
         "verifiedLocalOwner": true,
     }));
-    if facts.len() > MAX_ENTRIES {
+    if room_id != GLOBAL_OWNER_STATE && facts.len() > MAX_ENTRIES {
         let drop = facts.len() - MAX_ENTRIES;
         facts.drain(..drop);
     }
@@ -355,7 +362,8 @@ fn context_block_at(state:&AppState,room_id:&str,query:&str,visible:Option<&Hash
         })
         .filter_map(|(index, fact)| {
             let text = fact["text"].as_str()?.trim();
-            (!text.is_empty()).then_some((query_relevance(query, text, &query_tokens), index, fact))
+            let standing_preference=if fact["kind"]=="preference" {16} else {0};
+            (!text.is_empty()).then_some((query_relevance(query, text, &query_tokens)+standing_preference, index, fact))
         })
         .collect::<Vec<_>>();
     ranked.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
@@ -428,6 +436,26 @@ mod tests {
             "created_at": format!("2026-01-01 00:00:{:02}", id.chars().last().unwrap().to_digit(10).unwrap_or(0)),
             "metadata": {"authorKind":"owner","roomId":"r"},
         })
+    }
+
+    #[test]
+    fn owner_profile_survives_private_session_changes_without_eviction() {
+        let (state,dir)=state();
+        observe_owner_message(&state,GLOBAL_OWNER_STATE,"private-a",
+            &owner("profile-1","앞으로 답변은 한국어로 짧게 작성해.")).unwrap();
+        observe_owner_message(&state,GLOBAL_OWNER_STATE,"private-b",
+            &owner("profile-2","앞으로 토큰 사용량을 먼저 확인해.")).unwrap();
+        for index in 0..15 {
+            let message=owner(&format!("unrelated-{index}"),
+                &format!("작업 항목 {index}는 완료했다. 기억해."));
+            observe_owner_message(&state,GLOBAL_OWNER_STATE,"private-b",&message).unwrap();
+        }
+        let profile=context_block_for_query(&state,GLOBAL_OWNER_STATE,"한국어 답변").unwrap();
+        assert!(profile.contains("한국어로 짧게 작성해"));
+        let unrelated=context_block_for_query(&state,GLOBAL_OWNER_STATE,"무관한 질문").unwrap();
+        assert!(unrelated.contains("한국어로 짧게 작성해"));
+        assert_eq!(state.store.get("room_state",&state_id(GLOBAL_OWNER_STATE)).unwrap()["facts"].as_array().unwrap().len(),17);
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]

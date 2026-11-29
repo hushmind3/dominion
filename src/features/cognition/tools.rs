@@ -19,6 +19,11 @@ fn required_arg(args:&Value,key:&str)->Result<String,String>{
 }
 pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Option<Result<Value,String>>{
  if !matches!(name,"memory_store"|"memory_search"){return None}
+ if name=="memory_search" {
+  let query=match required_arg(args,"query"){Ok(query)=>query,Err(error)=>return Some(Err(error))};
+  let scope=crate::engine::memory::MemoryScope::for_session(ctx.store,ctx.session_id,ctx.agent_id);
+  return Some(Ok(json!({"results":crate::engine::memory::retrieve_semantic(ctx.store,&scope,&query,10).await})));
+ }
  let result:Result<Value,String>=(||{
   match name {
         "memory_store" => {

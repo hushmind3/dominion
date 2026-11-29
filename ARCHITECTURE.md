@@ -187,7 +187,7 @@ Chat/native upper-loop convergence is claimed from these source edits.
 | Events | same durable sequence across processes, SSE replay gaps and duplicates handled |
 | Release | focused Rust and TypeScript contract tests first; OS-specific signed installers and real-model paid tests are separate gates |
 
-Fast checks on this branch: `cargo test -p dominion-agent-runtime --lib`; `cargo test --bin dominion-rust host::execution::run_state::tests`; `cargo test --bin dominion-rust host::execution::run_view::tests`; `cargo test --bin dominion-rust features::collaboration::room_cursor::tests`; `cargo test --bin dominion-rust features::collaboration::task_team::tests`; `cargo test -p dominion-sdk --lib`; and `npm test --prefix sdk/typescript`.
+Fast checks on this branch: `cargo test -p dominion-agent-runtime --lib`; `cargo test --bin dominion host::execution::run_state::tests`; `cargo test --bin dominion host::execution::run_view::tests`; `cargo test --bin dominion features::collaboration::room_cursor::tests`; `cargo test --bin dominion features::collaboration::task_team::tests`; `cargo test -p dominion-sdk --lib`; and `npm test --prefix sdk/typescript`.
 
 ## 9. Remaining Chat decision-policy migration (shared Harness loop already consolidated)
 

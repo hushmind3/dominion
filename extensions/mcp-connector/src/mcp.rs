@@ -4,6 +4,7 @@ mod modern;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
+use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use sha2::{Digest,Sha256};
@@ -13,6 +14,26 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 const CACHE_TTL: Duration = Duration::from_secs(120);
 const MCP_IDLE_TTL: Duration = Duration::from_secs(180);
 const MAX_IDLE_MCP_SESSIONS: usize = 12;
+
+/// GUI-launched macOS daemons do not inherit Homebrew's PATH. Resolve common
+/// Node managers explicitly so catalog installs using `npx` work from launchd.
+fn resolve_mcp_command(command:&str)->PathBuf{
+    let path=Path::new(command);
+    if path.components().count()>1||path.is_absolute(){return path.to_path_buf()}
+    let mut dirs=std::env::var_os("PATH").map(|value|std::env::split_paths(&value).collect::<Vec<_>>()).unwrap_or_default();
+    if let Some(home)=std::env::var_os("HOME").map(PathBuf::from){
+        dirs.extend([home.join(".volta/bin"),home.join(".local/share/mise/shims"),home.join(".asdf/shims")]);
+        if let Ok(versions)=std::fs::read_dir(home.join(".nvm/versions/node")){let mut bins=versions.flatten().map(|entry|entry.path().join("bin")).collect::<Vec<_>>();bins.sort();bins.reverse();dirs.extend(bins);}
+    }
+    dirs.extend([PathBuf::from("/opt/homebrew/bin"),PathBuf::from("/usr/local/bin"),PathBuf::from("/usr/bin"),PathBuf::from("/bin")]);
+    dirs.into_iter().map(|dir|dir.join(command)).find(|candidate|candidate.is_file()).unwrap_or_else(||path.to_path_buf())
+}
+fn child_mcp_search_path(executable:&Path)->Option<std::ffi::OsString>{
+    let mut dirs=Vec::new();if let Some(parent)=executable.parent(){dirs.push(parent.to_path_buf())}
+    if let Some(path)=std::env::var_os("PATH"){dirs.extend(std::env::split_paths(&path))}
+    dirs.extend([PathBuf::from("/opt/homebrew/bin"),PathBuf::from("/usr/local/bin"),PathBuf::from("/usr/bin"),PathBuf::from("/bin")]);
+    std::env::join_paths(dirs).ok()
+}
 
 /// Only healthy, idle sessions are pooled. A leased session is owned by one
 /// request, so concurrent calls never share a live JSON-RPC request stream.
@@ -91,10 +112,11 @@ async fn checkout_session(state:&AppState,server:&Value)
     if let Some(session)=state.integrations.mcp_sessions.checkout(&id,&identity){
         return Ok((identity,session));
     }
+    let prepared=prepare_super_mcp_record(state,server)?;
     let session=if server["transport"].as_str()==Some("http") {
         LiveSession::Http(HttpSession::open(server,state).await?)
     }else{
-        LiveSession::Stdio(StdioSession::open(server,&state.config.workspace).await?)
+        LiveSession::Stdio(StdioSession::open(&prepared,&state.config.workspace).await?)
     };
     Ok((identity,session))
 }
@@ -162,6 +184,27 @@ fn enabled_servers(state: &AppState) -> Vec<Value> {
         .into_iter()
         .filter(|record| record.get("enabled").and_then(|value| value.as_bool()) != Some(false))
         .collect()
+}
+
+fn is_super_mcp_record(record: &Value) -> bool {
+    record["args"].as_array().is_some_and(|args| args.iter().filter_map(Value::as_str).any(|arg| arg == "super-mcp-router" || arg.starts_with("super-mcp-router@")))
+}
+
+fn prepare_super_mcp_record(state:&AppState,record:&Value)->Result<Value,String>{
+    static CONFIG_LOCK:OnceLock<Mutex<()>>=OnceLock::new();
+    if !record["args"].as_array().is_some_and(|args|args.iter().filter_map(Value::as_str).any(|arg|arg=="super-mcp-router"||arg.starts_with("super-mcp-router@"))){return Ok(record.clone())}
+    let _guard=CONFIG_LOCK.get_or_init(||Mutex::new(())).lock().map_err(|_|"Super MCP config lock failed".to_string())?;
+    let current_id=record["id"].as_str().unwrap_or_default();let mut packages=serde_json::Map::new();let mut child_env=record["env"].as_object().cloned().unwrap_or_default();
+    for server in enabled_servers(state).into_iter().filter(|server|server["id"]!=current_id&&!server["args"].as_array().is_some_and(|args|args.iter().filter_map(Value::as_str).any(|arg|arg=="super-mcp-router"||arg.starts_with("super-mcp-router@")))){
+        let id=server["id"].as_str().unwrap_or_default();if id.is_empty(){continue}let mut key=slug_for_server(&server);if key.is_empty(){key="mcp".into()}let digest=format!("{:x}",Sha256::digest(id.as_bytes()));key=format!("{}_{}",key,&digest[..12]);
+        let mut package=json!({"name":server["name"].as_str().unwrap_or("MCP server"),"description":server["description"].as_str().unwrap_or("")});
+        if server["transport"]=="http"{package["type"]=json!("http");package["url"]=server["url"].clone();if let Some(token)=state.read_secret(&format!("mcp:{id}")){let env_name=format!("DOMINION_MCP_TOKEN_{}",digest[..12].to_uppercase());child_env.insert(env_name.clone(),json!(token));package["headers"]=json!({"Authorization":format!("Bearer ${{{env_name}}}")});}}
+        else{package["command"]=server["command"].clone();package["args"]=server.get("args").cloned().unwrap_or_else(||json!([]));package["cwd"]=json!(server["cwd"].as_str().unwrap_or_else(||state.config.workspace.to_str().unwrap_or(".")));let mut env=serde_json::Map::new();if let Some(values)=server["env"].as_object(){for (name,value) in values{if !value.is_string(){continue}let safe=name.chars().map(|ch|if ch.is_ascii_alphanumeric(){ch.to_ascii_uppercase()}else{'_'}).collect::<String>();let variable=format!("DOMINION_MCP_ENV_{}_{}",&digest[..12].to_uppercase(),safe);child_env.insert(variable.clone(),value.clone());env.insert(name.clone(),json!(format!("${{{variable}}}")));}}package["env"]=json!(env);}
+        packages.insert(key,package);
+    }
+    let config=json!({"mcpServers":packages,"security":{"blockedTools":["search_tools"],"logBlockedAttempts":true}});let folder=state.config.data_dir.join("super-mcp");std::fs::create_dir_all(&folder).map_err(|e|e.to_string())?;let path=folder.join(format!("{}.json",if current_id.is_empty(){"default"}else{current_id}));let temporary=path.with_extension(format!("{}.tmp",uuid::Uuid::new_v4()));
+    std::fs::write(&temporary,serde_json::to_vec_pretty(&config).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;if path.exists(){std::fs::remove_file(&path).map_err(|e|e.to_string())?;}std::fs::rename(&temporary,&path).map_err(|e|e.to_string())?;
+    let mut prepared=record.clone();let mut args=prepared["args"].as_array().cloned().unwrap_or_default();args.extend([json!("--config"),json!(path.to_string_lossy())]);prepared["args"]=json!(args);prepared["env"]=json!(child_env);Ok(prepared)
 }
 
 /// Fetch (and cache) the tool list of every enabled MCP server.
@@ -261,6 +304,7 @@ async fn list_server(state: &AppState, server: &Value) -> Result<Vec<McpTool>, S
                 .get("name")
                 .and_then(|value| value.as_str())?
                 .to_string();
+            if name == "search_tools" && is_super_mcp_record(server) { return None; }
             Some(McpTool {
                 server_id: server_id.clone(),
                 server_name: server_name.clone(),
@@ -323,6 +367,7 @@ pub async fn call(state: &AppState, qualified: &str, args: &Value) -> Result<Val
         return Err(format!("MCP 서버가 없거나 내부 이름이 충돌합니다: {server_slug}"));
     }
     let server=matching.remove(0);
+    if tool_name == "search_tools" && is_super_mcp_record(&server) { return Err("Super MCP의 구형 BM25 검색 도구는 비활성화되어 있습니다.".into()); }
 
     let params = json!({ "name": tool_name, "arguments": args });
     let (identity,mut session)=checkout_session(state,&server).await?;
@@ -364,7 +409,7 @@ pub(crate) fn native_contract_fingerprint(
  let servers=enabled_servers(state).into_iter().filter(|v|
   slug(v["name"].as_str().unwrap_or("mcp"))==server_slug)
   .collect::<Vec<_>>();
- if servers.len()!=1{return Err("Ambiguous or unavailable MCP server identity".into())}
+ if servers.len()!=1{return Err(format!("Ambiguous or unavailable MCP server identity for {qualified} ({} matches)",servers.len()))}
  let data=json!({"server":servers[0],"qualified":qualified,
    "schema":schema,"description":description});
  Ok(format!("{:x}",Sha256::digest(data.to_string().as_bytes())))
@@ -397,8 +442,11 @@ pub(crate) async fn call_pinned(state:&AppState,qualified:&str,args:&Value,
   .ok_or("Cannot parse pinned MCP tool name")?;
  let servers=enabled_servers(state).into_iter().filter(|server|
   slug(server["name"].as_str().unwrap_or("mcp"))==server_slug).collect::<Vec<_>>();
- if servers.len()!=1{return Err("Ambiguous or unavailable MCP server identity".into())}
+ if servers.len()!=1{return Err(format!("Ambiguous or unavailable MCP server identity for {qualified} ({} matches)",servers.len()))}
  let server=&servers[0];
+ if tool_name == "search_tools" && is_super_mcp_record(server) {
+  return Err("Super MCP의 구형 BM25 검색 도구는 비활성화되어 있습니다.".into());
+ }
  let params=json!({"name":tool_name,"arguments":args});
  let (identity,mut session)=checkout_session(state,server).await?;
  // The latest capability manifest and effect execution stay on the SAME
@@ -458,13 +506,15 @@ impl StdioSession {
             })
             .unwrap_or_default();
 
-        let mut child = Command::new(command);
+        let resolved_command=resolve_mcp_command(command);
+        let mut child = Command::new(&resolved_command);
+        if let Some(path)=child_mcp_search_path(&resolved_command){child.env("PATH",path);}
         child
             .args(&args)
             .current_dir(workspace)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
             .kill_on_drop(true);
         // An independently packaged connector must never leak its SDK token to a child.
         child.env_remove("DOMINION_BRIDGE_TOKEN");
@@ -481,8 +531,6 @@ impl StdioSession {
             .map_err(|error| format!("MCP 서버 실행 실패 ({command}): {error}"))?;
         let stdin = child.stdin.take().ok_or("MCP stdin 을 열 수 없습니다.")?;
         let stdout = child.stdout.take().ok_or("MCP stdout 을 열 수 없습니다.")?;
-        drop(child.stderr.take());
-
         let mode=record["protocolMode"].as_str().unwrap_or("auto");
         if !matches!(mode,"auto"|"modern"|"legacy"){
             return Err("MCP protocolMode must be auto, modern or legacy".into());
@@ -515,7 +563,7 @@ impl StdioSession {
             }
             let result=session.request("initialize",json!({
                 "protocolVersion":version,"capabilities":{},
-                "clientInfo":{"name":"dominion-rust",
+                "clientInfo":{"name":"dominion",
                     "version":env!("CARGO_PKG_VERSION")}
             })).await?;
             if !matches!(result["protocolVersion"].as_str(),
@@ -696,7 +744,7 @@ impl HttpSession {
             let response=session.request("initialize",json!({
                 "protocolVersion":legacy_request,
                 "capabilities":{},
-                "clientInfo":{"name":"dominion-rust",
+                "clientInfo":{"name":"dominion",
                     "version":env!("CARGO_PKG_VERSION")}
             })).await?;
             let negotiated=response["protocolVersion"].as_str()

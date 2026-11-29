@@ -48,7 +48,7 @@ fn published_extensions_install_register_and_execute_live(){
   }
  });
  let app=TestApp::new(port,"native");
- assert_eq!(app.get("/api/mcp/runtime")["available"],false,"Run default host build only");
+ assert_eq!(app.get("/api/mcp/runtime")["available"],true,"The default host build includes the MCP connection adapter");
  assert_eq!(app.get("/api/plugins/managed")["available"],true,"Docker required");
  let indexed=app.get("/api/plugins/market?q=MCP");
  assert!(indexed["items"].as_array().unwrap().iter().any(|x|x["sourceRef"]=="branch3"&&x["indexed"]==true),"{indexed}");

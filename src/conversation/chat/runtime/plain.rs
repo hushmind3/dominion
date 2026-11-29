@@ -24,12 +24,17 @@ pub(super) async fn run_plain_body(
         "agent_id": Value::Null,
         "metadata": {"authorKind":"owner", "attachments": attachments},
     })).ok_or("사용자 메시지를 저장할 수 없습니다.")?;
+    crate::engine::room_state::observe_owner_message(
+        state,crate::engine::room_state::GLOBAL_OWNER_STATE,session_id,&source,
+    );
     state.bus.message(&source);
     if let Some(session) = state.store.get("session", session_id) {
         retitle_if_placeholder(state, &session, &request.input);
     }
 
     let started = std::time::Instant::now();
+    let scope = crate::engine::memory::MemoryScope::for_session(&state.store, session_id, None);
+    crate::engine::memory::prime_semantic_retrieval(&state.store, &scope, &request.input).await;
     let compiled = super::super::plain_context::compile(state, request, session_id);
     let memory_ids = compiled.memory_ids;
     let memory_refs = compiled.memory_refs;

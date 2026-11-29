@@ -163,12 +163,12 @@ cargo test -p dominion-agent-algorithms --lib
 cargo test -p dominion-agent-sdk --test algorithm_policy_injection
 cargo test -p dominion-agent-sdk --lib
 cargo test -p dominion-sdk --lib
-cargo test --bin dominion-rust features::collaboration::rooms::tests
-cargo test --bin dominion-rust api::providers::tests
-cargo test --bin dominion-rust api::cli_oauth::tests
-cargo test --bin dominion-rust conversation::chat::context::tests
-cargo test --bin dominion-rust integrations::skills::discovery::tests
-cargo test --bin dominion-rust api::sdk::tests
+cargo test --bin dominion features::collaboration::rooms::tests
+cargo test --bin dominion api::providers::tests
+cargo test --bin dominion api::cli_oauth::tests
+cargo test --bin dominion conversation::chat::context::tests
+cargo test --bin dominion integrations::skills::discovery::tests
+cargo test --bin dominion api::sdk::tests
 ```
 
 Each sub3 product CI push runs frontend TypeScript checks, HTTP contracts, Rust product tests and a real Chromium responsive/UI interaction suite against the Vite dev server. The test exercises 1440/768/390/320px layouts, all nine destinations, modal focus, keyboard search, Agent and Team actions, and connection onboarding. Browser screenshots are saved as an Actions artifact. No production frontend release build is performed on push; release packaging remains manual.

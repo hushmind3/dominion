@@ -47,12 +47,12 @@ pub fn executable_kernels(kind: &str) -> &'static [&'static str] {
         "tool.discovery" => &["all", "core", "query-relevant"],
         "tool.combination" => &["sequential", "parallel-reads"],
         "tool.arguments" => &["none", "normalize-paths"],
-        "task.decomposition" => &["single-step", "clause-split", "numbered-first"],
+        "task.decomposition" => &["acceptance-lineage-dag-2026"],
         "execution.budget" => &["standard", "extended", "lean"],
-        "memory.retrieval" => &["lexical", "failure-first", "balanced"],
-        "memory.rerank" => &["none", "bm25", "bm25-importance"],
+        "memory.retrieval" => &["local-semantic-hybrid-2026"],
+        "memory.rerank" => &["evidence-lineage-2026"],
         "memory.importance" => &["recency-uses", "fixed", "evidence-weighted"],
-        "memory.forgetting" => &["decay", "never"],
+        "memory.forgetting" => &["never"],
         "memory.compaction" => &["exact", "never"],
         "memory.compression" => &["extractive", "none"],
         "learning.counterexample" => &["narrow", "hold", "disable"],
@@ -273,6 +273,22 @@ pub fn builtins()->Vec<Value>{catalogue::builtins()}
 
 pub fn seed(state: &AppState) -> Vec<Value> {
     let mut saved = Vec::new();
+    for mut old in state.store.all("algorithm").into_iter().filter(|item|
+        item["kind"] == "memory.forgetting" && item["status"] == "active"
+            && !kernel_exists("memory.forgetting", item["implementation"].as_str().unwrap_or(""))) {
+        old["status"] = json!("retired");
+        old["retired"] = json!(true);
+        old["retiredReason"] = json!("Automatic forgetting retired; active memories are preserved unless the owner deletes or archives them.");
+        if let Some(record) = state.store.put("algorithm", &old) { state.bus.record("algorithm", &record); }
+    }
+    for mut old in state.store.all("algorithm").into_iter().filter(|item|item["kind"]=="memory.retrieval"&&item["implementation"]!="local-semantic-hybrid-2026"&&item["status"]=="active") {old["status"]=json!("retired");old["retired"]=json!(true);old["retiredReason"]=json!("Replaced by local semantic retrieval with explicit lexical fallback.");if let Some(v)=state.store.put("algorithm",&old){state.bus.record("algorithm",&v);}}
+    for mut old in state.store.all("algorithm").into_iter().filter(|item|item["kind"]=="task.decomposition"&&item["implementation"]!="acceptance-lineage-dag-2026"&&item["status"]=="active") {
+        old["status"]=json!("retired");
+        old["retired"]=json!(true);
+        old["retiredReason"]=json!("Replaced by acceptance-lineage-dag-2026 over frozen verification criteria.");
+        if let Some(updated)=state.store.put("algorithm",&old){state.bus.record("algorithm",&updated);}
+    }
+
     let mut active_kinds = state
         .store
         .all("algorithm")

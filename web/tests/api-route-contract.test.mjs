@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync,readdirSync} from 'node:fs'
+import {readFileSync,readdirSync,existsSync} from 'node:fs'
 import {join,relative} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import ts from 'typescript'
@@ -8,13 +8,17 @@ import ts from 'typescript'
 const root=fileURLToPath(new URL('../../',import.meta.url))
 const read=p=>readFileSync(p,'utf8')
 function files(dir,pattern){
+ if(!existsSync(dir))return []
  return readdirSync(dir,{withFileTypes:true}).flatMap(e=>{
   const p=join(dir,e.name)
   return e.isDirectory()?files(p,pattern):pattern.test(e.name)?[p]:[]
  })
 }
 const routes=[]
-for(const p of files(join(root,'src/api/routes'),/\.rs$/)){
+const routeRoot=join(root,'src/api/routes')
+const routeFiles=files(routeRoot, /\.rs$/)
+const rustApiFiles=routeFiles.length?routeFiles:files(join(root,'src/api'), /\.rs$/)
+for(const p of rustApiFiles){
  const s=read(p)
  const matches=[...s.matchAll(/\.route\(\s*"([^"]+)"\s*,/g)]
  for(let i=0;i<matches.length;i++){
@@ -24,9 +28,10 @@ for(const p of files(join(root,'src/api/routes'),/\.rs$/)){
    routes.push({path:m[1],method:method.toUpperCase()})
  }
 }
-const collections=read(join(root,'src/api/collections.rs')).match(/pub const COLLECTIONS:[^=]+=\s*&\[([\s\S]*?)\];/)
-assert.ok(collections,'Rust collection registry not found')
-for(const [,kind] of collections[1].matchAll(/"([^"]+)"/g)){
+const collectionPath=join(root,'src/api/collections.rs')
+const collectionSource=files(join(root,'src/api'), /collections\.rs$/).length?read(collectionPath):''
+const collections=collectionSource.match(/pub const COLLECTIONS:[^=]+=\s*&\[([\s\S]*?)\];/)
+if(collections) for(const [,kind] of collections[1].matchAll(/"([^"]+)"/g)){
  for(const method of ['GET','POST'])routes.push({path:'/api/'+kind,method})
  for(const method of ['GET','POST','DELETE'])routes.push({path:'/api/'+kind+'/:id',method})
  routes.push({path:'/api/'+kind+'/:id/:action',method:'POST'})

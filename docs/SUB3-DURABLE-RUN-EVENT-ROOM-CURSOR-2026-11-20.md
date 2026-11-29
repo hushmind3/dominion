@@ -18,10 +18,10 @@ Oversized messages remain unacknowledged rather than being silently skipped; the
 
 ## Verification
 
-- `cargo test --bin dominion-rust events::tests` — independent SQLite connections, parallel writes, restart and retention
-- `cargo test --bin dominion-rust features::collaboration::room_cursor::tests` — contiguous delivery, isolation, missing anchors and oversized backlog
-- `cargo test --bin dominion-rust conversation::chat::room_context::tests` — 100-message history, pinned deltas and no premature acknowledgment
-- `cargo test --bin dominion-rust storage::sqlite::tests` — atomic answer/cursor commits and no rewind
+- `cargo test --bin dominion events::tests` — independent SQLite connections, parallel writes, restart and retention
+- `cargo test --bin dominion features::collaboration::room_cursor::tests` — contiguous delivery, isolation, missing anchors and oversized backlog
+- `cargo test --bin dominion conversation::chat::room_context::tests` — 100-message history, pinned deltas and no premature acknowledgment
+- `cargo test --bin dominion storage::sqlite::tests` — atomic answer/cursor commits and no rewind
 - Existing sub3 Rust SDK + product frontend workflows, not full release CI.
 
 References: Qwen Code's October 5, 2026 session multi-agent design (message-ID-anchored per-agent read cursor), Codex Rust app-server event architecture and Qwen's managed task event contracts. The implementation reuses Dominion's existing SQLite and session ownership; it does not copy their product protocol.

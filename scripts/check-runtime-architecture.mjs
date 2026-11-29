@@ -166,5 +166,5 @@ assert.ok(!existsSync(path.join(root,'plugins/dominion-voice')),'Independent app
 assert.ok(!existsSync(path.join(root,'src/api/plugins/personal_voice.rs')),'Independent app host handler must not return');
 
 assert.ok(!existsSync(path.join(root,'src/integrations/mcp.rs')),'MCP transport must not live in the product integration tree');
-has('Cargo.toml',['default = []','legacy-mcp = []']);
+has('Cargo.toml',['default = ["legacy-mcp"]','legacy-mcp = []']);
 has('src/integrations/mod.rs',['#[cfg(feature = "legacy-mcp")]','../../extensions/mcp-connector/src/mcp.rs']);

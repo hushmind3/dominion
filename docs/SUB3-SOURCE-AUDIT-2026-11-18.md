@@ -65,10 +65,10 @@ Post-edit GitHub readback also checked the revised root English/Korean, Rust SDK
 ```sh
 # Current Rust kernel and the recently changed chat/skill paths
 cargo test -p dominion-agent-sdk --lib
-cargo test --bin dominion-rust engine::chat::context::tests
-cargo test --bin dominion-rust engine::chat::continuity::tests
-cargo test --bin dominion-rust engine::skill_discovery::tests
-cargo test --bin dominion-rust api::sdk::tests
+cargo test --bin dominion engine::chat::context::tests
+cargo test --bin dominion engine::chat::continuity::tests
+cargo test --bin dominion engine::skill_discovery::tests
+cargo test --bin dominion api::sdk::tests
 # Documentation/retired-source shape; Node 24 required by the frontend
 node scripts/check-lean-product.mjs
 ```

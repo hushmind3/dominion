@@ -24,6 +24,9 @@ pub(super) fn prepare_input_and_acceptance(
                 "agent_id": request.agent_id,"metadata":{"authorKind":"owner","attachments":attachments},
             }))
             .ok_or("사용자 메시지를 저장할 수 없습니다.")?;
+        crate::engine::room_state::observe_owner_message(
+            state,crate::engine::room_state::GLOBAL_OWNER_STATE,session_id,&user_message,
+        );
         state.bus.message(&user_message);
         crate::engine::episode::attach_source(
             state,

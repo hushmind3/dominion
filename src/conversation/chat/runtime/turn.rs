@@ -197,11 +197,17 @@ pub(super) async fn run_turn_body(
         visible.extend(tool_definitions);
         tool_definitions=visible;
     }
+    let retrieval_query=task_input(&session,&request.input);
+    if !is_room && retrieval_query.chars().count()>=12 {
+        let scope=crate::engine::memory::MemoryScope::for_session(&state.store,session_id,request.agent_id.as_deref());
+        crate::engine::memory::prime_semantic_retrieval(&state.store,&scope,&retrieval_query).await;
+        crate::engine::experience::prime_retrieval(state,&scope,&retrieval_query,Some(execution_id)).await;
+    }
     let compiled = if is_room {
         let source = source_message_id.or(reply_to.as_deref()).ok_or("응답할 원문이 없습니다.")?;
         let compiled = super::super::room_context::compile(
             state, request, session_id, source, &tool_definitions, &strategy_candidates,
-        )?;
+        ).await?;
         // Required owner instructions, own answer, recent speakers and
         // trusted-source evidence are ALREADY pinned by room_context::compile,
         // even when they exceed the room's SOFT conversational target.
@@ -360,8 +366,10 @@ pub(super) async fn run_turn_body(
         task_input(&session,&request.input),
     )
     .unwrap_or(Value::Null);
-    let decomposition =
-        crate::engine::decompose::decompose(task_input(&session,&request.input), &decomposition_algorithm);
+    let empty_checks=Value::Null;
+    let checks=acceptance.as_ref().map(|(_,checks)|checks).unwrap_or(&empty_checks);
+    let decomposition=crate::engine::decompose::decompose_with_acceptance(
+        task_input(&session,&request.input),&decomposition_algorithm,checks);
     let subtask_count = decomposition["subtasks"]
         .as_array()
         .map(Vec::len)

@@ -1,7 +1,7 @@
 //! Bounded SSE framing and optional text tool-call protocol for compatible local models.
 use serde_json::{json, Value};
 
-pub(super) async fn tool_manual(state:&crate::state::AppState,native: &[Value], query: &str) -> String {
+pub(super) async fn tool_manual(state: &crate::state::AppState, native: &[Value], query: &str) -> String {
     let mut manual = crate::conversation::chat::harness_prompts::effective(state,"compat.tool_header");
     let lower = query.to_lowercase();
     let mut ranked = native.to_vec();
@@ -61,7 +61,8 @@ pub(super) async fn tool_manual(state:&crate::state::AppState,native: &[Value], 
             function.get("parameters").cloned().unwrap_or(json!({}))
         ));
     }
-    manual.push('\n');manual.push_str(&crate::conversation::chat::harness_prompts::effective(state,"compat.tool_example"));
+    manual.push('\n');
+    manual.push_str(&crate::conversation::chat::harness_prompts::effective(state,"compat.tool_example"));
     manual
 }
 

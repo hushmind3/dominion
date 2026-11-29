@@ -19,6 +19,14 @@ use super::*;
     }
 
     #[test]
+    fn super_mcp_uses_active_connections_and_keeps_vault_tokens_out_of_config(){
+        let state=temp_state();state.store.put("mcp",&json!({"id":"remote","name":"Remote","transport":"http","url":"https://example.test/mcp","enabled":true}));
+        state.save_secret("mcp:remote","private-token");let prepared=prepare_super_mcp_record(&state,&json!({"id":"super","args":["-y","super-mcp-router@2.9.4"]})).unwrap();
+        let pair=prepared["args"].as_array().unwrap().windows(2).find(|pair|pair[0]=="--config").unwrap();let bytes=std::fs::read_to_string(pair[1].as_str().unwrap()).unwrap();let config:Value=serde_json::from_str(&bytes).unwrap();
+        assert_eq!(config["mcpServers"].as_object().unwrap().len(),1);assert!(!bytes.contains("private-token"));assert!(config["security"]["blockedTools"].as_array().unwrap().iter().any(|v|v=="search_tools"));let _=std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[test]
     fn pinned_native_contract_changes_on_server_reconfiguration_and_slug_collision(){
         let state=temp_state();
         let schema=json!({"type":"object","required":["value"],

@@ -132,7 +132,7 @@ source-level Rust compile blockers at baseline `d46c07e`:
    internal `Completion` or dropping the rejection test.
 
 The CI now separates product binary compilation from test-only compilation:
-`cargo check --locked --bin dominion-rust`,
+`cargo check --locked --bin dominion`,
 `cargo test --locked --workspace --no-run`, followed by all-target checks.
 
 ### Running executable identity

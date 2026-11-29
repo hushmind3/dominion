@@ -52,7 +52,7 @@ Set:
 - `DOMINION_WORKER_MODEL=<installed-local-model>`
 - Optional `DOMINION_WORKER_MODEL_KEY` (stays **on the worker**, never sent to coordinator)
 
-Run `dominion-rust remote-worker`. It registers its own model identity,
+Run `dominion remote-worker`. It registers its own model identity,
 refreshes presence on every claim/heartbeat and remains visible to the
 owner's Rust/TypeScript SDK machine inventory even after going offline.
 It claims one bounded text-inference task,
@@ -87,9 +87,9 @@ workspace synchronization, sandboxing and approval contracts.
 
 ## Verification
 
-`cargo test --bin dominion-rust api::remote_workers::tests -- --test-threads=1`
+`cargo test --bin dominion api::remote_workers::tests -- --test-threads=1`
 
-`cargo test --bin dominion-rust storage::sqlite::tests::remote_`
+`cargo test --bin dominion storage::sqlite::tests::remote_`
 
 `cargo test -p dominion-agent-runtime --lib`
 

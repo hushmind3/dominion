@@ -70,8 +70,8 @@ New `POST /api/harness/runs` compatibility requests also use the native job kern
 cargo test -p dominion-agent-sdk --lib
 cargo test -p dominion-agent-sdk --test kernel_replanning
 cargo test -p dominion-agent-sdk --test progressive_tool_discovery
-cargo test --bin dominion-rust engine::native_agent::tests
-cargo test --bin dominion-rust api::sdk::tests
+cargo test --bin dominion engine::native_agent::tests
+cargo test --bin dominion api::sdk::tests
 ```
 
 Run relevant **development-profile** Rust tests during regular work; release builds, Windows/macOS packaging, frontend builds and paid provider comparisons are separate release/evaluation steps. An earlier focused GitHub run passing on its original commit does **not** establish success on the latest `branch3` HEAD. This document update itself has not been compiled or validated with a real model.

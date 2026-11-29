@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{engine::memory, state::AppState};
 use serde_json::{json, Value};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 
 pub(crate) struct Compiled {
     pub system: PromptContext,
@@ -97,7 +97,6 @@ pub(super) fn input_components(messages: &[Value], tools: &[Value]) -> Value {
 struct Candidate {
     history: Vec<Value>,
     evidence: Option<Value>,
-    terms: BTreeSet<String>,
     cost: usize,
     required: bool,
     priority: bool,
@@ -245,13 +244,11 @@ fn add_evidence(candidates: &mut Vec<Candidate>, record: Value, priority: bool) 
     if text.trim().is_empty() {
         return;
     }
-    let terms = memory::terms(text);
     let cost = estimate(&record.to_string()) + 4;
     let required = priority && record["kind"] == "memory";
     candidates.push(Candidate {
         history: Vec::new(),
         evidence: Some(record),
-        terms,
         cost,
         required,
         priority,
@@ -387,7 +384,7 @@ fn evidence(
     }
 }
 
-pub(crate) fn compile(
+pub(crate) async fn compile(
     state: &AppState,
     request: &TurnRequest,
     session_id: &str,
@@ -499,7 +496,7 @@ pub(crate) fn compile(
         let reply_to = all[index]["metadata"]["replyToMessageId"].as_str();
         reply_to.and_then(|id| all[..index].iter().position(|row|row["id"] == id))
     });
-    // A question about the beginning of the room must not depend on BM25
+    // A question about the beginning of the room must not depend on a lexical-only ranker
     // guessing which old turn was first. Include the founding owner message
     // and its first reply only when the current question asks for it.
     let asks_about_start = asks_room_origin(query);
@@ -573,11 +570,6 @@ pub(crate) fn compile(
                 index += 1;
             }
         }
-        let text = history
-            .iter()
-            .filter_map(|row| row["content"].as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
         let cost = estimate(
             &json!(context::render_history(
                 state,
@@ -591,13 +583,14 @@ pub(crate) fn compile(
         candidates.push(Candidate {
             history,
             evidence: None,
-            terms: memory::terms(&text),
             cost,
             required,
             priority: false,
             order,
         });
     }
+    let memory_scope = memory::MemoryScope::for_session(&state.store, session_id, request.agent_id.as_deref());
+    memory::prime_semantic_retrieval(&state.store, &memory_scope, query).await;
     evidence(
         state,
         request,
@@ -607,17 +600,8 @@ pub(crate) fn compile(
         strategies,
         &mut candidates,
     );
-    let query_terms = memory::terms(query);
-    let corpus = candidates
-        .iter()
-        .map(|candidate| candidate.terms.clone())
-        .collect::<Vec<_>>();
-    let scores = memory::bm25_scores(&query_terms, &corpus, 1.2, 0.75);
-    for (index, candidate) in candidates.iter_mut().enumerate() {
-        if candidate.priority && scores[index] > 0.0 {
-            candidate.required = true;
-        }
-    }
+    let document_texts=candidates.iter().map(Candidate::text).collect::<Vec<_>>();
+    let (scores,retrieval_method)=super::hybrid_retrieval::scores(query,&document_texts).await;
     let mut selected = Vec::new();
     let mut used = fixed_cost;
     for (i, candidate) in candidates
@@ -764,7 +748,7 @@ pub(crate) fn compile(
         "previousSelfMessageId":previous_self.map(|index|all[index]["id"].clone()),
         "selectedMessageIds":rows.iter().map(|row|row["id"].clone()).collect::<Vec<_>>(),"availableMessages":all.len(),"exactDuplicatesExcluded":rejected});
     items.push(json!({"kind":"system_prompt_final","chars":prompt.chars().count(),"digest":memory::stable_id(&[&prompt])}));
-    items.push(json!({"kind":"room_context","selection":"bm25-cost-v1","accounting":accounting}));
+    items.push(json!({"kind":"room_context","selection":format!("{retrieval_method}-cost-v2"),"accounting":accounting}));
     let watermark = memory::stable_id(&[&json!(items).to_string()]);
     Ok(Compiled {
         system: PromptContext {
@@ -831,8 +815,8 @@ mod tests {
         state.store.write_message(&json!({"id":id,"session_id":"room:r","role":role,"content":content,"agent_id":if role=="user"{Value::Null}else{json!("a")},"metadata":{"authorKind":if role=="user"{"owner"}else{"agent"}}})).unwrap();
     }
 
-    #[test]
-    fn room_context_replays_a_bounded_unread_prefix_after_long_history() {
+    #[tokio::test]
+    async fn room_context_replays_a_bounded_unread_prefix_after_long_history() {
         let state=state();
         message(&state,"start","user","프로젝트 기록을 이어가자");
         for index in 0..100 {
@@ -851,7 +835,7 @@ mod tests {
         let request=TurnRequest::from_value(&json!({
             "input":"오늘부터 작업 재개","agentId":"a","toolsEnabled":false
         })).unwrap();
-        let view=compile(&state,&request,"room:r","current",&[],&[]).unwrap();
+        let view=compile(&state,&request,"room:r","current",&[],&[]).await.unwrap();
         assert_eq!(view.accounting["readCursorPreviousMessageId"],"history-049");
         assert_eq!(view.accounting["readThroughMessageId"],"history-053");
         assert_eq!(view.accounting["roomUnreadPinned"],4);
@@ -868,8 +852,8 @@ mod tests {
         crate::test_support::cleanup_dir(&state.config.data_dir);
     }
 
-    #[test]
-    fn committed_execution_receipts_reach_next_speaker_as_scoped_workboard() {
+    #[tokio::test]
+    async fn committed_execution_receipts_reach_next_speaker_as_scoped_workboard() {
         let state=state();
         state.store.put("room",&json!({"id":"r","agentIds":["a"],
             "contextBudgetTokens":2000})).unwrap();
@@ -891,7 +875,7 @@ mod tests {
         let request=TurnRequest::from_value(&json!({
             "input":"실제 작업 증거를 공유하세요","agentId":"a","toolsEnabled":false
         })).unwrap();
-        let compiled=compile(&state,&request,"room:r","owner-board",&[],&[]).unwrap();
+        let compiled=compile(&state,&request,"room:r","owner-board",&[],&[]).await.unwrap();
         let frame=compiled.history.iter().find(|row|
             row["_dominion_frame"].as_str().is_some_and(|value|value.starts_with("workboard:"))
         ).expect("Host-backed workboard must reach the model input");
@@ -906,7 +890,7 @@ mod tests {
         // A fresh owner message has its own empty handoff, even though the
         // old transcript and verified operations remain available for lookup.
         message(&state,"next-board","user","이제 새 작업");
-        let next=compile(&state,&request,"room:r","next-board",&[],&[]).unwrap();
+        let next=compile(&state,&request,"room:r","next-board",&[],&[]).await.unwrap();
         assert_eq!(next.accounting["workboardContributions"],0);
         assert!(!next.history.iter().any(|row|
             row["_dominion_frame"].as_str().is_some_and(|value|value.starts_with("workboard:"))));
@@ -949,8 +933,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn nine_speaker_three_turns_keep_owner_and_self_while_bounding_repeated_transcripts() {
+    #[tokio::test]
+    async fn nine_speaker_three_turns_keep_owner_and_self_while_bounding_repeated_transcripts() {
         let state=state();
         let ids=(0..9).map(|i|format!("agent-{i}")).collect::<Vec<_>>();
         state.store.put("room",&json!({
@@ -980,7 +964,7 @@ mod tests {
                     "agentId":id,"input":format!("이번 {turn}턴: 각자의 답을 유지하고 계속해라"),
                     "toolsEnabled":true
                 })).unwrap();
-                let compiled=compile(&state,&request,"room:r",&source,&tools,&[]).unwrap();
+                let compiled=compile(&state,&request,"room:r",&source,&tools,&[]).await.unwrap();
                 let selected=compiled.accounting["selectedMessageIds"].as_array().unwrap();
                 assert!(selected.iter().any(|s|s.as_str()==Some(source.as_str())));
                 let shared=compiled.history.iter().find(|row|row["_dominion_frame"].as_str()
@@ -1024,8 +1008,8 @@ mod tests {
         crate::test_support::cleanup_dir(&state.config.data_dir);
     }
 
-    #[test]
-    fn compiler_recalls_old_corrections_and_preserves_identity_without_a_model() {
+    #[tokio::test]
+    async fn compiler_recalls_old_corrections_and_preserves_identity_without_a_model() {
         let state = state();
         message(&state, "old", "user", "배포 포트는 8000이다.");
         message(&state, "correction", "user", "정정. 배포 포트는 9000이다.");
@@ -1045,7 +1029,7 @@ mod tests {
             &json!({"input":"배포 포트는?","agentId":"a","toolsEnabled":false}),
         )
         .unwrap();
-        let compiled = compile(&state, &request, "room:r", "current", &[], &[]).unwrap();
+        let compiled = compile(&state, &request, "room:r", "current", &[], &[]).await.unwrap();
         let text = format!("{}{}", compiled.system.prompt, json!(compiled.history));
         assert!(text.contains("PERSONA_MUST_SURVIVE"));
         assert!(text.contains("OWNER_INSTRUCTIONS_MUST_SURVIVE"));
@@ -1068,8 +1052,8 @@ mod tests {
         crate::test_support::cleanup_dir(&state.config.data_dir);
     }
 
-    #[test]
-    fn mandatory_context_can_exceed_target_and_newer_owner_turn_is_not_leaked() {
+    #[tokio::test]
+    async fn mandatory_context_can_exceed_target_and_newer_owner_turn_is_not_leaked() {
         let state = state();
         state
             .store
@@ -1080,7 +1064,7 @@ mod tests {
             &json!({"input":"현재 원문은 반드시 남아야 한다.","agentId":"a","toolsEnabled":false}),
         )
         .unwrap();
-        let compiled = compile(&state, &request, "room:r", "current", &[], &[]).unwrap();
+        let compiled = compile(&state, &request, "room:r", "current", &[], &[]).await.unwrap();
         assert_eq!(compiled.accounting["requiredOverBudget"], true);
         assert!(compiled.system.prompt.contains("PERSONA_MUST_SURVIVE"));
         let text = json!(compiled.history).to_string();
@@ -1134,8 +1118,8 @@ mod tests {
         crate::test_support::cleanup_dir(&state.config.data_dir);
     }
 
-    #[test]
-    fn every_speaker_uses_the_same_room_snapshot_and_its_own_recalled_memories() {
+    #[tokio::test]
+    async fn every_speaker_uses_the_same_room_snapshot_and_its_own_recalled_memories() {
         let state=state();
         for count in [2,5,9,17] {
             let ids=(0..count).map(|_|uuid::Uuid::new_v4().to_string()).collect::<Vec<_>>();
@@ -1157,7 +1141,7 @@ mod tests {
             let mut shared=None;
             for id in &ids {
                 let request=TurnRequest::from_value(&json!({"input":"project convention","agentId":id,"toolsEnabled":false})).unwrap();
-                let compiled=compile(&state,&request,"room:r",&current,&[],&[]).unwrap();
+                let compiled=compile(&state,&request,"room:r",&current,&[],&[]).await.unwrap();
                 let frame=compiled.history.iter().find(|row|row["_dominion_frame"].as_str()
                     .is_some_and(|key|key.starts_with("room-shared:"))).unwrap();
                 if let Some(prior)=&shared {assert_eq!(&frame["content"],prior);}
@@ -1173,8 +1157,8 @@ mod tests {
         crate::test_support::cleanup_dir(&state.config.data_dir);
     }
 
-    #[test]
-    fn questions_about_the_start_keep_the_first_owner_turn_and_reply() {
+    #[tokio::test]
+    async fn questions_about_the_start_keep_the_first_owner_turn_and_reply() {
         let state = state();
         message(&state, "first", "user", "FIRST_TURN_MARKER 취미는 독서다.");
         message(&state, "first-reply", "assistant", "FIRST_REPLY_MARKER 기억했습니다.");
@@ -1191,7 +1175,7 @@ mod tests {
             &json!({"input":"내가 첫 턴에 뭐라고 했는지 기억해?","agentId":"a","toolsEnabled":false}),
         )
         .unwrap();
-        let compiled = compile(&state, &request, "room:r", "current", &[], &[]).unwrap();
+        let compiled = compile(&state, &request, "room:r", "current", &[], &[]).await.unwrap();
         let rendered = json!(compiled.history).to_string();
         assert!(rendered.contains("FIRST_TURN_MARKER"), "{rendered}");
         assert!(rendered.contains("FIRST_REPLY_MARKER"), "{rendered}");
@@ -1201,14 +1185,14 @@ mod tests {
             &json!({"input":"오늘 날씨 어때?","agentId":"a","toolsEnabled":false}),
         )
         .unwrap();
-        let compiled = compile(&state, &request, "room:r", "weather", &[], &[]).unwrap();
+        let compiled = compile(&state, &request, "room:r", "weather", &[], &[]).await.unwrap();
         let rendered = json!(compiled.history).to_string();
         assert!(!rendered.contains("FIRST_TURN_MARKER"), "{rendered}");
         crate::test_support::cleanup_dir(&state.config.data_dir);
     }
 
-    #[test]
-    fn tool_results_are_selected_atomically_with_their_calls() {
+    #[tokio::test]
+    async fn tool_results_are_selected_atomically_with_their_calls() {
         let state = state();
         state
             .store
@@ -1221,7 +1205,7 @@ mod tests {
             &json!({"input":"deployment port?","agentId":"a","toolsEnabled":true}),
         )
         .unwrap();
-        let compiled = compile(&state, &request, "room:r", "current", &[], &[]).unwrap();
+        let compiled = compile(&state, &request, "room:r", "current", &[], &[]).await.unwrap();
         let result = compiled
             .history
             .iter()
@@ -1238,8 +1222,8 @@ mod tests {
         crate::test_support::cleanup_dir(&state.config.data_dir);
     }
 
-    #[test]
-    fn participant_keeps_its_committed_reply_after_other_bots_speak() {
+    #[tokio::test]
+    async fn participant_keeps_its_committed_reply_after_other_bots_speak() {
         let state=state();
         message(&state,"original-owner","user","각자 선택한 식별자를 말해라.");
         state.store.write_message(&json!({"id":"own-reply","session_id":"room:r","role":"assistant","agent_id":"a","content":"MY_COMMITTED_CHOICE_42","metadata":{"authorKind":"agent","replyToMessageId":"original-owner"}})).unwrap();
@@ -1248,7 +1232,7 @@ mod tests {
         }
         message(&state,"current","user","네가 아까 선택한 것은?");
         let request=TurnRequest::from_value(&json!({"input":"네가 아까 선택한 것은?","agentId":"a","toolsEnabled":false})).unwrap();
-        let compiled=compile(&state,&request,"room:r","current",&[],&[]).unwrap();
+        let compiled=compile(&state,&request,"room:r","current",&[],&[]).await.unwrap();
         assert_eq!(compiled.accounting["previousSelfMessageId"],"own-reply");
         let own=compiled.history.iter().find(|row|row["content"].as_str().is_some_and(|text|text.contains("MY_COMMITTED_CHOICE_42"))).unwrap();
         assert_eq!(own["role"],"assistant");
@@ -1258,8 +1242,8 @@ mod tests {
         crate::test_support::cleanup_dir(state.config.data_dir);
     }
 
-    #[test]
-    fn repeated_rounds_keep_the_latest_speaker_state_without_growing_required_context() {
+    #[tokio::test]
+    async fn repeated_rounds_keep_the_latest_speaker_state_without_growing_required_context() {
         let state = state();
         message(&state, "current", "user", "continue");
         for index in 0..100 {
@@ -1274,7 +1258,7 @@ mod tests {
             &json!({"input":"continue","agentId":"a","toolsEnabled":false}),
         )
         .unwrap();
-        let compiled = compile(&state, &request, "room:r", "current", &[], &[]).unwrap();
+        let compiled = compile(&state, &request, "room:r", "current", &[], &[]).await.unwrap();
         let rendered = json!(compiled.history).to_string();
         assert!(rendered.contains("weather observation 99"));
         assert!(!rendered.contains("weather observation 0"));
@@ -1289,21 +1273,21 @@ mod tests {
         crate::test_support::cleanup_dir(&state.config.data_dir);
     }
 
-    #[test]
-    fn owner_state_is_mandatory_without_rewriting_the_identity_prefix() {
+    #[tokio::test]
+    async fn owner_state_is_mandatory_without_rewriting_the_identity_prefix() {
         let state=state();
         message(&state,"owner-fact","user","기억해. 배포 담당자는 코볼트다.");
         let saved=state.store.message("owner-fact").unwrap();
         crate::engine::room_state::observe_owner_message(&state,"r","room:r",&saved).unwrap();
         let request=TurnRequest::from_value(&json!({"input":"배포 담당자는?","agentId":"a","toolsEnabled":false})).unwrap();
         message(&state,"query","user","배포 담당자는?");
-        let first=compile(&state,&request,"room:r","query",&[],&[]).unwrap();
+        let first=compile(&state,&request,"room:r","query",&[],&[]).await.unwrap();
         assert!(!first.system.prompt.contains("코볼트"),"volatile owner state cannot rewrite the persona cache key");
         assert!(first.history.iter().any(|row|row["content"].as_str().is_some_and(|text|text.starts_with("[주인 확정 상태:") && text.contains("코볼트"))));
         assert!(first.accounting["ownerStateTokens"].as_u64().unwrap()>0);
         message(&state,"correction","user","정정. 배포 담당자는 미노타우르스다.");
         crate::engine::room_state::observe_owner_message(&state,"r","room:r",&state.store.message("correction").unwrap()).unwrap();
-        let corrected=compile(&state,&request,"room:r","correction",&[],&[]).unwrap();
+        let corrected=compile(&state,&request,"room:r","correction",&[],&[]).await.unwrap();
         assert_eq!(first.system.prompt,corrected.system.prompt);
         let block=corrected.history.iter().find(|row|row["content"].as_str().is_some_and(|text|text.starts_with("[주인 확정 상태:"))).unwrap();
         assert!(block["content"].as_str().unwrap().contains("미노타우르스"));

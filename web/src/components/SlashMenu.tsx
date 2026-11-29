@@ -55,7 +55,7 @@ export function slashCandidates(text:string,agents:Selectable[],models:Model[],l
   const tail=text.replace(/^\/mcp\s+/i,'').trim().toLowerCase()
   if(tail.includes(' '))return [];
   const commands:SlashChoice[]=[
-   {key:'mcp:search',command:'/mcp search',name:'MCP 검색',description:'공식 레지스트리에서 서버 찾기',group:'도구 · 확장',requiresArg:true,hint:'검색어'},
+   {key:'mcp:search',command:'/mcp search',name:'MCP 검색',description:'공식 플러그인 카탈로그에서 서버 찾기',group:'도구 · 확장',requiresArg:true,hint:'검색어'},
    {key:'mcp:add',command:'/mcp add',name:'MCP 직접 연결',description:'이름과 HTTPS 서버 주소로 등록',group:'도구 · 확장',requiresArg:true,hint:'이름 HTTPS주소'},
    {key:'mcp:list',command:'/mcp list',name:'설치된 MCP',description:legacyMcp?'등록된 서버와 연결 상태 확인':'설치된 확장 관리',group:'도구 · 확장'},
    {key:'mcp:enable',command:'/mcp enable',name:'MCP 사용',description:'등록된 서버 활성화',group:'도구 · 확장',requiresArg:true,hint:'서버 이름'},

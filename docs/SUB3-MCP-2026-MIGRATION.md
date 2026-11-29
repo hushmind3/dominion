@@ -35,10 +35,10 @@ The existing global approval policy, server credential vault, pinned tool schema
 node scripts/check-runtime-architecture.mjs
 node --check scripts/mcp-echo-modern-server.mjs
 cargo check --locked --all-targets
-cargo test --locked --bin dominion-rust modern_mcp_http_uses_discovery_stateless_headers_and_live_pinned_schema
-cargo test --locked --bin dominion-rust real_modern_stdio_never_initializes_and_persists_one_live_process
-cargo test --locked --bin dominion-rust http_reuses_mcp_session_and_reconnects_after_credential_rotation
-cargo test --locked --bin dominion-rust stdio_reuses_one_live_mcp_process_and_rotates_on_config_change
+cargo test --locked --bin dominion modern_mcp_http_uses_discovery_stateless_headers_and_live_pinned_schema
+cargo test --locked --bin dominion real_modern_stdio_never_initializes_and_persists_one_live_process
+cargo test --locked --bin dominion http_reuses_mcp_session_and_reconnects_after_credential_rotation
+cargo test --locked --bin dominion stdio_reuses_one_live_mcp_process_and_rotates_on_config_change
 ```
 
 The Sub3 CI workflow also records Rustfmt and Clippy diagnostics; these are currently visible but non-blocking because whole-workspace formatting and warning cleanup remain incomplete.

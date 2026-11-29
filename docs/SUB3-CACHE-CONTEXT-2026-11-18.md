@@ -24,9 +24,9 @@ Observed redundant context in `src/engine/chat/context.rs::context_block_with_ma
 Focused checks in a Rust-enabled environment:
 
 ```bash
-cargo test --bin dominion-rust engine::chat::context::tests::chat_skills_are_relevance_selected_not_eagerly_injected_from_db_order
-cargo test --bin dominion-rust engine::chat::continuity::tests::committed_working_view_keeps_wire_prefix_when_selection_slides_and_routes_change
-cargo test --bin dominion-rust engine::skill_discovery::tests
+cargo test --bin dominion engine::chat::context::tests::chat_skills_are_relevance_selected_not_eagerly_injected_from_db_order
+cargo test --bin dominion engine::chat::continuity::tests::committed_working_view_keeps_wire_prefix_when_selection_slides_and_routes_change
+cargo test --bin dominion engine::skill_discovery::tests
 ```
 
 To measure real gains, replay equal tasks/models/provider accounts/settings and compare provider-reported `promptTokens`, `cachedPromptTokens`, billable uncached input, output tokens, recovery/recall success and wall time; avoid comparing projected character estimates with billed tokens. `previous_response_id` can reduce client-side replay and latency but does **not** remove prior-context input billing by itself.

@@ -14,6 +14,7 @@ pub(super) fn router() -> Router<AppState> {
             "/api/settings/assistant",
             get(settings::assistant_settings).post(settings::save_assistant_settings),
         )
+        .route("/api/settings/harness-prompts",get(settings::harness_prompts).post(settings::save_harness_prompt))
         .route(
             "/api/settings/system-prompt/preview",
             get(settings::system_prompt_preview),

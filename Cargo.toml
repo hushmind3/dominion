@@ -1,20 +1,22 @@
 [workspace]
-members = [".", "crates/dominion-agent-sdk", "crates/dominion-agent-runtime", "crates/dominion-agent-algorithms", "sdk/rust"]
+members = [".", "crates/dominion-agent-sdk", "crates/dominion-agent-runtime", "crates/dominion-agent-algorithms", "crates/dominion-extensions", "sdk/rust"]
 
 [package]
-name = "dominion-rust"
+name = "dominion"
 version = "0.3.0"
 edition = "2021"
 license = "Apache-2.0"
 
 [features]
-default = []
-# Explicit migration build only. Normal host builds do not link the MCP transport.
+default = ["legacy-mcp"]
+# Keep the adapter boundary in the runtime; this feature enables its transport
+# for the normal build so installed MCP catalog entries can actually run.
 legacy-mcp = []
 
 [dependencies]
 dominion-sdk = { path = "sdk/rust" }
 dominion-agent-sdk = { path = "crates/dominion-agent-sdk" }
+dominion-extensions = { path = "crates/dominion-extensions" }
 axum = "0.7"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
