@@ -94,7 +94,29 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   await chatSearch.press('Enter')
   await chatPicker.waitFor({state:'detached'})
   assert.ok((await page.locator('.page-chat .chat-ai-trigger').innerText()).includes('fixture-alt'))
-  await page.locator('.page-chat textarea.conversation-composer-input').fill('Browser fixture question')
+  // Native context actions must paste into the original controlled input,
+  // not the menu button that becomes document.activeElement after a click.
+  await page.evaluate(()=>{
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+    readText:async()=> 'INSERTED',writeText:async()=>{},
+   }})
+  })
+  const originalComposer=page.locator('.page-chat textarea.conversation-composer-input')
+  await originalComposer.fill('Hello world')
+  await originalComposer.evaluate(element=>{
+   element.focus();element.setSelectionRange(6,11)
+   element.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:160,clientY:200,button:2}))
+  })
+  const contextMenu=page.getByRole('menu',{name:'컨텍스트 메뉴'})
+  await contextMenu.waitFor({state:'visible'})
+  const menuButtons=contextMenu.getByRole('menuitem')
+  await menuButtons.first().focus()
+  await page.keyboard.press('ArrowDown')
+  assert.equal(await menuButtons.nth(1).evaluate(element=>document.activeElement===element),true)
+  await contextMenu.getByRole('menuitem',{name:'붙여넣기',exact:true}).click()
+  assert.equal(await originalComposer.inputValue(),'Hello INSERTED')
+  assert.equal(await originalComposer.evaluate(element=>document.activeElement===element),true)
+  await originalComposer.fill('Browser fixture question')
   const sent=page.waitForRequest(req=>req.method()==='POST'&&new URL(req.url()).pathname==='/api/chat')
   await page.locator('.page-chat button.conversation-composer-send').click()
   const wire=(await sent).postDataJSON()
