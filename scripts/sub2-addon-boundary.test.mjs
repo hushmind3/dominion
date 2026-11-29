@@ -23,8 +23,12 @@ const optionalPaths=[
 const routes=text=>[...text.matchAll(/\.route\(\s*["'](\/api\/[^"']+)["']/g)].map(x=>x[1]);
 
 test('legacy and independent extension API paths stay outside the core router',()=>{
- assert.deepEqual(routes(extra),optionalPaths);
- for(const p of optionalPaths)assert.ok(!routes(core).includes(p),'core leaked '+p);
+ const addonRoutes=routes(extra);
+ // New optional product integrations are valid, provided they remain on the
+ // shared authenticated host and do not slip into the core router.
+ for(const p of optionalPaths)assert.ok(addonRoutes.includes(p),'missing addon route '+p);
+ assert.equal(new Set(addonRoutes).size,addonRoutes.length,'duplicate addon route');
+ for(const p of addonRoutes)assert.ok(!routes(core).includes(p),'core leaked '+p);
  assert.match(core,/router=router\.merge\(addons::routes\(\)\)/);
  assert.match(core,/middleware::from_fn_with_state\(state\.clone\(\), guard_writes\)/);
  assert.doesNotMatch(extra,/\.with_state\(|\.layer\(|TcpListener|fallback_service/);
@@ -61,7 +65,9 @@ test('extension manager and SDK do not depend on MCP or model catalogs',()=>{
  const managerUi=source('web/src/pages/extensions/ExtensionPackagesPanel.tsx');
  const adapter=source('crates/dominion-mcp-adapter/Cargo.toml');
  assert.doesNotMatch(sdk,/pub mod mcp/);
- assert.doesNotMatch(sdkDeps+manager,/dominion-mcp-adapter|huggingface|dominion/);
+ assert.doesNotMatch(sdkDeps+manager,/dominion-mcp-adapter|huggingface/);
+ assert.match(sdkDeps,/dominion-turn-core/);
+ assert.match(manager,/dominion-agent-sdk/);
  assert.match(adapter,/dominion-agent-sdk/);
  assert.doesNotMatch(managerUi,/\/api\/mcp|\/api\/model-library/);
  assert.match(managerUi,/\/api\/extensions\/catalog/);
