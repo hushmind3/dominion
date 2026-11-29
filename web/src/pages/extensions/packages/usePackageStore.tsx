@@ -121,5 +121,5 @@ export function usePackageStore(){
    </button>
    <div className="flex shrink-0 flex-col items-end gap-2">{extra}</div>
   </article>
- return {en,tr,sources,installed,view,setView,query,setQuery,installedQuery,setInstalledQuery,filter,setFilter,runtime,setRuntime,results,searched,searching,searchError,searchAbort,settings,setSettings,sourceText,setSourceText,githubDiscovery,setGithubDiscovery,detail,review,setReview,reviewedRevision,setReviewedRevision,busy,error,notice,diagnostics,versions,fileRef,byId,canSearch,search,openSettings,save,show,close,install,importFile,enable,diagnose,checkVersions,remove,selected,manifest,source,conflict,same,compatible,shownCatalog,shownInstalled,active,pill,busyIcon,card,running}
+ return {en,tr,sources,installed,view,setView,query,setQuery,installedQuery,setInstalledQuery,filter,setFilter,runtime,setRuntime,results,searched,searching,setSearching,searchError,searchAbort,settings,setSettings,sourceText,setSourceText,githubDiscovery,setGithubDiscovery,detail,review,setReview,reviewedRevision,setReviewedRevision,busy,error,notice,diagnostics,versions,fileRef,byId,canSearch,search,openSettings,save,show,close,install,importFile,enable,diagnose,checkVersions,remove,selected,manifest,source,conflict,same,compatible,shownCatalog,shownInstalled,active,pill,busyIcon,card,running}
 }
