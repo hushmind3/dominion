@@ -157,6 +157,26 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   assert.equal(await page.locator('.conversation-settings-inline select').count(),0)
   await page.locator('.workspace-back').click()
   await page.locator('.workspace-settings').waitFor({state:'detached'})
+  // Settings Home must reach the actual dashboard, not redirect to the chat.
+  await page.evaluate(()=>{location.hash='#/settings'})
+  await page.getByRole('button',{name:'내 공간',exact:true}).click()
+  await page.locator('.workspace-settings-content[data-page="home"]').waitFor({state:'visible'})
+  // DOMINION Cloud must render, and its nested login should restore focus on Escape.
+  await page.evaluate(()=>{location.hash='#/models'})
+  await page.locator('.workspace-settings-content[data-page="models"]').waitFor({state:'visible'})
+  await page.getByRole('button',{name:'DOMINION Cloud',exact:true}).click()
+  await page.getByText('DOMINION Cloud · 간편 로그인',{exact:true}).waitFor({state:'visible'})
+  const cloudLogin=page.getByRole('button',{name:'가입 · 로그인',exact:true})
+  if(await cloudLogin.count()){
+   await cloudLogin.click()
+   const loginDialog=page.getByRole('dialog',{name:'DOMINION 가입 및 로그인'})
+   await loginDialog.waitFor({state:'visible'})
+   await page.keyboard.press('Escape')
+   await loginDialog.waitFor({state:'detached'})
+   assert.equal(await cloudLogin.evaluate(button=>document.activeElement===button),true)
+  }
+  await page.locator('.workspace-back').click()
+  await page.locator('.workspace-settings').waitFor({state:'detached'})
   await page.locator('.page-chat .conversation-switch button').last().click()
   await page.locator('.page-rooms .conversation-switch button').first().waitFor({state:'visible'})
   await page.locator('.page-rooms .conversation-switch button').first().click()
