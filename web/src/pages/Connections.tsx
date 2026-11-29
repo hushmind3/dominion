@@ -1,7 +1,7 @@
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
 import {StatusPill} from '../components/StatusPill'
 import {Button,TextInput,SelectInput} from '../components/Primitives'
-import {useEffect,useMemo,useState} from 'react'
+import {useEffect,useMemo,useState,type ReactNode} from 'react'
 import {Activity,Blocks,BookOpenText,PackagePlus,Sparkles,Server,ArrowRight,Check,ChevronRight,Cloud,ExternalLink,Filter,Globe2,Github,KeyRound,Link2,LoaderCircle,LockKeyhole,MessageCircle,Plus,RadioTower,Search,Send,Settings2,ShieldCheck,Trash2,UsersRound,X} from 'lucide-react'
 import {del,openOAuth,post} from '../api'
 import {Action,FormField,Headline,Notice,Panel,StateTag,Subheading,useRemote} from '../components/UI'
@@ -20,16 +20,13 @@ const groups=[{id:'all',name:'conn.group.all'},{id:'messaging',name:'conn.group.
 const badge=(s:string)=>{const keys:Record<string,LocaleKey>={connected:'conn.status.connected',outbound_ready:'conn.status.outbound_ready',sync_disabled:'conn.status.sync_disabled',webhook_ready:'conn.status.webhook_ready',starting:'conn.status.starting',reconnecting:'conn.status.reconnecting',error:'conn.status.error',disabled:'conn.status.disabled',not_started:'conn.status.not_started',stopped:'conn.status.stopped'};return keys[s]?t(keys[s]):s};
 const active=(s:string)=>s==='connected';
 
+function ConnectionHeader({refreshing=false,onRefresh}:{refreshing?:boolean;onRefresh?:()=>void}){
+ return <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><h1 className="m-0 text-[19px] font-bold text-ink">{t('conn.title')}</h1><p className="mt-1 text-[12px] text-muted">{t('conn.description')}</p></div>{onRefresh&&<Button type="button" variant="secondary" disabled={refreshing} onClick={onRefresh}>{refreshing?<LoaderCircle size={15} className="animate-spin"/>:<Activity size={15}/>} {t('conn.refresh')}</Button>}</div>
+}
+
+/** Lightweight workspace router: only mount channel/OAuth API clients when opened. */
 export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:boolean}={}){
  const en=useLocale()==='en'
- const registry=useRemote<ChannelEntry[]>('/api/channels/catalog',[]);
- const channels=useRemote<Channel[]>('/api/channels',[]);
- const oauth=useRemote<OAuthProvider[]>('/api/oauth/providers',[]);
- const accounts=useRemote<Connection[]>('/api/oauth/connections',[]);
- const agents=useRemote<any[]>('/api/agents',[]);
- const rooms=useRemote<any[]>('/api/rooms',[]);
- const providers=useRemote<any[]>('/api/providers',[]);
- const [query,setQuery]=useState(''),[category,setCategory]=useState('all');
  const [section,setSection]=useState<ConnectionSection>(()=>embedded?'channels':connectionSectionFromHash(window.location.hash));
  const navigateSection=(next:ConnectionSection)=>{
   setSection(next)
@@ -44,6 +41,23 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
   window.addEventListener('popstate',sync)
   return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync)}
  },[embedded]);
+ const tabs=[{id:'channels',label:t('conn.tab.channels'),icon:RadioTower},{id:'quick-connect',label:t('conn.tab.quickConnect'),icon:Link2},{id:'accounts',label:t('conn.tab.accounts'),icon:KeyRound},{id:'market',label:en?'MCP catalog':'MCP 마켓',icon:Blocks},{id:'installed',label:en?'MCP servers':'MCP 서버',icon:Server},{id:'skills',label:t('ext.tab.skills'),icon:BookOpenText},{id:'skill-market',label:en?'Skill catalog':'스킬 마켓',icon:BookOpenText},{id:'plugins',label:en?'Extensions':'확장 프로그램',icon:PackagePlus},{id:'capabilities',label:en?'Capabilities':'역량 마켓',icon:Sparkles}] as const
+ const sectionTabs=<nav className="connection-tabs" aria-label="연결 및 확장 기능">{tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare" aria-current={section===id?'page':undefined} onClick={()=>navigateSection(id)}><Icon size={15}/>{label}</Button>)}</nav>
+ if(section!=='channels'&&section!=='accounts'&&section!=='quick-connect'){
+  return <div className="mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6"><ConnectionHeader/>{sectionTabs}{section==='capabilities'?<CapabilitiesPage navigate={page=>navigateSection(page==='extensions'?'market':'channels')}/>:<ExtensionsPage section={section} embedded/>}</div>
+ }
+ return <ConnectionsCore kind={kind} embedded={embedded} section={section} sectionTabs={sectionTabs}/>
+}
+
+function ConnectionsCore({kind,embedded=false,section,sectionTabs}:{kind?:string;embedded?:boolean;section:ConnectionSection;sectionTabs:ReactNode}){
+ const registry=useRemote<ChannelEntry[]>('/api/channels/catalog',[]);
+ const channels=useRemote<Channel[]>('/api/channels',[]);
+ const oauth=useRemote<OAuthProvider[]>('/api/oauth/providers',[]);
+ const accounts=useRemote<Connection[]>('/api/oauth/connections',[]);
+ const agents=useRemote<any[]>('/api/agents',[]);
+ const rooms=useRemote<any[]>('/api/rooms',[]);
+ const providers=useRemote<any[]>('/api/providers',[]);
+ const [query,setQuery]=useState(''),[category,setCategory]=useState('all');
  const [editor,setEditor]=useState<{entry:ChannelEntry;record:any}|null>(null);
  const [error,setError]=useState(''),[info,setInfo]=useState(''),[probe,setProbe]=useState<Record<string,string>>({}),[saving,setSaving]=useState(false);
  const [oauthEditor,setOauthEditor]=useState<{id:string;clientId:string;clientSecret:string}|null>(null);
@@ -107,12 +121,8 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
    setOauthEditor(null)
   }catch(e){setOauthError((e as Error).message)}finally{setOauthSaving(false)}
  }
- const tabs=[{id:'channels',label:t('conn.tab.channels'),icon:RadioTower},{id:'quick-connect',label:t('conn.tab.quickConnect'),icon:Link2},{id:'accounts',label:t('conn.tab.accounts'),icon:KeyRound},{id:'market',label:en?'MCP catalog':'MCP 마켓',icon:Blocks},{id:'installed',label:en?'MCP servers':'MCP 서버',icon:Server},{id:'skills',label:t('ext.tab.skills'),icon:BookOpenText},{id:'skill-market',label:en?'Skill catalog':'스킬 마켓',icon:BookOpenText},{id:'plugins',label:en?'Extensions':'확장 프로그램',icon:PackagePlus},{id:'capabilities',label:en?'Capabilities':'역량 마켓',icon:Sparkles}] as const
- const pageHeader=<div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><h1 className="m-0 text-[19px] font-bold text-ink">{t('conn.title')}</h1><p className="mt-1 text-[12px] text-muted">{t('conn.description')}</p></div>{section==='channels'&&<Button type="button" variant="secondary" disabled={refreshing} onClick={()=>void refreshChannels()}>{refreshing?<LoaderCircle size={15} className="animate-spin"/>:<Activity size={15}/>} {t('conn.refresh')}</Button>}</div>
- const sectionTabs=<nav className="connection-tabs" aria-label="연결 및 확장 기능">{tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare" aria-current={section===id?'page':undefined} onClick={()=>navigateSection(id)}><Icon size={15}/>{label}</Button>)}</nav>
- if(section!=='channels'&&section!=='accounts'&&section!=='quick-connect')return <div className="mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6">{pageHeader}{sectionTabs}{section==='capabilities'?<CapabilitiesPage navigate={page=>navigateSection(page==='extensions'?'market':'channels')}/>:<ExtensionsPage section={section} embedded/>}</div>
  return <div className={embedded?'w-full min-w-0':'mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6'}>
-  {!embedded&&pageHeader}
+  {!embedded&&<ConnectionHeader refreshing={refreshing} onRefresh={section==='channels'?()=>void refreshChannels():undefined}/>}
   {!embedded&&sectionTabs}
   {section==='quick-connect'&&<ConnectedAccounts/>}
   {section==='channels'&&<>
