@@ -70,18 +70,29 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
   }catch{
    if(!closed&&!controller.signal.aborted)failed=true
   }finally{
-   if(active===controller)active=null
-   if(!closed){
-    markDown()
-    const delay=backoffMs
-    backoffMs=Math.min(backoffMs*2,30_000)
-    retry=window.setTimeout(()=>{retry=null;void connect()},delay)
+   // An auth change can replace this attempt before its abort settles.
+   // Only the latest connection may schedule a retry.
+   if(active===controller){
+    active=null
+    if(!closed){
+     markDown()
+     const delay=backoffMs
+     backoffMs=Math.min(backoffMs*2,30_000)
+     retry=window.setTimeout(()=>{retry=null;void connect()},delay)
+    }
    }
   }
  }
+ const onAuthChanged=()=>{
+  if(retry!==null){window.clearTimeout(retry);retry=null}
+  active?.abort()
+  void connect()
+ }
+ window.addEventListener('dominion-auth-changed',onAuthChanged)
  void connect()
  return ()=>{
   closed=true
+  window.removeEventListener('dominion-auth-changed',onAuthChanged)
   if(retry!==null){window.clearTimeout(retry);retry=null}
   active?.abort()
   active=null
