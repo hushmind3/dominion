@@ -45,15 +45,15 @@ export function ExtensionRuntimeControls(){
     <RefreshCw size={13}/>{en?'Restore defaults':'기본값 복원'}
    </button>
   </div>
-  <p className="mt-2 text-[11px] leading-5 text-muted-medium">{en
+  <p className="mt-2 text-[11px] leading-5 text-muted">{en
    ?'Enable or disable optional product capabilities. The native Rust engine, conversation records and stored credentials are not removed.'
    :'부가기능만 켜고 끕니다. Rust 실행 엔진·기존 대화·저장된 연결 정보는 삭제되지 않습니다.'}</p>
-  {remote.loading&&<p role="status" className="mt-3 text-[11px] text-muted-medium">{en?'Loading settings…':'설정 불러오는 중…'}</p>}
+  {remote.loading&&<p role="status" className="mt-3 text-[11px] text-muted">{en?'Loading settings…':'설정 불러오는 중…'}</p>}
   {remote.error&&<p role="alert" className="mt-2 text-xs text-rose-700">{remote.error}</p>}
   <div className="mt-3 grid gap-2">
    {features.map(feature=><label key={feature.key} className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-divider-soft bg-white px-3 py-2.5">
     <span className="min-w-0"><strong className="block text-[12px] text-ink-soft">{en?feature.en:feature.ko}</strong>
-     <small className="block text-[10px] leading-4 text-muted-medium">{en?feature.enDesc:feature.koDesc}</small>
+     <small className="block text-[10px] leading-4 text-muted">{en?feature.enDesc:feature.koDesc}</small>
     </span>
     <input type="checkbox" role="switch" checked={remote.value.enabled[feature.key]!==false}
      disabled={remote.loading||Boolean(saving)||Boolean(remote.error)}

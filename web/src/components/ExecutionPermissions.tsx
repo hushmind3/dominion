@@ -62,7 +62,7 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
     className="z-[80] max-w-full overflow-y-auto overscroll-contain rounded-2xl border border-divider bg-surface p-3 shadow-xl">
     <div className="border-b border-divider px-2 pb-3">
      <h3 className="text-[15px] font-bold text-ink-soft">{t('chat.permissions')}</h3>
-     <p className="mt-1 text-[12px] leading-5 text-caption">{t('chat.permissionsDesc')}</p>
+     <p className="mt-1 text-[12px] leading-5 text-muted">{t('chat.permissionsDesc')}</p>
     </div>
     <div className="space-y-1 pt-2">
      {(['request','workspace','full'] as PermissionMode[]).map(mode=>
@@ -76,7 +76,7 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
         <strong className={'block text-[13px] '+(mode==='full'?'text-amber-700':'text-ink-warm')}>
          {t(permissionCopy[mode].label)}
         </strong>
-        <small className="mt-1 block text-[12px] leading-5 text-caption">
+        <small className="mt-1 block text-[12px] leading-5 text-muted">
          {t(permissionCopy[mode].detail)}
         </small>
        </span>

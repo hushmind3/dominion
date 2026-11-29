@@ -59,8 +59,8 @@ export function OwnerProfileEditor({compact=false}:{compact?:boolean}){
   <Button variant="bare" type="button" onClick={()=>setOpen(x=>!x)} aria-expanded={open} aria-label="내 프로필 편집" title="내 프로필"
    className={compact?'flex items-center rounded-xl p-1 hover:bg-surface-warm':'group flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-divider'}>
    <OwnerAvatar profile={profile} size={compact?'small':'normal'}/>
-   {!compact&&<><span className="min-w-0 flex-1"><strong className="block truncate text-[12px] text-ink-soft">{profile.name}</strong><small className="block text-[10px] text-muted-medium">내 프로필</small></span>
-   <Pencil size={13} className="text-muted-faint group-hover:text-brand-hover"/></>}
+   {!compact&&<><span className="min-w-0 flex-1"><strong className="block truncate text-[12px] text-ink-soft">{profile.name}</strong><small className="block text-[10px] text-muted">내 프로필</small></span>
+   <Pencil size={13} className="text-muted group-hover:text-brand-hover"/></>}
   </Button>
   {open&&<div role="dialog" aria-label="내 프로필" className={'absolute z-[70] w-[min(304px,calc(100vw-24px))] rounded-2xl border border-divider-strong bg-surface p-4 shadow-popover '+(compact?'right-0 top-full mt-2':'bottom-full left-3')}>
    <div className="mb-3 flex items-center justify-between"><strong className="text-[13px] text-ink-soft">내 프로필</strong><Button type="button" variant="bare" aria-label="닫기" onClick={close} className="rounded-lg p-1 hover:bg-surface-warm"><X size={16}/></Button></div>

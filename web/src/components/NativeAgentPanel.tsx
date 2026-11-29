@@ -137,7 +137,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
   <div className="flex items-center gap-2 border-b border-divider-soft px-4 py-3">
    <Sparkles size={17} className="text-brand"/>
    <div><h2 className="text-[13px] font-bold">{en?'Autonomous work':'자동 작업'}</h2>
-    <p className="mt-0.5 text-[11px] text-muted-medium">{en?'Describe what you need. Dominion’s own Rust engine handles the steps.':'할 일을 말씀하시면 도미니언 Rust 엔진이 작업을 실행합니다.'}</p>
+    <p className="mt-0.5 text-[11px] text-muted">{en?'Describe what you need. Dominion’s own Rust engine handles the steps.':'할 일을 말씀하시면 도미니언 Rust 엔진이 작업을 실행합니다.'}</p>
    </div>
   </div>
   <div className="border-b border-divider-soft px-4 py-2">
@@ -152,9 +152,9 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
       aria-pressed={run?.id===item.id} onClick={()=>void selectHistory(item.id)}
       className={'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[11px] '+(run?.id===item.id?'bg-brand-subtle':'bg-surface-soft hover:bg-surface-warm')}>
       <span className="min-w-0 flex-1 truncate">{item.instruction||item.id}</span>
-      <span className="shrink-0 text-muted-medium">{item.status}</span>
+      <span className="shrink-0 text-muted">{item.status}</span>
      </button>)}
-    {!history.length&&<p className="text-[11px] text-muted-medium">{en?'No previous runs':'이전 실행이 없습니다.'}</p>}
+    {!history.length&&<p className="text-[11px] text-muted">{en?'No previous runs':'이전 실행이 없습니다.'}</p>}
    </div>}
   </div>
   <div className="grid gap-3 p-4">
@@ -190,14 +190,14 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
    {run&&<div className="rounded-xl border border-divider bg-surface-muted p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
      <strong className="text-[12px]">{en?stateNames[status]?.[1]||status:stateNames[status]?.[0]||status}</strong>
-     <span className="text-[11px] text-caption">{run.checkpoint?.rounds??0} {en?'rounds':'회 판단'} · {run.checkpoint?.toolCalls??0} {en?'actions':'회 도구 실행'}</span>
-    {run.checkpoint?.usage&&<p className="mt-2 text-[11px] text-caption">
+     <span className="text-[11px] text-muted">{run.checkpoint?.rounds??0} {en?'rounds':'회 판단'} · {run.checkpoint?.toolCalls??0} {en?'actions':'회 도구 실행'}</span>
+    {run.checkpoint?.usage&&<p className="mt-2 text-[11px] text-muted">
      {run.checkpoint.usage.estimated?(en?'Estimated tokens':'추정 토큰'):(en?'Token usage':'토큰 사용량')}: {fmtTokens(run.checkpoint.usage.prompt_tokens)} {en?'input':'입력'} · {fmtTokens(run.checkpoint.usage.completion_tokens)} {en?'output':'출력'} · {fmtTokens(run.checkpoint.usage.cached_prompt_tokens)} {en?'cached input':'캐시 입력'}
     </p>}
     </div>
     <p className="mt-2 line-clamp-2 text-[11px] text-muted">{run.instruction}</p>
     {events.length>0&&<div className="mt-3 space-y-1 border-t border-divider pt-2">
-     {events.map((event,i)=><p key={i} className="text-[11px] text-caption">
+     {events.map((event,i)=><p key={i} className="text-[11px] text-muted">
       {event.kind==='tool_started'?(en?'Running tool':'도구 실행'):
        event.kind==='model_started'?(en?'Model is working':'모델 판단 중'):
        event.kind==='verified'?(en?'Result verification':'결과 검증'):event.kind}

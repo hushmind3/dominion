@@ -95,10 +95,10 @@ export function ModelPicker({
           className
         }
       >
-        <span className={'truncate ' + (value ? '' : 'text-muted-faint')}>
+        <span className={'truncate ' + (value ? '' : 'text-muted')}>
           {value || placeholder}
         </span>
-        <ChevronDown size={13} className="shrink-0 text-muted-medium" />
+        <ChevronDown size={13} className="shrink-0 text-muted" />
       </button>
 
       {visible &&
@@ -112,7 +112,7 @@ export function ModelPicker({
             className="z-[120] flex flex-col overflow-hidden rounded-xl border border-divider-warm bg-white shadow-2xl"
           >
             <div className="flex items-center gap-2 border-b border-divider-soft px-3 py-2">
-              <Search size={14} className="shrink-0 text-muted-faint" />
+              <Search size={14} className="shrink-0 text-muted" />
               <input
                 ref={search}
                 value={query}
@@ -135,14 +135,14 @@ export function ModelPicker({
                   }
                 }}
                 placeholder={t('picker.searchPlaceholder')}
-                className="min-w-0 flex-1 border-0 bg-transparent text-[12px] text-ink-soft outline-none placeholder:text-muted-faint"
+                className="min-w-0 flex-1 border-0 bg-transparent text-[12px] text-ink-soft outline-none placeholder:text-muted"
               />
               {query && (
                 <button
                   type="button"
                   aria-label={t('picker.clear')}
                   onClick={() => setQuery('')}
-                  className="rounded p-0.5 text-muted-faint hover:bg-surface-warm"
+                  className="rounded p-0.5 text-muted hover:bg-surface-warm"
                 >
                   <X size={13} />
                 </button>
@@ -152,7 +152,7 @@ export function ModelPicker({
             {models.some(model=>model.catalogStale)&&<p role="status" className="px-3 py-2 text-[11px] text-amber-700">최근 저장된 모델 목록입니다. 새로고침으로 현재 계정 목록을 확인하세요.</p>}
             <div ref={list} id={listId} role="listbox" aria-label={ariaLabel} className="min-h-0 max-h-[min(58vh,320px)] overflow-y-auto overscroll-contain p-1">
               {loading && (
-                <div className="flex items-center gap-2 px-3 py-4 text-[12px] text-muted-medium">
+                <div className="flex items-center gap-2 px-3 py-4 text-[12px] text-muted">
                   <LoaderCircle size={14} className="animate-spin" /> {t('picker.loading')}
                 </div>
               )}
@@ -182,7 +182,7 @@ export function ModelPicker({
                       </span>
                     )}
                     {model.freeStatus === 'unknown' && !isFreeModel(model) && (
-                      <span className="shrink-0 rounded bg-surface-warm px-1.5 py-0.5 text-[9px] font-semibold text-muted-medium" title={model.freeSource || ''}>
+                      <span className="shrink-0 rounded bg-surface-warm px-1.5 py-0.5 text-[9px] font-semibold text-muted" title={model.freeSource || ''}>
                         {t('picker.unknownFree')}
                       </span>
                     )}
@@ -190,7 +190,7 @@ export function ModelPicker({
                   </button>
                 ))}
               {!loading && !error && filtered.length === 0 && (
-                <div className="px-3 py-4 text-[12px] text-muted-medium">
+                <div className="px-3 py-4 text-[12px] text-muted">
                   {!models.length
                     ? t('picker.noneProvider')
                     : freeOnly && !models.some(isFreeModel)
@@ -208,7 +208,7 @@ export function ModelPicker({
               </button>
             )}
 
-            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-divider-soft px-3 py-1.5 text-[10px] text-muted-faint">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-divider-soft px-3 py-1.5 text-[10px] text-muted">
               <label className="flex cursor-pointer items-center gap-1.5">
                 <input
                   type="checkbox"

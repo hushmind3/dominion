@@ -57,7 +57,7 @@ export function JobWorkflowCard({job,onChanged}:{job:WorkflowJob;onChanged:()=>v
      <StatusPill status={job.status||'unknown'}/>
     </div>
     <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-5 text-ink-muted">{title}</p>
-    {job.createdAt&&<time className="mt-1 block text-[10px] text-muted-medium">{formatDateTime(job.createdAt)}</time>}
+    {job.createdAt&&<time className="mt-1 block text-[10px] text-muted">{formatDateTime(job.createdAt)}</time>}
     {job.input?.externalRuntime&&<span className="mt-1 inline-block rounded-md bg-surface-warm px-2 py-0.5 text-[10px] text-ink-muted">{job.input.externalRuntime}</span>}
     {job.error&&<p role="alert" className="mt-2 break-words text-[11px] text-rose-700">{translateError(job.error)}</p>}
     <div className="mt-2 flex flex-wrap items-center gap-2">

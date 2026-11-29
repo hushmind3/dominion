@@ -100,16 +100,16 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
    <>
     <div className="flex flex-wrap items-center justify-between gap-2">
      <strong className="text-[12px] text-ink-soft">{en?'Request footprint':'요청 구성'}</strong>
-     <span className="text-[10px] text-muted-medium">{record.status||'—'} · {ctx?.policy||record.contextPolicy||'—'}</span>
+     <span className="text-[10px] text-muted">{record.status||'—'} · {ctx?.policy||record.contextPolicy||'—'}</span>
     </div>
     <div className="mt-3 grid grid-cols-3 gap-2">
-     <div className="rounded-lg border border-divider-soft bg-white p-2"><span className="block text-muted-medium">{en?'First input':'첫 입력'}</span><strong className="mt-1 block text-[14px]">{fmt(firstPrompt)}</strong><small>{first?.usageExact?(en?'Provider-reported':'공급자 실측'):(en?'Estimated':'추정')}</small></div>
-     <div className="rounded-lg border border-divider-soft bg-white p-2"><span className="block text-muted-medium">{en?'Model calls':'모델 호출'}</span><strong className="mt-1 block text-[14px]">{fmt(record.modelCalls)}</strong><small>{en?'This execution':'현재 실행'}</small></div>
-     <div className="rounded-lg border border-divider-soft bg-white p-2"><span className="block text-muted-medium">{en?'Exposed tools':'노출된 도구'}</span><strong className="mt-1 block text-[14px]">{fmt(schemaCount)}</strong><small>{en?'Available schemas':'모델 공개 스키마'}</small></div>
+     <div className="rounded-lg border border-divider-soft bg-white p-2"><span className="block text-muted">{en?'First input':'첫 입력'}</span><strong className="mt-1 block text-[14px]">{fmt(firstPrompt)}</strong><small>{first?.usageExact?(en?'Provider-reported':'공급자 실측'):(en?'Estimated':'추정')}</small></div>
+     <div className="rounded-lg border border-divider-soft bg-white p-2"><span className="block text-muted">{en?'Model calls':'모델 호출'}</span><strong className="mt-1 block text-[14px]">{fmt(record.modelCalls)}</strong><small>{en?'This execution':'현재 실행'}</small></div>
+     <div className="rounded-lg border border-divider-soft bg-white p-2"><span className="block text-muted">{en?'Exposed tools':'노출된 도구'}</span><strong className="mt-1 block text-[14px]">{fmt(schemaCount)}</strong><small>{en?'Available schemas':'모델 공개 스키마'}</small></div>
     </div>
     <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-white p-3 sm:grid-cols-3">
      {entries.map(([label,value])=><div key={label} className="flex min-w-0 justify-between gap-2 border-b border-surface-warm py-1">
-      <span className="truncate text-muted-medium">{label}</span><strong className="shrink-0">{fmt(value)}</strong>
+      <span className="truncate text-muted">{label}</span><strong className="shrink-0">{fmt(value)}</strong>
      </div>)}
     </div>
     <div className="mt-3 rounded-lg border border-divider-soft bg-white p-3">
@@ -120,19 +120,19 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
       </span>
      </div>
      <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
-      <div><small className="block text-muted-medium">{en?'Input total':'입력 합계'}</small><strong>{fmt(promptTotal)}</strong></div>
-      <div><small className="block text-muted-medium">{en?'Cached input':'캐시 입력'}</small><strong>{fmt(cached)}</strong></div>
-      <div><small className="block text-muted-medium">{en?'New input':'신규 입력'}</small><strong>{fmt(uncached)}</strong></div>
-      <div><small className="block text-muted-medium">{en?'Output total':'출력 합계'}</small><strong>{fmt(outputTotal)}</strong></div>
+      <div><small className="block text-muted">{en?'Input total':'입력 합계'}</small><strong>{fmt(promptTotal)}</strong></div>
+      <div><small className="block text-muted">{en?'Cached input':'캐시 입력'}</small><strong>{fmt(cached)}</strong></div>
+      <div><small className="block text-muted">{en?'New input':'신규 입력'}</small><strong>{fmt(uncached)}</strong></div>
+      <div><small className="block text-muted">{en?'Output total':'출력 합계'}</small><strong>{fmt(outputTotal)}</strong></div>
      </div>
-     <p className="mt-2 text-[10px] text-muted-medium">{en?'Provider calls measured':'공급자 실측 호출'} {exactCalls} / {totalCalls} · {en?'Estimated calls':'추정 호출'} {estimatedCalls}</p>
+     <p className="mt-2 text-[10px] text-muted">{en?'Provider calls measured':'공급자 실측 호출'} {exactCalls} / {totalCalls} · {en?'Estimated calls':'추정 호출'} {estimatedCalls}</p>
      {accounting&&<div className="mt-2 flex flex-wrap gap-3 border-t border-divider-soft pt-2 text-[10px]">
       <span>{en?'Primary tokens':'주 모델 토큰'}: {fmt(accounting.primaryTokens)}</span>
       <span>{en?'Auxiliary tokens':'보조 모델 토큰'}: {fmt(accounting.auxiliaryObservedTokens)}</span>
       <span>{en?'Total observed':'기록된 전체'}: {fmt(accounting.observedTotalTokens)}</span>
       <span>{accounting.usageComplete?(en?'Complete receipt coverage':'호출 기록 완비'):(en?'Partial receipt coverage':'호출 기록 일부 누락')}</span>
      </div>}
-     <p className="mt-2 text-[10px] text-muted-medium">{en
+     <p className="mt-2 text-[10px] text-muted">{en
       ?'KRW cost: unavailable without an attributable provider price. No price is fabricated.'
       :'원화 비용: 호출별 공급자 단가가 연결되지 않아 표시하지 않습니다. 임의 비용은 계산하지 않습니다.'}</p>
     </div>
@@ -145,7 +145,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
      {visibleFailureClass&&<p className="mt-1 text-rose-700">{visibleFailureClass}</p>}
      {record.reason&&<p className="mt-1 break-words text-rose-700">{record.reason}</p>}
     </div>}
-    <p className="mt-2 text-[10px] leading-4 text-muted-medium">{en
+    <p className="mt-2 text-[10px] leading-4 text-muted">{en
       ?'Breakdown values are pre-send estimates. Per-call values use provider reports when available; cache misses are never inferred from missing data.'
       :'구성별 숫자는 전송 전 추정치입니다. 호출별 수치는 가능한 경우 공급자 실측값을 사용하며, 캐시 정보가 없으면 0으로 표시하지 않습니다.'}</p>
     {ctx?.requiredOverBudget&&<p className="mt-2 text-[10px] text-amber-800">{en?'Pre-send compiler estimated a capacity overflow; the provider wire is checked separately.':'컨텍스트 컴파일 단계에서 한도 초과가 추정됐습니다. 실제 전송 요청은 별도로 검사합니다.'}</p>}

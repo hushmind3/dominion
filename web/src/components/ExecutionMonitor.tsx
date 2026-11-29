@@ -22,7 +22,7 @@ function ToolHistory({id}:{id:string}){
    <Terminal size={13} className="shrink-0 text-muted"/><span className="min-w-0 flex-1 truncate">{o.tool}</span>
    <span className="text-muted">{o.status}</span>
   </div>)}
-  {!log.value.length&&<p className="text-xs text-muted-faint">{t('em.noTools')}</p>}
+  {!log.value.length&&<p className="text-xs text-muted">{t('em.noTools')}</p>}
  </div>
 }
 export function ExecutionMonitor(){
