@@ -2,7 +2,7 @@ import {apiFetch} from '../api'
 import {cachedAsync} from './cachedAsync'
 
 export type VoiceEngineStatus={
- whisper?:{available?:boolean;language?:string}
+ whisper?:{available?:boolean;languages?:string[];language?:string}
  piper?:{available?:boolean}
 }
 

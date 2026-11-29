@@ -16,12 +16,22 @@ use tokio::io::AsyncWriteExt;
 
 const MAX_AUDIO_BYTES: usize = 25 * 1024 * 1024;
 
+/// Remove temporary recordings if the HTTP future is cancelled.
+struct TempAudioDirectory(PathBuf);
+impl Drop for TempAudioDirectory {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 fn find_file(dir: &Path, depth: usize, matches: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     if depth > 4 || !dir.is_dir() {
         return None;
     }
     let mut dirs = Vec::new();
-    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+    let mut entries: Vec<_> = std::fs::read_dir(dir).ok()?.flatten().collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
         let path = entry.path();
         if path.is_dir() {
             dirs.push(path);
@@ -34,7 +44,12 @@ fn find_file(dir: &Path, depth: usize, matches: &dyn Fn(&Path) -> bool) -> Optio
 
 /// Whisper weights are plain ggml/gguf files; prefer a file that names the
 /// engine so a chat model in the same folder is never picked by accident.
-fn whisper_model(state: &AppState) -> Option<PathBuf> {
+fn english_only_whisper_name(name: &str) -> bool {
+    name.ends_with(".en.bin") || name.ends_with(".en.gguf")
+        || name.contains(".en-") || name.contains(".en_")
+}
+
+fn whisper_model(state: &AppState, language: &str) -> Option<PathBuf> {
     let root = models::models_dir(state);
     let is_whisper = |path: &Path| -> bool {
         let Some(name) = path.file_name() else { return false };
@@ -43,6 +58,7 @@ fn whisper_model(state: &AppState) -> Option<PathBuf> {
         let ext = ext.to_string_lossy().to_ascii_lowercase();
         (ext == "gguf" || ext == "bin")
             && (name.contains("whisper") || name.contains("ggml"))
+            && (language != "ko" || !english_only_whisper_name(&name))
     };
     find_file(&root, 0, &is_whisper)
 }
@@ -74,14 +90,17 @@ fn engine_status() -> Value {
 
 pub async fn status(State(state): State<AppState>) -> Json<Value> {
     let engines = engine_status();
-    let whisper = whisper_model(&state);
+    let whisper_ko = whisper_model(&state, "ko");
+    let whisper_en = whisper_model(&state, "en");
+    let languages: Vec<&str> = [("ko", whisper_ko.is_some()), ("en", whisper_en.is_some())]
+        .into_iter().filter_map(|(lang, found)| found.then_some(lang)).collect();
     let piper = piper_voice(&state);
     Json(json!({
         "whisper": {
-            "available": engines["whisperBin"].is_string() && whisper.is_some(),
+            "available": engines["whisperBin"].is_string() && !languages.is_empty(),
             "engine": engines["whisperBin"],
-            "model": whisper.map(|path| path.to_string_lossy().to_string()),
-            "language": "ko",
+            "model": whisper_ko.or(whisper_en).map(|path| path.to_string_lossy().to_string()),
+            "languages": languages,
         },
         "piper": {
             "available": engines["piperBin"].is_string() && piper.is_some(),
@@ -117,13 +136,14 @@ pub async fn transcribe(State(state): State<AppState>, Query(query): Query<Voice
     let Some(engine) = models::voice_bin(&["whisper-cli", "whisper-cpp", "whisper"]) else {
         return (StatusCode::CONFLICT, Json(json!({"error": "whisper 실행기가 설치되어 있지 않습니다."}))).into_response();
     };
-    let Some(model) = whisper_model(&state) else {
+    let Some(model) = whisper_model(&state, language) else {
         return (StatusCode::CONFLICT, Json(json!({"error": "whisper 모델이 설치되어 있지 않습니다."}))).into_response();
     };
     let work = std::env::temp_dir().join(format!("dominion-voice-{}", uuid::Uuid::new_v4()));
     if std::fs::create_dir_all(&work).is_err() {
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "임시 폴더를 만들지 못했습니다."}))).into_response();
     }
+    let _temp_cleanup = TempAudioDirectory(work.clone());
     let audio = work.join("input.wav");
     let out = work.join("out");
     let write = async {
@@ -132,7 +152,6 @@ pub async fn transcribe(State(state): State<AppState>, Query(query): Query<Voice
         file.flush().await
     };
     if let Err(error) = write.await {
-        let _ = std::fs::remove_dir_all(&work);
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
     }
     let run = tokio::time::timeout(
@@ -155,19 +174,15 @@ pub async fn transcribe(State(state): State<AppState>, Query(query): Query<Voice
         }
         Ok(Ok(output)) => {
             let error = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            let _ = std::fs::remove_dir_all(&work);
-            return (StatusCode::BAD_GATEWAY, Json(json!({"error": error}))).into_response();
+                return (StatusCode::BAD_GATEWAY, Json(json!({"error": error}))).into_response();
         }
         Ok(Err(error)) => {
-            let _ = std::fs::remove_dir_all(&work);
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
+                return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
         }
         Err(_) => {
-            let _ = std::fs::remove_dir_all(&work);
-            return (StatusCode::GATEWAY_TIMEOUT, Json(json!({"error": "음성인식 시간 초과"}))).into_response();
+                return (StatusCode::GATEWAY_TIMEOUT, Json(json!({"error": "음성인식 시간 초과"}))).into_response();
         }
     };
-    let _ = std::fs::remove_dir_all(&work);
     Json(json!({"text": text})).into_response()
 }
 
@@ -189,6 +204,7 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
     if std::fs::create_dir_all(&work).is_err() {
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": "임시 폴더를 만들지 못했습니다."}))).into_response();
     }
+    let _temp_cleanup = TempAudioDirectory(work.clone());
     let out = work.join("speech.wav");
     let mut child = match tokio::process::Command::new(&engine)
         .arg("-m").arg(&model)
@@ -201,8 +217,7 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
     {
         Ok(child) => child,
         Err(error) => {
-            let _ = std::fs::remove_dir_all(&work);
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
+                return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
         }
     };
     if let Some(mut stdin) = child.stdin.take() {
@@ -214,22 +229,18 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
         Ok(Ok(output)) if output.status.success() => {}
         Ok(Ok(output)) => {
             let error = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            let _ = std::fs::remove_dir_all(&work);
-            return (StatusCode::BAD_GATEWAY, Json(json!({"error": error}))).into_response();
+                return (StatusCode::BAD_GATEWAY, Json(json!({"error": error}))).into_response();
         }
         Ok(Err(error)) => {
-            let _ = std::fs::remove_dir_all(&work);
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
+                return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
         }
         Err(_) => {
-            let _ = std::fs::remove_dir_all(&work);
-            return (StatusCode::GATEWAY_TIMEOUT, Json(json!({"error": "음성합성 시간 초과"}))).into_response();
+                return (StatusCode::GATEWAY_TIMEOUT, Json(json!({"error": "음성합성 시간 초과"}))).into_response();
         }
     }
     match std::fs::read(&out) {
         Ok(bytes) => {
-            let _ = std::fs::remove_dir_all(&work);
-            (
+                (
                 [
                     (header::CONTENT_TYPE, "audio/wav".to_string()),
                     (header::CACHE_CONTROL, "no-store".to_string()),
@@ -239,15 +250,14 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
                 .into_response()
         }
         Err(error) => {
-            let _ = std::fs::remove_dir_all(&work);
-            (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response()
+                (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response()
         }
     }
 }
 
 #[cfg(test)]
 mod voice_language_tests {
-    use super::transcription_language;
+    use super::{english_only_whisper_name, transcription_language};
 
     #[test]
     fn only_supported_transcription_languages_are_selected() {
@@ -256,5 +266,13 @@ mod voice_language_tests {
         assert_eq!(transcription_language(Some("en")), Some("en"));
         assert_eq!(transcription_language(Some("auto")), None);
         assert_eq!(transcription_language(Some("../en")), None);
+    }
+
+    #[test]
+    fn multilingual_whisper_models_are_required_for_korean() {
+        assert!(english_only_whisper_name("ggml-base.en.bin"));
+        assert!(english_only_whisper_name("ggml-large.en-q5_1.bin"));
+        assert!(!english_only_whisper_name("ggml-base.bin"));
+        assert!(!english_only_whisper_name("whisper-medium.gguf"));
     }
 }

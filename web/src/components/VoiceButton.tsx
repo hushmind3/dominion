@@ -35,6 +35,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  const [serverReady,setServerReady]=useState(false)
+ const [voiceLanguages,setVoiceLanguages]=useState<string[]|null>(null)
  const mounted=useRef(false)
  const generation=useRef(0)
  const phase=useRef<Phase>('idle')
@@ -43,14 +44,18 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
  const uploadRef=useRef<AbortController|null>(null)
  const hasMicrophone=typeof navigator!=='undefined'&&Boolean(navigator.mediaDevices?.getUserMedia)
  const hasBrowserRecognition=typeof window!=='undefined'&&Boolean((window as any).SpeechRecognition||(window as any).webkitSpeechRecognition)
- const available=(serverReady&&hasMicrophone)||hasBrowserRecognition
+ const serverMatchesLocale=serverReady&&(voiceLanguages===null||voiceLanguages.includes(en?'en':'ko'))
+ const available=(serverMatchesLocale&&hasMicrophone)||hasBrowserRecognition
  const unavailableLabel=en?'Voice input needs local Whisper or browser speech recognition.':'음성 입력에는 로컬 Whisper 또는 브라우저 음성인식이 필요합니다.'
 
  useEffect(()=>{
   mounted.current=true
   let alive=true
   void loadVoiceEngineStatus().then(status=>{
-   if(alive&&mounted.current)setServerReady(Boolean(status?.whisper?.available))
+   if(alive&&mounted.current){
+    setServerReady(Boolean(status?.whisper?.available))
+    setVoiceLanguages(Array.isArray(status?.whisper?.languages)?status.whisper.languages:null)
+   }
   }).catch(()=>{if(alive&&mounted.current)setServerReady(false)})
   return ()=>{
    alive=false
@@ -202,9 +207,9 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
   if(phase.current!=='idle')return
   setError('')
   stopExclusivePlayback()
-  if(serverReady&&hasMicrophone)void startRecording()
+  if(serverMatchesLocale&&hasMicrophone)void startRecording()
   else startBrowserRecognition()
- },[hasMicrophone,serverReady,startBrowserRecognition,startRecording,stopRecording])
+ },[hasMicrophone,serverMatchesLocale,startBrowserRecognition,startRecording,stopRecording])
 
  const label=listening?(en?'Stop listening':'듣기 중지'):(en?'Voice input':'음성 입력')
  if(!hasMicrophone&&!hasBrowserRecognition)return null
