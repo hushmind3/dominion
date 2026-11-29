@@ -12,6 +12,7 @@ mod features;
 mod integrations;
 mod platform;
 mod plugin_host;
+mod extension_manager;
 mod plain;
 mod storage;
 pub(crate) use crate::host::state;

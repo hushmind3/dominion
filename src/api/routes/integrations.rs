@@ -7,6 +7,7 @@ mod services;
 mod openclaw;
 mod managed_plugins;
 mod communications;
+mod extension_packages;
 
 pub(super) struct IntegrationAdapter {
  pub id:&'static str,
@@ -18,6 +19,7 @@ const ADAPTERS:&[IntegrationAdapter]=&[
  IntegrationAdapter{id:"openclaw",register:openclaw::router},
  IntegrationAdapter{id:"managed-plugins",register:managed_plugins::router},
  IntegrationAdapter{id:"communications",register:communications::router},
+ IntegrationAdapter{id:"packages",register:extension_packages::router},
 ];
 pub(super) fn router()->Router<AppState>{
  ADAPTERS.iter().fold(Router::new(),|r,adapter|r.merge((adapter.register)()))
@@ -29,6 +31,6 @@ mod tests{
  #[test]fn integration_adapters_have_unique_ids(){
   let mut ids=std::collections::HashSet::new();
   for adapter in ADAPTERS{assert!(ids.insert(adapter.id));let _routes=(adapter.register)();}
-  assert_eq!(ids.len(),5);
+  assert_eq!(ids.len(),6);
  }
 }

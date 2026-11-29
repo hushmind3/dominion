@@ -2,6 +2,9 @@
 //! This contract contains no model, tool, network, database or process runner.
 use serde::{Deserialize, Serialize};
 
+pub mod package_protocol;
+pub mod package_manager;
+
 pub const SCHEMA_VERSION:u32=1;
 pub const SDK_SOURCE_KIND:&str="extension";
 

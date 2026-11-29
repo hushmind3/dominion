@@ -18,6 +18,7 @@ pub mod experience;
 pub mod extensions;
 pub mod extension_registry;
 pub mod extension_process;
+pub mod extension_packages;
 pub mod extension_requests;
 pub mod extension_sdk_jobs;
 pub mod plugins;

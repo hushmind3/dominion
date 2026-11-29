@@ -45,6 +45,8 @@ pub struct AppState {
     pub plugin_host_operation: Arc<tokio::sync::Mutex<()>>,
     pub restore_guard: Arc<tokio::sync::Mutex<()>>,
     pub managed_apps: Arc<tokio::sync::Mutex<HashMap<String,tokio::process::Child>>>,
+    /// Per-package revision gate: removal, activation and execution share one lock.
+    pub extension_gates: Arc<Mutex<HashMap<String,Weak<tokio::sync::Mutex<()>>>>>,
 }
 
 impl AppState {
@@ -77,6 +79,7 @@ impl AppState {
             plugin_host_operation: Arc::new(tokio::sync::Mutex::new(())),
             restore_guard: Arc::new(tokio::sync::Mutex::new(())),
             managed_apps: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+            extension_gates: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 

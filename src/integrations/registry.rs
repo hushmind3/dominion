@@ -86,7 +86,38 @@ impl ExternalAdapter for OpenClawAdapter {
  })}
 }
 
-fn adapters()->[&'static dyn ExternalAdapter;3]{[&INSTALLED,&LEGACY_MCP,&OPENCLAW]}
+/// Native tool family for versioned, digest-verified extension packages.
+/// Contracts bind approval to the manifest revision and exact tool JSON schema.
+struct PackageAdapter;
+static PACKAGES:PackageAdapter=PackageAdapter;
+impl ExternalAdapter for PackageAdapter {
+ fn owns(&self,name:&str)->bool{name.starts_with(dominion_extensions::package_protocol::PREFIX)}
+ fn list<'a>(&'a self,state:&'a AppState)->BoxFuture<'a,Vec<ToolSpec>>{Box::pin(async move{
+  crate::extension_manager::definitions(state).into_iter().filter_map(|definition|{
+   let f=&definition["function"];
+   Some(ToolSpec{name:f["name"].as_str()?.to_owned(),description:f["description"].as_str()?.to_owned(),schema:f["parameters"].clone(),read_only:false})
+  }).collect()
+ })}
+ fn fingerprint(&self,state:&AppState,spec:&ToolSpec)->Result<String,String>{
+  let actual=crate::extension_manager::definitions(state).into_iter().find(|definition|{
+   let f=&definition["function"];
+   f["name"]==spec.name&&f["description"]==spec.description&&f["parameters"]==spec.schema
+  }).ok_or("Package tool manifest or revision changed; review required")?;
+  Ok(format!("versioned-package:{}:{}",spec.name,actual["function"]))
+ }
+ fn requires_approval(&self,_:&AppState,_:&str)->bool{true}
+ fn call<'a>(&'a self,state:&'a AppState,name:&'a str,args:&'a Value)->BoxFuture<'a,Result<Value,String>>{
+  Box::pin(crate::extension_manager::execute(state,name,args))
+ }
+ fn call_pinned<'a>(&'a self,state:&'a AppState,spec:&'a ToolSpec,args:&'a Value)->BoxFuture<'a,Result<Value,String>>{
+  Box::pin(async move{
+   self.fingerprint(state,spec)?;
+   crate::extension_manager::execute(state,&spec.name,args).await
+  })
+ }
+}
+
+fn adapters()->[&'static dyn ExternalAdapter;4]{[&INSTALLED,&LEGACY_MCP,&OPENCLAW,&PACKAGES]}
 fn adapter(name:&str)->Option<&'static dyn ExternalAdapter>{adapters().into_iter().find(|a|a.owns(name))}
 pub fn is_external(name:&str)->bool{adapter(name).is_some()}
 pub async fn native_external_tools(state:&AppState)->Vec<ToolSpec>{
