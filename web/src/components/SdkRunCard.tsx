@@ -15,15 +15,6 @@ export type SdkRunSummary={
  sessionId?:string
 }
 
-export type SdkRunCategory='active'|'attention'|'complete'|'stopped'|'other'
-export function sdkRunCategory(status:string):SdkRunCategory{
- if(['queued','running','planning'].includes(status))return 'active'
- if(['awaiting_approval','needs_review','interrupted','in_doubt','failed','exhausted'].includes(status))return 'attention'
- if(status==='completed')return 'complete'
- if(status==='cancelled'||status==='denied')return 'stopped'
- return 'other'
-}
-
 /** Native SDK work uses sdk_run records, not job records.
  * Keeping these separate avoids mislabeling an unverified answer as a completed job. */
 export function SdkRunCard({run,onOpen}:{run:SdkRunSummary;onOpen:()=>void}){
