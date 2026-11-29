@@ -4,6 +4,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
+import {records} from '../src/pages/extensions/catalog/catalogData.ts'
 const base=fileURLToPath(new URL('../',import.meta.url))
 const source=path=>readFileSync(base+path,'utf8')
 const remote=source('src/components/RemoteWorkPanel.tsx')
@@ -500,7 +501,9 @@ test('memory corrections atomically supersede prior evidence and preserve source
  const ko=source('src/i18n/ko.ts')
  const en=source('src/i18n/en.ts')
  assert.match(memory,/const \[editingId,setEditingId\]=useState\(''\)/)
- assert.match(memory,/\/api\/memories\/'.*?\+'\/correct'/)
+ assert.match(memory,/setEditAction\(m\.source==='user'\?'edit':'correct'\)/)
+ assert.match(memory,/post\('\/api\/memories\/'\+encodeURIComponent\(id\)\+'\/'\+editAction/)
+ assert.match(memory,/expectedText:editExpected/)
  assert.match(memory,/t\('memory\.editNote'\)/)
  assert.match(memory,/t\('memory\.updated'\)/)
  assert.match(ko,/'memory\.updated': '기억을 수정하고 이전 기록을 보존했습니다\.'/)
@@ -537,4 +540,16 @@ test('settings keeps ordinary preferences separate from maintenance and diagnost
  assert.match(ops,/settingsArea==='security'&&<>/)
  assert.match(ops,/toolQuery\.trim\(\)\.toLowerCase\(\)/)
  assert.doesNotMatch(ops,/tool\.approval\)\.slice\(0,24\)/)
+})
+
+test('plugin directory degrades safely on malformed external catalog responses',()=>{
+ assert.deepEqual(records(undefined),[])
+ assert.deepEqual(records(null),[])
+ assert.deepEqual(records({items:[]}),[])
+ assert.deepEqual(records([null,false,0,'bad',[],{name:'valid'}]),[{name:'valid'}])
+ assert.deepEqual(records([{slug:'tools'},{name:'MCP'}]),[{slug:'tools'},{name:'MCP'}])
+ const hook=source('src/pages/extensions/catalog/usePluginDirectory.ts')
+ assert.match(hook,/records<Plugin>\(feed\.value\?\.items\)/)
+ assert.match(hook,/records<HostPlugin>\(host\.value\?\.plugins\)/)
+ assert.match(hook,/records<Plugin>\(next\?\.items\)/)
 })
