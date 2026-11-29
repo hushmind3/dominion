@@ -261,6 +261,10 @@ impl Store {
                  data TEXT NOT NULL,
                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
              );
+             -- Run replay must not rescan the global journal for every active
+             -- execution timeline. The sequence is the shared cursor.
+             CREATE INDEX IF NOT EXISTS idx_run_event_cursor
+                 ON event_log(json_extract(data,'$.runRef.executionId'), seq);
              CREATE TABLE IF NOT EXISTS adaptation_schema(
                  version INTEGER PRIMARY KEY,
                  applied_at TEXT NOT NULL
@@ -2290,6 +2294,33 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let store = Store::open(&dir.join("dominion.sqlite")).unwrap();
         (store, dir)
+    }
+
+    #[test]
+    fn per_execution_event_replay_uses_indexed_cursor_and_never_leaks_other_runs() {
+        let store=Store::open(Path::new(":memory:")).unwrap();
+        for (seq,run_id) in [(1,"alpha"),(2,"beta"),(3,"alpha"),(4,"beta"),(5,"alpha")] {
+            let event=json!({"type":"record","kind":"execution","seq":seq,
+                "runRef":{"schemaVersion":1,"executionId":run_id},"record":{"id":run_id}});
+            store.append_event(seq,&event).unwrap();
+        }
+        let page=store.events_for_execution("alpha",1,2);
+        assert_eq!(page.len(),2);
+        assert_eq!(page[0]["seq"],3);
+        assert_eq!(page[1]["seq"],5);
+        assert!(page.iter().all(|event|event["runRef"]["executionId"]=="alpha"));
+        assert!(store.events_for_execution("missing",0,50).is_empty());
+
+        let conn=store.conn.lock().unwrap();
+        let mut plan=conn.prepare(
+            "EXPLAIN QUERY PLAN SELECT seq,data FROM event_log
+             WHERE seq > ?1 AND json_extract(data, '$.runRef.executionId') = ?2
+             ORDER BY seq ASC LIMIT ?3"
+        ).unwrap();
+        let steps=plan.query_map(params![1i64,"alpha",2i64],|row|row.get::<_,String>(3))
+            .unwrap().collect::<Result<Vec<_>,_>>().unwrap();
+        assert!(steps.iter().any(|step|step.contains("idx_run_event_cursor")),
+            "run replay must use the scoped index: {steps:?}");
     }
 
     #[test]
