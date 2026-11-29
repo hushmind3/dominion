@@ -21,8 +21,10 @@ export function useModelHub(){
  const [modal,setModal]=useState(false),[presetMode,setPresetMode]=useState(false)
  const [edit,setEdit]=useState<Provider|null>(null)
  const [tab,setTabState]=useState<Tab>(()=>modelHubLanding(window.location.hash).tab),[category,setCategory]=useState<'all'|PresetCategory>('all'),[query,setQuery]=useState('')
+ const [localExplorerView,setLocalExplorerView]=useState(()=>modelHubLanding(window.location.hash).localView)
  const setTab=useCallback((next:Tab)=>{
   setTabState(next)
+  if(next==='local')setLocalExplorerView('installed')
   if(!window.location.hash.startsWith('#/models'))return
   const href=modelHubTabHref(next)
   if(window.location.hash!==href)window.history.pushState(null,'',href)
@@ -33,7 +35,6 @@ export function useModelHub(){
   window.addEventListener('popstate',sync)
   return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync)}
  },[])
- const [localExplorerView,setLocalExplorerView]=useState(()=>modelHubLanding(window.location.hash).localView)
  useEffect(()=>{
   const sync=()=>setLocalExplorerView(modelHubLanding(window.location.hash).localView)
   window.addEventListener('hashchange',sync)
