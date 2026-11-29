@@ -155,6 +155,8 @@ try{
   await timeline.getByRole('button',{name:'추가 20개 보기'}).click();
   await timeline.getByText('실행 작업 25',{exact:true}).waitFor();
   await timeline.getByRole('button',{name:'이전 기록'}).click();
+  await timeline.getByText('실행 작업 101',{exact:true}).waitFor();
+  await timeline.getByRole('button',{name:'추가 5개 보기'}).click();
   await timeline.getByText('실행 작업 125',{exact:true}).waitFor();
   await timeline.getByRole('button',{name:'최신 기록'}).click();
   await timeline.getByText('실행 작업 01',{exact:true}).waitFor();
