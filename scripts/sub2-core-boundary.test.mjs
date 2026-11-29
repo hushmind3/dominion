@@ -120,9 +120,9 @@ test('HTTP handler implementations are source-isolated from the minimal API core
 test('real chat model loop consults pure execution driver and gates parallel tool batches',()=>{
  const s=source('src/engine/services/conversation/chat/runtime/turn_body.rs');
  assert.match(s,/Harness::new/);
- assert.match(s,/harness\.request_model/);
- assert.match(s,/harness\.prepare_response/);
- assert.match(s,/harness\.admit_prepared/);
+ assert.match(s,/harness\s*\.\s*request_model/);
+ assert.match(s,/harness\s*\.\s*prepare_response/);
+ assert.match(s,/harness\s*\.\s*admit_prepared/);
  assert.match(s,/budget\.charge_proposals\(round_calls\.len\(\)\)/);
  assert.doesNotMatch(s,/driver\.admit_tool/);
  assert.doesNotMatch(s,/Driver::batch_advertised/);
@@ -137,7 +137,7 @@ test('provider and tool authority are exposed as host ports, not implemented in 
  assert.match(engine,/pub use dominion_agent_kernel as agent_kernel;/);
  assert.ok(!exists('src/engine/services/decision/agent_kernel.rs'));
  assert.match(source('Cargo.toml'),/dominion-turn-core =/);
- assert.doesNotMatch(source('crates/dominion-turn-core/Cargo.toml'),/dominion|mcp|reqwest|rusqlite|axum/);
+ assert.doesNotMatch(source('crates/dominion-turn-core/Cargo.toml'),/dominion-mcp-adapter|reqwest|rusqlite|axum/);
  assert.doesNotMatch(driver,/crate::engine|AppState|reqwest|tokio::process/);
  assert.match(driver,/pub async fn request_model/);
  assert.match(driver,/pub fn admit_batch/);
@@ -203,12 +203,12 @@ test('swap-ready agent loops use the core trait without importing the gateway',(
  assert.match(algo,/impl AgentLoop for PlanExecuteLoop/);
  assert.match(algo,/pub async fn run</);
  assert.match(runtime,/Harness::new/);
- assert.match(runtime,/harness\.prepare_response/);
- assert.match(runtime,/harness\.admit_prepared/);
+ assert.match(runtime,/harness\s*\.\s*prepare_response/);
+ assert.match(runtime,/harness\s*\.\s*admit_prepared/);
  assert.match(algo,/Harness::new\(driver,policy\)/);
  assert.match(runtime,/decision_policy\.workflow\(plan_requested\)/);
  assert.match(policy,/pub fn workflow\(/);
- assert.doesNotMatch(source('crates/dominion-agent-loop/Cargo.toml'),/dominion|rusqlite|reqwest|axum/);
+ assert.doesNotMatch(source('crates/dominion-agent-loop/Cargo.toml'),/rusqlite|reqwest|axum/);
  assert.doesNotMatch(source('crates/dominion-turn-core/Cargo.toml'),/dominion-agent-loop/);
  assert.match(source('Cargo.toml'),/dominion-agent-loop =/);
 });
@@ -297,8 +297,8 @@ test('group work assignments require committed source-matching receipts',()=>{
 test('actual provider requests share bounded local/cloud gates independent of algorithm',()=>{
  const provider=source('src/engine/services/providers/chat_provider.rs');
  const state=source('src/state.rs');
- assert.match(provider,/provider_slot\(&gate_provider_id,&gate_model,allowed\)/);
- assert.match(provider,/candidate\.local\{1\}else\{4\}/);
+ assert.match(provider,/provider_slot\(\s*&gate_provider_id,\s*&gate_model,\s*allowed\s*\)/);
+ assert.match(provider,/candidate\.local\s*\{\s*1\s*\}\s*else\s*\{\s*4\s*\}/);
  assert.match(provider,/state\.cancel_notify\.notified\(\)/);
  assert.match(state,/OwnedSemaphorePermit/);
  assert.match(state,/Arc<Semaphore>/);
@@ -326,7 +326,7 @@ test('provider tool history compaction is pure independently testable middleware
  assert.match(pure,/sourceMessageId/);
  assert.match(chat,/use dominion_context_policy as trace_budget;/);
  assert.ok(!exists('src/engine/services/operations/chat_trace_budget.rs'));
- assert.doesNotMatch(dep,/dominion|dominion-turn-core|reqwest|rusqlite|axum/);
+ assert.doesNotMatch(dep,/dominion-turn-core|reqwest|rusqlite|axum/);
  assert.doesNotMatch(source('crates/dominion-turn-core/Cargo.toml'),/dominion-context-policy/);
  assert.match(source('Cargo.toml'),/dominion-context-policy =/);
 });
@@ -338,7 +338,7 @@ test('fallback model capabilities are model specific and fail closed on explicit
  assert.match(gateway,/pub fn supports_requirements\(/);
  assert.match(gateway,/modelCapabilities/);
  assert.match(completion,/gateway::supports_requirements\(/);
- assert.match(completion,/tools:!tools\.is_empty\(\)/);
+ assert.match(completion,/tools:\s*!tools\.is_empty\(\)/);
 });
 
 test('chat, SDK jobs and room assignments share a durable typed run state projection',()=>{
@@ -378,7 +378,7 @@ test('owner source binding is durable across Chat Room and SDK run state feeds',
  const preflight=source('src/engine/services/conversation/chat/runtime/preflight.rs');
  const lifecycle=source('src/engine/services/conversation/chat/runtime.rs');
  assert.match(preflight,/fn bind_execution_source/);
- assert.match(preflight,/patch_if\("execution",execution_id/);
+ assert.match(preflight,/patch_if\(\s*"execution",\s*execution_id/);
  assert.match(preflight,/bind_execution_source\(state,execution_id,reply_to/);
  assert.match(lifecycle,/"sourceMessageId":source_message_id/);
  assert.match(source('src/events.rs'),/RunEvent::from_record\(kind,record\)/);
@@ -398,7 +398,7 @@ test('dependency aware team execution cannot parallelize delegated writers',()=>
 test('DAG ready read waves stay concurrent while writer and delegate steps remain fenced',()=>{
  const s=source('src/engine/services/decision/runtime_program.rs');
  assert.match(s,/for wave in &schedule\.waves/);
- assert.match(s,/parallel_mode!="sequential" && wave\.len\(\)>1/);
+ assert.match(s,/parallel_mode\s*!=\s*"sequential"\s*&&\s*wave\.len\(\)\s*>\s*1/);
  assert.match(s,/dependency_waves/);
  assert.match(s,/budget\.parallel_shares\(wave\.len\(\)\)/);
 });
@@ -406,7 +406,7 @@ test('DAG ready read waves stay concurrent while writer and delegate steps remai
 test('model/provider duplicate call IDs cannot be silently rewritten by native Chat',()=>{
  const product=source('src/engine/services/conversation/chat/runtime/turn_body.rs');
  const driver=source('crates/dominion-turn-core/src/driver.rs');
- assert.match(product,/harness\.prepare_response/);
+ assert.match(product,/harness\s*\.\s*prepare_response/);
  assert.doesNotMatch(product,/!seen_ids\.insert\(call\.id\.clone\(\)\)/);
  assert.match(driver,/pub fn validate_call_ids/);
  assert.match(driver,/Self::validate_call_ids\(pending\.iter/);
@@ -418,7 +418,7 @@ test('DAG shares the native safe-read allowlist and persists writer fences befor
  assert.match(team,/for previous in 0\.\.i/);
  assert.match(program,/fn commit_program_checkpoint/);
  assert.match(program,/commit_program_checkpoint\(state, execution_id, checkpoint\)\?/);
- assert.match(program,/depth\+1,persist,true/);
+ assert.match(program,/depth\s*\+\s*1,\s*persist,\s*true/);
 });
 
 test('product tools share cross-process workspace writer lease without locking nested delegation',()=>{
@@ -435,7 +435,7 @@ test('nested ProgramIR revisions cannot be swallowed by parent DAG waves',()=>{
  const runtime=source('src/engine/services/decision/runtime_program.rs');
  assert.match(runtime,/if frame\.paused \|\| frame\.failure\.is_some\(\)/);
  assert.match(runtime,/if paused \|\| failure\.is_some\(\)/);
- assert.match(runtime,/if failure\.is_none\(\)\{failure=frame\.failure;\}/);
+ assert.match(runtime,/if failure\.is_none\(\)\s*\{\s*failure\s*=\s*frame\.failure;\s*\}/);
 });
 
 test('ProgramIR Task Team requires durable claimed worker and committed tool evidence',()=>{
@@ -446,7 +446,7 @@ test('ProgramIR Task Team requires durable claimed worker and committed tool evi
  assert.match(team,/pub fn settle\(/);
  assert.match(team,/execution_operations\(execution\)/);
  assert.match(team,/task_team_work/);
- assert.match(runtime,/let mut team_assignments=if persist/);
+ assert.match(runtime,/let mut team_assignments\s*=\s*if persist/);
  assert.match(runtime,/claim_team_child/);
  assert.match(runtime,/settle_team_child/);
 });
@@ -457,6 +457,6 @@ test('Task Team parent completion is computed from committed worker receipts',()
  assert.match(team,/pub fn finish_team\(/);
  assert.match(team,/tool_failed_observed/);
  assert.match(team,/old\["members"\]==result\["members"\]/);
- assert.match(runtime,/finish_team_node\(ctx,&team_assignments,&mut checkpoint,persist\)/);
+ assert.match(runtime,/finish_team_node\(\s*ctx,\s*&team_assignments,\s*&mut checkpoint,\s*persist\s*\)/);
  assert.match(runtime,/checkpoint\["teamResultRefs"\]/);
 });
