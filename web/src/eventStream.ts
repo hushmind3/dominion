@@ -1,0 +1,89 @@
+import {apiFetch} from './api/transport'
+import {SseFrameDecoder,sseSequence} from './sseFrames'
+import type {BusChange} from './refreshEvents'
+
+export type DominionEvent = BusChange & {seq?:number;[key:string]:unknown}
+export type EventStreamCallbacks = {
+ onConnected?:(reconnected:boolean)=>void
+ onDisconnected?:()=>void
+ onGap?:()=>void
+}
+
+/** Authenticated, durable SSE. Native EventSource cannot send the owner token
+ * to a remotely hosted DOMINION engine; apiFetch applies that header safely.
+ * Keep the reconnect cursor in memory, never in an URL containing credentials. */
+export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,callbacks:EventStreamCallbacks={}):()=>void {
+ let closed=false
+ let lastSeq=0
+ let connected=false
+ let failed=false
+ let down=false
+ let backoffMs=1000
+ let active:AbortController|null=null
+ let retry:number|null=null
+ const markDown=()=>{
+  if(!closed&&!down){down=true;callbacks.onDisconnected?.()}
+ }
+ const connect=async()=>{
+  if(closed)return
+  const controller=new AbortController()
+  active=controller
+  try{
+   const response=await apiFetch('/api/events?after='+lastSeq,{
+    signal:controller.signal,headers:{Accept:'text/event-stream'}
+   })
+   if(!response.ok)throw Error('Event stream HTTP '+response.status)
+   if(!response.body||!response.headers.get('Content-Type')?.startsWith('text/event-stream'))
+    throw Error('Invalid event stream response')
+   const recovering=connected||failed
+   connected=true
+   failed=false
+   down=false
+   backoffMs=1000
+   callbacks.onConnected?.(recovering)
+   const reader=response.body.getReader()
+   const decoder=new TextDecoder()
+   const frames=new SseFrameDecoder()
+   try{
+    while(!closed&&!controller.signal.aborted){
+     const {done,value}=await reader.read()
+     if(done)break
+     for(const frame of frames.feed(decoder.decode(value,{stream:true}))){
+      if(closed||controller.signal.aborted)break
+      let payload:unknown
+      try{payload=JSON.parse(frame.data)}catch{continue}
+      if(!payload||typeof payload!=='object'||Array.isArray(payload))continue
+      const item=payload as DominionEvent
+      const seq=sseSequence(frame,item)
+      if(seq!==null){
+       if(seq<=lastSeq)continue
+       if(seq>lastSeq+1)callbacks.onGap?.()
+       lastSeq=seq
+      }
+      try{onEvent(item)}catch{/* one UI listener must not kill the stream */}
+     }
+    }
+   }finally{
+    try{await reader.cancel()}catch{}
+    reader.releaseLock()
+   }
+  }catch{
+   if(!closed&&!controller.signal.aborted)failed=true
+  }finally{
+   if(active===controller)active=null
+   if(!closed){
+    markDown()
+    const delay=backoffMs
+    backoffMs=Math.min(backoffMs*2,30_000)
+    retry=window.setTimeout(()=>{retry=null;void connect()},delay)
+   }
+  }
+ }
+ void connect()
+ return ()=>{
+  closed=true
+  if(retry!==null){window.clearTimeout(retry);retry=null}
+  active?.abort()
+  active=null
+ }
+}
