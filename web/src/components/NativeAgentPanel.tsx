@@ -28,7 +28,7 @@ const stateNames:Record<string,[string,string]>={
  needs_review:['검증 결과 재확인 필요','Needs evidence review'],
  interrupted:['재개 필요','Resume required'], denied:['실행 거부됨','Denied']
 }
-export function NativeAgentPanel({providers}:{providers:Provider[]}){
+export function NativeAgentPanel({providers,openRunId,onRunChanged}:{providers:Provider[];openRunId?:string;onRunChanged?:()=>void}){
  const locale=useLocale()
  const en=locale==='en'
  const [instruction,setInstruction]=useState('')
@@ -61,6 +61,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
    if(selected===selectionGeneration.current)setError((e as Error).message)
   }
  }
+ useEffect(()=>{if(openRunId)void selectHistory(openRunId)},[openRunId])
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  const refreshHistory=async()=>{const list=await get<SdkRun[]>('/api/sdk/runs')
@@ -102,7 +103,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
    const created=await post<SdkRun>('/api/sdk/runs',{...request,idempotencyKey:retryStart.current.key})
    retryStart.current=null
    ++selectionGeneration.current
-   setRun(created);setHistoryOpen(false);setNotice('')
+   setRun(created);setHistoryOpen(false);setNotice('');onRunChanged?.()
    void refreshHistory().catch(()=>{})
   }catch(e){setError((e as Error).message)}
   finally{endOperation()}
@@ -120,7 +121,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
      kind==='approve'?{callId:call!.id}:{})
    }
    const refreshed=await get<SdkRun>(`/api/sdk/runs/${encodeURIComponent(run.id)}`)
-   setRun(refreshed);void refreshHistory().catch(()=>{})
+   setRun(refreshed);onRunChanged?.();void refreshHistory().catch(()=>{})
   }catch(e){setError((e as Error).message)}
   finally{endOperation()}
  }
@@ -130,7 +131,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
   try{
    const updated=await post<SdkRun>(`/api/sdk/runs/${encodeURIComponent(run.id)}/reconcile`,
     {applied,details:observation.trim()})
-   setRun(updated);setObservation('');void refreshHistory().catch(()=>{})
+   setRun(updated);setObservation('');onRunChanged?.();void refreshHistory().catch(()=>{})
   }catch(e){setError((e as Error).message)}
   finally{endOperation()}
  }
@@ -140,7 +141,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
   try{
    await post(`/api/sdk/runs/${encodeURIComponent(run.id)}/steer`,{instruction:steering.trim(),mode:'append'})
    setSteering('');setNotice(en?'Instruction queued for the current run.':'현재 작업에 추가 지시를 전달했습니다.')
-   setRun(await get<SdkRun>(`/api/sdk/runs/${encodeURIComponent(run.id)}`))
+   setRun(await get<SdkRun>(`/api/sdk/runs/${encodeURIComponent(run.id)}`));onRunChanged?.()
   }catch(e){setError((e as Error).message)}
   finally{endOperation()}
  }
