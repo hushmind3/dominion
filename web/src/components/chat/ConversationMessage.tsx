@@ -51,7 +51,7 @@ export const ConversationMessage=memo(function ConversationMessage({message,agen
   catch{setCopied(false)}
  }
  return <article className={'chat-turn '+(human?'chat-turn-owner':'chat-turn-assistant')+(room?' room-message '+(human?'room-message-owner':'room-message-agent')+(message.metadata?.kind==='learning_report'?' room-message-review':''):'')} data-message data-role={message.role}>
-  {!human&&(avatar||<div className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#F3EEE5] text-[#72685E]"><Sparkles size={17}/></div>)}
+  {!human&&(avatar||<div className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-hover text-[#72685E]"><Sparkles size={17}/></div>)}
   <div className={'chat-turn-body'+(room?' room-message-main':'')}>
    {byline||(!human&&<div className="chat-turn-byline">{agentName||'DOMINION'}</div>)}
    {(message.content||!human)&&<div className={'chat-turn-text'+(room?' room-message-text':'')}>{human?message.content:<MarkdownMessage text={message.content||(!human&&message.tool_calls?.length?t('chat.toolRequest'):'')}/>}</div>}
