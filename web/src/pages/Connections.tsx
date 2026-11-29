@@ -6,7 +6,7 @@ import {Activity,Blocks,BookOpenText,PackagePlus,Sparkles,Server,ArrowRight,Chec
 import {del,openOAuth,post} from '../api'
 import {Action,FormField,Headline,Notice,Panel,StateTag,Subheading,useRemote} from '../components/UI'
 import {t,useLocale,type LocaleKey} from '../i18n'
-import {ExtensionsPage,type ExtensionTab} from './Extensions'
+import {ExtensionsPage} from './Extensions'
 import {connectionSectionFromHash,connectionSectionHref,type ConnectionSection} from '../utils/connectionRoute'
 import {CapabilitiesPage} from './Capabilities'
 import {ConnectedAccounts} from '../components/ConnectedAccounts'

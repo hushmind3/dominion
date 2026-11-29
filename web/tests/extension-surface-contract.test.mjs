@@ -68,3 +68,9 @@ test('Connections navigation keeps deep links and browser back/forward stable',a
  assert.match(connections,/addEventListener\('popstate',sync\)/)
  assert.match(connections,/onClick=\{\(\)=>navigateSection\(id\)\}/)
 })
+
+test('catalog recommendation filters do not mix local installed servers into featured results',()=>{
+ const dir=read('web/src/pages/extensions/catalog/usePluginDirectory.ts')
+ assert.match(dir,/filter==='featured'&&item\.featured===true/)
+ assert.match(dir,/filter==='popular'&&item\.trending===true/)
+})

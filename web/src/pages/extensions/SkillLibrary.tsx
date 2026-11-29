@@ -27,7 +27,7 @@ export function SkillLibrary({mode='all'}:{mode?:SkillMode}={}){
  const needle=query.trim().toLowerCase()
  const showInstalled=mode!=='catalog',showCatalog=mode!=='installed'
  const installed=owned.value.filter(skill=>[skill.name,skill.instructions].join(' ').toLowerCase().includes(needle))
- const available=catalog.value.items.filter(item=>!owned.value.some(skill=>skill.name===item.name||skill.source===item.source)&&[item.name,item.description,item.source].join(' ').toLowerCase().includes(needle))
+ const available=catalog.value.items.filter(item=>!owned.value.some(skill=>skill.name===item.name)&&[item.name,item.description,item.source].join(' ').toLowerCase().includes(needle))
  const title=mode==='catalog'?(en?'Skill marketplace':'스킬 마켓'):mode==='installed'?(en?'Installed skills':'설치된 스킬'):(en?'Skills':'스킬')
  return <section className="min-w-0 p-4 sm:p-8" aria-label={title} data-skill-surface={mode}>
   <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -35,7 +35,7 @@ export function SkillLibrary({mode='all'}:{mode?:SkillMode}={}){
    {showInstalled&&<Button onClick={()=>setEditing({name:'',instructions:'',enabled:false})}>{en?'Create skill':'스킬 만들기'}</Button>}
   </div>
   <TextInput aria-label={en?'Search skills':'스킬 검색'} value={query} onChange={e=>setQuery(e.target.value)} placeholder={en?'Search by name or description':'이름이나 설명으로 검색'} className="mb-4 w-full"/>
-  <Notice message={error||owned.error||catalog.error}/>
+  <Notice message={error||owned.error||(showCatalog?catalog.error:'')}/>
   {showInstalled&&editing&&<div className="mb-6 grid gap-4 rounded-2xl border border-divider bg-surface p-5" aria-label={en?'Edit skill':'스킬 편집'}>
    <FormField label={en?'Name':'이름'}><TextInput value={editing.name||''} onChange={e=>setEditing({...editing,name:e.target.value})}/></FormField>
    <FormField label={en?'Instructions':'작업 지침'}><TextArea rows={10} value={editing.instructions||''} onChange={e=>setEditing({...editing,instructions:e.target.value})}/></FormField>
