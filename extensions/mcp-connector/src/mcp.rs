@@ -516,6 +516,8 @@ impl StdioSession {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
             .kill_on_drop(true);
+        #[cfg(unix)]
+        child.process_group(0);
         // An independently packaged connector must never leak its SDK token to a child.
         child.env_remove("DOMINION_BRIDGE_TOKEN");
         if let Some(env) = record.get("env").and_then(|value| value.as_object()) {
@@ -630,6 +632,15 @@ impl StdioSession {
                 }
             }
             return Ok(result);
+        }
+    }
+}
+
+impl Drop for StdioSession {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        if let Some(pid) = self._child.id() {
+            unsafe { libc::kill(-(pid as i32), libc::SIGKILL); }
         }
     }
 }
