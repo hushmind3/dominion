@@ -267,22 +267,48 @@ pub async fn active_executions(State(state): State<AppState>) -> Json<Value> {
     Json(json!(items))
 }
 
+/// Indexed by runId and ordered by the native operation sequence.
+/// Do not load every operation from all sessions for one selected run.
 pub async fn execution_operations(
     State(state): State<AppState>,
     Path(id): Path<String>,
-) -> Json<Value> {
-    let items = state
-        .store
-        .all("execution_operation")
-        .into_iter()
-        .filter(|record| record.get("runId").and_then(|value| value.as_str()) == Some(id.as_str()))
-        .collect::<Vec<_>>();
-    Json(json!(items))
+) -> Response {
+    match state.store.execution_operations(&id) {
+        Ok(items) => Json(json!(items)).into_response(),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error":"execution operation history is unavailable"}))).into_response(),
+    }
 }
 
 #[cfg(test)]
 mod team_activity_tests{
     use super::*;
+    #[tokio::test]
+    async fn operation_history_api_reads_only_selected_run_in_sequence(){
+        let dir=std::env::temp_dir()
+            .join(format!("api-run-ops-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=crate::config::Config{port:0,data_dir:dir.clone(),
+            web_dir:dir.join("web"),workspace:dir.clone()};
+        let store=crate::db::Store::open(&config.db_path()).unwrap();
+        store.put("execution_operation",&json!({
+            "id":"late","runId":"run-a","opSeq":3,"status":"completed"}));
+        store.put("execution_operation",&json!({
+            "id":"other","runId":"run-b","opSeq":1,"status":"completed"}));
+        store.put("execution_operation",&json!({
+            "id":"early","runId":"run-a","opSeq":1,"status":"completed"}));
+        let state=AppState::new(config,store,
+            crate::vault::Vault::open(&dir.join("key")));
+        let response=execution_operations(State(state),Path("run-a".into())).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        let data=axum::body::to_bytes(response.into_body(),1024*1024).await.unwrap();
+        let rows:Value=serde_json::from_slice(&data).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(),2);
+        assert_eq!(rows[0]["id"],"early");
+        assert_eq!(rows[1]["id"],"late");
+        assert!(!rows.to_string().contains("other"));
+        let _=std::fs::remove_dir_all(dir);
+    }
     #[test]
     fn lead_projection_exposes_status_but_no_private_prompt_or_receipts(){
         let job=json!({"id":"lead-job","kind":"prompt","status":"needs_review",
