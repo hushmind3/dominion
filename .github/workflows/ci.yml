@@ -274,6 +274,7 @@ jobs:
       - name: Windows frontend typecheck and production bundle
         run: |
           npm ci --prefix web --no-audit --no-fund
+          node --test web/tests/frontend-standards.test.mjs
           npm run typecheck --prefix web
           npm run build --prefix web
 
@@ -297,6 +298,7 @@ jobs:
           node --test web/tests/chat-stop-contract.test.mjs
           node --experimental-strip-types --test web/tests/conversation-preferences.test.mjs
           node --experimental-strip-types --test web/tests/connections-ui.test.mjs
+          node --test web/tests/frontend-standards.test.mjs
           node --test web/tests/chat-attachments.test.mjs
           node --test web/tests/runtime-ux-contract.test.mjs
           node --experimental-strip-types --test web/tests/team-outcome.test.mjs
