@@ -52,7 +52,7 @@ function ChannelHealth({channel}:{channel:ChannelBinding}){
   error:'border-rose-200 bg-rose-50 text-rose-700',
   disabled:'border-divider bg-surface-warm text-muted-strong',
  }
- return <span role="status" className={'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium '+colors[tone]}>
+ return <span role="status" className={'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-ui-tiny font-medium '+colors[tone]}>
   <span className={'size-1.5 rounded-full '+(tone==='online'?'bg-emerald-500':tone==='error'?'bg-rose-500':tone==='pending'?'bg-amber-500':'bg-stone-400')}/>
   {statusText(channel.status)}
  </span>
@@ -70,7 +70,7 @@ function ChannelCard({entry,bindings,rooms,probe,probing,deleting,onEdit,onCreat
   <div className="flex min-w-0 items-start gap-3">
    <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-subtle text-brand"><Icon size={22}/></div>
    <div className="min-w-0 flex-1">
-    <h3 className="m-0 break-words text-[15px] font-bold text-ink">{entry.name}</h3>
+    <h3 className="m-0 break-words text-ui-body font-bold text-ink">{entry.name}</h3>
     <p className="mt-1 break-words text-xs leading-5 text-muted">{entry.description}</p>
    </div>
    <StatusPill status={entry.available?'available':'planned'}>
@@ -78,16 +78,16 @@ function ChannelCard({entry,bindings,rooms,probe,probing,deleting,onEdit,onCreat
    </StatusPill>
   </div>
   <div className="flex min-h-6 flex-wrap gap-1.5">
-   {entry.features.map(feature=><span key={feature} className="rounded-md bg-surface-soft px-2 py-1 text-[10px] text-muted-placeholder">{feature}</span>)}
-   <span className="rounded-md bg-surface-soft px-2 py-1 text-[10px] text-muted-placeholder">{entry.mode==='outbound'?t('conn.outboundOnly'):entry.mode}</span>
+   {entry.features.map(feature=><span key={feature} className="rounded-md bg-surface-soft px-2 py-1 text-ui-micro text-muted-placeholder">{feature}</span>)}
+   <span className="rounded-md bg-surface-soft px-2 py-1 text-ui-micro text-muted-placeholder">{entry.mode==='outbound'?t('conn.outboundOnly'):entry.mode}</span>
   </div>
   {bindings.length>0&&<div className="grid gap-2 border-t border-divider-soft pt-3">
    {bindings.map(channel=><div key={channel.id} className="min-w-0 rounded-xl border border-divider bg-surface-soft p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-     <strong className="min-w-0 break-words text-[12px] font-semibold text-ink-soft">{channel.name}</strong>
+     <strong className="min-w-0 break-words text-ui-xs font-semibold text-ink-soft">{channel.name}</strong>
      <ChannelHealth channel={channel}/>
     </div>
-    <div className="mt-1 grid gap-1 text-[11px] leading-5 text-muted">
+    <div className="mt-1 grid gap-1 text-ui-tiny leading-5 text-muted">
      {channel.roomId&&<span className="break-words">{t('conn.room')} · {rooms.find(room=>room.id===channel.roomId)?.name||t('conn.roomDeleted')}</span>}
      {entry.mode==='outbound'&&(channel.chatId||channel.channelId)&&<span className="break-all">{t('conn.target')} · {channel.chatId||channel.channelId}</span>}
      {!channel.configured&&channel.missing?.length? <span className="break-words text-amber-800">{channel.missing.join(', ')}</span>:null}
@@ -117,7 +117,7 @@ function ChannelCard({entry,bindings,rooms,probe,probing,deleting,onEdit,onCreat
    </a>:<span/>}
    {entry.available?<Button size="sm" variant="secondary" onClick={()=>onCreate(entry)}>
     <Plus size={15}/>{bindings.length?t('conn.addAccount'):t('conn.setup')}
-   </Button>:<span className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">{t('conn.noCode')}</span>}
+   </Button>:<span className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-ui-tiny text-amber-800">{t('conn.noCode')}</span>}
   </div>
  </Panel>
 }
@@ -137,7 +137,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
   <DialogPanel size="wide">
    <div className="flex items-start justify-between gap-3 border-b border-divider-soft p-5">
     <div className="min-w-0">
-     <small className="text-[10px] font-semibold tracking-widest text-muted">{entry.name.toUpperCase()} · CHANNEL</small>
+     <small className="text-ui-micro font-semibold tracking-widest text-muted">{entry.name.toUpperCase()} · CHANNEL</small>
      <h2 className="mt-1 text-lg font-bold text-ink">{record.id?t('conn.edit'):t('conn.new')}</h2>
      <p className="mt-1 text-xs leading-5 text-muted">{entry.description}</p>
     </div>
@@ -145,7 +145,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
    </div>
    <div className="grid max-h-[65vh] gap-5 overflow-y-auto p-5">
     <div className="grid gap-3">
-     <h3 className="text-[13px] font-bold text-ink-soft">{english?'Connection details':'연결 정보'}</h3>
+     <h3 className="text-ui-sm font-bold text-ink-soft">{english?'Connection details':'연결 정보'}</h3>
      <FormField label={t('conn.name')}><TextInput autoFocus value={String(record.name||'')} onChange={e=>set('name',e.target.value)}/></FormField>
      {entry.fields.map(field=><FormField key={field.key}
        label={field.label+(field.required?' *':'')}
@@ -158,7 +158,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
      </FormField>)}
     </div>
     <div className="grid gap-3 border-t border-divider-soft pt-4">
-     <h3 className="text-[13px] font-bold text-ink-soft">{english?'Destination and routing':'전송 대상과 라우팅'}</h3>
+     <h3 className="text-ui-sm font-bold text-ink-soft">{english?'Destination and routing':'전송 대상과 라우팅'}</h3>
      <FormField label={entry.requiresRoom?t('conn.roomOrAgent'):t('conn.replyMode')}>
       <SelectInput value={record.roomId||''} onChange={e=>set('roomId',e.target.value)}>
        <option value="">{entry.requiresRoom?t('conn.pickRoom'):t('conn.singleAgent')}</option>
@@ -188,25 +188,25 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
        </SelectInput></FormField>
       </div>
       <FormField label={t('conn.model')}><TextInput value={record.model||''} placeholder={t('conn.dlg.agentDefaultModel')} onChange={e=>set('model',e.target.value)}/></FormField>
-      <label className="flex items-center gap-2 text-[12px] text-ink-warm">
+      <label className="flex items-center gap-2 text-ui-xs text-ink-warm">
        <TextInput type="checkbox" checked={record.mentionOnly!==false} onChange={e=>set('mentionOnly',e.target.checked)}/>{t('conn.mentionOnly')}
       </label>
      </>}
     </div>
     <div className="grid gap-3 border-t border-divider-soft pt-4">
-     <h3 className="text-[13px] font-bold text-ink-soft">{english?'Delivery options':'전송 옵션'}</h3>
+     <h3 className="text-ui-sm font-bold text-ink-soft">{english?'Delivery options':'전송 옵션'}</h3>
      {entry.id==='discord'&&<>
-      <label className="flex items-center gap-2 text-[12px] text-ink-warm">
+      <label className="flex items-center gap-2 text-ui-xs text-ink-warm">
        <TextInput type="checkbox" checked={Boolean(record.replyMentionBots)} onChange={e=>set('replyMentionBots',e.target.checked)}/>{t('conn.dlg.discordMention')}
       </label>
-      <label className="flex items-center gap-2 text-[12px] text-ink-warm">
+      <label className="flex items-center gap-2 text-ui-xs text-ink-warm">
        <TextInput type="checkbox" checked={Boolean(record.toolsEnabled)} onChange={e=>set('toolsEnabled',e.target.checked)}/>{t('conn.dlg.discordTools')}
       </label>
      </>}
-     {record.roomId&&<label className="flex items-center gap-2 text-[12px] text-ink-warm">
+     {record.roomId&&<label className="flex items-center gap-2 text-ui-xs text-ink-warm">
       <TextInput type="checkbox" checked={Boolean(record.syncRoomMessages)} onChange={e=>set('syncRoomMessages',e.target.checked)}/>{t('conn.dlg.syncRoom')}
      </label>}
-     <label className="flex items-center gap-2 rounded-xl border border-divider bg-surface-soft p-3 text-[12px] font-semibold text-ink-soft">
+     <label className="flex items-center gap-2 rounded-xl border border-divider bg-surface-soft p-3 text-ui-xs font-semibold text-ink-soft">
       <TextInput type="checkbox" checked={Boolean(record.enabled)} onChange={e=>set('enabled',e.target.checked)}/>{t('conn.enable')}
      </label>
     </div>
@@ -222,7 +222,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
    </div>
    {error&&<div className="px-5"><Notice message={error}/></div>}
    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider-soft px-5 py-4">
-    <span role="status" className="text-[11px] text-muted">
+    <span role="status" className="text-ui-tiny text-muted">
      {missing.length?(english?'Required fields missing':'필수 항목을 입력하세요'):invalidRoom?(english?'Room capacity exceeded':'회의실 참여 인원 초과'):''}
     </span>
     <div className="flex gap-2">
@@ -316,8 +316,8 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  }
  const header=<div className="mb-3 flex flex-wrap items-center justify-between gap-3">
   <div>
-   <h1 className="m-0 text-[19px] font-bold text-ink">{t('conn.title')}</h1>
-   <p className="mt-1 text-[12px] text-muted">{t('conn.description')}</p>
+   <h1 className="m-0 text-ui-subtitle font-bold text-ink">{t('conn.title')}</h1>
+   <p className="mt-1 text-ui-xs text-muted">{t('conn.description')}</p>
   </div>
   {section==='channels'&&<Button variant="secondary" disabled={registry.loading||channels.loading}
     onClick={()=>{void registry.reload();void channels.reload();setInfo('');setError('')}}>
@@ -345,7 +345,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
      {label:t('conn.outbound'),value:outbound,icon:Send},
     ].map(({label,value,icon:Icon})=><div key={label} className="flex min-w-0 items-center gap-3 rounded-xl border border-divider bg-white p-3 sm:p-4">
      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-subtle text-brand"><Icon size={17}/></span>
-     <div className="min-w-0"><small className="block text-[11px] text-muted">{label}</small><strong className="block text-lg font-bold text-ink">{value}</strong></div>
+     <div className="min-w-0"><small className="block text-ui-tiny text-muted">{label}</small><strong className="block text-lg font-bold text-ink">{value}</strong></div>
     </div>)}
    </div>
    {registry.error&&<Notice message={registry.error}/>}
@@ -371,7 +371,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
       onClick={()=>setOnlyConfigured(current=>!current)} aria-pressed={onlyConfigured}>
       {english?'Configured only':'설정된 채널만'}
      </Button>
-     <span aria-live="polite" className="ml-auto text-[11px] text-muted">{filtered.length} / {registry.value.length}</span>
+     <span aria-live="polite" className="ml-auto text-ui-tiny text-muted">{filtered.length} / {registry.value.length}</span>
     </div>
    </div>
    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
