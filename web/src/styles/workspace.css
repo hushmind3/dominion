@@ -166,6 +166,11 @@
   .workspace-settings { position: fixed; inset: 0; width: 100%; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
   .workspace-sidebar, .workspace-sidebar[data-collapsed="true"] { width: 56px; }
   .workspace-sidebar-brand { min-height: 52px; justify-content: center; padding: 0; }
+  /* Icon-only mobile navigation: one visible brand link, no nonfunctional width toggle. */
+  .workspace-sidebar-brand > button:first-child { min-width: 44px; min-height: 44px; margin: 0; }
+  .workspace-sidebar-brand > button:first-child strong { font-size: 0; }
+  .workspace-sidebar-brand > button:first-child strong::after { content: 'd'; font-size: 21px; letter-spacing: -.05em; }
+  .workspace-sidebar-brand > button:last-child:not(:first-child) { display: none; }
   .workspace-sidebar-brand > strong, .workspace-sidebar-brand .workspace-feature-search, .workspace-nav-search, .workspace-nav h2, .workspace-nav-item > span, .workspace-connection, .workspace-sidebar-footer > :last-child { display: none; }
   .workspace-nav { padding: 4px 6px; }
   .workspace-nav-more { justify-content: center; margin-top: 12px; font-size: 0; }
