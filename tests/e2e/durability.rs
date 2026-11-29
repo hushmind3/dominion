@@ -171,6 +171,10 @@ fn an_interrupted_inflight_model_call_is_not_replayed_after_restart() {
         assert!(Instant::now() < deadline, "turn did not start");
         std::thread::sleep(Duration::from_millis(20));
     }
+    while requests.lock().unwrap().is_empty() {
+        assert!(Instant::now() < deadline, "provider call did not start");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     drop(app);
     let _ = handle.join();
 

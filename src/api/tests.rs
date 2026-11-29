@@ -28,7 +28,7 @@ mod settings_tests {
             "text":"짧은 한국어 답변을 작성하고, 수행하지 않은 행동은 보고하지 마십시오."
         }))).await;
         let status=changed.status();
-        let body=axum::body::to_bytes(changed.into_body(),8192).await.unwrap();
+        let body=axum::body::to_bytes(changed.into_body(),64 * 1024).await.unwrap();
         assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&body));
         assert_eq!(crate::conversation::chat::harness_prompts::effective(&state,"chat.lightweight"),
             "짧은 한국어 답변을 작성하고, 수행하지 않은 행동은 보고하지 마십시오.");
@@ -45,7 +45,7 @@ mod settings_tests {
             "id":"chat.lightweight","expectedRevision":revision,"reset":true
         }))).await;
         let status=reset.status();
-        let body=axum::body::to_bytes(reset.into_body(),8192).await.unwrap();
+        let body=axum::body::to_bytes(reset.into_body(),64 * 1024).await.unwrap();
         assert_eq!(status,StatusCode::OK,"{}",String::from_utf8_lossy(&body));
         assert_eq!(crate::conversation::chat::harness_prompts::effective(&state,"chat.lightweight"),
             crate::conversation::chat::harness_prompts::spec("chat.lightweight").unwrap().default);
