@@ -627,3 +627,12 @@ test('catalog components are independent and extension family settings are regis
  assert.match(cards,/export function PluginCard\(/)
  assert.match(progress,/export function InstallProgress\(/)
 })
+
+test('Rust integration routes compose isolated SDK, OpenClaw, managed and channel adapters',()=>{
+ const composition=source('../src/api/routes/integrations.rs')
+ assert.match(composition,/ADAPTERS\.iter\(\)\.fold\(Router::new\(\)/)
+ for(const [module,route] of [['sdk_apps','/api/extensions/apps'],['openclaw','/api/plugins/install'],['managed_plugins','/api/plugins/managed'],['services','/api/mcp/catalog'],['communications','/api/channels']]){
+  assert.match(composition,new RegExp(module+'::router'))
+  assert.ok(source('../src/api/routes/integrations/'+module+'.rs').includes('"'+route+'"'),module)
+ }
+})
