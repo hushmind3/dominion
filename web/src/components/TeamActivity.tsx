@@ -220,9 +220,9 @@ export function TeamActivity(){
  return <section className="mt-10" aria-label={en?'Agent teams':'에이전트 작업 팀'}>
   <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
    <div className="flex min-w-0 items-center gap-2">
-    <UsersRound size={17} className="text-[#7C7469]"/>
-    <h3 className="m-0 text-[14px] font-bold text-[#3A342D]">{en?'Agent teams':'멀티에이전트 팀 작업'}</h3>
-    {inProgress>0&&<span className="rounded-md bg-[#F7E8E1] px-2 py-0.5 text-[10px] text-[#A94E30]">{en?'Running':'진행'} {inProgress}</span>}
+    <UsersRound size={17} className="text-muted"/>
+    <h3 className="m-0 text-[14px] font-bold text-ink-strong">{en?'Agent teams':'멀티에이전트 팀 작업'}</h3>
+    {inProgress>0&&<span className="rounded-md bg-brand-wash px-2 py-0.5 text-[10px] text-brand-hover">{en?'Running':'진행'} {inProgress}</span>}
     {reviewCount>0&&<span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] text-amber-800">{en?'Review':'검토'} {reviewCount}</span>}
    </div>
    <div className="flex gap-2">
@@ -232,7 +232,7 @@ export function TeamActivity(){
   </div>
   {createOpen&&<Panel className="mb-4 space-y-3 p-4 sm:p-5">
    <div><h4 className="m-0 text-[13px] font-semibold">{en?'Start a native Lead / Worker task':'네이티브 Lead / Worker 작업 시작'}</h4>
-    <p className="mt-1 text-[11px] text-[#8A8176]">{en?'The Lead plans and commits a real native Team; worker IDs do not create fake completed tasks.':'Lead가 실제 팀 작업을 계획하고 저장합니다. Worker 목록만 선택했다고 팀이 완료된 것으로 처리하지 않습니다.'}</p></div>
+    <p className="mt-1 text-[11px] text-ink-soft">{en?'The Lead plans and commits a real native Team; worker IDs do not create fake completed tasks.':'Lead가 실제 팀 작업을 계획하고 저장합니다. Worker 목록만 선택했다고 팀이 완료된 것으로 처리하지 않습니다.'}</p></div>
    <TextArea rows={3} maxLength={4000} placeholder={en?'Describe the desired outcome and acceptance checks':'목표, 필요한 산출물, 성공 조건을 입력하세요.'} value={prompt} onChange={e=>setPrompt(e.target.value)}/>
    <div className="grid gap-3 sm:grid-cols-2">
     <label className="text-[11px] font-semibold text-[#5C544A]">{en?'Lead agent':'Lead 에이전트'}
@@ -251,12 +251,12 @@ export function TeamActivity(){
    </div>
    <div>
     <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#5C544A]"><span>{en?'Worker agents (up to 8)':'Worker 에이전트 선택 (최대 8)'}</span><span>{workerIds.length}/8</span></div>
-    <div className="grid max-h-40 gap-1 overflow-y-auto rounded-xl border border-[#E7E0D5] bg-white p-2 sm:grid-cols-2">
-     {workerChoices.map(a=><label key={a.id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-[11px] hover:bg-[#FAF7F1]">
+    <div className="grid max-h-40 gap-1 overflow-y-auto rounded-xl border border-divider bg-white p-2 sm:grid-cols-2">
+     {workerChoices.map(a=><label key={a.id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-[11px] hover:bg-surface-soft">
       <TextInput type="checkbox" checked={workerIds.includes(a.id)} disabled={!workerIds.includes(a.id)&&workerIds.length>=8} onChange={e=>toggle(a.id,e.target.checked)}/>
-      <span className="min-w-0 truncate">{a.name} <small className="text-[#8A8176]">({a.id}) {a.remoteOnly?(en?'Remote only':'원격 전용'):''}</small></span>
+      <span className="min-w-0 truncate">{a.name} <small className="text-ink-soft">({a.id}) {a.remoteOnly?(en?'Remote only':'원격 전용'):''}</small></span>
      </label>)}
-     {!workerChoices.length&&<p className="px-2 text-xs text-[#8A8176]">{en?'No runnable agents.':'실행 가능한 에이전트가 없습니다.'}</p>}
+     {!workerChoices.length&&<p className="px-2 text-xs text-ink-soft">{en?'No runnable agents.':'실행 가능한 에이전트가 없습니다.'}</p>}
     </div>
    </div>
    {invalidRemote&&<p role="alert" className="text-[11px] text-amber-800">{en?'Remote-only agents need an online device that advertises all selected remote IDs.':'원격 전용 에이전트를 선택하려면 해당 ID를 모두 제공하는 온라인 원격 장치를 지정해야 합니다.'}</p>}
@@ -265,41 +265,41 @@ export function TeamActivity(){
    {unavailableWorkers.length>0&&<div role="alert" className="flex flex-wrap items-center gap-2 text-[11px] text-amber-800"><span className="break-words">{en?'Unavailable selected Workers: ':'현재 사용할 수 없는 Worker: '}{unavailableWorkers.join(', ')}</span><Button size="sm" variant="ghost" onClick={()=>{setWorkerIds(ids=>ids.filter(id=>!unavailableWorkers.includes(id)));setRemoteId('')}}>{en?'Remove unavailable Workers':'사용 불가 Worker 제외'}</Button></div>}
    <div className="flex flex-wrap items-center justify-between gap-2">
     <div className="flex flex-wrap items-center gap-2">
-     <span className="text-[10px] text-[#8A8176]">{en?'Unsent draft stored in this tab':'보내지 않은 초안은 현재 탭에 임시 저장됩니다'}</span>
+     <span className="text-[10px] text-ink-soft">{en?'Unsent draft stored in this tab':'보내지 않은 초안은 현재 탭에 임시 저장됩니다'}</span>
      {hasDraft&&<Button size="sm" variant="ghost" onClick={discardDraft} disabled={Boolean(busy)}>{en?'Discard draft':'초안 지우기'}</Button>}
     </div>
     <Button variant="primary" disabled={Boolean(busy)||!prompt.trim()||!lead||workerIds.length<1||invalidRemote||unavailableWorkers.length>0||unavailableLead||unavailableRemote} onClick={()=>void launch()}><Play size={14}/>{busy==='launch'?(en?'Queuing…':'등록 중…'):(en?'Queue Lead task':'Lead 작업 시작')}</Button>
    </div>
   </Panel>}
   {error&&<p role="alert" className="mb-3 break-words rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}
-  {notice&&<p role="status" className="mb-3 rounded-xl border border-[#E7E0D5] bg-[#FAF7F1] p-3 text-xs text-[#5C544A]">{notice}</p>}
-  {leadJobs.slice(0,5).map(job=><div key={job.id} className="mb-2 flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-[#FAF7F1] p-3 text-[11px]">
+  {notice&&<p role="status" className="mb-3 rounded-xl border border-divider bg-surface-soft p-3 text-xs text-[#5C544A]">{notice}</p>}
+  {leadJobs.slice(0,5).map(job=><div key={job.id} className="mb-2 flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-surface-soft p-3 text-[11px]">
    <Activity size={14} className="shrink-0"/><span className="min-w-0 flex-1 break-all">{en?'Saved Lead job':'저장된 Lead 작업'} · {job.id.slice(-12)}</span><StatusPill status={job.status||'queued'}/>
    {job.sessionId&&<Button size="sm" variant="ghost" onClick={()=>goToLead(job.sessionId)}>{en?'Open Lead':'Lead 대화'} <ChevronRight size={13}/></Button>}
    {active(job.status)&&<Button size="sm" variant="danger" disabled={Boolean(busy)} onClick={()=>void cancelLead(job)}><Square size={13}/>{en?'Stop':'중단'}</Button>}
    {job.error&&<span role="alert" className="w-full break-words text-rose-700">{job.error}</span>}
   </div>)}
   <Panel className="overflow-hidden p-4 sm:p-5">
-   {!activity.value.teams.length&&<p className="py-5 text-center text-xs text-[#8A8176]">{activity.loading?(en?'Loading teams…':'팀 작업 불러오는 중…'):(en?'No saved managed teams yet.':'아직 저장된 팀 작업이 없습니다.')}</p>}
+   {!activity.value.teams.length&&<p className="py-5 text-center text-xs text-ink-soft">{activity.loading?(en?'Loading teams…':'팀 작업 불러오는 중…'):(en?'No saved managed teams yet.':'아직 저장된 팀 작업이 없습니다.')}</p>}
    <div className="space-y-2">
     {activity.value.teams.map(team=>{
      const open=selected===team.id
      const done=team.tasks.filter(task=>task.status==='completed').length
      const pending=team.pendingRemoteArtifactTaskIds.length
      const width=team.tasks.length?Math.round(100*done/team.tasks.length):0
-     return <div key={team.id} className="min-w-0 rounded-xl border border-[#E7E0D5] bg-white">
-      <Button variant="bare" className="flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-[#FAF7F1]" onClick={()=>{setSelected(open?'':team.id);setReview(null)}} aria-expanded={open}>
-       {open?<ChevronDown size={16} className="shrink-0 text-[#8A8176]"/>:<ChevronRight size={16} className="shrink-0 text-[#8A8176]"/>}
-       <span className="min-w-0 flex-1"><strong className="block truncate text-[12px] text-[#3A342D]">{team.leadAgentId||'Lead'} · {en?'Team':'팀'} {team.id.slice(-9)}</strong>
-        <small className="mt-1 block text-[11px] text-[#8A8176]">{en?'Tasks':'작업'} {done}/{team.tasks.length}{pending>0?' · '+(en?'File review':'파일 승인 대기')+' '+pending:''}</small>
-        <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-[#F3EEE5]"><span className="block h-full rounded-full bg-[#C96442]" style={{width:width+'%'}}/></span>
+     return <div key={team.id} className="min-w-0 rounded-xl border border-divider bg-white">
+      <Button variant="bare" className="flex w-full min-w-0 items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-surface-soft" onClick={()=>{setSelected(open?'':team.id);setReview(null)}} aria-expanded={open}>
+       {open?<ChevronDown size={16} className="shrink-0 text-ink-soft"/>:<ChevronRight size={16} className="shrink-0 text-ink-soft"/>}
+       <span className="min-w-0 flex-1"><strong className="block truncate text-[12px] text-ink-strong">{team.leadAgentId||'Lead'} · {en?'Team':'팀'} {team.id.slice(-9)}</strong>
+        <small className="mt-1 block text-[11px] text-ink-soft">{en?'Tasks':'작업'} {done}/{team.tasks.length}{pending>0?' · '+(en?'File review':'파일 승인 대기')+' '+pending:''}</small>
+        <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface-hover"><span className="block h-full rounded-full bg-brand" style={{width:width+'%'}}/></span>
        </span><StatusPill status={team.status}/>
       </Button>
-      {open&&<div className="border-t border-[#EFE9DF] px-3 py-3">
+      {open&&<div className="border-t border-divider-soft px-3 py-3">
        <div className="space-y-2">
-        {team.tasks.map(task=><div key={task.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-[#FAF7F1] px-3 py-2 text-[11px]">
-         <span className="min-w-0 flex-1"><strong className="block truncate text-[#3A342D]">{task.id} · {task.agentId||'Worker'}</strong>
-          <small className="text-[#8A8176]">{task.remoteWorkerId?(en?'Remote device: ':'원격 장치: ')+task.remoteWorkerId:(en?'Local · this PC':'로컬 · 이 PC')}{' · '}{task.readOnly?(en?'Read-only':'읽기 전용'):(en?'Writer · approval required':'Writer · 변경 승인 필요')}{task.dependsOn?.length?' · '+(en?'After ':'선행: ')+task.dependsOn.join(', '):''}</small>
+        {team.tasks.map(task=><div key={task.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-surface-soft px-3 py-2 text-[11px]">
+         <span className="min-w-0 flex-1"><strong className="block truncate text-ink-strong">{task.id} · {task.agentId||'Worker'}</strong>
+          <small className="text-ink-soft">{task.remoteWorkerId?(en?'Remote device: ':'원격 장치: ')+task.remoteWorkerId:(en?'Local · this PC':'로컬 · 이 PC')}{' · '}{task.readOnly?(en?'Read-only':'읽기 전용'):(en?'Writer · approval required':'Writer · 변경 승인 필요')}{task.dependsOn?.length?' · '+(en?'After ':'선행: ')+task.dependsOn.join(', '):''}</small>
          </span>
          {task.verified&&<CheckCircle2 size={14} className="text-emerald-600" aria-label={en?'Verified':'검증됨'}/>}
          <StatusPill status={task.status}/>
@@ -312,13 +312,13 @@ export function TeamActivity(){
         </div>)}
        </div>
        {pending>0&&<p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900"><ShieldAlert size={14} className="mr-1 inline"/>{en?'Review and approve remote file changes before resuming dependents.':'원격 파일 변경을 먼저 검토·승인해야 후속 Worker가 실행됩니다.'}</p>}
-       {review&&review.teamId===team.id&&<div className="mt-3 rounded-xl border border-[#DAC9B4] bg-[#FFFDF9] p-3">
+       {review&&review.teamId===team.id&&<div className="mt-3 rounded-xl border border-[#DAC9B4] bg-surface p-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-[12px]">{en?'Verified file diff preview':'실제 파일 변경 미리보기'}</strong>
          <Button size="sm" variant="ghost" onClick={()=>setReview(null)}>{en?'Close':'닫기'}</Button>
         </div>
-        <p className="mt-2 break-all font-mono text-[10px] text-[#8A8176]">{review.files.map(file=>file.path).join(' · ')}</p>
-        <p className="mt-1 break-all text-[10px] text-[#8A8176]">SHA-256: {review.reviewDigest}</p>
-        <pre className="mt-2 max-h-[360px] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-[#24211D] p-3 text-[11px] leading-5 text-white">{review.patch}</pre>
+        <p className="mt-2 break-all font-mono text-[10px] text-ink-soft">{review.files.map(file=>file.path).join(' · ')}</p>
+        <p className="mt-1 break-all text-[10px] text-ink-soft">SHA-256: {review.reviewDigest}</p>
+        <pre className="mt-2 max-h-[360px] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-ink p-3 text-[11px] leading-5 text-white">{review.patch}</pre>
         <div className="mt-3 flex flex-wrap justify-end gap-2">
          <Button size="sm" variant="danger" disabled={Boolean(busy)} onClick={()=>void decide(false)}>{en?'Reject changes':'변경 거절'}</Button>
          <Button size="sm" variant="primary" disabled={Boolean(busy)} onClick={()=>void decide(true)}><GitMerge size={13}/>{en?'Approve & apply':'승인 후 적용'}</Button>
@@ -333,11 +333,11 @@ export function TeamActivity(){
      </div>
     })}
    </div>
-   <div className="mt-4 border-t border-[#EFE9DF] pt-3">
-    <div className="flex flex-wrap items-center gap-2"><Network size={14} className="text-[#7C7469]"/><strong className="text-[11px] text-[#5C544A]">{en?'Remote Rust workers':'원격 Rust Worker'}</strong><span className="text-[10px] text-[#8A8176]">{activity.value.remoteConfigured?(en?'Coordinator configured':'제어면 설정됨'):(en?'Coordinator not configured':'제어면 미설정')}</span></div>
-    <div className="mt-2 flex flex-wrap gap-2">{workers.map(node=><span key={node.id} title={(node.agents||[]).join(', ')} className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E0D5] bg-[#FAF7F1] px-2.5 py-1.5 text-[11px]"><span className={'size-1.5 rounded-full '+(node.online?'bg-emerald-500':'bg-slate-400')}/>{node.id} · {node.online?(en?'Online':'접속'):(en?'Offline':'오프라인')} · {node.agentCount} {en?'agents':'에이전트'}{node.allowWrites?' · Writer':''}</span>)}</div>
-    {!workers.length&&<p className="mt-2 text-[11px] text-[#8A8176]">{en?'No registered remote devices. Local workers remain available.':'등록된 원격 장치가 없습니다. 로컬 Worker는 정상적으로 사용할 수 있습니다.'}</p>}
-    <details className="mt-3 text-[11px] text-[#7C7469]"><summary className="cursor-pointer font-semibold">{en?'Connect another PC (manual credential setup)':'다른 PC 연결 방법 · 인증 정보는 직접 설정'}</summary>
+   <div className="mt-4 border-t border-divider-soft pt-3">
+    <div className="flex flex-wrap items-center gap-2"><Network size={14} className="text-muted"/><strong className="text-[11px] text-[#5C544A]">{en?'Remote Rust workers':'원격 Rust Worker'}</strong><span className="text-[10px] text-ink-soft">{activity.value.remoteConfigured?(en?'Coordinator configured':'제어면 설정됨'):(en?'Coordinator not configured':'제어면 미설정')}</span></div>
+    <div className="mt-2 flex flex-wrap gap-2">{workers.map(node=><span key={node.id} title={(node.agents||[]).join(', ')} className="inline-flex items-center gap-1.5 rounded-lg border border-divider bg-surface-soft px-2.5 py-1.5 text-[11px]"><span className={'size-1.5 rounded-full '+(node.online?'bg-emerald-500':'bg-slate-400')}/>{node.id} · {node.online?(en?'Online':'접속'):(en?'Offline':'오프라인')} · {node.agentCount} {en?'agents':'에이전트'}{node.allowWrites?' · Writer':''}</span>)}</div>
+    {!workers.length&&<p className="mt-2 text-[11px] text-ink-soft">{en?'No registered remote devices. Local workers remain available.':'등록된 원격 장치가 없습니다. 로컬 Worker는 정상적으로 사용할 수 있습니다.'}</p>}
+    <details className="mt-3 text-[11px] text-muted"><summary className="cursor-pointer font-semibold">{en?'Connect another PC (manual credential setup)':'다른 PC 연결 방법 · 인증 정보는 직접 설정'}</summary>
      <p className="mt-2 leading-5">{en?'Enable the opt-in remote-only listener on the coordinator and connect the other PC over private HTTPS or encrypted overlay. Never expose the desktop API or paste cluster secrets into chat.':'리더 PC에서 원격 전용 포트를 활성화한 뒤 다른 PC가 비공개 HTTPS 또는 암호화 사설망을 통해 접속하도록 설정합니다. 데스크톱 API를 외부에 공개하지 않습니다.'}</p>
      <label className="mt-2 block max-w-[220px] text-[11px] font-semibold">{en?'Command shell':'명령 실행 환경'}
       <SelectInput className="mt-1" value={platform} onChange={e=>setPlatform(e.target.value as 'powershell'|'posix')}>
@@ -345,10 +345,10 @@ export function TeamActivity(){
       </SelectInput>
      </label>
      <div className="mt-3 flex items-center justify-between gap-2"><strong>{en?'1. Coordinator PC':'1. 리더 PC'}</strong><Button size="sm" variant="ghost" onClick={()=>void navigator.clipboard.writeText(coordinatorSetup)}><ClipboardCopy size={12}/>{en?'Copy':'복사'}</Button></div>
-     <pre className="mt-1 overflow-x-auto rounded-lg bg-[#FAF7F1] p-3 text-[10px]">{coordinatorSetup}</pre>
+     <pre className="mt-1 overflow-x-auto rounded-lg bg-surface-soft p-3 text-[10px]">{coordinatorSetup}</pre>
      <p className="mt-2 text-[10px] leading-5">{en?'Loopback is safe by default. Other machines require an authenticated private HTTPS proxy or VPN listener.':'기본 루프백 포트는 이 PC에서만 연결됩니다. 다른 PC는 인증된 HTTPS 프록시 또는 VPN의 비공개 인터페이스로 연결하세요.'}</p>
      <div className="mt-3 flex items-center justify-between gap-2"><strong>{en?'2. Worker PC':'2. Worker PC'}</strong><Button size="sm" variant="ghost" onClick={()=>void navigator.clipboard.writeText(workerSetup)}><ClipboardCopy size={12}/>{en?'Copy':'복사'}</Button></div>
-     <pre className="mt-1 overflow-x-auto rounded-lg bg-[#FAF7F1] p-3 text-[10px]">{workerSetup}</pre>
+     <pre className="mt-1 overflow-x-auto rounded-lg bg-surface-soft p-3 text-[10px]">{workerSetup}</pre>
     </details>
    </div>
   </Panel>
@@ -381,8 +381,8 @@ export function TeamRunStrip({sessionId,active:visible,onDraft}:{
   }catch(e){setError((e as Error).message)}
   finally{setBusy(false)}
  }
- return <div role="status" aria-label={en?'Active agent team':'실행 중인 에이전트 팀'} className="mb-2 flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-[#E7E0D5] bg-[#FAF7F1] px-3 py-2 text-[11px]">
-  <UsersRound size={14} className="shrink-0 text-[#7C7469]"/>
+ return <div role="status" aria-label={en?'Active agent team':'실행 중인 에이전트 팀'} className="mb-2 flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-divider bg-surface-soft px-3 py-2 text-[11px]">
+  <UsersRound size={14} className="shrink-0 text-muted"/>
   <span className="min-w-0 flex-1 text-[#5C544A]"><strong>{en?'Team':'팀'} {team.id.slice(-7)}</strong> · {done}/{team.tasks.length}{pending>0&&<span className="ml-1 font-semibold text-amber-800">{en?'File review pending':'파일 검토 대기'} {pending}</span>}</span>
   <StatusPill status={team.status}/>
   <Button size="sm" variant="ghost" disabled={busy||(!pending&&team.status==='running'&&team.resumeAvailable===false)} onClick={()=>void action()}>{pending?(en?'Review files':'파일 검토'):(en?'Resume':'이어가기')}<ChevronRight size={13}/></Button>

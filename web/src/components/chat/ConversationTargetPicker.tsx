@@ -80,49 +80,49 @@ export function ConversationTargetPicker({
    onClick={()=>setOpen(value=>!value)}
    className="!min-h-8 !min-w-0 !max-w-[min(19rem,52vw)] !justify-start !gap-1.5 !px-2 !py-1 !text-xs !font-semibold">
    {selectedAgent?<UsersRound size={16} className="shrink-0"/>:
-    <Sparkles size={16} className="shrink-0 text-[#C96442]"/>}
+    <Sparkles size={16} className="shrink-0 text-brand"/>}
    <span className="min-w-0 truncate">{selectedAgent?.name||selectedModel||tr('AI 선택','Choose AI')}</span>
    <ChevronDown size={13} className="shrink-0"/>
   </Button>
   {active&&open&&panel.position&&createPortal(
    <div ref={panel.panel} style={panel.position}
     role="dialog" aria-label={tr('대화 상대 선택','Select conversation target')}
-    className="z-[130] flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[#E7E0D5] bg-[#FFFDF9] shadow-[0_20px_60px_rgba(36,33,29,.18)]">
+    className="z-[130] flex min-h-0 flex-col overflow-hidden rounded-2xl border border-divider bg-surface shadow-[0_20px_60px_rgba(36,33,29,.18)]">
     <header className="flex shrink-0 items-start justify-between gap-3 px-5 pb-3 pt-5">
      <div className="min-w-0">
-      <h2 className="text-lg font-bold tracking-tight text-[#24211D]">
+      <h2 className="text-lg font-bold tracking-tight text-ink">
        {tr('누구와 대화할까요?','Who would you like to talk to?')}
       </h2>
-      <p className="mt-1 text-xs leading-5 text-[#8A8176]">
+      <p className="mt-1 text-xs leading-5 text-ink-soft">
        {tr('AI나 페르소나를 선택하면 이 대화에 적용됩니다.','Choose an AI or persona for this conversation.')}
       </p>
      </div>
      <Button type="button" variant="ghost" size="icon" onClick={()=>setOpen(false)}
       aria-label={tr('닫기','Close')}><X size={19}/></Button>
     </header>
-    <div className="mx-5 flex shrink-0 gap-1 overflow-x-auto border-b border-[#E7E0D5]" role="tablist"
+    <div className="mx-5 flex shrink-0 gap-1 overflow-x-auto border-b border-divider" role="tablist"
      aria-label={tr('대화 상대 종류','Conversation target type')}>
      <button type="button" role="tab" aria-selected={view==='models'} onClick={()=>{setView('models');setQuery('')}}
       className={'min-h-11 border-b-[3px] px-3 text-sm font-semibold transition-colors '+
-       (view==='models'?'border-[#C96442] text-[#A94E30]':'border-transparent text-[#7C7469] hover:text-[#3A342D]')}>
+       (view==='models'?'border-brand text-brand-hover':'border-transparent text-muted hover:text-ink-strong')}>
       {tr('연결한 AI','Connected AIs')}
      </button>
      <button type="button" role="tab" aria-selected={view==='personas'} onClick={()=>{setView('personas');setQuery('')}}
       className={'min-h-11 border-b-[3px] px-3 text-sm font-semibold transition-colors '+
-       (view==='personas'?'border-[#C96442] text-[#A94E30]':'border-transparent text-[#7C7469] hover:text-[#3A342D]')}>
-      {tr('페르소나','Personas')} <span className="ml-1 rounded-lg bg-[#F3EEE5] px-2 py-0.5 text-xs">{agents.length}</span>
+       (view==='personas'?'border-brand text-brand-hover':'border-transparent text-muted hover:text-ink-strong')}>
+      {tr('페르소나','Personas')} <span className="ml-1 rounded-lg bg-surface-hover px-2 py-0.5 text-xs">{agents.length}</span>
      </button>
      <button type="button" role="tab" aria-selected={view==='local'} onClick={showLocal}
       className={'min-h-11 shrink-0 border-b-[3px] px-3 text-sm font-semibold transition-colors '+
-       (view==='local'?'border-[#C96442] text-[#A94E30]':'border-transparent text-[#7C7469] hover:text-[#3A342D]')}>
+       (view==='local'?'border-brand text-brand-hover':'border-transparent text-muted hover:text-ink-strong')}>
       <HardDrive size={15} className="mr-1 inline"/>{tr('로컬 모델','Local models')}
      </button>
     </div>
     <div className="flex min-h-0 flex-1 flex-col px-5 pt-4">
-     {view==='local'&&<div className="mb-3 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[#E7E0D5] bg-[#F7F3EC] px-3 py-2">
+     {view==='local'&&<div className="mb-3 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-divider bg-[#F7F3EC] px-3 py-2">
       <div className="min-w-0">
-       <strong className="block truncate text-xs text-[#3A342D]">{tr('로컬 실행 상태','Local runtime')}</strong>
-       <p className="truncate text-xs text-[#8A8176]">{local.runtime.status==='ready'
+       <strong className="block truncate text-xs text-ink-strong">{tr('로컬 실행 상태','Local runtime')}</strong>
+       <p className="truncate text-xs text-ink-soft">{local.runtime.status==='ready'
         ?tr('실행 중','Running')+' · '+(local.runtime.name||local.runtime.model||'')
         :local.runtime.status==='loading'?tr('모델 불러오는 중','Loading model')
         :tr('실행 중인 모델 없음','No model running')}</p>
@@ -141,19 +141,19 @@ export function ConversationTargetPicker({
      {view==='models'&&providers.length>0&&
       <SelectInput value={browse} aria-label={tr('연결된 AI 업체','Connected AI provider')}
        onChange={event=>{setBrowse(event.target.value);setQuery('')}}
-       className="mb-3 !min-h-11 !rounded-xl !bg-[#FFFDF9] !text-sm">
+       className="mb-3 !min-h-11 !rounded-xl !bg-surface !text-sm">
        {providers.map(provider=><option key={provider.id} value={provider.id}>{provider.name}</option>)}
       </SelectInput>}
-     <label className="mb-2 flex shrink-0 items-center gap-2 rounded-xl border border-[#E1D9CC] bg-[#FFFDF9] px-3 py-2 focus-within:border-[#C96442] focus-within:ring-2 focus-within:ring-[#C96442]/15">
-      <Search size={17} className="shrink-0 text-[#8A8176]"/>
+     <label className="mb-2 flex shrink-0 items-center gap-2 rounded-xl border border-border-field bg-surface px-3 py-2 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15">
+      <Search size={17} className="shrink-0 text-ink-soft"/>
       <input ref={inputRef} type="search" value={query} onChange={event=>setQuery(event.target.value)}
        aria-label={tr('AI·페르소나 검색','Search AIs and personas')}
        placeholder={tr('AI·페르소나 검색','Search AIs and personas')}
-       className="min-w-0 flex-1 bg-transparent text-sm text-[#3A342D] outline-none placeholder:text-[#A79C8E]"/>
+       className="min-w-0 flex-1 bg-transparent text-sm text-ink-strong outline-none placeholder:text-ink-placeholder"/>
      </label>
      <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3">
       {view==='models'&&catalogue.loading&&
-       <p role="status" className="flex items-center gap-2 px-3 py-5 text-sm text-[#7C7469]">
+       <p role="status" className="flex items-center gap-2 px-3 py-5 text-sm text-muted">
         <LoaderCircle size={15} className="animate-spin"/>{tr('모델 불러오는 중','Loading models')}
        </p>}
       {view==='models'&&catalogue.error&&
@@ -164,61 +164,61 @@ export function ConversationTargetPicker({
         </Button>
        </div>}
       {view==='models'&&!providers.length&&
-       <p className="px-3 py-5 text-sm text-[#7C7469]">
+       <p className="px-3 py-5 text-sm text-muted">
         {tr('연결된 AI가 없습니다. 아래에서 연결을 추가하세요.','No AI connections yet. Add one below.')}
        </p>}
       {view==='models'&&!catalogue.loading&&!catalogue.error&&visibleModels.map(item=>
        <button type="button" key={item.id} aria-pressed={mode==='chat'&&providerId===browse&&model===item.id}
         onClick={()=>chooseModel(item.id)}
-        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm text-[#5C544A] hover:bg-[#F7F2EA] focus-visible:bg-[#F7F2EA]">
+        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm text-[#5C544A] hover:bg-surface-hover-alt focus-visible:bg-surface-hover-alt">
         <span className="min-w-0 break-words">{item.name||item.id}</span>
-        {mode==='chat'&&providerId===browse&&model===item.id&&<Check size={17} className="shrink-0 text-[#C96442]"/>}
+        {mode==='chat'&&providerId===browse&&model===item.id&&<Check size={17} className="shrink-0 text-brand"/>}
        </button>)}
       {view==='models'&&!!browse&&!catalogue.loading&&!catalogue.error&&!visibleModels.length&&
-       <p className="px-3 py-5 text-sm text-[#7C7469]">
+       <p className="px-3 py-5 text-sm text-muted">
         {tr('선택할 모델이 없습니다.','No matching models.')}
        </p>}
       {view==='personas'&&visibleAgents.map(agent=>
        <button type="button" key={agent.id} aria-pressed={mode==='agent'&&agent.id===agentId}
         onClick={()=>choosePersona(agent.id)}
-        className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-[#F7F2EA]">
-        <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#F7E8E1] text-sm font-bold text-[#A94E30]">
+        className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-surface-hover-alt">
+        <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-wash text-sm font-bold text-brand-hover">
          {agent.avatarUrl?<img src={agent.avatarUrl} alt="" className="size-full object-cover"/>:agent.name.slice(0,1)}
         </span>
         <span className="min-w-0 flex-1">
-         <strong className="block truncate text-sm font-semibold text-[#3A342D]">{agent.name}</strong>
-         {agent.description&&<small className="mt-0.5 block line-clamp-2 text-xs leading-5 text-[#8A8176]">{agent.description}</small>}
+         <strong className="block truncate text-sm font-semibold text-ink-strong">{agent.name}</strong>
+         {agent.description&&<small className="mt-0.5 block line-clamp-2 text-xs leading-5 text-ink-soft">{agent.description}</small>}
         </span>
-        {mode==='agent'&&agent.id===agentId&&<Check size={17} className="shrink-0 text-[#C96442]"/>}
+        {mode==='agent'&&agent.id===agentId&&<Check size={17} className="shrink-0 text-brand"/>}
        </button>)}
       {view==='personas'&&!visibleAgents.length&&
-       <p className="px-3 py-5 text-sm text-[#7C7469]">
+       <p className="px-3 py-5 text-sm text-muted">
         {tr('선택할 페르소나가 없습니다.','No matching personas.')}
        </p>}
       {view==='local'&&local.error&&<p role="alert" className="px-3 py-3 text-xs text-rose-700">{local.error}</p>}
-      {view==='local'&&local.loading&&<p role="status" className="flex items-center gap-2 px-3 py-5 text-xs text-[#7C7469]">
+      {view==='local'&&local.loading&&<p role="status" className="flex items-center gap-2 px-3 py-5 text-xs text-muted">
        <LoaderCircle size={15} className="animate-spin"/>{tr('설치된 모델 확인 중','Checking installed models')}
       </p>}
       {view==='local'&&!local.loading&&visibleLocal.map(item=>
        <button type="button" key={item.id} disabled={!!local.busy||local.unloading}
         aria-pressed={local.runtime.status==='ready'&&local.runtime.id===item.id}
         onClick={()=>void chooseLocal(item)}
-        className="flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-[#F7F2EA] disabled:opacity-50">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#F3EEE5] text-[#76695B]"><HardDrive size={17}/></span>
+        className="flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-surface-hover-alt disabled:opacity-50">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-hover text-[#76695B]"><HardDrive size={17}/></span>
         <span className="min-w-0 flex-1">
-         <strong className="block break-words text-sm text-[#3A342D]">{item.repo}</strong>
-         <small className="block truncate text-xs text-[#8A8176]">{item.label} · {item.format.toUpperCase()} · {formatLocalBytes(item.bytes)}</small>
+         <strong className="block break-words text-sm text-ink-strong">{item.repo}</strong>
+         <small className="block truncate text-xs text-ink-soft">{item.label} · {item.format.toUpperCase()} · {formatLocalBytes(item.bytes)}</small>
         </span>
-        {local.busy===item.id?<LoaderCircle size={16} className="shrink-0 animate-spin text-[#C96442]"/>:
+        {local.busy===item.id?<LoaderCircle size={16} className="shrink-0 animate-spin text-brand"/>:
          local.runtime.status==='ready'&&local.runtime.id===item.id?
           <span className="shrink-0 text-xs font-semibold text-emerald-700">{tr('실행 중','Running')} <Check size={15} className="inline"/></span>:
-          <span className="shrink-0 text-xs font-semibold text-[#C96442]">{tr('실행','Run')}</span>}
+          <span className="shrink-0 text-xs font-semibold text-brand">{tr('실행','Run')}</span>}
        </button>)}
       {view==='local'&&!local.loading&&!visibleLocal.length&&
-       <p className="px-3 py-5 text-sm text-[#7C7469]">{needle?tr('검색 결과가 없습니다.','No matching models.'):tr('설치된 로컬 모델이 없습니다. AI 관리에서 가져오세요.','No installed models. Import one in AI management.')}</p>}
+       <p className="px-3 py-5 text-sm text-muted">{needle?tr('검색 결과가 없습니다.','No matching models.'):tr('설치된 로컬 모델이 없습니다. AI 관리에서 가져오세요.','No installed models. Import one in AI management.')}</p>}
      </div>
     </div>
-    <footer className="shrink-0 border-t border-[#E7E0D5] px-5 py-3">
+    <footer className="shrink-0 border-t border-divider px-5 py-3">
      <Button type="button" variant="ghost" onClick={view==='local'?setup:manage}
       className="!justify-start !gap-2 !px-2 !text-sm">
       <Plus size={18}/>{view==='local'
