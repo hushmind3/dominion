@@ -506,13 +506,12 @@ mod deletion_tests {
         })).unwrap();
         let one_id = one["id"].as_str().unwrap().to_string();
         let two_id = two["id"].as_str().unwrap().to_string();
-        let disk = root.join("attachments").join(format!("{one_id}.bin"));
-        assert!(disk.exists());
+        assert_eq!(state.store.attachment_source(&one_id).unwrap(), b"private bytes");
         let response = delete_session(State(state.clone()), Path("one".into())).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert!(state.store.get("session", "one").is_none());
         assert!(state.store.get("attachment", &one_id).is_none());
-        assert!(!disk.exists(), "private file bytes must be erased after deleting chat");
+        assert!(state.store.attachment_source(&one_id).is_none(), "deleted chat bytes must be erased from the attachment archive");
         assert!(engine::attachments::read(&state, &one_id).is_err());
         assert!(engine::attachments::read(&state, &two_id).is_ok());
         let _ = std::fs::remove_dir_all(root);

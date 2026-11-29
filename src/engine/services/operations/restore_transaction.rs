@@ -4,6 +4,7 @@
 use crate::{config::Config,state::AppState};
 use std::{fs,io::Write,path::Path,sync::{Mutex,OnceLock}};
 use sha2::{Digest, Sha256};
+use rusqlite::OptionalExtension;
 
 const DB_ROLLBACK:&str=".restore-rollback.sqlite";
 const KEY_ROLLBACK:&str=".restore-rollback.key";
@@ -170,6 +171,9 @@ fn verify_snapshot_attachments(state:&AppState, db_bytes:&[u8]) -> Result<(),Str
         let conn=rusqlite::Connection::open_with_flags(&probe,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(|e|format!("복구 스냅샷 열기 실패: {e}"))?;
+        let has_embedded_blobs:bool=conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='attachment_blobs')",
+            [],|row|row.get(0)).map_err(|e|format!("복구 첨부 저장소 확인 실패: {e}"))?;
         let mut stmt=conn.prepare(
             "SELECT id,data FROM records WHERE kind='attachment'"
         ).map_err(|e|format!("복구 첨부 목록 조회 실패: {e}"))?;
@@ -187,30 +191,47 @@ fn verify_snapshot_attachments(state:&AppState, db_bytes:&[u8]) -> Result<(),Str
             let size=record["size"].as_u64()
                 .filter(|size|*size<=crate::engine::attachments::MAX_FILE as u64)
                 .ok_or("복구 첨부 파일 크기가 잘못되었습니다.")?;
-            if folder.is_none() {
-                let path=root.join("attachments").canonicalize()
-                    .map_err(|_|"복구 대상의 원본 첨부파일 저장 폴더가 없습니다.")?;
-                if !path.starts_with(&root) {
-                    return Err("첨부 저장 폴더가 복구 경계를 벗어났습니다.".into());
+            let embedded=if has_embedded_blobs {
+                conn.query_row("SELECT data,sha256 FROM attachment_blobs WHERE id=?1",
+                    [&id],|row|Ok((row.get::<_,Vec<u8>>(0)?,row.get::<_,String>(1)?)))
+                    .optional().map_err(|e|format!("복구 첨부 원본 조회 실패: {e}"))?
+            } else { None };
+            if let Some((bytes,digest))=embedded {
+                if bytes.len() as u64!=size {
+                    return Err(format!("복구 첨부 {id}의 크기가 원본 기록과 다릅니다."));
                 }
-                folder=Some(path);
-            }
-            let directory=folder.as_ref().ok_or("첨부 폴더가 없습니다.")?;
-            let path=directory.join(format!("{id}.bin")).canonicalize()
-                .map_err(|_|format!("복구 대상의 첨부 원본 {id}이 현재 저장소에 없습니다."))?;
-            if path.parent()!=Some(directory.as_path()) {
-                return Err("복구 첨부 원본이 저장 폴더를 벗어났습니다.".into());
-            }
-            let actual=fs::metadata(&path)
-                .map_err(|_|format!("첨부 {id}의 크기를 확인할 수 없습니다."))?;
-            if !actual.is_file() || actual.len()!=size {
-                return Err(format!("복구 첨부 {id}의 크기가 원본 기록과 다릅니다."));
-            }
-            if let Some(expected)=record["sha256"].as_str() {
-                let bytes=fs::read(&path)
-                    .map_err(|_|format!("복구 첨부 {id}을 읽을 수 없습니다."))?;
-                if format!("{:x}",Sha256::digest(&bytes))!=expected {
+                let actual=format!("{:x}",Sha256::digest(&bytes));
+                if actual!=digest || record["sha256"].as_str().is_some_and(|expected|expected!=actual) {
                     return Err(format!("복구 첨부 {id}의 SHA-256 검증에 실패했습니다."));
+                }
+            } else {
+                // Compatibility with snapshots created before source bytes
+                // moved into SQLite. New backups validate from their own DB.
+                if folder.is_none() {
+                    let path=root.join("attachments").canonicalize()
+                        .map_err(|_|"복구 대상의 원본 첨부파일 저장 폴더가 없습니다.")?;
+                    if !path.starts_with(&root) {
+                        return Err("첨부 저장 폴더가 복구 경계를 벗어났습니다.".into());
+                    }
+                    folder=Some(path);
+                }
+                let directory=folder.as_ref().ok_or("첨부 폴더가 없습니다.")?;
+                let path=directory.join(format!("{id}.bin")).canonicalize()
+                    .map_err(|_|format!("복구 대상의 첨부 원본 {id}이 현재 저장소에 없습니다."))?;
+                if path.parent()!=Some(directory.as_path()) {
+                    return Err("복구 첨부 원본이 저장 폴더를 벗어났습니다.".into());
+                }
+                let actual=fs::metadata(&path)
+                    .map_err(|_|format!("첨부 {id}의 크기를 확인할 수 없습니다."))?;
+                if !actual.is_file() || actual.len()!=size {
+                    return Err(format!("복구 첨부 {id}의 크기가 원본 기록과 다릅니다."));
+                }
+                if let Some(expected)=record["sha256"].as_str() {
+                    let bytes=fs::read(&path)
+                        .map_err(|_|format!("복구 첨부 {id}을 읽을 수 없습니다."))?;
+                    if format!("{:x}",Sha256::digest(&bytes))!=expected {
+                        return Err(format!("복구 첨부 {id}의 SHA-256 검증에 실패했습니다."));
+                    }
                 }
             }
         }
@@ -414,7 +435,7 @@ mod tests{
         let _=fs::remove_dir_all(config.data_dir);
     }
     #[test]
-    fn restore_refuses_missing_or_corrupt_files_without_touching_live_database() {
+    fn restore_rejects_corrupt_attachment_blob_without_touching_live_database() {
         use base64::{engine::general_purpose::STANDARD,Engine};
         let (state,config)=fixture();
         state.store.put("session",&json!({"id":"session-a","title":"uploaded proof"}));
@@ -423,22 +444,21 @@ mod tests{
             "data":STANDARD.encode("original bytes")
         })).unwrap();
         let id=file["id"].as_str().unwrap();
-        let stored=config.data_dir.join("attachments").join(format!("{id}.bin"));
         let backup=config.data_dir.join("snapshot.sqlite");
         state.store.backup_to(&backup).unwrap();
-        let data=fs::read(&backup).unwrap();
+        let corrupt_backup=config.data_dir.join("corrupt-snapshot.sqlite");
+        fs::copy(&backup,&corrupt_backup).unwrap();
+        let corrupt_store=crate::db::Store::open(&corrupt_backup).unwrap();
+        corrupt_store.corrupt_attachment_blob_for_test(id,b"modified bytes");
+        drop(corrupt_store);
+        let corrupt=fs::read(&corrupt_backup).unwrap();
         state.store.put("session",&json!({"id":"live","title":"must survive"}));
-        fs::remove_file(&stored).unwrap();
-        let error=restore(&state,&data,None).unwrap_err();
-        assert!(error.contains("첨부"),"{error}");
+        let error=restore(&state,&corrupt,None).unwrap_err();
+        assert!(error.contains("SHA-256"),"{error}");
         assert!(state.store.get("session","live").is_some(),
             "a rejected backup must not replace the running SQLite database");
         assert!(!config.data_dir.join(MARKER).exists());
-        fs::write(&stored,b"modified bytes").unwrap();
-        let error=restore(&state,&data,None).unwrap_err();
-        assert!(error.contains("SHA-256"),"{error}");
-        assert!(state.store.get("session","live").is_some());
-        fs::write(&stored,b"original bytes").unwrap();
+        let data=fs::read(&backup).unwrap();
         restore(&state,&data,None).unwrap();
         assert!(state.store.get("session","live").is_none(),
             "fully valid file-backed backup can restore its earlier DB state");
