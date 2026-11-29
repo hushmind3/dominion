@@ -46,6 +46,82 @@ pub async fn memory_overview(State(state): State<AppState>) -> Json<Value> {
     )
 }
 
+/// An explicit owner edit creates a new active memory while preserving
+/// the original and a durable transition. Source quotes from the old memory
+/// are not treated as evidence for the corrected text.
+pub async fn revise_memory(
+    State(state):State<AppState>,Path(id):Path<String>,Json(body):Json<Value>
+)->impl IntoResponse{
+    let Some(text)=body["text"].as_str().map(str::trim).filter(|text|!text.is_empty())
+        else{return (StatusCode::BAD_REQUEST,Json(json!({"error":"수정한 기억 내용이 필요합니다."}))).into_response();};
+    if text.chars().count()>2000{
+        return (StatusCode::BAD_REQUEST,Json(json!({"error":"기억 내용은 2000자 이하여야 합니다."}))).into_response();
+    }
+    let Some(original)=state.store.get("memory",&id)else{
+        return (StatusCode::NOT_FOUND,Json(json!({"error":"기억을 찾을 수 없습니다."}))).into_response();
+    };
+    if !crate::engine::memory::retrieval_eligible(&original){
+        return (StatusCode::CONFLICT,Json(json!({"error":"이전·보관된 기억을 다시 활성화하지 않습니다."}))).into_response();
+    }
+    if original["text"].as_str().is_some_and(|previous|previous.trim()==text){
+        return Json(original).into_response();
+    }
+    let now=chrono::Utc::now().to_rfc3339();
+    let key=original["key"].as_str().or(original["transitionKey"].as_str())
+        .unwrap_or(&id).to_owned();
+    let mut superseded=original.clone();
+    let mut current=original.clone();
+    let new_id=format!("memory-{}",uuid::Uuid::new_v4());
+    superseded["status"]=json!("superseded");
+    superseded["supersededBy"]=json!(&new_id);
+    superseded["supersededAt"]=json!(&now);
+    superseded["validUntil"]=json!(&now);
+    superseded["transitionKey"]=json!(&key);
+    current["id"]=json!(&new_id);
+    current["text"]=json!(text);
+    current["status"]=json!("active");
+    current["source"]=json!("user");
+    current["verification"]=json!("owner_corrected");
+    current["sourceMessageIds"]=json!([]);
+    current["evidenceQuote"]=Value::Null;
+    current["sourceAttachmentIds"]=json!([]);
+    current["sourceSha256"]=Value::Null;
+    current["changeSourceMessageIds"]=json!([]);
+    current["changeEvidenceQuote"]=Value::Null;
+    current["changeKind"]=json!("owner_edit");
+    current["transitionKey"]=json!(&key);
+    current["supersededBy"]=Value::Null;
+    current["supersededAt"]=Value::Null;
+    current["validUntil"]=Value::Null;
+    current["archiveReason"]=Value::Null;
+    current["lastUsedAt"]=Value::Null;
+    current["uses"]=json!(0);
+    current["createdAt"]=json!(&now);
+    current["validFrom"]=json!(&now);
+    let event=json!({
+        "id":format!("memory-transition-{}",uuid::Uuid::new_v4()),
+        "partitionKey":original["partitionKey"].as_str().unwrap_or("local"),
+        "agentId":original["agentId"].as_str().unwrap_or("default"),
+        "key":key,"fromMemoryId":id,"toMemoryId":new_id,
+        "occurredAt":now,"kind":"owner_edit",
+        "sourceMessageIds":[],"evidenceQuote":"",
+        "before":original,"after":current,
+    });
+    match state.store.revise_memory_if_active(&original,&superseded,&current,&event){
+        Ok(true)=>{
+            state.bus.record("memory",&superseded);
+            state.bus.record("memory",&current);
+            state.store.audit("memory.owner_revised",
+                json!({"fromMemoryId":id,"toMemoryId":new_id}));
+            Json(current).into_response()
+        },
+        Ok(false)=>(StatusCode::CONFLICT,
+            Json(json!({"error":"기억이 다른 작업에서 변경되었습니다. 다시 불러오세요."}))).into_response(),
+        Err(_)=>(StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error":"기억 수정과 변경 이력 저장에 실패했습니다."}))).into_response(),
+    }
+}
+
 pub async fn source_message(State(state):State<AppState>,Path(id):Path<String>)->impl IntoResponse{
     match state.store.source_message(&id){
         Some(source)=>(StatusCode::OK,Json(json!({"source":source,"immutable":true,"verified":true}))).into_response(),

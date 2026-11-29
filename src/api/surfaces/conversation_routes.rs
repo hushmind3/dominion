@@ -6,6 +6,7 @@ pub(super) fn routes()->Router<AppState>{
         .route("/api/attachments", post(attachments::upload))
         .route("/api/attachments/:id/content", get(attachments::content))
         .route("/api/memory/overview", get(memory::memory_overview))
+        .route("/api/memory/revise/:id", post(memory::revise_memory))
         .route("/api/memory/source/:id", get(memory::source_message))
         .route("/api/memory/transitions/:id", get(memory::memory_transitions))
         .route("/api/translate", post(translation::translate))

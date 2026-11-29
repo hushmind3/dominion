@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {BookOpenText, Check, Plus, Trash2} from 'lucide-react'
+import {BookOpenText, Check, Pencil, Plus, Trash2, X} from 'lucide-react'
 import {del, post, type Agent} from '../api'
 import {Button, TextInput, TextArea, SelectInput} from '../components/Primitives'
 import {Action, FormField, Headline, Notice, Panel, Subheading, useRemote} from '../components/UI'
@@ -23,7 +23,7 @@ const displayTime=(time?:string)=>time&&Number.isFinite(Date.parse(time))?new Da
 const statusOf=(memory:Memory)=>memory.retrievalEligible?'active':memory.status&&memory.status!=='active'?memory.status:'excluded'
 
 export function MemoryPage(){
- useLocale()
+ const en=useLocale()==='en'
  const readTab=(): 'memories'|'harness'|'systemPrompt'=>{
   const view=new URLSearchParams(window.location.hash.split('?')[1]||'').get('view')
   return view==='harness'?'harness':view==='systemPrompt'?'systemPrompt':'memories'
@@ -44,6 +44,7 @@ export function MemoryPage(){
  const [status,setStatus]=useState('active'),[owner,setOwner]=useState('all')
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false)
  const [showRecords,setShowRecords]=useState(false)
+ const [editingId,setEditingId]=useState(''),[editText,setEditText]=useState('')
  const [visibleLimit,setVisibleLimit]=useState(40)
  useEffect(()=>setVisibleLimit(40),[query,status,owner])
  const agentNames=new Map(agents.value.map(agent=>[agent.id,agent.name]))
@@ -72,6 +73,18 @@ export function MemoryPage(){
   try{
    await post('/api/memories',{text:text.trim(),status:'active',source:'user',...(scope==='shared'?{scope}:{scope:'agent',agentId:scope})})
    setText('');setNotice(t('memory.saved'));setStatus('active');setOwner('all');await memories.reload()
+  }catch(e){setError((e as Error).message)}finally{setBusy(false)}
+ }
+ const beginEdit=(memory:Memory)=>{
+  setEditingId(memory.id);setEditText(memory.text);setError('');setNotice('')
+ }
+ const saveEdit=async()=>{
+  if(busy||!editingId||!editText.trim())return
+  setBusy(true);setError('');setNotice('')
+  try{
+   await post('/api/memory/revise/'+encodeURIComponent(editingId),{text:editText.trim()})
+   setEditingId('');setEditText('');setNotice(en?'Memory corrected':'기억을 수정하고 변경 이력을 보존했습니다.')
+   await memories.reload()
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  const drop=async(id:string)=>{
@@ -106,8 +119,16 @@ export function MemoryPage(){
      <SelectInput aria-label={t('memory.scopeAria')} value={owner} onChange={e=>setOwner(e.target.value)}><option value="all">{t('memory.owner.all')}</option><option value="shared">{t('memory.owner.shared')}</option><option value="session">{t('memory.owner.session')}</option>{owners.map(id=><option key={id} value={id}>{agentNames.get(id)??id}</option>)}</SelectInput>
     </div>
     <div className="flex flex-col gap-3">{filtered.slice(0,visibleLimit).map(m=><Panel key={m.id} className="min-w-0 p-4">
-     <div className="mb-2 flex flex-wrap items-center gap-2"><BookOpenText size={18}/><strong>{ownerName(m)}</strong><span className="text-xs text-muted">{t(statusLabels[statusOf(m)] ?? 'memory.status.excluded')}</span><Button size="icon" variant="ghost" className="ml-auto" disabled={busy} onClick={()=>void drop(m.id)} aria-label={t('memory.delete')}><Trash2 size={16}/></Button></div>
-     <p className="whitespace-pre-wrap">{m.text}</p>
+     <div className="mb-2 flex flex-wrap items-center gap-2"><BookOpenText size={18}/><strong>{ownerName(m)}</strong><span className="text-xs text-muted">{t(statusLabels[statusOf(m)] ?? 'memory.status.excluded')}</span>
+     {m.retrievalEligible&&<Button size="icon" variant="ghost" className="ml-auto" disabled={busy} onClick={()=>beginEdit(m)} aria-label={en?'Correct memory':'기억 수정'}><Pencil size={16}/></Button>}
+     <Button size="icon" variant="ghost" className={m.retrievalEligible?'':'ml-auto'} disabled={busy} onClick={()=>void drop(m.id)} aria-label={t('memory.delete')}><Trash2 size={16}/></Button></div>
+     {editingId===m.id?<div className="grid gap-2">
+      <TextArea rows={4} aria-label={en?'Correct memory content':'기억 내용 수정'} value={editText} onChange={event=>setEditText(event.target.value)}/>
+      <div className="flex flex-wrap gap-2">
+       <Button size="sm" disabled={busy||!editText.trim()||editText.trim()===m.text} onClick={()=>void saveEdit()}><Check size={14}/>{en?'Save correction':'수정 저장'}</Button>
+       <Button size="sm" variant="ghost" disabled={busy} onClick={()=>{setEditingId('');setEditText('')}}><X size={14}/>{en?'Cancel':'취소'}</Button>
+      </div>
+     </div>:<p className="whitespace-pre-wrap">{m.text}</p>}
      <div className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted"><span>{t('memory.source')} {sourceLabels[m.source??'user']?t(sourceLabels[m.source??'user'] as LocaleKey):m.source}</span><span>{t('memory.importance')} {typeof m.importance==='number'?m.importance.toFixed(2):t('memory.time.none')}</span><span>{t('memory.lastUsed')} {displayTime(m.lastUsedAt)}</span></div>
      <details className="mt-2 text-xs text-[#5C544A]"><summary className="cursor-pointer">{t('memory.evidence')}</summary><div className="mt-2 grid gap-1 break-all"><span>{t('memory.created')} {displayTime(m.createdAt)}</span>{m.validFrom&&<span>{t('memory.validFrom')} {displayTime(m.validFrom)}</span>}{m.validUntil&&<span>{t('memory.validUntil')} {displayTime(m.validUntil)}</span>}{m.supersededAt&&<span>{t('memory.supersededAt')} {displayTime(m.supersededAt)}</span>}{m.supersededBy&&<span>{t('memory.supersededBy')} <code>{m.supersededBy}</code></span>}{m.changeKind&&<span>{t('memory.changeKind')} {m.changeKind}</span>}<span>{t('memory.verification')} {m.verification==='source_quote'?t('memory.verification.sourceQuote'):m.verification||t('memory.time.none')}</span>{m.partitionKey&&<span>{t('memory.workspace')} {m.partitionKey}</span>}{m.sessionId&&<span>{t('memory.sessionId')} {m.sessionId}</span>}{m.sourceMessageIds?.length?<span>{t('memory.sourceMessages')} {m.sourceMessageIds.map(id=><a key={id} className="underline" href={`/api/memory/source/${encodeURIComponent(id)}`} target="_blank" rel="noreferrer">{id} </a>)}</span>:null}{m.evidenceQuote&&<blockquote>{m.evidenceQuote}</blockquote>}{m.changeSourceMessageIds&&m.changeSourceMessageIds.length>0&&<><span>{t('memory.changeSource')}</span><SourceEvidence ids={m.changeSourceMessageIds}/></>}{m.changeEvidenceQuote&&<blockquote>{m.changeEvidenceQuote}</blockquote>}{m.archiveReason||m.forgetReason?<span>{t('memory.archiveReason')} {m.archiveReason??m.forgetReason}</span>:null}{m.expiresAt&&<span>{t('memory.expires')} {displayTime(m.expiresAt)}</span>}</div></details>
      <MemoryTransitionHistory id={m.id}/>

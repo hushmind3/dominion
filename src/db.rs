@@ -717,6 +717,49 @@ impl Store {
         tx.commit().map_err(|e|e.to_string())
     }
 
+    /// Owner memory correction is an atomic compare-and-supersede action.
+    /// A second editor holding an older snapshot cannot resurrect an obsolete
+    /// fact or orphan another active replacement. Transition evidence and
+    /// both records share the same SQLite commit.
+    pub fn revise_memory_if_active(
+        &self, original:&Value, superseded:&Value, replacement:&Value, event:&Value
+    )->Result<bool,String>{
+        let id=original["id"].as_str().ok_or("memory id is required")?;
+        let mut conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let tx=conn.transaction().map_err(|error|error.to_string())?;
+        let saved:Option<String>=tx.query_row(
+            "SELECT data FROM records WHERE kind='memory' AND id=?1",
+            [id],|row|row.get(0)
+        ).optional().map_err(|error|error.to_string())?;
+        let Some(saved)=saved else{return Ok(false);};
+        let current:Value=serde_json::from_str(&saved).map_err(|error|error.to_string())?;
+        if current["status"].as_str().unwrap_or("active")!="active"
+            ||current["text"]!=original["text"]
+            ||current["supersededBy"]!=original["supersededBy"]{
+            return Ok(false);
+        }
+        upsert_tx(&tx,"memory",superseded)?;
+        upsert_tx(&tx,"memory",replacement)?;
+        tx.execute("INSERT INTO memory_transitions
+            (id,partition_key,agent_id,memory_key,from_memory_id,to_memory_id,
+             occurred_at,transition_kind,source_message_ids,evidence_quote,before_snapshot,after_snapshot)
+            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",params![
+                event["id"].as_str().ok_or("transition id missing")?,
+                event["partitionKey"].as_str().unwrap_or("local"),
+                event["agentId"].as_str().unwrap_or("default"),
+                event["key"].as_str().ok_or("transition key missing")?,
+                event["fromMemoryId"].as_str().ok_or("transition origin missing")?,
+                event["toMemoryId"].as_str().ok_or("transition target missing")?,
+                event["occurredAt"].as_str().ok_or("transition time missing")?,
+                event["kind"].as_str().unwrap_or("owner_edit"),
+                event["sourceMessageIds"].to_string(),
+                event["evidenceQuote"].as_str().unwrap_or(""),
+                event["before"].to_string(),event["after"].to_string()
+            ]).map_err(|error|error.to_string())?;
+        tx.commit().map_err(|error|error.to_string())?;
+        Ok(true)
+    }
+
     pub fn memory_transitions(&self, partition: &str, agent: &str, key: &str) -> Vec<Value> {
         let Ok(conn)=self.conn.lock() else{return Vec::new()};
         let Ok(mut stmt)=conn.prepare("SELECT id,from_memory_id,to_memory_id,occurred_at,transition_kind,source_message_ids,evidence_quote,before_snapshot,after_snapshot FROM memory_transitions WHERE partition_key=?1 AND agent_id=?2 AND memory_key=?3 ORDER BY occurred_at,id") else{return Vec::new()};
