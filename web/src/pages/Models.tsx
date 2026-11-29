@@ -7,6 +7,7 @@ import {FormField,Notice,refresh,useRemote} from '../components/UI'
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
 import {ModelExplorer} from '../components/ModelExplorer'
 import {DominionCloudAccount} from '../components/DominionCloudAccount'
+import {ModelHubTabs,type ModelHubTab} from '../components/models/ModelHubTabs'
 import {ModelPicker} from '../components/ModelPicker'
 import {OAuthConnectionCard} from '../components/OAuthConnectionCard'
 import {CliAuthProgress, type CliAuthStatus} from '../components/CliAuthProgress'
@@ -23,7 +24,7 @@ type CatalogResponse={providers:CatalogProvider[];cached?:boolean;error?:string}
 type FreeCatalogModel={id:string;free?:boolean|null;freeStatus?:string;freeSource?:string}
 type FreeCatalogProvider={providerId:string;providerName:string;reachable:boolean;error?:string;models:FreeCatalogModel[]}
 type FreeCatalog={status?:string;updatedAt?:string;providers:FreeCatalogProvider[];counts?:{free:number;paid:number;unknown:number}}
-type Tab='providers'|'cloud'|'connect'|'free'|'catalog'|'local'|'huggingface'|'oauth'
+type Tab=ModelHubTab
 
 const opencodeGoPreset:ProviderPreset={name:'OpenCode Go',baseUrl:'https://opencode.ai/inference/go/openai/v1',kind:'openai',local:false,category:'cloud',integration:'opencode-go'}
 
@@ -360,9 +361,7 @@ export function ModelHub(){
  const selectTab=(next:Tab)=>{setTab(next);setCategory('all');if(next==='connect')setBrowseProviderId('')}
  return <div className="mx-auto w-full max-w-[1200px] px-4 pt-2 pb-5 sm:px-6 lg:pt-3">
 
-  <nav className="mb-3 flex flex-wrap items-center gap-1 rounded-xl border border-divider bg-surface p-1" aria-label={t('models.simple.title')}>
-   {tabs.map(item=><Button variant="bare" key={item.id} type="button" aria-current={tab===item.id?'page':undefined} onClick={()=>selectTab(item.id)} className={'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold '+(tab===item.id?'bg-brand text-white':'text-muted hover:bg-canvas')}>{item.label}{item.count!==undefined&&<span className="rounded px-1.5 py-0.5 text-[10px]">{item.count}</span>}</Button>)}
-  </nav>
+  <ModelHubTabs tabs={tabs} active={tab} onSelect={selectTab}/>
   <div className="mb-3 flex flex-wrap items-center gap-2">
    {(tab==='providers'||tab==='local')&&<Button type="button" onClick={()=>open()} className="ml-auto inline-flex h-8 items-center gap-2 rounded-lg border border-[#E1D9CC] bg-white px-3 text-[11px] font-semibold text-[#3A342D] hover:bg-[#FAF7F1]"><Plus size={14}/> {t('models.apiAdd')}</Button>}
    {(tab==='providers'||tab==='local')&&<><div className="relative min-w-[180px] flex-1 sm:max-w-[280px]"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#A79C8E]"/><TextInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('models.providerSearch')} className="!pl-8 !text-[12px]"/></div>
