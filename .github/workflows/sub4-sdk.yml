@@ -8,6 +8,7 @@ on:
       - 'crates/dominion-contracts/**'
       - 'crates/dominion-harness/**'
       - 'crates/dominion-extensions/**'
+      - 'src/extension_manager.rs'
       - 'crates/dominion-algorithms/**'
       - 'packages/sdk-typescript/**'
       - 'src/api/sdk.rs'
