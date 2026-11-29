@@ -2,12 +2,12 @@ import {useModalFocus} from '../hooks/useModalFocus'
 import {useRef,type HTMLAttributes,type ReactNode} from 'react'
 import {t} from '../i18n'
 
-export function DialogBackdrop({children,onDismiss,...props}:HTMLAttributes<HTMLDivElement>&{
+export function DialogBackdrop({children,onDismiss,className='',...props}:HTMLAttributes<HTMLDivElement>&{
  children:ReactNode;onDismiss:()=>void
 }){
  const container = useRef<HTMLDivElement>(null)
  useModalFocus(container,onDismiss)
- return <div {...props} ref={container} tabIndex={-1} className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]"
+ return <div {...props} ref={container} tabIndex={-1} className={['fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]',className].filter(Boolean).join(' ')}
   onMouseDown={event=>{if(event.target===event.currentTarget)onDismiss()}}>{children}</div>
 }
 export function DialogPanel({children,size='default',className='',...props}:HTMLAttributes<HTMLDivElement>&{
