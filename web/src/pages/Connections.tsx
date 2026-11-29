@@ -11,6 +11,7 @@ import {del,post} from '../api'
 import {Action,FormField,Notice,Panel,useRemote} from '../components/UI'
 import {t,useLocale,type LocaleKey} from '../i18n'
 import {ExtensionsPage,type ExtensionTab} from './Extensions'
+import {SdkIntegrationPanel} from './extensions/SdkIntegrationPanel'
 import {CapabilitiesPage} from './Capabilities'
 import {ConnectedAccounts} from '../components/ConnectedAccounts'
 import {
@@ -333,6 +334,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
   </nav>}
   {section==='quick-connect'&&<ConnectedAccounts/>}
   {section==='capabilities'&&<CapabilitiesPage embedded navigate={page=>setSection(page==='extensions'?'market':'channels')}/>}
+  {!embedded&&section==='plugins'&&<SdkIntegrationPanel/>}
   {section!=='channels'&&section!=='quick-connect'&&section!=='capabilities'&&<ExtensionsPage section={section} embedded/>}
   {section==='channels'&&<>
    <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
