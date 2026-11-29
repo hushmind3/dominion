@@ -13,6 +13,7 @@ const page=readFileSync(resolve(dir,'../src/pages/Connections.tsx'),'utf8')
 const extensions=readFileSync(resolve(dir,'../src/pages/Extensions.tsx'),'utf8')
 const pluginCatalog=readFileSync(resolve(dir,'../src/pages/extensions/PluginCatalog.tsx'),'utf8')
 const mcpSettings=readFileSync(resolve(dir,'../src/pages/extensions/McpPluginSettings.tsx'),'utf8')
+const mcpCollection=readFileSync(resolve(dir,'../../src/api/collections.rs'),'utf8')
 const nav=readFileSync(resolve(dir,'../src/components/WorkspaceNavigation.tsx'),'utf8')
 const ui=readFileSync(resolve(dir,'../src/components/ui/WorkspaceUI.tsx'),'utf8')
 const capabilities=readFileSync(resolve(dir,'../src/pages/Capabilities.tsx'),'utf8')
@@ -174,6 +175,14 @@ test('each installed MCP plugin is independently switchable from its plugin deta
  assert.match(mcpSettings,/post<Connection>\('\/api\/mcp'/)
  assert.match(mcpSettings,/del\('\/api\/mcp\/'\+encodeURIComponent/)
  assert.match(mcpSettings,/disabled=\{busy\|\|!record\.enabled\}/)
+})
+
+test('MCP settings use the backend apiKey credential contract and preserve stored extras on edit',()=>{
+ assert.match(mcpCollection,/\.get\("apiKey"\)/)
+ assert.match(mcpSettings,/post<Connection>\('\/api\/mcp',\{\.\.\.record,/)
+ assert.match(mcpSettings,/token\?\{apiKey:token\}/)
+ assert.doesNotMatch(mcpSettings,/token\?\{token\}/)
+ assert.match(mcpSettings,/record\.transport\|\|\(record\.packageName\?'stdio':'http'\)/)
 })
 
 test('local model connections expose the saved tool adapter rather than hiding compat mode',()=>{

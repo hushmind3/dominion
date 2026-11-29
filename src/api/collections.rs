@@ -310,6 +310,36 @@ fn edit_owner_memory(state:&AppState,id:&str,body:&Value)->Response{
 }
 
 #[cfg(test)]
+mod mcp_contract_tests{
+ use super::*;
+ fn state()->AppState{
+  let root=std::env::temp_dir().join(format!("dominion-mcp-contract-{}",uuid::Uuid::new_v4()));
+  let config=crate::config::Config{port:0,data_dir:root.clone(),web_dir:root.join("web"),workspace:root};
+  let store=crate::db::Store::open(&config.db_path()).unwrap();
+  let vault=crate::vault::Vault::open(&config.key_path());
+  AppState::new(config,store,vault)
+ }
+ #[tokio::test]
+ async fn mcp_credentials_are_private_and_survive_setting_edits(){
+  let state=state();
+  let uri=||OriginalUri("/api/mcp".parse().unwrap());
+  let created=save(State(state.clone()),uri(),Json(json!({"name":"Test MCP","transport":"http","url":"https://example.test/mcp","enabled":true,"apiKey":"secret-rotated","env":{"KEEP":"intact"}}))).await;
+  assert_eq!(created.status(),StatusCode::OK);
+  let row=state.store.all("mcp").pop().unwrap();
+  let id=row["id"].as_str().unwrap().to_string();
+  assert!(row.get("apiKey").is_none());
+  assert_eq!(state.read_secret(&format!("mcp:{id}")).as_deref(),Some("secret-rotated"));
+  let updated=save(State(state.clone()),uri(),Json(json!({"id":id,"name":"Test MCP","transport":"http","url":"https://example.test/mcp","enabled":false,"env":{"KEEP":"intact"}}))).await;
+  assert_eq!(updated.status(),StatusCode::OK);
+  let stored=state.store.get("mcp",&id).unwrap();
+  assert_eq!(stored["enabled"],false);
+  assert_eq!(stored["env"]["KEEP"],"intact");
+  assert!(stored.get("apiKey").is_none());
+  assert_eq!(state.read_secret(&format!("mcp:{id}")).as_deref(),Some("secret-rotated"));
+ }
+}
+
+#[cfg(test)]
 mod memory_edit_tests{
     use super::*;
     fn state()->AppState{

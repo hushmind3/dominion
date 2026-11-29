@@ -32,7 +32,7 @@ async function start() {
 }
 function fixture() {
  const db={
-  mcp:[{id:'mock-mcp',name:'Mock Test MCP',transport:'http',url:'https://example.invalid/mcp',enabled:true}],
+  mcp:[{id:'mock-mcp',name:'Mock Test MCP',transport:'http',url:'https://example.invalid/mcp',enabled:true,env:{KEEP:'intact'}}],mcpSecrets:{},
   providers:[{id:'mock-local',name:'Test Local',kind:'ollama',model:'qwen-test',baseUrl:'http://127.0.0.1:11434/v1',enabled:true,local:true,toolMode:'native',auth:'none'}],
   agents:[{id:'test-persona',name:'Test Persona',description:'Mock persona',systemPrompt:'Be clear.',providerId:'mock-local',model:'qwen-test',enabled:true}],
   sessions:[{id:'recent-chat',title:'Recent Test Chat',providerId:'mock-local',model:'qwen-test',createdAt:'2026-11-23T00:00:00Z'}],
@@ -53,7 +53,9 @@ function fixture() {
   if(p==='/api/mcp'&&method==='POST'){
    db.mcpWrites.push(body)
    const i=db.mcp.findIndex(row=>row.id===body.id)
-   const saved={...body,id:body.id||'mock-mcp-'+db.mcp.length}
+   const {apiKey,...persisted}=body
+    const saved={...persisted,id:body.id||'mock-mcp-'+db.mcp.length}
+    if(apiKey)db.mcpSecrets[saved.id]=apiKey
    if(i>=0)db.mcp[i]=saved;else db.mcp.push(saved)
    return ok(route,saved)
   }
@@ -127,7 +129,7 @@ function fixture() {
   if(p==='/api/memories')return ok(route,db.memories)
   if(p==='/api/mcp/runtime')return ok(route,{available:db.legacyMcp,legacy:true})
   if(p==='/api/mcp')return ok(route,db.mcp)
-  if(p==='/api/mcp/discover')return ok(route,db.mcp.filter(row=>row.enabled!==false).map(row=>({mcpId:row.id,name:'mcp__mock__search',description:'Mock plugin search'})))
+  if(p==='/api/mcp/discover')return ok(route,db.mcp.filter(row=>row.enabled!==false).map(row=>({mcpId:row.id,server:row.name,name:'mcp__mock__search',description:'Mock plugin search'})))
   if(p==='/api/mcp/presets')return ok(route,[])
   if(p==='/api/mcp/catalog')return ok(route,[{name:'Parallel MCP 2.0',description:'2026 web search and fetching',url:'https://mcp.parallel.ai/mcp'}])
   if(p==='/api/plugins/managed')return ok(route,{available:true,items:db.plugins})
