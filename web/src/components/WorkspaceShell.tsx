@@ -58,7 +58,7 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onN
   {open&&<Button variant="bare" type="button" className="fixed inset-0 z-40 bg-slate-900/40 min-[520px]:hidden"
    aria-label={t('shell.menuClose')} onClick={onClose}/>}
   <aside aria-label={t('shell.mainNav')} className={'fixed inset-y-0 left-0 z-50 flex w-[216px] flex-col border-r border-[#E0D8CC] bg-[#EFEAE1] transition-transform duration-200 '+(collapsed?'min-[520px]:-translate-x-full ':'')+(open?'max-[519px]:translate-x-0':'max-[519px]:-translate-x-full')}>
-   <div className="flex h-16 shrink-0 items-center gap-3 px-5"><span className="grid size-8 place-items-center rounded-xl bg-[#C96442] font-bold text-white">D</span><strong>DOMINION</strong></div>
+   <div className="flex h-16 shrink-0 items-center gap-3 px-5"><span className="grid size-8 place-items-center rounded-xl bg-brand font-bold text-white">D</span><strong>DOMINION</strong></div>
    <Button variant="primary" type="button" onClick={onNewChat}><Plus size={17}/>{t('shell.newChat')}</Button>
    <nav className="min-h-0 flex-1 overflow-y-auto p-2">{all.map(renderItem)}</nav>
    <OwnerProfileEditor/>
@@ -68,13 +68,13 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onN
 export function SettingsHeader({page,online,build,onClose,onToggleNav}:{page:PageId;online:boolean;build?:{branch:string;commit:string}|null;onClose:()=>void;onToggleNav?:()=>void}){
  useLocale()
  const selected=items.find(x=>x.id===page)
- return <header className="workspace-responsive-header flex h-13 shrink-0 items-center gap-3 border-b border-[#E7E0D5] bg-[#FFFDF9] px-4">
+ return <header className="workspace-responsive-header flex h-13 shrink-0 items-center gap-3 border-b border-divider bg-surface px-4">
   <Button variant="ghost" size="icon" type="button" className="workspace-responsive-mobile-toggle"
    aria-label={t('shell.showMenu')} aria-controls="workspace-settings-sidebar"
    onClick={onToggleNav}><Menu size={19}/></Button>
-  <Settings size={17} className="text-[#8A8176]"/><h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-[#24211D]">{selected?t(selected.label):t('nav.settings')}</h1>
+  <Settings size={17} className="text-ink-soft"/><h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{selected?t(selected.label):t('nav.settings')}</h1>
   <span className={'hidden items-center gap-1.5 text-[11px] sm:inline-flex '+(online?'text-emerald-700':'text-rose-600')}><i className={'size-1.5 rounded-full '+(online?'bg-emerald-500':'bg-rose-500')}/>{online?t('shell.connected'):t('shell.disconnected')}</span>
-  {build?.branch&&build.branch!=='unknown'&&<span className="hidden max-w-[185px] truncate rounded-md border border-[#E7E0D5] bg-[#F7F3EC] px-2 py-1 text-[10px] font-mono text-[#8A8176] lg:block" title={build.branch+' · '+build.commit}>{build.branch.replace(/^dominion-/,'')} · {build.commit.slice(0,7)}</span>}
+  {build?.branch&&build.branch!=='unknown'&&<span className="hidden max-w-[185px] truncate rounded-md border border-divider bg-[#F7F3EC] px-2 py-1 text-[10px] font-mono text-ink-soft lg:block" title={build.branch+' · '+build.commit}>{build.branch.replace(/^dominion-/,'')} · {build.commit.slice(0,7)}</span>}
   <Button variant="ghost" size="icon" aria-label={t('rooms.close')} onClick={onClose}><X size={18}/></Button>
  </header>
 }
