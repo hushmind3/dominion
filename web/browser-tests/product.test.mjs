@@ -458,6 +458,15 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   await page.getByRole('button',{name:'새 작업',exact:true}).click()
   await page.getByLabel('무엇을 해드릴까요?',{exact:true}).waitFor({state:'visible'})
   await page.getByRole('button',{name:'닫기',exact:true}).click()
+  // On a phone, discover subpages without needing a hardware keyboard.
+  await page.setViewportSize({width:390,height:844})
+  await page.evaluate(()=>{location.hash='#/home'})
+  await page.locator('.workspace-mobile-search').getByRole('button',{name:'기능 찾기'}).click()
+  const featureDialog=page.getByRole('dialog',{name:'기능 찾기'})
+  await featureDialog.getByRole('combobox',{name:'기능 검색'}).fill('스킬')
+  await featureDialog.getByRole('option').filter({hasText:'스킬'}).first().click()
+  await page.locator('.workspace-settings-content[data-page="extensions"]').waitFor({state:'visible'})
+  assert.equal(await page.locator('.workspace-settings-content[data-page="extensions"] [role="tab"][data-extension-tab="skills"]').getAttribute('aria-selected'),'true')
   // Distinct 320px/390px phone viewports should not force the settings canvas sideways.
   for(const width of [390,320]){
    await page.setViewportSize({width,height:844})
