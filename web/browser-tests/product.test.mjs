@@ -214,7 +214,11 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   const roomProvider=roomEditor.getByRole('combobox',{name:'방 모델 직접 선택'})
   await until(async()=>Boolean(await roomProvider.inputValue()))
   await roomProvider.selectOption(p.id)
-  await roomEditor.getByText('fixture-alt',{exact:true}).first().waitFor({state:'visible'})
+  await roomEditor.locator('.room-model-list .room-model-option').filter({hasText:'fixture-alt'}).waitFor({state:'attached'})
+  // A loaded model catalog must stay reachable in the expanded settings.
+  const advancedDetails=roomEditor.locator('details.room-advanced-settings')
+  if(!(await advancedDetails.evaluate(element=>element.open)))await advancedDetails.locator('summary').click()
+  await roomEditor.locator('.room-model-list .room-model-option').filter({hasText:'fixture-alt'}).waitFor({state:'visible'})
   await page.keyboard.press('Escape')
   await roomEditor.waitFor({state:'detached'})
   await page.keyboard.press('Control+,')
