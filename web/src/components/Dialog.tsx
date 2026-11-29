@@ -35,6 +35,15 @@ export function DialogBackdrop({children,onDismiss,...props}:HTMLAttributes<HTML
    else if(!event.shiftKey&&current===last){event.preventDefault();first.focus()}
   }
   document.addEventListener('keydown', onKeyDown)
+  // Initial focus belongs to the new modal. Preserve React's autoFocus when
+  // it has already selected a field, and restore the previous focus on close.
+  const dialog = container.current?.querySelector<HTMLElement>('[role="dialog"]')
+  if (dialog && !dialog.contains(document.activeElement)) {
+   const candidate = Array.from(dialog.querySelectorAll<HTMLElement>(
+    'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+   )).find(element=>element.getClientRects().length>0&&element.getAttribute('aria-hidden')!=='true')
+   ;(candidate||dialog).focus({preventScroll: true})
+  }
   return () => {
    document.removeEventListener('keydown', onKeyDown)
    const top = dialogs.at(-1) === id
@@ -49,7 +58,7 @@ export function DialogBackdrop({children,onDismiss,...props}:HTMLAttributes<HTML
 export function DialogPanel({children,size='default',className='',...props}:HTMLAttributes<HTMLDivElement>&{
  children:ReactNode;size?:'default'|'wide'
 }){
- return <div role="dialog" aria-modal="true" aria-label={props['aria-label']||t('common.settingsWindow')} {...props}
+ return <div role="dialog" aria-modal="true" aria-label={props['aria-label']||t('common.settingsWindow')} tabIndex={-1} {...props}
   className={['relative max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-2xl border border-[#E7E0D5] bg-white shadow-2xl',
    size==='wide'?'max-w-3xl':'max-w-xl',className].join(' ')}>{children}</div>
 }
