@@ -13,7 +13,9 @@ const timeline=source('src/components/RunEventTimeline.tsx')
 const sdk=source('src/components/NativeAgentPanel.tsx')
 const usage=source('src/components/ExecutionInsights.tsx')
 const operations=source('src/pages/Operations.tsx')
-const rooms=source('src/pages/Rooms.tsx')
+const roomsBase=source('src/pages/Rooms.tsx')
+const roomsParts=[source('src/pages/rooms/RoomSettings.tsx'),source('src/pages/rooms/RoomModelPicker.tsx'),source('src/pages/rooms/RoomConversation.tsx'),source('src/pages/rooms/RoomActivity.tsx')]
+const rooms=roomsBase+'\n'+roomsParts.join('\n')
 
 test('chat execution detail shows persisted tool failures instead of losing failed SSE tool events',()=>{
  assert.match(usage,/\+encodeURIComponent\(executionId\)\+'\/operations'/)

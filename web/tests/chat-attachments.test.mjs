@@ -6,7 +6,9 @@ import {resolve,dirname} from 'node:path'
 
 const dir=dirname(fileURLToPath(import.meta.url))
 const chat=readFileSync(resolve(dir,'../src/pages/Chat.tsx'),'utf8')
-const rooms=readFileSync(resolve(dir,'../src/pages/Rooms.tsx'),'utf8')
+const roomsBase=readFileSync(resolve(dir,'../src/pages/Rooms.tsx'),'utf8')
+const roomsParts=[readFileSync(resolve(dir,'../src/pages/rooms/RoomSettings.tsx'),'utf8'),readFileSync(resolve(dir,'../src/pages/rooms/RoomModelPicker.tsx'),'utf8'),readFileSync(resolve(dir,'../src/pages/rooms/RoomConversation.tsx'),'utf8'),readFileSync(resolve(dir,'../src/pages/rooms/RoomActivity.tsx'),'utf8')]
+const rooms=roomsBase+'\n'+roomsParts.join('\n')
 const dialog=readFileSync(resolve(dir,'../src/features/models/ConnectionTools.tsx'),'utf8')
 const modelHub=readFileSync(resolve(dir,'../src/features/models/useModelHub.ts'),'utf8')
 const api=readFileSync(resolve(dir,'../src/api/attachments.ts'),'utf8')

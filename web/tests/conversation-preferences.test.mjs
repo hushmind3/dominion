@@ -9,7 +9,9 @@ import {
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const chat=readFileSync(root+'src/pages/Chat.tsx','utf8')
-const rooms=readFileSync(root+'src/pages/Rooms.tsx','utf8')
+const roomsBase=readFileSync(root+'src/pages/Rooms.tsx','utf8')
+const roomsParts=[readFileSync(root+'src/pages/rooms/RoomSettings.tsx','utf8'),readFileSync(root+'src/pages/rooms/RoomModelPicker.tsx','utf8'),readFileSync(root+'src/pages/rooms/RoomConversation.tsx','utf8'),readFileSync(root+'src/pages/rooms/RoomActivity.tsx','utf8')]
+const rooms=roomsBase+'\n'+roomsParts.join('\n')
 const shared=readFileSync(root+'src/components/ConversationSettings.tsx','utf8')
 const hook=readFileSync(root+'src/hooks/usePersistentConversationPreference.ts','utf8')
 const recovery=readFileSync(root+'src/components/PageLoadBoundary.tsx','utf8')
