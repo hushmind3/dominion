@@ -251,7 +251,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
   {view==='accounts'?<ConnectedAccounts/>:
    (view==='mcp'||view==='registry'||view==='plugins'||view==='skills')?
     <Suspense fallback={<p className="p-5 text-sm text-muted">{tr('확장 관리 화면 여는 중…','Loading extensions…')}</p>}>
-     <McpExtensions section={view==='mcp'?'installed':view==='registry'?'market':view} embedded
+     <McpExtensions key={view} section={view==='mcp'?'installed':view==='registry'?'market':view} embedded
       onMcpRegistered={()=>choose('mcp')}/>
     </Suspense>:<>
    <div className="mb-6 flex flex-wrap items-center gap-3 [&>label]:max-w-xl"><SearchField value={query} onChange={setQuery} label={tr('서비스 연결 검색','Search connections')} placeholder={tr('서비스 이름으로 찾기','Search by service name')}/>

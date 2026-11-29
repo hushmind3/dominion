@@ -566,3 +566,13 @@ test('plugin overview keeps locally connected tools visible when remote categori
  assert.match(catalog,/id:'installed',label:en\?'Installed and connected':'설치·연결됨'/)
  assert.match(catalog,/catalog\.items\.filter\(item=>item\.installed\)\.slice\(0,8\)/)
 })
+
+test('MCP-only marketplace uses a kind predicate rather than a missing category and resets on route change',()=>{
+ const catalog=source('src/pages/extensions/PluginCatalog.tsx')
+ const connections=source('src/pages/Connections.tsx')
+ const directory=source('src/pages/extensions/catalog/usePluginDirectory.ts')
+ assert.match(catalog,/\[filter,setFilter\]=useState\(initialCategory\)/)
+ assert.doesNotMatch(catalog,/useState\(kind\|\|initialCategory\)/)
+ assert.match(connections,/<McpExtensions key=\{view\} section=/)
+ assert.match(directory,/!kind\|\|kind!=='mcp'\|\|Boolean\(item\.connection\)/)
+})

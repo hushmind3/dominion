@@ -26,7 +26,7 @@ type Detail={readme?:string|null;version?:{pluginManifestSummary?:{bundledSkills
 type Surface=string|{name?:string;id?:string;description?:string}
 export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,embedded=false,kind,onMcpRegistered}:{initialCategory?:string;initialInstalledOnly?:boolean;embedded?:boolean;kind?:string;onMcpRegistered?:()=>void}={}){
  const en=useLocale()==='en'
- const [query,setQuery]=useState(''),[search,setSearch]=useState(''),[filter,setFilter]=useState(kind||initialCategory),[installedOnly,setInstalledOnly]=useState(initialInstalledOnly),[selected,setSelected]=useState<Plugin>(),[progress,setProgress]=useState<string>(),[administration,setAdministration]=useState(false),[mcpError,setMcpError]=useState('')
+ const [query,setQuery]=useState(''),[search,setSearch]=useState(''),[filter,setFilter]=useState(initialCategory),[installedOnly,setInstalledOnly]=useState(initialInstalledOnly),[selected,setSelected]=useState<Plugin>(),[progress,setProgress]=useState<string>(),[administration,setAdministration]=useState(false),[mcpError,setMcpError]=useState('')
  useEffect(()=>{const timer=setTimeout(()=>setSearch(query.trim()),300);return()=>clearTimeout(timer)},[query])
  const catalog=usePluginDirectory(filter,search,installedOnly,kind),operations=usePluginInstall(()=>void catalog.reload())
  const current=selected&&(catalog.items.find(item=>item.name===selected.name)||selected)
