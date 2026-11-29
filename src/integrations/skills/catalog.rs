@@ -251,47 +251,85 @@ fn copy_dir(from: &Path, to: &Path, depth: usize, budget: &mut CopyBudget) -> st
     Ok(())
 }
 
-fn install(state: &AppState, source_dir: &Path) -> Result<Value, String> {
+// Different repositories may expose identically named Claude Code skills.
+// Installation must never silently overwrite a different origin's files.
+static SKILL_IMPORT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+fn install(state: &AppState, source_dir: &Path, identity: &str) -> Result<Value, String> {
+    use sha2::{Digest, Sha256};
+    let _guard = SKILL_IMPORT_LOCK.lock().map_err(|_| "skill import lock unavailable")?;
     let skill_file = source_dir.join("SKILL.md");
     let text = read_skill_prefix(&skill_file)
         .ok_or_else(|| "SKILL.md를 읽을 수 없습니다.".to_string())?;
     let (mut name, description) = frontmatter(&text);
     if name.is_empty() {
-        name = source_dir
-            .file_name()
-            .map(|value| value.to_string_lossy().to_string())
+        name = source_dir.file_name().map(|v|v.to_string_lossy().to_string())
             .unwrap_or_else(|| "Skill".into());
     }
-    let slug: String = name
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
-                ch
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    let target = state.config.data_dir.join("skills").join(&slug);
-    copy_dir(source_dir, &target, 0, &mut CopyBudget::default())
-        .map_err(|error| format!("스킬 복사 실패: {error}"))?;
-
-    let record = state.store.put(
-        "skill",
-        &json!({
-            "name": name,
-            "description": description,
-            "instructions": text,
-            "enabled": false,
-            "status": "draft",
-            "source": "catalog",
-            "path": target.to_string_lossy(),
-        }),
-    );
-    if let Some(record) = &record {
-        state.bus.record("skill", record);
+    let mut slug:String=name.chars().take(64).map(|ch|
+        if ch.is_ascii_alphanumeric() || matches!(ch,'-'|'_') {ch}else{'-'}
+    ).collect();
+    if !slug.chars().any(|ch|ch.is_ascii_alphanumeric()){slug="skill".into();}
+    let fingerprint=format!("{:x}",Sha256::digest(identity.as_bytes()));
+    let root=state.config.data_dir.join("skills");
+    let primary=root.join(&slug);
+    let suffixed=root.join(format!("{slug}-{}",&fingerprint[..12]));
+    let rows=state.store.all("skill");
+    let previous=rows.iter().find(|row|row["importFingerprint"]==fingerprint);
+    let canonical=source_dir.canonicalize().map_err(|error|format!("invalid skill source: {error}"))?;
+    let same_source=primary.canonicalize().ok().as_ref()==Some(&canonical);
+    let primary_claimed=rows.iter().any(|row|
+        row["path"].as_str()==primary.to_str()
+        &&row["importFingerprint"]==fingerprint);
+    let target=if !primary.exists()||same_source||primary_claimed{primary}else{suffixed};
+    // A pre-existing user folder or another import cannot be taken over,
+    // even if the desired collision suffix happens to already exist.
+    let claimed=rows.iter().any(|row|
+        row["path"].as_str()==target.to_str()
+        &&row["importFingerprint"]==fingerprint);
+    let same_target=target.canonicalize().ok().as_ref()==Some(&canonical);
+    if target.exists()&&!same_target&&!claimed{
+        return Err("A different skill already owns the import destination".into());
     }
-    record.ok_or_else(|| "스킬을 저장할 수 없습니다.".into())
+    std::fs::create_dir_all(&root).map_err(|e|e.to_string())?;
+    // Copy into a sibling first. An invalid or oversized asset tree cannot
+    // leave the installed skill half-updated.
+    let mut backup=None;
+    if !same_target{
+        let stage=root.join(format!(".skill-stage-{}",uuid::Uuid::new_v4()));
+        if let Err(error)=copy_dir(source_dir,&stage,0,&mut CopyBudget::default()){
+            let _=std::fs::remove_dir_all(&stage);
+            return Err(format!("스킬 복사 실패: {error}"));
+        }
+        if target.exists(){
+            let old=root.join(format!(".skill-backup-{}",uuid::Uuid::new_v4()));
+            if let Err(error)=std::fs::rename(&target,&old){
+                let _=std::fs::remove_dir_all(&stage);
+                return Err(format!("스킬 업데이트 실패: {error}"));
+            }
+            backup=Some(old);
+        }
+        if let Err(error)=std::fs::rename(&stage,&target){
+            if let Some(old)=&backup{let _=std::fs::rename(old,&target);}
+            let _=std::fs::remove_dir_all(&stage);
+            return Err(format!("스킬 설치 실패: {error}"));
+        }
+    }
+    let mut payload=json!({
+        "name":name,"description":description,"instructions":text,
+        "enabled":false,"status":"draft","source":"catalog",
+        "path":target.to_string_lossy(),"importFingerprint":fingerprint,
+    });
+    if let Some(previous)=previous {
+        payload["id"]=previous["id"].clone();
+    }
+    let saved=state.store.put("skill",&payload);
+    if saved.is_none()&&!same_target{
+        let _=std::fs::remove_dir_all(&target);
+        if let Some(old)=&backup{let _=std::fs::rename(old,&target);}
+    }
+    if saved.is_some(){if let Some(old)=backup{let _=std::fs::remove_dir_all(old);}}
+    if let Some(record)=&saved{state.bus.record("skill",record);}
+    saved.ok_or_else(||"스킬을 저장할 수 없습니다.".into())
 }
 
 pub fn import(state: &AppState, id: &str) -> Result<Value, String> {
@@ -309,7 +347,7 @@ pub fn import(state: &AppState, id: &str) -> Result<Value, String> {
         .get("dir")
         .and_then(|value| value.as_str())
         .ok_or("스킬 경로가 없습니다.")?;
-    install(state, Path::new(dir))
+    install(state, Path::new(dir), &format!("catalog:{id}"))
 }
 
 struct CloneTemp(PathBuf);
@@ -342,22 +380,27 @@ pub async fn import_repo(state: &AppState, repo: &str) -> Result<Value, String> 
     walk(&temp, 0, &mut budget, &mut found);
     let mut added = 0;
     let mut names = Vec::new();
+    let mut failures = Vec::new();
     for file in found {
         if let Some(dir) = file.parent() {
-            if install(state, dir).is_ok() {
-                added += 1;
-                names.push(
-                    dir.file_name()
-                        .map(|value| value.to_string_lossy().to_string())
-                        .unwrap_or_default(),
-                );
+            let relative=dir.strip_prefix(&temp).unwrap_or(dir);
+            // The temporary clone directory changes for every import.
+            // A repository and its relative skill path remain stable.
+            let identity=format!("git:{repo}#{}",relative.to_string_lossy());
+            match install(state, dir, &identity) {
+                Ok(_) => {
+                    added += 1;
+                    names.push(dir.file_name().map(|v|v.to_string_lossy().to_string())
+                        .unwrap_or_default());
+                }
+                Err(error)=>failures.push(json!({"skill":relative.to_string_lossy(),"error":error})),
             }
         }
     }
     if added == 0 {
-        return Err("저장소에서 SKILL.md를 찾지 못했습니다.".into());
+        return Err(format!("저장소의 스킬을 설치하지 못했습니다: {}",failures.first().map(|v|v["error"].as_str().unwrap_or("SKILL.md 없음")).unwrap_or("SKILL.md 없음")));
     }
-    Ok(json!({ "repo": repo, "added": added, "skills": names }))
+    Ok(json!({ "repo": repo, "added": added, "skills": names,"failures":failures }))
 }
 
 #[cfg(test)]
@@ -437,6 +480,33 @@ mod tests {
         assert_eq!(installed["enabled"],false);
         assert_eq!(installed["status"],"draft");
         assert_eq!(installed["instructions"].as_str().unwrap().contains("Check regressions."),true);
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn same_named_skills_import_without_overwriting_and_repeat_is_idempotent() {
+        let (state, dir)=temp_state();
+        let one=dir.join(".claude/skills/alpha");
+        let two=dir.join(".claude/skills/beta");
+        for (source,text) in [(&one,"alpha original"),(&two,"beta distinct")] {
+            std::fs::create_dir_all(source).unwrap();
+            std::fs::write(source.join("SKILL.md"),
+                format!("---\nname: Same Name\ndescription: {text}\n---\n{text}")).unwrap();
+        }
+        let rows=catalog(&state)["items"].as_array().unwrap().clone();
+        let first=rows.iter().find(|v|v["description"]=="alpha original").unwrap();
+        let second=rows.iter().find(|v|v["description"]=="beta distinct").unwrap();
+        let a=import(&state,first["id"].as_str().unwrap()).unwrap();
+        let b=import(&state,second["id"].as_str().unwrap()).unwrap();
+        let first_path=std::path::Path::new(a["path"].as_str().unwrap()).to_path_buf();
+        let second_path=std::path::Path::new(b["path"].as_str().unwrap()).to_path_buf();
+        assert_ne!(first_path,second_path);
+        assert!(std::fs::read_to_string(first_path.join("SKILL.md")).unwrap().contains("alpha original"));
+        assert!(std::fs::read_to_string(second_path.join("SKILL.md")).unwrap().contains("beta distinct"));
+        let again=import(&state,second["id"].as_str().unwrap()).unwrap();
+        assert_eq!(again["id"],b["id"]);
+        assert_eq!(state.store.all("skill").len(),2);
+        assert_eq!(again["enabled"],false);
         let _=std::fs::remove_dir_all(dir);
     }
 
