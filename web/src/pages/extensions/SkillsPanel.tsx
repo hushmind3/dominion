@@ -39,7 +39,7 @@ export function SkillsPanel(p:Props){
     <Subheading
       title={t('sp.templates')}
       extra={
-        <span className="text-[11px] text-muted-medium">
+        <span className="text-[11px] text-muted">
           {t('sp.count', { count: filteredSkills.length })}
         </span>
       }
@@ -57,7 +57,7 @@ export function SkillsPanel(p:Props){
       ))}
     </div>
     <div className="mb-5 flex items-center gap-2 rounded-xl border border-divider bg-surface px-3 py-2">
-      <Search size={17} className="text-muted-faint" />
+      <Search size={17} className="text-muted" />
       <TextInput
         aria-label={t('sp.searchPlaceholder')}
         className="!border-0 !bg-transparent focus:!ring-0"

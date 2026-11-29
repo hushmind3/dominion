@@ -422,7 +422,7 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
        <Button variant="ghost" className="group-settings-trigger !min-h-9 !gap-2 !rounded-lg !border-0 !px-2.5 !text-[12px] !font-semibold text-muted-strong" title={t('rooms.groupSettings')} aria-label={t('rooms.groupSettings')} aria-expanded={inspector} onClick={()=>{setInspector(value=>!value);setRecipientsOpen(false);setPermissionOpen(false);setShowSettings(false)}}><Settings2 size={16}/><span className="hidden sm:inline">{t('rooms.groupSettings')}</span></Button>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-2">
-       <span className="hidden text-[10px] text-muted-faint sm:inline">{t('chat.enterHint')}</span>
+       <span className="hidden text-[10px] text-muted sm:inline">{t('chat.enterHint')}</span>
        {running&&<Button size="sm" variant="ghost" disabled={stopping} onClick={()=>void stop()}><Square size={12} fill="currentColor"/>{stopping?t('rooms.stopping'):t('rooms.stop')}</Button>}
        <Button type="submit" className="conversation-composer-send" aria-label={t('rooms.sendAria')} disabled={sending||uploading||(!input.trim()&&!pendingImages.length)||!current.agentIds.length}>{sending?<LoaderCircle size={18} className="animate-spin"/>:<ArrowUp size={19}/>}</Button>
       </div>
