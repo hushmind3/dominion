@@ -56,7 +56,10 @@ fn key(workspace:&Path,name:&str,args:&Value)->Option<String>{
                     return if root.starts_with(&canonical){
                         Some(format!("workspace:{prefix}"))
                     }else{
-                        Some(format!("external:{}",root.to_string_lossy()))
+                        // An absolute file_write can address a different
+                        // workspace via a symlink. Reuse its writer namespace
+                        // rather than inventing a disjoint "external" lock.
+                        Some(format!("workspace:{}",root.to_string_lossy()))
                     };
                 }
                 let Some(next)=ancestor.parent() else{
@@ -255,7 +258,7 @@ mod tests{
         std::fs::create_dir_all(&external).unwrap();
         let foreign=json!({"path":external.join("different.txt").to_string_lossy()});
         assert_ne!(key(&root,"file_write",&foreign),key(&root,"workspace_write",&Value::Null));
-        assert!(key(&root,"file_write",&foreign).unwrap().starts_with("external:"));
+        assert!(key(&root,"file_write",&foreign).unwrap().starts_with("workspace:"));
         let _=std::fs::remove_dir_all(root);
         let _=std::fs::remove_dir_all(external);
     }
