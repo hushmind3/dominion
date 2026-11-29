@@ -2,7 +2,7 @@
 // buttons keep working after the version number inside file names changes.
 // Without JavaScript every button already points at the /releases/latest page.
 (function () {
-  var REPO = "hushmind3/dominion-rust";
+  var REPO = "hushmind3/dominion";
   var API = "https://api.github.com/repos/" + REPO + "/releases/latest";
 
   function pick(assets, rules) {
