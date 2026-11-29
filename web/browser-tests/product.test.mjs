@@ -440,13 +440,13 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   await page.evaluate(()=>{location.hash='#/home'})
   const primaryNavigation=[['내 공간','home'],['작업','tasks'],['프롬프트','prompts'],['AI 연결','models'],['플러그인','extensions'],['기억과 답변','memory'],['설정','settings']]
   for(const [label,id] of primaryNavigation){
-   await page.locator('.workspace-sidebar .workspace-nav-item').getByRole('button',{name:label,exact:true}).click()
+   await page.locator('.workspace-sidebar').getByRole('button',{name:label,exact:true}).click()
    await page.locator('.workspace-settings-content[data-page="'+id+'"]').waitFor({state:'visible'})
   }
   const moreNavigation=page.locator('.workspace-nav-more')
   if(await moreNavigation.getAttribute('aria-expanded')==='false')await moreNavigation.click()
   for(const [label,id] of [['작업 도우미','agents'],['작업 내역','activity']]){
-   await page.locator('.workspace-sidebar .workspace-nav-item').getByRole('button',{name:label,exact:true}).click()
+   await page.locator('.workspace-sidebar').getByRole('button',{name:label,exact:true}).click()
    await page.locator('.workspace-settings-content[data-page="'+id+'"]').waitFor({state:'visible'})
   }
   // Distinct 320px/390px phone viewports should not force the settings canvas sideways.
