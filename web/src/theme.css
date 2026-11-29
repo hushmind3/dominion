@@ -109,7 +109,7 @@
 .conversation-composer-wrap>.conversation-composer{width:100%;max-width:860px;margin:0 auto}
 .conversation-composer:focus-within{border-color:#C96442;box-shadow:0 0 0 4px #C964421A,0 8px 30px #24211D14}
 .conversation-composer-input{display:block;width:100%;min-height:48px!important;max-height:180px;resize:none!important;border:0!important;border-radius:16px!important;background:#FFFDF9!important;padding:12px 20px 0!important;font-size:15px!important;line-height:28px!important;box-shadow:none!important;outline:none!important;color:#3A342D}
-.conversation-composer-input::placeholder{color:#A79C8E}
+.conversation-composer-input::placeholder{color:#746B5F}
 .conversation-composer-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px 8px}
 .conversation-composer-options{display:flex;align-items:center;min-width:0;gap:4px}
 .conversation-composer-options svg{flex-shrink:0}
