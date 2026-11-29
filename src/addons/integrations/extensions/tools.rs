@@ -16,10 +16,11 @@ pub fn native(
 pub async fn external(
     state:&AppState,session_id:&str,agent_id:Option<&str>
 )->Vec<Value>{
-    if !enabled(state,session_id,agent_id,Extension::Mcp){
-        return Vec::new();
-    }
-    mcp::definitions(state).await
+    let mut definitions=if enabled(state,session_id,agent_id,Extension::Packages){
+        crate::extension_manager::definitions(state)
+    }else{Vec::new()};
+    if enabled(state,session_id,agent_id,Extension::Mcp){definitions.extend(mcp::definitions(state).await);}
+    definitions
 }
 
 pub async fn catalog(
@@ -39,6 +40,13 @@ pub async fn invoke_mcp(
         return Err("이 세션에서 MCP 부가기능이 비활성화되어 있습니다.".into());
     }
     mcp::call(state,name,arguments).await
+}
+pub async fn invoke_package(
+    state:&AppState,session_id:&str,agent_id:Option<&str>,name:&str,arguments:&Value,
+)->Result<Value,String>{
+    if !name.starts_with(dominion_extensions::package_protocol::PREFIX){return Err("확장 패키지 실행 경로가 아닙니다.".into());}
+    if !enabled(state,session_id,agent_id,Extension::Packages){return Err("이 세션에서 확장 패키지가 비활성화되어 있습니다.".into());}
+    crate::extension_manager::execute(state,name,arguments).await
 }
 pub fn mcp_requires_approval(state:&AppState,name:&str)->bool{
     mcp::requires_approval(state,name)

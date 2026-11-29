@@ -87,6 +87,9 @@ pub fn resource_key(tool: &str, arguments: &Value) -> Option<String> {
                 .map(normalize_path)
                 .unwrap_or_else(|| "default".into())
         )),
+        tool if tool.starts_with(dominion_extensions::package_protocol::PREFIX) => {
+            tool.split("__").nth(1).map(|id|format!("extension:{id}"))
+        }
         tool if tool.starts_with("mcp__") => {
             let target = ["key", "id", "path", "resource"]
                 .iter()
@@ -123,6 +126,7 @@ fn mcp_observation_action(tool: &str) -> bool {
 /// world. An unrecognized MCP method is considered effectful until its action
 /// contract establishes that it only observes.
 pub fn is_effectful(tool: &str, arguments: &Value) -> bool {
+    if tool.starts_with(dominion_extensions::package_protocol::PREFIX) {return true;}
     if matches!(tool, "shell_exec" | "terminal_exec" | "task_integrate") {
         return true;
     }
@@ -147,6 +151,7 @@ pub fn is_effectful(tool: &str, arguments: &Value) -> bool {
 }
 
 fn is_read(tool: &str, arguments: &Value) -> bool {
+    if tool.starts_with(dominion_extensions::package_protocol::PREFIX) {return false;}
     if tool == "http_fetch" {
         return true;
     }
@@ -186,6 +191,7 @@ fn gated(tool: &str, arguments: &Value) -> bool {
     is_effectful(tool, arguments)
         && (tool == "task_integrate" || tool == "github_api"
             || matches!(tool,"github_file_update"|"github_file_replace")
+            || tool.starts_with(dominion_extensions::package_protocol::PREFIX)
             || tool.starts_with("mcp__")
             || tool.contains("http_request"))
 }
@@ -264,7 +270,11 @@ pub fn unresolved(effect: &Value, operations: &[Value]) -> Option<Value> {
         return None;
     }
     operations.iter().rev().find_map(|operation| {
-        if operation["effectId"].as_str() != Some(effect_id) {
+        let package_resource=effect["tool"].as_str().is_some_and(|tool|
+            tool.starts_with(dominion_extensions::package_protocol::PREFIX))
+            && effect["resourceKey"].is_string()
+            && operation["resourceKey"]==effect["resourceKey"];
+        if operation["effectId"].as_str() != Some(effect_id) && !package_resource {
             return None;
         }
         let state = operation["effectState"].as_str().unwrap_or("");

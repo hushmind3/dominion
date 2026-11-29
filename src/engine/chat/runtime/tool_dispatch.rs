@@ -563,6 +563,9 @@ pub(super) async fn dispatch_tool_call(
         } else if call.name.starts_with("mcp__") {
             crate::engine::extensions::tools::invoke_mcp(
                 state,session_id,request.agent_id.as_deref(),&call.name,&arguments).await
+        } else if call.name.starts_with(dominion_extensions::package_protocol::PREFIX) {
+            crate::engine::extensions::tools::invoke_package(
+                state,session_id,request.agent_id.as_deref(),&call.name,&arguments).await
         } else {
             tools::execute(&context, &call.name, &arguments, execution_id).await
         };

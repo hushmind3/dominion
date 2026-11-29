@@ -22,17 +22,20 @@ pub enum Extension {
     Channels,
     Strategies,
     Connectors,
+    Packages,
 }
 impl Extension {
-    pub const ALL: [Self;6]=[Self::Mcp,Self::Memory,Self::Skills,Self::Channels,Self::Strategies,Self::Connectors];
+    pub const ALL: [Self;7]=[Self::Mcp,Self::Memory,Self::Skills,Self::Channels,Self::Strategies,Self::Connectors,Self::Packages];
     pub const fn key(self)->&'static str {
         match self {
             Self::Mcp=>"mcp", Self::Memory=>"memory",
             Self::Skills=>"skills",Self::Channels=>"channels",Self::Strategies=>"strategies",Self::Connectors=>"connectors",
+            Self::Packages=>"packages",
         }
     }
     pub fn from_tool(name:&str)->Option<Self>{
         if name.starts_with("mcp__"){return Some(Self::Mcp)}
+        if name.starts_with(dominion_extensions::package_protocol::PREFIX){return Some(Self::Packages)}
         match name {
             "memory_search"|"memory_store"=>Some(Self::Memory),
             "skill_view"|"skill_propose"=>Some(Self::Skills),

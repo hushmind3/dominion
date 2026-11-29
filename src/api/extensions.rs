@@ -70,6 +70,13 @@ pub async fn list_tools(State(state): State<AppState>) -> Json<Value> {
         }));
     }
     }
+    if engine::extensions::globally_enabled(&state,engine::extensions::Extension::Packages) {
+        for definition in crate::extension_manager::definitions(&state) {
+            let function=&definition["function"];
+            items.push(json!({"name":function["name"],"description":function["description"],
+                "parameters":function["parameters"],"approval":true,"source":"extension_package"}));
+        }
+    }
     Json(json!(items))
 }
 

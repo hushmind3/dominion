@@ -39,7 +39,7 @@ pub(super) fn router() -> Router<AppState> {
         .route("/api/rooms/:id/events", get(rooms::events))
         .route("/api/rooms/:id/state", get(rooms::state))
         .route("/api/rooms/:id/knowledge", get(rooms::knowledge))
-        .route("/api/rooms/:id/system-prompt", get(rooms::system_prompt))
+        .route("/api/rooms/:id/system-prompt", get(rooms::system_prompt).post(rooms::save_system_prompt))
         .route("/api/rooms/:id/knowledge/learn", post(rooms::learn))
         .route("/api/rooms/:id/run", post(rooms::run))
         .route("/api/rooms/:id/team-launches", post(rooms::team_launch))

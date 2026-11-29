@@ -7,3 +7,8 @@ description = "Transport-independent external SDK extension manifest and lifecyc
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+reqwest = { version = "0.12", features = ["rustls-tls", "stream"], default-features = false }
+tokio = { version = "1", features = ["fs", "process", "io-util", "time", "macros", "rt"] }
+uuid = { version = "1", features = ["v4"] }

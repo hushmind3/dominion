@@ -4,7 +4,7 @@ import {post} from '../api'
 import {useLocale} from '../i18n'
 import {Panel,refresh,useRemote} from './UI'
 
-type ExtensionKey='mcp'|'memory'|'skills'|'channels'|'strategies'|'connectors'
+type ExtensionKey='mcp'|'memory'|'skills'|'channels'|'strategies'|'connectors'|'packages'
 type RuntimePolicy={enabled:Partial<Record<ExtensionKey,boolean>>;configured:Partial<Record<ExtensionKey,boolean>>;runtime?:string}
 const features:{key:ExtensionKey;ko:string;en:string;koDesc:string;enDesc:string}[]=[
  {key:'mcp',ko:'외부 MCP',en:'External MCP',koDesc:'연결된 외부 MCP 서버·도구 사용',enDesc:'Connected external MCP servers and tools'},
@@ -13,6 +13,7 @@ const features:{key:ExtensionKey;ko:string;en:string;koDesc:string;enDesc:string
  {key:'channels',ko:'메시지 채널',en:'Message channels',koDesc:'Discord·Telegram 등 외부 채널 처리',enDesc:'External channels such as Discord and Telegram'},
  {key:'strategies',ko:'전략·적응',en:'Strategies & adaptation',koDesc:'선택형 전략·학습·개선 단계',enDesc:'Optional strategies, learning and adaptation'},
  {key:'connectors',ko:'내장 연결 도구',en:'Built-in connectors',koDesc:'웹·브라우저·GitHub·계정 연결 도구',enDesc:'Web, browser, GitHub and account connectors'},
+ {key:'packages',ko:'확장 패키지',en:'Extension packages',koDesc:'검토·승인 후 실행하는 별도 확장 패키지',enDesc:'Separate extension packages, reviewed and approved before execution'},
 ]
 /** Existing settings screen, not another tab or navigation route. Policy is
  * a replaceable object: preserve unrelated keys on each update. */

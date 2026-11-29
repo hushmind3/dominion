@@ -345,6 +345,45 @@ pub async fn system_prompt(
     })())
 }
 
+pub async fn save_system_prompt(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> Response {
+    response((|| {
+        let current = room(&state, &id)?;
+        let object = body.as_object().ok_or_else(|| bad("프롬프트 객체가 필요합니다."))?;
+        let mut expected = Vec::new();
+        let mut patch = serde_json::Map::new();
+        for (key, override_key, expected_key) in [
+            ("common", "systemPromptCommon", "expectedCommon"),
+            ("final", "systemPromptOverride", "expectedFinal"),
+        ] {
+            if let Some(value) = object.get(key) {
+                if !value.is_null() && value.as_str().is_none() {
+                    return Err(bad(format!("{key}는 문자열 또는 null이어야 합니다.")));
+                }
+                if value.as_str().is_some_and(|text| text.chars().count() > 32_000) {
+                    return Err(bad(format!("{key}는 32000자 이하여야 합니다.")));
+                }
+                let expected_value = object.get(expected_key)
+                    .ok_or_else(|| bad(format!("{expected_key} 값이 필요합니다.")))?;
+                if !expected_value.is_null() && expected_value.as_str().is_none() {
+                    return Err(bad(format!("{expected_key}는 문자열 또는 null이어야 합니다.")));
+                }
+                expected.push((override_key, expected_value));
+                patch.insert(override_key.to_string(), value.clone());
+            }
+        }
+        if patch.is_empty() { return Err(bad("저장할 프롬프트가 없습니다.")); }
+        let saved = state.store.patch_fields_if("room", &id, &expected, &Value::Object(patch))
+            .ok_or_else(|| conflict("그룹 설정이 다른 곳에서 변경되었습니다. 다시 불러와 주세요."))?;
+        state.bus.record("room", &saved);
+        let _ = current;
+        Ok(saved)
+    })())
+}
+
 pub async fn knowledge(State(state): State<AppState>, Path(id): Path<String>) -> Response {
     response((|| {
         room(&state, &id)?;

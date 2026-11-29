@@ -1284,6 +1284,30 @@ impl Store {
         Some(record)
     }
 
+    /// Compare several fields and patch them atomically under the connection lock.
+    pub fn patch_fields_if(
+        &self,
+        kind: &str,
+        id: &str,
+        expected: &[(&str, &Value)],
+        patch: &Value,
+    ) -> Option<Value> {
+        let conn = self.conn.lock().unwrap();
+        let mut record = conn.query_row(
+            "SELECT data, id, created_at, updated_at FROM records WHERE kind=?1 AND id=?2",
+            params![kind, id], record_from_row,
+        ).ok()?;
+        if expected.iter().any(|(field, value)| record.get(*field).unwrap_or(&Value::Null) != *value) {
+            return None;
+        }
+        for (key, value) in patch.as_object()? {
+            if key != "id" { record[key] = value.clone(); }
+        }
+        conn.execute("UPDATE records SET data=?3, updated_at=datetime('now') WHERE kind=?1 AND id=?2",
+            params![kind, id, record.to_string()]).ok()?;
+        Some(record)
+    }
+
     pub fn patch_records(&self, kind: &str, ids: &[String], patch: &Value) -> Option<Vec<Value>> {
         let patch = patch.as_object()?;
         let mut conn = self.conn.lock().unwrap();

@@ -193,6 +193,7 @@ fn tool(name: &str, description: &str, parameters: Value) -> Value {
 }
 
 pub fn requires_approval(name: &str) -> bool {
+    if name.starts_with(dominion_extensions::package_protocol::PREFIX) { return true; }
     matches!(
         name,
         "workspace_write"
