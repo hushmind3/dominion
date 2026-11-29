@@ -197,6 +197,8 @@ pub async fn action(
                 revision["supersedes"]=json!(id);
                 revision["createdAt"]=json!(now);
                 revision["updatedAt"]=json!(now);
+                revision["validFrom"]=json!(now);
+                revision["validUntil"]=Value::Null;
                 revision["lastUsedAt"]=Value::Null;
                 revision["sourceMessageIds"]=json!([]);
                 revision["evidenceQuote"]=Value::Null;
@@ -211,6 +213,11 @@ pub async fn action(
                 revision["revision"]=json!(crate::engine::memory::content_revision(&revision));
                 previous["status"]=json!("superseded");
                 previous["supersededBy"]=json!(new_id);
+                previous["validUntil"]=json!(now);
+                previous["supersededAt"]=json!(now);
+                previous["changeSourceMessageIds"]=json!([]);
+                previous["changeEvidenceQuote"]=Value::Null;
+                previous["changeKind"]=json!("owner_correction");
                 previous["archiveReason"]=json!("owner_correction");
                 previous["revision"]=json!(crate::engine::memory::content_revision(previous));
                 corrected=revision.clone();
@@ -280,6 +287,9 @@ mod memory_correction_tests {
         assert_eq!(old["status"],"superseded");
         assert_eq!(old["verification"],"source_quote");
         assert_eq!(old["sourceMessageIds"],json!(["source-1"]));
+        assert!(old["validUntil"].is_string());
+        assert!(old["supersededAt"].is_string());
+        assert_eq!(old["changeKind"],"owner_correction");
         assert!(!crate::engine::memory::retrieval_eligible(&old));
         let new_id=old["supersededBy"].as_str().unwrap();
         let revised=state.store.get("memory",new_id).unwrap();
@@ -291,6 +301,8 @@ mod memory_correction_tests {
         assert_eq!(revised["verification"],"owner_correction");
         assert_eq!(revised["sourceMessageIds"],json!([]));
         assert_eq!(revised["supersedes"],id);
+        assert!(revised["validFrom"].is_string());
+        assert!(revised["validUntil"].is_null());
         assert!(crate::engine::memory::retrieval_eligible(&revised));
         assert_ne!(old["revision"],revised["revision"]);
 
