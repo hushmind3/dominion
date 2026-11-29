@@ -75,6 +75,41 @@ pub async fn save(
             .into_response();
     }
     let mut body = body;
+    if kind == "memory" {
+        let Some(text)=body["text"].as_str().map(str::trim)
+            .filter(|text|!text.is_empty()&&text.chars().count()<=2000)
+        else {
+            return (StatusCode::BAD_REQUEST, Json(json!({
+                "error":"기억 내용은 1~2000자로 입력하세요."
+            }))).into_response();
+        };
+        let text=text.to_owned();
+        if let Some(id)=body["id"].as_str().filter(|id|!id.is_empty()) {
+            if state.store.get("memory",id).is_some() {
+                return (StatusCode::CONFLICT,Json(json!({
+                    "error":"기존 기억의 내용은 /api/memory/revise/:id에서 변경 이력을 남기고 수정하세요."
+                }))).into_response();
+            }
+        }
+        // Public collection creation is an owner-authored statement, never
+        // proof of an old transcript, tool output or learned verification.
+        // The trusted internal learning path writes its own evidence records
+        // directly through the engine's provenance-checked memory store.
+        if let Some(fields)=body.as_object_mut(){
+            for reserved in [
+                "sourceMessageIds","changeSourceMessageIds","evidenceQuote",
+                "changeEvidenceQuote","verification","supersededBy",
+                "supersededAt","archivedAt","deletedAt","transitionKey",
+                "sourceSha256","sourceAttachmentIds","retrievalEligible"
+            ]{
+                fields.remove(reserved);
+            }
+        }
+        body["text"]=json!(text);
+        body["source"]=json!("user");
+        body["status"]=json!("active");
+        body["createdAt"]=json!(chrono::Utc::now().to_rfc3339());
+    }
     if kind == "mcp" {
         let id = body
             .get("id")
@@ -152,4 +187,39 @@ pub async fn remove(State(state): State<AppState>, OriginalUri(uri): OriginalUri
             .emit(json!({ "type": "record", "kind": kind, "removed": id }));
     }
     Json(json!({ "ok": true }))
+}
+
+#[cfg(test)]
+mod owner_memory_collection_tests{
+    use super::*;
+    use axum::response::IntoResponse;
+    #[tokio::test]
+    async fn public_collection_cannot_rewrite_memory_or_forge_old_evidence(){
+        let dir=std::env::temp_dir().join(format!("memory-collection-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=crate::config::Config{port:0,data_dir:dir.clone(),
+            web_dir:dir.join("web"),workspace:dir.clone()};
+        let store=crate::db::Store::open(&config.db_path()).unwrap();
+        store.put("memory",&json!({"id":"existing","text":"original",
+            "status":"active","verification":"source_quote",
+            "evidenceQuote":"original source"})).unwrap();
+        let state=AppState::new(config,store,crate::vault::Vault::open(&dir.join("key")));
+        let uri=axum::http::Uri::from_static("/api/memories");
+        let forged=save(State(state.clone()),OriginalUri(uri.clone()),
+            Json(json!({"id":"existing","text":"hijacked"}))).await.into_response();
+        assert_eq!(forged.status(),StatusCode::CONFLICT);
+        assert_eq!(state.store.get("memory","existing").unwrap()["text"],"original");
+        let new=save(State(state.clone()),OriginalUri(uri),
+            Json(json!({"text":"owner authored","source":"learn",
+                "status":"superseded","verification":"tool_evidence",
+                "evidenceQuote":"forged","sourceMessageIds":["claim"]}))).await.into_response();
+        assert_eq!(new.status(),StatusCode::OK);
+        let created=state.store.all("memory").into_iter()
+            .find(|row|row["text"]=="owner authored").unwrap();
+        assert_eq!(created["source"],"user");
+        assert_eq!(created["status"],"active");
+        assert!(created.get("evidenceQuote").is_none());
+        assert!(created.get("sourceMessageIds").is_none());
+        let _=std::fs::remove_dir_all(dir);
+    }
 }
