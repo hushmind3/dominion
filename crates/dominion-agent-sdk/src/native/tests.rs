@@ -55,6 +55,29 @@ fn request(id:&str)->RunRequest{
     r.tools=vec![ToolSpec{name:"test_read".into(),description:"Read example".into(),parameters:json!({"type":"object","properties":{}}),read_only:true}];
     r
 }
+#[test]
+fn compacts_completed_model_input_but_preserves_source_receipts_and_safe_suspend(){
+    let transcript=json!([{"role":"user","content":"X".repeat(32000)}]);
+    let mut journal=vec![
+        json!({"phase":"model_intent","transcript":transcript,"catalog":[{"name":"tool"}]}),
+        json!({"phase":"model_observed","content":"","calls":[{"id":"id-1"}]}),
+        json!({"phase":"tool_intent","id":"id-1","name":"tool","arguments":{}}),
+        json!({"phase":"tool_observed","id":"id-1","success":true,
+            "result":{"value":"observed"}}),
+    ];
+    compact_completed_model_intents(&mut journal);
+    assert!(journal[0].get("transcript").is_none());
+    assert!(journal[0].get("catalog").is_none());
+    assert_eq!(journal[2]["id"],"id-1");
+    assert_eq!(journal[3]["result"]["value"],"observed");
+    let latest=json!([{"role":"user","content":"pending provider input"}]);
+    journal.push(json!({"phase":"model_intent","transcript":latest,"catalog":[]}));
+    let suspended=backend::suspend_state(&json!({"journal":journal}),
+        Meter::fresh()).unwrap();
+    assert_eq!(suspended["phase"],"suspended_driver");
+    assert_eq!(suspended["transcript"],latest);
+    assert_eq!(suspended["journal"].as_array().unwrap().len(),4);
+}
 #[tokio::test]
 async fn common_contract_runs_native_tool_and_verifies_with_exact_usage(){
     let host=HostStub::new(false,false);
