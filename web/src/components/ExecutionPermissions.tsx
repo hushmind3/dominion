@@ -52,7 +52,7 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
  const activePermission=permissionCopy[permissionMode]
  return <div className="relative">
   <Button type="button" variant="ghost" ref={permissionPanel.trigger} onClick={()=>onOpenChange(!open)}
-   className={'chat-permission inline-flex !min-h-9 items-center gap-2 !rounded-lg !border-0 !px-3 !text-[12px] font-semibold '+(permissionMode==='full'?'!bg-amber-50 text-amber-700 hover:!bg-amber-100':'!bg-surface-soft text-ink-muted hover:!bg-surface-warm')}
+   className={'chat-permission inline-flex !min-h-9 items-center gap-2 !rounded-lg !border-0 !px-3 !text-ui-xs font-semibold '+(permissionMode==='full'?'!bg-amber-50 text-amber-700 hover:!bg-amber-100':'!bg-surface-soft text-ink-muted hover:!bg-surface-warm')}
    title={t(activePermission.detail)} aria-label={t('chat.permissions')+': '+t(activePermission.label)} aria-expanded={open} aria-haspopup="dialog">
    {permissionMode==='full'?<ShieldAlert size={16}/>:<ShieldCheck size={16}/>}
    <span className="truncate">{t(activePermission.label)}</span><ChevronDown size={14}/>
@@ -61,8 +61,8 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
    <div ref={permissionPanel.panel} style={permissionPanel.position} role="dialog" aria-label={t('chat.permissions')}
     className="z-[80] max-w-full overflow-y-auto overscroll-contain rounded-2xl border border-divider bg-surface p-3 shadow-xl">
     <div className="border-b border-divider px-2 pb-3">
-     <h3 className="text-[15px] font-bold text-ink-soft">{t('chat.permissions')}</h3>
-     <p className="mt-1 text-[12px] leading-5 text-muted">{t('chat.permissionsDesc')}</p>
+     <h3 className="text-ui-body font-bold text-ink-soft">{t('chat.permissions')}</h3>
+     <p className="mt-1 text-ui-xs leading-5 text-muted">{t('chat.permissionsDesc')}</p>
     </div>
     <div className="space-y-1 pt-2">
      {(['request','workspace','full'] as PermissionMode[]).map(mode=>
@@ -73,14 +73,14 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
         {permissionMode===mode&&<Check size={13}/>}
        </span>
        <span className="min-w-0 flex-1">
-        <strong className={'block text-[13px] '+(mode==='full'?'text-amber-700':'text-ink-warm')}>
+        <strong className={'block text-ui-sm '+(mode==='full'?'text-amber-700':'text-ink-warm')}>
          {t(permissionCopy[mode].label)}
         </strong>
-        <small className="mt-1 block text-[12px] leading-5 text-muted">
+        <small className="mt-1 block text-ui-xs leading-5 text-muted">
          {t(permissionCopy[mode].detail)}
         </small>
        </span>
-       {permissionMode===mode&&<span className="shrink-0 text-[11px] font-bold text-brand-warm">
+       {permissionMode===mode&&<span className="shrink-0 text-ui-tiny font-bold text-brand-warm">
         {locale==='ko'?'현재 설정':'Active'}
        </span>}
       </Button>

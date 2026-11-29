@@ -41,19 +41,19 @@ export function ExtensionRuntimeControls(){
    </div>
    <button type="button" disabled={Boolean(saving)||remote.loading}
     onClick={()=>void save({},'reset')}
-    className="inline-flex items-center gap-1.5 rounded-lg border border-divider px-2.5 py-1.5 text-[11px] text-ink-muted hover:bg-surface-soft disabled:opacity-50">
+    className="inline-flex items-center gap-1.5 rounded-lg border border-divider px-2.5 py-1.5 text-ui-tiny text-ink-muted hover:bg-surface-soft disabled:opacity-50">
     <RefreshCw size={13}/>{en?'Restore defaults':'기본값 복원'}
    </button>
   </div>
-  <p className="mt-2 text-[11px] leading-5 text-muted">{en
+  <p className="mt-2 text-ui-tiny leading-5 text-muted">{en
    ?'Enable or disable optional product capabilities. The native Rust engine, conversation records and stored credentials are not removed.'
    :'부가기능만 켜고 끕니다. Rust 실행 엔진·기존 대화·저장된 연결 정보는 삭제되지 않습니다.'}</p>
-  {remote.loading&&<p role="status" className="mt-3 text-[11px] text-muted">{en?'Loading settings…':'설정 불러오는 중…'}</p>}
+  {remote.loading&&<p role="status" className="mt-3 text-ui-tiny text-muted">{en?'Loading settings…':'설정 불러오는 중…'}</p>}
   {remote.error&&<p role="alert" className="mt-2 text-xs text-rose-700">{remote.error}</p>}
   <div className="mt-3 grid gap-2">
    {features.map(feature=><label key={feature.key} className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-divider-soft bg-white px-3 py-2.5">
-    <span className="min-w-0"><strong className="block text-[12px] text-ink-soft">{en?feature.en:feature.ko}</strong>
-     <small className="block text-[10px] leading-4 text-muted">{en?feature.enDesc:feature.koDesc}</small>
+    <span className="min-w-0"><strong className="block text-ui-xs text-ink-soft">{en?feature.en:feature.ko}</strong>
+     <small className="block text-ui-micro leading-4 text-muted">{en?feature.enDesc:feature.koDesc}</small>
     </span>
     <input type="checkbox" role="switch" checked={remote.value.enabled[feature.key]!==false}
      disabled={remote.loading||Boolean(saving)||Boolean(remote.error)}
@@ -62,7 +62,7 @@ export function ExtensionRuntimeControls(){
      className="size-4 shrink-0 accent-brand-warm"/>
    </label>)}
   </div>
-  {saved&&<p role="status" className="mt-3 flex items-center gap-1 text-[11px] text-emerald-700"><Check size={13}/>{en?'Feature policy saved':'실행 기능 설정을 저장했습니다.'}</p>}
-  {error&&<p role="alert" className="mt-3 break-words text-[11px] text-rose-700">{error}</p>}
+  {saved&&<p role="status" className="mt-3 flex items-center gap-1 text-ui-tiny text-emerald-700"><Check size={13}/>{en?'Feature policy saved':'실행 기능 설정을 저장했습니다.'}</p>}
+  {error&&<p role="alert" className="mt-3 break-words text-ui-tiny text-rose-700">{error}</p>}
  </Panel>
 }

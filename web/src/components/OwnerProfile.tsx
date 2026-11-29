@@ -59,21 +59,21 @@ export function OwnerProfileEditor({compact=false}:{compact?:boolean}){
   <Button variant="bare" type="button" onClick={()=>setOpen(x=>!x)} aria-expanded={open} aria-label="내 프로필 편집" title="내 프로필"
    className={compact?'flex items-center rounded-xl p-1 hover:bg-surface-warm':'group flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-divider'}>
    <OwnerAvatar profile={profile} size={compact?'small':'normal'}/>
-   {!compact&&<><span className="min-w-0 flex-1"><strong className="block truncate text-[12px] text-ink-soft">{profile.name}</strong><small className="block text-[10px] text-muted">내 프로필</small></span>
+   {!compact&&<><span className="min-w-0 flex-1"><strong className="block truncate text-ui-xs text-ink-soft">{profile.name}</strong><small className="block text-ui-micro text-muted">내 프로필</small></span>
    <Pencil size={13} className="text-muted group-hover:text-brand-hover"/></>}
   </Button>
   {open&&<div role="dialog" aria-label="내 프로필" className={'absolute z-[70] w-[min(304px,calc(100vw-24px))] rounded-2xl border border-divider-strong bg-surface p-4 shadow-popover '+(compact?'right-0 top-full mt-2':'bottom-full left-3')}>
-   <div className="mb-3 flex items-center justify-between"><strong className="text-[13px] text-ink-soft">내 프로필</strong><Button type="button" variant="bare" aria-label="닫기" onClick={close} className="rounded-lg p-1 hover:bg-surface-warm"><X size={16}/></Button></div>
+   <div className="mb-3 flex items-center justify-between"><strong className="text-ui-sm text-ink-soft">내 프로필</strong><Button type="button" variant="bare" aria-label="닫기" onClick={close} className="rounded-lg p-1 hover:bg-surface-warm"><X size={16}/></Button></div>
    <div className="mb-3 flex items-center gap-3">
     <OwnerAvatar profile={{name,avatar}} className="!size-14"/>
-    <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-divider bg-white px-2.5 py-2 text-[11px] font-semibold hover:bg-surface-soft"><ImagePlus size={14}/> 이미지 변경
+    <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-divider bg-white px-2.5 py-2 text-ui-tiny font-semibold hover:bg-surface-soft"><ImagePlus size={14}/> 이미지 변경
      <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={e=>{upload(e.target.files?.[0]);e.target.value=''}}/>
     </label>
-    {avatar&&<Button type="button" variant="bare" onClick={()=>setAvatar('')} className="text-[11px] text-brand-hover">제거</Button>}
+    {avatar&&<Button type="button" variant="bare" onClick={()=>setAvatar('')} className="text-ui-tiny text-brand-hover">제거</Button>}
    </div>
-   <label className="block text-[11px] font-semibold text-muted-strong">표시 이름</label>
+   <label className="block text-ui-tiny font-semibold text-muted-strong">표시 이름</label>
    <TextInput value={name} maxLength={60} onChange={e=>setName(e.target.value)} className="mt-1 w-full" onKeyDown={e=>{if(e.key==='Enter')void save()}}/>
-   {error&&<p role="alert" className="mt-2 text-[11px] text-rose-600">{error}</p>}
+   {error&&<p role="alert" className="mt-2 text-ui-tiny text-rose-600">{error}</p>}
    <Button type="button" variant="primary" onClick={()=>void save()} disabled={working||!name.trim()} className="mt-3 flex w-full items-center justify-center gap-1.5">
     {working?<LoaderCircle size={14} className="animate-spin"/>:<Check size={14}/>} 저장
    </Button>

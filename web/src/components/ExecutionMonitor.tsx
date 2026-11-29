@@ -76,7 +76,7 @@ export function ExecutionMonitor(){
     {runs.value.map(r=><Button key={r.id} variant="ghost" onClick={()=>setSelected(r.id)}
      className={'!flex !w-full !items-center !justify-between !gap-2 !rounded-lg !border !px-3 !py-3 !text-left '+(current?.id===r.id?'!border-blue-300 !bg-brand-subtle':'!border-divider')}>
       <span className="min-w-0"><strong className="block truncate text-xs text-ink-soft">{r.model}</strong>
-       <small className="block truncate text-[11px] text-muted">{r.sessionId}</small></span>
+       <small className="block truncate text-ui-tiny text-muted">{r.sessionId}</small></span>
       <span className="shrink-0 text-xs font-medium text-ink-muted">{labels[r.status]?t(labels[r.status]):r.status}</span>
     </Button>)}
     {!runs.value.length&&<p className="py-8 text-center text-sm text-muted">{t('em.empty')}</p>}
@@ -85,9 +85,9 @@ export function ExecutionMonitor(){
     {current?<><div className="flex items-center justify-between gap-2"><h3 className="m-0 text-sm font-bold text-ink-soft">{t('em.detail')}</h3>
      <span className="text-xs font-semibold text-ink-muted">{labels[current.status]?t(labels[current.status]):current.status}</span></div>
      <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-surface-soft p-3 text-center">
-      <div><strong className="block text-lg">{current.modelCalls||0}</strong><small className="text-[10px]">{t('em.modelCalls')}</small></div>
-      <div><strong className="block text-lg">{current.toolCalls||0}</strong><small className="text-[10px]">{t('em.toolCalls')}</small></div>
-      <div><strong className="block text-lg">{current.tokens||0}</strong><small className="text-[10px]">{t('em.tokens')}</small></div>
+      <div><strong className="block text-lg">{current.modelCalls||0}</strong><small className="text-ui-micro">{t('em.modelCalls')}</small></div>
+      <div><strong className="block text-lg">{current.toolCalls||0}</strong><small className="text-ui-micro">{t('em.toolCalls')}</small></div>
+      <div><strong className="block text-lg">{current.tokens||0}</strong><small className="text-ui-micro">{t('em.tokens')}</small></div>
      </div>
      <p className="mt-3 flex items-center gap-2 text-xs text-muted"><Clock3 size={13}/>{current.startedAt?.replace('T',' ').slice(0,19)} UTC</p>
      {current.reason&&<p role="alert" className="mt-2 break-words rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{translateError(current.reason)}</p>}
