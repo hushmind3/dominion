@@ -176,6 +176,21 @@ test('desktop app: actual model selection, persistent chat, settings and room na
    await loginDialog.waitFor({state:'detached'})
    assert.equal(await cloudLogin.evaluate(button=>document.activeElement===button),true)
   }
+  // Model choices inside a nested provider dialog must stay in its modal
+  // focus scope instead of escaping to document.body.
+  await page.getByRole('button',{name:'내 컴퓨터의 AI',exact:true}).click()
+  await page.getByRole('button',{name:'Browser fixture 설정',exact:true}).click()
+  const providerEditor=page.locator('.workspace-settings-content[data-page="models"] [role="dialog"][aria-modal="true"]').last()
+  await providerEditor.getByText('실행 검토 설정',{exact:true}).click()
+  await providerEditor.getByLabel('이 API를 실행 검토에 사용',{exact:true}).check()
+  await providerEditor.getByRole('button',{name:'모델 선택',exact:true}).click()
+  const nestedPicker=providerEditor.getByRole('dialog',{name:'모델 선택',exact:true})
+  await nestedPicker.waitFor({state:'visible'})
+  assert.equal(await nestedPicker.evaluate(element=>Boolean(element.closest('[role="dialog"][aria-modal="true"]'))),true)
+  await nestedPicker.getByRole('option',{name:'fixture-alt'}).click()
+  await nestedPicker.waitFor({state:'detached'})
+  await providerEditor.getByRole('button',{name:'취소',exact:true}).click()
+  await providerEditor.waitFor({state:'detached'})
   await page.locator('.workspace-back').click()
   await page.locator('.workspace-settings').waitFor({state:'detached'})
   await page.locator('.page-chat .conversation-switch button').last().click()
