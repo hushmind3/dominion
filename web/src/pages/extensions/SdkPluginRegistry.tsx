@@ -49,7 +49,7 @@ export function SdkPluginRegistry({onSelect}:{onSelect:(id:string)=>void}){
     <Button size="sm" variant="primary" disabled={busy} onClick={()=>{setShow(!show);setSecret(null)}}><Plus size={13}/>{tr('플러그인 등록','Register plugin')}</Button>
    </div>
   </div>
-  <p className="mt-1 text-[11px] leading-5 text-muted">{tr('전용 키로 인증한 프로그램만 최근 연결로 표시됩니다. 등록은 외부 프로그램 설치가 아니며, 선택한 에이전트로 작업을 제출할 권한을 부여합니다.','Only authenticated programs show recent activity. Registration does not install software; it authorizes task submission to the selected agent.')}</p>
+  <p className="mt-1 text-ui-tiny leading-5 text-muted">{tr('전용 키로 인증한 프로그램만 최근 연결로 표시됩니다. 등록은 외부 프로그램 설치가 아니며, 선택한 에이전트로 작업을 제출할 권한을 부여합니다.','Only authenticated programs show recent activity. Registration does not install software; it authorizes task submission to the selected agent.')}</p>
   {plugins.error&&<Notice message={plugins.error}/>}
   {error&&<Notice message={error}/>}
   {message&&<p role="status" className="mt-2 text-xs">{message}</p>}
@@ -58,7 +58,7 @@ export function SdkPluginRegistry({onSelect}:{onSelect:(id:string)=>void}){
    <label className="text-xs">{tr('표시 이름','Display name')}<TextInput value={name} maxLength={200} onChange={e=>setName(e.target.value)} required/></label>
    <label className="text-xs">{tr('실행 에이전트','Execution agent')}<SelectInput value={agent} onChange={e=>setAgent(e.target.value)} required><option value="">{tr('에이전트 선택','Select agent')}</option>{agents.value.map(a=><option key={a.id} value={a.id}>{a.name||a.id}</option>)}</SelectInput></label>
    {agents.error&&<Notice message={agents.error}/>}
-   <p className="text-[11px] leading-5 text-muted">{tr('동시 작업 1개 · 최근 24시간 20개 · 작업당 최대 8라운드/20,000토큰. 기존 도구 권한과 승인이 적용됩니다.','One active task, 20 per rolling day, up to 8 rounds/20,000 tokens per task. Existing tool permissions and approvals apply.')}</p>
+   <p className="text-ui-tiny leading-5 text-muted">{tr('동시 작업 1개 · 최근 24시간 20개 · 작업당 최대 8라운드/20,000토큰. 기존 도구 권한과 승인이 적용됩니다.','One active task, 20 per rolling day, up to 8 rounds/20,000 tokens per task. Existing tool permissions and approvals apply.')}</p>
    <Button type="submit" size="sm" variant="primary" disabled={busy||!valid||!name.trim()||!agent}>{tr('등록 및 키 발급','Register and issue key')}</Button>
   </form>}
   {secret&&<div className="my-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
@@ -78,8 +78,8 @@ export function SdkPluginRegistry({onSelect}:{onSelect:(id:string)=>void}){
     const label=presence==='recent'?tr('최근 인증됨','Recently authenticated'):presence==='disabled'?tr('비활성화','Disabled'):presence==='never'?tr('연결 대기','Not yet connected'):presence==='unknown'?tr('상태 조회 실패','Unknown'):tr('최근 연결 없음','No recent activity')
     return <div key={p.id} className="rounded-lg border border-divider p-3">
      <div className="flex flex-wrap items-center justify-between gap-2"><strong className="break-all text-xs">{p.name}</strong><StateTag online={presence==='recent'}>{label}</StateTag></div>
-     <p className="mt-1 break-all text-[11px] text-muted">{p.id} · {agents.value.find(a=>a.id===p.agentId)?.name||p.agentId}</p>
-     <p className="mt-1 text-[11px] text-muted">{tr('마지막 인증','Last authenticated')}: {p.lastSeenAt?new Date(p.lastSeenAt).toLocaleString(en?'en-US':'ko-KR'):'—'}</p>
+     <p className="mt-1 break-all text-ui-tiny text-muted">{p.id} · {agents.value.find(a=>a.id===p.agentId)?.name||p.agentId}</p>
+     <p className="mt-1 text-ui-tiny text-muted">{tr('마지막 인증','Last authenticated')}: {p.lastSeenAt?new Date(p.lastSeenAt).toLocaleString(en?'en-US':'ko-KR'):'—'}</p>
      <div className="mt-2 flex flex-wrap gap-1.5">
       <Button size="sm" onClick={()=>onSelect(p.id)}>{tr('작업 보기','View runs')}</Button>
       <Button size="sm" disabled={busy} onClick={()=>void copy(apiBase+endpoint+'/'+encodeURIComponent(p.id)+'/heartbeat')}><Copy size={13}/>{tr('연결 확인 주소 복사','Copy heartbeat URL')}</Button>
@@ -90,8 +90,8 @@ export function SdkPluginRegistry({onSelect}:{onSelect:(id:string)=>void}){
    })}
   </div>
   <details className="mt-3 text-xs"><summary className="cursor-pointer font-semibold">{tr('외부 프로그램 연결 코드','External client code')}</summary>
-   <p className="mt-2 text-[11px] leading-5">{tr('전용 키를 환경 변수 등 안전한 위치에 보관하세요. 60초마다 heartbeat()를 호출하면 최근 인증 상태를 갱신합니다. 작업 제출은 같은 요청에 동일한 중복 방지 키를 사용하세요.','Store the key securely. Call heartbeat() every 60 seconds to refresh presence. Reuse the same idempotency key for retries of the same task.')}</p>
-   <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded-lg bg-surface-warm p-2 text-[11px]">{'const client = new DominionPluginClient({\n  baseUrl: "'+apiBase+'", pluginId: "my-plugin",\n  pluginToken: process.env.DOMINION_PLUGIN_TOKEN!\n});\nawait client.heartbeat();\nawait client.startRun({instruction: "Check project",\n  idempotencyKey: "task-1"});'}</pre>
+   <p className="mt-2 text-ui-tiny leading-5">{tr('전용 키를 환경 변수 등 안전한 위치에 보관하세요. 60초마다 heartbeat()를 호출하면 최근 인증 상태를 갱신합니다. 작업 제출은 같은 요청에 동일한 중복 방지 키를 사용하세요.','Store the key securely. Call heartbeat() every 60 seconds to refresh presence. Reuse the same idempotency key for retries of the same task.')}</p>
+   <pre className="mt-2 overflow-x-auto whitespace-pre-wrap rounded-lg bg-surface-warm p-2 text-ui-tiny">{'const client = new DominionPluginClient({\n  baseUrl: "'+apiBase+'", pluginId: "my-plugin",\n  pluginToken: process.env.DOMINION_PLUGIN_TOKEN!\n});\nawait client.heartbeat();\nawait client.startRun({instruction: "Check project",\n  idempotencyKey: "task-1"});'}</pre>
   </details>
  </section>
 }

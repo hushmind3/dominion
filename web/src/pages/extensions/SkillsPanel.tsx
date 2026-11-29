@@ -39,7 +39,7 @@ export function SkillsPanel(p:Props){
     <Subheading
       title={t('sp.templates')}
       extra={
-        <span className="text-[11px] text-muted">
+        <span className="text-ui-tiny text-muted">
           {t('sp.count', { count: filteredSkills.length })}
         </span>
       }
@@ -50,7 +50,7 @@ export function SkillsPanel(p:Props){
           key={category}
           variant={skillCategory === category ? "primary" : "ghost"}
           onClick={() => setSkillCategory(category)}
-          className="!px-3 !py-1.5 !text-[12px]"
+          className="!px-3 !py-1.5 !text-ui-xs"
         >
           {category === "all" ? t('sp.all') : category}
         </Button>
@@ -117,7 +117,7 @@ export function SkillsPanel(p:Props){
           <h3 className="break-words text-sm font-bold">
             {x.name}
             {String(x.source || "").includes("anthropics") && (
-              <span className="ml-2 rounded bg-status-warning-surface px-1.5 py-0.5 text-[10px] font-semibold text-brand-hover">
+              <span className="ml-2 rounded bg-status-warning-surface px-1.5 py-0.5 text-ui-micro font-semibold text-brand-hover">
                 {t('sp.claudeBasis')}
               </span>
             )}
@@ -146,7 +146,7 @@ export function SkillsPanel(p:Props){
               <a
                 href={"/api/skills/" + x.id + "/export"}
                 download={x.name + ".md"}
-                className="inline-flex items-center gap-1 rounded-lg border border-divider-strong px-2 py-1 text-[11px] font-semibold text-ink-soft hover:bg-surface-hover"
+                className="inline-flex items-center gap-1 rounded-lg border border-divider-strong px-2 py-1 text-ui-tiny font-semibold text-ink-soft hover:bg-surface-hover"
               >
                 {t('sp.export')}
               </a>
