@@ -8,5 +8,7 @@ export function nativeAgentProviderEligible(provider:Provider):boolean{
  const capability=provider.capabilities as {toolCalling?:boolean;tools?:boolean}|undefined
  const models=provider.modelCapabilities as Record<string,{toolCalling?:boolean;tools?:boolean}>|undefined
  const model=provider.model?models?.[provider.model]:undefined
- return capability?.toolCalling!==false&&capability?.tools!==false&&model?.toolCalling!==false&&model?.tools!==false
+ // Exact-model declarations override provider defaults, matching Rust ModelCapabilities::field.
+ const toolCalling=model?.toolCalling??model?.tools??capability?.toolCalling??capability?.tools
+ return toolCalling!==false
 }

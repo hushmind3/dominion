@@ -13,4 +13,6 @@ test('Native UI excludes providers the Rust native tool entry point explicitly r
  assert.equal(nativeAgentProviderEligible(provider({kind:'codex'})),false)
  assert.equal(nativeAgentProviderEligible(provider({kind:'codex',accountId:'owner-oauth'})),true)
  assert.equal(nativeAgentProviderEligible(provider({modelCapabilities:{'other-model':{toolCalling:false}}})),true)
+ assert.equal(nativeAgentProviderEligible(provider({capabilities:{toolCalling:false},modelCapabilities:{'local-model':{toolCalling:true}}})),true)
+ assert.equal(nativeAgentProviderEligible(provider({capabilities:{toolCalling:true},modelCapabilities:{'local-model':{tools:false}}})),false)
 })
