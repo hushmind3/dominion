@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {Activity,ChevronDown,ChevronRight,LoaderCircle,RefreshCw} from 'lucide-react'
 import {get} from '../api'
 import {useLocale} from '../i18n'
+import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
 
 type RunRef={executionId:string;sessionId?:string;agentId?:string;taskId?:string;jobId?:string;parentExecutionId?:string;externalRunId?:string;lifecycle?:string}
 type EventRow={seq:number;type:string;runRef:RunRef;kind?:string;record?:Record<string,unknown>;value?:Record<string,unknown>;[key:string]:unknown}
@@ -62,8 +63,18 @@ export function RunEventTimeline({executionId}:{executionId:string}){
  }
  useEffect(()=>{
   if(!open)return
-  const timer=window.setInterval(()=>{void load(false)},5000)
-  return()=>window.clearInterval(timer)
+  const target='/api/executions/'+encodeURIComponent(executionId)+'/events'
+  const onChange=(event:Event)=>{
+   const targets=(event as CustomEvent<RefreshScope>).detail?.targets||[]
+   if(matchesRefreshTarget(target,targets))void load(false)
+  }
+  window.addEventListener('dominion-data-change',onChange)
+  // Fallback if a browser missed SSE during sleep or service restart.
+  const timer=window.setInterval(()=>{void load(false)},15_000)
+  return()=>{
+   window.clearInterval(timer)
+   window.removeEventListener('dominion-data-change',onChange)
+  }
  },[open,cursor,loading,executionId])
  return <section className="mt-3 rounded-xl border border-divider bg-white">
   <button type="button" aria-expanded={open} onClick={()=>{if(!open&&!rows.length)void load(true);setOpen(!open)}}

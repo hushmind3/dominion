@@ -91,3 +91,13 @@ test('record messages can use the database session_id naming',()=>{
  assert.ok(matchesRefreshTarget('/api/sessions/s-1/messages',change.targets))
  assert.equal(matchesRefreshTarget('/api/sessions/s-2/messages',change.targets),false)
 })
+
+test('durable run timelines refresh only for the correlated native execution',()=>{
+ const message=classifyRefreshEvent({type:'message',message:{session_id:'chat-a'},runRef:{executionId:'exec-a'}})
+ assert.ok(matchesRefreshTarget('/api/executions/exec-a/events?after=3',message.targets))
+ assert.equal(matchesRefreshTarget('/api/executions/exec-b/events',message.targets),false)
+ const receipt=classifyRefreshEvent({type:'record',kind:'execution_operation',record:{id:'op-a',runId:'exec-a'}})
+ assert.ok(matchesRefreshTarget('/api/executions/exec-a/events',receipt.targets))
+ const unrelated=classifyRefreshEvent({type:'record',kind:'job',record:{id:'job-one'}})
+ assert.equal(matchesRefreshTarget('/api/executions/job-one/events',unrelated.targets),false)
+})

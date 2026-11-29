@@ -22,6 +22,9 @@ export function classifyRefreshEvent(event:BusChange):RefreshScope {
  const execution=field(event.runRef,'executionId')||field(row,'executionId')||field(row,'runId')
  if(session)sessions.add(session)
  if(room)rooms.add(room)
+ // Native run timelines subscribe to one immutable execution ID, including
+ // message, approval and receipt events that carry its typed runRef.
+ if(execution)add('/api/executions/'+encoded(execution)+'/events')
  if(event.type==='record'){
   const id=field(row,'id')
   switch(event.kind){
