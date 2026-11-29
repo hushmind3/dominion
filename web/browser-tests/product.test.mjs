@@ -139,6 +139,9 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   await page.keyboard.press('Control+k')
   const featureSearch=page.getByRole('dialog',{name:'기능 찾기',exact:true})
   await featureSearch.getByRole('combobox').fill('terminal')
+  await featureSearch.getByRole('combobox').press('End')
+  assert.ok((await featureSearch.getByRole('combobox').getAttribute('aria-activedescendant'))?.startsWith('feature-'))
+  await featureSearch.getByRole('combobox').press('Home')
   // Search now includes native capabilities as well as extensions; choose the intended page explicitly.
   assert.ok(await featureSearch.getByRole('option').count()>=2)
   await featureSearch.getByRole('option').filter({hasText:'플러그인'}).first().click()
@@ -536,7 +539,18 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   await page.evaluate(()=>{location.hash='#/models?tab=cloud'})
   await page.getByText('DOMINION Cloud · 간편 로그인',{exact:true}).waitFor({state:'visible'})
   await page.evaluate(()=>{location.hash='#/models?tab=local'})
-  await page.getByRole('button',{name:'내 컴퓨터의 AI',exact:true}).waitFor({state:'visible'})
+  const localTab=page.locator('.workspace-settings-content [data-model-tab="local"]')
+  await localTab.waitFor({state:'visible'})
+  await page.waitForFunction(()=>{
+   const item=document.querySelector('[data-model-tab="local"]'),nav=item?.closest('nav')
+   if(!item||!nav)return false
+   const tab=item.getBoundingClientRect(),bar=nav.getBoundingClientRect()
+   return tab.left>=bar.left-3&&tab.right<=bar.right+3
+  })
+  await localTab.focus()
+  await page.keyboard.press('ArrowRight')
+  await page.waitForURL(/#\/models\?tab=oauth$/)
+  assert.equal(await page.locator('[data-model-tab="oauth"]').getAttribute('aria-current'),'page')
   // Distinct 320px/390px phone viewports should not force the settings canvas sideways.
   for(const width of [390,320]){
    await page.setViewportSize({width,height:844})
