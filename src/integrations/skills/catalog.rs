@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 mod claude;
 
 const MAX_SKILL_METADATA_BYTES: usize = 64 * 1024;
+// Catalog previews may be short. Installed instructions must never be silently
+// truncated: keep the complete bounded file or reject the import.
+const MAX_SKILL_INSTRUCTIONS_BYTES: u64 = 1024 * 1024;
 const MAX_CATALOG_ENTRIES: usize = 20_000;
 const MAX_CATALOG_SKILLS: usize = 512;
 const MAX_SKILL_TREE_ENTRIES: usize = 4_096;
@@ -48,6 +51,22 @@ fn read_skill_prefix(path: &Path) -> Option<String> {
     }
 }
 
+fn read_skill_complete(path: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    if !file.metadata().map_err(|error| error.to_string())?.is_file() {
+        return Err("SKILL.md is not a regular file".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_SKILL_INSTRUCTIONS_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > MAX_SKILL_INSTRUCTIONS_BYTES {
+        return Err("SKILL.md exceeds the 1 MiB instruction limit".into());
+    }
+    String::from_utf8(bytes).map_err(|error| format!("SKILL.md must be UTF-8: {error}"))
+}
+
 /// Skill catalog: scans SKILL.md trees and installs a copy into the data dir.
 /// No Node process is involved; this is plain Rust filesystem work.
 pub fn roots(state: &AppState) -> Vec<(String, PathBuf)> {
@@ -67,6 +86,17 @@ pub fn roots(state: &AppState) -> Vec<(String, PathBuf)> {
             state.config.data_dir.join("plugins"),
         ),
     ];
+    // Agent Skills are a shared filesystem contract across Codex and Copilot;
+    // discover local installations without running an agent, script or hook.
+    roots.extend([
+        ("Agent Skills · 작업공간".to_string(), state.config.workspace.join(".agents/skills")),
+        ("Agent Skills · 개인".to_string(), PathBuf::from(&home).join(".agents/skills")),
+        ("Codex · 개인".to_string(),
+            std::env::var_os("CODEX_HOME").map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(&home).join(".codex")).join("skills")),
+        ("GitHub Copilot · 작업공간".to_string(), state.config.workspace.join(".github/skills")),
+        ("GitHub Copilot · 개인".to_string(), PathBuf::from(&home).join(".copilot/skills")),
+    ]);
     roots.extend(claude::roots(&state.config.workspace,Path::new(&home)));
     roots
 }
@@ -132,6 +162,20 @@ fn frontmatter(text: &str) -> (String, String) {
     (name, description)
 }
 
+fn ecosystem(source: &str) -> &'static str {
+    if claude::is_claude_source(source) {
+        "claude-code"
+    } else if source.starts_with("Agent Skills") {
+        "agent-skills"
+    } else if source.starts_with("Codex") {
+        "codex"
+    } else if source.starts_with("GitHub Copilot") {
+        "github-copilot"
+    } else {
+        "dominion"
+    }
+}
+
 fn item(path: &Path, source: &str) -> Option<Value> {
     let text = read_skill_prefix(path)?;
     let (mut name, description) = frontmatter(&text);
@@ -147,7 +191,7 @@ fn item(path: &Path, source: &str) -> Option<Value> {
         "name": name,
         "description": description,
         "source": source,
-        "ecosystem": if claude::is_claude_source(source) {"claude-code"} else {"dominion"},
+        "ecosystem": ecosystem(source),
         "importMode": "instructions-only",
         "path": path.to_string_lossy(),
         "dir": path.parent().map(|parent| parent.to_string_lossy().to_string()),
@@ -258,8 +302,8 @@ fn install(state: &AppState, source_dir: &Path, identity: &str) -> Result<Value,
     use sha2::{Digest, Sha256};
     let _guard = SKILL_IMPORT_LOCK.lock().map_err(|_| "skill import lock unavailable")?;
     let skill_file = source_dir.join("SKILL.md");
-    let text = read_skill_prefix(&skill_file)
-        .ok_or_else(|| "SKILL.md를 읽을 수 없습니다.".to_string())?;
+    let text = read_skill_complete(&skill_file)
+        .map_err(|error| format!("SKILL.md를 온전히 읽을 수 없습니다: {error}"))?;
     let (mut name, description) = frontmatter(&text);
     if name.is_empty() {
         name = source_dir.file_name().map(|v|v.to_string_lossy().to_string())
@@ -508,6 +552,63 @@ mod tests {
         assert_eq!(state.store.all("skill").len(),2);
         assert_eq!(again["enabled"],false);
         let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn discovers_vendor_neutral_codex_and_copilot_skill_roots_without_activation() {
+        let (state, dir) = temp_state();
+        let specs = [
+            (".agents/skills/proposal", "Agent Skills · 작업공간", "agent-skills"),
+            (".github/skills/analysis", "GitHub Copilot · 작업공간", "github-copilot"),
+        ];
+        for (location, _, _) in specs {
+            let source = dir.join(location);
+            std::fs::create_dir_all(&source).unwrap();
+            std::fs::write(source.join("SKILL.md"), format!(
+                "---\nname: {}\ndescription: Review product work\n---\nResearch and compare.",
+                source.file_name().unwrap().to_string_lossy()
+            )).unwrap();
+        }
+        let rows = catalog(&state)["items"].as_array().unwrap().clone();
+        for (_, source, ecosystem) in specs {
+            let entry = rows.iter().find(|row|
+                row["source"] == source && row["ecosystem"] == ecosystem
+            ).expect("skill listed from requested ecosystem");
+            assert_eq!(entry["importMode"], "instructions-only");
+            let installed = import(&state, entry["id"].as_str().unwrap()).unwrap();
+            assert_eq!(installed["enabled"], false);
+            assert_eq!(installed["status"], "draft");
+            assert!(installed["instructions"].as_str().unwrap().contains("Research and compare"));
+        }
+        let codex = std::env::var_os("CODEX_HOME").map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default())
+                .join(".codex")).join("skills");
+        assert!(roots(&state).iter().any(|(label, path)|
+            label == "Codex · 개인" && path == &codex));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn skill_import_keeps_complete_instructions_and_rejects_oversized_files() {
+        let (state, dir) = temp_state();
+        let source = dir.join(".agents/skills/long");
+        std::fs::create_dir_all(&source).unwrap();
+        let full = format!(
+            "---\nname: Long Reference\ndescription: A large useful skill\n---\n{}\nFINAL_INSTRUCTION",
+            "x".repeat(70_000)
+        );
+        std::fs::write(source.join("SKILL.md"), &full).unwrap();
+        let imported = install(&state, &source, "large-source").unwrap();
+        assert_eq!(imported["instructions"].as_str(), Some(full.as_str()));
+        let installed_path = PathBuf::from(imported["path"].as_str().unwrap());
+        assert_eq!(std::fs::read_to_string(installed_path.join("SKILL.md")).unwrap(), full);
+
+        std::fs::write(source.join("SKILL.md"), "x".repeat(1_100_000)).unwrap();
+        let error = install(&state, &source, "large-source").unwrap_err();
+        assert!(error.contains("1 MiB"), "{error}");
+        assert_eq!(state.store.all("skill").len(), 1);
+        assert_eq!(std::fs::read_to_string(installed_path.join("SKILL.md")).unwrap(), full);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]
