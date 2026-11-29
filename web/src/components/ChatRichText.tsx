@@ -67,8 +67,8 @@ function renderBlocks(text:string):ReactNode[]{
    }
    blocks.push(<div key={blocks.length} className="my-4 max-w-full overflow-x-auto rounded-xl border border-[#E3DBD0]">
     <table className="w-full min-w-[360px] border-collapse text-left text-[14px] leading-6">
-     <thead className="bg-[#F5F0E8]"><tr>{headers.map((cell,j)=><th key={j} scope="col" className="border-b border-[#E3DBD0] px-3 py-2 font-semibold text-[#3A342D]">{inlineParts(cell)}</th>)}</tr></thead>
-     <tbody>{rows.map((row,j)=><tr key={j} className="even:bg-[#FAF8F3]">{headers.map((_,k)=><td key={k} className="border-b border-[#EEE8DF] px-3 py-2 align-top">{inlineParts(row[k]||'')}</td>)}</tr>)}</tbody>
+     <thead className="bg-[#F5F0E8]"><tr>{headers.map((cell,j)=><th key={j} scope="col" className="border-b border-[#E3DBD0] px-3 py-2 font-semibold text-ink-strong">{inlineParts(cell)}</th>)}</tr></thead>
+     <tbody>{rows.map((row,j)=><tr key={j} className="even:bg-room-canvas">{headers.map((_,k)=><td key={k} className="border-b border-[#EEE8DF] px-3 py-2 align-top">{inlineParts(row[k]||'')}</td>)}</tr>)}</tbody>
     </table>
    </div>)
    continue
@@ -87,7 +87,7 @@ function renderBlocks(text:string):ReactNode[]{
   if(/^>\s?/.test(line)){
    const quoted:string[]=[]
    while(i<lines.length&&/^>\s?/.test(lines[i]))quoted.push(lines[i++].replace(/^>\s?/,''))
-   blocks.push(<blockquote key={blocks.length} className="my-3 border-l-[3px] border-[#C9B5A6] bg-[#FAF7F1] py-2 pl-3 pr-2 text-[#61584E] whitespace-pre-wrap">{inlineParts(quoted.join('\n'))}</blockquote>)
+   blocks.push(<blockquote key={blocks.length} className="my-3 border-l-[3px] border-[#C9B5A6] bg-surface-soft py-2 pl-3 pr-2 text-[#61584E] whitespace-pre-wrap">{inlineParts(quoted.join('\n'))}</blockquote>)
    continue
   }
   const bullet=line.match(/^\s*([-*]|\d+[.)])\s+(.+)$/)
