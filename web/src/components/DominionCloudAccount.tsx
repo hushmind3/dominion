@@ -1,6 +1,7 @@
 import {CloudAppConnections} from './CloudAppConnections'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {CloudEmailLogin} from './CloudEmailLogin'
+import {DialogBackdrop,DialogPanel} from './Dialog'
 import {decodeNativeGoogleFlight,encodeNativeGoogleFlight} from '../utils/cloudAuthFlight'
 import {get,post} from '../api'
 
@@ -402,8 +403,8 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   <p className="mt-1 text-[12px] text-muted">{token?'로그인 상태입니다. Cloud 모델과 내 이용권을 관리할 수 있습니다.':'로그인 없이도 로컬 모델과 직접 등록한 API를 사용할 수 있습니다. Cloud 모델을 사용하려면 로그인하세요.'}</p>
   {!token&&cloudUrl&&<div className="mt-3">
    <button type="button" onClick={()=>setShowLoginOptions(true)} className="rounded-lg bg-brand px-4 py-2 text-[12px] font-semibold text-white">가입 · 로그인</button>
-   {showLoginOptions&&<div role="dialog" aria-modal="true" aria-label="DOMINION 가입 및 로그인" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" onClick={()=>setShowLoginOptions(false)}>
-    <div className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl" onClick={event=>event.stopPropagation()}>
+   {showLoginOptions&&<DialogBackdrop className="!z-[100]" onDismiss={()=>setShowLoginOptions(false)}>
+    <DialogPanel aria-label="DOMINION 가입 및 로그인" className="!max-w-sm p-5">
      <div className="flex items-center justify-between gap-3"><strong className="text-base">DOMINION 가입 · 로그인</strong><button type="button" onClick={()=>setShowLoginOptions(false)} aria-label="닫기" className="rounded-lg border px-3 py-1">닫기</button></div>
      <p className="my-3 text-[12px] text-muted">처음 인증하면 자동 가입됩니다. 로그인 없이도 로컬 모델과 개인 API를 사용할 수 있습니다.</p>
      <div className="flex flex-col items-start gap-3">
@@ -416,8 +417,8 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
       {emailReady&&<CloudEmailLogin cloudUrl={cloudUrl} onSuccess={emailLoginComplete}/>}
       {message&&<p role="status" className="text-[12px] text-[#9A3C29]">{message}</p>}
      </div>
-    </div>
-   </div>}
+    </DialogPanel>
+   </DialogBackdrop>}
   </div>}
   {!cloudUrl&&<p className="mt-2 text-[12px] text-muted">DOMINION Cloud 서버 주소가 설정되지 않았습니다.</p>}
   {token&&<div className="mt-3 flex flex-wrap items-center gap-2">
@@ -433,18 +434,18 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   </div>}
   {token&&<div className="mt-3 rounded-xl border border-divider bg-white p-3 text-[12px]">
    <div className="flex flex-wrap items-center justify-between gap-2"><span>내 구독: <strong>{billing?.plan==='pro'?'Pro':'무료'}</strong>{billing?.valid_until&&billing.plan==='pro'?' · 만료 '+new Date(billing.valid_until*1000).toLocaleDateString('ko-KR'):''}</span>
-    <button type="button" className="rounded-lg border px-3 py-2" onClick={()=>setShowCheckout(true)}>요금제 · 결제</button></div>
+    <button type="button" className="rounded-lg border px-3 py-2" aria-expanded={showCheckout} aria-controls="dominion-cloud-checkout" onClick={()=>setShowCheckout(true)}>요금제 · 결제</button></div>
    <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-muted">유료 API 본인확인: {identity?.verified?'완료':'미완료'}</span>{!identity?.verified&&<button type="button" disabled={identityBusy} onClick={()=>void verifyIdentity()} className="rounded-lg border px-3 py-2">{identityBusy?'인증 진행 중…':'PASS · 간편 본인확인'}</button>}</div>
    {billingMessage&&<p role="status" className="mt-2">{billingMessage}</p>}
   </div>}
   {token&&billing&&<p className="mt-2 text-[12px] text-muted" role="status">DOMINION 무료 AI: 오늘 {billing.free_daily_used ?? 0} / {billing.free_daily_limit ?? 20}회 사용 · 남은 {billing.free_daily_remaining ?? 0}회 (매일 오전 9시 KST 초기화)</p>}
-  {token&&showCheckout&&<div role="dialog" aria-modal="true" aria-label="DOMINION 구독 결제" className="mt-3 rounded-xl border border-divider bg-white p-4">
+  {token&&showCheckout&&<section id="dominion-cloud-checkout" role="region" aria-label="DOMINION 구독 결제" className="mt-3 rounded-xl border border-divider bg-white p-4">
    <div className="flex items-center justify-between"><strong>DOMINION Pro · 구독 결제</strong><button type="button" onClick={()=>setShowCheckout(false)}>닫기</button></div>
    <p className="mt-2 text-[12px]">무료 플랜은 계속 이용할 수 있습니다. Pro는 결제일부터 30일 이용권이며 자동 갱신되지 않습니다.</p>
    <p className="mt-2 text-[14px] font-semibold">{billing?.pro_price_krw?.toLocaleString('ko-KR')||'가격 미설정'}원 / 30일</p>
    <button type="button" disabled={!billing?.checkout_enabled||billingBusy} onClick={()=>void startCheckout()} className="mt-3 rounded-lg bg-brand px-4 py-2 text-white disabled:opacity-50">{billingBusy?'결제창 여는 중…':billing?.checkout_enabled?'토스페이먼츠 결제하기':'결제 준비 중'}</button>
    {!billing?.checkout_enabled&&<p className="mt-2 text-[12px]">운영자 결제 키와 요금 설정 후 테스트 결제를 시작할 수 있습니다.</p>}
-  </div>}
+  </section>}
   {registered?.source==='cloud'&&<button type="button" onClick={goToRegisteredChat} className="mt-2 rounded-lg bg-brand px-3 py-2 text-[12px] font-semibold text-white">등록한 모델로 채팅하기</button>}
   {token&&<CloudAppConnections cloudUrl={cloudUrl} token={token}/>}
   {token&&<button type="button" className="mt-3 rounded-lg border px-3 py-2 text-[12px]" onClick={logout}>로그아웃</button>}
