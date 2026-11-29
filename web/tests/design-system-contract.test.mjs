@@ -28,10 +28,10 @@ test('Tailwind 4 owns the palette and app CSS uses component layering',()=>{
  assert.match(appCss,/@layer components/)
  assert.match(read('pages/Rooms.css'),/@layer components/)
  assert.match(read('pages/extensions/plugin-workspace.css'),/@layer components/)
- assert.match(read('pages/extensions/plugin-workspace.css'),/@import "..\\/..\\/vendor\\/openclaw\\/plugins\\.css" layer\\(openclaw\\)/)
+ assert.ok(read('pages/extensions/plugin-workspace.css').includes('@import "../../vendor/openclaw/plugins.css" layer(openclaw);'))
  assert.match(appCss,/@layer theme, base, openclaw, components, utilities/)
- assert.match(theme,/--text-ui-xs:\\s*12px/)
- assert.match(theme,/--text-ui-body:\\s*15px/)
+ assert.ok(theme.includes('--text-ui-xs: 12px;'))
+ assert.ok(theme.includes('--text-ui-body: 15px;'))
 })
 
 test('all app-owned TSX and feature styles avoid inline hex/RGB design constants',()=>{
