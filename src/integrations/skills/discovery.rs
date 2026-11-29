@@ -329,7 +329,7 @@ mod tests{
         let full="검토".repeat(7000);
         std::fs::write(root.join("references/details.md"),&full).unwrap();
         let mut record=item("paged","긴 문서","Korean document");
-        record["instructions"]=json!(full);
+        record["instructions"]=json!(full.clone());
         record["path"]=json!(root.to_string_lossy().to_string());
         let id=db.put("skill",&record).unwrap()["id"].as_str().unwrap().to_string();
         let s=scope();
