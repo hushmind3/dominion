@@ -1249,14 +1249,21 @@ fn context_block_from_records(store: &Store, memories: Vec<Value>)
     let rows = memories
         .iter()
         .map(|memory| {
-            json!({
+            let mut row=json!({
                 "id": memory["id"], "type": memory["type"],
                 "temporalStatus": if memory["retrievalSource"] == "historical_revision" { "historical version; a newer value exists" } else { "current memory" },
                 "text": memory["text"].as_str().unwrap_or("").chars().take(600).collect::<String>(),
                 "source": memory["source"], "sourceMessageIds": memory["sourceMessageIds"],"sourceAuthors":memory["sourceAuthors"],
                 "sourceSessionId": memory["sessionId"], "sourcePartitionKey": memory["partitionKey"],
-        "sourceRole": memory["sourceRole"], "verification": memory["verification"],
-            })
+                "sourceRole": memory["sourceRole"], "verification": memory["verification"],
+            });
+            if memory["retrievalSource"] == "historical_revision" {
+                row["validFrom"] = memory["validFrom"].clone();
+                row["validUntil"] = memory["validUntil"].clone();
+                row["changeEvidenceQuote"] = json!(memory["changeEvidenceQuote"]
+                    .as_str().unwrap_or("").chars().take(400).collect::<String>());
+            }
+            row
         })
         .collect::<Vec<_>>();
     let manifest = memories
@@ -1269,6 +1276,12 @@ fn context_block_from_records(store: &Store, memories: Vec<Value>)
                 "id": id,
                 "type": memory["type"],
                 "scope": memory["scope"],
+                "validFrom": memory["validFrom"],
+                "validUntil": memory["validUntil"],
+                "supersededBy": memory["supersededBy"],
+                "supersededAt": memory["supersededAt"],
+                "changeSourceMessageIds": memory["changeSourceMessageIds"],
+                "changeEvidenceQuote": memory["changeEvidenceQuote"],
                 "revision": memory["revision"]
                     .as_str()
                     .map(str::to_string)
@@ -1441,6 +1454,13 @@ pub fn save_grounded(
             &normalized
         ])
     );
+    let learned_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+    let valid_from = evidence.iter()
+        .find(|message| message["content"].as_str().unwrap_or("").contains(evidence_quote))
+        .and_then(|message| message["created_at"].as_str())
+        .filter(|timestamp| !timestamp.is_empty())
+        .unwrap_or(&learned_at)
+        .to_string();
     let saved = store
         .put(
             "memory",
@@ -1450,8 +1470,8 @@ pub fn save_grounded(
                 "scope": "agent", "agentId": scope.agent_id, "partitionKey": scope.partition_key,
                 "sessionId": scope.session_id, "source": source, "status": "active",
                 "key": normalized_key, "sourceMessageIds": source_message_ids,
-                "evidenceQuote": evidence_quote, "createdAt": chrono::Utc::now().to_rfc3339(),
-                "learnedAt": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true),
+                "evidenceQuote": evidence_quote, "createdAt": learned_at,
+                "learnedAt": learned_at, "validFrom": valid_from,
                 "sourceRole": evidence.iter().find(|message| message["content"].as_str().unwrap_or("").contains(evidence_quote))
                     .and_then(|message|message["role"].as_str()),
                 "verification": "source_quote","sourceAuthors":evidence.iter().filter_map(|message|message["metadata"].get("origin").filter(|origin|origin.is_object())).collect::<Vec<_>>(),
@@ -1464,6 +1484,10 @@ pub fn save_grounded(
             if previous["key"].as_str() == Some(&key) && previous["id"] != saved["id"] {
                 previous["status"] = json!("superseded");
                 previous["supersededBy"] = saved["id"].clone();
+                previous["validUntil"] = json!(valid_from);
+                previous["supersededAt"] = json!(learned_at);
+                previous["changeSourceMessageIds"] = json!(source_message_ids);
+                previous["changeEvidenceQuote"] = json!(evidence_quote);
                 let revision = content_revision(&previous);
                 previous["revision"] = json!(revision);
                 store
@@ -1747,6 +1771,12 @@ mod tests {
             db.get("memory", first["id"].as_str().unwrap()).unwrap()["supersededBy"],
             second["id"]
         );
+        let historical = db.get("memory", first["id"].as_str().unwrap()).unwrap();
+        assert_eq!(historical["validFrom"], db.message("u1").unwrap()["created_at"]);
+        assert_eq!(historical["validUntil"], db.message("u2").unwrap()["created_at"]);
+        assert_eq!(historical["changeSourceMessageIds"], json!(["u2"]));
+        assert_eq!(historical["changeEvidenceQuote"], "기본 언어를 Kotlin으로 바꾼다");
+        assert_eq!(second["validFrom"], db.message("u2").unwrap()["created_at"]);
         assert_eq!(retrieve(&db, &scope, "기본 언어", 10).len(), 1);
         save_grounded(
             &db,
