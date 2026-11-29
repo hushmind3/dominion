@@ -23,7 +23,8 @@ import {useTranscriptScroll} from '../../hooks/useTranscriptScroll'
 import {useChatDraft} from '../../hooks/useChatDraft'
 import {useJob,jobFinished,type JobState} from '../../hooks/useJob'
 import {t,useLocale} from '../../i18n'
-import {translateError} from '../../i18n/errors'import {LearningResult,LearningJob,ModelOverride,PendingImage,OptimisticOwner,ATTACH_ALLOWED,ATTACH_LIMIT} from './contracts'
+import {translateError} from '../../i18n/errors'
+import {LearningResult,LearningJob,ModelOverride,PendingImage,OptimisticOwner,ATTACH_ALLOWED,ATTACH_LIMIT} from './contracts'
 import type {useChatPageController} from './useChatPageController'
 
 export function ChatPageView({controller}:{controller:ReturnType<typeof useChatPageController>}){

@@ -23,7 +23,8 @@ import {useTranscriptScroll} from '../../hooks/useTranscriptScroll'
 import {useChatDraft} from '../../hooks/useChatDraft'
 import {useJob,jobFinished,type JobState} from '../../hooks/useJob'
 import {t,useLocale} from '../../i18n'
-import {translateError} from '../../i18n/errors'import {LearningResult,LearningJob,ModelOverride,PendingImage,OptimisticOwner,ATTACH_ALLOWED,ATTACH_LIMIT} from './contracts'
+import {translateError} from '../../i18n/errors'
+import {LearningResult,LearningJob,ModelOverride,PendingImage,OptimisticOwner,ATTACH_ALLOWED,ATTACH_LIMIT} from './contracts'
 
 export function useChatPageController({sessionId,initialAgent,initialProvider,initialModel,onSession,openModels,openSettings,openExtensions,switchMode,settingsTarget,active=true,onOpenNavigation,newConversationRevision=0}:{sessionId?:string;initialAgent?:string;initialProvider?:string;initialModel?:string;onSession:(x:string|undefined)=>void;openModels:()=>void;openSettings:()=>void;openExtensions:()=>void;switchMode:(mode:'chat'|'rooms')=>void;settingsTarget?:HTMLElement|null;active?:boolean;onOpenNavigation?:()=>void;newConversationRevision?:number}){
  const loc=useLocale()
