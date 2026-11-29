@@ -32,6 +32,8 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
  const current=selected&&(catalog.items.find(item=>item.name===selected.name)||selected)
  const overview=filter==='all'&&!search&&!installedOnly
  const shelves=overview?[
+  // Show connected services even if the public registry is offline or has no categories.
+  {id:'installed',label:en?'Installed and connected':'설치·연결됨',items:catalog.items.filter(item=>item.installed).slice(0,8)},
   {id:'featured',label:en?'Featured':'추천',items:catalog.items.filter(item=>item.featured).sort((a,b)=>(a.featuredRank??0)-(b.featuredRank??0)).slice(0,8)},
   {id:'popular',label:en?'Popular':'인기',items:catalog.items.filter(item=>item.trending).sort((a,b)=>(a.trendingRank??0)-(b.trendingRank??0)).slice(0,8)},
   ...catalog.categories.map(category=>({id:category.slug,label:category.label,items:catalog.items.filter(item=>item.categories?.includes(category.slug)).slice(0,8)})),

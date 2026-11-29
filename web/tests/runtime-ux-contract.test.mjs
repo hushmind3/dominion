@@ -560,3 +560,9 @@ test('plugin install operation receipts tolerate stale gateway envelopes',()=>{
  assert.match(install,/typeof row\.id!=='string'\|\|typeof row\.packageName!=='string'/)
  assert.deepEqual(records({error:'old service'}),[])
 })
+
+test('plugin overview keeps locally connected tools visible when remote categories are missing',()=>{
+ const catalog=source('src/pages/extensions/PluginCatalog.tsx')
+ assert.match(catalog,/id:'installed',label:en\?'Installed and connected':'설치·연결됨'/)
+ assert.match(catalog,/catalog\.items\.filter\(item=>item\.installed\)\.slice\(0,8\)/)
+})
