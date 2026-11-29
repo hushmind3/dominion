@@ -467,10 +467,19 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   }
   await page.setViewportSize({width:390,height:844})
   await page.evaluate(()=>{location.hash='#/extensions'})
-  await page.locator('.workspace-settings-content[data-page="extensions"] nav').first().getByRole('button',{name:'확장 패키지',exact:true}).click()
+  await page.locator('.workspace-settings-content[data-page="extensions"] nav[role="tablist"]').getByRole('tab',{name:'확장 패키지',exact:true}).click()
   await page.evaluate(()=>{location.hash='#/models'})
   await page.getByRole('button',{name:'DOMINION Cloud',exact:true}).click()
   await page.getByText('DOMINION Cloud · 간편 로그인',{exact:true}).waitFor({state:'visible'})
+  // The /skills command must land on Skills, and keyboard tabs must work.
+  await page.evaluate(()=>{location.hash='#/extensions?tab=skills'})
+  const tabs=page.locator('.workspace-settings-content[data-page="extensions"] [role="tablist"]')
+  await tabs.getByRole('tab',{name:'스킬',exact:true}).waitFor({state:'visible'})
+  assert.equal(await tabs.getByRole('tab',{name:'스킬',exact:true}).getAttribute('aria-selected'),'true')
+  await tabs.getByRole('tab',{name:'스킬',exact:true}).focus()
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await tabs.getByRole('tab',{name:'SDK 연동',exact:true}).getAttribute('aria-selected'),'true')
+  await page.evaluate(()=>{location.hash='#/extensions?tab=skills'})
   assert.deepEqual(exceptions,[])
  }catch(error){
   throw Error(error.message+'\nBackend log tail:\n'+stderr.slice(-3000),{cause:error})
