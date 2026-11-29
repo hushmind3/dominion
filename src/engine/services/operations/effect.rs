@@ -127,6 +127,21 @@ pub fn is_effectful(tool: &str, arguments: &Value) -> bool {
     if tool == "http_fetch" {
         return false;
     }
+    if tool.starts_with("mcp__"){
+        // MCP tool declarations are arbitrary provider-controlled names.
+        // Treat an unknown verb as an external effect: "charge", "send",
+        // "publish" and many payment/email verbs lack write/update suffixes.
+        let name=tool.rsplit("__").next().unwrap_or("").to_ascii_lowercase();
+        let change=["write","update","delete","remove","patch","put","post",
+            "create","move","rename","edit","commit","push","archive",
+            "insert","replace","exec","send","charge","pay","purchase",
+            "publish","approve","cancel","submit","transfer","book"];
+        if change.iter().any(|word|name.contains(word)){return true;}
+        let reads=["read","get","list","search","inspect","query",
+            "fetch","describe","status","check","verify"];
+        return !reads.iter().any(|verb|name==*verb||
+            name.starts_with(&format!("{verb}_")));
+    }
     [
         "write", "update", "delete", "remove", "patch", "put", "post", "create", "move",
         "rename", "edit", "commit", "push", "archive", "insert", "replace", "exec",
@@ -143,11 +158,8 @@ fn is_read(tool: &str, arguments: &Value) -> bool {
     if tool == "github_api" {
         return !is_effectful(tool, arguments);
     }
-    if tool.starts_with("mcp__") {
-        let lower = tool.to_ascii_lowercase();
-        return ["read", "get", "list", "search", "inspect"]
-            .iter()
-            .any(|word| lower.contains(word));
+    if tool.starts_with("mcp__"){
+        return !is_effectful(tool,arguments);
     }
     [
         "read", "list", "get", "status", "head", "search", "inspect", "show", "diff",
@@ -664,6 +676,31 @@ mod tests {
         assert!(unresolved(&effect_b,&[unknown]).is_some(),
             "a different file body cannot bypass an unresolved GitHub commit");
     }
+    #[test]
+    fn unknown_mcp_verbs_are_effectful_unless_explicitly_observational(){
+        let args=json!({"customerId":"customer-1","amount":500});
+        for tool in [
+            "mcp__billing__charge","mcp__mail__send_message",
+            "mcp__calendar__book_slot","mcp__admin__approve",
+            "mcp__service__get_and_delete","mcp__payment__transfer_money",
+            "mcp__unfamiliar__place_order",
+        ]{
+            assert!(is_effectful(tool,&args),"{tool} could double-execute externally");
+            assert!(!is_read(tool,&args));
+        }
+        for tool in ["mcp__docs__read","mcp__docs__search_query",
+            "mcp__docs__list_items","mcp__docs__inspect"]{
+            assert!(!is_effectful(tool,&args),"{tool}");
+            assert!(is_read(tool,&args));
+        }
+        let unknown=prepare("chat","mcp__billing__charge",&args,&[]);
+        assert_eq!(unknown["gated"],true);
+        let prior=op("charge-attempt","mcp__billing__charge",args.clone(),
+            "effect_unknown",&unknown);
+        assert!(unresolved(&unknown,&[prior]).is_some(),
+            "ambiguous charge must not be automatically repeated");
+    }
+
     #[test]
     fn unknown_mcp_effect_cannot_be_evaded_with_a_new_argument_value(){
         let original=json!({"id":"row-7","value":"before"});

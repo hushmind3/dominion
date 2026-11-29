@@ -251,8 +251,15 @@ fn parse_rerank_results(payload: &Value, candidates: &[usize], first_stage: &[f6
     let mut slots=candidates.iter().map(|i|first_stage[*i]).collect::<Vec<_>>();
     slots.sort_by(|a,b|b.total_cmp(a));
     let mut output=first_stage.to_vec();
-    for ((index,_),score) in ordered.into_iter().zip(slots){
-        output[index]=score;
+    for (rank,((index,_),score)) in ordered.into_iter().zip(slots.iter().copied()).enumerate(){
+        // Equal first-stage scores otherwise erase the cross-encoder's
+        // verdict completely. Break only candidate ties, without touching
+        // any unselected memory's original score.
+        let tied=(rank>0&&slots[rank-1]==score)
+            ||(rank+1<slots.len()&&slots[rank+1]==score);
+        output[index]=if tied{
+            score+(slots.len()-rank) as f64*1e-12
+        }else{score};
     }
     Some(output)
 }
@@ -428,6 +435,15 @@ mod tests {
             assert_eq!(result[index],base[index],
                 "unselected first-stage memory score must be untouched");
         }
+    }
+
+    #[test]
+    fn cross_encoder_breaks_equal_first_stage_ties_in_semantic_order(){
+        let reranked=parse_rerank_results(&json!({"results":[
+            {"index":1,"score":0.9},{"index":0,"score":0.1}
+        ]}),&[0,1],&[0.5,0.5,0.4]).unwrap();
+        assert!(reranked[1]>reranked[0]);
+        assert_eq!(reranked[2],0.4);
     }
 
     #[test]

@@ -734,11 +734,20 @@ impl Store {
         let Some(saved)=saved else{return Ok(false);};
         let current:Value=serde_json::from_str(&saved).map_err(|error|error.to_string())?;
         if current["status"].as_str().unwrap_or("active")!="active"
-            ||current["text"]!=original["text"]
-            ||current["supersededBy"]!=original["supersededBy"]{
+            ||["text","scope","agentId","sessionId","partitionKey",
+                "key","transitionKey","type","expiresAt","validUntil",
+                "verification","sourceMessageIds","supersededBy"]
+                .iter().any(|field|current[*field]!=original[*field]){
             return Ok(false);
         }
-        upsert_tx(&tx,"memory",superseded)?;
+        // Preserve retrieval usage counters or telemetry updated between the
+        // editor's read and the transaction; only lifecycle fields change.
+        let mut retired=current;
+        for name in ["status","supersededBy","supersededAt",
+            "validUntil","transitionKey"]{
+            retired[name]=superseded[name].clone();
+        }
+        upsert_tx(&tx,"memory",&retired)?;
         upsert_tx(&tx,"memory",replacement)?;
         tx.execute("INSERT INTO memory_transitions
             (id,partition_key,agent_id,memory_key,from_memory_id,to_memory_id,
