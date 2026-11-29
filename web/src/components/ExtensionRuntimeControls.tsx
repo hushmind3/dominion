@@ -4,9 +4,10 @@ import {post} from '../api'
 import {useLocale} from '../i18n'
 import {Panel,refresh,useRemote} from './UI'
 
-type ExtensionKey='mcp'|'memory'|'skills'|'channels'|'strategies'|'connectors'
+type ExtensionKey='mcp'|'memory'|'skills'|'channels'|'strategies'|'connectors'|'packages'
 type RuntimePolicy={enabled:Partial<Record<ExtensionKey,boolean>>;configured:Partial<Record<ExtensionKey,boolean>>;runtime?:string}
 const features:{key:ExtensionKey;ko:string;en:string;koDesc:string;enDesc:string}[]=[
+ {key:'packages',ko:'확장 패키지',en:'Extension packages',koDesc:'설치된 패키지의 에이전트 도구 실행 허용',enDesc:'Enable agent tools from installed packages'},
  {key:'mcp',ko:'외부 도구',en:'External tools',koDesc:'연결된 외부 도구 사용',enDesc:'Connected external tools'},
  {key:'memory',ko:'장기 기억',en:'Long-term memory',koDesc:'대화 외의 기억 검색·학습 (대화 기록은 유지)',enDesc:'Recall and learning (chat history remains)'},
  {key:'skills',ko:'스킬',en:'Skills',koDesc:'선택형 스킬 탐색·지침',enDesc:'Optional skill search and instructions'},

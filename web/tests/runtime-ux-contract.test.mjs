@@ -665,3 +665,14 @@ test('extension installation is dispatched by family adapters instead of catalog
  for(const id of ['mcp','native','openclaw'])assert.ok(adapters.includes("id:'"+id+"'"),id)
  assert.match(adapters,/await c\.hostInstall\(plugin\.name,plugin\.latestVersion!\)/)
 })
+
+test('package extension UI and native tool adapter enforce global opt-out and deep-linked management',()=>{
+ const control=source('src/components/ExtensionRuntimeControls.tsx')
+ const packages=source('src/pages/extensions/packages/usePackageStore.tsx')
+ const registry=source('../src/integrations/registry.rs')
+ assert.match(control,/key:'packages'/)
+ assert.match(registry,/fn package_tools_enabled\(state:&AppState\)/)
+ assert.match(registry,/if !package_tools_enabled\(state\)/)
+ assert.match(packages,/get\('package'\)/)
+ assert.match(packages,/setDetail\(\{kind:'installed',id:linkedId\}\)/)
+})

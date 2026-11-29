@@ -86,6 +86,13 @@ impl ExternalAdapter for OpenClawAdapter {
  })}
 }
 
+/// Global opt-out is an attenuation: a stored false can never be overridden
+/// by an individual package's enabled flag or a stale tool receipt.
+fn package_tools_enabled(state:&AppState)->bool{
+ state.store.get("extension_policy","default")
+  .is_none_or(|row|row["extensions"]["packages"]!=false)
+}
+
 /// Native tool family for versioned, digest-verified extension packages.
 /// Contracts bind approval to the manifest revision and exact tool JSON schema.
 struct PackageAdapter;
@@ -93,12 +100,14 @@ static PACKAGES:PackageAdapter=PackageAdapter;
 impl ExternalAdapter for PackageAdapter {
  fn owns(&self,name:&str)->bool{name.starts_with(dominion_extensions::package_protocol::PREFIX)}
  fn list<'a>(&'a self,state:&'a AppState)->BoxFuture<'a,Vec<ToolSpec>>{Box::pin(async move{
+  if !package_tools_enabled(state){return Vec::new();}
   crate::extension_manager::definitions(state).into_iter().filter_map(|definition|{
    let f=&definition["function"];
    Some(ToolSpec{name:f["name"].as_str()?.to_owned(),description:f["description"].as_str()?.to_owned(),schema:f["parameters"].clone(),read_only:false})
   }).collect()
  })}
  fn fingerprint(&self,state:&AppState,spec:&ToolSpec)->Result<String,String>{
+  if !package_tools_enabled(state){return Err("Package tool policy disabled".into());}
   let actual=crate::extension_manager::definitions(state).into_iter().find(|definition|{
    let f=&definition["function"];
    f["name"]==spec.name&&f["description"]==spec.description&&f["parameters"]==spec.schema
@@ -107,7 +116,10 @@ impl ExternalAdapter for PackageAdapter {
  }
  fn requires_approval(&self,_:&AppState,_:&str)->bool{true}
  fn call<'a>(&'a self,state:&'a AppState,name:&'a str,args:&'a Value)->BoxFuture<'a,Result<Value,String>>{
-  Box::pin(crate::extension_manager::execute(state,name,args))
+  Box::pin(async move{
+   if !package_tools_enabled(state){return Err("Package tool policy disabled".into());}
+   crate::extension_manager::execute(state,name,args).await
+  })
  }
  fn call_pinned<'a>(&'a self,state:&'a AppState,spec:&'a ToolSpec,args:&'a Value)->BoxFuture<'a,Result<Value,String>>{
   Box::pin(async move{

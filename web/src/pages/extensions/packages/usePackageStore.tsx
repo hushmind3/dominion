@@ -13,6 +13,8 @@ export function usePackageStore(){
  const sources=useRemote<ExtensionRegistries>('/api/extensions/registries',{urls:[],githubDiscovery:true},false)
  const installed=useRemote<Installed[]>('/api/extensions',[])
  const [view,setView]=useState<'browse'|'installed'>('browse')
+ const linkedId=new URLSearchParams(window.location.hash.split('?')[1]||'').get('package')
+ const linkedOpened=useRef<string|null>(null)
  const [query,setQuery]=useState(''),[installedQuery,setInstalledQuery]=useState('')
  const [filter,setFilter]=useState('all'),[runtime,setRuntime]=useState('all')
  const [results,setResults]=useState<Results>({items:[],errors:[]})
@@ -27,6 +29,11 @@ export function usePackageStore(){
  const [versions,setVersions]=useState<Record<string,ExtensionVersions>>({})
  const running=useRef(false),fileRef=useRef<HTMLInputElement>(null)
  const byId=new Map(installed.value.map(row=>[row.id,row]))
+ useEffect(()=>{
+  if(!linkedId||linkedOpened.current===linkedId||!installed.value.some(row=>row.id===linkedId))return
+  linkedOpened.current=linkedId
+  setView('installed');setDetail({kind:'installed',id:linkedId})
+ },[linkedId,installed.value])
  const sourceCount=sources.value.urls.length+(sources.value.githubDiscovery?1:0)
  const canSearch=!sources.loading&&!sources.error&&sourceCount>0
  const invalidateSearch=()=>{searchAbort.current?.abort();searchAbort.current=null;setSearching(false);setSearched(null);setResults({items:[],errors:[]});setSearchError('')}
