@@ -15,7 +15,7 @@
 .plugin-category-filters>button {display:inline-flex;align-items:center;gap:9px;padding:10px 15px;min-height:44px;border:1px solid var(--border);border-radius:13px;font-size:14px;color:var(--muted);background:transparent;white-space:nowrap}
 .plugin-category-filters>button[aria-pressed="true"] {background:white;color:var(--text-strong);border-color:var(--border-strong);box-shadow:var(--shadow-sm)}
 .plugin-category-filters>button:focus-visible {outline:2px solid var(--focus);outline-offset:2px}
-.dominion-plugin-workspace .plugin-catalog-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}
+.dominion-plugin-workspace .plugin-catalog-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:18px}
 .dominion-plugin-workspace .plugin-catalog-card {min-height:170px;align-content:start}
 .dominion-plugin-workspace .installed-plugins-card__head {display:flex;align-items:center;gap:15px;min-width:0}
 .dominion-plugin-workspace .installed-plugins-card__identity {min-width:0;flex:1}
@@ -39,9 +39,9 @@
 .dominion-plugin-workspace .plugin-catalog-detail__actions {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .plugin-assistant {display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;border-left:1px solid var(--border);background:#fcfbf8}
 .dominion-plugin-workspace .plugin-catalog-detail__readme-section {margin-top:35px}
-.dominion-plugin-workspace .plugin-install-progress {width:520px;padding:28px}
+.dominion-plugin-workspace .plugin-install-progress {width:min(520px,calc(100vw - 28px));max-width:100%;padding:28px}
 .plugin-install-progress__activity {padding:6px 0}
 @media(max-width:1050px){.plugin-detail-layout.has-assistant{grid-template-columns:minmax(0,1fr) 360px}.plugin-detail-scroll{padding:24px}.dominion-plugin-workspace .plugin-artwork-large{width:80px;height:80px}.plugin-directory-scroll{padding:24px}}
-@media(max-width:760px){.plugin-detail-layout.has-assistant{grid-template-columns:minmax(0,1fr)}.plugin-detail-layout.has-assistant>.plugin-detail-scroll{display:none}.plugin-assistant{border-left:0}.dominion-plugin-workspace .plugin-catalog-grid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
+@media(max-width:760px){.plugin-detail-layout.has-assistant{grid-template-columns:minmax(0,1fr)}.plugin-detail-layout.has-assistant>.plugin-detail-scroll{display:none}.plugin-assistant{border-left:0}.dominion-plugin-workspace .plugin-catalog-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}.plugin-directory-scroll{padding:16px 12px 32px}.plugin-detail-scroll{padding:18px 12px 32px}.dominion-plugin-workspace .plugin-catalog-detail__hero{flex-wrap:wrap;gap:16px}.dominion-plugin-workspace .plugin-artwork-large{width:68px;height:68px}.dominion-plugin-workspace .plugin-install-progress{padding:16px}.plugin-category-filters{gap:6px}.plugin-category-filters>button{padding:9px 11px;font-size:12px}}
 .plugin-state-dot.needs-setup {background:#b77c14}
 .plugin-state-dot.has-error {background:#be3b30}
