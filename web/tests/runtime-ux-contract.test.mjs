@@ -647,3 +647,12 @@ test('SDK app management is composed of independent credential, history, process
  assert.match(history,/\+'\/deny',\{callId:pending\.id\}/)
  assert.doesNotMatch(history,/post\('\/api\/approvals'/)
 })
+
+test('catalog normalizes every integration family through isolated source adapters',()=>{
+ const directory=source('src/pages/extensions/catalog/usePluginDirectory.ts')
+ const adapters=source('src/pages/extensions/catalog/sourceAdapters.ts')
+ assert.match(directory,/localCatalogItems\(\{/)
+ for(const id of ['openclaw','mcp','sdk-app','channels','native'])assert.ok(adapters.includes("id:'"+id+"'"),id)
+ assert.match(adapters,/for\(const adapter of catalogSourceAdapters\)/)
+ assert.doesNotMatch(directory,/name:'native:dominion'/)
+})
