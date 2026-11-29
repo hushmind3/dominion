@@ -502,8 +502,8 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
    </div>
    {routerModels.length>0&&<div className="mt-2 max-h-48 overflow-y-auto rounded-lg border bg-white px-3 py-2 text-[11px] text-ink-muted">
     <strong>공개 무료 모델 · {filteredRouterModels.length} / {routerModels.length}개</strong>
-    {filteredRouterModels.slice(0,60).map(m=><button type="button" key={m.id} aria-pressed={routerSelected===m.id} onClick={()=>{setRouterSelected(m.id);setRegistered(null)}} className={'block w-full border-b border-divider-soft px-1 py-1.5 text-left hover:bg-surface-soft '+(routerSelected===m.id?'bg-brand-subtle':'')}><span className="font-semibold">{m.name||m.id}</span><span className="ml-2 break-all text-muted-medium">{m.id}</span>{m.context?' · '+m.context.toLocaleString()+' 토큰':''}</button>)}
-    {filteredRouterModels.length>60&&<p className="mt-2 text-muted-medium">처음 60개만 표시합니다. 검색어로 좁혀 주세요.</p>}
+    {filteredRouterModels.slice(0,60).map(m=><button type="button" key={m.id} aria-pressed={routerSelected===m.id} onClick={()=>{setRouterSelected(m.id);setRegistered(null)}} className={'block w-full border-b border-divider-soft px-1 py-1.5 text-left hover:bg-surface-soft '+(routerSelected===m.id?'bg-brand-subtle':'')}><span className="font-semibold">{m.name||m.id}</span><span className="ml-2 break-all text-muted">{m.id}</span>{m.context?' · '+m.context.toLocaleString()+' 토큰':''}</button>)}
+    {filteredRouterModels.length>60&&<p className="mt-2 text-muted">처음 60개만 표시합니다. 검색어로 좁혀 주세요.</p>}
    </div>}
    <div className="mt-2 flex flex-wrap gap-2">
     <input type="password" autoComplete="off" aria-label="OpenRouter API 키 (등록 시에만 필요)" value={routerKey} onChange={e=>setRouterKey(e.target.value)} placeholder="채팅 등록용 API 키" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-[12px]"/>

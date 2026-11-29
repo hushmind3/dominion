@@ -38,6 +38,6 @@ export function CliAuthProgress({session,onInput,onCancel}:Props){
     <Button size="sm" variant="secondary" disabled={!code.trim()} onClick={()=>{void onInput(code.trim());setCode('')}}><KeyRound size={13}/> 제출</Button>
    </div>
   </div>}
-  <p className="mt-2 text-[11px] leading-5 text-muted-faint">공식 CLI가 브라우저 인증을 처리합니다. 해당 계정의 OAuth 토큰은 CLI에 보관되며 DOMINION 모델 제공자에는 자동 복사되지 않습니다.</p>
+  <p className="mt-2 text-[11px] leading-5 text-muted">공식 CLI가 브라우저 인증을 처리합니다. 해당 계정의 OAuth 토큰은 CLI에 보관되며 DOMINION 모델 제공자에는 자동 복사되지 않습니다.</p>
  </section>
 }

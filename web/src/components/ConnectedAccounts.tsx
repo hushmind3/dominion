@@ -131,6 +131,6 @@ export function ConnectedAccounts(){
     </Panel>
    })}
   </div>
-  <p className="text-xs leading-6 text-muted-medium">{t('conn.quick.renewal')}</p>
+  <p className="text-xs leading-6 text-muted">{t('conn.quick.renewal')}</p>
  </div>
 }
