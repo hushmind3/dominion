@@ -525,6 +525,18 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   await featureDialog.getByRole('option').filter({hasText:'스킬'}).first().click()
   await page.locator('.workspace-settings-content[data-page="extensions"]').waitFor({state:'visible'})
   assert.equal(await page.locator('.workspace-settings-content[data-page="extensions"] [role="tab"][data-extension-tab="skills"]').getAttribute('aria-selected'),'true')
+  // Cloud, free and local model accounts are direct route destinations,
+  // accessible from mobile feature search, bookmarks and browser history.
+  await page.locator('.workspace-mobile-search').getByRole('button',{name:'기능 찾기'}).click()
+  const modelFinder=page.getByRole('dialog',{name:'기능 찾기'})
+  await modelFinder.getByRole('combobox',{name:'기능 검색'}).fill('무료 AI 모델')
+  await modelFinder.getByRole('option').filter({hasText:'무료 AI 모델'}).first().click()
+  await page.waitForURL(/#\/models\?tab=free$/)
+  await page.getByRole('button',{name:'무료',exact:true}).first().waitFor({state:'visible'})
+  await page.evaluate(()=>{location.hash='#/models?tab=cloud'})
+  await page.getByText('DOMINION Cloud · 간편 로그인',{exact:true}).waitFor({state:'visible'})
+  await page.evaluate(()=>{location.hash='#/models?tab=local'})
+  await page.getByRole('button',{name:'내 컴퓨터의 AI',exact:true}).waitFor({state:'visible'})
   // Distinct 320px/390px phone viewports should not force the settings canvas sideways.
   for(const width of [390,320]){
    await page.setViewportSize({width,height:844})
