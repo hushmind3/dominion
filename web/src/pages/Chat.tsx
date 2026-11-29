@@ -22,6 +22,7 @@ import {useInferenceSupport} from '../hooks/useInferenceSupport'
 import {useProviderModels} from '../hooks/useProviderModels'
 import {useTranscriptScroll} from '../hooks/useTranscriptScroll'
 import {useChatDraft} from '../hooks/useChatDraft'
+import {selectAttachments} from '../features/chat/attachmentPolicy'
 import {useJob,jobFinished,type JobState} from '../hooks/useJob'
 import {t,useLocale} from '../i18n'
 import {translateError} from '../i18n/errors'
@@ -32,7 +33,6 @@ type ModelOverride={scope?:string;providerId:string;model:string}
 type PendingImage={key:string;file:File;preview?:string}
 type OptimisticOwner={sessionId:string|undefined;content:string;lastSeenMessageId:string|undefined;persistedId?:string}
 const ATTACH_ALLOWED=['image/png','image/jpeg','image/webp','image/gif','text/*','.txt','.md','.csv','.json','.xml','.ts','.tsx','.js','.mjs','.py','.rs','.yaml','.yml','.html','.css','.log','.sql']
-const ATTACH_LIMIT=8
 export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,onSession,openModels,openSettings,switchMode,settingsTarget,active=true}:{sessionId?:string;initialAgent?:string;initialProvider?:string;initialModel?:string;onSession:(x:string|undefined)=>void;openModels:()=>void;openSettings:()=>void;switchMode:(mode:'chat'|'rooms')=>void;settingsTarget?:HTMLElement|null;active?:boolean}){
  const loc=useLocale()
  const sessions=useRemote<ChatSession[]>('/api/sessions',[],active);
@@ -134,18 +134,19 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  useEffect(()=>()=>{Object.values(pendingImagesRef.current).flat().forEach(item=>{if(item.preview)URL.revokeObjectURL(item.preview)})},[]);
  const addFiles=(files:File[])=>{
   if(!files.length||busy||uploading||selectedSession?.roomId)return;
-  const supported=(file:File)=>/^image\/(png|jpeg|webp|gif)$|^text\/|^application\/(json|xml)$/.test(file.type)
-   ||/\.(txt|md|csv|json|xml|ts|tsx|js|mjs|py|rs|yaml|yml|html|css|log|sql)$/i.test(file.name);
-  if(files.some(file=>!supported(file))){setError(t('chat.attachOnlyImages'));return}
-  if(files.some(file=>file.size>8*1024*1024)){setError(loc==='ko'?'파일 하나는 최대 8MiB입니다.':'Each file must be at most 8MiB.');return}
-  const next=files.filter(file=>!pendingImages.some(item=>item.file.name===file.name&&item.file.size===file.size&&item.file.lastModified===file.lastModified));
-  if(pendingImages.length+next.length>ATTACH_LIMIT){setError(t('chat.attachLimit'));return}
-  if([...pendingImages.map(item=>item.file),...next].reduce((sum,file)=>sum+file.size,0)>24*1024*1024){setError(loc==='ko'?'첨부 합계는 최대 24MiB입니다.':'Attachments must total at most 24MiB.');return}
-  setPendingImages(previous=>[...previous,...next.map(file=>({
+  const choice=selectAttachments(pendingImages.map(item=>item.file),files,'chat');
+  if(choice.error){
+   setError(choice.error==='type'?t('chat.attachOnlyImages')
+    :choice.error==='file-size'?(loc==='ko'?'파일 하나는 최대 8MiB입니다.':'Each file must be at most 8MiB.')
+    :choice.error==='count'?t('chat.attachLimit')
+    :(loc==='ko'?'첨부 합계는 최대 24MiB입니다.':'Attachments must total at most 24MiB.'));
+   return;
+  }
+  setPendingImages(previous=>[...previous,...choice.files.map(file=>({
    key:crypto.randomUUID(),file,preview:file.type.startsWith('image/')?URL.createObjectURL(file):undefined,
   }))]);
  };
- const onPickImages=(event:ChangeEvent<HTMLInputElement>)=>{
+  const onPickImages=(event:ChangeEvent<HTMLInputElement>)=>{
   addFiles(Array.from(event.target.files??[]));event.target.value='';
  };
  const discardPendingImages=()=>setPendingImages(previous=>{
