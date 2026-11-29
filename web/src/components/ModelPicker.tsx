@@ -47,10 +47,12 @@ export function ModelPicker({
     if (visible && position) search.current?.focus({preventScroll: true})
   }, [visible, Boolean(position)])
   useEffect(() => {
+    // A provider change closes a previously open picker, but a newly mounted
+    // picker must not steal keyboard focus from the host dialog or editor.
+    if (open) trigger.current?.focus({preventScroll: true})
     setOpen(false)
     setQuery('')
     setFreeOnly(false)
-    trigger.current?.focus({preventScroll: true})
   }, [providerId, disabled])
 
   const filtered = useMemo(() => {
@@ -224,7 +226,10 @@ export function ModelPicker({
               </span>
             </div>
           </div>,
-          document.body,
+          // Keep portalled options inside the nearest modal focus scope.
+          // A body-level portal inside SettingsWorkspace is otherwise outside
+          // its focus trap and keyboard users cannot tab through model options.
+          trigger.current?.closest<HTMLElement>('[role="dialog"][aria-modal="true"]') ?? document.body,
         )}
     </>
   )
