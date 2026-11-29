@@ -15,8 +15,10 @@ fn key(workspace:&Path,name:&str,args:&Value)->Option<String>{
     let canonical=workspace.canonicalize().unwrap_or_else(|_|workspace.to_path_buf());
     let prefix=canonical.to_string_lossy();
     match name{
-        "shell_exec"|"terminal_exec"
+        "shell_exec"
             if dominion_agent_kernel::scheduling::inert_shell_command(args)=>None,
+        "terminal_exec"
+            if dominion_agent_kernel::scheduling::inert_terminal_argv(args)=>None,
         "workspace_write"|"workspace_replace"|"workspace_replace_range"|
         "workspace_apply_patch"|"team_remote_apply"|"shell_exec"|"terminal_exec"|"external_harness_run" =>
             Some(format!("workspace:{prefix}")),
@@ -29,13 +31,32 @@ fn key(workspace:&Path,name:&str,args:&Value)->Option<String>{
                 return Some("global:unresolved-file-write".to_string());
             };
             let path=Path::new(target);
-            let parent=path.parent().unwrap_or(Path::new("."));
-            match parent.canonicalize(){
-                Ok(root) if root.starts_with(&canonical)=>Some(format!("workspace:{prefix}")),
-                Ok(root)=>Some(format!("external:{}",root.to_string_lossy())),
-                // Missing or unresolvable parent directories must not fall
-                // through without a writer lock.
-                Err(_)=>Some("global:unresolved-file-write".to_string()),
+            if !path.is_absolute(){
+                // file_write contract requires an absolute destination.
+                return Some("global:unresolved-file-write".to_string());
+            }
+            // For a new nested file, find the nearest existing ancestor.
+            // An unresolved parent is not proof the target is outside the
+            // workspace. Never let a nested create race an active writer.
+            let parent=path.parent().unwrap_or(Path::new("/"));
+            let mut ancestor=parent;
+            loop{
+                if let Ok(root)=ancestor.canonicalize(){
+                    if parent!=ancestor && parent.strip_prefix(ancestor).ok()
+                        .is_some_and(|suffix|suffix.components().any(|part|
+                            matches!(part,std::path::Component::ParentDir))) {
+                        return Some("global:unresolved-file-write".to_string());
+                    }
+                    return if root.starts_with(&canonical){
+                        Some(format!("workspace:{prefix}"))
+                    }else{
+                        Some(format!("external:{}",root.to_string_lossy()))
+                    };
+                }
+                let Some(next)=ancestor.parent() else{
+                    return Some("global:unresolved-file-write".to_string());
+                };
+                ancestor=next;
             }
         },
         "browser_control"=>Some("global:browser".to_string()),
@@ -190,6 +211,33 @@ mod tests{
             .await.unwrap().unwrap();
         drop(next);
         drop(one);drop(two);
+        let _=std::fs::remove_dir_all(dir);
+    }
+    #[tokio::test]
+    async fn nested_file_creation_is_serialized_with_workspace_mutations(){
+        let dir=std::env::temp_dir()
+            .join(format!("writer-new-nested-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file=json!({"path":dir.join("new/inner/work.rs").to_string_lossy()});
+        let workspace_key=key(&dir,"workspace_write",&Value::Null);
+        assert_eq!(key(&dir,"file_write",&file),workspace_key);
+        let writer=acquire(&dir,"workspace_apply_patch",&Value::Null).await.unwrap();
+        let path=dir.clone();let next=file.clone();
+        let blocked=tokio::spawn(async move {
+            acquire(&path,"file_write",&next).await.unwrap()
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        assert!(!blocked.is_finished());
+        drop(writer);
+        let acquired=tokio::time::timeout(std::time::Duration::from_secs(1),blocked)
+            .await.unwrap().unwrap();
+        drop(acquired);
+        assert_eq!(key(&dir,"terminal_exec",&json!({
+            "command":"date","args":["--set","2026-12-01"]
+        })),workspace_key);
+        assert!(key(&dir,"terminal_exec",&json!({
+            "command":"pwd","args":[]
+        })).is_none());
         let _=std::fs::remove_dir_all(dir);
     }
     #[test]
