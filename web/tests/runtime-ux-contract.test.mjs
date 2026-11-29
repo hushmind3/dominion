@@ -214,7 +214,7 @@ test('room configuration keeps recognizable icons and usable roster hit targets'
  assert.doesNotMatch(rooms,/<Network size=\{14\}\/><span className="hidden sm:inline">/)
  assert.match(style,/\.room-inspector\{width:332px/)
  assert.match(style,/\.room-roster-option input\{width:16px;height:16px\}/)
- assert.match(style,/\.room-roster-option strong\{font-size:12px\}/)
+ assert.match(style,/\.room-roster-option strong\{font-size:var\(--text-ui-xs\)\}/)
  assert.match(style,/\.room-settings-form input:not\(\[type=checkbox\]\)/)
 })
 
@@ -233,7 +233,7 @@ test('private chat separates owner and assistant sides and exposes usable scroll
  assert.match(chat,/onClick=\{jumpDown\} aria-label="최신 메시지로 이동"/)
  assert.match(style,/\.page-chat \.chat-message--user>\.chat-message-body/)
  assert.match(style,/justify-content:flex-end/)
- assert.match(style,/\.page-chat \.chat-message-content\{font-family:var\(--font-sans\);font-size:16px/)
+ assert.match(style,/\.page-chat \.chat-message-content\{font-family:var\(--font-sans\);font-size:var\(--text-ui-lg\)/)
  assert.match(style,/\.page-chat \.chat-transcript--responding::after/)
  assert.match(scroll,/const moreBelow = el\.scrollHeight - el\.scrollTop - el\.clientHeight >= 100/)
  assert.match(scroll,/onMore\?\.\(moreBelow\)/)
