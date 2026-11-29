@@ -1,10 +1,12 @@
 import {useState} from 'react'
-import {Activity,RefreshCw} from 'lucide-react'
+import {Activity,Plus,RefreshCw,X} from 'lucide-react'
 import {Button,PageContainer,TextInput} from '../components/Primitives'
 import {Notice} from '../components/UI'
 import {JobWorkflowCard,type WorkflowJob} from '../components/JobWorkflowCard'
 import {TeamWorkflowPanel} from '../components/TeamWorkflowPanel'
 import {useRemote} from '../hooks/useRemote'
+import {NativeAgentPanel} from '../components/NativeAgentPanel'
+import type {Provider} from '../api'
 import {useLocale} from '../i18n'
 
 const active=new Set(['queued','running','planning','waiting','pending'])
@@ -14,11 +16,14 @@ function category(job:WorkflowJob){return active.has(job.status||'')?'active':ne
 export function TasksPage(){
  const english=useLocale()==='en',tr=(ko:string,en:string)=>english?en:ko
  const jobs=useRemote<WorkflowJob[]>('/api/jobs',[])
+ const [composerOpen,setComposerOpen]=useState(false)
+ const providers=useRemote<Provider[]>(composerOpen?'/api/providers':null,[])
  const [filter,setFilter]=useState('all'),[query,setQuery]=useState(''),[limit,setLimit]=useState(60)
  const filters=[['all',tr('전체','All')],['active',tr('진행 중','In progress')],['attention',tr('확인 필요','Needs attention')],['complete',tr('완료','Completed')],['stopped',tr('중단','Stopped')]]
  const matching=jobs.value.filter(job=>(filter==='all'||category(job)===filter)&&String(job.input?.goal||job.input?.prompt||'').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
  return <PageContainer>
-  <header className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold text-ink">{tr('맡긴 작업','Your tasks')}</h1><p className="mt-1 text-sm text-muted">{tr('진행 상태와 완료된 결과를 확인하세요.','Follow task progress and review completed results.')}</p></div><Button onClick={()=>void jobs.reload()} disabled={jobs.refreshing}><RefreshCw size={15}/>{tr('새로고침','Refresh')}</Button></header>
+  <header className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold text-ink">{tr('맡긴 작업','Your tasks')}</h1><p className="mt-1 text-sm text-muted">{tr('진행 상태와 완료된 결과를 확인하세요.','Follow task progress and review completed results.')}</p></div><div className="flex flex-wrap items-center gap-2"><Button type="button" variant="primary" aria-expanded={composerOpen} aria-controls="tasks-new-task" onClick={()=>setComposerOpen(open=>!open)}>{composerOpen?<X size={15}/>:<Plus size={15}/>} {composerOpen?tr('닫기','Close'):tr('새 작업','New task')}</Button><Button onClick={()=>void jobs.reload()} disabled={jobs.refreshing}><RefreshCw size={15}/>{tr('새로고침','Refresh')}</Button></div></header>
+  {composerOpen&&<section id="tasks-new-task" aria-label={tr('새 자동 작업','New autonomous task')} className="mb-6"><Notice message={providers.error} onRetry={()=>void providers.reload()} retrying={providers.refreshing}/><NativeAgentPanel providers={providers.value}/></section>
   <nav aria-label={tr('작업 상태','Task status')} className="mb-4 flex flex-wrap gap-2">{filters.map(([id,label])=><Button key={id} variant={filter===id?'primary':'secondary'} onClick={()=>{setFilter(id);setLimit(60)}}>{label}{id==='all'?` (${jobs.value.length})`:''}</Button>)}</nav>
   <div className="mb-5 max-w-xl"><TextInput aria-label={tr('작업 검색','Search tasks')} placeholder={tr('맡긴 내용으로 검색','Search task descriptions')} value={query} onChange={event=>{setQuery(event.target.value);setLimit(60)}}/></div>
   <Notice message={jobs.error} onRetry={()=>void jobs.reload()}/>
