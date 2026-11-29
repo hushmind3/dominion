@@ -24,7 +24,7 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onN
    {!settingsOnly&&<div className="px-3 pt-5"><Button variant="bare" type="button" onClick={onNewChat} className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand text-[12px] font-semibold text-white shadow-brand-cta transition-colors hover:bg-brand-hover"><Plus size={16}/> {t('shell.newChat')}</Button></div>}
    <nav className="mt-4 min-h-0 flex-1 overflow-y-auto px-2.5 pb-4">
     {navigation.map(group=><section key={group.title} className="mt-5">
-     <h2 className="mb-2 px-3 text-[11px] font-semibold text-muted-medium">{t(group.title)}</h2>
+     <h2 className="mb-2 px-3 text-[11px] font-semibold text-muted">{t(group.title)}</h2>
      {<div className="space-y-0.5">{group.items.filter(item=>!settingsOnly||!['chat','rooms'].includes(item.id)).map(item=>{const Icon=item.icon;const count=item.id==='activity'?running:item.id==='settings'?pending:0;return <Button variant="bare" key={item.id} type="button" aria-current={page===item.id?'page':undefined} onClick={()=>onNavigate(item.id)}
       className={'group flex h-9 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] transition-colors '+(page===item.id?'bg-surface font-semibold text-ink shadow-nav-active':'text-muted-strong hover:bg-divider hover:text-ink')}>
       <Icon size={15} strokeWidth={1.8}/><span className="min-w-0 flex-1">{t(item.label)}</span>{count>0&&<span className="text-[10px] font-semibold text-brand">{count}</span>}
@@ -43,9 +43,9 @@ export function SettingsHeader({page,online,build,onClose}:{page:PageId;online:b
  useLocale()
  const selected=items.find(x=>x.id===page)
  return <header className="flex h-13 shrink-0 items-center gap-3 border-b border-divider bg-surface px-4">
-  <Settings size={17} className="text-muted-medium"/><h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{selected?t(selected.label):t('nav.settings')}</h1>
+  <Settings size={17} className="text-muted"/><h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{selected?t(selected.label):t('nav.settings')}</h1>
   <span className={'hidden items-center gap-1.5 text-[11px] sm:inline-flex '+(online?'text-emerald-700':'text-rose-600')}><i className={'size-1.5 rounded-full '+(online?'bg-emerald-500':'bg-rose-500')}/>{online?t('shell.connected'):t('shell.disconnected')}</span>
-  {build?.branch&&build.branch!=='unknown'&&<span className="hidden max-w-[185px] truncate rounded-md border border-divider bg-canvas px-2 py-1 text-[10px] font-mono text-muted-medium lg:block" title={build.branch+' · '+build.commit}>{build.branch.replace(/^dominion-/,'')} · {build.commit.slice(0,7)}</span>}
+  {build?.branch&&build.branch!=='unknown'&&<span className="hidden max-w-[185px] truncate rounded-md border border-divider bg-canvas px-2 py-1 text-[10px] font-mono text-muted lg:block" title={build.branch+' · '+build.commit}>{build.branch.replace(/^dominion-/,'')} · {build.commit.slice(0,7)}</span>}
   <Button variant="ghost" size="icon" aria-label={t('rooms.close')} onClick={onClose}><X size={18}/></Button>
  </header>
 }

@@ -137,7 +137,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
   <DialogPanel size="wide">
    <div className="flex items-start justify-between gap-3 border-b border-divider-soft p-5">
     <div className="min-w-0">
-     <small className="text-[10px] font-semibold tracking-widest text-muted-medium">{entry.name.toUpperCase()} · CHANNEL</small>
+     <small className="text-[10px] font-semibold tracking-widest text-muted">{entry.name.toUpperCase()} · CHANNEL</small>
      <h2 className="mt-1 text-lg font-bold text-ink">{record.id?t('conn.edit'):t('conn.new')}</h2>
      <p className="mt-1 text-xs leading-5 text-muted">{entry.description}</p>
     </div>
@@ -222,7 +222,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
    </div>
    {error&&<div className="px-5"><Notice message={error}/></div>}
    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider-soft px-5 py-4">
-    <span role="status" className="text-[11px] text-muted-medium">
+    <span role="status" className="text-[11px] text-muted">
      {missing.length?(english?'Required fields missing':'필수 항목을 입력하세요'):invalidRoom?(english?'Room capacity exceeded':'회의실 참여 인원 초과'):''}
     </span>
     <div className="flex gap-2">
@@ -345,7 +345,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
      {label:t('conn.outbound'),value:outbound,icon:Send},
     ].map(({label,value,icon:Icon})=><div key={label} className="flex min-w-0 items-center gap-3 rounded-xl border border-divider bg-white p-3 sm:p-4">
      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-subtle text-brand"><Icon size={17}/></span>
-     <div className="min-w-0"><small className="block text-[11px] text-muted-medium">{label}</small><strong className="block text-lg font-bold text-ink">{value}</strong></div>
+     <div className="min-w-0"><small className="block text-[11px] text-muted">{label}</small><strong className="block text-lg font-bold text-ink">{value}</strong></div>
     </div>)}
    </div>
    {registry.error&&<Notice message={registry.error}/>}
@@ -354,14 +354,14 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
    {info&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700"><Check size={16}/>{info}</div>}
    <div className="mb-4 grid gap-3">
     <div className="flex min-w-0 items-center gap-2 rounded-xl border border-divider bg-white px-3 py-1">
-     <Search size={17} className="shrink-0 text-muted-medium"/>
+     <Search size={17} className="shrink-0 text-muted"/>
      <TextInput aria-label={t('conn.search')} className="!border-0 !bg-transparent !shadow-none focus:!ring-0"
       value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('conn.search')}
       onKeyDown={e=>{if(e.key==='Escape')setQuery('')}}/>
      {query&&<Button size="icon" variant="ghost" aria-label={english?'Clear search':'검색 지우기'} onClick={()=>setQuery('')}><X size={15}/></Button>}
     </div>
     <div className="flex flex-wrap items-center gap-1.5">
-     <Filter size={15} className="mr-1 text-muted-medium"/>
+     <Filter size={15} className="mr-1 text-muted"/>
      {groups.map(group=><Button key={group.id} size="sm"
       variant={category===group.id?'primary':'ghost'} onClick={()=>setCategory(group.id)}>
       {t(group.name)}
@@ -371,7 +371,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
       onClick={()=>setOnlyConfigured(current=>!current)} aria-pressed={onlyConfigured}>
       {english?'Configured only':'설정된 채널만'}
      </Button>
-     <span aria-live="polite" className="ml-auto text-[11px] text-muted-medium">{filtered.length} / {registry.value.length}</span>
+     <span aria-live="polite" className="ml-auto text-[11px] text-muted">{filtered.length} / {registry.value.length}</span>
     </div>
    </div>
    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -382,7 +382,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
      onRemove={channel=>{void remove(channel)}}/>)}
    </div>
    {!filtered.length&&<Panel><div className="flex min-h-40 flex-col items-center justify-center gap-3 p-6 text-center">
-    <Search size={23} className="text-muted-medium"/>
+    <Search size={23} className="text-muted"/>
     <strong className="text-sm text-ink-soft">{t('conn.noResults')}</strong>
     <Button size="sm" variant="secondary" onClick={()=>{setQuery('');setCategory('all');setOnlyConfigured(false)}}>
      {english?'Reset filters':'필터 초기화'}
