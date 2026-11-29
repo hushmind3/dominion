@@ -34,3 +34,28 @@ test('transient network failures do not become cached successes',async()=>{
  assert.deepEqual(await load(),{ready:true})
  assert.equal(attempts,2)
 })
+
+test('invalidation prevents in-flight stale status from overwriting newly installed engine',async()=>{
+ let respondOld,respondNew
+ let requests=0
+ const load=cachedAsync(()=>{
+  requests++
+  return new Promise(resolve=>{
+   if(requests===1)respondOld=resolve
+   else respondNew=resolve
+  })
+ })
+ const old=load()
+ await Promise.resolve()
+ assert.equal(requests,1)
+ load.invalidate()
+ const fresh=load()
+ await Promise.resolve()
+ assert.equal(requests,2)
+ respondNew({piper:true})
+ assert.deepEqual(await fresh,{piper:true})
+ respondOld({piper:false})
+ assert.deepEqual(await old,{piper:false})
+ assert.deepEqual(await load(),{piper:true})
+ assert.equal(requests,2)
+})
