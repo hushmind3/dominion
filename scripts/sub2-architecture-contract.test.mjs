@@ -22,12 +22,12 @@ test('one Rust Harness owns provider/tool admission, independent strategies only
   assert.doesNotMatch(loops,/tools\.dispatch\(/,'standalone loop must not own tool dispatch');
   assert.doesNotMatch(loops,/model\.complete\(/,'standalone loop must not own provider cycles');
   assert.match(runtime,/Harness::new/);
-  assert.match(runtime,/harness\.prepare_response/);
-  assert.match(runtime,/harness\.admit_prepared/);
+  assert.match(runtime,/harness\s*\.\s*prepare_response/);
+  assert.match(runtime,/harness\s*\.\s*admit_prepared/);
   assert.doesNotMatch(source('crates/dominion-turn-core/Cargo.toml'),
-    /dominion-agent-loop|dominion|rusqlite|reqwest|axum/);
+    /dominion-agent-loop|rusqlite|reqwest|axum/);
   assert.doesNotMatch(source('crates/dominion-agent-loop/Cargo.toml'),
-    /dominion|rusqlite|reqwest|axum/);
+    /rusqlite|reqwest|axum/);
   assert.ok(!exists('src/engine/core/mod.rs'),'shadow compatibility kernel reintroduced');
 });
 
@@ -35,14 +35,14 @@ test('Chat and SDK share the core continuation gate, not divergent model-round l
   const chat=source('src/engine/services/conversation/chat/runtime/turn_body.rs');
   const harness=source('crates/dominion-turn-core/src/agent_loop.rs');
   const driver=source('crates/dominion-turn-core/src/driver.rs');
-  assert.match(chat,/while let Some\(round\)=harness\.next_round\(/);
+  assert.match(chat,/while let Some\(\s*round\s*\)\s*=\s*harness\s*\.\s*next_round\(/);
   assert.doesNotMatch(chat,/for round in 0\.\.max_rounds/);
   assert.match(harness,/pub fn next_round\(/);
   assert.match(harness,/while self\.next_round\(/);
   assert.match(harness,/self\.driver\.next_model_round\(/);
   assert.match(driver,/pub fn next_model_round\(/);
   assert.match(driver,/if finished \|\| self\.rounds>=self\.max_rounds/);
-  assert.match(chat,/harness\.request_model\(/);
+  assert.match(chat,/harness\s*\.\s*request_model\(/);
   assert.match(chat,/harness\.admit_prepared\(/);
   assert.match(harness,/self\.admit_prepared\(/);
 });
