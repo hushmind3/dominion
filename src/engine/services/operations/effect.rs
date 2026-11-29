@@ -250,9 +250,19 @@ pub fn unresolved(effect: &Value, operations: &[Value]) -> Option<Value> {
         return None;
     }
     operations.iter().rev().find_map(|operation| {
-        let extension_resource=effect["tool"].as_str().is_some_and(|t|t.starts_with(dominion_agent_sdk::plugin_protocol::PREFIX))
-            && effect["resourceKey"].is_string() && operation["resourceKey"]==effect["resourceKey"];
-        if operation["effectId"].as_str() != Some(effect_id) && !extension_resource {
+        let same_effect=operation["effectId"].as_str()==Some(effect_id);
+        // A different payload on the same remote resource is not necessarily
+        // a different business effect. Following an ambiguous POST/PATCH/MCP
+        // mutation with a changed payload could duplicate a payment or edit.
+        // The scope is limited to this session's durable operation history.
+        // Only prior effectful calls participate; read observations cannot
+        // create a false mutation barrier.
+        let same_remote_resource=effect["resourceKey"].as_str().is_some_and(|key|
+            operation["resourceKey"].as_str()==Some(key))
+            && operation["effectId"].is_string()
+            && is_effectful(operation["tool"].as_str().unwrap_or(""),
+                &operation["arguments"]);
+        if !same_effect && !same_remote_resource {
             return None;
         }
         let state = operation["effectState"].as_str().unwrap_or("");
@@ -614,6 +624,43 @@ mod tests {
             unresolved(&write_effect, &[prior]).is_none(),
             "identical file bytes are idempotent"
         );
+    }
+
+    #[test]
+    fn unknown_remote_effect_blocks_changed_payload_on_same_resource(){
+        let old=json!({"method":"POST","path":"/charges",
+            "body":{"customer":"same","amount":10}});
+        let new=json!({"method":"POST","path":"/charges",
+            "body":{"customer":"same","amount":12}});
+        let first=prepare("same-session","github_api",&old,&[]);
+        let second=prepare("same-session","github_api",&new,&[]);
+        assert_ne!(first["effectId"],second["effectId"]);
+        let unsettled=op("op-old","github_api",old,"effect_unknown",&first);
+        assert!(unresolved(&second,&[unsettled.clone()]).is_some(),
+            "a changed amount must not circumvent an ambiguous charge");
+        let examined=mark_inspected(&[unsettled], "github:charges", "readback");
+        assert!(unresolved(&second,&examined).is_none(),
+            "a recorded inspection must release the barrier");
+        let unrelated=prepare("same-session","github_api",
+            &json!({"method":"POST","path":"/unrelated","body":{}}),&[]);
+        assert!(unresolved(&unrelated,&[op("old","github_api",
+            json!({"method":"POST","path":"/charges"}),
+            "effect_unknown",&first)]).is_none(),
+            "independent remote resources must remain available");
+    }
+
+    #[test]
+    fn unknown_mcp_effect_cannot_be_evaded_with_a_new_argument_value(){
+        let original=json!({"id":"row-7","value":"before"});
+        let changed=json!({"id":"row-7","value":"after"});
+        let first=prepare("session","mcp__db__write",&original,&[]);
+        let second=prepare("session","mcp__db__write",&changed,&[]);
+        assert!(unresolved(&second,&[op("op-1","mcp__db__write",
+            original,"effect_unknown",&first)]).is_some());
+        let separate=json!({"id":"row-8","value":"after"});
+        let third=prepare("session","mcp__db__write",&separate,&[]);
+        assert!(unresolved(&third,&[op("op-1","mcp__db__write",
+            changed,"effect_unknown",&second)]).is_none());
     }
 
     #[tokio::test]
