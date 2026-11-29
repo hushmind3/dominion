@@ -161,10 +161,10 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
  </DialogBackdrop>
 }
 
-type ConnectionView='saved'|'add'|'accounts'|'mcp'|'registry'|'plugins'|'skills'
+type ConnectionView='saved'|'add'|'accounts'|'mcp'|'registry'|'plugins'|'skills'|'packages'
 function connectionViewFromHash():ConnectionView{
  const view=workspaceView(window.location.hash,'connections')
- return view==='add'||view==='accounts'||view==='mcp'||view==='registry'||view==='plugins'||view==='skills'?view:'saved'
+ return view==='add'||view==='accounts'||view==='mcp'||view==='registry'||view==='plugins'||view==='skills'||view==='packages'?view:'saved'
 }
 
 export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:boolean}={}){
@@ -244,12 +244,12 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  const choices=registry.value.filter(entry=>(!kind||entry.id.toLocaleLowerCase()===kind.toLocaleLowerCase())&&(entry.name+' '+entry.id).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).sort((a,b)=>a.name.localeCompare(b.name))
  const tr=(ko:string,en:string)=>english?en:ko
  return <PageContainer className={embedded?'!max-w-none !px-0 !py-0':''}>
-  {!embedded&&<ViewTabs value={view} onChange={choose} label={tr('서비스 연결 보기','Connection views')} options={[{id:'saved',label:tr('내 연결','Your connections'),count:channels.value.length},{id:'add',label:tr('연결 추가','Add a connection')},{id:'accounts',label:tr('앱 계정','App accounts')},...(legacyRuntime.value.available||view==='mcp'?[{id:'mcp' as const,label:tr('MCP 연결','MCP connections'),icon:Blocks}]:[]),{id:'registry' as const,label:tr('MCP 레지스트리','MCP registry'),icon:RadioTower},{id:'plugins',label:tr('확장 프로그램','Extensions'),icon:PackagePlus},{id:'skills',label:tr('스킬','Skills'),icon:BookOpenText}]}/>}
+  {!embedded&&<ViewTabs value={view} onChange={choose} label={tr('서비스 연결 보기','Connection views')} options={[{id:'saved',label:tr('내 연결','Your connections'),count:channels.value.length},{id:'add',label:tr('연결 추가','Add a connection')},{id:'accounts',label:tr('앱 계정','App accounts')},...(legacyRuntime.value.available||view==='mcp'?[{id:'mcp' as const,label:tr('MCP 연결','MCP connections'),icon:Blocks}]:[]),{id:'registry' as const,label:tr('MCP 레지스트리','MCP registry'),icon:RadioTower},{id:'plugins',label:tr('확장 프로그램','Extensions'),icon:PackagePlus},{id:'skills',label:tr('스킬','Skills'),icon:BookOpenText},{id:'packages' as const,label:tr('확장 패키지','Extension packages'),icon:PackagePlus}]}/>}
 
   <Notice message={error||(view==='saved'||view==='add'?registry.error||channels.error:'')} onRetry={()=>{void registry.reload();void channels.reload()}}/>
   {info&&<p className="mb-4 flex items-center gap-2 rounded-xl border border-success/20 bg-success-soft/30 p-4 text-sm text-success" role="status"><Check size={16}/>{info}</p>}
   {view==='accounts'?<ConnectedAccounts/>:
-   (view==='mcp'||view==='registry'||view==='plugins'||view==='skills')?
+   (view==='mcp'||view==='registry'||view==='plugins'||view==='skills'||view==='packages')?
     <Suspense fallback={<p className="p-5 text-sm text-muted">{tr('확장 관리 화면 여는 중…','Loading extensions…')}</p>}>
      <McpExtensions key={view} section={view==='mcp'?'installed':view==='registry'?'market':view} embedded
       onMcpRegistered={()=>choose('mcp')}/>

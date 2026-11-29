@@ -14,7 +14,7 @@ export function canonicalWorkspaceHash(hash:string):string{
  if(name==='activity')return '#/settings?view=activity'
  if(name==='extensions'){
   const tab=params.get('tab')||params.get('section')
-  const view=tab==='market'?'registry':tab==='plugins'||tab==='skills'?tab:'mcp'
+  const view=tab==='market'?'registry':tab==='plugins'||tab==='skills'||tab==='packages'?tab:'mcp'
   return '#/connections?view='+view
  }
  return hash
