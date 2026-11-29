@@ -26,7 +26,11 @@ function rustFiles(dir){return readdirSync(join(root,dir),{withFileTypes:true}).
 test('channel and account implementations live in integrations; MCP transport is independent',()=>{
  assert.equal(existsSync(join(root,'src/integrations/mcp.rs')),false);
  assert.equal(existsSync(join(root,'extensions/mcp-connector/src/mcp.rs')),true);
- assert.match(source('Cargo.toml'),/default = \[\]/);
+ // The MCP adapter remains a separate module even when the normal binary
+ // enables its transport, so installed MCP servers work out of the box.
+ assert.match(source('Cargo.toml'),/default\s*=\s*\["legacy-mcp"\]/);
+ assert.match(source('src/integrations/mod.rs'),/#\[path = "\.\.\/\.\.\/extensions\/mcp-connector\/src\/mcp\.rs"\]/);
+ assert.match(source('src/integrations/mod.rs'),/#\[cfg\(not\(feature = "legacy-mcp"\)\)\]/);
  assert.match(source('src/integrations/mod.rs'),/#\[cfg\(feature = "legacy-mcp"\)\]/);
  assert.doesNotMatch(source('src/integrations/mcp_disabled.rs'),/tokio::process|reqwest::Client|SessionPool/);
  for(const [oldPath,newPath] of moved){
