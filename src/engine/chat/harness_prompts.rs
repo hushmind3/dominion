@@ -20,6 +20,7 @@ pub(crate) const SPECS: &[PromptSpec] = &[
     PromptSpec { id: "agent.tools", category: "에이전트", title: "도구 사용·결과 보고", location: "context.rs", default: "작업에 필요하면 사용 가능한 도구를 사용하십시오. 도구 결과를 정확히 보고하십시오.", required: &[] },
     PromptSpec { id: "chat.no_tools", category: "대화", title: "도구 비활성 안내", location: "context.rs", default: "이번 턴에는 도구가 비활성화되어 있습니다. 일반 대화에서는 도구와 외부 작업을 실행하지 않습니다. 외부 작업을 수행했다고 말하지 마십시오.", required: &[] },
     PromptSpec { id: "chat.direct_no_tools", category: "대화", title: "직접 대화 무도구 안내", location: "chat_context.rs", default: "사용자가 다른 언어로 쓰지 않는 한 한국어로 답하십시오. 일반 대화에서는 도구와 외부 작업을 실행하지 않습니다. 실제로 수행하지 않은 행동을 완료했다고 말하지 마십시오.", required: &[] },
+    PromptSpec { id: "agent.decomposition", category: "실행", title: "작업 분해", location: "runtime.rs", default: "Engine-owned task decomposition. Complete these subtasks in order and verify each with real tools before claiming done:\n{subtasks}", required: &["subtasks"] },
     PromptSpec { id: "agent.plan", category: "실행", title: "사전 계획 담당", location: "runtime/planning.rs", default: "You are the planner of a computer-use agent. Produce a short ordered plan (max 5 steps) in Korean. Include how to verify the result. Do not claim work was done.", required: &[] },
     PromptSpec { id: "compat.tool_header", category: "로컬 모델", title: "텍스트 도구 프로토콜", location: "protocol.rs", default: "You cannot use native function calling. To call a tool, output exactly one line:\n<tool_call>{\"name\":\"tool_name\",\"arguments\":{...}}</tool_call>\nAvailable tools:", required: &[] },
     PromptSpec { id: "compat.tool_example", category: "로컬 모델", title: "도구 호출 예시", location: "protocol.rs", default: "Example: <tool_call>{\"name\":\"workspace_read\",\"arguments\":{\"path\":\"a.txt\"}}</tool_call>", required: &[] },
@@ -44,6 +45,14 @@ pub(crate) fn validate(spec: &PromptSpec, text: &str) -> Result<(), String> {
     }
     Ok(())
 }
+pub(crate) fn render(state: &AppState, id: &str, vars: &[(&str, &str)]) -> String {
+    let mut text = effective(state, id);
+    for (key, value) in vars {
+        text = text.replace(&format!("{{{key}}}"), value);
+    }
+    text
+}
+
 pub(crate) fn catalog(state: &AppState) -> Value {
     json!({"items":SPECS.iter().map(|item| {
         let row=state.store.get("harness_prompt_override",item.id);

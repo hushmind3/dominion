@@ -7,7 +7,6 @@ mod context;
 mod context_engine;
 mod continuity;
 pub(crate) mod hybrid_retrieval;
-pub(crate) mod harness_prompts;
 #[path = "../../addons/integrations/chat_room_context.rs"]
 mod room_context;
 mod web_research;
