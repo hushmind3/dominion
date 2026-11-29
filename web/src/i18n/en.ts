@@ -164,7 +164,7 @@ const en: Record<LocaleKey, string> = {
   'ops.perTool.hint': 'Select only the tools that may run without approval.',
   'ops.perTool.none': 'No tools require approval.',
   'ops.gateway': 'Gateway access',
-  'ops.gateway.desc': 'The default address is 127.0.0.1:4317. Remote binding requires a separate admin token.',
+  'ops.gateway.desc': 'The default address is 127.0.0.1:4323. Remote binding requires a separate admin token.',
   'ops.adminToken': 'Admin token for this browser',
   'ops.applyToken': 'Apply to this window',
   'ops.language': 'Language',
