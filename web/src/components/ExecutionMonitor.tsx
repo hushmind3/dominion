@@ -3,7 +3,8 @@ import {Activity,Clock3,Play,RefreshCw,Square,Terminal} from 'lucide-react'
 import {post} from '../api'
 import {Button,SelectInput,TextArea} from './Primitives'
 import {Panel,useRemote} from './UI'
-import {t,useLocale,jobKindLabel,type LocaleKey} from '../i18n'
+import {RunEventTimeline} from './RunEventTimeline'
+import {t,useLocale,type LocaleKey} from '../i18n'
 import {translateError} from '../i18n/errors'
 
 type Execution={
@@ -22,7 +23,9 @@ function ToolHistory({id}:{id:string}){
    <Terminal size={13} className="shrink-0 text-muted"/><span className="min-w-0 flex-1 truncate">{o.tool}</span>
    <span className="text-muted">{o.status}</span>
   </div>)}
-  {!log.value.length&&<p className="text-xs text-muted">{t('em.noTools')}</p>}
+  {log.error&&<p role="alert" className="text-xs text-rose-700">{translateError(log.error)}</p>}
+  {!log.value.length&&log.loading&&<p role="status" className="text-xs text-muted">{t('common.processing')}</p>}
+  {!log.value.length&&!log.loading&&!log.error&&<p className="text-xs text-muted">{t('em.noTools')}</p>}
  </div>
 }
 export function ExecutionMonitor(){
@@ -93,6 +96,7 @@ export function ExecutionMonitor(){
      {current.reason&&<p role="alert" className="mt-2 break-words rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{translateError(current.reason)}</p>}
      {active(current.status)&&<Button variant="danger" disabled={busy} onClick={()=>void cancel()}><Square size={14}/> {t('em.cancel')}</Button>}
      <ToolHistory key={current.id} id={current.id}/>
+     <RunEventTimeline key={'events-'+current.id} executionId={current.id}/>
     </>:<p className="text-sm text-muted">{t('em.idle')}</p>}
    </div>
   </div>
