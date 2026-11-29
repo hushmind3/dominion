@@ -13,9 +13,9 @@ export function CloudAppConnections({cloudUrl,token}:{cloudUrl:string;token:stri
  const reload=async()=>{const data=await call<{items:Link[]}>('');setItems(data.items||[])}
  useEffect(()=>{void reload().catch(e=>setMessage(e.message))},[cloudUrl,token])
  const run=async(action:()=>Promise<void>)=>{if(busy)return;setBusy(true);setMessage('');try{await action()}catch(e){setMessage((e as Error).message)}finally{setBusy(false)}}
- return <section className="mt-3 grid gap-2 rounded-xl border border-[#E7E0D5] bg-white p-3 text-xs" aria-label="Cloud 외부 앱 연결">
+ return <section className="mt-3 grid gap-2 rounded-xl border border-divider bg-white p-3 text-xs" aria-label="Cloud 외부 앱 연결">
   <strong>외부 앱 연결 · DOMINION Assist</strong>
-  <p className="text-[#7C7469]">Assist 또는 다른 앱에서 받은 일회용 연결 코드를 입력하세요. 동일 계정의 무료 AI 이용 한도를 공유합니다. 결제 및 계정 관리 권한은 전달되지 않습니다.</p>
+  <p className="text-muted">Assist 또는 다른 앱에서 받은 일회용 연결 코드를 입력하세요. 동일 계정의 무료 AI 이용 한도를 공유합니다. 결제 및 계정 관리 권한은 전달되지 않습니다.</p>
   <form className="flex flex-wrap items-center gap-2" onSubmit={e=>{e.preventDefault();void run(async()=>setPreview(await call<Link>('/inspect',{id:code.trim()})))}}>
    <TextInput aria-label="외부 앱 연결 코드" className="min-w-0 flex-1" value={code} maxLength={43} onChange={e=>{setCode(e.target.value);setPreview(null)}} placeholder="연결 코드"/>
    <Button type="submit" size="sm" disabled={busy||supported===false||!/^[A-Za-z0-9_-]{43}$/.test(code.trim())}>연결 확인</Button>
