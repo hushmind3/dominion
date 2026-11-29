@@ -67,7 +67,7 @@ export function HarnessPromptsPanel(){
   <div className="grid gap-4 lg:grid-cols-[minmax(240px,290px)_minmax(0,1fr)]">
    <Panel className="min-w-0 p-3">
     <label className="relative block"><Search size={15} className="absolute left-3 top-3 text-[#91877C]"/>
-     <input aria-label="하네스 지침 검색" placeholder="지침 이름·적용 파일 검색" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-xl border border-[#E7E0D5] px-3 py-2.5 pl-9 text-[12px] outline-none focus:border-[#AFA59A]"/></label>
+     <input aria-label="하네스 지침 검색" placeholder="지침 이름·적용 파일 검색" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-xl border border-divider px-3 py-2.5 pl-9 text-[12px] outline-none focus:border-[#AFA59A]"/></label>
     <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="하네스 분류">
      {categories.map(category=><button type="button" key={category} aria-pressed={filter===category} onClick={()=>setFilter(category)}
       className={'rounded-lg px-2.5 py-1.5 text-[11px] '+(filter===category?'bg-[#34312D] text-white':'bg-[#F4F1EB] text-[#746B60]')}>{category}</button>)}
@@ -107,8 +107,8 @@ export function HarnessPromptsPanel(){
      <summary className="cursor-pointer text-[12px] font-semibold">Rust 원본 지침 보기</summary>
      <pre className="mt-3 max-h-60 overflow-auto whitespace-pre-wrap break-words text-[11px] leading-6 text-[#6D645A]">{current.default}</pre>
     </details>
-    <p className="text-[11px] text-[#8A8176]">저장한 지침은 다음 모델 호출부터 적용됩니다. 현재 진행 중인 작업에는 소급 적용하지 않습니다.</p>
-   </Panel>:<Panel className="p-6 text-[12px] text-[#8A8176]">지침을 선택하세요.</Panel>}
+    <p className="text-[11px] text-ink-soft">저장한 지침은 다음 모델 호출부터 적용됩니다. 현재 진행 중인 작업에는 소급 적용하지 않습니다.</p>
+   </Panel>:<Panel className="p-6 text-[12px] text-ink-soft">지침을 선택하세요.</Panel>}
   </div>
  </div>
 }

@@ -104,7 +104,7 @@ export function BackupPanel() {
     <Subheading title={t('ops.backup')} extra={<Archive size={19}/>}/>
     <p>{t('ops.backup.desc')}</p>
     <Notice message={maintenance.error||backupKeys.error||secretKey.error||backups.error}/>
-    <div className="mt-2 flex items-start gap-2 rounded-xl border border-[#EED9CC] bg-[#F7E8E1] p-3 text-[11px] leading-5 text-[#7C5A48]" role="note">
+    <div className="mt-2 flex items-start gap-2 rounded-xl border border-[#EED9CC] bg-brand-wash p-3 text-[11px] leading-5 text-[#7C5A48]" role="note">
       <TriangleAlert size={15} className="mt-0.5 shrink-0"/>
       <span>{t('ops.backup.attachmentsExcluded')}</span>
     </div>
@@ -112,7 +112,7 @@ export function BackupPanel() {
       <Action onClick={createBackup} disabled={Boolean(busy)}>
         {busy === 'create' ? <RefreshCw size={16} className="animate-spin"/> : <Archive size={16}/>} {busy === 'create' ? t('ops.backup.creating') : t('ops.backup.create')}
       </Action>
-      {maintenanceKnown?<StateTag online={active}>{active ? t('ops.backup.maintenanceActive') : t('ops.backup.maintenanceInactive')}</StateTag>:<span role="status" className="text-[11px] text-[#8A8176]">{maintenance.loading?t('ops.loading'):t('ops.dataUnavailable')}</span>}
+      {maintenanceKnown?<StateTag online={active}>{active ? t('ops.backup.maintenanceActive') : t('ops.backup.maintenanceInactive')}</StateTag>:<span role="status" className="text-[11px] text-ink-soft">{maintenance.loading?t('ops.loading'):t('ops.dataUnavailable')}</span>}
       <Button variant="secondary" onClick={toggleMaintenance} disabled={!maintenanceKnown||Boolean(busy)}>
         <ShieldAlert size={16}/> {active ? t('ops.backup.maintenanceStop') : t('ops.backup.maintenanceStart')}
       </Button>
@@ -121,22 +121,22 @@ export function BackupPanel() {
       </Button>
     </div>
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
-      <div className="rounded-xl border border-[#EFE9DF] bg-[#FAF7F1] p-3">
+      <div className="rounded-xl border border-divider-soft bg-surface-soft p-3">
         <div className="flex items-center justify-between gap-2">
-          <strong className="text-[12px] text-[#3A342D]">{t('ops.backup.keys')}</strong>
-          <span className="text-[11px] text-[#8A8176]">{backupKeyKnown?t('ops.backup.activeVersion', {version: backupKeys.value.activeVersion ?? 1}):backupKeys.loading?t('ops.loading'):t('ops.dataUnavailable')}</span>
+          <strong className="text-[12px] text-ink-strong">{t('ops.backup.keys')}</strong>
+          <span className="text-[11px] text-ink-soft">{backupKeyKnown?t('ops.backup.activeVersion', {version: backupKeys.value.activeVersion ?? 1}):backupKeys.loading?t('ops.loading'):t('ops.dataUnavailable')}</span>
         </div>
-        <p className="mt-1 text-[11px] leading-5 text-[#8A8176]">{backupKeyKnown?t('ops.backup.keys.desc', {count: backupKeys.value.versions?.length ?? 1}):backupKeys.loading?t('ops.loading'):t('ops.dataUnavailable')}</p>
+        <p className="mt-1 text-[11px] leading-5 text-ink-soft">{backupKeyKnown?t('ops.backup.keys.desc', {count: backupKeys.value.versions?.length ?? 1}):backupKeys.loading?t('ops.loading'):t('ops.dataUnavailable')}</p>
         <Button variant="secondary" className="mt-2" onClick={rotateBackupKeys} disabled={!active||!maintenanceKnown||!backupKeyKnown||Boolean(busy)}>
           <KeyRound size={15}/> {busy === 'backupKeys' ? t('ops.backup.rotating') : t('ops.backup.rotateKeys')}
         </Button>
       </div>
-      <div className="rounded-xl border border-[#EFE9DF] bg-[#FAF7F1] p-3">
+      <div className="rounded-xl border border-divider-soft bg-surface-soft p-3">
         <div className="flex items-center justify-between gap-2">
-          <strong className="text-[12px] text-[#3A342D]">{t('ops.backup.secret')}</strong>
-          <span className="text-[11px] text-[#8A8176]">{secretKeyKnown?t('ops.backup.previousKeys', {count: secretKey.value.previousKeys ?? 0}):secretKey.loading?t('ops.loading'):t('ops.dataUnavailable')}</span>
+          <strong className="text-[12px] text-ink-strong">{t('ops.backup.secret')}</strong>
+          <span className="text-[11px] text-ink-soft">{secretKeyKnown?t('ops.backup.previousKeys', {count: secretKey.value.previousKeys ?? 0}):secretKey.loading?t('ops.loading'):t('ops.dataUnavailable')}</span>
         </div>
-        <p className="mt-1 text-[11px] leading-5 text-[#8A8176]">{t('ops.backup.secret.desc')}</p>
+        <p className="mt-1 text-[11px] leading-5 text-ink-soft">{t('ops.backup.secret.desc')}</p>
         <Button variant="secondary" className="mt-2" onClick={rotateSecretKey} disabled={!active||!maintenanceKnown||!secretKeyKnown||Boolean(busy)}>
           <KeyRound size={15}/> {busy === 'secretKey' ? t('ops.backup.rotating') : t('ops.backup.rotateSecret')}
         </Button>
@@ -149,18 +149,18 @@ export function BackupPanel() {
     {error && <Notice message={error}/>}
     {message && <div className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{message}</div>}
     {attachmentWarning && <Notice message={attachmentWarning}/>} 
-    <div className="mt-5 border-t border-[#EFE9DF] pt-4">
+    <div className="mt-5 border-t border-divider-soft pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <strong className="text-[13px] text-[#3A342D]">{t('ops.backup.files')}</strong>
-        <span className="text-[10px] font-bold uppercase tracking-widest text-[#9C9388]">{backups.loading||backups.error?'—':backups.value.length} FILES</span>
+        <strong className="text-[13px] text-ink-strong">{t('ops.backup.files')}</strong>
+        <span className="text-[10px] font-bold uppercase tracking-widest text-ink-subtle">{backups.loading||backups.error?'—':backups.value.length} FILES</span>
       </div>
-      {backups.loading?<p className="mt-2 text-[11px] text-[#9C9388]">{t('ops.loading')}</p>:backups.error?<p role="status" className="mt-2 text-[11px] text-[#9C9388]">{t('ops.dataUnavailable')}</p>:backups.value.length ? <div className="mt-2 grid gap-2">
-        {backups.value.map(backup => <label key={backup.name} className={'flex min-w-0 flex-wrap items-center gap-3 rounded-xl border px-3 py-2 text-[11px] ' + (selected === backup.name ? 'border-[#C7B18F] bg-[#F2EADF]' : 'border-[#EFE9DF] bg-white')}>
+      {backups.loading?<p className="mt-2 text-[11px] text-ink-subtle">{t('ops.loading')}</p>:backups.error?<p role="status" className="mt-2 text-[11px] text-ink-subtle">{t('ops.dataUnavailable')}</p>:backups.value.length ? <div className="mt-2 grid gap-2">
+        {backups.value.map(backup => <label key={backup.name} className={'flex min-w-0 flex-wrap items-center gap-3 rounded-xl border px-3 py-2 text-[11px] ' + (selected === backup.name ? 'border-[#C7B18F] bg-[#F2EADF]' : 'border-divider-soft bg-white')}>
           <TextInput type="radio" name="backup" disabled={!backup.encrypted} checked={selected === backup.name} onChange={() => { setSelected(backup.name); setConfirm(false) }}/>
-          <span className="min-w-0 flex-1"><strong className="block break-all text-[11px] text-[#3A342D]">{backup.name}</strong><small className="text-[10px] text-[#9C9388]">{formatBytes(backup.bytes)} · {backup.modifiedAt ? formatDateTime(backup.modifiedAt) : ''} · {backup.encrypted ? t('ops.backup.encrypted') : t('ops.backup.plain')} · {backup.attachmentsIncluded===false ? t('ops.backup.filesNotIncluded'):''}</small></span>
+          <span className="min-w-0 flex-1"><strong className="block break-all text-[11px] text-ink-strong">{backup.name}</strong><small className="text-[10px] text-ink-subtle">{formatBytes(backup.bytes)} · {backup.modifiedAt ? formatDateTime(backup.modifiedAt) : ''} · {backup.encrypted ? t('ops.backup.encrypted') : t('ops.backup.plain')} · {backup.attachmentsIncluded===false ? t('ops.backup.filesNotIncluded'):''}</small></span>
         </label>)}
-      </div> : <p className="mt-2 text-[11px] text-[#9C9388]">{t('ops.backup.noFiles')}</p>}
-      <div className="mt-3 rounded-xl border border-[#EED9CC] bg-[#F7E8E1] p-3">
+      </div> : <p className="mt-2 text-[11px] text-ink-subtle">{t('ops.backup.noFiles')}</p>}
+      <div className="mt-3 rounded-xl border border-[#EED9CC] bg-brand-wash p-3">
         <div className="flex items-start gap-2 text-[11px] leading-5 text-[#7C5A48]"><TriangleAlert size={15} className="mt-0.5 shrink-0"/><span>{t('ops.backup.restoreWarning')}</span></div>
         <label className="mt-2 flex items-center gap-2 text-[11px] text-[#5C544A]">
           <TextInput type="checkbox" checked={confirm} disabled={!selected || !active} onChange={event => setConfirm(event.target.checked)}/>

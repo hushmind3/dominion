@@ -19,7 +19,7 @@ export function SourceEvidence({ids}:{ids:string[]}){
  }
  if(!ids.length)return null
  return <div className="grid gap-2">
-  {ids.map(id=><details key={id} className="rounded-lg border border-[#E7E0D5] p-2" onToggle={event=>{if(event.currentTarget.open)void load(id)}}>
+  {ids.map(id=><details key={id} className="rounded-lg border border-divider p-2" onToggle={event=>{if(event.currentTarget.open)void load(id)}}>
    <summary className="cursor-pointer break-all font-medium">{t('memory.openSource')} · {id}</summary>
    {loading[id]&&<p className="mt-2">{t('memory.loading')}</p>}
    {errors[id]&&<p role="alert" className="mt-2 text-red-700">{errors[id]}</p>}
