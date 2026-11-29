@@ -636,3 +636,14 @@ test('Rust integration routes compose isolated SDK, OpenClaw, managed and channe
   assert.ok(source('../src/api/routes/integrations/'+module+'.rs').includes('"'+route+'"'),module)
  }
 })
+
+test('SDK app management is composed of independent credential, history, process and request components',()=>{
+ const shell=source('src/pages/extensions/SdkExtensionsPanel.tsx')
+ for(const type of ['GrantPanel','AppRunHistory','ManagedPackage','TaskRequests']){
+  assert.match(shell,new RegExp("import \\{"+type+"\\} from '\\./sdk-apps/"+type+"'"))
+  assert.doesNotMatch(shell,new RegExp('function '+type+'\\('))
+ }
+ const history=source('src/pages/extensions/sdk-apps/AppRunHistory.tsx')
+ assert.match(history,/\+'\/deny',\{callId:pending\.id\}/)
+ assert.doesNotMatch(history,/post\('\/api\/approvals'/)
+})
