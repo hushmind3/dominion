@@ -53,3 +53,18 @@ test('skill navigation distinguishes owned workflows from marketplace results',(
  assert.match(skills,/\/api\/skill-catalog\/import/)
  assert.match(skills,/\/api\/skills\/import-repo/)
 })
+
+test('Connections navigation keeps deep links and browser back/forward stable',async()=>{
+ const {connectionSectionFromHash,connectionSectionHref}=await import('../src/utils/connectionRoute.ts')
+ const sections=['channels','quick-connect','accounts','market','installed','skills','skill-market','plugins','capabilities']
+ for(const section of sections){
+  const href=connectionSectionHref(section)
+  assert.equal(connectionSectionFromHash(href),section)
+ }
+ assert.equal(connectionSectionFromHash('#/connections?section=surprise'),'channels')
+ assert.equal(connectionSectionFromHash('#/chat?section=skills'),'channels')
+ const connections=read('web/src/pages/Connections.tsx')
+ assert.match(connections,/window\.history\.pushState/)
+ assert.match(connections,/addEventListener\('popstate',sync\)/)
+ assert.match(connections,/onClick=\{\(\)=>navigateSection\(id\)\}/)
+})

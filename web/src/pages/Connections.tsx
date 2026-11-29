@@ -7,6 +7,7 @@ import {del,openOAuth,post} from '../api'
 import {Action,FormField,Headline,Notice,Panel,StateTag,Subheading,useRemote} from '../components/UI'
 import {t,useLocale,type LocaleKey} from '../i18n'
 import {ExtensionsPage,type ExtensionTab} from './Extensions'
+import {connectionSectionFromHash,connectionSectionHref,type ConnectionSection} from '../utils/connectionRoute'
 import {CapabilitiesPage} from './Capabilities'
 import {ConnectedAccounts} from '../components/ConnectedAccounts'
 
@@ -29,7 +30,20 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  const rooms=useRemote<any[]>('/api/rooms',[]);
  const providers=useRemote<any[]>('/api/providers',[]);
  const [query,setQuery]=useState(''),[category,setCategory]=useState('all');
- const [section,setSection]=useState<'channels'|'quick-connect'|'accounts'|'capabilities'|ExtensionTab>('channels');
+ const [section,setSection]=useState<ConnectionSection>(()=>embedded?'channels':connectionSectionFromHash(window.location.hash));
+ const navigateSection=(next:ConnectionSection)=>{
+  setSection(next)
+  if(embedded)return
+  const href=connectionSectionHref(next)
+  if(window.location.hash!==href)window.history.pushState(null,'',href)
+ }
+ useEffect(()=>{
+  if(embedded)return
+  const sync=()=>setSection(connectionSectionFromHash(window.location.hash))
+  window.addEventListener('hashchange',sync)
+  window.addEventListener('popstate',sync)
+  return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync)}
+ },[embedded]);
  const [editor,setEditor]=useState<{entry:ChannelEntry;record:any}|null>(null);
  const [error,setError]=useState(''),[info,setInfo]=useState(''),[probe,setProbe]=useState<Record<string,string>>({}),[saving,setSaving]=useState(false);
  const [oauthEditor,setOauthEditor]=useState<{id:string;clientId:string;clientSecret:string}|null>(null);
@@ -95,8 +109,8 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  }
  const tabs=[{id:'channels',label:t('conn.tab.channels'),icon:RadioTower},{id:'quick-connect',label:t('conn.tab.quickConnect'),icon:Link2},{id:'accounts',label:t('conn.tab.accounts'),icon:KeyRound},{id:'market',label:en?'MCP catalog':'MCP 마켓',icon:Blocks},{id:'installed',label:en?'MCP servers':'MCP 서버',icon:Server},{id:'skills',label:t('ext.tab.skills'),icon:BookOpenText},{id:'skill-market',label:en?'Skill catalog':'스킬 마켓',icon:BookOpenText},{id:'plugins',label:en?'Extensions':'확장 프로그램',icon:PackagePlus},{id:'capabilities',label:en?'Capabilities':'역량 마켓',icon:Sparkles}] as const
  const pageHeader=<div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><h1 className="m-0 text-[19px] font-bold text-ink">{t('conn.title')}</h1><p className="mt-1 text-[12px] text-muted">{t('conn.description')}</p></div>{section==='channels'&&<Button type="button" variant="secondary" disabled={refreshing} onClick={()=>void refreshChannels()}>{refreshing?<LoaderCircle size={15} className="animate-spin"/>:<Activity size={15}/>} {t('conn.refresh')}</Button>}</div>
- const sectionTabs=<nav className="connection-tabs" aria-label="연결 및 확장 기능">{tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare" aria-current={section===id?'page':undefined} onClick={()=>setSection(id)}><Icon size={15}/>{label}</Button>)}</nav>
- if(section!=='channels'&&section!=='accounts'&&section!=='quick-connect')return <div className="mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6">{pageHeader}{sectionTabs}{section==='capabilities'?<CapabilitiesPage navigate={page=>setSection(page==='extensions'?'market':'channels')}/>:<ExtensionsPage section={section} embedded/>}</div>
+ const sectionTabs=<nav className="connection-tabs" aria-label="연결 및 확장 기능">{tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare" aria-current={section===id?'page':undefined} onClick={()=>navigateSection(id)}><Icon size={15}/>{label}</Button>)}</nav>
+ if(section!=='channels'&&section!=='accounts'&&section!=='quick-connect')return <div className="mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6">{pageHeader}{sectionTabs}{section==='capabilities'?<CapabilitiesPage navigate={page=>navigateSection(page==='extensions'?'market':'channels')}/>:<ExtensionsPage section={section} embedded/>}</div>
  return <div className={embedded?'w-full min-w-0':'mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6'}>
   {!embedded&&pageHeader}
   {!embedded&&sectionTabs}
