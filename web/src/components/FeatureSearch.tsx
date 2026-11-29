@@ -31,11 +31,23 @@ export function FeatureSearch({onNavigate}:{onNavigate:(page:PageId)=>void}){
  const entries=useMemo(()=>[
   {id:'chat' as PageId,label:t('nav.chat'),description:en?'Chat with a connected model':'연결한 모델과 대화',icon:MessageSquare,hints:'chat 대화 채팅'},
   {id:'rooms' as PageId,label:t('rooms.listTitle'),description:en?'Work with your agents in a shared room':'여러 에이전트와 같은 작업 진행',icon:UsersRound,hints:'group team multiagent 그룹 팀 협업'},
+  {id:'skills' as const,label:en?'Skills':'스킬',description:en?'Find and manage reusable skills':'재사용 가능한 스킬 관리',icon:Search,hints:'skills skill 스킬 지식 작업'},
+  {id:'sdk' as const,label:en?'SDK integrations':'SDK 연동',description:en?'Connect external apps through the native SDK':'외부 앱 및 SDK 연결',icon:Search,hints:'SDK 외부앱 앱 연결 API'},
+  {id:'packages' as const,label:en?'Extension packages':'확장 패키지',description:en?'Install and manage extension packages':'확장 패키지 설치·관리',icon:Search,hints:'package packages 확장 설치'},
+  {id:'connections' as PageId,label:t(settingsPages.connections.label),description:t(settingsPages.connections.description),icon:settingsPages.connections.icon,hints:hints.connections},
+  {id:'capabilities' as PageId,label:t(settingsPages.capabilities.label),description:t(settingsPages.capabilities.description),icon:settingsPages.capabilities.icon,hints:hints.capabilities},
   ...Object.keys(settingsPages).filter(isSettingsPage).filter(id=>!('hidden' in settingsPages[id]&&settingsPages[id].hidden)).map(id=>({id,label:t(settingsPages[id].label),description:t(settingsPages[id].description),icon:settingsPages[id].icon,hints:hints[id]||''})),
  ],[en])
  const terms=query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
  const matches=entries.filter(entry=>terms.every(term=>(entry.label+' '+entry.description+' '+entry.hints).toLocaleLowerCase().includes(term)))
- const choose=(page:PageId)=>{setOpen(false);onNavigate(page)}
+ const choose=(page:PageId|'skills'|'sdk'|'packages')=>{
+  setOpen(false)
+  if(page==='skills'||page==='sdk'||page==='packages'){
+   window.location.hash='#/extensions?tab='+page
+   return
+  }
+  onNavigate(page)
+ }
  if(!open)return null
  return <DialogBackdrop onDismiss={()=>setOpen(false)} style={{zIndex:90}}>
   <DialogPanel aria-label={en?'Find a feature':'기능 찾기'} className="!max-w-2xl">
