@@ -48,12 +48,12 @@ pub fn executable_kernels(kind: &str) -> &'static [&'static str] {
         "tool.discovery" => &["all", "core", "query-relevant"],
         "tool.combination" => &["sequential", "parallel-reads"],
         "tool.arguments" => &["none", "normalize-paths"],
-        "task.decomposition" => &["single-step", "clause-split", "numbered-first"],
+        "task.decomposition" => &["acceptance-lineage-dag-2026"],
         "execution.budget" => &["standard", "extended", "lean"],
-        "memory.retrieval" => &["lexical", "failure-first", "balanced"],
-        "memory.rerank" => &["none", "bm25", "bm25-importance"],
+        "memory.retrieval" => &["local-semantic-hybrid-2026"],
+        "memory.rerank" => &["evidence-lineage-2026"],
         "memory.importance" => &["recency-uses", "fixed", "evidence-weighted"],
-        "memory.forgetting" => &["decay", "never"],
+        "memory.forgetting" => &["never"],
         "memory.compaction" => &["exact", "never"],
         "memory.compression" => &["extractive", "none"],
         "learning.counterexample" => &["narrow", "hold", "disable"],
@@ -414,24 +414,10 @@ pub fn builtins() -> Vec<Value> {
         ),
         builtin(
             "memory.rerank",
-            "none",
-            "none",
-            "기존 검색 점수를 그대로 사용한다.",
-            json!({}),
-        ),
-        builtin(
-            "memory.rerank",
-            "bm25",
-            "bm25",
-            "BM25 문서 빈도·길이 정규화로 재랭킹한다.",
-            json!({"k1": 1.2, "b": 0.75}),
-        ),
-        builtin(
-            "memory.rerank",
-            "bm25-importance",
-            "bm25-importance",
-            "BM25에 저장 중요도와 사용 신호를 더한다.",
-            json!({"k1": 1.2, "b": 0.75}),
+            "evidence-lineage-2026",
+            "evidence-lineage-2026",
+            "검증된 원본 메시지 계보와 반례 상태를 먼저 반영하고 어휘 일치는 동률 해소에 사용한다.",
+            json!({"source":"native_message","missingProvenance":"unverified"}),
         ),
         builtin(
             "memory.compression",
@@ -467,13 +453,6 @@ pub fn builtins() -> Vec<Value> {
             "evidence-weighted",
             "사용 횟수와 근거 수를 함께 반영한다.",
             json!({"usesWeight": 0.1, "evidenceWeight": 0.2}),
-        ),
-        builtin(
-            "memory.forgetting",
-            "decay",
-            "decay",
-            "오래 사용되지 않은 낮은 중요도 기억을 보관 처리한다.",
-            json!({"minImportance": 0.3, "maxAgeDays": 30}),
         ),
         builtin(
             "memory.forgetting",
@@ -547,23 +526,9 @@ pub fn builtins() -> Vec<Value> {
         ),
         builtin(
             "task.decomposition",
-            "single-step",
-            "single-step",
-            "요청 전체를 하나의 작업으로 취급한다.",
-            json!({}),
-        ),
-        builtin(
-            "task.decomposition",
-            "clause-split",
-            "clause-split",
-            "명시적 연결어·구분자로 요청을 순서 있는 하위 작업으로 나눈다.",
-            json!({}),
-        ),
-        builtin(
-            "task.decomposition",
-            "numbered-first",
-            "numbered-first",
-            "명시적 번호/목록이 있으면 그 순서를 우선 사용한다.",
+            "acceptance-lineage-dag-2026",
+            "acceptance-lineage-dag-2026",
+            "동결된 검증 조건만 의존성 DAG로 계획하고 증거 전에는 완료로 처리하지 않는다.",
             json!({}),
         ),
         builtin(
@@ -587,27 +552,8 @@ pub fn builtins() -> Vec<Value> {
             "짧은 작업을 위한 축소 예산.",
             json!({"maxRounds": 6, "maxTools": 20, "maxElapsedSecs": 300}),
         ),
-        builtin(
-            "memory.retrieval",
-            "lexical",
-            "lexical",
-            "어휘 중첩과 실패 가중치로 경험을 검색한다.",
-            json!({"failureBoost": 2.0}),
-        ),
-        builtin(
-            "memory.retrieval",
-            "failure-first",
-            "failure-first",
-            "실패 경험을 더 강하게 우선한다.",
-            json!({"failureBoost": 4.0}),
-        ),
-        builtin(
-            "memory.retrieval",
-            "balanced",
-            "balanced",
-            "한국어 띄어쓰기 차이와 문서 희소도를 반영하는 모델 없는 경험 검색 재정렬.",
-            json!({"failureBoost": 2.0}),
-        ),
+        builtin("memory.retrieval","local-semantic-hybrid-2026","local-semantic-hybrid-2026",
+            "로컬 임베딩·교차 인코더 검색과 명시적 한국어 lexical fallback.",json!({"failureWeight":1.12,"candidateLimit":256})),
         builtin(
             "learning.counterexample",
             "narrow",
@@ -746,6 +692,37 @@ pub fn builtins() -> Vec<Value> {
 
 pub fn seed(state: &AppState) -> Vec<Value> {
     let mut saved = Vec::new();
+    for mut old in state.store.all("algorithm").into_iter().filter(|item|
+        item["kind"] == "memory.forgetting" && item["status"] == "active"
+            && !kernel_exists("memory.forgetting", item["implementation"].as_str().unwrap_or(""))) {
+        old["status"] = json!("retired");
+        old["retired"] = json!(true);
+        old["retiredReason"] = json!("Automatic forgetting retired; active memories are preserved unless the owner deletes or archives them.");
+        if let Some(record)=state.store.put("algorithm", &old) { state.bus.record("algorithm", &record); }
+    }
+    for mut old in state.store.all("algorithm").into_iter().filter(|item|item["kind"]=="memory.retrieval"&&item["implementation"]!="local-semantic-hybrid-2026"&&item["status"]=="active") {old["status"]=json!("retired");old["retired"]=json!(true);old["retiredReason"]=json!("Replaced by local semantic retrieval with explicit lexical fallback.");if let Some(v)=state.store.put("algorithm",&old){state.bus.record("algorithm",&v);}}
+    for mut old in state.store.all("algorithm").into_iter().filter(|item|item["kind"]=="task.decomposition"&&item["implementation"]!="acceptance-lineage-dag-2026"&&item["status"]=="active") {
+        old["status"]=json!("retired");
+        old["retired"]=json!(true);
+        old["retiredReason"]=json!("Replaced by acceptance-lineage-dag-2026 over frozen verification criteria.");
+        if let Some(updated)=state.store.put("algorithm",&old){state.bus.record("algorithm",&updated);}
+    }
+
+    // Retire legacy BM25 selections already stored by earlier branch builds.
+    for mut row in state.store.all("algorithm") {
+        if row["kind"] == "memory.rerank"
+            && row["implementation"].as_str().or_else(||row["variant"].as_str())
+                .is_some_and(|value| value.starts_with("bm25"))
+            && row["retired"] != true {
+            row["status"] = json!("disabled");
+            row["retired"] = json!(true);
+            row["retiredAt"] = json!(chrono::Utc::now().to_rfc3339());
+            row["retirementReason"] = json!("replaced by evidence-lineage-2026");
+            if let Some(updated) = state.store.put("algorithm", &row) {
+                state.bus.record("algorithm", &updated);
+            }
+        }
+    }
     let mut active_kinds = state
         .store
         .all("algorithm")
@@ -1837,17 +1814,33 @@ mod tests {
     }
 
     #[test]
-    fn genuine_multistep_goals_use_the_improved_kernel_in_live_selection() {
+    fn legacy_forgetting_is_retired_and_never_becomes_the_default() {
+        let (state,dir)=state();
+        state.store.put("algorithm", &json!({"id":"legacy-decay","kind":"memory.forgetting","implementation":"decay","variant":"decay","status":"active"}));
+        seed(&state);
+        assert_eq!(state.store.get("algorithm","legacy-decay").unwrap()["status"],"retired");
+        assert_eq!(active(&state,"memory.forgetting").unwrap()["implementation"],"never");
+        assert!(!kernel_exists("memory.forgetting","decay"));
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn frozen_acceptance_selects_the_only_executable_decomposition_kernel() {
         let (state,dir)=state();
         let input="설정을 읽고 결과를 저장한 다음 검증해";
         let initial=choose_for_agent(&state,"task.decomposition",Some("agent"),None).unwrap();
-        assert_eq!(initial["implementation"],"single-step");
+        assert_eq!(initial["implementation"],"acceptance-lineage-dag-2026");
         let chosen=choose_decomposition_for_agent(
             &state,Some("agent"),Some("real-execution"),input).unwrap();
-        assert_ne!(chosen["implementation"],"single-step");
-        let actual=crate::engine::decompose::decompose(input,&chosen);
+        assert_eq!(chosen["implementation"],"acceptance-lineage-dag-2026");
+        let checks=json!([
+            {"type":"file_exists","path":"out/settings.txt"},
+            {"type":"file_contains","path":"out/settings.txt","needle":"READY","dependsOnCheck":1},
+            {"type":"command_succeeded","command":"cargo test"}
+        ]);
+        let actual=crate::engine::decompose::decompose_with_acceptance(input,&chosen,&checks);
         assert_eq!(actual["subtasks"].as_array().unwrap().len(),3);
-        assert!(actual["qualityScore"].as_f64().unwrap()>0.75);
+        assert_eq!(actual["quality"]["allVerifiable"],true);
         let id=format!("algorithm-usage-{}",
             crate::engine::memory::stable_id(&["real-execution","task.decomposition"]));
         let usage=state.store.get("algorithm_usage",&id).unwrap();
@@ -1855,8 +1848,9 @@ mod tests {
             "feedback must reach the kernel that actually ran");
         let simple=choose_decomposition_for_agent(
             &state,Some("other-agent"),Some("simple-execution"),"파일을 열어").unwrap();
-        assert_eq!(simple["implementation"],"single-step",
-            "single actions should still use the learned/default kernel");
+        assert_eq!(simple["implementation"],"acceptance-lineage-dag-2026");
+        let unresolved=crate::engine::decompose::decompose("파일을 열어",&simple);
+        assert_eq!(unresolved["subtasks"][0]["status"],"unverified_owner_request");
         let _=std::fs::remove_dir_all(dir);
     }
 
@@ -1868,9 +1862,9 @@ mod tests {
             &state,
             &json!({
                 "kind": "memory.rerank",
-                "name": "bm25-candidate",
-                "variant": "bm25",
-                "implementation": "bm25"
+                "name": "lineage-candidate",
+                "variant": "evidence-lineage-2026",
+                "implementation": "evidence-lineage-2026"
             }),
         )
         .unwrap();
@@ -1881,7 +1875,7 @@ mod tests {
             &json!({
                 "id": "eval-1",
                 "dimensions": [
-                    {"kind": "memory.rerank", "winner": "bm25", "recommendation": "promote"}
+                    {"kind": "memory.rerank", "winner": "evidence-lineage-2026", "recommendation": "promote"}
                 ]
             }),
         );
@@ -1890,9 +1884,9 @@ mod tests {
             &state,
             &json!({
                 "kind": "memory.rerank",
-                "name": "none-manual",
-                "variant": "none",
-                "implementation": "none"
+                "name": "lineage-manual",
+                "variant": "evidence-lineage-2026",
+                "implementation": "evidence-lineage-2026"
             }),
         )
         .unwrap();
@@ -2135,7 +2129,7 @@ mod tests {
         // A model-authored targeting rule cannot be silently attached to a
         // different algorithm or a display-only kernel.
         assert!(register(&state,&json!({"kind":"memory.rerank","name":"wrong-kind",
-            "implementation":"bm25","parameters":{"targetExpression":"sourceCost"}})).is_err());
+            "implementation":"evidence-lineage-2026","parameters":{"targetExpression":"sourceCost"}})).is_err());
         assert!(eval_expression(&"(".repeat(36),&expression_sample("selfimprove.target")).is_err());
         assert!(eval_expression(&"a".repeat(513),&expression_sample("selfimprove.target")).is_err());
         let _=std::fs::remove_dir_all(dir);

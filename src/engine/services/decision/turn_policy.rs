@@ -39,9 +39,10 @@ impl<'a> TurnPolicy<'a>{
             self.state,self.agent_id,Some(self.execution_id),input,
         ).unwrap_or(Value::Null)
     }
-    pub fn decompose_request(&self,input:&str)->Value{
+    pub fn decompose_request(&self,input:&str,checks:Option<&Value>)->Value{
         let selected=self.decomposition(input);
-        crate::engine::decompose::decompose(input,&selected)
+        let empty=Value::Null;
+        crate::engine::decompose::decompose_with_acceptance(input,&selected,checks.unwrap_or(&empty))
     }
     pub fn plan_heuristic(input:&str,checks:&Option<(String,Value)>)->bool{
         decision_policy::needs_plan(input,checks)

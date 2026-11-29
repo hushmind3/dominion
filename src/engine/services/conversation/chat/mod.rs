@@ -1,37 +1,39 @@
 //! Native Rust chat engine: shared request contract and stable public entry points.
 mod approval;
-pub(crate) mod harness_prompts;
 mod cancellation;
+pub(crate) mod harness_prompts;
 use dominion_agent_kernel as budget;
 mod tool_schedule;
 use dominion_context_policy as trace_budget;
-#[path = "../../conversation/chat_context_window.rs"]
-mod context_window;
-#[path = "../../conversation/chat_prompt_sources.rs"]
-pub(crate) mod prompt_sources;
 #[path = "../../providers/chat_codex_ws.rs"]
 mod codex_ws;
 #[path = "../../conversation/chat_context.rs"]
 mod context;
+#[path = "../../conversation/chat_context_window.rs"]
+mod context_window;
 #[path = "../../conversation/chat_continuity.rs"]
 mod continuity;
+#[path = "../../conversation/hybrid_retrieval.rs"]
+pub(crate) mod hybrid_retrieval;
+#[path = "../../conversation/chat_prompt_sources.rs"]
+pub(crate) mod prompt_sources;
 #[path = "../../conversation/chat_room_context.rs"]
 mod room_context;
 
 #[path = "../../decision/chat_evidence.rs"]
 mod evidence;
 pub(crate) use evidence::prepare_owner_action;
+#[path = "../../tools/chat_capability.rs"]
+mod capability;
+mod outcome;
 mod protocol;
 #[path = "../../providers/chat_provider.rs"]
 mod provider;
 mod runtime;
-#[path = "../../tools/chat_tool_projection.rs"]
-mod tool_projection;
-#[path = "../../tools/chat_capability.rs"]
-mod capability;
-mod outcome;
 #[cfg(test)]
 mod tests;
+#[path = "../../tools/chat_tool_projection.rs"]
+mod tool_projection;
 #[path = "../../providers/chat_transport.rs"]
 mod transport;
 
@@ -55,6 +57,82 @@ pub(crate) fn system_prompt_preview(
         .and_then(|room| room["toolsEnabled"].as_bool())
         .unwrap_or(true);
     room_context::preview(state, room_id, agent_id, tools)
+}
+
+/// Read-only preview from the same prompt compiler ordinary private turns use.
+pub(crate) fn private_system_prompt_preview(
+    state: &crate::state::AppState,
+    session_id: Option<&str>,
+    agent_id: Option<&str>,
+    input: &str,
+    tools_enabled: bool,
+    korean_reasoning: bool,
+) -> Result<serde_json::Value, String> {
+    if let Some(id) = session_id {
+        let session = state
+            .store
+            .get("session", id)
+            .ok_or("선택한 대화를 찾을 수 없습니다.")?;
+        if session["roomId"].is_string() {
+            return Err("그룹 대화의 프롬프트는 그룹 화면에서 확인하세요.".into());
+        }
+    }
+    let agent = match agent_id {
+        Some(id) => Some(
+            state
+                .store
+                .get("agent", id)
+                .ok_or("선택한 에이전트를 찾을 수 없습니다.")?,
+        ),
+        None => None,
+    };
+    let request = TurnRequest::from_value(&serde_json::json!({
+        "input":input,"sessionId":session_id,"agentId":agent_id,
+        "directChat":true,"toolsEnabled":tools_enabled,
+        "toolsExecutionEnabled":tools_enabled,
+        "reasoningLanguage":if korean_reasoning{"ko"}else{"original"}
+    }))?;
+    let session = session_id.unwrap_or("prompt-preview:private");
+    let compiled = context::system_prompt_with_manifest_at(
+        state,
+        &request,
+        session,
+        &request.input,
+        None,
+        None,
+    );
+    let owner = state
+        .store
+        .get("assistant_settings", "global")
+        .unwrap_or_else(|| serde_json::json!({"id":"global","instructions":"","enabled":true}));
+    let own_override = agent
+        .as_ref()
+        .and_then(|a| a["systemPromptOverride"].as_str())
+        .or_else(|| owner["systemPromptOverride"].as_str());
+    let effective_scope = if agent
+        .as_ref()
+        .is_some_and(|a| a["systemPromptOverride"].is_string())
+    {
+        Some("agent")
+    } else if owner["systemPromptOverride"].is_string() {
+        Some("global")
+    } else {
+        None
+    };
+    Ok(serde_json::json!({
+        "systemPrompt":compiled.prompt,"dynamicContext":compiled.dynamic_context,
+        "systemChars":compiled.prompt.chars().count(),
+        "systemTokensEstimated":room_context::estimate(&compiled.prompt),
+        "contextChars":compiled.dynamic_context.chars().count(),
+        "contextTokensEstimated":room_context::estimate(&compiled.dynamic_context),
+        "agentId":agent_id,"agentName":agent.as_ref().and_then(|a|a["name"].as_str()),
+        "agentInstructions":agent.as_ref().and_then(|a|a["systemPrompt"].as_str()).unwrap_or(""),
+        "ownerInstructions":owner["instructions"],"ownerEnabled":owner["enabled"]!=false,
+        "ownOverrideActive":own_override.is_some(),"ownOverrideText":own_override,
+        "effectiveOverrideScope":effective_scope,"sessionId":session_id,
+        "sampleInput":request.input,"toolsEnabled":tools_enabled,
+        "reasoningLanguage":if korean_reasoning{"ko"}else{"original"},"scope":"private-chat"
+    }))
 }
 
 /// Clean up old durable approvals at startup and in the maintenance loop.
@@ -152,7 +230,10 @@ impl TurnRequest {
                 Some("agent") | None => false,
                 Some(_) => return Err("채팅 실행 모드가 올바르지 않습니다.".into()),
             },
-            web_search: value.get("webSearch").and_then(Value::as_bool).unwrap_or(false),
+            web_search: value
+                .get("webSearch")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             provider_id: string("providerId"),
             model: string("model"),
             tools_enabled: value
@@ -165,15 +246,8 @@ impl TurnRequest {
                 .unwrap_or(true),
             thinking: value.get("thinking").and_then(|item| item.as_bool()),
             reasoning_effort: match string("reasoningEffort") {
-                Some(effort) if crate::engine::reasoning::valid_effort(&effort) =>
-                {
-                    Some(effort)
-                }
-                Some(_) => {
-                    return Err(
-                        "추론 강도 값이 올바르지 않습니다.".into(),
-                    )
-                }
+                Some(effort) if crate::engine::reasoning::valid_effort(&effort) => Some(effort),
+                Some(_) => return Err("추론 강도 값이 올바르지 않습니다.".into()),
                 None => None,
             },
             reasoning_language: string("reasoningLanguage"),

@@ -43,18 +43,16 @@ pub(super) async fn dispatch_tool_call(
         let resource = crate::engine::effect::resource_key(&call.name, &arguments);
         let effect_id = crate::engine::effect::effect_id(session_id, &call.name, &arguments);
         state.store.related_effect_operations(
-            session_id, resource.as_deref(), effect_id.as_deref()
+            session_id,
+            resource.as_deref(),
+            effect_id.as_deref(),
         )?
     } else {
         Vec::new()
     };
     effect_operations.reverse();
-    let effect = crate::engine::effect::prepare(
-        session_id,
-        &call.name,
-        &arguments,
-        &effect_operations,
-    );
+    let effect =
+        crate::engine::effect::prepare(session_id, &call.name, &arguments, &effect_operations);
     let effect_block = crate::engine::effect::unresolved(&effect, &effect_operations);
     let started_at = chrono::Utc::now().to_rfc3339();
     let tool_started = std::time::Instant::now();
@@ -156,30 +154,47 @@ pub(super) async fn dispatch_tool_call(
             tools_enabled: request.tools_enabled,
             tools_execution_enabled: request.tools_execution_enabled,
         };
-        let outcome = if state.store.get("session",session_id).is_some_and(|s|
+        let outcome = if state.store.get("session", session_id).is_some_and(|s| {
             !tools::ui_tool_allowed(
-                &crate::engine::execution_scope::active_panel_policy(state,&s),
-                &call.name
-            )){
+                &crate::engine::execution_scope::active_panel_policy(state, &s),
+                &call.name,
+            )
+        }) {
             Err("사용자 설정에서 비활성화한 도구입니다.".into())
-        } else if state.store.get("session",session_id).is_some_and(|s|
-            s["parallelReadOnly"]==true) && !tools::parallel_read_only_tool(&call.name){
+        } else if state
+            .store
+            .get("session", session_id)
+            .is_some_and(|s| s["parallelReadOnly"] == true)
+            && !tools::parallel_read_only_tool(&call.name)
+        {
             Err("병렬 조사 하위 에이전트는 쓰기·셸·위임·MCP 실행을 할 수 없습니다.".into())
-        } else if call.name==capability::SEARCH {
-            capability::search(state,session_id,execution_id,&arguments).await
+        } else if call.name == capability::SEARCH {
+            capability::search(state, session_id, execution_id, &arguments).await
         } else if call.name.starts_with("mcp__") {
             crate::engine::addons::execute_tool(state, &call.name, &arguments).await
-        } else if call.name.starts_with(dominion_agent_sdk::plugin_protocol::PREFIX) {
+        } else if call
+            .name
+            .starts_with(dominion_agent_sdk::plugin_protocol::PREFIX)
+        {
             // Same approval and durable effect receipt path as native tools.
-            crate::extension_manager::execute(state,&call.name,&arguments).await
+            crate::extension_manager::execute(state, &call.name, &arguments).await
         } else {
             tools::execute(&context, &call.name, &arguments, execution_id).await
         };
         match outcome {
             Ok(value) => {
                 let mut value = value;
-                if matches!(call.name.as_str(), "workspace_read" | "workspace_read_range" | "file_read" | "workspace_replace" | "workspace_replace_range" | "workspace_write") {
-                    file_observation = value.as_object_mut()
+                if matches!(
+                    call.name.as_str(),
+                    "workspace_read"
+                        | "workspace_read_range"
+                        | "file_read"
+                        | "workspace_replace"
+                        | "workspace_replace_range"
+                        | "workspace_write"
+                ) {
+                    file_observation = value
+                        .as_object_mut()
                         .and_then(|value| value.remove("fileObservation"));
                 }
                 if tool_succeeded(&value) {
@@ -198,7 +213,9 @@ pub(super) async fn dispatch_tool_call(
                     (value, false)
                 }
             }
-            Err(error) if call.name.starts_with("workspace_") && error == tools::WORKSPACE_ESCAPE => {
+            Err(error)
+                if call.name.starts_with("workspace_") && error == tools::WORKSPACE_ESCAPE =>
+            {
                 let error = format!("{error}. Use the relative path inside the workspace, for example bench/report.txt.");
                 let _ = tx.send(json!({"type":"tool_error","name":call.name,"id":call.id,
                     "arguments":arguments,"dispatched":false,"error":error}));
@@ -230,7 +247,13 @@ pub(super) async fn dispatch_tool_call(
         counters.tool_calls += 1;
         counters.tool_elapsed_ms += tool_started.elapsed().as_millis() as u64;
     }
-    record_tool_stat(state, session_id, request.agent_id.as_deref(), &call.name, ok);
+    record_tool_stat(
+        state,
+        session_id,
+        request.agent_id.as_deref(),
+        &call.name,
+        ok,
+    );
     state.store.audit(
         "tool.call",
         json!({
@@ -290,9 +313,10 @@ pub(super) async fn dispatch_tool_call(
         && sealed["toolReceipt"]["verified"].as_bool() == Some(true)
     {
         if let Some(resource) = effect["resourceKey"].as_str() {
-            let operations=state.store.related_effect_operations(
-                session_id, Some(resource), None
-            )?;
+            let operations =
+                state
+                    .store
+                    .related_effect_operations(session_id, Some(resource), None)?;
             for updated in crate::engine::effect::mark_inspected(
                 &operations,
                 resource,
@@ -345,13 +369,16 @@ pub(super) fn record_soft_tool_error(
     // The same exact observation is sent to the model AND durably persisted.
     // Otherwise replaying a stopped run loses e.g. batchRejected and
     // procedureViolation, and the next model round misreads its own failure.
-    let feedback=ToolFeedback::from_value(call_id,&result);
+    let feedback = ToolFeedback::from_value(call_id, &result);
     let _ = tx.send(json!({"type":"tool_error","name":name,"id":call_id,
         "dispatched":false,"error":error,"result":result}));
     metrics.lock().unwrap().tool_calls += 1;
-    state.store.audit("tool.soft_error", json!({
-        "tool":name,"error":error,"executionId":execution_id,
-    }));
+    state.store.audit(
+        "tool.soft_error",
+        json!({
+            "tool":name,"error":error,"executionId":execution_id,
+        }),
+    );
     if let Some(saved) = state.store.write_message(&json!({
         "session_id":session_id,"role":"tool","content":feedback.content,
         "tool_call_id":call_id,"agent_id":request.agent_id,
@@ -368,36 +395,49 @@ mod soft_receipt_tests {
     use crate::{config::Config, db::Store, vault::Vault};
 
     #[test]
-    fn soft_denial_replay_is_byte_identical_to_provider_transcript(){
-        let directory=std::env::temp_dir().join(format!(
-            "dominion-soft-receipt-{}",uuid::Uuid::new_v4()));
+    fn soft_denial_replay_is_byte_identical_to_provider_transcript() {
+        let directory =
+            std::env::temp_dir().join(format!("dominion-soft-receipt-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
-        let config=Config{port:0,data_dir:directory.clone(),
-            web_dir:directory.join("web"),workspace:directory.clone()};
-        let store=Store::open(&config.db_path()).unwrap();
-        let state=AppState::new(config,store,Vault::open(&directory.join("key")));
-        let request=TurnRequest::from_value(&json!({
+        let config = Config {
+            port: 0,
+            data_dir: directory.clone(),
+            web_dir: directory.join("web"),
+            workspace: directory.clone(),
+        };
+        let store = Store::open(&config.db_path()).unwrap();
+        let state = AppState::new(config, store, Vault::open(&directory.join("key")));
+        let request = TurnRequest::from_value(&json!({
             "input":"test denied batch","sessionId":"soft-session",
             "toolsEnabled":true,"toolsExecutionEnabled":true
-        })).unwrap();
-        let (tx,mut rx)=tokio::sync::mpsc::unbounded_channel();
-        let metrics=std::sync::Mutex::new(Metrics::default());
-        let payload=json!({"error":"not advertised","dispatched":false,
+        }))
+        .unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let metrics = std::sync::Mutex::new(Metrics::default());
+        let payload = json!({"error":"not advertised","dispatched":false,
             "batchRejected":true,"reason":"hidden sibling"});
-        let provider=record_soft_tool_error(&state,&tx,"soft-session",
-            &request,"exec-1","workspace_read","call-1",
-            "not advertised",&metrics,payload.clone());
-        let persisted=state.store.messages("soft-session");
-        assert_eq!(persisted.len(),1);
-        assert_eq!(persisted[0]["content"],provider["content"]);
-        assert_eq!(persisted[0]["tool_call_id"],provider["tool_call_id"]);
-        let saved:Value=serde_json::from_str(
-            provider["content"].as_str().unwrap()).unwrap();
-        assert_eq!(saved,payload);
-        let event=rx.try_recv().unwrap();
-        assert_eq!(event["dispatched"],false);
-        assert_eq!(event["result"],payload);
-        assert_eq!(metrics.lock().unwrap().tool_calls,1);
-        let _=std::fs::remove_dir_all(directory);
+        let provider = record_soft_tool_error(
+            &state,
+            &tx,
+            "soft-session",
+            &request,
+            "exec-1",
+            "workspace_read",
+            "call-1",
+            "not advertised",
+            &metrics,
+            payload.clone(),
+        );
+        let persisted = state.store.messages("soft-session");
+        assert_eq!(persisted.len(), 1);
+        assert_eq!(persisted[0]["content"], provider["content"]);
+        assert_eq!(persisted[0]["tool_call_id"], provider["tool_call_id"]);
+        let saved: Value = serde_json::from_str(provider["content"].as_str().unwrap()).unwrap();
+        assert_eq!(saved, payload);
+        let event = rx.try_recv().unwrap();
+        assert_eq!(event["dispatched"], false);
+        assert_eq!(event["result"], payload);
+        assert_eq!(metrics.lock().unwrap().tool_calls, 1);
+        let _ = std::fs::remove_dir_all(directory);
     }
 }

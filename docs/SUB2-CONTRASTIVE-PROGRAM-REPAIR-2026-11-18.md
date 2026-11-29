@@ -147,7 +147,7 @@ debug/release binaries already built:
 BENCH_REPAIR_AB=1 BENCH_MODE=real BENCH_PAIRS=12 \
  BENCH_FIXTURE=update_config BENCH_MODEL=qwen3:4b \
  BENCH_PROVIDER_BASE=http://127.0.0.1:11434/v1 \
- DOMINION_BIN=./target/release/dominion-rust \
+ DOMINION_BIN=./target/release/dominion \
  ./target/release/dominion-benchmark
 ```
 

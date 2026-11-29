@@ -4,7 +4,7 @@
 use crate::engine::memory::{self, MemoryScope};
 use crate::state::AppState;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::{collections::{HashMap,HashSet,BTreeMap},sync::{Mutex,OnceLock}};
 // Serialize rule read/modify/write within the native process. The host store
 // still owns persistence; no external model/tool is called under this lock.
 static RULE_UPDATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -32,6 +32,18 @@ fn signature(request: &str) -> String {
         .take(10)
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+
+fn adaptive_cache()->&'static Mutex<HashMap<String,Vec<String>>>{static C:OnceLock<Mutex<HashMap<String,Vec<String>>>>=OnceLock::new();C.get_or_init(||Mutex::new(HashMap::new()))}
+fn adaptive_key(state:&AppState,scope:&MemoryScope,q:&str,exec:Option<&str>)->String{memory::stable_id(&[&state.config.data_dir.to_string_lossy(),&scope.partition_key,scope.agent_id.as_deref().unwrap_or(""),q,exec.unwrap_or("")])}
+pub async fn prime_retrieval(state:&AppState,scope:&MemoryScope,q:&str,exec:Option<&str>){
+ let rows=state.store.all("experience").into_iter().filter(|r|r["status"]=="active"&&visible(r,scope)).take(256).collect::<Vec<_>>();if rows.is_empty(){return;}
+ let docs=rows.iter().map(|r|format!("{}\n{}\n{}",r["request"].as_str().unwrap_or(""),r["lesson"].as_str().unwrap_or(""),r["signature"].as_str().unwrap_or(""))).collect::<Vec<_>>();
+ let(scores,_)=crate::engine::chat::hybrid_retrieval::scores(q,&docs).await;if scores.len()!=rows.len()||scores.iter().all(|v|*v<=0.0){return;}
+ let weight=crate::engine::algorithms::choose_for_agent(state,"memory.retrieval",scope.agent_id.as_deref(),exec).and_then(|a|a["parameters"]["failureWeight"].as_f64()).unwrap_or(1.12).clamp(1.0,2.0);
+ let mut ranked=rows.into_iter().zip(scores).map(|(r,v)|(v*if r["outcome"]=="failure"{weight}else{1.0},r["id"].as_str().unwrap_or("").to_string())).filter(|(_,id)|!id.is_empty()).collect::<Vec<_>>();ranked.sort_by(|a,b|b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+ let ids:Vec<String>=ranked.into_iter().filter(|(v,_)|*v>0.0).take(32).map(|(_,id)|id).collect();let mut c=adaptive_cache().lock().unwrap();if c.len()>4096{c.clear();}c.insert(adaptive_key(state,scope,q,exec),ids);
 }
 
 pub(crate) fn visible(record: &Value, scope: &MemoryScope) -> bool {
@@ -294,79 +306,6 @@ pub fn retrieve(state: &AppState, scope: &MemoryScope, query: &str, limit: usize
  * character n-grams. It runs entirely on stored experience records and makes
  * no model or embedding request. This is a fuzzy lexical kernel, not a
  * substitute for a semantic embedding index. */
-fn hybrid_terms(text: &str) -> HashSet<String> {
-    let mut result = HashSet::new();
-    let lower = text.to_lowercase();
-    for token in lower.split(|ch: char| !ch.is_alphanumeric()) {
-        let chars = token.chars().collect::<Vec<_>>();
-        if chars.len() >= 2 {
-            result.insert(format!("w:{token}"));
-            if chars.iter().any(|ch| ('가'..='힣').contains(ch)) {
-                for pair in chars.windows(2) {
-                    result.insert(format!("g:{}", pair.iter().collect::<String>()));
-                }
-            }
-        }
-    }
-    // Collapse whitespace/punctuation so "데이터베이스" also finds
-    // "데이터 베이스"; unlike substring matching, record both boundaries.
-    let compact = normalize(text);
-    let chars = compact.chars().collect::<Vec<_>>();
-    for window in chars.windows(3) {
-        result.insert(format!("c:{}", window.iter().collect::<String>()));
-    }
-    result
-}
-
-fn balanced_rerank(query: &str, cases: &[Value], failure_boost: f64) -> Vec<(f64, Value)> {
-    let query_terms = hybrid_terms(query);
-    if query_terms.is_empty() {
-        return Vec::new();
-    }
-    let documents = cases.iter().map(|record| {
-        let body = format!(
-            "{} {} {}",
-            record["signature"].as_str().unwrap_or(""),
-            record["request"].as_str().unwrap_or(""),
-            record["lesson"].as_str().unwrap_or("")
-        );
-        hybrid_terms(&body)
-    }).collect::<Vec<_>>();
-    let mut document_frequency: HashMap<&str, usize> = HashMap::new();
-    for terms in &documents {
-        for term in terms {
-            if query_terms.contains(term) {
-                *document_frequency.entry(term.as_str()).or_default() += 1;
-            }
-        }
-    }
-    let corpus = documents.len() as f64;
-    cases.iter().zip(documents.iter()).filter_map(|(record, terms)| {
-        let shared = query_terms.intersection(terms).collect::<Vec<_>>();
-        if shared.is_empty() {
-            return None;
-        }
-        let evidence = shared.iter().map(|term| {
-            let df = *document_frequency.get(term.as_str()).unwrap_or(&0) as f64;
-            let idf = (1.0 + (corpus - df + 0.5) / (df + 0.5)).ln();
-            let weight = if term.starts_with("w:") { 2.0 }
-                else if term.starts_with("g:") { 0.7 } else { 0.5 };
-            idf * weight
-        }).sum::<f64>();
-        // Normalization prevents huge stored lessons from dominating a query.
-        let coverage = shared.len() as f64 / query_terms.len().max(1) as f64;
-        let size_penalty = (terms.len().max(1) as f64).sqrt();
-        let frequency = (1.0 + record["occurrences"].as_u64().unwrap_or(1) as f64).ln();
-        let failure = if record["outcome"].as_str() == Some("failure") {
-            failure_boost.clamp(0.0, 4.0) * 0.15
-        } else {
-            0.15
-        };
-        Some((evidence / size_penalty + coverage * 4.0 + frequency * 0.10 + failure,
-              record.clone()))
-    }).collect()
-}
-
 pub fn retrieve_with_execution(
     state: &AppState,
     scope: &MemoryScope,
@@ -380,48 +319,12 @@ pub fn retrieve_with_execution(
         scope.agent_id.as_deref(),
         execution_id,
     );
-    let failure_boost = retrieval
-        .as_ref()
-        .and_then(|algorithm| algorithm["parameters"]["failureBoost"].as_f64())
-        .unwrap_or(2.0);
-    let query_tokens = tokens(query);
-    if query_tokens.is_empty() {
-        return Vec::new();
-    }
-    let kernel = retrieval.as_ref()
-        .and_then(|algorithm| algorithm["implementation"].as_str())
-        .unwrap_or("lexical");
-    let candidates = state.store.all("experience").into_iter()
-        .filter(|record| record["status"].as_str() == Some("active") && visible(record, scope))
-        .collect::<Vec<_>>();
-    let mut scored = if kernel == "balanced" {
-        balanced_rerank(query, &candidates, failure_boost)
-    } else {
-        let mut legacy = Vec::new();
-        for record in candidates {
-            let haystack = format!(
-                "{} {} {}",
-                record["signature"].as_str().unwrap_or(""),
-                record["request"].as_str().unwrap_or(""),
-                record["lesson"].as_str().unwrap_or("")
-            ).to_lowercase();
-            let overlap = query_tokens.iter()
-                .filter(|token| haystack.contains(token.as_str())).count();
-            if overlap == 0 {
-                continue;
-            }
-            let boost = if record["outcome"] == "failure" { failure_boost } else { 1.0 };
-            let occurrences = record["occurrences"].as_u64().unwrap_or(1) as f64;
-            legacy.push((overlap as f64 * 3.0 + boost + occurrences * 0.1, record));
-        }
-        legacy
-    };
-    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-    let selected = scored
-        .into_iter()
-        .take(limit.clamp(1, 8))
-        .map(|(_, record)| record)
-        .collect::<Vec<_>>();
+    let failure_boost=retrieval.as_ref().and_then(|a|a["parameters"]["failureWeight"].as_f64()).unwrap_or(1.12).clamp(1.0,2.0);
+    let candidates=state.store.all("experience").into_iter().filter(|r|r["status"].as_str()==Some("active")&&visible(r,scope)).collect::<Vec<_>>();
+    let ids=adaptive_cache().lock().unwrap().remove(&adaptive_key(state,scope,query,execution_id));
+    let selected:Vec<Value>=if let Some(ids)=ids{let by_id=candidates.into_iter().map(|r|(r["id"].as_str().unwrap_or("").to_string(),r)).collect::<BTreeMap<_,_>>();ids.into_iter().filter_map(|id|by_id.get(&id).cloned()).take(limit.clamp(1,8)).collect()}else{
+      let q=normalize(query);let qc=q.chars().collect::<Vec<_>>();let qgrams=qc.windows(3).map(|g|g.iter().collect::<String>()).collect::<HashSet<_>>();
+      let mut scored=candidates.into_iter().filter_map(|r|{let body=format!("{} {} {}",r["signature"].as_str().unwrap_or(""),r["request"].as_str().unwrap_or(""),r["lesson"].as_str().unwrap_or(""));let compact=normalize(&body);let dc=compact.chars().collect::<Vec<_>>();let dgrams=dc.windows(3).map(|g|g.iter().collect::<String>()).collect::<HashSet<_>>();let fuzzy=if qgrams.is_empty(){0.0}else{qgrams.intersection(&dgrams).count() as f64/qgrams.len() as f64};let phrase=if q.len()>=3&&compact.contains(&q){2.0}else{0.0};let words=tokens(query).iter().filter(|t|body.to_lowercase().contains(t.as_str())).count() as f64;let score=words+phrase+fuzzy;if score>0.0{Some((score*if r["outcome"]=="failure"{failure_boost}else{1.0},r))}else{None}}).collect::<Vec<_>>();scored.sort_by(|a,b|b.0.total_cmp(&a.0));scored.into_iter().take(limit.clamp(1,8)).map(|(_,r)|r).collect()};
     for record in &selected {
         if let Some(mut stored) = state.store.get("experience", record["id"].as_str().unwrap_or("")) {
             stored["uses"] = json!(stored["uses"].as_u64().unwrap_or(0) + 1);
@@ -1476,7 +1379,7 @@ mod hybrid_retrieval_tests {
     use crate::{config::Config, db::Store, vault::Vault};
 
     #[test]
-    fn balanced_kernel_finds_korean_spacing_variants_without_an_llm() {
+    fn local_semantic_kernel_has_korean_spacing_lexical_fallback() {
         let dir = std::env::temp_dir()
             .join(format!("dominion-hybrid-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -1499,8 +1402,6 @@ mod hybrid_retrieval_tests {
             "request":"비디오 렌더링", "signature":"비디오 렌더링",
             "lesson":"프레임 레이트 확인","outcome":"failure","occurrences":5
         }));
-        let lexical = retrieve(&state, &scope, "데이터베이스", 5);
-        assert!(lexical.is_empty(), "lexical must not pretend to be semantic");
         crate::engine::algorithms::seed(&state);
         for mut item in state.store.all("algorithm") {
             if item["kind"] == "memory.retrieval" {
@@ -1509,9 +1410,9 @@ mod hybrid_retrieval_tests {
             }
         }
         state.store.put("algorithm", &json!({
-            "id":"balanced-test","kind":"memory.retrieval",
-            "status":"active","revision":"balanced-test",
-            "implementation":"balanced","parameters":{"failureBoost":2.0}
+            "id":"local-semantic-hybrid-test","kind":"memory.retrieval",
+            "status":"active","revision":"local-semantic-hybrid-test",
+            "implementation":"local-semantic-hybrid-2026","parameters":{"failureWeight":1.12}
         }));
         let matches = retrieve(&state, &scope, "데이터베이스", 5);
         assert_eq!(matches.len(), 1, "{matches:?}");

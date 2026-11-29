@@ -58,7 +58,9 @@ pub(super) async fn deterministic_tool(
         arguments: arguments.to_string(),
     };
     let operation_id = format!("{execution_id}:0:{call_index}:{}", call.id);
-    let session = state.store.get("session", session_id)
+    let session = state
+        .store
+        .get("session", session_id)
         .ok_or("결정적 도구 실행의 세션을 찾을 수 없습니다.")?;
     let (result, _accepted, _content) = dispatch_tool_call(
         state,
@@ -78,8 +80,11 @@ pub(super) async fn deterministic_tool(
         None,
         None,
         None,
-    ).await?;
-    let operation = state.store.get("execution_operation", &operation_id)
+    )
+    .await?;
+    let operation = state
+        .store
+        .get("execution_operation", &operation_id)
         .ok_or("결정적 도구 실행의 영속 영수증을 찾을 수 없습니다.")?;
     Ok((result, operation))
 }
@@ -112,12 +117,19 @@ pub(super) fn record_partial_shortcut(
 /// No in-flight deterministic file operation may be followed by a new
 /// operation or a final response after the owner cancelled this run.
 fn ensure_frozen_not_cancelled(
-    state:&AppState,request:&TurnRequest,session_id:&str,generation:u64,
-)->Result<(),String>{
+    state: &AppState,
+    request: &TurnRequest,
+    session_id: &str,
+    generation: u64,
+) -> Result<(), String> {
     if state.is_cancelled(session_id)
-        || state.cancellation_generation(session_id)!=generation
+        || state.cancellation_generation(session_id) != generation
         || super::super::transport::request_cancelled(
-            state,session_id,request.request_id.as_deref()){
+            state,
+            session_id,
+            request.request_id.as_deref(),
+        )
+    {
         return Err("실행이 중단되었습니다.".into());
     }
     Ok(())
@@ -136,7 +148,7 @@ pub(super) async fn run_frozen_replacements(
     task_id: &str,
     text: &str,
     checks: Vec<Value>,
-    generation:u64,
+    generation: u64,
     metrics: &std::sync::Mutex<Metrics>,
 ) -> Result<Option<Value>, String> {
     if !request.tools_enabled
@@ -145,7 +157,7 @@ pub(super) async fn run_frozen_replacements(
     {
         return Ok(None);
     }
-    ensure_frozen_not_cancelled(state,request,session_id,generation)?;
+    ensure_frozen_not_cancelled(state, request, session_id, generation)?;
     let existing = state.store.execution_operations(execution_id)?;
     let mut op_seq = existing
         .iter()
@@ -165,7 +177,7 @@ pub(super) async fn run_frozen_replacements(
     }
     let mut prepared = Vec::new();
     for (check, path) in checks.iter().zip(paths) {
-        ensure_frozen_not_cancelled(state,request,session_id,generation)?;
+        ensure_frozen_not_cancelled(state, request, session_id, generation)?;
         op_seq += 1;
         let (read, _) = deterministic_tool(
             state,
@@ -190,7 +202,7 @@ pub(super) async fn run_frozen_replacements(
     }
     let mut effect_ids = Vec::new();
     for (path, source_sha256, expected) in prepared {
-        ensure_frozen_not_cancelled(state,request,session_id,generation)?;
+        ensure_frozen_not_cancelled(state, request, session_id, generation)?;
         op_seq += 1;
         let (_, operation) = deterministic_tool(
             state,
@@ -237,7 +249,7 @@ pub(super) async fn run_frozen_replacements(
         }
         effect_ids.push(operation["effectId"].clone());
     }
-    ensure_frozen_not_cancelled(state,request,session_id,generation)?;
+    ensure_frozen_not_cancelled(state, request, session_id, generation)?;
     let answer = "요청한 정확 치환을 모델 호출 없이 수행하고 SHA-256으로 검증했습니다.".to_string();
     if let Some(mut execution) = state.store.get("execution", execution_id) {
         execution["acceptancePassed"] = json!(true);
@@ -253,26 +265,29 @@ pub(super) async fn run_frozen_replacements(
         });
         state.store.put("execution", &execution);
     }
-    let (saved,linked)=state.store.write_final_message_and_link(execution_id,
-        &json!({
-            "session_id": session_id,
-            "role": "assistant",
-            "content": answer,
-            "agent_id": request.agent_id,
-            "metadata": {
-                "authorKind": "agent",
-                "executionId": execution_id,
-                "taskId": task_id,
-                "deterministicShortcut": true,
-                "acceptanceText": text,
-            },
-        }))
+    let (saved, linked) = state
+        .store
+        .write_final_message_and_link(
+            execution_id,
+            &json!({
+                "session_id": session_id,
+                "role": "assistant",
+                "content": answer,
+                "agent_id": request.agent_id,
+                "metadata": {
+                    "authorKind": "agent",
+                    "executionId": execution_id,
+                    "taskId": task_id,
+                    "deterministicShortcut": true,
+                    "acceptanceText": text,
+                },
+            }),
+        )
         .ok_or("결정적 실행의 최종 응답을 원자적으로 저장할 수 없습니다.")?;
     state.bus.message(&saved);
-    state.bus.record("execution",&linked);
+    state.bus.record("execution", &linked);
     Ok(Some(saved))
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -280,8 +295,8 @@ mod tests {
     use crate::{config::Config, db::Store, vault::Vault};
 
     fn fixture(read_only: bool) -> (AppState, std::path::PathBuf, TurnRequest) {
-        let root = std::env::temp_dir()
-            .join(format!("dominion-frozen-gateway-{}", uuid::Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("dominion-frozen-gateway-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).expect("create fixture");
         let config = Config {
             port: 0,
@@ -292,26 +307,45 @@ mod tests {
         let store = Store::open(&config.db_path()).expect("open store");
         let vault = Vault::open(&config.key_path());
         let state = AppState::new(config, store, vault);
-        state.store.put("session", &json!({
-            "id": "frozen-session",
-            "parallelReadOnly": read_only
-        })).expect("persist session");
-        state.store.put("execution", &json!({
-            "id": "frozen-run",
-            "sessionId": "frozen-session",
-            "taskId": "frozen-task",
-            "status": "running"
-        })).expect("persist run");
-        state.store.put("policy", &json!({
-            "id": "default",
-            "autoApproveAll": true
-        })).expect("persist fixture approvals");
+        state
+            .store
+            .put(
+                "session",
+                &json!({
+                    "id": "frozen-session",
+                    "parallelReadOnly": read_only
+                }),
+            )
+            .expect("persist session");
+        state
+            .store
+            .put(
+                "execution",
+                &json!({
+                    "id": "frozen-run",
+                    "sessionId": "frozen-session",
+                    "taskId": "frozen-task",
+                    "status": "running"
+                }),
+            )
+            .expect("persist run");
+        state
+            .store
+            .put(
+                "policy",
+                &json!({
+                    "id": "default",
+                    "autoApproveAll": true
+                }),
+            )
+            .expect("persist fixture approvals");
         let request = TurnRequest::from_value(&json!({
             "input": "Perform a frozen exact file replacement.",
             "sessionId": "frozen-session",
             "toolsEnabled": true,
             "toolsExecutionEnabled": true
-        })).expect("valid request");
+        }))
+        .expect("valid request");
         (state, root, request)
     }
 
@@ -323,20 +357,38 @@ mod tests {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let metrics = std::sync::Mutex::new(Metrics::default());
         let (read, read_op) = deterministic_tool(
-            &state, &request, &tx, "frozen-session", "frozen-run",
-            "file_read", &json!({"path": path}), 1, &metrics,
-        ).await.expect("native read");
+            &state,
+            &request,
+            &tx,
+            "frozen-session",
+            "frozen-run",
+            "file_read",
+            &json!({"path": path}),
+            1,
+            &metrics,
+        )
+        .await
+        .expect("native read");
         assert_eq!(read["content"], "before");
         assert_eq!(read_op["origin"], "deterministic_shortcut");
         assert_eq!(read_op["toolReceipt"]["tool"], "file_read");
         assert_eq!(read_op["status"], "completed");
         let source_hash = format!("{:x}", Sha256::digest(b"before"));
         let (write, write_op) = deterministic_tool(
-            &state, &request, &tx, "frozen-session", "frozen-run",
-            "file_write", &json!({
+            &state,
+            &request,
+            &tx,
+            "frozen-session",
+            "frozen-run",
+            "file_write",
+            &json!({
                 "path": path, "content": "after", "expectedSha256": source_hash
-            }), 2, &metrics,
-        ).await.expect("native conditional write");
+            }),
+            2,
+            &metrics,
+        )
+        .await
+        .expect("native conditional write");
         assert!(tool_succeeded(&write), "{write}");
         assert_eq!(write_op["origin"], "deterministic_shortcut");
         assert_eq!(write_op["status"], "completed");
@@ -359,10 +411,18 @@ mod tests {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let metrics = std::sync::Mutex::new(Metrics::default());
         let (result, operation) = deterministic_tool(
-            &state, &request, &tx, "frozen-session", "frozen-run",
-            "file_write", &json!({"path": path, "content": "not allowed"}),
-            1, &metrics,
-        ).await.expect("denial must be a durable tool result");
+            &state,
+            &request,
+            &tx,
+            "frozen-session",
+            "frozen-run",
+            "file_write",
+            &json!({"path": path, "content": "not allowed"}),
+            1,
+            &metrics,
+        )
+        .await
+        .expect("denial must be a durable tool result");
         assert!(!tool_succeeded(&result), "{result}");
         assert_eq!(operation["status"], "failed");
         assert_eq!(operation["origin"], "deterministic_shortcut");

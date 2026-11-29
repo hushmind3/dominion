@@ -1,4 +1,16 @@
 //! Turn lifecycle, cancellation, limits, tool orchestration and durable evidence.
+use super::evidence::{evidence_for_source, prepare_owner_action};
+#[cfg(test)]
+use super::outcome::compliance_detail;
+use super::outcome::{
+    compliance_summary, determine_task_outcome, finalization_payload_hash,
+    record_success_experience,
+};
+pub(super) use super::outcome::{finalize_execution, finish_attempt};
+use super::tool_projection::{
+    canonical_tool_definitions, recent_room_tools, select_panel_tool_definitions,
+    select_room_tools, select_tool_definitions, tool_name, trim_tool_definitions,
+};
 use super::{
     approval::{close_pending_approvals, request_approval},
     cancellation::supervise_tool_cancellation,
@@ -6,19 +18,8 @@ use super::{
     provider::{select_provider, stream_completion},
 };
 use super::{
-    parse_text_tool_calls, Metrics, ToolCall, TurnRequest, MAX_ELAPSED, MAX_ROUNDS, MAX_TOKENS, MAX_TOOL_CALLS,
-};
-use super::evidence::{evidence_for_source, prepare_owner_action};
-use super::outcome::{
-    compliance_summary, determine_task_outcome, finalization_payload_hash,
-    record_success_experience,
-};
-pub(super) use super::outcome::{finalize_execution, finish_attempt};
-#[cfg(test)]
-use super::outcome::compliance_detail;
-use super::tool_projection::{
-    canonical_tool_definitions, recent_room_tools, select_panel_tool_definitions, select_room_tools,
-    select_tool_definitions, tool_name, trim_tool_definitions,
+    parse_text_tool_calls, Metrics, ToolCall, TurnRequest, MAX_ELAPSED, MAX_ROUNDS, MAX_TOKENS,
+    MAX_TOOL_CALLS,
 };
 use crate::engine::adaptation::types::TaskOutcome;
 use crate::engine::verification;
@@ -36,40 +37,42 @@ use tokio::sync::mpsc::UnboundedSender;
 
 // Child modules share only the existing durable chat execution interfaces.
 // They use the parent's imports; this coordinator owns the public entrypoints.
-use super::{budget,capability,context,continuity,protocol,room_context,tool_schedule,trace_budget};
-mod turn_body;
-mod finalize;
-mod preflight;
-mod tool_catalog;
-#[path = "../../decision/runtime_program.rs"]
-mod program;
-mod observations;
+use super::{
+    budget, capability, context, continuity, protocol, room_context, tool_schedule, trace_budget,
+};
+#[path = "../../decision/runtime_action_review.rs"]
+mod action_review;
 #[path = "../../decision/runtime_candidate_rollout.rs"]
 mod candidate_rollout;
 mod deterministic;
-mod tool_calls;
-#[path = "../../decision/runtime_action_review.rs"]
-mod action_review;
+mod finalize;
+mod observations;
+mod preflight;
+#[path = "../../decision/runtime_program.rs"]
+mod program;
 #[path = "../../decision/runtime_selection.rs"]
 mod selection;
 #[path = "../../conversation/runtime_session_state.rs"]
 mod session_state;
-use turn_body::*;
-use program::*;
-use observations::*;
-use deterministic::*;
-use tool_calls::*;
+mod tool_calls;
+mod tool_catalog;
+mod turn_body;
 use action_review::*;
+use deterministic::*;
+use observations::*;
+use program::*;
 use selection::*;
 use session_state::*;
-#[cfg(test)]
-mod outcome_tests;
+use tool_calls::*;
+use turn_body::*;
 #[cfg(test)]
 mod cancellation_drain_tests;
 #[cfg(test)]
+mod capability_tests;
+#[cfg(test)]
 mod harness_tool_selection_tests;
 #[cfg(test)]
-mod capability_tests;
+mod outcome_tests;
 
 /// Task contracts bound intent to 4096 characters. Keep the full model prompt
 /// intact but derive a bounded, content-unique value for the contract.
@@ -85,7 +88,9 @@ fn bounded_contract_intent(input: &str) -> String {
 }
 
 /// Repository maps, quoted source and prior evidence are context, not tasks.
-fn task_input<'a>(_session:&'a Value,input:&'a str)->&'a str {input}
+fn task_input<'a>(_session: &'a Value, input: &'a str) -> &'a str {
+    input
+}
 
 pub async fn run_turn(
     state: &AppState,
@@ -156,18 +161,14 @@ async fn run_turn_with_policy(
     // Stop can reach the server before a delayed browser POST. Reject such
     // stale turns BEFORE acquiring the session lock, so a fresh request is
     // never starved by an already cancelled network arrival.
-    if super::transport::request_cancelled(
-        state,&session_id,request.request_id.as_deref()
-    ) {
+    if super::transport::request_cancelled(state, &session_id, request.request_id.as_deref()) {
         return Err("실행이 중단되었습니다.".into());
     }
     if !state.begin_session(&session_id) {
         return Err("Session is already running".into());
     }
     let _session_guard = state.session_guard(&session_id);
-    if super::transport::request_cancelled(
-        state,&session_id,request.request_id.as_deref()
-    ) {
+    if super::transport::request_cancelled(state, &session_id, request.request_id.as_deref()) {
         return Err("실행이 중단되었습니다.".into());
     }
     // Durable ownership: a crashed process leaves a lease that startup
@@ -179,9 +180,9 @@ async fn run_turn_with_policy(
         // revive this exact browser request if Stop raced ahead of POST.
         state.clear_cancel(&session_id);
     }
-    if super::transport::request_cancelled(
-        state,&session_id,request.request_id.as_deref()
-    ) || state.is_cancelled(&session_id) {
+    if super::transport::request_cancelled(state, &session_id, request.request_id.as_deref())
+        || state.is_cancelled(&session_id)
+    {
         return Err("실행이 중단되었습니다.".into());
     }
     let generation = state.cancellation_generation(&session_id);
@@ -202,13 +203,19 @@ async fn run_turn_with_policy(
     }
     let off_requested = request.reasoning_effort.is_none() && request.thinking == Some(false);
     if let Some(id) = &request.agent_id {
-        let agent = state.store.get("agent", id)
-            .ok_or_else(||format!("에이전트를 찾을 수 없습니다: {id}"))?;
+        let agent = state
+            .store
+            .get("agent", id)
+            .ok_or_else(|| format!("에이전트를 찾을 수 없습니다: {id}"))?;
         if request.reasoning_effort.is_none() {
-            request.reasoning_effort = agent["reasoningEffort"].as_str()
-                .filter(|value|!value.is_empty()).map(str::to_string);
+            request.reasoning_effort = agent["reasoningEffort"]
+                .as_str()
+                .filter(|value| !value.is_empty())
+                .map(str::to_string);
         }
-        if request.thinking.is_none() { request.thinking = agent["thinking"].as_bool(); }
+        if request.thinking.is_none() {
+            request.thinking = agent["thinking"].as_bool();
+        }
     }
     let provider = select_provider(state, &request, &session)?;
     // Codex expresses off as an effort, rather than the legacy boolean.
@@ -217,8 +224,15 @@ async fn run_turn_with_policy(
         request.reasoning_effort = Some("none".into());
     }
     if request.reasoning_effort.is_none() {
-        request.reasoning_effort = state.store.get("provider", &provider.id)
-            .and_then(|record|record["reasoningEffort"].as_str().filter(|value|!value.is_empty()).map(str::to_string));
+        request.reasoning_effort = state
+            .store
+            .get("provider", &provider.id)
+            .and_then(|record| {
+                record["reasoningEffort"]
+                    .as_str()
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_string)
+            });
     }
     request.provider_id = Some(provider.id.clone());
     request.model = Some(provider.model.clone());
@@ -246,14 +260,21 @@ async fn run_turn_with_policy(
     );
     let execution_id = uuid::Uuid::new_v4().to_string();
     let applied_improvement_ids = crate::engine::improve::injected_ids_with_execution(
-        state, &improvement_scope, Some(&execution_id),
+        state,
+        &improvement_scope,
+        Some(&execution_id),
     );
     let strategy_candidates = crate::engine::improve::active_values_with_execution(
-        state, &improvement_scope, Some(&execution_id),
+        state,
+        &improvement_scope,
+        Some(&execution_id),
     );
     // Derived prompts (goal iterations, room speakers) attach to the root the
     // parent lifecycle created. Only an owner-facing chat turn creates a root.
-    let task_id = request.task_id.clone().unwrap_or_else(|| execution_id.clone());
+    let task_id = request
+        .task_id
+        .clone()
+        .unwrap_or_else(|| execution_id.clone());
     let parent_task_id = request.parent_task_id.clone();
     let verification_owner = request
         .verification_owner
@@ -275,7 +296,7 @@ async fn run_turn_with_policy(
     // The task contract bounds intent to 4096 characters. A self-improvement
     // prompt carries a repository index and can be much larger; keep the full
     // prompt for the model, but derive a bounded, unique contract intent.
-    let contract_intent = bounded_contract_intent(task_input(&session,&request.input));
+    let contract_intent = bounded_contract_intent(task_input(&session, &request.input));
     let root_spec = crate::engine::episode::RootSpec {
         task_id: &task_id,
         intent: &contract_intent,
@@ -287,8 +308,8 @@ async fn run_turn_with_policy(
     };
     let task_revision = crate::engine::episode::revision_for(&root_spec)
         .ok_or("작업 계약을 준비할 수 없습니다.")?;
-    let root = crate::engine::episode::root_value(&root_spec)
-        .ok_or("작업 계약을 준비할 수 없습니다.")?;
+    let root =
+        crate::engine::episode::root_value(&root_spec).ok_or("작업 계약을 준비할 수 없습니다.")?;
     let execution_document = json!({
         "id": execution_id,
         // Room speakers already have a durable owner source at execution
@@ -336,28 +357,46 @@ async fn run_turn_with_policy(
             state.store.put("execution", &execution);
         }
     }
-    let turn_limit=MAX_ELAPSED;
+    let turn_limit = MAX_ELAPSED;
     // Cancellation is immediate for stalled model calls. When a native tool
     // is already executing, preserve its live future long enough to settle
     // its durable receipt; never drop it and pretend the effect was undone.
     let result = supervise_tool_cancellation(
-        state, &session_id, &execution_id, generation, turn_limit,
-        run_turn_body(state, &request, tx, &session_id, &metrics, &execution_id,
-            &task_id, record_input, generation, source_message_id),
-    ).await;
+        state,
+        &session_id,
+        &execution_id,
+        generation,
+        turn_limit,
+        run_turn_body(
+            state,
+            &request,
+            tx,
+            &session_id,
+            &metrics,
+            &execution_id,
+            &task_id,
+            record_input,
+            generation,
+            source_message_id,
+        ),
+    )
+    .await;
     // The stop endpoint may race with the final model delta. Never report a
     // successful completion for the browser request if its stop was accepted.
-    let result=if super::transport::request_cancelled(
-        state,&session_id,request.request_id.as_deref()
-    ) || state.cancellation_generation(&session_id)!=generation {
-        Err("실행이 중단되었습니다.".into())
-    }else{result};
+    let result =
+        if super::transport::request_cancelled(state, &session_id, request.request_id.as_deref())
+            || state.cancellation_generation(&session_id) != generation
+        {
+            Err("실행이 중단되었습니다.".into())
+        } else {
+            result
+        };
     // The native loop has no successful unit-return contract. Even a model
     // completing without a final assistant message cannot be counted as a
     // completed job or produce false success evidence.
-    let result=match result{
-        Ok(None)=>Err("최종 응답이 저장되지 않아 실행을 완료할 수 없습니다.".into()),
-        other=>other,
+    let result = match result {
+        Ok(None) => Err("최종 응답이 저장되지 않아 실행을 완료할 수 없습니다.".into()),
+        other => other,
     };
     finish_attempt(state, &execution_id, &result, &metrics);
     close_pending_approvals(state, &session_id);
@@ -380,7 +419,11 @@ async fn run_turn_with_policy(
                 request.agent_id.as_deref(),
                 request.provider_id.as_deref().unwrap_or(""),
                 request.model.as_deref().unwrap_or(""),
-                result.as_ref().ok().and_then(|message|message.as_ref()).and_then(|message|message["id"].as_str()),
+                result
+                    .as_ref()
+                    .ok()
+                    .and_then(|message| message.as_ref())
+                    .and_then(|message| message["id"].as_str()),
             );
         }
         // A correction is worth reflecting on even when the corrective turn
@@ -413,4 +456,3 @@ pub(super) fn tool_succeeded(value: &Value) -> bool {
             .and_then(Value::as_u64)
             .is_none_or(|code| code < 400)
 }
-

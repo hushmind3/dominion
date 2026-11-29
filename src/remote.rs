@@ -1,6 +1,6 @@
 //! P3 optional distributed control plane over the existing native Rust engine.
  //! Every remote device pulls a job and executes it through its *own*
- //! dominion-rust Job/Harness, not through an independent agent loop.
+ //! dominion Job/Harness, not through an independent agent loop.
  //! Runs on a separate, opt-in TCP listener; never exposes the desktop UI.
 use crate::state::AppState;
 use axum::{
@@ -223,7 +223,7 @@ fn register(state:&AppState,body:&Value)->Result<Value,String>{
     let value=json!({
         "id":id,"kind":"remote_worker","workerEpoch":epoch,"status":"online",
         "lastHeartbeatMs":now_ms(),"agents":agents,"allowWrites":allow_writes,
-        "version":1,"protocol":"dominion-rust-native-job",
+        "version":1,"protocol":"dominion-native-job",
     });
     let saved=if let Some(saved)=state.store.put_if_absent("remote_worker",&value){
         saved

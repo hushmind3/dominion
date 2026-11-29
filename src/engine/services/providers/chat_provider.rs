@@ -82,8 +82,12 @@ pub(crate) fn select_provider(
             session
                 .get("providerId")
                 .and_then(|value| value.as_str())
-                .filter(|id| state.store.get("provider", id)
-                    .is_some_and(|provider| provider["enabled"] != false))
+                .filter(|id| {
+                    state
+                        .store
+                        .get("provider", id)
+                        .is_some_and(|provider| provider["enabled"] != false)
+                })
                 .map(str::to_string)
         });
 
@@ -252,23 +256,29 @@ fn transient_provider_error(error: &str) -> bool {
 /// Estimated input room for the declared model context, leaving its
 /// configured generation capacity reserved. No universal character cap.
 fn input_char_capacity(tokens: u64, max_output_tokens: Option<u64>) -> usize {
-    let reserved = max_output_tokens.unwrap_or(tokens / 8)
-        .min(tokens / 4).max(128).min(tokens);
+    let reserved = max_output_tokens
+        .unwrap_or(tokens / 8)
+        .min(tokens / 4)
+        .max(128)
+        .min(tokens);
     (tokens.saturating_sub(reserved) as usize).saturating_mul(4)
 }
 
 /// Count the fixed prompt without the bodies of prior tool observations.
 /// Those are dynamically reduced for each candidate provider at request time.
 fn fixed_prompt_chars(messages: &[Value]) -> usize {
-    messages.iter().map(|message| {
-        if message["role"] == "tool" {
-            let mut envelope = message.clone();
-            envelope["content"] = json!("");
-            envelope.to_string().chars().count()
-        } else {
-            message.to_string().chars().count()
-        }
-    }).sum::<usize>()
+    messages
+        .iter()
+        .map(|message| {
+            if message["role"] == "tool" {
+                let mut envelope = message.clone();
+                envelope["content"] = json!("");
+                envelope.to_string().chars().count()
+            } else {
+                message.to_string().chars().count()
+            }
+        })
+        .sum::<usize>()
 }
 
 /// Count serialized JSON string characters (without the surrounding quotes).
@@ -362,19 +372,27 @@ fn preserve_reflection_history(messages: Vec<Value>) -> (Vec<Value>, bool) {
 }
 
 pub(super) fn cached_prompt_tokens(usage: &Value) -> Option<u64> {
-    usage.pointer("/prompt_tokens_details/cached_tokens").and_then(Value::as_u64)
-        .or_else(|| usage.pointer("/input_tokens_details/cached_tokens").and_then(Value::as_u64))
+    usage
+        .pointer("/prompt_tokens_details/cached_tokens")
+        .and_then(Value::as_u64)
+        .or_else(|| {
+            usage
+                .pointer("/input_tokens_details/cached_tokens")
+                .and_then(Value::as_u64)
+        })
         .or_else(|| usage["prompt_cache_hit_tokens"].as_u64())
         .or_else(|| usage["cached_input_tokens"].as_u64())
         .or_else(|| usage["cached_tokens"].as_u64())
 }
 
 fn escaped_content_chars(text: &str) -> usize {
-    text.chars().map(|ch| match ch {
-        '"' | '\\' | '\n' | '\r' | '\t' | '\u{0008}' | '\u{000c}' => 2,
-        '\u{0000}'..='\u{001f}' => 6,
-        _ => 1,
-    }).sum()
+    text.chars()
+        .map(|ch| match ch {
+            '"' | '\\' | '\n' | '\r' | '\t' | '\u{0008}' | '\u{000c}' => 2,
+            '\u{0000}'..='\u{001f}' => 6,
+            _ => 1,
+        })
+        .sum()
 }
 
 /// Trim just the provider-visible copy, retaining the newest observations
@@ -387,7 +405,11 @@ fn clip_tool_for_provider(text: &str, allowed_encoded_chars: usize) -> String {
     const NOTICE: &str = "\n… [this model's context is full; see stored execution_operation]";
     let notice_size = escaped_content_chars(NOTICE);
     if allowed_encoded_chars < notice_size {
-        return if allowed_encoded_chars > 0 { "…".to_string() } else { String::new() };
+        return if allowed_encoded_chars > 0 {
+            "…".to_string()
+        } else {
+            String::new()
+        };
     }
     let mut prefix = String::new();
     let mut used = 0usize;
@@ -410,26 +432,33 @@ fn clip_tool_for_provider(text: &str, allowed_encoded_chars: usize) -> String {
 /// Prepare a different model's copy from the original, unabridged tool
 /// observations. No 6k/20k/80k magic limits or local/cloud distinction.
 fn fit_tool_context(provider: &ProviderRef, messages: &mut [Value], schema_chars: usize) {
-    let Some(tokens) = provider.context_tokens else { return };
+    let Some(tokens) = provider.context_tokens else {
+        return;
+    };
     let fixed = fixed_prompt_chars(messages)
         .saturating_add(schema_chars)
         .saturating_add(512);
-    let mut available = input_char_capacity(tokens, provider.max_output_tokens)
-        .saturating_sub(fixed);
+    let mut available =
+        input_char_capacity(tokens, provider.max_output_tokens).saturating_sub(fixed);
     // Preserve the most recent observation; old tool outputs get the
     // remaining space, with each tool-call ID kept intact.
     for message in messages.iter_mut().rev() {
         if message["role"] != "tool" {
             continue;
         }
-        let Some(original) = message["content"].as_str() else { continue };
+        let Some(original) = message["content"].as_str() else {
+            continue;
+        };
         let clipped = clip_tool_for_provider(original, available);
         available = available.saturating_sub(escaped_content_chars(&clipped));
         message["content"] = json!(clipped);
     }
 }
 
-fn room_route_keys(state: &AppState, session_id: &str) -> Option<std::collections::HashSet<String>> {
+fn room_route_keys(
+    state: &AppState,
+    session_id: &str,
+) -> Option<std::collections::HashSet<String>> {
     let session = state.store.get("session", session_id)?;
     let room = state.store.get("room", session["roomId"].as_str()?)?;
     let mut keys = std::collections::HashSet::new();
@@ -464,12 +493,14 @@ async fn fallback_candidates(
     tools: &[Value],
 ) -> Vec<ProviderRef> {
     let fixed_chars = fixed_prompt_chars(messages);
-    let native_schema_chars = tools.iter()
-        .map(|tool| tool.to_string().chars().count()).sum::<usize>();
+    let native_schema_chars = tools
+        .iter()
+        .map(|tool| tool.to_string().chars().count())
+        .sum::<usize>();
     let compat_schema_chars = if tools.is_empty() {
         0
     } else {
-        escaped_content_chars(&super::protocol::tool_manual(state,tools, &request.input).await)
+        escaped_content_chars(&super::protocol::tool_manual(state, tools, &request.input).await)
     };
     // A room may only fall back to its own participants' routes. Otherwise a
     // dead free model silently escalates to whatever paid provider happens to
@@ -481,9 +512,9 @@ async fn fallback_candidates(
     crate::engine::gateway::ordered_alternatives(state, &primary.id)
         .into_iter()
         .filter(|route| {
-            room_routes.as_ref().is_none_or(|allowed| {
-                allowed.contains(&format!("{}|{}", route.id, route.model))
-            })
+            room_routes
+                .as_ref()
+                .is_none_or(|allowed| allowed.contains(&format!("{}|{}", route.id, route.model)))
         })
         // Native/API and compat/local models can take over the same turn.
         // A smaller context clips *only tool observations* for that attempt;
@@ -500,26 +531,29 @@ async fn fallback_candidates(
             })
         })
         .filter(|route| {
-            let Some(item)=state.store.get("provider",&route.id) else {
+            let Some(item) = state.store.get("provider", &route.id) else {
                 return false;
             };
             // Unknown capability is not a positive vision grant. Tool
             // compatibility may be native or an existing explicit text
             // protocol, while explicit toolCalling=false forbids either.
             if !request.attachment_ids.is_empty()
-                && item["modelCapabilities"][&route.model]["vision"]!=true
-                && item["modelCapabilities"][&route.model]["images"]!=true
-                && item["capabilities"]["vision"]!=true
-                && item["capabilities"]["images"]!=true{
+                && item["modelCapabilities"][&route.model]["vision"] != true
+                && item["modelCapabilities"][&route.model]["images"] != true
+                && item["capabilities"]["vision"] != true
+                && item["capabilities"]["images"] != true
+            {
                 return false;
             }
             crate::engine::gateway::supports_requirements(
-                &item,&route.model,
-                crate::engine::gateway::ModelRequirements{
-                    tools:!tools.is_empty(),
-                    vision:!request.attachment_ids.is_empty(),
-                    reasoning:false,
-                })
+                &item,
+                &route.model,
+                crate::engine::gateway::ModelRequirements {
+                    tools: !tools.is_empty(),
+                    vision: !request.attachment_ids.is_empty(),
+                    reasoning: false,
+                },
+            )
         })
         .map(|route| ProviderRef {
             id: route.id,
@@ -548,17 +582,18 @@ async fn fallback_candidates(
 fn estimate_usage(messages: &[Value], tools: &[Value], completion: &Completion) -> (u64, u64) {
     (
         super::room_context::input_estimate(messages, tools) as u64,
-        super::room_context::estimate(&format!("{}{}",completion.content,completion.reasoning)).max(1) as u64,
+        super::room_context::estimate(&format!("{}{}", completion.content, completion.reasoning))
+            .max(1) as u64,
     )
 }
 
-fn fill_estimated_usage(messages:&[Value],tools:&[Value],completion:&mut Completion){
+fn fill_estimated_usage(messages: &[Value], tools: &[Value], completion: &mut Completion) {
     if !completion.usage_exact {
-        let(prompt,output)=estimate_usage(messages,tools,completion);
-        completion.prompt_tokens=prompt;
-        completion.completion_tokens=output;
-        completion.usage=prompt.saturating_add(output);
-        completion.cached_prompt_tokens=None;
+        let (prompt, output) = estimate_usage(messages, tools, completion);
+        completion.prompt_tokens = prompt;
+        completion.completion_tokens = output;
+        completion.usage = prompt.saturating_add(output);
+        completion.cached_prompt_tokens = None;
     }
 }
 
@@ -580,9 +615,13 @@ pub(super) async fn stream_completion(
     // Keep normal compat sessions untouched. Translate native tool history
     // only when a turn originally started in native mode and falls back to a
     // compat model (also on later rounds of that same turn).
-    let original_mode = request.provider_id.as_deref()
+    let original_mode = request
+        .provider_id
+        .as_deref()
         .and_then(|id| state.store.get("provider", id))
-        .and_then(|item| crate::engine::gateway::route_from_provider(state, &item, request.model.as_deref()).ok())
+        .and_then(|item| {
+            crate::engine::gateway::route_from_provider(state, &item, request.model.as_deref()).ok()
+        })
         .map(|route| route.tool_mode)
         .unwrap_or_else(|| provider.tool_mode.clone());
     let mut failed = Vec::new();
@@ -590,21 +629,26 @@ pub(super) async fn stream_completion(
     for candidate in candidates {
         // Deny explicit model/endpoint incompatibilities BEFORE slot
         // allocation, streaming, token spend or any provider side effect.
-        let required=crate::engine::gateway::ModelRequirements{
-            tools:!tools.is_empty(),
-            vision:!request.attachment_ids.is_empty(),
-            reasoning:request.thinking==Some(true)
-                ||request.reasoning_effort.as_deref()
-                    .is_some_and(|s|s!="none"&&!s.is_empty()),
+        let required = crate::engine::gateway::ModelRequirements {
+            tools: !tools.is_empty(),
+            vision: !request.attachment_ids.is_empty(),
+            reasoning: request.thinking == Some(true)
+                || request
+                    .reasoning_effort
+                    .as_deref()
+                    .is_some_and(|s| s != "none" && !s.is_empty()),
         };
-        if let Some(record)=state.store.get("provider",&candidate.id){
-            let negotiated=crate::engine::gateway::negotiate_capabilities(
-                &record,&candidate.model,required);
-            if negotiated["admitted"]!=true{
-                state.store.audit("model.capability_denied",json!({
-                    "sessionId":session_id,"providerId":candidate.id,
-                    "model":candidate.model,"profile":negotiated,
-                }));
+        if let Some(record) = state.store.get("provider", &candidate.id) {
+            let negotiated =
+                crate::engine::gateway::negotiate_capabilities(&record, &candidate.model, required);
+            if negotiated["admitted"] != true {
+                state.store.audit(
+                    "model.capability_denied",
+                    json!({
+                        "sessionId":session_id,"providerId":candidate.id,
+                        "model":candidate.model,"profile":negotiated,
+                    }),
+                );
                 failed.push(json!({"providerId":candidate.id,
                     "error":"model/endpoint does not support requested features"}));
                 continue;
@@ -616,18 +660,21 @@ pub(super) async fn stream_completion(
         // Each provider route owns its concurrency budget; one local llama.cpp
         // or Ollama endpoint defaults to a single live request, while cloud
         // routes may execute up to four. A configured owner cap wins.
-        let configured=state.store.get("provider",&candidate.id)
-            .and_then(|item|item["maxConcurrency"].as_u64());
-        let allowed=configured.unwrap_or(if candidate.local{1}else{4})
-            .clamp(1,16) as usize;
+        let configured = state
+            .store
+            .get("provider", &candidate.id)
+            .and_then(|item| item["maxConcurrency"].as_u64());
+        let allowed = configured
+            .unwrap_or(if candidate.local { 1 } else { 4 })
+            .clamp(1, 16) as usize;
         // Clone the route identity before pinning the admission future: the
         // successful provider object is moved into the return value.
-        let gate_provider_id=candidate.id.clone();
-        let gate_model=candidate.model.clone();
-        let grant=state.provider_slot(&gate_provider_id,&gate_model,allowed);
+        let gate_provider_id = candidate.id.clone();
+        let gate_model = candidate.model.clone();
+        let grant = state.provider_slot(&gate_provider_id, &gate_model, allowed);
         tokio::pin!(grant);
-        let _provider_permit=loop{
-            tokio::select!{
+        let _provider_permit = loop {
+            tokio::select! {
                 obtained=&mut grant=>break obtained?,
                 _=state.cancel_notify.notified()=>{
                     if state.is_cancelled(session_id){
@@ -640,7 +687,14 @@ pub(super) async fn stream_completion(
         let candidate_started = std::time::Instant::now();
         let (result, exposed) = {
             let attempt = stream_completion_once(
-                state, client, &candidate, messages, tools, request, session_id, &relay,
+                state,
+                client,
+                &candidate,
+                messages,
+                tools,
+                request,
+                session_id,
+                &relay,
                 candidate.tool_mode == "compat" && original_mode != "compat",
             );
             tokio::pin!(attempt);
@@ -673,10 +727,13 @@ pub(super) async fn stream_completion(
         match result {
             Ok(completion) => {
                 if candidate.id != provider.id {
-                    state.store.audit("chat.provider_failover", json!({
-                        "sessionId":session_id, "from":provider.id, "to":candidate.id,
-                        "model":candidate.model, "previousFailures":failed,
-                    }));
+                    state.store.audit(
+                        "chat.provider_failover",
+                        json!({
+                            "sessionId":session_id, "from":provider.id, "to":candidate.id,
+                            "model":candidate.model, "previousFailures":failed,
+                        }),
+                    );
                     let _ = tx.send(json!({
                         "type":"provider_failover",
                         "from":provider.id, "to":candidate.id,
@@ -696,15 +753,19 @@ pub(super) async fn stream_completion(
             }
         }
     }
-    Err(format!("사용 가능한 제공자가 모두 실패했습니다: {}", json!(failed)))
+    Err(format!(
+        "사용 가능한 제공자가 모두 실패했습니다: {}",
+        json!(failed)
+    ))
 }
 
 /// Compatibility models consume text protocol rather than OpenAI tool-call
 /// message roles. Convert native tool history into ordinary labeled evidence,
 /// preserving it across cloud-to-local failover.
 fn compat_messages(messages: &[Value]) -> Vec<Value> {
-    messages.iter().map(|message| {
-        match message["role"].as_str() {
+    messages
+        .iter()
+        .map(|message| match message["role"].as_str() {
             Some("tool") => json!({
                 "role":"user",
                 "content": format!(
@@ -725,8 +786,8 @@ fn compat_messages(messages: &[Value]) -> Vec<Value> {
                 })
             }
             _ => message.clone(),
-        }
-    }).collect()
+        })
+        .collect()
 }
 
 async fn stream_completion_once(
@@ -742,51 +803,110 @@ async fn stream_completion_once(
 ) -> Result<Completion, String> {
     // Every provider uses the same participant state and route binding.
     // Adapters only translate the optional cache hint into their wire schema.
-    let instructions=messages.iter().filter(|row|row["role"]=="system")
-        .map(|row|anthropic_message_text(&row["content"]))
-        .collect::<Vec<_>>().join("\n\n");
+    let instructions = messages
+        .iter()
+        .filter(|row| row["role"] == "system")
+        .map(|row| anthropic_message_text(&row["content"]))
+        .collect::<Vec<_>>()
+        .join("\n\n");
     // Tool order is part of the execution contract: compatibility menus may
     // use that priority when their schema budget is limited.
-    let ordered_tools=super::tool_projection::canonical_tool_definitions(
-        tools.to_vec());
-    let settings=json!({"thinking":request.thinking,"effort":request.reasoning_effort,
+    let ordered_tools = super::tool_projection::canonical_tool_definitions(tools.to_vec());
+    let settings = json!({"thinking":request.thinking,"effort":request.reasoning_effort,
         "tools":ordered_tools,"toolMode":provider.tool_mode});
-    let mut continuity=super::continuity::prepare(state,provider,request,session_id,&instructions,&settings)?;
-    let (projected, projection)=super::continuity::project(state,provider,messages,&ordered_tools,session_id,&mut continuity);
-    let mut completion=stream_completion_once_body(state,client,provider,&projected,&ordered_tools,
-        request,session_id,tx,convert_native_history,&mut continuity).await?;
-    completion.projection=projection;
-    completion.continuity=Some(continuity);
+    let mut continuity = super::continuity::prepare(
+        state,
+        provider,
+        request,
+        session_id,
+        &instructions,
+        &settings,
+    )?;
+    let (projected, projection) = super::continuity::project(
+        state,
+        provider,
+        messages,
+        &ordered_tools,
+        session_id,
+        &mut continuity,
+    );
+    let mut completion = stream_completion_once_body(
+        state,
+        client,
+        provider,
+        &projected,
+        &ordered_tools,
+        request,
+        session_id,
+        tx,
+        convert_native_history,
+        &mut continuity,
+    )
+    .await?;
+    completion.projection = projection;
+    completion.continuity = Some(continuity);
     Ok(completion)
 }
 
 async fn stream_completion_once_body(
-    state:&AppState,client:&reqwest::Client,provider:&ProviderRef,messages:&[Value],tools:&[Value],
-    request:&TurnRequest,session_id:&str,tx:&UnboundedSender<Value>,convert_native_history:bool,
-    continuity:&mut Value,
-) -> Result<Completion,String> {
+    state: &AppState,
+    client: &reqwest::Client,
+    provider: &ProviderRef,
+    messages: &[Value],
+    tools: &[Value],
+    request: &TurnRequest,
+    session_id: &str,
+    tx: &UnboundedSender<Value>,
+    convert_native_history: bool,
+    continuity: &mut Value,
+) -> Result<Completion, String> {
     if provider.kind == "cli" {
-        let started=std::time::Instant::now();
-        let source=provider.base_url.strip_prefix("cli://").ok_or("CLI 제공자 주소가 올바르지 않습니다.")?;
-        let mut projected=messages.to_vec();
-        if !tools.is_empty(){
-            let manual=super::protocol::tool_manual(state,tools,&request.input).await;
-            projected.insert(0,json!({"role":"system","content":manual}));
+        let started = std::time::Instant::now();
+        let source = provider
+            .base_url
+            .strip_prefix("cli://")
+            .ok_or("CLI 제공자 주소가 올바르지 않습니다.")?;
+        let mut projected = messages.to_vec();
+        if !tools.is_empty() {
+            let manual = super::protocol::tool_manual(state, tools, &request.input).await;
+            projected.insert(0, json!({"role":"system","content":manual}));
         }
-        let content=crate::engine::cli_model::generate(source,&provider.model,&projected).await?;
-        if state.is_cancelled(session_id){return Err("실행이 중단되었습니다.".into());}
-        let (calls,visible)=super::protocol::parse_text_tool_calls(&content);
-        let mut completed=Completion::default();
-        completed.content=visible;
-        completed.tool_calls=calls.into_iter().map(|(name,arguments)|ToolCall{id:uuid::Uuid::new_v4().to_string(),name,arguments}).collect();
-        if !completed.content.is_empty(){let _=tx.send(json!({"type":"text","text":completed.content}));}
-        let (prompt_tokens,completion_tokens)=estimate_usage(&projected,&[],&completed);
-        completed.prompt_tokens=prompt_tokens;
-        completed.completion_tokens=completion_tokens;
-        completed.usage=prompt_tokens+completion_tokens;
-        completed.first_delta_ms=Some(started.elapsed().as_millis() as u64);
-        crate::engine::gateway::record_usage_tokens(state,&provider.id,&provider.model,false,"chat",Some(session_id),
-            prompt_tokens,completion_tokens,completed.usage,true);
+        let content =
+            crate::engine::cli_model::generate(source, &provider.model, &projected).await?;
+        if state.is_cancelled(session_id) {
+            return Err("실행이 중단되었습니다.".into());
+        }
+        let (calls, visible) = super::protocol::parse_text_tool_calls(&content);
+        let mut completed = Completion::default();
+        completed.content = visible;
+        completed.tool_calls = calls
+            .into_iter()
+            .map(|(name, arguments)| ToolCall {
+                id: uuid::Uuid::new_v4().to_string(),
+                name,
+                arguments,
+            })
+            .collect();
+        if !completed.content.is_empty() {
+            let _ = tx.send(json!({"type":"text","text":completed.content}));
+        }
+        let (prompt_tokens, completion_tokens) = estimate_usage(&projected, &[], &completed);
+        completed.prompt_tokens = prompt_tokens;
+        completed.completion_tokens = completion_tokens;
+        completed.usage = prompt_tokens + completion_tokens;
+        completed.first_delta_ms = Some(started.elapsed().as_millis() as u64);
+        crate::engine::gateway::record_usage_tokens(
+            state,
+            &provider.id,
+            &provider.model,
+            false,
+            "chat",
+            Some(session_id),
+            prompt_tokens,
+            completion_tokens,
+            completed.usage,
+            true,
+        );
         return Ok(completed);
     }
     if provider.kind == "codex" {
@@ -804,14 +924,17 @@ async fn stream_completion_once_body(
     let started = std::time::Instant::now();
     let compatible = provider.tool_mode == "compat";
     let manual = if compatible && !tools.is_empty() {
-        Some(super::protocol::tool_manual(state,tools, &request.input).await)
+        Some(super::protocol::tool_manual(state, tools, &request.input).await)
     } else {
         None
     };
     let schema_chars = if let Some(text) = manual.as_deref() {
         escaped_content_chars(text)
     } else {
-        tools.iter().map(|tool| tool.to_string().chars().count()).sum::<usize>()
+        tools
+            .iter()
+            .map(|tool| tool.to_string().chars().count())
+            .sum::<usize>()
     };
     let mut provider_messages = messages.to_vec();
     fit_tool_context(provider, &mut provider_messages, schema_chars);
@@ -819,7 +942,8 @@ async fn stream_completion_once_body(
         provider_messages = compat_messages(&provider_messages);
     }
     if let Some(manual) = manual {
-        if let Some(first_system) = provider_messages.iter_mut()
+        if let Some(first_system) = provider_messages
+            .iter_mut()
             .find(|message| message["role"] == "system")
         {
             let existing = first_system["content"].as_str().unwrap_or("");
@@ -869,14 +993,17 @@ async fn stream_completion_once_body(
     // This is the fully adapted Chat Completions payload, AFTER compat
     // tool-manual insertion and stale-result editing. Log numbers only; no
     // user prompts, credentials or tool arguments enter the diagnostic audit.
-    if let Some(rows)=body["messages"].as_array(){
-        state.store.audit("chat.provider_prompt_profile",json!({
-            "sessionId":session_id,"providerId":provider.id,"model":provider.model,
-            "wire":"openai-chat-completions",
-            "profile":super::room_context::wire_profile(
-                rows,if compatible{&[]}else{tools}),
-            "measuredProviderTokens":Value::Null,
-        }));
+    if let Some(rows) = body["messages"].as_array() {
+        state.store.audit(
+            "chat.provider_prompt_profile",
+            json!({
+                "sessionId":session_id,"providerId":provider.id,"model":provider.model,
+                "wire":"openai-chat-completions",
+                "profile":super::room_context::wire_profile(
+                    rows,if compatible{&[]}else{tools}),
+                "measuredProviderTokens":Value::Null,
+            }),
+        );
     }
     // The same admission slot is shared with helper (non-streaming) calls, so
     // one local model instance is never asked to run two generations at once.
@@ -889,7 +1016,7 @@ async fn stream_completion_once_body(
     // A Chat Completions HTTP route has no server-side delta guarantee.
     // Report complete wire input, distinct from provider-reported cached KV
     // tokens. Never pretend an affinity header means skipped persona input.
-    continuity["incrementalTransport"]=json!({
+    continuity["incrementalTransport"] = json!({
         "wire":"http","mode":"full-request",
         "personaResent":true,
         "sentInputTokens":super::room_context::input_estimate(&provider_messages,
@@ -903,9 +1030,17 @@ async fn stream_completion_once_body(
     let builder = crate::engine::gateway::benchmark_request(
         client.post(format!("{}/chat/completions", provider.base_url)),
     )
-        .header("Content-Type", "application/json")
-        .header("Authorization", format!("Bearer {}", provider.api_key));
-    let response=super::continuity::send(state,provider,builder,&body,continuity,super::continuity::CacheWire::Key).await?;
+    .header("Content-Type", "application/json")
+    .header("Authorization", format!("Bearer {}", provider.api_key));
+    let response = super::continuity::send(
+        state,
+        provider,
+        builder,
+        &body,
+        continuity,
+        super::continuity::CacheWire::Key,
+    )
+    .await?;
 
     crate::engine::gateway::verify_benchmark_route(&response)?;
 
@@ -914,9 +1049,9 @@ async fn stream_completion_once_body(
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
             crate::engine::gateway::mark_rate_limited(&provider.base_url, &provider.model);
         }
-        let text = String::from_utf8_lossy(
-            &super::continuity::bounded_body(response,64*1024).await?
-        ).into_owned();
+        let text =
+            String::from_utf8_lossy(&super::continuity::bounded_body(response, 64 * 1024).await?)
+                .into_owned();
         let lower = text.to_ascii_lowercase();
         if text.contains("1305") || lower.contains("temporarily overloaded") {
             return Err(format!(
@@ -1078,9 +1213,7 @@ async fn stream_completion_once_body(
         }
     }
     // Flush text held for a possible tag, unless it is a dangling prefix.
-    if !in_text_tool_call
-        && !text_pending.is_empty()
-        && !TEXT_TOOL_OPEN.starts_with(&text_pending)
+    if !in_text_tool_call && !text_pending.is_empty() && !TEXT_TOOL_OPEN.starts_with(&text_pending)
     {
         let _ = tx.send(json!({ "type": "text", "text": text_pending }));
     }
@@ -1102,7 +1235,11 @@ async fn stream_completion_once_body(
     let (prompt_tokens, completion_tokens) = if completion.usage_exact {
         (completion.prompt_tokens, completion.completion_tokens)
     } else {
-        estimate_usage(&provider_messages, if compatible { &[] } else { tools }, &completion)
+        estimate_usage(
+            &provider_messages,
+            if compatible { &[] } else { tools },
+            &completion,
+        )
     };
     let total_tokens = if completion.usage > 0 {
         completion.usage
@@ -1210,7 +1347,11 @@ fn anthropic_messages(messages: &[Value]) -> (String, Vec<Value>) {
             _ => {
                 let text = anthropic_message_text(&message["content"]);
                 if !text.trim().is_empty() {
-                    push_anthropic_message(&mut out, "user", vec![json!({"type": "text", "text": text})]);
+                    push_anthropic_message(
+                        &mut out,
+                        "user",
+                        vec![json!({"type": "text", "text": text})],
+                    );
                 }
             }
         }
@@ -1291,10 +1432,7 @@ pub(super) fn codex_tool_calls(output: &[Value]) -> Vec<super::ToolCall> {
         calls.push(super::ToolCall {
             id,
             name: normalized["name"].as_str().unwrap_or("").to_string(),
-            arguments: normalized["arguments"]
-                .as_str()
-                .unwrap_or("{}")
-                .to_string(),
+            arguments: normalized["arguments"].as_str().unwrap_or("{}").to_string(),
         });
     }
     calls
@@ -1309,9 +1447,9 @@ fn codex_input(messages: &[Value]) -> (String, Vec<Value>) {
     for message in messages {
         let role = message["role"].as_str().unwrap_or("");
         let content = anthropic_message_text(&message["content"]);
-        let has_image = message["content"].as_array().is_some_and(|parts| {
-            parts.iter().any(|part| part["type"] == "image_url")
-        });
+        let has_image = message["content"]
+            .as_array()
+            .is_some_and(|parts| parts.iter().any(|part| part["type"] == "image_url"));
         let tool_calls = message["tool_calls"]
             .as_array()
             .cloned()
@@ -1357,7 +1495,9 @@ fn codex_input(messages: &[Value]) -> (String, Vec<Value>) {
                 }
             }
             "tool" => {
-                let Some(call_id) = message["tool_call_id"].as_str().filter(|value| !value.is_empty())
+                let Some(call_id) = message["tool_call_id"]
+                    .as_str()
+                    .filter(|value| !value.is_empty())
                 else {
                     continue;
                 };
@@ -1400,44 +1540,71 @@ fn codex_input(messages: &[Value]) -> (String, Vec<Value>) {
 /// top-level instructions. Keep all original system rules as developer items
 /// in their order, allowing a matching chain to omit them on later calls.
 /// HTTP retains its original top-level instructions unchanged.
-fn codex_ws_bootstrap_input(messages:&[Value])->Vec<Value>{
+fn codex_ws_bootstrap_input(messages: &[Value]) -> Vec<Value> {
     // A developer hint cannot interrupt a function_call / matching output
     // pair. Keep the canonical tool ordering before converting roles.
-    let ordered=order_tool_exchanges(messages.to_vec());
-    let rows=ordered.iter().map(|message|{
-        let mut item=message.clone();
-        if item["role"]=="system"{item["role"]=json!("developer");}
-        item
-    }).collect::<Vec<_>>();
+    let ordered = order_tool_exchanges(messages.to_vec());
+    let rows = ordered
+        .iter()
+        .map(|message| {
+            let mut item = message.clone();
+            if item["role"] == "system" {
+                item["role"] = json!("developer");
+            }
+            item
+        })
+        .collect::<Vec<_>>();
     codex_input(&rows).1
 }
 
-fn codex_ws_developer_feature_id(provider:&ProviderRef)->String{
-    format!("codex-ws-developer-v1-{}",crate::engine::memory::stable_id(&[
-        &provider.id,&provider.base_url,&provider.model,
-    ]))
+fn codex_ws_developer_feature_id(provider: &ProviderRef) -> String {
+    format!(
+        "codex-ws-developer-v1-{}",
+        crate::engine::memory::stable_id(&[&provider.id, &provider.base_url, &provider.model,])
+    )
 }
-fn codex_ws_developer_enabled(state:&AppState,provider:&ProviderRef)->bool{
-    state.store.get("provider_wire_feature",&codex_ws_developer_feature_id(provider))
-        .is_none_or(|row|row["accepted"]!=false)
+fn codex_ws_developer_enabled(state: &AppState, provider: &ProviderRef) -> bool {
+    state
+        .store
+        .get(
+            "provider_wire_feature",
+            &codex_ws_developer_feature_id(provider),
+        )
+        .is_none_or(|row| row["accepted"] != false)
 }
-fn codex_ws_developer_unsupported(error:&str)->bool{
-    let error=error.to_ascii_lowercase();
-    error.contains("developer") && ["unsupported","not supported","unrecognized",
-        "invalid role","unknown role","not allowed","invalid value"]
-        .iter().any(|reason|error.contains(reason))
+fn codex_ws_developer_unsupported(error: &str) -> bool {
+    let error = error.to_ascii_lowercase();
+    error.contains("developer")
+        && [
+            "unsupported",
+            "not supported",
+            "unrecognized",
+            "invalid role",
+            "unknown role",
+            "not allowed",
+            "invalid value",
+        ]
+        .iter()
+        .any(|reason| error.contains(reason))
 }
 
 /// Terminal failure events have identical meaning on HTTP and WebSocket.
 pub(super) fn codex_terminal_error(piece: &Value) -> Option<String> {
     let message = match piece["type"].as_str()? {
         "response.failed" => piece["response"]["error"]["message"]
-            .as_str().unwrap_or("응답이 실패했습니다.").to_string(),
+            .as_str()
+            .unwrap_or("응답이 실패했습니다.")
+            .to_string(),
         "response.incomplete" => format!(
             "응답이 완료되지 않았습니다: {}",
-            piece["response"]["incomplete_details"]["reason"].as_str().unwrap_or("unknown")
+            piece["response"]["incomplete_details"]["reason"]
+                .as_str()
+                .unwrap_or("unknown")
         ),
-        "error" => piece["error"]["message"].as_str().unwrap_or("알 수 없는 오류").to_string(),
+        "error" => piece["error"]["message"]
+            .as_str()
+            .unwrap_or("알 수 없는 오류")
+            .to_string(),
         _ => return None,
     };
     Some(format!("Codex: {message}"))
@@ -1478,32 +1645,41 @@ async fn stream_codex_once(
         body["tools"] = json!(codex_tools);
         body["tool_choice"] = json!("auto");
     }
-    let catalog = state.store.get("codex_model_catalog", &provider.id)
-        .filter(|row|row["accountId"].as_str() == Some(account_id));
+    let catalog = state
+        .store
+        .get("codex_model_catalog", &provider.id)
+        .filter(|row| row["accountId"].as_str() == Some(account_id));
     // An explicit tier wins over a legacy inherited boolean setting.
-    let effort = request.reasoning_effort.as_deref()
+    let effort = request
+        .reasoning_effort
+        .as_deref()
         .or_else(|| (request.thinking == Some(false)).then_some("none"));
-    if let Some(reasoning) = crate::engine::reasoning::codex_options(catalog.as_ref(), &provider.model, effort)? {
+    if let Some(reasoning) =
+        crate::engine::reasoning::codex_options(catalog.as_ref(), &provider.model, effort)?
+    {
         body["reasoning"] = reasoning;
     }
-    let access = crate::engine::codex_oauth::fresh_access(
-        state,
-        client,
-        &provider.id,
-        &provider.api_key,
-    )
-    .await?;
+    let access =
+        crate::engine::codex_oauth::fresh_access(state, client, &provider.id, &provider.api_key)
+            .await?;
     // The first successful WS request carries the charter and persona as
     // developer INPUT. Subsequent previous_response_id turns send only new
     // input items. Every HTTP fallback still sends the full original system.
-    let ws_developer=codex_ws_developer_enabled(state,provider);
-    let mut ws_body=super::continuity::hinted_body(
-        state,provider,&body,continuity,super::continuity::CacheWire::Key);
-    let ws_input=if ws_developer{
-        ws_body["instructions"]=json!(
-            "Continue following the developer instructions in this conversation.");
+    let ws_developer = codex_ws_developer_enabled(state, provider);
+    let mut ws_body = super::continuity::hinted_body(
+        state,
+        provider,
+        &body,
+        continuity,
+        super::continuity::CacheWire::Key,
+    );
+    let ws_input = if ws_developer {
+        ws_body["instructions"] =
+            json!("Continue following the developer instructions in this conversation.");
         codex_ws_bootstrap_input(messages)
-    }else{input.clone()};
+    } else {
+        input.clone()
+    };
     let websocket = super::codex_ws::stream(
         state,
         provider,
@@ -1518,12 +1694,18 @@ async fn stream_codex_once(
     .await;
     match websocket {
         Ok(outcome) => {
-            if continuity["wireHintSent"]==true {
-                super::continuity::note_hint(state,provider,super::continuity::CacheWire::Key,true,200);
-                continuity["cacheHintAcceptance"]=json!(true);
+            if continuity["wireHintSent"] == true {
+                super::continuity::note_hint(
+                    state,
+                    provider,
+                    super::continuity::CacheWire::Key,
+                    true,
+                    200,
+                );
+                continuity["cacheHintAcceptance"] = json!(true);
             }
             let mut completion = outcome.completion;
-            fill_estimated_usage(messages,tools,&mut completion);
+            fill_estimated_usage(messages, tools, &mut completion);
             continuity["incrementalTransport"] = outcome.transport;
             crate::engine::gateway::record_usage_tokens_cached(
                 state,
@@ -1541,28 +1723,42 @@ async fn stream_codex_once(
             return Ok(completion);
         }
         Err(super::codex_ws::WsError::Fatal(message))
-            if ws_developer && codex_ws_developer_unsupported(&message) => {
+            if ws_developer && codex_ws_developer_unsupported(&message) =>
+        {
             // The adapter rejected developer-role input before generating.
             // Disable this optimization for the exact provider route and
             // use the complete top-level instructions on the HTTP fallback.
-            let _=state.store.put("provider_wire_feature",&json!({
-                "id":codex_ws_developer_feature_id(provider),
-                "accepted":false,"reason":"developer input unsupported",
-            }));
-            continuity["incrementalTransport"]=json!({
+            let _ = state.store.put(
+                "provider_wire_feature",
+                &json!({
+                    "id":codex_ws_developer_feature_id(provider),
+                    "accepted":false,"reason":"developer input unsupported",
+                }),
+            );
+            continuity["incrementalTransport"] = json!({
                 "wire":"http","mode":"full-fallback",
                 "fallbackReason":"developer input unsupported",
                 "personaResent":true,
             });
-            state.store.audit("codex.ws.developer_unsupported",json!({
-                "sessionId":session_id,"providerId":provider.id,
-                "reason":message.chars().take(180).collect::<String>(),
-            }));
+            state.store.audit(
+                "codex.ws.developer_unsupported",
+                json!({
+                    "sessionId":session_id,"providerId":provider.id,
+                    "reason":message.chars().take(180).collect::<String>(),
+                }),
+            );
         }
         Err(super::codex_ws::WsError::Fatal(message)) => return Err(message),
         Err(super::codex_ws::WsError::HintRejected(reason)) => {
-            super::continuity::note_hint(state,provider,super::continuity::CacheWire::Key,false,400);
-            continuity["incrementalTransport"]=json!({"wire":"http","mode":"full-fallback","fallbackReason":reason});
+            super::continuity::note_hint(
+                state,
+                provider,
+                super::continuity::CacheWire::Key,
+                false,
+                400,
+            );
+            continuity["incrementalTransport"] =
+                json!({"wire":"http","mode":"full-fallback","fallbackReason":reason});
         }
         Err(super::codex_ws::WsError::Fallback(reason)) => {
             continuity["incrementalTransport"] = json!({
@@ -1581,21 +1777,38 @@ async fn stream_codex_once(
         }
     }
     let builder = client
-        .post(format!("{}/responses", provider.base_url.trim_end_matches('/')))
+        .post(format!(
+            "{}/responses",
+            provider.base_url.trim_end_matches('/')
+        ))
         .header("Authorization", format!("Bearer {access}"))
         .header("chatgpt-account-id", account_id)
         .header("OpenAI-Beta", "responses=experimental")
         .header("originator", "codex_cli_rs")
         .header("User-Agent", "codex_cli_rs/0.0.0")
-        .header("session_id", continuity["transportSessionId"].as_str().unwrap_or(""))
-        .header("x-client-request-id", continuity["cacheKey"].as_str().unwrap_or(""))
+        .header(
+            "session_id",
+            continuity["transportSessionId"].as_str().unwrap_or(""),
+        )
+        .header(
+            "x-client-request-id",
+            continuity["cacheKey"].as_str().unwrap_or(""),
+        )
         .header("Content-Type", "application/json");
-    let response=super::continuity::send(state,provider,builder,&body,continuity,super::continuity::CacheWire::Key).await?;
+    let response = super::continuity::send(
+        state,
+        provider,
+        builder,
+        &body,
+        continuity,
+        super::continuity::CacheWire::Key,
+    )
+    .await?;
     if !response.status().is_success() {
         let status = response.status();
-        let text = String::from_utf8_lossy(
-            &super::continuity::bounded_body(response,64*1024).await?
-        ).into_owned();
+        let text =
+            String::from_utf8_lossy(&super::continuity::bounded_body(response, 64 * 1024).await?)
+                .into_owned();
         if matches!(status.as_u16(), 401 | 403) {
             return Err("Codex OAuth 토큰이 만료되었거나 거부되었습니다. Codex 앱에서 다시 로그인한 뒤 모델 관리에서 다시 가져오세요.".into());
         }
@@ -1671,10 +1884,14 @@ async fn stream_codex_once(
                 "response.completed" => {
                     if let Some(usage) = piece["response"]["usage"].as_object() {
                         completion.cached_prompt_tokens = cached_prompt_tokens(&json!(usage));
-                        completion.prompt_tokens =
-                            usage.get("input_tokens").and_then(Value::as_u64).unwrap_or(0);
-                        completion.completion_tokens =
-                            usage.get("output_tokens").and_then(Value::as_u64).unwrap_or(0);
+                        completion.prompt_tokens = usage
+                            .get("input_tokens")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(0);
+                        completion.completion_tokens = usage
+                            .get("output_tokens")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(0);
                         completion.usage = usage
                             .get("total_tokens")
                             .and_then(Value::as_u64)
@@ -1701,7 +1918,9 @@ async fn stream_codex_once(
                     return Err(codex_terminal_error(&piece).unwrap());
                 }
                 "error" => {
-                    let message = piece["error"]["message"].as_str().unwrap_or("알 수 없는 오류");
+                    let message = piece["error"]["message"]
+                        .as_str()
+                        .unwrap_or("알 수 없는 오류");
                     return Err(format!("Codex: {message}"));
                 }
                 _ => {}
@@ -1711,7 +1930,7 @@ async fn stream_codex_once(
     if !terminated {
         return Err("Codex 스트림이 완료 신호 없이 종료되었습니다.".into());
     }
-    fill_estimated_usage(messages,tools,&mut completion);
+    fill_estimated_usage(messages, tools, &mut completion);
     crate::engine::gateway::record_usage_tokens_cached(
         state,
         &provider.id,
@@ -1764,7 +1983,10 @@ async fn stream_anthropic_once(
             _ => 4096,
         };
         body["thinking"] = json!({"type": "enabled", "budget_tokens": budget});
-        let max_tokens = body["max_tokens"].as_u64().unwrap_or(4096).max(budget + 1024);
+        let max_tokens = body["max_tokens"]
+            .as_u64()
+            .unwrap_or(4096)
+            .max(budget + 1024);
         body["max_tokens"] = json!(max_tokens);
     }
 
@@ -1774,12 +1996,20 @@ async fn stream_anthropic_once(
         .header("Content-Type", "application/json")
         .header("x-api-key", &provider.api_key)
         .header("anthropic-version", "2023-06-01");
-    let response=super::continuity::send(state,provider,builder,&body,continuity,super::continuity::CacheWire::Ephemeral).await?;
+    let response = super::continuity::send(
+        state,
+        provider,
+        builder,
+        &body,
+        continuity,
+        super::continuity::CacheWire::Ephemeral,
+    )
+    .await?;
     if !response.status().is_success() {
         let status = response.status();
-        let text = String::from_utf8_lossy(
-            &super::continuity::bounded_body(response,64*1024).await?
-        ).into_owned();
+        let text =
+            String::from_utf8_lossy(&super::continuity::bounded_body(response, 64 * 1024).await?)
+                .into_owned();
         return Err(format!(
             "{} 호출 실패 (HTTP {status}): {}",
             provider.name,
@@ -1823,11 +2053,19 @@ async fn stream_anthropic_once(
                 .map_err(|_| "Anthropic 스트림 JSON이 올바르지 않습니다.")?;
             match piece["type"].as_str().unwrap_or("") {
                 "message_start" => {
-                    input_reported=piece["message"]["usage"]["input_tokens"].as_u64().is_some();
-                    input_tokens = piece["message"]["usage"]["input_tokens"].as_u64().unwrap_or(0);
-                    cache_read_reported = piece["message"]["usage"]["cache_read_input_tokens"].as_u64().is_some();
-                    cache_read_tokens = piece["message"]["usage"]["cache_read_input_tokens"].as_u64().unwrap_or(0);
-                    cache_write_tokens = piece["message"]["usage"]["cache_creation_input_tokens"].as_u64().unwrap_or(0);
+                    input_reported = piece["message"]["usage"]["input_tokens"].as_u64().is_some();
+                    input_tokens = piece["message"]["usage"]["input_tokens"]
+                        .as_u64()
+                        .unwrap_or(0);
+                    cache_read_reported = piece["message"]["usage"]["cache_read_input_tokens"]
+                        .as_u64()
+                        .is_some();
+                    cache_read_tokens = piece["message"]["usage"]["cache_read_input_tokens"]
+                        .as_u64()
+                        .unwrap_or(0);
+                    cache_write_tokens = piece["message"]["usage"]["cache_creation_input_tokens"]
+                        .as_u64()
+                        .unwrap_or(0);
                 }
                 "content_block_start" => {
                     let content = &piece["content_block"];
@@ -1858,17 +2096,24 @@ async fn stream_anthropic_once(
                             let text = delta["text"].as_str().unwrap_or("");
                             if !text.is_empty() {
                                 if completion.first_delta_ms.is_none() {
-                                    completion.first_delta_ms = Some(started.elapsed().as_millis() as u64);
+                                    completion.first_delta_ms =
+                                        Some(started.elapsed().as_millis() as u64);
                                 }
                                 completion.content.push_str(text);
-                                stream_visible_text(tx, text, &mut text_pending, &mut in_text_tool_call);
+                                stream_visible_text(
+                                    tx,
+                                    text,
+                                    &mut text_pending,
+                                    &mut in_text_tool_call,
+                                );
                             }
                         }
                         "thinking_delta" => {
                             let text = delta["thinking"].as_str().unwrap_or("");
                             if !text.is_empty() {
                                 if completion.first_delta_ms.is_none() {
-                                    completion.first_delta_ms = Some(started.elapsed().as_millis() as u64);
+                                    completion.first_delta_ms =
+                                        Some(started.elapsed().as_millis() as u64);
                                 }
                                 completion.reasoning.push_str(text);
                                 let _ = tx.send(json!({"type": "reasoning", "text": text}));
@@ -1877,7 +2122,9 @@ async fn stream_anthropic_once(
                         "input_json_delta" => {
                             let index = piece["index"].as_u64().unwrap_or(0) as usize;
                             if let Some(entry) = blocks.get_mut(&index) {
-                                entry.2.push_str(delta["partial_json"].as_str().unwrap_or(""));
+                                entry
+                                    .2
+                                    .push_str(delta["partial_json"].as_str().unwrap_or(""));
                             }
                         }
                         _ => {}
@@ -1895,15 +2142,21 @@ async fn stream_anthropic_once(
                                 .unwrap_or_else(|| json!({}))
                         };
                         calls.push(ToolCall {
-                            id: if id.is_empty() { uuid::Uuid::new_v4().to_string() } else { id },
+                            id: if id.is_empty() {
+                                uuid::Uuid::new_v4().to_string()
+                            } else {
+                                id
+                            },
                             name,
                             arguments: arguments.to_string(),
                         });
                     }
                 }
                 "message_delta" => {
-                    output_reported|=piece["usage"]["output_tokens"].as_u64().is_some();
-                    output_tokens = piece["usage"]["output_tokens"].as_u64().unwrap_or(output_tokens);
+                    output_reported |= piece["usage"]["output_tokens"].as_u64().is_some();
+                    output_tokens = piece["usage"]["output_tokens"]
+                        .as_u64()
+                        .unwrap_or(output_tokens);
                 }
                 "message_stop" => {
                     terminated = true;
@@ -1919,9 +2172,7 @@ async fn stream_anthropic_once(
             return Err("모델 응답 크기 제한을 초과했습니다.".into());
         }
     }
-    if !in_text_tool_call
-        && !text_pending.is_empty()
-        && !TEXT_TOOL_OPEN.starts_with(&text_pending)
+    if !in_text_tool_call && !text_pending.is_empty() && !TEXT_TOOL_OPEN.starts_with(&text_pending)
     {
         let _ = tx.send(json!({"type": "text", "text": text_pending}));
     }
@@ -1929,12 +2180,14 @@ async fn stream_anthropic_once(
         return Err("Anthropic 스트림이 완료 신호 없이 종료되었습니다.".into());
     }
     completion.tool_calls = calls;
-    completion.prompt_tokens = input_tokens.saturating_add(cache_read_tokens).saturating_add(cache_write_tokens);
+    completion.prompt_tokens = input_tokens
+        .saturating_add(cache_read_tokens)
+        .saturating_add(cache_write_tokens);
     completion.cached_prompt_tokens = cache_read_reported.then_some(cache_read_tokens);
     completion.completion_tokens = output_tokens;
     completion.usage = completion.prompt_tokens + output_tokens;
-    completion.usage_exact = input_reported&&output_reported;
-    fill_estimated_usage(messages,&tools,&mut completion);
+    completion.usage_exact = input_reported && output_reported;
+    fill_estimated_usage(messages, &tools, &mut completion);
     crate::engine::gateway::record_usage_tokens_cached(
         state,
         &provider.id,
@@ -1972,11 +2225,14 @@ mod tests {
         ]);
         assert_eq!(instructions, "identity");
         assert_eq!(input.len(), 2, "attachment messages must not disappear");
-        assert_eq!(input[0]["content"], json!([
-            {"type":"input_text","text":"첨부를 분석해"},
-            {"type":"input_text","text":"quoted file contents"},
-            {"type":"input_image","image_url":image,"detail":"high"}
-        ]));
+        assert_eq!(
+            input[0]["content"],
+            json!([
+                {"type":"input_text","text":"첨부를 분석해"},
+                {"type":"input_text","text":"quoted file contents"},
+                {"type":"input_image","image_url":image,"detail":"high"}
+            ])
+        );
         assert_eq!(input[1]["content"][0]["image_url"], image);
     }
 
@@ -2052,7 +2308,10 @@ mod tests {
         let (preserved, quoted) = preserve_reflection_history(messages);
         assert!(quoted);
         assert_eq!(preserved.len(), 6);
-        assert!(preserved[2]["content"].as_str().unwrap().contains("old assistant answer"));
+        assert!(preserved[2]["content"]
+            .as_str()
+            .unwrap()
+            .contains("old assistant answer"));
         assert_eq!(preserved[4]["role"], "assistant");
         assert_eq!(preserved[4]["reasoning_content"], "original thinking");
         assert_eq!(preserved[5]["content"], "current");
@@ -2069,21 +2328,46 @@ mod tests {
             json!({"role":"user","content":"continue"}),
         ];
         let ordered = order_tool_exchanges(messages);
-        let roles = ordered.iter().map(|message| message["role"].as_str().unwrap()).collect::<Vec<_>>();
-        assert_eq!(roles, vec!["system","user","assistant","tool","system","user"], "{ordered:?}");
+        let roles = ordered
+            .iter()
+            .map(|message| message["role"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            roles,
+            vec!["system", "user", "assistant", "tool", "system", "user"],
+            "{ordered:?}"
+        );
         assert_eq!(ordered[3]["tool_call_id"], "call-1");
         assert_eq!(ordered[4]["content"], "read-before-write hint");
     }
 
     #[test]
     fn cache_usage_distinguishes_hit_from_missing_telemetry() {
-        assert_eq!(cached_prompt_tokens(&json!({"prompt_tokens_details":{"cached_tokens":4032}})),Some(4032));
-        assert_eq!(cached_prompt_tokens(&json!({"prompt_cache_hit_tokens":1280})),Some(1280));
-        assert_eq!(cached_prompt_tokens(&json!({"input_tokens_details":{"cached_tokens":512}})),Some(512));
-        assert_eq!(cached_prompt_tokens(&json!({"cached_input_tokens":1024})),Some(1024));
-        assert_eq!(cached_prompt_tokens(&json!({"cached_tokens":768})),Some(768));
-        assert_eq!(cached_prompt_tokens(&json!({"prompt_tokens":4049})),None);
-        assert_eq!(cached_prompt_tokens(&json!({"prompt_tokens_details":{"cached_tokens":0}})),Some(0));
+        assert_eq!(
+            cached_prompt_tokens(&json!({"prompt_tokens_details":{"cached_tokens":4032}})),
+            Some(4032)
+        );
+        assert_eq!(
+            cached_prompt_tokens(&json!({"prompt_cache_hit_tokens":1280})),
+            Some(1280)
+        );
+        assert_eq!(
+            cached_prompt_tokens(&json!({"input_tokens_details":{"cached_tokens":512}})),
+            Some(512)
+        );
+        assert_eq!(
+            cached_prompt_tokens(&json!({"cached_input_tokens":1024})),
+            Some(1024)
+        );
+        assert_eq!(
+            cached_prompt_tokens(&json!({"cached_tokens":768})),
+            Some(768)
+        );
+        assert_eq!(cached_prompt_tokens(&json!({"prompt_tokens":4049})), None);
+        assert_eq!(
+            cached_prompt_tokens(&json!({"prompt_tokens_details":{"cached_tokens":0}})),
+            Some(0)
+        );
     }
 
     #[test]
@@ -2099,25 +2383,22 @@ mod tests {
         assert_eq!(messages[2]["reasoning_content"], "kept", "{messages:?}");
         assert!(messages[0].get("reasoning_content").is_none());
         normalize_assistant_reasoning(&mut messages, false);
-        assert!(messages[1].get("reasoning_content").is_none(), "{messages:?}");
+        assert!(
+            messages[1].get("reasoning_content").is_none(),
+            "{messages:?}"
+        );
     }
 
     #[test]
     fn local_chat_template_never_receives_openai_reasoning_effort() {
         let mut body = json!({"model":"llama3.2:3b"});
-        apply_reasoning_options(
-            &mut body,
-            "chat_template",
-            Some(false),
-            Some("low"),
-        );
+        apply_reasoning_options(&mut body, "chat_template", Some(false), Some("low"));
         assert!(
             body.get("reasoning_effort").is_none(),
             "Ollama rejects reasoning_effort on non-thinking models: {body}"
         );
         assert_eq!(
-            body["chat_template_kwargs"]["enable_thinking"],
-            false,
+            body["chat_template_kwargs"]["enable_thinking"], false,
             "{body}"
         );
 
@@ -2134,11 +2415,19 @@ mod tests {
     #[test]
     fn each_provider_receives_its_own_tool_window_from_full_evidence() {
         let base = ProviderRef {
-            id:"local".into(), name:"local".into(), base_url:String::new(),
-            api_key:String::new(), model:"small".into(), tool_mode:"compat".into(),
-            reasoning_protocol:String::new(), local:true,
-            context_tokens:Some(4096), max_output_tokens:Some(512),
-            requests_per_minute: None, kind:"openai".into(), account_id:None,
+            id: "local".into(),
+            name: "local".into(),
+            base_url: String::new(),
+            api_key: String::new(),
+            model: "small".into(),
+            tool_mode: "compat".into(),
+            reasoning_protocol: String::new(),
+            local: true,
+            context_tokens: Some(4096),
+            max_output_tokens: Some(512),
+            requests_per_minute: None,
+            kind: "openai".into(),
+            account_id: None,
         };
         let original = vec![
             json!({"role":"system","content":"working context"}),
@@ -2148,8 +2437,19 @@ mod tests {
         let mut local_messages = original.clone();
         fit_tool_context(&base, &mut local_messages, 500);
         let local_latest = local_messages[2]["content"].as_str().unwrap();
-        assert_eq!(local_latest.chars().count(), 9000, "most recent evidence wins");
-        assert!(local_messages[1]["content"].as_str().unwrap().chars().count() < 40_000);
+        assert_eq!(
+            local_latest.chars().count(),
+            9000,
+            "most recent evidence wins"
+        );
+        assert!(
+            local_messages[1]["content"]
+                .as_str()
+                .unwrap()
+                .chars()
+                .count()
+                < 40_000
+        );
         assert_eq!(local_messages[1]["tool_call_id"], "old");
 
         let mut api = base.clone();
@@ -2158,7 +2458,10 @@ mod tests {
         let mut api_messages = original.clone();
         fit_tool_context(&api, &mut api_messages, 500);
         assert_eq!(api_messages, original, "large API receives full evidence");
-        assert_eq!(original[1]["content"].as_str().unwrap().chars().count(), 40_000);
+        assert_eq!(
+            original[1]["content"].as_str().unwrap().chars().count(),
+            40_000
+        );
     }
 
     #[test]
@@ -2180,8 +2483,14 @@ mod tests {
         ];
         let compatible = compat_messages(&before);
         assert_eq!(compatible[2]["role"], "user");
-        assert!(compatible[2]["content"].as_str().unwrap().contains("파일 내용"));
-        assert!(compatible[1]["content"].as_str().unwrap().contains("file_read"));
+        assert!(compatible[2]["content"]
+            .as_str()
+            .unwrap()
+            .contains("파일 내용"));
+        assert!(compatible[1]["content"]
+            .as_str()
+            .unwrap()
+            .contains("file_read"));
         assert!(compatible[1].get("tool_calls").is_none());
     }
 
@@ -2198,35 +2507,58 @@ mod tests {
                 "data: {}\n\ndata: [DONE]\n\n",
                 json!({"choices":[{"delta":{"content":"로컬 대체 완료"}}]})
             );
-            ([(axum::http::header::CONTENT_TYPE, "text/event-stream")], payload)
+            (
+                [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                payload,
+            )
                 .into_response()
         }
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let app = Router::new().route("/chat/completions", post(local_model))
+        let app = Router::new()
+            .route("/chat/completions", post(local_model))
             .with_state(observed.clone());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let root = std::env::temp_dir().join(format!("dominion-mixed-failover-{}", uuid::Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("dominion-mixed-failover-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let config = crate::config::Config {
-            port:0, data_dir:root.clone(), web_dir:root.join("web"), workspace:root.clone(),
+            port: 0,
+            data_dir: root.clone(),
+            web_dir: root.join("web"),
+            workspace: root.clone(),
         };
-        let state = AppState::new(config, crate::db::Store::open(&root.join("db.sqlite")).unwrap(),
-            crate::vault::Vault::open(&root.join("keys.json")));
+        let state = AppState::new(
+            config,
+            crate::db::Store::open(&root.join("db.sqlite")).unwrap(),
+            crate::vault::Vault::open(&root.join("keys.json")),
+        );
         state.store.put("session", &json!({"id":"mixed"}));
-        state.store.put("provider", &json!({
-            "id":"cloud","baseUrl":"http://127.0.0.1:1","model":"cloud-native",
-            "toolMode":"native","enabled":true,
-        }));
-        state.store.put("provider", &json!({
-            "id":"local","baseUrl":format!("http://{address}"),"model":"local-compat",
-            "toolMode":"compat","enabled":true,"local":true,"contextTokens":8192,
-        }));
+        state.store.put(
+            "provider",
+            &json!({
+                "id":"cloud","baseUrl":"http://127.0.0.1:1","model":"cloud-native",
+                "toolMode":"native","enabled":true,
+            }),
+        );
+        state.store.put(
+            "provider",
+            &json!({
+                "id":"local","baseUrl":format!("http://{address}"),"model":"local-compat",
+                "toolMode":"compat","enabled":true,"local":true,"contextTokens":8192,
+            }),
+        );
         let request = TurnRequest::from_value(&json!({
             "input":"도구로 파일 읽기","sessionId":"mixed","providerId":"cloud",
             "autoLearning":false,
-        })).unwrap();
-        let primary = select_provider(&state,&request,&state.store.get("session","mixed").unwrap()).unwrap();
+        }))
+        .unwrap();
+        let primary = select_provider(
+            &state,
+            &request,
+            &state.store.get("session", "mixed").unwrap(),
+        )
+        .unwrap();
         let tools = vec![json!({
             "type":"function","function":{"name":"workspace_read","description":"Read a file",
             "parameters":{"type":"object","properties":{"path":{"type":"string"}}}}
@@ -2240,21 +2572,37 @@ mod tests {
             json!({"role":"tool","tool_call_id":"tc1","content":"test.txt 내용"}),
         ];
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        let (answer, selected) = tokio::time::timeout(std::time::Duration::from_secs(5),
-            stream_completion(&state,&reqwest::Client::new(),&primary,
-                &messages,&tools,&request,"mixed",&tx,true)
-        ).await.unwrap().unwrap();
-        assert_eq!(selected.id,"local");
-        assert_eq!(answer.content,"로컬 대체 완료");
+        let (answer, selected) = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            stream_completion(
+                &state,
+                &reqwest::Client::new(),
+                &primary,
+                &messages,
+                &tools,
+                &request,
+                "mixed",
+                &tx,
+                true,
+            ),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(selected.id, "local");
+        assert_eq!(answer.content, "로컬 대체 완료");
         let calls = observed.lock().unwrap();
-        assert_eq!(calls.len(),1);
+        assert_eq!(calls.len(), 1);
         let body = &calls[0];
         assert!(body.get("tools").is_none());
         let prompt = body["messages"][0]["content"].as_str().unwrap();
         assert!(prompt.contains("Available tools:"));
         assert!(prompt.contains("workspace_read"));
-        assert_eq!(body["messages"][3]["role"],"user");
-        assert!(body["messages"][3]["content"].as_str().unwrap().contains("test.txt 내용"));
+        assert_eq!(body["messages"][3]["role"], "user");
+        assert!(body["messages"][3]["content"]
+            .as_str()
+            .unwrap()
+            .contains("test.txt 내용"));
         server.abort();
         let _ = std::fs::remove_dir_all(root);
     }
@@ -2262,54 +2610,98 @@ mod tests {
     #[test]
     fn only_transient_failures_are_replayed() {
         assert!(transient_provider_error("remote 연결 실패: refused"));
-        assert!(transient_provider_error("remote 호출 실패 (HTTP 503 Service Unavailable):"));
-        assert!(transient_provider_error("모델 스트림이 완료 신호 없이 종료되었습니다."));
-        assert!(!transient_provider_error("모델 응답이 콘텐츠 필터로 중단되었습니다."));
+        assert!(transient_provider_error(
+            "remote 호출 실패 (HTTP 503 Service Unavailable):"
+        ));
+        assert!(transient_provider_error(
+            "모델 스트림이 완료 신호 없이 종료되었습니다."
+        ));
+        assert!(!transient_provider_error(
+            "모델 응답이 콘텐츠 필터로 중단되었습니다."
+        ));
         assert!(!transient_provider_error("실행이 중단되었습니다."));
-        assert!(!transient_provider_error("remote 호출 실패 (HTTP 400 Bad Request):"));
+        assert!(!transient_provider_error(
+            "remote 호출 실패 (HTTP 400 Bad Request):"
+        ));
     }
 
     #[tokio::test]
     async fn transient_failure_uses_alternative_without_repeating_visible_output() {
-        use axum::{routing::post, response::IntoResponse, Router};
+        use axum::{response::IntoResponse, routing::post, Router};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let app = Router::new().route("/chat/completions", post(|| async {
-            let events = format!(
-                "data: {}\n\ndata: [DONE]\n\n",
-                json!({"choices":[{"delta":{"content":"대체 모델 정상 응답"}}]})
-            );
-            ([(axum::http::header::CONTENT_TYPE, "text/event-stream")], events).into_response()
-        }));
+        let app = Router::new().route(
+            "/chat/completions",
+            post(|| async {
+                let events = format!(
+                    "data: {}\n\ndata: [DONE]\n\n",
+                    json!({"choices":[{"delta":{"content":"대체 모델 정상 응답"}}]})
+                );
+                (
+                    [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                    events,
+                )
+                    .into_response()
+            }),
+        );
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let root = std::env::temp_dir().join(format!("dominion-failover-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let config = crate::config::Config {
-            port:0, data_dir:root.clone(), web_dir:root.join("web"), workspace:root.clone(),
+            port: 0,
+            data_dir: root.clone(),
+            web_dir: root.join("web"),
+            workspace: root.clone(),
         };
-        let state = AppState::new(config, crate::db::Store::open(&root.join("db.sqlite")).unwrap(),
-            crate::vault::Vault::open(&root.join("keys.json")));
-        state.store.put("session", &json!({"id":"session-failover"}));
-        state.store.put("provider", &json!({
-            "id":"primary","baseUrl":"http://127.0.0.1:1","model":"broken",
-            "toolMode":"native","enabled":true,
-        }));
-        state.store.put("provider", &json!({
-            "id":"alternative","baseUrl":format!("http://{address}"),"model":"working",
-            "toolMode":"native","enabled":true,
-        }));
+        let state = AppState::new(
+            config,
+            crate::db::Store::open(&root.join("db.sqlite")).unwrap(),
+            crate::vault::Vault::open(&root.join("keys.json")),
+        );
+        state
+            .store
+            .put("session", &json!({"id":"session-failover"}));
+        state.store.put(
+            "provider",
+            &json!({
+                "id":"primary","baseUrl":"http://127.0.0.1:1","model":"broken",
+                "toolMode":"native","enabled":true,
+            }),
+        );
+        state.store.put(
+            "provider",
+            &json!({
+                "id":"alternative","baseUrl":format!("http://{address}"),"model":"working",
+                "toolMode":"native","enabled":true,
+            }),
+        );
         let request = TurnRequest::from_value(&json!({
             "input":"응답해","sessionId":"session-failover","providerId":"primary","autoLearning":false,
         })).unwrap();
-        let primary = select_provider(&state, &request, &state.store.get("session","session-failover").unwrap()).unwrap();
+        let primary = select_provider(
+            &state,
+            &request,
+            &state.store.get("session", "session-failover").unwrap(),
+        )
+        .unwrap();
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let (answer, selected) = tokio::time::timeout(std::time::Duration::from_secs(5),
+        let (answer, selected) = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
             stream_completion(
-                &state, &reqwest::Client::new(), &primary,
-                &[json!({"role":"user","content":"응답해"})], &[],
-                &request, "session-failover", &tx, true,
-            )
-        ).await.unwrap().unwrap();
+                &state,
+                &reqwest::Client::new(),
+                &primary,
+                &[json!({"role":"user","content":"응답해"})],
+                &[],
+                &request,
+                "session-failover",
+                &tx,
+                true,
+            ),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         assert_eq!(selected.id, "alternative");
         assert_eq!(answer.content, "대체 모델 정상 응답");
         let mut output = String::new();
@@ -2351,25 +2743,27 @@ mod tests {
     }
 
     #[test]
-    fn codex_websocket_bootstraps_persona_once_as_developer_input(){
-        let source=vec![
+    fn codex_websocket_bootstraps_persona_once_as_developer_input() {
+        let source = vec![
             json!({"role":"system","content":"COMMON_PERSONA_PROMPT"}),
             json!({"role":"user","content":"write file"}),
             json!({"role":"assistant","content":"checking"}),
             json!({"role":"system","content":"verify patch"}),
             json!({"role":"user","content":"continue"}),
         ];
-        let (http_instructions,http_input)=codex_input(&source);
+        let (http_instructions, http_input) = codex_input(&source);
         assert!(http_instructions.contains("COMMON_PERSONA_PROMPT"));
-        assert!(http_input.iter().all(|row|row["role"]!="developer"),
-            "HTTP preserves its top-level instructions");
-        let ws=codex_ws_bootstrap_input(&source);
-        assert_eq!(ws[0]["role"],"developer");
-        assert_eq!(ws[0]["content"][0]["text"],"COMMON_PERSONA_PROMPT");
-        assert_eq!(ws[1]["role"],"user");
-        assert_eq!(ws[3]["role"],"developer");
-        assert_eq!(ws[3]["content"][0]["text"],"verify patch");
-        let interleaved=vec![
+        assert!(
+            http_input.iter().all(|row| row["role"] != "developer"),
+            "HTTP preserves its top-level instructions"
+        );
+        let ws = codex_ws_bootstrap_input(&source);
+        assert_eq!(ws[0]["role"], "developer");
+        assert_eq!(ws[0]["content"][0]["text"], "COMMON_PERSONA_PROMPT");
+        assert_eq!(ws[1]["role"], "user");
+        assert_eq!(ws[3]["role"], "developer");
+        assert_eq!(ws[3]["content"][0]["text"], "verify patch");
+        let interleaved = vec![
             json!({"role":"system","content":"PERSONA"}),
             json!({"role":"assistant","tool_calls":[{
                 "id":"call-1","type":"function",
@@ -2378,19 +2772,21 @@ mod tests {
             json!({"role":"system","content":"CHECK RESULT"}),
             json!({"role":"tool","tool_call_id":"call-1","content":"ok"}),
         ];
-        let ordered=codex_ws_bootstrap_input(&interleaved);
-        assert_eq!(ordered[0]["role"],"developer");
-        assert_eq!(ordered[1]["type"],"function_call");
-        assert_eq!(ordered[2]["type"],"function_call_output");
-        assert_eq!(ordered[3]["role"],"developer");
-        assert_eq!(ordered[3]["content"][0]["text"],"CHECK RESULT");
-        assert!(codex_ws_developer_unsupported("invalid role developer is not supported"));
+        let ordered = codex_ws_bootstrap_input(&interleaved);
+        assert_eq!(ordered[0]["role"], "developer");
+        assert_eq!(ordered[1]["type"], "function_call");
+        assert_eq!(ordered[2]["type"], "function_call_output");
+        assert_eq!(ordered[3]["role"], "developer");
+        assert_eq!(ordered[3]["content"][0]["text"], "CHECK RESULT");
+        assert!(codex_ws_developer_unsupported(
+            "invalid role developer is not supported"
+        ));
         assert!(!codex_ws_developer_unsupported("model is unavailable"));
     }
 
     #[tokio::test]
     async fn anthropic_native_stream_translates_messages_tools_and_usage() {
-        use axum::{routing::post, Router, Json};
+        use axum::{routing::post, Json, Router};
         use std::sync::{Arc, Mutex};
         let observed = Arc::new(Mutex::new(Vec::<Value>::new()));
         let captured = observed.clone();
@@ -2426,10 +2822,14 @@ mod tests {
             }),
         );
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let root = std::env::temp_dir().join(format!("dominion-anthropic-{}", uuid::Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("dominion-anthropic-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let config = crate::config::Config {
-            port: 0, data_dir: root.clone(), web_dir: root.join("web"), workspace: root.clone(),
+            port: 0,
+            data_dir: root.clone(),
+            web_dir: root.join("web"),
+            workspace: root.clone(),
         };
         let state = AppState::new(
             config,
@@ -2437,16 +2837,24 @@ mod tests {
             crate::vault::Vault::open(&root.join("keys.json")),
         );
         let provider = ProviderRef {
-            id: "anthropic".into(), name: "Anthropic".into(),
-            base_url: format!("http://{address}"), api_key: "secret".into(),
-            model: "claude-test".into(), tool_mode: "native".into(),
-            reasoning_protocol: "anthropic".into(), local: false,
-            context_tokens: None, max_output_tokens: Some(4096),
-            requests_per_minute: None, kind: "anthropic".into(), account_id: None,
+            id: "anthropic".into(),
+            name: "Anthropic".into(),
+            base_url: format!("http://{address}"),
+            api_key: "secret".into(),
+            model: "claude-test".into(),
+            tool_mode: "native".into(),
+            reasoning_protocol: "anthropic".into(),
+            local: false,
+            context_tokens: None,
+            max_output_tokens: Some(4096),
+            requests_per_minute: None,
+            kind: "anthropic".into(),
+            account_id: None,
         };
         let request = TurnRequest::from_value(&json!({
             "input":"안녕","sessionId":"s","autoLearning":false
-        })).unwrap();
+        }))
+        .unwrap();
         let messages = vec![
             json!({"role":"system","content":"system rule"}),
             json!({"role":"user","content":"안녕"}),
@@ -2461,9 +2869,18 @@ mod tests {
         }})];
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let completion = stream_completion_once(
-            &state, &reqwest::Client::new(), &provider, &messages, &tools,
-            &request, "s", &tx, false,
-        ).await.unwrap();
+            &state,
+            &reqwest::Client::new(),
+            &provider,
+            &messages,
+            &tools,
+            &request,
+            "s",
+            &tx,
+            false,
+        )
+        .await
+        .unwrap();
         assert_eq!(completion.content, "안녕");
         assert_eq!(completion.usage, 15);
         assert_eq!(completion.tool_calls.len(), 1);

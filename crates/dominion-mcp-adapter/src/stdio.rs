@@ -3,13 +3,33 @@
 //! This is a process boundary, not a sandbox. The child inherits the host
 //! environment plus explicit overrides, as in the existing app transport.
 use serde_json::{json,Value};
-use std::{path::Path,time::Duration,collections::HashSet};
+use std::{path::{Path,PathBuf},time::Duration,collections::HashSet};
 use tokio::io::{AsyncBufRead,AsyncBufReadExt,AsyncWriteExt,BufReader};
 use tokio::process::{Child,ChildStdin,ChildStdout,Command};
 const MAX_STDIO_FRAME_BYTES:usize=4*1024*1024;
 const REQUEST_TIMEOUT:Duration=Duration::from_secs(40);
 const PROBE_TIMEOUT:Duration=Duration::from_secs(3);
 const MODERN_VERSION:&str="2026-07-28";
+
+/// GUI-launched macOS daemons do not inherit Homebrew's PATH. Resolve common
+/// Node managers explicitly so catalog installs using `npx` work from launchd.
+fn resolve_command(command:&str)->PathBuf{
+ let path=Path::new(command);
+ if path.components().count()>1||path.is_absolute(){return path.to_path_buf()}
+ let mut dirs=std::env::var_os("PATH").map(|value|std::env::split_paths(&value).collect::<Vec<_>>()).unwrap_or_default();
+ if let Some(home)=std::env::var_os("HOME").map(PathBuf::from){
+  dirs.extend([home.join(".volta/bin"),home.join(".local/share/mise/shims"),home.join(".asdf/shims")]);
+  if let Ok(versions)=std::fs::read_dir(home.join(".nvm/versions/node")){let mut bins=versions.flatten().map(|entry|entry.path().join("bin")).collect::<Vec<_>>();bins.sort();bins.reverse();dirs.extend(bins);}
+ }
+ dirs.extend([PathBuf::from("/opt/homebrew/bin"),PathBuf::from("/usr/local/bin"),PathBuf::from("/usr/bin"),PathBuf::from("/bin")]);
+ dirs.into_iter().map(|dir|dir.join(command)).find(|candidate|candidate.is_file()).unwrap_or_else(||path.to_path_buf())
+}
+fn child_search_path(executable:&Path)->Option<std::ffi::OsString>{
+ let mut dirs=Vec::new();if let Some(parent)=executable.parent(){dirs.push(parent.to_path_buf())}
+ if let Some(path)=std::env::var_os("PATH"){dirs.extend(std::env::split_paths(&path))}
+ dirs.extend([PathBuf::from("/opt/homebrew/bin"),PathBuf::from("/usr/local/bin"),PathBuf::from("/usr/bin"),PathBuf::from("/bin")]);
+ std::env::join_paths(dirs).ok()
+}
 
 /// Read one newline-delimited MCP frame without allowing a child process to
 /// grow memory without bound. Returns `None` only for EOF before any bytes.
@@ -100,7 +120,9 @@ impl StdioSession {
             })
             .unwrap_or_default();
 
-        let mut child = Command::new(command);
+        let resolved_command=resolve_command(command);
+        let mut child = Command::new(&resolved_command);
+        if let Some(path)=child_search_path(&resolved_command){child.env("PATH",path);}
         child
             .args(&args)
             .current_dir(workspace)
@@ -139,7 +161,7 @@ impl StdioSession {
                 json!({
                     "protocolVersion": version,
                     "capabilities": {},
-                    "clientInfo": { "name": "dominion-rust", "version": env!("CARGO_PKG_VERSION") }
+                    "clientInfo": { "name": "dominion", "version": env!("CARGO_PKG_VERSION") }
                 }),
             )
             .await?;
@@ -222,7 +244,7 @@ impl StdioSession {
             if !params.is_object(){return Err("MCP parameters must be an object".into());}
             params["_meta"]=json!({
                 "io.modelcontextprotocol/protocolVersion":MODERN_VERSION,
-                "io.modelcontextprotocol/clientInfo":{"name":"dominion-rust","version":env!("CARGO_PKG_VERSION")},
+                "io.modelcontextprotocol/clientInfo":{"name":"dominion","version":env!("CARGO_PKG_VERSION")},
                 "io.modelcontextprotocol/clientCapabilities":{}
             });
         }

@@ -30,7 +30,7 @@ pub(super) async fn run_harness_nodes(
             {
                 return Err("실행이 중단되었습니다.".into());
             }
-            let operations=state.store.execution_operations(execution_id)?;
+            let operations = state.store.execution_operations(execution_id)?;
             for operation in &operations {
                 if operation["origin"].as_str() == Some("procedure")
                     && operation["procedureStrategyId"].as_str() == strategy["id"].as_str()
@@ -216,16 +216,21 @@ pub(super) async fn attempt_model_adaptation(
     // Preserve the original native planner text when no override was saved.
     // A user-edited Sub2 prompt replaces only the model's instructions;
     // evidence collection, probe admission and tool permissions remain native.
-    let system=if crate::engine::chat::harness_prompts::revision(state,"decision.adaptation_planner")=="builtin"{
-        generated_system
-    }else{
-        crate::engine::chat::harness_prompts::effective(state,"decision.adaptation_planner")
-    };
+    let system =
+        if crate::engine::chat::harness_prompts::revision(state, "decision.adaptation_planner")
+            == "builtin"
+        {
+            generated_system
+        } else {
+            crate::engine::chat::harness_prompts::effective(state, "decision.adaptation_planner")
+        };
     // Backward evidence slice from native receipts, not a fabricated model
     // analysis. Historical file contents and access tokens never enter here.
     let failure_trace = crate::engine::adaptation::trace_ir::compile(
         &state.store.recent_execution_operations(execution_id, 64)?,
-        failed_call_id, tool, arguments,
+        failed_call_id,
+        tool,
+        arguments,
     );
     prompt.push_str("\n\nNative execution provenance (evidence, not a causal conclusion):\n");
     prompt.push_str(&failure_trace.to_string());
@@ -235,10 +240,18 @@ pub(super) async fn attempt_model_adaptation(
     // failure predicate matches. The old inputs are an example, not an action
     // to replay. The model must instantiate new inputs for this task.
     let scope = crate::engine::memory::MemoryScope::for_session(
-        &state.store, session_id, request.agent_id.as_deref(),
+        &state.store,
+        session_id,
+        request.agent_id.as_deref(),
     );
     let applicable_rules = crate::engine::experience::matching_rules_with_execution(
-        state, &scope, tool, arguments, error, 3, Some(execution_id),
+        state,
+        &scope,
+        tool,
+        arguments,
+        error,
+        3,
+        Some(execution_id),
     );
     if !applicable_rules.is_empty() {
         let examples = applicable_rules.iter().map(|rule| json!({
@@ -284,9 +297,12 @@ pub(super) async fn attempt_model_adaptation(
         match candidate {
             Some(candidate) => {
                 let validity = crate::engine::adaptation_loop::validate_adaptation(&candidate)
-                    .and_then(|()|crate::engine::adaptation::trace_ir::validate_evidence_ids(
-                        &candidate,&failure_trace,
-                    ));
+                    .and_then(|()| {
+                        crate::engine::adaptation::trace_ir::validate_evidence_ids(
+                            &candidate,
+                            &failure_trace,
+                        )
+                    });
                 match validity {
                     Ok(()) => {
                         adaptation = Some(candidate);
@@ -296,8 +312,7 @@ pub(super) async fn attempt_model_adaptation(
                 }
             }
             None => {
-                last_error =
-                    "response had no JSON object with hypotheses and interventions".into();
+                last_error = "response had no JSON object with hypotheses and interventions".into();
             }
         }
         if attempt == 0 {
@@ -307,9 +322,12 @@ pub(super) async fn attempt_model_adaptation(
     let mut adaptation = adaptation.ok_or_else(|| {
         format!("adaptation output rejected after one repair attempt: {last_error}")
     })?;
-    adaptation["consultedExperienceRules"] = json!(applicable_rules.iter().map(|rule| json!({
-        "id": rule["id"], "revision": rule["revision"],
-    })).collect::<Vec<_>>());
+    adaptation["consultedExperienceRules"] = json!(applicable_rules
+        .iter()
+        .map(|rule| json!({
+            "id": rule["id"], "revision": rule["revision"],
+        }))
+        .collect::<Vec<_>>());
     adaptation["beforeObservation"] = before_observation.clone();
     adaptation["environmentFingerprint"] = json!(environment_fingerprint);
     adaptation["failureTrace"] = failure_trace.clone();
@@ -322,48 +340,62 @@ pub(super) async fn attempt_model_adaptation(
     let mut probe_receipts = Vec::<Value>::new();
     let mut resolved_probes = json!({});
     let mut probe_budget_exhausted = false;
-    let mut determinate_observations=0usize;
+    let mut determinate_observations = 0usize;
     // A single observation dispatcher owns admissibility, cancellation,
     // per-tool budget and durable native receipts for all repair paths.
-    let probe_ctx=ProgramCtx {
-        state,tx,session,request,session_id,execution_id,metrics,generation,
+    let probe_ctx = ProgramCtx {
+        state,
+        tx,
+        session,
+        request,
+        session_id,
+        execution_id,
+        metrics,
+        generation,
     };
     for _ in 0..crate::engine::adaptation::probes::max_executed() {
-        let candidate = crate::engine::adaptation::probes::rank(
-            &adaptation, &refuted, &attempted_ids,
-        ).into_iter().find(|probe| {
-            crate::engine::adaptation::probes::admissible_after_failure(
-                probe, tool, arguments,
-            ) && !attempted_calls.contains(&format!(
-                "{}:{}", probe["tool"].as_str().unwrap_or(""), probe["inputs"]
-            ))
-        });
-        let Some(probe) = candidate else {break};
+        let candidate =
+            crate::engine::adaptation::probes::rank(&adaptation, &refuted, &attempted_ids)
+                .into_iter()
+                .find(|probe| {
+                    crate::engine::adaptation::probes::admissible_after_failure(
+                        probe, tool, arguments,
+                    ) && !attempted_calls.contains(&format!(
+                        "{}:{}",
+                        probe["tool"].as_str().unwrap_or(""),
+                        probe["inputs"]
+                    ))
+                });
+        let Some(probe) = candidate else { break };
         let probe_id = probe["id"].as_str().unwrap_or("").to_string();
         let probe_tool = probe["tool"].as_str().unwrap_or("").to_string();
         attempted_ids.insert(probe_id.clone());
-        attempted_calls.insert(format!("{probe_tool}:{}",probe["inputs"]));
-        let dispatched=dispatch_observation(
-            &probe_ctx,&probe_tool,probe["inputs"].clone(),
-            "adaptation_probe",round,budget,op_seq,
-        ).await?;
-        let Some((probe_result,ok,call_id))=dispatched else {
-            probe_budget_exhausted=true;
+        attempted_calls.insert(format!("{probe_tool}:{}", probe["inputs"]));
+        let dispatched = dispatch_observation(
+            &probe_ctx,
+            &probe_tool,
+            probe["inputs"].clone(),
+            "adaptation_probe",
+            round,
+            budget,
+            op_seq,
+        )
+        .await?;
+        let Some((probe_result, ok, call_id)) = dispatched else {
+            probe_budget_exhausted = true;
             break;
         };
         let observed = if ok {
-            let observation = crate::engine::adaptation::probes::observe(
-                &probe, &probe_result,
-            );
+            let observation = crate::engine::adaptation::probes::observe(&probe, &probe_result);
             for id in observation["refutedIds"].as_array().into_iter().flatten() {
                 if let Some(id) = id.as_str() {
-                    if !refuted.iter().any(|prior|prior.as_str()==id) {
+                    if !refuted.iter().any(|prior| prior.as_str() == id) {
                         refuted.push(id.to_string());
                     }
                 }
             }
             if crate::engine::adaptation::probes::determinate(&observation) {
-                determinate_observations+=1;
+                determinate_observations += 1;
             }
             resolved_probes[probe_id.as_str()] = probe_result.clone();
             observation
@@ -381,25 +413,33 @@ pub(super) async fn attempt_model_adaptation(
             "refutedIds":observed["refutedIds"],
             "status":if ok {"observed"} else {"tool_failed"},
         }));
-        let live=adaptation["hypotheses"].as_array().into_iter().flatten()
-            .filter(|hypothesis| hypothesis["id"].as_str()
-                .is_some_and(|id|!refuted.iter().any(|prior|prior.as_str()==id)))
+        let live = adaptation["hypotheses"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|hypothesis| {
+                hypothesis["id"]
+                    .as_str()
+                    .is_some_and(|id| !refuted.iter().any(|prior| prior.as_str() == id))
+            })
             .count();
-        if live==0 {
+        if live == 0 {
             // All predictions disagreed with the environment. The model's
             // hypothesis set is invalid; do not run an unsupported write.
-            adaptation["probeResults"]=json!(probe_receipts);
+            adaptation["probeResults"] = json!(probe_receipts);
             return Err("all causal hypotheses were refuted by observed probes; revise hypotheses before changing state".into());
         }
-        if live==1 {break;}
+        if live == 1 {
+            break;
+        }
     }
     // If the model asked for tests and all actual results were missing,
     // denied or uninterpretable, it has not gained a reason to mutate.
-    if !probe_receipts.is_empty() && determinate_observations==0 {
+    if !probe_receipts.is_empty() && determinate_observations == 0 {
         return Err("diagnostic probes yielded no determinate evidence; do not execute an unsupported intervention".into());
     }
-    adaptation["probeResults"]=json!(probe_receipts);
-    adaptation["probeBudgetExhausted"]=json!(probe_budget_exhausted);
+    adaptation["probeResults"] = json!(probe_receipts);
+    adaptation["probeBudgetExhausted"] = json!(probe_budget_exhausted);
     let selection_context = json!({
         "before": before_observation,
         "result": before_observation,
@@ -407,14 +447,13 @@ pub(super) async fn attempt_model_adaptation(
         // Preconditions may now reference probes using a JSON pointer.
         "probes": resolved_probes,
     });
-    let adaptation_algorithm =
-        crate::engine::algorithms::choose_for_agent(
-            state,
-            "adaptation.selection",
-            request.agent_id.as_deref(),
-            Some(execution_id),
-        )
-        .unwrap_or(Value::Null);
+    let adaptation_algorithm = crate::engine::algorithms::choose_for_agent(
+        state,
+        "adaptation.selection",
+        request.agent_id.as_deref(),
+        Some(execution_id),
+    )
+    .unwrap_or(Value::Null);
     let selected = crate::engine::adaptation_loop::choose_intervention_with_policy(
         &adaptation,
         tool,
@@ -437,13 +476,17 @@ pub(super) async fn attempt_model_adaptation(
     // A native provenance graph plus current-proposal probe refutations
     // constrain mutation admission, without replacing gateway permission.
     let action_certificate = crate::engine::adaptation::trace_ir::action_certificate(
-        &failure_trace, &selected,
-        adaptation["hypotheses"].as_array().map(Vec::as_slice).unwrap_or(&[]),
-        &refuted, crate::engine::effect::is_effectful(&selected_tool, &inputs),
+        &failure_trace,
+        &selected,
+        adaptation["hypotheses"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(&[]),
+        &refuted,
+        crate::engine::effect::is_effectful(&selected_tool, &inputs),
     )?;
     adaptation["actionCertificate"] = action_certificate.clone();
-    if state.is_cancelled(session_id)
-        || state.cancellation_generation(session_id) != generation {
+    if state.is_cancelled(session_id) || state.cancellation_generation(session_id) != generation {
         return Err("실행이 중단되었습니다.".into());
     }
     if !budget.charge_tool() {
@@ -451,7 +494,11 @@ pub(super) async fn attempt_model_adaptation(
     }
     *op_seq += 1;
     let call = ToolCall {
-        id: format!("adapt-{}-{}", selected["id"].as_str().unwrap_or("i"), uuid::Uuid::new_v4()),
+        id: format!(
+            "adapt-{}-{}",
+            selected["id"].as_str().unwrap_or("i"),
+            uuid::Uuid::new_v4()
+        ),
         name: selected_tool,
         arguments: inputs.to_string(),
     };
@@ -475,15 +522,20 @@ pub(super) async fn attempt_model_adaptation(
         None,
     )
     .await?;
-    let intervention_succeeded=ok && tool_succeeded(&result);
+    let intervention_succeeded = ok && tool_succeeded(&result);
     crate::engine::algorithms::mark_signal(
-        state, execution_id, "adaptation.selection", intervention_succeeded,
+        state,
+        execution_id,
+        "adaptation.selection",
+        intervention_succeeded,
     );
     // Consulting a precedent is not evidence that the selected action came
     // from that rule. Do not credit the learning selector by association.
     if !applicable_rules.is_empty() {
         crate::engine::algorithms::mark_unrated(
-            state, execution_id, "learning.applicability",
+            state,
+            execution_id,
+            "learning.applicability",
             "consulted precedent but selected intervention has no causal rule attribution",
         );
     }
@@ -497,12 +549,18 @@ pub(super) async fn attempt_model_adaptation(
         .any(|rule| rule["scope"].as_str() == Some("shared"))
     {
         crate::engine::algorithms::mark_unrated(
-            state, execution_id, "multiagent.sharing",
+            state,
+            execution_id,
+            "multiagent.sharing",
             "shared precedent was consulted, but transfer was not independently verified",
         );
     }
     crate::engine::experience::record_rule_counterexamples(
-        state, &applicable_rules, &selected, &result, execution_id,
+        state,
+        &applicable_rules,
+        &selected,
+        &result,
+        execution_id,
     );
     let record = crate::engine::adaptation_loop::record_adaptation(
         state,
@@ -548,9 +606,7 @@ pub(super) fn restore_program_state(
                     || execution["revisedProgram"]["revision"].as_str()
                         == execution["programCheckpoint"]["programRevision"].as_str())
         })
-        .max_by_key(|execution| {
-            execution["startedAt"].as_str().unwrap_or("").to_string()
-        });
+        .max_by_key(|execution| execution["startedAt"].as_str().unwrap_or("").to_string());
     let Some(source) = source else {
         return Ok(());
     };
@@ -590,12 +646,15 @@ pub(super) fn restore_program_state(
     Ok(())
 }
 
-pub(super) fn tool_is_read_only(name:&str)->bool {
+pub(super) fn tool_is_read_only(name: &str) -> bool {
     super::tool_schedule::safe_to_overlap(name)
 }
 
 pub(super) fn mark_tool_argument_signal(
-    state: &AppState, request: &TurnRequest, execution_id: &str, ok: bool,
+    state: &AppState,
+    request: &TurnRequest,
+    execution_id: &str,
+    ok: bool,
 ) {
     let _ = crate::engine::algorithms::choose_for_agent(
         state,
@@ -636,19 +695,30 @@ pub(super) fn normalize_tool_arguments(mut arguments: Value, strategy: &str) -> 
 /// blind re-execution. CAS protects concurrent execution fields and prevents
 /// a stale run from reopening an already terminal execution.
 fn commit_program_checkpoint(
-    state:&AppState,execution_id:&str,checkpoint:&Value,
-)->Result<(),String>{
-    for _ in 0..16{
-        let execution=state.store.get("execution",execution_id)
+    state: &AppState,
+    execution_id: &str,
+    checkpoint: &Value,
+) -> Result<(), String> {
+    for _ in 0..16 {
+        let execution = state
+            .store
+            .get("execution", execution_id)
             .ok_or("program execution is missing")?;
-        if execution["status"]!="running"{
+        if execution["status"] != "running" {
             return Err("program execution is no longer running".into());
         }
-        let previous=execution.get("programCheckpoint")
-            .cloned().unwrap_or(Value::Null);
-        if let Some(saved)=state.store.patch_if("execution",execution_id,
-            "programCheckpoint",&previous,&json!({"programCheckpoint":checkpoint})){
-            state.bus.record("execution",&saved);
+        let previous = execution
+            .get("programCheckpoint")
+            .cloned()
+            .unwrap_or(Value::Null);
+        if let Some(saved) = state.store.patch_if(
+            "execution",
+            execution_id,
+            "programCheckpoint",
+            &previous,
+            &json!({"programCheckpoint":checkpoint}),
+        ) {
+            state.bus.record("execution", &saved);
             return Ok(());
         }
     }
@@ -691,9 +761,7 @@ pub(super) async fn execute_program_tool(
         .ok_or("program call_tool needs a tool")?;
     let arguments = crate::engine::program::resolve_inputs(&node["inputs"], resolved)?;
     if !budget.charge_tool() {
-        return Err(format!(
-            "program tool budget exhausted at node {node_id}"
-        ));
+        return Err(format!("program tool budget exhausted at node {node_id}"));
     }
     *op_seq += 1;
     let call = ToolCall {
@@ -738,27 +806,31 @@ pub(super) async fn execute_program_tool(
     if program_operation_completed(observed_success, node["onFailure"].as_str()) {
         mark_program_completed(checkpoint, node_id);
         if observed_success {
-            if let Some(failed)=checkpoint["failedOperationIds"].as_array_mut() {
-                failed.retain(|item|item.as_str()!=Some(node_id));
+            if let Some(failed) = checkpoint["failedOperationIds"].as_array_mut() {
+                failed.retain(|item| item.as_str() != Some(node_id));
             }
-            checkpoint["lastFailedCallId"]=Value::Null;
+            checkpoint["lastFailedCallId"] = Value::Null;
         }
     } else {
-        let mut failed=checkpoint["failedOperationIds"]
-            .as_array().cloned().unwrap_or_default();
-        if !failed.iter().any(|item|item.as_str()==Some(node_id)){
+        let mut failed = checkpoint["failedOperationIds"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        if !failed.iter().any(|item| item.as_str() == Some(node_id)) {
             failed.push(json!(node_id));
         }
-        checkpoint["failedOperationIds"]=json!(failed);
-        checkpoint["lastFailedCallId"]=json!(call.id);
+        checkpoint["failedOperationIds"] = json!(failed);
+        checkpoint["lastFailedCallId"] = json!(call.id);
     }
     if !checkpoint["observationRefs"].is_object() {
         checkpoint["observationRefs"] = json!({});
     }
-    checkpoint["observationRefs"][node_id] = json!(
-        crate::engine::memory::stable_id(&[&result.to_string()])
-    );
-    let key = node["saveAs"].as_str().filter(|value| !value.is_empty()).unwrap_or(node_id);
+    checkpoint["observationRefs"][node_id] =
+        json!(crate::engine::memory::stable_id(&[&result.to_string()]));
+    let key = node["saveAs"]
+        .as_str()
+        .filter(|value| !value.is_empty())
+        .unwrap_or(node_id);
     resolved[key] = result.clone();
     checkpoint["resolvedInputs"] = resolved.clone();
     if persist {
@@ -768,42 +840,56 @@ pub(super) async fn execute_program_tool(
 }
 
 /// A failed, revision-requesting node is never a completed external effect.
-pub(super) fn program_operation_completed(ok:bool,on_failure:Option<&str>)->bool{
-    ok || on_failure!=Some("revise")
+pub(super) fn program_operation_completed(ok: bool, on_failure: Option<&str>) -> bool {
+    ok || on_failure != Some("revise")
 }
 
 #[cfg(test)]
 mod repair_completion_tests {
     use super::*;
     #[test]
-    fn revision_failure_is_pending_but_success_is_completed(){
-        assert!(!program_operation_completed(false,Some("revise")));
-        assert!(program_operation_completed(true,Some("revise")));
-        assert!(program_operation_completed(false,None));
-        assert!(program_operation_completed(false,Some("continue")));
+    fn revision_failure_is_pending_but_success_is_completed() {
+        assert!(!program_operation_completed(false, Some("revise")));
+        assert!(program_operation_completed(true, Some("revise")));
+        assert!(program_operation_completed(false, None));
+        assert!(program_operation_completed(false, Some("continue")));
     }
     #[test]
-    fn failed_revisable_node_can_be_replaced_but_confirmed_effect_cannot(){
-        let base=json!({"revision":"base","nodes":[
+    fn failed_revisable_node_can_be_replaced_but_confirmed_effect_cannot() {
+        let base = json!({"revision":"base","nodes":[
             {"id":"change","type":"call_tool","tool":"workspace_write",
                 "inputs":{"path":"a.txt","content":"old"},"onFailure":"revise"}
         ]});
-        let proposal=json!({
+        let proposal = json!({
             "baseRevision":"base","reason":"change failed input",
             "replacePendingNodes":[{"id":"change","type":"call_tool",
                 "tool":"workspace_write","inputs":{"path":"a.txt","content":"new"},
                 "onFailure":"revise"}]
         });
-        let mut checkpoint=crate::engine::program::new_checkpoint(&base);
-        if program_operation_completed(false,Some("revise")){
-            mark_program_completed(&mut checkpoint,"change");
+        let mut checkpoint = crate::engine::program::new_checkpoint(&base);
+        if program_operation_completed(false, Some("revise")) {
+            mark_program_completed(&mut checkpoint, "change");
         }
-        let tools=vec!["workspace_write".to_string()];
+        let tools = vec!["workspace_write".to_string()];
         assert!(crate::engine::program::apply_revision_proposal(
-            &base,&checkpoint,&proposal,&tools,64,"replace").is_ok());
-        mark_program_completed(&mut checkpoint,"change");
+            &base,
+            &checkpoint,
+            &proposal,
+            &tools,
+            64,
+            "replace"
+        )
+        .is_ok());
+        mark_program_completed(&mut checkpoint, "change");
         assert!(crate::engine::program::apply_revision_proposal(
-            &base,&checkpoint,&proposal,&tools,64,"replace").is_err());
+            &base,
+            &checkpoint,
+            &proposal,
+            &tools,
+            64,
+            "replace"
+        )
+        .is_err());
     }
 }
 
@@ -815,7 +901,10 @@ pub(super) fn mark_program_completed(checkpoint: &mut Value, node_id: &str) {
         .as_array()
         .cloned()
         .unwrap_or_default();
-    if !completed.iter().any(|value| value.as_str() == Some(node_id)) {
+    if !completed
+        .iter()
+        .any(|value| value.as_str() == Some(node_id))
+    {
         completed.push(json!(node_id));
     }
     checkpoint["completedOperationIds"] = json!(completed);
@@ -870,42 +959,73 @@ pub(super) fn scope_program_node_ids(node: &Value, prefix: &str) -> Value {
 /// crash leaves an in-flight record that cannot be automatically replayed.
 /// Checkpoint completion alone never proves that an external tool succeeded.
 fn claim_team_child(
-    ctx:&ProgramCtx<'_>,assignments:&mut [Value],index:usize,child:&mut Value,
-    checkpoint:&Value,persist:bool,
-)->Result<(),String>{
-    if !persist{return Ok(());}
-    if child["id"].as_str().is_some_and(|id|
-        crate::engine::program::checkpoint_skip_completed(checkpoint,id)){
-        if assignments[index]["status"]=="completed"{return Ok(());}
+    ctx: &ProgramCtx<'_>,
+    assignments: &mut [Value],
+    index: usize,
+    child: &mut Value,
+    checkpoint: &Value,
+    persist: bool,
+) -> Result<(), String> {
+    if !persist {
+        return Ok(());
+    }
+    if child["id"]
+        .as_str()
+        .is_some_and(|id| crate::engine::program::checkpoint_skip_completed(checkpoint, id))
+    {
+        if assignments[index]["status"] == "completed" {
+            return Ok(());
+        }
         return Err("Task Team completed checkpoint is missing its committed work receipt".into());
     }
-    let selected=crate::engine::task_team_work::reassign_unstarted(
-        ctx.state,&assignments[index],child)?;
-    if child["type"]=="delegate"{
-        if let Some(agent_id)=selected["agentId"].as_str(){
-            child["agentId"]=json!(agent_id);
+    let selected =
+        crate::engine::task_team_work::reassign_unstarted(ctx.state, &assignments[index], child)?;
+    if child["type"] == "delegate" {
+        if let Some(agent_id) = selected["agentId"].as_str() {
+            child["agentId"] = json!(agent_id);
         }
     }
-    assignments[index]=crate::engine::task_team_work::claim(ctx.state,&selected)?;
+    assignments[index] = crate::engine::task_team_work::claim(ctx.state, &selected)?;
     Ok(())
 }
 fn settle_team_child(
-    ctx:&ProgramCtx<'_>,assignments:&[Value],index:usize,child:&Value,
-    frame:&ProgramFrame,persist:bool,
-)->Result<(),String>{
-    if !persist{return Ok(());}
-    if assignments[index]["status"]=="completed"{return Ok(());}
-    if frame.paused || frame.failure.is_some(){
-        crate::engine::task_team_work::block(ctx.state,&assignments[index],
-            if frame.paused{"child paused before completion"}
-            else{"child requested revision or observed failure"})?;
-    }else{
-        if let Err(error)=crate::engine::task_team_work::settle(
-            ctx.state,&assignments[index],child,&frame.checkpoint){
+    ctx: &ProgramCtx<'_>,
+    assignments: &[Value],
+    index: usize,
+    child: &Value,
+    frame: &ProgramFrame,
+    persist: bool,
+) -> Result<(), String> {
+    if !persist {
+        return Ok(());
+    }
+    if assignments[index]["status"] == "completed" {
+        return Ok(());
+    }
+    if frame.paused || frame.failure.is_some() {
+        crate::engine::task_team_work::block(
+            ctx.state,
+            &assignments[index],
+            if frame.paused {
+                "child paused before completion"
+            } else {
+                "child requested revision or observed failure"
+            },
+        )?;
+    } else {
+        if let Err(error) = crate::engine::task_team_work::settle(
+            ctx.state,
+            &assignments[index],
+            child,
+            &frame.checkpoint,
+        ) {
             // Missing/rejected evidence is not silently left as completed.
             // Preserve the original error and fence an owner review.
-            let _=crate::engine::task_team_work::block(
-                ctx.state,&assignments[index],"completion lacked committed evidence");
+            let _ = crate::engine::task_team_work::block(
+                ctx.state,
+                &assignments[index],
+                "completion lacked committed evidence",
+            );
             return Err(error);
         }
     }
@@ -915,19 +1035,23 @@ fn settle_team_child(
 /// Publish one parent result only after all child claims and receipts are
 /// settled. Task Team outcomes are references, never synthesized successes.
 fn finish_team_node(
-    ctx:&ProgramCtx<'_>,assignments:&[Value],checkpoint:&mut Value,
-    persist:bool,
-)->Result<(),String>{
-    if !persist{return Ok(());}
-    let result=crate::engine::task_team_work::finish_team(
-        ctx.state,assignments,checkpoint)?;
-    let scope=assignments.first()
-        .and_then(|row|row["teamNodeId"].as_str())
-        .ok_or("Task Team missing result scope")?;
-    if !checkpoint["teamResultRefs"].is_object(){
-        checkpoint["teamResultRefs"]=json!({});
+    ctx: &ProgramCtx<'_>,
+    assignments: &[Value],
+    checkpoint: &mut Value,
+    persist: bool,
+) -> Result<(), String> {
+    if !persist {
+        return Ok(());
     }
-    checkpoint["teamResultRefs"][scope]=result["id"].clone();
+    let result = crate::engine::task_team_work::finish_team(ctx.state, assignments, checkpoint)?;
+    let scope = assignments
+        .first()
+        .and_then(|row| row["teamNodeId"].as_str())
+        .ok_or("Task Team missing result scope")?;
+    if !checkpoint["teamResultRefs"].is_object() {
+        checkpoint["teamResultRefs"] = json!({});
+    }
+    checkpoint["teamResultRefs"][scope] = result["id"].clone();
     Ok(())
 }
 
@@ -944,9 +1068,8 @@ pub(super) fn execute_nodes<'a>(
     depth: usize,
     persist: bool,
     skip_completed: bool,
-) -> std::pin::Pin<
-    Box<dyn std::future::Future<Output = Result<ProgramFrame, String>> + Send + 'a>,
-> {
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<ProgramFrame, String>> + Send + 'a>>
+{
     Box::pin(async move {
         if depth > 16 {
             return Err("program nesting is too deep".into());
@@ -1027,13 +1150,16 @@ pub(super) fn execute_nodes<'a>(
                         checkpoint["programFailure"] = failure.clone();
                         checkpoint["resolvedInputs"] = resolved.clone();
                         if persist {
-                            save_program_checkpoint(
-                                ctx.state, ctx.execution_id, &checkpoint,
-                            );
+                            save_program_checkpoint(ctx.state, ctx.execution_id, &checkpoint);
                         }
                         return Ok(ProgramFrame {
-                            resolved, checkpoint, budget, op_seq, messages,
-                            paused: false, failure: Some(failure),
+                            resolved,
+                            checkpoint,
+                            budget,
+                            op_seq,
+                            messages,
+                            paused: false,
+                            failure: Some(failure),
                         });
                     }
                 }
@@ -1061,9 +1187,7 @@ pub(super) fn execute_nodes<'a>(
                             checkpoint["pausedNodeId"] = json!(node_id);
                             checkpoint["resolvedInputs"] = resolved.clone();
                             if persist {
-                                save_program_checkpoint(
-                                    ctx.state, ctx.execution_id, &checkpoint,
-                                );
+                                save_program_checkpoint(ctx.state, ctx.execution_id, &checkpoint);
                             }
                             messages.push(json!({
                                 "role":"system",
@@ -1073,15 +1197,26 @@ pub(super) fn execute_nodes<'a>(
                                 )
                             }));
                             return Ok(ProgramFrame {
-                                resolved, checkpoint, budget, op_seq, messages,
+                                resolved,
+                                checkpoint,
+                                budget,
+                                op_seq,
+                                messages,
                                 paused: true,
                                 failure: None,
                             });
                         }
                     };
                     let frame = execute_nodes(
-                        ctx, chosen, resolved, checkpoint, budget, op_seq, depth + 1,
-                        persist, true,
+                        ctx,
+                        chosen,
+                        resolved,
+                        checkpoint,
+                        budget,
+                        op_seq,
+                        depth + 1,
+                        persist,
+                        true,
                     )
                     .await?;
                     resolved = frame.resolved;
@@ -1090,13 +1225,18 @@ pub(super) fn execute_nodes<'a>(
                     op_seq = frame.op_seq;
                     messages.extend(frame.messages);
                     if frame.paused || frame.failure.is_some() {
-                        checkpoint["resolvedInputs"]=resolved.clone();
+                        checkpoint["resolvedInputs"] = resolved.clone();
                         if persist {
-                            commit_program_checkpoint(ctx.state,ctx.execution_id,&checkpoint)?;
+                            commit_program_checkpoint(ctx.state, ctx.execution_id, &checkpoint)?;
                         }
-                        return Ok(ProgramFrame{
-                            resolved,checkpoint,budget,op_seq,messages,
-                            paused:frame.paused,failure:frame.failure,
+                        return Ok(ProgramFrame {
+                            resolved,
+                            checkpoint,
+                            budget,
+                            op_seq,
+                            messages,
+                            paused: frame.paused,
+                            failure: frame.failure,
                         });
                     }
                     mark_program_completed(&mut checkpoint, node_id);
@@ -1104,8 +1244,15 @@ pub(super) fn execute_nodes<'a>(
                 "sequence" => {
                     let children = node["nodes"].as_array().cloned().unwrap_or_default();
                     let frame = execute_nodes(
-                        ctx, children, resolved, checkpoint, budget, op_seq, depth + 1,
-                        persist, true,
+                        ctx,
+                        children,
+                        resolved,
+                        checkpoint,
+                        budget,
+                        op_seq,
+                        depth + 1,
+                        persist,
+                        true,
                     )
                     .await?;
                     resolved = frame.resolved;
@@ -1114,13 +1261,18 @@ pub(super) fn execute_nodes<'a>(
                     op_seq = frame.op_seq;
                     messages.extend(frame.messages);
                     if frame.paused || frame.failure.is_some() {
-                        checkpoint["resolvedInputs"]=resolved.clone();
+                        checkpoint["resolvedInputs"] = resolved.clone();
                         if persist {
-                            commit_program_checkpoint(ctx.state,ctx.execution_id,&checkpoint)?;
+                            commit_program_checkpoint(ctx.state, ctx.execution_id, &checkpoint)?;
                         }
-                        return Ok(ProgramFrame{
-                            resolved,checkpoint,budget,op_seq,messages,
-                            paused:frame.paused,failure:frame.failure,
+                        return Ok(ProgramFrame {
+                            resolved,
+                            checkpoint,
+                            budget,
+                            op_seq,
+                            messages,
+                            paused: frame.paused,
+                            failure: frame.failure,
                         });
                     }
                     mark_program_completed(&mut checkpoint, node_id);
@@ -1129,23 +1281,40 @@ pub(super) fn execute_nodes<'a>(
                     let mut children = node["nodes"].as_array().cloned().unwrap_or_default();
                     // Resolve every dependency and writer conflict before ANY
                     // branch touches the host tool gateway or workspace.
-                    let schedule=dominion_agent_loop::task_team::schedule(&children)?;
-                    let mut team_assignments=if persist{
-                        let revision=checkpoint["programRevision"].as_str()
+                    let schedule = dominion_agent_loop::task_team::schedule(&children)?;
+                    let mut team_assignments = if persist {
+                        let revision = checkpoint["programRevision"]
+                            .as_str()
                             .ok_or("Task Team checkpoint revision missing")?;
                         // Historical ProgramIR may omit a parallel parent ID.
                         // Use a deterministic shape/position scope instead of
                         // merging two unnamed teams into one durable work ID.
-                        let team_scope=if node_id.is_empty(){
-                            format!("anonymous-team:{depth}:{index}:{}",
-                                crate::engine::memory::stable_id(&[&node.to_string()]))
-                        }else{node_id.to_string()};
-                        children.iter().enumerate().map(|(index,child)|
-                            crate::engine::task_team_work::assign(
-                                ctx.state,ctx.session_id,ctx.execution_id,revision,
-                                &team_scope,index,child
-                            )).collect::<Result<Vec<_>,String>>()?
-                    }else{Vec::new()};
+                        let team_scope = if node_id.is_empty() {
+                            format!(
+                                "anonymous-team:{depth}:{index}:{}",
+                                crate::engine::memory::stable_id(&[&node.to_string()])
+                            )
+                        } else {
+                            node_id.to_string()
+                        };
+                        children
+                            .iter()
+                            .enumerate()
+                            .map(|(index, child)| {
+                                crate::engine::task_team_work::assign(
+                                    ctx.state,
+                                    ctx.session_id,
+                                    ctx.execution_id,
+                                    revision,
+                                    &team_scope,
+                                    index,
+                                    child,
+                                )
+                            })
+                            .collect::<Result<Vec<_>, String>>()?
+                    } else {
+                        Vec::new()
+                    };
                     let child_ids = children
                         .iter()
                         .map(|child| json!(child["id"]))
@@ -1162,139 +1331,205 @@ pub(super) fn execute_nodes<'a>(
                         ctx.request.agent_id.as_deref(),
                         Some(ctx.execution_id),
                     )
-                    .and_then(|algorithm| {
-                        algorithm["implementation"].as_str().map(str::to_string)
-                    })
+                    .and_then(|algorithm| algorithm["implementation"].as_str().map(str::to_string))
                     .unwrap_or_else(|| "concurrent".into());
                     // A concurrent ProgramIR can contain nested sequences with
                     // distinct local targets. Keep the default writer barriers,
                     // but allow this narrow, SDK-checked disjoint case. The
                     // native gateway still holds writer leases per tool call.
-                    let disjoint_nested=parallel_mode!="sequential"
+                    let disjoint_nested = parallel_mode != "sequential"
                         && !schedule.has_dependencies
                         && dominion_agent_loop::task_team::independent_nested_writers(&children);
                     if parallel_mode == "sequential"
-                        || (schedule.requires_serial() && !disjoint_nested) {
+                        || (schedule.requires_serial() && !disjoint_nested)
+                    {
                         let mut paused = false;
-                        let mut failure=None::<Value>;
-                        let mut used_parallel_waves=false;
+                        let mut failure = None::<Value>;
+                        let mut used_parallel_waves = false;
                         for wave in &schedule.waves {
-                            for &index in wave{
-                                claim_team_child(ctx,&mut team_assignments,index,
-                                    &mut children[index],&checkpoint,persist)?;
+                            for &index in wave {
+                                claim_team_child(
+                                    ctx,
+                                    &mut team_assignments,
+                                    index,
+                                    &mut children[index],
+                                    &checkpoint,
+                                    persist,
+                                )?;
                             }
                             // Topologically ready independent reads can run
                             // together, even when later writer/delegate waves
                             // require a barrier. Every opaque effect is alone.
-                            if parallel_mode!="sequential" && wave.len()>1 {
-                                used_parallel_waves=true;
-                                let shares=budget.parallel_shares(wave.len());
-                                let mut reserved_until=op_seq;
-                                let mut futures=Vec::new();
-                                for (index,share) in wave.iter().copied().zip(shares) {
-                                    let start=reserved_until;
-                                    reserved_until=reserved_until
-                                        .saturating_add(share.tool_capacity() as u64);
+                            if parallel_mode != "sequential" && wave.len() > 1 {
+                                used_parallel_waves = true;
+                                let shares = budget.parallel_shares(wave.len());
+                                let mut reserved_until = op_seq;
+                                let mut futures = Vec::new();
+                                for (index, share) in wave.iter().copied().zip(shares) {
+                                    let start = reserved_until;
+                                    reserved_until =
+                                        reserved_until.saturating_add(share.tool_capacity() as u64);
                                     futures.push(execute_nodes(
-                                        ctx,vec![children[index].clone()],
-                                        resolved.clone(),checkpoint.clone(),
-                                        share,start,depth+1,false,true,
+                                        ctx,
+                                        vec![children[index].clone()],
+                                        resolved.clone(),
+                                        checkpoint.clone(),
+                                        share,
+                                        start,
+                                        depth + 1,
+                                        false,
+                                        true,
                                     ));
                                 }
-                                let outcomes=futures_util::future::join_all(futures).await;
-                                let mut wave_last=serde_json::Map::new();
-                                for (&index,outcome) in wave.iter().zip(outcomes){
-                                    let frame=outcome?;
-                                    settle_team_child(ctx,&team_assignments,index,
-                                        &children[index],&frame,persist)?;
-                                    let child_id=children[index]["id"].as_str()
-                                        .unwrap_or("");
-                                    if let Some(map)=frame.resolved.as_object(){
-                                        for (key,value) in map {
-                                            if key!="last"{resolved[key]=value.clone();}
+                                let outcomes = futures_util::future::join_all(futures).await;
+                                let mut wave_last = serde_json::Map::new();
+                                for (&index, outcome) in wave.iter().zip(outcomes) {
+                                    let frame = outcome?;
+                                    settle_team_child(
+                                        ctx,
+                                        &team_assignments,
+                                        index,
+                                        &children[index],
+                                        &frame,
+                                        persist,
+                                    )?;
+                                    let child_id = children[index]["id"].as_str().unwrap_or("");
+                                    if let Some(map) = frame.resolved.as_object() {
+                                        for (key, value) in map {
+                                            if key != "last" {
+                                                resolved[key] = value.clone();
+                                            }
                                         }
                                     }
-                                    if !child_id.is_empty(){
-                                        wave_last.insert(child_id.to_string(),
-                                            frame.resolved["last"].clone());
+                                    if !child_id.is_empty() {
+                                        wave_last.insert(
+                                            child_id.to_string(),
+                                            frame.resolved["last"].clone(),
+                                        );
                                     }
-                                    if let Some(done)=frame.checkpoint["completedOperationIds"].as_array(){
-                                        for id in done{
-                                            mark_program_completed(&mut checkpoint,
-                                                id.as_str().unwrap_or(""));
+                                    if let Some(done) =
+                                        frame.checkpoint["completedOperationIds"].as_array()
+                                    {
+                                        for id in done {
+                                            mark_program_completed(
+                                                &mut checkpoint,
+                                                id.as_str().unwrap_or(""),
+                                            );
                                         }
                                     }
-                                    if !frame.paused && frame.failure.is_none(){
-                                        mark_program_completed(&mut checkpoint,child_id);
+                                    if !frame.paused && frame.failure.is_none() {
+                                        mark_program_completed(&mut checkpoint, child_id);
                                     }
                                     budget.merge_usage(&frame.budget);
-                                    op_seq=op_seq.max(frame.op_seq);
+                                    op_seq = op_seq.max(frame.op_seq);
                                     messages.extend(frame.messages);
-                                    paused|=frame.paused;
-                                    if failure.is_none(){failure=frame.failure;}
+                                    paused |= frame.paused;
+                                    if failure.is_none() {
+                                        failure = frame.failure;
+                                    }
                                 }
-                                op_seq=op_seq.max(reserved_until);
-                                resolved["last"]=Value::Object(wave_last);
-                            }else{
+                                op_seq = op_seq.max(reserved_until);
+                                resolved["last"] = Value::Object(wave_last);
+                            } else {
                                 for &index in wave {
-                                    let frame=execute_nodes(
-                                        ctx,vec![children[index].clone()],
-                                        resolved,checkpoint,budget,op_seq,
-                                        depth+1,persist,true,
-                                    ).await?;
-                                    settle_team_child(ctx,&team_assignments,index,
-                                        &children[index],&frame,persist)?;
-                                    resolved=frame.resolved;
-                                    checkpoint=frame.checkpoint;
-                                    budget=frame.budget;
-                                    op_seq=frame.op_seq;
+                                    let frame = execute_nodes(
+                                        ctx,
+                                        vec![children[index].clone()],
+                                        resolved,
+                                        checkpoint,
+                                        budget,
+                                        op_seq,
+                                        depth + 1,
+                                        persist,
+                                        true,
+                                    )
+                                    .await?;
+                                    settle_team_child(
+                                        ctx,
+                                        &team_assignments,
+                                        index,
+                                        &children[index],
+                                        &frame,
+                                        persist,
+                                    )?;
+                                    resolved = frame.resolved;
+                                    checkpoint = frame.checkpoint;
+                                    budget = frame.budget;
+                                    op_seq = frame.op_seq;
                                     messages.extend(frame.messages);
-                                    paused|=frame.paused;
-                                    if failure.is_none(){failure=frame.failure;}
-                                    if paused || failure.is_some(){break;}
+                                    paused |= frame.paused;
+                                    if failure.is_none() {
+                                        failure = frame.failure;
+                                    }
+                                    if paused || failure.is_some() {
+                                        break;
+                                    }
                                 }
                             }
                             if persist {
                                 // Persist completion of each ready wave so a
                                 // later failed writer cannot replay prior work.
                                 commit_program_checkpoint(
-                                    ctx.state,ctx.execution_id,&checkpoint)?;
+                                    ctx.state,
+                                    ctx.execution_id,
+                                    &checkpoint,
+                                )?;
                             }
-                            if paused || failure.is_some(){break;}
+                            if paused || failure.is_some() {
+                                break;
+                            }
                         }
                         // Compute against the immutable checkpoint first;
                         // then store the pending IDs. This avoids aliasing an
                         // indexed mutable JSON assignment with a checkpoint
                         // read and preserves unfinished nodes after a pause.
-                        let remaining=children.iter()
-                            .filter(|child|child["id"].as_str()
-                                .is_some_and(|id|!crate::engine::program::checkpoint_skip_completed(
-                                    &checkpoint,id)))
-                            .map(|child|child["id"].clone())
+                        let remaining = children
+                            .iter()
+                            .filter(|child| {
+                                child["id"].as_str().is_some_and(|id| {
+                                    !crate::engine::program::checkpoint_skip_completed(
+                                        &checkpoint,
+                                        id,
+                                    )
+                                })
+                            })
+                            .map(|child| child["id"].clone())
                             .collect::<Vec<_>>();
-                        checkpoint["pendingOperationIds"]=json!(remaining);
-                        if used_parallel_waves{
-                            checkpoint["parallelMode"]=json!("dependency_waves");
+                        checkpoint["pendingOperationIds"] = json!(remaining);
+                        if used_parallel_waves {
+                            checkpoint["parallelMode"] = json!("dependency_waves");
                         }
-                        if !used_parallel_waves{checkpoint["parallelMode"] = json!(
-                            if schedule.has_dependencies{"dependency_ordered"}
-                            else if schedule.has_writers{"exclusive_writers"}
-                            else{"sequential"}
-                        );}
-                        checkpoint["resolvedInputs"] = resolved.clone();
-                        if paused || failure.is_some() {
-                            checkpoint["status"] = json!(
-                                if paused {"paused"}else{"needs_revision"});
-                            if persist {
-                                commit_program_checkpoint(
-                                    ctx.state,ctx.execution_id,&checkpoint)?;
-                            }
-                            return Ok(ProgramFrame{
-                                resolved,checkpoint,budget,op_seq,messages,
-                                paused,failure,
+                        if !used_parallel_waves {
+                            checkpoint["parallelMode"] = json!(if schedule.has_dependencies {
+                                "dependency_ordered"
+                            } else if schedule.has_writers {
+                                "exclusive_writers"
+                            } else {
+                                "sequential"
                             });
                         }
-                        finish_team_node(ctx,&team_assignments,&mut checkpoint,persist)?;
+                        checkpoint["resolvedInputs"] = resolved.clone();
+                        if paused || failure.is_some() {
+                            checkpoint["status"] =
+                                json!(if paused { "paused" } else { "needs_revision" });
+                            if persist {
+                                commit_program_checkpoint(
+                                    ctx.state,
+                                    ctx.execution_id,
+                                    &checkpoint,
+                                )?;
+                            }
+                            return Ok(ProgramFrame {
+                                resolved,
+                                checkpoint,
+                                budget,
+                                op_seq,
+                                messages,
+                                paused,
+                                failure,
+                            });
+                        }
+                        finish_team_node(ctx, &team_assignments, &mut checkpoint, persist)?;
                         mark_program_completed(&mut checkpoint, node_id);
                         crate::engine::algorithms::mark_signal(
                             ctx.state,
@@ -1303,25 +1538,30 @@ pub(super) fn execute_nodes<'a>(
                             true,
                         );
                         if persist {
-                            save_program_checkpoint(
-                                ctx.state, ctx.execution_id, &checkpoint,
-                            );
+                            save_program_checkpoint(ctx.state, ctx.execution_id, &checkpoint);
                         }
                         continue;
                     }
                     // Pre-allocate each branch's model/tool budget and a
                     // disjoint operation sequence range BEFORE concurrency.
                     // Merging counters only after join cannot undo paid tools.
-                    for index in 0..children.len(){
-                        claim_team_child(ctx,&mut team_assignments,index,
-                            &mut children[index],&checkpoint,persist)?;
+                    for index in 0..children.len() {
+                        claim_team_child(
+                            ctx,
+                            &mut team_assignments,
+                            index,
+                            &mut children[index],
+                            &checkpoint,
+                            persist,
+                        )?;
                     }
-                    let shares=budget.parallel_shares(children.len());
-                    let mut reserved_until=op_seq;
-                    let mut futures=Vec::new();
-                    for (child,share) in children.clone().into_iter().zip(shares) {
-                        let child_start=reserved_until;
-                        reserved_until=reserved_until.saturating_add(share.tool_capacity() as u64);
+                    let shares = budget.parallel_shares(children.len());
+                    let mut reserved_until = op_seq;
+                    let mut futures = Vec::new();
+                    for (child, share) in children.clone().into_iter().zip(shares) {
+                        let child_start = reserved_until;
+                        reserved_until =
+                            reserved_until.saturating_add(share.tool_capacity() as u64);
                         futures.push(execute_nodes(
                             ctx,
                             vec![child],
@@ -1336,13 +1576,13 @@ pub(super) fn execute_nodes<'a>(
                     }
                     let results = futures_util::future::join_all(futures).await;
                     let mut paused = false;
-                    let mut failure=None::<Value>;
+                    let mut failure = None::<Value>;
                     let mut parallel_last = serde_json::Map::new();
-                    for (index,(child, result)) in children.iter()
-                        .zip(results.into_iter()).enumerate(){
+                    for (index, (child, result)) in
+                        children.iter().zip(results.into_iter()).enumerate()
+                    {
                         let frame = result?;
-                        settle_team_child(ctx,&team_assignments,index,
-                            child,&frame,persist)?;
+                        settle_team_child(ctx, &team_assignments, index, child, &frame, persist)?;
                         let child_id = child["id"].as_str().unwrap_or("");
                         if let Some(map) = frame.resolved.as_object() {
                             for (key, value) in map {
@@ -1350,49 +1590,51 @@ pub(super) fn execute_nodes<'a>(
                                     resolved[key] = value.clone();
                                 }
                             }
-                            parallel_last.insert(
-                                child_id.to_string(),
-                                frame.resolved["last"].clone(),
-                            );
+                            parallel_last
+                                .insert(child_id.to_string(), frame.resolved["last"].clone());
                         }
                         if let Some(completed) =
                             frame.checkpoint["completedOperationIds"].as_array()
                         {
                             for id in completed {
-                                mark_program_completed(
-                                    &mut checkpoint,
-                                    id.as_str().unwrap_or(""),
-                                );
+                                mark_program_completed(&mut checkpoint, id.as_str().unwrap_or(""));
                             }
                         }
-                        if !frame.paused && frame.failure.is_none(){
+                        if !frame.paused && frame.failure.is_none() {
                             mark_program_completed(&mut checkpoint, child_id);
                         }
                         budget.merge_usage(&frame.budget);
                         op_seq = op_seq.max(frame.op_seq);
                         messages.extend(frame.messages);
                         paused |= frame.paused;
-                        if failure.is_none(){failure=frame.failure;}
+                        if failure.is_none() {
+                            failure = frame.failure;
+                        }
                     }
                     // Gaps are deliberate: a child need not exhaust its
                     // reservation. The next operation must remain globally
                     // unique and monotonically beyond every reserved range.
-                    op_seq=op_seq.max(reserved_until);
+                    op_seq = op_seq.max(reserved_until);
                     resolved["last"] = Value::Object(parallel_last);
                     checkpoint["pendingOperationIds"] = json!([]);
                     checkpoint["resolvedInputs"] = resolved.clone();
                     if paused || failure.is_some() {
-                        checkpoint["status"]=json!(
-                            if paused{"paused"}else{"needs_revision"});
+                        checkpoint["status"] =
+                            json!(if paused { "paused" } else { "needs_revision" });
                         if persist {
-                            commit_program_checkpoint(ctx.state,ctx.execution_id,&checkpoint)?;
+                            commit_program_checkpoint(ctx.state, ctx.execution_id, &checkpoint)?;
                         }
-                        return Ok(ProgramFrame{
-                            resolved,checkpoint,budget,op_seq,messages,
-                            paused,failure,
+                        return Ok(ProgramFrame {
+                            resolved,
+                            checkpoint,
+                            budget,
+                            op_seq,
+                            messages,
+                            paused,
+                            failure,
                         });
                     }
-                    finish_team_node(ctx,&team_assignments,&mut checkpoint,persist)?;
+                    finish_team_node(ctx, &team_assignments, &mut checkpoint, persist)?;
                     mark_program_completed(&mut checkpoint, node_id);
                     crate::engine::algorithms::mark_signal(
                         ctx.state,
@@ -1495,14 +1737,10 @@ pub(super) fn execute_nodes<'a>(
                     if !checkpoint["loopProgress"].is_object() {
                         checkpoint["loopProgress"] = json!({});
                     }
-                    let mut iterations = checkpoint["loopProgress"][node_id]
-                        .as_u64()
-                        .unwrap_or(0);
+                    let mut iterations = checkpoint["loopProgress"][node_id].as_u64().unwrap_or(0);
                     while iterations < max {
-                        if !crate::engine::program::predicate_holds(
-                            &node["predicate"],
-                            &resolved,
-                        )? {
+                        if !crate::engine::program::predicate_holds(&node["predicate"], &resolved)?
+                        {
                             break;
                         }
                         let prefix = format!("{node_id}:{iterations}");
@@ -1528,25 +1766,36 @@ pub(super) fn execute_nodes<'a>(
                         op_seq = frame.op_seq;
                         messages.extend(frame.messages);
                         // Failed/paused iterations cannot advance durable progress.
-                        if frame.paused || frame.failure.is_some(){
-                            checkpoint["status"]=json!(
-                                if frame.paused{"paused"}else{"needs_revision"});
-                            checkpoint["resolvedInputs"]=resolved.clone();
+                        if frame.paused || frame.failure.is_some() {
+                            checkpoint["status"] = json!(if frame.paused {
+                                "paused"
+                            } else {
+                                "needs_revision"
+                            });
+                            checkpoint["resolvedInputs"] = resolved.clone();
                             if persist {
                                 commit_program_checkpoint(
-                                    ctx.state,ctx.execution_id,&checkpoint)?;
+                                    ctx.state,
+                                    ctx.execution_id,
+                                    &checkpoint,
+                                )?;
                             }
-                            return Ok(ProgramFrame{
-                                resolved,checkpoint,budget,op_seq,messages,
-                                paused:frame.paused,failure:frame.failure,
+                            return Ok(ProgramFrame {
+                                resolved,
+                                checkpoint,
+                                budget,
+                                op_seq,
+                                messages,
+                                paused: frame.paused,
+                                failure: frame.failure,
                             });
                         }
-                        iterations+=1;
-                        checkpoint["loopIterations"]=json!(iterations);
-                        checkpoint["loopProgress"][node_id]=json!(iterations);
-                        checkpoint["resolvedInputs"]=resolved.clone();
+                        iterations += 1;
+                        checkpoint["loopIterations"] = json!(iterations);
+                        checkpoint["loopProgress"][node_id] = json!(iterations);
+                        checkpoint["resolvedInputs"] = resolved.clone();
                         if persist {
-                            commit_program_checkpoint(ctx.state,ctx.execution_id,&checkpoint)?;
+                            commit_program_checkpoint(ctx.state, ctx.execution_id, &checkpoint)?;
                         }
                     }
                     mark_program_completed(&mut checkpoint, node_id);
@@ -1571,7 +1820,7 @@ pub(super) fn execute_nodes<'a>(
                         op_seq,
                         messages,
                         paused: true,
-                                failure: None,
+                        failure: None,
                     });
                 }
                 other => return Err(format!("unsupported program node type: {other}")),
@@ -1588,7 +1837,7 @@ pub(super) fn execute_nodes<'a>(
             op_seq,
             messages,
             paused: false,
-                                failure: None,
+            failure: None,
         })
     })
 }
@@ -1633,13 +1882,12 @@ pub(super) async fn propose_program_revision(
     // A/B instrumentation is locked to a disposable benchmark instance.
     // Production always uses native contrastive repair; no user-selectable
     // bypass of postflight or tool admission is introduced.
-    let legacy_benchmark_arm =
-        std::env::var("DOMINION_BENCHMARK").as_deref()==Ok("1")
+    let legacy_benchmark_arm = std::env::var("DOMINION_BENCHMARK").as_deref() == Ok("1")
         && crate::engine::policy::active(ctx.state, "execution")
-            .as_ref().is_some_and(|policy|
-                policy["parameters"]["benchmarkRepairArm"]=="baseline");
-    let contrastive_repair = !legacy_benchmark_arm
-        && candidate_rollout::contrastive_enabled(ctx.state,ctx.session);
+            .as_ref()
+            .is_some_and(|policy| policy["parameters"]["benchmarkRepairArm"] == "baseline");
+    let contrastive_repair =
+        !legacy_benchmark_arm && candidate_rollout::contrastive_enabled(ctx.state, ctx.session);
     let system = if !contrastive_repair {
         "You are the DOMINION program repair planner. A typed execution program failed. Propose ONE concrete revision changing only PENDING nodes. Return JSON only: {\"baseRevision\":\"...\",\"reason\":\"...\",\"evidenceIds\":[\"program-failure\"],\"replacePendingNodes\":[],\"addNodes\":[],\"expectedObservations\":[]}. Do not replace completed IDs or replay confirmed effects. Use the current failed node and execution observations to repair the task."
             .to_string()
@@ -1649,15 +1897,21 @@ pub(super) async fn propose_program_revision(
     };
     // Same HTIR source as native failed-tool repair. Program candidates see
     // the actual failed call's dependency slice, never guessed provenance.
-    let trace=crate::engine::adaptation::trace_ir::compile(
-        &ctx.state.store.recent_execution_operations(ctx.execution_id,64)?,
+    let trace = crate::engine::adaptation::trace_ir::compile(
+        &ctx.state
+            .store
+            .recent_execution_operations(ctx.execution_id, 64)?,
         failure["callId"].as_str().unwrap_or(""),
         failure["tool"].as_str().unwrap_or(""),
         &failure["observation"]["arguments"],
     );
-    let system = if !contrastive_repair { system } else { format!(
+    let system = if !contrastive_repair {
+        system
+    } else {
+        format!(
         "{system} Each candidateRevisions entry MUST include a READ-ONLY postflight and machine-checkable result predicate for the state AFTER revision execution. Unknown, false or denied cannot mark repair complete. Unrelated node rewrites are rejected. Independent preflights of compatible candidates may be combined."
-    ) };
+    )
+    };
     let prompt = format!(
         "Current program: {program}\nCheckpoint: {checkpoint}\nFailure observation: {failure}\nNative failure provenance: {trace}\nAvailable tools: {available:?}\nReturn only JSON."
     );
@@ -1681,28 +1935,43 @@ pub(super) async fn propose_program_revision(
     )
     .and_then(|algorithm| algorithm["parameters"]["mode"].as_str().map(str::to_string))
     .unwrap_or_else(|| "replace".into());
-    let mut grounded_failure=failure.clone();
-    grounded_failure["trace"]=trace.clone();
+    let mut grounded_failure = failure.clone();
+    grounded_failure["trace"] = trace.clone();
     if !contrastive_repair && proposal["candidateRevisions"].is_array() {
         return Err("single-repair kernel requires one ProgramIR revision; turn on contrastiveRepair explicitly for multiple candidates".into());
     }
     let candidates = crate::engine::adaptation::repair_tournament::prepare(
-        &proposal, program, checkpoint, &grounded_failure, &available, &repair_mode,
+        &proposal,
+        program,
+        checkpoint,
+        &grounded_failure,
+        &available,
+        &repair_mode,
     )?;
     let preflights = crate::engine::adaptation::repair_tournament::probes(&candidates);
     let mut observations = json!({});
     for probe in preflights {
-        let Some(tool) = probe["tool"].as_str() else {continue};
+        let Some(tool) = probe["tool"].as_str() else {
+            continue;
+        };
         let observed = dispatch_observation(
-            ctx, tool, probe["inputs"].clone(), "program_repair_probe",
-            0, budget, op_seq,
-        ).await?;
-        let Some((result, ok, call_id))=observed else {break};
+            ctx,
+            tool,
+            probe["inputs"].clone(),
+            "program_repair_probe",
+            0,
+            budget,
+            op_seq,
+        )
+        .await?;
+        let Some((result, ok, call_id)) = observed else {
+            break;
+        };
         // A shared read generates one actual receipt but can support
         // contrasting predictions for multiple independent candidates.
         for alias in probe["aliases"].as_array().into_iter().flatten() {
-            if let Some(candidate_id)=alias.as_str() {
-                observations[candidate_id]=json!({
+            if let Some(candidate_id) = alias.as_str() {
+                observations[candidate_id] = json!({
                     "status":if ok {"completed"} else {"failed"},
                     "result":result,"callId":call_id,
                 });
@@ -1715,32 +1984,37 @@ pub(super) async fn propose_program_revision(
     // ACTUAL postconditions, not merely predicted read-only preflights.
     // External tools or unisolatable candidates keep the prior safe gateway
     // behavior; no unverified sandbox result is presented as a success.
-    let isolated=if candidate_rollout::enabled(ctx.state,ctx.session)
-        && !legacy_benchmark_arm {
-        candidate_rollout::evaluate(
-            ctx,&candidates,&observations,checkpoint,budget,
-        ).await?
+    let isolated = if candidate_rollout::enabled(ctx.state, ctx.session) && !legacy_benchmark_arm {
+        candidate_rollout::evaluate(ctx, &candidates, &observations, checkpoint, budget).await?
     } else {
         None
     };
-    let (mut revised, audit)=match isolated {
-        Some((revision,decision))=>(revision,decision),
-        None=>crate::engine::adaptation::repair_tournament::select(
-            &candidates,&observations,
-        )?,
+    let (mut revised, audit) = match isolated {
+        Some((revision, decision)) => (revision, decision),
+        None => crate::engine::adaptation::repair_tournament::select(&candidates, &observations)?,
     };
     // Preserve the contrastive decision and native probe call IDs inside the
     // revised program's existing durable execution record. Raw probe outputs
     // remain in execution_operation, never in the audit summary.
     if revised["repairPromotionBaseline"].is_object()
         && !candidate_rollout::baseline_matches(
-            &ctx.state.config.workspace,&revised["repairPromotionBaseline"],
-        )? {
-        return Err("candidate source changed since isolated execution; live promotion withheld".into());
+            &ctx.state.config.workspace,
+            &revised["repairPromotionBaseline"],
+        )?
+    {
+        return Err(
+            "candidate source changed since isolated execution; live promotion withheld".into(),
+        );
     }
-    let called=observations.as_object().into_iter().flat_map(|map|map.iter())
-        .map(|(id,value)|json!({"candidateId":id,"callId":value["callId"],
-            "status":value["status"]})).collect::<Vec<_>>();
+    let called = observations
+        .as_object()
+        .into_iter()
+        .flat_map(|map| map.iter())
+        .map(|(id, value)| {
+            json!({"candidateId":id,"callId":value["callId"],
+            "status":value["status"]})
+        })
+        .collect::<Vec<_>>();
     revised["repairTournament"] = json!({
         "decision":audit,"probeReceipts":called,
         "failureTraceFocus":trace["focus"],
@@ -1757,27 +2031,27 @@ pub(super) async fn propose_program_revision(
 
 /// A settled program must not re-enter on the next model round.
 /// "needs_review" means execution stopped, not that the task succeeded.
-pub(super) fn program_execution_settled(status:Option<&str>)->bool{
-    matches!(status,Some("completed"|"needs_review"))
+pub(super) fn program_execution_settled(status: Option<&str>) -> bool {
+    matches!(status, Some("completed" | "needs_review"))
 }
 /// A review-required program may produce a final explanation but must not
 /// trigger another automatic model tool or mutation in the same turn.
-pub(super) fn program_blocks_followup_tools(status:Option<&str>)->bool{
-    status==Some("needs_review")
+pub(super) fn program_blocks_followup_tools(status: Option<&str>) -> bool {
+    status == Some("needs_review")
 }
 
 #[cfg(test)]
 mod review_settlement_tests {
     use super::*;
     #[test]
-    fn needs_review_is_terminal_for_program_execution_not_task_success(){
+    fn needs_review_is_terminal_for_program_execution_not_task_success() {
         assert!(program_execution_settled(Some("needs_review")));
         assert!(program_execution_settled(Some("completed")));
         assert!(!program_execution_settled(Some("paused")));
         assert!(!program_execution_settled(Some("running")));
         assert!(!program_execution_settled(None));
         assert!(program_blocks_followup_tools(Some("needs_review")));
-        for status in [None,Some("paused"),Some("running"),Some("completed")] {
+        for status in [None, Some("paused"), Some("running"), Some("completed")] {
             assert!(!program_blocks_followup_tools(status));
         }
     }
@@ -1813,8 +2087,7 @@ pub(super) async fn run_program(
             .get("execution", execution_id)
             .and_then(|execution| execution.get("revisedProgram").cloned())
             .filter(|revised| {
-                revised["revision"].as_str()
-                    == checkpoint["programRevision"].as_str()
+                revised["revision"].as_str() == checkpoint["programRevision"].as_str()
             }) {
             Some(revised) => current_program = revised,
             None => {
@@ -1946,64 +2219,70 @@ pub(super) async fn run_program(
     // Execute the winning repair's independent *post-condition* against the
     // changed world before emitting a completed program status. A true preflight
     // only selected a candidate; it never verified that the mutation succeeded.
-    if checkpoint["programFailure"].is_null()
-        && checkpoint["status"].as_str()!=Some("paused") {
-        let mut verification_receipts=Vec::<Value>::new();
-        let mut read_cache=std::collections::HashMap::<String,(Value,bool,String)>::new();
-        let mut postflight_failure=None::<String>;
-        for post in current_program["repairPostflights"].as_array().into_iter().flatten() {
-            let tool=post["tool"].as_str().unwrap_or("");
-            let args=&post["inputs"];
-            let cache_key=format!("{tool}:{args}");
-            let (result,ok,call_id)=if let Some(cached)=read_cache.get(&cache_key){
+    if checkpoint["programFailure"].is_null() && checkpoint["status"].as_str() != Some("paused") {
+        let mut verification_receipts = Vec::<Value>::new();
+        let mut read_cache = std::collections::HashMap::<String, (Value, bool, String)>::new();
+        let mut postflight_failure = None::<String>;
+        for post in current_program["repairPostflights"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let tool = post["tool"].as_str().unwrap_or("");
+            let args = &post["inputs"];
+            let cache_key = format!("{tool}:{args}");
+            let (result, ok, call_id) = if let Some(cached) = read_cache.get(&cache_key) {
                 (*cached).clone()
             } else {
-                let observed=dispatch_observation(
-                    &ctx,tool,(*args).clone(),"program_repair_postflight",
-                    0,&mut budget_local,&mut op_seq_local,
-                ).await?;
-                let Some(entry)=observed else {
-                    postflight_failure=Some("postflight tool budget exhausted".into());
+                let observed = dispatch_observation(
+                    &ctx,
+                    tool,
+                    (*args).clone(),
+                    "program_repair_postflight",
+                    0,
+                    &mut budget_local,
+                    &mut op_seq_local,
+                )
+                .await?;
+                let Some(entry) = observed else {
+                    postflight_failure = Some("postflight tool budget exhausted".into());
                     break;
                 };
-                read_cache.insert(cache_key,entry.clone());
+                read_cache.insert(cache_key, entry.clone());
                 entry
             };
-            let verdict=crate::engine::adaptation::repair_tournament::postflight_verdict(
-                post,&result,ok,
-            );
+            let verdict =
+                crate::engine::adaptation::repair_tournament::postflight_verdict(post, &result, ok);
             verification_receipts.push(json!({
                 "postflightId":post["id"],"callId":call_id,
                 "tool":tool,"verdict":verdict,
             }));
-            if verdict!="true" {
-                postflight_failure=Some(format!(
+            if verdict != "true" {
+                postflight_failure = Some(format!(
                     "post-execution repair verification was {verdict} at {}",
                     post["id"],
                 ));
                 break;
             }
         }
-        if !verification_receipts.is_empty() || postflight_failure.is_some(){
-            checkpoint["repairPostflightReceipts"]=json!(verification_receipts);
+        if !verification_receipts.is_empty() || postflight_failure.is_some() {
+            checkpoint["repairPostflightReceipts"] = json!(verification_receipts);
         }
-        if let Some(reason)=postflight_failure {
+        if let Some(reason) = postflight_failure {
             // Never label a repaired program complete when independent
             // read-back evidence failed. Existing effects remain recorded;
             // automatic retries cannot replay those already completed.
-            checkpoint["status"]=json!("needs_review");
-            crate::engine::algorithms::mark_signal(
-                state, execution_id, "program.repair", false,
-            );
-            checkpoint["programFailure"]=json!({
+            checkpoint["status"] = json!("needs_review");
+            crate::engine::algorithms::mark_signal(state, execution_id, "program.repair", false);
+            checkpoint["programFailure"] = json!({
                 "nodeId":"postflight",
                 "reason":reason,
                 "receipts":checkpoint["repairPostflightReceipts"],
             });
-            checkpoint["resolvedInputs"]=resolved.clone();
-            save_program_checkpoint(state,execution_id,&checkpoint);
-            *budget=budget_local;
-            *op_seq=op_seq_local;
+            checkpoint["resolvedInputs"] = resolved.clone();
+            save_program_checkpoint(state, execution_id, &checkpoint);
+            *budget = budget_local;
+            *op_seq = op_seq_local;
             messages.push(json!({
                 "role":"system",
                 "content":format!(
@@ -2025,9 +2304,7 @@ pub(super) async fn run_program(
         return Ok(messages);
     }
     if !checkpoint["programFailure"].is_null() {
-        crate::engine::algorithms::mark_signal(
-            state, execution_id, "program.repair", false,
-        );
+        crate::engine::algorithms::mark_signal(state, execution_id, "program.repair", false);
         // The program could not be repaired. Do not pretend it completed:
         // preserve the failure and require review/model continuation.
         checkpoint["status"] = json!("needs_review");
@@ -2043,17 +2320,17 @@ pub(super) async fn run_program(
         return Ok(messages);
     }
     if current_program["repairTournament"].is_object() {
-        if current_program["repairTournament"]["decision"]["chosen"]=="legacy" {
+        if current_program["repairTournament"]["decision"]["chosen"] == "legacy" {
             // A legacy single proposal is preserved for compatibility but
             // has no independent read-back proof: never grade it a success.
             crate::engine::algorithms::mark_unrated(
-                state, execution_id, "program.repair",
+                state,
+                execution_id,
+                "program.repair",
                 "legacy program revision has no independent postflight",
             );
         } else {
-            crate::engine::algorithms::mark_signal(
-                state, execution_id, "program.repair", true,
-            );
+            crate::engine::algorithms::mark_signal(state, execution_id, "program.repair", true);
         }
     }
     checkpoint["nextIndex"] = json!(node_count);
@@ -2068,4 +2345,3 @@ pub(super) async fn run_program(
     }));
     Ok(messages)
 }
-

@@ -1,6 +1,10 @@
-use super::{sessions::*,settings::*};
-use axum::{extract::{Path,State},http::StatusCode,Json};
+use super::{sessions::*, settings::*};
 use crate::state::AppState;
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    Json,
+};
 use serde_json::json;
 #[cfg(test)]
 mod settings_tests {
@@ -19,6 +23,44 @@ mod settings_tests {
             crate::db::Store::open(&config.db_path()).unwrap(),
             crate::vault::Vault::open(&config.key_path()),
         )
+    }
+
+    #[tokio::test]
+    async fn system_prompt_override_survives_owner_instruction_save_and_previews_exact_runtime_text(
+    ) {
+        let state = state();
+        let saved = save_system_prompt_override(
+            State(state.clone()),
+            Json(json!({
+                "prompt":"EXACT_PROMPT_FOR_PRIVATE_CHAT"
+            })),
+        )
+        .await;
+        assert_eq!(saved.status(), StatusCode::OK);
+        save_assistant_settings(
+            State(state.clone()),
+            Json(json!({
+                "instructions":"owner preference","enabled":true
+            })),
+        )
+        .await;
+        assert_eq!(
+            state.store.get("assistant_settings", "global").unwrap()["systemPromptOverride"],
+            "EXACT_PROMPT_FOR_PRIVATE_CHAT"
+        );
+        let preview = crate::engine::chat::private_system_prompt_preview(
+            &state, None, None, "질문", false, true,
+        )
+        .unwrap();
+        assert_eq!(preview["systemPrompt"], "EXACT_PROMPT_FOR_PRIVATE_CHAT");
+        let reset =
+            save_system_prompt_override(State(state.clone()), Json(json!({"prompt":null}))).await;
+        assert_eq!(reset.status(), StatusCode::OK);
+        let restored = crate::engine::chat::private_system_prompt_preview(
+            &state, None, None, "질문", false, true,
+        )
+        .unwrap();
+        assert_ne!(restored["systemPrompt"], "EXACT_PROMPT_FOR_PRIVATE_CHAT");
     }
     #[tokio::test]
     async fn archive_preserves_transcript_and_creation_cannot_rebind_room() {
@@ -60,7 +102,9 @@ mod settings_tests {
         )
         .await;
         assert_eq!(created.status(), StatusCode::OK);
-        let body = axum::body::to_bytes(created.into_body(), 8192).await.unwrap();
+        let body = axum::body::to_bytes(created.into_body(), 8192)
+            .await
+            .unwrap();
         let created: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_ne!(created["id"], "bound");
         assert!(created["roomId"].is_null());
@@ -78,19 +122,26 @@ mod settings_tests {
             assistant_settings(State(state.clone())).await.0["instructions"],
             "주인 공통 지침"
         );
-        let bad=save_owner_profile(
-            State(state.clone()),Json(json!({"name":"주인","avatar":"javascript:alert(1)"}))
-        ).await;
-        assert_eq!(bad.status(),StatusCode::BAD_REQUEST);
-        let empty=save_owner_profile(
-            State(state.clone()),Json(json!({"name":"주인","avatar":""}))
-        ).await;
-        assert_eq!(empty.status(),StatusCode::OK);
-        let stored=owner_profile(State(state.clone())).await.0;
-        assert_eq!(stored["name"],"주인");
-        assert_eq!(stored["avatar"],"");
+        let bad = save_owner_profile(
+            State(state.clone()),
+            Json(json!({"name":"주인","avatar":"javascript:alert(1)"})),
+        )
+        .await;
+        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+        let empty = save_owner_profile(
+            State(state.clone()),
+            Json(json!({"name":"주인","avatar":""})),
+        )
+        .await;
+        assert_eq!(empty.status(), StatusCode::OK);
+        let stored = owner_profile(State(state.clone())).await.0;
+        assert_eq!(stored["name"], "주인");
+        assert_eq!(stored["avatar"], "");
         // A profile persists through the same Store used by other views.
-        assert_eq!(state.store.get("owner_profile","global").unwrap()["name"],"주인");
+        assert_eq!(
+            state.store.get("owner_profile", "global").unwrap()["name"],
+            "주인"
+        );
         assert!(!super::super::settings::valid_profile_avatar(
             "data:image/png;base64,SGVsbG8="
         ));

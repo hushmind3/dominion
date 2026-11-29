@@ -1,9 +1,9 @@
 //! Bounded SSE framing and optional text tool-call protocol for compatible local models.
-use serde_json::{json, Value};
 use crate::state::AppState;
+use serde_json::{json, Value};
 
-pub(super) async fn tool_manual(state:&AppState,native: &[Value], query: &str) -> String {
-    let mut manual=super::harness_prompts::effective(state,"compat.tool_header");
+pub(super) async fn tool_manual(state: &AppState, native: &[Value], query: &str) -> String {
+    let mut manual = super::harness_prompts::effective(state, "compat.tool_header");
     let lower = query.to_lowercase();
     let mut ranked = native.to_vec();
     ranked.sort_by_key(|definition| {
@@ -62,7 +62,11 @@ pub(super) async fn tool_manual(state:&AppState,native: &[Value], query: &str) -
             function.get("parameters").cloned().unwrap_or(json!({}))
         ));
     }
-    manual.push('\n');manual.push_str(&super::harness_prompts::effective(state,"compat.tool_example"));
+    manual.push('\n');
+    manual.push_str(&super::harness_prompts::effective(
+        state,
+        "compat.tool_example",
+    ));
     manual
 }
 
@@ -238,8 +242,9 @@ fn parse_tool_value(
         .or_else(|| value.get("input"))
         .or_else(|| function.get("arguments"));
     let arguments = match raw {
-        Some(Value::String(text)) => serde_json::from_str::<Value>(text)
-            .unwrap_or_else(|_| json!({ "value": text })),
+        Some(Value::String(text)) => {
+            serde_json::from_str::<Value>(text).unwrap_or_else(|_| json!({ "value": text }))
+        }
         Some(value) => value.clone(),
         None => {
             let mut map = serde_json::Map::new();
@@ -251,9 +256,7 @@ fn parse_tool_value(
             Value::Object(map)
         }
     };
-    arguments
-        .is_object()
-        .then(|| (name, arguments.to_string()))
+    arguments.is_object().then(|| (name, arguments.to_string()))
 }
 
 fn canonical_dsml_tool(name: &str, known: &std::collections::HashSet<String>) -> Option<String> {
@@ -315,8 +318,7 @@ fn parse_dsml_tool_calls(
         let mut arguments = serde_json::Map::new();
         let mut parameter_cursor = 0;
         while let Some(relative) = invoke[parameter_cursor..].find("parameter name=\"") {
-            let parameter_start =
-                parameter_cursor + relative + "parameter name=\"".len();
+            let parameter_start = parameter_cursor + relative + "parameter name=\"".len();
             let Some(parameter_end_relative) = invoke[parameter_start..].find('"') else {
                 break;
             };

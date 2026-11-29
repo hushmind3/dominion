@@ -322,6 +322,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "dominion"
+version = "0.3.0"
+dependencies = [
+ "async-stream",
+ "axum",
+ "base64 0.22.1",
+ "chacha20poly1305",
+ "chrono",
+ "dominion-agent-kernel",
+ "dominion-agent-loop",
+ "dominion-agent-sdk",
+ "dominion-context-policy",
+ "dominion-extension-manager",
+ "dominion-extensions",
+ "dominion-mcp-adapter",
+ "dominion-turn-core",
+ "futures-util",
+ "rand 0.8.8",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-tungstenite",
+ "tower-http 0.5.2",
+ "uuid",
+]
+
+[[package]]
 name = "dominion-agent-kernel"
 version = "0.1.0"
 dependencies = [
@@ -371,41 +401,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "dominion-extensions"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "dominion-mcp-adapter"
 version = "0.1.0"
 dependencies = [
  "dominion-agent-sdk",
  "serde_json",
  "tokio",
-]
-
-[[package]]
-name = "dominion-rust"
-version = "0.3.0"
-dependencies = [
- "async-stream",
- "axum",
- "base64 0.22.1",
- "chacha20poly1305",
- "chrono",
- "dominion-agent-kernel",
- "dominion-agent-loop",
- "dominion-agent-sdk",
- "dominion-context-policy",
- "dominion-extension-manager",
- "dominion-mcp-adapter",
- "dominion-turn-core",
- "futures-util",
- "rand 0.8.8",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tokio-tungstenite",
- "tower-http 0.5.2",
- "uuid",
 ]
 
 [[package]]
@@ -2174,4 +2182,3 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-

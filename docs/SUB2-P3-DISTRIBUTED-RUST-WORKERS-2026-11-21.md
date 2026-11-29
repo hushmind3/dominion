@@ -6,7 +6,7 @@ Branch: branch2 only. The existing Rust Harness, React/Tauri UI, SQLite event jo
 
 Coordinator (machine A): Axum/Tauri desktop stays localhost-only. A separate optional remote-only Rust listener exposes five authenticated endpoints. The leader's managed Task Team persists remote Worker identity and task receipts in SQLite.
 
-Worker (machine B/C): the same dominion-rust binary runs in outbound-only remote-worker mode. It polls an authenticated private/HTTPS coordinator, claims a durable task, and performs the work using its own native Rust Job and Harness. It never hosts an inbound HTTP listener or creates a second model loop.
+Worker (machine B/C): the same dominion binary runs in outbound-only remote-worker mode. It polls an authenticated private/HTTPS coordinator, claims a durable task, and performs the work using its own native Rust Job and Harness. It never hosts an inbound HTTP listener or creates a second model loop.
 
 Data flow:
 
@@ -32,7 +32,7 @@ Generate the same long random token for all trusted nodes. Never commit this sec
 
     export DOMINION_REMOTE_CLUSTER_TOKEN="$(openssl rand -hex 32)"
     export DOMINION_REMOTE_LISTEN="127.0.0.1:4941"
-    ./dominion-rust
+    ./dominion
 
 For another computer to reach this port, expose only the remote listener over a properly authenticated HTTPS reverse proxy or private encrypted network interface. The desktop UI and ordinary API must not be published. Bind to your actual private VPN IP instead of loopback when necessary. The cluster secret must be 32–512 bytes.
 
@@ -46,7 +46,7 @@ Configure local agent profiles, provider credentials and a separate native works
     export DOMINION_REMOTE_COORDINATOR_URL="https://your-private-controller.example"
     export DOMINION_REMOTE_CLUSTER_TOKEN="THE_SAME_RANDOM_SECRET"
     export DOMINION_REMOTE_WORKER_ID="worker-b"
-    ./dominion-rust remote-worker
+    ./dominion remote-worker
 
 To use encrypted private overlay HTTP instead of HTTPS, explicitly set DOMINION_REMOTE_ALLOW_PRIVATE_HTTP=1 on that Worker; do not use it on ordinary public networks. Changing DOMINION_REMOTE_WORKER_ID or its SQLite data directory changes the execution identity. Remote file-changing work is off by default; enabling it requires DOMINION_REMOTE_ALLOW_WRITES=1, and native local permissions/approvals still apply.
 

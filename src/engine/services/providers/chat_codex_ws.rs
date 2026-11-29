@@ -111,19 +111,28 @@ pub(super) fn plan_chain(chain: &[(String, String)], incoming: &[(String, String
 /// Diagnostic only: a changed context window must never be silently reused.
 /// Distinguish eviction of already-sent leading history from an edited prefix
 /// without claiming that every such eviction was caused by a particular policy.
-fn rebase_reason(chain:&[(String,String)],incoming:&[(String,String)]) -> &'static str {
-    if chain.is_empty() { return "new_chain"; }
-    if incoming.is_empty() { return "empty_input"; }
-    if chain.len()>=incoming.len() && chain.starts_with(incoming) {
+fn rebase_reason(chain: &[(String, String)], incoming: &[(String, String)]) -> &'static str {
+    if chain.is_empty() {
+        return "new_chain";
+    }
+    if incoming.is_empty() {
+        return "empty_input";
+    }
+    if chain.len() >= incoming.len() && chain.starts_with(incoming) {
         return "no_new_items";
     }
     // An earlier prefix was omitted while the retained chronological suffix
     // is still byte-identical. Reusing the remote prefix is NOT safe without a
     // distinct context-epoch policy; this is recorded for targeted optimization.
-    let overlap=(1..=chain.len().min(incoming.len())).rev().find(|size|
-        chain[chain.len()-*size..]==incoming[..*size]);
-    if overlap.is_some() { return "leading_window_evicted"; }
-    if chain.first()!=incoming.first() {return "prefix_changed"; }
+    let overlap = (1..=chain.len().min(incoming.len()))
+        .rev()
+        .find(|size| chain[chain.len() - *size..] == incoming[..*size]);
+    if overlap.is_some() {
+        return "leading_window_evicted";
+    }
+    if chain.first() != incoming.first() {
+        return "prefix_changed";
+    }
     "context_rewritten_or_reordered"
 }
 
@@ -216,9 +225,19 @@ pub(super) struct Outcome {
 fn request_contract(base: &Value) -> String {
     let mut contract = serde_json::Map::new();
     for key in [
-        "model", "instructions", "tools", "tool_choice", "parallel_tool_calls",
-        "reasoning", "text", "temperature", "top_p", "max_output_tokens",
-        "prompt_cache_key", "prompt_cache_retention", "service_tier",
+        "model",
+        "instructions",
+        "tools",
+        "tool_choice",
+        "parallel_tool_calls",
+        "reasoning",
+        "text",
+        "temperature",
+        "top_p",
+        "max_output_tokens",
+        "prompt_cache_key",
+        "prompt_cache_retention",
+        "service_tier",
     ] {
         if let Some(value) = base.get(key) {
             contract.insert(key.to_string(), value.clone());
@@ -347,11 +366,15 @@ pub(super) async fn stream(
         .map(item_signature)
         .collect::<Vec<(String, String)>>();
     let contract = request_contract(base);
-    let contract_changed = guard.request_contract.as_deref()
+    let contract_changed = guard
+        .request_contract
+        .as_deref()
         .is_some_and(|previous| previous != contract);
     // Tool schema, model and reasoning changes invalidate the inherited
     // server-side request contract even when the visible messages still match.
-    if contract_changed { guard.reset(); }
+    if contract_changed {
+        guard.reset();
+    }
     let plan = plan_chain(&guard.items, &incoming);
     let rebase = if contract_changed {
         "request_contract_changed"
@@ -546,9 +569,11 @@ async fn exchange(
     let result =
         receive_completion(state, socket, session_id, tx, start, &mut output_started).await;
     match result {
-        Err(WsError::Fallback(message) | WsError::HintRejected(message)) if output_started => Err(WsError::Fatal(format!(
+        Err(WsError::Fallback(message) | WsError::HintRejected(message)) if output_started => {
+            Err(WsError::Fatal(format!(
             "Codex 응답 도중 연결이 끊겼습니다. 부분 응답은 자동 재시도하지 않습니다: {message}"
-        ))),
+        )))
+        }
         other => other,
     }
 }
@@ -594,12 +619,9 @@ async fn receive_completion(
                 // Long model turns can leave the socket otherwise write-idle.
                 // Answer keepalive pings explicitly; a missing pong surfaces as
                 // a 1011 timeout and forces a full-chain resend.
-                socket
-                    .send(Message::Pong(payload))
-                    .await
-                    .map_err(|error| {
-                        WsError::Fallback(format!("Codex WebSocket pong 전송 실패: {error}"))
-                    })?;
+                socket.send(Message::Pong(payload)).await.map_err(|error| {
+                    WsError::Fallback(format!("Codex WebSocket pong 전송 실패: {error}"))
+                })?;
                 continue;
             }
             Message::Pong(_) => continue,
@@ -671,10 +693,14 @@ async fn receive_completion(
                 if let Some(usage) = piece["response"]["usage"].as_object() {
                     completion.cached_prompt_tokens =
                         super::provider::cached_prompt_tokens(&json!(usage));
-                    completion.prompt_tokens =
-                        usage.get("input_tokens").and_then(Value::as_u64).unwrap_or(0);
-                    completion.completion_tokens =
-                        usage.get("output_tokens").and_then(Value::as_u64).unwrap_or(0);
+                    completion.prompt_tokens = usage
+                        .get("input_tokens")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
+                    completion.completion_tokens = usage
+                        .get("output_tokens")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
                     completion.usage = usage
                         .get("total_tokens")
                         .and_then(Value::as_u64)
@@ -690,22 +716,34 @@ async fn receive_completion(
                 return Ok((completion, response_id, output_items, start));
             }
             "response.failed" | "response.incomplete" => {
-                if super::continuity::rejects_hint(reqwest::StatusCode::BAD_REQUEST,
-                    &piece["response"].to_string(), "prompt_cache_key") {
-                    return Err(WsError::HintRejected("Codex 캐시 힌트가 지원되지 않습니다.".into()));
+                if super::continuity::rejects_hint(
+                    reqwest::StatusCode::BAD_REQUEST,
+                    &piece["response"].to_string(),
+                    "prompt_cache_key",
+                ) {
+                    return Err(WsError::HintRejected(
+                        "Codex 캐시 힌트가 지원되지 않습니다.".into(),
+                    ));
                 }
                 return Err(WsError::Fatal(
                     super::provider::codex_terminal_error(&piece).unwrap(),
                 ));
             }
             "error" => {
-                if super::continuity::rejects_hint(reqwest::StatusCode::BAD_REQUEST,
-                    &piece.to_string(), "prompt_cache_key") {
-                    return Err(WsError::HintRejected("Codex 캐시 힌트가 지원되지 않습니다.".into()));
+                if super::continuity::rejects_hint(
+                    reqwest::StatusCode::BAD_REQUEST,
+                    &piece.to_string(),
+                    "prompt_cache_key",
+                ) {
+                    return Err(WsError::HintRejected(
+                        "Codex 캐시 힌트가 지원되지 않습니다.".into(),
+                    ));
                 }
                 let code = piece["error"]["code"].as_str().unwrap_or("");
                 let param = piece["error"]["param"].as_str().unwrap_or("");
-                let message = piece["error"]["message"].as_str().unwrap_or("알 수 없는 오류");
+                let message = piece["error"]["message"]
+                    .as_str()
+                    .unwrap_or("알 수 없는 오류");
                 if code == "previous_response_not_found" || param == "previous_response_id" {
                     return Err(WsError::Fallback(format!(
                         "Codex 이전 응답 없음: {message}"
@@ -763,23 +801,34 @@ mod tests {
 
     #[test]
     fn rebase_diagnostics_separate_window_eviction_from_modified_context() {
-        let previous=vec![
-            ("user".to_string(),"old".to_string()),
-            ("assistant".to_string(),"answer".to_string()),
-            ("user".to_string(),"current".to_string()),
+        let previous = vec![
+            ("user".to_string(), "old".to_string()),
+            ("assistant".to_string(), "answer".to_string()),
+            ("user".to_string(), "current".to_string()),
         ];
-        let shifted=vec![
-            ("assistant".to_string(),"answer".to_string()),
-            ("user".to_string(),"current".to_string()),
-            ("user".to_string(),"next".to_string()),
+        let shifted = vec![
+            ("assistant".to_string(), "answer".to_string()),
+            ("user".to_string(), "current".to_string()),
+            ("user".to_string(), "next".to_string()),
         ];
-        assert_eq!(plan_chain(&previous,&shifted),Plan::Full,
-            "an evicted prefix cannot be silently treated as a safe delta");
-        assert_eq!(rebase_reason(&previous,&shifted),"leading_window_evicted");
-        assert_eq!(rebase_reason(&previous,&[
-            ("user".into(),"owner changed".into()),("assistant".into(),"answer".into()),
-            ("user".into(),"current".into()),("user".into(),"next".into())
-        ]),"prefix_changed");
+        assert_eq!(
+            plan_chain(&previous, &shifted),
+            Plan::Full,
+            "an evicted prefix cannot be silently treated as a safe delta"
+        );
+        assert_eq!(rebase_reason(&previous, &shifted), "leading_window_evicted");
+        assert_eq!(
+            rebase_reason(
+                &previous,
+                &[
+                    ("user".into(), "owner changed".into()),
+                    ("assistant".into(), "answer".into()),
+                    ("user".into(), "current".into()),
+                    ("user".into(), "next".into())
+                ]
+            ),
+            "prefix_changed"
+        );
     }
 
     #[test]
@@ -815,7 +864,10 @@ mod tests {
         ]});
         let items = assistant_items(&response, "ignored");
         assert_eq!(items.len(), 1);
-        assert_eq!(item_signature(&items[0]), ("assistant".to_string(), "안녕".to_string()));
+        assert_eq!(
+            item_signature(&items[0]),
+            ("assistant".to_string(), "안녕".to_string())
+        );
     }
 
     #[test]
@@ -824,7 +876,10 @@ mod tests {
             websocket_url("https://chatgpt.com/backend-api/codex"),
             "wss://chatgpt.com/backend-api/codex/responses"
         );
-        assert_eq!(websocket_url("http://127.0.0.1:1/v1/"), "ws://127.0.0.1:1/v1/responses");
+        assert_eq!(
+            websocket_url("http://127.0.0.1:1/v1/"),
+            "ws://127.0.0.1:1/v1/responses"
+        );
     }
 
     #[test]
@@ -915,27 +970,54 @@ mod tests {
         let (provider, mut requests, server) = fixture(vec![
             json!({"type":"response.output_text.delta","delta":"answer"}),
             json!({"type":"response.completed","response":{"id":"response-one","output":[]}}),
-        ]).await;
+        ])
+        .await;
         let (tx, _) = tokio::sync::mpsc::unbounded_channel();
         let base = json!({"model":"fixture","instructions":"stable",
             "reasoning":{"effort":"low"},"tools":[{"name":"workspace_read"}]});
-        let first_input = vec![item("developer","identity"),item("user","one")];
-        stream(&state,&provider,"fixture","fixture","contract-change",
-            &base,first_input.clone(),"contract-change",&tx).await.unwrap();
+        let first_input = vec![item("developer", "identity"), item("user", "one")];
+        stream(
+            &state,
+            &provider,
+            "fixture",
+            "fixture",
+            "contract-change",
+            &base,
+            first_input.clone(),
+            "contract-change",
+            &tx,
+        )
+        .await
+        .unwrap();
         let first = requests.recv().await.unwrap();
         assert!(first.get("previous_response_id").is_none());
-        let mut next_base=base;
+        let mut next_base = base;
         next_base["reasoning"]["effort"] = json!("high");
-        let next_input = vec![item("developer","identity"),item("user","one"),
-            item("assistant","answer"),item("user","two")];
-        let second = stream(&state,&provider,"fixture","fixture","contract-change",
-            &next_base,next_input.clone(),"contract-change",&tx).await.unwrap();
+        let next_input = vec![
+            item("developer", "identity"),
+            item("user", "one"),
+            item("assistant", "answer"),
+            item("user", "two"),
+        ];
+        let second = stream(
+            &state,
+            &provider,
+            "fixture",
+            "fixture",
+            "contract-change",
+            &next_base,
+            next_input.clone(),
+            "contract-change",
+            &tx,
+        )
+        .await
+        .unwrap();
         let sent = requests.recv().await.unwrap();
         assert!(sent.get("previous_response_id").is_none());
-        assert_eq!(sent["input"],json!(next_input));
-        assert_eq!(second.transport["mode"],"full");
-        assert_eq!(second.transport["rebaseReason"],"request_contract_changed");
-        forget(&registry_key(&provider,"fixture","contract-change"));
+        assert_eq!(sent["input"], json!(next_input));
+        assert_eq!(second.transport["mode"], "full");
+        assert_eq!(second.transport["rebaseReason"], "request_contract_changed");
+        forget(&registry_key(&provider, "fixture", "contract-change"));
         server.abort();
         drop(state);
         std::fs::remove_dir_all(root).unwrap();
@@ -943,64 +1025,128 @@ mod tests {
 
     #[tokio::test]
     async fn unsupported_cache_hint_is_not_retried_as_a_broken_connection() {
-        let (state,root)=test_state();
+        let (state, root) = test_state();
         let (provider,mut requests,server)=fixture(vec![json!({"type":"error","error":{
             "code":"invalid_parameter","param":"prompt_cache_key","message":"prompt_cache_key is not supported"}})]).await;
-        let (tx,_)=tokio::sync::mpsc::unbounded_channel();
-        let result=stream(&state,&provider,"fixture","fixture","session",
-            &json!({"prompt_cache_key":"stable-key"}),vec![item("user","hello")],"session",&tx).await;
-        assert!(matches!(result,Err(WsError::HintRejected(_))));
-        assert_eq!(requests.recv().await.unwrap()["prompt_cache_key"],"stable-key");
-        assert!(requests.try_recv().is_err(),"do not open another socket to send the same rejected hint");
-        server.abort();drop(state); std::fs::remove_dir_all(root).unwrap();
+        let (tx, _) = tokio::sync::mpsc::unbounded_channel();
+        let result = stream(
+            &state,
+            &provider,
+            "fixture",
+            "fixture",
+            "session",
+            &json!({"prompt_cache_key":"stable-key"}),
+            vec![item("user", "hello")],
+            "session",
+            &tx,
+        )
+        .await;
+        assert!(matches!(result, Err(WsError::HintRejected(_))));
+        assert_eq!(
+            requests.recv().await.unwrap()["prompt_cache_key"],
+            "stable-key"
+        );
+        assert!(
+            requests.try_recv().is_err(),
+            "do not open another socket to send the same rejected hint"
+        );
+        server.abort();
+        drop(state);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[tokio::test]
-    async fn developer_persona_is_wire_sent_once_and_rebased_on_revision(){
-        let (state,root)=test_state();
-        let (provider,mut requests,server)=fixture(vec![
+    async fn developer_persona_is_wire_sent_once_and_rebased_on_revision() {
+        let (state, root) = test_state();
+        let (provider, mut requests, server) = fixture(vec![
             json!({"type":"response.output_text.delta","delta":"reply"}),
             json!({"type":"response.completed","response":{
                 "id":"resp-1","output":[]}}),
-        ]).await;
-        let (tx,_)=tokio::sync::mpsc::unbounded_channel();
-        let developer=item("developer","COMMON_PERSONA_STABLE");
-        let owner=item("user","request one");
-        let prefix=vec![developer.clone(),owner.clone()];
-        let base=json!({"instructions":"Continue following existing developer instructions."});
-        let first=stream(&state,&provider,"fixture","fixture","session",&base,
-            prefix.clone(),"session",&tx).await.unwrap();
-        let first_wire=requests.recv().await.unwrap();
-        assert_eq!(first_wire["input"],json!(prefix));
-        assert_eq!(first_wire["instructions"],base["instructions"]);
-        assert_eq!(first.transport["chainReusedItems"],0);
-        assert_eq!(first.transport["developerBootstrapSent"],true);
-        let second_input=vec![
-            developer.clone(),owner.clone(),item("assistant","reply"),
-            item("user","new task")
+        ])
+        .await;
+        let (tx, _) = tokio::sync::mpsc::unbounded_channel();
+        let developer = item("developer", "COMMON_PERSONA_STABLE");
+        let owner = item("user", "request one");
+        let prefix = vec![developer.clone(), owner.clone()];
+        let base = json!({"instructions":"Continue following existing developer instructions."});
+        let first = stream(
+            &state,
+            &provider,
+            "fixture",
+            "fixture",
+            "session",
+            &base,
+            prefix.clone(),
+            "session",
+            &tx,
+        )
+        .await
+        .unwrap();
+        let first_wire = requests.recv().await.unwrap();
+        assert_eq!(first_wire["input"], json!(prefix));
+        assert_eq!(first_wire["instructions"], base["instructions"]);
+        assert_eq!(first.transport["chainReusedItems"], 0);
+        assert_eq!(first.transport["developerBootstrapSent"], true);
+        let second_input = vec![
+            developer.clone(),
+            owner.clone(),
+            item("assistant", "reply"),
+            item("user", "new task"),
         ];
-        let second=stream(&state,&provider,"fixture","fixture","session",&base,
-            second_input,"session",&tx).await.unwrap();
-        let second_wire=requests.recv().await.unwrap();
-        assert_eq!(second_wire["input"],json!([item("user","new task")]),
-            "persona and old dialogue must not travel again");
-        assert_eq!(second_wire["previous_response_id"],"resp-1");
-        assert_eq!(second.transport["chainReusedItems"],3);
-        assert_eq!(second.transport["developerBootstrapSent"],false);
-        let revised=vec![
-            item("developer","COMMON_PERSONA_REVISED"),owner,
-            item("assistant","reply"),item("user","new task")
+        let second = stream(
+            &state,
+            &provider,
+            "fixture",
+            "fixture",
+            "session",
+            &base,
+            second_input,
+            "session",
+            &tx,
+        )
+        .await
+        .unwrap();
+        let second_wire = requests.recv().await.unwrap();
+        assert_eq!(
+            second_wire["input"],
+            json!([item("user", "new task")]),
+            "persona and old dialogue must not travel again"
+        );
+        assert_eq!(second_wire["previous_response_id"], "resp-1");
+        assert_eq!(second.transport["chainReusedItems"], 3);
+        assert_eq!(second.transport["developerBootstrapSent"], false);
+        let revised = vec![
+            item("developer", "COMMON_PERSONA_REVISED"),
+            owner,
+            item("assistant", "reply"),
+            item("user", "new task"),
         ];
-        let third=stream(&state,&provider,"fixture","fixture","session",&base,
-            revised.clone(),"session",&tx).await.unwrap();
-        let third_wire=requests.recv().await.unwrap();
-        assert_eq!(third_wire["input"],json!(revised),
-            "persona revision must send a full new prefix");
+        let third = stream(
+            &state,
+            &provider,
+            "fixture",
+            "fixture",
+            "session",
+            &base,
+            revised.clone(),
+            "session",
+            &tx,
+        )
+        .await
+        .unwrap();
+        let third_wire = requests.recv().await.unwrap();
+        assert_eq!(
+            third_wire["input"],
+            json!(revised),
+            "persona revision must send a full new prefix"
+        );
         assert!(third_wire.get("previous_response_id").is_none());
-        assert_eq!(third.transport["mode"],"full");
-        assert_eq!(third.transport["developerBootstrapSent"],true);
-        forget(&registry_key(&provider,"fixture","session"));
-        server.abort();drop(state);std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(third.transport["mode"], "full");
+        assert_eq!(third.transport["developerBootstrapSent"], true);
+        forget(&registry_key(&provider, "fixture", "session"));
+        server.abort();
+        drop(state);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[tokio::test]
@@ -1058,7 +1204,8 @@ mod tests {
         assert_eq!(outcome.transport["mode"], "full");
         forget(&key);
         server.abort();
-        drop(state); std::fs::remove_dir_all(root).unwrap();
+        drop(state);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[tokio::test]
@@ -1099,7 +1246,8 @@ mod tests {
             assert!(output.try_recv().is_err());
             forget(&registry_key(&provider, "fixture", "session"));
             server.abort();
-            drop(state); std::fs::remove_dir_all(root).unwrap();
+            drop(state);
+            std::fs::remove_dir_all(root).unwrap();
         }
     }
 
@@ -1132,6 +1280,7 @@ mod tests {
         assert!(matches!(result, Err(WsError::Fatal(_))));
         forget(&registry_key(&provider, "fixture", "session"));
         server.abort();
-        drop(state); std::fs::remove_dir_all(root).unwrap();
+        drop(state);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

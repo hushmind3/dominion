@@ -19,7 +19,7 @@ const groups=[{id:'all',name:'conn.group.all'},{id:'messaging',name:'conn.group.
 const badge=(s:string)=>{const keys:Record<string,LocaleKey>={connected:'conn.status.connected',outbound_ready:'conn.status.outbound_ready',sync_disabled:'conn.status.sync_disabled',webhook_ready:'conn.status.webhook_ready',starting:'conn.status.starting',reconnecting:'conn.status.reconnecting',error:'conn.status.error',disabled:'conn.status.disabled',not_started:'conn.status.not_started',stopped:'conn.status.stopped'};return keys[s]?t(keys[s]):s};
 const active=(s:string)=>s==='connected';
 
-export function ConnectionsPage(){
+export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:boolean}={}){
  const en=useLocale()==='en'
  const registry=useRemote<ChannelEntry[]>('/api/channels/catalog',[]);
  const channels=useRemote<Channel[]>('/api/channels',[]);
@@ -37,7 +37,7 @@ export function ConnectionsPage(){
  const [refreshing,setRefreshing]=useState(false);
  const channelIcons:Record<string,typeof MessageCircle>={discord:MessageCircle,telegram:Send,slack:Blocks,whatsapp:MessageCircle,signal:ShieldCheck,teams:UsersRound,matrix:Blocks,webhook:Link2};
  const installed=useMemo(()=>new Set(channels.value.map(x=>x.kind)),[channels.value]);
- const filtered=useMemo(()=>[...new Map(registry.value.filter(x=>(category==='all'||x.category===category)&&[x.name,x.id,x.description].join(' ').toLowerCase().includes(query.toLowerCase())).map(x=>[x.id.toLowerCase(),x])).values()].sort((a,b)=>Number(b.available)-Number(a.available)||a.name.localeCompare(b.name)),[registry.value,category,query]);
+ const filtered=useMemo(()=>[...new Map(registry.value.filter(x=>(!kind||x.id===kind)&&(category==='all'||x.category===category)&&[x.name,x.id,x.description].join(' ').toLowerCase().includes(query.toLowerCase())).map(x=>[x.id.toLowerCase(),x])).values()].sort((a,b)=>Number(b.available)-Number(a.available)||a.name.localeCompare(b.name)),[registry.value,category,query,kind]);
  const online=channels.value.filter(c=>active(c.status)).length;
  const outbound=channels.value.filter(c=>c.status==='outbound_ready').length;
  const ready=registry.value.filter(x=>x.available).length;
@@ -97,9 +97,9 @@ export function ConnectionsPage(){
  const pageHeader=<div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><h1 className="m-0 text-[19px] font-bold text-[#24211D]">{t('conn.title')}</h1><p className="mt-1 text-[12px] text-[#7C7469]">{t('conn.description')}</p></div>{section==='channels'&&<Button type="button" variant="secondary" disabled={refreshing} onClick={()=>void refreshChannels()}>{refreshing?<LoaderCircle size={15} className="animate-spin"/>:<Activity size={15}/>} {t('conn.refresh')}</Button>}</div>
  const sectionTabs=<nav className="connection-tabs" aria-label="연결 및 확장 기능">{tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare" aria-current={section===id?'page':undefined} onClick={()=>setSection(id)}><Icon size={15}/>{label}</Button>)}</nav>
  if(section!=='channels'&&section!=='accounts'&&section!=='quick-connect')return <div className="mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6">{pageHeader}{sectionTabs}{section==='capabilities'?<CapabilitiesPage navigate={page=>setSection(page==='extensions'?'market':'channels')}/>:<ExtensionsPage section={section} embedded/>}</div>
- return <div className="mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6">
-  {pageHeader}
-  {sectionTabs}
+ return <div className={embedded?'w-full min-w-0':'mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6'}>
+  {!embedded&&pageHeader}
+  {!embedded&&sectionTabs}
   {section==='quick-connect'&&<ConnectedAccounts/>}
   {section==='channels'&&<>
   <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">

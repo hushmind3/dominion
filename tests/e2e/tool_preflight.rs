@@ -594,7 +594,7 @@ fn room_conflict_resolution_prefers_evidence_backed_claim() {
 }
 
 #[test]
-fn clause_split_decomposition_is_persisted_with_independent_quality() {
+fn acceptance_dag_decomposition_is_persisted_with_frozen_evidence() {
     let _serial = serial();
     let (port, _) = scripted_provider(|_request| {
         vec![json!({"choices":[{"delta":{"content":"세 단계로 처리하겠습니다."},"finish_reason":"stop"}]})]
@@ -602,14 +602,14 @@ fn clause_split_decomposition_is_persisted_with_independent_quality() {
     let app = TestApp::new(port, "native");
     let algorithm = app.post(
         "/api/algorithms",
-        &json!({"kind":"task.decomposition","name":"clause-split","implementation":"clause-split","parameters":{}}),
+        &json!({"kind":"task.decomposition","name":"acceptance-lineage-dag-2026","implementation":"acceptance-lineage-dag-2026","parameters":{}}),
     );
     app.post(
         &format!("/api/algorithms/{}/activate", algorithm["id"].as_str().unwrap()),
         &json!({"force": true}),
     );
     let _ = app.chat(&json!({
-        "input":"설정 파일을 읽고 그리고 테스트를 실행한 뒤 결과를 보고해",
+        "input":"bench/output.txt 파일을 만들고 READY를 저장해",
         "autoLearning":false
     }));
     let executions = app.get("/api/executions");
@@ -618,16 +618,14 @@ fn clause_split_decomposition_is_persisted_with_independent_quality() {
         .unwrap()
         .iter()
         .find(|execution| {
-            execution["decomposition"]["kernel"].as_str() == Some("clause-split")
+            execution["decomposition"]["kernel"].as_str() == Some("acceptance-lineage-dag-2026")
         })
         .expect("decomposition execution");
     let subtasks = execution["subtasks"].as_array().unwrap();
-    assert_eq!(subtasks.len(), 3, "{execution}");
-    assert_eq!(execution["decomposition"]["quality"]["orderPreserved"], true);
-    assert!(
-        execution["decomposition"]["qualityScore"].as_f64().unwrap() >= 0.75,
-        "{execution}"
-    );
+    assert!(!subtasks.is_empty(), "{execution}");
+    assert_eq!(execution["decomposition"]["quality"]["measurement"], "frozen_obligation_lineage_not_model_score");
+    assert_eq!(execution["decomposition"]["quality"]["executableClaimsAuthorized"], false);
+    assert!(subtasks.iter().all(|step| step["proof"] == "not_yet_observed"), "{execution}");
 }
 
 #[test]

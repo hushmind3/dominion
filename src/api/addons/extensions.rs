@@ -138,6 +138,9 @@ pub async fn import_skill_repo(State(state): State<AppState>, Json(body): Json<V
 }
 
 pub async fn mcp_catalog(Query(query): Query<HashMap<String, String>>) -> Response {
+    const SUPER_MCP_PACKAGE: &str = "super-mcp-router";
+    let super_mcp = json!({"name":"Super MCP Router","description":"Mindstone Super MCP: aggregates configured MCP servers and loads tool schemas on demand.","packageName":SUPER_MCP_PACKAGE,"packageVersion":"2.9.4","publisher":"mindstone","official":true});
+    let requested=query.get("q").map(|q|q.to_lowercase().replace(['-','_']," ")).unwrap_or_default();let wants_super=requested.is_empty()||["super","mcp","router","mindstone"].iter().any(|word|requested.contains(word));
     let mut endpoint =
         match reqwest::Url::parse("https://registry.modelcontextprotocol.io/v0.1/servers") {
             Ok(url) => url,
@@ -167,16 +170,17 @@ pub async fn mcp_catalog(Query(query): Query<HashMap<String, String>>) -> Respon
     let response = match response {
         Ok(response) if response.status().is_success() => response,
         Ok(response) => {
+            if wants_super{return Json(json!([super_mcp])).into_response()}
             return error(
                 StatusCode::BAD_GATEWAY,
                 &format!("MCP registry HTTP {}", response.status()),
             )
         }
-        Err(message) => return error(StatusCode::BAD_GATEWAY, &message.to_string()),
+        Err(message) => {if wants_super{return Json(json!([super_mcp])).into_response()}else{return error(StatusCode::BAD_GATEWAY,&message.to_string())}},
     };
     let value: Value = match bounded_registry_json(response).await {
         Ok(value) => value,
-        Err(message) => return error(StatusCode::BAD_GATEWAY, &message.to_string()),
+        Err(message) => {if wants_super{return Json(json!([super_mcp])).into_response()}else{return error(StatusCode::BAD_GATEWAY,&message.to_string())}},
     };
     let mut seen = std::collections::HashSet::new();
     let items = value
@@ -196,6 +200,11 @@ pub async fn mcp_catalog(Query(query): Query<HashMap<String, String>>) -> Respon
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
+    let mut items=items;
+    if wants_super {
+        items.retain(|item|item["packageName"]!=SUPER_MCP_PACKAGE);
+        items.insert(0,super_mcp);
+    }
     Json(json!(items)).into_response()
 }
 

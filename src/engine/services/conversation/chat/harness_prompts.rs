@@ -1,13 +1,16 @@
-//! Sub2-specific, persisted model-facing harness instructions.
+//! Persisted model-facing instructions used by the DOMINION execution harness.
 //! Runtime permissions and execution admission remain enforced by Rust.
 use crate::state::AppState;
-use serde_json::{json,Value};
+use serde_json::{json, Value};
 
-#[derive(Clone,Copy)]
+#[derive(Clone, Copy)]
 pub(crate) struct PromptSpec {
-    pub id:&'static str,pub category:&'static str,pub title:&'static str,
-    pub location:&'static str,pub default:&'static str,
-    pub required:&'static [&'static str],
+    pub id: &'static str,
+    pub category: &'static str,
+    pub title: &'static str,
+    pub location: &'static str,
+    pub default: &'static str,
+    pub required: &'static [&'static str],
 }
 pub(crate) const SPECS:&[PromptSpec]=&[
     PromptSpec{id:"identity.chat",category:"대화",title:"일반 대화 정체성",location:"chat_context.rs",default:"DOMINION 대화형 AI입니다. 사용자의 질문에 자연스럽게 답하십시오. 이번 대화에는 도구나 외부 실행 권한이 없습니다.",required:&[]} ,
@@ -43,46 +46,61 @@ pub(crate) const SPECS:&[PromptSpec]=&[
     PromptSpec{id:"decision.learning",category:"학습",title:"기억 추출 모델",location:"learning.rs",default:"너는 증거 기반 학습기다. 아래 messages에서 사용자가 명시한 선호·사실·결정을 추출한다. assistant 발언은 근거로 쓰지 않는다. 각 기억은 반드시 해당 user 메시지의 id와, 그 메시지 내용에서 띄어쓰기까지 그대로 복사한 evidenceQuote를 포함한다. 인용이 정확하지 않으면 저장하지 않는다. JSON 하나만 출력한다. 예시 형식: {\"memories\":[{\"text\":\"사용자는 앞으로 답변을 한국어로만 받길 원한다\",\"type\":\"preference\",\"importance\":0.8,\"key\":\"answer-language\",\"sourceMessageIds\":[\"u1\"],\"evidenceQuote\":\"앞으로 답변은 항상 한국어로만 해\"}],\"skill\":null,\"strategies\":[],\"toolPolicies\":[],\"harnessProposal\":null}. 위 예시는 형식 설명이다. 실제 messages의 id와 원문을 사용하라. 추출할 것이 없으면 memories를 빈 배열로 둔다.",required:&[]},
     PromptSpec{id:"decision.adaptation_planner",category:"판단",title:"실패 원인·대안 추론",location:"adaptation_loop.rs / runtime_program.rs",default:"You are the DOMINION adaptation planner. Given one failed action, propose DISTINCT causal hypotheses and DIFFERENT interventions. Output JSON only: {\"hypotheses\":[{\"id\":\"h1\",\"claim\":\"...\",\"evidenceIds\":[\"before\"],\"preconditions\":[],\"predictions\":[{\"observationTarget\":\"before\",\"observationPhase\":\"before_intervention\",\"predicate\":{\"type\":\"equals\",\"from\":\"before\",\"path\":\"/pathState/path/exists\",\"value\":false},\"expectedValue\":false}]}],\"interventions\":[{\"id\":\"i1\",\"evidenceIds\":[\"current-failure\"],\"hypothesisIds\":[\"h1\"],\"preconditions\":[],\"tool\":\"workspace_write\",\"inputs\":{...},\"expectedChecks\":[\"file_exists\"],\"expectedProgress\":0.7,\"uncertainty\":0.2,\"estimatedCost\":0.2}]}. Predictions about why the failure happened must use observationPhase=before_intervention and target the before observation; predictions about the result of an intervention use after_intervention. Missing fields are Unknown, never false. Each intervention must change the tool, arguments, or approach.\nOptional probes (0..6) MAY be added alongside interventions when multiple causal hypotheses predict different observable tool results. Example: \"probes\":[{\"id\":\"probe-1\",\"tool\":\"workspace_read\",\"inputs\":{\"path\":\"config.txt\"},\"estimatedCost\":0.1,\"predictions\":[{\"hypothesisId\":\"h1\",\"predicate\":{\"type\":\"equals\",\"from\":\"result\",\"path\":\"/content\",\"value\":\"feature=true\"}},{\"hypothesisId\":\"h2\",\"predicate\":{\"type\":\"equals\",\"from\":\"result\",\"path\":\"/content\",\"value\":\"feature=false\"}}]}]. Each hypothesis's prediction for a probe must target the SAME actual JSON output field and have a different expected value. Prefer workspace_read_range/code_search/workspace_list for small, discriminating tests. Never propose shell, writes, browser, MCP, or side-effecting tools as probes. Do not invent the tool result; Rust will execute at most 2 read-only probes through the existing policy, judge predicates against actual tool JSON, discard contradicted hypotheses, and only then select an intervention. If you cannot specify meaningful contrasting predictions, omit probes.\nFor every state-changing intervention, cite evidenceIds from the provided real execution provenance (current-failure or a receipt ID with a dependency path to the failure). Never cite mere temporal neighbors.",required:&[]},
 ];
-pub(crate) fn spec(id:&str)->Option<&'static PromptSpec>{
-    SPECS.iter().find(|s|s.id==id)
+pub(crate) fn spec(id: &str) -> Option<&'static PromptSpec> {
+    SPECS.iter().find(|s| s.id == id)
 }
-fn stored(state:&AppState,id:&str)->Option<Value>{
+fn stored(state: &AppState, id: &str) -> Option<Value> {
     spec(id)?;
-    state.store.get("harness_prompt_override",id)
+    state.store.get("harness_prompt_override", id)
 }
 // Superseded built-in slots are not sent or listed by default. Existing
 // user edits retain their own IDs and continue to be applied on their old route.
-pub(crate) fn legacy_slot(id:&str)->bool{
-    matches!(id,"identity.chat"|"identity.web"|"chat.lightweight_alt"|
-        "chat.general"|"chat.lightweight_ko"|"agent.general")
+pub(crate) fn legacy_slot(id: &str) -> bool {
+    matches!(
+        id,
+        "identity.chat"
+            | "identity.web"
+            | "chat.lightweight_alt"
+            | "chat.general"
+            | "chat.lightweight_ko"
+            | "agent.general"
+    )
 }
-pub(crate) fn customized_text(state:&AppState,id:&str)->Option<String>{
-    stored(state,id).and_then(|v|v["text"].as_str().map(str::to_string))
+pub(crate) fn customized_text(state: &AppState, id: &str) -> Option<String> {
+    stored(state, id).and_then(|v| v["text"].as_str().map(str::to_string))
 }
-pub(crate) fn revision(state:&AppState,id:&str)->String{
-    stored(state,id).and_then(|v|v["revision"].as_str().map(str::to_string))
-        .unwrap_or_else(||"builtin".to_string())
+pub(crate) fn revision(state: &AppState, id: &str) -> String {
+    stored(state, id)
+        .and_then(|v| v["revision"].as_str().map(str::to_string))
+        .unwrap_or_else(|| "builtin".to_string())
 }
-pub(crate) fn effective(state:&AppState,id:&str)->String{
-    let default=spec(id).map(|s|s.default).unwrap_or("");
-    stored(state,id).and_then(|v|v["text"].as_str().map(str::to_string))
-        .unwrap_or_else(||default.to_string())
+pub(crate) fn effective(state: &AppState, id: &str) -> String {
+    let default = spec(id).map(|s| s.default).unwrap_or("");
+    stored(state, id)
+        .and_then(|v| v["text"].as_str().map(str::to_string))
+        .unwrap_or_else(|| default.to_string())
 }
-pub(crate) fn render(state:&AppState,id:&str,vars:&[(&str,&str)])->String{
-    let mut result=effective(state,id);
-    for (key,value) in vars {result=result.replace(&format!("{{{key}}}"),value);}
+pub(crate) fn render(state: &AppState, id: &str, vars: &[(&str, &str)]) -> String {
+    let mut result = effective(state, id);
+    for (key, value) in vars {
+        result = result.replace(&format!("{{{key}}}"), value);
+    }
     result
 }
-pub(crate) fn validate(spec:&PromptSpec,text:&str)->Result<(),String>{
-    if text.chars().count()>12_000 {return Err("하네스 지침은 항목당 12,000자 이하여야 합니다.".into());}
+pub(crate) fn validate(spec: &PromptSpec, text: &str) -> Result<(), String> {
+    if text.chars().count() > 12_000 {
+        return Err("하네스 지침은 항목당 12,000자 이하여야 합니다.".into());
+    }
     for key in spec.required {
         if !text.contains(&format!("{{{key}}}")) {
-            return Err(format!("실제 실행 데이터를 넣을 {{{key}}} 자리표시자가 필요합니다."));
+            return Err(format!(
+                "실제 실행 데이터를 넣을 {{{key}}} 자리표시자가 필요합니다."
+            ));
         }
     }
     Ok(())
 }
-pub(crate) fn catalog(state:&AppState)->Value{
+pub(crate) fn catalog(state: &AppState) -> Value {
     json!({"items":SPECS.iter().filter(|item|!legacy_slot(item.id)||stored(state,item.id).is_some()).map(|item|{
         let row=stored(state,item.id);
         json!({"id":item.id,"title":item.title,"category":item.category,"location":item.location,
@@ -92,61 +110,97 @@ pub(crate) fn catalog(state:&AppState)->Value{
             "revision":row.as_ref().and_then(|v|v["revision"].as_str()).unwrap_or("builtin"),
             "required":item.required,
             "updatedAt":row.as_ref().and_then(|v|v.get("updatedAt")).cloned().unwrap_or(Value::Null)})
-    }).collect::<Vec<_>>(),"scope":"sub2-harness","runtimeGuardsEditable":false})
+    }).collect::<Vec<_>>(),"scope":"execution-harness","runtimeGuardsEditable":false})
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn registry_has_unique_valid_templates(){
-        let mut seen=std::collections::HashSet::new();
-        for item in SPECS {assert!(seen.insert(item.id));validate(item,item.default).unwrap();}
+    fn registry_has_unique_valid_templates() {
+        let mut seen = std::collections::HashSet::new();
+        for item in SPECS {
+            assert!(seen.insert(item.id));
+            validate(item, item.default).unwrap();
+        }
     }
     #[test]
-    fn required_evidence_slots_cannot_be_silently_removed(){
-        assert!(validate(spec("agent.plan").unwrap(),"No plan evidence").is_err());
-        assert!(validate(spec("agent.plan").unwrap(),"New strategy: {plan}").is_ok());
+    fn required_evidence_slots_cannot_be_silently_removed() {
+        assert!(validate(spec("agent.plan").unwrap(), "No plan evidence").is_err());
+        assert!(validate(spec("agent.plan").unwrap(), "New strategy: {plan}").is_ok());
     }
 
     #[test]
-    fn edited_lightweight_prompt_reaches_real_chat_context_without_rebuilding_binary(){
-        let dir=std::env::temp_dir().join(format!("dominion-prompt-test-{}",uuid::Uuid::new_v4()));
+    fn edited_lightweight_prompt_reaches_real_chat_context_without_rebuilding_binary() {
+        let dir =
+            std::env::temp_dir().join(format!("dominion-prompt-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let config=crate::config::Config{port:0,data_dir:dir.clone(),
-            web_dir:dir.join("web"),workspace:dir.clone()};
-        let state=AppState::new(config.clone(),
+        let config = crate::config::Config {
+            port: 0,
+            data_dir: dir.clone(),
+            web_dir: dir.join("web"),
+            workspace: dir.clone(),
+        };
+        let state = AppState::new(
+            config.clone(),
             crate::db::Store::open(&config.db_path()).unwrap(),
-            crate::vault::Vault::open(&config.key_path()));
+            crate::vault::Vault::open(&config.key_path()),
+        );
         let request=crate::engine::chat::TurnRequest::from_value(&json!({
             "input":"야","conversationMode":"chat","toolsEnabled":false,"toolsExecutionEnabled":false
         })).unwrap();
-        let before=crate::engine::chat::context::lightweight_chat_prompt(&state,&request);
+        let before = crate::engine::chat::context::lightweight_chat_prompt(&state, &request);
         assert!(before.prompt.contains("자연스럽고 정확하게 답하십시오."));
-        state.store.put("harness_prompt_override",&json!({
-            "id":"chat.lightweight","text":"서브2에서 수정한 짧은 대화 지침.",
-            "revision":"one"
-        })).unwrap();
-        let after=crate::engine::chat::context::lightweight_chat_prompt(&state,&request);
-        assert!(after.prompt.starts_with("서브2에서 수정한 짧은 대화 지침."));
+        state
+            .store
+            .put(
+                "harness_prompt_override",
+                &json!({
+                    "id":"chat.lightweight","text":"수정한 짧은 대화 지침.",
+                    "revision":"one"
+                }),
+            )
+            .unwrap();
+        let after = crate::engine::chat::context::lightweight_chat_prompt(&state, &request);
+        assert!(after.prompt.starts_with("수정한 짧은 대화 지침."));
         assert!(!after.prompt.contains("자연스럽고 정확하게 답하십시오."));
-        assert_eq!(revision(&state,"chat.lightweight"),"one");
-        state.store.remove("harness_prompt_override","chat.lightweight");
-        assert_eq!(effective(&state,"chat.lightweight"),spec("chat.lightweight").unwrap().default);
-        let _=std::fs::remove_dir_all(dir);
+        assert_eq!(revision(&state, "chat.lightweight"), "one");
+        state
+            .store
+            .remove("harness_prompt_override", "chat.lightweight");
+        assert_eq!(
+            effective(&state, "chat.lightweight"),
+            spec("chat.lightweight").unwrap().default
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
-    fn dynamic_plan_prompt_uses_edited_template_and_preserves_evidence(){
-        let dir=std::env::temp_dir().join(format!("dominion-prompt-render-{}",uuid::Uuid::new_v4()));
+    fn dynamic_plan_prompt_uses_edited_template_and_preserves_evidence() {
+        let dir =
+            std::env::temp_dir().join(format!("dominion-prompt-render-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let config=crate::config::Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
-        let state=AppState::new(config.clone(),crate::db::Store::open(&config.db_path()).unwrap(),
-            crate::vault::Vault::open(&config.key_path()));
-        state.store.put("harness_prompt_override",&json!({
-            "id":"agent.plan","text":"계획 실행은 실제로 검증: {plan}","revision":"updated"
-        })).unwrap();
-        let rendered=render(&state,"agent.plan",&[("plan","검사 → 적용 → 재검증")]);
-        assert_eq!(rendered,"계획 실행은 실제로 검증: 검사 → 적용 → 재검증");
-        let _=std::fs::remove_dir_all(dir);
+        let config = crate::config::Config {
+            port: 0,
+            data_dir: dir.clone(),
+            web_dir: dir.join("web"),
+            workspace: dir.clone(),
+        };
+        let state = AppState::new(
+            config.clone(),
+            crate::db::Store::open(&config.db_path()).unwrap(),
+            crate::vault::Vault::open(&config.key_path()),
+        );
+        state
+            .store
+            .put(
+                "harness_prompt_override",
+                &json!({
+                    "id":"agent.plan","text":"계획 실행은 실제로 검증: {plan}","revision":"updated"
+                }),
+            )
+            .unwrap();
+        let rendered = render(&state, "agent.plan", &[("plan", "검사 → 적용 → 재검증")]);
+        assert_eq!(rendered, "계획 실행은 실제로 검증: 검사 → 적용 → 재검증");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

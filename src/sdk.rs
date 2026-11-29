@@ -265,7 +265,7 @@ impl Dominion {
     pub fn subscribe(&self)->broadcast::Receiver<Value>{self.state.bus.subscribe()}
     pub fn cancel_session(&self,id:&str){self.state.cancel_session(id)}
     pub fn preview_decomposition(&self,instruction:&str)->Value{
-        engine::decompose::decompose(instruction,&json!({"implementation":"numbered-first"}))
+        engine::decompose::decompose(instruction,&json!({"implementation":"acceptance-lineage-dag-2026"}))
     }
     pub fn acceptance_checks(&self,instruction:&str)->Value{
         engine::verification::prepare_acceptance_checks(&self.state,instruction)
@@ -316,7 +316,7 @@ impl Dominion {
 mod tests {
     use super::*;
     fn sdk()->(Dominion,PathBuf){
-        let dir=std::env::temp_dir().join(format!("dominion-rust-sdk-{}",uuid::Uuid::new_v4()));
+        let dir=std::env::temp_dir().join(format!("dominion-sdk-{}",uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let sdk=Dominion::open(EngineOptions::new(&dir,dir.join("data"))).unwrap();
         (sdk,dir)
@@ -441,7 +441,10 @@ mod tests {
         let (sdk,dir)=sdk();
         let mut receiver=sdk.subscribe();
         let preview=sdk.preview_decomposition("1. Inspect source\n2. Edit Rust\n3. Run tests");
-        assert_eq!(preview["subtasks"].as_array().unwrap().len(),3);
+        assert_eq!(preview["kernel"],"acceptance-lineage-dag-2026");
+        assert_eq!(preview["subtasks"].as_array().unwrap().len(),1,
+            "without frozen verification checks, the owner request stays one unverified obligation");
+        assert_eq!(preview["subtasks"][0]["status"],"unverified_owner_request");
         let job=sdk.submit(Prompt::new("Review the code")).unwrap();
         let event=receiver.recv().await.unwrap();
         assert_eq!(event["record"]["id"],job["id"]);

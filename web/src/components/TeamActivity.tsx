@@ -200,22 +200,22 @@ export function TeamActivity(){
  const coordinatorSetup=(platform==='powershell'?[
   '$env:DOMINION_REMOTE_CLUSTER_TOKEN = "PASTE_A_32_PLUS_CHAR_RANDOM_SECRET"',
   '$env:DOMINION_REMOTE_LISTEN = "127.0.0.1:4941"',
-  '.\\dominion-rust.exe'
+  '.\\dominion.exe'
  ]:[
   'export DOMINION_REMOTE_CLUSTER_TOKEN="$(openssl rand -hex 32)"',
   'export DOMINION_REMOTE_LISTEN="127.0.0.1:4941"',
-  './dominion-rust'
+  './dominion'
  ]).join('\n')
  const workerSetup=(platform==='powershell'?[
   '$env:DOMINION_REMOTE_CLUSTER_TOKEN = "SAME_SECRET_AS_COORDINATOR"',
   '$env:DOMINION_REMOTE_COORDINATOR_URL = "https://your-private-controller.example"',
   '$env:DOMINION_REMOTE_WORKER_ID = "worker-b"',
-  '.\\dominion-rust.exe remote-worker'
+  '.\\dominion.exe remote-worker'
  ]:[
   'export DOMINION_REMOTE_CLUSTER_TOKEN="SAME_SECRET_AS_COORDINATOR"',
   'export DOMINION_REMOTE_COORDINATOR_URL="https://your-private-controller.example"',
   'export DOMINION_REMOTE_WORKER_ID="worker-b"',
-  './dominion-rust remote-worker'
+  './dominion remote-worker'
  ]).join('\n')
  return <section className="mt-10" aria-label={en?'Agent teams':'에이전트 작업 팀'}>
   <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

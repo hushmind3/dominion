@@ -2,12 +2,13 @@ import {ConversationSettings} from '../components/ConversationSettings'
 import {ExecutionPermissions} from '../components/ExecutionPermissions'
 import {TeamRunStrip} from '../components/TeamActivity'
 import {ConversationSidebarHeader} from '../components/chat/ConversationSidebarHeader'
+import {ChatHistory} from '../components/chat/ChatHistory'
 import {ConversationMessage} from '../components/chat/ConversationMessage'
 import {ConversationInput,DraftAttachments,ConversationUsage} from '../components/chat/ConversationParts'
 import {useConversationCatalog} from '../components/chat/ConversationCatalog'
 import {Button,TextInput,TextArea,SelectInput} from '../components/Primitives'
 import {FormEvent,useEffect,useMemo,useRef,useState,type ClipboardEvent,type DragEvent,type KeyboardEvent} from 'react'
-import {ArrowRight,ArrowUp,BrainCircuit,Check,ChevronRight,CircleHelp,Clock3,Code2,Command,Compass,Copy,CornerDownLeft,Menu,Settings,List,LoaderCircle,MessageCircle,Hash,PanelLeftClose,MoreHorizontal,Globe2,Paperclip,Plus,Search,ShieldAlert,ShieldCheck,Sparkles,Square,TerminalSquare,Trash2,X} from 'lucide-react'
+import {ArrowRight,ArrowUp,BrainCircuit,Check,ChevronRight,CircleHelp,Clock3,Code2,Command,Compass,Copy,CornerDownLeft,Menu,Settings,List,LoaderCircle,MessageCircle,Hash,PanelLeftClose,MoreHorizontal,Globe2,Paperclip,Plus,ShieldAlert,ShieldCheck,Sparkles,Square,TerminalSquare,X} from 'lucide-react'
 import {Agent,Approval,ChatMessage,ChatSession,Provider,get,post,del,resolveApproval,streamChat,koreanReasoningEnabled} from '../api'
 import {Action,Empty,Notice,StateTag,refresh,useRemote} from '../components/UI'
 import {SlashMenu,slashCandidates,slashCommandLabel,slashCommands,type SlashChoice} from '../components/SlashMenu'
@@ -192,10 +193,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   event.preventDefault()
   addFiles(event.clipboardData.files)
  }
- const [sessionFilter,setSessionFilter]=useState('')
  const [deletingSessionId,setDeletingSessionId]=useState('')
- const filteredSessions=sessions.value.filter(session=>!session.roomId
-  && session.title.toLocaleLowerCase('ko').includes(sessionFilter.trim().toLocaleLowerCase('ko')))
  const [turnSession,setTurnSession]=useState<string>();
  const [savedMessageId,setSavedMessageId]=useState<string>();
  const [approvalBusy,setApprovalBusy]=useState(false);
@@ -463,9 +461,22 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     const found=await get<{name:string}[]>('/api/tools');
     setCommandInfo(t('chat.cmd.tools',{count:found.filter(x=>x.name).length,list:found.filter(x=>x.name).map(x=>x.name).join(' · ')}));return;
    }
-   if(['mcp','skills','memory','agents','settings'].includes(name)){
-    const route=name==='mcp'||name==='skills'?'extensions':name;
-    window.location.hash='#/'+route;return;
+   if(name==='mcp'){
+    if(!arg){window.location.hash='#/extensions';return}
+    if(arg==='list'){
+     const servers=await get<{name?:string;transport?:string;enabled?:boolean}[]>('/api/mcp');
+     setCommandInfo(servers.length?servers.map(server=>'• '+(server.name||'MCP')+' · '+(server.enabled===false?'비활성':'활성')+' · '+(server.transport||'stdio')).join('\n'):'등록된 MCP 서버가 없습니다.');
+     return;
+    }
+    const query=arg.replace(/^search\s+/i,'').trim();
+    if(!query||query===arg){setCommandInfo('사용법: /mcp search 검색어 · /mcp list · /mcp');return}
+    const page=await get<{items?:{name?:string;displayName?:string;summary?:string}[]}>('/api/plugins/catalog?view=search&sort=recommended&q='+encodeURIComponent(query));
+    const items=page.items||[];
+    setCommandInfo(items.length?items.slice(0,10).map(item=>'• '+(item.displayName||item.name||'Plugin')+(item.summary?' — '+item.summary:'')).join('\n'):'검색 결과가 없습니다.');
+    return;
+   }
+   if(['skills','memory','agents','settings'].includes(name)){
+    window.location.hash='#/'+(name==='skills'?'extensions':name);return;
    }
    if(!current)throw Error(t('chat.cmd.noSession'));
    if(name==='name'){
@@ -635,11 +646,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   {showHistory&&<Button type="button" aria-label={t('chat.listCollapse')} className="absolute inset-y-0 right-0 left-[232px] z-20 !h-auto !w-auto cursor-default !rounded-none !border-0 !bg-slate-900/30 md:hidden" onClick={()=>setShowHistory(false)}/>}
   <aside id="conversation-sidebar" aria-label={t('chat.recent')} className={'flex min-h-0 flex-col overflow-hidden border-r border-[#E7E0D5] bg-[#FAF7F1] '+(showHistory?'max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:w-[232px] max-md:shadow-2xl':'hidden')}>
    <ConversationSidebarHeader mode="chat" sidebarId="conversation-sidebar" onClose={()=>setShowHistory(false)} onNew={resetLocal} onSwitchMode={switchMode}/>
-   <div className="chat-session-search"><Search size={14}/><input type="search" aria-label="대화 목록 검색" placeholder="대화 검색" value={sessionFilter} onChange={e=>setSessionFilter(e.target.value)}/>{sessionFilter&&<button type="button" aria-label="검색 지우기" onClick={()=>setSessionFilter('')}><X size={13}/></button>}</div>
-   <div className="min-h-0 flex-1 overflow-y-auto px-2">{filteredSessions.map(s=><div key={s.id} className={'group flex min-w-0 items-center rounded-xl '+(current===s.id?'bg-[#F7E8E1]':'hover:bg-[#F7E8E1]')}>
-     <Button variant="bare" onClick={()=>pickSession(s)} title={s.title} className={'!min-w-0 flex-1 !justify-start gap-3 !rounded-xl !px-3 !py-2.5 text-left text-xs '+(current===s.id?'font-bold text-[#A94E30]':'text-[#7C7469]')}><MessageCircle size={15} className="shrink-0"/><span className="min-w-0 truncate">{s.title}</span></Button>
-     <Button type="button" size="icon" variant="ghost" disabled={Boolean(deletingSessionId)||Boolean(stream.current&&activeTurnSession.current===s.id)} title={t('chat.deleteSession')} aria-label={s.title+' '+t('chat.deleteSession')} className="!mr-1 !size-7 shrink-0 !rounded-lg text-[#8A8176] hover:!bg-rose-50 hover:!text-rose-700" onClick={()=>void removePrivateSession(s)}><Trash2 size={13}/></Button>
-    </div>)}{sessions.loading&&!filteredSessions.length?<div className="p-5 text-center text-xs leading-5 text-[#9C9388]">{t('chat.sessionsLoading')}</div>:sessions.error&&!filteredSessions.length?<div role="status" className="p-5 text-center text-xs leading-5 text-[#9C9388]">{t('chat.sessionsUnavailable')}</div>:!filteredSessions.length&&<div className="p-5 text-center text-xs leading-5 text-[#9C9388]">{sessionFilter.trim()?'일치하는 대화가 없습니다.':t('chat.first')}</div>}</div>
+   <ChatHistory sessions={sessions.value} current={current} loading={sessions.loading} error={sessions.error} deletingSessionId={deletingSessionId}
+    isSessionBusy={id=>Boolean(stream.current&&activeTurnSession.current===id)} onSelect={pickSession} onDelete={session=>void removePrivateSession(session)}/>
    <div className="shrink-0 border-t border-[#E7E0D5] p-2"><Button variant="ghost" onClick={openSettings} className="w-full !justify-start gap-2 !text-xs" aria-label={t('nav.settings')}><Settings size={17}/>{t('nav.settings')}</Button></div>
   </aside>
   {!showHistory&&<ConversationRail sidebarId="conversation-sidebar" onExpand={()=>setShowHistory(true)}

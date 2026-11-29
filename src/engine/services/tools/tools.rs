@@ -528,7 +528,7 @@ pub async fn execute(
                 ctx.agent_id,
             );
             Ok(json!({
-                "results": crate::engine::memory::retrieve(ctx.store, &scope, &query, 10)
+                "results": crate::engine::memory::retrieve_semantic(ctx.store, &scope, &query, 10).await
             }))
         }
         "prompt_source_read" => {

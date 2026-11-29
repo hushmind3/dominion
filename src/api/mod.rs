@@ -26,6 +26,11 @@ pub mod browser;
 #[path = "addons/extensions.rs"]
 pub mod extensions;
 mod extension_packages;
+pub mod extension_registry;
+pub mod extension_process;
+pub mod extension_requests;
+pub mod plugin_catalog;
+pub mod plugin_host;
 pub mod approvals;
 #[path = "services/conversation/sessions.rs"]
 pub mod sessions;

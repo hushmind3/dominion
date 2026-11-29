@@ -25,9 +25,9 @@ test('one Rust Harness owns provider/tool admission, independent strategies only
   assert.match(runtime,/harness\.prepare_response/);
   assert.match(runtime,/harness\.admit_prepared/);
   assert.doesNotMatch(source('crates/dominion-turn-core/Cargo.toml'),
-    /dominion-agent-loop|dominion-rust|rusqlite|reqwest|axum/);
+    /dominion-agent-loop|dominion|rusqlite|reqwest|axum/);
   assert.doesNotMatch(source('crates/dominion-agent-loop/Cargo.toml'),
-    /dominion-rust|rusqlite|reqwest|axum/);
+    /dominion|rusqlite|reqwest|axum/);
   assert.ok(!exists('src/engine/core/mod.rs'),'shadow compatibility kernel reintroduced');
 });
 

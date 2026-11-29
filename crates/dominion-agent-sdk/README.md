@@ -2,7 +2,7 @@
 
 Use this package from a Rust application, plugin host or CLI without linking
 the DOMINION desktop server. For the full native product with SQLite, model
-providers, jobs, Room, Team and tools, use the existing `dominion_rust::sdk`.
+providers, jobs, Room, Team and tools, use the existing `dominion::sdk`.
 For a separate process controlling a running product, use the HTTP SDK or
 `sdk/typescript`. This crate does not install plugins or execute native
 tools automatically.
@@ -11,7 +11,7 @@ From a local checkout, add this to an external project's Cargo.toml:
 
 ```toml
 [dependencies]
-dominion-agent-sdk = { path = "/path/to/dominion-rust/crates/dominion-agent-sdk" }
+dominion-agent-sdk = { path = "/path/to/dominion/crates/dominion-agent-sdk" }
 ```
 
 Or use the Git repository and a pinned commit using Cargo's `git` and `rev`

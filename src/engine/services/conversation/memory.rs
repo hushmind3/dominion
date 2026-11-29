@@ -2,7 +2,7 @@
 //! No embedding service or external agent runtime is needed.
 use crate::db::Store;
 use serde_json::{json, Value};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::{collections::{BTreeSet, HashMap, HashSet}, sync::{Mutex, OnceLock}};
 
 /// Upper bound for a single retrieval. Callers that need a narrower prompt
 /// apply their own token budget after this candidate stage.
@@ -324,6 +324,42 @@ pub fn retrieve(store: &Store, scope: &MemoryScope, query: &str, limit: usize) -
     retrieve_ranked(store, scope, query, limit, &algorithm)
 }
 
+type SemanticScores = HashMap<String, (f64, &'static str)>;
+fn semantic_cache() -> &'static Mutex<HashMap<String, SemanticScores>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, SemanticScores>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+fn semantic_cache_key(store: &Store, scope: &MemoryScope, query: &str) -> String {
+    let corpus = store.all("memory").iter().map(|record| format!("{}:{}:{}",
+        record["id"].as_str().unwrap_or(""), record["updatedAt"].as_str().unwrap_or(""),
+        record["text"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n");
+    let revision = stable_id(&[&corpus]);
+    stable_id(&[&scope.partition_key, &scope.session_id, scope.agent_id.as_deref().unwrap_or(""), query, &revision])
+}
+fn cached_semantic_scores(store: &Store, scope: &MemoryScope, query: &str) -> Option<SemanticScores> {
+    semantic_cache().lock().ok()?.get(&semantic_cache_key(store, scope, query)).cloned()
+}
+/// Prime semantic scores before synchronous chat-context compilation.
+pub async fn prime_semantic_retrieval(store: &Store, scope: &MemoryScope, query: &str) {
+    let mut recall_cache = RecallCache::default();
+    let records = store.all("memory").into_iter()
+        .filter(|record| recallable_cached(store, record, scope, &mut recall_cache)).collect::<Vec<_>>();
+    if records.is_empty() { return; }
+    let documents = records.iter().map(|record| record["text"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
+    let (scores, method) = crate::engine::chat::hybrid_retrieval::scores(query, &documents).await;
+    let semantic = records.iter().zip(scores).filter_map(|(record, score)|
+        record["id"].as_str().map(|id| (id.to_string(), (score, method))))
+        .collect::<HashMap<_, _>>();
+    if let Ok(mut cache) = semantic_cache().lock() {
+        if cache.len() > 4096 { cache.clear(); }
+        cache.insert(semantic_cache_key(store, scope, query), semantic);
+    }
+}
+pub async fn retrieve_semantic(store: &Store, scope: &MemoryScope, query: &str, limit: usize) -> Vec<Value> {
+    prime_semantic_retrieval(store, scope, query).await;
+    retrieve(store, scope, query, limit)
+}
+
 /// Uses the exact kernel selected by the agent's UCB at the start of this turn.
 /// The compatibility wrapper above retains explicit global activation.
 fn retrieve_ranked(
@@ -333,47 +369,54 @@ fn retrieve_ranked(
     retrieve_ranked_with_rerank(store, scope, query, limit, algorithm, &rerank)
 }
 
-pub(crate) fn bm25_scores(
-    query_terms: &BTreeSet<String>,
-    documents: &[BTreeSet<String>],
-    k1: f64,
-    b: f64,
-) -> Vec<f64> {
-    let count = documents.len().max(1) as f64;
-    let average = documents
-        .iter()
-        .map(|document| document.len() as f64)
-        .sum::<f64>()
-        / count;
-    query_terms
-        .iter()
-        .map(|term| {
-            let df = documents
-                .iter()
-                .filter(|document| document.contains(term))
-                .count() as f64;
-            let idf = (1.0 + (count - df + 0.5) / (df + 0.5)).ln();
-            documents
-                .iter()
-                .map(|document| {
-                    let tf = if document.contains(term) { 1.0 } else { 0.0 };
-                    let length = document.len() as f64;
-                    let norm = k1 * (1.0 - b + b * length / average.max(1.0));
-                    idf * tf * (k1 + 1.0) / (tf + norm)
-                })
-                .collect::<Vec<_>>()
-        })
-        .fold(vec![0.0; documents.len()], |mut total, scores| {
-            for (index, score) in scores.into_iter().enumerate() {
-                total[index] += score;
-            }
-            total
-        })
+fn native_lineage_tier(store: &Store, cache: &mut RecallCache, record: &Value) -> u8 {
+    if record["counterexampleIds"].as_array().is_some_and(|ids| !ids.is_empty())
+        || record["verificationStatus"] == "refuted" { return 0; }
+    let Some(ids) = record["sourceMessageIds"].as_array()
+        .filter(|ids| !ids.is_empty() && ids.len() <= 32) else {
+        return if record["source"] == "user" { 1 } else { 0 };
+    };
+    let mut has_tool_receipt = false;
+    for id in ids {
+        let Some(id) = id.as_str() else { return 0; };
+        let Some(message) = cache.message(store, id) else { return 0; };
+        if record["sessionId"].as_str().is_some_and(|session|
+            message["session_id"].as_str() != Some(session)) { return 0; }
+        let role = message["role"].as_str().unwrap_or("");
+        if role == "tool" { has_tool_receipt = true; }
+        else if role != "user" || message["metadata"]["authorKind"] != "owner"
+            || message["metadata"]["origin"].is_object() { return 0; }
+    }
+    if has_tool_receipt { 3 } else { 2 }
 }
 
-fn retrieve_ranked_with_rerank(
+fn historical_memory_query(query: &str) -> bool {
+    let query = query.to_lowercase();
+    ["이전", "예전", "과거", "전에", "당시", "원래", "바꾸기 전", "수정 전",
+     "before", "previous", "used to", "formerly", "historical", "last version"]
+        .iter().any(|marker| query.contains(marker))
+}
+
+fn historical_query_terms(query: &str) -> BTreeSet<String> {
+    let mut query = query.to_lowercase();
+    for marker in ["바꾸기 전", "수정 전", "used to", "last version", "이전", "예전",
+        "과거", "전에", "당시", "원래", "before", "previous", "formerly", "historical"] {
+        query = query.replace(marker, " ");
+    }
+    terms(&query)
+}
+
+pub(crate) fn retrieve_ranked_with_rerank(
     store: &Store, scope: &MemoryScope, query: &str, limit: usize,
     algorithm: &Value, rerank: &Value,
+) -> Vec<Value> {
+    let semantic = cached_semantic_scores(store, scope, query);
+    retrieve_ranked_with_score_map(store,scope,query,limit,algorithm,rerank,semantic.as_ref())
+}
+
+fn retrieve_ranked_with_score_map(
+    store: &Store, scope: &MemoryScope, query: &str, limit: usize,
+    algorithm: &Value, rerank: &Value, semantic:Option<&HashMap<String,(f64,&'static str)>>,
 ) -> Vec<Value> {
     let query_terms = terms(query);
     let compact_query = normalize(query);
@@ -426,6 +469,57 @@ fn retrieve_ranked_with_rerank(
         records.push(recovered);
         restored += 1;
     }
+    // Keep superseded versions out of normal recall. For an explicit history
+    // question, follow their revision chain and reopen only same-scope evidence
+    // that matches better than its current successor. Stored status is untouched.
+    if historical_memory_query(query) {
+        let historical_terms = historical_query_terms(query);
+        if !historical_terms.is_empty() {
+            let by_id = all_records.iter().filter_map(|record| record["id"].as_str()
+                .map(|id| (id, record))).collect::<HashMap<_, _>>();
+            let mut reopened = 0usize;
+            for previous in &all_records {
+                if reopened >= MAX_RETRIEVAL_CANDIDATES
+                    || previous["status"] != "superseded" || previous["key"].is_null()
+                { continue; }
+                let old_terms = terms(previous["text"].as_str().unwrap_or(""));
+                let old_overlap = historical_terms.intersection(&old_terms).count();
+                if old_overlap == 0 { continue; }
+                let mut successor_id = previous["supersededBy"].as_str();
+                let mut current = None;
+                for _ in 0..32 {
+                    let Some(id) = successor_id else { break };
+                    let Some(candidate) = by_id.get(id).copied() else { break };
+                    if candidate["status"] == "active" { current = Some(candidate); break; }
+                    if candidate["status"] != "superseded" { break; }
+                    successor_id = candidate["supersededBy"].as_str();
+                }
+                let Some(current) = current else { continue };
+                if !["key", "scope", "partitionKey", "agentId", "sessionId", "sourceAuthorKey", "type"]
+                    .iter().all(|field| previous[*field] == current[*field])
+                { continue; }
+                let current_terms = terms(current["text"].as_str().unwrap_or(""));
+                if old_overlap <= historical_terms.intersection(&current_terms).count() { continue; }
+                let mut eligibility_check = previous.clone();
+                eligibility_check["status"] = json!("active");
+                if !recallable_cached(store, &eligibility_check, scope, &mut cache) { continue; }
+                let mut historical = previous.clone();
+                historical["retrievalSource"] = json!("historical_revision");
+                records.push(historical);
+                reopened += 1;
+            }
+        }
+    }
+    if let Some(semantic)=semantic {
+        for record in &mut records {
+            if let Some(id)=record["id"].as_str(){
+                if let Some((score,method))=semantic.get(id){
+                    record["_semanticScore"]=json!(score);
+                    record["_semanticMethod"]=json!(method);
+                }
+            }
+        }
+    }
     records.sort_by(|a, b| {
         b.get("learnedAt")
             .unwrap_or(&b["createdAt"])
@@ -443,6 +537,7 @@ fn retrieve_ranked_with_rerank(
     // corpus statistics so archived and private memories cannot affect IDF.
     let mut fact_keys = HashSet::new();
     records.retain(|record| {
+        if record["retrievalSource"] == "historical_revision" { return true; }
         let Some(key) = record["key"].as_str() else { return true };
         let owner = format!("{}:{}:{}:{}",
             record["partitionKey"].as_str().unwrap_or("local"),
@@ -450,102 +545,77 @@ fn retrieve_ranked_with_rerank(
             record["sourceAuthorKey"].as_str().unwrap_or("owner"), key);
         fact_keys.insert(owner)
     });
-    let rerank_strategy = rerank["implementation"]
-        .as_str()
-        .or_else(|| rerank["variant"].as_str())
-        .unwrap_or("none");
-    // Tokenizing every record is the expensive part of ranking, so the corpus
-    // is built only when a lexical reranker actually needs it. Corpus indices
-    // stay aligned with the record iteration below and are reused there, so a
-    // record is never tokenized twice in the same retrieval.
-    let corpus = if rerank_strategy.starts_with("bm25") {
-        Some(
-            records
-                .iter()
-                .map(|record| terms(record["text"].as_str().unwrap_or("")))
-                .collect::<Vec<_>>(),
-        )
-    } else {
-        None
-    };
-    let bm25 = corpus.as_ref().map(|corpus| {
-        bm25_scores(
-            &query_terms,
-            corpus,
-            rerank["parameters"]["k1"].as_f64().unwrap_or(1.2),
-            rerank["parameters"]["b"].as_f64().unwrap_or(0.75),
-        )
-    });
+    let rerank_strategy = rerank["implementation"].as_str()
+        .or_else(||rerank["variant"].as_str())
+        .unwrap_or("evidence-lineage-2026");
+    let mut lineage_cache = RecallCache::default();
     let mut scored = records
         .into_iter()
-        .enumerate()
-        .filter_map(|(record_index, record)| {
+        .filter_map(|mut record| {
             let text = record["text"].as_str()?;
-            let extracted;
-            let memory_terms = match &corpus {
-                Some(corpus) => &corpus[record_index],
-                None => {
-                    extracted = terms(text);
-                    &extracted
-                }
-            };
-            let matched = query_terms.intersection(memory_terms).count();
+            let memory_terms = terms(text);
+            let matched = query_terms.intersection(&memory_terms).count();
             let phrase =
                 compact_query.chars().count() >= 2 && normalize(text).contains(&compact_query);
             let importance = record["importance"].as_f64().unwrap_or(0.5).clamp(0.0, 1.0);
             // Standing owner preferences and procedures apply to every turn,
             // even when the query shares no words with them.
-            let always = importance >= 0.7
+            let always = record["retrievalSource"] != "historical_revision"
+                && importance >= 0.7
                 && matches!(
                     record["type"].as_str(),
                     Some("preference" | "procedure")
                 );
-            if matched == 0 && !phrase && !always {
+            let semantic_score=record["_semanticScore"].as_f64();
+            if matched == 0 && !phrase && !always && semantic_score.unwrap_or(0.0)<0.45 {
                 return None;
             }
-            let relevance = matched as f64
+            let lexical_relevance = matched as f64
                 / (query_terms.len() as f64 * memory_terms.len().max(1) as f64).sqrt();
+            let relevance=semantic_score.unwrap_or(lexical_relevance);
             let importance_strategy = algorithm["implementation"]
                 .as_str()
                 .or_else(|| algorithm["variant"].as_str())
                 .unwrap_or("recency-uses");
             let bonus = importance_bonus(&record, importance_strategy, algorithm);
-            let score = if let Some(scores) = &bm25 {
-                let lexical = scores.get(record_index).copied().unwrap_or(0.0);
-                if rerank_strategy == "bm25-importance" {
-                    lexical * 2.0 + if phrase { 4.0 } else { 0.0 }
-                        + importance + bonus
-                } else if always && matched == 0 && !phrase {
-                    // The BM25 path must not silently drop standing owner
-                    // preferences/procedures when the query shares no words
-                    // with them. Keep the same non-BM25 baseline for exactly
-                    // the records the filter above promised to keep.
-                    1.0 + importance + bonus
-                } else {
-                    lexical * 2.0 + if phrase { 4.0 } else { 0.0 }
-                }
-            } else if always {
+            let score = if always {
                 1.0 + importance + bonus
             } else {
                 relevance * 10.0 + if phrase { 4.0 } else { 0.0 } + importance + bonus
             };
-            Some((score, record))
+            let provenance = if rerank_strategy=="evidence-lineage-2026" {
+                native_lineage_tier(store, &mut lineage_cache, &record)
+            } else {0};
+            record["retrievalEvidence"] = json!({
+                "basis":"persisted_native_message_lineage",
+                "tier":provenance,
+                "unverified":provenance == 0,
+                "relevanceMethod":record["_semanticMethod"].as_str().unwrap_or("lexical-fallback"),
+                "relevance":relevance,
+                "counterexamples":record["counterexampleIds"].as_array().map(Vec::len).unwrap_or(0),
+            });
+            record.as_object_mut().map(|object|{object.remove("_semanticScore");object.remove("_semanticMethod");});
+            Some((always, provenance, phrase, matched, score, record))
         })
         .collect::<Vec<_>>();
     scored.sort_by(|a, b| {
-        b.0.total_cmp(&a.0)
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| b.2.cmp(&a.2))
+            .then_with(|| b.3.cmp(&a.3))
+            .then_with(|| b.4.total_cmp(&a.4))
             .then_with(|| {
-                b.1["createdAt"]
+                b.5["createdAt"]
                     .as_str()
                     .unwrap_or("")
-                    .cmp(a.1["createdAt"].as_str().unwrap_or(""))
+                    .cmp(a.5["createdAt"].as_str().unwrap_or(""))
             })
-            .then_with(|| a.1["id"].as_str().cmp(&b.1["id"].as_str()))
+            .then_with(|| a.5["id"].as_str().cmp(&b.5["id"].as_str()))
     });
     let mut seen = HashSet::new();
     scored
         .into_iter()
-        .filter_map(|(_, record)| {
+        .filter_map(|(_, _, _, _, _, record)| {
             let key = format!(
                 "{}:{}",
                 record["sourceAuthorKey"].as_str().unwrap_or("owner"),
@@ -582,25 +652,25 @@ fn maintenance_owner(record: &Value) -> &str {
 /// owner=None is the legacy, whole-store wrapper; maintenance always supplies
 /// the agent whose memory is being evaluated.
 fn forget_sweep_kernel(
-    store: &Store, algorithm: &Value, owner: Option<&str>, dry_run: bool,
+    store: &Store, algorithm: &Value, owner: Option<&str>, _dry_run: bool,
 ) -> (usize, Vec<String>) {
+    // This host only supports explicit owner-controlled retention. Reject any
+    // stale/unknown policy, even if a legacy record reaches this helper before
+    // the startup migration retires it.
     let strategy = algorithm["implementation"].as_str()
-        .or_else(|| algorithm["variant"].as_str()).unwrap_or("decay");
+        .or_else(|| algorithm["variant"].as_str()).unwrap_or("never");
+    if strategy != "never" { return (0, Vec::new()); }
     let min_importance = algorithm["parameters"]["minImportance"]
         .as_f64().unwrap_or(0.3);
     let max_age_days = algorithm["parameters"]["maxAgeDays"]
         .as_f64().unwrap_or(30.0);
     let now = chrono::Utc::now();
-    let mut archived = 0;
     let mut eligible = Vec::new();
     for record in store.all("memory") {
         if record["status"].as_str() != Some("active") { continue; }
-        if owner.is_some_and(|agent| {
-            maintenance_owner(&record) != agent
-        }) { continue; }
+        if owner.is_some_and(|agent| maintenance_owner(&record) != agent) { continue; }
         if record["key"].is_string()
-            || matches!(record["type"].as_str(),
-                Some("preference" | "decision" | "procedure"))
+            || matches!(record["type"].as_str(), Some("preference" | "decision" | "procedure"))
         { continue; }
         let importance = record["importance"].as_f64().unwrap_or(0.5);
         if importance >= min_importance { continue; }
@@ -609,21 +679,12 @@ fn forget_sweep_kernel(
             .or_else(|| record["createdAt"].as_str());
         let Some(raw) = raw else { continue };
         let Ok(at) = chrono::DateTime::parse_from_rfc3339(raw) else { continue };
-        let age_days = (now - at.with_timezone(&chrono::Utc)).num_seconds()
-            as f64 / 86_400.0;
+        let age_days = (now - at.with_timezone(&chrono::Utc)).num_seconds() as f64 / 86_400.0;
         if age_days < max_age_days { continue; }
-        let Some(id) = record["id"].as_str() else { continue };
-        eligible.push(id.to_string());
-        if dry_run || strategy == "never" { continue; }
-        // CAS prevents an old maintenance snapshot archiving a newly edited memory.
-        if store.patch_if("memory", id, "status", &json!("active"), &json!({
-            "status": "archived",
-            "forgottenAt": now.to_rfc3339(),
-            "forgetReason": format!("importance {importance:.2} and {age_days:.0} days unused"),
-        })).is_some() { archived += 1; }
+        if let Some(id) = record["id"].as_str() { eligible.push(id.to_string()); }
     }
     eligible.sort();
-    (archived, eligible)
+    (0, eligible)
 }
 
 /** Non-destructive memory compaction. Only exact, unkeyed facts/lessons from
@@ -691,30 +752,41 @@ fn compact_sweep_kernel(
     (archived, eligible)
 }
 
-/// Groups same-scope records by lexical topic so unrelated facts are never
-/// merged into one summary. Jaccard overlap is deterministic and model-free.
-fn topic_clusters(records: Vec<Value>) -> Vec<Vec<Value>> {
-    let mut clusters: Vec<(BTreeSet<String>, Vec<Value>)> = Vec::new();
-    for record in records {
-        let tokens = terms(record["text"].as_str().unwrap_or(""));
-        let mut best: Option<(usize, f64)> = None;
-        for (index, (existing, _)) in clusters.iter().enumerate() {
-            let overlap = tokens.intersection(existing).count() as f64;
-            let union = tokens.union(existing).count() as f64;
-            let score = if union > 0.0 { overlap / union } else { 0.0 };
-            if score >= 0.3 && best.is_none_or(|(_, current)| score > current) {
-                best = Some((index, score));
-            }
-        }
-        match best {
-            Some((index, _)) => {
-                clusters[index].0.extend(tokens);
-                clusters[index].1.push(record);
-            }
-            None => clusters.push((tokens, vec![record])),
-        }
+/// Deterministic average-link clustering over local dense+lexical semantic
+/// scores. Each cluster must remain coherent as it grows, preventing
+/// vocabulary mismatch and single-link topic chaining. Chunking bounds work.
+fn cluster_by_similarity(records: Vec<Value>, matrix: &[Vec<f64>], threshold: f64) -> Vec<Vec<Value>> {
+    let mut clusters:Vec<Vec<usize>>=Vec::new();
+    for index in 0..records.len() {
+        let best=clusters.iter().enumerate().filter_map(|(cluster_index, members)|{
+            let score=members.iter().filter_map(|member|
+                matrix.get(index).and_then(|row|row.get(*member)).copied())
+                .sum::<f64>()/members.len() as f64;
+            (score>=threshold).then_some((cluster_index,score))
+        }).max_by(|left,right|left.1.total_cmp(&right.1)
+            .then_with(||right.0.cmp(&left.0)));
+        if let Some((cluster_index,_))=best {clusters[cluster_index].push(index)}
+        else {clusters.push(vec![index])}
     }
-    clusters.into_iter().map(|(_, records)| records).collect()
+    clusters.into_iter().map(|members|members.into_iter()
+        .filter_map(|index|records.get(index).cloned()).collect()).collect()
+}
+
+async fn topic_clusters(records: Vec<Value>) -> (Vec<Vec<Value>>, &'static str) {
+    const CHUNK:usize=64;
+    let mut records=records;
+    records.sort_by(|a,b|a["id"].as_str().cmp(&b["id"].as_str()));
+    let mut clusters=Vec::new();
+    let mut method="local-embedding+dense-lexical";
+    for chunk in records.chunks(CHUNK) {
+        let chunk=chunk.to_vec();
+        let documents=chunk.iter().map(|record|record["text"].as_str().unwrap_or("").to_string())
+            .collect::<Vec<_>>();
+        let (matrix,used)=crate::engine::chat::hybrid_retrieval::pairwise_scores(&documents).await;
+        method=used;
+        clusters.extend(cluster_by_similarity(chunk,&matrix,0.80));
+    }
+    (clusters,method)
 }
 
 /// Keeps the beginning of a record up to `limit` characters and prefers a
@@ -740,7 +812,7 @@ fn summarize_fragment(text: &str, limit: usize) -> String {
 /// Deterministic extractive compression for old, low-importance facts and
 /// lessons. Originals are archived with their evidence intact; a new summary
 /// memory links back to them.
-fn compression_sweep_kernel(
+async fn compression_sweep_kernel(
     store: &Store, algorithm: &Value, owner: Option<&str>, dry_run: bool,
 ) -> (usize, Vec<String>) {
     let kernel = algorithm["implementation"].as_str()
@@ -782,7 +854,8 @@ fn compression_sweep_kernel(
     let mut archived = 0;
     let mut eligible = Vec::new();
     for (base_group_key, group) in groups {
-        for (topic_index, mut group) in topic_clusters(group).into_iter().enumerate() {
+        let (clusters,clustering_method)=topic_clusters(group).await;
+        for (topic_index, mut group) in clusters.into_iter().enumerate() {
         if group.len() < min_group { continue; }
         group.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
         let ids = group.iter()
@@ -838,6 +911,7 @@ fn compression_sweep_kernel(
                 "sourceAuthorKey": first["sourceAuthorKey"],
                 "status": "active",
                 "source": "compression",
+                "clusteringMethod": clustering_method,
                 "lossySummary": true,
                 "revision": stable_id(&[&group_key, &ids.join(",")]),
                 "createdAt": now.to_rfc3339(),
@@ -932,7 +1006,7 @@ pub fn repair_legacy_compressions(store: &Store) -> usize {
 /// Runs evidence-driven model-free maintenance independently for each bot.
 /// Only a new eligible evidence snapshot is scored. Repeated idle sweeps
 /// cannot inflate the UCB success/failure counters.
-pub fn learning_sweep(state: &crate::state::AppState) -> usize {
+pub async fn learning_sweep(state: &crate::state::AppState) -> usize {
     // Run once per legacy summary before any new forgetting/compression.
     repair_legacy_compressions(&state.store);
     let owners = state.store.all("memory").into_iter()
@@ -950,7 +1024,7 @@ pub fn learning_sweep(state: &crate::state::AppState) -> usize {
             } else if kind == "memory.compaction" {
                 compact_sweep_kernel(&state.store, &preview, Some(&owner), true)
             } else {
-                compression_sweep_kernel(&state.store, &preview, Some(&owner), true)
+                compression_sweep_kernel(&state.store, &preview, Some(&owner), true).await
             };
             let _ = preview_changed;
             if eligible.is_empty() { continue; }
@@ -987,7 +1061,7 @@ pub fn learning_sweep(state: &crate::state::AppState) -> usize {
             } else if kind == "memory.compaction" {
                 compact_sweep_kernel(&state.store, &selected, Some(&owner), false)
             } else {
-                compression_sweep_kernel(&state.store, &selected, Some(&owner), false)
+                compression_sweep_kernel(&state.store, &selected, Some(&owner), false).await
             };
             // Domain signal: a kernel either acted on every independently
             // eligible stale/duplicate record or it did not. No task-success
@@ -1169,6 +1243,7 @@ fn context_block_from_records(store: &Store, memories: Vec<Value>)
         .map(|memory| {
             json!({
                 "id": memory["id"], "type": memory["type"],
+                "temporalStatus": if memory["retrievalSource"] == "historical_revision" { "historical version; a newer value exists" } else { "current memory" },
                 "text": memory["text"].as_str().unwrap_or("").chars().take(600).collect::<String>(),
                 "source": memory["source"], "sourceMessageIds": memory["sourceMessageIds"],"sourceAuthors":memory["sourceAuthors"],
                 "sourceSessionId": memory["sessionId"], "sourcePartitionKey": memory["partitionKey"],
@@ -1434,6 +1509,52 @@ mod tests {
         MemoryScope::for_session(store, session, Some(agent))
     }
     #[test]
+    fn historical_question_recalls_superseded_owner_memory_without_affecting_normal_recall() {
+        let db = store();
+        let scope = scope(&db, "s", "a");
+        db.put("memory", &json!({
+            "id":"old-model","text":"예전에 Ollama 모델을 썼다","type":"preference",
+            "key":"model","scope":"agent","agentId":"a","partitionKey":"local",
+            "status":"superseded","supersededBy":"middle-model","importance":0.9,
+            "createdAt":"2026-01-01T00:00:00Z"
+        }));
+        db.put("memory", &json!({
+            "id":"middle-model","text":"이전에는 Gemini 모델을 썼다","type":"preference",
+            "key":"model","scope":"agent","agentId":"a","partitionKey":"local",
+            "status":"superseded","supersededBy":"current-model","importance":0.9,
+            "createdAt":"2026-01-15T00:00:00Z"
+        }));
+        db.put("memory", &json!({
+            "id":"private-old","text":"예전에 SecretSphinx를 썼다","type":"preference",
+            "key":"private-model","scope":"agent","agentId":"other-agent","partitionKey":"local",
+            "status":"superseded","supersededBy":"private-current","importance":0.9
+        }));
+        db.put("memory", &json!({
+            "id":"private-current","text":"현재 LocalFox를 쓴다","type":"preference",
+            "key":"private-model","scope":"agent","agentId":"other-agent","partitionKey":"local",
+            "status":"active","importance":0.9
+        }));
+        db.put("memory", &json!({
+            "id":"current-model","text":"지금은 LM Studio 모델을 쓴다","type":"preference",
+            "key":"model","scope":"agent","agentId":"a","partitionKey":"local",
+            "status":"active","importance":0.9,"createdAt":"2026-02-01T00:00:00Z"
+        }));
+        let ordinary = retrieve_ranked_with_rerank(&db, &scope, "Ollama 모델", 10,
+            &Value::Null, &json!({"implementation":"evidence-lineage-2026"}));
+        assert!(!ordinary.iter().any(|record| record["id"] == "old-model"),
+            "ordinary recall must not surface superseded preferences");
+        let historical = retrieve_ranked_with_rerank(&db, &scope, "예전에 Ollama 모델을 썼나", 10,
+            &Value::Null, &json!({"implementation":"evidence-lineage-2026"}));
+        let previous = historical.iter().find(|record| record["id"] == "old-model")
+            .expect("historical recall should reopen the former value");
+        assert_eq!(previous["retrievalSource"], "historical_revision");
+        assert!(!historical.iter().any(|record| record["id"] == "private-old"),
+            "historical recall must stay inside the current agent's memory scope");
+        assert_eq!(db.get("memory", "old-model").unwrap()["status"], "superseded",
+            "history recall must not mutate persisted lifecycle state");
+    }
+
+    #[test]
     fn memory_revision_tracks_content_not_timestamps() {
         let first = json!({"id":"m1","text":"Rust 빌드 절차","type":"procedure","scope":"agent","status":"active","updatedAt":"2026-11-05T10:00:00Z"});
         let later = json!({"id":"m1","text":"Rust 빌드 절차","type":"procedure","scope":"agent","status":"active","updatedAt":"2026-11-06T10:00:00Z"});
@@ -1463,6 +1584,20 @@ mod tests {
             retrieve(&db, &scope(&db, "local", "bot2"), "Rust", 10).len(),
             1
         );
+    }
+
+    #[test]
+    fn semantic_recall_keeps_zero_lexical_overlap_candidates_and_reports_its_basis() {
+        let db=store();
+        let scope=scope(&db,"s","a");
+        db.put("memory",&json!({"id":"language","text":"사용자는 한국어로 답변받기를 선호한다.","scope":"agent","agentId":"a","partitionKey":scope.partition_key,"status":"active","importance":0.4}));
+        let mut scores=HashMap::new();
+        scores.insert("language".to_string(),(0.83,"qwen3-embedding+dense-lexical-calibrated"));
+        let selected=retrieve_ranked_with_score_map(&db,&scope,"답변 언어 설정",5,&Value::Null,&json!({"implementation":"evidence-lineage-2026"}),Some(&scores));
+        assert_eq!(selected.len(),1);
+        assert_eq!(selected[0]["id"],"language");
+        assert_eq!(selected[0]["retrievalEvidence"]["relevanceMethod"],"qwen3-embedding+dense-lexical-calibrated");
+        assert_eq!(selected[0]["retrievalEvidence"]["relevance"],0.83);
     }
 
     #[test]
@@ -1870,7 +2005,7 @@ mod memory_algorithm_tests {
     }
 
     #[test]
-    fn forgetting_archives_only_old_low_importance_facts() {
+    fn legacy_forgetting_policy_cannot_archive_any_memory() {
         let db = store();
         let scope = scope(&db, "s", "a");
         algorithm(&db, "forget-decay", "memory.forgetting", "decay", json!({"minImportance":0.3,"maxAgeDays":30}));
@@ -1886,15 +2021,11 @@ mod memory_algorithm_tests {
                 "status":"active","createdAt":created,"lastUsedAt":created
             }));
         }
-        let archived = forget_sweep(&db);
-        assert_eq!(archived, 1, "{:?}", db.all("memory"));
-        assert_eq!(db.get("memory", "old-low").unwrap()["status"], "archived");
-        assert!(
-            !retrieve(&db, &scope, "old-low 내용", 10)
-                .iter()
-                .any(|item| item["id"] == "old-low"),
-            "archived memory must not be retrieved or injected into chat"
-        );
+        assert_eq!(forget_sweep(&db), 0);
+        assert_eq!(db.get("memory", "old-low").unwrap()["status"], "active");
+        assert!(retrieve(&db, &scope, "old-low 내용", 10)
+            .iter().any(|item| item["id"] == "old-low"),
+            "legacy policies must not suppress persistent owner memory");
 
         assert_eq!(db.get("memory", "old-high").unwrap()["status"], "active");
         assert_eq!(db.get("memory", "old-pref").unwrap()["status"], "active");
@@ -1962,7 +2093,7 @@ mod per_agent_memory_learning_tests {
         state
             .store
             .put("session", &json!({"id":"s","agentId":"agent-a"}));
-        only_kernel(&state, "memory.rerank", "bm25");
+        only_kernel(&state, "memory.rerank", "evidence-lineage-2026");
         let scope = MemoryScope::for_session(&state.store, "s", Some("agent-a"));
         for index in 0..30 {
             state.store.put(
@@ -2020,10 +2151,10 @@ mod per_agent_memory_learning_tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    #[test]
-    fn offline_forgetting_and_compaction_learn_separately_for_each_bot() {
+    #[tokio::test]
+    async fn preservation_and_compaction_learn_separately_for_each_bot() {
         let (state, dir) = state();
-        only_kernel(&state, "memory.forgetting", "decay");
+        only_kernel(&state, "memory.forgetting", "never");
         only_kernel(&state, "memory.compaction", "exact");
         for agent in ["agent-a", "agent-b"] {
             state.store.put("memory", &json!({
@@ -2051,18 +2182,15 @@ mod per_agent_memory_learning_tests {
             "learnedAt":"2020-01-01T00:00:00Z",
             "lastUsedAt":"2020-01-01T00:00:00Z"
         }));
-        assert_eq!(learning_sweep(&state), 3);
-        assert_eq!(learning_sweep(&state), 0, "no idle UCB score inflation");
-        assert_eq!(state.store.get("memory","old-agent-a").unwrap()["status"], "archived");
-        assert_eq!(state.store.get("memory","old-agent-b").unwrap()["status"], "archived");
+        assert_eq!(learning_sweep(&state).await, 3);
+        assert_eq!(learning_sweep(&state).await, 0, "no idle UCB score inflation");
+        assert_eq!(state.store.get("memory","old-agent-a").unwrap()["status"], "active");
+        assert_eq!(state.store.get("memory","old-agent-b").unwrap()["status"], "active");
         assert_eq!(state.store.get("memory","protected").unwrap()["status"], "active");
         assert_eq!(state.store.get("memory","copy-low").unwrap()["status"], "archived");
         assert_eq!(state.store.get("memory","copy-high").unwrap()["status"], "active");
         let stats = state.store.all("algorithm_stat");
-        for (agent,kind) in [
-            ("agent-a","memory.forgetting"),("agent-b","memory.forgetting"),
-            ("agent-a","memory.compaction")
-        ] {
+        for (agent,kind) in [("agent-a","memory.compaction")] {
             let stat=stats.iter().find(|stat| stat["agentId"] == agent
                 && stat["kind"] == kind).expect("missing bot-specific UCB stat");
             assert_eq!(stat["uses"],1);
@@ -2072,8 +2200,8 @@ mod per_agent_memory_learning_tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    #[test]
-    fn never_policy_is_evaluated_once_per_unchanged_evidence_snapshot() {
+    #[tokio::test]
+    async fn never_policy_is_evaluated_once_per_unchanged_evidence_snapshot() {
         let (state, dir) = state();
         only_kernel(&state, "memory.forgetting", "never");
         state.store.put("memory", &json!({
@@ -2083,8 +2211,8 @@ mod per_agent_memory_learning_tests {
             "learnedAt":"2020-01-01T00:00:00Z",
             "lastUsedAt":"2020-01-01T00:00:00Z"
         }));
-        assert_eq!(learning_sweep(&state),1);
-        assert_eq!(learning_sweep(&state),0);
+        assert_eq!(learning_sweep(&state).await,1);
+        assert_eq!(learning_sweep(&state).await,0);
         assert_eq!(state.store.get("memory","old-one").unwrap()["status"],"active");
         assert!(state.store.all("algorithm_stat").into_iter().all(|record| {
             record["agentId"] != "bot" || record["kind"] != "memory.forgetting"
@@ -2094,44 +2222,27 @@ mod per_agent_memory_learning_tests {
     }
 
     #[test]
-    fn bm25_rerank_scores_documents_by_term_evidence() {
-        let mut apple = BTreeSet::new();
-        apple.insert("apple".to_string());
-        let mut banana = BTreeSet::new();
-        banana.insert("banana".to_string());
-        let mut query = BTreeSet::new();
-        query.insert("apple".to_string());
-        let scores = bm25_scores(&query, &[apple, banana], 1.2, 0.75);
-        assert!(scores[0] > scores[1], "{scores:?}");
-
-        let (state, dir) = state();
-        let db = state.store.clone();
+    fn verified_owner_evidence_ranks_above_unverified_memory() {
+        let db = Store::open(std::path::Path::new(":memory:")).unwrap();
         let scope = MemoryScope::for_session(&db, "s", Some("a"));
-        db.put("algorithm", &json!({
-            "id":"rerank-bm25","kind":"memory.rerank","implementation":"bm25",
-            "variant":"bm25","status":"active","parameters":{"k1":1.2,"b":0.75}
-        }));
-        db.put("memory", &json!({
-            "id":"apple-note","text":"apple deployment note","type":"lesson",
-            "importance":0.5,"scope":"agent","agentId":"a",
-            "partitionKey":scope.partition_key,"status":"active"
-        }));
-        db.put("memory", &json!({
-            "id":"banana-note","text":"banana deployment note","type":"lesson",
-            "importance":0.5,"scope":"agent","agentId":"a",
-            "partitionKey":scope.partition_key,"status":"active"
-        }));
-        let ranked = retrieve(&db, &scope, "apple", 5);
-        assert_eq!(ranked[0]["id"], "apple-note", "{ranked:?}");
-        let _ = std::fs::remove_dir_all(dir);
+        db.write_message(&json!({"id":"owner-source","session_id":"s","role":"user","content":"database rollback","metadata":{"authorKind":"owner"}}));
+        db.put("memory", &json!({"id":"verified","text":"database rollback","type":"fact","scope":"agent","agentId":"a","partitionKey":scope.partition_key,"sessionId":"s","sourceMessageIds":["owner-source"],"status":"active"}));
+        db.put("memory", &json!({"id":"unverified","text":"database rollback","type":"fact","scope":"agent","agentId":"a","partitionKey":scope.partition_key,"status":"active"}));
+        let baseline = retrieve_ranked_with_rerank(&db,&scope,"database rollback",5,
+            &json!({"implementation":"fixed"}),&json!({"implementation":"lexical-v1"}));
+        let ranked = retrieve_ranked_with_rerank(&db,&scope,"database rollback",5,
+            &json!({"implementation":"fixed"}),&json!({"implementation":"evidence-lineage-2026"}));
+        assert_eq!(baseline[0]["id"],"unverified","{baseline:?}");
+        assert_eq!(ranked[0]["id"], "verified", "{ranked:?}");
+        assert_eq!(ranked[0]["retrievalEvidence"]["tier"], 2);
     }
 
     #[test]
-    fn standing_preferences_survive_bm25_rerank_limit() {
+    fn standing_preferences_survive_lineage_reranking() {
         let db = Store::open(std::path::Path::new(":memory:")).unwrap();
         let scope = MemoryScope::for_session(&db, "s", Some("a"));
         let importance = json!({"implementation":"fixed"});
-        let rerank = json!({"implementation":"bm25","parameters":{"k1":1.2,"b":0.75}});
+        let rerank = json!({"implementation":"evidence-lineage-2026"});
         db.put("memory", &json!({
             "id":"standing","text":"답변은 짧고 정확하게 유지한다","type":"preference",
             "importance":0.95,"scope":"agent","agentId":"a",
@@ -2156,13 +2267,13 @@ mod per_agent_memory_learning_tests {
         );
         assert!(
             ranked.iter().any(|record| record["id"] == "standing"),
-            "standing preference was dropped by the BM25 limit: {:?}",
+            "standing preference was dropped by retrieval: {:?}",
             ranked.iter().map(|record| record["id"].clone()).collect::<Vec<_>>()
         );
     }
 
-    #[test]
-    fn compression_summarizes_old_memories_and_preserves_originals() {
+    #[tokio::test]
+    async fn compression_summarizes_old_memories_and_preserves_originals() {
         let (state, dir) = state();
         only_kernel(&state, "memory.compression", "extractive");
         for (id, text, evidence) in [
@@ -2178,13 +2289,15 @@ mod per_agent_memory_learning_tests {
                 "evidenceMessageIds":[evidence]
             }));
         }
-        let evaluated = learning_sweep(&state);
+        let evaluated = learning_sweep(&state).await;
         assert!(evaluated >= 1, "compression was not evaluated");
         let memories = state.store.all("memory");
         let summary = memories.iter().find(|record| {
             record["source"].as_str() == Some("compression")
         }).expect("compressed summary");
         assert_eq!(summary["status"], "active");
+        assert!(matches!(summary["clusteringMethod"].as_str(),
+            Some("local-embedding+dense-lexical"|"lexical-offline-fallback")));
         assert_eq!(summary["compressedFrom"].as_array().unwrap().len(), 2);
         assert_eq!(summary["evidenceMessageIds"].as_array().unwrap().len(), 2);
         for id in ["old-a", "old-b"] {
@@ -2193,7 +2306,7 @@ mod per_agent_memory_learning_tests {
             assert_eq!(original["compressedInto"], summary["id"]);
             assert!(original["evidenceMessageIds"].is_array(), "evidence lost");
         }
-        assert_eq!(learning_sweep(&state), 0, "idle sweep re-compressed");
+        assert_eq!(learning_sweep(&state).await, 0, "idle sweep re-compressed");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -2289,41 +2402,8 @@ mod per_agent_memory_learning_tests {
         }
     }
 
-    #[test]
-    fn measurement_bm25_improves_top_one_accuracy_on_length_skewed_corpus() {
-        let store = Store::open(std::path::Path::new(":memory:")).unwrap();
-        let scope = MemoryScope::for_session(&store, "s", Some("a"));
-        measurement_corpus(&store, &scope);
-        // Query order differs from the gold text so the phrase bonus cannot
-        // rescue the baseline; only IDF + length normalization can.
-        let queries = [
-            ("rollback database migration", "m1-gold"),
-            ("audit token expiration", "m2-gold"),
-            ("policy cache invalidation", "m3-gold"),
-        ];
-        let hit = |implementation: &str| {
-            set_rerank(&store, implementation);
-            queries
-                .iter()
-                .filter(|(query, gold)| {
-                    retrieve(&store, &scope, query, 3)
-                        .first()
-                        .and_then(|record| record["id"].as_str())
-                        == Some(*gold)
-                })
-                .count()
-        };
-        let baseline = hit("none");
-        let reranked = hit("bm25");
-        println!(
-            "bm25 measurement: top1 none={baseline}/3 bm25={reranked}/3"
-        );
-        assert!(reranked > baseline, "bm25 did not improve: {baseline} -> {reranked}");
-        assert_eq!(reranked, 3, "bm25 top-1 accuracy below fixture target");
-    }
-
-    #[test]
-    fn compression_does_not_mix_unrelated_topics() {
+    #[tokio::test]
+    async fn compression_does_not_mix_unrelated_topics() {
         let (state, dir) = state();
         only_kernel(&state, "memory.compression", "extractive");
         only_kernel(&state, "memory.compaction", "never");
@@ -2342,7 +2422,7 @@ mod per_agent_memory_learning_tests {
                 "evidenceMessageIds":[format!("{id}-m")]
             }));
         }
-        assert!(learning_sweep(&state) >= 1);
+        assert!(learning_sweep(&state).await >= 1);
         let summaries = state.store.all("memory").into_iter()
             .filter(|record| record["source"].as_str() == Some("compression"))
             .collect::<Vec<_>>();
@@ -2362,8 +2442,8 @@ mod per_agent_memory_learning_tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    #[test]
-    fn measurement_compression_reduces_active_memory_text() {
+    #[tokio::test]
+    async fn measurement_compression_reduces_active_memory_text() {
         let (state, dir) = state();
         only_kernel(&state, "memory.compression", "extractive");
         for (id, text) in [
@@ -2395,7 +2475,7 @@ mod per_agent_memory_learning_tests {
             })
             .filter_map(|record| record["text"].as_str().map(|text| text.chars().count()))
             .sum::<usize>();
-        assert!(learning_sweep(&state) >= 1);
+        assert!(learning_sweep(&state).await >= 1);
         let after_records = state.store.all("memory").iter()
             .filter(|record| {
                 record["agentId"].as_str() == Some("agent-a")
@@ -2454,8 +2534,8 @@ mod regression_memory_visibility_tests {
         }
     }
 
-    #[test]
-    fn compression_keeps_shared_global_and_partition_visibility() {
+    #[tokio::test]
+    async fn compression_keeps_shared_global_and_partition_visibility() {
         let (state, dir) = state();
         only_kernel(&state, "memory.compression", "extractive");
         only_kernel(&state, "memory.compaction", "never");
@@ -2482,7 +2562,7 @@ mod regression_memory_visibility_tests {
                 "createdAt":old,"learnedAt":old,"lastUsedAt":old
             }));
         }
-        assert!(learning_sweep(&state) >= 1);
+        assert!(learning_sweep(&state).await >= 1);
         let summaries = state.store.all("memory").into_iter()
             .filter(|record| record["source"].as_str() == Some("compression"))
             .collect::<Vec<_>>();
@@ -2502,7 +2582,7 @@ mod regression_memory_visibility_tests {
         for id in ["shared-two", "shared-other-author"] {
             assert_eq!(state.store.get("memory", id).unwrap()["status"], "active");
         }
-        assert_eq!(learning_sweep(&state), 0);
+        assert_eq!(learning_sweep(&state).await, 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -2567,9 +2647,9 @@ mod regression_memory_visibility_tests {
     }
 
     #[test]
-    fn bm25_context_has_its_own_outcome_signal_even_when_turn_fails() {
+    fn lineage_context_has_its_own_outcome_signal_even_when_turn_fails() {
         let (state, dir) = state();
-        only_kernel(&state, "memory.rerank", "bm25");
+        only_kernel(&state, "memory.rerank", "evidence-lineage-2026");
         let scope = MemoryScope::for_session(&state.store, "s", Some("bot"));
         state.store.put("memory", &json!({
             "id":"correct","scope":"agent","agentId":"bot",
@@ -2603,11 +2683,11 @@ mod regression_memory_visibility_tests {
     }
 
     #[test]
-    fn bm25_retrieval_is_unchanged_by_archived_and_invisible_corpus_records() {
+    fn retrieval_ignores_archived_and_invisible_records() {
         let db = Store::open(std::path::Path::new(":memory:")).unwrap();
         let scope = MemoryScope::for_session(&db, "s", Some("a"));
         let importance = json!({"implementation":"fixed"});
-        let rerank = json!({"implementation":"bm25","parameters":{"k1":1.2,"b":0.75}});
+        let rerank = json!({"implementation":"evidence-lineage-2026"});
         for (id, text) in [
             ("one", "database rollback procedure"),
             ("two", "database archive"),
@@ -2639,5 +2719,30 @@ mod regression_memory_visibility_tests {
             .map(|item| item["id"].as_str().unwrap_or("").to_string())
             .collect::<Vec<_>>();
         assert_eq!(ids(&first), ids(&second));
+    }
+}
+#[cfg(test)]
+mod semantic_memory_cache_tests {
+    use super::*;
+    #[test]
+    fn primed_semantic_scores_reach_synchronous_memory_context_and_invalidate_on_edit() {
+        let store = Store::open(std::path::Path::new(":memory:")).unwrap();
+        let scope = MemoryScope::for_session(&store, "session", Some("agent-a"));
+        let record = json!({"id":"cached-semantic","text":"매주 금요일 오전 회의를 선호한다",
+            "type":"lesson","importance":0.5,"scope":"agent","agentId":"agent-a",
+            "partitionKey":scope.partition_key,"status":"active"});
+        store.put("memory", &record);
+        let key = semantic_cache_key(&store, &scope, "weekly sync time");
+        semantic_cache().lock().unwrap().insert(key, HashMap::from([
+            ("cached-semantic".to_string(), (0.84, "test-local-embedding"))
+        ]));
+        let selected = retrieve(&store, &scope, "weekly sync time", 5);
+        assert_eq!(selected.first().and_then(|item|item["id"].as_str()), Some("cached-semantic"));
+        assert_eq!(selected[0]["retrievalEvidence"]["relevanceMethod"], "test-local-embedding");
+        let mut edited = record;
+        edited["text"] = json!("상관없는 내용을 저장한다");
+        store.put("memory", &edited);
+        assert!(cached_semantic_scores(&store, &scope, "weekly sync time").is_none(),
+            "changed memory text must invalidate the primed semantic ranking");
     }
 }

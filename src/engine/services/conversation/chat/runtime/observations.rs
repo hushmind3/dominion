@@ -21,22 +21,39 @@ pub(super) async fn dispatch_observation(
         return Err("probe inputs must be a bounded object".into());
     }
     if ctx.state.is_cancelled(ctx.session_id)
-        || ctx.state.cancellation_generation(ctx.session_id) != ctx.generation {
+        || ctx.state.cancellation_generation(ctx.session_id) != ctx.generation
+    {
         return Err("실행이 중단되었습니다.".into());
     }
     if !budget.charge_tool() {
         return Ok(None);
     }
     *op_seq += 1;
-    let call=ToolCall{
-        id:format!("native-observation-{}",uuid::Uuid::new_v4()),
-        name:tool.to_string(),arguments:inputs.to_string(),
+    let call = ToolCall {
+        id: format!("native-observation-{}", uuid::Uuid::new_v4()),
+        name: tool.to_string(),
+        arguments: inputs.to_string(),
     };
-    let (result,accepted,_)=dispatch_tool_call(
-        ctx.state,ctx.tx,ctx.session,ctx.request,
-        ctx.session_id,ctx.execution_id,&call,inputs,ctx.metrics,
-        *op_seq,round,0,false,origin,None,None,None,
-    ).await?;
-    let observed_success=accepted && tool_succeeded(&result);
-    Ok(Some((result,observed_success,call.id)))
+    let (result, accepted, _) = dispatch_tool_call(
+        ctx.state,
+        ctx.tx,
+        ctx.session,
+        ctx.request,
+        ctx.session_id,
+        ctx.execution_id,
+        &call,
+        inputs,
+        ctx.metrics,
+        *op_seq,
+        round,
+        0,
+        false,
+        origin,
+        None,
+        None,
+        None,
+    )
+    .await?;
+    let observed_success = accepted && tool_succeeded(&result);
+    Ok(Some((result, observed_success, call.id)))
 }

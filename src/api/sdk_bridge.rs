@@ -12,6 +12,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha2::{Digest,Sha256};
 
 use super::response::error;
 
@@ -58,7 +59,7 @@ fn status_for_panel(job: &Value, pending: bool) -> &'static str {
     }
 }
 
-fn public_view(state: &AppState, job: &Value) -> Value {
+pub(super) fn public_view(state: &AppState, job: &Value) -> Value {
     let session = job["sessionId"].as_str().unwrap_or("");
     // A persisted approval may outlive its in-process waiter after a crash.
     // The main UI's Approve button must be shown only for a real pending
@@ -182,6 +183,80 @@ fn public_view(state: &AppState, job: &Value) -> Value {
         },
         "reconciliation": job["reconciliation"],
     })
+}
+
+/// Run a third-party extension's delegated request through Dominion's single
+/// durable job worker. It receives no tools, no owner history and a persisted
+/// per-run token budget. SQLite charges the grant and records the retry before
+/// the worker can observe the queued job.
+pub(crate) fn start_extension_scoped(state:AppState,registration:dominion_extensions::Registration,
+    grant:Value,instruction:String,key:String)->Response{
+    let provider=grant["providerId"].as_str().unwrap_or("");
+    let model=grant["model"].as_str().unwrap_or("");
+    let route=match engine::gateway::resolve(&state,provider,Some(model)){
+        Ok(route)=>route,Err(message)=>return error(StatusCode::BAD_REQUEST,&message)
+    };
+    if matches!(route.kind.as_str(),"cli"|"codex"){
+        return error(StatusCode::FORBIDDEN,"Scoped extension chat requires a native text model")
+    }
+    let generation=grant["generation"].as_str().unwrap_or("");
+    let claim_key=format!("extension:{}",format!("{:x}",Sha256::digest(json!([registration.id,generation,key]).to_string().as_bytes())));
+    let fingerprint=format!("{:x}",Sha256::digest(json!([instruction,route.id,route.model,grant["tokenBudget"]]).to_string().as_bytes()));
+    let id=uuid::Uuid::new_v4().to_string();
+    let job=json!({
+        "id":id,"kind":"prompt","status":"queued",
+        "queuedAt":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros,true),
+        "input":{"prompt":instruction,"providerId":route.id,"model":route.model,
+            "toolsEnabled":false,"autonomous":false,"tokenBudget":grant["tokenBudget"],
+            "maxRounds":1,"uiSource":SOURCE,"sdkExtension":{"id":registration.id,"generation":generation},
+            "sdkUiPolicy":{"planningMode":"never","maxRounds":1,"maxTotalTokens":grant["tokenBudget"],
+                "mcpEnabled":false,"extensionsEnabled":false,"skillsEnabled":false,"webEnabled":false,"subagentsEnabled":false}},
+        "attempts":0,"stepIndex":0,"stepTotal":0,"events":[]
+    });
+    let (saved,created)=match state.store.claim_extension_job(&registration.id,generation,&claim_key,&fingerprint,&job){
+        Ok(result)=>result,
+        Err(message) if message=="quota_exhausted"=>return error(StatusCode::TOO_MANY_REQUESTS,"Extension request allowance exhausted"),
+        Err(message) if message=="retry_conflict"=>return error(StatusCode::CONFLICT,"Idempotency key already used for another request"),
+        Err(message) if message=="grant_revoked"=>return error(StatusCode::UNAUTHORIZED,"Extension grant changed"),
+        Err(_)=>return error(StatusCode::INTERNAL_SERVER_ERROR,"Extension job could not be committed"),
+    };
+    if created{state.bus.record("job",&saved);state.bus.record("sdk_extension",&json!({"id":registration.id,"grantChanged":true}));}
+    (if created{StatusCode::ACCEPTED}else{StatusCode::OK},Json(scoped_extension_view(&state,saved))).into_response()
+}
+
+pub(crate) fn scoped_extension_view(state:&AppState,job:Value)->Value{
+    let view=public_view(state,&job);
+    json!({"id":job["id"],"status":view["status"],"answer":view["answer"],
+        "taskOutcome":job["result"]["taskOutcome"],"verified":job["result"]["verified"],
+        "providerId":job["input"]["providerId"],"model":job["input"]["model"],
+        "extension":job["input"]["sdkExtension"]["id"]})
+}
+
+pub(super) fn approve_extension_request(state:&AppState,proposal:&Value,
+    registration:&dominion_extensions::Registration,workspace:&str,max_rounds:usize)->Result<Value,String>{
+    if std::path::Path::new(workspace)!=state.config.workspace.as_path(){
+        return Err("Extension tasks must use the configured Dominion workspace".into())
+    }
+    let id=uuid::Uuid::new_v4().to_string();
+    let instruction=proposal["instruction"].as_str().ok_or("Missing request instruction")?;
+    let input=json!({"prompt":instruction,"providerId":proposal["providerId"],"model":proposal["model"],
+        "toolsEnabled":true,"autonomous":true,"maxAutonomousAttempts":max_rounds.clamp(1,3),
+        "executionStrategy":"focused","workspaceDir":workspace,"tokenBudget":proposal["tokenBudget"],
+        "uiSource":SOURCE,"sdkExtension":{"id":registration.id,"requestId":proposal["id"],"generation":proposal["credentialGeneration"]},
+        "sdkUiPolicy":{"planningMode":"never","maxRounds":max_rounds.clamp(1,24),
+            "maxTotalTokens":proposal["tokenBudget"],"mcpEnabled":false,"extensionsEnabled":false,
+            "skillsEnabled":false,"webEnabled":false,"subagentsEnabled":false}});
+    let job=json!({"id":id,"kind":"prompt","status":"queued",
+        "queuedAt":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros,true),
+        "input":input,"attempts":0,"stepIndex":0,"stepTotal":0,"events":[]});
+    let mut approved=proposal.clone();approved["status"]=json!("approved");
+    approved["runId"]=job["id"].clone();approved["reviewedAt"]=json!(chrono::Utc::now().to_rfc3339());
+    let proposal_id=proposal["id"].as_str().ok_or("Missing request identity")?;
+    if !state.store.transaction_if_status(super::extension_requests::KIND,proposal_id,"pending",&[
+        ("job".into(),job.clone()),(super::extension_requests::KIND.into(),approved.clone())
+    ])?{return Err("Request has already been reviewed".into())}
+    state.bus.record("job",&job);
+    Ok(approved)
 }
 
 /// List only jobs created through this specific UI; do not claim that arbitrary

@@ -30,7 +30,9 @@ pub(super) fn record_selection_snapshot(
     let contract = state
         .store
         .get("task_episode", task_id)
-        .and_then(|episode| serde_json::from_value::<TaskContract>(episode["contract"].clone()).ok())
+        .and_then(|episode| {
+            serde_json::from_value::<TaskContract>(episode["contract"].clone()).ok()
+        })
         .ok_or("실행에 연결된 작업 계약을 찾을 수 없습니다.")?;
     let strategy_revisions = strategies
         .iter()
@@ -40,7 +42,10 @@ pub(super) fn record_selection_snapshot(
                 revision: strategy["revision"].as_str()?.to_string(),
                 parent: strategy["previousRevision"].as_str().map(str::to_string),
                 applicability: strategy["verification"]["appliesTo"].clone(),
-                authority: strategy["authority"].as_str().unwrap_or("adaptive").to_string(),
+                authority: strategy["authority"]
+                    .as_str()
+                    .unwrap_or("adaptive")
+                    .to_string(),
                 procedure: Some(strategy["verification"].clone()),
                 advice: strategy["text"].as_str().map(str::to_string),
                 checks: Vec::new(),
@@ -153,7 +158,8 @@ pub(super) fn record_selection_snapshot(
         completeness,
         snapshot_hash,
     };
-    if contract.validate().is_err() || decision.validate().is_err() || snapshot.validate().is_err() {
+    if contract.validate().is_err() || decision.validate().is_err() || snapshot.validate().is_err()
+    {
         return Err("실행 선택 스냅샷이 계약을 충족하지 못했습니다.".into());
     }
     if !snapshot.is_reproducible() {
@@ -181,4 +187,3 @@ pub(super) fn record_selection_snapshot(
     }
     Ok(())
 }
-

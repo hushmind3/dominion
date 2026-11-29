@@ -159,7 +159,7 @@ pub async fn execute(
     let mut steering_checked_revision=0u64;
     let mut latest_replacement_revision=0u64;
     let mut evidence_epoch=0usize;
-    let mut plan=decompose::decompose(goal,&json!({"implementation":"numbered-first"}));
+    let mut plan=decompose::decompose(goal,&json!({"implementation":"acceptance-lineage-dag-2026"}));
     let session_id=request.session_id.as_deref().unwrap_or("");
     let initial_tokens=ctx.state.store.session_usage(session_id)["totalTokens"]
         .as_u64().unwrap_or(0);
@@ -218,7 +218,7 @@ pub async fn execute(
         }
         if steering_before>0{
             active_goal=intent.effective_goal();
-            plan=decompose::decompose(&active_goal,&json!({"implementation":"numbered-first"}));
+            plan=decompose::decompose(&active_goal,&json!({"implementation":"acceptance-lineage-dag-2026"}));
             local_code_change=verification::local_edit_intent(&active_goal);
         }
         has_checks=checks.as_array().is_some_and(|v|!v.is_empty());

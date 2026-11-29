@@ -1,10 +1,10 @@
 //! Terminal outcome evaluation, immutable finalization fingerprints and
 //! verified success experience. The execution worker still owns persistence
 //! and retry transitions; this module owns pure policy/evidence predicates.
-use super::Metrics;
 use super::evidence::evidence_for_source;
-use crate::engine::verification;
+use super::Metrics;
 use crate::engine::adaptation::types::TaskOutcome;
+use crate::engine::verification;
 use crate::state::AppState;
 use serde_json::{json, Value};
 
@@ -59,7 +59,7 @@ fn finalization_semantic_payload(record: &Value, operations: &[Value]) -> Value 
 
 pub(super) fn finalization_payload_hash(record: &Value, operations: &[Value]) -> String {
     crate::engine::memory::stable_id(&[
-        &finalization_semantic_payload(record, operations).to_string(),
+        &finalization_semantic_payload(record, operations).to_string()
     ])
 }
 
@@ -76,12 +76,18 @@ pub(super) fn compliance_summary(
         entry["applicable"] == true
             && entry["result"]["triggered"] == true
             && entry["result"]["followed"] != true
-            && !matches!(entry["result"]["status"].as_str(), Some("unknown" | "invalid"))
+            && !matches!(
+                entry["result"]["status"].as_str(),
+                Some("unknown" | "invalid")
+            )
     }) {
         return Compliance::Violated;
     }
     if entries.iter().any(|entry| {
-        matches!(entry["result"]["status"].as_str(), Some("unknown" | "invalid"))
+        matches!(
+            entry["result"]["status"].as_str(),
+            Some("unknown" | "invalid")
+        )
     }) {
         return Compliance::Unknown;
     }
@@ -160,7 +166,7 @@ pub(super) fn determine_task_outcome(execution: &Value) -> TaskOutcome {
     // A model may have produced a final answer after the runner stopped,
     // but an explicitly unverified program postflight cannot become a
     // Succeeded task merely because acceptanceText was generated.
-    if execution["programCheckpoint"]["status"]=="needs_review" {
+    if execution["programCheckpoint"]["status"] == "needs_review" {
         return TaskOutcome::Failed;
     }
     if execution["acceptancePassed"] == true {
@@ -247,10 +253,10 @@ pub(super) fn record_success_experience(
 
 // Finalized execution storage and derived algorithm feedback are owned here,
 // while the native runtime retains model/tool execution and cancellation.
-fn explicit_cancel_error(reason:&str)->bool{
-    reason=="실행이 중단되었습니다."
+fn explicit_cancel_error(reason: &str) -> bool {
+    reason == "실행이 중단되었습니다."
         || reason.starts_with("실행이 중단되었습니다. ")
-        || reason=="execution cancelled"
+        || reason == "execution cancelled"
 }
 
 pub(super) fn finish_attempt(
@@ -287,16 +293,19 @@ pub(super) fn finalize_execution(
     // A retry/budget error may say "추가 모델 호출을 중단했습니다". That
     // is a failed run, not an owner's cancellation. Classify only the
     // explicit cancellation contract (or a committed session tombstone).
-    let cancelled=record["sessionId"].as_str()
-        .is_some_and(|session|state.is_cancelled(session))
-        || result.as_ref().err().is_some_and(|message|
-            explicit_cancel_error(message));
-    let terminal=dominion_turn_core::run_state::terminal_result(result,cancelled);
-    record["status"]=json!(terminal.as_str());
-    if let Err(message)=result{
-        record["reason"]=json!(message);
-    }else if result.as_ref().is_ok_and(|answer|answer.is_none()){
-        record["reason"]=json!("최종 응답이 생성되지 않았습니다.");
+    let cancelled = record["sessionId"]
+        .as_str()
+        .is_some_and(|session| state.is_cancelled(session))
+        || result
+            .as_ref()
+            .err()
+            .is_some_and(|message| explicit_cancel_error(message));
+    let terminal = dominion_turn_core::run_state::terminal_result(result, cancelled);
+    record["status"] = json!(terminal.as_str());
+    if let Err(message) = result {
+        record["reason"] = json!(message);
+    } else if result.as_ref().is_ok_and(|answer| answer.is_none()) {
+        record["reason"] = json!("최종 응답이 생성되지 않았습니다.");
     }
     let status = record["status"].as_str().unwrap_or("failed").to_string();
     record["phase"] = json!(crate::engine::run_state::phase_for_status(&status));
@@ -333,17 +342,9 @@ pub(super) fn finalize_execution(
         .unwrap_or_default()
         .iter()
         .map(|strategy| {
-            let result = crate::engine::procedure::evaluate(
-                strategy,
-                &operations,
-                &state.config.workspace,
-            );
-            let applicable = crate::engine::procedure::applies(
-                strategy,
-                request_text,
-                None,
-                None,
-            );
+            let result =
+                crate::engine::procedure::evaluate(strategy, &operations, &state.config.workspace);
+            let applicable = crate::engine::procedure::applies(strategy, request_text, None, None);
             json!({
                 "strategyId": strategy["id"],
                 "text": strategy["text"],
@@ -362,7 +363,8 @@ pub(super) fn finalize_execution(
             record["sessionId"].as_str(),
         ) {
             let evidence = evidence_for_source(state, session, source, execution_id);
-            let gaps = verification::check_acceptance(state, text, &record["acceptanceChecks"], &evidence);
+            let gaps =
+                verification::check_acceptance(state, text, &record["acceptanceChecks"], &evidence);
             if !gaps.is_empty() {
                 record["acceptancePassed"] = json!(false);
                 record["acceptanceFinalGaps"] = json!(gaps);
@@ -370,8 +372,7 @@ pub(super) fn finalize_execution(
         }
     }
     let task_outcome = determine_task_outcome(&record);
-    record["taskOutcome"] =
-        serde_json::to_value(task_outcome).unwrap_or_else(|_| json!("unknown"));
+    record["taskOutcome"] = serde_json::to_value(task_outcome).unwrap_or_else(|_| json!("unknown"));
     if !matches!(task_outcome, TaskOutcome::Succeeded) {
         let failure = crate::engine::recovery::failure_record(&record, &operations);
         record["failureClass"] = failure["failureClass"].clone();
@@ -402,8 +403,7 @@ pub(super) fn finalize_execution(
     });
 
     use crate::engine::adaptation::types::{
-        EvidenceKind, EvidenceRef, LabelProvenance, Observation,
-        ObservationRegime,
+        EvidenceKind, EvidenceRef, LabelProvenance, Observation, ObservationRegime,
     };
     let compliance_entries = record["strategyCompliance"]
         .as_array()
@@ -454,7 +454,7 @@ pub(super) fn finalize_execution(
     {
         Ok(crate::db::FinalizeOutcome::Applied) => {
             applied = true;
-            crate::engine::route_calibration::observe_verified(state,&record,task_outcome);
+            crate::engine::route_calibration::observe_verified(state, &record, task_outcome);
             if let Some(saved) = state.store.get("execution", execution_id) {
                 state.bus.record("execution", &saved);
             }
@@ -497,12 +497,7 @@ pub(super) fn finalize_execution(
     // Link the attempt outcome to the root task. A room with many speakers,
     // or a goal with many iterations, still has one root outcome.
     if let Some(task_id) = record["taskId"].as_str() {
-        crate::engine::episode::complete_attempt(
-            state,
-            task_id,
-            execution_id,
-            task_outcome,
-        );
+        crate::engine::episode::complete_attempt(state, task_id, execution_id, task_outcome);
     }
 
     // Every terminal execution updates only this agent's growth record:
@@ -552,7 +547,6 @@ pub(super) fn finalize_execution(
         saved["growthFinalized"] = json!(true);
         state.store.put("execution", &saved);
     }
-
 }
 
 fn mark_run_signals(state: &AppState, record: &Value) {
@@ -574,7 +568,10 @@ fn mark_run_signals(state: &AppState, record: &Value) {
                     && entry["result"]["followed"].as_bool() == Some(true)
             });
             crate::engine::algorithms::mark_signal(
-                state, execution_id, "strategy.selection", followed,
+                state,
+                execution_id,
+                "strategy.selection",
+                followed,
             );
         }
     }
@@ -597,11 +594,11 @@ fn mark_run_signals(state: &AppState, record: &Value) {
                 .collect::<Vec<_>>();
             if !used.is_empty() && !available.is_empty() {
                 let ok = used.iter().all(|tool| {
-                    available.iter().any(|name| name.as_str() == Some(tool.as_str()))
+                    available
+                        .iter()
+                        .any(|name| name.as_str() == Some(tool.as_str()))
                 });
-                crate::engine::algorithms::mark_signal(
-                    state, execution_id, "tool.discovery", ok,
-                );
+                crate::engine::algorithms::mark_signal(state, execution_id, "tool.discovery", ok);
             }
         }
         if let Some(score) = execution["decomposition"]["qualityScore"].as_f64() {
@@ -615,9 +612,7 @@ fn mark_run_signals(state: &AppState, record: &Value) {
     }
     if record["contextChecked"].as_bool() == Some(true) {
         let ok = record["contextOverflow"].as_bool() != Some(true);
-        crate::engine::algorithms::mark_signal(
-            state, execution_id, "context.selection", ok,
-        );
+        crate::engine::algorithms::mark_signal(state, execution_id, "context.selection", ok);
     }
     if let Some(ids) = record["retrievedExperienceIds"].as_array() {
         if !ids.is_empty() {
@@ -638,25 +633,29 @@ fn mark_run_signals(state: &AppState, record: &Value) {
 mod program_review_outcome_tests {
     use super::*;
     #[test]
-    fn stopping_extra_retries_is_failure_not_owner_cancellation(){
-        assert!(!explicit_cancel_error("실행 증거가 부족합니다. 동일한 검증 실패로 추가 모델 호출을 중단했습니다."));
+    fn stopping_extra_retries_is_failure_not_owner_cancellation() {
+        assert!(!explicit_cancel_error(
+            "실행 증거가 부족합니다. 동일한 검증 실패로 추가 모델 호출을 중단했습니다."
+        ));
         assert!(!explicit_cancel_error("모델 반복을 중단했습니다."));
         assert!(explicit_cancel_error("실행이 중단되었습니다."));
-        assert!(explicit_cancel_error("실행이 중단되었습니다. 도구 결과가 불확실합니다."));
+        assert!(explicit_cancel_error(
+            "실행이 중단되었습니다. 도구 결과가 불확실합니다."
+        ));
         assert!(explicit_cancel_error("execution cancelled"));
     }
 
     #[test]
-    fn unverified_repair_never_becomes_task_success_after_model_final(){
-        let execution=json!({
+    fn unverified_repair_never_becomes_task_success_after_model_final() {
+        let execution = json!({
             "status":"completed","acceptancePassed":true,
             "acceptanceChecks":[{"type":"tool_receipt","expected":"success"}],
             "programCheckpoint":{"status":"needs_review","programFailure":{
                 "nodeId":"postflight","reason":"observed mismatch"}},
         });
-        assert_eq!(determine_task_outcome(&execution),TaskOutcome::Failed);
-        let mut cancelled=execution.clone();
-        cancelled["status"]=json!("cancelled");
-        assert_eq!(determine_task_outcome(&cancelled),TaskOutcome::Cancelled);
+        assert_eq!(determine_task_outcome(&execution), TaskOutcome::Failed);
+        let mut cancelled = execution.clone();
+        cancelled["status"] = json!("cancelled");
+        assert_eq!(determine_task_outcome(&cancelled), TaskOutcome::Cancelled);
     }
 }

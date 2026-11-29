@@ -154,7 +154,7 @@ async fn request_one(record:&Value,token:Option<&str>,method:&str,
     if !params.is_object(){return Err(ModernError::Failed("MCP parameters must be object".into()));}
     params["_meta"]=json!({
         "io.modelcontextprotocol/protocolVersion":VERSION,
-        "io.modelcontextprotocol/clientInfo":{"name":"dominion-rust","version":env!("CARGO_PKG_VERSION")},
+        "io.modelcontextprotocol/clientInfo":{"name":"dominion","version":env!("CARGO_PKG_VERSION")},
         "io.modelcontextprotocol/clientCapabilities":{}
     });
     let id=json!(uuid::Uuid::new_v4().to_string());
@@ -264,7 +264,7 @@ mod tests{
             assert_eq!(headers.get("mcp-protocol-version").unwrap(),VERSION);
             assert_eq!(headers.get("mcp-method").unwrap(),method);
             assert_eq!(body["params"]["_meta"]["io.modelcontextprotocol/protocolVersion"],VERSION);
-            assert_eq!(body["params"]["_meta"]["io.modelcontextprotocol/clientInfo"]["name"],"dominion-rust");
+            assert_eq!(body["params"]["_meta"]["io.modelcontextprotocol/clientInfo"]["name"],"dominion");
             assert!(headers.get("mcp-session-id").is_none());
             state.0.lock().unwrap().push(method.to_string());
             let result=if method=="tools/list"{

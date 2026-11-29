@@ -44,7 +44,13 @@ pub(super) fn ensure_session(state: &AppState, request: &TurnRequest) -> Result<
     session.ok_or_else(|| "세션을 만들 수 없습니다.".to_string())
 }
 
-pub(super) fn record_tool_stat(state: &AppState, session_id: &str, agent_id: Option<&str>, name: &str, ok: bool) {
+pub(super) fn record_tool_stat(
+    state: &AppState,
+    session_id: &str,
+    agent_id: Option<&str>,
+    name: &str,
+    ok: bool,
+) {
     let Some(stat) = state.store.increment_counters(
         "tool_stat",
         name,
@@ -55,7 +61,8 @@ pub(super) fn record_tool_stat(state: &AppState, session_id: &str, agent_id: Opt
     let attempts = stat["attempts"].as_u64().unwrap_or(0);
     let failures = stat["failures"].as_u64().unwrap_or(0);
     if attempts >= 3 && failures * 2 >= attempts {
-        let scope = crate::engine::memory::MemoryScope::for_session(&state.store, session_id, agent_id);
+        let scope =
+            crate::engine::memory::MemoryScope::for_session(&state.store, session_id, agent_id);
         let text = format!(
             "{name} 도구의 실패가 반복됩니다. 가능하면 다른 도구를 먼저 사용하고, 사용할 때는 인자를 단순화하세요."
         );
@@ -71,4 +78,3 @@ pub(super) fn record_tool_stat(state: &AppState, session_id: &str, agent_id: Opt
         );
     }
 }
-

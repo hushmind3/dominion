@@ -29,6 +29,10 @@ pub struct AppState {
     pub file_mutations: FileMutations,
     /// Per-package lifecycle gates; unrelated extensions never block each other.
     pub(crate) extension_gates: Arc<Mutex<HashMap<String,Weak<tokio::sync::Mutex<()>>>>>,
+    pub plugin_host: Arc<tokio::sync::Mutex<crate::plugin_host::Host>>,
+    pub plugin_host_operation: Arc<tokio::sync::Mutex<()>>,
+    /// Child processes managed for registered SDK extensions.
+    pub managed_apps: Arc<tokio::sync::Mutex<HashMap<String, tokio::process::Child>>>,
     pub principle_learning: Arc<Mutex<()>>,
     pub policy_settlement: Arc<Mutex<()>>,
     /// Identity of this engine process, used to own durable run leases.
@@ -37,6 +41,7 @@ pub struct AppState {
     pub maintenance: Arc<std::sync::atomic::AtomicBool>,
     /// Serializes restore transactions against maintenance-mode changes.
     pub restore_in_progress: Arc<std::sync::atomic::AtomicBool>,
+    pub restore_guard: Arc<tokio::sync::Mutex<()>>,
     /// Atomically admits ordinary API writes before maintenance is enabled.
     maintenance_gate: Arc<Mutex<()>>,
     active_api_writes: Arc<std::sync::atomic::AtomicUsize>,
@@ -62,11 +67,15 @@ impl AppState {
             active: Arc::new(Mutex::new(HashSet::new())),
             file_mutations: Arc::new(Mutex::new(HashMap::new())),
             extension_gates: Arc::new(Mutex::new(HashMap::new())),
+            plugin_host: Arc::new(tokio::sync::Mutex::new(crate::plugin_host::Host::default())),
+            plugin_host_operation: Arc::new(tokio::sync::Mutex::new(())),
+            managed_apps: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
             principle_learning: Arc::new(Mutex::new(())),
             policy_settlement: Arc::new(Mutex::new(())),
             instance_id,
             maintenance: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             restore_in_progress: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            restore_guard: Arc::new(tokio::sync::Mutex::new(())),
             maintenance_gate: Arc::new(Mutex::new(())),
             active_api_writes: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         }

@@ -9,13 +9,14 @@ use tokio::sync::mpsc::UnboundedSender;
 /// endpoint associates the UUID with the immutable session, so a request ID
 /// from another session cannot cancel this turn.
 pub(super) fn request_cancelled(
-    state: &AppState, session_id: &str, request_id: Option<&str>
+    state: &AppState,
+    session_id: &str,
+    request_id: Option<&str>,
 ) -> bool {
     request_id
         .and_then(|id| state.store.get("chat_cancel_request", id))
         .is_some_and(|record| {
-            record["sessionId"].as_str()==Some(session_id)
-                && record["cancelled"]==true
+            record["sessionId"].as_str() == Some(session_id) && record["cancelled"] == true
         })
 }
 

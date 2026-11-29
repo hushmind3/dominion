@@ -8,7 +8,7 @@ fn main() {
             std::process::exit(1);
         });
     if let Err(error) = runtime.block_on(
-        dominion_rust::bootstrap::run(std::env::args().skip(1).collect()),
+        dominion::bootstrap::run(std::env::args().skip(1).collect()),
     ) {
         eprintln!("{error}");
         std::process::exit(1);

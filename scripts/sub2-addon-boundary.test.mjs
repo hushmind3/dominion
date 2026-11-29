@@ -61,7 +61,7 @@ test('extension manager and SDK do not depend on MCP or model catalogs',()=>{
  const managerUi=source('web/src/pages/extensions/ExtensionPackagesPanel.tsx');
  const adapter=source('crates/dominion-mcp-adapter/Cargo.toml');
  assert.doesNotMatch(sdk,/pub mod mcp/);
- assert.doesNotMatch(sdkDeps+manager,/dominion-mcp-adapter|huggingface|dominion-rust/);
+ assert.doesNotMatch(sdkDeps+manager,/dominion-mcp-adapter|huggingface|dominion/);
  assert.match(adapter,/dominion-agent-sdk/);
  assert.doesNotMatch(managerUi,/\/api\/mcp|\/api\/model-library/);
  assert.match(managerUi,/\/api\/extensions\/catalog/);

@@ -7,6 +7,7 @@ mod config;
 mod db;
 mod engine;
 mod extension_manager;
+mod plugin_host;
 mod events;
 mod migrations;
 mod platform;

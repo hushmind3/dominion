@@ -7,6 +7,7 @@ import {LearningRecords} from './memory/LearningRecords'
 import {t,useLocale,type LocaleKey} from '../i18n'
 import {GrowthDashboard} from './memory/Growth'
 import {HarnessPromptsPanel} from './memory/HarnessPromptsPanel'
+import {SystemPromptPanel} from './memory/SystemPromptPanel'
 
 type Memory={
  id:string;text:string;scope?:string;agentId?:string;sessionId?:string;partitionKey?:string;
@@ -21,15 +22,19 @@ const statusOf=(memory:Memory)=>memory.retrievalEligible?'active':memory.status&
 
 export function MemoryPage(){
  useLocale()
- const [tab,setTab]=useState<'memories'|'harness'>(()=>new URLSearchParams(window.location.hash.split('?')[1]||'').get('view')==='harness'?'harness':'memories')
+ const readTab=(): 'memories'|'harness'|'systemPrompt'=>{
+  const view=new URLSearchParams(window.location.hash.split('?')[1]||'').get('view')
+  return view==='harness'?'harness':view==='systemPrompt'?'systemPrompt':'memories'
+ }
+ const [tab,setTab]=useState<'memories'|'harness'|'systemPrompt'>(readTab)
  useEffect(()=>{
-  const sync=()=>setTab(new URLSearchParams(window.location.hash.split('?')[1]||'').get('view')==='harness'?'harness':'memories')
+  const sync=()=>setTab(readTab())
   window.addEventListener('hashchange',sync)
   return()=>window.removeEventListener('hashchange',sync)
  },[])
- const chooseTab=(next:'memories'|'harness')=>{
+ const chooseTab=(next:'memories'|'harness'|'systemPrompt')=>{
   setTab(next)
-  window.location.hash=next==='harness'?'#/memory?view=harness':'#/memory'
+  window.location.hash=next==='memories'?'#/memory':'#/memory?view='+next
  }
  const memories=useRemote<Memory[]>('/api/memories',[])
  const agents=useRemote<Agent[]>('/api/agents',[])
@@ -73,15 +78,15 @@ export function MemoryPage(){
   try{await del('/api/memories/'+encodeURIComponent(id));await memories.reload()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <div className="mx-auto w-full max-w-[1320px] px-5 py-4 sm:px-7 lg:px-6 lg:pb-8">
-  <Headline eyebrow={t('ui.eyebrow.memory')} title={tab==='harness'?'지침 관리':t('memory.title')}
-   description={tab==='harness'?'서브2 모델 실행에 사용되는 지침을 한곳에서 확인하고 수정합니다.':t('memory.description')}/>
+  <Headline eyebrow={t('ui.eyebrow.memory')} title={tab==='memories'?t('memory.title'):'지침 관리'}
+   description={tab==='harness'?'실제 모델 실행 단계에서 사용하는 지침 템플릿을 확인하고 수정합니다.':tab==='systemPrompt'?'공통 지침과 에이전트 페르소나, 실제 시스템 프롬프트를 미리 보고 수정합니다.':t('memory.description')}/>
 
   <div role="tablist" aria-label="기억·하네스 지침" className="mb-5 flex flex-wrap gap-2 border-b border-[#E7E0D5] pb-3">
-   {([['memories','기억'],['harness','하네스 지침']] as const).map(([key,label])=>
+   {([['memories','기억'],['systemPrompt','프롬프트'],['harness','실행 지침']] as const).map(([key,label])=>
     <button key={key} type="button" role="tab" aria-selected={tab===key} onClick={()=>chooseTab(key)}
      className={'rounded-lg px-4 py-2 text-[13px] font-semibold '+(tab===key?'bg-[#3A342D] text-white':'bg-[#F4F1EB] text-[#776E64]')}>{label}</button>)}
   </div>
-  {tab==='harness'?<HarnessPromptsPanel/>:<>
+  {tab==='harness'?<HarnessPromptsPanel/>:tab==='systemPrompt'?<SystemPromptPanel/>:<>
   <Notice message={error||memories.error||agents.error}/>
   {notice&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{notice}</div>}
   <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">

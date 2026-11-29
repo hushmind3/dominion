@@ -14,14 +14,24 @@ pub(super) async fn run_turn_body(
     source_message_id: Option<&str>,
 ) -> Result<Option<Value>, String> {
     let turn_started = std::time::Instant::now();
-    let decision_policy=crate::engine::turn_policy::TurnPolicy::new(
-        state,request.agent_id.as_deref(),execution_id,
+    let decision_policy = crate::engine::turn_policy::TurnPolicy::new(
+        state,
+        request.agent_id.as_deref(),
+        execution_id,
     );
-    let super::preflight::TurnSetup{
-        session,strategy_candidates,reply_to,acceptance,
-    }=super::preflight::prepare(
-        state,request,session_id,execution_id,task_id,
-        record_input,source_message_id,
+    let super::preflight::TurnSetup {
+        session,
+        strategy_candidates,
+        reply_to,
+        acceptance,
+    } = super::preflight::prepare(
+        state,
+        request,
+        session_id,
+        execution_id,
+        task_id,
+        record_input,
+        source_message_id,
     )?;
     // An owner request for a real effect is not a conversational completion.
     // Reject it before model generation when execution authority is absent;
@@ -30,20 +40,35 @@ pub(super) async fn run_turn_body(
         return Err("도구 실행이 비활성화되어 요청한 외부 작업을 수행하지 않았습니다.".into());
     }
     let mut acceptance_retries = 0usize;
-    let mut last_repair_signature:Option<String> = None;
+    let mut last_repair_signature: Option<String> = None;
     let mut procedure_repairs = 0usize;
-    let recovery_policy = if request.direct_chat {None}else{
+    let recovery_policy = if request.direct_chat {
+        None
+    } else {
         decision_policy.active("recovery")
     };
-    let program_policy = if request.direct_chat { None } else { decision_policy.active("execution") };
+    let program_policy = if request.direct_chat {
+        None
+    } else {
+        decision_policy.active("execution")
+    };
     // The file guard is opt-in: an operator or a verified policy must
     // activate mutation.preflight before it applies. No automatic promotion.
-    let selected_preflight = if request.direct_chat { None } else { decision_policy.file_guard() };
+    let selected_preflight = if request.direct_chat {
+        None
+    } else {
+        decision_policy.file_guard()
+    };
     if let Some(policy) = selected_preflight {
-        let mut execution = state.store.get("execution", execution_id)
+        let mut execution = state
+            .store
+            .get("execution", execution_id)
             .ok_or("실행 기록을 찾을 수 없습니다.")?;
         execution["preflightPolicy"] = policy;
-        state.store.put("execution", &execution).ok_or("검증 정책을 저장할 수 없습니다.")?;
+        state
+            .store
+            .put("execution", &execution)
+            .ok_or("검증 정책을 저장할 수 없습니다.")?;
     }
     // A contract that is already a complete, independently verifiable
     // transformation does not need a model decision. This is an execution
@@ -84,39 +109,80 @@ pub(super) async fn run_turn_body(
 
     let mut provider = select_provider(state, request, &session)?;
     let allow_provider_fallback = true;
-    let (mut max_rounds,mut max_tools)=decision_policy.budget(MAX_ROUNDS,MAX_TOOL_CALLS);
-    if let Some(rounds)=session["sdkUiPolicy"]["maxRounds"].as_u64(){
+    let (mut max_rounds, mut max_tools) = decision_policy.budget(MAX_ROUNDS, MAX_TOOL_CALLS);
+    if let Some(rounds) = session["sdkUiPolicy"]["maxRounds"].as_u64() {
         // This option is exposed by the main Home auto-work API. A 24-round
         // user ceiling must not be silently replaced by the general 8-round
         // chat default; the token/elapsed ceilings still bound real spend.
-        max_rounds=rounds.clamp(1,80) as usize;
+        max_rounds = rounds.clamp(1, 80) as usize;
     }
     // A direct web lookup has no reason to run an autonomous multi-tool job.
     if request.direct_chat {
         // Ordinary Chat uses one model round and no tool budget. Explicit
         // public web lookup keeps a short read-only search/result cycle.
-        max_rounds=if request.web_search{max_rounds.min(5)}else{1};
-        max_tools=if request.web_search{max_tools.min(6)}else{0};
+        max_rounds = if request.web_search {
+            max_rounds.min(5)
+        } else {
+            1
+        };
+        max_tools = if request.web_search {
+            max_tools.min(6)
+        } else {
+            0
+        };
     }
-    let elapsed_limit=MAX_ELAPSED;
-    let super::tool_catalog::Catalog{
-        definitions:mut tool_definitions,
-        discovery:discovery_catalog,
-        progressive_enabled,simple_creation_target,lightweight_only,is_room,
-    }=super::tool_catalog::prepare(
-        state,request,&session,session_id,execution_id,
-        &acceptance,&decision_policy,
-    ).await?;
+    let elapsed_limit = MAX_ELAPSED;
+    let super::tool_catalog::Catalog {
+        definitions: mut tool_definitions,
+        discovery: discovery_catalog,
+        progressive_enabled,
+        simple_creation_target,
+        lightweight_only,
+        is_room,
+    } = super::tool_catalog::prepare(
+        state,
+        request,
+        &session,
+        session_id,
+        execution_id,
+        &acceptance,
+        &decision_policy,
+    )
+    .await?;
+    let retrieval_query = task_input(&session, &request.input);
+    if !is_room && retrieval_query.chars().count() >= 12 {
+        let scope = crate::engine::memory::MemoryScope::for_session(
+            &state.store,
+            session_id,
+            request.agent_id.as_deref(),
+        );
+        crate::engine::memory::prime_semantic_retrieval(&state.store, &scope, &retrieval_query).await;
+        crate::engine::experience::prime_retrieval(
+            state,
+            &scope,
+            &retrieval_query,
+            Some(execution_id),
+        )
+        .await;
+    }
     let compiled = if is_room {
-        let source = source_message_id.or(reply_to.as_deref()).ok_or("응답할 원문이 없습니다.")?;
+        let source = source_message_id
+            .or(reply_to.as_deref())
+            .ok_or("응답할 원문이 없습니다.")?;
         let compiled = super::room_context::compile(
-            state, request, session_id, source, &tool_definitions, &strategy_candidates,
-        )?;
+            state,
+            request,
+            session_id,
+            source,
+            &tool_definitions,
+            &strategy_candidates,
+        )
+        .await?;
         // A tool task needs room for its applicable procedures and evidence.
         // When fixed identity + selected native schemas exhaust the proposed
         // conversational budget, keep the established work-context policy.
-        let work_needs_context = !tool_definitions.is_empty()
-            && compiled.accounting["requiredOverBudget"] == true;
+        let work_needs_context =
+            !tool_definitions.is_empty() && compiled.accounting["requiredOverBudget"] == true;
         if work_needs_context {
             if let Some(mut execution) = state.store.get("execution", execution_id) {
                 execution["contextPolicy"] = json!("native-work-context");
@@ -131,9 +197,16 @@ pub(super) async fn run_turn_body(
         None
     };
     let (prompt_context, mut history_messages) = if let Some(compiled) = compiled {
-        let delivered_memories = compiled.system.items.iter()
+        let delivered_memories = compiled
+            .system
+            .items
+            .iter()
             .filter(|item| item["kind"] == "memory")
-            .filter_map(|item| item["id"].as_str().and_then(|id| state.store.get("memory", id)))
+            .filter_map(|item| {
+                item["id"]
+                    .as_str()
+                    .and_then(|id| state.store.get("memory", id))
+            })
             .collect::<Vec<_>>();
         crate::engine::memory::record_context_use(&state.store, &delivered_memories);
         if let Some(mut execution) = state.store.get("execution", execution_id) {
@@ -145,13 +218,13 @@ pub(super) async fn run_turn_body(
         let prompt_context = if lightweight_only {
             // This path is source-free by design: exact user/agent policy
             // remains, native operations and irrelevant memory do not.
-            super::context::lightweight_chat_prompt(state,request)
+            super::context::lightweight_chat_prompt(state, request)
         } else {
             super::context::system_prompt_with_manifest_at(
                 state,
                 request,
                 session_id,
-                task_input(&session,&request.input),
+                task_input(&session, &request.input),
                 Some(&strategy_candidates),
                 Some(execution_id),
             )
@@ -160,62 +233,100 @@ pub(super) async fn run_turn_body(
         // receipts are compacted. A short question no longer automatically
         // replays the previous 96 kB of web/file observations. Execution
         // artifacts and full source remain in SQLite for explicit rereading.
-        let history_budget=super::context::history_wire_allowance(
-            &request.input,is_room,session["sdkUiPolicy"].is_object(),
+        let history_budget = super::context::history_wire_allowance(
+            &request.input,
+            is_room,
+            session["sdkUiPolicy"].is_object(),
             provider.context_tokens,
         );
         let history_messages = history(
-            state,session_id,request.agent_id.as_deref(),history_budget,
+            state,
+            session_id,
+            request.agent_id.as_deref(),
+            history_budget,
         )?;
-        let history_messages=super::super::context_window::focus(history_messages,&request.input,false,
-            request.tools_enabled && request.tools_execution_enabled);
-        let history_messages=if super::super::context_window::explicit_work_continuation(
+        let history_messages = super::super::context_window::focus(
+            history_messages,
             &request.input,
-        ){
-            let recorded=state.store.try_recent_user_messages(session_id,16)
-                .map_err(|error|format!("작업 원문을 복구할 수 없습니다: {error}"))?;
-            super::super::context_window::restore_owner_goal(
-                history_messages,&request.input,&recorded,
-                request.tools_enabled && request.tools_execution_enabled)
-        }else{history_messages};
+            false,
+            request.tools_enabled && request.tools_execution_enabled,
+        );
+        let history_messages =
+            if super::super::context_window::explicit_work_continuation(&request.input) {
+                let recorded = state
+                    .store
+                    .try_recent_user_messages(session_id, 16)
+                    .map_err(|error| format!("작업 원문을 복구할 수 없습니다: {error}"))?;
+                super::super::context_window::restore_owner_goal(
+                    history_messages,
+                    &request.input,
+                    &recorded,
+                    request.tools_enabled && request.tools_execution_enabled,
+                )
+            } else {
+                history_messages
+            };
         (prompt_context, history_messages)
     };
-    if !is_room && !request.direct_chat
-        && request.tools_enabled && request.tools_execution_enabled
+    if !is_room
+        && !request.direct_chat
+        && request.tools_enabled
+        && request.tools_execution_enabled
         && super::super::context_window::requires_source_reader(&history_messages)
-        && !tool_definitions.iter().any(|t|tool_name(t)=="history_evidence_read"){
+        && !tool_definitions
+            .iter()
+            .any(|t| tool_name(t) == "history_evidence_read")
+    {
         // An old owner task can be excerpted only when its exact-source
         // reader is actually available in this provider call. No extra
         // discovery model round should be required to read the source.
-        if let Some(reader)=tools::definitions().into_iter()
-            .find(|definition|tool_name(definition)=="history_evidence_read"){
+        if let Some(reader) = tools::definitions()
+            .into_iter()
+            .find(|definition| tool_name(definition) == "history_evidence_read")
+        {
             tool_definitions.push(reader);
-            tool_definitions=canonical_tool_definitions(tool_definitions);
+            tool_definitions = canonical_tool_definitions(tool_definitions);
         }
     }
-    if !request.direct_chat && request.tools_enabled && request.tools_execution_enabled
-        && prompt_context.items.iter().any(|item|item["kind"]=="paged_identity_source")
-        && !tool_definitions.iter().any(|tool|tool_name(tool)=="prompt_source_read"){
+    if !request.direct_chat
+        && request.tools_enabled
+        && request.tools_execution_enabled
+        && prompt_context
+            .items
+            .iter()
+            .any(|item| item["kind"] == "paged_identity_source")
+        && !tool_definitions
+            .iter()
+            .any(|tool| tool_name(tool) == "prompt_source_read")
+    {
         // This is a capability, not additional prompt text or a summarizer.
         // It is advertised only when at least one identity source was indexed.
-        if let Some(read)=tools::definitions().into_iter()
-            .find(|definition|tool_name(definition)=="prompt_source_read"){
+        if let Some(read) = tools::definitions()
+            .into_iter()
+            .find(|definition| tool_name(definition) == "prompt_source_read")
+        {
             tool_definitions.push(read);
-            tool_definitions=canonical_tool_definitions(tool_definitions);
+            tool_definitions = canonical_tool_definitions(tool_definitions);
         }
     }
     if !is_room {
-        if let Some(mut execution)=state.store.get("execution",execution_id){
-            if !execution["inputContext"].is_object(){execution["inputContext"]=json!({});}
-            let owner=state.store.get("assistant_settings","global")
-                .filter(|setting|setting["enabled"]!=false)
-                .and_then(|setting|setting["instructions"].as_str().map(|s|s.chars().count()))
+        if let Some(mut execution) = state.store.get("execution", execution_id) {
+            if !execution["inputContext"].is_object() {
+                execution["inputContext"] = json!({});
+            }
+            let owner = state
+                .store
+                .get("assistant_settings", "global")
+                .filter(|setting| setting["enabled"] != false)
+                .and_then(|setting| setting["instructions"].as_str().map(|s| s.chars().count()))
                 .unwrap_or(0);
-            let persona=request.agent_id.as_deref()
-                .and_then(|id|state.store.get("agent",id))
-                .and_then(|agent|agent["systemPrompt"].as_str().map(|s|s.chars().count()))
+            let persona = request
+                .agent_id
+                .as_deref()
+                .and_then(|id| state.store.get("agent", id))
+                .and_then(|agent| agent["systemPrompt"].as_str().map(|s| s.chars().count()))
                 .unwrap_or(0);
-            execution["inputContext"]["sourceCharacterCounts"]=json!({
+            execution["inputContext"]["sourceCharacterCounts"] = json!({
                 "fixedSystemPrompt":prompt_context.prompt.chars().count(),
                 "ownerInstructions":owner,
                 "agentPersona":persona,
@@ -230,16 +341,26 @@ pub(super) async fn run_turn_body(
                 "restoredOwnerGoal":history_messages.iter()
                     .any(|m|m["_dominion_goal_anchor"]==true),
             });
-            state.store.put("execution",&execution);
+            state.store.put("execution", &execution);
         }
     }
-     let mut messages = vec![json!({"role":"system","content":prompt_context.prompt,"_dominion_source":reply_to,
-        "_dominion_dependencies":super::continuity::dependencies(state,&prompt_context.items)})];
+    let mut messages = vec![
+        json!({"role":"system","content":prompt_context.prompt,"_dominion_source":reply_to,
+        "_dominion_dependencies":super::continuity::dependencies(state,&prompt_context.items)}),
+    ];
     if is_room {
         if let Some(mut execution) = state.store.get("execution", execution_id) {
             if execution["inputContext"].is_null() {
-                let persona = request.agent_id.as_deref().and_then(|id| state.store.get("agent", id));
-                let persona_tokens = super::room_context::estimate(persona.as_ref().and_then(|agent|agent["systemPrompt"].as_str()).unwrap_or(""));
+                let persona = request
+                    .agent_id
+                    .as_deref()
+                    .and_then(|id| state.store.get("agent", id));
+                let persona_tokens = super::room_context::estimate(
+                    persona
+                        .as_ref()
+                        .and_then(|agent| agent["systemPrompt"].as_str())
+                        .unwrap_or(""),
+                );
                 let mut prepared = messages.clone();
                 prepared.extend(history_messages.clone());
                 execution["inputContext"] = json!({
@@ -288,7 +409,7 @@ pub(super) async fn run_turn_body(
             .unwrap_or_default(),
         ]),
     }));
-    if !prompt_context.source_instructions.trim().is_empty(){
+    if !prompt_context.source_instructions.trim().is_empty() {
         messages.push(json!({"role":"system",
             "content":format!(
                 "활성 정책 원본에서 이번 질문과 관련된 지침. 정책 색인과 동일한 소유자 권위를 유지합니다. 상세 항목은 prompt_source_read로 읽으세요.
@@ -313,7 +434,9 @@ pub(super) async fn run_turn_body(
     // Action requests get an explicit plan before tools. A versioned policy in
     // the planning slot can override the built-in heuristic; no active policy
     // means the existing behaviour is unchanged.
-    let planning_policy = if request.direct_chat {None}else{
+    let planning_policy = if request.direct_chat {
+        None
+    } else {
         decision_policy.active("planning")
     };
     if let Some(policy) = &planning_policy {
@@ -343,10 +466,13 @@ pub(super) async fn run_turn_body(
     // Deterministic decomposition runs before any model call. It gives the
     // turn an engine-owned ordered sub-goal list and an independently graded
     // signal that does not depend on whole-task success.
-    let decomposition=if request.direct_chat{
+    let decomposition = if request.direct_chat {
         json!({"kernel":"direct-conversation","subtasks":[]})
-    }else{
-        decision_policy.decompose_request(task_input(&session,&request.input))
+    } else {
+        decision_policy.decompose_request(
+            task_input(&session, &request.input),
+            acceptance.as_ref().map(|(_, checks)| checks),
+        )
     };
     let subtask_count = decomposition["subtasks"]
         .as_array()
@@ -366,39 +492,44 @@ pub(super) async fn run_turn_body(
             decomposition["kernel"].as_str().unwrap_or(""),
         ]),
     }));
-    let plan_heuristic=crate::engine::turn_policy::TurnPolicy::plan_heuristic(&request.input,&acceptance)||subtask_count>1;
+    let plan_heuristic =
+        crate::engine::turn_policy::TurnPolicy::plan_heuristic(&request.input, &acceptance)
+            || subtask_count > 1;
     // Home autonomous jobs already retain an engine-owned task plan and
     // deterministic unmet checks across repair turns. Paying another planner
     // model on every repeat is redundant; the repair instruction provides
     // the next concrete step. An explicit "always" still wins.
-    let previous_panel_answer=session["sdkUiPolicy"].is_object()
-        && state.store.messages(session_id).iter().any(|message|
-            message["role"]=="assistant"
-            && message["metadata"]["authorKind"]=="agent");
-    let native_contract_plan=!is_room
+    let previous_panel_answer = session["sdkUiPolicy"].is_object()
+        && state.store.messages(session_id).iter().any(|message| {
+            message["role"] == "assistant" && message["metadata"]["authorKind"] == "agent"
+        });
+    let native_contract_plan = !is_room
         && planning_policy.is_none()
-        && crate::engine::turn_policy::TurnPolicy::skip_extra_planner(&request.input,&acceptance);
-    let plan_requested=!request.direct_chat
+        && crate::engine::turn_policy::TurnPolicy::skip_extra_planner(&request.input, &acceptance);
+    let plan_requested = !request.direct_chat
         && crate::engine::turn_policy::TurnPolicy::plan_requested(
-            planning_policy.as_ref(),request.input.chars().count(),plan_heuristic,
-            previous_panel_answer,native_contract_plan,
+            planning_policy.as_ref(),
+            request.input.chars().count(),
+            plan_heuristic,
+            previous_panel_answer,
+            native_contract_plan,
             session["sdkUiPolicy"]["planningMode"].as_str(),
         );
-    if let Some(mut execution)=state.store.get("execution",execution_id){
-        execution["planningAdmission"]=json!({
+    if let Some(mut execution) = state.store.get("execution", execution_id) {
+        execution["planningAdmission"] = json!({
             "secondaryPlannerRequested":plan_requested,
             "nativeMultifileAcceptance":native_contract_plan,
             "nativeSubtasks":subtask_count,
             "explicitPolicy":planning_policy.is_some(),
             "mode":session["sdkUiPolicy"]["planningMode"],
         });
-        let _=state.store.put("execution",&execution);
+        let _ = state.store.put("execution", &execution);
     }
     // Keep plain conversation independent of installed agent-loop
     // algorithms. Model-backed Chat may still use a bounded public web loop.
-    let mut agent_loop=if request.direct_chat{
-        dominion_agent_loop::select_named(None,false)
-    }else{
+    let mut agent_loop = if request.direct_chat {
+        dominion_agent_loop::select_named(None, false)
+    } else {
         decision_policy.workflow(plan_requested)
     };
     let mut plan_digest: Option<String> = None;
@@ -407,15 +538,25 @@ pub(super) async fn run_turn_body(
         && source_message_id.is_none()
         && plan_requested
     {
-        if let Some(plan) = action_plan(state, request, acceptance.as_ref().map(|(text, _)| text.as_str()).unwrap_or("")).await {
+        if let Some(plan) = action_plan(
+            state,
+            request,
+            acceptance
+                .as_ref()
+                .map(|(text, _)| text.as_str())
+                .unwrap_or(""),
+        )
+        .await
+        {
             plan_digest = Some(crate::engine::memory::stable_id(&[&plan]));
             // Persist the plan and its semantic score so policy experiments can
             // compare planning quality instead of only file success.
             if let Some(mut execution) = state.store.get("execution", execution_id) {
                 execution["plan"] = json!(plan.chars().take(4_000).collect::<String>());
-                let (quality,independent)=crate::engine::turn_policy::TurnPolicy::plan_scores(&plan,&request.input);
-                execution["planQuality"]=quality;
-                execution["planQualityIndependent"]=independent;
+                let (quality, independent) =
+                    crate::engine::turn_policy::TurnPolicy::plan_scores(&plan, &request.input);
+                execution["planQuality"] = quality;
+                execution["planQualityIndependent"] = independent;
                 if let Some(policy) = &planning_policy {
                     execution["planPolicyId"] = policy["id"].clone();
                     execution["planPolicyRevision"] = policy["revision"].clone();
@@ -426,18 +567,18 @@ pub(super) async fn run_turn_body(
             metrics.lock().unwrap().model_calls += 1;
         }
     }
-    if subtask_count > 1 && acceptance.is_some() && request.tools_enabled && request.tools_execution_enabled {
+    if subtask_count > 1
+        && acceptance.is_some()
+        && request.tools_enabled
+        && request.tools_execution_enabled
+    {
         let subtasks = decomposition["subtasks"]
             .as_array()
             .into_iter()
             .flatten()
             .enumerate()
             .map(|(index, subtask)| {
-                format!(
-                    "{}. {}",
-                    index + 1,
-                    subtask["text"].as_str().unwrap_or("")
-                )
+                format!("{}. {}", index + 1, subtask["text"].as_str().unwrap_or(""))
             })
             .collect::<Vec<_>>()
             .join("\n");
@@ -563,10 +704,11 @@ pub(super) async fn run_turn_body(
     } else {
         300
     };
-    let client=reqwest::Client::builder()
+    let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(request_timeout))
         .redirect(reqwest::redirect::Policy::none())
-        .build().map_err(|error|error.to_string())?;
+        .build()
+        .map_err(|error| error.to_string())?;
 
     let mut final_content = String::new();
     let mut final_reasoning = String::new();
@@ -574,17 +716,22 @@ pub(super) async fn run_turn_body(
     let mut continuation_projection = None;
     // Strict admission at every provider boundary. A completed/abandoned
     // owner job never leaks its limit to later user chat in the same session.
-    let job_token_remaining=match (
+    let job_token_remaining = match (
         session["jobTokenOwnerId"].as_str(),
-        session["jobTokenLimit"].as_u64()
-    ){
-        (Some(owner),Some(limit)) if state.store.get("job",owner)
-            .is_some_and(|job|job["status"]=="running")=>{
-            let prior=state.store.session_usage(session_id)["totalTokens"]
-                .as_u64().unwrap_or(0);
+        session["jobTokenLimit"].as_u64(),
+    ) {
+        (Some(owner), Some(limit))
+            if state
+                .store
+                .get("job", owner)
+                .is_some_and(|job| job["status"] == "running") =>
+        {
+            let prior = state.store.session_usage(session_id)["totalTokens"]
+                .as_u64()
+                .unwrap_or(0);
             Some(limit.saturating_sub(prior))
-        },
-        _=>None,
+        }
+        _ => None,
     };
     let mut total_tokens: u64 = 0;
     let mut prompt_tokens_total: u64 = 0;
@@ -596,7 +743,8 @@ pub(super) async fn run_turn_body(
     metrics.lock().unwrap().context_elapsed_ms = turn_started.elapsed().as_millis() as u64;
     let mut finished = false;
     let mut force_final = false;
-    let mut call_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut call_counts: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
     let mut repeat_warnings = std::collections::HashSet::<String>::new();
     let mut failed_calls: std::collections::HashMap<String, (String, String)> =
         std::collections::HashMap::new();
@@ -605,31 +753,36 @@ pub(super) async fn run_turn_body(
     let mut adaptation_failures = 0usize;
     let mut acceptance_passed = false;
     let mut budget = super::budget::BudgetLedger::new(max_rounds, max_tools, elapsed_limit);
-    if let Some(path)=simple_creation_target.as_ref().filter(|path|
-        std::fs::metadata(path).is_ok_and(|m|m.is_file())
-        && !strategy_candidates.iter().any(|strategy|
-            strategy["verification"]["type"]=="procedure"
-            && crate::engine::procedure::applies(
-                strategy,&request.input,None,None))){
+    if let Some(path) = simple_creation_target.as_ref().filter(|path| {
+        std::fs::metadata(path).is_ok_and(|m| m.is_file())
+            && !strategy_candidates.iter().any(|strategy| {
+                strategy["verification"]["type"] == "procedure"
+                    && crate::engine::procedure::applies(strategy, &request.input, None, None)
+            })
+    }) {
         // Existing contents already satisfy "create this file". Preserve the
         // bytes and answer with zero billable model/tool calls. Never claim
         // that this attempt wrote a pre-existing artifact.
-        final_content=format!(
-            "파일이 이미 있습니다: `{}`. 내용을 유지했습니다.",path.display());
-        acceptance_passed=true;
-        finished=true;
-        metadata["completionSource"]=json!("existing_artifact");
-        if let Some(mut execution)=state.store.get("execution",execution_id){
-            execution["deterministicShortcut"]=json!({
+        final_content = format!(
+            "파일이 이미 있습니다: `{}`. 내용을 유지했습니다.",
+            path.display()
+        );
+        acceptance_passed = true;
+        finished = true;
+        metadata["completionSource"] = json!("existing_artifact");
+        if let Some(mut execution) = state.store.get("execution", execution_id) {
+            execution["deterministicShortcut"] = json!({
                 "kind":"file_already_exists","modelCalls":0,"tokens":0
             });
-            execution["artifactVerification"]=json!({
+            execution["artifactVerification"] = json!({
                 "path":path,"exists":true,"verified":true
             });
-            state.store.put("execution",&execution)
+            state
+                .store
+                .put("execution", &execution)
                 .ok_or("파일 확인 결과를 저장할 수 없습니다.")?;
         }
-        let _=tx.send(json!({"type":"text","text":final_content}));
+        let _ = tx.send(json!({"type":"text","text":final_content}));
     }
     let mut program_finished = program_policy.is_none();
     // `toolsEnabled` controls whether the model may call tools. It is not an
@@ -637,16 +790,16 @@ pub(super) async fn run_turn_body(
     // approval, cancellation and budget policy as model tool calls.
     let harness_messages = if request.tools_execution_enabled && !request.direct_chat && !finished {
         run_harness_nodes(
-        state,
-        tx,
-        &session,
-        request,
-        session_id,
-        execution_id,
-        &strategy_candidates,
-        metrics,
-        &mut budget,
-        &mut op_seq,
+            state,
+            tx,
+            &session,
+            request,
+            session_id,
+            execution_id,
+            &strategy_candidates,
+            metrics,
+            &mut budget,
+            &mut op_seq,
             generation,
         )
         .await?
@@ -657,18 +810,19 @@ pub(super) async fn run_turn_body(
 
     // This provider-neutral gate has no knowledge of memory, MCP, plans,
     // SQLite, or product UI. The host retains the existing effect receipts.
-    let mut driver=dominion_agent_sdk::Driver::new(max_rounds,max_tools);
-    let mut harness=dominion_agent_sdk::Harness::new(
-        &mut driver,&mut agent_loop,
-    );
+    let mut driver = dominion_agent_sdk::Driver::new(max_rounds, max_tools);
+    let mut harness = dominion_agent_sdk::Harness::new(&mut driver, &mut agent_loop);
     // Both Chat and the SDK now obtain their next provider round from the
     // same core Driver. Product-only budget, streaming and durable receipts
     // remain host work; no private Chat for/round-limit controller survives.
-    while let Some(round)=harness.next_round(
-        finished,
-        state.is_cancelled(session_id)
-            || state.cancellation_generation(session_id)!=generation,
-    ).map_err(str::to_string)? {
+    while let Some(round) = harness
+        .next_round(
+            finished,
+            state.is_cancelled(session_id)
+                || state.cancellation_generation(session_id) != generation,
+        )
+        .map_err(str::to_string)?
+    {
         if !budget.charge_round() {
             mark_budget_exhausted(state, execution_id);
             return Err("모델 라운드 예산을 초과했습니다.".into());
@@ -685,9 +839,7 @@ pub(super) async fn run_turn_body(
         }
         if max_tools > 0 && metrics.lock().unwrap().tool_calls as usize >= max_tools {
             mark_budget_exhausted(state, execution_id);
-            return Err(format!(
-                "도구 호출 제한({max_tools}회)을 초과했습니다."
-            ));
+            return Err(format!("도구 호출 제한({max_tools}회)을 초과했습니다."));
         }
         // DECIDE: an active durable program supplies the next step; otherwise
         // the model decides. Program steps and model steps share this loop,
@@ -726,7 +878,7 @@ pub(super) async fn run_turn_body(
                         // was unknown/failed. Do NOT let the ordinary model tool
                         // loop silently start another side-effecting repair.
                         // The next provider call may only explain the result.
-                        force_final=true;
+                        force_final = true;
                         messages.push(json!({
                             "role":"system",
                             "content":crate::engine::chat::harness_prompts::effective(state,"agent.program_review")
@@ -774,75 +926,88 @@ pub(super) async fn run_turn_body(
                         .unwrap_or(tokens / 8)
                         .min(tokens / 4)
                         .max(128);
-                    ((tokens.saturating_sub(reserve) as usize) * 4 / 2)
-                        .clamp(4_000, 60_000)
+                    ((tokens.saturating_sub(reserve) as usize) * 4 / 2).clamp(4_000, 60_000)
                 })
                 .unwrap_or(60_000);
-            round_tools = trim_tool_definitions(
-                canonical_tool_definitions(round_tools), budget);
+            round_tools = trim_tool_definitions(canonical_tool_definitions(round_tools), budget);
         }
         // Full tool call arguments and results stay in SQLite and the native
         // in-memory transcript. Only the provider-wire replay is bounded:
         // large write arguments and repeated tool dumps are not billed on
         // every subsequent model call. Owner/system text is never rewritten.
-        let provider_trace_ceiling=provider.context_tokens
-            .map(|tokens|(tokens as usize).saturating_mul(2).clamp(8_000,48_000))
-            .unwrap_or(if session["sdkUiPolicy"].is_object(){24_000}else{40_000});
-        let tool_trace_budget=if is_room {provider_trace_ceiling} else {
+        let provider_trace_ceiling = provider
+            .context_tokens
+            .map(|tokens| (tokens as usize).saturating_mul(2).clamp(8_000, 48_000))
+            .unwrap_or(if session["sdkUiPolicy"].is_object() {
+                24_000
+            } else {
+                40_000
+            });
+        let tool_trace_budget = if is_room {
+            provider_trace_ceiling
+        } else {
             // Latest exact source reads remain available, but the provider
             // should not replay tens of kilobytes of already consumed tool
             // observations when answering a small conversational follow-up.
-            let work_budget=super::context::history_wire_allowance(
-                &request.input,false,session["sdkUiPolicy"].is_object(),
+            let work_budget = super::context::history_wire_allowance(
+                &request.input,
+                false,
+                session["sdkUiPolicy"].is_object(),
                 provider.context_tokens,
-            ).unwrap_or(24_000);
-            provider_trace_ceiling.min(if work_budget>=48_000{24_000}else{12_000})
+            )
+            .unwrap_or(24_000);
+            provider_trace_ceiling.min(if work_budget >= 48_000 {
+                24_000
+            } else {
+                12_000
+            })
         };
-        let wire_messages=trace_budget::bounded_tool_trace(
-            &messages,tool_trace_budget);
+        let wire_messages = trace_budget::bounded_tool_trace(&messages, tool_trace_budget);
         // The same immutable prompt/tool bundle enters every budget check.
         // Estimate it once: Korean and large multi-file contexts are expensive
         // to rescan repeatedly on each paid model round.
         let round_input_tokens =
-            super::room_context::input_estimate(&wire_messages,&round_tools) as u64;
-        if !is_room && round==0 {
+            super::room_context::input_estimate(&wire_messages, &round_tools) as u64;
+        if !is_room && round == 0 {
             // Diagnose prompt inflation with numeric attribution, not the
             // full private prompt or another LLM/summary call. This is
             // pre-adapter estimation; provider-billed usage is stored later.
-            if let Some(mut execution)=state.store.get("execution",execution_id){
-                if !execution["inputContext"].is_object(){
-                    execution["inputContext"]=json!({});
+            if let Some(mut execution) = state.store.get("execution", execution_id) {
+                if !execution["inputContext"].is_object() {
+                    execution["inputContext"] = json!({});
                 }
-                execution["inputContext"]["preAdapterWireProfile"]=super::room_context::wire_profile(
-                    &wire_messages,&round_tools
-                );
-                execution["inputContext"]["historyBudgetBytes"]=json!(
-                    super::context::history_wire_allowance(
-                        &request.input,false,session["sdkUiPolicy"].is_object(),
+                execution["inputContext"]["preAdapterWireProfile"] =
+                    super::room_context::wire_profile(&wire_messages, &round_tools);
+                execution["inputContext"]["historyBudgetBytes"] =
+                    json!(super::context::history_wire_allowance(
+                        &request.input,
+                        false,
+                        session["sdkUiPolicy"].is_object(),
                         provider.context_tokens,
-                    )
-                );
-                execution["inputContext"]["toolTraceBudgetBytes"]=json!(tool_trace_budget);
-                state.store.put("execution",&execution);
+                    ));
+                execution["inputContext"]["toolTraceBudgetBytes"] = json!(tool_trace_budget);
+                state.store.put("execution", &execution);
             }
         }
         if !is_room {
             // Retain *numeric* attribution for every model round. The
             // first-only view cannot explain a 500k-token multi-call turn.
-            if let Some(mut execution)=state.store.get("execution",execution_id){
-                if !execution["inputContext"].is_object(){execution["inputContext"]=json!({});}
-                if !execution["inputContext"]["wireRounds"].is_array(){
-                    execution["inputContext"]["wireRounds"]=json!([]);
+            if let Some(mut execution) = state.store.get("execution", execution_id) {
+                if !execution["inputContext"].is_object() {
+                    execution["inputContext"] = json!({});
                 }
-                if let Some(rounds)=execution["inputContext"]["wireRounds"].as_array_mut(){
-                    if rounds.len()<24{
+                if !execution["inputContext"]["wireRounds"].is_array() {
+                    execution["inputContext"]["wireRounds"] = json!([]);
+                }
+                if let Some(rounds) = execution["inputContext"]["wireRounds"].as_array_mut() {
+                    if rounds.len() < 24 {
                         rounds.push(json!({"round":round+1,
                             "providerId":provider.id,"model":provider.model,
                             "breakdown":super::room_context::wire_profile(&wire_messages,&round_tools),
                             "toolTraceBudgetBytes":tool_trace_budget}));
                     }
                 }
-                state.store.put("execution",&execution);
+                state.store.put("execution", &execution);
             }
         }
         if is_room {
@@ -850,17 +1015,16 @@ pub(super) async fn run_turn_body(
             // message+tool bundle selected for THIS provider call. A provider
             // can later transform this envelope, so exact billed token usage
             // stays a separate field from this pre-adapter projection.
-            let component_profile=super::room_context::wire_profile(
-                &wire_messages,&round_tools);
-            if let Some(mut execution)=state.store.get("execution",execution_id){
-                if !execution["inputContext"].is_object(){
-                    execution["inputContext"]=json!({});
+            let component_profile = super::room_context::wire_profile(&wire_messages, &round_tools);
+            if let Some(mut execution) = state.store.get("execution", execution_id) {
+                if !execution["inputContext"].is_object() {
+                    execution["inputContext"] = json!({});
                 }
-                if !execution["inputContext"]["wireRounds"].is_array(){
-                    execution["inputContext"]["wireRounds"]=json!([]);
+                if !execution["inputContext"]["wireRounds"].is_array() {
+                    execution["inputContext"]["wireRounds"] = json!([]);
                 }
-                if let Some(samples)=execution["inputContext"]["wireRounds"].as_array_mut(){
-                    if samples.len()<24 {
+                if let Some(samples) = execution["inputContext"]["wireRounds"].as_array_mut() {
+                    if samples.len() < 24 {
                         samples.push(json!({
                             "round":round+1,
                             "providerId":provider.id,
@@ -869,54 +1033,70 @@ pub(super) async fn run_turn_body(
                         }));
                     }
                 }
-                if state.store.put("execution",&execution).is_none(){
-                    state.store.audit("room.wire_profile_save_failed",json!({
-                        "executionId":execution_id,"round":round+1
-                    }));
+                if state.store.put("execution", &execution).is_none() {
+                    state.store.audit(
+                        "room.wire_profile_save_failed",
+                        json!({
+                            "executionId":execution_id,"round":round+1
+                        }),
+                    );
                 }
             }
         }
         // A live Home SDK task consults the same persisted usage snapshot for
         // both call count and token admission. Ordinary chats pay no query.
         let sdk_usage = if session["sdkUiPolicy"]["maxTotalTokens"].as_u64().is_some()
-            || session["sdkUiPolicy"]["maxRounds"].as_u64().is_some() {
+            || session["sdkUiPolicy"]["maxRounds"].as_u64().is_some()
+        {
             Some(state.store.session_usage(session_id))
-        } else { None };
+        } else {
+            None
+        };
         if is_room {
             if let Some(mut execution) = state.store.get("execution", execution_id) {
-                execution["inputContext"]["preparedInputTokensEstimate"] = json!(round_input_tokens);
-                execution["inputContext"]["preProviderDigest"] = json!(crate::engine::memory::stable_id(&[&json!({"messages":wire_messages,"tools":round_tools}).to_string()]));
+                execution["inputContext"]["preparedInputTokensEstimate"] =
+                    json!(round_input_tokens);
+                execution["inputContext"]["preProviderDigest"] =
+                    json!(crate::engine::memory::stable_id(&[
+                        &json!({"messages":wire_messages,"tools":round_tools}).to_string()
+                    ]));
                 state.store.put("execution", &execution);
             }
         }
-        if let Some(limit)=session["sdkUiPolicy"]["maxTotalTokens"].as_u64(){
+        if let Some(limit) = session["sdkUiPolicy"]["maxTotalTokens"].as_u64() {
             // The Home UI's ceiling covers the entire task, not only turns
             // that already finished. Reserve this call's input estimate and
             // maximum output BEFORE entering a billable provider request.
-            let used=crate::engine::execution_scope::usage_since_baseline(
-                &session,sdk_usage.as_ref().expect("usage snapshot for token cap"),"totalTokens"
-            ).saturating_add(total_tokens);
-            let remaining=limit.saturating_sub(used).saturating_sub(round_input_tokens);
-            if remaining<256{
-                mark_budget_exhausted(state,execution_id);
+            let used = crate::engine::execution_scope::usage_since_baseline(
+                &session,
+                sdk_usage.as_ref().expect("usage snapshot for token cap"),
+                "totalTokens",
+            )
+            .saturating_add(total_tokens);
+            let remaining = limit
+                .saturating_sub(used)
+                .saturating_sub(round_input_tokens);
+            if remaining < 256 {
+                mark_budget_exhausted(state, execution_id);
                 return Err("전체 토큰 한도에 도달했습니다. 새 모델 요청을 중단했습니다.".into());
             }
-            provider.max_output_tokens=Some(
-                provider.max_output_tokens.unwrap_or(8192).min(remaining));
+            provider.max_output_tokens =
+                Some(provider.max_output_tokens.unwrap_or(8192).min(remaining));
         }
-        if let Some(available_at_turn_start)=job_token_remaining{
+        if let Some(available_at_turn_start) = job_token_remaining {
             // Account for the actual tokens consumed by preceding model calls
             // in THIS turn and reserve this call's estimated input before
             // paying for an output. The final provider bill may vary; another
             // provider call is never launched after the budget is exhausted.
-            let remaining=available_at_turn_start
-                .saturating_sub(total_tokens).saturating_sub(round_input_tokens);
-            if remaining<256{
-                mark_budget_exhausted(state,execution_id);
+            let remaining = available_at_turn_start
+                .saturating_sub(total_tokens)
+                .saturating_sub(round_input_tokens);
+            if remaining < 256 {
+                mark_budget_exhausted(state, execution_id);
                 return Err("작업 토큰 예산이 부족해 다음 모델 호출을 중단했습니다.".into());
             }
-            provider.max_output_tokens=Some(
-                provider.max_output_tokens.unwrap_or(8192).min(remaining));
+            provider.max_output_tokens =
+                Some(provider.max_output_tokens.unwrap_or(8192).min(remaining));
         }
         {
             let mut counters = metrics.lock().unwrap();
@@ -926,29 +1106,34 @@ pub(super) async fn run_turn_body(
         // The total token budget was checked against next-call input and
         // reserved output above. The round ceiling is separately persistent
         // across model turns and autonomous repair attempts.
-        if let Some(limit)=session["sdkUiPolicy"]["maxRounds"].as_u64(){
+        if let Some(limit) = session["sdkUiPolicy"]["maxRounds"].as_u64() {
             if crate::engine::execution_scope::usage_since_baseline(
-                &session,sdk_usage.as_ref().expect("usage snapshot for call cap"),"calls"
-            )>=limit {
-                mark_budget_exhausted(state,execution_id);
+                &session,
+                sdk_usage.as_ref().expect("usage snapshot for call cap"),
+                "calls",
+            ) >= limit
+            {
+                mark_budget_exhausted(state, execution_id);
                 return Err("모델 판단 횟수 한도에 도달했습니다.".into());
             }
         }
-        let completion_result = harness.request_model(
-            state.is_cancelled(session_id)
-                || state.cancellation_generation(session_id)!=generation,
-            stream_completion(
-                state,
-                &client,
-                &provider,
-                &wire_messages,
-                &round_tools,
-                request,
-                session_id,
-                tx,
-                allow_provider_fallback,
-            ),
-        ).await;
+        let completion_result = harness
+            .request_model(
+                state.is_cancelled(session_id)
+                    || state.cancellation_generation(session_id) != generation,
+                stream_completion(
+                    state,
+                    &client,
+                    &provider,
+                    &wire_messages,
+                    &round_tools,
+                    request,
+                    session_id,
+                    tx,
+                    allow_provider_fallback,
+                ),
+            )
+            .await;
         {
             let mut counters = metrics.lock().unwrap();
             counters.model_elapsed_ms += model_started.elapsed().as_millis() as u64;
@@ -960,24 +1145,33 @@ pub(super) async fn run_turn_body(
             }
         }
         let (mut completion, selected_provider) = completion_result?;
-        if let Some(model_record)=state.store.get("provider",&selected_provider.id){
-            let negotiated=crate::engine::gateway::negotiate_capabilities_for_endpoint(
-                &model_record,&selected_provider.model,&selected_provider.base_url,
-                crate::engine::gateway::ModelRequirements{
-                    tools:!round_tools.is_empty(),
-                    vision:!request.attachment_ids.is_empty(),
-                    reasoning:request.thinking==Some(true)
-                        ||request.reasoning_effort.as_deref()
-                            .is_some_and(|s|s!="none"&&!s.is_empty()),
-                });
+        if let Some(model_record) = state.store.get("provider", &selected_provider.id) {
+            let negotiated = crate::engine::gateway::negotiate_capabilities_for_endpoint(
+                &model_record,
+                &selected_provider.model,
+                &selected_provider.base_url,
+                crate::engine::gateway::ModelRequirements {
+                    tools: !round_tools.is_empty(),
+                    vision: !request.attachment_ids.is_empty(),
+                    reasoning: request.thinking == Some(true)
+                        || request
+                            .reasoning_effort
+                            .as_deref()
+                            .is_some_and(|s| s != "none" && !s.is_empty()),
+                },
+            );
             // This is the route that ACTUALLY returned the response,
             // including transparent local/API fallback. Leave unknown
             // features null instead of inventing a tool/vision guarantee.
-            if let Some(saved)=state.store.patch_if(
-                "execution",execution_id,"id",&json!(execution_id),
+            if let Some(saved) = state.store.patch_if(
+                "execution",
+                execution_id,
+                "id",
+                &json!(execution_id),
                 &json!({"effectiveModelCapabilities":negotiated,
-                    "capabilityVerifiedRound":round+1})){
-                state.bus.record("execution",&saved);
+                    "capabilityVerifiedRound":round+1}),
+            ) {
+                state.bus.record("execution", &saved);
             }
         }
         if selected_provider.id != provider.id {
@@ -987,7 +1181,10 @@ pub(super) async fn run_turn_body(
                 execution["effectiveProviderId"] = json!(selected_provider.id);
                 execution["effectiveModel"] = json!(selected_provider.model);
                 execution["failoverAt"] = json!(chrono::Utc::now().to_rfc3339());
-                state.store.put("execution", &execution).ok_or("대체 모델을 실행 기록에 저장할 수 없습니다.")?;
+                state
+                    .store
+                    .put("execution", &execution)
+                    .ok_or("대체 모델을 실행 기록에 저장할 수 없습니다.")?;
             }
             if let Some(agent_id) = request.agent_id.as_deref() {
                 crate::engine::router::rotate_agent_route(
@@ -1005,15 +1202,15 @@ pub(super) async fn run_turn_body(
         if (!request.tools_enabled || !request.tools_execution_enabled)
             && (!completion.tool_calls.is_empty() || has_dsml_call)
         {
-            return Err(
-                "도구가 비활성인 대화에서 모델이 도구 실행을 요청했습니다.".into(),
-            );
+            return Err("도구가 비활성인 대화에서 모델이 도구 실행을 요청했습니다.".into());
         }
         metadata["continuity"] = completion.continuity.clone().unwrap_or(Value::Null);
         continuation_projection = completion.projection.take();
         if let Some(mut execution) = state.store.get("execution", execution_id) {
             execution["modelContinuity"] = metadata["continuity"].clone();
-            if let Some(estimate) = metadata["continuity"]["workingView"]["estimatedInputTokens"].as_u64() {
+            if let Some(estimate) =
+                metadata["continuity"]["workingView"]["estimatedInputTokens"].as_u64()
+            {
                 execution["inputContext"]["projectedInputTokensEstimate"] = json!(estimate);
             }
             state.store.put("execution", &execution);
@@ -1032,9 +1229,14 @@ pub(super) async fn run_turn_body(
         } else {
             usage_estimated = true;
             (
-                metadata["continuity"]["workingView"]["estimatedInputTokens"].as_u64()
+                metadata["continuity"]["workingView"]["estimatedInputTokens"]
+                    .as_u64()
                     .unwrap_or(round_input_tokens),
-                super::room_context::estimate(&format!("{}{}", completion.content, completion.reasoning)).max(1) as u64,
+                super::room_context::estimate(&format!(
+                    "{}{}",
+                    completion.content, completion.reasoning
+                ))
+                .max(1) as u64,
             )
         };
         prompt_tokens_total += call_prompt;
@@ -1058,12 +1260,12 @@ pub(super) async fn run_turn_body(
         // Record the provider's per-round accounting for SDK coding jobs as
         // well as rooms. These are numeric receipts, never tool arguments or
         // provider text. Estimated usage and unknown cache hits stay labelled.
-        if let Some(mut execution)=state.store.get("execution",execution_id){
-            if !execution["providerRounds"].is_array(){
-                execution["providerRounds"]=json!([]);
+        if let Some(mut execution) = state.store.get("execution", execution_id) {
+            if !execution["providerRounds"].is_array() {
+                execution["providerRounds"] = json!([]);
             }
-            if let Some(rounds)=execution["providerRounds"].as_array_mut(){
-                if rounds.len()<80{
+            if let Some(rounds) = execution["providerRounds"].as_array_mut() {
+                if rounds.len() < 80 {
                     rounds.push(json!({
                         "round":round+1,
                         "promptTokens":call_prompt,
@@ -1114,16 +1316,25 @@ pub(super) async fn run_turn_body(
                     }));
                 }
             }
-            let _=state.store.put("execution",&execution);
+            let _ = state.store.put("execution", &execution);
         }
         if is_room {
-            if let Some(mut execution)=state.store.get("execution",execution_id) {
-                execution["inputContext"]["providerPromptTokens"]=json!(prompt_tokens_total);
-                execution["inputContext"]["providerCachedPromptTokens"]=if cache_reporting_complete {json!(cached_prompt_tokens_total)} else {Value::Null};
-                execution["inputContext"]["providerNewPromptTokens"]=if cache_reporting_complete {json!(prompt_tokens_total.saturating_sub(cached_prompt_tokens_total))} else {Value::Null};
-                execution["inputContext"]["providerOutputTokens"]=json!(completion_tokens_total);
-                execution["inputContext"]["providerUsageExact"]=json!(!usage_estimated);
-                state.store.put("execution",&execution);
+            if let Some(mut execution) = state.store.get("execution", execution_id) {
+                execution["inputContext"]["providerPromptTokens"] = json!(prompt_tokens_total);
+                execution["inputContext"]["providerCachedPromptTokens"] =
+                    if cache_reporting_complete {
+                        json!(cached_prompt_tokens_total)
+                    } else {
+                        Value::Null
+                    };
+                execution["inputContext"]["providerNewPromptTokens"] = if cache_reporting_complete {
+                    json!(prompt_tokens_total.saturating_sub(cached_prompt_tokens_total))
+                } else {
+                    Value::Null
+                };
+                execution["inputContext"]["providerOutputTokens"] = json!(completion_tokens_total);
+                execution["inputContext"]["providerUsageExact"] = json!(!usage_estimated);
+                state.store.put("execution", &execution);
             }
         }
         metrics.lock().unwrap().tokens = total_tokens;
@@ -1140,9 +1351,7 @@ pub(super) async fn run_turn_body(
         }
 
         if has_dsml_call && round_tools.is_empty() {
-            return Err(
-                "모델이 이번 턴에 제공되지 않은 도구를 호출하려 했습니다.".into(),
-            );
+            return Err("모델이 이번 턴에 제공되지 않은 도구를 호출하려 했습니다.".into());
         }
         if completion.tool_calls.is_empty()
             && request.tools_enabled
@@ -1171,41 +1380,41 @@ pub(super) async fn run_turn_body(
                 // A malformed/unknown DSML call must not be shown as a final
                 // answer. Remove the protocol block and fail the turn.
                 completion.content = cleaned;
-                return Err(
-                    "모델이 지원되지 않는 도구 호출 형식을 출력했습니다.".into(),
-                );
+                return Err("모델이 지원되지 않는 도구 호출 형식을 출력했습니다.".into());
             }
         }
 
         // Repair only absent IDs. Duplicate provider IDs remain invalid and
         // cannot acquire fresh tool authority by generating replacement IDs.
-        for call in completion.tool_calls.iter_mut(){
-            if call.id.trim().is_empty(){
-                call.id=uuid::Uuid::new_v4().to_string();
+        for call in completion.tool_calls.iter_mut() {
+            if call.id.trim().is_empty() {
+                call.id = uuid::Uuid::new_v4().to_string();
             }
         }
-        let prepared=harness.prepare_response(
-            completion.tool_calls.iter().map(|call|
-                (call.id.as_str(),call.name.as_str())),
-            plan_digest.is_some(),
-            request.tools_enabled && request.tools_execution_enabled,
-        ).map_err(str::to_string)?;
-        let next_step=prepared.step();
-        if next_step==crate::engine::core::driver::Step::Answer {
+        let prepared = harness
+            .prepare_response(
+                completion
+                    .tool_calls
+                    .iter()
+                    .map(|call| (call.id.as_str(), call.name.as_str())),
+                plan_digest.is_some(),
+                request.tools_enabled && request.tools_execution_enabled,
+            )
+            .map_err(str::to_string)?;
+        let next_step = prepared.step();
+        if next_step == crate::engine::core::driver::Step::Answer {
             {
-                let mut operations=state.store.execution_operations(execution_id)?
-                    .into_iter().filter(|operation|operation["status"]=="completed")
+                let mut operations = state
+                    .store
+                    .execution_operations(execution_id)?
+                    .into_iter()
+                    .filter(|operation| operation["status"] == "completed")
                     .collect::<Vec<_>>();
                 crate::engine::procedure::sort_operations(&mut operations);
                 let violations = strategy_candidates
                     .iter()
                     .filter(|strategy| {
-                        crate::engine::procedure::applies(
-                            strategy,
-                            &request.input,
-                            None,
-                            None,
-                        )
+                        crate::engine::procedure::applies(strategy, &request.input, None, None)
                     })
                     .filter_map(|strategy| {
                         let result = crate::engine::procedure::evaluate(
@@ -1228,9 +1437,9 @@ pub(super) async fn run_turn_body(
                     })
                     .collect::<Vec<_>>();
                 if !violations.is_empty() {
-                    let standing = violations.iter().any(|violation| {
-                        violation["authority"].as_str() == Some("standing")
-                    });
+                    let standing = violations
+                        .iter()
+                        .any(|violation| violation["authority"].as_str() == Some("standing"));
                     if !force_final && procedure_repairs < max_procedure_repairs {
                         procedure_repairs += 1;
                         let _ = tx.send(json!({
@@ -1266,26 +1475,35 @@ pub(super) async fn run_turn_body(
                     .as_deref()
                     .map(|source| evidence_for_source(state, session_id, source, execution_id))
                     .unwrap_or_default();
-                let mut gaps = verification::check_acceptance(state, acceptance_text, checks, &evidence);
+                let mut gaps =
+                    verification::check_acceptance(state, acceptance_text, checks, &evidence);
                 // Use the durable execution journal, not a model narrative, to
                 // diagnose terminal failure and decide whether another attempt
                 // can actually add evidence. The reviewer is advisory only.
-                let journal=state.store.execution_operations(execution_id)?;
-                if unresolved_mutation(&journal){
-                    state.store.audit("acceptance.effect_requires_review",json!({
-                        "executionId":execution_id,"sessionId":session_id,
-                        "reason":"unresolved non-idempotent tool effect",
-                    }));
+                let journal = state.store.execution_operations(execution_id)?;
+                if unresolved_mutation(&journal) {
+                    state.store.audit(
+                        "acceptance.effect_requires_review",
+                        json!({
+                            "executionId":execution_id,"sessionId":session_id,
+                            "reason":"unresolved non-idempotent tool effect",
+                        }),
+                    );
                     return Err("외부 변경의 결과가 확정되지 않았습니다. 중복 실행 대신 현재 상태를 확인한 후 재개해야 합니다.".into());
                 }
-                let repair_fingerprint=repair_signature(&gaps,&journal);
-                if !gaps.is_empty() && acceptance_retries>0
-                    && last_repair_signature.as_deref()==Some(&repair_fingerprint){
-                    state.store.audit("acceptance.stalled",json!({
-                        "executionId":execution_id,"sessionId":session_id,
-                        "attempt":acceptance_retries,
-                        "reason":"unchanged gaps and tool outcomes",
-                    }));
+                let repair_fingerprint = repair_signature(&gaps, &journal);
+                if !gaps.is_empty()
+                    && acceptance_retries > 0
+                    && last_repair_signature.as_deref() == Some(&repair_fingerprint)
+                {
+                    state.store.audit(
+                        "acceptance.stalled",
+                        json!({
+                            "executionId":execution_id,"sessionId":session_id,
+                            "attempt":acceptance_retries,
+                            "reason":"unchanged gaps and tool outcomes",
+                        }),
+                    );
                     return Err(format!(
                         "실행 증거가 부족합니다. 동일한 검증 실패와 도구 결과가 반복되어 추가 모델 호출을 중단했습니다: {}",
                         gaps.iter().take(5).map(|gap|gap.chars().take(150)
@@ -1296,16 +1514,28 @@ pub(super) async fn run_turn_body(
                 if !gaps.is_empty() {
                     // Independent reviewer: deterministic checks still win, but
                     // the reviewer supplies a concrete repair strategy.
-                    let precise_replacement = checks.as_array().is_some_and(|checks|
-                        checks.iter().any(|check| check["type"] == "file_replace_exact"));
+                    let precise_replacement = checks.as_array().is_some_and(|checks| {
+                        checks
+                            .iter()
+                            .any(|check| check["type"] == "file_replace_exact")
+                    });
                     // If the model did not perform a successful tool call,
                     // the verifier already knows the missing work. Do not pay
                     // a second model to paraphrase that identical failure.
                     let review = if precise_replacement
-                        ||!review_worth_calling(&evidence,acceptance_retries>0){
+                        || !review_worth_calling(&evidence, acceptance_retries > 0)
+                    {
                         None
                     } else {
-                        review_action(state, request, acceptance_text, &final_content, &evidence, &gaps).await
+                        review_action(
+                            state,
+                            request,
+                            acceptance_text,
+                            &final_content,
+                            &evidence,
+                            &gaps,
+                        )
+                        .await
                     };
                     if let Some(review) = review {
                         gaps.extend(review.gaps);
@@ -1315,11 +1545,15 @@ pub(super) async fn run_turn_body(
                         metrics.lock().unwrap().model_calls += 1;
                         if !next_action.trim().is_empty() {
                             let scope = crate::engine::memory::MemoryScope::for_session(
-                                &state.store, session_id, request.agent_id.as_deref(),
+                                &state.store,
+                                session_id,
+                                request.agent_id.as_deref(),
                             );
                             let mut evidence_ids = evidence
                                 .iter()
-                                .filter_map(|operation| operation["id"].as_str().map(str::to_string))
+                                .filter_map(|operation| {
+                                    operation["id"].as_str().map(str::to_string)
+                                })
                                 .take(8)
                                 .collect::<Vec<_>>();
                             if evidence_ids.is_empty() {
@@ -1336,12 +1570,15 @@ pub(super) async fn run_turn_body(
                                 "shared",
                             );
                         }
-                        state.store.audit("acceptance.review", json!({
-                            "sessionId": session_id,
-                            "executionId": execution_id,
-                            "gaps": gaps,
-                            "nextAction": next_action,
-                        }));
+                        state.store.audit(
+                            "acceptance.review",
+                            json!({
+                                "sessionId": session_id,
+                                "executionId": execution_id,
+                                "gaps": gaps,
+                                "nextAction": next_action,
+                            }),
+                        );
                     }
                     if !request.tools_enabled {
                         return Err(format!(
@@ -1354,7 +1591,7 @@ pub(super) async fn run_turn_body(
                         && budget.can_execute_tool()
                     {
                         acceptance_retries += 1;
-                        last_repair_signature=Some(repair_fingerprint);
+                        last_repair_signature = Some(repair_fingerprint);
                         let _ = tx.send(json!({
                             "type": "acceptance_retry",
                             "attempt": acceptance_retries,
@@ -1369,17 +1606,27 @@ pub(super) async fn run_turn_body(
                                 "gaps": gaps,
                             }),
                         );
-                        let observed_error=journal.iter().rev().filter(|row|
-                            row["status"]=="failed").find_map(|row|
-                            row["result"]["error"].as_str().map(|s|
-                                s.chars().take(300).collect::<String>()));
-                        let class=crate::engine::agent_kernel::failure::classify(
-                            &gaps,observed_error.as_deref());
-                        let guidance=if next_action.trim().is_empty(){
+                        let observed_error = journal
+                            .iter()
+                            .rev()
+                            .filter(|row| row["status"] == "failed")
+                            .find_map(|row| {
+                                row["result"]["error"]
+                                    .as_str()
+                                    .map(|s| s.chars().take(300).collect::<String>())
+                            });
+                        let class = crate::engine::agent_kernel::failure::classify(
+                            &gaps,
+                            observed_error.as_deref(),
+                        );
+                        let guidance = if next_action.trim().is_empty() {
                             class.next_step().to_string()
-                        }else{
-                            format!("{}\n구체적 다음 행동: {}",class.next_step(),
-                                next_action.chars().take(350).collect::<String>())
+                        } else {
+                            format!(
+                                "{}\n구체적 다음 행동: {}",
+                                class.next_step(),
+                                next_action.chars().take(350).collect::<String>()
+                            )
                         };
                         messages.push(json!({
                             "role": "user",
@@ -1450,57 +1697,78 @@ pub(super) async fn run_turn_body(
         // sequence. An exclusive mutation must finish before subsequent reads.
         // The older "read-first" optimizer could move those reads before the
         // write and feed stale observations back to the model.
-        let ordering_kernel=decision_policy.order();
+        let ordering_kernel = decision_policy.order();
         let round_calls = completion.tool_calls.clone();
         // The product Chat and standalone AgentLoop now use ONE Rust
         // admission invariant for an entire provider response. Never start
         // an earlier tool before validating a hidden later sibling.
-        if !budget.charge_proposals(round_calls.len()){
-            mark_budget_exhausted(state,execution_id);
-            return Err(format!("도구 제안 예산({}회)을 초과했습니다.",
-                max_tools.saturating_mul(2)));
+        if !budget.charge_proposals(round_calls.len()) {
+            mark_budget_exhausted(state, execution_id);
+            return Err(format!(
+                "도구 제안 예산({}회)을 초과했습니다.",
+                max_tools.saturating_mul(2)
+            ));
         }
-        if let Err(reason)=harness.admit_prepared(
-            &prepared,&round_tools,
+        if let Err(reason) = harness.admit_prepared(
+            &prepared,
+            &round_tools,
             request.tools_enabled && request.tools_execution_enabled,
-        ){
-            state.store.audit("tool.batch_admission_denied",json!({
-                "executionId":execution_id,"round":round,
-                "count":round_calls.len(),"reason":reason,
-            }));
+        ) {
+            state.store.audit(
+                "tool.batch_admission_denied",
+                json!({
+                    "executionId":execution_id,"round":round,
+                    "count":round_calls.len(),"reason":reason,
+                }),
+            );
             // The assistant proposal has already been persisted. Pair all
             // calls with explicit NOT-DISPATCHED observations so the model
             // can correct its tool names instead of leaving broken history.
-            for call in &round_calls{
+            for call in &round_calls {
                 let error=format!("도구 배치가 실행 전에 거부되었습니다: {reason}. 현재 제공된 도구만 사용하거나 dominion_tool_search로 탐색하세요.");
                 messages.push(record_soft_tool_error(
-                    state,tx,session_id,request,execution_id,
-                    &call.name,&call.id,&error,metrics,
+                    state,
+                    tx,
+                    session_id,
+                    request,
+                    execution_id,
+                    &call.name,
+                    &call.id,
+                    &error,
+                    metrics,
                     json!({"error":error,"batchRejected":true,"dispatched":false}),
                 ));
             }
-            decision_policy.signal("tool.selection",false);
+            decision_policy.signal("tool.selection", false);
             continue;
         }
-        let barrier_override=ordering_kernel.wants_read_first()
-            && round_calls.iter().enumerate().any(|(index,call)|
-                !tool_is_read_only(&call.name) && round_calls[index+1..].iter()
-                    .any(|later|tool_is_read_only(&later.name)));
+        let barrier_override = ordering_kernel.wants_read_first()
+            && round_calls.iter().enumerate().any(|(index, call)| {
+                !tool_is_read_only(&call.name)
+                    && round_calls[index + 1..]
+                        .iter()
+                        .any(|later| tool_is_read_only(&later.name))
+            });
         if barrier_override {
-            state.store.audit("tool.ordering_barrier_preserved",json!({
-                "executionId":execution_id,"round":round,
-                "requested":"read-first","applied":"model-order",
-                "reason":"later reads may depend on earlier mutations",
-            }));
+            state.store.audit(
+                "tool.ordering_barrier_preserved",
+                json!({
+                    "executionId":execution_id,"round":round,
+                    "requested":"read-first","applied":"model-order",
+                    "reason":"later reads may depend on earlier mutations",
+                }),
+            );
         }
-        let parallel_reads=decision_policy.combination().parallel_reads();
+        let parallel_reads = decision_policy.combination().parallel_reads();
         let mut parallel_done = std::collections::HashSet::<String>::new();
         let mut ordering_used = false;
         let mut ordering_ok = !barrier_override;
         for (call_index, call) in round_calls.iter().enumerate() {
             // Calls already settled as part of a prior contiguous parallel
             // group must not be proposed, charged or executed a second time.
-            if parallel_done.contains(&call.id) {continue;}
+            if parallel_done.contains(&call.id) {
+                continue;
+            }
             // Model-origin tool calls have only the authority advertised
             // in this exact provider request. This also enforces explicit
             // core tool selection and prevents guessing hidden MCP names.
@@ -1520,40 +1788,55 @@ pub(super) async fn run_turn_body(
             if parallel_reads {
                 // Inspect the live call suffix only *after* every preceding
                 // exclusive barrier has settled; fail closed on invalid args.
-                let candidate=super::tool_schedule::parallel_prefix(
-                    round_calls[call_index..].iter()
-                        .map(|item|(item.name.as_str(),item.arguments.as_str())),4);
+                let candidate = super::tool_schedule::parallel_prefix(
+                    round_calls[call_index..]
+                        .iter()
+                        .map(|item| (item.name.as_str(), item.arguments.as_str())),
+                    4,
+                );
                 // Every member passed the same core batch admission above.
-                let batch_len=candidate;
-                if batch_len>=2 {
+                let batch_len = candidate;
+                if batch_len >= 2 {
                     decision_policy.note_combination();
-                    let batch=&round_calls[call_index..call_index+batch_len];
-                    let mut ordered=vec![None::<(String,bool)>;batch_len];
-                    let mut ready=std::collections::VecDeque::<(usize,Value,u64)>::new();
+                    let batch = &round_calls[call_index..call_index + batch_len];
+                    let mut ordered = vec![None::<(String, bool)>; batch_len];
+                    let mut ready = std::collections::VecDeque::<(usize, Value, u64)>::new();
                     // Preflight every call and charge the complete batch
                     // before starting *any* side effect or external request.
-                    for (offset,read_call) in batch.iter().enumerate(){
-                        let parsed=serde_json::from_str::<Value>(&read_call.arguments);
+                    for (offset, read_call) in batch.iter().enumerate() {
+                        let parsed = serde_json::from_str::<Value>(&read_call.arguments);
                         match parsed {
-                            Ok(args) if args.is_object()=>{
-                                if !budget.charge_tool(){
-                                    return Err(format!("도구 호출 제한({max_tools}회)을 초과했습니다."));
+                            Ok(args) if args.is_object() => {
+                                if !budget.charge_tool() {
+                                    return Err(format!(
+                                        "도구 호출 제한({max_tools}회)을 초과했습니다."
+                                    ));
                                 }
-                                op_seq+=1;
-                                ready.push_back((offset,args,op_seq));
+                                op_seq += 1;
+                                ready.push_back((offset, args, op_seq));
                             }
-                            _=>{
-                                mark_tool_argument_signal(state,request,execution_id,false);
-                                let error=format!(
+                            _ => {
+                                mark_tool_argument_signal(state, request, execution_id, false);
+                                let error = format!(
                                     "invalid tool arguments: {} 도구 인수는 JSON 객체여야 합니다.",
-                                    read_call.name);
-                                let feedback=record_soft_tool_error(
-                                    state,tx,session_id,request,execution_id,
-                                    &read_call.name,&read_call.id,&error,metrics,
+                                    read_call.name
+                                );
+                                let feedback = record_soft_tool_error(
+                                    state,
+                                    tx,
+                                    session_id,
+                                    request,
+                                    execution_id,
+                                    &read_call.name,
+                                    &read_call.id,
+                                    &error,
+                                    metrics,
                                     json!({"error":error,"dispatched":false}),
                                 );
-                                ordered[offset]=Some((feedback["content"].as_str()
-                                    .unwrap_or_default().to_string(),false));
+                                ordered[offset] = Some((
+                                    feedback["content"].as_str().unwrap_or_default().to_string(),
+                                    false,
+                                ));
                             }
                         }
                     }
@@ -1564,71 +1847,95 @@ pub(super) async fn run_turn_body(
                     // without waiting for the slowest member of a fixed window.
                     // The dispatcher is the existing native permissions,
                     // receipts and cancellation path, not a second harness.
-                    let compat=provider.tool_mode=="compat";
-                    let session_ref=&session;
-                    let launch=|(offset,args,seq):(usize,Value,u64)|{
-                        let read_call=&batch[offset];
+                    let compat = provider.tool_mode == "compat";
+                    let session_ref = &session;
+                    let launch = |(offset, args, seq): (usize, Value, u64)| {
+                        let read_call = &batch[offset];
                         async move {
                             dispatch_tool_call(
-                                state,tx,session_ref,request,session_id,execution_id,
-                                read_call,args,metrics,seq,round,call_index+offset,
-                                compat,"model",None,None,None,
-                            ).await.map(|(_,ok,content)|(offset,content,ok))
+                                state,
+                                tx,
+                                session_ref,
+                                request,
+                                session_id,
+                                execution_id,
+                                read_call,
+                                args,
+                                metrics,
+                                seq,
+                                round,
+                                call_index + offset,
+                                compat,
+                                "model",
+                                None,
+                                None,
+                                None,
+                            )
+                            .await
+                            .map(|(_, ok, content)| (offset, content, ok))
                         }
                     };
                     // Reuse the tested native pool rather than duplicating
                     // concurrency, cancellation or fatal-error rules here.
-                    let started=std::time::Instant::now();
-                    let outcome=super::tool_schedule::run_rolling(
+                    let started = std::time::Instant::now();
+                    let outcome = super::tool_schedule::run_rolling(
                         ready.into_iter().collect::<Vec<_>>(),
                         4,
                         launch,
-                        || state.is_cancelled(session_id)
-                            || state.cancellation_generation(session_id)!=generation,
-                    ).await;
-                    let mut fatal=None::<String>;
+                        || {
+                            state.is_cancelled(session_id)
+                                || state.cancellation_generation(session_id) != generation
+                        },
+                    )
+                    .await;
+                    let mut fatal = None::<String>;
                     for item in outcome.results {
                         match item {
-                            Some(Ok((offset,content,ok)))=>{
-                                ordered[offset]=Some((content,ok));
+                            Some(Ok((offset, content, ok))) => {
+                                ordered[offset] = Some((content, ok));
                             }
-                            Some(Err(error)) if fatal.is_none()=>fatal=Some(error),
-                            _=>{},
+                            Some(Err(error)) if fatal.is_none() => fatal = Some(error),
+                            _ => {}
                         }
                     }
-                    state.store.audit("tool.parallel_batch_settled",json!({
-                        "sessionId":session_id,"executionId":execution_id,
-                        "round":round,"firstCallIndex":call_index,
-                        "planned":batch_len,
-                        "finished":ordered.iter().filter(|item|item.is_some()).count(),
-                        "unstarted":outcome.unstarted,
-                        "cancelled":outcome.cancelled,
-                        "fatal":outcome.failed,
-                        "elapsedMs":started.elapsed().as_millis().min(u64::MAX as u128) as u64,
-                    }));
-                    if outcome.cancelled{
+                    state.store.audit(
+                        "tool.parallel_batch_settled",
+                        json!({
+                            "sessionId":session_id,"executionId":execution_id,
+                            "round":round,"firstCallIndex":call_index,
+                            "planned":batch_len,
+                            "finished":ordered.iter().filter(|item|item.is_some()).count(),
+                            "unstarted":outcome.unstarted,
+                            "cancelled":outcome.cancelled,
+                            "fatal":outcome.failed,
+                            "elapsedMs":started.elapsed().as_millis().min(u64::MAX as u128) as u64,
+                        }),
+                    );
+                    if outcome.cancelled {
                         return Err("병렬 도구 실행이 중단되었습니다. 시작된 작업은 모두 종료했고 미실행 호출을 재생하지 않습니다.".into());
                     }
-                    if let Some(error)=fatal{
+                    if let Some(error) = fatal {
                         // Never convert an internal dispatch failure into a
                         // model-visible successful tool result. All active
                         // work has settled; surface the real terminal error.
                         return Err(error);
                     }
-                    let mut all_ok=true;
-                    for (read_call,item) in batch.iter().zip(ordered.into_iter()){
-                        let (text,ok)=item.expect("every read call has a result");
+                    let mut all_ok = true;
+                    for (read_call, item) in batch.iter().zip(ordered.into_iter()) {
+                        let (text, ok) = item.expect("every read call has a result");
                         all_ok &= ok;
                         messages.push(
                             crate::engine::core::agent_loop::ToolFeedback::from_content(
-                                &read_call.id,text,
-                            ).provider_message()
+                                &read_call.id,
+                                text,
+                            )
+                            .provider_message(),
                         );
-                        decision_policy.signal("tool.selection",ok);
-                        decision_policy.signal("recovery.strategy",ok);
+                        decision_policy.signal("tool.selection", ok);
+                        decision_policy.signal("recovery.strategy", ok);
                     }
-                    decision_policy.signal("tool.combination",all_ok);
-                    ordering_used=true;
+                    decision_policy.signal("tool.combination", all_ok);
+                    ordering_used = true;
                     ordering_ok &= all_ok;
                     continue;
                 }
@@ -1642,14 +1949,25 @@ pub(super) async fn run_turn_body(
                         call.name
                     );
                     messages.push(record_soft_tool_error(
-                        state,tx,session_id,request,execution_id,&call.name,&call.id,
-                        &error,metrics,json!({"error":error,"dispatched":false}),
+                        state,
+                        tx,
+                        session_id,
+                        request,
+                        execution_id,
+                        &call.name,
+                        &call.id,
+                        &error,
+                        metrics,
+                        json!({"error":error,"dispatched":false}),
                     ));
                     continue;
                 }
             };
-            let completed_operations=state.store.execution_operations(execution_id)?
-                .into_iter().filter(|operation|operation["status"]=="completed")
+            let completed_operations = state
+                .store
+                .execution_operations(execution_id)?
+                .into_iter()
+                .filter(|operation| operation["status"] == "completed")
                 .collect::<Vec<_>>();
             let procedure_violation = strategy_candidates.iter().find_map(|strategy| {
                 if !crate::engine::procedure::applies(
@@ -1681,8 +1999,16 @@ pub(super) async fn run_turn_body(
                 });
                 if enforced {
                     messages.push(record_soft_tool_error(
-                        state,tx,session_id,request,execution_id,&call.name,&call.id,
-                        &error,metrics,json!({"error":error,
+                        state,
+                        tx,
+                        session_id,
+                        request,
+                        execution_id,
+                        &call.name,
+                        &call.id,
+                        &error,
+                        metrics,
+                        json!({"error":error,
                             "procedureViolation":true,"dispatched":false}),
                     ));
                     continue;
@@ -1696,24 +2022,44 @@ pub(super) async fn run_turn_body(
             // agent delegation has its own owner approval and effect ledger.
             let mutating_call = matches!(
                 call.name.as_str(),
-                "workspace_write" | "workspace_replace" | "workspace_replace_range" | "workspace_apply_patch" | "file_write" | "shell_exec" | "terminal_exec"
+                "workspace_write"
+                    | "workspace_replace"
+                    | "workspace_replace_range"
+                    | "workspace_apply_patch"
+                    | "file_write"
+                    | "shell_exec"
+                    | "terminal_exec"
             );
             let has_prior_read = completed_operations.iter().any(|operation| {
                 matches!(
                     operation["tool"].as_str(),
-                    Some("workspace_list" | "workspace_read" | "workspace_read_range" | "file_list" | "file_read")
+                    Some(
+                        "workspace_list"
+                            | "workspace_read"
+                            | "workspace_read_range"
+                            | "file_list"
+                            | "file_read"
+                    )
                 )
             });
             if mutating_call && !has_prior_read {
-                let tool_selection=decision_policy.write_choice();
+                let tool_selection = decision_policy.write_choice();
                 if tool_selection.blocks_without_read() {
                     let error = "도구 선택 알고리즘(block-write-without-read)이 읽기/목록 확인 없는 쓰기를 차단했습니다. workspace_list 또는 workspace_read를 먼저 실행하세요.";
                     messages.push(record_soft_tool_error(
-                        state,tx,session_id,request,execution_id,&call.name,&call.id,
-                        error,metrics,json!({"error":error,
+                        state,
+                        tx,
+                        session_id,
+                        request,
+                        execution_id,
+                        &call.name,
+                        &call.id,
+                        error,
+                        metrics,
+                        json!({"error":error,
                             "toolSelectionBlocked":true,"dispatched":false}),
                     ));
-                    decision_policy.signal("tool.selection",false);
+                    decision_policy.signal("tool.selection", false);
                     continue;
                 } else if tool_selection.recommends_read() {
                     messages.push(json!({
@@ -1723,11 +2069,12 @@ pub(super) async fn run_turn_body(
                 }
             }
             let call_key = format!("{}:{}", call.name, arguments);
-            let current_fingerprint =
-                environment_fingerprint(state, &call.name, &arguments);
-            let recovery_mode=decision_policy.retry_choice();
-            let repeat_allowed=recovery_mode.repeat_allowed(
-                failed_calls.get(&call_key).map(|(_,fingerprint)|fingerprint.as_str()),
+            let current_fingerprint = environment_fingerprint(state, &call.name, &arguments);
+            let recovery_mode = decision_policy.retry_choice();
+            let repeat_allowed = recovery_mode.repeat_allowed(
+                failed_calls
+                    .get(&call_key)
+                    .map(|(_, fingerprint)| fingerprint.as_str()),
                 &current_fingerprint,
             );
             if repeat_allowed {
@@ -1738,30 +2085,47 @@ pub(super) async fn run_turn_body(
             // actually changed environment fingerprint.
             let mutating = matches!(
                 call.name.as_str(),
-                "workspace_write" | "workspace_replace" | "workspace_replace_range" | "file_write" | "shell_exec" | "terminal_exec"
-                    | "github_api" | "github_file_commit" | "delegate_task" | "external_harness_run"
+                "workspace_write"
+                    | "workspace_replace"
+                    | "workspace_replace_range"
+                    | "file_write"
+                    | "shell_exec"
+                    | "terminal_exec"
+                    | "github_api"
+                    | "github_file_commit"
+                    | "delegate_task"
+                    | "external_harness_run"
             );
             if mutating {
-            if !recovery_mode.allows_unsafe_repeat() {
-            if let Some((previous_error, _)) = failed_calls.get(&call_key) {
-                // Section 11-1: an unchanged repeat of a failed mutating call
-                // is not re-executed. The model must choose a changed action.
-                // A retry is allowed once the environment/state actually changed.
-                let previous_error = previous_error.clone();
-                let error = crate::engine::adaptation_loop::repeated_failure_message(&call.name);
-                messages.push(record_soft_tool_error(
-                    state,tx,session_id,request,execution_id,&call.name,&call.id,
-                    &error,metrics,json!({"error":error,
+                if !recovery_mode.allows_unsafe_repeat() {
+                    if let Some((previous_error, _)) = failed_calls.get(&call_key) {
+                        // Section 11-1: an unchanged repeat of a failed mutating call
+                        // is not re-executed. The model must choose a changed action.
+                        // A retry is allowed once the environment/state actually changed.
+                        let previous_error = previous_error.clone();
+                        let error =
+                            crate::engine::adaptation_loop::repeated_failure_message(&call.name);
+                        messages.push(record_soft_tool_error(
+                            state,
+                            tx,
+                            session_id,
+                            request,
+                            execution_id,
+                            &call.name,
+                            &call.id,
+                            &error,
+                            metrics,
+                            json!({"error":error,
                         "previousError":previous_error,
                         "repeatedFailedCall":true,"dispatched":false}),
-                ));
-                messages.push(json!({
+                        ));
+                        messages.push(json!({
                     "role":"system",
                     "content":crate::engine::chat::harness_prompts::effective(state,"agent.blocked_repeat")
                 }));
-                continue;
-            }
-            }
+                        continue;
+                    }
+                }
             }
             let repeat = {
                 let counter = call_counts.entry(call_key.clone()).or_insert(0);
@@ -1808,22 +2172,34 @@ pub(super) async fn run_turn_body(
             if !ok {
                 ordering_ok = false;
             }
-            if call.name==capability::SEARCH && ok && progressive_enabled {
-                let added=capability::promote(
-                    &mut tool_definitions,&discovery_catalog,&result);
-                state.store.audit("tool.discovery_promoted",json!({
-                    "executionId":execution_id,"round":round,
-                    "addedSchemas":added,
-                    "visibleSchemas":tool_definitions.len(),
-                }));
+            if call.name == capability::SEARCH && ok && progressive_enabled {
+                let added = capability::promote(&mut tool_definitions, &discovery_catalog, &result);
+                state.store.audit(
+                    "tool.discovery_promoted",
+                    json!({
+                        "executionId":execution_id,"round":round,
+                        "addedSchemas":added,
+                        "visibleSchemas":tool_definitions.len(),
+                    }),
+                );
             }
-            decision_policy.signal("tool.selection",ok);
-            decision_policy.signal("recovery.strategy",ok);
+            decision_policy.signal("tool.selection", ok);
+            decision_policy.signal("recovery.strategy", ok);
             if ok {
                 failed_calls.remove(&call_key);
                 if matches!(
                     call.name.as_str(),
-                    "workspace_write" | "workspace_replace" | "workspace_replace_range" | "workspace_apply_patch" | "file_write" | "shell_exec" | "terminal_exec" | "external_harness_run" | "github_api" | "github_file_commit" | "delegate_task"
+                    "workspace_write"
+                        | "workspace_replace"
+                        | "workspace_replace_range"
+                        | "workspace_apply_patch"
+                        | "file_write"
+                        | "shell_exec"
+                        | "terminal_exec"
+                        | "external_harness_run"
+                        | "github_api"
+                        | "github_file_commit"
+                        | "delegate_task"
                 ) {
                     environment_version += 1;
                 }
@@ -1848,34 +2224,63 @@ pub(super) async fn run_turn_body(
                     &arguments,
                     &error_text,
                 );
-                if adaptation_attempts < 3 && !request.provider_id.as_deref().unwrap_or("").is_empty() {
+                if adaptation_attempts < 3
+                    && !request.provider_id.as_deref().unwrap_or("").is_empty()
+                {
                     adaptation_attempts += 1;
                     match attempt_model_adaptation(
-                        state, tx, &session, request, session_id, execution_id, round,
-                        &call.id, &call.name, &arguments, &error_text, metrics,
-                        &mut budget, &mut op_seq, environment_version, generation,
-                    ).await {
+                        state,
+                        tx,
+                        &session,
+                        request,
+                        session_id,
+                        execution_id,
+                        round,
+                        &call.id,
+                        &call.name,
+                        &arguments,
+                        &error_text,
+                        metrics,
+                        &mut budget,
+                        &mut op_seq,
+                        environment_version,
+                        generation,
+                    )
+                    .await
+                    {
                         Ok(adapted) => {
-                        let selected = &adapted["selected"];
-                        let result = &adapted["result"];
-                        messages.push(json!({
+                            let selected = &adapted["selected"];
+                            let result = &adapted["result"];
+                            messages.push(json!({
                             "role":"system",
                             "content":crate::engine::chat::harness_prompts::render(state,"agent.adaptation_result",&[
                                 ("id",&selected["id"].to_string()),("tool",&selected["tool"].to_string()),
                                 ("result",&result.to_string()),("certificate",&adapted["actionCertificate"].to_string()),
                                 ("probes",&adapted["probeResults"].to_string()),("hypotheses",&adapted["hypothesisResults"].to_string())])
                         }));
-                        if tool_succeeded(result)
-                            && matches!(
-                                selected["tool"].as_str(),
-                                Some("workspace_write" | "workspace_replace" | "workspace_replace_range" | "workspace_apply_patch" | "file_write" | "shell_exec" | "terminal_exec" | "external_harness_run" | "github_api" | "github_file_commit" | "delegate_task")
-                            )
-                        {
-                            environment_version += 1;
-                            adaptation_failures = 0;
-                        } else {
-                            adaptation_failures += 1;
-                        }
+                            if tool_succeeded(result)
+                                && matches!(
+                                    selected["tool"].as_str(),
+                                    Some(
+                                        "workspace_write"
+                                            | "workspace_replace"
+                                            | "workspace_replace_range"
+                                            | "workspace_apply_patch"
+                                            | "file_write"
+                                            | "shell_exec"
+                                            | "terminal_exec"
+                                            | "external_harness_run"
+                                            | "github_api"
+                                            | "github_file_commit"
+                                            | "delegate_task"
+                                    )
+                                )
+                            {
+                                environment_version += 1;
+                                adaptation_failures = 0;
+                            } else {
+                                adaptation_failures += 1;
+                            }
                         }
                         Err(error) => {
                             record_adaptation_error(state, execution_id, &error);
@@ -1898,14 +2303,13 @@ pub(super) async fn run_turn_body(
             // request assembly clips only when *that model's* configured
             // context is too small, so switching local -> API can recover it.
             messages.push(
-                crate::engine::core::agent_loop::ToolFeedback::from_content(
-                    &call.id,tool_content,
-                ).provider_message()
+                crate::engine::core::agent_loop::ToolFeedback::from_content(&call.id, tool_content)
+                    .provider_message(),
             );
         }
 
         if ordering_used {
-            decision_policy.signal("execution.ordering",ordering_ok);
+            decision_policy.signal("execution.ordering", ordering_ok);
         }
         // Check acceptance after the tool round, not only when the model
         // decides to stop. A model that keeps verifying can otherwise burn the
@@ -1917,7 +2321,8 @@ pub(super) async fn run_turn_body(
                     .map(|source| evidence_for_source(state, session_id, source, execution_id))
                     .unwrap_or_default();
                 if !evidence.is_empty()
-                    && verification::check_acceptance(state, acceptance_text, checks, &evidence).is_empty()
+                    && verification::check_acceptance(state, acceptance_text, checks, &evidence)
+                        .is_empty()
                 {
                     acceptance_passed = true;
                     force_final = true;
@@ -1930,19 +2335,25 @@ pub(super) async fn run_turn_body(
                         "content":crate::engine::chat::harness_prompts::effective(state,"agent.acceptance_complete")
                     }));
                     let _ = tx.send(json!({"type": "acceptance_passed"}));
-                    if let Some(path)=simple_creation_target.as_ref().filter(|path|
-                        std::fs::metadata(path).is_ok_and(|m|m.is_file() && m.len()==0)
-                        && !strategy_candidates.iter().any(|strategy|
-                            strategy["verification"]["type"]=="procedure"
-                            && crate::engine::procedure::applies(
-                                strategy,&request.input,None,None))){
+                    if let Some(path) = simple_creation_target.as_ref().filter(|path| {
+                        std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0)
+                            && !strategy_candidates.iter().any(|strategy| {
+                                strategy["verification"]["type"] == "procedure"
+                                    && crate::engine::procedure::applies(
+                                        strategy,
+                                        &request.input,
+                                        None,
+                                        None,
+                                    )
+                            })
+                    }) {
                         // Actual file existence has been observed. A second
                         // paid provider call to say "done" adds no evidence.
-                        final_content=format!("파일을 만들었습니다: `{}`",path.display());
-                        metadata["completionSource"]=json!("verified_artifact");
-                        continuation_projection=None;
-                        finished=true;
-                        let _=tx.send(json!({"type":"text","text":final_content}));
+                        final_content = format!("파일을 만들었습니다: `{}`", path.display());
+                        metadata["completionSource"] = json!("verified_artifact");
+                        continuation_projection = None;
+                        finished = true;
+                        let _ = tx.send(json!({"type":"text","text":final_content}));
                         break;
                     }
                 }
@@ -1955,7 +2366,8 @@ pub(super) async fn run_turn_body(
             // Evidence is already verified; do not turn a completed task into
             // a failure just because the model kept talking.
             if final_content.trim().is_empty() {
-                final_content = "요청한 작업을 실제 도구로 수행했고 검증 조건을 충족했습니다.".into();
+                final_content =
+                    "요청한 작업을 실제 도구로 수행했고 검증 조건을 충족했습니다.".into();
             }
         } else {
             return Err(format!(
@@ -1965,55 +2377,101 @@ pub(super) async fn run_turn_body(
     }
 
     if request.direct_chat && request.web_search {
-        metadata["sources"]=json!(public_web_sources(state,session_id,execution_id));
+        metadata["sources"] = json!(public_web_sources(state, session_id, execution_id));
     }
-    super::finalize::finish(state,request,session_id,execution_id,generation,
-        super::finalize::FinalAnswer{
-            metadata,content:final_content,reasoning:final_reasoning,
-            provider_reasoning:last_reasoning,
-            acceptance_passed,acceptance_text:acceptance.map(|(text,_)|text),
-            tools_used:call_counts.keys()
-                .filter_map(|key|key.split(':').next().map(str::to_string))
+    super::finalize::finish(
+        state,
+        request,
+        session_id,
+        execution_id,
+        generation,
+        super::finalize::FinalAnswer {
+            metadata,
+            content: final_content,
+            reasoning: final_reasoning,
+            provider_reasoning: last_reasoning,
+            acceptance_passed,
+            acceptance_text: acceptance.map(|(text, _)| text),
+            tools_used: call_counts
+                .keys()
+                .filter_map(|key| key.split(':').next().map(str::to_string))
                 .collect(),
-            budget_snapshot:budget.snapshot(),
-            prompt_tokens:prompt_tokens_total,
-            cached_prompt_tokens:cached_prompt_tokens_total,
-            completion_tokens:completion_tokens_total,total_tokens,
-            cache_reporting_complete,usage_estimated,
-            provider_id:provider.id,model:provider.model,
-            projection:continuation_projection,
-        })
+            budget_snapshot: budget.snapshot(),
+            prompt_tokens: prompt_tokens_total,
+            cached_prompt_tokens: cached_prompt_tokens_total,
+            completion_tokens: completion_tokens_total,
+            total_tokens,
+            cache_reporting_complete,
+            usage_estimated,
+            provider_id: provider.id,
+            model: provider.model,
+            projection: continuation_projection,
+        },
+    )
 }
-
 
 /// Source links come from exact native web-search receipts in this execution,
 /// never from model-generated citations or a different conversation/turn.
 /// A bounded recent query keeps finalization fast even for long transcripts.
-fn public_web_sources(state:&AppState,session_id:&str,execution_id:&str)->Vec<Value>{
-    let mut found=Vec::new();
-    let mut seen=std::collections::HashSet::<String>::new();
-    let rows=state.store.try_recent_messages(session_id,96).unwrap_or_default();
+fn public_web_sources(state: &AppState, session_id: &str, execution_id: &str) -> Vec<Value> {
+    let mut found = Vec::new();
+    let mut seen = std::collections::HashSet::<String>::new();
+    let rows = state
+        .store
+        .try_recent_messages(session_id, 96)
+        .unwrap_or_default();
     for message in rows {
-        if message["role"]!="tool"
-            || message["metadata"]["executionId"].as_str()!=Some(execution_id){continue}
-        let Some(body)=message["content"].as_str()else{continue};
-        let Ok(response)=serde_json::from_str::<Value>(body)else{continue};
-        let Some(results)=response["results"].as_array()else{continue};
+        if message["role"] != "tool"
+            || message["metadata"]["executionId"].as_str() != Some(execution_id)
+        {
+            continue;
+        }
+        let Some(body) = message["content"].as_str() else {
+            continue;
+        };
+        let Ok(response) = serde_json::from_str::<Value>(body) else {
+            continue;
+        };
+        let Some(results) = response["results"].as_array() else {
+            continue;
+        };
         for source in results {
-            let Some(title)=source["title"].as_str().filter(|title|!title.trim().is_empty())
-                else{continue};
-            let Some(link)=source["url"].as_str()else{continue};
-            let Ok(url)=reqwest::Url::parse(link)else{continue};
-            if !matches!(url.scheme(),"http"|"https")
+            let Some(title) = source["title"]
+                .as_str()
+                .filter(|title| !title.trim().is_empty())
+            else {
+                continue;
+            };
+            let Some(link) = source["url"].as_str() else {
+                continue;
+            };
+            let Ok(url) = reqwest::Url::parse(link) else {
+                continue;
+            };
+            if !matches!(url.scheme(), "http" | "https")
                 || url.host_str().is_none()
-                || !url.username().is_empty() || url.password().is_some()
-                || link.len()>2048 {continue}
-            if !seen.insert(link.to_owned()){continue}
-            let published=source["published"].as_str().unwrap_or("")
-                .chars().take(60).collect::<String>();
-            found.push(json!({"title":title.trim().chars().take(160).collect::<String>(),
-                "url":link,"published":published}));
-            if found.len()>=8{return found}
+                || !url.username().is_empty()
+                || url.password().is_some()
+                || link.len() > 2048
+            {
+                continue;
+            }
+            if !seen.insert(link.to_owned()) {
+                continue;
+            }
+            let published = source["published"]
+                .as_str()
+                .unwrap_or("")
+                .chars()
+                .take(60)
+                .collect::<String>();
+            found.push(
+                json!({"title":title.trim().chars().take(160).collect::<String>(),
+                "url":link,"published":published}),
+            );
+            if found.len() >= 8 {
+                return found;
+            }
         }
     }
     found
@@ -2022,38 +2480,59 @@ fn public_web_sources(state:&AppState,session_id:&str,execution_id:&str)->Vec<Va
 #[cfg(test)]
 mod web_source_metadata_tests {
     use super::*;
-    use crate::{config::Config,db::Store,vault::Vault};
+    use crate::{config::Config, db::Store, vault::Vault};
 
     #[test]
-    fn exact_execution_receipts_only_produce_safe_deduplicated_web_references(){
-        let dir=std::env::temp_dir().join(format!("dominion-web-sources-{}",uuid::Uuid::new_v4()));
+    fn exact_execution_receipts_only_produce_safe_deduplicated_web_references() {
+        let dir =
+            std::env::temp_dir().join(format!("dominion-web-sources-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let config=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),
-            workspace:dir.clone()};
-        let store=Store::open(&config.db_path()).unwrap();
-        let state=AppState::new(config,store,Vault::open(&dir.join("key")));
-        state.store.put("session",&json!({"id":"web-test"})).unwrap();
-        let record=|execution:&str,results:Value|{
-            state.store.write_message(&json!({
-                "session_id":"web-test","role":"tool",
-                "content":json!({"query":"example","results":results}).to_string(),
-                "metadata":{"authorKind":"tool","executionId":execution}
-            })).expect("tool receipt");
+        let config = Config {
+            port: 0,
+            data_dir: dir.clone(),
+            web_dir: dir.join("web"),
+            workspace: dir.clone(),
         };
-        record("prior",json!([{"title":"Wrong execution","url":"https://wrong.example/past"}]));
-        record("active",json!([
-            {"title":"Research paper","url":"https://example.org/article?id=1",
-                "published":"Sun, 22 Nov 2026 10:00:00 GMT"},
-            {"title":"Duplicate","url":"https://example.org/article?id=1"},
-            {"title":"Unsafe scheme","url":"javascript:alert(1)"},
-            {"title":"Credential-bearing URL","url":"https://secret@example.org/private"},
-            {"url":"https://example.org/empty"},
-            {"title":"Second source","url":"https://example.net/report"}
-        ]));
-        let refs=public_web_sources(&state,"web-test","active");
-        assert_eq!(refs.len(),2,"only current execution, safe URLs, unique links");
-        assert_eq!(refs[0]["title"],"Research paper");
-        assert_eq!(refs[0]["published"],"Sun, 22 Nov 2026 10:00:00 GMT");
-        assert_eq!(refs[1]["url"],"https://example.net/report");
+        let store = Store::open(&config.db_path()).unwrap();
+        let state = AppState::new(config, store, Vault::open(&dir.join("key")));
+        state
+            .store
+            .put("session", &json!({"id":"web-test"}))
+            .unwrap();
+        let record = |execution: &str, results: Value| {
+            state
+                .store
+                .write_message(&json!({
+                    "session_id":"web-test","role":"tool",
+                    "content":json!({"query":"example","results":results}).to_string(),
+                    "metadata":{"authorKind":"tool","executionId":execution}
+                }))
+                .expect("tool receipt");
+        };
+        record(
+            "prior",
+            json!([{"title":"Wrong execution","url":"https://wrong.example/past"}]),
+        );
+        record(
+            "active",
+            json!([
+                {"title":"Research paper","url":"https://example.org/article?id=1",
+                    "published":"Sun, 22 Nov 2026 10:00:00 GMT"},
+                {"title":"Duplicate","url":"https://example.org/article?id=1"},
+                {"title":"Unsafe scheme","url":"javascript:alert(1)"},
+                {"title":"Credential-bearing URL","url":"https://secret@example.org/private"},
+                {"url":"https://example.org/empty"},
+                {"title":"Second source","url":"https://example.net/report"}
+            ]),
+        );
+        let refs = public_web_sources(&state, "web-test", "active");
+        assert_eq!(
+            refs.len(),
+            2,
+            "only current execution, safe URLs, unique links"
+        );
+        assert_eq!(refs[0]["title"], "Research paper");
+        assert_eq!(refs[0]["published"], "Sun, 22 Nov 2026 10:00:00 GMT");
+        assert_eq!(refs[1]["url"], "https://example.net/report");
     }
 }

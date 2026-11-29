@@ -169,7 +169,8 @@ pub(super) fn expire_stale_approvals(state: &AppState) -> usize {
         if record["status"] != "pending" {
             continue;
         }
-        let stale = match record["requestedAt"].as_str()
+        let stale = match record["requestedAt"]
+            .as_str()
             .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
         {
             Some(at) => (now - at.with_timezone(&chrono::Utc))
@@ -178,16 +179,24 @@ pub(super) fn expire_stale_approvals(state: &AppState) -> usize {
             // Legacy records without a timestamp cannot retain an orphaned
             // pending request when its original execution no longer runs.
             None => record["runId"].as_str().is_none_or(|run_id| {
-                state.store.get("execution", run_id)
+                state
+                    .store
+                    .get("execution", run_id)
                     .is_none_or(|execution| execution["status"] != "running")
             }),
         };
         if !stale {
             continue;
         }
-        let Some(id) = record["id"].as_str() else { continue };
+        let Some(id) = record["id"].as_str() else {
+            continue;
+        };
         if let Some(saved) = state.store.patch_if(
-            "approval", id, "status", &json!("pending"), &json!({
+            "approval",
+            id,
+            "status",
+            &json!("pending"),
+            &json!({
                 "status":"expired",
                 "decision":"deny",
                 "resolvedAt":now.to_rfc3339(),
@@ -196,7 +205,10 @@ pub(super) fn expire_stale_approvals(state: &AppState) -> usize {
         ) {
             state.approvals.lock().unwrap().remove(id);
             state.bus.approval(&saved);
-            state.store.audit("approval.expired", json!({"approvalId":id,"runId":record["runId"]}));
+            state.store.audit(
+                "approval.expired",
+                json!({"approvalId":id,"runId":record["runId"]}),
+            );
             expired += 1;
         }
     }
@@ -231,7 +243,10 @@ pub(super) async fn request_approval(
     }
 
     let digest = args_digest(tool, args);
-    let execution = state.store.get("execution", execution_id).unwrap_or(Value::Null);
+    let execution = state
+        .store
+        .get("execution", execution_id)
+        .unwrap_or(Value::Null);
     let task_id = execution["taskId"].as_str().unwrap_or("").to_string();
     let task_revision = execution["taskRevision"].as_str().unwrap_or("").to_string();
     let operation_key = match procedure_node {
@@ -248,12 +263,8 @@ pub(super) async fn request_approval(
     };
     let existing = state.store.all("approval");
     let executions = state.store.all("execution");
-    if let Some(decision) = reusable_decision(
-        &existing,
-        &executions,
-        &lineage,
-        chrono::Utc::now(),
-    ) {
+    if let Some(decision) = reusable_decision(&existing, &executions, &lineage, chrono::Utc::now())
+    {
         if let Some(id) = decision["id"].as_str() {
             if consume_decision(state, id, execution_id, operation_id) {
                 let _ = tx.send(json!({
@@ -359,14 +370,20 @@ mod tests {
 
     #[test]
     fn stale_approvals_expire_once_while_fresh_and_approved_records_survive() {
-        let dir = std::env::temp_dir().join(format!("dominion-approval-expire-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("dominion-approval-expire-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let config = crate::config::Config {
-            port:0, data_dir:dir.clone(), web_dir:dir.join("web"), workspace:dir.clone(),
+            port: 0,
+            data_dir: dir.clone(),
+            web_dir: dir.join("web"),
+            workspace: dir.clone(),
         };
-        let state = AppState::new(config,
+        let state = AppState::new(
+            config,
             crate::db::Store::open(&dir.join("store.sqlite")).unwrap(),
-            Vault::open(&dir.join("keys.json")));
+            Vault::open(&dir.join("keys.json")),
+        );
         let old = (chrono::Utc::now() - chrono::Duration::minutes(5)).to_rfc3339();
         let fresh = chrono::Utc::now().to_rfc3339();
         for (id, status, requested_at) in [
@@ -374,16 +391,31 @@ mod tests {
             ("fresh", "pending", fresh.as_str()),
             ("decided", "approved", old.as_str()),
         ] {
-            state.store.put("approval", &json!({
-                "id":id, "status":status, "runId":"old-run",
-                "requestedAt":requested_at,
-            }));
+            state.store.put(
+                "approval",
+                &json!({
+                    "id":id, "status":status, "runId":"old-run",
+                    "requestedAt":requested_at,
+                }),
+            );
         }
         assert_eq!(expire_stale_approvals(&state), 1);
-        assert_eq!(state.store.get("approval","old").unwrap()["status"], "expired");
-        assert_eq!(state.store.get("approval","old").unwrap()["decision"], "deny");
-        assert_eq!(state.store.get("approval","fresh").unwrap()["status"], "pending");
-        assert_eq!(state.store.get("approval","decided").unwrap()["status"], "approved");
+        assert_eq!(
+            state.store.get("approval", "old").unwrap()["status"],
+            "expired"
+        );
+        assert_eq!(
+            state.store.get("approval", "old").unwrap()["decision"],
+            "deny"
+        );
+        assert_eq!(
+            state.store.get("approval", "fresh").unwrap()["status"],
+            "pending"
+        );
+        assert_eq!(
+            state.store.get("approval", "decided").unwrap()["status"],
+            "approved"
+        );
         assert_eq!(expire_stale_approvals(&state), 0, "no second expiration");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -504,14 +536,29 @@ mod tests {
         );
         assert!(state
             .store
-            .patch_if("approval", "a1", "status", &json!("pending"), &json!({"status":"approved"}))
+            .patch_if(
+                "approval",
+                "a1",
+                "status",
+                &json!("pending"),
+                &json!({"status":"approved"})
+            )
             .is_some());
         // A second resolve must not overwrite the first decision.
         assert!(state
             .store
-            .patch_if("approval", "a1", "status", &json!("pending"), &json!({"status":"denied"}))
+            .patch_if(
+                "approval",
+                "a1",
+                "status",
+                &json!("pending"),
+                &json!({"status":"denied"})
+            )
             .is_none());
-        assert_eq!(state.store.get("approval", "a1").unwrap()["status"], "approved");
+        assert_eq!(
+            state.store.get("approval", "a1").unwrap()["status"],
+            "approved"
+        );
 
         assert!(consume_decision(&state, "a1", "exec", "op"));
         assert!(!consume_decision(&state, "a1", "exec", "op"));

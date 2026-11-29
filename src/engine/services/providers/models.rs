@@ -910,7 +910,7 @@ async fn install_from_release(state: &AppState) -> Result<(PathBuf, String), Str
     let client = reqwest::Client::new();
     let release_response = client
         .get("https://api.github.com/repos/ggml-org/llama.cpp/releases/latest")
-        .header("User-Agent", "dominion-rust")
+        .header("User-Agent", "dominion")
         .timeout(Duration::from_secs(30))
         .send()
         .await
@@ -949,7 +949,7 @@ async fn install_from_release(state: &AppState) -> Result<(PathBuf, String), Str
     let archive = temp.join("llama.zip");
     let mut response = client
         .get(url)
-        .header("User-Agent", "dominion-rust")
+        .header("User-Agent", "dominion")
         .timeout(Duration::from_secs(900))
         .send()
         .await

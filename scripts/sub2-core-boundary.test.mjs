@@ -137,7 +137,7 @@ test('provider and tool authority are exposed as host ports, not implemented in 
  assert.match(engine,/pub use dominion_agent_kernel as agent_kernel;/);
  assert.ok(!exists('src/engine/services/decision/agent_kernel.rs'));
  assert.match(source('Cargo.toml'),/dominion-turn-core =/);
- assert.doesNotMatch(source('crates/dominion-turn-core/Cargo.toml'),/dominion-rust|mcp|reqwest|rusqlite|axum/);
+ assert.doesNotMatch(source('crates/dominion-turn-core/Cargo.toml'),/dominion|mcp|reqwest|rusqlite|axum/);
  assert.doesNotMatch(driver,/crate::engine|AppState|reqwest|tokio::process/);
  assert.match(driver,/pub async fn request_model/);
  assert.match(driver,/pub fn admit_batch/);
@@ -208,7 +208,7 @@ test('swap-ready agent loops use the core trait without importing the gateway',(
  assert.match(algo,/Harness::new\(driver,policy\)/);
  assert.match(runtime,/decision_policy\.workflow\(plan_requested\)/);
  assert.match(policy,/pub fn workflow\(/);
- assert.doesNotMatch(source('crates/dominion-agent-loop/Cargo.toml'),/dominion-rust|rusqlite|reqwest|axum/);
+ assert.doesNotMatch(source('crates/dominion-agent-loop/Cargo.toml'),/dominion|rusqlite|reqwest|axum/);
  assert.doesNotMatch(source('crates/dominion-turn-core/Cargo.toml'),/dominion-agent-loop/);
  assert.match(source('Cargo.toml'),/dominion-agent-loop =/);
 });
@@ -326,7 +326,7 @@ test('provider tool history compaction is pure independently testable middleware
  assert.match(pure,/sourceMessageId/);
  assert.match(chat,/use dominion_context_policy as trace_budget;/);
  assert.ok(!exists('src/engine/services/operations/chat_trace_budget.rs'));
- assert.doesNotMatch(dep,/dominion-rust|dominion-turn-core|reqwest|rusqlite|axum/);
+ assert.doesNotMatch(dep,/dominion|dominion-turn-core|reqwest|rusqlite|axum/);
  assert.doesNotMatch(source('crates/dominion-turn-core/Cargo.toml'),/dominion-context-policy/);
  assert.match(source('Cargo.toml'),/dominion-context-policy =/);
 });

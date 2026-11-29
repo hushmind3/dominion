@@ -1,14 +1,25 @@
 //! Product-domain HTTP endpoints, outside the minimal turn API.
 //! Shared root router applies auth, CORS, maintenance and fallback.
 use super::super::*;
-pub(super) fn routes()->Router<AppState>{
+pub(super) fn routes() -> Router<AppState> {
     Router::<AppState>::new()
         .route("/api/status", get(system::status))
         .route(
             "/api/settings/assistant",
             get(settings::assistant_settings).post(settings::save_assistant_settings),
         )
-        .route("/api/settings/harness-prompts",get(settings::harness_prompts).post(settings::save_harness_prompt))
+        .route(
+            "/api/settings/harness-prompts",
+            get(settings::harness_prompts).post(settings::save_harness_prompt),
+        )
+        .route(
+            "/api/settings/system-prompt/preview",
+            get(settings::private_system_prompt_preview),
+        )
+        .route(
+            "/api/settings/system-prompt/override",
+            post(settings::save_system_prompt_override),
+        )
         .route(
             "/api/settings/owner-profile",
             get(settings::owner_profile).post(settings::save_owner_profile),

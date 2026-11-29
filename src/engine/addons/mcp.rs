@@ -86,6 +86,27 @@ fn enabled_servers(state: &AppState) -> Vec<Value> {
         .collect()
 }
 
+fn is_super_mcp_record(record: &Value) -> bool {
+    record["args"].as_array().is_some_and(|args| args.iter().filter_map(Value::as_str).any(|arg| arg == "super-mcp-router" || arg.starts_with("super-mcp-router@")))
+}
+
+fn prepare_super_mcp_record(state:&AppState,record:&Value)->Result<Value,String>{
+    static CONFIG_LOCK:OnceLock<Mutex<()>>=OnceLock::new();
+    if !record["args"].as_array().is_some_and(|args|args.iter().filter_map(Value::as_str).any(|arg|arg=="super-mcp-router"||arg.starts_with("super-mcp-router@"))){return Ok(record.clone())}
+    let _guard=CONFIG_LOCK.get_or_init(||Mutex::new(())).lock().map_err(|_|"Super MCP config lock failed".to_string())?;
+    let current_id=record["id"].as_str().unwrap_or_default();let mut packages=serde_json::Map::new();let mut child_env=record["env"].as_object().cloned().unwrap_or_default();
+    for server in enabled_servers(state).into_iter().filter(|server|server["id"]!=current_id&&!server["args"].as_array().is_some_and(|args|args.iter().filter_map(Value::as_str).any(|arg|arg=="super-mcp-router"||arg.starts_with("super-mcp-router@")))){
+        let id=server["id"].as_str().unwrap_or_default();if id.is_empty(){continue}let mut key=slug(server["name"].as_str().unwrap_or("mcp"));if key.is_empty(){key="mcp".into()}let digest=format!("{:x}",Sha256::digest(id.as_bytes()));key=format!("{}_{}",key,&digest[..12]);
+        let mut package=json!({"name":server["name"].as_str().unwrap_or("MCP server"),"description":server["description"].as_str().unwrap_or("")});
+        if server["transport"]=="http"{package["type"]=json!("http");package["url"]=server["url"].clone();if let Some(token)=state.read_secret(&format!("mcp:{id}")){let env_name=format!("DOMINION_MCP_TOKEN_{}",digest[..12].to_uppercase());child_env.insert(env_name.clone(),json!(token));package["headers"]=json!({"Authorization":format!("Bearer ${{{env_name}}}")});}}
+        else{package["command"]=server["command"].clone();package["args"]=server.get("args").cloned().unwrap_or_else(||json!([]));package["cwd"]=json!(server["cwd"].as_str().unwrap_or_else(||state.config.workspace.to_str().unwrap_or(".")));let mut env=serde_json::Map::new();if let Some(values)=server["env"].as_object(){for (name,value) in values{if !value.is_string(){continue}let safe=name.chars().map(|ch|if ch.is_ascii_alphanumeric(){ch.to_ascii_uppercase()}else{'_'}).collect::<String>();let variable=format!("DOMINION_MCP_ENV_{}_{}",&digest[..12].to_uppercase(),safe);child_env.insert(variable.clone(),value.clone());env.insert(name.clone(),json!(format!("${{{variable}}}")));}}package["env"]=json!(env);}
+        packages.insert(key,package);
+    }
+    let config=json!({"mcpServers":packages,"security":{"blockedTools":["search_tools"],"logBlockedAttempts":true}});let folder=state.config.data_dir.join("super-mcp");std::fs::create_dir_all(&folder).map_err(|e|e.to_string())?;let path=folder.join(format!("{}.json",if current_id.is_empty(){"default"}else{current_id}));let temporary=path.with_extension(format!("{}.tmp",uuid::Uuid::new_v4()));
+    std::fs::write(&temporary,serde_json::to_vec_pretty(&config).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;if path.exists(){std::fs::remove_file(&path).map_err(|e|e.to_string())?;}std::fs::rename(&temporary,&path).map_err(|e|e.to_string())?;
+    let mut prepared=record.clone();let mut args=prepared["args"].as_array().cloned().unwrap_or_default();args.extend([json!("--config"),json!(path.to_string_lossy())]);prepared["args"]=json!(args);prepared["env"]=json!(child_env);Ok(prepared)
+}
+
 /// Discover each enabled server, including empty catalogs and failures.
 /// Persisted identity is independent of potentially duplicate display names.
 pub(crate) async fn discover_servers(state: &AppState)
@@ -149,7 +170,8 @@ async fn list_server(state: &AppState, server: &Value, server_slug:&str) -> Resu
     let result = if transport == "http" {
         http_request(state,server,"tools/list",json!({})).await?
     } else {
-        let mut session = StdioSession::open(server, &state.config.workspace).await?;
+        let prepared=prepare_super_mcp_record(state,server)?;
+        let mut session = StdioSession::open(&prepared, &state.config.workspace).await?;
         let result = session.list_tools().await;
         drop(session);
         result?
@@ -176,6 +198,7 @@ async fn list_server(state: &AppState, server: &Value, server_slug:&str) -> Resu
                 .get("name")
                 .and_then(|value| value.as_str())?
                 .to_string();
+            if name == "search_tools" && is_super_mcp_record(server) { return None; }
             Some(McpTool {
                 server_name: server_name.clone(),
                 slug: server_slug.to_string(),
@@ -195,7 +218,7 @@ async fn list_server(state: &AppState, server: &Value, server_slug:&str) -> Resu
 }
 
 pub async fn definitions(state: &AppState) -> Vec<Value> {
-    tools(state)
+    let mut definitions=tools(state)
         .await
         .into_iter()
         .map(|tool| {
@@ -208,7 +231,9 @@ pub async fn definitions(state: &AppState) -> Vec<Value> {
                 }
             })
         })
-        .collect()
+        .collect::<Vec<_>>();
+    definitions.extend(crate::plugin_host::definitions(state).await);
+    definitions
 }
 
 pub fn requires_approval(state: &AppState, qualified: &str) -> bool {
@@ -239,6 +264,8 @@ pub fn requires_approval(state: &AppState, qualified: &str) -> bool {
 
 /// Executes `mcp__{server}__{tool}`.
 pub async fn call(state: &AppState, qualified: &str, args: &Value) -> Result<Value, String> {
+    if qualified==crate::plugin_host::MANAGE_TOOL{return crate::plugin_host::manage(state,args).await;}
+    if qualified==crate::plugin_host::TOOL{return crate::plugin_host::invoke(state,args).await;}
     let rest = qualified
         .strip_prefix("mcp__")
         .ok_or_else(|| format!("MCP 도구 이름이 아닙니다: {qualified}"))?;
@@ -250,6 +277,7 @@ pub async fn call(state: &AppState, qualified: &str, args: &Value) -> Result<Val
     let server=servers.iter()
         .find(|server|server_namespace(server,&servers)==server_slug)
         .ok_or_else(|| format!("MCP 서버를 찾을 수 없습니다: {server_slug}"))?;
+    if tool_name == "search_tools" && is_super_mcp_record(server) { return Err("Super MCP의 구형 BM25 검색 도구는 비활성화되어 있습니다.".into()); }
 
     let transport = server
         .get("transport")
@@ -260,7 +288,8 @@ pub async fn call(state: &AppState, qualified: &str, args: &Value) -> Result<Val
     if transport == "http" {
         http_request(state,server,"tools/call",params).await
     } else {
-        let mut session = StdioSession::open(server, &state.config.workspace).await?;
+        let prepared=prepare_super_mcp_record(state,server)?;
+        let mut session = StdioSession::open(&prepared, &state.config.workspace).await?;
         let result = session.request("tools/call", params).await;
         drop(session);
         result
@@ -377,7 +406,34 @@ async fn http_request(state:&AppState,record:&Value,method:&str,params:Value)
             }
         }
         Some(false)=>http_request_legacy(state,record,method,params).await,
-        None=>Err("MCP tools/list discovery must finish before an effectful call".into()),
+        None if method=="tools/call"=>{
+            // The era cache may be invalidated between a catalog refresh and
+            // a tool call (for example after a credential/config change).
+            // Rediscover with the read-only method before sending any effect.
+            let name=params["name"].as_str().ok_or("MCP tool name missing")?;
+            match modern::list(record,token.as_deref()).await{
+                Ok(listed)=>{
+                    modern_http_modes().lock().unwrap().insert(identity,true);
+                    let schema=listed["tools"].as_array().ok_or("MCP tool list is malformed")?
+                        .iter().find(|row|row["name"]==name)
+                        .map(|row|row["inputSchema"].clone())
+                        .ok_or("MCP tool not in advertised server catalog")?;
+                    modern::call(record,token.as_deref(),params,Some(&schema)).await
+                        .map_err(modern::ModernError::message)
+                }
+                Err(modern::ModernError::Legacy(_))=>{
+                    modern_http_modes().lock().unwrap().insert(identity,false);
+                    let listed=http_request_legacy(state,record,"tools/list",json!({})).await?;
+                    let tools=listed["tools"].as_array().ok_or("MCP tool list is malformed")?;
+                    if !tools.iter().any(|row|row["name"]==name){
+                        return Err("MCP tool not in advertised server catalog".into());
+                    }
+                    http_request_legacy(state,record,method,params).await
+                }
+                Err(error)=>Err(error.message())
+            }
+        }
+        None=>Err("MCP protocol discovery is required before this request".into()),
     }
 }
 async fn http_request_legacy(state:&AppState,record:&Value,method:&str,params:Value)
@@ -476,7 +532,7 @@ impl HttpSession {
                 json!({
                     "protocolVersion": "2024-11-05",
                     "capabilities": {},
-                    "clientInfo": { "name": "dominion-rust", "version": env!("CARGO_PKG_VERSION") }
+                    "clientInfo": { "name": "dominion", "version": env!("CARGO_PKG_VERSION") }
                 }),
             )
             .await?;
@@ -596,6 +652,14 @@ mod tests {
         AppState::new(config, store, vault)
     }
 
+    #[test]
+    fn super_mcp_config_contains_enabled_servers_but_not_vault_token_values(){
+        let state=temp_state();state.store.put("mcp",&json!({"id":"server","name":"Cloud","transport":"http","url":"https://example.test/mcp","enabled":true}));
+        state.save_secret("mcp:server","private-token");let prepared=prepare_super_mcp_record(&state,&json!({"id":"super","args":["-y","super-mcp-router"]})).unwrap();
+        let pair=prepared["args"].as_array().unwrap().windows(2).find(|pair|pair[0]=="--config").unwrap();let bytes=std::fs::read_to_string(pair[1].as_str().unwrap()).unwrap();
+        let config:Value=serde_json::from_str(&bytes).unwrap();assert_eq!(config["mcpServers"].as_object().unwrap().len(),1);assert!(!bytes.contains("private-token"));assert!(prepared["env"].as_object().unwrap().values().any(|v|v=="private-token"));let _=std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
     #[tokio::test]
     async fn discovery_distinguishes_connected_empty_failed_and_disabled_servers(){
         use axum::{extract::Path,routing::post,Json,Router};
@@ -674,8 +738,10 @@ mod tests {
             json!({"name":"echo","arguments":{}})).await.unwrap();
         assert_eq!(reply["content"][0]["text"],"legacy-ok");
         let seen=observed.0.lock().unwrap().clone();
-        assert_eq!(seen.iter().filter(|row|row.1).count(),1,
-            "only read-only tools/list may probe the modern era");
+        assert!(seen.iter().any(|row|row.0=="tools/list"&&row.1),
+            "modern era discovery should be exercised");
+        assert!(seen.iter().filter(|row|row.1).all(|row|row.0=="tools/list"),
+            "effectful calls must never probe or downgrade the protocol");
         assert!(seen.iter().any(|row|row.0=="initialize"&&!row.1));
         assert!(seen.iter().any(|row|row.0=="tools/call"&&!row.1));
         invalidate();
