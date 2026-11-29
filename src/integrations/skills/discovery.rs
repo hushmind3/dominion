@@ -11,6 +11,56 @@ const MAX_MATCHES:usize=8;
 const MAX_PRELOAD:usize=2;
 const MAX_PRELOAD_CHARS:usize=1000;
 const MAX_READ_CHARS:usize=6000;
+const MAX_RESOURCE_LIST:usize=64;
+const MAX_RESOURCE_SCAN:usize=1024;
+const MAX_RESOURCE_DEPTH:usize=4;
+
+// Resource names, not resource bytes, are disclosed on skill activation.
+// The existing skill_resource_read path admission remains authoritative.
+fn resource_inventory(root:&str)->(Vec<String>,bool){
+    let Ok(root)=std::fs::canonicalize(root) else {return (Vec::new(),false)};
+    if !root.is_dir(){return (Vec::new(),false)}
+    let mut found=Vec::new();
+    let mut scanned=0usize;
+    let mut truncated=false;
+    let root_for_inventory=root.clone();
+    let mut pending=vec![(root,0usize)];
+    while let Some((dir,depth))=pending.pop(){
+        if depth>MAX_RESOURCE_DEPTH{truncated=true;continue}
+        let Ok(entries)=std::fs::read_dir(dir) else {continue};
+        let mut entries=entries.flatten().collect::<Vec<_>>();
+        entries.sort_by_key(|entry|entry.file_name());
+        for entry in entries {
+            scanned+=1;
+            if scanned>MAX_RESOURCE_SCAN || found.len()>=MAX_RESOURCE_LIST {
+                truncated=true;
+                break;
+            }
+            let name=entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') || matches!(name.as_str(),"node_modules"|"target"|"SKILL.md"){
+                continue;
+            }
+            let Ok(kind)=entry.file_type() else {continue};
+            if kind.is_symlink(){continue}
+            if kind.is_dir(){
+                pending.push((entry.path(),depth+1));
+            }else if kind.is_file(){
+                // Avoid advertising huge artifacts that the resource tool cannot read.
+                let readable=entry.metadata().is_ok_and(|meta|meta.len()<=65_536);
+                if !readable {continue}
+                // No path-to-content expansion here. Optional reference files
+                // remain untrusted text and scripts are never executed.
+                if let Ok(relative)=entry.path().strip_prefix(&root_for_inventory) {
+                    found.push(relative.to_string_lossy().replace('\\',"/"));
+                }
+            }
+        }
+        if truncated{break}
+    }
+    found.sort();
+    (found,truncated)
+}
+
 
 fn eligible(skill:&Value,scope:&MemoryScope)->bool{
     if skill["enabled"]!=true || matches!(skill["status"].as_str(),
@@ -116,8 +166,11 @@ pub fn read_page(
     if !eligible(&skill,scope){return Err("Skill is not enabled or visible in this session".into())}
     let text=skill["instructions"].as_str().ok_or("Skill has no instruction content")?;
     let (excerpt,next,total)=page(text,offset)?;
+    let (resources,resources_truncated)=skill["path"].as_str()
+        .map(resource_inventory).unwrap_or_default();
     Ok(json!({
         "id":skill["id"],"name":skill["name"],
+        "resources":resources,"resourcesTruncated":resources_truncated,
         "instructions":excerpt,
         "offset":offset,"nextOffset":next,"totalChars":total,
         "sourceSha256":format!("{:x}",Sha256::digest(text.as_bytes())),
@@ -318,6 +371,30 @@ mod tests{
         stopped["enabled"]=json!(false);
         db.put("skill",&stopped).unwrap();
         assert!(read_resource(&db,&scope(),&id,"references/guide.md").is_err());
+        let _=std::fs::remove_dir_all(root);
+    }
+    #[test]
+    fn lists_bounded_skill_resources_without_following_symlinks_or_hidden_files() {
+        let root=std::env::temp_dir().join(format!(
+            "sub3-resource-catalog-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("references")).unwrap();
+        std::fs::create_dir_all(root.join(".private")).unwrap();
+        std::fs::write(root.join("SKILL.md"),"instructions").unwrap();
+        std::fs::write(root.join("references/guide.md"),"Guide").unwrap();
+        std::fs::write(root.join(".private/key.txt"),"secret").unwrap();
+        std::fs::write(root.join("large.txt"),vec![b'x';65_537]).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("/etc/hosts",root.join("bad.txt")).unwrap();
+        let (resources,truncated)=resource_inventory(root.to_str().unwrap());
+        assert_eq!(resources,vec!["references/guide.md"]);
+        assert!(!truncated);
+        let db=Store::open(std::path::Path::new(":memory:")).unwrap();
+        let mut record=item("r","Resource inventory","Review");
+        record["path"]=json!(root.to_string_lossy().to_string());
+        let id=db.put("skill",&record).unwrap()["id"].as_str().unwrap().to_string();
+        let read=read_page(&db,&scope(),&id,0).unwrap();
+        assert_eq!(read["resources"],json!(["references/guide.md"]));
+        assert_eq!(read["resourcesTruncated"],false);
         let _=std::fs::remove_dir_all(root);
     }
     #[test]
