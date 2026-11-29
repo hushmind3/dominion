@@ -576,3 +576,11 @@ test('MCP-only marketplace uses a kind predicate rather than a missing category 
  assert.match(connections,/<McpExtensions key=\{view\} section=/)
  assert.match(directory,/!kind\|\|kind!=='mcp'\|\|Boolean\(item\.connection\)/)
 })
+
+test('installed view-all opens working filter and curated ranking hides unranked local connections',()=>{
+ const catalog=source('src/pages/extensions/PluginCatalog.tsx')
+ const directory=source('src/pages/extensions/catalog/usePluginDirectory.ts')
+ assert.match(catalog,/shelf\.id==='installed'\)\{setFilter\('all'\);setInstalledOnly\(true\)/)
+ assert.match(directory,/const listedLocal=filter==='featured'\|\|filter==='popular'\?\[\]:localItems/)
+ assert.match(directory,/\.\.\.remoteItems,\.\.\.listedLocal/)
+})
