@@ -11,6 +11,7 @@ export function usePluginDirectory(filter:string,query:string,installedOnly=fals
  const overview=useRemote<Overview>('/api/plugins/catalog?view=overview',{items:[],categories:[]},false)
  const installed=useRemote<Connection[]>('/api/mcp',[])
  const host=useRemote<{plugins:HostPlugin[]}>('/api/plugins/host/plugins',{plugins:[]})
+ const packages=useRemote<{id:string;revision:string;enabled:boolean;manifest:{name:string;version:string;description:string;tools:{name:string;description:string}[]}}[]>('/api/extensions',[])
  const apps=useRemote<{id:string;manifest:{name:string;version:string;description:string};enabled:boolean}[]>('/api/extensions/apps',[])
  const native=useRemote<{items:{id:string;name:string;description:string;namespace:string}[]}>('/api/capabilities',{items:[]},false)
  const channels=useRemote<{id:string;name:string;description:string;available:boolean}[]>('/api/channels/catalog',[],false)
@@ -41,12 +42,12 @@ export function usePluginDirectory(filter:string,query:string,installedOnly=fals
   hosts,remoteItems,other,installedConnections,mcpConnections,nativeTools,
   apps:records<{id:string;manifest:{name:string;version:string;description:string};enabled:boolean}>(apps.value),
   channels:records<{id:string;name:string;description:string;available:boolean}>(channels.value),
-  channelBindings,
+  channelBindings,packages:records(packages.value),
  })
  // Featured and trending use the registry's curated lists; local connections have no ranking.
  const listedLocal=filter==='featured'||filter==='popular'?[]:localItems
  const items=[...remoteItems,...listedLocal].filter(item=>(!installedOnly||item.installed)&&(!kind||kind!=='mcp'||Boolean(item.connection))&&(!query||[item.displayName,item.name,item.summary].join(' ').toLowerCase().includes(query.toLowerCase()))&&(filter==='all'||filter==='featured'||filter==='popular'||item.categories?.includes(filter)))
  const loadMore=async()=>{if(!cursor||request.current)return;const controller=new AbortController();request.current=controller;setMoreBusy(true);setMoreError('');try{const next=await get<Page>(endpoint+'&cursor='+encodeURIComponent(cursor),controller.signal);if(!controller.signal.aborted)setMore(previous=>({key:endpoint,items:[...(previous.key===endpoint?previous.items:[]),...records<Plugin>(next?.items)],cursor:next?.nextCursor}))}catch(e){if(!controller.signal.aborted)setMoreError((e as Error).message)}finally{if(request.current===controller){request.current=null;setMoreBusy(false)}}}
- const reload=()=>Promise.all([overview.reload(),page.reload(),mcp.reload(),installed.reload(),host.reload(),apps.reload(),bindings.reload()])
- return {categories,items,loading:feed.loading,error:feed.error||overview.error||mcp.error||installed.error||host.error||apps.error||moreError,hasMore:!isOverview&&!installedOnly&&Boolean(cursor),moreBusy,loadMore,reload,installed}
+ const reload=()=>Promise.all([overview.reload(),page.reload(),mcp.reload(),installed.reload(),host.reload(),apps.reload(),bindings.reload(),packages.reload()])
+ return {categories,items,loading:feed.loading,error:feed.error||overview.error||mcp.error||installed.error||host.error||apps.error||packages.error||moreError,hasMore:!isOverview&&!installedOnly&&Boolean(cursor),moreBusy,loadMore,reload,installed}
 }

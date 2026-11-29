@@ -7,6 +7,7 @@ export type LocalCatalogSourceContext={
  apps:{id:string;manifest:{name:string;version:string;description:string};enabled:boolean}[];
  channels:{id:string;name:string;description:string;available:boolean}[];
  channelBindings:{kind:string;enabled:boolean}[];
+ packages:{id:string;revision:string;enabled:boolean;manifest:{name:string;version:string;description:string;tools:{name:string;description:string}[]}}[];
 }
 export type CatalogSourceAdapter={id:string;project:(context:LocalCatalogSourceContext)=>Plugin[]}
 
@@ -20,6 +21,7 @@ export const catalogSourceAdapters:readonly CatalogSourceAdapter[]=[
  }},
  {id:'sdk-app',project:({apps,other})=>apps.map(app=>({name:'sdk:'+app.id,displayName:app.manifest.name,summary:app.manifest.description,latestVersion:app.manifest.version,categories:[other],appId:app.id,installed:true,enabled:app.enabled}))},
  {id:'channels',project:({channels,remoteItems,hosts,channelBindings})=>channels.filter(channel=>channel.available&&!remoteItems.some(item=>item.runtimeId===channel.id)&&!hosts.some(item=>item.id===channel.id)).map(channel=>({name:'channel:'+channel.id,displayName:channel.name,summary:channel.description,categories:['channels'],nativeKind:channel.id,installed:channelBindings.some(row=>row.kind===channel.id),enabled:channelBindings.some(row=>row.kind===channel.id&&row.enabled)}))},
+ {id:'packages',project:({packages,other})=>packages.map(row=>({name:'package:'+row.id,displayName:row.manifest.name,summary:row.manifest.description,latestVersion:row.manifest.version,categories:[other],packageId:row.id,packageRevision:row.revision,packageTools:row.manifest.tools.map(tool=>({name:tool.name,description:tool.description})),installed:true,enabled:row.enabled}))},
  {id:'native',project:({nativeTools})=>nativeTools.length?[{name:'native:dominion',displayName:'Dominion',summary:'도미니온의 파일·코드·검색·계정 연결과 기본 도구',ownerHandle:'dominion',categories:['developer-tools'],nativeTools:nativeTools.filter(item=>item.namespace==='builtin').map(item=>({name:item.name,description:item.description})),installed:true,enabled:true}]:[]},
 ]
 export function localCatalogItems(context:LocalCatalogSourceContext):Plugin[]{

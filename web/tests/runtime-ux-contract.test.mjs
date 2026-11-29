@@ -652,7 +652,7 @@ test('catalog normalizes every integration family through isolated source adapte
  const directory=source('src/pages/extensions/catalog/usePluginDirectory.ts')
  const adapters=source('src/pages/extensions/catalog/sourceAdapters.ts')
  assert.match(directory,/localCatalogItems\(\{/)
- for(const id of ['openclaw','mcp','sdk-app','channels','native'])assert.ok(adapters.includes("id:'"+id+"'"),id)
+ for(const id of ['openclaw','mcp','sdk-app','channels','packages','native'])assert.ok(adapters.includes("id:'"+id+"'"),id)
  assert.match(adapters,/for\(const adapter of catalogSourceAdapters\)/)
  assert.doesNotMatch(directory,/name:'native:dominion'/)
 })

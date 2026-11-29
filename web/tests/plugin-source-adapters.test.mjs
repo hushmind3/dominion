@@ -12,10 +12,11 @@ const context=()=>({
  apps:[{id:'app1',manifest:{name:'My SDK',version:'1.0.0',description:'SDK app'},enabled:true}],
  channels:[{id:'telegram',name:'Telegram',description:'Messenger',available:true},{id:'disabled',name:'Unavailable',description:'Inactive',available:false}],
  channelBindings:[{kind:'telegram',enabled:true}],
+ packages:[{id:'newpack',revision:'0123456789ab',enabled:true,manifest:{name:'New package',version:'1.0.0',description:'Installable tool',tools:[{name:'echo',description:'Echo value'}]}}],
 })
 test('each extension family contributes catalog entries without the page knowing its backend',()=>{
  const entries=localCatalogItems(context())
- assert.deepEqual(entries.map(row=>row.name),['host:server','mcp:alpha','mcp:beta','sdk:app1','channel:telegram','native:dominion'])
+ assert.deepEqual(entries.map(row=>row.name),['host:server','mcp:alpha','mcp:beta','sdk:app1','channel:telegram','package:newpack','native:dominion'])
  assert.equal(new Set(entries.map(row=>row.name)).size,entries.length)
  assert.equal(entries.find(row=>row.name==='mcp:alpha')?.connection?.url,'https://saved.test/mcp')
  assert.equal(entries.find(row=>row.name==='mcp:alpha')?.installed,true)
@@ -26,6 +27,6 @@ test('each extension family contributes catalog entries without the page knowing
  assert.deepEqual(entries.find(row=>row.name==='native:dominion')?.nativeTools?.map(item=>item.name),['workspace_read'])
 })
 test('catalog source contracts have independent stable IDs',()=>{
- assert.deepEqual(catalogSourceAdapters.map(source=>source.id),['openclaw','mcp','sdk-app','channels','native'])
- assert.equal(catalogSourceAdapters.some(source=>source.id==='package'),false,'package adapter requires its own actual Rust runtime')
+ assert.deepEqual(catalogSourceAdapters.map(source=>source.id),['openclaw','mcp','sdk-app','channels','packages','native'])
+ assert.equal(localCatalogItems(context()).find(row=>row.packageId==='newpack')?.packageRevision,'0123456789ab')
 })
