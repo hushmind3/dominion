@@ -158,17 +158,28 @@ pub async fn active_executions(State(state): State<AppState>) -> Json<Value> {
     Json(json!(items))
 }
 
+/// Indexed, execution-scoped receipt query. Never scan the entire operation
+/// journal for each live UI invalidation or silently render SQL errors as empty.
 pub async fn execution_operations(
     State(state): State<AppState>,
     Path(id): Path<String>,
-) -> Json<Value> {
-    let items = state
-        .store
-        .all("execution_operation")
-        .into_iter()
-        .filter(|record| record.get("runId").and_then(|value| value.as_str()) == Some(id.as_str()))
-        .collect::<Vec<_>>();
-    Json(json!(items))
+) -> Response {
+    if state.store.get("execution", &id).is_none() {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "실행 기록을 찾을 수 없습니다."})),
+        ).into_response();
+    }
+    match state.store.execution_operations(&id) {
+        Ok(items) => Json(json!(items)).into_response(),
+        Err(error) => {
+            state.store.audit("execution.operations_query_failed", json!({"executionId":id,"error":error}));
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "도구 실행 기록 조회에 실패했습니다."})),
+            ).into_response()
+        }
+    }
 }
 
 pub async fn reconcile_budget(State(state):State<AppState>,Path(id):Path<String>,Json(body):Json<Value>)->Response{
@@ -186,6 +197,25 @@ mod tests {
     use super::*;
     use crate::{config::Config, db::Store, vault::Vault};
 
+
+    #[tokio::test]
+    async fn operation_history_is_scoped_to_one_execution_and_reports_missing_runs() {
+        let dir=std::env::temp_dir().join(format!("dominion-operation-view-{}",uuid::Uuid::new_v4()));
+        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
+        for run in ["run-a","run-b"] {
+            state.store.put("execution",&json!({"id":run,"status":"completed"})).unwrap();
+            state.store.put("execution_operation",&json!({"id":format!("op-{run}"),"runId":run,"opSeq":1,"status":"completed"})).unwrap();
+        }
+        let response=execution_operations(State(state.clone()),Path("run-a".into())).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        let body=axum::body::to_bytes(response.into_body(),65536).await.unwrap();
+        let records:Vec<Value>=serde_json::from_slice(&body).unwrap();
+        assert_eq!(records.len(),1);
+        assert_eq!(records[0]["runId"],"run-a");
+        assert_eq!(execution_operations(State(state.clone()),Path("missing".into())).await.status(),StatusCode::NOT_FOUND);
+        let _=std::fs::remove_dir_all(&dir);
+    }
 
     #[tokio::test]
     async fn decision_view_is_scoped_to_exact_native_execution(){

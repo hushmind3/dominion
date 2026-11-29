@@ -72,7 +72,7 @@ test('tool receipts invalidate only the owning execution operation history',()=>
  },runRef:{executionId:'run:one'}})
  assert.ok(matchesRefreshTarget('/api/executions/run%3Aone/operations',change.targets))
  assert.equal(matchesRefreshTarget('/api/executions/run%3Atwo/operations',change.targets),false)
- assert.ok(matchesRefreshTarget('/api/executions',change.targets))
+ assert.equal(matchesRefreshTarget('/api/executions',change.targets),false)
  const fallback=classifyRefreshEvent({type:'record',kind:'execution_operation',record:{
   id:'op-2',runId:'run:two'
  }})

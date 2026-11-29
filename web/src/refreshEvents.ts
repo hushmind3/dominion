@@ -50,7 +50,8 @@ export function classifyRefreshEvent(event:BusChange):RefreshScope {
    case 'agent_growth':add('/api/synergy');break
    case 'experience_principle':case 'experience_rule':case 'principle_usage':case 'learning_case':add('/api/transfer');break
    case 'execution_operation':
-    add('/api/executions')
+    // The execution record owns list counters/status. A tool receipt only
+    // changes its own detail journal, not the 200-row execution overview.
     if(execution)add('/api/executions/'+encoded(execution)+'/operations')
     break
    case 'approval':add('/api/approvals');break
