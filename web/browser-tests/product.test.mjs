@@ -105,8 +105,9 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   await page.keyboard.press('Control+k')
   const featureSearch=page.getByRole('dialog',{name:'기능 찾기',exact:true})
   await featureSearch.getByRole('combobox').fill('terminal')
-  assert.equal(await featureSearch.getByRole('option').count(),1)
-  await featureSearch.getByRole('combobox').press('Enter')
+  // Search now includes native capabilities as well as extensions; choose the intended page explicitly.
+  assert.ok(await featureSearch.getByRole('option').count()>=2)
+  await featureSearch.getByRole('option').filter({hasText:'플러그인'}).first().click()
   await page.waitForURL(/#\/extensions/)
   await page.keyboard.press('Control+k')
   await page.getByRole('dialog',{name:'기능 찾기',exact:true}).waitFor({state:'visible'})
