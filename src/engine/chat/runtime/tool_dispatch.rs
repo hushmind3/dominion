@@ -293,6 +293,36 @@ pub(super) async fn run_frozen_replacements(
     Ok(Some(saved))
 }
 
+/// Fence *every* entry path (model, program, procedural and deterministic).
+/// An approval wait may outlive the run that requested it; a resumed session
+/// also receives a new cancellation epoch, so a stale call cannot reuse it.
+fn ensure_dispatch_active(
+    state: &AppState,
+    session_id: &str,
+    execution_id: &str,
+    generation: u64,
+) -> Result<(), String> {
+    if state.is_cancelled(session_id)
+        || state.cancellation_generation(session_id) != generation
+    {
+        return Err("실행이 중단되어 도구를 호출하지 않았습니다.".into());
+    }
+    let execution = state
+        .store
+        .get("execution", execution_id)
+        .ok_or("실행 기록이 없어 도구를 호출하지 않았습니다.")?;
+    if matches!(
+        execution["status"].as_str(),
+        Some("completed" | "failed" | "cancelled" | "interrupted")
+    ) || matches!(
+        execution["phase"].as_str(),
+        Some("succeeded" | "failed" | "cancelled" | "interrupted")
+    ) {
+        return Err("이미 종료된 실행에서 도구 호출을 차단했습니다.".into());
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn dispatch_tool_call(
     state: &AppState,
@@ -313,6 +343,8 @@ pub(super) async fn dispatch_tool_call(
     procedure_strategy: Option<&str>,
     procedure_revision: Option<&str>,
 ) -> Result<(Value, bool, String), String> {
+    let dispatch_generation = state.cancellation_generation(session_id);
+    ensure_dispatch_active(state, session_id, execution_id, dispatch_generation)?;
     // Unwrap only tools discovered in this execution. The real tool name
     // proceeds through the same effect ledger, owner approval and sandbox gates.
     // An invalid discovery call becomes an ordinary tool failure, not a bypass
@@ -426,6 +458,9 @@ pub(super) async fn dispatch_tool_call(
             if state.store.get(kind,id).is_none_or(|row|row["steeringRevision"].as_u64().unwrap_or(0)!=revision){allowed=false;}
         }
     }
+    // Approval can suspend for minutes; re-check both the original session
+    // epoch and the durable execution *before* creating a dispatch receipt.
+    ensure_dispatch_active(state, session_id, execution_id, dispatch_generation)?;
     let initial_effect_state = if effect_block.is_some() {
         "needs_review"
     } else if allowed {
@@ -465,8 +500,21 @@ pub(super) async fn dispatch_tool_call(
             }),
         )
         .ok_or("도구 실행 시작을 저장할 수 없습니다.")?;
+    // A stop racing with the durable start receipt must not reach the tool
+    // executor. Keep a denied, non-dispatched observation rather than leaving
+    // a permanently "running" operation or claiming an external effect.
+    let cancellation_error =
+        ensure_dispatch_active(state, session_id, execution_id, dispatch_generation).err();
+    if cancellation_error.is_some() {
+        allowed = false;
+    }
     let mut file_observation = None;
-    let (result, ok) = if !role_admitted {
+    let (result, ok) = if let Some(error) = cancellation_error {
+        let _ = tx.send(json!({
+            "type": "tool_error", "name": call.name, "id": call.id, "error": error,
+        }));
+        (json!({"error": error, "cancelled": true, "dispatched": false}), false)
+    } else if !role_admitted {
         let error="위임 역할에 허용되지 않는 도구 또는 명령입니다.";
         let _=tx.send(json!({"type":"tool_error","name":call.name,
             "id":call.id,"error":error}));
@@ -693,3 +741,71 @@ pub(super) fn record_soft_tool_error(
     }
 }
 
+
+#[cfg(test)]
+mod cancellation_dispatch_tests {
+    use super::*;
+    use crate::{config::Config, db::Store, vault::Vault};
+
+    fn fixture(status: &str) -> (AppState, std::path::PathBuf, String) {
+        let dir = std::env::temp_dir().join(format!("dominion-tool-fence-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = Config {
+            port: 0,
+            data_dir: dir.clone(),
+            web_dir: dir.join("web"),
+            workspace: dir.clone(),
+        };
+        let store = Store::open(&config.db_path()).unwrap();
+        let state = AppState::new(config.clone(), store, Vault::open(&config.key_path()));
+        let execution_id = uuid::Uuid::new_v4().to_string();
+        state.store.put("session", &json!({"id":"tool-fence-session"}));
+        state.store.put("execution", &json!({
+            "id":execution_id, "sessionId":"tool-fence-session",
+            "status":status, "phase":if status == "running" {"running"} else {"succeeded"},
+        }));
+        (state, dir, execution_id)
+    }
+
+    async fn try_write(state: &AppState, execution_id: &str) -> Result<(Value, bool, String), String> {
+        let session_id = "tool-fence-session";
+        let arguments = json!({"path":"must-not-exist.txt","content":"unexpected side effect"});
+        let request = TurnRequest::from_value(&json!({
+            "input":"write the file", "toolsEnabled":true, "toolsExecutionEnabled":true,
+        })).unwrap();
+        let call = ToolCall {
+            id:"fenced-write".into(), name:"workspace_write".into(),
+            arguments: arguments.to_string(),
+        };
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let metrics = std::sync::Mutex::new(Metrics::default());
+        dispatch_tool_call(
+            state, &tx, &json!({"id":session_id}), &request, session_id,
+            execution_id, &call, arguments, &metrics, 1, 0, 0, false,
+            "model", None, None, None,
+        ).await
+    }
+
+    #[tokio::test]
+    async fn cancelled_session_never_dispatches_or_creates_an_operation() {
+        let (state, dir, execution_id) = fixture("running");
+        state.cancel_session("tool-fence-session");
+        let result = try_write(&state, &execution_id).await;
+        assert!(result.unwrap_err().contains("중단"));
+        assert!(state.store.execution_operations(&execution_id).unwrap().is_empty());
+        assert!(!dir.join("must-not-exist.txt").exists());
+        drop(state);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn terminal_execution_never_dispatches_even_if_session_is_live() {
+        let (state, dir, execution_id) = fixture("completed");
+        let result = try_write(&state, &execution_id).await;
+        assert!(result.unwrap_err().contains("종료"));
+        assert!(state.store.execution_operations(&execution_id).unwrap().is_empty());
+        assert!(!dir.join("must-not-exist.txt").exists());
+        drop(state);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

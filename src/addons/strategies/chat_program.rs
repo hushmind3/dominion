@@ -4,11 +4,20 @@ use super::*;
 /// A write-ahead checkpoint must be durable before program tool dispatch.
 /// A missing execution or failed SQLite write is never a successful no-op.
 fn save_program_checkpoint(state: &AppState, execution_id: &str, checkpoint: &Value) -> Result<(),String> {
-    let mut execution = state.store.get("execution", execution_id)
+    let execution = state.store.get("execution", execution_id)
         .ok_or("프로그램 체크포인트를 저장할 실행 기록이 없습니다.")?;
-    execution["programCheckpoint"] = checkpoint.clone();
-    let saved = state.store.put("execution", &execution)
-        .ok_or("프로그램 체크포인트 저장에 실패하여 도구 실행을 중단했습니다.")?;
+    if matches!(
+        execution["status"].as_str(),
+        Some("completed" | "failed" | "cancelled" | "interrupted")
+    ) {
+        return Err("종료된 실행에는 프로그램 체크포인트를 저장할 수 없습니다.".into());
+    }
+    // Field-level CAS protects status, evidence and receipts written by other
+    // workers while this program was evaluating its next node.
+    let saved = state.store.patch_if(
+        "execution", execution_id, "status", &execution["status"],
+        &json!({"programCheckpoint":checkpoint}),
+    ).ok_or("프로그램 체크포인트 저장에 실패하여 도구 실행을 중단했습니다.")?;
     state.bus.record("execution", &saved);
     Ok(())
 }
@@ -1063,3 +1072,34 @@ pub(super) async fn run_program(
     Ok(messages)
 }
 
+
+#[cfg(test)]
+mod checkpoint_lifecycle_tests {
+    use super::*;
+    use crate::{config::Config, db::Store, vault::Vault};
+
+    #[test]
+    fn terminal_execution_rejects_program_checkpoint_without_overwriting_evidence() {
+        let dir = std::env::temp_dir().join(format!("dominion-program-cas-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = Config {
+            port: 0, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone(),
+        };
+        let state = AppState::new(
+            config.clone(), Store::open(&config.db_path()).unwrap(),
+            Vault::open(&config.key_path()),
+        );
+        state.store.put("execution", &json!({
+            "id":"terminal", "status":"cancelled",
+            "programCheckpoint":{"generation":1}, "evidence":{"receipt":"keep"},
+        }));
+        let result = save_program_checkpoint(&state, "terminal", &json!({"generation":2}));
+        assert!(result.unwrap_err().contains("종료"));
+        let saved = state.store.get("execution","terminal").unwrap();
+        assert_eq!(saved["status"],"cancelled");
+        assert_eq!(saved["programCheckpoint"]["generation"],1);
+        assert_eq!(saved["evidence"]["receipt"],"keep");
+        drop(state);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

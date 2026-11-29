@@ -1279,13 +1279,26 @@ struct ChatKernelJournal<'a> {
 }
 impl dominion_core::hosted::Journal for ChatKernelJournal<'_> {
     fn save(&self, snapshot: &dominion_core::hosted::Snapshot) -> Result<(), String> {
-        let mut execution = self.state.store.get("execution", self.execution_id)
+        let execution = self.state.store.get("execution", self.execution_id)
             .ok_or("Rust 코어 실행 기록이 없습니다.")?;
-        execution["runtime"] = json!("dominion-core");
-        execution["modelCalls"]=json!(execution["modelCalls"].as_u64().unwrap_or(0).max(snapshot.model_calls as u64));
-        execution["kernelState"] = serde_json::to_value(snapshot).map_err(|error| error.to_string())?;
-        self.state.store.put("execution", &execution)
-            .ok_or("Rust 코어 체크포인트를 저장할 수 없습니다.")?;
+        if matches!(
+            execution["status"].as_str(),
+            Some("completed" | "failed" | "cancelled" | "interrupted")
+        ) || self.cancelled(self.execution_id) {
+            return Err("종료되거나 취소된 실행의 코어 체크포인트를 저장하지 않았습니다.".into());
+        }
+        let patch = json!({
+            "runtime": "dominion-core",
+            "modelCalls": execution["modelCalls"].as_u64().unwrap_or(0)
+                .max(snapshot.model_calls as u64),
+            "kernelState": serde_json::to_value(snapshot)
+                .map_err(|error| error.to_string())?,
+        });
+        // Merge only the checkpoint fields under the SQLite lock. A previous
+        // get/put pair could resurrect a cancelled run or erase newer evidence.
+        self.state.store.patch_if(
+            "execution", self.execution_id, "status", &execution["status"], &patch,
+        ).ok_or("실행 상태가 변경되어 코어 체크포인트 저장을 중단했습니다.")?;
         Ok(())
     }
     fn cancelled(&self, _: &str) -> bool {
@@ -1336,10 +1349,13 @@ struct KernelCheckpoint<'a> {
 }
 impl Drop for KernelCheckpoint<'_> {
     fn drop(&mut self) {
-        if let Some(mut execution) = self.state.store.get("execution", self.execution_id) {
-            execution["runtime"] = json!("dominion-core");
-            execution["budget"] = self.budget.snapshot();
-            self.state.store.put("execution", &execution);
+        if let Some(execution) = self.state.store.get("execution", self.execution_id) {
+            // Drop may race with cancellation/finalization. Never write a
+            // stale whole execution back over a terminal state or its receipts.
+            let _ = self.state.store.patch_if(
+                "execution", self.execution_id, "status", &execution["status"],
+                &json!({"runtime":"dominion-core","budget":self.budget.snapshot()}),
+            );
         }
     }
 }
