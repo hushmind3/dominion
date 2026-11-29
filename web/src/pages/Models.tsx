@@ -1,6 +1,6 @@
 import {QuickConnect} from '../components/QuickConnect'
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {ArrowRight,Check,Cloud,HardDrive,KeyRound,LogIn,MessageSquare,Plus,RefreshCw,Search,Settings2,ShieldCheck,Sparkles,UserRound,X} from 'lucide-react'
+import {ArrowRight,Check,Cloud,HardDrive,KeyRound,LogIn,Plus,RefreshCw,Search,Settings2,ShieldCheck,Sparkles,UserRound,X} from 'lucide-react'
 import {Provider,del,get,post} from '../api'
 import {Button,TextInput,SelectInput} from '../components/Primitives'
 import {FormField,Notice,refresh,useRemote} from '../components/UI'
@@ -354,6 +354,7 @@ export function ModelHub(){
   {id:'local',label:t('models.simple.local')},
  ]
  const moreTabs:Array<{id:Tab;label:string}>= [
+  {id:'cloud',label:'DOMINION Cloud'},
   {id:'free',label:t('models.filter.free')},
   {id:'huggingface',label:t('models.simple.files')},
   {id:'oauth',label:t('models.simple.accounts')},
@@ -361,10 +362,9 @@ export function ModelHub(){
  const selectTab=(next:Tab)=>{setTab(next);setCategory('all');if(next==='connect')setBrowseProviderId('')}
  return <div className="mx-auto w-full max-w-[1200px] px-4 pt-2 pb-5 sm:px-6 lg:pt-3">
 
-  <header className="model-hub-header"><div><h2>{t('models.simple.title')}</h2><p>{t('models.simple.description')}</p></div><Button variant="primary" disabled={providers.loading||!providers.value.some(provider=>provider.enabled!==false)} onClick={()=>{window.location.hash='#/chat'}}><MessageSquare size={16}/>{t('models.simple.start')}</Button></header>
-  <nav className="model-hub-tabs" aria-label={t('models.simple.title')}>
-    {tabs.map(item=><Button variant="ghost" key={item.id} aria-current={tab===item.id?'page':undefined} onClick={()=>selectTab(item.id)}>{item.label}{item.count? <span className="text-muted">{item.count}</span>:null}</Button>)}
-    <SelectInput aria-label={t('models.simple.more')} value={moreTabs.some(item=>item.id===tab)?tab:''} onChange={event=>{if(event.target.value)selectTab(event.target.value as Tab)}}><option value="" disabled>{t('models.simple.more')}</option>{moreTabs.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</SelectInput>
+  <nav className="mb-3 flex flex-wrap items-center gap-1 rounded-xl border border-divider bg-surface p-1" aria-label={t('models.simple.title')}>
+   {tabs.map(item=><Button variant="bare" key={item.id} type="button" aria-current={tab===item.id?'page':undefined} onClick={()=>selectTab(item.id)} className={'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold '+(tab===item.id?'bg-[#3A342D] text-white':'text-[#6F675D] hover:bg-[#F3EEE5]')}>{item.label}{item.count!==undefined&&<span className="rounded px-1.5 py-0.5 text-[10px]">{item.count}</span>}</Button>)}
+   <SelectInput aria-label={t('models.simple.more')} value={moreTabs.some(item=>item.id===tab)?tab:''} onChange={event=>{if(event.target.value)selectTab(event.target.value as Tab)}}><option value="" disabled>{t('models.simple.more')}</option>{moreTabs.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</SelectInput>
   </nav>
   <div className="mb-3 flex flex-wrap items-center gap-2">
    {(tab==='providers'||tab==='local')&&<Button type="button" onClick={()=>open()} className="ml-auto inline-flex h-8 items-center gap-2 rounded-lg border border-[#E1D9CC] bg-white px-3 text-[11px] font-semibold text-[#3A342D] hover:bg-[#FAF7F1]"><Plus size={14}/> {t('models.apiAdd')}</Button>}

@@ -393,7 +393,6 @@ fn retrieve_ranked_with_rerank_and_semantic(
     semantic: Option<&HashMap<String, (f64, String)>>,
 ) -> Vec<Value> {
     let query_terms = terms(query);
-    let compact_query = normalize(query);
     let mut cache = RecallCache::default();
     let all_records = all_recall_records(store);
     let mut records = all_records.iter()
@@ -508,64 +507,11 @@ fn retrieve_ranked_with_rerank_and_semantic(
             record["sourceAuthorKey"].as_str().unwrap_or("owner"), key);
         fact_keys.insert(owner)
     });
-    // BM25 is retired; lexical overlap gates candidates while persisted source
-    // lineage determines the primary rank.
-    let rerank_strategy = rerank["implementation"].as_str()
-        .or_else(||rerank["variant"].as_str())
-        .unwrap_or("evidence-lineage-2026");
-    let mut scored = records.into_iter().filter_map(|mut record| {
-        let text=record["text"].as_str()?;
-        let memory_terms=terms(text);
-        let matched=query_terms.intersection(&memory_terms).count();
-        let phrase=compact_query.chars().count()>=2 && normalize(text).contains(&compact_query);
-        let importance=record["importance"].as_f64().unwrap_or(0.5).clamp(0.0,1.0);
-        let always=record["retrievalSource"] != "historical_revision" && importance>=0.7 && matches!(record["type"].as_str(),Some("preference"|"procedure"));
-        let semantic_score = semantic.and_then(|scores| record["id"].as_str().and_then(|id| scores.get(id)));
-        let semantic_relevance = semantic_score.map(|(score, _)| *score);
-        if matched==0 && !phrase && !always && semantic_relevance.unwrap_or(0.0)<0.45 { return None; }
-        let lexical_relevance=matched as f64/(query_terms.len() as f64*memory_terms.len().max(1) as f64).sqrt();
-        let relevance=semantic_relevance.unwrap_or(lexical_relevance).clamp(0.0,1.0);
-        let importance_strategy=algorithm["implementation"].as_str()
-            .or_else(||algorithm["variant"].as_str()).unwrap_or("recency-uses");
-        let bonus=importance_bonus(&record,importance_strategy,algorithm);
-        let score=dominion_algorithms::memory_rank::rank_score(
-            rerank_strategy,phrase,always,relevance,importance,bonus);
-        let provenance_tier=if rerank_strategy=="evidence-lineage-2026" {
-            native_lineage_tier(store,&mut cache,&record)
-        } else {0};
-        record["retrievalEvidence"]=json!({"basis":"persisted_native_message_lineage",
-            "tier":provenance_tier,"unverified":provenance_tier==0,
-            "counterexamples":record["counterexampleIds"].as_array().map(Vec::len).unwrap_or(0),
-            "relevance":relevance,
-            "relevanceMethod":semantic_score.map(|(_, method)| method.as_str()).unwrap_or("lexical_fallback")});
-        Some((always,score,provenance_tier,phrase,matched,record))
-    }).collect::<Vec<_>>();
-    scored.sort_by(|a, b| {
-        b.0.cmp(&a.0)
-        .then_with(||b.2.cmp(&a.2))
-        .then_with(||b.1.total_cmp(&a.1))
-        .then_with(||b.3.cmp(&a.3))
-        .then_with(||b.4.cmp(&a.4))
-        .then_with(||b.5["createdAt"].as_str().unwrap_or("")
-            .cmp(a.5["createdAt"].as_str().unwrap_or("")))
-        .then_with(||a.5["id"].as_str().cmp(&b.5["id"].as_str()))
-    });
-    let mut seen = HashSet::new();
-    scored
-        .into_iter()
-        .filter_map(|(_, _, _, _, _, record)| {
-            let key = format!(
-                "{}:{}",
-                record["sourceAuthorKey"].as_str().unwrap_or("owner"),
-                normalize(record["text"].as_str().unwrap_or(""))
-            );
-            seen.insert(key).then_some(record)
-        })
-        // Room context requests a wider candidate pool (128) and applies its
-        // own token budget afterwards. The old hard cap of 20 silently dropped
-        // most of that pool before the budget could judge it.
-        .take(limit.min(MAX_RETRIEVAL_CANDIDATES))
-        .collect()
+    let importance_strategy=algorithm["implementation"].as_str()
+        .or_else(||algorithm["variant"].as_str()).unwrap_or("recency-uses");
+    dominion_algorithms::memory_rank::rank_authorized(records,query,limit,rerank,semantic,
+        |record|native_lineage_tier(store,&mut cache,record),
+        |record|importance_bonus(record,importance_strategy,algorithm))
 }
 
 // Memory retrieval is demand-driven. The old timerless forgetting,

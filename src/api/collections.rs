@@ -178,10 +178,18 @@ pub async fn action(
                 return (StatusCode::BAD_REQUEST,
                     Json(json!({"error":"기억 수정 내용은 1~16,000자여야 합니다."}))).into_response();
             };
+            let Some(expected)=body["expectedText"].as_str() else {
+                return (StatusCode::BAD_REQUEST,Json(json!({"error":"정정할 기억의 이전 원문이 필요합니다."}))).into_response();
+            };
+            let mut conflict=false;
             let now=chrono::Utc::now().to_rfc3339();
             let new_id=uuid::Uuid::new_v4().to_string();
             let mut corrected=Value::Null;
             let old=state.store.mutate_record("memory",&id,Value::Null,|previous|{
+                if previous["text"].as_str()!=Some(expected) || previous["status"]=="superseded" {
+                    conflict=true;
+                    return Err("기억이 이미 변경되었습니다. 새로고침 후 다시 확인하세요.".into());
+                }
                 if !crate::engine::memory::retrieval_eligible(previous){
                     return Err("비활성 또는 만료된 기억은 수정할 수 없습니다.".into());
                 }
@@ -241,7 +249,7 @@ pub async fn action(
                     state.bus.record("memory",&corrected);
                     Json(json!({"previous":previous,"record":corrected})).into_response()
                 },
-                Err(message)=>(StatusCode::BAD_REQUEST,Json(json!({"error":message}))).into_response(),
+                Err(message)=>(if conflict {StatusCode::CONFLICT}else{StatusCode::BAD_REQUEST},Json(json!({"error":message}))).into_response(),
             }
         },
         ("skill", "export") => match state.store.get("skill", &id) {
@@ -291,8 +299,14 @@ mod memory_correction_tests {
         })).unwrap();
         let id=original["id"].as_str().unwrap().to_string();
         let uri: axum::http::Uri=format!("/api/memories/{id}/correct").parse().unwrap();
+        let stale=action(State(state.clone()),OriginalUri(uri.clone()),
+            Json(json!({"text":"경합 수정","expectedText":"다른 원문"}))).await;
+        assert_eq!(stale.status(),StatusCode::CONFLICT);
+        assert_eq!(state.store.get("memory",&id).unwrap()["text"],"기존 사실");
+        assert_eq!(state.store.all("memory").len(),1);
+        assert!(state.store.memory_transitions("local","a",&format!("manual-revision:{id}")).is_empty());
         let response=action(State(state.clone()),OriginalUri(uri.clone()),
-            Json(json!({"text":"수정된 사실"}))).await;
+            Json(json!({"text":"수정된 사실","expectedText":"기존 사실"}))).await;
         assert_eq!(response.status(),StatusCode::OK);
         let old=state.store.get("memory",&id).unwrap();
         assert_eq!(old["text"],"기존 사실");
@@ -324,8 +338,8 @@ mod memory_correction_tests {
         assert_eq!(ledger[0]["after"]["text"],"수정된 사실");
 
         let retry=action(State(state.clone()),OriginalUri(uri),
-            Json(json!({"text":"수정된 사실"}))).await;
-        assert_eq!(retry.status(),StatusCode::BAD_REQUEST);
+            Json(json!({"text":"수정된 사실","expectedText":"기존 사실"}))).await;
+        assert_eq!(retry.status(),StatusCode::CONFLICT);
         assert_eq!(state.store.all("memory").len(),2);
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
