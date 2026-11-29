@@ -552,13 +552,18 @@ async fn run_locked(
             let mentioned = mentioned_agents(state, &roster, &text).unwrap_or_default();
             let explicit_owner_at = mentioned_agents_with_intent(state, &roster, owner_text)
                 .map(|(_, has_at)| has_at).unwrap_or(false);
-            cohort = if owner_requests_everyone(owner_text) && !explicit_owner_at {
+            // Explicit owner selection wins over mentions in model replies.
+            cohort = selected_discussion_cohort(
+                input["explicitAgentIds"].as_bool().unwrap_or(input.get("agentIds").is_some()),
+                &initial,
+                if owner_requests_everyone(owner_text) && !explicit_owner_at {
                 roster.clone()
             } else if mentioned.is_empty() {
                 roster.clone()
             } else {
                 mentioned
-            };
+            },
+            );
         }
         if stopped(context, session_id, generation) {
             return Ok(finish(
@@ -2075,4 +2080,16 @@ mod tests {
         assert_eq!(routing_mode(&state, &explicit).unwrap(), "round_robin");
         let _ = std::fs::remove_dir_all(dir);
     }
+}
+
+#[cfg(test)]
+mod explicit_cohort_tests {
+    #[test]fn selected_roster_survives_peer_mentions(){
+        let initial=vec!["a".to_string(),"b".to_string()];
+        assert_eq!(super::selected_discussion_cohort(true,&initial,vec!["b".into()]),initial);
+        assert_eq!(super::selected_discussion_cohort(false,&initial,vec!["b".into()]),vec!["b".to_string()]);
+    }
+}
+fn selected_discussion_cohort(explicit:bool,initial:&[String],inferred:Vec<String>)->Vec<String>{
+    if explicit { initial.to_vec() } else { inferred }
 }
