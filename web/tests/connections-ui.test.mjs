@@ -58,7 +58,7 @@ test('Service connections reuses the real MCP registry and installed editor, wit
  assert.match(page,/onMcpRegistered=\{\(\)=>choose\('mcp'\)\}/)
  assert.match(extensions,/onMcpRegistered=\{onMcpRegistered\}/)
  assert.match(pluginCatalog,/onMcpRegistered\?\.\(\)/)
- assert.match(pluginCatalog,/kind\|\|initialCategory/)
+ assert.match(pluginCatalog,/\[filter,setFilter\]=useState\(initialCategory\)/)
  assert.match(pluginCatalog,/usePluginDirectory\(filter,search,installedOnly,kind\)/)
  assert.match(pluginCatalog,/await catalog\.reload\(\)/)
  assert.match(mcpSettings,/post<Connection>\('\/api\/mcp'/)
@@ -154,7 +154,7 @@ test('health indicators never call disabled or broken channels connected',()=>{
 test('MCP and native capabilities are represented in the unified plugin catalog',()=>{
  assert.doesNotMatch(pluginCatalog,/pluginRemote|setPluginRemote/)
  assert.match(pluginCatalog,/usePluginDirectory\(/)
- assert.match(pluginCatalog,/kind\|\|initialCategory/)
+ assert.match(pluginCatalog,/\[filter,setFilter\]=useState\(initialCategory\)/)
  assert.match(pluginCatalog,/if\(plugin\.connection\)/)
  assert.match(pluginCatalog,/item\.nativeTools/)
  assert.match(capabilities,/embedded\?\[\]:catalog\.value/)

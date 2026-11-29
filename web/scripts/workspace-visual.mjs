@@ -88,7 +88,7 @@ await withBrowser('workspace-visual',async({page,db,url,viewport})=>{
  await memory.waitFor({state:'visible'})
 
  await page.goto(url+'/#/tasks')
- await page.getByRole('heading',{name:/맡긴 작업|Your tasks/}).waitFor({state:'visible'})
+ await page.getByRole('heading',{name:/^맡긴 작업$|^Your tasks$/}).waitFor({state:'visible'})
  await page.goto(url+'/#/models')
  await page.getByRole('heading',{name:/사용할 AI와 연결을 관리하세요|Manage your AIs and connections/}).waitFor({state:'visible'})
  await page.getByRole('heading',{name:'Test Local'}).waitFor({state:'visible'})
