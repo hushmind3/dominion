@@ -46,7 +46,7 @@ export function FeatureSearch({onNavigate}:{onNavigate:(page:PageId)=>void}){
  const matches=entries.filter(entry=>terms.every(term=>(entry.label+' '+entry.description+' '+entry.hints).toLocaleLowerCase().includes(term)))
  const choose=(page:PageId|'skills'|'sdk'|'packages'|'models-cloud'|'models-free'|'models-local'|'models-oauth')=>{
   setOpen(false)
-  if(page.startsWith('models-')){
+  if(page==='models-cloud'||page==='models-free'||page==='models-local'||page==='models-oauth'){
    window.location.hash='#/models?tab='+page.slice('models-'.length)
    return
   }
