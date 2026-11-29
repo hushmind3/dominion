@@ -28,17 +28,15 @@ export function TasksPage(){
  const matching=jobs.value.filter(job=>(filter==='all'||category(job)===filter)&&String(job.input?.goal||job.input?.prompt||'').toLocaleLowerCase().includes(needle))
  const sdkMatching=[...sdkRuns.value].filter(run=>(filter==='all'||sdkRunCategory(run.status)===filter)&&String(run.instruction||'').toLocaleLowerCase().includes(needle))
   .sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')))
- useEffect(()=>{
-  if(!sdkRuns.value.some(run=>sdkRunCategory(run.status)==='active'||run.status==='awaiting_approval'))return
-  const timer=window.setInterval(()=>void sdkRuns.reload(),5000)
-  return()=>window.clearInterval(timer)
- },[sdkRuns.value,sdkRuns.reload])
+ // SDK records already stream through the application's scoped SSE bridge.
+ // Polling here doubles requests, races with event refreshes and continues
+ // spending resources on a screen that already has durable notifications.
  useEffect(()=>{
   if(composerOpen&&selectedSdkRun)document.getElementById('tasks-new-task')?.scrollIntoView({block:'start',behavior:'smooth'})
  },[composerOpen,selectedSdkRun])
  const openSdkRun=(id:string)=>{setSelectedSdkRun(id);setComposerOpen(true)}
  return <PageContainer>
-  <header className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold text-ink">{tr('맡긴 작업','Your tasks')}</h1><p className="mt-1 text-sm text-muted">{tr('진행 상태와 완료된 결과를 확인하세요.','Follow task progress and review completed results.')}</p></div><div className="flex flex-wrap items-center gap-2"><Button type="button" variant="primary" aria-expanded={composerOpen} aria-controls="tasks-new-task" onClick={()=>setComposerOpen(open=>!open)}>{composerOpen?<X size={15}/>:<Plus size={15}/>} {composerOpen?tr('닫기','Close'):tr('새 작업','New task')}</Button><Button onClick={()=>void jobs.reload()} disabled={jobs.refreshing}><RefreshCw size={15}/>{tr('새로고침','Refresh')}</Button></div></header>
+  <header className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold text-ink">{tr('맡긴 작업','Your tasks')}</h1><p className="mt-1 text-sm text-muted">{tr('진행 상태와 완료된 결과를 확인하세요.','Follow task progress and review completed results.')}</p></div><div className="flex flex-wrap items-center gap-2"><Button type="button" variant="primary" aria-expanded={composerOpen} aria-controls="tasks-new-task" onClick={()=>{if(!composerOpen)setSelectedSdkRun('');setComposerOpen(open=>!open)}}>{composerOpen?<X size={15}/>:<Plus size={15}/>} {composerOpen?tr('닫기','Close'):tr('새 작업','New task')}</Button><Button onClick={()=>void jobs.reload()} disabled={jobs.refreshing}><RefreshCw size={15}/>{tr('새로고침','Refresh')}</Button></div></header>
   {composerOpen&&<section id="tasks-new-task" aria-label={tr('자동 작업 상세','Autonomous task details')} className="mb-6"><Notice message={providers.error} onRetry={()=>void providers.reload()} retrying={providers.refreshing}/><NativeAgentPanel providers={providers.value} openRunId={selectedSdkRun||undefined} onRunChanged={()=>void Promise.all([sdkRuns.reload(),jobs.reload()])}/></section>}
   <nav aria-label={tr('작업 상태','Task status')} className="mb-4 flex flex-wrap gap-2">{filters.map(([id,label])=><Button key={id} variant={filter===id?'primary':'secondary'} onClick={()=>{setFilter(id);setLimit(60)}}>{label}{id==='all'?` (${jobs.value.length+sdkRuns.value.length})`:''}</Button>)}</nav>
   <div className="mb-5 max-w-xl"><TextInput aria-label={tr('작업 검색','Search tasks')} placeholder={tr('맡긴 내용으로 검색','Search task descriptions')} value={query} onChange={event=>{setQuery(event.target.value);setLimit(60)}}/></div>
