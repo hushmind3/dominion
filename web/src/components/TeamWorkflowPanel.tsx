@@ -85,7 +85,7 @@ function WorkerStep({step,job,ids,onCreated,index=0,agentNames}:{step:Step;job?:
     <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-subtle text-[12px] font-bold text-brand-warm">{index+1}</span>
     <div className="min-w-0">
      <strong className="block break-words text-[13px] leading-5">{workerTask(job,step)}</strong>
-     <small className="text-[12px] text-caption">{humanRole(step.profile,en)}</small>
+     <small className="text-[12px] text-muted">{humanRole(step.profile,en)}</small>
     </div>
    </div>
    <span className={'shrink-0 rounded-md border px-2.5 py-1 text-[12px] font-semibold '+stateClass(job?.status)}>{humanStatus(job?.status,en)}</span>
@@ -100,7 +100,7 @@ function WorkerStep({step,job,ids,onCreated,index=0,agentNames}:{step:Step;job?:
     </span>)}</>:<span>{en?'No prerequisites':'선행 조건 없음'}</span>}
   </div>
   {job?.error&&<p role="alert" className="mt-2 break-words text-[11px] text-rose-700">{job.error}</p>}
-  {fileHash&&<p className="mt-2 break-all text-[10px] text-muted-medium">{en?'Frozen patch SHA256':'고정된 패치 SHA256'}: {fileHash}</p>}
+  {fileHash&&<p className="mt-2 break-all text-[10px] text-muted">{en?'Frozen patch SHA256':'고정된 패치 SHA256'}: {fileHash}</p>}
   {job?.input?.externalRuntime&&<ExternalContinuation job={job} onCreated={onCreated}/>}
   {job?.result&&<button type="button" aria-expanded={showResult} onClick={()=>setShowResult(v=>!v)}
    className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold text-brand-warm hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-offset-2">
@@ -111,7 +111,7 @@ function WorkerStep({step,job,ids,onCreated,index=0,agentNames}:{step:Step;job?:
    <MessageSquare size={16}/>{en?'Open agent conversation':'담당 AI 대화 보기'}
   </a>}
   {showResult&&job?.result&&<pre aria-label={en?'Raw native job receipt':'원본 작업 영수증'} className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-soft p-3 text-[12px] leading-5">{JSON.stringify(job.result,null,2)}</pre>}
-  {job&&<details className="mt-2 text-[11px] text-caption"><summary className="cursor-pointer py-1 focus-visible:outline-2">{en?'Technical job ID':'기술 정보'}</summary><code className="break-all text-[11px]">{job.id}</code></details>}
+  {job&&<details className="mt-2 text-[11px] text-muted"><summary className="cursor-pointer py-1 focus-visible:outline-2">{en?'Technical job ID':'기술 정보'}</summary><code className="break-all text-[11px]">{job.id}</code></details>}
   {done&&<span className="sr-only">{en?'Completed':'완료'}</span>}
  </div>
 }
@@ -151,7 +151,7 @@ function TeamCard({team,summary,onCreated,initiallyOpen=false,agentNames}:{team:
     <h4 className="text-[14px] font-bold text-ink-soft">{en?'What the agents found':'AI 작업 결과'}</h4>
     <span className="text-[12px] text-muted">{reports.length}{en?' reports':'개 결과'}</span>
    </div>
-   <p className="mt-1 text-[12px] leading-5 text-caption">{en
+   <p className="mt-1 text-[12px] leading-5 text-muted">{en
     ?'These are saved worker answers; the code changes may still require your approval.'
     :'저장된 AI 답변입니다. 코드 수정 사항은 별도 승인·통합이 필요할 수 있습니다.'}</p>
    <div className="mt-3 space-y-3">
@@ -189,15 +189,15 @@ function TeamCard({team,summary,onCreated,initiallyOpen=false,agentNames}:{team:
    {plan.length>0&&<section className="rounded-lg border border-divider bg-white p-3 text-xs">
     <strong>{en?'Dependency map':'작업 의존성 흐름'}</strong>
     <div className="mt-2 space-y-2">{graph.levels.map((level,i)=><div key={i}>
-     {i>0&&<div className="mb-1 text-center text-muted-medium">↓</div>}
+     {i>0&&<div className="mb-1 text-center text-muted">↓</div>}
      <div className="flex flex-wrap gap-2">{level.map(step=><div key={step.id} className={'min-w-28 flex-1 rounded-lg border p-2 '+stateClass(statuses[step.id])}>
       <strong className="block break-all">{step.id} · {humanRole(step.profile,en)}</strong><span>{humanStatus(statuses[step.id],en)}</span><p className="break-all text-[10px]">{(step.dependsOn||[]).join(', ')||'—'}</p></div>)}</div></div>)}</div>
     {graph.unresolved.length>0&&<p role="alert" className="mt-2 text-amber-800">{en?'Unresolved dependency records':'의존성 기록 확인 필요'}: {graph.unresolved.map(s=>s.id).join(', ')}</p>}
    </section>}
    {plan.map((step,index)=><WorkerStep key={step.id} index={index} agentNames={agentNames} step={step} job={records.get(step.jobId)} ids={statuses} onCreated={onCreated}/>)}
-   <p className="mt-2 text-[10px] text-muted-medium">{en?'States come from persisted Worker jobs; a completed step does not mean its patch was integrated.':'단계 상태는 저장된 Worker 기록 기준입니다. 완료된 단계가 패치 병합까지 뜻하지는 않습니다.'}</p>
+   <p className="mt-2 text-[10px] text-muted">{en?'States come from persisted Worker jobs; a completed step does not mean its patch was integrated.':'단계 상태는 저장된 Worker 기록 기준입니다. 완료된 단계가 패치 병합까지 뜻하지는 않습니다.'}</p>
    {team.error&&<p role="alert" className="text-[11px] text-rose-700">{team.error}</p>}
-   <span className="block break-all font-mono text-[10px] text-muted-faint">{team.id}</span>
+   <span className="block break-all font-mono text-[10px] text-muted">{team.id}</span>
   </div>}
  </div>
 }
@@ -232,14 +232,14 @@ export function TeamWorkflowPanel({jobs,filterSessionId,agentNames}:{jobs?:Job[]
  if(!parentTeams.length&&!standaloneExternal.length&&!dependentJobs.length&&!remote.loading){
   return filterSessionId?<div className="mt-4 rounded-xl border border-dashed border-divider-warm bg-surface-soft p-5 text-center">
    <p className="text-[13px] font-semibold text-ink-muted">{en?'No collaboration runs yet':'아직 실행한 협업 작업이 없습니다'}</p>
-   <p className="mt-1 text-[12px] text-muted-medium">{en?'Start a task above; its agent assignments and results will appear here.':'위에서 작업을 시작하면 AI별 진행 단계와 결과가 이곳에 나타납니다.'}</p>
+   <p className="mt-1 text-[12px] text-muted">{en?'Start a task above; its agent assignments and results will appear here.':'위에서 작업을 시작하면 AI별 진행 단계와 결과가 이곳에 나타납니다.'}</p>
   </div>:null
  }
  return <Panel className="mt-4 min-w-0 overflow-hidden">
   <button type="button" aria-expanded={expanded} onClick={()=>setExpanded(x=>!x)}
    className="flex w-full flex-wrap items-center justify-between gap-2 p-4 text-left hover:bg-surface-soft">
    <span className="flex items-center gap-2"><GitBranch size={17} className="text-brand-warm"/><span><strong className="block text-[13px]">{filterSessionId?(en?'Collaboration history':'협업 작업 기록'):(en?'Team dependency graph & external agents':'팀 작업 의존성·외부 에이전트')}</strong>
-     <small className="text-[11px] text-muted-medium">{filterSessionId?(en?'Progress, responsible agents and verified results':'진행 단계 · 담당 AI · 실제 작업 결과'):(en?'Recorded native steps, dependencies, actual worker outcomes.':'네이티브 작업 단계·선행 조건·실제 워커 결과를 연결합니다.')}</small></span></span>
+     <small className="text-[11px] text-muted">{filterSessionId?(en?'Progress, responsible agents and verified results':'진행 단계 · 담당 AI · 실제 작업 결과'):(en?'Recorded native steps, dependencies, actual worker outcomes.':'네이티브 작업 단계·선행 조건·실제 워커 결과를 연결합니다.')}</small></span></span>
    {expanded?<ChevronDown size={15}/>:<ChevronRight size={15}/>}
   </button>
   {expanded&&<div className="space-y-3 border-t border-divider p-4">
@@ -247,7 +247,7 @@ export function TeamWorkflowPanel({jobs,filterSessionId,agentNames}:{jobs?:Job[]
    {parentTeams.map((team,index)=><TeamCard key={team.id} team={team} summary={jobMap} onCreated={refresh} agentNames={agentNames} initiallyOpen={Boolean(filterSessionId)&&index===0}/>)}
    {dependentJobs.length>0&&<section className="rounded-xl border border-divider bg-surface-muted p-3">
     <h3 className="mb-2 flex items-center gap-2 text-[12px] font-bold"><GitBranch size={14}/>{en?'Dependent delegated jobs':'의존성 있는 개별 위임 작업'}</h3>
-    <p className="mb-2 text-[10px] text-muted-medium">{en?'The arrows below represent durable sibling job dependencies, not inferred order.':'개별 위임 작업의 저장된 선행 작업 ID를 그대로 표시합니다. 화면 순서로 의존성을 추정하지 않습니다.'}</p>
+    <p className="mb-2 text-[10px] text-muted">{en?'The arrows below represent durable sibling job dependencies, not inferred order.':'개별 위임 작업의 저장된 선행 작업 ID를 그대로 표시합니다. 화면 순서로 의존성을 추정하지 않습니다.'}</p>
     <div className="space-y-2">{dependentJobs.map(job=><WorkerStep key={job.id} job={job} ids={independentStates} onCreated={refresh}
       step={{id:job.input?.teamStepId||job.id.slice(0,8),jobId:job.id,agentId:job.input?.agentId,
        profile:job.input?.delegationProfile,dependsOn:job.input?.dependsOnJobIds}}/>)}</div>

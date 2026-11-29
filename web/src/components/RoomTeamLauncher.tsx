@@ -132,7 +132,7 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
      <div className="mt-3 border-t border-divider pt-3">
       <label className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-ink-stone">
        <span><strong>{en?'Concurrent tasks':'동시 실행 작업 수'}</strong>
-        <small className="mt-1 block text-[12px] text-muted-medium">
+        <small className="mt-1 block text-[12px] text-muted">
          {en?'1–4 tasks at once. The system decides the order and dependencies.':'1~4개를 동시에 처리합니다. 순서와 선행 조건은 AI가 결정합니다.'}</small>
        </span>
        <SelectInput aria-label={en?'Concurrent tasks':'동시 실행 작업 수'} className="!w-24 !py-2 !text-[13px]"
@@ -143,7 +143,7 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
      </div>
     </details>
     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-     <p className="text-[12px] leading-5 text-caption">
+     <p className="text-[12px] leading-5 text-muted">
       {en?'Up to 8 steps. Existing budget and tool permissions apply.':'최대 8개 단계로 분담하며 기존 도구 권한과 예산을 따릅니다.'}
      </p>
      <Button variant="primary" type="submit" className="!min-h-11 !px-5 !text-[14px]"

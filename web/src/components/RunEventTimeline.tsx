@@ -80,7 +80,7 @@ export function RunEventTimeline({executionId}:{executionId:string}){
    <div className="mt-1 max-h-72 space-y-1 overflow-y-auto">
     {rows.map(event=><details key={event.seq} className="rounded-lg border border-divider-soft bg-surface-muted px-2.5 py-2">
      <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-[11px] text-ink-stone">
-      <span className="font-mono text-[10px] text-muted-faint">#{event.seq}</span>
+      <span className="font-mono text-[10px] text-muted">#{event.seq}</span>
       <strong>{friendly(event,en)}</strong>
       {event.runRef.lifecycle&&<span className="rounded bg-divider-soft px-1.5 py-0.5 text-[10px]">{event.runRef.lifecycle}</span>}
      </summary>
@@ -91,9 +91,9 @@ export function RunEventTimeline({executionId}:{executionId:string}){
       <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-white p-2 text-[10px]">{JSON.stringify(event,null,2)}</pre>
      </div>
     </details>)}
-    {!rows.length&&!loading&&!error&&<p className="py-4 text-center text-[11px] text-muted-medium">{en?'No recorded events.':'기록된 이벤트가 없습니다.'}</p>}
+    {!rows.length&&!loading&&!error&&<p className="py-4 text-center text-[11px] text-muted">{en?'No recorded events.':'기록된 이벤트가 없습니다.'}</p>}
    </div>
-   {loading&&<p role="status" className="mt-2 flex items-center gap-1 text-[11px] text-muted-medium"><LoaderCircle size={12} className="animate-spin"/>{en?'Loading…':'불러오는 중…'}</p>}
+   {loading&&<p role="status" className="mt-2 flex items-center gap-1 text-[11px] text-muted"><LoaderCircle size={12} className="animate-spin"/>{en?'Loading…':'불러오는 중…'}</p>}
    {error&&<p role="alert" className="mt-2 text-[11px] text-rose-700">{error}</p>}
    {more&&<button type="button" disabled={loading} onClick={()=>void load()} className="mt-2 rounded-lg border border-divider px-3 py-1.5 text-[11px] text-ink-stone disabled:opacity-50">{en?'Load more':'이어서 보기'}</button>}
   </div>}
