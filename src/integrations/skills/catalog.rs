@@ -67,7 +67,7 @@ fn read_skill_complete(path: &Path) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|error| format!("SKILL.md must be UTF-8: {error}"))
 }
 
-/// Skill catalog: scans SKILL.md trees and installs a copy into the data dir.
+/// Skill catalog: scans portable SKILL.md trees and legacy Claude Markdown commands.
 /// No Node process is involved; this is plain Rust filesystem work.
 pub fn roots(state: &AppState) -> Vec<(String, PathBuf)> {
     let home = std::env::var("HOME").unwrap_or_default();
@@ -186,6 +186,7 @@ fn ecosystem(source: &str) -> &'static str {
 
 fn is_claude_command(path: &Path, source: &str) -> bool {
     claude::is_claude_source(source)
+        && path.file_name().and_then(|name| name.to_str()) != Some("SKILL.md")
         && path.extension().and_then(|ext| ext.to_str()) == Some("md")
         && path.parent().and_then(|parent| parent.file_name())
             .and_then(|name| name.to_str()) == Some("commands")
