@@ -74,3 +74,9 @@ test('catalog recommendation filters do not mix local installed servers into fea
  assert.match(dir,/filter==='featured'&&item\.featured===true/)
  assert.match(dir,/filter==='popular'&&item\.trending===true/)
 })
+
+test('overview keeps locally installed plugins visible without remote category metadata',()=>{
+ const catalog=read('web/src/pages/extensions/PluginCatalog.tsx')
+ assert.match(catalog,/id:'installed'.*visibleItems\.filter\(item=>item\.installed\)/)
+ assert.match(catalog,/if\(shelf\.id==='installed'\)\{setInstalledOnly\(true\);setFilter\('all'\)\}/)
+})
