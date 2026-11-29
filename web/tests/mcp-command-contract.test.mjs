@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url'
 import {dirname,resolve} from 'node:path'
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..')
-const chat=readFileSync(resolve(root,'src/pages/Chat.tsx'),'utf8')
+const chat=[readFileSync(resolve(root,'src/pages/Chat.tsx'),'utf8'),readFileSync(resolve(root,'src/pages/chat/contracts.ts'),'utf8'),readFileSync(resolve(root,'src/pages/chat/useChatPageController.ts'),'utf8'),readFileSync(resolve(root,'src/pages/chat/ChatPageView.tsx'),'utf8')].join('\n')
 const menu=readFileSync(resolve(root,'src/components/SlashMenu.tsx'),'utf8')
 const plugins=readFileSync(resolve(root,'src/pages/extensions/PluginCatalog.tsx'),'utf8')
 const installers=readFileSync(resolve(root,'src/pages/extensions/catalog/installAdapters.ts'),'utf8')

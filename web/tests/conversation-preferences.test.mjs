@@ -8,7 +8,7 @@ import {
 } from '../src/conversationPreferences.ts'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
-const chat=readFileSync(root+'src/pages/Chat.tsx','utf8')
+const chat=[readFileSync(root+'src/pages/Chat.tsx','utf8'),readFileSync(root+'src/pages/chat/contracts.ts','utf8'),readFileSync(root+'src/pages/chat/useChatPageController.ts','utf8'),readFileSync(root+'src/pages/chat/ChatPageView.tsx','utf8')].join('\n')
 const roomsBase=readFileSync(root+'src/pages/Rooms.tsx','utf8')
 const roomsParts=[readFileSync(root+'src/pages/rooms/RoomSettings.tsx','utf8'),readFileSync(root+'src/pages/rooms/RoomModelPicker.tsx','utf8'),readFileSync(root+'src/pages/rooms/RoomConversation.tsx','utf8'),readFileSync(root+'src/pages/rooms/RoomActivity.tsx','utf8')]
 const rooms=roomsBase+'\n'+roomsParts.join('\n')

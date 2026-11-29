@@ -221,7 +221,7 @@ test('room configuration keeps recognizable icons and usable roster hit targets'
 })
 
 test('private chat preserves owner/assistant alignment and scroll recovery via Tailwind',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  const message=source('src/components/chat/ChatMessageView.tsx')
  const scroll=source('src/hooks/useTranscriptScroll.ts')
  assert.match(message,/data-message-role=\{human\?'user':'assistant'\}/)
@@ -238,7 +238,7 @@ test('private chat preserves owner/assistant alignment and scroll recovery via T
  assert.doesNotMatch(chat,/<OwnerAvatar profile=\{profile\}/)
 })
 test('assistant rich text keeps code fences, lists, headings and safe outbound links',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  const message=source('src/components/chat/ChatMessageView.tsx')
  const rich=source('src/components/ChatRichText.tsx')
  assert.match(chat,/import \{ChatMessageView\} from '\.\.\/components\/chat\/ChatMessageView'/)
@@ -258,7 +258,7 @@ test('assistant rich text keeps code fences, lists, headings and safe outbound l
 })
 
 test('private chat exposes built-in tools by default and sends the backend mode contract',()=>{
-  const chat=source('src/pages/Chat.tsx')
+  const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
   const api=source('src/api/types.ts')
   const preferences=source('src/conversationPreferences.ts')
   assert.match(preferences,/toolsEnabled:true/)
@@ -275,7 +275,7 @@ test('private chat exposes built-in tools by default and sends the backend mode 
 })
 
 test('zero-tool direct chat reaches a model turn and does not disappear on save latency',()=>{
-  const chat=source('src/pages/Chat.tsx')
+  const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
   assert.match(chat,/showOptimisticOwner=Boolean\(optimisticOwner\?\.sessionId===current&&!ownerReceived&&\(busy\|\|optimisticOwner\?\.persistedId\|\|savedMessageId\)\)/)
   assert.match(chat,/중단된 응답 · 미저장/)
   assert.doesNotMatch(chat,/if\(!saved\)\{setLive\(''\);setThought\(''\);\}/)
@@ -283,7 +283,7 @@ test('zero-tool direct chat reaches a model turn and does not disappear on save 
 
 test('chat drafts follow session identity, including first-send migration',()=>{
   const hook=source('src/hooks/useChatDraft.ts')
-  const chat=source('src/pages/Chat.tsx')
+  const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
   assert.match(hook,/new Map<string,string>\(\)/)
   assert.match(hook,/useLayoutEffect\(\(\)=>\{/)
   assert.match(hook,/if\(activeScope\.current===key\)return/)
@@ -307,7 +307,7 @@ test('streamed markdown starts tables and dividers even without a preceding blan
 })
 
 test('following mode watches transcript content height and newly submitted bubbles',()=>{
-  const chat=source('src/pages/Chat.tsx')
+  const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
   const scroll=source('src/hooks/useTranscriptScroll.ts')
   assert.match(chat,/messages\.length,showOptimisticOwner,busy&&viewingTurn/)
   assert.match(scroll,/observer\.observe\(el\.firstElementChild\)/)
@@ -318,7 +318,7 @@ test('following mode watches transcript content height and newly submitted bubbl
 })
 
 test('stream batching never drops final or cancelled conversation output',()=>{
-  const chat=source('src/pages/Chat.tsx')
+  const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
   assert.match(chat,/const streamBuffer=useRef\(\{text:'',reasoning:'',frame:0\}\)/)
   assert.match(chat,/pending\[kind\]\+=delta/)
   assert.match(chat,/pending\.frame=requestAnimationFrame\(flushStreamBuffer\)/)
@@ -331,7 +331,7 @@ test('stream batching never drops final or cancelled conversation output',()=>{
 })
 
 test('pending private image previews cannot follow a different session',()=>{
-  const chat=source('src/pages/Chat.tsx')
+  const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
   assert.match(chat,/const attachmentScope=useRef\(current\)/)
   assert.match(chat,/useLayoutEffect\(\(\)=>\{\s*if\(attachmentScope\.current===current\)return/)
   assert.match(chat,/previous===undefined&&activeTurnSession\.current===current/)
@@ -341,7 +341,7 @@ test('pending private image previews cannot follow a different session',()=>{
 })
 
 test('transcript reconciliation uses authoritative persisted owner IDs, not repeated message text',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  assert.match(chat,/type OptimisticOwner=\{[^}]*persistedId\?:string\}/)
  assert.match(chat,/optimisticOwner\.persistedId\s*\?message\.id===optimisticOwner\.persistedId/)
  assert.match(chat,/if\(event\.type==='owner_saved'\)/)
@@ -351,7 +351,7 @@ test('transcript reconciliation uses authoritative persisted owner IDs, not repe
 })
 
 test('stop retains streamed assistant text and restores pre-session unsaved owner prompt',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  assert.match(chat,/if\(optimisticOwner&&optimisticOwner\.sessionId===undefined\)/)
  assert.match(chat,/setInput\(previous=>previous\.trim\(\)\?previous:optimisticOwner\.content\)/)
  assert.match(chat,/if\(controller\)flushStreamBuffer\(\);[\s\S]*?controller\?\.abort\(\)/)
@@ -360,7 +360,7 @@ test('stop retains streamed assistant text and restores pre-session unsaved owne
 })
 
 test('model selection keeps native tools and never hides an inherited persona',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  const picker=source('src/components/chat/ConversationTargetPicker.tsx')
  assert.match(chat,/mode:agentMode\|\|toolsEnabled\?'agent':'chat'/)
  assert.match(chat,/mode:agentMode\|\|Boolean\(selectedSession\?\.agentId\)\?'agent':'chat'/)
@@ -370,7 +370,7 @@ test('model selection keeps native tools and never hides an inherited persona',(
 })
 
 test('failed SSE never blindly resends an already persisted owner instruction',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  assert.match(chat,/else if\(!ownerSaved&&id\)\{/)
  assert.match(chat,/get<ChatMessage\[]>\('\/api\/sessions\/'\+encodeURIComponent\(id\)\+'\/messages'\)/)
  assert.match(chat,/rows\.findIndex\(row=>row\.id===oldId\)/)
@@ -382,7 +382,7 @@ test('failed SSE never blindly resends an already persisted owner instruction',(
 })
 
 test('pending image previews survive rejected chat attempts and clear only after durable save',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  assert.match(chat,/let releasedSentImages=false/)
  assert.match(chat,/const releaseSentImages=\(\)=>\{/)
  assert.match(chat,/if\(releasedSentImages\|\|!pendingImages\.length\)return/)
@@ -395,7 +395,7 @@ test('pending image previews survive rejected chat attempts and clear only after
 })
 
 test('streaming and persisted assistant replies share transcript width and message selectors',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  const message=source('src/components/chat/ChatMessageView.tsx')
  assert.match(chat,/data-message data-message-role="assistant"/)
  assert.match(chat,/chat-message-body relative min-w-0 flex-1/)
@@ -404,7 +404,7 @@ test('streaming and persisted assistant replies share transcript width and messa
  assert.equal(((chat+message).match(/chat-message-content min-w-0 break-words text-base leading-7/g)||[]).length,2)
 })
 test('chat error alerts can be dismissed even when failure comes from transcript or learning jobs',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  assert.match(chat,/const alertMessage=error\|\|transcript\.error\|\|translateError\(job\.error\|\|''\)/)
  assert.match(chat,/const visibleAlert=alertMessage&&!\(dismissedError\?\.session===current&&dismissedError\?\.message===alertMessage\)/)
  assert.match(chat,/\{visibleAlert&&<div role="alert"/)
@@ -414,7 +414,7 @@ test('chat error alerts can be dismissed even when failure comes from transcript
 })
 
 test('uncertain transport disconnect never presents an unverified retry as harmless',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  assert.match(chat,/let serverTerminal=false/)
  assert.match(chat,/if\(event\.type==='done'\)serverTerminal=true/)
  assert.match(chat,/if\(event\.type==='error'\)\{serverTerminal=true;throw Error\(event\.message\);\}/)
@@ -423,7 +423,7 @@ test('uncertain transport disconnect never presents an unverified retry as harml
 })
 
 test('logical client-turn keys dedupe effectful retries and locate earlier persisted inputs',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  const api=source('src/api/types.ts')
  assert.match(api,/clientTurnId\?: string/)
  assert.match(chat,/const pendingTurn=useRef<\{scope\?:string;text:string;id:string\}\|null>\(null\)/)
@@ -436,7 +436,7 @@ test('logical client-turn keys dedupe effectful retries and locate earlier persi
 })
 
 test('interrupted assistant output remains readable and copyable',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  assert.match(chat,/중단된 응답 · 미저장/)
  assert.match(chat,/!busy&&!savedMessageId&&live&&<Button/)
  assert.match(chat,/aria-label="중단된 답변 복사"/)
@@ -447,7 +447,7 @@ test('idempotency also protects real agent write tools, not only model-only chat
 })
 
 test('STOP during image upload restores the unacknowledged prompt without duplicate execution',()=>{
- const chat=source('src/pages/Chat.tsx')
+ const chat=[source('src/pages/Chat.tsx'),source('src/pages/chat/contracts.ts'),source('src/pages/chat/useChatPageController.ts'),source('src/pages/chat/ChatPageView.tsx')].join('\n')
  assert.match(chat,/if\(optimisticOwner\?\.sessionId===id&&!optimisticOwner\.persistedId\)/)
  assert.match(chat,/setInput\(previous=>previous\.trim\(\)\?previous:optimisticOwner\.content\)/)
  assert.match(chat,/A retry reuses clientTurnId/)

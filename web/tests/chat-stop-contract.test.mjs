@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 const root=fileURLToPath(new URL('../',import.meta.url))
-const chat=readFileSync(root+'src/pages/Chat.tsx','utf8')
+const chat=[readFileSync(root+'src/pages/Chat.tsx','utf8'),readFileSync(root+'src/pages/chat/contracts.ts','utf8'),readFileSync(root+'src/pages/chat/useChatPageController.ts','utf8'),readFileSync(root+'src/pages/chat/ChatPageView.tsx','utf8')].join('\n')
 const ko=readFileSync(root+'src/i18n/ko.ts','utf8')
 const en=readFileSync(root+'src/i18n/en.ts','utf8')
 

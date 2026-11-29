@@ -6,7 +6,7 @@ import {dirname,resolve} from 'node:path'
 import {parseMcpQuickCommand,validRemoteMcpUrl,findInstalledMcp,discoveryForMcp,registryLaunch,standardMcpDestination,registryDraft} from '../src/features/mcp/quickCommands.ts'
 
 const dir=dirname(fileURLToPath(import.meta.url))
-const chat=readFileSync(resolve(dir,'../src/pages/Chat.tsx'),'utf8')
+const chat=[readFileSync(resolve(dir,'../src/pages/Chat.tsx'),'utf8'),readFileSync(resolve(dir,'../src/pages/chat/contracts.ts'),'utf8'),readFileSync(resolve(dir,'../src/pages/chat/useChatPageController.ts'),'utf8'),readFileSync(resolve(dir,'../src/pages/chat/ChatPageView.tsx'),'utf8')].join('\n')
 const component=readFileSync(resolve(dir,'../src/components/chat/McpQuickConnect.tsx'),'utf8')
 const menu=readFileSync(resolve(dir,'../src/components/SlashMenu.tsx'),'utf8')
 const catalog=JSON.parse(readFileSync(resolve(dir,'../shared/commands.json'),'utf8'))
