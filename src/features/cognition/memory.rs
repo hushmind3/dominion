@@ -1313,6 +1313,15 @@ pub fn tool_message_succeeded(store: &Store, scope: &MemoryScope, message: &Valu
 
 /// Save only grounded records inside a boundary chosen by the engine. A model
 /// cannot move its own memories into a shared/global/other-agent namespace.
+fn source_time_rfc3339(value: &str) -> Option<String> {
+    if let Ok(timestamp) = chrono::DateTime::parse_from_rfc3339(value) {
+        return Some(timestamp.to_utc().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+    }
+    chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S")
+        .ok()
+        .map(|timestamp| timestamp.and_utc().to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+}
+
 pub fn save_grounded(
     store: &Store,
     scope: &MemoryScope,
@@ -1438,8 +1447,8 @@ pub fn save_grounded(
     let valid_from = evidence.iter()
         .find(|message| message["content"].as_str().unwrap_or("").contains(evidence_quote))
         .and_then(|message| message["created_at"].as_str())
-        .filter(|timestamp| !timestamp.is_empty())
-        .unwrap_or(&learned_at)
+        .and_then(source_time_rfc3339)
+        .unwrap_or_else(|| learned_at.clone())
         .to_string();
     let saved = store
         .put(
@@ -1747,11 +1756,14 @@ mod tests {
             second["id"]
         );
         let historical = db.get("memory", first["id"].as_str().unwrap()).unwrap();
-        assert_eq!(historical["validFrom"], db.message("u1").unwrap()["created_at"]);
-        assert_eq!(historical["validUntil"], db.message("u2").unwrap()["created_at"]);
+        let first_source_time = source_time_rfc3339(db.message("u1").unwrap()["created_at"].as_str().unwrap()).unwrap();
+        let second_source_time = source_time_rfc3339(db.message("u2").unwrap()["created_at"].as_str().unwrap()).unwrap();
+        assert!(first_source_time.contains('T') && first_source_time.ends_with('Z'));
+        assert_eq!(historical["validFrom"], first_source_time);
+        assert_eq!(historical["validUntil"], second_source_time);
         assert_eq!(historical["changeSourceMessageIds"], json!(["u2"]));
         assert_eq!(historical["changeEvidenceQuote"], "기본 언어를 Kotlin으로 바꾼다");
-        assert_eq!(second["validFrom"], db.message("u2").unwrap()["created_at"]);
+        assert_eq!(second["validFrom"], second_source_time);
         assert_eq!(retrieve(&db, &scope, "기본 언어", 10).len(), 1);
         save_grounded(
             &db,
