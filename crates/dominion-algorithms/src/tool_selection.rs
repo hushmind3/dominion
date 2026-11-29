@@ -13,12 +13,23 @@ pub fn normalize_tool_arguments(mut arguments: Value, strategy: &str) -> Value {
         let Some(raw) = map.get(key).and_then(Value::as_str) else {
             continue;
         };
-        let mut normalized = raw.trim().replace('\\', "/");
-        while normalized.contains("//") {
-            normalized = normalized.replace("//", "/");
-        }
-        while normalized.starts_with("./") {
-            normalized = normalized[2..].to_string();
+        let mut normalized = raw.trim().to_string();
+        // A URI is not a filesystem path: its scheme delimiter and repeated
+        // URL path separators must not be rewritten by the path strategy.
+        if !normalized.contains("://") {
+            normalized = normalized.replace('\\', "/");
+            // Windows UNC paths require two leading separators. Collapsing
+            // them into one silently redirects tools to a different target.
+            let unc = normalized.starts_with("//") && !normalized.starts_with("///");
+            while normalized.contains("//") {
+                normalized = normalized.replace("//", "/");
+            }
+            if unc {
+                normalized.insert(0, '/');
+            }
+            while normalized.starts_with("./") {
+                normalized = normalized[2..].to_string();
+            }
         }
         if !normalized.is_empty() {
             map.insert(key.to_string(), Value::String(normalized));
@@ -435,5 +446,21 @@ mod tests{
   ];
   let selected=select_room_tools(supplied,"읽어", &Default::default(),false);
   assert!(selected.iter().all(|item|!tool_name(item).is_empty()));
+ }
+
+ #[test]
+ fn path_normalization_preserves_unc_shares_and_uri_delimiters() {
+  let raw=json!({
+   "path":r"\\server\share\folder\file.txt",
+   "cwd":r"C:\Users\me\project",
+   "file":"https://example.com/a//b",
+   "filename":"././reports//final.txt"
+  });
+  let normalized=normalize_tool_arguments(raw.clone(),"normalize-paths");
+  assert_eq!(normalized["path"],"//server/share/folder/file.txt");
+  assert_eq!(normalized["cwd"],"C:/Users/me/project");
+  assert_eq!(normalized["file"],"https://example.com/a//b");
+  assert_eq!(normalized["filename"],"reports/final.txt");
+  assert_eq!(normalize_tool_arguments(raw.clone(),"all"),raw);
  }
 }
