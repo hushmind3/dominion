@@ -32,6 +32,10 @@ try{
  let installed=[],registries={urls:[source],githubDiscovery:false}
  const catalogSkill={id:'fixture.catalog.skill',name:'새로운 마켓 스킬',description:'스킬 마켓에서 가져오는 기능',source:'https://example.invalid/skill'}
  let savedSkills=[{id:'fixture.owned.skill',name:'설치된 작업 스킬',instructions:'작업을 수행하는 로컬 지침',enabled:true,source:'local'}]
+ const catalogMcp={name:'새 MCP 서버',description:'패키지 설치 동의 테스트',packageName:'example-mcp',packageVersion:'1.2.3'}
+ let mcpInstalls=[]
+ let mcpServers=[{name:'연결된 MCP 서버',description:'설치 상태 검증',enabled:true}]
+ let hostPlugins=[{id:'fixture.plugin',name:'설치된 테스트 플러그인',description:'제거 동의 테스트',installed:true,enabled:true,removable:true}]
  await page.route(url=>new URL(url).pathname.startsWith('/api/'),async route=>{
   const req=route.request(),url=new URL(req.url()),path=url.pathname,method=req.method()
   if(path==='/api/events'){await route.fulfill({status:200,contentType:'text/event-stream',body:': fixture\n\n'});return}
@@ -43,10 +47,25 @@ try{
   else if(path==='/api/model-library/runtime')body={status:'idle'}
   else if(path==='/api/activity/teams')body={teams:[],leadJobs:[],remoteWorkers:[],remoteConfigured:false}
   else if(path==='/api/plugins/catalog')body={items:[{name:'demo.extension',displayName:'검색 가능한 플러그인',summary:'카탈로그 검색 및 설치 흐름',featured:true,featuredRank:1}],categories:[],nextCursor:null}
-  else if(path==='/api/plugins/host/plugins')body={plugins:[]}
+  else if(path==='/api/plugins/host/plugins')body={plugins:hostPlugins}
+  else if(path==='/api/plugins/host/action'&&method==='POST'){
+   const {method:action,params}=req.postDataJSON()
+   assert.equal(action,'plugins.uninstall')
+   assert.equal(params.pluginId,'fixture.plugin')
+   hostPlugins=[];body={ok:true}
+  }
   else if(path==='/api/plugins/operations')body=[]
-  else if(path==='/api/mcp')body=[{name:'연결된 MCP 서버',description:'설치 상태 검증',enabled:true}]
-  else if(path==='/api/mcp/catalog')body=[]
+  else if(path==='/api/mcp'){
+   if(method==='POST'){
+    const data=req.postDataJSON()
+    mcpInstalls.push(data)
+    const server={name:data.name,description:catalogMcp.description,enabled:data.enabled,command:data.command,args:data.args}
+    mcpServers=[...mcpServers,server]
+    body=server
+   }else body=mcpServers
+  }
+  else if(path==='/api/mcp/catalog')body=[catalogMcp]
+  else if(path==='/api/mcp/discover')body=[{server:catalogMcp.name}]
   else if(path==='/api/extensions/apps')body=[{id:'unrelated-sdk-app',manifest:{name:'SDK 플러그인',version:'1.0.0',description:'SDK 확장'},enabled:true}]
   else if(path==='/api/skills')body=savedSkills
   else if(path.startsWith('/api/skills/')&&method==='DELETE'){
@@ -134,6 +153,31 @@ try{
  await market.getByText('검색 가능한 플러그인',{exact:true}).waitFor()
  const gridDisplay=await market.locator('.plugin-catalog-grid').first().evaluate(element=>getComputedStyle(element).display)
  assert.equal(gridDisplay,'grid','embedded plugin cards must keep their marketplace layout')
+ // Destructive uninstall must be inert when declined, then remove exactly the chosen plugin.
+ const hostCard=market.locator('.plugin-catalog-card').filter({hasText:'설치된 테스트 플러그인'})
+ await hostCard.getByRole('button',{name:'상세 보기: 설치된 테스트 플러그인'}).click()
+ const removeHost=market.getByRole('button',{name:'제거',exact:true})
+ page.once('dialog',dialog=>{assert.match(dialog.message(),/설치된 테스트 플러그인/);void dialog.dismiss()})
+ await removeHost.click()
+ assert.equal(hostPlugins.length,1,'cancelled uninstall must not call host action')
+ page.once('dialog',dialog=>void dialog.accept())
+ await removeHost.click()
+ await market.getByRole('button',{name:'플러그인',exact:true}).waitFor()
+ assert.equal(hostPlugins.length,0,'confirmed uninstall must remove selected plugin')
+ await market.getByRole('button',{name:'플러그인',exact:true}).click()
+ // A local MCP package may execute code. The user must see its command before POST/discovery.
+ const mcpCard=market.locator('.plugin-catalog-card').filter({hasText:'새 MCP 서버'})
+ await mcpCard.getByRole('button',{name:'설치',exact:true}).waitFor()
+ page.once('dialog',dialog=>{assert.match(dialog.message(),/npx -y example-mcp@1\.2\.3/);void dialog.dismiss()})
+ await mcpCard.getByRole('button',{name:'설치',exact:true}).click()
+ assert.equal(mcpInstalls.length,0,'cancelled MCP install must not POST server credentials or spawn')
+ page.once('dialog',dialog=>void dialog.accept())
+ await mcpCard.getByRole('button',{name:'설치',exact:true}).click()
+ await market.getByRole('button',{name:'플러그인',exact:true}).waitFor()
+ assert.equal(mcpInstalls.length,1,'accepted MCP install must create only one server')
+ assert.equal(mcpInstalls[0].command,'npx')
+ assert.deepEqual(mcpInstalls[0].args,['-y','example-mcp@1.2.3'])
+ await market.getByRole('button',{name:'플러그인',exact:true}).click()
  await market.getByRole('button',{name:'추천',exact:true}).click()
  await market.getByText('검색 가능한 플러그인',{exact:true}).waitFor()
  assert.equal(await market.getByText('연결된 MCP 서버',{exact:true}).count(),0,'recommended filter must exclude unrelated MCP installations')
@@ -179,5 +223,5 @@ try{
  assert.ok(calls.some(c=>c.path==='/api/extensions/catalog'&&c.q==='문서'))
  assert.ok(calls.some(c=>c.path==='/api/extensions/fixture/versions'))
  assert.deepEqual(errors,[])
- console.log('PASS: SDK extension lifecycle, MCP navigation, skill marketplace, cancel/confirm removal')
+ console.log('PASS: SDK extension lifecycle, MCP consent, plugin uninstall consent, navigation and skill removal')
 }finally{await browser?.close();server.kill('SIGTERM')}
