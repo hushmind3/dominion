@@ -30,7 +30,10 @@ test('slash skills route and extensions tabs deep-link their correct destination
 test('core autonomous task launcher uses the real SDK path in Tasks workspace',()=>{
  const tasks=source('src/pages/Tasks.tsx')
  const native=source('src/components/NativeAgentPanel.tsx')
- assert.match(tasks,/<NativeAgentPanel providers=\{providers\.value\}\/>/)
+ assert.match(tasks,/<NativeAgentPanel providers=\{providers\.value\} openRunId=\{selectedSdkRun\|\|undefined\}/)
+ assert.match(tasks,/<SdkRunCard key=\{run\.id\} run=\{run\} onOpen=\{\(\)=>openSdkRun\(run\.id\)\}/)
+ assert.match(tasks,/useRemote<SdkRunSummary\[\]>\('\/api\/sdk\/runs'/)
+ assert.match(native,/if\(openRunId\)void selectHistory\(openRunId\)/)
  assert.match(tasks,/aria-expanded=\{composerOpen\}/)
  assert.match(native,/post<SdkRun>\('\/api\/sdk\/runs'/)
  assert.match(native,/idempotencyKey:retryStart\.current\.key/)
