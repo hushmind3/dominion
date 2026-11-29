@@ -4,9 +4,9 @@ import {Button} from './Primitives'
 import {useLocale} from '../i18n'
 import {apiFetch} from '../api'
 import {claimExclusivePlayback,splitSpeechText} from './voicePlayback'
+import {loadVoiceEngineStatus} from './voiceStatus'
 
 type SpeakButtonProps={text:string}
-type TtsStatus={piper?:{available?:boolean}}
 type Phase='idle'|'loading'|'playing'
 
 /** One active voice across all messages. Stop cancels both the pending Piper
@@ -56,14 +56,11 @@ export function SpeakButton({text}:SpeakButtonProps){
 
  useEffect(()=>{
   mounted.current=true
-  const controller=new AbortController()
-  void apiFetch('/api/voice/status',{signal:controller.signal}).then(async response=>{
-   if(!response.ok)throw Error(String(response.status))
-   return response.json() as Promise<TtsStatus>
-  }).then(status=>{
-   if(mounted.current&&!controller.signal.aborted)setServerReady(Boolean(status?.piper?.available))
-  }).catch(()=>{if(mounted.current&&!controller.signal.aborted)setServerReady(false)})
-  return()=>{mounted.current=false;controller.abort();stop()}
+  let alive=true
+  void loadVoiceEngineStatus().then(status=>{
+   if(alive&&mounted.current)setServerReady(Boolean(status?.piper?.available))
+  }).catch(()=>{if(alive&&mounted.current)setServerReady(false)})
+  return()=>{alive=false;mounted.current=false;stop()}
  },[stop])
 
  useEffect(()=>{

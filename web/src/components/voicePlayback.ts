@@ -2,6 +2,12 @@
  * synthesis requests. Ownership is released only by the matching instance. */
 let current: {token:symbol;stop:()=>void}|null=null
 
+export function stopExclusivePlayback():void{
+ const previous=current
+ current=null
+ previous?.stop()
+}
+
 export function claimExclusivePlayback(stop:()=>void):()=>void{
  const previous=current
  current=null

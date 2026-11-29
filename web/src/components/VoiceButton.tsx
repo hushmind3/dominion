@@ -4,9 +4,10 @@ import {Button} from './Primitives'
 import {useLocale} from '../i18n'
 import {apiFetch} from '../api'
 import {encodePcm16Wav} from './voiceCapture'
+import {stopExclusivePlayback} from './voicePlayback'
+import {loadVoiceEngineStatus} from './voiceStatus'
 
 type VoiceButtonProps={onText:(text:string)=>void;disabled?:boolean}
-type VoiceStatus={whisper?:{available?:boolean}}
 type Recording={
  context:AudioContext;stream:MediaStream;source:MediaStreamAudioSourceNode;
  node:ScriptProcessorNode;silent:GainNode;chunks:Float32Array[];timer:number
@@ -47,17 +48,14 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
 
  useEffect(()=>{
   mounted.current=true
-  const controller=new AbortController()
-  void apiFetch('/api/voice/status',{signal:controller.signal}).then(async response=>{
-   if(!response.ok)throw Error(String(response.status))
-   return response.json() as Promise<VoiceStatus>
-  }).then(status=>{
-   if(mounted.current&&!controller.signal.aborted)setServerReady(Boolean(status?.whisper?.available))
-  }).catch(()=>{if(mounted.current&&!controller.signal.aborted)setServerReady(false)})
+  let alive=true
+  void loadVoiceEngineStatus().then(status=>{
+   if(alive&&mounted.current)setServerReady(Boolean(status?.whisper?.available))
+  }).catch(()=>{if(alive&&mounted.current)setServerReady(false)})
   return ()=>{
+   alive=false
    mounted.current=false
    generation.current++
-   controller.abort()
    uploadRef.current?.abort()
    uploadRef.current=null
    if(recordingRef.current){releaseRecording(recordingRef.current);recordingRef.current=null}
@@ -203,6 +201,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
   }
   if(phase.current!=='idle')return
   setError('')
+  stopExclusivePlayback()
   if(serverReady&&hasMicrophone)void startRecording()
   else startBrowserRecognition()
  },[hasMicrophone,serverReady,startBrowserRecognition,startRecording,stopRecording])
