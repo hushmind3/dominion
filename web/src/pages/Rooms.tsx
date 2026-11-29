@@ -6,6 +6,7 @@ import {RoomAvatar as Avatar} from '../components/rooms/RoomAvatar'
 import {RoomMessage as TranscriptMessage,RoomMessageBody as MessageBody} from '../components/rooms/RoomMessage'
 import {ConversationRail} from '../components/chat/ConversationRail'
 import {useConversationSidebar} from '../hooks/useConversationSidebar'
+import {selectAttachments} from '../features/chat/attachmentPolicy'
 import type {CSSProperties} from 'react'
 import {ConversationSettings} from '../components/ConversationSettings'
 import {usePersistentConversationToggle,usePersistentKoreanReasoning} from '../hooks/usePersistentConversationPreference'
@@ -41,7 +42,6 @@ type LiveDraft={turnId:string;agentId:string;text:string;reasoning:string;tool:s
 type RoomEvent={roomId:string;agentId:string;turnId?:string;event:{type:string;text?:string;name?:string;message?:string;messageId?:string;terminal?:boolean;memories?:number;skill?:boolean;inserted?:number;updated?:number;promoted?:number}}
 type PendingRoomImage={key:string;file:File;preview:string}
 const ROOM_ATTACH_ALLOWED=['image/png','image/jpeg','image/webp','image/gif']
-const ROOM_ATTACH_LIMIT=8
 const emptyLive=(turnId:string,agentId:string):LiveDraft=>({turnId,agentId,text:'',reasoning:'',tool:'',error:'',done:false})
 const initialFeed=():FeedState=>({jobs:[],executions:[],learningJobs:[],operations:[],approvals:[]})
 const labels:Record<string,LocaleKey>={queued:'rooms.st.waiting',running:'rooms.st.running',completed:'rooms.st.completed',idle:'rooms.st.idle',paused:'rooms.st.stopped',stopped:'rooms.st.stopped',cancelled:'rooms.st.stopped',failed:'rooms.st.failed',needs_review:'rooms.st.needsReview',interrupted:'rooms.st.interrupted'}
@@ -120,12 +120,17 @@ function RoomConversation({sidebarModal,settingsTarget,room,agents,providers,ope
  const onPickImages=(event:ChangeEvent<HTMLInputElement>)=>{
   const files=Array.from(event.target.files??[])
   event.target.value=''
-  if(!files.length)return
-  if(files.some(file=>!ROOM_ATTACH_ALLOWED.includes(file.type))){setError(t('chat.attachOnlyImages'));return}
-  if(pendingImages.length+files.length>ROOM_ATTACH_LIMIT){setError(t('chat.attachLimit'));return}
-  setPendingImages(previous=>[...previous,...files.map(file=>({
-   key:`${file.name}:${file.lastModified}:${Math.random().toString(36).slice(2)}`,
-   file,preview:URL.createObjectURL(file),
+  if(!files.length||sending||uploading)return
+  const choice=selectAttachments(pendingImages.map(item=>item.file),files,'room')
+  if(choice.error){
+   setError(choice.error==='type'?t('chat.attachOnlyImages')
+    :choice.error==='file-size'?(getLocale()==='ko'?'이미지 하나는 최대 8MiB입니다.':'Each image must be at most 8MiB.')
+    :choice.error==='count'?t('chat.attachLimit')
+    :(getLocale()==='ko'?'첨부 합계는 최대 24MiB입니다.':'Attachments must total at most 24MiB.'))
+   return
+  }
+  setPendingImages(previous=>[...previous,...choice.files.map(file=>({
+   key:crypto.randomUUID(),file,preview:URL.createObjectURL(file),
   }))])
  }
  const removeImage=(key:string)=>{
