@@ -79,7 +79,7 @@ fn policy_experiment_activates_a_candidate_through_the_runner() {
             .first()
             .and_then(|message| message["content"].as_str())
             .unwrap_or("");
-        if system.contains("You are the planner") {
+        if system.contains("Internal execution plan") {
             return vec![json!({"choices":[{"delta":{"content":"1. bench/harness_report.txt 파일을 만들고 내용을 REPORT-OK로 저장한다\n2. bench/harness_audit.txt 파일을 만든다\n3. 두 파일 내용을 검증한다"},"finish_reason":"stop"}]})];
         }
         let has_plan = messages.iter().any(|message| {
