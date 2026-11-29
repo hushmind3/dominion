@@ -3,6 +3,7 @@ name: Development Rust regressions
 # Routine pushes run only focused Rust unit tests in the default dev profile.
 # Desktop packaging, release-mode and frontend builds belong to release.yml.
 on:
+  workflow_dispatch:
   push:
     branches: [branch4]
     paths:
@@ -12,6 +13,7 @@ on:
       - 'crates/dominion-harness/**'
       - 'crates/dominion-extensions/**'
       - 'crates/dominion-algorithms/**'
+      - 'crates/dominion-sdk/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/ci.yml'
@@ -29,6 +31,7 @@ on:
       - 'crates/dominion-harness/**'
       - 'crates/dominion-extensions/**'
       - 'crates/dominion-algorithms/**'
+      - 'crates/dominion-sdk/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/ci.yml'
@@ -54,6 +57,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Filtered Rust test selection guard self-test
+        run: node --test scripts/assert-cargo-selected-tests.test.mjs
+      - name: Cancelled or superseded runs cannot reach a paid model call
+        run: node scripts/assert-cargo-selected-tests.mjs --locked -p dominion-algorithms --lib cancelled_
       - name: Native infrastructure contracts (dev profile)
         run: cargo test --locked -p dominion-core -p dominion-contracts -p dominion-harness --lib
       - name: Model endpoint capability and cache negotiation
@@ -115,7 +125,7 @@ jobs:
           cargo test --locked --bin dominion addons::room_board::tests
           cargo test --locked --bin dominion db::tests::room_work_board_is_immutable_scoped_indexed_and_bounded
       - name: Durable job and cancellation regressions (dev profile)
-        run: cargo test --locked --bin dominion addons::jobs::tests
+        run: node scripts/assert-cargo-selected-tests.mjs --locked --bin dominion addons::jobs::tests
       - name: Silent SSE chat stop, cancellation epoch and same-session resume (dev profile)
         run: |
           cargo test --locked --bin dominion stop_before_native_turn_starts_does_not_clear_newer_cancellation
@@ -165,7 +175,7 @@ jobs:
       - name: Frozen acceptance obligation graph (dev profile)
         run: cargo test --locked --bin dominion addons::decompose::tests
       - name: Source-evidence memory reranking (dev profile)
-        run: cargo test --locked --bin dominion lineage_rerank_prefers_real_tool_receipts
+        run: node scripts/assert-cargo-selected-tests.mjs --locked --bin dominion lineage_rerank_prefers_real_tool_receipts
       - name: Algorithm activation and retired-kernel regressions (dev profile)
         run: cargo test --locked --bin dominion addons::algorithms::tests
       - name: Policy experiment acceptance regressions (dev profile)
@@ -181,7 +191,7 @@ jobs:
           node scripts/check-runtime-architecture.mjs
           node scripts/check-release-contract.mjs
       - name: Nine-speaker three-turn work context and complete group delivery (dev profile)
-        run: cargo test --locked --bin dominion nine_participants_three_owner_turns_complete_thirty_messages_with_selective_work_context
+        run: node scripts/assert-cargo-selected-tests.mjs --locked --bin dominion nine_participants_three_owner_turns_complete_thirty_messages_with_selective_work_context
       - name: Stateful Codex persona inheritance and per-turn wire delta (dev profile)
         run: |
           cargo test --locked --bin dominion changed_codex_request_contract_rebases_even_with_matching_history
