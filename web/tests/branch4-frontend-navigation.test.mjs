@@ -27,8 +27,29 @@ test('branch4 Vite proxy and Rust engine use their own default port',()=>{
 
 test('Cloud login has a keyboard-focused dialog and checkout is an inline region',()=>{
  const cloud=read('src/components/DominionCloudAccount.tsx')
- assert.match(cloud,/showLoginOptions&&<DialogBackdrop/)
- assert.match(cloud,/<DialogPanel aria-label="DOMINION 가입 및 로그인"/)
+ const login=read('src/components/cloud/CloudLoginDialog.tsx')
+ assert.match(cloud,/showLoginOptions&&<CloudLoginDialog/)
+ assert.match(login,/return <DialogBackdrop/)
+ assert.match(login,/<DialogPanel aria-label="DOMINION 가입 및 로그인"/)
  assert.match(cloud,/showCheckout&&<section id="dominion-cloud-checkout" role="region"/)
  assert.doesNotMatch(cloud,/showLoginOptions&&<div role="dialog"/)
+})
+
+test('room configuration lives behind a typed reusable component with async provider adoption',()=>{
+ const rooms=read('src/pages/Rooms.tsx')
+ const config=read('src/components/rooms/RoomConfiguration.tsx')
+ assert.match(rooms,/import \{RoomSettings\} from '\.\.\/components\/rooms\/RoomConfiguration'/)
+ assert.match(config,/Providers are fetched asynchronously/)
+ assert.match(config,/setProviderId\(available\[0\]\?\.id\|\|''\)/)
+ assert.match(config,/aria-label=\{t\('rooms\.models'\)\}/)
+})
+
+test('responsive model, extension and plugin controls are reachable from a narrow viewport',()=>{
+ const tabs=read('src/components/models/ModelHubTabs.tsx')
+ const extensions=read('src/pages/Extensions.tsx')
+ const pluginStyles=read('src/pages/extensions/plugin-workspace.css')
+ assert.match(tabs,/overflow-x-auto/)
+ assert.match(extensions,/overflow-x-auto/)
+ assert.match(pluginStyles,/minmax\(min\(100%,230px\),1fr\)/)
+ assert.match(pluginStyles,/width:min\(520px,calc\(100vw - 28px\)\)/)
 })
