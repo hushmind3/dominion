@@ -54,6 +54,8 @@ struct Fixture {
     plan: bool,
     shortcut: bool,
     cancel_after_model: bool,
+    cancel_during_initialize: bool,
+    cancel_during_prepare: bool,
     confirmations: VecDeque<Flow>,
     reconcile_on_receipt: bool,
     reconcile_calls: usize,
@@ -75,6 +77,8 @@ impl Fixture {
             plan: false,
             shortcut: false,
             cancel_after_model: false,
+            cancel_during_initialize: false,
+            cancel_during_prepare: false,
             confirmations: VecDeque::new(),
             reconcile_on_receipt: false,
             reconcile_calls: 0,
@@ -105,6 +109,9 @@ impl Host for Fixture {
     fn initialize<'a>(&'a mut self, _: &'a mut Context<'_>) -> BoxFuture<'a, Result<Flow, String>> {
         Box::pin(async move {
             self.trace.push("initialize");
+            if self.cancel_during_initialize {
+                self.store.saved.lock().unwrap().native.status = hosted::Status::Cancelled;
+            }
             Ok(if self.shortcut {
                 Flow::Complete
             } else {
@@ -128,7 +135,12 @@ impl Host for Fixture {
         &'a mut self,
         _: &'a mut Context<'_>,
     ) -> BoxFuture<'a, Result<Vec<Value>, String>> {
-        Box::pin(async { Ok(vec![]) })
+        Box::pin(async move {
+            if self.cancel_during_prepare {
+                self.store.saved.lock().unwrap().native.status = hosted::Status::Cancelled;
+            }
+            Ok(vec![])
+        })
     }
     fn model<'a>(
         &'a mut self,
@@ -441,4 +453,26 @@ async fn superseded_model_and_retracted_completion_stay_in_the_bounded_driver() 
         host.store.saved.lock().unwrap().native.status,
         hosted::Status::Completed
     );
+}
+
+#[tokio::test]
+async fn cancelled_after_initialization_does_not_enter_planner_or_paid_model() {
+    let mut host = Fixture::new();
+    host.plan = true;
+    host.cancel_during_initialize = true;
+    assert!(host.drive(4).await.is_err());
+    assert_eq!(host.trace, ["initialize"]);
+    assert_eq!(host.models, 0);
+    assert_ne!(host.store.saved.lock().unwrap().native.status, hosted::Status::Completed);
+}
+
+#[tokio::test]
+async fn cancelled_during_async_preparation_does_not_create_paid_model_intent() {
+    let mut host = Fixture::new();
+    host.cancel_during_prepare = true;
+    assert!(host.drive(4).await.is_err());
+    assert_eq!(host.models, 0);
+    let stored = host.store.saved.lock().unwrap();
+    assert_eq!(stored.native.status, hosted::Status::Cancelled);
+    assert!(!stored.model_in_flight);
 }
