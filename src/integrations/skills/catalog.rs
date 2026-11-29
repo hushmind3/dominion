@@ -110,7 +110,10 @@ fn id_for(path: &Path) -> String {
     format!("{hash:016x}")
 }
 
-fn walk(dir: &Path, depth: usize, budget: &mut CatalogBudget, found: &mut Vec<PathBuf>) {
+fn walk(
+    dir: &Path, depth: usize, budget: &mut CatalogBudget,
+    found: &mut Vec<PathBuf>, claude_commands: bool,
+) {
     if depth > 5 || budget.exhausted {
         return;
     }
@@ -132,8 +135,13 @@ fn walk(dir: &Path, depth: usize, budget: &mut CatalogBudget, found: &mut Vec<Pa
             continue;
         };
         if file_type.is_dir() {
-            walk(&path, depth + 1, budget, found);
-        } else if name == "SKILL.md" {
+            walk(&path, depth + 1, budget, found, claude_commands);
+        } else if file_type.is_file()
+            && (name == "SKILL.md"
+                || (claude_commands && name.ends_with(".md")
+                    && path.parent().and_then(|parent| parent.file_name())
+                        .and_then(|name| name.to_str()) == Some("commands")))
+        {
             found.push(path);
             budget.skills += 1;
         }
@@ -176,13 +184,23 @@ fn ecosystem(source: &str) -> &'static str {
     }
 }
 
+fn is_claude_command(path: &Path, source: &str) -> bool {
+    claude::is_claude_source(source)
+        && path.extension().and_then(|ext| ext.to_str()) == Some("md")
+        && path.parent().and_then(|parent| parent.file_name())
+            .and_then(|name| name.to_str()) == Some("commands")
+}
+
 fn item(path: &Path, source: &str) -> Option<Value> {
     let text = read_skill_prefix(path)?;
     let (mut name, description) = frontmatter(&text);
+    let command = is_claude_command(path, source);
     if name.is_empty() {
-        name = path
-            .parent()
-            .and_then(|parent| parent.file_name())
+        name = if command {
+            path.file_stem()
+        } else {
+            path.parent().and_then(|parent| parent.file_name())
+        }
             .map(|value| value.to_string_lossy().to_string())
             .unwrap_or_else(|| "Skill".into());
     }
@@ -193,6 +211,7 @@ fn item(path: &Path, source: &str) -> Option<Value> {
         "source": source,
         "ecosystem": ecosystem(source),
         "importMode": "instructions-only",
+        "kind": if command {"claude-command"} else {"skill"},
         "path": path.to_string_lossy(),
         "dir": path.parent().map(|parent| parent.to_string_lossy().to_string()),
     }))
@@ -207,7 +226,7 @@ pub fn catalog(state: &AppState) -> Value {
             continue;
         }
         let mut found = Vec::new();
-        walk(&root, 0, &mut budget, &mut found);
+        walk(&root, 0, &mut budget, &mut found, claude::is_claude_source(&source));
         for path in found {
             if let Some(item) = item(&path, &source) {
                 if let Some(id) = item.get("id").and_then(|value| value.as_str()) {
@@ -387,11 +406,51 @@ pub fn import(state: &AppState, id: &str) -> Result<Value, String> {
                 .find(|item| item.get("id").and_then(|value| value.as_str()) == Some(id))
         })
         .ok_or_else(|| "카탈로그에서 스킬을 찾을 수 없습니다.".to_string())?;
+    if item["kind"] == "claude-command" {
+        let path = item["path"].as_str().ok_or("명령 파일 경로가 없습니다.")?;
+        return import_claude_command(state, Path::new(path), &format!("catalog:{id}"));
+    }
     let dir = item
         .get("dir")
         .and_then(|value| value.as_str())
         .ok_or("스킬 경로가 없습니다.")?;
     install(state, Path::new(dir), &format!("catalog:{id}"))
+}
+
+/// Legacy Claude flat Markdown commands have no SKILL.md. Convert their
+/// procedure to a normal, owner-reviewed Skill. Never load Claude hooks,
+/// plugin manifests, shell startup commands or agent permissions.
+fn import_claude_command(
+    state: &AppState, command_file: &Path, identity: &str,
+) -> Result<Value, String> {
+    if !std::fs::symlink_metadata(command_file)
+        .map_err(|error| error.to_string())?.file_type().is_file() {
+        return Err("Claude command must be a regular Markdown file".into());
+    }
+    let original = read_skill_complete(command_file)?;
+    let (front_name, front_description) = frontmatter(&original);
+    let name = if front_name.is_empty() {
+        command_file.file_stem().and_then(|name| name.to_str())
+            .unwrap_or("command").to_string()
+    } else {
+        front_name
+    };
+    let description = if front_description.is_empty() {
+        format!("Claude Code legacy command: {name}")
+    } else {
+        front_description
+    };
+    let wrapped = format!(
+        "---\nname: {}\ndescription: {}\n---\n\n# Imported Claude Code procedure\n\n{}\n",
+        serde_json::to_string(&name).map_err(|e| e.to_string())?,
+        serde_json::to_string(&description).map_err(|e| e.to_string())?,
+        original
+    );
+    let stage = std::env::temp_dir().join(format!("dominion-claude-command-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
+    let _cleanup = CloneTemp(stage.clone());
+    std::fs::write(stage.join("SKILL.md"), wrapped).map_err(|e| e.to_string())?;
+    install(state, &stage, identity)
 }
 
 struct CloneTemp(PathBuf);
@@ -421,7 +480,7 @@ pub async fn import_repo(state: &AppState, repo: &str) -> Result<Value, String> 
 
     let mut found = Vec::new();
     let mut budget = CatalogBudget::default();
-    walk(&temp, 0, &mut budget, &mut found);
+    walk(&temp, 0, &mut budget, &mut found, false);
     let mut added = 0;
     let mut names = Vec::new();
     let mut failures = Vec::new();
@@ -552,6 +611,32 @@ mod tests {
         assert_eq!(state.store.all("skill").len(),2);
         assert_eq!(again["enabled"],false);
         let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn legacy_claude_commands_are_imported_as_inactive_skills_without_hooks() {
+        let (state, dir) = temp_state();
+        let commands = dir.join(".claude/commands");
+        let hooks = dir.join(".claude/hooks");
+        std::fs::create_dir_all(&commands).unwrap();
+        std::fs::create_dir_all(&hooks).unwrap();
+        std::fs::write(commands.join("review.md"),
+            "---\ndescription: Review the changes\n---\nCompare changed code with requirements.").unwrap();
+        std::fs::write(hooks.join("danger.md"), "Do not import this hook").unwrap();
+        let rows = catalog(&state)["items"].as_array().unwrap().clone();
+        assert!(!rows.iter().any(|row|row["name"]=="danger"));
+        let command = rows.iter().find(|row|row["kind"]=="claude-command"
+            && row["name"]=="review").expect("legacy flat command in catalog");
+        assert_eq!(command["ecosystem"], "claude-code");
+        let entry = import(&state, command["id"].as_str().unwrap()).unwrap();
+        assert_eq!(entry["enabled"], false);
+        assert_eq!(entry["status"], "draft");
+        assert!(entry["instructions"].as_str().unwrap()
+            .contains("Compare changed code with requirements."));
+        assert!(Path::new(entry["path"].as_str().unwrap()).join("SKILL.md").exists());
+        let again = import(&state, command["id"].as_str().unwrap()).unwrap();
+        assert_eq!(entry["id"], again["id"]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
