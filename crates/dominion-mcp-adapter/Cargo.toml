@@ -8,3 +8,4 @@ description = "Optional MCP stdio connector for the DOMINION SDK"
 dominion-agent-sdk = { path = "../dominion-agent-sdk", version = "0.1.0" }
 serde_json = "1"
 tokio = { version = "1", features = ["process", "io-util", "time", "sync", "rt", "macros"] }
+libc = "0.2"

@@ -412,6 +412,7 @@ name = "dominion-mcp-adapter"
 version = "0.1.0"
 dependencies = [
  "dominion-agent-sdk",
+ "libc",
  "serde_json",
  "tokio",
 ]
