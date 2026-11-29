@@ -199,7 +199,7 @@ export function SystemPromptPanel(){
          'Without an override the compiler generates instructions. Saving empty text removes the default text.',en)}
        </p>
        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-muted-medium">
+        <span className="text-xs text-muted">
          {fullDraft.length.toLocaleString()} / 32,000 · {tr('현재 추정','Current estimate',en)} {preview.systemTokensEstimated.toLocaleString()} tokens
         </span>
         <div className="flex flex-wrap gap-2">
