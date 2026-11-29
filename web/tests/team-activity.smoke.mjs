@@ -20,7 +20,7 @@ const fixtureExecutions=Array.from({length:25},(_,index)=>({
   status:index===0?'running':index===1?'failed':'completed',
   startedAt:'2026-11-22T00:00:00Z',toolCalls:1,tokens:42
 }));
-const data=
+const data={
   leadJobs:[{id:'lead-job-fixture',status:'queued',createdAt:'2026-11-21T00:00:00Z',sessionId:'lead-session'}],
   teams:[{id:'managed-team-fixture',status:'running',leadAgentId:'lead',
     leadSessionId:'lead-session',verified:false,resumeAvailable:false,
