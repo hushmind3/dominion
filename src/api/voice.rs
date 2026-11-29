@@ -143,6 +143,7 @@ pub async fn transcribe(State(state): State<AppState>, Query(query): Query<Voice
             .arg("-l").arg(language)
             .arg("-otxt")
             .arg("-of").arg(&out)
+            .kill_on_drop(true)
             .stdin(Stdio::null())
             .output(),
     )
@@ -192,6 +193,7 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
     let mut child = match tokio::process::Command::new(&engine)
         .arg("-m").arg(&model)
         .arg("-f").arg(&out)
+        .kill_on_drop(true)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
