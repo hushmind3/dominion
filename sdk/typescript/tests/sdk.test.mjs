@@ -102,6 +102,19 @@ test('chat SSE handles fragmented UTF-8 / CRLF and stops at done without replay'
   assert.equal(seen[0].text,'안녕');
   assert.equal(calls,1);
 });
+test('empty SSE data frames do not fail or replay a paid Chat turn',async()=>{
+  let posts=0;
+  const client=new Dominion({fetch:async()=>{
+    posts++;
+    return sse([': keepalive\n\n','data: \r\n\r\n',
+      'data: {"type":"delta","text":"working"}\n\n',
+      'data: {"type":"done"}\n\n']);
+  }});
+  const seen=[];
+  await client.streamChat({sessionId:'s',input:'work'},event=>seen.push(event.type));
+  assert.deepEqual(seen,['delta','done']);
+  assert.equal(posts,1);
+});
 test('Rust in-band chat failure rejects even when transport follows with done',async()=>{
   const seen=[];let posts=0;
   const client=new Dominion({fetch:async(url,init)=>{
@@ -176,6 +189,20 @@ test('durable SSE reconnects with last sequence and ignores duplicate replay',as
   assert.deepEqual(received,[10,11]);
   assert.equal(urls[0],'http://127.0.0.1:4321/api/events?after=9');
   assert.equal(urls[1],'http://127.0.0.1:4321/api/events?after=10');
+});
+test('durable events ignore empty data frames without reconnect or cursor loss',async()=>{
+  let requests=0;
+  const client=new Dominion({fetch:async()=>{requests++;return sse([
+    'id: 15\ndata: \n\n', ': heartbeat\n\n',
+    'id: 16\ndata: {"type":"job","seq":16}\n\n',
+  ])}});
+  const received=[];
+  for await(const event of client.events({after:14,maxReconnects:0})){
+    received.push(event.seq);
+    break;
+  }
+  assert.deepEqual(received,[16]);
+  assert.equal(requests,1);
 });
 test('waitForJob polls persisted Rust state and reaches a terminal state',async()=>{
   let calls=0;

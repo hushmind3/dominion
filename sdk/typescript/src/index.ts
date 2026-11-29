@@ -338,6 +338,8 @@ export class Dominion {
   async streamChat(input:ChatInput,onEvent:(event:StreamEvent)=>void,options:RequestOptions={}):Promise<void> {
     const response=await this.raw('/api/chat',{method:'POST',body:JSON.stringify(input),signal:options.signal});
     for await (const frame of parseSse(response)) {
+      // Empty SSE data frames are keepalives, not paid Chat messages.
+      if (!frame.data.trim()) continue;
       const event=JSON.parse(frame.data) as StreamEvent;
       onEvent(event);
       if (event.type==='error') throw new ChatTurnFailedError(event);
@@ -358,6 +360,8 @@ export class Dominion {
           headers:{Accept:'text/event-stream','Last-Event-ID':String(cursor)},signal:options.signal
         });
         for await(const frame of parseSse(response)) {
+          // Heartbeats must not interrupt the durable event cursor.
+          if(!frame.data.trim())continue;
           const event=JSON.parse(frame.data) as DurableEvent;
           if(!Number.isSafeInteger(event.seq)||event.seq<=cursor) continue;
           cursor=event.seq;
@@ -372,7 +376,10 @@ export class Dominion {
       if(options.signal?.aborted) throw options.signal.reason??abortError();
       if(attempts>=maxReconnects) throw new StreamInterruptedError();
       attempts++;
-      await sleep(Math.min(30000,(options.reconnectDelayMs??500)*2**(attempts-1)),options.signal);
+      const requestedDelay=options.reconnectDelayMs;
+       const baseDelay=Number.isFinite(requestedDelay)
+         ?Math.max(0,requestedDelay!):500;
+       await sleep(Math.min(30000,baseDelay*2**(attempts-1)),options.signal);
     }
   }
   /** Typed Chat/Room/SDK state changes over the same cursor and SSE feed.

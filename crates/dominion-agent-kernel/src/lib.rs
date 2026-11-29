@@ -61,7 +61,9 @@ pub fn read_only_shell_command(command: &str) -> bool {
         "git"=>{
             let mut at=1;
             while let Some(flag)=words.get(at).copied() {
-                if matches!(flag,"-C"|"-c"|"--git-dir"|"--work-tree") {
+                // A git -c core.fsmonitor option can launch external programs.
+                // Never treat injected configuration as an inert observation.
+                if matches!(flag,"-C"|"--git-dir"|"--work-tree") {
                     at+=2;
                 }else{break}
             }
@@ -277,6 +279,9 @@ mod tests {
                 "{exe} {args:?} must remain replay gated");
         }
         assert!(side_effect_unknown(&[command("cargo",&["test;rm","-rf"])]));
+        assert!(!read_only_shell_command("git -c core.fsmonitor=/tmp/unsafe status"));
+        assert!(side_effect_unknown(&[command("git",&["-c","core.fsmonitor=/tmp/unsafe","status"])]),
+            "injected git configuration can execute arbitrary external effects");
         assert!(side_effect_unknown(&[json!({"tool":"terminal_exec",
             "arguments":{"command":"cargo","args":["test",{"invalid":true}]},
             "result":{"exitCode":0}})]));
