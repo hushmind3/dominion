@@ -65,7 +65,7 @@ fn compacts_completed_model_input_but_preserves_source_receipts_and_safe_suspend
         json!({"phase":"tool_observed","id":"id-1","success":true,
             "result":{"value":"observed"}}),
     ];
-    compact_completed_model_intents(&mut journal);
+    backend::compact_completed_model_intents(&mut journal);
     assert!(journal[0].get("transcript").is_none());
     assert!(journal[0].get("catalog").is_none());
     assert_eq!(journal[2]["id"],"id-1");

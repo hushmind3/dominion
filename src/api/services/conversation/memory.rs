@@ -129,6 +129,43 @@ pub async fn source_message(State(state):State<AppState>,Path(id):Path<String>)-
     }
 }
 
+#[cfg(test)]
+mod owner_revision_tests{
+    use super::*;
+    use axum::response::IntoResponse;
+    #[tokio::test]
+    async fn correct_memory_retains_an_immutable_transition_and_source_provenance(){
+        let dir=std::env::temp_dir().join(format!("owner-revision-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=crate::config::Config{port:0,data_dir:dir.clone(),
+            web_dir:dir.join("web"),workspace:dir.clone()};
+        let store=crate::db::Store::open(&config.db_path()).unwrap();
+        store.put("memory",&json!({"id":"old","scope":"agent","agentId":"a",
+            "partitionKey":"local","status":"active","key":"language",
+            "source":"learn","text":"Python",
+            "sourceMessageIds":["old-source"],"evidenceQuote":"old claim"})).unwrap();
+        let state=AppState::new(config,store,crate::vault::Vault::open(&dir.join("key")));
+        let edited=revise_memory(State(state.clone()),Path("old".into()),
+            Json(json!({"text":"Rust"}))).await.into_response();
+        assert_eq!(edited.status(),StatusCode::OK);
+        let originals=state.store.get("memory","old").unwrap();
+        assert_eq!(originals["status"],"superseded");
+        let active=state.store.all("memory").into_iter()
+            .find(|row|row["text"]=="Rust").expect("active corrected memory");
+        assert_eq!(active["verification"],"owner_corrected");
+        assert!(active["sourceMessageIds"].as_array().unwrap().is_empty());
+        assert!(active["evidenceQuote"].is_null());
+        let history=state.store.memory_transitions("local","a","language");
+        assert_eq!(history.len(),1);
+        assert_eq!(history[0]["before"]["text"],"Python");
+        assert_eq!(history[0]["after"]["text"],"Rust");
+        let duplicate=revise_memory(State(state.clone()),Path("old".into()),
+            Json(json!({"text":"Go"}))).await.into_response();
+        assert_eq!(duplicate.status(),StatusCode::CONFLICT);
+        let _=std::fs::remove_dir_all(dir);
+    }
+}
+
 pub async fn memory_transitions(State(state):State<AppState>,Path(id):Path<String>)->impl IntoResponse{
     let Some(memory)=state.store.get("memory",&id)else{return (StatusCode::NOT_FOUND,Json(json!({"error":"기억 항목을 찾을 수 없습니다."}))).into_response()};
     let (Some(partition),Some(key))=(memory["partitionKey"].as_str(),memory["key"].as_str().or(memory["transitionKey"].as_str()))else{return Json(json!({"memoryId":id,"events":[]})).into_response()};

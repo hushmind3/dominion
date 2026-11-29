@@ -4,7 +4,7 @@ pub(super) const ENGINE_ID:&str="dominion-branch2-native-v2";
 use crate::{ModelPort,ToolPort,ModelResponse as PortResponse,ToolRequest as PortCall};
 /// Discard settled model input copies, not evidence receipts. Repeated
 /// full transcripts otherwise make long-running checkpoint size quadratic.
-fn compact_completed_model_intents(events:&mut [Value]){
+pub(super) fn compact_completed_model_intents(events:&mut [Value]){
     for item in events{
         if item["phase"]=="model_intent"{
             if let Some(fields)=item.as_object_mut(){

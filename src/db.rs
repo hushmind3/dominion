@@ -2905,6 +2905,34 @@ mod tests {
     }
 
     #[test]
+    fn owner_memory_correction_supersedes_atomically_and_rejects_stale_edit(){
+        let (store,dir)=temp_store();
+        let original=json!({"id":"m-old","text":"Rust",
+            "scope":"agent","agentId":"a","partitionKey":"local",
+            "status":"active","key":"programming-language"});
+        store.put("memory",&original).unwrap();
+        let mut old=original.clone();
+        old["status"]=json!("superseded");
+        old["supersededBy"]=json!("m-new");
+        let mut newer=original.clone();
+        newer["id"]=json!("m-new");newer["text"]=json!("Kotlin");
+        let event=json!({"id":"e1","partitionKey":"local","agentId":"a",
+            "key":"programming-language","fromMemoryId":"m-old",
+            "toMemoryId":"m-new","kind":"owner_edit","sourceMessageIds":[],
+            "occurredAt":"2026-11-30T00:00:00Z",
+            "evidenceQuote":"","before":original,"after":newer});
+        assert!(store.revise_memory_if_active(&original,&old,&newer,&event).unwrap());
+        assert_eq!(store.get("memory","m-old").unwrap()["status"],"superseded");
+        assert_eq!(store.get("memory","m-new").unwrap()["text"],"Kotlin");
+        assert_eq!(store.memory_transitions("local","a","programming-language").len(),1);
+        let mut obsolete=original.clone();
+        obsolete["text"]=json!("Python");
+        assert!(!store.revise_memory_if_active(&original,&old,&obsolete,&event).unwrap());
+        assert_eq!(store.all("memory").len(),2,"conflicting edit must not create a third fact");
+        drop(store);let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn indexed_execution_page_is_ordered_bounded_and_scoped(){
         let (store,dir)=temp_store();
         for (id,started) in [
