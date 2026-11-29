@@ -284,6 +284,14 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   assert.equal((await stat(join(directory,'browser-sdk.md'))).size,0)
   await until(async()=> (await api('/api/sdk/runs')).some(row=>row.model==='fixture-alt'&&row.status==='completed'&&row.verified===true))
   assert.ok(calls.some(row=>row.model==='fixture-alt'&&JSON.stringify(row.messages||[]).includes('browser-sdk.md 파일을 만들어줘')))
+  // An SDK run is not a queued job. It must remain discoverable from Tasks
+  // and reopen its exact durable run, not silently start a new execution.
+  await page.evaluate(()=>{location.hash='#/tasks'})
+  const sdkHistory=page.getByRole('region',{name:'자동 실행 기록'})
+  await sdkHistory.getByText('browser-sdk.md 파일을 만들어줘',{exact:true}).waitFor({state:'visible'})
+  await sdkHistory.getByRole('button',{name:'작업 상세·제어',exact:true}).first().click()
+  await page.locator('#tasks-new-task').waitFor({state:'visible'})
+  await page.getByText('검증된 작업 결과',{exact:true}).last().waitFor({state:'visible'})
   // Existing Extensions screen now owns the external application lifecycle.
   // Categories, package contents and cursor pages come from the registry contract.
   // Registration still passes through the real Rust persistence and disabled default.
