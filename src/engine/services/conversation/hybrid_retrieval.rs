@@ -168,7 +168,7 @@ async fn adaptive_rerank(query: &str, documents: &[String], scores: &[f64]) -> O
         return None;
     }
     let payload: Value = response.json().await.ok()?;
-    parse_rerank_results(&payload, &candidates, scores.len())
+    parse_rerank_results(&payload, &candidates, scores)
 }
 
 fn local_reranker_endpoint(base: &str) -> Option<String> {
@@ -192,19 +192,35 @@ fn needs_reranking(scores: &[f64], order: &[usize]) -> bool {
     order.len() >= 2 && scores[order[0]] - scores[order[1]] < 0.12
 }
 
-fn parse_rerank_results(payload: &Value, candidates: &[usize], total: usize) -> Option<Vec<f64>> {
+fn parse_rerank_results(payload: &Value, candidates: &[usize], first_stage: &[f64]) -> Option<Vec<f64>> {
+    // Cross-encoder scores are not calibrated against cosine+lexical scores.
+    // Assign the candidate's original first-stage score *slots* according
+    // to the rerank ordering. This preserves the global score distribution,
+    // protects candidates omitted from the local top-32 window, and avoids
+    // zeroing or demoting unrelated memories in a large corpus.
+    if candidates.is_empty() {return None;}
     let results = payload["results"].as_array()?;
-    let mut reranked = vec![0.0; total];
-    for result in results {
-        let local_index = result["index"].as_u64()? as usize;
-        let global_index = *candidates.get(local_index)?;
-        let relevance = result
-            .get("relevance_score")
-            .or_else(|| result.get("score"))?
-            .as_f64()?;
-        reranked[global_index] = relevance;
+    if results.len()!=candidates.len(){return None;}
+    if candidates.iter().any(|index|*index>=first_stage.len()) {return None;}
+    let mut ids=std::collections::HashSet::new();
+    let mut ordered=Vec::with_capacity(results.len());
+    for result in results{
+        let local=usize::try_from(result["index"].as_u64()?).ok()?;
+        let global=*candidates.get(local)?;
+        let relevance=result.get("relevance_score")
+            .or_else(||result.get("score"))?.as_f64()?;
+        if !relevance.is_finite()||!ids.insert(local){return None;}
+        ordered.push((global,relevance));
     }
-    (!results.is_empty()).then_some(reranked)
+    if ordered.len()!=candidates.len(){return None;}
+    ordered.sort_by(|a,b|b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut slots=candidates.iter().map(|i|first_stage[*i]).collect::<Vec<_>>();
+    slots.sort_by(|a,b|b.total_cmp(a));
+    let mut output=first_stage.to_vec();
+    for ((index,_),score) in ordered.into_iter().zip(slots){
+        output[index]=score;
+    }
+    Some(output)
 }
 
 /// Return dense+lexical relevance scores. A configured local cross-encoder
@@ -337,18 +353,36 @@ mod tests {
     }
 
     #[test]
-    fn cross_encoder_results_map_back_to_the_original_candidate_indexes() {
+    fn cross_encoder_only_reorders_candidate_slots_without_zeroing_unseen_memories() {
+        let base=[0.1,0.2,0.30,0.40,0.50,0.60];
         let result = parse_rerank_results(
             &json!({"results":[
                 {"index":1,"relevance_score":0.91},{"index":0,"relevance_score":0.22}
             ]}),
-            &[4, 2],
-            6,
-        )
-        .unwrap();
-        assert_eq!(result[2], 0.91);
-        assert_eq!(result[4], 0.22);
-        assert_eq!(result[0], 0.0);
+            &[4,2],
+            &base
+        ).unwrap();
+        assert_eq!(result[2],0.50);
+        assert_eq!(result[4],0.30);
+        for index in [0,1,3,5]{
+            assert_eq!(result[index],base[index],
+                "unselected first-stage memory score must be untouched");
+        }
+    }
+
+    #[test]
+    fn cross_encoder_rejects_partial_duplicate_and_nonfinite_results(){
+        let base=[0.35,0.45,0.55];
+        let candidates=[2,1];
+        for payload in [
+            json!({"results":[{"index":0,"score":0.9}]}),
+            json!({"results":[{"index":0,"score":0.9},{"index":0,"score":0.8}]}),
+            json!({"results":[{"index":0,"score":0.9},{"index":99,"score":0.8}]}),
+            json!({"results":[{"index":0,"score":0.9},{"index":1,"score":"NaN"}]})
+        ]{
+            assert!(parse_rerank_results(&payload,&candidates,&base).is_none(),
+                "malformed reranking must retain original retrieval");
+        }
     }
 
     #[test]
