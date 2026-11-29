@@ -19,14 +19,14 @@ export function SourceEvidence({ids}:{ids:string[]}){
  }
  if(!ids.length)return null
  return <div className="grid gap-2">
-  {ids.map(id=><details key={id} className="rounded-lg border border-[#E7E0D5] p-2" onToggle={event=>{if(event.currentTarget.open)void load(id)}}>
+  {ids.map(id=><details key={id} className="rounded-lg border border-divider p-2" onToggle={event=>{if(event.currentTarget.open)void load(id)}}>
    <summary className="cursor-pointer break-all font-medium">{t('memory.openSource')} · {id}</summary>
    {loading[id]&&<p className="mt-2">{t('memory.loading')}</p>}
    {errors[id]&&<p role="alert" className="mt-2 text-red-700">{errors[id]}</p>}
    {loaded[id]&&<div className="mt-2 grid gap-2">
     <p>{loaded[id].role||'source'}{loaded[id].created_at?' · '+loaded[id].created_at:''}</p>
-    <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-[#F7F1E6] p-2">{typeof loaded[id].content==='string'?loaded[id].content:JSON.stringify(loaded[id].content??'',null,2)}</pre>
-    {loaded[id].metadata?.attachments?.map((file,index)=>file.id&&<a key={file.id} className="text-[#A4583E] underline" href={'/api/attachments/'+encodeURIComponent(file.id)+'/content'} target="_blank" rel="noreferrer">{file.name||t('memory.attachment')} #{index+1}</a>)}
+    <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-surface-active p-2">{typeof loaded[id].content==='string'?loaded[id].content:JSON.stringify(loaded[id].content??'',null,2)}</pre>
+    {loaded[id].metadata?.attachments?.map((file,index)=>file.id&&<a key={file.id} className="text-brand-warm underline" href={'/api/attachments/'+encodeURIComponent(file.id)+'/content'} target="_blank" rel="noreferrer">{file.name||t('memory.attachment')} #{index+1}</a>)}
    </div>}
   </details>)}
  </div>
