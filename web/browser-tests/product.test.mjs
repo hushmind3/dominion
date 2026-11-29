@@ -456,7 +456,7 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   // Distinct 320px/390px phone viewports should not force the settings canvas sideways.
   for(const width of [390,320]){
    await page.setViewportSize({width,height:844})
-   for(const id of ['home','models','extensions','memory','settings']){
+   for(const id of ['home','tasks','prompts','models','agents','connections','capabilities','extensions','memory','activity','settings']){
     await page.evaluate(id=>{location.hash='#/'+id},id)
     const content=page.locator('.workspace-settings-content[data-page="'+id+'"]')
     await content.waitFor({state:'visible'})
