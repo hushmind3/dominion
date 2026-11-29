@@ -4,39 +4,6 @@ use std::collections::HashMap;
 use serde_json::{json,Value};
 use super::response::error;
 
-pub async fn harness_prompts(State(state): State<AppState>) -> Json<Value> {
-    Json(crate::engine::chat::harness_prompts::catalog(&state))
-}
-
-pub async fn save_harness_prompt(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
-    let Some(id)=body["id"].as_str() else { return error(StatusCode::BAD_REQUEST,"지침 ID가 필요합니다."); };
-    let Some(spec)=crate::engine::chat::harness_prompts::spec(id) else { return error(StatusCode::NOT_FOUND,"등록되지 않은 실행 지침입니다."); };
-    let Some(expected)=body["expectedRevision"].as_str() else { return error(StatusCode::BAD_REQUEST,"원본 버전이 필요합니다."); };
-    let reset=body["reset"].as_bool()==Some(true);
-    let text=if reset { spec.default } else {
-        let Some(text)=body["text"].as_str() else { return error(StatusCode::BAD_REQUEST,"지침은 문자열이어야 합니다."); };
-        if let Err(message)=crate::engine::chat::harness_prompts::validate(spec,text) { return error(StatusCode::BAD_REQUEST,&message); }
-        text
-    };
-    let current=state.store.get("harness_prompt_override",id);
-    let actual=current.as_ref().and_then(|row|row["revision"].as_str()).unwrap_or("builtin");
-    if actual!=expected { return error(StatusCode::CONFLICT,"다른 곳에서 원본이 바뀌었습니다. 새로고침 후 다시 수정하세요."); }
-    let revision=if reset {"builtin".to_owned()} else {uuid::Uuid::new_v4().to_string()};
-    let updated_at=chrono::Utc::now().to_rfc3339();
-    let record=json!({"id":id,"text":text,"revision":revision,"updatedAt":updated_at});
-    let patch=json!({"text":text,"revision":revision,"updatedAt":updated_at});
-    let saved=match current {
-        Some(_)=>state.store.patch_if("harness_prompt_override",id,"revision",&json!(actual),&patch),
-        None if expected=="builtin"=>state.store.put_if_absent("harness_prompt_override",&record),
-        None=>None,
-    };
-    let Some(saved)=saved else { return error(StatusCode::CONFLICT,"지침이 동시에 변경되었습니다. 새로고침 후 다시 시도하세요."); };
-    state.bus.record("harness_prompt_override",&saved);
-    state.store.audit("harness_prompt.changed",json!({"id":id,"reset":reset}));
-    Json(crate::engine::chat::harness_prompts::catalog(&state)).into_response()
-}
-
-/// Owner-only UI preview; this does not call a model or persist a turn.
 pub async fn system_prompt_preview(
     State(state): State<AppState>,
     Query(query): Query<HashMap<String,String>>,
