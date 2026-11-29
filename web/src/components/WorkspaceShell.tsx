@@ -32,7 +32,7 @@ export function WorkspaceSidebar({page, navOpen, online, connecting, running, pe
     const Icon = entry.icon
     const count = id === 'activity' ? running : id === 'settings' ? pending : 0
     return <Button variant="bare" key={id} aria-label={t(entry.label)} aria-current={page === id ? 'page' : undefined} title={t(entry.label)}
-      onClick={() => onNavigate(id === 'home' ? 'chat' : id)} className="workspace-nav-item">
+      onClick={() => onNavigate(id)} className="workspace-nav-item">
       <Icon size={18} strokeWidth={1.65}/><span>{t(entry.label)}</span>{count > 0 && <small>{count}</small>}
     </Button>
   }
