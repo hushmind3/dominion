@@ -792,7 +792,14 @@ async fn topic_clusters(records: Vec<Value>) -> (Vec<Vec<Value>>, &'static str) 
             .collect::<Vec<_>>();
         let (matrix,used)=crate::engine::chat::hybrid_retrieval::pairwise_scores(&documents).await;
         method=used;
-        clusters.extend(cluster_by_similarity(chunk,&matrix,0.80));
+        // Dense+lexical scores and offline cosine-normalized lexical scores
+        // are differently calibrated. A single 0.80 cutoff disabled useful
+        // compression entirely when Ollama was unavailable: unrelated topics
+        // stayed isolated, but related memories never formed a summary.
+        // Keep the offline threshold above chance token overlap; the
+        // average-link cluster gate still checks every existing member.
+        let threshold=if used=="lexical-offline-fallback"{0.50}else{0.72};
+        clusters.extend(cluster_by_similarity(chunk,&matrix,threshold));
     }
     (clusters,method)
 }
