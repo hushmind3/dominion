@@ -34,14 +34,22 @@ export function FeatureSearch({onNavigate}:{onNavigate:(page:PageId)=>void}){
   {id:'skills' as const,label:en?'Skills':'스킬',description:en?'Find and manage reusable skills':'재사용 가능한 스킬 관리',icon:Search,hints:'skills skill 스킬 지식 작업'},
   {id:'sdk' as const,label:en?'SDK integrations':'SDK 연동',description:en?'Connect external apps through the native SDK':'외부 앱 및 SDK 연결',icon:Search,hints:'SDK 외부앱 앱 연결 API'},
   {id:'packages' as const,label:en?'Extension packages':'확장 패키지',description:en?'Install and manage extension packages':'확장 패키지 설치·관리',icon:Search,hints:'package packages 확장 설치'},
+  {id:'models-cloud' as const,label:'DOMINION Cloud',description:en?'Manage your Cloud account and login':'클라우드 계정·로그인 관리',icon:Search,hints:'cloud 클라우드 로그인 계정'},
+  {id:'models-free' as const,label:en?'Free AI models':'무료 AI 모델',description:en?'Browse provider free-model availability':'제공 업체별 무료 모델 확인',icon:Search,hints:'free 무료 API 모델'},
+  {id:'models-local' as const,label:en?'Local models':'내 컴퓨터의 AI',description:en?'Manage local inference runtimes':'로컬 모델 실행기 관리',icon:Search,hints:'local GGUF Ollama MLX 로컬 컴퓨터'},
+  {id:'models-oauth' as const,label:en?'Linked AI accounts':'AI 계정 연결',description:en?'Connect and refresh provider OAuth login':'OAuth AI 계정 로그인 연결',icon:Search,hints:'oauth codex 계정 로그인'},
   {id:'connections' as PageId,label:t(settingsPages.connections.label),description:t(settingsPages.connections.description),icon:settingsPages.connections.icon,hints:hints.connections},
   {id:'capabilities' as PageId,label:t(settingsPages.capabilities.label),description:t(settingsPages.capabilities.description),icon:settingsPages.capabilities.icon,hints:hints.capabilities},
   ...Object.keys(settingsPages).filter(isSettingsPage).filter(id=>!('hidden' in settingsPages[id]&&settingsPages[id].hidden)).map(id=>({id,label:t(settingsPages[id].label),description:t(settingsPages[id].description),icon:settingsPages[id].icon,hints:hints[id]||''})),
  ],[en])
  const terms=query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
  const matches=entries.filter(entry=>terms.every(term=>(entry.label+' '+entry.description+' '+entry.hints).toLocaleLowerCase().includes(term)))
- const choose=(page:PageId|'skills'|'sdk'|'packages')=>{
+ const choose=(page:PageId|'skills'|'sdk'|'packages'|'models-cloud'|'models-free'|'models-local'|'models-oauth')=>{
   setOpen(false)
+  if(page.startsWith('models-')){
+   window.location.hash='#/models?tab='+page.slice('models-'.length)
+   return
+  }
   if(page==='skills'||page==='sdk'||page==='packages'){
    window.location.hash='#/extensions?tab='+page
    return
