@@ -174,13 +174,13 @@ pub async fn transcribe(State(state): State<AppState>, Query(query): Query<Voice
         }
         Ok(Ok(output)) => {
             let error = String::from_utf8_lossy(&output.stderr).trim().to_string();
-                return (StatusCode::BAD_GATEWAY, Json(json!({"error": error}))).into_response();
+            return (StatusCode::BAD_GATEWAY, Json(json!({"error": error}))).into_response();
         }
         Ok(Err(error)) => {
-                return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
         }
         Err(_) => {
-                return (StatusCode::GATEWAY_TIMEOUT, Json(json!({"error": "음성인식 시간 초과"}))).into_response();
+            return (StatusCode::GATEWAY_TIMEOUT, Json(json!({"error": "음성인식 시간 초과"}))).into_response();
         }
     };
     Json(json!({"text": text})).into_response()
@@ -217,7 +217,7 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
     {
         Ok(child) => child,
         Err(error) => {
-                return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
         }
     };
     if let Some(mut stdin) = child.stdin.take() {
@@ -229,18 +229,18 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
         Ok(Ok(output)) if output.status.success() => {}
         Ok(Ok(output)) => {
             let error = String::from_utf8_lossy(&output.stderr).trim().to_string();
-                return (StatusCode::BAD_GATEWAY, Json(json!({"error": error}))).into_response();
+            return (StatusCode::BAD_GATEWAY, Json(json!({"error": error}))).into_response();
         }
         Ok(Err(error)) => {
-                return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response();
         }
         Err(_) => {
-                return (StatusCode::GATEWAY_TIMEOUT, Json(json!({"error": "음성합성 시간 초과"}))).into_response();
+            return (StatusCode::GATEWAY_TIMEOUT, Json(json!({"error": "음성합성 시간 초과"}))).into_response();
         }
     }
     match std::fs::read(&out) {
         Ok(bytes) => {
-                (
+            (
                 [
                     (header::CONTENT_TYPE, "audio/wav".to_string()),
                     (header::CACHE_CONTROL, "no-store".to_string()),
@@ -250,7 +250,7 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
                 .into_response()
         }
         Err(error) => {
-                (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response()
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response()
         }
     }
 }
