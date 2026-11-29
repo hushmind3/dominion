@@ -312,6 +312,10 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    }
    if(name==='think'){
     const enabled=arg==='on'?true:arg==='off'?false:!thinkingEnabled;
+    if(!enabled&&!canDisableThinking){
+     setError(loc==='ko'?'선택한 모델은 추론 끄기를 지원하지 않습니다.':'The selected model does not support disabling thinking.');
+     return;
+    }
     setThinkingEnabled(enabled);
     // A slash command changes the same persisted inference preference as the settings UI.
     // It must never mutate a disconnected visual-only flag.
