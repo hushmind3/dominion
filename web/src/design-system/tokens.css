@@ -67,4 +67,11 @@
   --radius-control: .65rem;
   --shadow-panel: 0 1px 2px rgb(36 33 29 / .04), 0 10px 30px rgb(36 33 29 / .04);
   --shadow-action: 0 4px 12px rgb(183 91 58 / .16);
+  --shadow-brand-mark: 0 4px 12px rgb(183 91 58 / .28);
+  --shadow-brand-cta: 0 6px 16px rgb(183 91 58 / .22);
+  --shadow-nav-active: 0 2px 8px rgb(70 58 42 / .07);
+  --shadow-popover: 0 18px 56px rgb(43 36 29 / .20);
+  --shadow-menu: 0 16px 60px rgb(15 23 42 / .20);
+  --shadow-quiet: 0 1px 2px rgb(36 33 29 / .04);
+  --shadow-chat-composer: 0 18px 50px rgb(36 33 29 / .14);
 }

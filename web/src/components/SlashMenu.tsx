@@ -75,7 +75,7 @@ export function SlashMenu({items,active,onChoose}:{items:SlashChoice[];active:nu
   else if(row.bottom>bounds.bottom)panel.scrollTop+=row.bottom-bounds.bottom
  },[active,items])
  return <div ref={list} role="listbox" aria-label={t('slash.title')} id="dominion-slash-menu"
-  className="absolute bottom-full left-0 right-0 z-30 mb-3 max-h-[min(400px,60dvh)] overflow-y-auto overscroll-contain rounded-2xl border border-divider bg-white p-2 shadow-[0_16px_60px_rgba(15,23,42,.2)]">
+  className="absolute bottom-full left-0 right-0 z-30 mb-3 max-h-[min(400px,60dvh)] overflow-y-auto overscroll-contain rounded-2xl border border-divider bg-white p-2 shadow-menu">
   <div className="flex items-center gap-2 border-b border-divider-soft px-3 pb-2 pt-1 text-xs text-muted">
    <Command size={15}/> {t('slash.search')}
    <span className="ml-auto text-[10px] text-muted-faint">{t('slash.hint')}</span>
