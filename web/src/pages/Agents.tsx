@@ -293,6 +293,7 @@ export function AgentsPage() {
                   <Button
                     size="icon"
                     variant="ghost"
+                    aria-label={a.name+' · '+t('agents.confirmDelete')}
                     onClick={async () => {
                       if (confirm(a.name + ' ' + t('agents.confirmDelete'))) {
                         try {
@@ -336,7 +337,7 @@ export function AgentsPage() {
                 <small>{t('agents.roleAndModel')}</small>
                 <h2>{edit.id ? t('agents.edit') : t('agents.new')}</h2>
               </div>
-              <Button size="icon" variant="ghost" onClick={closeEditor} disabled={saving}>
+              <Button size="icon" variant="ghost" aria-label={t('agents.cancel')} onClick={closeEditor} disabled={saving}>
                 <X size={19} />
               </Button>
             </div>
