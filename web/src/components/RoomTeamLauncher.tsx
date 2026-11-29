@@ -82,14 +82,14 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
  return <div className="room-team-workspace">
   <section className="room-team-members" aria-label={en?'Room team members':'그룹 참여 AI'}>
    <div className="flex items-center justify-between gap-3">
-    <div className="flex items-center gap-2"><UsersRound size={18} className="text-[#A4583E]"/>
+    <div className="flex items-center gap-2"><UsersRound size={18} className="text-brand-warm"/>
      <strong className="text-[14px]">{en?'Available room agents':'함께 일할 AI'}</strong>
     </div>
-    <span className="rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-[#7C6250]">
+    <span className="rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-muted-strong">
      {en?participantCount+' members':participantCount+'명 참여'}
     </span>
    </div>
-   <p className="mt-1 text-[12px] leading-5 text-[#7C7469]">{en
+   <p className="mt-1 text-[12px] leading-5 text-muted">{en
     ?'The lead picks suitable agents from your existing room. Not all members are automatically assigned.'
     :'현재 그룹의 AI 중 작업에 맞는 멤버가 배정됩니다. 9명 모두가 반드시 실행되는 것은 아닙니다.'}</p>
    <div className="room-team-agent-list">
@@ -100,7 +100,7 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
    <div className="flex items-center gap-3">
     <span className="room-team-section-number">1</span>
     <div><h3 className="text-[15px] font-bold">{en?'Describe the result you want':'어떤 일을 맡길까요?'}</h3>
-     <p className="text-[12px] text-[#7C7469]">{en?'Say what should be done and what a successful result looks like.':'해야 할 일과 원하는 최종 결과를 적어주세요.'}</p>
+     <p className="text-[12px] text-muted">{en?'Say what should be done and what a successful result looks like.':'해야 할 일과 원하는 최종 결과를 적어주세요.'}</p>
     </div>
    </div>
    {!toolsEnabled&&<div className="room-team-permission" role="status">
@@ -125,14 +125,14 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
      placeholder={en?'Example: Find the cause of these bugs, prepare fixes, verify them, and report the results.':'예: 현재 프로젝트의 오류 원인을 찾아 수정하고 테스트 결과까지 정리해 주세요.'}
      className="!min-h-28 !rounded-xl !bg-white !px-4 !py-3 !text-[14px] !leading-6"/>
     <details className="room-team-advanced">
-     <summary className="flex cursor-pointer items-center gap-2 text-[13px] font-semibold text-[#6E6254] focus-visible:outline-2 focus-visible:outline-offset-2">
+     <summary className="flex cursor-pointer items-center gap-2 text-[13px] font-semibold text-muted-strong focus-visible:outline-2 focus-visible:outline-offset-2">
       <Settings2 size={16}/>{en?'Execution settings':'실행 설정'}
       <span className="ml-auto text-[12px] font-normal">{en?parallel+' concurrent tasks':'동시에 '+parallel+'개 작업'}</span>
      </summary>
-     <div className="mt-3 border-t border-[#E8DFD2] pt-3">
-      <label className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-[#514940]">
+     <div className="mt-3 border-t border-divider pt-3">
+      <label className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-ink-stone">
        <span><strong>{en?'Concurrent tasks':'동시 실행 작업 수'}</strong>
-        <small className="mt-1 block text-[12px] text-[#8A8176]">
+        <small className="mt-1 block text-[12px] text-muted-medium">
          {en?'1–4 tasks at once. The system decides the order and dependencies.':'1~4개를 동시에 처리합니다. 순서와 선행 조건은 AI가 결정합니다.'}</small>
        </span>
        <SelectInput aria-label={en?'Concurrent tasks':'동시 실행 작업 수'} className="!w-24 !py-2 !text-[13px]"
@@ -143,7 +143,7 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
      </div>
     </details>
     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-     <p className="text-[12px] leading-5 text-[#81786C]">
+     <p className="text-[12px] leading-5 text-caption">
       {en?'Up to 8 steps. Existing budget and tool permissions apply.':'최대 8개 단계로 분담하며 기존 도구 권한과 예산을 따릅니다.'}
      </p>
      <Button variant="primary" type="submit" className="!min-h-11 !px-5 !text-[14px]"
@@ -159,7 +159,7 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
     <div className="flex items-center gap-3">
      <span className="room-team-section-number">2</span>
      <div><h3 className="text-[15px] font-bold">{en?'Progress and results':'진행 상황과 결과'}</h3>
-      <p className="text-[12px] text-[#7C7469]">{en?'Each agent’s work appears below as it is recorded.':'AI별 진행 단계와 실제 결과를 여기서 확인합니다.'}</p>
+      <p className="text-[12px] text-muted">{en?'Each agent’s work appears below as it is recorded.':'AI별 진행 단계와 실제 결과를 여기서 확인합니다.'}</p>
      </div>
     </div>
     {launchId&&<Button size="sm" variant="secondary" className="!min-h-9 !text-[12px]" onClick={()=>void launch.reload()} disabled={launch.loading}>
@@ -181,7 +181,7 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
      {launch.value.status==='uncertain'&&<p className="mt-1 text-[12px]">{en?'Review the previous call before trying a new request.':'새 작업을 시작하기 전에 이전 호출의 상태와 비용을 확인하세요.'}</p>}
     </div>
    </div>}
-   {launchId&&launch.loading&&<p role="status" className="flex items-center gap-2 text-[12px] text-[#7C7469]">
+   {launchId&&launch.loading&&<p role="status" className="flex items-center gap-2 text-[12px] text-muted">
     <LoaderCircle size={15} className="animate-spin"/>{en?'Loading saved task…':'저장된 작업 상태 불러오는 중…'}
    </p>}
    <TeamWorkflowPanel filterSessionId={sessionId} agentNames={Object.fromEntries(agents.map(a=>[a.id,a.name]))}/>

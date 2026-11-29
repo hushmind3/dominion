@@ -73,7 +73,7 @@ export function SpeakButton({text}:SpeakButtonProps){
   }
  },[locale,playing,serverReady,stop,text])
 
- return <Button className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] text-[#7C7469] hover:bg-[#F3EEE5]"
+ return <Button className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] text-muted hover:bg-surface-warm"
   onClick={()=>void speak()} disabled={busy} title={playing?stopLabel:label} aria-label={playing?stopLabel:label} aria-pressed={playing}>
   {playing?<Square size={14} fill="currentColor"/>:<Volume2 size={14}/>}
  </Button>
