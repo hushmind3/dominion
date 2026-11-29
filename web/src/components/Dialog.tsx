@@ -35,16 +35,17 @@ export function DialogBackdrop({children,onDismiss,...props}:HTMLAttributes<HTML
    else if(!event.shiftKey&&current===last){event.preventDefault();first.focus()}
   }
   document.addEventListener('keydown', onKeyDown)
-  // Initial focus belongs to the new modal. Preserve React's autoFocus when
-  // it has already selected a field, and restore the previous focus on close.
+  // Focus the real, labelled modal rather than a possibly inert child control.
+  // Lazy descendants may commit on the next frame, so recheck once after paint.
   const dialog = container.current?.querySelector<HTMLElement>('[role="dialog"]')
-  if (dialog && !dialog.contains(document.activeElement)) {
-   const candidate = Array.from(dialog.querySelectorAll<HTMLElement>(
-    'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
-   )).find(element=>element.getClientRects().length>0&&element.getAttribute('aria-hidden')!=='true')
-   ;(candidate||dialog).focus({preventScroll: true})
+  const focusDialog = () => {
+   if (dialogs.at(-1)===id && dialog && !dialog.contains(document.activeElement))
+    dialog.focus({preventScroll: true})
   }
+  focusDialog()
+  const frame = requestAnimationFrame(focusDialog)
   return () => {
+   cancelAnimationFrame(frame)
    document.removeEventListener('keydown', onKeyDown)
    const top = dialogs.at(-1) === id
    dialogs.splice(dialogs.indexOf(id), 1)
