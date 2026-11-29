@@ -15,7 +15,7 @@ permissions:
   contents: read
 concurrency:
   group: sub4-product-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   frontend:
     if: github.ref == 'refs/heads/branch4'
