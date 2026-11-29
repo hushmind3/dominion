@@ -7,6 +7,7 @@ import {LearningRecords} from './memory/LearningRecords'
 import {t,useLocale,type LocaleKey} from '../i18n'
 import {GrowthDashboard} from './memory/Growth'
 import {HarnessPromptsPanel} from './memory/HarnessPromptsPanel'
+import {AlgorithmManager} from './memory/AlgorithmManager'
 import {SystemPromptPanel} from './memory/SystemPromptPanel'
 import {SourceEvidence} from './memory/SourceEvidence'
 
@@ -25,13 +26,13 @@ const statusOf=(memory:Memory)=>memory.retrievalEligible?'active':memory.status&
 
 export function MemoryPage(){
  const locale=useLocale()
- const readTab=(): 'memories'|'systemPrompt'|'harness'=>{
+ const readTab=(): 'memories'|'systemPrompt'|'harness'|'algorithms'=>{
   const view=new URLSearchParams(window.location.hash.split('?')[1]||'').get('view')
-  return view==='systemPrompt'||view==='harness'?view:'memories'
+  return view==='systemPrompt'||view==='harness'||view==='algorithms'?view:'memories'
  }
  const [tab,setTab]=useState(readTab)
  useEffect(()=>{const sync=()=>setTab(readTab());window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync)},[])
- const chooseTab=(next:'memories'|'systemPrompt'|'harness')=>{setTab(next);window.location.hash=next==='memories'?'#/memory':'#/memory?view='+next}
+ const chooseTab=(next:'memories'|'systemPrompt'|'harness'|'algorithms')=>{setTab(next);window.location.hash=next==='memories'?'#/memory':'#/memory?view='+next}
  const memories=useRemote<Memory[]>('/api/memories',[])
  const agents=useRemote<Agent[]>('/api/agents',[])
  const [query,setQuery]=useState(''),[text,setText]=useState(''),[scope,setScope]=useState('shared')
@@ -101,8 +102,12 @@ export function MemoryPage(){
     className={'rounded-lg px-4 py-2 text-sm font-semibold '+(tab==='harness'?'bg-[#3A342D] text-white':'bg-[#F4F1EB] text-[#776E64] hover:bg-[#EEE5D9]')}>
     <SlidersHorizontal size={14} className="mr-1 inline"/>{locale==='en'?'Execution prompts':'실행 지침'}
    </button>
+   <button type="button" role="tab" aria-selected={tab==='algorithms'} onClick={()=>chooseTab('algorithms')}
+    className={'rounded-lg px-4 py-2 text-sm font-semibold '+(tab==='algorithms'?'bg-[#3A342D] text-white':'bg-[#F4F1EB] text-[#776E64] hover:bg-[#EEE5D9]')}>
+    {locale==='en'?'Algorithms':'알고리즘'}
+   </button>
   </div>
-  {tab==='systemPrompt'?<SystemPromptPanel/>:tab==='harness'?<HarnessPromptsPanel/>:<>
+  {tab==='systemPrompt'?<SystemPromptPanel/>:tab==='harness'?<HarnessPromptsPanel/>:tab==='algorithms'?<AlgorithmManager/>:<>
   <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
    <Panel className="min-w-0 p-5">
     <Subheading title={t('memory.new')} extra={<Action disabled={busy||!text.trim()} onClick={save}><Plus size={16}/> {t('memory.save')}</Action>}/>

@@ -5,7 +5,9 @@ import {
   BookOpenText,
   Bot,
   Cpu,
+  FileText,
   House,
+  ListTodo,
   RadioTower,
   Settings2,
   ShieldCheck,
@@ -24,6 +26,12 @@ const ModelHub = lazy(() =>
 )
 const AgentsPage = lazy(() =>
   import('./pages/Agents').then((module) => ({ default: module.AgentsPage })),
+)
+const TasksPage = lazy(() =>
+  import('./pages/Tasks').then((module) => ({ default: module.TasksPage })),
+)
+const PromptsPage = lazy(() =>
+  import('./pages/Prompts').then((module) => ({ default: module.PromptsPage })),
 )
 const ExtensionsPage = lazy(() =>
   import('./pages/Extensions').then((module) => ({
@@ -49,6 +57,20 @@ type SettingsEntry = {
 }
 
 export const settingsPages = {
+  tasks: {
+    label: 'nav.tasks',
+    description: 'workspace.description.tasks',
+    group: 'nav.group.workspace',
+    icon: ListTodo,
+    render: () => <TasksPage />,
+  },
+  prompts: {
+    label: 'nav.prompts',
+    description: 'workspace.description.prompts',
+    group: 'nav.group.workspace',
+    icon: FileText,
+    render: () => <PromptsPage />,
+  },
   home: {
     label: 'nav.home',
     description: 'workspace.description.home',

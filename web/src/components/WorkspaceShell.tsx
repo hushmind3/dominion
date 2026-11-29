@@ -6,7 +6,7 @@ import {Button, TextInput} from './Primitives'
 import {t, useLocale} from '../i18n'
 import {settingsPages, isSettingsPage, type SettingsPage} from '../workspacePages'
 
-const primaryPages: SettingsPage[] = ['home', 'models', 'extensions', 'memory', 'settings']
+const primaryPages: SettingsPage[] = ['home', 'tasks', 'prompts', 'models', 'extensions', 'memory', 'settings']
 type SidebarProps = {
   page: SettingsPage
   navOpen: boolean
