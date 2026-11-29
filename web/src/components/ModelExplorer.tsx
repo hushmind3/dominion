@@ -6,46 +6,14 @@ import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
 import {t,useLocale} from '../i18n'
 import {translateError} from '../i18n/errors'
 import {classifyRuntimeFailure,engineForModel,memoryFit as getMemoryFit,modelPreflight,planDownloadLaunch,preferredServerModelFormat,requiredMemory,selectRecommended,selectSmaller} from '../utils/modelHardware'
-type Catalog={id:string;author:string;name:string;library:string;createdAt?:string;downloads:number;likes:number;gated:boolean;updatedAt:string;description:string;task:string;tags:string[]}
-type Option={id:string;format:'gguf'|'mlx';label:string;quantization:string;bytes:number;files:string[];shards:number}
-type Detail=Catalog&{revision:string;license:string;architecture:string;options:Option[];readme:string}
-type Installed={id:string;repo:string;optionId?:string;source?:string;externalPath?:string;format:'gguf'|'mlx';label:string;bytes:number;installedAt:string}
-type Job={id:string;repo:string;optionId:string;revision?:string;status:string;downloaded:number;total:number;current:string;error:string;installedId?:string;startedAt?:string}
-type Runtime={status:string;id?:string;repo?:string;engine?:string;name?:string;model?:string;error?:string;setup?:{status:string;engine?:string;backend:string;downloaded:number;total:number;tag:string;file?:string;error:string};capabilities?:{gguf:{available:boolean;backend?:string;installable?:boolean;path?:string|null;installMethod?:string};mlx:{available:boolean;backend?:string;installable?:boolean;standalone?:boolean;path?:string|null;installMethod?:string};lmstudio?:{available:boolean};memory:{total:number;free:number;platform?:string;arch?:string};gpu?:{kind:string;free:number}|null}}
+import type {Catalog,Option,Detail,Installed,Job,Runtime} from '../features/models/modelLibraryTypes'
+import {readPendingLaunch,readPendingEngineLaunch,launchKey,engineLaunchKey,type PendingLaunch,type PendingEngineLaunch} from '../features/models/modelLaunchSession'
 const fmt=(v=0)=>v>=1073741824?(v/1073741824).toFixed(1)+' GB':v>=1048576?(v/1048576).toFixed(0)+' MB':v>=1024?(v/1024).toFixed(0)+' KB':String(v)+' B'
 const shorten=(v:string,n=45)=>v.length>n?v.slice(0,n-3)+'…':v
 const compactNumber=(v=0)=>v>=1e6?(v/1e6).toFixed(1)+'M':v>=1e3?(v/1e3).toFixed(1)+'K':String(v)
 const cleanMarkdown=(value='')=>String(value).replace(/^---[\s\S]*?---/,'').replace(/```[\s\S]*?```/g,' ').replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g,' ').replace(/!\[[^\]]*\]\([^)]*\)/g,' ').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/^\s*\|.*$/gm,' ').replace(/^\s*[-:]{3,}\s*$/gm,' ').replace(/<[^>]+>/g,' ').replace(/^#{1,6}\s*/gm,'').replace(/[*_`>]/g,'').replace(/\n{3,}/g,'\n\n').trim()
 const updatedLabel=(value:string)=>value?new Date(value).toLocaleDateString():''
 const viewTabs=[{id:'installed',label:'models.tab.installed',icon:HardDrive},{id:'search',label:'models.tab.search',icon:Search},{id:'import',label:'models.tab.import',icon:FolderOpen}] as const
-type PendingLaunch={jobId:string;repo:string;optionId:string;revision:string;createdAt:number}
-const launchKey='dominion-model-pending-launch'
-const readPendingLaunch=():PendingLaunch|null=>{
- try{
-  const raw=window.sessionStorage.getItem(launchKey)
-  if(!raw)return null
-  const value=JSON.parse(raw) as Partial<PendingLaunch>
-  if(typeof value.jobId==='string'&&value.jobId&&typeof value.repo==='string'&&typeof value.optionId==='string'
-   &&typeof value.revision==='string'&&typeof value.createdAt==='number'
-   &&Date.now()-value.createdAt>=0&&Date.now()-value.createdAt<24*60*60*1000)return value as PendingLaunch
-  window.sessionStorage.removeItem(launchKey)
- }catch{/* The browser may block session storage; launching still works in memory. */}
- return null
-}
-type PendingEngineLaunch={id:string;from:'installed'|'search';createdAt:number}
-const engineLaunchKey='dominion-model-engine-retry'
-const readPendingEngineLaunch=():PendingEngineLaunch|null=>{
- try{
-  const raw=window.sessionStorage.getItem(engineLaunchKey)
-  if(!raw)return null
-  const value=JSON.parse(raw) as Partial<PendingEngineLaunch>
-  if(typeof value.id==='string'&&value.id&&['installed','search'].includes(value.from||'')
-    &&typeof value.createdAt==='number'&&Date.now()-value.createdAt>=0
-    &&Date.now()-value.createdAt<24*60*60*1000)return value as PendingEngineLaunch
-  window.sessionStorage.removeItem(engineLaunchKey)
- }catch{/* Session storage can be disabled; in-memory navigation still works. */}
- return null
-}
 export function ModelExplorer({initialView='installed',hideNavigation=false}:{initialView?:'installed'|'search'|'import';hideNavigation?:boolean}={}){
  useLocale()
  const [view,setView]=useState<'installed'|'search'|'import'>(initialView)
