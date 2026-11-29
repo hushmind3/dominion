@@ -612,3 +612,18 @@ test('waiting native approvals keep polling because owners may decide elsewhere'
  assert.doesNotMatch(native,/stopPolling = new Set\([^\n]*'awaiting_approval'/)
  assert.match(native,/providers\.filter\(nativeAgentProviderEligible\)/)
 })
+
+test('catalog components are independent and extension family settings are registered adapters',()=>{
+ const shell=source('src/pages/extensions/PluginCatalog.tsx')
+ const detail=source('src/pages/extensions/catalog/PluginDetails.tsx')
+ const registry=source('src/pages/extensions/catalog/PluginSurfaces.tsx')
+ const cards=source('src/pages/extensions/catalog/PluginCards.tsx')
+ const progress=source('src/pages/extensions/catalog/InstallProgress.tsx')
+ assert.match(shell,/import \{PluginCard,PluginFilters\} from '\.\/catalog\/PluginCards'/)
+ assert.match(shell,/import \{PluginDetails\} from '\.\/catalog\/PluginDetails'/)
+ assert.doesNotMatch(shell,/function PluginDetails\(/)
+ assert.match(detail,/<PluginSettingSurfaces item=\{item\}/)
+ for(const id of ['host','native-accounts','mcp','sdk-app','native-service'])assert.ok(registry.includes("id:'"+id+"'"),id)
+ assert.match(cards,/export function PluginCard\(/)
+ assert.match(progress,/export function InstallProgress\(/)
+})
