@@ -1450,10 +1450,7 @@ pub fn save_grounded(
         .and_then(source_time_rfc3339)
         .unwrap_or_else(|| learned_at.clone())
         .to_string();
-    let saved = store
-        .put(
-            "memory",
-            &json!({
+    let saved = json!({
                 "id": id, "text": canonical, "type": kind, "importance": importance.clamp(0.0,1.0),
                 "revision": stable_id(&[&id, &canonical, kind, "agent", "active"]),
                 "scope": "agent", "agentId": scope.agent_id, "partitionKey": scope.partition_key,
@@ -1465,12 +1462,13 @@ pub fn save_grounded(
                     .and_then(|message|message["role"].as_str()),
                 "verification": "source_quote","sourceAuthors":evidence.iter().filter_map(|message|message["metadata"].get("origin").filter(|origin|origin.is_object())).collect::<Vec<_>>(),
                 "sourceAuthorKey":source_author_key,
-            }),
-        )
-        .ok_or("기억 저장에 실패했습니다.")?;
+            });
+    let mut superseded = Vec::new();
+    let mut transitions = Vec::new();
     if let Some(key) = normalized_key {
         for mut previous in existing {
             if previous["key"].as_str() == Some(&key) && previous["id"] != saved["id"] {
+                let before = previous.clone();
                 previous["status"] = json!("superseded");
                 previous["supersededBy"] = saved["id"].clone();
                 previous["validUntil"] = json!(valid_from);
@@ -1479,12 +1477,18 @@ pub fn save_grounded(
                 previous["changeEvidenceQuote"] = json!(evidence_quote);
                 let revision = content_revision(&previous);
                 previous["revision"] = json!(revision);
-                store
-                    .put("memory", &previous)
-                    .ok_or("이전 기억 갱신에 실패했습니다.")?;
+                transitions.push(json!({"id":format!("memory-transition-{}",stable_id(&[
+                    previous["id"].as_str().unwrap_or(""),saved["id"].as_str().unwrap_or(""),&learned_at,"superseded"])),
+                    "partitionKey":scope.partition_key,"agentId":scope.owner(),"key":key,
+                    "fromMemoryId":before["id"],"toMemoryId":saved["id"],"occurredAt":learned_at,
+                    "kind":"superseded","sourceMessageIds":source_message_ids,"evidenceQuote":evidence_quote,
+                    "before":before,"after":saved}));
+                superseded.push(previous);
             }
         }
     }
+    store.transition_memory(&saved,&superseded,&transitions)
+        .map_err(|_| "기억과 변경 이력을 함께 저장하지 못했습니다.")?;
     Ok(saved)
 }
 
@@ -1764,6 +1768,13 @@ mod tests {
         assert_eq!(historical["changeSourceMessageIds"], json!(["u2"]));
         assert_eq!(historical["changeEvidenceQuote"], "기본 언어를 Kotlin으로 바꾼다");
         assert_eq!(second["validFrom"], second_source_time);
+        let ledger=db.memory_transitions("local","a","language");
+        assert_eq!(ledger.len(),1);
+        assert_eq!(ledger[0]["fromMemoryId"],first["id"]);
+        assert_eq!(ledger[0]["toMemoryId"],second["id"]);
+        assert_eq!(ledger[0]["sourceMessageIds"],json!(["u2"]));
+        assert_eq!(ledger[0]["before"]["text"],first["text"]);
+        assert_eq!(ledger[0]["after"]["text"],second["text"]);
         assert_eq!(retrieve(&db, &scope, "기본 언어", 10).len(), 1);
         save_grounded(
             &db,
