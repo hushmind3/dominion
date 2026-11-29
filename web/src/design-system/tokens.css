@@ -46,16 +46,20 @@
   --color-feature-positive-surface: #F4FAF3;
   --color-feature-positive-border: #CFE0CF;
   --color-feature-info: #5979E8;
+  --color-feature-info-ink: #3156C2;
   --color-feature-violet: #6B4FA0;
   --color-feature-violet-surface: #E9E1F5;
   --color-feature-teal: #15AAA1;
+  --color-feature-teal-ink: #006963;
   --color-feature-amber: #F2934E;
   --color-feature-rose: #E86E86;
   --color-feature-sky: #6D8B9F;
   --color-feature-gold: #AA8B63;
+  --color-feature-gold-ink: #765733;
   --color-status-success: #17804B;
   --color-status-danger: #BE3B30;
   --color-status-warning: #B77C14;
+  --color-status-warning-ink: #785114;
   --color-status-warning-surface: #FFF3E8;
   --color-status-danger-surface: #FBF1EC;
 
