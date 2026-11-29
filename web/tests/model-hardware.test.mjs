@@ -31,7 +31,8 @@ test('model launch failures distinguish memory, files and engines',()=>{
 })
 test('model menu renders only one Hugging Face browser and unique tab id',()=>{
  const source=readFileSync(new URL('../src/pages/Models.tsx',import.meta.url),'utf8')
- assert.equal([...source.matchAll(/id:'huggingface'/g)].length,1)
+ const hub=readFileSync(new URL('../src/hooks/useModelHub.ts',import.meta.url),'utf8')
+ assert.equal([...hub.matchAll(/id:'huggingface'/g)].length,1)
  assert.equal([...source.matchAll(/<ModelExplorer[^>]*initialView="search"/g)].length,1)
  assert.match(source,/hideManagementNavigation/)
 })
@@ -135,7 +136,8 @@ test('OpenRouter free model lookup remains separate from authenticated registrat
 test('public catalog opens the provider model list without entering an API key',()=>{
  const models=readFileSync(new URL('../src/pages/Models.tsx',import.meta.url),'utf8')
  const account=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')
- assert.match(models,/setBrowseProviderId\(p\.id\);setTab\('connect'\)/)
+ const catalogPanel=readFileSync(new URL('../src/features/models/ProviderCatalogPanel.tsx',import.meta.url),'utf8')
+ assert.match(catalogPanel,/setBrowseProviderId\(p\.id\);setTab\('connect'\)/)
  assert.match(models,/initialProviderId=\{tab==='connect'\?browseProviderId:undefined\}/)
  assert.match(account,/initialCatalogApplied\.current=initialProviderId/)
  assert.match(account,/void loadCatalogModels\(initialProviderId\)/)

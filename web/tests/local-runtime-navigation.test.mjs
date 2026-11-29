@@ -15,9 +15,10 @@ test('chat local setup navigates to existing runtime installer view',()=>{
 
 test('model hub reuses one existing runtime installer, legacy local gateways stay advanced',()=>{
  const hub=source('../src/pages/Models.tsx')
+ const state=source('../src/hooks/useModelHub.ts')
  const explorer=source('../src/components/ModelExplorer.tsx')
  assert.equal([...hub.matchAll(/<ModelExplorer initialView=/g)].length,1)
- assert.match(hub,/modelHubLanding\(window\.location\.hash\)/)
+ assert.match(state,/modelHubLanding\(window\.location\.hash\)/)
  assert.match(hub,/외부 로컬 서버 연결 \(고급\)/)
  assert.match(hub,/tab==='local'&&<div className="mb-4"><ModelExplorer/)
  const runtime=explorer.indexOf("t('models.runtimes')")
