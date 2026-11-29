@@ -248,9 +248,10 @@ mod tests{
             assert_eq!(status["integrityOk"],true);assert_eq!(status["runtimeOk"],true);
             assert_eq!(definitions(&state)[0]["function"]["name"],name);
             assert!(crate::engine::tools::requires_approval(&name));
-            // Package tools are not observational and must not run in
-            // parallel read batches or escape a read-only worker.
-            assert!(!crate::engine::tools::observational(&name));
+            // The external package adapter must remain write-class and require
+            // owner approval even when the tool description looks read-only.
+            let external=crate::integrations::registry::native_external_tools(&state).await;
+            assert!(external.iter().any(|tool|tool.name==name&&!tool.read_only));
             assert!(crate::integrations::registry::is_external(&name));
             assert!(crate::integrations::registry::tool_requires_approval(&state,&name));
             assert_eq!(execute(&state,&name,&json!({"text":"real child process"})).await.unwrap()["result"]["text"],"real child process");
