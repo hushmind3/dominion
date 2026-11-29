@@ -4,7 +4,7 @@
 //! a local llama.cpp cross-encoder is invoked only for ambiguous top results.
 use serde_json::{json, Value};
 use std::{
-    collections::{hash_map::DefaultHasher, BTreeMap, BTreeSet},
+    collections::{hash_map::DefaultHasher, BTreeMap, BTreeSet, VecDeque},
     hash::{Hash, Hasher},
     sync::{Mutex, OnceLock},
     time::Duration,
@@ -22,9 +22,54 @@ fn embedding_inputs(model: &str, query: &str, documents: &[String]) -> Vec<Strin
     }
 }
 
-fn cache() -> &'static Mutex<BTreeMap<(String, u64), Vec<f64>>> {
-    static CACHE: OnceLock<Mutex<BTreeMap<(String, u64), Vec<f64>>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(BTreeMap::new()))
+const EMBEDDING_CACHE_CAP:usize=8192;
+#[derive(Default)]
+struct EmbeddingCache{
+    values:BTreeMap<(String,u64),Vec<f64>>,
+    insertions:VecDeque<(String,u64)>,
+}
+impl EmbeddingCache{
+    fn get(&self,key:&(String,u64))->Option<&Vec<f64>>{
+        self.values.get(key)
+    }
+    fn insert(&mut self,key:(String,u64),embedding:Vec<f64>){
+        if !self.values.contains_key(&key){
+            self.insertions.push_back(key.clone());
+        }
+        self.values.insert(key,embedding);
+        while self.values.len()>EMBEDDING_CACHE_CAP{
+            if let Some(old)=self.insertions.pop_front(){
+                self.values.remove(&old);
+            }else{break;}
+        }
+    }
+}
+fn cache() -> &'static Mutex<EmbeddingCache>{
+    static CACHE: OnceLock<Mutex<EmbeddingCache>>=OnceLock::new();
+    CACHE.get_or_init(||Mutex::new(EmbeddingCache::default()))
+}
+
+/// Check a complete provider batch before caching any vector. A malformed
+/// row cannot poison future retrieval or turn into an unrelated 0.0 score.
+fn decode_vectors(payload:&Value,expected:usize)->Option<Vec<Vec<f64>>>{
+    let rows=payload["embeddings"].as_array()?;
+    if rows.len()!=expected{return None;}
+    let mut dimensions=None;
+    let mut output=Vec::with_capacity(rows.len());
+    for row in rows{
+        let numbers=row.as_array()?;
+        if numbers.is_empty()||numbers.len()>4096{return None;}
+        match dimensions{
+            Some(d) if d!=numbers.len()=>return None,
+            None=>dimensions=Some(numbers.len()),
+            _=>{},
+        }
+        let vector=numbers.iter().map(Value::as_f64)
+            .collect::<Option<Vec<_>>>()?;
+        if vector.iter().any(|number|!number.is_finite()){return None;}
+        output.push(vector);
+    }
+    Some(output)
 }
 fn text_key(text: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
@@ -128,23 +173,12 @@ async fn embed(texts: &[String]) -> Option<Vec<Vec<f64>>> {
     if !response.status().is_success() {
         return None;
     }
-    let payload: Value = response.json().await.ok()?;
-    let vectors = payload["embeddings"].as_array()?;
-    if vectors.len() != missing_indexes.len() {
-        return None;
-    }
-    let mut cache = cache().lock().ok()?;
-    for (index, vector) in missing_indexes.into_iter().zip(vectors) {
-        let vector = vector
-            .as_array()?
-            .iter()
-            .map(Value::as_f64)
-            .collect::<Option<Vec<_>>>()?;
-        cache.insert((model.clone(), text_key(&texts[index])), vector.clone());
-        result[index] = Some(vector);
-    }
-    if cache.len() > 8192 {
-        cache.clear();
+    let payload:Value=response.json().await.ok()?;
+    let decoded=decode_vectors(&payload,missing_indexes.len())?;
+    let mut cache=cache().lock().ok()?;
+    for (index,vector) in missing_indexes.into_iter().zip(decoded){
+        cache.insert((model.clone(),text_key(&texts[index])),vector.clone());
+        result[index]=Some(vector);
     }
     result.into_iter().collect()
 }
@@ -350,6 +384,32 @@ mod tests {
         assert!((scores[0][1]-scores[1][0]).abs()<1e-9);
         assert!(scores[0][1]>scores[0][2],"{method}: {scores:?}");
         assert!(matches!(method,"local-embedding+dense-lexical"|"lexical-offline-fallback"));
+    }
+
+    #[test]
+    fn vector_cache_eviction_does_not_discard_all_active_embeddings(){
+        let mut cache=EmbeddingCache::default();
+        for index in 0..(EMBEDDING_CACHE_CAP+3){
+            cache.insert(("fixture".into(),index as u64),vec![index as f64]);
+        }
+        assert_eq!(cache.values.len(),EMBEDDING_CACHE_CAP);
+        assert!(cache.get(&("fixture".into(),0)).is_none());
+        assert!(cache.get(&("fixture".into(),1)).is_none());
+        assert_eq!(cache.get(&("fixture".into(),(EMBEDDING_CACHE_CAP+2) as u64))
+            .unwrap().len(),1);
+    }
+
+    #[test]
+    fn embedding_batch_rejects_ragged_empty_and_malformed_vectors(){
+        assert!(decode_vectors(&json!({"embeddings":[[1.0,0.1],[0.7,0.3]]}),2).is_some());
+        for value in [
+            json!({"embeddings":[[1.0],[0.0,2.0]]}),
+            json!({"embeddings":[[],[]]}),
+            json!({"embeddings":[[0.4,"invalid"],[0.1,0.2]]}),
+            json!({"embeddings":[[0.4,0.2]]})
+        ]{
+            assert!(decode_vectors(&value,2).is_none(),"{value}");
+        }
     }
 
     #[test]
