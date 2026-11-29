@@ -9,6 +9,8 @@ const MAX_SKILL_METADATA_BYTES: usize = 64 * 1024;
 // truncated: keep the complete bounded file or reject the import.
 const MAX_SKILL_INSTRUCTIONS_BYTES: u64 = 1024 * 1024;
 const MAX_CATALOG_ENTRIES: usize = 20_000;
+// Claude plugin marketplaces can nest several plugin/version directories.
+const MAX_CATALOG_DEPTH: usize = 12;
 const MAX_CATALOG_SKILLS: usize = 512;
 const MAX_SKILL_TREE_ENTRIES: usize = 4_096;
 const MAX_SKILL_TREE_DEPTH: usize = 12;
@@ -114,7 +116,7 @@ fn walk(
     dir: &Path, depth: usize, budget: &mut CatalogBudget,
     found: &mut Vec<PathBuf>, claude_commands: bool,
 ) {
-    if depth > 5 || budget.exhausted {
+    if depth > MAX_CATALOG_DEPTH || budget.exhausted {
         return;
     }
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -716,6 +718,26 @@ mod tests {
         assert_eq!(state.store.all("skill").len(), 1);
         assert_eq!(std::fs::read_to_string(installed_path.join("SKILL.md")).unwrap(), full);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn deeply_nested_claude_marketplace_skills_are_discoverable() {
+        let (state, dir) = temp_state();
+        let home = std::env::var("HOME").unwrap_or_default();
+        // Walk a Claude-style nested marketplace using an isolated temporary
+        // tree rather than reading or changing the developer's real home.
+        let nested = dir.join("marketplaces/org/plugins/a/releases/v3/skills/deep");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join("SKILL.md"),
+            "---\nname: deep\ndescription: Long-lived nested marketplace skill\n---\nContinue.").unwrap();
+        let mut found=Vec::new();
+        let mut budget=CatalogBudget::default();
+        walk(&dir.join("marketplaces"),0,&mut budget,&mut found,false);
+        assert_eq!(found,vec![nested.join("SKILL.md")]);
+        assert!(!budget.exhausted);
+        assert!(roots(&state).iter().any(|(source,_)|source=="Claude Code · 마켓플레이스"));
+        let _ = home;
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]
