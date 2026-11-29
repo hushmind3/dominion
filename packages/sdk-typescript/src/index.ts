@@ -240,7 +240,7 @@ export class DominionAgentClient {
   private readonly transport: typeof fetch;
 
   constructor(options: ClientOptions = {}) {
-    this.baseUrl = (options.baseUrl ?? 'http://127.0.0.1:4317').replace(/\/$/, '');
+    this.baseUrl = (options.baseUrl ?? 'http://127.0.0.1:4323').replace(/\/$/, '');
     this.adminToken = options.adminToken;
     this.transport = options.fetch ?? fetch;
   }
@@ -505,7 +505,7 @@ export class DominionExtensionClient {
     if(!/^[a-z][a-z0-9.-]{0,63}$/.test(options.id)||options.id.includes('..')||options.id.endsWith('.'))
       throw new DominionSdkError('Invalid extension ID',400);
     if(!/^[a-f0-9]{64}$/i.test(options.token))throw new DominionSdkError('Invalid extension credential',400);
-    const url=new URL(options.baseUrl??'http://127.0.0.1:4317');
+    const url=new URL(options.baseUrl??'http://127.0.0.1:4323');
     if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.search||url.hash)
       throw new DominionSdkError('Invalid base URL',400);
     this.base=url.toString().replace(/\/$/,'');
