@@ -385,6 +385,7 @@ export function ModelHub(){
   </section>}
   {tab==='connect'&&<QuickConnect busy={Boolean(oauthBusy)} pending={loginPending} loginUrl={loginUrl} message={loginMessage}
    onKey={name=>{const preset=providerPresets.find(item=>item.name===name);if(preset)openPreset(preset)}} onLocal={()=>setTab('local')}/>}
+  {tab==='cloud'&&<DominionCloudAccount initialTab="cloud" hideManagementNavigation onProviderAdded={providers.reload}/>}
   {tab==='catalog'&&browseProviderId&&<><Button variant="ghost" className="mb-4" onClick={()=>setBrowseProviderId('')}><ArrowRight size={14} className="rotate-180"/>{t('models.simple.catalog')}</Button><DominionCloudAccount key={browseProviderId} initialTab="providers" initialProviderId={browseProviderId} hideManagementNavigation onProviderAdded={providers.reload}/></>}
    {tab==='catalog'&&!browseProviderId&&<section className="rounded-2xl border border-divider bg-surface p-5 shadow-[0_1px_2px_rgba(36,33,29,.04)]">
    <div className="mb-3 flex flex-wrap items-start justify-between gap-2"><div><h2 className="m-0 text-[16px] font-bold text-ink">{t('models.catalog.title')}</h2><p className="mt-1 text-[12px] text-muted">{t('models.catalog.desc')}</p></div><Button type="button" variant="ghost" size="sm" disabled={catalog.loading} onClick={()=>void catalog.reload()}>{catalog.loading?<RefreshCw size={13} className="animate-spin"/>:<RefreshCw size={13}/>} {t('models.catalog.refresh')}</Button></div>
