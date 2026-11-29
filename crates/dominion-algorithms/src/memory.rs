@@ -2,7 +2,7 @@
 //! Visibility, scope and evidence lineage are enforced by the host BEFORE
 //! ranking, and the lineage callback reads trusted persisted evidence only.
 use serde_json::{json,Value};
-use std::collections::{BTreeSet,HashSet};
+use std::collections::{BTreeSet,HashMap,HashSet};
 const MAX_RETRIEVAL_CANDIDATES:usize=128;
 
 pub fn normalize(text: &str) -> String {
@@ -107,165 +107,88 @@ fn importance_bonus(record: &Value, strategy: &str, algorithm: &Value, now: &chr
     }
 }
 
-pub fn bm25_scores(
-    query_terms: &BTreeSet<String>,
-    documents: &[BTreeSet<String>],
-    k1: f64,
-    b: f64,
-) -> Vec<f64> {
-    let count = documents.len().max(1) as f64;
-    let average = documents
-        .iter()
-        .map(|document| document.len() as f64)
-        .sum::<f64>()
-        / count;
-    query_terms
-        .iter()
-        .map(|term| {
-            let df = documents
-                .iter()
-                .filter(|document| document.contains(term))
-                .count() as f64;
-            let idf = (1.0 + (count - df + 0.5) / (df + 0.5)).ln();
-            documents
-                .iter()
-                .map(|document| {
-                    let tf = if document.contains(term) { 1.0 } else { 0.0 };
-                    let length = document.len() as f64;
-                    let norm = k1 * (1.0 - b + b * length / average.max(1.0));
-                    idf * tf * (k1 + 1.0) / (tf + norm)
-                })
-                .collect::<Vec<_>>()
-        })
-        .fold(vec![0.0; documents.len()], |mut total, scores| {
-            for (index, score) in scores.into_iter().enumerate() {
-                total[index] += score;
-            }
-            total
-        })
-}
-
-
 /// Rank only records already filtered for ownership, lifecycle and evidence.
 /// The caller supplies a single reference time and a trusted lineage resolver.
 pub fn rank_authorized(
     records:Vec<Value>, query:&str, limit:usize, algorithm:&Value, rerank:&Value,
-    now:chrono::DateTime<chrono::Utc>, mut lineage:impl FnMut(&Value)->u8,
+    now:chrono::DateTime<chrono::Utc>, lineage:impl FnMut(&Value)->u8,
+)->Vec<Value>{
+    rank_authorized_with_semantic_scores(records,query,limit,algorithm,rerank,now,None,lineage)
+}
+
+pub fn rank_authorized_with_semantic_scores(
+    records:Vec<Value>, query:&str, limit:usize, algorithm:&Value, rerank:&Value,
+    now:chrono::DateTime<chrono::Utc>, semantic:Option<&HashMap<String,(f64,String)>>,
+    mut lineage:impl FnMut(&Value)->u8,
 )->Vec<Value>{
     let query_terms=terms(query);
     let compact_query=normalize(query);
-    let rerank_strategy = rerank["implementation"]
-        .as_str()
+    // Only the registered lineage kernel may use source trust as a ranking
+    // signal. This keeps the lexical baseline executable in the evaluator.
+    let lineage_selected = rerank["implementation"].as_str()
         .or_else(|| rerank["variant"].as_str())
-        .unwrap_or("none");
-    // Tokenizing every record is the expensive part of ranking, so the corpus
-    // is built only when a lexical reranker actually needs it. Corpus indices
-    // stay aligned with the record iteration below and are reused there, so a
-    // record is never tokenized twice in the same retrieval.
-    let corpus = if rerank_strategy.starts_with("bm25") {
-        Some(
-            records
-                .iter()
-                .map(|record| terms(record["text"].as_str().unwrap_or("")))
-                .collect::<Vec<_>>(),
-        )
-    } else {
-        None
-    };
-    let bm25 = corpus.as_ref().map(|corpus| {
-        bm25_scores(
-            &query_terms,
-            corpus,
-            rerank["parameters"]["k1"].as_f64().unwrap_or(1.2),
-            rerank["parameters"]["b"].as_f64().unwrap_or(0.75),
-        )
-    });
-    let evidence_lineage = rerank_strategy == "evidence-lineage-2026";
+        .is_none_or(|name| name == "evidence-lineage-2026");
     let mut scored = records
         .into_iter()
-        .enumerate()
-        .filter_map(|(record_index, mut record)| {
+        .filter_map(|mut record| {
             let text = record["text"].as_str()?;
-            let extracted;
-            let memory_terms = match &corpus {
-                Some(corpus) => &corpus[record_index],
-                None => {
-                    extracted = terms(text);
-                    &extracted
-                }
-            };
-            let matched = query_terms.intersection(memory_terms).count();
+            let memory_terms = terms(text);
+            let matched = query_terms.intersection(&memory_terms).count();
             let phrase =
                 compact_query.chars().count() >= 2 && normalize(text).contains(&compact_query);
             let importance = record["importance"].as_f64().unwrap_or(0.5).clamp(0.0, 1.0);
             // Standing owner preferences and procedures apply to every turn,
             // even when the query shares no words with them.
-            let always = importance >= 0.7
+            let always = record["retrievalSource"] != "historical_revision"
+                && importance >= 0.7
                 && matches!(
                     record["type"].as_str(),
                     Some("preference" | "procedure")
                 );
-            if matched == 0 && !phrase && !always {
+            let semantic_score=record["id"].as_str().and_then(|id|semantic.and_then(|scores|scores.get(id).map(|value|value.0)));
+            if matched == 0 && !phrase && !always && semantic_score.unwrap_or(0.0)<0.45 {
                 return None;
             }
-            let relevance = matched as f64
+            let lexical_relevance = matched as f64
                 / (query_terms.len() as f64 * memory_terms.len().max(1) as f64).sqrt();
+            let relevance=semantic_score.unwrap_or(lexical_relevance);
             let importance_strategy = algorithm["implementation"]
                 .as_str()
                 .or_else(|| algorithm["variant"].as_str())
                 .unwrap_or("recency-uses");
             let bonus = importance_bonus(&record, importance_strategy, algorithm, &now);
-            let score = if let Some(scores) = &bm25 {
-                let lexical = scores.get(record_index).copied().unwrap_or(0.0);
-                if rerank_strategy == "bm25-importance" {
-                    lexical * 2.0 + if phrase { 4.0 } else { 0.0 }
-                        + importance + bonus
-                } else if always && matched == 0 && !phrase {
-                    // The BM25 path must not silently drop standing owner
-                    // preferences/procedures when the query shares no words
-                    // with them. Keep the same non-BM25 baseline for exactly
-                    // the records the filter above promised to keep.
-                    1.0 + importance + bonus
-                } else {
-                    lexical * 2.0 + if phrase { 4.0 } else { 0.0 }
-                }
-            } else if always {
+            let score = if always {
                 1.0 + importance + bonus
             } else {
                 relevance * 10.0 + if phrase { 4.0 } else { 0.0 } + importance + bonus
             };
-            let provenance_tier = if evidence_lineage {
-                lineage(&record)
-            } else {0};
-            if evidence_lineage {
-                record["retrievalEvidence"]=json!({
-                    "basis":"persisted_native_message_lineage",
-                    "tier":provenance_tier,
-                    "unverified":provenance_tier==0,
-                    "counterexamples":record["counterexampleIds"].as_array()
-                        .map(Vec::len).unwrap_or(0),
-                });
-            }
-            Some((score, provenance_tier, phrase, matched, record))
+            let provenance_tier = if lineage_selected { lineage(&record) } else { 0 };
+            record["retrievalEvidence"]=json!({
+                "basis":"persisted_native_message_lineage",
+                "tier":provenance_tier,
+                "relevanceMethod":record["id"].as_str().and_then(|id|semantic.and_then(|scores|scores.get(id).map(|value|value.1.as_str()))).unwrap_or("lexical-fallback"),
+                "relevance":relevance,
+                "unverified":provenance_tier==0,
+                "counterexamples":record["counterexampleIds"].as_array()
+                    .map(Vec::len).unwrap_or(0),
+            });
+            Some((always, score, provenance_tier, phrase, matched, record))
         })
         .collect::<Vec<_>>();
     scored.sort_by(|a, b| {
-        (if evidence_lineage {
-            b.1.cmp(&a.1)
-                .then_with(||b.2.cmp(&a.2))
-                .then_with(||b.3.cmp(&a.3))
-        } else {
-            std::cmp::Ordering::Equal
-        })
-        .then_with(||b.0.total_cmp(&a.0))
-        .then_with(||b.4["createdAt"].as_str().unwrap_or("")
-            .cmp(a.4["createdAt"].as_str().unwrap_or("")))
-        .then_with(||a.4["id"].as_str().cmp(&b.4["id"].as_str()))
+        b.0.cmp(&a.0)
+        .then_with(||b.2.cmp(&a.2))
+        .then_with(||b.3.cmp(&a.3))
+        .then_with(||b.4.cmp(&a.4))
+        .then_with(||b.1.total_cmp(&a.1))
+        .then_with(||b.5["createdAt"].as_str().unwrap_or("")
+            .cmp(a.5["createdAt"].as_str().unwrap_or("")))
+        .then_with(||a.5["id"].as_str().cmp(&b.5["id"].as_str()))
     });
     let mut seen = HashSet::new();
     scored
         .into_iter()
-        .filter_map(|(_, _, _, _, record)| {
+        .filter_map(|(_, _, _, _, _, record)| {
             let key = format!(
                 "{}:{}",
                 record["sourceAuthorKey"].as_str().unwrap_or("owner"),
@@ -300,7 +223,17 @@ mod tests{
     fn standing_preferences_survive_zero_overlap(){
         let records=vec![json!({"id":"pref","text":"존댓말","type":"preference","importance":0.9})];
         let selected=rank_authorized(records,"database",1,&Value::Null,
-            &json!({"implementation":"bm25"}),chrono::Utc::now(),|_|0);
+            &json!({"implementation":"evidence-lineage-2026"}),chrono::Utc::now(),|_|0);
         assert_eq!(selected.len(),1);
+    }
+
+    #[test]
+    fn semantic_score_can_retrieve_authorized_memory_without_shared_terms(){
+        let records=vec![json!({"id":"language","text":"한국어로 답변하는 것을 선호","importance":0.4})];
+        let mut scores=HashMap::new();scores.insert("language".into(),(0.83,"qwen3-embedding+dense-lexical-calibrated".into()));
+        let selected=rank_authorized_with_semantic_scores(records,"답변 언어 설정",1,&Value::Null,
+            &json!({"implementation":"evidence-lineage-2026"}),chrono::Utc::now(),Some(&scores),|_|0);
+        assert_eq!(selected.len(),1);
+        assert_eq!(selected[0]["retrievalEvidence"]["relevanceMethod"],"qwen3-embedding+dense-lexical-calibrated");
     }
 }

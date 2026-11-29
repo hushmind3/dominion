@@ -363,9 +363,22 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     const found=await get<{name:string}[]>('/api/tools');
     setCommandInfo(t('chat.cmd.tools',{count:found.filter(x=>x.name).length,list:found.filter(x=>x.name).map(x=>x.name).join(' · ')}));return;
    }
-   if(['mcp','skills','memory','agents','settings'].includes(name)){
-    const route=name==='mcp'||name==='skills'?'extensions':name;
-    window.location.hash='#/'+route;return;
+   if(name==='mcp'){
+    if(!arg){window.location.hash='#/extensions';return}
+    if(arg==='list'){
+     const servers=await get<{name?:string;transport?:string;enabled?:boolean}[]>('/api/mcp');
+     setCommandInfo(servers.length?servers.map(server=>'• '+(server.name||'MCP')+' · '+(server.enabled===false?'비활성':'활성')+' · '+(server.transport||'stdio')).join('\n'):'등록된 MCP 서버가 없습니다.');
+     return;
+    }
+    const query=arg.replace(/^search\s+/i,'').trim();
+    if(!query||query===arg){setCommandInfo('사용법: /mcp search 검색어 · /mcp list · /mcp');return}
+    const page=await get<{items?:{name?:string;displayName?:string;summary?:string}[]}>('/api/plugins/catalog?view=search&sort=recommended&q='+encodeURIComponent(query));
+    const items=page.items||[];
+    setCommandInfo(items.length?items.slice(0,10).map(item=>'• '+(item.displayName||item.name||'Plugin')+(item.summary?' — '+item.summary:'')).join('\n'):'검색 결과가 없습니다.');
+    return;
+   }
+   if(['skills','memory','agents','settings'].includes(name)){
+    window.location.hash='#/'+(name==='skills'?'extensions':name);return;
    }
    if(!current)throw Error(t('chat.cmd.noSession'));
    if(name==='name'){

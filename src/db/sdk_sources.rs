@@ -38,6 +38,32 @@ impl Store {
             .map_err(|e|e.to_string())?;
         rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
     }
+    /// Bounded history for one registered extension, selected by both source
+    /// fields so neighboring apps cannot leak into the result.
+    pub fn sdk_runs_for_source_id(&self,source_kind:&str,source_id:&str,limit:usize)->Result<Vec<Value>,String>{
+        let conn=self.conn.lock().map_err(|e|e.to_string())?;
+        let mut stmt=conn.prepare(
+            "SELECT data,id,created_at,updated_at FROM records
+             WHERE kind='sdk_run' AND json_extract(data,'$.source.kind')=?1
+               AND json_extract(data,'$.source.id')=?2
+             ORDER BY created_at DESC LIMIT ?3"
+        ).map_err(|e|e.to_string())?;
+        let rows=stmt.query_map(params![source_kind,source_id,limit.clamp(1,100) as i64],record_from_row)
+            .map_err(|e|e.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
+    }
+    /// Owner request inbox, restricted and bounded to one extension.
+    pub fn extension_requests(&self,app_id:&str,limit:usize)->Result<Vec<Value>,String>{
+        let conn=self.conn.lock().map_err(|e|e.to_string())?;
+        let mut stmt=conn.prepare(
+            "SELECT data,id,created_at,updated_at FROM records
+             WHERE kind='sdk_extension_request' AND json_extract(data,'$.appId')=?1
+             ORDER BY created_at DESC LIMIT ?2"
+        ).map_err(|e|e.to_string())?;
+        let rows=stmt.query_map(params![app_id,limit.clamp(1,200) as i64],record_from_row)
+            .map_err(|e|e.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
+    }
 }
 
 impl Store {

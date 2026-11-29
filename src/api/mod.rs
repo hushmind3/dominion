@@ -1,3 +1,5 @@
+pub mod plugin_catalog;
+pub mod plugin_host;
 mod response;
 #[cfg(test)]
 mod tests;
@@ -11,6 +13,9 @@ pub mod experience;
 pub mod memory;
 pub mod browser;
 pub mod extensions;
+pub mod extension_registry;
+pub mod extension_process;
+pub mod extension_requests;
 pub mod approvals;
 pub mod sessions;
 pub mod agents;
@@ -79,6 +84,7 @@ pub fn router(state: AppState) -> Router {
             "/api/settings/assistant",
             get(settings::assistant_settings).post(settings::save_assistant_settings),
         )
+        .route("/api/settings/harness-prompts",get(settings::harness_prompts).post(settings::save_harness_prompt))
         .route("/api/settings/system-prompt/preview",get(settings::system_prompt_preview))
         .route("/api/settings/system-prompt/override",post(settings::save_system_prompt_override))
         .route("/api/settings/harness-prompts",get(settings::harness_prompts).post(settings::save_harness_prompt))
@@ -168,6 +174,23 @@ pub fn router(state: AppState) -> Router {
         .route("/api/sdk/plugins/:id/heartbeat",post(sdk_plugins::heartbeat))
         .route("/api/sdk/plugins/:id/runs",post(sdk_plugins::start))
         .route("/api/sdk/plugins/:id/runs/:run_id",get(sdk_plugins::one))
+        .route("/api/extensions/releases",get(extension_process::releases))
+        .route("/api/extensions/apps",get(extension_registry::list).post(extension_registry::register))
+        .route("/api/extensions/apps/:id",get(extension_registry::one).delete(extension_registry::remove))
+        .route("/api/extensions/apps/:id/state",post(extension_registry::set_state))
+        .route("/api/extensions/apps/:id/grant",get(extension_registry::grant_status).post(extension_registry::issue_grant).delete(extension_registry::revoke_grant))
+        .route("/api/extensions/apps/:id/history",get(extension_registry::history))
+        .route("/api/extensions/apps/:id/requests",get(extension_requests::list).post(extension_requests::submit))
+        .route("/api/extensions/apps/:id/requests/:request",get(extension_requests::read))
+        .route("/api/extensions/apps/:id/requests/:request/review",post(extension_requests::review))
+        .route("/api/extensions/apps/:id/requests/:request/publish",post(extension_requests::publish))
+        .route("/api/extensions/apps/:id/requests/:request/artifacts",post(extension_requests::share_artifact))
+        .route("/api/extensions/apps/:id/requests/:request/artifacts/:artifact",get(extension_requests::artifact))
+        .route("/api/extensions/apps/:id/package",get(extension_process::status).post(extension_process::install).delete(extension_process::uninstall))
+        .route("/api/extensions/apps/:id/process/start",post(extension_process::start))
+        .route("/api/extensions/apps/:id/process/stop",post(extension_process::stop))
+        .route("/api/extensions/apps/:id/runs",post(extension_registry::scoped_start))
+        .route("/api/extensions/apps/:id/runs/:run",get(extension_registry::scoped_one))
         .route("/api/sdk/runs", get(sdk::list).post(sdk::start))
         .route("/api/sdk/runs/source/:kind", get(sdk::by_source))
         .route("/api/sdk/runs/:id", get(sdk::one))
@@ -302,6 +325,18 @@ pub fn router(state: AppState) -> Router {
         .route("/api/capabilities", get(system::capabilities))
         .route("/api/commands", get(system::commands))
         // compatibility surface
+        .route("/api/plugins/catalog", get(plugin_catalog::catalog))
+        .route("/api/plugins/artwork", get(plugin_catalog::artwork))
+        .route("/api/plugins/host", get(plugin_host::status))
+        .route("/api/plugins/host/start", post(plugin_host::start))
+        .route("/api/plugins/host/stop", post(plugin_host::stop))
+        .route("/api/plugins/host/plugins", get(plugin_host::plugins))
+        .route("/api/plugins/host/action", post(plugin_host::action))
+        .route("/api/plugins/host/plugin/:id", get(plugin_host::inspect))
+        .route("/api/plugins/host/plugin/:id/config", get(plugin_host::read_configuration).post(plugin_host::configuration))
+        .route("/api/plugins/install", post(plugin_host::install))
+        .route("/api/plugins/operations", get(plugin_host::operations))
+        .route("/api/plugins/operations/:id", get(plugin_host::operation))
         .route("/api/mcp/presets", get(extensions::mcp_presets))
         .route("/api/mcp/catalog", get(extensions::mcp_catalog))
         .route("/api/mcp/discover", get(extensions::mcp_discover))

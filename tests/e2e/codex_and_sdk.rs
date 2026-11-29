@@ -561,3 +561,53 @@ fn registered_plugin_submits_real_native_task_and_revokes_its_own_key(){
     let denied=app.client.post(format!("{base}/heartbeat")).header("x-dominion-plugin-token",token).send().unwrap();
     assert_eq!(denied.status().as_u16(),403);
 }
+
+#[test]
+fn managed_extension_catalog_grant_and_scoped_chat_use_the_native_sdk(){
+    let _serial=serial();
+    let (port,requests)=scripted_provider(|_|vec![json!({
+        "choices":[{"delta":{"content":"Scoped extension reply"},"finish_reason":"stop"}],
+        "usage":{"prompt_tokens":12,"completion_tokens":5,"total_tokens":17}
+    })]);
+    let app=TestApp::new(port,"native");
+    let providers=app.get("/api/providers");
+    let provider=providers[0]["id"].as_str().unwrap();
+    let manifest=json!({"schemaVersion":1,"id":"test.extension","name":"Test extension","version":"1.0.0","description":"SDK extension"});
+    let registered=app.client.post(format!("{}/api/extensions/apps",app.base)).json(&manifest).send().unwrap();
+    assert_eq!(registered.status().as_u16(),201);
+    app.post("/api/extensions/apps/test.extension/state",&json!({"enabled":true}));
+    let issued=app.post("/api/extensions/apps/test.extension/grant",&json!({
+        "providerId":provider,"model":"mock","tokenBudget":4096,"maxRuns":1
+    }));
+    let token=issued["token"].as_str().unwrap().to_owned();
+    let endpoint=format!("{}/api/extensions/apps/test.extension/runs",app.base);
+    let payload=json!({"instruction":"Reply with Scoped extension reply","idempotencyKey":"stable-retry"});
+    let start=app.client.post(&endpoint).header("x-dominion-extension-token",&token).json(&payload).send().unwrap();
+    assert_eq!(start.status().as_u16(),202);
+    let initial:Value=start.json().unwrap();
+    assert_eq!(initial["extension"],"test.extension");
+    let retry=app.client.post(&endpoint).header("x-dominion-extension-token",&token).json(&payload).send().unwrap();
+    assert!(retry.status().is_success());
+    let repeated:Value=retry.json().unwrap();
+    assert_eq!(repeated["id"],initial["id"]);
+    assert_eq!(app.get("/api/extensions/apps/test.extension/grant")["remainingRuns"],0);
+    let exhausted=app.client.post(&endpoint).header("x-dominion-extension-token",&token)
+        .json(&json!({"instruction":"one more","idempotencyKey":"second"})).send().unwrap();
+    assert_eq!(exhausted.status().as_u16(),429);
+    let id=initial["id"].as_str().unwrap();
+    let mut view=Value::Null;
+    for _ in 0..150 {
+        view=app.client.get(format!("{endpoint}/{id}")).header("x-dominion-extension-token",&token)
+            .send().unwrap().json().unwrap();
+        if view["status"]=="completed"||view["status"]=="failed"{break}
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    assert_eq!(view["status"],"completed","{view}");
+    assert_eq!(view["answer"],"Scoped extension reply");
+    assert!(view.get("sessionId").is_none());
+    assert_eq!(requests.lock().unwrap().len(),1,"retry must not make a second model call");
+    app.post("/api/extensions/apps/test.extension/state",&json!({"enabled":false}));
+    let disabled=app.client.post(&endpoint).header("x-dominion-extension-token",&token)
+        .json(&json!({"instruction":"disabled","idempotencyKey":"third"})).send().unwrap();
+    assert_eq!(disabled.status().as_u16(),403);
+}

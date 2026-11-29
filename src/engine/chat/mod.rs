@@ -6,6 +6,8 @@ mod codex_ws;
 mod context;
 mod context_engine;
 mod continuity;
+pub(crate) mod hybrid_retrieval;
+pub(crate) mod harness_prompts;
 #[path = "../../addons/integrations/chat_room_context.rs"]
 mod room_context;
 mod web_research;
@@ -81,6 +83,7 @@ pub(crate) fn private_system_prompt_preview(
         "input":input,
         "sessionId":session_id,
         "agentId":agent_id,
+        "directChat":agent_id.is_none(),
         "toolsEnabled":tools_enabled,
         "toolsExecutionEnabled":tools_enabled,
         "reasoningLanguage":if korean_reasoning{"ko"}else{"original"}

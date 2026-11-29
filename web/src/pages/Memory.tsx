@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {BookOpenText, Check, Pencil, Plus, Trash2} from 'lucide-react'
+import {BookOpenText, Check, Pencil, Plus, SlidersHorizontal, Trash2} from 'lucide-react'
 import {del, post, type Agent} from '../api'
 import {Button, TextInput, TextArea, SelectInput} from '../components/Primitives'
 import {Action, FormField, Headline, Notice, Panel, Subheading, useRemote} from '../components/UI'
@@ -90,10 +90,10 @@ export function MemoryPage(){
    </button>
    <button type="button" role="tab" aria-selected={tab==='harness'} onClick={()=>setTab('harness')}
     className={'rounded-lg px-4 py-2 text-sm font-semibold '+(tab==='harness'?'bg-[#A4583E] text-white':'bg-[#F7F1E6] text-[#675C51] hover:bg-[#EEE5D9]')}>
-    {locale==='en'?'Harness prompts':'체계적 프롬프트'}
+    <SlidersHorizontal size={14} className="mr-1 inline"/>{locale==='en'?'Execution prompts':'실행 지침'}
    </button>
   </div>
-  {tab==='harness'?<HarnessPromptsPanel/>:tab==='systemPrompt'?<SystemPromptPanel/>:<>
+  {tab==='systemPrompt'?<SystemPromptPanel/>:tab==='harness'?<HarnessPromptsPanel/>:<>
   <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
    <Panel className="min-w-0 p-5">
     <Subheading title={t('memory.new')} extra={<Action disabled={busy||!text.trim()} onClick={save}><Plus size={16}/> {t('memory.save')}</Action>}/>

@@ -334,6 +334,7 @@ dependencies = [
  "dominion-agent-sdk",
  "dominion-algorithms",
  "dominion-core",
+ "dominion-extensions",
  "futures-util",
  "hmac",
  "rand 0.8.8",
@@ -379,6 +380,13 @@ dependencies = [
  "sha2",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "dominion-extensions"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/dominion-core", "crates/dominion-algorithms", "crates/dominion-agent-sdk", "crates/dominion-harness"]
+members = [".", "crates/dominion-core", "crates/dominion-algorithms", "crates/dominion-agent-sdk", "crates/dominion-extensions", "crates/dominion-harness"]
 
 [package]
 name = "dominion"
@@ -14,6 +14,7 @@ readme = "README.md"
 dominion-core = { path = "crates/dominion-core" }
 dominion-algorithms = { path = "crates/dominion-algorithms" }
 dominion-agent-sdk = { path = "crates/dominion-agent-sdk" }
+dominion-extensions = { path = "crates/dominion-extensions" }
 axum = "0.7"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }

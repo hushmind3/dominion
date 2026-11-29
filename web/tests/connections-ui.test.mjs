@@ -10,6 +10,9 @@ import {
 const dir=dirname(fileURLToPath(import.meta.url))
 const page=readFileSync(resolve(dir,'../src/pages/Connections.tsx'),'utf8')
 const extensions=readFileSync(resolve(dir,'../src/pages/Extensions.tsx'),'utf8')
+const pluginCatalog=readFileSync(resolve(dir,'../src/pages/extensions/PluginCatalog.tsx'),'utf8')
+const pluginDirectory=readFileSync(resolve(dir,'../src/pages/extensions/catalog/usePluginDirectory.ts'),'utf8')
+const sdkPanel=readFileSync(resolve(dir,'../src/pages/extensions/SdkExtensionsPanel.tsx'),'utf8')
 const capabilities=readFileSync(resolve(dir,'../src/pages/Capabilities.tsx'),'utf8')
 const accounts=readFileSync(resolve(dir,'../src/components/ConnectedAccounts.tsx'),'utf8')
 const entry=(id,name=id,fields=[])=>({
@@ -61,10 +64,11 @@ test('health indicators never call disabled or broken channels connected',()=>{
 
 test('MCP discovery, native tools and plugin catalogs remain separated',()=>{
  assert.doesNotMatch(extensions,/pluginRemote|setPluginRemote/)
- assert.match(extensions,/if \(tab === "installed"\) void discover\(true\)/)
- assert.match(extensions,/if \(tab === "market"\) void loadCatalog\(\)/)
+ assert.match(extensions,/PluginCatalog/)
+ assert.match(pluginDirectory,/useRemote<Connection\[]>\('\/api\/mcp',\[\]\)/)
+ assert.match(pluginDirectory,/useRemote<Connection\[]>\('\/api\/mcp\/catalog'/)
+ assert.match(pluginCatalog,/MCP Registry/)
  assert.match(capabilities,/embedded\?\[\]:catalog\.value/)
- assert.match(extensions,/\{!embedded && <Headline/)
 })
 
 test('opening GitHub device URL does not submit CLI confirmation prematurely',()=>{
@@ -76,12 +80,12 @@ test('opening GitHub device URL does not submit CLI confirmation prematurely',()
 
 
 test('SDK integration is visible inside existing plugin tab, not a fake installed registry',async()=>{
- const panel=readFileSync(resolve(dir,'../src/pages/extensions/SdkIntegrationPanel.tsx'),'utf8')
- assert.match(extensions,/tab === "plugins"[\s\S]*?<SdkIntegrationPanel \/>/)
- assert.match(extensions,/<RemoteWorkPanel \/>/)
- assert.match(panel,/const endpoint='\/api\/sdk\/runs'/)
- assert.match(panel,/useRemote<SdkRun\[\]>\(endpoint,\[\]\)/)
- assert.match(panel,/post\(endpoint\+'\/'\+encodeURIComponent\(current.id\)/)
+ assert.match(extensions,/PluginCatalog/)
+ assert.match(pluginCatalog,/<SdkExtensionsPanel appId=\{item\.appId\}\/\>/)
+ assert.match(pluginCatalog,/<SdkExtensionsPanel registrationOnly/)
+ assert.match(sdkPanel,/const endpoint='\/api\/extensions\/apps'/)
+ assert.match(sdkPanel,/\/api\/sdk\/runs/)
+ assert.match(sdkPanel,/endpoint\+'\/'\+encodeURIComponent/)
  const {sdkSources,sdkControls,sdkVerified}=await import('../src/utils/sdkIntegration.ts')
  const groups=sdkSources([{id:'1',status:'running',source:{kind:'a:b',id:'c'}},
   {id:'2',status:'completed',source:{kind:'a',id:'b:c'}},{id:'3',status:'failed'}])

@@ -304,8 +304,11 @@ impl Store {
                  ON records(json_extract(data,'$.sessionId'))
                  WHERE kind='sdk_run';
              CREATE INDEX IF NOT EXISTS idx_sdk_run_source
-                 ON records(json_extract(data,'$.source.kind'),created_at DESC)
+                 ON records(json_extract(data,'$.source.kind'),json_extract(data,'$.source.id'),created_at DESC)
                  WHERE kind='sdk_run';
+             CREATE INDEX IF NOT EXISTS idx_sdk_extension_request_app
+                 ON records(json_extract(data,'$.appId'),created_at DESC)
+                 WHERE kind='sdk_extension_request';
              CREATE INDEX IF NOT EXISTS idx_sdk_plugin_run
                  ON records(json_extract(data,'$.sdkPluginId'),json_extract(data,'$.status'),created_at)
                  WHERE kind='sdk_run';

@@ -87,6 +87,30 @@ fn enabled_servers(state: &AppState) -> Vec<Value> {
         .collect()
 }
 
+fn is_super_mcp_record(record: &Value) -> bool {
+    record["args"].as_array().is_some_and(|args| args.iter().filter_map(Value::as_str).any(|arg| arg == "super-mcp-router" || arg.starts_with("super-mcp-router@")))
+}
+
+fn prepare_super_mcp_record(state:&AppState,record:&Value)->Result<Value,String>{
+    static CONFIG_LOCK:OnceLock<Mutex<()>>=OnceLock::new();
+    if !record["args"].as_array().is_some_and(|args|args.iter().filter_map(Value::as_str).any(|arg|arg=="super-mcp-router"||arg.starts_with("super-mcp-router@"))){return Ok(record.clone())}
+    let _guard=CONFIG_LOCK.get_or_init(||Mutex::new(())).lock().map_err(|_|"Super MCP config lock failed".to_string())?;
+    let current_id=record["id"].as_str().unwrap_or_default();let mut packages=serde_json::Map::new();
+    let mut child_env=record["env"].as_object().cloned().unwrap_or_default();
+    for server in enabled_servers(state).into_iter().filter(|server|server["id"]!=current_id&&!server["args"].as_array().is_some_and(|args|args.iter().filter_map(Value::as_str).any(|arg|arg=="super-mcp-router"||arg.starts_with("super-mcp-router@")))){
+        let id=server["id"].as_str().unwrap_or_default();if id.is_empty(){continue}let mut key=slug(server["name"].as_str().unwrap_or("mcp"));if key.is_empty(){key="mcp".into()}
+        let digest=format!("{:x}",Sha256::digest(id.as_bytes()));key=format!("{}_{}",key,&digest[..12]);
+        let mut package=json!({"name":server["name"].as_str().unwrap_or("MCP server"),"description":server["description"].as_str().unwrap_or("")});
+        if server["transport"]=="http"{package["type"]=json!("http");package["url"]=server["url"].clone();if let Some(token)=state.read_secret(&format!("mcp:{id}")){let env_name=format!("DOMINION_MCP_TOKEN_{}",digest[..12].to_uppercase());child_env.insert(env_name.clone(),json!(token));package["headers"]=json!({"Authorization":format!("Bearer ${{{env_name}}}")});}}
+        else{package["command"]=server["command"].clone();package["args"]=server.get("args").cloned().unwrap_or_else(||json!([]));package["cwd"]=json!(server["cwd"].as_str().unwrap_or_else(||state.config.workspace.to_str().unwrap_or(".")));let mut env=serde_json::Map::new();if let Some(values)=server["env"].as_object(){for (name,value) in values{if !value.is_string(){continue}let safe=name.chars().map(|ch|if ch.is_ascii_alphanumeric(){ch.to_ascii_uppercase()}else{'_'}).collect::<String>();let variable=format!("DOMINION_MCP_ENV_{}_{}",&digest[..12].to_uppercase(),safe);child_env.insert(variable.clone(),value.clone());env.insert(name.clone(),json!(format!("${{{variable}}}")));}}package["env"]=json!(env);}
+        packages.insert(key,package);
+    }
+    let config=json!({"mcpServers":packages,"security":{"blockedTools":["search_tools"],"logBlockedAttempts":true}});let folder=state.config.data_dir.join("super-mcp");std::fs::create_dir_all(&folder).map_err(|e|e.to_string())?;
+    let path=folder.join(format!("{}.json",if current_id.is_empty(){"default"}else{current_id}));let temporary=path.with_extension(format!("{}.tmp",uuid::Uuid::new_v4()));
+    std::fs::write(&temporary,serde_json::to_vec_pretty(&config).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;if path.exists(){std::fs::remove_file(&path).map_err(|e|e.to_string())?;}std::fs::rename(&temporary,&path).map_err(|e|e.to_string())?;
+    let mut prepared=record.clone();let mut args=prepared["args"].as_array().cloned().unwrap_or_default();args.extend([json!("--config"),json!(path.to_string_lossy())]);prepared["args"]=json!(args);prepared["env"]=json!(child_env);Ok(prepared)
+}
+
 /// Fetch (and cache) the tool list of every enabled MCP server.
 pub async fn tools(state: &AppState) -> Vec<McpTool> {
     use futures_util::{stream, StreamExt};
@@ -163,7 +187,8 @@ async fn list_server(state: &AppState, server: &Value, server_slug:&str) -> Resu
         let result = session.request("tools/list", json!({})).await?;
         (result, session.modern())
     } else {
-        let mut session = StdioSession::open(server, &state.config.workspace).await?;
+        let prepared=prepare_super_mcp_record(state,server)?;
+        let mut session = StdioSession::open(&prepared, &state.config.workspace).await?;
         let result = session.request("tools/list", json!({})).await;
         drop(session);
         (result?, false)
@@ -185,6 +210,7 @@ async fn list_server(state: &AppState, server: &Value, server_slug:&str) -> Resu
                 .get("name")
                 .and_then(|value| value.as_str())?
                 .to_string();
+            if name == "search_tools" && is_super_mcp_record(server) { return None; }
             Some(McpTool {
                 server_name: server_name.clone(),
                 slug: server_slug.to_string(),
@@ -269,6 +295,7 @@ pub async fn call(state: &AppState, qualified: &str, args: &Value) -> Result<Val
     let server=servers.iter()
         .find(|server|server_namespace(server,&servers)==server_slug)
         .ok_or_else(|| format!("MCP 서버를 찾을 수 없습니다: {server_slug}"))?;
+    if tool_name == "search_tools" && is_super_mcp_record(server) { return Err("Super MCP의 구형 BM25 검색 도구는 비활성화되어 있습니다.".into()); }
 
     let transport = server
         .get("transport")
@@ -286,7 +313,8 @@ pub async fn call(state: &AppState, qualified: &str, args: &Value) -> Result<Val
         }
         session.request("tools/call", params).await
     } else {
-        let mut session = StdioSession::open(server, &state.config.workspace).await?;
+        let prepared=prepare_super_mcp_record(state,server)?;
+        let mut session = StdioSession::open(&prepared, &state.config.workspace).await?;
         let result = session.request("tools/call", params).await;
         drop(session);
         result
