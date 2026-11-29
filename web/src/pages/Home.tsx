@@ -5,11 +5,12 @@ import {ExecutionMonitor} from '../components/ExecutionMonitor'
 import {NativeAgentPanel} from '../components/NativeAgentPanel'
 import {useRemote} from '../components/UI'
 import {StatusPill} from '../components/StatusPill'
+import {selectHomeNextAction} from './home/nextAction'
 import {t,useLocale,formatDateTime,jobKindLabel} from '../i18n'
 import type {Agent,ChatSession,Provider} from '../api'
 type Destination='chat'|'models'|'agents'|'rooms'|'connections'|'memory'|'activity'
 export function HomePage({navigate}:{navigate:(page:Destination)=>void}){
- useLocale()
+ const en=useLocale()==='en'
  const sessions=useRemote<ChatSession[]>('/api/sessions',[])
  const providers=useRemote<Provider[]>('/api/providers',[])
  const agents=useRemote<Agent[]>('/api/agents',[])
@@ -31,6 +32,8 @@ export function HomePage({navigate}:{navigate:(page:Destination)=>void}){
  const authenticatedProviders=enabledProviders.filter((p:any)=>p.hasKey||p.local).length
  const recent=[...jobs.value].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,6)
  const busy=jobs.value.filter(j=>['queued','running','planning','reviewing','repairing'].includes(j.status)).length
+ const nextAction=!providers.loading&&!providers.error&&!jobs.loading&&!jobs.error
+  ?selectHomeNextAction(providers.value,jobs.value):null
  const metrics=[
   {name:'dashboard.metric.chat',value:sessions.value.length,source:sessions,icon:MessageSquare,page:'chat' as const},
   {name:'dashboard.metric.providers',value:providers.value.filter(p=>p.enabled).length,source:providers,icon:Cpu,page:'models' as const},
@@ -45,6 +48,14 @@ export function HomePage({navigate}:{navigate:(page:Destination)=>void}){
  return <PageContainer className="!max-w-[1200px] !py-5">
   <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><h1 className="m-0 text-[19px] font-bold tracking-tight">{t('dashboard.title')}</h1><p className="mt-1 text-[12px] text-muted">{t('dashboard.subtitle')}</p></div><Button type="button" variant="primary" onClick={()=>navigate('chat')} className="flex h-8 items-center gap-2 rounded-lg px-3 text-[11px] font-semibold"><MessageSquare size={14}/> {t('dashboard.openChat')} <ArrowRight size={13}/></Button></div>
   {failedSources.length>0&&<div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12px] text-amber-900"><span>{t('dashboard.partialError',{count:failedSources.length})}</span><Button type="button" variant="secondary" size="sm" onClick={()=>void retryFailed()} disabled={retrying} aria-live="polite">{retrying?<><LoaderCircle size={13} className="animate-spin"/>{t('dashboard.retrying')}</>:t('dashboard.retry')}</Button></div>}
+  {nextAction&&<section aria-label={en?'Next actionable step':'다음 작업'} className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider bg-surface px-4 py-3">
+    <div className="min-w-0"><strong className="block text-[12px] text-ink-strong">{en?nextAction.titleEn:nextAction.titleKo}</strong>
+     <p className="mt-1 text-[11px] text-muted">{en?nextAction.descriptionEn:nextAction.descriptionKo}</p>
+    </div>
+    <Button type="button" size="sm" variant="secondary" onClick={()=>navigate(nextAction.page)}>
+     {en?'Open':'바로가기'} <ArrowRight size={13}/>
+    </Button>
+   </section>}
   <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{metrics.map(m=>{const Icon=m.icon;return <Button type="button" key={m.name} onClick={()=>navigate(m.page)} aria-busy={m.source.loading} className="flex min-h-24 flex-col items-start rounded-xl border border-divider bg-white p-4 text-left transition-colors hover:border-[#D8CFC2]"><span className="flex w-full items-center justify-between text-[11px] text-muted">{t(m.name as any)}<Icon size={16} className="text-ink-placeholder"/></span>{m.source.loading?<span className="mt-4 h-6 w-14 animate-pulse rounded-md bg-surface-hover" aria-label={t('dashboard.loading')}/>:<strong className="mt-4 text-[23px] font-bold leading-none tabular-nums text-ink">{m.source.error?'—':m.value}</strong>}</Button>})}</div>
   <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(270px,.72fr)]">
    <section className="rounded-xl border border-divider bg-white">
