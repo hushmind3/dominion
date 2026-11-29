@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import {Check, Play, RefreshCw, ShieldAlert, Square, Sparkles} from 'lucide-react'
 import {get, post, type Provider} from '../api'
+import {nativeAgentProviderEligible} from '../utils/nativeAgentProvider'
 import {useLocale} from '../i18n'
 import {ExecutionInsights} from './ExecutionInsights'
 import {RunEventTimeline} from './RunEventTimeline'
@@ -17,7 +18,7 @@ type SdkRun = {
 }
 const fmtTokens=(value?:number|null)=>typeof value==='number'&&Number.isFinite(value)?value.toLocaleString():'—'
 const running = new Set(['queued', 'running', 'awaiting_approval'])
-const stopPolling = new Set(['completed','failed','cancelled','exhausted','denied','awaiting_approval','interrupted','in_doubt','needs_review'])
+const stopPolling = new Set(['completed','failed','cancelled','exhausted','denied','interrupted','in_doubt','needs_review'])
 const stateNames:Record<string,[string,string]>={
  queued:['대기 중','Queued'], running:['작업 진행 중','Working'],
  completed:['완료','Completed'], failed:['실패','Failed'],
@@ -102,7 +103,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
     if(alive&&!signal.aborted&&selection===selectionGeneration.current&&mutation===mutationRevision.current)setError((e as Error).message)
    }finally{reading=false}
   }
-  const timer=setInterval(()=>{void poll()},1500)
+  const timer=setInterval(()=>{void poll()},run.status==='awaiting_approval'?5000:1500)
   return()=>{alive=false;clearInterval(timer);controller.abort()}
  },[run?.id,run?.status,selectionRevision])
  const start=async()=>{
@@ -213,7 +214,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
      <select value={providerId} onChange={e=>setProviderId(e.target.value)}
       className="h-9 rounded-lg border border-divider bg-surface px-3 text-[12px]">
       <option value="">{en?'Automatic selection':'자동 선택'}</option>
-      {providers.filter(p=>p.enabled).map(p=><option key={p.id} value={p.id}>{p.name}{p.model?` · ${p.model}`:''}</option>)}
+      {providers.filter(nativeAgentProviderEligible).map(p=><option key={p.id} value={p.id}>{p.name}{p.model?` · ${p.model}`:''}</option>)}
      </select>
     </label>
     <button type="button" onClick={()=>void start()} disabled={busy||!instruction.trim()}

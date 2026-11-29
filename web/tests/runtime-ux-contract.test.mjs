@@ -605,3 +605,10 @@ test('native controls forward Rust-supported algorithm and model round budget',(
  assert.match(backend,/if let Some\(rounds\)=body\["maxRounds"\]\.as_u64\(\)/)
  assert.match(backend,/input\["algorithmId"\]=id\.clone\(\)/)
 })
+
+test('waiting native approvals keep polling because owners may decide elsewhere',()=>{
+ const native=source('src/components/NativeAgentPanel.tsx')
+ assert.match(native,/run\.status==='awaiting_approval'\?5000:1500/)
+ assert.doesNotMatch(native,/stopPolling = new Set\([^\n]*'awaiting_approval'/)
+ assert.match(native,/providers\.filter\(nativeAgentProviderEligible\)/)
+})
