@@ -6,7 +6,7 @@ import {Button, TextInput} from './Primitives'
 import {t, useLocale} from '../i18n'
 import {settingsPages, isSettingsPage, type PageId, type SettingsPage} from '../workspacePages'
 
-const primaryPages: SettingsPage[] = ['home', 'tasks', 'prompts', 'models', 'extensions', 'memory', 'settings']
+const primaryPages: SettingsPage[] = ['home', 'tasks', 'agents', 'prompts', 'models', 'extensions', 'memory', 'activity', 'settings']
 type SidebarProps = {
   page: SettingsPage
   navOpen: boolean
@@ -46,10 +46,12 @@ export function WorkspaceSidebar({page, navOpen, online, connecting, running, pe
       {navOpen && <h2>{t('workspace.personal')}</h2>}
       {primaryPages.filter(visible).map(renderItem)}
       {navOpen ? <>
-        <Button variant="bare" className="workspace-nav-more" aria-expanded={expanded || !!needle} onClick={() => setExpanded(value => !value)}>
+        {secondaryPages.length>0&&<>
+         <Button variant="bare" className="workspace-nav-more" aria-expanded={expanded || !!needle} onClick={() => setExpanded(value => !value)}>
           {t('workspace.more')}<ChevronDown size={14} className={expanded || needle ? 'rotate-180' : ''}/>
-        </Button>
-        {(expanded || !!needle) && secondaryPages.filter(visible).map(renderItem)}
+         </Button>
+         {(expanded || !!needle) && secondaryPages.filter(visible).map(renderItem)}
+        </>}
         {!matches.length && <p className="p-3 text-xs leading-5 text-muted">{t('history.noResults')}</p>}
       </> : secondaryPages.map(renderItem)}
     </nav>
