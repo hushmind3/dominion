@@ -95,6 +95,8 @@ impl StdioSession {
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
             .kill_on_drop(true);
+        #[cfg(unix)]
+        child.process_group(0);
         if let Some(env) = record.get("env").and_then(|value| value.as_object()) {
             for (key, value) in env {
                 if let Some(value) = value.as_str() {
@@ -178,6 +180,15 @@ impl StdioSession {
                 return Err(format!("MCP 오류: {error}"));
             }
             return Ok(value.get("result").cloned().unwrap_or_else(|| json!({})));
+        }
+    }
+}
+
+impl Drop for StdioSession {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        if let Some(pid) = self._child.id() {
+            unsafe { libc::kill(-(pid as i32), libc::SIGKILL); }
         }
     }
 }

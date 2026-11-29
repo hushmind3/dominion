@@ -34,8 +34,12 @@ fn owner_identity(state:&AppState)->(String,Vec<Value>){
 /// The established private chat prefix does not change: persona then owner.
 pub(super) fn identity_prefix(state:&AppState,request:&TurnRequest)->(String,Vec<Value>){
     let mut text=if request.direct_chat {
-        crate::engine::chat::harness_prompts::effective(state,"identity.chat")
+        crate::engine::chat::harness_prompts::effective(state,"chat.lightweight")
     } else { crate::engine::chat::harness_prompts::effective(state,"identity.agent") };
+    if request.direct_chat {
+        text.push('\n');
+        text.push_str(&crate::engine::chat::harness_prompts::effective(state,"identity.chat"));
+    }
     let (persona,mut items)=persona_identity(state,request);
     let (owner,owner_items)=owner_identity(state);
     text.push_str(&persona);

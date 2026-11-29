@@ -17,6 +17,7 @@ dominion-core = { path = "crates/dominion-core" }
 dominion-algorithms = { path = "crates/dominion-algorithms" }
 axum = "0.7"
 tokio = { version = "1", features = ["full"] }
+libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tower-http = { version = "0.5", features = ["fs", "cors", "trace"] }
