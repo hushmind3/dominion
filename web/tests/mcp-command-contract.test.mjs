@@ -8,6 +8,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..')
 const chat=readFileSync(resolve(root,'src/pages/Chat.tsx'),'utf8')
 const menu=readFileSync(resolve(root,'src/components/SlashMenu.tsx'),'utf8')
 const plugins=readFileSync(resolve(root,'src/pages/extensions/PluginCatalog.tsx'),'utf8')
+const installers=readFileSync(resolve(root,'src/pages/extensions/catalog/installAdapters.ts'),'utf8')
 const commands=JSON.parse(readFileSync(resolve(root,'shared/commands.json'),'utf8'))
 
 test('/mcp opens the catalog and exposes search/list commands',()=>{
@@ -20,8 +21,9 @@ test('/mcp opens the catalog and exposes search/list commands',()=>{
 })
 
 test('installing a registry MCP server enables it and verifies its tools',()=>{
- assert.match(plugins,/enabled:true/)
- assert.match(plugins,/\/api\/mcp\/discover/)
- assert.match(plugins,/no supported npm package or HTTPS endpoint/)
- assert.match(plugins,/no tools were returned/)
+ assert.match(plugins,/installPlugin\(plugin,/)
+ assert.match(installers,/enabled:true/)
+ assert.match(installers,/\/api\/mcp\/discover/)
+ assert.match(installers,/no supported npm package or HTTPS endpoint/)
+ assert.match(installers,/no tools were returned/)
 })
