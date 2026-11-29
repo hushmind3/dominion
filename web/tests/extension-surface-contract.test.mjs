@@ -12,6 +12,9 @@ test('SDK extension registry is reachable from the product navigation',()=>{
  assert.match(extensions,/section==='plugins'\|\|section==='packages'/);
  assert.match(extensions,/embedded\?sectionSurface\(section\):tab/);
  assert.match(extensions,/key=\{embedded\?\(section\|\|'market'\):'standalone'\}/);
+ assert.match(extensions,/mcpServersOnly=\{embedded&&section==='installed'\}/);
+ const catalog=read('web/src/pages/extensions/PluginCatalog.tsx');
+ assert.match(catalog,/mcpServersOnly\?catalog\.items\.filter\(item=>Boolean\(item\.connection\)\)/);
  assert.match(extensions,/if\(embedded\)return <div className="dominion-plugin-workspace/);
  assert.match(connections,/<ExtensionsPage section=\{section\} embedded\s*\/>/);
  assert.match(connections,/id:'plugins',label:/);

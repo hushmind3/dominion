@@ -45,6 +45,7 @@ try{
   else if(path==='/api/plugins/operations')body=[]
   else if(path==='/api/mcp')body=[{name:'연결된 MCP 서버',description:'설치 상태 검증',enabled:true}]
   else if(path==='/api/mcp/catalog')body=[]
+  else if(path==='/api/extensions/apps')body=[{id:'unrelated-sdk-app',manifest:{name:'SDK 플러그인',version:'1.0.0',description:'SDK 확장'},enabled:true}]
   else if(path==='/api/capabilities')body={items:[]}
   else if(path==='/api/channels/catalog')body=[]
   else if(path==='/api/channels')body=[]
@@ -122,6 +123,7 @@ try{
  await market.getByRole('checkbox',{name:'설치된 항목만'}).waitFor()
  assert.equal(await market.getByRole('checkbox',{name:'설치된 항목만'}).isChecked(),true)
  await market.getByText('연결된 MCP 서버',{exact:true}).waitFor()
+ assert.equal(await market.getByText('SDK 플러그인',{exact:true}).count(),0,'the MCP servers view must not leak installed SDK apps')
  assert.equal(await market.getByText('검색 가능한 플러그인',{exact:true}).count(),0)
  await page.getByRole('button',{name:'MCP 마켓',exact:true}).click()
  await market.getByRole('checkbox',{name:'설치된 항목만'}).waitFor()

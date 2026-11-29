@@ -19,7 +19,7 @@ export function ExtensionsPage({initialCategory='all',section,embedded=false}:{i
  // immediately display the corresponding tool rather than stale local state.
  const active=embedded?sectionSurface(section):tab
  const content=active==='plugins'
-  ?<PluginCatalog key={embedded?(section||'market'):'standalone'} initialCategory={section==='installed'?'all':initialCategory} initialInstalledOnly={section==='installed'} embedded={embedded}/>
+  ?<PluginCatalog key={embedded?(section||'market'):'standalone'} initialCategory={section==='installed'?'all':initialCategory} initialInstalledOnly={section==='installed'} mcpServersOnly={embedded&&section==='installed'} embedded={embedded}/>
   :active==='packages'?<ExtensionPackagesPanel/>
   :<div className="min-h-0 flex-1 overflow-y-auto"><SkillLibrary/></div>
  // The imported marketplace CSS is deliberately scoped to this workspace.
