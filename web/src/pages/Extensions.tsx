@@ -19,10 +19,13 @@ export function ExtensionsPage({initialCategory='all',section,embedded=false}:{i
  // immediately display the corresponding tool rather than stale local state.
  const active=embedded?sectionSurface(section):tab
  const content=active==='plugins'
-  ?<PluginCatalog initialCategory={section==='installed'?'all':initialCategory} initialInstalledOnly={section==='installed'} embedded={embedded}/>
+  ?<PluginCatalog key={embedded?(section||'market'):'standalone'} initialCategory={section==='installed'?'all':initialCategory} initialInstalledOnly={section==='installed'} embedded={embedded}/>
   :active==='packages'?<ExtensionPackagesPanel/>
   :<div className="min-h-0 flex-1 overflow-y-auto"><SkillLibrary/></div>
- if(embedded)return content
+ // The imported marketplace CSS is deliberately scoped to this workspace.
+ // Embedded Connections must keep that boundary, or the card grid/toolbar
+ // lose their layout while the standalone Extensions screen stays correct.
+ if(embedded)return <div className="dominion-plugin-workspace flex min-h-0 w-full flex-1 flex-col">{content}</div>
  const tabs=[
   {id:'plugins',label:en?'Plugins':'플러그인'},
   {id:'packages',label:en?'SDK extensions':'SDK 확장'},

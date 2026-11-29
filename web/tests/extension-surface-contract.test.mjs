@@ -11,6 +11,8 @@ test('SDK extension registry is reachable from the product navigation',()=>{
  assert.match(extensions,/<ExtensionPackagesPanel\s*\/>/);
  assert.match(extensions,/section==='plugins'\|\|section==='packages'/);
  assert.match(extensions,/embedded\?sectionSurface\(section\):tab/);
+ assert.match(extensions,/key=\{embedded\?\(section\|\|'market'\):'standalone'\}/);
+ assert.match(extensions,/if\(embedded\)return <div className="dominion-plugin-workspace/);
  assert.match(connections,/<ExtensionsPage section=\{section\} embedded\s*\/>/);
  assert.match(connections,/id:'plugins',label:/);
 });
@@ -26,4 +28,14 @@ test('common input controls inherit Tailwind 4 design tokens',()=>{
  assert.match(primitives,/focus-visible:ring-brand/);
  assert.match(primitives,/bg-surface/);
  assert.match(primitives,/border-border-field/);
+});
+
+test('embedded plugin marketplace inherits the same semantic Tailwind palette',()=>{
+ const theme=read('web/src/theme.css');
+ const plugins=read('web/src/pages/extensions/plugin-workspace.css');
+ assert.match(theme,/--color-brand:/);
+ assert.match(plugins,/--accent: var\(--color-brand\)/);
+ assert.match(plugins,/--bg: var\(--color-canvas\)/);
+ assert.match(plugins,/--border: var\(--color-divider\)/);
+ assert.doesNotMatch(plugins,/--accent: #[0-9a-f]{3,8}/i);
 });

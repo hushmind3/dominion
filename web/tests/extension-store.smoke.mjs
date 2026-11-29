@@ -40,6 +40,14 @@ try{
   else if(path==='/api/policy'||path.startsWith('/api/settings/'))body={}
   else if(path==='/api/model-library/runtime')body={status:'idle'}
   else if(path==='/api/activity/teams')body={teams:[],leadJobs:[],remoteWorkers:[],remoteConfigured:false}
+  else if(path==='/api/plugins/catalog')body={items:[{name:'demo.extension',displayName:'검색 가능한 플러그인',summary:'카탈로그 검색 및 설치 흐름',featured:true,featuredRank:1}],categories:[],nextCursor:null}
+  else if(path==='/api/plugins/host/plugins')body={plugins:[]}
+  else if(path==='/api/plugins/operations')body=[]
+  else if(path==='/api/mcp')body=[{name:'연결된 MCP 서버',description:'설치 상태 검증',enabled:true}]
+  else if(path==='/api/mcp/catalog')body=[]
+  else if(path==='/api/capabilities')body={items:[]}
+  else if(path==='/api/channels/catalog')body=[]
+  else if(path==='/api/channels')body=[]
   else if(path.startsWith('/api/extensions')){
    const data=method==='POST'?req.postDataJSON():null
    calls.push({path,method,data,q:url.searchParams.get('q')})
@@ -100,8 +108,27 @@ try{
  await dialog.getByRole('button',{name:'데이터 포함 삭제'}).click()
  await store.getByText('설치된 확장이 없습니다',{exact:true}).waitFor()
  assert.equal(installed.length,0)
+ // Navigation between MCP discovery and installed-only must not reuse the
+ // previous React useState initializer. Verify real browser semantics.
+ await page.getByRole('button',{name:'MCP 마켓',exact:true}).click()
+ const market=page.getByRole('region',{name:'플러그인 둘러보기'})
+ const installedToggle=market.getByRole('checkbox',{name:'설치된 항목만'})
+ await installedToggle.waitFor()
+ assert.equal(await installedToggle.isChecked(),false,'discovery must show unfiltered catalog')
+ await market.getByText('검색 가능한 플러그인',{exact:true}).waitFor()
+ const gridDisplay=await market.locator('.plugin-catalog-grid').first().evaluate(element=>getComputedStyle(element).display)
+ assert.equal(gridDisplay,'grid','embedded plugin cards must keep their marketplace layout')
+ await page.getByRole('button',{name:'MCP 서버',exact:true}).click()
+ await market.getByRole('checkbox',{name:'설치된 항목만'}).waitFor()
+ assert.equal(await market.getByRole('checkbox',{name:'설치된 항목만'}).isChecked(),true)
+ await market.getByText('연결된 MCP 서버',{exact:true}).waitFor()
+ assert.equal(await market.getByText('검색 가능한 플러그인',{exact:true}).count(),0)
+ await page.getByRole('button',{name:'MCP 마켓',exact:true}).click()
+ await market.getByRole('checkbox',{name:'설치된 항목만'}).waitFor()
+ assert.equal(await market.getByRole('checkbox',{name:'설치된 항목만'}).isChecked(),false,'switching back must reset installed-only filter')
+ await market.getByText('검색 가능한 플러그인',{exact:true}).waitFor()
  assert.ok(calls.some(c=>c.path==='/api/extensions/catalog'&&c.q==='문서'))
  assert.ok(calls.some(c=>c.path==='/api/extensions/fixture/versions'))
  assert.deepEqual(errors,[])
- console.log('PASS: extension store search, review, install, activation, status, publisher version update, filter, mobile removal')
+ console.log('PASS: SDK extension lifecycle, mobile removal, MCP discovery/installed routing, shared plugin layout')
 }finally{await browser?.close();server.kill('SIGTERM')}
