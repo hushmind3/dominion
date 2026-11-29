@@ -64,7 +64,12 @@ test('local model format follows the actual Rust server, not the browser OS',()=
  assert.equal(preferredServerModelFormat('macos','aarch64',macMlx,{available:true}),'mlx')
 })
 test('model format selection uses runtime capabilities and preserves manual choices',()=>{
- const source=readFileSync(new URL('../src/components/ModelExplorer.tsx',import.meta.url),'utf8')
+ const source=[
+ '../src/components/ModelExplorer.tsx',
+ '../src/components/model-explorer/shared.ts',
+ '../src/components/model-explorer/useModelExplorer.ts',
+ '../src/components/model-explorer/ModelExplorerView.tsx',
+].map(file=>readFileSync(new URL(file,import.meta.url),'utf8')).join('\n')
  assert.doesNotMatch(source,/navigator\.platform/)
  assert.match(source,/preferredServerModelFormat\(runtime\.capabilities\?\.memory\.platform/)
  assert.match(source,/if\(preferredFormat&&!userChoseFormat\.current\)setFormat\(preferredFormat\)/)
@@ -87,7 +92,12 @@ test('preflight uses separate memory budgets and warns rather than forbidding a 
  assert.equal(modelPreflight({id:'lms:test',format:'gguf',bytes:4_000},caps).status,'blocked')
 })
 test('both installed and Hugging Face launch use the same fresh preflight',()=>{
- const source=readFileSync(new URL('../src/components/ModelExplorer.tsx',import.meta.url),'utf8')
+ const source=[
+ '../src/components/ModelExplorer.tsx',
+ '../src/components/model-explorer/shared.ts',
+ '../src/components/model-explorer/useModelExplorer.ts',
+ '../src/components/model-explorer/ModelExplorerView.tsx',
+].map(file=>readFileSync(new URL(file,import.meta.url),'utf8')).join('\n')
  assert.match(source,/const snapshot=await get<Runtime>\('\/api\/model-library\/runtime'\)/)
  assert.match(source,/const check=modelPreflight\(model,snapshot.capabilities\)/)
  assert.match(source,/if\(check.status==='blocked'\)/)
@@ -101,7 +111,12 @@ test('interrupted launch remembers the exact required execution engine',()=>{
  assert.equal(engineForModel({id:'owner--repo/q4.gguf',format:'gguf',bytes:4_000}),'llama-cpp')
 })
 test('engine installation retains failed model and resumes after a fresh runtime check',()=>{
- const source=readFileSync(new URL('../src/components/ModelExplorer.tsx',import.meta.url),'utf8')
+ const source=[
+ '../src/components/ModelExplorer.tsx',
+ '../src/components/model-explorer/shared.ts',
+ '../src/components/model-explorer/useModelExplorer.ts',
+ '../src/components/model-explorer/ModelExplorerView.tsx',
+].map(file=>readFileSync(new URL(file,import.meta.url),'utf8')).join('\n')
  assert.match(source,/setPendingEngineLaunch\(current=>current\?\.id===model\.id\?current:/)
  assert.match(source,/setView\('import'\)/)
  assert.match(source,/const succeeded=await load\(pending.id\)/)
