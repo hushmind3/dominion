@@ -12,7 +12,7 @@ export function ModelHubTabs({tabs,active,onSelect}:{tabs:ModelHubTabItem[];acti
   const button=navigation.current?.querySelector<HTMLButtonElement>('[data-model-tab="'+active+'"]')
   if(!button||!navigation.current)return
   const nav=navigation.current
-  const left=button.offsetLeft-nav.offsetLeft
+  const left=button.getBoundingClientRect().left-nav.getBoundingClientRect().left+nav.scrollLeft
   if(left<nav.scrollLeft)nav.scrollLeft=left
   else if(left+button.offsetWidth>nav.scrollLeft+nav.clientWidth)nav.scrollLeft=left+button.offsetWidth-nav.clientWidth
  },[active])
