@@ -149,7 +149,7 @@ impl RecallCache {
 
     fn message<'a>(&'a mut self, store: &Store, id: &str) -> Option<&'a Value> {
         self.messages.entry(id.to_string())
-            .or_insert_with(|| store.message(id)).as_ref()
+            .or_insert_with(|| store.source_message(id).or_else(|| store.message(id))).as_ref()
     }
 }
 
@@ -230,8 +230,15 @@ fn semantic_cache()->&'static Mutex<HashMap<String,SemanticScores>>{
     static CACHE:OnceLock<Mutex<HashMap<String,SemanticScores>>>=OnceLock::new();
     CACHE.get_or_init(||Mutex::new(HashMap::new()))
 }
+fn all_recall_records(store:&Store)->Vec<Value>{
+    let mut records=store.all("memory");
+    records.extend(store.all("memory_document_chunk").into_iter().map(|mut record|{
+        record["recordKind"]=json!("memory_document_chunk");record
+    }));
+    records
+}
 fn semantic_cache_key(store:&Store,scope:&MemoryScope,query:&str)->String{
-    let corpus=store.all("memory").iter().map(|record|format!("{}:{}:{}",record["id"].as_str().unwrap_or(""),record["updatedAt"].as_str().unwrap_or(""),record["text"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n");
+    let corpus=all_recall_records(store).iter().map(|record|format!("{}:{}:{}",record["id"].as_str().unwrap_or(""),record["updatedAt"].as_str().unwrap_or(""),record["text"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n");
     let revision=stable_id(&[&corpus]);
     stable_id(&[&scope.partition_key,&scope.session_id,scope.agent_id.as_deref().unwrap_or(""),query,&revision])
 }
@@ -241,7 +248,7 @@ fn cached_semantic_scores(store:&Store,scope:&MemoryScope,query:&str)->Option<Se
 /// Prime local semantic scores before synchronous prompt assembly.
 pub async fn prime_semantic_retrieval(store:&Store,scope:&MemoryScope,query:&str){
     let mut cache=RecallCache::default();
-    let mut records=store.all("memory").into_iter()
+    let mut records=all_recall_records(store).into_iter()
         .filter(|record|recallable_cached(store,record,scope,&mut cache)).collect::<Vec<_>>();
     let mut fact_keys=HashSet::new();
     records.retain(|record|{
@@ -276,6 +283,15 @@ fn native_lineage_tier(store: &Store, cache: &mut RecallCache, record: &Value) -
     if record["counterexampleIds"].as_array().is_some_and(|ids|!ids.is_empty())
         || record["verificationStatus"]=="refuted" {
         return 0;
+    }
+    if record["source"]=="attachment" {
+        let Some(ids)=record["sourceAttachmentIds"].as_array().filter(|ids|!ids.is_empty()) else{return 0};
+        return if ids.iter().all(|value|value.as_str().is_some_and(|id|{
+            let metadata=store.get("attachment",id);
+            metadata.as_ref().is_some_and(|metadata|
+                metadata["sourceSha256"]==record["sourceSha256"]
+                    && store.attachment_source(id).is_some())
+        })){1}else{0};
     }
     let Some(ids)=record["sourceMessageIds"].as_array()
         .filter(|ids|!ids.is_empty() && ids.len()<=32) else {
@@ -321,7 +337,7 @@ pub(crate) fn retrieve_ranked_with_rerank(
 ) -> Vec<Value> {
     let query_terms = terms(query);
     let mut cache = RecallCache::default();
-    let all_records = store.all("memory");
+    let all_records = all_recall_records(store);
     let mut records = all_records.iter()
         .filter(|record| recallable_cached(store, record, scope, &mut cache))
         .cloned()
@@ -482,7 +498,7 @@ fn importance_rank_quality(
     // Ground truth is unavailable for arbitrary natural-language queries:
     // estimate utility from scoped lexical evidence. Include ALL eligible
     // memories in the ideal ordering, independent of the selected reranker.
-    let mut reference = store.all("memory").into_iter()
+    let mut reference = all_recall_records(store).into_iter()
         .filter(|record| recallable(store, record, scope))
         .collect::<Vec<_>>();
     reference.sort_by(|a, b| {
@@ -571,10 +587,11 @@ pub(crate) fn record_context_use(store: &Store, memories: &[Value]) {
     for memory in memories {
         let Some(id) = memory["id"].as_str() else { continue };
         for _ in 0..3 {
-            let Some(current) = store.get("memory", id) else { break };
+            let kind=memory["recordKind"].as_str().unwrap_or("memory");
+            let Some(current) = store.get(kind, id) else { break };
             let expected = current.get("uses").cloned().unwrap_or(Value::Null);
             let next = expected.as_u64().unwrap_or(0).saturating_add(1);
-            if store.patch_if("memory", id, "uses", &expected, &json!({
+            if store.patch_if(kind, id, "uses", &expected, &json!({
                 "uses": next,
                 "lastUsedAt": chrono::Utc::now().to_rfc3339(),
             })).is_some() {
@@ -627,6 +644,18 @@ fn context_block_from_records(store: &Store, memories: Vec<Value>)
                 // Provenance is host-side evidence, never billed model text.
                 "sourceSessionId": memory["sessionId"],
                 "sourceAuthorKey": memory["sourceAuthorKey"],
+                "sourceMessageIds": memory["sourceMessageIds"],
+                "sourceAttachmentIds": memory["sourceAttachmentIds"],
+                "attachmentUrls": memory["sourceAttachmentIds"].as_array().into_iter().flatten()
+                    .filter_map(Value::as_str)
+                    .map(|source_id| format!("/api/attachments/{source_id}/content")).collect::<Vec<_>>(),
+                "sourceUrls": memory["sourceMessageIds"].as_array().into_iter().flatten()
+                    .filter_map(Value::as_str)
+                    .map(|source_id| format!("/api/memory/sources/{source_id}")).collect::<Vec<_>>(),
+                "validFrom": memory["validFrom"].as_str().or_else(|| memory["learnedAt"].as_str()),
+                "validUntil": memory["validUntil"],
+                "supersededBy": memory["supersededBy"],
+                "rationale": memory["rationale"],
                 "revision": memory["revision"]
                     .as_str()
                     .map(str::to_string)
@@ -916,6 +945,31 @@ mod tests {
         assert!(!historical.iter().any(|record| record["id"] == "private-old"),
             "historical recall must stay inside the current agent's memory scope");
         assert_eq!(db.get("memory", "old-model").unwrap()["status"], "superseded");
+    }
+
+    #[test]
+    fn archived_owner_source_keeps_memory_provenance_after_chat_clear() {
+        let db = store();
+        db.put("session", &json!({"id":"s"}));
+        let source = db.write_message(&json!({
+            "id":"owner-source", "session_id":"s", "role":"user",
+            "content":"저는 한국어 답변을 선호합니다.",
+            "metadata":{"authorKind":"owner"}
+        })).unwrap();
+        db.put("memory", &json!({
+            "id":"language-pref", "text":"저는 한국어 답변을 선호합니다.",
+            "type":"preference", "scope":"agent", "agentId":"a",
+            "partitionKey":"local", "sessionId":"s", "source":"user",
+            "sourceMessageIds":[source["id"]], "status":"active", "importance":0.9
+        }));
+        db.clear_messages("s");
+        let selected = retrieve_ranked_with_rerank(&db, &scope(&db,"s","a"),
+            "한국어 답변", 6, &Value::Null,
+            &json!({"implementation":"evidence-lineage-2026"}));
+        assert_eq!(selected[0]["id"], "language-pref");
+        assert_eq!(selected[0]["retrievalEvidence"]["tier"], 2);
+        assert_eq!(db.source_message("owner-source").unwrap()["content"],
+            "저는 한국어 답변을 선호합니다.");
     }
 
     #[test]

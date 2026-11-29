@@ -1,5 +1,6 @@
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -147,6 +148,26 @@ impl Store {
                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
              );
              CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, created_at);
+             -- Durable source-of-truth for conversations, independent of the
+             -- active transcript window and its compaction/clear operations.
+             CREATE TABLE IF NOT EXISTS message_archive(
+                 id TEXT PRIMARY KEY,
+                 session_id TEXT NOT NULL,
+                 role TEXT NOT NULL,
+                 payload TEXT NOT NULL,
+                 sha256 TEXT NOT NULL,
+                 created_at TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_message_archive_session
+                 ON message_archive(session_id, created_at, id);
+             -- Binary source artifacts share the database backup/restore
+             -- boundary with their metadata; file ids are stable citations.
+             CREATE TABLE IF NOT EXISTS attachment_blobs(
+                 id TEXT PRIMARY KEY,
+                 bytes BLOB NOT NULL,
+                 sha256 TEXT NOT NULL,
+                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
+             );
              -- Append-only RoomEvent facts with room-local sequence. This
              -- is distinct from the global event_log SSE cursor.
              CREATE TABLE IF NOT EXISTS room_events(
@@ -356,6 +377,28 @@ impl Store {
             "INSERT OR IGNORE INTO adaptation_schema(version, applied_at) VALUES(1, datetime('now'))",
             [],
         )?;
+        // One-time, idempotent backfill. Checking the migration marker avoids
+        // a full-history scan on every process startup.
+        let archive_migrated: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM adaptation_schema WHERE version=2)", [],
+            |row| row.get::<_, i64>(0),
+        )? != 0;
+        if !archive_migrated {
+            let tx = conn.unchecked_transaction()?;
+            let mut stmt = tx.prepare(
+                "SELECT id,session_id,role,content,reasoning,agent_id,tool_calls,tool_call_id,created_at,metadata FROM messages",
+            )?;
+            let rows = stmt.query_map([], message_from_row)?;
+            let mut existing = Vec::new();
+            for row in rows { existing.push(row?); }
+            drop(stmt);
+            for message in existing { archive_message(&tx, &message)?; }
+            tx.execute(
+                "INSERT OR IGNORE INTO adaptation_schema(version, applied_at) VALUES(2, datetime('now'))",
+                [],
+            )?;
+            tx.commit()?;
+        }
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             path: path.to_path_buf(),
@@ -1355,6 +1398,58 @@ impl Store {
         query_message(&self.conn.lock().unwrap(), id)
     }
 
+    /// Return the original message only when its source digest verifies.
+    pub fn source_message(&self, id: &str) -> Option<Value> {
+        let conn = self.conn.lock().ok()?;
+        let (payload, expected): (String, String) = conn.query_row(
+            "SELECT payload,sha256 FROM message_archive WHERE id=?1", [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).ok()?;
+        if format!("{:x}", Sha256::digest(payload.as_bytes())) != expected { return None; }
+        serde_json::from_str(&payload).ok()
+    }
+
+    pub fn archived_message_count(&self) -> usize {
+        let Ok(conn) = self.conn.lock() else { return 0; };
+        conn.query_row("SELECT COUNT(*) FROM message_archive", [],
+            |row| row.get::<_, i64>(0)).map(|count| count.max(0) as usize).unwrap_or(0)
+    }
+
+    pub fn put_attachment_source(&self, record: &Value, bytes: &[u8]) -> Option<Value> {
+        let id = record["id"].as_str().filter(|id| !id.is_empty())?;
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        let expected = record["sourceSha256"].as_str()?.strip_prefix("sha256:")?;
+        if digest != expected || record["size"].as_u64()? != bytes.len() as u64 { return None; }
+        let mut conn = self.conn.lock().ok()?;
+        let tx = conn.transaction().ok()?;
+        tx.execute("INSERT INTO attachment_blobs(id,bytes,sha256) VALUES(?1,?2,?3)",
+            params![id, bytes, digest]).ok()?;
+        tx.execute("INSERT INTO records(kind,id,data) VALUES('attachment',?1,?2)",
+            params![id, record.to_string()]).ok()?;
+        tx.commit().ok()?;
+        drop(conn);
+        self.get("attachment", id)
+    }
+
+    pub fn attachment_source(&self, id: &str) -> Option<Vec<u8>> {
+        let conn = self.conn.lock().ok()?;
+        let (bytes, expected): (Vec<u8>, String) = conn.query_row(
+            "SELECT bytes,sha256 FROM attachment_blobs WHERE id=?1", [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).ok()?;
+        (format!("{:x}", Sha256::digest(&bytes)) == expected).then_some(bytes)
+    }
+
+    pub fn archive_legacy_attachment(&self, id: &str, bytes: &[u8]) -> Result<(), String> {
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        let conn = self.conn.lock().map_err(|error| error.to_string())?;
+        conn.execute("INSERT INTO attachment_blobs(id,bytes,sha256) VALUES(?1,?2,?3)
+             ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes,sha256=excluded.sha256
+             WHERE attachment_blobs.sha256<>excluded.sha256",
+            params![id, bytes, digest]).map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
     /// A human room message and its dispatch job are one durable operation.
     /// Insert-only IDs make retries observable and never overwrite prior work.
     pub fn write_message_with_record(
@@ -2050,7 +2145,25 @@ fn insert_message(conn: &Connection, message: &Value) -> Option<String> {
             ).ok()?;
         }
     }
+    // Archive in the same transaction as the active message and any dispatch
+    // record, so partial writes cannot become durable evidence.
+    archive_message(conn, &query_message(conn, &id)?).ok()?;
     Some(id)
+}
+
+fn archive_message(conn: &Connection, message: &Value) -> rusqlite::Result<()> {
+    let id = message["id"].as_str().ok_or(rusqlite::Error::InvalidQuery)?;
+    let session_id = message["session_id"].as_str().ok_or(rusqlite::Error::InvalidQuery)?;
+    let role = message["role"].as_str().ok_or(rusqlite::Error::InvalidQuery)?;
+    let created_at = message["created_at"].as_str().unwrap_or("");
+    let payload = message.to_string();
+    let digest = format!("{:x}", Sha256::digest(payload.as_bytes()));
+    conn.execute(
+        "INSERT OR IGNORE INTO message_archive(id,session_id,role,payload,sha256,created_at)
+         VALUES(?1,?2,?3,?4,?5,?6)",
+        params![id, session_id, role, payload, digest, created_at],
+    )?;
+    Ok(())
 }
 
 fn query_message(conn: &Connection, id: &str) -> Option<Value> {
@@ -2393,6 +2506,60 @@ mod tests {
         assert_eq!(messages[1]["tool_calls"][0]["id"], "c1");
         store.clear_messages("s1");
         assert!(store.messages("s1").is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn source_archive_keeps_exact_message_and_integrity_after_transcript_clear() {
+        let (store, dir) = temp_store();
+        let saved = store.write_message(&json!({
+            "id":"source-user-1", "session_id":"s1", "role":"user",
+            "content":"원문 그대로 보존", "metadata":{"attachments":[{"id":"file-1"}]}
+        })).unwrap();
+        assert_eq!(store.archived_message_count(), 1);
+        assert_eq!(store.source_message("source-user-1").unwrap(), saved);
+        store.clear_messages("s1");
+        assert!(store.messages("s1").is_empty());
+        let restored_source = store.source_message("source-user-1").unwrap();
+        assert_eq!(restored_source["content"], "원문 그대로 보존");
+        assert_eq!(restored_source["metadata"]["attachments"][0]["id"], "file-1");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn source_archive_migration_backfills_legacy_messages_once() {
+        let (store, dir) = temp_store();
+        store.conn.lock().unwrap().execute(
+            "INSERT INTO messages(id,session_id,role,content,metadata) VALUES('legacy-1','s1','user','before migration','{}')", [],
+        ).unwrap();
+        store.conn.lock().unwrap().execute(
+            "DELETE FROM adaptation_schema WHERE version=2", [],
+        ).unwrap();
+        drop(store);
+        let path = dir.join("dominion.sqlite");
+        let reopened = Store::open(&path).unwrap();
+        assert_eq!(reopened.source_message("legacy-1").unwrap()["content"], "before migration");
+        assert_eq!(reopened.archived_message_count(), 1);
+        drop(reopened);
+        let reopened_again = Store::open(&path).unwrap();
+        assert_eq!(reopened_again.archived_message_count(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn attachment_blob_digest_detects_corrupt_database_bytes() {
+        let (store, dir) = temp_store();
+        let bytes = b"exact file bytes";
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        store.put_attachment_source(&json!({
+            "id":"file-source", "name":"source.txt", "size":bytes.len(),
+            "sourceSha256":format!("sha256:{digest}")
+        }), bytes).unwrap();
+        assert_eq!(store.attachment_source("file-source").unwrap(), bytes);
+        store.conn.lock().unwrap().execute(
+            "UPDATE attachment_blobs SET bytes=?1 WHERE id='file-source'", [b"tampered file!!"],
+        ).unwrap();
+        assert!(store.attachment_source("file-source").is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 
