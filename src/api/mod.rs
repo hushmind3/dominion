@@ -231,6 +231,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/model-route", get(system::model_route))
         .route("/api/memory/overview", get(memory::memory_overview))
         .route("/api/memory/sources/:id", get(memory::source_message))
+        .route("/api/memory/transitions/:id", get(memory::memory_transitions))
         .route("/api/translate", post(translation::translate))
         .route("/api/translate/config", get(translation::translate_config))
         .route("/api/upload", post(compat::upload))

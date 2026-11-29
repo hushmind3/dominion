@@ -10,6 +10,13 @@ pub async fn source_message(State(state): State<AppState>, Path(id): Path<String
     }
 }
 
+pub async fn memory_transitions(State(state): State<AppState>, Path(id): Path<String>) -> Response {
+    let Some(memory)=state.store.get("memory",&id) else{return (StatusCode::NOT_FOUND,Json(json!({"error":"기억 항목을 찾을 수 없습니다."}))).into_response()};
+    let (Some(partition),Some(key))=(memory["partitionKey"].as_str(),memory["key"].as_str().or(memory["transitionKey"].as_str())) else{return Json(json!({"memoryId":id,"events":[]})).into_response()};
+    let agent=memory["agentId"].as_str().unwrap_or("default");
+    Json(json!({"memoryId":id,"events":state.store.memory_transitions(partition,agent,key)})).into_response()
+}
+
 pub async fn memory_overview(State(state): State<AppState>) -> Json<Value> {
     let memories = state.store.all("memory");
     let mut by_type = std::collections::BTreeMap::<String, usize>::new();
