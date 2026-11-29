@@ -29,6 +29,18 @@ pub fn inert_shell_command(args:&serde_json::Value)->bool{
     }
 }
 
+/// Native terminal tools receive executable and argv separately. Without
+/// checking argv, "date --set" could skip the writer lock.
+pub fn inert_terminal_argv(args:&serde_json::Value)->bool{
+    let Some(command)=args["command"].as_str() else{return false;};
+    let argv_empty=match args.get("args"){
+        None|Some(serde_json::Value::Null)=>true,
+        Some(serde_json::Value::Array(args))=>args.is_empty(),
+        _=>false,
+    };
+    argv_empty&&inert_shell_command(&serde_json::json!({"command":command}))
+}
+
 /// Conservative allowlist: a tool name is eligible for overlapping reads
 /// only when the DOMINION host implements it as a native observation.
 pub fn safe_to_overlap(name:&str)->bool{
@@ -137,6 +149,22 @@ mod tests{
             "sleep 1 && rm -rf x","date > f","uname -a","git status",
             "cargo test","sleep 1 | cat"]{
             assert!(!inert_shell_command(&json!({"command":command})), "{command}");
+        }
+    }
+    #[test]
+    fn terminal_inertness_checks_effective_argv(){
+        use serde_json::json;
+        assert!(inert_terminal_argv(&json!({"command":"pwd","args":[]})));
+        assert!(inert_terminal_argv(&json!({"command":"date"})));
+        assert!(inert_terminal_argv(&json!({"command":"sleep 0.5","args":[]})));
+        for argument in [
+            json!({"command":"date","args":["--set","2026-12-01"]}),
+            json!({"command":"pwd","args":["--help"]}),
+            json!({"command":"sleep 1","args":["1"]}),
+            json!({"command":"date","args":"--set"}),
+            json!({"command":"date","args":{}}),
+        ]{
+            assert!(!inert_terminal_argv(&argument),"{argument}");
         }
     }
     #[test]
