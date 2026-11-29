@@ -28,8 +28,8 @@ for(const p of rustApiFiles){
    routes.push({path:m[1],method:method.toUpperCase()})
  }
 }
-const collectionPath=join(root,'src/api/collections.rs')
-const collectionSource=files(join(root,'src/api'), /collections\.rs$/).length?read(collectionPath):''
+const collectionFiles=files(join(root,'src/api'), /collections\.rs$/)
+const collectionSource=collectionFiles.map(read).find(source=>source.includes('pub const COLLECTIONS'))||''
 const collections=collectionSource.match(/pub const COLLECTIONS:[^=]+=\s*&\[([\s\S]*?)\];/)
 if(collections) for(const [,kind] of collections[1].matchAll(/"([^"]+)"/g)){
  for(const method of ['GET','POST'])routes.push({path:'/api/'+kind,method})
@@ -72,6 +72,13 @@ test('frontend API calls resolve against Rust router and collection methods',t=>
  const forwarding=new Set([
   'web/src/api/transport.ts fetch','web/src/api/transport.ts apiFetch','web/src/api/transport.ts request',
   'web/src/hooks/useJob.ts useRemote','web/src/services/remoteStore.ts get',
+  'web/src/api.ts fetch','web/src/api.ts apiFetch','web/src/api.ts request',
+  'web/src/components/UI.tsx get','web/src/hooks/useRemote.ts get',
+  'web/src/pages/extensions/SdkExtensionsPanel.tsx useRemote',
+  'web/src/pages/extensions/SdkExtensionsPanel.tsx post','web/src/pages/extensions/SdkExtensionsPanel.tsx del',
+  'web/src/pages/memory/LearningRecords.tsx useRemote',
+  'web/src/pages/extensions/catalog/artwork.ts apiFetch',
+  'web/src/components/TeamActivity.tsx get',
  ])
  for(const p of src){
   const source=ts.createSourceFile(p,read(p),ts.ScriptTarget.Latest,true,p.endsWith('.tsx')?ts.ScriptKind.TSX:ts.ScriptKind.TS)
@@ -122,4 +129,22 @@ test('frontend API calls resolve against Rust router and collection methods',t=>
  assert.ok(calls.size>30,'route scanner must exercise real product calls')
  assert.deepEqual(failures,[],'frontend calls without a matching Rust route/method')
  assert.deepEqual(unresolved,[],'unresolved product API expressions require explicit route coverage')
+ const explicit=[
+  ['/api/extensions/apps','GET'],['/api/extensions/apps','POST'],['/api/extensions/apps/:id','DELETE'],
+  ['/api/extensions/apps/:id/state','POST'],['/api/extensions/apps/:id/grant','GET'],
+  ['/api/extensions/apps/:id/grant','POST'],['/api/extensions/apps/:id/grant','DELETE'],
+  ['/api/extensions/apps/:id/history','GET'],['/api/extensions/apps/:id/requests','GET'],
+  ['/api/extensions/apps/:id/requests','POST'],['/api/extensions/apps/:id/requests/:request','GET'],
+  ['/api/extensions/apps/:id/requests/:request/review','POST'],
+  ['/api/extensions/apps/:id/requests/:request/publish','POST'],
+  ['/api/extensions/apps/:id/requests/:request/artifacts','POST'],
+  ['/api/experience','GET'],['/api/improvements','GET'],['/api/improvements/:id/:action','POST'],
+ ]
+ if(existsSync(join(root,'web/src/components/TeamActivity.tsx'))){
+  explicit.push(['/api/activity/teams/:id/artifacts/:task_id','GET'],
+   ['/api/activity/teams/:id/artifacts/:task_id/apply','POST'],
+   ['/api/activity/teams/:id/artifacts/:task_id/reject','POST'])
+ }
+ const missingExplicit=explicit.filter(([path,method])=>!routes.some(route=>route.path===path&&route.method===method))
+ assert.deepEqual(missingExplicit,[],'explicitly dynamic component routes must exist in the Rust router')
 })
