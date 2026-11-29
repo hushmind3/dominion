@@ -1,7 +1,7 @@
 use crate::{addons::models, state::AppState};
 use axum::{
     body::Bytes,
-    extract::State,
+    extract::{Query, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
     Json,
@@ -91,7 +91,23 @@ pub async fn status(State(state): State<AppState>) -> Json<Value> {
     }))
 }
 
-pub async fn transcribe(State(state): State<AppState>, body: Bytes) -> Response {
+#[derive(serde::Deserialize)]
+pub struct VoiceQuery {
+    lang: Option<String>,
+}
+
+fn transcription_language(language: Option<&str>) -> Option<&'static str> {
+    match language {
+        None | Some("ko") => Some("ko"),
+        Some("en") => Some("en"),
+        _ => None,
+    }
+}
+
+pub async fn transcribe(State(state): State<AppState>, Query(query): Query<VoiceQuery>, body: Bytes) -> Response {
+    let Some(language) = transcription_language(query.lang.as_deref()) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error": "Unsupported voice language"}))).into_response();
+    };
     if body.len() < 128 {
         return (StatusCode::BAD_REQUEST, Json(json!({"error": "오디오가 비어 있습니다."}))).into_response();
     }
@@ -124,7 +140,7 @@ pub async fn transcribe(State(state): State<AppState>, body: Bytes) -> Response 
         tokio::process::Command::new(&engine)
             .arg("-m").arg(&model)
             .arg("-f").arg(&audio)
-            .arg("-l").arg("ko")
+            .arg("-l").arg(language)
             .arg("-otxt")
             .arg("-of").arg(&out)
             .stdin(Stdio::null())
@@ -224,5 +240,19 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
             let _ = std::fs::remove_dir_all(&work);
             (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"error": error.to_string()}))).into_response()
         }
+    }
+}
+
+#[cfg(test)]
+mod voice_language_tests {
+    use super::transcription_language;
+
+    #[test]
+    fn only_supported_transcription_languages_are_selected() {
+        assert_eq!(transcription_language(None), Some("ko"));
+        assert_eq!(transcription_language(Some("ko")), Some("ko"));
+        assert_eq!(transcription_language(Some("en")), Some("en"));
+        assert_eq!(transcription_language(Some("auto")), None);
+        assert_eq!(transcription_language(Some("../en")), None);
     }
 }

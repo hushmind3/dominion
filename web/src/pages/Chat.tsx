@@ -654,7 +654,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
       </div>
       <div className="ml-auto flex items-center gap-2">
        <span className="hidden text-ui-micro text-muted sm:inline">{t('chat.enterHint')}</span>
-       <VoiceButton disabled={busy||Boolean(selectedSession?.roomId)} onText={text=>setInput((input?input+' ':'')+text)}/>
+       <VoiceButton disabled={busy||Boolean(selectedSession?.roomId)} onText={text=>setInput(previous=>(previous?previous+' ':'')+text)}/>
        {busy?<Button className="conversation-composer-send !bg-rose-600 hover:!bg-rose-700" type="button" onClick={()=>void stopChat()} disabled={stopping} title={stopping?t('chat.stopping'):t('chat.stop')} aria-label={stopping?t('chat.stopping'):t('chat.stop')}>{stopping?<LoaderCircle size={18} className="animate-spin"/>:<Square size={18} fill="currentColor"/>}</Button>
        :<Button className="conversation-composer-send" disabled={stopping||uploading||Boolean(selectedSession?.roomId)||(Boolean(current)&&sessions.loading)||(!input.trim()&&!pendingImages.length)} type="submit" title={t('chat.send')}><ArrowUp size={19}/></Button>}
       </div>
