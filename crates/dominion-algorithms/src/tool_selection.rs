@@ -53,10 +53,27 @@ fn action_followup(input:&str)->bool {
     ].iter().any(|suffix|normalized.ends_with(*suffix))
 }
 
+/// A branch name alone is the owner's continuation command, not casual chat.
+/// Keep this deliberately exact so ordinary questions about branches do not
+/// expose work tools or accidentally turn into execution requests.
+fn branch_work_target(input: &str) -> bool {
+    let compact = input
+        .trim()
+        .trim_end_matches(|ch: char| matches!(ch, '!' | '！' | '.' | '。'))
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect::<String>();
+    matches!(compact.as_str(),
+        "branch1" | "branch2" | "branch3" | "branch4"
+        | "브랜치1" | "브랜치2" | "브랜치3" | "브랜치4"
+        | "브런치1" | "브런치2" | "브런치3" | "브런치4")
+}
+
 /// Private conversation does not need a schema catalog solely because the
 /// user enabled tools. Actual tool actions still use the same native gateway.
 pub fn private_tool_request(input:&str)->bool {
-    if action_followup(input) { return true; }
+    if branch_work_target(input) || action_followup(input) { return true; }
     let q=input.trim().to_lowercase();
     if matches!(q.as_str(),"메인"|"main"|"계속"|"계속해"|"다음 단계"|"다음단계"){
         return true;
@@ -100,6 +117,7 @@ pub fn private_tool_request(input:&str)->bool {
         &mark.chars().filter(|ch|!ch.is_whitespace()).collect::<String>()))
 }
 pub fn room_tool_request(input: &str) -> bool {
+    if branch_work_target(input) { return true; }
     // A room owner can continue an ongoing multi-agent task with a terse
     // imperative too. The native room tool routing still enforces authority.
     if action_followup(input) { return true; }
@@ -131,6 +149,24 @@ pub fn select_room_tools(
     }
     if !acceptance && !room_tool_request(query) {
         return Vec::new();
+    }
+    if branch_work_target(query) {
+        // A one-word branch handoff needs both repository inspection and a
+        // path to edit and verify. The catalog is already permission-filtered.
+        let priority = [
+            "github_repositories", "github_file_read", "github_api",
+            "github_file_update", "github_file_replace", "workspace_list",
+            "workspace_read", "shell_exec", "workspace_write",
+        ];
+        let picked = priority.iter().filter_map(|name|
+            definitions.iter().find(|item| tool_name(item) == *name)
+        ).cloned().take(8).collect::<Vec<_>>();
+        return if picked.is_empty() {
+            definitions.into_iter().filter(|item| !tool_name(item).is_empty())
+                .take(8).collect()
+        } else {
+            picked
+        };
     }
     let lower = query.to_lowercase();
     let groups: &[(&[&str], &[&str])] = &[
@@ -182,6 +218,7 @@ pub fn select_room_tools(
         .iter()
         .filter_map(|definition| {
             let name = tool_name(definition);
+            if name.is_empty() { return None; }
             let name_lower = name.to_lowercase();
             let haystack = serde_json::to_string(definition)
                 .unwrap_or_default()
@@ -279,6 +316,19 @@ pub fn select_tool_definitions(
                 .map(|name| name.to_string())
                 .collect::<std::collections::BTreeSet<_>>()
         });
+    if branch_work_target(query) {
+        // A configured core/query-relevant policy must not accidentally
+        // suppress repository tools for a branch-only development command.
+        let branch_tools = [
+            "github_repositories", "github_file_read", "github_api",
+            "github_file_update", "github_file_replace", "workspace_list",
+            "workspace_read", "workspace_write", "shell_exec",
+        ];
+        return definitions.into_iter().filter(|definition|
+            core.contains(tool_name(definition))
+                || branch_tools.contains(&tool_name(definition))
+        ).collect();
+    }
     if strategy == "core" {
         return definitions
             .into_iter()
@@ -352,5 +402,38 @@ mod tests{
   let supplied=vec![json!({"function":{"name":"workspace_read","description":"Read file"}})];
   assert!(select_room_tools(supplied.clone(),"안녕",&Default::default(),false).is_empty());
   assert!(select_room_tools(supplied,"파일 만들어줘",&Default::default(),true).iter().all(|v|tool_name(v)=="workspace_read"));
+ }
+ 
+ #[test]
+ fn branch_only_handoff_preserves_native_work_and_github_tools() {
+  for target in ["branch1", "BRANCH2", "브랜치3", "브런치4", "브랜치 1!"] {
+   assert!(private_tool_request(target), "{target}");
+   assert!(room_tool_request(target), "{target}");
+  }
+  assert!(!private_tool_request("브랜치1?"));
+  assert!(!room_tool_request("브랜치1?"));
+  let supplied=vec![
+   json!({"function":{"name":"workspace_read"}}),
+   json!({"function":{"name":"github_file_read"}}),
+   json!({"function":{"name":"github_file_update"}}),
+   json!({"function":{"name":"github_api"}}),
+  ];
+  let room=select_room_tools(supplied.clone(),"브랜치1",
+   &Default::default(),false);
+  assert!(room.iter().any(|item|tool_name(item)=="github_file_read"));
+  assert!(room.iter().any(|item|tool_name(item)=="github_file_update"));
+  let core=select_tool_definitions(supplied,"branch1",
+   &json!({"implementation":"core","parameters":{"tools":["workspace_read"]}}));
+  assert!(core.iter().any(|item|tool_name(item)=="github_file_update"));
+  assert!(core.iter().any(|item|tool_name(item)=="workspace_read"));
+ }
+ #[test]
+ fn nameless_tool_schemas_are_not_treated_as_exact_name_matches() {
+  let supplied=vec![
+   json!({"description":"anonymous tool"}),
+   json!({"function":{"name":"workspace_read","description":"Read a file"}}),
+  ];
+  let selected=select_room_tools(supplied,"읽어", &Default::default(),false);
+  assert!(selected.iter().all(|item|!tool_name(item).is_empty()));
  }
 }
