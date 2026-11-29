@@ -375,6 +375,24 @@ pub fn context_block(state: &AppState, scope: &MemoryScope, query: &str) -> Opti
     context_block_with_manifest(state, scope, query).0
 }
 
+/// A memory revision identifies model-visible knowledge, not retrieval
+/// telemetry. Updating uses/lastUsedAt must not invalidate prompt cache
+/// prefixes and frozen source manifests on every otherwise identical lookup.
+fn experience_revision(case:&Value)->String{
+    memory::stable_id(&[
+        case["id"].as_str().unwrap_or(""),
+        case["signature"].as_str().unwrap_or(""),
+        case["request"].as_str().unwrap_or(""),
+        case["outcome"].as_str().unwrap_or(""),
+        case["lesson"].as_str().unwrap_or(""),
+        case["avoid"].as_str().unwrap_or(""),
+        case["scope"].as_str().unwrap_or(""),
+        case["partitionKey"].as_str().unwrap_or(""),
+        case["agentId"].as_str().unwrap_or(""),
+        case["status"].as_str().unwrap_or(""),
+    ])
+}
+
 /// Same retrieval as `context_block`, plus the exact cases delivered to the
 /// model so the selection snapshot can freeze their ids and revisions.
 pub fn context_block_with_manifest(
@@ -481,12 +499,7 @@ pub fn context_block_with_manifest_at(
                 "kind": "experience",
                 "id": id,
                 "outcome": case["outcome"],
-                "revision": memory::stable_id(&[
-                    id,
-                    case["signature"].as_str().unwrap_or(""),
-                    case["lesson"].as_str().unwrap_or(""),
-                    case["lastUsedAt"].as_str().unwrap_or(""),
-                ]),
+                "revision": experience_revision(case),
             })
         })
         .collect::<Vec<_>>();
@@ -1135,6 +1148,28 @@ mod tests {
         (state, dir)
     }
 
+    #[test]
+    fn model_visible_experience_revision_is_not_changed_by_retrieval_counters(){
+        let (state,dir)=state();
+        let scope=MemoryScope::for_session(&state.store,"s",Some("a"));
+        let case=record(&state,&scope,"배포 자동화","success",
+            "배포 전에 테스트 검증","",
+            &["receipt".into()],&["workspace_read".into()],&[]).unwrap();
+        let first=experience_revision(&case);
+        let query="배포 자동화";
+        let (_,before)=context_block_with_manifest(&state,&scope,query);
+        let (_,after)=context_block_with_manifest(&state,&scope,query);
+        assert_eq!(before,after,"two lookups must not destroy a stable prefix");
+        assert_eq!(before[0]["revision"],first);
+        let mut changed=state.store.get("experience",case["id"].as_str().unwrap()).unwrap();
+        assert!(changed["uses"].as_u64().unwrap_or(0)>=2);
+        changed["lesson"]=json!("배포 전에 테스트와 정적 검사 완료");
+        state.store.put("experience",&changed);
+        let (_,updated)=context_block_with_manifest(&state,&scope,query);
+        assert_ne!(updated[0]["revision"],first,
+            "a real model-visible lesson edit must produce a new revision");
+        let _=std::fs::remove_dir_all(dir);
+    }
     #[test]
     fn records_dedupes_and_retrieves_similar_cases() {
         let (state, dir) = state();
