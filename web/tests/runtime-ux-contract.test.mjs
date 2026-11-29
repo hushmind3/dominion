@@ -553,3 +553,10 @@ test('plugin directory degrades safely on malformed external catalog responses',
  assert.match(hook,/records<HostPlugin>\(host\.value\?\.plugins\)/)
  assert.match(hook,/records<Plugin>\(next\?\.items\)/)
 })
+
+test('plugin install operation receipts tolerate stale gateway envelopes',()=>{
+ const install=source('src/pages/extensions/catalog/usePluginInstall.ts')
+ assert.match(install,/for\(const row of records<Installation>\(rows\)\)/)
+ assert.match(install,/typeof row\.id!=='string'\|\|typeof row\.packageName!=='string'/)
+ assert.deepEqual(records({error:'old service'}),[])
+})

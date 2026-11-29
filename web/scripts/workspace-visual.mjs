@@ -15,14 +15,19 @@ await withBrowser('workspace-visual',async({page,db,url,viewport})=>{
  await page.waitForURL(/#\/connections\?view=mcp/)
  // Native capabilities are no longer duplicated in the MCP manager.
  assert.equal(await page.getByRole('button',{name:/도구 목록 보기|View available tools/}).count(),0)
- const plugin=page.getByRole('checkbox',{name:/MCP.*Mock Test MCP/})
+ // The current integrated plugin catalog presents MCP connections as cards.
+ // Exercise its actual detail editor and server-confirmed enable/disable path,
+ // rather than a removed checkbox from the old MCP manager.
+ const plugin=page.getByRole('button',{name:/상세 보기: Mock Test MCP|Details: Mock Test MCP/})
  await plugin.waitFor({state:'visible'})
- assert.equal(await plugin.isChecked(),true)
- await plugin.click() // React commits the server-confirmed state asynchronously.
- await page.waitForFunction(()=>document.querySelector('input[aria-label*="Mock Test MCP"]')?.checked===false)
- assert.equal(db.mcp[0].enabled,false)
  await plugin.click()
- await page.waitForFunction(()=>document.querySelector('input[aria-label*="Mock Test MCP"]')?.checked===true)
+ const mcpSettings=page.getByRole('region',{name:/플러그인 연결 설정|Plugin connection settings/})
+ await mcpSettings.waitFor({state:'visible'})
+ await mcpSettings.getByRole('button',{name:/^비활성화$|^Disable$/}).click()
+ await mcpSettings.getByRole('button',{name:/^활성화$|^Enable$/}).waitFor({state:'visible'})
+ assert.equal(db.mcp[0].enabled,false)
+ await mcpSettings.getByRole('button',{name:/^활성화$|^Enable$/}).click()
+ await mcpSettings.getByRole('button',{name:/^비활성화$|^Disable$/}).waitFor({state:'visible'})
  assert.equal(db.mcp[0].enabled,true)
  assert.equal(db.mcpWrites.length,2)
  await page.goto(url+'/#/settings?view=features')
