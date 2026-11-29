@@ -402,3 +402,23 @@ test('SSE rejects an oversized complete frame before emitting its payload',async
       assert.fail('Oversized SSE data must never be emitted');
   },error=>error instanceof DominionError && /4 MiB/.test(error.message));
 });
+
+test('waitForJob deadline includes an HTTP fetch that never settles',async()=>{
+  let calls=0;
+  const client=new Dominion({fetch:async()=>{calls++;return new Promise(()=>{});}});
+  const start=Date.now();
+  await assert.rejects(client.waitForJob('stuck',{timeoutMs:35}),
+    error=>error instanceof DominionError&&error.status===408);
+  assert.equal(calls,1);
+  assert.ok(Date.now()-start<1000,'Deadline must bound even a non-cooperative fetcher');
+});
+
+test('waitForJob abort interrupts a stuck status request without retries',async()=>{
+  let calls=0;
+  const controller=new AbortController();
+  const client=new Dominion({fetch:async()=>{calls++;return new Promise(()=>{});}});
+  const pending=client.waitForJob('stuck',{signal:controller.signal});
+  controller.abort();
+  await assert.rejects(pending,error=>error.name==='AbortError');
+  assert.equal(calls,1);
+});
