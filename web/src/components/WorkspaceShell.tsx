@@ -56,6 +56,7 @@ export function WorkspaceSidebar({page, navOpen, online, connecting, running, pe
       </> : secondaryPages.map(renderItem)}
     </nav>
     <div className="workspace-sidebar-footer">
+      <span className="workspace-mobile-search"><FeatureSearchButton/></span>
       <Button variant="ghost" size="icon" onClick={()=>onNavigate('chat')} aria-label={t('nav.chat')} title={t('nav.chat')}><MessageSquare size={18}/></Button>
       <Button variant="ghost" size="icon" onClick={onClose} className="workspace-back" aria-label={t('workspace.back')} title={t('workspace.back')}><ArrowLeft size={18}/></Button>
       <span className="workspace-connection" data-online={online} role="status" title={connecting ? t('shell.checkingConnection') : online ? t('shell.connected') : t('shell.disconnected')}><i/>{navOpen && (connecting ? t('shell.checkingConnection') : online ? t('shell.connected') : t('shell.disconnected'))}</span>
