@@ -313,9 +313,9 @@ pub async fn create_backup(State(state): State<AppState>) -> axum::response::Res
                 "path": path.to_string_lossy(),
                 "bytes": bytes,
                 "encrypted": true,
-                // DOMVAULT1 encrypts SQLite + secret key. Uploads are separate
-                // immutable files, and this envelope currently omits them.
-                "attachmentsIncluded": false,
+                // Attachment originals are stored in the same SQLite
+                // snapshot; the companion manifest marks this version.
+                "attachmentsIncluded": crate::engine::maintenance::attachments_in_snapshot(&path).unwrap_or(false),
                 "currentAttachmentCount": state.store.count("attachment"),
                 "remote": remote.map(|report| json!({
                     "attempted": true,
@@ -423,7 +423,7 @@ pub async fn list_backups(State(state): State<AppState>) -> Json<Value> {
                         "path": path.to_string_lossy(),
                         "bytes": bytes,
                         "encrypted": path.extension().and_then(|value| value.to_str()) == Some("enc"),
-                        "attachmentsIncluded": false,
+                        "attachmentsIncluded": crate::engine::maintenance::attachments_in_snapshot(&path),
                         "modifiedAt": modified,
                     }))
                 })

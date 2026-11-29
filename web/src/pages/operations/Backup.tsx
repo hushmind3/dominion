@@ -106,7 +106,7 @@ export function BackupPanel() {
     <Notice message={maintenance.error||backupKeys.error||secretKey.error||backups.error}/>
     <div className="mt-2 flex items-start gap-2 rounded-xl border border-[#EED9CC] bg-brand-wash p-3 text-[11px] leading-5 text-[#7C5A48]" role="note">
       <TriangleAlert size={15} className="mt-0.5 shrink-0"/>
-      <span>{t('ops.backup.attachmentsExcluded')}</span>
+      <span>{t('ops.backup.attachmentsIncluded')}</span>
     </div>
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <Action onClick={createBackup} disabled={Boolean(busy)}>
@@ -157,7 +157,7 @@ export function BackupPanel() {
       {backups.loading?<p className="mt-2 text-[11px] text-ink-subtle">{t('ops.loading')}</p>:backups.error?<p role="status" className="mt-2 text-[11px] text-ink-subtle">{t('ops.dataUnavailable')}</p>:backups.value.length ? <div className="mt-2 grid gap-2">
         {backups.value.map(backup => <label key={backup.name} className={'flex min-w-0 flex-wrap items-center gap-3 rounded-xl border px-3 py-2 text-[11px] ' + (selected === backup.name ? 'border-[#C7B18F] bg-[#F2EADF]' : 'border-divider-soft bg-white')}>
           <TextInput type="radio" name="backup" disabled={!backup.encrypted} checked={selected === backup.name} onChange={() => { setSelected(backup.name); setConfirm(false) }}/>
-          <span className="min-w-0 flex-1"><strong className="block break-all text-[11px] text-ink-strong">{backup.name}</strong><small className="text-[10px] text-ink-subtle">{formatBytes(backup.bytes)} · {backup.modifiedAt ? formatDateTime(backup.modifiedAt) : ''} · {backup.encrypted ? t('ops.backup.encrypted') : t('ops.backup.plain')} · {backup.attachmentsIncluded===false ? t('ops.backup.filesNotIncluded'):''}</small></span>
+          <span className="min-w-0 flex-1"><strong className="block break-all text-[11px] text-ink-strong">{backup.name}</strong><small className="text-[10px] text-ink-subtle">{formatBytes(backup.bytes)} · {backup.modifiedAt ? formatDateTime(backup.modifiedAt) : ''} · {backup.encrypted ? t('ops.backup.encrypted') : t('ops.backup.plain')} · {backup.attachmentsIncluded===true ? t('ops.backup.filesIncluded'):t('ops.backup.filesUnknown')}</small></span>
         </label>)}
       </div> : <p className="mt-2 text-[11px] text-ink-subtle">{t('ops.backup.noFiles')}</p>}
       <div className="mt-3 rounded-xl border border-[#EED9CC] bg-brand-wash p-3">

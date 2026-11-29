@@ -45,7 +45,13 @@ pub fn prune_backups(directory: &Path, keep: usize) -> Vec<PathBuf> {
     files
         .into_iter()
         .take(remove_count)
-        .filter(|path| std::fs::remove_file(path).is_ok())
+        .filter(|path| {
+            if std::fs::remove_file(path).is_err(){return false;}
+            // Keep companion metadata under the same retention policy. A
+            // crash may leave an orphan sidecar, but never an orphan secret.
+            let _=std::fs::remove_file(snapshot_manifest_path(path));
+            true
+        })
         .collect()
 }
 
@@ -64,6 +70,28 @@ impl Drop for PlaintextSnapshot {
     fn drop(&mut self) {
         let _=std::fs::remove_file(&self.0);
     }
+}
+
+/// Only snapshots created after attachment originals moved into SQLite
+/// carry this private companion. Old encrypted backups may still be usable:
+/// missing metadata means unknown, not an assertion of missing attachments.
+pub fn snapshot_manifest_path(path:&Path)->PathBuf{
+    path.with_extension("enc.manifest.json")
+}
+pub fn attachments_in_snapshot(path:&Path)->Option<bool>{
+    if path.extension().and_then(|value|value.to_str())!=Some("enc"){return None;}
+    let manifest_path=snapshot_manifest_path(path);
+    let metadata=std::fs::metadata(&manifest_path).ok()?;
+    if !metadata.is_file()||metadata.len()>4096{return None;}
+    let data=std::fs::read(&manifest_path).ok()?;
+    let manifest:serde_json::Value=serde_json::from_slice(&data).ok()?;
+    let name=path.file_name()?.to_str()?;
+    if manifest["formatVersion"]==1
+        &&manifest["backupName"]==name
+        &&manifest["attachmentsIncluded"]==true
+        &&manifest["source"]=="sqlite-attachment-blobs-v1"{
+        Some(true)
+    }else{None}
 }
 
 fn write_private_backup(path:&Path,bytes:&[u8])->Result<(),String>{
@@ -143,6 +171,17 @@ pub fn create_snapshot(state: &AppState) -> Result<PathBuf, String> {
         "dominion-{stamp}-{}.sqlite.enc",uuid::Uuid::new_v4().simple()
     ));
     write_private_backup(&path,&sealed)?;
+    // archive_all has already migrated legacy on-disk attachments into
+    // attachment_blobs, and VACUUM INTO captures records+originals atomically.
+    // Never claim this for legacy files without an authenticated source DB.
+    let manifest=serde_json::json!({
+        "formatVersion":1,
+        "backupName":path.file_name().and_then(|name|name.to_str()).unwrap_or(""),
+        "attachmentsIncluded":true,
+        "source":"sqlite-attachment-blobs-v1"
+    });
+    let manifest_bytes=serde_json::to_vec(&manifest).map_err(|e|e.to_string())?;
+    write_private_backup(&snapshot_manifest_path(&path),&manifest_bytes)?;
 
     if let Some(offsite) = offsite_directory() {
         std::fs::create_dir_all(&offsite).map_err(|error| error.to_string())?;
@@ -154,6 +193,7 @@ pub fn create_snapshot(state: &AppState) -> Result<PathBuf, String> {
             let _=std::fs::remove_file(&temporary);
             return Err(error.to_string());
         }
+        write_private_backup(&snapshot_manifest_path(&destination),&manifest_bytes)?;
         std::fs::File::open(&offsite).and_then(|dir|dir.sync_all())
             .map_err(|error|error.to_string())?;
         prune_backups(&offsite, keep_count());
@@ -239,6 +279,36 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         (AppState::new(config, store, vault), dir)
+    }
+
+    #[test]
+    fn encrypted_backup_restores_uploaded_originals_and_distinguishes_old_snapshots(){
+        use sha2::{Digest,Sha256};
+        let (state,dir)=state();
+        let bytes=b"entire private uploaded source";
+        let digest=format!("{:x}",Sha256::digest(bytes));
+        state.store.put_attachment_source(&serde_json::json!({
+            "id":"fixture-source","name":"private.txt","mimeType":"text/plain",
+            "size":bytes.len(),"sha256":digest,"sessionId":"session-1"
+        }),bytes).unwrap();
+        let backup=create_snapshot(&state).unwrap();
+        assert_eq!(attachments_in_snapshot(&backup),Some(true));
+        let manifest=snapshot_manifest_path(&backup);
+        assert!(manifest.exists());
+        let encrypted=std::fs::read(&backup).unwrap();
+        let decrypted=crate::engine::backup_keys::decrypt_backup(&state,&encrypted).unwrap();
+        let restored_db=dir.join("attachment-restore.sqlite");
+        std::fs::write(&restored_db,&decrypted[41..]).unwrap();
+        let restored=Store::open(&restored_db).unwrap();
+        assert_eq!(restored.attachment_source("fixture-source").unwrap(),bytes);
+        drop(restored);
+        let old=dir.join("backups/dominion-legacy.sqlite.enc");
+        std::fs::copy(&backup,&old).unwrap();
+        assert_eq!(attachments_in_snapshot(&old),None,
+            "legacy metadata must not be guessed from encrypted file extension");
+        std::fs::remove_file(&manifest).unwrap();
+        assert_eq!(attachments_in_snapshot(&backup),None);
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]
