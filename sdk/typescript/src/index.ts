@@ -155,33 +155,51 @@ async function fail(response: Response): Promise<never> {
   throw new DominionError(response.status, typeof body?.error === 'string' ? body.error :
     (raw && !raw.trimStart().startsWith('<') ? raw : 'HTTP ' + response.status), body);
 }
-/** Shared SSE parser: split UTF-8, CRLF, comment/keepalive and multiline data. */
+/** Shared SSE parser: supports CR, LF, CRLF and mixed line endings across chunks.
+ * A line ending split at CR must wait for the next chunk before deciding if
+ * it is CRLF. Otherwise a transport chunk boundary can fabricate a blank line.
+ */
 export async function* parseSse(response: Response): AsyncGenerator<{id?: string; data: string}> {
   if (!response.ok) await fail(response);
   if (!response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream') || !response.body)
     throw new DominionError(response.status, 'Expected a text/event-stream response');
   const reader = response.body.getReader(), decoder = new TextDecoder();
-  let buffer = '';
+  const maxFrameChars = 4 * 1024 * 1024;
+  let buffer = '', frameChars = 0;
+  let eventId: string | undefined;
+  let data: string[] = [];
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (value) buffer += decoder.decode(value, { stream: true });
       if (done) buffer += decoder.decode();
-      let boundary: RegExpExecArray | null;
-      while ((boundary = /\r\n\r\n|\n\n|\r\r/.exec(buffer)) !== null) {
-        const frame = buffer.slice(0, boundary.index);
-        buffer = buffer.slice(boundary.index + boundary[0].length);
-        let eventId: string | undefined;
-        const data: string[] = [];
-        for (const line of frame.split(/\r\n|\n|\r/)) {
-          if (line.startsWith(':')) continue;
-          if (line.startsWith('id:')) eventId = line.slice(3).replace(/^ /, '');
-          if (line === 'data' || line.startsWith('data:'))
-            data.push(line === 'data' ? '' : line.slice(5).replace(/^ /, ''));
+      let lineStart = 0;
+      for (let i = 0; i < buffer.length; i++) {
+        const char = buffer[i];
+        if (char !== '\r' && char !== '\n') continue;
+        // Hold a final CR until the next chunk to distinguish CR from CRLF.
+        if (char === '\r' && i + 1 === buffer.length && !done) break;
+        const separatorLength = char === '\r' && buffer[i + 1] === '\n' ? 2 : 1;
+        const line = buffer.slice(lineStart, i);
+        frameChars += line.length + separatorLength;
+        if (frameChars > maxFrameChars) throw new DominionError(0, 'SSE frame exceeds 4 MiB');
+        if (!line) {
+          if (data.length) yield { id: eventId, data: data.join('\n') };
+          eventId = undefined;
+          data = [];
+          frameChars = 0;
+        } else if (line.startsWith('id:')) {
+          eventId = line.slice(3).replace(/^ /, '');
+        } else if (line === 'data' || line.startsWith('data:')) {
+          data.push(line === 'data' ? '' : line.slice(5).replace(/^ /, ''));
         }
-        if (data.length) yield { id: eventId, data: data.join('\n') };
+        i += separatorLength - 1;
+        lineStart = i + 1;
       }
-      if (buffer.length > 4 * 1024 * 1024) throw new DominionError(0, 'SSE frame exceeds 4 MiB');
+      buffer = buffer.slice(lineStart);
+      if (frameChars + buffer.length > maxFrameChars)
+        throw new DominionError(0, 'SSE frame exceeds 4 MiB');
+      // Per SSE semantics, an unterminated final frame is not dispatched.
       if (done) return;
     }
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
