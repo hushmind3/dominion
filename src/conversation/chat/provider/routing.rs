@@ -280,6 +280,4 @@ pub(crate) fn local_cache_backend(state:&AppState,provider:&ProviderRef)->Option
     }
 }
 
-/// Preserve the ENTIRE persona, owner policy and historical evidence on the
-/// stateless OpenAI-compatible wire. Only the server is authorized to skip
-/// prefix prefill when it has a valid matching KV cache.
+

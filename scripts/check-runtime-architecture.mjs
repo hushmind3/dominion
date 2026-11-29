@@ -71,9 +71,9 @@ has('src/api/system.rs',['"binaryBuildSha": crate::build_identity::running().com
 
 assert.ok(!text('src/conversation/chat/runtime/turn.rs').includes('pure_chat_greeting'),
   'obsolete pure_chat_greeting reference prevents product Rust compilation');
-has('src/conversation/chat/provider.rs',
+has('src/conversation/chat/provider/tests.rs',
   ['malformed Anthropic tool frame must fail']);
-assert.ok(!text('src/conversation/chat/provider.rs').includes(
+assert.ok(!text('src/conversation/chat/provider/tests.rs').includes(
   '&messages,&[],&request,"tool-test",&tx,false).await.unwrap_err()'),
   'opaque Completion must not require Debug just to assert a provider error');
 
@@ -93,7 +93,7 @@ has('src/features/providers/native_stream.rs',
   ['native_chat_supports_final_message_only_without_duplication',
    'native_chat_does_not_replay_message_when_delta_already_arrived',
    'pub(crate) fn validate_anthropic_stop_reason']);
-has('src/conversation/chat/provider.rs',['validate_anthropic_stop_reason(reason)?']);
+has('src/conversation/chat/provider/anthropic_http.rs',['validate_anthropic_stop_reason(reason)?']);
 // The retired browser fixture is not a product architecture dependency.
 // Owner commands can be called by HTTP and transport adapters independently.
 assert.ok(!text('src/integrations/channels/bridge.rs').includes('crate::api::'),

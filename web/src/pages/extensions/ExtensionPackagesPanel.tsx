@@ -8,7 +8,7 @@ import {PackageReviewDialog} from './packages/PackageReviewDialog'
 
 export function ExtensionPackagesPanel(){
  const store=usePackageStore()
- const {tr,sources,installed,view,setView,query,setQuery,installedQuery,setInstalledQuery,filter,setFilter,runtime,setRuntime,results,searched,searching,searchError,searchAbort,settings,detail,busy,error,notice,fileRef,byId,canSearch,search,openSettings,show,importFile,shownCatalog,shownInstalled,active,pill,busyIcon,card}=store
+ const {tr,sources,installed,view,setView,query,setQuery,installedQuery,setInstalledQuery,filter,setFilter,runtime,setRuntime,results,searched,searching,setSearching,searchError,searchAbort,settings,detail,busy,error,notice,fileRef,byId,canSearch,search,openSettings,show,importFile,shownCatalog,shownInstalled,active,pill,busyIcon,card}=store
 return <div className="grid min-w-0 gap-4" data-extension-store>
   <header className="flex flex-wrap items-start justify-between gap-3">
    <div><h2 className="flex items-center gap-2 text-lg font-semibold"><PackagePlus size={20}/>{tr('확장 프로그램','Extensions')}</h2><p className="mt-1 text-xs text-[#7C7469]">{tr('필요한 기능만 찾아 설치하고 관리하세요.','Discover and manage only the capabilities you need.')}</p></div>
