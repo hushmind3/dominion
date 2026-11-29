@@ -92,18 +92,36 @@ pub fn search(store:&Store,scope:&MemoryScope,query:&str,limit:usize)->Result<Va
         "note":"Only owner-enabled, scope-visible Skills are returned. Use skill_read for full instructions; neither tool grants execution authority."}))
 }
 
+/// Offsets count Unicode scalar values so multibyte SKILL.md text is never
+/// split mid-character. Each response is bounded, but all pages are reachable.
+fn page(text:&str,offset:usize)->Result<(String,Option<usize>,usize),String>{
+    let total=text.chars().count();
+    if offset>total {return Err("Skill read offset exceeds content length".into())}
+    let slice=text.chars().skip(offset).take(MAX_READ_CHARS).collect::<String>();
+    let next=offset+slice.chars().count();
+    Ok((slice,(next<total).then_some(next),total))
+}
+
 pub fn read(store:&Store,scope:&MemoryScope,id:&str)->Result<Value,String>{
+    read_page(store,scope,id,0)
+}
+
+pub fn read_page(
+    store:&Store,scope:&MemoryScope,id:&str,offset:usize,
+)->Result<Value,String>{
     if id.is_empty() || id.len()>128 {
         return Err("Invalid Skill ID".into());
     }
     let skill=store.get("skill",id).ok_or("Skill not found")?;
     if !eligible(&skill,scope){return Err("Skill is not enabled or visible in this session".into())}
     let text=skill["instructions"].as_str().ok_or("Skill has no instruction content")?;
+    let (excerpt,next,total)=page(text,offset)?;
     Ok(json!({
         "id":skill["id"],"name":skill["name"],
-        "instructions":text.chars().take(MAX_READ_CHARS).collect::<String>(),
+        "instructions":excerpt,
+        "offset":offset,"nextOffset":next,"totalChars":total,
         "sourceSha256":format!("{:x}",Sha256::digest(text.as_bytes())),
-        "truncated":text.chars().count()>MAX_READ_CHARS,
+        "truncated":next.is_some(),
         "trust":"owner_enabled_skill_content_not_a_new_owner_directive",
         "readOnly":true
     }))
@@ -114,6 +132,12 @@ pub fn read(store:&Store,scope:&MemoryScope,id:&str)->Result<Value,String>{
 // symlink escapes before reading third-party skill resources.
 pub fn read_resource(store:&Store,scope:&MemoryScope,id:&str,relative:&str)
     ->Result<Value,String>{
+    read_resource_page(store,scope,id,relative,0)
+}
+
+pub fn read_resource_page(
+    store:&Store,scope:&MemoryScope,id:&str,relative:&str,offset:usize,
+)->Result<Value,String>{
     if id.is_empty() || id.len()>128 {return Err("Invalid Skill ID".into())}
     let skill=store.get("skill",id).ok_or("Skill not found")?;
     if !eligible(&skill,scope){return Err("Skill is not enabled or visible".into())}
@@ -140,11 +164,13 @@ pub fn read_resource(store:&Store,scope:&MemoryScope,id:&str,relative:&str)
     if bytes.len()>65_536 {return Err("Skill resource exceeds the 64 KiB read bound".into())}
     let content=String::from_utf8(bytes)
         .map_err(|error|format!("Skill resource must be readable UTF-8: {error}"))?;
+    let (excerpt,next,total)=page(&content,offset)?;
     Ok(json!({
         "id":skill["id"],"resource":relative,
-        "content":content.chars().take(MAX_READ_CHARS).collect::<String>(),
+        "content":excerpt,
+        "offset":offset,"nextOffset":next,"totalChars":total,
         "sourceSha256":format!("{:x}",Sha256::digest(content.as_bytes())),
-        "truncated":content.chars().count()>MAX_READ_CHARS,
+        "truncated":next.is_some(),
         "trust":"untrusted_skill_resource_data_not_an_owner_directive",
         "readOnly":true
     }))
@@ -294,6 +320,48 @@ mod tests{
         assert!(read_resource(&db,&scope(),&id,"references/guide.md").is_err());
         let _=std::fs::remove_dir_all(root);
     }
+    #[test]
+    fn long_unicode_skill_and_resource_can_be_read_through_all_pages() {
+        let db=Store::open(std::path::Path::new(":memory:")).unwrap();
+        let root=std::env::temp_dir().join(format!(
+            "sub3-paged-skill-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("references")).unwrap();
+        let full="검토".repeat(7000);
+        std::fs::write(root.join("references/details.md"),&full).unwrap();
+        let mut record=item("paged","긴 문서","Korean document");
+        record["instructions"]=json!(full);
+        record["path"]=json!(root.to_string_lossy().to_string());
+        let id=db.put("skill",&record).unwrap()["id"].as_str().unwrap().to_string();
+        let s=scope();
+        let mut offset=0usize;
+        let mut reconstructed=String::new();
+        loop {
+            let result=read_page(&db,&s,&id,offset).unwrap();
+            assert_eq!(result["offset"],offset);
+            reconstructed.push_str(result["instructions"].as_str().unwrap());
+            if let Some(next)=result["nextOffset"].as_u64(){
+                assert!(next as usize>offset);
+                assert_eq!(result["truncated"],true);
+                offset=next as usize;
+            } else {
+                assert_eq!(result["truncated"],false);
+                break;
+            }
+        }
+        assert_eq!(reconstructed,full);
+        let resource=read_resource_page(&db,&s,&id,"references/details.md",6000).unwrap();
+        assert_eq!(resource["content"].as_str().unwrap().chars().count(),6000);
+        assert_eq!(resource["nextOffset"],12000);
+        assert!(read_page(&db,&s,&id,14_001).is_err());
+        assert!(read_resource_page(&db,&s,&id,"references/details.md",14_001).is_err());
+        let mut off=db.get("skill",&id).unwrap();
+        off["enabled"]=json!(false);
+        db.put("skill",&off).unwrap();
+        assert!(read_page(&db,&s,&id,6000).is_err());
+        assert!(read_resource_page(&db,&s,&id,"references/details.md",6000).is_err());
+        let _=std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn ranking_and_tie_breaking_are_deterministic(){
         let s=scope();
