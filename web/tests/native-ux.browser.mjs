@@ -142,7 +142,18 @@ try{
  await navigate('settings')
  const settingsDialog=page.getByRole('dialog',{name:'설정',exact:true})
  await settingsDialog.waitFor()
- await until(()=>settingsDialog.evaluate(element=>element.contains(document.activeElement)),'initial keyboard focus inside the settings modal',3000)
+ try {
+  await until(()=>settingsDialog.evaluate(element=>element.contains(document.activeElement)),'initial keyboard focus inside the settings modal',3000)
+ } catch (error) {
+  console.error('Focus details:',await settingsDialog.evaluate(element=>({
+   active:document.activeElement?.outerHTML?.slice(0,400),
+   dialog:element.outerHTML.slice(0,250),
+   connected:element.isConnected,
+   visibility:getComputedStyle(element).visibility,
+   tabIndex:element.tabIndex
+  })))
+  throw error
+ }
  const language=page.locator('select:has(option[value="en"])').first()
  await language.selectOption('en')
  assert.equal(await page.locator('html').getAttribute('lang'),'en','English UI must set document language')
