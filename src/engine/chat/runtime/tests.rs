@@ -995,4 +995,5 @@ mod harness_tool_selection_tests {
 }
 
 #[cfg(test)]
+#[path = "tests/kernel_checkpoint_lifecycle_tests.rs"]
 mod kernel_checkpoint_lifecycle_tests;
