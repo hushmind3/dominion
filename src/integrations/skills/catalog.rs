@@ -148,26 +148,47 @@ fn walk(
     }
 }
 
+// Parse scalar Agent Skills metadata without treating nested fields as top-level.
 fn frontmatter(text: &str) -> (String, String) {
+    let mut lines = text.trim_start_matches('\u{feff}').lines().peekable();
+    if lines.next().map(str::trim) != Some("---") {
+        return (String::new(), String::new());
+    }
     let mut name = String::new();
     let mut description = String::new();
-    let mut lines = text.lines();
-    if let Some(first) = lines.next() {
-        if first.trim() == "---" {
-            for line in lines {
-                let line = line.trim();
-                if line == "---" {
+    while let Some(line) = lines.next() {
+        if line == "---" {
+            return (name, description);
+        }
+        if line.starts_with(char::is_whitespace) {
+            continue;
+        }
+        let Some((key, raw)) = line.split_once(':') else { continue };
+        if !matches!(key, "name" | "description") { continue; }
+        let raw = raw.trim();
+        let value = if matches!(raw, ">" | ">-" | ">+" | "|" | "|-" | "|+") {
+            let mut body = Vec::new();
+            while let Some(next) = lines.peek() {
+                if !next.starts_with(char::is_whitespace) && !next.is_empty() {
                     break;
                 }
-                if let Some(value) = line.strip_prefix("name:") {
-                    name = value.trim().trim_matches('"').to_string();
-                } else if let Some(value) = line.strip_prefix("description:") {
-                    description = value.trim().trim_matches('"').to_string();
-                }
+                body.push(lines.next().unwrap().trim());
             }
+            if raw.starts_with('>') { body.join(" ") } else { body.join("\n") }
+        } else if raw.starts_with('"') && raw.ends_with('"') {
+            serde_json::from_str::<String>(raw).unwrap_or_else(|_| raw.trim_matches('"').to_owned())
+        } else if raw.starts_with('\'') && raw.ends_with('\'') {
+            raw.trim_matches('\'').replace("''", "'")
+        } else {
+            raw.to_owned()
+        };
+        match key {
+            "name" => name = value,
+            "description" => description = value,
+            _ => unreachable!(),
         }
     }
-    (name, description)
+    (String::new(), String::new())
 }
 
 fn ecosystem(source: &str) -> &'static str {
@@ -695,6 +716,17 @@ mod tests {
         assert_eq!(state.store.all("skill").len(), 1);
         assert_eq!(std::fs::read_to_string(installed_path.join("SKILL.md")).unwrap(), full);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn portable_skill_metadata_supports_multiline_and_nested_fields() {
+        let (name, description) = frontmatter(
+            "\u{feff}---\nname: 'code-review'\ndescription: >-\n  Review changes and\n  verify regression risks.\nmetadata:\n  name: wrong\n  description: wrong\n---\nbody");
+        assert_eq!(name, "code-review");
+        assert_eq!(description, "Review changes and verify regression risks.");
+        assert_eq!(frontmatter("---\nname: review\ndescription: |-\n  first\n  second\n---").1,
+            "first\nsecond");
+        assert_eq!(frontmatter("---\nname: incomplete").0, "");
     }
 
     #[tokio::test]
