@@ -107,6 +107,7 @@ fn prune_crashed_plaintext(directory:&Path)->usize {
 /// private owner-only directory and removed on every success/error path.
 pub fn create_snapshot(state: &AppState) -> Result<PathBuf, String> {
     let _keyring_lock=crate::engine::backup_keys::lock_keyring()?;
+    crate::engine::attachments::archive_all(state)?;
     let directory = state.config.data_dir.join("backups");
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S-%3f");

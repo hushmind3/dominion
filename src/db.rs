@@ -112,6 +112,13 @@ impl Store {
             let _ = std::fs::create_dir_all(parent);
         }
         let conn = Connection::open(path)?;
+        #[cfg(unix)] {
+            use std::os::unix::fs::PermissionsExt;
+            if path.exists(){
+                std::fs::set_permissions(path,std::fs::Permissions::from_mode(0o600))
+                    .map_err(|error|rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+            }
+        }
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
              PRAGMA busy_timeout=5000;
@@ -137,6 +144,17 @@ impl Store {
                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
              );
              CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, created_at);
+             CREATE TABLE IF NOT EXISTS message_archive(
+                 id TEXT PRIMARY KEY, session_id TEXT NOT NULL, role TEXT NOT NULL,
+                 payload TEXT NOT NULL, sha256 TEXT NOT NULL,
+                 archived_at TEXT NOT NULL DEFAULT (datetime('now'))
+             );
+             CREATE INDEX IF NOT EXISTS idx_message_archive_session
+                 ON message_archive(session_id,archived_at);
+             CREATE TABLE IF NOT EXISTS attachment_blobs(
+                 id TEXT PRIMARY KEY, data BLOB NOT NULL, sha256 TEXT NOT NULL,
+                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
+             );
              CREATE TABLE IF NOT EXISTS audit(
                  id TEXT PRIMARY KEY,
                  event TEXT NOT NULL,
@@ -235,10 +253,12 @@ impl Store {
             "INSERT OR IGNORE INTO adaptation_schema(version, applied_at) VALUES(1, datetime('now'))",
             [],
         )?;
-        Ok(Self {
+        let store=Self {
             conn: Arc::new(Mutex::new(conn)),
             path: path.to_path_buf(),
-        })
+        };
+        store.backfill_message_archive()?;
+        Ok(store)
     }
 
     pub fn all(&self, kind: &str) -> Vec<Value> {
@@ -1486,6 +1506,86 @@ impl Store {
         let _ = conn.execute("DELETE FROM messages WHERE session_id=?1", [session_id]);
     }
 
+    /// Original conversation evidence survives transcript compaction/clear.
+    /// The archived payload is verified before any caller may treat it as evidence.
+    pub fn source_message(&self, id: &str) -> Option<Value> {
+        use sha2::{Digest, Sha256};
+        let conn = self.conn.lock().unwrap();
+        let (payload, expected): (String,String) = conn.query_row(
+            "SELECT payload,sha256 FROM message_archive WHERE id=?1", [id],
+            |row| Ok((row.get(0)?,row.get(1)?))).optional().ok().flatten()?;
+        let actual=format!("{:x}",Sha256::digest(payload.as_bytes()));
+        if actual != expected { return None; }
+        serde_json::from_str(&payload).ok()
+    }
+
+    fn backfill_message_archive(&self) -> rusqlite::Result<()> {
+        use sha2::{Digest,Sha256};
+        let conn=self.conn.lock().unwrap();
+        if conn.query_row("SELECT 1 FROM adaptation_schema WHERE version=2",[],|row|row.get::<_,i64>(0)).optional()?.is_some(){return Ok(())}
+        let messages={
+            let mut statement=conn.prepare("SELECT id,session_id,role,content,reasoning,agent_id,tool_calls,tool_call_id,created_at,metadata FROM messages ORDER BY created_at,rowid")?;
+            let rows=statement.query_map([],message_from_row)?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        let tx=conn.unchecked_transaction()?;
+        for message in messages {
+            let id=message["id"].as_str().unwrap_or("");
+            let payload=message.to_string();
+            let digest=format!("{:x}",Sha256::digest(payload.as_bytes()));
+            tx.execute("INSERT OR IGNORE INTO message_archive(id,session_id,role,payload,sha256) VALUES(?1,?2,?3,?4,?5)",
+                params![id,message["session_id"].as_str().unwrap_or(""),message["role"].as_str().unwrap_or(""),payload,digest])?;
+        }
+        tx.execute("INSERT OR IGNORE INTO adaptation_schema(version,applied_at) VALUES(2,datetime('now'))",[])?;
+        tx.commit()
+    }
+
+    pub fn archived_message_count(&self) -> usize {
+        self.conn.lock().unwrap().query_row(
+            "SELECT count(*) FROM message_archive", [], |row| row.get::<_,i64>(0))
+            .unwrap_or(0).max(0) as usize
+    }
+
+    pub fn put_attachment_source(&self, metadata:&Value, bytes:&[u8])->Option<Value>{
+        use sha2::{Digest,Sha256};
+        let id=metadata["id"].as_str()?;
+        let mut conn=self.conn.lock().ok()?;
+        let tx=conn.transaction().ok()?;
+        tx.execute("INSERT INTO records(kind,id,data) VALUES('attachment',?1,?2)",params![id,metadata.to_string()]).ok()?;
+        tx.execute("INSERT INTO attachment_blobs(id,data,sha256) VALUES(?1,?2,?3)",params![id,bytes,format!("{:x}",Sha256::digest(bytes))]).ok()?;
+        tx.commit().ok()?;
+        Some(metadata.clone())
+    }
+
+    pub fn attachment_source(&self,id:&str)->Option<Vec<u8>>{
+        use sha2::{Digest,Sha256};
+        let conn=self.conn.lock().unwrap();
+        let (bytes,expected):(Vec<u8>,String)=conn.query_row("SELECT data,sha256 FROM attachment_blobs WHERE id=?1",[id],|row|Ok((row.get(0)?,row.get(1)?))).optional().ok().flatten()?;
+        (format!("{:x}",Sha256::digest(&bytes))==expected).then_some(bytes)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn corrupt_attachment_blob_for_test(&self,id:&str,bytes:&[u8]){
+        let conn=self.conn.lock().unwrap();
+        conn.execute("UPDATE attachment_blobs SET data=?1 WHERE id=?2",params![bytes,id]).unwrap();
+    }
+
+    pub fn archive_legacy_attachment(&self,id:&str,bytes:&[u8])->Result<(),String>{
+        use sha2::{Digest,Sha256};
+        let digest=format!("{:x}",Sha256::digest(bytes));
+        let conn=self.conn.lock().unwrap();
+        conn.execute("INSERT INTO attachment_blobs(id,data,sha256) VALUES(?1,?2,?3) ON CONFLICT(id) DO UPDATE SET data=excluded.data,sha256=excluded.sha256 WHERE attachment_blobs.sha256!=excluded.sha256",params![id,bytes,digest]).map_err(|e|e.to_string())?;
+        Ok(())
+    }
+
+    pub fn remove_attachment_source(&self,id:&str)->bool{
+        let mut conn=self.conn.lock().unwrap();
+        let Ok(tx)=conn.transaction() else{return false};
+        if tx.execute("DELETE FROM records WHERE kind='attachment' AND id=?1",[id]).is_err()
+            || tx.execute("DELETE FROM attachment_blobs WHERE id=?1",[id]).is_err(){return false}
+        tx.commit().is_ok()
+    }
+
     /// Durable, ordered event log backing `/api/events`. Bounded by trimming
     /// old rows in the background of normal writes so a slow or disconnected
     /// client cannot lose ordering entirely or grow the database forever.
@@ -2063,6 +2163,12 @@ fn insert_message(conn: &Connection, message: &Value) -> Option<String> {
     conn.execute("INSERT INTO messages(id,session_id,role,content,reasoning,agent_id,tool_calls,tool_call_id,metadata) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![
         id,session_id,role,message["content"].as_str().unwrap_or(""),message["reasoning"].as_str().unwrap_or(""),message["agent_id"].as_str(),calls,message["tool_call_id"].as_str(),metadata.to_string()
     ]).ok()?;
+    let archived=query_message(conn,&id)?;
+    let payload=archived.to_string();
+    use sha2::{Digest,Sha256};
+    let digest=format!("{:x}",Sha256::digest(payload.as_bytes()));
+    conn.execute("INSERT OR IGNORE INTO message_archive(id,session_id,role,payload,sha256) VALUES(?1,?2,?3,?4,?5)",
+        params![id,session_id,role,payload,digest]).ok()?;
     Some(id)
 }
 
@@ -2101,6 +2207,32 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let store = Store::open(&dir.join("dominion.sqlite")).unwrap();
         (store, dir)
+    }
+
+    #[test]
+    fn archived_message_survives_transcript_clear_and_verifies_hash(){
+        let (store,dir)=temp_store();
+        let saved=store.write_message(&json!({"id":"source-1","session_id":"s","role":"user","content":"I chose Qwen 9B"})).unwrap();
+        assert_eq!(store.source_message("source-1").unwrap()["content"],"I chose Qwen 9B");
+        store.clear_messages("s");
+        assert!(store.messages("s").is_empty());
+        assert_eq!(store.source_message("source-1").unwrap(),saved);
+        store.conn.lock().unwrap().execute("UPDATE message_archive SET payload='{}' WHERE id='source-1'",[]).unwrap();
+        assert!(store.source_message("source-1").is_none());
+        drop(store);let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn attachment_metadata_and_original_bytes_share_backup_snapshot(){
+        let (store,dir)=temp_store();
+        let payload=json!({"id":"attachment-1","name":"a.pdf","size":9,"sha256":"unused"});
+        store.put_attachment_source(&payload,b"%PDF-test").unwrap();
+        assert_eq!(store.attachment_source("attachment-1").unwrap(),b"%PDF-test");
+        let snapshot=dir.join("copy.sqlite");store.backup_to(&snapshot).unwrap();
+        let restored=Store::open(&snapshot).unwrap();
+        assert_eq!(restored.get("attachment","attachment-1").unwrap()["name"],"a.pdf");
+        assert_eq!(restored.attachment_source("attachment-1").unwrap(),b"%PDF-test");
+        drop(restored);drop(store);let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]

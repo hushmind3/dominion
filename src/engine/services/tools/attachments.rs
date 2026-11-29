@@ -4,7 +4,7 @@ use crate::state::AppState;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::{io::Write,path::PathBuf};
+use std::path::PathBuf;
 pub const MAX_FILE: usize = 8 * 1024 * 1024;
 pub const MAX_TOTAL: usize = 24 * 1024 * 1024;
 pub const MAX_FILES: usize = 8;
@@ -97,30 +97,13 @@ pub fn upload(state: &AppState, body: &Value) -> Result<Value, String> {
         "application/octet-stream"
     });
     let id = uuid::Uuid::new_v4().to_string();
-    let path = directory(state)?.join(format!("{id}.bin"));
-    let mut options=std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)] {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file=options.open(&path).map_err(|_|"첨부 파일을 저장할 수 없습니다.")?;
-    file.write_all(&bytes).map_err(|_|{
-        let _=std::fs::remove_file(&path);
-        "첨부 파일을 저장할 수 없습니다."
-    })?;
     // The original file is immutable. Bind future reads and restored backups
     // to the exact uploaded bytes, not just a matching byte length.
     let sha256 = format!("{:x}", Sha256::digest(&bytes));
     let record = json!({"id":id,"name":name,"mimeType":mime,"size":bytes.len(),"sha256":sha256,"isImage":image.is_some(),"supportedForModel":kind,
         "sessionId":session_id,"roomId":session["roomId"],"url":format!("/api/attachments/{id}/content"),"createdAt":chrono::Utc::now().to_rfc3339()});
-    match state.store.put_if_absent("attachment", &record) {
-        Some(record) => Ok(record),
-        None => {
-            let _ = std::fs::remove_file(path);
-            Err("첨부 기록을 저장할 수 없습니다.".into())
-        }
-    }
+    state.store.put_attachment_source(&record,&bytes)
+        .ok_or_else(||"첨부 원본과 메타데이터를 원자적으로 저장할 수 없습니다.".to_string())
 }
 /// Explicitly deleting a private transcript must also revoke its immutable
 /// attachment IDs and remove their on-disk bytes. Never sweep Room or other
@@ -144,7 +127,7 @@ pub fn purge_session(state: &AppState, session_id: &str) -> Result<usize, String
         }
         // If metadata deletion fails, retain the session so that a later
         // delete can retry; do not claim its private files are all gone.
-        if !state.store.remove("attachment", id) {
+        if !state.store.remove_attachment_source(id) {
             return Err("첨부 기록을 삭제할 수 없습니다. 대화는 보존됩니다.".into());
         }
         removed += 1;
@@ -158,6 +141,14 @@ pub fn read(state: &AppState, id: &str) -> Result<(Value, Vec<u8>), String> {
         .store
         .get("attachment", id)
         .ok_or("첨부 파일을 찾을 수 없습니다.")?;
+    if let Some(bytes)=state.store.attachment_source(id) {
+        if bytes.len()>MAX_FILE || record["size"].as_u64()!=Some(bytes.len() as u64) {
+            return Err("첨부 원본이 저장 이후 변경되었습니다.".into());
+        }
+        let digest=format!("{:x}",Sha256::digest(&bytes));
+        if record["sha256"].as_str()!=Some(digest.as_str()) {return Err("첨부 원본 무결성 검증에 실패했습니다.".into())}
+        return Ok((record,bytes));
+    }
     let root = directory(state)?;
     let path = root
         .join(format!("{id}.bin"))
@@ -185,7 +176,16 @@ pub fn read(state: &AppState, id: &str) -> Result<(Value, Vec<u8>), String> {
         format!("{:x}",Sha256::digest(&bytes)) != expected) {
         return Err("첨부 원본 무결성 검증에 실패했습니다.".into());
     }
+    state.store.archive_legacy_attachment(id,&bytes)?;
     Ok((record, bytes))
+}
+
+pub fn archive_all(state:&AppState)->Result<(),String>{
+    for record in state.store.all("attachment") {
+        let id=record["id"].as_str().ok_or("첨부 ID가 없습니다.")?;
+        if state.store.attachment_source(id).is_none(){read(state,id).map_err(|e|format!("첨부 백업 준비 실패: {e}"))?;}
+    }
+    Ok(())
 }
 pub fn ids(value: &Value) -> Result<Vec<String>, String> {
     if value.is_null() {
@@ -418,16 +418,15 @@ mod tests {
         let id=saved["id"].as_str().unwrap();
         assert_eq!(saved["sha256"],format!("{:x}",Sha256::digest(b"original")));
         assert_eq!(read(&state,id).unwrap().1,b"original");
-        std::fs::write(dir.join("attachments").join(format!("{id}.bin")),
-            b"modified").unwrap();
-        assert!(read(&state,id).unwrap_err().contains("무결성"),
+        state.store.corrupt_attachment_blob_for_test(id,b"modified");
+        assert!(state.store.attachment_source(id).is_none(),
             "same-size changes must not pass integrity validation");
         let _=std::fs::remove_dir_all(dir);
     }
 
     #[cfg(unix)]
     #[test]
-    fn uploaded_attachment_files_are_private_before_bytes_are_written(){
+    fn attachment_database_is_private_and_contains_original_bytes(){
         use std::os::unix::fs::PermissionsExt;
         let (state,dir)=state();
         let saved=upload(&state,&json!({
@@ -435,10 +434,9 @@ mod tests {
             "data":STANDARD.encode("private bytes")
         })).unwrap();
         let id=saved["id"].as_str().unwrap();
-        let directory=std::fs::metadata(dir.join("attachments")).unwrap();
-        let file=std::fs::metadata(dir.join("attachments").join(format!("{id}.bin"))).unwrap();
-        assert_eq!(directory.permissions().mode()&0o777,0o700);
-        assert_eq!(file.permissions().mode()&0o777,0o600);
+        let database=std::fs::metadata(dir.join("dominion.sqlite")).unwrap();
+        assert_eq!(database.permissions().mode()&0o777,0o600);
+        assert_eq!(state.store.attachment_source(id).unwrap(),b"private bytes");
         let _=std::fs::remove_dir_all(dir);
     }
 
