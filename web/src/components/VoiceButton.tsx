@@ -116,7 +116,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
  if(!supported)return null
  const active=listening||busy
  return <Button type="button" variant="ghost" size="icon"
-  className={'!h-7 !w-7 !border-0 !bg-transparent '+(active?'!text-rose-600':'!text-[#5C544A]')}
+  className={'!h-7 !w-7 !border-0 !bg-transparent '+(active?'!text-rose-600':'!text-ink-muted')}
   title={error||(error?unsupportedLabel:(listening?listeningLabel:label))}
   aria-label={listening?listeningLabel:label}
   aria-pressed={active}
