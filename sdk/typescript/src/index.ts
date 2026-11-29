@@ -383,17 +383,54 @@ export class Dominion {
       if(isRunStateEvent(event)) yield event;
     }
   }
-  /** Durable state is server-owned, so callers can call this after a new process starts. */
+  /** Durable state is server-owned, so callers can call this after a new process starts.
+   * timeoutMs bounds the entire wait, including a stalled HTTP request.
+   */
   async waitForJob(key:string,options:WaitOptions={}):Promise<Job> {
-    const interval=Math.max(100,options.intervalMs??800);
-    const deadline=options.timeoutMs==null?Infinity:Date.now()+Math.max(0,options.timeoutMs);
-    while(true) {
-      if(options.signal?.aborted) throw options.signal.reason??abortError();
-      const job=await this.jobs.get(key,options);
-      if(['completed','failed','cancelled','needs_review','interrupted'].includes(job.status)) return job;
+    const interval=Number.isFinite(options.intervalMs)
+      ?Math.max(100,options.intervalMs!):800;
+    const timeout=options.timeoutMs==null?Infinity:Math.max(0,options.timeoutMs);
+    if(Number.isNaN(timeout))throw new TypeError('timeoutMs must be a number');
+    const deadline=Date.now()+timeout;
+    const controller=new AbortController();
+    const timeoutError=()=>new DominionError(408,'Timed out waiting for durable job');
+    const forwardAbort=()=>controller.abort(options.signal?.reason??abortError());
+    options.signal?.addEventListener('abort',forwardAbort,{once:true});
+    if(options.signal?.aborted)forwardAbort();
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    // Re-arm long timers instead of overflowing the platform's 32-bit delay.
+    const armDeadline=()=>{
+      if(!Number.isFinite(deadline)||controller.signal.aborted)return;
       const remaining=deadline-Date.now();
-      if(remaining<=0) throw new DominionError(408,'Timed out waiting for durable job');
-      await sleep(Math.min(interval,remaining),options.signal);
+      if(remaining<=0){controller.abort(timeoutError());return;}
+      timer=setTimeout(armDeadline,Math.min(remaining,0x7fffffff));
+    };
+    armDeadline();
+    let rejectStopped:(reason:unknown)=>void=()=>{};
+    const stopped=new Promise<never>((_,reject)=>{rejectStopped=reject;});
+    const onStop=()=>rejectStopped(controller.signal.reason??abortError());
+    controller.signal.addEventListener('abort',onStop,{once:true});
+    if(controller.signal.aborted)onStop();
+    try {
+      const poll=async():Promise<Job>=>{
+        while(true) {
+          if(controller.signal.aborted)throw controller.signal.reason??abortError();
+          if(Date.now()>=deadline)throw timeoutError();
+          const job=await this.jobs.get(key,{signal:controller.signal});
+          if(controller.signal.aborted)throw controller.signal.reason??abortError();
+          if(['completed','failed','cancelled','needs_review','interrupted'].includes(job.status))return job;
+          const remaining=deadline-Date.now();
+          if(remaining<=0)throw timeoutError();
+          await sleep(Math.min(interval,remaining),controller.signal);
+        }
+      };
+      // Abort-aware fetch stops immediately; Promise.race also bounds a
+      // custom fetch adapter that neglects its AbortSignal contract.
+      return await Promise.race([poll(),stopped]);
+    } finally {
+      if(timer!==undefined)clearTimeout(timer);
+      controller.signal.removeEventListener('abort',onStop);
+      options.signal?.removeEventListener('abort',forwardAbort);
     }
   }
 }
