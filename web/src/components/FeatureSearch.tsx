@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react'
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {ArrowRight,MessageSquare,Search,UsersRound,X} from 'lucide-react'
 import {DialogBackdrop,DialogPanel} from './Dialog'
 import {Button,TextInput} from './Primitives'
@@ -22,6 +22,7 @@ export function FeatureSearchButton(){
 export function FeatureSearch({onNavigate}:{onNavigate:(page:PageId)=>void}){
  const en=useLocale()==='en'
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[active,setActive]=useState(0)
+ const resultsRef=useRef<HTMLDivElement>(null)
  useEffect(()=>{
   const show=()=>{setOpen(true);setQuery('');setActive(0)}
   const key=(event:KeyboardEvent)=>{if(!event.isComposing&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();show()}}
@@ -44,7 +45,16 @@ export function FeatureSearch({onNavigate}:{onNavigate:(page:PageId)=>void}){
  ],[en])
  const terms=query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
  const matches=entries.filter(entry=>terms.every(term=>(entry.label+' '+entry.description+' '+entry.hints).toLocaleLowerCase().includes(term)))
- const choose=(page:PageId|'skills'|'sdk'|'packages'|'models-cloud'|'models-free'|'models-local'|'models-oauth')=>{
+ useLayoutEffect(()=>{
+  if(!open||!matches.length)return
+  const list=resultsRef.current
+  const option=list?.querySelector<HTMLElement>('[aria-selected="true"]')
+  if(!list||!option)return
+  const box=list.getBoundingClientRect(),item=option.getBoundingClientRect()
+  if(item.top<box.top)list.scrollTop-=box.top-item.top
+  else if(item.bottom>box.bottom)list.scrollTop+=item.bottom-box.bottom
+ },[open,active,query,en])
+  const choose=(page:PageId|'skills'|'sdk'|'packages'|'models-cloud'|'models-free'|'models-local'|'models-oauth')=>{
   setOpen(false)
   if(page==='models-cloud'||page==='models-free'||page==='models-local'||page==='models-oauth'){
    window.location.hash='#/models?tab='+page.slice('models-'.length)
@@ -65,11 +75,13 @@ export function FeatureSearch({onNavigate}:{onNavigate:(page:PageId)=>void}){
      onChange={e=>{setQuery(e.target.value);setActive(0)}} onKeyDown={e=>{
       if(e.key==='ArrowDown'){e.preventDefault();setActive(i=>Math.min(i+1,matches.length-1))}
       if(e.key==='ArrowUp'){e.preventDefault();setActive(i=>Math.max(0,i-1))}
+      if(e.key==='Home'){e.preventDefault();setActive(0)}
+      if(e.key==='End'){e.preventDefault();setActive(Math.max(0,matches.length-1))}
       if(e.key==='Enter'&&matches.length){e.preventDefault();choose(matches[Math.max(0,Math.min(active,matches.length-1))].id)}
      }}/>
     <Button variant="ghost" size="icon" aria-label={en?'Close':'닫기'} onClick={()=>setOpen(false)}><X size={18}/></Button>
    </div>
-   <div id="feature-results" role="listbox" aria-label={en?'Features':'기능 목록'} className="max-h-[65vh] overflow-y-auto p-2">
+   <div ref={resultsRef} id="feature-results" role="listbox" aria-label={en?'Features':'기능 목록'} className="max-h-[65vh] overflow-y-auto p-2">
     {matches.map((entry,index)=><button id={'feature-'+entry.id} key={entry.id} type="button" role="option" aria-selected={index===Math.max(0,Math.min(active,matches.length-1))}
      className="flex w-full items-center gap-3 rounded-xl p-3 text-left hover:bg-canvas aria-selected:bg-selected"
      onMouseEnter={()=>setActive(index)} onClick={()=>choose(entry.id)}><entry.icon size={19} className="shrink-0 text-muted"/><span className="min-w-0 flex-1"><strong className="block text-sm">{entry.label}</strong><span className="text-xs text-muted">{entry.description}</span></span><ArrowRight size={15}/></button>)}
