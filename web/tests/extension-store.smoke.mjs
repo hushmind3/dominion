@@ -49,6 +49,11 @@ try{
   else if(path==='/api/mcp/catalog')body=[]
   else if(path==='/api/extensions/apps')body=[{id:'unrelated-sdk-app',manifest:{name:'SDK 플러그인',version:'1.0.0',description:'SDK 확장'},enabled:true}]
   else if(path==='/api/skills')body=savedSkills
+  else if(path.startsWith('/api/skills/')&&method==='DELETE'){
+   const id=decodeURIComponent(path.slice('/api/skills/'.length))
+   savedSkills=savedSkills.filter(skill=>skill.id!==id)
+   body={removed:true,id}
+  }
   else if(path==='/api/skill-catalog')body={items:[catalogSkill]}
   else if(path==='/api/skill-catalog/import'&&method==='POST'){
    const payload=req.postDataJSON()
@@ -163,8 +168,16 @@ try{
  await page.reload({waitUntil:'domcontentloaded'})
  await page.locator('[data-skill-surface="installed"]').getByText('새로운 마켓 스킬',{exact:true}).waitFor()
  assert.equal(new URL(page.url()).hash,'#/connections?section=skills')
+ const removeImported=page.locator('[data-skill-surface="installed"]').getByRole('button',{name:'제거',exact:true}).last()
+ page.once('dialog',dialog=>void dialog.dismiss())
+ await removeImported.click()
+ assert.equal(savedSkills.some(skill=>skill.id===catalogSkill.id),true,'cancelled removal must preserve the saved skill')
+ page.once('dialog',dialog=>void dialog.accept())
+ await removeImported.click()
+ await page.locator('[data-skill-surface="installed"]').getByText('새로운 마켓 스킬',{exact:true}).waitFor({state:'detached'})
+ assert.equal(savedSkills.some(skill=>skill.id===catalogSkill.id),false,'confirmed removal must delete only the selected skill')
  assert.ok(calls.some(c=>c.path==='/api/extensions/catalog'&&c.q==='문서'))
  assert.ok(calls.some(c=>c.path==='/api/extensions/fixture/versions'))
  assert.deepEqual(errors,[])
- console.log('PASS: SDK extension lifecycle, MCP navigation, embedded layout and skill marketplace import')
+ console.log('PASS: SDK extension lifecycle, MCP navigation, skill marketplace, cancel/confirm removal')
 }finally{await browser?.close();server.kill('SIGTERM')}

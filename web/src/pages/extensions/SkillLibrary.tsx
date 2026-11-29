@@ -54,7 +54,7 @@ export function SkillLibrary({mode='all'}:{mode?:SkillMode}={}){
     <div className="flex flex-wrap gap-2">
      <Button disabled={busy} onClick={()=>void act(()=>post('/api/skills',{...skill,enabled:!skill.enabled,status:!skill.enabled?'approved':'draft'}))}>{skill.enabled?(en?'Disable':'비활성화'):(en?'Enable':'활성화')}</Button>
      <Button variant="ghost" onClick={()=>setEditing(skill)}>{en?'Settings':'설정'}</Button>
-     <Button variant="ghost" disabled={busy} onClick={()=>void act(()=>del('/api/skills/'+encodeURIComponent(skill.id)))}>{en?'Remove':'제거'}</Button>
+     <Button variant="ghost" disabled={busy} onClick={()=>{if(window.confirm(en?'Remove this installed skill?':'이 스킬을 제거하시겠습니까?'))void act(()=>del('/api/skills/'+encodeURIComponent(skill.id)))}}>{en?'Remove':'제거'}</Button>
     </div>
    </article>)}</div>
    {!owned.loading&&!installed.length&&<p role="status" className="rounded-xl border border-dashed border-divider p-8 text-center text-sm text-muted">{en?'No installed skills match your search.':'일치하는 설치된 스킬이 없습니다.'}</p>}
