@@ -448,11 +448,16 @@ test('desktop app: actual model selection, persistent chat, settings and room na
    await page.locator('.workspace-settings-content[data-page="'+id+'"]').waitFor({state:'visible'})
   }
   const moreNavigation=page.locator('.workspace-nav-more')
-  if(await moreNavigation.getAttribute('aria-expanded')==='false')await moreNavigation.click()
+  if(await moreNavigation.count()&&await moreNavigation.getAttribute('aria-expanded')==='false')await moreNavigation.click()
   for(const [label,id] of [['작업 도우미','agents'],['작업 내역','activity']]){
    await page.locator('.workspace-sidebar').getByRole('button',{name:label,exact:true}).click()
    await page.locator('.workspace-settings-content[data-page="'+id+'"]').waitFor({state:'visible'})
   }
+  // New autonomous tasks are reachable without going through the advanced dashboard.
+  await page.evaluate(()=>{location.hash='#/tasks'})
+  await page.getByRole('button',{name:'새 작업',exact:true}).click()
+  await page.getByLabel('무엇을 해드릴까요?',{exact:true}).waitFor({state:'visible'})
+  await page.getByRole('button',{name:'닫기',exact:true}).click()
   // Distinct 320px/390px phone viewports should not force the settings canvas sideways.
   for(const width of [390,320]){
    await page.setViewportSize({width,height:844})
