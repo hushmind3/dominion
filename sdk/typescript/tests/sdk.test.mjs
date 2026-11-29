@@ -373,3 +373,32 @@ test('extension lifecycle uses its own authenticated endpoints and explicit owne
   assert.equal(calls[9].init.method,'DELETE');
   assert.ok(calls.every(c=>c.init.headers.get('X-Dominion-Token')==='owner'));
 });
+
+test('mixed LF, CRLF, and CR separators survive byte-boundary fragmentation', async () => {
+  const seen=[];
+  const wire='id: 7\r\ndata: {"type":"delta","text":"첫번째"}\r\n\n'
+    +'data: {"type":"delta","text":"둘째"}\n\r\n'
+    +'data: {"type":"done"}\r\r';
+  const bytes=new TextEncoder().encode(wire);
+  const chunks=[];
+  // Small chunks intentionally split Unicode and CRLF across reads.
+  for(let n=0;n<bytes.length;n+=3)chunks.push(bytes.slice(n,n+3));
+  const stream=new Response(new ReadableStream({start(controller){
+    for(const chunk of chunks)controller.enqueue(chunk);
+    controller.close();
+  }}),{headers:{'content-type':'text/event-stream; charset=utf-8'}});
+  const client=new Dominion({fetch:async()=>stream});
+  await client.streamChat({sessionId:'s',input:'hello'},event=>seen.push(event));
+  assert.deepEqual(seen.map(event=>event.type),['delta','delta','done']);
+  assert.equal(seen[0].text,'첫번째');
+  assert.equal(seen[1].text,'둘째');
+});
+
+test('SSE rejects an oversized complete frame before emitting its payload',async()=>{
+  const {parseSse}=await import('../dist/index.js');
+  const oversized='data: '+ 'x'.repeat(4*1024*1024)+'\n\n';
+  await assert.rejects(async()=>{
+    for await(const _frame of parseSse(sse([oversized])))
+      assert.fail('Oversized SSE data must never be emitted');
+  },error=>error instanceof DominionError && /4 MiB/.test(error.message));
+});
