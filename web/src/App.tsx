@@ -4,6 +4,7 @@ import {OwnerProfileProvider} from './components/OwnerProfile'
 import {Component,lazy,Suspense,useCallback,useEffect,useLayoutEffect,useState,type ReactNode} from 'react'
 import {get} from './api'
 import {classifyRefreshEvent,emptyRefreshScope,mergeRefreshScopes} from './refreshEvents'
+import {subscribeDominionEvents} from './eventStream'
 import {WorkspaceSidebar,SettingsHeader,navigation,type PageId} from './components/WorkspaceShell'
 const HomePage=lazy(()=>import('./pages/Home').then(module=>({default:module.HomePage})))
 const CapabilitiesPage=lazy(()=>import('./pages/Capabilities').then(module=>({default:module.CapabilitiesPage})))
@@ -165,7 +166,6 @@ export default function App(){
   }
   void check();void approvals()
   const poll=setInterval(()=>{void check()},12000)
-  const stream=new EventSource('/api/events')
   let refreshTimer:ReturnType<typeof setTimeout>|undefined
   let statusTimer:ReturnType<typeof setTimeout>|undefined
   let approvalsTimer:ReturnType<typeof setTimeout>|undefined
@@ -178,9 +178,8 @@ export default function App(){
    if(approvalsTimer)return
    approvalsTimer=setTimeout(()=>{approvalsTimer=undefined;void approvals()},250)
   }
-  stream.onmessage=event=>{
+  const stopStream=subscribeDominionEvents(item=>{
    try{
-    const item=JSON.parse(event.data)
     if(item.type==='room_event'){
      window.dispatchEvent(new CustomEvent('dominion-room-event',{detail:item}))
      return
@@ -201,12 +200,12 @@ export default function App(){
     if(item.type==='job_event'||item.type==='goal_event'||item.type==='execution_event'
       ||(item.type==='record'&&item.kind==='job'))scheduleStatus()
    }catch{}
-  }
+  })
   const shortcuts=(e:KeyboardEvent)=>{
    if((e.metaKey||e.ctrlKey)&&e.key===','){e.preventDefault();navigate('settings')}
   }
   window.addEventListener('keydown',shortcuts)
-  return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stream.close();window.removeEventListener('keydown',shortcuts)}
+  return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stopStream();window.removeEventListener('keydown',shortcuts)}
  },[navigate])
  return <OwnerProfileProvider><div className="h-dvh overflow-hidden bg-surface font-sans text-ink">
   <ContextMenu/>
