@@ -76,6 +76,7 @@ fn offsite_directory() -> Option<PathBuf> {
 /// Creates an encrypted snapshot. The plaintext SQLite file exists only as a
 /// short-lived temp during VACUUM INTO and is removed before returning.
 pub fn create_snapshot(state: &AppState) -> Result<PathBuf, String> {
+    crate::features::platform::attachments::archive_all(state)?;
     let directory = state.config.data_dir.join("backups");
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let id = uuid::Uuid::new_v4();

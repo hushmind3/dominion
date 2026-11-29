@@ -139,6 +139,11 @@ impl Store {
             let _ = std::fs::create_dir_all(parent);
         }
         let conn = Connection::open(path)?;
+        #[cfg(unix)] {
+            use std::os::unix::fs::PermissionsExt;
+            if path.exists(){std::fs::set_permissions(path,std::fs::Permissions::from_mode(0o600))
+                .map_err(|error|rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;}
+        }
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
              PRAGMA busy_timeout=5000;
@@ -164,6 +169,17 @@ impl Store {
                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
              );
              CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, created_at);
+             CREATE TABLE IF NOT EXISTS message_archive(
+                 id TEXT PRIMARY KEY,session_id TEXT NOT NULL,role TEXT NOT NULL,
+                 payload TEXT NOT NULL,sha256 TEXT NOT NULL,
+                 archived_at TEXT NOT NULL DEFAULT (datetime('now'))
+             );
+             CREATE INDEX IF NOT EXISTS idx_message_archive_session
+                 ON message_archive(session_id,archived_at);
+             CREATE TABLE IF NOT EXISTS attachment_blobs(
+                 id TEXT PRIMARY KEY,data BLOB NOT NULL,sha256 TEXT NOT NULL,
+                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
+             );
              -- An ordered RoomEvent is committed by the same SQLite INSERT
              -- that creates its source message, including owner and agents.
              CREATE TABLE IF NOT EXISTS room_events(
@@ -396,10 +412,12 @@ impl Store {
             "INSERT OR IGNORE INTO adaptation_schema(version, applied_at) VALUES(1, datetime('now'))",
             [],
         )?;
-        Ok(Self {
+        let store=Self {
             conn: Arc::new(Mutex::new(conn)),
             path: path.to_path_buf(),
-        })
+        };
+        store.backfill_message_archive()?;
+        Ok(store)
     }
 
     pub fn all(&self, kind: &str) -> Vec<Value> {
@@ -1853,6 +1871,43 @@ impl Store {
         query_message(&self.conn.lock().unwrap(), id)
     }
 
+    fn backfill_message_archive(&self)->rusqlite::Result<()>{
+        use sha2::{Digest,Sha256};
+        let conn=self.conn.lock().unwrap();
+        if conn.query_row("SELECT 1 FROM adaptation_schema WHERE version=2",[],|row|row.get::<_,i64>(0)).optional()?.is_some(){return Ok(())}
+        let messages={let mut statement=conn.prepare("SELECT id,session_id,role,content,reasoning,agent_id,tool_calls,tool_call_id,created_at,metadata FROM messages ORDER BY created_at,rowid")?;let rows=statement.query_map([],message_from_row)?;rows.collect::<rusqlite::Result<Vec<_>>>()?};
+        let tx=conn.unchecked_transaction()?;
+        for message in messages{let id=message["id"].as_str().unwrap_or("");let payload=message.to_string();let digest=format!("{:x}",Sha256::digest(payload.as_bytes()));tx.execute("INSERT OR IGNORE INTO message_archive(id,session_id,role,payload,sha256) VALUES(?1,?2,?3,?4,?5)",params![id,message["session_id"].as_str().unwrap_or(""),message["role"].as_str().unwrap_or(""),payload,digest])?;}
+        tx.execute("INSERT OR IGNORE INTO adaptation_schema(version,applied_at) VALUES(2,datetime('now'))",[])?;tx.commit()
+    }
+
+    pub fn source_message(&self,id:&str)->Option<Value>{
+        use sha2::{Digest,Sha256};
+        let conn=self.conn.lock().unwrap();
+        let (payload,expected):(String,String)=conn.query_row("SELECT payload,sha256 FROM message_archive WHERE id=?1",[id],|row|Ok((row.get(0)?,row.get(1)?))).optional().ok().flatten()?;
+        (format!("{:x}",Sha256::digest(payload.as_bytes()))==expected).then(||serde_json::from_str(&payload).ok()).flatten()
+    }
+
+    pub fn archived_message_count(&self)->usize{self.conn.lock().unwrap().query_row("SELECT count(*) FROM message_archive",[],|row|row.get::<_,i64>(0)).unwrap_or(0).max(0) as usize}
+
+    pub fn put_attachment_source(&self,metadata:&Value,bytes:&[u8])->Option<Value>{
+        use sha2::{Digest,Sha256};
+        let id=metadata["id"].as_str()?;let mut conn=self.conn.lock().ok()?;let tx=conn.transaction().ok()?;
+        tx.execute("INSERT INTO records(kind,id,data) VALUES('attachment',?1,?2)",params![id,metadata.to_string()]).ok()?;
+        tx.execute("INSERT INTO attachment_blobs(id,data,sha256) VALUES(?1,?2,?3)",params![id,bytes,format!("{:x}",Sha256::digest(bytes))]).ok()?;
+        tx.commit().ok()?;Some(metadata.clone())
+    }
+
+    pub fn attachment_source(&self,id:&str)->Option<Vec<u8>>{
+        use sha2::{Digest,Sha256};let conn=self.conn.lock().unwrap();let (bytes,digest):(Vec<u8>,String)=conn.query_row("SELECT data,sha256 FROM attachment_blobs WHERE id=?1",[id],|row|Ok((row.get(0)?,row.get(1)?))).optional().ok().flatten()?;(format!("{:x}",Sha256::digest(&bytes))==digest).then_some(bytes)
+    }
+
+    pub fn archive_legacy_attachment(&self,id:&str,bytes:&[u8])->Result<(),String>{
+        use sha2::{Digest,Sha256};let digest=format!("{:x}",Sha256::digest(bytes));let conn=self.conn.lock().unwrap();conn.execute("INSERT INTO attachment_blobs(id,data,sha256) VALUES(?1,?2,?3) ON CONFLICT(id) DO UPDATE SET data=excluded.data,sha256=excluded.sha256 WHERE attachment_blobs.sha256!=excluded.sha256",params![id,bytes,digest]).map_err(|e|e.to_string())?;Ok(())
+    }
+
+    pub fn remove_attachment_source(&self,id:&str)->bool{let mut conn=self.conn.lock().unwrap();let Ok(tx)=conn.transaction()else{return false};if tx.execute("DELETE FROM records WHERE kind='attachment' AND id=?1",[id]).is_err()||tx.execute("DELETE FROM attachment_blobs WHERE id=?1",[id]).is_err(){return false}tx.commit().is_ok()}
+
     /// A human room message and its dispatch job are one durable operation.
     /// Insert-only IDs make retries observable and never overwrite prior work.
     pub fn write_message_with_record(
@@ -2593,6 +2648,7 @@ impl Store {
 }
 
 fn insert_message(conn: &Connection, message: &Value) -> Option<String> {
+    use sha2::Digest;
     let id = message
         .get("id")
         .and_then(Value::as_str)
@@ -2613,6 +2669,9 @@ fn insert_message(conn: &Connection, message: &Value) -> Option<String> {
     conn.execute("INSERT INTO messages(id,session_id,role,content,reasoning,agent_id,tool_calls,tool_call_id,metadata) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![
         id,session_id,role,message["content"].as_str().unwrap_or(""),message["reasoning"].as_str().unwrap_or(""),message["agent_id"].as_str(),calls,message["tool_call_id"].as_str(),metadata.to_string()
     ]).ok()?;
+    let payload=query_message(conn,&id)?.to_string();
+    let digest=format!("{:x}",sha2::Sha256::digest(payload.as_bytes()));
+    conn.execute("INSERT OR IGNORE INTO message_archive(id,session_id,role,payload,sha256) VALUES(?1,?2,?3,?4,?5)",params![id,session_id,role,payload,digest]).ok()?;
     Some(id)
 }
 

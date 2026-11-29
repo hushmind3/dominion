@@ -3,6 +3,7 @@
 use crate::state::AppState;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
+use sha2::{Digest,Sha256};
 use std::path::PathBuf;
 pub const MAX_FILE: usize = 8 * 1024 * 1024;
 pub const MAX_TOTAL: usize = 24 * 1024 * 1024;
@@ -91,17 +92,11 @@ pub fn upload(state: &AppState, body: &Value) -> Result<Value, String> {
         "application/octet-stream"
     });
     let id = uuid::Uuid::new_v4().to_string();
-    let path = directory(state)?.join(format!("{id}.bin"));
-    std::fs::write(&path, &bytes).map_err(|_| "첨부 파일을 저장할 수 없습니다.")?;
-    let record = json!({"id":id,"name":name,"mimeType":mime,"size":bytes.len(),"isImage":image.is_some(),"supportedForModel":kind,
+    let sha256=format!("{:x}",Sha256::digest(&bytes));
+    let record = json!({"id":id,"name":name,"mimeType":mime,"size":bytes.len(),"sha256":sha256,"isImage":image.is_some(),"supportedForModel":kind,
         "sessionId":session_id,"roomId":session["roomId"],"url":format!("/api/attachments/{id}/content"),"createdAt":chrono::Utc::now().to_rfc3339()});
-    match state.store.put_if_absent("attachment", &record) {
-        Some(record) => Ok(record),
-        None => {
-            let _ = std::fs::remove_file(path);
-            Err("첨부 기록을 저장할 수 없습니다.".into())
-        }
-    }
+    state.store.put_attachment_source(&record,&bytes)
+        .ok_or_else(||"첨부 원본과 메타데이터를 원자적으로 저장할 수 없습니다.".to_string())
 }
 pub fn read(state: &AppState, id: &str) -> Result<(Value, Vec<u8>), String> {
     uuid::Uuid::parse_str(id).map_err(|_| "첨부 ID가 유효하지 않습니다.")?;
@@ -109,6 +104,13 @@ pub fn read(state: &AppState, id: &str) -> Result<(Value, Vec<u8>), String> {
         .store
         .get("attachment", id)
         .ok_or("첨부 파일을 찾을 수 없습니다.")?;
+    if let Some(bytes)=state.store.attachment_source(id){
+        if bytes.len()>MAX_FILE||record["size"].as_u64()!=Some(bytes.len() as u64)
+            || record["sha256"].as_str()!=Some(format!("{:x}",Sha256::digest(&bytes)).as_str()){
+            return Err("첨부 원본 무결성 검증에 실패했습니다.".into())
+        }
+        return Ok((record,bytes))
+    }
     let root = directory(state)?;
     let path = root
         .join(format!("{id}.bin"))
@@ -132,7 +134,17 @@ pub fn read(state: &AppState, id: &str) -> Result<(Value, Vec<u8>), String> {
     if bytes.len() > MAX_FILE || record["size"].as_u64() != Some(bytes.len() as u64) {
         return Err("첨부 원본이 저장 이후 변경되었습니다.".into());
     }
+    if record["sha256"].as_str().is_some_and(|expected|expected!=format!("{:x}",Sha256::digest(&bytes))){return Err("첨부 원본 무결성 검증에 실패했습니다.".into())}
+    state.store.archive_legacy_attachment(id,&bytes)?;
     Ok((record, bytes))
+}
+
+pub fn archive_all(state:&AppState)->Result<(),String>{
+    for record in state.store.all("attachment"){
+        let id=record["id"].as_str().ok_or("첨부 ID가 없습니다.")?;
+        if state.store.attachment_source(id).is_none(){read(state,id).map_err(|error|format!("첨부 백업 준비 실패: {error}"))?;}
+    }
+    Ok(())
 }
 pub fn ids(value: &Value) -> Result<Vec<String>, String> {
     if value.is_null() {
@@ -263,7 +275,21 @@ mod tests {
             .unwrap()
             .starts_with("data:image/png;base64,"));
         assert!(read(&state, "../../secret").is_err());
+        assert_eq!(state.store.attachment_source(file["id"].as_str().unwrap()).unwrap(),bytes);
         let _ = std::fs::remove_dir_all(path);
+    }
+
+    #[test]
+    fn attachment_bytes_and_metadata_are_included_in_sqlite_snapshot(){
+        let (state,path)=state();
+        let bytes=b"persistent note";
+        let file=upload(&state,&json!({"sessionId":"one","name":"note.txt","data":STANDARD.encode(bytes)})).unwrap();
+        let snapshot=path.join("copy.sqlite");state.store.backup_to(&snapshot).unwrap();
+        let restored=crate::db::Store::open(&snapshot).unwrap();
+        let id=file["id"].as_str().unwrap();
+        assert_eq!(restored.attachment_source(id).unwrap(),bytes);
+        assert_eq!(restored.get("attachment",id).unwrap()["name"],"note.txt");
+        let _=std::fs::remove_dir_all(path);
     }
     #[test]
     fn text_is_quoted_binary_is_not_falsely_parsed_and_invalid_images_rejected() {

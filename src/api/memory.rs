@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use axum::{extract::{State},Json};
+use axum::{extract::{Path,State},http::StatusCode,response::IntoResponse,Json};
 use serde_json::{json,Value};
 
 pub async fn memory_overview(State(state): State<AppState>) -> Json<Value> {
@@ -27,10 +27,17 @@ pub async fn memory_overview(State(state): State<AppState>) -> Json<Value> {
         std::env::current_dir().unwrap_or_default().join(path)
     };
     Json(
-        json!({"total":state.store.count("memory"),"path":path,"table":"records (kind=memory)","byType":by_type,"bySource":by_source,"byStatus":by_status,"scopes":by_scope,"byScope":by_scope,
+        json!({"total":state.store.count("memory"),"archivedSourceMessages":state.store.archived_message_count(),"path":path,"table":"records (kind=memory)","byType":by_type,"bySource":by_source,"byStatus":by_status,"scopes":by_scope,"byScope":by_scope,
         "learningJobs":jobs,"checkpoints":state.store.recent_records("learning_checkpoint",50).unwrap_or_default(),
         "feedback":state.store.recent_records("learning_feedback",30).unwrap_or_default(),"toolReliability":state.store.recent_records("tool_stat",200).unwrap_or_default(),"draftSkills":drafts,
         "capabilities":{"storage":"SQLite WAL","retrieval":"local lexical words and Korean bigrams","evidence":"exact source quotes, successful tool provenance","corrections":"scoped stable keys with superseded history","modelWeightTraining":false,"automaticSkillActivation":false},
         "updatedAt":chrono::Utc::now().to_rfc3339()}),
     )
+}
+
+pub async fn source_message(State(state):State<AppState>,Path(id):Path<String>)->impl IntoResponse{
+    match state.store.source_message(&id){
+        Some(source)=>(StatusCode::OK,Json(json!({"source":source,"immutable":true,"verified":true}))).into_response(),
+        None=>(StatusCode::NOT_FOUND,Json(json!({"error":"원본 메시지를 찾을 수 없거나 무결성 검증에 실패했습니다."}))).into_response(),
+    }
 }

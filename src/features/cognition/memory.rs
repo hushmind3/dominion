@@ -150,7 +150,7 @@ impl RecallCache {
 
     fn message<'a>(&'a mut self, store: &Store, id: &str) -> Option<&'a Value> {
         self.messages.entry(id.to_string())
-            .or_insert_with(|| store.message(id)).as_ref()
+            .or_insert_with(|| store.message(id).or_else(||store.source_message(id))).as_ref()
     }
 }
 
@@ -1482,6 +1482,14 @@ mod tests {
     use super::*;
     fn store() -> Store {
         Store::open(std::path::Path::new(":memory:")).unwrap()
+    }
+    #[test]
+    fn recall_provenance_resolves_from_archive_after_transcript_clear(){
+        let db=store();
+        db.write_message(&json!({"id":"evidence-1","session_id":"s","role":"user","content":"Use Qwen 9B because it fits local RAM"})).unwrap();
+        db.clear_messages("s");
+        let mut cache=RecallCache::default();
+        assert_eq!(cache.message(&db,"evidence-1").unwrap()["content"],"Use Qwen 9B because it fits local RAM");
     }
     fn scope(store: &Store, session: &str, agent: &str) -> MemoryScope {
         MemoryScope::for_session(store, session, Some(agent))

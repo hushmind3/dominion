@@ -469,7 +469,7 @@
     fn messages_preserve_reasoning_and_order() {
         let (store, dir) = temp_store();
         store.write_message(&json!({
-            "session_id": "s1", "role": "user", "content": "hello"
+            "id":"source-user","session_id": "s1", "role": "user", "content": "hello"
         }));
         store.write_message(&json!({
             "session_id": "s1", "role": "assistant", "content": "hi",
@@ -482,6 +482,8 @@
         assert_eq!(messages[1]["tool_calls"][0]["id"], "c1");
         store.clear_messages("s1");
         assert!(store.messages("s1").is_empty());
+        assert_eq!(store.source_message("source-user").unwrap()["content"],"hello");
+        assert_eq!(store.archived_message_count(),2);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -808,6 +810,7 @@
         assert_eq!(events.len(),1);
         assert_eq!(events[0]["eventId"],"old-user");
         assert_eq!(events[0]["seq"],1);
+        assert_eq!(upgraded.source_message("old-user").unwrap()["content"],"original");
         drop(upgraded);
         let _=std::fs::remove_dir_all(dir);
     }
