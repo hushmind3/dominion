@@ -69,8 +69,8 @@ export function ConnectedAccounts(){
  }
  return <div className="space-y-5">
   <div className="flex flex-wrap items-center justify-between gap-3">
-   <div><h2 className="text-[22px] font-bold tracking-tight text-ink">{t('conn.quick.title')}</h2>
-    <p className="mt-2 max-w-2xl text-[13px] leading-6 text-muted">{t('conn.quick.description')}</p></div>
+   <div><h2 className="text-ui-heading font-bold tracking-tight text-ink">{t('conn.quick.title')}</h2>
+    <p className="mt-2 max-w-2xl text-ui-sm leading-6 text-muted">{t('conn.quick.description')}</p></div>
    <Action variant="secondary" onClick={refresh}><RefreshCcw size={16}/>{t('conn.quick.refresh')}</Action>
   </div>
   {providers.error&&<Notice message={providers.error}/>}
@@ -110,7 +110,7 @@ export function ConnectedAccounts(){
       <StateTag online={ready}>{ready?t('conn.quick.connected'):provider.configured?t('conn.quick.notConnected'):t('conn.quick.unavailable')}</StateTag>
      </div>
      <div><h3 className="text-lg font-bold text-ink">{title}</h3>
-      <p className="mt-1 text-[13px] leading-6 text-muted">{t('conn.quick.githubDescription')}</p></div>
+      <p className="mt-1 text-ui-sm leading-6 text-muted">{t('conn.quick.githubDescription')}</p></div>
      {ready&&<p className="flex items-center gap-2 text-sm font-medium text-emerald-700"><CheckCircle2 size={17}/>{account?.displayName||provider.account||title}</p>}
      {!provider.configured&&<p className="text-xs leading-5 text-amber-800">{t('conn.quick.githubCliFallback')}</p>}
      {!provider.configured&&<a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-brand underline">{t('conn.quick.githubCliInstall')}</a>}

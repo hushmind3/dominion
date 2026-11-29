@@ -53,8 +53,8 @@ function renderBlocks(text:string):ReactNode[]{
    while(i<lines.length&&!/^\s*```\s*$/.test(lines[i]))body.push(lines[i++])
    if(i<lines.length)i++
    blocks.push(<div key={blocks.length} className="my-3 overflow-hidden rounded-xl border border-ink-warm bg-ink-deep">
-    {code[1]&&<div className="border-b border-white/10 px-4 py-1.5 text-[11px] font-medium text-feature-positive-border">{code[1]}</div>}
-    <pre className="max-w-full overflow-x-auto p-4 text-[13px] leading-6 text-feature-positive-surface"><code className="font-mono whitespace-pre">{body.join('\n')}</code></pre>
+    {code[1]&&<div className="border-b border-white/10 px-4 py-1.5 text-ui-tiny font-medium text-feature-positive-border">{code[1]}</div>}
+    <pre className="max-w-full overflow-x-auto p-4 text-ui-sm leading-6 text-feature-positive-surface"><code className="font-mono whitespace-pre">{body.join('\n')}</code></pre>
    </div>)
    continue
   }
@@ -66,7 +66,7 @@ function renderBlocks(text:string):ReactNode[]{
     rows.push(pipeCells(lines[i++]))
    }
    blocks.push(<div key={blocks.length} className="my-4 max-w-full overflow-x-auto rounded-xl border border-divider-strong">
-    <table className="w-full min-w-[360px] border-collapse text-left text-[14px] leading-6">
+    <table className="w-full min-w-[360px] border-collapse text-left text-ui-base leading-6">
      <thead className="bg-surface-active"><tr>{headers.map((cell,j)=><th key={j} scope="col" className="border-b border-divider-strong px-3 py-2 font-semibold text-ink-soft">{inlineParts(cell)}</th>)}</tr></thead>
      <tbody>{rows.map((row,j)=><tr key={j} className="even:bg-surface-soft">{headers.map((_,k)=><td key={k} className="border-b border-divider-quiet px-3 py-2 align-top">{inlineParts(row[k]||'')}</td>)}</tr>)}</tbody>
     </table>
@@ -80,7 +80,7 @@ function renderBlocks(text:string):ReactNode[]{
   const heading=line.match(/^(#{1,4})\s+(.+)$/)
   if(heading){
    const level=heading[1].length
-   const cls=level===1?'text-[22px] font-bold':level===2?'text-[19px] font-bold':level===3?'text-[17px] font-semibold':'text-[16px] font-semibold'
+   const cls=level===1?'text-ui-heading font-bold':level===2?'text-ui-subtitle font-bold':level===3?'text-ui-emphasis font-semibold':'text-ui-lg font-semibold'
    blocks.push(<div key={blocks.length} role="heading" aria-level={level} className={'mb-2 mt-4 leading-snug text-ink-deep '+cls}>{inlineParts(heading[2])}</div>)
    i++;continue
   }

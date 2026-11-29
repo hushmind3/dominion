@@ -10,7 +10,7 @@ export function ExecutionDecisionDetails({record}:{record:EvidenceRow}){
  const subtasks=rows(obj(record.decomposition).subtasks),program=obj(record.programCheckpoint)
  const adaptations=rows(record.adaptations),diagnostics=rows(record.adaptationDiagnosticHistory),strategies=rows(record.strategyCandidates),compliance=rows(record.strategyCompliance),checks=rows(record.acceptanceChecks)
  const gaps=Array.isArray(record.acceptanceFinalGaps)?record.acceptanceFinalGaps:[]
- const raw=(v:unknown)=><pre className="mt-1 max-h-52 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-warm p-2 text-[10px]">{JSON.stringify(v,null,2)}</pre>
+ const raw=(v:unknown)=><pre className="mt-1 max-h-52 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-warm p-2 text-ui-micro">{JSON.stringify(v,null,2)}</pre>
  const section=(label:string,children:ReactNode)=><section className="rounded-lg border border-divider-soft bg-white p-3"><strong className="text-xs">{label}</strong>{children}</section>
  return <div className="mt-3 grid gap-2">
   <h4 className="text-xs font-bold">{tr('하네스 판단과 복구 기록','Harness decisions and recovery')}</h4>

@@ -172,7 +172,7 @@ export function ContextMenu() {
   rows.push({ label: t('ctx.print'), run: () => { window.print(); setCtx(null); } });
 
   const item =
-    "block w-full whitespace-nowrap rounded-md px-3 py-1.5 text-left text-[12px] text-ink-soft hover:bg-surface-hover";
+    "block w-full whitespace-nowrap rounded-md px-3 py-1.5 text-left text-ui-xs text-ink-soft hover:bg-surface-hover";
   const height = rows.reduce((sum, row) => sum + (row === "sep" ? 9 : 28), 0) + 10;
 
   return (
