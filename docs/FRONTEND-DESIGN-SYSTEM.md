@@ -23,7 +23,6 @@
 
 - `node --test web/tests/design-system-contract.test.mjs`
 - `node --test web/tests/frontend-standards.test.mjs`
-- `node --test web/tests/design-system-contract.test.mjs`
 - `npm run typecheck --prefix web` · `npm run build --prefix web`
 - `node web/tests/native-ux.browser.mjs` (CI의 실제 Rust 서버와 Chromium 환경)
 
