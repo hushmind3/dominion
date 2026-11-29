@@ -1,13 +1,13 @@
 // Plugin catalog shell: state, selection and the install orchestrator only.
 import {useEffect,useState} from 'react'
 import {ArrowRight,LoaderCircle,Search,Settings,X} from 'lucide-react'
-import {get,post} from '../../api'
 import {Button,TextInput} from '../../components/Primitives'
 import {DialogBackdrop,DialogPanel} from '../../components/Dialog'
 import {Notice} from '../../components/UI'
 import {useLocale} from '../../i18n'
 import {usePluginDirectory,type Plugin} from './catalog/usePluginDirectory'
 import {usePluginInstall} from './catalog/usePluginInstall'
+import {installPlugin} from './catalog/installAdapters'
 import {PluginCard,PluginFilters} from './catalog/PluginCards'
 import {PluginDetails} from './catalog/PluginDetails'
 import {InstallProgress} from './catalog/InstallProgress'
@@ -30,16 +30,10 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
   {id:'popular',label:en?'Popular':'인기',items:catalog.items.filter(item=>item.trending).sort((a,b)=>(a.trendingRank??0)-(b.trendingRank??0)).slice(0,8)},
   ...catalog.categories.map(category=>({id:category.slug,label:category.label,items:catalog.items.filter(item=>item.categories?.includes(category.slug)).slice(0,8)})),
  ]:[{id:filter,label:installedOnly?(en?'Installed plugins':'설치된 플러그인'):catalog.categories.find(category=>category.slug===filter)?.label||(filter==='featured'?(en?'Featured':'추천'):filter==='popular'?(en?'Popular':'인기'):(en?'Plugins':'플러그인')),items:catalog.items}]
- const install=async(plugin:Plugin)=>{
-  if(plugin.connection){
-   const connection=plugin.connection
-   if(!connection.packageName&&!connection.url){setMcpError(en?'This server has no supported npm package or HTTPS endpoint yet.':'이 서버는 현재 지원하는 npm 패키지나 HTTPS 주소를 제공하지 않습니다.');return}
-   setMcpError('')
-   try{const packageRef=connection.packageVersion?`${connection.packageName}@${connection.packageVersion}`:connection.packageName;const saved=await post<{name:string}>('/api/mcp',{name:plugin.displayName||connection.name,transport:connection.packageName?'stdio':'http',command:connection.packageName?'npx':undefined,args:packageRef?['-y',packageRef]:[],url:connection.url||'',enabled:true});setSelected(plugin);await catalog.reload();onMcpRegistered?.();const tools=await get<{server:string}[]>('/api/mcp/discover');if(!tools.some(tool=>tool.server===saved.name))setMcpError(en?'Connected, but no tools were returned. Open settings to add credentials or check the server.':'연결은 등록했지만 도구가 반환되지 않았습니다. 설정에서 인증 정보나 서버 상태를 확인하세요.')}catch(e){setMcpError((e as Error).message);await catalog.reload()}return}
-  if(plugin.nativeKind){setSelected(plugin);return}
-  if(!plugin.latestVersion)return
-  await operations.install(plugin.name,plugin.latestVersion);setProgress(plugin.name)
- }
+ const install=(plugin:Plugin)=>installPlugin(plugin,{
+  en,select:setSelected,openProgress:setProgress,reportError:setMcpError,
+  onRegistered:onMcpRegistered,reload:catalog.reload,hostInstall:operations.install,
+ })
  return <section aria-label={en?'Plugin catalog':'플러그인 둘러보기'} className="plugin-workspace-content">
   <Notice message={mcpError}/>
   {current?<PluginDetails item={current} en={en} onBack={()=>setSelected(undefined)} onChanged={()=>void catalog.reload()} onInstall={()=>void install(current)} operation={operations.entries.get(current.name)} onProgress={()=>setProgress(current.name)}/>:<div className="plugin-directory-scroll">

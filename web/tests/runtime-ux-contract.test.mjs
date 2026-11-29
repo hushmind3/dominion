@@ -656,3 +656,12 @@ test('catalog normalizes every integration family through isolated source adapte
  assert.match(adapters,/for\(const adapter of catalogSourceAdapters\)/)
  assert.doesNotMatch(directory,/name:'native:dominion'/)
 })
+
+test('extension installation is dispatched by family adapters instead of catalog JSX conditionals',()=>{
+ const shell=source('src/pages/extensions/PluginCatalog.tsx')
+ const adapters=source('src/pages/extensions/catalog/installAdapters.ts')
+ assert.match(shell,/installPlugin\(plugin,/)
+ assert.doesNotMatch(shell,/if\(plugin\.connection\)/)
+ for(const id of ['mcp','native','openclaw'])assert.ok(adapters.includes("id:'"+id+"'"),id)
+ assert.match(adapters,/await c\.hostInstall\(plugin\.name,plugin\.latestVersion!\)/)
+})
