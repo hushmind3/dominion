@@ -24,6 +24,29 @@ export function ContextMenu() {
   const [ctx, setCtx] = useState<Ctx | null>(null);
   const [translation, setTranslation] = useState<{pending:boolean;text?:string;error?:string} | null>(null);
   const translateRequest = useRef<AbortController | null>(null);
+  const originRef = useRef<HTMLElement | null>(null);
+  const editorRef = useRef<HTMLElement | null>(null);
+  const textSelectionRef = useRef<{start:number;end:number} | null>(null);
+  const richSelectionRef = useRef<Range | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const restoreEditor = () => {
+    const editor=editorRef.current;
+    if(!editor?.isConnected)return false;
+    editor.focus({preventScroll:true});
+    if ((editor instanceof HTMLInputElement || editor instanceof HTMLTextAreaElement) && textSelectionRef.current) {
+      editor.setSelectionRange(textSelectionRef.current.start,textSelectionRef.current.end);
+    } else if (richSelectionRef.current) {
+      const selection=window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(richSelectionRef.current);
+    }
+    return true;
+  };
+  useEffect(()=>{
+    if(!ctx)return;
+    const frame=requestAnimationFrame(()=>menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true}));
+    return()=>cancelAnimationFrame(frame);
+  },[ctx]);
   const closeTranslation = () => {
     translateRequest.current?.abort();
     setTranslation(null);
@@ -56,13 +79,20 @@ export function ContextMenu() {
       if (field instanceof HTMLInputElement && field.type === 'password') return;
       if (!selection && !isDesktopHost()) return;
       event.preventDefault();
-      const editable = Boolean(target.closest("input, textarea, [contenteditable='true']"));
+      const editor=target.closest<HTMLElement>("input, textarea, [contenteditable='true']");
+      originRef.current=target;
+      editorRef.current=editor;
+      textSelectionRef.current=editor instanceof HTMLInputElement || editor instanceof HTMLTextAreaElement
+        ? {start:editor.selectionStart??0,end:editor.selectionEnd??0} : null;
+      richSelectionRef.current=editor&&!textSelectionRef.current&&window.getSelection()?.rangeCount
+        ? window.getSelection()!.getRangeAt(0).cloneRange() : null;
+      const editable = Boolean(editor);
       const anchor = target.closest("a") as HTMLAnchorElement | null;
       const pre = target.closest("pre") as HTMLElement | null;
       const msg = target.closest("[data-message]") as HTMLElement | null;
       setCtx({
-        x: event.clientX,
-        y: event.clientY,
+        x: event.clientX||target.getBoundingClientRect().left,
+        y: event.clientY||target.getBoundingClientRect().bottom,
         text: selection,
         editable,
         link: anchor?.href || "",
@@ -71,17 +101,20 @@ export function ContextMenu() {
       });
     };
     const close = () => setCtx(null);
+    const onKey=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'&&ctx) {event.preventDefault();setCtx(null);originRef.current?.focus({preventScroll:true});}
+    };
     window.addEventListener("contextmenu", onContext);
     window.addEventListener("click", close);
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
-    window.addEventListener("keydown", close);
+    window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("contextmenu", onContext);
       window.removeEventListener("click", close);
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
-      window.removeEventListener("keydown", close);
+      window.removeEventListener("keydown", onKey);
     };
   }, []);
 
@@ -110,18 +143,24 @@ export function ContextMenu() {
   const paste = async () => {
     try {
       const text = await navigator.clipboard.readText();
-      const el = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
-      if (el && "value" in el) {
-        const start = el.selectionStart ?? el.value.length;
-        const end = el.selectionEnd ?? start;
-        const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-        Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, el.value.slice(0, start) + text + el.value.slice(end));
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-        el.selectionStart = el.selectionEnd = start + text.length;
+      if (!restoreEditor()) return;
+      if (document.execCommand('insertText',false,text)) {setCtx(null);return;}
+      const editor=editorRef.current;
+      if(editor instanceof HTMLInputElement || editor instanceof HTMLTextAreaElement){
+        const start=editor.selectionStart??editor.value.length;
+        const end=editor.selectionEnd??start;
+        const proto=editor instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto,'value')?.set?.call(editor,editor.value.slice(0,start)+text+editor.value.slice(end));
+        editor.dispatchEvent(new Event('input',{bubbles:true}));
+        editor.setSelectionRange(start+text.length,start+text.length);
       }
     } catch {
-      /* clipboard read may be blocked in this webview */
+      /* Platform clipboard permission may deny reads. Leave the input unchanged. */
     }
+    setCtx(null);
+  };
+  const editCommand=(command:'cut'|'copy'|'selectAll')=>{
+    if(restoreEditor())document.execCommand(command);
     setCtx(null);
   };
 
@@ -141,10 +180,10 @@ export function ContextMenu() {
   rows.push("sep");
 
   if (ctx.editable) {
-    rows.push({ label: t('ctx.cut'), run: () => { document.execCommand("cut"); setCtx(null); } });
-    rows.push({ label: t('ctx.copy'), run: () => { document.execCommand("copy"); setCtx(null); } });
+    rows.push({ label: t('ctx.cut'), run: () => editCommand('cut') });
+    rows.push({ label: t('ctx.copy'), run: () => editCommand('copy') });
     rows.push({ label: t('ctx.paste'), run: () => void paste() });
-    rows.push({ label: t('ctx.selectAll'), run: () => { document.execCommand("selectAll"); setCtx(null); } });
+    rows.push({ label: t('ctx.selectAll'), run: () => editCommand('selectAll') });
     rows.push("sep");
   }
 
@@ -177,6 +216,17 @@ export function ContextMenu() {
 
   return (
     <div
+      ref={menuRef}
+      role="menu"
+      aria-label={t('ctx.copy')}
+      onKeyDown={event=>{
+        const items=Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('button')||[]);
+        const current=items.indexOf(document.activeElement as HTMLButtonElement);
+        const next=event.key==='ArrowDown'?items[(current+1)%items.length]
+          :event.key==='ArrowUp'?items[(current+items.length-1)%items.length]
+          :event.key==='Home'?items[0]:event.key==='End'?items.at(-1):undefined;
+        if(next){event.preventDefault();next.focus();}
+      }}
       className="fixed z-[9999] min-w-[190px] rounded-xl border border-divider bg-white p-1 text-[#3A342D] shadow-xl"
       style={{
         left: Math.max(0, Math.min(ctx.x, window.innerWidth - 210)),
@@ -190,7 +240,7 @@ export function ContextMenu() {
         row === "sep" ? (
           <div key={"sep" + index} className="my-1 h-px bg-[#EFE9DF]" />
         ) : (
-          <button key={row.label + index} type="button" className={item} onClick={row.run}>
+          <button key={row.label + index} type="button" role="menuitem" className={item} onClick={row.run}>
             {row.label}
           </button>
         ),
