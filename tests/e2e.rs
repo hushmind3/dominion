@@ -354,3 +354,5 @@ mod continuity;
 mod extensions_live;
 #[path = "e2e/extension_sdk_apps.rs"]
 mod extension_sdk_apps;
+#[path = "e2e/package_extensions.rs"]
+mod package_extensions;

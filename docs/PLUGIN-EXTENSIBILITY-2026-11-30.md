@@ -31,3 +31,9 @@
 
 ## 회귀 검증
 `web/tests/api-route-contract.test.mjs`, `web/tests/plugin-source-adapters.test.mjs`, `web/tests/runtime-ux-contract.test.mjs`, `scripts/check-runtime-architecture.mjs`, GitHub Actions의 TypeScript/Vite, SDK, Rust, Chromium 런타임 검사로 확인한다. 정적 소스 검사나 에뮬레이터 테스트 결과를 실제 외부 계정/회선과의 E2E로 혼동하지 않는다.
+
+## Claude Code 호환 스킬 이식 (2026-11-30)
+- `src/integrations/skills/catalog/claude.rs`는 로컬 작업공간의 `.claude/skills/`, 개인 `~/.claude/skills/`, 설치된 `~/.claude/plugins/cache/`, 마켓플레이스 체크아웃을 별도 읽기 전용 카탈로그 출처로 추가한다.
+- GitHub에 있는 Claude Code 플러그인 저장소도 기존 `/api/skills/import-repo`에서 `SKILL.md`를 찾아 가져올 수 있다. 사용자 승인 후 해당 스킬 파일을 **비활성 draft**로만 등록한다. Claude의 hooks, commands, subagents, MCP 설정은 호스트에서 자동 실행되지 않는다.
+- 같은 이름의 2개 스킬은 독립 디렉터리로 설치되고, 같은 출처를 반복 가져올 때 이전 레코드 ID를 보존한다. 임시 스테이지를 통해 파일 제한 실패로 기존 스킬이 부분 덮어써지는 문제를 막는다.
+- `tests/e2e/package_extensions.rs`는 실제 DOMINION HTTP 서버의 패키지 업로드·활성화 승인·버전 고정·전역 중지 정책·삭제 경로를 테스트한다. 실제 외부 Claude 플러그인의 실행이나 Claude CLI 계정 인증을 대신하는 검사는 아니다.
