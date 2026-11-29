@@ -6,7 +6,7 @@
 .dominion-plugin-workspace {
  --border: var(--color-divider); --border-strong: var(--color-divider-warm); --bg-elevated: var(--color-surface-raised);
  --bg: var(--color-canvas); --text: var(--color-ink-soft); --text-strong: var(--color-ink); --muted: var(--color-muted);
- --accent: var(--color-status-danger); --accent-contrast: var(--color-surface-raised); --focus: var(--color-status-danger); --warn: var(--color-status-warning);
+ --accent: var(--color-brand); --accent-contrast: var(--color-surface-raised); --focus: var(--color-brand); --warn: var(--color-status-warning);
  --radius-lg: 18px; --radius-md: 12px; --space-1: 6px; --space-2: 12px; --space-3: 20px; --space-4: 24px;
  --shadow-sm: 0 2px 4px color-mix(in srgb, var(--color-ink-deep) 4.3%, transparent); --shadow-lg: 0 20px 60px color-mix(in srgb, var(--color-ink-deep) 14.1%, transparent);
  --duration-fast: 120ms; --control-ui-text-xs: 12px; --control-ui-text-sm: 14px; --control-ui-text-md: 16px;

@@ -28,6 +28,7 @@ test('Tailwind 4 owns the palette and app CSS uses component layering',()=>{
  assert.match(appCss,/@layer components/)
  assert.match(read('pages/Rooms.css'),/@layer components/)
  assert.match(read('pages/extensions/plugin-workspace.css'),/@layer components/)
+ assert.ok(read('pages/extensions/plugin-workspace.css').includes('--accent: var(--color-brand);'))
  assert.ok(read('pages/extensions/plugin-workspace.css').includes('@import "../../vendor/openclaw/plugins.css" layer(openclaw);'))
  assert.match(appCss,/@layer theme, base, openclaw, components, utilities/)
  assert.ok(theme.includes('--text-ui-xs: 12px;'))

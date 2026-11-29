@@ -132,7 +132,11 @@ try{
  assert.equal(await installedToggle.isChecked(),false,'Returning to the marketplace must remove the installed-only filter')
  const pluginShell=page.locator('.dominion-plugin-workspace').first()
  await pluginShell.waitFor()
- assert.equal(await pluginShell.evaluate(element=>getComputedStyle(element).getPropertyValue('--accent').trim()),'#c44a31','embedded plugin workspace must receive its theme CSS')
+ const pluginColors=await pluginShell.evaluate(element=>{
+  const computed=getComputedStyle(element)
+  return {accent:computed.getPropertyValue('--accent').trim(),brand:computed.getPropertyValue('--color-brand').trim()}
+ })
+ assert.equal(pluginColors.accent.toLowerCase(),pluginColors.brand.toLowerCase(),'embedded plugin workspace must inherit the current DOMINION brand token')
  await tabs.getByRole('button',{name:'플러그인',exact:true}).click()
  await sdkPanel.waitFor()
  await page.setViewportSize({width:390,height:844})
