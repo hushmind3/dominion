@@ -40,7 +40,7 @@ impl Config {
             .unwrap_or_else(|| PathBuf::from("."));
 
         Self {
-            port: env_or("DOMINION_PORT", "4317").parse().unwrap_or(4317),
+            port: env_or("DOMINION_PORT", "4323").parse().unwrap_or(4323),
             data_dir,
             web_dir,
             workspace,
