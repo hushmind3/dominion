@@ -38,6 +38,20 @@ fn image_mime(bytes: &[u8]) -> Option<&'static str> {
         None
     }
 }
+fn index_pdf_text(state:&AppState,record:&Value,bytes:&[u8]){
+    let Ok(text)=pdf_extract::extract_text_from_mem(bytes) else{return};
+    let text=text.chars().take(200_000).collect::<String>(); if text.trim().is_empty(){return}
+    let (Some(id),Some(session_id))=(record["id"].as_str(),record["sessionId"].as_str()) else{return};
+    let digest=record["sha256"].as_str().unwrap_or("");
+    state.store.put_if_absent("attachment_extraction",&json!({"id":format!("attachment-extract-{id}"),"attachmentId":id,"sourceSha256":digest,"sourceKind":"pdf","extractor":"pdf-extract@0.12.1","text":&text,"status":"ready","createdAt":chrono::Utc::now().to_rfc3339()}));
+    let scope=crate::features::cognition::memory::MemoryScope::for_session(&state.store,session_id,None);
+    let chars=text.chars().collect::<Vec<_>>();let mut start=0usize;let mut index=0usize;
+    while start<chars.len(){let end=(start+1600).min(chars.len());let chunk=chars[start..end].iter().collect::<String>();let key=index.to_string();
+        let chunk_id=format!("document-{}",crate::features::cognition::memory::stable_id(&[id,digest,&key]));
+        state.store.put_if_absent("memory_document_chunk",&json!({"id":chunk_id,"type":"document","source":"attachment","status":"active","scope":"shared","partitionKey":scope.partition_key,"sessionId":session_id,"sourceAuthorKey":"owner","sourceAttachmentIds":[id],"sourceSha256":digest,"attachmentName":record["name"],"chunkIndex":index,"text":chunk,"importance":0.55,"extractor":"pdf-extract@0.12.1","createdAt":record["createdAt"]}));
+        if end==chars.len(){break}start=end.saturating_sub(120);index+=1;
+    }
+}
 pub fn upload(state: &AppState, body: &Value) -> Result<Value, String> {
     let session = match (body["roomId"].as_str(), body["sessionId"].as_str()) {
         (Some(room), None) => crate::engine::rooms::ensure_room_session(state, room)?,
@@ -70,6 +84,7 @@ pub fn upload(state: &AppState, body: &Value) -> Result<Value, String> {
         .as_str()
         .unwrap_or("application/octet-stream");
     let image = image_mime(&bytes);
+    let is_pdf=bytes.starts_with(b"%PDF-");
     if requested.starts_with("image/") && image.is_none() {
         return Err("PNG/JPEG/WEBP/GIF 이미지 원본이 필요합니다. 형식을 확인하세요.".into());
     }
@@ -81,22 +96,25 @@ pub fn upload(state: &AppState, body: &Value) -> Result<Value, String> {
     });
     let kind = if image.is_some() {
         "image"
+    } else if is_pdf {"pdf"
     } else if text.is_some() {
         "text"
     } else {
         "download"
     };
-    let mime = image.unwrap_or(if kind == "text" {
+    let mime = image.unwrap_or(if is_pdf {"application/pdf"} else if kind == "text" {
         "text/plain; charset=utf-8"
     } else {
         "application/octet-stream"
     });
     let id = uuid::Uuid::new_v4().to_string();
     let sha256=format!("{:x}",Sha256::digest(&bytes));
-    let record = json!({"id":id,"name":name,"mimeType":mime,"size":bytes.len(),"sha256":sha256,"isImage":image.is_some(),"supportedForModel":kind,
+    let record = json!({"id":id,"name":name,"mimeType":mime,"size":bytes.len(),"sha256":sha256,"isImage":image.is_some(),"sourceKind":kind,"supportedForModel":if is_pdf{"text"}else{kind},
         "sessionId":session_id,"roomId":session["roomId"],"url":format!("/api/attachments/{id}/content"),"createdAt":chrono::Utc::now().to_rfc3339()});
-    state.store.put_attachment_source(&record,&bytes)
-        .ok_or_else(||"첨부 원본과 메타데이터를 원자적으로 저장할 수 없습니다.".to_string())
+    let saved=state.store.put_attachment_source(&record,&bytes)
+        .ok_or_else(||"첨부 원본과 메타데이터를 원자적으로 저장할 수 없습니다.".to_string())?;
+    if is_pdf {index_pdf_text(state,&saved,&bytes)}
+    Ok(saved)
 }
 pub fn read(state: &AppState, id: &str) -> Result<(Value, Vec<u8>), String> {
     uuid::Uuid::parse_str(id).map_err(|_| "첨부 ID가 유효하지 않습니다.")?;
@@ -109,6 +127,7 @@ pub fn read(state: &AppState, id: &str) -> Result<(Value, Vec<u8>), String> {
             || record["sha256"].as_str()!=Some(format!("{:x}",Sha256::digest(&bytes)).as_str()){
             return Err("첨부 원본 무결성 검증에 실패했습니다.".into())
         }
+        if record["sourceKind"]=="pdf" && state.store.get("attachment_extraction",&format!("attachment-extract-{id}")).is_none(){index_pdf_text(state,&record,&bytes)}
         return Ok((record,bytes))
     }
     let root = directory(state)?;
@@ -136,6 +155,7 @@ pub fn read(state: &AppState, id: &str) -> Result<(Value, Vec<u8>), String> {
     }
     if record["sha256"].as_str().is_some_and(|expected|expected!=format!("{:x}",Sha256::digest(&bytes))){return Err("첨부 원본 무결성 검증에 실패했습니다.".into())}
     state.store.archive_legacy_attachment(id,&bytes)?;
+    if record["mimeType"]=="application/pdf" {index_pdf_text(state,&record,&bytes)}
     Ok((record, bytes))
 }
 
@@ -239,6 +259,9 @@ pub fn content(
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn pdf_with_text(text:&str)->Vec<u8>{
+        let stream=format!("BT /F1 12 Tf 72 720 Td ({text}) Tj ET\n");let objects=["<< /Type /Catalog /Pages 2 0 R >>".to_string(),"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>".to_string(),format!("<< /Length {} >>\nstream\n{}endstream",stream.len(),stream),"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string()];let mut pdf="%PDF-1.4\n".to_string();let mut offsets=Vec::new();for(index,object)in objects.iter().enumerate(){offsets.push(pdf.len());pdf.push_str(&format!("{} 0 obj\n{}\nendobj\n",index+1,object));}let xref=pdf.len();pdf.push_str("xref\n0 6\n0000000000 65535 f \n");for offset in offsets{pdf.push_str(&format!("{offset:010} 00000 n \n"));}pdf.push_str(&format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"));pdf.into_bytes()
+    }
     fn state() -> (AppState, PathBuf) {
         let path = std::env::temp_dir().join(format!("dominion-files-{}", uuid::Uuid::new_v4()));
         let config = crate::config::Config {
@@ -289,6 +312,19 @@ mod tests {
         let id=file["id"].as_str().unwrap();
         assert_eq!(restored.attachment_source(id).unwrap(),bytes);
         assert_eq!(restored.get("attachment",id).unwrap()["name"],"note.txt");
+        let _=std::fs::remove_dir_all(path);
+    }
+    #[test]
+    fn pdf_original_and_searchable_chunks_retain_source_hash(){
+        let(state,path)=state();let bytes=pdf_with_text("Invoice total 1234 dollars");
+        let file=upload(&state,&json!({"sessionId":"one","name":"invoice.pdf","mimeType":"application/pdf","data":STANDARD.encode(&bytes)})).unwrap();
+        let id=file["id"].as_str().unwrap();assert_eq!(state.store.attachment_source(id).unwrap(),bytes);
+        let extraction=state.store.get("attachment_extraction",&format!("attachment-extract-{id}")).unwrap();assert!(extraction["text"].as_str().unwrap().contains("1234 dollars"));
+        let chunk=state.store.all("memory_document_chunk").into_iter().find(|item|item["sourceAttachmentIds"][0]==id).unwrap();
+        assert_eq!(chunk["sourceSha256"],file["sha256"]);assert!(chunk["text"].as_str().unwrap().contains("1234 dollars"));
+        let scope=crate::features::cognition::memory::MemoryScope::for_session(&state.store,"one",None);
+        let retrieved=crate::features::cognition::memory::retrieve(&state.store,&scope,"Invoice total 1234 dollars",10);
+        assert!(retrieved.iter().any(|item|item["recordKind"]=="memory_document_chunk" && item["sourceAttachmentIds"][0]==id),"PDF chunk did not enter memory retrieval");
         let _=std::fs::remove_dir_all(path);
     }
     #[test]

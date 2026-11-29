@@ -161,6 +161,12 @@ pub(crate) fn recallable(store: &Store, record: &Value, scope: &MemoryScope) -> 
 fn recallable_cached(
     store: &Store, record: &Value, scope: &MemoryScope, cache: &mut RecallCache,
 ) -> bool {
+    if record["recordKind"] == "memory_document_chunk" {
+        let Some(ids)=record["sourceAttachmentIds"].as_array() else{return false};
+        return visible(record,scope) && !ids.is_empty() && ids.iter().all(|value| value.as_str().is_some_and(|id|
+            store.get("attachment",id).is_some_and(|source| source["sessionId"]==record["sessionId"]
+                && source["sha256"]==record["sourceSha256"] && store.attachment_source(id).is_some())));
+    }
     if visible(record, scope) { return true; }
     if !retrieval_eligible(record) || record["scope"] != "agent"
         || scope.agent_id.as_deref().filter(|id| !id.is_empty()).is_none()
@@ -363,7 +369,8 @@ fn semantic_cache() -> &'static Mutex<HashMap<String, SemanticScores>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 fn semantic_cache_key(store: &Store, scope: &MemoryScope, query: &str) -> String {
-    let corpus = store.all("memory").iter().map(|record| format!("{}:{}:{}",
+    let mut sources=store.all("memory");sources.extend(store.all("memory_document_chunk"));
+    let corpus = sources.iter().map(|record| format!("{}:{}:{}",
         record["id"].as_str().unwrap_or(""), record["updatedAt"].as_str().unwrap_or(""),
         record["text"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n");
     let revision = stable_id(&[&corpus]);
@@ -373,7 +380,9 @@ fn cached_semantic_scores(store: &Store, scope: &MemoryScope, query: &str) -> Op
     semantic_cache().lock().ok()?.get(&semantic_cache_key(store, scope, query)).cloned()
 }
 pub async fn prime_semantic_retrieval(store: &Store, scope: &MemoryScope, query: &str) {
-    let records = store.memory_retrieval_candidates(&scope.partition_key, &scope.session_id, scope.agent_id.as_deref())
+    let mut candidates=store.memory_retrieval_candidates(&scope.partition_key, &scope.session_id, scope.agent_id.as_deref());
+    candidates.extend(store.all("memory_document_chunk").into_iter().map(|mut r|{r["recordKind"]=json!("memory_document_chunk");r}));
+    let records = candidates.into_iter()
         .into_iter().filter(|record| recallable(store, record, scope)).collect::<Vec<_>>();
     if records.is_empty() { return; }
     let documents = records.iter().map(|record| record["text"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
@@ -429,9 +438,10 @@ fn retrieve_ranked_with_score_map(store:&Store,scope:&MemoryScope,query:&str,lim
     let query_terms = terms(query);
     let compact_query = normalize(query);
     let mut cache = RecallCache::default();
-    let all_records = store.memory_retrieval_candidates(
+    let mut all_records = store.memory_retrieval_candidates(
         &scope.partition_key, &scope.session_id, scope.agent_id.as_deref(),
     );
+    all_records.extend(store.all("memory_document_chunk").into_iter().map(|mut r|{r["recordKind"]=json!("memory_document_chunk");r}));
     let mut records = all_records.iter()
         .filter(|record| recallable_cached(store, record, scope, &mut cache))
         .cloned()
