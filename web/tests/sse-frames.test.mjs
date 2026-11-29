@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {SseFrameDecoder,sseSequence} from '../src/sseFrames.ts'
+import {SseFrameDecoder,sseSequence,consumeSseFrame} from '../src/sseFrames.ts'
 
 test('incremental SSE framing handles split UTF-8 and CRLF without losing event IDs',()=>{
  const text=': heartbeat\r\n\r\nid: 31\r\ndata: {"type":"record","label":"안녕하세요"}\r\n\r\n'
@@ -38,4 +38,13 @@ test('SSE control events have no durable cursor ID',()=>{
  assert.equal(frames.length,1)
  assert.equal(frames[0].id,undefined)
  assert.equal(sseSequence(frames[0],JSON.parse(frames[0].data)),null)
+})
+
+test('cursor reducer rejects duplicates and rewinds only on explicit server reset',()=>{
+ const f=(id)=>({id:String(id),data:'{}'})
+ assert.deepEqual(consumeSseFrame(7,f(7),{seq:7}),{deliver:false,cursor:7})
+ assert.deepEqual(consumeSseFrame(7,f(8),{seq:8}),{deliver:true,cursor:8})
+ assert.deepEqual(consumeSseFrame(8,{data:'{}'},{type:'stream_resync',reason:'gap'}),{deliver:true,cursor:8})
+ assert.deepEqual(consumeSseFrame(8,{data:'{}'},{type:'stream_resync',reason:'reset'}),{deliver:true,cursor:0})
+ assert.deepEqual(consumeSseFrame(0,f(1),{seq:1}),{deliver:true,cursor:1})
 })

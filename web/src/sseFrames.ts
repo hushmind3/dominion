@@ -32,3 +32,15 @@ export function sseSequence(frame:SseFrame,payload:Record<string,unknown>):numbe
  const raw=frame.id&&/^\d+$/.test(frame.id)?Number(frame.id):payload.seq
  return typeof raw==='number'&&Number.isSafeInteger(raw)&&raw>0?raw:null
 }
+
+/** Durable cursor reducer. A restored database may restart sequence numbering
+ * at 1; server-issued resync is the sole event allowed to rewind the cursor. */
+export function consumeSseFrame(lastSeq:number,frame:SseFrame,payload:Record<string,unknown>):
+ {deliver:boolean;cursor:number}{
+ if(payload.type==='stream_resync'){
+  return {deliver:true,cursor:payload.reason==='reset'?0:lastSeq}
+ }
+ const seq=sseSequence(frame,payload)
+ if(seq!==null&&seq<=lastSeq)return {deliver:false,cursor:lastSeq}
+ return {deliver:true,cursor:seq??lastSeq}
+}
