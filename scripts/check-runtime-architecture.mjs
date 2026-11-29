@@ -115,9 +115,11 @@ has('src/conversation/chat/runtime/turn.rs',
    'dominion_agent_sdk::dispatch_model_turn']);
 has('src/features/collaboration/room_cursor.rs',
   ['through_message_id','MAX_UNREAD_PER_TURN']);
-has('src/storage/sqlite.rs',
-  ['CREATE TABLE IF NOT EXISTS room_events','CREATE TRIGGER IF NOT EXISTS room_events_message_commit',
-   'write_room_answer_with_cursor','"throughSeq"','pub fn patch_if_all']);
+has('src/storage/sqlite/schema.rs',
+  ['CREATE TABLE IF NOT EXISTS room_events','CREATE TRIGGER IF NOT EXISTS room_events_message_commit']);
+has('src/storage/sqlite/messages.rs',
+  ['write_room_answer_with_cursor','"throughSeq"']);
+has('src/storage/sqlite/transactions.rs',['pub fn patch_if_all']);
 has('src/features/collaboration/task_team.rs',['depends_on','WorkerRuntime','cancel_children']);
 has('extensions/mcp-connector/src/mcp.rs',
   ['mod modern;','server/discover','modern::decorate',
