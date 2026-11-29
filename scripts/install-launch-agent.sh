@@ -14,7 +14,7 @@ cat > "$PLIST" <<PL
   <key>WorkingDirectory</key><string>$REPO</string>
   <key>EnvironmentVariables</key><dict>
     <key>DOMINION_HOME</key><string>$REPO</string>
-    <key>DOMINION_PORT</key><string>4317</string>
+    <key>DOMINION_PORT</key><string>4323</string>
     <key>DOMINION_DATA</key><string>$REPO/runtime</string>
     <key>DOMINION_WEB</key><string>$REPO/web/dist</string>
   </dict>
