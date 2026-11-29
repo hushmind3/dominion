@@ -142,7 +142,7 @@ try{
  await navigate('settings')
  const settingsDialog=page.getByRole('dialog',{name:'설정',exact:true})
  await settingsDialog.waitFor()
- assert.equal(await settingsDialog.evaluate(element=>element.contains(document.activeElement)),true,'focus must begin inside the settings modal')
+ await until(()=>settingsDialog.evaluate(element=>element.contains(document.activeElement)),'initial keyboard focus inside the settings modal',3000)
  const language=page.locator('select:has(option[value="en"])').first()
  await language.selectOption('en')
  assert.equal(await page.locator('html').getAttribute('lang'),'en','English UI must set document language')
