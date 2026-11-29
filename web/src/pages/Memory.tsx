@@ -107,7 +107,7 @@ export function MemoryPage(){
   <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
    <Panel className="min-w-0 p-5">
     <Subheading title={t('memory.new')} extra={<Action disabled={busy||!text.trim()} onClick={save}><Plus size={16}/> {t('memory.save')}</Action>}/>
-    <FormField label={t('memory.content')}><TextArea rows={6} value={text} onChange={e=>setText(e.target.value)}/></FormField>
+    <FormField label={t('memory.content')}><TextArea rows={6} maxLength={2000} value={text} onChange={e=>setText(e.target.value)}/></FormField>
     <FormField label={t('memory.scope')}><SelectInput value={scope} onChange={e=>setScope(e.target.value)}><option value="shared">{t('memory.scope.shared')}</option>{agents.value.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</SelectInput></FormField>
     <p className="mt-4 text-sm text-muted">{t('memory.note')}</p>
    </Panel>
@@ -123,7 +123,7 @@ export function MemoryPage(){
      {m.retrievalEligible&&<Button size="icon" variant="ghost" className="ml-auto" disabled={busy} onClick={()=>beginEdit(m)} aria-label={en?'Correct memory':'기억 수정'}><Pencil size={16}/></Button>}
      <Button size="icon" variant="ghost" className={m.retrievalEligible?'':'ml-auto'} disabled={busy} onClick={()=>void drop(m.id)} aria-label={t('memory.delete')}><Trash2 size={16}/></Button></div>
      {editingId===m.id?<div className="grid gap-2">
-      <TextArea rows={4} aria-label={en?'Correct memory content':'기억 내용 수정'} value={editText} onChange={event=>setEditText(event.target.value)}/>
+      <TextArea rows={4} maxLength={2000} aria-label={en?'Correct memory content':'기억 내용 수정'} value={editText} onChange={event=>setEditText(event.target.value)}/>
       <div className="flex flex-wrap gap-2">
        <Button size="sm" disabled={busy||!editText.trim()||editText.trim()===m.text} onClick={()=>void saveEdit()}><Check size={14}/>{en?'Save correction':'수정 저장'}</Button>
        <Button size="sm" variant="ghost" disabled={busy} onClick={()=>{setEditingId('');setEditText('')}}><X size={14}/>{en?'Cancel':'취소'}</Button>

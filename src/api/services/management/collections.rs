@@ -109,6 +109,17 @@ pub async fn save(
         body["source"]=json!("user");
         body["status"]=json!("active");
         body["createdAt"]=json!(chrono::Utc::now().to_rfc3339());
+        // New owner memories must be insert-only even when two editors
+        // submit the same client ID concurrently. A preflight get+put is
+        // not an atomic uniqueness guarantee.
+        let id=body["id"].as_str().filter(|value|!value.is_empty())
+            .map(str::to_owned).unwrap_or_else(||uuid::Uuid::new_v4().to_string());
+        if id.len()>128{
+            return (StatusCode::BAD_REQUEST,Json(json!({
+                "error":"기억 ID가 너무 깁니다."
+            }))).into_response();
+        }
+        body["id"]=json!(id);
     }
     if kind == "mcp" {
         let id = body
@@ -142,16 +153,23 @@ pub async fn save(
             }
         }
     }
-    match state.store.put(&kind, &body) {
-        Some(record) => {
-            state.bus.record(&kind, &record);
+    let saved=if kind=="memory"{
+        state.store.put_if_absent(&kind,&body)
+    }else{
+        state.store.put(&kind,&body)
+    };
+    match saved{
+        Some(record)=>{
+            state.bus.record(&kind,&record);
             Json(record).into_response()
-        }
-        None => (
-            StatusCode::BAD_REQUEST,
-            Json(json!({ "error": "레코드를 저장할 수 없습니다." })),
-        )
-            .into_response(),
+        },
+        None if kind=="memory"&&state.store.get(&kind,body["id"].as_str().unwrap_or("")).is_some()=>
+            (StatusCode::CONFLICT,Json(json!({
+                "error":"같은 ID의 기억이 이미 존재합니다. 편집은 변경 이력 기능을 사용하세요."
+            }))).into_response(),
+        None=>(StatusCode::BAD_REQUEST,Json(json!({
+            "error":"레코드를 저장할 수 없습니다."
+        }))).into_response(),
     }
 }
 
