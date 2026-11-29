@@ -13,16 +13,46 @@ type Execution={
  iterations:number;modelCalls:number;toolCalls:number;tokens:number
 }
 type Agent={id:string;name:string;providerId:string;model:string}
-type Operation={id:string;callId:string;tool:string;status:string;startedAt:string;reason?:string}
+type Operation={
+ id:string;callId?:string;opSeq?:number;tool:string;status:string;
+ startedAt?:string;finishedAt?:string;reason?:string;
+ outcomeUnknown?:boolean;effectState?:string;
+ toolReceipt?:{verified?:boolean;status?:string}
+}
 const labels:Record<string,LocaleKey>={running:'em.status.running',completed:'em.status.completed',cancelled:'em.status.cancelled',failed:'em.status.failed',interrupted:'em.status.interrupted',needs_review:'em.status.needs_review',budget_exceeded:'em.status.budget_exceeded'}
 const active=(s:string)=>s==='running'
 function ToolHistory({id}:{id:string}){
- const log=useRemote<Operation[]>('/api/executions/'+id+'/operations',[])
- return <div className="mt-3 max-h-44 space-y-2 overflow-y-auto">
-  {log.value.map(o=><div key={o.id} className="flex items-center gap-2 rounded-lg bg-surface-soft px-3 py-2 text-xs">
-   <Terminal size={13} className="shrink-0 text-muted"/><span className="min-w-0 flex-1 truncate">{o.tool}</span>
-   <span className="text-muted">{o.status}</span>
-  </div>)}
+ const en=useLocale()==='en'
+ const log=useRemote<Operation[]>('/api/executions/'+encodeURIComponent(id)+'/operations',[])
+ return <div className="mt-3 max-h-80 space-y-2 overflow-y-auto" aria-label={en?'Tool execution history':'도구 실행 기록'}>
+  {log.value.map(o=>{
+   const uncertain=o.outcomeUnknown===true||['interrupted','running'].includes(o.status)||
+    ['effect_unknown','needs_review'].includes(o.effectState||'')
+   const verified=!uncertain&&o.status==='completed'&&o.toolReceipt?.verified===true
+   const label=uncertain?(en?'Needs review':'결과 확인 필요'):
+    verified?(en?'Verified':'검증됨'):
+    o.status==='completed'?(en?'Completed':'실행 완료'):o.status
+   return <details key={o.id} className="rounded-lg border border-divider bg-surface-soft">
+    <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-ui-xs">
+     <Terminal size={13} className="shrink-0 text-muted"/>
+     <span className="min-w-0 flex-1 truncate font-medium" title={o.tool}>{o.tool}</span>
+     <span className={'shrink-0 font-semibold '+(uncertain?'text-amber-800':verified?'text-emerald-700':'text-ink-muted')}>
+      {label}
+     </span>
+    </summary>
+    <div className="space-y-1 border-t border-divider-soft px-3 py-2 text-ui-tiny text-ink-muted">
+     {o.callId&&<p className="break-all">Call: {o.callId}</p>}
+     {typeof o.opSeq==='number'&&<p>{en?'Step':'단계'}: {o.opSeq}</p>}
+     {o.startedAt&&<p>{en?'Started':'시작'}: {o.startedAt}</p>}
+     {o.finishedAt&&<p>{en?'Finished':'종료'}: {o.finishedAt}</p>}
+     {o.reason&&<p role="alert" className="break-words text-rose-700">{translateError(o.reason)}</p>}
+     {uncertain&&<p className="text-amber-800">{en?
+      'The tool may have changed external state. Inspect the receipt before retrying.':
+      '외부 상태가 변경됐을 수 있습니다. 재시도 전에 실행 증거를 확인하십시오.'}</p>}
+     {verified&&<p className="text-emerald-700">{en?'Verified effect receipt':'실제 도구 실행 증거 검증됨'}</p>}
+    </div>
+   </details>
+  })}
   {log.error&&<p role="alert" className="text-xs text-rose-700">{translateError(log.error)}</p>}
   {!log.value.length&&log.loading&&<p role="status" className="text-xs text-muted">{t('common.processing')}</p>}
   {!log.value.length&&!log.loading&&!log.error&&<p className="text-xs text-muted">{t('em.noTools')}</p>}
