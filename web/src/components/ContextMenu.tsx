@@ -20,7 +20,7 @@ const isDesktopHost = () =>
   Boolean((window as any).__TAURI_INTERNALS__ || (window as any).dominionDesktop);
 
 export function ContextMenu() {
-  useLocale();
+  const language=useLocale();
   const [ctx, setCtx] = useState<Ctx | null>(null);
   const [translation, setTranslation] = useState<{pending:boolean;text?:string;error?:string} | null>(null);
   const translateRequest = useRef<AbortController | null>(null);
@@ -102,21 +102,24 @@ export function ContextMenu() {
     };
     const close = () => setCtx(null);
     const onKey=(event:KeyboardEvent)=>{
-      if(event.key==='Escape'&&ctx) {event.preventDefault();setCtx(null);originRef.current?.focus({preventScroll:true});}
+      if(event.key==='Escape'&&ctx) {
+        event.preventDefault();event.stopPropagation();
+        setCtx(null);originRef.current?.focus({preventScroll:true});
+      }
     };
     window.addEventListener("contextmenu", onContext);
     window.addEventListener("click", close);
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
-    window.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("contextmenu", onContext);
       window.removeEventListener("click", close);
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
-      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
-  }, []);
+  }, [ctx]);
 
   if (translation) return <DialogBackdrop onDismiss={closeTranslation}><DialogPanel aria-label={t('ctx.translateTitle')} className="p-4">
     <header className="mb-3 flex items-center justify-between gap-3"><strong>{t('ctx.translate')}</strong><Button onClick={closeTranslation}>{t('ctx.close')}</Button></header>
@@ -218,7 +221,7 @@ export function ContextMenu() {
     <div
       ref={menuRef}
       role="menu"
-      aria-label={t('ctx.copy')}
+      aria-label={language==='en'?'Context actions':'컨텍스트 메뉴'}
       onKeyDown={event=>{
         const items=Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('button')||[]);
         const current=items.indexOf(document.activeElement as HTMLButtonElement);
@@ -227,7 +230,7 @@ export function ContextMenu() {
           :event.key==='Home'?items[0]:event.key==='End'?items.at(-1):undefined;
         if(next){event.preventDefault();next.focus();}
       }}
-      className="fixed z-[9999] min-w-[190px] rounded-xl border border-divider bg-white p-1 text-[#3A342D] shadow-xl"
+      className="fixed z-[9999] min-w-[190px] max-h-[min(80dvh,600px)] overflow-y-auto overscroll-contain rounded-xl border border-divider bg-white p-1 text-[#3A342D] shadow-xl"
       style={{
         left: Math.max(0, Math.min(ctx.x, window.innerWidth - 210)),
         top: Math.max(0, Math.min(ctx.y, window.innerHeight - height - 8)),
