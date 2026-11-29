@@ -15,7 +15,7 @@ const server=spawn(process.execPath,[resolve(root,'node_modules/vite/bin/vite.js
   cwd:root,stdio:['ignore','pipe','pipe']
 });
 let browser;
-const fixtureExecutions=Array.from({length:25},(_,index)=>({
+const fixtureExecutions=Array.from({length:125},(_,index)=>({
   id:'run-'+(index+1),agentId:'lead',request:'실행 작업 '+String(index+1).padStart(2,'0'),
   status:index===0?'running':index===1?'failed':'completed',
   startedAt:'2026-11-22T00:00:00Z',toolCalls:1,tokens:42
@@ -59,7 +59,12 @@ try{
     let response=[];
     if(path==='/api/activity/teams')response=data;
     if(path==='/api/status')response={jobs:0};
-    if(path==='/api/executions')response=fixtureExecutions;
+    if(path==='/api/executions'){
+      const params=new URL(route.request().url()).searchParams;
+      const offset=Number(params.get('offset')||0);
+      const limit=Number(params.get('limit')||100);
+      response=fixtureExecutions.slice(offset,offset+limit);
+    }
     if(path.startsWith('/api/executions/')&&path.endsWith('/operations'))
       response=[{id:'verified-op',tool:'workspace_read',status:'completed',
         effectState:'observed',arguments:{path:'README.md'},result:{ok:true}}];
@@ -147,8 +152,12 @@ try{
   const timeline=page.getByRole('region',{name:'실행 기록'});
   await timeline.getByText('실행 작업 01',{exact:true}).waitFor({timeout:10000});
   assert.equal(await timeline.getByText('실행 작업 25',{exact:true}).count(),0);
-  await timeline.getByRole('button',{name:'추가 5개 보기'}).click();
+  await timeline.getByRole('button',{name:'추가 20개 보기'}).click();
   await timeline.getByText('실행 작업 25',{exact:true}).waitFor();
+  await timeline.getByRole('button',{name:'이전 기록'}).click();
+  await timeline.getByText('실행 작업 125',{exact:true}).waitFor();
+  await timeline.getByRole('button',{name:'최신 기록'}).click();
+  await timeline.getByText('실행 작업 01',{exact:true}).waitFor();
   await timeline.getByRole('button',{name:'확인 필요'}).click();
   await timeline.getByText('실행 작업 02',{exact:true}).waitFor();
   assert.equal(await timeline.getByText('실행 작업 01',{exact:true}).count(),0);

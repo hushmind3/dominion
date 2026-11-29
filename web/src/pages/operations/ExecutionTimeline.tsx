@@ -15,7 +15,8 @@ const stateOf=(execution:Execution)=>String(execution.taskOutcome||execution.sta
 /** Persisted execution/tool receipts are authoritative, never a model's claim. */
 export function ExecutionTimeline(){
  const en=useLocale()==='en'
- const executions=useRemote<Execution[]>('/api/executions?limit=100&summary=true',[])
+ const [page,setPage]=useState(0)
+ const executions=useRemote<Execution[]>(`/api/executions?limit=100&offset=${page*100}&summary=true`,[])
  const [selectedId,setSelectedId]=useState('')
  const [filter,setFilter]=useState<Filter>('all'),[query,setQuery]=useState(''),[visibleLimit,setVisibleLimit]=useState(20)
  const details=useRemote<ToolOperation[]>(selectedId?'/api/executions/'+encodeURIComponent(selectedId)+'/operations':null,[])
@@ -41,6 +42,9 @@ export function ExecutionTimeline(){
   })
  },[executions.value,filter,query])
  const changeFilter=(next:Filter)=>{setFilter(next);setVisibleLimit(20);setSelectedId('')}
+ const changePage=(next:number)=>{
+  setPage(next);setVisibleLimit(20);setSelectedId('')
+ }
  return <section aria-label={en?'Execution history':'실행 기록'} className="mt-10">
   <Subheading title={t('ops.timeline')} extra={<span className="text-[10px] font-bold uppercase tracking-widest text-ink-subtle">{executions.loading?t('ops.loading'):executions.error?'—':executions.value.length} EXECUTIONS</span>}/>
   <Panel className="min-w-0 p-4 sm:p-5">
@@ -76,6 +80,13 @@ export function ExecutionTimeline(){
       <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-soft p-3 text-[11px]">{JSON.stringify({arguments:operation.arguments,result:operation.result,error:operation.error},null,2)}</pre>
      </details>):<p className="text-sm text-muted">{t('ops.noOperations')}</p>}
    </div>}
+   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-3 text-[11px] text-ink-soft">
+    <span>{en?`Page ${page+1} · search/filter this page`:`${page+1}페이지 · 현재 페이지 검색·필터`}</span>
+    <div className="flex items-center gap-2">
+     <Button size="sm" variant="secondary" disabled={page===0||executions.loading} onClick={()=>changePage(Math.max(0,page-1))}>{en?'Newer':'최신 기록'}</Button>
+     <Button size="sm" variant="secondary" disabled={executions.loading||Boolean(executions.error)||executions.value.length<100} onClick={()=>changePage(page+1)}>{en?'Older':'이전 기록'}</Button>
+    </div>
+   </div>
   </Panel>
  </section>
 }
