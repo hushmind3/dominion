@@ -190,6 +190,7 @@ jobs:
           cargo test --lib engine::chat::runtime::program::repair_completion_tests
           cargo test --lib engine::chat::runtime::program::review_settlement_tests
           cargo test --lib engine::chat::outcome::program_review_outcome_tests
+          cargo test --lib db::tests::indexed_execution_page_is_ordered_bounded_and_scoped
           cargo test --lib db::tests::bounded_provenance_query_observes_only_requested_run_and_order
           # Execute the entire policy-selection suite; explicit owner activation
           # and preserved historical evidence must not regress.
