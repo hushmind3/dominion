@@ -33,8 +33,8 @@ test('locale sets the document language on startup and on user changes',()=>{
 test('modal focus enters its accessible dialog and returns to the opener',()=>{
  assert.match(dialog,/querySelector<HTMLElement>\('\[role="dialog"\]'\)/)
  assert.match(dialog,/!dialog\.contains\(document\.activeElement\)/)
- assert.match(dialog,/dialog\\.focus\\(\\{preventScroll: true\\}\\)/)
- assert.match(dialog,/requestAnimationFrame\\(focusDialog\\)/)
+ assert.match(dialog,/dialog\.focus\(\{preventScroll: true\}\)/)
+ assert.match(dialog,/requestAnimationFrame\(focusDialog\)/)
  assert.match(dialog,/origin\.focus\(\{preventScroll: true\}\)/)
  assert.match(dialog,/tabIndex=\{-1\}/)
 })
