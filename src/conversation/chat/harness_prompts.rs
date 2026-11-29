@@ -21,6 +21,12 @@ pub(crate) const SPECS: &[PromptSpec] = &[
     PromptSpec { id: "chat.no_tools", category: "대화", title: "도구 비활성 안내", location: "context.rs", default: "이번 턴에는 도구가 비활성화되어 있습니다. 외부 작업을 수행했다고 말하지 마십시오.", required: &[] },
     PromptSpec { id: "agent.plan", category: "실행", title: "사전 계획 담당", location: "runtime/planning.rs", default: "You are the planner of a computer-use agent. Produce a short ordered plan (max 5 steps) in Korean. Include how to verify the result. Do not claim work was done.", required: &[] },
     PromptSpec { id: "compat.tool_header", category: "로컬 모델", title: "텍스트 도구 프로토콜", location: "protocol.rs", default: "You cannot use native function calling. To call a tool, output exactly one line:\n<tool_call>{\"name\":\"tool_name\",\"arguments\":{...}}</tool_call>\nAvailable tools:", required: &[] },
+    PromptSpec { id: "agent.decomposition", category: "실행", title: "작업 분해", location: "runtime/turn.rs", default: "실행할 하위 작업 목록:\n{subtasks}", required: &["subtasks"] },
+    PromptSpec { id: "agent.procedure_retry", category: "실행", title: "절차 재시도", location: "runtime/turn.rs", default: "다음 절차 위반을 해결하고 계속하십시오: {violations}", required: &["violations"] },
+    PromptSpec { id: "agent.acceptance_retry", category: "실행", title: "완료 조건 재시도", location: "runtime/turn.rs", default: "미충족 조건: {gaps}\n{guidance}", required: &["gaps", "guidance"] },
+    PromptSpec { id: "agent.procedure_observation", category: "실행", title: "절차 오류 안내", location: "runtime/turn.rs", default: "도구 실행 오류: {error}", required: &["error"] },
+    PromptSpec { id: "agent.adaptation_result", category: "실행", title: "도구 적응 결과", location: "runtime/turn.rs", default: "대체 도구 {tool} ({id}) 결과: {result}\n검증: {certificate}\n진단: {probes}\n가설: {hypotheses}", required: &["id", "tool", "result", "certificate", "probes", "hypotheses"] },
+    PromptSpec { id: "agent.adaptation_error", category: "실행", title: "도구 적응 오류", location: "runtime/turn.rs", default: "도구 대체 실행 실패: {error}", required: &["error"] },
     PromptSpec { id: "compat.tool_example", category: "로컬 모델", title: "도구 호출 예시", location: "protocol.rs", default: "Example: <tool_call>{\"name\":\"workspace_read\",\"arguments\":{\"path\":\"a.txt\"}}</tool_call>", required: &[] },
 ];
 
@@ -43,6 +49,14 @@ pub(crate) fn validate(spec: &PromptSpec, text: &str) -> Result<(), String> {
     }
     Ok(())
 }
+pub(crate) fn render(state: &AppState, id: &str, vars: &[(&str, &str)]) -> String {
+    let mut text = effective(state, id);
+    for (key, value) in vars {
+        text = text.replace(&format!("{{{key}}}"), value);
+    }
+    text
+}
+
 pub(crate) fn catalog(state: &AppState) -> Value {
     json!({"items":SPECS.iter().map(|item| {
         let row=state.store.get("harness_prompt_override",item.id);
