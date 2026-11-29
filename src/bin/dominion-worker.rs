@@ -37,7 +37,7 @@ impl Config{
             return Err("invalid worker id".into());
         }
         let local=std::env::var("DOMINION_WORKER_LOCAL_URL")
-            .unwrap_or_else(|_|"http://127.0.0.1:4317".into())
+            .unwrap_or_else(|_|"http://127.0.0.1:4323".into())
             .trim_end_matches('/').to_string();
         if !(local.starts_with("http://127.0.0.1:")
             ||local.starts_with("http://localhost:")){
