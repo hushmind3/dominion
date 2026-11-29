@@ -37,8 +37,37 @@ fn signature(request: &str) -> String {
 
 fn adaptive_cache()->&'static Mutex<HashMap<String,Vec<String>>>{static C:OnceLock<Mutex<HashMap<String,Vec<String>>>>=OnceLock::new();C.get_or_init(||Mutex::new(HashMap::new()))}
 fn adaptive_key(state:&AppState,scope:&MemoryScope,q:&str,exec:Option<&str>)->String{memory::stable_id(&[&state.config.data_dir.to_string_lossy(),&scope.partition_key,scope.agent_id.as_deref().unwrap_or(""),q,exec.unwrap_or("")])}
+/// Select semantic reranker candidates by lexical affinity, not store order.
+/// A hard first-256 truncation permanently hid recent relevant experiences in
+/// larger stores. Keep semantic candidates capped while scanning all visible
+/// rows with a cheap Korean-spacing-resistant lexical prefilter.
+fn prime_candidates(rows:Vec<Value>,query:&str)->Vec<Value>{
+ const MAX:usize=256;
+ if rows.len()<=MAX{return rows;}
+ let q=normalize(query);
+ let words=tokens(query);
+ let qchars=q.chars().collect::<Vec<_>>();
+ let qgrams=qchars.windows(3).map(|gram|gram.iter().collect::<String>()).collect::<HashSet<_>>();
+ let mut ranked=rows.into_iter().map(|record|{
+  let body=format!("{} {} {}",record["request"].as_str().unwrap_or(""),
+   record["lesson"].as_str().unwrap_or(""),record["signature"].as_str().unwrap_or(""));
+  let lower=body.to_lowercase();
+  let compact=normalize(&body);
+  let body_chars=compact.chars().collect::<Vec<_>>();
+  let overlap=words.iter().filter(|word|lower.contains(word.as_str())).count() as f64;
+  let exact=if q.chars().count()>=3&&compact.contains(&q){2.0}else{0.0};
+  let fuzzy=if qgrams.is_empty(){0.0}else{
+   let grams=body_chars.windows(3).map(|gram|gram.iter().collect::<String>()).collect::<HashSet<_>>();
+   qgrams.intersection(&grams).count() as f64/qgrams.len() as f64
+  };
+  (overlap+exact+fuzzy,record["id"].as_str().unwrap_or("").to_string(),record)
+ }).collect::<Vec<_>>();
+ ranked.sort_by(|a,b|b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+ ranked.into_iter().take(MAX).map(|(_,_,record)|record).collect()
+}
 pub async fn prime_retrieval(state:&AppState,scope:&MemoryScope,q:&str,exec:Option<&str>){
- let rows=state.store.all("experience").into_iter().filter(|r|r["status"]=="active"&&visible(r,scope)).take(256).collect::<Vec<_>>();if rows.is_empty(){return;}
+ let visible_rows=state.store.all("experience").into_iter().filter(|r|r["status"]=="active"&&visible(r,scope)).collect::<Vec<_>>();
+ let rows=prime_candidates(visible_rows,q);if rows.is_empty(){return;}
  let docs=rows.iter().map(|r|format!("{}\n{}\n{}",r["request"].as_str().unwrap_or(""),r["lesson"].as_str().unwrap_or(""),r["signature"].as_str().unwrap_or(""))).collect::<Vec<_>>();
  let(scores,_)=crate::engine::chat::hybrid_retrieval::scores(q,&docs).await;if scores.len()!=rows.len()||scores.iter().all(|v|*v<=0.0){return;}
  let weight=crate::engine::algorithms::choose_for_agent(state,"memory.retrieval",scope.agent_id.as_deref(),exec).and_then(|a|a["parameters"]["failureWeight"].as_f64()).unwrap_or(1.12).clamp(1.0,2.0);
@@ -322,7 +351,13 @@ pub fn retrieve_with_execution(
     let failure_boost=retrieval.as_ref().and_then(|a|a["parameters"]["failureWeight"].as_f64()).unwrap_or(1.12).clamp(1.0,2.0);
     let candidates=state.store.all("experience").into_iter().filter(|r|r["status"].as_str()==Some("active")&&visible(r,scope)).collect::<Vec<_>>();
     let ids=adaptive_cache().lock().unwrap().remove(&adaptive_key(state,scope,query,execution_id));
-    let selected:Vec<Value>=if let Some(ids)=ids{let by_id=candidates.into_iter().map(|r|(r["id"].as_str().unwrap_or("").to_string(),r)).collect::<BTreeMap<_,_>>();ids.into_iter().filter_map(|id|by_id.get(&id).cloned()).take(limit.clamp(1,8)).collect()}else{
+    // A cached semantic candidate may have since been archived, revoked or
+    // moved to another scope. Fall back to fresh local retrieval, never
+    // report "no memory" solely because the cached IDs became stale.
+    let cached:Vec<Value>=ids.unwrap_or_default().into_iter()
+        .filter_map(|id|candidates.iter().find(|row|row["id"].as_str()==Some(id.as_str())).cloned())
+        .take(limit.clamp(1,8)).collect();
+    let selected:Vec<Value>=if !cached.is_empty(){cached}else{
       let q=normalize(query);let qc=q.chars().collect::<Vec<_>>();let qgrams=qc.windows(3).map(|g|g.iter().collect::<String>()).collect::<HashSet<_>>();
       let mut scored=candidates.into_iter().filter_map(|r|{let body=format!("{} {} {}",r["signature"].as_str().unwrap_or(""),r["request"].as_str().unwrap_or(""),r["lesson"].as_str().unwrap_or(""));let compact=normalize(&body);let dc=compact.chars().collect::<Vec<_>>();let dgrams=dc.windows(3).map(|g|g.iter().collect::<String>()).collect::<HashSet<_>>();let fuzzy=if qgrams.is_empty(){0.0}else{qgrams.intersection(&dgrams).count() as f64/qgrams.len() as f64};let phrase=if q.len()>=3&&compact.contains(&q){2.0}else{0.0};let words=tokens(query).iter().filter(|t|body.to_lowercase().contains(t.as_str())).count() as f64;let score=words+phrase+fuzzy;if score>0.0{Some((score*if r["outcome"]=="failure"{failure_boost}else{1.0},r))}else{None}}).collect::<Vec<_>>();scored.sort_by(|a,b|b.0.total_cmp(&a.0));scored.into_iter().take(limit.clamp(1,8)).map(|(_,r)|r).collect()};
     for record in &selected {
@@ -1378,6 +1413,49 @@ mod hybrid_retrieval_tests {
     use super::*;
     use crate::{config::Config, db::Store, vault::Vault};
 
+    #[test]
+    fn semantic_candidate_selection_finds_relevant_cases_beyond_first_256(){
+        let mut corpus=(0..350).map(|n|json!({
+          "id":format!("irrelevant-{n:04}"),
+          "request":"unrelated scheduling task",
+          "lesson":"analyze server settings",
+          "signature":"scheduling"
+        })).collect::<Vec<_>>();
+        corpus.push(json!({
+          "id":"relevant-newest",
+          "request":"데이터베이스 백업",
+          "lesson":"데이터 백업을 검증하는 절차",
+          "signature":"데이터 베이스 백업"
+        }));
+        let selected=prime_candidates(corpus,"데이터베이스백업");
+        assert_eq!(selected.len(),256);
+        assert!(selected.iter().any(|row|row["id"]=="relevant-newest"),
+            "late but relevant experience must be considered for hybrid reranking");
+    }
+    #[test]
+    fn stale_semantic_cache_ids_fall_back_to_retrieval_of_visible_cases(){
+        let dir=std::env::temp_dir()
+            .join(format!("dominion-semantic-cache-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=Config{port:0,data_dir:dir.clone(),
+            web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(config,Store::open(&dir.join("dominion.db")).unwrap(),
+            Vault::open(&dir.join("key")));
+        state.store.put("session",&json!({"id":"s","agentId":"agent-a"}));
+        let scope=MemoryScope::for_session(&state.store,"s",Some("agent-a"));
+        state.store.put("experience",&json!({"id":"valid-case","status":"active",
+            "scope":"agent","partitionKey":scope.partition_key,
+            "agentId":"agent-a","request":"데이터베이스 백업",
+            "signature":"데이터베이스 백업","lesson":"백업을 검증한다",
+            "outcome":"success"}));
+        adaptive_cache().lock().unwrap().insert(
+            adaptive_key(&state,&scope,"데이터베이스 백업",None),
+            vec!["now-archived".into()]);
+        let found=retrieve(&state,&scope,"데이터베이스 백업",5);
+        assert_eq!(found.len(),1,"stale cached ids must not mask valid memory");
+        assert_eq!(found[0]["id"],"valid-case");
+        let _=std::fs::remove_dir_all(dir);
+    }
     #[test]
     fn local_semantic_kernel_has_korean_spacing_lexical_fallback() {
         let dir = std::env::temp_dir()
