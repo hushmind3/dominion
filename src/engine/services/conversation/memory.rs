@@ -160,6 +160,12 @@ pub(crate) fn recallable(store: &Store, record: &Value, scope: &MemoryScope) -> 
 fn recallable_cached(
     store: &Store, record: &Value, scope: &MemoryScope, cache: &mut RecallCache,
 ) -> bool {
+    if record["recordKind"]=="memory_document_chunk" {
+        if !visible(record,scope){return false}
+        let Some(id)=record["sourceAttachmentIds"].as_array().and_then(|ids|ids.first()).and_then(Value::as_str) else{return false};
+        let Some(source)=store.get("attachment",id) else{return false};
+        return source["sessionId"]==record["sessionId"] && source["sha256"]==record["sourceSha256"] && store.attachment_source(id).is_some();
+    }
     if visible(record, scope) { return true; }
     if !retrieval_eligible(record) || record["scope"] != "agent"
         || scope.agent_id.as_deref().filter(|id| !id.is_empty()).is_none()
@@ -329,8 +335,9 @@ fn semantic_cache() -> &'static Mutex<HashMap<String, SemanticScores>> {
     static CACHE: OnceLock<Mutex<HashMap<String, SemanticScores>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
+fn all_recall_records(store:&Store)->Vec<Value>{let mut records=store.all("memory");records.extend(store.all("memory_document_chunk").into_iter().map(|mut record|{record["recordKind"]=json!("memory_document_chunk");record}));records}
 fn semantic_cache_key(store: &Store, scope: &MemoryScope, query: &str) -> String {
-    let corpus = store.all("memory").iter().map(|record| format!("{}:{}:{}",
+    let corpus = all_recall_records(store).iter().map(|record| format!("{}:{}:{}",
         record["id"].as_str().unwrap_or(""), record["updatedAt"].as_str().unwrap_or(""),
         record["text"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n");
     let revision = stable_id(&[&corpus]);
@@ -342,7 +349,7 @@ fn cached_semantic_scores(store: &Store, scope: &MemoryScope, query: &str) -> Op
 /// Prime semantic scores before synchronous chat-context compilation.
 pub async fn prime_semantic_retrieval(store: &Store, scope: &MemoryScope, query: &str) {
     let mut recall_cache = RecallCache::default();
-    let records = store.all("memory").into_iter()
+    let records = all_recall_records(store).into_iter()
         .filter(|record| recallable_cached(store, record, scope, &mut recall_cache)).collect::<Vec<_>>();
     if records.is_empty() { return; }
     let documents = records.iter().map(|record| record["text"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
@@ -370,6 +377,7 @@ fn retrieve_ranked(
 }
 
 fn native_lineage_tier(store: &Store, cache: &mut RecallCache, record: &Value) -> u8 {
+    if record["recordKind"]=="memory_document_chunk" {return 3}
     if record["counterexampleIds"].as_array().is_some_and(|ids| !ids.is_empty())
         || record["verificationStatus"] == "refuted" { return 0; }
     let Some(ids) = record["sourceMessageIds"].as_array()
@@ -421,7 +429,7 @@ fn retrieve_ranked_with_score_map(
     let query_terms = terms(query);
     let compact_query = normalize(query);
     let mut cache = RecallCache::default();
-    let all_records = store.all("memory");
+    let all_records = all_recall_records(store);
     let mut records = all_records.iter()
         .filter(|record| recallable_cached(store, record, scope, &mut cache))
         .cloned()
