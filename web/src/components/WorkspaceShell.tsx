@@ -4,7 +4,7 @@ import {ArrowLeft, ChevronDown, Menu, MessageSquare, Plug, Search, UsersRound} f
 import {OwnerProfileEditor} from './OwnerProfile'
 import {Button, TextInput} from './Primitives'
 import {t, useLocale} from '../i18n'
-import {settingsPages, isSettingsPage, type SettingsPage} from '../workspacePages'
+import {settingsPages, isSettingsPage, type PageId, type SettingsPage} from '../workspacePages'
 
 const primaryPages: SettingsPage[] = ['home', 'tasks', 'prompts', 'models', 'extensions', 'memory', 'settings']
 type SidebarProps = {
@@ -14,7 +14,7 @@ type SidebarProps = {
   connecting: boolean
   running: number
   pending: number
-  onNavigate: (page: SettingsPage) => void
+  onNavigate: (page: PageId) => void
   onToggleNav: () => void
   onClose: () => void
 }
@@ -32,13 +32,13 @@ export function WorkspaceSidebar({page, navOpen, online, connecting, running, pe
     const Icon = entry.icon
     const count = id === 'activity' ? running : id === 'settings' ? pending : 0
     return <Button variant="bare" key={id} aria-label={t(entry.label)} aria-current={page === id ? 'page' : undefined} title={t(entry.label)}
-      onClick={() => onNavigate(id)} className="workspace-nav-item">
+      onClick={() => onNavigate(id === 'home' ? 'chat' : id)} className="workspace-nav-item">
       <Icon size={18} strokeWidth={1.65}/><span>{t(entry.label)}</span>{count > 0 && <small>{count}</small>}
     </Button>
   }
   const matches = [...primaryPages, ...secondaryPages].filter(visible)
   return <aside aria-label={t('shell.mainNav')} className="workspace-sidebar" data-collapsed={!navOpen}>
-    <div className="workspace-sidebar-brand"><strong>dominion</strong>{navOpen&&<span className="workspace-feature-search"><FeatureSearchButton/></span>}
+    <div className="workspace-sidebar-brand"><button type="button" onClick={()=>onNavigate('chat')} aria-label={t('nav.chat')} title={t('nav.chat')}><strong>dominion</strong></button>{navOpen&&<span className="workspace-feature-search"><FeatureSearchButton/></span>}
       <Button variant="ghost" size="icon" aria-label={navOpen ? t('shell.hideMenu') : t('shell.showMenu')} aria-expanded={navOpen} onClick={onToggleNav}><Menu size={17}/></Button>
     </div>
     {navOpen && <label className="workspace-nav-search"><Search size={15}/><TextInput value={query} onChange={event => setQuery(event.target.value)} aria-label={t('workspace.search')} placeholder={t('workspace.search')}/></label>}
@@ -54,6 +54,7 @@ export function WorkspaceSidebar({page, navOpen, online, connecting, running, pe
       </> : secondaryPages.map(renderItem)}
     </nav>
     <div className="workspace-sidebar-footer">
+      <Button variant="ghost" size="icon" onClick={()=>onNavigate('chat')} aria-label={t('nav.chat')} title={t('nav.chat')}><MessageSquare size={18}/></Button>
       <Button variant="ghost" size="icon" onClick={onClose} className="workspace-back" aria-label={t('workspace.back')} title={t('workspace.back')}><ArrowLeft size={18}/></Button>
       <span className="workspace-connection" data-online={online} role="status" title={connecting ? t('shell.checkingConnection') : online ? t('shell.connected') : t('shell.disconnected')}><i/>{navOpen && (connecting ? t('shell.checkingConnection') : online ? t('shell.connected') : t('shell.disconnected'))}</span>
       <OwnerProfileEditor compact={!navOpen}/>

@@ -31,7 +31,7 @@ export function GroupPromptPanel(){
   }catch(reason){setError((reason as Error).message)}finally{setBusy(false)}
  }
  if(rooms.loading)return <p className="text-sm text-muted">{tr('그룹 불러오는 중…','Loading groups…')}</p>
- if(!rooms.value.length)return <Notice message={tr('편집할 그룹이 없습니다. 그룹 화면에서 먼저 만들어 주세요.','There are no groups to edit. Create one on the Groups page first.',en)}/>
+ if(!rooms.value.length)return <Notice message={tr('편집할 그룹이 없습니다. 그룹 화면에서 먼저 만들어 주세요.','There are no groups to edit. Create one on the Groups page first.')}/>
  return <div className="grid gap-4">
   <FormField label={tr('수정할 그룹','Group')}><SelectInput value={room?.id||''} disabled={busy} onChange={event=>setRoomId(event.target.value)}>{rooms.value.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</SelectInput></FormField>
   {roster.length>1&&<FormField label={tr('미리볼 AI','Preview for AI')}><SelectInput value={agent?.id||''} disabled={busy} onChange={event=>setAgentId(event.target.value)}>{roster.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</SelectInput></FormField>}

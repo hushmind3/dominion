@@ -349,22 +349,19 @@ export function ModelHub(){
  const catalogVisible=useMemo(()=>{const term=query.trim().toLowerCase();const unique=new Map<string,CatalogProvider>();for(const p of catalog.value.providers){const key=p.api.replace(/\/$/,'').toLowerCase();const old=unique.get(key);if(!old||p.models>old.models)unique.set(key,p)}return [...unique.values()].filter(p=>!term||(p.name+' '+p.id+' '+p.api).toLowerCase().includes(term)).sort((a,b)=>catalogSort==='models'?b.models-a.models||a.name.localeCompare(b.name):a.name.localeCompare(b.name))},[catalog.value.providers,query,catalogSort])
  const tabs:Array<{id:Tab;label:string;count?:number}>= [
   {id:'providers',label:t('models.simple.mine'),count:providers.value.filter(p=>!p.local).length},
-  {id:'connect',label:t('models.simple.connect')},
-  {id:'catalog',label:t('models.simple.catalog')},
-  {id:'local',label:t('models.simple.local')},
- ]
- const moreTabs:Array<{id:Tab;label:string}>= [
   {id:'cloud',label:'DOMINION Cloud'},
-  {id:'free',label:t('models.filter.free')},
+  {id:'connect',label:t('models.simple.connect')},
+  {id:'free',label:t('models.filter.free'),count:freeCatalog.value.counts?.free||0},
+  {id:'catalog',label:t('models.simple.catalog')},
   {id:'huggingface',label:t('models.simple.files')},
+  {id:'local',label:t('models.simple.local')},
   {id:'oauth',label:t('models.simple.accounts')},
  ]
  const selectTab=(next:Tab)=>{setTab(next);setCategory('all');if(next==='connect')setBrowseProviderId('')}
  return <div className="mx-auto w-full max-w-[1200px] px-4 pt-2 pb-5 sm:px-6 lg:pt-3">
 
   <nav className="mb-3 flex flex-wrap items-center gap-1 rounded-xl border border-divider bg-surface p-1" aria-label={t('models.simple.title')}>
-   {tabs.map(item=><Button variant="bare" key={item.id} type="button" aria-current={tab===item.id?'page':undefined} onClick={()=>selectTab(item.id)} className={'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold '+(tab===item.id?'bg-[#3A342D] text-white':'text-[#6F675D] hover:bg-[#F3EEE5]')}>{item.label}{item.count!==undefined&&<span className="rounded px-1.5 py-0.5 text-[10px]">{item.count}</span>}</Button>)}
-   <SelectInput aria-label={t('models.simple.more')} value={moreTabs.some(item=>item.id===tab)?tab:''} onChange={event=>{if(event.target.value)selectTab(event.target.value as Tab)}}><option value="" disabled>{t('models.simple.more')}</option>{moreTabs.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</SelectInput>
+   {tabs.map(item=><Button variant="bare" key={item.id} type="button" aria-current={tab===item.id?'page':undefined} onClick={()=>selectTab(item.id)} className={'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold '+(tab===item.id?'bg-brand text-white':'text-muted hover:bg-canvas')}>{item.label}{item.count!==undefined&&<span className="rounded px-1.5 py-0.5 text-[10px]">{item.count}</span>}</Button>)}
   </nav>
   <div className="mb-3 flex flex-wrap items-center gap-2">
    {(tab==='providers'||tab==='local')&&<Button type="button" onClick={()=>open()} className="ml-auto inline-flex h-8 items-center gap-2 rounded-lg border border-[#E1D9CC] bg-white px-3 text-[11px] font-semibold text-[#3A342D] hover:bg-[#FAF7F1]"><Plus size={14}/> {t('models.apiAdd')}</Button>}

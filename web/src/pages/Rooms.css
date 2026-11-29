@@ -20,6 +20,14 @@
 
 .room-approvals-stack{max-height:32vh;overflow:auto;margin-bottom:8px}.room-approvals-stack .room-approval:last-child{margin-bottom:0}
 
+/* Keep the group identity visible in the conversation header. */
+.room-header{display:flex;align-items:center;gap:12px;padding:23px 28px 17px;min-width:0}
+.room-header-icon{height:43px;width:43px;flex:0 0 43px;border:1px solid #E9E0D3;border-radius:14px;display:grid;place-items:center;color:#A48365;background:#FAF5EC}
+.room-header-copy{min-width:0;flex:1}
+.room-header h1{font-size:20px!important;font-weight:750;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room-header p{margin:4px 0 0;font-size:11px;color:#9B8F80;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:839px){.room-header{gap:7px;padding:12px 10px}.room-header-icon{height:34px;width:34px;flex-basis:34px;border-radius:10px}.room-header h1{font-size:16px!important}}
+
 @media(max-height:760px){.room-first-message>div:last-child{display:none}.room-empty-avatars{margin-bottom:14px}.room-first-message{padding:12px 10px}}
 
 .room-knowledge-list{display:grid;gap:9px;max-height:55vh;overflow:auto;margin-top:14px}
