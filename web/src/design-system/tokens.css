@@ -63,6 +63,29 @@
   --color-status-warning-surface: #FFF3E8;
   --color-status-danger-surface: #FBF1EC;
 
+  /* Readable, named scales; one-off screen sizes do not live in TSX. */
+  --text-ui-micro: 10px;
+  --text-ui-tiny: 11px;
+  --text-ui-caption: 12px;
+  --text-ui-xs: 12px;
+  --text-ui-sm: 13px;
+  --text-ui-base: 14px;
+  --text-ui-body: 15px;
+  --text-ui-lg: 16px;
+  --text-ui-emphasis: 17px;
+  --text-ui-xl: 18px;
+  --text-ui-subtitle: 19px;
+  --text-ui-title: 20px;
+  --text-ui-title-lg: 21px;
+  --text-ui-heading: 22px;
+  --text-ui-2xl: 24px;
+  --text-ui-hero: 26px;
+  --text-ui-display: 28px;
+  --text-ui-display-lg: 30px;
+  --text-ui-display-xl: 32px;
+  --text-ui-display-2xl: 36px;
+  --text-ui-display-3xl: 48px;
+
   --radius-panel: 1rem;
   --radius-control: .65rem;
   --shadow-panel: 0 1px 2px rgb(36 33 29 / .04), 0 10px 30px rgb(36 33 29 / .04);
