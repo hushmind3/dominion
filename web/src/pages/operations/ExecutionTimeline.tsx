@@ -15,7 +15,7 @@ const stateOf=(execution:Execution)=>String(execution.taskOutcome||execution.sta
 /** Persisted execution/tool receipts are authoritative, never a model's claim. */
 export function ExecutionTimeline(){
  const en=useLocale()==='en'
- const executions=useRemote<Execution[]>('/api/executions?limit=100',[])
+ const executions=useRemote<Execution[]>('/api/executions?limit=100&summary=true',[])
  const [selectedId,setSelectedId]=useState('')
  const [filter,setFilter]=useState<Filter>('all'),[query,setQuery]=useState(''),[visibleLimit,setVisibleLimit]=useState(20)
  const details=useRemote<ToolOperation[]>(selectedId?'/api/executions/'+encodeURIComponent(selectedId)+'/operations':null,[])

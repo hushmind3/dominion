@@ -176,6 +176,20 @@ pub async fn team_activity(State(state):State<AppState>)->Json<Value>{
 pub struct Page {
     pub limit: Option<usize>,
     pub offset: Option<usize>,
+    #[serde(default)]
+    pub summary: bool,
+}
+
+/// The Activity timeline needs status and identity, not private transcript
+/// bytes or the full verification/effect evidence on every refresh.
+fn execution_summary(row:&Value)->Value{
+    json!({
+        "id":row["id"],"status":row["status"],"taskOutcome":row["taskOutcome"],
+        "agentId":row["agentId"],"request":row["request"].as_str()
+            .map(|value|value.chars().take(400).collect::<String>()),
+        "toolCalls":row["toolCalls"],"tokens":row["tokens"],
+        "startedAt":row["startedAt"],"createdAt":row["createdAt"],
+    })
 }
 
 /// Executions are engine-owned audit records. Clients may read and cancel
@@ -185,7 +199,9 @@ pub async fn list(State(state): State<AppState>, Query(page): Query<Page>) -> Re
     let limit=page.limit.unwrap_or(200).clamp(1,1000);
     let offset=page.offset.unwrap_or(0);
     match state.store.execution_page(limit,offset){
-        Ok(items)=>Json(json!(items)).into_response(),
+        Ok(items)=>Json(json!(if page.summary{
+            items.iter().map(execution_summary).collect::<Vec<_>>()
+        }else{items})).into_response(),
         Err(_)=>(StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({"error":"execution history is unavailable"}))).into_response(),
     }
@@ -293,6 +309,27 @@ mod team_activity_tests{
         assert_eq!(rows[1]["id"],"late");
         assert!(!rows.to_string().contains("other"));
         let _=std::fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn compact_activity_execution_does_not_expose_prompts_or_effect_receipts(){
+        let full=json!({"id":"ex","status":"needs_review","taskOutcome":"failed",
+            "request":"create a document","agentId":"agent",
+            "toolCalls":4,"tokens":123,"startedAt":"2026-11-29T00:00:00Z",
+            "messages":[{"content":"SECRET_OWNER_CHAT"}],
+            "evidence":[{"arguments":{"token":"SECRET_API_KEY"}}],
+            "toolReceipts":[{"result":"SECRET_FILE_CONTENT"}],
+            "systemPrompt":"SECRET_PERSONA"});
+        let compact=execution_summary(&full);
+        assert_eq!(compact["id"],"ex");
+        assert_eq!(compact["taskOutcome"],"failed");
+        assert_eq!(compact["request"],"create a document");
+        assert_eq!(compact["tokens"],123);
+        for secret in ["SECRET_OWNER_CHAT","SECRET_API_KEY",
+            "SECRET_FILE_CONTENT","SECRET_PERSONA"]{
+            assert!(!compact.to_string().contains(secret),"{secret}");
+        }
+        assert!(compact.get("systemPrompt").is_none());
+        assert!(compact.get("toolReceipts").is_none());
     }
     #[test]
     fn lead_projection_exposes_status_but_no_private_prompt_or_receipts(){
