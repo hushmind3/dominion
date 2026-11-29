@@ -369,13 +369,19 @@ pub(crate) fn successful_evidence(item: &Value) -> bool {
     if result.is_null() || tool_name(item).is_empty() {
         return false;
     }
-    if item.get("status").and_then(Value::as_str) == Some("failed")
+    // Tool proposals and ambiguous external effects cannot be counted as
+    // completed work even if the embedded result claims a successful write.
+    if item["dispatched"] == false
+        || matches!(item["status"].as_str(),Some(
+            "failed"|"cancelled"|"interrupted"|"denied"|"started"|
+            "prepared"|"running"|"pending"|"needs_review"|"waiting_approval"))
+        || matches!(item["effectState"].as_str(),Some(
+            "effect_unknown"|"needs_review"|"started"|"prepared"|"denied"))
+        || result["outcomeUnknown"] == true
+        || result["effectUnknown"] == true
         || result.get("isError").and_then(Value::as_bool) == Some(true)
         || result.get("success").and_then(Value::as_bool) == Some(false)
-        || result
-            .get("error")
-            .map(|value| !value.is_null())
-            .unwrap_or(false)
+        || result.get("error").map(|value|!value.is_null()).unwrap_or(false)
     {
         return false;
     }
@@ -764,6 +770,31 @@ pub(crate) fn acceptance_gaps(
 #[cfg(test)]
 mod inference_tests {
     use super::*;
+
+    #[test]
+    fn unsettled_or_unadmitted_tool_receipts_cannot_prove_action_success(){
+        let valid=json!({"tool":"workspace_write","status":"completed",
+            "result":{"written":true,"changed":true},"effectState":"verified",
+            "dispatched":true});
+        assert!(successful_evidence(&valid));
+        assert!(is_action_evidence(&valid));
+        for field in ["status","effectState","result"]{
+            let mut case=valid.clone();
+            match field{
+                "status"=>case["status"]=json!("needs_review"),
+                "effectState"=>case["effectState"]=json!("effect_unknown"),
+                _=>case["result"]["outcomeUnknown"]=json!(true),
+            }
+            assert!(!successful_evidence(&case),"{field}: {case}");
+            assert!(!is_action_evidence(&case),"{field}: {case}");
+        }
+        let mut blocked=valid.clone();
+        blocked["dispatched"]=json!(false);
+        assert!(!successful_evidence(&blocked));
+        let mut denied=valid;
+        denied["status"]=json!("denied");
+        assert!(!successful_evidence(&denied));
+    }
 
     #[test]
     fn simple_create_is_existing_state_not_a_file_change_and_preserves_content(){
