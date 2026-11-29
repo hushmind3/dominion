@@ -8,14 +8,14 @@ export type Plugin={name:string;displayName?:string;summary?:string;categories?:
 type Page={items:Plugin[];nextCursor?:string|null}
 type Overview=Page&{categories:Category[]}
 export function usePluginDirectory(filter:string,query:string,installedOnly=false){
- const overview=useRemote<Overview>('/api/plugins/catalog?view=overview',{items:[],categories:[]},false)
+ const overview=useRemote<Overview>(installedOnly?null:'/api/plugins/catalog?view=overview',{items:[],categories:[]},false)
  const installed=useRemote<Connection[]>('/api/mcp',[])
  const host=useRemote<{plugins:HostPlugin[]}>('/api/plugins/host/plugins',{plugins:[]})
  const apps=useRemote<{id:string;manifest:{name:string;version:string;description:string};enabled:boolean}[]>('/api/extensions/apps',[])
  const native=useRemote<{items:{id:string;name:string;description:string;namespace:string}[]}>('/api/capabilities',{items:[]},false)
  const channels=useRemote<{id:string;name:string;description:string;available:boolean}[]>('/api/channels/catalog',[],false)
  const bindings=useRemote<{kind:string;enabled:boolean}[]>('/api/channels',[])
- const mcp=useRemote<Connection[]>('/api/mcp/catalog'+(query?'?q='+encodeURIComponent(query):''),[],false)
+ const mcp=useRemote<Connection[]>(installedOnly?null:'/api/mcp/catalog'+(query?'?q='+encodeURIComponent(query):''),[],false)
  const params=new URLSearchParams({view:query?'search':'list',sort:filter==='popular'?'trending':'recommended'})
  if(query)params.set('q',query)
  if(filter==='featured')params.set('featured','true');else if(!['all','popular'].includes(filter))params.set('category',filter)

@@ -11,8 +11,10 @@ type SkillMode='all'|'installed'|'catalog'
 /** Installed skills and discoverable skills are different surfaces over one Rust API. */
 export function SkillLibrary({mode='all'}:{mode?:SkillMode}={}){
  const en=useLocale()==='en'
+ const showInstalled=mode!=='catalog',showCatalog=mode!=='installed'
  const owned=useRemote<Skill[]>('/api/skills',[])
- const catalog=useRemote<{items:CatalogSkill[]}>('/api/skill-catalog',{items:[]})
+ // The installed list must remain usable with the marketplace offline.
+ const catalog=useRemote<{items:CatalogSkill[]}>(showCatalog?'/api/skill-catalog':null,{items:[]})
  const [query,setQuery]=useState('')
  const [repo,setRepo]=useState('')
  const [editing,setEditing]=useState<Partial<Skill>>()
@@ -25,9 +27,8 @@ export function SkillLibrary({mode='all'}:{mode?:SkillMode}={}){
   finally{setBusy(false)}
  }
  const needle=query.trim().toLowerCase()
- const showInstalled=mode!=='catalog',showCatalog=mode!=='installed'
  const installed=owned.value.filter(skill=>[skill.name,skill.instructions].join(' ').toLowerCase().includes(needle))
- const available=catalog.value.items.filter(item=>!owned.value.some(skill=>skill.name===item.name)&&[item.name,item.description,item.source].join(' ').toLowerCase().includes(needle))
+ const available=catalog.value.items.filter(item=>!owned.value.some(skill=>skill.id===item.id||skill.name===item.name)&&[item.name,item.description,item.source].join(' ').toLowerCase().includes(needle))
  const title=mode==='catalog'?(en?'Skill marketplace':'스킬 마켓'):mode==='installed'?(en?'Installed skills':'설치된 스킬'):(en?'Skills':'스킬')
  return <section className="min-w-0 p-4 sm:p-8" aria-label={title} data-skill-surface={mode}>
   <div className="mb-5 flex flex-wrap items-center justify-between gap-3">

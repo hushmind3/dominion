@@ -36,6 +36,7 @@ try{
  let mcpInstalls=[]
  let mcpServers=[{name:'연결된 MCP 서버',description:'설치 상태 검증',enabled:true}]
  let hostPlugins=[{id:'fixture.plugin',name:'설치된 테스트 플러그인',description:'제거 동의 테스트',installed:true,enabled:true,removable:true}]
+ const registryReads={plugins:0,mcp:0,skills:0}
  await page.route(url=>new URL(url).pathname.startsWith('/api/'),async route=>{
   const req=route.request(),url=new URL(req.url()),path=url.pathname,method=req.method()
   if(path==='/api/events'){await route.fulfill({status:200,contentType:'text/event-stream',body:': fixture\n\n'});return}
@@ -46,7 +47,7 @@ try{
   else if(path==='/api/policy'||path.startsWith('/api/settings/'))body={}
   else if(path==='/api/model-library/runtime')body={status:'idle'}
   else if(path==='/api/activity/teams')body={teams:[],leadJobs:[],remoteWorkers:[],remoteConfigured:false}
-  else if(path==='/api/plugins/catalog')body={items:[{name:'demo.extension',displayName:'검색 가능한 플러그인',summary:'카탈로그 검색 및 설치 흐름',featured:true,featuredRank:1}],categories:[],nextCursor:null}
+  else if(path==='/api/plugins/catalog'){registryReads.plugins++;body={items:[{name:'demo.extension',displayName:'검색 가능한 플러그인',summary:'카탈로그 검색 및 설치 흐름',featured:true,featuredRank:1}],categories:[],nextCursor:null}}
   else if(path==='/api/plugins/host/plugins')body={plugins:hostPlugins}
   else if(path==='/api/plugins/host/action'&&method==='POST'){
    const {method:action,params}=req.postDataJSON()
@@ -64,7 +65,7 @@ try{
     body=server
    }else body=mcpServers
   }
-  else if(path==='/api/mcp/catalog')body=[catalogMcp]
+  else if(path==='/api/mcp/catalog'){registryReads.mcp++;body=[catalogMcp]}
   else if(path==='/api/mcp/discover')body=[{server:catalogMcp.name}]
   else if(path==='/api/extensions/apps')body=[{id:'unrelated-sdk-app',manifest:{name:'SDK 플러그인',version:'1.0.0',description:'SDK 확장'},enabled:true}]
   else if(path==='/api/skills')body=savedSkills
@@ -73,7 +74,7 @@ try{
    savedSkills=savedSkills.filter(skill=>skill.id!==id)
    body={removed:true,id}
   }
-  else if(path==='/api/skill-catalog')body={items:[catalogSkill]}
+  else if(path==='/api/skill-catalog'){registryReads.skills++;body={items:[catalogSkill]}}
   else if(path==='/api/skill-catalog/import'&&method==='POST'){
    const payload=req.postDataJSON()
    assert.equal(payload.id,catalogSkill.id)
@@ -183,8 +184,11 @@ try{
  assert.equal(await market.getByText('연결된 MCP 서버',{exact:true}).count(),0,'recommended filter must exclude unrelated MCP installations')
  await market.getByRole('button',{name:'전체',exact:true}).click()
  await market.getByText('연결된 MCP 서버',{exact:true}).waitFor()
+ const readsBeforeInstalled={...registryReads}
  await page.getByRole('button',{name:'MCP 서버',exact:true}).click()
  await market.getByRole('checkbox',{name:'설치된 항목만'}).waitFor()
+ assert.equal(registryReads.plugins,readsBeforeInstalled.plugins,'installed MCP must not call remote plugin catalog')
+ assert.equal(registryReads.mcp,readsBeforeInstalled.mcp,'installed MCP must not call remote MCP registry')
  assert.equal(await market.getByRole('checkbox',{name:'설치된 항목만'}).isChecked(),true)
  await market.getByText('연결된 MCP 서버',{exact:true}).waitFor()
  assert.equal(await market.getByText('SDK 플러그인',{exact:true}).count(),0,'the MCP servers view must not leak installed SDK apps')
@@ -195,14 +199,17 @@ try{
  await market.getByText('검색 가능한 플러그인',{exact:true}).waitFor()
  // Skills and the skill marketplace are distinct operations, not two
  // buttons rendering the same mixed skill list.
+ const skillReadsBefore=registryReads.skills
  await page.getByRole('button',{name:'스킬',exact:true}).click()
  const ownedSurface=page.locator('[data-skill-surface="installed"]')
  await ownedSurface.getByText('설치된 작업 스킬',{exact:true}).waitFor()
+ assert.equal(registryReads.skills,skillReadsBefore,'installed skill list must not fetch the marketplace')
  assert.equal(new URL(page.url()).hash,'#/connections?section=skills')
  assert.equal(await ownedSurface.getByText('새로운 마켓 스킬',{exact:true}).count(),0)
  await page.getByRole('button',{name:'스킬 마켓',exact:true}).click()
  const catalogSurface=page.locator('[data-skill-surface="catalog"]')
  await catalogSurface.getByText('새로운 마켓 스킬',{exact:true}).waitFor()
+ assert.ok(registryReads.skills>skillReadsBefore,'marketplace must fetch when opened')
  assert.equal(new URL(page.url()).hash,'#/connections?section=skill-market')
  assert.equal(await catalogSurface.getByText('설치된 작업 스킬',{exact:true}).count(),0)
  await catalogSurface.getByRole('button',{name:'추가',exact:true}).click()
