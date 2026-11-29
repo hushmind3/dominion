@@ -139,7 +139,10 @@ try{
  await screenshot('04-sdk-mobile')
  // Modal and document language checks run on the real production UI.
  await page.setViewportSize({width:1440,height:1000})
- await navigate('settings')
+ // A hash-only page.goto can move browser focus back to <body> after React's
+ // layout effects. Test the actual user action that opens the settings modal.
+ await navigate('chat')
+ await page.locator('.conversation-settings').click()
  const settingsDialog=page.getByRole('dialog',{name:'설정',exact:true})
  await settingsDialog.waitFor()
  try {
