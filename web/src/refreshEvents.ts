@@ -36,7 +36,13 @@ export function classifyRefreshEvent(event:BusChange):RefreshScope {
    case 'provider':add('/api/providers');break
    case 'job':add('/api/jobs');if(id)add('/api/jobs/'+encoded(id));break
    case 'execution':add('/api/executions');break
-   case 'execution_operation':case 'task_team_work':add('/api/executions');break
+   case 'execution_operation':{
+    add('/api/executions')
+    const run=field(row,'runId')||field(row,'executionId')
+    if(run)add('/api/executions/'+encoded(run)+'/operations')
+    break
+   }
+   case 'task_team_work':add('/api/executions');break
    case 'managed_team':case 'managed_team_task':case 'remote_task':case 'remote_worker':
     add('/api/activity/teams');break
    case 'approval':add('/api/approvals');break
@@ -60,6 +66,8 @@ export function classifyRefreshEvent(event:BusChange):RefreshScope {
    if(event.runId)add('/api/jobs/'+encoded(event.runId))
   }else if(event.runKind==='execution'||event.runKind==='task_team_work'){
    add('/api/executions')
+   if(event.runKind==='execution'&&event.runId)
+    add('/api/executions/'+encoded(event.runId)+'/operations')
   }else if(['managed_team','managed_team_task','remote_task'].includes(event.runKind||'')){
    add('/api/activity/teams')
   }else if(event.runKind==='room_work_assignment'){
