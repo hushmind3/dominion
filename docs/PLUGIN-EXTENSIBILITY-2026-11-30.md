@@ -1,41 +1,33 @@
-# DOMINION branch3 — replaceable plugin & SDK app architecture
+# branch3 — 독립형 확장·플러그인·모델 실행 UI 아키텍처
 
-**2026-11-30**, `branch3`. This document describes **implemented integration seams**. It does not claim that branch4's package runner or every Claude-specific plugin format already runs in branch3.
+2026-11-30. 구현 기준: `branch3`. 이 문서는 브랜치 4 코드를 병합한 게 아니라, 검토 후 선택적으로 branch3에 이식·연결한 기능과 역할을 기록한다.
 
-## Frontend composition
+## 공통 계약 / 화면 어댑터
+- `web/src/pages/extensions/catalog/types.ts`: 카드의 통합 표시 계약. `sourceAdapters.ts`: OpenClaw 플러그인, MCP, SDK 앱, 채널, 패키지 및 네이티브 기능을 서로 독립적으로 정규화.
+- `catalog/installAdapters.ts`: MCP 등록 + 실제 도구 검색, OpenClaw 설치 영수증, 네이티브 서비스 동선을 연결. 패키지 고유 설치 UI는 아래 독립 스토어에서 담당한다.
+- `catalog/PluginSurfaces.tsx`: 연결 종류별 설정 UI 레지스트리. `PluginCatalog.tsx`: 선택/필터/다이얼로그 컨트롤러. 카드·상세·관리·진행 UI는 독립 파일.
+- `sdk-apps/`: 인증키, 실행 기록/승인, 제한형 테스트 호출, 실행파일 프로세스, 검토를 거친 작업요청이 별개 모듈. 외부 SDK 앱의 `schemaVersion` 계약과 패키지 `sdkVersion` 계약은 별개다.
 
-- `web/src/pages/extensions/PluginCatalog.tsx` is the small controller: selection, filters, refresh and operation dispatch.
-- `catalog/types.ts` owns the catalog card model used across the UI. The source-specific HTTP responses are not passed directly to presentation components.
-- `catalog/sourceAdapters.ts` normalizes installed OpenClaw plugins, MCP connections, SDK apps, channels and native capabilities into one card model. To add a family, add its typed source fetch to `usePluginDirectory.ts` and its projector to `catalogSourceAdapters`.
-- `catalog/installAdapters.ts` selects the real installation/connection operation **by family**. It retains the actual `/api/mcp` write, post-registration tool discovery and OpenClaw install receipt. A new package type gets its own adapter and operation contract; no conditional is added to the catalog screen.
-- `catalog/PluginSurfaces.tsx` registers individual detail/settings renderers for host, native accounts, MCP, SDK apps and native services. This preserves the existing settings flows; new types add an adapter.
-- `catalog/PluginDetails.tsx`, `PluginCards.tsx`, `InstallProgress.tsx`, `PluginAdministration.tsx` own independent presentations; same global design tokens/Tailwind 4.
-- `SdkExtensionsPanel.tsx` composes five separately mounted SDK app controls, each in `sdk-apps/`: scoped credentials, real SDK run history and approvals, external connection test, package/process management and owner-reviewed task requests. `sdk-apps/contracts.ts` defines the shared registration/grant types. Native SDK refusal uses the exact run-scoped denial endpoint.
+## branch4에서 옮긴 실체 있는 패키지 확장 런타임
+- `crates/dominion-extensions/src/package_protocol.rs`: `dominion.extension.v1` 버전드 매니페스트 및 도구/아티팩트 검증.
+- `package_manager.rs`와 `github_catalog.rs`: 공개 패키지 검색, HTTPS 검증, SHA-256 아티팩트 일치 확인, 파일 기반 설치 및 실행 형식.
+- `src/extension_manager.rs`: 패키지별 수정·실행 락, 설치·활성화·버전 관리, 실제 도구 수행.
+- `src/api/extension_packages.rs` + `src/api/routes/integrations/extension_packages.rs`: 레지스트리·카탈로그·설치·로컬 가져오기·상태·활성화·버전 API. 기존 통합 라우트 컴포저에 새 어댑터로 연결함.
+- `src/integrations/registry.rs`: 패키지 도구를 기존 외부 도구 인터페이스에 연결. 매니페스트의 도구 이름/JSON 스키마/리비전을 고정하고 실행 전 승인을 요구하며, 전역 확장 정책으로 차단 가능.
+- `web/src/pages/extensions/packages/`: 타입 계약, 비동기 라이프사이클 훅, 레지스트리 관리 다이얼로그, 리비전별 설치/승인 다이얼로그. `ExtensionPackagesPanel.tsx`은 이들을 조합한다. Connected Services의 확장 패키지 탭과 통합 카탈로그의 설치 패키지 카드에서 진입 가능.
 
-## Backend composition
+실행 안전 경계는 매니페스트 리비전·도구 승인·아티팩트 해시 검사·호스트 실행 규칙이다. **제3자 코드에 대해 OS 수준 샌드박스, 서명된 배포자 신원 검증 또는 임의 Claude 전용 플러그인 형식 자동 변환까지 구현했다고 주장하지 않는다.** 패키지 프로토콜을 준수하는 확장만 해당 경로를 사용한다.
 
-`src/api/routes/integrations.rs` declares independent `IntegrationAdapter` router functions (no second web server):
+## 역할별 분할 (기존 기능 유지)
+- Rust 제공자 API: `src/api/providers/{local_identity,catalog,cli_accounts,provider_management}.rs`.
+- 모델 HTTP: `src/conversation/chat/provider/{routing,context_budget,openai_http,wire_formats,codex_http,anthropic_http}.rs`.
+- 로컬 모델: `src/features/providers/models/{inventory,runtime_setup,local_files,runtime_lifecycle,hf_catalog,downloads}.rs`.
+- 장기 기억: `src/features/cognition/memory/{scope,normalization,retrieval,maintenance,repair,context,grounding,write}.rs`.
+- 저장소: `src/storage/sqlite/{schema,indexed_views,records,transactions,messages,leases,events,usage,secrets}.rs`.
+- 웹 대화: `web/src/pages/chat/{contracts,useChatPageController,ChatPageView}`; 그룹 대화: `web/src/pages/rooms/`; 로컬 모델 탐색: `web/src/components/model-explorer/`.
+- API 라우트 구성: SDK, 기본 서비스, OpenClaw, 관리형 플러그인, 통신 연결, 확장 패키지 6개 모듈.
 
-| Adapter | Route module | Existing runtime implementation |
-|---|---|---|
-| SDK applications | `integrations/sdk_apps.rs` | registration, scoped grant/requests and managed native process |
-| OpenClaw | `integrations/openclaw.rs` | official plugin host and catalog |
-| Managed plugins | `integrations/managed_plugins.rs` | install, bridge, tools, update, rollback |
-| Built-in services | `integrations/services.rs` | tools, browser, native service metadata |
-| Communications | `integrations/communications.rs` | MCP discovery, channels and webhooks |
+각 서비스의 권한 및 검증은 Rust 실행 경계에 보존하고, 화면은 제어·표시·설치를 별도 경로로 관리한다. React 모듈 분리는 로딩/인증/도구 승인을 생략하는 지름길이 아니다.
 
-These are **router adapters** to existing independently owned product handlers. A new package transport introduces its own Rust manager, route module, package validation and tool execution gate; it must not assume that routing alone makes native execution secure.
-
-## branch4 package import guide
-
-The branch4 `dominion.extension.v1` package manifest (fields `sdkVersion`, `runtime`, `artifact`, `tools`) is **not** the branch3 external SDK app registration manifest (`schemaVersion`). Treat it as a distinct extension family, not as an SDK app or MCP record. The target wiring is:
-
-1. Bring over and adapt the versioned package manifest/runner and its OS/digest policy, preserving exact artifact identities, approval and tool visibility checks.
-2. Register its Rust API router as another `IntegrationAdapter`; expose actual installed-package cards through a `catalogSourceAdapters` contributor.
-3. Provide a distinct `pluginInstallAdapters` operation for the new package and a `PluginSurfaceAdapter` for configuration, enable/disable and observed receipts.
-4. Connect qualified tool names to the **existing** model/tool authority boundary, not another model iteration loop; test cancellation, permissions, stale revision rejection and receipts.
-5. Preserve route-contract scans, Rust product tests and Chromium UI regression. Do not claim live Claude/OpenClaw SDK authentication based on fixture-only tests.
-
-## Scope
-
-This change is a structural extension seam plus real existing behavior preservation. **No arbitrary branch4 plugin is installed or executed by this refactor.** Dynamic library hot-loading, signed third-party manifests, native OS isolation and branch4 package protocol support require explicit implementations before labeling them available.
+## 회귀 검증
+`web/tests/api-route-contract.test.mjs`, `web/tests/plugin-source-adapters.test.mjs`, `web/tests/runtime-ux-contract.test.mjs`, `scripts/check-runtime-architecture.mjs`, GitHub Actions의 TypeScript/Vite, SDK, Rust, Chromium 런타임 검사로 확인한다. 정적 소스 검사나 에뮬레이터 테스트 결과를 실제 외부 계정/회선과의 E2E로 혼동하지 않는다.
