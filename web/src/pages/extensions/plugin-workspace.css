@@ -1,3 +1,5 @@
+@import "../../vendor/openclaw/plugins.css" layer(openclaw);
+@import "../../vendor/openclaw/install-action.css" layer(openclaw);
 /* Integration boundary for the upstream OpenClaw CSS; local values share DOMINION theme. */
 @layer components {
 /* Original OpenClaw plugin CSS uses theme tokens; bind them to Dominion's theme. */

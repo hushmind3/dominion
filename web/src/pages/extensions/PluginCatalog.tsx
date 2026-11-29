@@ -18,8 +18,6 @@ import {usePluginDirectory,type Category,type Plugin} from './catalog/usePluginD
 import {loadArtwork} from './catalog/artwork'
 import {usePluginInstall,type Installation} from './catalog/usePluginInstall'
 import {registryCategoryIcon} from '../../vendor/openclaw/RegistryCategoryIcon'
-import '../../vendor/openclaw/plugins.css'
-import '../../vendor/openclaw/install-action.css'
 import './plugin-workspace.css'
 
 type Detail={readme?:string|null;version?:{pluginManifestSummary?:{bundledSkills?:Surface[];channels?:Surface[];mcpServers?:Surface[];contracts?:Record<string,Surface[]>}}}
