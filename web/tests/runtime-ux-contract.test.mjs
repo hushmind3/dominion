@@ -584,3 +584,14 @@ test('installed view-all opens working filter and curated ranking hides unranked
  assert.match(directory,/const listedLocal=filter==='featured'\|\|filter==='popular'\?\[\]:localItems/)
  assert.match(directory,/\.\.\.remoteItems,\.\.\.listedLocal/)
 })
+
+test('Native SDK controls are reachable from Tasks and refusal stays run-scoped',()=>{
+ const tasks=source('src/pages/Tasks.tsx')
+ const native=source('src/components/NativeAgentPanel.tsx')
+ const sdkRoutes=source('../src/api/routes/work.rs')
+ assert.match(tasks,/import \{NativeAgentPanel\} from '\.\.\/components\/NativeAgentPanel'/)
+ assert.match(tasks,/<NativeAgentPanel providers=\{providers\.value\}\/>/)
+ assert.match(native,/\(kind==='approve'\|\|kind==='deny'\)\?\{callId:call!\.id\}:\{\}/)
+ assert.doesNotMatch(native,/resolveApproval\(call!\.id,false\)/)
+ assert.match(sdkRoutes,/"\/api\/sdk\/runs\/:id\/deny", post\(sdk_runs::deny\)/)
+})

@@ -37,7 +37,7 @@ function fixture() {
   agents:[{id:'test-persona',name:'Test Persona',description:'Mock persona',systemPrompt:'Be clear.',providerId:'mock-local',model:'qwen-test',enabled:true}],
   sessions:[{id:'recent-chat',title:'Recent Test Chat',providerId:'mock-local',model:'qwen-test',createdAt:'2026-11-23T00:00:00Z'}],
   memories:[{id:'memory-one',text:'Remember test choice',scope:'shared',status:'active',source:'user',retrievalEligible:true,createdAt:'2026-11-23T00:00:00Z'}],
-  chatRequests:[],mcpWrites:[],providerWrites:[],memoryWrites:[],jobs:[],plugins:[],pluginWrites:[],marketWrites:[],marketVersion:1,legacyMcp:true,extensionConfig:{servers:[]},extensionTools:false,
+  chatRequests:[],mcpWrites:[],providerWrites:[],memoryWrites:[],jobs:[],sdkRuns:[],sdkWrites:[],plugins:[],pluginWrites:[],marketWrites:[],marketVersion:1,legacyMcp:true,extensionConfig:{servers:[]},extensionTools:false,
  }
  const marketId='01234567-89ab-4def-8123-456789abcdef'
  const manifest=()=>({name:'Independent fixture',description:'Generic SDK extension',version:String(db.marketVersion),image:'ghcr.io/example/fixture@sha256:'+String(db.marketVersion).repeat(64),network:true,port:8080})
@@ -58,6 +58,22 @@ function fixture() {
     if(apiKey)db.mcpSecrets[saved.id]=apiKey
    if(i>=0)db.mcp[i]=saved;else db.mcp.push(saved)
    return ok(route,saved)
+  }
+  if(p==='/api/sdk/runs'&&method==='POST'){
+   db.sdkWrites.push({method,path:p,body})
+   const run={id:'mock-native-'+(db.sdkRuns.length+1),instruction:body.instruction,status:'awaiting_approval',checkpoint:{rounds:1,toolCalls:0,pendingCall:{id:'sdk-call-'+(db.sdkRuns.length+1),name:'workspace_write',arguments:{path:'fixture-output.txt'}}}}
+   db.sdkRuns.push(run)
+   return ok(route,run,202)
+  }
+  const sdkAction=p.match(/^\/api\/sdk\/runs\/(mock-native-\d+)\/(approve|deny|cancel|resume|steer)$/)
+  if(sdkAction&&method==='POST'){
+   db.sdkWrites.push({method,path:p,body})
+   const run=db.sdkRuns.find(x=>x.id===sdkAction[1])
+   if(!run)return ok(route,{error:'Unknown SDK run'},404)
+   if((sdkAction[2]==='approve'||sdkAction[2]==='deny')&&body.callId!==run.checkpoint?.pendingCall?.id)return ok(route,{error:'Wrong call ID'},409)
+   if(sdkAction[2]==='approve'||sdkAction[2]==='deny')Object.assign(run,{status:sdkAction[2]==='deny'?'denied':'running',checkpoint:{...run.checkpoint,pendingCall:null}})
+   if(sdkAction[2]==='cancel')run.status='cancelled'
+   return ok(route,run)
   }
   if(p==='/api/jobs'&&method==='POST'){
    db.jobs.push(body)
@@ -144,6 +160,8 @@ function fixture() {
   if(p==='/api/model-library/runtime')return ok(route,{status:'idle'})
   if(p==='/api/extensions/runtime')return ok(route,{enabled:{},configured:{}})
   if(p==='/api/policy')return ok(route,{id:'default',autoApprove:[],autoApproveAll:false,autoApproveMcp:false})
+  if(p==='/api/sdk/runs')return ok(route,db.sdkRuns)
+  if(/^\/api\/sdk\/runs\/mock-native-\d+$/.test(p))return ok(route,db.sdkRuns.find(row=>row.id===p.split('/').at(-1))||{error:'Unknown SDK run'})
   if(p==='/api/jobs')return ok(route,db.jobs)
   if(/^\/api\/(sessions|agents|rooms|mcp|skills|jobs|channels|approvals|memories|executions|activities)(\/|$)/.test(p))return ok(route,[])
   return ok(route,{})

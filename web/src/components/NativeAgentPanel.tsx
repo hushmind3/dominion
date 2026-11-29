@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {Check, Play, RefreshCw, ShieldAlert, Square, Sparkles} from 'lucide-react'
-import {get, post, resolveApproval, type Provider} from '../api'
+import {get, post, type Provider} from '../api'
 import {useLocale} from '../i18n'
 import {ExecutionInsights} from './ExecutionInsights'
 import {RunEventTimeline} from './RunEventTimeline'
@@ -131,12 +131,9 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
   try{
    const call=current.checkpoint?.pendingCall
    if((kind==='approve'||kind==='deny')&&!call?.id)throw Error(en?'Missing approval details':'승인할 도구 정보를 찾지 못했습니다.')
-   if(kind==='deny'){
-    await resolveApproval(call!.id,false)
-   }else{
-    await post(`/api/sdk/runs/${encodeURIComponent(current.id)}/${kind}`,
-     kind==='approve'?{callId:call!.id}:{})
-   }
+   // Approval and refusal bind the exact live call to this native run.
+   await post(`/api/sdk/runs/${encodeURIComponent(current.id)}/${kind}`,
+    (kind==='approve'||kind==='deny')?{callId:call!.id}:{})
    const refreshed=await get<SdkRun>(`/api/sdk/runs/${encodeURIComponent(current.id)}`)
    if(selection===selectionGeneration.current&&selectedRunId.current===current.id)showRun(refreshed)
    void refreshHistory().catch(()=>{})
