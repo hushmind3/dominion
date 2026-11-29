@@ -291,7 +291,7 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   await sdkHistory.getByText('browser-sdk.md 파일을 만들어줘',{exact:true}).waitFor({state:'visible'})
   await sdkHistory.getByRole('button',{name:'작업 상세·제어',exact:true}).first().click()
   await page.locator('#tasks-new-task').waitFor({state:'visible'})
-  await page.getByText('검증된 작업 결과',{exact:true}).last().waitFor({state:'visible'})
+  await page.locator('#tasks-new-task').getByText(/검증된 작업 결과/).last().waitFor({state:'visible'})
   // Existing Extensions screen now owns the external application lifecycle.
   // Categories, package contents and cursor pages come from the registry contract.
   // Registration still passes through the real Rust persistence and disabled default.
