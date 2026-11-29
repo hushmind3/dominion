@@ -170,7 +170,7 @@ fn replay_is_safe(tool: &str) -> bool {
 /// expose a resource that an observation can resolve.
 fn gated(tool: &str, arguments: &Value) -> bool {
     is_effectful(tool, arguments)
-        && (tool == "github_api"
+        && (matches!(tool,"github_api"|"github_file_commit")
             || tool.starts_with("mcp__")
             || tool.starts_with(dominion_agent_sdk::plugin_protocol::PREFIX)
             || tool.contains("http_request"))
@@ -649,6 +649,21 @@ mod tests {
             "independent remote resources must remain available");
     }
 
+    #[test]
+    fn github_file_commit_is_gated_until_ambiguous_remote_write_is_inspected(){
+        let first=json!({"owner":"o","repo":"r","branch":"branch2",
+            "path":"src/lib.rs","content":"first","message":"commit one"});
+        let second=json!({"owner":"o","repo":"r","branch":"branch2",
+            "path":"src/lib.rs","content":"second","message":"commit two"});
+        let effect_a=prepare("chat","github_file_commit",&first,&[]);
+        let effect_b=prepare("chat","github_file_commit",&second,&[]);
+        assert_eq!(effect_a["gated"],true);
+        assert_eq!(effect_b["gated"],true);
+        let unknown=op("pending","github_file_commit",first,
+            "effect_unknown",&effect_a);
+        assert!(unresolved(&effect_b,&[unknown]).is_some(),
+            "a different file body cannot bypass an unresolved GitHub commit");
+    }
     #[test]
     fn unknown_mcp_effect_cannot_be_evaded_with_a_new_argument_value(){
         let original=json!({"id":"row-7","value":"before"});
