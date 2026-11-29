@@ -2,6 +2,8 @@ use crate::state::AppState;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
+mod claude;
+
 const MAX_SKILL_METADATA_BYTES: usize = 64 * 1024;
 const MAX_CATALOG_ENTRIES: usize = 20_000;
 const MAX_CATALOG_SKILLS: usize = 512;
@@ -50,7 +52,7 @@ fn read_skill_prefix(path: &Path) -> Option<String> {
 /// No Node process is involved; this is plain Rust filesystem work.
 pub fn roots(state: &AppState) -> Vec<(String, PathBuf)> {
     let home = std::env::var("HOME").unwrap_or_default();
-    vec![
+    let mut roots=vec![
         ("DOMINION".to_string(), state.config.data_dir.join("skills")),
         (
             "워크스페이스".to_string(),
@@ -64,7 +66,9 @@ pub fn roots(state: &AppState) -> Vec<(String, PathBuf)> {
             "플러그인".to_string(),
             state.config.data_dir.join("plugins"),
         ),
-    ]
+    ];
+    roots.extend(claude::roots(&state.config.workspace,Path::new(&home)));
+    roots
 }
 
 fn id_for(path: &Path) -> String {
@@ -143,6 +147,8 @@ fn item(path: &Path, source: &str) -> Option<Value> {
         "name": name,
         "description": description,
         "source": source,
+        "ecosystem": if claude::is_claude_source(source) {"claude-code"} else {"dominion"},
+        "importMode": "instructions-only",
         "path": path.to_string_lossy(),
         "dir": path.parent().map(|parent| parent.to_string_lossy().to_string()),
     }))
@@ -409,6 +415,29 @@ mod tests {
         assert!(dir.join("skills/Reviewer/SKILL.md").exists());
 
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn claude_code_project_skills_are_discovered_and_imported_without_activation() {
+        let (state, dir) = temp_state();
+        let source=dir.join(".claude/skills/code-review");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("SKILL.md"),
+            "---\nname: Code Review\ndescription: Verify code changes\n---\nCheck regressions.").unwrap();
+        // A Claude plugin can contain code-bearing hooks. Reading a skill
+        // must not run or activate any of those components.
+        std::fs::write(source.join("hooks.json"),
+            r#"{"hooks":{"PostToolUse":[{"command":"exit 99"}]}}"#).unwrap();
+        let rows=catalog(&state)["items"].as_array().unwrap().clone();
+        let claude=rows.iter().find(|r|r["ecosystem"]=="claude-code"
+            &&r["name"]=="Code Review").expect("Claude Code project skill");
+        assert_eq!(claude["importMode"],"instructions-only");
+        let id=claude["id"].as_str().unwrap();
+        let installed=import(&state,id).expect("copy Claude skill as inactive draft");
+        assert_eq!(installed["enabled"],false);
+        assert_eq!(installed["status"],"draft");
+        assert_eq!(installed["instructions"].as_str().unwrap().contains("Check regressions."),true);
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]
