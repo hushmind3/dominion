@@ -78,11 +78,11 @@ export function SlashMenu({items,active,onChoose}:{items:SlashChoice[];active:nu
   className="absolute bottom-full left-0 right-0 z-30 mb-3 max-h-[min(400px,60dvh)] overflow-y-auto overscroll-contain rounded-2xl border border-divider bg-white p-2 shadow-menu">
   <div className="flex items-center gap-2 border-b border-divider-soft px-3 pb-2 pt-1 text-xs text-muted">
    <Command size={15}/> {t('slash.search')}
-   <span className="ml-auto text-[10px] text-muted">{t('slash.hint')}</span>
+   <span className="ml-auto text-ui-micro text-muted">{t('slash.hint')}</span>
   </div>
   {items.length===0&&<p className="px-3 py-6 text-center text-xs text-muted">{t('slash.empty')}</p>}
   {groups.map(group=><div key={group}>
-   <p className="px-3 pb-1 pt-3 text-[10px] font-bold tracking-[.12em] text-muted">{group}</p>
+   <p className="px-3 pb-1 pt-3 text-ui-micro font-bold tracking-[.12em] text-muted">{group}</p>
    {localized.map((item,index)=>{
     if(item.group!==group)return null
     const Icon=icons[item.key]|| (item.key.startsWith('model:')?BrainCircuit:Bot)
@@ -92,9 +92,9 @@ export function SlashMenu({items,active,onChoose}:{items:SlashChoice[];active:nu
       <span className={'grid size-8 shrink-0 place-items-center rounded-lg '+(active===index?'bg-brand-wash':'bg-surface-warm')}><Icon size={16}/></span>
       <span className="min-w-0 flex-1"><strong className="block truncate text-sm font-semibold">
        {item.key.startsWith('model:')||item.key.startsWith('agent:')?item.name:item.command}
-      </strong><small className="block truncate text-[11px] font-normal text-muted">{item.key.includes(':')?item.description:item.name+' · '+item.description}</small></span>
+      </strong><small className="block truncate text-ui-tiny font-normal text-muted">{item.key.includes(':')?item.description:item.name+' · '+item.description}</small></span>
       {item.submenu?<ChevronRight size={14} className="shrink-0 text-muted"/>:
-       item.requiresArg?<span className="shrink-0 text-[10px] text-muted">{item.hint}…</span>:null}
+       item.requiresArg?<span className="shrink-0 text-ui-micro text-muted">{item.hint}…</span>:null}
     </Button>
    })}
   </div>)}
