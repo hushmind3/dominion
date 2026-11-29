@@ -83,10 +83,10 @@ export function MemoryPage(){
   <Headline eyebrow={t('ui.eyebrow.memory')} title={tab==='memories'?t('memory.title'):'지침 관리'}
    description={tab==='harness'?'실제 모델 실행 단계에서 사용하는 지침 템플릿을 확인하고 수정합니다.':tab==='systemPrompt'?'공통 지침과 에이전트 페르소나, 실제 시스템 프롬프트를 미리 보고 수정합니다.':t('memory.description')}/>
 
-  <div role="tablist" aria-label="기억·하네스 지침" className="mb-5 flex flex-wrap gap-2 border-b border-[#E7E0D5] pb-3">
+  <div role="tablist" aria-label="기억·하네스 지침" className="mb-5 flex flex-wrap gap-2 border-b border-divider pb-3">
    {([['memories','기억'],['systemPrompt','프롬프트'],['harness','실행 지침']] as const).map(([key,label])=>
     <button key={key} type="button" role="tab" aria-selected={tab===key} onClick={()=>chooseTab(key)}
-     className={'rounded-lg px-4 py-2 text-[13px] font-semibold '+(tab===key?'bg-[#3A342D] text-white':'bg-[#F4F1EB] text-[#776E64]')}>{label}</button>)}
+     className={'rounded-lg px-4 py-2 text-[13px] font-semibold '+(tab===key?'bg-ink-strong text-white':'bg-[#F4F1EB] text-[#776E64]')}>{label}</button>)}
   </div>
   {tab==='harness'?<HarnessPromptsPanel/>:tab==='systemPrompt'?<SystemPromptPanel/>:<>
   <Notice message={error||memories.error||agents.error}/>
@@ -96,7 +96,7 @@ export function MemoryPage(){
     <Subheading title={t('memory.new')} extra={<Action disabled={busy||!text.trim()} onClick={save}><Plus size={16}/> {t('memory.save')}</Action>}/>
     <FormField label={t('memory.content')}><TextArea rows={6} value={text} onChange={e=>setText(e.target.value)}/></FormField>
     <FormField label={t('memory.scope')}><SelectInput value={scope} onChange={e=>setScope(e.target.value)}><option value="shared">{t('memory.scope.shared')}</option>{agents.value.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</SelectInput></FormField>
-    <p className="mt-4 text-sm text-[#7C7469]">{t('memory.note')}</p>
+    <p className="mt-4 text-sm text-muted">{t('memory.note')}</p>
    </Panel>
    <div>
     <Subheading title={memories.loading?t('memory.loading'):memories.error?t('memory.unavailable'):t('memory.count',{count:filtered.length})}/>
@@ -106,21 +106,21 @@ export function MemoryPage(){
      <SelectInput aria-label={t('memory.scopeAria')} value={owner} onChange={e=>setOwner(e.target.value)}><option value="all">{t('memory.owner.all')}</option><option value="shared">{t('memory.owner.shared')}</option><option value="session">{t('memory.owner.session')}</option>{owners.map(id=><option key={id} value={id}>{agentNames.get(id)??id}</option>)}</SelectInput>
     </div>
     <div className="flex flex-col gap-3">{filtered.slice(0,visibleLimit).map(m=><Panel key={m.id} className="min-w-0 p-4">
-     <div className="mb-2 flex flex-wrap items-center gap-2"><BookOpenText size={18}/><strong>{ownerName(m)}</strong><span className="text-xs text-[#7C7469]">{t(statusLabels[statusOf(m)] ?? 'memory.status.excluded')}</span><Button size="icon" variant="ghost" className="ml-auto" disabled={busy} onClick={()=>void drop(m.id)} aria-label={t('memory.delete')}><Trash2 size={16}/></Button></div>
+     <div className="mb-2 flex flex-wrap items-center gap-2"><BookOpenText size={18}/><strong>{ownerName(m)}</strong><span className="text-xs text-muted">{t(statusLabels[statusOf(m)] ?? 'memory.status.excluded')}</span><Button size="icon" variant="ghost" className="ml-auto" disabled={busy} onClick={()=>void drop(m.id)} aria-label={t('memory.delete')}><Trash2 size={16}/></Button></div>
      <p className="whitespace-pre-wrap">{m.text}</p>
-     <div className="mt-2 flex flex-wrap gap-x-3 text-xs text-[#7C7469]"><span>{t('memory.source')} {sourceLabels[m.source??'user']?t(sourceLabels[m.source??'user'] as LocaleKey):m.source}</span><span>{t('memory.importance')} {typeof m.importance==='number'?m.importance.toFixed(2):t('memory.time.none')}</span><span>{t('memory.lastUsed')} {displayTime(m.lastUsedAt)}</span></div>
+     <div className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted"><span>{t('memory.source')} {sourceLabels[m.source??'user']?t(sourceLabels[m.source??'user'] as LocaleKey):m.source}</span><span>{t('memory.importance')} {typeof m.importance==='number'?m.importance.toFixed(2):t('memory.time.none')}</span><span>{t('memory.lastUsed')} {displayTime(m.lastUsedAt)}</span></div>
      <details className="mt-2 text-xs text-[#5C544A]"><summary className="cursor-pointer">{t('memory.evidence')}</summary><div className="mt-2 grid gap-1 break-all"><span>{t('memory.created')} {displayTime(m.createdAt)}</span>{m.validFrom&&<span>{t('memory.validFrom')} {displayTime(m.validFrom)}</span>}{m.validUntil&&<span>{t('memory.validUntil')} {displayTime(m.validUntil)}</span>}{m.supersededAt&&<span>{t('memory.supersededAt')} {displayTime(m.supersededAt)}</span>}{m.supersededBy&&<span>{t('memory.supersededBy')} <code>{m.supersededBy}</code></span>}{m.changeKind&&<span>{t('memory.changeKind')} {m.changeKind}</span>}<span>{t('memory.verification')} {m.verification==='source_quote'?t('memory.verification.sourceQuote'):m.verification||t('memory.time.none')}</span>{m.partitionKey&&<span>{t('memory.workspace')} {m.partitionKey}</span>}{m.sessionId&&<span>{t('memory.sessionId')} {m.sessionId}</span>}{m.sourceMessageIds?.length?<span>{t('memory.sourceMessages')} {m.sourceMessageIds.map(id=><a key={id} className="underline" href={`/api/memory/source/${encodeURIComponent(id)}`} target="_blank" rel="noreferrer">{id} </a>)}</span>:null}{m.evidenceQuote&&<blockquote>{m.evidenceQuote}</blockquote>}{m.changeSourceMessageIds&&m.changeSourceMessageIds.length>0&&<><span>{t('memory.changeSource')}</span><SourceEvidence ids={m.changeSourceMessageIds}/></>}{m.changeEvidenceQuote&&<blockquote>{m.changeEvidenceQuote}</blockquote>}{m.archiveReason||m.forgetReason?<span>{t('memory.archiveReason')} {m.archiveReason??m.forgetReason}</span>:null}{m.expiresAt&&<span>{t('memory.expires')} {displayTime(m.expiresAt)}</span>}</div></details>
      <MemoryTransitionHistory id={m.id}/>
     </Panel>)}</div>
     {filtered.length>visibleLimit&&<Button variant="secondary" className="w-full" onClick={()=>setVisibleLimit(value=>value+40)}>{t('memory.showMore',{count:filtered.length-visibleLimit})}</Button>}
-    {!filtered.length&&<Panel className="p-6 text-center text-sm text-[#7C7469]">{memories.loading?t('memory.loading'):memories.error?t('memory.unavailable'):t('memory.empty')}</Panel>}
+    {!filtered.length&&<Panel className="p-6 text-center text-sm text-muted">{memories.loading?t('memory.loading'):memories.error?t('memory.unavailable'):t('memory.empty')}</Panel>}
    </div>
   </div>
-  <details className="mt-6 rounded-xl border border-[#E7E0D5] bg-[#FFFDF9] p-4" onToggle={event=>setShowRecords(event.currentTarget.open)}>
+  <details className="mt-6 rounded-xl border border-divider bg-surface p-4" onToggle={event=>setShowRecords(event.currentTarget.open)}>
    <summary className="cursor-pointer font-semibold">{t('memory.records')}</summary>
    {showRecords&&<LearningRecords/>}
   </details>
-  <details className="mt-3 rounded-xl border border-[#E7E0D5] bg-[#FFFDF9] p-4">
+  <details className="mt-3 rounded-xl border border-divider bg-surface p-4">
    <summary className="cursor-pointer font-semibold">{t('memory.growth')}</summary>
    <GrowthDashboard/>
   </details>
