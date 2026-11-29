@@ -258,3 +258,4 @@ jobs:
           node web/tests/sse-gap.smoke.mjs
           node web/tests/responsive-shell.smoke.mjs
           node web/tests/extension-store.smoke.mjs
+          node web/tests/memory-editor.smoke.mjs
