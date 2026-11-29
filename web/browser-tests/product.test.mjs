@@ -25,7 +25,7 @@ async function until(fn,ms=15000){
  throw Error('Condition timed out: '+(error?.message||'not ready'))
 }
 
-test('desktop app: actual model selection, persistent chat, settings and room navigation',{timeout:120000},async()=>{
+test('desktop app: actual model selection, persistent chat, settings and room navigation',{timeout:240000},async()=>{
  const directory=await mkdtemp(join(tmpdir(),'dominion-browser-'))
  const calls=[]
  const provider=createServer(async(req,res)=>{
@@ -193,12 +193,30 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   await page.getByRole('button',{name:'수정 저장',exact:true}).click()
   await page.getByText('Browser corrected memory',{exact:true}).waitFor({state:'visible'})
   await until(async()=> (await api('/api/memories')).find(row=>row.text==='Browser corrected memory'&&row.id!==original.id&&row.retrievalEligible))
+  // Agent creation must persist via the real editor/API, not merely show a success toast.
+  await page.evaluate(()=>{location.hash='#/agents'})
+  await page.getByRole('button',{name:'에이전트 만들기',exact:true}).click()
+  const agentEditor=page.getByRole('dialog').last()
+  await agentEditor.getByLabel('에이전트 이름',{exact:true}).fill('Browser UI-created agent')
+  await agentEditor.getByRole('button',{name:'저장',exact:true}).click()
+  const uiAgent=await until(async()=> (await api('/api/agents')).find(row=>row.name==='Browser UI-created agent'))
+  assert.ok(uiAgent.id)
   // Room policy is stored by the room rather than private chat preferences.
   const agent=await api('/api/agents',{name:'Browser agent',providerId:p.id,model:'fixture-alt',systemPrompt:'Answer briefly.'})
   const room=await api('/api/rooms',{name:'Browser room',agentIds:[agent.id],models:[{providerId:p.id,model:'fixture-alt'}],toolsEnabled:false,autoLearning:false})
   await page.evaluate(()=>{location.hash='#/rooms'})
   await page.locator('.page-rooms .room-list-item').filter({hasText:'Browser room'}).click()
   await page.locator('.page-rooms .room-main').waitFor({state:'visible'})
+  // The room configuration component must discover providers after async loading.
+  await page.locator('.page-rooms .room-main').getByRole('button',{name:'대화방 설정',exact:true}).click()
+  const roomEditor=page.getByRole('dialog',{name:'대화방 설정'})
+  await roomEditor.getByText('세부 설정',{exact:true}).click()
+  const roomProvider=roomEditor.getByRole('combobox',{name:'방 모델 직접 선택'})
+  await until(async()=>Boolean(await roomProvider.inputValue()))
+  await roomProvider.selectOption(p.id)
+  await roomEditor.getByText('fixture-alt',{exact:true}).first().waitFor({state:'visible'})
+  await page.keyboard.press('Escape')
+  await roomEditor.waitFor({state:'detached'})
   await page.keyboard.press('Control+,')
   await page.locator('.workspace-reply-preferences summary').click()
   await page.locator('.conversation-settings-inline').waitFor({state:'visible'})
@@ -417,6 +435,38 @@ test('desktop app: actual model selection, persistent chat, settings and room na
   page.once('dialog',dialog=>dialog.accept())
   await extensions.getByRole('button',{name:'등록 해제',exact:true}).click()
   await until(async()=> (await api('/api/extensions/apps')).every(row=>row.id!=='browser.assistant'))
+  // All primary workspace menus must remain navigable at phone widths.
+  await page.setViewportSize({width:390,height:844})
+  await page.evaluate(()=>{location.hash='#/home'})
+  const primaryNavigation=[['내 공간','home'],['작업','tasks'],['프롬프트','prompts'],['AI 연결','models'],['플러그인','extensions'],['기억과 답변','memory'],['설정','settings']]
+  for(const [label,id] of primaryNavigation){
+   await page.locator('.workspace-sidebar .workspace-nav-item').getByRole('button',{name:label,exact:true}).click()
+   await page.locator('.workspace-settings-content[data-page="'+id+'"]').waitFor({state:'visible'})
+  }
+  const moreNavigation=page.locator('.workspace-nav-more')
+  if(await moreNavigation.getAttribute('aria-expanded')==='false')await moreNavigation.click()
+  for(const [label,id] of [['작업 도우미','agents'],['작업 내역','activity']]){
+   await page.locator('.workspace-sidebar .workspace-nav-item').getByRole('button',{name:label,exact:true}).click()
+   await page.locator('.workspace-settings-content[data-page="'+id+'"]').waitFor({state:'visible'})
+  }
+  // Distinct 320px/390px phone viewports should not force the settings canvas sideways.
+  for(const width of [390,320]){
+   await page.setViewportSize({width,height:844})
+   for(const id of ['home','models','extensions','memory','settings']){
+    await page.evaluate(id=>{location.hash='#/'+id},id)
+    const content=page.locator('.workspace-settings-content[data-page="'+id+'"]')
+    await content.waitFor({state:'visible'})
+    await page.waitForFunction(()=>!document.querySelector('.workspace-loading'))
+    const size=await content.evaluate(element=>({client:element.clientWidth,scroll:element.scrollWidth}))
+    assert.ok(size.scroll<=size.client+2,id+' overflows '+width+'px mobile width: '+JSON.stringify(size))
+   }
+  }
+  await page.setViewportSize({width:390,height:844})
+  await page.evaluate(()=>{location.hash='#/extensions'})
+  await page.locator('.workspace-settings-content[data-page="extensions"] nav').first().getByRole('button',{name:'확장 패키지',exact:true}).click()
+  await page.evaluate(()=>{location.hash='#/models'})
+  await page.getByRole('button',{name:'DOMINION Cloud',exact:true}).click()
+  await page.getByText('DOMINION Cloud · 간편 로그인',{exact:true}).waitFor({state:'visible'})
   assert.deepEqual(exceptions,[])
  }catch(error){
   throw Error(error.message+'\nBackend log tail:\n'+stderr.slice(-3000),{cause:error})
