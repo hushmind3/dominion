@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useId,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {ArrowRight,Check,ChevronDown,LoaderCircle,Search,Sparkles,X} from 'lucide-react'
 import type {Provider} from '../../api'
@@ -21,6 +21,8 @@ export function ConversationModelPicker({active=true, providers, providerId, mod
   useLocale()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [highlighted, setHighlighted] = useState(0)
+  const optionsId = useId()
   const search = useRef<HTMLInputElement>(null)
   const panel = useAnchoredPanel(open&&active, () => setOpen(false), 380, 'top')
   useEffect(()=>{if(!active)setOpen(false)},[active])
@@ -30,7 +32,13 @@ export function ConversationModelPicker({active=true, providers, providerId, mod
   useEffect(() => {
     if (open && panel.position) search.current?.focus({preventScroll: true})
   }, [open, Boolean(panel.position)])
-  useEffect(() => {setQuery('')}, [providerId, open])
+  useEffect(() => {setQuery('');setHighlighted(0)}, [providerId, open])
+  useEffect(() => {setHighlighted(0)}, [query])
+  const chooseModel=(id:string)=>{
+    onChange(providerId,id)
+    setOpen(false)
+    panel.trigger.current?.focus({preventScroll:true})
+  }
   const manage = () => {setOpen(false); onManage()}
   return <div className="chat-ai-picker">
     <Button variant="ghost" ref={panel.trigger} onClick={() => providers.length ? setOpen(value => !value) : manage()}
@@ -42,11 +50,19 @@ export function ConversationModelPicker({active=true, providers, providerId, mod
       <div className="chat-ai-providers">{providers.map(item => <Button variant="bare" key={item.id} aria-pressed={item.id === providerId} onClick={() => onChange(item.id, item.model || '')}>
         <span>{item.name}</span>{item.id === providerId && <Check size={14}/>}
       </Button>)}</div>
-      <div className="chat-ai-model"><label className="chat-ai-search"><Search size={15}/><TextInput ref={search} value={query} onChange={event => setQuery(event.target.value)} aria-label={t('welcome.chooseModel')} placeholder={t('picker.searchPlaceholder')}/></label>
-        <div className="chat-ai-options">
+      <div className="chat-ai-model"><label className="chat-ai-search"><Search size={15}/><TextInput ref={search} value={query} onChange={event => setQuery(event.target.value)} aria-label={t('welcome.chooseModel')} placeholder={t('picker.searchPlaceholder')}
+          role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={optionsId}
+          aria-activedescendant={visibleModels[highlighted]?optionsId+'-'+highlighted:undefined}
+          onKeyDown={event=>{
+           if(event.nativeEvent.isComposing||catalogue.loading||catalogue.error)return
+           if(event.key==='ArrowDown'&&visibleModels.length){event.preventDefault();setHighlighted(index=>(index+1)%visibleModels.length)}
+           else if(event.key==='ArrowUp'&&visibleModels.length){event.preventDefault();setHighlighted(index=>(index+visibleModels.length-1)%visibleModels.length)}
+           else if(event.key==='Enter'&&visibleModels.length){event.preventDefault();chooseModel(visibleModels[highlighted]?.id||visibleModels[0].id)}
+          }}/></label>
+        <div className="chat-ai-options" id={optionsId} role="listbox" aria-label={t('welcome.chooseModel')}>
           {catalogue.loading && <p role="status"><LoaderCircle size={15} className="animate-spin"/>{t('welcome.loading')}</p>}
           {catalogue.error && <div role="alert"><p>{t('welcome.modelError')}</p><Button size="sm" onClick={() => void catalogue.reload()}>{t('history.retry')}</Button></div>}
-          {!catalogue.loading && !catalogue.error && visibleModels.map(item => <Button key={item.id} variant="bare" aria-pressed={item.id === model} onClick={() => {onChange(providerId, item.id); setOpen(false)}}>
+          {!catalogue.loading && !catalogue.error && visibleModels.map((item,index) => <Button key={item.id} variant="bare" role="option" id={optionsId+'-'+index} aria-selected={item.id === model} onMouseEnter={()=>setHighlighted(index)} onClick={() => chooseModel(item.id)} className={index===highlighted?'bg-[#FBF1EC]':''}>
             <span>{item.name || item.id}</span>{item.id === model && <Check size={15}/>}
           </Button>)}
           {!catalogue.loading && !catalogue.error && !visibleModels.length && <p>{t(query ? 'history.noResults' : 'welcome.noModels')}</p>}
