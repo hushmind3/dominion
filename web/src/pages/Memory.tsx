@@ -8,11 +8,12 @@ import {t,useLocale,type LocaleKey} from '../i18n'
 import {GrowthDashboard} from './memory/Growth'
 import {HarnessPromptsPanel} from './memory/HarnessPromptsPanel'
 import {SystemPromptPanel} from './memory/SystemPromptPanel'
+import {SourceEvidence} from './memory/SourceEvidence'
 
 type Memory={
  id:string;text:string;scope?:string;agentId?:string;sessionId?:string;partitionKey?:string;
  status?:string;retrievalEligible:boolean;source?:string;createdAt?:string;lastUsedAt?:string;
- importance?:number;verification?:string;sourceMessageIds?:string[];evidenceQuote?:string;
+ importance?:number;verification?:string;sourceMessageIds?:string[];sourceAttachmentIds?:string[];attachmentName?:string;evidenceQuote?:string;
  forgetReason?:string;archiveReason?:string;expiresAt?:string;
 }
 const statusLabels:Record<string,LocaleKey>={active:'memory.status.active',archived:'memory.status.archived',superseded:'memory.status.superseded',deleted:'memory.status.deleted',draft:'memory.status.draft',excluded:'memory.status.excluded'}
@@ -116,7 +117,7 @@ export function MemoryPage(){
       <div className="flex flex-wrap gap-2"><Button type="button" variant="primary" disabled={busy||!editText.trim()||editText.trim()===m.text.trim()} onClick={()=>void correct(m.id)}><Check size={14}/> {t('memory.update')}</Button><Button type="button" variant="ghost" disabled={busy} onClick={()=>{setEditingId('');setEditText('')}}>{t('memory.cancel')}</Button></div>
      </div>:<p className="whitespace-pre-wrap">{m.text}</p>}
      <div className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted"><span>{t('memory.source')} {sourceLabels[m.source??'user']?t(sourceLabels[m.source??'user'] as LocaleKey):m.source}</span><span>{t('memory.importance')} {typeof m.importance==='number'?m.importance.toFixed(2):t('memory.time.none')}</span><span>{t('memory.lastUsed')} {displayTime(m.lastUsedAt)}</span></div>
-     <details className="mt-2 text-xs text-[#5C544A]"><summary className="cursor-pointer">{t('memory.evidence')}</summary><div className="mt-2 grid gap-1 break-all"><span>{t('memory.created')} {displayTime(m.createdAt)}</span><span>{t('memory.verification')} {m.verification==='source_quote'?t('memory.verification.sourceQuote'):m.verification||t('memory.time.none')}</span>{m.partitionKey&&<span>{t('memory.workspace')} {m.partitionKey}</span>}{m.sessionId&&<span>{t('memory.sessionId')} {m.sessionId}</span>}{m.sourceMessageIds?.length?<span>{t('memory.sourceMessages')} {m.sourceMessageIds.join(', ')}</span>:null}{m.evidenceQuote&&<blockquote>{m.evidenceQuote}</blockquote>}{m.archiveReason||m.forgetReason?<span>{t('memory.archiveReason')} {m.archiveReason??m.forgetReason}</span>:null}{m.expiresAt&&<span>{t('memory.expires')} {displayTime(m.expiresAt)}</span>}</div></details>
+     <details className="mt-2 text-xs text-[#5C544A]"><summary className="cursor-pointer">{t('memory.evidence')}</summary><div className="mt-2 grid gap-2 break-all"><span>{t('memory.created')} {displayTime(m.createdAt)}</span><span>{t('memory.verification')} {m.verification==='source_quote'?t('memory.verification.sourceQuote'):m.verification||t('memory.time.none')}</span>{m.partitionKey&&<span>{t('memory.workspace')} {m.partitionKey}</span>}{m.sessionId&&<span>{t('memory.sessionId')} {m.sessionId}</span>}{m.sourceMessageIds?.length?<><span>{t('memory.sourceMessages')}</span><SourceEvidence ids={m.sourceMessageIds}/></>:null}{m.sourceAttachmentIds?.length?<div className="grid gap-1"><span>{t('memory.attachments')}</span>{m.sourceAttachmentIds.map(id=><a key={id} className="text-[#A4583E] underline" href={'/api/attachments/'+encodeURIComponent(id)+'/content'} target="_blank" rel="noreferrer">{m.attachmentName||id}</a>)}</div>:null}{m.evidenceQuote&&<blockquote>{m.evidenceQuote}</blockquote>}{m.archiveReason||m.forgetReason?<span>{t('memory.archiveReason')} {m.archiveReason??m.forgetReason}</span>:null}{m.expiresAt&&<span>{t('memory.expires')} {displayTime(m.expiresAt)}</span>}</div></details>
     </Panel>)}</div>
     {filtered.length>visibleLimit&&<Button variant="secondary" className="w-full" onClick={()=>setVisibleLimit(value=>value+40)}>{t('memory.showMore',{count:filtered.length-visibleLimit})}</Button>}
     {!memories.error&&!filtered.length&&<Panel className="p-6 text-center text-sm text-muted">{memories.loading?t('memory.loading'):t('memory.empty')}</Panel>}
