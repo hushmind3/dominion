@@ -43,7 +43,7 @@ impl MemoryScope {
         }
     }
 
-    fn owner(&self) -> &str {
+    pub(crate) fn owner(&self) -> &str {
         self.agent_id.as_deref().unwrap_or("default")
     }
 }
@@ -140,7 +140,7 @@ impl RecallCache {
             .or_insert_with(|| store.get("session", id)).as_ref()
     }
 
-    fn message<'a>(&'a mut self, store: &Store, id: &str) -> Option<&'a Value> {
+    pub(crate) fn message<'a>(&'a mut self, store: &Store, id: &str) -> Option<&'a Value> {
         self.messages.entry(id.to_string())
             .or_insert_with(|| store.message(id).or_else(||store.source_message(id))).as_ref()
     }
