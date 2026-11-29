@@ -28,6 +28,10 @@ test('Tailwind 4 owns the palette and app CSS uses component layering',()=>{
  assert.match(appCss,/@layer components/)
  assert.match(read('pages/Rooms.css'),/@layer components/)
  assert.match(read('pages/extensions/plugin-workspace.css'),/@layer components/)
+ assert.match(read('pages/extensions/plugin-workspace.css'),/@import "..\\/..\\/vendor\\/openclaw\\/plugins\\.css" layer\\(openclaw\\)/)
+ assert.match(appCss,/@layer theme, base, openclaw, components, utilities/)
+ assert.match(theme,/--text-ui-xs:\\s*12px/)
+ assert.match(theme,/--text-ui-body:\\s*15px/)
 })
 
 test('all app-owned TSX and feature styles avoid inline hex/RGB design constants',()=>{
@@ -36,6 +40,8 @@ test('all app-owned TSX and feature styles avoid inline hex/RGB design constants
   const source=read(path)
   assert.doesNotMatch(source,/#[\da-fA-F]{3,8}\b/,path+' contains a literal hex color outside theme')
   assert.doesNotMatch(source,/rgba?\(\s*\d/,path+' contains a literal RGB color outside theme')
+  if(path.endsWith('.tsx')) assert.doesNotMatch(source,/text-\[\d+px\]/,path+' bypasses typography roles')
+  if(path.endsWith('.css')) assert.doesNotMatch(source,/font-size:\s*\d+px\b/,path+' bypasses typography roles')
  }
 })
 
