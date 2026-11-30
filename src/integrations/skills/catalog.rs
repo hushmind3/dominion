@@ -242,8 +242,12 @@ fn item(path: &Path, source: &str) -> Option<Value> {
 }
 
 pub fn catalog(state: &AppState) -> Value {
+    use sha2::{Digest, Sha256};
     let mut items = Vec::new();
     let mut seen = std::collections::HashSet::new();
+    // Record ownership, not display names, identifies an installed skill.
+    // Different marketplaces can publish skills with the same name.
+    let installed = state.store.all("skill");
     let mut budget = CatalogBudget::default();
     for (source, root) in roots(state) {
         if !root.exists() || budget.exhausted {
@@ -252,10 +256,17 @@ pub fn catalog(state: &AppState) -> Value {
         let mut found = Vec::new();
         walk(&root, 0, &mut budget, &mut found, claude::is_claude_source(&source));
         for path in found {
-            if let Some(item) = item(&path, &source) {
-                if let Some(id) = item.get("id").and_then(|value| value.as_str()) {
+            if let Some(mut entry) = item(&path, &source) {
+                if let Some(id) = entry.get("id").and_then(|value| value.as_str()) {
                     if seen.insert(id.to_string()) {
-                        items.push(item);
+                        let fingerprint = format!("{:x}",
+                            Sha256::digest(format!("catalog:{id}").as_bytes()));
+                        let dest = entry["dir"].as_str();
+                        let already_imported = installed.iter().any(|row|
+                            row["importFingerprint"].as_str()==Some(fingerprint.as_str())
+                            || (dest.is_some() && row["path"].as_str()==dest));
+                        entry["installed"]=json!(already_imported);
+                        items.push(entry);
                     }
                 }
             }
@@ -607,6 +618,29 @@ mod tests {
         assert_eq!(installed["enabled"],false);
         assert_eq!(installed["status"],"draft");
         assert_eq!(installed["instructions"].as_str().unwrap().contains("Check regressions."),true);
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn catalog_installed_flag_is_identity_based_not_skill_name_based() {
+        let (state, dir)=temp_state();
+        let a=dir.join(".claude/skills/first");
+        let b=dir.join(".claude/skills/second");
+        for (p, label) in [(&a,"first"),(&b,"second")] {
+            std::fs::create_dir_all(p).unwrap();
+            std::fs::write(p.join("SKILL.md"),format!(
+                "---\nname: shared\ndescription: {label}\n---\n{label}")).unwrap();
+        }
+        let rows=catalog(&state)["items"].as_array().unwrap().clone();
+        let first=rows.iter().find(|r|r["description"]=="first").unwrap();
+        let second=rows.iter().find(|r|r["description"]=="second").unwrap();
+        assert_eq!(first["installed"],false);
+        assert_eq!(second["installed"],false);
+        import(&state,first["id"].as_str().unwrap()).unwrap();
+        let refreshed=catalog(&state);
+        let rows=refreshed["items"].as_array().unwrap();
+        assert_eq!(rows.iter().find(|r|r["description"]=="first").unwrap()["installed"],true);
+        assert_eq!(rows.iter().find(|r|r["description"]=="second").unwrap()["installed"],false);
         let _=std::fs::remove_dir_all(dir);
     }
 
