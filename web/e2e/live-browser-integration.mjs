@@ -199,7 +199,7 @@ try{
  // A real autonomous job uses a separate UI entry point but the same Rust
  // provider, durable journal and task queue. No network interception.
  await page.goto(origin+'/#/tasks')
- await page.getByRole('tab',{name:/자율 실행|Autonomous work/}).click()
+ await page.getByRole('button',{name:/자율 실행|Autonomous work/}).click()
  await page.locator('#sdk-goal').waitFor()
  await page.locator('#sdk-goal').fill('Summarize the words stable context in one sentence')
  const nativeSection=page.locator('section').filter({
