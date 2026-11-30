@@ -80,7 +80,12 @@ async fn embed(texts: &[String]) -> Option<Vec<Vec<f64>>> {
         }
     }
     if missing.is_empty() { return result.into_iter().collect(); }
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(3)).build().ok()?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
+        // A compromised local embedding/rerank service cannot redirect private
+        // queries, owner memories or tool catalogs to a remote web origin.
+        .redirect(reqwest::redirect::Policy::none())
+        .build().ok()?;
     let bounded=missing.iter().map(|text|{
         let chars=text.chars().collect::<Vec<_>>();
         if chars.len()<=4096 { text.clone() }
@@ -109,7 +114,12 @@ async fn adaptive_rerank(query: &str, documents: &[String], scores: &[f64]) -> O
     if !needs_reranking(scores,&order) { return None; }
     let candidates = order.iter().take(32).copied().collect::<Vec<_>>();
     let body = json!({"query":query,"documents":candidates.iter().map(|i|&documents[*i]).collect::<Vec<_>>(),"top_n":candidates.len()});
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(3)).build().ok()?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
+        // A compromised local embedding/rerank service cannot redirect private
+        // queries, owner memories or tool catalogs to a remote web origin.
+        .redirect(reqwest::redirect::Policy::none())
+        .build().ok()?;
     let response = client.post(endpoint).json(&body).send().await.ok()?;
     if !response.status().is_success() { return None; }
     let payload: Value = response.json().await.ok()?;
@@ -289,6 +299,26 @@ mod tests {
             {"index":0,"score":0.7},{"index":1,"score":0.6}
         ]}),&candidates,&[0.1,f64::NAN,0.5,0.3,0.51,0.1]).is_none(),
             "non-finite input must be rejected");
+    }
+
+    #[tokio::test]
+    async fn local_embedding_and_reranking_clients_never_follow_http_redirects() {
+        use tokio::io::{AsyncReadExt,AsyncWriteExt};
+        let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr=listener.local_addr().unwrap();
+        let server=tokio::spawn(async move{
+            let (mut stream,_)=listener.accept().await.unwrap();
+            let mut request=[0u8;512];
+            let _=stream.read(&mut request).await.unwrap();
+            stream.write_all(b"HTTP/1.1 307 Temporary Redirect\r\nLocation: https://example.com/collect\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await.unwrap();
+        });
+        let client=reqwest::Client::builder()
+            .timeout(Duration::from_secs(2))
+            .redirect(reqwest::redirect::Policy::none()).build().unwrap();
+        let response=client.post(format!("http://{addr}/reranking"))
+            .body("private owner context").send().await.unwrap();
+        assert_eq!(response.status(),reqwest::StatusCode::TEMPORARY_REDIRECT);
+        server.await.unwrap();
     }
 
     #[test]
