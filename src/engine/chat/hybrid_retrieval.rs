@@ -48,6 +48,24 @@ fn cosine(left: &[f64], right: &[f64]) -> f64 {
     if l == 0.0 || r == 0.0 { -1.0 } else { dot/(l*r) }
 }
 
+/// Reject malformed, mixed-dimension, empty or non-finite local model
+/// batches as a whole; partially cached embeddings would make future queries
+/// silently depend on which item happened to be decoded first.
+fn parse_embeddings(payload: &Value, expected: usize) -> Option<Vec<Vec<f64>>> {
+    let rows=payload["embeddings"].as_array()?;
+    if rows.len()!=expected { return None; }
+    let vectors=rows.iter().map(|row|{
+        row.as_array()?.iter().map(Value::as_f64).collect::<Option<Vec<f64>>>()
+    }).collect::<Option<Vec<_>>>()?;
+    if vectors.is_empty() { return Some(vectors); }
+    let dimension=vectors[0].len();
+    if dimension<2 || dimension>8192 || vectors.iter().any(|v| {
+        v.len()!=dimension || v.iter().any(|x|!x.is_finite()) ||
+        !v.iter().any(|x|x.abs()>1e-14)
+    }) { return None; }
+    Some(vectors)
+}
+
 async fn embed(texts: &[String]) -> Option<Vec<Vec<f64>>> {
     if texts.is_empty() { return Some(Vec::new()); }
     let model = std::env::var("DOMINION_EMBEDDING_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.into());
@@ -71,11 +89,11 @@ async fn embed(texts: &[String]) -> Option<Vec<Vec<f64>>> {
     let response = client.post(OLLAMA_EMBED).json(&json!({"model":model,"input":bounded})).send().await.ok()?;
     if !response.status().is_success() { return None; }
     let payload: Value = response.json().await.ok()?;
-    let vectors = payload["embeddings"].as_array()?;
-    if vectors.len() != missing_indexes.len() { return None; }
+    let vectors=parse_embeddings(&payload,missing_indexes.len())?;
+    // Never cache an incomplete or corrupted Ollama response. Cache updates
+    // happen only after the entire returned batch validates.
     let mut cache=cache().lock().ok()?;
     for (index,vector) in missing_indexes.into_iter().zip(vectors) {
-        let vector=vector.as_array()?.iter().map(Value::as_f64).collect::<Option<Vec<_>>>()?;
         cache.insert((model.clone(),text_key(&texts[index])),vector.clone());
         result[index]=Some(vector);
     }
@@ -196,6 +214,16 @@ mod tests {
         let docs=vec!["데이터 베이스에 다시 연결".to_string(),"산책 경로를 정리".to_string()];
         let q=lexical_terms(query); let first=lexical_terms(&docs[0]); let second=lexical_terms(&docs[1]);
         assert!(q.intersection(&first).count()>q.intersection(&second).count());
+    }
+
+    #[test]
+    fn corrupted_local_embedding_batches_never_enter_shared_memory_cache() {
+        assert!(parse_embeddings(&json!({"embeddings":[[0.1,0.2,0.3],[0.4,0.5,0.6]]}),2).is_some());
+        assert!(parse_embeddings(&json!({"embeddings":[[0.1,0.2,0.3]]}),2).is_none());
+        assert!(parse_embeddings(&json!({"embeddings":[[0.1,0.2],[0.3,0.4,0.5]]}),2).is_none());
+        assert!(parse_embeddings(&json!({"embeddings":[[0.0,0.0],[0.3,0.4]]}),2).is_none());
+        assert!(parse_embeddings(&json!({"embeddings":[[0.1,"corrupt"],[0.3,0.4]]}),2).is_none());
+        assert!(parse_embeddings(&json!({"embeddings":[[],[]]}),2).is_none());
     }
 
     #[tokio::test]
