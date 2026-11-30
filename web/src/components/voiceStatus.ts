@@ -17,7 +17,7 @@ export const loadVoiceEngineStatus=cachedAsync(async():Promise<VoiceEngineStatus
 let snapshot:VoiceEngineStatus|null=null
 let revision=0
 let lastForcedAt=0
-let timer:ReturnType<typeof setInterval>|null=null
+let timer:number|null=null
 const listeners=new Set<()=>void>()
 
 function publish(value:VoiceEngineStatus|null){

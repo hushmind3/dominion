@@ -11,7 +11,7 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void):()=
  let lastSeq=0
  let backoffMs=1000
  let active:AbortController|null=null
- let retry:ReturnType<typeof setTimeout>|null=null
+ let retry:number|null=null
  const connect=async()=>{
   if(closed)return
   const controller=new AbortController()
