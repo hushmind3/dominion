@@ -162,3 +162,8 @@ if (job.status === 'running') await agent.cancelJob(job.id)
 An already completed or cancelled job cannot be restarted by the cancel API.
 The live queue exposes `listJobs`, `steerJob` and `getTeamSteps` without
 confusing a native `job` with a verified SDK `run`.
+
+`getJobEvents(jobId, {after, limit})` resolves the job's recorded
+`executionId` before fetching immutable run events. It returns HTTP 409 for
+a queued job without native evidence, rather than presenting a fabricated
+execution timeline.

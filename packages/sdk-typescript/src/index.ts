@@ -320,6 +320,20 @@ export class DominionAgentClient {
   getJob(id:string,signal?:AbortSignal):Promise<NativeJob>{
     return this.request('GET','/api/jobs/'+encodeURIComponent(id),undefined,signal);
   }
+  /** A queued job may own a native execution; never mistake its job ID for
+   * the run ID or fabricate evidence before the engine creates a receipt. */
+  async getJobEvents(jobId:string,options:RunEventsOptions={},
+   signal?:AbortSignal):Promise<RunEventPage>{
+    const job=await this.getJob(jobId,signal);
+    const result=job.result&&typeof job.result==='object'
+      ?job.result as {executionId?:unknown}:null;
+    const executionId=(job as NativeJob&{executionId?:unknown}).executionId
+      ??result?.executionId;
+    if(typeof executionId!=='string'||!executionId){
+      throw new DominionSdkError('Native execution has not been admitted yet',409);
+    }
+    return this.getExecutionEvents(executionId,options,signal);
+  }
   cancelJob(id:string,signal?:AbortSignal):Promise<NativeJob>{
     return this.request('POST','/api/jobs/'+encodeURIComponent(id)+'/cancel',{},signal);
   }

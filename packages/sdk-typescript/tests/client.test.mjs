@@ -348,3 +348,26 @@ test('queued job SDK uses the same idempotent native endpoint and exact owner co
  assert.deepEqual(calls[3].body,{instruction:'Use the existing file',mode:'append'})
  assert.deepEqual(plan.missing,['worker-1'])
 })
+
+test('native queued job timeline never aliases the job ID to an execution',async()=>{
+ const seen=[]
+ const client=new DominionAgentClient({fetch:async(url)=>{
+  const path=String(url);seen.push(path)
+  if(path.endsWith('/api/jobs/job%2Fa'))
+   return new Response(JSON.stringify({id:'job/a',kind:'prompt',status:'completed',
+    result:{executionId:'real:run-5'}}))
+  return new Response(JSON.stringify({schemaVersion:1,executionId:'real:run-5',
+   events:[{seq:3,runRef:{schemaVersion:1,executionId:'real:run-5'}}],
+   nextAfter:3,after:0,hasMore:false,earliestAvailableSeq:3,historyTruncated:false}))
+ }})
+ const events=await client.getJobEvents('job/a',{after:0,limit:5})
+ assert.equal(events.executionId,'real:run-5')
+ assert.match(seen[0],/\/api\/jobs\/job%2Fa$/)
+ assert.match(seen[1],/\/api\/executions\/real%3Arun-5\/events\?after=0&limit=5$/)
+})
+test('unadmitted queued job refuses to invent a success proof',async()=>{
+ const client=new DominionAgentClient({fetch:async()=>
+  new Response(JSON.stringify({id:'queued',status:'queued'}))})
+ await assert.rejects(client.getJobEvents('queued'),error=>
+  error instanceof DominionSdkError&&error.status===409)
+})
