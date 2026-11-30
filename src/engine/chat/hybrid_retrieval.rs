@@ -95,7 +95,7 @@ async fn adaptive_rerank(query: &str, documents: &[String], scores: &[f64]) -> O
     let response = client.post(endpoint).json(&body).send().await.ok()?;
     if !response.status().is_success() { return None; }
     let payload: Value = response.json().await.ok()?;
-    parse_rerank_results(&payload,&candidates,scores.len())
+    parse_rerank_results(&payload,&candidates,scores)
 }
 
 fn local_reranker_endpoint(base: &str) -> Option<String> {
@@ -113,23 +113,36 @@ fn needs_reranking(scores: &[f64], order: &[usize]) -> bool {
     order.len() >= 2 && scores[order[0]] - scores[order[1]] < 0.12
 }
 
-fn parse_rerank_results(payload: &Value, candidates: &[usize], total: usize) -> Option<Vec<f64>> {
+fn parse_rerank_results(payload: &Value, candidates: &[usize], original: &[f64]) -> Option<Vec<f64>> {
     let results = payload["results"].as_array()?;
-    // A partial, duplicate or reordered-invalid reply must not demote other
-    // legitimate candidates to zero or silently distort learned relevance.
-    if results.len()!=candidates.len() || candidates.is_empty() { return None; }
-    let mut seen = vec![false; candidates.len()];
-    let mut reranked = vec![0.0; total];
+    // Cross-encoder scores have a different scale from dense+lexical scores.
+    // Reorder only the bounded candidate set using the original top-score
+    // slots. Non-candidates retain their exact scores and can never be
+    // accidentally zeroed out or promoted by an unrelated score scale.
+    if results.len()!=candidates.len() || candidates.is_empty() ||
+        original.iter().any(|score|!score.is_finite()) { return None; }
+    let mut seen=vec![false;candidates.len()];
+    let mut ranks=Vec::with_capacity(candidates.len());
     for result in results {
-        let local_index = usize::try_from(result["index"].as_u64()?).ok()?;
-        let global_index = *candidates.get(local_index)?;
-        if global_index>=total || seen[local_index] { return None; }
-        let relevance = result.get("relevance_score").or_else(||result.get("score"))?.as_f64()?;
+        let local_index=usize::try_from(result["index"].as_u64()?).ok()?;
+        let global_index=*candidates.get(local_index)?;
+        if global_index>=original.len() || seen[local_index] { return None; }
+        let relevance=result.get("relevance_score").or_else(||result.get("score"))?.as_f64()?;
         if !relevance.is_finite() { return None; }
-        seen[local_index] = true;
-        reranked[global_index] = relevance;
+        seen[local_index]=true;
+        ranks.push((local_index,relevance));
     }
-    seen.into_iter().all(|present|present).then_some(reranked)
+    if seen.iter().any(|present|!*present) { return None; }
+    let mut slots=candidates.iter().map(|index|original[*index]).collect::<Vec<_>>();
+    slots.sort_by(|a,b|b.total_cmp(a));
+    ranks.sort_by(|a,b|b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    let mut reranked=original.to_vec();
+    for (rank,(local_index,_)) in ranks.into_iter().enumerate(){
+        // Stable rank signal also works when the first-stage candidates tie.
+        // It is too small to change other stages' meaningful score gaps.
+        reranked[candidates[local_index]]=slots[rank]+((slots.len()-rank) as f64)*1e-10;
+    }
+    Some(reranked)
 }
 
 /// Return dense+lexical relevance scores. A configured local cross-encoder
@@ -201,33 +214,53 @@ mod tests {
     }
 
     #[test]
-    fn cross_encoder_results_map_back_to_the_original_candidate_indexes() {
+    fn cross_encoder_reorders_only_ambiguous_candidates_without_erasing_other_scores() {
+        let original=[0.23,0.11,0.52,0.08,0.53,0.42];
         let result=parse_rerank_results(&json!({"results":[
             {"index":1,"relevance_score":0.91},{"index":0,"relevance_score":0.22}
-        ]}),&[4,2],6).unwrap();
-        assert_eq!(result[2],0.91);
-        assert_eq!(result[4],0.22);
-        assert_eq!(result[0],0.0);
+        ]}),&[4,2],&original).unwrap();
+        assert!(result[2]>result[4],"reranker should promote candidate 2");
+        for index in [0,1,3,5] {
+            assert_eq!(result[index],original[index],
+                "unranked memories must retain their calibrated scores");
+        }
+        assert!(result[4]>result[5],"candidate cutoff must remain stable");
+    }
+
+    #[test]
+    fn equal_first_stage_scores_are_ordered_by_cross_encoder_evidence(){
+        let original=[0.45,0.45,0.12];
+        let result=parse_rerank_results(&json!({"results":[
+            {"index":0,"relevance_score":0.01},
+            {"index":1,"relevance_score":0.99}
+        ]}),&[0,1],&original).unwrap();
+        assert!(result[1]>result[0]);
+        assert_eq!(result[2],0.12);
     }
 
     #[test]
     fn invalid_cross_encoder_replies_never_replace_first_stage_scores() {
         let candidates=[4,2];
+        let original=[0.1,0.2,0.5,0.3,0.51,0.1];
         assert!(parse_rerank_results(&json!({"results":[
             {"index":0,"relevance_score":0.8}
-        ]}),&candidates,6).is_none(),"partial response must not demote missing candidates");
+        ]}),&candidates,&original).is_none(),"partial response");
         assert!(parse_rerank_results(&json!({"results":[
             {"index":0,"relevance_score":0.8},
             {"index":0,"relevance_score":0.3}
-        ]}),&candidates,6).is_none(),"duplicate index");
+        ]}),&candidates,&original).is_none(),"duplicate index");
         assert!(parse_rerank_results(&json!({"results":[
             {"index":0,"relevance_score":0.8},
             {"index":10,"relevance_score":0.3}
-        ]}),&candidates,6).is_none(),"out-of-range index");
+        ]}),&candidates,&original).is_none(),"out-of-range index");
         assert!(parse_rerank_results(&json!({"results":[
             {"index":0,"relevance_score":"NaN"},
             {"index":1,"relevance_score":0.3}
-        ]}),&candidates,6).is_none(),"non-numeric relevance");
+        ]}),&candidates,&original).is_none(),"non-numeric relevance");
+        assert!(parse_rerank_results(&json!({"results":[
+            {"index":0,"score":0.7},{"index":1,"score":0.6}
+        ]}),&candidates,&[0.1,f64::NAN,0.5,0.3,0.51,0.1]).is_none(),
+            "non-finite input must be rejected");
     }
 
     #[test]
