@@ -20,7 +20,7 @@ export function useEngineStatus() {
         if (mounted) setStatus(previous => ({...previous, online: true, connecting: false, running: Number(value.jobs) || 0, engineBuild: {branch: value.branch, commit: value.commit}}))
       } catch {
         if (mounted) setStatus(previous => ({...previous, online: false, connecting: false, running: 0, engineBuild: null}))
-      } finally {statusRequest = undefined}
+      } finally {if(statusRequest===controller)statusRequest=undefined}
     }
     const approvals = async () => {
       if (approvalRequest) return
@@ -31,10 +31,19 @@ export function useEngineStatus() {
         if (mounted) setStatus(previous => ({...previous, pending: Array.isArray(value) ? value.length : 0}))
       } catch {
         if (mounted) setStatus(previous => ({...previous, pending: 0}))
-      } finally {approvalRequest = undefined}
+      } finally {if(approvalRequest===controller)approvalRequest=undefined}
     }
     void check()
     void approvals()
+    const onAuthChanged=()=>{
+      // Do not show or reuse the previous owner's connection state.
+      statusRequest?.abort();statusRequest=undefined
+      approvalRequest?.abort();approvalRequest=undefined
+      setStatus(initialStatus)
+      void check()
+      void approvals()
+    }
+    window.addEventListener('dominion-auth-changed',onAuthChanged)
     const poll = setInterval(() => {void check()}, 12000)
     const reconcileVisible = () => {
       if(document.visibilityState!=='visible')return
@@ -50,6 +59,7 @@ export function useEngineStatus() {
       document.removeEventListener('visibilitychange',reconcileVisible)
       mounted = false
       clearInterval(poll)
+      window.removeEventListener('dominion-auth-changed',onAuthChanged)
       disconnect()
       statusRequest?.abort()
       approvalRequest?.abort()

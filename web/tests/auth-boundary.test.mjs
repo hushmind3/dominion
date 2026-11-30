@@ -57,3 +57,12 @@ test('run timeline and token insights react to scoped SSE without frequent polli
  assert.match(timeline,/window\.setInterval\(onGlobal,15000\)/)
  assert.match(insights,/encodeURIComponent\(executionId\):null,null,true\)/)
 })
+
+test('engine header status restarts old requests on credentials switch',()=>{
+ const hook=read('src/hooks/useEngineStatus.ts')
+ assert.match(hook,/statusRequest\?\.abort\(\);statusRequest=undefined/)
+ assert.match(hook,/approvalRequest\?\.abort\(\);approvalRequest=undefined/)
+ assert.match(hook,/setStatus\(initialStatus\)/)
+ assert.match(hook,/if\(statusRequest===controller\)statusRequest=undefined/)
+ assert.match(hook,/window\.addEventListener\('dominion-auth-changed',onAuthChanged\)/)
+})
