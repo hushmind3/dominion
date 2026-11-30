@@ -1,4 +1,4 @@
-import {redactInlineCredentials,formatRunEventDetail} from './runEventPresentation'
+import {redactInlineCredentials,formatRunEventDetail} from './runEventPresentation.ts'
 
 type JobLike={
  kind?:string;status?:string;
