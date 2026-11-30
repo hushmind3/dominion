@@ -203,10 +203,24 @@ pub fn read(state: &AppState, id: &str) -> Result<(Value, Vec<u8>), String> {
     Ok((record, bytes))
 }
 
+/// Backups must never claim inclusion when attachment metadata and
+/// original SQLite bytes disagree. A locally readable blob digest alone is
+/// insufficient: restore checks the record's own SHA256 and exact byte length.
 pub fn archive_all(state:&AppState)->Result<(),String>{
-    for record in state.store.all("attachment") {
+    for record in state.store.all("attachment"){
         let id=record["id"].as_str().ok_or("첨부 ID가 없습니다.")?;
-        if state.store.attachment_source(id).is_none(){read(state,id).map_err(|e|format!("첨부 백업 준비 실패: {e}"))?;}
+        if let Some(bytes)=state.store.attachment_source(id){
+            if record["size"].as_u64()!=Some(bytes.len() as u64)
+                || bytes.len()>MAX_FILE{
+                return Err(format!("첨부 백업 준비 실패: {id} 원본 크기가 기록과 다릅니다."));
+            }
+            let digest=format!("{:x}",Sha256::digest(&bytes));
+            if record["sha256"].as_str().is_some_and(|expected|expected!=digest){
+                return Err(format!("첨부 백업 준비 실패: {id} 원본 SHA-256이 기록과 다릅니다."));
+            }
+        }else{
+            read(state,id).map_err(|e|format!("첨부 백업 준비 실패: {e}"))?;
+        }
     }
     Ok(())
 }
@@ -454,6 +468,23 @@ mod tests {
         state.store.corrupt_attachment_blob_for_test(id,b"modified");
         assert!(state.store.attachment_source(id).is_none(),
             "same-size changes must not pass integrity validation");
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn snapshot_preflight_rejects_integrity_mismatch_in_sqlite_originals(){
+        let (state,dir)=state();
+        let original=b"document attached to chat";
+        let uploaded=upload(&state,&json!({"sessionId":"one",
+            "name":"document.txt","data":STANDARD.encode(original)})).unwrap();
+        let id=uploaded["id"].as_str().unwrap();
+        assert!(archive_all(&state).is_ok());
+        let mut tampered=state.store.get("attachment",id).unwrap();
+        tampered["sha256"]=json!("0".repeat(64));
+        state.store.put("attachment",&tampered).unwrap();
+        assert!(archive_all(&state).is_err());
+        assert!(crate::engine::maintenance::create_snapshot(&state).is_err(),
+            "never advertise an encrypted backup that would fail restore integrity");
         let _=std::fs::remove_dir_all(dir);
     }
 
