@@ -103,6 +103,9 @@ pub(crate) fn select_provider(
                 .map(str::to_string)
         });
 
+    let needs_vision=request.attachment_ids.iter().any(|id|
+        state.store.get("attachment",id)
+            .is_some_and(|attachment|attachment["isImage"]==true));
     let provider = match provider_id {
         Some(id) => state.store.get("provider", &id),
         None => {
@@ -117,22 +120,19 @@ pub(crate) fn select_provider(
                 request.attachment_ids.len(),
                 messages,
             );
-            crate::engine::router::select_provider(state, complexity).or_else(|| {
-                state.store.all("provider").into_iter().find(|provider| {
-                    provider
-                        .get("enabled")
-                        .and_then(|value| value.as_bool())
-                        .unwrap_or(true)
-                })
-            })
+            crate::engine::router::select_provider_for_modality(
+                state, complexity, needs_vision)
+            // A generic text-only fallback here used to hide the real reason
+            // image chat failed. Do not silently lose the user's attachment.
         }
     };
 
     let Some(provider) = provider else {
-        return Err(
-            "모델 제공자가 설정되지 않았습니다. 모델 관리에서 OpenAI 호환 제공자를 추가하세요."
-                .into(),
-        );
+        return Err(if needs_vision{
+            "이미지 첨부를 처리할 수 있는 비전 모델이 없습니다. 모델 관리에서 이미지 입력을 지원하는 엔드포인트를 연결하세요.".to_string()
+        }else{
+            "모델 제공자가 설정되지 않았습니다. 모델 관리에서 OpenAI 호환 제공자를 추가하세요.".to_string()
+        });
     };
 
     if provider.get("enabled").and_then(|value| value.as_bool()) == Some(false) {
@@ -191,6 +191,7 @@ pub(crate) fn select_provider(
         })
         .ok_or("이 API에서 사용할 모델을 선택하거나 모델 ID를 입력하세요.")?;
 
+    crate::engine::gateway::require_vision(&provider,&model,needs_vision)?;
     let route = crate::engine::gateway::route_from_provider(state, &provider, Some(&model))?;
     Ok(ProviderRef {
         id: route.id,
