@@ -123,6 +123,12 @@ jobs:
           test "$(find release-artifacts -name '*.dmg' -type f | wc -l)" -ge 2
           test "$(find release-artifacts -name '*.msi' -type f | wc -l)" -ge 1
           test "$(find release-artifacts -name '*.exe' -type f | wc -l)" -ge 1
+          # Reject a mixed-version archive or a bundle missing any platform.
+          # Counts alone can accidentally accept two DMGs of one architecture.
+          test -f "release-artifacts/DOMINION_${version}_aarch64.dmg"
+          test -f "release-artifacts/DOMINION_${version}_x64.dmg"
+          test -f "release-artifacts/DOMINION_${version}_x64-setup.exe"
+          test "$(find release-artifacts -type f -name "DOMINION_${version}_x64*.msi" | wc -l)" -ge 1
           (cd release-artifacts; find . -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
       - name: Publish verified Windows and macOS installers
@@ -132,9 +138,12 @@ jobs:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
         run: |
           set -euo pipefail
+          notes=(--notes "Verified native Rust/Tauri desktop installers for Windows x64, macOS ARM64 and macOS x64. Unsigned builds; check SHA256SUMS.txt.")
+          if [[ -f "docs/releases/${RELEASE_TAG}.md" ]]; then
+            notes=(--notes-file "docs/releases/${RELEASE_TAG}.md")
+          fi
           gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" \
-            --target "$GITHUB_SHA" --draft --title "DOMINION $RELEASE_TAG" \
-            --notes "Verified native Rust/Tauri desktop installers for Windows x64, macOS ARM64 and macOS x64. Unsigned builds; check SHA256SUMS.txt."
+            --target "$GITHUB_SHA" --draft --title "DOMINION $RELEASE_TAG" "${notes[@]}"
           while IFS= read -r -d '' file; do
             gh release upload "$RELEASE_TAG" "$file" --clobber
           done < <(find release-artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name 'SHA256SUMS.txt' \) -print0)
