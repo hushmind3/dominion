@@ -617,3 +617,17 @@ test('owner can resolve cross-session approvals from Activity and inspect redact
  assert.match(component,/disabled=\{!!busyId\}/)
  assert.doesNotMatch(component,/JSON\.stringify\(item\.args/)
 })
+
+test('job activity is tied to the actual native execution and masks sensitive receipt content',()=>{
+ const card=source('src/components/JobWorkflowCard.tsx')
+ const utility=source('src/jobEvidence.ts')
+ assert.match(card,/nativeExecutionIdFromJob\(job\)/)
+ assert.match(card,/<NativeJobEvidence key=\{nativeExecutionId\} executionId=\{nativeExecutionId\}/)
+ assert.match(card,/<RunEventTimeline key=\{executionId\} executionId=\{executionId\}/)
+ assert.match(card,/<ExecutionInsights key=\{executionId\} executionId=\{executionId\} compact\/>/)
+ assert.match(card,/completionEvidence\(run\.value/)
+ assert.match(card,/safeJobResult\(job\.result\)/)
+ assert.doesNotMatch(card,/JSON\.stringify\(job\.result/)
+ assert.match(utility,/job\.kind!=='prompt'/)
+ assert.match(utility,/record\.executionId\?\?record\.resumedExecutionId/)
+})
