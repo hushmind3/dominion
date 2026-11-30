@@ -138,29 +138,27 @@ pub async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Re
     }
 }
 
-pub async fn active_executions(State(state): State<AppState>) -> Json<Value> {
-    let items = state
-        .store
-        .all("execution")
-        .into_iter()
-        .filter(|execution| {
-            execution.get("status").and_then(|value| value.as_str()) == Some("running")
-        })
-        .collect::<Vec<_>>();
-    Json(json!(items))
+pub async fn active_executions(State(state): State<AppState>) -> Response {
+    // SELECT by durable status rather than materializing years of completed
+    // executions to answer the active dashboard.
+    match state.store.running_recovery_records("execution") {
+        Ok(items) => Json(json!(items)).into_response(),
+        Err(message) => (StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error":message}))).into_response(),
+    }
 }
 
 pub async fn execution_operations(
     State(state): State<AppState>,
     Path(id): Path<String>,
-) -> Json<Value> {
-    let items = state
-        .store
-        .all("execution_operation")
-        .into_iter()
-        .filter(|record| record.get("runId").and_then(|value| value.as_str()) == Some(id.as_str()))
-        .collect::<Vec<_>>();
-    Json(json!(items))
+) -> Response {
+    // The native execution-operation index is the authority; a global
+    // materialization is quadratic in the number of historical runs.
+    match state.store.execution_operations(&id) {
+        Ok(items) => Json(json!(items)).into_response(),
+        Err(message) => (StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error":message}))).into_response(),
+    }
 }
 
 pub async fn reconcile_budget(State(state):State<AppState>,Path(id):Path<String>,Json(body):Json<Value>)->Response{
@@ -178,6 +176,42 @@ mod tests {
     use super::*;
     use crate::{config::Config, db::Store, vault::Vault};
 
+
+    #[tokio::test]
+    async fn indexed_active_and_operation_queries_exclude_historical_other_runs(){
+        let dir=std::env::temp_dir().join(format!("dominion-indexed-run-api-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=Config{port:0,data_dir:dir.clone(),
+            web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(config.clone(),Store::open(&config.db_path()).unwrap(),
+            Vault::open(&config.key_path()));
+        for (id,status) in [("recent","running"),("old","completed"),("stopped","cancelled")]{
+            state.store.put("execution",&json!({"id":id,"status":status})).unwrap();
+        }
+        for (id,run_id) in [("op-current","recent"),("op-old","old")]{
+            state.store.put("execution_operation",&json!({
+                "id":id,"runId":run_id,"status":"completed"
+            })).unwrap();
+        }
+        let result=active_executions(State(state.clone())).await;
+        assert_eq!(result.status(),StatusCode::OK);
+        let bytes=axum::body::to_bytes(result.into_body(),1024*1024).await.unwrap();
+        let rows:Value=serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(),1);
+        assert_eq!(rows[0]["id"],"recent");
+
+        let result=execution_operations(State(state.clone()),Path("recent".into())).await;
+        assert_eq!(result.status(),StatusCode::OK);
+        let bytes=axum::body::to_bytes(result.into_body(),1024*1024).await.unwrap();
+        let rows:Value=serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(),1);
+        assert_eq!(rows[0]["id"],"op-current");
+        let result=execution_operations(State(state.clone()),Path("missing".into())).await;
+        let bytes=axum::body::to_bytes(result.into_body(),1024*1024).await.unwrap();
+        let rows:Value=serde_json::from_slice(&bytes).unwrap();
+        assert!(rows.as_array().unwrap().is_empty());
+        drop(state);let _=std::fs::remove_dir_all(dir);
+    }
 
     #[tokio::test]
     async fn execution_timeline_pages_do_not_leak_other_runs_or_replay_duplicates(){
