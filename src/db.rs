@@ -787,6 +787,21 @@ impl Store {
     }
 
     /// Read only unresolved approvals; old decisions must not be decoded on every idle tick.
+    /// Owner-facing pending and interrupted decisions. Use the status index
+    /// rather than decoding every historical approval after months of work.
+    pub fn outstanding_approvals(&self)->Result<Vec<Value>,String>{
+        let conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let mut stmt=conn.prepare(
+            "SELECT data,id,created_at,updated_at FROM records INDEXED BY idx_approval_pending
+             WHERE kind='approval'
+               AND json_extract(data,'$.status') IN ('pending','interrupted')
+             ORDER BY updated_at DESC,id DESC"
+        ).map_err(|error|error.to_string())?;
+        let rows=stmt.query_map([],record_from_row)
+            .map_err(|error|error.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())
+    }
+
     pub fn pending_approvals(&self) -> Result<Vec<Value>, String> {
         let conn = self.conn.lock().map_err(|error| error.to_string())?;
         let mut stmt = conn.prepare(
@@ -2467,6 +2482,29 @@ mod tests {
             "restoring old memory revisions must not reuse the former cache key");
         assert_eq!(copy.memory_corpus_revision().unwrap(),restored);
         let _=std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn approval_queue_filters_expensive_history_and_preserves_interrupted_decisions(){
+        let store=Store::open(Path::new(":memory:")).unwrap();
+        for (id,status) in [
+            ("old-approved","approved"),("pending-1","pending"),
+            ("old-denied","denied"),("interrupted-1","interrupted")
+        ] {
+            store.put("approval",&json!({"id":id,"status":status,
+                "sessionId":"chat"})).unwrap();
+        }
+        let queue=store.outstanding_approvals().unwrap();
+        assert_eq!(queue.len(),2);
+        let statuses=queue.iter().map(|row|row["status"].as_str().unwrap())
+            .collect::<std::collections::HashSet<_>>();
+        assert!(statuses.contains("pending"));
+        assert!(statuses.contains("interrupted"));
+        assert!(!statuses.contains("approved"));
+        assert!(!statuses.contains("denied"));
+        store.put("approval",&json!({"id":"pending-1","status":"approved"})).unwrap();
+        assert_eq!(store.outstanding_approvals().unwrap().len(),1);
+        assert_eq!(store.pending_approvals().unwrap().len(),0);
     }
 
     #[test]

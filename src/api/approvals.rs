@@ -3,19 +3,12 @@ use axum::{extract::{State},http::StatusCode,response::{IntoResponse,Response},J
 use serde_json::{json,Value};
 use super::response::error;
 
-pub async fn list_approvals(State(state): State<AppState>) -> Json<Value> {
-    let pending = state
-        .store
-        .all("approval")
-        .into_iter()
-        .filter(|record| {
-            matches!(
-                record.get("status").and_then(|value| value.as_str()),
-                Some("pending") | Some("interrupted")
-            )
-        })
-        .collect::<Vec<_>>();
-    Json(json!(pending))
+pub async fn list_approvals(State(state): State<AppState>) -> Response {
+    match state.store.outstanding_approvals(){
+        Ok(pending)=>Json(json!(pending)).into_response(),
+        Err(error)=>error(StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("승인 대기 목록을 불러오지 못했습니다: {error}")),
+    }
 }
 
 pub async fn resolve_approval(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
