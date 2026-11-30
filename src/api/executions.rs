@@ -106,9 +106,9 @@ pub async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Re
         )
             .into_response();
     }
-    if let Some(session) = execution["sessionId"].as_str() {
-        state.cancel_session(session);
-    }
+    // The execution must be claimed before its session is interrupted.
+    // A stale cancellation that lost to completion may not poison the
+    // cancellation epoch of an unrelated later turn in that session.
     let now = chrono::Utc::now().to_rfc3339();
     match state.store.patch_if(
         "execution",
@@ -124,6 +124,9 @@ pub async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Re
         }),
     ) {
         Some(saved) => {
+            if let Some(session) = saved["sessionId"].as_str() {
+                state.cancel_session(session);
+            }
             state.bus.record("execution", &saved);
             Json(saved).into_response()
         }
@@ -210,6 +213,25 @@ mod tests {
         drop(state);
         let _=std::fs::remove_dir_all(dir);
     }
+    #[tokio::test]
+    async fn stale_execution_cancellation_cannot_poison_a_finished_session() {
+        let dir=std::env::temp_dir().join(format!(
+            "dominion-execution-stale-stop-{}",uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),
+            Vault::open(&cfg.key_path()));
+        state.store.put("session",&json!({"id":"shared-session"})).unwrap();
+        state.store.put("execution",&json!({"id":"done","sessionId":"shared-session",
+            "status":"completed","phase":"succeeded"})).unwrap();
+        let response=cancel(State(state.clone()),Path("done".into())).await;
+        assert_eq!(response.status(),StatusCode::CONFLICT);
+        assert!(!state.is_cancelled("shared-session"));
+        assert_eq!(state.store.get("execution","done").unwrap()["status"],"completed");
+        drop(state);let _=std::fs::remove_dir_all(dir);
+    }
+
     #[tokio::test]
     async fn execution_cancel_commits_status_and_phase_in_the_same_patch() {
         let dir = std::env::temp_dir().join(format!("dominion-execution-cancel-{}", uuid::Uuid::new_v4()));
