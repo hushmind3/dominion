@@ -382,8 +382,28 @@ fn room_route_keys(state: &AppState, session_id: &str) -> Option<std::collection
 /// to a cloud model or silently switch a keyless/free route to a credentialed
 /// API. Such changes require an explicit setting on the originating route.
 /// Cloud-to-local and same-class failover remain available.
-fn fallback_crosses_owner_boundary(primary:&ProviderRef,alternative:&ProviderRef,origin:&Value)->bool {
-    if primary.local && !alternative.local && origin["allowRemoteFallback"]!=true {
+fn private_model_endpoint(base_url:&str,kind:&str)->bool {
+    if kind=="cli" {return true;}
+    let Some(host)=reqwest::Url::parse(base_url).ok()
+        .and_then(|url|url.host_str().map(str::to_owned)) else {return false;};
+    let host=host.trim_matches(&['[',']'][..]);
+    if host.eq_ignore_ascii_case("localhost") ||
+        host.to_ascii_lowercase().ends_with(".localhost") {return true;}
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip))=>ip.is_private()||ip.is_loopback()||ip.is_link_local(),
+        Ok(std::net::IpAddr::V6(ip))=>ip.is_loopback()||ip.is_unique_local()
+            ||ip.is_unicast_link_local(),
+        Err(_)=>false,
+    }
+}
+fn fallback_crosses_owner_boundary(
+    primary:&ProviderRef,alternative:&crate::engine::gateway::Route,origin:&Value,
+)->bool {
+    // The user-editable `local` display flag is not proof of the destination.
+    // A public Internet URL labeled local is still a remote API for privacy.
+    let source_private=private_model_endpoint(&primary.base_url,&primary.kind);
+    let target_private=private_model_endpoint(&alternative.base_url,&alternative.kind);
+    if source_private && !target_private && origin["allowRemoteFallback"]!=true {
         return true;
     }
     if primary.api_key.trim().is_empty() && !alternative.api_key.trim().is_empty()
@@ -434,18 +454,7 @@ async fn fallback_candidates(
                 allowed.contains(&format!("{}|{}", route.id, route.model))
             })
         })
-        .filter(|route| {
-            let alternate=ProviderRef {
-                id:route.id.clone(),name:route.name.clone(),
-                base_url:route.base_url.clone(),api_key:route.api_key.clone(),
-                model:route.model.clone(),tool_mode:route.tool_mode.clone(),
-                reasoning_protocol:route.reasoning_protocol.clone(),local:route.local,
-                context_tokens:route.context_tokens,max_output_tokens:route.max_output_tokens,
-                requests_per_minute:route.requests_per_minute,kind:route.kind.clone(),
-                account_id:route.account_id.clone(),
-            };
-            !fallback_crosses_owner_boundary(primary,&alternate,&origin)
-        })
+        .filter(|route| !fallback_crosses_owner_boundary(primary,route,&origin))
         // Native/API and compat/local models can take over the same turn.
         // A smaller context clips *only tool observations* for that attempt;
         // it does not prevent a local fallback when the tool output is large.
@@ -705,6 +714,11 @@ mod fallback_privacy_tests {
                 "model":model,"enabled":true,"toolMode":"native"})).unwrap();
         }
         state.save_secret("provider:remote-keyed","secret");
+        // The UI can mark a public URL as local for GPU concurrency, but this
+        // cannot bypass the actual destination boundary.
+        let mut disguised=state.store.get("provider","remote-free").unwrap();
+        disguised["local"]=json!(true);
+        state.store.put("provider",&disguised).unwrap();
         let request=TurnRequest::from_value(&json!({"input":"private note",
             "providerId":"local","toolsEnabled":false})).unwrap();
         let primary=select_provider(&state,&request,&json!({"id":"session"})).unwrap();
