@@ -648,7 +648,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      <span className="text-ink">{t('chat.visionRequired')}</span>
      <Button type="button" variant="secondary" disabled={busy||uploading}
       onClick={()=>imageProvider?.model?setRoute(imageProvider.id,imageProvider.model):openModels()}>
-      {imageProvider?.model?t('chat.visionSwitch',{provider:imageProvider.name,model:imageProvider.model}):t('chat.manageModels')}
+      {imageProvider?.model?t('chat.visionSwitch',{provider:imageProvider.name,model:imageProvider.model}):t('chat.manage')}
      </Button>
     </div>}
     {slashOpen&&<SlashMenu items={slashItems} active={slashActive} onChoose={chooseSlash}/>}

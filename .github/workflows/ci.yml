@@ -312,6 +312,7 @@ jobs:
           node --test web/tests/frontend-standards.test.mjs
           node --test web/tests/design-system-contract.test.mjs
           node --test web/tests/chat-attachments.test.mjs
+          node --experimental-strip-types --test web/tests/model-vision.test.mjs
           node --test web/tests/runtime-ux-contract.test.mjs
           node --experimental-strip-types --test web/tests/team-outcome.test.mjs
           node --experimental-strip-types --test web/tests/refresh-events.test.mjs
