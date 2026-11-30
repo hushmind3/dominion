@@ -169,26 +169,18 @@ pub async fn complete_for_execution(
 /// A provider explicitly marked for learning is used as the teacher model,
 /// even when the conversation itself runs on a smaller local model.
 pub fn learning_route(state: &AppState) -> Option<(String, String)> {
-    state
-        .store
-        .all("provider")
-        .into_iter()
-        .find(|provider| {
-            // Accept the legacy `learning` key for providers created before
-            // the role was renamed to `reflection`.
-            (provider["reflection"].as_bool() == Some(true)
-                || provider["learning"].as_bool() == Some(true))
-                && provider["enabled"].as_bool() != Some(false)
-        })
-        .and_then(|provider| {
-            Some((
-                provider["id"].as_str()?.to_string(),
-                provider["reflectionModel"].as_str()
-                    .or_else(|| provider["model"].as_str())
-                    .filter(|model| !model.is_empty())?
-                    .to_string(),
-            ))
-        })
+    state.store.all("provider").into_iter()
+        .filter(|provider| (provider["reflection"]==true||provider["learning"]==true)
+            && gateway::provider_eligible(provider))
+        .filter_map(|provider|{
+            // A stale reflection placeholder must never block a later valid
+            // model. Validate the *override* model on its own provider route.
+            let model=provider["reflectionModel"].as_str()
+                .or_else(||provider["model"].as_str())
+                .filter(|model|!model.is_empty())?;
+            let route=gateway::route_from_provider(state,&provider,Some(model)).ok()?;
+            Some((route.id,route.model))
+        }).next()
 }
 
 /// Learning and reflection should not fail just because the conversation used
@@ -255,6 +247,26 @@ mod tests {
     use crate::config::Config;
     use crate::db::Store;
     use crate::vault::Vault;
+
+    #[test]
+    fn reflection_route_skips_incomplete_provider_and_preserves_legacy_alias() {
+        let state=state();
+        for record in [
+            json!({"id":"a-incomplete","reflection":true,
+                "model":"not-routable","enabled":true}),
+            json!({"id":"b-disabled","reflection":true,
+                "baseUrl":"https://disabled.example/v1","model":"disabled",
+                "enabled":false}),
+            json!({"id":"c-legacy","learning":true,
+                "baseUrl":"https://usable.example/v1","model":"generic",
+                "reflectionModel":"research-large","enabled":true}),
+        ]{
+            state.store.put("provider",&record).unwrap();
+        }
+        let (provider,model)=learning_route(&state).expect("healthy reflection model");
+        assert_eq!(provider,"c-legacy");
+        assert_eq!(model,"research-large");
+    }
 
     #[tokio::test]
     async fn opencode_go_auxiliary_requests_keep_affinity_across_calls_and_headless_jobs() {
