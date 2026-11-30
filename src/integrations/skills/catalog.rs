@@ -631,6 +631,23 @@ fn repo_import_identity(target:&SkillRepoTarget,relative:&Path)->String {
         target.branch.as_deref().unwrap_or("HEAD"),relative.to_string_lossy())
 }
 
+// Preserve identities created by older versions that used the pasted URL
+// itself. Without this migration an update would create a second Skill and
+// silently lose the owner's existing review/activation.
+fn preferred_repo_identity(
+    target:&SkillRepoTarget,repo:&str,relative:&Path,existing:&[Value],
+)->String {
+    use sha2::{Digest,Sha256};
+    let legacy=format!("git:{repo}#{}",relative.to_string_lossy());
+    let hash=format!("{:x}",Sha256::digest(legacy.as_bytes()));
+    if existing.iter().any(|row|
+        row["importFingerprint"].as_str()==Some(hash.as_str())) {
+        legacy
+    }else{
+        repo_import_identity(target,relative)
+    }
+}
+
 struct CloneTemp(PathBuf);
 
 impl Drop for CloneTemp {
@@ -674,12 +691,13 @@ pub async fn import_repo(state: &AppState, repo: &str) -> Result<Value, String> 
     let mut added = 0;
     let mut names = Vec::new();
     let mut failures = Vec::new();
+    let existing=state.store.all("skill");
     for file in found {
         if let Some(dir) = file.parent() {
             let relative=dir.strip_prefix(&temp).unwrap_or(dir);
             // The temporary clone directory changes for every import.
             // A repository and its relative skill path remain stable.
-            let identity=repo_import_identity(&target,relative);
+            let identity=preferred_repo_identity(&target,repo,relative,&existing);
             match install(state, dir, &identity) {
                 Ok(_) => {
                     added += 1;
@@ -993,6 +1011,20 @@ mod tests {
         assert_eq!(frontmatter("---\nname: review\ndescription: |-\n  first\n  second\n---").1,
             "first\nsecond");
         assert_eq!(frontmatter("---\nname: incomplete").0, "");
+    }
+
+    #[test]
+    fn old_repository_skill_fingerprints_remain_updatable_without_duplicates(){
+        use sha2::{Digest,Sha256};
+        let raw="https://github.com/openai/skills/tree/main/skills/pdf";
+        let repo=skill_repo_target(raw).unwrap();
+        let path=Path::new("skills/pdf");
+        let legacy=format!("git:{raw}#{}",path.display());
+        let original=format!("{:x}",Sha256::digest(legacy.as_bytes()));
+        let existing=vec![json!({"importFingerprint":original,"enabled":true})];
+        assert_eq!(preferred_repo_identity(&repo,raw,path,&existing),legacy);
+        assert_eq!(preferred_repo_identity(&repo,raw,path,&[]),
+            repo_import_identity(&repo,path));
     }
 
     #[test]
