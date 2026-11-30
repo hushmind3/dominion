@@ -90,6 +90,20 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void):()=
   void connect()
  }
  const onVisible=()=>{if(document.visibilityState==='visible')wake()}
+ const onOwnerTokenChanged=()=>{
+  if(closed)return
+  // The new token may point at a different authorization context. Neither an
+  // old live connection nor its historical sequence cursor can be reused.
+  const previous=active
+  active=null
+  previous?.abort()
+  lastSeq=0
+  initialSync=true
+  backoffMs=1000
+  if(retry!==null){window.clearTimeout(retry);retry=null}
+  void connect()
+ }
+ window.addEventListener('dominion-owner-token-change',onOwnerTokenChanged)
  window.addEventListener('online',wake)
  window.addEventListener('focus',wake)
  document.addEventListener('visibilitychange',onVisible)
@@ -99,6 +113,7 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void):()=
   if(retry!==null){window.clearTimeout(retry);retry=null}
   active?.abort()
   active=null
+  window.removeEventListener('dominion-owner-token-change',onOwnerTokenChanged)
   window.removeEventListener('online',wake)
   window.removeEventListener('focus',wake)
   document.removeEventListener('visibilitychange',onVisible)

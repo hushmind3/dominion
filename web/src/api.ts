@@ -14,7 +14,14 @@ export function koreanReasoningEnabled(){
  try{return localStorage.getItem(koreanReasoningKey)!=='0'}catch{return true}
 }
 let authToken = ''
-export function setAuthToken(value: string) { authToken = value.trim() }
+export function setAuthToken(value: string) {
+ const next=value.trim()
+ if(authToken===next)return
+ authToken=next
+ // Existing authenticated SSE transports cannot change credentials midflight.
+ // Never keep an old session's subscription alive after changing owner keys.
+ if(typeof window!=='undefined')window.dispatchEvent(new Event('dominion-owner-token-change'))
+}
 
 export function apiFetch(url: string, init: RequestInit = {}) {
  const headers = new Headers(init.headers)
