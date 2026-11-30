@@ -286,9 +286,10 @@ mod tests {
         use sha2::{Digest,Sha256};
         let (state,dir)=state();
         let bytes=b"entire private uploaded source";
+        let id=uuid::Uuid::new_v4().to_string();
         let digest=format!("{:x}",Sha256::digest(bytes));
         state.store.put_attachment_source(&serde_json::json!({
-            "id":"fixture-source","name":"private.txt","mimeType":"text/plain",
+            "id":id,"name":"private.txt","mimeType":"text/plain",
             "size":bytes.len(),"sha256":digest,"sessionId":"session-1"
         }),bytes).unwrap();
         let backup=create_snapshot(&state).unwrap();
@@ -300,8 +301,16 @@ mod tests {
         let restored_db=dir.join("attachment-restore.sqlite");
         std::fs::write(&restored_db,&decrypted[41..]).unwrap();
         let restored=Store::open(&restored_db).unwrap();
-        assert_eq!(restored.attachment_source("fixture-source").unwrap(),bytes);
+        assert_eq!(restored.attachment_source(&id).unwrap(),bytes);
         drop(restored);
+        // Restore from the encrypted archive, not an on-disk copy of the
+        // original upload. Simulates transfer to another device where only
+        // the encrypted backup and keyring are present.
+        assert!(state.store.remove_attachment_source(&id));
+        assert!(state.store.get("attachment",&id).is_none());
+        crate::engine::restore_transaction::restore(&state,&decrypted[41..],
+            Some(state.vault.primary_key())).unwrap();
+        assert_eq!(state.store.attachment_source(&id).unwrap(),bytes);
         let old=dir.join("backups/dominion-legacy.sqlite.enc");
         std::fs::copy(&backup,&old).unwrap();
         assert_eq!(attachments_in_snapshot(&old),None,
