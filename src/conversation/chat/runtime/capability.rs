@@ -186,7 +186,9 @@ pub(super) async fn resolve(
         return Err("Discovered tool requires an active execution in the same session".into());
     }
     let operations=state.store.execution_operations(execution_id)?;
-    let receipt=operations.iter().find_map(|operation|{
+    // Receipts are ordered by opSeq ascending. A later search is allowed to
+    // refresh a tool whose schema or connection changed during the run.
+    let receipt=operations.iter().rev().find_map(|operation|{
         if operation["status"]!="completed" || operation["tool"]!=SEARCH ||
             operation["origin"]!="model" ||
             operation["sessionId"].as_str()!=Some(session_id) {
@@ -299,6 +301,43 @@ mod tests {
         drop(state);
         let _=std::fs::remove_dir_all(root);
     }
+    #[tokio::test]
+    async fn latest_search_receipt_can_refresh_a_stale_tool_schema(){
+        let (state,root)=state();
+        state.store.put("session",&json!({"id":"owner"})).unwrap();
+        state.store.put("execution",&json!({
+            "id":"run","sessionId":"owner","status":"running"
+        })).unwrap();
+        let fresh=search(&state,"owner",&json!({
+            "query":"workspace read","limit":8
+        })).await.unwrap();
+        assert!(fresh["matches"].as_array().unwrap().iter().any(|row|
+            row["name"]=="workspace_read"));
+        let mut stale=fresh.clone();
+        for entry in stale["matches"].as_array_mut().unwrap(){
+            if entry["name"]=="workspace_read"{
+                entry["schemaSha256"]=json!("outdated");
+            }
+        }
+        state.store.put("execution_operation",&json!({
+            "id":"stale","runId":"run","sessionId":"owner",
+            "opSeq":1,"status":"completed","origin":"model","tool":SEARCH,
+            "result":stale
+        })).unwrap();
+        let args=json!({
+            "name":"workspace_read","arguments":{"path":"README.md"}
+        });
+        assert!(resolve(&state,"owner","run",&args).await.is_err());
+        state.store.put("execution_operation",&json!({
+            "id":"fresh","runId":"run","sessionId":"owner",
+            "opSeq":2,"status":"completed","origin":"model","tool":SEARCH,
+            "result":fresh
+        })).unwrap();
+        assert!(resolve(&state,"owner","run",&args).await.is_ok());
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
+    }
+
     #[tokio::test]
     async fn schema_digest_cannot_be_forged_to_skip_live_tool_admission(){
         let (state,root)=state();
