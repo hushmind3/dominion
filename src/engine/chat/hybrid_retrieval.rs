@@ -125,6 +125,7 @@ fn parse_rerank_results(payload: &Value, candidates: &[usize], total: usize) -> 
 /// Return dense+lexical relevance scores. A configured local cross-encoder
 /// replaces the ordering only when the first-stage margin is uncertain.
 pub(crate) async fn scores(query: &str, documents: &[String]) -> (Vec<f64>, &'static str) {
+    if documents.is_empty() { return (Vec::new(),"empty-candidate-set"); }
     let query_terms = lexical_terms(query);
     let terms = documents.iter().map(|text| lexical_terms(text)).collect::<Vec<_>>();
     let lexical = terms.iter().map(|document| {
@@ -166,11 +167,19 @@ mod tests {
             vec!["피해야 할 음식은?", "땅콩이 들어간 음식은 피한다"]);
     }
 
+    #[test]
     fn lexical_fallback_is_korean_spacing_resistant_and_ignores_unrelated_text() {
         let query="데이터베이스 연결";
         let docs=vec!["데이터 베이스에 다시 연결".to_string(),"산책 경로를 정리".to_string()];
         let q=lexical_terms(query); let first=lexical_terms(&docs[0]); let second=lexical_terms(&docs[1]);
         assert!(q.intersection(&first).count()>q.intersection(&second).count());
+    }
+
+    #[tokio::test]
+    async fn empty_memory_candidates_never_call_an_embedding_model() {
+        let (result,method)=scores("데이터베이스 연결 오류를 찾아주세요",&[]).await;
+        assert!(result.is_empty());
+        assert_eq!(method,"empty-candidate-set");
     }
 
     #[tokio::test]

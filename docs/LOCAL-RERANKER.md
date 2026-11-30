@@ -2,13 +2,14 @@
 
 Dominion primes private-chat experience retrieval before the immutable prompt
 manifest is compiled. It scores up to 256 scope-authorized cases with local
-Qwen3 embeddings and calibrated dense/lexical relevance. If the top two scores
+EmbeddingGemma 2 (270M text-only) embeddings and calibrated dense/lexical relevance. If the top two scores
 are ambiguous, it can rerank at most 32 candidates through a loopback-only
 `llama.cpp` cross-encoder configured by `DOMINION_RERANK_URL`. Group context
 selection already uses the same asynchronous scorer.
 
 The embedding request uses local Ollama at `127.0.0.1:11434` with
-`qwen3-embedding:0.6b`. Both local requests have a three-second timeout. When a
+`embeddinggemma-2:270m-q8_0-text` by default, while `DOMINION_EMBEDDING_MODEL`
+can select another installed model (including `qwen3-embedding:0.6b`). Both local requests have a three-second timeout. When a
 local service is unavailable, ranking falls back to normalized Korean lexical
 and character-trigram matching. No query or stored conversation is sent to a
 remote embedding or reranking service.
