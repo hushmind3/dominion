@@ -704,7 +704,7 @@ fn compatibility_tools_are_available_and_round_limit_is_a_failure() {
 #[test]
 fn cancelling_a_stalled_model_does_not_wait_for_network_data() {
     let _serial = serial();
-    let (port, _) = scripted_provider(|_| {
+    let (port, requests) = scripted_provider(|_| {
         std::thread::sleep(Duration::from_secs(5));
         vec![json!({"choices":[{"delta":{"content":"too late"},"finish_reason":"stop"}]})]
     });
@@ -732,13 +732,23 @@ fn cancelling_a_stalled_model_does_not_wait_for_network_data() {
         assert!(started.elapsed() < Duration::from_secs(3));
         std::thread::sleep(Duration::from_millis(20));
     }
+    // A persisted running execution is only the preflight stage; on a
+    // loaded CI runner it can still be compiling context, or fail before the
+    // fake model request even arrives. Wait for the upstream HTTP request so
+    // this actually tests cancelling a stalled model, not a scheduling race.
+    while requests.lock().unwrap().is_empty() {
+        assert!(started.elapsed() < Duration::from_secs(5),
+            "model request never reached the stalled provider");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let cancelled_at = Instant::now();
     app.post(&format!("/api/sessions/{id}/cancel"), &json!({}));
     let stream = turn.join().unwrap();
     assert!(
-        started.elapsed() < Duration::from_secs(2),
-        "cancellation stalled"
+        cancelled_at.elapsed() < Duration::from_secs(2),
+        "cancellation waited on network data: {stream}"
     );
-    assert!(stream.contains("중단"));
+    assert!(stream.contains("중단"), "cancel must emit an error event: {stream}");
     assert!(!stream.contains("too late"));
     assert_eq!(app.get("/api/executions")[0]["status"], "cancelled");
     assert_eq!(app.get("/api/executions")[0]["taskOutcome"], "cancelled");
