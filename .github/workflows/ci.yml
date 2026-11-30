@@ -259,3 +259,4 @@ jobs:
           node web/tests/responsive-shell.smoke.mjs
           node web/tests/extension-store.smoke.mjs
           node web/tests/memory-editor.smoke.mjs
+          node web/tests/backup-attachments.smoke.mjs

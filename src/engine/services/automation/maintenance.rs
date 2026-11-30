@@ -423,6 +423,27 @@ mod tests {
     }
 
     #[test]
+    fn backup_retention_removes_companion_manifest_for_evicted_snapshots(){
+        let dir=std::env::temp_dir().join(format!("backup-prune-manifest-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..4{
+            let path=dir.join(format!("dominion-20261130-00000{i}.sqlite.enc"));
+            std::fs::write(&path,b"encrypted").unwrap();
+            std::fs::write(snapshot_manifest_path(&path),b"{}").unwrap();
+        }
+        let removed=prune_backups(&dir,1);
+        assert_eq!(removed.len(),3);
+        for path in removed{
+            assert!(!path.exists());
+            assert!(!snapshot_manifest_path(&path).exists());
+        }
+        let remaining=dir.join("dominion-20261130-000003.sqlite.enc");
+        assert!(remaining.exists());
+        assert!(snapshot_manifest_path(&remaining).exists());
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn retention_keeps_the_newest_snapshots_only() {
         let dir = std::env::temp_dir().join(format!("dominion-backup-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
