@@ -78,10 +78,18 @@ pub async fn create(State(state):State<AppState>,Json(body):Json<Value>)->Respon
 pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Response{
     let Some(job)=state.store.get("job",&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.")};
     if !matches!(job["status"].as_str(),Some("queued"|"running")){return error(StatusCode::CONFLICT,"진행 중인 작업만 중단할 수 있습니다.");}
-    if let Some(session)=job["sessionId"].as_str(){state.cancel_session(session);}
-    match state.store.patch_if("job",&id,"status",&job["status"],&json!({"status":"cancelled","cancelRequested":true,"finishedAt":chrono::Utc::now().to_rfc3339()})){
-        Some(saved)=>{state.bus.record("job",&saved);Json(saved).into_response()},None=>state.store.get("job",&id).map(|j|Json(j).into_response()).unwrap_or_else(||error(StatusCode::CONFLICT,"작업 상태가 변경되었습니다."))
+    // Claim cancellation before signalling the owning session. A stale
+    // request racing with completion must never cancel a finished turn or
+    // unrelated work. Prompt jobs only gain a top-level sessionId when run.
+    let Some(saved)=state.store.patch_if("job",&id,"status",&job["status"],
+        &json!({"status":"cancelled","cancelRequested":true,"finishedAt":chrono::Utc::now().to_rfc3339()}))
+    else{return error(StatusCode::CONFLICT,"작업 상태가 변경되어 중단할 수 없습니다.");};
+    if let Some(session)=saved["sessionId"].as_str()
+        .or_else(||saved.pointer("/input/sessionId").and_then(Value::as_str)){
+        state.cancel_session(session);
     }
+    state.bus.record("job",&saved);
+    Json(saved).into_response()
 }
 
 /// Owner-initiated continuation uses the original native delegation tool.
@@ -263,6 +271,68 @@ mod scoped_listing_tests {
         let body=axum::body::to_bytes(all.into_body(),1024*1024).await.unwrap();
         let rows:Value=serde_json::from_slice(&body).unwrap();
         assert_eq!(rows.as_array().unwrap().len(),3);
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
+    }
+}
+
+#[cfg(test)]
+mod owner_cancel_tests {
+    use super::*;
+
+    fn fixture() -> AppState {
+        let root=std::env::temp_dir().join(format!(
+            "dominion-job-cancel-{}",uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let config=crate::config::Config{
+            port:0,data_dir:root.clone(),web_dir:root.join("web"),workspace:root
+        };
+        AppState::new(config.clone(),
+            crate::db::Store::open(&config.db_path()).unwrap(),
+            crate::vault::Vault::open(&config.key_path()))
+    }
+
+    #[tokio::test]
+    async fn queued_job_with_input_session_is_actually_cancelled() {
+        let state=fixture();
+        state.store.put("session",&json!({"id":"owned"})).unwrap();
+        state.store.put("session",&json!({"id":"foreign"})).unwrap();
+        for (id,session,status) in [
+            ("target","owned","queued"),
+            ("sibling","owned","running"),
+            ("unrelated","foreign","running"),
+            ("done","owned","completed")
+        ]{
+            state.store.put("job",&json!({"id":id,"kind":"prompt",
+                "status":status,"input":{"sessionId":session,"prompt":"work"}})).unwrap();
+        }
+        let response=cancel(State(state.clone()),Path("target".into())).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        let target=state.store.get("job","target").unwrap();
+        assert_eq!(target["status"],"cancelled");
+        assert_eq!(target["cancelRequested"],true);
+        assert!(state.is_cancelled("owned"));
+        assert!(!state.is_cancelled("foreign"));
+        assert_eq!(state.store.get("job","sibling").unwrap()["status"],"cancelled");
+        assert_eq!(state.store.get("job","unrelated").unwrap()["status"],"running");
+        assert_eq!(state.store.get("job","done").unwrap()["status"],"completed");
+        let root=state.config.data_dir.clone();
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_completed_job_must_not_cancel_its_session() {
+        let state=fixture();
+        state.store.put("session",&json!({"id":"safe"})).unwrap();
+        state.store.put("job",&json!({"id":"finished","kind":"prompt",
+            "status":"completed","input":{"sessionId":"safe"}})).unwrap();
+        let response=cancel(State(state.clone()),Path("finished".into())).await;
+        assert_eq!(response.status(),StatusCode::CONFLICT);
+        assert!(!state.is_cancelled("safe"));
+        assert_eq!(state.store.get("job","finished").unwrap()["status"],"completed");
+        let root=state.config.data_dir.clone();
         drop(state);
         let _=std::fs::remove_dir_all(root);
     }
