@@ -36,6 +36,10 @@ impl Driver {
         Ok(Some(self.rounds))
     }
 
+    pub(crate) fn round_number(&self) -> usize {
+        self.rounds
+    }
+
     pub fn begin_model_round(&mut self, cancelled: bool) -> Result<(), &'static str> {
         if cancelled {return Err("execution cancelled");}
         if self.rounds >= self.max_rounds {return Err("model round limit exceeded");}

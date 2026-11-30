@@ -70,6 +70,7 @@ pub struct ModelResponse {
 pub struct PreparedResponse{
     step:Step,
     calls:Vec<(String,String)>,
+    round:usize,
 }
 impl PreparedResponse{
     pub fn step(&self)->Step{self.step}
@@ -112,13 +113,18 @@ impl<'a,A:AgentLoop+?Sized> Harness<'a,A>{
         if matches!(step,Step::Execute{..}){
             Driver::validate_call_ids(calls.iter().map(|(id,_)|id.as_str()))?;
         }
-        Ok(PreparedResponse{step,calls})
+        Ok(PreparedResponse{step,calls,round:self.driver.round_number()})
     }
     /// The only post-proposal batch admission path. Rechecks both the
     /// currently advertised tools and turn-local call IDs atomically.
     pub fn admit_prepared(
         &mut self,prepared:&PreparedResponse,visible:&[Value],enabled:bool,
     )->Result<(),&'static str>{
+        // Provider call IDs may legitimately repeat in the next round,
+        // but admission tickets from an earlier response must not.
+        if prepared.round!=self.driver.round_number(){
+            return Err("stale model response admission");
+        }
         match prepared.step{
             Step::Answer=>Ok(()),
             Step::Execute{..}=>self.admit_batch(
@@ -343,6 +349,28 @@ mod tests{
         assert_eq!(answer.step(),Step::Answer);
         assert_eq!(answer.call_count(),0);
         assert!(harness.admit_prepared(&answer,&visible,true).is_ok());
+    }
+
+    #[tokio::test]
+    async fn admission_ticket_cannot_be_replayed_after_next_model_round(){
+        struct Safe;
+        impl AgentLoop for Safe{
+            fn name(&self)->&'static str{"safe"}
+            fn after_model(&mut self,o:RoundObservation)->Step{
+                if o.proposed_calls==0{Step::Answer}else{Step::Execute{calls:o.proposed_calls}}
+            }
+        }
+        let mut driver=Driver::new(2,2);
+        let mut policy=Safe;
+        let mut harness=Harness::new(&mut driver,&mut policy);
+        let visible=vec![json!({"name":"read"})];
+        harness.request_model(false,std::future::ready(Ok::<_,String>(()))).await.unwrap();
+        let stale=harness.prepare_response([("reused","read")],false,true).unwrap();
+        harness.admit_prepared(&stale,&visible,true).unwrap();
+        harness.request_model(false,std::future::ready(Ok::<_,String>(()))).await.unwrap();
+        assert_eq!(harness.admit_prepared(&stale,&visible,true),Err("stale model response admission"));
+        let fresh=harness.prepare_response([("reused","read")],false,true).unwrap();
+        assert!(harness.admit_prepared(&fresh,&visible,true).is_ok());
     }
 
     #[test]
