@@ -146,18 +146,18 @@ export function SkillLibrary(){
      <p className="my-4 min-h-14 line-clamp-3 break-words text-sm leading-5 text-muted">
       {skill.description||skill.instructions.slice(0,320)}
      </p>
-     <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-divider pt-3">
-      <Button size="sm" disabled={busy} variant={isSkillActive(skill)?'secondary':'primary'}
+     <div className="mt-auto grid grid-cols-2 gap-2 border-t border-divider pt-3">
+      <Button size="sm" className="!w-full" disabled={busy} variant={isSkillActive(skill)?'secondary':'primary'}
        onClick={()=>void act(()=>post('/api/skills',toggledSkill(skill)),
         isSkillActive(skill)?(en?'Skill disabled.':'스킬을 비활성화했습니다.'):(en?'Skill enabled.':'스킬을 활성화했습니다.'))}>
        {isSkillActive(skill)?(en?'Disable':'비활성화'):(en?'Enable':'활성화')}
       </Button>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={()=>setEditing(skill)}>{en?'Edit':'수정'}</Button>
+      <Button size="sm" variant="ghost" className="!w-full" disabled={busy} onClick={()=>setEditing(skill)}>{en?'Edit':'수정'}</Button>
       <a href={'/api/skills/'+encodeURIComponent(skill.id)+'/export'} download={skill.name+'.md'}
-       className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs text-muted hover:bg-canvas hover:text-ink">
+       className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-divider px-2 text-xs text-muted hover:bg-canvas hover:text-ink">
        <Download size={14}/>{en?'Export':'내보내기'}
       </a>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={()=>{
+      <Button size="sm" variant="ghost" className="!w-full" disabled={busy} onClick={()=>{
        if(window.confirm(en?'Remove this skill?':'스킬을 제거하시겠습니까?')){
         void act(()=>del('/api/skills/'+encodeURIComponent(skill.id)),en?'Skill removed.':'스킬을 제거했습니다.')
        }
