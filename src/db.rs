@@ -920,7 +920,7 @@ impl Store {
     pub fn execution_overview(&self, limit: usize, offset: usize) -> Result<Vec<Value>, String> {
         let conn=self.conn.lock().map_err(|error|error.to_string())?;
         let mut stmt=conn.prepare(
-            "SELECT data,id,created_at,updated_at FROM records
+            "SELECT data,id,created_at,updated_at FROM records INDEXED BY idx_execution_overview
              WHERE kind='execution'
              ORDER BY COALESCE(json_extract(data,'$.startedAt'),
                                json_extract(data,'$.createdAt'),'') DESC,
@@ -2341,7 +2341,7 @@ mod tests {
         assert!(store.execution_overview(2,3).unwrap().is_empty());
         let conn=store.conn.lock().unwrap();
         let plan=conn.prepare(
-            "EXPLAIN QUERY PLAN SELECT data,id,created_at,updated_at FROM records
+            "EXPLAIN QUERY PLAN SELECT data,id,created_at,updated_at FROM records INDEXED BY idx_execution_overview
              WHERE kind='execution'
              ORDER BY COALESCE(json_extract(data,'$.startedAt'),
                                json_extract(data,'$.createdAt'),'') DESC,
