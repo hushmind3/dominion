@@ -623,6 +623,14 @@ fn skill_repo_target(input: &str) -> Result<SkillRepoTarget, String> {
     })
 }
 
+fn repo_import_identity(target:&SkillRepoTarget,relative:&Path)->String {
+    // A GitHub folder URL and a SKILL.md link to that same folder are the
+    // same origin. Avoid resetting a reviewed skill or duplicating its record
+    // merely because the owner pasted a different share-link form.
+    format!("git:{}@{}#{}",target.clone_url,
+        target.branch.as_deref().unwrap_or("HEAD"),relative.to_string_lossy())
+}
+
 struct CloneTemp(PathBuf);
 
 impl Drop for CloneTemp {
@@ -671,7 +679,7 @@ pub async fn import_repo(state: &AppState, repo: &str) -> Result<Value, String> 
             let relative=dir.strip_prefix(&temp).unwrap_or(dir);
             // The temporary clone directory changes for every import.
             // A repository and its relative skill path remain stable.
-            let identity=format!("git:{repo}#{}",relative.to_string_lossy());
+            let identity=repo_import_identity(&target,relative);
             match install(state, dir, &identity) {
                 Ok(_) => {
                     added += 1;
@@ -985,6 +993,19 @@ mod tests {
         assert_eq!(frontmatter("---\nname: review\ndescription: |-\n  first\n  second\n---").1,
             "first\nsecond");
         assert_eq!(frontmatter("---\nname: incomplete").0, "");
+    }
+
+    #[test]
+    fn same_github_skill_has_stable_identity_across_folder_and_file_links(){
+        let folder=skill_repo_target(
+            "https://github.com/openai/skills/tree/main/skills/pdf").unwrap();
+        let file=skill_repo_target(
+            "https://github.com/openai/skills/blob/main/skills/pdf/SKILL.md").unwrap();
+        let path=Path::new("skills/pdf");
+        assert_eq!(repo_import_identity(&folder,path),repo_import_identity(&file,path));
+        let other=skill_repo_target(
+            "https://github.com/openai/skills/tree/stable/skills/pdf").unwrap();
+        assert_ne!(repo_import_identity(&folder,path),repo_import_identity(&other,path));
     }
 
     #[test]
