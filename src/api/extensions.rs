@@ -61,10 +61,75 @@ pub async fn mcp_discover(State(state): State<AppState>) -> Json<Value> {
     Json(json!(items))
 }
 
+fn skill_as_markdown(skill:&Value)->Option<(String,String)>{
+    let original=skill["instructions"].as_str()?.trim_start_matches('\u{feff}');
+    if original.trim().is_empty(){return None}
+    let name=skill["name"].as_str().unwrap_or("Skill");
+    let mut slug=String::new();
+    for ch in name.chars().take(100){
+        if ch.is_ascii_alphanumeric(){slug.push(ch.to_ascii_lowercase())}
+        else if !slug.ends_with('-'){slug.push('-')}
+    }
+    let slug=slug.trim_matches('-');
+    let slug=if slug.is_empty(){"skill".to_owned()}else{slug.chars().take(64).collect()};
+    // Preserve source frontmatter and complete instructions verbatim. Records
+    // created in the editor have no frontmatter and need portable metadata.
+    let markdown=if original.starts_with("---\n") || original.starts_with("---\r\n"){
+        original.to_owned()
+    }else{
+        let description=skill["description"].as_str()
+            .filter(|text|!text.trim().is_empty())
+            .unwrap_or(name);
+        format!("---\nname: {}\ndescription: {}\n---\n\n{}\n",
+            serde_json::to_string(&slug).ok()?,
+            serde_json::to_string(description).ok()?,
+            original)
+    };
+    Some((slug,markdown))
+}
+
 pub async fn export_skill(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    match state.store.get("skill", &id) {
-        Some(skill) => Json(skill).into_response(),
-        None => error(StatusCode::NOT_FOUND, "스킬을 찾을 수 없습니다."),
+    let Some(skill)=state.store.get("skill",&id) else {
+        return error(StatusCode::NOT_FOUND,"스킬을 찾을 수 없습니다.");
+    };
+    let Some((slug,markdown))=skill_as_markdown(&skill) else {
+        return error(StatusCode::BAD_REQUEST,"스킬 지시문이 없습니다.");
+    };
+    let mut response=markdown.into_response();
+    response.headers_mut().insert(
+        axum::http::header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("text/markdown; charset=utf-8"));
+    // The ASCII-only slug also prevents Content-Disposition header injection.
+    if let Ok(disposition)=axum::http::HeaderValue::from_str(
+        &format!("attachment; filename=\"{slug}.md\"")){
+        response.headers_mut().insert(axum::http::header::CONTENT_DISPOSITION,disposition);
+    }
+    response
+}
+
+#[cfg(test)]
+mod skill_export_tests {
+    use super::*;
+    #[test]
+    fn exports_editor_skills_as_real_portable_markdown() {
+        let source=json!({"name":"Review & Audit","description":"Check: regressions\\nStep 2",
+            "instructions":"Verify code changes.\\nThen validate."});
+        let (filename,body)=skill_as_markdown(&source).unwrap();
+        assert_eq!(filename,"review-audit");
+        assert!(body.starts_with("---\\nname: \\"review-audit\\"\\ndescription: "));
+        assert!(body.contains("Check: regressions"));
+        assert!(body.ends_with("Verify code changes.\\nThen validate.\\n"));
+        assert!(!body.contains("\\"enabled\\""));
+    }
+    #[test]
+    fn preserves_external_skill_frontmatter_and_rejects_empty_skill() {
+        let text="---\\nname: original\\ndescription: Existing metadata\\n---\\nLong instructions.";
+        let (_,body)=skill_as_markdown(&json!({"name":"Original","instructions":text})).unwrap();
+        assert_eq!(body,text);
+        assert!(skill_as_markdown(&json!({"name":"empty","instructions":"   "})).is_none());
+        let (slug,body)=skill_as_markdown(&json!({"name":"검토","instructions":"내용"})).unwrap();
+        assert_eq!(slug,"skill");
+        assert!(body.contains("내용"));
     }
 }
 
