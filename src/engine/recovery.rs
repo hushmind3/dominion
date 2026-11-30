@@ -148,8 +148,14 @@ pub fn acceptance_progress(
     gaps: &[String],
     evidence: &[Value],
 ) -> Result<Value, String> {
-    let mut execution = state.store.get("execution", execution_id)
+    let execution = state.store.get("execution", execution_id)
         .ok_or("acceptance progress has no execution record")?;
+    // Capture a lifecycle/revision snapshot. An acceptance pass must not
+    // overwrite a concurrent cancellation, finalization or newer proof.
+    let observed_status=execution["status"].clone();
+    let observed_outcome=execution["taskOutcome"].clone();
+    let observed_history=execution["acceptanceTrajectory"].clone();
+    let observed_progress=execution["acceptanceProgress"].clone();
     let mut history = execution["acceptanceTrajectory"]
         .as_array().cloned().unwrap_or_default();
     let previous = history.last();
@@ -260,10 +266,22 @@ pub fn acceptance_progress(
         .remove("obligationLineage");
     history.push(compact);
     if history.len() > 12 { history = history.split_off(history.len() - 12); }
-    execution["acceptanceTrajectory"] = json!(history);
-    execution["acceptanceProgress"] = record.clone();
-    let saved = state.store.put("execution", &execution)
-        .ok_or("acceptance progress could not be stored")?;
+    let saved=state.store.mutate_record("execution",execution_id,
+        json!({"id":execution_id}),|current|{
+            if current["status"]!=observed_status
+                ||current["taskOutcome"]!=observed_outcome
+                ||current["acceptanceTrajectory"]!=observed_history
+                ||current["acceptanceProgress"]!=observed_progress {
+                return Err("acceptance progress changed concurrently; reread the execution".into());
+            }
+            if matches!(current["status"].as_str(),
+                Some("completed"|"failed"|"cancelled"|"interrupted")) {
+                return Err("terminal execution cannot receive new acceptance evidence".into());
+            }
+            current["acceptanceTrajectory"]=json!(history);
+            current["acceptanceProgress"]=record.clone();
+            Ok(vec![])
+        })?;
     state.bus.record("execution", &saved);
     Ok(record)
 }
@@ -271,6 +289,30 @@ pub fn acceptance_progress(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminal_cancellation_blocks_late_acceptance_writers() {
+        use crate::{config::Config,db::Store,vault::Vault};
+        let dir=std::env::temp_dir().join(format!(
+            "dominion-acceptance-late-{}",uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),
+            workspace:dir.clone()};
+        let state=AppState::new(config.clone(),Store::open(&config.db_path()).unwrap(),
+            Vault::open(&config.key_path()));
+        state.store.put("execution",&json!({
+            "id":"cancelled","status":"cancelled",
+            "acceptanceTrajectory":[{"round":0,"gaps":["saved"]}],
+            "evidence":{"artifact":"must survive"}
+        })).unwrap();
+        assert!(acceptance_progress(&state,"cancelled",1,&[],&[]).is_err());
+        let stored=state.store.get("execution","cancelled").unwrap();
+        assert_eq!(stored["status"],"cancelled");
+        assert_eq!(stored["acceptanceTrajectory"][0]["gaps"][0],"saved");
+        assert_eq!(stored["evidence"]["artifact"],"must survive");
+        drop(state);let _=std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn acceptance_feedback_repair_frontier_uses_real_verifier_and_sqlite_receipts() {
