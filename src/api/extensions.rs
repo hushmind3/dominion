@@ -112,18 +112,18 @@ mod skill_export_tests {
     use super::*;
     #[test]
     fn exports_editor_skills_as_real_portable_markdown() {
-        let source=json!({"name":"Review & Audit","description":"Check: regressions\\nStep 2",
-            "instructions":"Verify code changes.\\nThen validate."});
+        let source=json!({"name":"Review & Audit","description":"Check: regressions\nStep 2",
+            "instructions":"Verify code changes.\nThen validate."});
         let (filename,body)=skill_as_markdown(&source).unwrap();
         assert_eq!(filename,"review-audit");
-        assert!(body.starts_with("---\\nname: \\"review-audit\\"\\ndescription: "));
+        assert!(body.starts_with("---\nname: \"review-audit\"\ndescription: "));
         assert!(body.contains("Check: regressions"));
-        assert!(body.ends_with("Verify code changes.\\nThen validate.\\n"));
-        assert!(!body.contains("\\"enabled\\""));
+        assert!(body.ends_with("Verify code changes.\nThen validate.\n"));
+        assert!(!body.contains("\"enabled\""));
     }
     #[test]
     fn preserves_external_skill_frontmatter_and_rejects_empty_skill() {
-        let text="---\\nname: original\\ndescription: Existing metadata\\n---\\nLong instructions.";
+        let text="---\nname: original\ndescription: Existing metadata\n---\nLong instructions.";
         let (_,body)=skill_as_markdown(&json!({"name":"Original","instructions":text})).unwrap();
         assert_eq!(body,text);
         assert!(skill_as_markdown(&json!({"name":"empty","instructions":"   "})).is_none());
