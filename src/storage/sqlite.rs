@@ -98,6 +98,13 @@ fn merge_improvement_update(current: &Value, update: &Value) -> Value {
 pub struct Store {
     conn: Arc<Mutex<Connection>>,
     path: PathBuf,
+    cache_identity: uuid::Uuid,
+}
+
+impl Store {
+    /// Unique per opened store, shared by clones. Never reuse semantic cache
+    /// scores from a previous database instance, even at the same path.
+    pub(crate) fn cache_identity(&self) -> uuid::Uuid { self.cache_identity }
 }
 
 /// Room dashboard data selected on the SQLite side rather than scanning every

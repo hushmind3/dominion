@@ -7,6 +7,14 @@ use std::{collections::{BTreeMap,BTreeSet,hash_map::DefaultHasher}, hash::{Hash,
 
 const DEFAULT_MODEL: &str = "embeddinggemma-2:270m-q8_0-text";
 const OLLAMA_EMBED: &str = "http://127.0.0.1:11434/api/embed";
+
+/// Private owner context must not be forwarded through an ambient HTTP proxy
+/// or a redirect from the supposedly local model server.
+fn local_client() -> Option<reqwest::Client> {
+    reqwest::Client::builder().no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(3)).build().ok()
+}
 fn embedding_inputs(model: &str, query: &str, documents: &[String]) -> Vec<String> {
     if model.starts_with("embeddinggemma-2") {
         std::iter::once(format!("task: search result | query: {query}"))
@@ -62,7 +70,7 @@ async fn embed(texts: &[String]) -> Option<Vec<Vec<f64>>> {
         }
     }
     if missing.is_empty() { return result.into_iter().collect(); }
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(3)).build().ok()?;
+    let client = local_client()?;
     let bounded=missing.iter().map(|text|{
         let chars=text.chars().collect::<Vec<_>>();
         if chars.len()<=4096 { text.clone() }
@@ -91,7 +99,7 @@ async fn adaptive_rerank(query: &str, documents: &[String], scores: &[f64]) -> O
     if !needs_reranking(scores,&order) { return None; }
     let candidates = order.iter().take(32).copied().collect::<Vec<_>>();
     let body = json!({"query":query,"documents":candidates.iter().map(|i|&documents[*i]).collect::<Vec<_>>(),"top_n":candidates.len()});
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(3)).build().ok()?;
+    let client = local_client()?;
     let response = client.post(endpoint).json(&body).send().await.ok()?;
     if !response.status().is_success() { return None; }
     let payload: Value = response.json().await.ok()?;
@@ -101,8 +109,10 @@ async fn adaptive_rerank(query: &str, documents: &[String], scores: &[f64]) -> O
 fn local_reranker_endpoint(base: &str) -> Option<String> {
     let url = reqwest::Url::parse(base).ok()?;
     let host = url.host_str()?;
-    let local = host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip|ip.is_loopback());
-    if !local || !matches!(url.scheme(),"http"|"https") || !url.username().is_empty() || url.password().is_some() { return None; }
+    let local = host == "localhost" || host.trim_matches(|c|c=='['||c==']')
+        .parse::<std::net::IpAddr>().is_ok_and(|ip|ip.is_loopback());
+    if !local || !matches!(url.scheme(),"http"|"https") || !url.username().is_empty()
+        || url.password().is_some() || url.query().is_some() || url.fragment().is_some() { return None; }
     Some(format!("{}/reranking",base.trim_end_matches('/')))
 }
 
@@ -112,11 +122,14 @@ fn needs_reranking(scores: &[f64], order: &[usize]) -> bool {
 
 fn parse_rerank_results(payload: &Value, candidates: &[usize], total: usize) -> Option<Vec<f64>> {
     let results = payload["results"].as_array()?;
+    if results.len()!=candidates.len() { return None; }
+    let mut seen=BTreeSet::new();
     let mut reranked = vec![0.0; total];
     for result in results {
         let local_index = result["index"].as_u64()? as usize;
         let global_index = *candidates.get(local_index)?;
         let relevance = result.get("relevance_score").or_else(||result.get("score"))?.as_f64()?;
+        if !seen.insert(local_index) || global_index>=total || !relevance.is_finite() {return None;}
         reranked[global_index] = relevance;
     }
     (!results.is_empty()).then_some(reranked)
@@ -233,9 +246,18 @@ mod tests {
     }
 
     #[test]
+    fn incomplete_or_duplicate_reranking_does_not_replace_dense_scores() {
+        assert!(parse_rerank_results(&json!({"results":[{"index":0,"score":0.8}]}),&[0,1],2).is_none());
+        assert!(parse_rerank_results(&json!({"results":[{"index":0,"score":0.8},{"index":0,"score":0.1}]}),&[0,1],2).is_none());
+    }
+
+    #[test]
     fn reranking_is_local_only_and_skipped_for_confident_rankings() {
         assert_eq!(local_reranker_endpoint("http://127.0.0.1:8081/v1").as_deref(),Some("http://127.0.0.1:8081/v1/reranking"));
         assert!(local_reranker_endpoint("https://example.com").is_none());
+        assert!(local_reranker_endpoint("http://localhost/v1?target=remote").is_none());
+        assert!(local_reranker_endpoint("http://localhost/v1#fragment").is_none());
+        assert_eq!(local_reranker_endpoint("http://[::1]:8081/v1").as_deref(),Some("http://[::1]:8081/v1/reranking"));
         assert!(!needs_reranking(&[0.9,0.5],&[0,1]));
         assert!(needs_reranking(&[0.7,0.69],&[0,1]));
     }

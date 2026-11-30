@@ -12,30 +12,55 @@ pub(crate) fn semantic_cache() -> &'static Mutex<HashMap<String, SemanticScores>
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 pub(crate) fn semantic_cache_key(store: &Store, scope: &MemoryScope, query: &str) -> String {
+    use sha2::{Digest,Sha256};
     let mut sources=store.all("memory");sources.extend(store.all("memory_document_chunk"));
-    let corpus = sources.iter().map(|record| format!("{}:{}:{}",
-        record["id"].as_str().unwrap_or(""), record["updatedAt"].as_str().unwrap_or(""),
-        record["text"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n");
-    let revision = stable_id(&[&corpus]);
-    stable_id(&[&scope.partition_key, &scope.session_id, scope.agent_id.as_deref().unwrap_or(""), query, &revision])
+    // Canonical records include visibility, provenance and lifecycle, not only
+    // text and second-resolution timestamps. Ignore recall counters: observing
+    // a memory must not invalidate its embedding.
+    let mut records=sources.into_iter().map(|mut record|{
+        if let Some(fields)=record.as_object_mut(){
+            fields.remove("uses");
+            fields.remove("lastUsedAt");
+            fields.remove("updatedAt");
+        }
+        record.to_string()
+    }).collect::<Vec<_>>();
+    records.sort_unstable();
+    let mut digest=Sha256::new();
+    for record in records {digest.update((record.len() as u64).to_le_bytes());digest.update(record.as_bytes());}
+    let revision=format!("{:x}",digest.finalize());
+    let configuration=json!([
+        std::env::var("DOMINION_EMBEDDING_MODEL").ok(),
+        std::env::var("DOMINION_RERANK_URL").ok()
+    ]).to_string();
+    stable_id(&[&store.cache_identity().to_string(), &scope.partition_key, &scope.session_id,
+        scope.agent_id.as_deref().unwrap_or(""), query, &configuration, &revision])
 }
 pub(crate) fn cached_semantic_scores(store: &Store, scope: &MemoryScope, query: &str) -> Option<SemanticScores> {
-    semantic_cache().lock().ok()?.get(&semantic_cache_key(store, scope, query)).cloned()
+    let key=semantic_cache_key(store, scope, query);
+    semantic_cache().lock().ok()?.get(&key).cloned()
 }
 pub async fn prime_semantic_retrieval(store: &Store, scope: &MemoryScope, query: &str) {
+    let key=semantic_cache_key(store, scope, query);
+    if semantic_cache().lock().ok().is_some_and(|cache| cache.contains_key(&key)) { return; }
     let mut candidates=store.memory_retrieval_candidates(&scope.partition_key, &scope.session_id, scope.agent_id.as_deref());
     candidates.extend(store.all("memory_document_chunk").into_iter().map(|mut r|{r["recordKind"]=json!("memory_document_chunk");r}));
+    let mut visibility=RecallCache::default();
     let records = candidates.into_iter()
-        .into_iter().filter(|record| recallable(store, record, scope)).collect::<Vec<_>>();
+        .filter(|record| recallable_cached(store, record, scope, &mut visibility)).collect::<Vec<_>>();
     if records.is_empty() { return; }
     let documents = records.iter().map(|record| record["text"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
     let (scores, method) = crate::conversation::chat::hybrid_retrieval::scores(query, &documents).await;
     let semantic = records.iter().zip(scores).filter_map(|(record, score)|
         record["id"].as_str().map(|id| (id.to_string(), (score, method))))
         .collect::<HashMap<_, _>>();
+    // The database can change while waiting for the embedding server.
+    // Never publish old scores under a new corpus revision, and do not cache
+    // a temporary offline fallback as though dense retrieval were available.
+    if method=="lexical-fallback" || semantic_cache_key(store, scope, query)!=key { return; }
     if let Ok(mut cache) = semantic_cache().lock() {
-        if cache.len() > 4096 { cache.clear(); }
-        cache.insert(semantic_cache_key(store, scope, query), semantic);
+        if cache.len() >= 4096 { cache.clear(); }
+        cache.insert(key, semantic);
     }
 }
 pub async fn retrieve_semantic(store: &Store, scope: &MemoryScope, query: &str, limit: usize) -> Vec<Value> {

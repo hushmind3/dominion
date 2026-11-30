@@ -295,6 +295,7 @@ impl Store {
         let store=Self {
             conn: Arc::new(Mutex::new(conn)),
             path: path.to_path_buf(),
+            cache_identity: uuid::Uuid::new_v4(),
         };
         store.backfill_message_archive()?;
         Ok(store)
