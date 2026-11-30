@@ -9,8 +9,10 @@ const compiled=ts.transpileModule(readFileSync(file,'utf8'),{
  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
 }).outputText
 const output={}
-new Function('require','exports',compiled)(()=>{
- throw Error('Only pure jobFinished is called in these tests')
+new Function('require','exports',compiled)(name=>{
+ if(name==='react')return {useEffect:()=>{}}
+ if(name==='./useRemote')return {useRemote:()=>{}}
+ throw Error('Unexpected module '+name)
 },output)
 const {jobFinished}=output
 
