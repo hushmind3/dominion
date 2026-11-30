@@ -289,4 +289,43 @@ impl Store {
         tx.commit().map_err(|e| e.to_string())?;
         Ok(value)
     }
+    /// Apply one evidence-derived projection and its idempotency receipt in
+    /// one transaction. A concurrent or restarted projector cannot count the
+    /// same execution twice. The caller must supply a durable source ID.
+    pub(crate) fn mutate_agent_growth_once<F>(
+        &self, agent_id:&str, execution_id:&str, initial:Value, mutate:F
+    )->Result<Value,String>
+    where F:FnOnce(&mut Value),
+    {
+        if agent_id.is_empty() || execution_id.is_empty() {
+            return Err("Agent growth requires exact agent and execution identity".into());
+        }
+        let mut conn=self.conn.lock().map_err(|e|e.to_string())?;
+        let tx=conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e|e.to_string())?;
+        let prior:Option<String>=tx.query_row(
+            "SELECT data FROM records WHERE kind='agent_growth_receipt' AND id=?1",
+            [execution_id],|r|r.get(0)).optional().map_err(|e|e.to_string())?;
+        let raw:Option<String>=tx.query_row(
+            "SELECT data FROM records WHERE kind='agent_growth' AND id=?1",
+            [agent_id],|r|r.get(0)).optional().map_err(|e|e.to_string())?;
+        let mut value=match raw {
+            Some(raw)=>serde_json::from_str::<Value>(&raw).map_err(|e|e.to_string())?,
+            None=>initial,
+        };
+        if value["id"].as_str()!=Some(agent_id){return Err("Growth identity mismatch".into());}
+        if let Some(prior)=prior{
+            let receipt:Value=serde_json::from_str(&prior).map_err(|e|e.to_string())?;
+            if receipt["agentId"].as_str()!=Some(agent_id){return Err("Execution already belongs to another agent".into());}
+            return Ok(value);
+        }
+        mutate(&mut value);
+        upsert_tx(&tx,"agent_growth",&value)?;
+        upsert_tx(&tx,"agent_growth_receipt",&json!({
+            "id":execution_id,"agentId":agent_id,"sourceExecutionId":execution_id,
+        }))?;
+        tx.commit().map_err(|e|e.to_string())?;
+        Ok(value)
+    }
+
 }

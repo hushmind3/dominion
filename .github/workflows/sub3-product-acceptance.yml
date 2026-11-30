@@ -96,6 +96,8 @@ jobs:
           require_tests --bin dominion features::cognition::learning::tests
           require_tests --bin dominion features::cognition::improve::tests
           require_tests --bin dominion features::cognition::algorithms::tests
+          require_tests --bin dominion features::cognition::agent_growth::tests
+          require_tests --bin dominion features::cognition::experience::tests
           require_tests --bin dominion features::cognition::reflect::tests
           require_tests --bin dominion storage::migrations::tests
           # 150-turn independent Room cursors and periodic cross-process SSE.

@@ -7,18 +7,16 @@ use crate::state::AppState;
 use serde_json::{json, Value};
 
 fn agent_of(state: &AppState, execution: &Value) -> Option<String> {
-    execution["agentId"]
-        .as_str()
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
-        .or_else(|| {
-            execution["sessionId"].as_str().and_then(|session_id| {
-                state
-                    .store
-                    .get("session", session_id)
-                    .and_then(|session| session["agentId"].as_str().map(str::to_string))
-            })
-        })
+    // An explicit null is the default actor, not the persona subsequently
+    // selected in the same session. Only legacy records lack the field.
+    if let Some(actor)=execution.get("agentId") {
+        return actor.as_str().filter(|id|!id.is_empty()).map(str::to_string);
+    }
+    execution["sessionId"].as_str().and_then(|session_id| {
+        state.store.get("session",session_id)
+            .and_then(|session|session["agentId"].as_str()
+                .filter(|id|!id.is_empty()).map(str::to_string))
+    })
 }
 
 fn stable_guidance(id: &str, text: &str) -> Value {
@@ -33,11 +31,10 @@ fn stable_guidance(id: &str, text: &str) -> Value {
 /// another agent's record and never changes the model.
 pub fn record(state: &AppState, execution: &Value) -> Option<Value> {
     let agent_id = agent_of(state, execution)?;
-    let mut growth = state
-        .store
-        .get("agent_growth", &agent_id)
-        .unwrap_or_else(|| {
-            json!({
+    let run_id=execution["id"].as_str().filter(|id|!id.is_empty())?;
+    // Read source receipts before acquiring the projection transaction lock.
+    let operations=state.store.execution_operations_recent(run_id).ok()?;
+    let initial=json!({
                 "id": agent_id,
                 "agentId": agent_id,
                 "runs": 0,
@@ -51,8 +48,8 @@ pub fn record(state: &AppState, execution: &Value) -> Option<Value> {
                 "failureClasses": {},
                 "guidance": [],
                 "createdAt": chrono::Utc::now().to_rfc3339(),
-            })
-        });
+            });
+    let saved=state.store.mutate_agent_growth_once(&agent_id,run_id,initial,|growth|{
     growth["runs"] = json!(growth["runs"].as_u64().unwrap_or(0) + 1);
     match execution["taskOutcome"].as_str() {
         Some("succeeded") => {
@@ -86,11 +83,10 @@ pub fn record(state: &AppState, execution: &Value) -> Option<Value> {
             } else {
                 format!("`{class}` 실패가 {count}회 관찰되었습니다. {hint}")
             };
-            add_guidance(&mut growth, &format!("failure:{agent_id}:{class}"), &text, count);
+            add_guidance(growth, &format!("failure:{agent_id}:{class}"), &text, count);
         }
     }
-    let run_id = execution["id"].as_str().unwrap_or("");
-    for operation in state.store.execution_operations_recent(run_id).unwrap_or_default() {
+    for operation in &operations {
         let Some(tool) = operation["tool"].as_str() else {
             continue;
         };
@@ -101,7 +97,7 @@ pub fn record(state: &AppState, execution: &Value) -> Option<Value> {
             growth["toolFailures"][tool] = json!(failures);
             if failures >= 2 {
                 add_guidance(
-                    &mut growth,
+                    growth,
                     &format!("tool:{agent_id}:{tool}"),
                     &format!(
                         "`{tool}` 실패가 {failures}회 관찰되었습니다. 같은 인자를 반복하지 말고 다른 도구나 더 단순한 인자를 사용하세요."
@@ -120,7 +116,7 @@ pub fn record(state: &AppState, execution: &Value) -> Option<Value> {
         0.0
     });
     growth["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    let saved = state.store.put("agent_growth", &growth)?;
+    }).ok()?;
     state.bus.record("agent_growth", &saved);
     Some(saved)
 }
@@ -179,12 +175,14 @@ pub fn sweep(state: &AppState) -> usize {
         let mut growth_record = execution.clone();
         if let Some(agent_id) = agent_of(state, &growth_record) {
             growth_record["agentId"] = json!(agent_id);
-            let _ = record(state, &growth_record);
+            if record(state, &growth_record).is_none() {continue;}
         }
         crate::engine::algorithms::finalize_execution(state, &growth_record);
-        if let Some(mut saved) = state.store.get("execution", id) {
-            saved["growthFinalized"] = json!(true);
-            state.store.put("execution", &saved);
+        // Patch only the projection flag, not a stale full execution row.
+        if let Some(saved)=state.store.get("execution",id) {
+            let expected=saved.get("growthFinalized").cloned().unwrap_or(Value::Null);
+            state.store.patch_if("execution",id,"growthFinalized",&expected,
+                &json!({"growthFinalized":true}));
         }
         processed += 1;
     }
@@ -324,6 +322,33 @@ mod tests {
         // Another bot never inherits agent-a's private growth.
         assert!(context_block(&state, "agent-b").is_none());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn concurrent_growth_projection_counts_each_execution_exactly_once() {
+        let (state,dir)=state();
+        let execution=failed_execution("same-run","agent-a");
+        std::thread::scope(|scope|{
+            for _ in 0..12 {
+                let state=&state;let execution=&execution;
+                scope.spawn(move||{record(state,execution).unwrap();});
+            }
+        });
+        assert_eq!(growth(&state,"agent-a")["runs"],1);
+        assert_eq!(growth(&state,"agent-a")["failed"],1);
+        assert!(record(&state,&failed_execution("same-run","agent-b")).is_none());
+        assert_eq!(growth(&state,"agent-b")["runs"],0);
+        crate::test_support::cleanup_dir(dir);
+    }
+
+    #[test]
+    fn default_actor_is_not_reassigned_to_a_later_selected_persona() {
+        let (state,dir)=state();
+        state.store.put("session",&json!({"id":"s","agentId":"agent-b"}));
+        let execution=json!({"id":"default-run","sessionId":"s","agentId":null,"taskOutcome":"succeeded"});
+        assert!(record(&state,&execution).is_none());
+        assert_eq!(growth(&state,"agent-b")["runs"],0);
+        crate::test_support::cleanup_dir(dir);
     }
 
     #[test]

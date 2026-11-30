@@ -8,7 +8,7 @@ use std::{collections::{HashMap,HashSet,BTreeMap},sync::{Mutex,OnceLock}};
 
 
 fn adaptive_cache()->&'static Mutex<HashMap<String,Vec<String>>>{static C:OnceLock<Mutex<HashMap<String,Vec<String>>>>=OnceLock::new();C.get_or_init(||Mutex::new(HashMap::new()))}
-fn adaptive_key(state:&AppState,scope:&MemoryScope,q:&str,exec:Option<&str>)->String{memory::stable_id(&[&state.config.data_dir.to_string_lossy(),&scope.partition_key,scope.agent_id.as_deref().unwrap_or(""),q,exec.unwrap_or("")])}
+fn adaptive_key(state:&AppState,scope:&MemoryScope,q:&str,exec:Option<&str>)->String{memory::stable_id(&[&state.store.cache_identity().to_string(),&scope.partition_key,&scope.session_id,scope.agent_id.as_deref().unwrap_or(""),q,exec.unwrap_or("")])}
 pub async fn prime_retrieval(state:&AppState,scope:&MemoryScope,q:&str,exec:Option<&str>){
  let rows=state.store.all("experience").into_iter().filter(|r|r["status"]=="active"&&visible(r,scope)).take(256).collect::<Vec<_>>();if rows.is_empty(){return;}
  let docs=rows.iter().map(|r|format!("{}\n{}\n{}",r["request"].as_str().unwrap_or(""),r["lesson"].as_str().unwrap_or(""),r["signature"].as_str().unwrap_or(""))).collect::<Vec<_>>();
@@ -318,10 +318,15 @@ pub fn retrieve_with_execution(
     let selected:Vec<Value>=if let Some(ids)=ids{let by_id=candidates.into_iter().map(|r|(r["id"].as_str().unwrap_or("").to_string(),r)).collect::<BTreeMap<_,_>>();ids.into_iter().filter_map(|id|by_id.get(&id).cloned()).take(limit.clamp(1,8)).collect()}else{
       let q=normalize(query);let qc=q.chars().collect::<Vec<_>>();let qgrams=qc.windows(3).map(|g|g.iter().collect::<String>()).collect::<HashSet<_>>();let mut scored=candidates.into_iter().filter_map(|r|{let body=format!("{} {} {}",r["signature"].as_str().unwrap_or(""),r["request"].as_str().unwrap_or(""),r["lesson"].as_str().unwrap_or(""));let compact=normalize(&body);let dc=compact.chars().collect::<Vec<_>>();let dgrams=dc.windows(3).map(|g|g.iter().collect::<String>()).collect::<HashSet<_>>();let fuzzy=if qgrams.is_empty(){0.0}else{qgrams.intersection(&dgrams).count() as f64/qgrams.len() as f64};let phrase=if q.len()>=3&&compact.contains(&q){2.0}else{0.0};let words=tokens(query).iter().filter(|t|body.to_lowercase().contains(t.as_str())).count() as f64;let score=words+phrase+fuzzy;if score>0.0{Some((score*if r["outcome"]=="failure"{failure_boost}else{1.0},r))}else{None}}).collect::<Vec<_>>();scored.sort_by(|a,b|b.0.total_cmp(&a.0));scored.into_iter().take(limit.clamp(1,8)).map(|(_,r)|r).collect()};
     for record in &selected {
-        if let Some(mut stored) = state.store.get("experience", record["id"].as_str().unwrap_or("")) {
-            stored["uses"] = json!(stored["uses"].as_u64().unwrap_or(0) + 1);
-            stored["lastUsedAt"] = json!(chrono::Utc::now().to_rfc3339());
-            state.store.put("experience", &stored);
+        let Some(id)=record["id"].as_str() else {continue;};
+        for _ in 0..3 {
+            let Some(stored)=state.store.get("experience",id) else {break;};
+            if stored["status"]!="active" || !visible(&stored,scope){break;}
+            let expected=stored.get("uses").cloned().unwrap_or(Value::Null);
+            if state.store.patch_if("experience",id,"uses",&expected,&json!({
+                "uses":expected.as_u64().unwrap_or(0).saturating_add(1),
+                "lastUsedAt":chrono::Utc::now().to_rfc3339()
+            })).is_some(){break;}
         }
     }
     selected
