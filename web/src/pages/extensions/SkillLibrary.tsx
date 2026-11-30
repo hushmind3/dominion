@@ -23,6 +23,9 @@ const sourceLabel=(item:CatalogSkill):string=>{
   case 'github-copilot':return 'GitHub Copilot'
   case 'agent-skills':return 'Agent Skills'
   case 'codex':return 'Codex'
+  case 'cursor':return 'Cursor'
+  case 'gemini-cli':return 'Gemini CLI'
+  case 'opencode':return 'OpenCode'
   default:return item.source
  }
 }
