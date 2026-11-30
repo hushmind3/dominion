@@ -4,6 +4,7 @@ import {Button,TextInput} from '../../components/Primitives'
 import {ArrowRight,BookOpenText,Check,Plus,Search,Trash2} from 'lucide-react'
 import {t,useLocale} from '../../i18n'
 import {useState} from 'react'
+import {isSkillActive,toggledSkill} from '../../features/skills/status'
 
 type Props={
  repo:string;setRepo:(v:string)=>void;repoBusy:boolean;importRepo:()=>Promise<void>;
@@ -124,24 +125,24 @@ export function SkillsPanel(p:Props){
           </h3>
           <p className="line-clamp-4 break-words text-xs leading-5 text-muted">{String(x.instructions||'').slice(0,320)}</p>
           <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-3">
-            <StateTag online={x.enabled}>
-              {x.enabled ? t('sp.active') : t('sp.suggested')}
+            <StateTag online={isSkillActive(x)}>
+              {isSkillActive(x) ? t('sp.active') : t('sp.suggested')}
             </StateTag>
             <div className="flex items-center gap-1">
               <Button
-                variant={x.enabled ? "ghost" : "primary"}
+                variant={isSkillActive(x) ? "ghost" : "primary"}
                 disabled={busy!==null}
                 onClick={async () => {
                   setBusy(x.id);setError('')
                   try {
-                    await post("/api/skills", {...x,enabled: !x.enabled});
+                    await post("/api/skills", toggledSkill(x));
                     await skills.reload();
                   } catch (e) {
                     setError((e as Error).message);
                   } finally {setBusy(null)}
                 }}
               >
-                {x.enabled ? t('sp.disable') : t('sp.enable')}
+                {isSkillActive(x) ? t('sp.disable') : t('sp.enable')}
               </Button>
               <a
                 href={"/api/skills/" + x.id + "/export"}
