@@ -1,0 +1,185 @@
+// Browser -> real Rust server -> local deterministic OpenAI-style model ->
+// durable SQLite receipts. No intercepted DOMINION API routes or cloud secrets.
+import assert from 'node:assert/strict'
+import {createServer} from 'node:http'
+import net from 'node:net'
+import {spawn} from 'node:child_process'
+import {mkdtemp,mkdir,writeFile,rm,access} from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {chromium} from 'playwright'
+
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..')
+const webRoot=path.join(root,'web/dist')
+const binary=process.env.DOMINION_LIVE_BINARY||path.join(root,'target/debug/dominion')
+await access(binary)
+await access(path.join(webRoot,'index.html'))
+const sandbox=await mkdtemp(path.join(os.tmpdir(),'dominion-browser-live-'))
+let child,browser,modelServer
+const observed=[]
+const wait=async(fn,ms=30000)=>{
+ const until=Date.now()+ms
+ let last
+ while(Date.now()<until){
+  try{const result=await fn();if(result)return result}catch(e){last=e}
+  await new Promise(resolve=>setTimeout(resolve,120))
+ }
+ throw last||Error('Timed out waiting for live DOMINION condition')
+}
+const freePort=()=>new Promise((resolve,reject)=>{
+ const server=net.createServer()
+ server.once('error',reject)
+ server.listen(0,'127.0.0.1',()=>{
+  const port=server.address().port
+  server.close(error=>error?reject(error):resolve(port))
+ })
+})
+const json=(res,data,status=200)=>{
+ const body=JSON.stringify(data)
+ res.writeHead(status,{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body),'Connection':'close'})
+ res.end(body)
+}
+try{
+ const skillDir=path.join(sandbox,'.agents/skills/live-ui-contract')
+ await mkdir(path.join(skillDir,'references'),{recursive:true})
+ await writeFile(path.join(skillDir,'SKILL.md'),
+  '---\nname: live-ui-contract\ndescription: Review live contract workflow\n---\nLIVE_SKILL_CONTEXT_MARKER\nUse verified evidence.\n')
+ await writeFile(path.join(skillDir,'references/checklist.md'),'Check saved receipt and provider context.\n')
+ modelServer=createServer(async(req,res)=>{
+  try{
+   if(req.method==='GET'&&req.url?.includes('/models')){
+    json(res,{object:'list',data:[{id:'fixture-model',object:'model'}]})
+    return
+   }
+   if(req.method!=='POST'||!req.url?.includes('/chat/completions')){
+    json(res,{error:'No matching model route'},404)
+    return
+   }
+   const chunks=[]
+   for await(const chunk of req)chunks.push(chunk)
+   const body=JSON.parse(Buffer.concat(chunks).toString('utf8'))
+   observed.push(body)
+   const text='LIVE_SERVER_ANSWER'
+   if(body.stream){
+    const payload=[
+     'data: '+JSON.stringify({choices:[{delta:{content:text}}]})+'\n\n',
+     'data: '+JSON.stringify({choices:[{delta:{},finish_reason:'stop'}],
+      usage:{prompt_tokens:90,completion_tokens:5,total_tokens:95}})+'\n\n',
+     'data: [DONE]\n\n'
+    ].join('')
+    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache',
+     'Content-Length':Buffer.byteLength(payload),'Connection':'close'})
+    res.end(payload)
+   }else{
+    json(res,{choices:[{message:{role:'assistant',content:text},finish_reason:'stop'}],
+     usage:{prompt_tokens:90,completion_tokens:5,total_tokens:95}})
+   }
+  }catch(error){json(res,{error:String(error)},500)}
+ })
+ await new Promise((resolve,reject)=>{
+  modelServer.once('error',reject)
+  modelServer.listen(0,'127.0.0.1',resolve)
+ })
+ const modelPort=modelServer.address().port
+ const port=await freePort()
+ const origin='http://127.0.0.1:'+port
+ const log=[]
+ child=spawn(binary,[],{
+  cwd:root,stdio:['pipe','pipe','pipe'],
+  env:{...process.env,DOMINION_PORT:String(port),DOMINION_WORKSPACE:sandbox,
+   DOMINION_DATA:path.join(sandbox,'runtime'),DOMINION_WEB:webRoot,
+   DOMINION_NO_REEXEC:'1'},
+ })
+ for(const stream of [child.stdout,child.stderr]){
+  stream.setEncoding('utf8')
+  stream.on('data',data=>{log.push(data.slice(-5000))})
+ }
+ await wait(async()=>{
+  if(child.exitCode!==null)throw Error('Rust server exited: '+log.slice(-8).join(''))
+  const response=await fetch(origin+'/api/health',{signal:AbortSignal.timeout(1000)})
+  return response.ok
+ })
+ const post=async(route,body)=>{
+  const response=await fetch(origin+route,{method:'POST',
+   headers:{'content-type':'application/json'},
+   body:JSON.stringify(body),signal:AbortSignal.timeout(12000)})
+  const parsed=await response.json()
+  assert.equal(response.ok,true,route+': '+JSON.stringify(parsed))
+  return parsed
+ }
+ const get=async(route)=>{
+  const response=await fetch(origin+route,{signal:AbortSignal.timeout(12000)})
+  assert.equal(response.ok,true,route+' HTTP '+response.status)
+  return response.json()
+ }
+ const provider=await post('/api/providers',{
+  name:'Live browser fixture',baseUrl:'http://127.0.0.1:'+modelPort+'/v1',
+  model:'fixture-model',apiKey:'test',enabled:true,toolMode:'native'
+ })
+ assert.ok(provider.id)
+ const contextError=[]
+ browser=await chromium.launch({headless:true,args:['--no-sandbox']})
+ const page=await browser.newPage({viewport:{width:1200,height:850}})
+ page.on('pageerror',error=>contextError.push(error.message))
+ await page.goto(origin+'/#/extensions')
+ await page.getByRole('button',{name:/^스킬$|^Skills$/}).click()
+ const source=page.locator('article').filter({
+  has:page.getByRole('heading',{name:'live-ui-contract',exact:true})
+ }).first()
+ await source.getByRole('button',{name:/라이브러리에 추가|Add to library/}).click()
+ const installed=page.locator('article').filter({
+  has:page.getByRole('heading',{name:'live-ui-contract',exact:true})
+ }).first()
+ await installed.getByRole('button',{name:/^활성화$|^Enable$/}).waitFor()
+ const skills=await get('/api/skills')
+ const skill=skills.find(item=>item.name==='live-ui-contract')
+ assert.ok(skill,'imported skill missing in real database')
+ assert.equal(skill.enabled,false)
+ assert.equal(skill.status,'draft')
+ await installed.getByRole('button',{name:/^활성화$|^Enable$/}).click()
+ await installed.getByRole('button',{name:/^비활성화$|^Disable$/}).waitFor()
+ const approved=(await get('/api/skills')).find(item=>item.id===skill.id)
+ assert.equal(approved.enabled,true)
+ assert.ok(['approved','active'].includes(approved.status))
+
+ const chatRoute=origin+'/#/chat?provider='+encodeURIComponent(provider.id)+'&model=fixture-model'
+ await page.goto(chatRoute)
+ const composer=page.locator('.conversation-composer textarea')
+ await composer.waitFor()
+ await composer.fill('Review live contract workflow')
+ await page.locator('.conversation-composer-send').click()
+ await page.getByText('LIVE_SERVER_ANSWER',{exact:false}).first().waitFor({timeout:40000})
+ await wait(()=>observed.length>0)
+ assert.ok(observed.some(body=>body.messages?.some(msg=>
+  JSON.stringify(msg).includes('LIVE_SKILL_CONTEXT_MARKER'))),
+  'real provider must see approved Skill in the model context')
+ await wait(async()=>{
+  const executions=await get('/api/executions?limit=30')
+  return executions.some(item=>item.status==='completed'&&item.modelCalls>0)
+ })
+ const executions=await get('/api/executions?limit=30')
+ assert.ok(executions.some(e=>e.status==='completed'),'real durable execution record absent')
+ const messages=await get('/api/sessions')
+ assert.ok(messages.length>0,'live browser should create a durable session')
+ assert.deepEqual(contextError,[],'unexpected React browser exceptions')
+
+ console.log(JSON.stringify({
+  result:'PASS',mode:'real-browser-real-rust-local-mock-provider',
+  modelRequests:observed.length,executions:executions.length,
+  skillId:skill.id,artifacts:'saved in live isolated SQLite'
+ }))
+}finally{
+ if(browser)await browser.close().catch(()=>{})
+ if(child){
+  child.stdin.end()
+  child.kill('SIGTERM')
+  await new Promise(resolve=>{
+   if(child.exitCode!==null){resolve();return}
+   child.once('exit',resolve)
+   setTimeout(()=>{child.kill('SIGKILL');resolve()},2000).unref()
+  })
+ }
+ if(modelServer)await new Promise(resolve=>modelServer.close(()=>resolve()))
+ await rm(sandbox,{recursive:true,force:true})
+}
