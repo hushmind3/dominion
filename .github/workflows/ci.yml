@@ -54,6 +54,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Native infrastructure contracts (dev profile)
         run: cargo test --locked -p dominion-core --lib
+      - name: Concurrent experience usage and revoked scope isolation
+        run: cargo test --locked --bin dominion concurrent_experience_uses_are_atomic_and_scope_scoped
       - name: Evidence-derived per-agent growth is exactly once across crashes
         run: |
           cargo test --locked --bin dominion growth_projection_counts_each_execution_once_and_preserves_agent_identity

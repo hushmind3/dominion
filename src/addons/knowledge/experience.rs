@@ -368,14 +368,26 @@ pub fn retrieve_with_execution(
         let by_id=candidates.into_iter().map(|r|(r["id"].as_str().unwrap_or("").to_string(),r)).collect::<BTreeMap<_,_>>();
         ids.into_iter().filter_map(|id|by_id.get(&id).cloned()).take(limit.clamp(1,8)).collect()
     }else{rank_authorized(query,candidates,"local-semantic-hybrid-2026",failure_boost,limit)};
+    // A case can be corrected, revoked or reused by another room between
+    // ranking and prompt injection. Re-read and validate its scope under the
+    // same SQLite write lock that increments usage; never return stale
+    // unauthorized text or lose concurrent use counts.
+    let mut admitted=Vec::with_capacity(selected.len());
     for record in &selected {
-        if let Some(mut stored) = state.store.get("experience", record["id"].as_str().unwrap_or("")) {
-            stored["uses"] = json!(stored["uses"].as_u64().unwrap_or(0) + 1);
-            stored["lastUsedAt"] = json!(chrono::Utc::now().to_rfc3339());
-            state.store.put("experience", &stored);
+        let Some(id)=record["id"].as_str().filter(|id|!id.is_empty()) else{continue;};
+        let initial=json!({"id":id});
+        if let Ok(updated)=state.store.mutate_record("experience",id,initial,|current|{
+            if current["status"]!="active"||!visible(current,scope){
+                return Err("experience is no longer active or visible".into());
+            }
+            current["uses"]=json!(current["uses"].as_u64().unwrap_or(0).saturating_add(1));
+            current["lastUsedAt"]=json!(chrono::Utc::now().to_rfc3339());
+            Ok(Vec::new())
+        }){
+            admitted.push(updated);
         }
     }
-    selected
+    admitted
 }
 
 #[allow(dead_code)] // compatibility wrapper; snapshots use the manifest form
@@ -1111,6 +1123,37 @@ mod tests {
         used["lesson"]=json!("Verified checkpoint protocol");
         state.store.put("experience",&used).unwrap();
         assert_ne!(adaptive_key(&state,&scope,"SQLite database",None),inserted);
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn concurrent_experience_uses_are_atomic_and_scope_scoped(){
+        let (state,dir)=state();
+        let scope=MemoryScope::for_session(&state.store,"s",Some("a"));
+        state.store.put("experience",&json!({"id":"reused-case",
+            "status":"active","scope":"agent","agentId":"a",
+            "partitionKey":scope.partition_key,
+            "request":"SQLite WAL 복구","signature":"sqlite wal",
+            "lesson":"WAL 복구 검사","outcome":"failure","uses":0})).unwrap();
+        std::thread::scope(|threads|{
+            for _ in 0..16{
+                threads.spawn(||{
+                    let selected=retrieve_with_execution(
+                        &state,&scope,"SQLite WAL 복구",1,None);
+                    assert_eq!(selected.len(),1);
+                    assert_eq!(selected[0]["id"],"reused-case");
+                });
+            }
+        });
+        assert_eq!(state.store.get("experience","reused-case").unwrap()["uses"],16);
+        let other=MemoryScope::for_session(&state.store,"s",Some("b"));
+        assert!(retrieve_with_execution(&state,&other,"SQLite WAL 복구",1,None).is_empty());
+        assert_eq!(state.store.get("experience","reused-case").unwrap()["uses"],16,
+            "an unauthorized agent must not increment another actor's cases");
+        let mut revoked=state.store.get("experience","reused-case").unwrap();
+        revoked["status"]=json!("superseded");
+        state.store.put("experience",&revoked).unwrap();
+        assert!(retrieve_with_execution(&state,&scope,"SQLite WAL 복구",1,None).is_empty());
         let _=std::fs::remove_dir_all(dir);
     }
 
