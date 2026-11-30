@@ -35,6 +35,9 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
   const watchdog=setInterval(()=>{
    if(!closed&&active===controller&&Date.now()-lastActivity>60_000)controller.abort()
   },15_000)
+  // Aborting a stalled fetch must release its watchdog even if an unusual
+  // transport never settles the rejected network operation.
+  controller.signal.addEventListener('abort',()=>clearInterval(watchdog),{once:true})
   try{
    const response=await apiFetch('/api/events?after='+(needsSnapshot?'latest':lastSeq),{
     signal:controller.signal,headers:{Accept:'text/event-stream'}
