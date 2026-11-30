@@ -58,25 +58,62 @@ export function OwnerProfileEditor({compact=false,active=true}:{compact?:boolean
  const {profile,setProfile}=useOwnerProfile()
  const [open,setOpen]=useState(false),[name,setName]=useState(profile.name),[avatar,setAvatar]=useState(profile.avatar)
  const [working,setWorking]=useState(false),[error,setError]=useState('')
+ const ownerEpoch=useRef(0)
+ const saveController=useRef<AbortController|null>(null)
+ const imageReader=useRef<FileReader|null>(null)
  useEffect(()=>{if(!open){setName(profile.name);setAvatar(profile.avatar)}},[profile,open])
  const close=()=>{setOpen(false);setError('')}
  const panel=useAnchoredPanel(open&&active,close,320,'top')
  useEffect(()=>{if(!active)close()},[active])
+ useEffect(()=>{
+  const reset=()=>{
+   ownerEpoch.current+=1
+   saveController.current?.abort()
+   imageReader.current?.abort()
+   close();setWorking(false)
+   setName(defaultOwnerProfile.name);setAvatar(defaultOwnerProfile.avatar)
+  }
+  window.addEventListener('dominion-auth-changed',reset)
+  return ()=>{
+   window.removeEventListener('dominion-auth-changed',reset)
+   saveController.current?.abort()
+   imageReader.current?.abort()
+  }
+ },[])
  const save=async()=>{
   if(!name.trim()){setError('표시할 이름을 입력하세요.');return}
+  if(working)return
+  const generation=ownerEpoch.current
+  const controller=new AbortController()
+  saveController.current=controller
   setWorking(true);setError('')
   try{
-   const next=await post<OwnerProfile>('/api/settings/owner-profile',{name:name.trim(),avatar})
+   const next=await post<OwnerProfile>('/api/settings/owner-profile',
+    {name:name.trim(),avatar},controller.signal)
+   if(ownerEpoch.current!==generation||controller.signal.aborted)return
    setProfile(next);close()
-  }catch(e){setError((e as Error).message)}finally{setWorking(false)}
+  }catch(e){
+   if(ownerEpoch.current===generation&&!controller.signal.aborted)setError((e as Error).message)
+  }finally{
+   if(saveController.current===controller)saveController.current=null
+   if(ownerEpoch.current===generation)setWorking(false)
+  }
  }
  const upload=(file?:File)=>{
   if(!file)return
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)){setError('PNG/JPEG/WebP 이미지를 선택하세요.');return}
   if(file.size>1024*1024){setError('이미지는 1MB 이하여야 합니다.');return}
+  imageReader.current?.abort()
+  const generation=ownerEpoch.current
   const reader=new FileReader()
-  reader.onload=()=>{setAvatar(String(reader.result||''));setError('')}
-  reader.onerror=()=>setError('이미지를 읽지 못했습니다.')
+  imageReader.current=reader
+  reader.onload=()=>{
+   if(ownerEpoch.current!==generation)return
+   setAvatar(String(reader.result||''));setError('')
+  }
+  reader.onerror=()=>{
+   if(ownerEpoch.current===generation)setError('이미지를 읽지 못했습니다.')
+  }
   reader.readAsDataURL(file)
  }
  return <div className={compact?'relative shrink-0':'relative shrink-0 border-t border-[#E0D8CC] p-3'}>
