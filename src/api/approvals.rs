@@ -61,31 +61,23 @@ pub async fn resolve_approval(State(state): State<AppState>, Json(body): Json<Va
     };
     state.bus.approval(&saved);
 
-    if let Some(sender) = state.approvals.lock().unwrap().remove(&id) {
-        if sender.send(allow).is_ok() {
-            state.store.patch_if(
-                "approval",
-                &id,
-                "status",
-                &json!(if allow { "approved" } else { "denied" }),
-                &json!({"orphaned": false}),
-            );
-        } else {
-            state.store.patch_if(
-                "approval",
-                &id,
-                "status",
-                &json!(if allow { "approved" } else { "denied" }),
-                &json!({"orphaned": true}),
-            );
-        }
-    }
+    let delivered=if let Some(sender)=state.approvals.lock().unwrap().remove(&id) {
+        let delivered=sender.send(allow).is_ok();
+        state.store.patch_if(
+            "approval",&id,"status",
+            &json!(if allow { "approved" } else { "denied" }),
+            &json!({"orphaned":!delivered}),
+        );
+        delivered
+    }else{false};
 
     Json(json!({
         "ok": true,
         "resolved": true,
         "status": saved["status"],
-        "resumed": has_waiter,
+        // A waiter in the map might already have dropped its receiver.
+        // Reporting resumed=true in that case falsely claims tool execution.
+        "resumed": delivered,
     }))
     .into_response()
 }
@@ -118,6 +110,28 @@ pub async fn save_policy(State(state): State<AppState>, Json(mut record): Json<V
 mod outstanding_approval_api_tests {
     use super::*;
     use crate::{config::Config,db::Store,vault::Vault};
+    #[tokio::test]
+    async fn closed_approval_waiter_never_reports_false_execution_resume(){
+        let dir=std::env::temp_dir().join(format!("dominion-lost-waiter-{}",uuid::Uuid::new_v4()));
+        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),
+            Vault::open(&cfg.key_path()));
+        state.store.put("approval",&json!({"id":"lost","status":"pending","tool":"workspace_write"})).unwrap();
+        let (tx,rx)=tokio::sync::oneshot::channel();
+        drop(rx);
+        state.approvals.lock().unwrap().insert("lost".into(),tx);
+        let response=resolve_approval(State(state.clone()),
+            Json(json!({"id":"lost","allow":true}))).await;
+        let body=axum::body::to_bytes(response.into_body(),65536).await.unwrap();
+        let outcome:Value=serde_json::from_slice(&body).unwrap();
+        assert_eq!(outcome["resolved"],true);
+        assert_eq!(outcome["resumed"],false);
+        assert_eq!(state.store.get("approval","lost").unwrap()["orphaned"],true);
+        assert!(state.approvals.lock().unwrap().is_empty());
+        drop(state);
+        let _=std::fs::remove_dir_all(dir);
+    }
+
     #[tokio::test]
     async fn an_owner_can_review_and_resolve_a_background_approval_without_opening_its_chat(){
         let dir=std::env::temp_dir().join(format!("dominion-approval-board-{}",uuid::Uuid::new_v4()));
