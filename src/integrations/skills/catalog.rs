@@ -508,6 +508,11 @@ fn skill_repo_target(input: &str) -> Result<SkillRepoTarget, String> {
     if url.host_str()!=Some("github.com") {
         return Ok(SkillRepoTarget {clone_url:input.to_owned(),branch:None,subtree:None});
     }
+    // URL parsing normalizes percent-encoded dot segments; refuse encoded
+    // paths before deriving the requested repository subtree.
+    if input.contains('%') {
+        return Err("Encoded GitHub skill paths are not supported".into());
+    }
     if !url.username().is_empty() || url.password().is_some() ||
         url.query().is_some() || url.fragment().is_some() || url.port().is_some(){
         return Err("Invalid GitHub repository URL".into());
