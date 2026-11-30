@@ -45,6 +45,8 @@
   }
 
   function setVersion(text) {
+    // The HTML ships a neutral label ("버전") instead of a release number, so
+    // the page never shows a stale version once a release is published.
     ["version", "version-2"].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.textContent = text;
@@ -72,6 +74,6 @@
       if (Array.isArray(release.assets)) apply(release.assets);
     })
     .catch(function () {
-      // Keep the static /releases/latest links and the pre-rendered version.
+      // Keep the static /releases/latest links and the neutral version label.
     });
 })();
