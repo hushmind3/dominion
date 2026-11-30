@@ -224,6 +224,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Exercise every workspace menu at desktop, tablet and phone widths
         run: node web/scripts/workspace-visual.mjs
+      - name: Exercise Skill library review, activation and mobile controls
+        run: node web/scripts/skill-library-visual.mjs
       - name: Exercise channel onboarding, editing and Task Team screen interactions
         run: node web/scripts/connection-visual.mjs
       - name: Verify direct Chat layout, Markdown and follow-up at three widths
@@ -243,6 +245,7 @@ jobs:
           name: sub3-full-workspace-browser-ux
           path: |
             web/artifacts/workspace-visual/
+            web/artifacts/skill-library-visual/
             web/artifacts/connection-visual/
             web/artifacts/chat-visual/
           if-no-files-found: warn
