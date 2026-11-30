@@ -60,6 +60,8 @@ jobs:
           cargo test --locked --bin dominion api::system::stream_replay_tests
           cargo test --locked --bin dominion api::executions::tests
           cargo test --locked --bin dominion engine::chat::hybrid_retrieval::tests
+          cargo test --locked --bin dominion transactional_memory_revision_counts_insert_update_and_delete_even_with_same_timestamp
+          cargo test --locked --bin dominion semantic_cache_key_changes_on_correction_without_second_resolution_timestamp
       - name: Model endpoint capability and cache negotiation
         run: |
           cargo test --locked --bin dominion addons::gateway::model_capabilities::tests
