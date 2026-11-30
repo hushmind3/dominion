@@ -19,7 +19,7 @@ export function SkillsPanel(p:Props){
  const [busy,setBusy]=useState<string|null>(null)
  const {repo,setRepo,repoBusy,importRepo,skills,addSkillTemplate,filteredSkills,skillCategories,skillCategory,setSkillCategory,skillQuery,setSkillQuery,setSkillEdit,setError,setMessage}=p
  const owned=skills.value.filter((item:any)=>
-  [item.name,item.instructions,item.source].join(' ').toLowerCase().includes(skillQuery.trim().toLowerCase()))
+  [item.name,item.description,item.source,String(item.instructions||'').slice(0,3000)].join(' ').toLowerCase().includes(skillQuery.trim().toLowerCase()))
  return (
   <>
     <Panel className="mb-4 p-4">
