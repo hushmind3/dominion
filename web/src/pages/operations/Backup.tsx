@@ -1,4 +1,4 @@
-import {useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {Archive, Check, KeyRound, RefreshCw, RotateCcw, ShieldAlert, TriangleAlert} from 'lucide-react'
 import {post} from '../../api'
 import {Button, TextInput} from '../../components/Primitives'
@@ -27,23 +27,37 @@ export function BackupPanel() {
   const secretKey = useRemote<SecretStatus>('/api/system/secret-key', {})
   const maintenance = useRemote<MaintenanceState>('/api/system/maintenance', {maintenance: false})
   const [busy, setBusy] = useState('')
+  const busyRef = useRef(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [attachmentWarning,setAttachmentWarning] = useState('')
   const [selected, setSelected] = useState('')
-  const [confirm, setConfirm] = useState(false)
+  const [confirmedSnapshot, setConfirmedSnapshot] = useState('')
   const [keepOld, setKeepOld] = useState(false)
   const active = maintenance.value.maintenance
   const maintenanceKnown = !maintenance.loading && !maintenance.error
   const backupKeyKnown = !backupKeys.loading && !backupKeys.error
   const secretKeyKnown = !secretKey.loading && !secretKey.error
+  const selectedBackup = !backups.loading && !backups.error
+    ? backups.value.find(backup => backup.name === selected && backup.encrypted)
+    : undefined
+  const snapshotIdentity = selectedBackup
+    ? JSON.stringify([selectedBackup.name, selectedBackup.path, selectedBackup.bytes, selectedBackup.modifiedAt])
+    : ''
+  const canConfirm = maintenanceKnown && active && Boolean(snapshotIdentity)
+  const confirm = canConfirm && confirmedSnapshot === snapshotIdentity
+
+  useEffect(() => {
+    setConfirmedSnapshot('')
+  }, [snapshotIdentity, maintenanceKnown, active])
 
   const reload = async () => {
     await Promise.all([backups.reload(), backupKeys.reload(), secretKey.reload(), maintenance.reload()])
   }
 
   const run = async (name: string, task: () => Promise<void>) => {
-    if (busy) return
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(name)
     setError('')
     setMessage('')
@@ -52,6 +66,7 @@ export function BackupPanel() {
     } catch (cause) {
       setError((cause as Error).message)
     } finally {
+      busyRef.current = false
       setBusy('')
     }
   }
@@ -76,14 +91,16 @@ export function BackupPanel() {
 
   const toggleMaintenance = () => run('maintenance', async () => {
     const next = !active
+    setConfirmedSnapshot('')
     await post('/api/system/maintenance', {enabled: next})
     await reload()
     setMessage(next ? t('ops.backup.maintenanceOn') : t('ops.backup.maintenanceOff'))
   })
 
   const restore = () => run('restore', async () => {
-    if (!selected || !confirm) return
-    await post('/api/system/restore', {path: selected, confirm: true})
+    if (!canConfirm || !selectedBackup || !confirm) return
+    setConfirmedSnapshot('')
+    await post('/api/system/restore', {path: selectedBackup.name, confirm: true})
     setMessage(t('ops.backup.restored'))
     window.setTimeout(() => window.location.reload(), 1200)
   })
@@ -156,17 +173,17 @@ export function BackupPanel() {
       </div>
       {backups.loading?<p className="mt-2 text-[11px] text-ink-subtle">{t('ops.loading')}</p>:backups.error?<p role="status" className="mt-2 text-[11px] text-ink-subtle">{t('ops.dataUnavailable')}</p>:backups.value.length ? <div className="mt-2 grid gap-2">
         {backups.value.map(backup => <label key={backup.name} className={'flex min-w-0 flex-wrap items-center gap-3 rounded-xl border px-3 py-2 text-[11px] ' + (selected === backup.name ? 'border-[#C7B18F] bg-[#F2EADF]' : 'border-divider-soft bg-white')}>
-          <TextInput type="radio" name="backup" disabled={!backup.encrypted} checked={selected === backup.name} onChange={() => { setSelected(backup.name); setConfirm(false) }}/>
+          <TextInput type="radio" name="backup" disabled={!backup.encrypted || Boolean(busy)} checked={selected === backup.name} onChange={() => { setSelected(backup.name); setConfirmedSnapshot('') }}/>
           <span className="min-w-0 flex-1"><strong className="block break-all text-[11px] text-ink-strong">{backup.name}</strong><small className="text-[10px] text-ink-subtle">{formatBytes(backup.bytes)} · {backup.modifiedAt ? formatDateTime(backup.modifiedAt) : ''} · {backup.encrypted ? t('ops.backup.encrypted') : t('ops.backup.plain')} · {backup.attachmentsIncluded===true ? t('ops.backup.filesIncluded'):t('ops.backup.filesUnknown')}</small></span>
         </label>)}
       </div> : <p className="mt-2 text-[11px] text-ink-subtle">{t('ops.backup.noFiles')}</p>}
       <div className="mt-3 rounded-xl border border-[#EED9CC] bg-brand-wash p-3">
         <div className="flex items-start gap-2 text-[11px] leading-5 text-[#7C5A48]"><TriangleAlert size={15} className="mt-0.5 shrink-0"/><span>{t('ops.backup.restoreWarning')}</span></div>
         <label className="mt-2 flex items-center gap-2 text-[11px] text-[#5C544A]">
-          <TextInput type="checkbox" checked={confirm} disabled={!selected || !active} onChange={event => setConfirm(event.target.checked)}/>
+          <TextInput type="checkbox" checked={confirm} disabled={!canConfirm || Boolean(busy)} onChange={event => setConfirmedSnapshot(event.target.checked ? snapshotIdentity : '')}/>
           {t('ops.backup.restoreConfirm')}
         </label>
-        <Button variant="danger" className="mt-2" disabled={!active || !selected || !confirm || Boolean(busy)} onClick={restore}>
+        <Button variant="danger" className="mt-2" disabled={!canConfirm || !confirm || Boolean(busy)} onClick={restore}>
           {busy === 'restore' ? <RefreshCw size={15} className="animate-spin"/> : <RotateCcw size={15}/>} {busy === 'restore' ? t('ops.backup.restoring') : t('ops.backup.restore')}
         </Button>
         {!active && <p className="mt-1 text-[10px] text-[#9A5B48]">{t('ops.backup.needMaintenance')}</p>}
