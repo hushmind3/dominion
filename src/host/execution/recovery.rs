@@ -20,17 +20,24 @@ fn clamped_contains(text: &str, needles: &[&str]) -> bool {
 }
 
 pub fn classify(execution: &Value, operations: &[Value]) -> &'static str {
-    if execution["status"].as_str() == Some("cancelled") {
-        return CANCELLED;
-    }
+    // An owner's cancellation does not establish whether a remote write,
+    // payment, or other side effect actually happened. Preserve uncertainty
+    // ahead of cancellation so replanning cannot treat it as a clean stop.
     if operations.iter().any(|operation| {
         operation["outcomeUnknown"] == true
+            || operation["result"]["outcomeUnknown"] == true
+            || operation["toolReceipt"]["outcomeUnknown"] == true
+            || operation["effectState"] == "effect_unknown"
+            || operation["toolReceipt"]["status"] == "effect_unknown"
             || matches!(
                 operation["status"].as_str(),
                 Some("interrupted" | "running")
             )
     }) {
         return UNKNOWN_EXTERNAL;
+    }
+    if execution["status"].as_str() == Some("cancelled") {
+        return CANCELLED;
     }
     let reason = execution["reason"].as_str().unwrap_or("");
     let lowered = reason.to_lowercase();
@@ -137,6 +144,20 @@ mod tests {
         let operations = vec![json!({"status":"interrupted","outcomeUnknown":true})];
         assert_eq!(classify(&execution, &operations), UNKNOWN_EXTERNAL);
         assert!(hint(UNKNOWN_EXTERNAL).contains("자동 재실행하지"));
+    }
+
+    #[test]
+    fn cancellation_does_not_erase_uncertain_external_effects() {
+        let execution = json!({"status":"cancelled"});
+        for operation in [
+            json!({"status":"running"}),
+            json!({"status":"completed","effectState":"effect_unknown"}),
+            json!({"status":"failed","result":{"outcomeUnknown":true}}),
+            json!({"status":"completed","toolReceipt":{"outcomeUnknown":true}}),
+        ] {
+            assert_eq!(classify(&execution, &[operation]), UNKNOWN_EXTERNAL);
+        }
+        assert_eq!(classify(&execution, &[]), CANCELLED);
     }
 
     #[test]
