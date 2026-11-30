@@ -113,3 +113,52 @@ pub async fn save_policy(State(state): State<AppState>, Json(mut record): Json<V
     state.bus.record("policy", &saved);
     Json(saved).into_response()
 }
+
+#[cfg(test)]
+mod outstanding_approval_api_tests {
+    use super::*;
+    use crate::{config::Config,db::Store,vault::Vault};
+    #[tokio::test]
+    async fn an_owner_can_review_and_resolve_a_background_approval_without_opening_its_chat(){
+        let dir=std::env::temp_dir().join(format!("dominion-approval-board-{}",uuid::Uuid::new_v4()));
+        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),
+            Vault::open(&cfg.key_path()));
+        for (id,status) in [
+            ("private-pending","pending"),("broken-worker","interrupted"),
+            ("old-completed","approved")
+        ]{
+            state.store.put("approval",&json!({"id":id,"status":status,
+                "sessionId":"owner-background","tool":"workspace_write",
+                "args":{"path":"report.txt"}})).unwrap();
+        }
+        let response=list_approvals(State(state.clone())).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        let bytes=axum::body::to_bytes(response.into_body(),65536).await.unwrap();
+        let pending:Vec<Value>=serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(pending.len(),2);
+        assert!(pending.iter().any(|row|row["id"]=="private-pending"));
+        assert!(pending.iter().any(|row|row["id"]=="broken-worker"));
+        assert!(!pending.iter().any(|row|row["id"]=="old-completed"));
+
+        let accepted=resolve_approval(State(state.clone()),
+            Json(json!({"id":"private-pending","allow":true}))).await;
+        assert_eq!(accepted.status(),StatusCode::OK);
+        assert_eq!(state.store.get("approval","private-pending").unwrap()["status"],"approved");
+        assert_eq!(state.store.get("approval","private-pending").unwrap()["orphaned"],true,
+            "no live waiter means acceptance was persisted, not delivered");
+        let repeated=resolve_approval(State(state.clone()),
+            Json(json!({"id":"private-pending","allow":false}))).await;
+        let repeated_bytes=axum::body::to_bytes(repeated.into_body(),65536).await.unwrap();
+        let repeated:Value=serde_json::from_slice(&repeated_bytes).unwrap();
+        assert_eq!(repeated["resolved"],false);
+        assert_eq!(state.store.get("approval","private-pending").unwrap()["status"],"approved");
+        let remaining=list_approvals(State(state.clone())).await;
+        let bytes=axum::body::to_bytes(remaining.into_body(),65536).await.unwrap();
+        let remaining:Vec<Value>=serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(remaining.len(),1);
+        assert_eq!(remaining[0]["id"],"broken-worker");
+        drop(state);
+        let _=std::fs::remove_dir_all(dir);
+    }
+}

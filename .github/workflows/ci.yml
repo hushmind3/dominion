@@ -183,7 +183,10 @@ jobs:
       - name: Policy experiment acceptance regressions (dev profile)
         run: cargo test --locked --bin dominion engine::policy::tests
       - name: Indexed approval reuse and cancellation (dev profile)
-        run: cargo test --locked --bin dominion engine::chat::approval::tests
+        run: |
+          cargo test --locked --bin dominion engine::chat::approval::tests
+          cargo test --locked --bin dominion approval_queue_filters_expensive_history_and_preserves_interrupted_decisions
+          cargo test --locked --bin dominion api::approvals::outstanding_approval_api_tests
       - name: Indexed startup recovery migrations (dev profile)
         run: cargo test --locked --bin dominion migrations::tests
       - name: Shared failure workspace observation (dev profile)
