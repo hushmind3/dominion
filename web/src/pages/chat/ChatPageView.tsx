@@ -52,20 +52,20 @@ export function ChatPageView({controller}:{controller:ReturnType<typeof useChatP
       <span className="min-w-0 flex-1">{selectedProvider.capabilities?.toolCalling===false||selectedProvider.modelCapabilities?.[model]?.toolCalling===false
        ?(loc==='en'?'This connection declares tool calling unavailable.':'연결 설정에서 이 모델의 도구 호출이 미지원으로 지정돼 있습니다.')
        :(loc==='en'?'Legacy text-based tools are active. Native tool calling can be configured in AI connections.':'이 연결은 구형 텍스트 도구 방식입니다. 정식 Tool Calling은 AI 연결에서 설정할 수 있습니다.')}</span>
-      <Button type="button" variant="ghost" size="sm" className="!min-h-8 !shrink-0 !text-xs" onClick={openModels}>{loc==='en'?'Connections':'연결 설정'}</Button>
+      <Button type="button" variant="ghost" size="sm" className="!min-h-10 !shrink-0 !text-xs" onClick={openModels}>{loc==='en'?'Connections':'연결 설정'}</Button>
     </div>}
     <div className="relative">
     {pendingImages.length>0&&<div className="mb-2 flex flex-wrap items-center gap-2">
      {pendingImages.map(item=><div key={item.key} className="relative h-16 w-16 overflow-hidden rounded-lg border border-divider bg-canvas">
       <img src={item.preview} alt={item.file.name} className="h-full w-full object-cover"/>
-      <button type="button" onClick={()=>removeImage(item.key)} aria-label={t('chat.attachRemove')} title={t('chat.attachRemove')} className="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80"><X size={12}/></button>
+      <button type="button" onClick={()=>removeImage(item.key)} aria-label={t('chat.attachRemove')} title={t('chat.attachRemove')} className="absolute -right-1 -top-1 grid size-8 place-items-center rounded-full bg-black/70 text-white shadow-sm hover:bg-black/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><X size={12}/></button>
      </div>)}
     </div>}
     {slashOpen&&<SlashMenu items={slashItems} active={slashActive} onChoose={chooseSlash}/>}
     <ConversationComposer value={input} onChange={next=>{setInput(next);setSlashOpen(next.startsWith('/')&&!next.includes('\n')&&(!/\s/.test(next)||/^\/(?:model|agent|mcp)\s+\S*$/.test(next)));setSlashActive(0)}}
      onSend={send} inputRef={inputRef} label={t('chat.messageAria')} placeholder={t('chat.inputPlaceholder')} onKeyDown={appendKey} slashOpen={slashOpen}
      options={<>
-       <Button variant="ghost" size="icon" className="!h-7 !w-7 md:hidden" onClick={onOpenNavigation} aria-label={t('chat.listExpand')} title={t('chat.recent')}><Menu size={17}/></Button>
+       <Button variant="ghost" size="icon" className="!h-11 !w-11 md:hidden" onClick={onOpenNavigation} aria-label={t('chat.listExpand')} title={t('chat.recent')}><Menu size={17}/></Button>
        <ConversationTargetPicker openRevision={pickerRevision} active={active} providers={enabledProviders} agents={agents.value} providerId={providerId} model={model} agentId={agentMode?agentId:''} catalogue={catalogue}
         onModel={(provider,chosenModel)=>{setChatModeOverride({scope:current,mode:agentMode||Boolean(selectedSession?.agentId)?'agent':'chat'});if(!agentMode&&!selectedSession?.agentId)setAgentChoice(undefined);setRoute(provider,chosenModel)}} onAgent={chooseAgent}/>
        <Button type="button" variant="ghost" size="sm" aria-pressed={toolsEnabled}
@@ -76,7 +76,7 @@ export function ChatPageView({controller}:{controller:ReturnType<typeof useChatP
         <Wrench size={15}/><span>{loc==='en'?(toolsEnabled?'Tools on':'Tools off'):(toolsEnabled?'도구 켜짐':'도구 꺼짐')}</span>
        </Button>
 
-       <Button type="button" variant="ghost" size="icon" className="!h-7 !w-7 !border-0 !bg-transparent !text-muted" title={t('chat.attach')} aria-label={t('chat.attach')} onClick={()=>imageInputRef.current?.click()} disabled={busy||uploading||Boolean(selectedSession?.roomId)}>{uploading?<LoaderCircle size={16} className="animate-spin"/>:<Paperclip size={16}/>}</Button>
+       <Button type="button" variant="ghost" size="icon" className="!h-11 !w-11 !border-0 !bg-transparent !text-muted" title={t('chat.attach')} aria-label={t('chat.attach')} onClick={()=>imageInputRef.current?.click()} disabled={busy||uploading||Boolean(selectedSession?.roomId)}>{uploading?<LoaderCircle size={16} className="animate-spin"/>:<Paperclip size={16}/>}</Button>
        <input ref={imageInputRef} type="file" accept={ATTACH_ALLOWED.join(',')} multiple className="sr-only" aria-label={t('chat.attach')} onChange={onPickImages}/>
 
 
