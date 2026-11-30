@@ -20,17 +20,24 @@ fn clamped_contains(text: &str, needles: &[&str]) -> bool {
 }
 
 pub fn classify(execution: &Value, operations: &[Value]) -> &'static str {
-    if execution["status"].as_str() == Some("cancelled") {
-        return CANCELLED;
-    }
+    // An owner cancellation says nothing about whether a remote write or
+    // payment reached an external system. Uncertain receipts must retain
+    // priority so automatic recovery cannot replay the action blindly.
     if operations.iter().any(|operation| {
         operation["outcomeUnknown"] == true
+            || operation["result"]["outcomeUnknown"] == true
+            || operation["toolReceipt"]["outcomeUnknown"] == true
+            || operation["effectState"] == "effect_unknown"
+            || operation["toolReceipt"]["status"] == "effect_unknown"
             || matches!(
                 operation["status"].as_str(),
                 Some("interrupted" | "running")
             )
     }) {
         return UNKNOWN_EXTERNAL;
+    }
+    if execution["status"].as_str() == Some("cancelled") {
+        return CANCELLED;
     }
     let reason = execution["reason"].as_str().unwrap_or("");
     let lowered = reason.to_lowercase();
@@ -116,7 +123,9 @@ pub fn latest_failure_hint(state: &AppState, task_id: &str) -> Option<String> {
         .filter(|execution| {
             execution["failureClass"].as_str().is_some_and(|class| !class.is_empty())
                 && !matches!(execution["taskOutcome"].as_str(),
-                    Some("answered_unverified" | "succeeded" | "cancelled"))
+                    Some("answered_unverified" | "succeeded"))
+                && (execution["taskOutcome"] != "cancelled"
+                    || execution["failureClass"] == UNKNOWN_EXTERNAL)
         })
         .max_by_key(|execution| {
             execution["startedAt"]
@@ -271,6 +280,41 @@ pub fn acceptance_progress(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interrupted_external_effect_overrides_clean_cancellation_and_blocks_unreviewed_retry(){
+        let cancelled=json!({"status":"cancelled","taskOutcome":"cancelled"});
+        for operation in [
+            json!({"status":"running"}),
+            json!({"status":"completed","effectState":"effect_unknown"}),
+            json!({"status":"failed","result":{"outcomeUnknown":true}}),
+            json!({"status":"completed","toolReceipt":{"outcomeUnknown":true}}),
+            json!({"status":"failed","toolReceipt":{"status":"effect_unknown"}}),
+        ] {
+            let class=classify(&cancelled,&[operation]);
+            assert_eq!(class,UNKNOWN_EXTERNAL);
+            assert!(hint(class).contains("자동 재실행하지"));
+        }
+        assert_eq!(classify(&cancelled,&[]),CANCELLED);
+    }
+
+    #[test]
+    fn cancelled_task_retains_unknown_external_side_effect_recovery_instructions(){
+        use crate::{config::Config,db::Store,vault::Vault};
+        let dir=std::env::temp_dir().join(format!("dominion-cancel-unknown-{}",uuid::Uuid::new_v4()));
+        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
+        state.store.put("execution",&json!({"id":"run","taskId":"task",
+            "status":"cancelled","taskOutcome":"cancelled",
+            "failureClass":UNKNOWN_EXTERNAL,
+            "recoveryHint":hint(UNKNOWN_EXTERNAL),
+            "startedAt":"2026-11-30T01:00:00Z"})).unwrap();
+        let persisted=latest_failure_hint(&state,"task").unwrap();
+        assert!(persisted.contains(UNKNOWN_EXTERNAL));
+        assert!(persisted.contains("자동 재실행하지"));
+        drop(state);
+        let _=std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn acceptance_feedback_repair_frontier_uses_real_verifier_and_sqlite_receipts() {

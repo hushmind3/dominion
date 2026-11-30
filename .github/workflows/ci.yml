@@ -54,6 +54,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Native infrastructure contracts (dev profile)
         run: cargo test --locked -p dominion-core --lib
+      - name: Cancelled external effects retain manual-reconciliation failure classification
+        run: |
+          cargo test --locked --bin dominion interrupted_external_effect_overrides_clean_cancellation
+          cargo test --locked --bin dominion cancelled_task_retains_unknown_external_side_effect
       - name: Atomic terminal finalization excludes late worker proof
         run: cargo test --locked --bin dominion finalization_never_revives_owner_cancelled_or_already_terminal_executions
       - name: Indexed jobs, SSE handshakes and local memory retrieval
