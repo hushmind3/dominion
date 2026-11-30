@@ -82,6 +82,10 @@ pub async fn events(
     Query(params): Query<HashMap<String, String>>,
     headers: HeaderMap,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    // New UI subscribers may request the live tail instead of replaying
+    // thousands of stale journal entries. They refresh authoritative current
+    // state after connecting; subsequent reconnects resume by numeric cursor.
+    let tail_only = params.get("after").is_some_and(|value| value == "latest");
     // Reconnect contract: `?after=<seq>` or the SSE `Last-Event-ID` header.
     let after = params
         .get("after")
@@ -97,8 +101,19 @@ pub async fn events(
     // Subscribe before the replay snapshot; otherwise events between replay
     // and subscribe would never reach this connection.
     let mut receiver = bus.subscribe();
-    let (after, cursor_reset) = bus.replay_cursor(after);
+    let (after, cursor_reset) = if tail_only {
+        (bus.latest_seq(), false)
+    } else {
+        bus.replay_cursor(after)
+    };
     let stream = async_stream::stream! {
+        if tail_only {
+            // The unnumbered checkpoint establishes the first live event's
+            // cursor. It does not masquerade as a durable business event.
+            yield Ok(Event::default().data(json!({
+                "type":"event_stream_cursor","seq":after
+            }).to_string()));
+        }
         // A database restore or replacement may restart event numbering. The
         // unnumbered control event must precede the replayed records so a
         // client can safely reset its old deduplication cursor.

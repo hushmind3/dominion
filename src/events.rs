@@ -77,6 +77,10 @@ impl Bus {
     /// A cursor from a replaced/restored database can exceed this journal's
     /// current sequence. Start the surviving replay from zero and explicitly
     /// notify the UI instead of leaving it permanently behind the old cursor.
+    pub fn latest_seq(&self) -> u64 {
+        self.seq.load(Ordering::SeqCst)
+    }
+
     pub fn replay_cursor(&self, requested: u64) -> (u64, bool) {
         let latest = self.seq.load(Ordering::SeqCst);
         if requested > latest { (0, true) } else { (requested, false) }
@@ -157,6 +161,7 @@ mod tests {
         assert_eq!(bus.replay_cursor(1), (1, false));
         assert_eq!(bus.replay_cursor(2), (2, false));
         assert_eq!(bus.replay_cursor(99), (0, true));
+        assert_eq!(bus.latest_seq(), 2);
         assert_eq!(bus.replay(0, 10).len(), 2);
     }
 

@@ -15,6 +15,7 @@ export type EventStreamCallbacks = {
 export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,callbacks:EventStreamCallbacks={}):()=>void {
  let closed=false
  let lastSeq=0
+ let needsSnapshot=true
  let connected=false
  let failed=false
  let down=false
@@ -29,7 +30,7 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
   const controller=new AbortController()
   active=controller
   try{
-   const response=await apiFetch('/api/events?after='+lastSeq,{
+   const response=await apiFetch('/api/events?after='+(needsSnapshot?'latest':lastSeq),{
     signal:controller.signal,headers:{Accept:'text/event-stream'}
    })
    // Abort can race with a previously resolved fetch. Stale connections must
@@ -57,13 +58,22 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
       try{payload=JSON.parse(frame.data)}catch{continue}
       if(!payload||typeof payload!=='object'||Array.isArray(payload))continue
       const item=payload as DominionEvent
+      if(item.type==='event_stream_cursor'){
+       if(typeof item.seq==='number'&&Number.isSafeInteger(item.seq)&&item.seq>=0){
+        lastSeq=item.seq
+        needsSnapshot=false
+       }
+       continue
+      }
       if(item.type==='event_stream_reset'){
        lastSeq=0
+       needsSnapshot=false
        callbacks.onGap?.()
        continue
       }
       const seq=sseSequence(frame,item)
       if(seq!==null){
+       needsSnapshot=false
        if(seq<=lastSeq)continue
        if(seq>lastSeq+1)callbacks.onGap?.()
        lastSeq=seq
@@ -97,6 +107,7 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
   // New credentials may represent a different owner or a restored engine.
   // Never carry the old stream's dedupe cursor across an auth boundary.
   lastSeq=0
+  needsSnapshot=true
   callbacks.onGap?.()
   active?.abort()
   void connect()

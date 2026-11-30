@@ -31,9 +31,9 @@ export function connectEngineEvents(onStatus: () => void, onApprovals: () => voi
    schedule('status', 250, onStatus)
   }
  }, {
-  onConnected: reconnected => {
-   if(reconnected){refreshAll();onStatus();onApprovals()}
-  },
+  // On the first connection the UI must reconcile snapshots taken before
+  // the tail subscription became active. Reconnects do the same after gaps.
+  onConnected: () => {refreshAll();onStatus();onApprovals()},
   onDisconnected: onStatus,
   // A bounded server journal may have trimmed old events. Its current state
   // is authoritative; do not infer completion from an incomplete event tail.
