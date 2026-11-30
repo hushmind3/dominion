@@ -4,12 +4,14 @@ import {post} from '../api'
 import {Button,SelectInput,TextArea} from './Primitives'
 import {Panel,useRemote} from './UI'
 import {RunEventTimeline} from './RunEventTimeline'
+import {completionEvidence} from '../executionStatus'
 import {t,useLocale,type LocaleKey} from '../i18n'
 import {translateError} from '../i18n/errors'
 
 type Execution={
  id:string;sessionId:string;agentId?:string;providerId:string;model:string;
  status:string;startedAt:string;finishedAt?:string;reason?:string;
+ taskOutcome?:string|null;verified?:boolean|null;acceptancePassed?:boolean|null;
  iterations:number;modelCalls:number;toolCalls:number;tokens:number
 }
 type Agent={id:string;name:string;providerId:string;model:string}
@@ -59,7 +61,7 @@ function ToolHistory({id}:{id:string}){
  </div>
 }
 export function ExecutionMonitor(){
- useLocale()
+ const locale=useLocale()
  const runs=useRemote<Execution[]>('/api/executions',[])
  const agents=useRemote<Agent[]>('/api/agents',[])
  const [prompt,setPrompt]=useState(''),[agentChoice,setAgentChoice]=useState(''),[info,setInfo]=useState('')
@@ -67,6 +69,7 @@ export function ExecutionMonitor(){
  const availableAgents=agents.value.filter(x=>x.providerId&&x.model)
  const executorId=availableAgents.some(x=>x.id===agentChoice)?agentChoice:availableAgents[0]?.id||''
  const current=runs.value.find(x=>x.id===selected)||runs.value[0]
+ const proof=current?completionEvidence(current,locale==='en'?'en':'ko'):null
  const count=runs.value.filter(x=>active(x.status)).length
  const execute=async()=>{
   if(!prompt.trim()||!executorId||busy)return
@@ -110,19 +113,26 @@ export function ExecutionMonitor(){
      className={'!flex !w-full !items-center !justify-between !gap-2 !rounded-lg !border !px-3 !py-3 !text-left '+(current?.id===r.id?'!border-blue-300 !bg-brand-subtle':'!border-divider')}>
       <span className="min-w-0"><strong className="block truncate text-xs text-ink-soft">{r.model}</strong>
        <small className="block truncate text-ui-tiny text-muted">{r.sessionId}</small></span>
-      <span className="shrink-0 text-xs font-medium text-ink-muted">{labels[r.status]?t(labels[r.status]):r.status}</span>
+      <span className={'shrink-0 text-xs font-medium '+(completionEvidence(r,locale==='en'?'en':'ko')?.kind==='verified'?'text-emerald-700':'text-ink-muted')}>
+       {completionEvidence(r,locale==='en'?'en':'ko')?.label||(labels[r.status]?t(labels[r.status]):r.status)}
+      </span>
     </Button>)}
     {!runs.value.length&&<p className="py-8 text-center text-sm text-muted">{t('em.empty')}</p>}
    </div>
    <div className="min-w-0 border-t border-divider pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
     {current?<><div className="flex items-center justify-between gap-2"><h3 className="m-0 text-sm font-bold text-ink-soft">{t('em.detail')}</h3>
-     <span className="text-xs font-semibold text-ink-muted">{labels[current.status]?t(labels[current.status]):current.status}</span></div>
+     <span className={'text-xs font-semibold '+(proof?.kind==='verified'?'text-emerald-700':'text-ink-muted')}>
+      {proof?.label||(labels[current.status]?t(labels[current.status]):current.status)}
+     </span></div>
      <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-surface-soft p-3 text-center">
       <div><strong className="block text-lg">{current.modelCalls||0}</strong><small className="text-ui-micro">{t('em.modelCalls')}</small></div>
       <div><strong className="block text-lg">{current.toolCalls||0}</strong><small className="text-ui-micro">{t('em.toolCalls')}</small></div>
       <div><strong className="block text-lg">{current.tokens||0}</strong><small className="text-ui-micro">{t('em.tokens')}</small></div>
      </div>
      <p className="mt-3 flex items-center gap-2 text-xs text-muted"><Clock3 size={13}/>{current.startedAt?.replace('T',' ').slice(0,19)} UTC</p>
+     {proof?.kind==='answer'&&<p className="mt-2 text-ui-tiny text-muted">{locale==='en'?
+      'The answer was saved but no independently verified artifact is recorded.':
+      '모델 응답은 저장됐으며 작업 산출물 검증 기록은 없습니다.'}</p>}
      {current.reason&&<p role="alert" className="mt-2 break-words rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{translateError(current.reason)}</p>}
      {active(current.status)&&<Button variant="danger" disabled={busy} onClick={()=>void cancel()}><Square size={14}/> {t('em.cancel')}</Button>}
      <ToolHistory key={current.id} id={current.id}/>
