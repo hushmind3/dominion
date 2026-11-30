@@ -49,3 +49,23 @@ test('a trimmed journal advertises safe cursor gaps for authoritative refresh',(
  assert.deepEqual(frames.map(f=>sseSequence(f,JSON.parse(f.data))),[1899,1900])
  assert.equal(sseSequence({id:'1901',data:'{}'}, {seq:2000}),1901)
 })
+
+test('SSE decoder supports CR-only delimiters and CRLF split at arbitrary chunk edges',()=>{
+ const parser=new SseFrameDecoder()
+ assert.deepEqual(parser.feed('id: 41\rdata: first\rdata: second\r\r'),[
+  {id:'41',data:'first\nsecond'}
+ ])
+ assert.deepEqual(parser.feed('id: 42\r'),[])
+ assert.deepEqual(parser.feed('\ndata: next\r'),[])
+ assert.deepEqual(parser.feed('\n\r'),[{id:'42',data:'next'}])
+ assert.deepEqual(parser.feed('\n'),[])
+})
+
+test('many data lines cannot bypass the per-frame memory limit',()=>{
+ const parser=new SseFrameDecoder()
+ const megabyte='data: '+ 'x'.repeat(1024*1024)+'\n'
+ for(let i=0;i<15;i++)assert.deepEqual(parser.feed(megabyte),[])
+ assert.throws(()=>{
+  for(let i=0;i<3;i++)parser.feed(megabyte)
+ },RangeError)
+})
