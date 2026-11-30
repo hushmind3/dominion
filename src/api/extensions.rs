@@ -133,8 +133,15 @@ mod skill_export_tests {
     }
 }
 
-pub async fn skill_catalog(State(state): State<AppState>) -> Json<Value> {
-    Json(crate::integrations::skills::catalog::catalog(&state))
+// Scanning Claude plugin caches and other installed Skills can touch
+// thousands of filesystem entries. Never occupy an async HTTP reactor with
+// that synchronous walk and metadata decoding.
+pub async fn skill_catalog(State(state): State<AppState>) -> Response {
+    match tokio::task::spawn_blocking(move ||
+        crate::integrations::skills::catalog::catalog(&state)).await {
+        Ok(catalog) => Json(catalog).into_response(),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR,"스킬 카탈로그를 읽지 못했습니다."),
+    }
 }
 
 pub async fn skill_catalog_meta(State(state): State<AppState>) -> Json<Value> {
@@ -147,13 +154,14 @@ pub async fn skill_catalog_meta(State(state): State<AppState>) -> Json<Value> {
 }
 
 pub async fn import_skill(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
-    let id = body
-        .get("id")
-        .and_then(|value| value.as_str())
-        .unwrap_or("");
-    match crate::integrations::skills::catalog::import(&state, id) {
-        Ok(record) => Json(record).into_response(),
-        Err(message) => error(StatusCode::BAD_REQUEST, &message),
+    let id = body.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+    // File copy, hashing and rollback stay synchronous/serialized inside the
+    // catalog. The request awaits a blocking worker, not the HTTP reactor.
+    match tokio::task::spawn_blocking(move ||
+        crate::integrations::skills::catalog::import(&state,&id)).await {
+        Ok(Ok(record)) => Json(record).into_response(),
+        Ok(Err(message)) => error(StatusCode::BAD_REQUEST, &message),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR,"스킬 가져오기 작업이 중단되었습니다."),
     }
 }
 
