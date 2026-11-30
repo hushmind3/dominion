@@ -261,6 +261,13 @@ fn cached_semantic_scores(store:&Store,scope:&MemoryScope,query:&str)->Option<Se
     let key=semantic_cache_key(store,scope,query);
     semantic_cache().lock().ok()?.get(&key).cloned()
 }
+// A temporary local-model outage is not an authoritative semantic answer.
+// Do not pin its lexical-only result in the revision cache permanently: when
+// Ollama recovers, later turns should be able to use local dense relevance.
+fn cacheable_semantic_method(method:&str)->bool{
+    method!="lexical-fallback"
+}
+
 /// Prime local semantic scores before synchronous prompt assembly.
 pub async fn prime_semantic_retrieval(store:&Store,scope:&MemoryScope,query:&str){
     let version_key=semantic_cache_key(store,scope,query);
@@ -280,6 +287,7 @@ pub async fn prime_semantic_retrieval(store:&Store,scope:&MemoryScope,query:&str
     if records.is_empty(){return}
     let documents=records.iter().map(|record|record["text"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
     let (scores,method)=crate::engine::chat::hybrid_retrieval::scores(query,&documents).await;
+    if !cacheable_semantic_method(method){return;}
     let semantic=records.iter().zip(scores).filter_map(|(record,score)|record["id"].as_str().map(|id|(id.to_string(),(score,method.to_string())))).collect::<HashMap<_,_>>();
     // A memory may have been edited while the embedding request awaited a
     // local model. Do not attribute old vectors to a new corpus revision.
@@ -971,6 +979,14 @@ mod tests {
     fn scope(store: &Store, session: &str, agent: &str) -> MemoryScope {
         MemoryScope::for_session(store, session, Some(agent))
     }
+    #[test]
+    fn temporary_missing_embedding_engine_does_not_poison_long_lived_recall(){
+        assert!(!cacheable_semantic_method("lexical-fallback"));
+        assert!(cacheable_semantic_method("lexical-short-query"));
+        assert!(cacheable_semantic_method("local-embedding+dense-lexical-calibrated"));
+        assert!(cacheable_semantic_method("local-embedding+local-cross-encoder-adaptive"));
+    }
+
     #[test]
     fn semantic_cache_key_changes_on_correction_without_second_resolution_timestamp(){
         let db=store();
