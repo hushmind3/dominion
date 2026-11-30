@@ -5,11 +5,14 @@ import {useLocale,t,formatDateTime} from '../i18n'
 import {translateError} from '../i18n/errors'
 import {StatusPill} from './StatusPill'
 import {Panel} from './UI'
+import {ExecutionInsights} from './ExecutionInsights'
+import {RunEventTimeline} from './RunEventTimeline'
 
 export type WorkflowJob={
  id:string;
  kind?:string;
  status?:string;
+ executionId?:string;
  createdAt?:string;
  error?:string;
  result?:unknown;
@@ -34,6 +37,13 @@ export function JobWorkflowCard({job,onChanged}:{job:WorkflowJob;onChanged:()=>v
  const session=job.input?.sessionId
  const result=typeof job.result==='string'?job.result:
   job.result==null?'':JSON.stringify(job.result,null,2)
+ const persisted=job.result&&typeof job.result==='object'&&!Array.isArray(job.result)
+  ?job.result as {executionId?:unknown}:null
+ // Job IDs and execution IDs occupy different namespaces; never infer one
+ // from the other just because the job is marked completed.
+ const executionId=job.executionId||(
+  typeof persisted?.executionId==='string'?persisted.executionId:undefined
+ )
  const run=async(action:'cancel'|'steer')=>{
   if(busy)return
   if(action==='steer'&&!steering.trim())return
@@ -81,6 +91,10 @@ export function JobWorkflowCard({job,onChanged}:{job:WorkflowJob;onChanged:()=>v
       <Send size={13}/>{en?'Send':'추가 지시'}
      </button>
     </form>}
+    {executionId&&<div className="mt-3" aria-label={en?'Native execution evidence':'네이티브 실행 증거'}>
+     <ExecutionInsights executionId={executionId} compact/>
+     <RunEventTimeline executionId={executionId}/>
+    </div>}
     {result&&<details className="mt-3 rounded-lg border border-[#EFE9DF] bg-[#FCFAF6] px-3 py-2 text-[11px]">
      <summary className="cursor-pointer font-semibold text-[#5C544A]">{en?'View completed result':'작업 결과 펼치기'}</summary>
      <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-[11px] leading-5 text-[#5C544A]">{result.slice(0,12000)}{result.length>12000?'\n…':''}</pre>
