@@ -17,6 +17,15 @@ fn embedding_inputs(model: &str, query: &str, documents: &[String]) -> Vec<Strin
     }
 }
 
+/// A local embedding server shares one small CPU/GPU inference engine
+/// across all agents. Gate cache-miss batches so nine simultaneous room
+/// participants recheck freshly cached vectors instead of each sending the
+/// same 100-memory batch to Ollama.
+fn embedding_inference_gate() -> &'static tokio::sync::Mutex<()> {
+    static GATE:OnceLock<tokio::sync::Mutex<()>>=OnceLock::new();
+    GATE.get_or_init(||tokio::sync::Mutex::new(()))
+}
+
 fn cache() -> &'static Mutex<BTreeMap<(String,u64),Vec<f64>>> {
     static CACHE: OnceLock<Mutex<BTreeMap<(String,u64),Vec<f64>>>> = OnceLock::new();
     CACHE.get_or_init(||Mutex::new(BTreeMap::new()))
@@ -68,6 +77,9 @@ fn parse_embeddings(payload: &Value, expected: usize) -> Option<Vec<Vec<f64>>> {
 
 async fn embed(texts: &[String]) -> Option<Vec<Vec<f64>>> {
     if texts.is_empty() { return Some(Vec::new()); }
+    // Wait without blocking the Tokio runtime. A queued call rechecks cache
+    // after the preceding model batch completes.
+    let _inference_guard=embedding_inference_gate().lock().await;
     let model = std::env::var("DOMINION_EMBEDDING_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.into());
     let mut result=vec![None;texts.len()];
     let mut missing=Vec::new();
@@ -238,6 +250,18 @@ mod tests {
         assert!(parse_embeddings(&json!({"embeddings":[[0.0,0.0],[0.3,0.4]]}),2).is_none());
         assert!(parse_embeddings(&json!({"embeddings":[[0.1,"corrupt"],[0.3,0.4]]}),2).is_none());
         assert!(parse_embeddings(&json!({"embeddings":[[],[]]}),2).is_none());
+    }
+
+    #[tokio::test]
+    async fn shared_embedding_gate_serializes_local_misses_without_blocking_threads(){
+        // Multiple room agents can contend on the same local vector model.
+        let first=embedding_inference_gate().lock().await;
+        assert!(embedding_inference_gate().try_lock().is_err());
+        drop(first);
+        // A waiting caller can make progress once inference completes.
+        let second=tokio::time::timeout(Duration::from_secs(2),
+            embedding_inference_gate().lock()).await;
+        assert!(second.is_ok());
     }
 
     #[tokio::test]
