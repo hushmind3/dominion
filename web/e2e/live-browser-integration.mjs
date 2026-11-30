@@ -196,6 +196,28 @@ try{
   return entries.filter(item=>item.status==='completed'&&item.modelCalls>0).length>=2
  },40000)
 
+ // A real autonomous job uses a separate UI entry point but the same Rust
+ // provider, durable journal and task queue. No network interception.
+ await page.goto(origin+'/#/tasks')
+ await page.getByRole('tab',{name:/자율 실행|Autonomous work/}).click()
+ await page.locator('#sdk-goal').waitFor()
+ await page.locator('#sdk-goal').fill('Summarize the words stable context in one sentence')
+ const nativeSection=page.locator('section').filter({
+  has:page.locator('#sdk-goal')
+ }).first()
+ const modelSelect=nativeSection.locator('select').first()
+ await modelSelect.selectOption(provider.id)
+ await nativeSection.getByRole('button',{name:/작업 시작|Start task/}).click()
+ const native=await wait(async()=>{
+  const runs=await get('/api/sdk/runs')
+  return Array.isArray(runs)&&runs.find(run=>
+   run.instruction==='Summarize the words stable context in one sentence'
+   &&['completed','failed','denied','exhausted','needs_review','in_doubt'].includes(run.status))
+ },50000)
+ assert.equal(native.status,'completed',
+  'real native SDK run should complete with the local fixture model: '+JSON.stringify(native))
+ assert.ok(native.id,'native task must have a durable run ID')
+
  const crossOrigin=await fetch(origin+'/api/policy',{
   method:'POST',
   headers:{'content-type':'application/json','origin':'https://foreign.example.test'},
@@ -207,7 +229,7 @@ try{
  console.log(JSON.stringify({
   result:'PASS',mode:'real-browser-real-rust-local-mock-provider',
   modelRequests:observed.length,executions:executions.length,
-  skillId:skill.id,revocationVerified:true,artifacts:'saved in live isolated SQLite'
+  skillId:skill.id,revocationVerified:true,nativeRunId:native.id,artifacts:'saved in live isolated SQLite'
  }))
 }finally{
  if(browser)await browser.close().catch(()=>{})
