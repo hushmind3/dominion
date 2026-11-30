@@ -43,12 +43,24 @@ pub fn independent_nested_writers(nodes:&[Value])->bool{
                     "workspace_write"|"workspace_replace"|"workspace_replace_range"=>{
                         let Some(raw)=node["inputs"]["path"].as_str() else{return false};
                         let path=std::path::Path::new(raw);
-                        if raw.is_empty() || path.is_absolute() {return false;}
+                        // Treat platform-specific separators, whitespace normalization,
+                        // and Windows aliases as ambiguous, even when the planner
+                        // currently runs on Unix. The host may normalize paths later.
+                        if raw.is_empty() || raw.trim()!=raw || raw.contains('\\')
+                            || raw.contains(':') || path.is_absolute() {return false;}
                         let mut parts=Vec::new();
                         for part in path.components(){
                             match part{
                                 std::path::Component::Normal(name)=>{
-                                    parts.push(name.to_string_lossy().to_lowercase());
+                                    let name=name.to_string_lossy();
+                                    // Restrict the optimization to unambiguous portable
+                                    // names. Unicode normalization and Windows trailing
+                                    // dots/spaces can alias otherwise distinct strings.
+                                    if !name.is_ascii() || name.ends_with('.') || name.ends_with(' ')
+                                        || name.chars().any(|c|c.is_control()||matches!(c,'<'|'>'|'"'|'|'|'?'|'*')){
+                                        return false;
+                                    }
+                                    parts.push(name.to_ascii_lowercase());
                                 },
                                 std::path::Component::CurDir=>{},
                                 _=>return false,
@@ -93,7 +105,11 @@ pub fn independent_nested_writers(nodes:&[Value])->bool{
         if !access(child,&mut paths,&mut has_write) || !has_write {
             return false;
         }
-        if paths.iter().any(|path|all_paths.contains(path)){
+        // A file and a descendant of that file cannot both be valid
+        // independent mutation targets, even if their literal strings differ.
+        if paths.iter().any(|path|all_paths.iter().any(|other:&String|
+            path==other || path.strip_prefix(other.as_str()).is_some_and(|tail|tail.starts_with('/'))
+                || other.strip_prefix(path.as_str()).is_some_and(|tail|tail.starts_with('/')))){
             return false;
         }
         all_paths.extend(paths);
@@ -232,6 +248,23 @@ mod tests{
         dependent["dependsOn"]=json!(["s1"]);
         assert!(!independent_nested_writers(&[a,dependent]));
     }
+    #[test]
+    fn nested_parallel_writers_reject_portable_path_aliases_and_ancestors(){
+        let node=|path:&str|json!({"type":"sequence","nodes":[
+            {"type":"call_tool","tool":"workspace_write","inputs":{"path":path,"content":"x"}}
+        ]});
+        for (a,b) in [
+            ("dir/a.txt","dir\\a.txt"),("dir/a.txt","dir/a.txt "),
+            ("Dir/A.txt","dir/a.txt"),("dir","dir/a.txt"),
+            ("dir/a.txt","dir"),("a.txt","a.txt."),("a.txt","C:a.txt"),
+            ("a.txt","é.txt"),
+        ]{
+            assert!(!independent_nested_writers(&[node(a),node(b)]),"{a} / {b}");
+        }
+        assert!(independent_nested_writers(&[node("dir/a.txt"),node("dir/b.txt")]));
+        assert!(independent_nested_writers(&[node("dir"),node("directory/a.txt")]));
+    }
+
     #[test]
     fn cycle_unknown_and_custom_mcp_mutations_fail_closed(){
         assert!(schedule(&[json!({"id":"a","dependsOn":["missing"]})]).is_err());
