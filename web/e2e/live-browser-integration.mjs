@@ -235,6 +235,9 @@ try{
  assert.ok(native.id,'native task must have a durable run ID')
  assert.equal(native.runRef?.executionId,native.id,
   'native job must link to its real execution journal')
+ assert.equal(native.runRef?.surface,'sdk',
+  'native job must use the shared SDK RunRef surface')
+ assert.equal(native.runRef?.parentRunId,null)
  const evidenceButton=page.getByRole('button',{
   name:/실행·토큰 상세|Execution & token details/
  }).first()
@@ -255,6 +258,9 @@ try{
  await writeComposer.fill('REAL_BROWSER_WRITE_PROOF: Create live-tool-proof.txt with exact content applied-by-real-browser')
  await page.locator('.conversation-composer-send').click()
  await page.getByText('workspace_write',{exact:false}).first().waitFor({timeout:30000})
+ const pendingApprovals=await get('/api/approvals')
+ assert.ok(pendingApprovals.some(a=>a.tool==='workspace_write'&&a.status==='pending'),
+  'write must be journaled as an exact pending owner decision')
  const proofFile=path.join(sandbox,'live-tool-proof.txt')
  await assert.rejects(access(proofFile),
   'workspace must remain untouched before user approval')
