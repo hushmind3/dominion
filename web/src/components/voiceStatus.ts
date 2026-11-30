@@ -12,7 +12,7 @@ export const loadVoiceEngineStatus=cachedAsync(async():Promise<VoiceEngineStatus
  const response=await apiFetch('/api/voice/status')
  if(!response.ok)throw new Error('Voice status HTTP '+response.status)
  return response.json() as Promise<VoiceEngineStatus>
-},30_000)
+},20_000)
 
 let snapshot:VoiceEngineStatus|null=null
 let revision=0

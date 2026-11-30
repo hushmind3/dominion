@@ -76,21 +76,23 @@ fn whisper_model(state: &AppState, language: &str) -> Option<PathBuf> {
     find_file(&root, 0, &is_whisper)
 }
 
+fn valid_piper_model(path: &Path) -> bool {
+    if !path.extension().is_some_and(|ext| ext.to_string_lossy().eq_ignore_ascii_case("onnx")) {
+        return false;
+    }
+    let mut config = path.as_os_str().to_os_string();
+    config.push(".json");
+    let Ok(bytes) = std::fs::read(Path::new(&config)) else { return false };
+    let Ok(value) = serde_json::from_slice::<Value>(&bytes) else { return false };
+    // Ordinary ONNX chat/classifier models may also have a .json sidecar.
+    value["audio"]["sample_rate"].as_u64().is_some_and(|rate| rate > 0)
+        && (value["phoneme_type"].as_str().is_some()
+            || value["phoneme_id_map"].as_object().is_some())
+}
+
 fn piper_voice(state: &AppState) -> Option<PathBuf> {
     let root = models::models_dir(state);
-    let is_onnx = |path: &Path| -> bool {
-        if !path
-            .extension()
-            .map(|value| value.to_string_lossy().eq_ignore_ascii_case("onnx"))
-            .unwrap_or(false)
-        {
-            return false;
-        }
-        let mut config = path.as_os_str().to_os_string();
-        config.push(".json");
-        Path::new(&config).is_file()
-    };
-    find_file(&root, 0, &is_onnx)
+    find_file(&root, 0, &valid_piper_model)
 }
 
 fn engine_status() -> Value {
@@ -270,7 +272,7 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
 
 #[cfg(test)]
 mod voice_language_tests {
-    use super::{english_only_whisper_name, transcription_language, whisper_weight_name};
+    use super::{english_only_whisper_name, transcription_language, whisper_weight_name, valid_piper_model};
 
     #[test]
     fn only_supported_transcription_languages_are_selected() {
@@ -279,6 +281,20 @@ mod voice_language_tests {
         assert_eq!(transcription_language(Some("en")), Some("en"));
         assert_eq!(transcription_language(Some("auto")), None);
         assert_eq!(transcription_language(Some("../en")), None);
+    }
+
+    #[test]
+    fn piper_voices_require_audio_metadata_not_a_random_onnx_sidecar() {
+        let dir=std::env::temp_dir().join(format!("dominion-piper-model-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let voice=dir.join("voice.onnx");
+        std::fs::write(&voice,b"model").unwrap();
+        std::fs::write(dir.join("voice.onnx.json"),b"{\"type\":\"classifier\"}").unwrap();
+        assert!(!valid_piper_model(&voice));
+        std::fs::write(dir.join("voice.onnx.json"),
+            br#"{"audio":{"sample_rate":22050},"phoneme_type":"espeak"}"#).unwrap();
+        assert!(valid_piper_model(&voice));
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]

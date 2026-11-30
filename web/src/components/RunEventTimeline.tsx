@@ -3,6 +3,7 @@ import {Activity,ChevronDown,ChevronRight,LoaderCircle,RefreshCw} from 'lucide-r
 import {get} from '../api'
 import {useLocale} from '../i18n'
 import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
+import {formatRunEventDetail} from '../runEventPresentation'
 
 type RunRef={executionId:string;sessionId?:string;agentId?:string;taskId?:string;jobId?:string;parentExecutionId?:string;externalRunId?:string;lifecycle?:string}
 type EventRow={seq:number;type:string;runRef:RunRef;kind?:string;record?:Record<string,unknown>;value?:Record<string,unknown>;[key:string]:unknown}
@@ -99,7 +100,7 @@ export function RunEventTimeline({executionId}:{executionId:string}){
       {event.runRef.agentId&&<p>Agent: {event.runRef.agentId}</p>}
       {event.runRef.taskId&&<p>Task: {event.runRef.taskId}</p>}
       {event.runRef.externalRunId&&<p>External: {event.runRef.externalRunId}</p>}
-      <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-white p-2 text-ui-micro">{JSON.stringify(event,null,2)}</pre>
+      <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-white p-2 text-ui-micro">{formatRunEventDetail(event)}</pre>
      </div>
     </details>)}
     {!rows.length&&!loading&&!error&&<p className="py-4 text-center text-ui-tiny text-muted">{en?'No recorded events.':'기록된 이벤트가 없습니다.'}</p>}
