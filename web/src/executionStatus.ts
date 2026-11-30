@@ -3,7 +3,9 @@ export type ExecutionOutcome={status:string;taskOutcome?:string|null;verified?:b
 export function completionEvidence(run:ExecutionOutcome,lang:'ko'|'en'):{label:string;kind:'verified'|'answer'|'unverified'}|null{
  if(run.status!=='completed')return null
  const en=lang==='en'
- if(run.verified===true||run.acceptancePassed===true)
+ // Mirror the public SDK's proof contract: success requires both fields.
+ // Verification alone can record a failed or inconclusive acceptance check.
+ if(run.taskOutcome==='succeeded'&&run.verified===true&&run.acceptancePassed!==false)
   return {label:en?'Verified result':'검증된 완료',kind:'verified'}
  if(run.taskOutcome==='answered_unverified')
   return {label:en?'Answer saved · unverified':'응답 저장 · 미검증',kind:'answer'}
