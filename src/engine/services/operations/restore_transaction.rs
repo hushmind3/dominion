@@ -119,20 +119,13 @@ pub fn recover_pending(config:&Config)->Result<(),String>{
     verify_rollback_database(&old_db)?;
     let _=snapshot_key(&old_key)?;
     let staging=dir.join(".restore-recovery.sqlite");
-    fs::copy(&old_db,&staging).map_err(|e|e.to_string())?;
-    sync(&staging)?;
+    copy_private_recovery_file(&old_db,&staging)?;
     fs::rename(&staging,config.db_path()).map_err(|e|e.to_string())?;
     for suffix in ["-wal","-shm"]{
         let _=fs::remove_file(format!("{}{}",config.db_path().display(),suffix));
     }
     let key_staging=dir.join(".restore-recovery.key");
-    fs::copy(&old_key,&key_staging).map_err(|e|e.to_string())?;
-    #[cfg(unix)]{
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&key_staging,fs::Permissions::from_mode(0o600))
-            .map_err(|e|e.to_string())?;
-    }
-    sync(&key_staging)?;
+    copy_private_recovery_file(&old_key,&key_staging)?;
     fs::rename(&key_staging,config.key_path()).map_err(|e|e.to_string())?;
     sync(dir)?;
     finish(dir)?;
@@ -151,6 +144,23 @@ fn open_private_verification_probe(path:&Path)->Result<fs::File,String>{
     options.open(path).map_err(|e|format!("복구 검증 파일 생성 실패: {e}"))
 }
 
+// A crashed recovery may leave its reserved staging file behind. Unlink it
+// rather than truncating through a potentially stale symlink. Create the
+// replacement privately before copying any rollback bytes.
+fn copy_private_recovery_file(source:&Path,target:&Path)->Result<(),String>{
+    remove_if_present(target)?;
+    let mut input=fs::File::open(source).map_err(|e|e.to_string())?;
+    let mut output=open_private_verification_probe(target)?;
+    let copied=std::io::copy(&mut input,&mut output)
+        .and_then(|_|output.sync_all());
+    drop(output);
+    if let Err(error)=copied{
+        let _=remove_if_present(target);
+        return Err(format!("restore recovery staging: {error}"));
+    }
+    Ok(())
+}
+
 /// A DOMVAULT1 snapshot contains SQLite and the vault key. New snapshots
 /// include attachment originals in SQLite; older on-disk-only attachments
 /// must still exist in the original directory for a safe legacy restore.
@@ -164,14 +174,14 @@ fn verify_snapshot_attachments(state:&AppState, db_bytes:&[u8]) -> Result<(),Str
     ));
     // The decrypted staging SQLite holds private chat transcripts. Create
     // it exclusive and owner-readable before writing any plaintext bytes.
-    let written=(||->Result<(),String>{
-        let mut file=open_private_verification_probe(&probe)?;
-        file.write_all(db_bytes).map_err(|e|format!("복구 검증 기록 오류: {e}"))?;
-        Ok(())
-    })();
+    // A failed exclusive open does not confer ownership of the path.
+    // Only unlink a probe that this invocation actually created.
+    let mut file=open_private_verification_probe(&probe)?;
+    let written=file.write_all(db_bytes);
+    drop(file);
     if let Err(error)=written {
         let _=fs::remove_file(&probe);
-        return Err(error);
+        return Err(format!("복구 검증 기록 오류: {error}"));
     }
     let result=(|| -> Result<(),String> {
         let conn=rusqlite::Connection::open_with_flags(&probe,
@@ -393,6 +403,24 @@ mod tests{
         assert!(open_private_verification_probe(&path).is_err(),
             "probe must not overwrite existing material");
         drop(file);
+        let _=fs::remove_dir_all(config.data_dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn recovery_copy_replaces_stale_symlink_without_overwriting_its_target(){
+        use std::os::unix::fs::{symlink,PermissionsExt};
+        let (_,config)=fixture();
+        let source=config.data_dir.join("source.sqlite");
+        let target=config.data_dir.join(".restore-recovery.sqlite");
+        let unrelated=config.data_dir.join("unrelated");
+        fs::write(&source,b"private rollback").unwrap();
+        fs::write(&unrelated,b"keep this").unwrap();
+        symlink(&unrelated,&target).unwrap();
+        copy_private_recovery_file(&source,&target).unwrap();
+        assert_eq!(fs::read(&unrelated).unwrap(),b"keep this");
+        assert_eq!(fs::read(&target).unwrap(),b"private rollback");
+        assert_eq!(fs::metadata(&target).unwrap().permissions().mode()&0o777,0o600);
         let _=fs::remove_dir_all(config.data_dir);
     }
 
