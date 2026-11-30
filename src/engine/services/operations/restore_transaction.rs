@@ -138,10 +138,22 @@ pub fn recover_pending(config:&Config)->Result<(),String>{
     finish(dir)?;
     clean_replace_temp(config)
 }
-/// A DOMVAULT1 snapshot contains SQLite and the vault key, but not the
-/// original attachment directory. Refuse a restore that would resurrect dead
-/// attachment IDs and falsely report a usable transcript. Legacy records
-/// without SHA256 still require exact byte length; new records verify SHA256.
+/// Opens decrypted verification material in a private exclusive file. The
+/// permission must be set at creation, not after the file becomes observable:
+/// the source SQLite contains private conversations and provider metadata.
+fn open_private_verification_probe(path:&Path)->Result<fs::File,String>{
+    let mut options=fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]{
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path).map_err(|e|format!("복구 검증 파일 생성 실패: {e}"))
+}
+
+/// A DOMVAULT1 snapshot contains SQLite and the vault key. New snapshots
+/// include attachment originals in SQLite; older on-disk-only attachments
+/// must still exist in the original directory for a safe legacy restore.
 /// The verification SQLite file is temporary and never mutates the live DB.
 fn verify_snapshot_attachments(state:&AppState, db_bytes:&[u8]) -> Result<(),String> {
     if !db_bytes.starts_with(b"SQLite format 3\0") {
@@ -153,13 +165,7 @@ fn verify_snapshot_attachments(state:&AppState, db_bytes:&[u8]) -> Result<(),Str
     // The decrypted staging SQLite holds private chat transcripts. Create
     // it exclusive and owner-readable before writing any plaintext bytes.
     let written=(||->Result<(),String>{
-        let mut file=fs::OpenOptions::new().write(true).create_new(true)
-            .open(&probe).map_err(|e|format!("복구 검증 파일 생성 실패: {e}"))?;
-        #[cfg(unix)] {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&probe,fs::Permissions::from_mode(0o600))
-                .map_err(|e|format!("복구 검증 파일 접근 권한 오류: {e}"))?;
-        }
+        let mut file=open_private_verification_probe(&probe)?;
         file.write_all(db_bytes).map_err(|e|format!("복구 검증 기록 오류: {e}"))?;
         Ok(())
     })();
@@ -374,6 +380,22 @@ mod tests{
         let vault=Vault::open(&config.key_path());
         (AppState::new(config.clone(),store,vault),config)
     }
+    #[cfg(unix)]
+    #[test]
+    fn decrypted_restore_probe_is_private_from_initial_creation(){
+        use std::os::unix::fs::PermissionsExt;
+        let (_,config)=fixture();
+        let path=config.data_dir.join("restore-probe-private.sqlite");
+        let mut file=open_private_verification_probe(&path).unwrap();
+        assert_eq!(file.metadata().unwrap().permissions().mode()&0o777,0o600);
+        file.write_all(b"private conversation bytes").unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode()&0o777,0o600);
+        assert!(open_private_verification_probe(&path).is_err(),
+            "probe must not overwrite existing material");
+        drop(file);
+        let _=fs::remove_dir_all(config.data_dir);
+    }
+
     #[test]
     fn pre_marker_failure_removes_plaintext_rollbacks_and_keeps_live_data() {
         let (state, config) = fixture();
