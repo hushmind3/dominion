@@ -98,6 +98,12 @@ pub fn roots(state: &AppState) -> Vec<(String, PathBuf)> {
                 .unwrap_or_else(|| PathBuf::from(&home).join(".codex")).join("skills")),
         ("GitHub Copilot · 작업공간".to_string(), state.config.workspace.join(".github/skills")),
         ("GitHub Copilot · 개인".to_string(), PathBuf::from(&home).join(".copilot/skills")),
+        ("Cursor · 작업공간".to_string(), state.config.workspace.join(".cursor/skills")),
+        ("Cursor · 개인".to_string(), PathBuf::from(&home).join(".cursor/skills")),
+        ("Gemini CLI · 작업공간".to_string(), state.config.workspace.join(".gemini/skills")),
+        ("Gemini CLI · 개인".to_string(), PathBuf::from(&home).join(".gemini/skills")),
+        ("OpenCode · 작업공간".to_string(), state.config.workspace.join(".opencode/skills")),
+        ("OpenCode · 개인".to_string(), PathBuf::from(&home).join(".config/opencode/skills")),
     ]);
     roots.extend(claude::roots(&state.config.workspace,Path::new(&home)));
     roots
@@ -202,6 +208,12 @@ fn ecosystem(source: &str) -> &'static str {
         "codex"
     } else if source.starts_with("GitHub Copilot") {
         "github-copilot"
+    } else if source.starts_with("Cursor") {
+        "cursor"
+    } else if source.starts_with("Gemini CLI") {
+        "gemini-cli"
+    } else if source.starts_with("OpenCode") {
+        "opencode"
     } else {
         "dominion"
     }
@@ -931,6 +943,9 @@ mod tests {
         let specs = [
             (".agents/skills/proposal", "Agent Skills · 작업공간", "agent-skills"),
             (".github/skills/analysis", "GitHub Copilot · 작업공간", "github-copilot"),
+            (".cursor/skills/review", "Cursor · 작업공간", "cursor"),
+            (".gemini/skills/verify", "Gemini CLI · 작업공간", "gemini-cli"),
+            (".opencode/skills/explain", "OpenCode · 작업공간", "opencode"),
         ];
         for (location, _, _) in specs {
             let source = dir.join(location);
