@@ -52,12 +52,16 @@ pub fn select_provider(state: &AppState, complexity: Complexity) -> Option<Value
         .all("provider")
         .into_iter()
         .filter(gateway::provider_eligible)
-        .filter(|provider| provider["enabled"] != false)
+        // An enabled placeholder with no model/endpoint must not hijack
+        // auto-routing when a usable provider is configured beside it.
+        .filter(|provider| gateway::route_from_provider(state,provider,None).is_ok())
         .collect::<Vec<_>>();
     if candidates.is_empty() {
         return None;
     }
     let score = |provider: &Value| gateway::capability_score(provider);
+    let stable = |a:&Value,b:&Value| a["id"].as_str().unwrap_or("")
+        .cmp(b["id"].as_str().unwrap_or(""));
     match complexity {
         Complexity::Light => {
             // Free/keyless first, then the smallest capable route.
@@ -73,6 +77,7 @@ pub fn select_provider(state: &AppState, complexity: Complexity) -> Option<Value
                         let local = |provider: &Value| provider["local"] == true;
                         local(b).cmp(&local(a))
                     })
+                    .then_with(||stable(a,b))
             });
         }
         Complexity::Deep => {
@@ -85,6 +90,7 @@ pub fn select_provider(state: &AppState, complexity: Complexity) -> Option<Value
                             .partial_cmp(&score(a))
                             .unwrap_or(std::cmp::Ordering::Equal)
                     })
+                    .then_with(||stable(a,b))
             });
         }
         Complexity::Standard => {
@@ -96,6 +102,7 @@ pub fn select_provider(state: &AppState, complexity: Complexity) -> Option<Value
                             .partial_cmp(&score(a))
                             .unwrap_or(std::cmp::Ordering::Equal)
                     })
+                    .then_with(||stable(a,b))
             });
         }
     }
@@ -174,6 +181,39 @@ mod tests {
         assert_eq!(saved["model"], "new-model");
         assert!(rotate_agent_route(&state, "a", "new", "new-model").is_none());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn auto_route_ignores_enabled_but_incomplete_provider_records() {
+        let (state, dir) = state();
+        for record in [
+            json!({"id":"aaa","model":"ghost","enabled":true}),
+            json!({"id":"bbb","baseUrl":"http://localhost:1234","enabled":true}),
+            json!({"id":"usable","baseUrl":"http://localhost:4323/v1",
+                "model":"available","enabled":true}),
+        ] {
+            state.store.put("provider",&record).unwrap();
+        }
+        for complexity in [Complexity::Light,Complexity::Standard,Complexity::Deep] {
+            let chosen=select_provider(&state,complexity).unwrap();
+            assert_eq!(chosen["id"],"usable");
+        }
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn auto_route_ties_have_a_stable_identity_order() {
+        let (state, dir)=state();
+        for id in ["z-provider","a-provider"] {
+            state.store.put("provider",&json!({
+                "id":id,"baseUrl":"http://localhost:3000/v1",
+                "model":"model","enabled":true,"capabilities":{"quality":0.7}
+            })).unwrap();
+        }
+        for complexity in [Complexity::Light,Complexity::Standard,Complexity::Deep] {
+            assert_eq!(select_provider(&state,complexity).unwrap()["id"],"a-provider");
+        }
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]
