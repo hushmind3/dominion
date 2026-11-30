@@ -3,7 +3,11 @@ import {useRemote} from './useRemote'
 
 export type JobState = {id: string; status: string; error?: string}
 export const jobFinished = (status?: string) =>
- status !== undefined && ['completed', 'failed', 'cancelled', 'needs_review', 'interrupted'].includes(status)
+ status !== undefined && [
+  'completed', 'answered_verified', 'answered_unverified',
+  'failed', 'cancelled', 'needs_review', 'interrupted',
+  'budget_exceeded', 'uncertain', 'exhausted', 'denied',
+ ].includes(status)
 
 export function useJob<T extends JobState>(endpoint: string | null, initial: T | null = null) {
  const remote = useRemote<T | null>(endpoint, null, false)
