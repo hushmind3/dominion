@@ -19,9 +19,11 @@ npm run build --prefix web
 cargo run -- --open
 ```
 
-By default, the Rust process serves the built React UI at **http://127.0.0.1:4317** on loopback. The frontend build is required for this combined-server launch. Configure a model/provider and the tools you authorize in the UI before starting an agent job.
+By default, the Rust process serves the built React UI at **http://127.0.0.1:4322** on loopback. The frontend build is required for this combined-server launch. Configure a model/provider and the tools you authorize in the UI before starting an agent job.
 
-Optional environment settings: `DOMINION_PORT` (default `4317`), `DOMINION_DATA` (default `runtime`), `DOMINION_WEB` (default `web/dist`), and `DOMINION_WORKSPACE` (default current working directory). Runtime data includes `runtime/dominion.sqlite` and encrypted-credential vault material. **Back up the runtime directory** before experimenting with changes or migrations; never commit it.
+Branch3's dedicated default is port **4322** so it can run alongside branch1/branch2/branch4. The desktop bundle starts its own isolated Rust instance by default. To deliberately attach it to an already running branch3 instance, set `DOMINION_DESKTOP_REUSE_ORIGIN=http://127.0.0.1:4322`; a different branch is never silently selected.
+
+Optional environment settings: `DOMINION_PORT` (default `4322`), `DOMINION_DATA` (default `runtime`), `DOMINION_WEB` (default `web/dist`), and `DOMINION_WORKSPACE` (default current working directory). Runtime data includes `runtime/dominion.sqlite` and encrypted-credential vault material. **Back up the runtime directory** before experimenting with changes or migrations; never commit it.
 
 For frontend development, use `npm run dev --prefix web` alongside the Rust server; for desktop builds, see `scripts/build-desktop.mjs` and `src-tauri/`. The development launch above is **not** an installer or a signed release.
 
@@ -85,7 +87,7 @@ The **new** `/api/harness/runs` compatibility requests are translated into the s
 ```ts
 // sdk/typescript/src/index.ts — transport client, not an agent loop
 import { Dominion } from './sdk/typescript/src/index'
-const api = new Dominion({ baseUrl: 'http://127.0.0.1:4317' })
+const api = new Dominion({ baseUrl: 'http://127.0.0.1:4322' })
 const run = await api.nativeRuns.start({
   instruction: 'Inspect this workspace and report test failures',
   verifyCommand: 'cargo test',
