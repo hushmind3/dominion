@@ -176,6 +176,63 @@ mod event_reconnect_http_tests {
     use futures_util::StreamExt;
 
     #[tokio::test]
+    async fn fresh_subscription_skips_stale_history_but_receives_new_events() {
+        let root = std::env::temp_dir().join(format!(
+            "dominion-sse-tail-{}", uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let config = crate::config::Config {
+            port: 0,
+            data_dir: root.clone(),
+            web_dir: root.join("web"),
+            workspace: root.clone(),
+        };
+        let state = AppState::new(
+            config.clone(),
+            crate::db::Store::open(&config.db_path()).unwrap(),
+            crate::vault::Vault::open(&config.key_path()),
+        );
+        for number in 1..=2 {
+            state.bus.emit(json!({"type":"record","kind":"job","record":{"id":number}}));
+        }
+        let response = events(
+            State(state.clone()),
+            Query(HashMap::from([("after".into(), "latest".into())])),
+            HeaderMap::new(),
+        )
+        .await
+        .into_response();
+        let mut chunks = response.into_body().into_data_stream();
+        let first = tokio::time::timeout(Duration::from_secs(3), chunks.next())
+            .await
+            .expect("tail checkpoint must be immediate")
+            .expect("SSE response must yield a checkpoint")
+            .expect("SSE body must be readable");
+        let checkpoint = std::str::from_utf8(&first).unwrap();
+        assert!(checkpoint.contains("event_stream_cursor"));
+        assert!(checkpoint.contains("\"seq\":2"));
+        assert!(!checkpoint.contains("id: 1"));
+        assert!(!checkpoint.contains("id: 2"));
+
+        state.bus.emit(json!({"type":"record","kind":"job","record":{"id":"live"}}));
+        let mut live = String::new();
+        while !live.contains("id: 3") {
+            let item = tokio::time::timeout(Duration::from_secs(3), chunks.next())
+                .await
+                .expect("fresh writes must reach a tail subscriber")
+                .expect("SSE stream should still be open")
+                .expect("SSE frame must be readable");
+            live.push_str(std::str::from_utf8(&item).unwrap());
+        }
+        assert!(live.contains("\"id\":\"live\""));
+        assert!(!live.contains("id: 1"));
+        assert!(!live.contains("id: 2"));
+        drop(chunks);
+        drop(state);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
     async fn restored_journal_sends_reset_before_new_sequence_replay() {
         let root = std::env::temp_dir().join(format!(
             "dominion-sse-replay-{}", uuid::Uuid::new_v4()
