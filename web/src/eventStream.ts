@@ -25,6 +25,13 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
  const markDown=()=>{
   if(!closed&&!down){down=true;callbacks.onDisconnected?.()}
  }
+ const scheduleRetry=()=>{
+  if(closed||retry!==null)return
+  markDown()
+  const delay=backoffMs
+  backoffMs=Math.min(backoffMs*2,30_000)
+  retry=window.setTimeout(()=>{retry=null;void connect()},delay)
+ }
  const connect=async()=>{
   if(closed)return
   const controller=new AbortController()
@@ -33,7 +40,12 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
   // Rust sends an SSE keepalive every 15 seconds. Reconnect when a proxy or
   // suspended network silently stops forwarding bytes without closing fetch.
   const watchdog=setInterval(()=>{
-   if(!closed&&active===controller&&Date.now()-lastActivity>60_000)controller.abort()
+   if(closed||active!==controller||Date.now()-lastActivity<=60_000)return
+   // Some proxies never settle a pending fetch/read after abort. Release the
+   // generation first so the new connection can start independently.
+   active=null
+   controller.abort()
+   scheduleRetry()
   },15_000)
   // Aborting a stalled fetch must release its watchdog even if an unusual
   // transport never settles the rejected network operation.
@@ -104,12 +116,7 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
    // Only the latest connection may schedule a retry.
    if(active===controller){
     active=null
-    if(!closed){
-     markDown()
-     const delay=backoffMs
-     backoffMs=Math.min(backoffMs*2,30_000)
-     retry=window.setTimeout(()=>{retry=null;void connect()},delay)
-    }
+    scheduleRetry()
    }
   }
  }
