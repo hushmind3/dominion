@@ -54,6 +54,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Native infrastructure contracts (dev profile)
         run: cargo test --locked -p dominion-core --lib
+      - name: Long-horizon case recall includes relevant old experience
+        run: |
+          cargo test --locked -p dominion-algorithms lexical_ranking_recalls_old_specific_cases_without_cloning_all_values
+          cargo test --locked --bin dominion old_specific_incident_is_considered_after_400_newer_memories
       - name: Cancelled external effects retain manual-reconciliation failure classification
         run: |
           cargo test --locked --bin dominion interrupted_external_effect_overrides_clean_cancellation

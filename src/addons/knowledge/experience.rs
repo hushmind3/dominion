@@ -17,13 +17,43 @@ fn adaptive_cache() -> &'static Mutex<HashMap<String,Vec<String>>> {
 fn adaptive_key(state:&AppState,scope:&MemoryScope,query:&str,execution_id:Option<&str>)->String{
  memory::stable_id(&[&state.config.data_dir.to_string_lossy(),&scope.partition_key,scope.agent_id.as_deref().unwrap_or(""),query,execution_id.unwrap_or("")])
 }
+/// Union bounded recent cases with lexically precise older experiences
+/// before optional embeddings. Never spend more than 256 local vector inputs.
+fn hybrid_prime_pool(query:&str,candidates:Vec<Value>,failure_weight:f64)->Vec<Value>{
+ const CAP:usize=256;
+ const RECENT:usize=224;
+ const LEXICAL:usize=32;
+ if candidates.len()<=CAP{return candidates;}
+ let ranked=dominion_algorithms::experience::ranked_indices(
+     query,&candidates,failure_weight,LEXICAL);
+ let mut included=vec![false;candidates.len()];
+ let mut selected=RECENT;
+ for slot in included.iter_mut().take(RECENT){*slot=true;}
+ for index in ranked {
+     if selected>=CAP{break;}
+     if !included[index]{included[index]=true;selected+=1;}
+ }
+ for slot in included.iter_mut().skip(RECENT){
+     if selected>=CAP{break;}
+     if !*slot{*slot=true;selected+=1;}
+ }
+ candidates.into_iter().enumerate().filter_map(|(index,record)|
+     included[index].then_some(record)).collect()
+}
+
 pub async fn prime_retrieval(state:&AppState,scope:&MemoryScope,query:&str,execution_id:Option<&str>){
- let candidates=state.store.all("experience").into_iter().filter(|r|r["status"]=="active"&&visible(r,scope)).take(256).collect::<Vec<_>>();
+ let weight=crate::engine::algorithms::choose_for_agent(
+    state,"memory.retrieval",scope.agent_id.as_deref(),execution_id)
+    .and_then(|algorithm|algorithm["parameters"]["failureWeight"].as_f64())
+    .unwrap_or(1.12).clamp(1.0,2.0);
+ let authorized=state.store.all("experience").into_iter()
+    .filter(|r|r["status"]=="active"&&visible(r,scope)).collect::<Vec<_>>();
+ let candidates=hybrid_prime_pool(query,authorized,weight);
  if candidates.is_empty(){return;}
  let documents=candidates.iter().map(|r|format!("{}\n{}\n{}",r["request"].as_str().unwrap_or(""),r["lesson"].as_str().unwrap_or(""),r["signature"].as_str().unwrap_or(""))).collect::<Vec<_>>();
  let(scores,_)=crate::engine::chat::hybrid_retrieval::scores(query,&documents).await;
  if scores.len()!=candidates.len()||scores.iter().all(|score|*score<=0.0){return;}
- let weight=crate::engine::algorithms::choose_for_agent(state,"memory.retrieval",scope.agent_id.as_deref(),execution_id).and_then(|a|a["parameters"]["failureWeight"].as_f64()).unwrap_or(1.12).clamp(1.0,2.0);
+
  let mut ranked=candidates.into_iter().zip(scores).map(|(r,score)|(score*if r["outcome"]=="failure"{weight}else{1.0},r["id"].as_str().unwrap_or("").to_string())).filter(|(_,id)|!id.is_empty()).collect::<Vec<_>>();
  ranked.sort_by(|a,b|b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
  let ids=ranked.into_iter().filter(|(score,_)|*score>0.0).take(32).map(|(_,id)|id).collect();
@@ -1033,6 +1063,34 @@ mod tests {
         let state = AppState::new(config, store, vault);
         state.store.put("session", &json!({"id":"s","agentId":"a"}));
         (state, dir)
+    }
+
+    #[test]
+    fn old_specific_incident_is_considered_after_400_newer_memories(){
+        let (state,dir)=state();
+        let scope=MemoryScope::for_session(&state.store,"s",Some("a"));
+        let mut records=Vec::new();
+        for index in 0..400{
+            records.push(json!({"id":format!("recent-{index}"),
+                "request":"일반 보고서 작성","lesson":"문서 도구 호출",
+                "status":"active","scope":"agent","agentId":"a",
+                "partitionKey":scope.partition_key,"outcome":"success"}));
+        }
+        records.push(json!({"id":"old-important",
+            "request":"Windows SQLite WAL 충돌 복구",
+            "lesson":"데이터베이스 잠금 이후 WAL 체크포인트 동기화",
+            "status":"active","scope":"agent","agentId":"a",
+            "partitionKey":scope.partition_key,"outcome":"failure"}));
+        let pool=hybrid_prime_pool("SQLite WAL 충돌 복구",records.clone(),1.12);
+        assert_eq!(pool.len(),256);
+        assert!(pool.iter().any(|row|row["id"]=="old-important"));
+        assert!(pool.iter().any(|row|row["id"]=="recent-223"));
+        assert!(!pool.iter().any(|row|row["id"]=="recent-399"));
+        assert_eq!(hybrid_prime_pool("unrelated",records.clone(),1.12).len(),256);
+        let other=MemoryScope::for_session(&state.store,"s",Some("b"));
+        let private=records.into_iter().filter(|row|visible(row,&other)).collect();
+        assert!(hybrid_prime_pool("SQLite WAL 충돌 복구",private,1.12).is_empty());
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]
