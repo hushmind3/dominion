@@ -1,5 +1,6 @@
 import {t} from './i18n'
 import {translateError} from './i18n/errors'
+import {SseFrameDecoder} from './sseFrames'
 
 export type RecordItem = {id:string;name?:string;createdAt?:string;updatedAt?:string;[key:string]:any}
 export type Provider = RecordItem & {name:string;baseUrl:string;kind:string;enabled:boolean;hasKey?:boolean;model?:string;learning?:boolean;reflection?:boolean;reflectionModel?:string;accountId?:string}
@@ -112,31 +113,40 @@ export async function uploadAttachment(target: {sessionId:string}|{roomId:string
 }
 
 export async function streamChat(data: ChatRequest, onEvent: (e: StreamEvent) => void, signal: AbortSignal) {
- const res = await apiFetch('/api/chat', {method: 'POST', body: JSON.stringify(data), signal})
- if (!res.ok) throw new ApiError(res.status, translateError((await readJson(res))?.error || 'HTTP ' + res.status))
- if (!res.body || !res.headers.get('Content-Type')?.startsWith('text/event-stream')) {
-  throw Error('No streaming response')
- }
- const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
- let buffer = ''
+ // A token change must not continue delivering a previous owner's output.
+ const controller=new AbortController()
+ const abort=()=>controller.abort()
+ if(signal.aborted)abort()
+ signal.addEventListener('abort',abort,{once:true})
+ window.addEventListener('dominion-owner-token-change',abort)
+ let reader:ReadableStreamDefaultReader<Uint8Array>|null=null
  try {
-  while (true) {
-   const {done, value} = await reader.read()
-   if (done) throw Error(t('chat.streamInterrupted'))
-   buffer += value
-   let boundary: RegExpExecArray | null
-   while ((boundary = /\r?\n\r?\n/.exec(buffer))) {
-    const frame = buffer.slice(0, boundary.index)
-    buffer = buffer.slice(boundary.index + boundary[0].length)
-    const payload = frame.split(/\r?\n/).filter(line => line.startsWith('data:'))
-     .map(line => line.slice(5).replace(/^ /, '')).join('\n')
-    if (!payload) continue
-    const event: StreamEvent = JSON.parse(payload)
+  const res=await apiFetch('/api/chat',{
+   method:'POST',body:JSON.stringify(data),signal:controller.signal
+  })
+  if(!res.ok)throw new ApiError(res.status,translateError(
+   (await readJson(res))?.error||'HTTP '+res.status))
+  if(!res.body||!res.headers.get('Content-Type')?.startsWith('text/event-stream'))
+   throw Error('No streaming response')
+  reader=res.body.getReader()
+  const decoder=new TextDecoder()
+  const frames=new SseFrameDecoder()
+  while(true){
+   const {done,value}=await reader.read()
+   if(controller.signal.aborted)throw new DOMException('Stream cancelled','AbortError')
+   if(done)throw Error(t('chat.streamInterrupted'))
+   for(const frame of frames.feed(decoder.decode(value,{stream:true}))){
+    const event=JSON.parse(frame.data) as StreamEvent
+    if(!event||typeof event!=='object'||Array.isArray(event))continue
     onEvent(event)
-    if (event.type === 'done') return
+    if(event.type==='done')return
+    if(controller.signal.aborted)throw new DOMException('Stream cancelled','AbortError')
    }
   }
- } finally {
-  await reader.cancel().catch(() => {})
+ }finally{
+  signal.removeEventListener('abort',abort)
+  window.removeEventListener('dominion-owner-token-change',abort)
+  // Proxy cancellation may hang forever; it cannot block completed responses.
+  if(reader)void reader.cancel().catch(()=>{})
  }
 }
