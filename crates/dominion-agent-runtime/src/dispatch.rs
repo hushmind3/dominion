@@ -6,16 +6,20 @@ use futures_util::future::join_all;
 use serde_json::json;
 use std::collections::HashSet;
 
-/// Commit only the exact set of dispatched operation IDs. The model can
+/// Commit only receipts matching the exact dispatched operation identities. The model can
 /// neither fabricate an unrelated receipt nor release an uncertain effect.
 /// If persistence fails, preserve the original write-ahead state in memory.
 pub fn settle_tool_batch(
     journal:&dyn Journal,run:&mut Snapshot,receipts:Vec<Receipt>
 )->Result<(),String>{
+    let mut ids=HashSet::new();
     if run.model_in_flight||run.in_flight.is_empty()
         || run.in_flight.len()!=receipts.len()
         || run.in_flight.iter().zip(&receipts).any(|(action,receipt)|
-            action.id!=receipt.id || run.receipts.iter().any(|prior|prior.id==receipt.id))
+            action.id!=receipt.id || action.tool!=receipt.tool
+            || action.arguments!=receipt.arguments || receipt.step!=run.step
+            || !ids.insert(&receipt.id)
+            || run.receipts.iter().any(|prior|prior.id==receipt.id))
     {
         return Err("Tool settlement does not match the pending operation fence".into());
     }
@@ -207,6 +211,39 @@ mod tests {
         assert!(settle_tool_batch(&InMemoryJournal,&mut run,vec![foreign]).is_err());
         assert!(release_undispatched_tools(&RejectSettlement,&mut run).is_err());
         assert_eq!(run.in_flight[0].id,"one");
+    }
+
+    #[test]
+    fn settlement_rejects_mismatched_target_arguments_step_and_duplicate_ids() {
+        let req=crate::RunRequest {
+            id:"exact-settlement".into(),instruction:"publish".into(),
+            owner_instructions:String::new(),strategy:crate::Strategy::Balanced,
+            limits:crate::Limits::default(),allowed_tools:vec![],checks:vec![],
+            require_evidence:false,
+        };
+        let mut run=Snapshot::from_request(&req);
+        run.step=4;
+        let action=Action{id:"publish-1".into(),tool:"publish".into(),
+            arguments:json!({"id":"original"}),depends_on:vec![]};
+        run.in_flight=vec![action.clone()];
+        let receipt=Receipt{id:action.id.clone(),tool:action.tool.clone(),
+            arguments:action.arguments.clone(),success:true,result:json!({}),step:4};
+        let mut wrong_tool=receipt.clone();wrong_tool.tool="delete".into();
+        let mut wrong_args=receipt.clone();wrong_args.arguments=json!({"id":"other"});
+        let mut wrong_step=receipt.clone();wrong_step.step=3;
+        for wrong in [wrong_tool,wrong_args,wrong_step] {
+            assert!(settle_tool_batch(&InMemoryJournal,&mut run,vec![wrong]).is_err());
+            assert_eq!(run.in_flight.len(),1);
+            assert!(run.receipts.is_empty());
+        }
+        run.in_flight.push(action);
+        assert!(settle_tool_batch(&InMemoryJournal,&mut run,
+            vec![receipt.clone(),receipt.clone()]).is_err());
+        assert_eq!(run.in_flight.len(),2);
+        run.in_flight.pop();
+        settle_tool_batch(&InMemoryJournal,&mut run,vec![receipt]).unwrap();
+        assert!(run.in_flight.is_empty());
+        assert_eq!(run.receipts.len(),1);
     }
 
     #[test]

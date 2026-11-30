@@ -609,7 +609,17 @@ impl Kernel<'_> {
                 }
                 self.journal.save(&run)?;
                 if !ready.is_empty() {
-                    run.in_flight = ready.clone();
+                    // Resolve discovered tools before journaling the intent.
+                    // Recovery must see the actual target and arguments, not a
+                    // synthetic bridge that may resolve differently later.
+                    let resolved: Vec<(Action, Option<String>)> = ready.iter().map(|action| {
+                        match tool_discovery::resolve_bridge(action,&tools,&run.receipts) {
+                            Ok(Some(actual)) => (actual,None),
+                            Ok(None) => (action.clone(),None),
+                            Err(error) => (action.clone(),Some(error)),
+                        }
+                    }).collect();
+                    run.in_flight = resolved.iter().map(|(action,_)|action.clone()).collect();
                     // Durable write-ahead marker: fail closed if storage fails.
                     self.journal.save(&run)?;
                     // A save can overlap a cancellation or instruction edit.
@@ -635,12 +645,11 @@ impl Kernel<'_> {
                     // external effect still passes through normal permissions.
                     let history=&run.receipts;
                     let tool_catalog=&tools;
-                    let results=join_all(ready.iter().map(|action| async move {
-                        let actual=match tool_discovery::resolve_bridge(action,tool_catalog,history) {
-                            Ok(Some(actual))=>actual,
-                            Ok(None)=>action.clone(),
-                            Err(error)=>return (action.clone(),Err(error)),
-                        };
+                    let results=join_all(resolved.iter().map(|(action,error)| async move {
+                        let actual=action.clone();
+                        if let Some(error)=error {
+                            return (actual,Err(error.clone()));
+                        }
                         // Every real and synthetic operation is validated against
                         // the authoritative Rust catalog before any host effect.
                         let outcome=if let Some(spec)=tool_catalog.get(&actual.tool){
