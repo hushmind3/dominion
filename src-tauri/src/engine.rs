@@ -54,12 +54,20 @@ impl EngineConnection {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| e.to_string())?;
+        // Never silently borrow a different branch's owner data. Four
+        // development servers may coexist on the same machine, and a
+        // successful DOMINION health response does not prove it is THIS app.
+        // Reuse is explicit and loopback-only; standalone always owns a child.
         let standalone = std::env::var("DOMINION_DESKTOP_STANDALONE").ok().as_deref() == Some("1");
-        if !standalone && health(&client, "http://127.0.0.1:4317", None) {
-            return Ok(Self {
-                origin: "http://127.0.0.1:4317".into(),
-                child: None,
-            });
+        if !standalone {
+            if let Ok(raw) = std::env::var("DOMINION_DESKTOP_REUSE_ORIGIN") {
+                let origin = permitted_reuse_origin(&raw).ok_or_else(||
+                    "DOMINION_DESKTOP_REUSE_ORIGIN must be an HTTP loopback origin with an explicit port".to_string())?;
+                if !health(&client, &origin, None) {
+                    return Err(format!("The requested DOMINION server is unavailable: {origin}"));
+                }
+                return Ok(Self { origin, child: None });
+            }
         }
         fs::create_dir_all(app_data).map_err(|e| e.to_string())?;
         let settings_path = app_data.join("desktop.json");
@@ -156,6 +164,22 @@ impl EngineConnection {
     }
 }
 
+fn permitted_reuse_origin(input: &str) -> Option<String> {
+    let url = reqwest::Url::parse(input).ok()?;
+    if url.scheme() != "http"
+        || !matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]" | "::1"))
+        || url.port().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || url.path() != "/"
+    {
+        return None;
+    }
+    Some(url.origin().ascii_serialization())
+}
+
 fn preferred_listener(port: Option<u16>) -> Result<TcpListener, String> {
     if let Some(port) = port.filter(|port| *port >= 1024) {
         if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
@@ -218,6 +242,21 @@ fn find_engine(resources: &Path) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn existing_instance_reuse_must_be_explicit_and_loopback_only() {
+        for raw in ["http://127.0.0.1:4322", "http://localhost:4322",
+            "http://[::1]:4322"] {
+            assert!(permitted_reuse_origin(raw).is_some(), "{raw}");
+        }
+        for raw in [
+            "http://127.0.0.1", "http://attacker.example:4322",
+            "https://127.0.0.1:4322", "http://127.0.0.1:4322/other",
+            "http://127.0.0.1:4322/?token=secret",
+            "http://user@127.0.0.1:4322", "http://127.0.0.1:4322/#shadow",
+        ] {
+            assert!(permitted_reuse_origin(raw).is_none(), "{raw}");
+        }
+    }
     #[test]
     fn existing_server_must_be_dominion_and_owned_server_must_match_instance() {
         let healthy = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust","instanceId":"ours"});
