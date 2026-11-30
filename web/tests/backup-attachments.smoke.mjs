@@ -56,7 +56,8 @@ try{
    backups.unshift({name,path:`/backups/${name}`,
     bytes:15360,encrypted:true,attachmentsIncluded:true,modifiedAt:'2026-11-30T00:02:00Z'})
    response={ok:true,path:`/backups/${name}`,bytes:15360,
-    encrypted:true,attachmentsIncluded:true,currentAttachmentCount:2}
+    encrypted:true,attachmentsIncluded:true,currentAttachmentCount:2,
+     remote:{attempted:true,uploaded:created===1,verified:false,error:'fixture'}}
   }
   else if(path==='/api/agents'||path==='/api/providers'||path==='/api/tools')response=[]
   else if(path==='/api/policy')response={id:'default',autoApprove:[]}
@@ -76,6 +77,7 @@ try{
  await dialog.getByRole('button',{name:'백업 만들기'}).click()
  await dialog.getByText('dominion-latest.sqlite.enc',{exact:true}).waitFor()
  assert.equal(created,1,'a single click must create exactly one encrypted snapshot')
+ await dialog.getByRole('alert').filter({hasText:'원격 업로드의 무결성 검증에 실패했습니다'}).waitFor()
  assert.equal(await dialog.getByText(/이번 백업에 포함되지 않았습니다/).count(),0,
    'verified full backups must not display the obsolete attachment-exclusion error')
  const start=dialog.getByRole('button',{name:'유지보수 시작'})
@@ -100,6 +102,7 @@ try{
   // the label of a generic refresh control elsewhere in the settings dialog.
   await dialog.getByRole('button',{name:'백업 만들기'}).click()
   await dialog.getByText('dominion-latest-2.sqlite.enc',{exact:true}).waitFor()
+ await dialog.getByRole('alert').filter({hasText:'원격 업로드에 실패했습니다'}).waitFor()
   await dialog.getByText('dominion-new.sqlite.enc',{exact:true}).waitFor({state:'hidden'})
   assert.equal(await confirm.isEnabled(),false,'removed backup invalidates consent')
   assert.equal(await restore.isEnabled(),false)

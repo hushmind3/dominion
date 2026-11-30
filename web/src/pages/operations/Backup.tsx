@@ -31,6 +31,7 @@ export function BackupPanel() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [attachmentWarning,setAttachmentWarning] = useState('')
+  const [remoteWarning,setRemoteWarning] = useState('')
   const [selected, setSelected] = useState('')
   const [confirmedSnapshot, setConfirmedSnapshot] = useState('')
   const [keepOld, setKeepOld] = useState(false)
@@ -73,20 +74,20 @@ export function BackupPanel() {
 
   const createBackup = () => run('create', async () => {
     setAttachmentWarning('')
+    setRemoteWarning('')
     const result = await post<{ok: boolean; bytes: number; path: string; attachmentsIncluded?:boolean; currentAttachmentCount?:number; remote?: {attempted?: boolean; uploaded?: boolean; verified?: boolean; error?: string}}>('/api/system/backup', {})
     await reload()
     if(result.attachmentsIncluded===false && (result.currentAttachmentCount??0)>0){
       setAttachmentWarning(t('ops.backup.attachmentsCurrentCount',{count:result.currentAttachmentCount??0}))
     }
     const remote = result.remote
-    setMessage(
-      remote?.attempted
-        ? t('ops.backup.createdRemote', {
-            size: formatBytes(result.bytes),
-            state: remote.uploaded && remote.verified ? t('ops.backup.remoteVerified') : t('ops.backup.remotePending'),
-          })
-        : t('ops.backup.created', {size: formatBytes(result.bytes)}),
-    )
+    const remoteVerified = remote?.attempted && remote.uploaded && remote.verified
+    setMessage(remoteVerified
+      ? t('ops.backup.createdRemote', {size: formatBytes(result.bytes), state: t('ops.backup.remoteVerified')})
+      : t('ops.backup.created', {size: formatBytes(result.bytes)}))
+    if (remote?.attempted && !remoteVerified) {
+      setRemoteWarning(t(remote.uploaded ? 'ops.backup.remoteUnverified' : 'ops.backup.remoteFailed'))
+    }
   })
 
   const toggleMaintenance = () => run('maintenance', async () => {
@@ -165,7 +166,8 @@ export function BackupPanel() {
     </label>
     {error && <Notice message={error}/>}
     {message && <div className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{message}</div>}
-    {attachmentWarning && <Notice message={attachmentWarning}/>} 
+    {attachmentWarning && <Notice message={attachmentWarning}/>}
+    {remoteWarning && <div role="alert" className="my-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><TriangleAlert size={16} className="mt-0.5 shrink-0"/>{remoteWarning}</div>}
     <div className="mt-5 border-t border-divider-soft pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-[13px] text-ink-strong">{t('ops.backup.files')}</strong>

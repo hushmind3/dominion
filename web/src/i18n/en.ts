@@ -179,6 +179,8 @@ const en: Record<LocaleKey, string> = {
   'ops.backup.createdRemote': 'Backup created · {size} · remote {state}',
   'ops.backup.remoteVerified': 'uploaded and verified',
   'ops.backup.remotePending': 'needs review',
+  'ops.backup.remoteUnverified': 'Local backup was retained. The remote upload has not passed integrity verification; check the remote server before relying on it.',
+  'ops.backup.remoteFailed': 'Local backup was retained. Remote upload failed; check the remote connection and retry a backup.',
   'ops.backup.maintenanceActive': 'Maintenance mode',
   'ops.backup.maintenanceInactive': 'Normal operation',
   'ops.backup.maintenanceStart': 'Start maintenance',

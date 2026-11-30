@@ -178,6 +178,8 @@ const ko = {
   'ops.backup.createdRemote': '백업을 만들었습니다 · {size} · 원격 저장 {state}',
   'ops.backup.remoteVerified': '업로드와 검증 완료',
   'ops.backup.remotePending': '확인 필요',
+  'ops.backup.remoteUnverified': '로컬 백업은 보존되었습니다. 원격 업로드의 무결성 검증에 실패했습니다. 원격 서버를 확인하세요.',
+  'ops.backup.remoteFailed': '로컬 백업은 보존되었습니다. 원격 업로드에 실패했습니다. 원격 연결을 확인하고 백업을 다시 시도하세요.',
   'ops.backup.maintenanceActive': '유지보수 모드',
   'ops.backup.maintenanceInactive': '정상 운영 중',
   'ops.backup.maintenanceStart': '유지보수 시작',
