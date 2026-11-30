@@ -82,8 +82,8 @@ export function SkillsPanel(p:Props){
             <p className="line-clamp-4 break-words text-xs leading-5 text-muted">{template.instructions}</p>
             <div className="mt-auto border-t border-divider pt-3">
               {installed ? (
-                <StateTag online={installed.enabled}>
-                  {installed.enabled?t('sp.active'):t('sp.suggested')}
+                <StateTag online={isSkillActive(installed)}>
+                  {isSkillActive(installed)?t('sp.active'):t('sp.suggested')}
                 </StateTag>
               ) : (
                 <Button variant="secondary" disabled={busy!==null} onClick={async()=>{
