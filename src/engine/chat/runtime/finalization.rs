@@ -138,16 +138,7 @@ pub(super) async fn review_action(
 }
 
 pub(in crate::engine::chat) fn tool_succeeded(value: &Value) -> bool {
-    value.get("isError").and_then(Value::as_bool) != Some(true)
-        && value.get("success").and_then(Value::as_bool) != Some(false)
-        && value.get("error").is_none_or(Value::is_null)
-        && value
-            .get("exitCode")
-            .is_none_or(|code| code.as_i64() == Some(0))
-        && value
-            .get("status")
-            .and_then(Value::as_u64)
-            .is_none_or(|code| code < 400)
+    crate::engine::verification::successful_tool_result(value)
 }
 
 pub(super) fn record_success_experience(
