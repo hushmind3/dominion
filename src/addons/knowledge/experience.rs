@@ -18,12 +18,42 @@ fn adaptive_key(state: &AppState, scope: &MemoryScope, query: &str, execution_id
     memory::stable_id(&[&state.config.data_dir.to_string_lossy(), &scope.partition_key, scope.agent_id.as_deref().unwrap_or(""), query, execution_id.unwrap_or("")])
 }
 
+const MAX_SEMANTIC_CASES: usize = 256;
+
+/// Never take an arbitrary first page from a growing experience bank: an
+/// exact new correction must remain eligible even after years of cases.
+/// Cheap lexical matching ranks the visible pool before the bounded local
+/// semantic scorer sees it; ties prefer recent observations, then stable ids.
+fn semantic_candidate_pool(records: Vec<Value>, query: &str) -> Vec<Value> {
+    let terms=tokens(query);
+    let normalized_query=normalize(query);
+    let mut ranked=records.into_iter().map(|record|{
+        let document=format!("{} {} {}",record["request"].as_str().unwrap_or(""),
+            record["lesson"].as_str().unwrap_or(""),
+            record["signature"].as_str().unwrap_or("")).to_lowercase();
+        let matches=terms.iter().filter(|term|document.contains(term.as_str())).count();
+        let phrase=usize::from(normalized_query.chars().count()>=3
+            && normalize(&document).contains(&normalized_query));
+        let seen=record["lastSeenAt"].as_str().or_else(||record["createdAt"].as_str())
+            .unwrap_or("").to_string();
+        let id=record["id"].as_str().unwrap_or("").to_string();
+        (phrase,matches,seen,id,record)
+    }).collect::<Vec<_>>();
+    ranked.sort_by(|a,b|b.0.cmp(&a.0)
+        .then(b.1.cmp(&a.1))
+        .then(b.2.cmp(&a.2))
+        .then(a.3.cmp(&b.3)));
+    ranked.into_iter().take(MAX_SEMANTIC_CASES)
+        .map(|(_,_,_,_,record)|record).collect()
+}
+
 /// Precompute local semantic ranking before the synchronous prompt compiler
 /// freezes the selected case ids into its evidence manifest.
 pub async fn prime_retrieval(state: &AppState, scope: &MemoryScope, query: &str, execution_id: Option<&str>) {
-    let candidates = state.store.all("experience").into_iter()
-        .filter(|record| record["status"] == "active" && visible(record, scope))
-        .take(256).collect::<Vec<_>>();
+    let candidates = semantic_candidate_pool(
+        state.store.all("experience").into_iter()
+            .filter(|record| record["status"] == "active" && visible(record, scope))
+            .collect(), query);
     if candidates.is_empty() { return; }
     let documents = candidates.iter().map(|record| format!("{}\n{}\n{}",
         record["request"].as_str().unwrap_or(""), record["lesson"].as_str().unwrap_or(""),
@@ -1457,5 +1487,40 @@ mod probe_tests {
         );
         assert!(after.is_empty(), "probe did not use the real file state: {after:?}");
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod semantic_pool_regression_tests {
+    use super::*;
+
+    #[test]
+    fn recent_relevant_cases_survive_a_large_unrelated_history() {
+        let records=(0..300).map(|i|json!({
+            "id":format!("case-{i:03}"),
+            "request":if i==285 {"recover remote authentication retry"} else {"image layout"},
+            "lesson":if i==285 {"reset owner cursor"} else {"use spacing"},
+            "signature":"trace",
+            "lastSeenAt":format!("2026-11-{:02}T00:00:00Z",(i%28)+1)
+        })).collect::<Vec<_>>();
+        let pool=semantic_candidate_pool(records,"remote authentication retry");
+        assert_eq!(pool.len(),MAX_SEMANTIC_CASES);
+        assert!(pool.iter().any(|r|r["id"]=="case-285"));
+        assert_eq!(pool[0]["id"],"case-285");
+    }
+
+    #[test]
+    fn candidate_selection_is_deterministic_across_storage_order() {
+        let records=(0..300).map(|i|json!({
+            "id":format!("case-{i:03}"),
+            "request":"compile",
+            "lesson":"fixed compiler error",
+            "signature":"rust",
+            "lastSeenAt":"2026-11-30T00:00:00Z"
+        })).collect::<Vec<_>>();
+        let forward=semantic_candidate_pool(records.clone(),"compile rust");
+        let backward=semantic_candidate_pool(records.into_iter().rev().collect(),"compile rust");
+        let ids=|cases:Vec<Value>|cases.into_iter().map(|r|r["id"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
+        assert_eq!(ids(forward),ids(backward));
     }
 }
