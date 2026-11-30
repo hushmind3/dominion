@@ -25,7 +25,7 @@ const backups=[
  {name:'dominion-legacy.sqlite.enc',path:'/backups/dominion-legacy.sqlite.enc',
   bytes:8192,encrypted:true,attachmentsIncluded:null,modifiedAt:'2026-11-01T00:01:00Z'}
 ]
-let created=0
+let created=0,maintenance=false,restoreRequests=0
 try{
  await ready()
  browser=await chromium.launch({headless:true})
@@ -40,12 +40,19 @@ try{
    return
   }
   if(path==='/api/system/backups')response=backups
-  else if(path==='/api/system/maintenance')response={maintenance:false}
+  else if(path==='/api/system/maintenance'){
+    if(req.method()==='POST')maintenance=Boolean(req.postDataJSON().enabled)
+    response={maintenance}
+   }
+   else if(path==='/api/system/restore'&&req.method()==='POST'){
+    restoreRequests++
+    response={ok:true}
+   }
   else if(path==='/api/system/backup-keys')response={activeVersion:1,versions:[1]}
   else if(path==='/api/system/secret-key')response={previousKeys:0}
   else if(path==='/api/system/backup'&&req.method()==='POST'){
    created++
-   backups.unshift({name:'dominion-latest.sqlite.enc',path:'/backups/dominion-latest.sqlite.enc',
+   backups.unshift({name:created===1?'dominion-latest.sqlite.enc':`dominion-latest-${created}.sqlite.enc`,path:`/backups/dominion-latest-${created}.sqlite.enc`,
     bytes:15360,encrypted:true,attachmentsIncluded:true,modifiedAt:'2026-11-30T00:02:00Z'})
    response={ok:true,path:'/backups/dominion-latest.sqlite.enc',bytes:15360,
     encrypted:true,attachmentsIncluded:true,currentAttachmentCount:2}
@@ -69,7 +76,32 @@ try{
  assert.equal(created,1,'a single click must create exactly one encrypted snapshot')
  assert.equal(await dialog.getByText(/이번 백업에 포함되지 않았습니다/).count(),0,
    'verified full backups must not display the obsolete attachment-exclusion error')
- assert.deepEqual(failures,[],'no browser runtime error in backup UI')
+ const start=dialog.getByRole('button',{name:'유지보수 시작'})
+  const stop=dialog.getByRole('button',{name:'유지보수 종료'})
+  const restore=dialog.getByRole('button',{name:'선택한 백업으로 복원'})
+  const confirm=dialog.getByRole('checkbox',{name:'현재 데이터를 교체하는 데 동의합니다'})
+  const snapshot=dialog.locator('label').filter({hasText:'dominion-new.sqlite.enc'}).getByRole('radio')
+  await start.click()
+  await stop.waitFor()
+  await snapshot.check()
+  await confirm.check()
+  assert.equal(await restore.isEnabled(),true,'fresh selection and consent enable restore')
+  await stop.click()
+  await start.waitFor()
+  await start.click()
+  await stop.waitFor()
+  assert.equal(await confirm.isChecked(),false,'maintenance restart invalidates consent')
+  assert.equal(await restore.isEnabled(),false)
+  await confirm.check()
+  backups.splice(backups.findIndex(backup=>backup.name==='dominion-new.sqlite.enc'),1)
+  // Creating another snapshot refreshes the backup list without relying on
+  // the label of a generic refresh control elsewhere in the settings dialog.
+  await dialog.getByRole('button',{name:'백업 만들기'}).click()
+  await dialog.getByText('dominion-new.sqlite.enc',{exact:true}).waitFor({state:'hidden'})
+  assert.equal(await confirm.isEnabled(),false,'removed backup invalidates consent')
+  assert.equal(await restore.isEnabled(),false)
+  assert.equal(restoreRequests,0,'stale confirmation must not send restore requests')
+  assert.deepEqual(failures,[],'no browser runtime error in backup UI')
  console.log('Backup attachment inclusion and legacy unknown status: OK')
 }finally{
  if(browser)await browser.close()
