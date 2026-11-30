@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {formatRunEventDetail,safeRunEventValue} from '../src/runEventPresentation.ts'
 
 test('event inspector masks credential keys while preserving tool evidence',()=>{
