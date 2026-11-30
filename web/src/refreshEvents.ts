@@ -1,7 +1,7 @@
 /** Pure SSE invalidation map. Unknown events do not invalidate the whole UI. */
 export type RefreshScope = {targets:string[];sessions:string[];rooms:string[]}
 type BusRow = Record<string,unknown>
-export type BusChange = {type?:string;kind?:string;record?:BusRow;message?:BusRow;approval?:BusRow;sessionId?:string;roomId?:string;jobId?:string}
+export type BusChange = {type?:string;kind?:string;record?:BusRow;message?:BusRow;approval?:BusRow;sessionId?:string;roomId?:string;jobId?:string;executionId?:string}
 const field=(row:BusRow|undefined,name:string):string|undefined=>{
  const value=row?.[name]
  return typeof value==='string'&&value.length>0?value:undefined
@@ -41,11 +41,18 @@ export function classifyRefreshEvent(event:BusChange):RefreshScope {
      (field(row,'kind')==='team'?id:undefined)
     if(teamId)add('/api/jobs/'+encoded(teamId)+'/team-steps')
     break
-   case 'execution':add('/api/executions');break
+   case 'execution':
+    add('/api/executions','/api/executions/active')
+    if(id)add('/api/executions/'+encoded(id),
+      '/api/executions/'+encoded(id)+'/events',
+      '/api/executions/'+encoded(id)+'/operations')
+    break
    case 'execution_operation':
     add('/api/executions')
-    const executionId=field(row,'executionId')
-    if(executionId)add('/api/executions/'+encoded(executionId)+'/operations')
+    const executionId=field(row,'runId')||field(row,'executionId')
+    if(executionId)add('/api/executions/'+encoded(executionId)+'/operations',
+      '/api/executions/'+encoded(executionId)+'/events',
+      '/api/executions/'+encoded(executionId))
     break
    case 'approval':add('/api/approvals');break
    case 'mcp':add('/api/mcp','/api/mcp/discover','/api/tools');break
@@ -74,7 +81,10 @@ export function classifyRefreshEvent(event:BusChange):RefreshScope {
   add('/api/jobs')
   if(event.jobId)add('/api/jobs/'+encoded(event.jobId))
  }else if(event.type==='execution_event'){
-  add('/api/executions')
+  add('/api/executions','/api/executions/active')
+  if(event.executionId)add('/api/executions/'+encoded(event.executionId),
+    '/api/executions/'+encoded(event.executionId)+'/events',
+    '/api/executions/'+encoded(event.executionId)+'/operations')
  }else if(event.type==='goal_event'){
   add('/api/jobs')
  }else if(event.type==='channel_status'){

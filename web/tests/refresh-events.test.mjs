@@ -90,3 +90,32 @@ test('SDK app run refresh targets only its own history',()=>{
  assert.equal(matchesRefreshTarget('/api/extensions/apps/app.b/history',scope.targets),false)
  assert.equal(matchesRefreshTarget('/api/extensions/apps/app.a/grant',scope.targets),false)
 })
+
+test('execution changes refresh only the corresponding detail and timeline',()=>{
+ const id='run:a/b'
+ const encodedId=encodeURIComponent(id)
+ const scope=classifyRefreshEvent({type:'record',kind:'execution',record:{id,status:'cancelled'}})
+ for(const target of ['/api/executions','/api/executions/active',
+  '/api/executions/'+encodedId,
+  '/api/executions/'+encodedId+'/events',
+  '/api/executions/'+encodedId+'/operations']) {
+  assert.equal(matchesRefreshTarget(target,scope.targets),true,target)
+ }
+ assert.equal(matchesRefreshTarget('/api/executions/foreign/events',scope.targets),false)
+})
+test('durable tool operations target their owning runId and never unrelated runs',()=>{
+ const scope=classifyRefreshEvent({type:'record',kind:'execution_operation',
+  record:{id:'tool-1',runId:'run-1',status:'completed'}})
+ assert.ok(matchesRefreshTarget('/api/executions/run-1/operations',scope.targets))
+ assert.ok(matchesRefreshTarget('/api/executions/run-1/events?after=3',scope.targets))
+ assert.equal(matchesRefreshTarget('/api/executions/run-2/operations',scope.targets),false)
+ const legacy=classifyRefreshEvent({type:'record',kind:'execution_operation',
+  record:{id:'old-op',executionId:'old-run'}})
+ assert.ok(matchesRefreshTarget('/api/executions/old-run/operations',legacy.targets))
+})
+test('live execution progress updates the exact run without global invalidation',()=>{
+ const scope=classifyRefreshEvent({type:'execution_event',executionId:'run-42'})
+ assert.ok(matchesRefreshTarget('/api/executions/run-42/events',scope.targets))
+ assert.ok(matchesRefreshTarget('/api/executions/active',scope.targets))
+ assert.equal(matchesRefreshTarget('/api/executions/run-43/events',scope.targets),false)
+})
