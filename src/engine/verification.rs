@@ -393,39 +393,44 @@ pub(crate) fn baseline_checks(state: &AppState, mut checks: Vec<Value>) -> Value
     }
     json!(checks)
 }
+/// Nonterminal response states must not be counted as completed tool effects.
+/// Keep this separate from definitive failures: a mutation may still settle.
+pub(crate) fn result_is_unsettled(value: &Value) -> bool {
+    matches!(
+        value["status"].as_str(),
+        Some("queued" | "pending" | "accepted" | "running" | "working"
+            | "input_required" | "interrupted" | "needs_review" | "effect_unknown"
+            | "started" | "prepared")
+    ) || value["outcomeUnknown"] == true
+        || matches!(value["effectState"].as_str(),
+            Some("effect_unknown" | "needs_review" | "started" | "prepared"))
+}
+
+fn disqualifying_state(value: &Value) -> bool {
+    result_is_unsettled(value)
+        || matches!(value["status"].as_str(),
+            Some("cancelled" | "canceled" | "failed" | "blocked" | "denied" | "inspected"))
+        || matches!(value["effectState"].as_str(),
+            Some("failed" | "denied" | "inspected" | "cancelled"))
+}
+
+/// Shared native execution/result predicate. An HTTP error, MCP tool error,
+/// or nonterminal result is never a successful operation.
+pub(crate) fn successful_tool_result(value: &Value) -> bool {
+    !value.is_null()
+        && !disqualifying_state(value)
+        && value["isError"] != true
+        && value["success"] != false
+        && value.get("error").is_none_or(Value::is_null)
+        && value.get("exitCode").is_none_or(|code| code.as_i64() == Some(0))
+        && value["status"].as_u64().is_none_or(|code| code < 400)
+}
+
 pub(crate) fn successful_evidence(item: &Value) -> bool {
-    let result = &item["result"];
-    if result.is_null() || tool_name(item).is_empty() {
-        return false;
-    }
-    // Optimistic result bodies do not prove unsettled effects. Tool calls can
-    // be accepted, queued, interrupted or outcome-unknown while carrying an
-    // earlier success payload; none may satisfy a frozen acceptance criterion.
-    if matches!(item["status"].as_str(),Some(
-        "queued"|"pending"|"accepted"|"running"|"interrupted"|
-        "cancelled"|"failed"|"needs_review"|"blocked"))
-        || matches!(result["status"].as_str(),Some(
-            "queued"|"pending"|"running"|"interrupted"|
-            "cancelled"|"failed"|"needs_review"))
-        || item["outcomeUnknown"]==true
-        || result["outcomeUnknown"]==true
-        || item["toolReceipt"]["outcomeUnknown"]==true
-        || item["effectState"]=="effect_unknown"
-        || item["toolReceipt"]["effectState"]=="effect_unknown"
-        || item["toolReceipt"]["status"]=="effect_unknown"
-        || result.get("isError").and_then(Value::as_bool) == Some(true)
-        || result.get("success").and_then(Value::as_bool) == Some(false)
-        || result
-            .get("error")
-            .map(|value| !value.is_null())
-            .unwrap_or(false)
-    {
-        return false;
-    }
-    if let Some(code) = result.get("exitCode") {
-        return code.as_i64() == Some(0);
-    }
-    true
+    !tool_name(item).is_empty()
+        && !disqualifying_state(item)
+        && !disqualifying_state(&item["toolReceipt"])
+        && successful_tool_result(&item["result"])
 }
 pub(crate) fn tool_name(item: &Value) -> &str {
     item.get("tool")
@@ -650,6 +655,31 @@ pub(crate) fn acceptance_gaps(
 #[cfg(test)]
 mod inference_tests {
     use super::*;
+
+    #[test]
+    fn execution_and_acceptance_agree_on_nonterminal_and_error_results() {
+        for status in ["queued", "pending", "accepted", "running", "working",
+            "input_required", "interrupted", "needs_review", "effect_unknown",
+            "started", "prepared", "denied", "blocked", "cancelled", "failed", "inspected"] {
+            let result = json!({"status":status,"success":true});
+            assert!(!successful_tool_result(&result), "{status}");
+            let evidence = json!({"tool":"workspace_write","status":"completed","result":result});
+            assert!(!successful_evidence(&evidence), "{status}");
+            let nested = json!({"tool":"workspace_write","status":"completed",
+                "toolReceipt":{"status":status},"result":{"success":true}});
+            assert!(!successful_evidence(&nested), "{status}");
+        }
+        for result in [Value::Null, json!({"status":503,"success":true}),
+            json!({"exitCode":1}), json!({"isError":true}), json!({"outcomeUnknown":true}),
+            json!({"effectState":"prepared","success":true})] {
+            assert!(!successful_tool_result(&result), "{result}");
+        }
+        for result in [json!({"status":"completed","success":true}),
+            json!({"status":200}), json!({"exitCode":0}), json!({"written":true})] {
+            assert!(successful_tool_result(&result), "{result}");
+            assert!(successful_evidence(&json!({"tool":"workspace_write","result":result})));
+        }
+    }
 
     #[test]
     fn unsettled_receipts_never_prove_action_effects_even_with_success_json(){
