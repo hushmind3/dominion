@@ -1405,6 +1405,22 @@ impl Store {
                 return Ok(FinalizeOutcome::AlreadyApplied);
             }
         }
+        // A user cancellation or crash recovery can win while finalization
+        // computes evidence outside the DB lock. Never resurrect its terminal
+        // outcome or apply a success observation for an already stopped run.
+        let live:Option<String>=tx.query_row(
+            "SELECT data FROM records WHERE kind='execution' AND id=?1",
+            [execution_id],|row|row.get(0),
+        ).optional().map_err(|error|error.to_string())?;
+        if let Some(raw)=live {
+            let current:Value=serde_json::from_str(&raw)
+                .map_err(|error|format!("invalid execution during finalization: {error}"))?;
+            let status=current["status"].as_str().unwrap_or("");
+            if matches!(status,"completed"|"failed"|"cancelled"|"interrupted")
+                &&current["status"]!=execution["status"] {
+                return Ok(FinalizeOutcome::Conflict);
+            }
+        }
         upsert_tx(&tx, "execution", execution)?;
         for improvement in improvements {
             let id = improvement["id"]
@@ -2710,6 +2726,24 @@ mod tests {
         );
         assert_eq!(store.get("job", "one").unwrap()["status"], "running");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn finalization_cannot_resurrect_a_cancelled_execution_or_credit_success() {
+        let store=Store::open(std::path::Path::new(":memory:")).unwrap();
+        store.put("execution",&json!({"id":"run-1","status":"cancelled",
+            "phase":"cancelled","reason":"owner cancelled"})).unwrap();
+        let proposed=json!({"id":"run-1","status":"completed","phase":"succeeded"});
+        let marker=json!({"id":"execution:run-1","payloadHash":"success",
+            "statsApplied":false});
+        let update=json!({"id":"imp-1","status":"adopted","uses":1,
+            "__counterDelta":{"uses":1}});
+        assert_eq!(store.finalize_once(&proposed,&marker,&[update],&[]).unwrap(),
+            FinalizeOutcome::Conflict);
+        assert_eq!(store.get("execution","run-1").unwrap()["status"],"cancelled");
+        assert_eq!(store.get("execution","run-1").unwrap()["reason"],"owner cancelled");
+        assert!(store.get("execution_finalization","execution:run-1").is_none());
+        assert!(store.get("improvement","imp-1").is_none());
     }
 
     #[test]
