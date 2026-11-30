@@ -58,6 +58,38 @@ fn declared_vision_sends_the_image_to_the_provider() {
 }
 
 #[test]
+fn automatic_image_route_uses_vision_even_when_text_model_has_higher_quality() {
+    let _serial=serial();
+    let (port,requests)=scripted_provider(|_|vec![json!({
+        "choices":[{"delta":{"content":"비전 모델 처리 완료"},"finish_reason":"stop"}]
+    })]);
+    let app=TestApp::new(port,"native");
+    let primary=app.get("/api/providers")[0].clone();
+    app.post("/api/providers",&json!({
+        "id":primary["id"],"name":primary["name"],"baseUrl":primary["baseUrl"],
+        "kind":"openai","model":"text-strong","enabled":true,
+        "capabilities":{"quality":1.0,"vision":false}
+    }));
+    app.post("/api/providers",&json!({
+        "id":"fallback-vision","name":"vision","baseUrl":primary["baseUrl"],
+        "kind":"openai","model":"image-capable","enabled":true,
+        "capabilities":{"quality":0.2,"vision":true}
+    }));
+    let session=app.post("/api/sessions",&json!({"title":"auto-vision"}));
+    let attachment=upload(&app,&session["id"]);
+    let reply=app.chat(&json!({
+        "sessionId":session["id"],"input":"사진에 무엇이 있나요?",
+        "attachmentIds":[attachment["id"]],"autoLearning":false
+    }));
+    assert!(reply.contains("비전 모델 처리 완료"),"{reply}");
+    let payloads=requests.lock().unwrap();
+    assert!(!payloads.is_empty(),"vision auto-route was not contacted");
+    assert!(payloads.iter().all(|request|request["model"]=="image-capable"),
+        "the higher-ranked text-only model must not receive the image: {payloads:?}");
+    assert!(payloads.iter().any(|request|request.to_string().contains("data:image/png;base64,")));
+}
+
+#[test]
 fn undeclared_vision_refuses_the_image_before_calling_the_provider() {
     let _serial = serial();
     let (port, requests) = scripted_provider(|_| {
