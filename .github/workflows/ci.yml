@@ -54,6 +54,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Native infrastructure contracts (dev profile)
         run: cargo test --locked -p dominion-core --lib
+      - name: Evidence-derived per-agent growth is exactly once across crashes
+        run: |
+          cargo test --locked --bin dominion growth_projection_counts_each_execution_once_and_preserves_agent_identity
+          cargo test --locked --bin dominion direct_actor_null_does_not_inherit_later_session_persona
+          cargo test --locked --bin dominion crash_after_growth_receipt_can_resume_without_counting_the_same_run_twice
       - name: Experience cache revisions survive correction without extra model calls
         run: |
           cargo test --locked --bin dominion experience_revision_changes_on_corrections_but_not_usage_count_updates

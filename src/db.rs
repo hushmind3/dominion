@@ -1334,6 +1334,55 @@ impl Store {
         }).map(|rows| rows.filter_map(Result::ok).collect()).unwrap_or_default()
     }
 
+    /// Apply each execution's growth observation once, transactionally with
+    /// its durable receipt. Concurrent normal finalizers and crash sweeps may
+    /// see the same run; neither can increment the agent twice.
+    pub fn mutate_agent_growth_once<F>(
+        &self,agent_id:&str,execution_id:&str,initial:Value,mutate:F
+    )->Result<(Value,bool),String>
+    where F:FnOnce(&mut Value){
+        if agent_id.is_empty()||execution_id.is_empty(){
+            return Err("Agent growth requires exact agent and execution identity".into());
+        }
+        let mut conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let tx=conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|error|error.to_string())?;
+        let receipt:Option<String>=tx.query_row(
+            "SELECT data FROM records WHERE kind='agent_growth_receipt' AND id=?1",
+            [execution_id],|row|row.get(0)
+        ).optional().map_err(|error|error.to_string())?;
+        let existing:Option<String>=tx.query_row(
+            "SELECT data FROM records WHERE kind='agent_growth' AND id=?1",
+            [agent_id],|row|row.get(0)
+        ).optional().map_err(|error|error.to_string())?;
+        let mut value=match existing{
+            Some(raw)=>serde_json::from_str::<Value>(&raw)
+                .map_err(|error|error.to_string())?,
+            None=>initial,
+        };
+        if value["id"].as_str()!=Some(agent_id)||
+            (value["agentId"]!=Value::Null
+                && value["agentId"].as_str()!=Some(agent_id)){
+            return Err("Agent growth identity mismatch".into());
+        }
+        if let Some(raw)=receipt{
+            let previous:Value=serde_json::from_str(&raw)
+                .map_err(|error|error.to_string())?;
+            if previous["agentId"].as_str()!=Some(agent_id){
+                return Err("Execution growth already belongs to another agent".into());
+            }
+            return Ok((value,false));
+        }
+        mutate(&mut value);
+        upsert_tx(&tx,"agent_growth",&value)?;
+        upsert_tx(&tx,"agent_growth_receipt",&json!({
+            "id":execution_id,"agentId":agent_id,
+            "sourceExecutionId":execution_id
+        }))?;
+        tx.commit().map_err(|error|error.to_string())?;
+        Ok((value,true))
+    }
+
     /// Read/modify one durable aggregate and optional new records under the
     /// same SQLite transaction. The callback must not re-enter this Store.
     pub fn mutate_record<F>(&self,kind:&str,id:&str,initial:Value,mutate:F)->Result<Value,String>
