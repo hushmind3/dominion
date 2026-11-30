@@ -592,12 +592,12 @@ mod stream_replay_tests {
             HeaderMap::new()
         ).await.into_response();
         assert_eq!(response.status(),axum::http::StatusCode::OK);
-        let mut body=response.into_body();
-        use http_body_util::BodyExt;
-        let first=tokio::time::timeout(std::time::Duration::from_secs(2),body.frame())
+        use futures_util::StreamExt;
+        let mut body=response.into_body().into_data_stream();
+        let first=tokio::time::timeout(std::time::Duration::from_secs(2),body.next())
             .await.expect("SSE should send the initial checkpoint")
             .expect("SSE body must remain active").expect("valid frame");
-        let text=std::str::from_utf8(first.data_ref().expect("data frame")).unwrap();
+        let text=std::str::from_utf8(&first).unwrap();
         assert!(text.contains("stream_synced"),"{text}");
         assert!(!text.contains("old-job"),"tail subscriptions must not replay historical messages: {text}");
         drop(body);
