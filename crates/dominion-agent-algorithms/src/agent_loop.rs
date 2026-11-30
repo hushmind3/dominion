@@ -617,10 +617,9 @@ impl Kernel<'_> {
                     let cancelled_after_fence=self.journal.cancelled(&request.id);
                     let redirected_after_fence=self.journal.directive(&request.id)? != current_directive;
                     if cancelled_after_fence || redirected_after_fence {
-                        run.in_flight.clear();
                         if cancelled_after_fence {
                             run.stop(Status::Cancelled,"Owner cancelled before tool dispatch");
-                            self.journal.save(&run)?;
+                            runtime::dispatch::release_undispatched_tools(self.journal,&mut run)?;
                             return Ok(run);
                         }
                         run.checks.push(CheckResult {
@@ -629,7 +628,7 @@ impl Kernel<'_> {
                             satisfied:false,
                             explanation:"Owner changed the task before tool dispatch".into(),
                         });
-                        self.journal.save(&run)?;
+                        runtime::dispatch::release_undispatched_tools(self.journal,&mut run)?;
                         continue 'steps;
                     }
                     // Kernel-local observability never reaches the host. Every
@@ -656,20 +655,20 @@ impl Kernel<'_> {
                         }else{Err("Tool missing from authorized Rust catalog".into())};
                         (actual,outcome)
                     })).await;
+                    let mut receipts=Vec::with_capacity(ready.len());
                     for (action, (actual,outcome)) in ready.iter().zip(results) {
                         let (success, result) = match outcome {
                             Ok(data) => (true, data),
                             Err(error) => (false, json!({"error":error}))
                         };
                         skipped_any |= !success;
-                        run.receipts.push(Receipt {
+                        receipts.push(Receipt {
                             id:action.id.clone(), tool:actual.tool,
                             arguments:actual.arguments,
                             success, result, step:run.step,
                         });
                     }
-                    run.in_flight.clear();
-                    self.journal.save(&run)?;
+                    runtime::dispatch::settle_tool_batch(self.journal,&mut run,receipts)?;
                 }
                 if matches!(request.strategy,Strategy::VerifyFirst) && !request.checks.is_empty() {
                     run.checks=self.verify(&request,&run,&tools).await;
@@ -733,8 +732,7 @@ impl Kernel<'_> {
             let cancelled_after_fence=self.journal.cancelled(&request.id);
             let redirected_after_fence=self.journal.directive(&request.id)?.as_deref()!=directive;
             if cancelled_after_fence || redirected_after_fence {
-                run.in_flight.clear();
-                self.journal.save(run)?;
+                runtime::dispatch::release_undispatched_tools(self.journal,run)?;
                 return Ok(if cancelled_after_fence {
                     AcceptanceRun::Cancelled
                 } else {
@@ -746,12 +744,11 @@ impl Kernel<'_> {
                 Ok(output) => (true,output),
                 Err(error) => (false,json!({"error":error})),
             };
-            run.receipts.push(Receipt {id,tool:action.tool,
-                arguments:action.arguments,success,result,step:run.step});
-            run.in_flight.clear();
-            // A checkpoint failure here leaves a durable unresolved
-            // write-ahead marker; a restarted job cannot replay the command.
-            self.journal.save(run)?;
+            let receipt=Receipt {id,tool:action.tool,
+                arguments:action.arguments,success,result,step:run.step};
+            // The shared runtime atomically commits the receipt and releases
+            // the effect fence, including for owner-required checks.
+            runtime::dispatch::settle_tool_batch(self.journal,run,vec![receipt])?;
             if !success {return Ok(AcceptanceRun::NewFailure);}
         }
         Ok(AcceptanceRun::Passed)

@@ -6,6 +6,40 @@ use futures_util::future::join_all;
 use serde_json::json;
 use std::collections::HashSet;
 
+/// Commit only the exact set of dispatched operation IDs. The model can
+/// neither fabricate an unrelated receipt nor release an uncertain effect.
+/// If persistence fails, preserve the original write-ahead state in memory.
+pub fn settle_tool_batch(
+    journal:&dyn Journal,run:&mut Snapshot,receipts:Vec<Receipt>
+)->Result<(),String>{
+    if run.model_in_flight||run.in_flight.is_empty()
+        || run.in_flight.len()!=receipts.len()
+        || run.in_flight.iter().zip(&receipts).any(|(action,receipt)|
+            action.id!=receipt.id || run.receipts.iter().any(|prior|prior.id==receipt.id))
+    {
+        return Err("Tool settlement does not match the pending operation fence".into());
+    }
+    let original=std::mem::take(&mut run.in_flight);
+    let previous_len=run.receipts.len();
+    run.receipts.extend(receipts);
+    if let Err(error)=journal.save(run){
+        run.receipts.truncate(previous_len);
+        run.in_flight=original;
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Release a tool intent only when execution has not started.
+pub fn release_undispatched_tools(journal:&dyn Journal,run:&mut Snapshot)->Result<(),String>{
+    let original=std::mem::take(&mut run.in_flight);
+    if let Err(error)=journal.save(run){
+        run.in_flight=original;
+        return Err(error);
+    }
+    Ok(())
+}
+
 pub async fn dispatch_batch<D: Dispatcher>(
     run: &mut Snapshot, actions: &[Action], dispatcher: &D, journal: &dyn Journal,
 ) -> Result<Vec<Result<D::Output, String>>, String> {
@@ -79,14 +113,14 @@ pub async fn dispatch_batch<D: Dispatcher>(
         let cancelled = journal.cancelled(&run.id);
         let redirected = journal.directive(&run.id)? != planned_directive;
         if cancelled || redirected {
-            run.in_flight.clear();
-            journal.save(run)?;
+            release_undispatched_tools(journal,run)?;
             return Err(if cancelled {"실행이 취소되었습니다."} else {
                 "작업 지시가 변경되어 기존 도구 계획을 중단했습니다."
             }.into());
         }
         let results = join_all(group.iter().map(|action| dispatcher.execute(action))).await;
         let mut group_failed = false;
+        let mut receipts=Vec::with_capacity(group.len());
         for (action, outcome) in group.iter().zip(results) {
             let (success, observation, output) = match outcome {
                 Ok(result) if result.success => (true, result.observation, Ok(result.output)),
@@ -97,13 +131,12 @@ pub async fn dispatch_batch<D: Dispatcher>(
                 Err(error) => (false, json!({"error":error.clone()}), Err(error)),
             };
             group_failed |= !success;
-            run.receipts.push(Receipt { id: action.id.clone(), tool: action.tool.clone(),
+            receipts.push(Receipt { id: action.id.clone(), tool: action.tool.clone(),
                 arguments: action.arguments.clone(), success, result: observation, step: run.step });
             outputs.push(output);
         }
-        run.in_flight.clear();
         // The next group may not run if completed receipts cannot be persisted.
-        journal.save(run)?;
+        settle_tool_batch(journal,run,receipts)?;
         cursor = end;
         if group_failed {
             // Return an output slot for each skipped action without forging a
@@ -146,6 +179,34 @@ mod tests {
             std::task::Poll::Ready(value)=>value,
             std::task::Poll::Pending=>panic!("unexpected pending dispatch")
         }
+    }
+
+    struct RejectSettlement;
+    impl Journal for RejectSettlement {
+        fn save(&self,run:&Snapshot)->Result<(),String>{
+            if run.in_flight.is_empty(){Err("disk full".into())}else{Ok(())}
+        }
+    }
+    #[test]
+    fn failed_tool_settlement_preserves_fence_and_blocks_replay(){
+        let req=crate::RunRequest{
+            id:"settle-guard".into(),instruction:"read".into(),owner_instructions:String::new(),
+            strategy:crate::Strategy::Balanced,limits:crate::Limits::default(),
+            allowed_tools:vec!["read".into()],checks:Vec::new(),require_evidence:false
+        };
+        let mut run=Snapshot::from_request(&req);
+        let dispatcher=NoEffect(AtomicUsize::new(0));
+        let actions=[Action{id:"one".into(),tool:"read".into(),arguments:json!({}),depends_on:Vec::new()}];
+        assert!(ready(dispatch_batch(&mut run,&actions,&dispatcher,&RejectSettlement)).is_err());
+        assert_eq!(run.in_flight.len(),1);
+        assert!(run.receipts.is_empty());
+        assert!(ready(dispatch_batch(&mut run,&actions,&dispatcher,&InMemoryJournal)).is_err());
+        assert_eq!(dispatcher.0.load(Ordering::SeqCst),1);
+        let foreign=Receipt{id:"other".into(),tool:"read".into(),arguments:json!({}),
+            result:json!({}),success:true,step:0};
+        assert!(settle_tool_batch(&InMemoryJournal,&mut run,vec![foreign]).is_err());
+        assert!(release_undispatched_tools(&RejectSettlement,&mut run).is_err());
+        assert_eq!(run.in_flight[0].id,"one");
     }
 
     #[test]

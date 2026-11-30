@@ -56,17 +56,19 @@ pub async fn dispatch_model_turn<T,F,Fut>(
 )->Result<ModelAttempt<T>,String>
 where F:FnOnce()->Fut,Fut:std::future::Future<Output=Result<T,String>>
 {
+    if !matches!(snapshot.status,crate::Status::Running)
+        || snapshot.model_in_flight || !snapshot.in_flight.is_empty() {
+        return Err("An unresolved effect or terminal run cannot admit another model call".into());
+    }
     snapshot.model_in_flight=true;
     journal.save(snapshot)?;
     match crate::dispatch_fence(journal,&snapshot.id,expected_directive)?{
         crate::DispatchFence::Cancelled=>{
-            snapshot.model_in_flight=false;
-            journal.save(snapshot)?;
+            release_unstarted_model(journal,snapshot)?;
             return Ok(ModelAttempt::Cancelled);
         },
         crate::DispatchFence::OwnerChanged=>{
-            snapshot.model_in_flight=false;
-            journal.save(snapshot)?;
+            release_unstarted_model(journal,snapshot)?;
             return Ok(ModelAttempt::OwnerChanged);
         },
         crate::DispatchFence::Proceed=>{}
@@ -76,6 +78,17 @@ where F:FnOnce()->Fut,Fut:std::future::Future<Output=Result<T,String>>
         Err(error)=>Ok(ModelAttempt::Uncertain(error)),
     }
 }
+/// Release a paid-call intent only before the provider has been invoked.
+/// Keep the original fence if the durable update itself fails.
+fn release_unstarted_model(journal:&dyn crate::Journal,snapshot:&mut crate::Snapshot)->Result<(),String>{
+    snapshot.model_in_flight=false;
+    if let Err(error)=journal.save(snapshot){
+        snapshot.model_in_flight=true;
+        return Err(error);
+    }
+    Ok(())
+}
+
 /// Persist provider usage and the validated model decision in the SAME
 /// checkpoint that releases the paid-generation fence. Chat and native SDK
 /// hosts may format their own messages, but neither may clear this marker
@@ -203,6 +216,33 @@ mod tests{
             ||async{Err::<(),String>("connection died after charge".into())})).unwrap();
         assert!(matches!(failed,ModelAttempt::Uncertain(_)));
         assert!(run.model_in_flight);
+    }
+    #[test] fn repeated_model_admission_never_overwrites_unresolved_fences(){
+        let journal=ModelJournal{seen:std::sync::Mutex::new(Vec::new()),
+            cancel_after_intent:false,directive:None,
+            cancel:std::sync::atomic::AtomicBool::new(false)};
+        let mut run=snapshot();
+        run.model_in_flight=true;
+        let called=std::sync::atomic::AtomicBool::new(false);
+        assert!(ready(dispatch_model_turn(&journal,&mut run,None,||async{
+            called.store(true,std::sync::atomic::Ordering::SeqCst);
+            Ok::<_,String>(())
+        })).is_err());
+        assert!(run.model_in_flight);
+        run.model_in_flight=false;
+        run.in_flight.push(crate::Action{id:"pending".into(),tool:"workspace_write".into(),
+            arguments:serde_json::json!({}),depends_on:Vec::new()});
+        assert!(ready(dispatch_model_turn(&journal,&mut run,None,||async{
+            called.store(true,std::sync::atomic::Ordering::SeqCst);
+            Ok::<_,String>(())
+        })).is_err());
+        run.in_flight.clear();run.status=crate::Status::Completed;
+        assert!(ready(dispatch_model_turn(&journal,&mut run,None,||async{
+            called.store(true,std::sync::atomic::Ordering::SeqCst);
+            Ok::<_,String>(())
+        })).is_err());
+        assert!(!called.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(journal.seen.lock().unwrap().is_empty());
     }
     #[test] fn paid_model_settlement_is_atomic_and_cannot_repeat() {
         let journal=ModelJournal{seen:std::sync::Mutex::new(Vec::new()),
