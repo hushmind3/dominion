@@ -65,14 +65,34 @@ pub struct EventCursor {
     pub limit:Option<usize>,
 }
 
+fn event_timestamp_utc(value:&str)->Option<chrono::DateTime<chrono::Utc>>{
+    chrono::DateTime::parse_from_rfc3339(value)
+        .ok().map(|date|date.with_timezone(&chrono::Utc))
+        .or_else(||chrono::NaiveDateTime::parse_from_str(value,"%Y-%m-%d %H:%M:%S")
+            .ok().map(|date|date.and_utc()))
+}
+
+fn run_history_truncated(
+    after:u64,earliest:Option<u64>,oldest_created_at:Option<&str>,run_started_at:Option<&str>
+)->bool{
+    if !earliest.is_some_and(|first|after<first.saturating_sub(1)){return false;}
+    // The global event journal is shared by every run. An unrelated pruned
+    // event does not mean a *newly created* run has missing evidence.
+    match (oldest_created_at.and_then(event_timestamp_utc),
+           run_started_at.and_then(event_timestamp_utc)) {
+        (Some(oldest),Some(started)) if started>=oldest =>false,
+        _=>true,
+    }
+}
+
 /// Reconnect-safe native run timeline. Never substitute a room ID, task ID or
 /// SDK facade ID for the independently recorded execution ID.
 pub async fn run_events(
     State(state):State<AppState>,Path(id):Path<String>,Query(cursor):Query<EventCursor>,
 )->Response{
-    if state.store.get("execution",&id).is_none(){
+    let Some(execution)=state.store.get("execution",&id) else {
         return (StatusCode::NOT_FOUND,Json(json!({"error":"실행 기록을 찾을 수 없습니다."}))).into_response();
-    }
+    };
     let after=cursor.after.unwrap_or(0);
     let max=cursor.limit.unwrap_or(100).clamp(1,500);
     let mut events=state.bus.replay_run(&id,after,max+1);
@@ -80,11 +100,14 @@ pub async fn run_events(
     events.truncate(max);
     let next_after=events.last().map(|e|e.seq).unwrap_or(after);
     let earliest_available_seq=state.bus.earliest_event_seq();
+    let earliest_created_at=state.store.earliest_event_created_at();
+    let started=execution["startedAt"].as_str()
+        .or_else(||execution["createdAt"].as_str());
     let page=RunEventPage{
         schema_version:RunEventRef::SCHEMA_VERSION,
         execution_id:id,after,next_after,has_more,
-        history_truncated:earliest_available_seq
-            .is_some_and(|first|after<first.saturating_sub(1)),
+        history_truncated:run_history_truncated(
+            after,earliest_available_seq,earliest_created_at.as_deref(),started),
         earliest_available_seq,events
     };
     Json(page).into_response()
@@ -185,6 +208,25 @@ mod tests {
     use super::*;
     use crate::{config::Config, db::Store, vault::Vault};
 
+
+    #[test]
+    fn global_retention_does_not_report_false_history_gaps_for_new_executions(){
+        // Global journal starts at #300 after old unrelated work expired.
+        // A new run created after that event still has its full history.
+        assert!(!run_history_truncated(0,Some(300),
+            Some("2026-11-29 00:00:00"),
+            Some("2026-11-30T01:00:00.123Z")));
+        assert!(run_history_truncated(0,Some(300),
+            Some("2026-11-29 00:00:00"),
+            Some("2026-11-28T12:00:00Z")));
+        assert!(run_history_truncated(50,Some(300),
+            Some("2026-11-29 00:00:00"),
+            Some("2026-11-28T12:00:00Z")));
+        assert!(!run_history_truncated(299,Some(300),None,None));
+        assert!(!run_history_truncated(0,Some(1),None,None));
+        assert!(run_history_truncated(0,Some(300),None,None),
+            "ambiguous legacy runs must not pretend they have complete evidence");
+    }
 
     #[tokio::test]
     async fn operation_history_is_scoped_to_one_execution_and_reports_missing_runs() {

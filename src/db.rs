@@ -2025,6 +2025,17 @@ impl Store {
     }
 
     /// Earliest surviving global event for explicit retention-gap reporting.
+    /// Timestamp of the first surviving global event. Used to distinguish
+    /// a genuinely pruned execution history from a new run that merely began
+    /// after older *unrelated* executions were already retained away.
+    pub fn earliest_event_created_at(&self)->Option<String>{
+        let conn=self.conn.lock().ok()?;
+        conn.query_row(
+            "SELECT created_at FROM event_log ORDER BY seq ASC LIMIT 1",
+            [],|row|row.get::<_,String>(0)
+        ).ok()
+    }
+
     pub fn earliest_event_seq(&self)->Option<u64>{
         let conn=self.conn.lock().unwrap();
         conn.query_row("SELECT MIN(seq) FROM event_log",[],|row|row.get::<_,Option<i64>>(0))
