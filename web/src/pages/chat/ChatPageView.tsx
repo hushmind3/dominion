@@ -58,7 +58,7 @@ export function ChatPageView({controller}:{controller:ReturnType<typeof useChatP
     {pendingImages.length>0&&<div className="mb-2 flex flex-wrap items-center gap-2">
      {pendingImages.map(item=><div key={item.key} className="relative h-16 w-16 overflow-hidden rounded-lg border border-divider bg-canvas">
       <img src={item.preview} alt={item.file.name} className="h-full w-full object-cover"/>
-      <button type="button" onClick={()=>removeImage(item.key)} aria-label={t('chat.attachRemove')} title={t('chat.attachRemove')} className="absolute -right-1 -top-1 grid size-8 place-items-center rounded-full bg-black/70 text-white shadow-sm hover:bg-black/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><X size={12}/></button>
+      <button type="button" onClick={()=>removeImage(item.key)} aria-label={t('chat.attachRemove')} title={t('chat.attachRemove')} className="absolute right-0 top-0 grid size-10 place-items-center rounded-full bg-black/70 text-white shadow-sm hover:bg-black/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><X size={12}/></button>
      </div>)}
     </div>}
     {slashOpen&&<SlashMenu items={slashItems} active={slashActive} onChoose={chooseSlash}/>}
@@ -72,7 +72,7 @@ export function ChatPageView({controller}:{controller:ReturnType<typeof useChatP
         aria-label={loc==='en'?'Use built-in tools':'기본 도구 사용'}
         title={toolsEnabled?(loc==='en'?'Built-in search, files and code tools are ready. External tools are managed in Extensions.':'검색·파일·코드 등 내장 도구를 사용할 수 있습니다. 외부 도구는 확장 프로그램에서 관리합니다.'):(loc==='en'?'Enable built-in tools':'검색·파일·코드 도구 켜기')}
         onClick={()=>setToolsEnabled(!toolsEnabled)} disabled={busy}
-        className={'!min-h-8 !gap-1.5 !rounded-lg !px-2 !text-xs '+(toolsEnabled?'!bg-canvas !font-medium !text-ink':'!text-muted')}>
+        className={'!min-h-11 !gap-1.5 !rounded-lg !px-2 !text-xs '+(toolsEnabled?'!bg-canvas !font-medium !text-ink':'!text-muted')}>
         <Wrench size={15}/><span>{loc==='en'?(toolsEnabled?'Tools on':'Tools off'):(toolsEnabled?'도구 켜짐':'도구 꺼짐')}</span>
        </Button>
 
