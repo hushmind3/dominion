@@ -51,3 +51,12 @@ test('operations page reuses redacted bounded journal formatter instead of raw t
  for(const value of ['unsafe-owner-token','unsafe-key','unsafe-password','unsafe-api-key'])
   assert.equal(rendered.includes(value),false)
 })
+
+test('all approval surfaces redact dangerous arguments in chat, rooms and background activity',()=>{
+ const read=(path)=>readFileSync(new URL(path,import.meta.url),'utf8')
+ for(const path of ['../src/pages/Chat.tsx','../src/pages/Rooms.tsx','../src/components/PendingApprovalsPanel.tsx']){
+  const source=read(path)
+  assert.match(source,/formatRunEventDetail\(approval\.args|formatRunEventDetail\(\{arguments:item\.args/)
+  assert.doesNotMatch(source,/JSON\.stringify\(approval\.args/)
+ }
+})
