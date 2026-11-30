@@ -93,3 +93,13 @@ test('inline redaction preserves innocuous token usage and tool output',()=>{
  assert.equal(result.command,raw.command)
  assert.equal(result.output,raw.output)
 })
+
+test('credential placeholder redaction is idempotent on repeated formatting',()=>{
+ const raw='Authorization: Bearer CREDENTIAL123'
+ const once=formatRunEventDetail({message:raw})
+ const twice=formatRunEventDetail({message:once})
+ assert.ok(!once.includes('CREDENTIAL123'))
+ assert.ok(!twice.includes('CREDENTIAL123'))
+ assert.equal(once.includes('[redacted]]'),false)
+ assert.equal(twice.includes('[redacted]]'),false)
+})
