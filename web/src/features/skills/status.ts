@@ -6,7 +6,7 @@ const inactive=new Set(['draft','deleted','archived','superseded'])
 export function isSkillActive(skill:SkillActivationState):boolean{
  return skill.enabled===true&&!inactive.has(skill.status||'')
 }
-export function toggledSkill<T extends SkillActivationState>(skill:T):T{
+export function toggledSkill<T extends SkillActivationState>(skill:T){
  const active=isSkillActive(skill)
  return {...skill,enabled:!active,status:active?'draft':'approved'}
 }
