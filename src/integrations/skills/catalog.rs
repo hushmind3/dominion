@@ -488,6 +488,68 @@ fn import_claude_command(
     install(state, &stage, identity)
 }
 
+/// GitHub skill folder links are common share links. They are not clone
+/// endpoints: resolve the repository and its branch, then scan only the
+/// requested subtree. Other HTTPS or SSH Git remotes retain legacy behavior.
+struct SkillRepoTarget {
+    clone_url: String,
+    branch: Option<String>,
+    subtree: Option<PathBuf>,
+}
+fn skill_repo_target(input: &str) -> Result<SkillRepoTarget, String> {
+    let input=input.trim();
+    if input.starts_with("git@") {
+        return Ok(SkillRepoTarget {clone_url:input.to_owned(),branch:None,subtree:None});
+    }
+    if !input.starts_with("https://") {
+        return Err("https:// 또는 git@ 저장소 URL만 지원합니다.".into());
+    }
+    let url=reqwest::Url::parse(input).map_err(|error|error.to_string())?;
+    if url.host_str()!=Some("github.com") {
+        return Ok(SkillRepoTarget {clone_url:input.to_owned(),branch:None,subtree:None});
+    }
+    if !url.username().is_empty() || url.password().is_some() ||
+        url.query().is_some() || url.fragment().is_some() || url.port().is_some(){
+        return Err("Invalid GitHub repository URL".into());
+    }
+    let parts=url.path_segments().ok_or("Invalid GitHub repository path")?
+        .filter(|segment|!segment.is_empty()).collect::<Vec<_>>();
+    if parts.len()<2 {return Err("GitHub URL must include owner and repository".into())}
+    let repository=parts[1].strip_suffix(".git").unwrap_or(parts[1]);
+    let valid=|value:&str| !value.is_empty() && value.len()<=100 &&
+        value.bytes().all(|ch|ch.is_ascii_alphanumeric() || matches!(ch,b'-'|b'_'|b'.'))
+        && value!="." && value!=".." && !value.starts_with('-');
+    if !valid(parts[0]) || !valid(repository) {
+        return Err("Invalid GitHub owner or repository name".into());
+    }
+    let clone_url=format!("https://github.com/{}/{}.git",parts[0],repository);
+    if parts.len()==2 {
+        return Ok(SkillRepoTarget {clone_url,branch:None,subtree:None});
+    }
+    if parts.len()<5 || !matches!(parts[2],"tree"|"blob") {
+        return Err("Expected a GitHub repository or /tree/<branch>/<skill path> link".into());
+    }
+    let branch=parts[3];
+    if !valid(branch) || branch.contains("..") || branch.contains("@{") {
+        return Err("Invalid GitHub branch".into());
+    }
+    let rest=&parts[4..];
+    if rest.iter().any(|part|part.is_empty() || *part=="." || *part==".." ||
+        part.contains('%') || part.contains('\\') || part.contains(':')) {
+        return Err("Unsafe GitHub skill path".into());
+    }
+    let rest=if parts[2]=="blob" {
+        if rest.last()!=Some(&"SKILL.md") || rest.len()<2 {
+            return Err("GitHub blob link must point to a nested SKILL.md".into());
+        }
+        &rest[..rest.len()-1]
+    } else { rest };
+    let subtree=rest.iter().fold(PathBuf::new(),|mut path,part|{path.push(part);path});
+    Ok(SkillRepoTarget {
+        clone_url,branch:Some(branch.to_owned()),subtree:Some(subtree),
+    })
+}
+
 struct CloneTemp(PathBuf);
 
 impl Drop for CloneTemp {
@@ -497,14 +559,16 @@ impl Drop for CloneTemp {
 }
 
 pub async fn import_repo(state: &AppState, repo: &str) -> Result<Value, String> {
-    let repo = repo.trim();
-    if !(repo.starts_with("https://") || repo.starts_with("git@")) {
-        return Err("https:// 또는 git@ 저장소 URL만 지원합니다.".into());
-    }
+    let repo=repo.trim();
+    let target=skill_repo_target(repo)?;
     let temp = std::env::temp_dir().join(format!("dominion-skills-{}", uuid::Uuid::new_v4()));
     let _cleanup = CloneTemp(temp.clone());
     let mut command = tokio::process::Command::new("git");
-    command.args(["clone", "--depth", "1", repo]).arg(&temp);
+    command.args(["clone", "--depth", "1"]);
+    if let Some(branch)=target.branch.as_deref() {
+        command.args(["--branch",branch,"--single-branch"]);
+    }
+    command.arg(&target.clone_url).arg(&temp);
     let output = crate::integrations::local_tools::run_command(
         &mut command, std::time::Duration::from_secs(180)).await
         .map_err(|error| format!("저장소 복제 실패: {error}"))?;
@@ -513,9 +577,19 @@ pub async fn import_repo(state: &AppState, repo: &str) -> Result<Value, String> 
         return Err(message.chars().take(800).collect::<String>());
     }
 
+    let scan_root=if let Some(subtree)=&target.subtree {
+        let requested=temp.join(subtree);
+        let canonical=requested.canonicalize()
+            .map_err(|_|"GitHub skill folder is missing in the selected branch".to_string())?;
+        let canonical_temp=temp.canonicalize().map_err(|error|error.to_string())?;
+        if !canonical.starts_with(&canonical_temp) || !canonical.is_dir() {
+            return Err("GitHub skill path escapes its repository or is not a folder".into());
+        }
+        canonical
+    } else {temp.clone()};
     let mut found = Vec::new();
     let mut budget = CatalogBudget::default();
-    walk(&temp, 0, &mut budget, &mut found, false);
+    walk(&scan_root, 0, &mut budget, &mut found, false);
     let mut added = 0;
     let mut names = Vec::new();
     let mut failures = Vec::new();
@@ -783,6 +857,31 @@ mod tests {
         assert_eq!(frontmatter("---\nname: review\ndescription: |-\n  first\n  second\n---").1,
             "first\nsecond");
         assert_eq!(frontmatter("---\nname: incomplete").0, "");
+    }
+
+    #[test]
+    fn resolves_github_skill_folder_and_file_share_urls_without_path_escape() {
+        let folder=skill_repo_target(
+            "https://github.com/openai/skills/tree/main/skills/.curated/pdf").unwrap();
+        assert_eq!(folder.clone_url,"https://github.com/openai/skills.git");
+        assert_eq!(folder.branch.as_deref(),Some("main"));
+        assert_eq!(folder.subtree.as_deref(),Some(Path::new("skills/.curated/pdf")));
+        let file=skill_repo_target(
+            "https://github.com/openai/skills/blob/main/skills/.curated/pdf/SKILL.md").unwrap();
+        assert_eq!(file.subtree,folder.subtree);
+        let root=skill_repo_target("https://github.com/openai/skills").unwrap();
+        assert!(root.branch.is_none());
+        assert!(root.subtree.is_none());
+        for invalid in [
+            "https://github.com/openai/skills/tree/main/skills/%2e%2e/private",
+            "https://github.com/openai/skills/tree/main/x%2fy",
+            "https://github.com/openai/skills/blob/main/README.md",
+            "https://github.com/openai/skills/tree/main",
+            "https://github.com/openai/skills/tree/-unsafe/path",
+            "https://github.com/openai/skills/tree/main/path?x=1",
+        ] {
+            assert!(skill_repo_target(invalid).is_err(),"{invalid}");
+        }
     }
 
     #[tokio::test]
