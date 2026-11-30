@@ -10,7 +10,9 @@ export const jobFinished = (status?: string) =>
  ].includes(status)
 
 export function useJob<T extends JobState>(endpoint: string | null, initial: T | null = null) {
- const remote = useRemote<T | null>(endpoint, null, false)
+ // Native job updates already arrive through the scoped event bridge.
+ // Keep a slow poll only as a fallback when a browser/proxy loses SSE.
+ const remote = useRemote<T | null>(endpoint, null, true)
  const value = remote.value ?? initial
  const finished = jobFinished(value?.status)
  useEffect(() => {
@@ -21,7 +23,7 @@ export function useJob<T extends JobState>(endpoint: string | null, initial: T |
    timer = setTimeout(async () => {
     await remote.reload()
     if (live) schedule()
-   }, 1800)
+   }, 12000)
   }
   schedule()
   return () => {live = false; clearTimeout(timer)}

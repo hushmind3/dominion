@@ -30,3 +30,10 @@ test('queued/running/approval-wait work remains eligible for updates',()=>{
   'waiting_for_approval','unknown'
  ])assert.equal(jobFinished(status),false,String(status))
 })
+
+test('live jobs subscribe to scoped SSE updates with a slow offline-only poll',()=>{
+ const source=readFileSync(file,'utf8')
+ assert.match(source,/useRemote<T \| null>\(endpoint, null, true\)/)
+ assert.match(source,/\}, 12000\)/)
+ assert.doesNotMatch(source,/\}, 1800\)/)
+})
