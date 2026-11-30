@@ -4,6 +4,14 @@ use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Every live or restored database incarnation receives its own in-process
+/// cache epoch; two independent SQLite stores must never share recall scores.
+static NEXT_CACHE_EPOCH:AtomicU64=AtomicU64::new(1);
+fn fresh_cache_epoch()->u64{
+    NEXT_CACHE_EPOCH.fetch_add(1,Ordering::Relaxed)
+}
 
 mod sdk_sources;
 mod room_cursor;
@@ -110,6 +118,7 @@ fn merge_improvement_update(current: &Value, update: &Value) -> Value {
 pub struct Store {
     conn: Arc<Mutex<Connection>>,
     path: PathBuf,
+    cache_epoch:Arc<AtomicU64>,
 }
 
 impl Store {
@@ -485,6 +494,7 @@ impl Store {
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             path: path.to_path_buf(),
+            cache_epoch:Arc::new(AtomicU64::new(fresh_cache_epoch())),
         })
     }
 
@@ -975,15 +985,18 @@ impl Store {
 
     /// O(1) corpus version for memory/attachment-derived document retrieval.
     /// It is updated in the same SQLite transaction as each source mutation.
-    pub fn memory_corpus_revision(&self)->Result<(u64,u64),String>{
+    pub fn memory_corpus_revision(&self)->Result<(u64,u64,u64),String>{
         let conn=self.conn.lock().map_err(|error|error.to_string())?;
-        conn.query_row(
+        let (facts,documents)=conn.query_row(
             "SELECT
                 COALESCE((SELECT revision FROM memory_corpus_revisions WHERE kind='memory'),0),
                 COALESCE((SELECT revision FROM memory_corpus_revisions WHERE kind='memory_document_chunk'),0)",
             [],|row|Ok((row.get::<_,i64>(0)?.max(0) as u64,
                         row.get::<_,i64>(1)?.max(0) as u64))
-        ).map_err(|error|error.to_string())
+        ).map_err(|error|error.to_string())?;
+        // Read while holding the same SQLite lock: no restore can change the
+        // database incarnation between fetching counts and this epoch.
+        Ok((facts,documents,self.cache_epoch.load(Ordering::Acquire)))
     }
 
     /// Bounded SQL-backed overview, not a full decode/sort of every historical
@@ -1965,6 +1978,10 @@ impl Store {
             "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;"
         ).map_err(|error|error.to_string())?;
         *guard=reopened;
+        // The old recall cache can be valid for the same revision numbers
+        // but an entirely different restored corpus. Rotate after replace,
+        // including rollback restores.
+        self.cache_epoch.store(fresh_cache_epoch(),Ordering::Release);
         Ok(())
     }
 
@@ -2406,18 +2423,50 @@ mod tests {
     #[test]
     fn transactional_memory_revision_counts_insert_update_and_delete_even_with_same_timestamp(){
         let db=Store::open(Path::new(":memory:")).unwrap();
-        assert_eq!(db.memory_corpus_revision().unwrap(),(0,0));
+        let start=db.memory_corpus_revision().unwrap();
+        assert_eq!((start.0,start.1),(0,0));
         db.put("memory",&json!({"id":"fact","text":"old"})).unwrap();
-        assert_eq!(db.memory_corpus_revision().unwrap(),(1,0));
+        let inserted=db.memory_corpus_revision().unwrap();
+        assert_eq!((inserted.0,inserted.1),(1,0));
+        assert_eq!(inserted.2,start.2);
         db.put("job",&json!({"id":"irrelevant","status":"completed"})).unwrap();
-        assert_eq!(db.memory_corpus_revision().unwrap(),(1,0));
+        assert_eq!(db.memory_corpus_revision().unwrap(),inserted);
         db.put("memory",&json!({"id":"fact","text":"corrected"})).unwrap();
-        assert_eq!(db.memory_corpus_revision().unwrap(),(2,0),
-            "two owner corrections in the same SQLite second must invalidate recall");
+        let corrected=db.memory_corpus_revision().unwrap();
+        assert_eq!((corrected.0,corrected.1),(2,0),
+            "same-second owner corrections must invalidate recall");
         db.put("memory_document_chunk",&json!({"id":"chunk","text":"document"})).unwrap();
-        assert_eq!(db.memory_corpus_revision().unwrap(),(2,1));
+        let docs=db.memory_corpus_revision().unwrap();
+        assert_eq!((docs.0,docs.1),(2,1));
         assert!(db.remove("memory","fact"));
-        assert_eq!(db.memory_corpus_revision().unwrap(),(3,1));
+        let deleted=db.memory_corpus_revision().unwrap();
+        assert_eq!((deleted.0,deleted.1),(3,1));
+        assert_eq!(deleted.2,start.2);
+    }
+
+    #[test]
+    fn memory_cache_epochs_are_unique_across_stores_and_database_restore(){
+        let (db,dir)=temp_store();
+        db.put("memory",&json!({"id":"fact","text":"original"})).unwrap();
+        let old=db.memory_corpus_revision().unwrap();
+        let copy=db.clone();
+        assert_eq!(copy.memory_corpus_revision().unwrap(),old,
+            "all live clones share one incarnation");
+        let other=Store::open(Path::new(":memory:")).unwrap();
+        assert_ne!(other.memory_corpus_revision().unwrap().2,old.2,
+            "independent stores cannot share cached private evidence");
+        let backup=dir.join("snapshot.sqlite");
+        db.backup_to(&backup).unwrap();
+        db.put("memory",&json!({"id":"fact","text":"changed"})).unwrap();
+        let changed=db.memory_corpus_revision().unwrap();
+        assert_eq!(changed.0,old.0+1);
+        db.replace_database(&std::fs::read(&backup).unwrap()).unwrap();
+        let restored=db.memory_corpus_revision().unwrap();
+        assert_eq!((restored.0,restored.1),(old.0,old.1));
+        assert_ne!(restored.2,old.2,
+            "restoring old memory revisions must not reuse the former cache key");
+        assert_eq!(copy.memory_corpus_revision().unwrap(),restored);
+        let _=std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -239,7 +239,7 @@ fn all_recall_records(store:&Store)->Vec<Value>{
 }
 fn semantic_cache_key(store:&Store,scope:&MemoryScope,query:&str)->String{
     let revision=match store.memory_corpus_revision(){
-        Ok((facts,documents))=>format!("{facts}:{documents}"),
+        Ok((facts,documents,epoch))=>format!("{epoch}:{facts}:{documents}"),
         Err(_)=>{
             // If the version table cannot be read, preserve exact correctness
             // using the legacy content fingerprint instead of a frozen key.
