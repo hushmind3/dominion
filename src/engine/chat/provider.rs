@@ -111,9 +111,12 @@ pub(crate) fn select_provider(
         None => {
             // Auto mode: no explicit provider/agent/session selection. Pick a
             // deterministic tier from the request instead of the first record.
+            // Route admission needs only transcript depth. Deserializing the
+            // entire lifetime of a long chat here turns a 50ms send into a
+            // proportional scan before any provider even starts.
             let messages = session["id"]
                 .as_str()
-                .map(|id| state.store.messages(id).len())
+                .map(|id| state.store.message_count(id))
                 .unwrap_or(0);
             let complexity = crate::engine::router::classify(
                 &request.input,
