@@ -24,15 +24,9 @@ pub fn classify(execution: &Value, operations: &[Value]) -> &'static str {
     // payment reached an external system. Uncertain receipts must retain
     // priority so automatic recovery cannot replay the action blindly.
     if operations.iter().any(|operation| {
-        operation["outcomeUnknown"] == true
-            || operation["result"]["outcomeUnknown"] == true
-            || operation["toolReceipt"]["outcomeUnknown"] == true
-            || operation["effectState"] == "effect_unknown"
-            || operation["toolReceipt"]["status"] == "effect_unknown"
-            || matches!(
-                operation["status"].as_str(),
-                Some("interrupted" | "running")
-            )
+        crate::engine::verification::result_is_unsettled(operation)
+            || crate::engine::verification::result_is_unsettled(&operation["result"])
+            || crate::engine::verification::result_is_unsettled(&operation["toolReceipt"])
     }) {
         return UNKNOWN_EXTERNAL;
     }
@@ -290,6 +284,11 @@ mod tests {
             json!({"status":"failed","result":{"outcomeUnknown":true}}),
             json!({"status":"completed","toolReceipt":{"outcomeUnknown":true}}),
             json!({"status":"failed","toolReceipt":{"status":"effect_unknown"}}),
+            json!({"status":"completed","result":{"status":"input_required"}}),
+            json!({"status":"completed","result":{"status":"working"}}),
+            json!({"status":"failed","toolReceipt":{"status":"needs_review"}}),
+            json!({"status":"completed","effectState":"prepared"}),
+            json!({"status":"accepted"}),
         ] {
             let class=classify(&cancelled,&[operation]);
             assert_eq!(class,UNKNOWN_EXTERNAL);
