@@ -605,3 +605,15 @@ test('dashboard exposes live pending owner approvals as an actionable operation'
  assert.match(home,/dashboard\.reviewApprovals/)
  assert.match(home,/navigate\('activity'\)/)
 })
+
+test('owner can resolve cross-session approvals from Activity and inspect redacted arguments',()=>{
+ const operations=source('src/pages/Operations.tsx')
+ const component=source('src/components/PendingApprovalsPanel.tsx')
+ assert.match(operations,/<PendingApprovalsPanel\/>/)
+ assert.match(component,/useRemote<Outstanding\[]>\('\/api\/approvals'/)
+ assert.match(component,/post<Decision>\('\/api\/approvals',\{id,allow\}\)/)
+ assert.match(component,/formatRunEventDetail\(\{arguments:item\.args/)
+ assert.match(component,/response\.resumed/)
+ assert.match(component,/disabled=\{!!busyId\}/)
+ assert.doesNotMatch(component,/JSON\.stringify\(item\.args/)
+})
