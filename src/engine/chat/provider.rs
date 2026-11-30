@@ -375,6 +375,21 @@ fn room_route_keys(state: &AppState, session_id: &str) -> Option<std::collection
     Some(keys)
 }
 
+/// A clean transient failure is not permission to export local transcripts
+/// to a cloud model or silently switch a keyless/free route to a credentialed
+/// API. Such changes require an explicit setting on the originating route.
+/// Cloud-to-local and same-class failover remain available.
+fn fallback_crosses_owner_boundary(primary:&ProviderRef,alternative:&ProviderRef,origin:&Value)->bool {
+    if primary.local && !alternative.local && origin["allowRemoteFallback"]!=true {
+        return true;
+    }
+    if primary.api_key.trim().is_empty() && !alternative.api_key.trim().is_empty()
+        && origin["allowCredentialedFallback"]!=true {
+        return true;
+    }
+    false
+}
+
 async fn fallback_candidates(
     state: &AppState,
     primary: &ProviderRef,
@@ -396,6 +411,7 @@ async fn fallback_candidates(
     let needs_vision=request.attachment_ids.iter().any(|id|
         state.store.get("attachment",id)
             .is_some_and(|attachment|attachment["isImage"]==true));
+    let origin=state.store.get("provider",&primary.id).unwrap_or(Value::Null);
     let room_routes = request
         .session_id
         .as_deref()
@@ -414,6 +430,18 @@ async fn fallback_candidates(
             room_routes.as_ref().is_none_or(|allowed| {
                 allowed.contains(&format!("{}|{}", route.id, route.model))
             })
+        })
+        .filter(|route| {
+            let alternate=ProviderRef {
+                id:route.id.clone(),name:route.name.clone(),
+                base_url:route.base_url.clone(),api_key:route.api_key.clone(),
+                model:route.model.clone(),tool_mode:route.tool_mode.clone(),
+                reasoning_protocol:route.reasoning_protocol.clone(),local:route.local,
+                context_tokens:route.context_tokens,max_output_tokens:route.max_output_tokens,
+                requests_per_minute:route.requests_per_minute,kind:route.kind.clone(),
+                account_id:route.account_id.clone(),
+            };
+            !fallback_crosses_owner_boundary(primary,&alternate,&origin)
         })
         // Native/API and compat/local models can take over the same turn.
         // A smaller context clips *only tool observations* for that attempt;
@@ -651,6 +679,49 @@ mod tests;
 #[cfg(test)]
 #[path = "provider/final_chat_message_tests.rs"]
 mod final_chat_message_tests;
+#[cfg(test)]
+mod fallback_privacy_tests {
+    use super::*;
+    use crate::{config::Config,db::Store,vault::Vault};
+    fn setup()->(AppState,std::path::PathBuf){
+        let dir=std::env::temp_dir().join(format!("dominion-fallback-boundary-{}",uuid::Uuid::new_v4()));
+        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
+        (state,dir)
+    }
+    #[tokio::test]
+    async fn keyless_local_failure_does_not_export_to_remote_or_credentialed_api(){
+        let (state,dir)=setup();
+        for (id,url,model) in [
+            ("local","http://127.0.0.1:1234/v1","offline"),
+            ("another-local","http://127.0.0.1:4321/v1","local"),
+            ("remote-free","https://free.example/v1","free"),
+            ("remote-keyed","https://paid.example/v1","paid"),
+        ]{
+            state.store.put("provider",&json!({"id":id,"name":id,"baseUrl":url,
+                "model":model,"enabled":true,"toolMode":"native"})).unwrap();
+        }
+        state.save_secret("provider:remote-keyed","secret");
+        let request=TurnRequest::from_value(&json!({"input":"private note",
+            "providerId":"local","toolsEnabled":false})).unwrap();
+        let primary=select_provider(&state,&request,&json!({"id":"session"})).unwrap();
+        let candidates=fallback_candidates(&state,&primary,&request,&[],&[]).await;
+        assert_eq!(candidates.iter().map(|candidate|candidate.id.as_str())
+            .collect::<Vec<_>>(),vec!["another-local"]);
+        let mut origin=state.store.get("provider","local").unwrap();
+        origin["allowRemoteFallback"]=json!(true);
+        state.store.put("provider",&origin).unwrap();
+        let remote=fallback_candidates(&state,&primary,&request,&[],&[]).await;
+        assert!(remote.iter().any(|candidate|candidate.id=="remote-free"));
+        assert!(!remote.iter().any(|candidate|candidate.id=="remote-keyed"));
+        origin["allowCredentialedFallback"]=json!(true);
+        state.store.put("provider",&origin).unwrap();
+        let authorized=fallback_candidates(&state,&primary,&request,&[],&[]).await;
+        assert!(authorized.iter().any(|candidate|candidate.id=="remote-keyed"));
+        let _=std::fs::remove_dir_all(dir);
+    }
+}
+
 #[cfg(test)]
 mod cache_accounting_tests {
     use super::*;
