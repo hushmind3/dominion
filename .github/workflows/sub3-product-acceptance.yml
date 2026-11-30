@@ -148,6 +148,7 @@ jobs:
           require_tests --bin dominion api::plugins::market::tests
           require_tests --bin dominion api::plugins::package::tests
           require_tests --bin dominion api::plugins::agent::tests
+          require_tests --bin dominion api::extensions::skill_export_tests
           require_tests --bin dominion api::extensions::registry_package_tests
           require_tests --bin dominion api::executions::event_tests
           require_tests --bin dominion api::jobs::algorithm_profile_api_tests
