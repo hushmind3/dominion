@@ -416,6 +416,7 @@ pub(in crate::engine::chat) fn finalize_execution(
     let Some(mut record) = state.store.get("execution", execution_id) else {
         return;
     };
+    let baseline_status=record["status"].clone();
     let counters = metrics.lock().unwrap();
     record["iterations"] = json!(counters.iterations);
     record["tokens"] = json!(counters.tokens);
@@ -501,8 +502,22 @@ pub(in crate::engine::chat) fn finalize_execution(
             }
             operation["reason"] = json!("실행이 중단되어 도구 결과를 확정할 수 없습니다.");
             operation["finishedAt"] = json!(chrono::Utc::now().to_rfc3339());
-            if let Some(saved) = state.store.put("execution_operation", &operation) {
-                state.bus.record("execution_operation", &saved);
+            let mut patch=json!({
+                "status":"interrupted","outcomeUnknown":true,
+                "effectState":"effect_unknown",
+                "reason":"실행이 중단되어 도구 결과를 확정할 수 없습니다.",
+                "finishedAt":operation["finishedAt"]
+            });
+            if operation["toolReceipt"].is_object(){
+                patch["toolReceipt"]=operation["toolReceipt"].clone();
+            }
+            // A tool may finish between the SELECT and this update. Its
+            // completed receipt wins; never overwrite it as outcomeUnknown.
+            if let Some(id)=operation["id"].as_str(){
+                if let Some(saved)=state.store.patch_if("execution_operation",id,
+                    "status",&json!("running"),&patch){
+                    state.bus.record("execution_operation",&saved);
+                }
             }
         }
     }
@@ -570,8 +585,9 @@ pub(in crate::engine::chat) fn finalize_execution(
                 "execution.finalization_update_failed",
                 json!({"executionId": execution_id, "error": error}),
             );
-            if let Some(saved) = state.store.put("execution", &record) {
-                state.bus.record("execution", &saved);
+            if let Some(saved)=state.store.patch_if("execution",execution_id,
+                "status",&baseline_status,&record){
+                state.bus.record("execution",&saved);
             }
             return;
         }
@@ -665,18 +681,17 @@ pub(in crate::engine::chat) fn finalize_execution(
                 "execution.finalization_conflict",
                 json!({"executionId": execution_id}),
             );
-            record["finalizationConflict"] = json!(true);
-            if let Some(saved) = state.store.put("execution", &record) {
-                state.bus.record("execution", &saved);
-            }
+            // A conflicting finalization may mean owner cancellation. Keep
+            // the existing terminal record untouched; the audit is durable.
         }
         Err(error) => {
             state.store.audit(
                 "execution.finalization_failed",
                 json!({"executionId": execution_id, "error": error}),
             );
-            if let Some(saved) = state.store.put("execution", &record) {
-                state.bus.record("execution", &saved);
+            if let Some(saved)=state.store.patch_if("execution",execution_id,
+                "status",&baseline_status,&record){
+                state.bus.record("execution",&saved);
             }
         }
     }
@@ -738,17 +753,18 @@ pub(in crate::engine::chat) fn finalize_execution(
         // Includes any usages recorded by optional experience/learning.
         crate::engine::algorithms::finalize_execution(state,&record);
     }
-    if let Some(mut saved) = state.store.get("execution", execution_id) {
-        saved["growthFinalized"] = json!(true);
-        state.store.put("execution", &saved);
+    // A terminal flag is a narrow patch, never a stale full-record overwrite.
+    if let Some(saved)=state.store.patch_if("execution",execution_id,
+        "id",&json!(execution_id),&json!({"growthFinalized":true})){
+        state.bus.record("execution",&saved);
     }
 
 }
 
 pub(super) fn mark_budget_exhausted(state: &AppState, execution_id: &str) {
-    if let Some(mut execution) = state.store.get("execution", execution_id) {
-        execution["budgetExhausted"] = json!(true);
-        state.store.put("execution", &execution);
+    if let Some(saved)=state.store.patch_if("execution",execution_id,
+        "id",&json!(execution_id),&json!({"budgetExhausted":true})){
+        state.bus.record("execution",&saved);
     }
 }
 
