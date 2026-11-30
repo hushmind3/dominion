@@ -726,6 +726,42 @@ mod fallback_privacy_tests {
 }
 
 #[cfg(test)]
+mod indexed_routing_tests {
+    use super::*;
+    #[test]
+    fn long_chat_auto_model_selection_uses_bounded_session_count(){
+        let dir=std::env::temp_dir().join(format!("dominion-route-count-{}",uuid::Uuid::new_v4()));
+        let cfg=crate::config::Config{port:0,data_dir:dir.clone(),
+            web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),
+            crate::db::Store::open(&cfg.db_path()).unwrap(),
+            crate::vault::Vault::open(&cfg.key_path()));
+        state.store.put("session",&json!({"id":"long-chat"})).unwrap();
+        for (id,model,quality) in [("free","basic",0.1),("deep","capable",0.9)] {
+            state.store.put("provider",&json!({"id":id,"name":id,
+                "baseUrl":format!("https://{id}.example/v1"),
+                "model":model,"enabled":true,
+                "capabilities":{"quality":quality}})).unwrap();
+        }
+        state.save_secret("provider:deep","paid-provider-token");
+        let session=state.store.get("session","long-chat").unwrap();
+        let request=TurnRequest::from_value(&json!({
+            "sessionId":"long-chat","input":"안녕","toolsEnabled":false,
+        })).unwrap();
+        assert_eq!(select_provider(&state,&request,&session).unwrap().id,"free");
+        for index in 0..22 {
+            state.store.write_message(&json!({
+                "session_id":"long-chat","role":"user",
+                "content":format!("history {index}"),
+            })).unwrap();
+        }
+        assert_eq!(state.store.message_count("long-chat"),22);
+        assert_eq!(select_provider(&state,&request,&session).unwrap().id,"deep");
+        let _=std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
 mod cache_accounting_tests {
     use super::*;
     #[test]
