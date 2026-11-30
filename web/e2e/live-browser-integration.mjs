@@ -60,19 +60,35 @@ try{
    for await(const chunk of req)chunks.push(chunk)
    const body=JSON.parse(Buffer.concat(chunks).toString('utf8'))
    observed.push(body)
-   const text='LIVE_SERVER_ANSWER'
+   const messages=Array.isArray(body.messages)?body.messages:[]
+   const wantsFile=JSON.stringify(messages).includes('REAL_BROWSER_WRITE_PROOF')
+   const observedTool=messages.some(m=>m.role==='tool'
+    ||(typeof m.content==='string'&&m.content.includes('Tool observation')))
+   const requestedTool=wantsFile&&!observedTool
+   const text=wantsFile?'REAL_BROWSER_FILE_CREATED':'LIVE_SERVER_ANSWER'
+   const toolCall={index:0,id:'proof-write-call',type:'function',function:{
+    name:'workspace_write',arguments:JSON.stringify({
+     path:'live-tool-proof.txt',content:'applied-by-real-browser'
+    })
+   }}
+   const events=requestedTool?[
+    {choices:[{delta:{tool_calls:[toolCall]},finish_reason:'tool_calls'}]}
+   ]:[
+    {choices:[{delta:{content:text}}]},
+    {choices:[{delta:{},finish_reason:'stop'}],
+     usage:{prompt_tokens:90,completion_tokens:5,total_tokens:95}}
+   ]
    if(body.stream){
-    const payload=[
-     'data: '+JSON.stringify({choices:[{delta:{content:text}}]})+'\n\n',
-     'data: '+JSON.stringify({choices:[{delta:{},finish_reason:'stop'}],
-      usage:{prompt_tokens:90,completion_tokens:5,total_tokens:95}})+'\n\n',
+    const payload=events.map(event=>'data: '+JSON.stringify(event)+'\n\n').join('')+
      'data: [DONE]\n\n'
-    ].join('')
     res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache',
      'Content-Length':Buffer.byteLength(payload),'Connection':'close'})
     res.end(payload)
    }else{
-    json(res,{choices:[{message:{role:'assistant',content:text},finish_reason:'stop'}],
+    const message=requestedTool?{
+     role:'assistant',content:null,tool_calls:[toolCall]
+    }:{role:'assistant',content:text}
+    json(res,{choices:[{message,finish_reason:requestedTool?'tool_calls':'stop'}],
      usage:{prompt_tokens:90,completion_tokens:5,total_tokens:95}})
    }
   }catch(error){json(res,{error:String(error)},500)}
@@ -226,6 +242,36 @@ try{
  await evidenceButton.click()
  await page.getByText(/요청 구성|Request footprint/).first().waitFor({timeout:12000})
 
+ // Exercise a genuine effect through Chat and its owner-approval UI.
+ // The fake provider supplies only a model *proposal*; the Rust dispatcher
+ // must stop the write until the user grants this exact call.
+ await page.goto(chatRoute)
+ const writeComposer=page.locator('.conversation-composer textarea')
+ await writeComposer.waitFor()
+ const toolsToggle=page.getByRole('button',{name:/기본 도구 사용|Use built-in tools/})
+ if(await toolsToggle.getAttribute('aria-pressed')!=='true'){
+  await toolsToggle.click()
+ }
+ await writeComposer.fill('REAL_BROWSER_WRITE_PROOF: Create live-tool-proof.txt with exact content applied-by-real-browser')
+ await page.locator('.conversation-composer-send').click()
+ await page.getByText('workspace_write',{exact:false}).first().waitFor({timeout:30000})
+ const proofFile=path.join(sandbox,'live-tool-proof.txt')
+ await assert.rejects(access(proofFile),
+  'workspace must remain untouched before user approval')
+ const approveButton=page.getByRole('button',{name:/이 작업 1회 승인|^승인$|Approve this action only|^Approve$/}).first()
+ await approveButton.click()
+ await wait(async()=>{
+  try{return (await import('node:fs/promises')).readFile(proofFile,'utf8')
+   .then(text=>text==='applied-by-real-browser')}catch{return false}
+ },40000)
+ await page.getByText('REAL_BROWSER_FILE_CREATED',{exact:false}).first().waitFor({timeout:40000})
+ const audit=await get('/api/executions?limit=30')
+ const latest=audit.find(e=>e.task?.includes('REAL_BROWSER_WRITE_PROOF'))
+ assert.ok(latest,'effectful live execution must be durable')
+ const actions=await get('/api/executions/'+encodeURIComponent(latest.id)+'/operations')
+ assert.ok(actions.some(op=>op.tool==='workspace_write'&&op.status==='completed'),
+  'owner-approved file write needs a completed durable tool receipt')
+
  const crossOrigin=await fetch(origin+'/api/policy',{
   method:'POST',
   headers:{'content-type':'application/json','origin':'https://foreign.example.test'},
@@ -237,7 +283,7 @@ try{
  console.log(JSON.stringify({
   result:'PASS',mode:'real-browser-real-rust-local-mock-provider',
   modelRequests:observed.length,executions:executions.length,
-  skillId:skill.id,revocationVerified:true,nativeRunId:native.id,artifacts:'saved in live isolated SQLite'
+  skillId:skill.id,revocationVerified:true,nativeRunId:native.id,approvedToolReceipt:true,artifacts:'saved in live isolated SQLite'
  }))
 }finally{
  if(browser)await browser.close().catch(()=>{})
