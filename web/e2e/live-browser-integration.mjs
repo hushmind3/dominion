@@ -162,12 +162,52 @@ try{
  assert.ok(executions.some(e=>e.status==='completed'),'real durable execution record absent')
  const messages=await get('/api/sessions')
  assert.ok(messages.length>0,'live browser should create a durable session')
+
+ const exportResponse=await fetch(origin+'/api/skills/'+encodeURIComponent(skill.id)+'/export')
+ assert.equal(exportResponse.status,200,'real Skill export must succeed')
+ assert.ok(exportResponse.headers.get('content-type')?.startsWith('text/markdown'))
+ assert.ok((await exportResponse.text()).includes('LIVE_SKILL_CONTEXT_MARKER'))
+
+ // Revocation must propagate all the way to the next real model call. A
+ // toggled UI badge without the server-side permission changing fails here.
+ await page.goto(origin+'/#/extensions')
+ await page.getByRole('button',{name:/^스킬$|^Skills$/}).click()
+ const toDisable=page.locator('article').filter({
+  has:page.getByRole('heading',{name:'live-ui-contract',exact:true})
+ }).first()
+ await toDisable.getByRole('button',{name:/^비활성화$|^Disable$/}).click()
+ await toDisable.getByRole('button',{name:/^활성화$|^Enable$/}).waitFor()
+ const disabled=(await get('/api/skills')).find(item=>item.id===skill.id)
+ assert.equal(disabled.enabled,false,'backend must persist revocation')
+
+ const before=observed.length
+ await page.goto(chatRoute)
+ const nextComposer=page.locator('.conversation-composer textarea')
+ await nextComposer.waitFor()
+ await nextComposer.fill('Review live contract workflow after revocation')
+ await page.locator('.conversation-composer-send').click()
+ await wait(()=>observed.length>before,40000)
+ const finalRequest=observed.at(-1)
+ assert.ok(!finalRequest.messages?.some(msg=>
+  JSON.stringify(msg).includes('LIVE_SKILL_CONTEXT_MARKER')),
+  'revoked Skill must not leak into subsequent model context')
+ await wait(async()=>{
+  const entries=await get('/api/executions?limit=30')
+  return entries.filter(item=>item.status==='completed'&&item.modelCalls>0).length>=2
+ },40000)
+
+ const crossOrigin=await fetch(origin+'/api/policy',{
+  method:'POST',
+  headers:{'content-type':'application/json','origin':'https://foreign.example.test'},
+  body:JSON.stringify({autoApproveAll:true})
+ })
+ assert.equal(crossOrigin.status,403,'foreign origin must not change owner policy')
  assert.deepEqual(contextError,[],'unexpected React browser exceptions')
 
  console.log(JSON.stringify({
   result:'PASS',mode:'real-browser-real-rust-local-mock-provider',
   modelRequests:observed.length,executions:executions.length,
-  skillId:skill.id,artifacts:'saved in live isolated SQLite'
+  skillId:skill.id,revocationVerified:true,artifacts:'saved in live isolated SQLite'
  }))
 }finally{
  if(browser)await browser.close().catch(()=>{})
