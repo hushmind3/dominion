@@ -1,3 +1,4 @@
+import {jsonSseFrames} from '../../../sdk/typescript/src/sse'
 import {t} from '../i18n'
 import {apiFetch, readJson, responseError} from './transport'
 import type {ChatRequest, StreamEvent} from './types'
@@ -8,26 +9,13 @@ export async function streamChat(data: ChatRequest, onEvent: (e: StreamEvent) =>
  if (!res.body || !res.headers.get('Content-Type')?.startsWith('text/event-stream')) {
   throw Error('No streaming response')
  }
- const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
- let buffer = ''
- try {
-  while (true) {
-   const {done, value} = await reader.read()
-   if (done) throw Error(t('chat.streamInterrupted'))
-   buffer += value
-   let boundary: RegExpExecArray | null
-   while ((boundary = /\r?\n\r?\n/.exec(buffer))) {
-    const frame = buffer.slice(0, boundary.index)
-    buffer = buffer.slice(boundary.index + boundary[0].length)
-    const payload = frame.split(/\r?\n/).filter(line => line.startsWith('data:'))
-     .map(line => line.slice(5).replace(/^ /, '')).join('\n')
-    if (!payload) continue
-    const event: StreamEvent = JSON.parse(payload)
-    onEvent(event)
-    if (event.type === 'done') return
-   }
+ for await(const value of jsonSseFrames(res.body)) {
+  if(!value || typeof value!=='object' || !('type' in value) || typeof value.type!=='string'){
+   throw Error(t('request.invalidResponse'))
   }
- } finally {
-  await reader.cancel().catch(() => {})
+  const event=value as StreamEvent
+  onEvent(event)
+  if(event.type==='done')return
  }
+ throw Error(t('chat.streamInterrupted'))
 }

@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import {fileURLToPath} from 'node:url'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 const apiTarget=process.env.DOMINION_API_URL||'http://127.0.0.1:4322'
@@ -6,6 +7,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     host: '127.0.0.1', port: 5173, strictPort: true,
+    fs:{allow:[fileURLToPath(new URL('.',import.meta.url)),fileURLToPath(new URL('../sdk/typescript/src',import.meta.url))]},
     proxy: { '/api': {
       target: apiTarget, changeOrigin: true,
       configure(proxy) {

@@ -1,3 +1,4 @@
+import {jsonSseFrames,SseFrameError} from './sse.js';
 /** TypeScript SDK for the independent DOMINION Rust engine, not a second agent loop. */
 export interface RecordItem {id:string;createdAt?:string;updatedAt?:string;[key:string]:unknown}
 export interface Agent extends RecordItem {name:string;systemPrompt?:string;providerId?:string;model?:string}
@@ -150,7 +151,7 @@ export interface WorktreePreview {
 export interface Approval extends RecordItem {status:string;sessionId?:string;tool?:string;args?:unknown}
 export interface EngineEvent {seq:number;type:string;kind?:string;record?:RecordItem;removed?:string;approval?:Approval;runRef?:RunRef|null;runState?:RunView|null;runEvent?:RunEvent|null;[key:string]:unknown}
 export interface ChatEvent {type:string;[key:string]:unknown}
-export interface ChatRequest {sessionId:string;agentId:string;input:string;providerId?:string;model?:string;toolsEnabled?:boolean;toolsExecutionEnabled?:boolean;autoLearning?:boolean;reasoningEffort?:string;reasoningLanguage?:string;thinking?:boolean}
+export interface ChatRequest {sessionId:string;agentId?:string;clientTurnId?:string;mode?:'chat'|'agent';attachmentIds?:string[];input:string;providerId?:string;model?:string;toolsEnabled?:boolean;toolsExecutionEnabled?:boolean;autoLearning?:boolean;reasoningEffort?:string;reasoningLanguage?:string;thinking?:boolean}
 export type CreateJob={kind:'prompt';input:{prompt:string;sessionId?:string;agentId?:string;providerId?:string;model?:string;toolsEnabled?:boolean;reasoningEffort?:string;thinking?:boolean;maxSteps?:number;maxAttempts?:number;maxModelCalls?:number;maxToolCalls?:number;tokenBudget?:number;parallelReads?:number;strategy?:"balanced"|"verify_first"|"low_cost";algorithmId?:AlgorithmId;ownerInstructions?:string;allowedTools?:string[];acceptanceChecks?:unknown[];requireEvidence?:boolean;allowFallback?:boolean;routingMode?:RoutingMode;minQuality?:number;maxQualityDrop?:number}}|{kind:'workflow';input:{workflowId:string;input?:string}};
 export interface Options {baseUrl?:string;adminToken?:string;fetch?:typeof globalThis.fetch}
 export interface WaitOptions {signal?:AbortSignal;intervalMs?:number;timeoutMs?:number}
@@ -176,29 +177,10 @@ function sleep(ms:number,signal?:AbortSignal):Promise<void>{
     signal?.addEventListener('abort',abort,{once:true});
   });
 }
-/** SSE parser handles packet fragmentation, comments, CRLF and Unicode boundaries. */
+/** Normalize shared frame errors to the public SDK error contract. */
 async function* frames(body:ReadableStream<Uint8Array>):AsyncGenerator<unknown>{
-  const reader=body.getReader(),decoder=new TextDecoder();
-  let buffer='';
-  try{
-    while(true){
-      const {done,value}=await reader.read();if(done)break;
-      buffer+=decoder.decode(value,{stream:true});
-      // Coalesced packets may contain multiple independent, bounded SSE frames.
-      let match:RegExpExecArray|null;
-      while((match=/(?:\r\n|\r|\n){2}/.exec(buffer))){
-        if(match.index>2*1024*1024)throw new DominionStreamError('SSE frame larger than 2 MiB');
-        const raw=buffer.slice(0,match.index).replace(/^\uFEFF/,'');
-        buffer=buffer.slice(match.index+match[0].length);
-        const data=raw.split(/\r\n|\r|\n/).filter(x=>x.startsWith('data:'))
-          .map(x=>x.slice(5).replace(/^ /,'')).join('\n');
-        if(!data)continue;
-        try{yield JSON.parse(data) as unknown;}
-        catch{throw new DominionStreamError('Invalid JSON in SSE frame');}
-      }
-      if(buffer.length>2*1024*1024)throw new DominionStreamError('SSE frame larger than 2 MiB');
-    }
-  }finally{await reader.cancel().catch(()=>undefined);reader.releaseLock();}
+  try{yield* jsonSseFrames(body);}
+  catch(error){if(error instanceof SseFrameError)throw new DominionStreamError(error.message);throw error;}
 }
 /** An SDK handle to one engine. Does not run external agents or shadow engine state. */
 export class Dominion{
@@ -206,7 +188,7 @@ export class Dominion{
   private readonly fetcher:typeof fetch;
   private readonly token?:string;
   constructor(options:Options={}){
-    this.baseUrl=(options.baseUrl??'http://127.0.0.1:4317').replace(/\/+$/,'');
+    this.baseUrl=(options.baseUrl??'http://127.0.0.1:4322').replace(/\/+$/,'');
     if(!/^https?:\/\//.test(this.baseUrl))throw new TypeError('baseUrl must use HTTP(S)');
     this.token=options.adminToken;
     this.fetcher=options.fetch??globalThis.fetch.bind(globalThis);
@@ -217,7 +199,7 @@ export class Dominion{
     if(body!==undefined)headers['Content-Type']='application/json';
     if(this.token)headers['X-Dominion-Token']=this.token;
     const result=await this.fetcher(this.baseUrl+path,{
-      method,headers,signal,cache:'no-store',
+      method,headers,signal,cache:'no-store',redirect:'error',
       body:body===undefined?undefined:JSON.stringify(body)
     });
     if(!result.ok){

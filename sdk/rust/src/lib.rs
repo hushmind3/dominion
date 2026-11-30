@@ -89,7 +89,7 @@ impl Event {
 }
 pub type EventStream<T> = Pin<Box<dyn Stream<Item = Result<T, Error>> + Send>>;
 
-/// A cloneable handle to DOMINION's actual Rust server (default port 4317).
+/// A cloneable handle to DOMINION's actual Rust server (default port 4322).
 /// Pass admin_token when DOMINION_ADMIN_TOKEN is configured on the server.
 #[derive(Clone)]
 pub struct Dominion {
@@ -106,9 +106,10 @@ impl Dominion {
         base.set_path("/");
         base.set_query(None);
         base.set_fragment(None);
-        Ok(Self { base, client: Client::new(), admin_token: None })
+        let client=Client::builder().redirect(reqwest::redirect::Policy::none()).build()?;
+        Ok(Self { base, client, admin_token: None })
     }
-    pub fn local() -> Self { Self::connect("http://127.0.0.1:4317").expect("valid local URL") }
+    pub fn local() -> Self { Self::connect("http://127.0.0.1:4322").expect("valid local URL") }
     pub fn with_admin_token(mut self, token: impl Into<String>) -> Self {
         self.admin_token = Some(token.into());
         self
@@ -355,48 +356,73 @@ impl Dominion {
     }
 }
 
-/// Byte-wise framing avoids corrupting multibyte UTF-8 split across HTTP chunks.
-fn take_sse_frame(buffer: &mut Vec<u8>) -> Option<Vec<u8>> {
-    let (pos, separator) = buffer.windows(4).position(|w| w == b"\r\n\r\n")
-        .map(|p| (p, 4))
-        .or_else(|| buffer.windows(2).position(|w| w == b"\n\n" || w == b"\r\r").map(|p| (p, 2)))?;
-    let frame = buffer[..pos].to_vec();
-    buffer.drain(..pos + separator);
-    Some(frame)
+/// Stream bytes through one state machine. CRLF is a single line break
+/// even when the LF arrives in the next packet. Every frame has its own cap.
+#[derive(Default)]
+struct SseDecoder {
+    line: Vec<u8>,
+    data: Vec<u8>,
+    data_lines: usize,
+    size: usize,
+    skip_lf: bool,
+    first_line: bool,
 }
-fn decode_sse_frame(frame: &[u8]) -> Result<Option<Value>, Error> {
-    let text = std::str::from_utf8(frame).map_err(|e| Error::Stream(e.to_string()))?;
-    let mut data = Vec::new();
-    for line in text.lines() {
-        if let Some(part) = line.strip_prefix("data:") {
-            data.push(part.strip_prefix(' ').unwrap_or(part));
+impl SseDecoder {
+    fn new()->Self {Self{first_line:true,..Self::default()}}
+    fn push(&mut self,byte:u8)->Result<Option<Value>,Error>{
+        if self.skip_lf {
+            self.skip_lf=false;
+            if byte==b'\n' {return Ok(None);}
         }
+        if byte==b'\r'||byte==b'\n' {
+            self.skip_lf=byte==b'\r';
+            let mut line=std::mem::take(&mut self.line);
+            if self.first_line {
+                self.first_line=false;
+                if line.starts_with(&[0xef,0xbb,0xbf]){line.drain(..3);}
+            }
+            if line.is_empty(){
+                self.size=0;
+                self.data_lines=0;
+                let data=std::mem::take(&mut self.data);
+                if data.is_empty(){return Ok(None);}
+                return Ok(Some(serde_json::from_slice(&data)?));
+            }
+            self.size+=1;
+            if self.size>2*1024*1024{return Err(Error::Stream("SSE frame exceeds 2 MiB".into()));}
+            if let Some(part)=line.strip_prefix(b"data:").or_else(||(line==b"data").then_some(&b""[..])){
+                if self.data_lines>0{self.data.push(b'\n');}
+                self.data.extend_from_slice(part.strip_prefix(b" ").unwrap_or(part));
+                self.data_lines+=1;
+            }
+        }else{
+            self.size+=1;
+            if self.size>2*1024*1024{return Err(Error::Stream("SSE frame exceeds 2 MiB".into()));}
+            self.line.push(byte);
+        }
+        Ok(None)
     }
-    if data.is_empty() { return Ok(None); }
-    Ok(Some(serde_json::from_str(&data.join("\n"))?))
 }
 fn parse_sse(response: Response) -> EventStream<Value> {
     let result = try_stream! {
         let mut incoming = response.bytes_stream();
-        let mut buffer = Vec::new();
+        let mut decoder=SseDecoder::new();
         while let Some(chunk) = incoming.next().await {
-            buffer.extend_from_slice(&chunk?);
-            if buffer.len() > 2 * 1024 * 1024 {
-                Err(Error::Stream("SSE frame exceeds 2 MiB".into()))?;
-            }
-            while let Some(frame) = take_sse_frame(&mut buffer) {
-                if let Some(value) = decode_sse_frame(&frame)? { yield value; }
+            for &byte in chunk?.iter(){
+                if let Some(value)=decoder.push(byte)?{yield value;}
             }
         }
     };
     Box::pin(result)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn urls_encode_ids_and_use_existing_engine_routes() {
         let sdk = Dominion::local();
+        assert_eq!(sdk.base.port(),Some(4322));
         assert_eq!(sdk.url(&["api", "jobs", "a/b", "cancel"]).unwrap().path(), "/api/jobs/a%2Fb/cancel");
         assert!(sdk.url(&["v1", "runs"]).is_err());
     }
@@ -419,13 +445,19 @@ mod tests {
 
     #[test]
     fn sse_handles_partial_frames_multiline_and_comments() {
-        let mut buffer = b": keepalive\r\n\r\ndata: {\"seq\":5,\"type\":\"record\"}\r\n".to_vec();
-        assert!(decode_sse_frame(&take_sse_frame(&mut buffer).unwrap()).unwrap().is_none());
-        assert!(take_sse_frame(&mut buffer).is_none());
-        buffer.extend_from_slice(b"\r\ndata: {\"seq\":6,\n");
-        let frame = take_sse_frame(&mut buffer).unwrap();
-        assert_eq!(decode_sse_frame(&frame).unwrap().unwrap()["seq"], 5);
-        assert!(take_sse_frame(&mut buffer).is_none());
+        let mut decoder=SseDecoder::new();
+        let payload=": keepalive\r\n\r\ndata: {\"seq\":5,\r\ndata: \"text\":\"한글\"}\r\n\r\ndata: {\"seq\":6}\n\ndata: {\"seq\":7}\r\r";
+        let values=payload.as_bytes().iter().filter_map(|&b|decoder.push(b).unwrap()).collect::<Vec<_>>();
+        assert_eq!(values,vec![json!({"seq":5,"text":"한글"}),json!({"seq":6}),json!({"seq":7})]);
+    }
+    #[test]
+    fn sse_frame_limit_is_per_event_not_per_packet() {
+        let mut decoder=SseDecoder::new();
+        for _ in 0..1024{
+            for &byte in b"data: {\"seq\":1}\n\n"{decoder.push(byte).unwrap();}
+        }
+        for _ in 0..2*1024*1024{decoder.push(b'x').unwrap();}
+        assert!(decoder.push(b'x').is_err());
     }
     #[test]
     fn canonical_cross_surface_run_view_roundtrips(){

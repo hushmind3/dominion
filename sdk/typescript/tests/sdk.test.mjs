@@ -9,8 +9,8 @@ test('Rust routes, agent job envelopes, approval decision and X-Dominion-Token',
   const sdk=new Dominion({adminToken:'secret',fetch:async(url,init)=>{requests.push({url,init});return reply({id:'j',kind:'prompt',status:'queued'});}});
   await sdk.jobs.create({kind:'prompt',input:{prompt:'inspect'}});
   await sdk.jobs.cancel('run/a');await sdk.approvals.resolve('approval',false);
-  assert.equal(requests[0].url,'http://127.0.0.1:4317/api/jobs');
-  assert.equal(requests[1].url,'http://127.0.0.1:4317/api/jobs/run%2Fa/cancel');
+  assert.equal(requests[0].url,'http://127.0.0.1:4322/api/jobs');
+  assert.equal(requests[1].url,'http://127.0.0.1:4322/api/jobs/run%2Fa/cancel');
   assert.equal(requests[2].init.headers['X-Dominion-Token'],'secret');
   assert.equal(requests[2].init.headers.Authorization,undefined);
   assert.deepEqual(JSON.parse(requests[2].init.body),{id:'approval',allow:false});
@@ -73,7 +73,7 @@ test('canonical RunView lookup and durable SSE surface identity agree',async()=>
   assert.equal(run.ref.surface,'room');
   assert.equal(run.phase,'waiting_approval');
   assert.equal(run.terminal,false);
-  assert.equal(calls[0].url,'http://127.0.0.1:4317/api/runs/room%2F1');
+  assert.equal(calls[0].url,'http://127.0.0.1:4322/api/runs/room%2F1');
   assert.equal(calls[0].init.method,'GET');
 });
 test('native SDK steering and session binding share real Rust API contracts',async()=>{
@@ -86,7 +86,7 @@ test('native SDK steering and session binding share real Rust API contracts',asy
     prompt:'Build the report',sessionId:'session-1',maxSteps:60,
     strategy:'verify_first',algorithmId:'focused-v1',requireEvidence:true,allowFallback:false
   }});
-  assert.equal(observed[0].url,'http://127.0.0.1:4317/api/jobs/job-1/directive');
+  assert.equal(observed[0].url,'http://127.0.0.1:4322/api/jobs/job-1/directive');
   assert.equal(observed[0].init.headers['X-Dominion-Token'],'owner');
   assert.equal(JSON.parse(observed[0].init.body).instruction,'Change summary');
   assert.deepEqual(JSON.parse(observed[1].init.body),{
@@ -187,7 +187,7 @@ test('Room events expose durable sequence and agent read cursor',async()=>{
   assert.equal(page.events[0].seq,14);
   assert.equal(page.bindings[0].readCursor,12);
   assert.equal(calls[0].url,
-    'http://127.0.0.1:4317/api/rooms/one%2Fx/events?after=13&limit=25');
+    'http://127.0.0.1:4322/api/rooms/one%2Fx/events?after=13&limit=25');
   assert.equal(calls[0].init.method,'GET');
   assert.throws(()=>sdk.rooms.events('one/x',-1),RangeError);
   assert.throws(()=>sdk.rooms.events('one/x',0,201),RangeError);
@@ -322,4 +322,19 @@ test('SSE accepts mixed CRLF + LF, LF + CRLF, and CR + CRLF separators',async()=
   const found=[];
   for await(const event of sdk.events()){found.push(event.type);}
   assert.deepEqual(found,['mixed-one','mixed-two','mixed-three']);
+});
+
+test('fragmented CRLF multiline data preserves Korean and only dispatches blank-line events',async()=>{
+ const encoded=new TextEncoder().encode(': keepalive\r\n\r\ndata: {"type":"text",\r\ndata: "text":"한글"}\r\n\r\ndata: {"type":"done"}\r\n\r\n');
+ const sdk=new Dominion({fetch:async()=>new Response(new ReadableStream({start(c){for(const byte of encoded)c.enqueue(Uint8Array.of(byte));c.close()}}),{headers:{'content-type':'text/event-stream'}})});
+ const events=[];for await(const event of sdk.chat({sessionId:'s',input:'hi'}))events.push(event);
+ assert.deepEqual(events,[{type:'text',text:'한글'},{type:'done'}]);
+});
+test('oversized complete SSE events are rejected rather than parsed',async()=>{
+ const sdk=new Dominion({fetch:async()=>sse('data: '+JSON.stringify({type:'text',text:'x'.repeat(2*1024*1024)})+'\n\n')});
+ await assert.rejects(async()=>{for await(const event of sdk.chat({sessionId:'s',input:'hi'})){}},DominionStreamError);
+});
+test('SDK credentials are not sent through automatic redirects',async()=>{
+ const sdk=new Dominion({adminToken:'owner',fetch:async(_url,init)=>{assert.equal(init.redirect,'error');return reply({ok:true})}});
+ await sdk.health();
 });

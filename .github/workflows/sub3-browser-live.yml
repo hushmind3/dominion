@@ -5,6 +5,11 @@ on:
     branches: [branch3]
     paths:
       - 'web/e2e/live-browser-integration.mjs'
+      - 'web/src/**'
+      - 'web/vite.config.ts'
+      - 'src/**'
+      - 'crates/**'
+      - 'sdk/**'
       - '.github/workflows/sub3-browser-live.yml'
   workflow_dispatch:
 
