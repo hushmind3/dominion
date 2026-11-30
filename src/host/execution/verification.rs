@@ -398,14 +398,26 @@ pub(crate) fn baseline_checks(state: &AppState, mut checks: Vec<Value>) -> Value
     }
     json!(checks)
 }
+/// An interrupted, denied or unresolved operation cannot satisfy acceptance,
+/// even when the provider returned a success-looking payload.
 pub(crate) fn successful_evidence(item: &Value) -> bool {
     let result = &item["result"];
+    if item.get("status").is_some_and(|status| !status.is_null() && status.as_str() != Some("completed"))
+        || item["outcomeUnknown"] == true
+        || result["outcomeUnknown"] == true
+        || item["toolReceipt"]["outcomeUnknown"] == true
+        || [ &item["effectState"], &item["toolReceipt"]["status"] ].iter().any(|state|
+            matches!(state.as_str(), Some("effect_unknown" | "needs_review" | "denied" | "failed" | "interrupted")))
+    {
+        return false;
+    }
     if result.is_null() || tool_name(item).is_empty() {
         return false;
     }
     if item.get("status").and_then(Value::as_str) == Some("failed")
         || result.get("isError").and_then(Value::as_bool) == Some(true)
         || result.get("success").and_then(Value::as_bool) == Some(false)
+        || result.get("ok").and_then(Value::as_bool) == Some(false)
         || result
             .get("error")
             .map(|value| !value.is_null())
@@ -513,6 +525,15 @@ pub(crate) fn command_matches(item: &Value, command: &str) -> bool {
     }
     actual.trim() == command.trim()
 }
+/// An inferred creation/edit needs a frozen baseline and a readable current
+/// fingerprint. An unchanged existing file is not evidence of a new action.
+fn artifact_changed(path: &Path, check: &Value) -> bool {
+    if !path.is_file() { return false; }
+    let Some(baseline) = check.get("baseline") else { return false; };
+    let actual = fingerprint(path);
+    !actual.is_null() && &actual != baseline
+}
+
 pub(crate) fn acceptance_gaps(
     state: &AppState,
     goal: &str,
@@ -544,17 +565,18 @@ pub(crate) fn acceptance_gaps(
             state.config.workspace.clone()
         };
         let passed = match kind {
-            "file_exists" => resolved.is_file(),
+            "file_exists" => resolved.is_file()
+                && (check["creationOnly"] != true || artifact_changed(&resolved, &check)),
             "file_absent" => std::fs::symlink_metadata(&resolved)
                 .map(|_| false)
                 .unwrap_or_else(|e| e.kind() == std::io::ErrorKind::NotFound),
-            "file_changed" => resolved.is_file() && fingerprint(&resolved) != check["baseline"],
+            "file_changed" => artifact_changed(&resolved, &check),
             "file_replace_exact" => check["expectedSha256"].as_str().is_some_and(|expected| {
                 read_bounded_file(&resolved)
                     .is_some_and(|bytes| format!("{:x}", Sha256::digest(bytes)) == expected)
             }),
             "file_equals" => check["content"].as_str().is_some_and(|expected| {
-                (check["inferred"] != true || fingerprint(&resolved) != check["baseline"])
+                (check["inferred"] != true || artifact_changed(&resolved, &check))
                     && read_bounded_file(&resolved).is_some_and(|bytes| bytes == expected.as_bytes())
             }),
             "file_contains" => {
@@ -608,6 +630,45 @@ pub(crate) fn acceptance_gaps(
 #[cfg(test)]
 mod inference_tests {
     use super::*;
+
+    #[test]
+    fn uncertain_or_failed_receipts_cannot_prove_execution() {
+        let good = json!({"tool":"workspace_write","status":"completed","result":{"ok":true}});
+        assert!(successful_evidence(&good));
+        for (key, value) in [
+            ("status", json!("running")), ("status", json!("interrupted")),
+            ("status", json!("cancelled")), ("outcomeUnknown", json!(true)),
+            ("effectState", json!("effect_unknown")),
+            ("toolReceipt", json!({"status":"needs_review"})),
+            ("result", json!({"outcomeUnknown":true})),
+            ("result", json!({"ok":false})),
+        ] {
+            let mut receipt = good.clone();
+            receipt[key] = value;
+            assert!(!successful_evidence(&receipt), "{receipt:?}");
+        }
+        assert!(successful_evidence(&json!({"tool":"shell_exec","result":{"exitCode":0}})));
+        assert!(!successful_evidence(&json!({"tool":"shell_exec","result":{"exitCode":1}})));
+    }
+
+    #[test]
+    fn inferred_creation_requires_a_real_change_from_the_frozen_baseline() {
+        let root = std::env::temp_dir().join(format!("dominion-creation-proof-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let target = root.join("existing.txt");
+        std::fs::write(&target, b"original").unwrap();
+        let baseline = json!({"baseline":fingerprint(&target)});
+        assert!(!artifact_changed(&target, &baseline));
+        assert!(!artifact_changed(&target, &json!({})));
+        std::fs::write(&target, b"modified").unwrap();
+        assert!(artifact_changed(&target, &baseline));
+        let fresh = root.join("fresh.txt");
+        let missing = json!({"baseline":fingerprint(&fresh)});
+        assert!(!artifact_changed(&fresh, &missing));
+        std::fs::write(&fresh, b"new").unwrap();
+        assert!(artifact_changed(&fresh, &missing));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn desktop_filename_with_spaces_is_never_replaced_by_its_last_word() {
