@@ -85,6 +85,8 @@ async fn embed(texts: &[String]) -> Option<Vec<Vec<f64>>> {
         // A compromised local embedding/rerank service cannot redirect private
         // queries, owner memories or tool catalogs to a remote web origin.
         .redirect(reqwest::redirect::Policy::none())
+        // No HTTP_PROXY/HTTPS_PROXY routing for owner-private local prompts.
+        .no_proxy()
         .build().ok()?;
     let bounded=missing.iter().map(|text|{
         let chars=text.chars().collect::<Vec<_>>();
@@ -119,6 +121,8 @@ async fn adaptive_rerank(query: &str, documents: &[String], scores: &[f64]) -> O
         // A compromised local embedding/rerank service cannot redirect private
         // queries, owner memories or tool catalogs to a remote web origin.
         .redirect(reqwest::redirect::Policy::none())
+        // No HTTP_PROXY/HTTPS_PROXY routing for owner-private local prompts.
+        .no_proxy()
         .build().ok()?;
     let response = client.post(endpoint).json(&body).send().await.ok()?;
     if !response.status().is_success() { return None; }
