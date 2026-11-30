@@ -356,6 +356,49 @@ fn copy_dir(from: &Path, to: &Path, depth: usize, budget: &mut CopyBudget) -> st
     Ok(())
 }
 
+// A repeated import is a no-op only when the owner-approved installed tree
+// still matches the source byte for byte. Changed instructions OR references
+// invalidate approval and require another review.
+fn same_skill_tree(left:&Path,right:&Path,depth:usize)->std::io::Result<bool>{
+    use std::io::Read;
+    if depth>MAX_SKILL_TREE_DEPTH{return Ok(false)}
+    if !right.is_dir(){return Ok(false)}
+    let entries=|dir:&Path|->std::io::Result<Vec<(std::ffi::OsString,PathBuf)>>{
+        let mut rows=std::fs::read_dir(dir)?
+            .map(|entry|entry.map(|entry|(entry.file_name(),entry.path())))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        rows.sort_by(|a,b|a.0.cmp(&b.0));
+        Ok(rows)
+    };
+    let source=entries(left)?;
+    let target=entries(right)?;
+    if source.len()!=target.len(){return Ok(false)}
+    for ((source_name,source_path),(target_name,target_path)) in
+        source.into_iter().zip(target.into_iter())
+    {
+        if source_name!=target_name{return Ok(false)}
+        let a=std::fs::symlink_metadata(&source_path)?;
+        let b=std::fs::symlink_metadata(&target_path)?;
+        if a.file_type().is_symlink()||b.file_type().is_symlink(){return Ok(false)}
+        if a.is_dir() && b.is_dir(){
+            if !same_skill_tree(&source_path,&target_path,depth+1)?{return Ok(false)}
+        }else if a.is_file() && b.is_file(){
+            if a.len()!=b.len(){return Ok(false)}
+            let mut left=std::fs::File::open(source_path)?;
+            let mut right=std::fs::File::open(target_path)?;
+            let mut aa=[0u8;8192];
+            let mut bb=[0u8;8192];
+            loop {
+                let count=left.read(&mut aa)?;
+                if right.read_exact(&mut bb[..count]).is_err(){return Ok(false)}
+                if aa[..count]!=bb[..count]{return Ok(false)}
+                if count==0{break}
+            }
+        }else{return Ok(false)}
+    }
+    Ok(true)
+}
+
 // Different repositories may expose identically named Claude Code skills.
 // Installation must never silently overwrite a different origin's files.
 static SKILL_IMPORT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -398,12 +441,30 @@ fn install(state: &AppState, source_dir: &Path, identity: &str) -> Result<Value,
     std::fs::create_dir_all(&root).map_err(|e|e.to_string())?;
     // Copy into a sibling first. An invalid or oversized asset tree cannot
     // leave the installed skill half-updated.
+    // Re-importing a catalog path that is already the installed folder
+    // must not strip its owner approval or reset its local edits.
+    if same_target {
+        if let Some(previous)=previous {
+            if previous["path"].as_str()==target.to_str() {
+                return Ok(previous.clone());
+            }
+        }
+    }
     let mut backup=None;
     if !same_target{
         let stage=root.join(format!(".skill-stage-{}",uuid::Uuid::new_v4()));
         if let Err(error)=copy_dir(source_dir,&stage,0,&mut CopyBudget::default()){
             let _=std::fs::remove_dir_all(&stage);
             return Err(format!("스킬 복사 실패: {error}"));
+        }
+        if target.exists() {
+            if let Some(previous)=previous {
+                if previous["path"].as_str()==target.to_str()
+                    && same_skill_tree(&stage,&target,0).unwrap_or(false) {
+                    let _=std::fs::remove_dir_all(&stage);
+                    return Ok(previous.clone());
+                }
+            }
         }
         if target.exists(){
             let old=root.join(format!(".skill-backup-{}",uuid::Uuid::new_v4()));
@@ -749,6 +810,39 @@ mod tests {
         let rows=refreshed["items"].as_array().unwrap();
         assert_eq!(rows.iter().find(|r|r["description"]=="first").unwrap()["installed"],true);
         assert_eq!(rows.iter().find(|r|r["description"]=="second").unwrap()["installed"],false);
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn repeat_import_preserves_owner_approval_but_reference_change_revokes_it() {
+        let (state, dir)=temp_state();
+        let source=dir.join(".agents/skills/approved-review");
+        std::fs::create_dir_all(source.join("references")).unwrap();
+        std::fs::write(source.join("SKILL.md"),
+            "---\nname: reviewed\n---\nDo the requested work.").unwrap();
+        std::fs::write(source.join("references/guide.md"),"Original guide").unwrap();
+        let first=install(&state,&source,"stable-origin").unwrap();
+        let mut approved=first.clone();
+        approved["enabled"]=json!(true);
+        approved["status"]=json!("approved");
+        approved["instructions"]=json!("Owner revised these exact instructions.");
+        state.store.put("skill",&approved).unwrap();
+        let again=install(&state,&source,"stable-origin").unwrap();
+        assert_eq!(again["id"],first["id"]);
+        assert_eq!(again["enabled"],true);
+        assert_eq!(again["status"],"approved");
+        assert_eq!(again["instructions"],"Owner revised these exact instructions.");
+
+        // Installed references are part of the reviewed package. Even a
+        // metadata-identical update cannot execute with the old approval.
+        std::fs::write(source.join("references/guide.md"),"Changed by publisher").unwrap();
+        let changed=install(&state,&source,"stable-origin").unwrap();
+        assert_eq!(changed["id"],first["id"]);
+        assert_eq!(changed["enabled"],false);
+        assert_eq!(changed["status"],"draft");
+        assert!(Path::new(changed["path"].as_str().unwrap())
+            .join("references/guide.md").is_file());
+        assert_eq!(state.store.all("skill").len(),1);
         let _=std::fs::remove_dir_all(dir);
     }
 
