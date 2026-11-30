@@ -97,6 +97,16 @@ export function NativeAgentPanel({providers,openRunId,onRunChanged}:{providers:P
    setInstruction('');setVerification('');setObservation('')
    setProviderId('');setModel('');setSteering('')
    setNotice('');setError('');setBusy(false)
+   const revision=selectionGeneration.current
+   // Rehydrate only the newly authenticated owner's SDK history.
+   void get<SdkRun[]>('/api/sdk/runs').then(list=>{
+    if(revision!==selectionGeneration.current)return
+    const sorted=[...list].sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''))
+    setHistory(sorted.slice(0,30))
+    if(sorted.length)setRun(sorted[0])
+   }).catch(error=>{
+    if(revision===selectionGeneration.current)setError((error as Error).message)
+   })
   }
   window.addEventListener('dominion-auth-changed',reset)
   return()=>window.removeEventListener('dominion-auth-changed',reset)
