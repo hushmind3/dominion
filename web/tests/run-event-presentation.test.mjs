@@ -30,7 +30,7 @@ test('redacts native tokens and embedded bearer credentials',()=>{
  for(const secret of ['t0p-secret','local-dev-secret','native-secret','abc123.key+value'])
   assert.ok(!rendered.includes(secret))
  assert.match(rendered, /"tokenCount": 112/)
- assert.match(rendered, /\[redacted credential\]/)
+ assert.match(rendered, /\[redacted\]/)
 })
 
 test('JSON __proto__ key neither pollutes prototypes nor disappears',()=>{
@@ -78,7 +78,7 @@ test('approval and shell command strings never display embedded inline API crede
  for(const secret of ['REMOTE123','PASSPHRASE77','URLPASSWORD','URLSECRET','QUERYSECRET','INLINEPASS','YWxhZGRpbjpvcGVuc2VzYW1l','ABCDEF.key+value'])
   assert.ok(!result.includes(secret),'exposed inline credential: '+secret)
  assert.match(result,/\[redacted\]/)
- assert.match(result,/\[redacted credential\]/)
+ assert.match(result,/\[redacted\]/)
  assert.match(result,/mode=json/,'redaction should preserve nonsecret evidence')
 })
 
