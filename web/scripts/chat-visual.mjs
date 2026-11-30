@@ -37,5 +37,10 @@ await withBrowser('chat-visual',async({page,db,url})=>{
  assert.equal(db.jobs[0].input.prompt,'실제 코드를 검사해 줘')
  await command('/workflows')
  await page.waitForURL(/#\/tasks/)
+ // Capture the actual settled Chat UI, not the lazy Tasks route's
+ // transient loading spinner after the slash-command navigation assertion.
+ await page.goto(url+'/#/chat')
+ await page.locator('.conversation-composer').waitFor({state:'visible'})
+ await page.getByRole('button',{name:/기본 도구 사용|Use built-in tools/}).waitFor()
 
 },[{width:1440,height:900},{width:390,height:844}])
