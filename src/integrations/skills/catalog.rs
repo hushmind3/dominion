@@ -306,6 +306,13 @@ fn copy_dir(from: &Path, to: &Path, depth: usize, budget: &mut CopyBudget) -> st
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
+        let name=entry.file_name();
+        let name=name.to_string_lossy();
+        // An Agent Skill is its declared instructions and local resources,
+        // not the enclosing Git checkout, dependency cache or private dotfiles.
+        if name.starts_with('.') || matches!(name.as_ref(),"node_modules"|"target"){
+            continue;
+        }
         budget.entries = budget.entries.saturating_add(1);
         if budget.entries > MAX_SKILL_TREE_ENTRIES {
             return Err(std::io::Error::new(
@@ -639,6 +646,28 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         (AppState::new(config, store, vault), dir)
+    }
+
+    #[test]
+    fn skill_install_skips_git_history_dependency_caches_and_dotfiles() {
+        let (state, dir)=temp_state();
+        let source=dir.join(".agents/skills/portable");
+        std::fs::create_dir_all(source.join(".git")).unwrap();
+        std::fs::create_dir_all(source.join("node_modules")).unwrap();
+        std::fs::create_dir_all(source.join("references")).unwrap();
+        std::fs::write(source.join("SKILL.md"),"---\nname: portable\ndescription: Safe bundle\n---\nRead references.").unwrap();
+        std::fs::write(source.join(".git/config"),"credential-bearing source URL").unwrap();
+        std::fs::write(source.join(".env"),"secret").unwrap();
+        std::fs::write(source.join("node_modules/large.bin"),"irrelevant").unwrap();
+        std::fs::write(source.join("references/guide.md"),"Approved resource").unwrap();
+        let saved=install(&state,&source,"portable-example").unwrap();
+        let dest=PathBuf::from(saved["path"].as_str().unwrap());
+        assert!(dest.join("SKILL.md").exists());
+        assert_eq!(std::fs::read_to_string(dest.join("references/guide.md")).unwrap(),"Approved resource");
+        assert!(!dest.join(".git").exists());
+        assert!(!dest.join(".env").exists());
+        assert!(!dest.join("node_modules").exists());
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]
