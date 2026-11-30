@@ -595,3 +595,13 @@ test('chat SSE uses bounded framing, aborts revoked credentials and does not han
  assert.match(api,/if\(reader\)void reader\.cancel\(\)\.catch/)
  assert.doesNotMatch(api,/await reader\.cancel\(\)/)
 })
+
+test('dashboard exposes live pending owner approvals as an actionable operation',()=>{
+ const app=source('src/App.tsx')
+ const home=source('src/pages/Home.tsx')
+ assert.match(app,/HomePage navigate=\{navigate\} pendingApprovals=\{pending\}/)
+ assert.match(home,/pendingApprovals>0/)
+ assert.match(home,/dashboard\.pendingApprovals/)
+ assert.match(home,/dashboard\.reviewApprovals/)
+ assert.match(home,/navigate\('activity'\)/)
+})

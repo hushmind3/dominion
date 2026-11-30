@@ -233,7 +233,7 @@ export default function App(){
     <SettingsHeader page={page} online={online} build={engineBuild} onClose={closeSettings}/>
     <div className="workspace-settings-content min-h-0 flex-1 overflow-y-auto" data-page={page}>
      <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">화면 불러오는 중…</div>}>
-      {page==='home'&&<HomePage navigate={navigate}/>}
+      {page==='home'&&<HomePage navigate={navigate} pendingApprovals={pending}/>} 
       {page==='capabilities'&&<CapabilitiesPage navigate={navigate}/>}
       {page==='memory'&&<MemoryPage/>}
       {page==='models'&&<ModelHub/>}

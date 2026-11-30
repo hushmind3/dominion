@@ -32,6 +32,8 @@ const en: Record<LocaleKey, string> = {
   'dashboard.recentChats': 'Resume recent chats',
   'dashboard.recentChats.desc': 'Pick up where you left off in a saved conversation.',
   'dashboard.openChat': 'Open chat',
+  'dashboard.pendingApprovals': '{count} action(s) need your approval',
+  'dashboard.reviewApprovals': 'Review in Activity',
   'dashboard.runNow': 'Run now',
   'dashboard.runNow.desc': 'Only the menus you need for the task.',
   'dashboard.metric.chat': 'Conversations',

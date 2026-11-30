@@ -31,6 +31,8 @@ const ko = {
   'dashboard.recentChats': '최근 대화 이어하기',
   'dashboard.recentChats.desc': '저장된 대화 기록에서 다시 시작합니다.',
   'dashboard.openChat': '채팅 열기',
+  'dashboard.pendingApprovals': '사용자 승인 대기 {count}건',
+  'dashboard.reviewApprovals': '활동에서 확인',
   'dashboard.runNow': '바로 실행',
   'dashboard.runNow.desc': '작업에 필요한 메뉴만 모았습니다.',
   'dashboard.metric.chat': '대화',
