@@ -1,0 +1,41 @@
+name: Sub3 live browser to Rust acceptance
+
+on:
+  push:
+    branches: [branch3]
+    paths:
+      - 'web/e2e/live-browser-integration.mjs'
+      - '.github/workflows/sub3-browser-live.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sub3-browser-live
+  cancel-in-progress: true
+
+jobs:
+  browser-live:
+    name: Chromium to real Rust, local model and durable receipt
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build actual local owner service
+        run: cargo build --locked --bin dominion
+      - name: Build the production React UI and install Chromium
+        run: |
+          npm ci --prefix web --no-audit --no-fund
+          npm run build --prefix web
+          cd web
+          npx playwright install --with-deps chromium
+      - name: Exercise browser -> Rust -> model -> SQLite
+        run: node web/e2e/live-browser-integration.mjs
