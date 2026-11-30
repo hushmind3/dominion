@@ -19,9 +19,11 @@ npm run build --prefix web
 cargo run -- --open
 ```
 
-Rust 서버가 기본적으로 **http://127.0.0.1:4317**에 React 화면을 제공합니다. 위 방식은 개발용 통합 실행이며 설치 프로그램을 만든 것은 아닙니다. 화면에서 모델·제공자를 연결하고 실행할 도구의 사용 권한을 설정해야 실제 에이전트 작업이 진행됩니다.
+Rust 서버가 기본적으로 **http://127.0.0.1:4322**에 React 화면을 제공합니다. 위 방식은 개발용 통합 실행이며 설치 프로그램을 만든 것은 아닙니다. 화면에서 모델·제공자를 연결하고 실행할 도구의 사용 권한을 설정해야 실제 에이전트 작업이 진행됩니다.
 
-환경 설정: `DOMINION_PORT`(기본 4317), `DOMINION_DATA`(기본 `runtime`), `DOMINION_WEB`(기본 `web/dist`), `DOMINION_WORKSPACE`(기본 현재 디렉터리). DB는 기본적으로 `runtime/dominion.sqlite`에 생성됩니다. 기존 사용자는 마이그레이션·실험 전에 **runtime 데이터 폴더를 백업**해 두십시오.
+브랜치3은 다른 개발 브랜치와 충돌하지 않도록 기본 포트 **4322**를 사용합니다. 데스크톱 앱은 별도 Rust 엔진을 실행하며, 이미 실행 중인 브랜치3 서버를 명시적으로 재사용하려면 `DOMINION_DESKTOP_REUSE_ORIGIN=http://127.0.0.1:4322`를 지정합니다.
+
+환경 설정: `DOMINION_PORT`(기본 4322), `DOMINION_DATA`(기본 `runtime`), `DOMINION_WEB`(기본 `web/dist`), `DOMINION_WORKSPACE`(기본 현재 디렉터리). DB는 기본적으로 `runtime/dominion.sqlite`에 생성됩니다. 기존 사용자는 마이그레이션·실험 전에 **runtime 데이터 폴더를 백업**해 두십시오.
 
 화면만 개발할 때는 Rust 서버를 실행한 상태에서 `npm run dev --prefix web`을 사용할 수 있습니다. 데스크톱 패키지 빌드 코드는 `src-tauri/`와 `scripts/build-desktop.mjs`에 있습니다.
 
@@ -91,7 +93,7 @@ React 자율 작업 패널 / TypeScript SDK / Rust HTTP 클라이언트
 // sdk/typescript/src/index.ts 의 Dominion 클래스 사용
 import { Dominion } from './sdk/typescript/src/index'
 
-const api = new Dominion({ baseUrl: 'http://127.0.0.1:4317' })
+const api = new Dominion({ baseUrl: 'http://127.0.0.1:4322' })
 const run = await api.nativeRuns.start({
   instruction: '현재 작업 공간의 테스트 실패를 조사하세요',
   verifyCommand: 'cargo test',
