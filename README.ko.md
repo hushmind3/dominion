@@ -2,7 +2,7 @@
 
 <p align="center"><img src="src-tauri/icons/icon.png" alt="DOMINION" width="90" /></p>
 <p align="center"><strong>내 모델, 내 작업 공간, 독립 Rust 에이전트 실행기.</strong></p>
-<p align="center"><strong>한국어</strong> · <a href="README.md">English</a> · <a href="LICENSE">MIT</a> · <a href="https://github.com/hushmind3/dominion/releases">설치 파일</a></p>
+<p align="center"><strong>한국어</strong> · <a href="README.md">English</a> · <a href="LICENSE">MIT</a> · <a href="PRIVACY.md">개인정보처리방침</a> · <a href="https://github.com/hushmind3/dominion/releases">설치 파일</a></p>
 
 DOMINION은 **Rust 실행 엔진 + React/Vite 인터페이스 + Tauri 2 데스크톱**
 구조의 로컬 우선 오픈소스 AI 에이전트 워크스페이스입니다.
@@ -192,3 +192,6 @@ GitHub CI에서 회귀 검사합니다.
 [하네스](docs/HARNESS.md), [TypeScript SDK](packages/sdk-typescript/README.md).
 
 **메인 브랜치**가 정식 개발 기준입니다. 라이선스는 MIT입니다.
+
+개인정보 처리에 관한 내용은 [개인정보처리방침](PRIVACY.md)에 정리되어 있으며,
+한국어 정본은 [dominionai.kr/privacy.html](https://dominionai.kr/privacy.html)입니다.
