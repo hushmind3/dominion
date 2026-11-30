@@ -696,6 +696,11 @@ pub(in crate::engine::chat) fn finalize_execution(
         }
     }
 
+    // Do not teach agents, update attempt outcomes, or credit strategies
+    // from a finalization that lost to cancellation, failed to commit, or
+    // was previously applied. The DB transaction is the only success gate.
+    if !applied { return; }
+
     // Link the attempt outcome to the root task. A room with many speakers,
     // or a goal with many iterations, still has one root outcome.
     if let Some(task_id) = record["taskId"].as_str() {
