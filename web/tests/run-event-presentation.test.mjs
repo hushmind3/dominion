@@ -22,3 +22,20 @@ test('event inspector bounds large arrays and deeply nested content',()=>{
  assert.ok(rendered.length<=24_020)
  assert.ok(rendered.includes('[truncated]'))
 })
+
+test('redacts native tokens and embedded bearer credentials',()=>{
+ const input=JSON.parse('{"token":"t0p-secret","authToken":"local-dev-secret","X-Dominion-Token":"native-secret","headersRaw":"Authorization: Bearer abc123.key+value","tokenCount":112}')
+ const rendered=formatRunEventDetail(input)
+ for(const secret of ['t0p-secret','local-dev-secret','native-secret','abc123.key+value'])
+  assert.ok(!rendered.includes(secret))
+ assert.match(rendered, /"tokenCount": 112/)
+ assert.match(rendered, /Bearer \[redacted\]/)
+})
+
+test('JSON __proto__ key neither pollutes prototypes nor disappears',()=>{
+ const event=JSON.parse('{"__proto__":{"isAdmin":true},"seq":9,"record":{"token":"secret"}}')
+ const safe=safeRunEventValue(event)
+ assert.equal({}.isAdmin,undefined)
+ assert.equal(Object.getPrototypeOf(safe),null)
+ assert.match(JSON.stringify(safe), /__proto__/)
+})

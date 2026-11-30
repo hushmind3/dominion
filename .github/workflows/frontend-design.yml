@@ -37,6 +37,8 @@ jobs:
           node --test web/tests/frontend-standards.test.mjs
           node --test web/tests/runtime-ux-contract.test.mjs
           node --experimental-strip-types --test web/tests/connections-ui.test.mjs
+      - name: Fast voice, SSE and event-inspector regressions
+        run: npm run test:frontend-fast --prefix web
       - name: TypeScript typecheck
         run: npm run typecheck --prefix web
       - name: Tailwind CSS 4 production compilation
