@@ -8,12 +8,13 @@ import {useRemote} from '../hooks/useRemote'
 import {NativeAgentPanel} from '../components/NativeAgentPanel'
 import {SdkRunCard,type SdkRunSummary} from '../components/SdkRunCard'
 import {sdkRunCategory} from '../utils/sdkRunStatus'
+import {newestFirst} from '../utils/taskHistory'
 import type {Provider} from '../api'
 import {useLocale} from '../i18n'
 
 const active=new Set(['queued','running','planning','waiting','pending'])
-const needsAttention=new Set(['needs_review','failed','interrupted','uncertain','waiting_for_approval','budget_exceeded','answered_unverified'])
-function category(job:WorkflowJob){return active.has(job.status||'')?'active':needsAttention.has(job.status||'')?'attention':job.status==='completed'||job.status==='answered_verified'?'complete':job.status==='cancelled'?'stopped':'other'}
+const needsAttention=new Set(['needs_review','failed','interrupted','uncertain','waiting_for_approval','budget_exceeded','answered_unverified','exhausted','awaiting_approval'])
+function category(job:WorkflowJob){return active.has(job.status||'')?'active':needsAttention.has(job.status||'')?'attention':job.status==='completed'||job.status==='answered_verified'?'complete':(job.status==='cancelled'||job.status==='denied')?'stopped':'other'}
 
 export function TasksPage(){
  const english=useLocale()==='en',tr=(ko:string,en:string)=>english?en:ko
@@ -25,7 +26,7 @@ export function TasksPage(){
  const [filter,setFilter]=useState('all'),[query,setQuery]=useState(''),[limit,setLimit]=useState(60)
  const filters=[['all',tr('전체','All')],['active',tr('진행 중','In progress')],['attention',tr('확인 필요','Needs attention')],['complete',tr('완료','Completed')],['stopped',tr('중단','Stopped')]]
  const needle=query.trim().toLocaleLowerCase()
- const matching=jobs.value.filter(job=>(filter==='all'||category(job)===filter)&&String(job.input?.goal||job.input?.prompt||'').toLocaleLowerCase().includes(needle))
+ const matching=newestFirst(jobs.value.filter(job=>(filter==='all'||category(job)===filter)&&String(job.input?.goal||job.input?.prompt||'').toLocaleLowerCase().includes(needle)))
  const sdkMatching=[...sdkRuns.value].filter(run=>(filter==='all'||sdkRunCategory(run.status)===filter)&&String(run.instruction||'').toLocaleLowerCase().includes(needle))
   .sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')))
  // SDK records already stream through the application's scoped SSE bridge.
