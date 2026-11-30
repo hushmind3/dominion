@@ -540,7 +540,13 @@ pub(crate) fn acceptance_gaps(
             state.config.workspace.clone()
         };
         let passed = match kind {
-            "file_exists" => resolved.is_file(),
+            // Creation-only objectives need an observed transition from the
+            // frozen baseline. An unchanged old artifact plus a successful
+            // unrelated tool (or even a no-op write) is not newly created.
+            "file_exists" => resolved.is_file()
+                && (check["creationOnly"] != true
+                    || check["baseline"].is_null()
+                    || fingerprint(&resolved) != check["baseline"]),
             "file_absent" => std::fs::symlink_metadata(&resolved)
                 .map(|_| false)
                 .unwrap_or_else(|e| e.kind() == std::io::ErrorKind::NotFound),
@@ -644,5 +650,65 @@ mod inference_tests {
     fn multiple_outputs_are_still_inferred_without_a_read_verb() {
         let checks = infer_criteria("a.txt와 b.txt를 만들어줘");
         assert_eq!(checks.len(), 2, "{checks:?}");
+    }
+}
+
+#[cfg(test)]
+mod created_artifact_proof_tests {
+    use super::*;
+
+    fn fixture()->(AppState,std::path::PathBuf){
+        let root=std::env::temp_dir().join(format!(
+            "dominion-creation-evidence-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let cfg=crate::config::Config{
+            port:0,data_dir:root.clone(),web_dir:root.join("web"),workspace:root.clone()
+        };
+        let state=AppState::new(cfg.clone(),crate::db::Store::open(&cfg.db_path()).unwrap(),
+            crate::vault::Vault::open(&cfg.key_path()));
+        (state,root)
+    }
+
+    #[test]
+    fn previous_unchanged_file_cannot_pass_an_unrelated_successful_tool(){
+        let (state,root)=fixture();
+        let path=root.join("report.txt");
+        std::fs::write(&path,"old").unwrap();
+        let instruction="Create report.txt";
+        let checks=prepare_acceptance_checks(&state,instruction);
+        assert_eq!(checks[0]["type"],"file_exists");
+        assert_eq!(checks[0]["creationOnly"],true);
+        assert!(!checks[0]["baseline"].is_null());
+        let unrelated=vec![json!({
+            "tool":"shell_exec","arguments":{"command":"pwd"},"result":{"exitCode":0}
+        })];
+        assert!(!check_acceptance(&state,instruction,&checks,&unrelated).is_empty());
+        let noop=vec![json!({
+            "tool":"workspace_write","arguments":{"path":"report.txt","content":"old"},
+            "result":{"success":true}
+        })];
+        assert!(!check_acceptance(&state,instruction,&checks,&noop).is_empty(),
+            "a write receipt cannot validate an unchanged artifact");
+        std::fs::write(&path,"created in this attempt").unwrap();
+        assert!(check_acceptance(&state,instruction,&checks,&noop).is_empty(),
+            "a changed artifact plus a successful write is evidence of work");
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn genuinely_new_file_passes_the_original_frozen_creation_predicate(){
+        let (state,root)=fixture();
+        let instruction="Create newly_created.txt";
+        let checks=prepare_acceptance_checks(&state,instruction);
+        assert!(checks[0]["baseline"].is_null());
+        let evidence=vec![json!({"tool":"workspace_write",
+            "arguments":{"path":"newly_created.txt","content":"hello"},
+            "result":{"success":true}})];
+        assert!(!check_acceptance(&state,instruction,&checks,&evidence).is_empty());
+        std::fs::write(root.join("newly_created.txt"),"hello").unwrap();
+        assert!(check_acceptance(&state,instruction,&checks,&evidence).is_empty());
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
     }
 }
