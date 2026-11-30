@@ -90,9 +90,35 @@ fn valid_piper_model(path: &Path) -> bool {
             || value["phoneme_id_map"].as_object().is_some())
 }
 
-fn piper_voice(state: &AppState) -> Option<PathBuf> {
+/// Piper models carry a language code in the sidecar. Using an arbitrary
+/// installed voice for another language produces garbled speech, especially
+/// when an English voice is mistakenly used for Korean text.
+fn piper_voice_language(path: &Path) -> Option<&'static str> {
+    let mut sidecar=path.as_os_str().to_os_string();
+    sidecar.push(".json");
+    let info=std::fs::read(Path::new(&sidecar)).ok()
+        .and_then(|bytes|serde_json::from_slice::<Value>(&bytes).ok());
+    let declared=info.as_ref().and_then(|value|
+        value["language"]["code"].as_str()
+            .or_else(||value["espeak"]["voice"].as_str())
+    );
+    let fallback=path.file_stem().and_then(|name|name.to_str());
+    let code=declared.or(fallback)?.to_ascii_lowercase();
+    if code=="ko" || code.starts_with("ko_") || code.starts_with("ko-") {
+        Some("ko")
+    } else if code=="en" || code.starts_with("en_") || code.starts_with("en-") {
+        Some("en")
+    } else {
+        None
+    }
+}
+
+fn piper_voice(state: &AppState, language: Option<&str>) -> Option<PathBuf> {
     let root = models::models_dir(state);
-    find_file(&root, 0, &valid_piper_model)
+    find_file(&root, 0, &|path| {
+        valid_piper_model(path) &&
+            language.is_none_or(|lang|piper_voice_language(path)==Some(lang))
+    })
 }
 
 fn engine_status() -> Value {
@@ -109,7 +135,10 @@ pub async fn status(State(state): State<AppState>) -> Json<Value> {
     let whisper_en = whisper_model(&state, "en");
     let languages: Vec<&str> = [("ko", whisper_ko.is_some()), ("en", whisper_en.is_some())]
         .into_iter().filter_map(|(lang, found)| found.then_some(lang)).collect();
-    let piper = piper_voice(&state);
+    let piper = piper_voice(&state,None);
+    let piper_languages:Vec<&str>=["ko","en"].into_iter().filter(|language|
+        piper_voice(&state,Some(language)).is_some()
+    ).collect();
     Json(json!({
         "whisper": {
             "available": engines["whisperBin"].is_string() && !languages.is_empty(),
@@ -121,6 +150,7 @@ pub async fn status(State(state): State<AppState>) -> Json<Value> {
             "available": engines["piperBin"].is_string() && piper.is_some(),
             "engine": engines["piperBin"],
             "model": piper.map(|path| path.to_string_lossy().to_string()),
+            "languages": piper_languages,
         },
     }))
 }
@@ -212,8 +242,14 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
     let Some(engine) = models::voice_bin(&["piper"]) else {
         return (StatusCode::CONFLICT, Json(json!({"error": "piper 실행기가 설치되어 있지 않습니다."}))).into_response();
     };
-    let Some(model) = piper_voice(&state) else {
-        return (StatusCode::CONFLICT, Json(json!({"error": "piper 음성 모델이 설치되어 있지 않습니다."}))).into_response();
+    let language=match body.get("language").and_then(Value::as_str) {
+        Some("ko")=>Some("ko"),
+        Some("en")=>Some("en"),
+        None=>None,
+        _=>return (StatusCode::BAD_REQUEST,Json(json!({"error":"지원하지 않는 음성 언어입니다."}))).into_response(),
+    };
+    let Some(model) = piper_voice(&state,language) else {
+        return (StatusCode::CONFLICT, Json(json!({"error": "해당 언어의 Piper 음성 모델이 설치되어 있지 않습니다."}))).into_response();
     };
     let work = std::env::temp_dir().join(format!("dominion-tts-{}", uuid::Uuid::new_v4()));
     if std::fs::create_dir_all(&work).is_err() {
@@ -272,7 +308,7 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
 
 #[cfg(test)]
 mod voice_language_tests {
-    use super::{english_only_whisper_name, transcription_language, whisper_weight_name, valid_piper_model};
+    use super::{english_only_whisper_name, transcription_language, whisper_weight_name, valid_piper_model, piper_voice_language};
 
     #[test]
     fn only_supported_transcription_languages_are_selected() {
@@ -281,6 +317,24 @@ mod voice_language_tests {
         assert_eq!(transcription_language(Some("en")), Some("en"));
         assert_eq!(transcription_language(Some("auto")), None);
         assert_eq!(transcription_language(Some("../en")), None);
+    }
+
+    #[test]
+    fn piper_voices_use_their_declared_language_instead_of_alphabetical_file_order() {
+        let dir=std::env::temp_dir().join(format!("dominion-voice-locale-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let model=dir.join("en_US-lessac-medium.onnx");
+        std::fs::write(&model,b"model").unwrap();
+        let sidecar=dir.join("en_US-lessac-medium.onnx.json");
+        std::fs::write(&sidecar,br#"{"audio":{"sample_rate":22050},"phoneme_type":"espeak","language":{"code":"ko_KR"}}"#).unwrap();
+        assert_eq!(piper_voice_language(&model),Some("ko"),"config overrides misleading filename");
+        std::fs::write(&sidecar,br#"{"audio":{"sample_rate":22050},"phoneme_type":"espeak","espeak":{"voice":"en-us"}}"#).unwrap();
+        assert_eq!(piper_voice_language(&model),Some("en"));
+        std::fs::write(&sidecar,br#"{"audio":{"sample_rate":22050},"phoneme_type":"espeak"}"#).unwrap();
+        assert_eq!(piper_voice_language(&model),Some("en"),"filename fallback for older metadata");
+        std::fs::write(&sidecar,br#"{"audio":{"sample_rate":22050},"phoneme_type":"espeak","language":{"code":"ja_JP"}}"#).unwrap();
+        assert_eq!(piper_voice_language(&model),None,"never mislabel Japanese voice as English");
+        let _=std::fs::remove_dir_all(&dir);
     }
 
     #[test]

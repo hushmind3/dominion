@@ -17,7 +17,8 @@ export function SpeakButton({text}:SpeakButtonProps){
  const [busy,setBusy]=useState(false)
  const [playing,setPlaying]=useState(false)
  const status=useVoiceEngineStatus()
- const serverReady=Boolean(status?.piper?.available)
+ const serverReady=Boolean(status?.piper?.available &&
+  (!Array.isArray(status?.piper?.languages)||status.piper.languages.includes(en?'en':'ko')))
  const [error,setError]=useState('')
  const mounted=useRef(false)
  const epoch=useRef(0)
@@ -130,7 +131,7 @@ export function SpeakButton({text}:SpeakButtonProps){
      requestRef.current=controller
      const response=await apiFetch('/api/voice/speak',{
       method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text:chunk}),signal:controller.signal
+      body:JSON.stringify({text:chunk,language:en?'en':'ko'}),signal:controller.signal
      })
      if(!response.ok){
       const payload=await response.json().catch(()=>({}))

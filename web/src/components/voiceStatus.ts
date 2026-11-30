@@ -4,7 +4,7 @@ import {cachedAsync} from './cachedAsync'
 
 export type VoiceEngineStatus={
  whisper?:{available?:boolean;languages?:string[];language?:string}
- piper?:{available?:boolean}
+ piper?:{available?:boolean;languages?:string[]}
 }
 
 /** One status cache, timer and focus listener across every chat/TTS control. */
