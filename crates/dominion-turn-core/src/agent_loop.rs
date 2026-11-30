@@ -162,14 +162,27 @@ impl<'a,A:AgentLoop+?Sized> Harness<'a,A>{
             model.complete(history,visible_tools),
         ).await?;
         rounds+=1;
+        // A provider may finish after the owner has cancelled the run.
+        // Do not admit its late proposal or publish an unverified answer.
+        if model.cancelled()||tools.cancelled(){
+            return Err("execution cancelled".into());
+        }
         let prepared=self.prepare_response(
             response.calls.iter().map(|call|(call.id.as_str(),call.name.as_str())),
             has_plan,tools_enabled,
         ).map_err(str::to_string)?;
         match prepared.step(){
             Step::Answer=>{
+                let verification=model.verify_candidate(&response.content).await;
+                if model.cancelled()||tools.cancelled(){
+                    return Err("execution cancelled".into());
+                }
+                let rejected=verification?;
+                // A candidate is only published after the verification
+                // callback settles. Rejected answers remain paired with
+                // their repair feedback for the next model round.
                 history.push(json!({"role":"assistant","content":response.content}));
-                if let Some(reason)=model.verify_candidate(&response.content).await?{
+                if let Some(reason)=rejected{
                     history.push(json!({"role":"user","content":format!("Independent verification rejected the answer. Repair the task or answer using this feedback: {reason}")}));
                     continue;
                 }
@@ -353,6 +366,54 @@ mod tests{
         let _=tokio::runtime::Builder::new_current_thread().enable_all()
             .build().unwrap().block_on(harness.request_model(false,result)).unwrap();
         assert_eq!(harness.next_round(false,false),Ok(None));
+    }
+
+    #[tokio::test]
+    async fn cancelled_or_failed_verification_never_publishes_a_candidate(){
+        struct Policy;
+        impl AgentLoop for Policy{
+            fn name(&self)->&'static str{"test"}
+            fn after_model(&mut self,_:RoundObservation)->Step{Step::Answer}
+        }
+        struct Model{when:u8,cancelled:bool,verified:bool}
+        impl ModelPort for Model{
+            async fn complete(&mut self,_:&[Value],_:&[Value])->Result<ModelResponse,String>{
+                if self.when==0{self.cancelled=true;}
+                Ok(ModelResponse{content:"candidate".into(),calls:vec![]})
+            }
+            async fn verify_candidate(&mut self,_:&str)->Result<Option<String>,String>{
+                self.verified=true;
+                if self.when==1{self.cancelled=true;}
+                if self.when==2{return Err("verification unavailable".into());}
+                Ok(None)
+            }
+            fn cancelled(&self)->bool{self.cancelled}
+        }
+        struct NoTools;
+        impl ToolPort for NoTools{
+            async fn dispatch(&mut self,_:&ToolRequest)->Result<Value,String>{
+                panic!("no tool dispatch expected")
+            }
+        }
+        for when in 0..4{
+            let mut model=Model{when,cancelled:false,verified:false};
+            let mut tools=NoTools;
+            let mut driver=Driver::new(2,2);
+            let mut policy=Policy;
+            let mut history=vec![json!({"role":"user","content":"request"})];
+            let result=Harness::new(&mut driver,&mut policy).drive_ports(
+                &mut model,&mut tools,&mut history,&[],false,false
+            ).await;
+            assert_eq!(model.verified,when!=0);
+            if when<3{
+                assert_eq!(result.unwrap_err(),
+                    if when==2{"verification unavailable"}else{"execution cancelled"});
+                assert_eq!(history.len(),1,"unsettled candidate must not be published");
+            }else{
+                assert_eq!(result.unwrap().response,"candidate");
+                assert_eq!(history.len(),2);
+            }
+        }
     }
 
     #[test]
