@@ -102,7 +102,10 @@ fn local_reranker_endpoint(base: &str) -> Option<String> {
     let url = reqwest::Url::parse(base).ok()?;
     let host = url.host_str()?;
     let local = host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip|ip.is_loopback());
-    if !local || !matches!(url.scheme(),"http"|"https") || !url.username().is_empty() || url.password().is_some() { return None; }
+    if !local || !matches!(url.scheme(),"http"|"https")
+        || !url.username().is_empty() || url.password().is_some()
+        || url.query().is_some() || url.fragment().is_some()
+    { return None; }
     Some(format!("{}/reranking",base.trim_end_matches('/')))
 }
 
@@ -112,14 +115,21 @@ fn needs_reranking(scores: &[f64], order: &[usize]) -> bool {
 
 fn parse_rerank_results(payload: &Value, candidates: &[usize], total: usize) -> Option<Vec<f64>> {
     let results = payload["results"].as_array()?;
+    // A partial, duplicate or reordered-invalid reply must not demote other
+    // legitimate candidates to zero or silently distort learned relevance.
+    if results.len()!=candidates.len() || candidates.is_empty() { return None; }
+    let mut seen = vec![false; candidates.len()];
     let mut reranked = vec![0.0; total];
     for result in results {
-        let local_index = result["index"].as_u64()? as usize;
+        let local_index = usize::try_from(result["index"].as_u64()?).ok()?;
         let global_index = *candidates.get(local_index)?;
+        if global_index>=total || seen[local_index] { return None; }
         let relevance = result.get("relevance_score").or_else(||result.get("score"))?.as_f64()?;
+        if !relevance.is_finite() { return None; }
+        seen[local_index] = true;
         reranked[global_index] = relevance;
     }
-    (!results.is_empty()).then_some(reranked)
+    seen.into_iter().all(|present|present).then_some(reranked)
 }
 
 /// Return dense+lexical relevance scores. A configured local cross-encoder
@@ -201,9 +211,31 @@ mod tests {
     }
 
     #[test]
+    fn invalid_cross_encoder_replies_never_replace_first_stage_scores() {
+        let candidates=[4,2];
+        assert!(parse_rerank_results(&json!({"results":[
+            {"index":0,"relevance_score":0.8}
+        ]}),&candidates,6).is_none(),"partial response must not demote missing candidates");
+        assert!(parse_rerank_results(&json!({"results":[
+            {"index":0,"relevance_score":0.8},
+            {"index":0,"relevance_score":0.3}
+        ]}),&candidates,6).is_none(),"duplicate index");
+        assert!(parse_rerank_results(&json!({"results":[
+            {"index":0,"relevance_score":0.8},
+            {"index":10,"relevance_score":0.3}
+        ]}),&candidates,6).is_none(),"out-of-range index");
+        assert!(parse_rerank_results(&json!({"results":[
+            {"index":0,"relevance_score":"NaN"},
+            {"index":1,"relevance_score":0.3}
+        ]}),&candidates,6).is_none(),"non-numeric relevance");
+    }
+
+    #[test]
     fn reranking_is_local_only_and_skipped_for_confident_rankings() {
         assert_eq!(local_reranker_endpoint("http://127.0.0.1:8081/v1").as_deref(),Some("http://127.0.0.1:8081/v1/reranking"));
         assert!(local_reranker_endpoint("https://example.com").is_none());
+        assert!(local_reranker_endpoint("http://localhost:8081/v1?redirect=https://example.com").is_none());
+        assert!(local_reranker_endpoint("http://localhost:8081/v1#fragment").is_none());
         assert!(!needs_reranking(&[0.9,0.5],&[0,1]));
         assert!(needs_reranking(&[0.7,0.69],&[0,1]));
     }
