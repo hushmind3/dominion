@@ -356,3 +356,5 @@ mod extensions_live;
 mod extension_sdk_apps;
 #[path = "e2e/package_extensions.rs"]
 mod package_extensions;
+#[path = "e2e/skills_lifecycle.rs"]
+mod skills_lifecycle;
