@@ -37,7 +37,11 @@ function fixture() {
   agents:[{id:'test-persona',name:'Test Persona',description:'Mock persona',systemPrompt:'Be clear.',providerId:'mock-local',model:'qwen-test',enabled:true}],
   sessions:[{id:'recent-chat',title:'Recent Test Chat',providerId:'mock-local',model:'qwen-test',createdAt:'2026-11-23T00:00:00Z'}],
   memories:[{id:'memory-one',text:'Remember test choice',scope:'shared',status:'active',source:'user',retrievalEligible:true,createdAt:'2026-11-23T00:00:00Z'}],
-  chatRequests:[],mcpWrites:[],providerWrites:[],memoryWrites:[],jobs:[],sdkRuns:[],sdkWrites:[],plugins:[],pluginWrites:[],marketWrites:[],marketVersion:1,legacyMcp:true,extensionConfig:{servers:[]},extensionTools:false,
+  chatRequests:[],mcpWrites:[],providerWrites:[],memoryWrites:[],jobs:[],sdkRuns:[],
+  skills:[],skillWrites:[],skillCatalog:[
+   {id:'fixture-agent-skill',name:'contract-audit',description:'Audit contract requirements',
+    source:'Agent Skills · 작업공간',ecosystem:'agent-skills',kind:'skill',installed:false}
+  ],sdkWrites:[],plugins:[],pluginWrites:[],marketWrites:[],marketVersion:1,legacyMcp:true,extensionConfig:{servers:[]},extensionTools:false,
  }
  const marketId='01234567-89ab-4def-8123-456789abcdef'
  const manifest=()=>({name:'Independent fixture',description:'Generic SDK extension',version:String(db.marketVersion),image:'ghcr.io/example/fixture@sha256:'+String(db.marketVersion).repeat(64),network:true,port:8080})
@@ -49,6 +53,30 @@ function fixture() {
   if(method==='POST'&&p==='/api/chat'){
    db.chatRequests.push(body)
    return route.fulfill({status:200,headers:{'Content-Type':'text/event-stream','Cache-Control':'no-cache'},body:'data: {"type":"owner_saved","messageId":"owner-fixture"}\n\ndata: {"type":"done"}\n\n'})
+  }
+  if(p==='/api/skill-catalog/import'&&method==='POST'){
+   const source=db.skillCatalog.find(row=>row.id===body.id)
+   if(!source)return ok(route,{error:'Unknown Skill'},404)
+   const skill={id:'fixture-installed-'+body.id,name:source.name,description:source.description,
+    instructions:'Audit contract requirements. Follow verified review steps.',
+    enabled:false,status:'draft',source:'catalog'}
+   db.skills.push(skill)
+   source.installed=true
+   db.skillWrites.push({method,path:p,body})
+   return ok(route,skill)
+  }
+  if(p==='/api/skills'&&method==='POST'){
+   const skill={...body,id:body.id||'fixture-created-'+(db.skills.length+1)}
+   const at=db.skills.findIndex(row=>row.id===skill.id)
+   if(at>=0)db.skills[at]=skill
+   else db.skills.push(skill)
+   db.skillWrites.push({method,path:p,body})
+   return ok(route,skill)
+  }
+  if(method==='DELETE'&&p.startsWith('/api/skills/')){
+   db.skills=db.skills.filter(row=>row.id!==p.split('/').at(-1))
+   db.skillWrites.push({method,path:p,body})
+   return ok(route,{ok:true})
   }
   if(p==='/api/mcp'&&method==='POST'){
    db.mcpWrites.push(body)
@@ -156,7 +184,8 @@ function fixture() {
    return ok(route,card)
   }
   if(p==='/api/plugins/search')return ok(route,{items:[{id:'npm:voice-fixture',source:'npm',name:'voice-fixture',kind:'package',version:'1.0.0',description:'Voice fixture',license:'MIT',url:'https://www.npmjs.com/package/voice-fixture',compatibility:'unverified'}],errors:[],pypiMode:'exact_name',searchOnly:true})
-  if(p==='/api/skill-catalog')return ok(route,{items:[],total:0,updatedAt:''})
+  if(p==='/api/skill-catalog')return ok(route,{items:db.skillCatalog,total:db.skillCatalog.length,updatedAt:''})
+  if(p==='/api/skills')return ok(route,db.skills)
   if(p==='/api/model-library/runtime')return ok(route,{status:'idle'})
   if(p==='/api/extensions/runtime')return ok(route,{enabled:{},configured:{}})
   if(p==='/api/policy')return ok(route,{id:'default',autoApprove:[],autoApproveAll:false,autoApproveMcp:false})
