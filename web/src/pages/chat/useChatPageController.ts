@@ -37,7 +37,7 @@ export function useChatPageController({sessionId,initialAgent,initialProvider,in
  const transcript=useRemote<ChatMessage[]>(current?'/api/sessions/'+encodeURIComponent(current)+'/messages':null,[],active);
  const messages=transcript.value
  const approvals=useRemote<Approval[]>('/api/approvals',[],active);
- const [input,setInput,adoptNewSession]=useChatDraft(current);
+ const [input,setInput,adoptNewSession,setDraftFor]=useChatDraft(current);
  const [pickerRevision,setPickerRevision]=useState(0);
  const chooseAI=()=>setPickerRevision(value=>value+1);
  const [agentChoice,setAgentChoice]=useState<{scope?:string;id:string}>();
@@ -240,7 +240,7 @@ export function useChatPageController({sessionId,initialAgent,initialProvider,in
     // No session exists yet, so the owner prompt cannot be recovered from
     // SQLite. Return it to the draft before dismissing the optimistic bubble.
     if(optimisticOwner&&optimisticOwner.sessionId===undefined)
-     setInput(previous=>previous.trim()?previous:optimisticOwner.content);
+     setDraftFor(undefined,previous=>previous.trim()?previous:optimisticOwner.content);
     setOptimisticOwner(undefined);
     pendingTurn.current=null;
     setBusy(false);setLive('');setThought('');setToolStatus('');setTurnSession(undefined);
@@ -259,7 +259,7 @@ export function useChatPageController({sessionId,initialAgent,initialProvider,in
    // must keep the unsent prompt available. A retry reuses clientTurnId, so
    // an already-persisted operation still cannot run twice.
    if(optimisticOwner?.sessionId===id&&!optimisticOwner.persistedId)
-    setInput(previous=>previous.trim()?previous:optimisticOwner.content);
+    setDraftFor(id,previous=>previous.trim()?previous:optimisticOwner.content);
    controller?.abort();
    if(stream.current===controller){
     stream.current=null;activeTurnSession.current=undefined;
@@ -511,8 +511,8 @@ export function useChatPageController({sessionId,initialAgent,initialProvider,in
     id=session.id;
     if(clientTurnId&&pendingTurn.current?.id===clientTurnId)pendingTurn.current.scope=id;
     activeTurnSession.current=id;
+    adoptNewSession(id,text);
     if(view.current===current){
-     adoptNewSession(id,text);
      onSession(id);setTurnSession(id);
      setOptimisticOwner(previous=>previous?.content===text?{...previous,sessionId:id}:previous);
      setChatModeOverride({scope:id,mode:agentMode?'agent':'chat'});
@@ -521,10 +521,8 @@ export function useChatPageController({sessionId,initialAgent,initialProvider,in
     }
     void sessions.reload();
    }
-   // A background turn must never clear the draft of another selected chat.
-   if(view.current===current||view.current===id){
-    setInput(previous=>previous.trim()===text?'':previous);
-   }
+   // Clear the submitted conversation, never the currently visible one.
+   setDraftFor(id,previous=>previous.trim()===text?'':previous);
    if(inputRef.current)inputRef.current.style.height='';
    let attachmentIds:string[]|undefined;
    if(pendingImages.length){
@@ -566,13 +564,13 @@ export function useChatPageController({sessionId,initialAgent,initialProvider,in
     if(event.type==='error'){serverTerminal=true;throw Error(event.message);}
    },controller.signal);
   }catch(e){
-   if(!controller.signal.aborted&&view.current===id){
+   if(!controller.signal.aborted){
     let notice=translateError((e as Error).message);
     // A failed upload or pre-stream request cannot have persisted the owner
     // input. After SSE begins, reconcile against SQLite before offering retry:
     // blindly restoring it can duplicate an effectful agent instruction.
     if(!streamStarted){
-     setInput(previous=>previous.trim()?previous:text);
+     setDraftFor(id,previous=>previous.trim()?previous:text);
      setOptimisticOwner(previous=>previous?.sessionId===id?undefined:previous);
     }else if(!ownerSaved&&id){
      let persisted:ChatMessage|undefined;
@@ -586,17 +584,15 @@ export function useChatPageController({sessionId,initialAgent,initialProvider,in
        index>lastIndex&&row.metadata?.clientTurnId==null&&row.content===text
       ));
      }catch{lookupFailed=true;}
-     if(view.current===id){
-      if(persisted){
+     if(persisted){
        if(pendingTurn.current?.id===clientTurnId)pendingTurn.current=null;
        releaseSentImages();
        setOptimisticOwner(previous=>previous&&previous.sessionId===id?{...previous,persistedId:persisted!.id}:previous);
-      }else{
-       setInput(previous=>previous.trim()?previous:text);
-       setOptimisticOwner(previous=>previous?.sessionId===id?undefined:previous);
-       if(lookupFailed||!serverTerminal)
-        notice+=' · 실행 종료 여부를 확인하지 못했습니다. 재전송 전 대화 기록과 실행 상태를 확인하세요.';
-      }
+     }else{
+      setDraftFor(id,previous=>previous.trim()?previous:text);
+      setOptimisticOwner(previous=>previous?.sessionId===id?undefined:previous);
+      if(lookupFailed||!serverTerminal)
+       notice+=' · 실행 종료 여부를 확인하지 못했습니다. 재전송 전 대화 기록과 실행 상태를 확인하세요.';
      }
     }
     if(view.current===id)setError(notice);
