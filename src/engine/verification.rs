@@ -540,7 +540,11 @@ pub(crate) fn acceptance_gaps(
             state.config.workspace.clone()
         };
         let passed = match kind {
-            "file_exists" => resolved.is_file(),
+            // A creation-only objective is not proven by an old unchanged
+            // file. Accept a newly created file or a changed pre-existing one.
+            "file_exists" => resolved.is_file() && (check["creationOnly"] != true
+                || check["baseline"].is_null()
+                || fingerprint(&resolved) != check["baseline"]),
             "file_absent" => std::fs::symlink_metadata(&resolved)
                 .map(|_| false)
                 .unwrap_or_else(|e| e.kind() == std::io::ErrorKind::NotFound),
@@ -644,5 +648,36 @@ mod inference_tests {
     fn multiple_outputs_are_still_inferred_without_a_read_verb() {
         let checks = infer_criteria("a.txt와 b.txt를 만들어줘");
         assert_eq!(checks.len(), 2, "{checks:?}");
+    }
+}
+
+#[cfg(test)]
+mod creation_baseline_regression_tests {
+    use super::*;
+
+    #[test]
+    fn old_unchanged_file_does_not_satisfy_a_new_creation_request() {
+        let root=std::env::temp_dir().join(format!("dominion-create-proof-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let cfg=crate::config::Config{port:0,data_dir:root.clone(),
+            web_dir:root.join("web"),workspace:root.clone()};
+        let state=AppState::new(cfg.clone(),crate::db::Store::open(&cfg.db_path()).unwrap(),
+            crate::vault::Vault::open(&cfg.key_path()));
+        let path=root.join("proof.txt");
+        std::fs::write(&path,"existing content").unwrap();
+        let request="Create proof.txt";
+        let checks=prepare_acceptance_checks(&state,request);
+        assert_eq!(checks[0]["type"],"file_exists");
+        assert_eq!(checks[0]["creationOnly"],true);
+        assert!(!checks[0]["baseline"].is_null());
+        let evidence=vec![json!({"tool":"shell_exec",
+            "arguments":{"command":"pwd"},"result":{"exitCode":0}})];
+        assert!(!check_acceptance(&state,request,&checks,&evidence).is_empty(),
+            "an unchanged old file must never prove a new creation");
+        std::fs::write(&path,"new content").unwrap();
+        assert!(check_acceptance(&state,request,&checks,&evidence).is_empty(),
+            "a changed artifact and successful execution evidence can prove the result");
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
     }
 }
