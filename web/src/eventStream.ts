@@ -32,6 +32,9 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
    const response=await apiFetch('/api/events?after='+lastSeq,{
     signal:controller.signal,headers:{Accept:'text/event-stream'}
    })
+   // Abort can race with a previously resolved fetch. Stale connections must
+   // never deliver a second stream of events or change the current cursor.
+   if(closed||controller.signal.aborted||active!==controller)return
    if(!response.ok)throw Error('Event stream HTTP '+response.status)
    if(!response.body||!response.headers.get('Content-Type')?.startsWith('text/event-stream'))
     throw Error('Invalid event stream response')
@@ -54,6 +57,11 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
       try{payload=JSON.parse(frame.data)}catch{continue}
       if(!payload||typeof payload!=='object'||Array.isArray(payload))continue
       const item=payload as DominionEvent
+      if(item.type==='event_stream_reset'){
+       lastSeq=0
+       callbacks.onGap?.()
+       continue
+      }
       const seq=sseSequence(frame,item)
       if(seq!==null){
        if(seq<=lastSeq)continue
@@ -84,7 +92,12 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
   }
  }
  const onAuthChanged=()=>{
+  if(closed)return
   if(retry!==null){window.clearTimeout(retry);retry=null}
+  // New credentials may represent a different owner or a restored engine.
+  // Never carry the old stream's dedupe cursor across an auth boundary.
+  lastSeq=0
+  callbacks.onGap?.()
   active?.abort()
   void connect()
  }

@@ -33,6 +33,15 @@ test('malformed IDs and oversized unframed events cannot poison the decoder',()=
 })
 
 
+test('an unnumbered journal-reset control frame precedes restarted records',()=>{
+ const frames=new SseFrameDecoder().feed(
+  'data: {"type":"event_stream_reset","reason":"cursor_ahead_of_journal"}\n\n'+
+  'id: 1\ndata: {"type":"record","seq":1}\n\n')
+ assert.equal(JSON.parse(frames[0].data).type,'event_stream_reset')
+ assert.equal(sseSequence(frames[0],JSON.parse(frames[0].data)),null)
+ assert.equal(sseSequence(frames[1],JSON.parse(frames[1].data)),1)
+})
+
 test('a trimmed journal advertises safe cursor gaps for authoritative refresh',()=>{
  const parser=new SseFrameDecoder()
  const frames=parser.feed('id: 1899\ndata: {"seq":1899,"type":"record"}\n\nid: 1900\ndata: {"seq":1900,"type":"record"}\n\n')

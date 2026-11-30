@@ -97,7 +97,17 @@ pub async fn events(
     // Subscribe before the replay snapshot; otherwise events between replay
     // and subscribe would never reach this connection.
     let mut receiver = bus.subscribe();
+    let (after, cursor_reset) = bus.replay_cursor(after);
     let stream = async_stream::stream! {
+        // A database restore or replacement may restart event numbering. The
+        // unnumbered control event must precede the replayed records so a
+        // client can safely reset its old deduplication cursor.
+        if cursor_reset {
+            yield Ok(Event::default().data(json!({
+                "type":"event_stream_reset",
+                "reason":"cursor_ahead_of_journal"
+            }).to_string()));
+        }
         let mut last = after;
         // Replay every available page, not only the first 500 global events.
         // The persistent journal is bounded, but can still exceed one page.

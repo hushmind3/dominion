@@ -74,6 +74,14 @@ impl Bus {
         }
     }
 
+    /// A cursor from a replaced/restored database can exceed this journal's
+    /// current sequence. Start the surviving replay from zero and explicitly
+    /// notify the UI instead of leaving it permanently behind the old cursor.
+    pub fn replay_cursor(&self, requested: u64) -> (u64, bool) {
+        let latest = self.seq.load(Ordering::SeqCst);
+        if requested > latest { (0, true) } else { (requested, false) }
+    }
+
     pub fn emit(&self, mut value: Value) {
         // Add a typed, versioned correlation reference without renaming any
         // existing wire fields. Room/job presentation states remain distinct
@@ -138,6 +146,18 @@ mod tests {
 
     fn store() -> Store {
         Store::open(std::path::Path::new(":memory:")).unwrap()
+    }
+
+    #[test]
+    fn a_replaced_event_journal_resets_a_stale_client_cursor() {
+        let bus = Bus::new(store());
+        assert_eq!(bus.replay_cursor(0), (0, false));
+        bus.emit(json!({"type":"record","kind":"job","record":{"id":"job-a"}}));
+        bus.emit(json!({"type":"record","kind":"job","record":{"id":"job-b"}}));
+        assert_eq!(bus.replay_cursor(1), (1, false));
+        assert_eq!(bus.replay_cursor(2), (2, false));
+        assert_eq!(bus.replay_cursor(99), (0, true));
+        assert_eq!(bus.replay(0, 10).len(), 2);
     }
 
     #[test]
