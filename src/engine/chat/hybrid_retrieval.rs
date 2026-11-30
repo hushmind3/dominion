@@ -3,7 +3,7 @@
 //! Local dense retrieval with Korean-aware lexical matching. When configured,
 //! a local llama.cpp cross-encoder is invoked only for ambiguous top results.
 use serde_json::{json, Value};
-use std::{collections::{BTreeMap,BTreeSet,hash_map::DefaultHasher}, hash::{Hash,Hasher}, sync::{Mutex,OnceLock}, time::Duration};
+use std::{collections::{BTreeMap,BTreeSet,hash_map::DefaultHasher}, hash::{Hash,Hasher}, sync::{Mutex,OnceLock}, time::{Duration,Instant}};
 
 const DEFAULT_MODEL: &str = "embeddinggemma-2:270m-q8_0-text";
 const OLLAMA_EMBED: &str = "http://127.0.0.1:11434/api/embed";
@@ -75,6 +75,27 @@ fn parse_embeddings(payload: &Value, expected: usize) -> Option<Vec<Vec<f64>>> {
     Some(vectors)
 }
 
+const EMBEDDING_FAILURE_BACKOFF:Duration=Duration::from_secs(8);
+fn embedding_failures()->&'static Mutex<BTreeMap<String,Instant>>{
+    static FAILURES:OnceLock<Mutex<BTreeMap<String,Instant>>>=OnceLock::new();
+    FAILURES.get_or_init(||Mutex::new(BTreeMap::new()))
+}
+fn embedding_cooldown(model:&str)->bool{
+    embedding_failures().lock().ok()
+        .and_then(|failures|failures.get(model).copied())
+        .is_some_and(|until|Instant::now()<until)
+}
+fn mark_embedding_failure(model:&str){
+    if let Ok(mut failures)=embedding_failures().lock(){
+        failures.retain(|_,until|*until>Instant::now());
+        if failures.len()>64{failures.clear();}
+        failures.insert(model.to_owned(),Instant::now()+EMBEDDING_FAILURE_BACKOFF);
+    }
+}
+fn clear_embedding_failure(model:&str){
+    if let Ok(mut failures)=embedding_failures().lock(){failures.remove(model);}
+}
+
 fn cached_embedding_batch(model:&str,texts:&[String])->Option<Vec<Vec<f64>>>{
     let stored=cache().lock().ok()?;
     texts.iter().map(|text|
@@ -89,7 +110,9 @@ async fn embed(texts: &[String]) -> Option<Vec<Vec<f64>>> {
     // when nine agents reuse already-embedded memories while another agent
     // is loading its own distinct vector batch.
     if let Some(vectors)=cached_embedding_batch(&model,texts){return Some(vectors);}
+    if embedding_cooldown(&model){return None;}
     let _inference_guard=embedding_inference_gate().lock().await;
+    if embedding_cooldown(&model){return None;}
     // Cache misses are recomputed after acquiring the lock so the prior
     // request's just-finished vectors eliminate duplicate model calls.
     let mut result=vec![None;texts.len()];
@@ -103,23 +126,29 @@ async fn embed(texts: &[String]) -> Option<Vec<Vec<f64>>> {
         }
     }
     if missing.is_empty() { return result.into_iter().collect(); }
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(3))
-        // A compromised local embedding/rerank service cannot redirect private
-        // queries, owner memories or tool catalogs to a remote web origin.
-        .redirect(reqwest::redirect::Policy::none())
-        // No HTTP_PROXY/HTTPS_PROXY routing for owner-private local prompts.
-        .no_proxy()
-        .build().ok()?;
-    let bounded=missing.iter().map(|text|{
-        let chars=text.chars().collect::<Vec<_>>();
-        if chars.len()<=4096 { text.clone() }
-        else { format!("{} … {}",chars.iter().take(3072).collect::<String>(),chars.iter().rev().take(1024).collect::<String>().chars().rev().collect::<String>()) }
-    }).collect::<Vec<_>>();
-    let response = client.post(OLLAMA_EMBED).json(&json!({"model":model,"input":bounded})).send().await.ok()?;
-    if !response.status().is_success() { return None; }
-    let payload: Value = response.json().await.ok()?;
-    let vectors=parse_embeddings(&payload,missing_indexes.len())?;
+    let requested=async {
+        let client=reqwest::Client::builder()
+            .timeout(Duration::from_secs(3))
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy().build().ok()?;
+        let bounded=missing.iter().map(|text|{
+            let chars=text.chars().collect::<Vec<_>>();
+            if chars.len()<=4096 { text.clone() }
+            else { format!("{} … {}",chars.iter().take(3072).collect::<String>(),chars.iter().rev().take(1024).collect::<String>().chars().rev().collect::<String>()) }
+        }).collect::<Vec<_>>();
+        let response=client.post(OLLAMA_EMBED)
+            .json(&json!({"model":model,"input":bounded})).send().await.ok()?;
+        if !response.status().is_success(){return None;}
+        let payload:Value=response.json().await.ok()?;
+        parse_embeddings(&payload,missing_indexes.len())
+    }.await;
+    let Some(vectors)=requested else {
+        // On a disconnected Ollama server, nine agents must not each spend
+        // three seconds timing out sequentially against the same endpoint.
+        mark_embedding_failure(&model);
+        return None;
+    };
+    clear_embedding_failure(&model);
     // Never cache an incomplete or corrupted Ollama response. Cache updates
     // happen only after the entire returned batch validates.
     let mut cache=cache().lock().ok()?;
@@ -261,6 +290,17 @@ mod tests {
         assert!(parse_embeddings(&json!({"embeddings":[[0.0,0.0],[0.3,0.4]]}),2).is_none());
         assert!(parse_embeddings(&json!({"embeddings":[[0.1,"corrupt"],[0.3,0.4]]}),2).is_none());
         assert!(parse_embeddings(&json!({"embeddings":[[],[]]}),2).is_none());
+    }
+
+    #[test]
+    fn failed_local_embedding_models_temporarily_bypass_repeated_network_timeouts(){
+        let model="__dominion_missing_embedding_model__";
+        clear_embedding_failure(model);
+        assert!(!embedding_cooldown(model));
+        mark_embedding_failure(model);
+        assert!(embedding_cooldown(model));
+        clear_embedding_failure(model);
+        assert!(!embedding_cooldown(model));
     }
 
     #[tokio::test]
