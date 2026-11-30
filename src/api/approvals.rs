@@ -59,24 +59,24 @@ pub async fn resolve_approval(State(state): State<AppState>, Json(body): Json<Va
             "다른 요청이 먼저 이 승인을 처리했습니다.",
         );
     };
-    state.bus.approval(&saved);
-
-    let delivered=if let Some(sender)=state.approvals.lock().unwrap().remove(&id) {
-        let delivered=sender.send(allow).is_ok();
+    let delivered=state.approvals.lock().unwrap().remove(&id)
+        .is_some_and(|sender|sender.send(allow).is_ok());
+    // A waiter may disappear after we observed it but before it received the
+    // decision. Only update orphaned=true for such a failed delivery; the
+    // journal must publish the actual persisted outcome, not a stale estimate.
+    let committed=if has_waiter&&!delivered {
         state.store.patch_if(
             "approval",&id,"status",
             &json!(if allow { "approved" } else { "denied" }),
-            &json!({"orphaned":!delivered}),
-        );
-        delivered
-    }else{false};
+            &json!({"orphaned":true}),
+        ).unwrap_or(saved)
+    }else{saved};
+    state.bus.approval(&committed);
 
     Json(json!({
         "ok": true,
         "resolved": true,
-        "status": saved["status"],
-        // A waiter in the map might already have dropped its receiver.
-        // Reporting resumed=true in that case falsely claims tool execution.
+        "status": committed["status"],
         "resumed": delivered,
     }))
     .into_response()
