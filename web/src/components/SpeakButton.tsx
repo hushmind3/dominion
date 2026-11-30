@@ -4,7 +4,7 @@ import {Button} from './Primitives'
 import {useLocale} from '../i18n'
 import {apiFetch} from '../api'
 import {claimExclusivePlayback,splitSpeechText} from './voicePlayback'
-import {loadVoiceEngineStatus} from './voiceStatus'
+import {useVoiceEngineStatus} from './voiceStatus'
 
 type SpeakButtonProps={text:string}
 type Phase='idle'|'loading'|'playing'
@@ -16,7 +16,8 @@ export function SpeakButton({text}:SpeakButtonProps){
  const en=locale==='en'
  const [busy,setBusy]=useState(false)
  const [playing,setPlaying]=useState(false)
- const [serverReady,setServerReady]=useState(false)
+ const status=useVoiceEngineStatus()
+ const serverReady=Boolean(status?.piper?.available)
  const [error,setError]=useState('')
  const mounted=useRef(false)
  const epoch=useRef(0)
@@ -56,11 +57,7 @@ export function SpeakButton({text}:SpeakButtonProps){
 
  useEffect(()=>{
   mounted.current=true
-  let alive=true
-  void loadVoiceEngineStatus().then(status=>{
-   if(alive&&mounted.current)setServerReady(Boolean(status?.piper?.available))
-  }).catch(()=>{if(alive&&mounted.current)setServerReady(false)})
-  return()=>{alive=false;mounted.current=false;stop()}
+  return()=>{mounted.current=false;stop()}
  },[stop])
 
  useEffect(()=>{

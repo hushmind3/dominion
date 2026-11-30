@@ -5,7 +5,7 @@ import {useLocale} from '../i18n'
 import {apiFetch} from '../api'
 import {encodePcm16Wav} from './voiceCapture'
 import {stopExclusivePlayback} from './voicePlayback'
-import {loadVoiceEngineStatus} from './voiceStatus'
+import {useVoiceEngineStatus} from './voiceStatus'
 
 type VoiceButtonProps={onText:(text:string)=>void;disabled?:boolean}
 type Recording={
@@ -34,8 +34,9 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
  const [listening,setListening]=useState(false)
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
- const [serverReady,setServerReady]=useState(false)
- const [voiceLanguages,setVoiceLanguages]=useState<string[]|null>(null)
+ const status=useVoiceEngineStatus()
+ const serverReady=Boolean(status?.whisper?.available)
+ const voiceLanguages=status?.whisper?.languages||null
  const mounted=useRef(false)
  const generation=useRef(0)
  const phase=useRef<Phase>('idle')
@@ -50,15 +51,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
 
  useEffect(()=>{
   mounted.current=true
-  let alive=true
-  void loadVoiceEngineStatus().then(status=>{
-   if(alive&&mounted.current){
-    setServerReady(Boolean(status?.whisper?.available))
-    setVoiceLanguages(Array.isArray(status?.whisper?.languages)?status.whisper.languages:null)
-   }
-  }).catch(()=>{if(alive&&mounted.current)setServerReady(false)})
   return ()=>{
-   alive=false
    mounted.current=false
    generation.current++
    uploadRef.current?.abort()
