@@ -61,6 +61,13 @@ try{
   acceptancePassed:false,acceptanceChecks:[{type:'file_exists',path:'fixture.txt'}]})
  fixture('strategy_decision',{id:'browser-execution',selected:'fixture-policy',policyRevision:'fixture-revision'})
  fixture('algorithm_usage',{id:'browser-usage',executionId:'browser-execution',kind:'memory.retrieval',revision:'fixture-revision',status:'unrated'})
+ // Background agent approval fixture intentionally has no live waiter.
+ // The real browser must route the owner to Activity, redact credentials,
+ // and persist a denial instead of pretending it resumed a dead worker.
+ fixture('approval',{id:'browser-approval',sessionId:'browser-session',
+  runId:'browser-execution',status:'pending',tool:'workspace_write',
+  args:{path:'report.txt',apiKey:'BROWSER_APPROVAL_SECRET_CANARY'},
+  requestedAt:now})
  // Queued control record deliberately does not launch a worker. This tests
  // real steering admission + persistence, not application at a model boundary.
  fixture('session',{id:'browser-sdk-session',title:'Browser SDK control fixture',nativeSdkRunId:'browser-sdk'})
@@ -72,6 +79,27 @@ try{
  page.on('pageerror',e=>failures.push(e.message))
  page.on('dialog',d=>void d.accept())
  await page.addInitScript(()=>localStorage.setItem('dominion.locale','ko'))
+ await navigate('home')
+ await byText('사용자 승인 대기 1건').waitFor()
+ await button('활동에서 확인').click()
+ const approvalPanel=page.getByRole('region',{name:'승인이 필요한 작업'})
+ await approvalPanel.waitFor()
+ await approvalPanel.getByText('도구 요청과 실행 위치 확인').click()
+ const privateEvidence=await approvalPanel.locator('pre').first().textContent()
+ assert.ok(privateEvidence?.includes('[redacted]'),'owner API token must be redacted')
+ assert.ok(!privateEvidence?.includes('BROWSER_APPROVAL_SECRET_CANARY'),
+  'raw approval arguments must never appear in the DOM')
+ await approvalPanel.getByRole('button',{name:'거절',exact:true}).click()
+ await until(async()=>(await api('/api/approvals'))
+  .every(item=>item.id!=='browser-approval'),'approval was persisted and removed from queue')
+ const verify=new DatabaseSync(join(data,'dominion.sqlite'))
+ const savedApproval=JSON.parse(verify.prepare(
+  "SELECT data FROM records WHERE kind='approval' AND id='browser-approval'"
+ ).get().data)
+ assert.equal(savedApproval.status,'denied','denial must persist beyond the UI')
+ assert.equal(savedApproval.orphaned,true,'no dead worker may claim a live resumed execution')
+ verify.close()
+ await screenshot('00-owner-approval')
  await navigate('memory')
  await byText('경험, 개선안, 알고리즘과 실험 기록').click()
  await button('알고리즘').click()
@@ -167,7 +195,7 @@ try{
  await language.selectOption('ko')
  assert.equal(await page.locator('html').getAttribute('lang'),'ko','Korean UI must restore document language')
  assert.deepEqual(failures,[],'uncaught browser errors')
- console.log('PASS: native algorithm, evidence, SDK steering, plugin tab state and scoped CSS, modal focus, document locale')
+ console.log('PASS: redacted background approvals, native algorithm, evidence, SDK steering, plugin tabs, modal focus and locale')
 }catch(e){
  if(page)await screenshot('failure').catch(()=>{})
  throw e
