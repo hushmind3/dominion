@@ -65,6 +65,24 @@ export function useRemote<T>(endpoint: string | null, initial: T, refreshOnEvent
     }
   }, [endpoint, refreshOnEvent, reload])
 
+  // A changed owner token is a data boundary. Never keep a different
+  // principal's cached conversations, jobs or model credentials on screen
+  // while the new request authenticates (or fails).
+  useEffect(() => {
+    const onAuthChanged = () => {
+      refreshPending.current = false
+      active.current?.abort()
+      active.current = null
+      setState({
+        endpoint, value: initialValue.current, loading: !!endpoint,
+        refreshing: !!endpoint, error: '',
+      })
+      if (endpoint) void reload()
+    }
+    window.addEventListener('dominion-auth-changed', onAuthChanged)
+    return () => window.removeEventListener('dominion-auth-changed', onAuthChanged)
+  }, [endpoint, reload])
+
   const setValue = useCallback((next: SetStateAction<T>) => {
     setState(previous => {
       const current = previous.endpoint === endpoint ? previous : {
