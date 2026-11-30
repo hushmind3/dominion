@@ -4,6 +4,8 @@
 <p align="center"><strong>Your models. Your workspace. A native Rust agent runtime.</strong></p>
 <p align="center"><a href="README.ko.md">한국어</a> · <strong>English</strong> · <a href="LICENSE">MIT</a> · <a href="https://github.com/hushmind3/dominion/releases">Desktop downloads</a></p>
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/hushmind3-dominion-rust-ve8sm6?v=4687b6e0540eccec6d66a301c2688614)](https://m8ven.ai/mcp/hushmind3-dominion-rust-ve8sm6?s=readme)
+
 DOMINION is a **local-first AI agent workspace** with a native Rust execution
 engine, React/Vite frontend and Tauri 2 desktop apps for **macOS and Windows**.
 It connects cloud or local inference providers while keeping approvals,
