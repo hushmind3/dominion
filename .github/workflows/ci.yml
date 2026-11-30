@@ -54,6 +54,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Native infrastructure contracts (dev profile)
         run: cargo test --locked -p dominion-core --lib
+      - name: Experience cache revisions survive correction without extra model calls
+        run: |
+          cargo test --locked --bin dominion experience_revision_changes_on_corrections_but_not_usage_count_updates
+          cargo test --locked --bin dominion experience_rank_cache_key_is_versioned_and_not_changed_by_read_counters
       - name: Long-horizon case recall includes relevant old experience
         run: |
           cargo test --locked -p dominion-algorithms lexical_ranking_recalls_old_specific_cases_without_cloning_all_values

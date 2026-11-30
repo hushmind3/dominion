@@ -15,7 +15,29 @@ fn adaptive_cache() -> &'static Mutex<HashMap<String,Vec<String>>> {
  CACHE.get_or_init(||Mutex::new(HashMap::new()))
 }
 fn adaptive_key(state:&AppState,scope:&MemoryScope,query:&str,execution_id:Option<&str>)->String{
- memory::stable_id(&[&state.config.data_dir.to_string_lossy(),&scope.partition_key,scope.agent_id.as_deref().unwrap_or(""),query,execution_id.unwrap_or("")])
+ let version=match state.store.experience_corpus_revision(){
+     Ok((epoch,revision))=>format!("{epoch}:{revision}"),
+     Err(_)=>{
+         // Older restored snapshots might lack the revision table. Scan
+         // content only in that fallback, instead of risking a stale key.
+         let corpus=state.store.all("experience").iter().map(|record|format!(
+             "{}:{}:{}:{}:{}",
+             record["id"].as_str().unwrap_or(""),
+             record["status"].as_str().unwrap_or(""),
+             record["request"].as_str().unwrap_or(""),
+             record["lesson"].as_str().unwrap_or(""),
+             record["signature"].as_str().unwrap_or("")))
+             .collect::<Vec<_>>().join("\n");
+         memory::stable_id(&[&corpus])
+     }
+ };
+ let embedding_model=std::env::var("DOMINION_EMBEDDING_MODEL").unwrap_or_default();
+ let rerank_url=std::env::var("DOMINION_RERANK_URL").unwrap_or_default();
+ memory::stable_id(&[
+     &state.config.data_dir.to_string_lossy(),&scope.partition_key,
+     scope.agent_id.as_deref().unwrap_or(""),query,execution_id.unwrap_or(""),
+     &version,&embedding_model,&rerank_url,
+ ])
 }
 /// Union bounded recent cases with lexically precise older experiences
 /// before optional embeddings. Never spend more than 256 local vector inputs.
@@ -42,6 +64,7 @@ fn hybrid_prime_pool(query:&str,candidates:Vec<Value>,failure_weight:f64)->Vec<V
 }
 
 pub async fn prime_retrieval(state:&AppState,scope:&MemoryScope,query:&str,execution_id:Option<&str>){
+ let version_key=adaptive_key(state,scope,query,execution_id);
  let weight=crate::engine::algorithms::choose_for_agent(
     state,"memory.retrieval",scope.agent_id.as_deref(),execution_id)
     .and_then(|algorithm|algorithm["parameters"]["failureWeight"].as_f64())
@@ -57,7 +80,12 @@ pub async fn prime_retrieval(state:&AppState,scope:&MemoryScope,query:&str,execu
  let mut ranked=candidates.into_iter().zip(scores).map(|(r,score)|(score*if r["outcome"]=="failure"{weight}else{1.0},r["id"].as_str().unwrap_or("").to_string())).filter(|(_,id)|!id.is_empty()).collect::<Vec<_>>();
  ranked.sort_by(|a,b|b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
  let ids=ranked.into_iter().filter(|(score,_)|*score>0.0).take(32).map(|(_,id)|id).collect();
- let mut cache=adaptive_cache().lock().unwrap();if cache.len()>4096{cache.clear();}cache.insert(adaptive_key(state,scope,query,execution_id),ids);
+ // A case correction, revocation or database restore during the async
+ // embedding request must not publish its stale ranking as current evidence.
+ if adaptive_key(state,scope,query,execution_id)!=version_key{return;}
+ let mut cache=adaptive_cache().lock().unwrap();
+ if cache.len()>=4096{cache.clear();}
+ cache.insert(version_key,ids);
 }
 
 pub(crate) fn visible(record: &Value, scope: &MemoryScope) -> bool {
@@ -1063,6 +1091,27 @@ mod tests {
         let state = AppState::new(config, store, vault);
         state.store.put("session", &json!({"id":"s","agentId":"a"}));
         (state, dir)
+    }
+
+    #[test]
+    fn experience_rank_cache_key_is_versioned_and_not_changed_by_read_counters(){
+        let (state,dir)=state();
+        let scope=MemoryScope::for_session(&state.store,"s",Some("a"));
+        let original=adaptive_key(&state,&scope,"SQLite database",None);
+        state.store.put("experience",&json!({"id":"case","status":"active",
+            "scope":"agent","agentId":"a","partitionKey":scope.partition_key,
+            "request":"SQLite database","lesson":"WAL checkpoint"})).unwrap();
+        let inserted=adaptive_key(&state,&scope,"SQLite database",None);
+        assert_ne!(original,inserted);
+        let mut used=state.store.get("experience","case").unwrap();
+        used["uses"]=json!(2);
+        used["lastUsedAt"]=json!("2026-11-30T01:00:00Z");
+        state.store.put("experience",&used).unwrap();
+        assert_eq!(adaptive_key(&state,&scope,"SQLite database",None),inserted);
+        used["lesson"]=json!("Verified checkpoint protocol");
+        state.store.put("experience",&used).unwrap();
+        assert_ne!(adaptive_key(&state,&scope,"SQLite database",None),inserted);
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]

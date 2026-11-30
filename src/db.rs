@@ -180,6 +180,33 @@ impl Store {
                  VALUES(OLD.kind,1)
                  ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
              END;
+             -- Experience retrieval ignores use counters; do not invalidate
+             -- shared candidate rankings on every read. Content and scope
+             -- transitions increment this revision atomically in SQLite.
+             CREATE TRIGGER IF NOT EXISTS experience_corpus_insert
+             AFTER INSERT ON records WHEN NEW.kind='experience'
+             BEGIN
+                 INSERT INTO memory_corpus_revisions(kind,revision)
+                 VALUES('experience',1)
+                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
+             END;
+             CREATE TRIGGER IF NOT EXISTS experience_corpus_update
+             AFTER UPDATE ON records WHEN NEW.kind='experience' AND
+                 json_remove(NEW.data,'$.uses','$.lastUsedAt','$.createdAt','$.updatedAt')
+                 IS NOT
+                 json_remove(OLD.data,'$.uses','$.lastUsedAt','$.createdAt','$.updatedAt')
+             BEGIN
+                 INSERT INTO memory_corpus_revisions(kind,revision)
+                 VALUES('experience',1)
+                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
+             END;
+             CREATE TRIGGER IF NOT EXISTS experience_corpus_delete
+             AFTER DELETE ON records WHEN OLD.kind='experience'
+             BEGIN
+                 INSERT INTO memory_corpus_revisions(kind,revision)
+                 VALUES('experience',1)
+                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
+             END;
              CREATE TABLE IF NOT EXISTS messages(
                  id TEXT PRIMARY KEY,
                  session_id TEXT NOT NULL,
@@ -996,6 +1023,18 @@ impl Store {
         let rows=stmt.query_map(params![limit.clamp(1,256) as i64],record_from_row)
             .map_err(|e|e.to_string())?;
         rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
+    }
+
+    /// One atomic version for the experience cases, including a new epoch
+    /// after database restore. Usage counters do not change the revision.
+    pub fn experience_corpus_revision(&self)->Result<(u64,u64),String>{
+        let conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let revision=conn.query_row(
+            "SELECT COALESCE(
+                (SELECT revision FROM memory_corpus_revisions WHERE kind='experience'),0)",
+            [],|row|row.get::<_,i64>(0)
+        ).map_err(|error|error.to_string())?;
+        Ok((self.cache_epoch.load(Ordering::Acquire),revision.max(0) as u64))
     }
 
     /// O(1) corpus version for memory/attachment-derived document retrieval.
@@ -2472,6 +2511,32 @@ mod tests {
         let deleted=db.memory_corpus_revision().unwrap();
         assert_eq!((deleted.0,deleted.1),(3,1));
         assert_eq!(deleted.2,start.2);
+    }
+
+    #[test]
+    fn experience_revision_changes_on_corrections_but_not_usage_count_updates(){
+        let db=Store::open(Path::new(":memory:")).unwrap();
+        let start=db.experience_corpus_revision().unwrap();
+        db.put("experience",&json!({"id":"case","request":"old request",
+            "lesson":"old lesson","status":"active","scope":"agent"})).unwrap();
+        let created=db.experience_corpus_revision().unwrap();
+        assert_eq!(created.0,start.0);
+        assert_eq!(created.1,start.1+1);
+        let mut used=db.get("experience","case").unwrap();
+        used["uses"]=json!(1);
+        used["lastUsedAt"]=json!("2026-11-30T01:00:00Z");
+        db.put("experience",&used).unwrap();
+        assert_eq!(db.experience_corpus_revision().unwrap(),created,
+            "cache revisions should ignore ordinary use counters");
+        used["lesson"]=json!("corrected, verified response");
+        db.put("experience",&used).unwrap();
+        let corrected=db.experience_corpus_revision().unwrap();
+        assert_eq!(corrected.1,created.1+1);
+        used["status"]=json!("superseded");
+        db.put("experience",&used).unwrap();
+        assert_eq!(db.experience_corpus_revision().unwrap().1,corrected.1+1);
+        assert!(db.remove("experience","case"));
+        assert_eq!(db.experience_corpus_revision().unwrap().1,corrected.1+2);
     }
 
     #[test]
