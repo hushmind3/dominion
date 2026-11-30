@@ -53,6 +53,9 @@ try{
  const insert=db.prepare('INSERT INTO records(kind,id,data) VALUES(?,?,?)')
  const fixture=(kind,value)=>insert.run(kind,value.id,JSON.stringify(value))
  const now=new Date().toISOString()
+ fixture('job',{id:'browser-job',kind:'prompt',status:'completed',createdAt:now,
+  input:{prompt:'Browser native job fixture',sessionId:'browser-session'},
+  result:{executionId:'browser-execution',apiKey:'BROWSER_NATIVE_JOB_SECRET'}})
  fixture('execution',{id:'browser-execution',sessionId:'browser-session',agentId:'fixture-agent',status:'completed',
   request:'Browser evidence fixture',startedAt:now,taskOutcome:'answered_unverified',verified:false,
   plan:'Inspect before writing',decomposition:{subtasks:[{id:'inspect',text:'Inspect workspace',status:'completed'},{id:'write',text:'Write after inspection',dependsOn:['inspect'],status:'pending'}]},
@@ -127,6 +130,17 @@ try{
  await until(async()=> (await api('/api/algorithms')).kinds.flatMap(g=>g.algorithms).find(r=>r.id===registered.id)?.status==='disabled','native disable')
  await screenshot('01-algorithm-management')
  await navigate('activity')
+ await byText('Browser native job fixture').waitFor()
+ await button('네이티브 실행 검증 기록').click()
+ await byText('응답 저장 · 미검증').waitFor()
+ await byText('작업 결과 펼치기').click()
+ const jobReceipt=await page.getByText('작업 결과 펼치기')
+  .locator('..').locator('pre').textContent()
+ assert.ok(jobReceipt?.includes('[redacted]'),
+  'job result must mask provider credentials in native browser')
+ assert.ok(!jobReceipt?.includes('BROWSER_NATIVE_JOB_SECRET'),
+  'job result must not expose raw token')
+ await screenshot('02-job-native-proof')
  await page.getByRole('button').filter({has:byText('Browser evidence fixture')}).click()
  await button('실행·토큰 상세').click()
  await byText('실제 사용 알고리즘과 선택 근거').waitFor()
