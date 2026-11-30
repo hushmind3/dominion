@@ -304,6 +304,65 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn authenticated_get_verifies_upload_without_checksum_echo() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let original = b"encrypted-backup-bytes".to_vec();
+        let expected = original.clone();
+        let server = std::thread::spawn(move || {
+            for (index, incoming) in listener.incoming().take(2).enumerate() {
+                let mut stream = incoming.unwrap();
+                stream.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+                let mut bytes = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let end = loop {
+                    let read = stream.read(&mut chunk).unwrap();
+                    assert!(read > 0, "request closed before headers");
+                    bytes.extend_from_slice(&chunk[..read]);
+                    if let Some(at) = bytes.windows(4).position(|part| part == b"\r\n\r\n") {
+                        break at + 4;
+                    }
+                };
+                let headers = String::from_utf8_lossy(&bytes[..end]).to_ascii_lowercase();
+                assert!(headers.contains("authorization: bearer private-token"));
+                if index == 0 {
+                    assert!(headers.starts_with("put "));
+                    let length = headers.lines().find_map(|line| {
+                        line.strip_prefix("content-length:")
+                            .and_then(|value| value.trim().parse::<usize>().ok())
+                    }).unwrap();
+                    while bytes.len() < end + length {
+                        let read = stream.read(&mut chunk).unwrap();
+                        assert!(read > 0);
+                        bytes.extend_from_slice(&chunk[..read]);
+                    }
+                    assert_eq!(&bytes[end..end + length], expected.as_slice());
+                    stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                } else {
+                    assert!(headers.starts_with("get "));
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        expected.len()
+                    );
+                    stream.write_all(response.as_bytes()).unwrap();
+                    stream.write_all(&expected).unwrap();
+                }
+            }
+        });
+        let path = backup_file();
+        let config = RemoteConfig {
+            base_url: format!("http://127.0.0.1:{port}/backups"),
+            token: "private-token".into(),
+            retries: 0,
+            timeout_secs: 5,
+        };
+        let report = upload(&path, &config).await;
+        assert!(report.uploaded && report.verified, "{report:?}");
+        server.join().unwrap();
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[tokio::test]
     async fn upload_verifies_the_remote_checksum() {
         let (port, hashes) = sink(0, true);
         let path = backup_file();
