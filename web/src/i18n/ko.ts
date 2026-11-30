@@ -1084,6 +1084,8 @@ const ko = {
   'chat.attachOnlyImages': 'PNG, JPEG, WebP, GIF 이미지만 첨부할 수 있습니다.',
   'chat.attachLimit': '이미지는 한 메시지에 최대 8개까지 첨부할 수 있습니다.',
   'chat.attachReadFailed': '이미지 파일을 읽을 수 없습니다.',
+  'chat.visionRequired': '선택된 모델은 이미지 입력 지원이 설정되지 않았습니다.',
+  'chat.visionSwitch': '{provider} · {model}(으)로 변경',
   'models.dlg.reflection': '실행 검토 설정',
   'models.dlg.useReflection': '이 API를 실행 검토에 사용',
   'models.dlg.reflectionModel': '검토할 때 쓸 모델',

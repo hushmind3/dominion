@@ -16,6 +16,7 @@ import {SlashMenu,slashCandidates,slashCommandLabel,slashCommands,type SlashChoi
 import {ModelPicker} from '../components/ModelPicker'
 import {ReasoningSelect,reasoningOptions} from '../components/ReasoningSelect'
 import {useProviderModels} from '../hooks/useProviderModels'
+import {declaredImageSupport} from '../utils/modelVision'
 import {useTranscriptScroll} from '../hooks/useTranscriptScroll'
 import {useChatDraft} from '../hooks/useChatDraft'
 import {useAnchoredPanel} from '../hooks/useAnchoredPanel'
@@ -68,6 +69,9 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const catalogue=useProviderModels(providerId);
  const {value:models,error:modelError}=catalogue;
  const selectedModel=models.find(item=>item.id===model);
+ const supportsImages=declaredImageSupport(selectedProvider,model)
+ const imageProvider=enabledProviders.find(provider=>
+  provider.model&&declaredImageSupport(provider,provider.model))
  const canDisableThinking=selectedProvider?.kind!=='codex'||reasoningOptions(selectedModel,true).includes('none');
  const setRoute=(providerId:string,model:string)=>setOverride({scope:current,providerId,model});
  useEffect(()=>{if(!current){setOverride(undefined);setAgentChoice(undefined)}},[initialAgent,initialProvider,initialModel]);
@@ -425,6 +429,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   if(providerId&&!selectedProvider){setError(t('chat.err.agentApi'));return;}
   if(!providerId){setError(t('chat.err.connectApi'));return;}
   if(!model){setError(t('chat.err.pickModel'));return;}
+  if(pendingImages.length&&!supportsImages){setError(t('chat.visionRequired'));return;}
   const previousTurn=pendingTurn.current;
   const clientTurnId=previousTurn&&previousTurn.scope===current&&previousTurn.text===text
    ?previousTurn.id
@@ -639,6 +644,13 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
       <button type="button" onClick={()=>removeImage(item.key)} aria-label={t('chat.attachRemove')} title={t('chat.attachRemove')} className="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80"><X size={12}/></button>
      </div>)}
     </div>}
+    {pendingImages.length>0&&!supportsImages&&<div role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider-warm bg-surface-muted px-3 py-2 text-ui-xs">
+     <span className="text-ink">{t('chat.visionRequired')}</span>
+     <Button type="button" variant="secondary" disabled={busy||uploading}
+      onClick={()=>imageProvider?.model?setRoute(imageProvider.id,imageProvider.model):openModels()}>
+      {imageProvider?.model?t('chat.visionSwitch',{provider:imageProvider.name,model:imageProvider.model}):t('chat.manageModels')}
+     </Button>
+    </div>}
     {slashOpen&&<SlashMenu items={slashItems} active={slashActive} onChoose={chooseSlash}/>}
     <form onSubmit={send} className="conversation-composer">
      <TextArea ref={inputRef} rows={1} placeholder={t("chat.inputPlaceholder")} value={input} onChange={e=>{const next=e.target.value;setInput(next);setSlashOpen(next.startsWith('/')&&!next.includes('\n'));setSlashActive(0);const el=e.currentTarget;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,180)+'px'}} onKeyDown={appendKey} aria-controls="dominion-slash-menu" aria-expanded={slashOpen} className="conversation-composer-input"/>
@@ -656,7 +668,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
        <span className="hidden text-ui-micro text-muted sm:inline">{t('chat.enterHint')}</span>
        <VoiceButton key={selectedSession?.id||'new-session'} disabled={busy||Boolean(selectedSession?.roomId)} onText={text=>setInput(previous=>(previous?previous+' ':'')+text)}/>
        {busy?<Button className="conversation-composer-send !bg-rose-600 hover:!bg-rose-700" type="button" onClick={()=>void stopChat()} disabled={stopping} title={stopping?t('chat.stopping'):t('chat.stop')} aria-label={stopping?t('chat.stopping'):t('chat.stop')}>{stopping?<LoaderCircle size={18} className="animate-spin"/>:<Square size={18} fill="currentColor"/>}</Button>
-       :<Button className="conversation-composer-send" disabled={stopping||uploading||Boolean(selectedSession?.roomId)||(Boolean(current)&&sessions.loading)||(!input.trim()&&!pendingImages.length)} type="submit" title={t('chat.send')}><ArrowUp size={19}/></Button>}
+       :<Button className="conversation-composer-send" disabled={stopping||uploading||Boolean(selectedSession?.roomId)||(Boolean(current)&&sessions.loading)||(!input.trim()&&!pendingImages.length)||(pendingImages.length>0&&!supportsImages)} type="submit" title={t('chat.send')}><ArrowUp size={19}/></Button>}
       </div>
      </div>
     </form></div>

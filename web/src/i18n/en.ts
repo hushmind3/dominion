@@ -1085,6 +1085,8 @@ const en: Record<LocaleKey, string> = {
   'chat.attachOnlyImages': 'Only PNG, JPEG, WebP or GIF images can be attached.',
   'chat.attachLimit': 'Up to 8 images per message.',
   'chat.attachReadFailed': 'Could not read the image file.',
+  'chat.visionRequired': 'The selected model does not declare image input support.',
+  'chat.visionSwitch': 'Switch to {provider} · {model}',
   'models.dlg.reflection': 'Execution review settings',
   'models.dlg.useReflection': 'Use this API for execution review',
   'models.dlg.reflectionModel': 'Reflection model',
