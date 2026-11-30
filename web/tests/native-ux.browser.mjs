@@ -89,7 +89,7 @@ try{
  assert.ok(privateEvidence?.includes('[redacted]'),'owner API token must be redacted')
  assert.ok(!privateEvidence?.includes('BROWSER_APPROVAL_SECRET_CANARY'),
   'raw approval arguments must never appear in the DOM')
- await approvalPanel.getByRole('button',{name:'거절',exact:true}).click()
+ await approvalPanel.getByRole('button',{name:'거부',exact:true}).click()
  await until(async()=>(await api('/api/approvals'))
   .every(item=>item.id!=='browser-approval'),'approval was persisted and removed from queue')
  const verify=new DatabaseSync(join(data,'dominion.sqlite'))
