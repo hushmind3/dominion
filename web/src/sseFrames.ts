@@ -44,3 +44,10 @@ export function consumeSseFrame(lastSeq:number,frame:SseFrame,payload:Record<str
  if(seq!==null&&seq<=lastSeq)return {deliver:false,cursor:lastSeq}
  return {deliver:true,cursor:seq??lastSeq}
 }
+
+/** The Rust SSE route emits a keepalive every 15 seconds. A long silence
+ * indicates a dead connection even if fetch/read promises never reject. */
+export function streamStalled(lastActivity:number,now:number,timeoutMs=60_000):boolean{
+ return Number.isFinite(lastActivity)&&Number.isFinite(now)&&
+  now>=lastActivity&&now-lastActivity>timeoutMs
+}

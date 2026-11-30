@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {SseFrameDecoder,sseSequence,consumeSseFrame} from '../src/sseFrames.ts'
+import {SseFrameDecoder,sseSequence,consumeSseFrame,streamStalled} from '../src/sseFrames.ts'
 
 test('incremental SSE framing handles split UTF-8 and CRLF without losing event IDs',()=>{
  const text=': heartbeat\r\n\r\nid: 31\r\ndata: {"type":"record","label":"안녕하세요"}\r\n\r\n'
@@ -47,4 +47,12 @@ test('cursor reducer rejects duplicates and rewinds only on explicit server rese
  assert.deepEqual(consumeSseFrame(8,{data:'{}'},{type:'stream_resync',reason:'gap'}),{deliver:true,cursor:8})
  assert.deepEqual(consumeSseFrame(8,{data:'{}'},{type:'stream_resync',reason:'reset'}),{deliver:true,cursor:0})
  assert.deepEqual(consumeSseFrame(0,f(1),{seq:1}),{deliver:true,cursor:1})
+})
+
+test('silent SSE watchdog only reconnects when heartbeat window expires',()=>{
+ assert.equal(streamStalled(1000,61_000),false)
+ assert.equal(streamStalled(1000,61_001),true)
+ assert.equal(streamStalled(1000,2000),false)
+ assert.equal(streamStalled(1000,500),false)
+ assert.equal(streamStalled(NaN,100_000),false)
 })

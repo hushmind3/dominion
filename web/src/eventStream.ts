@@ -1,39 +1,59 @@
 import {apiFetch} from './api'
-import {SseFrameDecoder,consumeSseFrame} from './sseFrames'
+import {SseFrameDecoder,consumeSseFrame,streamStalled} from './sseFrames'
 
 export type DominionEvent={type?:string;kind?:string;seq?:number;[key:string]:any}
 
-/** Authenticated durable event stream with cursor replay and reconnect.
- * Unlike EventSource, fetch sends the existing X-Dominion-Token header.
- * Tokens never appear in URLs or persisted browser storage. */
+/** Authenticated durable event stream. Fetch carries X-Dominion-Token while
+ * reconnect replay uses only a non-secret in-memory sequence cursor. */
 export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void):()=>void{
  let closed=false
  let lastSeq=0
  let backoffMs=1000
+ let lastActivity=Date.now()
  let active:AbortController|null=null
  let retry:number|null=null
+ const scheduleRetry=()=>{
+  if(closed||retry!==null)return
+  const delay=backoffMs
+  backoffMs=Math.min(backoffMs*2,30_000)
+  retry=window.setTimeout(()=>{retry=null;void connect()},delay)
+ }
  const connect=async()=>{
-  if(closed)return
+  if(closed||active)return
   const controller=new AbortController()
   active=controller
+  lastActivity=Date.now()
+  // A hung proxy can hold both fetch() and reader.read() open indefinitely.
+  // The server sends a 15-second keepalive, so a 60-second silent connection
+  // needs a new connection even when abort never settles the old Promise.
+  const watchdog=window.setInterval(()=>{
+   if(closed||active!==controller||!streamStalled(lastActivity,Date.now()))return
+   active=null
+   controller.abort()
+   scheduleRetry()
+  },15_000)
+  controller.signal.addEventListener('abort',()=>window.clearInterval(watchdog),{once:true})
   try{
    const response=await apiFetch('/api/events?after='+lastSeq,{
     signal:controller.signal,headers:{Accept:'text/event-stream'}
    })
+   if(closed||controller.signal.aborted||active!==controller)return
    if(!response.ok)throw Error('Event stream HTTP '+response.status)
    if(!response.body||!response.headers.get('Content-Type')?.startsWith('text/event-stream'))
     throw Error('No event stream body')
    backoffMs=1000
+   lastActivity=Date.now()
    const reader=response.body.getReader()
    const decoder=new TextDecoder()
    const frames=new SseFrameDecoder()
    try{
-    while(!closed&&!controller.signal.aborted){
+    while(!closed&&!controller.signal.aborted&&active===controller){
      const {done,value}=await reader.read()
+     if(closed||controller.signal.aborted||active!==controller)break
      if(done)break
-     const text=decoder.decode(value,{stream:true})
-     for(const frame of frames.feed(text)){
-      if(closed||controller.signal.aborted)break
+     lastActivity=Date.now()
+     for(const frame of frames.feed(decoder.decode(value,{stream:true}))){
+      if(closed||controller.signal.aborted||active!==controller)break
       let item:DominionEvent
       try{
        item=JSON.parse(frame.data)
@@ -42,27 +62,43 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void):()=
       const accepted=consumeSseFrame(lastSeq,frame,item)
       lastSeq=accepted.cursor
       if(!accepted.deliver)continue
-      try{onEvent(item)}catch{/* subscriber failures must not close the stream */}
+      try{onEvent(item)}catch{/* a subscriber must not poison transport */}
      }
     }
    }finally{
-    await reader.cancel().catch(()=>{})
+    // reader.cancel can also hang on a broken proxy. Cleanup is best effort;
+    // the next connection is never held hostage by an old reader's settlement.
+    void reader.cancel().catch(()=>{})
    }
-  }catch{/* retry on disconnect or engine restart */}
+  }catch{/* retry if backend/proxy restarts */}
   finally{
-   if(active===controller)active=null
-   if(!closed){
-    const delay=backoffMs
-    backoffMs=Math.min(backoffMs*2,30_000)
-    retry=window.setTimeout(()=>{retry=null;void connect()},delay)
+   window.clearInterval(watchdog)
+   if(active===controller){
+    active=null
+    scheduleRetry()
    }
   }
  }
+ const wake=()=>{
+  if(closed)return
+  if(active&&!streamStalled(lastActivity,Date.now()))return
+  active?.abort()
+  active=null
+  if(retry!==null){window.clearTimeout(retry);retry=null}
+  void connect()
+ }
+ const onVisible=()=>{if(document.visibilityState==='visible')wake()}
+ window.addEventListener('online',wake)
+ window.addEventListener('focus',wake)
+ document.addEventListener('visibilitychange',onVisible)
  void connect()
  return()=>{
   closed=true
   if(retry!==null){window.clearTimeout(retry);retry=null}
   active?.abort()
   active=null
+  window.removeEventListener('online',wake)
+  window.removeEventListener('focus',wake)
+  document.removeEventListener('visibilitychange',onVisible)
  }
 }
