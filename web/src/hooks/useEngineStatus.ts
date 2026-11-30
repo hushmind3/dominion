@@ -17,9 +17,9 @@ export function useEngineStatus() {
       statusRequest = controller
       try {
         const value = await get<{jobs: number; branch: string; commit: string}>('/api/status', controller.signal)
-        if (mounted) setStatus(previous => ({...previous, online: true, connecting: false, running: Number(value.jobs) || 0, engineBuild: {branch: value.branch, commit: value.commit}}))
+        if (mounted && statusRequest===controller) setStatus(previous => ({...previous, online: true, connecting: false, running: Number(value.jobs) || 0, engineBuild: {branch: value.branch, commit: value.commit}}))
       } catch {
-        if (mounted) setStatus(previous => ({...previous, online: false, connecting: false, running: 0, engineBuild: null}))
+        if (mounted && statusRequest===controller) setStatus(previous => ({...previous, online: false, connecting: false, running: 0, engineBuild: null}))
       } finally {if(statusRequest===controller)statusRequest=undefined}
     }
     const approvals = async () => {
@@ -28,9 +28,9 @@ export function useEngineStatus() {
       approvalRequest = controller
       try {
         const value = await get<unknown[]>('/api/approvals', controller.signal)
-        if (mounted) setStatus(previous => ({...previous, pending: Array.isArray(value) ? value.length : 0}))
+        if (mounted && approvalRequest===controller) setStatus(previous => ({...previous, pending: Array.isArray(value) ? value.length : 0}))
       } catch {
-        if (mounted) setStatus(previous => ({...previous, pending: 0}))
+        if (mounted && approvalRequest===controller) setStatus(previous => ({...previous, pending: 0}))
       } finally {if(approvalRequest===controller)approvalRequest=undefined}
     }
     void check()
