@@ -217,6 +217,14 @@ try{
  assert.equal(native.status,'completed',
   'real native SDK run should complete with the local fixture model: '+JSON.stringify(native))
  assert.ok(native.id,'native task must have a durable run ID')
+ assert.equal(native.runRef?.executionId,native.id,
+  'native job must link to its real execution journal')
+ const evidenceButton=page.getByRole('button',{
+  name:/실행·토큰 상세|Execution & token details/
+ }).first()
+ await evidenceButton.waitFor({timeout:20000})
+ await evidenceButton.click()
+ await page.getByText(/요청 구성|Request footprint/).first().waitFor({timeout:12000})
 
  const crossOrigin=await fetch(origin+'/api/policy',{
   method:'POST',
