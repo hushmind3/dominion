@@ -220,8 +220,8 @@ pub(crate) fn project(state:&AppState,job:&Value)->Value{
     let execution_ref=job["id"].as_str().and_then(|id| {
         state.store.get("execution",id).filter(|execution|
             job["sessionId"].is_null() || execution["sessionId"]==job["sessionId"])
-            .map(|_|json!({"version":1,"surface":"native","runId":id,
-                "executionId":id}))
+            .map(|_|json!({"version":1,"surface":"sdk","runId":id,
+                "parentRunId":Value::Null,"executionId":id}))
     }).unwrap_or(Value::Null);
     let stream=&job["nativeStream"];
     let stream_progress=if job["status"]=="running" && stream["stage"]=="receiving" {
@@ -709,7 +709,8 @@ mod tests{
         let live=project(&state,&job);
         assert_eq!(live["runRef"]["executionId"],"run-one");
         assert_eq!(live["runRef"]["runId"],"run-one");
-        assert_eq!(live["runRef"]["surface"],"native");
+        assert_eq!(live["runRef"]["surface"],"sdk");
+        assert!(live["runRef"]["parentRunId"].is_null());
         let _=std::fs::remove_dir_all(root);
     }
 
