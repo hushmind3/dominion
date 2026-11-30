@@ -509,6 +509,26 @@ pub(crate) fn command_matches(item: &Value, command: &str) -> bool {
     }
     actual.trim() == command.trim()
 }
+/// A successful observation-only shell receipt cannot prove a newly
+/// created or edited file. Composite shell programs remain admissible only
+/// when the frozen before/after artifact check independently passes.
+fn shell_is_observation_only(item:&Value)->bool{
+    if !matches!(tool_name(item),"shell_exec"|"terminal_exec"){return false;}
+    let args=item.get("arguments").or_else(||item.get("args")).unwrap_or(&Value::Null);
+    let command=args["command"].as_str().unwrap_or("").trim();
+    if command.is_empty() || command.chars().any(|ch|
+        matches!(ch,';'|'|'|'&'|'>'|'<'|'\n')) {return false;}
+    let mut parts=command.split_whitespace();
+    let first=parts.next().unwrap_or("");
+    let command_name=Path::new(first).file_name().and_then(|name|name.to_str()).unwrap_or("");
+    if command_name=="git" {
+        return matches!(parts.next().unwrap_or(""),
+            "status"|"diff"|"log"|"show"|"branch"|"rev-parse");
+    }
+    matches!(command_name,"pwd"|"ls"|"cat"|"head"|"tail"|"wc"|"stat"|
+        "find"|"grep"|"rg"|"whoami"|"date"|"uname"|"which"|"realpath")
+}
+
 pub(crate) fn acceptance_gaps(
     state: &AppState,
     goal: &str,
@@ -597,13 +617,16 @@ pub(crate) fn acceptance_gaps(
         }
     }
     let executed_effect = evidence.iter().any(|item| {
-        successful_evidence(item) && crate::engine::effect::is_effectful(
-            tool_name(item), item.get("arguments").or_else(||item.get("args")).unwrap_or(&Value::Null),
-        )
+        successful_evidence(item) && !shell_is_observation_only(item)
+            && crate::engine::effect::is_effectful(
+                tool_name(item),
+                item.get("arguments").or_else(||item.get("args")).unwrap_or(&Value::Null),
+            )
     });
     if looks_actionable(goal) && !evidence.iter().any(is_action_evidence) && !has_explicit_tool
         && !(verified_artifact_change && executed_effect)
-        && !(verified_creation_state && evidence.iter().any(successful_evidence)) {
+        && !(verified_creation_state && (executed_effect
+            || evidence.iter().any(is_action_evidence))) {
         gaps.push("변경 또는 실행을 입증하는 성공한 도구 결과가 없습니다. 조회 결과만으로 행동 목표를 완료할 수 없습니다.".into());
     }
     gaps
@@ -692,6 +715,42 @@ mod created_artifact_proof_tests {
         std::fs::write(&path,"created in this attempt").unwrap();
         assert!(check_acceptance(&state,instruction,&checks,&noop).is_empty(),
             "a changed artifact plus a successful write is evidence of work");
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn observational_shell_success_cannot_take_credit_for_an_unrelated_created_file(){
+        let (state,root)=fixture();
+        let instruction="Create report.txt";
+        let checks=prepare_acceptance_checks(&state,instruction);
+        std::fs::write(root.join("report.txt"),"someone else created it").unwrap();
+        for command in ["pwd","ls","cat README.md","git status","git diff"] {
+            let readonly=vec![json!({"tool":"shell_exec",
+                "arguments":{"command":command},"result":{"exitCode":0}})];
+            assert!(!check_acceptance(&state,instruction,&checks,&readonly).is_empty(),
+                "read-only shell '{command}' must not claim file creation");
+        }
+        let real=vec![json!({"tool":"shell_exec",
+            "arguments":{"command":"touch report.txt"},"result":{"exitCode":0}})];
+        assert!(check_acceptance(&state,instruction,&checks,&real).is_empty());
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn composite_mutation_can_satisfy_frozen_file_change_proof(){
+        let (state,root)=fixture();
+        let path=root.join("report.txt");
+        std::fs::write(&path,"before").unwrap();
+        let instruction="Modify report.txt";
+        let checks=prepare_acceptance_checks(&state,instruction);
+        std::fs::write(&path,"after").unwrap();
+        let command="cd . && touch report.txt && ls report.txt";
+        let evidence=vec![json!({"tool":"shell_exec",
+            "arguments":{"command":command},"result":{"exitCode":0}})];
+        assert!(check_acceptance(&state,instruction,&checks,&evidence).is_empty(),
+            "mutating compound shell + independently changed artifact is sufficient");
         drop(state);
         let _=std::fs::remove_dir_all(root);
     }
