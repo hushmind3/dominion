@@ -153,7 +153,9 @@ export function NativeAgentPanel({providers,openRunId,onRunChanged}:{providers:P
    const created=await post<SdkRun>('/api/sdk/runs',{...request,idempotencyKey:retryStart.current.key})
    if(generation!==selectionGeneration.current)return
    retryStart.current=null
-   ++selectionGeneration.current
+   // beginOperation already owns this generation. Advancing it again would
+   // make endOperation(generation) a no-op, permanently locking the panel
+   // busy and preventing approval polling after starting a run.
    setRun(created);setHistoryOpen(false);setNotice('');onRunChanged?.()
    void refreshHistory().catch(()=>{})
   }catch(e){if(generation===selectionGeneration.current)setError((e as Error).message)}
