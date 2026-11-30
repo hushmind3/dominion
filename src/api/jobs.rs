@@ -91,7 +91,12 @@ pub async fn create(State(state):State<AppState>,Json(body):Json<Value>)->Respon
 pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Response{
     let Some(job)=state.store.get("job",&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.")};
     if !matches!(job["status"].as_str(),Some("queued"|"running")){return error(StatusCode::CONFLICT,"진행 중인 작업만 중단할 수 있습니다.");}
-    if let Some(session)=job["sessionId"].as_str(){state.cancel_session(session);}
+    // Enqueued prompt jobs carry their session under input.sessionId. Once
+    // admitted, the worker mirrors it at the root. Both shapes must cancel
+    // the live session epoch, not merely set a UI-facing job flag.
+    let session=job["sessionId"].as_str()
+        .or_else(||job.pointer("/input/sessionId").and_then(Value::as_str));
+    if let Some(session)=session{state.cancel_session(session);}
     match state.store.patch_if("job",&id,"status",&job["status"],&json!({"status":"cancelled","cancelRequested":true,"finishedAt":chrono::Utc::now().to_rfc3339()})){
         Some(saved)=>{state.bus.record("job",&saved);Json(saved).into_response()},None=>state.store.get("job",&id).map(|j|Json(j).into_response()).unwrap_or_else(||error(StatusCode::CONFLICT,"작업 상태가 변경되었습니다."))
     }
@@ -251,6 +256,42 @@ mod scoped_listing_tests {
         drop(state);
         let _=std::fs::remove_dir_all(root);
     }
+    #[tokio::test]
+    async fn cancelling_a_queued_prompt_uses_its_input_session_and_blocks_execution(){
+        let state=fixture_state_for_dashboard_test();
+        state.store.put("session",&json!({"id":"owner-session"})).unwrap();
+        state.store.put("job",&json!({
+            "id":"queued-owner-job","kind":"prompt","status":"queued",
+            "input":{"sessionId":"owner-session","prompt":"write a file"}
+        })).unwrap();
+        let response=cancel(State(state.clone()),Path("queued-owner-job".into())).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        assert!(state.is_cancelled("owner-session"),
+            "the persisted session must receive a cancellation epoch");
+        let saved=state.store.get("job","queued-owner-job").unwrap();
+        assert_eq!(saved["status"],"cancelled");
+        assert_eq!(saved["cancelRequested"],true);
+        assert!(saved["finishedAt"].is_string());
+        let again=cancel(State(state.clone()),Path("queued-owner-job".into())).await;
+        assert_eq!(again.status(),StatusCode::CONFLICT);
+        assert_eq!(state.store.get("job","queued-owner-job").unwrap()["status"],"cancelled");
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_running_prompt_keeps_the_inflight_session_cancelled(){
+        let state=fixture_state_for_dashboard_test();
+        state.store.put("session",&json!({"id":"live-session"})).unwrap();
+        state.store.put("job",&json!({
+            "id":"live-job","kind":"prompt","status":"running",
+            "sessionId":"live-session",
+            "input":{"prompt":"make changes"}
+        })).unwrap();
+        let response=cancel(State(state.clone()),Path("live-job".into())).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        assert!(state.is_cancelled("live-session"));
+        assert_eq!(state.store.get("job","live-job").unwrap()["status"],"cancelled");
+    }
+
     #[tokio::test]
     async fn dashboard_overview_is_bounded_without_changing_unfiltered_job_history(){
         let state=fixture_state_for_dashboard_test();
