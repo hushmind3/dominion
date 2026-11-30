@@ -40,3 +40,10 @@ test('native SDK task controls isolate owner generations and reconcile through l
  assert.match(panel,/window\.addEventListener\('dominion-data-change',scoped\)/)
  assert.match(panel,/const timer=setInterval\(refresh,12000\)/)
 })
+
+test('room inference capability cache invalidates on owner credential change',()=>{
+ const source=read('src/hooks/useInferenceSupport.ts')
+ assert.match(source,/window\.addEventListener\('dominion-auth-changed',load\)/)
+ assert.match(source,/window\.removeEventListener\('dominion-auth-changed',load\)/)
+ assert.match(source,/controller\?\.abort\(\)/)
+})

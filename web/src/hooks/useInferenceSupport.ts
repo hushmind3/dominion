@@ -34,7 +34,15 @@ export function useRoomInferenceSupport(routes:InferenceRoute[]){
   }
   load()
   window.addEventListener('dominion-data-change',changed)
-  return()=>{controller?.abort();window.removeEventListener('dominion-data-change',changed)}
+  // Route capabilities and provider permissions are owner-specific.
+  // Invalidate the old results even when an account switch keeps the same
+  // providerId/model strings and therefore the same React dependency key.
+  window.addEventListener('dominion-auth-changed',load)
+  return()=>{
+   controller?.abort()
+   window.removeEventListener('dominion-data-change',changed)
+   window.removeEventListener('dominion-auth-changed',load)
+  }
  },[key])
  return state.key===key?state:{key,rows:[],loading:true,error:''}
 }
