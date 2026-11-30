@@ -1,4 +1,6 @@
 import {jsonSseFrames,SseFrameError} from './sse.js';
+import {validExecutionEventPage,type ExecutionEventPage} from './execution-events.js';
+export type {ExecutionEventPage} from './execution-events.js';
 /** TypeScript SDK for the independent DOMINION Rust engine, not a second agent loop. */
 export interface RecordItem {id:string;createdAt?:string;updatedAt?:string;[key:string]:unknown}
 export interface Agent extends RecordItem {name:string;systemPrompt?:string;providerId?:string;model?:string}
@@ -346,6 +348,14 @@ export class Dominion{
     list:(limit=200,offset=0)=>this.request<unknown[]>('GET','/api/executions?limit='+limit+'&offset='+offset),
     get:(executionId:string)=>this.request<unknown>('GET','/api/executions/'+id(executionId)),
     operations:(executionId:string)=>this.request<unknown[]>('GET','/api/executions/'+id(executionId)+'/operations'),
+    events:async(executionId:string,after=0,limit=80,signal?:AbortSignal):Promise<ExecutionEventPage>=>{
+      if(!Number.isSafeInteger(after)||after<0)throw new RangeError('Invalid execution event cursor');
+      if(!Number.isSafeInteger(limit)||limit<1||limit>200)throw new RangeError('Execution event page limit must be 1-200');
+      const page=await this.request<ExecutionEventPage>('GET','/api/executions/'+id(executionId)+
+        '/events?after='+after+'&limit='+limit,undefined,signal);
+      if(!validExecutionEventPage(page,executionId,after,limit))throw new DominionStreamError('Invalid execution event page');
+      return page;
+    },
     cancel:(executionId:string)=>this.request<unknown>('POST','/api/executions/'+id(executionId)+'/cancel',{})
   };
   private async *stream(path:string,method:'GET'|'POST',body?:unknown,signal?:AbortSignal):AsyncGenerator<unknown>{
@@ -376,7 +386,11 @@ export class Dominion{
   }
   /** Automatically reconnects and deduplicates using the latest durable cursor. */
   async *watchEvents(options:StreamOptions&{retryDelayMs?:number}={}):AsyncGenerator<EngineEvent>{
-    let after=options.after??0,delay=Math.max(100,options.retryDelayMs??1000);
+    let after=options.after??0;
+    const requestedDelay=options.retryDelayMs??1000;
+    if(!Number.isSafeInteger(after)||after<0)throw new RangeError('Invalid event cursor');
+    if(!Number.isFinite(requestedDelay)||requestedDelay<0)throw new RangeError('Invalid event retry delay');
+    const delay=Math.min(2147483647,Math.max(100,requestedDelay));
     while(!options.signal?.aborted){
       try{
         for await(const event of this.events({...options,after})){

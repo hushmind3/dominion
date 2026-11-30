@@ -2,10 +2,9 @@ import {useEffect,useRef,useState} from 'react'
 import {Activity,ChevronDown,ChevronRight,LoaderCircle,RefreshCw} from 'lucide-react'
 import {get} from '../api'
 import {useLocale} from '../i18n'
+import {validExecutionEventPage,type ExecutionEventPage} from '../../../sdk/typescript/src/execution-events'
 
-type RunRef={version:number;surface:string;runId:string;parentRunId?:string|null}
-type EventRow={version:number;eventSeq:number;eventType:string;runRef:RunRef;sourceJournal:string;phase:string}
-type EventPage={executionId:string;events:EventRow[];nextAfter:number;hasMore:boolean;historyTruncated:boolean;earliestAvailableSeq?:number|null}
+type EventRow=ExecutionEventPage['events'][number]
 const friendly=(event:EventRow,en:boolean)=>{
  const ko:Record<string,string>={queued:'대기 중',running:'실행 중',waiting_approval:'승인 대기',verifying:'검증 중',finalizing:'마무리 중',succeeded:'완료',failed:'실패',cancelled:'취소',interrupted:'중단',needs_review:'검토 필요'}
  return en?event.phase.replaceAll('_',' '):(ko[event.phase]||event.phase)
@@ -37,13 +36,13 @@ export function RunEventTimeline({executionId}:{executionId:string}){
   inFlight.current=controller
   setLoading(true);setError('')
   try{
-   const page=await get<EventPage>(
-    '/api/executions/'+encodeURIComponent(executionId)+'/events?limit=80&after='+(reset?0:cursor),
+   const after=reset?0:cursor
+   const page=await get<ExecutionEventPage>(
+    '/api/executions/'+encodeURIComponent(executionId)+'/events?limit=80&after='+after,
     controller.signal
    )
    if(controller.signal.aborted||token!==epoch.current)return
-   if(page.executionId!==executionId||!Array.isArray(page.events)||page.events.some(event=>
-    event.runRef?.runId!==executionId||event.sourceJournal!=='execution'||!Number.isSafeInteger(event.eventSeq)))
+   if(!validExecutionEventPage(page,executionId,after,80))
     throw Error(en?'Execution event binding mismatch':'실행 이벤트 연결 정보가 일치하지 않습니다.')
    setRows(previous=>{
     const merged=reset?[]:previous

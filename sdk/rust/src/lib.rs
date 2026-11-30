@@ -74,6 +74,36 @@ pub struct RunView {
     pub source_journal: String,
 }
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct ExecutionEventPage {
+    pub execution_id:String,
+    pub events:Vec<harness::RunEvent>,
+    pub next_after:u64,
+    pub has_more:bool,
+    pub history_truncated:bool,
+    pub earliest_available_seq:Option<u64>,
+}
+impl ExecutionEventPage {
+    fn validate(&self,id:&str,after:u64,limit:usize)->Result<(),Error>{
+        let invalid=||Error::Stream("Invalid execution event page".into());
+        if self.execution_id!=id||self.next_after<after||self.events.len()>limit{
+            return Err(invalid());
+        }
+        let mut previous=after;
+        for event in &self.events {
+            if event.run_ref.run_id!=id||event.source_journal!="execution"
+                ||event.event_seq<=previous||event.event_seq>self.next_after {
+                return Err(invalid());
+            }
+            previous=event.event_seq;
+        }
+        if self.has_more&&(self.events.len()!=limit||previous!=self.next_after){
+            return Err(invalid());
+        }
+        Ok(())
+    }
+}
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Event {
     pub seq: u64,
     #[serde(rename = "type")] pub kind: String,
@@ -316,6 +346,19 @@ impl Dominion {
     pub async fn executions(&self) -> Result<Vec<Value>, Error> {
         self.get(&["api", "executions"]).await
     }
+    /// Read a bounded execution history without replaying model or tool effects.
+    pub async fn execution_events(&self,id:&str,after:u64,limit:usize)
+        ->Result<ExecutionEventPage,Error>{
+        if !(1..=200).contains(&limit)||after>i64::MAX as u64{
+            return Err(Error::Url("Invalid execution event cursor or page limit".into()));
+        }
+        let mut url=self.url(&["api","executions",id,"events"])?;
+        url.query_pairs_mut().append_pair("after",&after.to_string())
+            .append_pair("limit",&limit.to_string());
+        let page:ExecutionEventPage=self.open(Method::GET,url,None,false).await?.json().await?;
+        page.validate(id,after,limit)?;
+        Ok(page)
+    }
     /// Returns the same durable sequence as GET /api/events?after=N.
     /// Persist the last event seq on the caller side for crash-safe resubscription.
     pub async fn events(&self, after: u64) -> Result<EventStream<Event>, Error> {
@@ -503,6 +546,24 @@ mod tests {
             "task/b","preview"]).unwrap();
         assert_eq!(path.path(),
             "/api/task-teams/lead%2Fa/worktrees/task%2Fb/preview");
+    }
+    #[test]
+    fn execution_event_page_checks_cursor_and_binding(){
+        let event=json!({"version":1,"eventSeq":12,
+            "runRef":{"version":1,"surface":"chat","runId":"run-a","parentRunId":null},
+            "phase":"running","eventType":"record","sourceJournal":"execution"});
+        let mut page:ExecutionEventPage=serde_json::from_value(json!({
+            "executionId":"run-a","events":[event],"nextAfter":20,
+            "hasMore":false,"historyTruncated":false,"earliestAvailableSeq":1
+        })).unwrap();
+        assert!(page.validate("run-a",10,2).is_ok());
+        assert!(page.validate("other",10,2).is_err());
+        assert!(page.validate("run-a",12,2).is_err());
+        page.has_more=true;
+        assert!(page.validate("run-a",10,2).is_err());
+        page.has_more=false;
+        page.next_after=11;
+        assert!(page.validate("run-a",10,2).is_err());
     }
     #[test]
     fn terminal_status_is_engine_owned() {

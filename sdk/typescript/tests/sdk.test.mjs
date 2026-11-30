@@ -338,3 +338,35 @@ test('SDK credentials are not sent through automatic redirects',async()=>{
  const sdk=new Dominion({adminToken:'owner',fetch:async(_url,init)=>{assert.equal(init.redirect,'error');return reply({ok:true})}});
  await sdk.health();
 });
+
+test('execution events validate global cursor, run binding and ordering before exposing the page',async()=>{
+ const calls=[];
+ const event=(seq,runId='run/a')=>({version:1,eventSeq:seq,eventType:'record',
+  runRef:{version:1,surface:'chat',runId,parentRunId:null},phase:'running',sourceJournal:'execution'});
+ let page={executionId:'run/a',events:[event(12),event(18)],nextAfter:25,
+  hasMore:false,historyTruncated:true,earliestAvailableSeq:11};
+ const sdk=new Dominion({fetch:async(url,init)=>{calls.push({url,init});return reply(page);}});
+ assert.equal((await sdk.executions.events('run/a',10,2)).nextAfter,25);
+ assert.match(calls[0].url,/executions\/run%2Fa\/events\?after=10&limit=2$/);
+ const valid=page;
+ for(const bad of [
+  {...valid,nextAfter:9},{...valid,nextAfter:17},
+  {...valid,events:[event(18),event(12)]},
+  {...valid,events:[event(12),event(12)]},
+  {...valid,events:[event(12,'foreign')]},
+  {...valid,hasMore:true},
+  {...valid,events:[],hasMore:true}
+ ]){
+  page=bad;
+  await assert.rejects(()=>sdk.executions.events('run/a',10,2),DominionStreamError);
+ }
+ await assert.rejects(()=>sdk.executions.events('run/a',-1),RangeError);
+ await assert.rejects(()=>sdk.executions.events('run/a',0,201),RangeError);
+});
+test('watchEvents rejects invalid cursors instead of reconnecting forever',async()=>{
+ let calls=0;
+ const sdk=new Dominion({fetch:async()=>{calls++;return sse('')}});
+ await assert.rejects(()=>sdk.watchEvents({after:-1}).next(),RangeError);
+ await assert.rejects(()=>sdk.watchEvents({retryDelayMs:NaN}).next(),RangeError);
+ assert.equal(calls,0);
+});
