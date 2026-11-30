@@ -398,7 +398,21 @@ pub(crate) fn successful_evidence(item: &Value) -> bool {
     if result.is_null() || tool_name(item).is_empty() {
         return false;
     }
-    if item.get("status").and_then(Value::as_str) == Some("failed")
+    // Optimistic result bodies do not prove unsettled effects. Tool calls can
+    // be accepted, queued, interrupted or outcome-unknown while carrying an
+    // earlier success payload; none may satisfy a frozen acceptance criterion.
+    if matches!(item["status"].as_str(),Some(
+        "queued"|"pending"|"accepted"|"running"|"interrupted"|
+        "cancelled"|"failed"|"needs_review"|"blocked"))
+        || matches!(result["status"].as_str(),Some(
+            "queued"|"pending"|"running"|"interrupted"|
+            "cancelled"|"failed"|"needs_review"))
+        || item["outcomeUnknown"]==true
+        || result["outcomeUnknown"]==true
+        || item["toolReceipt"]["outcomeUnknown"]==true
+        || item["effectState"]=="effect_unknown"
+        || item["toolReceipt"]["effectState"]=="effect_unknown"
+        || item["toolReceipt"]["status"]=="effect_unknown"
         || result.get("isError").and_then(Value::as_bool) == Some(true)
         || result.get("success").and_then(Value::as_bool) == Some(false)
         || result
@@ -638,6 +652,37 @@ mod inference_tests {
     use super::*;
 
     #[test]
+    fn unsettled_receipts_never_prove_action_effects_even_with_success_json(){
+        for receipt in [
+            json!({"tool":"workspace_write","status":"running",
+                "result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"pending",
+                "result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"interrupted",
+                "result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"cancelled",
+                "result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "outcomeUnknown":true,"result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "result":{"success":true,"outcomeUnknown":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "toolReceipt":{"outcomeUnknown":true},"result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "effectState":"effect_unknown","result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "toolReceipt":{"status":"effect_unknown"},"result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "result":{"status":"pending","success":true}}),
+        ]{
+            assert!(!successful_evidence(&receipt),"{receipt}");
+            assert!(!is_action_evidence(&receipt),"{receipt}");
+        }
+        assert!(successful_evidence(&json!({"tool":"workspace_write",
+            "status":"completed","result":{"success":true}})));
+    }
+
+    #[test]
     fn desktop_filename_with_spaces_is_never_replaced_by_its_last_word() {
         for input in [
             "바탕화면에 코덱스 ㅂㅅ.md파일만들어봐라",
@@ -752,6 +797,22 @@ mod created_artifact_proof_tests {
         assert!(check_acceptance(&state,instruction,&checks,&evidence).is_empty(),
             "mutating compound shell + independently changed artifact is sufficient");
         drop(state);
+        let _=std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn an_optimistic_running_write_cannot_claim_an_existing_generated_file(){
+        let (state,root)=fixture();
+        let instruction="Create report.txt";
+        let checks=prepare_acceptance_checks(&state,instruction);
+        std::fs::write(root.join("report.txt"),"artifact actually exists").unwrap();
+        let pending=vec![json!({"tool":"workspace_write","status":"running",
+            "arguments":{"path":"report.txt"},"result":{"success":true}})];
+        assert!(!check_acceptance(&state,instruction,&checks,&pending).is_empty(),
+            "a file plus an unsettled write is not a verified completed action");
+        let settled=vec![json!({"tool":"workspace_write","status":"completed",
+            "arguments":{"path":"report.txt"},"result":{"success":true}})];
+        assert!(check_acceptance(&state,instruction,&checks,&settled).is_empty());
         let _=std::fs::remove_dir_all(root);
     }
 
