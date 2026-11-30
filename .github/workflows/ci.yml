@@ -58,6 +58,7 @@ jobs:
         run: |
           cargo test --locked --bin dominion api::jobs::scoped_listing_tests
           cargo test --locked --bin dominion api::system::stream_replay_tests
+          cargo test --locked --bin dominion api::executions::tests
           cargo test --locked --bin dominion engine::chat::hybrid_retrieval::tests
       - name: Model endpoint capability and cache negotiation
         run: |
