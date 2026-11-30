@@ -41,7 +41,7 @@ export function ConversationTargetPicker({active,providers,agents,providerId,mod
  const visibleModels=models.value.filter(item=>(item.name+' '+item.id).toLocaleLowerCase().includes(needle))
  const visibleAgents=agents.filter(item=>(item.name+' '+(item.description||'')).toLocaleLowerCase().includes(needle))
  return <>
-  <Button ref={panel.trigger} variant="ghost" className="!min-h-9 !max-w-[min(20rem,55vw)] !justify-start !gap-1.5 !px-2 !py-1.5 !text-sm !font-medium" aria-label={tr('대화 상대 선택','Choose who to talk to')} aria-expanded={open} aria-haspopup="dialog" onClick={choose}>
+  <Button ref={panel.trigger} variant="ghost" className="!min-h-11 !max-w-[min(20rem,55vw)] !justify-start !gap-1.5 !px-2 !py-1.5 !text-sm !font-medium" aria-label={tr('대화 상대 선택','Choose who to talk to')} aria-expanded={open} aria-haspopup="dialog" onClick={choose}>
    {selectedAgent?<UsersRound size={16} className="shrink-0"/>:<Sparkles size={16} className="shrink-0 text-brand"/>}<span className="min-w-0 truncate">{selectedAgent?[selectedAgent.name,selectedModel?.name||model].filter(Boolean).join(' · '):selectedModel?.name||model||tr('대화할 AI 선택','Choose an AI')}</span><ChevronDown size={13} className="shrink-0"/>
   </Button>
   {active&&open&&panel.position&&createPortal(<div ref={panel.panel} style={panel.position} role="dialog" aria-label={tr('대화 상대 선택','Choose who to talk to')} className="z-85 overflow-y-auto overscroll-contain rounded-2xl border border-divider bg-surface p-4 shadow-xl">
