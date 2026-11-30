@@ -206,6 +206,33 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const [moreBelow,setMoreBelow]=useState(false);
  const {scrollRef,onScroll,jumpDown}=useTranscriptScroll(current,transcriptRevision,setMoreBelow);
  useEffect(()=>()=>{stream.current?.abort();clearStreamBuffer()},[]);
+ useEffect(()=>{
+  const resetOwner=()=>{
+   // Abort old credential's stream before a new identity can be rendered.
+   stream.current?.abort()
+   stream.current=null
+   clearStreamBuffer()
+   pendingTurn.current=null
+   activeTurnSession.current=undefined
+   stoppingRef.current=false
+   Object.values(pendingImagesRef.current).flat().forEach(item=>{
+    if(item.preview)URL.revokeObjectURL(item.preview)
+   })
+   pendingImagesRef.current={}
+   setAttachmentDrafts({})
+   setBusy(false);setStopping(false);setUploading(false)
+   setLive('');setThought('');setToolStatus('')
+   setTurnSession(undefined);setSavedMessageId(undefined)
+   setOptimisticOwner(undefined);setLiveApproval(null)
+   setLearningJob(undefined);setLearning(false)
+   setAgentChoice(undefined);setChatModeOverride(undefined);setOverride(undefined)
+   setDismissedError(undefined);setCommandInfo('');setError('')
+   setSlashOpen(false);setShowHistory(false)
+   onSession(undefined)
+  }
+  window.addEventListener('dominion-auth-changed',resetOwner)
+  return()=>window.removeEventListener('dominion-auth-changed',resetOwner)
+ },[onSession]);
  const reportLearning=(result:LearningResult)=>setCommandInfo(
   t('chat.learn.done',{memories:result.memories,skills:result.skill?t('chat.learn.skillSuggested'):t('chat.learn.none')})+
   '\n'+t('chat.learn.hint'));

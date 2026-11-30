@@ -60,6 +60,14 @@ export function RoomsPage({openSession,openSettings,switchMode,settingsTarget,ac
  const current=rooms.value.find(room=>room.id===selected)
  useEffect(()=>{if(rooms.loading)return;if(!rooms.value.some(room=>room.id===selected))setSelected(rooms.value[0]?.id||'')},[rooms.value,rooms.loading,selected])
  useEffect(()=>{try{if(selected)localStorage.setItem('dominion.room.selected',selected)}catch{}},[selected])
+ useEffect(()=>{
+  const resetOwner=()=>{
+   setSelected('');setCreating(null);setError('')
+   try{localStorage.removeItem('dominion.room.selected')}catch{}
+  }
+  window.addEventListener('dominion-auth-changed',resetOwner)
+  return()=>window.removeEventListener('dominion-auth-changed',resetOwner)
+ },[])
  const selectRoom=(id:string)=>{setSelected(id);setError('');if(window.innerWidth<768)setShowList(false)}
  const createRoom=async()=>{
   if(!creating||saving)return;setSaving(true);setError('')

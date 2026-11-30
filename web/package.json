@@ -15,7 +15,7 @@
     "build": "vite build",
     "start": "cargo run --release --manifest-path ../Cargo.toml -- --home .. --open",
     "typecheck": "tsc --noEmit",
-    "test:refresh": "node --experimental-strip-types --test tests/refresh-events.test.mjs tests/sse-frames.test.mjs tests/event-stream.test.mjs tests/job-status.test.mjs",
+    "test:refresh": "node --experimental-strip-types --test tests/refresh-events.test.mjs tests/sse-frames.test.mjs tests/event-stream.test.mjs tests/job-status.test.mjs tests/auth-boundary.test.mjs",
     "test": "cargo test --release --manifest-path ../Cargo.toml",
     "check": "npm run typecheck && npm test && npm run build",
     "gate:engine": "cargo test --release --manifest-path ../Cargo.toml --test e2e",

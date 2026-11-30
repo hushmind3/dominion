@@ -1,0 +1,26 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
+const root=fileURLToPath(new URL('../',import.meta.url))
+const read=path=>readFileSync(root+path,'utf8')
+
+test('owner credentials invalidate private conversation state and cached routes',()=>{
+ const profile=read('src/components/OwnerProfile.tsx')
+ const drafts=read('src/hooks/useChatDraft.ts')
+ const chat=read('src/pages/Chat.tsx')
+ const rooms=read('src/pages/Rooms.tsx')
+ assert.match(profile,/revision\.current\+=1\s+updateProfile\(defaultOwnerProfile\)\s+load\(\)/)
+ assert.match(drafts,/drafts\.current\.clear\(\)/)
+ assert.match(drafts,/updateValue\(''\)/)
+ assert.match(chat,/stream\.current\?\.abort\(\)/)
+ assert.match(chat,/pendingTurn\.current=null/)
+ assert.match(chat,/setAttachmentDrafts\(\{\}\)/)
+ assert.match(chat,/setTurnSession\(undefined\)/)
+ assert.match(chat,/onSession\(undefined\)/)
+ assert.match(rooms,/localStorage\.removeItem\('dominion\.room\.selected'\)/)
+ for(const source of [profile,drafts,chat,rooms]){
+  assert.match(source,/addEventListener\('dominion-auth-changed'/)
+  assert.match(source,/removeEventListener\('dominion-auth-changed'/)
+ }
+})

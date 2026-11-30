@@ -30,8 +30,18 @@ export function OwnerProfileProvider({children}:{children:ReactNode}){
   }
   load()
   const onFocus=()=>{if(document.visibilityState==='visible')load()}
+  const onAuthChanged=()=>{
+   revision.current+=1
+   updateProfile(defaultOwnerProfile)
+   load()
+  }
   window.addEventListener('focus',onFocus)
-  return()=>{live=false;request?.abort();window.removeEventListener('focus',onFocus)}
+  window.addEventListener('dominion-auth-changed',onAuthChanged)
+  return()=>{
+   live=false;request?.abort()
+   window.removeEventListener('focus',onFocus)
+   window.removeEventListener('dominion-auth-changed',onAuthChanged)
+  }
  },[])
  const value=useMemo(()=>({profile,setProfile}),[profile,setProfile])
  return <OwnerProfileContext.Provider value={value}>{children}</OwnerProfileContext.Provider>

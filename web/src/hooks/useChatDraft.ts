@@ -1,4 +1,4 @@
-import {useLayoutEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react'
 
 const conversationDrafts = new Map<string,string>()
 
@@ -15,6 +15,18 @@ export function useChatDraft(scope:string|undefined):[
  const latest=useRef(conversationDrafts.get(key)??'')
  const migration=useRef<string|undefined>(undefined)
  const [value,updateValue]=useState(()=>conversationDrafts.get(key)??'')
+
+ // Unsent drafts cannot cross owner credentials, even with matching IDs.
+ useEffect(()=>{
+  const reset=()=>{
+   drafts.current.clear()
+   migration.current=undefined
+   latest.current=''
+   updateValue('')
+  }
+  window.addEventListener('dominion-auth-changed',reset)
+  return()=>window.removeEventListener('dominion-auth-changed',reset)
+ },[])
 
  useLayoutEffect(()=>{
   if(activeScope.current===key)return
