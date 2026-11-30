@@ -197,9 +197,12 @@ pub fn read_resource_page(
     if !eligible(&skill,scope){return Err("Skill is not enabled or visible".into())}
     let root=skill["path"].as_str().ok_or("Skill has no installed resource folder")?;
     let resource=std::path::Path::new(relative);
-    if relative.is_empty() || resource.components().any(|part|
-        !matches!(part,std::path::Component::Normal(_))) {
-        return Err("Skill resource path must be a relative file path".into())
+    if relative.is_empty() || resource.components().any(|part| match part {
+        std::path::Component::Normal(segment) =>
+            segment.to_string_lossy().starts_with('.'),
+        _=>true,
+    }) {
+        return Err("Skill resource path must be a non-hidden relative file path".into())
     }
     let root=std::fs::canonicalize(root)
         .map_err(|error|format!("Skill resource root unavailable: {error}"))?;
@@ -363,6 +366,10 @@ mod tests{
             .unwrap()["sourceSha256"].as_str().unwrap().len(),64);
         assert!(read_resource(&db,&scope(),&id,"../secrets.txt").is_err());
         assert!(read_resource(&db,&scope(),&id,"/tmp/secrets.txt").is_err());
+        std::fs::write(root.join(".env"),"sensitive configuration").unwrap();
+        std::fs::write(references.join(".hidden"),"not a skill reference").unwrap();
+        assert!(read_resource(&db,&scope(),&id,".env").is_err());
+        assert!(read_resource(&db,&scope(),&id,"references/.hidden").is_err());
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink("/etc/hosts",references.join("outside.md")).unwrap();
