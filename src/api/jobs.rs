@@ -84,9 +84,15 @@ pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Respons
     let Some(saved)=state.store.patch_if("job",&id,"status",&job["status"],
         &json!({"status":"cancelled","cancelRequested":true,"finishedAt":chrono::Utc::now().to_rfc3339()}))
     else{return error(StatusCode::CONFLICT,"작업 상태가 변경되어 중단할 수 없습니다.");};
-    if let Some(session)=saved["sessionId"].as_str()
-        .or_else(||saved.pointer("/input/sessionId").and_then(Value::as_str)){
-        state.cancel_session(session);
+    // Cancelling an unstarted queued job must not invalidate the whole
+    // conversation's cancellation epoch or kill another running worker that
+    // happens to share its session. The CAS above already removes it from the
+    // dispatch queue; only a running turn needs native execution preemption.
+    if job["status"]=="running" {
+        if let Some(session)=saved["sessionId"].as_str()
+            .or_else(||saved.pointer("/input/sessionId").and_then(Value::as_str)){
+            state.cancel_session(session);
+        }
     }
     state.bus.record("job",&saved);
     Json(saved).into_response()
@@ -312,11 +318,26 @@ mod owner_cancel_tests {
         let target=state.store.get("job","target").unwrap();
         assert_eq!(target["status"],"cancelled");
         assert_eq!(target["cancelRequested"],true);
-        assert!(state.is_cancelled("owned"));
+        assert!(!state.is_cancelled("owned"),"queued cancellation must not poison the session");
         assert!(!state.is_cancelled("foreign"));
-        assert_eq!(state.store.get("job","sibling").unwrap()["status"],"cancelled");
+        assert_eq!(state.store.get("job","sibling").unwrap()["status"],"running");
         assert_eq!(state.store.get("job","unrelated").unwrap()["status"],"running");
         assert_eq!(state.store.get("job","done").unwrap()["status"],"completed");
+        let root=state.config.data_dir.clone();
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn running_job_cancellation_preempts_its_native_session() {
+        let state=fixture();
+        state.store.put("session",&json!({"id":"running-owner"})).unwrap();
+        state.store.put("job",&json!({"id":"active","kind":"prompt",
+            "status":"running","input":{"sessionId":"running-owner"}})).unwrap();
+        let response=cancel(State(state.clone()),Path("active".into())).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        assert!(state.is_cancelled("running-owner"));
+        assert_eq!(state.store.get("job","active").unwrap()["status"],"cancelled");
         let root=state.config.data_dir.clone();
         drop(state);
         let _=std::fs::remove_dir_all(root);
