@@ -94,11 +94,16 @@ pub async fn run_events(
         return (StatusCode::NOT_FOUND,Json(json!({"error":"실행 기록을 찾을 수 없습니다."}))).into_response();
     };
     let after=cursor.after.unwrap_or(0);
+    let current_tail=state.store.last_event_seq();
+    let cursor_reset=after>current_tail;
+    // A database restore can roll the global sequence backward. Continue
+    // from its new beginning instead of returning an empty page forever.
+    let effective_after=if cursor_reset{0}else{after};
     let max=cursor.limit.unwrap_or(100).clamp(1,500);
-    let mut events=state.bus.replay_run(&id,after,max+1);
+    let mut events=state.bus.replay_run(&id,effective_after,max+1);
     let has_more=events.len()>max;
     events.truncate(max);
-    let next_after=events.last().map(|e|e.seq).unwrap_or(after);
+    let next_after=events.last().map(|e|e.seq).unwrap_or(effective_after);
     let earliest_available_seq=state.bus.earliest_event_seq();
     let earliest_created_at=state.store.earliest_event_created_at();
     let started=execution["startedAt"].as_str()
@@ -106,8 +111,8 @@ pub async fn run_events(
     let page=RunEventPage{
         schema_version:RunEventRef::SCHEMA_VERSION,
         execution_id:id,after,next_after,has_more,
-        history_truncated:run_history_truncated(
-            after,earliest_available_seq,earliest_created_at.as_deref(),started),
+        history_truncated:cursor_reset || run_history_truncated(
+            effective_after,earliest_available_seq,earliest_created_at.as_deref(),started),
         earliest_available_seq,events
     };
     Json(page).into_response()
@@ -226,6 +231,25 @@ mod tests {
         assert!(!run_history_truncated(0,Some(1),None,None));
         assert!(run_history_truncated(0,Some(300),None,None),
             "ambiguous legacy runs must not pretend they have complete evidence");
+    }
+
+    #[tokio::test]
+    async fn restored_journal_rewinds_stale_run_history_cursors() {
+        let dir=std::env::temp_dir().join(format!("dominion-run-cursor-reset-{}",uuid::Uuid::new_v4()));
+        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
+        state.store.put("execution",&json!({"id":"run","status":"running"})).unwrap();
+        state.bus.record("execution",&json!({"id":"run","status":"running"}));
+        let response=run_events(State(state.clone()),Path("run".into()),
+            Query(EventCursor{after:Some(9999),limit:Some(10)})).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        let bytes=axum::body::to_bytes(response.into_body(),65536).await.unwrap();
+        let page:Value=serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(page["after"],9999);
+        assert_eq!(page["nextAfter"],1);
+        assert_eq!(page["historyTruncated"],true);
+        assert_eq!(page["events"][0]["runRef"]["executionId"],"run");
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]

@@ -4,6 +4,7 @@ import {get} from '../api'
 import {useLocale} from '../i18n'
 import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
 import {formatRunEventDetail} from '../runEventPresentation'
+import {mergeRunEventRows,runPageWasRestored} from '../runEventPages'
 
 type RunRef={executionId:string;sessionId?:string;agentId?:string;taskId?:string;jobId?:string;parentExecutionId?:string;externalRunId?:string;lifecycle?:string}
 type EventRow={seq:number;type:string;runRef:RunRef;kind?:string;record?:Record<string,unknown>;value?:Record<string,unknown>;[key:string]:unknown}
@@ -34,22 +35,24 @@ export function RunEventTimeline({executionId}:{executionId:string}){
   return ()=>{++epoch.current;inFlight.current?.abort();inFlight.current=null}
  },[executionId])
  const load=async(reset=false)=>{
-  if(inFlight.current)return
+  if(inFlight.current){
+   if(!reset)return
+   inFlight.current.abort()
+   inFlight.current=null
+  }
   const token=epoch.current
   const controller=new AbortController()
   inFlight.current=controller
   setLoading(true);setError('')
+  if(reset){setRows([]);setCursor(0);setMore(false);setTruncated(false)}
   try{
    const page=await get<EventPage>(
     '/api/executions/'+encodeURIComponent(executionId)+'/events?limit=80&after='+(reset?0:cursor),
     controller.signal
    )
    if(controller.signal.aborted||token!==epoch.current)return
-   setRows(previous=>{
-    const merged=reset?[]:previous
-    const seen=new Set(merged.map(event=>event.seq))
-    return [...merged,...page.events.filter(event=>!seen.has(event.seq))]
-   })
+   const restored=!reset&&runPageWasRestored(cursor,page.nextAfter)
+   setRows(previous=>mergeRunEventRows(previous,page.events,reset||restored))
    setCursor(page.nextAfter)
    setMore(page.hasMore)
    setTruncated(previous=>reset?page.historyTruncated:previous||page.historyTruncated)
@@ -69,12 +72,15 @@ export function RunEventTimeline({executionId}:{executionId:string}){
    const targets=(event as CustomEvent<RefreshScope>).detail?.targets||[]
    if(matchesRefreshTarget(target,targets))void load(false)
   }
+  const onGlobalRefresh=()=>{void load(true)}
+  window.addEventListener('dominion-refresh',onGlobalRefresh)
   window.addEventListener('dominion-data-change',onChange)
   // Fallback if a browser missed SSE during sleep or service restart.
   const timer=window.setInterval(()=>{void load(false)},15_000)
   return()=>{
    window.clearInterval(timer)
    window.removeEventListener('dominion-data-change',onChange)
+   window.removeEventListener('dominion-refresh',onGlobalRefresh)
   }
  },[open,cursor,loading,executionId])
  return <section className="mt-3 rounded-xl border border-divider bg-white">
