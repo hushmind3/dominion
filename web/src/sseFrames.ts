@@ -37,6 +37,12 @@ export function sseSequence(frame:SseFrame,payload:Record<string,unknown>):numbe
  * at 1; server-issued resync is the sole event allowed to rewind the cursor. */
 export function consumeSseFrame(lastSeq:number,frame:SseFrame,payload:Record<string,unknown>):
  {deliver:boolean;cursor:number}{
+ if(payload.type==='stream_synced'){
+  const cursor=payload.cursor
+  return typeof cursor==='number'&&Number.isSafeInteger(cursor)&&cursor>=0
+   ? {deliver:true,cursor}
+   : {deliver:false,cursor:lastSeq}
+ }
  if(payload.type==='stream_resync'){
   return {deliver:true,cursor:payload.reason==='reset'?0:lastSeq}
  }

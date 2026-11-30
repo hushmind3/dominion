@@ -92,26 +92,36 @@ pub async fn events(
     Query(params): Query<HashMap<String, String>>,
     headers: HeaderMap,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
-    // Reconnect contract: `?after=<seq>` or the SSE `Last-Event-ID` header.
-    let after = params
-        .get("after")
+    // A first subscriber can request only future events. It will reload its
+    // HTTP snapshots after an explicit stream_synced handshake. Returning all
+    // retained global events on every page load used to flood unrelated views.
+    let tail = params.get("after").is_some_and(|value| value == "latest");
+    let requested = params.get("after")
         .and_then(|value| value.parse::<u64>().ok())
         .or_else(|| {
-            headers
-                .get("last-event-id")
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| value.parse::<u64>().ok())
-        })
-        .unwrap_or(0);
+            headers.get("last-event-id").and_then(|value|value.to_str().ok())
+                .and_then(|value|value.parse::<u64>().ok())
+        }).unwrap_or(0);
     let bus = state.bus.clone();
-    let earliest = bus.earliest_event_seq();
-    let latest = state.store.last_event_seq();
-    let (replay_after, resync_reason) = stream_replay_mode(after, earliest, latest);
-    // Subscribe before the replay snapshot; otherwise events between replay
-    // and subscribe would never reach this connection.
+    // Subscribe first, then snapshot latest. Anything that commits between
+    // these operations is covered either by that snapshot or the receiver.
     let mut receiver = bus.subscribe();
+    let latest = state.store.last_event_seq();
+    let earliest = bus.earliest_event_seq();
+    let (replay_after, resync_reason) = if tail {
+        (latest,None)
+    } else {
+        stream_replay_mode(requested,earliest,latest)
+    };
     let stream = async_stream::stream! {
         let mut last = replay_after;
+        if tail {
+            // Control frames have no SSE id so they cannot be mistaken for a
+            // persisted event; the browser commits its cursor after receipt.
+            yield Ok(Event::default().data(json!({
+                "type":"stream_synced","cursor":latest
+            }).to_string()));
+        }
         if let Some(reason) = resync_reason {
             // No SSE id: this control event must not advance the durable cursor.
             yield Ok(Event::default().data(json!({
@@ -566,5 +576,32 @@ mod stream_replay_tests {
         assert_eq!(stream_replay_mode(10,Some(11),20),(10,None));
         assert_eq!(stream_replay_mode(0,Some(100),200),(0,None));
         assert_eq!(stream_replay_mode(1,None,0),(0,Some("reset")));
+    }
+
+    #[tokio::test]
+    async fn fresh_sse_subscription_starts_at_current_tail_without_historical_replay() {
+        use axum::{extract::{Query,State},http::HeaderMap,response::IntoResponse};
+        use crate::{config::Config,db::Store,state::AppState,vault::Vault};
+        let dir=std::env::temp_dir().join(format!("dominion-sse-tail-{}",uuid::Uuid::new_v4()));
+        let config=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(config.clone(),Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
+        state.bus.record("job",&serde_json::json!({"id":"old-job","status":"completed"}));
+        let response=super::events(
+            State(state.clone()),
+            Query(std::collections::HashMap::from([("after".to_string(),"latest".to_string())])),
+            HeaderMap::new()
+        ).await.into_response();
+        assert_eq!(response.status(),axum::http::StatusCode::OK);
+        let mut body=response.into_body();
+        use http_body_util::BodyExt;
+        let first=tokio::time::timeout(std::time::Duration::from_secs(2),body.frame())
+            .await.expect("SSE should send the initial checkpoint")
+            .expect("SSE body must remain active").expect("valid frame");
+        let text=std::str::from_utf8(first.data_ref().expect("data frame")).unwrap();
+        assert!(text.contains("stream_synced"),"{text}");
+        assert!(!text.contains("old-job"),"tail subscriptions must not replay historical messages: {text}");
+        drop(body);
+        drop(state);
+        let _=std::fs::remove_dir_all(&dir);
     }
 }

@@ -56,3 +56,14 @@ test('silent SSE watchdog only reconnects when heartbeat window expires',()=>{
  assert.equal(streamStalled(1000,500),false)
  assert.equal(streamStalled(NaN,100_000),false)
 })
+
+test('initial stream checkpoint skips historical SSE replay but preserves new events',()=>{
+ const initial=consumeSseFrame(0,{data:'{"type":"stream_synced","cursor":2000}'},{type:'stream_synced',cursor:2000})
+ assert.deepEqual(initial,{deliver:true,cursor:2000})
+ const old=consumeSseFrame(initial.cursor,{id:'1999',data:'{}'},{seq:1999})
+ assert.deepEqual(old,{deliver:false,cursor:2000})
+ const live=consumeSseFrame(initial.cursor,{id:'2001',data:'{}'},{seq:2001})
+ assert.deepEqual(live,{deliver:true,cursor:2001})
+ const invalid=consumeSseFrame(2001,{data:'{}'},{type:'stream_synced',cursor:'garbled'})
+ assert.deepEqual(invalid,{deliver:false,cursor:2001})
+})

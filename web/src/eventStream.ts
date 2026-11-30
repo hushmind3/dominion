@@ -8,6 +8,7 @@ export type DominionEvent={type?:string;kind?:string;seq?:number;[key:string]:an
 export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void):()=>void{
  let closed=false
  let lastSeq=0
+ let initialSync=true
  let backoffMs=1000
  let lastActivity=Date.now()
  let active:AbortController|null=null
@@ -34,7 +35,7 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void):()=
   },15_000)
   controller.signal.addEventListener('abort',()=>window.clearInterval(watchdog),{once:true})
   try{
-   const response=await apiFetch('/api/events?after='+lastSeq,{
+   const response=await apiFetch('/api/events?after='+(initialSync?'latest':lastSeq),{
     signal:controller.signal,headers:{Accept:'text/event-stream'}
    })
    if(closed||controller.signal.aborted||active!==controller)return
@@ -61,6 +62,7 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void):()=
       }catch{continue}
       const accepted=consumeSseFrame(lastSeq,frame,item)
       lastSeq=accepted.cursor
+      if(item.type==='stream_synced'&&accepted.deliver)initialSync=false
       if(!accepted.deliver)continue
       try{onEvent(item)}catch{/* a subscriber must not poison transport */}
      }
