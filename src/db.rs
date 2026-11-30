@@ -1547,6 +1547,21 @@ impl Store {
                 return Ok(FinalizeOutcome::AlreadyApplied);
             }
         }
+        // Owner cancellation or crash recovery can race while finalization
+        // collects tool evidence. Holding the same SQLite write transaction
+        // makes the terminal-state check atomic with outcome and learning.
+        let live:Option<String>=tx.query_row(
+            "SELECT data FROM records WHERE kind='execution' AND id=?1",
+            [execution_id],|row|row.get(0)
+        ).optional().map_err(|error|error.to_string())?;
+        if let Some(raw)=live {
+            let current:Value=serde_json::from_str(&raw)
+                .map_err(|error|format!("corrupt execution before finalization: {error}"))?;
+            if matches!(current["status"].as_str(),
+                Some("completed"|"failed"|"cancelled"|"interrupted"|"budget_exceeded")) {
+                return Ok(FinalizeOutcome::Conflict);
+            }
+        }
         upsert_tx(&tx, "execution", execution)?;
         for improvement in improvements {
             let id = improvement["id"]
@@ -3133,6 +3148,34 @@ mod tests {
             .is_none());
         assert_eq!(store.get("agent", "a").unwrap()["model"], "old");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn finalization_never_revives_owner_cancelled_or_already_terminal_executions(){
+        let db=Store::open(Path::new(":memory:")).unwrap();
+        for (index,status) in [
+            "cancelled","failed","completed","interrupted","budget_exceeded"
+        ].iter().enumerate(){
+            let id=format!("terminal-{index}");
+            let winner=json!({"id":id,"status":status,
+                "reason":"owner decision wins","verified":false});
+            db.put("execution",&winner).unwrap();
+            let candidate=json!({"id":id,"status":"completed",
+                "verified":true,"taskOutcome":"succeeded"});
+            let marker=json!({"id":format!("execution:{id}"),"payloadHash":"stale-worker"});
+            let improvement=json!({"id":format!("stale-improvement-{index}"),
+                "uses":1,"status":"validated"});
+            let observation=json!({"id":format!("stale-observation-{index}"),
+                "outcome":"succeeded"});
+            assert_eq!(db.finalize_once(&candidate,&marker,&[improvement],&[observation]).unwrap(),
+                FinalizeOutcome::Conflict);
+            assert_eq!(db.get("execution",&id).unwrap()["status"],*status);
+            assert_eq!(db.get("execution",&id).unwrap()["reason"],"owner decision wins");
+            assert_eq!(db.get("execution",&id).unwrap()["verified"],false);
+            assert!(db.get("execution_finalization",&format!("execution:{id}")).is_none());
+            assert!(db.get("improvement",&format!("stale-improvement-{index}")).is_none());
+            assert!(db.get("strategy_observation",&format!("stale-observation-{index}")).is_none());
+        }
     }
 
     #[test]

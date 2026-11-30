@@ -54,6 +54,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Native infrastructure contracts (dev profile)
         run: cargo test --locked -p dominion-core --lib
+      - name: Atomic terminal finalization excludes late worker proof
+        run: cargo test --locked --bin dominion finalization_never_revives_owner_cancelled_or_already_terminal_executions
       - name: Indexed jobs, SSE handshakes and local memory retrieval
         run: |
           cargo test --locked --bin dominion api::jobs::scoped_listing_tests
