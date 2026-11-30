@@ -3,6 +3,7 @@ import {Check, Play, RefreshCw, ShieldAlert, Square, Sparkles} from 'lucide-reac
 import {get, post, resolveApproval, type Provider} from '../api'
 import {useLocale} from '../i18n'
 import {useProviderModels} from '../hooks/useProviderModels'
+import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
 import {ExecutionInsights} from './ExecutionInsights'
 import {RunEventTimeline} from './RunEventTimeline'
 
@@ -49,7 +50,12 @@ export function NativeAgentPanel({providers,openRunId,onRunChanged}:{providers:P
  const operationInFlight=useRef(false)
  const retryStart=useRef<{snapshot:string;key:string}|null>(null)
  const beginOperation=()=>{if(operationInFlight.current)return false;operationInFlight.current=true;++selectionGeneration.current;setBusy(true);return true}
- const endOperation=()=>{operationInFlight.current=false;setBusy(false)}
+ const endOperation=(generation:number)=>{
+  // An obsolete owner request may resolve after the next owner has already
+  // started another operation; it must not clear the new operation's busy flag.
+  if(generation!==selectionGeneration.current)return
+  operationInFlight.current=false;setBusy(false)
+ }
  const selectHistory=async(id:string)=>{
   if(operationInFlight.current)return
   const selected=++selectionGeneration.current
@@ -64,52 +70,88 @@ export function NativeAgentPanel({providers,openRunId,onRunChanged}:{providers:P
  useEffect(()=>{if(openRunId)void selectHistory(openRunId)},[openRunId])
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
- const refreshHistory=async()=>{const list=await get<SdkRun[]>('/api/sdk/runs')
-  setHistory([...list].sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||'')).slice(0,30))
+ const refreshHistory=async()=>{
+  const revision=selectionGeneration.current
+  const list=await get<SdkRun[]>('/api/sdk/runs')
+  if(revision===selectionGeneration.current)
+   setHistory([...list].sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||'')).slice(0,30))
   return list
  }
  useEffect(()=>{
   let alive=true
+  const revision=selectionGeneration.current
   get<SdkRun[]>('/api/sdk/runs').then(list=>{
-   if(!alive)return
+   if(!alive||revision!==selectionGeneration.current)return
    const sorted=[...list].sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''))
    setHistory(sorted.slice(0,30))
    if(sorted.length&&selectionGeneration.current===0)setRun(sorted[0])
-  }).catch(e=>{if(alive)setError((e as Error).message)})
+  }).catch(e=>{if(alive&&revision===selectionGeneration.current)setError((e as Error).message)})
   return()=>{alive=false}
+ },[])
+ useEffect(()=>{
+  const reset=()=>{
+   ++selectionGeneration.current
+   operationInFlight.current=false
+   retryStart.current=null
+   setRun(null);setHistory([]);setHistoryOpen(false)
+   setInstruction('');setVerification('');setObservation('')
+   setProviderId('');setModel('');setSteering('')
+   setNotice('');setError('');setBusy(false)
+  }
+  window.addEventListener('dominion-auth-changed',reset)
+  return()=>window.removeEventListener('dominion-auth-changed',reset)
  },[])
  useEffect(()=>{
   if(!run?.id||busy||!run.actions?.cancel)return
   let alive=true,polling=false
   const controller=new AbortController()
   const selected=selectionGeneration.current
-  const timer=setInterval(()=>{
-   if(polling||operationInFlight.current)return
+  const target=`/api/sdk/runs/${encodeURIComponent(run.id)}`
+  const refresh=()=>{
+   if(polling||operationInFlight.current||document.visibilityState==='hidden')return
    polling=true
-   get<SdkRun>(`/api/sdk/runs/${encodeURIComponent(run.id)}`,controller.signal)
+   get<SdkRun>(target,controller.signal)
     .then(next=>{if(alive&&selected===selectionGeneration.current&&!operationInFlight.current)setRun(next)})
     .catch(e=>{if(alive&&selected===selectionGeneration.current&&!controller.signal.aborted)setError((e as Error).message)})
     .finally(()=>{polling=false})
-  },1500)
-  return()=>{alive=false;controller.abort();clearInterval(timer)}
+  }
+  const scoped=(event:Event)=>{
+   if(matchesRefreshTarget(target,(event as CustomEvent<RefreshScope>).detail?.targets||[]))refresh()
+  }
+  const visible=()=>{if(document.visibilityState==='visible')refresh()}
+  // Native runs have an event-driven invalidation; a slow timeout remains
+  // for browsers that suspended an SSE connection in the background.
+  const timer=setInterval(refresh,12000)
+  window.addEventListener('dominion-data-change',scoped)
+  window.addEventListener('dominion-refresh',refresh)
+  document.addEventListener('visibilitychange',visible)
+  return()=>{
+   alive=false;controller.abort();clearInterval(timer)
+   window.removeEventListener('dominion-data-change',scoped)
+   window.removeEventListener('dominion-refresh',refresh)
+   document.removeEventListener('visibilitychange',visible)
+  }
  },[run?.id,run?.status,run?.actions?.cancel,busy])
  const start=async()=>{
   if(!instruction.trim()||!validSelection||!beginOperation())return
+  const generation=selectionGeneration.current
   setError('')
   const request={instruction:instruction.trim(),providerId:providerId||undefined,model:model||undefined,verifyCommand:verification.trim()||undefined}
   const snapshot=JSON.stringify(request)
   if(retryStart.current?.snapshot!==snapshot)retryStart.current={snapshot,key:crypto.randomUUID()}
   try{
    const created=await post<SdkRun>('/api/sdk/runs',{...request,idempotencyKey:retryStart.current.key})
+   if(generation!==selectionGeneration.current)return
    retryStart.current=null
    ++selectionGeneration.current
    setRun(created);setHistoryOpen(false);setNotice('');onRunChanged?.()
    void refreshHistory().catch(()=>{})
-  }catch(e){setError((e as Error).message)}
-  finally{endOperation()}
+  }catch(e){if(generation===selectionGeneration.current)setError((e as Error).message)}
+  finally{endOperation(generation)}
  }
  const action=async(kind:'approve'|'deny'|'cancel'|'resume')=>{
   if(!run||!run.actions?.[kind]||!beginOperation())return
+  const generation=selectionGeneration.current
   setError('')
   try{
    const call=run.checkpoint?.pendingCall
@@ -121,29 +163,36 @@ export function NativeAgentPanel({providers,openRunId,onRunChanged}:{providers:P
      kind==='approve'?{callId:call!.id}:{})
    }
    const refreshed=await get<SdkRun>(`/api/sdk/runs/${encodeURIComponent(run.id)}`)
+   if(generation!==selectionGeneration.current)return
    setRun(refreshed);onRunChanged?.();void refreshHistory().catch(()=>{})
-  }catch(e){setError((e as Error).message)}
-  finally{endOperation()}
+  }catch(e){if(generation===selectionGeneration.current)setError((e as Error).message)}
+  finally{endOperation(generation)}
  }
  const reconcile=async(applied:boolean)=>{
   if(!run?.actions?.reconcile||!observation.trim()||!beginOperation())return
+  const generation=selectionGeneration.current
   setError('')
   try{
    const updated=await post<SdkRun>(`/api/sdk/runs/${encodeURIComponent(run.id)}/reconcile`,
     {applied,details:observation.trim()})
+   if(generation!==selectionGeneration.current)return
    setRun(updated);setObservation('');onRunChanged?.();void refreshHistory().catch(()=>{})
-  }catch(e){setError((e as Error).message)}
-  finally{endOperation()}
+  }catch(e){if(generation===selectionGeneration.current)setError((e as Error).message)}
+  finally{endOperation(generation)}
  }
  const followUp=async()=>{
   if(!run?.actions?.steer||!steering.trim()||!beginOperation())return
+  const generation=selectionGeneration.current
   setError('');setNotice('')
   try{
    await post(`/api/sdk/runs/${encodeURIComponent(run.id)}/steer`,{instruction:steering.trim(),mode:'append'})
+   if(generation!==selectionGeneration.current)return
+   const updated=await get<SdkRun>(`/api/sdk/runs/${encodeURIComponent(run.id)}`)
+   if(generation!==selectionGeneration.current)return
    setSteering('');setNotice(en?'Instruction queued for the current run.':'현재 작업에 추가 지시를 전달했습니다.')
-   setRun(await get<SdkRun>(`/api/sdk/runs/${encodeURIComponent(run.id)}`));onRunChanged?.()
-  }catch(e){setError((e as Error).message)}
-  finally{endOperation()}
+   setRun(updated);onRunChanged?.()
+  }catch(e){if(generation===selectionGeneration.current)setError((e as Error).message)}
+  finally{endOperation(generation)}
  }
  const status=run?.status||''
  const call=run?.checkpoint?.pendingCall

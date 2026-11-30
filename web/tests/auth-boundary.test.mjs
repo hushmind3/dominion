@@ -28,3 +28,15 @@ test('owner credentials invalidate private conversation state and cached routes'
   assert.match(source,/removeEventListener\('dominion-auth-changed'/)
  }
 })
+
+test('native SDK task controls isolate owner generations and reconcile through live events',()=>{
+ const panel=read('src/components/NativeAgentPanel.tsx')
+ assert.match(panel,/\+\+selectionGeneration\.current\s+operationInFlight\.current=false/)
+ assert.match(panel,/setRun\(null\);setHistory\(\[\]\)/)
+ assert.match(panel,/retryStart\.current=null/)
+ assert.match(panel,/if\(generation!==selectionGeneration\.current\)return/)
+ assert.match(panel,/endOperation\(generation\)/)
+ assert.match(panel,/matchesRefreshTarget\(target,/)
+ assert.match(panel,/window\.addEventListener\('dominion-data-change',scoped\)/)
+ assert.match(panel,/const timer=setInterval\(refresh,12000\)/)
+})
