@@ -30,7 +30,7 @@ test('redacts native tokens and embedded bearer credentials',()=>{
  for(const secret of ['t0p-secret','local-dev-secret','native-secret','abc123.key+value'])
   assert.ok(!rendered.includes(secret))
  assert.match(rendered, /"tokenCount": 112/)
- assert.match(rendered, /Bearer \[redacted\]/)
+ assert.match(rendered, /\[redacted credential\]/)
 })
 
 test('JSON __proto__ key neither pollutes prototypes nor disappears',()=>{
@@ -59,4 +59,37 @@ test('all approval surfaces redact dangerous arguments in chat, rooms and backgr
   assert.match(source,/formatRunEventDetail\(approval\.args|formatRunEventDetail\(\{arguments:item\.args/)
   assert.doesNotMatch(source,/JSON\.stringify\(approval\.args/)
  }
+})
+
+test('approval and shell command strings never display embedded inline API credentials',()=>{
+ const input={
+  tool:'shell_exec',
+  args:{
+   command:'curl -H "x-api-key: REMOTE123" --password "PASSPHRASE77" https://owner:URLPASSWORD@api.example.org/?token=URLSECRET&mode=json',
+   request:'Authorization: Basic YWxhZGRpbjpvcGVuc2VzYW1l',
+   path:'tooling/api_key=QUERYSECRET'
+  },
+  receipt:{
+   detail:'password = INLINEPASS',
+   auth:'Authorization: Bearer ABCDEF.key+value'
+  }
+ }
+ const result=formatRunEventDetail(input)
+ for(const secret of ['REMOTE123','PASSPHRASE77','URLPASSWORD','URLSECRET','QUERYSECRET','INLINEPASS','YWxhZGRpbjpvcGVuc2VzYW1l','ABCDEF.key+value'])
+  assert.ok(!result.includes(secret),'exposed inline credential: '+secret)
+ assert.match(result,/\[redacted\]/)
+ assert.match(result,/\[redacted credential\]/)
+ assert.match(result,/mode=json/,'redaction should preserve nonsecret evidence')
+})
+
+test('inline redaction preserves innocuous token usage and tool output',()=>{
+ const raw={
+  tokenCount:125,
+  command:'curl https://example.com/status',
+  output:'task completed 5 files; tokenCount=125'
+ }
+ const result=safeRunEventValue(raw)
+ assert.equal(result.tokenCount,125)
+ assert.equal(result.command,raw.command)
+ assert.equal(result.output,raw.output)
 })

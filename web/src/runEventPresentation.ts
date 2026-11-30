@@ -1,10 +1,20 @@
 /** Limit event inspector work without modifying the canonical journal. */
 const sensitiveKey=/^(?:authorization|proxy[-_]?authorization|cookie|set[-_]?cookie|password|passphrase|secret|credentials?|client[-_]?secret|private[-_]?key|api[-_]?key|access[-_]?token|refresh[-_]?token|auth[-_]?token|bearer[-_]?token|x[-_]?dominion[-_]?token|x[-_]?api[-_]?key|token|secret[-_]?key)$/i
 
+/** Tool arguments, shell commands and remote URLs may contain credentials
+ * inside a harmless-looking string field. Mask these before any React surface
+ * can display, export or copy the evidence. Raw source stays in the journal. */
+export function redactInlineCredentials(value:string):string{
+ return value
+  .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*/gi,'[redacted credential]')
+  .replace(/\b(https?:\/\/)[^/@\s]+:[^/@\s]+@/gi,'$1[redacted]@')
+  .replace(/(\b(?:authorization|proxy[-_]?authorization|password|passphrase|secret|api[-_]?key|client[-_]?secret|access[-_]?token|refresh[-_]?token|auth[-_]?token|x[-_]?dominion[-_]?token|x[-_]?api[-_]?key|token)\b["']?\s*(?:=|:)\s*["']?)([^\s"'&;,\]}]+)/gi,'$1[redacted]')
+  .replace(/(\-\-(?:api[-_]?key|token|password|secret)\s+)([^\s"']+)/gi,'$1[redacted]')
+}
 export function safeRunEventValue(value:unknown,depth=0):unknown{
  if(depth>8)return '[nested details omitted]'
  if(typeof value==='string'){
-  const clean=value.replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi,'Bearer [redacted]')
+  const clean=redactInlineCredentials(value)
   return clean.length>3000?clean.slice(0,3000)+'… [truncated]':clean
  }
  if(Array.isArray(value)){
