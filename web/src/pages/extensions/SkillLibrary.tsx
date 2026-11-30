@@ -1,6 +1,6 @@
 import {useMemo,useState} from 'react'
 import {BookOpenText,CheckCircle2,Download,Plus,RefreshCw,Search,ShieldCheck,Upload,X} from 'lucide-react'
-import {get,post,del} from '../../api'
+import {post,del} from '../../api'
 import {Button,TextInput,TextArea} from '../../components/Primitives'
 import {Notice,useRemote,FormField} from '../../components/UI'
 import {useLocale} from '../../i18n'
