@@ -28,11 +28,11 @@ export async function* jsonSseFrames(body:ReadableStream<Uint8Array>,limit=2*102
       if(line.startsWith('data:'))data.push(line.slice(5).replace(/^ /,''))
       else if(line==='data')data.push('')
       line=''
-      if(++size>limit)throw new SseFrameError('SSE frame larger than limit')
+      if(++size>limit)throw new SseFrameError('SSE frame larger than 2 MiB')
      }
     }else{
      size+=ch.length
-     if(size>limit)throw new SseFrameError('SSE frame larger than limit')
+     if(size>limit)throw new SseFrameError('SSE frame larger than 2 MiB')
      line+=ch
     }
    }
