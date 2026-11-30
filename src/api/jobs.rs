@@ -15,6 +15,19 @@ pub async fn list(State(state):State<AppState>,Query(query):Query<HashMap<String
             Err(message)=>error(StatusCode::INTERNAL_SERVER_ERROR,&message),
         };
     }
+    if query.get("overview").is_some_and(|value|value=="1"){
+        let limit=query.get("limit").and_then(|value|value.parse::<usize>().ok())
+            .unwrap_or(128).clamp(1,256);
+        return match state.store.job_dashboard_overview(limit){
+            Ok(rows)=>Json(json!(rows)).into_response(),
+            Err(message)=>{
+                state.store.audit("job.overview_query_failed",json!({"error":message}));
+                error(StatusCode::INTERNAL_SERVER_ERROR,"작업 목록을 읽지 못했습니다.")
+            }
+        };
+    }
+    // Retain the legacy unfiltered contract for callers explicitly requesting
+    // the complete history; only dashboard clients opt into bounded reads.
     Json(json!(state.store.all("job"))).into_response()
 }
 /// Read the exact frozen Team graph, not only the most recent job overview.
@@ -238,6 +251,33 @@ mod scoped_listing_tests {
         drop(state);
         let _=std::fs::remove_dir_all(root);
     }
+    #[tokio::test]
+    async fn dashboard_overview_is_bounded_without_changing_unfiltered_job_history(){
+        let state=fixture_state_for_dashboard_test();
+        for (id,status) in [("active","running"),("done","completed"),("queued","queued")] {
+            state.store.put("job",&json!({"id":id,"status":status})).unwrap();
+        }
+        let limited=list(State(state.clone()),Query(HashMap::from([
+            ("overview".into(),"1".into()),("limit".into(),"2".into())
+        ]))).await;
+        assert_eq!(limited.status(),StatusCode::OK);
+        let bytes=axum::body::to_bytes(limited.into_body(),65536).await.unwrap();
+        let rows:Value=serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(),2);
+        assert!(rows.as_array().unwrap().iter().all(|row|row["status"]!="completed"));
+        let legacy=list(State(state.clone()),Query(HashMap::new())).await;
+        let bytes=axum::body::to_bytes(legacy.into_body(),65536).await.unwrap();
+        let rows:Value=serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(),3);
+    }
+
+    fn fixture_state_for_dashboard_test()->AppState{
+        let root=std::env::temp_dir().join(format!("dominion-job-dashboard-{}",uuid::Uuid::new_v4()));
+        let config=crate::config::Config{port:0,data_dir:root.clone(),web_dir:root.join("web"),workspace:root.clone()};
+        AppState::new(config.clone(),crate::db::Store::open(&config.db_path()).unwrap(),
+            crate::vault::Vault::open(&config.key_path()))
+    }
+
     #[tokio::test]
     async fn scoped_listing_retains_team_roots_children_and_legacy_unfiltered_api(){
         let root=std::env::temp_dir().join(format!("dominion-jobs-scoped-{}",uuid::Uuid::new_v4()));

@@ -284,6 +284,16 @@ impl Store {
              CREATE INDEX IF NOT EXISTS idx_job_active_status
                  ON records(kind, json_extract(data,'$.status'), json_extract(data,'$.queuedAt'))
                  WHERE kind='job';
+             -- A dashboard must not decode every completed job whenever a
+             -- worker records progress. Keep active work ahead of the recent
+             -- completed history in one deterministic indexed page.
+             CREATE INDEX IF NOT EXISTS idx_job_dashboard_priority
+                 ON records(
+                    CASE WHEN json_extract(data,'$.status')
+                        IN ('queued','running','planning','reviewing','repairing')
+                        THEN 0 ELSE 1 END,
+                    updated_at DESC, id DESC)
+                 WHERE kind='job';
              CREATE INDEX IF NOT EXISTS idx_team_parent_jobs
                  ON records(json_extract(data,'$.input.parentSessionId'), updated_at DESC)
                  WHERE kind='job';
@@ -913,6 +923,23 @@ impl Store {
         let rows = statement.query_map([execution_id], record_from_row)
             .map_err(|error| error.to_string())?;
         rows.collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())
+    }
+
+    pub fn job_dashboard_overview(&self,limit:usize)->Result<Vec<Value>,String>{
+        let conn=self.conn.lock().map_err(|e|e.to_string())?;
+        let mut stmt=conn.prepare(
+            "SELECT data,id,created_at,updated_at
+             FROM records INDEXED BY idx_job_dashboard_priority
+             WHERE kind='job'
+             ORDER BY CASE WHEN json_extract(data,'$.status')
+                 IN ('queued','running','planning','reviewing','repairing')
+                 THEN 0 ELSE 1 END ASC,
+                 updated_at DESC,id DESC
+             LIMIT ?1"
+        ).map_err(|e|e.to_string())?;
+        let rows=stmt.query_map(params![limit.clamp(1,256) as i64],record_from_row)
+            .map_err(|e|e.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
     }
 
     /// Bounded SQL-backed overview, not a full decode/sort of every historical
@@ -2319,6 +2346,33 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let store = Store::open(&dir.join("dominion.sqlite")).unwrap();
         (store, dir)
+    }
+
+    #[test]
+    fn dashboard_jobs_prioritize_active_work_without_scanning_all_history(){
+        let store=Store::open(Path::new(":memory:")).unwrap();
+        for (id,status) in [("running","running"),("completed","completed"),("queued","queued")] {
+            store.put("job",&json!({"id":id,"status":status})).unwrap();
+        }
+        let sorted=store.job_dashboard_overview(2).unwrap();
+        assert_eq!(sorted.len(),2);
+        assert!(sorted.iter().all(|job|matches!(job["status"].as_str(),Some("running"|"queued"))));
+        let full=store.job_dashboard_overview(5).unwrap();
+        assert_eq!(full.len(),3);
+        assert_eq!(full[2]["id"],"completed");
+        let conn=store.conn.lock().unwrap();
+        let plan=conn.prepare(
+            "EXPLAIN QUERY PLAN SELECT data,id,created_at,updated_at
+             FROM records INDEXED BY idx_job_dashboard_priority
+             WHERE kind='job'
+             ORDER BY CASE WHEN json_extract(data,'$.status')
+                 IN ('queued','running','planning','reviewing','repairing')
+                 THEN 0 ELSE 1 END ASC,
+                 updated_at DESC,id DESC LIMIT ?1"
+        ).unwrap().query_map(params![2i64],|row|row.get::<_,String>(3))
+            .unwrap().collect::<Result<Vec<_>,_>>().unwrap();
+        assert!(plan.iter().any(|entry|entry.contains("idx_job_dashboard_priority")),
+            "dashboard must use a bounded, active-priority index: {plan:?}");
     }
 
     #[test]

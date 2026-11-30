@@ -12,7 +12,7 @@ export function HomePage({navigate}:{navigate:(page:Destination,sessionId?:strin
  const sessions=useRemote<ChatSession[]>('/api/sessions',[])
  const providers=useRemote<Provider[]>('/api/providers',[])
  const agents=useRemote<Agent[]>('/api/agents',[])
- const jobs=useRemote<any[]>('/api/jobs',[])
+ const jobs=useRemote<any[]>('/api/jobs?overview=1&limit=256',[])
  const channels=useRemote<any[]>('/api/channels',[])
  const runtime=useRemote<any>('/api/model-library/runtime',{status:'idle'})
  const enabledProviders=providers.value.filter(p=>p.enabled!==false)
