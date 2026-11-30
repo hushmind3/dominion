@@ -155,6 +155,7 @@ jobs:
           require_tests --bin dominion api::rooms::tests::room_team_launch_reuses_request_and_preserves_live_job_state
           require_tests --features legacy-mcp --bin dominion integrations::mcp::tests -- --test-threads=1
           require_tests --test e2e package_extensions::local_package_http_lifecycle_requires_review_and_obeys_global_policy -- --exact --test-threads=1
+          require_tests --test e2e skills_lifecycle::imported_skill_remains_private_until_approved_and_can_be_revoked -- --exact --test-threads=1
           require_tests --test e2e native_job_prompt_runs -- --test-threads=1
           require_tests --test e2e execution_timeline_replays_real_chat_events -- --test-threads=1
           require_tests --features legacy-mcp --test e2e room_selects_and_executes_an_mcp_tool_through_approval -- --test-threads=1
