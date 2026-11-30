@@ -98,6 +98,24 @@ async fn verify_get(
     length==expected_len && format!("{:x}",hasher.finalize())==expected
 }
 
+// Preserve the configured path/query for the request, but never expose
+// credentials or signed query parameters in API reports or audit logs.
+fn remote_target(base: &str, name: &str) -> Result<(reqwest::Url, String), String> {
+    let mut target = reqwest::Url::parse(base)
+        .map_err(|_| "invalid remote backup URL".to_string())?;
+    if !matches!(target.scheme(), "http" | "https") || target.host_str().is_none()
+        || !target.username().is_empty() || target.password().is_some() {
+        return Err("remote backup URL must be HTTP(S) without embedded credentials".into());
+    }
+    target.set_fragment(None);
+    target.path_segments_mut()
+        .map_err(|_| "remote backup URL cannot contain a file path".to_string())?
+        .pop_if_empty().push(name);
+    let mut public = target.clone();
+    public.set_query(None);
+    Ok((target, public.to_string()))
+}
+
 pub async fn upload(path: &Path, config: &RemoteConfig) -> RemoteReport {
     let (checksum,expected_len) = match file_sha256(path).await {
         Ok(result) => result,
@@ -116,7 +134,13 @@ pub async fn upload(path: &Path, config: &RemoteConfig) -> RemoteReport {
         .file_name()
         .and_then(|value| value.to_str())
         .unwrap_or("backup.enc");
-    let url = format!("{}/{}", config.base_url.trim_end_matches('/'), name);
+    let (target, url) = match remote_target(&config.base_url, name) {
+        Ok(result) => result,
+        Err(error) => return RemoteReport {
+            uploaded: false, verified: false, url: String::new(),
+            sha256: checksum, attempts: 0, error,
+        },
+    };
     let client = match reqwest::Client::builder()
         .timeout(Duration::from_secs(config.timeout_secs))
         .redirect(reqwest::redirect::Policy::none())
@@ -136,6 +160,8 @@ pub async fn upload(path: &Path, config: &RemoteConfig) -> RemoteReport {
     };
     let total_attempts = config.retries.saturating_add(1);
     let mut last_error = String::new();
+    let mut attempts = 0;
+    let mut uploaded = false;
     for attempt in 1..=total_attempts {
         let file=match tokio::fs::File::open(path).await{
             Ok(file)=>file,
@@ -152,8 +178,9 @@ pub async fn upload(path: &Path, config: &RemoteConfig) -> RemoteReport {
             chunk.truncate(count);
             Ok(Some((chunk,file)))
         });
+        attempts = attempt;
         let mut request = client
-            .put(&url)
+            .put(target.clone())
             .header("Content-Type", "application/octet-stream")
             .header("x-dominion-sha256", &checksum)
             .header(reqwest::header::CONTENT_LENGTH,expected_len)
@@ -163,12 +190,13 @@ pub async fn upload(path: &Path, config: &RemoteConfig) -> RemoteReport {
         }
         match request.send().await {
             Ok(response) if response.status().is_success() => {
+                uploaded = true;
                 let echoed = response
                     .headers()
                     .get("x-dominion-sha256")
                     .and_then(|value| value.to_str().ok())
                     == Some(checksum.as_str());
-                if echoed || verify_get(&client, &url, &config.token, &checksum, expected_len).await {
+                if echoed || verify_get(&client, target.as_str(), &config.token, &checksum, expected_len).await {
                     return RemoteReport {
                         uploaded: true,
                         verified: true,
@@ -184,7 +212,7 @@ pub async fn upload(path: &Path, config: &RemoteConfig) -> RemoteReport {
                 last_error = format!("remote PUT failed: HTTP {}", response.status());
             }
             Err(error) => {
-                last_error = error.to_string();
+                last_error = error.without_url().to_string();
             }
         }
         if attempt < total_attempts {
@@ -192,11 +220,11 @@ pub async fn upload(path: &Path, config: &RemoteConfig) -> RemoteReport {
         }
     }
     RemoteReport {
-        uploaded: false,
+        uploaded,
         verified: false,
         url,
         sha256: checksum,
-        attempts: total_attempts,
+        attempts,
         error: last_error,
     }
 }
@@ -362,6 +390,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
+    #[test]
+    fn remote_url_preserves_request_query_without_exposing_it() {
+        let (target, public) = remote_target(
+            "https://example.com/backups/?signature=secret#ignored", "a b#c.enc"
+        ).unwrap();
+        assert_eq!(target.path(), "/backups/a%20b%23c.enc");
+        assert_eq!(target.query(), Some("signature=secret"));
+        assert_eq!(public, "https://example.com/backups/a%20b%23c.enc");
+        assert!(remote_target("https://user:secret@example.com", "a.enc").is_err());
+        assert!(remote_target("file:///tmp", "a.enc").is_err());
+    }
+
     #[tokio::test]
     async fn upload_verifies_the_remote_checksum() {
         let (port, hashes) = sink(0, true);
@@ -406,7 +446,7 @@ mod tests {
             timeout_secs: 2,
         };
         let report = upload(&path, &config).await;
-        assert!(!report.uploaded, "{report:?}");
+        assert!(report.uploaded && !report.verified, "{report:?}");
         assert!(report.error.contains("checksum"), "{report:?}");
         assert!(path.is_file(), "local snapshot must be retained");
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
