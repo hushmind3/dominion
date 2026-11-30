@@ -140,6 +140,37 @@ impl Store {
                  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
                  PRIMARY KEY(kind, id)
              );
+             -- Atomic, monotonic revision for memory retrieval cache keys.
+             -- Trigger-based invalidation also covers updates made through
+             -- transactions, imports, corrections and journal recovery.
+             CREATE TABLE IF NOT EXISTS memory_corpus_revisions(
+                 kind TEXT PRIMARY KEY,
+                 revision INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TRIGGER IF NOT EXISTS memory_corpus_insert
+             AFTER INSERT ON records
+             WHEN NEW.kind IN ('memory','memory_document_chunk')
+             BEGIN
+                 INSERT INTO memory_corpus_revisions(kind,revision)
+                 VALUES(NEW.kind,1)
+                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
+             END;
+             CREATE TRIGGER IF NOT EXISTS memory_corpus_update
+             AFTER UPDATE ON records
+             WHEN NEW.kind IN ('memory','memory_document_chunk')
+             BEGIN
+                 INSERT INTO memory_corpus_revisions(kind,revision)
+                 VALUES(NEW.kind,1)
+                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
+             END;
+             CREATE TRIGGER IF NOT EXISTS memory_corpus_delete
+             AFTER DELETE ON records
+             WHEN OLD.kind IN ('memory','memory_document_chunk')
+             BEGIN
+                 INSERT INTO memory_corpus_revisions(kind,revision)
+                 VALUES(OLD.kind,1)
+                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
+             END;
              CREATE TABLE IF NOT EXISTS messages(
                  id TEXT PRIMARY KEY,
                  session_id TEXT NOT NULL,
@@ -940,6 +971,19 @@ impl Store {
         let rows=stmt.query_map(params![limit.clamp(1,256) as i64],record_from_row)
             .map_err(|e|e.to_string())?;
         rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
+    }
+
+    /// O(1) corpus version for memory/attachment-derived document retrieval.
+    /// It is updated in the same SQLite transaction as each source mutation.
+    pub fn memory_corpus_revision(&self)->Result<(u64,u64),String>{
+        let conn=self.conn.lock().map_err(|error|error.to_string())?;
+        conn.query_row(
+            "SELECT
+                COALESCE((SELECT revision FROM memory_corpus_revisions WHERE kind='memory'),0),
+                COALESCE((SELECT revision FROM memory_corpus_revisions WHERE kind='memory_document_chunk'),0)",
+            [],|row|Ok((row.get::<_,i64>(0)?.max(0) as u64,
+                        row.get::<_,i64>(1)?.max(0) as u64))
+        ).map_err(|error|error.to_string())
     }
 
     /// Bounded SQL-backed overview, not a full decode/sort of every historical
@@ -2357,6 +2401,23 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let store = Store::open(&dir.join("dominion.sqlite")).unwrap();
         (store, dir)
+    }
+
+    #[test]
+    fn transactional_memory_revision_counts_insert_update_and_delete_even_with_same_timestamp(){
+        let db=Store::open(Path::new(":memory:")).unwrap();
+        assert_eq!(db.memory_corpus_revision().unwrap(),(0,0));
+        db.put("memory",&json!({"id":"fact","text":"old"})).unwrap();
+        assert_eq!(db.memory_corpus_revision().unwrap(),(1,0));
+        db.put("job",&json!({"id":"irrelevant","status":"completed"})).unwrap();
+        assert_eq!(db.memory_corpus_revision().unwrap(),(1,0));
+        db.put("memory",&json!({"id":"fact","text":"corrected"})).unwrap();
+        assert_eq!(db.memory_corpus_revision().unwrap(),(2,0),
+            "two owner corrections in the same SQLite second must invalidate recall");
+        db.put("memory_document_chunk",&json!({"id":"chunk","text":"document"})).unwrap();
+        assert_eq!(db.memory_corpus_revision().unwrap(),(2,1));
+        assert!(db.remove("memory","fact"));
+        assert_eq!(db.memory_corpus_revision().unwrap(),(3,1));
     }
 
     #[test]

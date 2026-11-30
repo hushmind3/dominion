@@ -238,15 +238,37 @@ fn all_recall_records(store:&Store)->Vec<Value>{
     records
 }
 fn semantic_cache_key(store:&Store,scope:&MemoryScope,query:&str)->String{
-    let corpus=all_recall_records(store).iter().map(|record|format!("{}:{}:{}",record["id"].as_str().unwrap_or(""),record["updatedAt"].as_str().unwrap_or(""),record["text"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n");
-    let revision=stable_id(&[&corpus]);
-    stable_id(&[&scope.partition_key,&scope.session_id,scope.agent_id.as_deref().unwrap_or(""),query,&revision])
+    let revision=match store.memory_corpus_revision(){
+        Ok((facts,documents))=>format!("{facts}:{documents}"),
+        Err(_)=>{
+            // If the version table cannot be read, preserve exact correctness
+            // using the legacy content fingerprint instead of a frozen key.
+            let corpus=all_recall_records(store).iter().map(|record|
+                format!("{}:{}:{}",record["id"].as_str().unwrap_or(""),
+                    record["updatedAt"].as_str().unwrap_or(""),
+                    record["text"].as_str().unwrap_or(""))
+            ).collect::<Vec<_>>().join("\n");
+            stable_id(&[&corpus])
+        }
+    };
+    let model=std::env::var("DOMINION_EMBEDDING_MODEL")
+        .unwrap_or_else(|_|"embeddinggemma-2:270m-q8_0-text".into());
+    let reranker=std::env::var("DOMINION_RERANK_URL").unwrap_or_default();
+    stable_id(&[&scope.partition_key,&scope.session_id,
+        scope.agent_id.as_deref().unwrap_or(""),query,&revision,&model,&reranker])
 }
 fn cached_semantic_scores(store:&Store,scope:&MemoryScope,query:&str)->Option<SemanticScores>{
-    semantic_cache().lock().ok()?.get(&semantic_cache_key(store,scope,query)).cloned()
+    let key=semantic_cache_key(store,scope,query);
+    semantic_cache().lock().ok()?.get(&key).cloned()
 }
 /// Prime local semantic scores before synchronous prompt assembly.
 pub async fn prime_semantic_retrieval(store:&Store,scope:&MemoryScope,query:&str){
+    let version_key=semantic_cache_key(store,scope,query);
+    // A cached query has already been scoped and ranked for this exact
+    // corpus/model revision: skip scanning all memories and the embedding API.
+    if semantic_cache().lock().ok().is_some_and(|cache|cache.contains_key(&version_key)){
+        return;
+    }
     let mut cache=RecallCache::default();
     let mut records=all_recall_records(store).into_iter()
         .filter(|record|recallable_cached(store,record,scope,&mut cache)).collect::<Vec<_>>();
@@ -259,7 +281,13 @@ pub async fn prime_semantic_retrieval(store:&Store,scope:&MemoryScope,query:&str
     let documents=records.iter().map(|record|record["text"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
     let (scores,method)=crate::engine::chat::hybrid_retrieval::scores(query,&documents).await;
     let semantic=records.iter().zip(scores).filter_map(|(record,score)|record["id"].as_str().map(|id|(id.to_string(),(score,method.to_string())))).collect::<HashMap<_,_>>();
-    if let Ok(mut cache)=semantic_cache().lock(){if cache.len()>4096{cache.clear();}cache.insert(semantic_cache_key(store,scope,query),semantic);}
+    // A memory may have been edited while the embedding request awaited a
+    // local model. Do not attribute old vectors to a new corpus revision.
+    if semantic_cache_key(store,scope,query)!=version_key{return;}
+    if let Ok(mut cache)=semantic_cache().lock(){
+        if cache.len()>=4096{cache.clear();}
+        cache.insert(version_key,semantic);
+    }
 }
 pub async fn retrieve_semantic(store:&Store,scope:&MemoryScope,query:&str,limit:usize)->Vec<Value>{
     prime_semantic_retrieval(store,scope,query).await;
@@ -943,6 +971,23 @@ mod tests {
     fn scope(store: &Store, session: &str, agent: &str) -> MemoryScope {
         MemoryScope::for_session(store, session, Some(agent))
     }
+    #[test]
+    fn semantic_cache_key_changes_on_correction_without_second_resolution_timestamp(){
+        let db=store();
+        let owner=scope(&db,"test-session","agent");
+        let before=semantic_cache_key(&db,&owner,"Rust build");
+        db.put("memory",&json!({"id":"fact","text":"Rust build","partitionKey":"local","status":"active"}));
+        let first=semantic_cache_key(&db,&owner,"Rust build");
+        assert_ne!(before,first);
+        db.put("memory",&json!({"id":"fact","text":"Rust release","partitionKey":"local","status":"active"}));
+        let corrected=semantic_cache_key(&db,&owner,"Rust build");
+        assert_ne!(first,corrected);
+        db.put("job",&json!({"id":"unrelated","status":"completed"}));
+        assert_eq!(semantic_cache_key(&db,&owner,"Rust build"),corrected);
+        db.put("memory_document_chunk",&json!({"id":"document","text":"source"}));
+        assert_ne!(semantic_cache_key(&db,&owner,"Rust build"),corrected);
+    }
+
     #[test]
     fn historical_question_recalls_superseded_owner_memory_without_affecting_normal_recall() {
         let db = store();
