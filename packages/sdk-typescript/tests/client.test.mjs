@@ -319,3 +319,32 @@ test('scoped publication wait does not mistake completion for released data',asy
  assert.equal(reads,2)
  assert.equal(receipt.message,'released')
 })
+
+test('queued job SDK uses the same idempotent native endpoint and exact owner control routes',async()=>{
+ const calls=[]
+ const client=new DominionAgentClient({fetch:async(url,request)=>{
+  calls.push({path:new URL(String(url)).pathname,method:request.method,
+   body:request.body?JSON.parse(request.body):null})
+  return new Response(JSON.stringify(
+   request.method==='GET'&&String(url).endsWith('/team-steps')
+    ?{teamId:'team/a',jobs:[],missing:['worker-1']}
+    :{id:'job/a',kind:'prompt',status:'queued',input:{prompt:'write proof'}}),
+   {status:200})
+ }})
+ await client.createJob({idempotencyKey:'stable-owner-1',input:{prompt:'write proof',toolsEnabled:true}})
+ await client.getJob('job/a')
+ await client.cancelJob('job/a')
+ await client.steerJob('job/a','Use the existing file','append')
+ const plan=await client.getTeamSteps('team/a')
+ assert.deepEqual(calls.map(item=>[item.method,item.path]),[
+  ['POST','/api/jobs'],
+  ['GET','/api/jobs/job%2Fa'],
+  ['POST','/api/jobs/job%2Fa/cancel'],
+  ['POST','/api/jobs/job%2Fa/steer'],
+  ['GET','/api/jobs/team%2Fa/team-steps'],
+ ])
+ assert.deepEqual(calls[0].body,
+  {idempotencyKey:'stable-owner-1',input:{prompt:'write proof',toolsEnabled:true}})
+ assert.deepEqual(calls[3].body,{instruction:'Use the existing file',mode:'append'})
+ assert.deepEqual(plan.missing,['worker-1'])
+})

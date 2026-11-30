@@ -41,6 +41,44 @@ export interface RunEventPage {
   events: RunEventEnvelope[];
 }
 /** Remote workers have independent native SDKs; a report is NOT a core receipt. */
+/** Ordinary queued Rust jobs are distinct from native SDK runs and
+ * externally leased workers. Their status is not a verification verdict. */
+export type NativeJobStatus='queued'|'running'|'completed'|'failed'
+ |'cancelled'|'needs_review'|'interrupted';
+export interface NativeJob {
+ id:string;
+ kind:string;
+ status:NativeJobStatus|string;
+ input?:{prompt?:string;goal?:string;sessionId?:string;agentId?:string;providerId?:string;model?:string};
+ result?:unknown;
+ error?:string;
+ queuedAt?:string;
+ createdAt?:string;
+}
+export interface StartNativeJob {
+ kind?:'prompt';
+ idempotencyKey?:string;
+ input:{
+  prompt:string;
+  sessionId?:string;
+  agentId?:string;
+  providerId?:string;
+  model?:string;
+  reasoningEffort?:string;
+  thinking?:boolean;
+  toolsEnabled?:boolean;
+  tokenBudget?:number;
+  budgetUsd?:number;
+  workspaceDir?:string;
+  shellSandbox?:'required'|'off';
+  verifyCommand?:string;
+ };
+}
+export interface TeamJobSteps {
+ teamId:string;
+ jobs:NativeJob[];
+ missing:string[];
+}
 export interface RemoteJob {
   id: string;
   kind: 'remote_sdk';
@@ -269,6 +307,29 @@ export class DominionAgentClient {
       throw new DominionSdkError(detail, response.status);
     }
     return decoded as T;
+  }
+
+  /** Retry-safe queued prompt work (never a second runner). Same-key retries
+   * return the existing durable job; mismatched inputs return HTTP 409. */
+  createJob(input:StartNativeJob,signal?:AbortSignal):Promise<NativeJob>{
+    return this.request('POST','/api/jobs',input,signal);
+  }
+  listJobs(signal?:AbortSignal):Promise<NativeJob[]>{
+    return this.request('GET','/api/jobs',undefined,signal);
+  }
+  getJob(id:string,signal?:AbortSignal):Promise<NativeJob>{
+    return this.request('GET','/api/jobs/'+encodeURIComponent(id),undefined,signal);
+  }
+  cancelJob(id:string,signal?:AbortSignal):Promise<NativeJob>{
+    return this.request('POST','/api/jobs/'+encodeURIComponent(id)+'/cancel',{},signal);
+  }
+  steerJob(id:string,instruction:string,mode:'append'|'replace'='append',
+   signal?:AbortSignal):Promise<unknown>{
+    return this.request('POST','/api/jobs/'+encodeURIComponent(id)+'/steer',
+      {instruction,mode},signal);
+  }
+  getTeamSteps(teamJobId:string,signal?:AbortSignal):Promise<TeamJobSteps>{
+    return this.request('GET','/api/jobs/'+encodeURIComponent(teamJobId)+'/team-steps',undefined,signal);
   }
 
   listRemoteWorkers(signal?: AbortSignal): Promise<RemoteWorker[]> {

@@ -8,7 +8,7 @@ native Rust server over HTTP. It is **not** an independent agent harness.
 import { DominionAgentClient } from '@hushmind3/dominion-sdk'
 
 const agent = new DominionAgentClient({
-  baseUrl: 'http://127.0.0.1:4317',
+  baseUrl: 'http://127.0.0.1:4323',
 })
 const run = await agent.startRun({
   instruction: 'Check and repair this repository',
@@ -143,3 +143,22 @@ this registry is not a sandbox or a per-app authentication service.
 The owner can issue, rotate and revoke a per-app credential from Extensions > Installed > External SDK apps. The delegated mode is isolated text chat only: pinned provider/model, per-run token budget and 1–100 new requests per issuance; no tools, global instructions, other app results or owner API. Existing managed owner SDK jobs retain full native execution and approval semantics. Tokens are returned once, stored as hashes, and never sent to the model. Revocation/disable blocks new scoped requests; existing owner work remains recoverable. A scoped credential is an HTTP capability, not an OS sandbox for local processes. Do not give untrusted programs the owner's loopback access or admin token; use OS isolation or a restricted proxy for them.
 
 Owner: `agent.issueExtensionGrant(id,{providerId,model,tokenBudget:8192,maxRuns:10})`. Pass only the returned token to the independent app. It uses `new DominionExtensionClient({id,token})`, then `start(instruction,retryKey)` and `get(runId)`. The app cannot approve effects, choose another model, or increase its allowance.
+
+## Queue jobs with retry protection
+
+The native queue is separate from `startRun`. It is useful for background
+prompt work and records its own `job` ID. Always reuse the same
+`idempotencyKey` when retrying an uncertain HTTP response:
+
+```ts
+const created = await agent.createJob({
+  idempotencyKey: 'request-2026-11-30-a',
+  input: {prompt: 'Inspect the project and save a report', toolsEnabled: true},
+})
+const job = await agent.getJob(created.id)
+if (job.status === 'running') await agent.cancelJob(job.id)
+```
+
+An already completed or cancelled job cannot be restarted by the cancel API.
+The live queue exposes `listJobs`, `steerJob` and `getTeamSteps` without
+confusing a native `job` with a verified SDK `run`.
