@@ -534,7 +534,11 @@ fn nine_room_participants_keep_actual_request_prefix_across_sliding_windows_and_
             app=TestApp::from_root(port,"native",root,&[]);
         }
         let submitted=app.post(&format!("/api/rooms/{}/messages",room["id"].as_str().unwrap()),&json!({"input":"다들 인사해라","agentIds":agents.iter().map(|a|a["id"].clone()).collect::<Vec<_>>()}));
-        let deadline=Instant::now()+Duration::from_secs(20);
+        // Nine speakers execute serially and a Windows release runner can
+        // spend several seconds on each Codex WS->HTTP fallback. Keep the
+        // real 9/9 completion assertions; this is a liveness timeout, not
+        // a per-speaker latency requirement.
+        let deadline=Instant::now()+Duration::from_secs(90);
         loop {
             let job=app.get(&format!("/api/jobs/{}",submitted["job"]["id"].as_str().unwrap()));
             if job["status"]=="completed" {break;}

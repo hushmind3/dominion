@@ -128,7 +128,8 @@ jobs:
           test -f "release-artifacts/DOMINION_${version}_aarch64.dmg"
           test -f "release-artifacts/DOMINION_${version}_x64.dmg"
           test -f "release-artifacts/DOMINION_${version}_x64-setup.exe"
-          test "$(find release-artifacts -type f -name "DOMINION_${version}_x64*.msi" | wc -l)" -ge 1
+          test -f "release-artifacts/DOMINION_${version}_x64_en-US.msi"
+          test -f "release-artifacts/DOMINION_${version}_x64_ko-KR.msi"
           (cd release-artifacts; find . -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
       - name: Publish verified Windows and macOS installers
