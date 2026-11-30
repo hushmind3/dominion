@@ -154,6 +154,61 @@ pub async fn events(
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
 }
 
+#[cfg(test)]
+mod event_reconnect_http_tests {
+    use super::*;
+    use axum::response::IntoResponse;
+    use futures_util::StreamExt;
+
+    #[tokio::test]
+    async fn restored_journal_sends_reset_before_new_sequence_replay() {
+        let root = std::env::temp_dir().join(format!(
+            "dominion-sse-replay-{}", uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let config = crate::config::Config {
+            port: 0,
+            data_dir: root.clone(),
+            web_dir: root.join("web"),
+            workspace: root.clone(),
+        };
+        let state = AppState::new(
+            config.clone(),
+            crate::db::Store::open(&config.db_path()).unwrap(),
+            crate::vault::Vault::open(&config.key_path()),
+        );
+        state.bus.emit(json!({"type":"record","kind":"job","record":{"id":"one"}}));
+        state.bus.emit(json!({"type":"record","kind":"job","record":{"id":"two"}}));
+
+        let response = events(
+            State(state.clone()),
+            Query(HashMap::from([("after".into(), "600".into())])),
+            HeaderMap::new(),
+        )
+        .await
+        .into_response();
+        let mut chunks = response.into_body().into_data_stream();
+        let mut content = String::new();
+        while !content.contains("id: 2") {
+            let item = tokio::time::timeout(Duration::from_secs(3), chunks.next())
+                .await
+                .expect("server must replay without waiting for new events")
+                .expect("SSE response must contain the replay")
+                .expect("SSE chunk must be readable");
+            content.push_str(std::str::from_utf8(&item).unwrap());
+        }
+        let reset = content.find("event_stream_reset").expect("reset control");
+        let first = content.find("id: 1").expect("first new event");
+        let second = content.find("id: 2").expect("second new event");
+        assert!(reset < first && first < second, "reset must precede replay");
+        assert!(content.contains("cursor_ahead_of_journal"));
+
+        drop(chunks);
+        drop(state);
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
 pub async fn audit_log(State(state): State<AppState>) -> Json<Value> {
     Json(json!(state.store.recent_audit(200)))
 }
