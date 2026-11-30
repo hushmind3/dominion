@@ -54,6 +54,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Native infrastructure contracts (dev profile)
         run: cargo test --locked -p dominion-core --lib
+      - name: Indexed jobs, SSE handshakes and local memory retrieval
+        run: |
+          cargo test --locked --bin dominion api::jobs::scoped_listing_tests
+          cargo test --locked --bin dominion api::system::stream_replay_tests
+          cargo test --locked --bin dominion engine::chat::hybrid_retrieval::tests
       - name: Model endpoint capability and cache negotiation
         run: |
           cargo test --locked --bin dominion addons::gateway::model_capabilities::tests
