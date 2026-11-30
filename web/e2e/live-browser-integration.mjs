@@ -258,7 +258,7 @@ try{
  const proofFile=path.join(sandbox,'live-tool-proof.txt')
  await assert.rejects(access(proofFile),
   'workspace must remain untouched before user approval')
- const approveButton=page.getByRole('button',{name:/이 작업 1회 승인|^승인$|Approve this action only|^Approve$/}).first()
+ const approveButton=page.getByRole('button',{name:/실행 승인|이 작업 1회 승인|Approve this action only|^Approve$/}).first()
  await approveButton.click()
  await wait(async()=>{
   try{return (await import('node:fs/promises')).readFile(proofFile,'utf8')
