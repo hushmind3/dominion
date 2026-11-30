@@ -266,7 +266,7 @@ try{
  },40000)
  await page.getByText('REAL_BROWSER_FILE_CREATED',{exact:false}).first().waitFor({timeout:40000})
  const audit=await get('/api/executions?limit=30')
- const latest=audit.find(e=>e.task?.includes('REAL_BROWSER_WRITE_PROOF'))
+ const latest=audit.find(e=>typeof e.request==='string'&&e.request.includes('REAL_BROWSER_WRITE_PROOF'))
  assert.ok(latest,'effectful live execution must be durable')
  const actions=await get('/api/executions/'+encodeURIComponent(latest.id)+'/operations')
  assert.ok(actions.some(op=>op.tool==='workspace_write'&&op.status==='completed'),
