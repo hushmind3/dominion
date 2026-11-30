@@ -320,6 +320,12 @@ impl Store {
              CREATE INDEX IF NOT EXISTS idx_execution_task
                  ON records(json_extract(data,'$.taskId'))
                  WHERE kind='execution';
+             CREATE INDEX IF NOT EXISTS idx_execution_overview
+                 ON records(
+                    COALESCE(json_extract(data,'$.startedAt'),
+                             json_extract(data,'$.createdAt'),'') DESC,
+                    updated_at DESC, id DESC)
+                 WHERE kind='execution';
              CREATE INDEX IF NOT EXISTS idx_approval_pending
                  ON records(kind, json_extract(data,'$.status'))
                  WHERE kind='approval';
@@ -906,6 +912,25 @@ impl Store {
         ).map_err(|error| error.to_string())?;
         let rows = statement.query_map([execution_id], record_from_row)
             .map_err(|error| error.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())
+    }
+
+    /// Bounded SQL-backed overview, not a full decode/sort of every historical
+    /// execution for each dashboard update. The secondary key is deterministic.
+    pub fn execution_overview(&self, limit: usize, offset: usize) -> Result<Vec<Value>, String> {
+        let conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let mut stmt=conn.prepare(
+            "SELECT data,id,created_at,updated_at FROM records
+             WHERE kind='execution'
+             ORDER BY COALESCE(json_extract(data,'$.startedAt'),
+                               json_extract(data,'$.createdAt'),'') DESC,
+                      updated_at DESC, id DESC LIMIT ?1 OFFSET ?2"
+        ).map_err(|error|error.to_string())?;
+        let rows=stmt.query_map(
+            params![limit.clamp(1,1000) as i64,
+                    offset.min(i64::MAX as usize) as i64],
+            record_from_row,
+        ).map_err(|error|error.to_string())?;
         rows.collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())
     }
 
@@ -2294,6 +2319,37 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let store = Store::open(&dir.join("dominion.sqlite")).unwrap();
         (store, dir)
+    }
+
+    #[test]
+    fn execution_overview_is_bounded_indexed_and_stably_paginated() {
+        let store=Store::open(Path::new(":memory:")).unwrap();
+        for (id,started) in [
+            ("old","2026-11-01T00:00:00Z"),
+            ("latest","2026-11-29T00:00:00Z"),
+            ("mid","2026-11-20T00:00:00Z"),
+        ] {
+            store.put("execution",&json!({"id":id,"startedAt":started})).unwrap();
+        }
+        let latest=store.execution_overview(2,0).unwrap();
+        let older=store.execution_overview(2,2).unwrap();
+        assert_eq!(latest.len(),2);
+        assert_eq!(latest[0]["id"],"latest");
+        assert_eq!(latest[1]["id"],"mid");
+        assert_eq!(older.len(),1);
+        assert_eq!(older[0]["id"],"old");
+        assert!(store.execution_overview(2,3).unwrap().is_empty());
+        let conn=store.conn.lock().unwrap();
+        let plan=conn.prepare(
+            "EXPLAIN QUERY PLAN SELECT data,id,created_at,updated_at FROM records
+             WHERE kind='execution'
+             ORDER BY COALESCE(json_extract(data,'$.startedAt'),
+                               json_extract(data,'$.createdAt'),'') DESC,
+                      updated_at DESC, id DESC LIMIT ?1 OFFSET ?2"
+        ).unwrap().query_map(params![2i64,0i64],|row|row.get::<_,String>(3))
+            .unwrap().collect::<Result<Vec<_>,_>>().unwrap();
+        assert!(plan.iter().any(|step|step.contains("idx_execution_overview")),
+            "execution page must use an index: {plan:?}");
     }
 
     #[test]

@@ -18,29 +18,17 @@ pub struct Page {
 /// Executions are engine-owned audit records. Clients may read and cancel
 /// them, never create or overwrite status/evidence. The list is bounded by
 /// default because individual execution records include large evidence blobs.
-pub async fn list(State(state): State<AppState>, Query(page): Query<Page>) -> Json<Value> {
-    let mut items = state.store.all("execution");
-    items.sort_by(|a, b| {
-        b["startedAt"]
-            .as_str()
-            .or_else(|| b["createdAt"].as_str())
-            .unwrap_or("")
-            .cmp(
-                a["startedAt"]
-                    .as_str()
-                    .or_else(|| a["createdAt"].as_str())
-                    .unwrap_or(""),
-            )
-    });
+pub async fn list(State(state): State<AppState>, Query(page): Query<Page>) -> Response {
     let limit = page.limit.unwrap_or(200).clamp(1, 1000);
     let offset = page.offset.unwrap_or(0);
-    Json(json!(
-        items
-            .into_iter()
-            .skip(offset)
-            .take(limit)
-            .collect::<Vec<Value>>()
-    ))
+    match state.store.execution_overview(limit,offset) {
+        Ok(items) => Json(json!(items)).into_response(),
+        Err(error) => {
+            state.store.audit("execution.overview_query_failed",json!({"error":error}));
+            (StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error":"실행 목록을 읽지 못했습니다."}))).into_response()
+        }
+    }
 }
 
 pub async fn one(State(state): State<AppState>, Path(id): Path<String>) -> Response {
