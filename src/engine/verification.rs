@@ -398,7 +398,14 @@ pub(crate) fn successful_evidence(item: &Value) -> bool {
     if result.is_null() || tool_name(item).is_empty() {
         return false;
     }
-    if item.get("status").and_then(Value::as_str) == Some("failed")
+    // A response body is not a receipt of a settled tool. In-flight,
+    // interrupted or outcome-unknown effects must never satisfy the
+    // deterministic verifier, even when their optimistic body says success.
+    if matches!(item["status"].as_str(),
+        Some("queued"|"running"|"interrupted"|"cancelled"|"failed"))
+        || item["outcomeUnknown"]==true
+        || item["toolReceipt"]["outcomeUnknown"]==true
+        || item["effectState"]=="effect_unknown"
         || result.get("isError").and_then(Value::as_bool) == Some(true)
         || result.get("success").and_then(Value::as_bool) == Some(false)
         || result
@@ -611,6 +618,27 @@ pub(crate) fn acceptance_gaps(
 #[cfg(test)]
 mod inference_tests {
     use super::*;
+
+    #[test]
+    fn a_running_or_uncertain_tool_cannot_claim_success_from_its_result_body() {
+        for receipt in [
+            json!({"tool":"workspace_write","status":"running",
+                "result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"interrupted",
+                "result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "outcomeUnknown":true,"result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "toolReceipt":{"outcomeUnknown":true},"result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "effectState":"effect_unknown","result":{"success":true}}),
+        ]{
+            assert!(!successful_evidence(&receipt),"{receipt}");
+            assert!(!is_action_evidence(&receipt),"{receipt}");
+        }
+        assert!(successful_evidence(&json!({"tool":"workspace_write",
+            "status":"completed","result":{"success":true}})));
+    }
 
     #[test]
     fn desktop_filename_with_spaces_is_never_replaced_by_its_last_word() {
