@@ -73,7 +73,33 @@ pub async fn create(State(state):State<AppState>,Json(body):Json<Value>)->Respon
         },
         _=>return error(StatusCode::BAD_REQUEST,"해당 작업은 대화·회의의 실행 API에서 시작하세요."),
     };
-    match engine::jobs::enqueue(&state,kind,clean){Some(job)=>(StatusCode::ACCEPTED,Json(job)).into_response(),None=>error(StatusCode::INTERNAL_SERVER_ERROR,"작업을 대기열에 저장할 수 없습니다.")}
+    // An owner can retry an uncertain HTTP response without scheduling a
+    // second, possibly billable agent execution. Match the SDK start API's
+    // optional idempotencyKey contract; never persist raw client keys.
+    if let Some(key)=body.get("idempotencyKey"){
+        let Some(key)=key.as_str().filter(|value|!value.is_empty()&&value.len()<=128
+            &&value.bytes().all(|byte|byte.is_ascii_alphanumeric()
+                ||matches!(byte,b'_'|b'-'|b'.'|b':')))else{
+            return error(StatusCode::BAD_REQUEST,
+                "idempotencyKey는 1~128자의 영문·숫자·_-.:만 허용합니다.");
+        };
+        use sha2::{Digest,Sha256};
+        let id=format!("job-request-{:x}",Sha256::digest(key.as_bytes()));
+        if let Some(existing)=state.store.get("job",&id){
+            if existing["kind"]!=kind||existing["input"]!=clean{
+                return error(StatusCode::CONFLICT,"이미 다른 작업에 사용한 idempotencyKey입니다.");
+            }
+            return (StatusCode::ACCEPTED,Json(existing)).into_response();
+        }
+        return match engine::jobs::enqueue_once(&state,&id,kind,clean){
+            Some(job)=>(StatusCode::ACCEPTED,Json(job)).into_response(),
+            None=>error(StatusCode::CONFLICT,"동일한 요청 키의 작업 내용이 충돌했습니다."),
+        };
+    }
+    match engine::jobs::enqueue(&state,kind,clean){
+        Some(job)=>(StatusCode::ACCEPTED,Json(job)).into_response(),
+        None=>error(StatusCode::INTERNAL_SERVER_ERROR,"작업을 대기열에 저장할 수 없습니다."),
+    }
 }
 pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Response{
     let Some(job)=state.store.get("job",&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.")};
@@ -279,6 +305,60 @@ mod scoped_listing_tests {
         assert_eq!(rows.as_array().unwrap().len(),3);
         drop(state);
         let _=std::fs::remove_dir_all(root);
+    }
+}
+
+#[cfg(test)]
+mod job_idempotency_tests {
+    use super::*;
+
+    fn fixture() -> AppState {
+        let root=std::env::temp_dir().join(format!(
+            "dominion-job-idem-{}",uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let cfg=crate::config::Config{port:0,data_dir:root.clone(),
+            web_dir:root.join("web"),workspace:root};
+        AppState::new(cfg.clone(),crate::db::Store::open(&cfg.db_path()).unwrap(),
+            crate::vault::Vault::open(&cfg.key_path()))
+    }
+    async fn body(response:Response)->Value{
+        let data=axum::body::to_bytes(response.into_body(),1024*1024).await.unwrap();
+        serde_json::from_slice(&data).unwrap()
+    }
+
+    #[tokio::test]
+    async fn retries_create_only_one_durable_job() {
+        let state=fixture();
+        let request=json!({"kind":"prompt","idempotencyKey":"client-turn-uuid-1234",
+            "input":{"prompt":"Write a proof file","toolsEnabled":true}});
+        let first=create(State(state.clone()),Json(request.clone())).await;
+        assert_eq!(first.status(),StatusCode::ACCEPTED);
+        let saved=body(first).await;
+        let repeated=create(State(state.clone()),Json(request)).await;
+        assert_eq!(repeated.status(),StatusCode::ACCEPTED);
+        assert_eq!(body(repeated).await["id"],saved["id"]);
+        assert_eq!(state.store.all("job").len(),1);
+        let root=state.config.data_dir.clone();
+        drop(state);let _=std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn a_reused_key_cannot_mutate_the_original_job() {
+        let state=fixture();
+        let first=json!({"idempotencyKey":"same-key",
+            "input":{"prompt":"Do first thing"}});
+        assert_eq!(create(State(state.clone()),Json(first)).await.status(),StatusCode::ACCEPTED);
+        let other=json!({"idempotencyKey":"same-key",
+            "input":{"prompt":"Do second thing"}});
+        assert_eq!(create(State(state.clone()),Json(other)).await.status(),StatusCode::CONFLICT);
+        assert_eq!(state.store.all("job").len(),1);
+        assert_eq!(state.store.all("job")[0]["input"]["prompt"],"Do first thing");
+        let bad=json!({"idempotencyKey":"invalid key with spaces",
+            "input":{"prompt":"Do first thing"}});
+        assert_eq!(create(State(state.clone()),Json(bad)).await.status(),StatusCode::BAD_REQUEST);
+        let root=state.config.data_dir.clone();
+        drop(state);let _=std::fs::remove_dir_all(root);
     }
 }
 
