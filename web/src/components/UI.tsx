@@ -49,14 +49,26 @@ export function useRemote<T>(endpoint: string | null, initial: T, refreshOnEvent
    const targets=(event as CustomEvent<RefreshScope>).detail?.targets||[]
    if (matchesRefreshTarget(endpoint||undefined,targets)) onRefresh()
   }
+  // Owner credentials define the authorization boundary for every remote
+  // snapshot, including hooks that suppress ordinary SSE refreshes. Abort
+  // old requests before clearing data to block a late, stale 200 response.
+  const onOwnerTokenChange = () => {
+   active.current?.abort()
+   active.current = null
+   refreshPending.current = false
+   setState({endpoint, value: initialValue.current, loading: !!endpoint, error: ''})
+   void reload()
+  }
   if (endpoint && refreshOnEvent) {
    window.addEventListener('dominion-refresh', onRefresh)
    window.addEventListener('dominion-data-change',onScopedRefresh)
   }
+  window.addEventListener('dominion-owner-token-change',onOwnerTokenChange)
   return () => {
    refreshPending.current = false
    active.current?.abort()
    active.current = null
+   window.removeEventListener('dominion-owner-token-change',onOwnerTokenChange)
    window.removeEventListener('dominion-refresh', onRefresh)
    window.removeEventListener('dominion-data-change',onScopedRefresh)
   }

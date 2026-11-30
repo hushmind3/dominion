@@ -571,3 +571,16 @@ test('memory corrections atomically supersede prior evidence and preserve source
  assert.match(ko,/'memory\.updated': '기억을 수정하고 이전 기록을 보존했습니다\.'/)
  assert.match(en,/'memory\.updated': 'Memory updated; the earlier record is preserved\.'/)
 })
+
+test('owner credential rotation clears privileged snapshots before reloading',()=>{
+ const api=source('src/api.ts')
+ const remote=source('src/components/UI.tsx')
+ const stream=source('src/eventStream.ts')
+ assert.match(api,/dominion-owner-token-change/)
+ assert.match(remote,/onOwnerTokenChange/)
+ assert.match(remote,/active\.current\?\.abort\(\)/)
+ assert.match(remote,/setState\(\{endpoint, value: initialValue\.current, loading: !!endpoint, error: ''\}\)/)
+ assert.match(remote,/window\.addEventListener\('dominion-owner-token-change',onOwnerTokenChange\)/)
+ assert.match(stream,/lastSeq=0\s+initialSync=true/)
+ assert.match(stream,/previous\?\.abort\(\)/)
+})
