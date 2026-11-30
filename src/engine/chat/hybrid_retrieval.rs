@@ -75,12 +75,23 @@ fn parse_embeddings(payload: &Value, expected: usize) -> Option<Vec<Vec<f64>>> {
     Some(vectors)
 }
 
+fn cached_embedding_batch(model:&str,texts:&[String])->Option<Vec<Vec<f64>>>{
+    let stored=cache().lock().ok()?;
+    texts.iter().map(|text|
+        stored.get(&(model.to_owned(),text_key(text))).cloned()
+    ).collect()
+}
+
 async fn embed(texts: &[String]) -> Option<Vec<Vec<f64>>> {
     if texts.is_empty() { return Some(Vec::new()); }
-    // Wait without blocking the Tokio runtime. A queued call rechecks cache
-    // after the preceding model batch completes.
-    let _inference_guard=embedding_inference_gate().lock().await;
     let model = std::env::var("DOMINION_EMBEDDING_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.into());
+    // Cache hits do not need the model's global inference lock. This matters
+    // when nine agents reuse already-embedded memories while another agent
+    // is loading its own distinct vector batch.
+    if let Some(vectors)=cached_embedding_batch(&model,texts){return Some(vectors);}
+    let _inference_guard=embedding_inference_gate().lock().await;
+    // Cache misses are recomputed after acquiring the lock so the prior
+    // request's just-finished vectors eliminate duplicate model calls.
     let mut result=vec![None;texts.len()];
     let mut missing=Vec::new();
     let mut missing_indexes=Vec::new();
@@ -250,6 +261,19 @@ mod tests {
         assert!(parse_embeddings(&json!({"embeddings":[[0.0,0.0],[0.3,0.4]]}),2).is_none());
         assert!(parse_embeddings(&json!({"embeddings":[[0.1,"corrupt"],[0.3,0.4]]}),2).is_none());
         assert!(parse_embeddings(&json!({"embeddings":[[],[]]}),2).is_none());
+    }
+
+    #[tokio::test]
+    async fn cached_memory_vectors_are_returned_even_while_another_embedding_is_busy(){
+        let model=std::env::var("DOMINION_EMBEDDING_MODEL")
+            .unwrap_or_else(|_|DEFAULT_MODEL.into());
+        let text="__dominion_cached_memory_fastpath_test__".to_string();
+        cache().lock().unwrap().insert((model,text_key(&text)),vec![0.25,0.75]);
+        let busy=embedding_inference_gate().lock().await;
+        let response=tokio::time::timeout(Duration::from_millis(200),
+            embed(&[text])).await.expect("cached vectors cannot wait for inference");
+        assert_eq!(response.unwrap(),vec![vec![0.25,0.75]]);
+        drop(busy);
     }
 
     #[tokio::test]
