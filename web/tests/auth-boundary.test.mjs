@@ -47,3 +47,13 @@ test('room inference capability cache invalidates on owner credential change',()
  assert.match(source,/window\.removeEventListener\('dominion-auth-changed',load\)/)
  assert.match(source,/controller\?\.abort\(\)/)
 })
+
+test('run timeline and token insights react to scoped SSE without frequent polling',()=>{
+ const timeline=read('src/components/RunEventTimeline.tsx')
+ const insights=read('src/components/ExecutionInsights.tsx')
+ assert.match(timeline,/window\.addEventListener\('dominion-auth-changed',reset\)/)
+ assert.match(timeline,/matchesRefreshTarget\(target,/)
+ assert.match(timeline,/window\.addEventListener\('dominion-data-change',onScoped\)/)
+ assert.match(timeline,/window\.setInterval\(onGlobal,15000\)/)
+ assert.match(insights,/encodeURIComponent\(executionId\):null,null,true\)/)
+})

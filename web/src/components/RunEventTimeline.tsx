@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {Activity,ChevronDown,ChevronRight,LoaderCircle,RefreshCw} from 'lucide-react'
 import {get} from '../api'
 import {useLocale} from '../i18n'
+import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
 
 type RunRef={executionId:string;sessionId?:string;agentId?:string;taskId?:string;jobId?:string;parentExecutionId?:string;externalRunId?:string;lifecycle?:string}
 type EventRow={seq:number;type:string;runRef:RunRef;kind?:string;record?:Record<string,unknown>;value?:Record<string,unknown>;[key:string]:unknown}
@@ -25,11 +26,19 @@ export function RunEventTimeline({executionId}:{executionId:string}){
  const epoch=useRef(0)
  const inFlight=useRef<AbortController|null>(null)
  useEffect(()=>{
-  ++epoch.current
-  inFlight.current?.abort()
-  inFlight.current=null
-  setOpen(false);setRows([]);setCursor(0);setMore(false);setTruncated(false);setError('');setLoading(false)
-  return ()=>{++epoch.current;inFlight.current?.abort();inFlight.current=null}
+  const reset=()=>{
+   ++epoch.current
+   inFlight.current?.abort()
+   inFlight.current=null
+   setOpen(false);setRows([]);setCursor(0);setMore(false);setTruncated(false);setError('');setLoading(false)
+  }
+  reset()
+  // Durable run identifiers may overlap across restored/remote databases.
+  window.addEventListener('dominion-auth-changed',reset)
+  return ()=>{
+   window.removeEventListener('dominion-auth-changed',reset)
+   ++epoch.current;inFlight.current?.abort();inFlight.current=null
+  }
  },[executionId])
  const load=async(reset=false)=>{
   if(inFlight.current)return
@@ -62,8 +71,23 @@ export function RunEventTimeline({executionId}:{executionId:string}){
  }
  useEffect(()=>{
   if(!open)return
-  const timer=window.setInterval(()=>{void load(false)},5000)
-  return()=>window.clearInterval(timer)
+  const target='/api/executions/'+encodeURIComponent(executionId)+'/events'
+  const onScoped=(event:Event)=>{
+   if(matchesRefreshTarget(target,(event as CustomEvent<RefreshScope>).detail?.targets||[]))
+    void load(false)
+  }
+  const onGlobal=()=>{void load(false)}
+  const onVisible=()=>{if(document.visibilityState==='visible')void load(false)}
+  window.addEventListener('dominion-data-change',onScoped)
+  window.addEventListener('dominion-refresh',onGlobal)
+  document.addEventListener('visibilitychange',onVisible)
+  const timer=window.setInterval(onGlobal,15000)
+  return()=>{
+   window.clearInterval(timer)
+   window.removeEventListener('dominion-data-change',onScoped)
+   window.removeEventListener('dominion-refresh',onGlobal)
+   document.removeEventListener('visibilitychange',onVisible)
+  }
  },[open,cursor,loading,executionId])
  return <section className="mt-3 rounded-xl border border-divider bg-white">
   <button type="button" aria-expanded={open} onClick={()=>{if(!open&&!rows.length)void load(true);setOpen(!open)}}
