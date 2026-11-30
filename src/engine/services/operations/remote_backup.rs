@@ -68,8 +68,18 @@ async fn file_sha256(path:&Path)->Result<(String,u64),String>{
     Ok((format!("{:x}",hasher.finalize()),length))
 }
 
-async fn verify_get(client: &reqwest::Client, url: &str, expected: &str, expected_len: u64) -> bool {
-    let Ok(mut response) = client.get(url).send().await else {
+async fn verify_get(
+    client: &reqwest::Client,
+    url: &str,
+    token: &str,
+    expected: &str,
+    expected_len: u64,
+) -> bool {
+    let mut request = client.get(url);
+    if !token.is_empty() {
+        request = request.bearer_auth(token);
+    }
+    let Ok(mut response) = request.send().await else {
         return false;
     };
     if !response.status().is_success() {
@@ -158,7 +168,7 @@ pub async fn upload(path: &Path, config: &RemoteConfig) -> RemoteReport {
                     .get("x-dominion-sha256")
                     .and_then(|value| value.to_str().ok())
                     == Some(checksum.as_str());
-                if echoed || verify_get(&client, &url, &checksum, expected_len).await {
+                if echoed || verify_get(&client, &url, &config.token, &checksum, expected_len).await {
                     return RemoteReport {
                         uploaded: true,
                         verified: true,
