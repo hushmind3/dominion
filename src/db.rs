@@ -1416,8 +1416,10 @@ impl Store {
             let current:Value=serde_json::from_str(&raw)
                 .map_err(|error|format!("invalid execution during finalization: {error}"))?;
             let status=current["status"].as_str().unwrap_or("");
-            if matches!(status,"completed"|"failed"|"cancelled"|"interrupted")
-                &&current["status"]!=execution["status"] {
+            // A previously terminal run is immutable even when the stale
+            // worker reports the same status: its reason, receipts and
+            // completion timestamp belong to the winning writer.
+            if matches!(status,"completed"|"failed"|"cancelled"|"interrupted") {
                 return Ok(FinalizeOutcome::Conflict);
             }
         }
@@ -2744,6 +2746,22 @@ mod tests {
         assert_eq!(store.get("execution","run-1").unwrap()["reason"],"owner cancelled");
         assert!(store.get("execution_finalization","execution:run-1").is_none());
         assert!(store.get("improvement","imp-1").is_none());
+    }
+
+    #[test]
+    fn finalization_does_not_rewrite_a_previously_cancelled_record() {
+        let store=Store::open(std::path::Path::new(":memory:")).unwrap();
+        let committed=json!({"id":"e","status":"cancelled","reason":"owner stop",
+            "finishedAt":"2026-11-30T00:00:00Z"});
+        store.put("execution",&committed).unwrap();
+        let proposal=json!({"id":"e","status":"cancelled","reason":"model stop",
+            "finishedAt":"2026-11-30T00:01:00Z"});
+        let marker=json!({"id":"execution:e","payloadHash":"late"});
+        assert_eq!(store.finalize_once(&proposal,&marker,&[],&[]).unwrap(),
+            FinalizeOutcome::Conflict);
+        let persisted=store.get("execution","e").unwrap();
+        assert_eq!(persisted["reason"],"owner stop");
+        assert_eq!(persisted["finishedAt"],"2026-11-30T00:00:00Z");
     }
 
     #[test]
