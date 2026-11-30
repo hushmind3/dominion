@@ -36,8 +36,18 @@ export function useEngineStatus() {
     void check()
     void approvals()
     const poll = setInterval(() => {void check()}, 12000)
+    const reconcileVisible = () => {
+      if(document.visibilityState!=='visible')return
+      // A suspended browser may preserve a zombie network stream. Always
+      // read authoritative task, approval and conversation state on resume.
+      void check()
+      void approvals()
+      window.dispatchEvent(new Event('dominion-refresh'))
+    }
+    document.addEventListener('visibilitychange',reconcileVisible)
     const disconnect = connectEngineEvents(() => {void check()}, () => {void approvals()})
     return () => {
+      document.removeEventListener('visibilitychange',reconcileVisible)
       mounted = false
       clearInterval(poll)
       disconnect()

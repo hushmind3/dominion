@@ -29,6 +29,12 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
   if(closed)return
   const controller=new AbortController()
   active=controller
+  let lastActivity=Date.now()
+  // Rust sends an SSE keepalive every 15 seconds. Reconnect when a proxy or
+  // suspended network silently stops forwarding bytes without closing fetch.
+  const watchdog=setInterval(()=>{
+   if(!closed&&active===controller&&Date.now()-lastActivity>60_000)controller.abort()
+  },15_000)
   try{
    const response=await apiFetch('/api/events?after='+(needsSnapshot?'latest':lastSeq),{
     signal:controller.signal,headers:{Accept:'text/event-stream'}
@@ -37,6 +43,7 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
    // never deliver a second stream of events or change the current cursor.
    if(closed||controller.signal.aborted||active!==controller)return
    if(!response.ok)throw Error('Event stream HTTP '+response.status)
+   lastActivity=Date.now()
    if(!response.body||!response.headers.get('Content-Type')?.startsWith('text/event-stream'))
     throw Error('Invalid event stream response')
    const recovering=connected||failed
@@ -52,6 +59,7 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
     while(!closed&&!controller.signal.aborted){
      const {done,value}=await reader.read()
      if(done)break
+     lastActivity=Date.now()
      for(const frame of frames.feed(decoder.decode(value,{stream:true}))){
       if(closed||controller.signal.aborted)break
       let payload:unknown
@@ -88,6 +96,7 @@ export function subscribeDominionEvents(onEvent:(event:DominionEvent)=>void,call
   }catch{
    if(!closed&&!controller.signal.aborted)failed=true
   }finally{
+   clearInterval(watchdog)
    // An auth change can replace this attempt before its abort settles.
    // Only the latest connection may schedule a retry.
    if(active===controller){
