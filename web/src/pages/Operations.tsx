@@ -20,7 +20,7 @@ import {PendingApprovalsPanel} from '../components/PendingApprovalsPanel'
 export function OperationsPage({section}:{section:'activity'|'settings'}){
  const loc=useLocale()
  const [advancedSettingsOpen,setAdvancedSettingsOpen]=useState(false)
- const jobs=useRemote<any[]>(section==='activity'?'/api/jobs':null,[]),audit=useRemote<any[]>(section==='activity'?'/api/audit':null,[]);
+ const jobs=useRemote<any[]>(section==='activity'?'/api/jobs?overview=1&limit=128':null,[]),audit=useRemote<any[]>(section==='activity'?'/api/audit':null,[]);
  const executions=useRemote<any[]>(section==='activity'?'/api/executions?limit=100':null,[])
  const browserStatus=useRemote<any>(section==='activity'?'/api/browser/status':null,{status:{available:false,running:false},screenshot:null})
  const [shotTick,setShotTick]=useState(0)

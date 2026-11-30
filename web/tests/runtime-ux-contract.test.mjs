@@ -631,3 +631,11 @@ test('job activity is tied to the actual native execution and masks sensitive re
  assert.match(utility,/job\.kind!=='prompt'/)
  assert.match(utility,/record\.executionId\?\?record\.resumedExecutionId/)
 })
+
+test('Activity work queue uses SQL-backed bounded overview instead of decoding entire job history',()=>{
+ const operations=source('src/pages/Operations.tsx')
+ const backend=source('../src/api/jobs.rs')
+ assert.match(operations,/\?overview=1&limit=128/)
+ assert.match(backend,/job_dashboard_overview\(limit\)/)
+ assert.match(backend,/query\.get\("overview"\)/)
+})

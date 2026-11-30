@@ -141,6 +141,9 @@ try{
  assert.ok(!jobReceipt?.includes('BROWSER_NATIVE_JOB_SECRET'),
   'job result must not expose raw token')
  await screenshot('02-job-native-proof')
+ // Collapse the job's nested inspector before opening the independent native
+ // run in Activity. Both surfaces correctly expose the same details button.
+ await button('네이티브 실행 검증 기록').click()
  await page.getByRole('button').filter({has:byText('Browser evidence fixture')}).click()
  await button('실행·토큰 상세').click()
  await byText('실제 사용 알고리즘과 선택 근거').waitFor()
