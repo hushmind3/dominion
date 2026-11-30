@@ -52,9 +52,10 @@ try{
   else if(path==='/api/system/secret-key')response={previousKeys:0}
   else if(path==='/api/system/backup'&&req.method()==='POST'){
    created++
-   backups.unshift({name:created===1?'dominion-latest.sqlite.enc':`dominion-latest-${created}.sqlite.enc`,path:`/backups/dominion-latest-${created}.sqlite.enc`,
+   const name=created===1?'dominion-latest.sqlite.enc':`dominion-latest-${created}.sqlite.enc`
+   backups.unshift({name,path:`/backups/${name}`,
     bytes:15360,encrypted:true,attachmentsIncluded:true,modifiedAt:'2026-11-30T00:02:00Z'})
-   response={ok:true,path:'/backups/dominion-latest.sqlite.enc',bytes:15360,
+   response={ok:true,path:`/backups/${name}`,bytes:15360,
     encrypted:true,attachmentsIncluded:true,currentAttachmentCount:2}
   }
   else if(path==='/api/agents'||path==='/api/providers'||path==='/api/tools')response=[]
@@ -67,6 +68,7 @@ try{
  })
  await page.goto(origin+'/#/settings',{waitUntil:'domcontentloaded'})
  const dialog=page.getByRole('dialog',{name:'설정'})
+ await dialog.getByRole('button',{name:'고급 설정 보기'}).click()
  await dialog.getByText('dominion-new.sqlite.enc',{exact:true}).waitFor({timeout:12000})
  await dialog.getByText('dominion-legacy.sqlite.enc',{exact:true}).waitFor()
  await dialog.getByText(/첨부 원본 포함/).first().waitFor()
@@ -97,6 +99,7 @@ try{
   // Creating another snapshot refreshes the backup list without relying on
   // the label of a generic refresh control elsewhere in the settings dialog.
   await dialog.getByRole('button',{name:'백업 만들기'}).click()
+  await dialog.getByText('dominion-latest-2.sqlite.enc',{exact:true}).waitFor()
   await dialog.getByText('dominion-new.sqlite.enc',{exact:true}).waitFor({state:'hidden'})
   assert.equal(await confirm.isEnabled(),false,'removed backup invalidates consent')
   assert.equal(await restore.isEnabled(),false)
