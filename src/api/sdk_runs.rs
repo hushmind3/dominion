@@ -214,6 +214,15 @@ pub(crate) fn project(state:&AppState,job:&Value)->Value{
     // detected call identities while streaming. Surface only its current
     // receiving phase; an interrupted or settled generation must never look
     // like a confirmed result. Tool arguments are not part of this view.
+    // Native SDK jobs persist their host execution under the SAME job ID.
+    // Link the owner UI to that real journal, never invent an execution
+    // reference for merely queued tasks or unrelated records.
+    let execution_ref=job["id"].as_str().and_then(|id| {
+        state.store.get("execution",id).filter(|execution|
+            job["sessionId"].is_null() || execution["sessionId"]==job["sessionId"])
+            .map(|_|json!({"version":1,"surface":"native","runId":id,
+                "executionId":id}))
+    }).unwrap_or(Value::Null);
     let stream=&job["nativeStream"];
     let stream_progress=if job["status"]=="running" && stream["stage"]=="receiving" {
         let visible=stream["visibleTail"].as_str().unwrap_or("")
@@ -230,6 +239,7 @@ pub(crate) fn project(state:&AppState,job:&Value)->Value{
     }else{Value::Null};
     json!({
         "id":job["id"],"status":status,"phase":phase,
+        "runRef":execution_ref,
         "instruction":job["input"]["prompt"],
         "algorithmId":job["nativeAlgorithm"]["id"].as_str()
             .or_else(||job["input"]["algorithmId"].as_str()).unwrap_or("standard-v1"),
@@ -678,6 +688,31 @@ mod tests{
         })).unwrap();
         (state,root)
     }
+    #[test]
+    fn native_ui_run_links_to_the_real_persisted_execution_journal_only(){
+        let (state,root)=temporary_state();
+        let job=state.store.put("job",&json!({
+            "id":"run-one","kind":"prompt","status":"running",
+            "sessionId":"owner","input":{"prompt":"Inspect code",
+                "clientSurface":"native_agent_panel"}
+        })).unwrap();
+        let pending=project(&state,&job);
+        assert!(pending["runRef"].is_null(),"queued work has no execution yet");
+        state.store.put("execution",&json!({
+            "id":"run-one","sessionId":"someone-else","status":"running"
+        })).unwrap();
+        assert!(project(&state,&job)["runRef"].is_null(),
+            "an execution in a different session must never be exposed");
+        state.store.put("execution",&json!({
+            "id":"run-one","sessionId":"owner","status":"running"
+        })).unwrap();
+        let live=project(&state,&job);
+        assert_eq!(live["runRef"]["executionId"],"run-one");
+        assert_eq!(live["runRef"]["runId"],"run-one");
+        assert_eq!(live["runRef"]["surface"],"native");
+        let _=std::fs::remove_dir_all(root);
+    }
+
     #[tokio::test]
     async fn explicit_model_without_native_tools_is_rejected_before_enqueue(){
         let (state,root)=temporary_state();
