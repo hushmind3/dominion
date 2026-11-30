@@ -34,5 +34,5 @@ export function ConversationComposer({value, onChange, onSend, inputRef, label, 
 }
 
 export function ComposerSendButton({className,variant='primary',...props}:ButtonProps) {
- return <Button size="icon" variant={variant} className={cn('conversation-composer-send !size-10 !rounded-full !p-0',className)} {...props}/>
+ return <Button size="icon" variant={variant} className={cn('conversation-composer-send !size-11 !rounded-full !p-0',className)} {...props}/>
 }
