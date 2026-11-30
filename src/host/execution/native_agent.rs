@@ -285,7 +285,11 @@ impl Evidence for FsEvidence {
             let path=self.safe_path(criterion.path.as_deref().unwrap_or(""))?;
             match criterion.kind {
                 CriterionKind::FileExists=>Ok(path.is_file()),
-                CriterionKind::FileAbsent=>Ok(!path.exists()),
+                CriterionKind::FileAbsent=>match std::fs::symlink_metadata(&path) {
+                    Ok(_) => Ok(false),
+                    Err(error) if error.kind()==std::io::ErrorKind::NotFound => Ok(true),
+                    Err(error) => Err(format!("Cannot establish artifact absence: {error}")),
+                },
                 CriterionKind::FileContains=>{
                     let bytes=crate::storage::bounded_file::read_bytes(&path,16*1024*1024)
                         .map_err(|e|e.to_string())?;

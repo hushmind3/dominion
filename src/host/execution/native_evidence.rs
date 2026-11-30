@@ -22,8 +22,14 @@ pub(crate) fn resolve_canonical_workspace_path(
     }
     let target = root.join(relative);
     let mut ancestor = target.as_path();
-    while std::fs::symlink_metadata(ancestor).is_err() {
-        ancestor = ancestor.parent().ok_or("No existing verification parent")?;
+    loop {
+        match std::fs::symlink_metadata(ancestor) {
+            Ok(_) => break,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                ancestor = ancestor.parent().ok_or("No existing verification parent")?;
+            }
+            Err(error) => return Err(format!("Verification parent unavailable: {error}")),
+        }
     }
     let canonical = std::fs::canonicalize(ancestor).map_err(|e| e.to_string())?;
     if !canonical.starts_with(root) {
@@ -130,6 +136,14 @@ pub(crate) fn project_owner_witness(
     owner: &[Criterion],
     kernel: &[Criterion],
 ) -> Option<Value> {
+    // A same-length criterion list is not proof that these observations
+    // belong to that list. Bind projection to the exact frozen contract.
+    if kernel_witness["criteriaDigest"].as_str() != Some(digest(&json!(kernel)).as_str())
+        || kernel_witness["workspaceRootDigest"].as_str().is_none()
+        || kernel_witness["scope"] != "acceptance_artifact_paths_only"
+    {
+        return None;
+    }
     let verdicts = kernel_witness["directVerdicts"].as_array()?;
     let all_entries = kernel_witness["entries"].as_object()?;
     if kernel.len() != verdicts.len() || owner.len() > kernel.len() {
@@ -213,6 +227,12 @@ mod tests {
         let mut reordered=kernel.clone();
         reordered.swap(0,1);
         assert!(project_owner_witness(&full,&owner,&reordered).is_none());
+        let mut stale=kernel.clone();
+        stale[2].contains=Some("f".repeat(64));
+        assert!(project_owner_witness(&full,&owner,&stale).is_none());
+        let mut incomplete=full.clone();
+        incomplete.as_object_mut().unwrap().remove("criteriaDigest");
+        assert!(project_owner_witness(&incomplete,&owner,&kernel).is_none());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
