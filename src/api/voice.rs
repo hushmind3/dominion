@@ -49,16 +49,29 @@ fn english_only_whisper_name(name: &str) -> bool {
         || name.contains(".en-") || name.contains(".en_")
 }
 
+fn whisper_weight_name(name: &str, language: &str) -> bool {
+    let extension = name.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("");
+    if !matches!(extension, "bin" | "gguf") {
+        return false;
+    }
+    // whisper.cpp weights use ggml-base.bin / ggml-large-v3.bin.
+    // Other GGML chat models in the same folder must never be selected.
+    let known_family = name.strip_prefix("ggml-").is_some_and(|suffix| {
+        ["tiny", "base", "small", "medium", "large", "distil", "turbo"]
+            .iter().any(|family| suffix.strip_prefix(*family).is_some_and(
+                |tail| tail.starts_with('.') || tail.starts_with('-') || tail.starts_with('_')
+            ))
+    });
+    (name.contains("whisper") || known_family)
+        && (language != "ko" || !english_only_whisper_name(name))
+}
+
 fn whisper_model(state: &AppState, language: &str) -> Option<PathBuf> {
     let root = models::models_dir(state);
     let is_whisper = |path: &Path| -> bool {
-        let Some(name) = path.file_name() else { return false };
-        let name = name.to_string_lossy().to_ascii_lowercase();
-        let Some(ext) = path.extension() else { return false };
-        let ext = ext.to_string_lossy().to_ascii_lowercase();
-        (ext == "gguf" || ext == "bin")
-            && (name.contains("whisper") || name.contains("ggml"))
-            && (language != "ko" || !english_only_whisper_name(&name))
+        path.file_name().is_some_and(|name| {
+            whisper_weight_name(&name.to_string_lossy().to_ascii_lowercase(), language)
+        })
     };
     find_file(&root, 0, &is_whisper)
 }
@@ -82,7 +95,7 @@ fn piper_voice(state: &AppState) -> Option<PathBuf> {
 
 fn engine_status() -> Value {
     json!({
-        "whisperBin": models::voice_bin(&["whisper-cli", "whisper-cpp", "whisper"])
+        "whisperBin": models::voice_bin(&["whisper-cli", "whisper-cpp"])
             .map(|path| path.to_string_lossy().to_string()),
         "piperBin": models::voice_bin(&["piper"]).map(|path| path.to_string_lossy().to_string()),
     })
@@ -133,7 +146,7 @@ pub async fn transcribe(State(state): State<AppState>, Query(query): Query<Voice
     if body.len() > MAX_AUDIO_BYTES {
         return (StatusCode::PAYLOAD_TOO_LARGE, Json(json!({"error": "오디오가 너무 큽니다."}))).into_response();
     }
-    let Some(engine) = models::voice_bin(&["whisper-cli", "whisper-cpp", "whisper"]) else {
+    let Some(engine) = models::voice_bin(&["whisper-cli", "whisper-cpp"]) else {
         return (StatusCode::CONFLICT, Json(json!({"error": "whisper 실행기가 설치되어 있지 않습니다."}))).into_response();
     };
     let Some(model) = whisper_model(&state, language) else {
@@ -257,7 +270,7 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
 
 #[cfg(test)]
 mod voice_language_tests {
-    use super::{english_only_whisper_name, transcription_language};
+    use super::{english_only_whisper_name, transcription_language, whisper_weight_name};
 
     #[test]
     fn only_supported_transcription_languages_are_selected() {
@@ -266,6 +279,19 @@ mod voice_language_tests {
         assert_eq!(transcription_language(Some("en")), Some("en"));
         assert_eq!(transcription_language(Some("auto")), None);
         assert_eq!(transcription_language(Some("../en")), None);
+    }
+
+    #[test]
+    fn whisper_weights_never_confuse_chat_ggml_files_with_speech_models() {
+        assert!(whisper_weight_name("ggml-base.bin", "ko"));
+        assert!(whisper_weight_name("ggml-large-v3-turbo.bin", "ko"));
+        assert!(whisper_weight_name("whisper-small.gguf", "ko"));
+        assert!(whisper_weight_name("ggml-base.en.bin", "en"));
+        assert!(!whisper_weight_name("ggml-base.en.bin", "ko"));
+        assert!(!whisper_weight_name("ggml-qwen3-14b.bin", "ko"));
+        assert!(!whisper_weight_name("llama.gguf", "ko"));
+        assert!(!whisper_weight_name("whisper-model.txt", "en"));
+        assert!(!whisper_weight_name("ggml-malicious.bin", "en"));
     }
 
     #[test]
