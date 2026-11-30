@@ -39,3 +39,14 @@ test('JSON __proto__ key neither pollutes prototypes nor disappears',()=>{
  assert.equal(Object.getPrototypeOf(safe),null)
  assert.match(JSON.stringify(safe), /__proto__/)
 })
+
+test('operations page reuses redacted bounded journal formatter instead of raw tool receipt serialization',()=>{
+ const operations=readFileSync(new URL('../src/pages/Operations.tsx',import.meta.url),'utf8')
+ assert.match(operations,/formatRunEventDetail\(\{arguments:operation\.arguments,result:operation\.result,error:operation\.error\}\)/)
+ assert.doesNotMatch(operations,/JSON\.stringify\(\{arguments:operation\.arguments/)
+ const raw={arguments:{authorization:'Bearer unsafe-owner-token',apiKey:'unsafe-key'},
+  result:{password:'unsafe-password',headers:{'x-api-key':'unsafe-api-key'}}}
+ const rendered=formatRunEventDetail(raw)
+ for(const value of ['unsafe-owner-token','unsafe-key','unsafe-password','unsafe-api-key'])
+  assert.equal(rendered.includes(value),false)
+})
