@@ -251,6 +251,11 @@ try {
       }
     },ctx);
   }
+  // One versioned readiness contract for both prompt runs and Pi's native
+  // compaction. The host must reject a mismatched bridge rather than treating
+  // an arbitrary JSONL stream as a compatible backend.
+  send({type:"ready",protocolVersion:1,thinkingLevel:agent.thinkingLevel,
+    runtime:"pi-durable-1.7.0",conversationId:root.id});
   if(config.compactOnly){
     // Native manual compaction uses its own durable task and summary write
     // submission, not an artificial user prompt/model loop.
@@ -314,7 +319,6 @@ try {
     const partial=call.value.docs?.["pi.live"]?.generation?.message;
     if(partial)renderMessage(partial);
   });
-  send({type:"ready",thinkingLevel:agent.thinkingLevel,runtime:"pi-durable-1.7.0",conversationId:root.id});
   const content=config.images?.length ? [{type:"text",text:config.prompt},...config.images] : config.prompt;
   const submission=await root.submit({type:"input",content,requestId:config.requestId,whenBusy:"reject"},ctx);
   if(config.resume===true)harness.resume();
