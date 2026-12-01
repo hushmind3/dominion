@@ -12,12 +12,22 @@ pub(super) async fn run(
     // owner turn may start a NEW Pi session after a cancelled/unknown paid
     // generation without reissuing the old request or treating it as free.
     let session=state.store.get("session",session_id).ok_or("Chat session missing")?;
-    let base_key=format!("{}:{}",session_id,
-        if plain_mode{"plain"}else{request.agent_id.as_deref().unwrap_or("plain")});
-    let mut session_key=session["piSessionKey"].as_str()
-        .unwrap_or(&base_key).to_owned();
+    // A room is shared by many agents, but a Pi transcript is not.
+    // Never reuse the legacy room-wide recovery pointer: it may belong to
+    // another agent or to plain chat. Rebuild from scoped SQLite history.
+    let actor=if plain_mode{None}else{request.agent_id.as_deref()};
+    let actor_key=pi_actor_key(plain_mode,actor);
+    let base_key=crate::engine::memory::stable_id(&["pi-v2",session_id,&actor_key]);
+    let previous=session["piSessionKeys"].clone();
+    let existing=previous.get(&actor_key).and_then(Value::as_str);
+    let mut session_key=existing.unwrap_or(&base_key).to_owned();
     let old_pending=state.store.all("job").iter().any(|prior|
-        prior["sessionId"]==session_id&&prior["input"]["piSessionKey"]==session_key
+        prior["sessionId"]==session_id&&prior["input"]["piChat"]==true
+        &&prior["input"]["agentId"].as_str()==actor
+        &&(prior["input"]["piPlain"]==true)==plain_mode
+        &&(prior["input"]["piSessionKey"]==session_key
+            ||(existing.is_none()&&prior["input"]["piSessionKey"].as_str()
+                .is_some_and(|key|key.starts_with(&format!("{session_id}:")))))
         &&prior["nativePi"].is_object()
         &&(prior["nativeInFlight"]==true||prior["status"]=="needs_review"));
     if old_pending{
@@ -25,9 +35,10 @@ pub(super) async fn run(
             return Err("Cannot automatically resume uncertain Pi work; owner must submit a new task".into());
         }
         let reset=format!("{base_key}:fresh:{execution_id}");
-        let previous=session["piSessionKey"].clone();
-        state.store.patch_if("session",session_id,"piSessionKey",&previous,
-            &json!({"piSessionKey":reset})).ok_or("Pi session changed during recovery")?;
+        let mut keys=previous.as_object().cloned().unwrap_or_default();
+        keys.insert(actor_key,json!(reset));
+        state.store.patch_if("session",session_id,"piSessionKeys",&previous,
+            &json!({"piSessionKeys":keys})).ok_or("Pi session changed during recovery")?;
         session_key=reset;
     }
     if state.store.session_execution_operations(session_id)?.iter().any(|op|
@@ -146,4 +157,20 @@ pub(super) async fn run(
     let message=state.store.message(&id).ok_or("Pi chat answer not stored")?;
     let _=tx.send(json!({"type":"message","message":message}));
     Ok(Some(message))
+}
+
+// Mode and actor namespaces cannot collide even if an agent is named "plain".
+fn pi_actor_key(plain:bool,actor:Option<&str>)->String{
+    if plain{"plain".into()}else{format!("agent:{}",actor.unwrap_or(""))}
+}
+
+#[cfg(test)]
+mod pi_session_tests {
+    use super::pi_actor_key;
+    #[test]
+    fn transcript_namespaces_are_disjoint(){
+        assert_ne!(pi_actor_key(true,None),pi_actor_key(false,Some("plain")));
+        assert_ne!(pi_actor_key(false,Some("a")),pi_actor_key(false,Some("b")));
+        assert_ne!(pi_actor_key(false,None),pi_actor_key(true,None));
+    }
 }
