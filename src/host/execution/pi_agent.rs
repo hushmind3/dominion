@@ -225,7 +225,10 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         return Err("Duplicate owner-approved Pi tool name".into());
     }
     // Only frozen host tools are registered. Upstream Pi owns deferred discovery.
-    let deferred_tools=if catalog.len()>14&&input["allowedTools"].is_null(){
+    // The approved subset is already frozen above. A large explicit subset
+    // still needs upstream Pi discovery; otherwise its full schemas inflate
+    // every prompt and turn owner's allowlist into a caching penalty.
+    let deferred_tools=if catalog.len()>14{
         catalog.iter().filter(|t|!matches!(t.name.as_str(),
             "workspace_read"|"workspace_write"|"workspace_replace"|
             "workspace_list"|"shell_exec"|"web_search"|"file_read"))
