@@ -1679,9 +1679,11 @@ mod tests {
                     .unwrap()
                     .iter()
                     .filter(|message| message["role"] == "user"
-                        && message["content"]
-                            .as_str()
-                            .is_some_and(|content| content.ends_with("오늘 편하게 얘기하자")))
+                        && { let content=&message["content"];
+                            content.as_str().is_some_and(|text| text.trim_end().ends_with("오늘 편하게 얘기하자"))
+                            || content.as_array().is_some_and(|parts| parts.iter().any(|part|
+                                part["type"]=="text" && part["text"].as_str().is_some_and(|text|
+                                    text.trim_end().ends_with("오늘 편하게 얘기하자")))) })
                     .count(),
                 1
             );

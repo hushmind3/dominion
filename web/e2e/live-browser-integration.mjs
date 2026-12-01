@@ -165,7 +165,16 @@ try{
  await composer.waitFor()
  await composer.fill('Review live contract workflow')
  await page.locator('.conversation-composer-send').click()
- await page.getByText('LIVE_SERVER_ANSWER',{exact:false}).first().waitFor({timeout:40000})
+ try{
+  await page.getByText('LIVE_SERVER_ANSWER',{exact:false}).first().waitFor({timeout:40000})
+ }catch(error){
+  // Preserve the acceptance assertion, but expose host-side failure evidence.
+  console.error('Live acceptance failed; provider requests:',observed.length,
+   'executions:',JSON.stringify(await get('/api/executions?limit=10')),
+   'page:',(await page.locator('body').innerText()).slice(-4000),
+   'host:',log.slice(-8).join('').slice(-8000));
+  throw error
+ }
  await wait(()=>observed.length>0)
  assert.ok(observed.some(body=>body.messages?.some(msg=>
   JSON.stringify(msg).includes('LIVE_SKILL_CONTEXT_MARKER'))),
