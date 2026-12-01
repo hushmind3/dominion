@@ -388,9 +388,19 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "nativeState":snapshot,"nativeInFlight":true}))?;
     let initial_history=if input["piChat"]==true {
         let exclude=input["replyToMessageId"].as_str();
+        let actor=input["agentId"].as_str();
         context.state.store.messages(&session).into_iter()
-            .filter(|message|matches!(message["role"].as_str(),Some("user"|"assistant"))
-                &&message["id"].as_str()!=exclude)
+            // Pi session history is *per actor*. A peer in a Room is
+            // untrusted reference context, not this actor's assistant role.
+            // Plain chat must not import an agent persona's previous answer.
+            .filter(|message|{
+                if message["id"].as_str()==exclude{return false;}
+                match message["role"].as_str(){
+                    Some("user")=>message["metadata"]["authorKind"]=="owner",
+                    Some("assistant")=>message["agent_id"].as_str()==actor,
+                    _=>false,
+                }
+            })
             .rev().take(50).collect::<Vec<_>>().into_iter().rev()
             .map(|message|json!({"role":message["role"],
                 "content":message["content"].as_str().unwrap_or("").chars().take(12000)
