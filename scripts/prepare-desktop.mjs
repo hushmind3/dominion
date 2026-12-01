@@ -1,4 +1,4 @@
-// Build-time tooling only. The installed app runs its Rust host + Rust engine.
+// Prepare the Rust host, React UI and Pi/Node sidecar for an offline desktop install.
 import {spawnSync} from 'node:child_process';
 import {cpSync,existsSync,mkdirSync,copyFileSync,chmodSync,rmSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -23,4 +23,41 @@ for(const [source,destination] of [['web/dist','web'],['assets','assets']]){
  if(!existsSync(from))throw Error('Missing build resource: '+source);
  rmSync(to,{recursive:true,force:true});cpSync(from,to,{recursive:true});
 }
-console.log('Desktop resources ready for '+target);
+// The native desktop MUST embed the same Pi runtime as the server. An
+// installed application cannot rely on a globally installed Node interpreter,
+// user npm credentials or a developer checkout after the installer is moved.
+const nodeSource=process.execPath;
+const nodeName=windows?'node.exe':'node';
+if((windows && process.platform!=='win32')||(!windows && process.platform!=='darwin')){
+ throw Error('Cross-OS Pi/Node runtime packaging is unsupported; build on the target OS');
+}
+const targetArch=target.startsWith('aarch64-')?'arm64':target.startsWith('x86_64-')?'x64':null;
+if(targetArch && process.arch!==targetArch){
+ throw Error('Pi Node binary architecture '+process.arch+' does not match desktop target '+targetArch);
+}
+const nodeMajor=Number(process.versions.node.split('.')[0]);
+if(nodeMajor<23 && !(nodeMajor===22&&Number(process.versions.node.split('.')[1])>=19)){
+ throw Error('Bundled Pi requires Node >=22.19; current runtime: '+process.version);
+}
+const piSource=path.join(root,'pi-bridge');
+const piDeps=path.join(piSource,'node_modules','@earendil-works','pi-coding-agent');
+if(!existsSync(piDeps)){
+ throw Error('Pi SDK is missing. Run: npm install --prefix pi-bridge --ignore-scripts');
+}
+const nodeTarget=path.join(root,'src-tauri','resources','pi-node');
+const piTarget=path.join(root,'src-tauri','resources','pi-bridge');
+rmSync(nodeTarget,{recursive:true,force:true});
+rmSync(piTarget,{recursive:true,force:true});
+mkdirSync(nodeTarget,{recursive:true});
+copyFileSync(nodeSource,path.join(nodeTarget,nodeName));
+if(!windows)chmodSync(path.join(nodeTarget,nodeName),0o755);
+mkdirSync(piTarget,{recursive:true});
+for(const file of ['runner.mjs','package.json']){
+ copyFileSync(path.join(piSource,file),path.join(piTarget,file));
+}
+cpSync(path.join(piSource,'node_modules'),path.join(piTarget,'node_modules'),{recursive:true});
+if(!existsSync(path.join(piTarget,'runner.mjs'))
+ ||!existsSync(path.join(piTarget,'node_modules','@earendil-works','pi-coding-agent'))){
+ throw Error('Cannot stage Pi runtime into desktop resources');
+}
+console.log('Desktop resources ready (Rust, UI, Pi SDK and Node) for '+target);

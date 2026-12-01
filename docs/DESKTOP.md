@@ -1,6 +1,6 @@
 # Native DOMINION desktop
 
-The native app uses Tauri 2 with WKWebView on macOS 13.3 or newer and WebView2 on Windows. Both run the same DOMINION Rust engine and the React/Vite interface. Node and npm are build tools; neither is needed after installation. Other agent projects and engines are not bundled.
+The native app uses Tauri 2 with WKWebView on macOS 13.3 or newer and WebView2 on Windows. The installed application bundles the DOMINION Rust host, React UI, Pi agent SDK and its own Node interpreter. **No global Node/npm installation is required on the end-user machine.** The bundled Node binary is used only to run Pi; npm is a build-time tool.
 
 ## Build
 
@@ -8,6 +8,7 @@ Install Rust stable, the platform's native build tools, and Node 24 or newer. On
 
 ```sh
 npm ci --prefix web
+npm install --prefix pi-bridge --ignore-scripts --no-audit --no-fund
 node scripts/build-desktop.mjs
 ```
 
@@ -23,7 +24,7 @@ The host first checks whether the existing `127.0.0.1:4317` endpoint identifies 
 
 A standalone app stores its SQLite database, encryption key, logs, and writable task workspace under Tauri's OS app-data directory for `com.hushmind.dominion.desktop`. On macOS this is normally `~/Library/Application Support/com.hushmind.dominion.desktop`; on Windows it is the user's app-data directory for that identifier. Nothing is written into the installed application bundle. Existing development-service data stays in its original directory when the host attaches to that service.
 
-The app contains only the own compiled Rust engine, compiled interface, static channel manifests, and icons. It does not include the developer's repository location, private `runtime/`, keys, sessions, profiles, or `node_modules`. No external browser is used to display the main application.
+The app bundles its own compiled Rust engine, compiled interface, assets, the pinned Pi SDK JavaScript dependencies and the matching Node interpreter. It does not include the developer checkout, private `runtime/`, API keys, sessions or profiles. Pi is launched from bundled Tauri resources and no global Node installation is required. No external browser displays the main application.
 
 Quit closes the owned sidecar's input pipe, allowing the Rust backend to stop and release its tool tasks. The host kills only its own child if the graceful shutdown exceeds two seconds. Reopening the app reuses durable records and the engine's existing recovery gates. On macOS closing the window hides it; the app's Quit command stops the app. The system's app switcher or Dock reopens the hidden window.
 

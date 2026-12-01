@@ -92,6 +92,15 @@ impl EngineConnection {
             return Err(format!("Bundled interface is missing: {}", web.display()));
         }
         let engine = find_engine(resources)?;
+        // Running a Rust host without its Pi engine is a broken installed
+        // product. Resolve only our bundled, immutable resource paths.
+        let pi_node=resources.join("pi-node").join(if cfg!(windows){"node.exe"}else{"node"});
+        let pi_runner=resources.join("pi-bridge").join("runner.mjs");
+        let pi_sdk=resources.join("pi-bridge").join("node_modules")
+            .join("@earendil-works").join("pi-coding-agent");
+        if !pi_node.is_file()||!pi_runner.is_file()||!pi_sdk.is_dir(){
+            return Err("Bundled Pi SDK/Node runtime is missing; rebuild the desktop package".into());
+        }
         let runtime = app_data.join("runtime");
         fs::create_dir_all(&runtime).map_err(|e| e.to_string())?;
         let logs = app_data.join("logs");
@@ -112,6 +121,8 @@ impl EngineConnection {
             .env("DOMINION_DATA", &runtime)
             .env("DOMINION_WEB", &web)
             .env("DOMINION_ASSETS", resources.join("assets"))
+            .env("DOMINION_PI_NODE", &pi_node)
+            .env("DOMINION_PI_BRIDGE", &pi_runner)
             .env("DOMINION_WORKSPACE", &workspace)
             .env("DOMINION_PORT", port.to_string())
             .env("DOMINION_NO_REEXEC", "1")

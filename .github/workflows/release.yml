@@ -37,6 +37,7 @@ jobs:
             . -> target/desktop-engine
             src-tauri -> target
       - run: npm ci --prefix web
+      - run: npm install --prefix pi-bridge --ignore-scripts --no-audit --no-fund
       - run: npm run typecheck --prefix web
       - run: node --test scripts/package-dmg.test.mjs
       # The full Windows/macOS release gate is a separate manual/PR workflow.

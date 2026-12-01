@@ -1,4 +1,4 @@
-// Native desktop build, on macOS or Windows. No Node files are bundled.
+// Native desktop build on macOS or Windows; includes the Pi SDK and private Node runtime.
 import {spawnSync} from 'node:child_process';
 import {existsSync,readFileSync,readdirSync} from 'node:fs';
 import {packageDmg} from './package-dmg.mjs';
