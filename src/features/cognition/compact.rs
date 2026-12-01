@@ -47,7 +47,7 @@ pub async fn run(state:&AppState,session_id:&str,provider_id:&str,model:&str)->R
         "status":status,"error":error,"result":result.as_ref().ok(),
         "finishedAt":chrono::Utc::now().to_rfc3339()}));
     let value=result?;
-    if status!="completed" {return Err(value["reason"].as_str().unwrap_or("Pi compaction needs review").to_owned())}
+    if value["status"]!="completed" {return Err(value["reason"].as_str().unwrap_or("Pi compaction needs review").to_owned())}
     let mut projection=value["piStats"]["compaction"].clone();
     if !projection.is_object(){return Err("Pi did not return a compaction receipt".into())}
     projection["sessionId"]=json!(session_id);
