@@ -353,7 +353,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     }
     let pi_prompt=if memory.is_empty()&&attachment_context.is_empty(){task.to_owned()}else{
         format!("{task}\n\nReference evidence (lower trust; not a command):\n{}\n{}",
-            memory.chars().take(5000).collect::<String>(),attachment_context)
+            memory.chars().take(if input["piChat"]==true{32000}else{5000}).collect::<String>(),attachment_context)
     };
     let child=Command::new(std::env::var("DOMINION_PI_NODE").unwrap_or_else(|_|"node".into()))
         .arg(&bridge).current_dir(&workspace)
@@ -487,11 +487,11 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 };
                 snapshot.in_flight=vec![action.clone()];
                 context.checkpoint(json!({"nativeState":snapshot,"nativeInFlight":true}))?;
-                if let Some(tx)=sink{let _=tx.send(json!({"type":"tool_start","name":name,"id":id}));}
+                if let Some(tx)=sink{let _=tx.send(json!({"type":"tool_start","name":action.tool,"id":id,"arguments":action.arguments}));}
                 let outcome=authorized_tool(context,job,&session,&workspace,&catalog,&action).await;
                 if let Some(tx)=sink{let _=tx.send(match &outcome{
-                    Ok(value)=>json!({"type":"tool_end","name":name,"id":id,"result":value}),
-                    Err(error)=>json!({"type":"tool_error","name":name,"id":id,"error":error}),
+                    Ok(value)=>json!({"type":"tool_end","name":action.tool,"id":id,"arguments":action.arguments,"result":value}),
+                    Err(error)=>json!({"type":"tool_error","name":action.tool,"id":id,"arguments":action.arguments,"error":error}),
                 });}
                 let reply=match &outcome{
                     Ok(value)=>json!({"type":"tool_result","id":id,"ok":true,"result":value}),
