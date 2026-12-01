@@ -1,0 +1,102 @@
+// Pi is the ONLY model/agent loop. Tool authority remains in the DOMINION Rust host.
+import { createAgentSession, createExtensionRuntime, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
+const MAX_LINE_BYTES = 1024 * 1024;
+const pending = new Map();
+let buffer = Buffer.alloc(0), initial = null;
+const send = (value) => process.stdout.write(JSON.stringify(value) + "\n");
+function receive(line) {
+  const record = JSON.parse(line);
+  if (initial) { const resolve = initial; initial = null; resolve(record); return; }
+  if (record.type === "tool_result" && typeof record.id === "string") {
+    const resolve = pending.get(record.id);
+    if (resolve) { pending.delete(record.id); resolve(record); }
+  }
+}
+process.stdin.on("data", (chunk) => {
+  buffer = Buffer.concat([buffer, chunk]);
+  if (buffer.length > MAX_LINE_BYTES && !buffer.includes(10)) throw Error("Pi bridge input too large");
+  while (true) {
+    const end = buffer.indexOf(10);
+    if (end < 0) break;
+    if (end > MAX_LINE_BYTES) throw Error("Pi bridge record too large");
+    const line = buffer.subarray(0, end).toString("utf8").replace(/\r$/, "");
+    buffer = buffer.subarray(end + 1);
+    if (line) receive(line);
+  }
+});
+process.stdin.on("end", () => {
+  for (const resolve of pending.values()) resolve({ ok: false, error: "Host disconnected" });
+  pending.clear();
+});
+const ready = new Promise((resolve) => { initial = resolve; });
+function makeTool(spec) {
+  return {
+    name: spec.name,
+    label: spec.name,
+    description: spec.description,
+    parameters: Type.Unsafe(spec.schema),
+    executionMode: "sequential",
+    async execute(id, args, signal) {
+      const reply = new Promise((resolve) => pending.set(id, resolve));
+      send({ type: "tool_call", id, name: spec.name, arguments: args });
+      const abort = () => { const resolve = pending.get(id); if (resolve) { pending.delete(id); resolve({ ok: false, error: "Cancelled" }); } };
+      signal?.addEventListener("abort", abort, { once: true });
+      let value;
+      try { value = await reply; } finally { signal?.removeEventListener("abort", abort); }
+      if (!value.ok) throw Error(String(value.error || "Host tool rejected"));
+      const serialized = JSON.stringify(value.result ?? null);
+      return { content: [{ type: "text", text: serialized.length > 24000 ? serialized.slice(0, 24000) + "\n[truncated]" : serialized }], details: value.result };
+    },
+  };
+}
+let session;
+try {
+  const config = await ready;
+  if (config.type !== "start" || !config.cwd || !config.model || !config.agentDir || !config.modelsPath) throw Error("Invalid Pi configuration");
+  const runtime = await ModelRuntime.create({ authPath: config.agentDir + "/auth.json", modelsPath: config.modelsPath });
+  const model = runtime.getModel("dominion-route", config.model);
+  if (!model) throw Error("Pi route model unavailable: " + config.model);
+  const resourceLoader = {
+    getExtensions: () => ({ extensions: [], errors: [], runtime: createExtensionRuntime() }),
+    getSkills: () => ({ skills: [], diagnostics: [] }),
+    getPrompts: () => ({ prompts: [], diagnostics: [] }),
+    getThemes: () => ({ themes: [], diagnostics: [] }),
+    getAgentsFiles: () => ({ agentsFiles: [] }),
+    getSystemPrompt: () => config.systemPrompt || "You are DOMINION. Complete the owner's task.",
+    getSystemPromptSource: () => undefined,
+    getAppendSystemPrompt: () => [],
+    getAppendSystemPromptSources: () => [],
+    extendResources: () => {}, reload: async () => {},
+  };
+  ({ session } = await createAgentSession({
+    cwd: config.cwd, agentDir: config.agentDir, modelRuntime: runtime, model, thinkingLevel: "off",
+    sessionManager: SessionManager.create(config.cwd, config.sessionDir),
+    settingsManager: SettingsManager.inMemory({ compaction: { enabled: true }, retry: { enabled: true, maxRetries: 2 } }),
+    resourceLoader, tools: config.tools.map((tool) => tool.name), customTools: config.tools.map(makeTool),
+  }));
+  let modelCalls = 0, toolCalls = 0, limitsExceeded = false;
+  session.subscribe((event) => {
+    if (event.type === "message_start" && event.message?.role === "assistant") {
+      if (++modelCalls > config.limits.maxModelCalls) { limitsExceeded = true; void session.abort(); }
+    }
+    if (event.type === "tool_execution_start" && ++toolCalls > config.limits.maxToolCalls) {
+      limitsExceeded = true; void session.abort();
+    }
+    if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
+      send({ type: "delta", text: event.assistantMessageEvent.delta });
+    }
+    if (event.type === "tool_execution_start" || event.type === "tool_execution_end") {
+      send({ type: "event", name: event.type, tool: event.toolName });
+    }
+  });
+  send({ type: "ready" });
+  await session.prompt(config.prompt);
+  const assistant = session.messages.filter((m) => m.role === "assistant").at(-1);
+  send({ type: "done", answer: session.getLastAssistantText() ?? null,
+    modelCalls, toolCalls, stats: session.getSessionStats(), limitsExceeded,
+    providerError: assistant?.stopReason === "error" || assistant?.stopReason === "aborted" });
+} catch (error) {
+  send({ type: "error", error: String(error instanceof Error ? error.message : error) });
+  process.exitCode = 1;
+} finally { session?.dispose(); }
