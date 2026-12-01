@@ -63,8 +63,8 @@ pub fn trace(snapshot:&Snapshot)->Value{
     // resolved target and the full argument object to the model decision.
     // A rejected wrapper is different: it never reached a host tool, and
     // its failure receipt legitimately retains the wrapper identity.
-    if action.tool==crate::tool_discovery::CALL {
-     if r.tool==crate::tool_discovery::CALL && !r.success {
+    if action.tool=="dominion_tool_call" {
+     if r.tool=="dominion_tool_call" && !r.success {
       if r.arguments!=action.arguments {
        issues.push(format!("Rejected bridge arguments mismatch for {}",action.id));
       }
@@ -78,7 +78,7 @@ pub fn trace(snapshot:&Snapshot)->Value{
       // kernel discovery receipt, not a later/failing/foreign observation.
       let discovered=snapshot.receipts.iter()
        .take(current_position.unwrap_or(0)).any(|prior|
-        prior.tool==crate::tool_discovery::SEARCH && prior.success
+        prior.tool=="dominion_tool_search" && prior.success
         && prior.result["matches"].as_array().is_some_and(|matches|
          matches.iter().any(|entry|entry["name"].as_str()==target)));
       if !discovered {

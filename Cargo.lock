@@ -414,15 +414,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dominion-agent-algorithms"
-version = "0.1.0"
-dependencies = [
- "dominion-agent-runtime",
- "futures-util",
- "serde_json",
-]
-
-[[package]]
 name = "dominion-agent-runtime"
 version = "0.1.0"
 dependencies = [
@@ -435,7 +426,6 @@ dependencies = [
 name = "dominion-agent-sdk"
 version = "0.1.0"
 dependencies = [
- "dominion-agent-algorithms",
  "dominion-agent-runtime",
  "serde_json",
  "tokio",

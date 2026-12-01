@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/dominion-agent-sdk", "crates/dominion-agent-runtime", "crates/dominion-agent-algorithms", "crates/dominion-extensions", "sdk/rust"]
+members = [".", "crates/dominion-agent-sdk", "crates/dominion-agent-runtime", "crates/dominion-extensions", "sdk/rust"]
 
 [package]
 name = "dominion"
