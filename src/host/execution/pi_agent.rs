@@ -531,7 +531,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                     Ok(false)=>"Acceptance check unsatisfied".into(),Err(error)=>error}});
         }
         if !all_pass||(request.require_evidence&&request.checks.is_empty()
-            &&!snapshot.receipts.iter().any(|r|r.success)){
+            &&!snapshot.receipts.iter().any(|r|r.success&&r.tool!=DISCOVERY_SEARCH)){
             snapshot.stop(Status::NeedsReview,"Pi answer lacks required host verification evidence");
         }else{snapshot.status=Status::Completed;}
     }
