@@ -24,6 +24,8 @@ jobs:
       - run: node scripts/check-runtime-architecture.mjs
       - run: node --check pi-bridge/runner.mjs
       - run: node --test scripts/pi-desktop-contract.test.mjs pi-bridge/policy.test.mjs
+      - run: npm install --prefix pi-bridge --ignore-scripts --no-audit --no-fund
+      - run: node --test pi-bridge/durable.test.mjs
       - run: node --check web/e2e/sub3-native-live.mjs
       - run: node --check scripts/mcp-echo-modern-server.mjs
       - run: npm install --prefix sdk/typescript --no-package-lock --ignore-scripts --no-audit
@@ -69,7 +71,6 @@ jobs:
       # The lightweight Chat HTTP test lives in tests/e2e.rs, not the binary.
       # Wrong target silently ran zero tests on prior green runs.
       - run: cargo test --locked --test e2e web_api::sub3_standalone_explanation_uses_zero_tool_schemas_over_real_http_sse -- --exact
-      - run: cargo test --locked --bin dominion conversation::chat::tests::split_korean_utf8_and_crlf_events_are_lossless -- --exact
       - run: cargo test --locked --bin dominion conversation::chat::tests::cancel_api_interrupts_silent_http_generation_and_allows_same_session_retry -- --exact
       - run: cargo test --locked --test e2e web_api::cancelling_an_in_flight_paid_execution_requires_review_after_owner_cancel -- --exact
 

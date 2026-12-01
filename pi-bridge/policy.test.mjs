@@ -38,6 +38,8 @@ test("explicit owner thinking settings are not silently downgraded", () => {
   assert.equal(resolveThinkingLevel("high", false, levels), "high");
   assert.equal(resolveThinkingLevel("none", true, levels), "off");
   assert.equal(resolveThinkingLevel(null, true, levels), "medium");
+  assert.equal(resolveThinkingLevel(null, true, ["off"]), "off");
+  assert.throws(() => resolveThinkingLevel("high", true, ["off"]), /unavailable/);
   assert.equal(resolveThinkingLevel(null, null, levels), null);
   assert.throws(() => resolveThinkingLevel("xhigh", true, levels), /unavailable/);
   assert.throws(() => resolveThinkingLevel(null, false, ["high"]), /cannot disable/);

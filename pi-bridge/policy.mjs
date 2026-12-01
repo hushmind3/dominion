@@ -39,6 +39,8 @@ export function resolveThinkingLevel(effort, requested, available) {
   if (requested === true) {
     const level = ["medium", "low", "minimal", "high", "xhigh", "max"]
       .find((value) => available.includes(value));
+    // The UI default is a preference, not an explicit effort.
+    if (!level && available.includes("off")) return "off";
     if (!level) throw Error("Selected Pi model does not support an explicit thinking level");
     return level;
   }

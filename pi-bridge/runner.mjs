@@ -66,7 +66,7 @@ try {
   // The upstream coding-agent model registry handles models.json and credential
   // resolution only. No AgentSession or agent-core loop is instantiated here.
   const runtime = await ModelRuntime.create({ authPath: join(config.agentDir,"auth.json"),
-    modelsPath: config.modelsPath, skipInitialRefresh: true });
+    modelsPath: config.modelsPath, refreshOnCreate: false });
   const model = runtime.getModel("dominion-route", config.model);
   const provider = runtime.getProvider("dominion-route");
   if (!model || !provider) throw Error("Pi route model unavailable: " + config.model);
@@ -199,7 +199,7 @@ try {
   await root.configure(agent,ctx);
   const page = await root.entries({},1,undefined,ctx);
   if (page.items.length === 0 && config.initialHistory?.length) {
-    await root.commit(tx => {
+    await root.commit(async tx => {
       const usage = {input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,
         cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};
       for (const old of config.initialHistory) {
@@ -208,7 +208,7 @@ try {
         const message = old.role === "user" ? {role:"user",content:old.content,timestamp}
           : {role:"assistant",content:[{type:"text",text:old.content}],api:model.api,
              provider:model.provider,model:model.id,usage,stopReason:"stop",timestamp};
-        tx.appendEntry(root.id,{kind:"dominion.import",model:[message]});
+        await tx.appendEntry(root.id,{kind:"dominion.import",model:[message]});
       }
     },ctx);
   }

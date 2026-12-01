@@ -406,6 +406,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     let mut admitted_model_calls=0usize;
     let mut settled_model_tokens=0u64;
     let mut model_outcome_unknown=false;
+    let mut model_failure_detail=None::<String>;
     let model_call_limit=request.limits.max_steps.min(request.limits.max_model_calls)
         .min(if input["piPlain"]==true{1}else{usize::MAX});
     loop{
@@ -472,6 +473,9 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 }
                 settled_model_tokens=settled_model_tokens.saturating_add(
                     event["usage"]["totalTokens"].as_u64().unwrap_or(0));
+                if let Some(error)=event["errorMessage"].as_str().filter(|s|!s.is_empty()){
+                    model_failure_detail=Some(error.chars().take(600).collect());
+                }
                 model_outcome_unknown|=event["outcomeUnknown"]==true
                     ||matches!(event["stopReason"].as_str(),Some("error"|"aborted"));
                 if !model_outcome_unknown{
@@ -578,8 +582,10 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     };
     drop(model_permit);
     if model_outcome_unknown||snapshot.model_calls!=admitted_model_calls{
-        pi_error=Some("Pi model admission or settlement is uncertain; inspect before retrying".into());
+        pi_error=Some(format!("Pi model admission or settlement is uncertain; inspect before retrying{}",
+            model_failure_detail.as_ref().map(|detail|format!(": {detail}")).unwrap_or_default()));
     }
+    snapshot.model_calls=snapshot.model_calls.max(admitted_model_calls);
     model_stats["admittedModelCalls"]=json!(admitted_model_calls);
     model_stats["settledModelTokens"]=json!(settled_model_tokens);
     model_stats["modelOutcomeUnknown"]=json!(model_outcome_unknown);
