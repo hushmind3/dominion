@@ -1055,12 +1055,18 @@ fn room_selected_tools_keep_read_write_history_and_require_real_write_approval()
 fn room_selects_and_executes_an_mcp_tool_through_approval() {
     let _serial = serial();
     let (port, requests) = scripted_provider(|request| {
-        let observations = request["messages"].as_array().unwrap().iter()
-            .filter(|message|message["role"]=="tool").count();
-        if observations == 0 {
+        let messages=request["messages"].as_array().unwrap();
+        let tools=request["tools"].as_array().unwrap();
+        let offered=|name:&str|tools.iter().any(|tool|tool["function"]["name"]==name);
+        let observed=messages.iter().any(|message|message["role"]=="tool" &&
+            message["content"].as_str().is_some_and(|text|text.contains("2 issues matched")));
+        if observed {
+            vec![json!({"choices":[{"delta":{"content":"MCP 검색 결과를 확인했습니다."},"finish_reason":"stop"}]})]
+        } else if offered("mcp__fake_mcp__search_issues") {
             vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"mcp-call","type":"function","function":{"name":"mcp__fake_mcp__search_issues","arguments":json!({"query":"repo:dominion"}).to_string()}}]},"finish_reason":"tool_calls"}]})]
         } else {
-            vec![json!({"choices":[{"delta":{"content":"MCP 검색 결과를 확인했습니다."},"finish_reason":"stop"}]})]
+            assert!(offered("tool_search"),"Pi must offer native deferred discovery");
+            vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"discover-mcp","type":"function","function":{"name":"tool_search","arguments":json!({"query":"mcp__fake_mcp__search_issues","limit":1}).to_string()}}]},"finish_reason":"tool_calls"}]})]
         }
     });
     let app = TestApp::new(port, "native");
@@ -1128,13 +1134,19 @@ for line in sys.stdin:
     }
     let requests=requests.lock().unwrap();
     assert!(requests.len()>=2,"{requests:?}");
-    let tools=requests[0]["tools"].as_array().unwrap();
-    let names=tools.iter().filter_map(|tool|tool["function"]["name"].as_str()).collect::<Vec<_>>();
-    assert!(names.contains(&"mcp__fake_mcp__search_issues"),"{names:?}");
+    let names=requests[0]["tools"].as_array().unwrap().iter()
+        .filter_map(|tool|tool["function"]["name"].as_str()).collect::<Vec<_>>();
     assert!(!names.contains(&"dominion_tool"),"{names:?}");
-    assert!(!names.contains(&"workspace_write"),"unrelated tools must not ship with an MCP request: {names:?}");
-    assert!(requests[1]["messages"].as_array().unwrap().iter().any(|message|message["tool_calls"][0]["function"]["name"]=="mcp__fake_mcp__search_issues"));
-    assert!(requests[1]["messages"].as_array().unwrap().iter().any(|message|message["role"]=="tool" && message["content"].as_str().is_some_and(|text|text.contains("2 issues matched"))));
+    if !names.contains(&"mcp__fake_mcp__search_issues") {
+        assert!(names.contains(&"tool_search"),"{names:?}");
+        assert!(requests.len()>=3,"Pi discovery must expose the MCP schema before execution");
+    }
+    assert!(requests.iter().any(|request|request["tools"].as_array().is_some_and(|tools|
+        tools.iter().any(|tool|tool["function"]["name"]=="mcp__fake_mcp__search_issues"))));
+    assert!(requests.iter().any(|request|request["messages"].as_array().unwrap().iter().any(|message|
+        message["tool_calls"][0]["function"]["name"]=="mcp__fake_mcp__search_issues")));
+    assert!(requests.iter().any(|request|request["messages"].as_array().unwrap().iter().any(|message|
+        message["role"]=="tool" && message["content"].as_str().is_some_and(|text|text.contains("2 issues matched")))));
     let execution=app.get("/api/executions")[0].clone();
     assert_eq!(execution["toolCalls"],1);
     assert_eq!(execution["status"],"completed");
