@@ -81,3 +81,8 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - workspace_read/write/replace, file_read/write, shell_exec의 기본 실행 경로를 공식 Pi Durable createReadTool/createWriteTool/createEditTool/createBashTool 및 NodeExecutionEnv로 변경. 기존 API 이름은 호환 별칭이며 실제 실행은 upstream.execute에 위임. Rust는 승인, canonical workspace 경계, 효과 영수증만 처리. 동일 native tool task는 interruption 후 무조건 재호출하지 않는다. shell child에 provider API key를 환경변수로 상속하지 않음.
 - 버전 검증 range edit, 목록 조회, terminal argv 실행 등 Pi 기본 도구와 다른 계약은 아직 Rust에 남아 있다. 기존 conditional/preflight write를 무조건 덮어쓰기로 약화하지 않도록 native mutation에서는 거절하며 별도 명시적 versioned range edit 사용이 필요하다. 기존 Rust local_tools 구현은 다른 제품 호출/테스트용으로 아직 물리 삭제하지 않았다. 실모델 비교, 전체 잔재 제거 및 최신 통합 검증 미완료. 프론트 미수정.
 - 원본 MIT v1.7.0 fb0fe823539f6d04850f6e34748c01f01f212e1f: packages/durable/src/tools/{read,write,edit,bash,path-utils}.ts, env/node.ts, harness/types.ts, define.ts. 실제 파일·편집·셸 결과를 확인하는 deterministic local HTTP integration test 추가. 이전 efde1b3 fast/SDK/live browser 성공. 이번 커밋 결과는 별도 확인.
+
+## 2026-12-02 중복 Rust SDK 실행기 물리 삭제
+- 68fdfca fast 전체 성공(46730667068); 공식 Pi read/write/edit/bash 실제 파일/셸 테스트 통과. 32b7dcde 브라우저 및 Rust SDK 성공(46730433963,46730433838). 기존 product 실패는 MCP 승인 timeout(46729053271), 별개 확인 필요.
+- Rust runtime scheduler.rs, dispatch.rs, 구형 dispatch_safety 테스트 및 미사용 Host DurableJournal 삭제. 이전 예산/병렬 배치 실행 알고리즘과 model/tool 실행 trait 제거. 공개 request/result schema와 역사적 snapshot/receipt replay만 유지. 기존 SDK 외부 컴파일 계약의 의도된 변경이며 원본 baseline Git 기록 보존. PI 실행 승인/비용/취소 및 actual effects 검증은 기존 실통합 테스트 유지.
+- 기본 파일 읽기/쓰기/편집/셸의 Rust dispatch arms와 중복 편집/셸 실행 함수를 삭제; 해당 호출은 Pi 외에는 거부. 명시적 line-range CAS, directory pagination, argv terminal 및 제품 도구는 Pi 기본 도구와 다른 계약으로 유지. 이번 커밋 컴파일 결과 미확정. 프론트 미수정.

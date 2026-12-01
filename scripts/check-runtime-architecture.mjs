@@ -42,7 +42,7 @@ for(const p of [
 assert.ok(!existsSync(path.join(root,'src/engine')),
   'The retired mixed engine directory must not return');
 has('crates/dominion-agent-runtime/src/contracts.rs',
-  ['pub struct RunRequest','pub trait Journal','dispatch_fence']);
+  ['pub struct RunRequest','pub struct Snapshot','pub struct Limits']);
 assert.ok(!existsSync(path.join(root,'crates/dominion-agent-runtime/src/drive.rs')),
   'the retired paid-model Rust dispatch loop must stay deleted');
 has('crates/dominion-agent-runtime/src/run_contract.rs',
@@ -65,6 +65,9 @@ has('src/api/system.rs',['"binaryBuildSha": crate::build_identity::running().com
 
 // Retired executable harnesses cannot be reintroduced alongside Pi.
 for(const p of [
+  "crates/dominion-agent-runtime/src/dispatch.rs",
+  "crates/dominion-agent-runtime/src/scheduler.rs",
+  "src/host/journal.rs",
   "src/conversation/chat/protocol.rs",
   "src/conversation/chat/budget.rs",
   "src/features/providers/native_stream.rs",

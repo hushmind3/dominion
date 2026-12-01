@@ -7,8 +7,8 @@ test('portable Rust runtime owns only authority contracts and host admission',()
  const manifest=read('crates/dominion-agent-runtime/Cargo.toml');
  assert.doesNotMatch(manifest,/dominion-agent-sdk|dominion-agent-algorithms|rusqlite|reqwest/);
  const src=read('crates/dominion-agent-runtime/src/lib.rs');
- for(const needle of ['pub struct BudgetLedger','pub struct Action','pub struct ToolSpec','pub struct Receipt',
-    'pub mod scheduler','pub mod schema','pub struct ModelTokenBudget'])assert.ok(src.includes(needle),needle);
+ for(const needle of ['pub struct Action','pub struct ToolSpec','pub struct Receipt','pub mod schema'])assert.ok(src.includes(needle),needle);
+ assert.doesNotMatch(src,/BudgetLedger|ModelTokenBudget|pub mod scheduler|pub mod dispatch/);
  assert.doesNotMatch(src,/crate::state|crate::db/);
  assert.doesNotMatch(src,/pub mod drive|dispatch_model_turn/);
  assert.equal(exists('crates/dominion-agent-runtime/src/drive.rs'),false);
@@ -43,5 +43,6 @@ test('portable replay remains read-only; host owns effects',()=>{
  const replay=read('crates/dominion-agent-sdk/src/replay.rs');
  assert.match(replay,/pub fn trace/);
  assert.doesNotMatch(replay,/std::process::Command|tokio::process::Command/);
- assert.match(read('crates/dominion-agent-runtime/src/dispatch.rs'),/pub async fn dispatch_batch/);
+ assert.equal(exists('crates/dominion-agent-runtime/src/dispatch.rs'),false);
+ assert.equal(exists('crates/dominion-agent-runtime/src/scheduler.rs'),false);
 });

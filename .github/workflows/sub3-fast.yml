@@ -62,7 +62,6 @@ jobs:
       - run: cargo test --locked --features legacy-mcp --bin dominion stdio_reuses_one_live_mcp_process_and_rotates_on_config_change
       - run: cargo test --locked -p dominion-agent-runtime --lib
       # SDK library has zero unit tests; execute actual policy/safety suites.
-      - run: cargo test --locked -p dominion-agent-sdk --test dispatch_safety
       - run: cargo test --locked --bin dominion transcript_namespaces_are_disjoint
       - run: cargo test --locked --bin dominion clean_durable_prompt_reopens_same_job_but_unknown_model_does_not
       - run: cargo test --locked --bin dominion unknown_paid_generation_is_needs_review_even_after_owner_cancel

@@ -1,10 +1,3 @@
-# DOMINION portable host contracts and read-only trace replay
+# DOMINION host contracts and historical trace replay
 
-This crate exports run/receipt/tool schemas, durable journal and host dispatch
-contracts, plus historical evidence replay. **It no longer ships or starts the
-retired Rust ReAct agent loop or its parallel Native embedding engine.**
-
-The active autonomous agent runtime is the pinned Pi SDK process in
-`pi-bridge/runner.mjs`, invoked by `src/host/execution/pi_agent.rs`. External
-Rust clients use the `sdk/rust` DOMINION HTTP SDK for Pi-backed jobs.
-Approval, effects and verification remain in the DOMINION host.
+This crate exports data schemas and read-only historical evidence replay. It does not ship a model, scheduler, dispatcher, budget ledger, journal or agent execution engine. Pi Durable 1.7.0 is the actual runtime; Rust clients use the DOMINION HTTP SDK in `sdk/rust`. Host permission checks and external effect receipts remain product boundaries. The pre-Pi revision is `9ee848c770bd6092bb077604afe2347f7c6ac210`.

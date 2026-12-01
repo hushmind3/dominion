@@ -23,9 +23,9 @@ test('portable agent kernel is the only core, with no SQLite or product AppState
     /\brusqlite\b|crate::db\b|crate::storage\b|crate::state\b|\bAppState\b/,name+' must stay portable');
  }
  const entry=read('crates/dominion-agent-runtime/src/contracts.rs');
- assert.match(entry,/pub trait Model/);
- assert.match(entry,/pub trait Tools/);
- assert.match(entry,/pub trait Journal/);
+ assert.match(entry,/pub struct RunRequest/);
+ assert.match(entry,/pub struct Snapshot/);
+ assert.doesNotMatch(entry,/pub trait (?:Model|Tools|Journal|Dispatcher)/);
  assert.match(read('crates/dominion-agent-sdk/src/lib.rs'),/pub mod replay/);
 });
 test('DB, migrations, vault and shared host state cannot reappear in core',()=>{
@@ -71,7 +71,7 @@ test('product capabilities register outside the host execution adapter',()=>{
   assert.doesNotMatch(jobs,new RegExp('"'+kind+'"\\s*=>'));
  const native=read('src/host/execution/native_agent.rs');
  assert.doesNotMatch(native,/impl Journal for/);
- assert.match(read('src/host/journal.rs'),/impl Journal for DurableJournal/);
+ assert.equal(existsSync(file('src/host/journal.rs')),false);
  assert.match(native,/super::pi_agent/);
  const pi=read('src/host/execution/pi_agent.rs');
  assert.match(pi,/external::native_external_tools/);

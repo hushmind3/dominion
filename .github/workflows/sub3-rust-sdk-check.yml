@@ -44,7 +44,6 @@ jobs:
         run: |
           cargo test --locked -p dominion-agent-runtime --lib
           cargo test --locked -p dominion-agent-sdk --lib
-          cargo test --locked -p dominion-agent-sdk --test dispatch_safety
           cargo test --locked -p dominion-sdk --lib
           cargo test --locked --bin dominion host::execution::pi_agent::tests
           cargo test --locked --bin dominion features::cognition::profiles::tests

@@ -64,8 +64,7 @@ async fn sha256_source(path: &Path) -> Result<String, String> {
         .map_err(|error| error.to_string())?
 }
 
-/// Everything a tool needs in order to run. Tools are pure Rust: no Node,
-/// no sidecar process.
+/// DOMINION-specific integration context. Basic coding tools run in Pi.
 pub struct ToolContext<'a> {
     pub workspace: &'a Path,
     pub store: &'a Store,
@@ -161,10 +160,6 @@ pub async fn execute(
             let path = resolve_workspace(ctx.workspace, string_arg(args, "path").unwrap_or("."))?;
             list_dir(&path,args).await
         }
-        "workspace_read" => {
-            let path = resolve_workspace(ctx.workspace, &required_arg(args, "path")?)?;
-            observed_read(ctx, &path, run_id).await
-        }
         "workspace_read_range" => {
             let path = resolve_workspace(ctx.workspace, &required_arg(args, "path")?)?;
             let start = args["startLine"].as_u64().unwrap_or(1).max(1);
@@ -194,18 +189,6 @@ pub async fn execute(
             }
             Ok(output)
         }
-        "workspace_replace" => {
-            let path = resolve_workspace(ctx.workspace, &required_arg(args, "path")?)?;
-            replace_text(
-                ctx,
-                &path,
-                &required_arg(args, "oldText")?,
-                &required_arg(args, "newText")?,
-                args["expectedSha256"].as_str(),
-                run_id,
-            )
-            .await
-        }
         "workspace_replace_range" => {
             let path = resolve_workspace(ctx.workspace, &required_arg(args, "path")?)?;
             replace_range(
@@ -218,46 +201,12 @@ pub async fn execute(
                 run_id,
             ).await
         }
-        "workspace_write" => {
-            let path = resolve_workspace(ctx.workspace, &required_arg(args, "path")?)?;
-            checked_write(
-                ctx,
-                &path,
-                &required_arg(args, "content")?,
-                run_id,
-                name == "workspace_write",
-                args["expectedSha256"].as_str(),
-            )
-            .await
-        }
         "file_list" => {
             let path = PathBuf::from(required_arg(args, "path")?);
             list_dir(&path,args).await
         }
-        "file_read" => {
-            let path = PathBuf::from(required_arg(args, "path")?);
-            observed_read(ctx, &path, run_id).await
-        }
-        "file_write" => {
-            let path = PathBuf::from(required_arg(args, "path")?);
-            checked_write(
-                ctx,
-                &path,
-                &required_arg(args, "content")?,
-                run_id,
-                name == "workspace_write",
-                args["expectedSha256"].as_str(),
-            )
-            .await
-        }
-        "shell_exec" => {
-            let command = required_arg(args, "command")?;
-            let cwd = match string_arg(args, "cwd") {
-                Some(dir) => PathBuf::from(dir),
-                None => ctx.workspace.to_path_buf(),
-            };
-            shell(&command, &cwd).await
-        }
+        "workspace_read"|"workspace_write"|"workspace_replace"|"file_read"|"file_write"|"shell_exec" =>
+            Err("Core file/shell tools are executed by Pi Durable, not the Rust integration dispatcher".into()),
         "terminal_exec" => {
             let command = required_arg(args, "command")?;
             let argv: Vec<String> = args
@@ -571,34 +520,6 @@ async fn observed_read(ctx: &ToolContext<'_>, path: &Path, run_id: &str) -> Resu
         "path": canonical.to_string_lossy(),
         "sha256": format!("{:x}", Sha256::digest(text.as_bytes())),
     });
-    Ok(result)
-}
-
-async fn replace_text(
-    ctx: &ToolContext<'_>,
-    path: &Path,
-    old_text: &str,
-    new_text: &str,
-    expected_sha256: Option<&str>,
-    run_id: &str,
-) -> Result<Value, String> {
-    if old_text.is_empty() {
-        return Err("oldText는 비어 있을 수 없습니다.".into());
-    }
-    let text = read_source_text(path).await?;
-    let occurrences = text.matches(old_text).count();
-    if occurrences != 1 {
-        return Ok(json!({
-            "error": "oldText가 파일 안에서 정확히 한 번만 나타나야 합니다.",
-            "occurrences": occurrences,
-            "path": path.to_string_lossy(),
-        }));
-    }
-    let updated = text.replacen(old_text, new_text, 1);
-    let mut result = checked_write(ctx, path, &updated, run_id, true, expected_sha256).await?;
-    result["replaced"] = json!(true);
-    result["replacedChars"] = json!(old_text.chars().count());
-    if result["written"] == true { result["postSha256"] = json!(format!("{:x}",Sha256::digest(updated.as_bytes()))); }
     Ok(result)
 }
 
@@ -964,26 +885,6 @@ pub(crate) async fn run_command(
     }
 }
 
-async fn shell(command: &str, cwd: &Path) -> Result<Value, String> {
-    use tokio::process::Command;
-    #[cfg(windows)]
-    let mut child = {
-        let mut child = Command::new("cmd");
-        child.args(["/C", command]);
-        child
-    };
-    #[cfg(not(windows))]
-    let mut child = {
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
-        let mut child = Command::new(shell);
-        child.args(["-lc", command]);
-        child
-    };
-    child.current_dir(cwd);
-    let output = run_command(&mut child, Duration::from_secs(120)).await?;
-    Ok(output_payload(&output))
-}
-
 async fn executable(command: &str, args: &[String], cwd: &Path) -> Result<Value, String> {
     use tokio::process::Command;
     if !command
@@ -1126,59 +1027,6 @@ mod tests {
             .unwrap();
         assert_eq!(stale["staleVersion"], true, "{stale}");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "external change");
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[tokio::test]
-    async fn workspace_replace_edits_one_exact_block_without_full_content() {
-        use crate::config::Config;
-        use crate::db::Store;
-        use crate::vault::Vault;
-        let dir = std::env::temp_dir().join(format!("dominion-replace-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let config = Config {
-            port: 0,
-            data_dir: dir.clone(),
-            web_dir: dir.join("web"),
-            workspace: dir.clone(),
-        };
-        let state = crate::state::AppState::new(
-            config.clone(),
-            Store::open(&config.db_path()).unwrap(),
-            Vault::open(&config.key_path()),
-        );
-        let path = dir.join("large.rs");
-        std::fs::write(&path, "let old_value = 1;\nlet untouched = 2;\n").unwrap();
-        let expected = format!("{:x}", Sha256::digest(std::fs::read(&path).unwrap()));
-        let ctx = ToolContext {
-            workspace: &dir,
-            store: &state.store,
-            state: &state,
-            session_id: "s",
-            agent_id: None,
-            tools_enabled: true,
-            tools_execution_enabled: true,
-        };
-        let result = replace_text(
-            &ctx,
-            &path,
-            "let old_value = 1;",
-            "let new_value = 3;",
-            Some(&expected),
-            "run",
-        )
-        .await
-        .unwrap();
-        assert_eq!(result["replaced"], true, "{result}");
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            "let new_value = 3;\nlet untouched = 2;\n"
-        );
-        let ambiguous = replace_text(&ctx, &path, "let", "const", None, "run")
-            .await
-            .unwrap();
-        assert_eq!(ambiguous["occurrences"], 2, "{ambiguous}");
-        assert!(result["bytes"].as_u64().unwrap() > 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -1,7 +1,5 @@
-//! DOMINION SDK. All decisions, tools, memory, execution and checkpoints live in
-//! the DOMINION Rust engine; this crate exposes that engine to other Rust apps.
-//! The SDK does not spawn an external agent harness or depend on a vendor SDK.
-/// DOMINION's canonical, model-independent native orchestration kernel.
+//! DOMINION HTTP client for Pi Durable-backed jobs and product integrations.
+/// Public request, result and historical evidence contracts; no executable harness.
 pub mod harness {
     pub use dominion_agent_sdk::*;
 }
