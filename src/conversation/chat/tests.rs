@@ -90,7 +90,7 @@ async fn real_chat_request_has_bound_image_common_prompt_native_reasoning_and_ti
         let events = format!(
             "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
             json!({"choices":[{"delta":{"content":"fixture-answer","reasoning_content":"This is the original provider reasoning in English, retained without a hidden translation request."}}]}),
-            json!({"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"total_tokens":17}})
+            json!({"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":7,"total_tokens":17}})
         );
         (
             [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
@@ -912,7 +912,8 @@ async fn plain_chat_refuses_model_tool_calls_without_executing_any_tool() {
     let run=state.store.all("execution").pop().unwrap();
     assert_eq!(run["modelCalls"],1);
     assert_eq!(run["toolCalls"],0);
-    assert_eq!(run["kernelState"]["modelInFlight"],false);
+    let job=state.store.get("job",run["id"].as_str().unwrap()).unwrap();
+    assert_eq!(job["nativeInFlight"],false);
     server.abort();
     let _=std::fs::remove_dir_all(&state.config.data_dir);
 }

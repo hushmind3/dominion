@@ -430,6 +430,8 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     let mut settled=false;
     let mut model_stats=Value::Null;
     let mut reasoning=String::new();
+    let mut first_token_ms=Value::Null;
+    let mut model_elapsed_ms=Value::Null;
     let mut pi_error=None::<String>;
     let model_deadline=std::time::Instant::now();
     loop{
@@ -512,6 +514,8 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 snapshot.model_calls=event["modelCalls"].as_u64().unwrap_or(0) as usize;
                 model_stats=event["stats"].clone();
                 model_stats["turnTokens"]=event["tokensDelta"].clone();
+                first_token_ms=event["firstTokenMs"].clone();
+                model_elapsed_ms=event["modelElapsedMs"].clone();
                 if let Some(full)=event["reasoning"].as_str(){
                     reasoning=full.chars().take(32768).collect();
                 }
@@ -593,7 +597,8 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     Ok(json!({"status":status,"sessionId":session,"answer":snapshot.answer,
         "reason":snapshot.error,"modelCalls":snapshot.model_calls,
         "toolCalls":snapshot.receipts.len(),"checks":snapshot.checks,
-        "receipts":snapshot.receipts,"piStats":model_stats}))
+        "receipts":snapshot.receipts,"piStats":model_stats,
+        "firstTokenMs":first_token_ms,"modelElapsedMs":model_elapsed_ms}))
 }
 
 

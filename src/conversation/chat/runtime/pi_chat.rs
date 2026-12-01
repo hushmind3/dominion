@@ -106,6 +106,13 @@ pub(super) async fn run(
     let status=value["status"].as_str().unwrap_or("needs_review");
     state.store.patch_if("job",execution_id,"status",&json!("running"),
         &json!({"status":status,"result":value}));
+    let turn_tokens=value["piStats"]["turnTokens"]["total"].as_u64().unwrap_or(0);
+    state.store.patch_if("execution",execution_id,"status",&json!("running"),
+        &json!({"runtime":if plain_mode{"plain-chat"}else{"pi-sdk"},
+            "firstTokenMs":value["firstTokenMs"],
+            "modelElapsedMs":value["modelElapsedMs"],
+            "tokens":turn_tokens}))
+        .ok_or("Pi chat execution metadata checkpoint failed")?;
     if session["roomId"].is_string(){
         let usage=&value["piStats"]["turnTokens"];
         let cache_read=usage["cacheRead"].as_u64().unwrap_or(0);
@@ -129,6 +136,8 @@ pub(super) async fn run(
         current.tool_calls=value["toolCalls"].as_u64().unwrap_or(0) as u32;
         current.iterations=current.model_calls;
         current.tokens=value["piStats"]["turnTokens"]["total"].as_u64().unwrap_or(0);
+        current.first_token_ms=value["firstTokenMs"].as_u64();
+        current.model_elapsed_ms=value["modelElapsedMs"].as_u64().unwrap_or(0);
     }
     if status!="completed"{
         return Err(value["reason"].as_str().unwrap_or("Pi agent needs review").to_owned());

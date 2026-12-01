@@ -99,6 +99,7 @@ try {
   // second completion. DOMINION still supplies no callable tools.
   if (config.plainMode) session.agent.finishTurn = async () => ({ action: "end" });
   let modelCalls = 0, toolCalls = 0, limitsExceeded = false, chargedTokens = 0;
+  let firstTokenMs = null;
   const startedAt = Date.now();
   // The post-completion usage ledger stops the next Pi model turn before
   // an over-budget chain can keep spending. A provider's current request
@@ -123,6 +124,7 @@ try {
       limitsExceeded = true; void session.abort();
     }
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
+      if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt;
       send({ type: "delta", text: event.assistantMessageEvent.delta });
     }
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "thinking_delta") {
@@ -144,7 +146,9 @@ try {
   const disallowed = config.plainMode &&
     assistant?.content?.some((part) => part.type === "toolCall");
   send({ type: "done", answer: disallowed ? null : (session.getLastAssistantText() ?? null),
-    reasoning, modelCalls, toolCalls, stats, tokensDelta, limitsExceeded,
+    reasoning, firstTokenMs: firstTokenMs ?? Date.now() - startedAt,
+    modelElapsedMs: Date.now() - startedAt,
+    modelCalls, toolCalls, stats, tokensDelta, limitsExceeded,
     providerError: disallowed || assistant?.stopReason === "error" || assistant?.stopReason === "aborted" });
 } catch (error) {
   send({ type: "error", error: String(error instanceof Error ? error.message : error) });
