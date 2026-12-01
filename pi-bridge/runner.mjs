@@ -92,6 +92,10 @@ try {
     settingsManager: SettingsManager.inMemory({ compaction: { enabled: true }, retry: { enabled: true, maxRetries: 2 } }),
     resourceLoader, tools: config.tools.map((tool) => tool.name), customTools: config.tools.map(makeTool),
   }));
+  // A plain chat has exactly one paid model completion. Pi's own
+  // finishTurn boundary exits before a provider-proposed tool can cause a
+  // second completion. DOMINION still supplies no callable tools.
+  if (config.plainMode) session.agent.finishTurn = async () => ({ action: "end" });
   let modelCalls = 0, toolCalls = 0, limitsExceeded = false;
   session.subscribe((event) => {
     if (event.type === "message_start" && event.message?.role === "assistant") {
@@ -100,15 +104,11 @@ try {
     if (event.type === "tool_execution_start" && ++toolCalls > config.limits.maxToolCalls) {
       limitsExceeded = true; void session.abort();
     }
-    // A text-only chat must never burn 32 more paid turns because a provider
-    // emitted an unexpected tool call despite an empty tool catalogue.
-    if (config.plainMode && event.type === "message_end" && event.message?.role === "assistant"
-      && event.message.content?.some((block) => block.type === "toolCall")) {
-      limitsExceeded = true;
-      void session.abort();
-    }
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
       send({ type: "delta", text: event.assistantMessageEvent.delta });
+    }
+    if (event.type === "message_update" && event.assistantMessageEvent?.type === "thinking_delta") {
+      send({ type: "reasoning_delta", text: event.assistantMessageEvent.delta });
     }
     if (event.type === "tool_execution_start" || event.type === "tool_execution_end") {
       send({ type: "event", name: event.type, tool: event.toolName });
@@ -121,9 +121,13 @@ try {
   const stats = session.getSessionStats();
   const tokensDelta = Object.fromEntries(["input","output","cacheRead","cacheWrite","total"]
     .map((key) => [key, Math.max(0, (stats.tokens[key] ?? 0) - (baselineTokens[key] ?? 0))]));
-  send({ type: "done", answer: session.getLastAssistantText() ?? null,
-    modelCalls, toolCalls, stats, tokensDelta, limitsExceeded,
-    providerError: assistant?.stopReason === "error" || assistant?.stopReason === "aborted" });
+  const reasoning = assistant?.content?.filter((part) => part.type === "thinking")
+    .map((part) => part.thinking).filter(Boolean).join("\n") ?? "";
+  const disallowed = config.plainMode &&
+    assistant?.content?.some((part) => part.type === "toolCall");
+  send({ type: "done", answer: disallowed ? null : (session.getLastAssistantText() ?? null),
+    reasoning, modelCalls, toolCalls, stats, tokensDelta, limitsExceeded,
+    providerError: disallowed || assistant?.stopReason === "error" || assistant?.stopReason === "aborted" });
 } catch (error) {
   send({ type: "error", error: String(error instanceof Error ? error.message : error) });
   process.exitCode = 1;

@@ -333,6 +333,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     stdin.flush().await.map_err(|e|e.to_string())?;
     let mut settled=false;
     let mut model_stats=Value::Null;
+    let mut reasoning=String::new();
     let mut pi_error=None::<String>;
     loop{
         let line=tokio::time::timeout(std::time::Duration::from_secs(1),reader.next_line()).await;
@@ -350,6 +351,12 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 context.state.bus.emit(json!({"type":"job_event","jobId":context.job_id,
                     "event":{"type":"text_delta","delta":event["text"]}}));
                 if let Some(tx)=sink{let _=tx.send(json!({"type":"text","text":event["text"]}));}
+            },
+            Some("reasoning_delta")=>{
+                if let Some(chunk)=event["text"].as_str(){
+                    if reasoning.len()<128*1024{reasoning.push_str(chunk);}
+                    if let Some(tx)=sink{let _=tx.send(json!({"type":"reasoning","text":chunk}));}
+                }
             },
             Some("tool_call")=>{
                 let id=event["id"].as_str().ok_or("Pi tool id missing")?;
@@ -388,6 +395,9 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 snapshot.model_calls=event["modelCalls"].as_u64().unwrap_or(0) as usize;
                 model_stats=event["stats"].clone();
                 model_stats["turnTokens"]=event["tokensDelta"].clone();
+                if let Some(full)=event["reasoning"].as_str(){
+                    reasoning=full.chars().take(32768).collect();
+                }
                 if event["providerError"]==true||event["limitsExceeded"]==true{
                     pi_error=Some("Pi provider failed or agent exceeded the configured budget".into());
                 }
@@ -439,8 +449,15 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     if let Some(answer)=snapshot.answer.as_deref(){
         let message=json!({"id":format!("native-answer-{}",context.job_id),
             "session_id":session,"role":"assistant","content":answer,
-            "agent_id":input["agentId"],
-            "metadata":{"authorKind":"agent","source":"pi-sdk","jobId":context.job_id,
+            "agent_id":input["agentId"],"reasoning":reasoning,
+            "metadata":{"authorKind":"agent","source":"pi-sdk",
+                "runtime":if input["piPlain"]==true{"plain-chat"}else{"pi-sdk"},
+                "usage":{"totalTokens":model_stats["turnTokens"]["total"],
+                    "inputTokens":model_stats["turnTokens"]["input"],
+                    "outputTokens":model_stats["turnTokens"]["output"],
+                    "cacheReadTokens":model_stats["turnTokens"]["cacheRead"],
+                    "cacheWriteTokens":model_stats["turnTokens"]["cacheWrite"]},
+                "jobId":context.job_id,
                 "executionId":context.job_id,"taskId":input["taskId"],
                 "replyToMessageId":input["replyToMessageId"],"roomId":input["roomId"]}});
         context.save_native_answer(&message)?;

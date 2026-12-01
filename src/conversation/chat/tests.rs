@@ -717,7 +717,7 @@ async fn cancel_api_interrupts_silent_http_generation_and_allows_same_session_re
     assert_eq!(cancelled["status"],"needs_review");
     assert_eq!(cancelled["phase"],"needs_review");
     assert_eq!(cancelled["ownerCancellationRequested"],true);
-    assert_eq!(cancelled["kernelState"]["modelInFlight"],true);
+    assert_eq!(cancelled["piModelInFlight"],true);
     assert!(!state.store.messages("cancel-ui").iter().any(|m|
         m["role"]=="assistant"));
     assert!(!state.store.all("execution_operation").iter().any(|op|
