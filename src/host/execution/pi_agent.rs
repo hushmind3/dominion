@@ -212,6 +212,8 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "dominion-route":{"api":api,"baseUrl":route.base_url,
             "apiKey":"$DOMINION_PI_API_KEY","models":[{
                 "id":route.model,"reasoning":route.capabilities.reasoning==Some(true),
+                "input":if route.capabilities.vision==Some(false){json!(["text"])}
+                    else{json!(["text","image"])},
                 "contextWindow":route.context_tokens.unwrap_or(131072),
                 "maxTokens":route.max_output_tokens.unwrap_or(8192)
             }]}}})).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
@@ -253,6 +255,9 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             let name=record["name"].as_str().unwrap_or("attachment");
             let kind=record["sourceKind"].as_str().unwrap_or("");
             if kind=="image"{
+                if route.capabilities.vision==Some(false){
+                    return Err("Selected model explicitly disallows vision input".into());
+                }
                 images.push(json!({"type":"image",
                     "data":STANDARD.encode(&bytes),
                     "mimeType":record["mimeType"]}));
