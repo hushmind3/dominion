@@ -56,15 +56,13 @@ jobs:
             fi
             rm -f "$log"
           }
-          grep -Fq 'Kernel,ReActLoop,tool_relevance,tool_relevance_with_schema};' crates/dominion-agent-sdk/src/lib.rs
-          grep -Fq 'dominion_agent_sdk::tool_relevance(' src/conversation/chat/runtime/selection.rs
+          grep -Fq 'pub mod replay;' crates/dominion-agent-sdk/src/lib.rs
+          grep -Fq 'pi_chat::run(' src/conversation/chat/runtime.rs
           require_tests --bin dominion integrations::skills::discovery::tests
           require_tests --bin dominion integrations::skills::tools::tests
           require_tests --bin dominion integrations::skills::catalog::tests
           require_tests --bin dominion integrations::skills::catalog::claude::tests
-          require_tests --bin dominion conversation::chat::runtime::capability::tests
           require_tests --bin dominion planning_cost_tests
-          require_tests --bin dominion shared_sdk_relevance_ignores_tool_parameter_payload
           require_tests --bin dominion conversation::chat::tests
           require_tests --bin dominion api::collections::memory_edit_tests
           require_tests --bin dominion semantic_memory_cache_tests
@@ -143,8 +141,6 @@ jobs:
           require_tests --bin dominion api::native_replay::tests
           require_tests --bin dominion host::execution::program::tests
           require_tests --bin dominion features::cognition::adaptation_loop::selection_tests
-          require_tests --bin dominion conversation::chat::runtime::program::evidence_join_tests
-          require_tests --bin dominion conversation::chat::runtime::program::recovery_tests
           require_tests --bin dominion features::forensics::native_adjudication::tests
           require_tests --bin dominion host::execution::pi_agent::tests
           require_tests --bin dominion api::sdk_runs::tests

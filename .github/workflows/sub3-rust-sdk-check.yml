@@ -7,7 +7,6 @@ on:
       - '.github/workflows/sub3-rust-sdk-check.yml'
       - 'crates/dominion-agent-sdk/**'
       - 'crates/dominion-agent-runtime/**'
-      - 'crates/dominion-agent-algorithms/**'
       - 'sdk/rust/**'
       - 'src/host/**'
       - 'src/storage/**'
@@ -41,21 +40,14 @@ jobs:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: SDK-only kernel, replay and transport tests (dev profile only)
+      - name: Portable contract, replay and Pi host tests
         run: |
-          cargo test -p dominion-agent-runtime --lib
-          cargo test -p dominion-agent-algorithms --lib
-          cargo test -p dominion-agent-sdk --lib
-          cargo test -p dominion-sdk --lib
-          cargo test -p dominion-agent-sdk --test kernel
-          cargo test -p dominion-agent-sdk --test kernel_replanning
-          # Real kernel tool search -> host dispatch -> durable receipt tests.
-          # Without this line, new progressive-discovery tests compiled but never ran.
-          cargo test -p dominion-agent-sdk --test progressive_tool_discovery
-          cargo test -p dominion-agent-sdk --test algorithm_policy_injection
-          cargo test --bin dominion features::cognition::profiles::tests
-          cargo test --bin dominion api::jobs::algorithm_profile_api_tests
-          cargo test --bin dominion conversation::chat::kernel_bridge::tests
-          cargo test --bin dominion api::sdk_runs::tests
-          cargo test --bin dominion features::providers::native_stream::tests
-          cargo test --bin dominion native_stream_chat_http_fragmented_calls_are_durable_and_unexecuted
+          cargo test --locked -p dominion-agent-runtime --lib
+          cargo test --locked -p dominion-agent-sdk --lib
+          cargo test --locked -p dominion-agent-sdk --test dispatch_safety
+          cargo test --locked -p dominion-sdk --lib
+          cargo test --locked --bin dominion host::execution::pi_agent::tests
+          cargo test --locked --bin dominion features::cognition::profiles::tests
+          cargo test --locked --bin dominion api::jobs::algorithm_profile_api_tests
+          cargo test --locked --bin dominion api::sdk_runs::tests
+          cargo test --locked --bin dominion features::forensics::native_replay::tests

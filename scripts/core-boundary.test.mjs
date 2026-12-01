@@ -26,7 +26,7 @@ test('portable agent kernel is the only core, with no SQLite or product AppState
  assert.match(entry,/pub trait Model/);
  assert.match(entry,/pub trait Tools/);
  assert.match(entry,/pub trait Journal/);
- assert.match(read('crates/dominion-agent-sdk/src/lib.rs'),/pub use dominion_agent_algorithms/);
+ assert.match(read('crates/dominion-agent-sdk/src/lib.rs'),/pub mod replay/);
 });
 test('DB, migrations, vault and shared host state cannot reappear in core',()=>{
  assert.equal(existsSync(file('src/engine')),false);

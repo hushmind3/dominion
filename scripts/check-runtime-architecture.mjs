@@ -14,7 +14,6 @@ const has=(p,need)=>{
 for(const p of [
   'crates/dominion-agent-runtime/src/contracts.rs',
   'crates/dominion-agent-runtime/src/run_contract.rs',
-  'crates/dominion-agent-algorithms/src/agent_loop.rs',
   'crates/dominion-agent-sdk/src/lib.rs',
   'src/conversation/chat/runtime/resume_safety_tests.rs',
   'src/conversation/chat/runtime/input_contract.rs',
@@ -46,9 +45,9 @@ has('crates/dominion-agent-runtime/src/contracts.rs',
   ['pub trait AgentLoop','pub struct AgentPorts','dispatch_fence']);
 has('crates/dominion-agent-runtime/src/run_contract.rs',
   ['pub enum RunSurface','pub enum RunPhase','pub struct RoomEvent','pub struct RunEvent']);
-has('crates/dominion-agent-algorithms/src/agent_loop.rs',
-  ['impl AgentLoop for ReActLoop','runtime::dispatch_model_turn']);
-has('crates/dominion-agent-sdk/src/lib.rs',['pub use dominion_agent_algorithms']);
+has('crates/dominion-agent-sdk/src/lib.rs',['pub mod replay;']);
+assert.ok(!existsSync(path.join(root,'crates/dominion-agent-algorithms')),'old Rust ReAct package must stay deleted');
+assert.ok(!existsSync(path.join(root,'crates/dominion-agent-sdk/src/native.rs')),'old native embedding loop must stay deleted');
 has('src/host/execution/native_agent.rs',['super::pi_agent::{run,run_with_sink}']);
 has('src/host/execution/pi_agent.rs',['pub async fn run_with_sink','authorized_tool(','create_dir_all(&session_dir)','nativePiStats']);
 has('pi-bridge/runner.mjs',['createAgentSession','SessionManager.continueRecent','makeTool(spec)']);
@@ -72,8 +71,6 @@ assert.ok(!text('src/conversation/chat/provider/tests.rs').includes(
   '&messages,&[],&request,"tool-test",&tx,false).await.unwrap_err()'),
   'opaque Completion must not require Debug just to assert a provider error');
 
-has('crates/dominion-agent-algorithms/src/agent_loop.rs',
-  ['runtime::settle_rejected_model_turn','runtime::settle_model_turn']);
 has('src/api/sdk_runs.rs',['"phase":phase','"needs_review"=>"needs_review"']);
 has('src/conversation/chat/runtime.rs',
   ['ensure_task_resume_safe','run_has_uncertain_operation','LeaseGuard::acquire']);
@@ -102,10 +99,6 @@ for(const p of ['src/features/collaboration/submission.rs',
   'src/host/execution/job_control.rs']){
   assert.ok(!text(p).includes('axum::'),p+' must not depend on HTTP handlers');
 }
-has('crates/dominion-agent-algorithms/src/harness.rs',
-  ['macro_rules! harness_steps','both_loop_styles_share_one_control_flow_source']);
-has('crates/dominion-agent-algorithms/src/agent_loop.rs',
-  ['crate::harness_steps!','runtime::dispatch_model_turn']);
 has('src/features/collaboration/room_cursor.rs',
   ['through_message_id','MAX_UNREAD_PER_TURN']);
 has('src/storage/sqlite/schema.rs',
@@ -144,8 +137,7 @@ has('src/features/cognition/algorithms/catalogue.rs',
 has('src/api/rooms.rs',['pub async fn events']);
 has('sdk/typescript/src/index.ts',['readonly runs=','readonly taskTeams=','events:(roomId:string,after=0']);
 has('sdk/rust/src/lib.rs',['pub async fn get_run','pub async fn create_task_team','pub async fn room_events']);
-for(const p of ['crates/dominion-agent-runtime/src/contracts.rs',
-  'crates/dominion-agent-algorithms/src/agent_loop.rs']){
+for(const p of ['crates/dominion-agent-runtime/src/contracts.rs']){
   const source=text(p);
   for(const forbidden of ['crate::state::AppState','rusqlite::','axum::',
     'crate::db::Store'])assert.ok(!source.includes(forbidden),

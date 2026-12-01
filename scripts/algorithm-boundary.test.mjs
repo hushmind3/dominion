@@ -2,66 +2,41 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-test('runtime is standalone and never imports the planning policies',()=>{
+const exists=p=>existsSync(new URL('../'+p,import.meta.url));
+test('portable Rust runtime owns only authority contracts and host admission',()=>{
  const manifest=read('crates/dominion-agent-runtime/Cargo.toml');
  assert.doesNotMatch(manifest,/dominion-agent-sdk|dominion-agent-algorithms|rusqlite|reqwest/);
  const src=read('crates/dominion-agent-runtime/src/lib.rs');
- assert.match(src,/pub struct BudgetLedger/);
- assert.match(src,/pub struct Action/);
- assert.match(src,/pub struct ToolSpec/);
- assert.match(src,/pub struct Receipt/);
- assert.match(src,/pub mod scheduler/);
- assert.match(src,/pub mod schema/);
- assert.match(src,/pub struct ModelTokenBudget/);
- assert.doesNotMatch(src,/AgentAlgorithm|StandardAlgorithm|crate::state|crate::db/);
- assert.equal(existsSync(new URL('../crates/dominion-agent-sdk/src/runtime.rs',import.meta.url)),false);
+ for(const needle of ['pub struct BudgetLedger','pub struct Action','pub struct ToolSpec','pub struct Receipt',
+    'pub mod scheduler','pub mod schema','pub struct ModelTokenBudget'])assert.ok(src.includes(needle),needle);
+ assert.doesNotMatch(src,/crate::state|crate::db/);
 });
-test('Pi owns active agent loop; legacy algorithms remain decoupled during removal',()=>{
- const algorithms=read('crates/dominion-agent-algorithms/src/lib.rs');
- const ranking=read('crates/dominion-agent-algorithms/src/ranking.rs');
- const sdk=read('crates/dominion-agent-sdk/src/lib.rs');
- const tools=read('crates/dominion-agent-algorithms/src/tool_discovery.rs');
- const loop=read('crates/dominion-agent-algorithms/src/agent_loop.rs');
- const contracts=read('crates/dominion-agent-runtime/src/contracts.rs');
- assert.match(algorithms,/pub trait AgentAlgorithm/);
- assert.match(algorithms,/impl AgentAlgorithm for StandardAlgorithm/);
- assert.match(ranking,/pub fn tool_relevance_with_schema/);
- assert.match(loop,/pub async fn run_with_algorithm/);
- assert.match(loop,/pub async fn resume_with_algorithm/);
- assert.match(contracts,/pub algorithm_id: Option<String>/);
- assert.match(loop,/Checkpoint algorithm differs/);
- const profiles=read('src/features/cognition/profiles.rs');
- const runner=read('src/host/execution/native_agent.rs');
- assert.match(profiles,/Pinned agent algorithm ID or implementation revision changed/);
- assert.match(runner,/super::pi_agent/);
- assert.doesNotMatch(runner,/agent_loop\.execute\(/);
+test('Pi SDK is the sole executable model/agent loop',()=>{
+ assert.equal(exists('crates/dominion-agent-algorithms'),false);
+ assert.equal(exists('crates/dominion-agent-sdk/src/native.rs'),false);
+ for(const path of ['src/conversation/chat/runtime/turn.rs','src/conversation/chat/runtime/plain.rs',
+    'src/conversation/chat/runtime/program.rs','src/conversation/chat/runtime/dispatch.rs',
+    'src/conversation/chat/kernel_bridge.rs'])assert.equal(exists(path),false,path);
+ const native=read('src/host/execution/native_agent.rs');
  const active=read('src/host/execution/pi_agent.rs');
+ const chat=read('src/conversation/chat/runtime.rs');
+ const bridge=read('pi-bridge/runner.mjs');
+ assert.match(native,/super::pi_agent/);
  assert.match(active,/pub async fn run_with_sink/);
+ assert.match(active,/authorized_tool\(/);
  assert.match(active,/nativePiStats/);
- assert.match(read('src/conversation/chat/runtime.rs'),/pi_chat::run\(/);
- assert.match(read('pi-bridge/runner.mjs'),/createAgentSession/);
- assert.match(read('crates/dominion-agent-runtime/src/contracts.rs'),/pub trait AgentLoop/);
- assert.match(loop,/impl AgentLoop for ReActLoop/);
- assert.match(loop,/algorithm\.planner_instructions/);
- assert.match(loop,/algorithm\.select_tools/);
- assert.match(loop,/algorithm\.project_context/);
- assert.match(loop,/algorithm\.failure_guidance/);
- assert.match(loop,/Algorithm attempted to expose an unauthorized or altered tool/);
- assert.match(loop,/algorithm\.validate_plan/);
- assert.match(loop,/StandardAlgorithm\.classify\(&request\.instruction\)/);
- assert.match(loop,/\.union\(algorithm\.classify\(&request\.instruction\)\)/);
- assert.match(tools,/use crate::ranking::tool_relevance_with_schema/);
- assert.match(tools,/#\[cfg\(test\)\] use crate::ranking::\{schema_relevance,tool_relevance\}/);
- assert.doesNotMatch(loop,/fn words\(s:&str\)/);
- for(const name of ['context','tool_discovery','failure_guidance']){
-  assert.equal(existsSync(new URL('../crates/dominion-agent-sdk/src/'+name+'.rs',import.meta.url)),false);
-  assert.equal(existsSync(new URL('../crates/dominion-agent-algorithms/src/'+name+'.rs',import.meta.url)),true);
- }
- assert.match(loop,/use crate::\{AgentAlgorithm,StandardAlgorithm,context,tool_discovery,failure_guidance\}/);
- assert.doesNotMatch(sdk,/impl Kernel|run_from\(/);
- assert.match(sdk,/pub use dominion_agent_algorithms::\{/);
- const facadeManifest=read('crates/dominion-agent-sdk/Cargo.toml');
- assert.doesNotMatch(facadeManifest,/^serde =|^futures-util =/m);
- assert.doesNotMatch(sdk,/use futures_util|use serde_json|pub struct Kernel/);
+ assert.match(chat,/pi_chat::run\(/);
+ assert.match(bridge,/createAgentSession/);
+ assert.match(bridge,/SessionManager\.continueRecent/);
+ assert.match(bridge,/tool_call/);
+ assert.doesNotMatch(bridge,/ReActLoop/);
+});
+test('portable replay remains read-only; host owns effects',()=>{
+ const sdk=read('crates/dominion-agent-sdk/src/lib.rs');
+ assert.match(sdk,/pub mod replay/);
+ assert.doesNotMatch(sdk,/ReActLoop|StandardAlgorithm|FocusedAlgorithm|pub mod native/);
+ const replay=read('crates/dominion-agent-sdk/src/replay.rs');
+ assert.match(replay,/pub fn trace/);
+ assert.doesNotMatch(replay,/std::process::Command|tokio::process::Command/);
  assert.match(read('crates/dominion-agent-runtime/src/dispatch.rs'),/pub async fn dispatch_batch/);
 });
