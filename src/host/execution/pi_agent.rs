@@ -220,8 +220,13 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     let agent_prompt=agent.as_ref().and_then(|a|a["systemPrompt"].as_str()).unwrap_or("");
     let scope=crate::engine::memory::MemoryScope::for_session(&context.state.store,&session,
         input["agentId"].as_str());
-    let memory=if input["pluginPrivateConversation"]==true{String::new()}
-        else{crate::engine::memory::context_block(&context.state.store,&scope,task).unwrap_or_default()};
+    let (memory,memory_refs)=if input["pluginPrivateConversation"]==true{
+        (String::new(),Vec::<Value>::new())
+    }else{
+        let (block,rows)=crate::engine::memory::context_block_with_manifest(
+            &context.state.store,&scope,task);
+        (block.unwrap_or_default(),rows)
+    };
     // Keep system prompt stable for provider prefix caching. Dynamic memory
     // evidence is appended to the current turn, not the cached prefix.
     let skill_evidence=if input["pluginPrivateConversation"]==true {
@@ -452,6 +457,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             "agent_id":input["agentId"],"reasoning":reasoning,
             "metadata":{"authorKind":"agent","source":"pi-sdk",
                 "runtime":if input["piPlain"]==true{"plain-chat"}else{"pi-sdk"},
+                "memoryRefs":memory_refs,
                 "usage":{"totalTokens":model_stats["turnTokens"]["total"],
                     "inputTokens":model_stats["turnTokens"]["input"],
                     "outputTokens":model_stats["turnTokens"]["output"],
