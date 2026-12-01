@@ -242,7 +242,7 @@ pub(crate) fn project(state:&AppState,job:&Value)->Value{
         "runRef":execution_ref,
         "instruction":job["input"]["prompt"],
         "algorithmId":job["nativeAlgorithm"]["id"].as_str()
-            .or_else(||job["input"]["algorithmId"].as_str()).unwrap_or("standard-v1"),
+            .or_else(||job["input"]["algorithmId"].as_str()).unwrap_or("pi-sdk-1.7.0-v1"),
         "algorithmRevision":job["nativeAlgorithm"]["revision"],
         "answer":result["answer"].as_str().or_else(||snapshot["answer"].as_str()),
         "error":job["error"].as_str()

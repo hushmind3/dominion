@@ -34,7 +34,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
  const [instruction,setInstruction]=useState('')
  const [providerId,setProviderId]=useState('')
  const [verification,setVerification]=useState('')
- const [algorithmId,setAlgorithmId]=useState('standard-v1')
+ const algorithmId='pi-sdk-1.7.0-v1'
  const [roundLimit,setRoundLimit]=useState('')
  const [observation,setObservation]=useState('')
  const [run,setRun]=useState<SdkRun|null>(null)
@@ -223,10 +223,10 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
     </button>
    </div>
    <details className="text-[11px] text-muted">
-    <summary className="cursor-pointer select-none">{en?'Advanced: execution algorithm and limits':'고급 설정: 실행 알고리즘과 한도'}</summary>
+    <summary className="cursor-pointer select-none">{en?'Advanced: Pi agent runtime and limits':'고급 설정: Pi 하네스 및 한도'}</summary>
     <div className="mt-3 grid gap-3 sm:grid-cols-2">
      <label className="flex flex-col gap-1" htmlFor="sdk-algorithm">{en?'Execution algorithm':'실행 알고리즘'}
-      <select id="sdk-algorithm" value={algorithmId} onChange={e=>setAlgorithmId(e.target.value)} className="min-h-10 rounded-lg border border-divider bg-surface px-3 text-sm"><option value="standard-v1">Standard v1</option><option value="focused-v1">Focused v1</option></select>
+      <input id="sdk-algorithm" readOnly value="Pi SDK 1.7.0" className="min-h-10 rounded-lg border border-divider bg-surface px-3 text-sm" aria-label={en?'Active agent harness':'현재 에이전트 하네스'}/>
      </label>
      <label className="flex flex-col gap-1" htmlFor="sdk-round-limit">{en?'Max model rounds (1–80, optional)':'최대 모델 판단 횟수 (1~80, 선택)'}
       <input id="sdk-round-limit" type="number" min={1} max={80} step={1} value={roundLimit} onChange={e=>setRoundLimit(e.target.value)} placeholder={en?'Backend default':'백엔드 기본값'} className="min-h-10 rounded-lg border border-divider bg-surface px-3 text-sm"/>
