@@ -425,7 +425,14 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     let mut model_stats=Value::Null;
     let mut reasoning=String::new();
     let mut pi_error=None::<String>;
+    let model_deadline=std::time::Instant::now();
     loop{
+        // Protect even a completely silent provider stream. Pi's event-side
+        // budget cannot fire when the remote model emits no more events.
+        if model_deadline.elapsed()>std::time::Duration::from_secs(900){
+            pi_error=Some("Pi provider exceeded the maximum wall-clock duration; paid outcome requires review".into());
+            break;
+        }
         let line=tokio::time::timeout(std::time::Duration::from_secs(1),reader.next_line()).await;
         let text=match line{
             Ok(Ok(Some(line)))=>line,
