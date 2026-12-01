@@ -13,6 +13,7 @@ on:
       - 'web/**'
       - 'scripts/**'
       - 'plugins/**'
+      - 'pi-bridge/**'
       - 'tests/e2e.rs'
       - 'tests/e2e/**'
   workflow_dispatch:
@@ -118,8 +119,8 @@ jobs:
           require_tests --bin dominion api::providers::tests
           require_tests --bin dominion api::channels::tests
           require_tests --bin dominion api::cli_oauth::tests
-          # Chained developer persona must appear exactly once on the WS wire.
-          require_tests --bin dominion room_catalog_cache_tests
+          # Pi Durable owns the former custom room catalog cache. The Room
+          # context and actual bridge integration tests below cover the live path.
           # Real local mock SSE wire: no repeated prefill for known KV backends,
           # with full owner/persona context preserved on the stateless wire.
           require_tests --bin dominion cancel_api_interrupts_silent_http_generation_and_allows_same_session_retry
@@ -130,7 +131,7 @@ jobs:
           # Audit-relevant regressions: canonical provider route, source index,
           # and bounded conversation checkpoints now get their own test filters.
           require_tests --bin dominion features::platform::code_index::tests
-          require_tests --bin dominion features::cognition::compact::token_budget_tests
+          node --test pi-bridge/durable.test.mjs
           require_tests --bin dominion storage::sqlite::tests
           require_tests --bin dominion host::execution::native_evidence::tests
           require_tests --bin dominion features::forensics::native_replay::tests

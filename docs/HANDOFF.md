@@ -74,3 +74,5 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - 검증: 이전 99a9bcf fast 전체 성공(46724834286), dcdc0fef 실브라우저 성공(46724576256). 이번 수정의 CI와 장애 주입 검증은 미확정. 프론트엔드 변경 없음.
 
 - 수동 압축의 자체 Rust 요약/토큰 추정/체크포인트 생성 코드 제거. 기존 /compact API가 공식 Pi Durable root.compact + waitForTask + summary submission을 호출하며, 원문/구형 session_compaction 레코드는 삭제하지 않는다. scoped memory/reference evidence는 GenerationTask.beforeRequest에서 해당 요청에만 주입하며 Pi 영속 사용자 발화에 매회 중복 저장하지 않는다. 장기 기억 검색 자체는 Pi에 없는 기능으로 별도 제품 경계이며 사용자 데이터 삭제하지 않음. 기존 대화에서 이미 저장된 중복 문맥은 역사적 데이터로 보존. 이번 소스 변경은 아직 통합 검증 미확정.
+
+- Pi native transcript이 비어 있을 때만 legacy history를 host에 요청하도록 변경. 재개 및 기존 대화의 반복 전체 읽기/전송 제거. 기존 저장 레코드는 변경하지 않음. 제품 CI에서 이미 삭제된 room_catalog_cache 및 Rust 압축 token_budget 테스트 필터를 제거하고 실제 native Durable history/compaction 통합 테스트로 교체. a33effe fast 통과(46728171563), product 실패 원인은 실행되지 않는 폐기 테스트 필터(46728171640). 최신 커밋 테스트 결과 별도 확인 필요.

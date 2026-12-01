@@ -18,7 +18,7 @@ const send = (value) => process.stdout.write(JSON.stringify(value) + "\n");
 function receive(line) {
   const record = JSON.parse(line);
   if (initial) { const resolve = initial; initial = null; resolve(record); return; }
-  if (["tool_result", "model_admission_result"].includes(record.type) && typeof record.id === "string") {
+  if (["tool_result", "model_admission_result", "history_result"].includes(record.type) && typeof record.id === "string") {
     const key = record.type + ":" + record.id;
     const resolve = pending.get(key);
     if (resolve) { pending.delete(key); resolve(record); }
@@ -226,11 +226,19 @@ try {
     await root.configure(agent,ctx);
   }
   const page = await root.entries({},1,undefined,ctx);
-  if (page.items.length === 0 && config.initialHistory?.length) {
+  let initialHistory=[];
+  if(page.items.length===0){
+    if(config.importHistory){
+      const result=await requestHost({type:"history_import",id:"legacy-history"},"history_result");
+      if(!result.ok||!Array.isArray(result.messages))throw Error("Pi legacy history import failed");
+      initialHistory=result.messages;
+    }else initialHistory=config.initialHistory??[];
+  }
+  if (initialHistory.length) {
     await root.commit(async tx => {
       const usage = {input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,
         cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};
-      for (const old of config.initialHistory) {
+      for (const old of initialHistory) {
         if (!old.content || !["user","assistant"].includes(old.role)) continue;
         const timestamp = Date.parse(old.createdAt) || Date.now();
         const message = old.role === "user" ? {role:"user",content:old.content,timestamp}

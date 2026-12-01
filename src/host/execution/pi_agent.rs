@@ -424,27 +424,6 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "nativePi":{"runtime":"pi-durable-1.7.0","routeBinding":binding,
             "resumeVersion":1,"startFingerprint":start_fingerprint},
         "nativeInFlight":true}))?;
-    let initial_history=if input["piChat"]==true&&!input["roomId"].is_string() {
-        let exclude=input["replyToMessageId"].as_str();
-        let actor=input["agentId"].as_str();
-        context.state.store.messages(&session).into_iter()
-            // Pi session history is *per actor*. A peer in a Room is
-            // untrusted reference context, not this actor's assistant role.
-            // Plain chat must not import an agent persona's previous answer.
-            .filter(|message|{
-                if message["id"].as_str()==exclude{return false;}
-                match message["role"].as_str(){
-                    Some("user")=>message["metadata"]["authorKind"]=="owner",
-                    Some("assistant")=>message["agent_id"].as_str()==actor,
-                    _=>false,
-                }
-            })
-            .rev().take(50).collect::<Vec<_>>().into_iter().rev()
-            .map(|message|json!({"role":message["role"],
-                "content":message["content"].as_str().unwrap_or("").chars().take(12000)
-                    .collect::<String>(),
-                "createdAt":message["created_at"]})).collect::<Vec<_>>()
-    }else{Vec::new()};
     let start=json!({"type":"start","cwd":workspace,"agentDir":agent_dir,
         "sessionDir":session_dir,"modelsPath":model_config,"model":route.model,
         "requestId":context.job_id,"resume":recovering,
@@ -458,7 +437,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "continueRecent":input["piChat"]==true,
         "plainMode":input["piPlain"]==true,
         "thinkingRequested":thinking_requested,"thinkingEffort":thinking_effort,
-        "initialHistory":initial_history,
+        "importHistory":input["piChat"]==true&&!input["roomId"].is_string(),
         "limits":{"maxModelCalls":request.limits.max_model_calls,
             "maxSteps":request.limits.max_steps,
             "maxToolCalls":request.limits.max_tool_calls,
@@ -467,6 +446,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     stdin.write_all(start.to_string().as_bytes()).await.map_err(|e|e.to_string())?;
     stdin.write_all(b"\n").await.map_err(|e|e.to_string())?;
     stdin.flush().await.map_err(|e|e.to_string())?;
+    let mut history_imported=false;
     let mut settled=false;
     let mut model_stats=Value::Null;
     let mut reasoning=String::new();
@@ -501,6 +481,41 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         let event:Value=serde_json::from_str(&text).map_err(|_|"Invalid Pi JSONL frame")?;
         match event["type"].as_str(){
             Some("ready")=>context.emit(json!({"type":"pi_ready","thinkingLevel":event["thinkingLevel"]})),
+            Some("history_import")=>{
+                // Pi requests legacy history only for an empty native transcript.
+                context.ensure_running()?;
+                if history_imported||input["piChat"]!=true||input["roomId"].is_string()
+                    ||event["id"]!="legacy-history"||admitted_model_calls!=prior_calls{
+                    return Err("Unexpected Pi legacy history import".into());
+                }
+                history_imported=true;
+                let initial_history=if input["piChat"]==true&&!input["roomId"].is_string() {
+        let exclude=input["replyToMessageId"].as_str();
+        let actor=input["agentId"].as_str();
+        context.state.store.messages(&session).into_iter()
+            // Pi session history is *per actor*. A peer in a Room is
+            // untrusted reference context, not this actor's assistant role.
+            // Plain chat must not import an agent persona's previous answer.
+            .filter(|message|{
+                if message["id"].as_str()==exclude{return false;}
+                match message["role"].as_str(){
+                    Some("user")=>message["metadata"]["authorKind"]=="owner",
+                    Some("assistant")=>message["agent_id"].as_str()==actor,
+                    _=>false,
+                }
+            })
+            .rev().take(50).collect::<Vec<_>>().into_iter().rev()
+            .map(|message|json!({"role":message["role"],
+                "content":message["content"].as_str().unwrap_or("").chars().take(12000)
+                    .collect::<String>(),
+                "createdAt":message["created_at"]})).collect::<Vec<_>>()
+    }else{Vec::new()};
+                let reply=json!({"type":"history_result","id":"legacy-history",
+                    "ok":true,"messages":initial_history});
+                stdin.write_all(reply.to_string().as_bytes()).await.map_err(|e|e.to_string())?;
+                stdin.write_all(b"\n").await.map_err(|e|e.to_string())?;
+                stdin.flush().await.map_err(|e|e.to_string())?;
+            }
             Some("model_admission")=>{
                 let id=event["id"].as_str().filter(|id|id.len()<=128&&!id.is_empty())
                     .ok_or("Pi model admission ID invalid")?;

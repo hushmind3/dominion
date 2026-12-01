@@ -64,6 +64,7 @@ jobs:
       # SDK library has zero unit tests; execute actual policy/safety suites.
       - run: cargo test --locked -p dominion-agent-sdk --test dispatch_safety
       - run: cargo test --locked --bin dominion transcript_namespaces_are_disjoint
+      - run: cargo test --locked --bin dominion clean_durable_prompt_reopens_same_job_but_unknown_model_does_not
       - run: cargo test --locked --bin dominion unknown_paid_generation_is_needs_review_even_after_owner_cancel
       - run: cargo test --locked --bin dominion unknown_tool_effect_blocks_a_successful_final_answer
       - run: cargo test --locked --bin dominion cancelled_paid_dispatch_only_relabels_as_review_with_both_durable_fences

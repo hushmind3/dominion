@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const runner=fileURLToPath(new URL("./runner.mjs",import.meta.url));
 const limits={maxModelCalls:4,maxSteps:4,maxToolCalls:4,maxEstimatedTokens:100000,maxElapsedMs:15000};
-async function execute(config,hostTool){
+async function execute(config,hostTool,{interrupt=false,history=[]}={}){
   const child=spawn(process.execPath,[runner],{stdio:["pipe","pipe","pipe"],env:{...process.env,DOMINION_PI_API_KEY:"fixture"}});
   const errors=[],events=[];
   child.stderr.on("data",b=>errors.push(b.toString()));
@@ -24,14 +24,17 @@ async function execute(config,hostTool){
     for await(const line of lines){
       const event=JSON.parse(line);events.push(event);
       if(event.type==="model_admission")send({type:"model_admission_result",id:event.id,ok:true});
+      if(event.type==="history_import")send({type:"history_result",id:event.id,ok:true,messages:history});
       if(event.type==="tool_call"){
         const result=await hostTool(event);
+        if(interrupt){child.kill("SIGKILL");continue;}
         send({type:"tool_result",id:event.id,ok:true,result});
       }
       if(event.type==="done"||event.type==="error")child.stdin.end();
     }
     const code=await exited;
     const done=events.find(e=>e.type==="done");
+    if(interrupt){assert.ok(events.some(e=>e.type==="tool_call"));assert.equal(done,undefined);return {events};}
     assert.equal(code,0,JSON.stringify(events)+"\n"+errors.join(""));
     assert.ok(done,JSON.stringify(events)+"\n"+errors.join(""));
     assert.equal(done.providerError,false,JSON.stringify(done));
@@ -73,7 +76,10 @@ test("real durable bridge commits model and tool tasks, reopens SQLite and dedup
       tools++;assert.equal(event.name,"workspace_read");assert.equal(event.arguments.path,"a.txt");
       return {content:"DURABLE_FILE_EVIDENCE"};
     };
-    const first=await execute({...config,requestId:"first"},hostTool);
+    const first=await execute({...config,requestId:"first",importHistory:true},hostTool,
+      {history:[{role:"user",content:"LEGACY_IMPORT_MARKER"}]});
+    assert.equal(first.events.filter(e=>e.type==="history_import").length,1);
+    assert.ok(JSON.stringify(observed[0].messages).includes("LEGACY_IMPORT_MARKER"));
     assert.equal(first.done.answer,"FIRST_ANSWER");
     assert.equal(first.events.filter(e=>e.type==="delta").map(e=>e.text).join(""),"FIRST_ANSWER");
     assert.equal(first.done.modelCalls,2);
@@ -81,7 +87,8 @@ test("real durable bridge commits model and tool tasks, reopens SQLite and dedup
     assert.equal(tools,1);
     assert.ok(JSON.stringify(observed[1].messages).includes("DURABLE_FILE_EVIDENCE"));
     assert.ok((await stat(join(sessionDir,"pi-durable.sqlite"))).size>0);
-    const second=await execute({...config,prompt:"Recall the previous result",requestId:"second"},hostTool);
+    const second=await execute({...config,importHistory:true,prompt:"Recall the previous result",requestId:"second"},hostTool);
+    assert.equal(second.events.filter(e=>e.type==="history_import").length,0);
     assert.equal(second.done.answer,"SECOND_ANSWER");
     assert.equal(second.done.modelCalls,1);
     assert.ok(JSON.stringify(observed[2].messages).includes("FIRST_ANSWER"));
@@ -91,6 +98,16 @@ test("real durable bridge commits model and tool tasks, reopens SQLite and dedup
     assert.equal(duplicate.done.modelCalls,0);
     assert.equal(duplicate.done.stats.submissionId,second.done.stats.submissionId);
     assert.equal(calls,3);assert.equal(tools,1);
+    // Native compaction admits a durable maintenance task, not an ordinary user turn.
+    const compactDir=join(dir,"compact");await mkdir(compactDir);
+    const longHistory=Array.from({length:40},(_,i)=>({role:i%2?"assistant":"user",
+      content:"history "+i+" "+Array.from({length:3000},(_,j)=>"token"+j).join(" ")}));
+    const compact=await execute({...config,sessionDir:compactDir,requestId:"compact",
+      compactOnly:true,initialHistory:longHistory},hostTool);
+    assert.equal(compact.done.answer,null);
+    assert.ok(compact.done.stats.compaction.entryId,"Pi must commit an actual summary entry");
+    assert.ok(compact.done.stats.compaction.summary.includes("SECOND_ANSWER"));
+    assert.equal(compact.done.modelCalls,1);
   }finally{
     await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});
   }
