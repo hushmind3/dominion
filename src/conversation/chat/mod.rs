@@ -1,9 +1,7 @@
-//! Native Rust chat engine: shared request contract and stable public entry points.
+//! Pi-backed conversation host: shared request contract and stable public entry points.
 mod approval;
 mod budget;
-mod codex_ws;
 mod context;
-mod continuity;
 pub(crate) mod hybrid_retrieval;
 pub(crate) mod harness_prompts;
 mod plain_context;
@@ -58,7 +56,6 @@ pub use runtime::{run_room_turn, run_turn, run_turn_background, run_turn_plain, 
 /// manufacture the oracle's observations.
 #[cfg(test)]
 pub(crate) mod context_oracle {
-    pub(crate) use super::continuity::{commit, commit_projection, dependencies, prepare, project};
     pub(crate) use super::provider::select_provider;
     pub(crate) use super::room_context::compile;
 }
@@ -321,30 +318,6 @@ impl TurnRequest {
             verification_owner: string("verificationOwner"),
         })
     }
-}
-
-#[derive(Clone, Debug, Default)]
-struct ToolCall {
-    id: String,
-    name: String,
-    arguments: String,
-}
-
-#[derive(Default)]
-struct Completion {
-    continuity: Option<Value>,
-    // Internal working history; never serialized into client message metadata.
-    projection: Option<continuity::Projection>,
-    content: String,
-    reasoning: String,
-    tool_calls: Vec<ToolCall>,
-    usage: u64,
-    prompt_tokens: u64,
-    completion_tokens: u64,
-    // None means the provider did not report cache usage, not a cache miss.
-    cached_prompt_tokens: Option<u64>,
-    usage_exact: bool,
-    first_delta_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug)]

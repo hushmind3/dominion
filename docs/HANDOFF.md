@@ -43,3 +43,9 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - Room의 현 소유자 발화는 증거 JSON에서 제외하고 마지막 요청으로 한 번만 보낸다. 새 Room Pi 세션은 임의 SQLite 전체 기록 대신 호스트가 선별한 문맥으로 시작하며 현재 발화 첨부 ID와 기존 accounting API 계약을 보존한다.
 - 429 탐지 정규식 수정. 취소 E2E는 Pi marker를 검증하도록 이관했으며 기존 needs_review 및 실제 모델 호출 횟수 검증은 유지했다.
 - 검증: policy 단위 테스트 5/5 통과(6503c36). 이전 7e4993d SDK/실브라우저 통과, 제품 Room/취소 회귀는 이 패치 검증 대상. 현재 패치 Rust/통합 CI 결과 미확정. Codex/CLI 직접 연동 및 잔재 전수 검증은 남아 있다.
+
+## 2026-12-02 legacy harness physical deletion
+- Deleted 13 retired implementation/test files: src/conversation/chat/codex_ws.rs, src/conversation/chat/continuity.rs, src/conversation/chat/provider/anthropic_http.rs, src/conversation/chat/provider/codex_http.rs, src/conversation/chat/provider/context_budget.rs, src/conversation/chat/provider/openai_http.rs, src/conversation/chat/provider/wire_formats.rs, src/conversation/chat/provider/tests.rs, src/features/providers/native_cache.rs, src/features/providers/native_codex_ws.rs, src/features/providers/native_model.rs, src/features/cognition/adaptation_loop.rs, src/host/execution/program.rs.
+- Chat provider facade now resolves the selected route only. Removed old completion structs and obsolete protocol-specific tests/CI targets; active Pi chat, SDK, tool authority, memory, recovery, room and browser acceptance remain. Architecture check rejects resurrecting the deleted modules.
+- Previous complete non-Pi baseline: 9ee848c770bd6092bb077604afe2347f7c6ac210. No need to keep the retired executable code in branch3 for comparison.
+- This is source cleanup, not a claim of a successful live model benchmark. Actual GitHub compile/regression results of this commit must be checked. Codex/CLI provider support is not implemented by the current Pi host; existing account data remains untouched.

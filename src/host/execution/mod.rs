@@ -6,7 +6,6 @@ pub mod pi_agent;
 pub(crate) mod native_evidence;
 pub mod effect;
 
-pub mod program;
 pub mod verification;
 pub mod recovery;
 pub mod jobs;

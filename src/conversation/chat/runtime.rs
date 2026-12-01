@@ -5,7 +5,7 @@ use super::{
     provider::select_provider,
 };
 use super::{
-    parse_text_tool_calls, Metrics, ToolCall, TurnRequest, MAX_ELAPSED, MAX_ROUNDS, MAX_TOKENS, MAX_TOOL_CALLS,
+    Metrics, TurnRequest, MAX_ELAPSED,
 };
 use super::evidence::{evidence_for_source, prepare_owner_action};
 use crate::engine::adaptation::types::TaskOutcome;

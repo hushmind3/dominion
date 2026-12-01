@@ -1,5 +1,4 @@
 //! Optional cognition capability family, outside the language-to-action core.
-pub mod adaptation_loop;
 pub mod distill;
 pub mod agent_growth;
 pub mod algorithms;

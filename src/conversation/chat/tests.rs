@@ -2,7 +2,7 @@
 use super::{
     context::history,
     protocol::SseBuffer,
-    provider::{apply_reasoning_options, select_provider},
+    provider::select_provider,
     runtime::finalize_execution,
 };
 use crate::state::AppState;
@@ -52,28 +52,6 @@ fn split_korean_utf8_and_crlf_events_are_lossless() {
         "data: {\"text\":\"장기기억\"}\n\n",
         "data: [DONE]\n\n",
     ]);
-}
-
-#[test]
-fn deepseek_controls_use_its_actual_protocol_and_never_send_none_effort() {
-    for (thinking, effort, expected) in [
-        (Some(false), Some("high"), "disabled"),
-        (None, Some("none"), "disabled"),
-        (Some(true), Some("minimal"), "enabled"),
-    ] {
-        let mut body = json!({});
-        apply_reasoning_options(&mut body, "deepseek", thinking, effort);
-        assert_eq!(body["thinking"]["type"], expected);
-        if expected == "disabled" {
-            assert!(body.get("reasoning_effort").is_none());
-        } else {
-            assert_eq!(body["reasoning_effort"], "low");
-        }
-        assert!(body.get("chat_template_kwargs").is_none());
-    }
-    let mut body = json!({});
-    apply_reasoning_options(&mut body, "deepseek", Some(true), Some("medium"));
-    assert_eq!(body["reasoning_effort"], "high");
 }
 
 #[tokio::test]

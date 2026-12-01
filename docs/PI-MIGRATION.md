@@ -29,3 +29,6 @@ Additional cleanup: the obsolete Rust paid-model turn dispatcher (`crates/domini
 
 ## 2026-12-02 요청 경계와 호환성
 Pi 1.7.0 고정 소스(`fb0fe823539f6d04850f6e34748c01f01f212e1f`, MIT)의 ModelRuntime 스트림 계약을 사용한다. DOMINION은 대화 및 압축 모델 요청 전 예산·동시성·RPM을 승인하고 Pi의 모델/압축/도구 루프를 다시 구현하지 않는다. 모드와 에이전트별 세션 분리, 실제 도구 이벤트, 모델 추론 강도, 단일 일반 채팅 요청 경계를 연결했다. 이 변경의 실제 SDK 통합 검증은 미완료이며 Codex/CLI 호환과 배포 패키지를 별도로 검증해야 한다.
+
+## Further physical cleanup
+Removed old Chat provider streams, continuity and Codex WebSocket, native model and cache implementation, program executor and adaptation loop. The old Git revision `9ee848c770bd6092bb077604afe2347f7c6ac210` is the pre-Pi comparison baseline. The active provider facade resolves routes only; Pi owns conversational generation. Host-side product permissions and evidence remain in Rust.

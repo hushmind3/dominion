@@ -64,12 +64,23 @@ assert.ok(!text('src/build_identity.rs').includes('source:"source-checkout"'),
   'health may not label moving checkout HEAD as a binary revision');
 has('src/api/system.rs',['"binaryBuildSha": crate::build_identity::running().commit']);
 
-has('src/conversation/chat/provider/tests.rs',
-  ['malformed Anthropic tool frame must fail']);
-assert.ok(!text('src/conversation/chat/provider/tests.rs').includes(
-  '&messages,&[],&request,"tool-test",&tx,false).await.unwrap_err()'),
-  'opaque Completion must not require Debug just to assert a provider error');
-
+// Retired executable harnesses cannot be reintroduced alongside Pi.
+for(const p of [
+  "src/conversation/chat/codex_ws.rs",
+  "src/conversation/chat/continuity.rs",
+  "src/conversation/chat/provider/anthropic_http.rs",
+  "src/conversation/chat/provider/codex_http.rs",
+  "src/conversation/chat/provider/context_budget.rs",
+  "src/conversation/chat/provider/openai_http.rs",
+  "src/conversation/chat/provider/wire_formats.rs",
+  "src/conversation/chat/provider/tests.rs",
+  "src/features/providers/native_cache.rs",
+  "src/features/providers/native_codex_ws.rs",
+  "src/features/providers/native_model.rs",
+  "src/features/cognition/adaptation_loop.rs",
+  "src/host/execution/program.rs"
+])assert.ok(!existsSync(path.join(root,p)),p+' is retired; use Pi SDK');
+has('src/conversation/chat/provider/routing.rs',['pub(crate) fn select_provider']);
 has('src/api/sdk_runs.rs',['"phase":phase','"needs_review"=>"needs_review"']);
 has('src/conversation/chat/runtime.rs',
   ['ensure_task_resume_safe','run_has_uncertain_operation','LeaseGuard::acquire']);
@@ -85,7 +96,6 @@ has('src/features/providers/native_stream.rs',
   ['native_chat_supports_final_message_only_without_duplication',
    'native_chat_does_not_replay_message_when_delta_already_arrived',
    'pub(crate) fn validate_anthropic_stop_reason']);
-has('src/conversation/chat/provider/anthropic_http.rs',['validate_anthropic_stop_reason(reason)?']);
 // The retired browser fixture is not a product architecture dependency.
 // Owner commands can be called by HTTP and transport adapters independently.
 assert.ok(!text('src/integrations/channels/bridge.rs').includes('crate::api::'),

@@ -119,29 +119,22 @@ jobs:
           require_tests --bin dominion api::channels::tests
           require_tests --bin dominion api::cli_oauth::tests
           # Chained developer persona must appear exactly once on the WS wire.
-          require_tests --bin dominion conversation::chat::codex_ws::tests
           require_tests --bin dominion room_catalog_cache_tests
           # Real local mock SSE wire: no repeated prefill for known KV backends,
           # with full owner/persona context preserved on the stateless wire.
-          require_tests --bin dominion local_kv_cache_is_vendor_scoped_never_general_openai_compat
-          require_tests --bin dominion managed_llama_server_uses_real_chat_wire_prefix_kv_cache
           require_tests --bin dominion cancel_api_interrupts_silent_http_generation_and_allows_same_session_retry
           require_tests --bin dominion conversation::chat::runtime::cancellation_watch_tests
           require_tests --bin dominion conversation::chat::room_context::tests
-          require_tests --bin dominion conversation::chat::continuity::tests
           require_tests --bin dominion features::collaboration::room_state::tests
           require_tests --bin dominion host::execution::verification
           # Audit-relevant regressions: canonical provider route, source index,
           # and bounded conversation checkpoints now get their own test filters.
-          require_tests --bin dominion conversation::chat::provider::tests
           require_tests --bin dominion features::platform::code_index::tests
           require_tests --bin dominion features::cognition::compact::token_budget_tests
           require_tests --bin dominion storage::sqlite::tests
           require_tests --bin dominion host::execution::native_evidence::tests
           require_tests --bin dominion features::forensics::native_replay::tests
           require_tests --bin dominion api::native_replay::tests
-          require_tests --bin dominion host::execution::program::tests
-          require_tests --bin dominion features::cognition::adaptation_loop::selection_tests
           require_tests --bin dominion features::forensics::native_adjudication::tests
           require_tests --bin dominion host::execution::pi_agent::tests
           require_tests --bin dominion api::sdk_runs::tests
