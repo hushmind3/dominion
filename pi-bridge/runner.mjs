@@ -71,7 +71,7 @@ try {
   };
   ({ session } = await createAgentSession({
     cwd: config.cwd, agentDir: config.agentDir, modelRuntime: runtime, model, thinkingLevel: "off",
-    sessionManager: SessionManager.create(config.cwd, config.sessionDir),
+    sessionManager: config.continueRecent ? SessionManager.continueRecent(config.cwd, config.sessionDir) : SessionManager.create(config.cwd, config.sessionDir),
     settingsManager: SettingsManager.inMemory({ compaction: { enabled: true }, retry: { enabled: true, maxRetries: 2 } }),
     resourceLoader, tools: config.tools.map((tool) => tool.name), customTools: config.tools.map(makeTool),
   }));

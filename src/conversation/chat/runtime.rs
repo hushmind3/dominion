@@ -331,11 +331,8 @@ async fn run_turn_with_policy(
     let turn_limit=MAX_ELAPSED;
     let result = tokio::select! {
         result = tokio::time::timeout(turn_limit, async {
-            if plain_mode {
-                plain::run_plain_body(state, &request, tx, &session_id, &metrics, &execution_id, generation).await
-            } else {
-                run_turn_body(state, &request, tx, &session_id, &metrics, &execution_id, &task_id, record_input, generation, source_message_id).await
-            }
+            pi_chat::run(state,&request,tx,&session_id,&metrics,&execution_id,
+                &task_id,record_input,source_message_id,plain_mode).await
         }) =>
             result.unwrap_or_else(|_| Err("설정한 실행 시간 제한을 초과했습니다.".into())),
         // A closed SSE client must not destroy work already in flight. The turn
@@ -411,6 +408,7 @@ async fn wait_cancelled(state: &AppState, session_id: &str, generation: u64) {
 // Small, cohesive Rust modules preserve the existing runtime contracts while
 // separating streaming, program execution, approvals, and finalization.
 mod input_contract;
+mod pi_chat;
 mod plain;
 mod turn;
 mod harness;

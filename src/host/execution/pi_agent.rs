@@ -113,6 +113,10 @@ async fn authorized_tool(context:&JobContext,job:&Value,session:&str,workspace:&
     result
 }
 pub async fn run(context:&JobContext,job:&Value)->Result<Value,String>{
+    run_with_sink(context,job,None).await
+}
+pub async fn run_with_sink(context:&JobContext,job:&Value,
+    sink:Option<&tokio::sync::mpsc::UnboundedSender<Value>>)->Result<Value,String>{
     let input=&job["input"];
     let task=input["prompt"].as_str().filter(|s|!s.trim().is_empty())
         .ok_or("Pi agent prompt cannot be empty")?;
@@ -182,7 +186,11 @@ pub async fn run(context:&JobContext,job:&Value)->Result<Value,String>{
     let binding=crate::engine::native_routing::binding(&route);
     let fingerprint=super::native_evidence::digest(&json!({"tools":catalog,
         "checks":request.checks,"requireEvidence":request.require_evidence}));
-    let dir=context.state.config.data_dir.join("pi-agent").join(&context.job_id);
+    let dir=if input["piChat"]==true {
+        let key=input["piSessionKey"].as_str().ok_or("Pi chat session key missing")?;
+        let name=crate::engine::memory::stable_id(&[key]);
+        context.state.config.data_dir.join("pi-agent/chats").join(name)
+    }else{context.state.config.data_dir.join("pi-agent").join(&context.job_id)};
     let agent_dir=dir.join("config");
     let session_dir=dir.join("sessions");
     std::fs::create_dir_all(&agent_dir).map_err(|e|e.to_string())?;
@@ -219,7 +227,7 @@ pub async fn run(context:&JobContext,job:&Value)->Result<Value,String>{
     let source=json!({"id":format!("native-user-{}",context.job_id),
         "session_id":session,"role":"user","content":task,
         "metadata":{"authorKind":"owner","source":"pi-sdk","jobId":context.job_id}});
-    if context.state.store.message(source["id"].as_str().unwrap_or("")).is_none(){
+    if input["piChat"]!=true&&context.state.store.message(source["id"].as_str().unwrap_or("")).is_none(){
         context.state.store.write_message(&source).ok_or("Cannot save Pi owner message")?;
     }
     context.checkpoint(json!({"sessionId":session,"nativeRoute":route_record,
@@ -229,6 +237,7 @@ pub async fn run(context:&JobContext,job:&Value)->Result<Value,String>{
     let start=json!({"type":"start","cwd":workspace,"agentDir":agent_dir,
         "sessionDir":session_dir,"modelsPath":model_config,"model":route.model,
         "systemPrompt":system_prompt,"prompt":task,"tools":catalog,
+        "continueRecent":input["piChat"]==true,
         "limits":{"maxModelCalls":request.limits.max_model_calls,
             "maxToolCalls":request.limits.max_tool_calls}});
     stdin.write_all(start.to_string().as_bytes()).await.map_err(|e|e.to_string())?;
@@ -249,8 +258,11 @@ pub async fn run(context:&JobContext,job:&Value)->Result<Value,String>{
         let event:Value=serde_json::from_str(&text).map_err(|_|"Invalid Pi JSONL frame")?;
         match event["type"].as_str(){
             Some("ready")=>context.emit(json!({"type":"pi_ready"})),
-            Some("delta")=>context.state.bus.emit(json!({"type":"job_event","jobId":context.job_id,
-                "event":{"type":"text_delta","delta":event["text"]}})),
+            Some("delta")=>{
+                context.state.bus.emit(json!({"type":"job_event","jobId":context.job_id,
+                    "event":{"type":"text_delta","delta":event["text"]}}));
+                if let Some(tx)=sink{let _=tx.send(json!({"type":"text","text":event["text"]}));}
+            },
             Some("tool_call")=>{
                 let id=event["id"].as_str().ok_or("Pi tool id missing")?;
                 let name=event["name"].as_str().ok_or("Pi tool name missing")?;
@@ -261,7 +273,12 @@ pub async fn run(context:&JobContext,job:&Value)->Result<Value,String>{
                     arguments:event["arguments"].clone(),depends_on:vec![]};
                 snapshot.in_flight=vec![action.clone()];
                 context.checkpoint(json!({"nativeState":snapshot,"nativeInFlight":true}))?;
+                if let Some(tx)=sink{let _=tx.send(json!({"type":"tool_start","name":name,"id":id}));}
                 let outcome=authorized_tool(context,job,&session,&workspace,&catalog,&action).await;
+                if let Some(tx)=sink{let _=tx.send(match &outcome{
+                    Ok(value)=>json!({"type":"tool_end","name":name,"id":id,"result":value}),
+                    Err(error)=>json!({"type":"tool_error","name":name,"id":id,"error":error}),
+                });}
                 let reply=match &outcome{
                     Ok(value)=>json!({"type":"tool_result","id":id,"ok":true,"result":value}),
                     Err(error)=>json!({"type":"tool_result","id":id,"ok":false,"error":error}),
@@ -320,7 +337,10 @@ pub async fn run(context:&JobContext,job:&Value)->Result<Value,String>{
     if let Some(answer)=snapshot.answer.as_deref(){
         let message=json!({"id":format!("native-answer-{}",context.job_id),
             "session_id":session,"role":"assistant","content":answer,
-            "metadata":{"authorKind":"agent","source":"pi-sdk","jobId":context.job_id}});
+            "agent_id":input["agentId"],
+            "metadata":{"authorKind":"agent","source":"pi-sdk","jobId":context.job_id,
+                "executionId":context.job_id,"taskId":input["taskId"],
+                "replyToMessageId":input["replyToMessageId"],"roomId":input["roomId"]}});
         context.save_native_answer(&message)?;
     }
     Ok(json!({"status":status,"sessionId":session,"answer":snapshot.answer,
