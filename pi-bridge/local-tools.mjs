@@ -52,6 +52,9 @@ export function createLocalTool(spec,deferred,requestHost,config){
     name==="shell_exec"?createBashTool({prepare:safeShellEnv}):createWriteTool();
   return defineTool({
     ...upstream,name,description:upstream.description,parameters:spec.schema,
+    // The compatibility schema receives oldText/newText; let the native
+    // editor receive its own canonical arguments only inside execute.
+    prepareArguments:undefined,
     ...(deferred?{deferred:true}:{}),replay:"unsafe",executionMode:"sequential",
     async execute(args,api,context){
       const id=String(api.taskId);

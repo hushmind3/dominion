@@ -156,7 +156,7 @@ test("upstream Pi read/write/edit/bash execute real effects with owner admission
       requestId:"native",plainMode:false,thinkingRequested:false,limits:{...limits,maxSteps:8,maxModelCalls:8,maxToolCalls:8}},
       async()=>{throw Error("Native tools must not execute through legacy proxy")});
     assert.equal(result.done.answer,"NATIVE_DONE");
-    assert.equal(await readFile(join(dir,"a.txt"),"utf8"),"after");
+    assert.equal(await readFile(join(dir,"a.txt"),"utf8"),"after",JSON.stringify(result.events));
     const receipts=result.events.filter(e=>e.type==="native_tool_end");
     assert.equal(receipts.length,4);
     assert.ok(receipts.every(e=>e.ok&&!e.outcomeUnknown),JSON.stringify(receipts));
