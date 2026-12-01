@@ -97,3 +97,9 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - 14개 초과 도구 중 Pi deferred tool_search가 맡는 구조를 명시적 `allowedTools` 부분집합에도 적용했다. 허용 목록의 범위와 실행 승인 검사는 Rust 호스트가 계속 강제한다.
 - 단순 질문이 Rust 휴리스틱으로 도구를 잃지 않는 Room 실모델 경계 회귀 테스트 추가. 코드 커밋: `87eacaef`, `e5cd1306`, `18bf86cc`.
 - 검증: GitHub 소스 변경/커밋은 확인. 현재 컨테이너에 Cargo 및 전체 Pi npm 의존성이 없어 Rust 컴파일·Pi 통합 테스트·캐시 적중률 실측은 **실행하지 않았다**. 실모델 비교와 단발성 Node 브리지의 상주형 전환, 중복 Rust 작업/세션 projection 축소는 남은 작업이다.
+
+## 2026-12-02 Pi Durable versioned handshake
+- `pi-bridge/runner.mjs`가 일반 입력뿐 아니라 공식 Pi 압축 경로에서도 `ready`를 정확히 1회 보내며 프로토콜 버전 1과 실행 엔진 `pi-durable-1.7.0`을 선언한다. 준비 신호는 Pi 하네스/세션 초기화와 구형 대화의 1회 import 이후에만 전송한다.
+- Rust 호스트는 프로토콜 버전·엔진·대화 ID·중복 ready를 확인하고, 일치하는 준비 신호 전에 모델 호출을 승인하거나 정상 완료를 수락하지 않는다. Pi 공식 앱 실행 루프의 대체 구현은 추가하지 않았다.
+- 동일한 공식 Durable 로컬 HTTP 통합 테스트에서 일반 입력과 압축의 준비 이벤트를 검증하도록 수정. 코드 커밋: `93e29e4a`, `7d05dfaf`, `fb95775a`.
+- 소스 변경과 원격 커밋 확인. 현재 실행 환경에는 Rust/Cargo와 Pi 패키지가 없어 해당 커밋의 통합 실행 결과는 미확정이다. 기존 히스토리 호환, 유료 공급자 호출 오류의 재실행 방지, host effect receipt는 기존 계약을 유지한다.
