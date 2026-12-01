@@ -1050,6 +1050,37 @@ fn room_selected_tools_keep_read_write_history_and_require_real_write_approval()
     assert_eq!(execution["toolCalls"],2);
 }
 
+#[test]
+fn room_simple_question_keeps_pi_authorized_tools_available() {
+    let _serial = serial();
+    let (port, requests) = scripted_provider(|_| {
+        vec![json!({"choices":[{"delta":{"content":"간단한 설명입니다."},"finish_reason":"stop"}]})]
+    });
+    let app = TestApp::new(port, "native");
+    app.post("/api/agents", &json!({"id":"a","name":"Explainer",
+        "systemPrompt":"Answer the owner's question without inventing tool results."}));
+    let room = app.post("/api/rooms", &json!({"name":"pi tool choice","agentIds":["a"],
+        "rounds":1,"maxTurns":1,"toolsEnabled":true,"autoLearning":false}));
+    let sent = app.post(&format!("/api/rooms/{}/messages",room["id"].as_str().unwrap()),
+        &json!({"input":"너는 누구니?"}));
+    let deadline = Instant::now() + Duration::from_secs(25);
+    loop {
+        let job = app.get(&format!("/api/jobs/{}",sent["jobId"].as_str().unwrap()));
+        if job["status"] == "completed" { break; }
+        assert!(matches!(job["status"].as_str(),Some("queued"|"running")),"{job}");
+        assert!(Instant::now()<deadline,"{job}");
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests.len(),1,"{requests:?}");
+    let names = requests[0]["tools"].as_array().unwrap().iter()
+        .filter_map(|tool|tool["function"]["name"].as_str()).collect::<Vec<_>>();
+    // Pi decides whether to call a tool. Rust must not hide owner-approved
+    // tools based on punctuation or keywords in the owner's question.
+    assert!(names.contains(&"workspace_read")||names.contains(&"tool_search"),
+        "Authorized tools were suppressed by host heuristics: {names:?}");
+}
+
 #[cfg(feature = "legacy-mcp")]
 #[test]
 fn room_selects_and_executes_an_mcp_tool_through_approval() {
