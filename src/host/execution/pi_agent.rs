@@ -312,6 +312,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "systemPrompt":system_prompt,"prompt":pi_prompt,"tools":catalog,
         "images":images,
         "continueRecent":input["piChat"]==true,
+        "plainMode":input["piPlain"]==true,
         "initialHistory":initial_history,
         "limits":{"maxModelCalls":request.limits.max_model_calls,
             "maxToolCalls":request.limits.max_tool_calls}});

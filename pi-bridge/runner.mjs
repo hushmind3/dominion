@@ -100,6 +100,13 @@ try {
     if (event.type === "tool_execution_start" && ++toolCalls > config.limits.maxToolCalls) {
       limitsExceeded = true; void session.abort();
     }
+    // A text-only chat must never burn 32 more paid turns because a provider
+    // emitted an unexpected tool call despite an empty tool catalogue.
+    if (config.plainMode && event.type === "message_end" && event.message?.role === "assistant"
+      && event.message.content?.some((block) => block.type === "toolCall")) {
+      limitsExceeded = true;
+      void session.abort();
+    }
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
       send({ type: "delta", text: event.assistantMessageEvent.delta });
     }

@@ -33,7 +33,7 @@ pub(super) async fn run(
         "providerId":provider,"model":model,
         "toolsEnabled":!plain_mode&&request.tools_enabled,
         "toolsExecutionEnabled":!plain_mode&&request.tools_execution_enabled,
-        "piChat":true,"piSessionKey":session_key,"replyToMessageId":reply_to,
+        "piChat":true,"piPlain":plain_mode,"piSessionKey":session_key,"replyToMessageId":reply_to,
         "roomId":session["roomId"],"taskId":task_id,
         "ownerInstructions":request.system_override.as_deref().unwrap_or(""),
         "requireEvidence":acceptance.is_some(),
