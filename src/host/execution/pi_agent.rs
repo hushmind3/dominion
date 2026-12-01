@@ -241,16 +241,22 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         serde_json::from_value::<Vec<Criterion>>(input["checks"].clone())
             .map_err(|e|format!("Invalid Pi acceptance checks: {e}"))?
     }else{Vec::new()};
-    let limits=if input["limits"].is_object(){
+    let mut limits=if input["limits"].is_object(){
         serde_json::from_value::<dominion_sdk::harness::Limits>(input["limits"].clone())
             .map_err(|e|format!("Invalid Pi limits: {e}"))?
     }else{dominion_sdk::harness::Limits::default()};
+    // The Rust SDK and legacy harnessCompat HTTP facade declare their
+    // budgets directly on input; migrate them into Pi's actual admission.
+    if let Some(n)=input["maxSteps"].as_u64(){limits.max_steps=n as usize;}
+    if let Some(n)=input["maxModelCalls"].as_u64(){limits.max_model_calls=n as usize;}
+    if let Some(n)=input["maxToolCalls"].as_u64(){limits.max_tool_calls=n as usize;}
     let request=RunRequest{id:context.job_id.clone(),instruction:task.to_owned(),
         owner_instructions:input["ownerInstructions"].as_str().unwrap_or("").to_owned(),
         strategy:Default::default(),limits,
         allowed_tools:catalog.iter().map(|t|t.name.clone()).collect(),
         checks,require_evidence:input["requireEvidence"].as_bool()
-            .unwrap_or_else(||super::verification::looks_actionable(task))};
+            .unwrap_or_else(||super::verification::looks_actionable(task))
+            ||input["acceptanceChecks"].as_array().is_some_and(|v|!v.is_empty())};
     request.validate()?;
     let binding=crate::engine::native_routing::binding(&route);
     let fingerprint=super::native_evidence::digest(&json!({"tools":catalog,
@@ -537,6 +543,16 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 criterion:criterion.clone(),satisfied:passed,
                 explanation:match result{Ok(true)=>"Verified by DOMINION host".into(),
                     Ok(false)=>"Acceptance check unsatisfied".into(),Err(error)=>error}});
+        }
+        let external_checks=&input["acceptanceChecks"];
+        if external_checks.is_array(){
+            let receipt_evidence=snapshot.receipts.iter().map(|r|{
+                json!({"tool":r.tool,"arguments":r.arguments,"result":r.result,
+                    "status":if r.success{"completed"}else{"failed"}})
+            }).collect::<Vec<_>>();
+            let gaps=super::verification::check_acceptance(
+                &context.state,task,external_checks,&receipt_evidence);
+            if !gaps.is_empty(){all_pass=false;}
         }
         if !all_pass||(request.require_evidence&&request.checks.is_empty()
             &&!snapshot.receipts.iter().any(|r|r.success&&r.tool!=DISCOVERY_SEARCH)){

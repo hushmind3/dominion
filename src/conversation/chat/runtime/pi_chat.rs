@@ -85,6 +85,7 @@ pub(super) async fn run(
         "piSystemPrompt":pi_system,"piDynamicContext":pi_dynamic,
         "piMemoryRefs":pi_refs,
         "requireEvidence":acceptance.is_some(),
+        "acceptanceChecks":acceptance.as_ref().map(|(_,checks)|checks.clone()).unwrap_or(Value::Null),
         "limits":{"maxSteps":24,"maxModelCalls":32,"maxToolCalls":40,
             "maxEstimatedTokens":250000,"maxParallelReads":1,"maxResultChars":3000}
     });
