@@ -113,7 +113,7 @@ async fn real_chat_request_has_bound_image_common_prompt_native_reasoning_and_ti
         "assistant_settings",
         &json!({"id":"global","instructions":"공통 지침 fixture-global","enabled":true}),
     );
-    let file=crate::engine::attachments::upload(&state,&json!({"sessionId":"s","name":"photo.png","mimeType":"image/png","data":base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\nfixture")})).unwrap();
+    let file=crate::engine::attachments::upload(&state,&json!({"sessionId":"s","name":"photo.png","mimeType":"image/png","data":base64::engine::general_purpose::STANDARD.encode(base64::engine::general_purpose::STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOUyFnAwMDAxMDAwMDAAAANUgEo8tDzwQAAAABJRU5ErkJggg==").unwrap())})).unwrap();
     let request=TurnRequest::from_value(&json!({"sessionId":"s","input":"사진을 확인해","attachmentIds":[file["id"]],"toolsEnabled":false,"thinking":false,"reasoningEffort":"none","reasoningLanguage":"ko","autoLearning":false})).unwrap();
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     // Windows release CI runs this local HTTP fixture alongside hundreds of
@@ -992,7 +992,7 @@ async fn plain_chat_transmits_real_session_bound_image_bytes_to_vision_provider(
     state.store.put("session",&json!({"id":"image-chat","providerId":"vision-provider"}));
     let file=crate::engine::attachments::upload(&state,&json!({
         "sessionId":"image-chat","name":"diagram.png","mimeType":"image/png",
-        "data":base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\nfixture")
+        "data":base64::engine::general_purpose::STANDARD.encode(base64::engine::general_purpose::STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOUyFnAwMDAxMDAwMDAAAANUgEo8tDzwQAAAABJRU5ErkJggg==").unwrap())
     })).unwrap();
     let request=TurnRequest::from_value(&json!({
         "sessionId":"image-chat","providerId":"vision-provider","model":"vision-test",
