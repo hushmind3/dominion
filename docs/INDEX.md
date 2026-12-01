@@ -11,6 +11,9 @@
 - [네이티브 Rust·TypeScript SDK](../sdk/rust/README.md) · [TypeScript](../sdk/typescript/README.md)
 - [데스크톱 앱](DESKTOP.md)
 
+- [Pi 하네스 전면 교체 진행 및 남은 경로](PI-MIGRATION.md)
+- [개발 인계](HANDOFF.md)
+
 ## 에이전트 실행·검증
 
 - [경량화된 제품 경계와 기능 퇴역](SUB3-LEAN-COMPLEXITY-2026-11-16.md)
