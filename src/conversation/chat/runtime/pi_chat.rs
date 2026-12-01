@@ -8,6 +8,17 @@ pub(super) async fn run(
     session_id:&str,metrics:&std::sync::Mutex<Metrics>,execution_id:&str,
     task_id:&str,record_input:bool,source_message_id:Option<&str>,plain_mode:bool,
 )->Result<Option<Value>,String>{
+    // A new chat turn must not continue a Pi session with unobserved paid
+    // generation or host effects from an earlier crashed invocation.
+    if state.store.all("job").iter().any(|prior|
+        prior["sessionId"]==session_id&&prior["nativePi"].is_object()
+        &&(prior["nativeInFlight"]==true||prior["status"]=="needs_review")){
+        return Err("An earlier Pi session has uncertain model/tool work; inspect its receipts before continuing".into());
+    }
+    if state.store.session_execution_operations(session_id)?.iter().any(|op|
+        op["outcomeUnknown"]==true){
+        return Err("A previous chat effect has an uncertain outcome; reconciliation is required".into());
+    }
     let session=state.store.get("session",session_id).ok_or("Chat session missing")?;
     let (reply_to,acceptance)=input_contract::prepare_input_and_acceptance(
         state,request,&session,session_id,task_id,execution_id,
@@ -53,7 +64,7 @@ pub(super) async fn run(
         current.model_calls=value["modelCalls"].as_u64().unwrap_or(0) as u32;
         current.tool_calls=value["toolCalls"].as_u64().unwrap_or(0) as u32;
         current.iterations=current.model_calls;
-        current.tokens=value["piStats"]["tokens"]["total"].as_u64().unwrap_or(0);
+        current.tokens=value["piStats"]["turnTokens"]["total"].as_u64().unwrap_or(0);
     }
     if status!="completed"{
         return Err(value["reason"].as_str().unwrap_or("Pi agent needs review").to_owned());
