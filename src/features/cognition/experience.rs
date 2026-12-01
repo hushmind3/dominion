@@ -124,7 +124,7 @@ pub fn method_observation(
 
 /// Three-valued applicability. Unknown is not applied as if it were True.
 pub fn method_applicability(method: &Value, observation: &Value) -> &'static str {
-    use crate::engine::program::{predicate_verdict, PredicateVerdict};
+    use super::evidence_values::{predicate_verdict, PredicateVerdict};
     let predicates = method["applicabilityPredicates"]
         .as_array()
         .cloned()

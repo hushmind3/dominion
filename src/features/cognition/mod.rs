@@ -6,6 +6,7 @@ pub mod compact;
 pub mod decompose;
 pub mod episode;
 pub mod experience;
+pub(crate) mod evidence_values;
 pub mod procedure;
 pub mod reflect;
 pub mod improve;

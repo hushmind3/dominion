@@ -7,7 +7,7 @@
 //! model/provider applicability filter. Any model in the same room can recall
 //! the same knowledge.
 use crate::{
-    engine::{jobs, jobs::JobContext, llm, memory, program},
+    engine::{jobs, jobs::JobContext, llm, memory},
     state::AppState,
 };
 use serde_json::{json, Value};
@@ -876,7 +876,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         )
         .await
             .map_err(|error| format!("방 학습 모델 호출 실패: {error}"))?;
-    let extracted = program::parse_json_object(&raw).ok_or_else(|| {
+    let extracted = crate::features::cognition::evidence_values::parse_json_object(&raw).ok_or_else(|| {
         format!(
             "방 학습 응답에 JSON 객체가 없습니다: {}",
             raw.chars().take(240).collect::<String>()

@@ -7,9 +7,9 @@ const root=fileURLToPath(new URL('..',import.meta.url));
 const file=p=>path.join(root,p);
 const read=p=>readFileSync(file(p),'utf8');
 const groups={
- cognition:['adaptation_loop','distill','agent_growth','algorithms','compact','decompose','episode','experience','procedure','reflect','improve','learning','memory','plan_quality','principle','adaptation'],
+ cognition:['evidence_values','distill','agent_growth','algorithms','compact','decompose','episode','experience','procedure','reflect','improve','learning','memory','plan_quality','principle','adaptation'],
  collaboration:['debate','personas','rooms','room_knowledge','room_state'],
- providers:['native_model','native_codex_ws','native_cache','native_routing','native_stream','gateway','cli_model','llm','models','codex_oauth','router','reasoning'],
+ providers:['native_routing','native_stream','gateway','cli_model','llm','models','codex_oauth','router','reasoning'],
  platform:['attachments','backup_keys','dev','code_index','remote_backup','maintenance','policy','preflight_fixture','vault_rotation','wake'],
  forensics:['native_replay','native_adjudication']
 };
@@ -47,7 +47,7 @@ test('DB, migrations, vault and shared host state cannot reappear in core',()=>{
  assert.ok(existsSync(file('src/compat/engine.rs')));
  assert.match(read('src/compat/engine.rs'),/pub\(crate\) use crate::host::execution::\*/);
  const declared=[...host.matchAll(/^pub(?:\(crate\))? mod ([a-z_]+);$/gm)].map(x=>x[1]).sort();
- assert.deepEqual(declared,['goal_control','native_agent','native_evidence','pi_agent','effect','program',
+ assert.deepEqual(declared,['goal_control','native_agent','native_evidence','pi_agent','effect',
  'verification','recovery','jobs','job_control','lease','remote_worker','run_state','run_view'].sort());
  const remote=read('src/host/execution/remote_worker.rs');
  assert.match(remote,/pub async fn run_team_read/);

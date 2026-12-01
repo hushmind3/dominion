@@ -108,7 +108,7 @@ async fn authorized_tool(context:&JobContext,job:&Value,session:&str,workspace:&
     }
     let operation_id=format!("pi-op-{}-{}",context.job_id,action.id);
     let operation=json!({"id":operation_id,"runId":context.job_id,"sessionId":session,
-        "tool":action.tool,"args":action.arguments,"status":"running",
+        "tool":action.tool,"arguments":action.arguments,"args":action.arguments,"status":"running",
         "outcomeUnknown":true,"phase":"requested",
         "startedAt":chrono::Utc::now().to_rfc3339()});
     context.state.store.put_if_absent("execution_operation",&operation)
