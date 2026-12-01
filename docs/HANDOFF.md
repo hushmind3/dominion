@@ -90,3 +90,10 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 ## 2026-12-02 실모델 2-way 비교
 - scripts/compare-pi-harness.mjs 및 sub3-real-model-benchmark.yml 추가. old SHA 9ee848c770bd6092bb077604afe2347f7c6ac210 vs 실행 시점 branch3 SHA, 두 실제 Rust 바이너리의 embedded SHA/별도 작업 경로 확인. 같은 단일 Ollama qwen3:1.7b 모델 digest, 동일 허용 도구/한도/샘플링, 사례 순서 교대, 작업마다 모델 unload/warmup. 3가지 파일 작업의 정확한 산출물/원본 유지/실제 종료 상태 판정. 실제 공급자 SSE usage와 호출 수/latency 측정. usage 누락은 null로 유지; 실패 포함. no paid API, 기존 사용자 데이터 접근 없음. 오픈 모델 공식 https://ollama.com/library/qwen3:1.7b, 공식 릴리스 https://github.com/ollama/ollama/releases/tag/v0.40.18 (linux-amd64 SHA256 고정). 이 작은 모델은 최초 비교에 선택한 조건이며 사용자 로컬 9B/27B 성능 일반화 불가.
 - GitHub Actions push-trigger 실행으로 실제 CPU 비교를 시작한다. 아직 측정 결과는 없으며 테스트 fixture를 실모델 성능으로 계산하지 않는다. 로컬 컨테이너는 GitHub DNS/Cargo/지원 Node 런타임 부족. 프론트 미수정.
+
+## 2026-12-02 Pi native 도구 선택 경계 정리
+- Rust의 한국어/영어 키워드 및 물음표 기반 `pure_explanation` 도구 억제 분기를 삭제했다. 사용자 설정에서 도구가 허용되면 Pi가 실제 필요 여부를 판단한다. 일반 채팅의 명시적 도구 차단은 유지한다.
+- 승인을 통과한 호스트 도구 이름을 정렬해 Pi 등록 목록 및 모델 입력의 비결정적 순서 변화를 줄였다. 이름 중복은 등록 전에 오류 처리한다.
+- 14개 초과 도구 중 Pi deferred tool_search가 맡는 구조를 명시적 `allowedTools` 부분집합에도 적용했다. 허용 목록의 범위와 실행 승인 검사는 Rust 호스트가 계속 강제한다.
+- 단순 질문이 Rust 휴리스틱으로 도구를 잃지 않는 Room 실모델 경계 회귀 테스트 추가. 코드 커밋: `87eacaef`, `e5cd1306`, `18bf86cc`.
+- 검증: GitHub 소스 변경/커밋은 확인. 현재 컨테이너에 Cargo 및 전체 Pi npm 의존성이 없어 Rust 컴파일·Pi 통합 테스트·캐시 적중률 실측은 **실행하지 않았다**. 실모델 비교와 단발성 Node 브리지의 상주형 전환, 중복 Rust 작업/세션 projection 축소는 남은 작업이다.
