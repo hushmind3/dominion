@@ -150,7 +150,19 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             .ok_or("Could not create DOMINION Pi session")?
     };
     let mut catalog=Vec::new();
-    if input["toolsEnabled"]!=false&&input["toolsExecutionEnabled"]!=false{
+    // Preserve the cheap zero-schema path for purely explanatory questions.
+    // Requests for retrieval, freshness, files, local services or actions
+    // still receive their owner-approved tool catalog.
+    let lower=task.trim().to_lowercase();
+    let pure_explanation=input["piChat"]==true
+        &&input["allowedTools"].is_null()
+        &&!super::verification::looks_actionable(task)
+        &&(lower.ends_with('?')||lower.ends_with('？'))
+        &&!["검색","찾아","찾아봐","조사","확인","조회","최신","오늘","지금","날씨","뉴스",
+            "현재","웹","사이트","파일","읽","주가","가격","어디","예약","근처",
+            "search","look up","latest","current","weather","stock","read","find",
+            "fetch","browse","recent"].iter().any(|term|lower.contains(term));
+    if input["toolsEnabled"]!=false&&input["toolsExecutionEnabled"]!=false&&!pure_explanation{
         let requested:Option<HashSet<&str>>=input["allowedTools"].as_array()
             .map(|items|items.iter().filter_map(Value::as_str).collect());
         for tool in tools::definitions_for(&context.state){

@@ -798,8 +798,11 @@ fn health_reports_running_binary_identity_instead_of_moving_checkout_head(){
 fn sub3_standalone_explanation_uses_zero_tool_schemas_over_real_http_sse() {
     let _serial=serial();
     let (port, observed)=scripted_provider(|_| {
-        vec![json!({"choices":[{"index":0,"finish_reason":"stop",
-            "message":{"role":"assistant","content":"양자 얽힘은 두 계의 상관관계입니다."}}],
+        // Pi uses streamed OpenAI Chat Completions. An SSE event is a
+        // delta, not a non-streaming response's `message` object.
+        vec![json!({"id":"chatcmpl-explanation","object":"chat.completion.chunk",
+            "choices":[{"index":0,"delta":{"role":"assistant",
+                "content":"양자 얽힘은 두 계의 상관관계입니다."},"finish_reason":"stop"}],
             "usage":{"prompt_tokens":20,"completion_tokens":12,
                 "total_tokens":32}})]
     });
