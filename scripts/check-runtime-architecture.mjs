@@ -167,3 +167,6 @@ assert.doesNotMatch(text('src/host/execution/pi_agent.rs'),/dominion_tool_search
 
 has('pi-bridge/runner.mjs',['root.compact','harness.waitForTask','GenerationTask','beforeRequest']);
 assert.doesNotMatch(text('src/features/cognition/compact.rs'),/checkpoint_transcript|gateway::send|Summarize prior conversation/,'Use Pi native compaction');
+
+has('pi-bridge/local-tools.mjs',['createReadTool','createWriteTool','createEditTool','createBashTool','NodeExecutionEnv','upstream.execute']);
+has('src/host/execution/pi_agent.rs',['native_tool_begin','native_tool_end','Wrong Pi tool implementation boundary']);

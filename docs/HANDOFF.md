@@ -76,3 +76,8 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - 수동 압축의 자체 Rust 요약/토큰 추정/체크포인트 생성 코드 제거. 기존 /compact API가 공식 Pi Durable root.compact + waitForTask + summary submission을 호출하며, 원문/구형 session_compaction 레코드는 삭제하지 않는다. scoped memory/reference evidence는 GenerationTask.beforeRequest에서 해당 요청에만 주입하며 Pi 영속 사용자 발화에 매회 중복 저장하지 않는다. 장기 기억 검색 자체는 Pi에 없는 기능으로 별도 제품 경계이며 사용자 데이터 삭제하지 않음. 기존 대화에서 이미 저장된 중복 문맥은 역사적 데이터로 보존. 이번 소스 변경은 아직 통합 검증 미확정.
 
 - Pi native transcript이 비어 있을 때만 legacy history를 host에 요청하도록 변경. 재개 및 기존 대화의 반복 전체 읽기/전송 제거. 기존 저장 레코드는 변경하지 않음. 제품 CI에서 이미 삭제된 room_catalog_cache 및 Rust 압축 token_budget 테스트 필터를 제거하고 실제 native Durable history/compaction 통합 테스트로 교체. a33effe fast 통과(46728171563), product 실패 원인은 실행되지 않는 폐기 테스트 필터(46728171640). 최신 커밋 테스트 결과 별도 확인 필요.
+
+## 2026-12-02 Pi 원본 기본 도구 연결
+- workspace_read/write/replace, file_read/write, shell_exec의 기본 실행 경로를 공식 Pi Durable createReadTool/createWriteTool/createEditTool/createBashTool 및 NodeExecutionEnv로 변경. 기존 API 이름은 호환 별칭이며 실제 실행은 upstream.execute에 위임. Rust는 승인, canonical workspace 경계, 효과 영수증만 처리. 동일 native tool task는 interruption 후 무조건 재호출하지 않는다. shell child에 provider API key를 환경변수로 상속하지 않음.
+- 버전 검증 range edit, 목록 조회, terminal argv 실행 등 Pi 기본 도구와 다른 계약은 아직 Rust에 남아 있다. 기존 conditional/preflight write를 무조건 덮어쓰기로 약화하지 않도록 native mutation에서는 거절하며 별도 명시적 versioned range edit 사용이 필요하다. 기존 Rust local_tools 구현은 다른 제품 호출/테스트용으로 아직 물리 삭제하지 않았다. 실모델 비교, 전체 잔재 제거 및 최신 통합 검증 미완료. 프론트 미수정.
+- 원본 MIT v1.7.0 fb0fe823539f6d04850f6e34748c01f01f212e1f: packages/durable/src/tools/{read,write,edit,bash,path-utils}.ts, env/node.ts, harness/types.ts, define.ts. 실제 파일·편집·셸 결과를 확인하는 deterministic local HTTP integration test 추가. 이전 efde1b3 fast/SDK/live browser 성공. 이번 커밋 결과는 별도 확인.

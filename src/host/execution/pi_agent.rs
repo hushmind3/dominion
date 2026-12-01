@@ -56,11 +56,34 @@ pub(crate) fn tool_failure(name:&str,result:&Value)->Option<String>{
     }
     None
 }
+// These aliases preserve the product tool contract; the execution implementation
+// is the upstream Pi Durable coding tool, not the Rust local-tool dispatcher.
+fn pi_local_tool(name:&str)->bool{
+    matches!(name,"workspace_read"|"workspace_write"|"workspace_replace"|"file_read"|"file_write"|"shell_exec")
+}
 async fn authorized_tool(context:&JobContext,job:&Value,session:&str,workspace:&Path,
-    catalog:&[ToolSpec],action:&Action)->Result<Value,String>{
+    catalog:&[ToolSpec],action:&Action,native:bool)->Result<Value,String>{
     let spec=catalog.iter().find(|t|t.name==action.tool)
         .ok_or("Pi requested a tool outside the owner's frozen allowlist")?;
     dominion_agent_sdk::runtime::schema::validate_arguments(&spec.schema,&action.arguments)?;
+    if native!=pi_local_tool(&action.tool){return Err("Wrong Pi tool implementation boundary".into());}
+    let native_path=if native&&action.tool!="shell_exec"{
+        let raw=action.arguments["path"].as_str().ok_or("Missing Pi file path")?;
+        if action.tool.starts_with("workspace_"){
+            Some(tools::resolve_workspace(workspace,raw)?)
+        }else{
+            let path=PathBuf::from(raw);
+            if !path.is_absolute(){return Err("Absolute file path required".into());}
+            Some(path)
+        }
+    }else{None};
+    // The optional versioned/preflight mutation contract is not part of Pi's
+    // coding tools. Do not silently downgrade it into an unconditional write.
+    if native&&matches!(action.tool.as_str(),"workspace_write"|"workspace_replace"|"file_write")
+        &&(action.arguments["expectedSha256"].is_string()||
+            context.state.store.get("execution",&context.job_id).is_some_and(|e|e["preflightPolicy"].is_object())){
+        return Err("Conditional writes require the explicit versioned range-edit tool".into());
+    }
     context.ensure_running()?;
     let current=context.state.store.get("job",&context.job_id)
         .ok_or("Running Pi job disappeared")?;
@@ -71,6 +94,7 @@ async fn authorized_tool(context:&JobContext,job:&Value,session:&str,workspace:&
     // Durable tool task IDs are stable after reopening. Replaying the host
     // request may retrieve a known result, but never repeat an unknown effect.
     if let Some(old)=context.state.store.get("execution_operation",&operation_id){
+        if native{return Err("Interrupted native Pi tool cannot be automatically repeated".into());}
         if old["piTaskId"]!=action.id||old["tool"]!=action.tool||old["arguments"]!=action.arguments
             ||old["outcomeUnknown"]!=false{
             return Err("Pi effect identity or outcome is uncertain; no replay".into());
@@ -102,6 +126,11 @@ async fn authorized_tool(context:&JobContext,job:&Value,session:&str,workspace:&
             ||!external::job_authorized(&context.state,&latest){
             return Err("Owner changed task or revoked authorization".into());
         }
+        if native{
+            return Ok(json!({"nativePermit":true,"path":native_path,"cwd":if action.tool=="shell_exec"{
+                action.arguments["cwd"].as_str().map(PathBuf::from).unwrap_or_else(||workspace.to_path_buf())
+            }else{workspace.to_path_buf()}}));
+        }
         let value=if external::is_external(&action.tool){
             let contract=external::verify_external_contract(&context.state,&latest,spec)?;
             external::call_pinned_external(&context.state,spec,&action.arguments,&contract).await?
@@ -114,6 +143,7 @@ async fn authorized_tool(context:&JobContext,job:&Value,session:&str,workspace:&
         if let Some(error)=tool_failure(&action.tool,&value){return Err(error)}
         Ok(value)
     }.await;
+    if native&&result.is_ok(){return result;}
     let patch=match &result{
         Ok(value)=>json!({"status":"completed","outcomeUnknown":false,"result":value,
             "finishedAt":chrono::Utc::now().to_rfc3339()}),
@@ -432,7 +462,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "systemPrompt":system_prompt,"prompt":pi_prompt,"tools":catalog,
         "dynamicContext":dynamic_context,"compactOnly":input["piCompact"]==true,
         "roomContext":input["roomId"].is_string(),
-        "deferredTools":deferred_tools,
+        "deferredTools":deferred_tools,"nativeLocalTools":true,
         "images":images,
         "continueRecent":input["piChat"]==true,
         "plainMode":input["piPlain"]==true,
@@ -446,6 +476,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     stdin.write_all(start.to_string().as_bytes()).await.map_err(|e|e.to_string())?;
     stdin.write_all(b"\n").await.map_err(|e|e.to_string())?;
     stdin.flush().await.map_err(|e|e.to_string())?;
+    let mut pending_local=std::collections::HashMap::<String,Action>::new();
     let mut history_imported=false;
     let mut settled=false;
     let mut model_stats=Value::Null;
@@ -595,6 +626,54 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                     if let Some(tx)=sink{let _=tx.send(json!({"type":"reasoning","text":chunk}));}
                 }
             },
+            Some("native_tool_begin")=>{
+                let id=event["id"].as_str().ok_or("Pi tool id missing")?;
+                let name=event["name"].as_str().ok_or("Pi tool name missing")?;
+                if pending_local.contains_key(id)||snapshot.receipts.len()+pending_local.len()>=request.limits.max_tool_calls{
+                    return Err("Pi local tool admission limit exceeded".into());
+                }
+                let action=Action{id:id.to_owned(),tool:name.to_owned(),
+                    arguments:event["arguments"].clone(),depends_on:vec![]};
+                if let Some(tx)=sink{let _=tx.send(json!({"type":"tool_start","name":name,"id":id,"arguments":action.arguments}));}
+                let outcome=authorized_tool(context,job,&session,&workspace,&catalog,&action,true).await;
+                let reply=match outcome{
+                    Ok(value)=>{pending_local.insert(id.to_owned(),action);
+                        json!({"type":"native_tool_permit","id":id,"ok":true,"result":value})},
+                    Err(error)=>{
+                        if let Some(tx)=sink{let _=tx.send(json!({"type":"tool_error","name":name,"id":id,"error":error}));}
+                        json!({"type":"native_tool_permit","id":id,"ok":false,"error":error})
+                    }
+                };
+                stdin.write_all(reply.to_string().as_bytes()).await.map_err(|e|e.to_string())?;
+                stdin.write_all(b"\n").await.map_err(|e|e.to_string())?;
+                stdin.flush().await.map_err(|e|e.to_string())?;
+            }
+            Some("native_tool_end")=>{
+                let id=event["id"].as_str().ok_or("Pi local result missing identity")?;
+                let action=pending_local.remove(id).ok_or("Pi local result has no admission")?;
+                let value=event["result"].clone();
+                let error=if event["ok"]==true{tool_failure(&action.tool,&value)}
+                    else{Some(event["error"].as_str().unwrap_or("Pi tool failed").chars().take(1200).collect())};
+                let success=error.is_none();
+                // A thrown mutation or interrupted shell has an uncertain effect.
+                let uncertain=event["outcomeUnknown"]==true;
+                let operation_id=format!("pi-op-{}-{}",context.job_id,id);
+                context.state.store.patch_if("execution_operation",&operation_id,"status",&json!("running"),
+                    &json!({"status":if uncertain{"needs_review"}else if success{"completed"}else{"failed"},
+                        "outcomeUnknown":uncertain,"result":value,"error":error,
+                        "implementation":"pi-durable-1.7.0/coding-tools","finishedAt":chrono::Utc::now().to_rfc3339()}))
+                    .ok_or("Pi local result could not be settled")?;
+                snapshot.receipts.push(Receipt{id:id.to_owned(),tool:action.tool.clone(),
+                    arguments:action.arguments.clone(),success:success&&!uncertain,result:value.clone(),step:snapshot.step+1});
+                snapshot.step+=1;
+                if let Some(tx)=sink{let _=tx.send(if success{
+                    json!({"type":"tool_end","name":action.tool,"id":id,"arguments":action.arguments,"result":value})
+                }else{json!({"type":"tool_error","name":action.tool,"id":id,"error":error})});}
+                let reply=json!({"type":"native_tool_settled","id":id,"ok":true});
+                stdin.write_all(reply.to_string().as_bytes()).await.map_err(|e|e.to_string())?;
+                stdin.write_all(b"\n").await.map_err(|e|e.to_string())?;
+                stdin.flush().await.map_err(|e|e.to_string())?;
+            }
             Some("tool_call")=>{
                 let id=event["id"].as_str().ok_or("Pi tool id missing")?;
                 let name=event["name"].as_str().ok_or("Pi tool name missing")?;
@@ -607,7 +686,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 // Pi has already committed the tool task before asking the host.
                 // Do not maintain another in-flight plan/checkpoint in Rust.
                 if let Some(tx)=sink{let _=tx.send(json!({"type":"tool_start","name":action.tool,"id":id,"arguments":action.arguments}));}
-                let outcome=authorized_tool(context,job,&session,&workspace,&catalog,&action).await;
+                let outcome=authorized_tool(context,job,&session,&workspace,&catalog,&action,false).await;
                 if let Some(tx)=sink{let _=tx.send(match &outcome{
                     Ok(value)=>json!({"type":"tool_end","name":action.tool,"id":id,"arguments":action.arguments,"result":value}),
                     Err(error)=>json!({"type":"tool_error","name":action.tool,"id":id,"arguments":action.arguments,"error":error}),
@@ -689,6 +768,9 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     if !settled{snapshot.stop(Status::NeedsReview,
         pi_error.unwrap_or_else(||format!("Pi process exited without a settled result: {error_text}")));}
     else if let Some(error)=pi_error{snapshot.stop(Status::NeedsReview,error);}
+    else if !pending_local.is_empty()||context.state.store.run_has_uncertain_operation(&context.job_id)?{
+        snapshot.stop(Status::NeedsReview,"Pi tool outcome requires reconciliation");
+    }
     else if input["piCompact"]==true{snapshot.status=Status::Completed;}
     else if snapshot.answer.is_none(){snapshot.stop(Status::NeedsReview,"Pi produced no final answer");}
     else{

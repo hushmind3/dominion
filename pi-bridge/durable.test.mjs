@@ -1,7 +1,7 @@
 // Real Pi Durable against a deterministic local HTTP provider; no paid API.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile, stat } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile, stat, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -25,6 +25,11 @@ async function execute(config,hostTool,{interrupt=false,history=[]}={}){
       const event=JSON.parse(line);events.push(event);
       if(event.type==="model_admission")send({type:"model_admission_result",id:event.id,ok:true});
       if(event.type==="history_import")send({type:"history_result",id:event.id,ok:true,messages:history});
+      if(event.type==="native_tool_begin"){
+        send({type:"native_tool_permit",id:event.id,ok:true,result:{nativePermit:true,
+          path:join(config.cwd,event.arguments.path??"a.txt"),cwd:config.cwd}});
+      }
+      if(event.type==="native_tool_end")send({type:"native_tool_settled",id:event.id,ok:true});
       if(event.type==="tool_call"){
         const result=await hostTool(event);
         if(interrupt){child.kill("SIGKILL");continue;}
@@ -111,4 +116,53 @@ test("real durable bridge commits model and tool tasks, reopens SQLite and dedup
   }finally{
     await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});
   }
+});
+
+test("upstream Pi read/write/edit/bash execute real effects with owner admission",{timeout:60000},async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"pi-native-tools-"));
+  const agentDir=join(dir,"config"),sessionDir=join(dir,"sessions");
+  await mkdir(agentDir);await mkdir(sessionDir);
+  const calls=[
+    ["workspace_write",{path:"a.txt",content:"before"}],
+    ["workspace_replace",{path:"a.txt",oldText:"before",newText:"after"}],
+    ["workspace_read",{path:"a.txt"}],
+    ["shell_exec",{command:"printf native-shell"}]
+  ];
+  let n=0;const observed=[];
+  const server=createServer(async(req,res)=>{
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    observed.push(JSON.parse(Buffer.concat(chunks).toString()));
+    const call=calls[n++];
+    const delta=call?{tool_calls:[{index:0,id:"native-"+n,type:"function",
+      function:{name:call[0],arguments:JSON.stringify(call[1])}}]}:{content:"NATIVE_DONE"};
+    res.writeHead(200,{"content-type":"text/event-stream"});
+    res.end([ {id:"native-"+n,object:"chat.completion.chunk",created:1,model:"fixture",
+      choices:[{index:0,delta:{role:"assistant",...delta},finish_reason:null}]},
+      {id:"native-"+n,object:"chat.completion.chunk",created:1,model:"fixture",
+      choices:[{index:0,delta:{},finish_reason:call?"tool_calls":"stop"}],
+      usage:{prompt_tokens:10,completion_tokens:5,total_tokens:15}}].map(e=>"data: "+JSON.stringify(e)+"\n\n").join("")+"data: [DONE]\n\n");
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  try{
+    const modelsPath=join(agentDir,"models.json");
+    await writeFile(modelsPath,JSON.stringify({providers:{"dominion-route":{api:"openai-completions",
+      baseUrl:"http://127.0.0.1:"+server.address().port+"/v1",apiKey:"$DOMINION_PI_API_KEY",
+      models:[{id:"fixture",reasoning:false,input:["text"],contextWindow:131072,maxTokens:8192}]}}}));
+    const tools=calls.map(([name,args])=>({name,description:name,schema:{type:"object",
+      properties:Object.fromEntries(Object.keys(args).map(k=>[k,{type:"string"}])),
+      required:Object.keys(args),additionalProperties:false}}));
+    const result=await execute({cwd:dir,agentDir,sessionDir,modelsPath,model:"fixture",systemPrompt:"Native coding tools",
+      prompt:"Create, edit, read the file and run the shell",tools,nativeLocalTools:true,
+      requestId:"native",plainMode:false,thinkingRequested:false,limits:{...limits,maxSteps:8,maxModelCalls:8,maxToolCalls:8}},
+      async()=>{throw Error("Native tools must not execute through legacy proxy")});
+    assert.equal(result.done.answer,"NATIVE_DONE");
+    assert.equal(await readFile(join(dir,"a.txt"),"utf8"),"after");
+    const receipts=result.events.filter(e=>e.type==="native_tool_end");
+    assert.equal(receipts.length,4);
+    assert.ok(receipts.every(e=>e.ok&&!e.outcomeUnknown),JSON.stringify(receipts));
+    assert.equal(receipts[2].result.content,"after");
+    assert.equal(receipts[3].result.exitCode,0);
+    assert.ok(receipts[3].result.stdout.includes("native-shell"));
+    assert.equal(n,5);
+  }finally{await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}
 });

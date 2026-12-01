@@ -11,6 +11,7 @@ import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import { join } from "node:path";
 import { createRunBudget, resolveThinkingLevel } from "./policy.mjs";
+import { createLocalTool, isLocalTool } from "./local-tools.mjs";
 const MAX_LINE_BYTES = 40 * 1024 * 1024; // Owner-bound images: 24 MiB total source
 const pending = new Map();
 let buffer = Buffer.alloc(0), initial = null, hostDisconnected = false;
@@ -18,7 +19,7 @@ const send = (value) => process.stdout.write(JSON.stringify(value) + "\n");
 function receive(line) {
   const record = JSON.parse(line);
   if (initial) { const resolve = initial; initial = null; resolve(record); return; }
-  if (["tool_result", "model_admission_result", "history_result"].includes(record.type) && typeof record.id === "string") {
+  if (["tool_result", "model_admission_result", "history_result", "native_tool_permit", "native_tool_settled"].includes(record.type) && typeof record.id === "string") {
     const key = record.type + ":" + record.id;
     const resolve = pending.get(key);
     if (resolve) { pending.delete(key); resolve(record); }
@@ -139,7 +140,9 @@ try {
       allowed.some(n => !n || ["tool_search","codemode"].includes(n)) ||
       [...deferred].some(n => !allowed.includes(n))) throw Error("Invalid frozen tool catalog");
   if (config.plainMode && allowed.length) throw Error("Plain chat cannot expose tools");
-  const tools = config.tools.map(spec => defineTool({
+  const tools = config.tools.map(spec => config.nativeLocalTools&&isLocalTool(spec.name)
+    ? createLocalTool(spec,deferred.has(spec.name),requestHost,config)
+    : defineTool({
     name: spec.name, description: spec.description, parameters: spec.schema,
     ...(deferred.has(spec.name) ? { deferred: true } : {}),
     // The stable task ID is an idempotency key at the external host. It
