@@ -52,7 +52,7 @@ assert.ok(!existsSync(path.join(root,'crates/dominion-agent-algorithms')),'old R
 assert.ok(!existsSync(path.join(root,'crates/dominion-agent-sdk/src/native.rs')),'old native embedding loop must stay deleted');
 has('src/host/execution/native_agent.rs',['super::pi_agent::{run,run_with_sink}']);
 has('src/host/execution/pi_agent.rs',['pub async fn run_with_sink','authorized_tool(','create_dir_all(&session_dir)','nativePiStats']);
-has('pi-bridge/runner.mjs',['createAgentSession','SessionManager.continueRecent','makeTool(spec)']);
+has('pi-bridge/runner.mjs',['createAgentSession','SessionManager.continueRecent','makeTool(spec,','DefaultResourceLoader','createToolSearchExtension','createCodemodeExtension']);
 has('src/conversation/chat/runtime.rs',['pi_chat::run(','mod pi_chat;']);
 has('src/conversation/chat/runtime/pi_chat.rs',['native_agent::run_with_sink']);
 has('src/conversation/chat/protocol.rs',
@@ -164,3 +164,5 @@ assert.ok(!existsSync(path.join(root,'src/api/plugins/personal_voice.rs')),'Inde
 assert.ok(!existsSync(path.join(root,'src/integrations/mcp.rs')),'MCP transport must not live in the product integration tree');
 has('Cargo.toml',['default = ["legacy-mcp"]','legacy-mcp = []']);
 has('src/integrations/mod.rs',['#[cfg(feature = "legacy-mcp")]','../../extensions/mcp-connector/src/mcp.rs']);
+
+assert.doesNotMatch(text('src/host/execution/pi_agent.rs'),/dominion_tool_search|dominion_tool_call|fn search_catalog/,'Use Pi native discovery only');

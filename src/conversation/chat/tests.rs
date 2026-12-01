@@ -483,14 +483,13 @@ async fn chat_progressively_discovers_and_executes_hidden_read_tool() {
         let (delta,reason)=match step {
             1 => (json!({"tool_calls":[{
                 "index":0,"id":"search-1","type":"function",
-                "function":{"name":"dominion_tool_search",
-                "arguments":json!({"query":"workspace read range","limit":8}).to_string()}
+                "function":{"name":"tool_search",
+                "arguments":json!({"query":"workspace_read_range","limit":8}).to_string()}
             }]}),"tool_calls"),
             2 => (json!({"tool_calls":[{
                 "index":0,"id":"read-1","type":"function",
-                "function":{"name":"dominion_tool_call",
-                "arguments":json!({"name":"workspace_read_range",
-                    "arguments":{"path":"a.txt","startLine":1}}).to_string()}
+                "function":{"name":"workspace_read_range",
+                "arguments":json!({"path":"a.txt","startLine":1}).to_string()}
             }]}),"tool_calls"),
             _ => (json!({"content":"The first line was read using the discovered range tool."}),"stop"),
         };
@@ -515,10 +514,6 @@ async fn chat_progressively_discovers_and_executes_hidden_read_tool() {
     state.store.put("session",&json!({
         "id":"discovery-session","providerId":"discovery-provider"
     })).unwrap();
-    crate::engine::algorithms::seed(&state);
-    let core=state.store.all("algorithm").into_iter().find(|a|
-        a["kind"]=="tool.discovery"&&a["implementation"]=="core").unwrap();
-    crate::engine::algorithms::activate(&state,core["id"].as_str().unwrap()).unwrap();
     let request=TurnRequest::from_value(&json!({
         "sessionId":"discovery-session",
         "input":"Inspect the first line in a.txt with a range-read tool",
@@ -533,23 +528,25 @@ async fn chat_progressively_discovers_and_executes_hidden_read_tool() {
     let first_tool_names=captured[0]["tools"].as_array().unwrap().iter()
         .filter_map(|t|t["function"]["name"].as_str())
         .collect::<Vec<_>>();
-    assert!(first_tool_names.contains(&"dominion_tool_search"));
-    assert!(first_tool_names.contains(&"dominion_tool_call"));
+    assert!(first_tool_names.contains(&"tool_search"));
+    assert!(first_tool_names.contains(&"codemode"));
     assert!(!first_tool_names.contains(&"workspace_read_range"));
     let search_output=captured[1]["messages"].as_array().unwrap().iter()
         .filter(|m|m["role"]=="tool")
         .filter_map(|m|m["content"].as_str())
         .any(|text|text.contains("workspace_read_range"));
-    assert!(search_output,"search must disclose the actual callable schema");
+    assert!(search_output,"Pi's search must identify the actual callable tool");
+    assert!(captured[1]["tools"].as_array().unwrap().iter().any(|t|
+        t["function"]["name"]=="workspace_read_range"),"Pi must activate the discovered schema");
     let real_observation=captured[2]["messages"].as_array().unwrap().iter()
         .filter(|m|m["role"]=="tool")
         .filter_map(|m|m["content"].as_str())
         .any(|text|text.contains("alpha from range"));
     assert!(real_observation,"the discovered tool must execute and yield real file evidence");
     let ops=state.store.all("execution_operation");
-    assert!(ops.iter().any(|op|op["tool"]=="dominion_tool_search"&&op["status"]=="completed"));
     assert!(ops.iter().any(|op|op["tool"]=="workspace_read_range"&&op["status"]=="completed"));
-    assert!(!ops.iter().any(|op|op["tool"]=="dominion_tool_call"));
+    assert!(!ops.iter().any(|op|op["tool"]=="tool_search"||op["tool"]=="codemode"),
+        "Pi-local orchestration cannot masquerade as external evidence");
     drop(captured);
     server.abort();
     let _=std::fs::remove_dir_all(&state.config.data_dir);

@@ -32,3 +32,5 @@ Pi 1.7.0 고정 소스(`fb0fe823539f6d04850f6e34748c01f01f212e1f`, MIT)의 Model
 
 ## Further physical cleanup
 Removed old Chat provider streams, continuity and Codex WebSocket, native model and cache implementation, program executor and adaptation loop. The old Git revision `9ee848c770bd6092bb077604afe2347f7c6ac210` is the pre-Pi comparison baseline. The active provider facade resolves routes only; Pi owns conversational generation. Host-side product permissions and evidence remain in Rust.
+
+The SDK now uses upstream DefaultResourceLoader, tool_search and codemode for broad authorized tool catalogs. Raw project extensions and independent MCP connections cannot bypass host authority. The previous custom discovery/invocation proxy was deleted. Agent system prompt and tool exposure use upstream Pi directly.

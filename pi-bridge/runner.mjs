@@ -1,5 +1,5 @@
 // Pi is the ONLY model/agent loop. Tool authority remains in the DOMINION Rust host.
-import { createAgentSession, createExtensionRuntime, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { createAgentSession, DefaultResourceLoader, createToolSearchExtension, createCodemodeExtension, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { createRunBudget, resolveThinkingLevel } from "./policy.mjs";
@@ -48,12 +48,14 @@ async function requestHost(request, replyType, signal) {
   try { send(request); return await reply; }
   finally { signal?.removeEventListener("abort", abort); pending.delete(key); }
 }
-function makeTool(spec) {
+function makeTool(spec, deferred = false) {
   return {
     name: spec.name,
     label: spec.name,
     description: spec.description,
     parameters: Type.Unsafe(spec.schema),
+    exposure: deferred ? "deferred" : "direct",
+    defaultActive: !deferred,
     executionMode: "sequential",
     async execute(id, args, signal) {
       const value = await requestHost({ type: "tool_call", id, name: spec.name, arguments: args },
@@ -71,18 +73,35 @@ try {
   const runtime = await ModelRuntime.create({ authPath: config.agentDir + "/auth.json", modelsPath: config.modelsPath });
   const model = runtime.getModel("dominion-route", config.model);
   if (!model) throw Error("Pi route model unavailable: " + config.model);
-  const resourceLoader = {
-    getExtensions: () => ({ extensions: [], errors: [], runtime: createExtensionRuntime() }),
-    getSkills: () => ({ skills: [], diagnostics: [] }),
-    getPrompts: () => ({ prompts: [], diagnostics: [] }),
-    getThemes: () => ({ themes: [], diagnostics: [] }),
-    getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => config.systemPrompt || "You are DOMINION. Complete the owner's task.",
-    getSystemPromptSource: () => undefined,
-    getAppendSystemPrompt: () => [],
-    getAppendSystemPromptSources: () => [],
-    extendResources: () => {}, reload: async () => {},
-  };
+  // Upstream resource lifecycle, without unapproved project auto-execution.
+  const deferred = new Set(config.deferredTools ?? []);
+  const allowed = config.tools.map((tool) => tool.name);
+  if (new Set(allowed).size !== allowed.length ||
+      allowed.some((name) => !name || name.includes("*") || /^[+-]/.test(name) ||
+        ["tool_search", "codemode"].includes(name)) ||
+      [...deferred].some((name) => !allowed.includes(name))) throw Error("Invalid frozen Pi tool catalog");
+  const discovery = !config.plainMode && deferred.size > 0;
+  const localTools = discovery ? ["tool_search", "codemode"] : [];
+  const settingsManager = SettingsManager.inMemory({
+    defaultProjectTrust: "never",
+    cacheWarming: "off",
+    compaction: { enabled: !config.plainMode },
+    retry: { enabled: false, maxRetries: 0, provider: { maxRetries: 0 } },
+  });
+  settingsManager.setProjectTrusted(false);
+  const resourceLoader = new DefaultResourceLoader({
+    cwd: config.cwd, agentDir: config.agentDir, settingsManager,
+    noExtensions: true, noSkills: true, noContextFiles: true,
+    noPromptTemplates: true, noThemes: true,
+    extensionFactories: discovery ? [
+      createToolSearchExtension(),
+      createCodemodeExtension({ mode: "on", models: false }),
+    ] : [],
+    systemPromptOverride: () => config.plainMode ? config.systemPrompt : undefined,
+    appendSystemPromptOverride: () => config.plainMode ? [] : [config.systemPrompt || "Follow the owner's task."],
+  });
+  await resourceLoader.reload();
+  if (resourceLoader.getExtensions().errors.length) throw Error("Pi resource initialization failed");
   const manager = config.continueRecent
     ? SessionManager.continueRecent(config.cwd, config.sessionDir)
     : SessionManager.create(config.cwd, config.sessionDir);
@@ -101,13 +120,21 @@ try {
     }
   }
   ({ session } = await createAgentSession({
-    cwd: config.cwd, agentDir: config.agentDir, modelRuntime: runtime, model, thinkingLevel: "off",
+    cwd: config.cwd, agentDir: config.agentDir, modelRuntime: runtime, model,
+    ...(config.plainMode ? { thinkingLevel: "off" } : {}),
     sessionManager: manager,
     // A failed or unacknowledged paid POST is not safe to replay. Rust keeps
     // the ambiguous execution under needs_review instead of Pi retrying it.
-    settingsManager: SettingsManager.inMemory({ compaction: { enabled: !config.plainMode }, retry: { enabled: false, maxRetries: 0 } }),
-    resourceLoader, tools: config.tools.map((tool) => tool.name), customTools: config.tools.map(makeTool),
+    settingsManager, resourceLoader, tools: [...allowed, ...localTools],
+    customTools: config.tools.map((spec) => makeTool(spec, deferred.has(spec.name))),
   }));
+  session.setActiveToolsByName([...allowed.filter((name) => !deferred.has(name)), ...localTools]);
+  const frozen = new Set([...allowed, ...localTools]);
+  const assertFrozenRegistry = () => {
+    if (session.getAllTools().some((tool) => !frozen.has(tool.name))) throw Error("Unapproved Pi tool registered");
+    if (localTools.some((name) => !session.getActiveToolNames().includes(name))) throw Error("Pi built-in orchestration tool unavailable");
+  };
+  assertFrozenRegistry();
   const level = resolveThinkingLevel(config.thinkingEffort, config.thinkingRequested, session.getAvailableThinkingLevels());
   if (level !== null) session.setThinkingLevel(level);
   // Keep Pi's own finalization hook; plain chat stops only after it runs.
@@ -147,7 +174,7 @@ try {
         admitted = true;
         if (options?.signal?.aborted) throw Error("Cancelled before dispatch");
         budget.begin();
-        const source = originalStream(selected, context, options);
+        const source = originalStream(selected, context, { ...options, maxRetries: 0 });
         for await (const event of source) {
           if (event.type === "done" || event.type === "error") {
             const result = event.type === "done" ? event.message : event.error;
@@ -185,6 +212,8 @@ try {
       send({ type: "event", name: event.type, tool: event.toolName });
     }
   });
+  await session.bindExtensions({});
+  assertFrozenRegistry();
   send({ type: "ready", thinkingLevel: session.thinkingLevel });
   await session.prompt(config.prompt, config.images?.length ? { images: config.images } : undefined);
   const assistant = session.messages.filter((m) => m.role === "assistant").at(-1);
