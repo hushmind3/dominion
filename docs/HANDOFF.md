@@ -21,3 +21,9 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - Historical README/SDK/ENGINE/HARNESS references updated to declare Pi's active ownership and removed Rust loop API.
 
 - Disabled Pi automatic paid model retries; unknown provider outcomes must be manually reconciled rather than silently retried.
+
+## 2026-12-02 Pi child settlement fix
+
+- Bounded the Pi child wait and the stderr diagnostics reader in `src/host/execution/pi_agent.rs`. If the bridge refuses to exit after the JSONL stream settles, Rust sends a kill request and reaps with a second bounded wait; a stuck stderr reader is aborted instead of blocking the job indefinitely.
+- Commits: `c4aa8d59`, `481262a6`.
+- Source-level change committed; Rust compilation, cancellation integration and platform release packaging remain unverified this session.
