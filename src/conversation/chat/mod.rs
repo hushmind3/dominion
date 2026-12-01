@@ -6,7 +6,6 @@ mod context;
 mod continuity;
 pub(crate) mod hybrid_retrieval;
 pub(crate) mod harness_prompts;
-mod kernel_bridge;
 mod plain_context;
 mod room_context;
 

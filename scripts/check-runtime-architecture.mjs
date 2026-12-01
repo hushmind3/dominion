@@ -153,7 +153,7 @@ for(const p of ['crates/dominion-agent-runtime/src/contracts.rs',
 }
 console.log('Pi active Chat/Room/SDK loop and Rust host authority contracts present (no runtime benchmark)');
 
-for(const p of ['src/host/execution/native_agent.rs','src/host/execution/effect.rs','src/conversation/chat/runtime/dispatch.rs','src/conversation/chat/runtime/capability.rs','src/conversation/chat/runtime/pi_chat.rs']){
+for(const p of ['src/host/execution/native_agent.rs','src/host/execution/effect.rs','src/conversation/chat/runtime/pi_chat.rs']){
  const production=text(p).split('#[cfg(test)]')[0];
  for(const forbidden of ['mcp::','integrations::mcp','starts_with("mcp__")','personal_voice','recipe::voice_tag'])assert.ok(!production.includes(forbidden),p+' leaked connector identity '+forbidden);
 }

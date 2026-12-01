@@ -7,7 +7,6 @@ use super::{
 use super::{
     parse_text_tool_calls, Metrics, ToolCall, TurnRequest, MAX_ELAPSED, MAX_ROUNDS, MAX_TOKENS, MAX_TOOL_CALLS,
 };
-use super::kernel_bridge::{ChatKernelDispatcher,ChatKernelJournal,KernelCheckpoint};
 use super::evidence::{evidence_for_source, prepare_owner_action};
 use crate::engine::adaptation::types::TaskOutcome;
 use crate::engine::verification;
@@ -409,24 +408,12 @@ async fn wait_cancelled(state: &AppState, session_id: &str, generation: u64) {
 // separating streaming, program execution, approvals, and finalization.
 mod input_contract;
 mod pi_chat;
-mod program;
-mod selection;
-mod capability;
-mod dispatch;
-mod planning;
 mod finalization;
 
-use program::*;
-use selection::*;
-use dispatch::*;
-use planning::*;
 use finalization::*;
 
 // The chat host bridge and external tests keep their original API paths.
-pub(super) use dispatch::dispatch_tool_call;
-pub(super) use planning::tool_succeeded;
 pub(super) use finalization::{finish_attempt,finalize_execution};
-pub(super) use selection::adjacent_read_batch_end;
 
 #[cfg(test)]
 mod resume_safety_tests;
@@ -435,4 +422,3 @@ mod cancellation_watch_tests;
 #[cfg(test)]
 mod outcome_tests;
 #[cfg(test)]
-mod harness_tool_selection_tests;
