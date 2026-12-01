@@ -107,7 +107,7 @@ try {
   const tokenCeiling = config.limits.maxEstimatedTokens || 250000;
   session.subscribe((event) => {
     if (event.type === "message_start" && event.message?.role === "assistant") {
-      if (++modelCalls > config.limits.maxModelCalls || chargedTokens >= tokenCeiling
+      if (++modelCalls > Math.min(config.limits.maxModelCalls, config.limits.maxSteps ?? Infinity) || chargedTokens >= tokenCeiling
         || Date.now() - startedAt >= config.limits.maxElapsedMs) {
         limitsExceeded = true;
         void session.abort();

@@ -421,6 +421,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "plainMode":input["piPlain"]==true,
         "initialHistory":initial_history,
         "limits":{"maxModelCalls":request.limits.max_model_calls,
+            "maxSteps":request.limits.max_steps,
             "maxToolCalls":request.limits.max_tool_calls,
             "maxEstimatedTokens":request.limits.max_estimated_tokens,
             "maxElapsedMs":900000}});
