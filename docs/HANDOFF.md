@@ -67,3 +67,8 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - 공식 Durable 패키지+SQLite+로컬 HTTP 모델 fixture를 실행하는 직접 검증 추가: 도구 실행, 저장소 재열기, 대화 복원, 동일 requestId 중복 방지 및 토큰 합계. 실행 결과 미확정. 기존 브라우저 실패 원인은 UI 기본 thinking=true와 비추론 모델의 충돌(46720232801 로그)로 확인했으며, 명시적 effort는 엄격히 검증하면서 기본 옵션만 모델 지원 능력에 맞춘다.
 
 - 327be448의 실제 제품 Rust chat 검사 17/19 통과. 실패 2종 중 초기 transcript import의 pending Tx 문제는 dcdc0fef에서 await로 해결. 빠른 응답에서 Pi의 throttled partial watch가 최종 텍스트를 놓치는 문제는 committed assistant entry 이벤트를 함께 표시하도록 수정. UI의 구형 createAgentSession/SessionManager 구조 검증을 Durable 실제 호출 계약으로 이관. 최신 통합 결과 미확정.
+
+## 2026-12-02 Pi Durable 재개 및 호스트 체크포인트 축소
+- 신규 독립 prompt job은 동일 SQLite 및 requestId로 재개. 시작 입력/도구 권한/작업 디렉터리/모델 경로 지문이 일치하고 미확정 외부 효과/유료 호출이 없을 때만 복구 worker에 재등록. Pi native resume 및 submission.wait가 작업을 이어간다. interrupted generation retry는 계속 비활성. 동일 Pi tool task ID는 호스트 idempotency key로 사용하며 완료된 외부 결과를 돌려주고 미확정 결과는 재호출하지 않는다.
+- Rust per-tool in-flight 및 실행 스냅샷 checkpoint 제거. 최종 nativeState는 API 표시/검증용 projection. 외부 권한 및 실제 효과 receipt, 비용 승인 카운터는 중복 에이전트가 아닌 호스트 경계로 유지한다. 재개 시 이전 호출/토큰/외부 도구 수를 유지한다. chat/room 자동 복구는 이 변경 범위에서 제외. 변경된 입력/권한 또는 알 수 없는 결과는 검토 대상으로 종료.
+- 검증: 이전 99a9bcf fast 전체 성공(46724834286), dcdc0fef 실브라우저 성공(46724576256). 이번 수정의 CI와 장애 주입 검증은 미확정. 프론트엔드 변경 없음.

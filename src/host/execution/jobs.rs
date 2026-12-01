@@ -333,11 +333,25 @@ pub fn recover(state: &AppState) {
         let unknown=unresolved_sessions.as_ref().is_none_or(|sessions|
             job_session.is_some_and(|session|sessions.contains(session)));
         let cancelled=job["cancelRequested"]==true;
-        let uncertain=flagged||unknown;
+        // Pi, not the old Rust snapshot, resumes a clean durable prompt.
+        // Never auto-recover a chat/room turn, unknown paid call or effect,
+        // nor an older job without the pinned Durable request contract.
+        let pi_resume=job["kind"]=="prompt"&&job["input"]["piChat"]!=true
+            &&job["nativePi"]["resumeVersion"]==1
+            &&job["nativePi"]["startFingerprint"].is_string()
+            &&job["nativePi"]["runtime"]=="pi-durable-1.7.0"
+            &&job["nativeInFlight"]==true&&!unknown
+            &&state.store.get("execution",id).is_some_and(|e|
+                e["status"]=="running"&&e["piModelInFlight"]==false)
+            &&state.store.run_has_uncertain_operation(id)==Ok(false);
+        let uncertain=(flagged&&!pi_resume)||unknown;
         let status=if cancelled{"cancelled"}
             else if attempts>=3||uncertain{"needs_review"}
             else{"queued"};
         let mut patch=json!({"status":status,"recovered":true});
+        if status=="queued"&&pi_resume{
+            patch["nativePiRecovery"]=json!(true);
+        }
         if cancelled {
             patch["finishedAt"]=json!(chrono::Utc::now().to_rfc3339());
             patch["error"]=json!("Owner cancellation preserved across restart");
@@ -376,6 +390,10 @@ pub fn recover(state: &AppState) {
     match state.store.active_executions_indexed(){
         Ok(executions)=>for execution in executions{
             if let Some(id)=execution["id"].as_str(){
+                // The queued worker will reopen Pi's same SQLite submission.
+                if state.store.get("job",id).is_some_and(|job|
+                    job["status"]=="queued"&&job["nativePiRecovery"]==true
+                    &&job["cancelRequested"]!=true){continue;}
                 let _=state.store.patch_if("execution",id,"status",&json!("running"),&json!({
                     "status":"interrupted","phase":"interrupted",
                     "phaseUpdatedAt":chrono::Utc::now().to_rfc3339(),
@@ -1002,6 +1020,23 @@ mod tests {
         assert_eq!(state.store.get("job","historical").unwrap()["result"]["output"],"preserved");
         assert!(enqueue(&state,"rsi_evolve",json!({})).is_none());
         assert!(enqueue_once(&state,"new-retired","video",json!({})).is_none());
+    }
+
+    #[test]
+    fn clean_durable_prompt_reopens_same_job_but_unknown_model_does_not(){
+        let state=temp_state();
+        for (id,unknown) in [("pi-clean",false),("pi-unknown",true)]{
+            state.store.put("job",&json!({"id":id,"kind":"prompt","status":"running","attempts":1,
+                "sessionId":id,"input":{"prompt":"continue"}, "nativeInFlight":true,
+                "nativePi":{"runtime":"pi-durable-1.7.0","resumeVersion":1,"startFingerprint":"p"}})).unwrap();
+            state.store.put("execution",&json!({"id":id,"status":"running","sessionId":id,
+                "piModelInFlight":unknown})).unwrap();
+        }
+        recover(&state);
+        assert_eq!(state.store.get("job","pi-clean").unwrap()["status"],"queued");
+        assert_eq!(state.store.get("job","pi-clean").unwrap()["nativePiRecovery"],true);
+        assert_eq!(state.store.get("execution","pi-clean").unwrap()["status"],"running");
+        assert_eq!(state.store.get("job","pi-unknown").unwrap()["status"],"needs_review");
     }
 
     #[test]

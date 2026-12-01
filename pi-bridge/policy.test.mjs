@@ -44,3 +44,11 @@ test("explicit owner thinking settings are not silently downgraded", () => {
   assert.throws(() => resolveThinkingLevel("xhigh", true, levels), /unavailable/);
   assert.throws(() => resolveThinkingLevel(null, false, ["high"]), /cannot disable/);
 });
+
+test("a recovered submission keeps its original model and token budget",()=>{
+  const budget=createRunBudget(limits,false,Date.now,{calls:1,tokens:{input:10,output:5,total:15}});
+  assert.equal(budget.snapshot().calls,1);
+  assert.equal(budget.denial(),null);budget.begin();budget.settle({totalTokens:5});
+  assert.equal(budget.snapshot().tokens.total,20);
+  assert.equal(budget.denial(),"Model-call budget exhausted");
+});

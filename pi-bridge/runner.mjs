@@ -73,9 +73,9 @@ try {
   const models = createModels();
   models.setProvider(provider);
   const startedAt = Date.now();
-  const budget = createRunBudget(config.limits, config.plainMode);
-  let modelSequence = 0, firstTokenMs = null, toolLimitExceeded = false;
-  const toolTasks = new Set();
+  const budget = createRunBudget(config.limits, config.plainMode, Date.now, config.priorBudget);
+  let modelSequence = budget.snapshot().calls, firstTokenMs = null, toolLimitExceeded = false;
+  const toolTasks = new Set(config.priorBudget?.toolIds ?? []);
   // All paid requests, including compaction, go through one admission fence.
   const originalStream = runtime.streamSimple.bind(runtime);
   models.streamSimple = (selected, context, options) => {
@@ -142,8 +142,10 @@ try {
   const tools = config.tools.map(spec => defineTool({
     name: spec.name, description: spec.description, parameters: spec.schema,
     ...(deferred.has(spec.name) ? { deferred: true } : {}),
-    // A crashed external effect is never repeated merely because a process died.
-    replay: "unsafe", executionMode: "sequential",
+    // The stable task ID is an idempotency key at the external host. It
+    // returns a recorded result or refuses unknown outcomes, never replays
+    // an ambiguous side effect. Pi may recover this delivery.
+    replay: "safe", executionMode: "sequential",
     async execute(args, api) {
       const result = await requestHost({ type: "tool_call", id: String(api.taskId),
         name: spec.name, arguments: args }, "tool_result");
@@ -185,7 +187,7 @@ try {
   // conversation or user database. A new store imports history once.
   harness = await Harness.open(await openNodeSqliteStorage(join(config.sessionDir,"pi-durable.sqlite")), {
     models, registry,
-    settings: { retry: { enabled: false, maxRetries: 0 }, restartLimit: 1,
+    settings: { retry: { enabled: false, maxRetries: 0 }, restartLimit: 2,
       stream: { maxRetries: 0, deferred: false }, toolExecution: "sequential",
       compaction: { enabled: !config.plainMode } },
     onReport(error, info) { process.stderr.write("Pi Durable " + info.kind + ": " + String(error).slice(0,500) + "\n"); }
@@ -195,8 +197,14 @@ try {
   // Reopening an ambiguous paid/external operation must not accidentally
   // dispatch it as part of a new request. Recovery will use the same native
   // submission ID after host reconciliation, not a second custom agent loop.
-  if (previous?.run) throw Error("Pi durable conversation has an unsettled run; reconcile external effects before resume");
-  await root.configure(agent,ctx);
+  if (previous?.run && config.resume !== true) throw Error("Pi durable conversation has an unsettled run; reconcile external effects before resume");
+  if (config.resume === true) {
+    const pendingWork=await harness.inspect(ctx);
+    if(pendingWork.submissions.some(s=>s.conversationId!==root.id||s.requestId!==config.requestId))
+      throw Error("Pi recovery submission identity mismatch");
+  } else {
+    await root.configure(agent,ctx);
+  }
   const page = await root.entries({},1,undefined,ctx);
   if (page.items.length === 0 && config.initialHistory?.length) {
     await root.commit(async tx => {
@@ -248,6 +256,7 @@ try {
   send({type:"ready",thinkingLevel:agent.thinkingLevel,runtime:"pi-durable-1.7.0",conversationId:root.id});
   const content=config.images?.length ? [{type:"text",text:config.prompt},...config.images] : config.prompt;
   const submission=await root.submit({type:"input",content,requestId:config.requestId,whenBusy:"reject"},ctx);
+  if(config.resume===true)harness.resume();
   const settled=await submission.wait(ctx);
   const entry=settled.status==="done" && settled.type==="input"
     ? await root.commit(tx=>tx.entry(AssistantEntry,settled.answer),ctx) : undefined;

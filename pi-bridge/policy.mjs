@@ -1,9 +1,11 @@
 // Owner budget and reasoning policy. Pi remains the model and context engine.
-export function createRunBudget(limits, plainMode, clock = Date.now) {
+export function createRunBudget(limits, plainMode, clock = Date.now, prior = {}) {
   const started = clock();
   const maxCalls = Math.min(limits.maxModelCalls, limits.maxSteps, plainMode ? 1 : Infinity);
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
-  let calls = 0, exceeded = false;
+  const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  for (const key of Object.keys(tokens)) tokens[key] = count(prior.tokens?.[key]);
+  let calls = count(prior.calls), exceeded = false;
   return {
     denial() {
       const reason = calls >= maxCalls ? "Model-call budget exhausted"

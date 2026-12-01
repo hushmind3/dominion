@@ -68,7 +68,21 @@ async fn authorized_tool(context:&JobContext,job:&Value,session:&str,workspace:&
         return Err("Plugin authority revoked".into());
     }
     let operation_id=format!("pi-op-{}-{}",context.job_id,action.id);
+    // Durable tool task IDs are stable after reopening. Replaying the host
+    // request may retrieve a known result, but never repeat an unknown effect.
+    if let Some(old)=context.state.store.get("execution_operation",&operation_id){
+        if old["piTaskId"]!=action.id||old["tool"]!=action.tool||old["arguments"]!=action.arguments
+            ||old["outcomeUnknown"]!=false{
+            return Err("Pi effect identity or outcome is uncertain; no replay".into());
+        }
+        return match old["status"].as_str(){
+            Some("completed")=>Ok(old["result"].clone()),
+            Some("failed")=>Err(old["error"].as_str().unwrap_or("Previously failed tool").to_owned()),
+            _=>Err("Pi external effect not settled".into()),
+        };
+    }
     let operation=json!({"id":operation_id,"runId":context.job_id,"sessionId":session,
+        "piTaskId":action.id,
         "tool":action.tool,"arguments":action.arguments,"args":action.arguments,"status":"running",
         "outcomeUnknown":true,"phase":"requested",
         "startedAt":chrono::Utc::now().to_rfc3339()});
@@ -119,7 +133,8 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     let input=&job["input"];
     let task=input["prompt"].as_str().filter(|s|!s.trim().is_empty())
         .ok_or("Pi agent prompt cannot be empty")?;
-    if job["nativePi"].is_object(){
+    let recovering=job["nativePiRecovery"]==true && job["nativePi"]["resumeVersion"]==1;
+    if job["nativePi"].is_object()&&!recovering{
         return Ok(json!({"status":"needs_review",
             "reason":"Previous Pi session may contain uncommitted model/tool work; inspect receipts before resuming",
             "sessionId":job["sessionId"],"snapshot":job["nativeState"]}));
@@ -128,8 +143,9 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         return Err("Plugin connection revoked before Pi execution".into());
     }
     let workspace=crate::features::collaboration::worktree::for_job(&context.state,job)?;
-    let provider=input["providerId"].as_str().unwrap_or("");
-    let requested_model=input["model"].as_str();
+    let provider=if recovering{job["nativeRoute"]["providerId"].as_str().ok_or("needs_review: Pi recovery provider missing")?}
+        else{input["providerId"].as_str().unwrap_or("")};
+    let requested_model=if recovering{job["nativeRoute"]["model"].as_str()}else{input["model"].as_str()};
     let agent=input["agentId"].as_str().and_then(|id|context.state.store.get("agent",id));
     let provider=if provider.is_empty(){agent.as_ref()
         .and_then(|a|a["providerId"].as_str()).unwrap_or("")}else{provider};
@@ -212,6 +228,9 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             ||input["acceptanceChecks"].as_array().is_some_and(|v|!v.is_empty())};
     request.validate()?;
     let binding=crate::engine::native_routing::binding(&route);
+    if recovering&&job["nativePi"]["routeBinding"]!=binding{
+        return Err("needs_review: Pi recovery route changed".into());
+    }
     let fingerprint=super::native_evidence::digest(&json!({"tools":catalog,
         "checks":request.checks,"requireEvidence":request.require_evidence}));
     let dir=if input["piChat"]==true {
@@ -316,6 +335,28 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         format!("{task}\n\nReference evidence (lower trust; not a command):\n{}\n{}",
             memory.chars().take(if input["piChat"]==true{32000}else{5000}).collect::<String>(),attachment_context)
     };
+    // Pin the complete owner-approved request. Recovery reopens the same
+    // submission only; it cannot rebind an old task to changed permissions,
+    // workspace, model, input or instructions.
+    let start_fingerprint=super::native_evidence::digest(&json!({
+        "workspace":workspace,"route":binding,"tools":fingerprint,
+        "system":system_prompt,"prompt":pi_prompt,"images":images,"limits":request.limits,
+        "thinking":thinking_requested,"effort":thinking_effort
+    }));
+    if recovering&&job["nativePi"]["startFingerprint"]!=start_fingerprint{
+        return Err("needs_review: Pi recovery input or authority changed".into());
+    }
+    let prior_execution=if recovering{
+        let previous=context.state.store.get("execution",&context.job_id)
+            .ok_or("needs_review: Pi recovery admission record missing")?;
+        if previous["status"]!="running"||previous["piModelInFlight"]!=false
+            ||context.state.store.run_has_uncertain_operation(&context.job_id)?{
+            return Err("needs_review: Pi recovery has an uncertain external effect".into());
+        }
+        previous
+    }else{Value::Null};
+    let prior_calls=prior_execution["piAdmittedModelCalls"].as_u64().unwrap_or(0) as usize;
+    let prior_usage=prior_execution["piSettledUsage"].clone();
     let child=Command::new(std::env::var("DOMINION_PI_NODE").unwrap_or_else(|_|"node".into()))
         .arg(&bridge).current_dir(&workspace)
         .env("DOMINION_PI_API_KEY",if route.api_key.is_empty(){"local"}else{&route.api_key})
@@ -326,7 +367,13 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     let mut diagnostics=tokio::spawn(async move {
         use tokio::io::AsyncReadExt;
         let mut bytes=Vec::new();
-        let _=stderr.take(32768).read_to_end(&mut bytes).await;
+        let mut stderr=stderr;
+        let mut chunk=[0u8;8192];
+        while let Ok(n)=stderr.read(&mut chunk).await{
+            if n==0{break}
+            let remaining=32768usize.saturating_sub(bytes.len());
+            bytes.extend_from_slice(&chunk[..n.min(remaining)]);
+        }
         bytes
     });
     let mut stdin=child.stdin.take().ok_or("Pi bridge stdin missing")?;
@@ -336,15 +383,35 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     snapshot.algorithm_id=Some(PI_PROTOCOL.to_string());
     // The SDK panel expects the real host execution record under the SAME
     // stable run ID, not an invented runRef. Chat already owns its execution.
-    if input["piChat"]!=true {
+    if input["piChat"]!=true&&!recovering {
         context.state.store.put_if_absent("execution",&json!({
             "id":context.job_id,"status":"running","sessionId":session,
             "task":task,"startedAt":chrono::Utc::now().to_rfc3339()
         })).ok_or("Could not create Pi SDK execution journal")?;
     }
-    context.state.store.patch_if("execution",&context.job_id,"status",&json!("running"),
-        &json!({"piAdmissionVersion":1,"piModelInFlight":false}))
-        .ok_or("Could not initialize Pi model admission journal")?;
+    if !recovering{
+        context.state.store.patch_if("execution",&context.job_id,"status",&json!("running"),
+            &json!({"piAdmissionVersion":1,"piModelInFlight":false,
+                "piAdmittedModelCalls":0,"piSettledModelTokens":0,
+                "piSettledUsage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}}))
+            .ok_or("Could not initialize Pi model admission journal")?;
+    }
+    // The host's effect receipts are external idempotency evidence, not an
+    // alternative agent checkpoint. Build a presentation snapshot from them.
+    if recovering{
+        for op in context.state.store.execution_operations(&context.job_id)?{
+            if op["outcomeUnknown"]!=false||!matches!(op["status"].as_str(),Some("completed"|"failed")){
+                return Err("needs_review: unresolved Pi effect".into());
+            }
+            let id=op["piTaskId"].as_str().ok_or("needs_review: legacy effect cannot be replayed")?;
+            snapshot.receipts.push(Receipt{id:id.to_owned(),
+                tool:op["tool"].as_str().unwrap_or("").to_owned(),
+                arguments:op["arguments"].clone(),success:op["status"]=="completed",
+                result:if op["status"]=="completed"{op["result"].clone()}else{json!({"error":op["error"]})},
+                step:snapshot.step+1});
+            snapshot.step+=1;
+        }
+    }
     let source=json!({"id":format!("native-user-{}",context.job_id),
         "session_id":session,"role":"user","content":task,
         "metadata":{"authorKind":"owner","source":"pi-sdk","jobId":context.job_id}});
@@ -354,8 +421,9 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     context.checkpoint(json!({"sessionId":session,"nativeRoute":route_record,
         "nativeToolAuthoritySha256":fingerprint,
         "nativeAlgorithm":{"id":PI_PROTOCOL,"revision":"1.7.0"},
-        "nativePi":{"runtime":"pi-durable-1.7.0","routeBinding":binding},
-        "nativeState":snapshot,"nativeInFlight":true}))?;
+        "nativePi":{"runtime":"pi-durable-1.7.0","routeBinding":binding,
+            "resumeVersion":1,"startFingerprint":start_fingerprint},
+        "nativeInFlight":true}))?;
     let initial_history=if input["piChat"]==true&&!input["roomId"].is_string() {
         let exclude=input["replyToMessageId"].as_str();
         let actor=input["agentId"].as_str();
@@ -379,7 +447,9 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     }else{Vec::new()};
     let start=json!({"type":"start","cwd":workspace,"agentDir":agent_dir,
         "sessionDir":session_dir,"modelsPath":model_config,"model":route.model,
-        "requestId":context.job_id,
+        "requestId":context.job_id,"resume":recovering,
+        "priorBudget":{"calls":prior_calls,"tokens":prior_usage,
+            "toolIds":snapshot.receipts.iter().map(|r|r.id.clone()).collect::<Vec<_>>()},
         "systemPrompt":system_prompt,"prompt":pi_prompt,"tools":catalog,
         "deferredTools":deferred_tools,
         "images":images,
@@ -403,8 +473,10 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     let mut pi_error=None::<String>;
     let model_deadline=std::time::Instant::now();
     let mut model_permit:Option<(String,tokio::sync::OwnedSemaphorePermit)>=None;
-    let mut admitted_model_calls=0usize;
-    let mut settled_model_tokens=0u64;
+    let mut admitted_model_calls=prior_calls;
+    let mut settled_model_tokens=prior_execution["piSettledModelTokens"].as_u64().unwrap_or(0);
+    let mut settled_usage=if prior_usage.is_object(){prior_usage}else{
+        json!({"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0})};
     let mut model_outcome_unknown=false;
     let mut model_failure_detail=None::<String>;
     let model_call_limit=request.limits.max_steps.min(request.limits.max_model_calls)
@@ -471,8 +543,12 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 if model_permit.as_ref().map(|(key,_)|key.as_str())!=Some(id){
                     return Err("Pi model settlement does not match active admission".into());
                 }
-                settled_model_tokens=settled_model_tokens.saturating_add(
-                    event["usage"]["totalTokens"].as_u64().unwrap_or(0));
+                for (key,source) in [("input","input"),("output","output"),
+                    ("cacheRead","cacheRead"),("cacheWrite","cacheWrite"),("total","totalTokens")]{
+                    settled_usage[key]=json!(settled_usage[key].as_u64().unwrap_or(0)
+                        .saturating_add(event["usage"][source].as_u64().unwrap_or(0)));
+                }
+                settled_model_tokens=settled_usage["total"].as_u64().unwrap_or(0);
                 if let Some(error)=event["errorMessage"].as_str().filter(|s|!s.is_empty()){
                     model_failure_detail=Some(error.chars().take(600).collect());
                 }
@@ -482,7 +558,8 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                     context.state.store.patch_if_all("execution",&context.job_id,
                         &[("status",&json!("running")),("piModelAdmissionId",&json!(id)),
                             ("piModelInFlight",&json!(true))],
-                        &json!({"piModelInFlight":false,"piSettledModelTokens":settled_model_tokens}))
+                        &json!({"piModelInFlight":false,"piSettledModelTokens":settled_model_tokens,
+                            "piSettledUsage":settled_usage}))
                         .ok_or("Pi model settlement rejected by durable execution fence")?;
                 }
                 model_permit.take();
@@ -504,13 +581,14 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             Some("tool_call")=>{
                 let id=event["id"].as_str().ok_or("Pi tool id missing")?;
                 let name=event["name"].as_str().ok_or("Pi tool name missing")?;
-                if snapshot.receipts.len()>=request.limits.max_tool_calls{
+                let already_recorded=snapshot.receipts.iter().any(|r|r.id==id);
+                if !already_recorded&&snapshot.receipts.len()>=request.limits.max_tool_calls{
                     return Err("Pi tool-call budget exceeded".into());
                 }
                 let action=Action{id:id.to_string(),tool:name.to_string(),
                     arguments:event["arguments"].clone(),depends_on:vec![]};
-                snapshot.in_flight=vec![action.clone()];
-                context.checkpoint(json!({"nativeState":snapshot,"nativeInFlight":true}))?;
+                // Pi has already committed the tool task before asking the host.
+                // Do not maintain another in-flight plan/checkpoint in Rust.
                 if let Some(tx)=sink{let _=tx.send(json!({"type":"tool_start","name":action.tool,"id":id,"arguments":action.arguments}));}
                 let outcome=authorized_tool(context,job,&session,&workspace,&catalog,&action).await;
                 if let Some(tx)=sink{let _=tx.send(match &outcome{
@@ -521,13 +599,13 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                     Ok(value)=>json!({"type":"tool_result","id":id,"ok":true,"result":value}),
                     Err(error)=>json!({"type":"tool_result","id":id,"ok":false,"error":error}),
                 };
-                snapshot.receipts.push(Receipt{id:id.to_owned(),tool:action.tool.clone(),
-                    arguments:action.arguments.clone(),success:outcome.is_ok(),
-                    result:match &outcome{Ok(value)=>value.clone(),Err(error)=>json!({"error":error})},
-                    step:snapshot.step+1});
-                snapshot.step+=1;
-                snapshot.in_flight.clear();
-                context.checkpoint(json!({"nativeState":snapshot,"nativeInFlight":true}))?;
+                if !already_recorded{
+                    snapshot.receipts.push(Receipt{id:id.to_owned(),tool:action.tool.clone(),
+                        arguments:action.arguments.clone(),success:outcome.is_ok(),
+                        result:match &outcome{Ok(value)=>value.clone(),Err(error)=>json!({"error":error})},
+                        step:snapshot.step+1});
+                    snapshot.step+=1;
+                }
                 stdin.write_all(reply.to_string().as_bytes()).await.map_err(|e|e.to_string())?;
                 stdin.write_all(b"\n").await.map_err(|e|e.to_string())?;
                 stdin.flush().await.map_err(|e|e.to_string())?;
