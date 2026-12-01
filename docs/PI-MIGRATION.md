@@ -22,7 +22,7 @@ Pi's own session.getSessionStats() records input, output, cacheRead and cacheWri
 ## Important migration gaps
 
 - The old Rust chat/algorithm functions remain physically present for existing tests and non-harness library APIs. Their active product entry has been rerouted, but dead code removal is not finished.
-- Previous DOMINION chat history has not been imported into Pi session JSONL, so sessions started before migration do not inherit full prior model context. New Pi chat uses per-agent persistent Pi sessions.
+- Pi chat sessions now seed up to 50 recent DOMINION user/assistant messages only when the corresponding Pi session is empty. Historical tool receipts and rich media are not imported into Pi; the DOMINION database remains authoritative for those records. New Pi chat uses per-agent persistent Pi sessions.
 - Chat attachment conversion is not yet implemented; the Pi chat adapter explicitly rejects unsupported attachments rather than silently ignoring them.
 - External tool contracts, exact multi-turn crash reconciliation, provider billing, SDK dependency packaging, real Pi integration tests, browser/SSE compatibility and native cache results need verification. Pi by itself does not implement DOMINION's effect authorization.
 - Existing source architecture tests asserted the old Rust ReActLoop must run. They have been rewritten to assert Pi's active route, rather than pretending the old engine is still active.

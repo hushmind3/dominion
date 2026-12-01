@@ -16,7 +16,7 @@ test('runtime is standalone and never imports the planning policies',()=>{
  assert.doesNotMatch(src,/AgentAlgorithm|StandardAlgorithm|crate::state|crate::db/);
  assert.equal(existsSync(new URL('../crates/dominion-agent-sdk/src/runtime.rs',import.meta.url)),false);
 });
-test('intelligence owns policy and tool scoring; SDK receives it by injection',()=>{
+test('Pi owns active agent loop; legacy algorithms remain decoupled during removal',()=>{
  const algorithms=read('crates/dominion-agent-algorithms/src/lib.rs');
  const ranking=read('crates/dominion-agent-algorithms/src/ranking.rs');
  const sdk=read('crates/dominion-agent-sdk/src/lib.rs');
@@ -33,9 +33,13 @@ test('intelligence owns policy and tool scoring; SDK receives it by injection',(
  const profiles=read('src/features/cognition/profiles.rs');
  const runner=read('src/host/execution/native_agent.rs');
  assert.match(profiles,/Pinned agent algorithm ID or implementation revision changed/);
- assert.match(runner,/profiles::for_job\(job\)/);
- assert.match(runner,/ReActLoop\{policy:selected.algorithm\}/);
- assert.match(runner,/agent_loop\.execute\(/);
+ assert.match(runner,/super::pi_agent/);
+ assert.doesNotMatch(runner,/agent_loop\.execute\(/);
+ const active=read('src/host/execution/pi_agent.rs');
+ assert.match(active,/pub async fn run_with_sink/);
+ assert.match(active,/nativePiStats/);
+ assert.match(read('src/conversation/chat/runtime.rs'),/pi_chat::run\(/);
+ assert.match(read('pi-bridge/runner.mjs'),/createAgentSession/);
  assert.match(read('crates/dominion-agent-runtime/src/contracts.rs'),/pub trait AgentLoop/);
  assert.match(loop,/impl AgentLoop for ReActLoop/);
  assert.match(loop,/algorithm\.planner_instructions/);

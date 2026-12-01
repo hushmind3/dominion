@@ -38,6 +38,7 @@ jobs:
         with:
           node-version: '24'
       - uses: Swatinem/rust-cache@v2
+      - run: npm install --prefix pi-bridge --ignore-scripts --no-audit --no-fund
       # Distinguish the product binary failure from test-only compilation.
       - run: cargo check --locked --bin dominion
       - run: cargo test --locked --workspace --no-run
