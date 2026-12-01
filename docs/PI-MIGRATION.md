@@ -37,3 +37,9 @@ The SDK now uses upstream DefaultResourceLoader, tool_search and codemode for br
 
 ## Pi Durable 백엔드 전환
 2026-12-02 사용자 결정으로 Coding Agent 실행 루프를 Durable로 대체. 공식 Pi Durable 1.7.0 SQLite 파일이 대화/생성/도구 작업/압축/사용량의 실행 원장이다. Rust는 외부 효과의 허가와 기존 제품 API projection을 담당한다. 이전 DB와 Git 이력을 보존하며 신규 작업은 Pi Durable 단일 루프를 사용한다. 재개 안전 경계, 실환경 통합 및 나머지 제품 기능의 교체 검증은 아직 완료되지 않았다.
+
+## Pi 네이티브 도구 선택과 남은 백엔드 경계 (2026-12-02)
+- 명시적으로 허가된 모든 도구의 필요 여부는 Pi가 판단한다. Rust는 사용자 문장의 형태/키워드로 허가된 도구를 숨기지 않는다.
+- 도구 카탈로그는 이름 순으로 결정적으로 정렬하며, 큰 명시적 allowlist에도 Pi의 upstream `tool_search`를 사용한다. 스키마·승인·실행 영수증은 Rust의 소유권 경계다.
+- 교체가 끝나지 않은 부분: Rust의 기존 Chat/Room 컨텍스트 구성, UI/실행 기록 projection, 1회 요청마다 Node/Pi 브리지 실행, Codex CLI 공급자 연동, 플랫폼 설치 패키지와 실모델 성능 검증. 이들은 Pi Durable의 대체 실행 루프가 아니라 호스트 통합·제품 경계이며 단계적으로 축소해야 한다.
+- 2026-12-02 변경 `87eacaef`, `e5cd1306`, `18bf86cc`. 새 변경의 E2E 결과 미확정.
