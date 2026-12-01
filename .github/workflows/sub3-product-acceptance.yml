@@ -62,7 +62,8 @@ jobs:
           require_tests --bin dominion integrations::skills::tools::tests
           require_tests --bin dominion integrations::skills::catalog::tests
           require_tests --bin dominion integrations::skills::catalog::claude::tests
-          require_tests --bin dominion planning_cost_tests
+          # Pi, not the deleted Rust planner, owns model-call scheduling.
+          require_tests --bin dominion host::execution::pi_agent::tests
           require_tests --bin dominion conversation::chat::tests
           require_tests --bin dominion api::collections::memory_edit_tests
           require_tests --bin dominion semantic_memory_cache_tests
