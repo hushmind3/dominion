@@ -421,4 +421,3 @@ mod resume_safety_tests;
 mod cancellation_watch_tests;
 #[cfg(test)]
 mod outcome_tests;
-#[cfg(test)]
