@@ -1,0 +1,330 @@
+//! Pi SDK-backed DOMINION job engine. Pi owns model/agent/context loops.
+//! Rust owns permissions, approval, durable effects, verification and public run state.
+use crate::{engine::{chat,jobs::JobContext,tools},integrations::registry as external};
+use dominion_sdk::harness::{Action,Criterion,CriterionKind,Receipt,RunRequest,Snapshot,Status,ToolSpec};
+use serde_json::{json,Value};
+use std::{collections::HashSet,path::{Path,PathBuf},process::Stdio};
+use tokio::{io::{AsyncBufReadExt,AsyncWriteExt,BufReader},process::Command};
+
+const MAX_BRIDGE_LINE:usize=1024*1024;
+const PI_PROTOCOL:&str="pi-sdk-1.7.0-v1";
+
+fn bridge_path()->PathBuf{
+    std::env::var_os("DOMINION_PI_BRIDGE").map(PathBuf::from)
+        .unwrap_or_else(||PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pi-bridge/runner.mjs"))
+}
+fn evidence_path(workspace:&Path,raw:&str)->Result<PathBuf,String>{
+    let root=std::fs::canonicalize(workspace).map_err(|e|e.to_string())?;
+    super::native_evidence::resolve_canonical_workspace_path(&root,raw)
+}
+fn verify(check:&Criterion,workspace:&Path,receipts:&[Receipt])->Result<bool,String>{
+    let file=||evidence_path(workspace,check.path.as_deref().unwrap_or(""));
+    match check.kind{
+        CriterionKind::FileExists=>Ok(file()?.is_file()),
+        CriterionKind::FileAbsent=>Ok(!file()?.exists()),
+        CriterionKind::FileContains=>{
+            let data=crate::storage::bounded_file::read_bytes(file()?,16*1024*1024)
+                .map_err(|e|e.to_string())?;
+            Ok(String::from_utf8(data).map_err(|e|e.to_string())?
+                .contains(check.contains.as_deref().unwrap_or("")))
+        }
+        CriterionKind::FileSha256=>{
+            use sha2::{Digest,Sha256};
+            let bytes=crate::storage::bounded_file::read_bytes(file()?,16*1024*1024)
+                .map_err(|e|e.to_string())?;
+            Ok(format!("{:x}",Sha256::digest(bytes)).eq_ignore_ascii_case(
+                check.contains.as_deref().unwrap_or("")))
+        }
+        CriterionKind::ToolSucceeded=>Ok(receipts.iter().any(|r|
+            r.success&&Some(r.tool.as_str())==check.tool.as_deref())),
+    }
+}
+fn tool_failure(name:&str,result:&Value)->Option<String>{
+    if result["isError"]==true||result["success"]==false||result["ok"]==false
+        ||result.get("error").is_some_and(|v|!v.is_null()){
+        return Some(format!("{name} returned unsuccessful tool output"));
+    }
+    if matches!(name,"workspace_write"|"workspace_replace"|"workspace_replace_range"|"file_write")
+        &&result["written"]!=true{
+        return Some(format!("{name} did not confirm a file mutation"));
+    }
+    if matches!(name,"shell_exec"|"terminal_exec")&&result["exitCode"]!=0{
+        return Some(format!("{name} failed with exitCode {}",result["exitCode"]));
+    }
+    if result.get("statusCode").or_else(||result.get("status"))
+        .and_then(Value::as_u64).is_some_and(|code|code>=400){
+        return Some(format!("{name} returned HTTP error"));
+    }
+    None
+}
+async fn authorized_tool(context:&JobContext,job:&Value,session:&str,workspace:&Path,
+    catalog:&[ToolSpec],action:&Action)->Result<Value,String>{
+    let spec=catalog.iter().find(|t|t.name==action.tool)
+        .ok_or("Pi requested a tool outside the owner's frozen allowlist")?;
+    dominion_agent_sdk::runtime::schema::validate_arguments(&spec.schema,&action.arguments)?;
+    context.ensure_running()?;
+    let current=context.state.store.get("job",&context.job_id)
+        .ok_or("Running Pi job disappeared")?;
+    if !external::job_authorized(&context.state,&current){
+        return Err("Plugin authority revoked".into());
+    }
+    let operation_id=format!("pi-op-{}-{}",context.job_id,action.id);
+    let operation=json!({"id":operation_id,"runId":context.job_id,"sessionId":session,
+        "tool":action.tool,"args":action.arguments,"status":"running",
+        "outcomeUnknown":true,"phase":"requested",
+        "startedAt":chrono::Utc::now().to_rfc3339()});
+    context.state.store.put_if_absent("execution_operation",&operation)
+        .ok_or("Pi operation intent already exists or could not be persisted")?;
+    let expected_directive=current["nativeDirective"].clone();
+    let result=async{
+        if external::job_tool_requires_approval(&context.state,&current,&action.tool)
+            &&!chat::approve_native_tool(&context.state,session,&action.tool,
+                &action.arguments,&context.job_id,&operation_id).await{
+            return Err("Pi tool operation not approved".into());
+        }
+        context.ensure_running()?;
+        let latest=context.state.store.get("job",&context.job_id)
+            .ok_or("Pi job disappeared after approval")?;
+        if latest["nativeDirective"]!=expected_directive
+            ||!external::job_authorized(&context.state,&latest){
+            return Err("Owner changed task or revoked authorization".into());
+        }
+        let value=if external::is_external(&action.tool){
+            let contract=external::verify_external_contract(&context.state,&latest,spec)?;
+            external::call_pinned_external(&context.state,spec,&action.arguments,&contract).await?
+        }else{
+            let tool_context=tools::ToolContext{workspace,store:&context.state.store,
+                state:&context.state,session_id:session,agent_id:job["input"]["agentId"].as_str(),
+                tools_enabled:true,tools_execution_enabled:true};
+            tools::execute(&tool_context,&action.tool,&action.arguments,&context.job_id).await?
+        };
+        if let Some(error)=tool_failure(&action.tool,&value){return Err(error)}
+        Ok(value)
+    }.await;
+    let patch=match &result{
+        Ok(value)=>json!({"status":"completed","outcomeUnknown":false,"result":value,
+            "finishedAt":chrono::Utc::now().to_rfc3339()}),
+        Err(error)=>json!({"status":"failed","outcomeUnknown":false,"error":error,
+            "finishedAt":chrono::Utc::now().to_rfc3339()})
+    };
+    context.state.store.patch_if("execution_operation",&operation_id,"status",
+        &json!("running"),&patch)
+        .ok_or("Pi tool result checkpoint was lost; outcome requires review")?;
+    result
+}
+pub async fn run(context:&JobContext,job:&Value)->Result<Value,String>{
+    let input=&job["input"];
+    let task=input["prompt"].as_str().filter(|s|!s.trim().is_empty())
+        .ok_or("Pi agent prompt cannot be empty")?;
+    if job["nativePi"].is_object(){
+        return Ok(json!({"status":"needs_review",
+            "reason":"Previous Pi session may contain uncommitted model/tool work; inspect receipts before resuming",
+            "sessionId":job["sessionId"],"snapshot":job["nativeState"]}));
+    }
+    if !external::job_authorized(&context.state,job){
+        return Err("Plugin connection revoked before Pi execution".into());
+    }
+    let workspace=crate::features::collaboration::worktree::for_job(&context.state,job)?;
+    let provider=input["providerId"].as_str().unwrap_or("");
+    let requested_model=input["model"].as_str();
+    let agent=input["agentId"].as_str().and_then(|id|context.state.store.get("agent",id));
+    let provider=if provider.is_empty(){agent.as_ref()
+        .and_then(|a|a["providerId"].as_str()).unwrap_or("")}else{provider};
+    let model=requested_model.or_else(||agent.as_ref().and_then(|a|a["model"].as_str()));
+    let (route,route_record)=crate::engine::native_routing::choose(&context.state,provider,model,
+        &input["nativeRoutingPolicy"],task,input["ownerInstructions"].as_str().unwrap_or(""))?;
+    if route.kind=="cli"||route.kind=="codex"{
+        return Err("Configure a Pi-compatible model endpoint for this provider route".into());
+    }
+    let api=if route.kind=="anthropic"{"anthropic-messages"}else{"openai-completions"};
+    let session=if let Some(id)=job["sessionId"].as_str().or_else(||input["sessionId"].as_str()){
+        id.to_string()
+    }else{
+        context.state.store.put("session",&json!({"title":task.chars().take(100).collect::<String>(),
+            "agentId":input["agentId"],"providerId":route.id,"model":route.model}))
+            .and_then(|saved|saved["id"].as_str().map(str::to_string))
+            .ok_or("Could not create DOMINION Pi session")?
+    };
+    let mut catalog=Vec::new();
+    if input["toolsEnabled"]!=false&&input["toolsExecutionEnabled"]!=false{
+        let requested:Option<HashSet<&str>>=input["allowedTools"].as_array()
+            .map(|items|items.iter().filter_map(Value::as_str).collect());
+        for tool in tools::definitions_for(&context.state){
+            let f=&tool["function"];
+            if let Some(name)=f["name"].as_str(){
+                if requested.as_ref().is_some_and(|allowed|!allowed.contains(name)){continue}
+                catalog.push(ToolSpec{name:name.to_owned(),
+                    description:f["description"].as_str().unwrap_or("").to_owned(),
+                    schema:f["parameters"].clone(),
+                    read_only:dominion_agent_sdk::runtime::builtin_is_read_only(name)});
+            }
+        }
+        for tool in external::native_external_tools(&context.state).await{
+            if requested.as_ref().is_some_and(|allowed|!allowed.contains(tool.name.as_str())){continue}
+            catalog.push(tool);
+        }
+    }
+    let checks=if input["checks"].is_array(){
+        serde_json::from_value::<Vec<Criterion>>(input["checks"].clone())
+            .map_err(|e|format!("Invalid Pi acceptance checks: {e}"))?
+    }else{Vec::new()};
+    let limits=if input["limits"].is_object(){
+        serde_json::from_value::<dominion_sdk::harness::Limits>(input["limits"].clone())
+            .map_err(|e|format!("Invalid Pi limits: {e}"))?
+    }else{dominion_sdk::harness::Limits::default()};
+    let request=RunRequest{id:context.job_id.clone(),instruction:task.to_owned(),
+        owner_instructions:input["ownerInstructions"].as_str().unwrap_or("").to_owned(),
+        strategy:Default::default(),limits,
+        allowed_tools:catalog.iter().map(|t|t.name.clone()).collect(),
+        checks,require_evidence:input["requireEvidence"].as_bool()
+            .unwrap_or_else(||super::verification::looks_actionable(task))};
+    request.validate()?;
+    let binding=crate::engine::native_routing::binding(&route);
+    let fingerprint=super::native_evidence::digest(&json!({"tools":catalog,
+        "checks":request.checks,"requireEvidence":request.require_evidence}));
+    let dir=context.state.config.data_dir.join("pi-agent").join(&context.job_id);
+    let agent_dir=dir.join("config");
+    let session_dir=dir.join("sessions");
+    std::fs::create_dir_all(&agent_dir).map_err(|e|e.to_string())?;
+    std::fs::create_dir_all(&session_dir).map_err(|e|e.to_string())?;
+    let model_config=agent_dir.join("models.json");
+    std::fs::write(&model_config,serde_json::to_vec(&json!({"providers":{
+        "dominion-route":{"api":api,"baseUrl":route.base_url,
+            "apiKey":"$DOMINION_PI_API_KEY","models":[{
+                "id":route.model,"reasoning":route.capabilities.reasoning==Some(true),
+                "contextWindow":route.context_tokens.unwrap_or(131072),
+                "maxTokens":route.max_output_tokens.unwrap_or(8192)
+            }]}}})).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
+    let bridge=bridge_path();
+    if !bridge.is_file(){return Err(format!("Pi bridge missing: {}",bridge.display()))}
+    let agent_prompt=agent.as_ref().and_then(|a|a["systemPrompt"].as_str()).unwrap_or("");
+    let scope=crate::engine::memory::MemoryScope::for_session(&context.state.store,&session,
+        input["agentId"].as_str());
+    let memory=if input["pluginPrivateConversation"]==true{String::new()}
+        else{crate::engine::memory::context_block(&context.state.store,&scope,task).unwrap_or_default()};
+    let system_prompt=format!("You are DOMINION, an autonomous assistant. Verify external effects.\n{}\n{}\nOwner instructions:\n{}",
+        agent_prompt.chars().take(4000).collect::<String>(),
+        memory.chars().take(5000).collect::<String>(),request.owner_instructions);
+    let child=Command::new(std::env::var("DOMINION_PI_NODE").unwrap_or_else(|_|"node".into()))
+        .arg(&bridge).current_dir(&workspace)
+        .env("DOMINION_PI_API_KEY",if route.api_key.is_empty(){"local"}else{&route.api_key})
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+        .kill_on_drop(true).spawn().map_err(|e|format!("Cannot launch Pi SDK: {e}"))?;
+    let mut child=child;
+    let mut stdin=child.stdin.take().ok_or("Pi bridge stdin missing")?;
+    let stdout=child.stdout.take().ok_or("Pi bridge stdout missing")?;
+    let mut reader=BufReader::new(stdout).lines();
+    let mut snapshot=Snapshot::from_request(&request);
+    snapshot.algorithm_id=Some(PI_PROTOCOL.to_string());
+    let source=json!({"id":format!("native-user-{}",context.job_id),
+        "session_id":session,"role":"user","content":task,
+        "metadata":{"authorKind":"owner","source":"pi-sdk","jobId":context.job_id}});
+    if context.state.store.message(source["id"].as_str().unwrap_or("")).is_none(){
+        context.state.store.write_message(&source).ok_or("Cannot save Pi owner message")?;
+    }
+    context.checkpoint(json!({"sessionId":session,"nativeRoute":route_record,
+        "nativeToolAuthoritySha256":fingerprint,"nativeAlgorithm":PI_PROTOCOL,
+        "nativePi":{"runtime":PI_PROTOCOL,"routeBinding":binding},
+        "nativeState":snapshot,"nativeInFlight":true}))?;
+    let start=json!({"type":"start","cwd":workspace,"agentDir":agent_dir,
+        "sessionDir":session_dir,"modelsPath":model_config,"model":route.model,
+        "systemPrompt":system_prompt,"prompt":task,"tools":catalog,
+        "limits":{"maxModelCalls":request.limits.max_model_calls,
+            "maxToolCalls":request.limits.max_tool_calls}});
+    stdin.write_all(start.to_string().as_bytes()).await.map_err(|e|e.to_string())?;
+    stdin.write_all(b"\n").await.map_err(|e|e.to_string())?;
+    stdin.flush().await.map_err(|e|e.to_string())?;
+    let mut settled=false;
+    let mut model_stats=Value::Null;
+    let mut pi_error=None::<String>;
+    loop{
+        let line=tokio::time::timeout(std::time::Duration::from_secs(1),reader.next_line()).await;
+        let text=match line{
+            Ok(Ok(Some(line)))=>line,
+            Ok(Ok(None))=>break,
+            Ok(Err(error))=>return Err(format!("Pi bridge read error: {error}")),
+            Err(_)=>{context.ensure_running()?;continue;}
+        };
+        if text.len()>MAX_BRIDGE_LINE{return Err("Pi bridge record too large".into())}
+        let event:Value=serde_json::from_str(&text).map_err(|_|"Invalid Pi JSONL frame")?;
+        match event["type"].as_str(){
+            Some("ready")=>context.emit(json!({"type":"pi_ready"})),
+            Some("delta")=>context.state.bus.emit(json!({"type":"job_event","jobId":context.job_id,
+                "event":{"type":"text_delta","delta":event["text"]}})),
+            Some("tool_call")=>{
+                let id=event["id"].as_str().ok_or("Pi tool id missing")?;
+                let name=event["name"].as_str().ok_or("Pi tool name missing")?;
+                if snapshot.receipts.len()>=request.limits.max_tool_calls{
+                    return Err("Pi tool-call budget exceeded".into());
+                }
+                let action=Action{id:id.to_string(),tool:name.to_string(),
+                    arguments:event["arguments"].clone(),depends_on:vec![]};
+                snapshot.in_flight=vec![action.clone()];
+                context.checkpoint(json!({"nativeState":snapshot,"nativeInFlight":true}))?;
+                let outcome=authorized_tool(context,job,&session,&workspace,&catalog,&action).await;
+                let reply=match &outcome{
+                    Ok(value)=>json!({"type":"tool_result","id":id,"ok":true,"result":value}),
+                    Err(error)=>json!({"type":"tool_result","id":id,"ok":false,"error":error}),
+                };
+                snapshot.receipts.push(Receipt{id:id.to_owned(),tool:name.to_owned(),
+                    arguments:action.arguments.clone(),success:outcome.is_ok(),
+                    result:match &outcome{Ok(value)=>value.clone(),Err(error)=>json!({"error":error})},
+                    step:snapshot.step});
+                snapshot.step+=1;
+                snapshot.in_flight.clear();
+                context.checkpoint(json!({"nativeState":snapshot,"nativeInFlight":true}))?;
+                stdin.write_all(reply.to_string().as_bytes()).await.map_err(|e|e.to_string())?;
+                stdin.write_all(b"\n").await.map_err(|e|e.to_string())?;
+                stdin.flush().await.map_err(|e|e.to_string())?;
+            }
+            Some("done")=>{
+                settled=true;
+                snapshot.answer=event["answer"].as_str().map(str::to_string);
+                snapshot.model_calls=event["modelCalls"].as_u64().unwrap_or(0) as usize;
+                model_stats=event["stats"].clone();
+                if event["providerError"]==true||event["limitsExceeded"]==true{
+                    pi_error=Some("Pi provider failed or agent exceeded the configured budget".into());
+                }
+                break;
+            }
+            Some("error")=>{pi_error=Some(event["error"].as_str().unwrap_or("Pi failed").to_string());break;}
+            _=>{}
+        }
+    }
+    drop(stdin);
+    let _=tokio::time::timeout(std::time::Duration::from_secs(3),child.wait()).await;
+    if !settled{snapshot.stop(Status::NeedsReview,
+        pi_error.unwrap_or_else(||"Pi process exited without a settled result".into()));}
+    else if let Some(error)=pi_error{snapshot.stop(Status::NeedsReview,error);}
+    else if snapshot.answer.is_none(){snapshot.stop(Status::NeedsReview,"Pi produced no final answer");}
+    else{
+        let mut all_pass=true;
+        for criterion in &request.checks{
+            let result=verify(criterion,&workspace,&snapshot.receipts);
+            let passed=result.as_ref().is_ok_and(|v|*v);
+            if !passed{all_pass=false;}
+            snapshot.checks.push(dominion_sdk::harness::CheckResult{
+                criterion:criterion.clone(),satisfied:passed,
+                explanation:match result{Ok(true)=>"Verified by DOMINION host".into(),
+                    Ok(false)=>"Acceptance check unsatisfied".into(),Err(error)=>error}});
+        }
+        if !all_pass||(request.require_evidence&&request.checks.is_empty()
+            &&!snapshot.receipts.iter().any(|r|r.success)){
+            snapshot.stop(Status::NeedsReview,"Pi answer lacks required host verification evidence");
+        }else{snapshot.status=Status::Completed;}
+    }
+    let witness=super::native_evidence::artifact_witness(&workspace,&request.checks);
+    context.checkpoint(json!({"nativeState":snapshot,"nativeInFlight":false,
+        "nativeEvidenceFinal":witness,"nativePiStats":model_stats}))?;
+    let status=serde_json::to_value(snapshot.status).unwrap_or(json!("needs_review"));
+    if let Some(answer)=snapshot.answer.as_deref(){
+        let message=json!({"id":format!("native-answer-{}",context.job_id),
+            "session_id":session,"role":"assistant","content":answer,
+            "metadata":{"authorKind":"agent","source":"pi-sdk","jobId":context.job_id}});
+        context.save_native_answer(&message)?;
+    }
+    Ok(json!({"status":status,"sessionId":session,"answer":snapshot.answer,
+        "reason":snapshot.error,"modelCalls":snapshot.model_calls,
+        "toolCalls":snapshot.receipts.len(),"checks":snapshot.checks,
+        "receipts":snapshot.receipts,"piStats":model_stats}))
+}

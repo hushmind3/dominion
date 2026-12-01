@@ -2,6 +2,7 @@
 //! No storage implementation, account integration or feature catalog is declared here.
 pub mod goal_control;
 pub mod native_agent;
+pub mod pi_agent;
 pub(crate) mod native_evidence;
 pub mod effect;
 
