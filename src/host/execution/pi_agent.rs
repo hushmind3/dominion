@@ -501,7 +501,8 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             }
             Some("done")=>{
                 settled=true;
-                snapshot.answer=event["answer"].as_str().map(str::to_string);
+                snapshot.answer=event["answer"].as_str()
+                    .filter(|text|!text.trim().is_empty()).map(str::to_string);
                 snapshot.model_calls=event["modelCalls"].as_u64().unwrap_or(0) as usize;
                 model_stats=event["stats"].clone();
                 model_stats["turnTokens"]=event["tokensDelta"].clone();
