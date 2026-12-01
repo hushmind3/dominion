@@ -89,7 +89,9 @@ try {
   ({ session } = await createAgentSession({
     cwd: config.cwd, agentDir: config.agentDir, modelRuntime: runtime, model, thinkingLevel: "off",
     sessionManager: manager,
-    settingsManager: SettingsManager.inMemory({ compaction: { enabled: true }, retry: { enabled: true, maxRetries: 2 } }),
+    // A failed or unacknowledged paid POST is not safe to replay. Rust keeps
+    // the ambiguous execution under needs_review instead of Pi retrying it.
+    settingsManager: SettingsManager.inMemory({ compaction: { enabled: true }, retry: { enabled: false, maxRetries: 0 } }),
     resourceLoader, tools: config.tools.map((tool) => tool.name), customTools: config.tools.map(makeTool),
   }));
   // A plain chat has exactly one paid model completion. Pi's own

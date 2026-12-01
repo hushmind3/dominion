@@ -19,3 +19,5 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - Restore owner/agent/room system and dynamic context, scoped memory IDs, room usage breakdown and input image capabilities.
 - Owner-authorized progressive tool search/invocation added for large catalogs with original Rust host schema/approval checks; targeted regression tests still required.
 - Historical README/SDK/ENGINE/HARNESS references updated to declare Pi's active ownership and removed Rust loop API.
+
+- Disabled Pi automatic paid model retries; unknown provider outcomes must be manually reconciled rather than silently retried.
