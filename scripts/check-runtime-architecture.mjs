@@ -50,7 +50,11 @@ has('crates/dominion-agent-runtime/src/run_contract.rs',
 has('crates/dominion-agent-algorithms/src/agent_loop.rs',
   ['impl AgentLoop for ReActLoop','runtime::dispatch_model_turn']);
 has('crates/dominion-agent-sdk/src/lib.rs',['pub use dominion_agent_algorithms']);
-has('src/host/execution/native_agent.rs',['AgentLoop','agent_loop.execute(']);
+has('src/host/execution/native_agent.rs',['super::pi_agent::{run,run_with_sink}']);
+has('src/host/execution/pi_agent.rs',['pub async fn run_with_sink','authorized_tool(','create_dir_all(&session_dir)','nativePiStats']);
+has('pi-bridge/runner.mjs',['createAgentSession','SessionManager.continueRecent','makeTool(spec)']);
+has('src/conversation/chat/runtime.rs',['pi_chat::run(','mod pi_chat;']);
+has('src/conversation/chat/runtime/pi_chat.rs',['native_agent::run_with_sink']);
 has('src/conversation/chat/runtime/turn.rs',
   ['dominion_agent_sdk::dispatch_model_turn','dominion_agent_sdk::dispatch_batch']);
 has('crates/dominion-agent-runtime/src/drive.rs',
@@ -158,7 +162,7 @@ for(const p of ['crates/dominion-agent-runtime/src/contracts.rs',
     'crate::db::Store'])assert.ok(!source.includes(forbidden),
       p+' illegally imports Host or storage: '+forbidden);
 }
-console.log('Architecture source contracts present (no build; Chat upper-loop still separate)');
+console.log('Pi active Chat/Room/SDK loop and Rust host authority contracts present (no runtime benchmark)');
 
 for(const p of ['src/host/execution/native_agent.rs','src/host/execution/effect.rs','src/conversation/chat/runtime/dispatch.rs','src/conversation/chat/runtime/capability.rs','src/conversation/chat/runtime/turn.rs']){
  const production=text(p).split('#[cfg(test)]')[0];

@@ -42,5 +42,7 @@ jobs:
           npm run build --prefix web
           cd web
           npx playwright install --with-deps chromium
+      - name: Install Pi SDK engine
+        run: npm install --prefix pi-bridge --ignore-scripts --no-audit --no-fund
       - name: Exercise browser -> Rust -> model -> SQLite
         run: node web/e2e/live-browser-integration.mjs

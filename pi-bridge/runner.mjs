@@ -90,11 +90,15 @@ try {
       send({ type: "event", name: event.type, tool: event.toolName });
     }
   });
+  const baselineTokens = session.getSessionStats().tokens;
   send({ type: "ready" });
   await session.prompt(config.prompt);
   const assistant = session.messages.filter((m) => m.role === "assistant").at(-1);
+  const stats = session.getSessionStats();
+  const tokensDelta = Object.fromEntries(["input","output","cacheRead","cacheWrite","total"]
+    .map((key) => [key, Math.max(0, (stats.tokens[key] ?? 0) - (baselineTokens[key] ?? 0))]));
   send({ type: "done", answer: session.getLastAssistantText() ?? null,
-    modelCalls, toolCalls, stats: session.getSessionStats(), limitsExceeded,
+    modelCalls, toolCalls, stats, tokensDelta, limitsExceeded,
     providerError: assistant?.stopReason === "error" || assistant?.stopReason === "aborted" });
 } catch (error) {
   send({ type: "error", error: String(error instanceof Error ? error.message : error) });

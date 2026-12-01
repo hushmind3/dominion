@@ -299,6 +299,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 snapshot.answer=event["answer"].as_str().map(str::to_string);
                 snapshot.model_calls=event["modelCalls"].as_u64().unwrap_or(0) as usize;
                 model_stats=event["stats"].clone();
+                model_stats["turnTokens"]=event["tokensDelta"].clone();
                 if event["providerError"]==true||event["limitsExceeded"]==true{
                     pi_error=Some("Pi provider failed or agent exceeded the configured budget".into());
                 }
@@ -347,4 +348,29 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "reason":snapshot.error,"modelCalls":snapshot.model_calls,
         "toolCalls":snapshot.receipts.len(),"checks":snapshot.checks,
         "receipts":snapshot.receipts,"piStats":model_stats}))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pi_tool_receipt_failures_do_not_become_successful() {
+        assert!(tool_failure("workspace_write",&json!({"written":false})).is_some());
+        assert!(tool_failure("shell_exec",&json!({"exitCode":1})).is_some());
+        assert!(tool_failure("web_search",&json!({"statusCode":500})).is_some());
+        assert!(tool_failure("workspace_write",&json!({"written":true})).is_none());
+        assert!(tool_failure("shell_exec",&json!({"exitCode":0})).is_none());
+    }
+    #[test]
+    fn pi_explicit_file_check_requires_actual_file() {
+        let root=std::env::temp_dir().join(format!("pi-check-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let item=Criterion{kind:CriterionKind::FileExists,path:Some("proof.txt".into()),
+            contains:None,tool:None};
+        assert!(!verify(&item,&root,&[]).unwrap());
+        std::fs::write(root.join("proof.txt"),"proof").unwrap();
+        assert!(verify(&item,&root,&[]).unwrap());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

@@ -47,7 +47,7 @@ test('DB, migrations, vault and shared host state cannot reappear in core',()=>{
  assert.ok(existsSync(file('src/compat/engine.rs')));
  assert.match(read('src/compat/engine.rs'),/pub\(crate\) use crate::host::execution::\*/);
  const declared=[...host.matchAll(/^pub(?:\(crate\))? mod ([a-z_]+);$/gm)].map(x=>x[1]).sort();
- assert.deepEqual(declared,['goal_control','native_agent','native_evidence','effect','program',
+ assert.deepEqual(declared,['goal_control','native_agent','native_evidence','pi_agent','effect','program',
  'verification','recovery','jobs','job_control','lease','remote_worker','run_state','run_view'].sort());
  const remote=read('src/host/execution/remote_worker.rs');
  assert.match(remote,/pub async fn run_team_read/);
@@ -72,9 +72,11 @@ test('product capabilities register outside the host execution adapter',()=>{
  const native=read('src/host/execution/native_agent.rs');
  assert.doesNotMatch(native,/impl Journal for/);
  assert.match(read('src/host/journal.rs'),/impl Journal for DurableJournal/);
- assert.match(native,/use crate::host::journal::DurableJournal/);
- assert.doesNotMatch(native,/\bmcp::/);
- assert.match(native,/external::native_external_tools/);
+ assert.match(native,/super::pi_agent/);
+ const pi=read('src/host/execution/pi_agent.rs');
+ assert.match(pi,/external::native_external_tools/);
+ assert.match(pi,/authorized_tool\(/);
+ assert.doesNotMatch(native,/ReActLoop/);
  const tools=read('src/integrations/local_tools.rs');
  assert.match(tools,/features::registry::definitions/);
  assert.match(tools,/integrations::registry::definitions/);

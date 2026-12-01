@@ -141,7 +141,7 @@ jobs:
           require_tests --bin dominion conversation::chat::runtime::program::evidence_join_tests
           require_tests --bin dominion conversation::chat::runtime::program::recovery_tests
           require_tests --bin dominion features::forensics::native_adjudication::tests
-          require_tests --bin dominion host::execution::native_agent::native_
+          require_tests --bin dominion host::execution::pi_agent::tests
           require_tests --bin dominion api::sdk_runs::tests
           require_tests --bin dominion api::sdk::tests
           require_tests --bin dominion api::extensions::plugin_catalog::tests
