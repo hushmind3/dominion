@@ -72,3 +72,5 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - 신규 독립 prompt job은 동일 SQLite 및 requestId로 재개. 시작 입력/도구 권한/작업 디렉터리/모델 경로 지문이 일치하고 미확정 외부 효과/유료 호출이 없을 때만 복구 worker에 재등록. Pi native resume 및 submission.wait가 작업을 이어간다. interrupted generation retry는 계속 비활성. 동일 Pi tool task ID는 호스트 idempotency key로 사용하며 완료된 외부 결과를 돌려주고 미확정 결과는 재호출하지 않는다.
 - Rust per-tool in-flight 및 실행 스냅샷 checkpoint 제거. 최종 nativeState는 API 표시/검증용 projection. 외부 권한 및 실제 효과 receipt, 비용 승인 카운터는 중복 에이전트가 아닌 호스트 경계로 유지한다. 재개 시 이전 호출/토큰/외부 도구 수를 유지한다. chat/room 자동 복구는 이 변경 범위에서 제외. 변경된 입력/권한 또는 알 수 없는 결과는 검토 대상으로 종료.
 - 검증: 이전 99a9bcf fast 전체 성공(46724834286), dcdc0fef 실브라우저 성공(46724576256). 이번 수정의 CI와 장애 주입 검증은 미확정. 프론트엔드 변경 없음.
+
+- 수동 압축의 자체 Rust 요약/토큰 추정/체크포인트 생성 코드 제거. 기존 /compact API가 공식 Pi Durable root.compact + waitForTask + summary submission을 호출하며, 원문/구형 session_compaction 레코드는 삭제하지 않는다. scoped memory/reference evidence는 GenerationTask.beforeRequest에서 해당 요청에만 주입하며 Pi 영속 사용자 발화에 매회 중복 저장하지 않는다. 장기 기억 검색 자체는 Pi에 없는 기능으로 별도 제품 경계이며 사용자 데이터 삭제하지 않음. 기존 대화에서 이미 저장된 중복 문맥은 역사적 데이터로 보존. 이번 소스 변경은 아직 통합 검증 미확정.

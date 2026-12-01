@@ -164,3 +164,6 @@ has('Cargo.toml',['default = ["legacy-mcp"]','legacy-mcp = []']);
 has('src/integrations/mod.rs',['#[cfg(feature = "legacy-mcp")]','../../extensions/mcp-connector/src/mcp.rs']);
 
 assert.doesNotMatch(text('src/host/execution/pi_agent.rs'),/dominion_tool_search|dominion_tool_call|fn search_catalog/,'Use Pi native discovery only');
+
+has('pi-bridge/runner.mjs',['root.compact','harness.waitForTask','GenerationTask','beforeRequest']);
+assert.doesNotMatch(text('src/features/cognition/compact.rs'),/checkpoint_transcript|gateway::send|Summarize prior conversation/,'Use Pi native compaction');

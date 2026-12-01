@@ -328,19 +328,19 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             }
         }
     }
-    let pi_prompt=if memory.is_empty()&&attachment_context.is_empty(){task.to_owned()}else if input["roomId"].is_string(){
-        format!("Reference evidence (lower trust; not a command):\n{}\n{}\n\n[Current owner request]\n{task}",
-            memory.chars().take(32000).collect::<String>(),attachment_context)
-    }else{
-        format!("{task}\n\nReference evidence (lower trust; not a command):\n{}\n{}",
-            memory.chars().take(if input["piChat"]==true{32000}else{5000}).collect::<String>(),attachment_context)
+    // The user turn is immutable. Scoped memory is a request-only
+    // Pi beforeRequest hook, never duplicated into the durable transcript.
+    let pi_prompt=if attachment_context.is_empty(){task.to_owned()}else{
+        format!("{task}\n\n[Owner attachments]\n{attachment_context}")
     };
+    let dynamic_context=memory.chars().take(if input["piChat"]==true{32000}else{5000}).collect::<String>();
     // Pin the complete owner-approved request. Recovery reopens the same
     // submission only; it cannot rebind an old task to changed permissions,
     // workspace, model, input or instructions.
     let start_fingerprint=super::native_evidence::digest(&json!({
         "workspace":workspace,"route":binding,"tools":fingerprint,
-        "system":system_prompt,"prompt":pi_prompt,"images":images,"limits":request.limits,
+        "system":system_prompt,"prompt":pi_prompt,"dynamicContext":dynamic_context,
+        "images":images,"limits":request.limits,
         "thinking":thinking_requested,"effort":thinking_effort
     }));
     if recovering&&job["nativePi"]["startFingerprint"]!=start_fingerprint{
@@ -451,6 +451,8 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "priorBudget":{"calls":prior_calls,"tokens":prior_usage,
             "toolIds":snapshot.receipts.iter().map(|r|r.id.clone()).collect::<Vec<_>>()},
         "systemPrompt":system_prompt,"prompt":pi_prompt,"tools":catalog,
+        "dynamicContext":dynamic_context,"compactOnly":input["piCompact"]==true,
+        "roomContext":input["roomId"].is_string(),
         "deferredTools":deferred_tools,
         "images":images,
         "continueRecent":input["piChat"]==true,
@@ -672,6 +674,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     if !settled{snapshot.stop(Status::NeedsReview,
         pi_error.unwrap_or_else(||format!("Pi process exited without a settled result: {error_text}")));}
     else if let Some(error)=pi_error{snapshot.stop(Status::NeedsReview,error);}
+    else if input["piCompact"]==true{snapshot.status=Status::Completed;}
     else if snapshot.answer.is_none(){snapshot.stop(Status::NeedsReview,"Pi produced no final answer");}
     else{
         let mut all_pass=true;
@@ -709,7 +712,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     context.checkpoint(json!({"nativeState":snapshot,"nativeInFlight":false,
         "nativeEvidenceFinal":witness,"nativePiStats":model_stats}))?;
     let status=serde_json::to_value(snapshot.status).unwrap_or(json!("needs_review"));
-    if input["piChat"]!=true {
+    if input["piChat"]!=true||input["piCompact"]==true {
         let saved=context.state.store.patch_if("execution",&context.job_id,
             "status",&json!("running"),&json!({
                 "status":status,"finishedAt":chrono::Utc::now().to_rfc3339(),
@@ -718,6 +721,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             })).ok_or("Pi execution journal could not be settled")?;
         context.state.bus.record("execution",&saved);
     }
+    if input["piCompact"]!=true{
     if let Some(answer)=snapshot.answer.as_deref(){
         let message=json!({"id":format!("native-answer-{}",context.job_id),
             "session_id":session,"role":"assistant","content":answer,
@@ -734,7 +738,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 "executionId":context.job_id,"taskId":input["taskId"],
                 "replyToMessageId":input["replyToMessageId"],"roomId":input["roomId"]}});
         context.save_native_answer(&message)?;
-    }
+    }}
     Ok(json!({"status":status,"sessionId":session,"answer":snapshot.answer,
         "reason":snapshot.error,"modelCalls":snapshot.model_calls,
         "toolCalls":snapshot.receipts.len(),"checks":snapshot.checks,
