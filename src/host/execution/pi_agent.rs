@@ -530,8 +530,17 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         }
     }
     drop(stdin);
-    let _=tokio::time::timeout(std::time::Duration::from_secs(3),child.wait()).await;
-    let bytes=diagnostics.await.unwrap_or_default();
+    // A Pi bridge can keep its stderr pipe open after the JSONL stream settles.
+    // Waiting for that pipe without killing a stuck child deadlocks job settlement.
+    if !matches!(tokio::time::timeout(std::time::Duration::from_secs(3),child.wait()).await,
+        Ok(Ok(_))) {
+        let _=child.start_kill();
+        let _=tokio::time::timeout(std::time::Duration::from_secs(3),child.wait()).await;
+    }
+    let bytes=match tokio::time::timeout(std::time::Duration::from_secs(3),diagnostics).await {
+        Ok(Ok(bytes))=>bytes,
+        _=>Vec::new(),
+    };
     let mut error_text=String::from_utf8_lossy(&bytes).chars().take(1200).collect::<String>();
     if !route.api_key.is_empty(){error_text=error_text.replace(&route.api_key,"[REDACTED]");}
     if !settled{snapshot.stop(Status::NeedsReview,
