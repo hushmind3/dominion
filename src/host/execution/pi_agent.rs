@@ -222,7 +222,10 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     let agent_prompt=agent.as_ref().and_then(|a|a["systemPrompt"].as_str()).unwrap_or("");
     let scope=crate::engine::memory::MemoryScope::for_session(&context.state.store,&session,
         input["agentId"].as_str());
-    let (memory,memory_refs)=if input["pluginPrivateConversation"]==true{
+    let (memory,memory_refs)=if input["piChat"]==true{
+        (input["piDynamicContext"].as_str().unwrap_or("").to_owned(),
+            input["piMemoryRefs"].as_array().cloned().unwrap_or_default())
+    }else if input["pluginPrivateConversation"]==true{
         (String::new(),Vec::<Value>::new())
     }else{
         let (block,rows)=crate::engine::memory::context_block_with_manifest(
@@ -241,9 +244,13 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     // Skills are recomputed from live owner approvals every turn, not written
     // into a persistent Pi user message. Revocation must remove skill instructions
     // from the *next* request, even when the Pi conversation is reused.
-    let system_prompt=format!("You are DOMINION, an autonomous assistant. Verify external effects.\n{}\nOwner instructions:\n{}\n{}",
-        agent_prompt.chars().take(4000).collect::<String>(),request.owner_instructions,
-        skill_evidence);
+    let system_prompt=if let Some(prepared)=input["piSystemPrompt"].as_str(){
+        format!("{prepared}\n{skill_evidence}")
+    }else{
+        format!("You are DOMINION, an autonomous assistant. Verify external effects.\n{}\nOwner instructions:\n{}\n{}",
+            agent_prompt.chars().take(4000).collect::<String>(),request.owner_instructions,
+            skill_evidence)
+    };
     let mut images=Vec::<Value>::new();
     let mut attachment_context=String::new();
     let ids=crate::engine::attachments::ids(&input["attachmentIds"])?;

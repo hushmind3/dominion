@@ -39,6 +39,17 @@ pub(super) async fn run(
         record_input,source_message_id)?;
     let provider=request.provider_id.as_deref().unwrap_or("");
     let model=request.model.as_deref().unwrap_or("");
+    // Preserve the original DOMINION owner preferences, room identity,
+    // agent persona and scoped memories while Pi owns the execution loop.
+    // Split stable instructions from per-turn evidence for provider caching.
+    let (pi_system,pi_dynamic,pi_refs)=if plain_mode{
+        let compiled=super::super::plain_context::compile(state,request,session_id);
+        (compiled.prompt,compiled.dynamic_context,compiled.memory_refs)
+    }else{
+        let compiled=super::super::context::system_prompt_with_manifest(
+            state,request,session_id,&request.input,None);
+        (compiled.prompt,compiled.dynamic_context,compiled.items)
+    };
 
     let job_input=json!({
         "prompt":request.input,"sessionId":session_id,
@@ -50,6 +61,8 @@ pub(super) async fn run(
         "piChat":true,"piPlain":plain_mode,"piSessionKey":session_key,"replyToMessageId":reply_to,
         "roomId":session["roomId"],"taskId":task_id,
         "ownerInstructions":request.system_override.as_deref().unwrap_or(""),
+        "piSystemPrompt":pi_system,"piDynamicContext":pi_dynamic,
+        "piMemoryRefs":pi_refs,
         "requireEvidence":acceptance.is_some(),
         "limits":{"maxSteps":24,"maxModelCalls":32,"maxToolCalls":40,
             "maxEstimatedTokens":250000,"maxParallelReads":1,"maxResultChars":3000}
