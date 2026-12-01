@@ -78,6 +78,8 @@ pub(super) async fn run(
         "toolsEnabled":!plain_mode&&request.tools_enabled,
         "toolsExecutionEnabled":!plain_mode&&request.tools_execution_enabled,
         "piChat":true,"piPlain":plain_mode,"piSessionKey":session_key,"replyToMessageId":reply_to,
+        "piThinkingRequested":request.thinking,
+        "piReasoningEffort":request.reasoning_effort,
         "roomId":session["roomId"],"taskId":task_id,
         "ownerInstructions":request.system_override.as_deref().unwrap_or(""),
         "piSystemPrompt":pi_system,"piDynamicContext":pi_dynamic,

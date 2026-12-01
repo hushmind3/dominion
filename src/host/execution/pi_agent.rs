@@ -271,6 +271,10 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 "id":route.model,"reasoning":route.capabilities.reasoning==Some(true),
                 "input":if route.capabilities.vision==Some(false){json!(["text"])}
                     else{json!(["text","image"])},
+                "samplingParams":if route.reasoning_protocol=="deepseek"
+                    &&(input["piThinkingRequested"]==false||input["piReasoningEffort"]=="none"){
+                    json!({"thinking":{"type":"disabled"}})
+                }else{json!({})},
                 "contextWindow":route.context_tokens.unwrap_or(131072),
                 "maxTokens":route.max_output_tokens.unwrap_or(8192)
             }]}}})).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
