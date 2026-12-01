@@ -8,24 +8,38 @@ pub(super) async fn run(
     session_id:&str,metrics:&std::sync::Mutex<Metrics>,execution_id:&str,
     task_id:&str,record_input:bool,source_message_id:Option<&str>,plain_mode:bool,
 )->Result<Option<Value>,String>{
-    // A new chat turn must not continue a Pi session with unobserved paid
-    // generation or host effects from an earlier crashed invocation.
-    if state.store.all("job").iter().any(|prior|
-        prior["sessionId"]==session_id&&prior["nativePi"].is_object()
-        &&(prior["nativeInFlight"]==true||prior["status"]=="needs_review")){
-        return Err("An earlier Pi session has uncertain model/tool work; inspect its receipts before continuing".into());
+    // Do not resume an uncertain Pi JSONL transcript. A distinct, explicit
+    // owner turn may start a NEW Pi session after a cancelled/unknown paid
+    // generation without reissuing the old request or treating it as free.
+    let session=state.store.get("session",session_id).ok_or("Chat session missing")?;
+    let base_key=format!("{}:{}",session_id,
+        if plain_mode{"plain"}else{request.agent_id.as_deref().unwrap_or("plain")});
+    let mut session_key=session["piSessionKey"].as_str()
+        .unwrap_or(&base_key).to_owned();
+    let old_pending=state.store.all("job").iter().any(|prior|
+        prior["sessionId"]==session_id&&prior["input"]["piSessionKey"]==session_key
+        &&prior["nativePi"].is_object()
+        &&(prior["nativeInFlight"]==true||prior["status"]=="needs_review"));
+    if old_pending{
+        if !record_input{
+            return Err("Cannot automatically resume uncertain Pi work; owner must submit a new task".into());
+        }
+        let reset=format!("{base_key}:fresh:{execution_id}");
+        let previous=session["piSessionKey"].clone();
+        state.store.patch_if("session",session_id,"piSessionKey",&previous,
+            &json!({"piSessionKey":reset})).ok_or("Pi session changed during recovery")?;
+        session_key=reset;
     }
     if state.store.session_execution_operations(session_id)?.iter().any(|op|
         op["outcomeUnknown"]==true){
         return Err("A previous chat effect has an uncertain outcome; reconciliation is required".into());
     }
-    let session=state.store.get("session",session_id).ok_or("Chat session missing")?;
     let (reply_to,acceptance)=input_contract::prepare_input_and_acceptance(
         state,request,&session,session_id,task_id,execution_id,
         record_input,source_message_id)?;
     let provider=request.provider_id.as_deref().unwrap_or("");
     let model=request.model.as_deref().unwrap_or("");
-    let session_key=format!("{}:{}",session_id,request.agent_id.as_deref().unwrap_or("plain"));
+
     let job_input=json!({
         "prompt":request.input,"sessionId":session_id,
         "attachmentIds":request.attachment_ids,
