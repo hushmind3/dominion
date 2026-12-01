@@ -65,3 +65,5 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - 이번 변경은 실행 루프와 세션 저장 교체이며 기존 Rust 작업 상태/기억/영수증 projection의 물리 제거, 원본 파일/셸 도구 전환, 프론트 데이터 계약, 실제 Durable 통합 검증 및 성능 비교는 아직 별도 작업. 구형 하네스 fallback 없음.
 
 - 공식 Durable 패키지+SQLite+로컬 HTTP 모델 fixture를 실행하는 직접 검증 추가: 도구 실행, 저장소 재열기, 대화 복원, 동일 requestId 중복 방지 및 토큰 합계. 실행 결과 미확정. 기존 브라우저 실패 원인은 UI 기본 thinking=true와 비추론 모델의 충돌(46720232801 로그)로 확인했으며, 명시적 effort는 엄격히 검증하면서 기본 옵션만 모델 지원 능력에 맞춘다.
+
+- 327be448의 실제 제품 Rust chat 검사 17/19 통과. 실패 2종 중 초기 transcript import의 pending Tx 문제는 dcdc0fef에서 await로 해결. 빠른 응답에서 Pi의 throttled partial watch가 최종 텍스트를 놓치는 문제는 committed assistant entry 이벤트를 함께 표시하도록 수정. UI의 구형 createAgentSession/SessionManager 구조 검증을 Durable 실제 호출 계약으로 이관. 최신 통합 결과 미확정.

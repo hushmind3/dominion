@@ -28,8 +28,11 @@ test('Pi SDK is the sole executable model/agent loop',()=>{
  assert.match(active,/authorized_tool\(/);
  assert.match(active,/nativePiStats/);
  assert.match(chat,/pi_chat::run\(/);
- assert.match(bridge,/createAgentSession/);
- assert.match(bridge,/SessionManager\.continueRecent/);
+ assert.match(bridge,/Harness\.open/);
+ assert.match(bridge,/openNodeSqliteStorage/);
+ assert.match(bridge,/root\.submit/);
+ assert.match(bridge,/submission\.wait/);
+ assert.doesNotMatch(bridge,/createAgentSession|SessionManager\.continueRecent/);
  assert.match(bridge,/tool_call/);
  assert.doesNotMatch(bridge,/ReActLoop/);
 });

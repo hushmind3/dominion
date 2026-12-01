@@ -75,6 +75,7 @@ test("real durable bridge commits model and tool tasks, reopens SQLite and dedup
     };
     const first=await execute({...config,requestId:"first"},hostTool);
     assert.equal(first.done.answer,"FIRST_ANSWER");
+    assert.equal(first.events.filter(e=>e.type==="delta").map(e=>e.text).join(""),"FIRST_ANSWER");
     assert.equal(first.done.modelCalls,2);
     assert.equal(first.done.tokensDelta.total,30);
     assert.equal(tools,1);

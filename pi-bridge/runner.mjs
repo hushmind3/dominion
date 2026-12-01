@@ -212,29 +212,47 @@ try {
       }
     },ctx);
   }
-  let lastText = "", lastReasoning = "";
-  const renderPartial = value => {
-    const msg = value.docs?.["pi.live"]?.generation?.message;
-    if (!msg) { lastText = ""; lastReasoning = ""; return; }
-    const text = (msg.content ?? []).filter(p => p.type === "text").map(p => p.text).join("");
-    const reasoning = (msg.content ?? []).filter(p => p.type === "thinking").map(p => p.thinking).join("");
-    if (text.startsWith(lastText) && text.length > lastText.length) {
-      if (firstTokenMs === null) firstTokenMs = Date.now()-startedAt;
+  // A fast response may be committed before Pi's throttled partial view
+  // ever contains text. Observe committed assistant entries as well, not
+  // just pi.live; the same committed ID can be rendered at most once.
+  let lastText="", lastReasoning="";
+  const seen=new Set();
+  function renderMessage(msg) {
+    const text=(msg.content??[]).filter(p=>p.type==="text").map(p=>p.text).join("");
+    const reasoning=(msg.content??[]).filter(p=>p.type==="thinking").map(p=>p.thinking).join("");
+    if(text.startsWith(lastText)&&text.length>lastText.length){
+      if(firstTokenMs===null)firstTokenMs=Date.now()-startedAt;
       send({type:"delta",text:text.slice(lastText.length)});
     }
-    if (reasoning.startsWith(lastReasoning) && reasoning.length > lastReasoning.length)
+    if(reasoning.startsWith(lastReasoning)&&reasoning.length>lastReasoning.length)
       send({type:"reasoning_delta",text:reasoning.slice(lastReasoning.length)});
-    lastText=text; lastReasoning=reasoning;
-  };
+    lastText=text;lastReasoning=reasoning;
+  }
+  function renderCommitted(entry) {
+    if(!entry||seen.has(entry.id))return;
+    seen.add(entry.id);
+    const msg=entry.model?.find(m=>m.role==="assistant");
+    if(msg){
+      if(["stop","toolUse","length"].includes(msg.stopReason))renderMessage(msg);
+      lastText="";lastReasoning="";
+    }
+  }
   watch=await root.watch(ctx);
-  renderPartial(watch.value);
-  watch.start(async call => { if(call.kind === "value") renderPartial(call.value); });
+  for(const entry of watch.value.entries??[])seen.add(entry.id);
+  watch.start(async call=>{
+    if(call.kind!=="value")return;
+    for(const entry of call.value.entries??[])renderCommitted(entry);
+    const partial=call.value.docs?.["pi.live"]?.generation?.message;
+    if(partial)renderMessage(partial);
+  });
   send({type:"ready",thinkingLevel:agent.thinkingLevel,runtime:"pi-durable-1.7.0",conversationId:root.id});
   const content=config.images?.length ? [{type:"text",text:config.prompt},...config.images] : config.prompt;
   const submission=await root.submit({type:"input",content,requestId:config.requestId,whenBusy:"reject"},ctx);
   const settled=await submission.wait(ctx);
   const entry=settled.status==="done" && settled.type==="input"
     ? await root.commit(tx=>tx.entry(AssistantEntry,settled.answer),ctx) : undefined;
+  await watch.stop();watch=undefined;
+  renderCommitted(entry);
   const assistant=entry?.model?.[0];
   const state=await harness.snapshot(LiveDoc,root.id,ctx);
   const usage=await harness.snapshot(UsageDoc,root.id,ctx);
