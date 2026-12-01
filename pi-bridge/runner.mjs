@@ -154,7 +154,7 @@ try {
             budget.settle(result.usage);
             send({ type: "model_settled", id, usage: result.usage,
               stopReason: result.stopReason,
-              rateLimited: result.stopReason === "error" && /\\b429\\b/.test(result.errorMessage || "") });
+              rateLimited: result.stopReason === "error" && /\b429\b/.test(result.errorMessage || "") });
             admitted = false;
             out.push(event);
             out.end();

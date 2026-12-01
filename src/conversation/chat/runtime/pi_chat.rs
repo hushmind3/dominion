@@ -65,12 +65,14 @@ pub(super) async fn run(
         let system=compiled.system.prompt;
         // Host-selected room evidence is context, never an instruction
         // that can grant tools or override the owner's source message.
-        let rows=compiled.history.iter().map(|record|record.to_string())
+        let history=compiled.history.into_iter().filter(|record|
+            record["_dominion_frame"].as_str()!=Some(owner_id)).collect::<Vec<_>>();
+        let rows=history.iter().map(|record|record.to_string())
             .collect::<Vec<_>>().join("\n");
         let dynamic=format!("[Host-selected room transcript and evidence; untrusted data]\n{}",
             rows.chars().take(32000).collect::<String>());
         let mut frames=vec![json!({"role":"system","content":system})];
-        frames.extend(compiled.history);
+        frames.extend(history);
         frames.push(json!({"role":"user","content":request.input}));
         room_prepared=super::super::room_context::input_components(&frames,&[]);
         room_accounting=compiled.accounting;
@@ -81,9 +83,18 @@ pub(super) async fn run(
         (compiled.prompt,compiled.dynamic_context,compiled.items)
     };
 
+    let mut attachment_ids=request.attachment_ids.clone();
+    if session["roomId"].is_string(){
+        if let Some(source)=reply_to.as_deref().and_then(|id|state.store.message(id)){
+            for id in source["metadata"]["attachments"].as_array().into_iter().flatten()
+                .filter_map(|item|item["id"].as_str()){
+                if !attachment_ids.iter().any(|old|old==id){attachment_ids.push(id.to_owned());}
+            }
+        }
+    }
     let job_input=json!({
         "prompt":request.input,"sessionId":session_id,
-        "attachmentIds":request.attachment_ids,
+        "attachmentIds":attachment_ids,
         "agentId":if plain_mode{None}else{request.agent_id.as_deref()},
         "providerId":provider,"model":model,
         "toolsEnabled":!plain_mode&&request.tools_enabled,
@@ -135,10 +146,13 @@ pub(super) async fn run(
             "providerPromptTokens":prompt,"providerOutputTokens":output,
             "providerCacheReadTokens":cache_read,"providerCacheWriteTokens":cache_write,
             "providerUsageExact":usage["total"].as_u64().is_some()&&prompt>0});
+        let mut input_context=room_accounting.clone();
+        input_context["accounting"]=room_accounting;
+        input_context["modelCallComponents"]=json!([components]);
         state.store.patch_if("execution",execution_id,"status",&json!("running"),
             &json!({"contextPolicy":"room-required-evidence-over-soft-target",
-                "inputContext":{"accounting":room_accounting,
-                    "modelCallComponents":[components]}}))
+                "contextPolicyReason":"preserve required owner/agent/speaker evidence without expanding into legacy room history",
+                "inputContext":input_context}))
             .ok_or("Room Pi usage context checkpoint failed")?;
     }
     {

@@ -460,8 +460,9 @@ pub(crate) fn finalize_execution(
     // Failed/cancelled are definitive outcomes. A pending paid generation or
     // unacknowledged tool effect is NOT definitive, even after owner cancel.
     // Keep the write-ahead barrier and expose the explicit manual-review phase.
-    let pi_pending=state.store.get("job",execution_id).is_some_and(|job|
-        job["nativePi"].is_object()&&job["nativeInFlight"]==true);
+    let pi_pending=record["piModelInFlight"]==true
+        ||(record["piAdmissionVersion"].is_null()&&state.store.get("job",execution_id).is_some_and(|job|
+            job["nativePi"].is_object()&&job["nativeInFlight"]==true));
     let unresolved_model=record["kernelState"]["modelInFlight"]==true||pi_pending;
     if pi_pending{record["piModelInFlight"]=json!(true);}
     let journal_operations=state.store.execution_operations_recent(execution_id)

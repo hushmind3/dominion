@@ -75,7 +75,7 @@ fn ensure_task_resume_safe(state:&AppState,task_id:&str)->Result<(),String>{
     }
     for attempt in &attempts {
         let snapshot=&attempt["kernelState"];
-        if snapshot["modelInFlight"]==true {
+        if snapshot["modelInFlight"]==true||attempt["piModelInFlight"]==true {
             return Err("이전 유료 모델 호출의 결과가 불명확합니다. 자동 재호출 대신 실행 기록을 확인하세요.".into());
         }
         if snapshot["inFlight"].as_array().is_some_and(|items|!items.is_empty()){

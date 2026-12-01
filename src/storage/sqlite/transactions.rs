@@ -367,12 +367,14 @@ impl Store {
             // Only transition to manual review when BOTH the committed
             // checkpoint and the finalizer carry a live write-ahead fence.
             // Never allow completed/succeeded to override owner cancellation.
-            let pending_in_finalizer=execution["kernelState"]["modelInFlight"]==true
+            let pending_in_finalizer=execution["piModelInFlight"]==true
+                ||execution["kernelState"]["modelInFlight"]==true
                 ||execution["kernelState"]["inFlight"].as_array()
                     .is_some_and(|actions|!actions.is_empty());
             let persisted_pending:i64=tx.query_row(
                 "SELECT CASE WHEN
-                   COALESCE(json_extract(data,'$.kernelState.modelInFlight'),0)=1
+                   COALESCE(json_extract(data,'$.piModelInFlight'),0)=1
+                   OR COALESCE(json_extract(data,'$.kernelState.modelInFlight'),0)=1
                    OR COALESCE(json_array_length(json_extract(data,'$.kernelState.inFlight')),0)>0
                  THEN 1 ELSE 0 END
                  FROM records WHERE kind='execution' AND id=?1",

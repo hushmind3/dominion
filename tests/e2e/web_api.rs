@@ -384,7 +384,9 @@ fn cancelling_an_in_flight_paid_execution_requires_review_after_owner_cancel() {
     assert_eq!(stored["status"], "needs_review", "{stored}");
     assert_eq!(stored["phase"], "needs_review");
     assert_eq!(stored["ownerCancellationRequested"], true);
-    assert_eq!(stored["kernelState"]["modelInFlight"], true);
+    assert_eq!(stored["piModelInFlight"], true);
+    assert!(stored["piModelAdmissionId"].is_string());
+    assert_eq!(stored["piAdmittedModelCalls"], 1);
     assert_eq!(observed.lock().unwrap().len(), 1,
         "owner cancellation must never replay the paid call");
 }

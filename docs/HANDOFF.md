@@ -36,3 +36,10 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - 새 `pi-bridge/policy.test.mjs`를 빠른 CI에 연결하고 데스크톱 번들에 policy 모듈을 포함한다.
 - 근거: [Pi v1.7.0 고정 리비전](https://github.com/earendil-works/pi/tree/fb0fe823539f6d04850f6e34748c01f01f212e1f) (MIT), `packages/coding-agent/src/core/sdk.ts`, `core/model-runtime.ts`, `core/agent-session.ts`, `packages/agent/src/agent-loop.ts`, `types.ts`, `packages/ai/src/utils/event-stream.ts`. 검색 2026-12-02: Pi SDK 1.7.0 / finishTurn / prepareRequest / streamSimple. 일반 prepareRequest는 대화 모델 요청만 포괄하므로 압축까지 같은 경계에서 제한하는 모델 런타임 스트림 래퍼를 선택했다.
 - 현재 환경에는 Cargo 및 저장소 clone 네트워크가 없어 Rust/실제 Pi 통합·설치 검증은 미완료. 원본 Pi 코드 검토 및 원격 커밋과 로컬 단위 검증을 구분한다. 실제 공급자 cache/cost 비교, Codex/CLI 호환 경로, 폐기 provider 코드 참조 감사도 남았다.
+
+
+### Pi 이식 후속: 실행 원장 및 Room 계약 (2026-12-02)
+- Pi 요청 허가 응답 전 execution 레코드에 모델 호출 write-ahead marker를 원자적으로 저장한다. 정상 정산만 marker를 해제하며 취소·불명확 종료는 needs_review 및 재호출 차단 대상으로 유지한다. 이전 kernel marker는 과거 기록 호환 전용이다.
+- Room의 현 소유자 발화는 증거 JSON에서 제외하고 마지막 요청으로 한 번만 보낸다. 새 Room Pi 세션은 임의 SQLite 전체 기록 대신 호스트가 선별한 문맥으로 시작하며 현재 발화 첨부 ID와 기존 accounting API 계약을 보존한다.
+- 429 탐지 정규식 수정. 취소 E2E는 Pi marker를 검증하도록 이관했으며 기존 needs_review 및 실제 모델 호출 횟수 검증은 유지했다.
+- 검증: policy 단위 테스트 5/5 통과(6503c36). 이전 7e4993d SDK/실브라우저 통과, 제품 Room/취소 회귀는 이 패치 검증 대상. 현재 패치 Rust/통합 CI 결과 미확정. Codex/CLI 직접 연동 및 잔재 전수 검증은 남아 있다.
