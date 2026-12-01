@@ -66,8 +66,6 @@ assert.ok(!text('src/build_identity.rs').includes('source:"source-checkout"'),
   'health may not label moving checkout HEAD as a binary revision');
 has('src/api/system.rs',['"binaryBuildSha": crate::build_identity::running().commit']);
 
-assert.ok(!text('src/conversation/chat/runtime/turn.rs').includes('pure_chat_greeting'),
-  'obsolete pure_chat_greeting reference prevents product Rust compilation');
 has('src/conversation/chat/provider/tests.rs',
   ['malformed Anthropic tool frame must fail']);
 assert.ok(!text('src/conversation/chat/provider/tests.rs').includes(
@@ -155,7 +153,7 @@ for(const p of ['crates/dominion-agent-runtime/src/contracts.rs',
 }
 console.log('Pi active Chat/Room/SDK loop and Rust host authority contracts present (no runtime benchmark)');
 
-for(const p of ['src/host/execution/native_agent.rs','src/host/execution/effect.rs','src/conversation/chat/runtime/dispatch.rs','src/conversation/chat/runtime/capability.rs','src/conversation/chat/runtime/turn.rs']){
+for(const p of ['src/host/execution/native_agent.rs','src/host/execution/effect.rs','src/conversation/chat/runtime/dispatch.rs','src/conversation/chat/runtime/capability.rs','src/conversation/chat/runtime/pi_chat.rs']){
  const production=text(p).split('#[cfg(test)]')[0];
  for(const forbidden of ['mcp::','integrations::mcp','starts_with("mcp__")','personal_voice','recipe::voice_tag'])assert.ok(!production.includes(forbidden),p+' leaked connector identity '+forbidden);
 }
