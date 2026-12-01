@@ -481,6 +481,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     let mut pending_local=std::collections::HashMap::<String,Action>::new();
     let mut history_imported=false;
     let mut settled=false;
+    let mut bridge_ready=false;
     let mut model_stats=Value::Null;
     let mut reasoning=String::new();
     let mut first_token_ms=Value::Null;
@@ -513,7 +514,16 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         if text.len()>MAX_BRIDGE_LINE{return Err("Pi bridge record too large".into())}
         let event:Value=serde_json::from_str(&text).map_err(|_|"Invalid Pi JSONL frame")?;
         match event["type"].as_str(){
-            Some("ready")=>context.emit(json!({"type":"pi_ready","thinkingLevel":event["thinkingLevel"]})),
+            Some("ready")=>{
+                if bridge_ready||event["protocolVersion"]!=1
+                    ||event["runtime"]!="pi-durable-1.7.0"
+                    ||event["conversationId"].as_str().is_none_or(str::is_empty){
+                    return Err("Pi bridge protocol/runtime mismatch or duplicate ready".into());
+                }
+                bridge_ready=true;
+                context.emit(json!({"type":"pi_ready","thinkingLevel":event["thinkingLevel"],
+                    "runtime":event["runtime"],"conversationId":event["conversationId"]}));
+            },
             Some("history_import")=>{
                 // Pi requests legacy history only for an empty native transcript.
                 context.ensure_running()?;
@@ -550,6 +560,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 stdin.flush().await.map_err(|e|e.to_string())?;
             }
             Some("model_admission")=>{
+                if !bridge_ready{return Err("Pi model request before compatible bridge ready".into());}
                 let id=event["id"].as_str().filter(|id|id.len()<=128&&!id.is_empty())
                     .ok_or("Pi model admission ID invalid")?;
                 let admission=async{
@@ -717,6 +728,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 }
             }
             Some("done")=>{
+                if !bridge_ready{return Err("Pi result before compatible bridge ready".into());}
                 settled=true;
                 snapshot.answer=event["answer"].as_str()
                     .filter(|text|!text.trim().is_empty()).map(str::to_string);
