@@ -1,7 +1,7 @@
 // Pi is the ONLY model/agent loop. Tool authority remains in the DOMINION Rust host.
 import { createAgentSession, createExtensionRuntime, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-const MAX_LINE_BYTES = 1024 * 1024;
+const MAX_LINE_BYTES = 40 * 1024 * 1024; // Owner-bound images: 24 MiB total source
 const pending = new Map();
 let buffer = Buffer.alloc(0), initial = null;
 const send = (value) => process.stdout.write(JSON.stringify(value) + "\n");
@@ -109,7 +109,7 @@ try {
   });
   const baselineTokens = session.getSessionStats().tokens;
   send({ type: "ready" });
-  await session.prompt(config.prompt);
+  await session.prompt(config.prompt, config.images?.length ? { images: config.images } : undefined);
   const assistant = session.messages.filter((m) => m.role === "assistant").at(-1);
   const stats = session.getSessionStats();
   const tokensDelta = Object.fromEntries(["input","output","cacheRead","cacheWrite","total"]

@@ -23,14 +23,12 @@ pub(super) async fn run(
     let (reply_to,acceptance)=input_contract::prepare_input_and_acceptance(
         state,request,&session,session_id,task_id,execution_id,
         record_input,source_message_id)?;
-    if !request.attachment_ids.is_empty(){
-        return Err("Pi chat attachment conversion is not available in this build".into());
-    }
     let provider=request.provider_id.as_deref().unwrap_or("");
     let model=request.model.as_deref().unwrap_or("");
     let session_key=format!("{}:{}",session_id,request.agent_id.as_deref().unwrap_or("plain"));
     let job_input=json!({
         "prompt":request.input,"sessionId":session_id,
+        "attachmentIds":request.attachment_ids,
         "agentId":if plain_mode{None}else{request.agent_id.as_deref()},
         "providerId":provider,"model":model,
         "toolsEnabled":!plain_mode&&request.tools_enabled,
