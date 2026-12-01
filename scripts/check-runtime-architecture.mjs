@@ -27,7 +27,6 @@ for(const p of [
   'src/features/providers/probe.rs',
   'src/host/execution/job_control.rs',
   'src/host/execution/native_agent.rs',
-  'src/conversation/chat/runtime/turn.rs',
   'src/features/collaboration/room_cursor.rs',
   'src/features/collaboration/task_team.rs',
   'extensions/mcp-connector/src/mcp/modern.rs',
@@ -55,17 +54,11 @@ has('src/host/execution/pi_agent.rs',['pub async fn run_with_sink','authorized_t
 has('pi-bridge/runner.mjs',['createAgentSession','SessionManager.continueRecent','makeTool(spec)']);
 has('src/conversation/chat/runtime.rs',['pi_chat::run(','mod pi_chat;']);
 has('src/conversation/chat/runtime/pi_chat.rs',['native_agent::run_with_sink']);
-has('src/conversation/chat/runtime/turn.rs',
-  ['dominion_agent_sdk::dispatch_model_turn','dominion_agent_sdk::dispatch_batch']);
 has('crates/dominion-agent-runtime/src/drive.rs',
   ['pub async fn dispatch_model_turn','pub enum ModelAttempt',
    'pub fn settle_model_turn','pub fn settle_rejected_model_turn']);
 has('src/conversation/chat/protocol.rs',
   ['native_stream::SseDecoder','Packet::Data(value)','Packet::Done']);
-has('src/conversation/chat/runtime/turn.rs',
-  ['settle_rejected_chat_turn','settle_rejected_model_turn']);
-has('src/conversation/chat/runtime/turn.rs',
-  ['let lightweight_chat =','(!lightweight_chat || discovery["ownerActivated"]==true)']);
 has('build.rs',['DOMINION_BUILD_COMMIT','DOMINION_BUILD_IDENTITY_SOURCE',
   'watch_git_path("HEAD")']);
 has('src/build_identity.rs',['embedded-build','embedded-release','unavailable']);
@@ -86,8 +79,9 @@ has('crates/dominion-agent-algorithms/src/agent_loop.rs',
 has('src/api/sdk_runs.rs',['"phase":phase','"needs_review"=>"needs_review"']);
 has('src/conversation/chat/runtime.rs',
   ['ensure_task_resume_safe','run_has_uncertain_operation','LeaseGuard::acquire']);
-has('src/conversation/chat/runtime.rs',['mod input_contract;']);
-has('src/conversation/chat/runtime/turn.rs',['input_contract::prepare_input_and_acceptance']);
+has('src/conversation/chat/runtime.rs',['mod input_contract;','mod pi_chat;']);
+assert.ok(!existsSync(path.join(root,'src/conversation/chat/runtime/turn.rs')),'retired chat ReAct turn loop must stay removed');
+assert.ok(!existsSync(path.join(root,'src/conversation/chat/runtime/plain.rs')),'retired plain chat loop must stay removed');
 has('src/conversation/chat/runtime/input_contract.rs',
   ['pub(super) fn prepare_input_and_acceptance',
    'acceptanceSourceMessageId','retitle_if_placeholder']);
@@ -114,9 +108,6 @@ has('crates/dominion-agent-algorithms/src/harness.rs',
   ['macro_rules! harness_steps','both_loop_styles_share_one_control_flow_source']);
 has('crates/dominion-agent-algorithms/src/agent_loop.rs',
   ['crate::harness_steps!','runtime::dispatch_model_turn']);
-has('src/conversation/chat/runtime/turn.rs',
-  ['dominion_agent_sdk::harness_steps!',
-   'dominion_agent_sdk::dispatch_model_turn']);
 has('src/features/collaboration/room_cursor.rs',
   ['through_message_id','MAX_UNREAD_PER_TURN']);
 has('src/storage/sqlite/schema.rs',

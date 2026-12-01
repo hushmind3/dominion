@@ -2,7 +2,7 @@
 use super::{
     approval::{close_pending_approvals, request_approval},
     context::history,
-    provider::{select_provider, stream_completion},
+    provider::select_provider,
 };
 use super::{
     parse_text_tool_calls, Metrics, ToolCall, TurnRequest, MAX_ELAPSED, MAX_ROUNDS, MAX_TOKENS, MAX_TOOL_CALLS,
@@ -409,8 +409,6 @@ async fn wait_cancelled(state: &AppState, session_id: &str, generation: u64) {
 // separating streaming, program execution, approvals, and finalization.
 mod input_contract;
 mod pi_chat;
-mod plain;
-mod turn;
 mod harness;
 mod adaptation;
 mod program;
@@ -421,7 +419,6 @@ mod dispatch;
 mod planning;
 mod finalization;
 
-use turn::*;
 use harness::*;
 use adaptation::*;
 use program::*;
