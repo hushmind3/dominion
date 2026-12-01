@@ -362,7 +362,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         .kill_on_drop(true).spawn().map_err(|e|format!("Cannot launch Pi SDK: {e}"))?;
     let mut child=child;
     let stderr=child.stderr.take().ok_or("Pi bridge stderr unavailable")?;
-    let diagnostics=tokio::spawn(async move {
+    let mut diagnostics=tokio::spawn(async move {
         use tokio::io::AsyncReadExt;
         let mut bytes=Vec::new();
         let _=stderr.take(32768).read_to_end(&mut bytes).await;
@@ -537,9 +537,9 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         let _=child.start_kill();
         let _=tokio::time::timeout(std::time::Duration::from_secs(3),child.wait()).await;
     }
-    let bytes=match tokio::time::timeout(std::time::Duration::from_secs(3),diagnostics).await {
+    let bytes=match tokio::time::timeout(std::time::Duration::from_secs(3),&mut diagnostics).await {
         Ok(Ok(bytes))=>bytes,
-        _=>Vec::new(),
+        _=>{diagnostics.abort(); Vec::new()},
     };
     let mut error_text=String::from_utf8_lossy(&bytes).chars().take(1200).collect::<String>();
     if !route.api_key.is_empty(){error_text=error_text.replace(&route.api_key,"[REDACTED]");}
