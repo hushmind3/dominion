@@ -195,19 +195,11 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             .ok_or("Could not create DOMINION Pi session")?
     };
     let mut catalog=Vec::new();
-    // Preserve the cheap zero-schema path for purely explanatory questions.
-    // Requests for retrieval, freshness, files, local services or actions
-    // still receive their owner-approved tool catalog.
-    let lower=task.trim().to_lowercase();
-    let pure_explanation=input["piChat"]==true
-        &&input["allowedTools"].is_null()
-        &&!super::verification::looks_actionable(task)
-        &&(lower.ends_with('?')||lower.ends_with('？'))
-        &&!["검색","찾아","찾아봐","조사","확인","조회","최신","오늘","지금","날씨","뉴스",
-            "현재","웹","사이트","파일","읽","주가","가격","어디","예약","근처",
-            "search","look up","latest","current","weather","stock","read","find",
-            "fetch","browse","recent"].iter().any(|term|lower.contains(term));
-    if input["toolsEnabled"]!=false&&input["toolsExecutionEnabled"]!=false&&!pure_explanation{
+    // Pi, not a Rust keyword/shape heuristic, decides whether an authorized
+    // tool is needed. A harmless-looking question may still require retrieval
+    // or execution; suppressing the catalog bypasses native Pi tool_search.
+    // Plain chat is tool-free because its explicit owner mode disables tools.
+    if input["toolsEnabled"]!=false&&input["toolsExecutionEnabled"]!=false{
         let requested:Option<HashSet<&str>>=input["allowedTools"].as_array()
             .map(|items|items.iter().filter_map(Value::as_str).collect());
         for tool in tools::definitions_for(&context.state){
@@ -224,6 +216,13 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             if requested.as_ref().is_some_and(|allowed|!allowed.contains(tool.name.as_str())){continue}
             catalog.push(tool);
         }
+    }
+    // Keep the native Pi tool prefix stable across turns even if MCP discovery
+    // order changes. Stable schemas increase opportunities for provider caching.
+    // Reject ambiguous duplicate names before Pi receives a frozen catalog.
+    catalog.sort_unstable_by(|a,b|a.name.cmp(&b.name));
+    if catalog.windows(2).any(|pair|pair[0].name==pair[1].name){
+        return Err("Duplicate owner-approved Pi tool name".into());
     }
     // Only frozen host tools are registered. Upstream Pi owns deferred discovery.
     let deferred_tools=if catalog.len()>14&&input["allowedTools"].is_null(){
