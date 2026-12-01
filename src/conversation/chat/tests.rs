@@ -427,7 +427,7 @@ fn completed_compound_shell_file_creation_is_accepted_without_another_reviewer()
 }
 
 #[tokio::test]
-async fn ordinary_chat_runs_native_tools_through_the_imported_rust_kernel() {
+async fn ordinary_chat_runs_native_tools_through_pi_and_rust_host() {
     use axum::{extract::State, routing::post, Json, Router};
     use axum::response::IntoResponse;
     use std::sync::{Arc, Mutex};
@@ -468,12 +468,12 @@ async fn ordinary_chat_runs_native_tools_through_the_imported_rust_kernel() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let saved = tokio::time::timeout(Duration::from_secs(5), run_turn(&state, &request, &tx))
         .await.unwrap().unwrap().unwrap();
-    assert_eq!(saved["metadata"]["runtime"], "dominion-agent-sdk");
+    assert_eq!(saved["metadata"]["runtime"], "pi-sdk");
     let execution = state.store.all("execution").pop().unwrap();
-    assert_eq!(execution["kernelState"]["status"], "completed");
-    assert_eq!(execution["kernelState"]["receipts"].as_array().unwrap().len(), 2);
-    assert_eq!(execution["budget"]["tools"], 2);
-    assert!(execution["kernelState"]["inFlight"].as_array().unwrap().is_empty());
+    let job=state.store.get("job",execution["id"].as_str().unwrap()).unwrap();
+    assert_eq!(job["nativeState"]["status"], "completed");
+    assert_eq!(job["nativeState"]["receipts"].as_array().unwrap().len(), 2);
+    assert!(job["nativeState"]["inFlight"].as_array().unwrap().is_empty());
     let captured = requests.lock().unwrap();
     assert_eq!(captured.len(), 2);
     let evidence = captured[1]["messages"].as_array().unwrap().iter()
@@ -838,11 +838,11 @@ async fn plain_chat_is_one_model_call_without_agent_or_tools_and_preserves_follo
         assert!(!system.contains("NEVER_SHOW_AGENT_SENTINEL"),"{body}");
         assert!(!system.contains("PRIVATE_AGENT_MEMORY_NOT_ALLOWED"),"{body}");
         if index==0 {
-            // Owner memory is now a separate low-trust system context segment.
-            // Verify retrieval without requiring it to be merged into owner instructions.
+            // Pi keeps the cached system prefix stable; changing memory
+            // stays in the current user turn as lower-trust reference data.
             let memory_context=body["messages"].as_array().unwrap().iter()
-                .filter(|item|item["role"]=="system")
-                .filter_map(|item|item["content"].as_str())
+                .filter(|item|item["role"]=="user")
+                .map(|item|item["content"].to_string())
                 .collect::<Vec<_>>().join("\n");
             assert!(memory_context.contains("사용자는 지하철을 선호합니다."),"{body}");
             assert!(!memory_context.contains("PRIVATE_AGENT_MEMORY_NOT_ALLOWED"),"{body}");
@@ -864,7 +864,8 @@ async fn plain_chat_is_one_model_call_without_agent_or_tools_and_preserves_follo
         assert_eq!(run["runtime"],"plain-chat");
         assert_eq!(run["modelCalls"],1);
         assert_eq!(run["toolCalls"],0);
-        assert_eq!(run["kernelState"]["modelInFlight"],false);
+        let job=state.store.get("job",run["id"].as_str().unwrap()).unwrap();
+    assert_eq!(job["nativeInFlight"],false);
     }
     server.abort();
     let _=std::fs::remove_dir_all(&state.config.data_dir);
