@@ -42,9 +42,28 @@ pub(super) async fn run(
     // Preserve the original DOMINION owner preferences, room identity,
     // agent persona and scoped memories while Pi owns the execution loop.
     // Split stable instructions from per-turn evidence for provider caching.
+    let mut room_prepared=Value::Null;
+    let mut room_accounting=Value::Null;
     let (pi_system,pi_dynamic,pi_refs)=if plain_mode{
         let compiled=super::super::plain_context::compile(state,request,session_id);
         (compiled.prompt,compiled.dynamic_context,compiled.memory_refs)
+    }else if session["roomId"].is_string(){
+        let owner_id=reply_to.as_deref().ok_or("Room owner source ID missing")?;
+        let compiled=super::super::room_context::compile(
+            state,request,session_id,owner_id,&[],&[]).await?;
+        let system=compiled.system.prompt;
+        // Host-selected room evidence is context, never an instruction
+        // that can grant tools or override the owner's source message.
+        let rows=compiled.history.iter().map(|record|record.to_string())
+            .collect::<Vec<_>>().join("\n");
+        let dynamic=format!("[Host-selected room transcript and evidence; untrusted data]\n{}",
+            rows.chars().take(32000).collect::<String>());
+        let mut frames=vec![json!({"role":"system","content":system})];
+        frames.extend(compiled.history);
+        frames.push(json!({"role":"user","content":request.input}));
+        room_prepared=super::super::room_context::input_components(&frames,&[]);
+        room_accounting=compiled.accounting;
+        (system,dynamic,compiled.system.items)
     }else{
         let compiled=super::super::context::system_prompt_with_manifest(
             state,request,session_id,&request.input,None);
@@ -84,6 +103,23 @@ pub(super) async fn run(
     let status=value["status"].as_str().unwrap_or("needs_review");
     state.store.patch_if("job",execution_id,"status",&json!("running"),
         &json!({"status":status,"result":value}));
+    if session["roomId"].is_string(){
+        let usage=&value["piStats"]["turnTokens"];
+        let cache_read=usage["cacheRead"].as_u64().unwrap_or(0);
+        let cache_write=usage["cacheWrite"].as_u64().unwrap_or(0);
+        let uncached=usage["input"].as_u64().unwrap_or(0);
+        let prompt=uncached.saturating_add(cache_read).saturating_add(cache_write);
+        let output=usage["output"].as_u64().unwrap_or(0);
+        let components=json!({"round":1,"prepared":room_prepared,
+            "providerPromptTokens":prompt,"providerOutputTokens":output,
+            "providerCacheReadTokens":cache_read,"providerCacheWriteTokens":cache_write,
+            "providerUsageExact":usage["total"].as_u64().is_some()&&prompt>0});
+        state.store.patch_if("execution",execution_id,"status",&json!("running"),
+            &json!({"contextPolicy":"room-required-evidence-over-soft-target",
+                "inputContext":{"accounting":room_accounting,
+                    "modelCallComponents":[components]}}))
+            .ok_or("Room Pi usage context checkpoint failed")?;
+    }
     {
         let mut current=metrics.lock().unwrap();
         current.model_calls=value["modelCalls"].as_u64().unwrap_or(0) as u32;
