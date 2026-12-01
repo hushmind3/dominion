@@ -554,8 +554,13 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 json!({"tool":r.tool,"arguments":r.arguments,"result":r.result,
                     "status":if r.success{"completed"}else{"failed"}})
             }).collect::<Vec<_>>();
+            // Verify file evidence inside the *actual pinned job worktree*.
+            // Checking the parent workspace could falsely accept a stale file
+            // while an isolated team worker never changed its own artifact.
+            let mut verification_state=context.state.clone();
+            verification_state.config.workspace=workspace.clone();
             let gaps=super::verification::check_acceptance(
-                &context.state,task,external_checks,&receipt_evidence);
+                &verification_state,task,external_checks,&receipt_evidence);
             if !gaps.is_empty(){all_pass=false;}
         }
         if !all_pass||(request.require_evidence&&request.checks.is_empty()
