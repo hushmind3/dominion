@@ -409,21 +409,15 @@ async fn wait_cancelled(state: &AppState, session_id: &str, generation: u64) {
 // separating streaming, program execution, approvals, and finalization.
 mod input_contract;
 mod pi_chat;
-mod harness;
-mod adaptation;
 mod program;
 mod selection;
 mod capability;
-mod shortcuts;
 mod dispatch;
 mod planning;
 mod finalization;
 
-use harness::*;
-use adaptation::*;
 use program::*;
 use selection::*;
-use shortcuts::*;
 use dispatch::*;
 use planning::*;
 use finalization::*;
