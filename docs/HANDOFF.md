@@ -86,3 +86,7 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - 68fdfca fast 전체 성공(46730667068); 공식 Pi read/write/edit/bash 실제 파일/셸 테스트 통과. 32b7dcde 브라우저 및 Rust SDK 성공(46730433963,46730433838). 기존 product 실패는 MCP 승인 timeout(46729053271), 별개 확인 필요.
 - Rust runtime scheduler.rs, dispatch.rs, 구형 dispatch_safety 테스트 및 미사용 Host DurableJournal 삭제. 이전 예산/병렬 배치 실행 알고리즘과 model/tool 실행 trait 제거. 공개 request/result schema와 역사적 snapshot/receipt replay만 유지. 기존 SDK 외부 컴파일 계약의 의도된 변경이며 원본 baseline Git 기록 보존. PI 실행 승인/비용/취소 및 actual effects 검증은 기존 실통합 테스트 유지.
 - 기본 파일 읽기/쓰기/편집/셸의 Rust dispatch arms와 중복 편집/셸 실행 함수를 삭제; 해당 호출은 Pi 외에는 거부. 명시적 line-range CAS, directory pagination, argv terminal 및 제품 도구는 Pi 기본 도구와 다른 계약으로 유지. 이번 커밋 컴파일 결과 미확정. 프론트 미수정.
+
+## 2026-12-02 실모델 2-way 비교
+- scripts/compare-pi-harness.mjs 및 sub3-real-model-benchmark.yml 추가. old SHA 9ee848c770bd6092bb077604afe2347f7c6ac210 vs 실행 시점 branch3 SHA, 두 실제 Rust 바이너리의 embedded SHA/별도 작업 경로 확인. 같은 단일 Ollama qwen3:1.7b 모델 digest, 동일 허용 도구/한도/샘플링, 사례 순서 교대, 작업마다 모델 unload/warmup. 3가지 파일 작업의 정확한 산출물/원본 유지/실제 종료 상태 판정. 실제 공급자 SSE usage와 호출 수/latency 측정. usage 누락은 null로 유지; 실패 포함. no paid API, 기존 사용자 데이터 접근 없음. 오픈 모델 공식 https://ollama.com/library/qwen3:1.7b, 공식 릴리스 https://github.com/ollama/ollama/releases/tag/v0.40.18 (linux-amd64 SHA256 고정). 이 작은 모델은 최초 비교에 선택한 조건이며 사용자 로컬 9B/27B 성능 일반화 불가.
+- GitHub Actions push-trigger 실행으로 실제 CPU 비교를 시작한다. 아직 측정 결과는 없으며 테스트 fixture를 실모델 성능으로 계산하지 않는다. 로컬 컨테이너는 GitHub DNS/Cargo/지원 Node 런타임 부족. 프론트 미수정.
