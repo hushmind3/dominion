@@ -1,16 +1,19 @@
 // Pi is the ONLY model/agent loop. Tool authority remains in the DOMINION Rust host.
 import { createAgentSession, createExtensionRuntime, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
+import { createRunBudget, resolveThinkingLevel } from "./policy.mjs";
 const MAX_LINE_BYTES = 40 * 1024 * 1024; // Owner-bound images: 24 MiB total source
 const pending = new Map();
-let buffer = Buffer.alloc(0), initial = null;
+let buffer = Buffer.alloc(0), initial = null, hostDisconnected = false;
 const send = (value) => process.stdout.write(JSON.stringify(value) + "\n");
 function receive(line) {
   const record = JSON.parse(line);
   if (initial) { const resolve = initial; initial = null; resolve(record); return; }
-  if (record.type === "tool_result" && typeof record.id === "string") {
-    const resolve = pending.get(record.id);
-    if (resolve) { pending.delete(record.id); resolve(record); }
+  if (["tool_result", "model_admission_result"].includes(record.type) && typeof record.id === "string") {
+    const key = record.type + ":" + record.id;
+    const resolve = pending.get(key);
+    if (resolve) { pending.delete(key); resolve(record); }
   }
 }
 process.stdin.on("data", (chunk) => {
@@ -26,10 +29,25 @@ process.stdin.on("data", (chunk) => {
   }
 });
 process.stdin.on("end", () => {
+  hostDisconnected = true;
+  if (initial) { const resolve = initial; initial = null; resolve({ type: "disconnected" }); }
   for (const resolve of pending.values()) resolve({ ok: false, error: "Host disconnected" });
   pending.clear();
 });
 const ready = new Promise((resolve) => { initial = resolve; });
+async function requestHost(request, replyType, signal) {
+  if (hostDisconnected || signal?.aborted) return { ok: false, error: "Host disconnected or cancelled" };
+  const key = replyType + ":" + request.id;
+  if (pending.has(key)) return { ok: false, error: "Duplicate host request ID" };
+  const reply = new Promise((resolve) => pending.set(key, resolve));
+  const abort = () => {
+    const resolve = pending.get(key);
+    if (resolve) { pending.delete(key); resolve({ ok: false, error: "Cancelled" }); }
+  };
+  signal?.addEventListener("abort", abort, { once: true });
+  try { send(request); return await reply; }
+  finally { signal?.removeEventListener("abort", abort); pending.delete(key); }
+}
 function makeTool(spec) {
   return {
     name: spec.name,
@@ -38,12 +56,8 @@ function makeTool(spec) {
     parameters: Type.Unsafe(spec.schema),
     executionMode: "sequential",
     async execute(id, args, signal) {
-      const reply = new Promise((resolve) => pending.set(id, resolve));
-      send({ type: "tool_call", id, name: spec.name, arguments: args });
-      const abort = () => { const resolve = pending.get(id); if (resolve) { pending.delete(id); resolve({ ok: false, error: "Cancelled" }); } };
-      signal?.addEventListener("abort", abort, { once: true });
-      let value;
-      try { value = await reply; } finally { signal?.removeEventListener("abort", abort); }
+      const value = await requestHost({ type: "tool_call", id, name: spec.name, arguments: args },
+        "tool_result", signal);
       if (!value.ok) throw Error(String(value.error || "Host tool rejected"));
       const serialized = JSON.stringify(value.result ?? null);
       return { content: [{ type: "text", text: serialized.length > 24000 ? serialized.slice(0, 24000) + "\n[truncated]" : serialized }], details: value.result };
@@ -91,37 +105,74 @@ try {
     sessionManager: manager,
     // A failed or unacknowledged paid POST is not safe to replay. Rust keeps
     // the ambiguous execution under needs_review instead of Pi retrying it.
-    settingsManager: SettingsManager.inMemory({ compaction: { enabled: true }, retry: { enabled: false, maxRetries: 0 } }),
+    settingsManager: SettingsManager.inMemory({ compaction: { enabled: !config.plainMode }, retry: { enabled: false, maxRetries: 0 } }),
     resourceLoader, tools: config.tools.map((tool) => tool.name), customTools: config.tools.map(makeTool),
   }));
-  // A plain chat has exactly one paid model completion. Pi's own
-  // finishTurn boundary exits before a provider-proposed tool can cause a
-  // second completion. DOMINION still supplies no callable tools.
-  if (config.plainMode) session.agent.finishTurn = async () => ({ action: "end" });
-  let modelCalls = 0, toolCalls = 0, limitsExceeded = false, chargedTokens = 0;
-  let firstTokenMs = null;
+  const level = resolveThinkingLevel(config.thinkingEffort, config.thinkingRequested, session.getAvailableThinkingLevels());
+  if (level !== null) session.setThinkingLevel(level);
+  // Keep Pi's own finalization hook; plain chat stops only after it runs.
+  const finishTurn = session.agent.finishTurn;
+  if (config.plainMode) session.agent.finishTurn = async (turn, signal) => {
+    await finishTurn?.(turn, signal);
+    return { action: "end" };
+  };
   const startedAt = Date.now();
-  // The post-completion usage ledger stops the next Pi model turn before
-  // an over-budget chain can keep spending. A provider's current request
-  // cannot be unbilled retroactively.
-  const tokenCeiling = config.limits.maxEstimatedTokens || 250000;
+  const budget = createRunBudget(config.limits, config.plainMode);
+  let toolCalls = 0, toolLimitExceeded = false, modelSequence = 0, firstTokenMs = null;
+  // Pi 1.7.0's SDK calls ModelRuntime.streamSimple for conversational requests
+  // AND compaction. Guard that actual stream boundary, not message_start
+  // (which is emitted after the provider request has already begun).
+  const originalStream = runtime.streamSimple.bind(runtime);
+  runtime.streamSimple = (selected, context, options) => {
+    const out = createAssistantMessageEventStream();
+    const id = "model-" + (++modelSequence);
+    const fail = (reason) => {
+      const stopReason = options?.signal?.aborted ? "aborted" : "error";
+      const error = { role: "assistant", content: [], api: selected.api,
+        provider: selected.provider, model: selected.id,
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        stopReason, errorMessage: String(reason), timestamp: Date.now() };
+      out.push({ type: "error", reason: stopReason, error });
+      out.end();
+    };
+    void (async () => {
+      let admitted = false;
+      try {
+        if (selected.provider !== model.provider || selected.id !== model.id) throw Error("Pi attempted to change the pinned route");
+        const denial = budget.denial();
+        if (denial) throw Error(denial);
+        const approval = await requestHost({ type: "model_admission", id }, "model_admission_result", options?.signal);
+        if (!approval.ok) throw Error(approval.error || "Model request rejected by host");
+        admitted = true;
+        if (options?.signal?.aborted) throw Error("Cancelled before dispatch");
+        budget.begin();
+        const source = originalStream(selected, context, options);
+        for await (const event of source) {
+          if (event.type === "done" || event.type === "error") {
+            const result = event.type === "done" ? event.message : event.error;
+            budget.settle(result.usage);
+            send({ type: "model_settled", id, usage: result.usage,
+              stopReason: result.stopReason,
+              rateLimited: result.stopReason === "error" && /\\b429\\b/.test(result.errorMessage || "") });
+            admitted = false;
+            out.push(event);
+            out.end();
+            return;
+          }
+          out.push(event);
+        }
+        throw Error("Pi model stream closed without a terminal result");
+      } catch (error) {
+        if (admitted) send({ type: "model_settled", id, outcomeUnknown: true });
+        fail(error instanceof Error ? error.message : error);
+      }
+    })();
+    return out;
+  };
   session.subscribe((event) => {
-    if (event.type === "message_start" && event.message?.role === "assistant") {
-      if (++modelCalls > Math.min(config.limits.maxModelCalls, config.limits.maxSteps ?? Infinity) || chargedTokens >= tokenCeiling
-        || Date.now() - startedAt >= config.limits.maxElapsedMs) {
-        limitsExceeded = true;
-        void session.abort();
-      }
-    }
-    if (event.type === "message_end" && event.message?.role === "assistant") {
-      chargedTokens += Math.max(0, event.message.usage?.totalTokens ?? 0);
-      if (chargedTokens > tokenCeiling) {
-        limitsExceeded = true;
-        void session.abort();
-      }
-    }
     if (event.type === "tool_execution_start" && ++toolCalls > config.limits.maxToolCalls) {
-      limitsExceeded = true; void session.abort();
+      toolLimitExceeded = true; void session.abort();
     }
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
       if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt;
@@ -134,13 +185,12 @@ try {
       send({ type: "event", name: event.type, tool: event.toolName });
     }
   });
-  const baselineTokens = session.getSessionStats().tokens;
-  send({ type: "ready" });
+  send({ type: "ready", thinkingLevel: session.thinkingLevel });
   await session.prompt(config.prompt, config.images?.length ? { images: config.images } : undefined);
   const assistant = session.messages.filter((m) => m.role === "assistant").at(-1);
   const stats = session.getSessionStats();
-  const tokensDelta = Object.fromEntries(["input","output","cacheRead","cacheWrite","total"]
-    .map((key) => [key, Math.max(0, (stats.tokens[key] ?? 0) - (baselineTokens[key] ?? 0))]));
+  const modelBudget = budget.snapshot();
+  const tokensDelta = modelBudget.tokens;
   const reasoning = assistant?.content?.filter((part) => part.type === "thinking")
     .map((part) => part.thinking).filter(Boolean).join("\n") ?? "";
   const disallowed = config.plainMode &&
@@ -148,7 +198,8 @@ try {
   send({ type: "done", answer: disallowed ? null : (session.getLastAssistantText() ?? null),
     reasoning, firstTokenMs: firstTokenMs ?? Date.now() - startedAt,
     modelElapsedMs: Date.now() - startedAt,
-    modelCalls, toolCalls, stats, tokensDelta, limitsExceeded,
+    modelCalls: modelBudget.calls, toolCalls, stats, tokensDelta,
+    limitsExceeded: modelBudget.exceeded || toolLimitExceeded,
     providerError: disallowed || assistant?.stopReason === "error" || assistant?.stopReason === "aborted" });
 } catch (error) {
   send({ type: "error", error: String(error instanceof Error ? error.message : error) });

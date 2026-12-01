@@ -52,7 +52,7 @@ mkdirSync(nodeTarget,{recursive:true});
 copyFileSync(nodeSource,path.join(nodeTarget,nodeName));
 if(!windows)chmodSync(path.join(nodeTarget,nodeName),0o755);
 mkdirSync(piTarget,{recursive:true});
-for(const file of ['runner.mjs','package.json']){
+for(const file of ['runner.mjs','policy.mjs','package.json']){
  copyFileSync(path.join(piSource,file),path.join(piTarget,file));
 }
 cpSync(path.join(piSource,'node_modules'),path.join(piTarget,'node_modules'),{recursive:true});

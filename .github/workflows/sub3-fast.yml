@@ -23,7 +23,7 @@ jobs:
           node-version: '24'
       - run: node scripts/check-runtime-architecture.mjs
       - run: node --check pi-bridge/runner.mjs
-      - run: node --test scripts/pi-desktop-contract.test.mjs
+      - run: node --test scripts/pi-desktop-contract.test.mjs pi-bridge/policy.test.mjs
       - run: node --check web/e2e/sub3-native-live.mjs
       - run: node --check scripts/mcp-echo-modern-server.mjs
       - run: npm install --prefix sdk/typescript --no-package-lock --ignore-scripts --no-audit
@@ -61,6 +61,7 @@ jobs:
       - run: cargo test --locked -p dominion-agent-runtime --lib
       # SDK library has zero unit tests; execute actual policy/safety suites.
       - run: cargo test --locked -p dominion-agent-sdk --test dispatch_safety
+      - run: cargo test --locked --bin dominion transcript_namespaces_are_disjoint
       - run: cargo test --locked --bin dominion unknown_paid_generation_is_needs_review_even_after_owner_cancel
       - run: cargo test --locked --bin dominion unknown_tool_effect_blocks_a_successful_final_answer
       - run: cargo test --locked --bin dominion cancelled_paid_dispatch_only_relabels_as_review_with_both_durable_fences

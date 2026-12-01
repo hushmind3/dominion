@@ -270,6 +270,12 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     let session_dir=dir.join("sessions");
     std::fs::create_dir_all(&agent_dir).map_err(|e|e.to_string())?;
     std::fs::create_dir_all(&session_dir).map_err(|e|e.to_string())?;
+    let thinking_effort=input["piReasoningEffort"].as_str().or_else(||input["reasoningEffort"].as_str())
+        .filter(|effort|!effort.is_empty());
+    let thinking_requested=input["piThinkingRequested"].as_bool().or_else(||input["thinking"].as_bool());
+    let disable_thinking=match thinking_effort{
+        Some("none"|"off")=>true,Some(_)=>false,None=>thinking_requested==Some(false)
+    };
     let model_config=agent_dir.join("models.json");
     std::fs::write(&model_config,serde_json::to_vec(&json!({"providers":{
         "dominion-route":{"api":api,"baseUrl":route.base_url,
@@ -277,8 +283,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 "id":route.model,"reasoning":route.capabilities.reasoning==Some(true),
                 "input":if route.capabilities.vision==Some(false){json!(["text"])}
                     else{json!(["text","image"])},
-                "samplingParams":if route.reasoning_protocol=="deepseek"
-                    &&(input["piThinkingRequested"]==false||input["piReasoningEffort"]=="none"){
+                "samplingParams":if route.reasoning_protocol=="deepseek"&&disable_thinking{
                     json!({"thinking":{"type":"disabled"}})
                 }else{json!({})},
                 "contextWindow":route.context_tokens.unwrap_or(131072),
@@ -419,6 +424,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "images":images,
         "continueRecent":input["piChat"]==true,
         "plainMode":input["piPlain"]==true,
+        "thinkingRequested":thinking_requested,"thinkingEffort":thinking_effort,
         "initialHistory":initial_history,
         "limits":{"maxModelCalls":request.limits.max_model_calls,
             "maxSteps":request.limits.max_steps,
@@ -435,6 +441,12 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     let mut model_elapsed_ms=Value::Null;
     let mut pi_error=None::<String>;
     let model_deadline=std::time::Instant::now();
+    let mut model_permit:Option<(String,tokio::sync::OwnedSemaphorePermit)>=None;
+    let mut admitted_model_calls=0usize;
+    let mut settled_model_tokens=0u64;
+    let mut model_outcome_unknown=false;
+    let model_call_limit=request.limits.max_steps.min(request.limits.max_model_calls)
+        .min(if input["piPlain"]==true{1}else{usize::MAX});
     loop{
         // Protect even a completely silent provider stream. Pi's event-side
         // budget cannot fire when the remote model emits no more events.
@@ -452,7 +464,54 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         if text.len()>MAX_BRIDGE_LINE{return Err("Pi bridge record too large".into())}
         let event:Value=serde_json::from_str(&text).map_err(|_|"Invalid Pi JSONL frame")?;
         match event["type"].as_str(){
-            Some("ready")=>context.emit(json!({"type":"pi_ready"})),
+            Some("ready")=>context.emit(json!({"type":"pi_ready","thinkingLevel":event["thinkingLevel"]})),
+            Some("model_admission")=>{
+                let id=event["id"].as_str().filter(|id|id.len()<=128&&!id.is_empty())
+                    .ok_or("Pi model admission ID invalid")?;
+                let admission=async{
+                    context.ensure_running()?;
+                    if model_permit.is_some()||admitted_model_calls>=model_call_limit
+                        ||settled_model_tokens>=request.limits.max_estimated_tokens{
+                        return Err("Pi model admission budget exhausted or another request is in flight".to_owned());
+                    }
+                    let current=context.state.store.get("job",&context.job_id)
+                        .ok_or("Running Pi job disappeared")?;
+                    if !external::job_authorized(&context.state,&current){
+                        return Err("Plugin authority revoked before model request".into());
+                    }
+                    let permit=tokio::time::timeout(std::time::Duration::from_secs(30),
+                        crate::engine::gateway::acquire(&route.base_url,route.local)).await
+                        .map_err(|_|"Timed out waiting for provider generation slot".to_owned())?;
+                    context.ensure_running()?;
+                    crate::engine::gateway::reserve_generation(&route.base_url,&route.model,
+                        route.requests_per_minute)?;
+                    Ok::<_,String>(permit)
+                }.await;
+                let reply=match admission{
+                    Ok(permit)=>{
+                        model_permit=Some((id.to_owned(),permit));
+                        admitted_model_calls+=1;
+                        json!({"type":"model_admission_result","id":id,"ok":true})
+                    },
+                    Err(error)=>json!({"type":"model_admission_result","id":id,"ok":false,"error":error}),
+                };
+                stdin.write_all(reply.to_string().as_bytes()).await.map_err(|e|e.to_string())?;
+                stdin.write_all(b"\n").await.map_err(|e|e.to_string())?;
+                stdin.flush().await.map_err(|e|e.to_string())?;
+            }
+            Some("model_settled")=>{
+                let id=event["id"].as_str().ok_or("Pi model settlement ID missing")?;
+                if model_permit.as_ref().map(|(key,_)|key.as_str())!=Some(id){
+                    return Err("Pi model settlement does not match active admission".into());
+                }
+                model_permit.take();
+                settled_model_tokens=settled_model_tokens.saturating_add(
+                    event["usage"]["totalTokens"].as_u64().unwrap_or(0));
+                model_outcome_unknown|=event["outcomeUnknown"]==true;
+                if event["rateLimited"]==true{
+                    crate::engine::gateway::mark_rate_limited(&route.base_url,&route.model);
+                }
+            }
             Some("delta")=>{
                 context.state.bus.emit(json!({"type":"job_event","jobId":context.job_id,
                     "event":{"type":"text_delta","delta":event["text"]}}));
@@ -529,6 +588,11 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             _=>{}
         }
     }
+    if model_permit.is_some(){
+        model_outcome_unknown=true;
+    }
+    // Retain admission until the child has stopped; otherwise another local
+    // model request could start while the old Pi process is still streaming.
     drop(stdin);
     // A Pi bridge can keep its stderr pipe open after the JSONL stream settles.
     // Waiting for that pipe without killing a stuck child deadlocks job settlement.
@@ -541,6 +605,13 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         Ok(Ok(bytes))=>bytes,
         _=>{diagnostics.abort(); Vec::new()},
     };
+    drop(model_permit);
+    if model_outcome_unknown||snapshot.model_calls!=admitted_model_calls{
+        pi_error=Some("Pi model admission or settlement is uncertain; inspect before retrying".into());
+    }
+    model_stats["admittedModelCalls"]=json!(admitted_model_calls);
+    model_stats["settledModelTokens"]=json!(settled_model_tokens);
+    model_stats["modelOutcomeUnknown"]=json!(model_outcome_unknown);
     let mut error_text=String::from_utf8_lossy(&bytes).chars().take(1200).collect::<String>();
     if !route.api_key.is_empty(){error_text=error_text.replace(&route.api_key,"[REDACTED]");}
     if !settled{snapshot.stop(Status::NeedsReview,
@@ -578,7 +649,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             snapshot.stop(Status::NeedsReview,"Pi answer lacks required host verification evidence");
         }else{snapshot.status=Status::Completed;}
     }
-    snapshot.charged_tokens=model_stats["turnTokens"]["total"].as_u64().unwrap_or(0);
+    snapshot.charged_tokens=model_stats["turnTokens"]["total"].as_u64().unwrap_or(settled_model_tokens);
     let witness=super::native_evidence::artifact_witness(&workspace,&request.checks);
     context.checkpoint(json!({"nativeState":snapshot,"nativeInFlight":false,
         "nativeEvidenceFinal":witness,"nativePiStats":model_stats}))?;

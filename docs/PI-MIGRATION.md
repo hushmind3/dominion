@@ -26,3 +26,6 @@ The Pi browser->Rust->model->SQLite integration passed before the old kernel's p
 Provider-reported Pi token and cacheRead/cacheWrite statistics are persisted per turn. **No new measured cache-hit percentage is available**; the old 18% baseline is not a verified improvement.
 
 Additional cleanup: the obsolete Rust paid-model turn dispatcher (`crates/dominion-agent-runtime/src/drive.rs`) and its `AgentLoop`/`AgentPorts` kernel-embedding API are removed; Pi exclusively owns model requests.
+
+## 2026-12-02 요청 경계와 호환성
+Pi 1.7.0 고정 소스(`fb0fe823539f6d04850f6e34748c01f01f212e1f`, MIT)의 ModelRuntime 스트림 계약을 사용한다. DOMINION은 대화 및 압축 모델 요청 전 예산·동시성·RPM을 승인하고 Pi의 모델/압축/도구 루프를 다시 구현하지 않는다. 모드와 에이전트별 세션 분리, 실제 도구 이벤트, 모델 추론 강도, 단일 일반 채팅 요청 경계를 연결했다. 이 변경의 실제 SDK 통합 검증은 미완료이며 Codex/CLI 호환과 배포 패키지를 별도로 검증해야 한다.
