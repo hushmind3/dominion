@@ -84,6 +84,9 @@ test("real durable bridge commits model and tool tasks, reopens SQLite and dedup
     const first=await execute({...config,requestId:"first",importHistory:true},hostTool,
       {history:[{role:"user",content:"LEGACY_IMPORT_MARKER"}]});
     assert.equal(first.events.filter(e=>e.type==="history_import").length,1);
+    assert.equal(first.events.filter(e=>e.type==="ready").length,1);
+    assert.equal(first.events.find(e=>e.type==="ready").protocolVersion,1);
+    assert.equal(first.events.find(e=>e.type==="ready").runtime,"pi-durable-1.7.0");
     assert.ok(JSON.stringify(observed[0].messages).includes("LEGACY_IMPORT_MARKER"));
     assert.equal(first.done.answer,"FIRST_ANSWER");
     assert.equal(first.events.filter(e=>e.type==="delta").map(e=>e.text).join(""),"FIRST_ANSWER");
@@ -110,6 +113,8 @@ test("real durable bridge commits model and tool tasks, reopens SQLite and dedup
     const compact=await execute({...config,sessionDir:compactDir,requestId:"compact",
       compactOnly:true,initialHistory:longHistory},hostTool);
     assert.equal(compact.done.answer,null);
+    assert.equal(compact.events.filter(e=>e.type==="ready").length,1);
+    assert.equal(compact.events.find(e=>e.type==="ready").protocolVersion,1);
     assert.ok(compact.done.stats.compaction.entryId,"Pi must commit an actual summary entry");
     assert.ok(compact.done.stats.compaction.summary.includes("SECOND_ANSWER"));
     assert.equal(compact.done.modelCalls,1);
