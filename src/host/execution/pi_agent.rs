@@ -8,6 +8,44 @@ use tokio::{io::{AsyncBufReadExt,AsyncWriteExt,BufReader},process::Command};
 
 const MAX_BRIDGE_LINE:usize=1024*1024;
 const PI_PROTOCOL:&str="pi-sdk-1.7.0-v1";
+const DISCOVERY_SEARCH:&str="dominion_tool_search";
+const DISCOVERY_CALL:&str="dominion_tool_call";
+fn discovery_spec(name:&str)->ToolSpec{
+    match name{
+        DISCOVERY_SEARCH=>ToolSpec{name:name.into(),
+            description:"Find owner-authorized tools matching your requested action; the result includes callable schemas. Use before invoking hidden tools.".into(),
+            schema:json!({"type":"object","properties":{
+                "query":{"type":"string","minLength":1,"maxLength":256},
+                "limit":{"type":"integer","minimum":1,"maximum":8}},
+                "required":["query"],"additionalProperties":false}),read_only:true},
+        _=>ToolSpec{name:DISCOVERY_CALL.into(),
+            description:"Execute a tool previously disclosed by dominion_tool_search. The Rust host validates original authorization and JSON schema.".into(),
+            schema:json!({"type":"object","properties":{
+                "name":{"type":"string","minLength":1},
+                "arguments":{"type":"object"}},
+                "required":["name","arguments"],"additionalProperties":false}),
+            read_only:false},
+    }
+}
+fn search_catalog(catalog:&[ToolSpec],query:&str,limit:usize)->Value{
+    let terms=query.to_lowercase().split(|c:char|!c.is_alphanumeric())
+        .filter(|s|!s.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+    let mut ranked=catalog.iter().filter(|t|
+        t.name!=DISCOVERY_SEARCH&&t.name!=DISCOVERY_CALL).map(|tool|{
+        let name=tool.name.to_lowercase();
+        let description=tool.description.to_lowercase();
+        let score=terms.iter().map(|term|{
+            if name.contains(term){6}else if description.contains(term){1}else{0}
+        }).sum::<u32>();
+        (score,tool)
+    }).filter(|(score,_)|*score>0).collect::<Vec<_>>();
+    ranked.sort_by(|a,b|b.0.cmp(&a.0).then_with(||a.1.name.cmp(&b.1.name)));
+    json!({"tools":ranked.into_iter().take(limit.clamp(1,8))
+        .map(|(_,tool)|json!({"name":tool.name,
+            "description":tool.description,"schema":tool.schema,
+            "readOnly":tool.read_only})).collect::<Vec<_>>()})
+}
+
 
 fn bridge_path()->PathBuf{
     std::env::var_os("DOMINION_PI_BRIDGE").map(PathBuf::from)
@@ -77,7 +115,8 @@ async fn authorized_tool(context:&JobContext,job:&Value,session:&str,workspace:&
         .ok_or("Pi operation intent already exists or could not be persisted")?;
     let expected_directive=current["nativeDirective"].clone();
     let result=async{
-        if external::job_tool_requires_approval(&context.state,&current,&action.tool)
+        if action.tool!=DISCOVERY_SEARCH
+            &&external::job_tool_requires_approval(&context.state,&current,&action.tool)
             &&!chat::approve_native_tool(&context.state,session,&action.tool,
                 &action.arguments,&context.job_id,&operation_id).await{
             return Err("Pi tool operation not approved".into());
@@ -89,7 +128,11 @@ async fn authorized_tool(context:&JobContext,job:&Value,session:&str,workspace:&
             ||!external::job_authorized(&context.state,&latest){
             return Err("Owner changed task or revoked authorization".into());
         }
-        let value=if external::is_external(&action.tool){
+        let value=if action.tool==DISCOVERY_SEARCH{
+            let query=action.arguments["query"].as_str().unwrap_or("");
+            let limit=action.arguments["limit"].as_u64().unwrap_or(8) as usize;
+            search_catalog(catalog,query,limit)
+        }else if external::is_external(&action.tool){
             let contract=external::verify_external_contract(&context.state,&latest,spec)?;
             external::call_pinned_external(&context.state,spec,&action.arguments,&contract).await?
         }else{
@@ -179,6 +222,20 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             if requested.as_ref().is_some_and(|allowed|!allowed.contains(tool.name.as_str())){continue}
             catalog.push(tool);
         }
+    }
+    let mut model_catalog=catalog.clone();
+    // Pi still owns decisions. Fixed two-schema discovery keeps the prompt
+    // prefix stable when the owner has many MCP/Skills/local tools.
+    // Original schemas remain private until search and are always validated
+    // at the Rust effect boundary, never merely by the proxy.
+    if catalog.len()>14&&input["allowedTools"].is_null(){
+        model_catalog=catalog.iter().filter(|t|matches!(t.name.as_str(),
+            "workspace_read"|"workspace_write"|"workspace_replace"|
+            "workspace_list"|"shell_exec"|"web_search"|"file_read"))
+            .cloned().collect();
+        model_catalog.push(discovery_spec(DISCOVERY_SEARCH));
+        model_catalog.push(discovery_spec(DISCOVERY_CALL));
+        catalog.push(discovery_spec(DISCOVERY_SEARCH));
     }
     let checks=if input["checks"].is_array(){
         serde_json::from_value::<Vec<Criterion>>(input["checks"].clone())
@@ -338,7 +395,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     }else{Vec::new()};
     let start=json!({"type":"start","cwd":workspace,"agentDir":agent_dir,
         "sessionDir":session_dir,"modelsPath":model_config,"model":route.model,
-        "systemPrompt":system_prompt,"prompt":pi_prompt,"tools":catalog,
+        "systemPrompt":system_prompt,"prompt":pi_prompt,"tools":model_catalog,
         "images":images,
         "continueRecent":input["piChat"]==true,
         "plainMode":input["piPlain"]==true,
@@ -381,8 +438,21 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                 if snapshot.receipts.len()>=request.limits.max_tool_calls{
                     return Err("Pi tool-call budget exceeded".into());
                 }
-                let action=Action{id:id.to_string(),tool:name.to_string(),
-                    arguments:event["arguments"].clone(),depends_on:vec![]};
+                let action=if name==DISCOVERY_CALL{
+                    let tool=event["arguments"]["name"].as_str().unwrap_or("");
+                    let disclosed=snapshot.receipts.iter().filter(|r|
+                        r.tool==DISCOVERY_SEARCH&&r.success).any(|r|
+                        r.result["tools"].as_array().is_some_and(|tools|
+                            tools.iter().any(|entry|entry["name"]==tool)));
+                    if !disclosed {
+                        return Err("Pi proxy requested an undisclosed tool".into());
+                    }
+                    Action{id:id.to_string(),tool:tool.to_owned(),
+                        arguments:event["arguments"]["arguments"].clone(),depends_on:vec![]}
+                }else{
+                    Action{id:id.to_string(),tool:name.to_string(),
+                        arguments:event["arguments"].clone(),depends_on:vec![]}
+                };
                 snapshot.in_flight=vec![action.clone()];
                 context.checkpoint(json!({"nativeState":snapshot,"nativeInFlight":true}))?;
                 if let Some(tx)=sink{let _=tx.send(json!({"type":"tool_start","name":name,"id":id}));}
@@ -395,10 +465,10 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                     Ok(value)=>json!({"type":"tool_result","id":id,"ok":true,"result":value}),
                     Err(error)=>json!({"type":"tool_result","id":id,"ok":false,"error":error}),
                 };
-                snapshot.receipts.push(Receipt{id:id.to_owned(),tool:name.to_owned(),
+                snapshot.receipts.push(Receipt{id:id.to_owned(),tool:action.tool.clone(),
                     arguments:action.arguments.clone(),success:outcome.is_ok(),
                     result:match &outcome{Ok(value)=>value.clone(),Err(error)=>json!({"error":error})},
-                    step:snapshot.step});
+                    step:snapshot.step+1});
                 snapshot.step+=1;
                 snapshot.in_flight.clear();
                 context.checkpoint(json!({"nativeState":snapshot,"nativeInFlight":true}))?;
