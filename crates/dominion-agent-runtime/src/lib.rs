@@ -1,6 +1,5 @@
-//! Shared execution admission for native planners and product protocol adapters.
-//! Provider wire formats, prompts, persistence and approvals belong to the host.
-//! This kernel owns bounded rounds and tool admission, including parallel work.
+//! Portable DOMINION host authorization and durable run contracts.
+//! Pi SDK is the sole executable agent/model loop; this crate cannot issue model generations.
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -9,8 +8,6 @@ use serde::{Serialize,Deserialize};
 /// Reserved operation-id namespace for verified kernel checks.
 pub const KERNEL_VERIFICATION_PREFIX:&str="kernel-verify-";
 pub mod run_contract;
-pub mod drive;
-pub use drive::{HarnessDrive,DriveAdmission,ModelAttempt,dispatch_model_turn,settle_model_turn,settle_rejected_model_turn};
 pub mod scheduler;
 pub mod schema;
 pub mod contracts;

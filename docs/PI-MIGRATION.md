@@ -24,3 +24,5 @@ Owner-approved Skills are bound into the current Pi turn, removed from subsequen
 The Pi browser->Rust->model->SQLite integration passed before the old kernel's physical removal. New post-deletion build, Rust tests, restart/cancellation/approval and release packaging must be verified. Old tests asserting Rust ReAct behavior were removed or replaced by Pi/host tests rather than re-enabling the retired loop.
 
 Provider-reported Pi token and cacheRead/cacheWrite statistics are persisted per turn. **No new measured cache-hit percentage is available**; the old 18% baseline is not a verified improvement.
+
+Additional cleanup: the obsolete Rust paid-model turn dispatcher (`crates/dominion-agent-runtime/src/drive.rs`) and its `AgentLoop`/`AgentPorts` kernel-embedding API are removed; Pi exclusively owns model requests.

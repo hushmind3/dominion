@@ -42,7 +42,9 @@ for(const p of [
 assert.ok(!existsSync(path.join(root,'src/engine')),
   'The retired mixed engine directory must not return');
 has('crates/dominion-agent-runtime/src/contracts.rs',
-  ['pub trait AgentLoop','pub struct AgentPorts','dispatch_fence']);
+  ['pub struct RunRequest','pub trait Journal','dispatch_fence']);
+assert.ok(!existsSync(path.join(root,'crates/dominion-agent-runtime/src/drive.rs')),
+  'the retired paid-model Rust dispatch loop must stay deleted');
 has('crates/dominion-agent-runtime/src/run_contract.rs',
   ['pub enum RunSurface','pub enum RunPhase','pub struct RoomEvent','pub struct RunEvent']);
 has('crates/dominion-agent-sdk/src/lib.rs',['pub mod replay;']);
@@ -53,9 +55,6 @@ has('src/host/execution/pi_agent.rs',['pub async fn run_with_sink','authorized_t
 has('pi-bridge/runner.mjs',['createAgentSession','SessionManager.continueRecent','makeTool(spec)']);
 has('src/conversation/chat/runtime.rs',['pi_chat::run(','mod pi_chat;']);
 has('src/conversation/chat/runtime/pi_chat.rs',['native_agent::run_with_sink']);
-has('crates/dominion-agent-runtime/src/drive.rs',
-  ['pub async fn dispatch_model_turn','pub enum ModelAttempt',
-   'pub fn settle_model_turn','pub fn settle_rejected_model_turn']);
 has('src/conversation/chat/protocol.rs',
   ['native_stream::SseDecoder','Packet::Data(value)','Packet::Done']);
 has('build.rs',['DOMINION_BUILD_COMMIT','DOMINION_BUILD_IDENTITY_SOURCE',

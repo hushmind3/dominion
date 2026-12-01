@@ -7,7 +7,6 @@ pub use dominion_agent_runtime::run_contract::{RunPhase,RunRef,RunSurface,RunTra
 pub use dominion_agent_runtime::{Action,Receipt,Strategy,ToolSpec,BoxFuture,Limits,
     CriterionKind,Criterion,RunRequest,Decision,ModelReply,ModelTurn,Model,
     Tools,Evidence,Journal,DispatchResult,Dispatcher,Status,CheckResult,Snapshot,
-    AgentPorts,AgentLoop,dispatch_batch,dispatch_fence,DispatchFence,HarnessDrive,DriveAdmission,
-    ModelAttempt,dispatch_model_turn,settle_model_turn,settle_rejected_model_turn};
+    dispatch_batch,dispatch_fence,DispatchFence};
 pub use dominion_agent_runtime::schema::validate_arguments;
 pub mod replay; // Read-only durable trace reconstruction, never a model/tool loop.

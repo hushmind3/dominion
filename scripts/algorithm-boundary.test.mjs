@@ -10,6 +10,8 @@ test('portable Rust runtime owns only authority contracts and host admission',()
  for(const needle of ['pub struct BudgetLedger','pub struct Action','pub struct ToolSpec','pub struct Receipt',
     'pub mod scheduler','pub mod schema','pub struct ModelTokenBudget'])assert.ok(src.includes(needle),needle);
  assert.doesNotMatch(src,/crate::state|crate::db/);
+ assert.doesNotMatch(src,/pub mod drive|dispatch_model_turn/);
+ assert.equal(exists('crates/dominion-agent-runtime/src/drive.rs'),false);
 });
 test('Pi SDK is the sole executable model/agent loop',()=>{
  assert.equal(exists('crates/dominion-agent-algorithms'),false);
