@@ -9,7 +9,7 @@ const read=p=>readFileSync(file(p),'utf8');
 const groups={
  cognition:['evidence_values','distill','agent_growth','algorithms','compact','decompose','episode','experience','procedure','reflect','improve','learning','memory','plan_quality','principle','adaptation'],
  collaboration:['debate','personas','rooms','room_knowledge','room_state'],
- providers:['native_routing','native_stream','gateway','cli_model','llm','models','codex_oauth','router','reasoning'],
+ providers:['native_routing','gateway','cli_model','llm','models','codex_oauth','router','reasoning'],
  platform:['attachments','backup_keys','dev','code_index','remote_backup','maintenance','policy','preflight_fixture','vault_rotation','wake'],
  forensics:['native_replay','native_adjudication']
 };

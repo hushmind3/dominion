@@ -1,7 +1,6 @@
 //! Contract tests exercise the public turn path and local provider fixtures.
 use super::{
     context::history,
-    protocol::SseBuffer,
     provider::select_provider,
     runtime::finalize_execution,
 };
@@ -33,25 +32,6 @@ fn ordinary_chat_never_enables_background_learning_implicitly() {
         &json!({"input":"Remember the verified lesson","autoLearning":true})
     ).unwrap();
     assert!(explicit.auto_learning,"explicit owner learning remains opt-in");
-}
-
-#[test]
-fn split_korean_utf8_and_crlf_events_are_lossless() {
-    let bytes = "data: {\"text\":\"장기기억\"}\r\n\r\ndata: [DONE]\n\n".as_bytes();
-    let mut buffer = SseBuffer::default();
-    let mut events = Vec::new();
-    for byte in bytes {
-        buffer.push(&[*byte]).unwrap();
-        while let Some(event) = buffer.pop().unwrap() {
-            events.push(event);
-        }
-    }
-    // Chat and Native share a parsed SSE decoder: line endings are normalized
-    // to LF, while the complete Korean JSON payload and event order survive.
-    assert_eq!(events, vec![
-        "data: {\"text\":\"장기기억\"}\n\n",
-        "data: [DONE]\n\n",
-    ]);
 }
 
 #[tokio::test]
@@ -237,55 +217,6 @@ fn room_history_keeps_speakers_distinct_and_drops_orphan_tool_results() {
 }
 
 #[test]
-fn parses_xml_style_tool_calls() {
-    let (calls, cleaned) = parse_text_tool_calls(
-            "확인하겠습니다.\n<tool_call>{\"name\":\"workspace_read\",\"arguments\":{\"path\":\"a.txt\"}}</tool_call>",
-        );
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].0, "workspace_read");
-    assert!(calls[0].1.contains("a.txt"));
-    assert!(!cleaned.contains("tool_call"));
-}
-
-#[test]
-fn parses_fenced_json_tool_calls() {
-    let (calls, _) = parse_text_tool_calls(
-        "```json\n{\"tool\":\"shell_exec\",\"args\":{\"command\":\"ls\"}}\n```",
-    );
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].0, "shell_exec");
-}
-
-#[test]
-fn ignores_normal_text() {
-    let (calls, cleaned) = parse_text_tool_calls("그냥 일반 답변입니다.");
-    assert!(calls.is_empty());
-    assert_eq!(cleaned, "그냥 일반 답변입니다.");
-}
-
-#[test]
-fn parses_dsml_bash_call_and_strips_it() {
-    let text = "<｜｜DSML｜｜ calls> <｜｜DSML｜｜ invoke name=\"bash\"> <｜｜DSML｜｜ parameter name=\"command\"> ls -la </｜｜DSML｜｜ parameter> </｜｜DSML｜｜ invoke> </｜｜DSML｜｜ calls>";
-    let known = std::collections::HashSet::from(["shell_exec".to_string()]);
-    let (calls, cleaned) = super::protocol::parse_text_tool_calls_known(text, &known);
-    assert_eq!(calls.len(), 1, "{calls:?} {cleaned:?}");
-    assert_eq!(calls[0].0, "shell_exec");
-    assert!(calls[0].1.contains("ls -la"), "{calls:?}");
-    assert!(!cleaned.contains("invoke"), "{cleaned}");
-    assert!(!cleaned.contains("bash"), "{cleaned}");
-}
-
-#[test]
-fn unknown_dsml_tool_is_stripped_not_executed() {
-    let text = "<｜｜DSML｜｜ calls> <｜｜DSML｜｜ invoke name=\"unknown_tool\"> <｜｜DSML｜｜ parameter name=\"x\"> y </｜｜DSML｜｜ parameter> </｜｜DSML｜｜ invoke> </｜｜DSML｜｜ calls>";
-    let known = std::collections::HashSet::from(["shell_exec".to_string()]);
-    let (calls, cleaned) = super::protocol::parse_text_tool_calls_known(text, &known);
-    assert!(calls.is_empty(), "{calls:?}");
-    assert!(!cleaned.contains("invoke"), "{cleaned}");
-    assert!(!cleaned.contains("unknown_tool"), "{cleaned}");
-}
-
-#[test]
 fn concurrent_tool_evidence_statistics_do_not_lose_worker_updates() {
     let state = temp_state();
     std::thread::scope(|scope| {
@@ -316,42 +247,6 @@ fn concurrent_tool_evidence_statistics_do_not_lose_worker_updates() {
     assert_eq!(stat["successes"], 200);
     assert_eq!(stat["failures"], 200);
     let _ = std::fs::remove_dir_all(&state.config.data_dir);
-}
-
-#[test]
-fn parses_bare_json_and_stringified_arguments_for_small_models() {
-    let known = ["workspace_write".to_string()]
-        .into_iter()
-        .collect::<std::collections::HashSet<_>>();
-    let (calls, cleaned) = super::protocol::parse_text_tool_calls_known(
-        "{\"tool\":\"workspace_write\",\"args\":{\"path\":\"a.txt\",\"content\":\"x\"}}",
-        &known,
-    );
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].0, "workspace_write");
-    assert!(calls[0].1.contains("a.txt"));
-    assert!(cleaned.is_empty());
-
-    let (calls, _) = super::protocol::parse_text_tool_calls_known(
-        "{\"name\":\"workspace_write\",\"arguments\":\"{\\\"path\\\":\\\"b.txt\\\",\\\"content\\\":\\\"y\\\"}\"}",
-        &known,
-    );
-    assert_eq!(calls.len(), 1);
-    assert!(calls[0].1.contains("b.txt"));
-}
-
-#[test]
-fn parses_function_wrapper_and_missing_closing_tag() {
-    let known = ["workspace_read".to_string()]
-        .into_iter()
-        .collect::<std::collections::HashSet<_>>();
-    let (calls, _) = super::protocol::parse_text_tool_calls_known(
-        "<tool_call>{\"function\":{\"name\":\"workspace_read\",\"arguments\":{\"path\":\"a.txt\"}}}",
-        &known,
-    );
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].0, "workspace_read");
-    assert!(calls[0].1.contains("a.txt"));
 }
 
 #[test]

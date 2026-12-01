@@ -1,6 +1,5 @@
 //! Optional providers capability family, outside the language-to-action core.
 pub mod native_routing;
-pub mod native_stream;
 pub mod gateway;
 pub mod cli_model;
 pub mod llm;

@@ -1,6 +1,5 @@
 //! Pi-backed conversation host: shared request contract and stable public entry points.
 mod approval;
-mod budget;
 mod context;
 pub(crate) mod hybrid_retrieval;
 pub(crate) mod harness_prompts;
@@ -41,14 +40,12 @@ pub(crate) async fn approve_native_tool(
 
 mod evidence;
 pub(crate) use evidence::prepare_owner_action;
-mod protocol;
 mod provider;
 mod runtime;
 #[cfg(test)]
 mod tests;
 mod transport;
 
-pub use protocol::parse_text_tool_calls;
 pub use runtime::{run_room_turn, run_turn, run_turn_background, run_turn_plain, run_turn_resume};
 
 /// The coordinator owns the fixture and assertions. Only aliases to the real

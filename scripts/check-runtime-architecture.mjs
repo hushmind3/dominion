@@ -55,8 +55,6 @@ has('src/host/execution/pi_agent.rs',['pub async fn run_with_sink','authorized_t
 has('pi-bridge/runner.mjs',['createAgentSession','SessionManager.continueRecent','makeTool(spec,','DefaultResourceLoader','createToolSearchExtension','createCodemodeExtension']);
 has('src/conversation/chat/runtime.rs',['pi_chat::run(','mod pi_chat;']);
 has('src/conversation/chat/runtime/pi_chat.rs',['native_agent::run_with_sink']);
-has('src/conversation/chat/protocol.rs',
-  ['native_stream::SseDecoder','Packet::Data(value)','Packet::Done']);
 has('build.rs',['DOMINION_BUILD_COMMIT','DOMINION_BUILD_IDENTITY_SOURCE',
   'watch_git_path("HEAD")']);
 has('src/build_identity.rs',['embedded-build','embedded-release','unavailable']);
@@ -66,6 +64,9 @@ has('src/api/system.rs',['"binaryBuildSha": crate::build_identity::running().com
 
 // Retired executable harnesses cannot be reintroduced alongside Pi.
 for(const p of [
+  "src/conversation/chat/protocol.rs",
+  "src/conversation/chat/budget.rs",
+  "src/features/providers/native_stream.rs",
   "src/conversation/chat/codex_ws.rs",
   "src/conversation/chat/continuity.rs",
   "src/conversation/chat/provider/anthropic_http.rs",
@@ -92,10 +93,6 @@ has('src/conversation/chat/runtime/input_contract.rs',
    'acceptanceSourceMessageId','retitle_if_placeholder']);
 has('src/conversation/chat/runtime/resume_safety_tests.rs',
   ['paid_model_unknown_is_not_relaunched','unknown_tool_operation_blocks_resume']);
-has('src/features/providers/native_stream.rs',
-  ['native_chat_supports_final_message_only_without_duplication',
-   'native_chat_does_not_replay_message_when_delta_already_arrived',
-   'pub(crate) fn validate_anthropic_stop_reason']);
 // The retired browser fixture is not a product architecture dependency.
 // Owner commands can be called by HTTP and transport adapters independently.
 assert.ok(!text('src/integrations/channels/bridge.rs').includes('crate::api::'),
