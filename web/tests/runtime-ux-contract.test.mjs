@@ -599,11 +599,13 @@ test('Native SDK controls are reachable from Tasks and refusal stays run-scoped'
  assert.match(sdkRoutes,/"\/api\/sdk\/runs\/:id\/deny", post\(sdk_runs::deny\)/)
 })
 
-test('native controls forward Rust-supported algorithm and model round budget',()=>{
+test('native controls only expose the real Pi runtime and retain model round budget',()=>{
  const native=source('src/components/NativeAgentPanel.tsx')
  const backend=source('../src/api/sdk_runs.rs')
+ assert.match(native,/algorithmId='pi-sdk-1\.7\.0-v1'/)
+ assert.doesNotMatch(native,/<option value="focused-v1">|<option value="standard-v1">/)
+ assert.match(native,/id="sdk-algorithm" readOnly value="Pi SDK 1\.7\.0"/)
  assert.match(native,/algorithmId,\.\.\.\(roundLimit\?\{maxRounds:/)
- assert.match(native,/<option value="focused-v1">/)
  assert.match(native,/id="sdk-round-limit" type="number" min=\{1\} max=\{80\}/)
  assert.match(backend,/if let Some\(rounds\)=body\["maxRounds"\]\.as_u64\(\)/)
  assert.match(backend,/input\["algorithmId"\]=id\.clone\(\)/)

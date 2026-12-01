@@ -182,7 +182,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
   <div className="flex items-center gap-2 border-b border-canvas px-4 py-3">
    <Sparkles size={17} className="text-brand-hover"/>
    <div><h2 className="text-[13px] font-bold">{en?'Autonomous work':'자동 작업'}</h2>
-    <p className="mt-0.5 text-[11px] text-muted">{en?'Describe what you need. Dominion’s own Rust engine handles the steps.':'할 일을 말씀하시면 도미니언 Rust 엔진이 작업을 실행합니다.'}</p>
+    <p className="mt-0.5 text-[11px] text-muted">{en?'Describe your task. Pi decides the steps; DOMINION Rust approves and executes tools.':'할 일을 말씀하시면 Pi가 판단하고 도미니온 Rust가 도구 권한과 실행을 관리합니다.'}</p>
    </div>
   </div>
   <div className="border-b border-canvas px-4 py-2">
