@@ -569,6 +569,37 @@ mod tests {
         assert!(tool_failure("shell_exec",&json!({"exitCode":0})).is_none());
     }
     #[test]
+    fn pi_discovery_never_leaks_unauthorized_catalog_members() {
+        let permitted=vec![
+            ToolSpec{name:"workspace_read_range".into(),description:"Read selected file lines".into(),
+                schema:json!({"type":"object","properties":{"path":{"type":"string"}}}),
+                read_only:true},
+            ToolSpec{name:"workspace_list".into(),description:"List a directory".into(),
+                schema:json!({"type":"object"}),read_only:true},
+        ];
+        let denied=ToolSpec{name:"secret_admin_delete".into(),
+            description:"Delete a restricted secret".into(),schema:json!({"type":"object"}),
+            read_only:false};
+        let results=search_catalog(&permitted,"workspace read range",8);
+        assert!(results["tools"].as_array().is_some_and(|tools|
+            tools.iter().any(|value|value["name"]=="workspace_read_range")));
+        assert!(!results.to_string().contains("secret_admin_delete"));
+        let larger=search_catalog(&[permitted,vec![denied]].concat(),"read",1);
+        assert_eq!(larger["tools"].as_array().map(Vec::len),Some(1));
+    }
+    #[test]
+    fn pi_discovery_schema_is_explicit_and_does_not_grant_host_execution() {
+        let search=discovery_spec(DISCOVERY_SEARCH);
+        let call=discovery_spec(DISCOVERY_CALL);
+        assert!(search.read_only);
+        assert!(!call.read_only);
+        assert_eq!(search.schema["additionalProperties"],false);
+        assert_eq!(call.schema["additionalProperties"],false);
+        assert_eq!(call.schema["required"],json!(["name","arguments"]));
+        assert!(!search_catalog(&[],"delete everything",8)["tools"]
+            .as_array().is_some_and(|v|!v.is_empty()));
+    }
+    #[test]
     fn pi_explicit_file_check_requires_actual_file() {
         let root=std::env::temp_dir().join(format!("pi-check-{}",uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
