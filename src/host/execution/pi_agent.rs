@@ -354,7 +354,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     context.checkpoint(json!({"sessionId":session,"nativeRoute":route_record,
         "nativeToolAuthoritySha256":fingerprint,
         "nativeAlgorithm":{"id":PI_PROTOCOL,"revision":"1.7.0"},
-        "nativePi":{"runtime":PI_PROTOCOL,"routeBinding":binding},
+        "nativePi":{"runtime":"pi-durable-1.7.0","routeBinding":binding},
         "nativeState":snapshot,"nativeInFlight":true}))?;
     let initial_history=if input["piChat"]==true&&!input["roomId"].is_string() {
         let exclude=input["replyToMessageId"].as_str();
@@ -379,6 +379,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     }else{Vec::new()};
     let start=json!({"type":"start","cwd":workspace,"agentDir":agent_dir,
         "sessionDir":session_dir,"modelsPath":model_config,"model":route.model,
+        "requestId":context.job_id,
         "systemPrompt":system_prompt,"prompt":pi_prompt,"tools":catalog,
         "deferredTools":deferred_tools,
         "images":images,
@@ -416,7 +417,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         }
         let line=tokio::time::timeout(std::time::Duration::from_secs(1),reader.next_line()).await;
         let text=match line{
-            Ok(Ok(Some(line)))=>line,
+            Ok(Ok(Some(line)))=>{context.ensure_running()?;line},
             Ok(Ok(None))=>break,
             Ok(Err(error))=>return Err(format!("Pi bridge read error: {error}")),
             Err(_)=>{context.ensure_running()?;continue;}
@@ -549,7 +550,8 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
                     reasoning=full.chars().take(32768).collect();
                 }
                 if event["providerError"]==true||event["limitsExceeded"]==true{
-                    pi_error=Some("Pi provider failed or agent exceeded the configured budget".into());
+                    pi_error=Some(event["errorMessage"].as_str().unwrap_or(
+                        "Pi provider failed or agent exceeded the configured budget").chars().take(1200).collect());
                 }
                 break;
             }

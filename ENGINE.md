@@ -2,7 +2,7 @@
 
 ## 단일 에이전트 루프
 
-**Pi SDK 1.7.0**이 모델 호출·문맥 관리·도구 호출 반복·세션 압축·오류 처리를 수행합니다. 기존 Rust ReActLoop/Kernel은 삭제했습니다.
+**Pi Durable 1.7.0**이 모델 호출·문맥 관리·도구 호출 반복·세션 압축·오류 처리를 수행합니다. 기존 Rust ReActLoop/Kernel은 삭제했습니다.
 
 ```text
 UI /api/chat · /api/rooms/:id/run · /api/jobs · /api/sdk/runs
@@ -14,7 +14,7 @@ src/conversation/chat/runtime/pi_chat.rs
         ↓
 src/host/execution/pi_agent.rs
         ↓
-pi-bridge/runner.mjs → @earendil-works/pi-coding-agent 1.7.0
+pi-bridge/runner.mjs → @earendil-works/pi-durable 1.7.0 (SQLite)
         ↕ JSONL 도구 요청·결과
 Rust 도구 권한·사용자 승인·실제 실행·영속 영수증·검증
 ```
@@ -43,3 +43,5 @@ Node >=22.19 필요. Tauri 데스크톱 빌드는 별도 Node 인터프리터와
 Pi 전환 후 GitHub Actions의 Rust SDK 테스트와 실제 브라우저→Pi→모델→SQLite 통합 테스트를 통과한 커밋이 있습니다. 최신 수정의 모든 제품 회귀 검증은 개별 결과로 확인해야 합니다. 과거의 18% 캐시 적중률이 개선되었다는 실측은 아직 없습니다.
 
 세부 경계는 [Pi 이식 현황](docs/PI-MIGRATION.md), [SDK 사용법](sdk/rust/README.md), [데스크톱](docs/DESKTOP.md)을 참고하십시오.
+
+Pi Coding Agent의 ModelRuntime은 모델 구성·공급자 인증 전용으로 남으며 AgentSession은 실행하지 않는다. 새 SQLite 저장소와 기존 호스트의 영수증 projection은 통합 검증 중이다.

@@ -1,7 +1,15 @@
-// Pi is the ONLY model/agent loop. Tool authority remains in the DOMINION Rust host.
-import { createAgentSession, DefaultResourceLoader, createToolSearchExtension, createCodemodeExtension, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
-import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
+// Upstream Pi Durable owns generation, tool tasks, transcript, SQLite and recovery.
+// DOMINION supplies the authorized external effects and one pinned model route.
+import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { createModels, createAssistantMessageEventStream } from "@earendil-works/pi-ai";
+import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/compat";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { Harness, AssistantEntry, LiveDoc, UsageDoc, ToolTask, createRegistry, defineTool, defineExtension, hook } from "@earendil-works/pi-durable";
+import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-search";
+import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
+import { CodemodeSandbox } from "@earendil-works/pi-codemode";
+import { join } from "node:path";
 import { createRunBudget, resolveThinkingLevel } from "./policy.mjs";
 const MAX_LINE_BYTES = 40 * 1024 * 1024; // Owner-bound images: 24 MiB total source
 const pending = new Map();
@@ -48,109 +56,29 @@ async function requestHost(request, replyType, signal) {
   try { send(request); return await reply; }
   finally { signal?.removeEventListener("abort", abort); pending.delete(key); }
 }
-function makeTool(spec, deferred = false) {
-  return {
-    name: spec.name,
-    label: spec.name,
-    description: spec.description,
-    parameters: Type.Unsafe(spec.schema),
-    exposure: deferred ? "deferred" : "direct",
-    defaultActive: !deferred,
-    executionMode: "sequential",
-    async execute(id, args, signal) {
-      const value = await requestHost({ type: "tool_call", id, name: spec.name, arguments: args },
-        "tool_result", signal);
-      if (!value.ok) throw Error(String(value.error || "Host tool rejected"));
-      const serialized = JSON.stringify(value.result ?? null);
-      return { content: [{ type: "text", text: serialized.length > 24000 ? serialized.slice(0, 24000) + "\n[truncated]" : serialized }], details: value.result };
-    },
-  };
-}
-let session;
+
+let harness, watch, sandbox;
 try {
   const config = await ready;
-  if (config.type !== "start" || !config.cwd || !config.model || !config.agentDir || !config.modelsPath) throw Error("Invalid Pi configuration");
-  const runtime = await ModelRuntime.create({ authPath: config.agentDir + "/auth.json", modelsPath: config.modelsPath });
+  if (config.type !== "start" || !config.cwd || !config.model || !config.agentDir ||
+      !config.modelsPath || !config.sessionDir || !config.requestId) throw Error("Invalid durable Pi configuration");
+  const ctx = BACKGROUND_CONTEXT;
+  // The upstream coding-agent model registry handles models.json and credential
+  // resolution only. No AgentSession or agent-core loop is instantiated here.
+  const runtime = await ModelRuntime.create({ authPath: join(config.agentDir,"auth.json"),
+    modelsPath: config.modelsPath, skipInitialRefresh: true });
   const model = runtime.getModel("dominion-route", config.model);
-  if (!model) throw Error("Pi route model unavailable: " + config.model);
-  // Upstream resource lifecycle, without unapproved project auto-execution.
-  const deferred = new Set(config.deferredTools ?? []);
-  const allowed = config.tools.map((tool) => tool.name);
-  if (new Set(allowed).size !== allowed.length ||
-      allowed.some((name) => !name || name.includes("*") || /^[+-]/.test(name) ||
-        ["tool_search", "codemode"].includes(name)) ||
-      [...deferred].some((name) => !allowed.includes(name))) throw Error("Invalid frozen Pi tool catalog");
-  const discovery = !config.plainMode && deferred.size > 0;
-  const localTools = discovery ? ["tool_search", "codemode"] : [];
-  const settingsManager = SettingsManager.inMemory({
-    defaultProjectTrust: "never",
-    cacheWarming: "off",
-    compaction: { enabled: !config.plainMode },
-    retry: { enabled: false, maxRetries: 0, provider: { maxRetries: 0 } },
-  });
-  settingsManager.setProjectTrusted(false);
-  const resourceLoader = new DefaultResourceLoader({
-    cwd: config.cwd, agentDir: config.agentDir, settingsManager,
-    noExtensions: true, noSkills: true, noContextFiles: true,
-    noPromptTemplates: true, noThemes: true,
-    extensionFactories: discovery ? [
-      createToolSearchExtension(),
-      createCodemodeExtension({ mode: "on", models: false }),
-    ] : [],
-    systemPromptOverride: () => config.plainMode ? config.systemPrompt : undefined,
-    appendSystemPromptOverride: () => config.plainMode ? [] : [config.systemPrompt || "Follow the owner's task."],
-  });
-  await resourceLoader.reload();
-  if (resourceLoader.getExtensions().errors.length) throw Error("Pi resource initialization failed");
-  const manager = config.continueRecent
-    ? SessionManager.continueRecent(config.cwd, config.sessionDir)
-    : SessionManager.create(config.cwd, config.sessionDir);
-  // Import legacy DOMINION transcripts ONLY for an otherwise empty Pi session.
-  // The zero-usage metadata below represents imported history, not billed calls.
-  if (manager.getEntries().every((entry) => entry.type !== "message")) {
-    const zeroUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-    for (const old of (config.initialHistory ?? [])) {
-      if (!old.content || !["user", "assistant"].includes(old.role)) continue;
-      const timestamp = old.createdAt ? Date.parse(old.createdAt) || Date.now() : Date.now();
-      if (old.role === "user") manager.appendMessage({ role: "user", content: old.content, timestamp });
-      else manager.appendMessage({ role: "assistant", content: [{ type: "text", text: old.content }],
-        api: model.api, provider: model.provider, model: model.id,
-        usage: { ...zeroUsage, cost: { ...zeroUsage.cost } }, stopReason: "stop", timestamp });
-    }
-  }
-  ({ session } = await createAgentSession({
-    cwd: config.cwd, agentDir: config.agentDir, modelRuntime: runtime, model,
-    ...(config.plainMode ? { thinkingLevel: "off" } : {}),
-    sessionManager: manager,
-    // A failed or unacknowledged paid POST is not safe to replay. Rust keeps
-    // the ambiguous execution under needs_review instead of Pi retrying it.
-    settingsManager, resourceLoader, tools: [...allowed, ...localTools],
-    customTools: config.tools.map((spec) => makeTool(spec, deferred.has(spec.name))),
-  }));
-  session.setActiveToolsByName([...allowed.filter((name) => !deferred.has(name)), ...localTools]);
-  const frozen = new Set([...allowed, ...localTools]);
-  const assertFrozenRegistry = () => {
-    if (session.getAllTools().some((tool) => !frozen.has(tool.name))) throw Error("Unapproved Pi tool registered");
-    if (localTools.some((name) => !session.getActiveToolNames().includes(name))) throw Error("Pi built-in orchestration tool unavailable");
-  };
-  assertFrozenRegistry();
-  const level = resolveThinkingLevel(config.thinkingEffort, config.thinkingRequested, session.getAvailableThinkingLevels());
-  if (level !== null) session.setThinkingLevel(level);
-  // Keep Pi's own finalization hook; plain chat stops only after it runs.
-  const finishTurn = session.agent.finishTurn;
-  if (config.plainMode) session.agent.finishTurn = async (turn, signal) => {
-    await finishTurn?.(turn, signal);
-    return { action: "end" };
-  };
+  const provider = runtime.getProvider("dominion-route");
+  if (!model || !provider) throw Error("Pi route model unavailable: " + config.model);
+  const models = createModels();
+  models.setProvider(provider);
   const startedAt = Date.now();
   const budget = createRunBudget(config.limits, config.plainMode);
-  let toolCalls = 0, toolLimitExceeded = false, modelSequence = 0, firstTokenMs = null;
-  // Pi 1.7.0's SDK calls ModelRuntime.streamSimple for conversational requests
-  // AND compaction. Guard that actual stream boundary, not message_start
-  // (which is emitted after the provider request has already begun).
+  let modelSequence = 0, firstTokenMs = null, toolLimitExceeded = false;
+  const toolTasks = new Set();
+  // All paid requests, including compaction, go through one admission fence.
   const originalStream = runtime.streamSimple.bind(runtime);
-  runtime.streamSimple = (selected, context, options) => {
+  models.streamSimple = (selected, context, options) => {
     const out = createAssistantMessageEventStream();
     const id = "model-" + (++modelSequence);
     const fail = (reason) => {
@@ -174,14 +102,14 @@ try {
         admitted = true;
         if (options?.signal?.aborted) throw Error("Cancelled before dispatch");
         budget.begin();
-        const source = originalStream(selected, context, { ...options, maxRetries: 0 });
+        const source = originalStream(selected, context, { ...options, maxRetries: 0, deferred: false });
         for await (const event of source) {
           if (event.type === "done" || event.type === "error") {
             const result = event.type === "done" ? event.message : event.error;
             budget.settle(result.usage);
             send({ type: "model_settled", id, usage: result.usage,
               stopReason: result.stopReason,
-              rateLimited: result.stopReason === "error" && /\b429\b/.test(result.errorMessage || "") });
+              errorMessage: result.errorMessage, rateLimited: result.stopReason === "error" && /\b429\b/.test(result.errorMessage || "") });
             admitted = false;
             out.push(event);
             out.end();
@@ -197,40 +125,135 @@ try {
     })();
     return out;
   };
-  session.subscribe((event) => {
-    if (event.type === "tool_execution_start" && ++toolCalls > config.limits.maxToolCalls) {
-      toolLimitExceeded = true; void session.abort();
+
+  models.completeSimple = (selected, context, options) => models.streamSimple(selected, context, options).result();
+  // These are not used by this text/image-input agent. A future extension must
+  // obtain an explicit host admission contract before invoking them.
+  for (const method of ["stream","complete","streamDeferred","fetchDeferred","cancelDeferred","generateImages","classify"]) {
+    models[method] = () => { throw Error("Unapproved model operation: " + method); };
+  }
+
+  const deferred = new Set(config.deferredTools ?? []);
+  const allowed = config.tools.map(t => t.name);
+  if (new Set(allowed).size !== allowed.length ||
+      allowed.some(n => !n || ["tool_search","codemode"].includes(n)) ||
+      [...deferred].some(n => !allowed.includes(n))) throw Error("Invalid frozen tool catalog");
+  if (config.plainMode && allowed.length) throw Error("Plain chat cannot expose tools");
+  const tools = config.tools.map(spec => defineTool({
+    name: spec.name, description: spec.description, parameters: spec.schema,
+    ...(deferred.has(spec.name) ? { deferred: true } : {}),
+    // A crashed external effect is never repeated merely because a process died.
+    replay: "unsafe", executionMode: "sequential",
+    async execute(args, api) {
+      const result = await requestHost({ type: "tool_call", id: String(api.taskId),
+        name: spec.name, arguments: args }, "tool_result");
+      const data = result.ok ? result.result ?? null : { error: result.error || "Host tool rejected" };
+      const serialized = JSON.stringify(data);
+      return { output: [{ type: "text", text: serialized.length > 24000
+        ? serialized.slice(0,24000) + "\n[truncated]" : serialized }],
+        details: data, isError: !result.ok };
     }
-    if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
-      if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt;
-      send({ type: "delta", text: event.assistantMessageEvent.delta });
+  }));
+  const registry = createRegistry();
+  registry.install(defineExtension({ name: "dominion-host", tools,
+    hooks: [hook(ToolTask, {
+      beforeTool: async (call, api) => {
+        const id = String(api.taskId);
+        if (!toolTasks.has(id)) {
+          if (toolTasks.size >= config.limits.maxToolCalls) {
+            toolLimitExceeded = true;
+            return { block: "Owner tool budget exhausted" };
+          }
+          toolTasks.add(id);
+        }
+        if (hostDisconnected) return { block: "Host disconnected" };
+        if (["tool_search","codemode"].includes(call.name)) send({type:"event",name:"tool_execution_start",tool:call.name});
+      }
+    })] }));
+  if (!config.plainMode && deferred.size) {
+    registry.install(createToolSearchExtension());
+    sandbox = new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 });
+    registry.install(createCodemodeExtension({ sandbox, models: false }));
+  }
+  const level = resolveThinkingLevel(config.thinkingEffort, config.thinkingRequested,
+    getSupportedThinkingLevels(model));
+  const agent = { model: { provider: model.provider, modelId: model.id },
+    cwd: config.cwd, instructions: config.systemPrompt || "Follow the owner's task.",
+    thinkingLevel: level ?? "off", maxTurns: Math.max(1, Math.min(config.limits.maxSteps, config.limits.maxModelCalls)),
+    compaction: { enabled: !config.plainMode } };
+  // One Pi-owned SQLite database per actor/session; never rewrite the old
+  // conversation or user database. A new store imports history once.
+  harness = await Harness.open(await openNodeSqliteStorage(join(config.sessionDir,"pi-durable.sqlite")), {
+    models, registry,
+    settings: { retry: { enabled: false, maxRetries: 0 }, restartLimit: 1,
+      stream: { maxRetries: 0, deferred: false }, toolExecution: "sequential",
+      compaction: { enabled: !config.plainMode } },
+    onReport(error, info) { process.stderr.write("Pi Durable " + info.kind + ": " + String(error).slice(0,500) + "\n"); }
+  },ctx);
+  const root = await harness.root(ctx,{agent});
+  const previous = await harness.snapshot(LiveDoc,root.id,ctx);
+  // Reopening an ambiguous paid/external operation must not accidentally
+  // dispatch it as part of a new request. Recovery will use the same native
+  // submission ID after host reconciliation, not a second custom agent loop.
+  if (previous?.run) throw Error("Pi durable conversation has an unsettled run; reconcile external effects before resume");
+  await root.configure(agent,ctx);
+  const page = await root.entries({},1,undefined,ctx);
+  if (page.items.length === 0 && config.initialHistory?.length) {
+    await root.commit(tx => {
+      const usage = {input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,
+        cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};
+      for (const old of config.initialHistory) {
+        if (!old.content || !["user","assistant"].includes(old.role)) continue;
+        const timestamp = Date.parse(old.createdAt) || Date.now();
+        const message = old.role === "user" ? {role:"user",content:old.content,timestamp}
+          : {role:"assistant",content:[{type:"text",text:old.content}],api:model.api,
+             provider:model.provider,model:model.id,usage,stopReason:"stop",timestamp};
+        tx.appendEntry(root.id,{kind:"dominion.import",model:[message]});
+      }
+    },ctx);
+  }
+  let lastText = "", lastReasoning = "";
+  const renderPartial = value => {
+    const msg = value.docs?.["pi.live"]?.generation?.message;
+    if (!msg) { lastText = ""; lastReasoning = ""; return; }
+    const text = (msg.content ?? []).filter(p => p.type === "text").map(p => p.text).join("");
+    const reasoning = (msg.content ?? []).filter(p => p.type === "thinking").map(p => p.thinking).join("");
+    if (text.startsWith(lastText) && text.length > lastText.length) {
+      if (firstTokenMs === null) firstTokenMs = Date.now()-startedAt;
+      send({type:"delta",text:text.slice(lastText.length)});
     }
-    if (event.type === "message_update" && event.assistantMessageEvent?.type === "thinking_delta") {
-      send({ type: "reasoning_delta", text: event.assistantMessageEvent.delta });
-    }
-    if (event.type === "tool_execution_start" || event.type === "tool_execution_end") {
-      send({ type: "event", name: event.type, tool: event.toolName });
-    }
-  });
-  await session.bindExtensions({});
-  assertFrozenRegistry();
-  send({ type: "ready", thinkingLevel: session.thinkingLevel });
-  await session.prompt(config.prompt, config.images?.length ? { images: config.images } : undefined);
-  const assistant = session.messages.filter((m) => m.role === "assistant").at(-1);
-  const stats = session.getSessionStats();
-  const modelBudget = budget.snapshot();
-  const tokensDelta = modelBudget.tokens;
-  const reasoning = assistant?.content?.filter((part) => part.type === "thinking")
-    .map((part) => part.thinking).filter(Boolean).join("\n") ?? "";
-  const disallowed = config.plainMode &&
-    assistant?.content?.some((part) => part.type === "toolCall");
-  send({ type: "done", answer: disallowed ? null : (session.getLastAssistantText() ?? null),
-    reasoning, firstTokenMs: firstTokenMs ?? Date.now() - startedAt,
-    modelElapsedMs: Date.now() - startedAt,
-    modelCalls: modelBudget.calls, toolCalls, stats, tokensDelta,
-    limitsExceeded: modelBudget.exceeded || toolLimitExceeded,
-    providerError: disallowed || assistant?.stopReason === "error" || assistant?.stopReason === "aborted" });
-} catch (error) {
-  send({ type: "error", error: String(error instanceof Error ? error.message : error) });
-  process.exitCode = 1;
-} finally { session?.dispose(); }
+    if (reasoning.startsWith(lastReasoning) && reasoning.length > lastReasoning.length)
+      send({type:"reasoning_delta",text:reasoning.slice(lastReasoning.length)});
+    lastText=text; lastReasoning=reasoning;
+  };
+  watch=await root.watch(ctx);
+  renderPartial(watch.value);
+  watch.start(async call => { if(call.kind === "value") renderPartial(call.value); });
+  send({type:"ready",thinkingLevel:agent.thinkingLevel,runtime:"pi-durable-1.7.0",conversationId:root.id});
+  const content=config.images?.length ? [{type:"text",text:config.prompt},...config.images] : config.prompt;
+  const submission=await root.submit({type:"input",content,requestId:config.requestId,whenBusy:"reject"},ctx);
+  const settled=await submission.wait(ctx);
+  const entry=settled.status==="done" && settled.type==="input"
+    ? await root.commit(tx=>tx.entry(AssistantEntry,settled.answer),ctx) : undefined;
+  const assistant=entry?.model?.[0];
+  const state=await harness.snapshot(LiveDoc,root.id,ctx);
+  const usage=await harness.snapshot(UsageDoc,root.id,ctx);
+  const answer=assistant?.content?.filter(p=>p.type==="text").map(p=>p.text).join("") || null;
+  const reasoning=assistant?.content?.filter(p=>p.type==="thinking").map(p=>p.thinking).join("") || "";
+  const stats=budget.snapshot();
+  const providerError=settled.status!=="done" || assistant?.stopReason!=="stop" || !answer;
+  send({type:"done",answer,reasoning,firstTokenMs:firstTokenMs??Date.now()-startedAt,
+    modelElapsedMs:Date.now()-startedAt,modelCalls:stats.calls,toolCalls:toolTasks.size,
+    stats:{runtime:"pi-durable-1.7.0",conversationId:root.id,submissionId:submission.id,usage,
+      ...(state?.runFailure?{runFailure:state.runFailure}:{}),settlement:settled.status},
+    tokensDelta:stats.tokens,limitsExceeded:stats.exceeded||toolLimitExceeded,providerError,
+    errorMessage:providerError?String(state?.runFailure?.detail??settled.reason??assistant?.errorMessage??"Unsettled or truncated Pi answer"):null});
+} catch(error) {
+  send({type:"error",error:String(error instanceof Error?error.message:error)});
+  process.exitCode=1;
+} finally {
+  await watch?.stop();
+  if(harness) await harness.close(BACKGROUND_CONTEXT);
+  await sandbox?.close?.();
+  process.stdin.pause();
+}

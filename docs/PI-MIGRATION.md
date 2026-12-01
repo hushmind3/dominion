@@ -34,3 +34,6 @@ Pi 1.7.0 고정 소스(`fb0fe823539f6d04850f6e34748c01f01f212e1f`, MIT)의 Model
 Removed old Chat provider streams, continuity and Codex WebSocket, native model and cache implementation, program executor and adaptation loop. The old Git revision `9ee848c770bd6092bb077604afe2347f7c6ac210` is the pre-Pi comparison baseline. The active provider facade resolves routes only; Pi owns conversational generation. Host-side product permissions and evidence remain in Rust.
 
 The SDK now uses upstream DefaultResourceLoader, tool_search and codemode for broad authorized tool catalogs. Raw project extensions and independent MCP connections cannot bypass host authority. The previous custom discovery/invocation proxy was deleted. Agent system prompt and tool exposure use upstream Pi directly.
+
+## Pi Durable 백엔드 전환
+2026-12-02 사용자 결정으로 Coding Agent 실행 루프를 Durable로 대체. 공식 Pi Durable 1.7.0 SQLite 파일이 대화/생성/도구 작업/압축/사용량의 실행 원장이다. Rust는 외부 효과의 허가와 기존 제품 API projection을 담당한다. 이전 DB와 Git 이력을 보존하며 신규 작업은 Pi Durable 단일 루프를 사용한다. 재개 안전 경계, 실환경 통합 및 나머지 제품 기능의 교체 검증은 아직 완료되지 않았다.

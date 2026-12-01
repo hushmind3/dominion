@@ -52,7 +52,8 @@ assert.ok(!existsSync(path.join(root,'crates/dominion-agent-algorithms')),'old R
 assert.ok(!existsSync(path.join(root,'crates/dominion-agent-sdk/src/native.rs')),'old native embedding loop must stay deleted');
 has('src/host/execution/native_agent.rs',['super::pi_agent::{run,run_with_sink}']);
 has('src/host/execution/pi_agent.rs',['pub async fn run_with_sink','authorized_tool(','create_dir_all(&session_dir)','nativePiStats']);
-has('pi-bridge/runner.mjs',['createAgentSession','SessionManager.continueRecent','makeTool(spec,','DefaultResourceLoader','createToolSearchExtension','createCodemodeExtension']);
+has('pi-bridge/runner.mjs',['Harness.open','openNodeSqliteStorage','root.submit','submission.wait','root.watch','UsageDoc','createToolSearchExtension','createCodemodeExtension']);
+assert.doesNotMatch(text('pi-bridge/runner.mjs'),/createAgentSession|SessionManager\.continueRecent/,'No competing coding-agent loop');
 has('src/conversation/chat/runtime.rs',['pi_chat::run(','mod pi_chat;']);
 has('src/conversation/chat/runtime/pi_chat.rs',['native_agent::run_with_sink']);
 has('build.rs',['DOMINION_BUILD_COMMIT','DOMINION_BUILD_IDENTITY_SOURCE',
