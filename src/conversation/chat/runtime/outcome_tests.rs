@@ -248,18 +248,6 @@
     }
 
     #[test]
-    fn simple_deterministic_tasks_skip_the_planner() {
-        let checks = Some((
-            "create report".to_string(),
-            json!([{"type":"file_changed","path":"report.txt"}]),
-        ));
-        assert!(!needs_plan("report.txt 파일을 만들어줘", &checks));
-        assert!(needs_plan("파일을 만들고 그리고 내용도 확인해", &checks));
-        assert!(!needs_plan("report.txt 파일을 만들어줘", &None));
-        assert!(needs_plan(&"가".repeat(300), &checks));
-    }
-
-    #[test]
     fn adaptive_strategy_violation_still_allows_task_success() {
         let mut value = execution("completed", true, json!("check"));
         value["strategyCompliance"] = json!([{

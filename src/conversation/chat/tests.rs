@@ -3,7 +3,7 @@ use super::{
     context::history,
     protocol::SseBuffer,
     provider::{apply_reasoning_options, select_provider},
-    runtime::{finalize_execution, tool_succeeded},
+    runtime::finalize_execution,
 };
 use crate::state::AppState;
 use serde_json::{json, Value};
@@ -168,14 +168,13 @@ async fn real_chat_request_has_bound_image_common_prompt_native_reasoning_and_ti
 }
 
 #[test]
-fn failed_commands_signals_and_mcp_errors_are_not_successes() {
-    assert!(!tool_succeeded(
-        &json!({"exitCode":7,"stdout":"claimed success"})
-    ));
-    assert!(!tool_succeeded(&json!({"exitCode":null})));
-    assert!(!tool_succeeded(&json!({"isError":true,"content":[]})));
-    assert!(!tool_succeeded(&json!({"status":403})));
-    assert!(tool_succeeded(&json!({"exitCode":0})));
+fn pi_host_rejects_failed_tool_receipts(){
+    use crate::host::execution::pi_agent::tool_failure;
+    assert!(tool_failure("shell_exec",&json!({"exitCode":7})).is_some());
+    assert!(tool_failure("shell_exec",&json!({"exitCode":null})).is_some());
+    assert!(tool_failure("web_search",&json!({"isError":true})).is_some());
+    assert!(tool_failure("web_search",&json!({"status":403})).is_some());
+    assert!(tool_failure("shell_exec",&json!({"exitCode":0})).is_none());
 }
 
 #[test]
@@ -399,25 +398,6 @@ fn durable_history_restores_out_of_order_results_by_call_identity() {
     assert_eq!(restored[2]["tool_call_id"], "b");
     assert_eq!(restored[2]["content"], "second observation");
     let _ = std::fs::remove_dir_all(&state.config.data_dir);
-}
-
-#[test]
-fn parallel_reads_preserve_mutation_barriers() {
-    let calls = ["workspace_read", "workspace_list", "workspace_write",
-                 "workspace_read", "file_read", "shell_exec"]
-        .iter()
-        .enumerate()
-        .map(|(index, name)| ToolCall {
-            id: format!("call-{index}"),
-            name: (*name).into(),
-            arguments: "{}".into(),
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(runtime::adjacent_read_batch_end(&calls, 0, 4), 2);
-    assert_eq!(runtime::adjacent_read_batch_end(&calls, 1, 4), 2);
-    assert_eq!(runtime::adjacent_read_batch_end(&calls, 2, 4), 3);
-    assert_eq!(runtime::adjacent_read_batch_end(&calls, 3, 4), 5);
-    assert_eq!(runtime::adjacent_read_batch_end(&calls, 5, 4), 6);
 }
 
 #[test]

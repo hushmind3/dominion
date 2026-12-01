@@ -39,7 +39,7 @@ fn verify(check:&Criterion,workspace:&Path,receipts:&[Receipt])->Result<bool,Str
             r.success&&Some(r.tool.as_str())==check.tool.as_deref())),
     }
 }
-fn tool_failure(name:&str,result:&Value)->Option<String>{
+pub(crate) fn tool_failure(name:&str,result:&Value)->Option<String>{
     if result["isError"]==true||result["success"]==false||result["ok"]==false
         ||result.get("error").is_some_and(|v|!v.is_null()){
         return Some(format!("{name} returned unsuccessful tool output"));
