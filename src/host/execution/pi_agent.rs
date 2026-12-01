@@ -277,6 +277,14 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
     let mut reader=BufReader::new(stdout).lines();
     let mut snapshot=Snapshot::from_request(&request);
     snapshot.algorithm_id=Some(PI_PROTOCOL.to_string());
+    // The SDK panel expects the real host execution record under the SAME
+    // stable run ID, not an invented runRef. Chat already owns its execution.
+    if input["piChat"]!=true {
+        context.state.store.put_if_absent("execution",&json!({
+            "id":context.job_id,"status":"running","sessionId":session,
+            "task":task,"startedAt":chrono::Utc::now().to_rfc3339()
+        })).ok_or("Could not create Pi SDK execution journal")?;
+    }
     let source=json!({"id":format!("native-user-{}",context.job_id),
         "session_id":session,"role":"user","content":task,
         "metadata":{"authorKind":"owner","source":"pi-sdk","jobId":context.job_id}});
@@ -284,7 +292,8 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         context.state.store.write_message(&source).ok_or("Cannot save Pi owner message")?;
     }
     context.checkpoint(json!({"sessionId":session,"nativeRoute":route_record,
-        "nativeToolAuthoritySha256":fingerprint,"nativeAlgorithm":PI_PROTOCOL,
+        "nativeToolAuthoritySha256":fingerprint,
+        "nativeAlgorithm":{"id":PI_PROTOCOL,"revision":"1.7.0"},
         "nativePi":{"runtime":PI_PROTOCOL,"routeBinding":binding},
         "nativeState":snapshot,"nativeInFlight":true}))?;
     let initial_history=if input["piChat"]==true {
@@ -400,10 +409,20 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             snapshot.stop(Status::NeedsReview,"Pi answer lacks required host verification evidence");
         }else{snapshot.status=Status::Completed;}
     }
+    snapshot.charged_tokens=model_stats["turnTokens"]["total"].as_u64().unwrap_or(0);
     let witness=super::native_evidence::artifact_witness(&workspace,&request.checks);
     context.checkpoint(json!({"nativeState":snapshot,"nativeInFlight":false,
         "nativeEvidenceFinal":witness,"nativePiStats":model_stats}))?;
     let status=serde_json::to_value(snapshot.status).unwrap_or(json!("needs_review"));
+    if input["piChat"]!=true {
+        let saved=context.state.store.patch_if("execution",&context.job_id,
+            "status",&json!("running"),&json!({
+                "status":status,"finishedAt":chrono::Utc::now().to_rfc3339(),
+                "toolCalls":snapshot.receipts.len(),"modelCalls":snapshot.model_calls,
+                "estimatedTokens":snapshot.charged_tokens,"answer":snapshot.answer,
+            })).ok_or("Pi execution journal could not be settled")?;
+        context.state.bus.record("execution",&saved);
+    }
     if let Some(answer)=snapshot.answer.as_deref(){
         let message=json!({"id":format!("native-answer-{}",context.job_id),
             "session_id":session,"role":"assistant","content":answer,
