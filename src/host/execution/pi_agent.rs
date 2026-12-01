@@ -246,10 +246,22 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "nativeToolAuthoritySha256":fingerprint,"nativeAlgorithm":PI_PROTOCOL,
         "nativePi":{"runtime":PI_PROTOCOL,"routeBinding":binding},
         "nativeState":snapshot,"nativeInFlight":true}))?;
+    let initial_history=if input["piChat"]==true {
+        let exclude=input["replyToMessageId"].as_str();
+        context.state.store.messages(&session).into_iter()
+            .filter(|message|matches!(message["role"].as_str(),Some("user"|"assistant"))
+                &&message["id"].as_str()!=exclude)
+            .rev().take(50).collect::<Vec<_>>().into_iter().rev()
+            .map(|message|json!({"role":message["role"],
+                "content":message["content"].as_str().unwrap_or("").chars().take(12000)
+                    .collect::<String>(),
+                "createdAt":message["created_at"]})).collect::<Vec<_>>()
+    }else{Vec::new()};
     let start=json!({"type":"start","cwd":workspace,"agentDir":agent_dir,
         "sessionDir":session_dir,"modelsPath":model_config,"model":route.model,
         "systemPrompt":system_prompt,"prompt":pi_prompt,"tools":catalog,
         "continueRecent":input["piChat"]==true,
+        "initialHistory":initial_history,
         "limits":{"maxModelCalls":request.limits.max_model_calls,
             "maxToolCalls":request.limits.max_tool_calls}});
     stdin.write_all(start.to_string().as_bytes()).await.map_err(|e|e.to_string())?;

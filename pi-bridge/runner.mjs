@@ -69,9 +69,26 @@ try {
     getAppendSystemPromptSources: () => [],
     extendResources: () => {}, reload: async () => {},
   };
+  const manager = config.continueRecent
+    ? SessionManager.continueRecent(config.cwd, config.sessionDir)
+    : SessionManager.create(config.cwd, config.sessionDir);
+  // Import legacy DOMINION transcripts ONLY for an otherwise empty Pi session.
+  // The zero-usage metadata below represents imported history, not billed calls.
+  if (manager.getEntries().every((entry) => entry.type !== "message")) {
+    const zeroUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+    for (const old of (config.initialHistory ?? [])) {
+      if (!old.content || !["user", "assistant"].includes(old.role)) continue;
+      const timestamp = old.createdAt ? Date.parse(old.createdAt) || Date.now() : Date.now();
+      if (old.role === "user") manager.appendMessage({ role: "user", content: old.content, timestamp });
+      else manager.appendMessage({ role: "assistant", content: [{ type: "text", text: old.content }],
+        api: model.api, provider: model.provider, model: model.id,
+        usage: { ...zeroUsage, cost: { ...zeroUsage.cost } }, stopReason: "stop", timestamp });
+    }
+  }
   ({ session } = await createAgentSession({
     cwd: config.cwd, agentDir: config.agentDir, modelRuntime: runtime, model, thinkingLevel: "off",
-    sessionManager: config.continueRecent ? SessionManager.continueRecent(config.cwd, config.sessionDir) : SessionManager.create(config.cwd, config.sessionDir),
+    sessionManager: manager,
     settingsManager: SettingsManager.inMemory({ compaction: { enabled: true }, retry: { enabled: true, maxRetries: 2 } }),
     resourceLoader, tools: config.tools.map((tool) => tool.name), customTools: config.tools.map(makeTool),
   }));
