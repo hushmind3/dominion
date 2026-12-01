@@ -1,5 +1,8 @@
 # DOMINION Rust
 
+> **Current branch3 agent architecture (2026-12-02):** DOMINION's custom Rust ReAct agent harness has been physically removed. Chat, Rooms and jobs now use the Pi SDK 1.7.0 as their only agent loop. Rust still owns authorization, durable records, memory and approved tool execution. Older diagrams and Rust Kernel descriptions below are historical; use [ENGINE.md](ENGINE.md), [docs/HARNESS.md](docs/HARNESS.md) and [docs/PI-MIGRATION.md](docs/PI-MIGRATION.md) for the active implementation. Install Pi dependencies as shown below. No measured cache improvement or signed desktop release is asserted.
+
+
 [한국어 안내](README.ko.md) · [Architecture](ARCHITECTURE.md) · [Harness contract](docs/HARNESS.md) · [Rust SDK](sdk/rust/README.md) · [TypeScript SDK](sdk/typescript/README.md) · [Current integration audit](docs/SUB3-INTEGRATION-2026-11-19.md)
 
 DOMINION is a local-first AI workspace and **owner-controlled Rust agent execution system**. It connects configured local or remote models to coding tasks, files, shell commands, web/MCP tools, conversation memory, durable job records, approvals, cancellation, and evidence-based verification.
@@ -15,6 +18,7 @@ git clone https://github.com/hushmind3/dominion.git
 cd dominion
 git switch branch3
 npm ci --prefix web
+npm install --prefix pi-bridge --ignore-scripts --no-audit --no-fund
 npm run build --prefix web
 cargo run -- --open
 ```

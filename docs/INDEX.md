@@ -2,6 +2,8 @@
 
 현재 배포·코드 구조를 설명하는 문서만 안내합니다. 폐기된 영상·독립 RSI 실행기의 설치·세대 반복·자동 실험 문서는 정리했습니다.
 
+2026-12-02: **현재 에이전트 하네스는 Pi SDK 단일 실행 구조**입니다. 이전 Rust Kernel/ReActLoop를 설명한 11월 자료는 역사적 문서입니다. 실제 코드 경계는 [Pi 하네스](HARNESS.md), [Pi 이식](PI-MIGRATION.md), [ENGINE](../ENGINE.md)를 우선하십시오.
+
 ## 첫 사용과 주요 구조
 
 - [설치 및 시작](GETTING-STARTED.md) — macOS / Windows / Rust + React

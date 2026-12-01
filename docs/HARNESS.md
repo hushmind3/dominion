@@ -1,69 +1,36 @@
-# DOMINION active Harness / Core contract — 2026-11-21 (`branch3`)
+# DOMINION branch3 Pi agent harness contract — 2026-12-02
 
-> Source of truth: [../ARCHITECTURE.md](../ARCHITECTURE.md). This document describes the current executable source, not the historical removed standalone harness.
+**Pi is the only active agent/model/tool iteration loop.** The former DOMINION Rust ReActLoop, independent native embedding runner and duplicated Chat upper loops have been deleted. The app preserves Rust-owned authorization and durable business effects.
 
-## Real native run
+## Physical execution
 
 ```text
-POST /api/jobs | POST /api/sdk/runs | compatible POST /api/harness/runs
-            ↓
-src/host/execution/jobs.rs (durable queue / ownership)
-            ↓
-src/host/execution/native_agent.rs (Host AgentPorts)
-            ↓
-crates/dominion-agent-algorithms/src/agent_loop.rs (ReActLoop)
-            ↕
-crates/dominion-agent-runtime/
-  contracts.rs (AgentLoop/AgentPorts), run_contract.rs (RunRef/RunPhase/RunTransition)
-  schema.rs, dispatch.rs, acceptance.rs, scheduler.rs
-            ↕
-src/host/journal.rs + src/storage/sqlite.rs (durable checkpoint/receipt)
-            ↕
-src/features/providers/ + src/integrations/ (authorized models and tools)
+Chat / Room → runtime/pi_chat.rs ──┐
+Jobs / Rust SDK → native_agent.rs ─┤
+                                  ↓
+                         host/execution/pi_agent.rs
+                                  ↓ process JSONL
+                             pi-bridge/runner.mjs
+                                  ↓
+                      @earendil-works/pi-coding-agent
+                                  ↕
+            Rust host authorization / tool receipts / approval
 ```
 
-`crates/dominion-agent-sdk/src/lib.rs` is a **stable facade** re-exporting Runtime and Algorithms; it does not own another implementation loop. `sdk/rust` and `sdk/typescript` are client SDKs.
+Pi owns model streaming, assistant reasoning, tool iteration, persistent context sessions, compaction and retry behavior. It cannot directly execute the user's machine tools; the bridge only exposes typed custom tools, and Rust validates current permissions and arguments before performing each effect.
 
-### Existing streaming conversation adapter
+### Authority and effect journal
 
-`/api/chat` and Room Chat still use `src/conversation/chat/runtime/turn.rs` for model-turn streaming and context. Its `kernel_bridge.rs` implements the shared SDK Journal/Dispatcher evidence boundary. This **upper conversation loop has not yet been migrated** into `AgentLoop::execute`. All surfaces share typed persisted `RunRef`/`RunPhase` projections via `GET /api/runs/:id`, not a second in-memory source of truth.
+Host freezes the owner-allowed tool catalogue and enforces schema validation at execution time. It journals intent under `execution_operation` **before** running a tool, obtains human approval where required, and settles a receipt. Unknown effects and interrupted paid calls require review rather than silent replay. Model sessions live in Pi session storage; canonical accounts, memory, original files, approvals and run status remain in SQLite.
 
-### Rooms and Team are different coordinators
+When a large tool catalogue would destabilize provider prefix caching, Pi receives bounded `dominion_tool_search` and `dominion_tool_call` schemas. The host may disclose a subset of allowed tools; an invoked hidden tool must have been disclosed first, and it still passes the original host authorization, schema and approval fences.
 
-- `src/features/collaboration/room_cursor.rs`: per-agent durable unread delivery, atomic cursor/answer commit, no early acknowledgement of peer messages
-- `src/features/collaboration/workboard.rs`: scoped host receipts, not model-written success claims
-- `src/features/collaboration/task_team.rs`: durable task DAG over native SDK child runs, not another model loop
-- `src/features/collaboration/worktree.rs`: owner-selected isolated writer and digest-reviewed patch staging
-- `src/integrations/agent_bridge.rs`: external Codex/Claude/Qwen process observations with explicit lower trust, not native tool receipts
+### Sessions and limits
 
-Both SDK clients expose canonical RunView plus Task Team create/get/cancel/retry, external bridge preflight and Git Worktree preview/promotion. SDK clients cannot silently merge, commit or push changes.
+Chat+Room Pi sessions persist across turns and can import up to 50 recent DOMINION user/assistant messages the first time. New explicit work after an unsettled paid operation is assigned a fresh Pi session ID to avoid replay. Per-turn usage tracks uncached input, cache read, cache write and output separately. Historical 18% prompt-cache hit rate is not a verified new measurement.
 
-## Retired standalone harness: preserved compatibility, not active execution
+### Limits of verification
 
-The former independent `crates/harness` and `dominion-harness` CLI were removed. Existing archived `sdk_run` evidence is readable only and not automatically resumed, replayed or upgraded. New compatibility endpoint requests are translated into native jobs with a narrower tool authorization scope.
+Live browser and SDK tests passed at an earlier Pi-only commit. The newest edits require their own regression check. macOS/Windows packaging is staged in source but has not been validated by actual signed installers. Provider support is limited to configured compatible endpoints and owner-approved tools.
 
-## Invariants that cannot be traded for optimization
-
-1. Model/tool requests carry pinned identity and bounded budgets.
-2. Host writes intent before effect; failed/uncertain effects are review barriers.
-3. Terminal durable status fences replay, even if an old phase field looks nonterminal.
-4. External agent results are observations, not native Rust effect receipts.
-5. Owner controls promotion of isolated changes by verified digest.
-6. No additional app menu, microservice or model loop is created to support Team.
-
-## Development verification (no installer build)
-
-```sh
-cargo test -p dominion-agent-runtime --lib
-cargo test -p dominion-agent-algorithms --lib
-cargo test -p dominion-sdk --lib
-cargo test --bin dominion host::execution::run_state::tests
-cargo test --bin dominion host::execution::run_view::tests
-cargo test --bin dominion features::collaboration::room_cursor::tests
-cargo test --bin dominion features::collaboration::task_team::tests
-npm test --prefix sdk/typescript
-```
-
-**Remaining integration contract**: The Chat/Room upper model loop must be routed through a streaming-capable implementation of the shared `AgentLoop` with parity tests for streaming, cancellation, approval, context and exact cost/receipts before removing the legacy adapter. See [migration section](../ARCHITECTURE.md#9-migration-boundary-still-required-before-claiming-one-physical-model-loop). This has not been claimed completed.
-
-A passed CI run applies to its precise commit and selected tests; it is not evidence of real provider credentials, cross-platform signed installers or measured frontier-model task parity.
+[Migration and remaining checks](PI-MIGRATION.md) · [Rust host and boundaries](../ENGINE.md)

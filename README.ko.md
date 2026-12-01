@@ -1,5 +1,8 @@
 # 도미니언 러스트
 
+> **2026-12-02 기준 branch3 실행 구조:** 기존 Rust ReAct 하네스와 중복 에이전트 루프를 실제로 삭제하고, 일반 대화·그룹방·작업 실행을 **Pi SDK 1.7.0 단일 하네스**에 연결했습니다. Rust는 사용자 권한·도구 승인·데이터·영속 영수증·검증을 담당합니다. 아래 오래된 Rust Kernel 설계 설명은 과거 기록입니다. 현재 구조는 [ENGINE.md](ENGINE.md) · [docs/HARNESS.md](docs/HARNESS.md) · [docs/PI-MIGRATION.md](docs/PI-MIGRATION.md)를 우선하십시오. 18% 캐시 적중률 개선 및 데스크톱 서명·실빌드는 아직 실측 검증 전입니다.
+
+
 [English](README.md) · [전체 아키텍처](ARCHITECTURE.md) · [하네스 계약](docs/HARNESS.md) · [Rust SDK](sdk/rust/README.md) · [TypeScript SDK](sdk/typescript/README.md) · [서브3 최신 통합 점검](docs/SUB3-INTEGRATION-2026-11-19.md)
 
 **도미니언(DOMINION)**은 로컬·외부 AI 모델을 연결해 코드 수정, 파일·셸·웹/MCP 작업, 검증, 승인, 중단 및 복구를 수행하는 **사용자 통제형 Rust 실행 플랫폼**입니다. 단순한 채팅 UI가 아니라 실제 작업과 결과 증거를 SQLite에 남기는 실행 제품을 목표로 합니다.
@@ -15,6 +18,7 @@ git clone https://github.com/hushmind3/dominion.git
 cd dominion
 git switch branch3
 npm ci --prefix web
+npm install --prefix pi-bridge --ignore-scripts --no-audit --no-fund
 npm run build --prefix web
 cargo run -- --open
 ```

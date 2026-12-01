@@ -10,3 +10,12 @@ The user chose to replace the custom Rust agent harness entirely with the Pi SDK
 - Browser integration succeeded prior to legacy-code removal; latest deletion needs compilation and regression checks.
 
 Next: fix any post-deletion compiler and stale test contracts, exercise real browser approvals and cancellation, bundle Pi/Node for releases, and measure provider-side prompt-cache hits and token costs.
+
+## 2026-12-02 additional Pi work
+- Replaced the obsolete planner test filter in the product CI workflow.
+- Updated the OpenAI-completions SSE explanation fixture and added tool-free explanation catalog selection.
+- Bundle Node + Pi SDK dependencies with Tauri resources and pass explicit sidecar paths to the Rust host (platform installer builds not yet observed).
+- Plain-chat Pi model-call limit, thinking/reasoning metadata, per-turn usage, paid cancellation review fence and explicit new-turn Pi session rotation.
+- Restore owner/agent/room system and dynamic context, scoped memory IDs, room usage breakdown and input image capabilities.
+- Owner-authorized progressive tool search/invocation added for large catalogs with original Rust host schema/approval checks; targeted regression tests still required.
+- Historical README/SDK/ENGINE/HARNESS references updated to declare Pi's active ownership and removed Rust loop API.
