@@ -415,7 +415,9 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "plainMode":input["piPlain"]==true,
         "initialHistory":initial_history,
         "limits":{"maxModelCalls":request.limits.max_model_calls,
-            "maxToolCalls":request.limits.max_tool_calls}});
+            "maxToolCalls":request.limits.max_tool_calls,
+            "maxEstimatedTokens":request.limits.max_estimated_tokens,
+            "maxElapsedMs":900000}});
     stdin.write_all(start.to_string().as_bytes()).await.map_err(|e|e.to_string())?;
     stdin.write_all(b"\n").await.map_err(|e|e.to_string())?;
     stdin.flush().await.map_err(|e|e.to_string())?;

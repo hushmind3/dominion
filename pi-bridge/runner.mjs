@@ -98,10 +98,26 @@ try {
   // finishTurn boundary exits before a provider-proposed tool can cause a
   // second completion. DOMINION still supplies no callable tools.
   if (config.plainMode) session.agent.finishTurn = async () => ({ action: "end" });
-  let modelCalls = 0, toolCalls = 0, limitsExceeded = false;
+  let modelCalls = 0, toolCalls = 0, limitsExceeded = false, chargedTokens = 0;
+  const startedAt = Date.now();
+  // The post-completion usage ledger stops the next Pi model turn before
+  // an over-budget chain can keep spending. A provider's current request
+  // cannot be unbilled retroactively.
+  const tokenCeiling = config.limits.maxEstimatedTokens || 250000;
   session.subscribe((event) => {
     if (event.type === "message_start" && event.message?.role === "assistant") {
-      if (++modelCalls > config.limits.maxModelCalls) { limitsExceeded = true; void session.abort(); }
+      if (++modelCalls > config.limits.maxModelCalls || chargedTokens >= tokenCeiling
+        || Date.now() - startedAt >= config.limits.maxElapsedMs) {
+        limitsExceeded = true;
+        void session.abort();
+      }
+    }
+    if (event.type === "message_end" && event.message?.role === "assistant") {
+      chargedTokens += Math.max(0, event.message.usage?.totalTokens ?? 0);
+      if (chargedTokens > tokenCeiling) {
+        limitsExceeded = true;
+        void session.abort();
+      }
     }
     if (event.type === "tool_execution_start" && ++toolCalls > config.limits.maxToolCalls) {
       limitsExceeded = true; void session.abort();
