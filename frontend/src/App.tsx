@@ -4,6 +4,7 @@ import {WorkspaceHeader} from "./components/WorkspaceHeader";
 import {ConversationPane} from "./components/ConversationPane";
 import {InspectorPanel} from "./components/InspectorPanel";
 import {ModelDialog} from "./components/ModelDialog";
+import {PiExtensionDialog} from "./components/PiExtensionDialog";
 
 // Composition only. Pi state and React views live in independently testable modules.
 export default function App(){
@@ -18,5 +19,6 @@ export default function App(){
       </div>
     </main>
     <ModelDialog vm={vm}/>
+    <PiExtensionDialog vm={vm}/>
   </div>;
 }
