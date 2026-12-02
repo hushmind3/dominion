@@ -11,6 +11,7 @@ import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {ModelRuntime} from "@earendil-works/pi-coding-agent";
 import {createPiBridge} from "../src/engine.mjs";
+import {parseOfficialPiHtml} from "./fixtures/read-pi-export.mjs";
 import {makeHttpServer} from "../src/http.mjs";
 
 const root=await mkdtemp(join(tmpdir(),"dominion-pi-e2e-"));
@@ -129,7 +130,8 @@ try{
   const exported=await resumed.exportHtml("e2e");
   assert.equal(exported.name,"dominion-e2e.html");
   assert.ok(exported.content.length>1000);
-  assert.match(exported.content.toString("utf8"),/DONE: artifact persisted/);
+  const nativeSession=parseOfficialPiHtml(exported.content.toString("utf8"));
+  assert.match(JSON.stringify(nativeSession.entries),/DONE: artifact persisted/);
   console.log("PASS official Pi AgentSession.exportToHtml with real persisted session evidence");
   console.log("REAL_PI_E2E_SUCCESS requests="+requests+" toolReplies="+toolResponses);
 }finally{
