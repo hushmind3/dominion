@@ -137,3 +137,14 @@ SOFTWARE.
 - **공식 이슈·근거:** https://github.com/earendil-works/pi/issues/9872 — 2026-09-22 임베디드 호스트에서 동일 재실행 문제 제보. 이슈 상태 종료; v1.7.0 코드에 기존 조건 남음. 적용 위치 `src/pi/cli-invocation.mjs`.
 - **후보·미채택:** https://github.com/earendil-works/pi/issues/7808 — 1급 프로세스/에이전트 생성 API 제안. 공개 이슈 수준으로, 검증된 1.7.0 API 대신 사용하지 않음.
 - **호환성 검증:** GitHub Actions `46847505565`: 실제 `@earendil-works/pi-coding-agent@1.7.0` 설치, 분리된 `dist/bundle/cli.js` 실행, 부모/자식 각각 모델 이벤트 수신 확인. 로컬 모델 fixture 사용, 유료 API 없음.
+
+
+## 2026-12-02 · SDK의 MCP·모델 인증·Chromium 자동 검증
+
+- [Pi 공식 MCP 서버 문서](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/mcp.md): Pi가 stdio/streamable HTTP MCP 서버를 연결·도구를 발견/호출, `mcp.json`은 사용자 및 신뢰 프로젝트에 위치. **채택**, 자체 MCP 프로토콜 제작 대신 Pi factory 사용. 로컬 stdio fixture는 CI 테스트 서버 역할만 수행.
+- [Pi 내장 MCP 확장 원본](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/extensions/mcp/index.ts): 파일 기반 확장 레지스트리 이름이 아니라 inline factory `<inline:...>`, 실제 Pi tool registry에 `mcp__server__tool` 생성. **채택**. `exposure:"direct"`는 모델 호출 가능 여부를 결정하며 `tool_search`/`codemode` 방식도 공식 지원.
+- [Pi Models 인증 원본](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/model-runtime.ts): `setRuntimeApiKey`, `removeRuntimeApiKey`, `getAvailable`. **채택**, Node backend에서 Pi 인스턴스가 제공하는 runtime auth만 연결, 별도 credential DB 만들지 않음.
+- [Pi 공식 SDK API key 사용 예제](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/sdk/09-api-keys-and-oauth.ts): 메모리 API key 등록 절차 확인. **채택**, 영구 OAuth/모델 설정은 순정 Pi 설정 경로.
+- [Playwright 공식 CI 가이드](https://playwright.dev/docs/ci): 실제 Chromium headless 브라우저에서 E2E. **채택**, `playwright-core` 고정, CI screenshot artifact 수집. 기존 허울뿐인 화면 목 테스트로 완성 판단하지 않음.
+- **검증된 실제 결과:** [MCP + Chromium E2E CI 46848625738](https://github.com/hushmind3/dominion/actions/runs/46848625738): Pi MCP stdio client tool call→모델 후속 성공, React Chromium chat/plan/file path 성공. 2026-12-02 검증. 브라우저 모델 키 선택을 추가한 이후 별도 회귀 수행 중.
+- **검토 후 미채택:** 외부 MCP 클라이언트를 DOMINION 백엔드에 별도 설치해 관리하는 방법: Pi 자체가 이미 stdio/HTTP 연결·재연결·인증/도구검색을 갖고 있어 중복. 외부 UI 프레임워크 재구현: 현 React E2E 커버리지 우선.
