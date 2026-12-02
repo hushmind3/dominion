@@ -71,3 +71,8 @@ textarea::placeholder{color:#7c8394}
 .verify-fields select,.verify-fields input{min-width:0;border:1px solid #424856;border-radius:8px;padding:9px;background:#171c25;color:#ebeef6;font-size:11px}
 .verify-fields #verify-contains{grid-column:1 / -1}
 @media(max-width:600px){.verify-fields{grid-template-columns:1fr}.verify-fields #verify-contains{grid-column:auto}}
+.message.tool{background:#1b232b;border:1px solid #303d46;border-radius:13px;padding:12px}
+.message.tool .avatar{background:#263b39;color:#98d3c6}
+.message.tool .message-label{color:#98d3c6}
+.message.tool .message-content{color:#b8c7d0;font-size:12px;font-family:ui-monospace,Consolas,monospace}
+
