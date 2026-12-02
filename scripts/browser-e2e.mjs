@@ -35,7 +35,9 @@ try{
   model=createServer(async(req,res)=>{
     if(!req.url?.endsWith("/chat/completions")){res.writeHead(404);res.end();return;}
     let body="";for await(const buffer of req)body+=buffer;
-    const history=JSON.stringify(JSON.parse(body).messages??[]);
+    const modelMessages=JSON.parse(body).messages??[];
+    const latestUser=[...modelMessages].reverse().find(entry=>entry.role==="user");
+    const history=JSON.stringify(latestUser?.content??"");
     res.writeHead(200,{"content-type":"text/event-stream; charset=utf-8"});
     if(history.includes("Browser queued follow-up instruction")){
       sse(res,{role:"assistant",content:"BROWSER_PI_QUEUE_DELIVERED"});
