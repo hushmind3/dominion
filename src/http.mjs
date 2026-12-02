@@ -74,13 +74,14 @@ export function makeHttpServer(engine){
           send(res,200,{ok:true}):
           send(res,404,{error:"Approval expired or not found"});
       }
-      const match=/^\/api\/sessions\/([^/]+)(?:\/(messages|usage|events|memories))?$/.exec(path);
+      const match=/^\/api\/sessions\/([^/]+)(?:\/(messages|usage|events|memories|abort))?$/.exec(path);
       if(match){
         const id=sessionName(match[1]);
         const suffix=match[2]??"";
         if(req.method==="GET"&&suffix==="messages")return send(res,200,await engine.transcript(id));
         if(req.method==="GET"&&suffix==="usage")return send(res,200,await engine.usage(id));
         if(req.method==="GET"&&suffix==="memories")return send(res,200,{items:await engine.memories(id,url.searchParams.get("q")??"")});
+        if(req.method==="POST"&&suffix==="abort")return send(res,200,await engine.abort(id));
         if(req.method==="POST"&&suffix==="messages"){
           const payload=await bodyJson(req);
           if(!payload||Array.isArray(payload)||typeof payload!=="object")throw new TypeError("JSON object required");
