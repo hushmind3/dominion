@@ -93,6 +93,19 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
       }))
     };
   }
+  async function pendingUi(id){
+    const state=await open(id);
+    return {requests:state.uiBridge?.snapshot()??[],
+      statuses:state.uiBridge?.status()??{},widgets:state.uiBridge?.widgets()??{}};
+  }
+  async function answerUi(id,requestId,answer){
+    if(typeof requestId!=="string"||requestId.length>100)
+      throw Object.assign(new Error("Invalid UI request ID"),{status:400});
+    const state=await open(id);
+    const accepted=state.uiBridge?.resolveRequest(requestId,answer);
+    if(!accepted)throw Object.assign(new Error("UI request expired or answer rejected"),{status:409});
+    return {accepted:true};
+  }
   async function setThinkingLevel(id,level){return setThinking(await open(id),level);}
   async function compactSession(id){return compact(await open(id));}
   async function reloadSession(id){return reload(await open(id));}
@@ -105,5 +118,5 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
   }
   return {send,transcript,list:store.list,abort,currentModel,availableModels,
     selectModel,setThinkingLevel,compactSession,reloadSession,tree,navigateSession,
-    resources,watch,close:store.close};
+    resources,pendingUi,answerUi,watch,close:store.close};
 }
