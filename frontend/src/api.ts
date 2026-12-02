@@ -2,7 +2,8 @@ export type Role="user"|"assistant"|"tool";
 export type PiMessage={id:number;role:Role;text:string;tool?:string|null;error?:boolean;stopReason?:string|null;calls?:{id:string;name:string;arguments:unknown}[]};
 export type Stats={tokens?:{input?:number;output?:number;cacheRead?:number;cacheWrite?:number};toolCalls?:number;totalMessages?:number;sessionId?:string};
 export type Transcript={session:string;messages:PiMessage[];running:boolean;stats:Stats};
-export type AgentConfig={provider:string|null;model:string|null;thinking:string;tools:string[];cwd:string;actionsEnabled:boolean};
+export type AgentConfig={provider:string|null;model:string|null;thinking:string;thinkingLevels?:string[];tools:string[];cwd:string;actionsEnabled:boolean};
+export type SessionTree={nodes:{id:string;parentId:string|null;type:string;timestamp:string;label:string|null;depth:number}[];leafId:string|null;truncated:boolean};
 export type Model={provider:string;id:string;name:string};
 export type PiResources={
   activeTools:string[];
