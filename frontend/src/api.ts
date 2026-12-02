@@ -30,10 +30,11 @@ export async function api<T>(path:string,options?:RequestInit):Promise<T>{
 export function post<T>(path:string,value:Record<string,unknown>={}):Promise<T>{
   return api<T>(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(value)});
 }
-export function events(id:string,onEvent:(event:PiEvent)=>void,onOffline:()=>void){
+export function events(id:string,onEvent:(event:PiEvent)=>void,onOffline:()=>void,onOnline?:()=>void){
   const stream=new EventSource("/api/sessions/"+encodeURIComponent(id)+"/events");
   stream.addEventListener("pi",event=>{try{onEvent(JSON.parse((event as MessageEvent).data));}catch{/* event-only */}});
   stream.onerror=onOffline;
+  stream.onopen=()=>onOnline?.();
   return ()=>stream.close();
 }
 export function compact(n?:number){
