@@ -14,7 +14,12 @@ export type PiResources={
   contextFiles:string[];
   diagnostics:{message:string;source?:string|null}[];
 };
-export type PiEvent={type:string;session:string;delta?:string;tool?:string;isError?:boolean};
+export type PiDialog={requestId:string;kind:"confirm"|"select"|"input"|"editor";title:string;
+  message?:string;options?:string[];placeholder?:string;prefill?:string};
+export type PiUiState={requests:PiDialog[];statuses:Record<string,string>;widgets:Record<string,string[]>};
+export type PiEvent={type:string;session:string;delta?:string;tool?:string;isError?:boolean;
+  requestId?:string;kind?:string;title?:string;message?:string;options?:string[];
+  placeholder?:string;prefill?:string;key?:string;text?:string|null;lines?:string[]|null};
 export async function api<T>(path:string,options?:RequestInit):Promise<T>{
   const response=await fetch(path,options);
   let data:{error?:string};
