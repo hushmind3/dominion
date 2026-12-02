@@ -17,7 +17,9 @@ export async function openStockPiSession(config,id,modelRuntime,{createSession=c
   // Plan Mode & Subagent are unmodified official Pi example source files,
   // shipped by @earendil-works/pi-coding-agent@1.7.0 itself.
   // Subagents spawn their own Pi subprocess and must not bypass read-only mode.
-  const optionalExtensions=config.enableActions?extras.extensions:extras.extensions.slice(1);
+  // The official Plan Mode example may expose additional bash tooling when
+  // toggled. Do not load workflow extensions in strict read-only sessions.
+  const optionalExtensions=config.enableActions?extras.extensions:[];
   const resourceLoader=new DefaultResourceLoader({
     cwd:config.workspace,
     agentDir:getAgentDir(),
@@ -25,10 +27,13 @@ export async function openStockPiSession(config,id,modelRuntime,{createSession=c
     additionalExtensionPaths:optionalExtensions,
     // Native Pi already discovers .pi/prompts in the active workspace.
     // These project prompts add agentScope: "project" to upstream workflows.
-    extensionFactories:[
+    extensionFactories:config.enableActions?[
       createCodemodeExtension({mode:"on"}),
       createToolSearchExtension(),
       createMcpExtension()
+    ]:[
+      createCodemodeExtension({mode:"on"}),
+      createToolSearchExtension()
     ]
   });
   await resourceLoader.reload();
