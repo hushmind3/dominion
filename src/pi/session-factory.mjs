@@ -13,7 +13,7 @@ export async function openStockPiSession(config,id,modelRuntime,{createSession=c
   if(config.enableActions){
     settingsManager.applyOverrides({defaultTools:["+codemode","+tool_search"]});
   }
-  const extras=bundledPiFeatures();
+  const extras=config.enableActions?bundledPiFeatures():{extensions:[]};
   // Plan Mode & Subagent are unmodified official Pi example source files,
   // shipped by @earendil-works/pi-coding-agent@1.7.0 itself.
   // Subagents spawn their own Pi subprocess and must not bypass read-only mode.
