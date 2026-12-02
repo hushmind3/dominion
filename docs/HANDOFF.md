@@ -43,3 +43,13 @@
 - 공식 Subagent 예제의 `getPiInvocation()`이 `process.argv[1]`을 무조건 자식 Pi CLI로 취급하는 기존 문제를 수정. `src/pi/cli-invocation.mjs`에서 현재 설치된 공식 `dist/bundle/cli.js`를 검증하고 쓰기 허용 SDK 프로세스의 child entrypoint로 설정. 하네스·서브에이전트 로직 자체는 Pi 원본 그대로 사용.
 - `scripts/pi-subagent-e2e.mjs`: **실제 부모 Pi → 원본 Subagent 확장 → Node 별도 Pi CLI 자식 → 로컬 모델 응답 → 부모 도구 결과 확인** 완료.
 - [CI `46847505565`](https://github.com/hushmind3/dominion/actions/runs/46847505565) Node24 검사·17개 테스트·빌드·실제 Pi SDK/Plan/파일 쓰기/자식 실행 모두 통과. 추가 검증은 병렬·체인·MCP·브라우저 사용자 조작·다중 요청 복구.
+
+
+### 2026-12-02 18시 30분 추가 통합
+- **실제 Pi MCP 연결/호출**: `scripts/fixtures/mcp-stdio.mjs` + `scripts/pi-mcp-e2e.mjs`. 공식 `createMcpExtension`이 사용자 수준 `mcp.json`의 stdio 서버 연결→`mcp__fixture__echo` 발견→도구 결과→모델 재응답 성공. [CI 46848625738](https://github.com/hushmind3/dominion/actions/runs/46848625738). 초기에 MCP가 `getExtensions()`에 'mcp' 문자열로 나타난다고 가정한 테스트를 실제 `getAllTools()` 검증으로 교정; MCP fixture 자식 프로세스 종료 처리 추가.
+- **실제 Chromium 제품 UI 동작**: `scripts/browser-e2e.mjs` + `playwright-core@1.65.1`, Node24 GitHub Actions, 데스크톱/모바일 스크린샷 Artifact. 실제 Pi SDK + 로컬 테스트 모델로 채팅·파일 미리보기·Plan Mode 선택을 Chromium에서 성공. [CI 46848625738](https://github.com/hushmind3/dominion/actions/runs/46848625738). 이후 모델 API 키 UX/모바일 drawer 검증 추가로 CI 재검사 중이며 각 커밋의 실행 결과를 구분.
+- **모델 인증 UX 추가**: `src/engine.mjs`의 `configureRuntimeKey/removeRuntimeKey`은 순정 Pi `ModelRuntime.setRuntimeApiKey/removeRuntimeApiKey`에만 위임. localhost `/api/models/runtime-key` POST/DELETE. React `ModelDialog`의 제공자/API 키 입력은 메모리 적용; 응답·로그·브라우저 저장에 API 키를 남기지 않도록 설계. 프로세스 종료 시 사라지고 영구 OAuth/계정 설정은 공식 Pi CLI 사용.
+- **Pi 확장 상태 가시화**: `InspectorPanel`이 Pi `ExtensionUIContext.setStatus/setWidget` 이벤트를 실제로 출력. SSE `onopen` 복구 및 실제 Pi `agent_end` 메시지 최종 반영.
+- **공식 Pi 병렬/체인 협업**: `scripts/pi-subagent-e2e.mjs`에 기존 단일 실행을 넘어 2개 병렬 child CLI 및 2단계 `{previous}` 이어받는 순차 체인 테스트 추가. 최신 CI에서 결과 확인 후 판단.
+- **모바일 UX**: 메뉴가 열리고 닫히는 실제 좌표를 180ms CSS 전환 후 Chromium에서 검사하도록 추가. 초기 클릭 직후 좌표 검사 실패는 전환 완료 전 샘플링 문제로 수정.
+- 최신 검증 필요: 모델 API 키 연결 후 Chromium 통합, 모바일 drawer 좌표, 병렬·체인 E2E. 최근 성공 로그/실패 로그는 WORKLOG 참조.
