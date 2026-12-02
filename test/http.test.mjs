@@ -11,6 +11,12 @@ test("native Pi HTTP API forwards sessions, models, messages and stop",async()=>
     selectModel:async(id,p,m)=>({provider:p,model:m,id}),
     send:async(...args)=>{calls.push(args);return {status:"completed",answer:"pi"};},
     abort:async id=>({status:"aborted",session:id}),
+    resources:async()=>({
+      activeTools:["read"],tools:[{name:"read",exposure:"direct"}],
+      skills:[{name:"example-skill",description:"Pi indexed skill"}],
+      extensions:[{path:"builtin:mcp",tools:[],commands:[]}],
+      prompts:[],contextFiles:["AGENTS.md"],diagnostics:[]
+    }),
     watch:async(_id,_cb)=>()=>{}
   };
   const server=makeHttpServer(pi);
@@ -26,6 +32,11 @@ test("native Pi HTTP API forwards sessions, models, messages and stop",async()=>
     const model=await fetch(base+"/api/sessions/general/model",{method:"POST",
       headers:{"content-type":"application/json"},body:JSON.stringify({provider:"ollama",model:"test"})});
     assert.equal((await model.json()).model,"test");
+    const resources=await fetch(base+"/api/sessions/general/resources");
+    assert.equal(resources.status,200);
+    const catalog=await resources.json();
+    assert.equal(catalog.skills[0].name,"example-skill");
+    assert.equal(catalog.extensions[0].path,"builtin:mcp");
     const stop=await fetch(base+"/api/sessions/general/abort",{method:"POST"});
     assert.equal((await stop.json()).status,"aborted");
     const foreign=await fetch(base+"/api/sessions",{headers:{origin:"http://evil.example"}});
