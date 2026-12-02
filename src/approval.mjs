@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 // The official Pi ToolTask.beforeTool hook invokes this gate BEFORE recording
 // its execution intent. Denials become native Pi tool error results. Approval
 // state is ephemeral; a crashed process never auto-reuses a prior permission.
-const MUTATIONS=new Set(["write","edit","bash","powershell"]);
+const MUTATIONS=new Set(["write","edit","bash","powershell","remember","forget_memory"]);
 export function createApprovalGate({timeoutMs=120000,sessionFor=()=>null,onDecision=()=>{}}={}){
   const pending=new Map();
   let closed=false;
