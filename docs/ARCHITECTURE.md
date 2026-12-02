@@ -79,3 +79,32 @@ frontend/src/
 - **작업별 권한 스코프**: 기본은 SDK의 읽기 전용 도구 집합과 Pi Code Mode/Tool Search만 활성화. 외부 자식 에이전트/계획 확장 및 MCP 서버 연결은 `DOMINION_ENABLE_ACTIONS=1`에서 활성화한다. 프로젝트의 임의 확장/Skills 자체는 실제 코드이므로 Pi 원래 Trust 경계도 적용.
 - **전송 API 추가**: `POST /api/sessions/:id/thinking`, `POST .../compact`, `POST .../reload`, `GET .../tree`, `POST .../navigate`. 리소스 API는 공식 Pi의 현재 설치된 도구/Skills/Extension/Prompt/Context 상태를 전달.
 - **Plan Mode 제약**: 원본 예제의 선택 창/Widget은 터미널 UI에 의존한다. SDK가 웹 UI를 공급하지 않는 상황에서는 실제 상호작용의 완전성을 확인하지 못했다. 공식 예제 등록을 UI 기능 완주로 오인하지 않는다.
+
+## 2026-12-02 실제 Pi 실행 완주 아키텍처 및 API
+
+```
+Pi Coding Agent 1.7.0 (공식 SDK)
+  ├─ SessionManager(JSONL) / ModelRuntime / ToolRegistry
+  ├─ ResourceLoader(내장 Code Mode, Tool Search, MCP)
+  ├─ 공식 Pi examples: Subagent / Plan Mode / permission-gate / protected-paths
+  └─ ExtensionUIContext
+               │ ctx.ui.confirm/select/input/editor/status/widget
+               ▼
+src/pi/ui-bridge.mjs (SSE · 1회 승인 · 타임아웃·취소)
+               ▼
+React PiExtensionDialog + InspectorPanel
+               │
+       src/http.mjs (localhost)
+               ├─ /api/sessions/:id/messages (Pi 대화·옵션 결과 검사)
+               ├─ /api/sessions/:id/ui (미응답 Pi 대화상자)
+               ├─ /api/sessions/:id/ui-answer (선택·승인·거부)
+               ├─ /api/sessions/:id/{thinking,compact,reload,tree,navigate}
+               ├─ /api/workspace/list (실제 디렉터리)
+               └─ /api/workspace/read (안전한 파일 미리보기)
+```
+
+**실제 산출물 검증**: `POST /api/sessions/:id/messages`에 `checks` 필드가 있으면 Pi가 반환한 텍스트와 무관하게 로컬 작업 디렉터리의 파일 존재/부재/내용/해시/JSON을 검사한다. 성공 200, 실패 422; 파일 경로는 `src/workspace/files.mjs`의 정규화·realpath 격리, 크기 제한을 사용한다. 이는 에이전트 엔진 교체가 아니라 Pi **실행 결과 수락 검사**다.
+
+**실제 SDK 테스트**: `scripts/pi-smoke.mjs`가 설치한 Pi 1.7.0을 사용해 두 실행 모드와 official extensions을 확인하고, `scripts/pi-e2e.mjs`는 로컬 OpenAI 호환 테스트 모델과 진짜 Pi 툴 `write`를 실행해 산출물·세션 복원·Plan Mode 웹 선택·HTTP acceptance를 테스트한다. 외부 유료 모델 호출은 없다.
+
+보안 주의: `DOMINION_ENABLE_ACTIONS=1`에서 실제 파일/셸 도구를 사용한다. 공식 Pi permission-gate 예제는 특정 위험한 bash 명령에 확인을 요구하고 protected-paths는 `.env`, `.git/`, `node_modules/`에 대한 일부 쓰기·편집을 차단한다. **모든 가능한 위험 행위를 차단하는 완전 샌드박스는 아니다**. 모델 사용자의 권한·작업 디렉터리를 신뢰 경계로 유지한다.
