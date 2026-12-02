@@ -62,7 +62,7 @@ try{
   assert.equal(response.status(),200);
   await page.getByRole("heading",{name:"무엇을 만들어 볼까요?"}).waitFor();
   console.log("PASS built React mounted in actual Chromium");
-  await page.getByRole("button",{name:/모델 선택/}).click();
+  await page.locator(".model-button").click();
   await page.getByRole("textbox",{name:"Pi 제공자 이름"}).fill("fixture");
   await page.getByRole("textbox",{name:"API 키"}).fill("browser-local-secret");
   await page.getByRole("button",{name:"Pi 런타임에 키 적용"}).click();
@@ -94,11 +94,26 @@ try{
   await page.locator(".pi-dialog").waitFor({timeout:10000});
   await page.getByRole("button",{name:"Stay in plan mode"}).click();
   await page.getByText(/Inspect browser application/).first().waitFor({timeout:10000});
+  await page.locator(".pi-dialog").waitFor({state:"hidden",timeout:10000});
   console.log("PASS real Pi Plan Mode modal selected through Chromium browser");
   await mkdir("artifacts",{recursive:true});
   await page.screenshot({path:"artifacts/browser-desktop.png",fullPage:true});
   await page.setViewportSize({width:390,height:844});
+  await page.waitForTimeout(300); // allow desktop-to-mobile sidebar transition to settle
+  const sidebar=await page.locator(".sidebar").boundingBox();
+  assert.ok(sidebar&&sidebar.x+sidebar.width<=2,
+    "Mobile sidebar must not obscure content by default: "+JSON.stringify(sidebar));
+  const width=await page.evaluate(()=>document.documentElement.scrollWidth);
+  assert.ok(width<=390,"No horizontal overflow on mobile (width="+width+")");
   await page.screenshot({path:"artifacts/browser-mobile.png",fullPage:true});
+  await page.getByRole("button",{name:"메뉴",exact:true}).click();
+  await page.locator(".sidebar.mobile-open").waitFor();
+  const opened=await page.locator(".sidebar").boundingBox();
+  assert.ok(opened&&opened.x>=-2,"Mobile menu must be visible when opened");
+  await page.getByRole("button",{name:"메뉴 닫기"}).click();
+  await page.waitForTimeout(300);
+  const closed=await page.locator(".sidebar").boundingBox();
+  assert.ok(closed&&closed.x+closed.width<=2,"Mobile menu must close on overlay click");
   assert.deepEqual(errors,[],"React must not emit uncaught errors");
   console.log("PASS desktop/mobile screenshots and zero uncaught browser errors");
   console.log("REAL_PI_CHROMIUM_BROWSER_SUCCESS");
