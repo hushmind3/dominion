@@ -91,6 +91,7 @@ try{
   await input.fill("Browser queued follow-up instruction");
   await page.getByRole("button",{name:/전달/}).click();
   await page.getByText("BROWSER_PI_QUEUE_DELIVERED",{exact:true}).waitFor({timeout:15000});
+  await page.getByRole("button",{name:/전송/}).waitFor({state:"visible",timeout:15000});
   console.log("PASS Chromium submits real native Pi followUp during active model turn");
 
   await page.getByRole("button",{name:"파일",exact:true}).click();
@@ -103,7 +104,7 @@ try{
   console.log("PASS official Pi controls available in real React settings");
   await input.fill("/plan");
   await input.press("Enter");
-  await page.waitForTimeout(450);
+  await page.getByRole("button",{name:/전송/}).waitFor({state:"visible",timeout:15000});
   await input.fill("Make a plan for the browser");
   await input.press("Enter");
   await page.locator(".pi-dialog").waitFor({timeout:10000});
