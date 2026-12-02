@@ -9,6 +9,8 @@ test("native Pi HTTP API forwards sessions, models, messages and stop",async()=>
     transcript:async id=>({session:id,messages:[],running:false,stats:{}}),
     currentModel:async()=>({provider:"ollama",model:"test",tools:["read"]}),
     selectModel:async(id,p,m)=>({provider:p,model:m,id}),
+    configureRuntimeKey:async(provider,key)=>{calls.push(["runtime-key",provider,key]);return {provider,registered:true,scope:"memory"};},
+    removeRuntimeKey:async provider=>({provider,registered:false,scope:"memory"}),
     send:async(...args)=>{calls.push(args);return {status:"completed",answer:"pi"};},
     abort:async id=>({status:"aborted",session:id}),
     resources:async()=>({
@@ -32,6 +34,13 @@ test("native Pi HTTP API forwards sessions, models, messages and stop",async()=>
     const model=await fetch(base+"/api/sessions/general/model",{method:"POST",
       headers:{"content-type":"application/json"},body:JSON.stringify({provider:"ollama",model:"test"})});
     assert.equal((await model.json()).model,"test");
+    const auth=await fetch(base+"/api/models/runtime-key",{method:"POST",
+      headers:{"content-type":"application/json"},
+      body:JSON.stringify({provider:"ollama",key:"test-key-only"})});
+    assert.equal(auth.status,200);
+    const authBody=await auth.text();
+    assert.ok(!authBody.includes("test-key-only"),"No credential bytes in HTTP response");
+    assert.equal(JSON.parse(authBody).scope,"memory");
     const resources=await fetch(base+"/api/sessions/general/resources");
     assert.equal(resources.status,200);
     const catalog=await resources.json();
