@@ -5,13 +5,14 @@ import { makeHttpServer } from "../src/http.mjs";
 
 test("Fresh Pi server exposes local app and relays one real engine request",async()=>{
   const calls=[];
+  let stopped=0;
   const engine={
     model:()=>({provider:"ollama",model:"qwen3:8b",mode:"read-only"}),
     list:async()=>["general"],
     transcript:async id=>({session:id,items:[],hasEarlier:false}),
     usage:async()=>({models:{}}),
     send:async(...args)=>{calls.push(args);return {status:"completed",answer:"Pi response"};},
-    watch:async(_id,onChange)=>{onChange({entries:[]});return ()=>{};}
+    watch:async(_id,onChange)=>{onChange({entries:[]});return ()=>{stopped++;};}
   };
   const server=makeHttpServer(engine);server.listen(0,"127.0.0.1");await once(server,"listening");
   const address="http://127.0.0.1:"+server.address().port;
@@ -34,5 +35,20 @@ test("Fresh Pi server exposes local app and relays one real engine request",asyn
     const cors=await fetch(address+"/api/health",{headers:{origin:"https://evil.example"}});
     assert.equal(cors.status,403);
     const missing=await fetch(address+"/api/unknown");assert.equal(missing.status,404);
+    // The Pi view must stay subscribed after an HTTP GET has been read.
+    const controller=new AbortController();
+    const stream=await fetch(address+"/api/sessions/general/events",
+      {signal:controller.signal});
+    assert.match(stream.headers.get("content-type")??"",/text\/event-stream/);
+    const reader=stream.body.getReader();
+    const frame=await reader.read();
+    assert.match(new TextDecoder().decode(frame.value),/event: state/);
+    assert.equal(stopped,0,"SSE listener must survive request completion");
+    controller.abort();
+    for(let n=0;n<30&&stopped===0;n++){
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    assert.equal(stopped,1,"Pi view should be released when client disconnects");
+
   }finally{server.close();await once(server,"close");}
 });
