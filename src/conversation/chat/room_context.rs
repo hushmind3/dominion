@@ -180,6 +180,16 @@ fn core(state: &AppState, request: &TurnRequest, room: &Value, _query: &str) -> 
     (prompt, persona_tokens, items)
 }
 
+/// Stable owner-approved identity/room contract for a Pi Durable session.
+/// The Pi transcript owns history selection and compaction; this does not
+/// run the retired Rust ranking/budget selection algorithm.
+pub(crate) fn pi_system_prompt(
+    state:&AppState,request:&TurnRequest,room_id:&str,
+)->Result<(String,usize,Vec<Value>),String>{
+    let room=state.store.get("room",room_id).ok_or("Room missing for Pi session")?;
+    Ok(core(state,request,&room,&request.input))
+}
+
 /// Returns the exact static system prompt the room would send for an agent.
 /// Dynamic history, memory and tool results are not part of this preview.
 pub(crate) fn preview(
