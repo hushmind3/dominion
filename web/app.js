@@ -87,6 +87,28 @@ async function load(){
     if(messages.children.length)select("#conversation").scrollTop=select("#conversation").scrollHeight;
   }catch(error){showStatus(error.message);}
 }
+async function inspectMemories(){
+  const panel=select("#memory-panel");
+  const list=select("#memory-items");
+  panel.hidden=false;list.replaceChildren();
+  try{
+    const memories=await api("/api/sessions/"+encodeURIComponent(current)+"/memories");
+    if(!(memories.items??[]).length){
+      const empty=document.createElement("div");empty.className="memory-item";
+      empty.textContent="저장된 기억이 없습니다.";
+      list.append(empty);return;
+    }
+    for(const item of [...memories.items].reverse()){
+      const block=document.createElement("div");block.className="memory-item";
+      const text=document.createElement("span");text.textContent=item.text;
+      const meta=document.createElement("small");meta.textContent="ID "+item.id;
+      block.append(text,meta);list.append(block);
+    }
+  }catch(error){
+    const msg=document.createElement("div");msg.className="memory-item";
+    msg.textContent="기억 조회 실패: "+error.message;list.append(msg);
+  }
+}
 async function refreshSessions(){
   const list=await api("/api/sessions");
   const unique=[...new Set([current,...(list.sessions??[])])];
@@ -116,6 +138,7 @@ function watch(){
 async function switchSession(id){
   if(!/^[a-zA-Z0-9_-]{1,64}$/.test(id))return;
   current=id;localStorage.setItem("dominion.session",id);
+  select("#memory-panel").hidden=true;
   select("#room-label").textContent=id;
   await Promise.all([load(),refreshSessions(),refreshApprovals()]);
   watch();
@@ -182,6 +205,10 @@ select("#abort").addEventListener("click",async()=>{
     showStatus("Pi 하위 작업까지 취소했습니다");
   }catch(error){showStatus("실행 취소 오류: "+error.message);}
   finally{stop.disabled=false;}
+});
+select("#memory-open").addEventListener("click",()=>void inspectMemories());
+select("#memory-close").addEventListener("click",()=>{
+  select("#memory-panel").hidden=true;
 });
 select("#new-session").addEventListener("click",()=>{
   const id=window.prompt("새 세션 이름 (영문, 숫자, - 또는 _)","session-"+Date.now());
