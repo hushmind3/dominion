@@ -34,6 +34,16 @@ export function InspectorPanel({vm}:{vm:WorkspaceView}){
           ["MESSAGES",compact(vm.stats.totalMessages)]
         ].map(([name,value])=><div key={name}><small>{name}</small><strong>{value}</strong></div>)}
       </div>
+      {!!Object.keys(vm.piStatuses).length&&<section className="pi-observed">
+        <h3>Pi 확장 상태</h3>
+        {Object.entries(vm.piStatuses).map(([key,value])=>
+          <p key={key}><strong>{key}</strong><span>{value}</span></p>)}
+      </section>}
+      {!!Object.keys(vm.piWidgets).length&&<section className="pi-observed">
+        <h3>Pi 단계·작업 위젯</h3>
+        {Object.entries(vm.piWidgets).map(([key,lines])=>
+          <div key={key}><small>{key}</small><pre>{lines.join("\n")}</pre></div>)}
+      </section>}
       <h3>실시간 활동 <Clock3 size={15}/></h3>
       <div className="activity-feed">{vm.logs.length?
         vm.logs.map(log=><div key={log.id}>
