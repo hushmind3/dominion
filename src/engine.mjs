@@ -1,6 +1,8 @@
 import { mkdir,readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { createAgentSession,SessionManager,ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { createAgentSession,SessionManager,ModelRuntime,DefaultResourceLoader,
+  getAgentDir,SettingsManager,createCodemodeExtension,createToolSearchExtension,
+  createMcpExtension } from "@earendil-works/pi-coding-agent";
 import { sessionName,requestText } from "./config.mjs";
 
 const contentText=content=>typeof content==="string"?content:
@@ -27,8 +29,24 @@ export function createPiBridge(config,{createSession=createAgentSession,createMo
       await mkdir(config.sessionDir,{recursive:true});
       const modelRuntime=await models();
       const manager=SessionManager.open(join(config.sessionDir,id+".jsonl"),config.sessionDir,config.workspace);
+      // Official Pi SDK integration: all 3 extensions are Pi's own published
+      // factories; no DOMINION tool registry, agent loop or MCP protocol wrapper.
+      const settingsManager=SettingsManager.create(config.workspace);
+      if(config.enableActions){
+        settingsManager.applyOverrides({defaultTools:["+codemode","+tool_search"]});
+      }
+      const resourceLoader=new DefaultResourceLoader({
+        cwd:config.workspace,agentDir:getAgentDir(),
+        settingsManager,extensionFactories:[
+          createCodemodeExtension({mode:"on"}),
+          createToolSearchExtension(),
+          createMcpExtension()
+        ]
+      });
+      await resourceLoader.reload();
       const {session}=await createSession({
         cwd:config.workspace,modelRuntime,sessionManager:manager,
+        settingsManager,resourceLoader,
         ...(config.enableActions?{}:{tools:["read","ls","find","grep"]})
       });
       const clients=new Set();
