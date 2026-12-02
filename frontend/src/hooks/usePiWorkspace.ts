@@ -90,9 +90,10 @@ export function usePiWorkspace(){
     setMessages(old=>[...old,{id:Date.now(),role:"user",text}]);
     activity("info","Pi 작업 전송");
     try{
-      await post("/api/sessions/"+encodeURIComponent(target)+"/messages",{text});
+      const reply=await post<{status:string}>("/api/sessions/"+encodeURIComponent(target)+"/messages",{text});
       if(current.current===target){
-        await load(target);await refreshSessions();activity("info","Pi 실행 종료");
+        await load(target);await refreshSessions();
+        activity("info",reply.status==="command_handled"?"Pi 확장 명령 처리됨":"Pi 실행 종료");
       }
     }catch(e){
       if(current.current===target){
