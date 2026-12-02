@@ -14,6 +14,7 @@ import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import { sessionName, requestText, requestKey } from "./config.mjs";
 import { setupModels } from "./models.mjs";
 import { createApprovalGate } from "./approval.mjs";
+import { validateChecks, verifyChecks } from "./verification.mjs";
 
 function textParts(message){
   const content=message?.content;
@@ -74,12 +75,22 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
     opening.set(id,task);
     try{return await task;}finally{opening.delete(id);}
   }
-  async function send(id,raw,requestId){
+  async function send(id,raw,requestId,rawChecks){
     const text=requestText(raw);
+    const checks=validateChecks(rawChecks);
     const key=requestKey(requestId)??randomUUID();
+    const signature=JSON.stringify({text,checks});
     const current=await session(id);
-    if(current.completed.has(key))return current.completed.get(key);
-    if(current.inflight.has(key))return current.inflight.get(key);
+    const cached=current.completed.get(key);
+    if(cached){
+      if(cached.signature!==signature)throw new TypeError("requestId already belongs to different input or checks");
+      return cached.result;
+    }
+    const live=current.inflight.get(key);
+    if(live){
+      if(live.signature!==signature)throw new TypeError("requestId already belongs to different running input or checks");
+      return live.promise;
+    }
     const task=(async()=>{
       // Pi persists the submission and all model/tool tasks. No alternate loop.
       const submission=await current.root.submit({
@@ -92,12 +103,16 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
       }
       const entry=await current.root.commit(tx=>tx.entry(AssistantEntry,settled.answer),ctx);
       const answer=entry?.model?.map(textParts).join("\n")??"";
+      // A model saying "done" does not prove it wrote the requested file.
+      // Verify the actual workspace after Pi settles its own tool tasks.
+      const verified=answer?await verifyChecks(config.workspace,checks):{verified:null,checks:[]};
       const response={requestId:key,submissionId:submission.id,
-        status:answer?"completed":"needs_review",answer};
-      current.completed.set(key,response);
+        status:!answer?"needs_review":verified.verified===false?"verification_failed":"completed",
+        answer,verified:verified.verified,checkResults:verified.checks};
+      current.completed.set(key,{signature,result:response});
       return response;
     })();
-    current.inflight.set(key,task);
+    current.inflight.set(key,{signature,promise:task});
     try{return await task;}finally{current.inflight.delete(key);}
   }
   async function transcript(id){
