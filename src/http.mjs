@@ -52,12 +52,25 @@ export function makeHttpServer(pi){
         return send(res,200,{sessions:await pi.list()});
       if(req.method==="GET"&&url.pathname==="/api/models")
         return send(res,200,{models:await pi.availableModels()});
-      const match=/^\/api\/sessions\/([a-zA-Z0-9_-]{1,64})(?:\/(messages|events|abort|model|resources))?$/.exec(url.pathname);
+      const match=/^\/api\/sessions\/([a-zA-Z0-9_-]{1,64})(?:\/(messages|events|abort|model|resources|thinking|compact|reload|tree|navigate))?$/.exec(url.pathname);
       if(match){
         const id=sessionName(match[1]),action=match[2];
         if(req.method==="GET"&&action==="messages")return send(res,200,await pi.transcript(id));
         if(req.method==="GET"&&action==="model")return send(res,200,await pi.currentModel(id));
         if(req.method==="GET"&&action==="resources")return send(res,200,await pi.resources(id));
+        if(req.method==="GET"&&action==="tree")return send(res,200,await pi.tree(id));
+        if(req.method==="POST"&&action==="thinking"){
+          const input=await readJson(req);
+          if(typeof input?.level!=="string")throw new TypeError("level must be string");
+          return send(res,200,await pi.setThinkingLevel(id,input.level));
+        }
+        if(req.method==="POST"&&action==="compact")return send(res,200,await pi.compactSession(id));
+        if(req.method==="POST"&&action==="reload")return send(res,200,await pi.reloadSession(id));
+        if(req.method==="POST"&&action==="navigate"){
+          const input=await readJson(req);
+          if(typeof input?.entryId!=="string")throw new TypeError("entryId must be string");
+          return send(res,200,await pi.navigateSession(id,input.entryId));
+        }
         if(req.method==="POST"&&action==="messages"){
           const input=await readJson(req);
           return send(res,200,await pi.send(id,requestText(input?.text)));
