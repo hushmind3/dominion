@@ -69,6 +69,7 @@ export function usePiWorkspace(){
     setMessages([]);setStreaming("");setBusy(false);setResources(null);
     setLogs([]);setError("");setOnline("loading");setConfiguration(null);
     void load(target);void refreshSessions().catch(()=>{});
+    void refreshResources(target);
     const disconnect=events(target,(event:PiEvent)=>{
       if(current.current!==target)return;
       if(event.type==="message_update"&&event.delta)setStreaming(text=>text+event.delta);
@@ -80,7 +81,7 @@ export function usePiWorkspace(){
       }
     },()=>{if(current.current===target)setOnline("offline");});
     return ()=>disconnect();
-  },[id,load,refreshSessions,activity]);
+  },[id,load,refreshSessions,refreshResources,activity]);
   useEffect(()=>{bottom.current?.scrollIntoView({behavior:"smooth",block:"end"});},[messages,streaming]);
   async function send(value=prompt){
     const text=value.trim();if(!text||working)return;
