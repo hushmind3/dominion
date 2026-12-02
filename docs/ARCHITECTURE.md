@@ -112,3 +112,12 @@ React PiExtensionDialog + InspectorPanel
 ## SDK 임베드·Pi 원본 서브에이전트 CLI 실행 경계
 
 `v1.7.0` 공식 Subagent 예제는 `process.argv[1]`의 프로그램을 다시 실행하여 `--mode json`으로 자식을 만든다. DOMINION 서버의 `src/main.mjs`로 재실행되지 않도록 `src/pi/cli-invocation.mjs`가 **설치된 공식 패키지의** `dist/bundle/cli.js`를 확인하고, 쓰기 허용 모드 프로세스의 `process.argv[1]`을 그 경로로 고정한다. 이는 Pi SDK를 호스트에서 사용할 때 필요한 호출 환경 보정이다. 전역 프로세스 실행 파일의 표시값이 달라지는 부작용이 있으며, CLI 자체/추론 하네스 구현을 중복하지 않는다. [CI 실증](https://github.com/hushmind3/dominion/actions/runs/46847505565).
+
+
+## 2026-12-02 사용자 모델 설정·MCP·브라우저 실행 통합
+
+- **모델 계정 UX 경계:** React `ModelDialog` → loopback `POST/DELETE /api/models/runtime-key` → `src/engine.mjs` → 공식 Pi `ModelRuntime.setRuntimeApiKey/removeRuntimeApiKey`. 서버가 키를 반환하거나 웹 저장소에 저장하지 않는다. Pi OAuth/영구 auth는 순정 CLI 사용.
+- **MCP 통합 경계:** 공식 Pi `createMcpExtension`이 `mcp.json`(사용자/신뢰 프로젝트)을 직접 읽고 실서버 stdio/streamable HTTP 연결, Pi native tool registry·`tool_result`에 반영. DOMINION은 MCP 서버 관리/프로토콜을 새로 작성하지 않는다. `scripts/fixtures/mcp-stdio.mjs`는 CI용 프로토콜 fixture. 실제 Pi MCP E2E 성공 [CI 46848625738](https://github.com/hushmind3/dominion/actions/runs/46848625738).
+- **Pi UI 구현 확인:** `scripts/browser-e2e.mjs`에서 실제 설치된 Pi SDK·Node loopback·브라우저 Chromium·Vite build를 연결. 동작 테스트는 모델설정, 채팅, Plan Mode native dialog, 실제 파일 브라우저, 데스크톱/모바일 화면과 메뉴 개폐 좌표. 스크린샷은 GitHub Actions Artifact에 보관.
+- **SSE 동기화:** Pi 원본 `agent_end` 및 `agent_settled`을 React transcript refresh로 연결. `EventSource.onopen`을 통해 재연결되면 offline 상태를 회복. 원본 Pi `setStatus/setWidget`은 React InspectorPanel에서 사용자에게 보여준다.
+- **미구현 제품 경계:** 완전한 작업 큐/비동기 서버 수명·데스크톱 패키징/OS별 설치·인증 OAuth 완료·실제 사용자 원격 MCP 로그인은 별도 완료 요구. CI fixture의 모델 행동은 피상적 더미 응답일 뿐 정확도 평가가 아님.
