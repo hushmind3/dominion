@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { makeHttpServer } from "../src/http.mjs";
+
+test("Fresh Pi server exposes local app and relays one real engine request",async()=>{
+  const calls=[];
+  const engine={
+    model:()=>({provider:"ollama",model:"qwen3:8b",mode:"read-only"}),
+    list:async()=>["general"],
+    transcript:async id=>({session:id,items:[],hasEarlier:false}),
+    usage:async()=>({models:{}}),
+    send:async(...args)=>{calls.push(args);return {status:"completed",answer:"Pi response"};},
+    watch:async(_id,onChange)=>{onChange({entries:[]});return ()=>{};}
+  };
+  const server=makeHttpServer(engine);server.listen(0,"127.0.0.1");await once(server,"listening");
+  const address="http://127.0.0.1:"+server.address().port;
+  try{
+    const health=await (await fetch(address+"/api/health")).json();
+    assert.equal(health.runtime,"pi-durable-1.7.0");
+    const html=await(await fetch(address+"/")).text();
+    assert.match(html,/DOMINION/);
+    const response=await fetch(address+"/api/sessions/general/messages",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({text:"안녕하세요",requestId:"request_1"})
+    });
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).answer,"Pi response");
+    assert.deepEqual(calls,[["general","안녕하세요","request_1"]]);
+    const blocked=await fetch(address+"/api/sessions/../messages",{
+      method:"POST",headers:{"content-type":"application/json"},body:"{}"
+    });
+    assert.notEqual(blocked.status,200);
+    const cors=await fetch(address+"/api/health",{headers:{origin:"https://evil.example"}});
+    assert.equal(cors.status,403);
+    const missing=await fetch(address+"/api/unknown");assert.equal(missing.status,404);
+  }finally{server.close();await once(server,"close");}
+});
