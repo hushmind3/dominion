@@ -52,6 +52,26 @@ export function makeHttpServer(pi,config={workspace:process.cwd()}){
         return send(res,200,{status:"ready",runtime:"pi-coding-agent",native:true});
       if(req.method==="GET"&&url.pathname==="/api/sessions")
         return send(res,200,{sessions:await pi.list()});
+      if(req.method==="GET"&&url.pathname==="/api/memory"){
+        const q=url.searchParams.get("q");
+        const limit=Math.min(200,Math.max(1,Number(url.searchParams.get("limit")??100)||100));
+        return send(res,200,{facts:q?pi.memorySearch(q,Math.min(limit,40)):pi.memoryList(limit)});
+      }
+      if(req.method==="POST"&&url.pathname==="/api/memory"){
+        const input=await readJson(req);
+        return send(res,201,pi.memoryRemember(input));
+      }
+      const memoryMatch=/^\/api\/memory\/([0-9a-f-]{36})(?:\/(revisions))?$/.exec(url.pathname);
+      if(memoryMatch){
+        const id=memoryMatch[1];
+        if(req.method==="GET"&&memoryMatch[2]==="revisions")
+          return send(res,200,{revisions:pi.memoryRevisions(id)});
+        if(req.method==="PATCH"&&!memoryMatch[2])
+          return send(res,200,pi.memoryEdit(id,await readJson(req)));
+        if(req.method==="DELETE"&&!memoryMatch[2])
+          return send(res,200,pi.memoryForget(id));
+        return send(res,405,{error:"Method not allowed"});
+      }
       if(req.method==="GET"&&url.pathname==="/api/models")
         return send(res,200,{models:await pi.availableModels()});
       if(req.method==="POST"&&url.pathname==="/api/models/local"){
