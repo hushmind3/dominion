@@ -109,3 +109,23 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## 2026-12-02 추가 확인: 브라우저 대화상자·실제 실행 증거
+
+검색: `earendil-works/pi v1.7.0 SDK ExtensionUIContext bindExtensions mode rpc`, `pi-coding-agent examples/extensions/permission-gate.ts protected-paths.ts`, `ModelRuntime models.json openai-completions provider SDK`. 확인 수준은 공식 파일 **원문/코드**와 GitHub Actions **실행**을 구별한다.
+
+| 소스 | 핵심 확인 | 결정/적용 |
+|---|---|---|
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/extensions/types.ts | `ExtensionUIContext`에 confirm/select/input/editor, status/widget 정의 | **채택**: `src/pi/ui-bridge.mjs`에서 웹 UI 어댑터 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/agent-session.ts | `bindExtensions({mode,uiContext})` 및 `prompt` 확장 명령 실행 | **채택**: 공식 Pi /plan 명령/선택 창 라우팅 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/extensions/runner.ts | Pi ExtensionRunner의 UI 래퍼, `setUIContext` | **채택**, 공식 확장에 UI 이벤트 전달 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/permission-gate.ts | 위험한 bash 명령에 사용자 확인 요청 | **채택**, 원본 npm 예제를 코드 변경 없이 로드 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/protected-paths.ts | `.env`, `.git/`, `node_modules/`의 일부 쓰기·편집 차단 | **채택**, 원본 npm 예제를 코드 변경 없이 로드 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/plan-mode/utils.ts | 모델 출력의 `Plan:\n` 후 번호 단계 정규식 | E2E 모델 fixture 텍스트 형식 교정 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/model-config.ts | `models.json` Provider의 `baseUrl/api/apiKey/models` 필드 | **채택**: 로컬 OpenAI 호환 fixture 모델 구성 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/sdk/09-api-keys-and-oauth.ts | `ModelRuntime.create({authPath,modelsPath})` 사용 | **채택**: 실제 Pi 추론 실행 확인 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/config.ts | `PI_CODING_AGENT_DIR`로 Pi 설정 경로 분리 | **채택**: CI에서 사용자 인증 데이터를 사용하지 않음 |
+
+공식 permission-gate/protected-paths는 제한된 **예제 보호 장치**이므로 전체 셸/파일 보안을 보장한다고 평가하지 않는다. Pi ExtensionUIContext 웹 어댑터는 호스트 계층이며 별도 에이전트 추론 엔진이 아니다.
+
+**실행 채택 증거:** GitHub Actions `46842178613`(SDK 부팅), `46843429886`(진짜 Pi 모델/도구/세션), `46844306717`(Pi Plan Mode 웹 선택), `46844548418`(실제 파일 수락 HTTP200/실패 HTTP422). 앞선 실패 `46843283954`(fixture 사용자 메시지 형식 오류), `46843904992`(fixture 계획 개행 오류)도 보존하며 근본 원인 수정 이후 성공한 실행을 따로 기록한다.
