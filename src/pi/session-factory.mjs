@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { bundledPiFeatures } from "./package-features.mjs";
 import {
   createAgentSession, SessionManager, DefaultResourceLoader, getAgentDir,
   SettingsManager, createCodemodeExtension, createToolSearchExtension,
@@ -12,10 +13,17 @@ export async function openStockPiSession(config,id,modelRuntime,{createSession=c
   if(config.enableActions){
     settingsManager.applyOverrides({defaultTools:["+codemode","+tool_search"]});
   }
+  const extras=bundledPiFeatures();
+  // Plan Mode & Subagent are unmodified official Pi example source files,
+  // shipped by @earendil-works/pi-coding-agent@1.7.0 itself.
+  // Subagents spawn their own Pi subprocess and must not bypass read-only mode.
+  const optionalExtensions=config.enableActions?extras.extensions:extras.extensions.slice(1);
   const resourceLoader=new DefaultResourceLoader({
     cwd:config.workspace,
     agentDir:getAgentDir(),
     settingsManager,
+    additionalExtensionPaths:optionalExtensions,
+    additionalPromptTemplatePaths:config.enableActions?extras.promptTemplates:[],
     extensionFactories:[
       createCodemodeExtension({mode:"on"}),
       createToolSearchExtension(),
