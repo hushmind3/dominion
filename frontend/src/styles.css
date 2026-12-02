@@ -163,3 +163,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .verify-options>div{display:grid;gap:7px;padding-top:9px}
 .verify-options input{background:#101923;border:1px solid #465169;border-radius:6px;color:#e8eef8;padding:9px;font-size:11px;min-width:0;width:100%}
 .verify-options input::placeholder{color:#7c8a9c}
+
+/* Official Pi runtime credential connection, no browser persistence */
+.model-auth{border-top:1px solid #394457;margin-top:18px;padding-top:15px}
+.model-auth h3{display:flex;align-items:center;gap:7px;color:#e4e5f5;font-size:12px;margin:0 0 10px}
+.model-auth-inputs{display:grid;gap:8px}
+.model-auth input{box-sizing:border-box;min-width:0;width:100%;border:1px solid #4a5268;border-radius:8px;background:#151c2a;color:#eef0f9;padding:10px;font-size:12px}
+.model-auth>button{margin-top:9px;padding:9px 12px;border-radius:8px;color:#fff;background:#5b4b9a;border:0;font-size:11px}
+.model-auth>button:disabled{opacity:.45}
+.model-auth p{font-size:10px;color:#9caec7;line-height:1.6;margin:8px 0}
+.model-auth-status{color:#e7d8a0!important}
