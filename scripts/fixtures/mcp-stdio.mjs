@@ -1,6 +1,8 @@
 // Local stdio MCP fixture for CI: tests the official Pi MCP client, not a
 // production MCP server. JSON-RPC 2.0 messages use one JSON object per line.
 import {createInterface} from "node:readline";
+import {writeFileSync} from "node:fs";
+if(process.env.DOMINION_MCP_E2E_PID_FILE)writeFileSync(process.env.DOMINION_MCP_E2E_PID_FILE,String(process.pid));
 const send=value=>process.stdout.write(JSON.stringify(value)+"\n");
 const rl=createInterface({input:process.stdin,crlfDelay:Infinity});
 for await(const line of rl){
