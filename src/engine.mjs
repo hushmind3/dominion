@@ -1,0 +1,126 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
+import {
+  AssistantEntry, Harness, UsageDoc, createRegistry, defineExtension
+} from "@earendil-works/pi-durable";
+import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
+import { CodingTools, createReadTool } from "@earendil-works/pi-durable/tools";
+import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-search";
+import { CodemodeSandbox } from "@earendil-works/pi-codemode";
+import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
+import { sessionName, requestText, requestKey } from "./config.mjs";
+import { setupModels } from "./models.mjs";
+
+function textParts(message){
+  const content=message?.content;
+  if(typeof content==="string")return content;
+  if(!Array.isArray(content))return "";
+  return content.filter(x=>x.type==="text").map(x=>x.text??"").join("");
+}
+function normalizeEntry(entry){
+  const messages=Array.isArray(entry?.model)?entry.model:[];
+  return {id:entry.id,kind:entry.kind,
+    messages:messages.filter(x=>x.role==="assistant"||x.role==="user").map(x=>({
+      role:x.role,content:textParts(x)
+    }))};
+}
+
+// One in-process Pi Durable Harness per session. No Rust host, old algorithm,
+// background worker wrapper, or process-spawning model bridge.
+export function createPiEngine(config,{models=setupModels(config)}={}){
+  const open=new Map();
+  const opening=new Map();
+  const sandbox=new CodemodeSandbox({memoryLimitBytes:256*1024*1024});
+  const registry=createRegistry();
+  if(config.enableActions)registry.install(CodingTools);
+  else registry.install(defineExtension({name:"read-only",tools:[createReadTool()]}));
+  registry.install(createToolSearchExtension());
+  registry.install(createCodemodeExtension({sandbox,models:false}));
+  const agent={model:{provider:config.provider,modelId:config.model},
+    cwd:config.workspace,thinkingLevel:"off",maxTurns:24,
+    instructions:"You are DOMINION, a Pi-native agent. Use only actual tool observations. Never claim that an unexecuted action succeeded. Follow the owner's latest message.",
+    compaction:{enabled:true}};
+
+  async function session(id){
+    id=sessionName(id);
+    if(open.has(id))return open.get(id);
+    if(opening.has(id))return opening.get(id);
+    const task=(async()=>{
+      await mkdir(join(config.dataDir,"sessions"),{recursive:true});
+      await mkdir(config.workspace,{recursive:true});
+      const file=join(config.dataDir,"sessions",id+".sqlite");
+      const harness=await Harness.open(await openNodeSqliteStorage(file),{
+        models,registry,
+        env:({cwd})=>new NodeExecutionEnv({cwd:cwd??config.workspace}),
+        settings:{retry:{enabled:false,maxRetries:0}}
+      },ctx);
+      const root=await harness.root(ctx,{agent});
+      const state={id,harness,root,inflight:new Map(),completed:new Map()};
+      open.set(id,state);
+      return state;
+    })();
+    opening.set(id,task);
+    try{return await task;}finally{opening.delete(id);}
+  }
+  async function send(id,raw,requestId){
+    const text=requestText(raw);
+    const key=requestKey(requestId)??randomUUID();
+    const current=await session(id);
+    if(current.completed.has(key))return current.completed.get(key);
+    if(current.inflight.has(key))return current.inflight.get(key);
+    const task=(async()=>{
+      // Pi persists the submission and all model/tool tasks. No alternate loop.
+      const submission=await current.root.submit({
+        type:"input",content:text,requestId:key,whenBusy:"reject"
+      },ctx);
+      const settled=await submission.wait(ctx);
+      if(settled.status!=="done"||settled.type!=="input"){
+        return {requestId:key,submissionId:submission.id,status:"needs_review",
+          reason:settled.reason??"Pi submission did not settle"};
+      }
+      const entry=await current.root.commit(tx=>tx.entry(AssistantEntry,settled.answer),ctx);
+      const answer=entry?.model?.map(textParts).join("\n")??"";
+      const response={requestId:key,submissionId:submission.id,
+        status:answer?"completed":"needs_review",answer};
+      current.completed.set(key,response);
+      return response;
+    })();
+    current.inflight.set(key,task);
+    try{return await task;}finally{current.inflight.delete(key);}
+  }
+  async function transcript(id){
+    const current=await session(id);
+    const page=await current.root.entries({},60,undefined,ctx);
+    return {session:id,items:page.items.map(normalizeEntry),hasEarlier:!!page.before};
+  }
+  async function usage(id){
+    const current=await session(id);
+    return (await current.harness.snapshot(UsageDoc,current.root.id,ctx))??null;
+  }
+  async function list(){
+    const dir=join(config.dataDir,"sessions");
+    const names=await readdir(dir).catch(error=>{
+      if(error?.code==="ENOENT")return [];throw error;
+    });
+    return names.filter(name=>name.endsWith(".sqlite"))
+      .map(name=>name.slice(0,-7)).filter(name=>/^[a-zA-Z0-9_-]{1,64}$/.test(name));
+  }
+  async function watch(id,onChange){
+    const current=await session(id);
+    const watcher=await current.root.watch(ctx);
+    onChange(watcher.value);
+    watcher.start(call=>{if(call.kind==="value")onChange(call.value);});
+    return ()=>watcher.stop();
+  }
+  async function close(){
+    for(const entry of open.values())await entry.harness.close(ctx);
+    open.clear();
+    await sandbox.close?.();
+  }
+  return {send,transcript,usage,list,watch,close,model:()=>({
+    provider:config.provider,model:config.model,mode:config.enableActions?"coding":"read-only"
+  })};
+}

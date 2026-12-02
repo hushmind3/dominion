@@ -1,0 +1,21 @@
+{
+  "name": "dominion-pi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "dev": "node --watch src/main.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check src/config.mjs && node --check src/models.mjs && node --check src/engine.mjs && node --check src/http.mjs && node --check src/main.mjs && node --check web/app.js"
+  },
+  "dependencies": {
+    "@earendil-works/pi-durable": "1.7.0",
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/chord": "1.7.0",
+    "@earendil-works/pi-codemode": "1.7.0"
+  }
+}
