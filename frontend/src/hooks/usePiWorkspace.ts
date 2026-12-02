@@ -103,10 +103,10 @@ export function usePiWorkspace(){
       if(event.type==="tool_execution_start")activity("tool",(event.tool??"tool")+" 시작");
       if(event.type==="tool_execution_end")
         activity(event.isError?"error":"info",(event.tool??"tool")+(event.isError?" 실패":" 완료"));
-      if(event.type==="agent_settled"){
+      if(event.type==="agent_end"||event.type==="agent_settled"){
         setStreaming("");void load(target);
       }
-    },()=>{if(current.current===target)setOnline("offline");});
+    },()=>{if(current.current===target)setOnline("offline");},()=>{if(current.current===target)setOnline("online");});
     return ()=>disconnect();
   },[id,load,refreshSessions,refreshResources,activity]);
   useEffect(()=>{bottom.current?.scrollIntoView({behavior:"smooth",block:"end"});},[messages,streaming]);
