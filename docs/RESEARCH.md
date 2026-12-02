@@ -30,3 +30,19 @@
 
 ## 검증 수준
 SDK **원문 및 구현 확인**, DOMINION **소스 반영** 완료. 실제 npm 설치·Pi 실모델 연결·브라우저 통합 실행 성공은 확인하지 못했으므로 별도 검증 필요. 이 목록은 실행된 성능 벤치마크가 아니다.
+
+## 2026-12-02 · Pi 재사용/확장 경계 추가 검토
+
+원본 코드에서 실제 호출 확인 (2026-12-02):
+- https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/resource-loader.ts — `getSkills()`, `getPrompts()`, `getExtensions()`, `getAgentsFiles()`; **코드 확인·채택**, `src/engine.mjs`.
+- https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/agent-session.ts — `getAllTools()`, `getActiveToolNames()`, `getSessionStats()`, `setModel()`, `abort()`; **코드 확인·채택**, SDK adapter/UI.
+- https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/skills.ts — Skill name/description/filePath와 발견 구조; **코드 확인·채택**, Pi 데이터 직접 출력.
+- https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/extensions/types.ts — `LoadExtensionsResult` 및 `ToolExposure`; **코드 확인·채택**, 확장/도구 목록.
+- https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/sdk/14-codemode-mcp.ts — SDK에서는 Code Mode/Tool Search/MCP를 factory로 연결해야 함; **코드 확인·채택**.
+
+후보/기각:
+- https://www.thoughtworks.com/content/dam/thoughtworks/documents/radar/2026/11/tr_technology_radar_vol_35_en.pdf — Pi의 최소 하네스·확장 철학에 대한 2026년 11월 업계 평가; **자료 발견**, 제품 코드 증거는 공식 GitHub에서 별도 확인.
+- 별도 자체 MCP 서버/Skills 파서·모델 이벤트 루프 생성: **기각**, 위 공식 APIs 중복.
+- Pi Subagent/Plan Mode example을 이미 내장된 것처럼 표시: **기각**, 외부 확장 또는 예제 설치 여부를 통해 확인해야 함.
+
+버전 기준: 공식 GitHub 태그 `v1.7.0`. MCP 연결 성공 여부는 실구동을 통해 검증할 것. 조사한 사실과 실제 실행 결과는 구분한다.
