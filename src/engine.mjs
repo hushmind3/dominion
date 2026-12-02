@@ -57,6 +57,20 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
       provider:m.provider,id:m.id,name:m.name??m.id
     }));
   }
+  async function configureRuntimeKey(provider,key){
+    if(typeof provider!=="string"||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(provider))
+      throw Object.assign(new Error("Invalid Pi provider ID"),{status:400});
+    if(typeof key!=="string"||key.length<1||key.length>8192)
+      throw Object.assign(new Error("Invalid API key length"),{status:400});
+    await(await models()).setRuntimeApiKey(provider,key);
+    return {provider,registered:true,scope:"memory"};
+  }
+  async function removeRuntimeKey(provider){
+    if(typeof provider!=="string"||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(provider))
+      throw Object.assign(new Error("Invalid Pi provider ID"),{status:400});
+    await(await models()).removeRuntimeApiKey(provider);
+    return {provider,registered:false,scope:"memory"};
+  }
   async function selectModel(id,provider,modelId){
     const state=await open(id);
     if(state.working||!state.session.isIdle)
@@ -117,6 +131,6 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
     return ()=>state.listeners.delete(notify);
   }
   return {send,transcript,list:store.list,abort,currentModel,availableModels,
-    selectModel,setThinkingLevel,compactSession,reloadSession,tree,navigateSession,
+    selectModel,configureRuntimeKey,removeRuntimeKey,setThinkingLevel,compactSession,reloadSession,tree,navigateSession,
     resources,pendingUi,answerUi,watch,close:store.close};
 }
