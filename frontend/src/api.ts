@@ -17,7 +17,9 @@ export type PiResources={
 export type PiDialog={requestId:string;kind:"confirm"|"select"|"input"|"editor";title:string;
   message?:string;options?:string[];placeholder?:string;prefill?:string};
 export type PiUiState={requests:PiDialog[];statuses:Record<string,string>;widgets:Record<string,string[]>};
+export type PiQueue={steering:string[];followUp:string[];count:number};
 export type PiEvent={type:string;session:string;delta?:string;tool?:string;isError?:boolean;
+  steering?:string[];followUp?:string[];
   requestId?:string;kind?:string;title?:string;message?:string;options?:string[];
   placeholder?:string;prefill?:string;key?:string;text?:string|null;lines?:string[]|null};
 export async function api<T>(path:string,options?:RequestInit):Promise<T>{
