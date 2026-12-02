@@ -22,7 +22,7 @@ let model,http,browser,pi;
 const errors=[];
 const chrome=[process.env.DOMINION_CHROME,"/usr/bin/google-chrome",
   "/usr/bin/google-chrome-stable","/usr/bin/chromium","/usr/bin/chromium-browser",
-  "/opt/google/chrome/chrome"].find(candidate=>candidate&&existsSync(candidate));
+  "/opt/google/chrome/chrome",chromium.executablePath()].find(candidate=>candidate&&existsSync(candidate));
 assert.ok(chrome,"Real Chromium required for browser test (set DOMINION_CHROME)");
 function sse(response,delta,finish=null){
   response.write("data: "+JSON.stringify({id:"chatcmpl-browser",object:"chat.completion.chunk",
