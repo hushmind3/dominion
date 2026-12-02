@@ -182,3 +182,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .pi-observed p span{overflow-wrap:anywhere;text-align:right}
 .pi-observed small{color:#9992c5;font-size:10px}
 .pi-observed pre{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#cfd4e3;font-size:11px;line-height:1.65}
+
+/* Narrow-screen Pi inspector: settings, tools and files remain accessible */
+.inspector-scrim{display:none}
+@media(max-width:1070px){
+  .inspector-scrim{display:block;position:fixed;inset:0;z-index:65;background:#05070bba;border:0}
+  .inspector{display:flex;position:fixed;top:0;right:0;bottom:0;z-index:66;
+    width:min(375px,94vw)!important;flex-basis:auto!important;
+    height:100dvh;box-shadow:-12px 0 50px #000b}
+  .inspector-header{flex:none}
+  .inspector nav{flex:none}
+  .inspector-content{overflow:auto}
+}
