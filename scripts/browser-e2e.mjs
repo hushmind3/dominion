@@ -45,14 +45,14 @@ try{
   model.listen(0,"127.0.0.1");await once(model,"listening");
   await writeFile(join(agentDir,"models.json"),JSON.stringify({providers:{fixture:{
     api:"openai-completions",baseUrl:"http://127.0.0.1:"+model.address().port+"/v1",
-    apiKey:"browser-local",models:[{id:"fixture",contextWindow:32000,maxTokens:2048,reasoning:false}]
+    models:[{id:"fixture",contextWindow:32000,maxTokens:2048,reasoning:false}]
   }}}));
   const runtime=await ModelRuntime.create({
     authPath:join(agentDir,"auth.json"),modelsPath:join(agentDir,"models.json")
   });
   const config={workspace,sessionDir:sessions,enableActions:true};
   pi=createPiBridge(config,{createModels:async()=>runtime});
-  await pi.selectModel("general","fixture","fixture");
+  // Browser user connects its own key and selects the model via React/Pi runtime.
   http=makeHttpServer(pi,config);http.listen(0,"127.0.0.1");await once(http,"listening");
   const base="http://127.0.0.1:"+http.address().port;
   browser=await chromium.launch({executablePath:chrome,headless:true,args:["--no-sandbox"]});
@@ -62,6 +62,16 @@ try{
   assert.equal(response.status(),200);
   await page.getByRole("heading",{name:"무엇을 만들어 볼까요?"}).waitFor();
   console.log("PASS built React mounted in actual Chromium");
+  await page.getByRole("button",{name:/모델 선택/}).click();
+  await page.getByRole("textbox",{name:"Pi 제공자 이름"}).fill("fixture");
+  await page.getByRole("textbox",{name:"API 키"}).fill("browser-local-secret");
+  await page.getByRole("button",{name:"Pi 런타임에 키 적용"}).click();
+  await page.getByText(/공식 Pi 런타임에 API 키를 적용했습니다/).waitFor({timeout:10000});
+  await page.getByRole("combobox",{name:"모델"}).selectOption("fixture/fixture");
+  await page.getByRole("button",{name:/적용/}).click();
+  await page.getByText("fixture/fixture").first().waitFor();
+  console.log("PASS native Pi model key registration and model selection through Chromium");
+
   const input=page.getByRole("textbox",{name:"Pi 작업 입력"});
   await input.fill("Say hello from browser");
   await page.getByRole("button",{name:/전송/}).click();
