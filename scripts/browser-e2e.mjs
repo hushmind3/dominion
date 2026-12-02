@@ -13,6 +13,7 @@ import {tmpdir} from "node:os";
 import {chromium} from "playwright-core";
 import {ModelRuntime} from "@earendil-works/pi-coding-agent";
 import {createPiBridge} from "../src/engine.mjs";
+import {parseOfficialPiHtml} from "./fixtures/read-pi-export.mjs";
 import {makeHttpServer} from "../src/http.mjs";
 
 const root=await mkdtemp(join(tmpdir(),"dominion-browser-e2e-"));
@@ -107,7 +108,8 @@ try{
     page.getByRole("button",{name:/원본 Pi 대화 HTML 내보내기/}).click()
   ]);
   assert.equal(savedSession.suggestedFilename(),"dominion-general.html");
-  assert.match(await readFile(await savedSession.path(),"utf8"),/BROWSER_REAL_PI_REPLY/);
+  const officialExport=parseOfficialPiHtml(await readFile(await savedSession.path(),"utf8"));
+  assert.match(JSON.stringify(officialExport.entries),/BROWSER_REAL_PI_REPLY/);
   console.log("PASS Chromium downloaded real official Pi HTML session export");
   await input.fill("/plan");
   await input.press("Enter");
