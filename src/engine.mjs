@@ -1,7 +1,8 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {saveLocalPiModel} from "./pi/local-model.mjs";
 import {mkdir,readFile} from "node:fs/promises";
-import {join} from "node:path";
+import {join,resolve} from "node:path";
+import {openMemoryStore} from "./memory/store.mjs";
 import { requestText } from "./config.mjs";
 import { createSessionStore } from "./pi/session-store.mjs";
 import {requireIdle,thinkingLevels,setThinking,compact,reload,sessionTree,navigate} from "./pi/session-controls.mjs";
@@ -11,7 +12,13 @@ import { contentText,projectMessages } from "./pi/presentation.mjs";
 export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.create()}={}){
   let modelsPromise;
   const models=()=>modelsPromise??=createModels();
-  const store=createSessionStore(config,{factory,models});
+  let memoryStore;
+  const memory=()=>memoryStore??=openMemoryStore(resolve(config.sessionDir,"..","memory.sqlite"));
+  const sessionFactory=factory??(async(cfg,id,runtime)=>{
+    const {openStockPiSession}=await import("./pi/session-factory.mjs");
+    return openStockPiSession(cfg,id,runtime,{memoryStore:memory()});
+  });
+  const store=createSessionStore(config,{factory:sessionFactory,models});
   const open=store.open;
 
   async function send(id,raw){
@@ -113,6 +120,18 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
   }
   // The official Pi SDK already owns steering and follow-up queues.
   // Keep DOMINION as an HTTP adapter, not a second task scheduler.
+  // Owner-verified product memory is independent of Pi's JSONL sessions.
+  // Retrieval is injected only through the official Pi extension lifecycle.
+  function memoryList(limit=100){return memory().list(limit);}
+  function memorySearch(query,limit=8){return memory().search(query,{limit});}
+  function memoryRemember(input){return memory().add(input);}
+  function memoryEdit(id,input){return memory().update(id,input);}
+  function memoryForget(id){return memory().remove(id);}
+  function memoryRevisions(id){return memory().revisions(id);}
+  async function close(){
+    try{await store.close();}
+    finally{memoryStore?.close();memoryStore=undefined;}
+  }
   async function exportHtml(id){
     const state=await open(id);
     if(state.working||!state.session.isIdle)
@@ -170,5 +189,6 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
   }
   return {send,transcript,list:store.list,abort,currentModel,availableModels,
     selectModel,configureLocalModel,configureRuntimeKey,removeRuntimeKey,setThinkingLevel,compactSession,reloadSession,tree,navigateSession,
-    resources,exportHtml,queued,queueMessage,clearQueued,pendingUi,answerUi,watch,close:store.close};
+    resources,exportHtml,memoryList,memorySearch,memoryRemember,memoryEdit,memoryForget,memoryRevisions,
+    queued,queueMessage,clearQueued,pendingUi,answerUi,watch,close};
 }
