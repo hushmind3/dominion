@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { bundledPiFeatures } from "./package-features.mjs";
 import {configurePiCliForSubagents} from "./cli-invocation.mjs";
 import {createPiUiBridge} from "./ui-bridge.mjs";
+import {createDominionMemoryExtension} from "../memory/extension.mjs";
 import {
   createAgentSession, SessionManager, DefaultResourceLoader, getAgentDir,
   SettingsManager, createCodemodeExtension, createToolSearchExtension,
@@ -10,7 +11,7 @@ import {
 
 // Pi owns all agents, tools, cache/compaction and native JSONL persistence.
 // DOMINION only supplies the working directory and UI adapter.
-export async function openStockPiSession(config,id,modelRuntime,{createSession=createAgentSession}={}){
+export async function openStockPiSession(config,id,modelRuntime,{createSession=createAgentSession,memoryStore=null}={}){
   const settingsManager=SettingsManager.create(config.workspace);
   if(config.enableActions){
     settingsManager.applyOverrides({defaultTools:["+codemode","+tool_search"]});
@@ -33,10 +34,12 @@ export async function openStockPiSession(config,id,modelRuntime,{createSession=c
     extensionFactories:config.enableActions?[
       createCodemodeExtension({mode:"on"}),
       createToolSearchExtension(),
-      createMcpExtension()
+      createMcpExtension(),
+      ...(memoryStore?[createDominionMemoryExtension(memoryStore)]:[])
     ]:[
       createCodemodeExtension({mode:"on"}),
-      createToolSearchExtension()
+      createToolSearchExtension(),
+      ...(memoryStore?[createDominionMemoryExtension(memoryStore)]:[])
     ]
   });
   await resourceLoader.reload();
