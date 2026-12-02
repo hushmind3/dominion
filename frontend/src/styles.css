@@ -119,3 +119,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 @media(max-width:1260px){.inspector{width:258px;flex-basis:258px}.sidebar{width:236px;flex-basis:236px}.sidebar.collapsed{width:0;flex-basis:0}}
 @media(max-width:1070px){.inspector{display:none}}
 @media(max-width:720px){.sidebar{position:fixed;inset:0 auto 0 0;z-index:50;width:270px!important;flex-basis:270px!important;transform:translateX(-110%);box-shadow:8px 0 40px #0009}.sidebar.mobile-open{transform:translateX(0)}.scrim{position:fixed;display:block;inset:0;z-index:40;background:#0009;border:0}.mobile-menu{display:grid}.desktop-open{display:none}.top{height:60px;padding:0 17px}.crumbs{gap:8px}.crumbs>span{display:none}.crumbs>svg{display:none}.heading{padding:19px 17px;flex-direction:column;align-items:flex-start;gap:12px}.heading h1{font-size:20px}.scroll{padding:10px 17px 20px}.welcome{margin:25px auto}.welcome h2{font-size:26px}.welcome>p{font-size:12px}.suggestions{gap:9px;margin-top:22px}.suggestions button{min-height:115px;padding:13px}.suggestions button strong{font-size:11px}.suggestions button small{font-size:10px}.compose-wrap{padding:10px 11px 13px}.compose-wrap>p{display:none}.chat-text{font-size:12px}}
+
+/* Modular Pi ResourceLoader inspector */
+.resource-items{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow:auto}
+.resource-items>div{border-top:1px solid #343b49;padding:8px 0;word-break:break-word}
+.resource-items strong{display:block;font-size:11px;color:#e7ddff;line-height:1.5}
+.resource-items p,.resource-note{font-size:10px;color:#95a3b7;line-height:1.6;margin:5px 0}
+.resource-items small{font-size:9px;color:#8bd1b4}
+.inspector nav button{min-width:0;white-space:nowrap;padding-inline:5px}
