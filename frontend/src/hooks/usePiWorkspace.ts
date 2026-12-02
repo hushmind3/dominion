@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {api,post,events} from "../api";
-import type {PiMessage,Transcript,AgentConfig,Model,PiEvent,Stats,PiResources} from "../api";
+import type {PiMessage,Transcript,AgentConfig,Model,PiEvent,Stats,PiResources,PiDialog,PiUiState} from "../api";
 
 export type ActivityLog={id:number;kind:"tool"|"info"|"error";text:string;at:string};
 const initialSession=()=>{
@@ -16,6 +16,9 @@ export function usePiWorkspace(){
   const [stats,setStats]=useState<Stats>({});
   const [configuration,setConfiguration]=useState<AgentConfig|null>(null);
   const [resources,setResources]=useState<PiResources|null>(null);
+  const [dialog,setDialog]=useState<PiDialog|null>(null);
+  const [piStatuses,setPiStatuses]=useState<Record<string,string>>({});
+  const [piWidgets,setPiWidgets]=useState<Record<string,string[]>>({});
   const [models,setModels]=useState<Model[]>([]);
   const [modelChoice,setModelChoice]=useState("");
   const [modelDialog,setModelDialog]=useState(false);
@@ -67,12 +70,34 @@ export function usePiWorkspace(){
     current.current=target;
     try{localStorage.setItem("dominion.pi.session",target);}catch{/* storage disabled */}
     setMessages([]);setStreaming("");setBusy(false);setResources(null);
+    setDialog(null);setPiStatuses({});setPiWidgets({});
     setLogs([]);setError("");setOnline("loading");setConfiguration(null);
     void load(target);void refreshSessions().catch(()=>{});
     void refreshResources(target);
+    void api<PiUiState>("/api/sessions/"+encodeURIComponent(target)+"/ui").then(state=>{
+      if(current.current!==target)return;
+      setDialog(state.requests[0]??null);setPiStatuses(state.statuses);setPiWidgets(state.widgets);
+    }).catch(()=>{});
     const disconnect=events(target,(event:PiEvent)=>{
       if(current.current!==target)return;
       if(event.type==="message_update"&&event.delta)setStreaming(text=>text+event.delta);
+      if(event.type==="ui_request"&&event.requestId&&event.kind&&event.title){
+        setDialog({requestId:event.requestId,kind:event.kind as PiDialog["kind"],
+          title:event.title,message:event.message,options:event.options,
+          placeholder:event.placeholder,prefill:event.prefill});
+      }
+      if(event.type==="ui_closed"&&event.requestId)
+        setDialog(old=>old?.requestId===event.requestId?null:old);
+      if(event.type==="ui_status"&&event.key)
+        setPiStatuses(old=>{const next={...old};
+          if(event.text==null)delete next[event.key!];else next[event.key!]=event.text;
+          return next;});
+      if(event.type==="ui_widget"&&event.key)
+        setPiWidgets(old=>{const next={...old};
+          if(!event.lines)delete next[event.key!];else next[event.key!]=event.lines;
+          return next;});
+      if(event.type==="ui_editor"&&typeof event.text==="string")setPrompt(event.text);
+      if(event.type==="ui_notification"&&event.message)activity("info",event.message);
       if(event.type==="tool_execution_start")activity("tool",(event.tool??"tool")+" 시작");
       if(event.type==="tool_execution_end")
         activity(event.isError?"error":"info",(event.tool??"tool")+(event.isError?" 실패":" 완료"));
@@ -138,6 +163,12 @@ export function usePiWorkspace(){
     prompt,setPrompt,working,streaming,online,error,setError,sidebar,setSidebar,
     mobileSidebar,setMobileSidebar,right,setRight,tab,setTab,logs,label,bottom,entry,
     send,stop,newSession,chooseModel,applyModel,refreshResources,
+    dialog,piStatuses,piWidgets,
+    answerDialog:async(requestId:string,answer:string|boolean)=>{
+      const target=id;
+      await post("/api/sessions/"+encodeURIComponent(target)+"/ui-answer",{requestId,answer});
+      if(current.current===target)setDialog(old=>old?.requestId===requestId?null:old);
+    },
     refresh:()=>load(id)};
 }
 export type WorkspaceView=ReturnType<typeof usePiWorkspace>;
