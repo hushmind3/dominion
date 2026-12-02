@@ -138,9 +138,9 @@ try{
   const chainResult=chained.messages.find(m=>m.role==="tool"&&m.tool==="subagent");
   assert.ok(chainResult,JSON.stringify(chained.messages).slice(-1200));
   assert.equal(chainResult.error,false,JSON.stringify(chainResult));
-  assert.match(chainResult.text,/CHAIN_FIRST_OK/);
+  // Official Pi chain tool returns the final stage text; intermediate stage is carried via {previous}.
+  assert.ok(chainChildRequests>=2,"both original Pi CLI chain stages must actually execute");
   assert.match(chainResult.text,/CHAIN_SECOND_HAS_PREVIOUS_OK/);
-  assert.ok(chainChildRequests>=2);
   assert.match(chained.answer,/PARENT_READ_REAL_CHILD_RESULT/);
   console.log("PASS original Pi sequential subagent chain passes {previous} between CLI children");
   console.log("REAL_PI_SUBAGENT_SUCCESS");
