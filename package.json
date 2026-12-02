@@ -11,7 +11,7 @@
     "dev:server": "node --watch src/main.mjs",
     "dev:ui": "vite --config frontend/vite.config.ts",
     "build": "vite build --config frontend/vite.config.ts",
-    "check": "tsc --project frontend/tsconfig.json --noEmit && node --check src/config.mjs && node --check src/pi/package-features.mjs && node --check src/pi/ui-bridge.mjs && node --check src/pi/session-controls.mjs && node --check src/pi/session-factory.mjs && node --check src/pi/session-store.mjs && node --check src/pi/presentation.mjs && node --check src/engine.mjs && node --check src/http.mjs && node --check src/main.mjs && node --check src/workspace/files.mjs && node --check src/workspace/verify.mjs",
+    "check": "tsc --project frontend/tsconfig.json --noEmit && node --check src/config.mjs && node --check src/pi/package-features.mjs && node --check src/pi/ui-bridge.mjs && node --check src/pi/session-controls.mjs && node --check src/pi/session-factory.mjs && node --check src/pi/session-store.mjs && node --check src/pi/presentation.mjs && node --check src/engine.mjs && node --check src/http.mjs && node --check src/main.mjs && node --check src/workspace/files.mjs && node --check src/workspace/verify.mjs && node --check src/pi/cli-invocation.mjs && node --check scripts/pi-subagent-e2e.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
