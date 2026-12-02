@@ -17,3 +17,9 @@ Verify npm install, npm run check, npm test with PI_INTEGRATION_TEST=1; fix erro
 
 ## What remains
 This is a clean Pi-first **foundation**, not a full recreation of DOMINION: persistent idempotency after host crash, owner approvals for effects, model/cost budgets, durable multi-agent coordination, searchable long-term memory, skills/MCP, desktop packaging and richer UI are not complete. Preserve Pi's own transcript and tasks; implement only genuinely missing product capabilities around it. Do not fake task success.
+
+## Bootstrap follow-up (same session)
+- Confirmed GitHub HEAD contains all 20 new files and exact Pi 1.7.0 package entries; source-level syntax checked with V8 parsing (module import.meta separately normalized for the parser). This is not an npm installation or typecheck.
+- Fixed SSE watch lifetime: tie cleanup to ServerResponse.close rather than IncomingMessage.close; the latter can fire immediately after reading the GET request. Added an HTTP streaming regression test.
+- Commits: 135815a2 initial Pi-native engine, 0628e5cc console/tests/CI, 15005d5c SSE lifecycle fix, 9927a15a SSE lifetime test.
+- GitHub checks API currently returns no statuses and the available workflow lookup exposes no matching run. Do not infer CI passed or failed. Local npm registry is unreachable (EAI_AGAIN), so the Pi packages were declared and the remote installation workflow submitted, but actual dependency installation is not verified here.
