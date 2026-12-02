@@ -173,3 +173,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .model-auth>button:disabled{opacity:.45}
 .model-auth p{font-size:10px;color:#9caec7;line-height:1.6;margin:8px 0}
 .model-auth-status{color:#e7d8a0!important}
+
+/* Original Pi extension status/step text in React inspector */
+.pi-observed{margin:16px 0;padding:11px 13px;border:1px solid #433d62;border-radius:10px;background:#22243a}
+.pi-observed h3{margin:4px 0 12px;color:#d4c4ff}
+.pi-observed p{display:flex;justify-content:space-between;gap:10px;color:#dce1ee;font-size:11px;line-height:1.4}
+.pi-observed p strong{color:#bdb0f2;overflow-wrap:anywhere}
+.pi-observed p span{overflow-wrap:anywhere;text-align:right}
+.pi-observed small{color:#9992c5;font-size:10px}
+.pi-observed pre{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#cfd4e3;font-size:11px;line-height:1.65}
