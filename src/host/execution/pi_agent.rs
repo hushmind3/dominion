@@ -469,7 +469,7 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
         "continueRecent":input["piChat"]==true,
         "plainMode":input["piPlain"]==true,
         "thinkingRequested":thinking_requested,"thinkingEffort":thinking_effort,
-        "importHistory":input["piChat"]==true&&!input["roomId"].is_string(),
+        "importHistory":input["piChat"]==true,
         "limits":{"maxModelCalls":request.limits.max_model_calls,
             "maxSteps":request.limits.max_steps,
             "maxToolCalls":request.limits.max_tool_calls,
@@ -527,12 +527,12 @@ pub async fn run_with_sink(context:&JobContext,job:&Value,
             Some("history_import")=>{
                 // Pi requests legacy history only for an empty native transcript.
                 context.ensure_running()?;
-                if history_imported||input["piChat"]!=true||input["roomId"].is_string()
+                if history_imported||input["piChat"]!=true
                     ||event["id"]!="legacy-history"||admitted_model_calls!=prior_calls{
                     return Err("Unexpected Pi legacy history import".into());
                 }
                 history_imported=true;
-                let initial_history=if input["piChat"]==true&&!input["roomId"].is_string() {
+                let initial_history=if input["piChat"]==true {
         let exclude=input["replyToMessageId"].as_str();
         let actor=input["agentId"].as_str();
         context.state.store.messages(&session).into_iter()
