@@ -158,6 +158,14 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
     return names.filter(name=>name.endsWith(".sqlite"))
       .map(name=>name.slice(0,-7)).filter(name=>/^[a-zA-Z0-9_-]{1,64}$/.test(name));
   }
+  async function abort(id){
+    const current=await session(id);
+    // Pi cancels the complete native task ownership tree, including any
+    // in-flight subagents and the ToolTask approval hook. Never replay the
+    // possibly side-effecting command as a new request.
+    await current.root.abort(ctx);
+    return {status:"aborted",session:id};
+  }
   async function watch(id,onChange){
     const current=await session(id);
     const watcher=await current.root.watch(ctx);
@@ -171,7 +179,7 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
     open.clear();
     await sandbox.close?.();
   }
-  return {send,transcript,usage,memories,list,watch,close,
+  return {send,abort,transcript,usage,memories,list,watch,close,
     approvals:()=>[...open.values()].flatMap(entry=>entry.approvalGate.list()),
     decideApproval:(approvalId,allow)=>{
       for(const entry of open.values())if(entry.approvalGate.decide(approvalId,allow))return true;
