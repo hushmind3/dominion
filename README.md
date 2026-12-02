@@ -46,3 +46,20 @@ npm start
 `GET /api/sessions/:id/resources`는 순정 Pi SDK가 **실제로 발견한** Tools, Skills, Extensions, 템플릿, 컨텍스트 파일을 돌려줍니다. 설치하지 않은 Pi 예제(Subagent/Plan Mode)를 기본 내장처럼 표시하지 않습니다.
 
 순수 Pi 어댑터 회귀는 `test/pi.presentation.test.mjs`, `test/pi.session-store.test.mjs`로 검사합니다. 전체 SDK 빌드·MCP 연결·실모델 작업은 별도 검증이 필요합니다.
+
+## Pi에 이미 있는 기능 직접 사용
+
+DOMINION은 에이전트를 재구현하지 않습니다. `@earendil-works/pi-coding-agent@1.7.0` 원본의 세션·컨텍스트 압축·분기·모델/사고 수준·Code Mode·Tool Search·MCP·Skills·프롬프트 템플릿·확장 생명주기를 그대로 호출합니다.
+
+Pi 원본 **예제 확장**도 설치된 Pi npm 패키지의 다음 파일을 바로 읽어 활성화합니다.
+- `examples/extensions/subagent/index.ts`: 단일/병렬/체인 자식 에이전트
+- `examples/extensions/plan-mode/index.ts`: 계획 모드/Todo
+- 내부 의존 파일은 Pi npm 패키지 안의 원본 그대로 사용하며 DOMINION이 복제하지 않습니다.
+
+프로젝트에는 원본 예제 기반 `.pi/agents/{scout,planner,worker,reviewer}.md`와 `.pi/prompts/{implement,implement-and-review,scout-and-plan}.md`를 포함합니다. 이 설정에서 유료 모델 하드코딩을 제거했으며 **사용자가 Pi에서 선택한 모델을 자식에게 상속**하도록 했습니다. 프로젝트 에이전트를 지정하는 워크플로는 `agentScope: "project"`를 사용합니다.
+
+`DOMINION_ENABLE_ACTIONS=0` 기본 모드에서는 읽기 전용 코드 도구를 사용하고 Subagent·Plan Mode·MCP 도구의 실행 확장은 활성화하지 않습니다. 도구 실행을 허용하려면 `DOMINION_ENABLE_ACTIONS=1`로 실행하세요. 설치된 Pi 패키지에서 예제 파일을 찾지 못하면 구동 오류를 표시합니다.
+
+프론트의 **Pi 도구** 탭은 실제 발견한 Extension·Skills·프롬프트·프로젝트 Context를 보여주고, **설정** 탭은 순정 Pi의 사고 수준 변경·문맥 압축·확장 재로딩·세션 분기 조회/이동을 실행합니다. 압축은 모델 비용이 발생할 수 있습니다.
+
+공식 Plan Mode 예제는 원래 터미널 상호작용을 사용하므로 **웹 UI에서 실제 선택 창과 Todo 위젯이 정상 작동하는지는 별도 통합 테스트가 필요합니다.** 기능을 연결했다는 사실과 실제 완주 상태를 구별합니다.
