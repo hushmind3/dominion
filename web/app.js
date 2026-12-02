@@ -76,8 +76,11 @@ async function refreshApprovals(){
   }catch(error){showStatus("승인 목록 오류: "+error.message);}
 }
 async function load(){
+  const session=current;
   try{
-    const history=await api("/api/sessions/"+encodeURIComponent(current)+"/messages");
+    const history=await api("/api/sessions/"+encodeURIComponent(session)+"/messages");
+    // A delayed response for another session must not overwrite this screen.
+    if(session!==current)return;
     const items=history.items??[];
     messages.replaceChildren();
     for(const entry of items)for(const m of entry.messages??[]){
@@ -85,14 +88,16 @@ async function load(){
     }
     empty.hidden=messages.children.length>0;
     if(messages.children.length)select("#conversation").scrollTop=select("#conversation").scrollHeight;
-  }catch(error){showStatus(error.message);}
+  }catch(error){if(session===current)showStatus(error.message);}
 }
 async function inspectMemories(){
+  const session=current;
   const panel=select("#memory-panel");
   const list=select("#memory-items");
   panel.hidden=false;list.replaceChildren();
   try{
-    const memories=await api("/api/sessions/"+encodeURIComponent(current)+"/memories");
+    const memories=await api("/api/sessions/"+encodeURIComponent(session)+"/memories");
+    if(session!==current)return;
     if(!(memories.items??[]).length){
       const empty=document.createElement("div");empty.className="memory-item";
       empty.textContent="저장된 기억이 없습니다.";
@@ -105,6 +110,7 @@ async function inspectMemories(){
       block.append(text,meta);list.append(block);
     }
   }catch(error){
+    if(session!==current)return;
     const msg=document.createElement("div");msg.className="memory-item";
     msg.textContent="기억 조회 실패: "+error.message;list.append(msg);
   }
@@ -122,8 +128,10 @@ async function refreshSessions(){
 }
 function watch(){
   watcher?.close();watcher=null;
-  watcher=new EventSource("/api/sessions/"+encodeURIComponent(current)+"/events");
+  const session=current;
+  watcher=new EventSource("/api/sessions/"+encodeURIComponent(session)+"/events");
   watcher.addEventListener("state",event=>{
+    if(session!==current)return;
     try{
       const state=JSON.parse(event.data);
       const live=state?.docs?.["pi.live"];
@@ -162,22 +170,25 @@ async function send(text){
   if(busy||!text?.trim())return;
   let checks;
   try{checks=requestedChecks();}catch(error){showStatus(error.message);return;}
-  busy=true;runningSession=current;submit.disabled=true;
+  const targetSession=current;
+  busy=true;runningSession=targetSession;submit.disabled=true;
   select("#abort").hidden=false;
   showStatus("Pi Durable · 실행 중");
   empty.hidden=true;
   messages.append(message("user",text.trim()));
   select("#conversation").scrollTop=select("#conversation").scrollHeight;
   try{
-    const result=await api("/api/sessions/"+encodeURIComponent(current)+"/messages",{
+    const result=await api("/api/sessions/"+encodeURIComponent(targetSession)+"/messages",{
       method:"POST",headers:{"content-type":"application/json"},
       body:JSON.stringify({text,checks,requestId:crypto.randomUUID()})
     });
+    if(targetSession!==current)return;
     if(result.answer)messages.append(message("assistant",result.answer));
     showStatus(result.verified===true?"실제 산출물 검증 성공 · Pi 실행 기록 저장":
       "Pi 응답 완료 · 산출물 검증 미설정");
     await Promise.all([load(),refreshSessions()]);
   }catch(error){
+    if(targetSession!==current)return;
     if(error.detail?.status==="verification_failed"){
       const details=(error.detail.checkResults??[]).filter(item=>!item.ok)
         .map(item=>item.path+" ("+(item.error??item.kind+" 불일치")+")").join("\n");
