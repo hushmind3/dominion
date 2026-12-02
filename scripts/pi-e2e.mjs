@@ -40,7 +40,7 @@ const provider=createServer(async(req,res)=>{
   if(existingTool){
     toolResponses++;
     sendStream(res,{role:"assistant",content:"DONE: artifact persisted"});sendStream(res,{},"stop");
-  }else if(payload.messages?.some(message=>message.role==="user"&&typeof message.content==="string"&&message.content.includes("Create the fixture"))){
+  }else if(JSON.stringify(payload.messages??[]).includes("Create the fixture")){
     sendStream(res,{role:"assistant",tool_calls:[{index:0,id:"call_fixture",type:"function",
       function:{name:"write",arguments:JSON.stringify({path:join(workspace,"artifact.txt"),content:expected})}}]});
     sendStream(res,{},"tool_calls");
