@@ -224,8 +224,8 @@ pub(super) async fn run(
         input_context["accounting"]=room_accounting;
         input_context["modelCallComponents"]=json!([components]);
         state.store.patch_if("execution",execution_id,"status",&json!("running"),
-            &json!({"contextPolicy":"room-required-evidence-over-soft-target",
-                "contextPolicyReason":"preserve required owner/agent/speaker evidence without expanding into legacy room history",
+            &json!({"contextPolicy":"pi-durable-native-transcript",
+                "contextPolicyReason":"Pi Durable owns conversation and compaction; host supplies only scoped room evidence",
                 "inputContext":input_context}))
             .ok_or("Room Pi usage context checkpoint failed")?;
     }
