@@ -19,7 +19,7 @@ const agentDir=join(root,"agent"),workspace=join(root,"workspace"),sessions=join
 const originalEnv=process.env.PI_CODING_AGENT_DIR;
 const originalEntry=process.argv[1];
 let server,bridge;
-let childRequests=0,parentRequests=0;
+let childRequests=0,parentRequests=0,parallelChildRequests=0,chainChildRequests=0;
 const childText="CHILD_AGENT_COMPLETED_REAL_PI_CLI";
 const parentText="PARENT_READ_REAL_CHILD_RESULT";
 function chunk(res,delta,reason=null){
@@ -45,9 +45,43 @@ try{
     res.writeHead(200,{"content-type":"text/event-stream; charset=utf-8"});
     if(request.messages?.some(m=>m.role==="tool")){
       chunk(res,{role:"assistant",content:parentText});chunk(res,{},"stop");
+    }else if(messages.includes("Task: Parallel alpha task")){
+      parallelChildRequests++;
+      chunk(res,{role:"assistant",content:"PARALLEL_ALPHA_OK"});chunk(res,{},"stop");
+    }else if(messages.includes("Task: Parallel beta task")){
+      parallelChildRequests++;
+      chunk(res,{role:"assistant",content:"PARALLEL_BETA_OK"});chunk(res,{},"stop");
+    }else if(messages.includes("Task: Chain first task")){
+      chainChildRequests++;
+      chunk(res,{role:"assistant",content:"CHAIN_FIRST_OK"});chunk(res,{},"stop");
+    }else if(messages.includes("Task: Chain second task")){
+      chainChildRequests++;
+      const previous=messages.includes("CHAIN_FIRST_OK");
+      chunk(res,{role:"assistant",content:previous?"CHAIN_SECOND_HAS_PREVIOUS_OK":"CHAIN_PREVIOUS_MISSING"});
+      chunk(res,{},"stop");
     }else if(messages.includes("Task: Child smoke instruction")){
       childRequests++;
       chunk(res,{role:"assistant",content:childText});chunk(res,{},"stop");
+    }else if(messages.includes("Delegate the parallel agents")){
+      parentRequests++;
+      chunk(res,{role:"assistant",tool_calls:[{
+        index:0,id:"tool_parallel_fixture",type:"function",
+        function:{name:"subagent",arguments:JSON.stringify({
+          tasks:[{agent:"smoke",task:"Parallel alpha task"},{agent:"smoke",task:"Parallel beta task"}],
+          agentScope:"user"
+        })}
+      }]});
+      chunk(res,{},"tool_calls");
+    }else if(messages.includes("Delegate the chain agents")){
+      parentRequests++;
+      chunk(res,{role:"assistant",tool_calls:[{
+        index:0,id:"tool_chain_fixture",type:"function",
+        function:{name:"subagent",arguments:JSON.stringify({
+          chain:[{agent:"smoke",task:"Chain first task"},{agent:"smoke",task:"Chain second task using {previous}"}],
+          agentScope:"user"
+        })}
+      }]});
+      chunk(res,{},"tool_calls");
     }else if(messages.includes("Delegate the smoke agent")){
       parentRequests++;
       chunk(res,{role:"assistant",tool_calls:[{
@@ -89,6 +123,26 @@ try{
   assert.match(result.answer,/PARENT_READ_REAL_CHILD_RESULT/);
   console.log("PASS real Pi example subagent spawned stock CLI child; model requests="+childRequests);
   console.log("PASS parent received child tool evidence and continued model turn");
+  await bridge.selectModel("parallel","fixture","fixture");
+  const parallel=await bridge.send("parallel","Delegate the parallel agents");
+  const parallelResult=parallel.messages.find(m=>m.role==="tool"&&m.tool==="subagent");
+  assert.ok(parallelResult,JSON.stringify(parallel.messages).slice(-1200));
+  assert.equal(parallelResult.error,false,JSON.stringify(parallelResult));
+  assert.match(parallelResult.text,/PARALLEL_ALPHA_OK/);
+  assert.match(parallelResult.text,/PARALLEL_BETA_OK/);
+  assert.ok(parallelChildRequests>=2);
+  assert.match(parallel.answer,/PARENT_READ_REAL_CHILD_RESULT/);
+  console.log("PASS original Pi parallel subagents spawned both real CLI children");
+  await bridge.selectModel("chain","fixture","fixture");
+  const chained=await bridge.send("chain","Delegate the chain agents");
+  const chainResult=chained.messages.find(m=>m.role==="tool"&&m.tool==="subagent");
+  assert.ok(chainResult,JSON.stringify(chained.messages).slice(-1200));
+  assert.equal(chainResult.error,false,JSON.stringify(chainResult));
+  assert.match(chainResult.text,/CHAIN_FIRST_OK/);
+  assert.match(chainResult.text,/CHAIN_SECOND_HAS_PREVIOUS_OK/);
+  assert.ok(chainChildRequests>=2);
+  assert.match(chained.answer,/PARENT_READ_REAL_CHILD_RESULT/);
+  console.log("PASS original Pi sequential subagent chain passes {previous} between CLI children");
   console.log("REAL_PI_SUBAGENT_SUCCESS");
 }finally{
   if(bridge)await bridge.close();
