@@ -43,6 +43,12 @@ try{
     const names=resources.tools.map(tool=>tool.name);
     ok("stock Pi official subagent extension discovered",names.includes("subagent"));
     ok("stock Pi plan mode extension loaded",resources.extensions.some(ext=>String(ext.path).includes("plan-mode")));
+    const planCommand=await bridge.send("smoke","/plan");
+    ok("real official Pi /plan extension command runs without a model call",
+      planCommand.status==="command_handled");
+    const ui=await bridge.pendingUi("smoke");
+    ok("real Pi Plan Mode publishes status to browser UI bridge",
+      Object.keys(ui.statuses).includes("plan-mode"));
   }else{
     ok("read-only session does not expose stock child-process subagent",
       !resources.tools.some(t=>t.name==="subagent"));
