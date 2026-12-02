@@ -24,3 +24,23 @@
 1. Node 24에서 `npm install`, `npm run check`, `PI_INTEGRATION_TEST=1 npm test`를 실제 실행하고 통합 불일치 수정.
 2. 승인 영수증 영속화 및 중단 복구에서 불확실한 효과 재실행 금지 검증.
 3. 유료 모델 예산·동시성 통제, Pi-native 다중 에이전트, 장기 기억 및 MCP/Skills를 제품 UI와 연결.
+
+
+## 2026-12-02 · 순정 Pi 전면 리팩터링
+
+**직접 원인:** 사용자가 순정 Pi를 사용하라고 명확히 지시했는데, 이전 작업에서 `pi-durable`로 자체 승인·기억·예산·작업 루프를 조립하고 임시 HTML 프론트를 만들었다. 사용자 지시대로 다시 교체.
+
+### 실제 변경
+- `@earendil-works/pi-coding-agent@1.7.0`의 공식 `createAgentSession` 사용. `SessionManager.open`으로 Pi JSONL 재개, `ModelRuntime`으로 기존 Pi 모델 인증, `subscribe` 이벤트→SSE.
+- 공식 SDK 샘플의 `DefaultResourceLoader`, `SettingsManager`, `createCodemodeExtension`, `createToolSearchExtension`, `createMcpExtension` 사용. 별도 에이전트 엔진 구현 없음.
+- React 19.3 + TypeScript 7 + Vite 8.4 + Tailwind 4.3.5 `frontend/` 신설. 작업 공간 대화, 실시간 응답, 도구 이벤트/결과, 세션, 모델 변경, 실행 중단, 사용량·설정 패널 구현.
+- 사용자의 Rust 재도입 금지 지시에 따라 Rust 추가하지 않음. 이전 `src/models.mjs`, `src/approval.mjs`, `src/audit.mjs`, `src/budget.mjs`, `src/memory.mjs`, `src/subagent.mjs`, `src/verification.mjs`와 `web/` 임시 프론트, 이에 묶인 테스트 7종 제거.
+- `README.md`, `AGENTS.md`, `docs/HANDOFF.md`, `docs/ARCHITECTURE.md`, `.github/workflows/pi-bootstrap.yml`, 테스트 및 실제 파일 검증 평가기 갱신.
+
+### 검증 구분
+- **공식 원본 코드 확인:** `earendil-works/pi` 태그 `v1.7.0`의 `packages/coding-agent/package.json`, `docs/sdk.md`, `examples/sdk/11-sessions.ts`, `examples/sdk/14-codemode-mcp.ts`, `src/core/sdk.ts`, `src/core/session-manager.ts`.
+- **로컬 직접 실행:** Node 22.16.0에서 구성 파서 검증 및 설정 테스트 2/2 통과. 엔진 통합/프론트 실제 구동 완료라고 주장하지 않는다.
+- **미검증:** 최신 Pi 설치, Node24 `npm run check`, React TSX 빌드, 모델 응답, MCP/Code Mode 실제 요청, UI 브라우저 실행. npm registry 접근 불가로 검증하지 못했다. 실제 빌드 실패가 나오면 새 모듈을 만들지 말고 우선 공식 SDK 연결 부분을 수정할 것.
+
+### 다음 단계
+Node24 설치환경에서 `npm install && npm run check && npm test && npm run build`로 실제 오류를 잡은 뒤 Pi 실모델·파일 작업 검증과 프론트 UX 고도화를 진행. **새 자체 하네스 구축 금지.**
