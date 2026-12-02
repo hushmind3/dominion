@@ -1,4 +1,4 @@
-import {Activity,ArrowRight,Bot,Check,Clock3,Settings2,ShieldCheck,Terminal,Wrench,X,Zap} from "lucide-react";
+import {Activity,ArrowRight,Bot,Check,Clock3,Download,Settings2,ShieldCheck,Terminal,Wrench,X,Zap} from "lucide-react";
 import {compact} from "../api";
 import {WorkspaceFileBrowser} from "./WorkspaceFileBrowser";
 import type {WorkspaceView} from "../hooks/usePiWorkspace";
@@ -67,6 +67,12 @@ export function InspectorPanel({vm}:{vm:WorkspaceView}){
           <span key={tool}><Wrench size={12}/>{tool}</span>)}</div>
       </div>
       <div className="setting"><small>SESSION STORAGE</small><strong>Pi JSONL</strong></div>
+      <div className="setting"><small>PI SESSION EXPORT</small>
+        <button disabled={vm.working} onClick={()=>
+          window.location.assign("/api/sessions/"+encodeURIComponent(vm.id)+"/export")}>
+          <Download size={15}/> 원본 Pi 대화 HTML 내보내기
+        </button>
+      </div>
       <PiNativeControls vm={vm}/>
     </div>:vm.tab==="files"?<WorkspaceFileBrowser/>:<div className="inspector-content">
       <h3>Pi 공식 ResourceLoader</h3>
