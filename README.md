@@ -63,3 +63,31 @@ Pi 원본 **예제 확장**도 설치된 Pi npm 패키지의 다음 파일을 �
 프론트의 **Pi 도구** 탭은 실제 발견한 Extension·Skills·프롬프트·프로젝트 Context를 보여주고, **설정** 탭은 순정 Pi의 사고 수준 변경·문맥 압축·확장 재로딩·세션 분기 조회/이동을 실행합니다. 압축은 모델 비용이 발생할 수 있습니다.
 
 공식 Plan Mode 예제는 원래 터미널 상호작용을 사용하므로 **웹 UI에서 실제 선택 창과 Todo 위젯이 정상 작동하는지는 별도 통합 테스트가 필요합니다.** 기능을 연결했다는 사실과 실제 완주 상태를 구별합니다.
+
+## 실제 통합 검증 (GitHub Actions)
+
+- [실제 순정 Pi 구동·확장 로딩](https://github.com/hushmind3/dominion/actions/runs/46842178613)
+- [순정 Pi 모델 스트리밍→파일 쓰기→JSONL 복원](https://github.com/hushmind3/dominion/actions/runs/46843429886)
+- [실제 Pi 계획 모드와 웹 선택창](https://github.com/hushmind3/dominion/actions/runs/46844306717)
+- [실제 Pi 결과 파일 수락/거부 E2E](https://github.com/hushmind3/dominion/actions/runs/46844548418)
+
+테스트는 로컬 OpenAI 호환 모델 응답기를 이용하므로 인터넷 API 키·토큰 요금 없이 **순정 Pi 실행 경로**를 확인합니다. 모델 자체의 추론 능력이나 외부 MCP/사용자 인증을 검증한 것은 아닙니다.
+
+## DOMINION UI 기능
+
+React 대화, JSONL 세션·분기, 공식 Pi 도구/Skills/Extensions/템플릿 조회, 모델·사고 수준 관리, 공식 Pi Plan Mode 단계 선택 및 확장 승인·입력 대화상자, 작업 폴더 탐색/텍스트 미리보기, 파일 내용·존재를 실제로 검사하는 작업 수락 조건을 제공합니다.
+
+`POST /api/sessions/:id/messages` 예:
+
+```json
+{
+  "text": "src/output.txt 파일을 생성하고 hello를 작성하세요.",
+  "checks": [
+    {"kind": "fileContains", "path": "src/output.txt", "contains": "hello"}
+  ]
+}
+```
+
+실제 파일이 검증을 통과하면 HTTP 200, 완료 문구만 있고 파일 내용이 맞지 않으면 HTTP 422입니다. 사용자 파일은 `DOMINION_WORKSPACE` 설정 경로로 한정해 접근합니다. 프로젝트 내 `.env*`, `.git`, `node_modules`, `.data`는 브라우저 탐색에서 제한합니다.
+
+제품 완료·배포 여부와 남은 외부 연동/브라우저 실사용 검증은 [HANDOFF](docs/HANDOFF.md)에서 확인하세요.
