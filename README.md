@@ -36,3 +36,13 @@ npm start
 기본은 **읽기 전용**입니다. 쓰기·편집·셸은 `DOMINION_ENABLE_ACTIONS=1`로 공식 Pi 도구를 활성화했을 때만 가능합니다. Pi 도구는 실제 파일과 프로세스를 조작하므로 신뢰하는 로컬 작업 폴더에서 실행합니다.
 
 현재 상태와 검증 자료는 [docs/HANDOFF.md](docs/HANDOFF.md)에 기록합니다.
+
+## 실제 코드 모듈
+
+`src/pi/session-factory.mjs`는 순정 Pi SDK 팩토리, `src/pi/session-store.mjs`는 세션 보관·정리, `src/pi/presentation.mjs`는 Pi 이벤트의 UI 변환 전용입니다. `src/engine.mjs`은 공식 메서드를 외부 API에 연결합니다.
+
+프론트는 `frontend/src/hooks/usePiWorkspace.ts`에 상태/이벤트를, `frontend/src/components/`에 각각 세션 메뉴·대화·메시지 카드·모델 선택·상태 패널을 분리했습니다. `App.tsx`는 조립만 담당합니다.
+
+`GET /api/sessions/:id/resources`는 순정 Pi SDK가 **실제로 발견한** Tools, Skills, Extensions, 템플릿, 컨텍스트 파일을 돌려줍니다. 설치하지 않은 Pi 예제(Subagent/Plan Mode)를 기본 내장처럼 표시하지 않습니다.
+
+순수 Pi 어댑터 회귀는 `test/pi.presentation.test.mjs`, `test/pi.session-store.test.mjs`로 검사합니다. 전체 SDK 빌드·MCP 연결·실모델 작업은 별도 검증이 필요합니다.
