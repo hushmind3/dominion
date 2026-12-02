@@ -108,6 +108,7 @@ try{
   await page.screenshot({path:"artifacts/browser-mobile.png",fullPage:true});
   await page.getByRole("button",{name:"메뉴",exact:true}).click();
   await page.locator(".sidebar.mobile-open").waitFor();
+  await page.waitForTimeout(300); // Wait for mobile drawer CSS transition
   const opened=await page.locator(".sidebar").boundingBox();
   assert.ok(opened&&opened.x>=-2,"Mobile menu must be visible when opened");
   await page.getByRole("button",{name:"메뉴 닫기"}).click();
