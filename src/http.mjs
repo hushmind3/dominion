@@ -83,8 +83,9 @@ export function makeHttpServer(engine){
         if(req.method==="POST"&&suffix==="messages"){
           const payload=await bodyJson(req);
           if(!payload||Array.isArray(payload)||typeof payload!=="object")throw new TypeError("JSON object required");
-          const result=await engine.send(id,requestText(payload.text),requestKey(payload.requestId));
-          return send(res,result.status==="completed"?200:409,result);
+          const result=await engine.send(id,requestText(payload.text),requestKey(payload.requestId),payload.checks);
+          return send(res,result.status==="completed"?200:
+            result.status==="verification_failed"?422:409,result);
         }
         if(req.method==="GET"&&suffix==="events"){
           res.writeHead(200,{"content-type":"text/event-stream","cache-control":"no-cache",
