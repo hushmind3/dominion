@@ -1,7 +1,6 @@
 import {createHash} from "node:crypto";
-import {readFile} from "node:fs/promises";
-import {resolve} from "node:path";
-import {readWorkspaceFile} from "./files.mjs";
+import {readFile,stat} from "node:fs/promises";
+import {resolveSafe} from "./files.mjs";
 
 const KINDS=new Set(["fileExists","fileAbsent","fileContains","fileSha256","jsonFieldEquals"]);
 export async function verifyArtifacts(workspace,checks){
@@ -13,16 +12,19 @@ export async function verifyArtifacts(workspace,checks){
       throw Object.assign(new Error("Invalid artifact check"),{status:400});
     let ok=false,reason=null;
     try{
-      // Reuse the same canonical path & hidden-secret checks as the browser.
-      const artifact=await readWorkspaceFile(workspace,check.path);
+      // Reuse the same canonical path, symlink and hidden-secret checks.
+      const artifact=await resolveSafe(workspace,check.path);
+      const info=await stat(artifact.canonical);
+      if(!info.isFile())throw Object.assign(new Error("Not a file"),{status:400});
       if(check.kind==="fileExists")ok=true;
       else if(check.kind==="fileAbsent")reason="file still exists";
+      else if(info.size>16777216)reason="Artifact larger than 16 MB verification limit";
       else if(check.kind==="fileContains"&&typeof check.contains==="string"&&check.contains.length<=10000)
-        ok=artifact.text.includes(check.contains);
+        ok=(await readFile(artifact.canonical,"utf8")).includes(check.contains);
       else if(check.kind==="fileSha256"&&typeof check.equals==="string")
-        ok=createHash("sha256").update(artifact.text,"utf8").digest("hex")===check.equals;
+        ok=createHash("sha256").update(await readFile(artifact.canonical)).digest("hex")===check.equals;
       else if(check.kind==="jsonFieldEquals"&&typeof check.field==="string"){
-        const data=JSON.parse(artifact.text);
+        const data=JSON.parse(await readFile(artifact.canonical,"utf8"));
         ok=data!==null&&typeof data==="object"&&Object.hasOwn(data,check.field)&&
           Object.is(data[check.field],check.equals);
       }
