@@ -65,3 +65,17 @@ Node24 설치환경에서 `npm install && npm run check && npm test && npm run b
 
 ### 결정
 Pi 코딩 에이전트 순정 SDK를 최우선 활용한다. Subagent/Plan Mode처럼 Pi **예제로 제공하지만 기본 탑재되지 않은** 기능은 실제 설치된 확장을 통해서만 노출한다.
+
+## 2026-12-02 · 사용자 지시: Pi에 이미 있는 기능을 전부 확인하고 직접 가져오기
+
+- 실제 최신 웹 검색(2026-12-02)과 `earendil-works/pi@v1.7.0` 공식 소스 확인. 본문 검색어/후보 URL/채택/기각 상세는 `RESEARCH.md` 참조.
+- 공식 Pi `examples/extensions/subagent`와 `examples/extensions/plan-mode`는 npm 패키지의 examples 목록에 포함됨을 확인. `src/pi/package-features.mjs` 추가하여 설치된 패키지 내부 원본 TypeScript 확장을 경로로 로딩, 이식 복사·자체 구현 제거.
+- Pi의 프로젝트 에이전트 샘플 4종과 워크플로 3종을 `.pi/agents/`, `.pi/prompts/`에 설정으로 도입. 하드코딩 유료 모델 제거, 본인 Pi 모델 상속. 원본 MIT 고지 보존.
+- `src/pi/session-factory.mjs`: `DOMINION_ENABLE_ACTIONS=1`에서 공식 subagent/plan-mode 예제 확장 등록. 기본 read-only 모드에는 Subagent/Plan Mode/MCP 비활성화.
+- `src/pi/session-controls.mjs` 신설. 생각 수준 변경·문맥 압축·확장 다시 로드·세션 트리 조회/이동을 **공식 Pi 메서드 호출**로만 구현.
+- `src/engine.mjs`·`src/http.mjs`: Pi 네이티브 상태를 API로 전달. `/plan` 같은 공식 확장 명령이 새 모델 텍스트 없이 처리되면 이전 답변을 새 답변으로 돌려주지 않도록 수정.
+- `frontend/src/components/PiNativeControls.tsx`: 공식 Pi의 사고 수준·문맥·리소스·분기 화면 연결. `QuickStarts.tsx`: 실제 발견한 Pi 템플릿을 우선 표시.
+- `test/pi.package-features.test.mjs`, `test/pi.session-controls.test.mjs`: 원본 경로·누락시 실패·정품 Pi 메서드 위임 테스트. `package.json` 정적 검사 대상 확장.
+- **실제 확인:** GitHub 소스 기반 V8 순수 메서드/경로/프론트 연결 체크 10/10 통과. 라이브 패키지 설치 및 React TypeScript 빌드와 실제 서브에이전트 실행은 검증하지 않음.
+- **차기 검증:** Node 24에서 `npm install --ignore-scripts && npm run check && npm test && npm run build`. `DOMINION_ENABLE_ACTIONS=1` 후 공식 Pi CLI 하위 프로세스 구동과 프로젝트 스코프 `/implement`/Plan Mode·MCP 동작을 실제 확인. 특히 Pi Plan Mode의 TUI 대화 UI는 별도 연결 검증 필요.
+
