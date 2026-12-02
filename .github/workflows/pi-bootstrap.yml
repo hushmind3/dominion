@@ -25,3 +25,6 @@ jobs:
         run: node scripts/pi-smoke.mjs --actions
       - name: Run deterministic real Pi model and write-tool end-to-end
         run: node scripts/pi-e2e.mjs
+      - name: Execute original Pi Subagent against real Pi CLI child
+        timeout-minutes: 3
+        run: node scripts/pi-subagent-e2e.mjs
