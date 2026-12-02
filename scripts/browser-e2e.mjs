@@ -117,6 +117,15 @@ try{
   await page.waitForTimeout(300);
   const closed=await page.locator(".sidebar").boundingBox();
   assert.ok(closed&&closed.x+closed.width<=2,"Mobile menu must close on overlay click");
+  await page.getByRole("button",{name:"상태 패널",exact:true}).click();
+  await page.locator("aside.inspector").waitFor({state:"visible"});
+  await page.getByRole("button",{name:"Pi 도구",exact:true}).click();
+  await page.getByText("Pi 공식 ResourceLoader").waitFor();
+  await page.getByRole("button",{name:"파일",exact:true}).click();
+  await page.getByRole("button",{name:/artifact.txt/}).waitFor();
+  await page.getByRole("button",{name:"정보 패널 닫기"}).click();
+  await page.locator("aside.inspector").waitFor({state:"detached"});
+  console.log("PASS mobile Pi inspector drawer exposes resource and workspace tabs");
   assert.deepEqual(errors,[],"React must not emit uncaught errors");
   console.log("PASS desktop/mobile screenshots and zero uncaught browser errors");
   console.log("REAL_PI_CHROMIUM_BROWSER_SUCCESS");
