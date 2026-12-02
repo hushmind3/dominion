@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 // its execution intent. Denials become native Pi tool error results. Approval
 // state is ephemeral; a crashed process never auto-reuses a prior permission.
 const MUTATIONS=new Set(["write","edit","bash","powershell"]);
-export function createApprovalGate({timeoutMs=120000,sessionFor=()=>null}={}){
+export function createApprovalGate({timeoutMs=120000,sessionFor=()=>null,onDecision=()=>{}}={}){
   const pending=new Map();
   let closed=false;
   function list(){
@@ -14,6 +14,13 @@ export function createApprovalGate({timeoutMs=120000,sessionFor=()=>null}={}){
   function decide(id,allow){
     const item=pending.get(id);
     if(!item||typeof allow!=="boolean")return false;
+    try{
+      // A durable receipt must be written before Pi is released to execute.
+      onDecision(item,allow);
+    }catch(error){
+      item.finish({block:"Owner approval audit failed; Pi tool not executed"});
+      throw new Error("Approval not accepted: durable receipt unavailable",{cause:error});
+    }
     item.finish(allow?undefined:{block:"Owner denied Pi tool execution"});
     return true;
   }
