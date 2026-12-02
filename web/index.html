@@ -23,8 +23,13 @@
     <main class="main">
       <header class="header">
         <div><span class="eyebrow">WORKSPACE / <span id="room-label">general</span></span><h1>에이전트 콘솔</h1></div>
-        <div class="header-right"><span class="model" id="model-pill">모델 연결 확인 중</span></div>
+        <div class="header-right"><button id="memory-open" class="header-button" type="button">기억 보기</button><span class="model" id="model-pill">모델 연결 확인 중</span></div>
       </header>
+      <section id="memory-panel" class="memory-panel" hidden aria-label="Pi 공유 기억">
+        <div class="memory-title"><strong>Pi 영속 기억</strong><button id="memory-close" type="button">닫기</button></div>
+        <p>현재 세션의 부모·자식 에이전트가 공유하는 기록입니다.</p>
+        <div id="memory-items"></div>
+      </section>
       <div id="conversation" class="conversation" aria-live="polite">
         <div class="empty" id="empty">
           <div class="empty-glyph">◈</div>
