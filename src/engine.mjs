@@ -107,6 +107,30 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
       }))
     };
   }
+  // The official Pi SDK already owns steering and follow-up queues.
+  // Keep DOMINION as an HTTP adapter, not a second task scheduler.
+  async function queued(id){
+    const state=await open(id);
+    const steering=[...state.session.getSteeringMessages()];
+    const followUp=[...state.session.getFollowUpMessages()];
+    return {steering,followUp,count:state.session.pendingMessageCount};
+  }
+  async function queueMessage(id,raw,mode){
+    const text=requestText(raw);
+    if(mode!=="steer"&&mode!=="followUp")
+      throw Object.assign(new Error("Unsupported stock Pi queue mode"),{status:400});
+    const state=await open(id);
+    if(!state.working||state.session.isIdle)
+      throw Object.assign(new Error("A Pi task must be running to queue a new instruction"),{status:409});
+    const disposition=mode==="steer"
+      ?await state.session.steer(text):await state.session.followUp(text);
+    return {mode,disposition,...await queued(id)};
+  }
+  async function clearQueued(id){
+    const state=await open(id);
+    const cleared=state.session.clearQueue();
+    return {cleared,...await queued(id)};
+  }
   async function pendingUi(id){
     const state=await open(id);
     return {requests:state.uiBridge?.snapshot()??[],
@@ -132,5 +156,5 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
   }
   return {send,transcript,list:store.list,abort,currentModel,availableModels,
     selectModel,configureRuntimeKey,removeRuntimeKey,setThinkingLevel,compactSession,reloadSession,tree,navigateSession,
-    resources,pendingUi,answerUi,watch,close:store.close};
+    resources,queued,queueMessage,clearQueued,pendingUi,answerUi,watch,close:store.close};
 }
