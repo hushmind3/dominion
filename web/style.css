@@ -51,3 +51,15 @@ textarea::placeholder{color:#7c8394}
 #send span{margin-left:9px;font-size:15px}
 .footer{text-align:center;color:#626b7e;font-size:10px;margin:11px auto 0}
 @media(max-width:760px){.layout{grid-template-columns:1fr}.sidebar{display:none}.header{height:86px;padding:18px 20px}.header h1{font-size:18px}.model{max-width:165px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.conversation{padding:20px}.composer-wrap{padding:0 12px 12px}.empty{margin:60px auto}.empty h2{font-size:25px}.suggestions button{font-size:11px}}
+
+.approval-panel{max-width:900px;margin:0 auto 12px;padding:14px 18px;background:#29232a;border:1px solid #9c6d6c;border-radius:14px}
+.approval-panel[hidden]{display:none}
+.approval-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#ffe2ba;font-size:13px;font-weight:650;margin-bottom:12px}
+.approval-heading small{font-size:11px;color:#c7aaa3;font-weight:400}
+.approval-item{border-top:1px solid #4e3a43;padding:12px 0}
+.approval-item strong{display:block;font-size:12px;color:#efe0d8;margin-bottom:6px}
+.approval-item pre{max-height:130px;overflow:auto;color:#ded5d0;font-family:ui-monospace,Consolas,monospace;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+.approval-actions{display:flex;gap:9px;justify-content:flex-end}
+.approval-actions button{padding:8px 12px;border:1px solid #71616b;border-radius:9px;background:#393039;color:#f6e7e4}
+.approval-actions button.allow{border-color:#aaa1ff;color:#eeeaff;background:#423d68}
+.approval-actions button:disabled{opacity:.5;cursor:wait}
