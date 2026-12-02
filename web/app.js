@@ -3,6 +3,7 @@ const messages=select("#messages"),empty=select("#empty"),activity=select("#acti
 const submit=select("#send"),prompt=select("#prompt"),sessions=select("#session-list");
 let current=localStorage.getItem("dominion.session")||"general";
 let busy=false;
+let runningSession=null;
 let watcher=null;
 let renderTimer=null;
 
@@ -131,7 +132,8 @@ async function send(text){
   if(busy||!text?.trim())return;
   let checks;
   try{checks=requestedChecks();}catch(error){showStatus(error.message);return;}
-  busy=true;submit.disabled=true;
+  busy=true;runningSession=current;submit.disabled=true;
+  select("#abort").hidden=false;
   showStatus("Pi Durable · 실행 중");
   empty.hidden=true;
   messages.append(message("user",text.trim()));
@@ -158,7 +160,7 @@ async function send(text){
       showStatus("실행 오류");
     }
   }finally{
-    busy=false;submit.disabled=false;prompt.focus();
+    busy=false;runningSession=null;submit.disabled=false;select("#abort").hidden=true;prompt.focus();
   }
 }
 select("#composer").addEventListener("submit",event=>{
@@ -170,6 +172,16 @@ prompt.addEventListener("keydown",event=>{
   if(event.key==="Enter"&&!event.shiftKey){
     event.preventDefault();select("#composer").requestSubmit();
   }
+});
+select("#abort").addEventListener("click",async()=>{
+  if(!runningSession)return;
+  const stop=select("#abort");stop.disabled=true;
+  showStatus("Pi 실행 취소 요청 중…");
+  try{
+    await api("/api/sessions/"+encodeURIComponent(runningSession)+"/abort",{method:"POST"});
+    showStatus("Pi 하위 작업까지 취소했습니다");
+  }catch(error){showStatus("실행 취소 오류: "+error.message);}
+  finally{stop.disabled=false;}
 });
 select("#new-session").addEventListener("click",()=>{
   const id=window.prompt("새 세션 이름 (영문, 숫자, - 또는 _)","session-"+Date.now());
