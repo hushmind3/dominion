@@ -38,6 +38,16 @@ export function ConversationPane({vm}:{vm:WorkspaceView}){
               e.preventDefault();void vm.send();
             }
           }}/>
+        <details className="verify-options">
+          <summary>실제 파일 결과 검증 조건 (선택)</summary>
+          <div>
+            <input type="text" value={vm.verifyPath} aria-label="검증할 파일 상대 경로"
+              onChange={e=>vm.setVerifyPath(e.target.value)} placeholder="예: src/output.txt"/>
+            <input type="text" value={vm.verifyContains} aria-label="파일에 포함할 문자열"
+              onChange={e=>vm.setVerifyContains(e.target.value)}
+              placeholder="포함 문자열 (빈칸이면 파일 존재만 확인)" disabled={!vm.verifyPath.trim()}/>
+          </div>
+        </details>
         <div className="compose-bottom">
           <span><FolderOpen size={14}/> 로컬 작업 폴더</span>
           {vm.working?
