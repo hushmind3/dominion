@@ -148,3 +148,10 @@ SOFTWARE.
 - [Playwright 공식 CI 가이드](https://playwright.dev/docs/ci): 실제 Chromium headless 브라우저에서 E2E. **채택**, `playwright-core` 고정, CI screenshot artifact 수집. 기존 허울뿐인 화면 목 테스트로 완성 판단하지 않음.
 - **검증된 실제 결과:** [MCP + Chromium E2E CI 46848625738](https://github.com/hushmind3/dominion/actions/runs/46848625738): Pi MCP stdio client tool call→모델 후속 성공, React Chromium chat/plan/file path 성공. 2026-12-02 검증. 브라우저 모델 키 선택을 추가한 이후 별도 회귀 수행 중.
 - **검토 후 미채택:** 외부 MCP 클라이언트를 DOMINION 백엔드에 별도 설치해 관리하는 방법: Pi 자체가 이미 stdio/HTTP 연결·재연결·인증/도구검색을 갖고 있어 중복. 외부 UI 프레임워크 재구현: 현 React E2E 커버리지 우선.
+
+
+## 2026-12-02 · 공식 Pi 세션 실행 중 Steering/FollowUp
+
+- 원문: https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/agent-session.ts . 코드에서 `steer`, `followUp`, `getSteeringMessages`, `getFollowUpMessages`, `clearQueue`, `queue_update` 이벤트 확인. **채택**: 기존 DOMINION의 바쁨 상태 메시지 전송을 별도 스케줄러로 대체하는 대신 native Pi에 위임.
+- 동작 차이: Steer는 현재 도구 호출 완료 후 다음 모델 호출에 먼저 삽입, FollowUp은 현재 실행이 완료된 후 후속 모델 턴으로 전달. Slash command는 공식 Pi가 큐에서 제한함. 경계 API는 실행 중에만 큐 투입 허용.
+- 모델 비용/실제 실행: Pi가 큐 지시를 처리하면 추가 모델 호출이 발생. UI는 대기 개수를 표시하고 삭제 시 Pi `clearQueue()`를 사용. 임의 메시지 재스케줄링/자체 작업 큐 구현은 **기각**.
