@@ -53,3 +53,10 @@
 - **공식 Pi 병렬/체인 협업**: `scripts/pi-subagent-e2e.mjs`에 기존 단일 실행을 넘어 2개 병렬 child CLI 및 2단계 `{previous}` 이어받는 순차 체인 테스트 추가. 최신 CI에서 결과 확인 후 판단.
 - **모바일 UX**: 메뉴가 열리고 닫히는 실제 좌표를 180ms CSS 전환 후 Chromium에서 검사하도록 추가. 초기 클릭 직후 좌표 검사 실패는 전환 완료 전 샘플링 문제로 수정.
 - 최신 검증 필요: 모델 API 키 연결 후 Chromium 통합, 모바일 drawer 좌표, 병렬·체인 E2E. 최근 성공 로그/실패 로그는 WORKLOG 참조.
+
+
+### 2026-12-02 19시 · 순정 Pi 진행 중 추가 지시
+- 공식 Pi `AgentSession.steer(text)`, `followUp(text)`, `getSteeringMessages()`, `getFollowUpMessages()`, `pendingMessageCount`, `clearQueue()`를 본체 그대로 활용. `src/engine.mjs`의 얇은 위임과 `GET/POST/DELETE /api/sessions/:id/queue` HTTP로 연결. 별도 작업 스케줄러나 사용자 정의 에이전트 큐가 아님.
+- React 대화 입력: 에이전트 작업 중에도 `방향 수정` 또는 `후속 작업` 선택 후 전송, Pi native `queue_update` SSE 표시, 예약 목록 확인·삭제. 작업이 실행 중이지 않다면 API가 HTTP409를 반환하여 잘못된 지시를 방지.
+- `scripts/pi-queue-e2e.mjs`: 실제 Pi 모델 호출 진행 중 HTTP queue POST→Pi 후속 LLM 턴에 전달→큐 비워짐을 검증하는 로컬 모델 E2E. CI의 마지막 실행까지 확인 후 통과/실패를 기록.
+- 모바일/태블릿에서 `InspectorPanel`이 숨겨져 있었음: 1070px 이하에서 닫힌 상태 기본, 상단 설정 버튼으로 독립 서랍 열기, Pi Resources/Files/설정 접근. 실제 Chromium 검사 [CI 46850389129](https://github.com/hushmind3/dominion/actions/runs/46850389129) 성공.
