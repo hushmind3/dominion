@@ -164,7 +164,7 @@ export function usePiWorkspace(){
     mobileSidebar,setMobileSidebar,right,setRight,tab,setTab,logs,label,bottom,entry,
     send,stop,newSession,chooseModel,applyModel,refreshResources,
     dialog,piStatuses,piWidgets,
-    answerDialog:async(requestId:string,answer:string|boolean)=>{
+    answerDialog:async(requestId:string,answer:string|boolean|null)=>{
       const target=id;
       await post("/api/sessions/"+encodeURIComponent(target)+"/ui-answer",{requestId,answer});
       if(current.current===target)setDialog(old=>old?.requestId===requestId?null:old);
