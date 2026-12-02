@@ -45,7 +45,7 @@ const provider=createServer(async(req,res)=>{
       transcript.includes("CITRUS-LOOP")?"MEMORY_ORIGINAL_FACT_SEEN":"MEMORY_FACT_ABSENT";
     sendStream(res,{role:"assistant",content:reply});
     sendStream(res,{},"stop");
-    res.write("data: [DONE]\\n\\n");res.end();
+    res.write("data: [DONE]\n\n");res.end();
     return;
   }
   if(!existingTool&&JSON.stringify(payload.messages??[]).includes("Make a plan for this task")){
