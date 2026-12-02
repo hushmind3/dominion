@@ -23,6 +23,8 @@ export function usePiWorkspace(){
   const [modelChoice,setModelChoice]=useState("");
   const [modelDialog,setModelDialog]=useState(false);
   const [prompt,setPrompt]=useState("");
+  const [verifyPath,setVerifyPath]=useState("");
+  const [verifyContains,setVerifyContains]=useState("");
   const [busy,setBusy]=useState(false);
   const [sendingId,setSendingId]=useState<string|null>(null);
   const [streaming,setStreaming]=useState("");
@@ -115,10 +117,15 @@ export function usePiWorkspace(){
     setMessages(old=>[...old,{id:Date.now(),role:"user",text}]);
     activity("info","Pi 작업 전송");
     try{
-      const reply=await post<{status:string}>("/api/sessions/"+encodeURIComponent(target)+"/messages",{text});
+      const checks=verifyPath.trim()?[verifyContains.trim()
+        ?{kind:"fileContains",path:verifyPath.trim(),contains:verifyContains}
+        :{kind:"fileExists",path:verifyPath.trim()}]:undefined;
+      const reply=await post<{status:string;verification?:{passed:boolean}}>("/api/sessions/"+encodeURIComponent(target)+"/messages",
+        checks?{text,checks}:{text});
       if(current.current===target){
         await load(target);await refreshSessions();
         activity("info",reply.status==="command_handled"?"Pi 확장 명령 처리됨":"Pi 실행 종료");
+        if(reply.verification?.passed)activity("info","실제 파일 결과 검증 통과");
       }
     }catch(e){
       if(current.current===target){
@@ -160,7 +167,8 @@ export function usePiWorkspace(){
   }
   return {id,setId,names,listFilter,setListFilter,visible,messages,stats,
     configuration,resources,models,modelChoice,setModelChoice,modelDialog,setModelDialog,
-    prompt,setPrompt,working,streaming,online,error,setError,sidebar,setSidebar,
+    prompt,setPrompt,verifyPath,setVerifyPath,verifyContains,setVerifyContains,
+    working,streaming,online,error,setError,sidebar,setSidebar,
     mobileSidebar,setMobileSidebar,right,setRight,tab,setTab,logs,label,bottom,entry,
     send,stop,newSession,chooseModel,applyModel,refreshResources,
     dialog,piStatuses,piWidgets,
