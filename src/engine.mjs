@@ -17,6 +17,7 @@ import { createApprovalGate } from "./approval.mjs";
 import { validateChecks, verifyChecks } from "./verification.mjs";
 import { makeSubagentExtension } from "./subagent.mjs";
 import { makeApprovalAudit } from "./audit.mjs";
+import { makeBudgetExtension } from "./budget.mjs";
 
 function textParts(message){
   const content=message?.content;
@@ -51,6 +52,7 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
     registry.install(createToolSearchExtension());
     registry.install(createCodemodeExtension({sandbox,models:false}));
     registry.install(makeSubagentExtension());
+    registry.install(makeBudgetExtension(config.maxConversationTokens));
     registry.install(defineExtension({name:"owner-tool-approval",hooks:[
       hook(ToolTask,{beforeTool:(call,api,context)=>approvalGate.request(call,api,context)})
     ]}));
@@ -74,7 +76,7 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
       const harness=await Harness.open(await openNodeSqliteStorage(file),{
         models,registry,
         env:({cwd})=>new NodeExecutionEnv({cwd:cwd??config.workspace}),
-        settings:{retry:{enabled:false,maxRetries:0}}
+        settings:{retry:{enabled:false,maxRetries:0},stream:{timeoutMs:120000,maxRetries:0}}
       },ctx);
       const root=await harness.root(ctx,{agent});
       const state={id,harness,root,approvalGate,inflight:new Map(),completed:new Map()};
