@@ -133,3 +133,26 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .pi-native .setting select{margin:7px 0;width:100%;border:1px solid #424b62;border-radius:7px;padding:9px;background:#111923;color:#e1e9fa;font-size:11px}
 .pi-native .setting button{display:flex;align-items:center;gap:7px;margin-top:11px;font-size:11px;color:#c8bdff;border:1px solid #45425e;padding:9px 10px;border-radius:8px;background:#292839;width:100%;justify-content:center}
 .pi-native .setting button:disabled{opacity:.4}
+
+/* Pi-native dialog transport and workspace artifact browser */
+.pi-dialog-backdrop{z-index:130}
+.pi-dialog .modal-head svg{color:#cfb6ff}
+.pi-dialog-options{display:grid;gap:8px;margin:18px 0;max-height:45vh;overflow:auto}
+.pi-dialog-options button{text-align:left;background:#222c39;border:1px solid #3d4657;border-radius:8px;padding:12px;color:#e1e8f5;font-size:12px}
+.pi-dialog-options button:hover{border-color:#b5a7fb;background:#302a43}
+.pi-dialog textarea{width:100%;min-height:90px;max-height:38vh;resize:vertical;background:#111923;border:1px solid #455064;border-radius:8px;padding:12px;color:#e4eafa;font-size:12px}
+.file-actions{display:flex;align-items:center;gap:8px;background:#1d2632;border:1px solid #333d4f;border-radius:8px;padding:7px;margin-bottom:10px}
+.file-actions button{border:0;background:transparent;color:#a3b5ce;padding:5px}
+.file-actions code{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px;color:#b9c4dc}
+.file-entries{max-height:42vh;overflow:auto}
+.file-entry{display:flex;align-items:center;width:100%;gap:9px;padding:9px;border:0;border-bottom:1px solid #293140;background:transparent;color:#d8dfed;font-size:11px;text-align:left}
+.file-entry:hover{background:#2a2c42}
+.file-entry svg{color:#b5a5fa;flex:none}
+.file-entry span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.file-entry small{color:#8092ab;font-size:9px}
+.file-error{color:#ffafb8;font-size:11px;line-height:1.5}
+.file-preview{border-top:1px solid #384354;margin-top:14px;padding-top:12px}
+.file-preview>div{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.file-preview strong{font-size:10px;word-break:break-word}
+.file-preview button{background:transparent;border:0;color:#bbaeff;font-size:10px}
+.file-preview pre{background:#111821;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:7px;padding:10px;color:#c2cbe0;font-size:10px;max-height:38vh;overflow:auto}
