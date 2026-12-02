@@ -26,9 +26,16 @@
     "prompt": "Create evaluation-config.json containing an object with the field \"runtime\":\"pi-durable\" and a numeric \"version\":1. The output must be valid JSON.",
     "checks": [
       {
-        "kind": "fileContains",
+        "kind": "jsonFieldEquals",
         "path": "evaluation-config.json",
-        "contains": "\"pi-durable\""
+        "field": "runtime",
+        "equals": "pi-durable"
+      },
+      {
+        "kind": "jsonFieldEquals",
+        "path": "evaluation-config.json",
+        "field": "version",
+        "equals": 1
       }
     ]
   }
