@@ -15,7 +15,7 @@ function contained(root,target){
   const rel=relative(root,target);
   return rel===""||(!rel.startsWith(".."+sep)&&rel!==".."&&!isAbsolute(rel));
 }
-async function resolveSafe(workspace,input){
+export async function resolveSafe(workspace,input){
   const root=await realpath(workspace);
   const userPath=cleanRelative(input);
   const target=resolve(root,userPath);
