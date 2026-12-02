@@ -16,15 +16,20 @@ export function createSessionStore(config,{factory=openStockPiSession,models}){
     if(opening.has(id))return opening.get(id);
     const pending=(async()=>{
       await mkdir(config.sessionDir,{recursive:true});
-      const {session,resourceLoader}=await factory(config,id,await models());
+      const {session,resourceLoader,uiBridge}=await factory(config,id,await models());
       const listeners=new Set();
+      const uiUnsubscribe=uiBridge?.subscribe(event=>{
+        for(const listener of listeners){
+          try{listener({...event,session:id});}catch(error){console.error("Pi UI listener error",error);}
+        }
+      });
       const unsubscribe=session.subscribe(event=>{
         const payload=piEvent(event,id);
         for(const listener of listeners){
           try{listener(payload);}catch(error){console.error("Pi UI listener error",error);}
         }
       });
-      const state={id,session,resourceLoader,listeners,unsubscribe,working:false};
+      const state={id,session,resourceLoader,uiBridge,listeners,unsubscribe,uiUnsubscribe,working:false};
       openSessions.set(id,state);
       return state;
     })();
@@ -46,7 +51,7 @@ export function createSessionStore(config,{factory=openStockPiSession,models}){
     await Promise.allSettled([...opening.values()]);
     await Promise.allSettled([...openSessions.values()].map(async state=>{
       try{await state.session.abort();}
-      finally{state.unsubscribe();state.listeners.clear();state.session.dispose();}
+      finally{state.unsubscribe();state.uiUnsubscribe?.();state.uiBridge?.close();state.listeners.clear();state.session.dispose();}
     }));
     openSessions.clear();
   }
