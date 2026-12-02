@@ -6,7 +6,10 @@ import {PiNativeControls} from "./PiNativeControls";
 
 export function InspectorPanel({vm}:{vm:WorkspaceView}){
   if(!vm.right)return null;
-  return <aside className="inspector">
+  return <>
+    <button className="inspector-scrim" aria-label="상태 패널 닫기"
+      onClick={()=>vm.setRight(false)}/>
+    <aside className="inspector">
     <div className="inspector-header"><span>SESSION DETAILS</span>
       <button className="small-icon" aria-label="정보 패널 닫기" onClick={()=>vm.setRight(false)}><X size={17}/></button>
     </div>
@@ -100,5 +103,6 @@ export function InspectorPanel({vm}:{vm:WorkspaceView}){
       </>}
     </div>}
     <div className="inspector-footer"><ShieldCheck size={16}/>OFFICIAL PI RUNTIME</div>
-  </aside>;
+    </aside>
+  </>;
 }
