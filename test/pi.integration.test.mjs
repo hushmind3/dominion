@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -30,9 +30,18 @@ test("Official Pi Durable 1.7.0 executes and reopens a real SQLite transcript",
   let pi;
   try{
     pi=createPiEngine(config);
-    const first=await pi.send("general","Return exactly PI_DURABLE_OK","turn_one");
-    assert.equal(first.status,"completed",JSON.stringify(first));
+    const first=await pi.send("general","Return exactly PI_DURABLE_OK","turn_one",[
+      {kind:"fileExists",path:"report.txt"}
+    ]);
+    assert.equal(first.status,"verification_failed",JSON.stringify(first));
+    assert.equal(first.verified,false,"Model text alone cannot prove file creation");
     assert.match(first.answer,/PI_DURABLE_OK/);
+    await writeFile(join(config.workspace,"report.txt"),"ACTUAL_ARTIFACT_PRESENT");
+    const second=await pi.send("general","Return exactly PI_DURABLE_OK","turn_two",[
+      {kind:"fileContains",path:"report.txt",contains:"ACTUAL_ARTIFACT_PRESENT"}
+    ]);
+    assert.equal(second.status,"completed",JSON.stringify(second));
+    assert.equal(second.verified,true,"Existing correct file is independent completion evidence");
     const history=await pi.transcript("general");
     assert.ok(history.items.length>=2,JSON.stringify(history));
     await pi.close();pi=null;
