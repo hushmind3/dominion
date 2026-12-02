@@ -52,11 +52,12 @@ export function makeHttpServer(pi){
         return send(res,200,{sessions:await pi.list()});
       if(req.method==="GET"&&url.pathname==="/api/models")
         return send(res,200,{models:await pi.availableModels()});
-      const match=/^\/api\/sessions\/([a-zA-Z0-9_-]{1,64})(?:\/(messages|events|abort|model))?$/.exec(url.pathname);
+      const match=/^\/api\/sessions\/([a-zA-Z0-9_-]{1,64})(?:\/(messages|events|abort|model|resources))?$/.exec(url.pathname);
       if(match){
         const id=sessionName(match[1]),action=match[2];
         if(req.method==="GET"&&action==="messages")return send(res,200,await pi.transcript(id));
         if(req.method==="GET"&&action==="model")return send(res,200,await pi.currentModel(id));
+        if(req.method==="GET"&&action==="resources")return send(res,200,await pi.resources(id));
         if(req.method==="POST"&&action==="messages"){
           const input=await readJson(req);
           return send(res,200,await pi.send(id,requestText(input?.text)));
