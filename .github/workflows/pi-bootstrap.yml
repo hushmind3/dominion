@@ -23,3 +23,5 @@ jobs:
         run: node scripts/pi-smoke.mjs
       - name: Boot stock Pi Subagent and Plan Mode extensions
         run: node scripts/pi-smoke.mjs --actions
+      - name: Run deterministic real Pi model and write-tool end-to-end
+        run: node scripts/pi-e2e.mjs
