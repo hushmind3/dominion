@@ -109,3 +109,14 @@ Pi 코딩 에이전트 순정 SDK를 최우선 활용한다. Subagent/Plan Mode�
 - `src/pi/cli-invocation.mjs` 도입: 공식 npm 설치 패키지의 `dist/bundle/cli.js` 존재 확인 후 쓰기 허용 SDK에서 업스트림 확장이 읽는 프로세스 전역 entrypoint 교체. Pi 원본 확장 미수정. 여러 세션이 동시에 사용하는 프로세스인 관계로 비동기 스코프마다 argv를 변경하지 않고 1회 고정. 전역 설정에 영향이 있으므로 아키텍처 고지.
 - `test/pi.cli-invocation.test.mjs`, `scripts/pi-subagent-e2e.mjs`, `.github/workflows/pi-bootstrap.yml`, `package.json` 추가/수정. 자식은 별도 Pi CLI를 실제 구동하며 동일한 로컬 모델 fixture의 응답을 받아 부모에게 결과를 반환.
 - **실증:** [GitHub Actions `46847505565`](https://github.com/hushmind3/dominion/actions/runs/46847505565), Node 24, 단위 17/17, 공식 Pi Child CLI의 실제 모델 요청 1개, 부모 도구 결과/후속 모델 턴 성공. 아직 실제 외부 LLM과 병렬·체인 검증은 하지 않음.
+
+
+## 2026-12-02 18:15 이후 · 공식 MCP/Chromium 실동작과 실제 제품 UI
+
+- Official Pi MCP 문서/원본: https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/docs/mcp.md , https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/extensions/mcp/index.ts . 사용자 수준 `mcp.json`에서 stdio server를 직접 연결, `exposure:"direct"`로 실제 Pi tool registry에 노출. `scripts/pi-mcp-e2e.mjs`에서 실제 JSON-RPC initialize/tools/list/tools/call 도구 호출, 부모 모델 후속 응답 **CI 46848625738 통과**. Pi MCP 패키지 별도 구현 없음. 로컬 fixture 서버는 CI 외부 인증없이 프로토콜/호출 검증용.
+- MCP 초기 실패: `resources.extensions` 파일 경로 목록의 문자열에 'mcp'가 들어간다고 잘못 가정. 공식 Pi는 `<inline:3>`으로 확장 팩토리를 등록. 실제 `mcp__fixture__echo` tool registration을 검사하도록 교정. 테스트 stdio 프로세스 orphan 가능성은 PID 저장 및 종료 처리 수정.
+- `playwright-core` 설치/실제 GitHub Runner Chrome에서 Pi+React UI를 조작. **CI 46848625738에서 채팅·파일 탐색·Plan Mode 확인창 동작과 데스크톱/모바일 screenshot Artifact 생성 성공**. 이미지 분석에서 모바일 메뉴 transition 중 위치가 어색하게 캡처됨; 확인 및 메뉴 개폐좌표·가로 overflow를 검증하는 Chromium 회귀 추가.
+- Pi Runtime key 연결: 공식 `ModelRuntime.setRuntimeApiKey/removeRuntimeApiKey` 호출하는 백엔드와 웹 입력폼. 개인정보인 키를 응답/로컬스토리지에 남기지 않음. 브라우저 E2E에서 런타임 키 등록·모델 선택·Pi 모델 호출 성공 확인 CI 46849571761 로그. 플래키 locator 수정: 모델 변경 버튼의 표시 라벨은 '모델 선택' 고정이 아니라 상태에 따라 바뀌므로 `.model-button` 지정. '적용' 정규식은 'Pi 런타임에 키 적용'까지 2개 선택해서 정확한 이름으로 수정.
+- Chromium E2E CI 46849571761에서 **기능 흐름과 Plan Mode까지 성공했으나** 모바일 메뉴 좌표를 애니메이션 완료 전 측정해 assertion 실패. `await page.waitForTimeout(300)`을 class 변화 뒤 넣음. 새 CI 재검증.
+- InspectorPanel에서 실제 Pi `setStatus`, `setWidget` 수신 데이터 표시, Pi SSE `agent_end` 처리/연결 복구.
+- 현재 Pi 원본 Subagent 병렬·체인: `scripts/pi-subagent-e2e.mjs`에 2개 병렬 자식과 `{previous}` 순차 전달 테스트 추가. 이 테스트는 새로 구현한 병렬/체인이 아니라 업스트림 Pi 예제 원본 실행 검증. **실제 CI 결과 전에는 통과로 기재하지 않음**.
