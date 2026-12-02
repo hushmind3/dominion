@@ -3,10 +3,11 @@ import {isAbsolute,join,relative,resolve,sep} from "node:path";
 
 const HIDDEN=new Set([".git","node_modules",".data",".env",".env.local","auth.json","credentials.json"]);
 const MAX_ENTRIES=400,MAX_PREVIEW=196608;
+const hidden=name=>HIDDEN.has(name)||/^\.env(?:\.|$)/.test(name);
 function cleanRelative(input="."){
   if(typeof input!=="string"||input.length>1024||input.includes("\0"))
     throw Object.assign(new Error("Invalid workspace path"),{status:400});
-  if(isAbsolute(input)||input.split(/[\\/]/).some(part=>part===".."||HIDDEN.has(part)))
+  if(isAbsolute(input)||input.split(/[\\/]/).some(part=>part===".."||hidden(part)))
     throw Object.assign(new Error("Forbidden workspace path"),{status:403});
   return input;
 }
@@ -32,7 +33,7 @@ export async function listFiles(workspace,input="."){
   const dirents=await readdir(canonical,{withFileTypes:true});
   const entries=[];
   for(const ent of dirents){
-    if(HIDDEN.has(ent.name))continue;
+    if(hidden(ent.name))continue;
     const path=join(canonical,ent.name);
     let st;
     try{
