@@ -1,6 +1,7 @@
 import {Activity,ArrowRight,Bot,Check,Clock3,Settings2,ShieldCheck,Terminal,Wrench,X,Zap} from "lucide-react";
 import {compact} from "../api";
 import type {WorkspaceView} from "../hooks/usePiWorkspace";
+import {PiNativeControls} from "./PiNativeControls";
 
 export function InspectorPanel({vm}:{vm:WorkspaceView}){
   if(!vm.right)return null;
@@ -51,6 +52,7 @@ export function InspectorPanel({vm}:{vm:WorkspaceView}){
           <span key={tool}><Wrench size={12}/>{tool}</span>)}</div>
       </div>
       <div className="setting"><small>SESSION STORAGE</small><strong>Pi JSONL</strong></div>
+      <PiNativeControls vm={vm}/>
     </div>:<div className="inspector-content">
       <h3>Pi 공식 ResourceLoader</h3>
       {!vm.resources?<p className="resource-note">Pi의 실제 도구 및 Skills 정보를 조회 중입니다.</p>:<>
