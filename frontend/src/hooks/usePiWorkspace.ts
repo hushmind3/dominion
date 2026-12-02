@@ -41,7 +41,7 @@ export function usePiWorkspace(){
     breakpoint.addEventListener("change",onResize);
     return ()=>breakpoint.removeEventListener("change",onResize);
   },[]);
-  const [tab,setTab]=useState<"activity"|"config"|"resources"|"files">("activity");
+  const [tab,setTab]=useState<"activity"|"config"|"resources"|"files"|"memory">("activity");
   const [logs,setLogs]=useState<ActivityLog[]>([]);
   const current=useRef(id);
   const bottom=useRef<HTMLDivElement>(null);
