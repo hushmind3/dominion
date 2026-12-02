@@ -1,57 +1,63 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
-
-const BASE=process.env.DOMINION_URL??"http://127.0.0.1:4322";
-const explicit=process.argv.includes("--allow-effects");
-if(!explicit){
-  console.error("Pi evaluation writes actual workspace files and may bill the configured provider.");
-  console.error("Re-run with --allow-effects after starting the local Pi server and reviewing its tool permissions.");
+import { readFile,writeFile,stat,realpath } from "node:fs/promises";
+import { createHash,randomUUID } from "node:crypto";
+import { resolve,relative,isAbsolute } from "node:path";
+const base=process.env.DOMINION_URL??"http://127.0.0.1:4322";
+const workspace=await realpath(resolve(process.env.DOMINION_WORKSPACE??"."));
+if(!process.argv.includes("--allow-effects")){
+  console.error("Evaluation runs real Pi tools and may incur model charges. Use --allow-effects deliberately.");
   process.exitCode=2;
 }else{
   const cases=JSON.parse(await readFile(new URL("../evaluation/cases.json",import.meta.url),"utf8"));
-  const runId=randomUUID().slice(0,8);
-  const results=[];
-  let beforeTokens=0;
-  let afterTokens=0;
-  function tokens(value){
-    return Object.values(value?.models??{}).reduce((sum,model)=>sum+(model?.totalTokens??0),0);
+  const runId=randomUUID().slice(0,8),results=[];
+  async function request(path,options){
+    const r=await fetch(base+path,options);
+    const data=await r.json();
+    if(!r.ok)throw Error(data.error??"HTTP "+r.status);
+    return data;
   }
-  async function get(path,options){
-    const r=await fetch(BASE+path,options);
-    const value=await r.json();
-    return {status:r.status,value};
-  }
-  console.log("Pi native acceptance evaluation:",runId);
-  for(const test of cases){
-    const session="eval_"+runId+"_"+test.id;
-    const started=performance.now();
-    let result;
-    let usage;
+  async function verify(check){
+    const target=resolve(workspace,check.path),part=relative(workspace,target);
+    if(part===".."||part.startsWith("../")||isAbsolute(part))return {ok:false,error:"path outside workspace"};
     try{
-      const initial=await get("/api/sessions/"+session+"/usage");
-      beforeTokens+=tokens(initial.value);
-      result=await get("/api/sessions/"+session+"/messages",{
-        method:"POST",headers:{"content-type":"application/json"},
-        body:JSON.stringify({text:test.prompt,requestId:"eval_"+runId,checks:test.checks})
-      });
-      usage=await get("/api/sessions/"+session+"/usage");
-      afterTokens+=tokens(usage.value);
+      const canonical=await realpath(target);
+      const rel=relative(workspace,canonical);
+      if(rel===".."||rel.startsWith("../")||isAbsolute(rel))return {ok:false,error:"symlink outside workspace"};
+      const info=await stat(canonical);
+      if(check.kind==="fileAbsent")return {ok:false,error:"still exists"};
+      if(!info.isFile()||info.size>16777216)return {ok:false,error:"not a file or too large"};
+      if(check.kind==="fileExists")return {ok:true};
+      const bytes=await readFile(canonical);
+      if(check.kind==="fileContains")return {ok:bytes.toString("utf8").includes(check.contains)};
+      if(check.kind==="fileSha256")return {ok:createHash("sha256").update(bytes).digest("hex")===check.contains};
+      if(check.kind==="jsonFieldEquals"){
+        const data=JSON.parse(bytes.toString("utf8"));
+        return {ok:Object.hasOwn(data,check.field)&&Object.is(data[check.field],check.equals)};
+      }
+      return {ok:false,error:"unsupported check"};
     }catch(error){
-      result={status:0,value:{status:"transport_failed",reason:String(error)}};
+      if(error?.code==="ENOENT")return {ok:check.kind==="fileAbsent"};
+      return {ok:false,error:String(error?.message??error)};
     }
-    const tookMs=Math.round(performance.now()-started);
-    const passed=result.value?.verified===true&&result.value?.status==="completed";
-    results.push({id:test.id,passed,status:result.value?.status??"transport_failed",
-      httpStatus:result.status,tookMs,checks:result.value?.checkResults??[],
-      reason:result.value?.reason??null});
-    console.log(JSON.stringify(results.at(-1)));
   }
-  const summary={runId,provider:(await get("/api/health")).value.model,
-    successful:results.filter(r=>r.passed).length,total:results.length,
-    elapsedMs:results.reduce((n,r)=>n+r.tookMs,0),
-    estimatedTokens:afterTokens-beforeTokens,results};
+  for(const scenario of cases){
+    const id="eval_"+runId+"_"+scenario.id;
+    const started=Date.now();let answer="",checks=[],tokens=0,error=null;
+    try{
+      const sent=await request("/api/sessions/"+id+"/messages",{
+        method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:scenario.prompt})
+      });
+      answer=sent.answer??"";
+      checks=await Promise.all(scenario.checks.map(verify));
+      const transcript=await request("/api/sessions/"+id+"/messages");
+      tokens=(transcript.stats?.tokens?.input??0)+(transcript.stats?.tokens?.output??0);
+    }catch(e){error=String(e.message??e);}
+    const passed=!!checks.length&&checks.every(c=>c.ok)&&!error;
+    const result={id:scenario.id,passed,elapsedMs:Date.now()-started,tokens,checks,error,answer:answer.slice(0,1000)};
+    results.push(result);console.log(JSON.stringify(result));
+  }
+  const summary={runId,success:results.filter(r=>r.passed).length,total:results.length,results};
   const file="evaluation-results-"+runId+".json";
   await writeFile(file,JSON.stringify(summary,null,2)+"\n");
-  console.log("Saved",file);
-  process.exitCode=summary.successful===summary.total?0:1;
+  console.log("Saved:",file);
+  process.exitCode=summary.success===summary.total?0:1;
 }
