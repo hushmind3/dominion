@@ -8,7 +8,7 @@ export function PiExtensionDialog({vm}:{vm:WorkspaceView}){
   const [pending,setPending]=useState(false);
   useEffect(()=>{setAnswer(request?.prefill??"");setPending(false)},[request?.requestId]);
   if(!request)return null;
-  async function submit(choice:string|boolean){
+  async function submit(choice:string|boolean|null){
     if(!request||pending)return;
     setPending(true);
     try{await vm.answerDialog(request.requestId,choice);}
@@ -21,7 +21,7 @@ export function PiExtensionDialog({vm}:{vm:WorkspaceView}){
         <ShieldAlert size={21}/>
         <strong id="pi-dialog-title">{request.title}</strong>
         <button className="small-icon" title="닫기" aria-label="요청 거절" disabled={pending}
-          onClick={()=>void submit(request.kind==="confirm"?false:"")}><X size={19}/></button>
+          onClick={()=>void submit(request.kind==="confirm"?false:null)}><X size={19}/></button>
       </div>
       <p id="pi-dialog-message">{request.message??"Pi 확장이 사용자 입력을 요청했습니다."}</p>
       {request.kind==="select"?
@@ -33,7 +33,7 @@ export function PiExtensionDialog({vm}:{vm:WorkspaceView}){
           onChange={e=>setAnswer(e.target.value)}/>:
       <p className="resource-note">이 선택은 실행 중인 공식 Pi 확장에 전달됩니다.</p>}
       <footer>
-        <button disabled={pending} onClick={()=>void submit(request.kind==="confirm"?false:"")}>취소{request.kind==="confirm"?" · 거절":""}</button>
+        <button disabled={pending} onClick={()=>void submit(request.kind==="confirm"?false:null)}>취소{request.kind==="confirm"?" · 거절":""}</button>
         {request.kind==="confirm"?
           <button disabled={pending} onClick={()=>void submit(true)}>허용</button>:
           request.kind==="select"?null:
