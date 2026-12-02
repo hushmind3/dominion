@@ -63,7 +63,10 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
   const agent={model:{provider:config.provider,modelId:config.model},
     cwd:config.workspace,thinkingLevel:"off",maxTurns:24,
     instructions:"You are DOMINION, a Pi-native agent. Use only actual tool observations. Never claim that an unexecuted action succeeded. Follow the owner's latest message.",
-    compaction:{enabled:true}};
+    // Default Pi reserve/retention is tuned for larger context windows. Our
+    // default local Ollama model advertises 32K context; keep the recent span
+    // smaller than the trigger threshold to avoid ineffective compactions.
+    compaction:{enabled:true,reserveTokens:4096,keepRecentTokens:8192,backgroundTokens:2048}};
 
   async function session(id){
     id=sessionName(id);
