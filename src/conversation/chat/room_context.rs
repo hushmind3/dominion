@@ -792,6 +792,20 @@ pub(super) fn evidence_frames(records: &[Value]) -> Vec<Value> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn pi_room_system_preserves_identity_without_legacy_selection(){
+        let state=state();
+        state.store.put("agent",&json!({"id":"pi-a","name":"Pi Native",
+            "systemPrompt":"Owner-approved Pi identity"}));
+        let request=TurnRequest::from_value(&json!({"input":"질문",
+            "agentId":"pi-a","toolsEnabled":true,"toolsExecutionEnabled":true})).unwrap();
+        let (prompt,persona_tokens,_)=pi_system_prompt(&state,&request,"r").unwrap();
+        assert!(prompt.contains("Owner-approved Pi identity"));
+        assert!(prompt.contains("방 참가자"));
+        assert!(persona_tokens>0);
+        crate::test_support::cleanup_dir(&state.config.data_dir);
+    }
+
     fn state() -> AppState {
         let dir =
             std::env::temp_dir().join(format!("dominion-room-context-{}", uuid::Uuid::new_v4()));
