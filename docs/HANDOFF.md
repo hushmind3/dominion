@@ -26,7 +26,8 @@
 - 공식 Pi `getAllTools()`, `DefaultResourceLoader.getSkills()/getPrompts()/getExtensions()/getAgentsFiles()`를 `GET /api/sessions/:id/resources`로 연결. UI에 실제 발견한 리소스를 표시한다. 단순한 '지원 예정' 더미 목록이 아니다.
 - `test/pi.presentation.test.mjs`, `test/pi.session-store.test.mjs` 및 HTTP API 회귀 테스트 추가. `npm run check`에 새 백엔드 파일 전체 포함.
 - 개발 기술·모듈 의존과 SDK 재사용 기준은 [ARCHITECTURE.md](ARCHITECTURE.md)에 구분. 순정 Pi의 **내장 기능**과 예제로만 제공하는 Subagent/Plan mode를 구별한다.
-- **실행 상태:** 위 코드는 GitHub 반영 및 JS V8 구문 확인 단계. 프론트 TSX 전체 컴파일·Pi 실모델·MCP 연결 실동작을 통과했다고 기록하지 않는다. 설치 환경 제약은 이전 섹션과 동일하다.
+- **추가 직접 검사:** 최신 GitHub 소스를 V8에 로드하고 Pi를 모의한 단위 검사를 실행했다. 순수 메시지/이벤트 투영 4개, 세션 동시 열기·이벤트·정리·종료 4개, 얇은 SDK 전송·Skills·Extensions·Context·모델 변경 6개 — 총 **14/14 통과**. 실제 Pi 1.7.0 패키지나 모델을 실행한 검사는 아니다.
+- **실행 상태:** 모듈별 소스 반영, 백엔드 V8 구문 확인, 위 14개 단위 검증까지 완료. 프론트 TSX 전체 컴파일·Pi 실모델·MCP 연결 실동작을 통과했다고 기록하지 않는다. 설치 환경 제약은 이전 섹션과 동일하다.
 
 ## 다음 작업(우선)
 1. **실제 빌드**: Node 24에서 `npm install`, `npm run check`, `npm test`, `npm run build` 실행, 실패 수정.
