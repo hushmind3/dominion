@@ -126,6 +126,11 @@ try{
   assert.ok(history.messages.some(item=>item.role==="tool"&&item.tool==="write"));
   assert.ok(history.messages.some(item=>item.role==="assistant"&&item.text.includes("DONE")));
   console.log("PASS official Pi JSONL session reopen with persisted tool receipts");
+  const exported=await resumed.exportHtml("e2e");
+  assert.equal(exported.name,"dominion-e2e.html");
+  assert.ok(exported.content.length>1000);
+  assert.match(exported.content.toString("utf8"),/DONE: artifact persisted/);
+  console.log("PASS official Pi AgentSession.exportToHtml with real persisted session evidence");
   console.log("REAL_PI_E2E_SUCCESS requests="+requests+" toolReplies="+toolResponses);
 }finally{
   if(uiServer){uiServer.close();await once(uiServer,"close").catch(()=>{});}
