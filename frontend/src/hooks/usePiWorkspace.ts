@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {api,post,events} from "../api";
-import type {PiMessage,Transcript,AgentConfig,Model,PiEvent,Stats,PiResources,PiDialog,PiUiState} from "../api";
+import type {PiMessage,Transcript,AgentConfig,Model,PiEvent,Stats,PiResources,PiDialog,PiUiState,PiQueue} from "../api";
 
 export type ActivityLog={id:number;kind:"tool"|"info"|"error";text:string;at:string};
 const initialSession=()=>{
@@ -25,6 +25,8 @@ export function usePiWorkspace(){
   const [prompt,setPrompt]=useState("");
   const [verifyPath,setVerifyPath]=useState("");
   const [verifyContains,setVerifyContains]=useState("");
+  const [queueMode,setQueueMode]=useState<"steer"|"followUp">("steer");
+  const [piQueue,setPiQueue]=useState<PiQueue>({steering:[],followUp:[],count:0});
   const [busy,setBusy]=useState(false);
   const [sendingId,setSendingId]=useState<string|null>(null);
   const [streaming,setStreaming]=useState("");
@@ -79,9 +81,13 @@ export function usePiWorkspace(){
     try{localStorage.setItem("dominion.pi.session",target);}catch{/* storage disabled */}
     setMessages([]);setStreaming("");setBusy(false);setResources(null);
     setDialog(null);setPiStatuses({});setPiWidgets({});
+    setPiQueue({steering:[],followUp:[],count:0});
     setLogs([]);setError("");setOnline("loading");setConfiguration(null);
     void load(target);void refreshSessions().catch(()=>{});
     void refreshResources(target);
+    void api<PiQueue>("/api/sessions/"+encodeURIComponent(target)+"/queue").then(value=>{
+      if(current.current===target)setPiQueue(value);
+    }).catch(()=>{});
     void api<PiUiState>("/api/sessions/"+encodeURIComponent(target)+"/ui").then(state=>{
       if(current.current!==target)return;
       setDialog(state.requests[0]??null);setPiStatuses(state.statuses);setPiWidgets(state.widgets);
@@ -89,6 +95,10 @@ export function usePiWorkspace(){
     const disconnect=events(target,(event:PiEvent)=>{
       if(current.current!==target)return;
       if(event.type==="message_update"&&event.delta)setStreaming(text=>text+event.delta);
+      if(event.type==="queue_update"){
+        const steering=event.steering??[],followUp=event.followUp??[];
+        setPiQueue({steering,followUp,count:steering.length+followUp.length});
+      }
       if(event.type==="ui_request"&&event.requestId&&event.kind&&event.title){
         setDialog({requestId:event.requestId,kind:event.kind as PiDialog["kind"],
           title:event.title,message:event.message,options:event.options,
@@ -142,6 +152,25 @@ export function usePiWorkspace(){
       if(current.current===target)setBusy(false);
     }
   }
+  async function queueInstruction(value=prompt){
+    const text=value.trim();if(!text||!working)return;
+    const target=id;
+    try{
+      const reply=await post<PiQueue>("/api/sessions/"+encodeURIComponent(target)+"/queue",
+        {text,mode:queueMode});
+      if(current.current===target){
+        setPiQueue(reply);setPrompt("");
+        activity("info",queueMode==="steer"?"Pi 방향 수정 지시 전달":"Pi 후속 작업 예약");
+      }
+    }catch(error){if(current.current===target)setError((error as Error).message);}
+  }
+  async function clearQueuedInstructions(){
+    const target=id;
+    try{
+      const cleared=await api<PiQueue>("/api/sessions/"+encodeURIComponent(target)+"/queue",{method:"DELETE"});
+      if(current.current===target){setPiQueue(cleared);activity("info","Pi 대기 지시 비움");}
+    }catch(error){if(current.current===target)setError((error as Error).message);}
+  }
   async function stop(){
     const target=id;
     try{
@@ -174,6 +203,7 @@ export function usePiWorkspace(){
   return {id,setId,names,listFilter,setListFilter,visible,messages,stats,
     configuration,resources,models,modelChoice,setModelChoice,modelDialog,setModelDialog,
     prompt,setPrompt,verifyPath,setVerifyPath,verifyContains,setVerifyContains,
+    queueMode,setQueueMode,piQueue,queueInstruction,clearQueuedInstructions,
     working,streaming,online,error,setError,sidebar,setSidebar,
     mobileSidebar,setMobileSidebar,right,setRight,tab,setTab,logs,label,bottom,entry,
     send,stop,newSession,chooseModel,applyModel,refreshResources,
