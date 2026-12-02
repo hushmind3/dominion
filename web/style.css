@@ -79,4 +79,15 @@ textarea::placeholder{color:#7c8394}
 #abort{font-size:12px;padding:10px 12px;border:1px solid #a66d73;border-radius:10px;background:#443038;color:#ffced1}
 #abort[hidden]{display:none}
 #abort:disabled{opacity:.5;cursor:wait}
+.header-right{display:flex;align-items:center;gap:10px}
+.header-button{border:1px solid #3d4053;border-radius:999px;background:#232432;color:#d0c8ff;padding:9px 13px;font-size:11px}
+.memory-panel{margin:12px clamp(24px,5vw,72px) 0;background:#1e232d;border:1px solid #42495b;border-radius:13px;max-height:250px;overflow:auto;padding:16px 20px}
+.memory-panel[hidden]{display:none}
+.memory-title{display:flex;justify-content:space-between;align-items:center}
+.memory-title strong{font-size:13px;color:#e3ddff}
+.memory-title button{border:0;background:transparent;color:#aaa5cf;cursor:pointer}
+.memory-panel p{font-size:11px;color:#929aac}
+.memory-item{font-size:12px;color:#c8d0da;border-top:1px solid #343b49;padding:9px 0;line-height:1.5}
+.memory-item small{display:block;font-size:9px;color:#747e8d;margin-top:4px}
+@media(max-width:760px){.header-button{padding:7px;font-size:10px}.memory-panel{margin:10px 15px}}
 
