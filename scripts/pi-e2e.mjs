@@ -37,7 +37,10 @@ const provider=createServer(async(req,res)=>{
   requests++;
   res.writeHead(200,{"content-type":"text/event-stream; charset=utf-8","cache-control":"no-cache","connection":"close"});
   const existingTool=payload.messages?.some(message=>message.role==="tool");
-  if(existingTool){
+  if(!existingTool&&JSON.stringify(payload.messages??[]).includes("Make a plan for this task")){
+    sendStream(res,{role:"assistant",content:"Plan:\\n1. Read source\\n2. Summarize findings"});
+    sendStream(res,{},"stop");
+  }else if(existingTool){
     toolResponses++;
     sendStream(res,{role:"assistant",content:"DONE: artifact persisted"});sendStream(res,{},"stop");
   }else if(JSON.stringify(payload.messages??[]).includes("Create the fixture")){
@@ -76,6 +79,24 @@ try{
   assert.equal(await readFile(join(workspace,"artifact.txt"),"utf8"),expected);
   assert.ok(toolResponses>0,"the Pi tool call produced a second model turn");
   console.log("PASS real Pi tool execution, verified persisted file, second model turn");
+  // Exercise Plan Mode's real ctx.ui.select() using the browser transport.
+  await bridge.selectModel("planning","fixture","fixture");
+  const planMode=await bridge.send("planning","/plan");
+  assert.equal(planMode.status,"command_handled");
+  const waiting=bridge.send("planning","Make a plan for this task");
+  let request;
+  for(let i=0;i<120;i++){
+    const state=await bridge.pendingUi("planning");
+    request=state.requests.find(entry=>entry.kind==="select"&&entry.title.includes("Plan"));
+    if(request)break;
+    await new Promise(resolve=>setTimeout(resolve,25));
+  }
+  assert.ok(request,"Stock Pi Plan Mode requested a real browser selection");
+  assert.ok(request.options.includes("Stay in plan mode"));
+  await bridge.answerUi("planning",request.requestId,"Stay in plan mode");
+  const planned=await waiting;
+  assert.equal(planned.status,"completed");
+  console.log("PASS real Pi Plan Mode selection through browser UI request/answer transport");
   await bridge.close();bridge=null;
   const resumed=createPiBridge(cfg,options);bridge=resumed;
   const history=await resumed.transcript("e2e");
