@@ -43,3 +43,9 @@ The SDK now uses upstream DefaultResourceLoader, tool_search and codemode for br
 - 도구 카탈로그는 이름 순으로 결정적으로 정렬하며, 큰 명시적 allowlist에도 Pi의 upstream `tool_search`를 사용한다. 스키마·승인·실행 영수증은 Rust의 소유권 경계다.
 - 교체가 끝나지 않은 부분: Rust의 기존 Chat/Room 컨텍스트 구성, UI/실행 기록 projection, 1회 요청마다 Node/Pi 브리지 실행, Codex CLI 공급자 연동, 플랫폼 설치 패키지와 실모델 성능 검증. 이들은 Pi Durable의 대체 실행 루프가 아니라 호스트 통합·제품 경계이며 단계적으로 축소해야 한다.
 - 2026-12-02 변경 `87eacaef`, `e5cd1306`, `18bf86cc`. 새 변경의 E2E 결과 미확정.
+
+## Pi-native Room 입출력 교체 (2026-12-02)
+- 실제 Pi chat/Room 경로가 `room_context::compile`(Rust 과거 이력 랭킹·토큰 선택)을 더 이상 호출하지 않는다. Room static identity만 `pi_system_prompt`에서 호스트 데이터로 작성하고 Pi Durable 자체 transcript를 재사용한다. 빈 Pi 세션일 때에는 기존 owner/actor 대화를 1회 이관한다.
+- Rust는 현재 요청 기준 동료 발언, 외부 참가자 발언, 공유 상태, 확정 주인 상태, 승인된 기억과 workboard만 **참고 데이터**로 준다. 신규 사용자 발화는 Pi root.submit로 1회 전달된다. 과거 데이터·영수증·권한은 삭제하지 않았다.
+- Pi가 해야 할 대화 압축 및 이력 선택을 Rust가 다시 결정하지 않으며, 호스트가 해야 하는 참여자별 데이터 권한·근거 출처만 별도 관리한다.
+- 미완료: 전체 제품 통합/실모델 E2E, 런타임 상주형 Pi Sidecar, 중복 Rust projection 제거, Codex CLI 연결. 이 변경의 성능 개선은 미측정.
