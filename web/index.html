@@ -39,6 +39,10 @@
         <div id="messages" class="messages"></div>
       </div>
       <div class="composer-wrap">
+        <section id="approvals" class="approval-panel" hidden aria-live="polite">
+          <div class="approval-heading"><span>⚠ 실행 승인 대기</span><small>확인 전에는 도구를 실행하지 않습니다</small></div>
+          <div id="approval-items"></div>
+        </section>
         <form id="composer" class="composer">
           <textarea id="prompt" maxlength="64000" rows="2" placeholder="Pi에게 작업을 지시하세요…" aria-label="새 메시지"></textarea>
           <div class="composer-toolbar">
