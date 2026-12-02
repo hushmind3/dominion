@@ -31,7 +31,7 @@ export function usePiWorkspace(){
   const [sidebar,setSidebar]=useState(true);
   const [mobileSidebar,setMobileSidebar]=useState(false);
   const [right,setRight]=useState(true);
-  const [tab,setTab]=useState<"activity"|"config"|"resources">("activity");
+  const [tab,setTab]=useState<"activity"|"config"|"resources"|"files">("activity");
   const [logs,setLogs]=useState<ActivityLog[]>([]);
   const current=useRef(id);
   const bottom=useRef<HTMLDivElement>(null);
