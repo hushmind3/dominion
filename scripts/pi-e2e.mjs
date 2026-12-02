@@ -11,6 +11,7 @@ import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {ModelRuntime} from "@earendil-works/pi-coding-agent";
 import {createPiBridge} from "../src/engine.mjs";
+import {makeHttpServer} from "../src/http.mjs";
 
 const root=await mkdtemp(join(tmpdir(),"dominion-pi-e2e-"));
 const agentDir=join(root,"agent");
@@ -53,7 +54,7 @@ const provider=createServer(async(req,res)=>{
   }
   res.write("data: [DONE]\n\n");res.end();
 });
-let bridge;
+let bridge,uiServer;
 try{
   provider.listen(0,"127.0.0.1");await once(provider,"listening");
   const base="http://127.0.0.1:"+provider.address().port+"/v1";
@@ -97,6 +98,28 @@ try{
   const planned=await waiting;
   assert.equal(planned.status,"completed");
   console.log("PASS real Pi Plan Mode selection through browser UI request/answer transport");
+  // Real Pi + HTTP + independent acceptance: a "done" text is not a pass.
+  await bridge.selectModel("acceptance","fixture","fixture");
+  uiServer=makeHttpServer(bridge,cfg);
+  uiServer.listen(0,"127.0.0.1");await once(uiServer,"listening");
+  const endpoint="http://127.0.0.1:"+uiServer.address().port+"/api/sessions/acceptance/messages";
+  const accepted=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({text:"Create the fixture file.",checks:[{
+      kind:"fileContains",path:"artifact.txt",contains:expected
+    }]})});
+  const evidence=await accepted.json();
+  assert.equal(accepted.status,200,JSON.stringify(evidence));
+  assert.equal(evidence.verification.passed,true);
+  console.log("PASS real Pi + HTTP independent artifact acceptance (200)");
+  const rejected=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({text:"Say hello",checks:[{
+      kind:"fileContains",path:"artifact.txt",contains:"wrong acceptance"
+    }]})});
+  const failing=await rejected.json();
+  assert.equal(rejected.status,422,JSON.stringify(failing));
+  assert.equal(failing.verification.passed,false);
+  console.log("PASS false Pi completion rejected by independent artifact check (422)");
+  uiServer.close();await once(uiServer,"close");uiServer=null;
   await bridge.close();bridge=null;
   const resumed=createPiBridge(cfg,options);bridge=resumed;
   const history=await resumed.transcript("e2e");
@@ -105,6 +128,7 @@ try{
   console.log("PASS official Pi JSONL session reopen with persisted tool receipts");
   console.log("REAL_PI_E2E_SUCCESS requests="+requests+" toolReplies="+toolResponses);
 }finally{
+  if(uiServer){uiServer.close();await once(uiServer,"close").catch(()=>{});}
   if(bridge)await bridge.close();
   provider.close();await once(provider,"close").catch(()=>{});
   if(savedDir===undefined)delete process.env.PI_CODING_AGENT_DIR;
