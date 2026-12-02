@@ -74,7 +74,9 @@ export function makeHttpServer(engine){
             if(!res.destroyed)res.write("event: state\ndata: "+JSON.stringify(data)+"\n\n");
           };
           const stop=await engine.watch(id,emit);
-          req.once("close",()=>void stop());
+          // IncomingMessage.close fires after the GET request is read; use the
+          // response lifetime so the Pi watch survives until the client leaves.
+          res.once("close",()=>void stop());
           return;
         }
       }
