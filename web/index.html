@@ -45,6 +45,18 @@
         </section>
         <form id="composer" class="composer">
           <textarea id="prompt" maxlength="64000" rows="2" placeholder="Pi에게 작업을 지시하세요…" aria-label="새 메시지"></textarea>
+          <details class="verify-options">
+            <summary>결과물 검증 설정</summary>
+            <div class="verify-fields">
+              <select id="verify-kind" aria-label="검증 방식">
+                <option value="fileExists">파일 존재 확인</option>
+                <option value="fileContains">파일 내용 확인</option>
+                <option value="fileAbsent">파일 삭제 확인</option>
+              </select>
+              <input id="verify-path" type="text" maxlength="512" placeholder="작업 폴더 내 경로 (예: src/main.js)" aria-label="검증 파일 경로">
+              <input id="verify-contains" type="text" maxlength="4096" placeholder="파일에 포함돼야 할 문구 (내용 확인 시)" aria-label="검증 문구">
+            </div>
+          </details>
           <div class="composer-toolbar">
             <span id="activity">대기 중</span>
             <button type="submit" id="send" aria-label="전송">전송 <span>↗</span></button>
