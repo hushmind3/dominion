@@ -135,6 +135,7 @@ export function usePiWorkspace(){
     configuration,resources,models,modelChoice,setModelChoice,modelDialog,setModelDialog,
     prompt,setPrompt,working,streaming,online,error,setError,sidebar,setSidebar,
     mobileSidebar,setMobileSidebar,right,setRight,tab,setTab,logs,label,bottom,entry,
-    send,stop,newSession,chooseModel,applyModel,refreshResources};
+    send,stop,newSession,chooseModel,applyModel,refreshResources,
+    refresh:()=>load(id)};
 }
 export type WorkspaceView=ReturnType<typeof usePiWorkspace>;
