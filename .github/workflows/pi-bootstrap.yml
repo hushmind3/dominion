@@ -28,6 +28,9 @@ jobs:
       - name: Execute original Pi Subagent against real Pi CLI child
         timeout-minutes: 3
         run: node scripts/pi-subagent-e2e.mjs
+      - name: Exercise Pi native steering and followUp queues during active model calls
+        timeout-minutes: 3
+        run: node scripts/pi-queue-e2e.mjs
       - name: Exercise native stock Pi MCP client against local stdio server
         timeout-minutes: 3
         run: node scripts/pi-mcp-e2e.mjs
