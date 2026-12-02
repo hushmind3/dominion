@@ -102,3 +102,10 @@ Pi 코딩 에이전트 순정 SDK를 최우선 활용한다. Subagent/Plan Mode�
 
 ### 구분
 원격 유료/무료 모델 자격증명과 외부 MCP·멀티에이전트 실제 수행, 브라우저 자동 상호작용·PC 패키징은 별도 검증 필요. CI에서 쓰는 `fixture`는 실제 Pi 도구 수행을 검증하기 위한 **로컬 가짜 모델**이므로 모델의 독립적 추론 품질은 평가하지 않음.
+
+## 2026-12-02 · Pi 원본 Subagent의 임베디드 CLI 실행 결함 수정
+
+- 공식 v1.7.0 `examples/extensions/subagent/index.ts` 직접 추적: `getPiInvocation()`은 `process.argv[1]`이 존재하면 그것을 Pi CLI로 다시 실행. 이 SDK 임베드 호스트는 `src/main.mjs`이므로 Subagent 호출이 서버 재실행을 일으킬 수 있었음. 공식 이슈: https://github.com/earendil-works/pi/issues/9872 (2026-09-22 생성/종료, v1.7.0 코드에 동작 남음).
+- `src/pi/cli-invocation.mjs` 도입: 공식 npm 설치 패키지의 `dist/bundle/cli.js` 존재 확인 후 쓰기 허용 SDK에서 업스트림 확장이 읽는 프로세스 전역 entrypoint 교체. Pi 원본 확장 미수정. 여러 세션이 동시에 사용하는 프로세스인 관계로 비동기 스코프마다 argv를 변경하지 않고 1회 고정. 전역 설정에 영향이 있으므로 아키텍처 고지.
+- `test/pi.cli-invocation.test.mjs`, `scripts/pi-subagent-e2e.mjs`, `.github/workflows/pi-bootstrap.yml`, `package.json` 추가/수정. 자식은 별도 Pi CLI를 실제 구동하며 동일한 로컬 모델 fixture의 응답을 받아 부모에게 결과를 반환.
+- **실증:** [GitHub Actions `46847505565`](https://github.com/hushmind3/dominion/actions/runs/46847505565), Node 24, 단위 17/17, 공식 Pi Child CLI의 실제 모델 요청 1개, 부모 도구 결과/후속 모델 턴 성공. 아직 실제 외부 LLM과 병렬·체인 검증은 하지 않음.
