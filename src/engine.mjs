@@ -25,8 +25,10 @@ function textParts(message){
 function normalizeEntry(entry){
   const messages=Array.isArray(entry?.model)?entry.model:[];
   return {id:entry.id,kind:entry.kind,
-    messages:messages.filter(x=>x.role==="assistant"||x.role==="user").map(x=>({
-      role:x.role,content:textParts(x)
+    messages:messages.filter(x=>["assistant","user","toolResult"].includes(x.role)).map(x=>({
+      role:x.role==="toolResult"?"tool":x.role,
+      content:textParts(x).slice(0,8000),
+      ...(x.role==="toolResult"?{tool:x.toolName??"",isError:x.isError===true}:{})
     }))};
 }
 
