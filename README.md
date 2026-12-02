@@ -25,16 +25,18 @@ By default, Pi has the official read tool, tool_search and Code Mode (the code m
 
     DOMINION_ENABLE_ACTIONS=1 npm start
 
-Full tools execute with the host user's file/process permissions. Run only on your own trusted machine and workspace. The server binds to loopback only. DOMINION_WORKSPACE selects the working directory; DOMINION_DATA selects where each Pi SQLite session is stored (default .data).
+Write/edit/bash (including nested Code Mode tool calls) require a separate one-shot owner approval from the console. Unapproved, timed-out, cancelled and unreviewable commands are blocked by Pi’s native ToolTask hook. Approved tools still run with the host user’s file/process permissions: use only on your trusted machine and workspace. The server binds to loopback only and rejects foreign Host headers. DOMINION_WORKSPACE selects the working directory; DOMINION_DATA selects where each Pi SQLite session is stored (default .data).
 
 ## API
 
 - GET /api/health
 - GET /api/sessions
 - GET /api/sessions/{id}/messages
-- POST /api/sessions/{id}/messages with JSON text and optional requestId
+- POST /api/sessions/{id}/messages with JSON text, optional requestId and optional `checks` (max 8 relative workspace file criteria: `fileExists`, `fileAbsent`, `fileContains`, `fileSha256`). A model answer is not counted as a verified file task: mismatches return HTTP 422 with concrete check results. Without checks, `verified` is null.
 - GET /api/sessions/{id}/events — Pi native view over SSE
 - GET /api/sessions/{id}/usage — Pi UsageDoc
+- GET /api/approvals — pending effect approvals
+- POST /api/approvals/{uuid} with JSON `{"allow":true|false}` — resolve one pending Pi tool call
 
 All historical model, tool and compaction state belongs to Pi Durable, not a second DOMINION orchestrator.
 
@@ -43,6 +45,6 @@ All historical model, tool and compaction state belongs to Pi Durable, not a sec
     npm run check
     npm test
 
-PI_INTEGRATION_TEST=1 enables an actual Pi Durable + SQLite + local mock OpenAI-compatible SSE provider integration, without paid credentials. Branch3 CI installs all pinned Pi packages using Node 24 and runs the integration automatically.
+PI_INTEGRATION_TEST=1 enables actual Pi Durable + SQLite + local mock OpenAI-compatible SSE provider integrations, including a native write operation denied and then approved through the owner gate and independently checked on disk, without paid credentials. Branch3 CI installs all pinned Pi packages using Node 24 and runs the integration automatically.
 
 Current scope: foundational chat/agent runtime, native tools, persistent sessions and minimal web console. This is not yet the previous full DOMINION feature set. Refer to docs/HANDOFF.md.
