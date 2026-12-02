@@ -32,7 +32,7 @@ Write/edit/bash (including nested Code Mode tool calls) require a separate one-s
 - GET /api/health
 - GET /api/sessions
 - GET /api/sessions/{id}/messages
-- POST /api/sessions/{id}/messages with JSON text, optional requestId and optional `checks` (max 8 relative workspace file criteria: `fileExists`, `fileAbsent`, `fileContains`, `fileSha256`). A model answer is not counted as a verified file task: mismatches return HTTP 422 with concrete check results. Without checks, `verified` is null.
+- POST /api/sessions/{id}/messages with JSON text, optional requestId and optional `checks` (max 8 relative workspace file criteria: `fileExists`, `fileAbsent`, `fileContains`, `fileSha256`, `jsonFieldEquals`). A model answer is not counted as a verified file task: mismatches return HTTP 422 with concrete check results. Without checks, `verified` is null.
 - GET /api/sessions/{id}/events — Pi native view over SSE
 - GET /api/sessions/{id}/usage — Pi UsageDoc
 - GET /api/approvals — pending effect approvals
@@ -48,3 +48,15 @@ All historical model, tool and compaction state belongs to Pi Durable, not a sec
 PI_INTEGRATION_TEST=1 enables actual Pi Durable + SQLite + local mock OpenAI-compatible SSE provider integrations, including a native write operation denied and then approved through the owner gate and independently checked on disk, without paid credentials. Branch3 CI installs all pinned Pi packages using Node 24 and runs the integration automatically.
 
 Current scope: foundational chat/agent runtime, native tools, persistent sessions and minimal web console. This is not yet the previous full DOMINION feature set. Refer to docs/HANDOFF.md.
+
+## Real task acceptance evaluation
+
+To grade actual file output rather than model-written success messages, run the local Pi backend with a model and explicitly enable the official writing tools:
+
+    DOMINION_ENABLE_ACTIONS=1 npm start
+
+In another terminal:
+
+    npm run evaluate -- --allow-effects
+
+Approve the exact tool commands in the local browser while evaluation runs. The suite checks 3 scenarios: Markdown creation, a webpage and structured JSON correctness. It records verification successes, elapsed time, and native Pi usage-ledger tokens, and writes ignored \`evaluation-results-*.json\`. **No benchmark score is claimed until the real model run completes and the files pass acceptance.** This is a reproducible project baseline, not a public leaderboard score.
