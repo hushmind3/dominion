@@ -79,3 +79,26 @@ Pi 코딩 에이전트 순정 SDK를 최우선 활용한다. Subagent/Plan Mode�
 - **실제 확인:** GitHub 소스 기반 V8 순수 메서드/경로/프론트 연결 체크 10/10 통과. 라이브 패키지 설치 및 React TypeScript 빌드와 실제 서브에이전트 실행은 검증하지 않음.
 - **차기 검증:** Node 24에서 `npm install --ignore-scripts && npm run check && npm test && npm run build`. `DOMINION_ENABLE_ACTIONS=1` 후 공식 Pi CLI 하위 프로세스 구동과 프로젝트 스코프 `/implement`/Plan Mode·MCP 동작을 실제 확인. 특히 Pi Plan Mode의 TUI 대화 UI는 별도 연결 검증 필요.
 
+
+## 2026-12-02 · 순정 Pi 실제 통합 테스트/제품 UI 연결
+
+**사용자 요청:** '완성해라'. 구현만 한 뒤 검증만 남았다고 반복 보고하지 않고, 실제 코드/CI/SDK를 구동해 문제 수정.
+
+### 확인된 실행 증거
+- GitHub Actions run `46842178613`: 설치된 `@earendil-works/pi-coding-agent@1.7.0`의 읽기 전용/실행 허용 세션 12+12 검사를 실제 수행. SDK 세션·ResourceLoader·Subagent·Plan Mode 로딩·React 서버 라우팅·Vite 빌드 성공.
+- run `46843429886`: 테스트용 로컬 OpenAI 호환 provider로 진짜 Pi 모델 스트리밍, `write` 도구 실실행, 파일 바이트 독립 비교, 도구 완료 후 모델 후속 응답, JSONL 복원 성공.
+- run `46844306717`: 실제 Pi `/plan` 명령과 UI 브리지 `ctx.ui.select` 선택→요청/응답→계획 계속하기 동작 통과.
+- 단위: `test/pi.ui-bridge.test.mjs`: 승인 1회만 허용·옵션 검증·세션 종료 거부. `test/workspace.files.test.mjs`: symlink/비밀 파일 차단. `test/workspace.verify.test.mjs`: 파일 존재/부재/내용/원본 SHA256/JSON 비교.
+
+### 발견한 실패·수정
+- 첫 로컬 모델 E2E 실패: Pi가 정규화한 사용자 메시지 `content`가 문자열만은 아니라 테스트 서버 조건이 잘못 판단함. JSON 전체 메시지 비교로 수정 후 실제 파일 작성 성공. **Pi 구현 결함이 아니라 테스트 fixture 결함**.
+- 첫 Plan Mode E2E 실패: 계획 텍스트에 개행 대신 이스케이프 문자 `\\n`이 들어 있어 공식 Pi `extractTodoItems` 정규식이 계획을 찾지 못함. 실제 개행으로 고쳐 Pi 웹 선택 연동 통과.
+- UI 예제 기본 `ctx.ui.select`는 데스크톱/TUI와 연결되어 있었으므로, 공식 Pi ExtensionUIContext 메서드를 React SSE UI 표면으로 전달하는 `src/pi/ui-bridge.mjs`와 `PiExtensionDialog.tsx` 개발. **에이전트 루프를 작성한 것이 아니라 Pi 원본 확장 UI의 호스트 구현**.
+- 비밀 파일과 작업 폴더 바깥 symlink를 탐색/미리보기에서 제외. 실제 파일 수락 조건에는 같은 경로 격리를 적용.
+- 원본 Pi `permission-gate.ts`, `protected-paths.ts`도 npm 패키지 예제로부터 직접 가져와 로딩. 사용자 확인은 원본 확장→공식 UIContext→React modal로 이동.
+
+### 이번 변경 파일
+`scripts/pi-smoke.mjs`, `scripts/pi-e2e.mjs`, `.github/workflows/pi-bootstrap.yml`, `src/pi/{package-features,session-factory,session-store,ui-bridge}.mjs`, `src/{engine,http,main}.mjs`, `src/workspace/{files,verify}.mjs`, React 훅/모듈형 컴포넌트 `PiExtensionDialog`, `WorkspaceFileBrowser`, `ConversationPane`, `InspectorPanel`, `App`, `styles.css`, `test/` 파일과 `package.json`.
+
+### 구분
+원격 유료/무료 모델 자격증명과 외부 MCP·멀티에이전트 실제 수행, 브라우저 자동 상호작용·PC 패키징은 별도 검증 필요. CI에서 쓰는 `fixture`는 실제 Pi 도구 수행을 검증하기 위한 **로컬 가짜 모델**이므로 모델의 독립적 추론 품질은 평가하지 않음.
