@@ -3,7 +3,7 @@ import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import {
-  AssistantEntry, Harness, UsageDoc, createRegistry, defineExtension
+  AssistantEntry, Harness, UsageDoc, ToolTask, createRegistry, defineExtension, hook
 } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
@@ -13,6 +13,7 @@ import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import { sessionName, requestText, requestKey } from "./config.mjs";
 import { setupModels } from "./models.mjs";
+import { createApprovalGate } from "./approval.mjs";
 
 function textParts(message){
   const content=message?.content;
@@ -33,12 +34,19 @@ function normalizeEntry(entry){
 export function createPiEngine(config,{models=setupModels(config)}={}){
   const open=new Map();
   const opening=new Map();
+  const ownerSessions=new Map();
+  const approvals=createApprovalGate({sessionFor:id=>ownerSessions.get(id)??null});
   const sandbox=new CodemodeSandbox({memoryLimitBytes:256*1024*1024});
   const registry=createRegistry();
   if(config.enableActions)registry.install(CodingTools);
   else registry.install(defineExtension({name:"read-only",tools:[createReadTool()]}));
   registry.install(createToolSearchExtension());
   registry.install(createCodemodeExtension({sandbox,models:false}));
+  // Pi's native ToolTask runs this before tool intent/execution, including
+  // nested tool calls initiated by codemode. No secondary execution loop.
+  registry.install(defineExtension({name:"owner-tool-approval",hooks:[
+    hook(ToolTask,{beforeTool:(call,api,context)=>approvals.request(call,api,context)})
+  ]}));
   const agent={model:{provider:config.provider,modelId:config.model},
     cwd:config.workspace,thinkingLevel:"off",maxTurns:24,
     instructions:"You are DOMINION, a Pi-native agent. Use only actual tool observations. Never claim that an unexecuted action succeeded. Follow the owner's latest message.",
@@ -58,6 +66,7 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
         settings:{retry:{enabled:false,maxRetries:0}}
       },ctx);
       const root=await harness.root(ctx,{agent});
+      ownerSessions.set(root.id,id);
       const state={id,harness,root,inflight:new Map(),completed:new Map()};
       open.set(id,state);
       return state;
@@ -116,11 +125,16 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
     return ()=>watcher.stop();
   }
   async function close(){
+    approvals.close();
     for(const entry of open.values())await entry.harness.close(ctx);
     open.clear();
+    ownerSessions.clear();
     await sandbox.close?.();
   }
-  return {send,transcript,usage,list,watch,close,model:()=>({
+  return {send,transcript,usage,list,watch,close,
+    approvals:()=>approvals.list(),
+    decideApproval:(id,allow)=>approvals.decide(id,allow),
+    model:()=>({
     provider:config.provider,model:config.model,mode:config.enableActions?"coding":"read-only"
   })};
 }
