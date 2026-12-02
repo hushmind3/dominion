@@ -31,3 +31,17 @@ jobs:
       - name: Exercise native stock Pi MCP client against local stdio server
         timeout-minutes: 3
         run: node scripts/pi-mcp-e2e.mjs
+      - name: Ensure Chrome browser is available
+        run: |
+          if ! command -v google-chrome >/dev/null && ! command -v chromium >/dev/null; then
+            node node_modules/playwright-core/cli.js install chromium
+          fi
+      - name: Run real Chromium React + Pi browser E2E
+        timeout-minutes: 5
+        run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: branch3-browser-screenshots
+          path: artifacts/*.png
+          if-no-files-found: ignore
