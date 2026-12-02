@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { bundledPiFeatures } from "./package-features.mjs";
+import {createPiUiBridge} from "./ui-bridge.mjs";
 import {
   createAgentSession, SessionManager, DefaultResourceLoader, getAgentDir,
   SettingsManager, createCodemodeExtension, createToolSearchExtension,
@@ -43,10 +44,12 @@ export async function openStockPiSession(config,id,modelRuntime,{createSession=c
     cwd:config.workspace,modelRuntime,sessionManager,settingsManager,resourceLoader,
     ...(config.enableActions?{}:{tools:["read","ls","find","grep","codemode","tool_search"]})
   });
+  const uiBridge=createPiUiBridge();
   try{
-    await session.bindExtensions({});
-    return {session,resourceLoader};
+    await session.bindExtensions({mode:"rpc",uiContext:uiBridge.ui});
+    return {session,resourceLoader,uiBridge};
   }catch(error){
+    uiBridge.close();
     session.dispose();
     throw error;
   }
