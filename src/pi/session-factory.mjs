@@ -23,7 +23,8 @@ export async function openStockPiSession(config,id,modelRuntime,{createSession=c
     agentDir:getAgentDir(),
     settingsManager,
     additionalExtensionPaths:optionalExtensions,
-    additionalPromptTemplatePaths:config.enableActions?extras.promptTemplates:[],
+    // Native Pi already discovers .pi/prompts in the active workspace.
+    // These project prompts add agentScope: "project" to upstream workflows.
     extensionFactories:[
       createCodemodeExtension({mode:"on"}),
       createToolSearchExtension(),
