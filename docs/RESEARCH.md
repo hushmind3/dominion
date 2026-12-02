@@ -81,3 +81,31 @@ SDK **원문 및 구현 확인**, DOMINION **소스 반영** 완료. 실제 npm 
 - https://since.dev/packages/npm/%40earendil-works/pi-coding-agent — `1.7.0` 최신 표기 확인(2026-12-02), 비공식 2차 출처. 공식 GitHub 태그를 코드 기준으로 사용.
 
 **검증 단계:** 공식 리비전 소스 확인 → DOMINION 연결 코드 반영 → 원본 경로·네이티브 메서드 연결 모의 객체 10/10 확인. 실제 설치된 Pi 1.7.0 패키지의 확장 로딩·서브에이전트 CLI 실행·React UI 빌드는 아직 테스트되지 않았다. 사용자 선택 모델 계승은 공식 예제 `agent.model ?? dispatchDefaults.model` 경로에서 코드로 확인했고, 하드코딩 모델은 제거했다.
+
+## Pi 공식 예제 재사용 라이선스
+
+`.pi/agents/*.md`와 `.pi/prompts/*.md`는 Earendil Works `v1.7.0` 공식 예제에서 각각 선택 모델/프로젝트 스코프만 조정한 파생본입니다. 원문 소유권·권한 고지를 보존합니다.
+
+```
+MIT License
+
+Copyright (c) 2026 Earendil Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
