@@ -1,7 +1,10 @@
 import { mkdir,readdir } from "node:fs/promises";
 import { sessionName } from "../config.mjs";
 import { piEvent } from "./presentation.mjs";
-import { openStockPiSession } from "./session-factory.mjs";
+const openStockPiSession=async(...args)=>{
+  const {openStockPiSession:factory}=await import("./session-factory.mjs");
+  return factory(...args);
+};
 
 export function createSessionStore(config,{factory=openStockPiSession,models}){
   const openSessions=new Map(),opening=new Map();
