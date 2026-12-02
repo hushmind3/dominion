@@ -18,6 +18,7 @@ import { validateChecks, verifyChecks } from "./verification.mjs";
 import { makeSubagentExtension } from "./subagent.mjs";
 import { makeApprovalAudit } from "./audit.mjs";
 import { makeBudgetExtension } from "./budget.mjs";
+import { makeMemoryExtension, MemoryDoc } from "./memory.mjs";
 
 function textParts(message){
   const content=message?.content;
@@ -52,6 +53,7 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
     registry.install(createToolSearchExtension());
     registry.install(createCodemodeExtension({sandbox,models:false}));
     registry.install(makeSubagentExtension());
+    registry.install(makeMemoryExtension());
     registry.install(makeBudgetExtension(config.maxConversationTokens));
     registry.install(defineExtension({name:"owner-tool-approval",hooks:[
       hook(ToolTask,{beforeTool:(call,api,context)=>approvalGate.request(call,api,context)})
@@ -134,6 +136,16 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
     const page=await current.root.entries({},60,undefined,ctx);
     return {session:id,items:page.items.map(normalizeEntry),hasEarlier:!!page.before};
   }
+  async function memories(id,query){
+    const current=await session(id);
+    const snapshot=await current.harness.snapshot(MemoryDoc,ctx);
+    const items=snapshot?.items??[];
+    if(typeof query==="string"&&query.trim()){
+      const {retrieveMemories}=await import("./memory.mjs");
+      return retrieveMemories(items,query,20);
+    }
+    return items.slice(-100);
+  }
   async function usage(id){
     const current=await session(id);
     return (await current.harness.snapshot(UsageDoc,current.root.id,ctx))??null;
@@ -159,7 +171,7 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
     open.clear();
     await sandbox.close?.();
   }
-  return {send,transcript,usage,list,watch,close,
+  return {send,transcript,usage,memories,list,watch,close,
     approvals:()=>[...open.values()].flatMap(entry=>entry.approvalGate.list()),
     decideApproval:(approvalId,allow)=>{
       for(const entry of open.values())if(entry.approvalGate.decide(approvalId,allow))return true;
