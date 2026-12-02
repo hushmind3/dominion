@@ -11,7 +11,9 @@ test("Official Pi Durable 1.7.0 executes and reopens a real SQLite transcript",
   const {readConfig}=await import("../src/config.mjs");
   const {createPiEngine}=await import("../src/engine.mjs");
   const root=await mkdtemp(join(tmpdir(),"dominion-pi-it-"));
+  let providerCalls=0;
   const modelServer=createServer((req,res)=>{
+    providerCalls++;
     if(req.url!=="/v1/chat/completions"){res.writeHead(404);res.end();return;}
     res.writeHead(200,{"content-type":"text/event-stream","cache-control":"no-cache"});
     const chunk={id:"fixture-1",object:"chat.completion.chunk",
@@ -45,9 +47,16 @@ test("Official Pi Durable 1.7.0 executes and reopens a real SQLite transcript",
     const history=await pi.transcript("general");
     assert.ok(history.items.length>=2,JSON.stringify(history));
     await pi.close();pi=null;
+    const previousCalls=providerCalls;
     pi=createPiEngine(config);
     const resumed=await pi.transcript("general");
     assert.ok(resumed.items.length>=2);
+    const replayed=await pi.send("general","Return exactly PI_DURABLE_OK","turn_two",[
+      {kind:"fileContains",path:"report.txt",contains:"ACTUAL_ARTIFACT_PRESENT"}
+    ]);
+    assert.equal(replayed.verified,true,JSON.stringify(replayed));
+    assert.equal(providerCalls,previousCalls,
+      "Reopening Pi Durable and resubmitting the same requestId must not rebill a model request");
   }finally{
     await pi?.close();
     modelServer.close();await once(modelServer,"close");
