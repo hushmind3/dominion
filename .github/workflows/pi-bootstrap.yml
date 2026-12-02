@@ -19,3 +19,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
+      - name: Boot installed Pi SDK and serve built React with real HTTP
+        run: node scripts/pi-smoke.mjs
+      - name: Boot stock Pi Subagent and Plan Mode extensions
+        run: node scripts/pi-smoke.mjs --actions
