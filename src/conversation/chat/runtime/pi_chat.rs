@@ -67,7 +67,8 @@ pub(super) async fn run(
         let room=state.store.get("room",room_id).ok_or("Pi room record missing")?;
         let (system,persona_tokens,mut refs)=super::super::room_context::pi_system_prompt(
             state,request,room_id)?;
-        let all=state.store.try_messages(session_id)?;
+        let all=state.store.try_messages(session_id)
+            .map_err(|error|format!("Pi room transcript unavailable: {error}"))?;
         let source=all.iter().position(|row|row["id"]==owner_id)
             .ok_or("Pi room source owner message not found")?;
         let next_owner=(source+1..all.len()).find(|&i|
