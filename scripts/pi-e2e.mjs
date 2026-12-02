@@ -133,6 +133,18 @@ try{
   const nativeSession=parseOfficialPiHtml(exported.content.toString("utf8"));
   assert.match(JSON.stringify(nativeSession.entries),/DONE: artifact persisted/);
   console.log("PASS official Pi AgentSession.exportToHtml with real persisted session evidence");
+  const localSettings=await resumed.configureLocalModel({
+    id:"fixture-local",baseUrl:base,contextWindow:32000,maxTokens:2048
+  });
+  assert.equal(localSettings.provider,"dominion-local");
+  assert.ok(runtime.getModel("dominion-local","fixture-local"),
+    "Real Pi ModelRuntime must register the new local endpoint");
+  const savedModels=JSON.parse(await readFile(modelsPath,"utf8"));
+  assert.ok(savedModels.providers.fixture,"Existing Pi provider must be retained");
+  await resumed.selectModel("local","dominion-local","fixture-local");
+  const localReply=await resumed.send("local","Say hello");
+  assert.match(localReply.answer,/Hello from actual Pi/);
+  console.log("PASS stock Pi models.json local Ollama-style endpoint registration + native model request");
   console.log("REAL_PI_E2E_SUCCESS requests="+requests+" toolReplies="+toolResponses);
 }finally{
   if(uiServer){uiServer.close();await once(uiServer,"close").catch(()=>{});}
