@@ -129,3 +129,11 @@ SOFTWARE.
 공식 permission-gate/protected-paths는 제한된 **예제 보호 장치**이므로 전체 셸/파일 보안을 보장한다고 평가하지 않는다. Pi ExtensionUIContext 웹 어댑터는 호스트 계층이며 별도 에이전트 추론 엔진이 아니다.
 
 **실행 채택 증거:** GitHub Actions `46842178613`(SDK 부팅), `46843429886`(진짜 Pi 모델/도구/세션), `46844306717`(Pi Plan Mode 웹 선택), `46844548418`(실제 파일 수락 HTTP200/실패 HTTP422). 앞선 실패 `46843283954`(fixture 사용자 메시지 형식 오류), `46843904992`(fixture 계획 개행 오류)도 보존하며 근본 원인 수정 이후 성공한 실행을 따로 기록한다.
+
+## 2026-12-02 · 임베디드 Pi Subagent 실행 버그 역추적
+
+- 검색어: `earendil-works pi-coding-agent v1.7.0 subagent example getPiInvocation process.argv CLI embedded SDK December 2026`, `GitHub earendil-works/pi Subagent extension project agents SDK CLI spawn fix`.
+- **공식 원본 코드·채택:** https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/subagent/index.ts — `getPiInvocation(args)`이 실행 중인 `process.argv[1]`을 자식 프로그램으로 사용. 태그 `v1.7.0` 직접 확인. 원본을 패치하지 않고 Pi CLI path만 호스트에서 정규화. MIT, 기존 라이선스 내용 보존.
+- **공식 이슈·근거:** https://github.com/earendil-works/pi/issues/9872 — 2026-09-22 임베디드 호스트에서 동일 재실행 문제 제보. 이슈 상태 종료; v1.7.0 코드에 기존 조건 남음. 적용 위치 `src/pi/cli-invocation.mjs`.
+- **후보·미채택:** https://github.com/earendil-works/pi/issues/7808 — 1급 프로세스/에이전트 생성 API 제안. 공개 이슈 수준으로, 검증된 1.7.0 API 대신 사용하지 않음.
+- **호환성 검증:** GitHub Actions `46847505565`: 실제 `@earendil-works/pi-coding-agent@1.7.0` 설치, 분리된 `dist/bundle/cli.js` 실행, 부모/자식 각각 모델 이벤트 수신 확인. 로컬 모델 fixture 사용, 유료 API 없음.
