@@ -1,6 +1,7 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { requestText } from "./config.mjs";
 import { createSessionStore } from "./pi/session-store.mjs";
+import {requireIdle,thinkingLevels,setThinking,compact,reload,sessionTree,navigate} from "./pi/session-controls.mjs";
 import { contentText,projectMessages } from "./pi/presentation.mjs";
 
 // The bridge exposes existing Pi capabilities; it is NOT a second agent harness.
@@ -41,7 +42,7 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
   async function currentModel(id){
     const state=await open(id);
     return {provider:state.session.model?.provider??null,model:state.session.model?.id??null,
-      thinking:state.session.thinkingLevel,tools:state.session.getActiveToolNames(),
+      thinking:state.session.thinkingLevel,thinkingLevels:thinkingLevels(state),tools:state.session.getActiveToolNames(),
       cwd:config.workspace,actionsEnabled:config.enableActions};
   }
   async function availableModels(){
@@ -85,11 +86,17 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
       }))
     };
   }
+  async function setThinkingLevel(id,level){return setThinking(await open(id),level);}
+  async function compactSession(id){return compact(await open(id));}
+  async function reloadSession(id){return reload(await open(id));}
+  async function tree(id){return sessionTree(await open(id));}
+  async function navigateSession(id,entryId){return navigate(await open(id),entryId);}
   async function watch(id,notify){
     const state=await open(id);
     state.listeners.add(notify);
     return ()=>state.listeners.delete(notify);
   }
   return {send,transcript,list:store.list,abort,currentModel,availableModels,
-    selectModel,resources,watch,close:store.close};
+    selectModel,setThinkingLevel,compactSession,reloadSession,tree,navigateSession,
+    resources,watch,close:store.close};
 }
