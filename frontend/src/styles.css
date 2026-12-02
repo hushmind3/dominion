@@ -212,3 +212,31 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .model-auth-numbers label{display:flex;flex-direction:column;gap:4px;color:#9ba9bd;font-size:10px}
 .modal{max-height:min(91dvh,850px);overflow:auto}
 @media(max-width:530px){.model-auth-numbers{grid-template-columns:1fr 1fr}.modal{max-height:92dvh}}
+
+/* Explicit verified user-fact memory for native Pi prompt sections */
+.inspector nav{overflow-x:auto;scrollbar-width:thin}
+.memory-panel h3{display:flex;align-items:center;gap:7px}
+.memory-panel>p{font-size:11px;line-height:1.6;color:#95a8c1}
+.memory-search{display:flex;align-items:center;gap:7px;margin:12px 0;padding:7px 9px;
+  border:1px solid #394358;border-radius:8px;background:#111924;color:#aebee0}
+.memory-search input{background:transparent;border:0;outline:0;min-width:0;flex:1;color:#e1e9fb;font-size:11px}
+.memory-search button{border:0;background:transparent;color:#b6a8fa}
+.memory-editor{display:flex;flex-direction:column;gap:8px;background:#242739;border:1px solid #3b4059;
+  padding:12px;border-radius:10px;margin:12px 0}
+.memory-editor>label{font-size:11px;color:#c8b9ef;font-weight:700}
+.memory-editor textarea{width:100%;resize:vertical;background:#131a26;border:1px solid #3c4860;
+  border-radius:8px;padding:9px;font-size:11px;line-height:1.6;color:#e7eaf6;box-sizing:border-box}
+.memory-editor>div{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.memory-editor>div label{font-size:10px;color:#a9b6ce}
+.memory-editor select{background:#172033;color:#dedff9;border:1px solid #404b67;border-radius:6px;padding:7px;font-size:10px}
+.memory-editor button,.memory-actions button{display:flex;gap:4px;align-items:center;justify-content:center;
+  padding:7px 9px;border:1px solid #454264;border-radius:6px;background:#34304b;color:#ded7ff;font-size:10px}
+.memory-editor button:disabled,.memory-actions button:disabled{opacity:.4}
+.memory-list{max-height:35vh;overflow:auto}
+.memory-list>h3{font-size:11px;color:#e1d8f9}
+.memory-list article{padding:12px 0;border-bottom:1px solid #364154}
+.memory-list article>p{margin:0 0 7px;font-size:11px;line-height:1.55;color:#dae4f7;white-space:pre-wrap;overflow-wrap:anywhere}
+.memory-list article>small{display:block;font-size:9px;color:#8ea1bd}
+.memory-actions{display:flex;gap:7px;margin-top:8px}
+.memory-revisions{margin-top:10px;padding:8px;background:#111824;border-radius:7px}
+.memory-revisions p{margin:5px 0;color:#9badc7;font-size:10px;line-height:1.5}
