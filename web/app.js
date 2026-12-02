@@ -149,6 +149,13 @@ function requestedChecks(){
   const kind=select("#verify-kind").value;
   const content=select("#verify-contains").value;
   if(kind==="fileContains"&&!content.trim())throw new Error("내용 검증을 선택했다면 포함 문구를 입력하세요");
+  if(kind==="jsonFieldEquals"){
+    const field=select("#verify-field").value.trim();
+    if(!field)throw new Error("JSON 필드명을 입력하세요");
+    let equals;
+    try{equals=JSON.parse(content);}catch{throw new Error("JSON 비교 값은 JSON 형식으로 입력하세요. 예: \"pi-durable\" 또는 1");}
+    return [{kind,path,field,equals}];
+  }
   return [{kind,path,...(kind==="fileContains"?{contains:content}:{})}];
 }
 async function send(text){
@@ -186,6 +193,13 @@ async function send(text){
     busy=false;runningSession=null;submit.disabled=false;select("#abort").hidden=true;prompt.focus();
   }
 }
+function syncVerificationFields(){
+  const kind=select("#verify-kind").value;
+  select("#verify-field").hidden=kind!=="jsonFieldEquals";
+  select("#verify-contains").hidden=!["jsonFieldEquals","fileContains"].includes(kind);
+}
+select("#verify-kind").addEventListener("change",syncVerificationFields);
+syncVerificationFields();
 select("#composer").addEventListener("submit",event=>{
   event.preventDefault();const text=prompt.value;
   if(!text.trim())return;
