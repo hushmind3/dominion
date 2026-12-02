@@ -29,6 +29,18 @@
 - **추가 직접 검사:** 최신 GitHub 소스를 V8에 로드하고 Pi를 모의한 단위 검사를 실행했다. 순수 메시지/이벤트 투영 4개, 세션 동시 열기·이벤트·정리·종료 4개, 얇은 SDK 전송·Skills·Extensions·Context·모델 변경 6개 — 총 **14/14 통과**. 실제 Pi 1.7.0 패키지나 모델을 실행한 검사는 아니다.
 - **실행 상태:** 모듈별 소스 반영, 백엔드 V8 구문 확인, 위 14개 단위 검증까지 완료. 프론트 TSX 전체 컴파일·Pi 실모델·MCP 연결 실동작을 통과했다고 기록하지 않는다. 설치 환경 제약은 이전 섹션과 동일하다.
 
+## 2026-12-02 최신 추가: Pi 공식 기능 원본 연결
+
+**검색 및 공식 코드 확인 후 사용자 지시로 반영:**
+- `src/pi/package-features.mjs`: 설치한 `@earendil-works/pi-coding-agent@1.7.0` npm 패키지의 `examples/extensions/subagent/index.ts` / `plan-mode/index.ts`를 직접 찾는다. 두 확장의 구현 자체를 복제·개조하지 않는다. npm `package.json.files`에 examples 포함된 것을 원본으로 확인했고, 없을 경우 명시적 오류로 중단한다.
+- `src/pi/session-factory.mjs`: Pi의 `DefaultResourceLoader.additionalExtensionPaths`로 공식 Subagent·Plan Mode 예제를 로딩. 기본 읽기 전용 모드에서는 외부 자식 프로세스 및 계획 도구의 권한 우회 위험 때문에 두 확장을 로딩하지 않으며, `DOMINION_ENABLE_ACTIONS=1`이면 사용한다. Code Mode, Tool Search, MCP는 Pi 제공 팩토리를 그대로 사용한다. 읽기 전용에서는 MCP 연결을 자동 활성화하지 않는다.
+- `.pi/agents/{scout,planner,worker,reviewer}.md`: 공식 Pi 1.7.0 예제 기반, 하드코딩된 유료 Claude 모델만 제거해 현재 선택한 Pi 모델 계승. `.pi/prompts/{implement,implement-and-review,scout-and-plan}.md`: 공식 예제에서 `agentScope:"project"` 명시. 프로젝트 작업 공간에서 발견되는 구조이며 다른 외부 workspace에서는 해당 폴더의 배치·Trust 설정이 필요하다.
+- `src/pi/session-controls.mjs` / API / `frontend/src/components/PiNativeControls.tsx`: Pi 원본 `setThinkingLevel`, `getAvailableThinkingLevels`, `compact`, `reload`, `SessionManager.getTree`, `navigateTree` 호출. 자체 압축/계획 루프·분기 저장소는 도입하지 않음.
+- 프론트 `QuickStarts`는 실제 `ResourceLoader.getPrompts()`에서 조회한 템플릿을 우선 표시하고, SDK 확장 명령이 모델 응답 없이 처리될 때 이전 답변을 반복 출력하지 않게 수정.
+- 공식 MIT 라이선스·검색 후보·원본 파일별 채택/기각을 [RESEARCH.md](RESEARCH.md)에 기록.
+
+**검증:** GitHub 실제 소스 기반 V8 평가로 공식 npm 예제 경로·원본 파일 누락 실패·Pi 네이티브 호출·읽기 전용 로딩 분기·React 연결 **10/10 확인**. 공식 패키지를 실제 설치하여 실행한 결과가 아니며, npm 1.7.0/Node24·React 전체 빌드·Subagent 별도 Pi CLI 호출·Plan Mode 웹 UI 상호작용·MCP 인증은 여전히 검증 전이다. Plan Mode 예제는 TUI 상호작용에 의존하므로 SDK 웹 UI에서 전체 대화 상호작용이 작동한다고 아직 주장하지 않는다.
+
 ## 다음 작업(우선)
 1. **실제 빌드**: Node 24에서 `npm install`, `npm run check`, `npm test`, `npm run build` 실행, 실패 수정.
 2. **Pi 실동작**: 공식 모델 인증, 세션 저장/다시 열기, SSE, 도구 호출, Code Mode/MCP·Skills 실제 동작 확인. UI 화면 기능과 도구 결과 비교.
