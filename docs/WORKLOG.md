@@ -44,3 +44,24 @@
 
 ### 다음 단계
 Node24 설치환경에서 `npm install && npm run check && npm test && npm run build`로 실제 오류를 잡은 뒤 Pi 실모델·파일 작업 검증과 프론트 UX 고도화를 진행. **새 자체 하네스 구축 금지.**
+
+## 2026-12-02 · Pi 내장 기능 우선 + 제품 프론트 모듈화
+
+사용자 지적: Pi에 이미 있는 세션/도구/MCP/Skills를 사용하면서 기능을 다시 만들거나 그 현황을 UI에 연결하지 않은 점, `App.tsx` 단일 대형 컴포넌트가 된 점.
+
+### 코드 반영
+- `src/pi/session-factory.mjs`: 공식 Pi 코딩 에이전트 `createAgentSession` + ResourceLoader + Code Mode, Tool Search, MCP 팩토리. 읽기 전용 모드에서도 공식 codemode/tool_search를 안전한 도구 목록과 함께 사용.
+- `src/pi/session-store.mjs`: 세션 열기/중복 열기 방지/종료, 이벤트 리스너 생명주기. SDK가 설치되지 않아도 mock factory로 테스트하도록 공식 factory import 지연.
+- `src/pi/presentation.mjs`: Pi 실행 이벤트와 영속 메시지를 UI 형식으로만 변환.
+- `src/engine.mjs`: Pi SDK 메서드를 그대로 호출하는 89줄 어댑터. 가짜 도구 레지스트리·자체 에이전트 루프 없음.
+- React 컴포넌트 분리: `frontend/src/App.tsx` 175줄 → 23줄 조립; `hooks/usePiWorkspace.ts` + `components/{Brand,MessageBubble,SessionSidebar,WorkspaceHeader,QuickStarts,ConversationPane,ModelDialog,InspectorPanel}.tsx`.
+- 새 Pi 리소스 API/화면: 도구, Skills, Prompt templates, Extensions, AGENTS/Context 파일의 실제 발견 결과 조회.
+- 회귀: `test/pi.presentation.test.mjs`, `test/pi.session-store.test.mjs`, `test/http.test.mjs` 확장, `npm run check`에 신규 백엔드 모듈 포함.
+
+### 검증 수준
+- GitHub 파일 생성/수정 확인 및 백엔드 JS 구문 확인. 순수 모듈과 가짜 Pi fixture의 회귀 테스트 **추가**.
+- 이 환경의 Node 22.16 및 npm 패키지 부재로 실제 전체 TSX 컴파일과 Pi SDK 연결 테스트 미실행. 새 테스트를 작성한 것과 통과한 것은 구분한다.
+- 다음 검증 지점: Node 24, Pi 1.7.0 설치, `npm run check && npm test && npm run build`, 프론트 세션 전환, MCP/Skills 인덱스, 모델 응답. CI는 대기보다 기능 구현과 함께 진행.
+
+### 결정
+Pi 코딩 에이전트 순정 SDK를 최우선 활용한다. Subagent/Plan Mode처럼 Pi **예제로 제공하지만 기본 탑재되지 않은** 기능은 실제 설치된 확장을 통해서만 노출한다.
