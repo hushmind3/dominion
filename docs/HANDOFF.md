@@ -21,7 +21,8 @@
 - [Pi 네이티브 모델/쓰기/복원 E2E](https://github.com/hushmind3/dominion/actions/runs/46843429886): 실제 Pi 스트리밍 호출→`write` 도구 실행→로컬 파일 독립 확인→모델 재호출→JSONL 세션 재개 통과. **모델은 로컬 테스트용 OpenAI 호환 서버**이므로 비용·외부 키 없음.
 - [Pi /plan 및 React UI 선택 E2E](https://github.com/hushmind3/dominion/actions/runs/46844306717): 공식 /plan 명령, 모델 계획 수신, `ctx.ui.select` 웹 인터페이스 요청/응답 확인.
 - `test/`: 순수 Pi 호출 경계/권한 UI/파일 접근 보호/실제 파일 수락 조건을 지속적으로 검증.
-- **새로 추가한 파일 결과 HTTP 수락 E2E는 최종 GitHub Actions 결과를 확인해 갱신할 것**. 위 이전 통과 근거를 이후 코드의 통과 증거로 오용하지 않는다.
+- [실제 Pi·HTTP 산출물 검증 E2E](https://github.com/hushmind3/dominion/actions/runs/46844548418): Pi 파일 작성→HTTP 200(실제 파일 내용 일치), Pi 완료 문구와 불일치한 파일→HTTP 422(수락 거부) 성공.
+- [최신 코드/문서 CI 통과](https://github.com/hushmind3/dominion/actions/runs/46844829280): Node 24, npm 설치, TypeScript/JavaScript 검사, 단위 **15/15**, Vite 빌드, Pi SDK 12+14 검사, 실제 Pi 모델/도구/계획 웹 선택·artifact HTTP E2E 통과.
 
 ## 아직 검증/제품화가 필요한 항목
 - 사용자가 연결한 **실제** 원격 LLM·Ollama/로컬 모델, 실제 외부 MCP 서버/인증/Skills, 로컬 Pi CLI 하위 에이전트 작업을 사용자 데이터로 완주하는 시나리오는 별도 현장 검증.
