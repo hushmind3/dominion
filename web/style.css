@@ -90,4 +90,7 @@ textarea::placeholder{color:#7c8394}
 .memory-item{font-size:12px;color:#c8d0da;border-top:1px solid #343b49;padding:9px 0;line-height:1.5}
 .memory-item small{display:block;font-size:9px;color:#747e8d;margin-top:4px}
 @media(max-width:760px){.header-button{padding:7px;font-size:10px}.memory-panel{margin:10px 15px}}
+.verify-fields #verify-field{grid-column:1 / -1}
+.verify-fields input[hidden]{display:none}
+@media(max-width:600px){.verify-fields #verify-field{grid-column:auto}}
 
