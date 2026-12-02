@@ -111,12 +111,33 @@ try{
   const officialExport=parseOfficialPiHtml(await readFile(await savedSession.path(),"utf8"));
   assert.match(JSON.stringify(officialExport.entries),/BROWSER_REAL_PI_REPLY/);
   console.log("PASS Chromium downloaded real official Pi HTML session export");
+  const commandResponse=page.waitForResponse(response=>{
+    if(!response.url().endsWith("/api/sessions/general/messages")||response.request().method()!=="POST")return false;
+    return response.request().postDataJSON()?.text==="/plan";
+  },{timeout:15000});
   await input.fill("/plan");
   await input.press("Enter");
-  await page.getByRole("button",{name:/전송/}).waitFor({state:"visible",timeout:15000});
+  const command=await commandResponse;
+  const commandResult=await command.json();
+  assert.equal(commandResult.status,"command_handled",JSON.stringify(commandResult));
+  await page.getByRole("button",{name:"전송",exact:true}).waitFor({state:"visible",timeout:15000});
+  const planRequest=page.waitForRequest(request=>
+    request.url().endsWith("/api/sessions/general/messages")&&
+    request.method()==="POST"&&request.postDataJSON()?.text==="Make a plan for the browser",
+    {timeout:15000});
   await input.fill("Make a plan for the browser");
   await input.press("Enter");
-  await page.locator(".pi-dialog").waitFor({timeout:10000});
+  await planRequest;
+  try{await page.locator(".pi-dialog").waitFor({timeout:10000});}
+  catch(error){
+    const current=await pi.transcript("general");
+    const ui=await pi.pendingUi("general");
+    console.error("BROWSER_PI_PLAN_DIAGNOSTICS",JSON.stringify({
+      messages:current.messages.slice(-8),running:current.running,ui,
+      dom:await page.locator(".compose").innerText()
+    }).slice(0,4500));
+    throw error;
+  }
   await page.getByRole("button",{name:"Stay in plan mode"}).click();
   await page.getByText(/Inspect browser application/).first().waitFor({timeout:10000});
   await page.locator(".pi-dialog").waitFor({state:"hidden",timeout:10000});
