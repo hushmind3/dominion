@@ -111,7 +111,9 @@ try{
   await page.waitForTimeout(300); // Wait for mobile drawer CSS transition
   const opened=await page.locator(".sidebar").boundingBox();
   assert.ok(opened&&opened.x>=-2,"Mobile menu must be visible when opened");
-  await page.getByRole("button",{name:"메뉴 닫기"}).click();
+  // Overlay covers whole viewport, but the sidebar occupies its left 270px;
+  // click uncovered right edge, not the overlay center behind the sidebar.
+  await page.mouse.click(365,200);
   await page.waitForTimeout(300);
   const closed=await page.locator(".sidebar").boundingBox();
   assert.ok(closed&&closed.x+closed.width<=2,"Mobile menu must close on overlay click");
