@@ -59,8 +59,14 @@ try{
   });
   pi=createPiBridge({workspace,sessionDir:sessions,enableActions:true},{createModels:async()=>runtime});
   await pi.selectModel("mcp","fixture","fixture");
-  const resources=await pi.resources("mcp");
-  assert.ok(resources.extensions.some(x=>String(x.path).includes("mcp")),"Pi MCP extension must be loaded");
+  let resources;
+  for(let i=0;i<60;i++){
+    resources=await pi.resources("mcp");
+    if(resources.tools.some(t=>t.name==="mcp__fixture__echo"))break;
+    await new Promise(resolve=>setTimeout(resolve,50));
+  }
+  assert.ok(resources.tools.some(t=>t.name==="mcp__fixture__echo"),
+    "Real Pi MCP tool must be discovered: "+JSON.stringify(resources));
   const response=await pi.send("mcp","Use the MCP echo tool");
   const receipt=response.messages.find(x=>x.role==="tool"&&x.tool==="mcp__fixture__echo");
   assert.ok(receipt,JSON.stringify(response.messages).slice(-2500));
