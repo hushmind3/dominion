@@ -68,3 +68,14 @@ frontend/src/
 - `test/pi.presentation.test.mjs`: 사용자/모델/도구 결과 구분과 SSE 이벤트 투영
 - `test/http.test.mjs`: 리소스 조회 API 회귀
 - SDK import를 세션 생성까지 지연해 순수 모듈 단위 테스트를 공식 Pi 패키지 설치 없이 실행할 수 있게 했다. 실제 Pi 모델 검증과 구분한다.
+
+## Pi 원본 기능의 직접 연결 (2026-12-02)
+
+- **공식 Pi 1.7.0 npm 패키지**: `@earendil-works/pi-coding-agent`의 기본 AgentSession/SessionManager/ModelRuntime/SettingsManager를 그대로 실행한다.
+- **공식 코드 모드·MCP·도구 검색**: `createCodemodeExtension`, `createMcpExtension`, `createToolSearchExtension`. DOMINION이 별도 에이전트 루프나 MCP 프로토콜 엔진을 생성하지 않는다.
+- **공식 Subagent/Plan Mode 예제**: `src/pi/package-features.mjs`은 설치된 패키지 `dist/index.js`를 기준으로 `../examples/extensions/subagent/index.ts` 및 `../examples/extensions/plan-mode/index.ts`를 찾아 Pi `DefaultResourceLoader.additionalExtensionPaths`에 전달한다. 원본 TypeScript 확장을 복제하지 않는다. 패키지 누락 시 실패한다.
+- **프로젝트 에이전트 프로필·워크플로**: `.pi/agents/` 및 `.pi/prompts/`의 공식 예제 기반 설정. 예제의 고정 Claude 모델 제거. 다른 작업 디렉터리에서는 해당 경로의 Pi 원래 탐색/Trust 규칙을 따름.
+- **순정 Pi 세션 조작**: `src/pi/session-controls.mjs`: `getAvailableThinkingLevels()/setThinkingLevel()`, `compact()`, `reload()`, `SessionManager.getTree()`, `navigateTree()`. 프론트는 `PiNativeControls.tsx`에서 직접 API 호출한다.
+- **작업별 권한 스코프**: 기본은 SDK의 읽기 전용 도구 집합과 Pi Code Mode/Tool Search만 활성화. 외부 자식 에이전트/계획 확장 및 MCP 서버 연결은 `DOMINION_ENABLE_ACTIONS=1`에서 활성화한다. 프로젝트의 임의 확장/Skills 자체는 실제 코드이므로 Pi 원래 Trust 경계도 적용.
+- **전송 API 추가**: `POST /api/sessions/:id/thinking`, `POST .../compact`, `POST .../reload`, `GET .../tree`, `POST .../navigate`. 리소스 API는 공식 Pi의 현재 설치된 도구/Skills/Extension/Prompt/Context 상태를 전달.
+- **Plan Mode 제약**: 원본 예제의 선택 창/Widget은 터미널 UI에 의존한다. SDK가 웹 UI를 공급하지 않는 상황에서는 실제 상호작용의 완전성을 확인하지 못했다. 공식 예제 등록을 UI 기능 완주로 오인하지 않는다.
