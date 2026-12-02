@@ -11,7 +11,15 @@ test("Fresh Pi server exposes local app and relays one real engine request",asyn
     list:async()=>["general"],
     transcript:async id=>({session:id,items:[],hasEarlier:false}),
     usage:async()=>({models:{}}),
-    send:async(...args)=>{calls.push(args);return {status:"completed",answer:"Pi response"};},
+    send:async(...args)=>{
+      calls.push(args);
+      return args[3]?.length?{status:"verification_failed",answer:"Pi said done",
+        verified:false,checkResults:[{kind:"fileExists",path:"missing.txt",ok:false}]}:
+        {status:"completed",answer:"Pi response",verified:null,checkResults:[]};
+    },
+    approvals:()=>[{id:"00000000-0000-4000-8000-000000000001",
+      tool:"bash",session:"general",argumentsText:'{"command":"echo hi"}'}],
+    decideApproval:(id,allow)=>id==="00000000-0000-4000-8000-000000000001"&&allow===true,
     watch:async(_id,onChange)=>{onChange({entries:[]});return ()=>{stopped++;};}
   };
   const server=makeHttpServer(engine);server.listen(0,"127.0.0.1");await once(server,"listening");
@@ -27,7 +35,26 @@ test("Fresh Pi server exposes local app and relays one real engine request",asyn
     });
     assert.equal(response.status,200);
     assert.equal((await response.json()).answer,"Pi response");
-    assert.deepEqual(calls,[["general","안녕하세요","request_1"]]);
+    assert.deepEqual(calls,[["general","안녕하세요","request_1",undefined]]);
+    const pending=await (await fetch(address+"/api/approvals")).json();
+    assert.equal(pending.pending[0].tool,"bash");
+    const granted=await fetch(address+"/api/approvals/00000000-0000-4000-8000-000000000001",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({allow:true})
+    });
+    assert.equal(granted.status,200);
+    const invalidApproval=await fetch(address+"/api/approvals/00000000-0000-4000-8000-000000000001",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({allow:"yes"})
+    });
+    assert.equal(invalidApproval.status,400);
+    const checked=await fetch(address+"/api/sessions/general/messages",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({text:"write file",requestId:"request_2",
+        checks:[{kind:"fileExists",path:"missing.txt"}]})
+    });
+    assert.equal(checked.status,422,"Failed on-disk acceptance must not be reported as success");
+    assert.equal((await checked.json()).verified,false);
     const blocked=await fetch(address+"/api/sessions/../messages",{
       method:"POST",headers:{"content-type":"application/json"},body:"{}"
     });
