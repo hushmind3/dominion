@@ -1,51 +1,38 @@
-# branch3 최신 인수인계 · 2026-12-02
+# branch3 인수인계 — 2026-12-02
 
-## 사용자 확정 결정
-**순정 Pi Coding Agent 1.7.0 + Node.js 백엔드 + React·TypeScript·Vite·Tailwind CSS 4 프론트.** Rust를 복원하지 않는다. Pi 엔진을 재작성하거나 Durable 레이어 위에 자체 하네스를 다시 만들지 않는다. Pi 순정 기능을 사용한다.
+## 사용자가 확정한 구조
+**하네스 자체가 공식 Pi Coding Agent 1.7.0**. Node.js는 Pi 실행 환경이고 React 19·TypeScript 7·Vite 8·Tailwind 4는 DOMINION UI다. **Rust 백엔드 복원이나 별도 에이전트 하네스 생성 금지**. 담당 수정은 `branch3` 한정. 이전 지시 불이행으로 초기화된 사건과 책임: [INCIDENT-BRANCH3-RESET-2026-12-02.md](INCIDENT-BRANCH3-RESET-2026-12-02.md).
 
-이 결정에 도달한 이유와 이전 어시스턴트의 반복적 지시 불이행은 [초기화 사건](INCIDENT-BRANCH3-RESET-2026-12-02.md)에 기록되어 있다.
+## 현재 소스 (2026-12-02)
+- `src/pi/session-factory.mjs`: 순정 Pi SDK `createAgentSession` / `ModelRuntime` / `SessionManager` / `DefaultResourceLoader` / Code Mode / Tool Search / MCP 사용.
+- `src/pi/package-features.mjs`: 설치된 Pi npm 패키지의 **원본** Subagent / Plan Mode / permission-gate / protected-paths 예제를 직접 로딩. 별도 구현 아님. 실행 허용 모드에서만 활성화.
+- `.pi/agents/` 4개, `.pi/prompts/` 3개: 공식 예제 기반 작업 프로필·체인 템플릿. 하드코딩된 Claude 모델 제거, Pi에서 사용자가 고른 모델 계승.
+- `src/pi/session-store.mjs`: 실제 Pi JSONL 대화의 세션 핸들 보관·이벤트 구독. `src/pi/presentation.mjs`: Pi 이벤트→화면 투영.
+- `src/pi/ui-bridge.mjs`: Pi 원본 `ExtensionUIContext`의 확인/선택/입력/편집 요청을 React 대화창에 연결. 1회 응답, 타임아웃 거절, 세션 종료 취소. Pi Plan Mode의 `ctx.ui.select`와 프로젝트 에이전트 신뢰 확인 지원.
+- `src/pi/session-controls.mjs`: 공식 Pi 사고 수준/문맥 압축/재로딩/세션 분기 탐색·이동 위임. 자체 알고리즘 없음.
+- `src/engine.mjs`, `src/http.mjs`, `src/main.mjs`: Pi→로컬 HTTP/SSE 교환, 모델 변경, 중지, 실제 리소스 표시, 확장 확인창 답변.
+- `src/workspace/files.mjs`: 경로·심볼릭 링크 격리, 숨김 비밀 파일 제한, 디렉터리 탐색/텍스트 미리보기.
+- `src/workspace/verify.mjs`: Pi 응답 문구가 아닌 진짜 파일 존재/부재/내용/해시/JSON 값 기준 검증. `POST /api/sessions/:id/messages`의 선택적 `checks`로 실패 시 HTTP 422.
+- `frontend/src/`: 모듈형 React UI — 세션·대화·실시간 도구 기록·모델 관리·Pi 원본 Ext/Skills/Prompts/Context 조회·원본 사고/압축/트리 설정·확장 승인 선택·파일 탐색/미리보기·실제 결과 수락 조건.
 
-## 실제 반영한 코드
-- `package.json`: `@earendil-works/pi-coding-agent@1.7.0`, React 19.3, TypeScript 7, Vite 8.4, Tailwind 4.3.5.
-- `src/engine.mjs`: 공식 `createAgentSession`, `SessionManager.open`, `ModelRuntime`. 대화·툴·압축·문맥·세션은 Pi 소유. DOMINION 코드 역할은 HTTP 이벤트 전송뿐이다.
-- 공식 `DefaultResourceLoader`로 Pi Code Mode, Tool Search, MCP 확장 등록. Pi 설정 및 프로젝트 Skills·컨텍스트 탐색은 SDK를 통해 제공.
-- `src/http.mjs`: 로컬 전용 API, 세션, 모델 전환, 실행 중단, SSE. 빌드된 React 정적 배포.
-- `frontend/`: React·TSX 기반 반응형 UI. 대화·세션·모델 선택·Pi 도구 실행 이벤트·토큰/캐시 사용량·중단·상태패널.
-- `scripts/evaluate.mjs`: 실제 Pi 작업을 호출한 다음 모델의 완료 선언이 아닌 로컬 파일을 독립 검사.
-- 순정 Pi와 중복되는 `src/models.mjs`, `src/approval.mjs`, `src/audit.mjs`, `src/budget.mjs`, `src/memory.mjs`, `src/subagent.mjs`, `src/verification.mjs`, 이전 `web/`, 관련 테스트 파일 삭제. 삭제한 구현의 기존 Git 기록은 남겨둠.
+## 실제 실행 검증 근거
+**GitHub Actions Node 24, `npm install` / TypeScript 확인 / Node 테스트 / Vite 빌드 통과**. 과거 문서의 '패키지 설치 및 프론트 빌드 미검증' 상태는 오래된 기록이며 현재 사실과 다름.
+- [실제 Pi 1.7.0 SDK 구동 CI](https://github.com/hushmind3/dominion/actions/runs/46842178613): 읽기 전용 12/12, 실행 허용 12/12. 공식 Subagent/Plan Mode 로딩, 실제 JSONL 세션, API, React 정적 서버 확인.
+- [Pi 네이티브 모델/쓰기/복원 E2E](https://github.com/hushmind3/dominion/actions/runs/46843429886): 실제 Pi 스트리밍 호출→`write` 도구 실행→로컬 파일 독립 확인→모델 재호출→JSONL 세션 재개 통과. **모델은 로컬 테스트용 OpenAI 호환 서버**이므로 비용·외부 키 없음.
+- [Pi /plan 및 React UI 선택 E2E](https://github.com/hushmind3/dominion/actions/runs/46844306717): 공식 /plan 명령, 모델 계획 수신, `ctx.ui.select` 웹 인터페이스 요청/응답 확인.
+- `test/`: 순수 Pi 호출 경계/권한 UI/파일 접근 보호/실제 파일 수락 조건을 지속적으로 검증.
+- **새로 추가한 파일 결과 HTTP 수락 E2E는 최종 GitHub Actions 결과를 확인해 갱신할 것**. 위 이전 통과 근거를 이후 코드의 통과 증거로 오용하지 않는다.
 
-## 실행 및 검증 상태
-- 직접 확인: Pi 1.7.0 SDK 소스, 공식 예제(세션, 모델, 확장, MCP) 및 패키지 내보내기. GitHub 최신 Node JS 백엔드/테스트 7개 파일 V8 구문 확인. 로컬에 작성한 동일 전송 경계의 설정 2개 + HTTP 목 객체 1개 테스트 **3/3 통과**. 이는 순정 Pi 라이브러리 통합 테스트가 아니다.
-- 아직 실행 미확인: 전체 npm 설치, React TypeScript 컴파일, Pi 실모델 추론, Skills/MCP 실제 연결, Windows/macOS 통합 실행. 현재 환경에서 npm 오프라인 설치는 `ENOTCACHED`(Pi 1.7.0 패키지 캐시 없음)로 실패했고, 온라인 registry 접근도 제한되어 있다. CI 스크립트는 존재하나 통과 사실을 주장하지 않는다.
-- 순정 Pi 세션은 JSONL이므로 이전 자체 `pi-durable` SQLite 대화와 자동 호환되지 않는다. 기존 내용은 삭제 브랜치의 Git 기록에 있으며, 사용자가 승인하지 않은 데이터 복구를 진행하지 않는다.
-- 공식 Pi 기본 도구는 로컬 실제 파일 조작이 가능하다. 현재 기본은 read-only, `DOMINION_ENABLE_ACTIONS=1`에서 공식 쓰기 도구 활성화. 사용자 승인을 위한 별도 자체 하네스는 부활시키지 않는다.
+## 아직 검증/제품화가 필요한 항목
+- 사용자가 연결한 **실제** 원격 LLM·Ollama/로컬 모델, 실제 외부 MCP 서버/인증/Skills, 로컬 Pi CLI 하위 에이전트 작업을 사용자 데이터로 완주하는 시나리오는 별도 현장 검증.
+- 모델 계정·OAuth 설정 및 제공자 장애/비용 UX, 백그라운드 작업·큐·재시도 시나리오, 복수 창·장시간 운영의 스트레스/복구, React 실제 브라우저 시나리오, Windows/macOS 데스크톱 패키징은 최종 완주하지 못함.
+- **일부 Pi 예제(Plan Mode)는 TUI 전용 위젯/컴포넌트도 있으므로** 브라우저 UI 어댑터에서 현재 지원하는 대화상자/상태/텍스트 위젯 외의 화면 전체 동일성은 보장하지 않음.
+- 실제 도구 실행 허용은 `DOMINION_ENABLE_ACTIONS=1`에서만. 기본은 읽기 전용. Pi 공식 permission-gate/protected-paths 예제를 활성화하며 임의 스크립트·Skills 신뢰는 사용자가 관리.
 
-## 2026-12-02 최신 작업: 순정 Pi 기능 재사용·모듈화
-- 백엔드 `src/engine.mjs`의 SDK 세션 생성·동시 열기 관리·이벤트 투영을 각각 `src/pi/{session-factory,session-store,presentation}.mjs`로 분리. `engine.mjs`은 UI 전송만 담당(89줄). Pi의 자체 에이전트 로직을 추가하지 않았다.
-- 프론트 `frontend/src/App.tsx` 175줄 단일 컴포넌트 → 23줄 조립 파일. 상태 관리는 `hooks/usePiWorkspace.ts`, 8개 독립 컴포넌트로 분리.
-- 공식 Pi `getAllTools()`, `DefaultResourceLoader.getSkills()/getPrompts()/getExtensions()/getAgentsFiles()`를 `GET /api/sessions/:id/resources`로 연결. UI에 실제 발견한 리소스를 표시한다. 단순한 '지원 예정' 더미 목록이 아니다.
-- `test/pi.presentation.test.mjs`, `test/pi.session-store.test.mjs` 및 HTTP API 회귀 테스트 추가. `npm run check`에 새 백엔드 파일 전체 포함.
-- 개발 기술·모듈 의존과 SDK 재사용 기준은 [ARCHITECTURE.md](ARCHITECTURE.md)에 구분. 순정 Pi의 **내장 기능**과 예제로만 제공하는 Subagent/Plan mode를 구별한다.
-- **추가 직접 검사:** 최신 GitHub 소스를 V8에 로드하고 Pi를 모의한 단위 검사를 실행했다. 순수 메시지/이벤트 투영 4개, 세션 동시 열기·이벤트·정리·종료 4개, 얇은 SDK 전송·Skills·Extensions·Context·모델 변경 6개 — 총 **14/14 통과**. 실제 Pi 1.7.0 패키지나 모델을 실행한 검사는 아니다.
-- **실행 상태:** 모듈별 소스 반영, 백엔드 V8 구문 확인, 위 14개 단위 검증까지 완료. 프론트 TSX 전체 컴파일·Pi 실모델·MCP 연결 실동작을 통과했다고 기록하지 않는다. 설치 환경 제약은 이전 섹션과 동일하다.
+## 재개 우선순위
+1. 최신 CI의 artifact acceptance E2E 결과 확인 및 실패 시 실제 코드 수정.
+2. 현장 모델/로컬 Ollama + Pi Subagent 실제 복수 작업 + 외부 MCP와 승인 UI 사용자 시나리오 통합 검증.
+3. React 브라우저 자동 테스트, 작업 큐/중단/복구·사용자 권한 UX, 성능/토큰 비용 실측.
+4. GitHub 브랜치 한정 개발 계속. 실제 결과와 문서/커밋을 함께 갱신.
 
-## 2026-12-02 최신 추가: Pi 공식 기능 원본 연결
-
-**검색 및 공식 코드 확인 후 사용자 지시로 반영:**
-- `src/pi/package-features.mjs`: 설치한 `@earendil-works/pi-coding-agent@1.7.0` npm 패키지의 `examples/extensions/subagent/index.ts` / `plan-mode/index.ts`를 직접 찾는다. 두 확장의 구현 자체를 복제·개조하지 않는다. npm `package.json.files`에 examples 포함된 것을 원본으로 확인했고, 없을 경우 명시적 오류로 중단한다.
-- `src/pi/session-factory.mjs`: Pi의 `DefaultResourceLoader.additionalExtensionPaths`로 공식 Subagent·Plan Mode 예제를 로딩. 기본 읽기 전용 모드에서는 외부 자식 프로세스 및 계획 도구의 권한 우회 위험 때문에 두 확장을 로딩하지 않으며, `DOMINION_ENABLE_ACTIONS=1`이면 사용한다. Code Mode, Tool Search, MCP는 Pi 제공 팩토리를 그대로 사용한다. 읽기 전용에서는 MCP 연결을 자동 활성화하지 않는다.
-- `.pi/agents/{scout,planner,worker,reviewer}.md`: 공식 Pi 1.7.0 예제 기반, 하드코딩된 유료 Claude 모델만 제거해 현재 선택한 Pi 모델 계승. `.pi/prompts/{implement,implement-and-review,scout-and-plan}.md`: 공식 예제에서 `agentScope:"project"` 명시. 프로젝트 작업 공간에서 발견되는 구조이며 다른 외부 workspace에서는 해당 폴더의 배치·Trust 설정이 필요하다.
-- `src/pi/session-controls.mjs` / API / `frontend/src/components/PiNativeControls.tsx`: Pi 원본 `setThinkingLevel`, `getAvailableThinkingLevels`, `compact`, `reload`, `SessionManager.getTree`, `navigateTree` 호출. 자체 압축/계획 루프·분기 저장소는 도입하지 않음.
-- 프론트 `QuickStarts`는 실제 `ResourceLoader.getPrompts()`에서 조회한 템플릿을 우선 표시하고, SDK 확장 명령이 모델 응답 없이 처리될 때 이전 답변을 반복 출력하지 않게 수정.
-- 공식 MIT 라이선스·검색 후보·원본 파일별 채택/기각을 [RESEARCH.md](RESEARCH.md)에 기록.
-
-**검증:** GitHub 실제 소스 기반 V8 평가로 공식 npm 예제 경로·원본 파일 누락 실패·Pi 네이티브 호출·읽기 전용 로딩 분기·React 연결 **10/10 확인**. 공식 패키지를 실제 설치하여 실행한 결과가 아니며, npm 1.7.0/Node24·React 전체 빌드·Subagent 별도 Pi CLI 호출·Plan Mode 웹 UI 상호작용·MCP 인증은 여전히 검증 전이다. Plan Mode 예제는 TUI 상호작용에 의존하므로 SDK 웹 UI에서 전체 대화 상호작용이 작동한다고 아직 주장하지 않는다.
-
-## 다음 작업(우선)
-1. **실제 빌드**: Node 24에서 `npm install`, `npm run check`, `npm test`, `npm run build` 실행, 실패 수정.
-2. **Pi 실동작**: 공식 모델 인증, 세션 저장/다시 열기, SSE, 도구 호출, Code Mode/MCP·Skills 실제 동작 확인. UI 화면 기능과 도구 결과 비교.
-3. **제품 확장**: Pi 확장 기반 권한·작업 큐·다중 에이전트, 파일 탐색·미리보기·결과물 검증·세부 모델 설정. Pi에 없는 제품 계층으로만 구현.
-4. **평가**: `npm run evaluate -- --allow-effects` 실제 산출물, 토큰, 시간 비교.
-
-## 주의
-과거 HANDOFF에는 삭제한 Durable 구현의 기능 설명이 남아 있었다. 현재 소스가 기준이며, 본 문서가 최신이다. 기능 구현만 보고 성공·완성이라고 선언하지 말 것.
+`docs/ARCHITECTURE.md`: 경계·API, `docs/RESEARCH.md`: upstream 검토·라이선스, `docs/WORKLOG.md`: 실행·실패 이력.
