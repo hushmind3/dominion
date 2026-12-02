@@ -26,3 +26,45 @@ DOMINION transport (src/http.mjs, src/engine.mjs)
 
 ## 검증 범위
 SDK 원본 문서·코드 API 확인, Node 구문 및 최소 설정 테스트만 확인. 실빌드/통합실행은 미검증. 조작한 README나 자체 테스트를 공식 Pi 통합 통과로 취급하지 않는다.
+
+## 2026-12-02 모듈 분리 — 실제 파일
+
+```
+src/
+  config.mjs                # 환경설정과 ID 입력 검증
+  main.mjs                  # 단일 진입점
+  engine.mjs                # Pi API를 UI용으로 노출하는 얇은 Facade
+  http.mjs                  # HTTP/SSE 및 정적 React 전달
+  pi/
+    session-factory.mjs     # Pi createAgentSession / ResourceLoader / MCP (공식 SDK)
+    session-store.mjs       # 이름→실제 Pi 세션 객체, 동시 열기 방지, 종료
+    presentation.mjs        # 순정 Pi 이벤트·도구 결과의 UI 투영
+frontend/src/
+  App.tsx                   # 23줄 조립 컴포넌트
+  api.ts                    # 서버 계약 및 SSE 연결
+  hooks/usePiWorkspace.ts   # 세션·실행·모델·UI 상태 관리
+  components/
+    Brand.tsx
+    SessionSidebar.tsx
+    WorkspaceHeader.tsx
+    ConversationPane.tsx
+    MessageBubble.tsx
+    QuickStarts.tsx
+    InspectorPanel.tsx      # Pi의 실제 Tools/Skills/Extensions/Context 표시
+    ModelDialog.tsx
+```
+
+### 실제 Pi 재사용 경계
+- Pi 자체: `createAgentSession`, `SessionManager`, `ModelRuntime`, `SettingsManager`, `DefaultResourceLoader`, `createCodemodeExtension`, `createToolSearchExtension`, `createMcpExtension`.
+- Pi의 `ResourceLoader.getSkills()`, `getPrompts()`, `getExtensions()`, `getAgentsFiles()` 및 `AgentSession.getAllTools()` 결과를 **그대로 근거로** API/화면에 표시한다. 별도 DOMINION 리소스 레지스트리 금지.
+- DOMINION: 로컬 서버, 세션 이름 매핑, UI 이벤트 전달, 컴포넌트 표시, 로컬 실행 상태만 보관. 에이전트 생성·계획·컴팩션·도구 검색·Skills 처리 재구현 금지.
+- 공식 Pi Extension의 Subagent/Plan mode **예제**는 기본 설치에 자동 포함된다고 취급하지 않는다. 설치된 확장은 실제 `getExtensions()` 결과로 구별한다.
+
+### HTTP 추가
+- `GET /api/sessions/:id/resources`: Pi가 실제 로딩한 도구/Skills/템플릿/확장/컨텍스트 파일의 목록. 텍스트 전문이나 비밀 키를 반환하지 않는다.
+
+### 모듈 경계 검증
+- `test/pi.session-store.test.mjs`: 가짜 Pi 세션으로 동시 열기·이벤트 전달·정상 종료·경로 검증
+- `test/pi.presentation.test.mjs`: 사용자/모델/도구 결과 구분과 SSE 이벤트 투영
+- `test/http.test.mjs`: 리소스 조회 API 회귀
+- SDK import를 세션 생성까지 지연해 순수 모듈 단위 테스트를 공식 Pi 패키지 설치 없이 실행할 수 있게 했다. 실제 Pi 모델 검증과 구분한다.
