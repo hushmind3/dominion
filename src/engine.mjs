@@ -1,4 +1,6 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import {mkdir,readFile} from "node:fs/promises";
+import {join} from "node:path";
 import { requestText } from "./config.mjs";
 import { createSessionStore } from "./pi/session-store.mjs";
 import {requireIdle,thinkingLevels,setThinking,compact,reload,sessionTree,navigate} from "./pi/session-controls.mjs";
@@ -109,6 +111,16 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
   }
   // The official Pi SDK already owns steering and follow-up queues.
   // Keep DOMINION as an HTTP adapter, not a second task scheduler.
+  async function exportHtml(id){
+    const state=await open(id);
+    if(state.working||!state.session.isIdle)
+      throw Object.assign(new Error("Wait until Pi finishes the current task to export"),{status:409});
+    const exportsDir=join(config.sessionDir,"exports");
+    await mkdir(exportsDir,{recursive:true});
+    const filepath=join(exportsDir,id+".html");
+    await state.session.exportToHtml(filepath);
+    return {name:"dominion-"+id+".html",content:await readFile(filepath)};
+  }
   async function queued(id){
     const state=await open(id);
     const steering=[...state.session.getSteeringMessages()];
@@ -156,5 +168,5 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
   }
   return {send,transcript,list:store.list,abort,currentModel,availableModels,
     selectModel,configureRuntimeKey,removeRuntimeKey,setThinkingLevel,compactSession,reloadSession,tree,navigateSession,
-    resources,queued,queueMessage,clearQueued,pendingUi,answerUi,watch,close:store.close};
+    resources,exportHtml,queued,queueMessage,clearQueued,pendingUi,answerUi,watch,close:store.close};
 }
