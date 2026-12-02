@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
-import {mkdtemp,mkdir,writeFile,rm} from "node:fs/promises";
+import {mkdtemp,mkdir,writeFile,readFile,rm} from "node:fs/promises";
 import {createServer} from "node:http";
 import {once} from "node:events";
 import {join} from "node:path";
@@ -102,6 +102,13 @@ try{
   await page.getByRole("button",{name:"설정"}).click();
   await page.getByText("Pi 문맥 압축 실행").waitFor();
   console.log("PASS official Pi controls available in real React settings");
+  const [savedSession]=await Promise.all([
+    page.waitForEvent("download",{timeout:15000}),
+    page.getByRole("button",{name:/원본 Pi 대화 HTML 내보내기/}).click()
+  ]);
+  assert.equal(savedSession.suggestedFilename(),"dominion-general.html");
+  assert.match(await readFile(await savedSession.path(),"utf8"),/BROWSER_REAL_PI_REPLY/);
+  console.log("PASS Chromium downloaded real official Pi HTML session export");
   await input.fill("/plan");
   await input.press("Enter");
   await page.getByRole("button",{name:/전송/}).waitFor({state:"visible",timeout:15000});
