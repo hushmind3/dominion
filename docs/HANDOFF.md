@@ -111,3 +111,9 @@ Next: fix any post-deletion compiler and stale test contracts, exercise real bro
 - 코드 커밋: `89957bb9`, `10ed6ccb`, `8d451c8a`, `1da2fcdf`, `87b16c85`, `44a692e0`, `1c897a17`, `500cc6bb`, `1c1e625f`.
 - 검증: 원격 GitHub 커밋 및 소스 경로 정적 재조회. 새 E2E는 추가했으나 실행하지 못했고, 실제 Room 기능·원장/승인·다중 화자 계약 회귀 검증이 필요하다. 과거 `room_context::compile`은 테스트/다른 경로 보존을 위해 소스에 남아 있으므로 물리적 잔재 제거가 완결된 것은 아니다.
 - 다음: Rust의 중복 UI execution projection 축소, 프로세스당 1회 Pi 브리지 재실행 제거, Codex CLI 연동, 실제 모델 비교/배포 검증. 복구 불확실 시 중복 유료 호출 불가 원칙 유지.
+
+### Pi-native Room 후속 검토 및 정합성
+- Room evidence는 현재 주인 발화 뒤 다음 *주인* 발화 이전의 자료만 현재 턴 workboard로 해석한다. 외부 참가자의 사용자형 발언은 주인과 구별해 peer 증거로 처리한다. 과거 본인 응답은 Pi SQLite transcript에만 있다.
+- 실행 스키마 `contextPolicy`를 `pi-durable-native-transcript`로 변경해 더는 폐기된 Rust 컨텍스트 랭커가 실행된 것으로 보고하지 않는다.
+- 방 기본 프롬프트 및 2턴 Pi Durable 재사용 검증 테스트 추가. 코드 커밋: `1c897a17`, `500cc6bb`, `1c1e625f`, `70c24a01`, `11e9bf4f`.
+- 실제 cargo/Node Pi 의존성 실행 결과는 미확정. 백엔드 상주 서비스/기존 projection 완전 제거/모든 Pi 능력과 제품 UI 재연결은 미완료.
