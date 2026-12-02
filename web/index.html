@@ -57,9 +57,11 @@
                 <option value="fileExists">파일 존재 확인</option>
                 <option value="fileContains">파일 내용 확인</option>
                 <option value="fileAbsent">파일 삭제 확인</option>
+                <option value="jsonFieldEquals">JSON 필드 확인</option>
               </select>
               <input id="verify-path" type="text" maxlength="512" placeholder="작업 폴더 내 경로 (예: src/main.js)" aria-label="검증 파일 경로">
-              <input id="verify-contains" type="text" maxlength="4096" placeholder="파일에 포함돼야 할 문구 (내용 확인 시)" aria-label="검증 문구">
+              <input id="verify-field" type="text" maxlength="80" placeholder="JSON 필드명 (예: runtime)" aria-label="JSON 필드명">
+              <input id="verify-contains" type="text" maxlength="4096" placeholder="문구 또는 JSON 값 (문자열은 따옴표 포함)" aria-label="검증 문구 또는 값">
             </div>
           </details>
           <div class="composer-toolbar">
