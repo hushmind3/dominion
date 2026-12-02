@@ -43,7 +43,6 @@ export function createApprovalGate({timeoutMs=120000,sessionFor=()=>null}={}){
       pending.set(id,item);
       context?.abortSignal?.addEventListener?.("abort",onAbort,{once:true});
       timer=setTimeout(()=>finish({block:"Owner approval timed out"}),timeoutMs);
-      timer.unref?.();
     });
   }
   function close(){
