@@ -63,3 +63,11 @@ textarea::placeholder{color:#7c8394}
 .approval-actions button{padding:8px 12px;border:1px solid #71616b;border-radius:9px;background:#393039;color:#f6e7e4}
 .approval-actions button.allow{border-color:#aaa1ff;color:#eeeaff;background:#423d68}
 .approval-actions button:disabled{opacity:.5;cursor:wait}
+
+.verify-options{margin:-2px 0 13px;color:#a5acc1;font-size:11px;border-top:1px solid #343947;padding-top:8px}
+.verify-options summary{cursor:pointer;display:inline-block}
+.verify-options[open] summary{margin-bottom:10px}
+.verify-fields{display:grid;grid-template-columns:160px 1fr;gap:8px}
+.verify-fields select,.verify-fields input{min-width:0;border:1px solid #424856;border-radius:8px;padding:9px;background:#171c25;color:#ebeef6;font-size:11px}
+.verify-fields #verify-contains{grid-column:1 / -1}
+@media(max-width:600px){.verify-fields{grid-template-columns:1fr}.verify-fields #verify-contains{grid-column:auto}}
