@@ -25,6 +25,10 @@ export function piEvent(event,id){
     result.toolCallId=event.toolCallId;
     if(event.type==="tool_execution_end")result.isError=event.isError;
   }
+  if(event.type==="queue_update"){
+    result.steering=[...event.steering];
+    result.followUp=[...event.followUp];
+  }
   if(event.type==="auto_retry_start")result.reason=event.errorMessage;
   return result;
 }
