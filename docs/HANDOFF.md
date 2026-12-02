@@ -20,6 +20,14 @@
 - 순정 Pi 세션은 JSONL이므로 이전 자체 `pi-durable` SQLite 대화와 자동 호환되지 않는다. 기존 내용은 삭제 브랜치의 Git 기록에 있으며, 사용자가 승인하지 않은 데이터 복구를 진행하지 않는다.
 - 공식 Pi 기본 도구는 로컬 실제 파일 조작이 가능하다. 현재 기본은 read-only, `DOMINION_ENABLE_ACTIONS=1`에서 공식 쓰기 도구 활성화. 사용자 승인을 위한 별도 자체 하네스는 부활시키지 않는다.
 
+## 2026-12-02 최신 작업: 순정 Pi 기능 재사용·모듈화
+- 백엔드 `src/engine.mjs`의 SDK 세션 생성·동시 열기 관리·이벤트 투영을 각각 `src/pi/{session-factory,session-store,presentation}.mjs`로 분리. `engine.mjs`은 UI 전송만 담당(89줄). Pi의 자체 에이전트 로직을 추가하지 않았다.
+- 프론트 `frontend/src/App.tsx` 175줄 단일 컴포넌트 → 23줄 조립 파일. 상태 관리는 `hooks/usePiWorkspace.ts`, 8개 독립 컴포넌트로 분리.
+- 공식 Pi `getAllTools()`, `DefaultResourceLoader.getSkills()/getPrompts()/getExtensions()/getAgentsFiles()`를 `GET /api/sessions/:id/resources`로 연결. UI에 실제 발견한 리소스를 표시한다. 단순한 '지원 예정' 더미 목록이 아니다.
+- `test/pi.presentation.test.mjs`, `test/pi.session-store.test.mjs` 및 HTTP API 회귀 테스트 추가. `npm run check`에 새 백엔드 파일 전체 포함.
+- 개발 기술·모듈 의존과 SDK 재사용 기준은 [ARCHITECTURE.md](ARCHITECTURE.md)에 구분. 순정 Pi의 **내장 기능**과 예제로만 제공하는 Subagent/Plan mode를 구별한다.
+- **실행 상태:** 위 코드는 GitHub 반영 및 JS V8 구문 확인 단계. 프론트 TSX 전체 컴파일·Pi 실모델·MCP 연결 실동작을 통과했다고 기록하지 않는다. 설치 환경 제약은 이전 섹션과 동일하다.
+
 ## 다음 작업(우선)
 1. **실제 빌드**: Node 24에서 `npm install`, `npm run check`, `npm test`, `npm run build` 실행, 실패 수정.
 2. **Pi 실동작**: 공식 모델 인증, 세션 저장/다시 열기, SSE, 도구 호출, Code Mode/MCP·Skills 실제 동작 확인. UI 화면 기능과 도구 결과 비교.
