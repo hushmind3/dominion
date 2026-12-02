@@ -10,7 +10,11 @@ async function api(path,options){
   const response=await fetch(path,options);
   let data;
   try{data=await response.json();}catch{throw Error("서버 응답 형식을 읽을 수 없습니다.");}
-  if(!response.ok)throw Error(data.error||data.reason||"요청 실패");
+  if(!response.ok){
+    const error=new Error(data.error||data.reason||data.status||"요청 실패");
+    error.detail=data;
+    throw error;
+  }
   return data;
 }
 function message(role,text){
@@ -114,8 +118,18 @@ async function switchSession(id){
   await Promise.all([load(),refreshSessions(),refreshApprovals()]);
   watch();
 }
+function requestedChecks(){
+  const path=select("#verify-path").value.trim();
+  if(!path)return [];
+  const kind=select("#verify-kind").value;
+  const content=select("#verify-contains").value;
+  if(kind==="fileContains"&&!content.trim())throw new Error("내용 검증을 선택했다면 포함 문구를 입력하세요");
+  return [{kind,path,...(kind==="fileContains"?{contains:content}:{})}];
+}
 async function send(text){
   if(busy||!text?.trim())return;
+  let checks;
+  try{checks=requestedChecks();}catch(error){showStatus(error.message);return;}
   busy=true;submit.disabled=true;
   showStatus("Pi Durable · 실행 중");
   empty.hidden=true;
@@ -124,14 +138,24 @@ async function send(text){
   try{
     const result=await api("/api/sessions/"+encodeURIComponent(current)+"/messages",{
       method:"POST",headers:{"content-type":"application/json"},
-      body:JSON.stringify({text,requestId:crypto.randomUUID()})
+      body:JSON.stringify({text,checks,requestId:crypto.randomUUID()})
     });
     if(result.answer)messages.append(message("assistant",result.answer));
-    showStatus("완료 · Pi SQLite에 기록됨");
+    showStatus(result.verified===true?"실제 산출물 검증 성공 · Pi 실행 기록 저장":
+      "Pi 응답 완료 · 산출물 검증 미설정");
     await Promise.all([load(),refreshSessions()]);
   }catch(error){
-    messages.append(message("assistant","실행 실패: "+error.message));
-    showStatus("실행 오류");
+    if(error.detail?.status==="verification_failed"){
+      const details=(error.detail.checkResults??[]).filter(item=>!item.ok)
+        .map(item=>item.path+" ("+(item.error??item.kind+" 불일치")+")").join("\n");
+      messages.append(message("assistant",
+        "⚠ Pi는 답변을 생성했지만 실제 파일 검증은 실패했습니다.\n"+details+
+        (error.detail.answer?"\n\n모델 답변: "+error.detail.answer:"")));
+      showStatus("산출물 검증 실패 · 작업 미완료");
+    }else{
+      messages.append(message("assistant","실행 실패: "+error.message));
+      showStatus("실행 오류");
+    }
   }finally{
     busy=false;submit.disabled=false;prompt.focus();
   }
