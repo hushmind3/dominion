@@ -121,3 +121,12 @@ React PiExtensionDialog + InspectorPanel
 - **Pi UI 구현 확인:** `scripts/browser-e2e.mjs`에서 실제 설치된 Pi SDK·Node loopback·브라우저 Chromium·Vite build를 연결. 동작 테스트는 모델설정, 채팅, Plan Mode native dialog, 실제 파일 브라우저, 데스크톱/모바일 화면과 메뉴 개폐 좌표. 스크린샷은 GitHub Actions Artifact에 보관.
 - **SSE 동기화:** Pi 원본 `agent_end` 및 `agent_settled`을 React transcript refresh로 연결. `EventSource.onopen`을 통해 재연결되면 offline 상태를 회복. 원본 Pi `setStatus/setWidget`은 React InspectorPanel에서 사용자에게 보여준다.
 - **미구현 제품 경계:** 완전한 작업 큐/비동기 서버 수명·데스크톱 패키징/OS별 설치·인증 OAuth 완료·실제 사용자 원격 MCP 로그인은 별도 완료 요구. CI fixture의 모델 행동은 피상적 더미 응답일 뿐 정확도 평가가 아님.
+
+
+## Pi native 작업 중 추가 지시·큐 제어
+
+사용자(React) → 실행 중 Pi Session → `steer(text)` 또는 `followUp(text)` → 공식 Pi AgentSession 내부 스티어링/후속 큐 → Pi `queue_update` 이벤트 → `src/pi/presentation.mjs` SSE → React 대기 목록. DOMINION은 전송·표시만 담당하며 **추론/큐 알고리즘을 추가하지 않는다.**
+
+API: `GET /api/sessions/:id/queue`(대기 수/내역), `POST`(mode=`steer|followUp`, text), `DELETE`(Pi `clearQueue`). 실행 중 외 POST는 HTTP409. `scripts/pi-queue-e2e.mjs`는 실제 SDK + 로컬 모델 + 동일 HTTP API를 통해 실행 중 명령 처리 검증.
+
+모바일 InspectorPanel은 1070px 이하 기본 닫힘, 상단 설정 버튼으로 overlay drawer를 띄우며 Pi 설정·도구·파일 탭을 사용. 데스크톱에서는 기존 우측 분할 패널 유지. [Chromium CI 46850389129](https://github.com/hushmind3/dominion/actions/runs/46850389129) 검증.
