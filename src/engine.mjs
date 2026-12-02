@@ -64,6 +64,7 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
     // pretend Skills/MCP registry or duplicate prompt content in DOMINION.
     const skills=state.resourceLoader.getSkills();
     const prompts=state.resourceLoader.getPrompts();
+    const extensions=state.resourceLoader.getExtensions();
     return {
       activeTools:state.session.getActiveToolNames(),
       tools:state.session.getAllTools().map(tool=>({
@@ -73,7 +74,13 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
         name:skill.name,description:skill.description,location:skill.filePath??skill.path??null
       })),
       prompts:prompts.prompts.map(template=>({name:template.name,description:template.description})),
-      diagnostics:[...skills.diagnostics,...prompts.diagnostics].map(diagnostic=>({
+      extensions:extensions.extensions.map(extension=>({
+        path:extension.path,
+        tools:[...extension.tools.keys()],
+        commands:[...extension.commands.keys()]
+      })),
+      contextFiles:state.resourceLoader.getAgentsFiles().agentsFiles.map(file=>file.path),
+      diagnostics:[...skills.diagnostics,...prompts.diagnostics,...extensions.errors.map(error=>({message:error.error,source:error.path}))].map(diagnostic=>({
         message:diagnostic.message??String(diagnostic),source:diagnostic.source??null
       }))
     };
