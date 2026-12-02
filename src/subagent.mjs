@@ -35,7 +35,9 @@ export function makeSubagentExtension() {
           const settled=await submitted.wait(context);
           if(settled.status!=="done"||settled.type!=="input")
             return {output:[{type:"text",text:"Subagent not completed: "+String(settled.reason??"unknown") }],isError:true};
-          const answer=await api.entry(AssistantEntry,settled.answer,context);
+          // Read the child's answer through the Pi session transaction;
+          // api.entry() is scoped to the parent conversation.
+          const answer=await api.commit(tx=>tx.entry(AssistantEntry,settled.answer),context);
           const message=answer?.model?.map(model=>model.content?.filter(c=>c.type==="text")
             .map(c=>c.text).join("")??"").join("\n")??"";
           return {
