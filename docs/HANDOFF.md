@@ -1,7 +1,12 @@
 # branch3 — fresh Pi-native bootstrap (2026-12-02)
 
-## Owner decision
-The previous branch3 contents were deliberately erased (parent commit 771ad2d4). Build Pi first from a blank branch, not a Rust host with Pi embedded. Do not resurrect deleted files. Other branches remain separate.
+## 초기화의 실제 원인 — 필독
+**branch3 초기화는 사용자의 임의적인 설계 변경이 아니다.** 이전 어시스턴트가 'Pi로 전면 교체' 지시를 반복해서 불완전하게 이행하고 Rust 래퍼를 잔존시켜 사용자가 분노한 결과이다. 사용자가 빈 브랜치로 다시 시작하라고 명령했고 어시스턴트가 `771ad2d4`로 전부 삭제했다. 사용자 책임으로 돌리거나 단순히 Owner decision으로 축약해서는 안 된다.
+
+**원인, 실제 사용자 발언, 부분 수정 누적, 삭제 및 재설치 커밋, 기록 누락까지:** [초기화 사건 경위](docs/INCIDENT-BRANCH3-RESET-2026-12-02.md)
+
+## 새 시작 지시
+빈 branch3에서 Pi 원본 중심으로 재구축한다. 기존 Rust 하네스·Node 브리지·중복 실행기를 복원하지 않는다. 다른 브랜치는 별도다.
 
 ## Actual implementation
 - Packages pinned to official @earendil-works/pi-durable, pi-ai, chord and pi-codemode 1.7.0; Node >=22.19.
