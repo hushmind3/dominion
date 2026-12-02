@@ -16,6 +16,7 @@ import { setupModels } from "./models.mjs";
 import { createApprovalGate } from "./approval.mjs";
 import { validateChecks, verifyChecks } from "./verification.mjs";
 import { makeSubagentExtension } from "./subagent.mjs";
+import { makeApprovalAudit } from "./audit.mjs";
 
 function textParts(message){
   const content=message?.content;
@@ -38,6 +39,7 @@ function normalizeEntry(entry){
 export function createPiEngine(config,{models=setupModels(config)}={}){
   const open=new Map();
   const opening=new Map();
+  const audit=makeApprovalAudit(config.dataDir);
   const sandbox=new CodemodeSandbox({memoryLimitBytes:256*1024*1024});
   // A registry belongs to exactly one Pi SQLite session. Every owned child
   // conversation uses that session's gate, including after a cold restart.
@@ -67,7 +69,7 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
       await mkdir(join(config.dataDir,"sessions"),{recursive:true});
       await mkdir(config.workspace,{recursive:true});
       const file=join(config.dataDir,"sessions",id+".sqlite");
-      const approvalGate=createApprovalGate({sessionFor:()=>id});
+      const approvalGate=createApprovalGate({sessionFor:()=>id,onDecision:audit});
       const registry=installRegistry(approvalGate);
       const harness=await Harness.open(await openNodeSqliteStorage(file),{
         models,registry,
