@@ -4,6 +4,13 @@ export type Stats={tokens?:{input?:number;output?:number;cacheRead?:number;cache
 export type Transcript={session:string;messages:PiMessage[];running:boolean;stats:Stats};
 export type AgentConfig={provider:string|null;model:string|null;thinking:string;tools:string[];cwd:string;actionsEnabled:boolean};
 export type Model={provider:string;id:string;name:string};
+export type PiResources={
+  activeTools:string[];
+  tools:{name:string;description?:string;exposure?:string|null}[];
+  skills:{name:string;description?:string;location?:string|null}[];
+  prompts:{name:string;description?:string}[];
+  diagnostics:{message:string;source?:string|null}[];
+};
 export type PiEvent={type:string;session:string;delta?:string;tool?:string;isError?:boolean};
 export async function api<T>(path:string,options?:RequestInit):Promise<T>{
   const response=await fetch(path,options);
