@@ -46,3 +46,38 @@ SDK **원문 및 구현 확인**, DOMINION **소스 반영** 완료. 실제 npm 
 - Pi Subagent/Plan Mode example을 이미 내장된 것처럼 표시: **기각**, 외부 확장 또는 예제 설치 여부를 통해 확인해야 함.
 
 버전 기준: 공식 GitHub 태그 `v1.7.0`. MCP 연결 성공 여부는 실구동을 통해 검증할 것. 조사한 사실과 실제 실행 결과는 구분한다.
+
+## 2026-12-02 14시 이후 추가 검색: Pi가 이미 제공하는 기능 전수 활용
+
+검색어: `earendil-works pi coding agent 1.7.0 latest features 2026 extensions skills subagents plan mode rpc sdk`, `site:github.com/earendil-works/pi packages coding-agent examples extensions subagent plan mode`, `site:pi.dev coding agent built-in MCP settings packages`. 공개 검색 결과와 공식 태그 원문을 교차 확인했다. 검색 결과만으로 실행 성공을 주장하지 않는다.
+
+### 원본 코드 확인·채택
+
+| 원문 | 확인 내용 | 적용 |
+|---|---|---|
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/package.json | npm 패키지 `1.7.0`; `files`에 `examples` 포함; Node 22.19+; MIT | `src/pi/package-features.mjs`은 **설치된 정확한 Pi 패키지**의 examples 경로를 계산 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/subagent/index.ts | 원본 Pi 자식 에이전트 실행: single / parallel / chain, 독립 Pi CLI 프로세스, 실시간 사용량·실패·취소 | 예제 파일 **복제 없이 직접 경로 로드**, 쓰기 허용 세션에서만 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/subagent/agents.ts | 프로젝트·사용자 agent 정의 탐색 / `agentScope` | `.pi/agents/`에서 프로젝트 profile 선택 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/subagent/agents/worker.md | 공식 worker 프로필, 기본 예제에는 Claude 모델 고정 | 프로젝트 파일로 복사하되 고정 모델만 제거, 현재 사용자가 Pi에서 선택한 모델 계승 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/subagent/agents/scout.md | 프로젝트 구조 탐색 | 같은 방식으로 복사 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/subagent/agents/planner.md | 계획 수립 전문 | 같은 방식으로 복사 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/subagent/agents/reviewer.md | 코드 리뷰 전문 | 같은 방식으로 복사 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/subagent/prompts/implement.md | Scout→Planner→Worker | `.pi/prompts/implement.md`: 공식 템플릿의 project scope를 명시 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/subagent/prompts/implement-and-review.md | Worker→Reviewer→Worker | `.pi/prompts/implement-and-review.md` |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/subagent/prompts/scout-and-plan.md | Scout→Planner | `.pi/prompts/scout-and-plan.md` |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/plan-mode/index.ts | Pi 공식 계획 모드 예제. 기본 패키지의 **내장 활성 기능이 아니라 예제 확장** | 별도 코드 작성 없이 패키지 예제 직접 로드; 웹 UI 상호작용은 실제 검증 필요 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/plan-mode/utils.ts | 읽기 전용 명령 분류·Todo 단계 추출/완료 | 공식 Plan Mode 원본 의존 파일을 그대로 사용 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/agent-session.ts | Pi 원본 `compact`, `reload`, `setThinkingLevel`, `navigateTree`, `getAvailableThinkingLevels`, `getSessionStats` | `src/pi/session-controls.mjs`에서 원본 메서드만 호출 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/session-manager.ts | `getTree`, `getLeafId`, JSONL 분기·복원 | React 원본 세션 트리/이동 |
+| https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/resource-loader.ts | extensions/skills/prompts/context 리소스 원본 조회 | 기존 Pi `resources` 조회 사용 |
+
+### 발견·비교 후 이번 범위에서 미채택
+
+- https://pi.dev/packages/pi-agent-suite?name=pi-coding-agent — 광범위한 외부 에이전트/도구 패키지. **검색 발견**; Pi 공식 내장과 겹치는 자체 기능을 재도입하지 않기 위해 이번에는 미채택. 제품 도구 평가 이후 후보.
+- https://pi.dev/packages/pi-ui-extension?name=pi+codi — 외부 터미널 UI 확장. **검색 발견**; React 네이티브 제품 UI와 대상이 달라 미채택.
+- https://pi.dev/packages/pi-mcp-extension?name=pi-coding+-agent — 외부 MCP 확장. **검색 발견**; 공식 1.7.0 Code Mode+MCP를 우선 재사용하므로 미채택.
+- https://pi.dev/packages?name=pi-coding-agent — 패키지 카탈로그. **검색 발견**; 개별 외부 패키지의 설치·라이선스·호환성을 자동으로 가정하지 않는다.
+- https://github.com/earendil-works/pi/issues/7919 — 계획 모드 예제의 Todo 체크 문제 제보. **검색 발견**; UI 단계 완료는 실제 테스트 전까지 보장하지 않는다.
+- https://since.dev/packages/npm/%40earendil-works/pi-coding-agent — `1.7.0` 최신 표기 확인(2026-12-02), 비공식 2차 출처. 공식 GitHub 태그를 코드 기준으로 사용.
+
+**검증 단계:** 공식 리비전 소스 확인 → DOMINION 연결 코드 반영 → 원본 경로·네이티브 메서드 연결 모의 객체 10/10 확인. 실제 설치된 Pi 1.7.0 패키지의 확장 로딩·서브에이전트 CLI 실행·React UI 빌드는 아직 테스트되지 않았다. 사용자 선택 모델 계승은 공식 예제 `agent.model ?? dispatchDefaults.model` 경로에서 코드로 확인했고, 하드코딩 모델은 제거했다.
