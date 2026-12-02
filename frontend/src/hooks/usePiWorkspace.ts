@@ -1,0 +1,140 @@
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {api,post,events} from "../api";
+import type {PiMessage,Transcript,AgentConfig,Model,PiEvent,Stats,PiResources} from "../api";
+
+export type ActivityLog={id:number;kind:"tool"|"info"|"error";text:string;at:string};
+const initialSession=()=>{
+  try{const value=localStorage.getItem("dominion.pi.session");
+    return value&&/^[A-Za-z0-9_-]{1,64}$/.test(value)?value:"general";
+  }catch{return "general";}
+};
+export function usePiWorkspace(){
+  const [id,setId]=useState(initialSession);
+  const [names,setNames]=useState<string[]>([id]);
+  const [listFilter,setListFilter]=useState("");
+  const [messages,setMessages]=useState<PiMessage[]>([]);
+  const [stats,setStats]=useState<Stats>({});
+  const [configuration,setConfiguration]=useState<AgentConfig|null>(null);
+  const [resources,setResources]=useState<PiResources|null>(null);
+  const [models,setModels]=useState<Model[]>([]);
+  const [modelChoice,setModelChoice]=useState("");
+  const [modelDialog,setModelDialog]=useState(false);
+  const [prompt,setPrompt]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [sendingId,setSendingId]=useState<string|null>(null);
+  const [streaming,setStreaming]=useState("");
+  const [online,setOnline]=useState<"loading"|"online"|"offline">("loading");
+  const [error,setError]=useState("");
+  const [sidebar,setSidebar]=useState(true);
+  const [mobileSidebar,setMobileSidebar]=useState(false);
+  const [right,setRight]=useState(true);
+  const [tab,setTab]=useState<"activity"|"config"|"resources">("activity");
+  const [logs,setLogs]=useState<ActivityLog[]>([]);
+  const current=useRef(id);
+  const bottom=useRef<HTMLDivElement>(null);
+  const entry=useRef<HTMLTextAreaElement>(null);
+  current.current=id;
+  const working=busy||sendingId===id;
+  const visible=useMemo(()=>names.filter(name=>name.toLowerCase().includes(listFilter.toLowerCase())),[names,listFilter]);
+  const label=configuration?.model?configuration.provider+"/"+configuration.model:"모델 선택";
+  const activity=useCallback((kind:ActivityLog["kind"],text:string)=>{
+    setLogs(old=>[{id:Date.now()+Math.random(),kind,text,
+      at:new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})},...old].slice(0,70));
+  },[]);
+  const load=useCallback(async(target:string)=>{
+    try{
+      const [history,model]=await Promise.all([
+        api<Transcript>("/api/sessions/"+encodeURIComponent(target)+"/messages"),
+        api<AgentConfig>("/api/sessions/"+encodeURIComponent(target)+"/model")
+      ]);
+      if(current.current!==target)return;
+      setMessages(history.messages);setStats(history.stats);setConfiguration(model);
+      setBusy(history.running);setOnline("online");setError("");
+    }catch(e){if(current.current===target){setOnline("offline");setError((e as Error).message);}}
+  },[]);
+  const refreshSessions=useCallback(async()=>{
+    const found=await api<{sessions:string[]}>("/api/sessions");
+    setNames(old=>[...new Set([...old,...found.sessions])]);
+  },[]);
+  const refreshResources=useCallback(async(target:string)=>{
+    try{
+      const result=await api<PiResources>("/api/sessions/"+encodeURIComponent(target)+"/resources");
+      if(current.current===target)setResources(result);
+    }catch(e){if(current.current===target)setError((e as Error).message);}
+  },[]);
+  useEffect(()=>{
+    const target=id;
+    current.current=target;
+    try{localStorage.setItem("dominion.pi.session",target);}catch{/* storage disabled */}
+    setMessages([]);setStreaming("");setBusy(false);setResources(null);
+    setLogs([]);setError("");setOnline("loading");setConfiguration(null);
+    void load(target);void refreshSessions().catch(()=>{});
+    const disconnect=events(target,(event:PiEvent)=>{
+      if(current.current!==target)return;
+      if(event.type==="message_update"&&event.delta)setStreaming(text=>text+event.delta);
+      if(event.type==="tool_execution_start")activity("tool",(event.tool??"tool")+" 시작");
+      if(event.type==="tool_execution_end")
+        activity(event.isError?"error":"info",(event.tool??"tool")+(event.isError?" 실패":" 완료"));
+      if(event.type==="agent_settled"){
+        setStreaming("");void load(target);
+      }
+    },()=>{if(current.current===target)setOnline("offline");});
+    return ()=>disconnect();
+  },[id,load,refreshSessions,activity]);
+  useEffect(()=>{bottom.current?.scrollIntoView({behavior:"smooth",block:"end"});},[messages,streaming]);
+  async function send(value=prompt){
+    const text=value.trim();if(!text||working)return;
+    const target=id;
+    setPrompt("");setSendingId(target);setBusy(true);setStreaming("");setError("");
+    setMessages(old=>[...old,{id:Date.now(),role:"user",text}]);
+    activity("info","Pi 작업 전송");
+    try{
+      await post("/api/sessions/"+encodeURIComponent(target)+"/messages",{text});
+      if(current.current===target){
+        await load(target);await refreshSessions();activity("info","Pi 실행 종료");
+      }
+    }catch(e){
+      if(current.current===target){
+        setError((e as Error).message);activity("error",(e as Error).message);await load(target);
+      }
+    }finally{
+      setSendingId(value=>value===target?null:value);
+      if(current.current===target)setBusy(false);
+    }
+  }
+  async function stop(){
+    const target=id;
+    try{
+      await post("/api/sessions/"+encodeURIComponent(target)+"/abort");
+      if(current.current===target){activity("info","Pi 실행 중단");await load(target);}
+    }catch(e){if(current.current===target)setError((e as Error).message);}
+  }
+  function newSession(){
+    const next="session_"+Date.now().toString(36);
+    setNames(old=>[next,...old]);setId(next);setMobileSidebar(false);
+    setTimeout(()=>entry.current?.focus(),50);
+  }
+  async function chooseModel(){
+    setModelDialog(true);
+    try{
+      const found=await api<{models:Model[]}>("/api/models");
+      setModels(found.models);
+      setModelChoice(configuration?.model?configuration.provider+"/"+configuration.model:"");
+    }catch(e){setError((e as Error).message);}
+  }
+  async function applyModel(){
+    const found=models.find(m=>m.provider+"/"+m.id===modelChoice);
+    if(!found)return;
+    try{
+      const result=await post<AgentConfig>("/api/sessions/"+encodeURIComponent(id)+"/model",
+        {provider:found.provider,model:found.id});
+      if(current.current===id){setConfiguration(result);setModelDialog(false);}
+    }catch(e){setError((e as Error).message);}
+  }
+  return {id,setId,names,listFilter,setListFilter,visible,messages,stats,
+    configuration,resources,models,modelChoice,setModelChoice,modelDialog,setModelDialog,
+    prompt,setPrompt,working,streaming,online,error,setError,sidebar,setSidebar,
+    mobileSidebar,setMobileSidebar,right,setRight,tab,setTab,logs,label,bottom,entry,
+    send,stop,newSession,chooseModel,applyModel,refreshResources};
+}
+export type WorkspaceView=ReturnType<typeof usePiWorkspace>;
