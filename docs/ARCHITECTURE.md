@@ -108,3 +108,7 @@ React PiExtensionDialog + InspectorPanel
 **실제 SDK 테스트**: `scripts/pi-smoke.mjs`가 설치한 Pi 1.7.0을 사용해 두 실행 모드와 official extensions을 확인하고, `scripts/pi-e2e.mjs`는 로컬 OpenAI 호환 테스트 모델과 진짜 Pi 툴 `write`를 실행해 산출물·세션 복원·Plan Mode 웹 선택·HTTP acceptance를 테스트한다. 외부 유료 모델 호출은 없다.
 
 보안 주의: `DOMINION_ENABLE_ACTIONS=1`에서 실제 파일/셸 도구를 사용한다. 공식 Pi permission-gate 예제는 특정 위험한 bash 명령에 확인을 요구하고 protected-paths는 `.env`, `.git/`, `node_modules/`에 대한 일부 쓰기·편집을 차단한다. **모든 가능한 위험 행위를 차단하는 완전 샌드박스는 아니다**. 모델 사용자의 권한·작업 디렉터리를 신뢰 경계로 유지한다.
+
+## SDK 임베드·Pi 원본 서브에이전트 CLI 실행 경계
+
+`v1.7.0` 공식 Subagent 예제는 `process.argv[1]`의 프로그램을 다시 실행하여 `--mode json`으로 자식을 만든다. DOMINION 서버의 `src/main.mjs`로 재실행되지 않도록 `src/pi/cli-invocation.mjs`가 **설치된 공식 패키지의** `dist/bundle/cli.js`를 확인하고, 쓰기 허용 모드 프로세스의 `process.argv[1]`을 그 경로로 고정한다. 이는 Pi SDK를 호스트에서 사용할 때 필요한 호출 환경 보정이다. 전역 프로세스 실행 파일의 표시값이 달라지는 부작용이 있으며, CLI 자체/추론 하네스 구현을 중복하지 않는다. [CI 실증](https://github.com/hushmind3/dominion/actions/runs/46847505565).
