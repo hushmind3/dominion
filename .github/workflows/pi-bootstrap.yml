@@ -1,27 +1,21 @@
-name: Pi native bootstrap
+name: Stock Pi SDK + React
 on:
   push:
     branches: [branch3]
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: pi-native-branch3
-  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Install exact upstream Pi Durable packages
+      - name: Install stock Pi and React packages
         run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Check source
-        run: npm run check
-      - name: Test HTTP and Pi Durable with fake local model
-        run: npm test
-        env:
-          PI_INTEGRATION_TEST: '1'
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
