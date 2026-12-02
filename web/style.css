@@ -75,4 +75,8 @@ textarea::placeholder{color:#7c8394}
 .message.tool .avatar{background:#263b39;color:#98d3c6}
 .message.tool .message-label{color:#98d3c6}
 .message.tool .message-content{color:#b8c7d0;font-size:12px;font-family:ui-monospace,Consolas,monospace}
+.run-controls{display:flex;align-items:center;gap:8px}
+#abort{font-size:12px;padding:10px 12px;border:1px solid #a66d73;border-radius:10px;background:#443038;color:#ffced1}
+#abort[hidden]{display:none}
+#abort:disabled{opacity:.5;cursor:wait}
 
