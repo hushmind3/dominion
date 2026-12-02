@@ -54,6 +54,10 @@ export function makeHttpServer(pi,config={workspace:process.cwd()}){
         return send(res,200,{sessions:await pi.list()});
       if(req.method==="GET"&&url.pathname==="/api/models")
         return send(res,200,{models:await pi.availableModels()});
+      if(req.method==="POST"&&url.pathname==="/api/models/local"){
+        const input=await readJson(req);
+        return send(res,200,await pi.configureLocalModel(input));
+      }
       if(req.method==="POST"&&url.pathname==="/api/models/runtime-key"){
         const input=await readJson(req);
         return send(res,200,await pi.configureRuntimeKey(input?.provider,input?.key));
