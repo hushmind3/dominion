@@ -1,0 +1,24 @@
+# branch3 작업 기록 — 2026-12-02
+
+## Pi-first 기능 복구 1: 실행 승인 + 실제 산출물 판정
+
+사용자 결정: 기존 브랜치3 전체 제거 후 Pi 원본 중심 새 출발. Rust 엔진, JSONL 브리지, 과거 대화 랭커 재도입 금지. 사용자는 실제 완성도를 요구함.
+
+### 실제 수정
+- `src/approval.mjs`: Pi Durable `ToolTask.beforeTool`을 통해 mutating 도구 실행 전 실시간 승인. 초과 명령, 거부, 제한시간, 종료, 취소 시 차단. Nested Code Mode tool call에 동일 규칙.
+- `src/engine.mjs`: Pi 하네스에 승인 확장 연결. 검증 조건·요청 키 입력 검증, 원본 제출 종료 후 실제 작업 폴더 파일 검사. 동일 requestId를 서로 다른 입력으로 재사용하는 인메모리 호출 충돌을 거부. Pi 공식 영속 requestId의 중복 요청 재사용을 활용.
+- `src/verification.mjs`: 경로 탈출 및 심볼릭 링크 검사, 파일/문구/SHA256/삭제 여부 검증. 불일치 결과는 완료로 취급하지 않음.
+- `src/http.mjs`: 작업 완료·검증 실패를 HTTP 200/422로 구분. 승인 조회·결정 API, 외부 Host 요청 차단.
+- `web/{index.html,app.js,style.css}`: 승인 UI, 검증 조건 입력, Pi 도구 결과 표시.
+- `test/approval.test.mjs`, `test/verification.test.mjs`, `test/http.test.mjs`, `test/pi.integration.test.mjs`, `test/pi.actions.integration.test.mjs`: 주요 회귀 경계 확인 추가.
+
+### 확인과 제한
+- Node v22.16.0 로컬 단독 테스트에서 승인/거부/타임아웃/취소 및 파일 성공/실패/경로 탈출 테스트 **3/3 통과**. SDK 패키지가 필요한 전체 테스트 통과와는 구별해야 함.
+- 새 JS 소스/테스트의 문법을 GitHub 현재 파일 기준 V8 파서로 확인함.
+- npm registry DNS EAI_AGAIN, Node 버전 22.16 < 공식 Pi 요구 22.19, 전체 npm 설치/실 Pi 통합 테스트 실행 불가. GitHub 워크플로 설치 및 검증 정의는 존재하며 실행 결과는 별도 확인 필요.
+- 성능·캐시 적중률 실측 없음. 기계적 검사 기준을 모델의 성공 선언으로 대체하지 않음.
+
+### 다음 우선순위
+1. Node 24에서 `npm install`, `npm run check`, `PI_INTEGRATION_TEST=1 npm test`를 실제 실행하고 통합 불일치 수정.
+2. 승인 영수증 영속화 및 중단 복구에서 불확실한 효과 재실행 금지 검증.
+3. 유료 모델 예산·동시성 통제, Pi-native 다중 에이전트, 장기 기억 및 MCP/Skills를 제품 UI와 연결.
