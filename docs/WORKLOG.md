@@ -120,3 +120,11 @@ Pi 코딩 에이전트 순정 SDK를 최우선 활용한다. Subagent/Plan Mode�
 - Chromium E2E CI 46849571761에서 **기능 흐름과 Plan Mode까지 성공했으나** 모바일 메뉴 좌표를 애니메이션 완료 전 측정해 assertion 실패. `await page.waitForTimeout(300)`을 class 변화 뒤 넣음. 새 CI 재검증.
 - InspectorPanel에서 실제 Pi `setStatus`, `setWidget` 수신 데이터 표시, Pi SSE `agent_end` 처리/연결 복구.
 - 현재 Pi 원본 Subagent 병렬·체인: `scripts/pi-subagent-e2e.mjs`에 2개 병렬 자식과 `{previous}` 순차 전달 테스트 추가. 이 테스트는 새로 구현한 병렬/체인이 아니라 업스트림 Pi 예제 원본 실행 검증. **실제 CI 결과 전에는 통과로 기재하지 않음**.
+
+
+## 2026-12-02 · 공식 Pi Steer/FollowUp/Queue UI와 모바일 inspector
+
+- 소스 확인: 공식 Pi 1.7.0 `packages/coding-agent/src/core/agent-session.ts`에서 `steer`, `followUp`, `getSteeringMessages`, `getFollowUpMessages`, `clearQueue`, `queue_update` 이벤트 존재. `_queueUserInput`은 Pi의 문맥·Skills/프롬프트 확장 로직을 활용. 새 알고리즘 없이 사용.
+- `src/engine.mjs` `queued`, `queueMessage`, `clearQueued`; `src/http.mjs` queue API; `src/pi/presentation.mjs` `queue_update` SSE; React `usePiWorkspace.ts`/ `ConversationPane.tsx`/styles에 실행 중 방향 수정·후속 지시·대기 목록·비우기 추가.
+- `scripts/pi-queue-e2e.mjs` 로컬 OpenAI fixture + 실제 Pi SDK로 실행 중 followUp/steer를 각각 HTTP로 투입해 native 모델 재턴과 대기 큐 배출 확인. CI 워크플로에 등록. 검증 결과는 이후 CI에서 확인해 업데이트.
+- 모바일 UI 검토에서 우측 InspectorPanel이 `@media(max-width:1070px){display:none}`으로 완전히 접근 불가. 로직 `matchMedia` + 모바일 drawer/overlay를 이용해 화면 접근 복원. 브라우저에서 Pi 도구·파일 탭, overlay 메뉴·설정 패널 실동작 검증. [실제 Chromium CI 46850389129](https://github.com/hushmind3/dominion/actions/runs/46850389129) 통과.
