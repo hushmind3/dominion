@@ -39,11 +39,15 @@ export function readConfig(env=process.env,cwd=process.cwd()){
   if(model.length>120)throw new Error("Invalid DOMINION_MODEL");
   const dataDir=resolve(cwd,env.DOMINION_DATA??".data");
   const workspace=resolve(cwd,env.DOMINION_WORKSPACE??".");
+  const maxConversationTokens=Number(env.DOMINION_MAX_CONVERSATION_TOKENS??250000);
+  if(!Number.isSafeInteger(maxConversationTokens)||maxConversationTokens<1||maxConversationTokens>10000000){
+    throw new Error("Invalid DOMINION_MAX_CONVERSATION_TOKENS (1..10000000)");
+  }
   const baseUrl=env.DOMINION_BASE_URL??"http://127.0.0.1:11434/v1";
   if(provider==="ollama"){
     const url=new URL(baseUrl);
     if(url.protocol!=="http:"&&url.protocol!=="https:")throw Error("Invalid Ollama URL");
   }
   return Object.freeze({host,port,provider,model,baseUrl,dataDir,workspace,
-    enableActions:env.DOMINION_ENABLE_ACTIONS==="1"});
+    enableActions:env.DOMINION_ENABLE_ACTIONS==="1",maxConversationTokens});
 }
