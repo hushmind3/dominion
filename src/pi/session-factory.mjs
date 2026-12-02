@@ -27,7 +27,7 @@ export async function openStockPiSession(config,id,modelRuntime,{createSession=c
     join(config.sessionDir,id+".jsonl"),config.sessionDir,config.workspace);
   const {session}=await createSession({
     cwd:config.workspace,modelRuntime,sessionManager,settingsManager,resourceLoader,
-    ...(config.enableActions?{}:{tools:["read","ls","find","grep"]})
+    ...(config.enableActions?{}:{tools:["read","ls","find","grep","codemode","tool_search"]})
   });
   try{
     await session.bindExtensions({});
