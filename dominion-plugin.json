@@ -1,9 +1,0 @@
-{
-  "schemaVersion": 1,
-  "name": "DOMINION MCP Connector",
-  "description": "Independent MCP transport and tool provider, installed like any other extension.",
-  "version": "0.1.0-29f6b2922da3",
-  "image": "ghcr.io/hushmind3/dominion/mcp-connector@sha256:0564b5342bf9c45e3c53cde9f872e2659ce66c3f98dc5b0cba49f64003ac34e3",
-  "network": true,
-  "port": 8080
-}
