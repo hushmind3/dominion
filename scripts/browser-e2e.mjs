@@ -37,7 +37,12 @@ try{
     let body="";for await(const buffer of req)body+=buffer;
     const history=JSON.stringify(JSON.parse(body).messages??[]);
     res.writeHead(200,{"content-type":"text/event-stream; charset=utf-8"});
-    if(history.includes("Make a plan for the browser")){
+    if(history.includes("Browser queued follow-up instruction")){
+      sse(res,{role:"assistant",content:"BROWSER_PI_QUEUE_DELIVERED"});
+    }else if(history.includes("Browser slow initial task")){
+      await new Promise(resolve=>setTimeout(resolve,850));
+      sse(res,{role:"assistant",content:"BROWSER_SLOW_FIRST_TURN"});
+    }else if(history.includes("Make a plan for the browser")){
       sse(res,{role:"assistant",content:"Plan:\n1. Inspect browser application\n2. Confirm plan interaction"});
     }else{sse(res,{role:"assistant",content:"BROWSER_REAL_PI_REPLY"});}
     sse(res,{},"stop");res.write("data: [DONE]\n\n");res.end();
@@ -78,6 +83,14 @@ try{
   await page.getByText("BROWSER_REAL_PI_REPLY",{exact:true}).waitFor({timeout:10000});
   assert.equal((await page.getByText("BROWSER_REAL_PI_REPLY",{exact:true}).count()),1);
   console.log("PASS browser -> HTTP -> real Pi stream -> React response");
+  await input.fill("Browser slow initial task");
+  await page.getByRole("button",{name:/전송/}).click();
+  await page.getByRole("combobox",{name:"Pi 실행 중 지시 방식"}).selectOption("followUp");
+  await input.fill("Browser queued follow-up instruction");
+  await page.getByRole("button",{name:/전달/}).click();
+  await page.getByText("BROWSER_PI_QUEUE_DELIVERED",{exact:true}).waitFor({timeout:15000});
+  console.log("PASS Chromium submits real native Pi followUp during active model turn");
+
   await page.getByRole("button",{name:"파일",exact:true}).click();
   await page.getByRole("button",{name:/artifact.txt/}).waitFor();
   await page.getByRole("button",{name:/artifact.txt/}).click();
