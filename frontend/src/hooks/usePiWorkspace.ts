@@ -32,7 +32,13 @@ export function usePiWorkspace(){
   const [error,setError]=useState("");
   const [sidebar,setSidebar]=useState(true);
   const [mobileSidebar,setMobileSidebar]=useState(false);
-  const [right,setRight]=useState(true);
+  const [right,setRight]=useState(()=>window.matchMedia("(min-width: 1071px)").matches);
+  useEffect(()=>{
+    const breakpoint=window.matchMedia("(min-width: 1071px)");
+    const onResize=(event:MediaQueryListEvent)=>setRight(event.matches);
+    breakpoint.addEventListener("change",onResize);
+    return ()=>breakpoint.removeEventListener("change",onResize);
+  },[]);
   const [tab,setTab]=useState<"activity"|"config"|"resources"|"files">("activity");
   const [logs,setLogs]=useState<ActivityLog[]>([]);
   const current=useRef(id);
