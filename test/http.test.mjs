@@ -11,6 +11,8 @@ test("Fresh Pi server exposes local app and relays one real engine request",asyn
     list:async()=>["general"],
     transcript:async id=>({session:id,items:[],hasEarlier:false}),
     usage:async()=>({models:{}}),
+    memories:async()=>[{id:"mem1",text:"Pi Durable"}],
+    abort:async id=>({status:"aborted",session:id}),
     send:async(...args)=>{
       calls.push(args);
       return args[3]?.length?{status:"verification_failed",answer:"Pi said done",
@@ -27,6 +29,10 @@ test("Fresh Pi server exposes local app and relays one real engine request",asyn
   try{
     const health=await (await fetch(address+"/api/health")).json();
     assert.equal(health.runtime,"pi-durable-1.7.0");
+    const memories=await(await fetch(address+"/api/sessions/general/memories")).json();
+    assert.equal(memories.items[0].id,"mem1");
+    const aborted=await fetch(address+"/api/sessions/general/abort",{method:"POST"});
+    assert.equal((await aborted.json()).status,"aborted");
     const html=await(await fetch(address+"/")).text();
     assert.match(html,/DOMINION/);
     const response=await fetch(address+"/api/sessions/general/messages",{
