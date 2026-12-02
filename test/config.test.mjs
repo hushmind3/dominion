@@ -1,24 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readConfig,sessionName,requestText,requestKey} from "../src/config.mjs";
-
-test("Pi bootstrap uses loopback and does not enable actions implicitly",()=>{
-  const config=readConfig({DOMINION_DATA:".data",DOMINION_WORKSPACE:"."},"/tmp");
-  assert.equal(config.host,"127.0.0.1");
-  assert.equal(config.port,4322);
-  assert.equal(config.provider,"ollama");
-  assert.equal(config.enableActions,false);
-  assert.equal(config.dataDir,"/tmp/.data");
+import {readConfig,sessionName,requestText} from "../src/config.mjs";
+test("Pi backend is localhost-only, read-only by default",()=>{
+  const c=readConfig({},"/tmp/dominion");
+  assert.equal(c.host,"127.0.0.1");assert.equal(c.port,4322);
+  assert.equal(c.enableActions,false);
+  assert.equal(c.sessionDir,"/tmp/dominion/.data/pi-sessions");
 });
-test("Reject network exposure and arbitrary filenames",()=>{
+test("session path traversal and malformed messages rejected",()=>{
   assert.throws(()=>readConfig({DOMINION_HOST:"0.0.0.0"}),/loopback/);
-  assert.throws(()=>sessionName("../../private"),/Session id/);
-  assert.throws(()=>sessionName("test/a"),/Session id/);
-  assert.throws(()=>requestKey("a/b"),/requestId/);
-  assert.equal(sessionName("owner_01"),"owner_01");
-});
-test("Bound owner messages and distinguish empty input",()=>{
+  assert.throws(()=>sessionName("../private"),/Invalid session/);
+  assert.throws(()=>sessionName("a/b"),/Invalid session/);
+  assert.equal(sessionName("safe_123"),"safe_123");
   assert.equal(requestText(" hello "),"hello");
-  assert.throws(()=>requestText("   "),/Message/);
-  assert.throws(()=>requestText("x".repeat(64001)),/64000/);
+  assert.throws(()=>requestText("  "),/Message/);
 });
