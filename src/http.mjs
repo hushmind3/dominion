@@ -4,6 +4,7 @@ import { extname,resolve,sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sessionName,requestText } from "./config.mjs";
 import {listFiles,readWorkspaceFile} from "./workspace/files.mjs";
+import {verifyArtifacts} from "./workspace/verify.mjs";
 const root=resolve(fileURLToPath(new URL("../frontend/dist/",import.meta.url)));
 const mime={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",
   ".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".ico":"image/x-icon",
@@ -84,7 +85,16 @@ export function makeHttpServer(pi,config={workspace:process.cwd()}){
         }
         if(req.method==="POST"&&action==="messages"){
           const input=await readJson(req);
-          return send(res,200,await pi.send(id,requestText(input?.text)));
+          if(input?.checks!==undefined&&(!Array.isArray(input.checks)||input.checks.length>16||input.checks.length<1))
+            throw Object.assign(new Error("Invalid artifact acceptance checks"),{status:400});
+          const result=await pi.send(id,requestText(input?.text));
+          if(input?.checks!==undefined){
+            const verification=await verifyArtifacts(config.workspace,input.checks);
+            return send(res,verification.passed?200:422,{
+              ...result,verification,...(verification.passed?{}:{error:"Artifact acceptance checks failed"})
+            });
+          }
+          return send(res,result.status==="error"?422:200,result);
         }
         if(req.method==="POST"&&action==="abort")return send(res,200,await pi.abort(id));
         if(req.method==="POST"&&action==="model"){
