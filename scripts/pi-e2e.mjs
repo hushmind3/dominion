@@ -38,7 +38,7 @@ const provider=createServer(async(req,res)=>{
   res.writeHead(200,{"content-type":"text/event-stream; charset=utf-8","cache-control":"no-cache","connection":"close"});
   const existingTool=payload.messages?.some(message=>message.role==="tool");
   if(!existingTool&&JSON.stringify(payload.messages??[]).includes("Make a plan for this task")){
-    sendStream(res,{role:"assistant",content:"Plan:\\n1. Read source\\n2. Summarize findings"});
+    sendStream(res,{role:"assistant",content:"Plan:\n1. Read source\n2. Summarize findings"});
     sendStream(res,{},"stop");
   }else if(existingTool){
     toolResponses++;
