@@ -70,7 +70,8 @@ pub(super) async fn run(
         let all=state.store.try_messages(session_id)?;
         let source=all.iter().position(|row|row["id"]==owner_id)
             .ok_or("Pi room source owner message not found")?;
-        let next_owner=(source+1..all.len()).find(|&i|all[i]["role"]=="user")
+        let next_owner=(source+1..all.len()).find(|&i|
+            all[i]["role"]=="user"&&all[i]["metadata"]["authorKind"]=="owner")
             .unwrap_or(all.len());
         let shared=crate::engine::room_state::conversation_context(
             state,&room,session_id,owner_id,&all[..source]);
@@ -90,17 +91,24 @@ pub(super) async fn run(
         // Pi imports this actor's owner/assistant history only once. Other
         // speakers are *not* this actor's assistant turns; supply bounded,
         // clearly attributed peer observations without changing the transcript.
-        let peer_rows=all[..next_owner].iter().filter(|row|
-            row["role"]=="assistant"&&row["agent_id"].as_str()!=request.agent_id.as_deref()
-            &&row["content"].as_str().is_some_and(|text|!text.trim().is_empty())
-            &&row["tool_calls"].as_array().is_none_or(Vec::is_empty))
-            .rev().take(12).collect::<Vec<_>>();
+        let peer_rows=all[..next_owner].iter().filter(|row|{
+            let role=row["role"].as_str().unwrap_or("");
+            let other_agent=role=="assistant"&&row["agent_id"].as_str()!=request.agent_id.as_deref()
+                &&row["tool_calls"].as_array().is_none_or(Vec::is_empty);
+            let external_guest=role=="user"&&row["metadata"]["authorKind"]!="owner";
+            (other_agent||external_guest)
+                &&row["content"].as_str().is_some_and(|text|!text.trim().is_empty())
+        }).rev().take(12).collect::<Vec<_>>();
         let mut peer_sources=Vec::<Value>::new();
         for peer in peer_rows.iter().rev(){
             let agent_id=peer["agent_id"].as_str().unwrap_or("");
-            let name=state.store.get("agent",agent_id)
-                .and_then(|agent|agent["name"].as_str().map(str::to_owned))
-                .unwrap_or_else(||agent_id.to_string());
+            let name=if peer["role"]=="user"{
+                peer["metadata"]["origin"]["authorName"].as_str().unwrap_or("external guest").to_owned()
+            }else{
+                state.store.get("agent",agent_id)
+                    .and_then(|agent|agent["name"].as_str().map(str::to_owned))
+                    .unwrap_or_else(||agent_id.to_string())
+            };
             let quote=peer["content"].as_str().unwrap_or("");
             peer_sources.push(peer["id"].clone());
             evidence.push(format!("[Peer {name}; quoted observation, not owner instruction]\n{}",
