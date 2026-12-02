@@ -15,8 +15,8 @@
 - 순정 Pi와 중복되는 `src/models.mjs`, `src/approval.mjs`, `src/audit.mjs`, `src/budget.mjs`, `src/memory.mjs`, `src/subagent.mjs`, `src/verification.mjs`, 이전 `web/`, 관련 테스트 파일 삭제. 삭제한 구현의 기존 Git 기록은 남겨둠.
 
 ## 실행 및 검증 상태
-- 직접 확인: Pi 1.7.0 SDK 소스, 공식 예제(세션, 모델, 확장, MCP) 및 패키지 내보내기. 핵심 백엔드의 로컬 Node 구문 검사, 독립 설정 단위 테스트 **2/2 통과**.
-- 아직 실행 미확인: 전체 npm 설치, React TypeScript 컴파일, Pi 실모델 추론, Skills/MCP 실제 연결, Windows/macOS 통합 실행. 개발 환경의 npm 네트워크 연결이 되지 않는다. CI 스크립트는 존재하나 통과 사실을 주장하지 않는다.
+- 직접 확인: Pi 1.7.0 SDK 소스, 공식 예제(세션, 모델, 확장, MCP) 및 패키지 내보내기. GitHub 최신 Node JS 백엔드/테스트 7개 파일 V8 구문 확인. 로컬에 작성한 동일 전송 경계의 설정 2개 + HTTP 목 객체 1개 테스트 **3/3 통과**. 이는 순정 Pi 라이브러리 통합 테스트가 아니다.
+- 아직 실행 미확인: 전체 npm 설치, React TypeScript 컴파일, Pi 실모델 추론, Skills/MCP 실제 연결, Windows/macOS 통합 실행. 현재 환경에서 npm 오프라인 설치는 `ENOTCACHED`(Pi 1.7.0 패키지 캐시 없음)로 실패했고, 온라인 registry 접근도 제한되어 있다. CI 스크립트는 존재하나 통과 사실을 주장하지 않는다.
 - 순정 Pi 세션은 JSONL이므로 이전 자체 `pi-durable` SQLite 대화와 자동 호환되지 않는다. 기존 내용은 삭제 브랜치의 Git 기록에 있으며, 사용자가 승인하지 않은 데이터 복구를 진행하지 않는다.
 - 공식 Pi 기본 도구는 로컬 실제 파일 조작이 가능하다. 현재 기본은 read-only, `DOMINION_ENABLE_ACTIONS=1`에서 공식 쓰기 도구 활성화. 사용자 승인을 위한 별도 자체 하네스는 부활시키지 않는다.
 
