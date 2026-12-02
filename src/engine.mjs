@@ -1,4 +1,5 @@
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import {saveLocalPiModel} from "./pi/local-model.mjs";
 import {mkdir,readFile} from "node:fs/promises";
 import {join} from "node:path";
 import { requestText } from "./config.mjs";
@@ -59,6 +60,7 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
       provider:m.provider,id:m.id,name:m.name??m.id
     }));
   }
+  async function configureLocalModel(input){return saveLocalPiModel(input,await models());}
   async function configureRuntimeKey(provider,key){
     if(typeof provider!=="string"||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(provider))
       throw Object.assign(new Error("Invalid Pi provider ID"),{status:400});
@@ -167,6 +169,6 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
     return ()=>state.listeners.delete(notify);
   }
   return {send,transcript,list:store.list,abort,currentModel,availableModels,
-    selectModel,configureRuntimeKey,removeRuntimeKey,setThinkingLevel,compactSession,reloadSession,tree,navigateSession,
+    selectModel,configureLocalModel,configureRuntimeKey,removeRuntimeKey,setThinkingLevel,compactSession,reloadSession,tree,navigateSession,
     resources,exportHtml,queued,queueMessage,clearQueued,pendingUi,answerUi,watch,close:store.close};
 }
