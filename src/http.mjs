@@ -32,6 +32,12 @@ export function makeHttpServer(engine){
     try{
       const url=new URL(req.url??"/","http://127.0.0.1");
       const path=url.pathname;
+      // Binding to loopback is not enough against DNS rebinding. Reject
+      // foreign Host headers before any privileged API or Pi file tool.
+      const hostName=new URL("http://"+(req.headers.host??"invalid")).hostname;
+      if(!["127.0.0.1","localhost","[::1]"].includes(hostName.toLowerCase())){
+        return send(res,403,{error:"Localhost Host header required"});
+      }
       const sameOrigin=req.headers.origin;
       if(sameOrigin){
         const originUrl=new URL(sameOrigin);
@@ -54,6 +60,19 @@ export function makeHttpServer(engine){
       }
       if(req.method==="GET"&&path==="/api/sessions"){
         return send(res,200,{sessions:await engine.list()});
+      }
+      if(req.method==="GET"&&path==="/api/approvals"){
+        return send(res,200,{pending:engine.approvals()});
+      }
+      const approval=/^\/api\/approvals\/([a-f0-9-]{36})$/.exec(path);
+      if(req.method==="POST"&&approval){
+        const decision=await bodyJson(req);
+        if(typeof decision?.allow!=="boolean"){
+          return send(res,400,{error:"allow must be boolean"});
+        }
+        return engine.decideApproval(approval[1],decision.allow)?
+          send(res,200,{ok:true}):
+          send(res,404,{error:"Approval expired or not found"});
       }
       const match=/^\/api\/sessions\/([^/]+)(?:\/(messages|usage|events))?$/.exec(path);
       if(match){
