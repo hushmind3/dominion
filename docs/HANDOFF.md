@@ -25,7 +25,7 @@
 - [최신 코드/문서 CI 통과](https://github.com/hushmind3/dominion/actions/runs/46844829280): Node 24, npm 설치, TypeScript/JavaScript 검사, 단위 **15/15**, Vite 빌드, Pi SDK 12+14 검사, 실제 Pi 모델/도구/계획 웹 선택·artifact HTTP E2E 통과.
 
 ## 아직 검증/제품화가 필요한 항목
-- 사용자가 연결한 **실제** 원격 LLM·Ollama/로컬 모델, 실제 외부 MCP 서버/인증/Skills, 로컬 Pi CLI 하위 에이전트 작업을 사용자 데이터로 완주하는 시나리오는 별도 현장 검증.
+- 사용자가 연결한 **실제** 원격 LLM·Ollama/로컬 모델, 실제 외부 MCP 서버/인증/Skills, 로컬 Pi CLI 하위 에이전트의 **공식 Pi 예제 단일 실행은 로컬 모델 fixture로 성공**(CI `46847505565`). 외부 사용자 데이터·고비용 모델에서 병렬/체인 전 과정은 추가 검증.
 - 모델 계정·OAuth 설정 및 제공자 장애/비용 UX, 백그라운드 작업·큐·재시도 시나리오, 복수 창·장시간 운영의 스트레스/복구, React 실제 브라우저 시나리오, Windows/macOS 데스크톱 패키징은 최종 완주하지 못함.
 - **일부 Pi 예제(Plan Mode)는 TUI 전용 위젯/컴포넌트도 있으므로** 브라우저 UI 어댑터에서 현재 지원하는 대화상자/상태/텍스트 위젯 외의 화면 전체 동일성은 보장하지 않음.
 - 실제 도구 실행 허용은 `DOMINION_ENABLE_ACTIONS=1`에서만. 기본은 읽기 전용. Pi 공식 permission-gate/protected-paths 예제를 활성화하며 임의 스크립트·Skills 신뢰는 사용자가 관리.
@@ -37,3 +37,9 @@
 4. GitHub 브랜치 한정 개발 계속. 실제 결과와 문서/커밋을 함께 갱신.
 
 `docs/ARCHITECTURE.md`: 경계·API, `docs/RESEARCH.md`: upstream 검토·라이선스, `docs/WORKLOG.md`: 실행·실패 이력.
+
+
+### 2026-12-02 18시 이후 추가 완료
+- 공식 Subagent 예제의 `getPiInvocation()`이 `process.argv[1]`을 무조건 자식 Pi CLI로 취급하는 기존 문제를 수정. `src/pi/cli-invocation.mjs`에서 현재 설치된 공식 `dist/bundle/cli.js`를 검증하고 쓰기 허용 SDK 프로세스의 child entrypoint로 설정. 하네스·서브에이전트 로직 자체는 Pi 원본 그대로 사용.
+- `scripts/pi-subagent-e2e.mjs`: **실제 부모 Pi → 원본 Subagent 확장 → Node 별도 Pi CLI 자식 → 로컬 모델 응답 → 부모 도구 결과 확인** 완료.
+- [CI `46847505565`](https://github.com/hushmind3/dominion/actions/runs/46847505565) Node24 검사·17개 테스트·빌드·실제 Pi SDK/Plan/파일 쓰기/자식 실행 모두 통과. 추가 검증은 병렬·체인·MCP·브라우저 사용자 조작·다중 요청 복구.
