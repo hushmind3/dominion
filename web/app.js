@@ -17,14 +17,15 @@ async function api(path,options){
   }
   return data;
 }
-function message(role,text){
+function message(role,text,tool="",isError=false){
   const card=document.createElement("article");
   card.className="message "+(role==="user"?"user":"assistant");
   const avatar=document.createElement("span");avatar.className="avatar";
-  avatar.textContent=role==="user"?"●":"◈";
+  avatar.textContent=role==="user"?"●":role==="tool"?"⚙":"◈";
   const body=document.createElement("div");body.className="message-body";
   const label=document.createElement("div");label.className="message-label";
-  label.textContent=role==="user"?"나":"DOMINION · Pi";
+  label.textContent=role==="user"?"나":role==="tool"?
+    "Pi 실행 기록"+(tool?" · "+tool:"")+(isError?" · 실패":""):"DOMINION · Pi";
   const content=document.createElement("div");content.className="message-content";
   content.textContent=text;
   body.append(label,content);card.append(avatar,body);return card;
@@ -79,7 +80,7 @@ async function load(){
     const items=history.items??[];
     messages.replaceChildren();
     for(const entry of items)for(const m of entry.messages??[]){
-      if(m.content?.trim())messages.append(message(m.role,m.content));
+      if(m.content?.trim())messages.append(message(m.role,m.content,m.tool,m.isError));
     }
     empty.hidden=messages.children.length>0;
     if(messages.children.length)select("#conversation").scrollTop=select("#conversation").scrollHeight;
