@@ -1051,6 +1051,41 @@ fn room_selected_tools_keep_read_write_history_and_require_real_write_approval()
 }
 
 #[test]
+fn pi_room_reuses_native_durable_history_without_resending_owner_as_peer() {
+    let _serial=serial();
+    let (port,requests)=scripted_provider(|_|{
+        vec![json!({"choices":[{"delta":{"content":"PI_NATIVE_REPLY"},
+            "finish_reason":"stop"}]})]
+    });
+    let app=TestApp::new(port,"native");
+    app.post("/api/agents",&json!({"id":"a","name":"Pi Actor",
+        "systemPrompt":"Answer naturally using native Pi history."}));
+    let room=app.post("/api/rooms",&json!({"name":"Pi history","agentIds":["a"],
+        "rounds":1,"maxTurns":1,"toolsEnabled":false,"autoLearning":false}));
+    for prompt in ["첫 질문입니다","두 번째 질문입니다"]{
+        let sent=app.post(&format!("/api/rooms/{}/messages",room["id"].as_str().unwrap()),
+            &json!({"input":prompt}));
+        let deadline=Instant::now()+Duration::from_secs(20);
+        loop{
+            let job=app.get(&format!("/api/jobs/{}",sent["jobId"].as_str().unwrap()));
+            if job["status"]=="completed"{break;}
+            assert!(matches!(job["status"].as_str(),Some("queued"|"running")),"{job}");
+            assert!(Instant::now()<deadline,"{job}");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    }
+    let observed=requests.lock().unwrap();
+    assert_eq!(observed.len(),2,"{observed:?}");
+    let messages=observed[1]["messages"].as_array().unwrap();
+    assert_eq!(messages.iter().filter(|m|m["role"]=="assistant"
+        &&m["content"].as_str()==Some("PI_NATIVE_REPLY")).count(),1,
+        "Pi session should contain its own previous answer exactly once");
+    assert_eq!(messages.iter().filter(|m|m["role"]=="user"
+        &&m["content"].as_str()==Some("첫 질문입니다")).count(),1,
+        "Prior owner request belongs to Pi Durable transcript, not host peer data");
+}
+
+#[test]
 fn room_simple_question_keeps_pi_authorized_tools_available() {
     let _serial = serial();
     let (port, requests) = scripted_provider(|_| {
