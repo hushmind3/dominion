@@ -18,7 +18,14 @@ export function createPiBridge(config,{factory,createModels=()=>ModelRuntime.cre
       throw Object.assign(new Error("Pi session busy; wait or stop first"),{status:409});
     state.working=true;
     try{
+      const before=state.session.messages.length;
       await state.session.prompt(text);
+      // Stock Pi extension commands (/plan, /todos, custom prompts)
+      // can be handled without a model turn. Never return an older answer.
+      if(state.session.messages.length===before){
+        return {status:"command_handled",answer:"",
+          messages:projectMessages(state.session.messages),stats:state.session.getSessionStats()};
+      }
       const last=state.session.messages.filter(m=>m.role==="assistant").at(-1);
       const stopReason=last?.stopReason;
       return {
