@@ -71,6 +71,15 @@ export function InspectorPanel({vm}:{vm:WorkspaceView}){
           <div className="resource-items">{vm.resources.prompts.map(template=>
             <div key={template.name}><strong>{template.name}</strong><p>{template.description}</p></div>)}</div>
         </div>
+        <div className="setting"><small>Pi Extensions ({vm.resources.extensions.length})</small>
+          <div className="resource-items">{vm.resources.extensions.map(extension=>
+            <div key={extension.path}><strong>{extension.path}</strong>
+              <p>{extension.tools.length}개 도구 · {extension.commands.length}개 명령</p></div>)}</div>
+        </div>
+        <div className="setting"><small>AGENTS·Context 파일 ({vm.resources.contextFiles.length})</small>
+          <div className="resource-items">{vm.resources.contextFiles.map(file=>
+            <div key={file}><strong>{file}</strong></div>)}</div>
+        </div>
         {!!vm.resources.diagnostics.length&&<div className="setting"><small>Pi 리소스 진단</small>
           {vm.resources.diagnostics.map((d,i)=><p key={i}>{d.message}</p>)}
         </div>}
