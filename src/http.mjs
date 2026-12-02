@@ -66,10 +66,18 @@ export function makeHttpServer(pi,config={workspace:process.cwd()}){
         return send(res,200,await listFiles(config.workspace,url.searchParams.get("path")??"."));
       if(req.method==="GET"&&url.pathname==="/api/workspace/read")
         return send(res,200,await readWorkspaceFile(config.workspace,url.searchParams.get("path")));
-      const match=/^\/api\/sessions\/([a-zA-Z0-9_-]{1,64})(?:\/(messages|events|abort|model|resources|thinking|compact|reload|tree|navigate|ui|ui-answer|queue))?$/.exec(url.pathname);
+      const match=/^\/api\/sessions\/([a-zA-Z0-9_-]{1,64})(?:\/(messages|events|abort|model|resources|thinking|compact|reload|tree|navigate|ui|ui-answer|queue|export))?$/.exec(url.pathname);
       if(match){
         const id=sessionName(match[1]),action=match[2];
         if(req.method==="GET"&&action==="messages")return send(res,200,await pi.transcript(id));
+        if(req.method==="GET"&&action==="export"){
+          const saved=await pi.exportHtml(id);
+          res.writeHead(200,{"content-type":"text/html; charset=utf-8",
+            "content-disposition":'attachment; filename="'+saved.name+'"',
+            "cache-control":"no-store","x-content-type-options":"nosniff",
+            "content-security-policy":"sandbox"});
+          return res.end(saved.content);
+        }
         if(req.method==="GET"&&action==="model")return send(res,200,await pi.currentModel(id));
         if(req.method==="GET"&&action==="resources")return send(res,200,await pi.resources(id));
         if(req.method==="GET"&&action==="ui")return send(res,200,await pi.pendingUi(id));
