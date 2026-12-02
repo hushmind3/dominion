@@ -9,6 +9,8 @@ export type PiResources={
   tools:{name:string;description?:string;exposure?:string|null}[];
   skills:{name:string;description?:string;location?:string|null}[];
   prompts:{name:string;description?:string}[];
+  extensions:{path:string;tools:string[];commands:string[]}[];
+  contextFiles:string[];
   diagnostics:{message:string;source?:string|null}[];
 };
 export type PiEvent={type:string;session:string;delta?:string;tool?:string;isError?:boolean};
