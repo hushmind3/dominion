@@ -10,7 +10,8 @@
     "start": "node src/main.mjs",
     "dev": "node --watch src/main.mjs",
     "test": "node --test test/*.test.mjs",
-    "check": "node --check src/config.mjs && node --check src/subagent.mjs && node --check src/models.mjs && node --check src/approval.mjs && node --check src/verification.mjs && node --check src/engine.mjs && node --check src/http.mjs && node --check src/main.mjs && node --check web/app.js"
+    "check": "node --check src/config.mjs && node --check src/budget.mjs && node --check src/audit.mjs && node --check src/memory.mjs && node --check src/subagent.mjs && node --check src/models.mjs && node --check src/approval.mjs && node --check src/verification.mjs && node --check src/engine.mjs && node --check src/http.mjs && node --check src/main.mjs && node --check web/app.js && node --check scripts/evaluate.mjs",
+    "evaluate": "node scripts/evaluate.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-durable": "1.7.0",
