@@ -1,0 +1,35 @@
+[
+  {
+    "id": "create_note",
+    "prompt": "Create a file named evaluation-note.md inside the workspace. It must contain the exact phrase PI_EVAL_NOTE_2026 and a short explanation of what you did. Use the official Pi write tool.",
+    "checks": [
+      {
+        "kind": "fileContains",
+        "path": "evaluation-note.md",
+        "contains": "PI_EVAL_NOTE_2026"
+      }
+    ]
+  },
+  {
+    "id": "create_webpage",
+    "prompt": "Create a self-contained webpage in evaluation-page.html inside the workspace, with a heading DOMINION_PI_EVAL and at least one button. Use Pi file tools and report only what you really wrote.",
+    "checks": [
+      {
+        "kind": "fileContains",
+        "path": "evaluation-page.html",
+        "contains": "DOMINION_PI_EVAL"
+      }
+    ]
+  },
+  {
+    "id": "create_config",
+    "prompt": "Create evaluation-config.json containing an object with the field \"runtime\":\"pi-durable\" and a numeric \"version\":1. The output must be valid JSON.",
+    "checks": [
+      {
+        "kind": "fileContains",
+        "path": "evaluation-config.json",
+        "contains": "\"pi-durable\""
+      }
+    ]
+  }
+]
