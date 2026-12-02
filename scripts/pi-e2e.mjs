@@ -39,6 +39,15 @@ const provider=createServer(async(req,res)=>{
   requests++;
   res.writeHead(200,{"content-type":"text/event-stream; charset=utf-8","cache-control":"no-cache","connection":"close"});
   const existingTool=payload.messages?.some(message=>message.role==="tool");
+  const transcript=JSON.stringify(payload.messages??[]);
+  if(transcript.includes("Recall my DOMINION preference")){
+    const reply=transcript.includes("UPDATED-ORBIT")?"MEMORY_UPDATED_FACT_SEEN":
+      transcript.includes("CITRUS-LOOP")?"MEMORY_ORIGINAL_FACT_SEEN":"MEMORY_FACT_ABSENT";
+    sendStream(res,{role:"assistant",content:reply});
+    sendStream(res,{},"stop");
+    res.write("data: [DONE]\\n\\n");res.end();
+    return;
+  }
   if(!existingTool&&JSON.stringify(payload.messages??[]).includes("Make a plan for this task")){
     sendStream(res,{role:"assistant",content:"Plan:\n1. Read source\n2. Summarize findings"});
     sendStream(res,{},"stop");
@@ -120,6 +129,40 @@ try{
   assert.equal(rejected.status,422,JSON.stringify(failing));
   assert.equal(failing.verification.passed,false);
   console.log("PASS false Pi completion rejected by independent artifact check (422)");
+  // An owner-controlled fact travels across independent Pi JSONL sessions
+  // via Pi's own before_agent_start structured prompt section.
+  const baseHttp="http://127.0.0.1:"+uiServer.address().port;
+  const makeRequest=async(path,method,payload)=>{
+    const response=await fetch(baseHttp+path,{method,...(payload===undefined?{}:{
+      headers:{"content-type":"application/json"},body:JSON.stringify(payload)
+    })});
+    const data=await response.json();
+    assert.ok(response.ok,JSON.stringify(data));return data;
+  };
+  const fact=await makeRequest("/api/memory","POST",{
+    text:"DOMINION preference keyword CITRUS-LOOP",importance:3,sourceSession:"e2e"
+  });
+  assert.equal(fact.version,1);
+  assert.ok((await makeRequest("/api/memory?q=DOMINION","GET")).facts.some(item=>item.id===fact.id));
+  await bridge.selectModel("memoryA","fixture","fixture");
+  const originalFact=await bridge.send("memoryA","Recall my DOMINION preference");
+  assert.equal(originalFact.answer,"MEMORY_ORIGINAL_FACT_SEEN");
+  const updated=await makeRequest("/api/memory/"+fact.id,"PATCH",{
+    text:"DOMINION preference keyword UPDATED-ORBIT",importance:3
+  });
+  assert.equal(updated.version,2);
+  const history=await makeRequest("/api/memory/"+fact.id+"/revisions","GET");
+  assert.equal(history.revisions[0].text,fact.text);
+  await bridge.selectModel("memoryB","fixture","fixture");
+  const changedFact=await bridge.send("memoryB","Recall my DOMINION preference");
+  assert.equal(changedFact.answer,"MEMORY_UPDATED_FACT_SEEN");
+  await makeRequest("/api/memory/"+fact.id,"DELETE");
+  const afterRemove=await makeRequest("/api/memory?q=DOMINION","GET");
+  assert.ok(!afterRemove.facts.some(item=>item.id===fact.id));
+  await bridge.selectModel("memoryC","fixture","fixture");
+  const forgotten=await bridge.send("memoryC","Recall my DOMINION preference");
+  assert.equal(forgotten.answer,"MEMORY_FACT_ABSENT");
+  console.log("PASS Pi confirmed long-term memory retrieved, corrected and deleted across isolated JSONL sessions");
   uiServer.close();await once(uiServer,"close");uiServer=null;
   await bridge.close();bridge=null;
   const resumed=createPiBridge(cfg,options);bridge=resumed;
