@@ -68,7 +68,7 @@ try{
   await page.getByRole("button",{name:"Pi 런타임에 키 적용"}).click();
   await page.getByText(/공식 Pi 런타임에 API 키를 적용했습니다/).waitFor({timeout:10000});
   await page.getByRole("combobox",{name:"모델"}).selectOption("fixture/fixture");
-  await page.getByRole("button",{name:/적용/}).click();
+  await page.getByRole("button",{name:"적용",exact:true}).click();
   await page.getByText("fixture/fixture").first().waitFor();
   console.log("PASS native Pi model key registration and model selection through Chromium");
 
