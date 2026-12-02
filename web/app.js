@@ -28,6 +28,47 @@ function message(role,text){
 function showStatus(value){
   activity.textContent=value;
 }
+
+async function refreshApprovals(){
+  const panel=select("#approvals"),items=select("#approval-items");
+  try{
+    const result=await api("/api/approvals");
+    const pending=(result.pending??[]).filter(item=>item.session===current);
+    panel.hidden=pending.length===0;
+    const known=new Set(pending.map(item=>item.id));
+    for(const existing of [...items.children]){
+      if(!known.has(existing.dataset.approvalId))existing.remove();
+    }
+    for(const item of pending){
+      if([...items.children].some(child=>child.dataset.approvalId===item.id))continue;
+      const card=document.createElement("div");
+      card.className="approval-item";card.dataset.approvalId=item.id;
+      const heading=document.createElement("strong");
+      heading.textContent="Pi 도구 실행 요청 · "+item.tool;
+      const args=document.createElement("pre");args.textContent=item.argumentsText;
+      const actions=document.createElement("div");actions.className="approval-actions";
+      const reject=document.createElement("button");reject.textContent="거절";
+      const allow=document.createElement("button");allow.textContent="1회 승인";allow.className="allow";
+      for(const [button,approved] of [[reject,false],[allow,true]]){
+        button.type="button";
+        button.addEventListener("click",async()=>{
+          reject.disabled=true;allow.disabled=true;
+          try{
+            await api("/api/approvals/"+encodeURIComponent(item.id),{
+              method:"POST",headers:{"content-type":"application/json"},
+              body:JSON.stringify({allow:approved})
+            });
+            card.remove();
+            showStatus(approved?"승인했습니다 · Pi 도구 실행 중":"도구 실행을 거절했습니다");
+          }catch(error){
+            showStatus(error.message);
+          }finally{await refreshApprovals();}
+        });
+      }
+      actions.append(reject,allow);card.append(heading,args,actions);items.append(card);
+    }
+  }catch(error){showStatus("승인 목록 오류: "+error.message);}
+}
 async function load(){
   try{
     const history=await api("/api/sessions/"+encodeURIComponent(current)+"/messages");
@@ -70,7 +111,7 @@ async function switchSession(id){
   if(!/^[a-zA-Z0-9_-]{1,64}$/.test(id))return;
   current=id;localStorage.setItem("dominion.session",id);
   select("#room-label").textContent=id;
-  await Promise.all([load(),refreshSessions()]);
+  await Promise.all([load(),refreshSessions(),refreshApprovals()]);
   watch();
 }
 async function send(text){
@@ -118,3 +159,4 @@ try{
   showStatus("Pi Durable "+health.runtime);
 }catch(error){showStatus(error.message);}
 await switchSession(current);
+setInterval(()=>void refreshApprovals(),1000);
