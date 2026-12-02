@@ -63,6 +63,7 @@ try{
   await pi.selectModel("mcp","fixture","fixture");
   let resources;
   for(let i=0;i<60;i++){
+    if(i===0)console.log("MCP_DISCOVERY_WAIT start");
     resources=await pi.resources("mcp");
     if(resources.tools.some(t=>t.name==="mcp__fixture__echo"))break;
     await new Promise(resolve=>setTimeout(resolve,50));
@@ -80,9 +81,9 @@ try{
   console.log("PASS actual Pi MCP stdio discovery / tool dispatch / tool return / model follow-up");
   console.log("REAL_PI_MCP_SUCCESS requests="+modelRequests);
 }finally{
-  if(pi)await pi.close();
   const child=await readFile(pidFile,"utf8").catch(()=>null);
   if(child){try{process.kill(Number(child),"SIGTERM");}catch{/* exited */}}
+  if(pi)await Promise.race([pi.close(),new Promise(resolve=>setTimeout(resolve,2000))]);
   if(model){model.close();await once(model,"close").catch(()=>{});}
   process.argv[1]=originalEntry;
   if(originalDir===undefined)delete process.env.PI_CODING_AGENT_DIR;
