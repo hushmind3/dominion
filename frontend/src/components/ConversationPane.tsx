@@ -13,7 +13,7 @@ export function ConversationPane({vm}:{vm:WorkspaceView}){
     </div>
     <div className="scroll">
       {!vm.messages.length&&!vm.streaming?
-        <QuickStarts onSelect={vm.setPrompt}/>:
+        <QuickStarts onSelect={vm.setPrompt} templates={vm.resources?.prompts??[]} showWorkflows={vm.configuration?.actionsEnabled??false}/>:
         <div className="message-list">
           {vm.messages.map((item,i)=><MessageBubble key={item.id+"-"+i} item={item}/>)}
           {vm.streaming&&<article className="chat-row"><div className="avatar pi"><Brand/></div>
