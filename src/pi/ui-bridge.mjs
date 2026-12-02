@@ -30,10 +30,10 @@ export function createPiUiBridge({timeoutMs=120000}={}){
     const row=pending.get(requestId);
     if(!row)return false;
     if(row.kind==="confirm"&&typeof answer!=="boolean")return false;
-    if(row.kind==="select"&&(typeof answer!=="string"||!row.options.includes(answer)))return false;
-    if(["input","editor"].includes(row.kind)&&typeof answer!=="string")return false;
+    if(row.kind==="select"&&answer!==null&&(typeof answer!=="string"||!row.options.includes(answer)))return false;
+    if(["input","editor"].includes(row.kind)&&answer!==null&&typeof answer!=="string")return false;
     if(typeof answer==="string"&&answer.length>16384)return false;
-    row.finish(answer);return true;
+    row.finish(answer===null?undefined:answer);return true;
   }
   function snapshot(){
     return [...pending.values()].map(({id,kind,title,message,options,placeholder,prefill})=>
