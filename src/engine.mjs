@@ -15,6 +15,7 @@ import { sessionName, requestText, requestKey } from "./config.mjs";
 import { setupModels } from "./models.mjs";
 import { createApprovalGate } from "./approval.mjs";
 import { validateChecks, verifyChecks } from "./verification.mjs";
+import { makeSubagentExtension } from "./subagent.mjs";
 
 function textParts(message){
   const content=message?.content;
@@ -37,19 +38,22 @@ function normalizeEntry(entry){
 export function createPiEngine(config,{models=setupModels(config)}={}){
   const open=new Map();
   const opening=new Map();
-  const ownerSessions=new Map();
-  const approvals=createApprovalGate({sessionFor:id=>ownerSessions.get(id)??null});
   const sandbox=new CodemodeSandbox({memoryLimitBytes:256*1024*1024});
-  const registry=createRegistry();
-  if(config.enableActions)registry.install(CodingTools);
-  else registry.install(defineExtension({name:"read-only",tools:[createReadTool()]}));
-  registry.install(createToolSearchExtension());
-  registry.install(createCodemodeExtension({sandbox,models:false}));
-  // Pi's native ToolTask runs this before tool intent/execution, including
-  // nested tool calls initiated by codemode. No secondary execution loop.
-  registry.install(defineExtension({name:"owner-tool-approval",hooks:[
-    hook(ToolTask,{beforeTool:(call,api,context)=>approvals.request(call,api,context)})
-  ]}));
+  // A registry belongs to exactly one Pi SQLite session. Every owned child
+  // conversation uses that session's gate, including after a cold restart.
+  // Approval is never inferred from a child conversation's name or model text.
+  function installRegistry(approvalGate) {
+    const registry=createRegistry();
+    if(config.enableActions)registry.install(CodingTools);
+    else registry.install(defineExtension({name:"read-only",tools:[createReadTool()]}));
+    registry.install(createToolSearchExtension());
+    registry.install(createCodemodeExtension({sandbox,models:false}));
+    registry.install(makeSubagentExtension());
+    registry.install(defineExtension({name:"owner-tool-approval",hooks:[
+      hook(ToolTask,{beforeTool:(call,api,context)=>approvalGate.request(call,api,context)})
+    ]}));
+    return registry;
+  }
   const agent={model:{provider:config.provider,modelId:config.model},
     cwd:config.workspace,thinkingLevel:"off",maxTurns:24,
     instructions:"You are DOMINION, a Pi-native agent. Use only actual tool observations. Never claim that an unexecuted action succeeded. Follow the owner's latest message.",
@@ -63,15 +67,19 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
       await mkdir(join(config.dataDir,"sessions"),{recursive:true});
       await mkdir(config.workspace,{recursive:true});
       const file=join(config.dataDir,"sessions",id+".sqlite");
+      const approvalGate=createApprovalGate({sessionFor:()=>id});
+      const registry=installRegistry(approvalGate);
       const harness=await Harness.open(await openNodeSqliteStorage(file),{
         models,registry,
         env:({cwd})=>new NodeExecutionEnv({cwd:cwd??config.workspace}),
         settings:{retry:{enabled:false,maxRetries:0}}
       },ctx);
       const root=await harness.root(ctx,{agent});
-      ownerSessions.set(root.id,id);
-      const state={id,harness,root,inflight:new Map(),completed:new Map()};
+      const state={id,harness,root,approvalGate,inflight:new Map(),completed:new Map()};
       open.set(id,state);
+      // Resume native Pi tasks that were pending in its durable scheduler.
+      // Pi itself owns retry decisions, tool replay flags and context.
+      harness.resume();
       return state;
     })();
     opening.set(id,task);
@@ -142,15 +150,17 @@ export function createPiEngine(config,{models=setupModels(config)}={}){
     return ()=>watcher.stop();
   }
   async function close(){
-    approvals.close();
+    for(const entry of open.values())entry.approvalGate.close();
     for(const entry of open.values())await entry.harness.close(ctx);
     open.clear();
-    ownerSessions.clear();
     await sandbox.close?.();
   }
   return {send,transcript,usage,list,watch,close,
-    approvals:()=>approvals.list(),
-    decideApproval:(id,allow)=>approvals.decide(id,allow),
+    approvals:()=>[...open.values()].flatMap(entry=>entry.approvalGate.list()),
+    decideApproval:(approvalId,allow)=>{
+      for(const entry of open.values())if(entry.approvalGate.decide(approvalId,allow))return true;
+      return false;
+    },
     model:()=>({
     provider:config.provider,model:config.model,mode:config.enableActions?"coding":"read-only"
   })};
