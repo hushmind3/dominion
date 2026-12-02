@@ -3,6 +3,7 @@ import { readFile,stat } from "node:fs/promises";
 import { extname,resolve,sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sessionName,requestText } from "./config.mjs";
+import {listFiles,readWorkspaceFile} from "./workspace/files.mjs";
 const root=resolve(fileURLToPath(new URL("../frontend/dist/",import.meta.url)));
 const mime={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",
   ".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".ico":"image/x-icon",
@@ -36,7 +37,7 @@ async function staticFile(url,res){
   try{return send(res,200,await readFile(file),mime[extname(file)]??"application/octet-stream");}
   catch(e){if(e.code==="ENOENT")return send(res,404,{error:"Build frontend first with npm run build"});throw e;}
 }
-export function makeHttpServer(pi){
+export function makeHttpServer(pi,config={workspace:process.cwd()}){
   return createServer(async(req,res)=>{
     try{
       const host=req.headers.host??"";let parsed;
@@ -52,6 +53,10 @@ export function makeHttpServer(pi){
         return send(res,200,{sessions:await pi.list()});
       if(req.method==="GET"&&url.pathname==="/api/models")
         return send(res,200,{models:await pi.availableModels()});
+      if(req.method==="GET"&&url.pathname==="/api/workspace/list")
+        return send(res,200,await listFiles(config.workspace,url.searchParams.get("path")??"."));
+      if(req.method==="GET"&&url.pathname==="/api/workspace/read")
+        return send(res,200,await readWorkspaceFile(config.workspace,url.searchParams.get("path")));
       const match=/^\/api\/sessions\/([a-zA-Z0-9_-]{1,64})(?:\/(messages|events|abort|model|resources|thinking|compact|reload|tree|navigate|ui|ui-answer))?$/.exec(url.pathname);
       if(match){
         const id=sessionName(match[1]),action=match[2];
