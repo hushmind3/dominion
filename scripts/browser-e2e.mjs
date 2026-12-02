@@ -37,16 +37,18 @@ try{
     if(!req.url?.endsWith("/chat/completions")){res.writeHead(404);res.end();return;}
     let body="";for await(const buffer of req)body+=buffer;
     const modelMessages=JSON.parse(body).messages??[];
-    const latestUser=[...modelMessages].reverse().find(entry=>entry.role==="user");
-    const history=JSON.stringify(latestUser?.content??"");
+    // Official Pi appends plan-mode context after the user's prompt, so
+    // "last role=user" is not necessarily the actual user instruction.
+    // Choose the latest test task marker by priority across all messages.
+    const history=JSON.stringify(modelMessages);
     res.writeHead(200,{"content-type":"text/event-stream; charset=utf-8"});
-    if(history.includes("Browser queued follow-up instruction")){
+    if(history.includes("Make a plan for the browser")){
+      sse(res,{role:"assistant",content:"Plan:\n1. Inspect browser application\n2. Confirm plan interaction"});
+    }else if(history.includes("Browser queued follow-up instruction")){
       sse(res,{role:"assistant",content:"BROWSER_PI_QUEUE_DELIVERED"});
     }else if(history.includes("Browser slow initial task")){
       await new Promise(resolve=>setTimeout(resolve,850));
       sse(res,{role:"assistant",content:"BROWSER_SLOW_FIRST_TURN"});
-    }else if(history.includes("Make a plan for the browser")){
-      sse(res,{role:"assistant",content:"Plan:\n1. Inspect browser application\n2. Confirm plan interaction"});
     }else{sse(res,{role:"assistant",content:"BROWSER_REAL_PI_REPLY"});}
     sse(res,{},"stop");res.write("data: [DONE]\n\n");res.end();
   });
