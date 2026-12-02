@@ -20,7 +20,7 @@ async function api(path,options){
 }
 function message(role,text,tool="",isError=false){
   const card=document.createElement("article");
-  card.className="message "+(role==="user"?"user":"assistant");
+  card.className="message "+(role==="user"?"user":role==="tool"?"tool":"assistant");
   const avatar=document.createElement("span");avatar.className="avatar";
   avatar.textContent=role==="user"?"●":role==="tool"?"⚙":"◈";
   const body=document.createElement("div");body.className="message-body";
