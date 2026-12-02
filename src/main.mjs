@@ -1,7 +1,7 @@
 import { readConfig } from "./config.mjs";
 import { createPiBridge } from "./engine.mjs";
 import { makeHttpServer } from "./http.mjs";
-const config=readConfig(),pi=createPiBridge(config),server=makeHttpServer(pi);
+const config=readConfig(),pi=createPiBridge(config),server=makeHttpServer(pi,config);
 server.listen(config.port,config.host,()=>console.log(
   "DOMINION stock Pi Coding Agent 1.7.0 http://"+config.host+":"+config.port));
 let closing=false;
