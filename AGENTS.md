@@ -1,9 +1,13 @@
-# DOMINION branch3 development
+# DOMINION branch3 · 순정 Pi 기반 개발
 
-**MANDATORY INCIDENT CONTEXT:** Read [why branch3 was wiped](docs/INCIDENT-BRANCH3-RESET-2026-12-02.md) before making architectural decisions. The reset was caused by the prior assistant repeatedly failing to implement the user's explicit demand for a COMPLETE Pi-native migration, not an arbitrary owner preference. Do not conceal that failure behind "owner decision", restore the old Rust wrapper, or claim completion for partial changes.
+## 최우선 확정 사항
+- 사용자가 하네스를 **순정 Pi Coding Agent**로 지정했다. 자체 에이전트 런타임·Rust 실행기·Pi Durable 조립 하네스를 다시 만들지 않는다.
+- 백엔드는 Node.js + 공식 `@earendil-works/pi-coding-agent` SDK. React·TypeScript·Vite·Tailwind CSS 4가 UI다.
+- 담당 수정 범위는 `branch3`만이다. 다른 브랜치는 읽기 전용이다.
+- 제품 전체 완성 책임을 유지한다. SDK 적용을 전체 제품 완성으로 말하지 않는다.
+- 실제 실행·검증 결과와 소스 반영·커밋·CI 시도는 구분한다.
+- 공통지시문 v29를 지키고 한국어로 docs/의 기존 문서를 갱신한다.
 
-Branch3 is an intentionally fresh Pi-native implementation. Do not restore the deleted Rust harness, its hidden model loops, or the old Node JSONL bridge. The official @earendil-works/pi-durable 1.7.0 owns dialogue, compaction, tool tasks and usage; @earendil-works/pi-ai owns providers.
+**재발 방지 필독:** [branch3 초기화 사고](docs/INCIDENT-BRANCH3-RESET-2026-12-02.md). 부분 교체를 완성이라고 표현하고 사용자의 지시를 따르지 않아 기존 branch3을 삭제했던 경위를 반드시 확인한다.
 
-Only edit branch3. Do not merge or force-update other branches. Keep commits tested and update docs/HANDOFF.md. Node 24 CI installs exact pinned packages. Server is localhost-only by default; owner approval must gate external effects in future integrations. Keep secrets out of commits. Product goal remains a model-agnostic general agent with robust memory, tools, collaboration and UI, measured by real task completion.
-
-Start from source and pinned upstream documentation, not historical Rust architecture.
+시작 순서: `docs/HANDOFF.md` → `docs/ARCHITECTURE.md` → 실제 소스. 새 기능은 공식 Pi SDK·확장·Skills·MCP를 먼저 확인하고 부족한 제품 기능만 만든다.
