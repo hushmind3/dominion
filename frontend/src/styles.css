@@ -206,3 +206,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .pi-queued-state small{font-size:10px;color:#afbed3;overflow-wrap:anywhere}
 .pi-queued-state button{align-self:flex-end;border:0;background:transparent;
   color:#c1b5ff;font-size:10px}
+
+/* Native Pi local Ollama / LM Studio setup */
+.model-auth-numbers{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.model-auth-numbers label{display:flex;flex-direction:column;gap:4px;color:#9ba9bd;font-size:10px}
+.modal{max-height:min(91dvh,850px);overflow:auto}
+@media(max-width:530px){.model-auth-numbers{grid-template-columns:1fr 1fr}.modal{max-height:92dvh}}
