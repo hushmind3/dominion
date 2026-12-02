@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { bundledPiFeatures } from "./package-features.mjs";
+import {configurePiCliForSubagents} from "./cli-invocation.mjs";
 import {createPiUiBridge} from "./ui-bridge.mjs";
 import {
   createAgentSession, SessionManager, DefaultResourceLoader, getAgentDir,
@@ -14,6 +15,7 @@ export async function openStockPiSession(config,id,modelRuntime,{createSession=c
   if(config.enableActions){
     settingsManager.applyOverrides({defaultTools:["+codemode","+tool_search"]});
   }
+  if(config.enableActions)configurePiCliForSubagents();
   const extras=config.enableActions?bundledPiFeatures():{extensions:[]};
   // Plan Mode & Subagent are unmodified official Pi example source files,
   // shipped by @earendil-works/pi-coding-agent@1.7.0 itself.
