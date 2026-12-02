@@ -1,6 +1,7 @@
-import {Activity,ArrowRight,Bot,Check,Clock3,Download,Settings2,ShieldCheck,Terminal,Wrench,X,Zap} from "lucide-react";
+import {Activity,ArrowRight,BookOpen,Bot,Check,Clock3,Download,Settings2,ShieldCheck,Terminal,Wrench,X,Zap} from "lucide-react";
 import {compact} from "../api";
 import {WorkspaceFileBrowser} from "./WorkspaceFileBrowser";
+import {MemoryPanel} from "./MemoryPanel";
 import type {WorkspaceView} from "../hooks/usePiWorkspace";
 import {PiNativeControls} from "./PiNativeControls";
 
@@ -20,6 +21,7 @@ export function InspectorPanel({vm}:{vm:WorkspaceView}){
         vm.setTab("resources");void vm.refreshResources(vm.id);
       }}><Wrench size={15}/>Pi 도구</button>
       <button className={vm.tab==="files"?"on":""} onClick={()=>vm.setTab("files")}><Wrench size={15}/>파일</button>
+      <button className={vm.tab==="memory"?"on":""} onClick={()=>vm.setTab("memory")}><BookOpen size={15}/>기억</button>
     </nav>
     {vm.tab==="activity"?<div className="inspector-content">
       <div className="state"><div>AGENT STATUS <em>{vm.working?"RUNNING":"IDLE"}</em></div>
@@ -74,7 +76,7 @@ export function InspectorPanel({vm}:{vm:WorkspaceView}){
         </button>
       </div>
       <PiNativeControls vm={vm}/>
-    </div>:vm.tab==="files"?<WorkspaceFileBrowser/>:<div className="inspector-content">
+    </div>:vm.tab==="files"?<WorkspaceFileBrowser/>:vm.tab==="memory"?<MemoryPanel session={vm.id}/>:<div className="inspector-content">
       <h3>Pi 공식 ResourceLoader</h3>
       {!vm.resources?<p className="resource-note">Pi의 실제 도구 및 Skills 정보를 조회 중입니다.</p>:<>
         <div className="setting"><small>등록된 Pi 도구 ({vm.resources.tools.length})</small>
