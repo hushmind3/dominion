@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {once} from "node:events";
-import {mkdtemp,mkdir,writeFile,rm} from "node:fs/promises";
+import {mkdtemp,mkdir,writeFile,readFile,rm} from "node:fs/promises";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {tmpdir} from "node:os";
@@ -16,6 +16,7 @@ import {createPiBridge} from "../src/engine.mjs";
 const root=await mkdtemp(join(tmpdir(),"dominion-mcp-e2e-"));
 const agentDir=join(root,"agent"),workspace=join(root,"workspace"),sessions=join(root,"sessions");
 const originalDir=process.env.PI_CODING_AGENT_DIR;
+const pidFile=join(root,"mcp-child.pid");
 const originalEntry=process.argv[1];
 const mcpScript=fileURLToPath(new URL("./fixtures/mcp-stdio.mjs",import.meta.url));
 let pi,model;
@@ -31,6 +32,7 @@ try{
   process.env.PI_CODING_AGENT_DIR=agentDir;
   await writeFile(join(agentDir,"mcp.json"),JSON.stringify({mcpServers:{fixture:{
     command:process.execPath,args:[mcpScript],exposure:"direct",
+    env:{DOMINION_MCP_E2E_PID_FILE:pidFile},
     description:"Local Pi MCP tool integration fixture"
   }}}));
   model=createServer(async(req,res)=>{
@@ -65,6 +67,7 @@ try{
     if(resources.tools.some(t=>t.name==="mcp__fixture__echo"))break;
     await new Promise(resolve=>setTimeout(resolve,50));
   }
+  console.log("MCP_DIAGNOSTICS "+JSON.stringify({tools:resources.tools.map(t=>t.name),errors:resources.diagnostics,extensions:resources.extensions.map(x=>x.path)}));
   assert.ok(resources.tools.some(t=>t.name==="mcp__fixture__echo"),
     "Real Pi MCP tool must be discovered: "+JSON.stringify(resources));
   const response=await pi.send("mcp","Use the MCP echo tool");
@@ -78,6 +81,8 @@ try{
   console.log("REAL_PI_MCP_SUCCESS requests="+modelRequests);
 }finally{
   if(pi)await pi.close();
+  const child=await readFile(pidFile,"utf8").catch(()=>null);
+  if(child){try{process.kill(Number(child),"SIGTERM");}catch{/* exited */}}
   if(model){model.close();await once(model,"close").catch(()=>{});}
   process.argv[1]=originalEntry;
   if(originalDir===undefined)delete process.env.PI_CODING_AGENT_DIR;
