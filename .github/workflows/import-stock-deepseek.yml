@@ -1,0 +1,77 @@
+name: Import exact stock DeepSeek Harness
+on:
+  push:
+    branches: [branch4]
+    paths: ['.github/workflows/import-stock-deepseek.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: branch4-stock-dsh
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.ref == 'refs/heads/branch4'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: branch4
+          fetch-depth: 1
+      - name: Fetch pinned official release and verify identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 --no-tags https://github.com/deepseek-ai/deepseek-harness.git refs/tags/dsh-v0.2.3-alpha.4
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = 'da0d9842537f4ce472691d53ad9467eaa5a0b0a8'
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = '7af730822488501dfada892ac749a314c2ee5547'
+          if [ "$(git rev-parse HEAD:deepseek 2>/dev/null || true)" = '7af730822488501dfada892ac749a314c2ee5547' ]; then
+            echo "Already imported"
+            exit 0
+          fi
+          test ! -e deepseek
+          git read-tree --prefix=deepseek/ -u '7af730822488501dfada892ac749a314c2ee5547'
+          test "$(git rev-parse "$(git write-tree):deepseek")" = '7af730822488501dfada892ac749a314c2ee5547'
+          test -d deepseek/apps/web
+          test -d deepseek/apps/desktop
+          for path in web src crates packages services cloud src-tauri Cargo.toml Cargo.lock sdk; do
+            test ! -e "$path"
+          done
+          cat > README.md <<'EOF'
+          # DOMINION branch4 — Stock DeepSeek Harness
+          
+          Official DeepSeek AI source, frontend and backend together:
+          - Release: dsh-v0.2.3-alpha.4
+          - Upstream commit: da0d9842537f4ce472691d53ad9467eaa5a0b0a8
+          - Exact imported Git tree: 7af730822488501dfada892ac749a314c2ee5547
+          - Original source: [deepseek/](deepseek/)
+          - Original GUI: [Web](deepseek/apps/web/) and [Desktop](deepseek/apps/desktop/)
+          - Original license: [MIT](deepseek/LICENSE), [third-party notices](deepseek/THIRD_PARTY_NOTICES.md)
+          
+          All prior branch4 implementation has been removed from the active tree. Git history is retained; no local user data is deleted.
+          No branch2 GUI, custom harness, bridge, or engine is used.
+          
+          ## Run the official source
+          
+          Node.js 24.22.3+ in the 24.x line or 26.13.1+, pnpm 11.28.5.
+          Review [upstream safety notice](deepseek/SAFETY.md).
+          
+          ```sh
+          cd deepseek
+          corepack enable
+          corepack prepare pnpm@11.28.5 --activate
+          pnpm install
+          pnpm run build
+          pnpm dsh web
+          ```
+          
+          The official Web GUI is served at http://127.0.0.1:3080 by default.
+          Desktop instructions are in the upstream development guide.
+          Developer preview; actual build, model authentication and OS-level execution not verified by this import.
+          EOF
+          git add README.md
+          test "$(git rev-parse "$(git write-tree):deepseek")" = '7af730822488501dfada892ac749a314c2ee5547'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Import unmodified DeepSeek Harness dsh-v0.2.3-alpha.4 including official GUI"
+          git push origin HEAD:branch4
