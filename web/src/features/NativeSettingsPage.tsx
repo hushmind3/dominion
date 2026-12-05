@@ -1,3 +1,4 @@
+import {NativePluginMarket} from './NativeDesktopExtras'
 import {NativeFineSettings,NativeUsage,NativeImport,NativeSearch} from './NativeFineSettings'
 import {NativeComputerSettings,NativeRemoteHosts,NativeNotifications} from './NativeAdvancedSettings'
 import {NativeLiveVoiceSettings} from './live/NativeLiveVoice'
@@ -198,6 +199,6 @@ export function NativeCollaboration({onOpen,onSettings,onBack}:{onOpen:(id:strin
 export function NativeSettingsPage({page,onOpen}:{page:string;onOpen:(id:string)=>void}){
  const [tab,setTab]=useState('plugins')
  return <PageContainer><div className="space-y-4">
- {page==='models'?<NativeModels/>:page==='agents'?<NativeAgents/>:page==='memory'?<><NativeMemory/><NativeInstructions/></>:page==='home'?<><NativeProjects onOpen={onOpen}/><NativeSearch onOpen={onOpen}/><NativeImport kind="sessions"/><NativeRemoteHosts onOpen={onOpen}/></>:page==='activity'?<><NativeUsage/><NativeScheduled onOpen={onOpen}/><NativeNotifications onOpen={onOpen}/></>:page==='settings'?<><NativeRuntimeSettings/><NativeFineSettings/><NativeLiveVoiceSettings/><NativeComputerSettings/></>:<><div className="flex gap-2 flex-wrap">{[['plugins','플러그인'],['mcp','MCP'],['skills','스킬']].map(([id,label])=><Button key={id} size="sm" variant={tab===id?'primary':'secondary'} onClick={()=>setTab(id)}>{label}</Button>)}</div>{tab==='plugins'?<ExtensionPackagesPanel/>:tab==='mcp'?<NativeMcp/>:<NativeSkills/>}</>}
+ {page==='models'?<NativeModels/>:page==='agents'?<NativeAgents/>:page==='memory'?<><NativeMemory/><NativeInstructions/></>:page==='home'?<><NativeProjects onOpen={onOpen}/><NativeSearch onOpen={onOpen}/><NativeImport kind="sessions"/><NativeRemoteHosts onOpen={onOpen}/></>:page==='activity'?<><NativeUsage/><NativeScheduled onOpen={onOpen}/><NativeNotifications onOpen={onOpen}/></>:page==='settings'?<><NativeRuntimeSettings/><NativeFineSettings/><NativeLiveVoiceSettings/><NativeComputerSettings/></>:<><div className="flex gap-2 flex-wrap">{[['plugins','플러그인'],['mcp','MCP'],['skills','스킬']].map(([id,label])=><Button key={id} size="sm" variant={tab===id?'primary':'secondary'} onClick={()=>setTab(id)}>{label}</Button>)}</div>{tab==='plugins'?<><ExtensionPackagesPanel/><NativePluginMarket/></>:tab==='mcp'?<NativeMcp/>:<NativeSkills/>}</>}
  </div></PageContainer>
 }

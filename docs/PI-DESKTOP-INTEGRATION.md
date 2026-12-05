@@ -65,3 +65,7 @@ PI-Desktop 원본 LiveCallController, LivePcmSession, PCM Worklet 및 voice-runt
 - ModelBinding의 컨텍스트/출력 직접 고정, 추론 프로토콜, reasoning_effort, 이미지/PDF, 빈 추론 서명, Fast tier, 위임/웹 검색, ProviderCreateInput의 temperature/headers를 노출. 모델별 한도를 직접 입력하면 user provenance 유지. 현재 upstream에서 deprecated인 contextCompaction은 노출하지 않음.
 - 실제 statsGetTokenUsageHistory, sessionUsageCost, 마지막 모델 사용량/캐시 읽기·쓰기, 원화 환산(사용자가 환율 입력) 표시. 구독 환산값은 실비와 구분. 컨텍스트 표시는 마지막 요청 기준임을 표시. 세션 검색, 모델/세션 가져오기, 프록시/네트워크 정책 및 세부 실행 옵션, 브라우저 탐색 버튼 추가.
 - 이전 renderer TS7006(ComputerLimits) 수정. 원본 backend tree 유지. 이번 변경 실구동 및 빌드 확인 필요.
+
+
+### 변경 이력 및 공식 마켓
+원본 workspaceReviewTurns/Changes, snapshot rollback/rollbackFile, marketBrowse/GetDetail/Install을 연결. 스냅샷 및 권한 승인과 결과 상태는 호스트를 따르며, 사용자 확인 없이 롤백/설치하지 않는다. 모델 가져오기 응답은 요약 수치만 표시. 이번 변경의 검증은 별도 필요.
