@@ -3,7 +3,7 @@ members = [".", "crates/dominion-core", "crates/dominion-algorithms", "crates/do
 
 [package]
 name = "dominion"
-version = "0.4.5"
+version = "0.4.6"
 edition = "2021"
 license = "MIT"
 description = "Local-first Rust AI agent workspace and execution engine"
