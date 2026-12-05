@@ -18,6 +18,8 @@ pub(super) fn router() -> Router<AppState> {
         .route("/api/model-library/jobs", get(models::jobs))
         .route("/api/model-library/runtime", get(models::runtime))
         .route("/api/model-library/runtime/load", post(models::load))
+        .route("/api/model-library/runtime/profile", get(models::runtime_profile))
+        .route("/api/model-library/runtime/benchmark", post(models::benchmark_runtime))
         .route("/api/model-library/runtime/unload", post(models::unload))
         .route(
             "/api/model-library/runtime/install",
