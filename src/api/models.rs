@@ -58,12 +58,16 @@ pub async fn load(State(state): State<AppState>, Json(body): Json<Value>) -> Res
         )
             .into_response();
     }
-    let context = body
-        .get("context")
-        .and_then(|value| value.as_u64())
-        .unwrap_or(4096);
     let _change = models::RUNTIME_CHANGE.lock().await;
-    match models::load(&state, id, context).await {
+    let profile = state.store.get("local_runtime_profile", id).unwrap_or(Value::Null);
+    let explicit = body.get("options").filter(|v| !v.is_null());
+    let options = explicit.or_else(|| profile.get("options")).unwrap_or(&Value::Null);
+    let context = if explicit.is_some() {
+        body["context"].as_u64().unwrap_or(4096)
+    } else {
+        profile["context"].as_u64().or_else(|| body["context"].as_u64()).unwrap_or(4096)
+    };
+    match models::load(&state, id, context, options).await {
         Ok(result) => Json(result).into_response(),
         Err(error) => {
             models::mark_load_failure(&state, id, &error);
