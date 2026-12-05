@@ -59,3 +59,9 @@ PI-Desktop 원본 LiveCallController, LivePcmSession, PCM Worklet 및 voice-runt
 - RACP 직접 페어링/SSH 부트스트랩/재연결/삭제, 원격 폴더 탐색·프로젝트 등록·세션 생성, 원격 텍스트 실행·승인 이벤트·중지·큐·파일 조회를 기존 GUI로 연결. 원격 모델은 원격 호스트가 소유하며 로컬 공급자 키를 임의 전송하지 않는다. RACP가 제공하지 않는 steer/TaskStop 및 원격 첨부는 사용 불가로 표시한다.
 - 작업 패널: 실제 호스트 파일/변경 내역, BrowserView 및 PluginView native surface의 표시·해제·bounds, Session Orchestrator 등 원본 context card 읽기와 generation 기반 동작을 연결. 완료/실패 알림 조회·읽음·삭제.
 - 원본 vendored 트리는 그대로. 새 기능의 라이브 실구동은 확인 전이며 원격 및 native surface lifecycle 통합 테스트가 필요하다.
+
+
+### 세부 모델·운영 설정 노출
+- ModelBinding의 컨텍스트/출력 직접 고정, 추론 프로토콜, reasoning_effort, 이미지/PDF, 빈 추론 서명, Fast tier, 위임/웹 검색, ProviderCreateInput의 temperature/headers를 노출. 모델별 한도를 직접 입력하면 user provenance 유지. 현재 upstream에서 deprecated인 contextCompaction은 노출하지 않음.
+- 실제 statsGetTokenUsageHistory, sessionUsageCost, 마지막 모델 사용량/캐시 읽기·쓰기, 원화 환산(사용자가 환율 입력) 표시. 구독 환산값은 실비와 구분. 컨텍스트 표시는 마지막 요청 기준임을 표시. 세션 검색, 모델/세션 가져오기, 프록시/네트워크 정책 및 세부 실행 옵션, 브라우저 탐색 버튼 추가.
+- 이전 renderer TS7006(ComputerLimits) 수정. 원본 backend tree 유지. 이번 변경 실구동 및 빌드 확인 필요.

@@ -1,3 +1,4 @@
+import {NativeSessionUsage} from './NativeFineSettings'
 import {useCallback,useEffect,useState} from 'react'
 import {Button,SelectInput} from '../components/Primitives'
 import {piInvoke,onNative,draftMode,setDraftMode,isolatedDraft,setIsolatedDraft} from '../pi-desktop'
@@ -52,6 +53,7 @@ export function NativeSessionControls({id,input,onInput,onSession,active}:{id?:s
  <Button size="sm" disabled={running||pending} onClick={()=>void act(()=>piInvoke('agentCompact',{sessionId:id}))}>컨텍스트 압축 요청</Button>
  <Button size="sm" onClick={()=>void act(async()=>{const r=await piInvoke('sessionFork',{sessionId:id});if(r.session?.id)onSession(r.session.id)})}>세션 분기</Button>
  </div>}
+ {id&&!remote&&<NativeSessionUsage id={id}/>}
  {error&&<p role="alert" className="text-rose-700 break-words">{error}</p>}
  </div>
 }

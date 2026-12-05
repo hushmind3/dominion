@@ -27,7 +27,7 @@ export function NativeComputerSettings(){
 }
 function ComputerLimits({value,disabled,save}:{value:any;disabled:boolean;save:(p:any)=>void}){
  const [budget,setBudget]=useState(String(value.actionBudget??40)),[deny,setDeny]=useState((value.denylist||[]).join('\n'))
- return <><FormField label="동작 최대 횟수 (1~200)"><TextInput type="number" min={1} max={200} value={budget} onChange={e=>setBudget(e.target.value)}/></FormField><FormField label="추가 금지 앱 ID (줄마다 1개)"><TextArea value={deny} onChange={e=>setDeny(e.target.value)}/></FormField><Button size="sm" disabled={disabled||!Number.isInteger(Number(budget))||Number(budget)<1||Number(budget)>200} onClick={()=>save({actionBudget:Number(budget),denylist:deny.split('\n').map(s=>s.trim()).filter(Boolean)})}>제한 저장</Button></>
+ return <><FormField label="동작 최대 횟수 (1~200)"><TextInput type="number" min={1} max={200} value={budget} onChange={e=>setBudget(e.target.value)}/></FormField><FormField label="추가 금지 앱 ID (줄마다 1개)"><TextArea value={deny} onChange={e=>setDeny(e.target.value)}/></FormField><Button size="sm" disabled={disabled||!Number.isInteger(Number(budget))||Number(budget)<1||Number(budget)>200} onClick={()=>save({actionBudget:Number(budget),denylist:deny.split('\n').map((s:string)=>s.trim()).filter(Boolean)})}>제한 저장</Button></>
 }
 export function NativeComputerIndicator({sessionId}:{sessionId?:string}){
  const [grant,setGrant]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
