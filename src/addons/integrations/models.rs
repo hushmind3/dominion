@@ -1796,7 +1796,80 @@ async fn load_mlx_from_dir(
     Err("MLX 실행기 응답 시간 초과".into())
 }
 
-pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, String> {
+// Only structured, bounded settings are accepted. Never pass arbitrary shell arguments.
+fn llama_option_args(options: &Value, help: &str) -> Result<Vec<String>, String> {
+    if !options.is_null() && !options.is_object() {
+        return Err("로컬 실행 설정은 객체여야 합니다.".into());
+    }
+    let supported = |flag: &str| help.split(|c: char| c.is_whitespace() || matches!(c, ',' | '|' | '[' | ']' | '(' | ')')).any(|word| word == flag);
+    let mut args = Vec::<String>::new();
+    let mut push = |flag: &str, value: Option<&str>| -> Result<(), String> {
+        if !supported(flag) {
+            return Err(format!("현재 llama.cpp 실행기가 {flag} 옵션을 지원하지 않습니다. 실행기를 업데이트하거나 해당 설정을 자동/기본으로 변경하세요."));
+        }
+        args.push(flag.to_string());
+        if let Some(value) = value { args.push(value.to_string()); }
+        Ok(())
+    };
+    let gpu = options.get("gpuLayers");
+    match gpu {
+        None | Some(Value::Null) => {
+            if supported("--fit") { push("--fit", Some("on"))?; }
+            else if options.is_null() { args.extend(["-ngl".to_string(), "999".to_string()]); }
+            else { return Err("GPU 자동 배분을 지원하는 최신 llama.cpp 실행기가 필요합니다.".into()); }
+        }
+        Some(Value::String(v)) if v == "auto" => push("--fit", Some("on"))?,
+        Some(v) => {
+            let n = v.as_u64().filter(|n| *n <= 999).ok_or("GPU 레이어는 자동 또는 0~999 정수여야 합니다.")?;
+            push("-ngl", Some(&n.to_string()))?;
+        }
+    }
+    if let Some(v) = options.get("cpuMoe") {
+        match v {
+            Value::String(mode) if mode == "auto" => {},
+            Value::String(mode) if mode == "all" => push("--cpu-moe", None)?,
+            _ => {
+                let n = v.as_u64().filter(|n| *n <= 256).ok_or("CPU MoE 레이어는 자동, 전체 또는 0~256 정수여야 합니다.")?;
+                if n > 0 { push("--n-cpu-moe", Some(&n.to_string()))?; }
+            }
+        }
+    }
+    if let Some(v) = options.get("moeCacheMiB") {
+        let n = v.as_u64().filter(|n| *n <= 262144).ok_or("전문가 캐시는 0~262144 MiB 정수여야 합니다.")?;
+        if n > 0 { push("--moe-cache-mib", Some(&n.to_string()))?; }
+    }
+    let kv = options.get("kvCache").map(|v| v.as_str().ok_or("KV 캐시 정밀도가 잘못되었습니다.")).transpose()?.unwrap_or("auto");
+    match kv {
+        "auto" => {},
+        "f16" | "q8_0" | "q4_0" => {
+            if kv != "f16" { push("--flash-attn", Some("on"))?; }
+            push("--cache-type-k", Some(kv))?;
+            push("--cache-type-v", Some(kv))?;
+        }
+        _ => return Err("지원하지 않는 KV 캐시 정밀도입니다.".into()),
+    }
+    let mtp = options.get("mtp").map(|v| v.as_bool().ok_or("MTP 설정은 true/false여야 합니다.")).transpose()?.unwrap_or(false);
+    if mtp {
+        if !help.contains("draft-mtp") {
+            return Err("현재 실행기가 내장 MTP를 지원하지 않습니다. 최신 llama.cpp를 설치하거나 MTP를 끄세요.".into());
+        }
+        push("--spec-type", Some("draft-mtp"))?;
+        let n = options.get("draftTokens").map(|v| v.as_u64().filter(|n| (1..=8).contains(n)).ok_or("MTP 예측 토큰은 1~8이어야 합니다.")).transpose()?.unwrap_or(2);
+        push("--spec-draft-n-max", Some(&n.to_string()))?;
+    }
+    Ok(args)
+}
+
+async fn llama_help(binary: &Path) -> Result<String, String> {
+    let output = tokio::time::timeout(Duration::from_secs(15), async {
+        Command::new(binary).arg("--help").kill_on_drop(true).output().await
+    }).await.map_err(|_| "llama.cpp 옵션 확인 시간이 초과되었습니다.".to_string())?
+      .map_err(|error| format!("llama.cpp 옵션 확인 실패: {error}"))?;
+    if !output.status.success() { return Err("llama.cpp --help 실행에 실패했습니다.".into()); }
+    Ok(format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)))
+}
+
+pub async fn load(state: &AppState, id: &str, context: u64, options: &Value) -> Result<Value, String> {
     if let Some(key) = id.strip_prefix("lms:") {
         return load_lmstudio(state, id, key, context).await;
     }
@@ -1829,6 +1902,10 @@ pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, Str
     }
     let llama_server = llama_server_bin_for(state)
         .ok_or("llama-server를 찾을 수 없습니다. llama.cpp를 설치하거나 PATH를 확인하세요.")?;
+    // Probe and validate before stopping any currently running model.
+    let help = llama_help(&llama_server).await?;
+    let option_args = llama_option_args(options, &help)?;
+    let context = context.clamp(512, 1_048_576);
 
     unload(state);
     {
@@ -1855,12 +1932,11 @@ pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, Str
         "--port",
         &RUNTIME_PORT.to_string(),
         "-c",
-        &context.clamp(512, 32768).to_string(),
+        &context.to_string(),
         "--alias",
         id,
-        "-ngl",
-        "999",
     ]);
+    command.args(&option_args);
     command
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -1919,12 +1995,18 @@ pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, Str
                         "local": true,
                         "enabled": true,
                         "model": id,
-                        "contextTokens": context.clamp(512, 32768),
+                        "contextTokens": context,
                         "description": "llama.cpp runtime managed by the Rust engine",
                     }),
                 );
                 let saved = saved.ok_or("모델 제공자를 저장할 수 없습니다.")?;
                 runtime().lock().unwrap().status = "ready".into();
+                // Only save a profile after the server has actually become healthy.
+                if !options.is_null() {
+                    let _ = state.store.put("local_runtime_profile", &json!({
+                        "id": id, "context": context, "options": options
+                    }));
+                }
                 state.bus.record("provider", &saved);
                 return Ok(runtime_snapshot(state));
             }
@@ -2932,6 +3014,20 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         (AppState::new(config, store, vault), dir)
+    }
+
+    #[test]
+    fn local_runtime_options_are_bounded_and_capability_checked() {
+        let help = "--fit -ngl --cpu-moe --n-cpu-moe --moe-cache-mib --flash-attn --cache-type-k --cache-type-v --spec-type draft-mtp --spec-draft-n-max";
+        let args = llama_option_args(&json!({"gpuLayers":"auto","cpuMoe":"all","moeCacheMiB":512,"kvCache":"q8_0","mtp":true,"draftTokens":2}), help).unwrap();
+        assert_eq!(args, vec!["--fit","on","--cpu-moe","--moe-cache-mib","512","--flash-attn","on","--cache-type-k","q8_0","--cache-type-v","q8_0","--spec-type","draft-mtp","--spec-draft-n-max","2"]);
+        assert!(!args.iter().any(|v| v == "-ngl"));
+        assert!(llama_option_args(&json!({"gpuLayers":1000}), help).is_err());
+        assert!(llama_option_args(&json!({"gpuLayers":"auto","mtp":true}), "--fit --spec-type").is_err());
+        assert!(llama_option_args(&json!({"gpuLayers":"auto","kvCache":"bad"}), help).is_err());
+        assert!(llama_option_args(&json!({"gpuLayers":"auto","cpuMoe":257}), help).is_err());
+        assert_eq!(llama_option_args(&json!({"gpuLayers":0}), "-ngl").unwrap(), vec!["-ngl","0"]);
+        assert_eq!(llama_option_args(&Value::Null, "--fit").unwrap(), vec!["--fit","on"]);
     }
 
     #[test]
