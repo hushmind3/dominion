@@ -50,13 +50,15 @@ export async function chooseWorkspace(){
 const bootId=crypto.randomUUID();let seq=0;
 export async function setActiveDesktopSession(id:string|null){
  if(!isPiDesktop())return;
+ const requestSeq=++seq;
  const session=id?(await piInvoke('sessionGet',{id,messageLimit:1})).session:null;
- await piInvoke('pluginSessionActive',{sessionId:id,projectPath:session?.projectPath||null,seq:++seq,bootId});
+ if(requestSeq!==seq)return;
+ await piInvoke('pluginSessionActive',{sessionId:id,projectPath:session?.projectPath||null,seq:requestSeq,bootId});
 }
 const rows=async()=>(await piInvoke('sessionList')).sessions as any[];
 const providers=async()=>(await piInvoke('providersList')).providers as any[];
 const sessionRow=(s:any)=>({id:s.id,title:s.title,agentId:'pi',providerId:s.providerId,model:s.modelId,conversationMode:'agent',createdAt:s.createdAt,updatedAt:s.updatedAt,projectPath:s.projectPath});
-const providerRow=(p:any)=>({id:p.id,name:p.name,kind:p.hasOauth?'codex':'openai',baseUrl:p.baseUrl||'',local:/^https?:\\/\\/(localhost|127\\.0\\.0\\.1|\\[::1\\])(?::|\\/|$)/i.test(p.baseUrl||''),enabled:p.enabled,hasKey:p.hasSecret,model:p.defaultModelId||p.models?.[0]?.id});
+const providerRow=(p:any)=>({id:p.id,name:p.name,kind:p.hasOauth?'codex':p.apiStyle==='anthropic-messages'?'anthropic':'openai',baseUrl:p.baseUrl||'',local:/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i.test(p.baseUrl||''),enabled:p.enabled,hasKey:p.hasSecret,model:p.defaultModelId||p.models?.[0]?.id});
 const messageRow=(id:string,m:any)=>({id:m.id,session_id:id,role:m.role,content:m.content||'',reasoning:m.thinking,agent_id:m.role==='assistant'?'pi':undefined,created_at:m.createdAt,metadata:{...(m.usage?{usage:{promptTokens:m.usage.inputTokens,cachedPromptTokens:m.usage.cacheReadTokens,completionTokens:m.usage.outputTokens,totalTokens:m.usage.totalTokens}}:{}),...(m.parentToolCallId?{parentToolCallId:m.parentToolCallId,agentName:m.agentName}:{}),...(m.sessionMessage?{sessionMessage:m.sessionMessage}:{})}});
 const json=(v:any,status=200)=>new Response(JSON.stringify(v),{status,headers:{'Content-Type':'application/json'}});
 const unsupported=(route:string)=>json({error:'PI-Desktop 연결 미지원: '+route},501);
@@ -76,6 +78,7 @@ async function activeApprovals(){
 }
 function providerInput(p:any,existing?:any){
  if(p.kind==='codex')throw Error('구독 OAuth는 원본 PI-Desktop 설정에서 연결하세요.');
+ if(p.reflection||p.requestsPerMinute)throw Error('자동 학습 및 자체 분당 제한은 원본 호스트에 연결되지 않았습니다.');
  const baseUrl=String(p.baseUrl||'').trim(),model=String(p.model||'').trim();
  if(!baseUrl||!model)throw Error('서버 URL과 기본 모델 ID가 필요합니다.');
  const url=new URL(baseUrl);
@@ -84,12 +87,32 @@ function providerInput(p:any,existing?:any){
  const apiStyle=p.kind==='anthropic'?'anthropic-messages':'openai-chat';
  // Use the upstream provider's legacy defaultModelId conversion and limits
  // rather than inventing token budgets or a parallel provider database.
- return {name:String(p.name||model),vendorKey:'custom',type:'openai_compatible',protocol:'openai_compatible',apiStyle,baseUrl,authKind:key||existing?.hasSecret?'api_key':local?'none':'api_key',defaultModelId:model,...(key?{secretValue:key}:{})};
+ return {name:String(p.name||model),vendorKey:'custom',type:'openai_compatible',protocol:'openai_compatible',apiStyle,baseUrl,authKind:key||existing?.hasSecret?'api_key_and_base_url':local?'none':'api_key_and_base_url',defaultModelId:model,...(key?{secretValue:key}:{})};
+}
+type NativePermission='ask'|'accept-edits'|'auto';
+const draftPermissionKey='dominion.piDesktop.draftPermission';
+function draftPermission():NativePermission{
+ const mode=localStorage.getItem(draftPermissionKey);
+ return mode==='accept-edits'||mode==='auto'?mode:'ask';
+}
+export async function getNativePermission(id?:string):Promise<NativePermission>{
+ if(!id)return draftPermission();
+ const session=await readSession(id);
+ if(session.permissionMode==='inherit'){
+  const settings=await piInvoke('settingsGet');return settings.defaultPermissionMode||'ask';
+ }
+ return session.permissionMode||'ask';
+}
+export async function setNativePermission(id:string|undefined,mode:NativePermission){
+ if(!['ask','accept-edits','auto'].includes(mode))throw Error('잘못된 권한 모드');
+ if(!id){localStorage.setItem(draftPermissionKey,mode);return;}
+ const session=await readSession(id);
+ await piInvoke('sessionConfigure',id,{mode:session.mode,permissionMode:mode});
 }
 export async function nativeFetch(url:string,init:RequestInit={}):Promise<Response>{
  const u=new URL(url,window.location.href),path=u.pathname,method=init.method||'GET';
- const body=typeof init.body==='string'?JSON.parse(init.body):{};
  try{
+ const body=typeof init.body==='string'?JSON.parse(init.body):{};
   if(init.signal?.aborted)throw new DOMException('Aborted','AbortError');
   if(path==='/api/health'&&method==='GET'){
    const h=await piInvoke('appHealth');if(!h.ok)throw Error('PI-Desktop 호스트 준비 중');
@@ -107,7 +130,7 @@ export async function nativeFetch(url:string,init:RequestInit={}):Promise<Respon
    if(!result.provider)throw Error('공급자 저장 실패');
    return json(providerRow(result.provider));
   }
-  const provider=/^\\/api\\/providers\\/([^/]+)(?:\\/(models|test))?$/.exec(path);
+  const provider=/^\/api\/providers\/([^/]+)(?:\/(models|test))?$/.exec(path);
   if(provider){
    const id=decodeURIComponent(provider[1]),action=provider[2];
    if(!action&&method==='DELETE'){await piInvoke('providersDelete',id);return json({deleted:true});}
@@ -133,10 +156,10 @@ export async function nativeFetch(url:string,init:RequestInit={}):Promise<Respon
   if(path==='/api/sessions'&&method==='GET')return json((await rows()).map(sessionRow));
   if(path==='/api/sessions'&&method==='POST'){
    if(body.conversationMode!=='agent')throw Error('현재 PI-Desktop 연동은 에이전트 실행 모드만 지원합니다.');
-   const result=await piInvoke('sessionCreate',{title:body.title,mode:'agent',permissionMode:'ask',...(selectedWorkspace()?{projectPath:selectedWorkspace()}:{}),...(body.providerId?{providerId:body.providerId}:{}),...(body.model?{modelId:body.model}:{})});
+   const result=await piInvoke('sessionCreate',{title:body.title,mode:'agent',permissionMode:draftPermission(),...(selectedWorkspace()?{projectPath:selectedWorkspace()}:{}),...(body.providerId?{providerId:body.providerId}:{}),...(body.model?{modelId:body.model}:{})});
    if(!result.session)throw Error('세션 생성 실패');return json(sessionRow(result.session),201);
   }
-  const session=/^\\/api\\/sessions\\/([^/]+)(?:\\/(messages|usage|cancel|cancel-status|rename|fork|compact|collaboration))?$/.exec(path);
+  const session=/^\/api\/sessions\/([^/]+)(?:\/(messages|usage|cancel|cancel-status|rename|fork|compact|collaboration))?$/.exec(path);
   if(session){
    const id=decodeURIComponent(session[1]),action=session[2];
    if(!action&&method==='DELETE'){await piInvoke('sessionDelete',id);return json({deleted:true});}
@@ -148,7 +171,7 @@ export async function nativeFetch(url:string,init:RequestInit={}):Promise<Respon
     const usage=ss.messages.filter((m:any)=>m.usage&&!m.parentToolCallId).reduce((sum:number,m:any)=>sum+(m.usage.totalTokens||0),0);
     return json({totalTokens:usage});
    }
-   if(action==='cancel'&&method==='POST'){await piInvoke('agentAbort',{sessionId:id});return json({cancelled:true});}
+   if(action==='cancel'&&method==='POST'){const result=await piInvoke('agentAbort',{sessionId:id});return json({cancelled:result?.aborted!==false});}
    if(action==='cancel-status'&&method==='GET')return json({stopped:!(await piInvoke('agentGetStatus',id)).status.isRunning});
    if(action==='rename'&&method==='POST')return json(await piInvoke('sessionRename',id,body.title));
    if(action==='fork'&&method==='POST'){const result=await piInvoke('sessionFork',{sessionId:id});return json(sessionRow(result.session));}
@@ -176,7 +199,6 @@ export async function nativeStream(data:any,onEvent:(e:any)=>void,signal:AbortSi
  const reasoning=data.reasoningEffort==='none'?'off':data.reasoningEffort;
  const config={mode:'agent',providerId,modelId,...(reasoning&&reasoning!=='auto'?{thinkingLevel:reasoning}:data.thinking===false?{thinkingLevel:'off'}:{})};
  await piInvoke('sessionConfigure',id,config);
- await setActiveDesktopSession(id);
  if(signal.aborted)throw new DOMException('Aborted','AbortError');
  // Listen before admission: a fast model can emit before the prompt receipt.
  // The official host owns the turn, not the lifetime of this UI subscriber.

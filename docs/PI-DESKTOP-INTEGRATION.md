@@ -31,3 +31,9 @@ Source import completed. Exact upstream Git trees verified by this workflow. Run
 실행: Node 24, Rust, Corepack 준비 후 `npm run start:desktop:build`. 이후 `npm start`. 원본 GUI 설정이 필요하면 `npm run start:native-ui` (동일 격리 프로필, 동시에 실행하지 않음). 한글 GUI 확장 기능에서 vendor/pi-session-orchestrator 선택 후 실제 권한을 검토하여 설치. 모델 공급자 설정에서 모델 ID 등록, 새 세션의 작업 폴더 선택, 에이전트 모드로 자연어 작업 요청.
 
 지원 연결: 실제 공급자 CRUD 및 목록/연결 검사, 세션 생성·조회·포크·이름 변경·삭제, 실행 스트림·중지·권한 확인, 원본 플러그인 로드·활성화·동시 작업 설정. 기존 GUI의 일반대화(no-tools), 첨부, 별도 검색 토글, 자체 자동 학습, 구독 OAuth 설정 화면 및 나머지 legacy API는 아직 전부 연결되지 않았다. 미지원은 명시 오류로 반환한다. 원본 호스트의 실제 빌드·구동·SessionTask E2E가 검증되기 전에는 완주로 기록하지 않는다.
+
+
+### 실제 실행 경로 보강
+- 순정 호스트 IPC를 사용하는 모델/세션/승인/권한 전환, 작업 폴더 선택 및 공식 협업 목록을 기존 대화 화면에 연결했다. GUI의 세션 권한 기본은 ask이며 원본의 accept-edits/auto로 명시 변경할 수 있다. 모델/작업 실행기는 추가 구현하지 않았다.
+- 로컬 GUI origin은 127.0.0.1:4333으로 고정하여 renderer 설정이 재시작에도 유지된다. 격리 프로필은 .data/pi-desktop이다.
+- 검증: renderer typecheck/build + IPC 계약 테스트와 원본 host/sidecar/parallel/boot E2E를 별도 CI에 등록한다. 계약 테스트는 fixture, 원본 E2E는 실제 upstream 실행기로 구분한다. 결과 확인 전 실행 성공을 주장하지 않는다.

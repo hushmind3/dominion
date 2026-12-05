@@ -80,7 +80,7 @@ function storeChatDraft(scope:string,text:string){
 export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,onSession,openModels,openSettings,switchMode,sidebarOpen:showHistory,setSidebarOpen:setShowHistory,active=true}:{sidebarOpen:boolean;setSidebarOpen:(value:boolean|((previous:boolean)=>boolean))=>void;sessionId?:string;initialAgent?:string;initialProvider?:string;initialModel?:string;onSession:(x:string|undefined)=>void;openModels:()=>void;openSettings:()=>void;switchMode:(mode:'chat'|'rooms')=>void;active?:boolean}){
  const loc=useLocale()
  const [workspace,setWorkspace]=useState(()=>isPiDesktop()?selectedWorkspace():'')
- useEffect(()=>{if(isPiDesktop())void setActiveDesktopSession(sessionId||null).catch(()=>{})},[sessionId])
+ useEffect(()=>{if(isPiDesktop()&&active)void setActiveDesktopSession(sessionId||null).catch(e=>console.error('PI session activation failed',e))},[sessionId,active])
  const sessions=useRemote<ChatSession[]>('/api/sessions',[],active);
  const {agents,providers}=useConversationCatalog()
  const current=sessionId;
@@ -93,6 +93,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const [usageBreakdown,setUsageBreakdown]=useState<SessionUsageBreakdown>();
  const [usageUnavailable,setUsageUnavailable]=useState(false)
  const approvals=useRemote<Approval[]>('/api/approvals',[],active);
+ const collaborators=useRemote<{sessions:{sessionId:string;title:string;status:string;createdBySession?:{sessionId:string}}[]}>(isPiDesktop()&&current?'/api/pi/collaborations':null,{sessions:[]},false);
+ useEffect(()=>{if(!isPiDesktop()||!current||!active)return;const timer=setInterval(()=>void collaborators.reload(),2000);return()=>clearInterval(timer)},[current,active,collaborators.reload]);
  // Composer state belongs to its exact conversation, not the current tab's
  // last displayed textarea. Switching Chat sessions cannot transplant an
  // unfinished owner instruction into another run.
@@ -546,8 +548,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      title:t('chat.sessionTitle'),
      conversationMode:executionMode,
      agentId:executionMode==='agent'?agentId:undefined,
-     providerId:isPiDesktop()?providerId:isPiDesktop()?providerId:executionMode==='chat'?providerId:manual?.providerId,
-     model:isPiDesktop()?model:isPiDesktop()?model:executionMode==='chat'?model:manual?.model
+     providerId:isPiDesktop()?providerId:executionMode==='chat'?providerId:manual?.providerId,
+     model:isPiDesktop()?model:executionMode==='chat'?model:manual?.model
     });
     if(controller.signal.aborted)return;
     id=session.id;
@@ -589,8 +591,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     sessionId:id,requestId,conversationMode:executionMode,
     webSearch:executionMode==='chat'&&webSearchEnabled,
     agentId:executionMode==='agent'?agentId:undefined,
-    providerId:executionMode==='chat'?providerId:manual?.providerId,
-    model:executionMode==='chat'?model:manual?.model,input:text,attachmentIds,
+    providerId:isPiDesktop()?providerId:executionMode==='chat'?providerId:manual?.providerId,
+    model:isPiDesktop()?model:executionMode==='chat'?model:manual?.model,input:text,attachmentIds,
     toolsEnabled:executionMode==='agent'&&toolsEnabled,
     toolsExecutionEnabled:executionMode==='agent'&&toolsEnabled,
     autoLearning:executionMode==='agent'&&autoLearn,
@@ -683,8 +685,9 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
       <Button type="button" className="chat-execution-mode-option" aria-pressed={executionMode==='chat'} disabled={busy||isPiDesktop()} onClick={()=>setExecutionMode('chat')}><MessageCircle size={14}/> 일반 대화</Button>
       <Button type="button" className="chat-execution-mode-option" aria-pressed={executionMode==='agent'} disabled={busy} onClick={()=>setExecutionMode('agent')}><TerminalSquare size={14}/> 에이전트 실행</Button>
       {isPiDesktop()&&<Button type="button" variant="ghost" disabled={busy||Boolean(current)} onClick={()=>void chooseWorkspace().then(setWorkspace).catch(e=>setError(String(e.message||e)))} title={workspace||"새 세션 작업 폴더 선택"}>{workspace?"작업 폴더 선택됨":"작업 폴더 선택"}</Button>}
-      <span className="chat-execution-mode-hint">{executionMode==='chat'?(webSearchEnabled?'공개 웹 검색만 허용':'도구 사용 없이 모델과 대화'):'파일·도구·MCP 작업 가능'}</span>
+      <span className="chat-execution-mode-hint">{executionMode==='chat'?(webSearchEnabled?'공개 웹 검색만 허용':'도구 사용 없이 모델과 대화'):isPiDesktop()?'PI-Desktop · 자연어 병렬 작업':'파일·도구·MCP 작업 가능'}</span>
      </div>
+     {isPiDesktop()&&current&&collaborators.value.sessions.some(w=>w.createdBySession?.sessionId===current)&&<div className="px-2 py-2 text-xs flex flex-wrap items-center gap-2" aria-label="병렬 작업 세션"><strong>작업 에이전트</strong>{collaborators.value.sessions.filter(w=>w.createdBySession?.sessionId===current).map(w=><Button key={w.sessionId} type="button" variant="ghost" title={w.status} onClick={()=>onSession(w.sessionId)}>{w.title} · {({running:'실행 중',queued:'대기',waiting_permission:'승인 대기',completed:'완료',failed:'실패',cancelled:'중지',interrupted:'중단',idle:'대기'} as Record<string,string>)[w.status]||w.status}</Button>)}</div>}
      <DraftAttachments files={draftFiles} disabled={busy} onRemove={(_,index)=>removeFile(index)}/>
      <input ref={fileInputRef} type="file" className="sr-only" multiple accept="image/png,image/jpeg,image/webp,image/gif,.txt,.md,.csv,.ts,.tsx,.js,.mjs,.json,.py,.rs,.yaml,.yml,.xml,.html,.css,.log,.sql" aria-label="첨부 파일 선택" disabled={busy} onChange={e=>{addFiles(e.currentTarget.files);e.currentTarget.value=''}}/>
      <ConversationInput ref={inputRef} placeholder={t("chat.inputPlaceholder")} value={input} onChange={e=>{const next=e.target.value;setInput(next);setSlashOpen(next.startsWith('/')&&!next.includes('\n'));setSlashActive(0)}} onKeyDown={appendKey} onPaste={handleClipboardFiles} aria-controls="dominion-slash-menu" aria-expanded={slashOpen}/>
@@ -701,7 +704,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
          className="chat-web-search-toggle" aria-pressed={webSearchEnabled}
          title={webSearchEnabled?'공개 웹 검색 사용 중':'공개 웹에서 검색하고 출처 확인'}
          onClick={()=>setWebSearchEnabled(!webSearchEnabled)}><Globe2 size={14}/>웹 검색</Button>}
-       {executionMode==='agent'&&<ExecutionPermissions active={active} open={permissionOpen} onOpenChange={open=>{setPermissionOpen(open);if(open){setShowSettings(false)}}} onError={setError} onChanged={label=>setCommandInfo(t('chat.perm.changed',{label}))}/>}
+       {executionMode==='agent'&&<ExecutionPermissions sessionId={current} active={active} open={permissionOpen} onOpenChange={open=>{setPermissionOpen(open);if(open){setShowSettings(false)}}} onError={setError} onChanged={label=>setCommandInfo(t('chat.perm.changed',{label}))}/>}
 
        <ReasoningSelect value={reasoningEffort} onChange={effort=>{setReasoningEffort(effort);setThinkingEnabled(effort!=='none')}} model={selectedModel} requireCatalog={selectedProvider?.kind==='codex'} defaultLabel={executionMode==='agent'&&activeAgent?.reasoningEffort?`에이전트 설정 (${activeAgent.reasoningEffort})`:t('chat.reasoningAuto')} className="chat-reasoning !h-7 !w-auto !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-[11px] !font-semibold !text-[#5C544A]"/>
 
