@@ -98,3 +98,7 @@ React 대화, JSONL 세션·분기, 공식 Pi 도구/Skills/Extensions/템플릿
 - `src/pi/`, 순정 Pi SDK, 기억, 세션 및 기존 연결 어댑터 `src/shared-ui.mjs`는 변경하지 않는다. 기본 `npm start`에서 원본 GUI가 사용하는 `/api/*`를 기존 어댑터로 라우팅하는 진입점만 맞췄다. Pi 원래 API는 직접 `node src/main.mjs` 실행 시 유지된다.
 - Windows: `npm install`, `npm ci --prefix web`, `npm run build`, `npm start` → http://127.0.0.1:4322. Vite 개발 모드에서는 PowerShell `$env:DOMINION_API_URL='http://127.0.0.1:4322'` 후 `npm run dev:ui`로 지정 (원본 Vite 설정을 변경하지 않음).
 - 이번 완료 범위는 프론트 소스 교체 및 실행 경로 변경뿐이다. 기존 API 어댑터에 없는 기능은 여전히 미연결이며 이전 Pi 전용 브라우저 테스트는 제거된 화면과 불일치한다. 브라우저/Windows 빌드 미검증. 이전 미리보기 및 두 프론트 병존 지시는 폐기한다.
+
+
+## 2026-12-06 사용자 확정 — PI-Desktop 실행 구조 재사용
+기존 한국어 web/를 유지하고 PI-Desktop 실제 런타임 및 공식 Session Orchestrator 원본을 재사용한다. 원본 반입/호스트 연결/GUI 실행 검증은 서로 다른 단계다. 별도 오케스트레이션 엔진을 구현하거나 미연결 기능을 완료로 표시하지 않는다. [통합 경계](docs/PI-DESKTOP-INTEGRATION.md)

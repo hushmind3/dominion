@@ -14,3 +14,7 @@
 
 ## 2026-12-05 사용자 확정
 - 프론트는 branch2의 `web/` 원본 전체를 복사하여 사용한다. 이전 branch3 `frontend/`를 복원하거나 자체 UI를 새로 구현하지 않는다. 순정 Pi 하네스는 유지한다.
+
+
+## 2026-12-06 사용자 확정 — PI-Desktop 실행 구조 재사용
+기존 한국어 web/를 유지하고 PI-Desktop 실제 런타임 및 공식 Session Orchestrator 원본을 재사용한다. 원본 반입/호스트 연결/GUI 실행 검증은 서로 다른 단계다. 별도 오케스트레이션 엔진을 구현하거나 미연결 기능을 완료로 표시하지 않는다. [통합 경계](docs/PI-DESKTOP-INTEGRATION.md)
