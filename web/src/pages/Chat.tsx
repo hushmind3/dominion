@@ -1,3 +1,4 @@
+import {isPiDesktop,selectedWorkspace,chooseWorkspace,setActiveDesktopSession} from '../pi-desktop'
 import {ConversationSettings} from '../components/ConversationSettings'
 import {ExecutionPermissions} from '../components/ExecutionPermissions'
 import {TeamRunStrip} from '../components/TeamActivity'
@@ -78,6 +79,8 @@ function storeChatDraft(scope:string,text:string){
 }
 export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,onSession,openModels,openSettings,switchMode,sidebarOpen:showHistory,setSidebarOpen:setShowHistory,active=true}:{sidebarOpen:boolean;setSidebarOpen:(value:boolean|((previous:boolean)=>boolean))=>void;sessionId?:string;initialAgent?:string;initialProvider?:string;initialModel?:string;onSession:(x:string|undefined)=>void;openModels:()=>void;openSettings:()=>void;switchMode:(mode:'chat'|'rooms')=>void;active?:boolean}){
  const loc=useLocale()
+ const [workspace,setWorkspace]=useState(()=>isPiDesktop()?selectedWorkspace():'')
+ useEffect(()=>{if(isPiDesktop())void setActiveDesktopSession(sessionId||null).catch(()=>{})},[sessionId])
  const sessions=useRemote<ChatSession[]>('/api/sessions',[],active);
  const {agents,providers}=useConversationCatalog()
  const current=sessionId;
@@ -108,7 +111,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  };
  const modeValues=useRef<Record<string,ChatExecutionMode>>({})
  const [,redrawMode]=useState(0)
- const executionMode=Object.hasOwn(modeValues.current,draftScope)?
+ const executionMode=isPiDesktop()?'agent':Object.hasOwn(modeValues.current,draftScope)?
   modeValues.current[draftScope]:readChatMode(draftScope,
    selectedSession?.conversationMode==='agent'||(!current&&initialAgent)?'agent':'chat')
  const setExecutionMode=(mode:ChatExecutionMode)=>{
@@ -543,8 +546,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      title:t('chat.sessionTitle'),
      conversationMode:executionMode,
      agentId:executionMode==='agent'?agentId:undefined,
-     providerId:executionMode==='chat'?providerId:manual?.providerId,
-     model:executionMode==='chat'?model:manual?.model
+     providerId:isPiDesktop()?providerId:isPiDesktop()?providerId:executionMode==='chat'?providerId:manual?.providerId,
+     model:isPiDesktop()?model:isPiDesktop()?model:executionMode==='chat'?model:manual?.model
     });
     if(controller.signal.aborted)return;
     id=session.id;
@@ -677,8 +680,9 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node))setIsDropping(false)}}
      onDrop={handleFileDrop}>
      <div className="chat-execution-mode" role="group" aria-label="채팅 실행 방식">
-      <Button type="button" className="chat-execution-mode-option" aria-pressed={executionMode==='chat'} disabled={busy} onClick={()=>setExecutionMode('chat')}><MessageCircle size={14}/> 일반 대화</Button>
+      <Button type="button" className="chat-execution-mode-option" aria-pressed={executionMode==='chat'} disabled={busy||isPiDesktop()} onClick={()=>setExecutionMode('chat')}><MessageCircle size={14}/> 일반 대화</Button>
       <Button type="button" className="chat-execution-mode-option" aria-pressed={executionMode==='agent'} disabled={busy} onClick={()=>setExecutionMode('agent')}><TerminalSquare size={14}/> 에이전트 실행</Button>
+      {isPiDesktop()&&<Button type="button" variant="ghost" disabled={busy||Boolean(current)} onClick={()=>void chooseWorkspace().then(setWorkspace).catch(e=>setError(String(e.message||e)))} title={workspace||"새 세션 작업 폴더 선택"}>{workspace?"작업 폴더 선택됨":"작업 폴더 선택"}</Button>}
       <span className="chat-execution-mode-hint">{executionMode==='chat'?(webSearchEnabled?'공개 웹 검색만 허용':'도구 사용 없이 모델과 대화'):'파일·도구·MCP 작업 가능'}</span>
      </div>
      <DraftAttachments files={draftFiles} disabled={busy} onRemove={(_,index)=>removeFile(index)}/>

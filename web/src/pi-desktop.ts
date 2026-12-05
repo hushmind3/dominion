@@ -1,0 +1,215 @@
+// Presentation transport only. The vendored PI-Desktop main process owns
+// every model, session, permission, tool, worker, queue and persistence operation.
+type Desktop = {
+ invoke:(channel:string,...args:any[])=>Promise<any>;
+ on:(channel:string,fn:(payload:any)=>void)=>()=>void;
+ channels:{invoke:Record<string,string>;event:Record<string,string>};
+};
+const desktop=()=>(window as Window & {piDesktop?:Desktop}).piDesktop;
+export const isPiDesktop=()=>Boolean(desktop()?.invoke);
+export async function piInvoke<T=any>(key:string,...args:any[]):Promise<T>{
+ const d=desktop(),channel=d?.channels.invoke[key];
+ if(!d||!channel)throw Error('PI-Desktop API 미지원: '+key);
+ const result=await d.invoke(channel,...args);
+ if(!result?.ok)throw Error(result?.error?.message||'PI-Desktop 요청 실패: '+key);
+ return result.data as T;
+}
+function onNative(key:string,fn:(v:any)=>void){
+ const d=desktop(),channel=d?.channels.event[key];
+ return d&&channel?d.on(channel,fn):()=>{};
+}
+export function nativeEventSource():{onmessage:((e:{data:string})=>void)|null;close:()=>void}{
+ const source:{onmessage:((e:{data:string})=>void)|null;close:()=>void}={onmessage:null,close:()=>{}};
+ const send=(v:any)=>source.onmessage?.({data:JSON.stringify(v)});
+ const off=[
+ onNative('sessionsChanged',()=>send({type:'record',kind:'session'})),
+ onNative('pluginChanged',()=>send({type:'event_gap',resyncRequired:true})),
+ onNative('settingsChanged',()=>send({type:'event_gap',resyncRequired:true})),
+ onNative('hostStatus',()=>send({type:'event_gap',resyncRequired:true})),
+ onNative('agentMessage',envelope=>{
+  const e=envelope?.event,id=envelope?.sessionId;
+  if(!e||!id)return;
+  if(['message_end','user_message_persisted','agent_end','error'].includes(e.type))
+   send({type:'record',kind:'message',sessionId:id});
+  if(['agent_start','agent_end','error','status'].includes(e.type))send({type:'job_event',sessionId:id});
+  if(['tool_permission_request','agent_end','error','tool_end'].includes(e.type))send({type:'approval'});
+ })
+ ];
+ source.close=()=>off.forEach(fn=>fn());
+ return source;
+}
+const selectedWorkspaceKey='dominion.piDesktop.workspace';
+export function selectedWorkspace(){return localStorage.getItem(selectedWorkspaceKey)||''}
+export async function chooseWorkspace(){
+ const result=await piInvoke('projectPickFolders');
+ const path=result?.folders?.[0];
+ if(!path)return selectedWorkspace();
+ localStorage.setItem(selectedWorkspaceKey,path);
+ return path;
+}
+const bootId=crypto.randomUUID();let seq=0;
+export async function setActiveDesktopSession(id:string|null){
+ if(!isPiDesktop())return;
+ const session=id?(await piInvoke('sessionGet',{id,messageLimit:1})).session:null;
+ await piInvoke('pluginSessionActive',{sessionId:id,projectPath:session?.projectPath||null,seq:++seq,bootId});
+}
+const rows=async()=>(await piInvoke('sessionList')).sessions as any[];
+const providers=async()=>(await piInvoke('providersList')).providers as any[];
+const sessionRow=(s:any)=>({id:s.id,title:s.title,agentId:'pi',providerId:s.providerId,model:s.modelId,conversationMode:'agent',createdAt:s.createdAt,updatedAt:s.updatedAt,projectPath:s.projectPath});
+const providerRow=(p:any)=>({id:p.id,name:p.name,kind:p.hasOauth?'codex':'openai',baseUrl:p.baseUrl||'',local:/^https?:\\/\\/(localhost|127\\.0\\.0\\.1|\\[::1\\])(?::|\\/|$)/i.test(p.baseUrl||''),enabled:p.enabled,hasKey:p.hasSecret,model:p.defaultModelId||p.models?.[0]?.id});
+const messageRow=(id:string,m:any)=>({id:m.id,session_id:id,role:m.role,content:m.content||'',reasoning:m.thinking,agent_id:m.role==='assistant'?'pi':undefined,created_at:m.createdAt,metadata:{...(m.usage?{usage:{promptTokens:m.usage.inputTokens,cachedPromptTokens:m.usage.cacheReadTokens,completionTokens:m.usage.outputTokens,totalTokens:m.usage.totalTokens}}:{}),...(m.parentToolCallId?{parentToolCallId:m.parentToolCallId,agentName:m.agentName}:{}),...(m.sessionMessage?{sessionMessage:m.sessionMessage}:{})}});
+const json=(v:any,status=200)=>new Response(JSON.stringify(v),{status,headers:{'Content-Type':'application/json'}});
+const unsupported=(route:string)=>json({error:'PI-Desktop 연결 미지원: '+route},501);
+async function readSession(id:string){
+ const result=await piInvoke('sessionGet',{id,messageLimit:1000});
+ if(!result.session)throw Error('세션을 찾을 수 없습니다.');
+ return result.session;
+}
+async function activeApprovals(){
+ const ss=await piInvoke('sessionList');
+ const running=ss.runningSessionIds||[];
+ const results=await Promise.all(running.map(async(id:string)=>{
+  const p=await piInvoke('pendingInteractive',{sessionId:id});
+  return (p.permissions||[]).map((q:any)=>({id:q.requestId,tool:q.toolName,args:q.argsPreview,status:'pending',sessionId:id}));
+ }));
+ return results.flat();
+}
+function providerInput(p:any,existing?:any){
+ if(p.kind==='codex')throw Error('구독 OAuth는 원본 PI-Desktop 설정에서 연결하세요.');
+ const baseUrl=String(p.baseUrl||'').trim(),model=String(p.model||'').trim();
+ if(!baseUrl||!model)throw Error('서버 URL과 기본 모델 ID가 필요합니다.');
+ const url=new URL(baseUrl);
+ if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw Error('HTTP(S) API 주소만 허용됩니다.');
+ const local=Boolean(p.local),key=typeof p.apiKey==='string'&&p.apiKey.trim()?p.apiKey.trim():undefined;
+ const apiStyle=p.kind==='anthropic'?'anthropic-messages':'openai-chat';
+ // Use the upstream provider's legacy defaultModelId conversion and limits
+ // rather than inventing token budgets or a parallel provider database.
+ return {name:String(p.name||model),vendorKey:'custom',type:'openai_compatible',protocol:'openai_compatible',apiStyle,baseUrl,authKind:key||existing?.hasSecret?'api_key':local?'none':'api_key',defaultModelId:model,...(key?{secretValue:key}:{})};
+}
+export async function nativeFetch(url:string,init:RequestInit={}):Promise<Response>{
+ const u=new URL(url,window.location.href),path=u.pathname,method=init.method||'GET';
+ const body=typeof init.body==='string'?JSON.parse(init.body):{};
+ try{
+  if(init.signal?.aborted)throw new DOMException('Aborted','AbortError');
+  if(path==='/api/health'&&method==='GET'){
+   const h=await piInvoke('appHealth');if(!h.ok)throw Error('PI-Desktop 호스트 준비 중');
+   return json({...h,branch:'branch3',commit:'PI-Desktop 0.25.0-beta.2',runtime:'pi-desktop'});
+  }
+  if(path==='/api/status'&&method==='GET'){
+   const s=await piInvoke('sessionList');return json({jobs:(s.runningSessionIds||[]).length});
+  }
+  if(path==='/api/providers'&&method==='GET')return json((await providers()).map(providerRow));
+  if(path==='/api/providers'&&method==='POST'){
+   const existing=body.id?(await providers()).find(p=>p.id===body.id):undefined;
+   if(body.id&&!existing)throw Error('존재하지 않는 공급자입니다.');
+   const input=providerInput(body,existing);
+   const result=await piInvoke(existing?'providersUpdate':'providersCreate',existing?{id:existing.id,...input,enabled:body.enabled!==false}:input);
+   if(!result.provider)throw Error('공급자 저장 실패');
+   return json(providerRow(result.provider));
+  }
+  const provider=/^\\/api\\/providers\\/([^/]+)(?:\\/(models|test))?$/.exec(path);
+  if(provider){
+   const id=decodeURIComponent(provider[1]),action=provider[2];
+   if(!action&&method==='DELETE'){await piInvoke('providersDelete',id);return json({deleted:true});}
+   if(action==='models'&&method==='GET'){
+    const p=(await providers()).find(p=>p.id===id);if(!p)throw Error('공급자를 찾을 수 없습니다.');
+    // Only configured bindings are selectable. Endpoint discovery alone does
+    // not mean the model has been registered in the native host.
+    return json((p.models||[]).map((m:any)=>({id:m.id,name:m.alias||m.id,reasoningEfforts:m.thinkingLevels?.map((x:string)=>x==='off'?'none':x),defaultReasoningEffort:m.defaultThinkingLevel})));
+   }
+   if(action==='test'&&method==='POST'){
+    if(id!=='new'&&!body.apiKey){
+     const p=(await providers()).find(p=>p.id===id);
+     if(p&&p.baseUrl===body.baseUrl)return json(await piInvoke('providersTest',id));
+    }
+    const result=await piInvoke('providersListModels',{baseUrl:body.baseUrl,apiKey:body.apiKey,apiStyle:body.kind==='anthropic'?'anthropic-messages':'openai-chat',source:'refresh'});
+    return json({ok:result.source==='remote'&&result.models?.length>0,message:result.source==='remote'?'API 모델 목록 확인':result.error||'실시간 목록 확인 실패: '+result.source});
+   }
+  }
+  if(path==='/api/agents'&&method==='GET'){
+   const p=(await providers()).find(p=>p.enabled&&(p.models?.length||p.defaultModelId));
+   return json([{id:'pi',name:'PI-Desktop',description:'공식 Agent / Task / SessionTask',systemPrompt:'',providerId:p?.id||'',model:p?.defaultModelId||p?.models?.[0]?.id||''}]);
+  }
+  if(path==='/api/sessions'&&method==='GET')return json((await rows()).map(sessionRow));
+  if(path==='/api/sessions'&&method==='POST'){
+   if(body.conversationMode!=='agent')throw Error('현재 PI-Desktop 연동은 에이전트 실행 모드만 지원합니다.');
+   const result=await piInvoke('sessionCreate',{title:body.title,mode:'agent',permissionMode:'ask',...(selectedWorkspace()?{projectPath:selectedWorkspace()}:{}),...(body.providerId?{providerId:body.providerId}:{}),...(body.model?{modelId:body.model}:{})});
+   if(!result.session)throw Error('세션 생성 실패');return json(sessionRow(result.session),201);
+  }
+  const session=/^\\/api\\/sessions\\/([^/]+)(?:\\/(messages|usage|cancel|cancel-status|rename|fork|compact|collaboration))?$/.exec(path);
+  if(session){
+   const id=decodeURIComponent(session[1]),action=session[2];
+   if(!action&&method==='DELETE'){await piInvoke('sessionDelete',id);return json({deleted:true});}
+   if(action==='messages'&&method==='GET')return json((await readSession(id)).messages.filter((m:any)=>!m.modelSystem).map((m:any)=>messageRow(id,m)));
+   if(action==='usage'&&method==='GET'){
+    const ss=await readSession(id);
+    // Do not report a partial history page as total session usage.
+    if(ss.hasMoreBefore||ss.hasMoreAfter)return unsupported(path);
+    const usage=ss.messages.filter((m:any)=>m.usage&&!m.parentToolCallId).reduce((sum:number,m:any)=>sum+(m.usage.totalTokens||0),0);
+    return json({totalTokens:usage});
+   }
+   if(action==='cancel'&&method==='POST'){await piInvoke('agentAbort',{sessionId:id});return json({cancelled:true});}
+   if(action==='cancel-status'&&method==='GET')return json({stopped:!(await piInvoke('agentGetStatus',id)).status.isRunning});
+   if(action==='rename'&&method==='POST')return json(await piInvoke('sessionRename',id,body.title));
+   if(action==='fork'&&method==='POST'){const result=await piInvoke('sessionFork',{sessionId:id});return json(sessionRow(result.session));}
+   if(action==='collaboration'&&method==='GET')return json(await piInvoke('sessionCollaboration',{sessionId:id}));
+   // Compaction is asynchronous upstream; the old GUI expects synchronous counts.
+  }
+  if(path==='/api/approvals'&&method==='GET')return json(await activeApprovals());
+  if(path==='/api/approvals'&&method==='POST'){
+   if(typeof body.allow!=='boolean')throw Error('승인 여부가 필요합니다.');
+   await piInvoke('toolResolvePermission',{requestId:body.id,decision:body.allow?'allow-once':'deny'});
+   return json({resolved:true});
+  }
+  if(path==='/api/pi/collaborations'&&method==='GET')return json(await piInvoke('sessionCollaborationList'));
+  return unsupported(method+' '+path);
+ }catch(e){if(init.signal?.aborted)throw e;return json({error:e instanceof Error?e.message:String(e)},400);}
+}
+export async function nativeStream(data:any,onEvent:(e:any)=>void,signal:AbortSignal){
+ if(data.conversationMode!=='agent'||!data.toolsExecutionEnabled)throw Error('에이전트 실행 및 도구 사용을 선택하세요.');
+ if(data.attachmentIds?.length||data.webSearch||data.autoLearning)throw Error('기존 도미니온 첨부·검색 토글·자동 학습은 이 연결에서 지원하지 않습니다.');
+ if(signal.aborted)throw new DOMException('Aborted','AbortError');
+ const id=data.sessionId,ss=await readSession(id);
+ if(ss.source==='pi-native'||ss.source==='remote')throw Error('기존/원격 세션은 원본 PI-Desktop에서 열어 주세요.');
+ const providerId=data.providerId||ss.providerId,modelId=data.model||ss.modelId;
+ if(!providerId||!modelId)throw Error('모델 공급자와 모델을 선택하세요.');
+ const reasoning=data.reasoningEffort==='none'?'off':data.reasoningEffort;
+ const config={mode:'agent',providerId,modelId,...(reasoning&&reasoning!=='auto'?{thinkingLevel:reasoning}:data.thinking===false?{thinkingLevel:'off'}:{})};
+ await piInvoke('sessionConfigure',id,config);
+ await setActiveDesktopSession(id);
+ if(signal.aborted)throw new DOMException('Aborted','AbortError');
+ // Listen before admission: a fast model can emit before the prompt receipt.
+ // The official host owns the turn, not the lifetime of this UI subscriber.
+ await new Promise<void>((resolve,reject)=>{
+  let settled=false,turnId:string|undefined;const pending:any[]=[];
+  const finish=(error?:Error)=>{if(settled)return;settled=true;off();signal.removeEventListener('abort',abort);error?reject(error):resolve()};
+  const abort=()=>finish(new DOMException('Aborted','AbortError'));
+  const consume=(envelope:any)=>{
+   if(settled||envelope?.sessionId!==id||envelope?.parentToolCallId||envelope?.turnId!==turnId)return;
+   const e=envelope.event;
+   if(!e)return;
+   if(e.type==='message_update'&&e.message?.role==='assistant'){
+    if(e.deltaText)onEvent({type:'text',text:e.deltaText});
+    if(e.deltaThinking)onEvent({type:'reasoning',text:e.deltaThinking});
+   }
+   if(e.type==='tool_start')onEvent({type:'tool_start',name:e.toolName});
+   if(e.type==='tool_end')onEvent(e.isError?{type:'tool_error',error:'도구 실행 실패'}:{type:'tool_end',name:e.toolCallId});
+   if(e.type==='tool_permission_request')onEvent({type:'approval',id:e.request.requestId,tool:e.request.toolName,args:e.request.argsPreview});
+   if(e.type==='message_end'&&e.message?.role==='assistant')onEvent({type:'assistant_saved',messageId:e.message.id});
+   if(e.type==='error')finish(new Error(e.error?.message||'PI-Desktop 실행 오류'));
+   if(e.type==='agent_end'){onEvent({type:'done'});finish();}
+  };
+  const off=onNative('agentMessage',envelope=>{
+   if(envelope?.sessionId!==id||settled)return;
+   if(!turnId){if(pending.length<10000)pending.push(envelope);else finish(new Error('초기 이벤트 한도 초과'));return;}
+   try{consume(envelope)}catch(e){finish(e instanceof Error?e:new Error(String(e)))}
+  });
+  signal.addEventListener('abort',abort,{once:true});
+  if(signal.aborted){abort();return;}
+  piInvoke('agentPrompt',{sessionId:id,content:data.input,viewingSessionId:id}).then(receipt=>{
+   if(!receipt.accepted||!receipt.turnId)throw Error('PI-Desktop 실행 요청이 거부되었습니다.');
+   turnId=receipt.turnId;
+   for(const envelope of pending)consume(envelope);
+  }).catch(e=>finish(e instanceof Error?e:new Error(String(e))));
+ });
+}

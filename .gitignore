@@ -9,3 +9,5 @@ frontend/dist/
 coverage/
 
 artifacts/
+
+web/dist/

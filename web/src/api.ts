@@ -1,3 +1,4 @@
+import {isPiDesktop,nativeFetch,nativeStream} from './pi-desktop'
 import {t} from './i18n'
 import {translateError} from './i18n/errors'
 
@@ -16,6 +17,7 @@ let authToken = ''
 export function setAuthToken(value: string) { authToken = value.trim() }
 
 export function apiFetch(url: string, init: RequestInit = {}) {
+ if(isPiDesktop()&&url.startsWith('/api/'))return nativeFetch(url,init)
  const headers = new Headers(init.headers)
  if (typeof init.body === 'string' && !headers.has('Content-Type')) {
   headers.set('Content-Type', 'application/json')
@@ -95,6 +97,7 @@ export type ChatRequest = {
 }
 
 export async function streamChat(data: ChatRequest, onEvent: (e: StreamEvent) => void, signal: AbortSignal) {
+ if(isPiDesktop())return nativeStream(data,onEvent,signal)
  const res = await apiFetch('/api/chat', {method: 'POST', body: JSON.stringify(data), signal})
  if (!res.ok) throw new ApiError(res.status, translateError((await readJson(res))?.error || 'HTTP ' + res.status))
  if (!res.body || !res.headers.get('Content-Type')?.startsWith('text/event-stream')) {

@@ -7,7 +7,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "start": "node src/main.mjs --shared-ui",
+    "start": "node scripts/start-desktop.mjs",
     "dev:server": "node --watch src/main.mjs --shared-ui",
     "dev:ui": "npm --prefix web run dev",
     "build": "npm --prefix web run build",
@@ -17,7 +17,11 @@
     "dev:shared": "npm --prefix web run dev",
     "build:shared": "npm --prefix web run build",
     "check:shared": "node --check src/shared-ui.mjs && npm --prefix web run typecheck",
-    "start:shared": "node src/main.mjs --shared-ui"
+    "start:shared": "node src/main.mjs --shared-ui",
+    "start:legacy-pi": "node src/main.mjs --shared-ui",
+    "build:desktop": "node scripts/start-desktop.mjs --build --build-only",
+    "start:native-ui": "node scripts/start-desktop.mjs --native-ui",
+    "start:desktop:build": "node scripts/start-desktop.mjs --build"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.7.0",

@@ -1,3 +1,4 @@
+import {isPiDesktop,nativeEventSource} from './pi-desktop'
 import {DialogBackdrop} from './components/Dialog'
 import {Button} from './components/Primitives'
 import { ContextMenu } from './components/ContextMenu'
@@ -191,7 +192,7 @@ export default function App(){
   }
   void check();void approvals()
   const poll=setInterval(()=>{void check()},12000)
-  const stream=new EventSource('/api/events')
+  const stream=isPiDesktop()?nativeEventSource():new EventSource('/api/events')
   let refreshTimer:ReturnType<typeof setTimeout>|undefined
   let statusTimer:ReturnType<typeof setTimeout>|undefined
   let approvalsTimer:ReturnType<typeof setTimeout>|undefined
@@ -204,7 +205,7 @@ export default function App(){
    if(approvalsTimer)return
    approvalsTimer=setTimeout(()=>{approvalsTimer=undefined;void approvals()},250)
   }
-  stream.onmessage=event=>{
+  stream.onmessage=(event:{data:string})=>{
    try{
     const item=JSON.parse(event.data)
     if(item.type==='room_event'){

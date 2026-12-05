@@ -22,3 +22,12 @@
 이 변경은 원본 반입 및 통합 경계를 고정한다. 아직 PI-Desktop runtime으로 기본 실행 경로를 전환하거나 SessionTask가 실제 동작한다고 주장하지 않는다. 새로운 GUI나 오케스트레이션 구현을 추가하지 않는다.
 
 Source import completed. Exact upstream Git trees verified by this workflow. Runtime integration remains pending.
+
+
+## 2026-12-06 — 실제 호스트 연결
+
+기존 web/ 디자인을 유지한 채 `web/src/pi-desktop.ts`에서 원본 Electron preload의 제한된 IPC 채널을 직접 호출한다. `npm start`는 더 이상 기존 Node Pi HTTP 서버를 기본 실행기로 쓰지 않고, `scripts/start-desktop.mjs`를 통해 공식 PI-Desktop Electron main을 띄운다. 원본 vendor 트리는 수정하지 않는다. 모델/세션/파일 실행/승인/Task/SessionTask는 원본 호스트가 소유한다. 기존 Pi JSONL과 기존 실행 경로는 `npm run start:legacy-pi`로 별도 보존한다.
+
+실행: Node 24, Rust, Corepack 준비 후 `npm run start:desktop:build`. 이후 `npm start`. 원본 GUI 설정이 필요하면 `npm run start:native-ui` (동일 격리 프로필, 동시에 실행하지 않음). 한글 GUI 확장 기능에서 vendor/pi-session-orchestrator 선택 후 실제 권한을 검토하여 설치. 모델 공급자 설정에서 모델 ID 등록, 새 세션의 작업 폴더 선택, 에이전트 모드로 자연어 작업 요청.
+
+지원 연결: 실제 공급자 CRUD 및 목록/연결 검사, 세션 생성·조회·포크·이름 변경·삭제, 실행 스트림·중지·권한 확인, 원본 플러그인 로드·활성화·동시 작업 설정. 기존 GUI의 일반대화(no-tools), 첨부, 별도 검색 토글, 자체 자동 학습, 구독 OAuth 설정 화면 및 나머지 legacy API는 아직 전부 연결되지 않았다. 미지원은 명시 오류로 반환한다. 원본 호스트의 실제 빌드·구동·SessionTask E2E가 검증되기 전에는 완주로 기록하지 않는다.
