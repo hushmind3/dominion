@@ -56,6 +56,9 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
  const [mtp,setMtp]=useState(false)
  const [draftTokens,setDraftTokens]=useState('2')
  const [customRuntime,setCustomRuntime]=useState(false)
+ const [settingsModel,setSettingsModel]=useState('')
+ const [settingsOpen,setSettingsOpen]=useState(false)
+ const [benchmark,setBenchmark]=useState<{id:string;generationTokensPerSecond:number;promptTokensPerSecond?:number;generatedTokens?:number;elapsedSeconds:number}|null>(null)
  const refresh=useCallback(async()=>{
   const results=await Promise.allSettled([get<Installed[]>('/api/model-library/installed'),get<Job[]>('/api/model-library/jobs'),get<Runtime>('/api/model-library/runtime'),get<any>('/api/model-library/runtimes')])
   if(results[0].status==='fulfilled')setInstalled(results[0].value)
@@ -179,6 +182,21 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
   if(model)setPendingEngineLaunch(current=>current?.id===model.id?current:{id:model.id,from:view==='search'?'search':'installed',createdAt:Date.now()})
   setView('import')
  }
+ const configure=async(id:string)=>{
+  setError('')
+  try{
+   const profile=await get<{context?:number;options?:{gpuLayers?:number|string;cpuMoe?:number|string;moeCacheMiB?:number;kvCache?:string;mtp?:boolean;draftTokens?:number}}|null>('/api/model-library/runtime/profile?'+new URLSearchParams({id}))
+   const opt=profile?.options
+   setContext(profile?.context??4096);setGpuLayers(String(opt?.gpuLayers??'auto'));setCpuMoe(String(opt?.cpuMoe??'auto'))
+   setMoeCacheMiB(String(opt?.moeCacheMiB??0));setKvCache(opt?.kvCache??'auto');setMtp(opt?.mtp??false);setDraftTokens(String(opt?.draftTokens??2))
+   setSettingsModel(id);setSettingsOpen(true);setCustomRuntime(true)
+  }catch(e){setError((e as Error).message)}
+ }
+ const runBenchmark=()=>safe('benchmark',async()=>{
+  setBenchmark(null)
+  const result=await post<{id:string;generationTokensPerSecond:number;promptTokensPerSecond?:number;generatedTokens?:number;elapsedSeconds:number}>('/api/model-library/runtime/benchmark',{})
+  setBenchmark(result)
+ })
  const load=(id:string)=>safe('load'+id,async()=>{
   // Fetch a fresh snapshot: an engine may have been installed or removed since the last poll.
   const snapshot=await get<Runtime>('/api/model-library/runtime')
@@ -192,11 +210,12 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
    }
   }
   const gguf=model?.format==='gguf'&&!id.startsWith('lms:')
-  const options=gguf&&customRuntime?{
+  const options=gguf&&customRuntime&&(!settingsModel||settingsModel===id)?{
    gpuLayers:gpuLayers==='auto'?'auto':Number(gpuLayers),
    cpuMoe:cpuMoe==='auto'||cpuMoe==='all'?cpuMoe:Number(cpuMoe),
    moeCacheMiB:Number(moeCacheMiB),kvCache,mtp,draftTokens:Number(draftTokens)
   }:undefined
+  setBenchmark(null)
   await post('/api/model-library/runtime/load',{id,context,...(options?{options}:{})})
   setPendingEngineLaunch(current=>current?.id===id?null:current)
  })
@@ -276,9 +295,10 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
    <span className="flex min-w-0 items-center gap-2 text-[12px]"><Check size={16} className="text-emerald-600"/><strong className="truncate">{runtime.name||runtime.repo}</strong><span className="text-emerald-700">{t('models.ui.running')}</span></span>
    <div className="flex gap-2"><Button variant="bare" type="button" className={btn} disabled={!runtime.model} onClick={()=>{if(runtime.model)window.location.hash='#/chat?'+new URLSearchParams({provider:'dominion-native',model:runtime.model})}}><ArrowRight size={14}/> {t('models.chat')}</Button><Button variant="bare" type="button" className={btn} onClick={()=>void unload()} disabled={Boolean(working)}><Square size={13}/> {t('models.stop')}</Button></div>
   </div>}
-  {view!=='import'&&<details className="mx-4 my-3 rounded-xl border border-divider bg-[#FAF7F1] p-3">
+  {view!=='import'&&<details open={settingsOpen} onToggle={e=>setSettingsOpen(e.currentTarget.open)} className="mx-4 my-3 rounded-xl border border-divider bg-[#FAF7F1] p-3">
    <summary className="cursor-pointer text-[13px] font-semibold text-ink">로컬 추론 설정 (GGUF · llama.cpp)</summary>
    <p className="mt-2 text-[11px] text-muted">기본 실행은 저장된 모델 설정 또는 자동 GPU 배분을 사용합니다. 아래 설정을 적용하면 실행 성공 후 모델별로 저장됩니다. MLX·외부 API는 별도 설정입니다.</p>
+   {settingsModel&&<p className="mt-2 break-all text-[11px] font-semibold">설정 대상: {installed.find(m=>m.id===settingsModel)?.repo||settingsModel}</p>}
    <label className="mt-3 flex items-center gap-2 text-[12px] font-semibold"><input type="checkbox" checked={customRuntime} onChange={e=>setCustomRuntime(e.target.checked)} disabled={Boolean(working)||runtime.status==='loading'}/> 사용자 지정 설정 적용</label>
    <fieldset disabled={!customRuntime||Boolean(working)||runtime.status==='loading'} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 disabled:opacity-50">
     <label className="text-[11px] font-medium">컨텍스트 길이<select className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={context} onChange={e=>setContext(Number(e.target.value))}>{[4096,8192,16384,32768,65536,98304,131072,262144,524288,1048576].map(n=><option key={n} value={n}>{n.toLocaleString()} 토큰</option>)}</select></label>
@@ -289,14 +309,18 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
     <div className="text-[11px] font-medium"><label className="flex items-center gap-2"><input type="checkbox" checked={mtp} onChange={e=>setMtp(e.target.checked)}/> 내장 MTP 활성화</label><label className="mt-1 block">예측 토큰<select disabled={!mtp} className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={draftTokens} onChange={e=>setDraftTokens(e.target.value)}>{[1,2,3,4,6,8].map(n=><option key={n} value={n}>{n}</option>)}</select></label></div>
    </fieldset>
    <p className="mt-2 text-[11px] text-muted">MTP는 지원 모델과 최신 실행기가 필요합니다. 긴 문맥·GPU 캐시·높은 레이어 수는 메모리를 늘립니다. 지원하지 않는 옵션은 실행 전에 거부됩니다.</p>
-   {runtime.status==='ready'&&activeModel?.format==='gguf'&&!activeModel.id.startsWith('lms:')&&<Button variant="bare" type="button" className={btn+' mt-2'} disabled={Boolean(working)||!customRuntime} onClick={()=>void load(activeModel.id)}>설정 적용 후 다시 실행</Button>}
+   <div className="mt-3 flex flex-wrap items-center gap-2">
+    {settingsModel&&installed.some(m=>m.id===settingsModel)&&<Button variant="bare" type="button" className={btn} disabled={Boolean(working)||!customRuntime} onClick={()=>void load(settingsModel)}>설정 적용 후 실행</Button>}
+    {runtime.status==='ready'&&activeModel?.format==='gguf'&&!activeModel.id.startsWith('lms:')&&<><Button variant="bare" type="button" className={btn} disabled={Boolean(working)} onClick={()=>void configure(activeModel.id)}>현재 모델 설정 불러오기</Button><Button variant="bare" type="button" className={btn} disabled={Boolean(working)} onClick={()=>void runBenchmark()}>{working==='benchmark'?'측정 중…':'실제 추론 속도 측정'}</Button></>}
+   </div>
+   {benchmark&&benchmark.id===runtime.id&&<p role="status" className="mt-3 rounded-md bg-white p-2 text-[12px] text-ink">출력 <strong>{benchmark.generationTokensPerSecond.toFixed(1)} t/s</strong>{typeof benchmark.promptTokensPerSecond==='number'?' · 입력 '+benchmark.promptTokensPerSecond.toFixed(1)+' t/s':''} · 생성 {benchmark.generatedTokens??'–'} 토큰 · {benchmark.elapsedSeconds.toFixed(1)}초</p>}
   </details>}
   {view==='installed'&&<div className="p-4">
    <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="text-[13px] font-bold">{t('models.installedTitle')}</h3><Button variant="bare" type="button" className={btn} onClick={()=>setView('import')}><FolderOpen size={14}/> {t('models.importFile')}</Button></div>
    {installed.length?<div className="divide-y divide-[#EFE9DF] rounded-lg border border-[#EFE9DF]">{installed.map(m=><div key={m.id} className="flex flex-wrap items-center gap-3 p-3">
     <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#F3EEE5] text-brand-hover"><Cpu size={17}/></div>
     <div className="min-w-0 flex-1"><div className="break-all text-[12px] font-semibold text-ink">{m.repo}</div><div className="mt-1 text-[11px] text-[#8A8176]">{m.format.toUpperCase()} · {fmt(m.bytes)} · {m.source==='external'?t('models.source.external'):m.source==='lmstudio'?t('models.source.lmstudio'):t('models.source.downloaded')}{m.externalPath?' · '+shorten(m.externalPath,65):''}</div>{modelPreflight(m,runtime.capabilities).status==='blocked'&&<div className="mt-1 text-[11px] font-semibold text-rose-700">실행기 필요 · {modelPreflight(m,runtime.capabilities).engine}</div>}{modelPreflight(m,runtime.capabilities).status==='warning'&&<div className="mt-1 text-[11px] font-semibold text-amber-700">메모리 여유 부족 가능 · 실행 전 확인</div>}</div>
-    <div className="flex items-center gap-1.5">{runtime.status==='ready'&&runtime.id===m.id?<span className="mr-1 rounded bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">{t('models.inUse')}</span>:<Button variant="bare" type="button" className={btn+' !border-brand !bg-brand !text-white hover:!bg-brand-hover'} disabled={Boolean(working)||runtime.status==='loading'} onClick={()=>void load(m.id)}><Play size={13}/>{working==='load'+m.id?t('models.loadingModel'):t('models.run')}</Button>}
+    <div className="flex items-center gap-1.5">{m.format==='gguf'&&!m.id.startsWith('lms:')&&<Button variant="bare" type="button" className={btn} disabled={Boolean(working)} onClick={()=>void configure(m.id)}>설정</Button>}{runtime.status==='ready'&&runtime.id===m.id?<span className="mr-1 rounded bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">{t('models.inUse')}</span>:<Button variant="bare" type="button" className={btn+' !border-brand !bg-brand !text-white hover:!bg-brand-hover'} disabled={Boolean(working)||runtime.status==='loading'} onClick={()=>void load(m.id)}><Play size={13}/>{working==='load'+m.id?t('models.loadingModel'):t('models.run')}</Button>}
      <Button variant="bare" type="button" className="rounded-md p-2 text-[#A79C8E] hover:bg-rose-50 hover:text-rose-600" aria-label={t('models.delete')+' '+m.repo} disabled={Boolean(working)||m.source==='lmstudio'||(runtime.id===m.id&&runtime.status==='ready')} title={m.source==='lmstudio'?unsupported:undefined} onClick={()=>void remove(m)}><Trash2 size={14}/></Button>
     </div>
    </div>)}</div>:<div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-divider bg-[#FAF7F1] px-4 py-7 text-center"><HardDrive size={25} className="text-[#B8AFA2]"/><strong className="text-[13px]">{t('models.emptyTitle')}</strong><p className="text-[11px] text-[#8A8176]">{t('models.emptyDesc')}</p><div className="flex flex-wrap gap-2"><Button variant="bare" type="button" className={btn} onClick={()=>setView('import')}>{t('models.connectExisting')}</Button><Button variant="bare" type="button" className={btn} onClick={()=>setView('search')}>{t('models.downloadModels')}</Button></div></div>}
