@@ -52,7 +52,7 @@ DOMINION은 **Rust 실행 엔진 + React/Vite 인터페이스 + Tauri 2 데스�
 ## 설치 파일
 
 [GitHub Releases](https://github.com/hushmind3/dominion/releases)에
-**Apple Silicon용 DMG, Intel Mac용 DMG, Windows용 EXE·MSI**를 제공합니다.
+**Apple Silicon용 DMG, Windows x64용 EXE**를 제공합니다.
 코드 서명 없는 빌드이므로 설치 시 운영체제의 보안 확인이 필요할 수 있습니다.
 
 버전별 배포는 **동일한 소스 커밋에서 Windows·macOS 네이티브 검사와
