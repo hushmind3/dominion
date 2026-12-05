@@ -49,6 +49,13 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
  const localPicker=['127.0.0.1','localhost','[::1]'].includes(window.location.hostname)
  const unsupported=t('models.ui.unsupported')
  const [context,setContext]=useState(4096)
+ const [gpuLayers,setGpuLayers]=useState('auto')
+ const [cpuMoe,setCpuMoe]=useState('auto')
+ const [moeCacheMiB,setMoeCacheMiB]=useState('0')
+ const [kvCache,setKvCache]=useState('auto')
+ const [mtp,setMtp]=useState(false)
+ const [draftTokens,setDraftTokens]=useState('2')
+ const [customRuntime,setCustomRuntime]=useState(false)
  const refresh=useCallback(async()=>{
   const results=await Promise.allSettled([get<Installed[]>('/api/model-library/installed'),get<Job[]>('/api/model-library/jobs'),get<Runtime>('/api/model-library/runtime'),get<any>('/api/model-library/runtimes')])
   if(results[0].status==='fulfilled')setInstalled(results[0].value)
@@ -184,7 +191,13 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
     throw Error(check.engine+' 실행기가 필요합니다. 설치 후 아래에서 실행을 이어갈 수 있습니다.')
    }
   }
-  await post('/api/model-library/runtime/load',{id,context})
+  const gguf=model?.format==='gguf'&&!id.startsWith('lms:')
+  const options=gguf&&customRuntime?{
+   gpuLayers:gpuLayers==='auto'?'auto':Number(gpuLayers),
+   cpuMoe:cpuMoe==='auto'||cpuMoe==='all'?cpuMoe:Number(cpuMoe),
+   moeCacheMiB:Number(moeCacheMiB),kvCache,mtp,draftTokens:Number(draftTokens)
+  }:undefined
+  await post('/api/model-library/runtime/load',{id,context,...(options?{options}:{})})
   setPendingEngineLaunch(current=>current?.id===id?null:current)
  })
  const continueEngineLaunch=async()=>{
@@ -263,6 +276,21 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
    <span className="flex min-w-0 items-center gap-2 text-[12px]"><Check size={16} className="text-emerald-600"/><strong className="truncate">{runtime.name||runtime.repo}</strong><span className="text-emerald-700">{t('models.ui.running')}</span></span>
    <div className="flex gap-2"><Button variant="bare" type="button" className={btn} disabled={!runtime.model} onClick={()=>{if(runtime.model)window.location.hash='#/chat?'+new URLSearchParams({provider:'dominion-native',model:runtime.model})}}><ArrowRight size={14}/> {t('models.chat')}</Button><Button variant="bare" type="button" className={btn} onClick={()=>void unload()} disabled={Boolean(working)}><Square size={13}/> {t('models.stop')}</Button></div>
   </div>}
+  {view!=='import'&&<details className="mx-4 my-3 rounded-xl border border-divider bg-[#FAF7F1] p-3">
+   <summary className="cursor-pointer text-[13px] font-semibold text-ink">로컬 추론 설정 (GGUF · llama.cpp)</summary>
+   <p className="mt-2 text-[11px] text-muted">기본 실행은 저장된 모델 설정 또는 자동 GPU 배분을 사용합니다. 아래 설정을 적용하면 실행 성공 후 모델별로 저장됩니다. MLX·외부 API는 별도 설정입니다.</p>
+   <label className="mt-3 flex items-center gap-2 text-[12px] font-semibold"><input type="checkbox" checked={customRuntime} onChange={e=>setCustomRuntime(e.target.checked)} disabled={Boolean(working)||runtime.status==='loading'}/> 사용자 지정 설정 적용</label>
+   <fieldset disabled={!customRuntime||Boolean(working)||runtime.status==='loading'} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 disabled:opacity-50">
+    <label className="text-[11px] font-medium">컨텍스트 길이<select className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={context} onChange={e=>setContext(Number(e.target.value))}>{[4096,8192,16384,32768,65536,98304,131072,262144,524288,1048576].map(n=><option key={n} value={n}>{n.toLocaleString()} 토큰</option>)}</select></label>
+    <label className="text-[11px] font-medium">GPU 레이어<select className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={gpuLayers} onChange={e=>setGpuLayers(e.target.value)}><option value="auto">자동 메모리 배분</option><option value="0">CPU만</option><option value="999">전체 GPU (가능할 때)</option>{[8,16,24,32,40,48,64].map(n=><option key={n} value={n}>{n} 레이어</option>)}</select></label>
+    <label className="text-[11px] font-medium">MoE 전문가 CPU 배치<select className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={cpuMoe} onChange={e=>setCpuMoe(e.target.value)}><option value="auto">자동</option><option value="all">모든 전문가 CPU</option>{[8,16,24,32,40].map(n=><option key={n} value={n}>처음 {n} 레이어</option>)}</select></label>
+    <label className="text-[11px] font-medium">전문가 GPU 캐시<select className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={moeCacheMiB} onChange={e=>setMoeCacheMiB(e.target.value)}>{[0,256,512,1024,2048,4096].map(n=><option key={n} value={n}>{n===0?'끄기 / 기본':n+' MiB'}</option>)}</select></label>
+    <label className="text-[11px] font-medium">KV 캐시 정밀도<select className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={kvCache} onChange={e=>setKvCache(e.target.value)}><option value="auto">엔진 기본</option><option value="f16">FP16</option><option value="q8_0">Q8</option><option value="q4_0">Q4</option></select></label>
+    <div className="text-[11px] font-medium"><label className="flex items-center gap-2"><input type="checkbox" checked={mtp} onChange={e=>setMtp(e.target.checked)}/> 내장 MTP 활성화</label><label className="mt-1 block">예측 토큰<select disabled={!mtp} className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={draftTokens} onChange={e=>setDraftTokens(e.target.value)}>{[1,2,3,4,6,8].map(n=><option key={n} value={n}>{n}</option>)}</select></label></div>
+   </fieldset>
+   <p className="mt-2 text-[11px] text-muted">MTP는 지원 모델과 최신 실행기가 필요합니다. 긴 문맥·GPU 캐시·높은 레이어 수는 메모리를 늘립니다. 지원하지 않는 옵션은 실행 전에 거부됩니다.</p>
+   {runtime.status==='ready'&&activeModel?.format==='gguf'&&!activeModel.id.startsWith('lms:')&&<Button variant="bare" type="button" className={btn+' mt-2'} disabled={Boolean(working)||!customRuntime} onClick={()=>void load(activeModel.id)}>설정 적용 후 다시 실행</Button>}
+  </details>}
   {view==='installed'&&<div className="p-4">
    <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="text-[13px] font-bold">{t('models.installedTitle')}</h3><Button variant="bare" type="button" className={btn} onClick={()=>setView('import')}><FolderOpen size={14}/> {t('models.importFile')}</Button></div>
    {installed.length?<div className="divide-y divide-[#EFE9DF] rounded-lg border border-[#EFE9DF]">{installed.map(m=><div key={m.id} className="flex flex-wrap items-center gap-3 p-3">
