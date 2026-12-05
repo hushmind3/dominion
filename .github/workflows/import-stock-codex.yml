@@ -1,0 +1,82 @@
+name: Replace branch2 backend with exact upstream Codex
+on:
+  push:
+    branches: [branch2]
+    paths: ['.github/workflows/import-stock-codex.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: branch2-stock-codex-import
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.ref == 'refs/heads/branch2'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: branch2
+          fetch-depth: 1
+      - name: Copy complete official release tree and replace old backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream_commit=2d42293d1d32079068f1e4ed8aa70fdbf146ec01
+          upstream_tree=25c918aec4c07494352446837944b7463692fb71
+          original_web=$(git rev-parse HEAD:web)
+          test "$original_web" = c72497fd5c1f3680a3599ce84317c810cb6d5a8f
+          git fetch --no-tags --depth=1 https://github.com/openai/codex.git refs/tags/rust-v0.174.0
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$upstream_commit"
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$upstream_tree"
+          if git cat-file -e HEAD:codex 2>/dev/null; then
+            test "$(git rev-parse HEAD:codex)" = "$upstream_tree"
+            echo "Already imported; nothing to do"
+            exit 0
+          fi
+          git rm -r --ignore-unmatch .cargo benchmark cloud crates sdk services src src-tauri scripts tests Cargo.lock Cargo.toml build.rs start-rust.command
+          git read-tree --prefix=codex/ -u "$upstream_tree"
+          cat > README.md <<'EOF'
+          # DOMINION branch2 — 순정 Codex
+          
+          기존 DOMINION 자체 백엔드 및 하네스를 제거하고 OpenAI Codex 공식 소스 전체를 `codex/`에 변경 없이 복사했습니다.
+          프론트는 기존 `web/`을 그대로 유지합니다. 별도의 하네스 또는 GUI를 재구현하지 않습니다.
+          
+          - 공식 버전: rust-v0.174.0
+          - 공식 원본: https://github.com/openai/codex/tree/2d42293d1d32079068f1e4ed8aa70fdbf146ec01
+          - 원본 Git tree: 25c918aec4c07494352446837944b7463692fb71
+          - 라이선스 및 NOTICE: codex/LICENSE, codex/NOTICE
+          - 공식 App Server: codex/codex-rs/app-server/
+          
+          이번 작업은 원본 소스 교체입니다. 기존 web HTTP API와 순정 App Server JSON-RPC는 아직 연결되지 않았습니다.
+          기존 web 패키지의 Rust 실행·패키징 명령 및 과거 CI는 더 이상 현행 실행 경로가 아닙니다.
+          Windows에서는 공식 Codex를 설치한 후 별도 CODEX_HOME으로 `codex app-server`를 실행할 수 있습니다.
+          GUI 연동 및 Windows 빌드·실행은 미검증입니다. 기존 백엔드 소스는 Git 이력에서 조회할 수 있습니다.
+          EOF
+          cat > docs/HANDOFF.md <<'EOF'
+          # branch2 인수인계 — 2026-12-05
+          
+          사용자 확정: 자체 백엔드 전부 제거, 공식 Codex 원본 전체 복사, 기존 branch2 GUI 유지. 하네스와 GUI를 임의 재구현하지 않는다.
+          원본: openai/codex rust-v0.174.0, commit 2d42293d1d32079068f1e4ed8aa70fdbf146ec01.
+          codex/ 전체는 공식 원본 Git tree 25c918aec4c07494352446837944b7463692fb71과 일치해야 한다.
+          web/는 기존 Git tree c72497fd5c1f3680a3599ce84317c810cb6d5a8f 그대로 유지한다.
+          과거 백엔드 소스, SDK, 클라우드, 자체 엔진 및 해당 Tauri 런처/빌드 스크립트를 제거한다. 사용자 실행 데이터는 삭제하지 않는다.
+          기존 ENGINE.md 및 과거 docs는 역사 기록이며 현재 구조로 해석하지 않는다.
+          다음 경계: 공식 App Server 프로토콜에 기존 GUI를 연결하는 일. 임의 하네스 구현 금지.
+          확인 상태: 원본 Git tree 일치와 기존 GUI tree 일치를 커밋 전에 검사한다. 실제 실행/Windows 빌드/GUI 연결은 검증하지 않았다.
+          EOF
+          git add README.md docs/HANDOFF.md
+          tree=$(git write-tree)
+          test "$(git rev-parse "$tree:codex")" = "$upstream_tree"
+          test "$(git rev-parse "$tree:web")" = "$original_web"
+          for path in src crates sdk cloud services src-tauri; do
+            if git cat-file -e "$tree:$path" 2>/dev/null; then
+              echo "Legacy backend path remains: $path"
+              exit 1
+            fi
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Replace legacy branch2 backend with exact official Codex v0.174.0 tree"
+          git push origin HEAD:refs/heads/branch2
+          echo "Verified Codex tree $upstream_tree; unchanged GUI tree $original_web"
