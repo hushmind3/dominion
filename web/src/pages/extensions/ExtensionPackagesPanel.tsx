@@ -4,7 +4,7 @@ import {Notice,Panel} from '../../components/UI'
 import {isPiDesktop,piInvoke} from '../../pi-desktop'
 export function ExtensionPackagesPanel(){
  const [plugins,setPlugins]=useState<any[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[limit,setLimit]=useState('8')
- const load=async()=>{const r=await piInvoke('pluginList');setPlugins(r.plugins||[])}
+ const load=async()=>{const r=await piInvoke('pluginList');setPlugins(r.plugins||[]);const o=(r.plugins||[]).find((p:any)=>p.id==='pi.session-orchestrator');if(o){const s=await piInvoke('pluginSettingsGet',o.id);const v=s.settings?.find((x:any)=>x.key==='maxConcurrentSessions');setLimit(String(v?.value??v?.default??8))}}
  const act=async(fn:()=>Promise<unknown>)=>{setBusy(true);setError('');try{await fn();await load()}catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}}
  useEffect(()=>{if(isPiDesktop())void load().catch(e=>setError(String(e.message||e)))},[])
  const orchestrator=plugins.find(p=>p.id==='pi.session-orchestrator')

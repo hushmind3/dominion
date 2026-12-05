@@ -37,3 +37,8 @@ Source import completed. Exact upstream Git trees verified by this workflow. Run
 - 순정 호스트 IPC를 사용하는 모델/세션/승인/권한 전환, 작업 폴더 선택 및 공식 협업 목록을 기존 대화 화면에 연결했다. GUI의 세션 권한 기본은 ask이며 원본의 accept-edits/auto로 명시 변경할 수 있다. 모델/작업 실행기는 추가 구현하지 않았다.
 - 로컬 GUI origin은 127.0.0.1:4333으로 고정하여 renderer 설정이 재시작에도 유지된다. 격리 프로필은 .data/pi-desktop이다.
 - 검증: renderer typecheck/build + IPC 계약 테스트와 원본 host/sidecar/parallel/boot E2E를 별도 CI에 등록한다. 계약 테스트는 fixture, 원본 E2E는 실제 upstream 실행기로 구분한다. 결과 확인 전 실행 성공을 주장하지 않는다.
+
+
+### 기능 연결 확대 (2026-12-06)
+- 원본 모드 선택(Agent/Plan/Goal), 사용자 질문 응답, 계획 승인, 예약 큐·우선순위·제거, 실행 중 steer, 턴 중지·하위 에이전트 중지, 모드 실행 상태/일시정지/재개, 작업트리 격리/미리보기/병합, 압축 및 세션 분기를 GUI에 연결했다. 원본 composerPasteFiles로 첨부를 저장하고 공식 prompt attachment 계약을 사용한다. 도구 기록을 숨기지 않고 실제 결과를 펼쳐 볼 수 있다.
+- 직전 CI 47543846666: renderer typecheck/build/IPC fixture 및 upstream build, 협업 프로토콜·sidecar subagent 테스트 통과. upstream parallel steering E2E 실패; Electron boot는 미실행. 이 변경의 빌드 및 실제 통합은 별도 확인 대상.

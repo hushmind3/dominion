@@ -35,7 +35,7 @@ test('native provider and session projections use original IPC calls',async()=>{
  assert.equal((await(await nativeFetch('/api/providers/p/models')).json())[0].id,'local-model');
  assert.equal((await(await nativeFetch('/api/sessions')).json())[0].id,row.id);
  assert.equal((await(await nativeFetch('/api/pi/collaborations')).json()).sessions[0].sessionId,'child');
- const denied=await nativeFetch('/api/attachments',{method:'POST',body:'{}'});assert.equal(denied.status,501);
+ const denied=await nativeFetch('/api/unknown',{method:'POST',body:'{}'});assert.equal(denied.status,501);
 });
 test('approval and permissions delegate to actual host contract without widening by default',async()=>{
  const q=await(await nativeFetch('/api/approvals')).json();assert.equal(q[0].id,'q');

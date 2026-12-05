@@ -14,7 +14,7 @@ export async function piInvoke<T=any>(key:string,...args:any[]):Promise<T>{
  if(!result?.ok)throw Error(result?.error?.message||'PI-Desktop 요청 실패: '+key);
  return result.data as T;
 }
-function onNative(key:string,fn:(v:any)=>void){
+export function onNative(key:string,fn:(v:any)=>void){
  const d=desktop(),channel=d?.channels.event[key];
  return d&&channel?d.on(channel,fn):()=>{};
 }
@@ -39,12 +39,20 @@ export function nativeEventSource():{onmessage:((e:{data:string})=>void)|null;cl
  return source;
 }
 const selectedWorkspaceKey='dominion.piDesktop.workspace';
+const isolatedKey='dominion.piDesktop.isolated';
+export function setDesktopWorkspace(path:string){localStorage.setItem(selectedWorkspaceKey,path)}
+export function isolatedDraft(){return localStorage.getItem(isolatedKey)==='1'}
+export function setIsolatedDraft(value:boolean){localStorage.setItem(isolatedKey,value?'1':'0')}
+export const draftMode=()=>localStorage.getItem('dominion.piDesktop.mode')||'agent';
+export const setDraftMode=(mode:string)=>localStorage.setItem('dominion.piDesktop.mode',mode);
+const importedAttachments=new Map<string,{sessionId:string;attachment:any}>();
+
 export function selectedWorkspace(){return localStorage.getItem(selectedWorkspaceKey)||''}
 export async function chooseWorkspace(){
  const result=await piInvoke('projectPickFolders');
  const path=result?.folders?.[0];
  if(!path)return selectedWorkspace();
- localStorage.setItem(selectedWorkspaceKey,path);
+ setDesktopWorkspace(path);
  return path;
 }
 const bootId=crypto.randomUUID();let seq=0;
@@ -57,9 +65,9 @@ export async function setActiveDesktopSession(id:string|null){
 }
 const rows=async()=>(await piInvoke('sessionList')).sessions as any[];
 const providers=async()=>(await piInvoke('providersList')).providers as any[];
-const sessionRow=(s:any)=>({id:s.id,title:s.title,agentId:'pi',providerId:s.providerId,model:s.modelId,conversationMode:'agent',createdAt:s.createdAt,updatedAt:s.updatedAt,projectPath:s.projectPath});
-const providerRow=(p:any)=>({id:p.id,name:p.name,kind:p.hasOauth?'codex':p.apiStyle==='anthropic-messages'?'anthropic':'openai',baseUrl:p.baseUrl||'',local:/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i.test(p.baseUrl||''),enabled:p.enabled,hasKey:p.hasSecret,model:p.defaultModelId||p.models?.[0]?.id});
-const messageRow=(id:string,m:any)=>({id:m.id,session_id:id,role:m.role,content:m.content||'',reasoning:m.thinking,agent_id:m.role==='assistant'?'pi':undefined,created_at:m.createdAt,metadata:{...(m.usage?{usage:{promptTokens:m.usage.inputTokens,cachedPromptTokens:m.usage.cacheReadTokens,completionTokens:m.usage.outputTokens,totalTokens:m.usage.totalTokens}}:{}),...(m.parentToolCallId?{parentToolCallId:m.parentToolCallId,agentName:m.agentName}:{}),...(m.sessionMessage?{sessionMessage:m.sessionMessage}:{})}});
+const sessionRow=(s:any)=>({id:s.id,title:s.title,agentId:'pi',providerId:s.providerId,model:s.modelId,conversationMode:'agent',nativeMode:s.mode,worktree:s.worktree,source:s.source,createdAt:s.createdAt,updatedAt:s.updatedAt,projectPath:s.projectPath});
+const providerRow=(p:any)=>({id:p.id,name:p.name,kind:p.hasOauth?'codex':['anthropic_messages','anthropic-messages'].includes(p.apiStyle)?'anthropic':'openai',baseUrl:p.baseUrl||'',local:/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i.test(p.baseUrl||''),enabled:p.enabled,hasKey:p.hasSecret,model:p.defaultModelId||p.models?.[0]?.id});
+const messageRow=(id:string,m:any)=>({id:m.id,session_id:id,role:m.role,content:m.content||'',reasoning:m.thinking,agent_id:m.role==='assistant'?'pi':undefined,created_at:m.createdAt,metadata:{...(m.toolName?{nativeTool:{name:m.toolName,status:m.toolStatus,args:m.toolArgs,result:m.toolResult,duration:m.toolDurationMs}}:{}),...(m.attachments?.length?{nativeAttachments:m.attachments.map((a:any)=>({name:a.name,kind:a.kind}))}:{}),...(m.usage?{usage:{promptTokens:m.usage.inputTokens,cachedPromptTokens:m.usage.cacheReadTokens,completionTokens:m.usage.outputTokens,totalTokens:m.usage.totalTokens}}:{}),...(m.parentToolCallId?{parentToolCallId:m.parentToolCallId,agentName:m.agentName}:{}),...(m.sessionMessage?{sessionMessage:m.sessionMessage}:{})}});
 const json=(v:any,status=200)=>new Response(JSON.stringify(v),{status,headers:{'Content-Type':'application/json'}});
 const unsupported=(route:string)=>json({error:'PI-Desktop 연결 미지원: '+route},501);
 async function readSession(id:string){
@@ -84,7 +92,7 @@ function providerInput(p:any,existing?:any){
  const url=new URL(baseUrl);
  if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw Error('HTTP(S) API 주소만 허용됩니다.');
  const local=Boolean(p.local),key=typeof p.apiKey==='string'&&p.apiKey.trim()?p.apiKey.trim():undefined;
- const apiStyle=p.kind==='anthropic'?'anthropic-messages':'openai-chat';
+ const apiStyle=p.kind==='anthropic'?'anthropic_messages':'chat_completions';
  // Use the upstream provider's legacy defaultModelId conversion and limits
  // rather than inventing token budgets or a parallel provider database.
  return {name:String(p.name||model),vendorKey:'custom',type:'openai_compatible',protocol:'openai_compatible',apiStyle,baseUrl,authKind:key||existing?.hasSecret?'api_key_and_base_url':local?'none':'api_key_and_base_url',defaultModelId:model,...(key?{secretValue:key}:{})};
@@ -145,21 +153,23 @@ export async function nativeFetch(url:string,init:RequestInit={}):Promise<Respon
      const p=(await providers()).find(p=>p.id===id);
      if(p&&p.baseUrl===body.baseUrl)return json(await piInvoke('providersTest',id));
     }
-    const result=await piInvoke('providersListModels',{baseUrl:body.baseUrl,apiKey:body.apiKey,apiStyle:body.kind==='anthropic'?'anthropic-messages':'openai-chat',source:'refresh'});
+    const result=await piInvoke('providersListModels',{baseUrl:body.baseUrl,apiKey:body.apiKey,apiStyle:body.kind==='anthropic'?'anthropic_messages':'chat_completions',source:'refresh'});
     return json({ok:result.source==='remote'&&result.models?.length>0,message:result.source==='remote'?'API 모델 목록 확인':result.error||'실시간 목록 확인 실패: '+result.source});
    }
   }
   if(path==='/api/agents'&&method==='GET'){
-   const p=(await providers()).find(p=>p.enabled&&(p.models?.length||p.defaultModelId));
-   return json([{id:'pi',name:'PI-Desktop',description:'공식 Agent / Task / SessionTask',systemPrompt:'',providerId:p?.id||'',model:p?.defaultModelId||p?.models?.[0]?.id||''}]);
+   const list=await providers();
+   const settings=await piInvoke('settingsGet');
+   const p=list.find(p=>p.id===settings.defaultProviderId&&p.enabled)||list.find(p=>p.enabled&&(p.models?.length||p.defaultModelId));
+   return json([{id:'pi',name:'PI-Desktop',description:'공식 Agent / Task / SessionTask',systemPrompt:'',providerId:p?.id||'',model:(p?.id===settings.defaultProviderId?settings.defaultModelId:undefined)||p?.defaultModelId||p?.models?.[0]?.id||''}]);
   }
   if(path==='/api/sessions'&&method==='GET')return json((await rows()).map(sessionRow));
   if(path==='/api/sessions'&&method==='POST'){
    if(body.conversationMode!=='agent')throw Error('현재 PI-Desktop 연동은 에이전트 실행 모드만 지원합니다.');
-   const result=await piInvoke('sessionCreate',{title:body.title,mode:'agent',permissionMode:draftPermission(),...(selectedWorkspace()?{projectPath:selectedWorkspace()}:{}),...(body.providerId?{providerId:body.providerId}:{}),...(body.model?{modelId:body.model}:{})});
+   const result=await piInvoke('sessionCreate',{title:body.title,mode:draftMode(),permissionMode:draftPermission(),...(isolatedDraft()?{isolated:true}:{}),...(selectedWorkspace()?{projectPath:selectedWorkspace()}:{}),...(body.providerId?{providerId:body.providerId}:{}),...(body.model?{modelId:body.model}:{})});
    if(!result.session)throw Error('세션 생성 실패');return json(sessionRow(result.session),201);
   }
-  const session=/^\/api\/sessions\/([^/]+)(?:\/(messages|usage|cancel|cancel-status|rename|fork|compact|collaboration))?$/.exec(path);
+  const session=/^\/api\/sessions\/([^/]+)(?:\/(messages|usage|cancel|cancel-status|rename|fork|compact|collaboration|clear))?$/.exec(path);
   if(session){
    const id=decodeURIComponent(session[1]),action=session[2];
    if(!action&&method==='DELETE'){await piInvoke('sessionDelete',id);return json({deleted:true});}
@@ -176,7 +186,20 @@ export async function nativeFetch(url:string,init:RequestInit={}):Promise<Respon
    if(action==='rename'&&method==='POST')return json(await piInvoke('sessionRename',id,body.title));
    if(action==='fork'&&method==='POST'){const result=await piInvoke('sessionFork',{sessionId:id});return json(sessionRow(result.session));}
    if(action==='collaboration'&&method==='GET')return json(await piInvoke('sessionCollaboration',{sessionId:id}));
-   // Compaction is asynchronous upstream; the old GUI expects synchronous counts.
+   if(action==='compact'&&method==='POST')return json(await piInvoke('agentCompact',{sessionId:id}));
+   if(action==='clear'&&method==='POST'){
+    if((await piInvoke('agentGetStatus',id)).status.isRunning)throw Error('실행 중인 세션은 지울 수 없습니다.');
+    await piInvoke('sessionReplaceMessages',{sessionId:id,messages:[]});return json({cleared:true});
+   }
+  }
+  if(path==='/api/attachments'&&method==='POST'){
+   if(typeof body.sessionId!=='string'||typeof body.data!=='string'||body.data.length>35000000)throw Error('첨부 데이터 형식 또는 크기 오류');
+   const bytes=Uint8Array.from(atob(body.data),c=>c.charCodeAt(0));
+   const result=await piInvoke('composerPasteFiles',{sessionId:body.sessionId,files:[{name:body.name,mimeType:body.mimeType,data:bytes.buffer}]});
+   const file=result.files?.[0];if(!file?.path)throw Error('원본 호스트의 첨부 저장 실패');
+   const id=crypto.randomUUID();
+   importedAttachments.set(id,{sessionId:body.sessionId,attachment:file});
+   return json({id});
   }
   if(path==='/api/approvals'&&method==='GET')return json(await activeApprovals());
   if(path==='/api/approvals'&&method==='POST'){
@@ -190,15 +213,18 @@ export async function nativeFetch(url:string,init:RequestInit={}):Promise<Respon
 }
 export async function nativeStream(data:any,onEvent:(e:any)=>void,signal:AbortSignal){
  if(data.conversationMode!=='agent'||!data.toolsExecutionEnabled)throw Error('에이전트 실행 및 도구 사용을 선택하세요.');
- if(data.attachmentIds?.length||data.webSearch||data.autoLearning)throw Error('기존 도미니온 첨부·검색 토글·자동 학습은 이 연결에서 지원하지 않습니다.');
+ if(data.webSearch||data.autoLearning)throw Error('별도 검색 토글·자동 학습은 이 연결에서 지원하지 않습니다. 원본 스킬/MCP 및 모델 검색 설정을 사용하세요.');
  if(signal.aborted)throw new DOMException('Aborted','AbortError');
  const id=data.sessionId,ss=await readSession(id);
  if(ss.source==='pi-native'||ss.source==='remote')throw Error('기존/원격 세션은 원본 PI-Desktop에서 열어 주세요.');
  const providerId=data.providerId||ss.providerId,modelId=data.model||ss.modelId;
  if(!providerId||!modelId)throw Error('모델 공급자와 모델을 선택하세요.');
  const reasoning=data.reasoningEffort==='none'?'off':data.reasoningEffort;
- const config={mode:'agent',providerId,modelId,...(reasoning&&reasoning!=='auto'?{thinkingLevel:reasoning}:data.thinking===false?{thinkingLevel:'off'}:{})};
+ const config={mode:ss.mode||'agent',providerId,modelId,...(reasoning&&reasoning!=='auto'?{thinkingLevel:reasoning}:data.thinking===false?{thinkingLevel:'off'}:{})};
+ const status=await piInvoke('agentGetStatus',id);
+ if(status.status.isRunning)throw Error('실행 중입니다. 작업 큐 또는 추가 지시를 사용하세요.');
  await piInvoke('sessionConfigure',id,config);
+ const attachments=(data.attachmentIds||[]).map((key:string)=>{const entry=importedAttachments.get(key);if(!entry||entry.sessionId!==id)throw Error('이 세션에서 등록한 첨부가 아닙니다.');return entry.attachment;});
  if(signal.aborted)throw new DOMException('Aborted','AbortError');
  // Listen before admission: a fast model can emit before the prompt receipt.
  // The official host owns the turn, not the lifetime of this UI subscriber.
@@ -228,9 +254,12 @@ export async function nativeStream(data:any,onEvent:(e:any)=>void,signal:AbortSi
   });
   signal.addEventListener('abort',abort,{once:true});
   if(signal.aborted){abort();return;}
-  piInvoke('agentPrompt',{sessionId:id,content:data.input,viewingSessionId:id}).then(receipt=>{
+  piInvoke('agentPrompt',{sessionId:id,content:data.input,viewingSessionId:id,...(attachments.length?{attachments}:{}),...(data.startGoal?{startGoal:true}:{})}).then(receipt=>{
    if(!receipt.accepted||!receipt.turnId)throw Error('PI-Desktop 실행 요청이 거부되었습니다.');
    turnId=receipt.turnId;
+   // UI receipt map is not durable storage; Host owns materialized files.
+   // Keep receipt until a successful turn so the original composer can retry.
+
    for(const envelope of pending)consume(envelope);
   }).catch(e=>finish(e instanceof Error?e:new Error(String(e))));
  });
