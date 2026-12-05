@@ -21,7 +21,7 @@ export function makeSharedUiRoutes(pi,config,{send,readJson}) {
   const fail=(res,message,status=501)=>send(res,status,{error:message});
   return async function shared(req,res,url){
     const path=url.pathname.slice("/api/shared".length),method=req.method;
-    if(path==="/health"&&method==="GET")return send(res,200,{status:"ready",runtime:"pi-coding-agent",branch:"branch3",commit:"pi"});
+    if(path==="/health"&&method==="GET")return send(res,200,{status:"ready",runtime:"pi-coding-agent",branch:"branch3",commit:""});
     if(path==="/status"&&method==="GET")return send(res,200,{agents:1,providers:(await listProviders()).length,jobs:running.size,executions:running.size});
     if(path==="/events"&&method==="GET"){
       res.writeHead(200,{"content-type":"text/event-stream","cache-control":"no-cache","connection":"keep-alive"});
@@ -72,7 +72,7 @@ export function makeSharedUiRoutes(pi,config,{send,readJson}) {
     }
     if(path==="/chat"&&method==="POST"){
       const input=await readJson(req),id=sessionName(input.sessionId),prompt=requestText(input.input);
-      if(running.has(id)||(await pi.transcript(id)).running)return fail(res,"Pi session already running",409);
+      if(running.has(id)||(await pi.transcript(id)).running||running.has(id))return fail(res,"Pi session already running",409);
       if(input.attachmentIds?.length||input.webSearch||input.autoLearning)return fail(res,"Attachment, web-search toggle and auto-learning are not mapped to Pi yet");
       if(input.agentId&&input.agentId!=="pi")return fail(res,"Only stock Pi is available",400);
       if(config.enableActions&&!(input.conversationMode==="agent"&&input.toolsExecutionEnabled))

@@ -91,3 +91,10 @@ React 대화, JSONL 세션·분기, 공식 Pi 도구/Skills/Extensions/템플릿
 실제 파일이 검증을 통과하면 HTTP 200, 완료 문구만 있고 파일 내용이 맞지 않으면 HTTP 422입니다. 사용자 파일은 `DOMINION_WORKSPACE` 설정 경로로 한정해 접근합니다. 프로젝트 내 `.env*`, `.git`, `node_modules`, `.data`는 브라우저 탐색에서 제한합니다.
 
 제품 완료·배포 여부와 남은 외부 연동/브라우저 실사용 검증은 [HANDOFF](docs/HANDOFF.md)에서 확인하세요.
+
+
+## branch2 공통 GUI 미리보기 (2026-12-05)
+
+### 공통 GUI 실행 경로
+- Windows PowerShell에서 저장소 루트의 `npm install`, `npm ci --prefix web`, `npm run build:shared`, `npm run start:shared` 순으로 실행하면 4322 포트에서 공통 GUI를 제공하도록 연결했다. 기존 `npm start`는 Pi 이전 화면을 유지한다. `npm run dev:server` + `npm run dev:shared`는 개발용이다.
+- 별도의 Rust 하네스는 이식하지 않는다. 공통 GUI의 모델 ID 선택을 실제 Pi 세션 모델 선택으로 전달한다. 이 실행 경로는 코드 반영이며 현장 실행 검증 전이다.

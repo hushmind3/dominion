@@ -543,8 +543,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      title:t('chat.sessionTitle'),
      conversationMode:executionMode,
      agentId:executionMode==='agent'?agentId:undefined,
-     providerId:executionMode==='chat'?providerId:manual?.providerId,
-     model:executionMode==='chat'?model:manual?.model
+     providerId,
+     model
     });
     if(controller.signal.aborted)return;
     id=session.id;
@@ -586,8 +586,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     sessionId:id,requestId,conversationMode:executionMode,
     webSearch:executionMode==='chat'&&webSearchEnabled,
     agentId:executionMode==='agent'?agentId:undefined,
-    providerId:executionMode==='chat'?providerId:manual?.providerId,
-    model:executionMode==='chat'?model:manual?.model,input:text,attachmentIds,
+    providerId,
+    model,input:text,attachmentIds,
     toolsEnabled:executionMode==='agent'&&toolsEnabled,
     toolsExecutionEnabled:executionMode==='agent'&&toolsEnabled,
     autoLearning:executionMode==='agent'&&autoLearn,

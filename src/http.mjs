@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { sessionName,requestText } from "./config.mjs";
 import {listFiles,readWorkspaceFile} from "./workspace/files.mjs";
 import {verifyArtifacts} from "./workspace/verify.mjs";
-const root=resolve(fileURLToPath(new URL("../frontend/dist/",import.meta.url)));
+const defaultRoot=resolve(fileURLToPath(new URL("../frontend/dist/",import.meta.url)));
+const sharedRoot=resolve(fileURLToPath(new URL("../web/dist/",import.meta.url)));
 const mime={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",
   ".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".ico":"image/x-icon",
   ".png":"image/png",".woff2":"font/woff2"};
@@ -27,7 +28,7 @@ async function readJson(req){
   try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}
   catch{throw new TypeError("Invalid JSON");}
 }
-async function staticFile(url,res){
+async function staticFile(url,res,root=defaultRoot){
   const target=resolve(root,"."+url.pathname);
   if(target!==root&&!target.startsWith(root+sep))return send(res,403,{error:"Forbidden"});
   let file=target===root?resolve(root,"index.html"):target;
@@ -164,7 +165,7 @@ export function makeHttpServer(pi,config={workspace:process.cwd()}){
           return;
         }
       }
-      if(req.method==="GET"&&!url.pathname.startsWith("/api/"))return staticFile(url,res);
+      if(req.method==="GET"&&!url.pathname.startsWith("/api/"))return staticFile(url,res,config.sharedUi?sharedRoot:defaultRoot);
       return send(res,404,{error:"Not found"});
     }catch(error){
       const code=error?.status??(error instanceof TypeError?400:500);

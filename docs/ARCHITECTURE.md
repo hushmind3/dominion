@@ -137,3 +137,7 @@ API: `GET /api/sessions/:id/queue`(대기 수/내역), `POST`(mode=`steer|follow
 - `web/`은 아직 미리보기: Node 서버 `npm run dev:server`(4322), 별도 `npm ci --prefix web` 후 `npm run dev:shared`(5174). `npm run build:shared`로 별도 정적 빌드 가능. 기존 `frontend/` 기본 화면 및 테스트는 기능 손실을 막기 위해 전환 검증까지 임시 유지.
 - `src/shared-ui.mjs`는 `/api/shared/*`에서 실제 Pi 세션 목록/메시지, 모델 카탈로그·선택, 채팅 SSE, 중단, 승인, 사용량 및 일부 제어를 변환. `web/src/PiNativeNotice.tsx`는 실제 Pi 비확인형 확장 입력·상태·모델 등록을 연결. 지원하지 않는 기존 Rust 전용 API는 HTTP 501로 표시. 모델과 세션 제목 UI 메타데이터는 메모리 한정. 채팅/에이전트 토글과 Pi 서버 권한의 완전한 일치, 첨부, 그룹 대화/페르소나, 기억 화면, 작업 큐, 확장 목록·인증/설정, 세션 삭제/분기 등은 추가 이식 필요.
 - 검증: Git tree 및 연결 소스 반영 단계. 로컬 실행 환경에서 GitHub 네트워크 접근 불가. `npm run check:shared` 및 `node --test test/shared-ui.test.mjs`, 실제 Windows·브라우저·Pi 통합 테스트는 미실행. 완료로 판정하지 않는다. 미리보기 검증 뒤 기존 프론트를 제거하고 공통 GUI를 기본으로 전환한다.
+
+### 공통 GUI 실행 경로
+- Windows PowerShell에서 저장소 루트의 `npm install`, `npm ci --prefix web`, `npm run build:shared`, `npm run start:shared` 순으로 실행하면 4322 포트에서 공통 GUI를 제공하도록 연결했다. 기존 `npm start`는 Pi 이전 화면을 유지한다. `npm run dev:server` + `npm run dev:shared`는 개발용이다.
+- 별도의 Rust 하네스는 이식하지 않는다. 공통 GUI의 모델 ID 선택을 실제 Pi 세션 모델 선택으로 전달한다. 이 실행 경로는 코드 반영이며 현장 실행 검증 전이다.
