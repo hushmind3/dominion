@@ -1838,6 +1838,19 @@ fn llama_option_args(options: &Value, help: &str) -> Result<Vec<String>, String>
         let n = v.as_u64().filter(|n| *n <= 262144).ok_or("전문가 캐시는 0~262144 MiB 정수여야 합니다.")?;
         if n > 0 { push("--moe-cache-mib", Some(&n.to_string()))?; }
     }
+    let lazy = options.get("lazyMode").map(|v| v.as_str().ok_or("SSD 지연 읽기 설정이 잘못되었습니다.")).transpose()?.unwrap_or("auto");
+    match lazy {
+        "auto" => {},
+        "on" => {
+            push("--load-mode", Some("mmap"))?;
+            push("--lazy-mode", Some("on"))?;
+        }
+        "off" => push("--lazy-mode", Some("off"))?,
+        _ => return Err("SSD 지연 읽기는 자동, on, off 중 하나여야 합니다.".into()),
+    }
+    if options.get("engramCpu").map(|v| v.as_bool().ok_or("Engram CPU 배치 설정이 잘못되었습니다.")).transpose()?.unwrap_or(false) {
+        push("--override-tensor", Some("per_layer_token_embd=CPU"))?;
+    }
     let kv = options.get("kvCache").map(|v| v.as_str().ok_or("KV 캐시 정밀도가 잘못되었습니다.")).transpose()?.unwrap_or("auto");
     match kv {
         "auto" => {},
@@ -3064,6 +3077,8 @@ mod tests {
         assert!(llama_option_args(&json!({"gpuLayers":"auto","mtp":true}), "--fit --spec-type").is_err());
         assert!(llama_option_args(&json!({"gpuLayers":"auto","kvCache":"bad"}), help).is_err());
         assert!(llama_option_args(&json!({"gpuLayers":"auto","cpuMoe":257}), help).is_err());
+        assert!(llama_option_args(&json!({"gpuLayers":"auto","lazyMode":"on"}), help).is_err());
+        assert_eq!(llama_option_args(&json!({"gpuLayers":"auto","lazyMode":"on","engramCpu":true}), "--fit --load-mode --lazy-mode --override-tensor").unwrap(), vec!["--fit","on","--load-mode","mmap","--lazy-mode","on","--override-tensor","per_layer_token_embd=CPU"]);
         assert_eq!(llama_option_args(&json!({"gpuLayers":0}), "-ngl").unwrap(), vec!["-ngl","0"]);
         assert_eq!(llama_option_args(&Value::Null, "--fit").unwrap(), vec!["--fit","on"]);
     }
