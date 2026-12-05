@@ -1,3 +1,4 @@
+import {NativeLiveVoiceSettings} from './live/NativeLiveVoice'
 import {useCallback,useEffect,useState,type ReactNode} from 'react'
 import {Button,SelectInput,TextArea,TextInput,PageContainer} from '../components/Primitives'
 import {Panel,FormField,Headline,refresh} from '../components/UI'
@@ -192,6 +193,6 @@ export function NativeCollaboration({onOpen,onSettings,onBack}:{onOpen:(id:strin
 export function NativeSettingsPage({page,onOpen}:{page:string;onOpen:(id:string)=>void}){
  const [tab,setTab]=useState('plugins')
  return <PageContainer><div className="space-y-4">
- {page==='models'?<NativeModels/>:page==='agents'?<NativeAgents/>:page==='memory'?<><NativeMemory/><NativeInstructions/></>:page==='home'?<NativeProjects onOpen={onOpen}/>:page==='activity'?<NativeScheduled onOpen={onOpen}/>:page==='settings'?<NativeRuntimeSettings/>:<><div className="flex gap-2 flex-wrap">{[['plugins','플러그인'],['mcp','MCP'],['skills','스킬']].map(([id,label])=><Button key={id} size="sm" variant={tab===id?'primary':'secondary'} onClick={()=>setTab(id)}>{label}</Button>)}</div>{tab==='plugins'?<ExtensionPackagesPanel/>:tab==='mcp'?<NativeMcp/>:<NativeSkills/>}</>}
+ {page==='models'?<NativeModels/>:page==='agents'?<NativeAgents/>:page==='memory'?<><NativeMemory/><NativeInstructions/></>:page==='home'?<NativeProjects onOpen={onOpen}/>:page==='activity'?<NativeScheduled onOpen={onOpen}/>:page==='settings'?<><NativeRuntimeSettings/><NativeLiveVoiceSettings/></>:<><div className="flex gap-2 flex-wrap">{[['plugins','플러그인'],['mcp','MCP'],['skills','스킬']].map(([id,label])=><Button key={id} size="sm" variant={tab===id?'primary':'secondary'} onClick={()=>setTab(id)}>{label}</Button>)}</div>{tab==='plugins'?<ExtensionPackagesPanel/>:tab==='mcp'?<NativeMcp/>:<NativeSkills/>}</>}
  </div></PageContainer>
 }

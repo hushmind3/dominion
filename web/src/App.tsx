@@ -1,3 +1,4 @@
+import {NativeLiveVoice} from './features/live/NativeLiveVoice'
 import {NativeSettingsPage,NativeCollaboration} from './features/NativeSettingsPage'
 import {isPiDesktop,nativeEventSource} from './pi-desktop'
 import {DialogBackdrop} from './components/Dialog'
@@ -274,5 +275,6 @@ export default function App(){
     </div>
    </div>
   </div></DialogBackdrop>}
+ {isPiDesktop()&&<NativeLiveVoice sessionId={chatRoute.session} onOpen={id=>navigate('chat',id)}/>}
  </div></OwnerProfileProvider>
 }

@@ -48,3 +48,7 @@ Source import completed. Exact upstream Git trees verified by this workflow. Run
 - 기존 DOMINION 설정 메뉴와 대화 화면을 유지하고, PI-Desktop 실행에서 원본 IPC 기반의 모델 공급자/다중 모델/위임 허용/검색/기본 모델, OAuth, MCP 등록·테스트·가져오기, 스킬·하위 에이전트 CRUD, 사용자 모드 정의, AGENTS.md 지시, 프로젝트 및 기억, 예약 작업, 협업 세션 상세, 런타임·음성 공급자 설정 화면을 연다. 별도 에이전트 실행기를 구현하지 않는다. 전부 실제 호스트 호출이며, 임의 성공 상태는 기록하지 않는다.
 - 이전 도미니온 전용 그룹방 기능 대신 네이티브 협업 목록을 표시한다. 이전 자체 자동학습, 모든 마켓 UI, 원격 호스트, 브라우저·컴퓨터 제어 관리, 실시간 음성 통화, 플러그인 renderer slots, 모든 고급 설정의 동등성은 아직 완료되지 않았다. 원본 UI는 start:native-ui로 계속 접근 가능하다.
 - 이 커밋의 프론트 빌드 및 Electron 실구동은 검증 대기. 원본 tree는 수정하지 않았다.
+
+
+### 실시간 음성 연결
+PI-Desktop 원본 LiveCallController, LivePcmSession, PCM Worklet 및 voice-runtime/live 모듈을 프론트에 복사했다. 원본 runtime/media 동작은 그대로 두고 import 경계, 설정 조회와 세션 이동 adapter만 변경한다. 출처는 vendor/pi-desktop (LGPL-3.0)이며 원본 및 라이선스 보존. 한국어 통화 제어, 모델/음성 설정, 마이크 mute, 종료, 작업 상태/중지, 전사 및 세션 연결을 추가. 실제 마이크/공급자 통화는 검증하지 않았다.
