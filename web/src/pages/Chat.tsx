@@ -1,3 +1,4 @@
+import {NativeWorkPanel} from '../features/NativeWorkPanel'
 import {NativeSessionControls,NativeToolRow} from '../features/NativeSessionControls'
 import {isPiDesktop,selectedWorkspace,chooseWorkspace,setActiveDesktopSession} from '../pi-desktop'
 import {ConversationSettings} from '../components/ConversationSettings'
@@ -690,6 +691,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
       <span className="chat-execution-mode-hint">{executionMode==='chat'?(webSearchEnabled?'공개 웹 검색만 허용':'도구 사용 없이 모델과 대화'):isPiDesktop()?'PI-Desktop · 자연어 병렬 작업':'파일·도구·MCP 작업 가능'}</span>
      </div>
      {isPiDesktop()&&current&&collaborators.value.sessions.some(w=>w.createdBySession?.sessionId===current)&&<div className="px-2 py-2 text-xs flex flex-wrap items-center gap-2" aria-label="병렬 작업 세션"><strong>작업 에이전트</strong>{collaborators.value.sessions.filter(w=>w.createdBySession?.sessionId===current).map(w=><Button key={w.sessionId} type="button" variant="ghost" title={w.status} onClick={()=>onSession(w.sessionId)}>{w.title} · {({running:'실행 중',queued:'대기',waiting_permission:'승인 대기',completed:'완료',failed:'실패',cancelled:'중지',interrupted:'중단',idle:'대기'} as Record<string,string>)[w.status]||w.status}</Button>)}</div>}
+     {isPiDesktop()&&<NativeWorkPanel key={current||'new'} id={current} active={active}/>}
      {isPiDesktop()&&<NativeSessionControls key={current||'new'} id={current} input={input} onInput={setInput} onSession={onSession} active={active}/>}
      <DraftAttachments files={draftFiles} disabled={busy} onRemove={(_,index)=>removeFile(index)}/>
      <input ref={fileInputRef} type="file" className="sr-only" multiple accept="image/png,image/jpeg,image/webp,image/gif,.txt,.md,.csv,.ts,.tsx,.js,.mjs,.json,.py,.rs,.yaml,.yml,.xml,.html,.css,.log,.sql" aria-label="첨부 파일 선택" disabled={busy} onChange={e=>{addFiles(e.currentTarget.files);e.currentTarget.value=''}}/>

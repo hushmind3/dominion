@@ -52,3 +52,10 @@ Source import completed. Exact upstream Git trees verified by this workflow. Run
 
 ### 실시간 음성 연결
 PI-Desktop 원본 LiveCallController, LivePcmSession, PCM Worklet 및 voice-runtime/live 모듈을 프론트에 복사했다. 원본 runtime/media 동작은 그대로 두고 import 경계, 설정 조회와 세션 이동 adapter만 변경한다. 출처는 vendor/pi-desktop (LGPL-3.0)이며 원본 및 라이선스 보존. 한국어 통화 제어, 모델/음성 설정, 마이크 mute, 종료, 작업 상태/중지, 전사 및 세션 연결을 추가. 실제 마이크/공급자 통화는 검증하지 않았다.
+
+
+### 고급 호스트 기능 연결
+- 컴퓨터 제어 설정(기본 비활성, 명시 동의), OS 접근성 요청, 모델/캡처/동작 제한/금지 앱과 실행 중 revoke+abort 표시를 연결. 임의의 입력 권한이나 grant를 프론트에서 생성하지 않는다.
+- RACP 직접 페어링/SSH 부트스트랩/재연결/삭제, 원격 폴더 탐색·프로젝트 등록·세션 생성, 원격 텍스트 실행·승인 이벤트·중지·큐·파일 조회를 기존 GUI로 연결. 원격 모델은 원격 호스트가 소유하며 로컬 공급자 키를 임의 전송하지 않는다. RACP가 제공하지 않는 steer/TaskStop 및 원격 첨부는 사용 불가로 표시한다.
+- 작업 패널: 실제 호스트 파일/변경 내역, BrowserView 및 PluginView native surface의 표시·해제·bounds, Session Orchestrator 등 원본 context card 읽기와 generation 기반 동작을 연결. 완료/실패 알림 조회·읽음·삭제.
+- 원본 vendored 트리는 그대로. 새 기능의 라이브 실구동은 확인 전이며 원격 및 native surface lifecycle 통합 테스트가 필요하다.

@@ -59,9 +59,9 @@ const bootId=crypto.randomUUID();let seq=0;
 export async function setActiveDesktopSession(id:string|null){
  if(!isPiDesktop())return;
  const requestSeq=++seq;
- const session=id?(await piInvoke('sessionGet',{id,messageLimit:1})).session:null;
+ const session=id&&!id.startsWith('remote:')?(await piInvoke('sessionGet',{id,messageLimit:1})).session:null;
  if(requestSeq!==seq)return;
- await piInvoke('pluginSessionActive',{sessionId:id,projectPath:session?.projectPath||null,seq:requestSeq,bootId});
+ await piInvoke('pluginSessionActive',{sessionId:session?id:null,projectPath:session?.projectPath||null,seq:requestSeq,bootId});
 }
 const rows=async()=>(await piInvoke('sessionList')).sessions as any[];
 const providers=async()=>(await piInvoke('providersList')).providers as any[];
@@ -194,6 +194,7 @@ export async function nativeFetch(url:string,init:RequestInit={}):Promise<Respon
   }
   if(path==='/api/attachments'&&method==='POST'){
    if(typeof body.sessionId!=='string'||typeof body.data!=='string'||body.data.length>35000000)throw Error('첨부 데이터 형식 또는 크기 오류');
+   if(body.sessionId.startsWith('remote:'))throw Error('원격 파일 첨부는 지원되지 않습니다.');
    const bytes=Uint8Array.from(atob(body.data),c=>c.charCodeAt(0));
    const result=await piInvoke('composerPasteFiles',{sessionId:body.sessionId,files:[{name:body.name,mimeType:body.mimeType,data:bytes.buffer}]});
    const file=result.files?.[0];if(!file?.path)throw Error('원본 호스트의 첨부 저장 실패');
@@ -216,14 +217,16 @@ export async function nativeStream(data:any,onEvent:(e:any)=>void,signal:AbortSi
  if(data.webSearch||data.autoLearning)throw Error('별도 검색 토글·자동 학습은 이 연결에서 지원하지 않습니다. 원본 스킬/MCP 및 모델 검색 설정을 사용하세요.');
  if(signal.aborted)throw new DOMException('Aborted','AbortError');
  const id=data.sessionId,ss=await readSession(id);
- if(ss.source==='pi-native'||ss.source==='remote')throw Error('기존/원격 세션은 원본 PI-Desktop에서 열어 주세요.');
+ const remote=ss.source==='remote'||id.startsWith('remote:');
+ if(ss.source==='pi-native')throw Error('기존 native Pi 세션은 원본 PI-Desktop에서 열어 주세요.');
+ if(remote&&data.attachmentIds?.length)throw Error('원격 첨부는 원본 PI-Desktop의 원격 기능 범위에서만 지원합니다.');
  const providerId=data.providerId||ss.providerId,modelId=data.model||ss.modelId;
- if(!providerId||!modelId)throw Error('모델 공급자와 모델을 선택하세요.');
+ if(!remote&&(!providerId||!modelId))throw Error('모델 공급자와 모델을 선택하세요.');
  const reasoning=data.reasoningEffort==='none'?'off':data.reasoningEffort;
  const config={mode:ss.mode||'agent',providerId,modelId,...(reasoning&&reasoning!=='auto'?{thinkingLevel:reasoning}:data.thinking===false?{thinkingLevel:'off'}:{})};
  const status=await piInvoke('agentGetStatus',id);
  if(status.status.isRunning)throw Error('실행 중입니다. 작업 큐 또는 추가 지시를 사용하세요.');
- await piInvoke('sessionConfigure',id,config);
+ if(!remote)await piInvoke('sessionConfigure',id,config);
  const attachments=(data.attachmentIds||[]).map((key:string)=>{const entry=importedAttachments.get(key);if(!entry||entry.sessionId!==id)throw Error('이 세션에서 등록한 첨부가 아닙니다.');return entry.attachment;});
  if(signal.aborted)throw new DOMException('Aborted','AbortError');
  // Listen before admission: a fast model can emit before the prompt receipt.

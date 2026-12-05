@@ -48,5 +48,6 @@ jobs:
         working-directory: vendor/pi-desktop
         run: node scripts/e2e-send-now-subagents.mjs
       - name: Boot upstream Electron with actual host and preload
+        if: ${{ !cancelled() }}
         working-directory: vendor/pi-desktop
         run: xvfb-run -a node scripts/e2e-electron-boot.mjs
