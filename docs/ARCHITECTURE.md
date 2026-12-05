@@ -130,3 +130,10 @@ React PiExtensionDialog + InspectorPanel
 API: `GET /api/sessions/:id/queue`(대기 수/내역), `POST`(mode=`steer|followUp`, text), `DELETE`(Pi `clearQueue`). 실행 중 외 POST는 HTTP409. `scripts/pi-queue-e2e.mjs`는 실제 SDK + 로컬 모델 + 동일 HTTP API를 통해 실행 중 명령 처리 검증.
 
 모바일 InspectorPanel은 1070px 이하 기본 닫힘, 상단 설정 버튼으로 overlay drawer를 띄우며 Pi 설정·도구·파일 탭을 사용. 데스크톱에서는 기존 우측 분할 패널 유지. [Chromium CI 46850389129](https://github.com/hushmind3/dominion/actions/runs/46850389129) 검증.
+
+
+## 2026-12-05 branch2 공통 GUI 이식 1단계
+- 사용자 결정: branch2 GUI를 branch3에 재사용하고 순정 Pi 하네스를 유지. 원본 branch2 HEAD `2a3ce0033399574adb6aa76598f910469829f464`의 `web/` 전체를 Git tree 단위로 가져옴. 기존 Pi SDK/JSONL/기억/작업 권한 구현 유지.
+- `web/`은 아직 미리보기: Node 서버 `npm run dev:server`(4322), 별도 `npm ci --prefix web` 후 `npm run dev:shared`(5174). `npm run build:shared`로 별도 정적 빌드 가능. 기존 `frontend/` 기본 화면 및 테스트는 기능 손실을 막기 위해 전환 검증까지 임시 유지.
+- `src/shared-ui.mjs`는 `/api/shared/*`에서 실제 Pi 세션 목록/메시지, 모델 카탈로그·선택, 채팅 SSE, 중단, 승인, 사용량 및 일부 제어를 변환. `web/src/PiNativeNotice.tsx`는 실제 Pi 비확인형 확장 입력·상태·모델 등록을 연결. 지원하지 않는 기존 Rust 전용 API는 HTTP 501로 표시. 모델과 세션 제목 UI 메타데이터는 메모리 한정. 채팅/에이전트 토글과 Pi 서버 권한의 완전한 일치, 첨부, 그룹 대화/페르소나, 기억 화면, 작업 큐, 확장 목록·인증/설정, 세션 삭제/분기 등은 추가 이식 필요.
+- 검증: Git tree 및 연결 소스 반영 단계. 로컬 실행 환경에서 GitHub 네트워크 접근 불가. `npm run check:shared` 및 `node --test test/shared-ui.test.mjs`, 실제 Windows·브라우저·Pi 통합 테스트는 미실행. 완료로 판정하지 않는다. 미리보기 검증 뒤 기존 프론트를 제거하고 공통 GUI를 기본으로 전환한다.

@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import {makeSharedUiRoutes} from "./shared-ui.mjs";
 import { readFile,stat } from "node:fs/promises";
 import { extname,resolve,sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +40,7 @@ async function staticFile(url,res){
   catch(e){if(e.code==="ENOENT")return send(res,404,{error:"Build frontend first with npm run build"});throw e;}
 }
 export function makeHttpServer(pi,config={workspace:process.cwd()}){
+  const shared=makeSharedUiRoutes(pi,config,{send,readJson});
   return createServer(async(req,res)=>{
     try{
       const host=req.headers.host??"";let parsed;
@@ -48,6 +50,7 @@ export function makeHttpServer(pi,config={workspace:process.cwd()}){
       if(req.headers.origin&&req.headers.origin!=="http://"+host)
         return send(res,403,{error:"Cross-origin request rejected"});
       const url=new URL(req.url??"/","http://localhost");
+      if(url.pathname.startsWith("/api/shared/"))return await shared(req,res,url);
       if(req.method==="GET"&&url.pathname==="/api/health")
         return send(res,200,{status:"ready",runtime:"pi-coding-agent",native:true});
       if(req.method==="GET"&&url.pathname==="/api/sessions")
