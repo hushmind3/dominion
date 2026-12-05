@@ -20,3 +20,5 @@
 ## 검증 범위
 
 이 변경은 원본 반입 및 통합 경계를 고정한다. 아직 PI-Desktop runtime으로 기본 실행 경로를 전환하거나 SessionTask가 실제 동작한다고 주장하지 않는다. 새로운 GUI나 오케스트레이션 구현을 추가하지 않는다.
+
+Source import completed. Exact upstream Git trees verified by this workflow. Runtime integration remains pending.
