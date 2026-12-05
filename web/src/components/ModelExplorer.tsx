@@ -53,6 +53,8 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
  const [cpuMoe,setCpuMoe]=useState('auto')
  const [moeCacheMiB,setMoeCacheMiB]=useState('0')
  const [kvCache,setKvCache]=useState('auto')
+ const [lazyMode,setLazyMode]=useState('auto')
+ const [engramCpu,setEngramCpu]=useState(false)
  const [mtp,setMtp]=useState(false)
  const [draftTokens,setDraftTokens]=useState('2')
  const [customRuntime,setCustomRuntime]=useState(false)
@@ -185,10 +187,10 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
  const configure=async(id:string)=>{
   setError('')
   try{
-   const profile=await get<{context?:number;options?:{gpuLayers?:number|string;cpuMoe?:number|string;moeCacheMiB?:number;kvCache?:string;mtp?:boolean;draftTokens?:number}}|null>('/api/model-library/runtime/profile?'+new URLSearchParams({id}))
+   const profile=await get<{context?:number;options?:{gpuLayers?:number|string;cpuMoe?:number|string;moeCacheMiB?:number;kvCache?:string;mtp?:boolean;draftTokens?:number;lazyMode?:string;engramCpu?:boolean}}|null>('/api/model-library/runtime/profile?'+new URLSearchParams({id}))
    const opt=profile?.options
    setContext(profile?.context??4096);setGpuLayers(String(opt?.gpuLayers??'auto'));setCpuMoe(String(opt?.cpuMoe??'auto'))
-   setMoeCacheMiB(String(opt?.moeCacheMiB??0));setKvCache(opt?.kvCache??'auto');setMtp(opt?.mtp??false);setDraftTokens(String(opt?.draftTokens??2))
+   setMoeCacheMiB(String(opt?.moeCacheMiB??0));setKvCache(opt?.kvCache??'auto');setMtp(opt?.mtp??false);setDraftTokens(String(opt?.draftTokens??2));setLazyMode(opt?.lazyMode??'auto');setEngramCpu(opt?.engramCpu??false)
    setSettingsModel(id);setSettingsOpen(true);setCustomRuntime(true)
   }catch(e){setError((e as Error).message)}
  }
@@ -213,7 +215,7 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
   const options=gguf&&customRuntime&&(!settingsModel||settingsModel===id)?{
    gpuLayers:gpuLayers==='auto'?'auto':Number(gpuLayers),
    cpuMoe:cpuMoe==='auto'||cpuMoe==='all'?cpuMoe:Number(cpuMoe),
-   moeCacheMiB:Number(moeCacheMiB),kvCache,mtp,draftTokens:Number(draftTokens)
+   moeCacheMiB:Number(moeCacheMiB),kvCache,mtp,draftTokens:Number(draftTokens),lazyMode,engramCpu
   }:undefined
   setBenchmark(null)
   await post('/api/model-library/runtime/load',{id,context,...(options?{options}:{})})
@@ -305,12 +307,14 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
     <label className="text-[11px] font-medium">GPU 레이어<select className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={gpuLayers} onChange={e=>setGpuLayers(e.target.value)}><option value="auto">자동 메모리 배분</option><option value="0">CPU만</option><option value="999">전체 GPU (가능할 때)</option>{[8,16,24,32,40,48,64].map(n=><option key={n} value={n}>{n} 레이어</option>)}</select></label>
     <label className="text-[11px] font-medium">MoE 전문가 CPU 배치<select className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={cpuMoe} onChange={e=>setCpuMoe(e.target.value)}><option value="auto">자동</option><option value="all">모든 전문가 CPU</option>{[8,16,24,32,40].map(n=><option key={n} value={n}>처음 {n} 레이어</option>)}</select></label>
     <label className="text-[11px] font-medium">전문가 GPU 캐시<select className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={moeCacheMiB} onChange={e=>setMoeCacheMiB(e.target.value)}>{[0,256,512,1024,2048,4096].map(n=><option key={n} value={n}>{n===0?'끄기 / 기본':n+' MiB'}</option>)}</select></label>
+    <label className="text-[11px] font-medium">SSD 지연 읽기 (Engram)<select className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={lazyMode} onChange={e=>setLazyMode(e.target.value)}><option value="auto">엔진 자동</option><option value="on">SSD에서 필요한 행만 읽기</option><option value="off">RAM 상주</option></select></label>
+    <label className="flex items-center gap-2 text-[11px] font-medium"><input type="checkbox" checked={engramCpu} onChange={e=>setEngramCpu(e.target.checked)}/> Engram 임베딩 CPU 배치 (지원 모델만)</label>
     <label className="text-[11px] font-medium">KV 캐시 정밀도<select className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={kvCache} onChange={e=>setKvCache(e.target.value)}><option value="auto">엔진 기본</option><option value="f16">FP16</option><option value="q8_0">Q8</option><option value="q4_0">Q4</option></select></label>
     <div className="text-[11px] font-medium"><label className="flex items-center gap-2"><input type="checkbox" checked={mtp} onChange={e=>setMtp(e.target.checked)}/> 내장 MTP 활성화</label><label className="mt-1 block">예측 토큰<select disabled={!mtp} className="mt-1 block w-full rounded-md border border-divider bg-white p-2" value={draftTokens} onChange={e=>setDraftTokens(e.target.value)}>{[1,2,3,4,6,8].map(n=><option key={n} value={n}>{n}</option>)}</select></label></div>
    </fieldset>
-   <p className="mt-2 text-[11px] text-muted">MTP는 지원 모델과 최신 실행기가 필요합니다. 긴 문맥·GPU 캐시·높은 레이어 수는 메모리를 늘립니다. 지원하지 않는 옵션은 실행 전에 거부됩니다.</p>
+   <p className="mt-2 text-[11px] text-muted">MTP·Engram은 지원 모델과 최신 실행기가 필요합니다. SSD 지연 읽기는 모델에 따라 속도가 달라집니다. 긴 문맥·GPU 캐시·높은 레이어 수는 메모리를 늘립니다. 실행기에서 지원하지 않는 옵션은 시작 전에 거부됩니다.</p>
    <div className="mt-3 flex flex-wrap items-center gap-2">
-    {settingsModel&&installed.some(m=>m.id===settingsModel)&&<Button variant="bare" type="button" className={btn} disabled={Boolean(working)||!customRuntime} onClick={()=>void load(settingsModel)}>설정 적용 후 실행</Button>}
+    {settingsModel&&installed.some(m=>m.id===settingsModel)&&<><Button variant="bare" type="button" className={btn} disabled={Boolean(working)||!customRuntime} onClick={()=>void load(settingsModel)}>설정 적용 후 실행</Button><Button variant="bare" type="button" className={btn} disabled={Boolean(working)||!customRuntime} onClick={async()=>{if(await load(settingsModel))await runBenchmark()}}>설정 적용 및 속도 측정</Button></>}
     {runtime.status==='ready'&&activeModel?.format==='gguf'&&!activeModel.id.startsWith('lms:')&&<><Button variant="bare" type="button" className={btn} disabled={Boolean(working)} onClick={()=>void configure(activeModel.id)}>현재 모델 설정 불러오기</Button><Button variant="bare" type="button" className={btn} disabled={Boolean(working)} onClick={()=>void runBenchmark()}>{working==='benchmark'?'측정 중…':'실제 추론 속도 측정'}</Button></>}
    </div>
    {benchmark&&benchmark.id===runtime.id&&<p role="status" className="mt-3 rounded-md bg-white p-2 text-[12px] text-ink">출력 <strong>{benchmark.generationTokensPerSecond.toFixed(1)} t/s</strong>{typeof benchmark.promptTokensPerSecond==='number'?' · 입력 '+benchmark.promptTokensPerSecond.toFixed(1)+' t/s':''} · 생성 {benchmark.generatedTokens??'–'} 토큰 · {benchmark.elapsedSeconds.toFixed(1)}초</p>}
