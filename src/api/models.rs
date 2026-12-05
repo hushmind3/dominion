@@ -67,12 +67,25 @@ pub async fn load(State(state): State<AppState>, Json(body): Json<Value>) -> Res
     } else {
         profile["context"].as_u64().or_else(|| body["context"].as_u64()).unwrap_or(4096)
     };
-    match models::load(&state, id, context, options).await {
+    match models::load_with_options(&state, id, context, options).await {
         Ok(result) => Json(result).into_response(),
         Err(error) => {
             models::mark_load_failure(&state, id, &error);
             (StatusCode::BAD_GATEWAY, Json(json!({ "error": error }))).into_response()
         }
+    }
+}
+
+pub async fn runtime_profile(State(state): State<AppState>, Query(query): Query<HashMap<String, String>>) -> Json<Value> {
+    let profile = query.get("id").and_then(|id| state.store.get("local_runtime_profile", id));
+    Json(profile.unwrap_or(Value::Null))
+}
+
+pub async fn benchmark_runtime(State(_state): State<AppState>) -> Response {
+    let _change = models::RUNTIME_CHANGE.lock().await;
+    match models::benchmark_runtime().await {
+        Ok(result) => Json(result).into_response(),
+        Err(error) => (StatusCode::BAD_REQUEST, Json(json!({"error": error}))).into_response(),
     }
 }
 
