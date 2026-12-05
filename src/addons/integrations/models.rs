@@ -1815,7 +1815,7 @@ fn llama_option_args(options: &Value, help: &str) -> Result<Vec<String>, String>
     match gpu {
         None | Some(Value::Null) => {
             if supported("--fit") { push("--fit", Some("on"))?; }
-            else if options.is_null() { args.extend(["-ngl".to_string(), "999".to_string()]); }
+            else if options.is_null() { push("-ngl", Some("999"))?; }
             else { return Err("GPU 자동 배분을 지원하는 최신 llama.cpp 실행기가 필요합니다.".into()); }
         }
         Some(Value::String(v)) if v == "auto" => push("--fit", Some("on"))?,
