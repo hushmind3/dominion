@@ -254,7 +254,7 @@ export async function nativeStream(data:any,onEvent:(e:any)=>void,signal:AbortSi
   });
   signal.addEventListener('abort',abort,{once:true});
   if(signal.aborted){abort();return;}
-  piInvoke('agentPrompt',{sessionId:id,content:data.input,viewingSessionId:id,...(attachments.length?{attachments}:{}),...(data.startGoal?{startGoal:true}:{})}).then(receipt=>{
+  piInvoke('agentPrompt',{sessionId:id,content:data.input,viewingSessionId:id,...(attachments.length?{attachments}:{}),...((data.startGoal||ss.mode==='goal')?{startGoal:true}:{})}).then(receipt=>{
    if(!receipt.accepted||!receipt.turnId)throw Error('PI-Desktop 실행 요청이 거부되었습니다.');
    turnId=receipt.turnId;
    // UI receipt map is not durable storage; Host owns materialized files.

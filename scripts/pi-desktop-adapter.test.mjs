@@ -10,6 +10,7 @@ const handlers={
  sessionList:()=>({sessions:[row],runningSessionIds:[row.id]}),
  sessionGet:()=>({session:row}),
  providersList:()=>({providers:[provider]}),
+ settingsGet:()=>({defaultProviderId:'p',defaultModelId:'local-model'}),
  sessionCreate:()=>({session:row}),
  sessionConfigure:(_id,config)=>{Object.assign(row,config);return {session:row}},
  agentGetStatus:()=>({status:{isRunning:false}}),

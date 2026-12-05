@@ -1,11 +1,13 @@
 import {useCallback,useEffect,useState} from 'react'
-import {Button,SelectInput,TextArea,TextInput} from '../components/Primitives'
-import {piInvoke,onNative,draftMode,setDraftMode,isolatedDraft,setIsolatedDraft,selectedWorkspace} from '../pi-desktop'
+import {Button,SelectInput} from '../components/Primitives'
+import {piInvoke,onNative,draftMode,setDraftMode,isolatedDraft,setIsolatedDraft} from '../pi-desktop'
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e)
 const stateLabel=(s:string)=>({running:'실행 중',queued:'대기',completed:'완료',finished:'완료',failed:'실패',waiting:'대기',waiting_permission:'승인 대기',paused:'일시정지',budget_exhausted:'예산 소진',stopped:'중지',idle:'대기',interrupted:'중단',cancelled:'취소'} as Record<string,string>)[s]||s
 export function NativeSessionControls({id,input,onInput,onSession,active}:{id?:string;input:string;onInput:(s:string)=>void;onSession:(s:string)=>void;active:boolean}){
  const [state,setState]=useState<any>({}),[error,setError]=useState(''),[pending,setPending]=useState(false),[draft,setDraft]=useState(draftMode),[isolated,setIsolated]=useState(isolatedDraft)
+ const [availableModes,setAvailableModes]=useState<any[]>([])
+ useEffect(()=>{void piInvoke('modesCatalog').then(r=>setAvailableModes(r.modes||[])).catch(e=>setError(errorText(e)))},[])
  const [mode,setMode]=useState('agent'),[preview,setPreview]=useState<any>(null),[show,setShow]=useState(false)
  const reload=useCallback(async()=>{
   if(!id||!active)return
@@ -31,7 +33,7 @@ export function NativeSessionControls({id,input,onInput,onSession,active}:{id?:s
  const chooseMode=(value:string)=>{if(!id){setDraft(value);setDraftMode(value);return}void act(async()=>{await piInvoke('sessionConfigure',id,{mode:value});setMode(value)})}
  return <div className="space-y-2 px-2 py-1 text-xs">
  <div className="flex flex-wrap items-center gap-2">
- <label className="flex items-center gap-1">실행 모드 <SelectInput className="!w-auto !py-1" value={currentMode} disabled={running||pending} onChange={e=>chooseMode(e.target.value)}><option value="agent">Agent</option><option value="plan">Plan · 계획</option><option value="goal">Goal · 목표</option>{!['agent','plan','goal'].includes(currentMode)&&<option value={currentMode}>{currentMode}</option>}</SelectInput></label>
+ <label className="flex items-center gap-1">실행 모드 <SelectInput className="!w-auto !py-1" value={currentMode} disabled={running||pending} onChange={e=>chooseMode(e.target.value)}><option value="agent">Agent</option><option value="plan">Plan · 계획</option><option value="goal">Goal · 목표</option>{availableModes.filter(m=>!['agent','plan','goal'].includes(m.id)).map(m=><option key={m.id} value={m.id}>{m.label||m.id}</option>)}{!['agent','plan','goal'].includes(currentMode)&&!availableModes.some(m=>m.id===currentMode)&&<option value={currentMode}>{currentMode}</option>}</SelectInput></label>
  {!id&&<label className="flex items-center gap-1"><input type="checkbox" checked={isolated} onChange={e=>{setIsolated(e.target.checked);setIsolatedDraft(e.target.checked)}}/> Git 작업트리 격리</label>}
  {id&&<Button size="sm" variant="ghost" onClick={()=>{setShow(!show);void reload()}}>실행 제어 {running?'· 실행 중':''}{state.queue?.length?' · 대기 '+state.queue.length:''}</Button>}
  </div>

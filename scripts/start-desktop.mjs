@@ -38,7 +38,7 @@ const server=createServer(async(req,res)=>{
   const target=path===dist?entry:path;
   if(!target.startsWith(dist+sep)){res.writeHead(403);res.end();return}
   const data=await readFile(target);
-  res.writeHead(200,{'Content-Type':mime[extname(target)]||'application/octet-stream','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'"});
+  res.writeHead(200,{'Content-Type':mime[extname(target)]||'application/octet-stream','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'"});
   res.end(req.method==='HEAD'?undefined:data);
  }catch{res.writeHead(404);res.end()}
 });

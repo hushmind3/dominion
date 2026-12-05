@@ -1,3 +1,4 @@
+import {NativeSettingsPage,NativeCollaboration} from './features/NativeSettingsPage'
 import {isPiDesktop,nativeEventSource} from './pi-desktop'
 import {DialogBackdrop} from './components/Dialog'
 import {Button} from './components/Primitives'
@@ -248,7 +249,7 @@ export default function App(){
      if(locationState().page==='chat')navigate('chat',id)
     }} openModels={()=>navigate('models')} openSettings={()=>navigate('settings')} switchMode={switchMode}/>
    </Suspense></PageLoadBoundary></div>}
-   {visited.rooms&&<div hidden={mode!=='rooms'} className="h-full page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}><RoomsPage sidebarOpen={conversationSidebar} setSidebarOpen={setConversationSidebar} active={mode==='rooms'&&!settingsOpen} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/></Suspense></PageLoadBoundary></div>}
+   {visited.rooms&&<div hidden={mode!=='rooms'} className="h-full page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}>{isPiDesktop()?<NativeCollaboration onOpen={id=>navigate('chat',id)} onBack={returnToChat} onSettings={()=>navigate('settings')}/>:<RoomsPage sidebarOpen={conversationSidebar} setSidebarOpen={setConversationSidebar} active={mode==='rooms'&&!settingsOpen} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/>}</Suspense></PageLoadBoundary></div>}
 
   </main></ConversationCatalogProvider>
   {settingsOpen&&<DialogBackdrop onDismiss={closeSettings}><div role="dialog" aria-modal="true" aria-label="설정" className="workspace-settings workspace-responsive-settings relative h-[calc(100dvh-40px)] w-full max-w-[1440px] overflow-hidden rounded-2xl border border-divider bg-surface shadow-2xl">
@@ -259,6 +260,7 @@ export default function App(){
     <SettingsHeader page={page} online={online} build={engineBuild} onClose={closeSettings} onToggleNav={toggleSettingsNav}/>
     <div className="workspace-settings-content min-h-0 flex-1 overflow-y-auto">
      <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">화면 불러오는 중…</div>}>
+      {isPiDesktop()?<NativeSettingsPage key={page} page={page} onOpen={id=>navigate('chat',id)}/>:<>
       {page==='home'&&<HomePage navigate={navigate}/>}
       {page==='capabilities'&&<CapabilitiesPage navigate={navigate}/>}
       {page==='memory'&&<MemoryPage/>}
@@ -267,6 +269,7 @@ export default function App(){
       {page==='extensions'&&<ExtensionsPage/>}
       {page==='connections'&&<ConnectionsPage/>}
       {(page==='activity'||page==='settings')&&<OperationsPage section={page}/>}
+      </>}
      </Suspense></PageLoadBoundary>
     </div>
    </div>
