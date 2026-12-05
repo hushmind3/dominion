@@ -90,6 +90,34 @@ export function makeServer(rpc,{webRoot,cwd,port=4321}){
       if(path==='/api/health'&&method==='GET')return respond(res,rpc.failure?503:200,{branch:'branch2',runtime:'stock-codex',status:rpc.failure?'offline':'ready'})
       if(path==='/api/status'&&method==='GET')return respond(res,200,{agents:1,providers:(await rpc.call('modelProvider/list')).data.length,jobs:runs.size,executions:runs.size})
       if(path==='/api/events'&&method==='GET'){res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache','connection':'keep-alive'});res.write(': connected\n\n');listeners.add(res);const timer=setInterval(()=>res.write(': heartbeat\n\n'),15000);res.on('close',()=>{clearInterval(timer);listeners.delete(res)});return}
+      // Official Codex protocol projections: no legacy SDK manifests or registry.
+      if(path==='/api/codex/plugins'&&method==='GET')return respond(res,200,await rpc.call('plugin/list',{cwds:[cwd]}))
+      if(path==='/api/codex/plugins/install'&&method==='POST'){
+        const q=await body(req)
+        if(typeof q.pluginName!=='string'||!q.pluginName||(!q.marketplacePath&&!q.remoteMarketplaceName))throw fault('Select a Codex marketplace plugin')
+        const catalog=await rpc.call('plugin/list',{cwds:[cwd]})
+        const market=catalog.marketplaces.find(m=>q.marketplacePath?m.path===q.marketplacePath:!m.path&&m.name===q.remoteMarketplaceName)
+        const plugin=market?.plugins.find(p=>p.name===q.pluginName)
+        if(!plugin||plugin.availability!=='AVAILABLE'||plugin.installPolicy==='NOT_AVAILABLE')throw fault('Plugin not available for installation',409)
+        return respond(res,200,await rpc.call('plugin/install',{pluginName:plugin.name,...(market.path?{marketplacePath:market.path}:{remoteMarketplaceName:market.name})},180000))
+      }
+      if(path==='/api/codex/plugins/uninstall'&&method==='POST'){
+        const q=await body(req);if(typeof q.pluginId!=='string'||!q.pluginId)throw fault('Plugin ID required')
+        return respond(res,200,await rpc.call('plugin/uninstall',{pluginId:q.pluginId}))
+      }
+      if(path==='/api/codex/skills'&&method==='GET')return respond(res,200,await rpc.call('skills/list',{cwds:[cwd],forceReload:true}))
+      if(path==='/api/codex/skills/config'&&method==='POST'){
+        const q=await body(req);if(typeof q.path!=='string'||typeof q.enabled!=='boolean')throw fault('Skill path and enabled required')
+        const list=await rpc.call('skills/list',{cwds:[cwd]})
+        if(!list.data.some(e=>e.skills.some(s=>s.path===q.path)))throw fault('Skill not discovered by Codex',404)
+        return respond(res,200,await rpc.call('skills/config/write',{path:q.path,enabled:q.enabled}))
+      }
+      if(path==='/api/codex/mcp'&&method==='GET')return respond(res,200,{data:await pages('mcpServerStatus/list',{}),nextCursor:null})
+      if(path==='/api/codex/mcp/reload'&&method==='POST'){await rpc.call('config/mcpServer/reload');return respond(res,200,{})}
+      if(path==='/api/codex/mcp/login'&&method==='POST'){
+        const q=await body(req);if(typeof q.name!=='string'||!q.name)throw fault('MCP server name required')
+        return respond(res,200,await rpc.call('mcpServer/oauth/login',{name:q.name,...(typeof q.environmentId==='string'?{environmentId:q.environmentId}:{})}))
+      }
       if(path==='/api/providers'&&method==='GET')return respond(res,200,await providers())
       if(path==='/api/agents'&&method==='GET')return respond(res,200,[{id:'codex',name:'Codex',systemPrompt:'',providerId:'',model:''}])
       if(path==='/api/approvals'&&method==='GET')return respond(res,200,[...approvals.values()].map(({requestId,...a})=>a))
