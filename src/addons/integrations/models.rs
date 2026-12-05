@@ -1856,6 +1856,8 @@ fn llama_option_args(options: &Value, help: &str) -> Result<Vec<String>, String>
         push("--spec-type", Some("draft-mtp"))?;
         let n = options.get("draftTokens").map(|v| v.as_u64().filter(|n| (1..=8).contains(n)).ok_or("MTP 예측 토큰은 1~8이어야 합니다.")).transpose()?.unwrap_or(2);
         push("--spec-draft-n-max", Some(&n.to_string()))?;
+    } else if !options.is_null() && supported("--spec-type") {
+        push("--spec-type", Some("none"))?;
     }
     Ok(args)
 }
@@ -1869,7 +1871,43 @@ async fn llama_help(binary: &Path) -> Result<String, String> {
     Ok(format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)))
 }
 
-pub async fn load(state: &AppState, id: &str, context: u64, options: &Value) -> Result<Value, String> {
+#[allow(dead_code)]
+pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, String> {
+    load_with_options(state, id, context, &Value::Null).await
+}
+
+pub async fn benchmark_runtime() -> Result<Value, String> {
+    let id = {
+        let guard = runtime().lock().unwrap();
+        if guard.status != "ready" || guard.backend != "llama" {
+            return Err("DOMINION에서 실행한 GGUF 모델만 속도를 측정할 수 있습니다.".into());
+        }
+        guard.id.clone()
+    };
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(180))
+        .build().map_err(|error| error.to_string())?;
+    let start = std::time::Instant::now();
+    let response = client.post(format!("http://127.0.0.1:{RUNTIME_PORT}/completion"))
+        .json(&json!({
+            "prompt": "List and explain ten ways to make a local software development workflow reliable. Be specific.",
+            "n_predict": 128, "temperature": 0, "stream": false, "cache_prompt": false
+        }))
+        .send().await.map_err(|error| format!("벤치마크 요청 실패: {error}"))?;
+    let response = response.error_for_status().map_err(|error| format!("벤치마크 실패: {error}"))?;
+    let data: Value = response.json().await.map_err(|error| format!("벤치마크 응답 오류: {error}"))?;
+    let timings = &data["timings"];
+    let generation = timings["predicted_per_second"].as_f64().filter(|v| v.is_finite() && *v > 0.0)
+        .ok_or("실행기가 토큰 속도 정보를 반환하지 않았습니다.")?;
+    Ok(json!({
+        "id": id, "generationTokensPerSecond": generation,
+        "promptTokensPerSecond": timings["prompt_per_second"],
+        "generatedTokens": timings["predicted_n"],
+        "promptTokens": timings["prompt_n"],
+        "elapsedSeconds": start.elapsed().as_secs_f64()
+    }))
+}
+
+pub async fn load_with_options(state: &AppState, id: &str, context: u64, options: &Value) -> Result<Value, String> {
     if let Some(key) = id.strip_prefix("lms:") {
         return load_lmstudio(state, id, key, context).await;
     }
