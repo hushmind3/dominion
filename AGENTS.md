@@ -11,3 +11,6 @@
 **재발 방지 필독:** [branch3 초기화 사고](docs/INCIDENT-BRANCH3-RESET-2026-12-02.md). 부분 교체를 완성이라고 표현하고 사용자의 지시를 따르지 않아 기존 branch3을 삭제했던 경위를 반드시 확인한다.
 
 시작 순서: `docs/HANDOFF.md` → `docs/ARCHITECTURE.md` → 실제 소스. 새 기능은 공식 Pi SDK·확장·Skills·MCP를 먼저 확인하고 부족한 제품 기능만 만든다.
+
+## 2026-12-05 사용자 확정
+- 프론트는 branch2의 `web/` 원본 전체를 복사하여 사용한다. 이전 branch3 `frontend/`를 복원하거나 자체 UI를 새로 구현하지 않는다. 순정 Pi 하네스는 유지한다.

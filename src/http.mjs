@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { sessionName,requestText } from "./config.mjs";
 import {listFiles,readWorkspaceFile} from "./workspace/files.mjs";
 import {verifyArtifacts} from "./workspace/verify.mjs";
-const defaultRoot=resolve(fileURLToPath(new URL("../frontend/dist/",import.meta.url)));
+const defaultRoot=resolve(fileURLToPath(new URL("../web/dist/",import.meta.url)));
 const sharedRoot=resolve(fileURLToPath(new URL("../web/dist/",import.meta.url)));
 const mime={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",
   ".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".ico":"image/x-icon",
@@ -52,6 +52,11 @@ export function makeHttpServer(pi,config={workspace:process.cwd()}){
         return send(res,403,{error:"Cross-origin request rejected"});
       const url=new URL(req.url??"/","http://localhost");
       if(url.pathname.startsWith("/api/shared/"))return await shared(req,res,url);
+      // Exact branch2 web source uses /api/*; route it to the existing UI adapter.
+      if(config.sharedUi&&url.pathname.startsWith("/api/")){
+        url.pathname="/api/shared/"+url.pathname.slice(5);
+        return await shared(req,res,url);
+      }
       if(req.method==="GET"&&url.pathname==="/api/health")
         return send(res,200,{status:"ready",runtime:"pi-coding-agent",native:true});
       if(req.method==="GET"&&url.pathname==="/api/sessions")

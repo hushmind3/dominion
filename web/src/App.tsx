@@ -1,4 +1,3 @@
-import {PiNativeNotice} from './PiNativeNotice'
 import {DialogBackdrop} from './components/Dialog'
 import {Button} from './components/Primitives'
 import { ContextMenu } from './components/ContextMenu'
@@ -192,7 +191,7 @@ export default function App(){
   }
   void check();void approvals()
   const poll=setInterval(()=>{void check()},12000)
-  const stream=new EventSource('/api/shared/events')
+  const stream=new EventSource('/api/events')
   let refreshTimer:ReturnType<typeof setTimeout>|undefined
   let statusTimer:ReturnType<typeof setTimeout>|undefined
   let approvalsTimer:ReturnType<typeof setTimeout>|undefined
@@ -241,7 +240,6 @@ export default function App(){
  },[navigate])
  return <OwnerProfileProvider><div className="h-dvh overflow-hidden bg-surface font-sans text-ink">
   <ContextMenu/>
-  <PiNativeNotice session={chatRoute.session}/>
   <ConversationCatalogProvider><main inert={settingsOpen} className="h-dvh min-w-0">
    {visited.chat&&<div hidden={mode!=='chat'} className="h-full page-chat"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}>
     <ChatPage key={chatDraft} sidebarOpen={conversationSidebar} setSidebarOpen={setConversationSidebar} active={mode==='chat'&&!settingsOpen} sessionId={chatRoute.session} initialAgent={chatRoute.agent} initialProvider={chatRoute.provider} initialModel={chatRoute.model} onSession={id=>{

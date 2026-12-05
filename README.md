@@ -93,8 +93,8 @@ React 대화, JSONL 세션·분기, 공식 Pi 도구/Skills/Extensions/템플릿
 제품 완료·배포 여부와 남은 외부 연동/브라우저 실사용 검증은 [HANDOFF](docs/HANDOFF.md)에서 확인하세요.
 
 
-## branch2 공통 GUI 미리보기 (2026-12-05)
-
-### 공통 GUI 실행 경로
-- Windows PowerShell에서 저장소 루트의 `npm install`, `npm ci --prefix web`, `npm run build:shared`, `npm run start:shared` 순으로 실행하면 4322 포트에서 공통 GUI를 제공하도록 연결했다. 기존 `npm start`는 Pi 이전 화면을 유지한다. `npm run dev:server` + `npm run dev:shared`는 개발용이다.
-- 별도의 Rust 하네스는 이식하지 않는다. 공통 GUI의 모델 ID 선택을 실제 Pi 세션 모델 선택으로 전달한다. 이 실행 경로는 코드 반영이며 현장 실행 검증 전이다.
+## 2026-12-05 사용자 확정: 프론트 원본 그대로 교체
+- branch2 HEAD `2a3ce0033399574adb6aa76598f910469829f464`의 `web/` Git tree `c72497fd5c1f3680a3599ce84317c810cb6d5a8f` 전체를 변경 없이 branch3 `web/`에 연결한다. 이전 branch3 `frontend/` 및 1단계의 자체 프론트 수정/추가 화면을 제거한다. 새 UI 및 하네스 구현 금지. 이전 소스는 Git 이력에만 남는다.
+- `src/pi/`, 순정 Pi SDK, 기억, 세션 및 기존 연결 어댑터 `src/shared-ui.mjs`는 변경하지 않는다. 기본 `npm start`에서 원본 GUI가 사용하는 `/api/*`를 기존 어댑터로 라우팅하는 진입점만 맞췄다. Pi 원래 API는 직접 `node src/main.mjs` 실행 시 유지된다.
+- Windows: `npm install`, `npm ci --prefix web`, `npm run build`, `npm start` → http://127.0.0.1:4322. Vite 개발 모드에서는 PowerShell `$env:DOMINION_API_URL='http://127.0.0.1:4322'` 후 `npm run dev:ui`로 지정 (원본 Vite 설정을 변경하지 않음).
+- 이번 완료 범위는 프론트 소스 교체 및 실행 경로 변경뿐이다. 기존 API 어댑터에 없는 기능은 여전히 미연결이며 이전 Pi 전용 브라우저 테스트는 제거된 화면과 불일치한다. 브라우저/Windows 빌드 미검증. 이전 미리보기 및 두 프론트 병존 지시는 폐기한다.

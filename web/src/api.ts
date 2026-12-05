@@ -21,7 +21,7 @@ export function apiFetch(url: string, init: RequestInit = {}) {
   headers.set('Content-Type', 'application/json')
  }
  if (authToken) headers.set('X-Dominion-Token', authToken)
- return fetch(url.startsWith('/api/') ? '/api/shared/'+url.slice(5) : url, {...init, headers, cache: 'no-store'})
+ return fetch(url, {...init, headers, cache: 'no-store'})
 }
 
 export class ApiError extends Error {

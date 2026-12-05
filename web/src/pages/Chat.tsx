@@ -497,7 +497,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     if(!model||!providerId)throw Error(t('chat.cmd.needModel'));
     const result=await post<{summarized:number;remaining:number}>('/api/sessions/'+current+'/compact',{providerId,model});
     await transcript.reload();
-    setCommandInfo('Pi 문맥 압축 완료');return;
+    setCommandInfo(t('chat.cmd.compacted',{summarized:result.summarized,remaining:result.remaining}));return;
    }
    if(name==='export'){
     const exported=await get<ChatMessage[]>('/api/sessions/'+current+'/messages');
@@ -519,7 +519,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   const filesToSend=[...draftFiles]
   const text=input.trim()||(filesToSend.length?'첨부한 파일을 확인해 주세요.':'')
   if(!text)return;
-  if(text.startsWith('/')&&text.split(/\s+/)[0]==='/stop'){
+  if(text.startsWith('/')){
    if(busy&&text!=='/stop')return;
    await executeCommand(text);return;
   }
@@ -543,8 +543,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      title:t('chat.sessionTitle'),
      conversationMode:executionMode,
      agentId:executionMode==='agent'?agentId:undefined,
-     providerId,
-     model
+     providerId:executionMode==='chat'?providerId:manual?.providerId,
+     model:executionMode==='chat'?model:manual?.model
     });
     if(controller.signal.aborted)return;
     id=session.id;
@@ -586,8 +586,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     sessionId:id,requestId,conversationMode:executionMode,
     webSearch:executionMode==='chat'&&webSearchEnabled,
     agentId:executionMode==='agent'?agentId:undefined,
-    providerId,
-    model,input:text,attachmentIds,
+    providerId:executionMode==='chat'?providerId:manual?.providerId,
+    model:executionMode==='chat'?model:manual?.model,input:text,attachmentIds,
     toolsEnabled:executionMode==='agent'&&toolsEnabled,
     toolsExecutionEnabled:executionMode==='agent'&&toolsEnabled,
     autoLearning:executionMode==='agent'&&autoLearn,
