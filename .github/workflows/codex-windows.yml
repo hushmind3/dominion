@@ -1,0 +1,23 @@
+name: branch2 official Codex Windows handshake
+on:
+  push:
+    branches: [branch2]
+    paths: ['bridge/**', 'start-windows.ps1', '.github/workflows/codex-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --prefix .runtime --no-audit --no-fund --save-exact @openai/codex@0.174.0
+      - run: node --check bridge/rpc.mjs
+      - run: node --check bridge/http.mjs
+      - run: node bridge/main.mjs --smoke
+      - run: npm ci --prefix web
+      - run: npm --prefix web run typecheck
+      - run: npm --prefix web run build

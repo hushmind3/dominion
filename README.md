@@ -13,3 +13,9 @@
 기존 web 패키지의 Rust 실행·패키징 명령 및 과거 CI는 더 이상 현행 실행 경로가 아닙니다.
 Windows에서는 공식 Codex를 설치한 후 별도 CODEX_HOME으로 `codex app-server`를 실행할 수 있습니다.
 GUI 연동 및 Windows 빌드·실행은 미검증입니다. 기존 백엔드 소스는 Git 이력에서 조회할 수 있습니다.
+
+
+## 2026-12-05 공식 App Server 연결
+- 기존 web/ 및 codex/ 원본 Git tree를 변경하지 않음. bridge/는 공식 JSON-RPC stdio와 기존 GUI HTTP/SSE를 연결하는 전송 계층만 담당한다. 자체 모델 실행 루프 없음.
+- Windows: Node 24.12+ 설치 후 저장소 루트에서 `powershell -ExecutionPolicy Bypass -File .\\start-windows.ps1`. 공식 npm `@openai/codex@0.174.0` 설치, 기존 UI 빌드, 공식 `codex app-server` 실행, localhost:4321 제공. 기존 Codex 설정과 분리된 `.runtime/codex-home` 사용. `.\\codex-windows.ps1 login` 또는 `.\\codex-windows.ps1 --help`로 공식 CLI 실행. 로컬/외부 공급자 설정은 해당 CODEX_HOME의 공식 config.toml 사용. 자동 로그인·키 복사 없음.
+- 연결된 범위: 공식 모델 공급자/모델 목록, 스레드 목록·생성·재개·기록·이름·분기·보관, turn/start 및 스트리밍, turn/interrupt, command/file 승인, 실시간 usage, 공식 ChatGPT 로그인. 공급자 변경은 Codex의 스레드 고정 규칙을 따름. 미연결 API는 501을 반환. 그룹 대화, 파일 첨부, 기억·MCP 설정 UI 등 미연결. 일반 대화는 readOnly + never approval, 작업 모드는 workspaceWrite + on-request. GUI 전체 완성 및 실모델 실행은 미검증. Windows CI는 공식 바이너리 initialize와 기존 GUI 빌드를 검사한다.

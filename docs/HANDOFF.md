@@ -8,3 +8,9 @@ web/는 기존 Git tree c72497fd5c1f3680a3599ce84317c810cb6d5a8f 그대로 유�
 기존 ENGINE.md 및 과거 docs는 역사 기록이며 현재 구조로 해석하지 않는다.
 다음 경계: 공식 App Server 프로토콜에 기존 GUI를 연결하는 일. 임의 하네스 구현 금지.
 확인 상태: 원본 Git tree 일치와 기존 GUI tree 일치를 커밋 전에 검사한다. 실제 실행/Windows 빌드/GUI 연결은 검증하지 않았다.
+
+
+## 2026-12-05 공식 App Server 연결
+- 기존 web/ 및 codex/ 원본 Git tree를 변경하지 않음. bridge/는 공식 JSON-RPC stdio와 기존 GUI HTTP/SSE를 연결하는 전송 계층만 담당한다. 자체 모델 실행 루프 없음.
+- Windows: Node 24.12+ 설치 후 저장소 루트에서 `powershell -ExecutionPolicy Bypass -File .\\start-windows.ps1`. 공식 npm `@openai/codex@0.174.0` 설치, 기존 UI 빌드, 공식 `codex app-server` 실행, localhost:4321 제공. 기존 Codex 설정과 분리된 `.runtime/codex-home` 사용. `.\\codex-windows.ps1 login` 또는 `.\\codex-windows.ps1 --help`로 공식 CLI 실행. 로컬/외부 공급자 설정은 해당 CODEX_HOME의 공식 config.toml 사용. 자동 로그인·키 복사 없음.
+- 연결된 범위: 공식 모델 공급자/모델 목록, 스레드 목록·생성·재개·기록·이름·분기·보관, turn/start 및 스트리밍, turn/interrupt, command/file 승인, 실시간 usage, 공식 ChatGPT 로그인. 공급자 변경은 Codex의 스레드 고정 규칙을 따름. 미연결 API는 501을 반환. 그룹 대화, 파일 첨부, 기억·MCP 설정 UI 등 미연결. 일반 대화는 readOnly + never approval, 작업 모드는 workspaceWrite + on-request. GUI 전체 완성 및 실모델 실행은 미검증. Windows CI는 공식 바이너리 initialize와 기존 GUI 빌드를 검사한다.
