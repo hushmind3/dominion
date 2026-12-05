@@ -1,6 +1,6 @@
 {
   "name": "dominion",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "private": true,
   "type": "module",
   "description": "DOMINION React/Vite frontend for the native Rust engine",
@@ -22,8 +22,8 @@
     "desktop:prepare": "node ../scripts/prepare-desktop.mjs",
     "desktop:dev": "node ../scripts/build-desktop.mjs --dev",
     "dist:desktop": "node ../scripts/build-desktop.mjs",
-    "dist:mac": "node ../scripts/build-desktop.mjs --bundles app,dmg",
-    "dist:windows": "node ../scripts/build-desktop.mjs --bundles nsis,msi"
+    "dist:mac": "node ../scripts/build-desktop.mjs --target aarch64-apple-darwin --bundles app,dmg",
+    "dist:windows": "node ../scripts/build-desktop.mjs --target x86_64-pc-windows-msvc --bundles nsis"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",
