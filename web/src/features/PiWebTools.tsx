@@ -16,7 +16,7 @@ const query=(cwd:string)=>'?cwd='+encodeURIComponent(cwd)
 export function PiWebTools({section}:{section:'extensions'|'general'}){
  const [cwd,setCwd]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const [mcp,setMcp]=useState<McpOverview>(),[skills,setSkills]=useState<Skill[]>(),[tools,setTools]=useState<ToolSettings>(),[queues,setQueues]=useState<QueueModes>()
- const [paste,setPaste]=useState(''),[name,setName]=useState(''),[undo,setUndo]=useState<{token:string;name:string}>(),[search,setSearch]=useState(''),[results,setResults]=useState<SearchResult[]>(),[preview,setPreview]=useState<{name:string;content:string}>()
+ const [paste,setPaste]=useState(''),[name,setName]=useState(''),[undo,setUndo]=useState<{token:string;name:string}>(),[search,setSearch]=useState(''),[results,setResults]=useState<SearchResult[]>([]),[preview,setPreview]=useState<{name:string;content:string}>()
  const [tests,setTests]=useState<Record<string,{configKey:string;result:NonNullable<McpServer['status']>}>>({})
  async function load(dir:string){
   if(section==='extensions'){
