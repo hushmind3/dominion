@@ -57,7 +57,7 @@ test('scheduled job not dispatched early; cancelled queued job never reaches Pi'
 test('outbound adapter catalog and seven native wire contracts, no successful delivery without receipt',async()=>{
  const common={roomId:'r',channelId:'C1',chatId:'C2',homeserver:'https://matrix.example',site:'https://zulip.example',baseUrl:'https://mattermost.example',bridgeUrl:'http://127.0.0.1:8080',userId:'u',email:'u@example.com',phoneNumber:'+1',phoneNumberId:'p',graphVersion:'v23.0'}
  const replies={slack:{ok:true,ts:'1'},matrix:{event_id:'2'},whatsapp:{messages:[{id:'3'}]},line:{sentMessages:[{id:'4'}]},zulip:{id:5},mattermost:{id:'6'},signal:{timestamp:7}}
- const catalog=channelCatalog();assert.equal(catalog.filter(x=>x.available).length,7)
+ const catalog=channelCatalog();assert.equal(catalog.filter(x=>x.available).length,9)
  for(const [kind,reply] of Object.entries(replies)){
   let seen;const fetcher=async(url,options)=>{seen={url,options};return new Response(JSON.stringify(reply))}
   assert.ok(await sendChannel({...common,kind},'fixture-secret','한글 테스트',{fetcher}))
@@ -98,4 +98,45 @@ test('room attachment ownership, text forwarding and native scope persistence',a
   const {openProductMemory}=await import('../src/product/memory.mjs');const memory=openProductMemory(join(dir,'product.sqlite'))
   try{const scope=memory.sessionScope(pi.calls[0].sessionId);assert.equal(scope.agentId,'a1');assert.equal(scope.partitionKey,JSON.stringify(['room',r.id]));memory.add({text:'local only'});assert.equal(memory.search('local',scope).length,0)}finally{memory.close()}
  }finally{await work.close();await rm(dir,{recursive:true,force:true})}
+})
+
+test('parallel read-only turns overlap while keeping committed roster order',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dominion-parallel-'));const pi=makePi(),original=pi.run;let inflight=0,peak=0
+ pi.run=async o=>{inflight++;peak=Math.max(peak,inflight);try{await delay(60);return await original(o)}finally{inflight--}}
+ const work=openProductWork(join(dir,'product.sqlite'),pi)
+ try{
+  const room=await work.saveRoom({name:'parallel',agentIds:['a1','a2','a3'],rounds:1,executionMode:'parallel_readonly'})
+  const job=(await work.submit(room.id,{input:'모두 말해'})).job
+  await until(()=>work.getJob(job.id).status==='completed')
+  assert.equal(peak,3);assert.deepEqual(work.messages(room.id).slice(1).map(x=>x.agent_id),['a1','a2','a3'])
+  assert.equal(work.state(room.id).readerCursors.length,3)
+  assert.ok(work.state(room.id).readerCursors.every(c=>c.readCursor===1))
+  await assert.rejects(work.saveRoom({id:room.id,toolsEnabled:true}),e=>e.status===400)
+ }finally{await work.close();await rm(dir,{recursive:true,force:true})}
+})
+test('grounded room learning rejects fabricated quotes and does not upgrade agent claims',async()=>{
+ const {parseKnowledge}=await import('../src/product/room-learning.mjs')
+ const batch=[{id:'u',role:'user',content:'프로젝트 이름은 도미니온입니다.'},{id:'a',role:'assistant',agent_id:'a1',content:'실험 결과는 아직 미검증입니다.'}]
+ const raw=JSON.stringify({knowledge:[{type:'claim',text:batch[0].content,sourceMessageIds:['u'],evidenceQuotes:[batch[0].content]},{type:'conclusion',text:'실험 성공',sourceMessageIds:['a'],evidenceQuotes:['실험 결과는 아직 미검증입니다.']},{type:'claim',text:'없는 근거',sourceMessageIds:['x'],evidenceQuotes:['없는 근거']}]})
+ const result=parseKnowledge(raw,batch,{roomId:'r',sessionId:'s'})
+ assert.equal(result.records.length,2);assert.equal(result.records[0].verification,'owner_confirmed');assert.equal(result.records[1].verification,'debate');assert.equal(result.records[1].type,'claim');assert.equal(result.rejected,1)
+})
+test('Telegram activation skips existing history and queues only allowed new human messages before cursor',async()=>{
+ const {pollBot}=await import('../src/product/channel-inbound.mjs')
+ const c={kind:'telegram',chatId:'-100',allowedUserIds:['7'],mentionOnly:true};let state,received=[],phase=0
+ const msg=(id,author=7,bot=false)=>({update_id:id,message:{message_id:id,from:{id:author,is_bot:bot,first_name:'User'},chat:{id:-100,type:'group'},text:'@testbot hello'}})
+ const fetcher=async url=>{const method=url.split('/').at(-1);const result=method==='getMe'?{id:99,is_bot:true,username:'testbot'}:method==='getChat'?{id:-100}:phase===0?[msg(1)]:[msg(2),msg(3,8),msg(4,7,true)];return new Response(JSON.stringify({ok:true,result}))}
+ const poll=()=>pollBot(c,'123:fixture',state,{fetcher,onMessage:async m=>{assert.equal(state.cursor,2);received.push(m)},onCursor:v=>{state=v}})
+ await poll();assert.equal(state.cursor,2);assert.equal(received.length,0)
+ phase++;await poll();assert.equal(received.length,1);assert.equal(received[0].messageId,'2');assert.equal(state.cursor,5)
+ await poll();assert.equal(received.length,1)
+})
+test('Discord refuses unauthorized users and pages backlog before moving cursor',async()=>{
+ const {pollBot}=await import('../src/product/channel-inbound.mjs')
+ const c={kind:'discord',guildId:'100',channelId:'200',allowedUserIds:['7'],mentionOnly:true},identity={id:'99',username:'bot'}
+ let state={identity,cursor:'1'},received=[]
+ const m=(id,author='7')=>({id:String(id),channel_id:'200',author:{id:author,username:'user'},type:0,content:'hello',mentions:[{id:'99'}]})
+ const fetcher=async url=>new Response(JSON.stringify(url.includes('after=')?Array.from({length:100},(_,i)=>m(102-i)): [m(2,'8'),m(1)]))
+ await pollBot(c,'fixture',state,{fetcher,onMessage:m=>received.push(m.messageId),onCursor:v=>{state=v}})
+ assert.equal(received.length,100);assert.equal(received[0],'3');assert.equal(received.at(-1),'102');assert.equal(state.cursor,'102')
 })
