@@ -6,7 +6,10 @@ const pending=new Map<string,Approval>()
 const newSessions=new Map<string,boolean>()
 const uploads=new Map<string,{sessionId:string;name:string;mimeType:string;data:string}>()
 export const piNativeUrl='http://127.0.0.1:'+((import.meta as ImportMeta & {env?:Record<string,string>}).env?.VITE_DOMINION_PI_PORT||'30141')
-export const piApi=async(path:string,method='GET',body?:unknown)=>upstream(path,{method,...(body===undefined?{}:{body:JSON.stringify(body)})})
+export const piApi=async(path:string,method='GET',body?:unknown)=>{
+ if(method==='GET'&&path==='/api/models')return getModels()
+ return upstream(path,{method,...(body===undefined?{}:{body:JSON.stringify(body)})})
+}
 const pathOf=(id:string)=>'/api/agent/'+encodeURIComponent(id)
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}})
 async function upstream(path:string,init:RequestInit={}){
@@ -19,6 +22,19 @@ async function upstream(path:string,init:RequestInit={}){
 }
 const cmd=(id:string,body:unknown,signal?:AbortSignal)=>upstream(pathOf(id),{method:'POST',body:JSON.stringify(body),signal})
 const post=(path:string,body:unknown={})=>upstream(path,{method:'POST',body:JSON.stringify(body)})
+// Mirror upstream's workspace selection: default-cwd creates the folder, cwd/validate
+// registers it with Pi Web's file-access allowlist. Never broaden or bypass that policy.
+let selectedCwd:Promise<string>|undefined
+export function piWorkspace(){
+ if(!selectedCwd)selectedCwd=(async()=>{const {cwd}=await post('/api/default-cwd');const validated=await post('/api/cwd/validate',{cwd});if(!validated.success||typeof validated.cwd!=='string')throw Error('Pi 작업 폴더 확인 실패');return validated.cwd})().catch(e=>{selectedCwd=undefined;throw e})
+ return selectedCwd
+}
+async function getModels(signal?:AbortSignal){
+ const cwd=await piWorkspace();const d=await upstream('/api/models?cwd='+encodeURIComponent(cwd),{signal})
+ if(d.modelError)throw Error(d.modelError)
+ if(!Array.isArray(d.modelList))throw Error('Pi 모델 목록 응답 형식 오류')
+ return d
+}
 function row(s:any,model?:any){return {id:s.id,title:s.name||s.firstMessage||'새 대화',agentId:'default',providerId:model?.provider,model:model?.modelId,conversationMode:'agent',createdAt:s.created,updatedAt:s.modified}}
 function transcript(id:string,d:any){
  const c=d.context
@@ -36,7 +52,7 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
    return json({branch:'branch3',runtime:'Pi Web 0.21.0 / Pi 1.8.0',jobs:d.runningSessionIds.length,executions:d.runningSessionIds.length})
   }
   if(method==='GET'&&(p==='/api/providers'||p==='/api/agents'||/^\/api\/providers\/[^/]+\/models$/.test(p))){
-   const d=await upstream('/api/models',{signal:init.signal})
+   const d=await getModels(init.signal??undefined)
    const models:any[]=d.modelList||[],groups=new Map<string,any>()
    for(const m of models)if(!groups.has(m.provider))groups.set(m.provider,{id:m.provider,name:m.providerName||m.provider,kind:'pi',baseUrl:'',enabled:true,model:m.id})
    if(d.defaultModel&&groups.has(d.defaultModel.provider))groups.get(d.defaultModel.provider).model=d.defaultModel.modelId
@@ -54,7 +70,7 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
   if(p==='/api/sessions'){
    if(method==='GET'){const d=await upstream('/api/sessions?summary=1',{signal:init.signal});return json(d.sessions.map((s:any)=>row(s,s.model)))}
    if(method==='POST'){
-    const input=JSON.parse(String(init.body||'{}')),cwd=(await post('/api/default-cwd')).cwd
+    const input=JSON.parse(String(init.body||'{}')),cwd=await piWorkspace()
     const d=await post('/api/agent/new',{cwd,type:'ensure_session',...(input.providerId&&input.model?{provider:input.providerId,modelId:input.model}:{}),...(input.conversationMode==='chat'?{toolNames:[]}: {})})
     newSessions.set(d.sessionId,input.conversationMode==='chat');return json({...row({id:d.sessionId,name:input.title},d.model),conversationMode:input.conversationMode||'agent'},201)
    }

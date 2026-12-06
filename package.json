@@ -24,13 +24,14 @@
     "start:desktop:build": "node scripts/start-desktop.mjs --build",
     "start:web": "node scripts/start-pi-web.mjs",
     "start:desktop": "node scripts/start-desktop.mjs",
-    "check:web-launcher": "node --check scripts/start-pi-web.mjs && node --test scripts/start-pi-web.test.mjs && node --test scripts/install-pi-packages.test.mjs && node --check scripts/start-dominion-pi-web.mjs",
+    "check:web-launcher": "node --check scripts/start-pi-web.mjs && node --test scripts/start-pi-web.test.mjs && node --test scripts/install-pi-packages.test.mjs && node --check scripts/start-dominion-pi-web.mjs && node --check scripts/prepare-stock-pi.mjs",
     "source:web": "git submodule update --init vendor/pi-web vendor/pui",
     "start:pi-web": "node scripts/start-pi-web.mjs",
     "check:legacy-memory": "node --check src/memory/pi-web-extension.mjs && node --test scripts/prepare-pi-web-features.test.mjs test/memory.extension.test.mjs test/memory.store.test.mjs",
-    "setup:pi": "node scripts/install-pi-packages.mjs",
+    "setup:pi": "node scripts/prepare-stock-pi.mjs",
     "check:stock": "npm run check:web-launcher && npm --prefix web run typecheck && npm --prefix web run build",
-    "test:stock:browser": "node scripts/pi-web-browser-e2e.mjs"
+    "test:stock:browser": "node scripts/pi-web-browser-e2e.mjs",
+    "setup:pi:experimental": "node scripts/install-pi-packages.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.7.0",

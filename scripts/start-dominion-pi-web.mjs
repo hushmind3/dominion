@@ -1,7 +1,6 @@
 // Launch the upstream runtime plus the existing DOMINION frontend only.
 import {spawn} from 'node:child_process';
-import {access,mkdir,writeFile} from 'node:fs/promises';
-import {installPiPackages} from './install-pi-packages.mjs';
+import {access} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {launchConfig} from './start-pi-web.mjs';
@@ -15,12 +14,7 @@ function wait(p){return new Promise((ok,fail)=>{p.once('error',fail);p.once('exi
 function stop(){for(const p of children)p.kill()}
 for(const s of ['SIGINT','SIGTERM'])process.once(s,stop);
 try{
- // Install the pinned upstream packages once for our default profile; respect external profiles.
- if(!process.env.PI_CODING_AGENT_DIR){
-  const marker=join(config.agentDir,'.dominion-stock-setup-v2');
-  let ready=false;try{await access(marker);ready=true}catch(e){if(e.code!=='ENOENT')throw e}
-  if(!ready){await installPiPackages(config);await mkdir(config.agentDir,{recursive:true});await writeFile(marker,'2\n',{flag:'wx',mode:0o600})}
- }
+ // Never install an unqualified third-party extension at application startup.
  try{await access(join(root,'web','node_modules','vite','bin','vite.js'))}catch{await wait(run(['--prefix','web','ci']))}
  const backend=spawn(process.execPath,[join(root,'scripts','start-pi-web.mjs')],{cwd:root,env:{...config.env,PI_WEB_NO_OPEN:'1'},stdio:'inherit',windowsHide:true});children.add(backend);backend.once('exit',()=>children.delete(backend));
  const backendExit=wait(backend);

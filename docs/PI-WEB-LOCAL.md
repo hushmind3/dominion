@@ -63,3 +63,10 @@ Pi Web 0.21.0은 순정 built-in Agent / get_subagent_result / steer_subagent, �
 - branch2 GUI의 기존 스타일/레이아웃 유지, Pi 원본 API로 계정 키, 모델 목록, 병렬 설정, 패키지 설치/제거, MCP 조회, 하위 세션 목록, 분기·압축, 첨부 텍스트/이미지, 확장 입력/알림 연결. 원본 백엔드 및 패키지 미수정. OAuth/커스텀 모델 설정, 고급 MCP 관리, Skills 및 프로필 편집은 같은 프로필의 Pi 원본 화면으로 접근. 그룹 페르소나 토론, 독립 세션 간 메시지, 음성/OS 컴퓨터 제어, 전역 무인 예약은 동등 기능 완료 아님.
 - 직전 커밋 492d8ed의 Pi Web smoke(47654688507)와 shared GUI preview(47654688548) 성공. 구형 SDK CI(47654688498) 실패는 루트 의존성 lucide-react 1.84.0의 Github 아이콘 export 차이. 새 순정 경로는 web/ lockfile 설치로 검사한다. 이전 CI 및 구형 코드는 보존.
 - 실제 Chromium + 원본 Pi Web + 로컬 OpenAI 호환 fixture 모델 왕복 및 저장된 기록을 DOMINION 화면에서 확인하는 별도 E2E와 screenshot artifact 추가. 이번 커밋의 CI 실행 전이며 성공으로 표기하지 않는다.
+
+## 2026-12-07 — 검증된 원본 우선 / 미검증 확장 격리
+- 최신 확인 3b2a084: 순정 서버·subagent 설정·기억/예약 명령 등록·GUI typecheck/build는 통과, 실제 브라우저 E2E 47655514961 실패(result.models.some is not a function). Pi Web /api/models는 cwd 생략 시 서버 process.cwd를 사용하고 공식 allowed-root 검사를 수행한다. 기본 GUI가 공식 cwd/validate 절차를 생략했다. upstream 권한을 완화하지 않고 default-cwd → cwd/validate → models?cwd=... 로 연결. 모델 오류/응답 타입을 즉시 검사하고 E2E의 HTTP 오류 본문을 출력한다. 실제 실패 응답 본문은 이전 로그에 없으므로 수정 원인의 최종 입증은 새 E2E 결과에 달려 있다.
+- 기존 openpi-memory 0.3.14 원본 docs/architecture.md: before_agent_start에서 전체 systemPrompt를 반환해 주입 시 prefix cache miss 가능. pi-routines 0.1.1은 실제 로그에 typebox를 host peerDependencies "*"가 아닌 dependencies에 선언한 호환성 경고가 있음. 등록 성공은 기능·캐시·안정성 통과가 아니다.
+- 신규 기본 실행에서 실험 패키지와 MCP 자동 설치 제거. npm run setup:pi는 순정 프로필 준비만 수행. npm run setup:pi:experimental은 명시적 PI_CODING_AGENT_DIR 격리 프로필을 요구한다. 이미 설치된 사용자 패키지, 인증, 세션, 기억 및 설정은 수정/삭제하지 않으므로 기존 프로필에서는 이전 확장이 계속 로드될 수 있다. 원본 GUI/공식 패키지 관리자 사용.
+- samfoy/pi-memory 1.7.0 HEAD 0d6339d CI 43096980485 canceled, 이전 실패 다수. 기본 채택 금지. sting8k/pi-workspace-memory 0.8.0 HEAD de35db7 CI 46817170855 성공, append-only 기본이나 Pi 0.78.x 개발 의존성 및 프로젝트 스코프이므로 1.8.0 개인 기억 검증 완료로 간주하지 않는다. jayzeng/pi-memory 최신 CI 확인 불충분. 대체 기억 확장은 승인하지 않음.
+- 승격 기준: 정확한 배포판/commit에서 실제 Pi 1.8.0 로딩 및 호스트 경고 없음, 두 세션 간 쓰기/검색/수정/삭제, 원본 모델 입력 prefix 비교(기억 변경 및 미변경), 사용자 범위 격리, 실제 모델 캐시 사용량 비교, 재시작 및 실패 복구. 예약은 실제 타이머 발화/취소/재시작/중복 방지. MCP는 실제 연결·도구 호출. 각 결과가 통과하기 전 기본 설치 금지. 이번 변경의 새 CI는 별도 확인.

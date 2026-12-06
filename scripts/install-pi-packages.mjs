@@ -1,3 +1,4 @@
+// Experimental opt-in only. These pinned packages are NOT approved for default deployment.
 // Use the original Pi CLI/package manager, never copy or modify extension source.
 import {spawn} from 'node:child_process';
 import {resolve,join} from 'node:path';
@@ -11,7 +12,7 @@ export const PI_PACKAGES=Object.freeze([
 export function installInvocation(config,source){
  if(!PI_PACKAGES.includes(source))throw Error('Unknown pinned Pi package');
  const cli=config.env.npm_execpath;
- if(!cli)throw Error('Use npm run setup:pi');
+ if(!cli)throw Error('Use npm run setup:pi:experimental');
  return {command:process.execPath,args:[cli,'exec','--yes','--package=@earendil-works/pi-coding-agent@'+PI_VERSION,'--','pi','install',source]};
 }
 export async function installPiPackages(config=launchConfig()){
@@ -36,5 +37,6 @@ export async function installPiPackages(config=launchConfig()){
  }catch(e){if(e.code!=='EEXIST')throw e}finally{await handle?.close()}
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
- installPiPackages().catch(e=>{console.error(e);process.exitCode=1});
+ if(!process.env.PI_CODING_AGENT_DIR){console.error('Set PI_CODING_AGENT_DIR to a dedicated experimental profile before installing.');process.exitCode=1;}
+ else installPiPackages().catch(e=>{console.error(e);process.exitCode=1});
 }

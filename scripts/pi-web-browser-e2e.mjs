@@ -29,11 +29,12 @@ try{
  // Exercise actual Vite frontend transport against stock Pi, not legacy /api/chat.
  const result=await page.evaluate(async()=>{
   const {piWebFetch,piWebStream}=await import('/src/pi-web.ts');
-  const models=await (await piWebFetch('/api/providers/fixture/models')).json();
+  const modelResponse=await piWebFetch('/api/providers/fixture/models');
+  const models=await modelResponse.json();if(!modelResponse.ok||!Array.isArray(models)||!models.some(x=>x.id==='fixture'))throw Error('Model catalog '+modelResponse.status+': '+JSON.stringify(models));
   const response=await piWebFetch('/api/sessions',{method:'POST',body:JSON.stringify({title:'Stock fixture',providerId:'fixture',model:'fixture',conversationMode:'chat'})});
   const session=await response.json();if(!response.ok)throw Error(JSON.stringify(session));
   const events=[];await piWebStream({sessionId:session.id,providerId:'fixture',model:'fixture',conversationMode:'chat',input:'Say hello',toolsEnabled:false,toolsExecutionEnabled:false,autoLearning:false},e=>events.push(e),AbortSignal.timeout(60000));
-  const transcript=await (await piWebFetch('/api/sessions/'+session.id+'/messages')).json();
+  const history=await piWebFetch('/api/sessions/'+session.id+'/messages');const transcript=await history.json();if(!history.ok||!Array.isArray(transcript))throw Error('Transcript '+history.status+': '+JSON.stringify(transcript));
   return {models,session,events,transcript};
  });
  assert.ok(result.models.some(x=>x.id==='fixture'));assert.ok(result.events.some(x=>x.type==='text'&&x.text.includes('STOCK_PI_BROWSER_OK')));assert.ok(result.transcript.some(x=>x.content.includes('STOCK_PI_BROWSER_OK')));assert.ok(requests>0);

@@ -182,3 +182,10 @@ SOFTWARE.
 - https://github.com/offbynan/pi-routines/tree/7844025a63016f239eb6d4e0f9b671d8f2d55b74 (MIT, 0.1.1). package.json, README, src/index.ts, cronCreate.ts, loop.ts 직접 확인. 신뢰 프로젝트 세션에서 cron 도구와 /loop, 지속 작업 파일 및 PID 잠금 제공. 원본 pinned 설치 채택. 1.8 실제 로딩 검증은 CI.
 - https://github.com/catlain/pi-scheduler (MIT 1.0.2) 메모리 타이머만 제공하므로 미채택. https://github.com/fookhsu/agents-cron (AGPL-3.0 0.18.2) OS cron 요구, https://github.com/ericboehs/pi-scheduler (MIT 0.2.0) 원본 저장소 archived 및 별도 OS timer 필요: 미채택.
 - https://github.com/agegr/pi-web/tree/0b010e2df52dfedc249a9b573190c46cd7048efb 의 auth, plugins, subagents, sessions, agent-events, rpc-manager 원문 확인. UI만 연동. /api/agent/:id set_tools는 transient 세션 재생성 가능하므로 무조건 호출하지 않는다.
+
+## 2026-12-07 — 기억 후보 검증 근거
+- https://github.com/linellazatin/openpi-memory/blob/3e461c03d5f8b8ce6eba7329a8bcc3215d6bb581/docs/architecture.md : 전체 시스템 프롬프트 교체 방식 명시.
+- https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/extensions.md : forced systemPrompt의 캐시 영향.
+- https://github.com/samfoy/pi-memory/actions/runs/43096980485 : 1.7.0 HEAD CI canceled; https://github.com/samfoy/pi-memory/actions/runs/40487211970 : 이전 실패. 원본 README message append가 유망하지만 배포 검증 불충분.
+- https://github.com/sting8k/pi-workspace-memory/actions/runs/46817170855 : 최신 소스 CI 성공, 실제 package.json과 index.ts 확인. project memory이므로 범용 개인 기억 대체로 자동 선택하지 않는다.
+- https://github.com/agegr/pi-web/blob/0b010e2df52dfedc249a9b573190c46cd7048efb/app/api/models/route.ts 및 app/api/cwd/validate/route.ts, lib/file-access.ts : 모델 목록의 cwd 권한 계약 확인.
