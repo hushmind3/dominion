@@ -1,3 +1,4 @@
+import {piWebEnabled} from '../pi-web'
 import { useCallback,useEffect,useMemo,useRef,useState } from 'react'
 import { Provider,del,get,post } from '../api'
 import { type CliAuthStatus } from '../components/CliAuthProgress'
@@ -11,7 +12,7 @@ import { opencodeGoPreset,providerPresets,type CatalogProvider,type CatalogRespo
 export function useModelHub(){
  useLocale()
  const providers=useRemote<Provider[]>('/api/providers',[])
- const cli=useRemote<CliCredential[]>('/api/providers/cli',[])
+ const cli=useRemote<CliCredential[]>(piWebEnabled?null:'/api/providers/cli',[])
  const [counts,setCounts]=useState<Record<string,{list:string[];error?:string;info?:string;busy?:boolean}>>({})
  const [error,setError]=useState(''),[saving,setSaving]=useState(false)
  const [savedId,setSavedId]=useState(''),[removedName,setRemovedName]=useState('')
@@ -45,7 +46,7 @@ export function useModelHub(){
  const [browseProviderId,setBrowseProviderId]=useState('')
  const catalog=useRemote<CatalogResponse>(tab==='catalog'?'/api/providers/catalog':null,{providers:[]})
  const [loginPending,setLoginPending]=useState(false),[loginUrl,setLoginUrl]=useState(''),[loginMessage,setLoginMessage]=useState(''),[deviceCode,setDeviceCode]=useState<{userCode:string;verificationUrl:string}|null>(null)
- const freeCatalog=useRemote<FreeCatalog>('/api/providers/free-catalog',{providers:[]})
+ const freeCatalog=useRemote<FreeCatalog>(piWebEnabled?null:'/api/providers/free-catalog',{providers:[]})
  const [freeBusy,setFreeBusy]=useState(false)
  const [oauthBusy,setOauthBusy]=useState('')
  const [cliAuth,setCliAuth]=useState<CliAuthStatus|null>(null)
@@ -70,7 +71,7 @@ export function useModelHub(){
   finally{setCliModelBusy('')}
  }
  useEffect(()=>{
-  if(tab!=='oauth')return
+  if(piWebEnabled||tab!=='oauth')return
   for(const item of cli.value){
    if(!item.connected||!['claude','gemini','opencode'].includes(item.id)||cliModelRequested.current.has(item.id))continue
    cliModelRequested.current.add(item.id)
@@ -106,7 +107,7 @@ export function useModelHub(){
   setTestBusy(true);setTestResult(null)
   try{
    const result=await post<{ok:boolean;message?:string;status?:number}>(`/api/providers/${edit?.id||'new'}/test`,{
-    baseUrl:baseUrl.trim(),kind,integration,accountId:accountId.trim()||undefined,apiKey:apiKey.trim()||undefined,model:defaultModel.trim()||edit?.model,
+    name:name.trim(),baseUrl:baseUrl.trim(),kind,integration,accountId:accountId.trim()||undefined,apiKey:apiKey.trim()||undefined,model:defaultModel.trim()||edit?.model,
    })
    setTestResult(result.ok?{ok:true,message:t('models.testOk')}:{ok:false,message:(result.message||t('models.testFail'))+(result.status?` (HTTP ${result.status})`:'')})
   }catch(e){setTestResult({ok:false,message:(e as Error).message})}
