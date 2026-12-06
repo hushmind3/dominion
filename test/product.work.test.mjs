@@ -1,0 +1,86 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {setTimeout as delay} from 'node:timers/promises'
+import {planSpeakers,modelPool} from '../src/product/room-routing.mjs'
+import {openProductWork} from '../src/product/work.mjs'
+import {openChannels} from '../src/product/channels.mjs'
+import {sendChannel,diagnoseChannel,channelCatalog} from '../src/product/channel-adapter.mjs'
+
+const agents=Array.from({length:8},(_,i)=>({id:'a'+i,name:i===1?'샤르티아':i===2?'알베도':'agent'+i,systemPrompt:i===4?'설계 분석':'',providerId:'fixture',model:'fixture',enabled:true}))
+const config={agentIds:agents.map(a=>a.id),routingMode:'discussion',rounds:1,maxTurns:0}
+test('Rust room routing: explicit, Korean vocative, discussion cohort, quotes, round-robin and stable pool',()=>{
+ assert.deepEqual(planSpeakers(config,'@a2 @a1',agents),['a2','a1'])
+ assert.deepEqual(planSpeakers(config,'샤르티아야 분석해',agents),['a1'])
+ assert.deepEqual(planSpeakers({...config,routingMode:'mentioned'},'> @a1\nhttps://example.org/@a2\n\x60@a3\x60',agents),[])
+ assert.equal(planSpeakers(config,'설계 분석',agents).length,6)
+ assert.equal(planSpeakers(config,'안녕',agents).length,2)
+ assert.equal(planSpeakers(config,'모두 말해',agents).length,8)
+ assert.deepEqual(planSpeakers({...config,routingMode:'round_robin',nextSpeakerIndex:3},'안녕',agents),['a3'])
+ assert.throws(()=>planSpeakers(config,'안녕',agents,['not-member']))
+ assert.deepEqual(modelPool(config,agents),[{providerId:'fixture',model:'fixture',reasoningEffort:undefined}])
+})
+// Fixture Pi API boundary: validates storage/dispatch only, not real SDK/model.
+const makePi=()=>{let n=0;const calls=[];return {calls,cwd:async value=>value||'/fixture',catalog:async()=>({agents,models:[{provider:'fixture',id:'fixture'}]}),command:async()=>null,run:async o=>{const sessionId=o.sessionId||'native-'+(++n);calls.push({sessionId,prompt:o.prompt});await o.onSession(sessionId);return {sessionId,text:'real fixture reply '+calls.length,tokens:17,model:'fixture',providerId:'fixture'}}}}
+async function until(fn){for(let i=0;i<100;i++){const v=fn();if(v)return v;await delay(50)}throw Error('wait timeout')}
+test('product room durable admission, idempotency, bounded turns and real session attribution (fixture Pi boundary)',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dominion-room-test-'));let work;const pi=makePi()
+ try{
+  work=openProductWork(join(dir,'product.sqlite'),pi)
+  const room=await work.saveRoom({name:'시험',agentIds:['a1','a2'],rounds:3,maxTurns:2})
+  const req={input:'모두 말해',clientMessageId:'nonce-1'}
+  const admitted=await work.submit(room.id,req);const duplicate=await work.submit(room.id,req)
+  assert.equal(duplicate.job.id,admitted.job.id)
+  await assert.rejects(work.submit(room.id,{...req,input:'changed'}),e=>e.status===409)
+  await until(()=>work.getJob(admitted.job.id).status==='completed')
+  assert.equal(pi.calls.length,2);assert.equal(work.messages(room.id).length,3)
+  assert.equal(work.messages(room.id)[1].agent_id,'a1')
+  assert.equal(work.messages(room.id)[2].metadata.nativeSessionId,'native-2')
+  assert.equal(work.state(room.id).usage.totalTokens,34)
+  await work.close();work=openProductWork(join(dir,'product.sqlite'),pi,{dispatch:false})
+  assert.equal(work.messages(room.id).length,3);assert.equal(work.getJob(admitted.job.id).status,'completed')
+ }finally{await work?.close();await rm(dir,{recursive:true,force:true})}
+})
+test('scheduled job not dispatched early; cancelled queued job never reaches Pi',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dominion-schedule-test-'));const pi=makePi();const work=openProductWork(join(dir,'product.sqlite'),pi)
+ try{
+  const job=await work.createJob({kind:'prompt',runAt:new Date(Date.now()+60000).toISOString(),input:{prompt:'future',toolsEnabled:false}})
+  assert.equal(job.status,'queued');await delay(50);assert.equal(pi.calls.length,0)
+  assert.equal(work.cancel(job.id).status,'cancelled')
+  const immediate=await work.createJob({input:{prompt:'now',toolsEnabled:false}})
+  await until(()=>work.getJob(immediate.id).status==='completed')
+  assert.equal(pi.calls.length,1);assert.equal(work.getJob(immediate.id).result.text,'real fixture reply 1')
+ }finally{await work.close();await rm(dir,{recursive:true,force:true})}
+})
+test('outbound adapter catalog and seven native wire contracts, no successful delivery without receipt',async()=>{
+ const common={roomId:'r',channelId:'C1',chatId:'C2',homeserver:'https://matrix.example',site:'https://zulip.example',baseUrl:'https://mattermost.example',bridgeUrl:'http://127.0.0.1:8080',userId:'u',email:'u@example.com',phoneNumber:'+1',phoneNumberId:'p',graphVersion:'v23.0'}
+ const replies={slack:{ok:true,ts:'1'},matrix:{event_id:'2'},whatsapp:{messages:[{id:'3'}]},line:{sentMessages:[{id:'4'}]},zulip:{id:5},mattermost:{id:'6'},signal:{timestamp:7}}
+ const catalog=channelCatalog();assert.equal(catalog.filter(x=>x.available).length,7)
+ for(const [kind,reply] of Object.entries(replies)){
+  let seen;const fetcher=async(url,options)=>{seen={url,options};return new Response(JSON.stringify(reply))}
+  assert.ok(await sendChannel({...common,kind},'fixture-secret','한글 테스트',{fetcher}))
+  assert.ok(seen.options.body.includes('한글 테스트'));assert.equal(seen.options.redirect,'error')
+  assert.equal((await diagnoseChannel({...common,kind},'fixture-secret',{fetcher})).verified,true)
+  await assert.rejects(sendChannel({...common,kind},'fixture-secret','unknown receipt',{fetcher:async()=>new Response('{}')}),/메시지 ID 없음/)
+ }
+})
+test('outbox durable delivery, activation cursor, unknown outcome never retried, token never public',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dominion-channel-test-'));let channels
+ try{
+  const rows=[{id:'past',role:'assistant',content:'past',metadata:{nativeSessionId:'s'}}],room={id:'r',sessionId:'room-session'}
+  const work={room:()=>room,messages:()=>rows}
+  let calls=0
+  channels=openChannels(join(dir,'product.sqlite'),work,{dispatch:false,fetcher:async()=>{calls++;return new Response(calls===1?'{"ok":true,"ts":"receipt"}':'{}')}})
+  const c=channels.save({kind:'slack',name:'local fixture',roomId:'r',channelId:'C1',token:'fixture-secret',enabled:true,syncRoomMessages:true})
+  assert.equal(c.credentialsPresent.token,true);assert.ok(!JSON.stringify(c).includes('fixture-secret'))
+  await channels.flush();assert.equal(calls,0)
+  rows.push({id:'m1',role:'assistant',content:'first',metadata:{nativeSessionId:'s'}},{id:'m2',role:'assistant',content:'uncertain',metadata:{nativeSessionId:'s'}})
+  await channels.flush();assert.equal(calls,2)
+  assert.equal(channels.list()[0].delivery.sent,1);assert.equal(channels.list()[0].delivery.needsReview,1)
+  await channels.flush();assert.equal(calls,2)
+  await channels.close();channels=openChannels(join(dir,'product.sqlite'),work,{dispatch:false,fetcher:async()=>{calls++;throw Error('duplicate')}})
+  await channels.flush();assert.equal(calls,2)
+ }finally{await channels?.close();await rm(dir,{recursive:true,force:true})}
+})
