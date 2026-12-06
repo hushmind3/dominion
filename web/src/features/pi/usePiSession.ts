@@ -9,7 +9,7 @@ export function usePiSession(onChange:()=>void){
  const [live,setLive]=useState<PiMessage>(),[tools,setTools]=useState<ToolRun[]>([]),[queue,setQueue]=useState<PiQueue>(emptyQueue)
  const [requests,setRequests]=useState<PiExtensionRequest[]>([]),[notice,setNotice]=useState(''),[error,setError]=useState('')
  const [statuses,setStatuses]=useState<Record<string,string>>({}),[widgets,setWidgets]=useState<Record<string,{lines:string[];placement:string}>>({})
- const connection=useRef<Connection>(),revision=useRef(0),active=useRef<string>(),runningRef=useRef<boolean>(),change=useRef(onChange)
+ const connection=useRef<Connection|undefined>(undefined),revision=useRef(0),active=useRef<string|undefined>(undefined),runningRef=useRef<boolean|undefined>(undefined),change=useRef(onChange)
  change.current=onChange
  const report=useCallback((e:unknown)=>setError(errorText(e)),[])
  const refresh=useCallback(async(id:string)=>{
@@ -55,7 +55,7 @@ export function usePiSession(onChange:()=>void){
      report(e.errorMessage||'Pi 세션 종료');markRunning(false);setConnected(false);close();break
     case 'agent_start':markRunning(true);change.current();break
     case 'message_start':
-     if(e.message?.role==='assistant')setLive(e.message);break
+     if(typeof e.message==='object'&&e.message?.role==='assistant')setLive(e.message);break
     case 'message_update':{
      const d=e.assistantMessageEvent
      if(!d||!['text_delta','thinking_delta','text_end','thinking_end'].includes(d.type)||typeof d.contentIndex!=='number')break
@@ -84,10 +84,10 @@ export function usePiSession(onChange:()=>void){
     case 'extension_error':report(e.error||'Pi 확장 오류');break
     case 'extension_ui_closed':setRequests(old=>old.filter(x=>x.id!==e.id));break
     case 'extension_ui_request':
-     if(e.method==='notify')setNotice(e.message||'')
+     if(e.method==='notify')setNotice(typeof e.message==='string'?e.message:'')
      else if(e.method==='setStatus'&&e.statusKey)setStatuses(old=>{const next={...old};if(e.statusText===undefined)delete next[e.statusKey!];else next[e.statusKey!]=e.statusText;return next})
      else if(e.method==='setWidget'&&e.widgetKey)setWidgets(old=>{const next={...old};if(!e.widgetLines)delete next[e.widgetKey!];else next[e.widgetKey!]={lines:e.widgetLines,placement:e.widgetPlacement||'aboveEditor'};return next})
-     else if(['confirm','select','input','editor','custom'].includes(e.method))setRequests(old=>[...old.filter(x=>x.id!==e.id),e])
+     else if(['confirm','select','input','editor','custom'].includes(e.method))setRequests(old=>[...old.filter(x=>x.id!==e.id),{...e,message:typeof e.message==='string'?e.message:undefined}])
      else if(e.method==='setTitle')change.current()
      else if(e.method==='set_editor_text'||e.method==='editor_paste')setNotice(e.text||'')
      break
