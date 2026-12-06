@@ -53,17 +53,17 @@ export function prepareCriteria(cwd,criteria){
 // Match actual native toolCall -> toolResult IDs in order. A result without
 // an observed call, an unknown error bit, or an unmatched name is not evidence.
 export function nativeReceipts(messages){
- const pending=new Map(),seen=new Set(),out=[];let invalid=false
+ const pending=new Map(),seen=new Set(),out=[];let invalid=false,sequence=0
  for(const m of messages){
-  if(m.role==='assistant'&&Array.isArray(m.content))for(const b of m.content){if(b.type!=='toolCall')continue;const id=b.toolCallId??b.id,name=b.toolName??b.name,args=b.input??b.arguments;if(typeof id!=='string'||typeof name!=='string'||seen.has(id))continue;seen.add(id);pending.set(id,{id,name,arguments:args})}
+  if(m.role==='assistant'&&Array.isArray(m.content)){const batch=m.content.filter(b=>b.type==='toolCall'),potentialWrites=batch.filter(b=>!['read','ls','grep','find'].includes(b.toolName??b.name)).length;for(const b of batch){if(b.type!=='toolCall')continue;const id=b.toolCallId??b.id,name=b.toolName??b.name,args=b.input??b.arguments;if(typeof id!=='string'||typeof name!=='string'||seen.has(id))continue;seen.add(id);pending.set(id,{id,name,arguments:args,sequence:++sequence,overlap:potentialWrites>1||[...pending.values()].some(x=>!['read','ls','grep','find'].includes(x.name))})}}
   if(m.role==='bashExecution'||m.role==='custom')invalid=true
   if(m.role==='toolResult'&&!pending.has(m.toolCallId))invalid=true
   if(m.role==='toolResult'&&pending.has(m.toolCallId)){
    const b=pending.get(m.toolCallId);pending.delete(m.toolCallId)
-   out.push({id:b.id,tool:b.name,command:b.name==='bash'&&typeof b.arguments?.command==='string'?b.arguments.command:undefined,success:m.toolName===b.name&&m.isError===false})
+   out.push({id:b.id,tool:b.name,sequence:b.sequence,overlap:b.overlap,command:b.name==='bash'&&typeof b.arguments?.command==='string'?b.arguments.command:undefined,success:m.toolName===b.name&&m.isError===false})
   }
  }
- return {receipts:out,complete:pending.size===0&&!invalid}
+ return {receipts:out.sort((a,b)=>a.sequence-b.sequence),complete:pending.size===0&&!invalid}
 }
 export function evaluateCriteria(cwd,criteria,evidence){
  const receipts=evidence?.complete===true?evidence.receipts||[]:[]
@@ -72,7 +72,7 @@ export function evaluateCriteria(cwd,criteria,evidence){
   try{
    if(c.type==='tool_succeeded')passed=receipts.some(x=>x.tool===c.tool&&x.success)
    else if(c.type==='command_succeeded'){
-    const index=receipts.findLastIndex(x=>x.tool==='bash'&&x.success&&x.command?.trim()===c.command.trim())
+    const index=receipts.findLastIndex(x=>x.tool==='bash'&&x.success&&!x.overlap&&x.command?.trim()===c.command.trim())
     // A later potential side effect invalidates the previous test.
     passed=index>=0&&receipts.slice(index+1).every(x=>['read','ls','grep','find'].includes(x.tool)&&x.success)
    }else{
