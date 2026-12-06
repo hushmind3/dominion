@@ -98,6 +98,7 @@ class PageLoadBoundary extends Component<{children:ReactNode},{failed:boolean}>{
 }
 
 function CatalogBoundary({children}:{children:ReactNode}){return piWebEnabled?<>{children}</>:<ConversationCatalogProvider>{children}</ConversationCatalogProvider>}
+function OwnerBoundary({children}:{children:ReactNode}){return piWebEnabled?<>{children}</>:<OwnerProfileProvider>{children}</OwnerProfileProvider>}
 function locationState(){
  const raw=window.location.hash.replace(/^#\/?/,'')
  const [name,query]=raw.split('?')
@@ -142,7 +143,9 @@ export default function App(){
  const [running,setRunning]=useState(0)
  const [pending,setPending]=useState(0)
  const [engineBuild,setEngineBuild]=useState<{branch:string;commit:string}|null>(null)
+ const [piCwd,setPiCwd]=useState('')
  useEffect(()=>{
+  if(piWebEnabled)return
   let live=true
   const load=()=>{void get<{branch:string;commit:string}>('/api/health')
    .then(info=>{if(live)setEngineBuild(info)}).catch(()=>{if(live)setEngineBuild(null)})}
@@ -247,11 +250,11 @@ export default function App(){
   window.addEventListener('keydown',shortcuts)
   return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stream?.close();window.removeEventListener('keydown',shortcuts)}
  },[navigate])
- return <OwnerProfileProvider><div className="h-dvh overflow-hidden bg-surface font-sans text-ink">
+ return <OwnerBoundary><div className="h-dvh overflow-hidden bg-surface font-sans text-ink">
   <ContextMenu/>
   <CatalogBoundary><main inert={settingsOpen} className="h-dvh min-w-0">
    {visited.chat&&<div hidden={mode!=='chat'} className="h-full page-chat"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}>
-    {piWebEnabled?<PiChatPage key={chatDraft} sidebarOpen={conversationSidebar} setSidebarOpen={setConversationSidebar} active={mode==='chat'&&!settingsOpen} sessionId={chatRoute.session} onSession={id=>{
+    {piWebEnabled?<PiChatPage onWorkspace={setPiCwd} key={chatDraft} sidebarOpen={conversationSidebar} setSidebarOpen={setConversationSidebar} active={mode==='chat'&&!settingsOpen} sessionId={chatRoute.session} onSession={id=>{
      setChatRoute(previous=>({...previous,session:id}))
      if(locationState().page==='chat')navigate('chat',id)
     }} openModels={()=>navigate('models')} openSettings={()=>navigate('settings')} switchMode={switchMode}/>:<ChatPage key={chatDraft} sidebarOpen={conversationSidebar} setSidebarOpen={setConversationSidebar} active={mode==='chat'&&!settingsOpen} sessionId={chatRoute.session} initialAgent={chatRoute.agent} initialProvider={chatRoute.provider} initialModel={chatRoute.model} onSession={id=>{
@@ -270,7 +273,7 @@ export default function App(){
     <SettingsHeader page={page} online={online} build={engineBuild} onClose={closeSettings} onToggleNav={toggleSettingsNav}/>
     <div className="workspace-settings-content min-h-0 flex-1 overflow-y-auto">
      <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">화면 불러오는 중…</div>}>
-      {piWebEnabled?<PiWebSettings key={page} page={page} onOpen={id=>navigate('chat',id)}/>:isPiDesktop()?<NativeSettingsPage key={page} page={page} onOpen={id=>navigate('chat',id)}/>:<>
+      {piWebEnabled?<PiWebSettings workspace={piCwd} key={page} page={page} onOpen={id=>navigate('chat',id)}/>:isPiDesktop()?<NativeSettingsPage key={page} page={page} onOpen={id=>navigate('chat',id)}/>:<>
       {page==='home'&&<HomePage navigate={navigate}/>}
       {page==='capabilities'&&<CapabilitiesPage navigate={navigate}/>}
       {page==='memory'&&<MemoryPage/>}
@@ -285,5 +288,5 @@ export default function App(){
    </div>
   </div></DialogBackdrop>}
  {isPiDesktop()&&<NativeLiveVoice sessionId={chatRoute.session} onOpen={id=>navigate('chat',id)}/>}
- </div></OwnerProfileProvider>
+ </div></OwnerBoundary>
 }
