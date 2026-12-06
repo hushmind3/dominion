@@ -167,8 +167,8 @@ try{
   await bridge.close();bridge=null;
   const resumed=createPiBridge(cfg,options);bridge=resumed;
   const history=await resumed.transcript("e2e");
-  assert.ok(memoryHistory.messages.some(item=>item.role==="tool"&&item.tool==="write"));
-  assert.ok(memoryHistory.messages.some(item=>item.role==="assistant"&&item.text.includes("DONE")));
+  assert.ok(history.messages.some(item=>item.role==="tool"&&item.tool==="write"));
+  assert.ok(history.messages.some(item=>item.role==="assistant"&&item.text.includes("DONE")));
   console.log("PASS official Pi JSONL session reopen with persisted tool receipts");
   const exported=await resumed.exportHtml("e2e");
   assert.equal(exported.name,"dominion-e2e.html");
