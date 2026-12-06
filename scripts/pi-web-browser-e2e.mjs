@@ -74,10 +74,11 @@ try{
  });
  await page.goto('http://127.0.0.1:4322/#/rooms');
  await page.getByRole('button',{name:'그룹 대화',exact:true}).click();
- await page.getByRole('button',{name:/원본 그룹 검증/}).first().click({timeout:30000});
+ // A one-room list auto-selects its sole room; the preserved sidebar can be collapsed.
+ await page.locator('.page-rooms textarea').first().waitFor({state:'visible',timeout:30000});
  const admitted=page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).pathname==='/product-api/rooms/'+roomCreated.id+'/messages');
- await page.locator('textarea').first().fill('모두 응답하세요.');
- await page.locator('button.conversation-composer-send').click();
+ await page.locator('.page-rooms textarea').first().fill('모두 응답하세요.');
+ await page.locator('.page-rooms button.conversation-composer-send').click();
  const group=await (await admitted).json();assert.ok(group.job?.id,JSON.stringify(group));
  await page.waitForFunction(async id=>{const j=await fetch('/product-api/jobs/'+id).then(r=>r.json());if(['needs_review','failed','cancelled'].includes(j.status))throw Error(j.error);return j.status==='completed'},group.job.id,{timeout:90000});
  const groupRows=await page.evaluate(id=>fetch('/product-api/rooms/'+id+'/messages').then(r=>r.json()),roomCreated.id);
