@@ -1,3 +1,5 @@
+import {PiContextPanel} from '../features/PiContextPanel'
+import {piWebEnabled} from '../pi-web'
 import {useEffect,useState} from 'react'
 import {BookOpenText, Check, Pencil, Plus, Trash2, X} from 'lucide-react'
 import {del, post, type Agent} from '../api'
@@ -22,7 +24,7 @@ const sourceLabels:Record<string,LocaleKey>={user:'memory.source.user',learn:'me
 const displayTime=(time?:string)=>time&&Number.isFinite(Date.parse(time))?new Date(time).toLocaleString():t('memory.time.none')
 const statusOf=(memory:Memory)=>memory.retrievalEligible?'active':memory.status&&memory.status!=='active'?memory.status:'excluded'
 
-export function MemoryPage(){
+function LegacyMemoryPage(){
  const en=useLocale()==='en'
  const readTab=(): 'memories'|'harness'|'systemPrompt'=>{
   const view=new URLSearchParams(window.location.hash.split('?')[1]||'').get('view')
@@ -159,3 +161,5 @@ function MemoryTransitionEvents({id,locale}:{id:string;locale:string}){
  if(!history.value.events.length)return null
  return <div className="mt-2 grid gap-2">{history.value.events.map(event=><article key={event.id} className="grid gap-1 rounded-lg bg-[#F7F1E6] p-2 text-xs"><span>{displayTime(event.occurredAt)} · {event.kind}</span><span>{locale==='en'?'Before':'이전'}: {event.before?.text}</span><span>{locale==='en'?'After':'변경 후'}: {event.after?.text}</span>{event.evidenceQuote&&<blockquote>{event.evidenceQuote}</blockquote>}{event.sourceMessageIds?.length>0&&<SourceEvidence ids={event.sourceMessageIds}/>}</article>)}</div>
 }
+
+export function MemoryPage(){return piWebEnabled?<PiContextPanel/>:<LegacyMemoryPage/>}
