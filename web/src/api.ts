@@ -1,6 +1,4 @@
-import {isPiDesktop,nativeFetch,nativeStream} from './pi-desktop'
 import {t} from './i18n'
-import {piWebEnabled,piWebFetch,piWebStream} from './pi-web'
 import {translateError} from './i18n/errors'
 
 export type RecordItem = {id:string;name?:string;createdAt?:string;updatedAt?:string;[key:string]:any}
@@ -18,8 +16,6 @@ let authToken = ''
 export function setAuthToken(value: string) { authToken = value.trim() }
 
 export function apiFetch(url: string, init: RequestInit = {}) {
- if(piWebEnabled&&url.startsWith('/api/'))return piWebFetch(url,init)
- if(isPiDesktop()&&url.startsWith('/api/'))return nativeFetch(url,init)
  const headers = new Headers(init.headers)
  if (typeof init.body === 'string' && !headers.has('Content-Type')) {
   headers.set('Content-Type', 'application/json')
@@ -99,8 +95,6 @@ export type ChatRequest = {
 }
 
 export async function streamChat(data: ChatRequest, onEvent: (e: StreamEvent) => void, signal: AbortSignal) {
- if(piWebEnabled)return piWebStream(data,onEvent,signal)
- if(isPiDesktop())return nativeStream(data,onEvent,signal)
  const res = await apiFetch('/api/chat', {method: 'POST', body: JSON.stringify(data), signal})
  if (!res.ok) throw new ApiError(res.status, translateError((await readJson(res))?.error || 'HTTP ' + res.status))
  if (!res.body || !res.headers.get('Content-Type')?.startsWith('text/event-stream')) {

@@ -1,4 +1,3 @@
-import {isPiDesktop,getNativePermission,setNativePermission} from '../pi-desktop'
 import {useEffect,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {Check,ChevronDown,ShieldAlert,ShieldCheck} from 'lucide-react'
@@ -14,7 +13,7 @@ const permissionCopy:Record<PermissionMode,{label:LocaleKey;detail:LocaleKey}>={
  full:{label:'chat.perm.full.label',detail:'chat.perm.full.detail'}
 }
 /** Shared by direct and group chat; changing modes never changes policy by itself. */
-export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active=true,sessionId}:{sessionId?:string;open:boolean;onOpenChange:(open:boolean)=>void;onError:(error:string)=>void;onChanged?:(label:string)=>void;active?:boolean}){
+export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active=true}:{open:boolean;onOpenChange:(open:boolean)=>void;onError:(error:string)=>void;onChanged?:(label:string)=>void;active?:boolean}){
  useLocale()
  const [permissionMode,setPermissionMode]=useState<PermissionMode>('request'),[permissionBusy,setPermissionBusy]=useState(false),[policyLoaded,setPolicyLoaded]=useState(false),[policyReadError,setPolicyReadError]=useState('')
  const permissionPanel=useAnchoredPanel(open,()=>onOpenChange(false),300,'top')
@@ -22,19 +21,17 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
   if(!active)return
   const controller=new AbortController()
   setPolicyLoaded(false);setPolicyReadError('')
-  const read=isPiDesktop()?getNativePermission(sessionId).then(mode=>({autoApproveAll:mode==='auto',autoApprove:mode==='accept-edits'?['workspace_write']:[]})):get<{autoApprove?:string[];autoApproveAll?:boolean}>('/api/policy',controller.signal)
-  read.then(p=>{
+  get<{autoApprove?:string[];autoApproveAll?:boolean}>('/api/policy',controller.signal).then(p=>{
    if(!controller.signal.aborted){setPermissionMode(p.autoApproveAll?'full':(p.autoApprove||[]).includes('workspace_write')?'workspace':'request');setPolicyLoaded(true)}
   }).catch(e=>{if(!controller.signal.aborted)setPolicyReadError((e as Error).message)})
   return()=>controller.abort()
- },[active,open,sessionId])
+ },[active,open])
  const changePermission=async(mode:PermissionMode)=>{
   if(permissionBusy)return
   if(mode==='full'&&!window.confirm(t('chat.perm.fullConfirm')))return
   setPermissionBusy(true);onError('')
   try{
-   if(isPiDesktop())await setNativePermission(sessionId,mode==='full'?'auto':mode==='workspace'?'accept-edits':'ask');
-   else await post('/api/policy',mode==='full'?{id:'default',autoApprove:[],autoApproveAll:true,autoApproveMcp:true}
+   await post('/api/policy',mode==='full'?{id:'default',autoApprove:[],autoApproveAll:true,autoApproveMcp:true}
     :mode==='workspace'?{id:'default',autoApprove:['workspace_write'],autoApproveAll:false,autoApproveMcp:false}
     :{id:'default',autoApprove:[],autoApproveAll:false,autoApproveMcp:false})
    setPermissionMode(mode);setPolicyLoaded(true);setPolicyReadError('');onOpenChange(false)

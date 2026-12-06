@@ -1,4 +1,3 @@
-import {isPiDesktop} from '../pi-desktop'
 import {useState} from 'react'
 import {Button} from '../components/Primitives'
 import {PluginCatalog} from './extensions/PluginCatalog'
@@ -19,7 +18,7 @@ export function ExtensionsPage({initialCategory='all',section,embedded=false}:{i
  // Connections owns navigation when embedded: a change of section must
  // immediately display the corresponding tool rather than stale local state.
  const active=embedded?sectionSurface(section):tab
- const content=isPiDesktop()?<ExtensionPackagesPanel/>:active==='plugins'
+ const content=active==='plugins'
   ?<PluginCatalog key={embedded?(section||'market'):'standalone'} initialCategory={section==='installed'?'all':initialCategory} initialInstalledOnly={section==='installed'} mcpServersOnly={embedded&&section==='installed'} embedded={embedded}/>
   :active==='packages'?<ExtensionPackagesPanel/>
   :<div className="min-h-0 flex-1 overflow-y-auto"><SkillLibrary mode={embedded?(section==='skill-market'?'catalog':'installed'):'all'}/></div>

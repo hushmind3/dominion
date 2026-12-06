@@ -1,6 +1,3 @@
-import {NativeLiveVoice} from './features/live/NativeLiveVoice'
-import {NativeSettingsPage,NativeCollaboration} from './features/NativeSettingsPage'
-import {isPiDesktop,nativeEventSource} from './pi-desktop'
 import {DialogBackdrop} from './components/Dialog'
 import {Button} from './components/Primitives'
 import { ContextMenu } from './components/ContextMenu'
@@ -8,10 +5,6 @@ import {OwnerProfileProvider} from './components/OwnerProfile'
 import {ConversationCatalogProvider} from './components/chat/ConversationCatalog'
 import {Component,lazy,Suspense,useCallback,useEffect,useLayoutEffect,useState,type ReactNode} from 'react'
 import {get} from './api'
-import {piWebEnabled} from './pi-web'
-import {PiChatPage} from './features/pi/PiChatPage'
-import {getSessions} from './features/pi/client'
-import {PiWebSettings,PiWebCollaboration} from './features/PiWebSettings'
 import {t} from './i18n'
 import {classifyRefreshEvent,emptyRefreshScope,mergeRefreshScopes} from './refreshEvents'
 import {WorkspaceSidebar,SettingsHeader,navigation,type PageId} from './components/WorkspaceShell'
@@ -97,8 +90,6 @@ class PageLoadBoundary extends Component<{children:ReactNode},{failed:boolean}>{
  }
 }
 
-function CatalogBoundary({children}:{children:ReactNode}){return piWebEnabled?<>{children}</>:<ConversationCatalogProvider>{children}</ConversationCatalogProvider>}
-function OwnerBoundary({children}:{children:ReactNode}){return piWebEnabled?<>{children}</>:<OwnerProfileProvider>{children}</OwnerProfileProvider>}
 function locationState(){
  const raw=window.location.hash.replace(/^#\/?/,'')
  const [name,query]=raw.split('?')
@@ -143,9 +134,7 @@ export default function App(){
  const [running,setRunning]=useState(0)
  const [pending,setPending]=useState(0)
  const [engineBuild,setEngineBuild]=useState<{branch:string;commit:string}|null>(null)
- const [piCwd,setPiCwd]=useState('')
  useEffect(()=>{
-  if(piWebEnabled)return
   let live=true
   const load=()=>{void get<{branch:string;commit:string}>('/api/health')
    .then(info=>{if(live)setEngineBuild(info)}).catch(()=>{if(live)setEngineBuild(null)})}
@@ -192,7 +181,6 @@ export default function App(){
   let mounted=true
   const check=async()=>{
    try{
-    if(piWebEnabled){const data=await getSessions();if(mounted){setOnline(true);setRunning(data.runningSessionIds.length);setPending(data.awaitingInputSessionIds.length)};return}
     const status=await get<{jobs?:number}>('/api/status')
     if(mounted){setOnline(true);setRunning(Number(status.jobs)||0)}
    }catch{if(mounted){setOnline(false);setRunning(0)}}
@@ -201,9 +189,9 @@ export default function App(){
    try{const data=await get<unknown[]>('/api/approvals');if(mounted)setPending(Array.isArray(data)?data.length:0)}
    catch{if(mounted)setPending(0)}
   }
-  void check();if(!piWebEnabled)void approvals()
+  void check();void approvals()
   const poll=setInterval(()=>{void check()},12000)
-  const stream=piWebEnabled?null:isPiDesktop()?nativeEventSource():new EventSource('/api/events')
+  const stream=new EventSource('/api/events')
   let refreshTimer:ReturnType<typeof setTimeout>|undefined
   let statusTimer:ReturnType<typeof setTimeout>|undefined
   let approvalsTimer:ReturnType<typeof setTimeout>|undefined
@@ -216,7 +204,7 @@ export default function App(){
    if(approvalsTimer)return
    approvalsTimer=setTimeout(()=>{approvalsTimer=undefined;void approvals()},250)
   }
-  if(stream)stream.onmessage=(event:{data:string})=>{
+  stream.onmessage=event=>{
    try{
     const item=JSON.parse(event.data)
     if(item.type==='room_event'){
@@ -248,23 +236,20 @@ export default function App(){
    if((e.metaKey||e.ctrlKey)&&e.key===','){e.preventDefault();navigate('settings')}
   }
   window.addEventListener('keydown',shortcuts)
-  return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stream?.close();window.removeEventListener('keydown',shortcuts)}
+  return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stream.close();window.removeEventListener('keydown',shortcuts)}
  },[navigate])
- return <OwnerBoundary><div className="h-dvh overflow-hidden bg-surface font-sans text-ink">
+ return <OwnerProfileProvider><div className="h-dvh overflow-hidden bg-surface font-sans text-ink">
   <ContextMenu/>
-  <CatalogBoundary><main inert={settingsOpen} className="h-dvh min-w-0">
+  <ConversationCatalogProvider><main inert={settingsOpen} className="h-dvh min-w-0">
    {visited.chat&&<div hidden={mode!=='chat'} className="h-full page-chat"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}>
-    {piWebEnabled?<PiChatPage onWorkspace={setPiCwd} key={chatDraft} sidebarOpen={conversationSidebar} setSidebarOpen={setConversationSidebar} active={mode==='chat'&&!settingsOpen} sessionId={chatRoute.session} onSession={id=>{
+    <ChatPage key={chatDraft} sidebarOpen={conversationSidebar} setSidebarOpen={setConversationSidebar} active={mode==='chat'&&!settingsOpen} sessionId={chatRoute.session} initialAgent={chatRoute.agent} initialProvider={chatRoute.provider} initialModel={chatRoute.model} onSession={id=>{
      setChatRoute(previous=>({...previous,session:id}))
      if(locationState().page==='chat')navigate('chat',id)
-    }} openModels={()=>navigate('models')} openSettings={()=>navigate('settings')} switchMode={switchMode}/>:<ChatPage key={chatDraft} sidebarOpen={conversationSidebar} setSidebarOpen={setConversationSidebar} active={mode==='chat'&&!settingsOpen} sessionId={chatRoute.session} initialAgent={chatRoute.agent} initialProvider={chatRoute.provider} initialModel={chatRoute.model} onSession={id=>{
-     setChatRoute(previous=>({...previous,session:id}))
-     if(locationState().page==='chat')navigate('chat',id)
-    }} openModels={()=>navigate('models')} openSettings={()=>navigate('settings')} switchMode={switchMode}/>}
+    }} openModels={()=>navigate('models')} openSettings={()=>navigate('settings')} switchMode={switchMode}/>
    </Suspense></PageLoadBoundary></div>}
-   {visited.rooms&&<div hidden={mode!=='rooms'} className="h-full page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}>{piWebEnabled?<PiWebCollaboration onOpen={id=>navigate('chat',id)} onBack={returnToChat} onSettings={()=>navigate('settings')}/>:isPiDesktop()?<NativeCollaboration onOpen={id=>navigate('chat',id)} onBack={returnToChat} onSettings={()=>navigate('settings')}/>:<RoomsPage sidebarOpen={conversationSidebar} setSidebarOpen={setConversationSidebar} active={mode==='rooms'&&!settingsOpen} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/>}</Suspense></PageLoadBoundary></div>}
+   {visited.rooms&&<div hidden={mode!=='rooms'} className="h-full page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}><RoomsPage sidebarOpen={conversationSidebar} setSidebarOpen={setConversationSidebar} active={mode==='rooms'&&!settingsOpen} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/></Suspense></PageLoadBoundary></div>}
 
-  </main></CatalogBoundary>
+  </main></ConversationCatalogProvider>
   {settingsOpen&&<DialogBackdrop onDismiss={closeSettings}><div role="dialog" aria-modal="true" aria-label="설정" className="workspace-settings workspace-responsive-settings relative h-[calc(100dvh-40px)] w-full max-w-[1440px] overflow-hidden rounded-2xl border border-divider bg-surface shadow-2xl">
    {settingsNav&&<Button variant="bare" type="button" className="workspace-responsive-scrim"
     aria-label={t('shell.menuClose')} onClick={toggleSettingsNav}/>}
@@ -273,7 +258,6 @@ export default function App(){
     <SettingsHeader page={page} online={online} build={engineBuild} onClose={closeSettings} onToggleNav={toggleSettingsNav}/>
     <div className="workspace-settings-content min-h-0 flex-1 overflow-y-auto">
      <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">화면 불러오는 중…</div>}>
-      {piWebEnabled?<PiWebSettings workspace={piCwd} key={page} page={page} onOpen={id=>navigate('chat',id)}/>:isPiDesktop()?<NativeSettingsPage key={page} page={page} onOpen={id=>navigate('chat',id)}/>:<>
       {page==='home'&&<HomePage navigate={navigate}/>}
       {page==='capabilities'&&<CapabilitiesPage navigate={navigate}/>}
       {page==='memory'&&<MemoryPage/>}
@@ -282,11 +266,9 @@ export default function App(){
       {page==='extensions'&&<ExtensionsPage/>}
       {page==='connections'&&<ConnectionsPage/>}
       {(page==='activity'||page==='settings')&&<OperationsPage section={page}/>}
-      </>}
      </Suspense></PageLoadBoundary>
     </div>
    </div>
   </div></DialogBackdrop>}
- {isPiDesktop()&&<NativeLiveVoice sessionId={chatRoute.session} onOpen={id=>navigate('chat',id)}/>}
- </div></OwnerBoundary>
+ </div></OwnerProfileProvider>
 }
