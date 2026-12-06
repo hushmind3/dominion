@@ -1,3 +1,4 @@
+import {piWebEnabled} from '../pi-web'
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
 import {StatusPill} from '../components/StatusPill'
 import {Button,TextInput,SelectInput} from '../components/Primitives'
