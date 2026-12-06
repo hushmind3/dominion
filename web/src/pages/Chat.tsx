@@ -23,7 +23,7 @@ import {translateError} from '../i18n/errors'
 import {classifyRuntimeFailure,modelPreflight,type LaunchCapabilities} from '../utils/modelHardware'
 import {localRuntimeSetupHref} from '../utils/modelHubRoute'
 
-type SessionUsageBreakdown={byPurpose?:{purpose:string;calls:number;promptTokens:number;completionTokens:number;totalTokens:number;observedCachedTokens:number;cacheObservedCalls:number;estimatedCalls:number;tokensSinceClear:number}[];recentPromptProfiles?:{profile?:{totalEstimatedTokens?:number;components?:Record<string,number>}}[];latestSourceCharacterCounts?:{fixedSystemPrompt?:number;ownerInstructions?:number;agentPersona?:number;systemOverride?:number;retrievedMemoryAndExperience?:number;selectedHistory?:number};hasClearMarker?:boolean}
+import type {ThreadTokenUsage} from '../../../codex/codex-rs/app-server-protocol/schema/typescript/v2/ThreadTokenUsage'
 type LearningResult={memories:number;skill:boolean}
 type LearningJob=JobState & {result?:LearningResult}
 type ModelOverride={scope?:string;providerId:string;model:string}
@@ -87,7 +87,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const messageUsage=useMemo(()=>messages.reduce((sum,message)=>sum+(Number(message.metadata?.usage?.totalTokens)||0),0),[messages])
  const [serverUsage,setServerUsage]=useState(0);
  const [usageSession,setUsageSession]=useState('');
- const [usageBreakdown,setUsageBreakdown]=useState<SessionUsageBreakdown>();
+ const [codexUsage,setCodexUsage]=useState<ThreadTokenUsage>();
  const [usageUnavailable,setUsageUnavailable]=useState(false)
  const approvals=useRemote<Approval[]>('/api/approvals',[],active);
  // Composer state belongs to its exact conversation, not the current tab's
@@ -221,39 +221,34 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const transcriptRevision=JSON.stringify([messages.at(-1)?.id,messages.length,viewingTurn?live.length:0,viewingTurn?thought.length:0,viewingTurn?toolStatus:'',approval?.id]);
  const usageRevision=JSON.stringify([messages.at(-1)?.id,messages.length]);
  const tokenUsageTip=useMemo(()=>{
-  if(!usageBreakdown)return undefined
-  const lines=["세션 전체 누적 · 삭제된 대화의 사용량도 포함"]
-  for(const row of usageBreakdown.byPurpose||[]){
-   lines.push(`${row.purpose==="chat"?"채팅":"보조 "+row.purpose}: ${row.totalTokens.toLocaleString()}토큰 (${row.calls}회)`)
-   lines.push(`  입력 ${row.promptTokens.toLocaleString()} · 출력 ${row.completionTokens.toLocaleString()} · 캐시 확인 ${row.observedCachedTokens.toLocaleString()}${row.estimatedCalls?" · 추정치 포함":""}`)
-  }
-  if(usageBreakdown.hasClearMarker)lines.push(`대화 기록 삭제 이후: ${(usageBreakdown.byPurpose||[]).reduce((sum,row)=>sum+(row.tokensSinceClear||0),0).toLocaleString()}토큰`)
-  const source=usageBreakdown.latestSourceCharacterCounts
-  if(source){
-   lines.push(`최근 입력 원문 크기: 전체 시스템 ${(source.fixedSystemPrompt||0).toLocaleString()}자 · 에이전트 지침 ${(source.agentPersona||0).toLocaleString()}자 · 공통 지침 ${(source.ownerInstructions||0).toLocaleString()}자`)
-   lines.push(`  과거 대화 ${(source.selectedHistory||0).toLocaleString()}자 · 검색된 기억 ${(source.retrievedMemoryAndExperience||0).toLocaleString()}자 · 추가 지시 ${(source.systemOverride||0).toLocaleString()}자`)
-  }
-  const latest=usageBreakdown.recentPromptProfiles?.[0]?.profile
-  if(latest?.components){
-   const largest=Object.entries(latest.components).filter(([_,v])=>v>0).sort((a,b)=>b[1]-a[1]).slice(0,4)
-   lines.push(`최근 요청 구성 추정 ${(latest.totalEstimatedTokens||0).toLocaleString()}토큰: ${largest.map(([name,value])=>`${name} ${value.toLocaleString()}`).join(" · ")}`)
-  }
-  lines.push("캐시 입력은 총 입력에 포함되며, 캐시 수치는 제공자가 보고한 경우만 표시")
-  return lines.join("\n")
- },[usageBreakdown]);
+  if(!codexUsage)return undefined
+  const en=loc==='en', count=(n:number)=>n.toLocaleString()
+  const t=codexUsage.total, last=codexUsage.last
+  const rate=(n:{inputTokens:number;cachedInputTokens:number})=>n.inputTokens>0&&n.cachedInputTokens>=0&&n.cachedInputTokens<=n.inputTokens?(100*n.cachedInputTokens/n.inputTokens).toFixed(1)+'%':'—'
+  const lines=[
+   en?'Codex reported thread usage':'Codex 공식 스레드 누적 사용량',
+   (en?'Input ':'입력 ')+count(t.inputTokens)+(en?' · cached ':' · 캐시 적중 ')+count(t.cachedInputTokens)+' ('+rate(t)+')',
+   (en?'Output ':'출력 ')+count(t.outputTokens)+(en?' · reasoning ':' · 추론 ')+count(t.reasoningOutputTokens),
+   (en?'Cache writes ':'캐시 쓰기 ')+count(t.cacheWriteInputTokens),
+   (en?'Last report: input ':'최근 보고: 입력 ')+count(last.inputTokens)+(en?' · cached ':' · 캐시 적중 ')+count(last.cachedInputTokens)+' ('+rate(last)+')',
+   (en?'Model context window: ':'모델 컨텍스트 한도: ')+(codexUsage.modelContextWindow==null?'—':count(codexUsage.modelContextWindow)),
+   en?'Cached input is included in input. Counters are reported by Codex, not estimated.':'캐시 적중 토큰은 입력에 포함됩니다. Codex 보고값이며 추정치가 아닙니다.'
+  ]
+  return lines.join('\n')
+ },[codexUsage,loc]);
  useEffect(()=>{
-  setServerUsage(0);setUsageBreakdown(undefined);setUsageUnavailable(false);setUsageSession('');
+  setServerUsage(0);setCodexUsage(undefined);setUsageUnavailable(false);setUsageSession('');
   if(!current)return;
   let alive=true;
-  get<{totalTokens?:number;breakdown?:SessionUsageBreakdown}>('/api/sessions/'+encodeURIComponent(current)+'/usage')
-   .then(usage=>{if(alive){setServerUsage(Number(usage.totalTokens)||0);setUsageBreakdown(usage.breakdown);setUsageSession(current);setUsageUnavailable(false)}})
+  get<{totalTokens:number;codexUsage:ThreadTokenUsage}>('/api/sessions/'+encodeURIComponent(current)+'/usage')
+   .then(usage=>{if(alive){setServerUsage(usage.totalTokens);setCodexUsage(usage.codexUsage);setUsageSession(current);setUsageUnavailable(false)}})
    .catch(()=>{if(alive){setUsageUnavailable(true);setUsageSession('')}})
   return()=>{alive=false}
- },[current,usageRevision])
- const totalUsedTokens=current?(usageSession===current&&!usageUnavailable?Math.max(serverUsage,messageUsage):messageUsage):0;
+ },[current,usageRevision,busy])
+ const totalUsedTokens=current?(usageSession===current&&!usageUnavailable?serverUsage:messageUsage>0?messageUsage:null):0;
  const usageDetails=current?(usageSession===current&&!usageUnavailable
-  ?tokenUsageTip||'세션 전체 누적 토큰 · 모델 제공자의 사용량 보고 기준'
-  :'현재 대화 기록에서 확인한 토큰 합계 · 서버 누적 조회 대기 중이거나 실패'):'새 대화 · 아직 사용한 토큰이 없습니다.';
+  ?tokenUsageTip||(loc==='en'?'Codex reported usage':'Codex 보고 사용량')
+  :(loc==='en'?'No live Codex usage receipt. Usage is unknown until Codex reports it.':'현재 Codex 사용량 영수증 없음 · 새 보고가 도착하기 전에는 누적 사용량을 알 수 없습니다.')):(loc==='en'?'New conversation':'새 대화 · 아직 사용한 토큰이 없습니다.');
  const {scrollRef,onScroll,jumpDown}=useTranscriptScroll(current,transcriptRevision);
  useEffect(()=>()=>stream.current?.abort(),[]);
  useEffect(()=>{

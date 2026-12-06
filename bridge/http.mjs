@@ -145,7 +145,7 @@ export function makeServer(rpc,{webRoot,cwd,port=4321}){
       if(session){
         const [,id,action]=session
         if(action==='messages'&&method==='GET')return respond(res,200,transcript((await rpc.call('thread/read',{threadId:id,includeTurns:true})).thread))
-        if(action==='usage'&&method==='GET'){const x=usage.get(id);if(!x)throw fault('No live Codex usage receipt',503);return respond(res,200,{totalTokens:x.total.totalTokens})}
+        if(action==='usage'&&method==='GET'){const x=usage.get(id);if(!x)throw fault('No live Codex usage receipt',503);return respond(res,200,{totalTokens:x.total.totalTokens,codexUsage:x})}
         if(action==='cancel'&&method==='POST'){const run=runs.get(id);if(!run)return respond(res,200,{cancelled:false});if(!run.turnId)throw fault('Turn is starting',409);await rpc.call('turn/interrupt',{threadId:id,turnId:run.turnId});return respond(res,200,{cancelled:true})}
         if(action==='cancel-status'&&method==='GET')return respond(res,200,{stopped:!runs.has(id)})
         if(action==='rename'&&method==='POST'){const q=await body(req);await rpc.call('thread/name/set',{threadId:id,name:String(q.title??'').slice(0,100)});record('session',id);return respond(res,200,{id})}

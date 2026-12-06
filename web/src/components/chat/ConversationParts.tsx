@@ -3,10 +3,10 @@ import {Hash,Paperclip,X} from 'lucide-react'
 import {TextArea} from '../Primitives'
 import {t,useLocale} from '../../i18n'
 
-export function ConversationUsage({total,className='',children}:{total:number;className?:string;children:ReactNode}){
+export function ConversationUsage({total,className='',children}:{total:number|null;className?:string;children:ReactNode}){
  useLocale()
  return <details className={'chat-usage-details '+className}>
-  <summary aria-label={t('chat.cumulativeTokens',{count:total.toLocaleString()})} title={t('chat.cumulativeTokens',{count:total.toLocaleString()})}><Hash size={13}/><span>{t('chat.cumulativeTokens',{count:total.toLocaleString()})}</span></summary>
+  <summary aria-label={t('chat.cumulativeTokens',{count:(total===null?'—':total.toLocaleString())})} title={t('chat.cumulativeTokens',{count:(total===null?'—':total.toLocaleString())})}><Hash size={13}/><span>{t('chat.cumulativeTokens',{count:(total===null?'—':total.toLocaleString())})}</span></summary>
   <div role="note" className="chat-usage-popover">{children}</div>
  </details>
 }

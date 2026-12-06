@@ -17,6 +17,7 @@ jobs:
       - run: npm install --prefix .runtime --no-audit --no-fund --save-exact @openai/codex@0.174.0
       - run: node --check bridge/rpc.mjs
       - run: node --check bridge/http.mjs
+      - run: node --test bridge/usage.test.mjs
       - run: node bridge/main.mjs --smoke
       - run: npm ci --prefix web
       - run: npm --prefix web run typecheck

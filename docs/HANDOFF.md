@@ -20,3 +20,10 @@ web/는 기존 Git tree c72497fd5c1f3680a3599ce84317c810cb6d5a8f 그대로 유�
 - 이전 Windows CI 47529515556: 공식 Codex 설치·App Server initialize 성공, GUI typecheck에서 삭제된 SDK 경로 때문에 TS2307 및 연쇄 오류 6건 발생. 기존 SDK는 복원하지 않는다.
 - `ExtensionPackagesPanel.tsx`에서 자체 manifest/registry/SDK 의존을 제거하고 `codex/codex-rs/app-server-protocol/schema/typescript/v2/`의 순정 생성 타입을 직접 사용한다. 기존 GUI의 버튼, 패널, 레이아웃 스타일은 재사용한다. `Extensions.tsx`의 플러그인·Skills·MCP 탭을 공식 `plugin/list`, `plugin/install`, `plugin/uninstall`, `skills/list`, `skills/config/write`, `mcpServerStatus/list`, `config/mcpServer/reload`, `mcpServer/oauth/login`으로 연결한다. 오래된 다른 미연결 UI까지 완료했다고 주장하지 않는다.
 - 이번 변경은 branch2만 해당. Codex 원본 트리는 변경하지 않았다. web/는 필요한 화면 연결을 위해 최초 복사본과 달라졌다. branch3 UI는 이번에 수정하지 않는다. 빌드 재검증은 새 CI에서 수행하며 실제 플러그인 설치 및 외부 인증은 미검증.
+
+
+## 2026-12-06 공식 Codex 사용량 연결
+- 조사: 2026-12-06 검색어 `site:github.com/openai/codex app-server thread turn steer user input image localImage protocol`, `site:developers.openai.com/codex/app-server turn start input image thread token usage`. 공식 App Server 설명 https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md 및 https://developers.openai.com/blog/codex-as-a-platform 참고. 다른 SDK·하네스는 도입하지 않음. 실제 계약은 vendored rust-v0.174.0의 ThreadTokenUsageUpdatedNotification / ThreadTokenUsage / TokenUsageBreakdown 생성 타입에서 확인함. 원본 라이선스와 트리 유지.
+- 이전 HEAD e6957fd: Windows 공식 Codex handshake CI 47530482508 성공. 기존 Rust 개발 CI 47530482532 실패; frontend-typecheck 로그에서 삭제된 자체 Rust 파일 참조 ENOENT 확인. 기존 검증을 임의 삭제하거나 완화하지 않음.
+- bridge/http.mjs: 기존 usage 응답에 공식 스레드 사용량 객체 전체 전달. Chat.tsx: 기존 토큰 팝오버에 누적/최근 캐시 적중률, 입력·출력·추론·캐시 쓰기·컨텍스트 한도 표시. 보고값이 없는 재시작/과거 대화는 미확인으로 표시. ConversationParts.tsx: 미확인 합계는 —로 표시. 기존 GUI 디자인 및 공식 codex/ 원본 미수정. 메모리의 실시간 보고만 연결했으며 재시작 후 영속 사용량 복구는 미구현.
+- bridge/usage.test.mjs: 공식 알림 구조의 테스트 fixture로 HTTP 전달, 세션 격리, 미보고 503, 0 캐시 보존을 검증하도록 추가. Windows workflow에 실행 연결. 이 커밋 작성 시 실제 Node/Windows/실모델 실행 검증은 아직 수행하지 않았음. 다음: 결과 확인 후 공식 파일 첨부/승인 등 미연결 경로 연결 및 구형 테스트 계약 재정립.
