@@ -69,9 +69,10 @@ export function PiChatPage({sessionId,sidebarOpen,setSidebarOpen,active,onSessio
    if(!id){if(!cwd||!model)throw Error('작업 폴더와 Pi 모델을 선택하세요.');const created=await ensureSession(cwd,model,preset,level);id=created.sessionId;await connect(id);onSession(id);refreshList()}
    if(!behavior&&pi.runningRef.current)throw Error('작업 실행 중에는 방향 수정 또는 후속 요청을 사용하세요.')
    const encoded=await encodeImages(images)
+   if(!behavior)pi.markRunning(true)
    await pi.submit(id,{type:'prompt',message,...(encoded.length?{images:encoded}:{}),...(behavior?{streamingBehavior:behavior}:{})})
-   setDraft(v=>v===message?'':v);setFiles(v=>v===images?[]:v);if(!behavior)pi.markRunning(true)
-  }catch(e){report(e)}finally{setSending(false);busyRef.current=false}
+   setDraft(v=>v===message?'':v);setFiles(v=>v===images?[]:v)
+  }catch(e){report(e);if(id)void piRequest<{running:boolean;subagentsActive:boolean}>('/api/agent/'+encodeURIComponent(id)+'/lease','POST',{}).then(d=>pi.markRunning(d.running||d.subagentsActive)).catch(report)}finally{setSending(false);busyRef.current=false}
  }
  const chooseSession=(id?:string)=>{if(sending)return;setDraft('');setFiles([]);onSession(id);if(!id){setModel(catalog?.defaultModel||undefined);setLevel(catalog?.defaultThinkingLevel||'')}}
  const enabled=Boolean(sessionId&&pi.connected&&!sending)
@@ -80,7 +81,7 @@ export function PiChatPage({sessionId,sidebarOpen,setSidebarOpen,active,onSessio
  const messages=snapshot?.context.messages||[]
  const addFiles=(newFiles:File[])=>{const valid=newFiles.filter(f=>/^image\/(png|jpeg|gif|webp)$/.test(f.type));if(valid.length!==newFiles.length)report('현재 Pi 첨부는 이미지 형식만 지원합니다.');setFiles(old=>[...old,...valid])}
  return <div className={'relative grid h-dvh min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] bg-surface '+(sidebarOpen?'md:grid-cols-[232px_minmax(0,1fr)]':'md:grid-cols-[56px_minmax(0,1fr)]')}>
- {sidebarOpen&&<aside className="flex min-h-0 flex-col overflow-hidden border-r border-divider bg-surface-soft max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:w-[232px]">
+ {sidebarOpen&&<aside id="conversation-sidebar" className="flex min-h-0 flex-col overflow-hidden border-r border-divider bg-surface-soft max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:w-[232px]">
  <ConversationSidebarHeader mode="chat" sidebarId="conversation-sidebar" onClose={()=>setSidebarOpen(false)} onNew={()=>chooseSession()} onSwitchMode={switchMode}/>
  <div className="min-h-0 flex-1 overflow-auto p-2 space-y-1">{sessions?.map(s=><div key={s.id} className={'flex items-center gap-1 rounded-lg '+(s.id===sessionId?'bg-surface-hover':'')}><Button variant="ghost" className="min-w-0 flex-1 !justify-start" onClick={()=>chooseSession(s.id)}><span className="truncate">{s.name||s.firstMessage||s.id}</span>{runningIds.includes(s.id)&&<span title="실행 중">●</span>}</Button><Button size="sm" variant="ghost" disabled={runningIds.includes(s.id)||sending} aria-label="대화 삭제" onClick={()=>{if(confirm('이 Pi 세션을 삭제할까요?'))void run(async()=>{await piRequest(sessionPath(s.id),'DELETE');if(s.id===sessionId)chooseSession();refreshList()})}}>×</Button></div>)}</div>
  <Button variant="ghost" onClick={openSettings}><Settings size={17}/>설정</Button></aside>}
