@@ -2,6 +2,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {mkdirSync} from 'node:fs'
 import {dirname} from 'node:path'
 import {randomUUID,createHash} from 'node:crypto'
+import {validateCriteria,prepareCriteria,evaluateCriteria} from './verification.mjs'
 import {shouldLearn,learningPrompt,parseKnowledge,relevantKnowledge} from './room-learning.mjs'
 import {planSpeakers,modelPool} from './room-routing.mjs'
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})}
@@ -60,7 +61,21 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
  const roomHistory=id=>messages(id).map((m,i)=>({...m,sequence:i+1}))
  const readerKey=(r,agentId)=>'reader-'+hash(r.id,r.sessionId,agentId)
  const readPosition=(r,agentId)=>get('room_reader',readerKey(r,agentId))?.readCursor||0
- const experience=()=>jobs().filter(j=>j.kind==='room_learning'&&j.status==='completed').map(j=>({id:j.id,lesson:'방 지식 추출 · '+(j.result?.knowledge||0)+'개',request:j.roomSnapshot?.name,outcome:'answered_unverified',status:j.status,scope:'room',evidenceMessageIds:j.batch?.map(m=>m.id)||[],createdAt:j.createdAt,review:j.result}))
+ const learningExperience=()=>jobs().filter(j=>j.kind==='room_learning'&&j.status==='completed').map(j=>({id:j.id,lesson:'방 지식 추출 · '+(j.result?.knowledge||0)+'개',request:j.roomSnapshot?.name,outcome:'answered_unverified',status:j.status,scope:'room',evidenceMessageIds:j.batch?.map(m=>m.id)||[],createdAt:j.createdAt,review:j.result}))
+ const experience=()=>[...learningExperience(),...jobs().filter(j=>j.kind==='prompt'&&['succeeded','failed'].includes(j.result?.taskOutcome)).map(j=>({id:j.id,lesson:j.result.taskOutcome==='succeeded'?'명시 검증 조건 충족':'검증 조건 미충족',outcome:j.result.taskOutcome,scope:'agent',agentId:j.input.agentId,createdAt:j.finishedAt,verification:j.result.verification,nativeSessionId:j.nativeSessionId}))]
+ const improvements=()=>list('improvement').sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))
+ function decideImprovement(id,action){return tx(()=>{const row=get('improvement',id);if(!row)fail(404,'개선안을 찾을 수 없습니다.');if(!['approve','reject'].includes(action))fail(400,'개선안 결정 오류');return patch('improvement',id,{status:action==='approve'?'adopted':'rejected',reviewedAt:now()})})}
+ const criterionKey=c=>hash(c.type,c.path||c.tool||c.command,c.contains||c.content||'')
+ const matchingImprovements=(input,criteria)=>improvements().filter(x=>x.status==='adopted'&&x.agentId===input.agentId&&x.workspaceDir===input.workspaceDir&&criteria.some(c=>criterionKey(c)===x.criterionKey)).slice(0,4)
+ function recordVerification(job,criteria,verification,applied){
+  for(const [i,check] of verification.checks.entries()){
+   const c=criteria[i],key=criterionKey(c),id='improvement-'+hash(job.input.workspaceDir,job.input.agentId||'',key),old=get('improvement',id)
+   if(!check.passed&&!old){put('improvement',{id,kind:'strategy',status:'proposed',scope:'agent',agentId:job.input.agentId,workspaceDir:job.input.workspaceDir,criterionKey:key,text:'최종 답변 전에 지정된 '+c.type+' 검증 조건을 확인하고 미충족이면 완료라고 보고하지 않는다.',rationale:'실제 독립 검증 조건 미충족',evidenceGrade:'E1_observed',requiresExperiment:true,sourceJobIds:[job.id],observations:1,uses:0,successes:0,failures:0,createdAt:now(),updatedAt:now()});continue}
+   if(!old||old.sourceJobIds.includes(job.id))continue
+   const used=applied.some(a=>a.id===id),uses=old.uses+Number(used),successes=old.successes+Number(used&&check.passed),failures=old.failures+Number(used&&!check.passed)
+   patch('improvement',id,{sourceJobIds:[...old.sourceJobIds,job.id],observations:old.observations+1,uses,successes,failures,lastObservedAt:now(),...(used&&failures>=3&&successes===0?{status:'proposed',reason:'적용 후 검증 실패 3회: 재검토 필요 (인과 효과 미검증)',rolledBackAt:now()}: {})})
+  }
+ }
  const growth=()=>{const rows=new Map();for(const j of jobs()){const entries=j.kind==='prompt'&&j.nativeSessionId?[{agentId:j.input.agentId,status:j.status,taskOutcome:j.result?.taskOutcome}]:j.executions||[];for(const e of entries){if(!e.agentId||['queued','running','cancelling'].includes(e.status))continue;const row=rows.get(e.agentId)||{id:e.agentId,name:j.agentSnapshot?.find(a=>a.id===e.agentId)?.name||j.profile?.name||e.agentId,growth:{runs:0,ratedRuns:0,succeeded:0,failed:0,unrated:0,answeredUnverified:0,guidance:[]}};const g=row.growth;g.runs++;if(e.taskOutcome==='succeeded')g.succeeded++;else if(e.taskOutcome==='failed')g.failed++;else{g.unrated++;if(e.taskOutcome==='answered_unverified'||e.status==='completed')g.answeredUnverified++}g.ratedRuns=g.succeeded+g.failed;g.successRate=g.ratedRuns?g.succeeded/g.ratedRuns:null;rows.set(e.agentId,row)}}return {agents:[...rows.values()],sharedMethods:[],algorithmStats:[]}}
  const usage=()=>{const groups=new Map();for(const j of jobs()){const entries=j.kind==='room'?j.executions||[]:j.result&&j.nativeSessionId?[j.result]:[];for(const e of entries){if(!Number.isFinite(e.tokens)||e.status&&e.status!=='completed')continue;const providerId=e.providerId||'unknown',model=e.model||'unknown',purpose=j.kind,key=JSON.stringify([providerId,model,purpose]);const row=groups.get(key)||{providerId,model,purpose,calls:0,totalTokens:0,estimatedCalls:0};row.calls+=Number.isFinite(e.calls)?e.calls:0;row.estimatedCalls+=Number.isFinite(e.calls)?e.calls:0;row.totalTokens+=e.tokens;groups.set(key,row)}}const all=[...groups.values()];return {calls:all.reduce((n,g)=>n+g.calls,0),totalTokens:all.reduce((n,g)=>n+g.totalTokens,0),groups:all,scope:'product'}}
  const knowledge=id=>{room(id);return list('knowledge').filter(k=>k.roomId===id).sort((a,b)=>Number(b.status==='active')-Number(a.status==='active')||b.updatedAt.localeCompare(a.updatedAt))}
@@ -136,14 +151,17 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
  async function createJob(body){
   const input=body.input||{};if((body.kind||'prompt')!=='prompt')fail(400,'일반 작업만 등록할 수 있습니다.')
   const prompt=string(input.prompt,'',64000);if(!prompt)fail(400,'실행할 작업 지시가 필요합니다.')
-  for(const key of ['successCriteria','verifyCommand','maxAutonomousAttempts','executionStrategy'])if(input[key]!=null)fail(400,key+' 검증 경로는 아직 이식되지 않았습니다.')
+  const successCriteria=validateCriteria(input.successCriteria,input.verifyCommand)
+  if(input.maxAutonomousAttempts!=null&&input.maxAutonomousAttempts!==1)fail(400,'현재 작업은 순정 Pi 단일 실행만 지원합니다.')
+  const executionStrategy=input.executionStrategy??'focused';if(!['focused','conservative'].includes(executionStrategy))fail(400,'실행 전략 오류')
+  if(successCriteria.some(c=>['tool_succeeded','command_succeeded'].includes(c.type))&&input.toolsEnabled===false)fail(400,'도구 검증을 사용하려면 Pi 도구를 허용하세요.')
   const cwd=await pi.cwd(input.workspaceDir),catalog=await pi.catalog(cwd)
   const model=input.providerId||input.model?{providerId:input.providerId,model:input.model}:undefined
   if(model&&!catalog.models.some(m=>m.provider===model.providerId&&m.id===model.model))fail(400,'Pi 모델 목록에서 모델을 선택하세요.')
   const profile=input.agentId?catalog.agents.find(a=>a.id===input.agentId&&a.enabled!==false):undefined
   if(input.agentId&&!profile)fail(400,'실행 에이전트를 찾을 수 없습니다.')
   const runAt=body.runAt??input.runAt??now();if(typeof runAt!=='string'||!Number.isFinite(Date.parse(runAt)))fail(400,'예약 시각 오류')
-  const j=put('job',{id:randomUUID(),kind:'prompt',input:{prompt,workspaceDir:cwd,toolsEnabled:bool(input.toolsEnabled,true),agentId:input.agentId,providerId:model?.providerId,model:model?.model,reasoningEffort:effort(input.reasoningEffort),thinking:input.thinking,tokenBudget:integer(input.tokenBudget,0,0,2000000)},profile,runAt:new Date(runAt).toISOString(),status:'queued',queuedAt:now(),createdAt:now(),executions:[]})
+  const j=put('job',{id:randomUUID(),kind:'prompt',input:{prompt,successCriteria,executionStrategy,workspaceDir:cwd,toolsEnabled:bool(input.toolsEnabled,true),agentId:input.agentId,providerId:model?.providerId,model:model?.model,reasoningEffort:effort(input.reasoningEffort),thinking:input.thinking,tokenBudget:integer(input.tokenBudget,0,0,2000000)},profile,runAt:new Date(runAt).toISOString(),status:'queued',queuedAt:now(),createdAt:now(),executions:[]})
   kick();return j
  }
  function cancel(id){
@@ -224,10 +242,15 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
     tx(()=>{for(const record of parsed.records)put('knowledge',record);for(const id of parsed.superseded)patch('knowledge',id,{status:'superseded'});put('learning_checkpoint',{id:r.sessionId,throughMessageId:j.input.throughMessageId,updatedAt:now()});update({result:{tokens:total,calls:result.calls,memories:parsed.records.length,knowledge:parsed.records.length,rejected:parsed.rejected,superseded:parsed.superseded.length,model:result.model,providerId:result.providerId}})})
    }else{
     const input=j.input,profile=j.profile
-    const result=await pi.run({dir:input.workspaceDir,model:input.providerId?input:profile,thinking:input.thinking===false?'none':input.reasoningEffort||profile?.reasoningEffort,toolsEnabled:input.toolsEnabled,toolNames:profile?.profile?.tools,prompt:profile?.systemPrompt?profile.systemPrompt+'\n\n사용자 작업:\n'+input.prompt:input.prompt,signal:controller.signal,onSession:nativeSessionId=>tx(()=>{bindScope(nativeSessionId,'local',input.agentId);update({nativeSessionId})})})
-    total=result.tokens;update({result:{...result,tokens:total}})
+    const criteria=prepareCriteria(input.workspaceDir,input.successCriteria||[]),applied=matchingImprovements(input,criteria)
+    update({verificationBaseline:criteria.map(c=>({type:c.type,target:c.path||c.tool||c.command,baseline:c.baseline})),appliedImprovementIds:applied.map(a=>a.id)})
+    const goal=[profile?.systemPrompt,'사용자 작업:\n'+input.prompt,input.executionStrategy==='conservative'?'최소한의 변경만 수행하고 불확실한 부작용은 중단하여 확인하세요.':'',criteria.length?'사용자가 명시한 완료 조건(JSON): '+JSON.stringify(criteria)+'\n명령 검증은 지정된 명령을 마지막 변경 이후 실행하고 결과를 확인하세요. 조건을 충족하지 못하면 실패를 명시하세요.':'',applied.length?'사용자가 승인한 검증 개선 지침: '+applied.map(a=>a.text).join('\n'):''].filter(Boolean).join('\n\n')
+    const result=await pi.run({dir:input.workspaceDir,model:input.providerId?input:profile,thinking:input.thinking===false?'none':input.reasoningEffort||profile?.reasoningEffort,toolsEnabled:input.toolsEnabled,toolNames:profile?.profile?.tools,prompt:criteria.length||profile?.systemPrompt||input.executionStrategy==='conservative'?goal:input.prompt,signal:controller.signal,onSession:nativeSessionId=>tx(()=>{bindScope(nativeSessionId,'local',input.agentId);update({nativeSessionId})})})
+    total=result.tokens;if(controller.signal.aborted)throw controller.signal.reason
+    const verification=evaluateCriteria(input.workspaceDir,criteria,result.evidence)
+    tx(()=>{update({result:{...result,tokens:total,taskOutcome:verification.taskOutcome,verification:verification.checks}});recordVerification(j,criteria,verification,applied)})
    }
-   update({status:controller.signal.aborted?'cancelled':'completed',roomState:{inFlight:false},finishedAt:now(),result:{...get('job',j.id).result,tokens:total}})
+   update({status:controller.signal.aborted?'cancelled':get('job',j.id).result?.taskOutcome==='failed'?'failed':'completed',roomState:{inFlight:false},finishedAt:now(),result:{...get('job',j.id).result,tokens:total}})
    if(j.kind==='room'&&!controller.signal.aborted&&j.roomSnapshot.autoLearning&&!j.request.origin){const last=messages(j.input.roomId).filter(m=>m.metadata?.replyToMessageId===j.input.replyToMessageId||m.id===j.input.replyToMessageId).at(-1);if(last)try{enqueueLearning(j.input.roomId,last.id,true)}catch(e){update({learningError:String(e.message||e)})}}
   }catch(e){update({status:controller.signal.aborted?'cancelled':'needs_review',error:String(e.message||e),roomState:{inFlight:false},finishedAt:now(),executions:(get('job',j.id).executions||[]).map(x=>x.status==='running'?{...x,status:controller.signal.aborted?'cancelled':'needs_review',finishedAt:now()}:x)})}
   finally{controllers.delete(j.id)}
@@ -241,5 +264,5 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
   }finally{dispatching=false}
  }
  if(dispatch){timer=setInterval(()=>void kick().catch(console.error),1000);timer.unref();void kick().catch(console.error)}
- return {knowledge,enqueueLearning,experience,growth,usage,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
+ return {knowledge,enqueueLearning,experience,growth,usage,improvements,decideImprovement,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
 }
