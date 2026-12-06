@@ -82,6 +82,22 @@ try{
  await page.goto('http://127.0.0.1:4322/#/chat?session='+encodeURIComponent(result.session.id));
  await page.getByText('STOCK_PI_MCP_OK',{exact:true}).first().waitFor({timeout:30000});
  await mkdir('artifacts',{recursive:true});await page.screenshot({path:'artifacts/stock-pi-mcp.png',fullPage:true});
+ // Exercise the actual DOMINION settings controls, not direct API substitutes.
+ await page.goto('http://127.0.0.1:4322/#/connections');
+ const card=page.locator('section').filter({has:page.getByRole('heading',{name:'MCP 서버 관리',exact:true})});
+ await card.getByRole('button',{name:'연결 테스트',exact:true}).click({timeout:30000});
+ await card.getByText('connected',{exact:true}).waitFor({timeout:30000});
+ await card.getByText('browser_navigate · direct',{exact:true}).waitFor({timeout:30000});
+ await card.getByRole('button',{name:'비활성화',exact:true}).click();
+ await card.getByRole('button',{name:'활성화',exact:true}).waitFor({timeout:30000});
+ const disabled=await page.evaluate(async()=>{const {piApi,piWorkspace}=await import('/src/pi-web.ts');return (await piApi('/api/mcp?cwd='+encodeURIComponent(await piWorkspace()))).servers.find(s=>s.name==='browser').enabled});
+ assert.equal(disabled,false,'MCP toggle must persist in original Pi profile');
+ await card.getByRole('button',{name:'활성화',exact:true}).click();
+ await card.getByRole('button',{name:'비활성화',exact:true}).waitFor({timeout:30000});
+ const enabled=await page.evaluate(async()=>{const {piApi,piWorkspace}=await import('/src/pi-web.ts');return (await piApi('/api/mcp?cwd='+encodeURIComponent(await piWorkspace()))).servers.find(s=>s.name==='browser').enabled});
+ assert.equal(enabled,true);
+ await page.screenshot({path:'artifacts/stock-pi-mcp-settings.png',fullPage:true});
  console.log('PASS stock Pi + Microsoft Playwright MCP real browser navigation, tool result, saved transcript and screenshot');
+ console.log('PASS DOMINION MCP settings: actual connection test and persistent enable/disable');
 }catch(error){console.error('MCP qualification failure (isolated fixture only):',JSON.stringify({requests,toolCalls,toolVerified,pageVisits,modelTrace}));throw error;}
 finally{await browser?.close();if(app&&app.exitCode===null){try{process.kill(process.platform==='win32'?app.pid:-app.pid,'SIGTERM')}catch{}}model.close();await rm(dir,{recursive:true,force:true}).catch(()=>{})}
