@@ -50,7 +50,7 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
  const u=new URL(url,location.origin),p=u.pathname,method=init.method||'GET'
  try{
   if(p==='/api/attachments'&&method==='POST'&&JSON.parse(String(init.body||'{}')).roomId){const headers=new Headers(init.headers);headers.set('Content-Type','application/json');return fetch('/product-api/attachments',{...init,headers,cache:'no-store'})}
-  if(/^\/api\/(?:rooms|jobs|channels|synergy|model-usage|experience|improvements)(?:\/|$)/.test(p)||/^\/api\/(memories(?:\/[^/]+)?|memory\/(?:revise|transitions)\/[^/]+)$/.test(p)){const headers=new Headers(init.headers);if(typeof init.body==='string')headers.set('Content-Type','application/json');return fetch('/product-api'+p.slice(4)+u.search,{...init,headers,cache:'no-store'})}
+  if(/^\/api\/activity\/teams(?:\/|$)/.test(p)||/^\/api\/(?:rooms|jobs|channels|synergy|model-usage|experience|improvements)(?:\/|$)/.test(p)||/^\/api\/(memories(?:\/[^/]+)?|memory\/(?:revise|transitions)\/[^/]+)$/.test(p)){const headers=new Headers(init.headers);if(typeof init.body==='string')headers.set('Content-Type','application/json');return fetch('/product-api'+p.slice(4)+u.search,{...init,headers,cache:'no-store'})}
   if(method==='GET'&&p==='/api/status'){
    const d=await upstream('/api/agent/running',{signal:init.signal})
    return json({runtime:'Pi Web',jobs:d.runningSessionIds.length,runningSessionIds:d.runningSessionIds,awaitingInputSessionIds:d.awaitingInputSessionIds})
@@ -91,7 +91,7 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
    return json(models.filter(m=>m.provider===provider).map(m=>({id:m.id,name:m.name,reasoningEfforts:d.thinkingLevels?.[m.provider+':'+m.id]?.map((v:string)=>v==='off'?'none':v)})))
   }
   if(method==='GET'&&p==='/api/agents'){
-   const cwd=await piWorkspace();const d=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd),{signal:init.signal});const catalog=await getModels(init.signal??undefined);return json(d.profiles.map((p:any)=>{const model=catalog.modelList.find((m:any)=>p.model===m.provider+'/'+m.id||p.model===m.id);return {id:p.scope+':'+p.name,name:p.displayName||p.name,description:p.description,systemPrompt:p.systemPrompt,providerId:model?.provider||'',model:model?.id||p.model||'',reasoningEffort:p.thinking==='off'?'none':p.thinking,color:p.color,piProfile:p}}))
+   const cwd=await piWorkspace();const d=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd),{signal:init.signal});const catalog=await getModels(init.signal??undefined);return json(d.profiles.map((p:any)=>{const model=catalog.modelList.find((m:any)=>p.model===m.provider+'/'+m.id||p.model===m.id);return {id:p.scope+':'+p.name,name:p.displayName||p.name,description:p.description,systemPrompt:p.systemPrompt,providerId:model?.provider||'',model:model?.id||p.model||'',reasoningEffort:p.thinking==='off'?'none':p.thinking,color:p.color,enabled:p.enabled!==false,piProfile:p}}))
   }
   if(p==='/api/agents/bulk-model'&&method==='POST'){
    const input=JSON.parse(String(init.body||'{}')),cwd=await piWorkspace(),data=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd));
