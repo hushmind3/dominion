@@ -41,5 +41,19 @@ try{
  await page.goto('http://127.0.0.1:4322/#/chat?session='+encodeURIComponent(result.session.id));
  await page.getByText('STOCK_PI_BROWSER_OK',{exact:true}).first().waitFor({timeout:30000});
  await mkdir('artifacts',{recursive:true});await page.screenshot({path:'artifacts/stock-pi-web.png',fullPage:true});
+ await page.goto('http://127.0.0.1:4322/#/settings');
+ const mode=page.getByLabel('Code Mode 활성화',{exact:true});
+ await mode.waitFor({timeout:30000});
+ await mode.selectOption('always');
+ await page.waitForFunction(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/tools/settings')).codemode==='always'});
+ await mode.selectOption('automatic');
+ await page.waitForFunction(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/tools/settings')).codemode==='automatic'});
+ const queue=page.getByLabel('후속 요청 처리',{exact:true});
+ await queue.selectOption('all');
+ await page.waitForFunction(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/queue-modes')).followUpMode==='all'});
+ await queue.selectOption('one-at-a-time');
+ await page.waitForFunction(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/queue-modes')).followUpMode==='one-at-a-time'});
+ await page.screenshot({path:'artifacts/stock-pi-tool-settings.png',fullPage:true});
+ console.log('PASS DOMINION settings controls persist Code Mode and queue choices in stock Pi');
  console.log('PASS actual branch2 frontend, Pi Web SSE, native model request, persisted transcript and screenshot');
 }finally{await browser?.close();if(app&&app.exitCode===null){try{process.kill(process.platform==='win32'?app.pid:-app.pid,'SIGTERM')}catch{}}model.close();await rm(dir,{recursive:true,force:true}).catch(()=>{})}
