@@ -10,7 +10,7 @@ export type PiSnapshot={sessionId:string;info:PiSession;context:{messages:PiMess
 export type PiQueue={steering:string[];followUp:string[]}
 export type PiAgentState={isStreaming:boolean;isPromptRunning:boolean;isCompacting:boolean;model?:{id:string;provider:string};thinkingLevel:string;queuedMessages:PiQueue;extensionStatuses?:{key:string;text:string}[];extensionWidgets?:{key:string;lines:string[];placement:string}[]}
 export type PiExtensionRequest={id:string;method:string;title?:string;message?:string;options?:string[];placeholder?:string;prefill?:string;lines?:string[];text?:string;statusKey?:string;statusText?:string;widgetKey?:string;widgetLines?:string[];widgetPlacement?:string}
-export type PiEvent=PiExtensionRequest&{type:string;sessionId?:string;isStreaming?:boolean;pendingExtensionUiIds?:string[];message?:PiMessage;assistantMessageEvent?:{type:string;delta?:string;content?:string;thinking?:string;contentIndex?:number};errorMessage?:string;error?:string;toolCallId?:string;toolName?:string;isError?:boolean;result?:unknown;partialResult?:unknown;steering?:string[];followUp?:string[];aborted?:boolean;subagentsActive?:boolean}
+export type PiEvent=Omit<PiExtensionRequest,'message'>&{type:string;sessionId?:string;isStreaming?:boolean;pendingExtensionUiIds?:string[];message?:PiMessage|string;assistantMessageEvent?:{type:string;delta?:string;content?:string;thinking?:string;contentIndex?:number};errorMessage?:string;error?:string;toolCallId?:string;toolName?:string;isError?:boolean;result?:unknown;partialResult?:unknown;steering?:string[];followUp?:string[];aborted?:boolean;subagentsActive?:boolean}
 export type PiImage={type:'image';data:string;mimeType:string}
 export type PiPreset='configured'|'none'
 export const toolNames=(preset:PiPreset)=>preset==='configured'?undefined:[]
@@ -43,7 +43,7 @@ export const forkSession=(id:string)=>piRequest<{sessionId:string;session:PiSess
 export async function ensureSession(cwd:string,model:PiModelSelection|undefined,preset:PiPreset,thinkingLevel:string){
  return piRequest<{sessionId:string;model:PiModelSelection|null;thinkingLevel:string}>('/api/agent/new','POST',{type:'ensure_session',cwd,...(model||{}),toolNames:toolNames(preset),...(thinkingLevel?{thinkingLevel}:{})})
 }
-export function textOf(message:PiMessage,type='text'){return typeof message.content==='string'?(type==='text'?message.content:''):(message.content||[]).filter(b=>b.type===type).map(b=>type==='thinking'?b.thinking:b.text).filter(Boolean).join('\n')}
+export function textOf(message:PiMessage,type='text'){return typeof message.content==='string'?(type==='text'?message.content:''):(message.content||[]).filter(b=>b?.type===type).map(b=>type==='thinking'?b.thinking:b.text).filter(Boolean).join('\n')}
 export async function encodeImages(files:File[]):Promise<PiImage[]>{
  return Promise.all(files.map(async file=>{const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return {type:'image' as const,data:btoa(binary),mimeType:file.type}}))
 }
