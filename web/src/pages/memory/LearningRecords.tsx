@@ -1,3 +1,4 @@
+import {piWebEnabled} from '../../pi-web'
 import {formatDateTime} from '../../i18n'
 import {useState} from 'react'
 import {Button} from '../../components/Primitives'
@@ -73,7 +74,7 @@ export function LearningRecords(){
  const [limit,setLimit]=useState(20)
  const rows=normalize(source,data.value)
  return <div className="mt-3 grid gap-2">
-  <div className="flex flex-wrap gap-2">{sources.map((item,i)=><Button key={item.label} variant={source===i?'primary':'ghost'} onClick={()=>{setSource(i);setLimit(20)}}>{item.label}</Button>)}</div>
+  <div className="flex flex-wrap gap-2">{sources.filter((_,i)=>!piWebEnabled||i===0).map((item,i)=><Button key={item.label} variant={source===i?'primary':'ghost'} onClick={()=>{setSource(i);setLimit(20)}}>{item.label}</Button>)}</div>
   <Notice message={data.error}/>
   {data.loading?<p>기록을 불러오는 중…</p>:!data.error&&!rows.length?<p>저장된 기록이 없습니다.</p>:rows.slice(0,limit).map(row=><details key={row.key} className="rounded-lg border border-divider-soft p-2">
    <summary className="cursor-pointer text-sm"><strong>{row.title}</strong>{row.subtitle&&<span className="text-muted"> · {row.subtitle}</span>}{row.tags.map(tag=><span key={tag} className="ml-2 rounded bg-brand-wash px-1.5 py-0.5 text-[10px] font-semibold text-brand-hover">{tag}</span>)}</summary>
