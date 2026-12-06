@@ -73,6 +73,7 @@ try{
   const d=await r.json();if(!r.ok)throw Error(d.error);return d;
  });
  await page.goto('http://127.0.0.1:4322/#/rooms');
+ await page.getByRole('button',{name:'그룹 대화',exact:true}).click();
  await page.getByRole('button',{name:/원본 그룹 검증/}).first().click({timeout:30000});
  const admitted=page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).pathname==='/product-api/rooms/'+roomCreated.id+'/messages');
  await page.locator('textarea').first().fill('모두 응답하세요.');
