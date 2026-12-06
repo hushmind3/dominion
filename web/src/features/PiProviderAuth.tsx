@@ -1,0 +1,23 @@
+import {useEffect,useRef,useState} from 'react'
+import {Button,Card,TextInput,TextArea} from '../components/Primitives'
+import {piApi} from '../pi-web'
+import {refresh} from '../components/UI'
+
+type Catalog={apiKeyProviders:{id:string;displayName:string;configured:boolean}[];oauthProviders:{id:string;name:string;loggedIn:boolean}[]}
+export function PiProviderAuth(){
+ const [catalog,setCatalog]=useState<Catalog>(),[provider,setProvider]=useState(''),[key,setKey]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[event,setEvent]=useState<any>(),[code,setCode]=useState(''),[config,setConfig]=useState<string>()
+ const source=useRef<EventSource|null>(null)
+ const load=async()=>{setCatalog(await piApi('/api/auth/providers'));refresh('/api/providers','/api/agents')}
+ const run=async(fn:()=>Promise<void>)=>{setBusy(true);setError('');try{await fn()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ useEffect(()=>{void load().catch(e=>setError(e.message));return()=>source.current?.close()},[])
+ const login=(id:string)=>{source.current?.close();setProvider(id);setEvent(undefined);setError('');const s=new EventSource('/pi-api/auth/login/'+encodeURIComponent(id));source.current=s;s.onmessage=e=>{try{const d=JSON.parse(e.data);setEvent(d);if(['success','error','cancelled'].includes(d.type)){s.close();source.current=null;void load().catch(e=>setError(e.message))}}catch(e){setError((e as Error).message)}};s.onerror=()=>{s.close();source.current=null;setError('인증 연결이 종료되었습니다. 다시 시도하세요.');void load().catch(()=>{})}}
+ return <div className="space-y-3 mb-4">
+ <Card className="space-y-3"><h3 className="font-semibold">Pi 모델 인증</h3>{error&&<p role="alert" className="text-red-600 text-sm">{error}</p>}
+ {!catalog&&<p>인증 제공자 조회 중</p>}
+ <div className="flex flex-wrap gap-2"><select aria-label="API 제공자" className="border rounded-lg p-2" value={provider} onChange={e=>{setProvider(e.target.value);setKey('')}}><option value="">API 제공자 선택</option>{catalog?.apiKeyProviders.map(p=><option key={p.id} value={p.id}>{p.displayName} {p.configured?'· 연결됨':''}</option>)}</select><TextInput type="password" aria-label="API 키" value={key} onChange={e=>setKey(e.target.value)} autoComplete="off"/><Button disabled={busy||!provider||!key.trim()} onClick={()=>void run(async()=>{await piApi('/api/auth/api-key/'+encodeURIComponent(provider),'POST',{apiKey:key.trim()});setKey('');await load()})}>API 키 저장</Button><Button disabled={busy||!catalog?.apiKeyProviders.some(p=>p.id===provider&&p.configured)} onClick={()=>{if(confirm('저장된 API 키를 제거할까요?'))void run(async()=>{await piApi('/api/auth/api-key/'+encodeURIComponent(provider),'DELETE');await load()})}}>키 제거</Button></div>
+ <div className="space-y-2">{catalog?.oauthProviders.map(p=><div key={p.id} className="flex items-center gap-2"><span className="flex-1">{p.name} · {p.loggedIn?'로그인됨':'미연결'}</span><Button disabled={busy} onClick={()=>login(p.id)}>OAuth 로그인</Button>{p.loggedIn&&<Button onClick={()=>void run(async()=>{await piApi('/api/auth/logout/'+encodeURIComponent(p.id),'POST',{});await load()})}>로그아웃</Button>}</div>)}</div>
+ {event&&<div className="rounded-xl border p-3 space-y-2"><p>{event.message||event.instructions||event.type}</p>{event.url&&/^https?:\/\//.test(event.url)&&<a className="underline" href={event.url} target="_blank" rel="noreferrer">인증 페이지 열기</a>}{event.userCode&&<p>기기 코드: {event.userCode}</p>}{event.verificationUri&&/^https?:\/\//.test(event.verificationUri)&&<a href={event.verificationUri} target="_blank" rel="noreferrer">기기 인증</a>}{event.token&&<><TextInput type="password" aria-label="인증 응답" value={code} onChange={e=>setCode(e.target.value)} placeholder={event.placeholder||'인증 코드'}/><Button disabled={!code} onClick={()=>void run(async()=>{await piApi('/api/auth/login/'+encodeURIComponent(provider),'POST',{token:event.token,code});setCode('')})}>인증 응답 전송</Button></>}<Button onClick={()=>{source.current?.close();source.current=null;setEvent(undefined)}}>닫기 / 취소</Button></div>}
+ </Card>
+ <Card className="space-y-2"><h3 className="font-semibold">사용자 모델 설정 (Pi models.json)</h3><p className="text-xs text-muted">Pi 설정 원본을 직접 편집합니다. API 키가 포함될 수 있으므로 화면 공유에 주의하세요.</p>{config===undefined?<Button onClick={()=>void run(async()=>setConfig(JSON.stringify(await piApi('/api/models-config'),null,2)))}>고급 모델 설정 열기</Button>:<><TextArea aria-label="Pi 모델 설정 JSON" rows={12} value={config} onChange={e=>setConfig(e.target.value)}/><Button disabled={busy} onClick={()=>void run(async()=>{await piApi('/api/models-config','PUT',JSON.parse(config));setConfig(undefined);await load()})}>Pi 모델 설정 저장</Button><Button onClick={()=>setConfig(undefined)}>닫기</Button></>}</Card>
+ </div>
+}
