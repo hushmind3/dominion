@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {openProductMemory,visible,retrievalEligible} from '../src/product/memory.mjs'
 import {installMemoryExtension,memoryExtensionStatus} from '../src/product/install-memory.mjs'
 import {productMiddleware} from '../src/product/http.mjs'
-import {createServer} from 'node:http'
+import {createServer,request} from 'node:http'
 import {once} from 'node:events'
 test('Rust owner correction contract: atomic supersession, source invalidation, persistent history',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'dominion-product-test-'));let db
@@ -49,7 +49,7 @@ test('product HTTP serves actual CRUD and rejects untrusted origin',async()=>{
  const handler=productMiddleware(dir),server=createServer((req,res)=>handler(req,res,()=>{res.statusCode=404;res.end()}))
  try{
   server.listen(0,'127.0.0.1');await once(server,'listening');const url='http://127.0.0.1:'+server.address().port
-  const call=(path,method='GET',body,origin='http://127.0.0.1:4322')=>fetch(url+'/product-api'+path,{method,headers:{host:'127.0.0.1:4322',origin,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})})
+  const call=(path,method='GET',body,origin='http://127.0.0.1:4322')=>new Promise((resolve,reject)=>{const req=request(url+'/product-api'+path,{method,headers:{host:'127.0.0.1:4322',origin,'content-type':'application/json'}},res=>{const chunks=[];res.on('data',x=>chunks.push(x));res.on('end',()=>resolve({status:res.statusCode,json:async()=>JSON.parse(Buffer.concat(chunks).toString())}));res.on('error',reject)});req.on('error',reject);req.end(body?JSON.stringify(body):undefined)})
   const denied=await call('/memories','POST',{text:'foreign'},'https://example.org');assert.equal(denied.status,403)
   const created=await call('/memories','POST',{text:'owner fact'});assert.equal(created.status,201);const row=await created.json()
   assert.equal((await (await call('/memories')).json())[0].text,'owner fact')
