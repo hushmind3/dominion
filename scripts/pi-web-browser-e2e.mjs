@@ -26,19 +26,22 @@ try{
  const page=await browser.newPage();
  await page.goto('http://127.0.0.1:4322');
  await page.locator('textarea').first().waitFor({timeout:30000});
- // Exercise actual Vite frontend transport against stock Pi, not legacy /api/chat.
- const result=await page.evaluate(async()=>{
-  const {piWebFetch,piWebStream}=await import('/src/pi-web.ts');
-  const modelResponse=await piWebFetch('/api/providers/fixture/models');
-  const models=await modelResponse.json();if(!modelResponse.ok||!Array.isArray(models)||!models.some(x=>x.id==='fixture'))throw Error('Model catalog '+modelResponse.status+': '+JSON.stringify(models));
-  const response=await piWebFetch('/api/sessions',{method:'POST',body:JSON.stringify({title:'Stock fixture',providerId:'fixture',model:'fixture',conversationMode:'chat'})});
-  const session=await response.json();if(!response.ok)throw Error(JSON.stringify(session));
-  const events=[];await piWebStream({sessionId:session.id,providerId:'fixture',model:'fixture',conversationMode:'chat',input:'Say hello',toolsEnabled:false,toolsExecutionEnabled:false,autoLearning:false},e=>events.push(e),AbortSignal.timeout(60000));
-  const history=await piWebFetch('/api/sessions/'+session.id+'/messages');const transcript=await history.json();if(!history.ok||!Array.isArray(transcript))throw Error('Transcript '+history.status+': '+JSON.stringify(transcript));
-  return {models,session,events,transcript};
- });
- assert.ok(result.models.some(x=>x.id==='fixture'));assert.ok(result.events.some(x=>x.type==='text'&&x.text.includes('STOCK_PI_BROWSER_OK')));assert.ok(result.transcript.some(x=>x.content.includes('STOCK_PI_BROWSER_OK')));assert.ok(requests>0);
- await page.goto('http://127.0.0.1:4322/#/chat?session='+encodeURIComponent(result.session.id));
+ // Actual UI input -> native Pi RPC/SSE; never call the old Rust adapter.
+ const modelPicker=page.getByLabel('Pi 모델',{exact:true});
+ await modelPicker.locator('option[value="fixture:fixture"]').waitFor({state:'attached',timeout:60000});
+ await modelPicker.selectOption('fixture:fixture');
+ await page.getByLabel('Pi 도구 사용',{exact:true}).selectOption('none');
+ const sent=page.waitForRequest(req=>req.method()==='POST'&&/\/pi-api\/agent\/[^/]+$/.test(new URL(req.url()).pathname)&&req.postDataJSON()?.type==='prompt',{timeout:60000});
+ await page.getByLabel('메시지',{exact:true}).fill("Say hello");
+ await page.getByRole('button',{name:'보내기',exact:true}).click();
+ const prompt=await sent;
+ const id=decodeURIComponent(new URL(prompt.url()).pathname.split('/').at(-1));
+ await page.getByText('STOCK_PI_BROWSER_OK',{exact:true}).first().waitFor({timeout:90000});
+ const history=await page.evaluate(async id=>{const {getSession}=await import('/src/features/pi/client.ts');return getSession(id)},id);
+ assert.ok(history.context.messages.some(m=>m.role==='assistant'&&JSON.stringify(m.content).includes('STOCK_PI_BROWSER_OK')));
+ assert.ok(requests>0);
+ 
+ await page.goto('http://127.0.0.1:4322/#/chat?session='+encodeURIComponent(id));
  await page.getByText('STOCK_PI_BROWSER_OK',{exact:true}).first().waitFor({timeout:30000});
  await mkdir('artifacts',{recursive:true});await page.screenshot({path:'artifacts/stock-pi-web.png',fullPage:true});
  await page.goto('http://127.0.0.1:4322/#/settings');
@@ -55,5 +58,5 @@ try{
  await page.waitForFunction(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/queue-modes')).followUpMode==='one-at-a-time'});
  await page.screenshot({path:'artifacts/stock-pi-tool-settings.png',fullPage:true});
  console.log('PASS DOMINION settings controls persist Code Mode and queue choices in stock Pi');
- console.log('PASS actual branch2 frontend, Pi Web SSE, native model request, persisted transcript and screenshot');
+ console.log('PASS actual DOMINION native Pi frontend, Pi Web SSE, native model request, persisted transcript and screenshot');
 }finally{await browser?.close();if(app&&app.exitCode===null){try{process.kill(process.platform==='win32'?app.pid:-app.pid,'SIGTERM')}catch{}}model.close();await rm(dir,{recursive:true,force:true}).catch(()=>{})}
