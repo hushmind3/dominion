@@ -39,7 +39,7 @@ export function usePiSession(onChange:()=>void){
   const timeout=setTimeout(()=>{if(own()&&!settled){report('Pi 이벤트 연결 시간 초과');fail(Error('Pi 이벤트 연결 시간 초과'));close()}},45000)
   const close=()=>{if(closed)return;closed=true;clearTimeout(timeout);clearInterval(lease);source.close();fail(Error('Pi 세션 연결 종료'))}
   const readState=async()=>{const d=await getAgentState(id);if(own()&&d.state){applyState(d.state)}}
-  const checkLease=async()=>{const d=await renewLease(id);if(own()){markRunning(d.running||d.subagentsActive);if(!d.running&&!d.subagentsActive)void refresh(id).catch(report)}}
+  const checkLease=async()=>{const d=await renewLease(id);if(own())markRunning(d.running||d.subagentsActive)}
   const lease=setInterval(()=>{if(own())void checkLease().catch(report)},15000)
   connection.current={id,source,ready,close,connected:false}
   source.onmessage=event=>{
@@ -47,12 +47,12 @@ export function usePiSession(onChange:()=>void){
    let e:PiEvent;try{e=JSON.parse(event.data)}catch(err){report(err);return}
    switch(e.type){
     case 'connected':
-     connection.current!.connected=true;setConnected(true);markRunning(Boolean(e.isStreaming))
+     connection.current!.connected=true;setConnected(true);setNotice('');markRunning(Boolean(e.isStreaming))
      setRequests(old=>old.filter(x=>e.pendingExtensionUiIds?.includes(x.id)))
      setLive(undefined);setTools([]);void refresh(id).catch(report);void readState().catch(report);void checkLease().catch(report)
      if(!settled){settled=true;clearTimeout(timeout);resolve()}break
     case 'startup_error':case 'session_ended':
-     report(e.errorMessage||'Pi 세션 종료');markRunning(false);setConnected(false);close();break
+     report(e.errorMessage||'Pi 세션 종료');markRunning(false);setConnected(false);close();connection.current=undefined;break
     case 'agent_start':markRunning(true);change.current();break
     case 'message_start':
      if(typeof e.message==='object'&&e.message?.role==='assistant')setLive(e.message);break
@@ -69,7 +69,7 @@ export function usePiSession(onChange:()=>void){
      });break
     }
     case 'message_end':
-     void refresh(id).then(()=>{if(own()&&e.message?.role==='assistant')setLive(undefined)}).catch(report);break
+     void refresh(id).then(()=>{if(own()&&typeof e.message==='object'&&e.message?.role==='assistant')setLive(undefined)}).catch(report);break
     case 'tool_execution_start':
      if(e.toolCallId)setTools(old=>[...old.filter(t=>t.id!==e.toolCallId),{id:e.toolCallId!,name:e.toolName||e.toolCallId!,state:'running'}]);break
     case 'tool_execution_update':
