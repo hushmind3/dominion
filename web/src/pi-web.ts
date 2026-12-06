@@ -30,6 +30,7 @@ export function piWorkspace(){
  if(!selectedCwd)selectedCwd=(async()=>{const {cwd}=await post('/api/default-cwd');const validated=await post('/api/cwd/validate',{cwd});if(!validated.success||typeof validated.cwd!=='string')throw Error('Pi 작업 폴더 확인 실패');return validated.cwd})().catch(e=>{selectedCwd=undefined;throw e})
  return selectedCwd
 }
+export async function setPiWorkspace(cwd:string){const d=await post('/api/cwd/validate',{cwd});if(!d.success||typeof d.cwd!=='string')throw Error('작업 폴더 확인 실패');selectedCwd=Promise.resolve(d.cwd);return d.cwd}
 async function getModels(signal?:AbortSignal){
  const cwd=await piWorkspace();const d=await upstream('/api/models?cwd='+encodeURIComponent(cwd),{signal})
  if(d.modelError)throw Error(d.modelError)
@@ -48,7 +49,7 @@ function transcript(id:string,d:any){
 export async function piWebFetch(url:string,init:RequestInit={}):Promise<Response>{
  const u=new URL(url,location.origin),p=u.pathname,method=init.method||'GET'
  try{
-  if(method==='GET'&&(p==='/api/health'||p==='/api/status')){
+  if(method==='GET'&&p==='/api/status'){
    const d=await upstream('/api/agent/running',{signal:init.signal})
    return json({runtime:'Pi Web',jobs:d.runningSessionIds.length,runningSessionIds:d.runningSessionIds,awaitingInputSessionIds:d.awaitingInputSessionIds})
   }
@@ -57,31 +58,45 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
    const models:any[]=d.modelList||[],groups=new Map<string,any>()
    for(const m of models)if(!groups.has(m.provider))groups.set(m.provider,{id:m.provider,name:m.providerName||m.provider,kind:'pi',baseUrl:'',enabled:true,model:m.id})
    if(d.defaultModel&&groups.has(d.defaultModel.provider))groups.get(d.defaultModel.provider).model=d.defaultModel.modelId
-   if(p==='/api/providers')return json([...groups.values()])
+   if(p==='/api/providers')return json([...groups.values()].sort((a,b)=>Number(b.id===d.defaultModel?.provider)-Number(a.id===d.defaultModel?.provider)))
    const provider=decodeURIComponent(p.split('/')[3])
    return json(models.filter(m=>m.provider===provider).map(m=>({id:m.id,name:m.name,reasoningEfforts:d.thinkingLevels?.[m.provider+':'+m.id]?.map((v:string)=>v==='off'?'none':v)})))
   }
   if(method==='GET'&&p==='/api/agents'){
-   const cwd=await piWorkspace();const d=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd),{signal:init.signal});return json(d.profiles.map((p:any)=>({id:p.scope+':'+p.name,name:p.displayName||p.name,description:p.description,systemPrompt:p.systemPrompt,providerId:'',model:p.model||'',reasoningEffort:p.thinking==='off'?'none':p.thinking,color:p.color,piProfile:p})))
+   const cwd=await piWorkspace();const d=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd),{signal:init.signal});const catalog=await getModels(init.signal??undefined);return json(d.profiles.map((p:any)=>{const model=catalog.modelList.find((m:any)=>p.model===m.provider+'/'+m.id||p.model===m.id);return {id:p.scope+':'+p.name,name:p.displayName||p.name,description:p.description,systemPrompt:p.systemPrompt,providerId:model?.provider||'',model:model?.id||p.model||'',reasoningEffort:p.thinking==='off'?'none':p.thinking,color:p.color,piProfile:p}}))
+  }
+  if(p==='/api/agents'&&method==='POST'){
+   const input=JSON.parse(String(init.body||'{}')),cwd=await piWorkspace(),d=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd));
+   const prior=d.profiles.find((p:any)=>p.scope+':'+p.name===input.id);
+   if(prior?.scope==='builtin')return json({error:'Pi 내장 프로필은 직접 수정할 수 없습니다.'},409);
+   const {scope:oldScope,filePath,...original}=prior||{};
+   const profile={...original,name:prior?.name||input.name,displayName:input.name,description:input.description,systemPrompt:input.systemPrompt,...(input.providerId&&input.model?{model:input.providerId+'/'+input.model}:input.model?{model:input.model}:{}),...(input.reasoningEffort?{thinking:input.reasoningEffort==='none'?'off':input.reasoningEffort}:{}),color:input.color};
+   return json(await upstream('/api/subagents/profiles',{method:'PUT',body:JSON.stringify({cwd,scope:oldScope||'global',profile})}));
+  }
+  if(method==='DELETE'&&p.startsWith('/api/agents/')){
+   const id=decodeURIComponent(p.slice('/api/agents/'.length)),cwd=await piWorkspace(),d=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd));
+   const profile=d.profiles.find((p:any)=>p.scope+':'+p.name===id);
+   if(!profile||profile.scope==='builtin')return json({error:'삭제할 수 있는 Pi 사용자 프로필이 아닙니다.'},409);
+   return json(await upstream('/api/subagents/profiles',{method:'DELETE',body:JSON.stringify({cwd,scope:profile.scope,name:profile.name})}));
   }
   if(p==='/api/approvals'){
    if(method==='GET')return json([...pending.values()])
    const input=JSON.parse(String(init.body||'{}')),a=pending.get(input.id)
    if(!a||typeof input.allow!=='boolean')return json({error:'Pi 승인 요청이 만료되었습니다.'},409)
-   await cmd(a.sessionId,{type:'extension_ui_response',id:a.id,confirmed:input.allow});pending.delete(a.id);return json({resolved:true})
+   await piCommand(a.sessionId,{type:'extension_ui_response',id:a.id,confirmed:input.allow});pending.delete(a.id);return json({resolved:true})
   }
   if(p==='/api/sessions'){
    if(method==='GET'){const d=await upstream('/api/sessions?summary=1',{signal:init.signal});return json(d.sessions.map((s:any)=>row(s,s.model)))}
    if(method==='POST'){
     const input=JSON.parse(String(init.body||'{}')),cwd=await piWorkspace()
     const d=await post('/api/agent/new',{cwd,type:'ensure_session',...(input.providerId&&input.model?{provider:input.providerId,modelId:input.model}:{}),...(input.conversationMode==='chat'?{toolNames:[]}: {})})
-    newSessions.set(d.sessionId,input.conversationMode==='chat');return json({...row({id:d.sessionId,name:input.title},d.model),conversationMode:input.conversationMode||'agent'},201)
+    newSessions.set(d.sessionId,input.conversationMode==='chat');return json({...row({id:d.sessionId,cwd},d.model),conversationMode:input.conversationMode},201)
    }
   }
   if(p==='/api/attachments'&&method==='POST'){
    const a=JSON.parse(String(init.body||'{}'))
    if(typeof a.data!=='string'||typeof a.sessionId!=='string'||typeof a.name!=='string'||typeof a.mimeType!=='string')return json({error:'잘못된 첨부'},400)
-   if(a.data.length>24*1024*1024)return json({error:'첨부 파일이 너무 큽니다.'},413)
+   if(a.data.length>32*1024*1024)return json({error:'첨부 파일이 너무 큽니다.'},413)
    const id=crypto.randomUUID();uploads.set(id,a);return json({id,name:a.name,sessionId:a.sessionId})
   }
   const m=/^\/api\/sessions\/([^/]+)(?:\/([^/]+))?$/.exec(p)
@@ -109,7 +124,7 @@ export async function piWebStream(data:ChatRequest,onEvent:(e:StreamEvent)=>void
  for(const key of data.attachmentIds||[]){const a=uploads.get(key);if(!a||a.sessionId!==data.sessionId)throw Error('첨부 세션이 일치하지 않습니다.');if(/^image[/](png|jpeg|webp|gif)$/.test(a.mimeType))images.push({type:'image',data:a.data,mimeType:a.mimeType});else{const bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));message+='\n\n[첨부 '+a.name+']\n'+new TextDecoder().decode(bytes)+'\n[첨부 끝]'}}
  const id=data.sessionId
  const state=await post(pathOf(id)+'/lease')
- if(state.running||state.subagentsActive)throw Error('Pi 세션이 이미 실행 중입니다.')
+ if(state.running||state.subagentsActive)throw Error('Pi 세션이 이미 실행 중입니다. 방향 수정 또는 후속 요청을 사용하세요.')
  const chatOnly=!(data.conversationMode==='agent'&&data.toolsExecutionEnabled)
  // Pi Web recreates transient sessions when set_tools changes the resource policy.
  // A new session was already created with its desired policy; never recreate it blindly.
@@ -146,12 +161,14 @@ export async function piWebStream(data:ChatRequest,onEvent:(e:StreamEvent)=>void
     }
     if(e.type==='startup_error'||e.type==='prompt_error'||e.type==='session_ended')throw Error(e.errorMessage||'Pi 실행 종료')
     if(e.type==='agent_start')started=true
+    if(e.type==='extension_ui_closed'){pending.delete(e.id);onEvent({type:'approval_closed',id:e.id})}
+    if(e.type==='queue_update')onEvent({type:'queue_update',steering:e.steering,followUp:e.followUp})
     if(e.type==='message_update'){
      const a=e.assistantMessageEvent
      if(a?.type==='text_delta')onEvent({type:'text',text:a.delta})
      if(a?.type==='thinking_delta')onEvent({type:'reasoning',text:a.delta})
     }
-    if(e.type==='tool_execution_start')onEvent({type:'tool_start',name:e.toolName})
+    if(e.type==='tool_execution_start')onEvent({type:'tool_start',name:e.toolName,id:e.toolCallId,args:e.args})
     if(e.type==='tool_execution_end')onEvent(e.isError?{type:'tool_error',error:e.toolName+' 실패',result:e.result}:{type:'tool_end',name:e.toolName,result:e.result})
     if(e.type==='extension_ui_request'){
      if(e.method==='confirm'){
