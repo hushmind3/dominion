@@ -11,7 +11,7 @@ export function validateCriteria(raw=[],verifyCommand){
   if(!c||!Object.hasOwn(fields,c.type))fail('지원하지 않는 검증 조건')
   const clean={type:c.type}
   for(const k of fields[c.type]){if(typeof c[k]!=='string'||!c[k].trim()||c[k].length>4096||c[k].includes('\0'))fail(c.type+' 조건에 '+k+' 필요');clean[k]=c[k]}
-  if(clean.path&&(isAbsolute(clean.path)||clean.path.split(/[\\/]/).includes('..')||/^[A-Za-z]:/.test(clean.path)))fail('검증 경로는 작업 폴더 내부의 상대 경로여야 합니다.')
+  if(clean.path&&(isAbsolute(clean.path)||clean.path.startsWith('\\')||clean.path.split(/[\\/]/).includes('..')||/^[A-Za-z]:/.test(clean.path)))fail('검증 경로는 작업 폴더 내부의 상대 경로여야 합니다.')
   return clean
  })
  if(verifyCommand!==undefined){if(typeof verifyCommand!=='string'||verifyCommand.length>2048)fail('검증 명령은 최대 2048자');if(verifyCommand.trim()&&!out.some(c=>c.type==='command_succeeded'&&c.command.trim()===verifyCommand.trim()))out.push({type:'command_succeeded',command:verifyCommand.trim()})}
@@ -53,15 +53,17 @@ export function prepareCriteria(cwd,criteria){
 // Match actual native toolCall -> toolResult IDs in order. A result without
 // an observed call, an unknown error bit, or an unmatched name is not evidence.
 export function nativeReceipts(messages){
- const pending=new Map(),seen=new Set(),out=[]
+ const pending=new Map(),seen=new Set(),out=[];let invalid=false
  for(const m of messages){
-  if(m.role==='assistant'&&Array.isArray(m.content))for(const b of m.content)if(b.type==='toolCall'&&typeof b.id==='string'&&typeof b.name==='string'){if(seen.has(b.id))continue;seen.add(b.id);pending.set(b.id,b)}
+  if(m.role==='assistant'&&Array.isArray(m.content))for(const b of m.content){if(b.type!=='toolCall')continue;const id=b.toolCallId??b.id,name=b.toolName??b.name,args=b.input??b.arguments;if(typeof id!=='string'||typeof name!=='string'||seen.has(id))continue;seen.add(id);pending.set(id,{id,name,arguments:args})}
+  if(m.role==='bashExecution'||m.role==='custom')invalid=true
+  if(m.role==='toolResult'&&!pending.has(m.toolCallId))invalid=true
   if(m.role==='toolResult'&&pending.has(m.toolCallId)){
    const b=pending.get(m.toolCallId);pending.delete(m.toolCallId)
    out.push({id:b.id,tool:b.name,command:b.name==='bash'&&typeof b.arguments?.command==='string'?b.arguments.command:undefined,success:m.toolName===b.name&&m.isError===false})
   }
  }
- return {receipts:out,complete:pending.size===0}
+ return {receipts:out,complete:pending.size===0&&!invalid}
 }
 export function evaluateCriteria(cwd,criteria,evidence){
  const receipts=evidence?.complete===true?evidence.receipts||[]:[]
