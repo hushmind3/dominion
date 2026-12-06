@@ -8,7 +8,7 @@ const piTarget='http://127.0.0.1:'+Number(process.env.DOMINION_PI_WEB_PORT||3014
 const piProxy={target:piTarget,changeOrigin:true,rewrite:(path:string)=>path.replace(/^\/pi-api/,'/api'),configure(proxy:any){proxy.on('proxyReq',(request:any,incoming:any)=>{const origin=incoming.headers.origin;const allowed=['http://127.0.0.1:4322','http://localhost:4322'];if(allowed.includes(origin))request.setHeader('origin',piTarget)})}}
 const stock=process.env.VITE_DOMINION_PI_WEB==='1'
 export default defineConfig({
-  plugins: [react(), tailwindcss(), ...(stock?[{name:'dominion-product',configureServer(server:import('vite').ViteDevServer){server.middlewares.use(productMiddleware(process.env.PI_CODING_AGENT_DIR))}}]:[])],
+  plugins: [react(), tailwindcss(), ...(stock?[{name:'dominion-product',configureServer(server:import('vite').ViteDevServer){const handler=productMiddleware(process.env.PI_CODING_AGENT_DIR);server.middlewares.use(handler);server.httpServer?.once('listening',handler.start);server.httpServer?.once('close',()=>void handler.close().catch(console.error))}}]:[])],
   define: {'import.meta.env.VITE_DOMINION_PI_PORT':JSON.stringify(String(Number(process.env.DOMINION_PI_WEB_PORT||30141)))},
   server: {
     host: '127.0.0.1', port: 5173, strictPort: true,
