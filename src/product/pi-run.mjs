@@ -21,12 +21,12 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
  const lease=id=>call(agent(id)+'/lease',{})
  const abort=id=>command(id,{type:'abort'})
  async function run({dir,model,thinking,toolsEnabled=false,toolNames,sessionId,prompt,images=[],onSession=()=>{},signal,onPoll=()=>{}}){
-  let id=sessionId,baseline=0
+  let id=sessionId,baseline=0,baselineReplies=0
   const selection=toolsEnabled?(Array.isArray(toolNames)?{toolNames}:{}):{toolNames:[]}
   if(signal?.aborted)throw signal.reason
   if(id){
    const state=await lease(id);if(state.running||state.subagentsActive||state.awaitingInput)throw fail(409,'Pi 세션이 이미 사용 중입니다.')
-   const old=await snapshot(id);baseline=Number(old.stats?.tokens?.total||0)
+   const old=await snapshot(id);baseline=Number(old.stats?.tokens?.total||0);baselineReplies=Number(old.stats?.assistantMessages||0)
    if(model?.providerId&&model.model)await command(id,{type:'set_model',provider:model.providerId,modelId:model.model},signal)
    if(thinking&&thinking!=='auto')await command(id,{type:'set_thinking_level',level:thinking==='none'?'off':thinking},signal)
    const changed=await command(id,{type:'set_tools',...selection},signal)
@@ -57,7 +57,8 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
    if(user<0||!last||['error','aborted'].includes(last.stopReason))throw fail(502,last?.errorMessage||'Pi 응답이 완료되지 않았습니다.')
    const text=Array.isArray(last.content)?last.content.filter(b=>b.type==='text').map(b=>b.text).join('\n'):String(last.content||'')
    const tokens=Math.max(0,Number(d.stats?.tokens?.total||0)-baseline)
-   return {sessionId:id,text,tokens,model:last.model,providerId:last.provider,stopReason:last.stopReason}
+   const calls=Math.max(0,Number(d.stats?.assistantMessages||0)-baselineReplies)
+   return {sessionId:id,text,tokens,calls,estimatedCalls:calls,model:last.model,providerId:last.provider,stopReason:last.stopReason}
   }catch(error){
    // An interrupted HTTP admission is an unknown outcome, never a retry.
    if(accepted||signal?.aborted||!error.status)await abort(id).catch(()=>{})
