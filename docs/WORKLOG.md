@@ -172,3 +172,10 @@ Pi 코딩 에이전트 순정 SDK를 최우선 활용한다. Subagent/Plan Mode�
 - 03bd4df / [CI 47679264786](https://github.com/hushmind3/dominion/actions/runs/47679264786): 순정 Pi Web HTTP, 병렬 8 설정, 순정 세션 생성, branch2 GUI 타입 검사/빌드, 실제 Chromium의 GUI transport → Pi Web → 로컬 fixture 모델 SSE → 저장된 transcript 화면 확인 → screenshot artifact 모두 성공. 이전 models 오류 해결 확인. 상용 모델 실사용 및 병렬 작업의 실제 동시 수행 자체는 이 검사 범위 밖이다.
 - 신규 별도 검증: 기존에 사용했던 Microsoft Playwright MCP 0.0.79 원본을 임시 Pi 프로필에서 직접 연결. 로컬 fixture HTTP 페이지 실제 Chrome 방문 → MCP 도구 결과에 고유 페이지 표식이 돌아오는지 → 모델 후속 턴 → 저장된 대화/GUI 화면 확인. MCP 연결 성공만으로 합격 처리하지 않는다. 기존 기본 프로필·사용자 데이터·순정 엔진·GUI 변경 없음. 새 검증 통과 전 MCP 기본 승격 없음. direct 노출로 실행 검증하며 codemode와의 캐시 비교는 별도다.
 - 기억 후보 교체 확정 없음: sting8k/pi-workspace-memory는 원본 CI가 통과했지만 실제 index.ts 및 memoryMdCore.ts가 홈 ~/.pi/agent/settings.json을 직접 참조하고 프로젝트 단위로 분리해 DOMINION의 격리 프로필 및 사용자 장기 기억 계약과 다름. 기존 rejected 기억/예약 확장 자동 설치는 계속 제외.
+
+
+## 2026-12-07 최종 기본 경로 — 원본 프론트/백엔드 통째로
+- `npm start` → `scripts/start-pi-web.mjs` → 고정 공개 배포판 `@agegr/pi-web@0.21.0`(bundled Pi 1.8.0) → 원본 Next.js 프론트와 HTTP/SSE 백엔드 한 프로세스. http://127.0.0.1:30141. Vite 4322, `/pi-api` 프록시, 자체 API 변환, 이전 SDK 및 Desktop은 기본 실행에 포함되지 않는다.
+- 기존 `web/`와 모든 소스 및 데이터 보존. `npm run start:legacy-gui`에서만 이전 혼합 프론트를 실행한다. 기존 Pi 프로필 `.data/pi-stock-agent` 및 명시적 `PI_CODING_AGENT_DIR` 유지. 디자인 개조·패키지 자동 추가 없음.
+- `npm run test:stock:browser` 및 `npm run test:stock:mcp`는 기본 `npm start`의 Pi 원본 textarea에서 실제 메시지를 전송하고 모델 호출, 서버 저장 기록, 새로고침 후 원본 화면을 확인한다. MCP 검사는 원본 배포판, 실제 Chrome 방문 및 도구 결과를 유지. 이전 GUI 검사는 `test:legacy-gui:browser` / `test:legacy-gui:mcp`로 보존. 브라우저 테스트의 Playwright 의존성 설치는 제품 실행에 필요하지 않다.
+- 원본 구현을 재사용하므로 DOMINION의 원본 외 기능 및 별도 프론트 기능 동등성은 제품 완료 조건에서 제외한다. 새 검증 결과 확인 전 실행 통과로 표기하지 않는다.
