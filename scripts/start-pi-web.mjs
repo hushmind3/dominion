@@ -2,7 +2,6 @@
 // the entire model/tool/session/MCP/subagent runtime. No custom agent loop,
 // Electron/Tauri build, global npm install, proxy API or credential migration.
 import {spawn} from 'node:child_process';
-import {prepareAgentFeatures} from './prepare-pi-web-features.mjs';
 import {mkdir,open} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -14,10 +13,8 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 export function launchConfig(env=process.env,base=root){
  const port=Number(env.DOMINION_PI_WEB_PORT||30141);
  if(!Number.isInteger(port)||port<1024||port>65535)throw Error('DOMINION_PI_WEB_PORT must be an integer from 1024 to 65535');
- const defaultProfile=!env.PI_CODING_AGENT_DIR;
- const agentDir=resolve(env.PI_CODING_AGENT_DIR||join(base,'.data','pi-web-agent'));
- const memoryDb=resolve(env.DOMINION_MEMORY_DB||(defaultProfile?join(base,'.data','memory.sqlite'):join(agentDir,'memory.sqlite')));
- return {port,agentDir,defaultProfile,env:{...env,DOMINION_MEMORY_DB:memoryDb,PI_CODING_AGENT_DIR:agentDir,PI_WEB_APP_NAME:'DOMINION',PI_WEB_HOSTNAME:'127.0.0.1',PI_WEB_SKIP_VERSION_CHECK:'1',PI_WEB_NO_OPEN:env.PI_WEB_NO_OPEN||'0'}};
+ const agentDir=resolve(env.PI_CODING_AGENT_DIR||join(base,'.data','pi-stock-agent'));
+ return {port,agentDir,env:{...env,PI_CODING_AGENT_DIR:agentDir,PI_WEB_APP_NAME:'DOMINION',PI_WEB_HOSTNAME:'127.0.0.1',PI_WEB_SKIP_VERSION_CHECK:'1',PI_WEB_NO_OPEN:env.PI_WEB_NO_OPEN||'0'}};
 }
 
 export async function prepareProfile(agentDir){
@@ -42,7 +39,6 @@ export function npmInvocation(config){
 async function main(){
  const config=launchConfig();
  await prepareProfile(config.agentDir);
- await prepareAgentFeatures(config.agentDir,{defaultProfile:config.defaultProfile});
  const {command,args}=npmInvocation(config);
  console.log('DOMINION / Pi Web '+PI_WEB_VERSION+' / Pi '+PI_VERSION);
  console.log('Local agent profile: '+config.agentDir);

@@ -23,3 +23,11 @@ test('parallel default is 8 and existing agent settings are untouched',async()=>
   assert.equal(await readFile(file,'utf8'),authored);
  }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('fresh upstream profile is isolated and does not inject legacy memory',()=>{
+ const config=launchConfig({},'/tmp/dominion');
+ assert.equal(config.agentDir,join('/tmp/dominion','.data','pi-stock-agent'));
+ assert.equal(Object.hasOwn(config.env,'DOMINION_MEMORY_DB'),false);
+ const explicit=launchConfig({PI_CODING_AGENT_DIR:'/tmp/explicit-pi'});
+ assert.equal(explicit.agentDir,join('/tmp','explicit-pi'));
+});

@@ -2,7 +2,7 @@ name: Pi Web local smoke
 on:
   push:
     branches: [branch3]
-    paths: ['scripts/start-pi-web*', 'scripts/prepare-pi-web-features*', 'src/memory/**', 'package.json', '.github/workflows/pi-web-local-smoke.yml']
+    paths: ['scripts/start-pi-web*', 'package.json', '.github/workflows/pi-web-local-smoke.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,5 +40,5 @@ jobs:
           test "$ready" = 1
           node -e 'const assert=require("node:assert/strict");const s=require(process.env.RUNNER_TEMP+"/pi-web-settings.json");assert.equal(s.enabled,true);assert.equal(s.maxConcurrent,8);console.log("PASS real Pi Web HTTP and subagent configuration",s)'
           curl -fsS http://127.0.0.1:30141/api/agent/running
-          # Start a genuine Pi session and ask its runtime for registered commands.
-          node --input-type=module -e 'const r=await fetch("http://127.0.0.1:30141/api/agent/new",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cwd:process.cwd(),type:"ensure_session"})});const v=await r.json();if(!r.ok||!v.sessionId)throw Error(JSON.stringify(v));const c=await fetch("http://127.0.0.1:30141/api/agent/"+encodeURIComponent(v.sessionId),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"get_commands"})});const data=await c.json();if(!c.ok||!JSON.stringify(data).includes("장기 기억 검색·추가·수정·삭제"))throw Error(JSON.stringify(data));console.log("PASS real session registered DOMINION memory command")'
+          # Check the stock runtime, not a DOMINION-specific extension.
+          node --input-type=module -e 'const r=await fetch("http://127.0.0.1:30141/api/agent/new",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cwd:process.cwd(),type:"ensure_session"})});const v=await r.json();if(!r.ok||!v.sessionId)throw Error(JSON.stringify(v));const c=await fetch("http://127.0.0.1:30141/api/agent/"+encodeURIComponent(v.sessionId),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"get_commands"})});const data=await c.json();if(!c.ok||!data.success||JSON.stringify(data).includes("장기 기억 검색·추가·수정·삭제"))throw Error(JSON.stringify(data));console.log("PASS upstream Pi session without legacy memory injection")'

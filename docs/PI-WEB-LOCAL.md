@@ -1,9 +1,11 @@
 # DOMINION: 순정 Pi Web 로컬 에이전트 OS 실행 경로
 
+> 최신 2026-12-06 순정 경로 정리가 아래 이전 자동 기억 설치 기록보다 우선한다.
+
 ## 기본 실행
 Node.js 22.19 이상에서 저장소 루트의 `npm start`만 실행한다. npm은 공식 사전 빌드 배포판 `@agegr/pi-web@0.21.0`을 실행한다. Electron/Tauri, Next.js 소스 빌드, 별도 데스크톱 패키징은 필요 없다. 첫 실행에는 npm 패키지 설치 네트워크가 필요하다. 기본 주소 http://127.0.0.1:30141; 모델 설정에서 계정 또는 API 키를 등록하고 UI 언어를 한국어로 선택한다.
 
-- 새 프로필: `.data/pi-web-agent`, 기존 Desktop DB 및 자격증명과 분리. 명시적으로 `PI_CODING_AGENT_DIR`를 지정하면 해당 Pi 프로필을 이용한다. 기존 설정/키/세션을 자동 복사하지 않는다.
+- 새 프로필: `.data/pi-stock-agent`, 기존 Desktop DB 및 자격증명과 분리. 명시적으로 `PI_CODING_AGENT_DIR`를 지정하면 해당 Pi 프로필을 이용한다. 기존 설정/키/세션을 자동 복사하지 않는다.
 - 순정 built-in subagents 신규 설정: enabled=true, maxConcurrent=8. 기존 사용자 설정은 덮어쓰지 않는다. 원본 Agents 설정에서 1~32로 조절, 변경 후 필요 시 세션 reload.
 - `DOMINION_PI_WEB_PORT`로 포트 변경. `PI_WEB_NO_OPEN=1`로 브라우저 자동 열기 해제. 항상 loopback. LAN 노출은 이 런처에서 허용하지 않는다.
 - `npm run check:web-launcher`는 로컬 런처 설정 검증만 수행한다.
@@ -36,3 +38,10 @@ Pi Web 0.21.0은 순정 built-in Agent / get_subagent_result / steer_subagent, �
 ## 2026-12-06 — 기존 프로필의 확장 갱신 경로
 - 최초 배포의 Git blob 해시와 설치 manifest를 사용하여 배포본임이 확인되는 기억 확장 파일만 갱신한다. 모든 파일 사전 검사 후 동일 디렉터리 임시 파일/rename으로 각 파일 교체. 사용자 수정 파일 또는 잘못된 manifest 발견 시 중단하며 MCP 설정과 SQLite DB는 변경하지 않는다. 동시 런처 실행/외부 편집 중 전체 디렉터리 단위 원자성은 보장하지 않으므로 단일 런처를 전제로 한다.
 - 신규 회귀 테스트: 이전 관리본 갱신, 사용자 수정 파일 보존, 사전 검사 시 부분 갱신 금지, 반복 실행. 순정 Pi Web/Pi/도구 실행기 변경 없음. 이번 커밋의 실행 검증은 CI 결과 확인 전 미검증이다.
+
+
+## 2026-12-06 — 사용자 지시에 따른 순정 실행 경로 정리
+- `npm start` / `npm run start:pi-web`은 원본 @agegr/pi-web@0.21.0을 npm exec로 직접 받아 실행한다. 기존 DOMINION 메모리 복사기/DB/MCP 자동 시딩을 기본 런처에서 제거했다. 내장 subagent 기본 설정만 유지한다. 이전 소스, 데이터, web/ 원본, Desktop 보존 경로는 삭제하지 않았다.
+- 새 기본 프로필 .data/pi-stock-agent로 과거 확장 주입이 없는 상태에서 시작한다. 기존 .data/pi-web-agent 및 명시적 PI_CODING_AGENT_DIR은 그대로 보존한다. 인증·세션·기억 자동 이관 없음. 사용자가 기존 프로필을 명시하면 해당 프로필의 확장이 로드될 수 있다.
+- 공식 Pi Web 0.21.0의 package.json 및 API 소스 확인: /api/agent/new, /api/agent/:id, /api/agent/:id/events, /api/sessions, /api/models, /api/plugins. 기존 web/src/api.ts의 /api/chat 계약 및 Electron IPC와 다르므로 프론트 전송 연결은 별도 작업이다. 현재 npm start가 branch2 화면을 실행한다고 주장하지 않는다.
+- 순정 런처 검사와 이전 기억 모듈 검사를 분리. smoke는 실제 순정 세션 생성·명령 조회 및 기존 DOMINION 기억 주입 부재를 검사한다. 이번 커밋의 CI 실행 결과는 아직 확인 전이다.

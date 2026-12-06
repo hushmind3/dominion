@@ -148,3 +148,17 @@ API: `GET /api/sessions/:id/queue`(대기 수/내역), `POST`(mode=`steer|follow
 - `src/pi/`, 순정 Pi SDK, 기억, 세션 및 기존 연결 어댑터 `src/shared-ui.mjs`는 변경하지 않는다. 기본 `npm start`에서 원본 GUI가 사용하는 `/api/*`를 기존 어댑터로 라우팅하는 진입점만 맞췄다. Pi 원래 API는 직접 `node src/main.mjs` 실행 시 유지된다.
 - Windows: `npm install`, `npm ci --prefix web`, `npm run build`, `npm start` → http://127.0.0.1:4322. Vite 개발 모드에서는 PowerShell `$env:DOMINION_API_URL='http://127.0.0.1:4322'` 후 `npm run dev:ui`로 지정 (원본 Vite 설정을 변경하지 않음).
 - 이번 완료 범위는 프론트 소스 교체 및 실행 경로 변경뿐이다. 기존 API 어댑터에 없는 기능은 여전히 미연결이며 이전 Pi 전용 브라우저 테스트는 제거된 화면과 불일치한다. 브라우저/Windows 빌드 미검증. 이전 미리보기 및 두 프론트 병존 지시는 폐기한다.
+
+
+## 2026-12-06 최신 사용자 확정 — 순정 Pi 원본 우선, 프론트만 DOMINION
+- 기존 branch2 기반 web/ 화면 및 디자인을 보존한다. 기본 제품의 목표는 해당 화면 + Pi Web 로컬 백엔드 + 순정 Pi다. PI-Desktop, Rust 및 기존 자체 기억/에이전트 백엔드를 기본 실행에 다시 연결하지 않는다.
+- 원본 배포판 `@agegr/pi-web@0.21.0` (bundled Pi 1.8.0)을 그대로 다운로드/실행한다. 백엔드를 개조하는 대신 GUI의 전송 계약만 upstream API에 연결한다. 원본 설치·실행과 GUI 재연결을 구분한다.
+- 장기 기억, 예약, 협업, 기타 기능은 Pi 패키지/확장/Skills/MCP 원본을 우선 사용한다. 별도 구현을 자동 설치하지 않는다. 기존 코드 및 사용자 데이터는 보존하되 기본 실행 경로에서 제외한다.
+- 현재 순정 서버의 UI는 upstream 진단 화면이다. branch2 GUI API 연결 미완료를 완료로 표시하지 않는다.
+
+
+## 2026-12-06 — 사용자 지시에 따른 순정 실행 경로 정리
+- `npm start` / `npm run start:pi-web`은 원본 @agegr/pi-web@0.21.0을 npm exec로 직접 받아 실행한다. 기존 DOMINION 메모리 복사기/DB/MCP 자동 시딩을 기본 런처에서 제거했다. 내장 subagent 기본 설정만 유지한다. 이전 소스, 데이터, web/ 원본, Desktop 보존 경로는 삭제하지 않았다.
+- 새 기본 프로필 .data/pi-stock-agent로 과거 확장 주입이 없는 상태에서 시작한다. 기존 .data/pi-web-agent 및 명시적 PI_CODING_AGENT_DIR은 그대로 보존한다. 인증·세션·기억 자동 이관 없음. 사용자가 기존 프로필을 명시하면 해당 프로필의 확장이 로드될 수 있다.
+- 공식 Pi Web 0.21.0의 package.json 및 API 소스 확인: /api/agent/new, /api/agent/:id, /api/agent/:id/events, /api/sessions, /api/models, /api/plugins. 기존 web/src/api.ts의 /api/chat 계약 및 Electron IPC와 다르므로 프론트 전송 연결은 별도 작업이다. 현재 npm start가 branch2 화면을 실행한다고 주장하지 않는다.
+- 순정 런처 검사와 이전 기억 모듈 검사를 분리. smoke는 실제 순정 세션 생성·명령 조회 및 기존 DOMINION 기억 주입 부재를 검사한다. 이번 커밋의 CI 실행 결과는 아직 확인 전이다.

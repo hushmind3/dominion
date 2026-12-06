@@ -5,7 +5,6 @@ import {createHash} from "node:crypto";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {prepareAgentFeatures} from "./prepare-pi-web-features.mjs";
-import {launchConfig} from "./start-pi-web.mjs";
 test("installs actual memory extension and pinned native MCP configuration",async()=>{
  const dir=await mkdtemp(join(tmpdir(),"dominion-features-"));
  try{
@@ -25,7 +24,6 @@ test("installs actual memory extension and pinned native MCP configuration",asyn
 test("external profile isolates memory and does not seed external MCP",async()=>{
  const dir=await mkdtemp(join(tmpdir(),"dominion-external-"));
  try{
-  assert.equal(launchConfig({PI_CODING_AGENT_DIR:dir}).env.DOMINION_MEMORY_DB,join(dir,"memory.sqlite"));
   await prepareAgentFeatures(dir);
   await assert.rejects(readFile(join(dir,"mcp.json")),e=>e.code==="ENOENT");
  }finally{await rm(dir,{recursive:true,force:true});}
