@@ -86,7 +86,7 @@ export async function piWebStream(data:ChatRequest,onEvent:(e:StreamEvent)=>void
  if(data.webSearch||data.autoLearning)throw Error('Pi 에이전트 실행 모드에서 검색 MCP와 기억 확장을 사용하세요.')
  const images:{type:'image';data:string;mimeType:string}[]=[]
  let message=data.input
- for(const key of data.attachmentIds||[]){const a=uploads.get(key);if(!a||a.sessionId!==data.sessionId)throw Error('첨부 세션이 일치하지 않습니다.');if(/^image\\/(png|jpeg|webp|gif)$/.test(a.mimeType))images.push({type:'image',data:a.data,mimeType:a.mimeType});else{const bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));message+='\n\n[첨부 '+a.name+']\n'+new TextDecoder().decode(bytes)+'\n[첨부 끝]'}}
+ for(const key of data.attachmentIds||[]){const a=uploads.get(key);if(!a||a.sessionId!==data.sessionId)throw Error('첨부 세션이 일치하지 않습니다.');if(/^image[/](png|jpeg|webp|gif)$/.test(a.mimeType))images.push({type:'image',data:a.data,mimeType:a.mimeType});else{const bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));message+='\n\n[첨부 '+a.name+']\n'+new TextDecoder().decode(bytes)+'\n[첨부 끝]'}}
  const id=data.sessionId
  const state=await post(pathOf(id)+'/lease')
  if(state.running||state.subagentsActive)throw Error('Pi 세션이 이미 실행 중입니다.')
