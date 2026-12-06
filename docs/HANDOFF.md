@@ -1,5 +1,13 @@
 # branch3 인수인계 — 2026-12-02
 
+## 2026-12-07 작업 완료 조건 및 관찰 기반 개선안 이식
+- 원본 branch2 `2a3ce0033399574adb6aa76598f910469829f464`의 src/api/services/automation/jobs.rs, engine/services/decision/verification.rs, improve.rs, adaptation_loop.rs, conversation/chat/outcome.rs 대조. 순정 Pi 모델/도구 루프는 유지.
+- src/product/verification.mjs: 명시적 file_exists, file_absent, file_changed, file_contains, file_equals, tool_succeeded, command_succeeded 7종. 최대 20개, 서버가 실제 실행 직전 SHA-256 baseline 생성, 사용자 제공 가짜 baseline 폐기. 작업 폴더 상대 경로/심볼릭 링크 거부, 파일 8MiB 상한. Pi Web v0.21.0 lib/types.ts의 toolCallId/toolName/input과 native toolResult의 ID/이름/isError=false를 매칭. 명령 일치 및 이후 잠재 변경/중첩 실행 여부 검사. 검증기가 자체 shell을 실행하지 않는다. 별도 쓰기 receipt 검증·자동 추론 criteria·실험 기반 oracle의 완전 동등 구현은 아니다.
+- pi-run.mjs: 원래 제출한 prompt의 실제 저장 turn 및 새 userMessages 카운트로 이전 응답 오인 방지, native tool receipt 도출. work.mjs: 검증 결과 succeeded/failed/answered_unverified, 검증 결과와 개선안 관측/종료 상태 원자적 커밋, 경험/성장 집계 연결. 명시 조건은 원래 목표의 일부만 검증하므로 전체 목표의 보편적 성공을 뜻하지 않는다. 자동 다회 재실행은 하지 않고 focused/conservative 정책을 Pi 프롬프트로 전달.
+- 개선안: 실제 조건 실패에서 proposed 전략을 만들고 기존 /api/improvements의 approve/reject를 복원. 같은 cwd/agent/조건 fingerprint의 승인된 지침만 주입, 적용 결과 집계, 적용 후 성공 없이 실패 3회면 proposed로 되돌려 재검토. 이는 인과적 성능 향상 검증이 아닌 보수적 관측 규칙이다. 도구 정책 자동 변경, canary/독립 실험 기반 promotion, 전이 원리·자체 스킬 생성, managed team, 일반 채팅 전체 검증은 여전히 미이식.
+- 기존 ProductJobForm, Operations, LearningRecords에 실제 완료 조건 입력·결과·채택/제외 연결. 새로운 UI 셸을 만들지 않았다. Pi Web upstream 정확한 고정 소스 참고: https://github.com/agegr/pi-web/blob/v0.21.0/lib/types.ts 및 lib/agent-session-wrapper.ts, 2026-12-07 조회.
+- test/product.verification.test.mjs 3개 추가(실제 파일/가짜 baseline/심볼릭 링크, native 영수증과 freshness, fixture Pi 경계의 영속 승인·실패/성공 구분). run 47717712469 job 146297815308 진행 중으로 신규 테스트 통과 여부 미확정. 이전 Rust 이전 테스트 run 47712633255 job 146281624738은 통과, 해당 전체 workflow는 legacy 브라우저 단계 실패. 최신 전체 GUI 실동작 검증 및 실제 사용자 DB 적용 없음.
+
 ## 2026-12-07 추가 제품 이식 — 채널·학습·병렬·Rust 데이터 이전
 - 사용자 지시로 branch2 UI 원본 시점 `2a3ce0033399574adb6aa76598f910469829f464`의 telegram.rs, discord.rs, bridge.rs, room_knowledge.rs, learning.rs, agent_growth.rs, room_state.rs, db.rs를 다시 대조했다. 순정 Pi 1.8.0 / Pi Web 0.21.0 모델·도구 실행 루프는 수정하지 않았다.
 - channel-inbound.mjs 및 기존 channel-adapter/channels/work: Discord REST v10 및 Telegram Bot API 수신, 최초 커서에서 과거 수신 제외, Discord 최대 2000건 역방향 페이지, Telegram offset, 지정 서버/채팅과 봇 인증, 허용된 사람 ID만 수신, 봇/웹훅 무시, 원본 방 ledger에 멱등 제출 후 커서 갱신, 원래 연결로 응답 및 명시 동기화의 owner/assistant 전송, 멘션 무력화, 전송 receipt 기반 outbox. 원격 도구 권한은 부여하지 않는 보수적 이식이며 원본의 외부 봇 응답 및 허용된 원격 도구 기능과 차이가 있다. 실제 서비스 토큰으로 호출하지 않았다.
