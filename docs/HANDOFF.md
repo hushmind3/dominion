@@ -27,3 +27,9 @@ web/는 기존 Git tree c72497fd5c1f3680a3599ce84317c810cb6d5a8f 그대로 유�
 - 이전 HEAD e6957fd: Windows 공식 Codex handshake CI 47530482508 성공. 기존 Rust 개발 CI 47530482532 실패; frontend-typecheck 로그에서 삭제된 자체 Rust 파일 참조 ENOENT 확인. 기존 검증을 임의 삭제하거나 완화하지 않음.
 - bridge/http.mjs: 기존 usage 응답에 공식 스레드 사용량 객체 전체 전달. Chat.tsx: 기존 토큰 팝오버에 누적/최근 캐시 적중률, 입력·출력·추론·캐시 쓰기·컨텍스트 한도 표시. 보고값이 없는 재시작/과거 대화는 미확인으로 표시. ConversationParts.tsx: 미확인 합계는 —로 표시. 기존 GUI 디자인 및 공식 codex/ 원본 미수정. 메모리의 실시간 보고만 연결했으며 재시작 후 영속 사용량 복구는 미구현.
 - bridge/usage.test.mjs: 공식 알림 구조의 테스트 fixture로 HTTP 전달, 세션 격리, 미보고 503, 0 캐시 보존을 검증하도록 추가. Windows workflow에 실행 연결. 이 커밋 작성 시 실제 Node/Windows/실모델 실행 검증은 아직 수행하지 않았음. 다음: 결과 확인 후 공식 파일 첨부/승인 등 미연결 경로 연결 및 구형 테스트 계약 재정립.
+
+
+## 2026-12-06 사용자 재확정 — GUI 호출 전환
+- 사용자 지시: 기존 GUI에서 예전 엔진 호출을 떼고 전부 Codex에 맞춘다. GUI 디자인 및 codex/ 원본 보존. 최신 HEAD 5d20795 기준 Windows 공식 CI 47648552280 성공, 구형 개발 CI 47648552328 실패(삭제된 Rust 파일, 기존 API/SDK 및 그룹 UI 계약). 실패 테스트는 삭제하거나 우회하지 않음.
+- 채팅 슬래시 명령 /tools와 /mcp list/search를 공식 mcpServerStatus/list 및 plugin/list 결과로 전환. /tools는 MCP 카탈로그만 표시하며 내장 도구를 추정하지 않음. /compact는 공식 thread/compact/start에 위임하고 접수와 완료를 구분. /clear는 이전 대화 삭제 대신 새 스레드 시작(기록 보존)으로 변경. 공식 타입과 계약은 vendored rust-v0.174.0의 ThreadCompactStartParams/Response, ListMcpServerStatusResponse, McpServerStatus, PluginListResponse, PluginSummary 및 app-server README에서 확인. 외부 구현 추가 없음.
+- 검증: bridge/compact.test.mjs에서 resume/compact 공식 RPC 전달 및 202 접수 확인 fixture 추가, Windows CI 연결. 현재 커밋 작성 시 실행 미확인. 기존 레거시 호출이 남은 Chat 파일 첨부/자체 학습/로컬 모델 런타임, Rooms, Memory, Agents, Operations, Models, OwnerProfile, Home 등은 전체 전환 미완료. 다음 세션에서 이 경로들을 공식 API와 실제 동작으로 교체. 공식 지원 범위 밖 기능을 허위 구현하지 않는다.

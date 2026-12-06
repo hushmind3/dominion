@@ -23,6 +23,8 @@ import {translateError} from '../i18n/errors'
 import {classifyRuntimeFailure,modelPreflight,type LaunchCapabilities} from '../utils/modelHardware'
 import {localRuntimeSetupHref} from '../utils/modelHubRoute'
 
+import type {ListMcpServerStatusResponse} from '../../../codex/codex-rs/app-server-protocol/schema/typescript/v2/ListMcpServerStatusResponse'
+import type {PluginListResponse} from '../../../codex/codex-rs/app-server-protocol/schema/typescript/v2/PluginListResponse'
 import type {ThreadTokenUsage} from '../../../codex/codex-rs/app-server-protocol/schema/typescript/v2/ThreadTokenUsage'
 type LearningResult={memories:number;skill:boolean}
 type LearningJob=JobState & {result?:LearningResult}
@@ -453,21 +455,23 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     setCommandInfo(t('chat.cmd.status',{agents:state.agents,providers:state.providers,executions:state.executions,jobs:state.jobs}));return;
    }
    if(name==='tools'){
-    const found=await get<{name:string}[]>('/api/tools');
-    setCommandInfo(t('chat.cmd.tools',{count:found.filter(x=>x.name).length,list:found.filter(x=>x.name).map(x=>x.name).join(' · ')}));return;
+    const {data}=await get<ListMcpServerStatusResponse>('/api/codex/mcp');
+    const names=data.flatMap(server=>Object.keys(server.tools).map(tool=>server.name+'/'+tool));
+    setCommandInfo((loc==='en'?'Codex MCP tools: ':'Codex MCP 도구: ')+names.length+'\n'+names.join(' · ')+(data.some(s=>s.toolsError)?'\n'+(loc==='en'?'Some server catalogs could not be loaded.':'일부 서버의 도구 목록 조회 실패.'):''));
+    return;
    }
    if(name==='mcp'){
     if(!arg){window.location.hash='#/extensions';return}
     if(arg==='list'){
-     const servers=await get<{name?:string;transport?:string;enabled?:boolean}[]>('/api/mcp');
-     setCommandInfo(servers.length?servers.map(server=>'• '+(server.name||'MCP')+' · '+(server.enabled===false?'비활성':'활성')+' · '+(server.transport||'stdio')).join('\n'):'등록된 MCP 서버가 없습니다.');
+     const {data}=await get<ListMcpServerStatusResponse>('/api/codex/mcp');
+     setCommandInfo(data.length?data.map(server=>'• '+server.name+' · '+server.authStatus+(server.toolsError?' · '+server.toolsError:'')).join('\n'):(loc==='en'?'No MCP servers reported by Codex.':'Codex가 보고한 MCP 서버가 없습니다.'));
      return;
     }
-    const query=arg.replace(/^search\s+/i,'').trim();
-    if(!query||query===arg){setCommandInfo('사용법: /mcp search 검색어 · /mcp list · /mcp');return}
-    const page=await get<{items?:{name?:string;displayName?:string;summary?:string}[]}>('/api/plugins/catalog?view=search&sort=recommended&q='+encodeURIComponent(query));
-    const items=page.items||[];
-    setCommandInfo(items.length?items.slice(0,10).map(item=>'• '+(item.displayName||item.name||'Plugin')+(item.summary?' — '+item.summary:'')).join('\n'):'검색 결과가 없습니다.');
+    const query=arg.replace(/^search\s+/i,'').trim().toLowerCase();
+    if(!query||query===arg.toLowerCase()){setCommandInfo('사용법: /mcp search 검색어 · /mcp list · /mcp');return}
+    const catalog=await get<PluginListResponse>('/api/codex/plugins');
+    const items=catalog.marketplaces.flatMap(m=>m.plugins).filter(p=>[p.name,p.interface?.displayName,p.interface?.shortDescription,...p.keywords].join(' ').toLowerCase().includes(query));
+    setCommandInfo(items.length?items.slice(0,10).map(p=>'• '+(p.interface?.displayName||p.name)+(p.interface?.shortDescription?' — '+p.interface.shortDescription:'')).join('\n'):(loc==='en'?'No matching Codex marketplace plugins.':'Codex 마켓플레이스 검색 결과가 없습니다.'));
     return;
    }
    if(['skills','memory','agents','settings'].includes(name)){
@@ -479,9 +483,9 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     setCommandInfo(t('chat.cmd.renamed',{name:arg}));return;
    }
    if(name==='clear'){
-    if(!window.confirm(t('chat.cmd.confirmClear')))return;
-    await post('/api/sessions/'+current+'/clear',{});await transcript.reload();
-    setCommandInfo(t('chat.cmd.cleared'));return;
+    if(!window.confirm(loc==='en'?'Start a new conversation? The current Codex thread will be preserved.':'새 대화를 시작할까요? 기존 Codex 대화 기록은 보존됩니다.'))return;
+    resetLocal();
+    setCommandInfo(loc==='en'?'New conversation. Previous thread preserved.':'새 대화 · 기존 스레드 보존');return;
    }
    if(name==='fork'){
     const copied=await post<ChatSession>('/api/sessions/'+current+'/fork',{});
@@ -489,10 +493,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     setCommandInfo(t('chat.cmd.forked',{title:copied.title}));return;
    }
    if(name==='compact'){
-    if(!model||!providerId)throw Error(t('chat.cmd.needModel'));
-    const result=await post<{summarized:number;remaining:number}>('/api/sessions/'+current+'/compact',{providerId,model});
-    await transcript.reload();
-    setCommandInfo(t('chat.cmd.compacted',{summarized:result.summarized,remaining:result.remaining}));return;
+    await post<{accepted:boolean}>('/api/sessions/'+encodeURIComponent(current)+'/compact',{});
+    setCommandInfo(loc==='en'?'Codex accepted context compaction. Completion is asynchronous.':'Codex 컨텍스트 압축 요청 접수 · 실제 완료는 별도 진행');return;
    }
    if(name==='export'){
     const exported=await get<ChatMessage[]>('/api/sessions/'+current+'/messages');

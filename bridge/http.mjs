@@ -141,7 +141,7 @@ export function makeServer(rpc,{webRoot,cwd,port=4321}){
         if(q.title){await rpc.call('thread/name/set',{threadId:r.thread.id,name:String(q.title).slice(0,100)});r.thread.name=q.title}
         record('session',r.thread.id);return respond(res,201,row(r.thread))
       }
-      const session=/^\/api\/sessions\/([a-zA-Z0-9_-]{1,128})(?:\/(messages|usage|cancel|cancel-status|rename|fork))?$/.exec(path)
+      const session=/^\/api\/sessions\/([a-zA-Z0-9_-]{1,128})(?:\/(messages|usage|cancel|cancel-status|rename|fork|compact))?$/.exec(path)
       if(session){
         const [,id,action]=session
         if(action==='messages'&&method==='GET')return respond(res,200,transcript((await rpc.call('thread/read',{threadId:id,includeTurns:true})).thread))
@@ -149,6 +149,12 @@ export function makeServer(rpc,{webRoot,cwd,port=4321}){
         if(action==='cancel'&&method==='POST'){const run=runs.get(id);if(!run)return respond(res,200,{cancelled:false});if(!run.turnId)throw fault('Turn is starting',409);await rpc.call('turn/interrupt',{threadId:id,turnId:run.turnId});return respond(res,200,{cancelled:true})}
         if(action==='cancel-status'&&method==='GET')return respond(res,200,{stopped:!runs.has(id)})
         if(action==='rename'&&method==='POST'){const q=await body(req);await rpc.call('thread/name/set',{threadId:id,name:String(q.title??'').slice(0,100)});record('session',id);return respond(res,200,{id})}
+        if(action==='compact'&&method==='POST'){
+          if(runs.has(id))throw fault('Stop active turn before compacting',409)
+          await resume(id)
+          await rpc.call('thread/compact/start',{threadId:id})
+          return respond(res,202,{accepted:true})
+        }
         if(action==='fork'&&method==='POST'){const r=await rpc.call('thread/fork',{threadId:id});loaded.set(r.thread.id,r.thread);record('session',r.thread.id);return respond(res,200,row(r.thread))}
         if(!action&&method==='DELETE'){if(runs.has(id))throw fault('Stop turn first',409);await rpc.call('thread/archive',{threadId:id});loaded.delete(id);record('session',id);return respond(res,200,{archived:true})}
       }

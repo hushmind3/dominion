@@ -26,7 +26,7 @@
     "key": "clear",
     "command": "/clear",
     "name": "대화 초기화",
-    "description": "현재 대화의 메시지를 지우고 처음부터 시작합니다",
+    "description": "기존 Codex 대화를 보존하고 새 대화를 시작합니다",
     "group": "세션"
   },
   {
@@ -47,7 +47,7 @@
     "key": "compact",
     "command": "/compact",
     "name": "컨텍스트 압축",
-    "description": "모델로 앞선 대화를 요약하고 최근 메시지를 유지합니다",
+    "description": "공식 Codex 컨텍스트 압축을 요청합니다",
     "group": "세션"
   },
   {
@@ -100,7 +100,7 @@
     "key": "tools",
     "command": "/tools",
     "name": "도구 목록",
-    "description": "등록된 기본 도구 및 MCP 도구를 조회합니다",
+    "description": "Codex가 보고한 MCP 도구 목록을 조회합니다",
     "group": "도구 · 확장"
   },
   {
