@@ -60,13 +60,18 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
  const roomHistory=id=>messages(id).map((m,i)=>({...m,sequence:i+1}))
  const readerKey=(r,agentId)=>'reader-'+hash(r.id,r.sessionId,agentId)
  const readPosition=(r,agentId)=>get('room_reader',readerKey(r,agentId))?.readCursor||0
+ const experience=()=>jobs().filter(j=>j.kind==='room_learning'&&j.status==='completed').map(j=>({id:j.id,lesson:'방 지식 추출 · '+(j.result?.knowledge||0)+'개',request:j.roomSnapshot?.name,outcome:'answered_unverified',status:j.status,scope:'room',evidenceMessageIds:j.batch?.map(m=>m.id)||[],createdAt:j.createdAt,review:j.result}))
+ const growth=()=>{const rows=new Map();for(const j of jobs()){const entries=j.kind==='prompt'&&j.nativeSessionId?[{agentId:j.input.agentId,status:j.status,taskOutcome:j.result?.taskOutcome}]:j.executions||[];for(const e of entries){if(!e.agentId||['queued','running','cancelling'].includes(e.status))continue;const row=rows.get(e.agentId)||{id:e.agentId,name:j.agentSnapshot?.find(a=>a.id===e.agentId)?.name||j.profile?.name||e.agentId,growth:{runs:0,ratedRuns:0,succeeded:0,failed:0,unrated:0,answeredUnverified:0,guidance:[]}};const g=row.growth;g.runs++;if(e.taskOutcome==='succeeded')g.succeeded++;else if(e.taskOutcome==='failed')g.failed++;else{g.unrated++;if(e.taskOutcome==='answered_unverified'||e.status==='completed')g.answeredUnverified++}g.ratedRuns=g.succeeded+g.failed;g.successRate=g.ratedRuns?g.succeeded/g.ratedRuns:null;rows.set(e.agentId,row)}}return {agents:[...rows.values()],sharedMethods:[],algorithmStats:[]}}
+ const usage=()=>{const groups=new Map();for(const j of jobs()){const entries=j.kind==='room'?j.executions||[]:j.result&&j.nativeSessionId?[j.result]:[];for(const e of entries){if(!Number.isFinite(e.tokens)||e.status&&e.status!=='completed')continue;const providerId=e.providerId||'unknown',model=e.model||'unknown',purpose=j.kind,key=JSON.stringify([providerId,model,purpose]);const row=groups.get(key)||{providerId,model,purpose,calls:0,totalTokens:0,estimatedCalls:0};row.calls+=Number.isFinite(e.calls)?e.calls:0;row.totalTokens+=e.tokens;groups.set(key,row)}}const all=[...groups.values()];return {calls:all.reduce((n,g)=>n+g.calls,0),totalTokens:all.reduce((n,g)=>n+g.totalTokens,0),groups:all,scope:'product'}}
  const knowledge=id=>{room(id);return list('knowledge').filter(k=>k.roomId===id).sort((a,b)=>Number(b.status==='active')-Number(a.status==='active')||b.updatedAt.localeCompare(a.updatedAt))}
  function enqueueLearning(id,through,automatic=false){
   const r=room(id),all=messages(id),end=through?all.findIndex(m=>m.id===through)+1:all.length
   if(!end)fail(400,'학습할 대화가 없습니다.')
   const boundary=get('learning_checkpoint',r.sessionId)?.throughMessageId
   const start=boundary?all.findIndex(m=>m.id===boundary)+1:0
-  const eligible=all.slice(start,end).filter(m=>!m.metadata?.origin&&['user','assistant'].includes(m.role)&&m.content.trim())
+  const pending=jobs(id).find(j=>j.kind==='room_learning'&&active(j));if(pending)return pending
+  const sources=new Map(all.map(m=>[m.id,m]))
+  const eligible=all.slice(start,end).filter(m=>!m.metadata?.origin&&!sources.get(m.metadata?.replyToMessageId)?.metadata?.origin&&['user','assistant'].includes(m.role)&&m.content.trim())
   if(!eligible.length)return {status:'already_learned'}
   if(automatic&&!shouldLearn(eligible))return {status:'skipped_social'}
   // Freeze a bounded forward page, never advance past unprocessed history.
@@ -205,7 +210,7 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
       const hasReply=!/^(?:\(?pass\.?\)?|\s*)$/i.test(result.text.trim()),replyId='room-reply-'+hash(j.id,turn)
       if(hasReply)put('message',{id:'room-reply-'+hash(j.id,turn),session_id:r.sessionId,role:'assistant',agent_id:agentId,content:result.text,created_at:now(),metadata:{nativeSessionId:result.sessionId,replyToMessageId:j.input.replyToMessageId,speakerName:agent.name,usage:{totalTokens:result.tokens,model:result.model,providerId:result.providerId}}})
       if(hasReply&&through>readPosition(r,agentId))put('room_reader',{id:readerKey(r,agentId),roomId:r.id,sessionId:r.sessionId,agentId,readCursor:through,lastMessageId:replyId,sourceMessageId:j.input.replyToMessageId,updatedAt:now()})
-      update({result:{tokens:total},executions:get('job',j.id).executions.map(e=>e.id===execution.id?{...e,status:'completed',sessionId:result.sessionId,tokens:result.tokens,model:result.model,providerId:result.providerId,taskOutcome:'answered_unverified',finishedAt:now()}:e)})
+      update({result:{tokens:total},executions:get('job',j.id).executions.map(e=>e.id===execution.id?{...e,status:'completed',sessionId:result.sessionId,tokens:result.tokens,calls:result.calls,model:result.model,providerId:result.providerId,taskOutcome:'answered_unverified',finishedAt:now()}:e)})
      })
      }
      const failure=settled.find(o=>o.status==='rejected');if(failure)throw failure.reason
@@ -216,14 +221,14 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
     const result=await pi.run({dir:r.cwd,model:r.models?.[0],toolsEnabled:false,prompt:learningPrompt(j.batch),signal:controller.signal,onSession:nativeSessionId=>tx(()=>{bindScope(nativeSessionId,JSON.stringify(['room',r.id]));update({nativeSessionId})})})
     if(controller.signal.aborted)throw controller.signal.reason
     total=result.tokens;const parsed=parseKnowledge(result.text,j.batch,{roomId:r.id,sessionId:r.sessionId,prior:knowledge(r.id)})
-    tx(()=>{for(const record of parsed.records)put('knowledge',record);for(const id of parsed.superseded)patch('knowledge',id,{status:'superseded'});put('learning_checkpoint',{id:r.sessionId,throughMessageId:j.input.throughMessageId,updatedAt:now()});update({result:{tokens:total,memories:parsed.records.length,knowledge:parsed.records.length,rejected:parsed.rejected,superseded:parsed.superseded.length,model:result.model,providerId:result.providerId}})})
+    tx(()=>{for(const record of parsed.records)put('knowledge',record);for(const id of parsed.superseded)patch('knowledge',id,{status:'superseded'});put('learning_checkpoint',{id:r.sessionId,throughMessageId:j.input.throughMessageId,updatedAt:now()});update({result:{tokens:total,calls:result.calls,memories:parsed.records.length,knowledge:parsed.records.length,rejected:parsed.rejected,superseded:parsed.superseded.length,model:result.model,providerId:result.providerId}})})
    }else{
     const input=j.input,profile=j.profile
     const result=await pi.run({dir:input.workspaceDir,model:input.providerId?input:profile,thinking:input.thinking===false?'none':input.reasoningEffort||profile?.reasoningEffort,toolsEnabled:input.toolsEnabled,toolNames:profile?.profile?.tools,prompt:profile?.systemPrompt?profile.systemPrompt+'\n\n사용자 작업:\n'+input.prompt:input.prompt,signal:controller.signal,onSession:nativeSessionId=>tx(()=>{bindScope(nativeSessionId,'local',input.agentId);update({nativeSessionId})})})
     total=result.tokens;update({result:{...result,tokens:total}})
    }
    update({status:controller.signal.aborted?'cancelled':'completed',roomState:{inFlight:false},finishedAt:now(),result:{...get('job',j.id).result,tokens:total}})
-   if(j.kind==='room'&&!controller.signal.aborted&&j.roomSnapshot.autoLearning&&!j.request.origin){const last=messages(j.input.roomId).filter(m=>m.metadata?.replyToMessageId===j.input.replyToMessageId||m.id===j.input.replyToMessageId).at(-1);if(last)enqueueLearning(j.input.roomId,last.id,true)}
+   if(j.kind==='room'&&!controller.signal.aborted&&j.roomSnapshot.autoLearning&&!j.request.origin){const last=messages(j.input.roomId).filter(m=>m.metadata?.replyToMessageId===j.input.replyToMessageId||m.id===j.input.replyToMessageId).at(-1);if(last)try{enqueueLearning(j.input.roomId,last.id,true)}catch(e){update({learningError:String(e.message||e)})}}
   }catch(e){update({status:controller.signal.aborted?'cancelled':'needs_review',error:String(e.message||e),roomState:{inFlight:false},finishedAt:now(),executions:(get('job',j.id).executions||[]).map(x=>x.status==='running'?{...x,status:controller.signal.aborted?'cancelled':'needs_review',finishedAt:now()}:x)})}
   finally{controllers.delete(j.id)}
  }
@@ -236,5 +241,5 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
   }finally{dispatching=false}
  }
  if(dispatch){timer=setInterval(()=>void kick().catch(console.error),1000);timer.unref();void kick().catch(console.error)}
- return {knowledge,enqueueLearning,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
+ return {knowledge,enqueueLearning,experience,growth,usage,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
 }
