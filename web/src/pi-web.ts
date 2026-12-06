@@ -91,13 +91,20 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
   if(method==='GET'&&p==='/api/agents'){
    const cwd=await piWorkspace();const d=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd),{signal:init.signal});const catalog=await getModels(init.signal??undefined);return json(d.profiles.map((p:any)=>{const model=catalog.modelList.find((m:any)=>p.model===m.provider+'/'+m.id||p.model===m.id);return {id:p.scope+':'+p.name,name:p.displayName||p.name,description:p.description,systemPrompt:p.systemPrompt,providerId:model?.provider||'',model:model?.id||p.model||'',reasoningEffort:p.thinking==='off'?'none':p.thinking,color:p.color,piProfile:p}}))
   }
+  if(p==='/api/agents/bulk-model'&&method==='POST'){
+   const input=JSON.parse(String(init.body||'{}')),cwd=await piWorkspace(),data=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd));
+   const targets=data.profiles.filter((p:any)=>input.agentIds?.includes(p.scope+':'+p.name)&&p.scope!=='builtin');
+   if(targets.length!==input.agentIds?.length)return json({error:'내장 또는 찾을 수 없는 프로필은 일괄 변경할 수 없습니다.'},409);
+   let count=0;for(const p of targets){const {scope,filePath,...profile}=p;await upstream('/api/subagents/profiles',{method:'PUT',body:JSON.stringify({cwd,scope,profile:{...profile,model:input.providerId+'/'+input.model,thinking:input.reasoningEffort==='none'?'off':input.reasoningEffort||undefined}})});count++}
+   return json({count});
+  }
   if(p==='/api/agents'&&method==='POST'){
    const input=JSON.parse(String(init.body||'{}')),cwd=await piWorkspace(),d=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd));
    const prior=d.profiles.find((p:any)=>p.scope+':'+p.name===input.id);
    if(prior?.scope==='builtin')return json({error:'Pi 내장 프로필은 직접 수정할 수 없습니다.'},409);
    const {scope:oldScope,filePath,...original}=prior||{};
    const defaults=prior?{}:{tools:(await upstream('/api/tools/settings')).builtinTools||['read','bash','edit','write','grep','find','ls'],loadSkills:false,loadExtensions:false,codemode:'off',mcp:'off',promptMode:'append',inheritContext:false,runInBackground:false,enabled:true};
-   const profile={...defaults,...original,name:prior?.name||input.name,displayName:input.name,description:input.description||'',systemPrompt:input.systemPrompt||'',...(input.providerId&&input.model?{model:input.providerId+'/'+input.model}:input.model?{model:input.model}:{}),...(input.reasoningEffort?{thinking:input.reasoningEffort==='none'?'off':input.reasoningEffort}:{}),color:input.color};
+   const profile={...defaults,...original,name:prior?.name||('agent-'+crypto.randomUUID().slice(0,12)),displayName:input.name,description:input.description||'',systemPrompt:input.systemPrompt||'',...(input.providerId&&input.model?{model:input.providerId+'/'+input.model}:input.model?{model:input.model}:{}),...(input.reasoningEffort?{thinking:input.reasoningEffort==='none'?'off':input.reasoningEffort}:{}),color:input.color};
    return json(await upstream('/api/subagents/profiles',{method:'PUT',body:JSON.stringify({cwd,scope:oldScope||'global',profile})}));
   }
   if(method==='DELETE'&&p.startsWith('/api/agents/')){
