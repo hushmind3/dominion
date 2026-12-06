@@ -20,18 +20,19 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
  const snapshot=id=>call('/api/sessions/'+encodeURIComponent(id)+'?tail=1000&tree=summary')
  const lease=id=>call(agent(id)+'/lease',{})
  const abort=id=>command(id,{type:'abort'})
- async function run({dir,model,thinking,toolsEnabled=false,sessionId,prompt,images=[],onSession=()=>{},signal,onPoll=()=>{}}){
+ async function run({dir,model,thinking,toolsEnabled=false,toolNames,sessionId,prompt,images=[],onSession=()=>{},signal,onPoll=()=>{}}){
   let id=sessionId,baseline=0
+  const selection=toolsEnabled?(Array.isArray(toolNames)?{toolNames}:{}):{toolNames:[]}
   if(signal?.aborted)throw signal.reason
   if(id){
    const state=await lease(id);if(state.running||state.subagentsActive||state.awaitingInput)throw fail(409,'Pi 세션이 이미 사용 중입니다.')
    const old=await snapshot(id);baseline=Number(old.stats?.tokens?.total||0)
    if(model?.providerId&&model.model)await command(id,{type:'set_model',provider:model.providerId,modelId:model.model},signal)
    if(thinking&&thinking!=='auto')await command(id,{type:'set_thinking_level',level:thinking==='none'?'off':thinking},signal)
-   const changed=await command(id,{type:'set_tools',...(toolsEnabled?{}:{toolNames:[]})},signal)
+   const changed=await command(id,{type:'set_tools',...selection},signal)
    if(changed?.sessionId)id=changed.sessionId
   }else{
-   const d=await call('/api/agent/new',{type:'ensure_session',cwd:dir,...(model?.providerId&&model.model?{provider:model.providerId,modelId:model.model}:{}),...(thinking&&thinking!=='auto'?{thinkingLevel:thinking==='none'?'off':thinking}:{}),...(!toolsEnabled?{toolNames:[]}:{})},'POST',signal)
+   const d=await call('/api/agent/new',{type:'ensure_session',cwd:dir,...(model?.providerId&&model.model?{provider:model.providerId,modelId:model.model}:{}),...(thinking&&thinking!=='auto'?{thinkingLevel:thinking==='none'?'off':thinking}:{}),...selection},'POST',signal)
    if(!d.sessionId)throw fail(502,'Pi 세션 ID 없음');id=d.sessionId
   }
   // Persist native session ID before admitting any billable prompt.
