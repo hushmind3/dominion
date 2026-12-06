@@ -1,3 +1,4 @@
+import {piWebEnabled,piApi} from '../pi-web'
 import { DialogBackdrop, DialogPanel } from "../components/Dialog";
 import { StatusPill } from "../components/StatusPill";
 import {
@@ -126,7 +127,7 @@ export function AgentsPage() {
         description={t('agents.description')}
         actions={
           <>
-            <Action variant="secondary" onClick={()=>setShowPersonaImport(true)}><FolderInput size={16}/> {t('agents.import')}</Action>
+            {!piWebEnabled&&<Action variant="secondary" onClick={()=>setShowPersonaImport(true)}><FolderInput size={16}/> {t('agents.import')}</Action>}
             <Action
               variant="secondary"
               onClick={() => {
@@ -158,6 +159,7 @@ export function AgentsPage() {
           </>
         }
       />
+      {piWebEnabled&&<div className="mb-4"><Action variant="secondary" onClick={()=>void piApi('/api/subagents/settings').then(v=>piApi('/api/subagents/settings','PUT',{enabled:!v.enabled})).then(()=>agents.reload()).catch(e=>setError(e.message))}>내장 에이전트 활성화 상태 전환</Action></div>}
       <div className="mb-5 flex items-center gap-4 rounded-xl border border-[#EED9CC] bg-brand-wash p-5">
         <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand-tint text-brand">
           <BrainCircuit size={22} />
@@ -198,7 +200,7 @@ export function AgentsPage() {
                 }
                 onChange={(e) =>
                   setSelected(
-                    e.target.checked ? agents.value.map((a) => a.id) : [],
+                    e.target.checked ? agents.value.filter(a=>!piWebEnabled||!a.id.startsWith("builtin:")).map((a) => a.id) : [],
                   )
                 }
               />{" "}
@@ -270,7 +272,7 @@ export function AgentsPage() {
                     <TextInput
                       type="checkbox"
                       aria-label={a.name + ' ' + t('agents.select')}
-                      checked={selected.includes(a.id)}
+                      checked={selected.includes(a.id)} disabled={piWebEnabled&&a.id.startsWith("builtin:")}
                       onChange={(e) =>
                         setSelected((prev) =>
                           e.target.checked
@@ -285,11 +287,11 @@ export function AgentsPage() {
                   size="icon"
                   variant="ghost"
                   aria-label={a.name + ' ' + t('agents.editShort')}
-                  onClick={() => { setError(""); setEdit({ ...a }); }}
+                  disabled={piWebEnabled&&a.id.startsWith("builtin:")} onClick={() => { setError(""); setEdit({ ...a }); }}
                 >
                   <Edit3 size={16} />
                 </Button>
-                {a.id !== "general" && (
+                {a.id !== "general" && (!piWebEnabled||!a.id.startsWith("builtin:")) && (
                   <Button
                     size="icon"
                     variant="ghost"
