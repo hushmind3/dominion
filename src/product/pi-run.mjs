@@ -20,7 +20,7 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
  const snapshot=id=>call('/api/sessions/'+encodeURIComponent(id)+'?tail=1000&tree=summary')
  const lease=id=>call(agent(id)+'/lease',{})
  const abort=id=>command(id,{type:'abort'})
- async function run({dir,model,thinking,toolsEnabled=false,sessionId,prompt,onSession=()=>{},signal,onPoll=()=>{}}){
+ async function run({dir,model,thinking,toolsEnabled=false,sessionId,prompt,images=[],onSession=()=>{},signal,onPoll=()=>{}}){
   let id=sessionId,baseline=0
   if(signal?.aborted)throw signal.reason
   if(id){
@@ -39,7 +39,7 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
   const start=Date.now()
   let accepted=false
   try{
-   await command(id,{type:'prompt',message:prompt},signal);accepted=true
+   await command(id,{type:'prompt',message:prompt,...(images.length?{images}:{})},signal);accepted=true
    for(;;){
     if(signal?.aborted)throw signal.reason
     const state=await lease(id)
