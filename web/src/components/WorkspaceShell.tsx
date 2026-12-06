@@ -54,7 +54,7 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onN
     <i className={online?'bg-emerald-500':'bg-rose-400'}/>
     {!compact&&<span>{online?t('shell.engineConnected'):t('shell.engineDisconnected')}</span>}
    </span>
-   <OwnerProfileEditor compact={compact}/>
+   {!piWebEnabled&&<OwnerProfileEditor compact={compact}/>}
   </div>
  </aside>
  return <>
@@ -64,7 +64,7 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onN
    <div className="flex h-16 shrink-0 items-center gap-3 px-5"><span className="grid size-8 place-items-center rounded-xl bg-brand font-bold text-white">D</span><strong>DOMINION</strong></div>
    <Button variant="primary" type="button" onClick={onNewChat}><Plus size={17}/>{t('shell.newChat')}</Button>
    <nav className="min-h-0 flex-1 overflow-y-auto p-2">{all.map(renderItem)}</nav>
-   <OwnerProfileEditor/>
+   {!piWebEnabled&&<OwnerProfileEditor/>}
   </aside>
  </>
 }
