@@ -7,7 +7,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "start": "node scripts/start-desktop.mjs",
+    "start": "node scripts/start-pi-web.mjs",
     "dev:server": "node --watch src/main.mjs --shared-ui",
     "dev:ui": "npm --prefix web run dev",
     "build": "npm --prefix web run build",
@@ -21,7 +21,11 @@
     "start:legacy-pi": "node src/main.mjs --shared-ui",
     "build:desktop": "node scripts/start-desktop.mjs --build --build-only",
     "start:native-ui": "node scripts/start-desktop.mjs --native-ui",
-    "start:desktop:build": "node scripts/start-desktop.mjs --build"
+    "start:desktop:build": "node scripts/start-desktop.mjs --build",
+    "start:web": "node scripts/start-pi-web.mjs",
+    "start:desktop": "node scripts/start-desktop.mjs",
+    "check:web-launcher": "node --check scripts/start-pi-web.mjs && node --test scripts/start-pi-web.test.mjs",
+    "source:web": "git submodule update --init vendor/pi-web vendor/pui"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.7.0",

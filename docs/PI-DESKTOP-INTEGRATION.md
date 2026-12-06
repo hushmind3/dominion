@@ -73,3 +73,6 @@ PI-Desktop 원본 LiveCallController, LivePcmSession, PCM Worklet 및 voice-runt
 
 ### 병렬 실행 검증 보강
 기존 순정 E2E의 실패는 `recordTurnStart` 누락으로 실제 위임 이전에 발생했다. 현재 호스트가 요구하는 실제 `session-coordination.recordTurnStart`, `ModeRunCoordinator`, 격리된 모드 카탈로그 및 완료 알림 Set을 테스트 구성에 연결한다. 순정 원본은 수정하지 않고 테스트 복사본을 임시 생성한 뒤 삭제한다. 기존 assertions 유지, 자연어 입력을 한국어로 변경하고 실제 sidecar의 2개 모델 HTTP 요청이 동시에 열린 상태를 추가 검증한다. 응답은 결정론적 테스트 모델이며 실제 상용 LLM의 자연어 해석 능력은 별도 검증 대상이다. Electron 바이너리 누락은 lockfile의 정확한 패키지 installer 실행 및 존재 검증으로 보완한다. 성공 여부는 CI 결과 확인 전 주장하지 않는다.
+
+
+> 기존 Desktop 통합은 보존 경로입니다. 현재 기본 로컬 실행은 [PI-WEB-LOCAL.md](PI-WEB-LOCAL.md)를 참조합니다.

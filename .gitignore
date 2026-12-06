@@ -11,3 +11,6 @@ coverage/
 artifacts/
 
 web/dist/
+
+# Local Pi Web agent credentials and sessions
+/.data/pi-web-agent/

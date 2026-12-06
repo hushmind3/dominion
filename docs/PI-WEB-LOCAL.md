@@ -1,0 +1,26 @@
+# DOMINION: 순정 Pi Web 로컬 에이전트 OS 실행 경로
+
+## 기본 실행
+Node.js 22.19 이상에서 저장소 루트의 `npm start`만 실행한다. npm은 공식 사전 빌드 배포판 `@agegr/pi-web@0.21.0`을 실행한다. Electron/Tauri, Next.js 소스 빌드, 별도 데스크톱 패키징은 필요 없다. 첫 실행에는 npm 패키지 설치 네트워크가 필요하다. 기본 주소 http://127.0.0.1:30141; 모델 설정에서 계정 또는 API 키를 등록하고 UI 언어를 한국어로 선택한다.
+
+- 새 프로필: `.data/pi-web-agent`, 기존 Desktop DB 및 자격증명과 분리. 명시적으로 `PI_CODING_AGENT_DIR`를 지정하면 해당 Pi 프로필을 이용한다. 기존 설정/키/세션을 자동 복사하지 않는다.
+- 순정 built-in subagents 신규 설정: enabled=true, maxConcurrent=8. 기존 사용자 설정은 덮어쓰지 않는다. 원본 Agents 설정에서 1~32로 조절, 변경 후 필요 시 세션 reload.
+- `DOMINION_PI_WEB_PORT`로 포트 변경. `PI_WEB_NO_OPEN=1`로 브라우저 자동 열기 해제. 항상 loopback. LAN 노출은 이 런처에서 허용하지 않는다.
+- `npm run check:web-launcher`는 로컬 런처 설정 검증만 수행한다.
+- `npm run source:web`는 핀된 공개 원본 Git submodule을 가져온다. 실행은 공개 npm 배포판을 사용하며 submodule 빌드는 하지 않는다.
+- 기존 `npm run start:desktop`, `npm run start:native-ui`, `npm run start:legacy-pi`는 보존. 기존 Electron/React 소스와 데이터는 삭제하지 않았다.
+
+## 소스 고정
+| 원본 | 버전 | 커밋 |
+|---|---|---|
+| agegr/pi-web | 0.21.0 | 2ca2638e95d3381ae7f4a6404a63b09f031be2f3 |
+| bundled @earendil-works/pi-* | 1.8.0 | Pi Web package.json 고정 |
+| Anbeeld/PUI | 1.3.6 | 137c8f0f03ccea45442166b40791640d3722f84f |
+
+Pi Web 0.21.0은 순정 built-in Agent / get_subagent_result / steer_subagent, 독립 프로필·모델·리소스·대기열, 세션·중단 복구, MCP, 터미널, 모델·컨텍스트 설정, 확장 설치, 한국어 UI 및 PWA를 제공한다. 네이티브 파일·명령 실행은 로컬 서버가 담당한다. 브라우저 UI가 직접 OS 권한을 갖지 않는다.
+
+## 이관 경계 (미완료)
+- 기존 DOMINION React GUI는 보존했으나, 새 기본 실행 경로의 화면은 upstream Pi Web 순정 한국어 GUI다. 기존 GUI를 Pi Web API로 재연결했다고 주장하지 않는다. 기존 프론트의 Electron IPC를 브라우저에 노출하지 않는다.
+- PUI는 Pi Web 0.8.11과 Pi 0.84.3을 대상으로 빌드 산출물까지 정확한 버전에 패치한다. 0.21.0에 강제로 적용하지 않는다. PUI 원본은 별도 참조/향후 호환 비교용이며 글로벌 installer는 자동 실행하지 않는다.
+- 목표 모드, PUI 독립 세션 통신, 능동 장기 기억, 예약 실행, 음성, OS 화면/마우스 제어, 기존 Electron 전용 플러그인 네이티브 뷰의 동등성은 아직 확인/이관되지 않았다. 필요 기능은 최신 Pi 확장과 원본 API 계약으로 연결해야 하며 임의 구현 금지.
+- 기존 Electron 병렬 검사에서 2개 실제 sidecar 모델 요청이 동시에 열린 검증은 성공했다. 이후 queue fixture 실패와 Linux SUID 권한 문제는 별개다. 새 웹 런타임의 상용 모델 자연어 병렬 실행 및 실제 OS 작업 검증을 수행했다고 주장하지 않는다.

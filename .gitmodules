@@ -1,0 +1,6 @@
+[submodule "vendor/pi-web"]
+	path = vendor/pi-web
+	url = https://github.com/agegr/pi-web.git
+[submodule "vendor/pui"]
+	path = vendor/pui
+	url = https://github.com/Anbeeld/PUI.git

@@ -1,3 +1,9 @@
+# DOMINION · 브랜치3
+
+**기본 실행은 순정 Pi Web 로컬 에이전트 서버입니다.** Node.js 22.19+에서 `npm start` (Electron/Tauri 빌드 불필요). 기존 데스크톱 버전은 `npm run start:desktop`, 이전 소스와 설정은 보존. 새 웹 실행의 기능 및 이관 경계는 [로컬 웹 실행 안내](docs/PI-WEB-LOCAL.md)를 참고하세요.
+
+---
+
 # DOMINION · Pi Native Workspace
 
 **에이전트 실행기는 공식 `@earendil-works/pi-coding-agent@1.7.0`입니다.**
