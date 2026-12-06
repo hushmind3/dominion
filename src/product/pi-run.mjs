@@ -1,5 +1,6 @@
 // One submitted product turn -> one native Pi prompt. No independent model
 // requests, tool loop, retries, compaction or session-file writer.
+import {nativeReceipts} from './verification.mjs'
 import {setTimeout as delay} from 'node:timers/promises'
 const fail=(status,message)=>Object.assign(Error(message),{status})
 export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PORT||30141)){
@@ -53,13 +54,14 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
    }
    const d=await snapshot(id),messages=d.context?.messages
    if(!Array.isArray(messages))throw fail(502,'Pi 원본 기록 형식 오류')
-   const user=messages.findLastIndex(m=>m.role==='user')
-   const last=messages.slice(user+1).findLast(m=>m.role==='assistant')
+   const user=messages.findLastIndex(m=>m.role==='user'&&(typeof m.content==='string'?m.content===prompt:Array.isArray(m.content)&&m.content.filter(b=>b.type==='text').map(b=>b.text).join('\n')===prompt))
+   const turn=user<0?[]:messages.slice(user+1),last=turn.findLast(m=>m.role==='assistant')
+   const evidence=nativeReceipts(turn);if(turn.some(m=>m.role==='user'))evidence.complete=false
    if(user<0||!last||['error','aborted'].includes(last.stopReason))throw fail(502,last?.errorMessage||'Pi 응답이 완료되지 않았습니다.')
    const text=Array.isArray(last.content)?last.content.filter(b=>b.type==='text').map(b=>b.text).join('\n'):String(last.content||'')
    const tokens=Math.max(0,Number(d.stats?.tokens?.total||0)-baseline)
    const calls=Math.max(0,Number(d.stats?.assistantMessages||0)-baselineReplies)
-   return {sessionId:id,text,tokens,calls,estimatedCalls:calls,model:last.model,providerId:last.provider,stopReason:last.stopReason}
+   return {sessionId:id,text,tokens,calls,evidence,estimatedCalls:calls,model:last.model,providerId:last.provider,stopReason:last.stopReason}
   }catch(error){
    // An interrupted HTTP admission is an unknown outcome, never a retry.
    if(accepted||signal?.aborted||!error.status)await abort(id).catch(()=>{})
