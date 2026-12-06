@@ -72,7 +72,7 @@ export function openChannels(filename,work,{dispatch=true,fetcher=fetch}={}){
     if(!c.enabled||!c.syncRoomMessages&&!bidirectional(c.kind)||validateChannel(c,record.secret?'present':'').length)continue
     let r,messages
     try{r=work.room(c.roomId);messages=work.messages(c.roomId)}catch{continue}
-    if(c.sessionId!==r.sessionId){saveRow({...c,sessionId:r.sessionId,cursor:messages.at(-1)?.id||null},record.secret);continue}
+    if(c.sessionId!==r.sessionId){c.sessionId=r.sessionId;c.cursor=null;saveRow(c,record.secret)}
     const start=c.cursor?messages.findIndex(m=>m.id===c.cursor)+1:0
     if(c.cursor&&start===0){saveRow({...c,cursor:messages.at(-1)?.id||null},record.secret);continue}
     for(const m of messages.slice(start,start+12)){
