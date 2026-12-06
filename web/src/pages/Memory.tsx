@@ -24,7 +24,7 @@ const sourceLabels:Record<string,LocaleKey>={user:'memory.source.user',learn:'me
 const displayTime=(time?:string)=>time&&Number.isFinite(Date.parse(time))?new Date(time).toLocaleString():t('memory.time.none')
 const statusOf=(memory:Memory)=>memory.retrievalEligible?'active':memory.status&&memory.status!=='active'?memory.status:'excluded'
 
-function LegacyMemoryPage(){
+export function MemoryPage(){
  const en=useLocale()==='en'
  const readTab=(): 'memories'|'harness'|'systemPrompt'=>{
   const view=new URLSearchParams(window.location.hash.split('?')[1]||'').get('view')
@@ -103,7 +103,7 @@ function LegacyMemoryPage(){
     <button key={key} type="button" role="tab" aria-selected={tab===key} onClick={()=>chooseTab(key)}
      className={'rounded-lg px-4 py-2 text-[13px] font-semibold '+(tab===key?'bg-ink-strong text-white':'bg-[#F4F1EB] text-[#776E64]')}>{label}</button>)}
   </div>
-  {tab==='harness'?<HarnessPromptsPanel/>:tab==='systemPrompt'?<SystemPromptPanel/>:<>
+  {tab==='harness'||tab==='systemPrompt'?piWebEnabled?<PiContextPanel/>:tab==='harness'?<HarnessPromptsPanel/>:<SystemPromptPanel/>:<>
   <Notice message={error||memories.error||agents.error}/>
   {notice&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{notice}</div>}
   <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
@@ -139,14 +139,14 @@ function LegacyMemoryPage(){
     {!filtered.length&&<Panel className="p-6 text-center text-sm text-muted">{memories.loading?t('memory.loading'):memories.error?t('memory.unavailable'):t('memory.empty')}</Panel>}
    </div>
   </div>
-  <details className="mt-6 rounded-xl border border-divider bg-surface p-4" onToggle={event=>setShowRecords(event.currentTarget.open)}>
+  {!piWebEnabled&&<><details className="mt-6 rounded-xl border border-divider bg-surface p-4" onToggle={event=>setShowRecords(event.currentTarget.open)}>
    <summary className="cursor-pointer font-semibold">{t('memory.records')}</summary>
    {showRecords&&<LearningRecords/>}
   </details>
   <details className="mt-3 rounded-xl border border-divider bg-surface p-4">
    <summary className="cursor-pointer font-semibold">{t('memory.growth')}</summary>
    <GrowthDashboard/>
-  </details>
+  </details></>}
   </>}
  </div>
 }
@@ -162,4 +162,4 @@ function MemoryTransitionEvents({id,locale}:{id:string;locale:string}){
  return <div className="mt-2 grid gap-2">{history.value.events.map(event=><article key={event.id} className="grid gap-1 rounded-lg bg-[#F7F1E6] p-2 text-xs"><span>{displayTime(event.occurredAt)} · {event.kind}</span><span>{locale==='en'?'Before':'이전'}: {event.before?.text}</span><span>{locale==='en'?'After':'변경 후'}: {event.after?.text}</span>{event.evidenceQuote&&<blockquote>{event.evidenceQuote}</blockquote>}{event.sourceMessageIds?.length>0&&<SourceEvidence ids={event.sourceMessageIds}/>}</article>)}</div>
 }
 
-export function MemoryPage(){return piWebEnabled?<PiContextPanel/>:<LegacyMemoryPage/>}
+
