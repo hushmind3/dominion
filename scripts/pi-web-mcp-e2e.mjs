@@ -56,30 +56,22 @@ try{
  const page=await browser.newPage();
  await page.goto('http://127.0.0.1:4322');
  await page.locator('textarea').first().waitFor({timeout:30000});
- // Exercise actual Vite frontend transport against stock Pi, not legacy /api/chat.
- const result=await page.evaluate(async()=>{
-  const {piWebFetch,piWebStream,piWorkspace,piApi}=await import('/src/pi-web.ts');
-  const cwd=await piWorkspace();
-  // Official Pi Web Test opens a real connection; session exposure is checked separately.
-  const preflight=await piApi('/api/mcp/test','POST',{scope:'global',name:'browser',cwd});
-  if(preflight.result?.state!=='connected'||!preflight.result.tools?.some(t=>t.name==='browser_navigate'&&t.exposure==='direct'))throw Error('Native MCP preflight: '+JSON.stringify(preflight.result));
-  const modelResponse=await piWebFetch('/api/providers/fixture/models');
-  const models=await modelResponse.json();if(!modelResponse.ok||!Array.isArray(models)||!models.some(x=>x.id==='fixture'))throw Error('Model catalog '+modelResponse.status+': '+JSON.stringify(models));
-  const response=await piWebFetch('/api/sessions',{method:'POST',body:JSON.stringify({title:'Stock fixture',providerId:'fixture',model:'fixture',conversationMode:'agent'})});
-  const session=await response.json();if(!response.ok)throw Error(JSON.stringify(session));
-  const events=[];await piWebStream({sessionId:session.id,providerId:'fixture',model:'fixture',conversationMode:'agent',input:'Navigate to the fixture page using browser MCP.',toolsEnabled:true,toolsExecutionEnabled:true,autoLearning:false},e=>events.push(e),AbortSignal.timeout(60000));
-  const history=await piWebFetch('/api/sessions/'+session.id+'/messages');const transcript=await history.json();if(!history.ok||!Array.isArray(transcript))throw Error('Transcript '+history.status+': '+JSON.stringify(transcript));
-  return {models,session,events,transcript};
- });
- assert.ok(result.models.some(x=>x.id==='fixture'));
- assert.ok(modelTrace.some(x=>x.tools.includes('mcp__browser__browser_navigate')),'Pi did not declare the direct browser tool: '+JSON.stringify(modelTrace));
- assert.equal(toolCalls,1,'fixture model did not call browser exactly once');
- assert.ok(pageVisits>=1,'Chrome did not make a real HTTP request to the fixture');
- assert.ok(toolVerified,'actual MCP tool result must contain the fixture page marker: '+JSON.stringify(modelTrace));
- assert.ok(requests>=2,'model did not receive a subsequent tool result');
- assert.ok(result.events.filter(x=>x.type==='text').map(x=>x.text).join('').includes('STOCK_PI_MCP_OK'),'SSE completion marker missing: '+JSON.stringify(result.events));
- assert.ok(result.transcript.some(x=>x.content.includes('STOCK_PI_MCP_OK')),'stored transcript missing completion');
- await page.goto('http://127.0.0.1:4322/#/chat?session='+encodeURIComponent(result.session.id));
+ // Actual UI input -> native Pi RPC/SSE; never call the old Rust adapter.
+ const modelPicker=page.getByLabel('Pi 모델',{exact:true});
+ await modelPicker.locator('option[value="fixture:fixture"]').waitFor({state:'attached',timeout:60000});
+ await modelPicker.selectOption('fixture:fixture');
+ const preflight=await page.evaluate(async()=>{const {piRequest,defaultCwd}=await import('/src/features/pi/client.ts');return piRequest('/api/mcp/test','POST',{scope:'global',name:'browser',cwd:await defaultCwd()})});assert.equal(preflight.result.state,'connected',JSON.stringify(preflight));assert.ok(preflight.result.tools.some(t=>t.name==='browser_navigate'&&t.exposure==='direct'));
+ const sent=page.waitForRequest(req=>req.method()==='POST'&&/\/pi-api\/agent\/[^/]+$/.test(new URL(req.url()).pathname)&&req.postDataJSON()?.type==='prompt',{timeout:60000});
+ await page.getByLabel('메시지',{exact:true}).fill("Navigate to the fixture page using browser MCP.");
+ await page.getByRole('button',{name:'보내기',exact:true}).click();
+ const prompt=await sent;
+ const id=decodeURIComponent(new URL(prompt.url()).pathname.split('/').at(-1));
+ await page.getByText('STOCK_PI_MCP_OK',{exact:true}).first().waitFor({timeout:90000});
+ const history=await page.evaluate(async id=>{const {getSession}=await import('/src/features/pi/client.ts');return getSession(id)},id);
+ assert.ok(history.context.messages.some(m=>m.role==='assistant'&&JSON.stringify(m.content).includes('STOCK_PI_MCP_OK')));
+ assert.ok(requests>0);
+ assert.ok(modelTrace.some(x=>x.tools.includes('mcp__browser__browser_navigate')));assert.equal(toolCalls,1);assert.ok(pageVisits>=1);assert.ok(toolVerified);assert.ok(requests>=2);
+ await page.goto('http://127.0.0.1:4322/#/chat?session='+encodeURIComponent(id));
  await page.getByText('STOCK_PI_MCP_OK',{exact:true}).first().waitFor({timeout:30000});
  await mkdir('artifacts',{recursive:true});await page.screenshot({path:'artifacts/stock-pi-mcp.png',fullPage:true});
  // Exercise the actual DOMINION settings controls, not direct API substitutes.
