@@ -3,6 +3,7 @@ import {openProductMemory} from './memory.mjs'
 import {join} from 'node:path'
 import {createPiProductClient} from './pi-run.mjs'
 import {openProductWork} from './work.mjs'
+import {openChannels} from './channels.mjs'
 const response=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data))}
 async function readBody(req){
  if(!String(req.headers['content-type']).startsWith('application/json'))throw Object.assign(Error('JSON body required'),{status:415})
@@ -12,8 +13,9 @@ async function readBody(req){
 export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=true}={}){
  if(!agentDir)throw Error('PI_CODING_AGENT_DIR required')
  const dbPath=join(agentDir,'dominion-product.sqlite')
- let work
+ let work,channels
  const getWork=()=>work??=openProductWork(dbPath,pi,{dispatch})
+ const getChannels=()=>channels??=openChannels(dbPath,getWork(),{dispatch})
  const handler=(req,res,next)=>{
   const url=new URL(req.url,'http://localhost'),path=url.pathname
   if(!path.startsWith('/product-api/'))return next()
@@ -25,6 +27,15 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
     const method=req.method
     if(path==='/product-api/memory/extension'&&method==='GET')return response(res,200,await memoryExtensionStatus(agentDir))
     if(path==='/product-api/memory/extension'&&method==='POST'){const body=await readBody(req);if(body.confirm!==true)return response(res,400,{error:'사용자 확인 필요'});return response(res,200,await installMemoryExtension(agentDir))}
+    if(path==='/product-api/channels'||path.startsWith('/product-api/channels/')){
+     const c=getChannels()
+     if(path==='/product-api/channels/catalog'&&method==='GET')return response(res,200,c.catalog())
+     if(path==='/product-api/channels'&&method==='GET')return response(res,200,c.list())
+     if(path==='/product-api/channels'&&method==='POST')return response(res,200,c.save(await readBody(req)))
+     const m=path.match(/^\/product-api\/channels\/([^/]+)(?:\/(diagnose))?$/)
+     if(m){const id=decodeURIComponent(m[1]);if(!m[2]&&method==='DELETE')return response(res,200,c.remove(id));if(m[2]==='diagnose'&&method==='POST')return response(res,200,await c.diagnose(id))}
+     return response(res,404,{error:'채널 기능 없음'})
+    }
     if(path==='/product-api/rooms'||path.startsWith('/product-api/rooms/')||path==='/product-api/jobs'||path.startsWith('/product-api/jobs/')){
      const w=getWork()
      if(path==='/product-api/rooms'&&method==='GET')return response(res,200,w.listRooms())
@@ -64,7 +75,7 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
    }catch(e){return response(res,e.status||500,{error:e.status?e.message:'제품 데이터 처리 실패'})}finally{db?.close()}
   })()
  }
- handler.close=async()=>{await work?.close()}
- handler.start=()=>{getWork()}
+ handler.close=async()=>{await channels?.close();await work?.close()}
+ handler.start=()=>{getWork();getChannels()}
  return handler
 }
