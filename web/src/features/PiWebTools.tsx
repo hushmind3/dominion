@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react'
 import {Button,Card,Inline,SelectInput,TextArea,TextInput} from '../components/Primitives'
-import {piApi,piWorkspace} from '../pi-web'
+import {piRequest,defaultCwd} from './pi/client'
+const piApi=piRequest<any>
 
 type Scope='global'|'project'
 type McpServer={configKey:string;name:string;scope:Scope;enabled:boolean;validated:boolean;invalidError?:string;webPasswordField?:unknown;notAnObject?:boolean;exposure?:string;status?:{state:string;error?:string;stderr?:string;toolCount?:number;tools?:{name:string;exposure:string}[]}}
@@ -13,7 +14,7 @@ const builtinNames=['read','grep','find','ls','edit','write','bash']
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e)
 const query=(cwd:string)=>'?cwd='+encodeURIComponent(cwd)
 
-export function PiWebTools({section}:{section:'extensions'|'general'}){
+export function PiWebTools({section,workspace}:{workspace?:string;section:'extensions'|'general'}){
  const [cwd,setCwd]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const [mcp,setMcp]=useState<McpOverview>(),[skills,setSkills]=useState<Skill[]>(),[tools,setTools]=useState<ToolSettings>(),[queues,setQueues]=useState<QueueModes>()
  const [paste,setPaste]=useState(''),[name,setName]=useState(''),[undo,setUndo]=useState<{token:string;name:string}>(),[search,setSearch]=useState(''),[results,setResults]=useState<SearchResult[]>([]),[preview,setPreview]=useState<{name:string;content:string}>()
@@ -27,7 +28,7 @@ export function PiWebTools({section}:{section:'extensions'|'general'}){
    setTools(a);setQueues(b)
   }
  }
- useEffect(()=>{let live=true;void (async()=>{try{const dir=await piWorkspace();if(!live)return;setCwd(dir);await load(dir)}catch(e){if(live)setError(errorText(e))}})();return()=>{live=false}},[section])
+ useEffect(()=>{let live=true;void (async()=>{try{const dir=workspace||await defaultCwd();if(!live)return;setCwd(dir);await load(dir)}catch(e){if(live)setError(errorText(e))}})();return()=>{live=false}},[section,workspace])
  async function run(fn:()=>Promise<void>,refresh=true){if(busy)return;setBusy(true);setError('');try{await fn();if(refresh)await load(cwd)}catch(e){setError(errorText(e));if(refresh)try{await load(cwd)}catch{}}finally{setBusy(false)}}
  function mcpAction(body:Record<string,unknown>){return piApi('/api/mcp','POST',{...body,cwd})}
  function toolChange(body:Record<string,unknown>){return run(async()=>{setTools(await piApi('/api/tools/settings','PUT',body))},false)}
@@ -65,7 +66,7 @@ export function PiWebTools({section}:{section:'extensions'|'general'}){
     <Button variant="primary" disabled={disabled||!mcp?.mcp.available||!name.trim()||!paste.trim()} onClick={()=>{if(!confirm('입력한 MCP 설정을 사용자 프로필에 추가할까요? 신뢰하는 서버만 등록하세요.'))return;void run(async()=>{const parsed=JSON.parse(paste);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||!('command' in parsed||'url' in parsed))throw Error('단일 Pi MCP 서버 JSON을 입력하세요.');await mcpAction({action:'add',text:JSON.stringify({mcpServers:{[name.trim()]:parsed}}),server:0,name:name.trim(),scope:'global',values:{},rawPi:true});setPaste('');setName('')})}}>MCP 서버 추가</Button>
    </Card>
    <Card className="space-y-3"><h3 className="font-semibold">Skills 관리</h3>{skills?.length===0&&<p>로드된 Skills 없음</p>}
-    {skills?.map(s=><div className="rounded-xl border border-divider p-3 space-y-2" key={s.filePath}><strong>{s.name}</strong><p>{s.description}</p><Inline><Button disabled={disabled} onClick={()=>void run(async()=>{await piApi('/api/skills','PATCH',{filePath:s.filePath,disableModelInvocation:!s.disableModelInvocation})})}>{s.disableModelInvocation?'모델 자동 호출 허용':'모델 자동 호출 제한'}</Button><Button disabled={disabled} onClick={()=>void run(async()=>{const d=await piApi('/api/skills/content?'+new URLSearchParams({cwd,filePath:s.filePath}));setPreview({name:s.name,content:d.content})},false)}>원문 보기</Button></Inline></div>)}
+    {skills?.map(s=><div className="rounded-xl border border-divider p-3 space-y-2" key={s.filePath}><strong>{s.name}</strong><p>{s.description}</p><Inline><Button disabled={disabled} onClick={()=>void run(async()=>{await piApi('/api/skills','PATCH',{cwd,filePath:s.filePath,disableModelInvocation:!s.disableModelInvocation})})}>{s.disableModelInvocation?'모델 자동 호출 허용':'모델 자동 호출 제한'}</Button><Button disabled={disabled} onClick={()=>void run(async()=>{const d=await piApi('/api/skills/content?'+new URLSearchParams({cwd,filePath:s.filePath}));setPreview({name:s.name,content:d.content})},false)}>원문 보기</Button></Inline></div>)}
     {preview&&<div className="rounded-xl border border-divider p-3"><Inline><strong>{preview.name}</strong><Button onClick={()=>setPreview(undefined)}>닫기</Button></Inline><pre className="max-h-80 overflow-auto whitespace-pre-wrap text-xs">{preview.content}</pre></div>}
     <Inline><TextInput aria-label="Skills 검색어" value={search} onChange={e=>setSearch(e.target.value)} placeholder="skills.sh 검색"/><Button disabled={disabled||!search.trim()} onClick={()=>void run(async()=>{const d=await piApi('/api/skills/search','POST',{query:search.trim()});setResults(d.results)},false)}>Skills 검색</Button></Inline>
     {results.map(s=><div key={s.package} className="flex flex-wrap items-center gap-2"><span>{s.package} · {s.installs}</span><Button disabled={disabled} onClick={()=>{if(confirm(s.package+' Skill을 설치할까요?'))void run(async()=>{const d=await piApi('/api/skills/install','POST',{package:s.package,scope:'global',cwd});if(!d.success)throw Error('설치 실패')})}}>설치</Button></div>)}
