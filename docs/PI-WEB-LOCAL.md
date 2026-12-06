@@ -13,7 +13,7 @@ Node.js 22.19 이상에서 저장소 루트의 `npm start`만 실행한다. npm�
 ## 소스 고정
 | 원본 | 버전 | 커밋 |
 |---|---|---|
-| agegr/pi-web | 0.21.0 | 2ca2638e95d3381ae7f4a6404a63b09f031be2f3 |
+| agegr/pi-web | 0.21.0 | 0b010e2df52dfedc249a9b573190c46cd7048efb |
 | bundled @earendil-works/pi-* | 1.8.0 | Pi Web package.json 고정 |
 | Anbeeld/PUI | 1.3.6 | 137c8f0f03ccea45442166b40791640d3722f84f |
 
@@ -24,3 +24,5 @@ Pi Web 0.21.0은 순정 built-in Agent / get_subagent_result / steer_subagent, �
 - PUI는 Pi Web 0.8.11과 Pi 0.84.3을 대상으로 빌드 산출물까지 정확한 버전에 패치한다. 0.21.0에 강제로 적용하지 않는다. PUI 원본은 별도 참조/향후 호환 비교용이며 글로벌 installer는 자동 실행하지 않는다.
 - 목표 모드, PUI 독립 세션 통신, 능동 장기 기억, 예약 실행, 음성, OS 화면/마우스 제어, 기존 Electron 전용 플러그인 네이티브 뷰의 동등성은 아직 확인/이관되지 않았다. 필요 기능은 최신 Pi 확장과 원본 API 계약으로 연결해야 하며 임의 구현 금지.
 - 기존 Electron 병렬 검사에서 2개 실제 sidecar 모델 요청이 동시에 열린 검증은 성공했다. 이후 queue fixture 실패와 Linux SUID 권한 문제는 별개다. 새 웹 런타임의 상용 모델 자연어 병렬 실행 및 실제 OS 작업 검증을 수행했다고 주장하지 않는다.
+
+- 0.21.0 공개 릴리스 태그 커밋으로 submodule 고정. `Pi Web local smoke` 검사는 실제 npm 배포판으로 기본 서버와 병렬 설정 API를 확인하며, 모델 응답 검증은 하지 않는다.

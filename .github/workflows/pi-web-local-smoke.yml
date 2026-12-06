@@ -1,0 +1,42 @@
+name: Pi Web local smoke
+on:
+  push:
+    branches: [branch3]
+    paths: ['scripts/start-pi-web*', 'package.json', '.github/workflows/pi-web-local-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify launcher contract and published version
+        run: |
+          npm run check:web-launcher
+          test "$(npm view @agegr/pi-web@0.21.0 version)" = '0.21.0'
+      - name: Start official local agent and check actual API
+        env:
+          PI_WEB_NO_OPEN: '1'
+          PI_CODING_AGENT_DIR: ${{ runner.temp }}/dominion-pi-web-agent
+          DOMINION_PI_WEB_PORT: '30141'
+        run: |
+          setsid npm start > "$RUNNER_TEMP/pi-web.log" 2>&1 &
+          pid=$!
+          trap 'kill -- -"$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/pi-web.log"' EXIT
+          ready=0
+          for i in $(seq 1 90); do
+            if curl --max-time 3 -fsS http://127.0.0.1:30141/ -o "$RUNNER_TEMP/pi-web.html" && curl --max-time 3 -fsS http://127.0.0.1:30141/api/subagents/settings -o "$RUNNER_TEMP/pi-web-settings.json"; then
+              ready=1
+              break
+            fi
+            kill -0 "$pid" 2>/dev/null || exit 1
+            sleep 2
+          done
+          test "$ready" = 1
+          node -e 'const assert=require("node:assert/strict");const s=require(process.env.RUNNER_TEMP+"/pi-web-settings.json");assert.equal(s.enabled,true);assert.equal(s.maxConcurrent,8);console.log("PASS real Pi Web HTTP and subagent configuration",s)'
+          curl -fsS http://127.0.0.1:30141/api/agent/running
