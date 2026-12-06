@@ -6,7 +6,7 @@ import {openProductMemory} from './memory.mjs'
 
 export default function(pi){
  const withMemory=fn=>{const db=openProductMemory(join(getAgentDir(),'dominion-product.sqlite'));try{return fn(db)}finally{db.close()}}
- const scope=ctx=>({partitionKey:'local',sessionId:ctx.sessionManager.getSessionId()})
+ const scope=ctx=>withMemory(db=>db.sessionScope(ctx.sessionManager.getSessionId()))
  const result=text=>({content:[{type:'text',text}],details:{}})
  // Tool-only recall: Pi's model selects it when relevant. No system prompt
  // rewrite, no forced search per turn, and no copied facts in another store.
@@ -25,6 +25,7 @@ export default function(pi){
   parameters:Type.Object({text:Type.String({minLength:1,maxLength:2000}),scope:Type.Union([Type.Literal('shared'),Type.Literal('session')])}),
   async execute(_id,input,_signal,_update,ctx){
    if(!ctx.hasUI||!await ctx.ui.confirm('기억 저장 확인',input.text))return result('기억 저장 취소')
+   if(scope(ctx).partitionKey!=='local')return result('그룹의 기억은 일반 대화 기억과 격리됩니다. 그룹 저장 기능은 아직 연결되지 않았습니다.')
    const row=withMemory(db=>db.add({text:input.text,scope:input.scope,...(input.scope==='session'?{sessionId:scope(ctx).sessionId}:{})}))
    return result('저장 완료: '+row.id)
   }
