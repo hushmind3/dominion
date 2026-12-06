@@ -36,6 +36,9 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
      if(m){const id=decodeURIComponent(m[1]);if(!m[2]&&method==='DELETE')return response(res,200,c.remove(id));if(m[2]==='diagnose'&&method==='POST')return response(res,200,await c.diagnose(id))}
      return response(res,404,{error:'채널 기능 없음'})
     }
+    if(path==='/product-api/activity/teams'&&method==='GET')return response(res,200,getWork().activityTeams())
+    if(path==='/product-api/activity/teams/start'&&method==='POST')return response(res,202,await getWork().startTeam(await readBody(req)))
+    const team=path.match(/^\/product-api\/activity\/teams\/([^/]+)\/(stop|resume)$/);if(team&&method==='POST')return response(res,200,getWork().teamControl(decodeURIComponent(team[1]),team[2]))
     if(method==='GET'&&path==='/product-api/synergy')return response(res,200,getWork().growth())
     if(method==='GET'&&path==='/product-api/model-usage')return response(res,200,getWork().usage())
     if(method==='GET'&&path==='/product-api/improvements')return response(res,200,getWork().improvements())
