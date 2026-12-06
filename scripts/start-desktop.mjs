@@ -3,7 +3,7 @@
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
-import {resolve,join,extname,sep} from 'node:path';
+import {resolve,join,extname,sep,dirname} from 'node:path';
 import {readFile,stat,mkdir} from 'node:fs/promises';
 import {createServer} from 'node:http';
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -20,6 +20,12 @@ if(process.argv.includes('--build')){
  await run('npm',['ci'],web);
  await run('npm',['run','build'],web);
  await run('corepack',['pnpm','install','--frozen-lockfile'],upstream);
+ // pnpm may have the Electron package without its binary. Materialize the
+ // exact lockfile-resolved Electron distribution, never fetch a different version.
+ let electronReady=false;
+ try{await stat(require('electron'));electronReady=true}catch{}
+ if(!electronReady){const pkgDir=dirname(require.resolve('electron/package.json'));await run(process.execPath,[join(pkgDir,'install.js')],pkgDir);}
+ await stat(require('electron'));
  await run('corepack',['pnpm','--filter','@pi-desktop/desktop','run','build:deps'],upstream);
  await run('cargo',['build','--locked','-p','host-core'],upstream);
  await run('corepack',['pnpm','--filter','@pi-desktop/desktop','run','bundle:runtime'],upstream);

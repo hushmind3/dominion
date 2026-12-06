@@ -2,7 +2,7 @@ name: branch3 PI-Desktop integration
 on:
   push:
     branches: [branch3]
-    paths: ['web/**', 'scripts/start-desktop.mjs', 'scripts/pi-desktop-adapter.test.mjs', '.github/workflows/pi-desktop-integration.yml']
+    paths: ['web/**', 'scripts/start-desktop.mjs', 'scripts/pi-desktop-adapter.test.mjs', 'scripts/verify-pi-parallel.mjs', '.github/workflows/pi-desktop-integration.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
       - run: npm ci --prefix web
       - run: npm --prefix web run typecheck
       - run: npm --prefix web run build
-      - run: node --check scripts/start-desktop.mjs
+      - run: node --check scripts/start-desktop.mjs && node --check scripts/verify-pi-parallel.mjs
       - run: node --experimental-strip-types --test scripts/pi-desktop-adapter.test.mjs
       - name: Verify pristine upstream source
         run: |
@@ -44,9 +44,8 @@ jobs:
       - name: Run upstream actual sidecar subagent model tests
         working-directory: vendor/pi-desktop
         run: node scripts/e2e-subagent-models.mjs
-      - name: Run upstream actual parallel execution and steering test
-        working-directory: vendor/pi-desktop
-        run: node scripts/e2e-send-now-subagents.mjs
+      - name: Run actual parallel execution and steering with current host test wiring
+        run: node scripts/verify-pi-parallel.mjs
       - name: Boot upstream Electron with actual host and preload
         if: ${{ !cancelled() }}
         working-directory: vendor/pi-desktop
