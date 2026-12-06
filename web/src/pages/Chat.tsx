@@ -1,3 +1,4 @@
+import {piWebEnabled,piApi,piCommand,piWorkspace,setPiWorkspace} from '../pi-web'
 import {ConversationSettings} from '../components/ConversationSettings'
 import {ExecutionPermissions} from '../components/ExecutionPermissions'
 import {TeamRunStrip} from '../components/TeamActivity'
@@ -81,6 +82,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const sessions=useRemote<ChatSession[]>('/api/sessions',[],active);
  const {agents,providers}=useConversationCatalog()
  const current=sessionId;
+ const [piCwd,setCwd]=useState(''),[cwdDraft,setCwdDraft]=useState(''),[piRunning,setPiRunning]=useState<string[]>([]),[piQueue,setPiQueue]=useState<{steering:string[];followUp:string[]}>({steering:[],followUp:[]});
  const selectedSession=sessions.value.find(session=>session.id===current);
  const transcript=useRemote<ChatMessage[]>(current?'/api/sessions/'+encodeURIComponent(current)+'/messages':null,[],active);
  const messages=transcript.value
@@ -177,7 +179,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const catalogue=useProviderModels(providerId);
  const {value:models,error:modelError}=catalogue;
  const selectedModel=models.find(item=>item.id===model);
- const canDisableThinking=selectedProvider?.kind!=='codex'||reasoningOptions(selectedModel,true).includes('none');
+ const canDisableThinking=piWebEnabled?reasoningOptions(selectedModel,true).includes('none'):selectedProvider?.kind!=='codex'||reasoningOptions(selectedModel,true).includes('none');
  const setRoute=(providerId:string,model:string)=>setOverride({scope:current,providerId,model});
  useEffect(()=>{if(!current){setOverride(undefined);setAgentChoice(undefined)}},[initialAgent,initialProvider,initialModel]);
  const [isDropping,setIsDropping]=useState(false)
@@ -205,6 +207,11 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[live,setLive]=useState(''),[thought,setThought]=useState(''),[thinking,setThinking]=useState(false),[reasoningKo,setReasoningKo]=useState(koreanReasoningEnabled),[showReasoning,setShowReasoning]=useState(true),[showSettings,setShowSettings]=useState(false),[toolsEnabled,setToolsEnabled]=useState(true),[thinkingEnabled,setThinkingEnabled]=useState(true),[reasoningEffort,setReasoningEffort]=useState(''),[autoLearn,setAutoLearn]=useState(false),[toolStatus,setToolStatus]=useState('');
  useEffect(()=>{setReasoningEffort('');setThinkingEnabled(true)},[providerId,model,agentId,current]);
  const [permissionOpen,setPermissionOpen]=useState(false);
+ useEffect(()=>{if(!piWebEnabled)return;let alive=true;void piWorkspace().then(v=>{if(alive){setCwd(v);setCwdDraft(v)}}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[]);
+ useEffect(()=>{if(!piWebEnabled||!active)return;let alive=true;const poll=async()=>{try{const d=await piApi('/api/agent/running');if(alive)setPiRunning(d.runningSessionIds);if(current){const state=await piApi('/api/agent/'+encodeURIComponent(current)+'?systemPrompt=0');if(alive)setPiQueue(state.state?.queuedMessages||{steering:[],followUp:[]})}}catch(e){if(alive)setError((e as Error).message)}};void poll();const timer=setInterval(poll,5000);return()=>{alive=false;clearInterval(timer)}},[current,active]);
+ const piBusy=piWebEnabled&&Boolean(current&&piRunning.includes(current));
+ const queuePi=async(behavior:'steer'|'followUp')=>{if(!current||!input.trim()||draftFiles.length)return;try{const message=input;await piCommand(current,{type:'prompt',message,streamingBehavior:behavior});setInput(previous=>previous===message?'':previous);const d=await piApi('/api/agent/'+encodeURIComponent(current)+'?systemPrompt=0');setPiQueue(d.state?.queuedMessages||{steering:[],followUp:[]});}catch(e){setError((e as Error).message)}};
+ const restorePiQueue=(recall?:{steering?:string[];followUp?:string[];images?:{data:string;mimeType:string}[]})=>{if(!recall)return;setInput(previous=>[previous,...(recall.steering||[]),...(recall.followUp||[])].filter(Boolean).join('\n'));if(recall.images?.length){const scope=current||'new';const files=recall.images.map((image,i)=>new File([Uint8Array.from(atob(image.data),c=>c.charCodeAt(0))],'pi-recalled-'+(i+1)+'.'+image.mimeType.split('/').pop(),{type:image.mimeType}));fileDrafts.current[scope]=[...(fileDrafts.current[scope]||[]),...files];redrawFiles(v=>v+1)}setPiQueue({steering:[],followUp:[]})};
  const [installed,setInstalled]=useState<InstalledModel[]>([]),[modelsLoading,setModelsLoading]=useState(false),[runtime,setRuntime]=useState<Runtime>({status:'idle'}),[modelBusy,setModelBusy]=useState(''),[unloading,setUnloading]=useState(false),[learning,setLearning]=useState(false),[menuError,setMenuError]=useState('');
  const [slashOpen,setSlashOpen]=useState(false),[slashActive,setSlashActive]=useState(0),[commandInfo,setCommandInfo]=useState('');
  const fileInputRef=useRef<HTMLInputElement>(null);
@@ -257,7 +264,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const {scrollRef,onScroll,jumpDown}=useTranscriptScroll(current,transcriptRevision);
  useEffect(()=>()=>stream.current?.abort(),[]);
  useEffect(()=>{
-  if(!active)return;
+  if(!active||piWebEnabled)return;
   const controller=new AbortController();
   let timer:ReturnType<typeof setTimeout>;
   const check=async()=>{
@@ -345,8 +352,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   }catch(e){if(view.current===current)setError((e as Error).message)}
   finally{if(!queued)setLearning(false)}
  };
- const chooseAgent=(id:string)=>{setAgentChoice({scope:current,id});setOverride(undefined);setExecutionMode('agent')};
- const chooseConversationModel=(id:string,nextModel:string)=>{setExecutionMode('chat');setAgentChoice(undefined);setRoute(id,nextModel)};
+ const chooseAgent=(id:string)=>{if(piWebEnabled){setCommandInfo('Pi 하위 에이전트 프로필은 직접 대화 상대가 아닙니다. 에이전트 실행 모드에서 해당 프로필을 호출하도록 요청하세요.');setExecutionMode('agent');return;}setAgentChoice({scope:current,id});setOverride(undefined);setExecutionMode('agent')};
+ const chooseConversationModel=(id:string,nextModel:string)=>{if(!piWebEnabled)setExecutionMode('chat');setAgentChoice(undefined);setRoute(id,nextModel)};
  const pickSession=(s:ChatSession)=>{
   onSession(s.id);setAgentChoice(undefined);setOverride(undefined);
   setError('');setCommandInfo('');setSlashOpen(false);
@@ -354,7 +361,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  };
  const removePrivateSession=async(session:ChatSession)=>{
   if(deletingSessionId)return;
-  if(stream.current&&activeTurnSession.current===session.id){
+  if((stream.current&&activeTurnSession.current===session.id)||(piWebEnabled&&piRunning.includes(session.id))){
    setError(t('chat.deleteSessionBusy'));return;
   }
   if(!window.confirm(t('chat.deleteSessionConfirm',{name:session.title})))return;
@@ -403,7 +410,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   try{
    // The cancellation acknowledgement reports the request tombstone, not
    // whether the model/tool and durable execution journal have settled.
-   const outcome=await post<{cancelled:boolean;requestRecorded?:boolean}>(
+   const outcome=await post<{cancelled:boolean;requestRecorded?:boolean;recalled?:{steering?:string[];followUp?:string[];images?:{data:string;mimeType:string}[]}}>(
     '/api/sessions/'+encodeURIComponent(id)+'/cancel',requestId?{requestId}:{});
    const statusPath='/api/sessions/'+encodeURIComponent(id)+'/cancel-status';
    let stopped=false;
@@ -413,7 +420,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     await new Promise<void>(resolve=>setTimeout(resolve,200));
    }
    if(!stopped)throw Error(t('chat.stopPending'));
-   controller?.abort();
+   if(piWebEnabled)restorePiQueue(outcome.recalled);
+    controller?.abort();
    if(stream.current===controller){
     stream.current=null;activeTurnSession.current=undefined;activeTurnRequestId.current=undefined;
     setBusy(false);setLive('');setThought('');setLiveApproval(null);
@@ -454,11 +462,13 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    if(name==='help'){setCommandInfo(slashCommands.map(x=>x.command+' · '+slashCommandLabel(x,loc).name).join('\n'));return;}
    if(name==='stop'){await stopChat();return;}
    if(name==='status'){
-    const state=await get<{agents:number;providers:number;jobs:number;executions:number}>('/api/status');
+     if(piWebEnabled){const state=await piApi('/api/agent/running');setCommandInfo('실행 중 세션 '+state.runningSessionIds.length+' · 입력 대기 '+state.awaitingInputSessionIds.length);return;}
+     const state=await get<{agents:number;providers:number;jobs:number;executions:number}>('/api/status');
     setCommandInfo(t('chat.cmd.status',{agents:state.agents,providers:state.providers,executions:state.executions,jobs:state.jobs}));return;
    }
    if(name==='tools'){
-    const found=await get<{name:string}[]>('/api/tools');
+     if(piWebEnabled){if(!current)throw Error('Pi 대화를 먼저 시작하세요.');const tools=await piCommand(current,{type:'get_tools'});setCommandInfo(tools.map((t:{name:string;active:boolean;description?:string})=>(t.active?'● ':'○ ')+t.name+' · '+(t.description||'')).join('\n'));return;}
+     const found=await get<{name:string}[]>('/api/tools');
     setCommandInfo(t('chat.cmd.tools',{count:found.filter(x=>x.name).length,list:found.filter(x=>x.name).map(x=>x.name).join(' · ')}));return;
    }
    if(name==='mcp'){
@@ -484,7 +494,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     setCommandInfo(t('chat.cmd.renamed',{name:arg}));return;
    }
    if(name==='clear'){
-    if(!window.confirm(t('chat.cmd.confirmClear')))return;
+     if(piWebEnabled)throw Error('Pi에서는 기존 기록을 지우지 않고 새 대화 또는 트리 분기를 사용합니다.');
+     if(!window.confirm(t('chat.cmd.confirmClear')))return;
     await post('/api/sessions/'+current+'/clear',{});await transcript.reload();
     setCommandInfo(t('chat.cmd.cleared'));return;
    }
@@ -497,7 +508,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     if(!model||!providerId)throw Error(t('chat.cmd.needModel'));
     const result=await post<{summarized:number;remaining:number}>('/api/sessions/'+current+'/compact',{providerId,model});
     await transcript.reload();
-    setCommandInfo(t('chat.cmd.compacted',{summarized:result.summarized,remaining:result.remaining}));return;
+    setCommandInfo(piWebEnabled?'Pi 컨텍스트 압축 완료':t('chat.cmd.compacted',{summarized:result.summarized,remaining:result.remaining}));return;
    }
    if(name==='export'){
     const exported=await get<ChatMessage[]>('/api/sessions/'+current+'/messages');
@@ -523,7 +534,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    if(busy&&text!=='/stop')return;
    await executeCommand(text);return;
   }
-  if(stream.current||stoppingRef.current||selectedSession?.roomId||(current&&sessions.loading))return;
+  if(piBusy){await queuePi('steer');return;}
+   if(stream.current||stoppingRef.current||selectedSession?.roomId||(current&&sessions.loading))return;
   if(providerId&&!selectedProvider){setError(t('chat.err.agentApi'));return;}
   if(!providerId){setError(t('chat.err.connectApi'));return;}
   if(!model){setError(t('chat.err.pickModel'));return;}
@@ -543,8 +555,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      title:t('chat.sessionTitle'),
      conversationMode:executionMode,
      agentId:executionMode==='agent'?agentId:undefined,
-     providerId:executionMode==='chat'?providerId:manual?.providerId,
-     model:executionMode==='chat'?model:manual?.model
+     providerId:piWebEnabled||executionMode==='chat'?providerId:manual?.providerId,
+     model:piWebEnabled||executionMode==='chat'?model:manual?.model
     });
     if(controller.signal.aborted)return;
     id=session.id;
@@ -584,13 +596,13 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    if(inputRef.current)inputRef.current.style.height='';
    await streamChat({
     sessionId:id,requestId,conversationMode:executionMode,
-    webSearch:executionMode==='chat'&&webSearchEnabled,
+    webSearch:!piWebEnabled&&executionMode==='chat'&&webSearchEnabled,
     agentId:executionMode==='agent'?agentId:undefined,
-    providerId:executionMode==='chat'?providerId:manual?.providerId,
-    model:executionMode==='chat'?model:manual?.model,input:text,attachmentIds,
+    providerId:piWebEnabled||executionMode==='chat'?providerId:manual?.providerId,
+    model:piWebEnabled||executionMode==='chat'?model:manual?.model,input:text,attachmentIds,
     toolsEnabled:executionMode==='agent'&&toolsEnabled,
     toolsExecutionEnabled:executionMode==='agent'&&toolsEnabled,
-    autoLearning:executionMode==='agent'&&autoLearn,
+    autoLearning:!piWebEnabled&&executionMode==='agent'&&autoLearn,
     reasoningLanguage:reasoningKo?'ko':'original',reasoningEffort:reasoningEffort||undefined,thinking:selectedProvider?.kind==='codex'?(reasoningEffort==='none'?false:canDisableThinking?thinkingEnabled:undefined):thinkingEnabled,
    },event=>{
     if(controller.signal.aborted||stoppingRef.current||stream.current!==controller)return;
@@ -599,7 +611,10 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      if(id&&filesToSend.length){fileDrafts.current[id]=[];redrawFiles(value=>value+1)}
      refresh('/api/sessions',...(id?['/api/sessions/'+encodeURIComponent(id)+'/messages']:[]))
     }
-    if(event.type==='text')setLive(old=>old+event.text);
+    if(event.type==='queue_update')setPiQueue({steering:event.steering||[],followUp:event.followUp||[]});
+     if(event.type==='approval_closed')setLiveApproval(null);
+     if(event.type==='notice')setCommandInfo(event.message);
+     if(event.type==='text')setLive(old=>old+event.text);
     if(event.type==='reasoning')setThought(old=>old+event.text);
     if(event.type==='approval'){setLiveApproval({id:event.id,tool:event.tool,args:event.args,sessionId:id!,status:'pending'});void approvals.reload();}
     if(event.type==='tool_start'){setLiveApproval(null);setToolStatus(t('chat.tool.running',{name:event.name}));}
@@ -647,7 +662,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   <aside id="conversation-sidebar" aria-label={t('chat.recent')} className={'flex min-h-0 flex-col overflow-hidden border-r border-divider bg-surface-soft '+(showHistory?'max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:w-[232px] max-md:shadow-2xl':'hidden')}>
    <ConversationSidebarHeader mode="chat" sidebarId="conversation-sidebar" onClose={()=>setShowHistory(false)} onNew={resetLocal} onSwitchMode={switchMode}/>
    <ChatHistory sessions={sessions.value} current={current} loading={sessions.loading} error={sessions.error} deletingSessionId={deletingSessionId}
-    isSessionBusy={id=>Boolean(stream.current&&activeTurnSession.current===id)} onSelect={pickSession} onDelete={session=>void removePrivateSession(session)}/>
+    isSessionBusy={id=>Boolean(stream.current&&activeTurnSession.current===id)||piRunning.includes(id)} onSelect={pickSession} onDelete={session=>void removePrivateSession(session)}/>
    <div className="shrink-0 border-t border-divider p-2"><Button variant="ghost" onClick={openSettings} className="w-full !justify-start gap-2 !text-xs" aria-label={t('nav.settings')}><Settings size={17}/>{t('nav.settings')}</Button></div>
   </aside>
   {!showHistory&&<ConversationRail sidebarId="conversation-sidebar" onExpand={()=>setShowHistory(true)}
@@ -663,7 +678,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     <h1 className="chat-welcome-title">{t('chat.newChatHeading')}</h1>
     <p className="chat-welcome-desc">{t('chat.newChatDesc')}</p>
     {!model&&<Button type="button" variant="ghost" onClick={openModels} className="chat-welcome-connect"><Compass size={15}/>{t('chat.connectFirst')}<ArrowRight size={14}/></Button>}
-   </div>:<div className="chat-transcript mx-auto flex min-h-full w-full max-w-[860px] flex-col gap-6 px-6 py-7">{messages.filter(m=>m.role!=='tool').map(m=><ConversationMessage key={m.id} message={m} agentName={agents.value.find(a=>a.id===m.agent_id)?.name} showReasoning={showReasoning} active={active}/>)}{viewingTurn&&(live||thought||busy)&&<div className="chat-turn chat-turn-assistant chat-turn-live"><div className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-hover text-ink-tone ai"><Sparkles size={17}/></div><div className="chat-turn-body"><div className="mb-2 flex items-center gap-2 text-xs font-bold text-ink-tone">DOMINION <span>{t('ui.label.live')}</span>{busy&&thought&&!showReasoning&&<span className="inline-flex items-center gap-1 rounded bg-surface-hover px-1.5 py-0.5 text-[10px] font-medium text-muted"><BrainCircuit size={11}/> {t('chat.thinkingNow')}</span>}</div>{showReasoning&&thought&&<details className="mb-3 max-h-56 overflow-y-auto rounded-xl border border-divider bg-surface-soft p-3 text-[11px] leading-5 text-muted" open={thinking}><summary className="cursor-pointer select-none" onClick={e=>{e.preventDefault();setThinking(x=>!x)}}><BrainCircuit size={14} className="inline"/> {t('chat.reasoningProcess',{count:thought.length.toLocaleString()} )} <ChevronRight size={13} className="inline"/></summary><div className="mt-2 whitespace-pre-wrap">{thought}</div></details>}{live&&<div className="chat-turn-text">{live}</div>}{busy&&!live&&<div className="flex items-center gap-2 text-xs text-ink-subtle"><i/><i/><i/></div>}</div></div>}{viewingTurn&&toolStatus&&<div className="inline-flex items-center gap-2 rounded-lg bg-surface-soft px-3 py-1.5 text-xs text-muted"><TerminalSquare size={15}/>{toolStatus}</div>}</div>}</div>
+   </div>:<div className="chat-transcript mx-auto flex min-h-full w-full max-w-[860px] flex-col gap-6 px-6 py-7">{messages.filter(m=>piWebEnabled||m.role!=='tool').map(m=><ConversationMessage key={m.id} message={m} agentName={agents.value.find(a=>a.id===m.agent_id)?.name} showReasoning={showReasoning} active={active}/>)}{viewingTurn&&(live||thought||busy)&&<div className="chat-turn chat-turn-assistant chat-turn-live"><div className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-hover text-ink-tone ai"><Sparkles size={17}/></div><div className="chat-turn-body"><div className="mb-2 flex items-center gap-2 text-xs font-bold text-ink-tone">DOMINION <span>{t('ui.label.live')}</span>{busy&&thought&&!showReasoning&&<span className="inline-flex items-center gap-1 rounded bg-surface-hover px-1.5 py-0.5 text-[10px] font-medium text-muted"><BrainCircuit size={11}/> {t('chat.thinkingNow')}</span>}</div>{showReasoning&&thought&&<details className="mb-3 max-h-56 overflow-y-auto rounded-xl border border-divider bg-surface-soft p-3 text-[11px] leading-5 text-muted" open={thinking}><summary className="cursor-pointer select-none" onClick={e=>{e.preventDefault();setThinking(x=>!x)}}><BrainCircuit size={14} className="inline"/> {t('chat.reasoningProcess',{count:thought.length.toLocaleString()} )} <ChevronRight size={13} className="inline"/></summary><div className="mt-2 whitespace-pre-wrap">{thought}</div></details>}{live&&<div className="chat-turn-text">{live}</div>}{busy&&!live&&<div className="flex items-center gap-2 text-xs text-ink-subtle"><i/><i/><i/></div>}</div></div>}{viewingTurn&&toolStatus&&<div className="inline-flex items-center gap-2 rounded-lg bg-surface-soft px-3 py-1.5 text-xs text-muted"><TerminalSquare size={15}/>{toolStatus}</div>}</div>}</div>
    <div className="conversation-composer-wrap sticky bottom-0 z-10"><div className="mx-auto w-full max-w-[860px]">{approval&&<div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><div><ShieldAlert size={20}/><span><strong>{t('chat.approval')}</strong><small>{approval.tool} · {JSON.stringify(approval.args??{}).slice(0,150)}</small></span></div><div><Action variant="secondary" disabled={approvalBusy} onClick={()=>approve(false)}>{t('chat.deny')}</Action><Action disabled={approvalBusy} onClick={()=>approve(true)}><Check size={15}/> {t('chat.approve')}</Action></div></div>}
     <Notice message={agents.error||providers.error||approvals.error}/>
     {(error||transcript.error||job.error)&&<div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"><CircleHelp size={16}/>{error||transcript.error||translateError(job.error||'')}<Button onClick={()=>setError('')}><X size={14}/></Button></div>}
@@ -693,19 +708,20 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
         local={{installed,runtime,loading:modelsLoading,busy:modelBusy,unloading,error:menuError}}
         onLocalOpen={()=>void loadLocalModels()} onLocalLoad={switchLocalModel} onLocalUnload={unloadModel}/>
        <Button type="button" variant="ghost" disabled={busy} className="chat-file-add" title="이미지 또는 텍스트 파일 첨부" onClick={()=>fileInputRef.current?.click()}><Paperclip size={15}/><span className="hidden sm:inline">첨부</span></Button>
-        {executionMode==='chat'&&<Button type="button" variant="ghost" disabled={busy}
-         className="chat-web-search-toggle" aria-pressed={webSearchEnabled}
-         title={webSearchEnabled?'공개 웹 검색 사용 중':'공개 웹에서 검색하고 출처 확인'}
+        {executionMode==='chat'&&<Button type="button" variant="ghost" disabled={busy||piWebEnabled}
+          className="chat-web-search-toggle" aria-pressed={webSearchEnabled}
+         title={piWebEnabled?'Pi에서는 에이전트 실행의 검색 MCP를 사용합니다.':webSearchEnabled?'공개 웹 검색 사용 중':'공개 웹에서 검색하고 출처 확인'}
          onClick={()=>setWebSearchEnabled(!webSearchEnabled)}><Globe2 size={14}/>웹 검색</Button>}
        {executionMode==='agent'&&<ExecutionPermissions active={active} open={permissionOpen} onOpenChange={open=>{setPermissionOpen(open);if(open){setShowSettings(false)}}} onError={setError} onChanged={label=>setCommandInfo(t('chat.perm.changed',{label}))}/>}
 
-       <ReasoningSelect value={reasoningEffort} onChange={effort=>{setReasoningEffort(effort);setThinkingEnabled(effort!=='none')}} model={selectedModel} requireCatalog={selectedProvider?.kind==='codex'} defaultLabel={executionMode==='agent'&&activeAgent?.reasoningEffort?`에이전트 설정 (${activeAgent.reasoningEffort})`:t('chat.reasoningAuto')} className="chat-reasoning !h-7 !w-auto !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-[11px] !font-semibold !text-[#5C544A]"/>
+       <ReasoningSelect value={reasoningEffort} onChange={effort=>{setReasoningEffort(effort);setThinkingEnabled(effort!=='none')}} model={selectedModel} requireCatalog={piWebEnabled||selectedProvider?.kind==='codex'} defaultLabel={executionMode==='agent'&&activeAgent?.reasoningEffort?`에이전트 설정 (${activeAgent.reasoningEffort})`:t('chat.reasoningAuto')} className="chat-reasoning !h-7 !w-auto !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-[11px] !font-semibold !text-[#5C544A]"/>
 
-       <ConversationSettings open={showSettings} onOpenChange={open=>{setShowSettings(open);if(open){setPermissionOpen(false)}}} showReasoning={showReasoning} setShowReasoning={setShowReasoning} reasoningKo={reasoningKo} setReasoningKo={setReasoningKo} thinkingEnabled={thinkingEnabled} setThinkingEnabled={setThinkingEnabled} canDisableThinking={canDisableThinking} reasoningEffort={reasoningEffort} setReasoningEffort={setReasoningEffort} toolsEnabled={executionMode==='agent'&&toolsEnabled} setToolsEnabled={value=>{if(value)setExecutionMode('agent');setToolsEnabled(value)}} autoLearn={executionMode==='agent'&&autoLearn} setAutoLearn={value=>{if(value)setExecutionMode('agent');setAutoLearn(value)}} learning={learning} learnDisabled={!current||Boolean(selectedSession?.roomId)||busy} onLearn={learnSession}/>
+       <ConversationSettings open={showSettings} onOpenChange={open=>{setShowSettings(open);if(open){setPermissionOpen(false)}}} showReasoning={showReasoning} setShowReasoning={setShowReasoning} reasoningKo={reasoningKo} setReasoningKo={setReasoningKo} thinkingEnabled={thinkingEnabled} setThinkingEnabled={setThinkingEnabled} canDisableThinking={canDisableThinking} reasoningEffort={reasoningEffort} setReasoningEffort={setReasoningEffort} toolsEnabled={executionMode==='agent'&&toolsEnabled} setToolsEnabled={value=>{if(value)setExecutionMode('agent');setToolsEnabled(value)}} autoLearn={executionMode==='agent'&&autoLearn} setAutoLearn={value=>{if(value)setExecutionMode('agent');setAutoLearn(value)}} learning={learning} learnDisabled={piWebEnabled||!current||Boolean(selectedSession?.roomId)||busy} nativePi={piWebEnabled} onLearn={learnSession}/>
       </div>
       <div className="ml-auto flex items-center gap-2">
        <span className="hidden text-[10px] text-ink-subtle sm:inline">{t('chat.enterHint')}</span>
-       {busy?<Button className="conversation-composer-send !bg-rose-600 hover:!bg-rose-700" type="button" onClick={()=>void stopChat()} disabled={stopping} title={stopping?t('chat.stopping'):t('chat.stop')} aria-label={stopping?t('chat.stopping'):t('chat.stop')}>{stopping?<LoaderCircle size={18} className="animate-spin"/>:<Square size={18} fill="currentColor"/>}</Button>
+       {piWebEnabled&&(busy||piBusy)&&<><Button type="button" variant="ghost" disabled={!input.trim()||!current||draftFiles.length>0} onClick={()=>void queuePi('steer')}>방향 수정</Button><Button type="button" variant="ghost" disabled={!input.trim()||!current||draftFiles.length>0} onClick={()=>void queuePi('followUp')}>후속 요청</Button></>}
+        {busy||piBusy?<Button className="conversation-composer-send !bg-rose-600 hover:!bg-rose-700" type="button" onClick={()=>void stopChat()} disabled={stopping} title={stopping?t('chat.stopping'):t('chat.stop')} aria-label={stopping?t('chat.stopping'):t('chat.stop')}>{stopping?<LoaderCircle size={18} className="animate-spin"/>:<Square size={18} fill="currentColor"/>}</Button>
        :<Button className="conversation-composer-send" disabled={stopping||Boolean(selectedSession?.roomId)||(Boolean(current)&&sessions.loading)||(!input.trim()&&!draftFiles.length)} type="submit" title={t('chat.send')}><ArrowUp size={19}/></Button>}
       </div>
      </div>
