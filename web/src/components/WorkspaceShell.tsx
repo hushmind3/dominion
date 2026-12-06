@@ -1,3 +1,4 @@
+import {piWebEnabled} from '../pi-web'
 import {OwnerProfileEditor} from './OwnerProfile'
 import {Activity,BookOpenText,Bot,Cpu,House,MessageSquare,RadioTower,Settings2,UsersRound,Plus,X,Settings,Menu} from 'lucide-react'
 import {Button} from './Primitives'
@@ -11,11 +12,13 @@ export const navigation:{title:LocaleKey;items:NavItem[];collapsible?:boolean}[]
  {title:'nav.group.operations',items:[{id:'activity',label:'nav.activity',icon:Activity},{id:'settings',label:'nav.settings',icon:Settings2}]}
 ]
 const items=navigation.flatMap(g=>g.items)
+const visibleItems=()=>piWebEnabled?items.filter(x=>!['memory'].includes(x.id)):items
+const navLabel=(entry:NavItem)=>piWebEnabled&&entry.id==='rooms'?'하위 세션':t(entry.label)
 type SidebarProps={settingsOnly?:boolean;page:PageId;open:boolean;collapsed:boolean;online:boolean;running:number;pending:number;
  onNavigate:(id:PageId)=>void;onNewChat:()=>void;onClose:()=>void;navOpen?:boolean;onToggleNav?:()=>void}
 export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onNavigate,onNewChat,onClose,settingsOnly=false,navOpen=true,onToggleNav}:SidebarProps){
  useLocale()
- const all=navigation.flatMap(group=>group.items)
+ const all=visibleItems()
  const compact=settingsOnly&&!navOpen
  const navigateTo=(id:PageId)=>{
   onNavigate(id)
@@ -24,10 +27,10 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onN
  const renderItem=(entry:NavItem)=>{
   const Icon=entry.icon
   const count=entry.id==='activity'?running:entry.id==='settings'?pending:0
-  return <Button variant="bare" key={entry.id} type="button" title={t(entry.label)}
-   aria-label={t(entry.label)} aria-current={page===entry.id?'page':undefined}
+  return <Button variant="bare" key={entry.id} type="button" title={navLabel(entry)}
+   aria-label={navLabel(entry)} aria-current={page===entry.id?'page':undefined}
    onClick={()=>navigateTo(entry.id)} className="workspace-settings-nav-item">
-   <Icon size={18} strokeWidth={1.7}/><span>{t(entry.label)}</span>
+   <Icon size={18} strokeWidth={1.7}/><span>{navLabel(entry)}</span>
    {count>0&&<small>{count}</small>}
   </Button>
  }
@@ -41,7 +44,7 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onN
     aria-expanded={navOpen} onClick={onToggleNav}><Menu size={19}/></Button>
   </div>
   <nav className="workspace-settings-nav" aria-label={t('shell.mainNav')}>
-   {navigation.flatMap(group=>group.items)
+   {all
     .filter(item=>item.id!=='chat'&&item.id!=='rooms')
     .map(renderItem)}
   </nav>
@@ -72,7 +75,7 @@ export function SettingsHeader({page,online,build,onClose,onToggleNav}:{page:Pag
   <Button variant="ghost" size="icon" type="button" className="workspace-responsive-mobile-toggle"
    aria-label={t('shell.showMenu')} aria-controls="workspace-settings-sidebar"
    onClick={onToggleNav}><Menu size={19}/></Button>
-  <Settings size={17} className="text-ink-soft"/><h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{selected?t(selected.label):t('nav.settings')}</h1>
+  <Settings size={17} className="text-ink-soft"/><h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{selected?navLabel(selected):t('nav.settings')}</h1>
   <span className={'hidden items-center gap-1.5 text-[11px] sm:inline-flex '+(online?'text-emerald-700':'text-rose-600')}><i className={'size-1.5 rounded-full '+(online?'bg-emerald-500':'bg-rose-500')}/>{online?t('shell.connected'):t('shell.disconnected')}</span>
   {build?.branch&&build.branch!=='unknown'&&<span className="hidden max-w-[185px] truncate rounded-md border border-divider bg-[#F7F3EC] px-2 py-1 text-[10px] font-mono text-ink-soft lg:block" title={build.branch+' · '+build.commit}>{build.branch.replace(/^dominion-/,'')} · {build.commit.slice(0,7)}</span>}
   <Button variant="ghost" size="icon" aria-label={t('rooms.close')} onClick={onClose}><X size={18}/></Button>
@@ -81,5 +84,5 @@ export function SettingsHeader({page,online,build,onClose,onToggleNav}:{page:Pag
 /** Persistent toolbar navigation; independent of either session list. */
 export function ConversationSwitch({mode,onChange}:{mode:'chat'|'rooms';onChange:(mode:'chat'|'rooms')=>void}){
  useLocale()
- return <nav className="conversation-switch" aria-label={t('shell.conversationSwitch')}><Button variant="ghost" aria-current={mode==='chat'?'page':undefined} onClick={()=>onChange('chat')}><MessageSquare size={16}/><span>{t('nav.chat')}</span></Button><Button variant="ghost" aria-current={mode==='rooms'?'page':undefined} onClick={()=>onChange('rooms')}><UsersRound size={16}/><span>{t('rooms.listTitle')}</span></Button></nav>
+ return <nav className="conversation-switch" aria-label={t('shell.conversationSwitch')}><Button variant="ghost" aria-current={mode==='chat'?'page':undefined} onClick={()=>onChange('chat')}><MessageSquare size={16}/><span>{t('nav.chat')}</span></Button><Button variant="ghost" aria-current={mode==='rooms'?'page':undefined} onClick={()=>onChange('rooms')}><UsersRound size={16}/><span>{piWebEnabled?'하위 세션':t('rooms.listTitle')}</span></Button></nav>
 }
