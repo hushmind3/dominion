@@ -3,7 +3,7 @@ import {Button,Card,Inline,SelectInput,TextArea,TextInput} from '../components/P
 import {piApi,piWorkspace} from '../pi-web'
 
 type Scope='global'|'project'
-type McpServer={name:string;scope:Scope;enabled:boolean;validated:boolean;invalidError?:string;webPasswordField?:unknown;notAnObject?:boolean;exposure?:string;status?:{state:string;error?:string;stderr?:string;toolCount?:number;tools?:{name:string;exposure:string}[]}}
+type McpServer={configKey:string;name:string;scope:Scope;enabled:boolean;validated:boolean;invalidError?:string;webPasswordField?:unknown;notAnObject?:boolean;exposure?:string;status?:{state:string;error?:string;stderr?:string;toolCount?:number;tools?:{name:string;exposure:string}[]}}
 type McpOverview={mcp:{available:boolean;reason?:string};servers:McpServer[];files?:{scope:Scope;problem?:{reason:string}}[]}
 type Skill={name:string;description:string;filePath:string;disableModelInvocation:boolean}
 type ToolSettings={builtinTools:string[];isWindows:boolean;powerShellEnabled:boolean;codemode:'automatic'|'always';codemodeMode:{value:'on'|'only'};codemodeInlineBudget:{value?:number}}
@@ -17,7 +17,7 @@ export function PiWebTools({section}:{section:'extensions'|'general'}){
  const [cwd,setCwd]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const [mcp,setMcp]=useState<McpOverview>(),[skills,setSkills]=useState<Skill[]>(),[tools,setTools]=useState<ToolSettings>(),[queues,setQueues]=useState<QueueModes>()
  const [paste,setPaste]=useState(''),[name,setName]=useState(''),[undo,setUndo]=useState<{token:string;name:string}>(),[search,setSearch]=useState(''),[results,setResults]=useState<SearchResult[]>(),[preview,setPreview]=useState<{name:string;content:string}>()
- const [tests,setTests]=useState<Record<string,NonNullable<McpServer['status']>>>({})
+ const [tests,setTests]=useState<Record<string,{configKey:string;result:NonNullable<McpServer['status']>}>>({})
  async function load(dir:string){
   if(section==='extensions'){
    const [a,b]=await Promise.all([piApi('/api/mcp'+query(dir)),piApi('/api/skills'+query(dir))])
@@ -34,7 +34,7 @@ export function PiWebTools({section}:{section:'extensions'|'general'}){
  function queueChange(body:Partial<QueueModes>){return run(async()=>{setQueues(await piApi('/api/queue-modes','PUT',body))},false)}
  const disabled=busy||!cwd
  return <div className="space-y-4">
-  <Inline><Button disabled={disabled} onClick={()=>void run(async()=>{})}>원본 상태 새로고침</Button>{busy&&<span role="status">Pi 처리 중…</span>}</Inline>
+  <Inline><Button disabled={disabled} onClick={()=>void run(async()=>{setTests({})})}>원본 상태 새로고침</Button>{busy&&<span role="status">Pi 처리 중…</span>}</Inline>
   {error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700 whitespace-pre-wrap break-words">{error}</p>}
   {section==='general'&&<>
    <Card className="space-y-3"><h3 className="font-semibold">Pi 기본 도구</h3>
@@ -49,13 +49,13 @@ export function PiWebTools({section}:{section:'extensions'|'general'}){
    <Card className="space-y-3"><h3 className="font-semibold">MCP 서버 관리</h3>
     {mcp&&!mcp.mcp.available&&<p role="alert">MCP 사용 불가: {mcp.mcp.reason}</p>}
     {mcp?.servers.length===0&&<p>등록된 서버 없음</p>}
-    {mcp?.servers.map(s=>{const id=s.scope+':'+s.name,status=tests[id]||s.status,blocked=disabled||!mcp.mcp.available;return <div key={id} className="rounded-xl border border-divider p-3 space-y-2">
+    {mcp?.servers.map(s=>{const id=s.scope+':'+s.name,status=tests[id]?.configKey===s.configKey?tests[id].result:s.status,blocked=disabled||mcp?.mcp.available!==true;return <div key={id} className="rounded-xl border border-divider p-3 space-y-2">
       <Inline><strong>{s.name}</strong><span>{s.scope==='global'?'사용자':'프로젝트'} · {s.enabled?'활성':'비활성'}</span><span>{status?.state||'미검사'}</span></Inline>
       {s.invalidError&&<p role="alert">{s.invalidError}</p>}
       <Inline><Button disabled={blocked||!!s.notAnObject} onClick={()=>void run(async()=>{await mcpAction({action:s.enabled?'disable':'enable',scope:s.scope,name:s.name});setTests({})})}>{s.enabled?'비활성화':'활성화'}</Button>
-      <Button disabled={blocked||!s.validated||!!s.invalidError||!!s.webPasswordField} onClick={()=>void run(async()=>{const d=await piApi('/api/mcp/test','POST',{scope:s.scope,name:s.name,cwd});setTests(old=>({...old,[id]:d.result}));if(d.result.state!=='connected')setError(d.result.error||d.result.state)})}>연결 테스트</Button>
+      <Button disabled={blocked||!s.validated||!!s.invalidError||!!s.webPasswordField} onClick={()=>void run(async()=>{const d=await piApi('/api/mcp/test','POST',{scope:s.scope,name:s.name,cwd});setTests(old=>({...old,[id]:{configKey:d.configKey,result:d.result}}));if(d.result.state!=='connected')setError(d.result.error||d.result.state)})}>연결 테스트</Button>
       <Button variant="danger" disabled={blocked} onClick={()=>{if(confirm(s.name+' 서버 설정을 제거할까요?'))void run(async()=>{const d=await mcpAction({action:'remove',scope:s.scope,name:s.name});setUndo(d.undo);setTests({})})}}>제거</Button></Inline>
-      {s.exposure&&<label className="block">도구 노출 방식<SelectInput disabled={blocked||!!s.invalidError} value={s.exposure} onChange={e=>void run(async()=>{await mcpAction({action:'set-exposure',scope:s.scope,name:s.name,exposure:e.target.value});setTests({})})}>{['codemode','deferred','direct','hidden'].map(x=><option key={x} value={x}>{x}</option>)}</SelectInput></label>}
+      {s.exposure&&<label className="block">도구 노출 방식<SelectInput disabled={blocked||!!s.invalidError} value={s.exposure} onChange={e=>{const exposure=e.target.value;void run(async()=>{await mcpAction({action:'set-exposure',scope:s.scope,name:s.name,exposure});setTests({})})}}>{['codemode','deferred','direct','hidden'].map(x=><option key={x} value={x}>{x}</option>)}</SelectInput></label>}
       {status?.error&&<p role="alert">{status.error}</p>}{status?.stderr&&<pre className="whitespace-pre-wrap break-all text-xs">{status.stderr}</pre>}
       {status?.toolCount!==undefined&&<p>서버 도구 {status.toolCount}개</p>}{status?.tools?.map(t=><div className="text-xs" key={t.name}>{t.name} · {t.exposure}</div>)}
      </div>})}
