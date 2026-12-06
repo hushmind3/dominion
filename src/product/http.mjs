@@ -1,3 +1,4 @@
+import {memoryExtensionStatus,installMemoryExtension} from './install-memory.mjs'
 import {openProductMemory} from './memory.mjs'
 import {join} from 'node:path'
 const response=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data))}
@@ -17,7 +18,10 @@ export function productMiddleware(agentDir){
   void (async()=>{
    let db
    try{
-    db=openProductMemory(dbPath);const method=req.method
+    const method=req.method
+    if(path==='/product-api/memory/extension'&&method==='GET')return response(res,200,await memoryExtensionStatus(agentDir))
+    if(path==='/product-api/memory/extension'&&method==='POST'){const body=await readBody(req);if(body.confirm!==true)return response(res,400,{error:'사용자 확인 필요'});return response(res,200,await installMemoryExtension(agentDir))}
+    db=openProductMemory(dbPath);
     if(path==='/product-api/memories'&&method==='GET')return response(res,200,db.list())
     if(path==='/product-api/memories'&&method==='POST')return response(res,201,db.add(await readBody(req)))
     let m=path.match(/^\/product-api\/memory\/revise\/([^/]+)$/);if(m&&method==='POST')return response(res,200,db.revise(decodeURIComponent(m[1]),await readBody(req)))
