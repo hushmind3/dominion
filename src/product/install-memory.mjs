@@ -1,7 +1,7 @@
 import {mkdir,readFile,writeFile,mkdtemp,rename,rm,lstat} from 'node:fs/promises'
 import {join} from 'node:path'
 const directory=agentDir=>join(agentDir,'extensions','dominion-product-memory')
-const files=async()=>Object.fromEntries(await Promise.all([['index.js','pi-memory-extension.mjs'],['memory.mjs','memory.mjs']].map(async([dest,source])=>[dest,await readFile(new URL(source,import.meta.url))])))
+const files=async()=>({...Object.fromEntries(await Promise.all([['index.js','pi-memory-extension.mjs'],['memory.mjs','memory.mjs']].map(async([dest,source])=>[dest,await readFile(new URL(source,import.meta.url))]))), 'package.json':Buffer.from('{"type":"module","private":true}\n')})
 export async function memoryExtensionStatus(agentDir){
  const dir=directory(agentDir),expected=await files()
  try{
