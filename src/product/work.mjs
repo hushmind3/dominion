@@ -79,25 +79,27 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
   if(files.filter(f=>f.mime==='text/plain').reduce((n,f)=>n+f.data.length,0)>512*1024)fail(400,'모델 직접 전달 텍스트는 합계 512KiB 제한')
   return files
  }
- async function submit(id,body){
+ async function submit(id,body,origin,channelGuard){
   const r=room(id),catalog=await pi.catalog(r.cwd),input=string(body.input??body.goal,'',32000)
   if(!input)fail(400,'메시지를 입력하세요.')
   const attachmentIds=body.attachmentIds??[];const files=attachments(r.sessionId,attachmentIds)
   if(['sessionId','metadata','role','agentId'].some(k=>Object.hasOwn(body,k)))fail(400,'화자와 세션은 서버가 관리합니다.')
   const nonce=string(body.clientMessageId,randomUUID(),160);if(!nonce)fail(400,'메시지 ID 필요')
-  const request={input,attachmentIds,agentIds:body.agentIds??null,thinking:body.thinking??null,reasoningEffort:effort(body.reasoningEffort)??null}
+  const request={input,attachmentIds,...(origin?{origin}:{}),agentIds:body.agentIds??null,thinking:body.thinking??null,reasoningEffort:effort(body.reasoningEffort)??null}
   const messageId='room-message-'+hash(id,nonce),jobId='room-job-'+hash(id,nonce)
   const result=tx(()=>{
+   if(channelGuard&&!channelGuard())fail(409,'채널 설정이 변경되었습니다.')
    const config=room(id);const existing=get('job',jobId);if(existing){if(existing.requestHash!==hash(request))fail(409,'같은 메시지 ID로 다른 내용을 보낼 수 없습니다.');return {room:config,sessionId:config.sessionId,message:get('message',messageId),job:existing}}
    if(config.updatedAt!==r.updatedAt)fail(409,'방 설정이 변경되었습니다. 다시 시도하세요.')
-   const selected=planSpeakers(config,input,catalog.agents,body.agentIds)
+   const routing=origin?.roomPolicy==='named_only'?{...config,routingMode:'mentioned'}:origin?.roomPolicy==='round_robin'?{...config,routingMode:'round_robin'}:config
+   const selected=planSpeakers(routing,input,catalog.agents,body.agentIds)
    // Bound each submitted owner message, as the original room turn budget did.
    const max=Math.min(config.maxTurns||selected.length*config.rounds,selected.length*config.rounds,100000)
    const speakers=Array.from({length:Math.max(0,max)},(_,i)=>selected[i%selected.length])
-   const message={id:messageId,session_id:config.sessionId,role:'user',agent_id:null,content:input,created_at:now(),metadata:{authorKind:'owner',attachments:files.map(f=>({id:f.id,name:f.name,size:f.data.length,mimeType:f.mime}))}}
-   const job={id:jobId,kind:'room',input:{roomId:id,sessionId:config.sessionId,input,attachmentIds},requestHash:hash(request),roomSnapshot:config,agentSnapshot:catalog.agents.filter(a=>config.agentIds.includes(a.id)),speakers,stepIndex:0,stepTotal:speakers.length,request,status:speakers.length?'queued':'completed',queuedAt:now(),createdAt:now(),executions:[],result:{tokens:0}}
+   const message={id:messageId,session_id:config.sessionId,role:'user',agent_id:null,content:input,created_at:now(),metadata:{authorKind:'owner',...(origin?{origin}:{}),attachments:files.map(f=>({id:f.id,name:f.name,size:f.data.length,mimeType:f.mime}))}}
+   const job={id:jobId,kind:'room',input:{roomId:id,sessionId:config.sessionId,input,attachmentIds,replyToMessageId:messageId},requestHash:hash(request),roomSnapshot:origin?{...config,toolsEnabled:false,autoLearning:false}:config,agentSnapshot:catalog.agents.filter(a=>config.agentIds.includes(a.id)),speakers,stepIndex:0,stepTotal:speakers.length,request,status:speakers.length?'queued':'completed',queuedAt:now(),createdAt:now(),executions:[],result:{tokens:0}}
    put('message',message);put('job',job)
-   if(config.routingMode==='round_robin'&&selected.length)patch('room',id,{nextSpeakerIndex:(config.agentIds.indexOf(selected.at(-1))+1)%config.agentIds.length})
+   if(routing.routingMode==='round_robin'&&selected.length)patch('room',id,{nextSpeakerIndex:(config.agentIds.indexOf(selected.at(-1))+1)%config.agentIds.length})
    return {room:room(id),sessionId:config.sessionId,message,job}
   })
   kick();return result
@@ -143,7 +145,7 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
      if(r.tokenBudget&&total>=r.tokenBudget)break
      const agentId=j.speakers[index],agent=j.agentSnapshot.find(a=>a.id===agentId),chosen=pool.length?pool[r.agentIds.indexOf(agentId)%pool.length]:agent
      const current=room(r.id)
-     const recent=messages(r.id).map(m=>({role:m.role,speaker:m.agent_id||r.ownerName,text:m.content}))
+     const recent=messages(r.id).filter(m=>m.role!=='user'||m.id===j.input.replyToMessageId||m.created_at<=j.createdAt).map(m=>({role:m.role,speaker:m.agent_id||r.ownerName,text:m.content}))
      // Bound shared context separately from the native participant's history.
      const limit=Math.min(400000,Math.max(1000,r.contextBudgetTokens*3))
      let context=[];let chars=0
@@ -157,7 +159,7 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
      const result=await pi.run({dir:r.cwd,model:chosen,thinking:j.request.thinking===false?'none':j.request.reasoningEffort||chosen.reasoningEffort||r.reasoningEffort,toolsEnabled:r.toolsEnabled,toolNames:agent.profile?.tools,sessionId:current.nativeSessions[agentId],prompt,images,signal:controller.signal,onSession:nativeSessionId=>tx(()=>{bindScope(nativeSessionId,JSON.stringify(['room',r.id]),agentId);const latest=room(r.id);patch('room',r.id,{nativeSessions:{...latest.nativeSessions,[agentId]:nativeSessionId}});update({nativeSessionId})})})
      total+=result.tokens
      tx(()=>{
-      if(!/^(?:\(?pass\.?\)?|\s*)$/i.test(result.text.trim()))put('message',{id:'room-reply-'+hash(j.id,index),session_id:r.sessionId,role:'assistant',agent_id:agentId,content:result.text,created_at:now(),metadata:{nativeSessionId:result.sessionId,speakerName:agent.name,usage:{totalTokens:result.tokens,model:result.model,providerId:result.providerId}}})
+      if(!/^(?:\(?pass\.?\)?|\s*)$/i.test(result.text.trim()))put('message',{id:'room-reply-'+hash(j.id,index),session_id:r.sessionId,role:'assistant',agent_id:agentId,content:result.text,created_at:now(),metadata:{nativeSessionId:result.sessionId,replyToMessageId:j.input.replyToMessageId,speakerName:agent.name,usage:{totalTokens:result.tokens,model:result.model,providerId:result.providerId}}})
       update({stepIndex:index+1,result:{tokens:total},executions:get('job',j.id).executions.map(e=>e.id===execution.id?{...e,status:'completed',sessionId:result.sessionId,tokens:result.tokens,finishedAt:now()}:e)})
      })
     }
@@ -179,5 +181,5 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
   }finally{dispatching=false}
  }
  if(dispatch){timer=setInterval(()=>void kick().catch(console.error),1000);timer.unref();void kick().catch(console.error)}
- return {uploadAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
+ return {ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
 }
