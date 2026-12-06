@@ -84,3 +84,18 @@ test('outbox durable delivery, activation cursor, unknown outcome never retried,
   await channels.flush();assert.equal(calls,2)
  }finally{await channels?.close();await rm(dir,{recursive:true,force:true})}
 })
+
+test('room attachment ownership, text forwarding and native scope persistence',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dominion-room-files-'));const pi=makePi();const work=openProductWork(join(dir,'product.sqlite'),pi)
+ try{
+  const r=await work.saveRoom({name:'A',agentIds:['a1'],rounds:1}),other=await work.saveRoom({name:'B',agentIds:['a2'],rounds:1})
+  const file=work.uploadAttachment({roomId:r.id,name:'test.txt',mimeType:'text/plain',data:Buffer.from('actual attachment body').toString('base64')})
+  await assert.rejects(work.submit(other.id,{input:'read',attachmentIds:[file.id]}),e=>e.status===400)
+  const admitted=await work.submit(r.id,{input:'read',attachmentIds:[file.id]})
+  await until(()=>work.getJob(admitted.job.id).status==='completed')
+  assert.match(pi.calls[0].prompt,/actual attachment body/)
+  assert.equal(work.messages(r.id)[0].metadata.attachments[0].id,file.id)
+  const {openProductMemory}=await import('../src/product/memory.mjs');const memory=openProductMemory(join(dir,'product.sqlite'))
+  try{const scope=memory.sessionScope(pi.calls[0].sessionId);assert.equal(scope.agentId,'a1');assert.equal(scope.partitionKey,JSON.stringify(['room',r.id]));memory.add({text:'local only'});assert.equal(memory.search('local',scope).length,0)}finally{memory.close()}
+ }finally{await work.close();await rm(dir,{recursive:true,force:true})}
+})
