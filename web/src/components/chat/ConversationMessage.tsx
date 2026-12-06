@@ -24,6 +24,7 @@ export const ConversationMessage=memo(function ConversationMessage({message,agen
  const canShowReasoning=Boolean(showReasoning&&message.reasoning)
  const canShowUsage=Boolean(usage?.totalTokens||executionId)
  const attached=(Array.isArray(message.metadata?.attachments)?message.metadata.attachments:[]) as {id:string;name:string;size?:number;isImage?:boolean}[]
+ const piBlocks=Array.isArray(message.metadata?.piBlocks)?message.metadata.piBlocks as {type:string;data?:string;mimeType?:string;id?:string;name?:string;arguments?:unknown}[]:[]
  const sources=Array.isArray(message.metadata?.sources)
   ?message.metadata.sources.filter(source=>typeof source.title==='string'
    &&typeof source.url==='string'&&/^https?:\/\//i.test(source.url)).slice(0,8):[]
@@ -64,6 +65,8 @@ export const ConversationMessage=memo(function ConversationMessage({message,agen
      {source.published&&<small>{source.published}</small>}
     </a>)}</div>
    </details>}
+   {piBlocks.filter(b=>b.type==='image'&&b.data&&/^image\/(png|jpeg|gif|webp)$/.test(b.mimeType||'')).map((b,i)=><img key={i} alt="첨부 이미지" className="max-w-full rounded-xl" src={'data:'+b.mimeType+';base64,'+b.data}/>)}
+   {piBlocks.filter(b=>b.type==='toolCall').map((b,i)=><details className="my-2 rounded-lg border border-divider p-2 text-xs" key={b.id||i}><summary>{b.name}</summary><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(b.arguments,null,2)}</pre></details>)}
    {extra}
    {!human&&detail==='reasoning'&&canShowReasoning&&<section className="chat-turn-detail" aria-label="추론 정보">
     <div className="chat-turn-detail-heading"><BrainCircuit size={14}/> 추론 정보 <Button variant="bare" type="button" onClick={()=>setDetail(null)} aria-label="추론 정보 접기"><X size={14}/></Button></div>
