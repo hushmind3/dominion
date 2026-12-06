@@ -8,7 +8,7 @@ import {MarkdownMessage} from '../../components/MarkdownMessage'
 import {usePiSession} from './usePiSession'
 import {defaultCwd,validateCwd,modelsFor,getSessions,ensureSession,piCommand,piRequest,sessionPath,forkSession,textOf,encodeImages,type PiCatalog,type PiSession,type PiMessage,type PiPreset,type PiModelSelection,type PiExtensionRequest,type PiTree} from './client'
 
-type Props={sessionId?:string;sidebarOpen:boolean;setSidebarOpen:(open:boolean)=>void;active:boolean;onSession:(id?:string)=>void;openModels:()=>void;openSettings:()=>void;switchMode:(mode:'chat'|'rooms')=>void}
+type Props={onWorkspace:(cwd:string)=>void;sessionId?:string;sidebarOpen:boolean;setSidebarOpen:(open:boolean)=>void;active:boolean;onSession:(id?:string)=>void;openModels:()=>void;openSettings:()=>void;switchMode:(mode:'chat'|'rooms')=>void}
 function Message({message}:{message:PiMessage}){
  if(message.role==='system')return null
  const human=message.role==='user',text=textOf(message),thinking=textOf(message,'thinking')
@@ -36,7 +36,7 @@ function Tree({nodes,leaf,onSelect}:{nodes:PiTree[];leaf:string|null;onSelect:(i
  while(stack.length){const item=stack.pop()!;items.push(item);for(let i=item.node.children.length-1;i>=0;i--)stack.push({node:item.node.children[i],depth:item.depth+1})}
  return <div className="max-h-64 overflow-auto">{items.map(({node,depth})=><button type="button" key={node.entry.id} className="block w-full text-left rounded p-1 hover:bg-surface-hover" style={{paddingLeft:Math.min(depth,12)*8+4}} aria-current={leaf===node.entry.id?'true':undefined} onClick={()=>onSelect(node.entry.id)}>{node.branchPreview?.text||node.entry.type}{leaf===node.entry.id?' ✓':''}</button>)}</div>
 }
-export function PiChatPage({sessionId,sidebarOpen,setSidebarOpen,active,onSession,openModels,openSettings,switchMode}:Props){
+export function PiChatPage({onWorkspace,sessionId,sidebarOpen,setSidebarOpen,active,onSession,openModels,openSettings,switchMode}:Props){
  const [sessions,setSessions]=useState<PiSession[]>(),[runningIds,setRunningIds]=useState<string[]>([]),[cwd,setCwd]=useState(''),[cwdDraft,setCwdDraft]=useState(''),[catalog,setCatalog]=useState<PiCatalog>()
  const [model,setModel]=useState<PiModelSelection>(),[level,setLevel]=useState(''),[preset,setPreset]=useState<PiPreset>('configured'),[draft,setDraft]=useState(''),[files,setFiles]=useState<File[]>([])
  const [sending,setSending]=useState(false),[treeOpen,setTreeOpen]=useState(false),[commands,setCommands]=useState<{name:string;description?:string}[]>(),[toolList,setToolList]=useState<{name:string;active:boolean;description?:string}[]>(),[showTools,setShowTools]=useState(false)
@@ -49,6 +49,7 @@ export function PiChatPage({sessionId,sidebarOpen,setSidebarOpen,active,onSessio
  useEffect(()=>{if(sessionId){void connect(sessionId).catch(report)}else disconnect();setCommands(undefined);setShowTools(false);setTreeOpen(false)},[sessionId,connect,disconnect,report])
  useEffect(()=>{let valid=true;void defaultCwd().then(dir=>{if(valid){setCwd(dir);setCwdDraft(dir)}}).catch(report);return()=>{valid=false}},[report])
  const currentCwd=sessionId?pi.snapshot?.info?.cwd:cwd
+ useEffect(()=>{onWorkspace(currentCwd||'')},[currentCwd,onWorkspace])
  useEffect(()=>{if(!currentCwd)return;let valid=true;setCatalog(undefined);void modelsFor(currentCwd).then(d=>{if(!valid)return;setCatalog(d);if(!selected.current){setModel(d.defaultModel||undefined);setLevel(d.defaultThinkingLevel||'')}}).catch(report);return()=>{valid=false}},[currentCwd,report])
  const savedModel=pi.snapshot?.context.model
  const nativeModel=pi.state?.model
