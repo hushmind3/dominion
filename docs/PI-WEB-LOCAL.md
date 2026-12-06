@@ -1,14 +1,5 @@
 # DOMINION: 순정 Pi Web 로컬 에이전트 OS 실행 경로
 
-> 아래 이전 설계 기록보다 다음 최종 기본 경로가 우선한다.
-
-## 2026-12-07 최종 기본 경로 — 원본 프론트/백엔드 통째로
-- `npm start` → `scripts/start-pi-web.mjs` → 고정 공개 배포판 `@agegr/pi-web@0.21.0`(bundled Pi 1.8.0) → 원본 Next.js 프론트와 HTTP/SSE 백엔드 한 프로세스. http://127.0.0.1:30141. Vite 4322, `/pi-api` 프록시, 자체 API 변환, 이전 SDK 및 Desktop은 기본 실행에 포함되지 않는다.
-- 기존 `web/`와 모든 소스 및 데이터 보존. `npm run start:legacy-gui`에서만 이전 혼합 프론트를 실행한다. 기존 Pi 프로필 `.data/pi-stock-agent` 및 명시적 `PI_CODING_AGENT_DIR` 유지. 디자인 개조·패키지 자동 추가 없음.
-- `npm run test:stock:browser` 및 `npm run test:stock:mcp`는 기본 `npm start`의 Pi 원본 textarea에서 실제 메시지를 전송하고 모델 호출, 서버 저장 기록, 새로고침 후 원본 화면을 확인한다. MCP 검사는 원본 배포판, 실제 Chrome 방문 및 도구 결과를 유지. 이전 GUI 검사는 `test:legacy-gui:browser` / `test:legacy-gui:mcp`로 보존. 브라우저 테스트의 Playwright 의존성 설치는 제품 실행에 필요하지 않다.
-- 원본 구현을 재사용하므로 DOMINION의 원본 외 기능 및 별도 프론트 기능 동등성은 제품 완료 조건에서 제외한다. 새 검증 결과 확인 전 실행 통과로 표기하지 않는다.
-
-
 > 최신 2026-12-06 순정 경로 정리가 아래 이전 자동 기억 설치 기록보다 우선한다.
 
 ## 기본 실행
