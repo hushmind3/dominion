@@ -1,5 +1,15 @@
 # branch3 인수인계 — 2026-12-02
 
+## 2026-12-07 사용자 최신 지시 — Rust 제품 기능의 Node.js 변환
+- 이전 'Pi 원본에 없는 제품 기능은 구현하지 않는다' 범위를 사용자가 명시적으로 확장했다. 제품 기능만 변환한다. 순정 Pi 1.8.0 / Pi Web 0.21.0의 모델·도구·세션·캐시·런타임은 그대로 유지하고 별도 하네스를 만들지 않는다.
+- 출처 기준: 현재 branch2 3e36307f는 stock Codex 구조로 전환되어 과거 Rust 제품 코드가 제거되었다. 프론트 반입 당시 2a3ce0033399574adb6aa76598f910469829f464의 원본 Rust를 읽고 제품 동작을 변환한다.
+- 기억 1차 이식: src/product/memory.mjs — 원본 src/api/services/conversation/memory.rs의 revise_memory/memory_transitions 및 src/engine/services/conversation/memory.rs의 retrieval_eligible/visible 계약을 Node SQLite WAL, 원자적 수정·superseded 이력, scope 격리로 이식. 한글 어휘/바이그램 검색은 Node 구현이며 원본 자동학습/FTS 랭킹/증거 추출 전부와 동등하다는 주장은 하지 않는다. 명시 삭제는 관련 기억 및 수정 이력 전체를 삭제하도록 결정했다. 별도 사용자 데이터 이전은 하지 않았다.
+- src/product/http.mjs 및 web/vite.config.ts: loopback Vite same-origin 제품 데이터 경로, Pi API의 대리 실행이나 모델 프록시가 아니다. 원래 Memory.tsx의 기억 생성/수정/삭제/이력 페이지 복원. 지침/프롬프트는 앞서 연결한 PiContextPanel 사용. GrowthDashboard 및 LearningRecords는 원본 서비스 미이식 상태라 레거시 경로에 보존.
+- src/product/pi-memory-extension.mjs 및 install-memory.mjs: Pi 공식 registerTool API로 검색/확인 후 저장; 기존 사용자 파일 덮어쓰기 금지, 명시적 UI 설치 이후 새 세션 또는 /reload. 모델의 자율적인 기억 검색은 도구 선택에 의존하며 자동 매턴 삽입하지 않는다. 에이전트 전용 scope는 저장/UI/격리 로직 구현, Pi 세션에서 신뢰 가능한 에이전트 ID 매핑은 아직 미완료(누출 방지 위해 일반 세션은 shared/session/global만 검색).
+- 검증: test/product.memory.test.mjs; run 47704939996, job 146257201109에서 원자적 수정·scope/한글 검색·확장 설치 보호 3개 통과, HTTP 테스트 Host 헤더 실패. e7ec9763에서 실제 HTTP request 테스트로 수정, 4564c051에서 원본 기억 폼 브라우저 검증 추가. 새 실행 결과 확인 전 완료로 표시하지 않는다.
+- 다음 원본 이식 대상: room_state.rs 및 rooms.rs(발언 선택, 영속 커서, 토큰/턴 한도, 작업 취소), api/services/conversation/rooms.rs, engine/addons/channel_adapter.rs, api/addons/channels.rs, 예약 작업의 실제 job/trigger 구현. Pi subagent API는 steer/abort만 제공하므로 그룹 토론의 명시적 발언 라우팅을 임의로 성공 처리하지 말 것. Rust 도구 스케줄러 tool_schedule.rs는 제품 예약 작업과 다르며 Pi에 복제하지 않는다.
+- 원본 API 근거: https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/extensions.md, https://github.com/agegr/pi-web/blob/v0.21.0/lib/agent-session-wrapper.ts (2026-12-07 조회). 신규 외부 의존성 없음.
+
 ## 2026-12-07 추가 융합 (이번 작업)
 - 기존 원본 UI의 협업 경로에서 Pi 세션 family/side/subagent를 조회하고 실제 side fork, steer, abort, transcript 탐색을 연결. 기존 Rust 전용 토론/round-robin 실행기를 재구현하지 않았다.
 - 기존 확장 메뉴의 SDK 패키지 탭에 Pi /api/plugins 패키지 설치·제거·갱신·활성/비활성·리소스 목록을 연결. 필터 설정을 잃지 않도록 bulk toggle API 사용. 사용자 동의 없이 설치하지 않는다.
