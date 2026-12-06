@@ -129,7 +129,7 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
      const result=await pi.run({dir:r.cwd,model:chosen,thinking:j.request.thinking===false?'none':j.request.reasoningEffort||chosen.reasoningEffort||r.reasoningEffort,toolsEnabled:r.toolsEnabled,sessionId:current.nativeSessions[agentId],prompt,signal:controller.signal,onSession:nativeSessionId=>tx(()=>{const latest=room(r.id);patch('room',r.id,{nativeSessions:{...latest.nativeSessions,[agentId]:nativeSessionId}});update({nativeSessionId})})})
      total+=result.tokens
      tx(()=>{
-      if(!/^(?:\(?pass\.?\)?|\s*)$/i.test(result.text.trim()))put('message',{id:'room-reply-'+hash(j.id,index),session_id:r.sessionId,role:'assistant',agent_id:agentId,content:result.text,created_at:now(),metadata:{nativeSessionId:result.sessionId,usage:{totalTokens:result.tokens,model:result.model,providerId:result.providerId}}})
+      if(!/^(?:\(?pass\.?\)?|\s*)$/i.test(result.text.trim()))put('message',{id:'room-reply-'+hash(j.id,index),session_id:r.sessionId,role:'assistant',agent_id:agentId,content:result.text,created_at:now(),metadata:{nativeSessionId:result.sessionId,speakerName:agent.name,usage:{totalTokens:result.tokens,model:result.model,providerId:result.providerId}}})
       update({stepIndex:index+1,result:{tokens:total},executions:get('job',j.id).executions.map(e=>e.id===execution.id?{...e,status:'completed',sessionId:result.sessionId,tokens:result.tokens,finishedAt:now()}:e)})
      })
     }
