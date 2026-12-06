@@ -56,6 +56,22 @@ try{
  await queue.selectOption('one-at-a-time');
  await page.waitForFunction(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/queue-modes')).followUpMode==='one-at-a-time'});
  await page.screenshot({path:'artifacts/stock-pi-tool-settings.png',fullPage:true});
+ // Exercise the retained collaboration, context and package pages against the same real session.
+ await page.goto('http://127.0.0.1:4322/#/rooms');
+ await page.getByRole('button',{name:'메인 대화 열기',exact:true}).waitFor({timeout:30000});
+ const sideResponse=page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).pathname==='/pi-api/sessions/'+encodeURIComponent(id)+'/fork');
+ await page.getByRole('button',{name:'사이드 대화',exact:true}).click();
+ const side=await (await sideResponse).json();assert.equal(side.session.relation.kind,'side');assert.equal(side.session.relation.parentSessionId,id);
+ await page.goto('http://127.0.0.1:4322/#/memory');
+ await page.getByLabel('대화 본문 검색').fill('STOCK_PI_BROWSER_OK');
+ await page.getByRole('button',{name:'검색',exact:true}).click();
+ await page.getByRole('link',{name:'원본 대화 열기',exact:true}).first().waitFor({timeout:30000});
+ await page.goto('http://127.0.0.1:4322/#/extensions');
+ await page.getByRole('button',{name:'SDK 확장',exact:true}).click();
+ await page.getByRole('heading',{name:'Pi 확장 패키지',exact:true}).waitFor({timeout:30000});
+ await page.getByLabel('Pi 패키지 소스').waitFor({timeout:30000});
+ await page.screenshot({path:'artifacts/stock-pi-packages.png',fullPage:true});
+ console.log('PASS real side-session creation, transcript search and package overview in original navigation');
  console.log('PASS DOMINION settings controls persist Code Mode and queue choices in stock Pi');
  console.log('PASS actual DOMINION native Pi frontend, Pi Web SSE, native model request, persisted transcript and screenshot');
 }finally{await browser?.close();if(app&&app.exitCode===null){try{process.kill(process.platform==='win32'?app.pid:-app.pid,'SIGTERM')}catch{}}model.close();await rm(dir,{recursive:true,force:true}).catch(()=>{})}
