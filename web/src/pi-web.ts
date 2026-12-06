@@ -70,7 +70,8 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
    const prior=d.profiles.find((p:any)=>p.scope+':'+p.name===input.id);
    if(prior?.scope==='builtin')return json({error:'Pi 내장 프로필은 직접 수정할 수 없습니다.'},409);
    const {scope:oldScope,filePath,...original}=prior||{};
-   const profile={...original,name:prior?.name||input.name,displayName:input.name,description:input.description,systemPrompt:input.systemPrompt,...(input.providerId&&input.model?{model:input.providerId+'/'+input.model}:input.model?{model:input.model}:{}),...(input.reasoningEffort?{thinking:input.reasoningEffort==='none'?'off':input.reasoningEffort}:{}),color:input.color};
+   const defaults=prior?{}:{tools:(await upstream('/api/tools/settings')).builtinTools||['read','bash','edit','write','grep','find','ls'],loadSkills:false,loadExtensions:false,codemode:'off',mcp:'off',promptMode:'append',inheritContext:false,runInBackground:false,enabled:true};
+   const profile={...defaults,...original,name:prior?.name||input.name,displayName:input.name,description:input.description||'',systemPrompt:input.systemPrompt||'',...(input.providerId&&input.model?{model:input.providerId+'/'+input.model}:input.model?{model:input.model}:{}),...(input.reasoningEffort?{thinking:input.reasoningEffort==='none'?'off':input.reasoningEffort}:{}),color:input.color};
    return json(await upstream('/api/subagents/profiles',{method:'PUT',body:JSON.stringify({cwd,scope:oldScope||'global',profile})}));
   }
   if(method==='DELETE'&&p.startsWith('/api/agents/')){
@@ -89,8 +90,8 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
    if(method==='GET'){const d=await upstream('/api/sessions?summary=1',{signal:init.signal});return json(d.sessions.map((s:any)=>row(s,s.model)))}
    if(method==='POST'){
     const input=JSON.parse(String(init.body||'{}')),cwd=await piWorkspace()
-    const d=await post('/api/agent/new',{cwd,type:'ensure_session',...(input.providerId&&input.model?{provider:input.providerId,modelId:input.model}:{}),...(input.conversationMode==='chat'?{toolNames:[]}: {})})
-    newSessions.set(d.sessionId,input.conversationMode==='chat');return json({...row({id:d.sessionId,cwd},d.model),conversationMode:input.conversationMode},201)
+    const d=await post('/api/agent/new',{cwd,type:'ensure_session',...(input.providerId&&input.model?{provider:input.providerId,modelId:input.model}:{}),...((input.conversationMode==='chat'||input.toolsExecutionEnabled===false)?{toolNames:[]}: {})})
+    newSessions.set(d.sessionId,input.conversationMode==='chat'||input.toolsExecutionEnabled===false);return json({...row({id:d.sessionId,cwd},d.model),conversationMode:input.conversationMode},201)
    }
   }
   if(p==='/api/attachments'&&method==='POST'){
