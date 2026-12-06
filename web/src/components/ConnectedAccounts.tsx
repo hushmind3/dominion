@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useState} from 'react'
-import {CheckCircle2,ExternalLink,Github,Globe2,Link2,RefreshCcw,Unlink} from 'lucide-react'
+import {CheckCircle2,ExternalLink,GitFork as Github,Globe2,Link2,RefreshCcw,Unlink} from 'lucide-react'
 import {del,get,openOAuth,post} from '../api'
 import {Action,Notice,Panel,StateTag,useRemote} from './UI'
 import {t} from '../i18n'
