@@ -146,3 +146,11 @@
 ## 2026-12-07 — MCP 실행 경로 수정
 - [CI 47687050255](https://github.com/hushmind3/dominion/actions/runs/47687050255)의 공식 MCP preflight는 `MCP connection closed`, stderr `sh: 1: @playwright/mcp@0.0.79: not found`로 실패. 모델 요청 0회, 도구 호출 0회. Pi 실행기 자체 오류로 분류하지 않는다.
 - 7c2381e: 격리 임시 디렉터리에 동일 Microsoft 원본 배포판을 설치하고 package.json의 name/version/bin을 확인한 후 Node 절대 경로와 실제 CLI 파일로 stdio 실행. 중첩 npx를 제거했다. CLI --help, 공식 MCP 연결, 모델 도구 노출, 실제 Chrome HTTP 방문, 도구 결과 및 기록 검사를 모두 유지. Pi 원본/GUI/실사용 프로필 변경 없음. 실제 통합 재검증 전 기본 설치 금지.
+
+
+## 2026-12-07 — Pi 원본 프론트 기능 연결
+- 7c2381e / [CI 47687258944](https://github.com/hushmind3/dominion/actions/runs/47687258944) 성공: 원본 MCP 실행, 실제 Chrome 방문, 모델 tool result 및 저장 대화 확인. 기본 프로필 자동 설치 없음.
+- 사용자 확정: Pi Web 0.21.0 / Pi 1.8.0 원본 기능만 기존 DOMINION 디자인에 실제 연결. 원본에 없는 능동형 비서·예약·별도 장기 기억은 필수 범위 아님. 원본 화면 링크나 버튼의 외형만으로 연결 완료 표시 금지.
+- `web/src/features/PiWebTools.tsx` 및 `PiWebSettings.tsx`: 기존 연결·채널 메뉴에서 실제 MCP 목록/추가(단일 Pi JSON)/삭제/Undo/활성화/노출/연결 테스트, Skills 목록/자동 호출 설정/원문/검색/설치, 원본 패키지 관리자에 접근. 설정 메뉴에서 실제 기본 도구/Code Mode/도구 노출/Windows PowerShell/메시지 큐 정책 읽기 및 변경. 서버 응답을 상태로 표시하며 기존 엔진과 사용자 데이터 변경 없음. MCP 진단은 configKey 일치 시만 표시.
+- 공식 API 근거: https://github.com/agegr/pi-web/blob/v0.21.0/app/api/mcp/route.ts , https://github.com/agegr/pi-web/blob/v0.21.0/app/api/skills/route.ts , https://github.com/agegr/pi-web/blob/v0.21.0/app/api/tools/settings/route.ts , https://github.com/agegr/pi-web/blob/v0.21.0/app/api/queue-modes/route.ts . 원본 소스 읽기 및 전송 계약 대조, 외부 구현 도입 없음.
+- `scripts/pi-web-mcp-e2e.mjs`와 `scripts/pi-web-browser-e2e.mjs`에 실제 설정 UI 클릭→원본 API 변경→독립 조회 검증 추가. 이번 변경 후 실행 확인 전이며 Skills 설치/제거 및 OAuth, 작업 중 실제 큐 입력, 파일·터미널·Git·세션 트리·확장 UI 등은 추가 연결 및 검증 필요. 새 메뉴 범위 외 기존 화면의 미연결 기능은 전체 완료로 보지 않는다.
