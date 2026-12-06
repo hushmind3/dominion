@@ -294,7 +294,6 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
  const roomFileInput=useRef<HTMLInputElement>(null)
  const attachRoomFiles=async(files:FileList|null)=>{
   if(!files||uploadBusy.current||sending)return
-  if(piWebEnabled){setError('그룹 첨부 전달은 아직 연결되지 않았습니다.');return}
   uploadBusy.current=true;setUploading(true);setError('')
   // Each successful upload enters the room-scoped durable composer at once.
   // A failed later file must not discard earlier uploaded references.
@@ -603,7 +602,7 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
      <ConversationInput ref={inputRef} aria-label={t('rooms.messageAria')} placeholder={mode==='mentioned'?t('rooms.mentionPlaceholder'):t('chat.inputPlaceholder')} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}} onPaste={handleRoomPaste} disabled={sending||uploading}/>
      <div className="chat-composer-controls conversation-composer-controls">
       <div className="chat-composer-options conversation-composer-options">
-       <Button type="button" variant="ghost" disabled={sending||uploading||piWebEnabled} className="chat-file-add" title="그룹에 이미지 또는 텍스트 파일 첨부" onClick={()=>roomFileInput.current?.click()}><Paperclip size={15}/><span className="hidden sm:inline">첨부</span></Button>
+       <Button type="button" variant="ghost" disabled={sending||uploading} className="chat-file-add" title="그룹에 이미지 또는 텍스트 파일 첨부" onClick={()=>roomFileInput.current?.click()}><Paperclip size={15}/><span className="hidden sm:inline">첨부</span></Button>
        {!piWebEnabled&&<ExecutionPermissions active={visibleView} open={permissionOpen} onOpenChange={open=>{setPermissionOpen(open);if(open){setRecipientsOpen(false);setShowSettings(false)}}} onError={setError}/>}
        <ReasoningSelect value={reasoningEffort} onChange={effort=>{setReasoningEffort(effort);setThinkingEnabled(effort!=='none')}} defaultLabel={current.reasoningEffort?`${t('rooms.reasoningDefault')} (${current.reasoningEffort})`:t('chat.reasoningAuto')} className="chat-reasoning !h-7 !w-auto !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-[11px] !font-semibold !text-[#5C544A]"/>
        <div className="relative">
