@@ -136,3 +136,8 @@
 - 03bd4df / [CI 47679264786](https://github.com/hushmind3/dominion/actions/runs/47679264786): 순정 Pi Web HTTP, 병렬 8 설정, 순정 세션 생성, branch2 GUI 타입 검사/빌드, 실제 Chromium의 GUI transport → Pi Web → 로컬 fixture 모델 SSE → 저장된 transcript 화면 확인 → screenshot artifact 모두 성공. 이전 models 오류 해결 확인. 상용 모델 실사용 및 병렬 작업의 실제 동시 수행 자체는 이 검사 범위 밖이다.
 - 신규 별도 검증: 기존에 사용했던 Microsoft Playwright MCP 0.0.79 원본을 임시 Pi 프로필에서 직접 연결. 로컬 fixture HTTP 페이지 실제 Chrome 방문 → MCP 도구 결과에 고유 페이지 표식이 돌아오는지 → 모델 후속 턴 → 저장된 대화/GUI 화면 확인. MCP 연결 성공만으로 합격 처리하지 않는다. 기존 기본 프로필·사용자 데이터·순정 엔진·GUI 변경 없음. 새 검증 통과 전 MCP 기본 승격 없음. direct 노출로 실행 검증하며 codemode와의 캐시 비교는 별도다.
 - 기억 후보 교체 확정 없음: sting8k/pi-workspace-memory는 원본 CI가 통과했지만 실제 index.ts 및 memoryMdCore.ts가 홈 ~/.pi/agent/settings.json을 직접 참조하고 프로젝트 단위로 분리해 DOMINION의 격리 프로필 및 사용자 장기 기억 계약과 다름. 기존 rejected 기억/예약 확장 자동 설치는 계속 제외.
+
+
+## 2026-12-07 — MCP 실패 단계 분리
+- HEAD fa21855의 [CI 47682150878](https://github.com/hushmind3/dominion/actions/runs/47682150878)은 원본 MCP 배포판 설치 및 Pi Web/GUI 기동은 성공했으나 실제 모델 응답의 STOCK_PI_MCP_OK 검사에서 실패. 모델에 전달된 tools, 도구 결과 및 실제 페이지 방문 기록이 없어 실패 원인은 확정되지 않았다. 같은 HEAD의 shared GUI preview 47682150807 및 Pi Web smoke 47682150817 성공, legacy SDK 47682150790 실패.
+- aeabc3f: 격리 fixture에서 원본 Pi Web `/api/mcp/test` (scope global, name browser, 검증된 cwd) 연결 및 browser_navigate direct 노출 검사, 원본 codemode.mode=on 명시, 모델 tool 선언/호출/실제 HTTP 방문/도구 결과/후속 모델 턴/SSE 전체 텍스트/저장 기록을 각각 검사. 실패 진단은 로컬 fixture에 한정. 합격 조건을 완화하지 않으며 제품 프로필과 하네스는 변경하지 않는다. 새 CI 확인 전 MCP 승격 금지.
