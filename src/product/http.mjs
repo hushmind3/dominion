@@ -38,6 +38,8 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
     }
     if(method==='GET'&&path==='/product-api/synergy')return response(res,200,getWork().growth())
     if(method==='GET'&&path==='/product-api/model-usage')return response(res,200,getWork().usage())
+    if(method==='GET'&&path==='/product-api/improvements')return response(res,200,getWork().improvements())
+    const decision=path.match(/^\/product-api\/improvements\/([^/]+)\/(approve|reject)$/);if(decision&&method==='POST')return response(res,200,getWork().decideImprovement(decodeURIComponent(decision[1]),decision[2]))
     if(method==='GET'&&path==='/product-api/experience')return response(res,200,getWork().experience())
     if(path==='/product-api/attachments'&&method==='POST')return response(res,201,getWork().uploadAttachment(await readBody(req,12*1024*1024)))
     if(path==='/product-api/rooms'||path.startsWith('/product-api/rooms/')||path==='/product-api/jobs'||path.startsWith('/product-api/jobs/')){
