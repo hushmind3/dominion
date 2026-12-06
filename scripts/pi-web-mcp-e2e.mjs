@@ -57,17 +57,17 @@ try{
  await page.goto('http://127.0.0.1:4322');
  await page.locator('textarea').first().waitFor({timeout:30000});
  // Actual UI input -> native Pi RPC/SSE; never call the old Rust adapter.
- const modelPicker=page.getByLabel('Pi 모델',{exact:true});
- await modelPicker.locator('option[value="fixture:fixture"]').waitFor({state:'attached',timeout:60000});
- await modelPicker.selectOption('fixture:fixture');
- const preflight=await page.evaluate(async()=>{const {piRequest,defaultCwd}=await import('/src/features/pi/client.ts');return piRequest('/api/mcp/test','POST',{scope:'global',name:'browser',cwd:await defaultCwd()})});assert.equal(preflight.result.state,'connected',JSON.stringify(preflight));assert.ok(preflight.result.tools.some(t=>t.name==='browser_navigate'&&t.exposure==='direct'));
+ await page.getByRole('button',{name:'에이전트 실행',exact:true}).click();
+ await page.getByRole('button',{name:'대화 상대 선택',exact:true}).click();
+ await page.getByRole('button',{name:'Fixture',exact:true}).click({timeout:60000});
+ const preflight=await page.evaluate(async()=>{const {piApi,piWorkspace}=await import('/src/pi-web.ts');return piApi('/api/mcp/test','POST',{scope:'global',name:'browser',cwd:await piWorkspace()})});assert.equal(preflight.result.state,'connected',JSON.stringify(preflight));assert.ok(preflight.result.tools.some(t=>t.name==='browser_navigate'&&t.exposure==='direct'));
  const sent=page.waitForRequest(req=>req.method()==='POST'&&/\/pi-api\/agent\/[^/]+$/.test(new URL(req.url()).pathname)&&req.postDataJSON()?.type==='prompt',{timeout:60000});
- await page.getByLabel('메시지',{exact:true}).fill("Navigate to the fixture page using browser MCP.");
- await page.getByRole('button',{name:'보내기',exact:true}).click();
+ await page.locator('textarea').first().fill("Navigate to the fixture page using browser MCP.");
+ await page.locator('button.conversation-composer-send').click();
  const prompt=await sent;
  const id=decodeURIComponent(new URL(prompt.url()).pathname.split('/').at(-1));
  await page.getByText('STOCK_PI_MCP_OK',{exact:true}).first().waitFor({timeout:90000});
- const history=await page.evaluate(async id=>{const {getSession}=await import('/src/features/pi/client.ts');return getSession(id)},id);
+ const history=await page.evaluate(async id=>{return fetch('/pi-api/sessions/'+encodeURIComponent(id)+'?tail=1000').then(r=>r.json())},id);
  assert.ok(history.context.messages.some(m=>m.role==='assistant'&&JSON.stringify(m.content).includes('STOCK_PI_MCP_OK')));
  assert.ok(requests>0);
  assert.ok(modelTrace.some(x=>x.tools.includes('mcp__browser__browser_navigate')));assert.equal(toolCalls,1);assert.ok(pageVisits>=1);assert.ok(toolVerified);assert.ok(requests>=2);
@@ -76,6 +76,7 @@ try{
  await mkdir('artifacts',{recursive:true});await page.screenshot({path:'artifacts/stock-pi-mcp.png',fullPage:true});
  // Exercise the actual DOMINION settings controls, not direct API substitutes.
  await page.goto('http://127.0.0.1:4322/#/connections');
+ await page.getByRole('button',{name:'MCP 서버',exact:true}).click();
  const card=page.locator('section').filter({has:page.getByRole('heading',{name:'MCP 서버 관리',exact:true})});
  await card.getByRole('button',{name:'연결 테스트',exact:true}).click({timeout:30000});
  await card.getByText('connected',{exact:true}).waitFor({timeout:30000});
