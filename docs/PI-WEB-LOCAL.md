@@ -28,6 +28,11 @@ Pi Web 0.21.0은 순정 built-in Agent / get_subagent_result / steer_subagent, �
 - 0.21.0 공개 릴리스 태그 커밋으로 submodule 고정. `Pi Web local smoke` 검사는 실제 npm 배포판으로 기본 서버와 병렬 설정 API를 확인하며, 모델 응답 검증은 하지 않는다.
 
 ## DOMINION 기능 연결
-- 기존 SQLite 장기 기억 저장소와 `before_agent_start` 구조화 프롬프트 주입을 Pi 1.8.0 native extension으로 로드. `/memory`에서 검색/추가/수정/삭제; 자연어 저장은 `dominion_memory_remember` 도구가 사용자 확인 후 실행한다. 기본 프로필은 기존 `.data/memory.sqlite`를 사용한다. 명시적 외부 Pi 프로필은 해당 프로필의 별도 DB를 사용한다. 기존 확장 파일이 다르면 덮어쓰지 않고 중단한다.
+- 기존 SQLite 장기 기억 저장소와 `before_agent_start` 구조화 프롬프트 주입을 Pi 1.8.0 native extension으로 로드. `/memory`에서 검색/추가/수정/삭제; 자연어 저장은 `dominion_memory_remember` 도구가 사용자 확인 후 실행한다. 기본 프로필은 기존 `.data/memory.sqlite`를 사용한다. 명시적 외부 Pi 프로필은 해당 프로필의 별도 DB를 사용한다. 기존 확장 파일은 검증된 관리 배포본만 갱신하고 사용자 수정본은 보호한다.
 - 새 기본 프로필에 Playwright MCP 0.0.79를 원본 PUI의 고정 구성으로 추가. 기존 mcp.json이 있으면 그대로 보존. Chrome 및 npm 네트워크가 필요하며, MCP 연결과 실제 브라우저 조작은 별도 실검증 대상이다. OS 화면/마우스 조작이 아니다.
 - PUI의 다른 버전 종속 패치, 독립 세션 통신, 기존 React GUI, 예약 실행, 실시간 음성, OS 화면 제어는 이번 커밋에서 이관되지 않았다.
+
+
+## 2026-12-06 — 기존 프로필의 확장 갱신 경로
+- 최초 배포의 Git blob 해시와 설치 manifest를 사용하여 배포본임이 확인되는 기억 확장 파일만 갱신한다. 모든 파일 사전 검사 후 동일 디렉터리 임시 파일/rename으로 각 파일 교체. 사용자 수정 파일 또는 잘못된 manifest 발견 시 중단하며 MCP 설정과 SQLite DB는 변경하지 않는다. 동시 런처 실행/외부 편집 중 전체 디렉터리 단위 원자성은 보장하지 않으므로 단일 런처를 전제로 한다.
+- 신규 회귀 테스트: 이전 관리본 갱신, 사용자 수정 파일 보존, 사전 검사 시 부분 갱신 금지, 반복 실행. 순정 Pi Web/Pi/도구 실행기 변경 없음. 이번 커밋의 실행 검증은 CI 결과 확인 전 미검증이다.

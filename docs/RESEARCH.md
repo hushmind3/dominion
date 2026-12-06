@@ -155,3 +155,9 @@ SOFTWARE.
 - 원문: https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/agent-session.ts . 코드에서 `steer`, `followUp`, `getSteeringMessages`, `getFollowUpMessages`, `clearQueue`, `queue_update` 이벤트 확인. **채택**: 기존 DOMINION의 바쁨 상태 메시지 전송을 별도 스케줄러로 대체하는 대신 native Pi에 위임.
 - 동작 차이: Steer는 현재 도구 호출 완료 후 다음 모델 호출에 먼저 삽입, FollowUp은 현재 실행이 완료된 후 후속 모델 턴으로 전달. Slash command는 공식 Pi가 큐에서 제한함. 경계 API는 실행 중에만 큐 투입 허용.
 - 모델 비용/실제 실행: Pi가 큐 지시를 처리하면 추가 모델 호출이 발생. UI는 대기 개수를 표시하고 삭제 시 Pi `clearQueue()`를 사용. 임의 메시지 재스케줄링/자체 작업 큐 구현은 **기각**.
+
+
+## 2026-12-06 Pi Web 원본 및 기억 갱신 검토
+- 검색어: `site:github.com agegr pi-web 0.21.0 pi extension memory agent`, `site:sqlite.org isolation BEGIN IMMEDIATE transaction concurrent update SQLite`.
+- https://github.com/agegr/pi-web/releases 및 https://github.com/agegr/pi-web : 0.21.0 배포판 및 확장 경계 확인, 현재 버전 유지. https://github.com/agegr/pi-web/blob/main/README.md 는 최신 개발 브랜치 문서이므로 핀된 배포판의 API 계약으로 대체하지 않음. https://github.com/agegr/pi-web/issues/236 , https://github.com/agegr/pi-web/issues/331 , https://github.com/agegr/pi-web/issues/1213 은 별도 신뢰/수명/동시 실행 검토 후보이며 이번 수정에서 미채택. https://www.sqlite.org/isolation.html 및 https://www.sqlite.org/lang_transaction.html : 기억 DB 동시성 검토 참고, 이번 변경에서는 DB 알고리즘을 교체하지 않음.
+- 채택: 기존 DOMINION 확장의 설치 경계만 수정. 최초 배포 고정 Git blob 해시 및 관리 파일 manifest로 변경 여부 판단. upstream 소스나 별도 하네스 신규 도입 없음. 라이선스 변경 없음.

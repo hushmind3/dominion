@@ -128,3 +128,8 @@ Pi 코딩 에이전트 순정 SDK를 최우선 활용한다. Subagent/Plan Mode�
 - `src/engine.mjs` `queued`, `queueMessage`, `clearQueued`; `src/http.mjs` queue API; `src/pi/presentation.mjs` `queue_update` SSE; React `usePiWorkspace.ts`/ `ConversationPane.tsx`/styles에 실행 중 방향 수정·후속 지시·대기 목록·비우기 추가.
 - `scripts/pi-queue-e2e.mjs` 로컬 OpenAI fixture + 실제 Pi SDK로 실행 중 followUp/steer를 각각 HTTP로 투입해 native 모델 재턴과 대기 큐 배출 확인. CI 워크플로에 등록. 검증 결과는 이후 CI에서 확인해 업데이트.
 - 모바일 UI 검토에서 우측 InspectorPanel이 `@media(max-width:1070px){display:none}`으로 완전히 접근 불가. 로직 `matchMedia` + 모바일 drawer/overlay를 이용해 화면 접근 복원. 브라우저에서 Pi 도구·파일 탭, overlay 메뉴·설정 패널 실동작 검증. [실제 Chromium CI 46850389129](https://github.com/hushmind3/dominion/actions/runs/46850389129) 통과.
+
+
+## 2026-12-06 — 기존 프로필의 확장 갱신 경로
+- 최초 배포의 Git blob 해시와 설치 manifest를 사용하여 배포본임이 확인되는 기억 확장 파일만 갱신한다. 모든 파일 사전 검사 후 동일 디렉터리 임시 파일/rename으로 각 파일 교체. 사용자 수정 파일 또는 잘못된 manifest 발견 시 중단하며 MCP 설정과 SQLite DB는 변경하지 않는다. 동시 런처 실행/외부 편집 중 전체 디렉터리 단위 원자성은 보장하지 않으므로 단일 런처를 전제로 한다.
+- 신규 회귀 테스트: 이전 관리본 갱신, 사용자 수정 파일 보존, 사전 검사 시 부분 갱신 금지, 반복 실행. 순정 Pi Web/Pi/도구 실행기 변경 없음. 이번 커밋의 실행 검증은 CI 결과 확인 전 미검증이다.
