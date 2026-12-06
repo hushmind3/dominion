@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto'
 const hash=(...v)=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
 const normalize=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim()
 const question=s=>/[?？]\s*$/.test(s)||/(?:인가요|나요|까요|습니까|해줘|해 주세요)\s*[.!]?$/.test(s)
+const sensitive=s=>/(?:api[_ -]?key|access[_ -]?token|bot[_ -]?token|password|secret|비밀번호|인증키|토큰)\s*[:=]\s*\S+|\b(?:sk-|ghp_|github_pat_|xox[baprs]-)[A-Za-z0-9_-]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/i.test(s)
 const social=s=>/^(?:안녕(?:하세요)?|반갑습니다|고마워(?:요)?|감사합니다|잘자(?:요)?|hello|hi|thanks|good night)[.!！。\s]*$/iu.test(s.trim())
 export function shouldLearn(messages){
  const owner=messages.findLast(m=>m.role==='user')
@@ -19,11 +20,11 @@ export function parseKnowledge(raw,batch,{roomId,sessionId,prior=[]}){
  if(!Array.isArray(result.knowledge))throw Error('학습 knowledge 배열 없음')
  const map=new Map(batch.map(m=>[m.id,m])),records=[],superseded=new Set();let rejected=0
  for(const item of result.knowledge.slice(0,8)){
-  if(!item||!['claim','hypothesis','conclusion','correction'].includes(item.type)||typeof item.text!=='string'||!item.text.trim()||item.text.length>2000||!Array.isArray(item.sourceMessageIds)||!Array.isArray(item.evidenceQuotes)){rejected++;continue}
+  if(!item||!['claim','hypothesis','conclusion','correction'].includes(item.type)||typeof item.text!=='string'||!item.text.trim()||sensitive(item.text)||item.text.length>2000||!Array.isArray(item.sourceMessageIds)||!Array.isArray(item.evidenceQuotes)){rejected++;continue}
   const sources=[]
   for(const id of [...new Set(item.sourceMessageIds)].slice(0,16)){
    const m=map.get(id);if(!m)continue
-   const quote=item.evidenceQuotes.find(q=>typeof q==='string'&&q.trim().length>=4&&q.length<=1600&&m.content.includes(q))
+   const quote=item.evidenceQuotes.find(q=>typeof q==='string'&&q.trim().length>=4&&q.length<=1600&&!sensitive(q)&&m.content.includes(q))
    if(!quote)continue
    sources.push({messageId:id,role:m.role,agentId:m.agent_id,agentName:m.metadata?.speakerName||m.metadata?.origin?.authorName||m.agent_id||'사용자',model:m.metadata?.usage?.model,quote,localOwner:m.role==='user'&&!m.metadata?.origin})
   }
