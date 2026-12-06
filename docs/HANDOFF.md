@@ -1,5 +1,13 @@
 # branch3 인수인계 — 2026-12-02
 
+## 2026-12-07 추가 융합 (이번 작업)
+- 기존 원본 UI의 협업 경로에서 Pi 세션 family/side/subagent를 조회하고 실제 side fork, steer, abort, transcript 탐색을 연결. 기존 Rust 전용 토론/round-robin 실행기를 재구현하지 않았다.
+- 기존 확장 메뉴의 SDK 패키지 탭에 Pi /api/plugins 패키지 설치·제거·갱신·활성/비활성·리소스 목록을 연결. 필터 설정을 잃지 않도록 bulk toggle API 사용. 사용자 동의 없이 설치하지 않는다.
+- 원래 모델 연결 대화상자의 저장/테스트/삭제를 Pi models.json 및 /api/models-config/test로 연결. 내장 제공자는 Pi 인증 경로 사용. 기존 프로필 모델 일괄 변경과 한국어 표시명/안전한 내부 프로필 ID 지원.
+- 기존 기억 메뉴에서 Pi 실제 대화 본문 검색, 프로젝트 AGENTS.md 조회/해시 기반 저장, 활성 세션 시스템 프롬프트 조회. 자동 장기기억과 외부 메신저 채널은 stock Pi 기능이 아니며 별도 구현하지 않았다. 기존 레거시 소스 보존.
+- 원본 API 근거: https://github.com/agegr/pi-web/tree/v0.21.0/app/api 및 lib/file-paths.ts, lib/session-search.ts, lib/text-edit-write.ts, lib/api-types.ts, lib/subagents.ts (2026-12-07 조회, MIT). 신규 라이브러리/패키지 자동 도입 없음.
+- 확인된 중간 커밋 b1b155cd: Pi Web local smoke 47703648966 및 shared GUI preview 47703648988 성공, legacy SDK CI 47703649032 실패. 이후 context panel, 협업/검색/패키지 브라우저 검증 추가(c20b1c03); 신규 전체 테스트는 결과 별도 확인 필요.
+
 ## 2026-12-07 최신 지시 — branch2 원본 UI 유지 및 Pi 통합 (이전 PiChatPage 지시보다 우선)
 
 - 기준 원본: branch2 `2a3ce0033399574adb6aa76598f910469829f464`, web subtree `c72497fd5c1f3680a3599ce84317c810cb6d5a8f`. branch3 `3de17834`에서 원본 web 전체 복원 후 필요한 파일만 수정. 기존 Chat.tsx, ChatHistory, ConversationMessage, ConversationTargetPicker, 모델 허브, 설정 및 연결 페이지 구조 유지. 간소화된 별도 채팅 화면으로 교체 금지.
