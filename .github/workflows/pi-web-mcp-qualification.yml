@@ -2,7 +2,7 @@ name: Stock Pi MCP browser qualification
 on:
   push:
     branches: [branch3]
-    paths: ['scripts/pi-web-mcp-e2e.mjs', '.github/workflows/pi-web-mcp-qualification.yml']
+    paths: ['scripts/pi-web-mcp-e2e.mjs', '.github/workflows/pi-web-mcp-qualification.yml', 'web/src/features/PiWeb*.tsx']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,5 +27,5 @@ jobs:
         if: always()
         with:
           name: stock-pi-mcp-evidence
-          path: artifacts/stock-pi-mcp.png
+          path: artifacts/stock-pi-mcp*.png
           if-no-files-found: ignore
