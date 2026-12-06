@@ -37,6 +37,7 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
   }
   // Persist native session ID before admitting any billable prompt.
   await onSession(id)
+  if(!toolsEnabled){const tools=await command(id,{type:'get_tools'},signal);if(!Array.isArray(tools)||tools.some(t=>t.active===true))throw fail(409,'도구가 비활성화된 Pi 세션을 확보하지 못했습니다.')}
   const start=Date.now()
   let accepted=false
   try{
