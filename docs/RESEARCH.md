@@ -189,3 +189,9 @@ SOFTWARE.
 - https://github.com/samfoy/pi-memory/actions/runs/43096980485 : 1.7.0 HEAD CI canceled; https://github.com/samfoy/pi-memory/actions/runs/40487211970 : 이전 실패. 원본 README message append가 유망하지만 배포 검증 불충분.
 - https://github.com/sting8k/pi-workspace-memory/actions/runs/46817170855 : 최신 소스 CI 성공, 실제 package.json과 index.ts 확인. project memory이므로 범용 개인 기억 대체로 자동 선택하지 않는다.
 - https://github.com/agegr/pi-web/blob/0b010e2df52dfedc249a9b573190c46cd7048efb/app/api/models/route.ts 및 app/api/cwd/validate/route.ts, lib/file-access.ts : 모델 목록의 cwd 권한 계약 확인.
+
+## 2026-12-07 추가 원본 조사
+검색: Pi coding agent 1.8.0 memory extension cache append only; Pi 1.8 scheduler peerDependencies; Microsoft Playwright MCP 0.0.79.
+- https://github.com/sting8k/pi-workspace-memory/tree/de35db758d5902954b66c5963bd2028116e6241d : 실제 index.ts, tools.ts, memoryMdCore.ts 검토. home 설정 직접 접근 및 project-scope. 개인 기억 후보로 기본 채택하지 않음.
+- https://github.com/microsoft/playwright-mcp/tree/v0.0.79 및 https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/mcp.md : 실제 원본 옵션, mcp__server__tool 이름, direct 노출 계약 확인. 정확한 기존 버전 원본을 테스트하며 새 기본 설치 없음.
+- 추가 발견(미채택/원본 검증 필요): https://pi.dev/packages/%40amaster.ai/pi-memory ; https://pi.dev/packages/pi-jarvis ; https://pi.dev/packages/thoth-mem ; https://pi.dev/packages/pi-nunc ; https://pi.dev/packages/gentle-engram ; https://pi.dev/packages/%40buyong/pi-codex ; https://github.com/kellykampen/pi-fleet ; https://github.com/eleqtrizit/pi-tasks ; https://github.com/aliou/pi-processes .

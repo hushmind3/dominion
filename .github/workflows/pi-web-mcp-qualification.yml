@@ -1,0 +1,31 @@
+name: Stock Pi MCP browser qualification
+on:
+  push:
+    branches: [branch3]
+    paths: ['scripts/pi-web-mcp-e2e.mjs', '.github/workflows/pi-web-mcp-qualification.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix web
+      - run: npm --prefix web exec -- playwright install chromium
+      - name: Warm exact Microsoft Playwright MCP distribution
+        run: |
+          command -v google-chrome
+          npm exec --yes --package=@playwright/mcp@0.0.79 -- playwright-mcp --help
+      - name: Actual Pi Web model-to-MCP-to-Chrome navigation
+        run: npm run test:stock:mcp
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stock-pi-mcp-evidence
+          path: artifacts/stock-pi-mcp.png
+          if-no-files-found: ignore

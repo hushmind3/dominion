@@ -131,3 +131,8 @@
 - 신규 기본 실행에서 실험 패키지와 MCP 자동 설치 제거. npm run setup:pi는 순정 프로필 준비만 수행. npm run setup:pi:experimental은 명시적 PI_CODING_AGENT_DIR 격리 프로필을 요구한다. 이미 설치된 사용자 패키지, 인증, 세션, 기억 및 설정은 수정/삭제하지 않으므로 기존 프로필에서는 이전 확장이 계속 로드될 수 있다. 원본 GUI/공식 패키지 관리자 사용.
 - samfoy/pi-memory 1.7.0 HEAD 0d6339d CI 43096980485 canceled, 이전 실패 다수. 기본 채택 금지. sting8k/pi-workspace-memory 0.8.0 HEAD de35db7 CI 46817170855 성공, append-only 기본이나 Pi 0.78.x 개발 의존성 및 프로젝트 스코프이므로 1.8.0 개인 기억 검증 완료로 간주하지 않는다. jayzeng/pi-memory 최신 CI 확인 불충분. 대체 기억 확장은 승인하지 않음.
 - 승격 기준: 정확한 배포판/commit에서 실제 Pi 1.8.0 로딩 및 호스트 경고 없음, 두 세션 간 쓰기/검색/수정/삭제, 원본 모델 입력 prefix 비교(기억 변경 및 미변경), 사용자 범위 격리, 실제 모델 캐시 사용량 비교, 재시작 및 실패 복구. 예약은 실제 타이머 발화/취소/재시작/중복 방지. MCP는 실제 연결·도구 호출. 각 결과가 통과하기 전 기본 설치 금지. 이번 변경의 새 CI는 별도 확인.
+
+## 2026-12-07 — 실제 기본 경로 통과 및 MCP 분리 검증
+- 03bd4df / [CI 47679264786](https://github.com/hushmind3/dominion/actions/runs/47679264786): 순정 Pi Web HTTP, 병렬 8 설정, 순정 세션 생성, branch2 GUI 타입 검사/빌드, 실제 Chromium의 GUI transport → Pi Web → 로컬 fixture 모델 SSE → 저장된 transcript 화면 확인 → screenshot artifact 모두 성공. 이전 models 오류 해결 확인. 상용 모델 실사용 및 병렬 작업의 실제 동시 수행 자체는 이 검사 범위 밖이다.
+- 신규 별도 검증: 기존에 사용했던 Microsoft Playwright MCP 0.0.79 원본을 임시 Pi 프로필에서 직접 연결. 로컬 fixture HTTP 페이지 실제 Chrome 방문 → MCP 도구 결과에 고유 페이지 표식이 돌아오는지 → 모델 후속 턴 → 저장된 대화/GUI 화면 확인. MCP 연결 성공만으로 합격 처리하지 않는다. 기존 기본 프로필·사용자 데이터·순정 엔진·GUI 변경 없음. 새 검증 통과 전 MCP 기본 승격 없음. direct 노출로 실행 검증하며 codemode와의 캐시 비교는 별도다.
+- 기억 후보 교체 확정 없음: sting8k/pi-workspace-memory는 원본 CI가 통과했지만 실제 index.ts 및 memoryMdCore.ts가 홈 ~/.pi/agent/settings.json을 직접 참조하고 프로젝트 단위로 분리해 DOMINION의 격리 프로필 및 사용자 장기 기억 계약과 다름. 기존 rejected 기억/예약 확장 자동 설치는 계속 제외.
