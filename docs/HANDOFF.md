@@ -1,5 +1,15 @@
 # branch3 인수인계 — 2026-12-02
 
+## 2026-12-07 최신 지시 — branch2 원본 UI 유지 및 Pi 통합 (이전 PiChatPage 지시보다 우선)
+
+- 기준 원본: branch2 `2a3ce0033399574adb6aa76598f910469829f464`, web subtree `c72497fd5c1f3680a3599ce84317c810cb6d5a8f`. branch3 `3de17834`에서 원본 web 전체 복원 후 필요한 파일만 수정. 기존 Chat.tsx, ChatHistory, ConversationMessage, ConversationTargetPicker, 모델 허브, 설정 및 연결 페이지 구조 유지. 간소화된 별도 채팅 화면으로 교체 금지.
+- 기본 실행은 stock Pi Web 0.21.0 / Pi 1.8.0 + React Vite. `web/src/pi-web.ts`는 UI 자료형과 native HTTP/SSE 계약만 변환하며 하네스/모델 실행/세션 저장을 구현하지 않는다. 미연결 요청은 501 반환.
+- 실제 연결: 모델 카탈로그, 세션 조회/생성/삭제/분기/압축/이름변경, SSE 대화, 이미지·텍스트 첨부 전달, 도구 결과, 확장 confirm/입력/선택, 작업 폴더, steering/follow-up/회수, 중단, 토큰, subagent 프로필 CRUD, MCP/Skills 설정, Code Mode/queue 설정, API 키/OAuth 및 models.json 편집. 소스 연결 상태이지 모든 기능 통과 선언 아님.
+- 복원 UI의 SDK 타입 import 누락을 발견해 원본 branch2 TypeScript SDK subtree를 `8bcbb377`에 복원했다. Rust 실행기를 반입한 것이 아니다.
+- E2E를 기존 DOMINION composer/model picker 및 실제 Pi HTTP/JSONL 확인으로 다시 작성했다. 이전 단순 화면 E2E 결과는 이번 변경의 성공 근거로 사용하지 않는다.
+- 미완료: 기존 마켓/패키지 설치 흐름, Rust 전용 그룹 대화·자체 메모리·채널·로컬 모델 다운로드 등 원본 Pi 대응 없는 기능, 확장 custom UI, 모든 메뉴/모델 공급자 실환경 검증. 실제 사용자 계정 OAuth와 외부 유료 API는 호출하지 않았다. 기존 Rust API를 가짜 응답으로 대체하지 말고 대응 가능성 및 실제 동작을 분리 기록할 것.
+
+
 ## 사용자가 확정한 구조
 **하네스 자체가 공식 Pi Coding Agent 1.7.0**. Node.js는 Pi 실행 환경이고 React 19·TypeScript 7·Vite 8·Tailwind 4는 DOMINION UI다. **Rust 백엔드 복원이나 별도 에이전트 하네스 생성 금지**. 담당 수정은 `branch3` 한정. 이전 지시 불이행으로 초기화된 사건과 책임: [INCIDENT-BRANCH3-RESET-2026-12-02.md](INCIDENT-BRANCH3-RESET-2026-12-02.md).
 
