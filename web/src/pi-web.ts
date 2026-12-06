@@ -3,6 +3,10 @@
 import type {ChatRequest,StreamEvent,Approval} from './api'
 export const piWebEnabled=(import.meta as ImportMeta & {env?:Record<string,string>}).env?.VITE_DOMINION_PI_WEB==='1'
 const pending=new Map<string,Approval>()
+const newSessions=new Map<string,boolean>()
+const uploads=new Map<string,{sessionId:string;name:string;mimeType:string;data:string}>()
+export const piNativeUrl='http://127.0.0.1:'+((import.meta as ImportMeta & {env?:Record<string,string>}).env?.VITE_DOMINION_PI_PORT||'30141')
+export const piApi=async(path:string,method='GET',body?:unknown)=>upstream(path,{method,...(body===undefined?{}:{body:JSON.stringify(body)})})
 const pathOf=(id:string)=>'/api/agent/'+encodeURIComponent(id)
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}})
 async function upstream(path:string,init:RequestInit={}){
@@ -52,8 +56,14 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
    if(method==='POST'){
     const input=JSON.parse(String(init.body||'{}')),cwd=(await post('/api/default-cwd')).cwd
     const d=await post('/api/agent/new',{cwd,type:'ensure_session',...(input.providerId&&input.model?{provider:input.providerId,modelId:input.model}:{}),...(input.conversationMode==='chat'?{toolNames:[]}: {})})
-    return json(row({id:d.sessionId,name:input.title},d.model),201)
+    newSessions.set(d.sessionId,input.conversationMode==='chat');return json({...row({id:d.sessionId,name:input.title},d.model),conversationMode:input.conversationMode||'agent'},201)
    }
+  }
+  if(p==='/api/attachments'&&method==='POST'){
+   const a=JSON.parse(String(init.body||'{}'))
+   if(typeof a.data!=='string'||typeof a.sessionId!=='string'||typeof a.name!=='string'||typeof a.mimeType!=='string')return json({error:'잘못된 첨부'},400)
+   if(a.data.length>24*1024*1024)return json({error:'첨부 파일이 너무 큽니다.'},413)
+   const id=crypto.randomUUID();uploads.set(id,a);return json({id,name:a.name,sessionId:a.sessionId})
   }
   const m=/^\/api\/sessions\/([^/]+)(?:\/([^/]+))?$/.exec(p)
   if(m){
@@ -63,6 +73,8 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
     const d=await upstream(native+'?tail=1000',{signal:init.signal})
     return json(action==='messages'?transcript(id,d):{totalTokens:d.stats.tokens.total})
    }
+   if(action==='fork'&&method==='POST'){const d=await post(native+'/fork',{});return json(row(d.session,d.session?.model))}
+   if(action==='compact'&&method==='POST'){await cmd(id,{type:'compact'});return json({status:'compacted'})}
    if(action==='cancel'&&method==='POST'){await cmd(id,{type:'abort'});return json({cancelled:true})}
    if(action==='cancel-status'&&method==='GET'){const d=await post(pathOf(id)+'/lease');return json({stopped:!d.running&&!d.subagentsActive})}
    if(action==='rename'&&method==='POST'){const input=JSON.parse(String(init.body||'{}'));return json(await upstream(native,{method:'PATCH',body:JSON.stringify({name:input.title})}))}
@@ -71,24 +83,34 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
  }catch(e){return json({error:e instanceof Error?e.message:String(e)},Number((e as {status?:number}).status)||502)}
 }
 export async function piWebStream(data:ChatRequest,onEvent:(e:StreamEvent)=>void,signal:AbortSignal){
- if(data.attachmentIds?.length||data.webSearch||data.autoLearning)throw Error('첨부·별도 웹검색·자동 학습 토글은 아직 Pi API에 연결되지 않았습니다.')
+ if(data.webSearch||data.autoLearning)throw Error('Pi 에이전트 실행 모드에서 검색 MCP와 기억 확장을 사용하세요.')
+ const images:{type:'image';data:string;mimeType:string}[]=[]
+ let message=data.input
+ for(const key of data.attachmentIds||[]){const a=uploads.get(key);if(!a||a.sessionId!==data.sessionId)throw Error('첨부 세션이 일치하지 않습니다.');if(/^image\\/(png|jpeg|webp|gif)$/.test(a.mimeType))images.push({type:'image',data:a.data,mimeType:a.mimeType});else{const bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));message+='\n\n[첨부 '+a.name+']\n'+new TextDecoder().decode(bytes)+'\n[첨부 끝]'}}
  const id=data.sessionId
  const state=await post(pathOf(id)+'/lease')
  if(state.running||state.subagentsActive)throw Error('Pi 세션이 이미 실행 중입니다.')
- const toolNames=data.conversationMode==='agent'&&data.toolsExecutionEnabled?undefined:[]
- const changed=await cmd(id,{type:'set_tools',...(toolNames!==undefined?{toolNames}: {})},signal)
- if(changed.data?.sessionId&&changed.data.sessionId!==id)throw Error('Pi 도구 설정이 세션 ID를 변경했습니다. 다시 열어 주세요.')
+ const chatOnly=!(data.conversationMode==='agent'&&data.toolsExecutionEnabled)
+ // Pi Web recreates transient sessions when set_tools changes the resource policy.
+ // A new session was already created with its desired policy; never recreate it blindly.
+ const saved=await upstream('/api/sessions/'+encodeURIComponent(id)+'?tail=1',{signal}).catch(e=>{if(newSessions.has(id))return null;throw e})
+ const original=newSessions.get(id)??(Array.isArray(saved?.toolNames)&&saved.toolNames.length===0)
+ if(chatOnly!==original){
+  const changed=await cmd(id,{type:'set_tools',...(chatOnly?{toolNames:[]}: {})},signal)
+  if(changed.data?.sessionId&&changed.data.sessionId!==id)throw Error('새 대화에서 실행 모드를 변경해 주세요. Pi 세션이 재생성되었습니다.')
+ }
+ newSessions.delete(id)
  if(data.providerId&&data.model)await cmd(id,{type:'set_model',provider:data.providerId,modelId:data.model},signal)
  if(data.reasoningEffort&&data.reasoningEffort!=='auto')await cmd(id,{type:'set_thinking_level',level:data.reasoningEffort==='none'?'off':data.reasoningEffort},signal)
  const response=await fetch('/pi-api'+pathOf(id).slice(4)+'/events',{signal})
  if(!response.ok||!response.body)throw Error('Pi SSE 연결 실패: '+response.status)
  const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
- let buffer='',sent=false,done=false
+ let buffer='',sent=false,done=false,promptFailure:unknown,started=false
  const renew=setInterval(()=>{void post(pathOf(id)+'/lease').catch(()=>{})},15000)
  try{
   while(!done){
    const chunk=await reader.read()
-   if(chunk.done)throw Error('Pi 이벤트 연결이 종료되었습니다. 세션 기록을 다시 확인하세요.')
+   if(chunk.done)throw promptFailure||Error('Pi 이벤트 연결이 종료되었습니다. 세션 기록을 다시 확인하세요.')
    buffer+=chunk.value
    let boundary:RegExpExecArray|null
    while((boundary=/\r?\n\r?\n/.exec(buffer))){
@@ -100,9 +122,10 @@ export async function piWebStream(data:ChatRequest,onEvent:(e:StreamEvent)=>void
      if(e.isStreaming)throw Error('Pi 세션 실행 중')
      sent=true
      // The official prompt command may wait on extension UI; keep reading SSE.
-     void cmd(id,{type:'prompt',message:data.input},signal).catch(err=>{void reader.cancel(err)})
+     void cmd(id,{type:'prompt',message,...(images.length?{images}: {})},signal).catch(err=>{promptFailure=err;void reader.cancel(err)})
     }
     if(e.type==='startup_error'||e.type==='prompt_error'||e.type==='session_ended')throw Error(e.errorMessage||'Pi 실행 종료')
+    if(e.type==='agent_start')started=true
     if(e.type==='message_update'){
      const a=e.assistantMessageEvent
      if(a?.type==='text_delta')onEvent({type:'text',text:a.delta})
@@ -115,15 +138,18 @@ export async function piWebStream(data:ChatRequest,onEvent:(e:StreamEvent)=>void
       const approval={id:e.id,tool:e.title,args:e.message,status:'pending',sessionId:id}
       pending.set(e.id,approval);onEvent({type:'approval',...approval})
      }else if(['select','input','editor'].includes(e.method)){
-      await cmd(id,{type:'extension_ui_response',id:e.id,cancelled:true})
-      throw Error('Pi 확장 입력 창은 아직 이 화면에 연결되지 않았습니다.')
-     }
+      // Reuse native browser input for a blocking extension dialog; no fabricated answers.
+      const value=e.method==='select'?window.prompt(e.title+'\n'+(e.options||[]).map((o:any,i:number)=>(i+1)+'. '+o).join('\n')):window.prompt(e.title,e.prefill||'')
+      const selected=e.method==='select'?(e.options||[])[Number(value)-1]:value
+      await cmd(id,{type:'extension_ui_response',id:e.id,...(selected==null?{cancelled:true}:{value:selected})})
+     }else if(e.method==='notify')onEvent({type:'notice',message:e.message})
     }
     if(sent&&e.type==='prompt_done'){
      if(e.aborted)throw Error('Pi 실행 중단')
      const d=await upstream('/api/sessions/'+encodeURIComponent(id)+'?tail=1000',{signal})
      const last=transcript(id,d).filter((m:any)=>m.role==='assistant').at(-1)
-     if(last)onEvent({type:'assistant_saved',messageId:last.id})
+     if(last&&started)onEvent({type:'assistant_saved',messageId:last.id})
+     for(const key of data.attachmentIds||[])uploads.delete(key)
      onEvent({type:'done'});done=true;break
     }
    }

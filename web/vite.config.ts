@@ -8,6 +8,7 @@ const piProxy={target:piTarget,changeOrigin:true,rewrite:(path:string)=>path.rep
 const stock=process.env.VITE_DOMINION_PI_WEB==='1'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  define: {'import.meta.env.VITE_DOMINION_PI_PORT':JSON.stringify(String(Number(process.env.DOMINION_PI_WEB_PORT||30141)))},
   server: {
     host: '127.0.0.1', port: 5173, strictPort: true,
     proxy: stock?{'/pi-api':piProxy}:{ '/api': {

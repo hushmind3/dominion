@@ -116,3 +116,9 @@
 - 기본 npm start는 Pi Web 0.21.0 원본 서버(30141)와 기존 branch2 기반 Vite GUI(4322)를 실행한다. Pi 원본 GUI 진단은 npm run start:pi-web. Vite loopback proxy /pi-api → upstream /api, 기존 React API 계약 변환은 web/src/pi-web.ts에 한정. Pi backend/원본 package 코드 변경 없음.
 - 세션 목록·생성(공식 default cwd)·삭제·이름 변경, 모델/공급자 목록, 기록/사용량, 실제 prompt/SSE, 중지, confirm 승인 연결. 미지원 API는 501, 기타 확장 입력은 취소 후 오류 표시. 첨부/그룹/설정 전체/자동 복구/독립 협업 UI 등 완전 연결 아님. 기본 GUI dev 서버 실행 경로이며 배포 빌드/실제 LLM 실사용 미검증. upstream 원본 화면으로 전체 기능 확인 가능.
 - 이전 CI 47653669558의 기억 설치 및 서버 기동은 진행됐으나 마지막 shell 인용 오류로 ReferenceError(memory is not defined) 발생. 인용 오류 수정, 원래 등록 검증 유지. 신규 CI 및 GUI typecheck/실행은 확인 전.
+
+## 2026-12-06 — 단일 실행 경로 및 Pi 원본 기능 연결 일괄 정리
+- npm start 기본 프로필에서 최초 1회 공식 Pi 패키지 관리자로 openpi-memory와 pi-routines를 설치하고 기존 파일이 없는 경우 native MCP 설정으로 Playwright MCP 0.0.79 등록. 명시적 외부 프로필은 자동 설치하지 않는다. 사용자 데이터 및 기존 설정 보존. Pi-routines는 신뢰된 프로젝트에서 열린 Pi 세션이 필요하며 저장된 예약은 재시작 후 복구하지만 OS가 꺼져 있거나 Pi가 종료된 동안 실제 실행하지 못한다. Chrome 설치 필요.
+- branch2 GUI의 기존 스타일/레이아웃 유지, Pi 원본 API로 계정 키, 모델 목록, 병렬 설정, 패키지 설치/제거, MCP 조회, 하위 세션 목록, 분기·압축, 첨부 텍스트/이미지, 확장 입력/알림 연결. 원본 백엔드 및 패키지 미수정. OAuth/커스텀 모델 설정, 고급 MCP 관리, Skills 및 프로필 편집은 같은 프로필의 Pi 원본 화면으로 접근. 그룹 페르소나 토론, 독립 세션 간 메시지, 음성/OS 컴퓨터 제어, 전역 무인 예약은 동등 기능 완료 아님.
+- 직전 커밋 492d8ed의 Pi Web smoke(47654688507)와 shared GUI preview(47654688548) 성공. 구형 SDK CI(47654688498) 실패는 루트 의존성 lucide-react 1.84.0의 Github 아이콘 export 차이. 새 순정 경로는 web/ lockfile 설치로 검사한다. 이전 CI 및 구형 코드는 보존.
+- 실제 Chromium + 원본 Pi Web + 로컬 OpenAI 호환 fixture 모델 왕복 및 저장된 기록을 DOMINION 화면에서 확인하는 별도 E2E와 screenshot artifact 추가. 이번 커밋의 CI 실행 전이며 성공으로 표기하지 않는다.

@@ -176,3 +176,9 @@ SOFTWARE.
 - 직접 검토/미채택: https://github.com/XYenon/pi-project-memory/tree/e265512cdc4a367a80c2c8355dfe2f522b66657a (0.1.12 AGPL-3.0-or-later, 자동 추출/선택/Dreaming은 우수하나 native tree-sitter, bash/rg/fd 의존성과 Windows 운영·라이선스 검토 필요).
 - 발견 후보(미설치, 라이선스/버전/실행 추가 검토): https://pi.dev/packages/pi-memory-dreaming ; https://pi.dev/packages/pi-active-memory ; https://github.com/josephkern/pi-memory ; https://github.com/tickernelz/pi-memory ; https://pi.dev/packages/pi-memory ; https://github.com/1998x-stack/pi-memory ; https://github.com/tasercake/pi-extensions ; https://pi.dev/packages/pi-sleep-agent ; https://pi.dev/packages/%40amaster.ai/pi-memory ; https://pi.dev/packages/%40shanelevs/pi-memory-auto ; https://github.com/zenspc/pi-extensions ; https://pi.dev/packages/%40yandy0725/pi-memory ; https://github.com/yandy/pi-packages ; https://github.com/netguy204/pi-mem . 중복 기억 인덱스/비용을 막기 위해 다중 기억 확장을 동시에 설치하지 않는다.
 - 공식 설치 계약 참고: https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/packages.md ; https://pi.dev/ . 순정 package manager 사용, 하네스 수정 없음.
+
+## 2026-12-06 — 예약 및 실제 Pi Web API
+- 검색: Pi coding agent earendil 1.8.0 extension scheduler cron; pi.dev agents-cron; github pi-routines; pi scheduler.
+- https://github.com/offbynan/pi-routines/tree/7844025a63016f239eb6d4e0f9b671d8f2d55b74 (MIT, 0.1.1). package.json, README, src/index.ts, cronCreate.ts, loop.ts 직접 확인. 신뢰 프로젝트 세션에서 cron 도구와 /loop, 지속 작업 파일 및 PID 잠금 제공. 원본 pinned 설치 채택. 1.8 실제 로딩 검증은 CI.
+- https://github.com/catlain/pi-scheduler (MIT 1.0.2) 메모리 타이머만 제공하므로 미채택. https://github.com/fookhsu/agents-cron (AGPL-3.0 0.18.2) OS cron 요구, https://github.com/ericboehs/pi-scheduler (MIT 0.2.0) 원본 저장소 archived 및 별도 OS timer 필요: 미채택.
+- https://github.com/agegr/pi-web/tree/0b010e2df52dfedc249a9b573190c46cd7048efb 의 auth, plugins, subagents, sessions, agent-events, rpc-manager 원문 확인. UI만 연동. /api/agent/:id set_tools는 transient 세션 재생성 가능하므로 무조건 호출하지 않는다.
