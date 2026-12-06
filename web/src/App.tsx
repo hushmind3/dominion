@@ -8,6 +8,7 @@ import {OwnerProfileProvider} from './components/OwnerProfile'
 import {ConversationCatalogProvider} from './components/chat/ConversationCatalog'
 import {Component,lazy,Suspense,useCallback,useEffect,useLayoutEffect,useState,type ReactNode} from 'react'
 import {get} from './api'
+import {piWebEnabled} from './pi-web'
 import {t} from './i18n'
 import {classifyRefreshEvent,emptyRefreshScope,mergeRefreshScopes} from './refreshEvents'
 import {WorkspaceSidebar,SettingsHeader,navigation,type PageId} from './components/WorkspaceShell'
@@ -194,7 +195,7 @@ export default function App(){
   }
   void check();void approvals()
   const poll=setInterval(()=>{void check()},12000)
-  const stream=isPiDesktop()?nativeEventSource():new EventSource('/api/events')
+  const stream=piWebEnabled?null:isPiDesktop()?nativeEventSource():new EventSource('/api/events')
   let refreshTimer:ReturnType<typeof setTimeout>|undefined
   let statusTimer:ReturnType<typeof setTimeout>|undefined
   let approvalsTimer:ReturnType<typeof setTimeout>|undefined
@@ -207,7 +208,7 @@ export default function App(){
    if(approvalsTimer)return
    approvalsTimer=setTimeout(()=>{approvalsTimer=undefined;void approvals()},250)
   }
-  stream.onmessage=(event:{data:string})=>{
+  if(stream)stream.onmessage=(event:{data:string})=>{
    try{
     const item=JSON.parse(event.data)
     if(item.type==='room_event'){
@@ -239,7 +240,7 @@ export default function App(){
    if((e.metaKey||e.ctrlKey)&&e.key===','){e.preventDefault();navigate('settings')}
   }
   window.addEventListener('keydown',shortcuts)
-  return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stream.close();window.removeEventListener('keydown',shortcuts)}
+  return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stream?.close();window.removeEventListener('keydown',shortcuts)}
  },[navigate])
  return <OwnerProfileProvider><div className="h-dvh overflow-hidden bg-surface font-sans text-ink">
   <ContextMenu/>

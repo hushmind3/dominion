@@ -13,6 +13,7 @@ import {Button,TextInput,TextArea,SelectInput} from '../components/Primitives'
 import {FormEvent,useEffect,useMemo,useRef,useState,type ClipboardEvent,type DragEvent,type KeyboardEvent} from 'react'
 import {ArrowRight,ArrowUp,BrainCircuit,Check,ChevronRight,CircleHelp,Clock3,Code2,Command,Compass,Copy,CornerDownLeft,Menu,Settings,List,LoaderCircle,MessageCircle,Hash,PanelLeftClose,MoreHorizontal,Globe2,Paperclip,Plus,ShieldAlert,ShieldCheck,Sparkles,Square,TerminalSquare,X} from 'lucide-react'
 import {Agent,Approval,ChatMessage,ChatSession,Provider,get,post,del,resolveApproval,streamChat,koreanReasoningEnabled} from '../api'
+import {piWebEnabled} from '../pi-web'
 import {Action,Empty,Notice,StateTag,refresh,useRemote} from '../components/UI'
 import {SlashMenu,slashCandidates,slashCommandLabel,slashCommands,type SlashChoice} from '../components/SlashMenu'
 import {ConversationTargetPicker} from '../components/chat/ConversationTargetPicker'
@@ -551,8 +552,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      title:t('chat.sessionTitle'),
      conversationMode:executionMode,
      agentId:executionMode==='agent'?agentId:undefined,
-     providerId:isPiDesktop()?providerId:executionMode==='chat'?providerId:manual?.providerId,
-     model:isPiDesktop()?model:executionMode==='chat'?model:manual?.model
+     providerId:(isPiDesktop()||piWebEnabled)?providerId:executionMode==='chat'?providerId:manual?.providerId,
+     model:(isPiDesktop()||piWebEnabled)?model:executionMode==='chat'?model:manual?.model
     });
     if(controller.signal.aborted)return;
     id=session.id;
@@ -594,8 +595,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     sessionId:id,requestId,conversationMode:executionMode,
     webSearch:executionMode==='chat'&&webSearchEnabled,
     agentId:executionMode==='agent'?agentId:undefined,
-    providerId:isPiDesktop()?providerId:executionMode==='chat'?providerId:manual?.providerId,
-    model:isPiDesktop()?model:executionMode==='chat'?model:manual?.model,input:text,attachmentIds,
+    providerId:(isPiDesktop()||piWebEnabled)?providerId:executionMode==='chat'?providerId:manual?.providerId,
+    model:(isPiDesktop()||piWebEnabled)?model:executionMode==='chat'?model:manual?.model,input:text,attachmentIds,
     toolsEnabled:executionMode==='agent'&&toolsEnabled,
     toolsExecutionEnabled:executionMode==='agent'&&toolsEnabled,
     autoLearning:executionMode==='agent'&&autoLearn,

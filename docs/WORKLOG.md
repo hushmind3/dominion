@@ -146,3 +146,9 @@ Pi 코딩 에이전트 순정 SDK를 최우선 활용한다. Subagent/Plan Mode�
 - `npm run setup:pi`는 동일 Pi 1.8.0 CLI의 공식 install 명령을 호출하여 `git:github.com/linellazatin/openpi-memory@3e461c03d5f8b8ce6eba7329a8bcc3215d6bb581` 원본을 설치한다. 0.3.14 소스, MIT, 별도 기억 엔진 수정 없음. 기본 프로필 또는 명시한 PI_CODING_AGENT_DIR에 설치하며 사용자 설정을 직접 편집하지 않는다. 기존 메모리 데이터 자동 이관 없음.
 - 원본 README 기준 Pi 1.8.0 호환성 매트릭스, 세션 간 기억 인덱스 주입, 주제별 원문, 압축 handoff/자동 통합 옵션. 독립 Dreaming/자율 추출 기능과는 구별한다. 원본 UI의 TUI 커스텀 화면이 Pi Web에서도 동일하게 동작하는지는 별도 검증 필요.
 - 설치 스크립트와 고정 리비전 검사 추가. CI는 임시 프로필에 원본을 실제 설치하고 Pi Web 세션 명령 조회에서 memory 등록을 검사한다. 커밋 시점 실행 결과 미확인. 사용자의 PC에서는 npm run setup:pi 후 npm start. 기존 branch2 GUI API 연결은 미완료.
+
+
+## 2026-12-06 — 기존 GUI의 Pi Web 직접 연결 1차
+- 기본 npm start는 Pi Web 0.21.0 원본 서버(30141)와 기존 branch2 기반 Vite GUI(4322)를 실행한다. Pi 원본 GUI 진단은 npm run start:pi-web. Vite loopback proxy /pi-api → upstream /api, 기존 React API 계약 변환은 web/src/pi-web.ts에 한정. Pi backend/원본 package 코드 변경 없음.
+- 세션 목록·생성(공식 default cwd)·삭제·이름 변경, 모델/공급자 목록, 기록/사용량, 실제 prompt/SSE, 중지, confirm 승인 연결. 미지원 API는 501, 기타 확장 입력은 취소 후 오류 표시. 첨부/그룹/설정 전체/자동 복구/독립 협업 UI 등 완전 연결 아님. 기본 GUI dev 서버 실행 경로이며 배포 빌드/실제 LLM 실사용 미검증. upstream 원본 화면으로 전체 기능 확인 가능.
+- 이전 CI 47653669558의 기억 설치 및 서버 기동은 진행됐으나 마지막 shell 인용 오류로 ReferenceError(memory is not defined) 발생. 인용 오류 수정, 원래 등록 검증 유지. 신규 CI 및 GUI typecheck/실행은 확인 전.

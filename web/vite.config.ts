@@ -3,11 +3,14 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 // Keep the sub2 browser dev server on its own Rust runtime, not main:4317.
 const apiTarget=process.env.DOMINION_API_URL||'http://127.0.0.1:4321'
+const piTarget='http://127.0.0.1:'+Number(process.env.DOMINION_PI_WEB_PORT||30141)
+const piProxy={target:piTarget,changeOrigin:true,rewrite:(path:string)=>path.replace(/^\/pi-api/,'/api'),configure(proxy:any){proxy.on('proxyReq',(request:any,incoming:any)=>{const origin=incoming.headers.origin;const allowed=['http://127.0.0.1:4322','http://localhost:4322'];if(allowed.includes(origin))request.setHeader('origin',piTarget)})}}
+const stock=process.env.VITE_DOMINION_PI_WEB==='1'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     host: '127.0.0.1', port: 5173, strictPort: true,
-    proxy: { '/api': {
+    proxy: stock?{'/pi-api':piProxy}:{ '/api': {
       target: apiTarget, changeOrigin: true,
       configure(proxy) {
         proxy.on('proxyReq', (request, incoming) => {
