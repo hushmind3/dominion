@@ -37,13 +37,12 @@ export function npmInvocation(config){
 }
 
 async function main(){
- const backendOnly=process.argv.includes('--backend-only');
- const config=launchConfig(backendOnly?{...process.env,PI_WEB_NO_OPEN:'1'}:process.env);
+ const config=launchConfig();
  await prepareProfile(config.agentDir);
  const {command,args}=npmInvocation(config);
  console.log('DOMINION / Pi Web '+PI_WEB_VERSION+' / Pi '+PI_VERSION);
  console.log('Local agent profile: '+config.agentDir);
- console.log((backendOnly?'Backend API: ':'Browser: ')+'http://127.0.0.1:'+config.port+(backendOnly?'/api':''));
+ console.log('Browser: http://127.0.0.1:'+config.port);
  const child=spawn(command,args,{cwd:root,env:config.env,stdio:'inherit',windowsHide:true});
  child.on('error',e=>{console.error(e);process.exitCode=1;});
  child.on('exit',(code,signal)=>{process.exitCode=code??(signal?130:1);});
