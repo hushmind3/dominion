@@ -53,12 +53,38 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
    const d=await upstream('/api/agent/running',{signal:init.signal})
    return json({runtime:'Pi Web',jobs:d.runningSessionIds.length,runningSessionIds:d.runningSessionIds,awaitingInputSessionIds:d.awaitingInputSessionIds})
   }
+  // Existing provider dialog edits native models.json, not a separate provider database.
+  if(p==='/api/providers'&&method==='POST'||method==='POST'&&/^\/api\/providers\/[^/]+\/test$/.test(p)||method==='DELETE'&&/^\/api\/providers\/[^/]+$/.test(p)){
+   const input=JSON.parse(String(init.body||'{}')),config=await upstream('/api/models-config'),providers=config.providers||{};
+   if(method==='DELETE'){
+    const id=decodeURIComponent(p.split('/')[3]);if(!Object.hasOwn(providers,id))return json({error:'내장 제공자는 계정 인증 메뉴에서 연결을 제거하세요.'},409);
+    const next={...providers};delete next[id];return json(await upstream('/api/models-config',{method:'PUT',body:JSON.stringify({...config,providers:next})}));
+   }
+   const testing=p.endsWith('/test'),id=input.id||(testing&&p.split('/')[3]!=='new'?decodeURIComponent(p.split('/')[3]):'custom-'+String(input.name||'provider').toLowerCase().replace(/[^a-z0-9_-]+/g,'-')+'-'+crypto.randomUUID().slice(0,8));
+   const prior=providers[id];if(input.id&&!prior)return json({error:'내장 제공자는 계정 인증 메뉴에서 관리하세요.'},409);
+   const modelId=String(input.model||'').trim();
+   if(!modelId)return json({error:'모델 ID를 입력하세요.'},400);
+   const baseUrl=String(input.baseUrl||'').replace('ACCOUNT_ID',String(input.accountId||'')).trim();
+   if(!/^https?:\/\//i.test(baseUrl))return json({error:'HTTP(S) 서버 주소가 필요합니다.'},400);
+   const api=input.kind==='anthropic'?'anthropic-messages':input.kind==='codex'?null:'openai-completions';
+   if(!api)return json({error:'Codex는 계정 인증 메뉴에서 로그인하세요.'},400);
+   const priorModel=(prior?.models||[]).find((m:any)=>m.id===modelId);
+   const model={...priorModel,id:modelId,name:priorModel?.name||modelId,...(input.contextWindow?{contextWindow:input.contextWindow}:{}),...(input.maxTokens?{maxTokens:input.maxTokens}:{})};
+   const provider={...prior,name:input.name||prior?.name||id,baseUrl,api,...(input.apiKey?{apiKey:input.apiKey}:{}),models:[...(prior?.models||[]).filter((m:any)=>m.id!==modelId),model]};
+   if(testing){const d=await upstream('/api/models-config/test',{method:'POST',body:JSON.stringify({providerName:id,provider,model})});return json({ok:d.ok,message:d.error||d.responseText,status:d.status});}
+   await upstream('/api/models-config',{method:'PUT',body:JSON.stringify({...config,providers:{...providers,[id]:provider}})});
+   return json({id,name:provider.name,baseUrl,kind:input.kind,model:modelId,enabled:true,hasKey:!!provider.apiKey,local:/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(baseUrl),piCustom:true});
+  }
   if(method==='GET'&&(p==='/api/providers'||/^\/api\/providers\/[^/]+\/models$/.test(p))){
    const d=await getModels(init.signal??undefined)
    const models:any[]=d.modelList||[],groups=new Map<string,any>()
    for(const m of models)if(!groups.has(m.provider))groups.set(m.provider,{id:m.provider,name:m.providerName||m.provider,kind:'pi',baseUrl:'',enabled:true,model:m.id})
    if(d.defaultModel&&groups.has(d.defaultModel.provider))groups.get(d.defaultModel.provider).model=d.defaultModel.modelId
-   if(p==='/api/providers')return json([...groups.values()].sort((a,b)=>Number(b.id===d.defaultModel?.provider)-Number(a.id===d.defaultModel?.provider)))
+   if(p==='/api/providers'){
+    const cfg=await upstream('/api/models-config',{signal:init.signal});
+    for(const [id,c] of Object.entries(cfg.providers||{}) as [string,any][]){const existing=groups.get(id);if(!existing)continue;Object.assign(existing,{name:c.name||existing.name,baseUrl:c.baseUrl||'',kind:c.api==='anthropic-messages'?'anthropic':'openai',piCustom:true,hasKey:!!c.apiKey,local:/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(c.baseUrl||'')})}
+    return json([...groups.values()].sort((a,b)=>Number(b.id===d.defaultModel?.provider)-Number(a.id===d.defaultModel?.provider)))
+   }
    const provider=decodeURIComponent(p.split('/')[3])
    return json(models.filter(m=>m.provider===provider).map(m=>({id:m.id,name:m.name,reasoningEfforts:d.thinkingLevels?.[m.provider+':'+m.id]?.map((v:string)=>v==='off'?'none':v)})))
   }
