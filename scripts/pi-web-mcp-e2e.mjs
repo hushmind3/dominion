@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
-import {spawn} from 'node:child_process';
-import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {spawn,execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {mkdir,mkdtemp,writeFile,readFile,realpath,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,resolve,relative,isAbsolute} from 'node:path';
 import {chromium} from '../web/node_modules/playwright/index.mjs';
 const dir=await mkdtemp(join(tmpdir(),'dominion-stock-e2e-'));
 let app,browser,requests=0,toolCalls=0,toolVerified=false,pageVisits=0;
@@ -30,8 +31,24 @@ try{
  model.listen(0,'127.0.0.1');await once(model,'listening');
  await writeFile(join(dir,'models.json'),JSON.stringify({providers:{fixture:{baseUrl:'http://127.0.0.1:'+model.address().port+'/v1',api:'openai-completions',apiKey:'fixture-local-only',models:[{id:'fixture',name:'Fixture',contextWindow:32000,maxTokens:2048,reasoning:false}]}}}));
  await writeFile(join(dir,'settings.json'),JSON.stringify({defaultProvider:'fixture',defaultModel:'fixture',codemode:{mode:'on'}}));
+ // Install the exact upstream package outside the product and launch its actual
+ // bin with Node, not a nested npx shell (CI previously reported package not found).
+ const npm=process.env.npm_execpath;
+ assert.ok(npm,'Run qualification via npm run test:stock:mcp');
+ const dist=join(dir,'mcp-dist');
+ await mkdir(dist,{recursive:true});
+ await promisify(execFile)(process.execPath,[npm,'install','--prefix',dist,'--no-save','--no-package-lock','--no-audit','--no-fund','@playwright/mcp@0.0.79'],{timeout:120000,maxBuffer:4*1024*1024});
+ const packageDir=await realpath(join(dist,'node_modules','@playwright','mcp'));
+ const pkg=JSON.parse(await readFile(join(packageDir,'package.json'),'utf8'));
+ assert.equal(pkg.name,'@playwright/mcp');assert.equal(pkg.version,'0.0.79');
+ const bin=typeof pkg.bin==='string'?pkg.bin:pkg.bin?.['playwright-mcp'];
+ assert.ok(typeof bin==='string'&&bin,'Published package has no playwright-mcp bin');
+ const entry=await realpath(resolve(packageDir,bin));
+ const rel=relative(packageDir,entry);
+ assert.ok(rel&&!rel.startsWith('..')&&!isAbsolute(rel),'MCP bin escaped package directory');
+ await promisify(execFile)(process.execPath,[entry,'--help'],{timeout:30000});
  // Only the test profile is configured; the shipping profile stays unchanged.
- await writeFile(join(dir,'mcp.json'),JSON.stringify({mcpServers:{browser:{command:'npx',args:['-y','@playwright/mcp@0.0.79','--headless','--browser','chrome','--isolated'],exposure:'direct'}}}));
+ await writeFile(join(dir,'mcp.json'),JSON.stringify({mcpServers:{browser:{command:process.execPath,args:[entry,'--headless','--browser','chrome','--isolated'],exposure:'direct'}}}));
  app=spawn(process.execPath,['scripts/start-dominion-pi-web.mjs'],{env:{...process.env,PI_CODING_AGENT_DIR:dir,PI_WEB_NO_OPEN:'1',DOMINION_PI_WEB_PORT:'30142'},stdio:'inherit',detached:process.platform!=='win32'});
  let ready=false;for(let i=0;i<120;i++){if(app.exitCode!==null)throw Error('launcher exited '+app.exitCode);try{if((await fetch('http://127.0.0.1:4322/pi-api/agent/running',{signal:AbortSignal.timeout(1500)})).ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,1000))}
  assert.ok(ready);
