@@ -1,10 +1,14 @@
 import {createContext,useContext,useEffect,useState,type ReactNode} from 'react'
 import {Check,ImagePlus,LoaderCircle,Pencil,UserRound,X} from 'lucide-react'
 import {get,post} from '../api'
+import {piWebEnabled} from '../pi-web'
 import {Button,TextInput} from './Primitives'
 
 export type OwnerProfile={id?:string;name:string;avatar:string;updatedAt?:string|null}
 export const defaultOwnerProfile:OwnerProfile={name:'나',avatar:''}
+const piOwnerKey='dominion.pi.owner-profile.v1'
+const readOwner=async():Promise<OwnerProfile>=>{if(!piWebEnabled)return get<OwnerProfile>('/api/settings/owner-profile');const stored=localStorage.getItem(piOwnerKey);if(!stored)return defaultOwnerProfile;const data=JSON.parse(stored);if(typeof data.name!=='string'||typeof data.avatar!=='string')throw Error('저장된 프로필 형식 오류');return data}
+const saveOwner=async(name:string,avatar:string):Promise<OwnerProfile>=>{if(!piWebEnabled)return post('/api/settings/owner-profile',{name,avatar});const data={name,avatar,updatedAt:new Date().toISOString()};localStorage.setItem(piOwnerKey,JSON.stringify(data));return data}
 
 type OwnerProfileState={profile:OwnerProfile;setProfile:(profile:OwnerProfile)=>void;loading:boolean;loadError:string;reload:()=>void}
 const OwnerProfileContext=createContext<OwnerProfileState>({
@@ -16,7 +20,7 @@ export function OwnerProfileProvider({children}:{children:ReactNode}){
  const [loading,setLoading]=useState(true),[loadError,setLoadError]=useState(''),[reloadKey,setReloadKey]=useState(0)
  useEffect(()=>{
   let live=true
-  const load=()=>{setLoading(true);setLoadError('');void get<OwnerProfile>('/api/settings/owner-profile')
+  const load=()=>{setLoading(true);setLoadError('');void readOwner()
    .then(value=>{if(live)setProfile(value)}).catch(e=>{if(live)setLoadError((e as Error).message)}).finally(()=>{if(live)setLoading(false)})}
   load()
   const onFocus=()=>{if(document.visibilityState==='visible')load()}
@@ -43,7 +47,7 @@ export function OwnerProfileEditor({compact=false}:{compact?:boolean}){
   if(!name.trim()){setError('표시할 이름을 입력하세요.');return}
   setWorking(true);setError('')
   try{
-   const next=await post<OwnerProfile>('/api/settings/owner-profile',{name:name.trim(),avatar})
+   const next=await saveOwner(name.trim(),avatar)
    setProfile(next);close()
   }catch(e){setError((e as Error).message)}finally{setWorking(false)}
  }
@@ -65,7 +69,7 @@ export function OwnerProfileEditor({compact=false}:{compact?:boolean}){
   </Button>
   {open&&<div role="dialog" aria-label="내 프로필" className={'absolute z-[70] w-[min(304px,calc(100vw-24px))] rounded-2xl border border-[#E7D8C7] bg-surface p-4 shadow-[0_18px_56px_rgba(43,36,29,.2)] '+(compact?'right-0 top-full mt-2':'bottom-full left-3')}>
    <div className="mb-3 flex items-center justify-between"><strong className="text-[13px] text-ink-strong">내 프로필</strong><Button type="button" variant="bare" aria-label="닫기" onClick={close} className="rounded-lg p-1 hover:bg-surface-hover"><X size={16}/></Button></div>
-  {loading&&<p role="status" className="mb-2 text-[11px] text-ink-soft">서버에서 프로필을 불러오는 중입니다.</p>}
+  {loading&&<p role="status" className="mb-2 text-[11px] text-ink-soft">프로필을 불러오는 중입니다.</p>}
   {loadError&&<div role="alert" className="mb-2 rounded-lg bg-[#FFF3EE] p-2 text-[11px] text-[#A54027]">프로필 정보를 불러오지 못했습니다. 저장 전에 다시 확인해 주세요. <Button type="button" variant="bare" onClick={reload} className="ml-1 underline">다시 시도</Button></div>}
    <div className="mb-3 flex items-center gap-3">
     <OwnerAvatar profile={{name,avatar}} className="!size-14"/>
