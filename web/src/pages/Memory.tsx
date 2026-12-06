@@ -145,14 +145,14 @@ export function MemoryPage(){
     {!filtered.length&&<Panel className="p-6 text-center text-sm text-muted">{memories.loading?t('memory.loading'):memories.error?t('memory.unavailable'):t('memory.empty')}</Panel>}
    </div>
   </div>
-  {!piWebEnabled&&<><details className="mt-6 rounded-xl border border-divider bg-surface p-4" onToggle={event=>setShowRecords(event.currentTarget.open)}>
+  <><details className="mt-6 rounded-xl border border-divider bg-surface p-4" onToggle={event=>setShowRecords(event.currentTarget.open)}>
    <summary className="cursor-pointer font-semibold">{t('memory.records')}</summary>
    {showRecords&&<LearningRecords/>}
   </details>
   <details className="mt-3 rounded-xl border border-divider bg-surface p-4">
    <summary className="cursor-pointer font-semibold">{t('memory.growth')}</summary>
    <GrowthDashboard/>
-  </details></>}
+  </details></>
   </>}
  </div>
 }
