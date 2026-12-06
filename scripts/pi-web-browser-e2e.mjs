@@ -27,17 +27,16 @@ try{
  await page.goto('http://127.0.0.1:4322');
  await page.locator('textarea').first().waitFor({timeout:30000});
  // Actual UI input -> native Pi RPC/SSE; never call the old Rust adapter.
- const modelPicker=page.getByLabel('Pi 모델',{exact:true});
- await modelPicker.locator('option[value="fixture:fixture"]').waitFor({state:'attached',timeout:60000});
- await modelPicker.selectOption('fixture:fixture');
- await page.getByLabel('Pi 도구 사용',{exact:true}).selectOption('none');
+ await page.getByRole('button',{name:'일반 대화',exact:true}).click();
+ await page.getByRole('button',{name:'대화 상대 선택',exact:true}).click();
+ await page.getByRole('button',{name:'Fixture',exact:true}).click({timeout:60000});
  const sent=page.waitForRequest(req=>req.method()==='POST'&&/\/pi-api\/agent\/[^/]+$/.test(new URL(req.url()).pathname)&&req.postDataJSON()?.type==='prompt',{timeout:60000});
- await page.getByLabel('메시지',{exact:true}).fill("Say hello");
- await page.getByRole('button',{name:'보내기',exact:true}).click();
+ await page.locator('textarea').first().fill("Say hello");
+ await page.locator('button.conversation-composer-send').click();
  const prompt=await sent;
  const id=decodeURIComponent(new URL(prompt.url()).pathname.split('/').at(-1));
  await page.getByText('STOCK_PI_BROWSER_OK',{exact:true}).first().waitFor({timeout:90000});
- const history=await page.evaluate(async id=>{const {getSession}=await import('/src/features/pi/client.ts');return getSession(id)},id);
+ const history=await page.evaluate(async id=>{return fetch('/pi-api/sessions/'+encodeURIComponent(id)+'?tail=1000').then(r=>r.json())},id);
  assert.ok(history.context.messages.some(m=>m.role==='assistant'&&JSON.stringify(m.content).includes('STOCK_PI_BROWSER_OK')));
  assert.ok(requests>0);
  
