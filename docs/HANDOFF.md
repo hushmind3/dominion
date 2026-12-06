@@ -141,3 +141,8 @@
 ## 2026-12-07 — MCP 실패 단계 분리
 - HEAD fa21855의 [CI 47682150878](https://github.com/hushmind3/dominion/actions/runs/47682150878)은 원본 MCP 배포판 설치 및 Pi Web/GUI 기동은 성공했으나 실제 모델 응답의 STOCK_PI_MCP_OK 검사에서 실패. 모델에 전달된 tools, 도구 결과 및 실제 페이지 방문 기록이 없어 실패 원인은 확정되지 않았다. 같은 HEAD의 shared GUI preview 47682150807 및 Pi Web smoke 47682150817 성공, legacy SDK 47682150790 실패.
 - aeabc3f: 격리 fixture에서 원본 Pi Web `/api/mcp/test` (scope global, name browser, 검증된 cwd) 연결 및 browser_navigate direct 노출 검사, 원본 codemode.mode=on 명시, 모델 tool 선언/호출/실제 HTTP 방문/도구 결과/후속 모델 턴/SSE 전체 텍스트/저장 기록을 각각 검사. 실패 진단은 로컬 fixture에 한정. 합격 조건을 완화하지 않으며 제품 프로필과 하네스는 변경하지 않는다. 새 CI 확인 전 MCP 승격 금지.
+
+
+## 2026-12-07 — MCP 실행 경로 수정
+- [CI 47687050255](https://github.com/hushmind3/dominion/actions/runs/47687050255)의 공식 MCP preflight는 `MCP connection closed`, stderr `sh: 1: @playwright/mcp@0.0.79: not found`로 실패. 모델 요청 0회, 도구 호출 0회. Pi 실행기 자체 오류로 분류하지 않는다.
+- 7c2381e: 격리 임시 디렉터리에 동일 Microsoft 원본 배포판을 설치하고 package.json의 name/version/bin을 확인한 후 Node 절대 경로와 실제 CLI 파일로 stdio 실행. 중첩 npx를 제거했다. CLI --help, 공식 MCP 연결, 모델 도구 노출, 실제 Chrome HTTP 방문, 도구 결과 및 기록 검사를 모두 유지. Pi 원본/GUI/실사용 프로필 변경 없음. 실제 통합 재검증 전 기본 설치 금지.
