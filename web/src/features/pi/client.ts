@@ -4,22 +4,16 @@ export type PiMessage={role:string;content:string|PiBlock[];timestamp?:number;to
 export type PiSession={id:string;cwd:string;name?:string;firstMessage:string;modified:string;transient?:boolean;relation?:{kind:string;parentSessionId?:string;profile?:string;status?:string}}
 export type PiModel={id:string;provider:string;name:string;providerName?:string}
 export type PiModelSelection={provider:string;modelId:string}
-export type PiCatalog={modelList:PiModel[];defaultModel?:PiModelSelection;thinkingLevels?:Record<string,string[]>;modelError?:string}
+export type PiCatalog={modelList:PiModel[];defaultModel?:PiModelSelection|null;defaultThinkingLevel?:string|null;thinkingLevels?:Record<string,string[]>;modelError?:string}
 export type PiTree={entry:{id:string;type:string;timestamp:string};children:PiTree[];branchPreview?:{role?:string;text:string}}
 export type PiSnapshot={sessionId:string;info:PiSession;context:{messages:PiMessage[];entryIds:string[];model:PiModelSelection|null;thinkingLevel:string;hasMore:boolean;oldestEntryId:string|null};leafId:string|null;tree:PiTree[];toolNames?:string[];stats:{tokens:{input:number;output:number;cacheRead:number;cacheWrite:number;total:number};toolCalls:number;cost:number}}
 export type PiQueue={steering:string[];followUp:string[]}
 export type PiAgentState={isStreaming:boolean;isPromptRunning:boolean;isCompacting:boolean;model?:{id:string;provider:string};thinkingLevel:string;queuedMessages:PiQueue;extensionStatuses?:{key:string;text:string}[];extensionWidgets?:{key:string;lines:string[];placement:string}[]}
 export type PiExtensionRequest={id:string;method:string;title?:string;message?:string;options?:string[];placeholder?:string;prefill?:string;lines?:string[];text?:string;statusKey?:string;statusText?:string;widgetKey?:string;widgetLines?:string[];widgetPlacement?:string}
-export type PiEvent=PiExtensionRequest&{type:string;sessionId?:string;isStreaming?:boolean;pendingExtensionUiIds?:string[];message?:any;assistantMessageEvent?:{type:string;delta?:string;content?:string;thinking?:string};errorMessage?:string;error?:string;toolCallId?:string;toolName?:string;isError?:boolean;result?:unknown;partialResult?:unknown;steering?:string[];followUp?:string[];aborted?:boolean;subagentsActive?:boolean}
+export type PiEvent=PiExtensionRequest&{type:string;sessionId?:string;isStreaming?:boolean;pendingExtensionUiIds?:string[];message?:PiMessage;assistantMessageEvent?:{type:string;delta?:string;content?:string;thinking?:string;contentIndex?:number};errorMessage?:string;error?:string;toolCallId?:string;toolName?:string;isError?:boolean;result?:unknown;partialResult?:unknown;steering?:string[];followUp?:string[];aborted?:boolean;subagentsActive?:boolean}
 export type PiImage={type:'image';data:string;mimeType:string}
-export type PiPreset='configured'|'none'|'read-only'|'default'|'full'
-const presets:Record<Exclude<PiPreset,'configured'>,string[]>={none:[],'read-only':['read','grep','find','ls'],default:['read','bash','edit','write'],full:['bash','read','edit','write','grep','find','ls']}
-export const toolNames=(preset:PiPreset)=>preset==='configured'?undefined:presets[preset]
-export function presetOf(names:string[]|undefined):PiPreset|undefined{
- if(names===undefined)return 'configured'
- const sorted=[...names].sort().join(',')
- return (Object.keys(presets) as Exclude<PiPreset,'configured'>[]).find(k=>[...presets[k]].sort().join(',')===sorted)
-}
+export type PiPreset='configured'|'none'
+export const toolNames=(preset:PiPreset)=>preset==='configured'?undefined:[]
 export const apiPath=(path:string)=>'/pi-api'+path.slice(4)
 export const agentPath=(id:string)=>'/api/agent/'+encodeURIComponent(id)
 export const sessionPath=(id:string)=>'/api/sessions/'+encodeURIComponent(id)
@@ -43,6 +37,9 @@ export async function defaultCwd(){return validateCwd((await piRequest<{cwd:stri
 export async function modelsFor(cwd:string){const d=await piRequest<PiCatalog>('/api/models?cwd='+encodeURIComponent(cwd));if(d.modelError)throw Error(d.modelError);return d}
 export const getSessions=()=>piRequest<{sessions:PiSession[];runningSessionIds:string[];awaitingInputSessionIds:string[]}>('/api/sessions?summary=1')
 export const getSession=(id:string,signal?:AbortSignal)=>piRequest<PiSnapshot>(sessionPath(id)+'?tree=summary&tail=100','GET',undefined,signal)
+export const getAgentState=(id:string)=>piRequest<{running:boolean;state?:PiAgentState}>(agentPath(id)+'?systemPrompt=0')
+export const renewLease=(id:string)=>piRequest<{success:boolean;running:boolean;awaitingInput:boolean;subagentsActive:boolean}>(agentPath(id)+'/lease','POST',{})
+export const forkSession=(id:string)=>piRequest<{sessionId:string;session:PiSession}>(sessionPath(id)+'/fork','POST',{})
 export async function ensureSession(cwd:string,model:PiModelSelection|undefined,preset:PiPreset,thinkingLevel:string){
  return piRequest<{sessionId:string;model:PiModelSelection|null;thinkingLevel:string}>('/api/agent/new','POST',{type:'ensure_session',cwd,...(model||{}),toolNames:toolNames(preset),...(thinkingLevel?{thinkingLevel}:{})})
 }
