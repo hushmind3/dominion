@@ -26,3 +26,8 @@ Pi Web 0.21.0은 순정 built-in Agent / get_subagent_result / steer_subagent, �
 - 기존 Electron 병렬 검사에서 2개 실제 sidecar 모델 요청이 동시에 열린 검증은 성공했다. 이후 queue fixture 실패와 Linux SUID 권한 문제는 별개다. 새 웹 런타임의 상용 모델 자연어 병렬 실행 및 실제 OS 작업 검증을 수행했다고 주장하지 않는다.
 
 - 0.21.0 공개 릴리스 태그 커밋으로 submodule 고정. `Pi Web local smoke` 검사는 실제 npm 배포판으로 기본 서버와 병렬 설정 API를 확인하며, 모델 응답 검증은 하지 않는다.
+
+## DOMINION 기능 연결
+- 기존 SQLite 장기 기억 저장소와 `before_agent_start` 구조화 프롬프트 주입을 Pi 1.8.0 native extension으로 로드. `/memory`에서 검색/추가/수정/삭제; 자연어 저장은 `dominion_memory_remember` 도구가 사용자 확인 후 실행한다. 기본 프로필은 기존 `.data/memory.sqlite`를 사용한다. 명시적 외부 Pi 프로필은 해당 프로필의 별도 DB를 사용한다. 기존 확장 파일이 다르면 덮어쓰지 않고 중단한다.
+- 새 기본 프로필에 Playwright MCP 0.0.79를 원본 PUI의 고정 구성으로 추가. 기존 mcp.json이 있으면 그대로 보존. Chrome 및 npm 네트워크가 필요하며, MCP 연결과 실제 브라우저 조작은 별도 실검증 대상이다. OS 화면/마우스 조작이 아니다.
+- PUI의 다른 버전 종속 패치, 독립 세션 통신, 기존 React GUI, 예약 실행, 실시간 음성, OS 화면 제어는 이번 커밋에서 이관되지 않았다.

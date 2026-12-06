@@ -24,7 +24,7 @@
     "start:desktop:build": "node scripts/start-desktop.mjs --build",
     "start:web": "node scripts/start-pi-web.mjs",
     "start:desktop": "node scripts/start-desktop.mjs",
-    "check:web-launcher": "node --check scripts/start-pi-web.mjs && node --test scripts/start-pi-web.test.mjs",
+    "check:web-launcher": "node --check scripts/start-pi-web.mjs && node --check src/memory/pi-web-extension.mjs && node --test scripts/start-pi-web.test.mjs scripts/prepare-pi-web-features.test.mjs test/memory.extension.test.mjs test/memory.store.test.mjs",
     "source:web": "git submodule update --init vendor/pi-web vendor/pui"
   },
   "dependencies": {
