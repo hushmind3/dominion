@@ -21,7 +21,7 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
  const snapshot=id=>call('/api/sessions/'+encodeURIComponent(id)+'?tail=1000&tree=summary')
  const lease=id=>call(agent(id)+'/lease',{})
  const abort=id=>command(id,{type:'abort'})
- async function run({dir,model,thinking,toolsEnabled=false,toolNames,sessionId,prompt,images=[],onSession=()=>{},signal,onPoll=()=>{}}){
+ async function run({dir,model,thinking,toolsEnabled=false,toolNames,strictTools=false,sessionId,prompt,images=[],onSession=()=>{},signal,onPoll=()=>{}}){
   let id=sessionId,baseline=0,baselineReplies=0,baselineUsers=0
   const selection=toolsEnabled?(Array.isArray(toolNames)?{toolNames}:{}):{toolNames:[]}
   if(signal?.aborted)throw signal.reason
@@ -39,6 +39,7 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
   // Persist native session ID before admitting any billable prompt.
   await onSession(id)
   if(!toolsEnabled){const tools=await command(id,{type:'get_tools'},signal);if(!Array.isArray(tools)||tools.some(t=>t.active===true))throw fail(409,'도구가 비활성화된 Pi 세션을 확보하지 못했습니다.')}
+  if(strictTools){const tools=await command(id,{type:'get_tools'},signal);if(!Array.isArray(tools)||tools.some(t=>t.active===true&&!(toolNames||[]).includes(t.name)))throw fail(409,'요청한 도구 범위를 벗어난 Pi 세션입니다.')}
   const start=Date.now()
   let accepted=false
   try{
