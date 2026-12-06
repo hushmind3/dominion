@@ -151,8 +151,8 @@ try{
     text:"DOMINION preference keyword UPDATED-ORBIT",importance:3
   });
   assert.equal(updated.version,2);
-  const history=await makeRequest("/api/memory/"+fact.id+"/revisions","GET");
-  assert.equal(history.revisions[0].text,fact.text);
+  const memoryHistory=await makeRequest("/api/memory/"+fact.id+"/revisions","GET");
+  assert.equal(memoryHistory.revisions[0].text,fact.text);
   await bridge.selectModel("memoryB","fixture","fixture");
   const changedFact=await bridge.send("memoryB","Recall my DOMINION preference");
   assert.equal(changedFact.answer,"MEMORY_UPDATED_FACT_SEEN");
@@ -167,8 +167,8 @@ try{
   await bridge.close();bridge=null;
   const resumed=createPiBridge(cfg,options);bridge=resumed;
   const history=await resumed.transcript("e2e");
-  assert.ok(history.messages.some(item=>item.role==="tool"&&item.tool==="write"));
-  assert.ok(history.messages.some(item=>item.role==="assistant"&&item.text.includes("DONE")));
+  assert.ok(memoryHistory.messages.some(item=>item.role==="tool"&&item.tool==="write"));
+  assert.ok(memoryHistory.messages.some(item=>item.role==="assistant"&&item.text.includes("DONE")));
   console.log("PASS official Pi JSONL session reopen with persisted tool receipts");
   const exported=await resumed.exportHtml("e2e");
   assert.equal(exported.name,"dominion-e2e.html");
