@@ -1,2 +1,3 @@
 import type {IncomingMessage,ServerResponse} from 'node:http'
-export function productMiddleware(agentDir:string|undefined):(req:IncomingMessage,res:ServerResponse,next:()=>void)=>void
+type ProductHandler=((req:IncomingMessage,res:ServerResponse,next:()=>void)=>void)&{start:()=>void;close:()=>Promise<void>}
+export function productMiddleware(agentDir:string|undefined):ProductHandler
