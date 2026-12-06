@@ -1,3 +1,5 @@
+import {piWebEnabled} from '../pi-web'
+import {PiProviderAuth} from '../features/PiProviderAuth'
 import { Cloud,HardDrive,Plus,Search,Settings2,Sparkles } from 'lucide-react'
 import { DominionCloudAccount } from '../components/DominionCloudAccount'
 import { ModelExplorer } from '../components/ModelExplorer'
@@ -27,6 +29,7 @@ export function ModelHub(){
     {tab==='providers'&&<div className="flex flex-wrap gap-1">{(['all','free','cloud'] as const).map(value=><Button variant="bare" key={value} type="button" onClick={()=>setCategory(value)} className={'rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold '+(category===value?'border-brand bg-brand-soft text-brand-hover':'border-divider bg-white text-muted')}>{t(value==='all'?'models.filter.all':value==='free'?'models.filter.free':'models.filter.cloud')}</Button>)}</div>}</>}
   </div>
 
+  {piWebEnabled&&['providers','oauth','connect','local'].includes(tab)&&<PiProviderAuth/>}
   <FreeModelsPanel hub={hub}/>
   
   {(tab==='cloud'||tab==='connect')&&<div className="mb-4"><DominionCloudAccount key={tab} initialTab={tab==='connect'?'providers':'cloud'} initialProviderId={tab==='connect'?browseProviderId:undefined} hideManagementNavigation onProviderAdded={providers.reload}/></div>}
