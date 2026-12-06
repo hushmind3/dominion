@@ -5,9 +5,9 @@ import {createPiProductClient} from './pi-run.mjs'
 import {openProductWork} from './work.mjs'
 import {openChannels} from './channels.mjs'
 const response=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data))}
-async function readBody(req){
+async function readBody(req,limit=262144){
  if(!String(req.headers['content-type']).startsWith('application/json'))throw Object.assign(Error('JSON body required'),{status:415})
- const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>65536)throw Object.assign(Error('Body too large'),{status:413});chunks.push(chunk)}
+ const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>limit)throw Object.assign(Error('Body too large'),{status:413});chunks.push(chunk)}
  try{const v=JSON.parse(Buffer.concat(chunks).toString());if(!v||Array.isArray(v)||typeof v!=='object')throw Error();return v}catch{throw Object.assign(Error('Invalid JSON'),{status:400})}
 }
 export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=true}={}){
@@ -36,6 +36,7 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
      if(m){const id=decodeURIComponent(m[1]);if(!m[2]&&method==='DELETE')return response(res,200,c.remove(id));if(m[2]==='diagnose'&&method==='POST')return response(res,200,await c.diagnose(id))}
      return response(res,404,{error:'채널 기능 없음'})
     }
+    if(path==='/product-api/attachments'&&method==='POST')return response(res,201,getWork().uploadAttachment(await readBody(req,12*1024*1024)))
     if(path==='/product-api/rooms'||path.startsWith('/product-api/rooms/')||path==='/product-api/jobs'||path.startsWith('/product-api/jobs/')){
      const w=getWork()
      if(path==='/product-api/rooms'&&method==='GET')return response(res,200,w.listRooms())
