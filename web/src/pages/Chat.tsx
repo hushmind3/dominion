@@ -162,9 +162,9 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  }
  const [agentChoice,setAgentChoice]=useState<{scope?:string;id:string}>();
  const [override,setOverride]=useState<ModelOverride>();
- const defaultAgent=agents.value.find(agent=>agent.id==='default')||agents.value.find(agent=>agent.name==='기본값')||agents.value.find(agent=>agent.id==='general');
+ const defaultAgent=piWebEnabled?undefined:agents.value.find(agent=>agent.id==='default')||agents.value.find(agent=>agent.name==='기본값')||agents.value.find(agent=>agent.id==='general');
  const agentId=(agentChoice?.scope===current?agentChoice?.id:undefined)??selectedSession?.agentId??(!current?initialAgent:undefined)??defaultAgent?.id??'';
- const activeAgent=agents.value.find(agent=>agent.id===agentId);
+ const activeAgent=piWebEnabled?undefined:agents.value.find(agent=>agent.id===agentId);
  const manual=override&&override.scope===current?override:
   !current&&initialProvider?{providerId:initialProvider,model:initialModel??''}:undefined;
  const enabledProviders=providers.value.filter(provider=>provider.enabled!==false);
@@ -420,7 +420,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     await new Promise<void>(resolve=>setTimeout(resolve,200));
    }
    if(!stopped)throw Error(t('chat.stopPending'));
-   if(piWebEnabled)restorePiQueue(outcome.recalled);
+   if(piWebEnabled){restorePiQueue(outcome.recalled);setPiRunning(old=>old.filter(value=>value!==id))}
     controller?.abort();
    if(stream.current===controller){
     stream.current=null;activeTurnSession.current=undefined;activeTurnRequestId.current=undefined;
@@ -472,6 +472,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     setCommandInfo(t('chat.cmd.tools',{count:found.filter(x=>x.name).length,list:found.filter(x=>x.name).map(x=>x.name).join(' · ')}));return;
    }
    if(name==='mcp'){
+    if(piWebEnabled){if(!arg){window.location.hash='#/extensions';return}if(arg==='list'){const d=await piApi('/api/mcp?cwd='+encodeURIComponent(await piWorkspace()));setCommandInfo(JSON.stringify(d.servers??d,null,2));return}throw Error('Pi MCP 설정의 서버 등록·연결 검사를 사용하세요.');}
     if(!arg){window.location.hash='#/extensions';return}
     if(arg==='list'){
      const servers=await get<{name?:string;transport?:string;enabled?:boolean}[]>('/api/mcp');
@@ -534,7 +535,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    if(busy&&text!=='/stop')return;
    await executeCommand(text);return;
   }
-  if(piBusy){await queuePi('steer');return;}
+  if(piWebEnabled&&(piBusy||busy)){if(!draftFiles.length)await queuePi('steer');else setError('실행 중 첨부가 있는 요청은 현재 작업 완료 후 전송하세요.');return;}
    if(stream.current||stoppingRef.current||selectedSession?.roomId||(current&&sessions.loading))return;
   if(providerId&&!selectedProvider){setError(t('chat.err.agentApi'));return;}
   if(!providerId){setError(t('chat.err.connectApi'));return;}
@@ -678,14 +679,15 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     <h1 className="chat-welcome-title">{t('chat.newChatHeading')}</h1>
     <p className="chat-welcome-desc">{t('chat.newChatDesc')}</p>
     {!model&&<Button type="button" variant="ghost" onClick={openModels} className="chat-welcome-connect"><Compass size={15}/>{t('chat.connectFirst')}<ArrowRight size={14}/></Button>}
-   </div>:<div className="chat-transcript mx-auto flex min-h-full w-full max-w-[860px] flex-col gap-6 px-6 py-7">{messages.filter(m=>piWebEnabled||m.role!=='tool').map(m=><ConversationMessage key={m.id} message={m} agentName={agents.value.find(a=>a.id===m.agent_id)?.name} showReasoning={showReasoning} active={active}/>)}{viewingTurn&&(live||thought||busy)&&<div className="chat-turn chat-turn-assistant chat-turn-live"><div className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-hover text-ink-tone ai"><Sparkles size={17}/></div><div className="chat-turn-body"><div className="mb-2 flex items-center gap-2 text-xs font-bold text-ink-tone">DOMINION <span>{t('ui.label.live')}</span>{busy&&thought&&!showReasoning&&<span className="inline-flex items-center gap-1 rounded bg-surface-hover px-1.5 py-0.5 text-[10px] font-medium text-muted"><BrainCircuit size={11}/> {t('chat.thinkingNow')}</span>}</div>{showReasoning&&thought&&<details className="mb-3 max-h-56 overflow-y-auto rounded-xl border border-divider bg-surface-soft p-3 text-[11px] leading-5 text-muted" open={thinking}><summary className="cursor-pointer select-none" onClick={e=>{e.preventDefault();setThinking(x=>!x)}}><BrainCircuit size={14} className="inline"/> {t('chat.reasoningProcess',{count:thought.length.toLocaleString()} )} <ChevronRight size={13} className="inline"/></summary><div className="mt-2 whitespace-pre-wrap">{thought}</div></details>}{live&&<div className="chat-turn-text">{live}</div>}{busy&&!live&&<div className="flex items-center gap-2 text-xs text-ink-subtle"><i/><i/><i/></div>}</div></div>}{viewingTurn&&toolStatus&&<div className="inline-flex items-center gap-2 rounded-lg bg-surface-soft px-3 py-1.5 text-xs text-muted"><TerminalSquare size={15}/>{toolStatus}</div>}</div>}</div>
+   </div>:<div className="chat-transcript mx-auto flex min-h-full w-full max-w-[860px] flex-col gap-6 px-6 py-7">{messages.filter(m=>piWebEnabled||m.role!=='tool').map(m=><ConversationMessage key={m.id} message={m} agentName={piWebEnabled?String(m.metadata?.piToolName||m.metadata?.piModel||'Pi'):agents.value.find(a=>a.id===m.agent_id)?.name} showReasoning={showReasoning} active={active}/>)}{viewingTurn&&(live||thought||busy)&&<div className="chat-turn chat-turn-assistant chat-turn-live"><div className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-hover text-ink-tone ai"><Sparkles size={17}/></div><div className="chat-turn-body"><div className="mb-2 flex items-center gap-2 text-xs font-bold text-ink-tone">DOMINION <span>{t('ui.label.live')}</span>{busy&&thought&&!showReasoning&&<span className="inline-flex items-center gap-1 rounded bg-surface-hover px-1.5 py-0.5 text-[10px] font-medium text-muted"><BrainCircuit size={11}/> {t('chat.thinkingNow')}</span>}</div>{showReasoning&&thought&&<details className="mb-3 max-h-56 overflow-y-auto rounded-xl border border-divider bg-surface-soft p-3 text-[11px] leading-5 text-muted" open={thinking}><summary className="cursor-pointer select-none" onClick={e=>{e.preventDefault();setThinking(x=>!x)}}><BrainCircuit size={14} className="inline"/> {t('chat.reasoningProcess',{count:thought.length.toLocaleString()} )} <ChevronRight size={13} className="inline"/></summary><div className="mt-2 whitespace-pre-wrap">{thought}</div></details>}{live&&<div className="chat-turn-text">{live}</div>}{busy&&!live&&<div className="flex items-center gap-2 text-xs text-ink-subtle"><i/><i/><i/></div>}</div></div>}{viewingTurn&&toolStatus&&<div className="inline-flex items-center gap-2 rounded-lg bg-surface-soft px-3 py-1.5 text-xs text-muted"><TerminalSquare size={15}/>{toolStatus}</div>}</div>}</div>
    <div className="conversation-composer-wrap sticky bottom-0 z-10"><div className="mx-auto w-full max-w-[860px]">{approval&&<div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><div><ShieldAlert size={20}/><span><strong>{t('chat.approval')}</strong><small>{approval.tool} · {JSON.stringify(approval.args??{}).slice(0,150)}</small></span></div><div><Action variant="secondary" disabled={approvalBusy} onClick={()=>approve(false)}>{t('chat.deny')}</Action><Action disabled={approvalBusy} onClick={()=>approve(true)}><Check size={15}/> {t('chat.approve')}</Action></div></div>}
     <Notice message={agents.error||providers.error||approvals.error}/>
     {(error||transcript.error||job.error)&&<div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"><CircleHelp size={16}/>{error||transcript.error||translateError(job.error||'')}<Button onClick={()=>setError('')}><X size={14}/></Button></div>}
     {modelError&&!model&&<div className="mb-3 text-xs text-muted">{t('chat.noModel')}: {modelError} <Button onClick={openModels}>{t('chat.manage')} <ArrowRight size={13}/></Button></div>}
     {commandInfo&&<div role="status" className="mb-3 max-h-36 overflow-auto whitespace-pre-wrap rounded-xl border border-[#EED9CC] bg-brand-wash p-3 text-xs leading-6 text-ink-tone">{commandInfo}</div>}
-    <TeamRunStrip sessionId={current} active={active} onDraft={draft=>{setInput(draft);setSlashOpen(false);inputRef.current?.focus({preventScroll:true})}}/>
+    {!piWebEnabled&&<TeamRunStrip sessionId={current} active={active} onDraft={draft=>{setInput(draft);setSlashOpen(false);inputRef.current?.focus({preventScroll:true})}}/>}
     <div className="relative">
+    {piWebEnabled&&current&&[...piQueue.steering,...piQueue.followUp].length>0&&<div className="mb-2 rounded-lg border border-divider p-2 text-xs">{piQueue.steering.map((m,i)=><p key={'s'+i}>방향 수정: {m}</p>)}{piQueue.followUp.map((m,i)=><p key={'f'+i}>후속 요청: {m}</p>)}<Button type="button" onClick={()=>void piCommand(current,{type:'clear_queue'}).then(restorePiQueue).catch(e=>setError(e.message))}>대기 메시지 회수</Button></div>}
     {slashOpen&&<SlashMenu items={slashItems} active={slashActive} onChoose={chooseSlash}/>}
     <form onSubmit={send} className={'conversation-composer'+(isDropping?' chat-composer-drop':'')}
      onDragOver={event=>{if(Array.from(event.dataTransfer.types).includes('Files')){event.preventDefault();setIsDropping(true)}}}
@@ -694,7 +696,9 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      <div className="chat-execution-mode" role="group" aria-label="채팅 실행 방식">
       <Button type="button" className="chat-execution-mode-option" aria-pressed={executionMode==='chat'} disabled={busy} onClick={()=>setExecutionMode('chat')}><MessageCircle size={14}/> 일반 대화</Button>
       <Button type="button" className="chat-execution-mode-option" aria-pressed={executionMode==='agent'} disabled={busy} onClick={()=>setExecutionMode('agent')}><TerminalSquare size={14}/> 에이전트 실행</Button>
-      <span className="chat-execution-mode-hint">{executionMode==='chat'?(webSearchEnabled?'공개 웹 검색만 허용':'도구 사용 없이 모델과 대화'):'파일·도구·MCP 작업 가능'}</span>
+      {piWebEnabled&&!current&&<div className="flex min-w-0 items-center gap-1"><TextInput aria-label="Pi 작업 폴더" value={cwdDraft} onChange={e=>setCwdDraft(e.target.value)} className="!h-7 !text-xs"/><Button type="button" variant="ghost" disabled={!cwdDraft.trim()||busy} onClick={()=>void setPiWorkspace(cwdDraft).then(v=>{setCwd(v);setCwdDraft(v);refresh('/api/providers','/api/agents');void catalogue.reload()}).catch(e=>setError(e.message))}>폴더 적용</Button></div>}
+       {piWebEnabled&&current&&<span className="truncate text-[10px] text-muted" title={String(selectedSession?.cwd||piCwd)}>{String(selectedSession?.cwd||piCwd)}</span>}
+       <span className="chat-execution-mode-hint">{executionMode==='chat'?(webSearchEnabled?'공개 웹 검색만 허용':'도구 사용 없이 모델과 대화'):'파일·도구·MCP 작업 가능'}</span>
      </div>
      <DraftAttachments files={draftFiles} disabled={busy} onRemove={(_,index)=>removeFile(index)}/>
      <input ref={fileInputRef} type="file" className="sr-only" multiple accept="image/png,image/jpeg,image/webp,image/gif,.txt,.md,.csv,.ts,.tsx,.js,.mjs,.json,.py,.rs,.yaml,.yml,.xml,.html,.css,.log,.sql" aria-label="첨부 파일 선택" disabled={busy} onChange={e=>{addFiles(e.currentTarget.files);e.currentTarget.value=''}}/>
