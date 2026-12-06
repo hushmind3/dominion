@@ -1,5 +1,13 @@
 # branch3 인수인계 — 2026-12-02
 
+## 2026-12-07 Rust 제품 기능 추가 이식
+- 기준: branch2 `2a3ce003`의 rooms.rs/room_state.rs 및 rooms API, automation/jobs.rs, channel_adapter.rs/bridge.rs 및 channels API, assets/channels 원본 매니페스트. Pi Web v0.21.0의 agent/new, agent/[id], lease, sessions 원본 실행 계약 사용. Node 제품 데이터는 agentDir/dominion-product.sqlite에 보존한다.
+- src/product/room-routing.mjs: 멘션/한글 호격, 인용문·코드·URL 제외, 명시 응답자, 토론 cohort, round_robin, 모델 풀. work.mjs: SQLite 작업/방/기록, 고정된 제출 설정, clientMessageId 멱등성, 순차 발언, 취소, 토큰 소비 경계(턴 사이 검사), 예약 시각·대기열, 재시작 불명 실행 needs_review. pi-run.mjs: 원본 Pi 세션 생성/재사용 및 모델/도구 선택, prompt, lease, 실제 저장 응답 읽기. 자체 모델·도구 루프 없음. 방 화면은 기존 Rooms.tsx 기본, Pi 세션 family는 기존 탭에서 접근. 각 참가자 지침은 현재 prompt에 포함하며 native subagent의 모든 profile 실행 정책과 동일하지 않다.
+- 첨부: 방 세션 소유권, 8MiB/개, 24MiB/합계, 직접 전달 텍스트 512KiB 제한을 추가 결정, 이미지 MIME 확인, native Pi images 전달. 범위: source attachment 다운로드/미리보기까지는 미이식. product_session_scope에 실제 Pi 방/작업 sessionId와 agentId 연결, memory extension 검색 격리. 기존 설치 확장 자동 덮어쓰기 금지.
+- channel-adapter.mjs/channels.mjs: 원본 7종 발신(Slack, Matrix, WhatsApp, LINE, Zulip, Mattermost, Signal), 원본 assets/channels 매니페스트 26개, 실제 계정 인증 검사, SQLite outbox와 cursor, AES-256-GCM 로컬 토큰 저장, 기존 발언 소급 전송 금지, receipt 없거나 중단된 전송 needs_review/no retry. 기존 연결 메뉴에 연결. Discord/Telegram 양방향 수신 및 전송, 그 외 미지원 채널, 서비스 OAuth, 자동학습·성장 대시보드, room peer cursor/parallel_readonly, 전체 원본 성공조건 검증/팀 작업은 미이식. 그룹 예약은 현재 한 번 실행, 앱 실행 중에만 동작. 원본 Rust DB 데이터 자동 마이그레이션 없음.
+- 47706785970 job 146263037818: 신규 product.work 테스트 5개 전부 통과(라우팅, 영속/멱등성, 예약/취소, 7종 HTTP 계약 fixture, 전송 outbox). 전체 legacy browser E2E는 '무엇을 만들어 볼까요?' 타임아웃. stock browser 47706831547은 side fork 후 그룹 탭 전환 누락으로 타임아웃, 09f2828에서 수정. 이후 첨부·기억 범위·프로필 도구 제한 검증(test/product.work.test.mjs) 추가. 최신 통합 결과 미확정. 실제 외부 채널 계정 메시지 발송/실모델 비용 지출 없음.
+- 원본 참고(2026-12-07): https://github.com/agegr/pi-web/tree/v0.21.0/app/api, https://github.com/earendil-works/pi/tree/v1.8.0/packages/coding-agent. 신규 외부 패키지 도입 없음. CI 전체 완주가 아니라 제품 실제 연결 우선.
+
 ## 2026-12-07 사용자 최신 지시 — Rust 제품 기능의 Node.js 변환
 - 이전 'Pi 원본에 없는 제품 기능은 구현하지 않는다' 범위를 사용자가 명시적으로 확장했다. 제품 기능만 변환한다. 순정 Pi 1.8.0 / Pi Web 0.21.0의 모델·도구·세션·캐시·런타임은 그대로 유지하고 별도 하네스를 만들지 않는다.
 - 출처 기준: 현재 branch2 3e36307f는 stock Codex 구조로 전환되어 과거 Rust 제품 코드가 제거되었다. 프론트 반입 당시 2a3ce0033399574adb6aa76598f910469829f464의 원본 Rust를 읽고 제품 동작을 변환한다.
