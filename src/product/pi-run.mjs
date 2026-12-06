@@ -22,12 +22,12 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
  const lease=id=>call(agent(id)+'/lease',{})
  const abort=id=>command(id,{type:'abort'})
  async function run({dir,model,thinking,toolsEnabled=false,toolNames,sessionId,prompt,images=[],onSession=()=>{},signal,onPoll=()=>{}}){
-  let id=sessionId,baseline=0,baselineReplies=0
+  let id=sessionId,baseline=0,baselineReplies=0,baselineUsers=0
   const selection=toolsEnabled?(Array.isArray(toolNames)?{toolNames}:{}):{toolNames:[]}
   if(signal?.aborted)throw signal.reason
   if(id){
    const state=await lease(id);if(state.running||state.subagentsActive||state.awaitingInput)throw fail(409,'Pi 세션이 이미 사용 중입니다.')
-   const old=await snapshot(id);baseline=Number(old.stats?.tokens?.total||0);baselineReplies=Number(old.stats?.assistantMessages||0)
+   const old=await snapshot(id);baseline=Number(old.stats?.tokens?.total||0);baselineReplies=Number(old.stats?.assistantMessages||0);baselineUsers=Number(old.stats?.userMessages||0)
    if(model?.providerId&&model.model)await command(id,{type:'set_model',provider:model.providerId,modelId:model.model},signal)
    if(thinking&&thinking!=='auto')await command(id,{type:'set_thinking_level',level:thinking==='none'?'off':thinking},signal)
    const changed=await command(id,{type:'set_tools',...selection},signal)
@@ -57,7 +57,7 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
    const user=messages.findLastIndex(m=>m.role==='user'&&(typeof m.content==='string'?m.content===prompt:Array.isArray(m.content)&&m.content.filter(b=>b.type==='text').map(b=>b.text).join('\n')===prompt))
    const turn=user<0?[]:messages.slice(user+1),last=turn.findLast(m=>m.role==='assistant')
    const evidence=nativeReceipts(turn);if(turn.some(m=>m.role==='user'))evidence.complete=false
-   if(user<0||!last||['error','aborted'].includes(last.stopReason))throw fail(502,last?.errorMessage||'Pi 응답이 완료되지 않았습니다.')
+   if(user<0||!last||typeof d.stats?.userMessages==='number'&&d.stats.userMessages<=baselineUsers||['error','aborted'].includes(last.stopReason))throw fail(502,last?.errorMessage||'Pi 응답이 완료되지 않았습니다.')
    const text=Array.isArray(last.content)?last.content.filter(b=>b.type==='text').map(b=>b.text).join('\n'):String(last.content||'')
    const tokens=Math.max(0,Number(d.stats?.tokens?.total||0)-baseline)
    const calls=Math.max(0,Number(d.stats?.assistantMessages||0)-baselineReplies)
