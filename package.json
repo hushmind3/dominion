@@ -7,7 +7,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "start": "node scripts/start-pi-web.mjs",
+    "start": "node scripts/start-pi-web.mjs --backend-only",
     "dev:server": "node --watch src/main.mjs --shared-ui",
     "dev:ui": "npm --prefix web run dev",
     "build": "npm --prefix web run build",
