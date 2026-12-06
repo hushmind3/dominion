@@ -2,7 +2,7 @@ name: Pi Web local smoke
 on:
   push:
     branches: [branch3]
-    paths: ['web/**', 'scripts/start-pi-web*', 'scripts/start-dominion-pi-web*', 'scripts/install-pi-packages*', 'scripts/prepare-stock-pi.mjs', 'scripts/pi-web-browser-e2e.mjs', 'package.json', '.github/workflows/pi-web-local-smoke.yml']
+    paths: ['web/**', 'scripts/start-pi-web*', 'scripts/start-dominion-pi-web*', 'scripts/install-pi-packages*', 'scripts/prepare-stock-pi.mjs', 'scripts/pi-web-native-browser-e2e.mjs', 'package.json', '.github/workflows/pi-web-local-smoke.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
         run: |
           npm run check:web-launcher
           test "$(npm view @agegr/pi-web@0.21.0 version)" = '0.21.0'
-      - name: Install and compile actual branch2 frontend
+      - name: Install browser test driver only
         run: |
           npm ci --prefix web
           npm run check:stock
@@ -31,7 +31,7 @@ jobs:
           DOMINION_PI_WEB_PORT: '30141'
         run: |
           npm run setup:pi
-          setsid npm run start:pi-web > "$RUNNER_TEMP/pi-web.log" 2>&1 &
+          setsid npm start > "$RUNNER_TEMP/pi-web.log" 2>&1 &
           pid=$!
           trap 'kill -- -"$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/pi-web.log"' EXIT
           ready=0
@@ -49,11 +49,11 @@ jobs:
           # Check stock Pi without experimental packages.
           node --input-type=module -e 'const r=await fetch("http://127.0.0.1:30141/api/agent/new",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cwd:process.cwd(),type:"ensure_session"})});const v=await r.json();if(!r.ok||!v.sessionId)throw Error(JSON.stringify(v));const c=await fetch("http://127.0.0.1:30141/api/agent/"+encodeURIComponent(v.sessionId),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"get_commands"})});const data=await c.json();if(!c.ok||!data.success||JSON.stringify(data).includes(JSON.stringify("loop"))||JSON.stringify(data).includes("장기 기억 검색·추가·수정·삭제"))throw Error(JSON.stringify(data));console.log("PASS upstream Pi session without experimental or legacy extensions")'
 
-      - name: Run actual DOMINION browser against installed Pi Web and local fixture
+      - name: Run published Pi Web frontend via default npm start
         run: npm run test:stock:browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: stock-pi-web-gui
-          path: artifacts/stock-pi-web.png
+          path: artifacts/stock-pi-native-web.png
           if-no-files-found: ignore
