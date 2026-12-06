@@ -52,7 +52,7 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
   const r=room(id),rows=jobs(id),running=rows.find(j=>j.status==='running'||j.status==='cancelling')
   const status=running?'running':rows.some(j=>j.status==='queued')?'queued':rows[0]?.status==='needs_review'?'needs_review':rows[0]?.status==='failed'?'failed':rows[0]?.status==='cancelled'?'stopped':'idle'
   const totals=rows.reduce((sum,j)=>sum+(j.result?.tokens||0),0)
-  return {room:{...r,status,activeAgentId:running?.roomState?.activeAgentId},sessionId:r.sessionId,status,activeAgentId:running?.roomState?.activeAgentId,queueDepth:rows.filter(j=>j.status==='queued').length,jobs:rows.slice(0,30),executions:rows.flatMap(j=>j.executions||[]).slice(-30),learningJobs:[],operations:[],approvals:[],usage:{totalTokens:totals,calls:rows.reduce((sum,j)=>sum+(j.executions||[]).filter(e=>e.status==='completed').length,0)}}
+  return {room:{...r,status,activeAgentId:running?.roomState?.activeAgentId},sessionId:r.sessionId,nativeSessionId:running?.nativeSessionId||rows.find(j=>j.nativeSessionId)?.nativeSessionId,status,activeAgentId:running?.roomState?.activeAgentId,queueDepth:rows.filter(j=>j.status==='queued').length,jobs:rows.slice(0,30),executions:rows.flatMap(j=>j.executions||[]).slice(-30),learningJobs:[],operations:[],approvals:[],usage:{totalTokens:totals,calls:rows.reduce((sum,j)=>sum+(j.executions||[]).filter(e=>e.status==='completed').length,0)}}
  }
  async function submit(id,body){
   const r=room(id),catalog=await pi.catalog(r.cwd),input=string(body.input??body.goal,'',32000)
@@ -63,8 +63,8 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
   const request={input,agentIds:body.agentIds??null,thinking:body.thinking??null,reasoningEffort:effort(body.reasoningEffort)??null}
   const messageId='room-message-'+hash(id,nonce),jobId='room-job-'+hash(id,nonce)
   const result=tx(()=>{
-   const config=room(id);if(config.updatedAt!==r.updatedAt)fail(409,'방 설정이 변경되었습니다. 다시 시도하세요.')
-   const existing=get('job',jobId);if(existing){if(existing.requestHash!==hash(request))fail(409,'같은 메시지 ID로 다른 내용을 보낼 수 없습니다.');return {room:config,sessionId:config.sessionId,message:get('message',messageId),job:existing}}
+   const config=room(id);const existing=get('job',jobId);if(existing){if(existing.requestHash!==hash(request))fail(409,'같은 메시지 ID로 다른 내용을 보낼 수 없습니다.');return {room:config,sessionId:config.sessionId,message:get('message',messageId),job:existing}}
+   if(config.updatedAt!==r.updatedAt)fail(409,'방 설정이 변경되었습니다. 다시 시도하세요.')
    const selected=planSpeakers(config,input,catalog.agents,body.agentIds)
    // Bound each submitted owner message, as the original room turn budget did.
    const max=Math.min(config.maxTurns||selected.length*config.rounds,selected.length*config.rounds,100000)
