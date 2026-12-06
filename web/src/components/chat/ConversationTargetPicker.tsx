@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {Check,ChevronDown,HardDrive,LoaderCircle,Plus,Power,RefreshCw,Search,Sparkles,UsersRound,X} from 'lucide-react'
 import type {Agent,Provider} from '../../api'
+import {piWebEnabled} from '../../pi-web'
 import {useAnchoredPanel} from '../../hooks/useAnchoredPanel'
 import {useProviderModels} from '../../hooks/useProviderModels'
 import {useLocale} from '../../i18n'
@@ -43,7 +44,7 @@ export function ConversationTargetPicker({
  const inputRef=useRef<HTMLInputElement>(null)
  const panel=useAnchoredPanel(active&&open,()=>setOpen(false),480,'top')
  const catalogue=useProviderModels(active&&open&&view==='models'?browse:'')
- const selectedAgent=mode==='agent'?agents.find(agent=>agent.id===agentId):undefined
+ const selectedAgent=!piWebEnabled&&mode==='agent'?agents.find(agent=>agent.id===agentId):undefined
  const selectedModel=mode==='chat'?model:(selectedAgent?.model||model)
  const selectedProvider=providers.find(provider=>provider.id===browse)
  const needle=query.trim().toLocaleLowerCase()
@@ -57,7 +58,7 @@ export function ConversationTargetPicker({
  useEffect(()=>{if(!active||disabled)setOpen(false)},[active,disabled])
  useEffect(()=>{
   if(!open)return
-  setView(mode==='agent'&&agents.length?'personas':'models')
+  setView(!piWebEnabled&&mode==='agent'&&agents.length?'personas':'models')
   setBrowse(providerId||providers[0]?.id||'')
   setQuery('')
  },[open])
@@ -70,7 +71,7 @@ export function ConversationTargetPicker({
   if(local.busy||local.unloading)return
   if(await onLocalLoad(item))setOpen(false)
  }
- const showLocal=()=>{setView('local');setQuery('');onLocalOpen()}
+ const showLocal=()=>{setView('local');setQuery('');if(!piWebEnabled)onLocalOpen()}
  const manage=()=>{setOpen(false);onManage()}
  const setup=()=>{setOpen(false);onLocalSetup()}
  return <>
@@ -119,7 +120,7 @@ export function ConversationTargetPicker({
      </button>
     </div>
     <div className="flex min-h-0 flex-1 flex-col px-5 pt-4">
-     {view==='local'&&<div className="mb-3 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-divider bg-[#F7F3EC] px-3 py-2">
+     {view==='local'&&piWebEnabled&&<p className="mb-3 text-xs text-muted">Pi는 별도 Rust 모델 실행기를 사용하지 않습니다. 실행 중인 로컬 서버의 모델을 연결하세요.</p>}{view==='local'&&!piWebEnabled&&<div className="mb-3 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-divider bg-[#F7F3EC] px-3 py-2">
       <div className="min-w-0">
        <strong className="block truncate text-xs text-ink-strong">{tr('로컬 실행 상태','Local runtime')}</strong>
        <p className="truncate text-xs text-ink-soft">{local.runtime.status==='ready'
@@ -178,9 +179,9 @@ export function ConversationTargetPicker({
        <p className="px-3 py-5 text-sm text-muted">
         {tr('선택할 모델이 없습니다.','No matching models.')}
        </p>}
-      {view==='personas'&&visibleAgents.map(agent=>
+      {view==='personas'&&piWebEnabled&&<p className="mb-3 text-xs text-muted">Pi 하위 에이전트 프로필 목록입니다. 에이전트 실행 중 해당 프로필을 호출하도록 지시할 수 있습니다.</p>}{view==='personas'&&visibleAgents.map(agent=>
        <button type="button" key={agent.id} aria-pressed={mode==='agent'&&agent.id===agentId}
-        onClick={()=>choosePersona(agent.id)}
+        disabled={piWebEnabled} onClick={()=>choosePersona(agent.id)}
         className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-surface-hover-alt">
         <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-wash text-sm font-bold text-brand-hover">
          {agent.avatarUrl?<img src={agent.avatarUrl} alt="" className="size-full object-cover"/>:agent.name.slice(0,1)}
