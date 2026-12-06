@@ -6,6 +6,7 @@ import {ConversationCatalogProvider} from './components/chat/ConversationCatalog
 import {Component,lazy,Suspense,useCallback,useEffect,useLayoutEffect,useState,type ReactNode} from 'react'
 import {get} from './api'
 import {t} from './i18n'
+import {piWebEnabled,piApi} from './pi-web'
 import {classifyRefreshEvent,emptyRefreshScope,mergeRefreshScopes} from './refreshEvents'
 import {WorkspaceSidebar,SettingsHeader,navigation,type PageId} from './components/WorkspaceShell'
 const HomePage=lazy(()=>import('./pages/Home').then(module=>({default:module.HomePage})))
@@ -135,6 +136,7 @@ export default function App(){
  const [pending,setPending]=useState(0)
  const [engineBuild,setEngineBuild]=useState<{branch:string;commit:string}|null>(null)
  useEffect(()=>{
+  if(piWebEnabled)return
   let live=true
   const load=()=>{void get<{branch:string;commit:string}>('/api/health')
    .then(info=>{if(live)setEngineBuild(info)}).catch(()=>{if(live)setEngineBuild(null)})}
@@ -181,6 +183,7 @@ export default function App(){
   let mounted=true
   const check=async()=>{
    try{
+    if(piWebEnabled){const status=await piApi('/api/agent/running');if(mounted){setOnline(true);setRunning(status.runningSessionIds.length);setPending(status.awaitingInputSessionIds.length)};return}
     const status=await get<{jobs?:number}>('/api/status')
     if(mounted){setOnline(true);setRunning(Number(status.jobs)||0)}
    }catch{if(mounted){setOnline(false);setRunning(0)}}
@@ -189,9 +192,9 @@ export default function App(){
    try{const data=await get<unknown[]>('/api/approvals');if(mounted)setPending(Array.isArray(data)?data.length:0)}
    catch{if(mounted)setPending(0)}
   }
-  void check();void approvals()
+  void check();if(!piWebEnabled)void approvals()
   const poll=setInterval(()=>{void check()},12000)
-  const stream=new EventSource('/api/events')
+  const stream=piWebEnabled?null:new EventSource('/api/events')
   let refreshTimer:ReturnType<typeof setTimeout>|undefined
   let statusTimer:ReturnType<typeof setTimeout>|undefined
   let approvalsTimer:ReturnType<typeof setTimeout>|undefined
@@ -204,7 +207,7 @@ export default function App(){
    if(approvalsTimer)return
    approvalsTimer=setTimeout(()=>{approvalsTimer=undefined;void approvals()},250)
   }
-  stream.onmessage=event=>{
+  if(stream)stream.onmessage=event=>{
    try{
     const item=JSON.parse(event.data)
     if(item.type==='room_event'){
@@ -236,7 +239,7 @@ export default function App(){
    if((e.metaKey||e.ctrlKey)&&e.key===','){e.preventDefault();navigate('settings')}
   }
   window.addEventListener('keydown',shortcuts)
-  return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stream.close();window.removeEventListener('keydown',shortcuts)}
+  return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stream?.close();window.removeEventListener('keydown',shortcuts)}
  },[navigate])
  return <OwnerProfileProvider><div className="h-dvh overflow-hidden bg-surface font-sans text-ink">
   <ContextMenu/>
