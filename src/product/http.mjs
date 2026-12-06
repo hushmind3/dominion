@@ -1,16 +1,20 @@
 import {memoryExtensionStatus,installMemoryExtension} from './install-memory.mjs'
 import {openProductMemory} from './memory.mjs'
 import {join} from 'node:path'
+import {createPiProductClient} from './pi-run.mjs'
+import {openProductWork} from './work.mjs'
 const response=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data))}
 async function readBody(req){
  if(!String(req.headers['content-type']).startsWith('application/json'))throw Object.assign(Error('JSON body required'),{status:415})
  const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>65536)throw Object.assign(Error('Body too large'),{status:413});chunks.push(chunk)}
  try{const v=JSON.parse(Buffer.concat(chunks).toString());if(!v||Array.isArray(v)||typeof v!=='object')throw Error();return v}catch{throw Object.assign(Error('Invalid JSON'),{status:400})}
 }
-export function productMiddleware(agentDir){
+export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=true}={}){
  if(!agentDir)throw Error('PI_CODING_AGENT_DIR required')
  const dbPath=join(agentDir,'dominion-product.sqlite')
- return (req,res,next)=>{
+ let work
+ const getWork=()=>work??=openProductWork(dbPath,pi,{dispatch})
+ const handler=(req,res,next)=>{
   const url=new URL(req.url,'http://localhost'),path=url.pathname
   if(!path.startsWith('/product-api/'))return next()
   const host=req.headers.host||'',origin=req.headers.origin
@@ -21,6 +25,35 @@ export function productMiddleware(agentDir){
     const method=req.method
     if(path==='/product-api/memory/extension'&&method==='GET')return response(res,200,await memoryExtensionStatus(agentDir))
     if(path==='/product-api/memory/extension'&&method==='POST'){const body=await readBody(req);if(body.confirm!==true)return response(res,400,{error:'사용자 확인 필요'});return response(res,200,await installMemoryExtension(agentDir))}
+    if(path==='/product-api/rooms'||path.startsWith('/product-api/rooms/')||path==='/product-api/jobs'||path.startsWith('/product-api/jobs/')){
+     const w=getWork()
+     if(path==='/product-api/rooms'&&method==='GET')return response(res,200,w.listRooms())
+     if(path==='/product-api/rooms'&&method==='POST')return response(res,200,await w.saveRoom(await readBody(req)))
+     if(path==='/product-api/jobs'&&method==='GET')return response(res,200,w.jobs())
+     if(path==='/product-api/jobs'&&method==='POST')return response(res,202,await w.createJob(await readBody(req)))
+     let m=path.match(/^\/product-api\/rooms\/([^/]+)(?:\/([^/]+))?$/)
+     if(m){const id=decodeURIComponent(m[1]),action=m[2]
+      if(!action&&method==='GET')return response(res,200,w.room(id))
+      if(!action&&method==='DELETE')return response(res,200,w.remove(id))
+      if(action==='messages'&&method==='GET')return response(res,200,w.messages(id))
+      if(action==='messages'&&method==='POST')return response(res,202,await w.submit(id,await readBody(req)))
+      if(action==='state'&&method==='GET')return response(res,200,w.state(id))
+      if(action==='stop'&&method==='POST')return response(res,200,w.stop(id))
+      if(action==='reset'&&method==='POST')return response(res,200,w.reset(id))
+      if(action==='system-prompt'&&method==='GET'){
+       const room=w.room(id),catalog=await pi.catalog(room.cwd),a=catalog.agents.find(a=>a.id===url.searchParams.get('agentId')&&room.agentIds.includes(a.id))
+       if(!a)return response(res,404,{error:'참가자 없음'})
+       const nativeId=room.nativeSessions[a.id]
+       if(!nativeId)return response(res,409,{error:'첫 발언 후 실제 Pi 프롬프트를 조회할 수 있습니다.'})
+       const d=await pi.call('/api/agent/'+encodeURIComponent(nativeId))
+       if(!d.running||typeof d.state?.systemPrompt!=='string')return response(res,409,{error:'Pi 런타임의 실제 프롬프트를 조회할 수 없습니다.'})
+       return response(res,200,{agentId:a.id,persona:a.systemPrompt||'',systemPrompt:d.state.systemPrompt,prompt:d.state.systemPrompt})
+      }
+     }
+     m=path.match(/^\/product-api\/jobs\/([^/]+)(?:\/([^/]+))?$/)
+     if(m){const id=decodeURIComponent(m[1]),action=m[2];if(!action&&method==='GET'){const j=w.getJob(id);return response(res,j?200:404,j||{error:'작업 없음'})}if(action==='cancel'&&method==='POST')return response(res,200,w.cancel(id));if(action==='steer'&&method==='POST')return response(res,200,await w.steer(id,await readBody(req)))}
+     return response(res,501,{error:'이 제품 기능은 아직 연결되지 않았습니다.'})
+    }
     db=openProductMemory(dbPath);
     if(path==='/product-api/memories'&&method==='GET')return response(res,200,db.list())
     if(path==='/product-api/memories'&&method==='POST')return response(res,201,db.add(await readBody(req)))
@@ -31,4 +64,7 @@ export function productMiddleware(agentDir){
    }catch(e){return response(res,e.status||500,{error:e.status?e.message:'제품 데이터 처리 실패'})}finally{db?.close()}
   })()
  }
+ handler.close=async()=>{await work?.close()}
+ handler.start=()=>{getWork()}
+ return handler
 }
