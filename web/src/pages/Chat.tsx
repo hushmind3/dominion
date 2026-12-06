@@ -83,7 +83,10 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const {agents,providers}=useConversationCatalog()
  const current=sessionId;
  const [piCwd,setCwd]=useState(''),[cwdDraft,setCwdDraft]=useState(''),[piRunning,setPiRunning]=useState<string[]>([]),[piQueue,setPiQueue]=useState<{steering:string[];followUp:string[]}>({steering:[],followUp:[]});
+ const [piSession,setPiSession]=useState<{id:string;model?:{provider:string;modelId:string};toolNames?:string[];thinkingLevel?:string}>();
+ useEffect(()=>{if(!piWebEnabled||!current)return;let live=true;void piApi('/api/sessions/'+encodeURIComponent(current)+'?tail=1&tree=summary').then(d=>{if(live)setPiSession({id:current,model:d.context?.model,toolNames:d.toolNames,thinkingLevel:d.context?.thinkingLevel})}).catch(()=>{});return()=>{live=false}},[current]);
  const selectedSession=sessions.value.find(session=>session.id===current);
+ const nativeSession=piSession?.id===current?piSession:undefined;
  const transcript=useRemote<ChatMessage[]>(current?'/api/sessions/'+encodeURIComponent(current)+'/messages':null,[],active);
  const messages=transcript.value
  const messageUsage=useMemo(()=>messages.reduce((sum,message)=>sum+(Number(message.metadata?.usage?.totalTokens)||0),0),[messages])
@@ -112,7 +115,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const [,redrawMode]=useState(0)
  const executionMode=Object.hasOwn(modeValues.current,draftScope)?
   modeValues.current[draftScope]:readChatMode(draftScope,
-   selectedSession?.conversationMode==='agent'||(!current&&initialAgent)?'agent':'chat')
+   (nativeSession?.toolNames?nativeSession.toolNames.length>0:selectedSession?.conversationMode==='agent'||(!current&&initialAgent))?'agent':'chat')
  const setExecutionMode=(mode:ChatExecutionMode)=>{
   modeValues.current[draftScope]=mode
   storeChatMode(draftScope,mode)
@@ -168,12 +171,12 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const manual=override&&override.scope===current?override:
   !current&&initialProvider?{providerId:initialProvider,model:initialModel??''}:undefined;
  const enabledProviders=providers.value.filter(provider=>provider.enabled!==false);
- const sessionProvider=enabledProviders.find(provider=>provider.id===selectedSession?.providerId);
+ const sessionProvider=enabledProviders.find(provider=>provider.id===(nativeSession?.model?.provider||selectedSession?.providerId));
  const providerId=manual?.providerId??(executionMode==='agent'
   ?activeAgent?.providerId||sessionProvider?.id||enabledProviders[0]?.id||''
   :sessionProvider?.id||enabledProviders[0]?.id||'');
  const selectedProvider=enabledProviders.find(provider=>provider.id===providerId);
- const model=manual?.model||((executionMode==='agent'&&activeAgent?.providerId===providerId?activeAgent.model:'')||
+ const model=manual?.model||(nativeSession?.model?.provider===providerId?nativeSession.model.modelId:'')||((executionMode==='agent'&&activeAgent?.providerId===providerId?activeAgent.model:'')||
   (selectedSession?.providerId===providerId&&(executionMode==='chat'||selectedSession.agentId===agentId)?selectedSession.model:'')||
   selectedProvider?.model||'');
  const catalogue=useProviderModels(providerId);
@@ -205,7 +208,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const approval=(liveApproval?.sessionId===current?liveApproval:null)||
   approvals.value.find(item=>item.sessionId===current&&item.status==='pending');
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[live,setLive]=useState(''),[thought,setThought]=useState(''),[thinking,setThinking]=useState(false),[reasoningKo,setReasoningKo]=useState(koreanReasoningEnabled),[showReasoning,setShowReasoning]=useState(true),[showSettings,setShowSettings]=useState(false),[toolsEnabled,setToolsEnabled]=useState(true),[thinkingEnabled,setThinkingEnabled]=useState(true),[reasoningEffort,setReasoningEffort]=useState(''),[autoLearn,setAutoLearn]=useState(false),[toolStatus,setToolStatus]=useState('');
- useEffect(()=>{setReasoningEffort('');setThinkingEnabled(true)},[providerId,model,agentId,current]);
+ useEffect(()=>{const level=nativeSession?.thinkingLevel;setReasoningEffort(level==='off'?'none':level||'');setThinkingEnabled(level!=='off')},[providerId,model,agentId,current,nativeSession?.thinkingLevel]);
  const [permissionOpen,setPermissionOpen]=useState(false);
  useEffect(()=>{if(!piWebEnabled)return;let alive=true;void piWorkspace().then(v=>{if(alive){setCwd(v);setCwdDraft(v)}}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[]);
  useEffect(()=>{if(!piWebEnabled||!active)return;let alive=true;const poll=async()=>{try{const d=await piApi('/api/agent/running');if(alive)setPiRunning(d.runningSessionIds);if(current){const state=await piApi('/api/agent/'+encodeURIComponent(current)+'?systemPrompt=0');if(alive)setPiQueue(state.state?.queuedMessages||{steering:[],followUp:[]})}}catch(e){if(alive)setError((e as Error).message)}};void poll();const timer=setInterval(poll,5000);return()=>{alive=false;clearInterval(timer)}},[current,active]);
@@ -531,7 +534,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   const filesToSend=[...draftFiles]
   const text=input.trim()||(filesToSend.length?'첨부한 파일을 확인해 주세요.':'')
   if(!text)return;
-  if(text.startsWith('/')){
+  if(text.startsWith('/')&&(!piWebEnabled||slashCommands.some(x=>x.command.split(' ')[0]===text.split(/\s+/)[0]))){
    if(busy&&text!=='/stop')return;
    await executeCommand(text);return;
   }
@@ -555,6 +558,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     const session=await post<ChatSession>('/api/sessions',{
      title:t('chat.sessionTitle'),
      conversationMode:executionMode,
+     toolsExecutionEnabled:executionMode==='agent'&&toolsEnabled,
      agentId:executionMode==='agent'?agentId:undefined,
      providerId:piWebEnabled||executionMode==='chat'?providerId:manual?.providerId,
      model:piWebEnabled||executionMode==='chat'?model:manual?.model
@@ -716,7 +720,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
           className="chat-web-search-toggle" aria-pressed={webSearchEnabled}
          title={piWebEnabled?'Pi에서는 에이전트 실행의 검색 MCP를 사용합니다.':webSearchEnabled?'공개 웹 검색 사용 중':'공개 웹에서 검색하고 출처 확인'}
          onClick={()=>setWebSearchEnabled(!webSearchEnabled)}><Globe2 size={14}/>웹 검색</Button>}
-       {executionMode==='agent'&&<ExecutionPermissions active={active} open={permissionOpen} onOpenChange={open=>{setPermissionOpen(open);if(open){setShowSettings(false)}}} onError={setError} onChanged={label=>setCommandInfo(t('chat.perm.changed',{label}))}/>}
+       {executionMode==='agent'&&!piWebEnabled&&<ExecutionPermissions active={active} open={permissionOpen} onOpenChange={open=>{setPermissionOpen(open);if(open){setShowSettings(false)}}} onError={setError} onChanged={label=>setCommandInfo(t('chat.perm.changed',{label}))}/>}
 
        <ReasoningSelect value={reasoningEffort} onChange={effort=>{setReasoningEffort(effort);setThinkingEnabled(effort!=='none')}} model={selectedModel} requireCatalog={piWebEnabled||selectedProvider?.kind==='codex'} defaultLabel={executionMode==='agent'&&activeAgent?.reasoningEffort?`에이전트 설정 (${activeAgent.reasoningEffort})`:t('chat.reasoningAuto')} className="chat-reasoning !h-7 !w-auto !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-[11px] !font-semibold !text-[#5C544A]"/>
 
