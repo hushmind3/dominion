@@ -45,6 +45,11 @@ export function MemoryPage(){
  const [query,setQuery]=useState(''),[text,setText]=useState(''),[scope,setScope]=useState('shared')
  const [status,setStatus]=useState('active'),[owner,setOwner]=useState('all')
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false)
+ const [extensionState,setExtensionState]=useState<{installed:boolean;conflict:boolean}>();
+ const [extensionBusy,setExtensionBusy]=useState(false);
+ const readExtension=async()=>{const r=await fetch('/product-api/memory/extension');const data=await r.json();if(!r.ok)throw Error(data.error);setExtensionState(data)};
+ useEffect(()=>{if(piWebEnabled)void readExtension().catch(e=>setError(e.message))},[]);
+ const activateExtension=async()=>{if(extensionBusy||!confirm('로컬 Pi 기억 도구를 설치합니다. 새 세션 또는 /reload 이후 적용됩니다. 진행할까요?'))return;setExtensionBusy(true);setError('');try{const r=await fetch('/product-api/memory/extension',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error);setExtensionState(data)}catch(e){setError((e as Error).message)}finally{setExtensionBusy(false)}};
  const [showRecords,setShowRecords]=useState(false)
  const [editingId,setEditingId]=useState(''),[editText,setEditText]=useState('')
  const [visibleLimit,setVisibleLimit]=useState(40)
@@ -105,6 +110,7 @@ export function MemoryPage(){
   </div>
   {tab==='harness'||tab==='systemPrompt'?piWebEnabled?<PiContextPanel/>:tab==='harness'?<HarnessPromptsPanel/>:<SystemPromptPanel/>:<>
   <Notice message={error||memories.error||agents.error}/>
+  {piWebEnabled&&<Panel className="mb-4 p-4 space-y-2"><strong>Pi 기억 도구</strong><p className="text-xs text-muted">{extensionState?.installed?'확장 파일 설치됨 · 새 세션 또는 /reload에서 로딩 여부를 확인하세요.':extensionState?.conflict?'기존 확장과 충돌합니다. 사용자 파일을 보존했습니다.':'기억 저장소는 이미 연결되어 있습니다. 모델이 직접 검색·저장하려면 Pi 기억 도구를 설치하세요.'}</p>{extensionState&&!extensionState.installed&&!extensionState.conflict&&<Button disabled={extensionBusy} onClick={()=>void activateExtension()}>Pi 기억 도구 설치</Button>}</Panel>}
   {notice&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{notice}</div>}
   <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
    <Panel className="min-w-0 p-5">
