@@ -4,7 +4,7 @@ import {lstat,readdir,readFile,realpath,mkdir,writeFile} from 'node:fs/promises'
 import {createHash} from 'node:crypto';
 import {join,relative,isAbsolute,sep,dirname} from 'node:path';
 
-const ROOT_FILES=new Set(['settings.json','models.json','agents/settings.json']);
+const ROOT_FILES=new Set(['settings.json','models.json']);
 const TREE_DIRS=new Set(['sessions','agents','extensions','skills','prompts','themes']);
 const MAX_FILE=64*1024*1024,MAX_TOTAL=192*1024*1024,MAX_FILES=20000;
 const digest=buffer=>createHash('sha256').update(buffer).digest('hex');
