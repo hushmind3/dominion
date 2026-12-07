@@ -29,6 +29,14 @@ jobs:
         run: node --test test/portable-package.test.mjs
       - name: Build distributable PC archive
         run: npm run package:portable
+      - name: Install native Pi SDK and DOMINION frontend packages
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm ci --prefix web
+      - name: Typecheck and compile original PC GUI on this OS
+        run: |
+          npm --prefix web run typecheck
+          npm --prefix web run build
       - uses: actions/upload-artifact@v4
         if: matrix.os == 'ubuntu-latest'
         with:
