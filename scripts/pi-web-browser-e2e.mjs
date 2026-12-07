@@ -6,6 +6,7 @@ import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from '../web/node_modules/playwright/index.mjs';
+import {installMemoryExtension} from '../src/product/install-memory.mjs';
 const dir=await mkdtemp(join(tmpdir(),'dominion-stock-e2e-'));
 async function waitUntil(fn,timeout=30000){
  const deadline=Date.now()+timeout
@@ -31,9 +32,10 @@ async function waitForProductJob(page,id,timeout=90000){
 }
 
 let app,browser,requests=0;
+const modelBodies=[];
 const model=createServer(async(req,res)=>{
  if(!req.url.endsWith('/chat/completions')){res.writeHead(404);res.end();return}
- for await(const _ of req){}requests++;
+ const chunks=[];for await(const chunk of req)chunks.push(chunk);modelBodies.push(Buffer.concat(chunks).toString('utf8'));requests++;
  res.writeHead(200,{'content-type':'text/event-stream'});
  for(const [delta,finish_reason] of [[{role:'assistant',content:'STOCK_PI_BROWSER_OK'},null],[{},'stop']])res.write('data: '+JSON.stringify({id:'stock',object:'chat.completion.chunk',created:1796200000,model:'fixture',choices:[{index:0,delta,finish_reason}]})+'\n\n');
  res.end('data: [DONE]\n\n');
@@ -42,6 +44,7 @@ try{
  model.listen(0,'127.0.0.1');await once(model,'listening');
  await writeFile(join(dir,'models.json'),JSON.stringify({providers:{fixture:{baseUrl:'http://127.0.0.1:'+model.address().port+'/v1',api:'openai-completions',apiKey:'fixture-local-only',models:[{id:'fixture',name:'Fixture',contextWindow:32000,maxTokens:2048,reasoning:false}]}}}));
  await writeFile(join(dir,'settings.json'),JSON.stringify({defaultProvider:'fixture',defaultModel:'fixture'}));
+ assert.equal((await installMemoryExtension(dir)).installed,true); // Ephemeral fixture profile only
  app=spawn(process.execPath,['scripts/start-dominion-pi-web.mjs'],{env:{...process.env,PI_CODING_AGENT_DIR:dir,PI_WEB_NO_OPEN:'1',DOMINION_PI_WEB_PORT:'30142'},stdio:'inherit',detached:process.platform!=='win32'});
  let ready=false;for(let i=0;i<120;i++){if(app.exitCode!==null)throw Error('launcher exited '+app.exitCode);try{if((await fetch('http://127.0.0.1:4322/pi-api/agent/running',{signal:AbortSignal.timeout(1500)})).ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,1000))}
  assert.ok(ready);
@@ -120,7 +123,7 @@ try{
  await page.goto('http://127.0.0.1:4322/#/memory');
  await page.locator('textarea[maxlength="2000"]:visible').first().waitFor({timeout:30000});
  // Owner-created fact via original branch2 memory form, not a synthetic UI response.
- await page.locator('textarea[maxlength="2000"]:visible').first().fill('DOMINION 기억 원본 UI 테스트');
+ await page.locator('textarea[maxlength="2000"]:visible').first().fill('DOMINION 기억 원본 UI 테스트 6F8AB1');
  // Match the actual Korean label from the retained branch2 UI ('memory.save').
  // A missing button must fail as a rendering issue, not as a silent test timeout.
  const memorySave=page.getByRole('button',{name:'기억 저장',exact:true}).filter({visible:true}).first();
@@ -131,7 +134,7 @@ try{
  const savedMemoryResponse=await memoryResponse;
  assert.equal(savedMemoryResponse.status(),201,'Real product memory write must succeed');
  const savedMemory=await savedMemoryResponse.json();
- assert.equal(savedMemory.text,'DOMINION 기억 원본 UI 테스트');
+ assert.equal(savedMemory.text,'DOMINION 기억 원본 UI 테스트 6F8AB1');
  assert.ok(savedMemory.id,'Real product memory must provide a persistent ID');
  await page.getByText(savedMemory.text,{exact:true}).filter({visible:true}).first().waitFor({timeout:30000});
  // Read the actual SQLite-backed product API again after a full page reload;
@@ -140,6 +143,17 @@ try{
  await page.getByText(savedMemory.text,{exact:true}).filter({visible:true}).first().waitFor({timeout:30000});
  const persistedMemories=await page.evaluate(async()=>{const r=await fetch('/product-api/memories',{cache:'no-store'});if(!r.ok)throw Error('Memory listing HTTP '+r.status);return r.json()});
  assert.ok(Array.isArray(persistedMemories)&&persistedMemories.some(m=>m.id===savedMemory.id&&m.text===savedMemory.text),'Saved memory must be retrievable from the product database');
+ // Verify the actual Pi model provider receives a previously stored fact.
+ // The sentinel is never present in the new user prompt.
+ const beforeRecall=modelBodies.length;
+ await page.evaluate(async sessionId=>{
+  const r=await fetch('/pi-api/agent/'+encodeURIComponent(sessionId),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'prompt',message:'DOMINION 기억 원본 UI 내용을 참고해 설명하세요'})});
+  const d=await r.json();if(!r.ok||d.success!==true)throw Error('Native Pi recall prompt rejected: '+JSON.stringify(d));
+ },id);
+ await waitUntil(()=>modelBodies.slice(beforeRecall).some(body=>body.includes('6F8AB1')),30000);
+ assert.ok(modelBodies.slice(beforeRecall).some(body=>body.includes('6F8AB1')),'Saved memory must reach the native Pi provider prompt');
+ console.log('PASS stock Pi before_agent_start injects scoped saved memory into the actual provider request');
+
  await page.goto('http://127.0.0.1:4322/#/memory?view=harness');
  await page.getByLabel('대화 본문 검색').fill('STOCK_PI_BROWSER_OK');
  await page.getByRole('button',{name:'검색',exact:true}).click();
