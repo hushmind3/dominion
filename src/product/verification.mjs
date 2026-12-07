@@ -3,6 +3,7 @@
 import {realpathSync,lstatSync,openSync,fstatSync,readSync,closeSync,constants} from 'node:fs'
 import {resolve,relative,isAbsolute,dirname} from 'node:path'
 import {createHash} from 'node:crypto'
+import {pathDigest} from './strategy-transfer.mjs'
 const fields={file_exists:['path'],file_absent:['path'],file_changed:['path'],file_contains:['path','contains'],file_equals:['path','content'],tool_succeeded:['tool'],command_succeeded:['command']}
 const fail=message=>{throw Object.assign(Error(message),{status:400})}
 export function validateCriteria(raw=[],verifyCommand){
@@ -52,7 +53,7 @@ export function prepareCriteria(cwd,criteria){
 }
 // Match actual native toolCall -> toolResult IDs in order. A result without
 // an observed call, an unknown error bit, or an unmatched name is not evidence.
-export function nativeReceipts(messages){
+export function nativeReceipts(messages,cwd){
  const pending=new Map(),seen=new Set(),out=[];let invalid=false,sequence=0
  for(const m of messages){
   if(m.role==='assistant'&&Array.isArray(m.content)){const batch=m.content.filter(b=>b.type==='toolCall'),potentialWrites=batch.filter(b=>!['read','ls','grep','find'].includes(b.toolName??b.name)).length;for(const b of batch){if(b.type!=='toolCall')continue;const id=b.toolCallId??b.id,name=b.toolName??b.name,args=b.input??b.arguments;if(typeof id!=='string'||typeof name!=='string'||seen.has(id))continue;seen.add(id);pending.set(id,{id,name,arguments:args,sequence:++sequence,overlap:potentialWrites>1||[...pending.values()].some(x=>!['read','ls','grep','find'].includes(x.name))})}}
@@ -60,7 +61,7 @@ export function nativeReceipts(messages){
   if(m.role==='toolResult'&&!pending.has(m.toolCallId))invalid=true
   if(m.role==='toolResult'&&pending.has(m.toolCallId)){
    const b=pending.get(m.toolCallId);pending.delete(m.toolCallId)
-   out.push({id:b.id,tool:b.name,sequence:b.sequence,overlap:b.overlap,command:b.name==='bash'&&typeof b.arguments?.command==='string'?b.arguments.command:undefined,success:m.toolName===b.name&&m.isError===false})
+   out.push({id:b.id,tool:b.name,sequence:b.sequence,overlap:b.overlap,command:b.name==='bash'&&typeof b.arguments?.command==='string'?b.arguments.command:undefined,pathDigest:pathDigest(cwd,b.arguments?.path),failed:m.toolName===b.name&&m.isError===true,success:m.toolName===b.name&&m.isError===false})
   }
  }
  return {receipts:out.sort((a,b)=>a.sequence-b.sequence),complete:pending.size===0&&!invalid}
