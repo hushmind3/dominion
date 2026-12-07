@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {mkdirSync} from 'node:fs'
 import {dirname} from 'node:path'
 import {randomUUID,createHash} from 'node:crypto'
-import {PRINCIPLE,revision,recoveryCases,validateCases,exactPass,pairedResult} from './strategy-transfer.mjs'
+import {PRINCIPLE,revision,recoveryCases,validateCases,exactPass,pairedResult,validateFileCases,experimentRoot,createFileTrial,fileTrialPass,FILE_TARGET,FILE_TOOLS,profileDigest,canaryEligible,canaryOutcome} from './strategy-transfer.mjs'
 import {artifactBaseline,artifactReview,artifactCriteriaPass,applyArtifact} from './remote-artifacts.mjs'
 import {parseTeamPlan,readyWave,planPrompt} from './team-plan.mjs'
 import {validateCriteria,prepareCriteria,evaluateCriteria} from './verification.mjs'
@@ -18,7 +18,7 @@ const effort=x=>{if(x==null||x===''||x==='auto')return undefined;if(!['none','of
 const integer=(x,defaultValue,min,max)=>{if(x===undefined)return defaultValue;if(!Number.isSafeInteger(x)||x<min||x>max)fail(400,'숫자 설정 범위 오류');return x}
 const string=(x,def,max)=>{if(x===undefined)return def;if(typeof x!=='string'||Array.from(x).length>max)fail(400,'문자열 설정 범위 오류');return x.trim()}
 const bool=(x,def)=>{if(x===undefined)return def;if(typeof x!=='boolean')fail(400,'불리언 설정 오류');return x}
-export function openProductWork(filename,pi,{dispatch=true,remote=null}={}){
+export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExperimentRoot=process.env.DOMINION_FILE_EXPERIMENT_ROOT}={}){
  mkdirSync(dirname(filename),{recursive:true,mode:0o700})
  const db=new DatabaseSync(filename)
  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS product_work(kind TEXT NOT NULL,id TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(kind,id)); CREATE TABLE IF NOT EXISTS product_session_scope(session_id TEXT PRIMARY KEY,partition_key TEXT NOT NULL,agent_id TEXT); CREATE TABLE IF NOT EXISTS product_room_attachments(id TEXT PRIMARY KEY,session_id TEXT NOT NULL,name TEXT NOT NULL,mime TEXT NOT NULL,data BLOB NOT NULL);')
@@ -36,7 +36,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null}={}){
  const controllers=new Map()
  let closing=false,timer,dispatching=false
  // A crashed dispatch may already have reached Pi. Never replay it automatically.
- if(dispatch)tx(()=>{for(const j of jobs().filter(j=>['running','cancelling'].includes(j.status))){patch('job',j.id,{status:'needs_review',error:'프로세스 재시작: 기존 Pi 실행 결과를 확인하세요.',finishedAt:now(),...(j.kind==='strategy_experiment'?{trials:(j.trials||[]).map(t=>t.status==='running'?{...t,status:'needs_review'}:t)}:{})});if(j.teamId){const t=get('managed_team',j.teamId);if(t)patch('managed_team',t.id,{status:'needs_review',tasks:t.tasks.map(n=>n.status==='running'?{...n,status:'needs_review'}:n)})}}})
+ if(dispatch)tx(()=>{for(const j of jobs().filter(j=>['running','cancelling'].includes(j.status))){reviewAutoTransfers(j);patch('job',j.id,{status:'needs_review',error:'프로세스 재시작: 기존 Pi 실행 결과를 확인하세요.',finishedAt:now(),...(j.kind==='strategy_experiment'?{trials:(j.trials||[]).map(t=>t.status==='running'?{...t,status:'needs_review'}:t)}:{})});if(j.teamId){const t=get('managed_team',j.teamId);if(t)patch('managed_team',t.id,{status:'needs_review',tasks:t.tasks.map(n=>n.status==='running'?{...n,status:'needs_review'}:n)})}}})
  if(dispatch){for(const team of list('managed_team').filter(t=>t.status==='awaiting_artifacts')){const pending=team.tasks.filter(n=>n.artifactApplyStatus==='pending');if(!pending.length||pending.some(n=>remote?.status(n.remoteTaskId)?.artifactApplyStatus!=='pending'))tx(()=>{patch('managed_team',team.id,{status:'needs_review',tasks:team.tasks.map(n=>n.artifactApplyStatus==='pending'?{...n,status:'needs_review',artifactApplyStatus:'needs_review'}:n)});patch('job',team.jobId,{status:'needs_review',error:'산출물 상태 불일치: 실제 로컬 파일 확인 필요'})})}}
  async function saveRoom(body){
   for(const key of ['sessionId','roomState','activeAgentId','status','generation','cancelRequested','ownerId','partitionKey'])if(Object.hasOwn(body,key))fail(400,key+'는 서버 관리 상태입니다.')
@@ -71,7 +71,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null}={}){
  const roomHistory=id=>messages(id).map((m,i)=>({...m,sequence:i+1}))
  const readerKey=(r,agentId)=>'reader-'+hash(r.id,r.sessionId,agentId)
  const readPosition=(r,agentId)=>get('room_reader',readerKey(r,agentId))?.readCursor||0
- const transfer=()=>({principles:list('principle'),rules:list('transfer_rule'),usages:list('transfer_usage').reverse(),learningCases:list('learning_case'),experiments:jobs().filter(j=>j.kind==='strategy_experiment').map(j=>({id:j.id,status:j.status,principleId:j.input.principleId,agentId:j.input.agentId,model:j.input.model,providerId:j.input.providerId,trialCount:j.trials?.length||0,caseCount:j.cases?.length||0,result:j.result,error:j.error,createdAt:j.createdAt,trials:j.trials||[]}))})
+ const transfer=()=>({principles:list('principle'),rules:list('transfer_rule'),usages:list('transfer_usage').reverse(),learningCases:list('learning_case'),experiments:jobs().filter(j=>j.kind==='strategy_experiment').map(j=>({id:j.id,status:j.status,principleId:j.input.principleId,agentId:j.input.agentId,model:j.input.model,providerId:j.input.providerId,trialCount:j.trials?.length||0,caseCount:j.cases?.length||0,mode:j.input.mode||'text',result:j.result,error:j.error,createdAt:j.createdAt,trials:j.trials||[]}))})
  function learnRecovery(j,criteria,verification,result){
   for(const c of recoveryCases(j,criteria,verification,result)){
    if(get('learning_case',c.id))continue
@@ -96,8 +96,11 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null}={}){
   if(!cat.agents.some(a=>a.id===body.agentId&&a.enabled!==false))fail(400,'대상 에이전트가 활성 상태가 아닙니다.')
   return tx(()=>{const current=get('principle',p.id);if(current.revision!==p.revision)fail(409,'원리 변경: 다시 검토하세요.');const old=get('transfer_rule',id);return put('transfer_rule',{id,principleId:p.id,revision:p.revision,agentId:body.agentId,workspaceDir:p.workspaceDir,status:'active',trigger:'같은 작업 폴더 및 검증 조건 유형',intervention:{tool:'read',instruction:p.principle},supportingCases:p.supportingCases,supportingAgents:p.supportingAgents,counterexamples:old?.counterexamples||[],uses:old?.uses||0,successes:old?.successes||0,failures:old?.failures||0,approvedAt:now(),updatedAt:now()})})
  }
- function matchingTransfer(input,criteria){
-  return list('transfer_rule').filter(r=>r.status==='active'&&r.agentId===input.agentId&&r.workspaceDir===input.workspaceDir).flatMap(r=>{const p=get('principle',r.principleId);return p&&p.revision===r.revision&&criteria.some(c=>p.criterionTypes.includes(c.type))?[{rule:r,principle:p}]:[]}).slice(0,4)
+ function reviewAutoTransfers(j){
+  for(const id of j.appliedTransferIds||[]){const rule=get('transfer_rule',id);if(rule?.autoPromotion&&rule.status==='active')patch('transfer_rule',id,canaryOutcome(rule,false))}
+ }
+ function matchingTransfer(input,criteria,profile){
+  return list('transfer_rule').filter(r=>r.status==='active'&&r.agentId===input.agentId&&r.workspaceDir===input.workspaceDir&&(!r.autoPromotion||(input.toolsEnabled!==false&&profileDigest(profile)===r.profileDigest&&(input.providerId||profile?.providerId)===r.providerId&&(input.model||profile?.model)===r.model&&(input.thinking===false||((input.reasoningEffort||profile?.reasoningEffort)==='none'))&&criteria.length>0&&criteria.every(c=>c.type==='file_equals')))).flatMap(r=>{const p=get('principle',r.principleId);return p&&p.revision===r.revision&&criteria.some(c=>p.criterionTypes.includes(c.type))?[{rule:r,principle:p}]:[]}).slice(0,4)
  }
  function finalizeTransfer(j,applied,verification,result){
   for(const {rule,principle} of applied){
@@ -108,40 +111,59 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null}={}){
    const passed=verification.taskOutcome==='succeeded',rated=['failed','succeeded'].includes(verification.taskOutcome)
    put('transfer_usage',{id,ruleId:rule.id,principleId:principle.id,principle:principle.principle,jobId:j.id,agentId:j.input.agentId,sessionId:result.sessionId,model:result.model,contributingModels:principle.supportingModels,outcome:verification.taskOutcome,createdAt:now()})
    const failures=current.failures+Number(rated&&!passed),successes=current.successes+Number(passed)
-   patch('transfer_rule',rule.id,{uses:current.uses+1,successes,failures,counterexamples:rated&&!passed?[...current.counterexamples,id]:current.counterexamples,...(current.status==='active'&&failures>=3&&successes===0?{status:'needs_review',reason:'전이 사용 후 검증 실패 3회'}:{})})
+   patch('transfer_rule',rule.id,{uses:current.uses+1,successes,failures,counterexamples:rated&&!passed?[...current.counterexamples,id]:current.counterexamples,...(current.autoPromotion?canaryOutcome(current,passed&&result.evidence?.complete===true&&result.model===current.model&&result.providerId===current.providerId):current.status==='active'&&failures>=3&&successes===0?{status:'needs_review',reason:'전이 사용 후 검증 실패 3회'}:{})})
   }
  }
  async function enqueueExperiment(body){
   const p=get('principle',body.principleId);if(!p)fail(404,'실험 원리 없음')
-  const cases=validateCases(body.cases)
+  const mode=body.mode??'text';if(!['text','file'].includes(mode))fail(400,'실험 유형 오류')
+  const cases=mode==='file'?validateFileCases(body.cases):validateCases(body.cases)
+  const root=mode==='file'?experimentRoot(fileExperimentRoot,p.workspaceDir):undefined
+  if(mode==='file'&&body.confirmFileIsolation!==true)fail(400,'격리 전용 Pi 환경 확인 필요')
+  if(body.autoPromote===true&&(mode!=='file'||!p.criterionTypes.includes('file_equals')))fail(400,'파일 정확 일치 원리에만 자동 승격 허용')
   const cat=await pi.catalog(p.workspaceDir),profile=cat.agents.find(a=>a.id===body.agentId&&a.enabled!==false)
   if(!profile?.providerId||!profile?.model||!cat.models.some(m=>m.provider===profile.providerId&&m.id===profile.model))fail(400,'고정 모델이 설정된 실험 에이전트를 선택하세요.')
   if(body.confirm!==true)fail(400,'실험 모델 사용 확인 필요')
   const j=tx(()=>{if(get('principle',p.id)?.revision!==p.revision)fail(409,'원리가 변경되었습니다.')
    if(jobs().some(j=>j.kind==='strategy_experiment'&&j.input.principleId===p.id&&active(j)))fail(409,'동일 원리 실험 진행 중')
-   return put('job',{id:randomUUID(),kind:'strategy_experiment',input:{principleId:p.id,revision:p.revision,agentId:profile.id,workspaceDir:p.workspaceDir,providerId:profile.providerId,model:profile.model},principleSnapshot:p,profile,cases,trials:[],status:'queued',queuedAt:now(),createdAt:now(),executions:[]})
+   return put('job',{id:randomUUID(),kind:'strategy_experiment',input:{principleId:p.id,revision:p.revision,agentId:profile.id,workspaceDir:p.workspaceDir,providerId:profile.providerId,model:profile.model,mode,root,autoPromote:body.autoPromote===true},principleSnapshot:p,profile,cases,trials:[],status:'queued',queuedAt:now(),createdAt:now(),executions:[]})
   });kick();return j
  }
  async function runExperiment(j,signal){
+  const file=j.input.mode==='file';const root=file?experimentRoot(fileExperimentRoot,j.input.workspaceDir):undefined
+  if(file&&root!==j.input.root)fail(409,'실험 경로 변경')
   let total=0;const pairs=[],seen=new Set(),update=fields=>patch('job',j.id,fields)
   const ensureLive=()=>{if(signal.aborted)throw signal.reason;if(get('job',j.id)?.status!=='running')fail(409,'실험 실행 소유권 상실')}
   for(const c of j.cases){
    const pair={id:c.id}
    for(const arm of c.order){
     ensureLive()
-    const prompt=[j.profile.systemPrompt,arm==='treatment'?'참고 전략: '+j.principleSnapshot.principle:'',c.prompt].filter(Boolean).join('\n\n')
+    const dir=file?createFileTrial(root,c):j.input.workspaceDir
+    if(file&&await pi.cwd(dir)!==dir)fail(409,'원본 Pi 작업 폴더 불일치')
+    const prompt=[j.profile.systemPrompt,file?'이 실험의 지정 파일은 '+FILE_TARGET+'입니다. 이 파일만 읽고 수정하세요. 다른 경로 접근 금지.':'',arm==='treatment'?'참고 전략: '+j.principleSnapshot.principle:'',c.prompt].filter(Boolean).join('\n\n')
     let admitted
-    const result=await pi.run({dir:j.input.workspaceDir,model:j.profile,thinking:'none',toolsEnabled:false,prompt,signal,onSession:id=>tx(()=>{ensureLive();if(seen.has(id))fail(409,'실험 세션이 재사용되었습니다.');seen.add(id);admitted=id;bindScope(id,JSON.stringify(['experiment',j.id]),j.input.agentId);update({nativeSessionId:id,trials:[...get('job',j.id).trials,{caseId:c.id,arm,sessionId:id,status:'running'}]})})})
+    const result=await pi.run({dir,model:j.profile,thinking:'none',toolsEnabled:file,...(file?{toolNames:FILE_TOOLS,strictTools:true,requiredTools:FILE_TOOLS}:{}),prompt,signal,onSession:id=>tx(()=>{ensureLive();if(seen.has(id))fail(409,'실험 세션이 재사용되었습니다.');seen.add(id);admitted=id;bindScope(id,JSON.stringify(['experiment',j.id]),j.input.agentId);update({nativeSessionId:id,trials:[...get('job',j.id).trials,{caseId:c.id,arm,sessionId:id,status:'running',...(file?{fixtureDir:dir,fixtureDigest:c.fixtureDigest}:{})}]})})})
     ensureLive()
-    if(!admitted||result.sessionId!==admitted||result.model!==j.input.model||result.providerId!==j.input.providerId||result.evidence?.complete!==true||result.evidence.receipts.length)fail(409,'실험 모델 또는 도구 조건 불일치')
-    const passed=exactPass(result.text,c.expected);pair[arm]=passed;total+=result.tokens
+    if(!admitted||result.sessionId!==admitted||result.model!==j.input.model||result.providerId!==j.input.providerId||result.evidence?.complete!==true||!file&&result.evidence.receipts.length)fail(409,'실험 모델 또는 도구 조건 불일치')
+    const passed=file?fileTrialPass(dir,c,result,evaluateCriteria):exactPass(result.text,c.expected);pair[arm]=passed;total+=result.tokens
     tx(()=>update({trials:get('job',j.id).trials.map(t=>t.sessionId===admitted?{...t,status:'completed',passed,answerDigest:hash(result.text),tokens:result.tokens,calls:result.calls}:t),result:{tokens:total}}))
    }
    pairs.push(pair)
   }
-  ensureLive();const result={...pairedResult(pairs),tokens:total,experimentId:j.id,model:j.input.model,providerId:j.input.providerId}
-  tx(()=>{const p=get('principle',j.input.principleId);if(p?.revision===j.input.revision)patch('principle',p.id,{lastExperiment:result,experimentEvidenceGrade:'E2_text_only'})
+  ensureLive();const result={...pairedResult(pairs),...(file?{oracleVersion:'exact-file-receipt-v1',scope:'owner-supplied-file-fixtures'}:{}),tokens:total,experimentId:j.id,model:j.input.model,providerId:j.input.providerId}
+  tx(()=>{const p=get('principle',j.input.principleId)
+   if(p?.revision===j.input.revision){
+    if(j.input.autoPromote){
+     const id='transfer-'+hash(p.id,j.input.agentId),old=get('transfer_rule',id)
+     if(canaryEligible(result)&&!old){
+      put('transfer_rule',{id,principleId:p.id,revision:p.revision,agentId:j.input.agentId,workspaceDir:p.workspaceDir,status:'active',autoPromotion:true,promotionPhase:'canary',canarySuccesses:0,providerId:j.input.providerId,model:j.input.model,profileDigest:profileDigest(j.profile),experimentId:j.id,trigger:'동일 모델/프로필/추론 off/파일 정확 일치 조건',intervention:{tool:'read',instruction:p.principle},supportingCases:p.supportingCases,supportingAgents:p.supportingAgents,counterexamples:[],uses:0,successes:0,failures:0,approvedAt:now(),updatedAt:now()})
+      result.promotionStatus='canary'
+     }else result.promotionStatus=old?'existing_rule_preserved':'not_eligible'
+    }
+    patch('principle',p.id,{lastExperiment:result,experimentEvidenceGrade:file?'E2_file_fixture':'E2_text_only'})
+   }else if(j.input.autoPromote)result.promotionStatus='revision_changed'
    update({status:'completed',finishedAt:now(),result})})
+
  }
  const learningExperience=()=>jobs().filter(j=>j.kind==='room_learning'&&j.status==='completed').map(j=>({id:j.id,lesson:'방 지식 추출 · '+(j.result?.knowledge||0)+'개',request:j.roomSnapshot?.name,outcome:'answered_unverified',status:j.status,scope:'room',evidenceMessageIds:j.batch?.map(m=>m.id)||[],createdAt:j.createdAt,review:j.result}))
  const experience=()=>[...learningExperience(),...jobs().filter(j=>j.kind==='prompt'&&['completed','failed'].includes(j.status)&&['succeeded','failed'].includes(j.result?.taskOutcome)).map(j=>({id:j.id,lesson:j.result.taskOutcome==='succeeded'?'명시 검증 조건 충족':'검증 조건 미충족',outcome:j.result.taskOutcome,scope:'agent',agentId:j.input.agentId,createdAt:j.finishedAt,verification:j.result.verification,nativeSessionId:j.nativeSessionId}))]
@@ -439,7 +461,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null}={}){
     tx(()=>{for(const record of parsed.records)put('knowledge',record);for(const id of parsed.superseded)patch('knowledge',id,{status:'superseded'});put('learning_checkpoint',{id:r.sessionId,throughMessageId:j.input.throughMessageId,updatedAt:now()});update({result:{tokens:total,calls:result.calls,memories:parsed.records.length,knowledge:parsed.records.length,rejected:parsed.rejected,superseded:parsed.superseded.length,model:result.model,providerId:result.providerId}})})
    }else{
     const input=j.input,profile=j.profile
-    const criteria=prepareCriteria(input.workspaceDir,input.successCriteria||[]),applied=matchingImprovements(input,criteria),transferred=matchingTransfer(input,criteria)
+    const criteria=prepareCriteria(input.workspaceDir,input.successCriteria||[]),applied=matchingImprovements(input,criteria),transferred=matchingTransfer(input,criteria,profile)
     update({verificationBaseline:criteria.map(c=>({type:c.type,target:c.path||c.tool||c.command,baseline:c.baseline})),appliedImprovementIds:applied.map(a=>a.id),appliedTransferIds:transferred.map(a=>a.rule.id)})
     const goal=[profile?.systemPrompt,'사용자 작업:\n'+input.prompt,input.executionStrategy==='conservative'?'최소한의 변경만 수행하고 불확실한 부작용은 중단하여 확인하세요.':'',criteria.length?'사용자가 명시한 완료 조건(JSON): '+JSON.stringify(criteria)+'\n명령 검증은 지정된 명령을 마지막 변경 이후 실행하고 결과를 확인하세요. 조건을 충족하지 못하면 실패를 명시하세요.':'',applied.length?'사용자가 승인한 검증 개선 지침: '+applied.map(a=>a.text).join('\n'):'',transferred.length?'사용자가 승인한 전이 원리 (참고 지침): '+transferred.map(a=>a.principle.principle).join('\n'):''].filter(Boolean).join('\n\n')
     const result=await pi.run({dir:input.workspaceDir,model:input.providerId?input:profile,thinking:input.thinking===false?'none':input.reasoningEffort||profile?.reasoningEffort,toolsEnabled:input.toolsEnabled,toolNames:profile?.profile?.tools,prompt:criteria.length||profile?.systemPrompt||input.executionStrategy==='conservative'?goal:input.prompt,signal:controller.signal,onSession:nativeSessionId=>tx(()=>{bindScope(nativeSessionId,'local',input.agentId);update({nativeSessionId})})})
@@ -453,7 +475,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null}={}){
    }
    update({status:controller.signal.aborted?'cancelled':get('job',j.id).result?.taskOutcome==='failed'?'failed':'completed',roomState:{inFlight:false},finishedAt:now(),result:{...get('job',j.id).result,tokens:total}})
    if(j.kind==='room'&&!controller.signal.aborted&&j.roomSnapshot.autoLearning&&!j.request.origin){const last=messages(j.input.roomId).filter(m=>m.metadata?.replyToMessageId===j.input.replyToMessageId||m.id===j.input.replyToMessageId).at(-1);if(last)try{enqueueLearning(j.input.roomId,last.id,true)}catch(e){update({learningError:String(e.message||e)})}}
-  }catch(e){if(j.kind==='room')tx(()=>{const current=get('job',j.id);for(const ex of current.executions||[]){const native=room(j.input.roomId).nativeSessions[ex.agentId];if(native)peer.finish(native,ex.id,false)}});if(j.kind==='strategy_experiment'){update({status:'needs_review',finishedAt:now(),error:String(e.message||e),trials:(get('job',j.id).trials||[]).map(t=>t.status==='running'?{...t,status:'needs_review'}:t)});return}if(j.kind==='team'){const latest=get('job',j.id),t=latest.teamId?get('managed_team',latest.teamId):null;if(t)remote?.cancelTeam(t.id);tx(()=>{if(t)patch('managed_team',t.id,{status:'needs_review',tasks:t.tasks.map(n=>n.status==='running'?{...n,status:'needs_review'}:n)});update({status:'needs_review',error:String(e.message||e),finishedAt:now()})});return}update({status:controller.signal.aborted?'cancelled':'needs_review',error:String(e.message||e),roomState:{inFlight:false},finishedAt:now(),executions:(get('job',j.id).executions||[]).map(x=>x.status==='running'?{...x,status:controller.signal.aborted?'cancelled':'needs_review',finishedAt:now()}:x)})}
+  }catch(e){if(j.kind==='prompt')tx(()=>reviewAutoTransfers(get('job',j.id)));if(j.kind==='room')tx(()=>{const current=get('job',j.id);for(const ex of current.executions||[]){const native=room(j.input.roomId).nativeSessions[ex.agentId];if(native)peer.finish(native,ex.id,false)}});if(j.kind==='strategy_experiment'){update({status:'needs_review',finishedAt:now(),error:String(e.message||e),trials:(get('job',j.id).trials||[]).map(t=>t.status==='running'?{...t,status:'needs_review'}:t)});return}if(j.kind==='team'){const latest=get('job',j.id),t=latest.teamId?get('managed_team',latest.teamId):null;if(t)remote?.cancelTeam(t.id);tx(()=>{if(t)patch('managed_team',t.id,{status:'needs_review',tasks:t.tasks.map(n=>n.status==='running'?{...n,status:'needs_review'}:n)});update({status:'needs_review',error:String(e.message||e),finishedAt:now()})});return}update({status:controller.signal.aborted?'cancelled':'needs_review',error:String(e.message||e),roomState:{inFlight:false},finishedAt:now(),executions:(get('job',j.id).executions||[]).map(x=>x.status==='running'?{...x,status:controller.signal.aborted?'cancelled':'needs_review',finishedAt:now()}:x)})}
   finally{controllers.delete(j.id)}
  }
  async function kick(){

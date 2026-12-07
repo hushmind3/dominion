@@ -1,10 +1,10 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtemp,rm,writeFile} from 'node:fs/promises'
+import {mkdtemp,rm,writeFile,mkdir,readFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {pathDigest,recoveryCases,validateCases,pairedResult} from '../src/product/strategy-transfer.mjs'
+import {pathDigest,recoveryCases,validateCases,pairedResult,validateFileCases,canaryEligible,canaryOutcome} from '../src/product/strategy-transfer.mjs'
 import {openProductWork} from '../src/product/work.mjs'
 import {nativeReceipts} from '../src/product/verification.mjs'
 const profiles=['a','b'].map(id=>({id,name:id,enabled:true,providerId:'fixture',model:'m'}))
@@ -52,5 +52,47 @@ test('verified recovery becomes scoped transfer, explicit approval and fresh pai
   await run('b');assert.ok(!calls.at(-1).prompt.includes('전이 원리'))
   await work.close();work=openProductWork(join(dir,'product.sqlite'),pi,{dispatch:false})
   assert.equal(work.transfer().experiments[0].result.treatmentSuccess,10);assert.equal(work.transfer().rules[0].status,'revoked')
+ }finally{await work.close();await rm(dir,{recursive:true,force:true})}
+})
+
+test('file fixture validation and scoped automatic strategy thresholds',()=>{
+ const fixtures=Array.from({length:10},(_,i)=>({prompt:'case '+i,initial:'before '+i,expected:'after '+i+'\n'}))
+ assert.equal(validateFileCases(fixtures)[0].expected,'after 0\n')
+ assert.throws(()=>validateFileCases(fixtures.map(x=>({...x,initial:x.expected}))))
+ const eligible={...pairedResult(Array.from({length:10},()=>({control:false,treatment:true}))),scope:'owner-supplied-file-fixtures'}
+ assert.equal(canaryEligible(eligible),true);assert.equal(canaryEligible({...eligible,scope:'owner-supplied-text-cases'}),false)
+ assert.equal(canaryOutcome({status:'active',autoPromotion:true,canarySuccesses:2},true).promotionPhase,'promoted')
+ assert.equal(canaryOutcome({status:'active',autoPromotion:true},false).status,'needs_review')
+})
+test('separate file fixtures use real file oracle and gate auto canary (fixture Pi boundary)',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dominion-file-eval-')),workspace=join(dir,'workspace'),root=join(dir,'eval')
+ await mkdir(workspace);await mkdir(root)
+ let seq=0;const dirs=new Set(),calls=[]
+ const pi={cwd:async d=>d||workspace,catalog:async()=>({agents:profiles,models:[{provider:'fixture',id:'m'}]}),run:async o=>{
+  calls.push(o);const sessionId='file-native-'+(++seq);await o.onSession(sessionId)
+  if(o.dir!==workspace){
+   assert.equal(o.strictTools,true);assert.ok(!dirs.has(o.dir));dirs.add(o.dir)
+   const i=Number(o.prompt.match(/fixture case (\d+)/)[1]);assert.equal(await readFile(join(o.dir,'fixture.txt'),'utf8'),'initial '+i)
+   assert.ok(!o.prompt.includes('expected '+i))
+   await writeFile(join(o.dir,'fixture.txt'),o.prompt.includes('참고 전략:')?'expected '+i:'wrong')
+   return {sessionId,text:'always same text',tokens:2,calls:1,model:'m',providerId:'fixture',evidence:nativeReceipts(pair('w','write','fixture.txt',false),o.dir)}
+  }
+  await writeFile(join(workspace,'out.txt'),'done')
+  return {sessionId,text:'done',tokens:3,calls:1,model:'m',providerId:'fixture',evidence:nativeReceipts([...pair('f','edit','out.txt',true),...pair('r','read','out.txt',false),...pair('w','edit','out.txt',false)],workspace)}
+ }}
+ const work=openProductWork(join(dir,'db.sqlite'),pi,{fileExperimentRoot:root})
+ try{
+  const run=async(agentId,content='done')=>{const j=await work.createJob({input:{prompt:'write file',agentId,thinking:false,successCriteria:[{type:'file_equals',path:'out.txt',content}]}});return until(()=>{const x=work.getJob(j.id);return ['completed','failed'].includes(x.status)&&x})}
+  await run('a');const p=work.transfer().principles[0]
+  const cases=Array.from({length:10},(_,i)=>({prompt:'fixture case '+i,initial:'initial '+i,expected:'expected '+i}))
+  await assert.rejects(work.enqueueExperiment({principleId:p.id,agentId:'b',mode:'file',cases,confirm:true}))
+  const exp=await work.enqueueExperiment({principleId:p.id,agentId:'b',mode:'file',cases,confirm:true,confirmFileIsolation:true,autoPromote:true})
+  const done=await until(()=>{const j=work.getJob(exp.id);return ['completed','needs_review'].includes(j.status)&&j})
+  assert.equal(done.status,'completed',done.error);assert.equal(dirs.size,20);assert.equal(done.result.treatmentSuccess,10);assert.equal(done.result.controlSuccess,0)
+  assert.equal(done.result.promotionStatus,'canary');assert.equal(work.transfer().rules[0].promotionPhase,'canary')
+  for(let i=0;i<3;i++)assert.equal((await run('b')).appliedTransferIds.length,1)
+  assert.equal(work.transfer().rules[0].promotionPhase,'promoted')
+  await run('b','not done');assert.equal(work.transfer().rules[0].status,'needs_review')
+  assert.equal((await run('b')).appliedTransferIds.length,0)
  }finally{await work.close();await rm(dir,{recursive:true,force:true})}
 })
