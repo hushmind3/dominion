@@ -1,5 +1,5 @@
 // Browser contract test of extension store. HTTP fixtures exercise UI only;
-// the real Rust API/process lifecycle is separately covered by tests/e2e.
+// the real Pi runtime and product API lifecycle is separately covered by tests/e2e.
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'

@@ -1,6 +1,6 @@
 // Chromium smoke of the real Vite/React Activity UI at a mobile viewport.
 // HTTP responses are mocked; this tests rendering and control wiring, not a
-// physical remote node or a model-backed Rust execution.
+// physical remote node or a model-backed Pi execution.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';

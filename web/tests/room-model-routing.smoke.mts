@@ -1,5 +1,5 @@
 // Chromium end-to-end UI contract for real Room model settings.
-// API responses are mocked; native model dispatch is covered by Rust E2E.
+// API responses are mocked; native model dispatch is separately tested against Pi.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -210,7 +210,7 @@ try{
  assert.equal(await composer.inputValue(),'Do not broadcast this');
  assert.equal(await page.getByRole('button',{name:'메시지 보내기'}).isEnabled(),true);
  // An uncertain HTTP result must not lose the committed-operation nonce.
- // Rust E2E covers server deduplication; Chromium verifies the real form
+ // Pi integration tests cover server deduplication; Chromium verifies the real form
  // resends the SAME nonce after reopening the tab.
  await composer.fill('Retry the same Room task');
  await page.locator('input[aria-label="그룹 첨부 파일 선택"]').setInputFiles({
@@ -247,7 +247,7 @@ try{
  assert.equal(uploadedRoomAttachments.length,1,'retries must reuse uploaded bytes by ID');
  assert.equal(submittedMessages[1].clientMessageId,firstId,
   'reload plus retry cannot spawn a second server-owned Room job');
- // Room paste/drop is handled by the same existing Rust room attachment API.
+ // Room paste/drop is handled by the same existing Pi product room attachment API.
  await composer.fill('그룹에서 작성 중인 원문은 유지');
  await composer.evaluate(input=>{
   const dt=new DataTransfer()

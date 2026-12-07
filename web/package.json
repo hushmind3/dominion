@@ -15,15 +15,17 @@
     "build": "vite build",
     "start": "npm --prefix .. start",
     "typecheck": "tsc --noEmit",
-    "test:refresh": "node --experimental-strip-types --test tests/refresh-events.test.mjs",
-    "test": "node --experimental-strip-types --test tests/pi-runtime-config.test.mts tests/refresh-events.test.mjs",
+    "test:refresh": "node --experimental-strip-types --test tests/refresh-events.test.mts",
+    "test": "node --experimental-strip-types --test tests/pi-runtime-config.test.mts tests/refresh-events.test.mts tests/api-route-contract.test.mts",
     "check": "npm run typecheck && npm test && npm run build",
     "gate:engine": "npm --prefix .. run check:stock",
     "desktop:prepare": "node ../scripts/prepare-desktop.mjs",
     "desktop:dev": "node ../scripts/build-desktop.mjs --dev",
     "dist:desktop": "node ../scripts/build-desktop.mjs",
     "dist:mac": "node ../scripts/build-desktop.mjs --bundles app,dmg",
-    "dist:windows": "node ../scripts/build-desktop.mjs --bundles nsis,msi"
+    "dist:windows": "node ../scripts/build-desktop.mjs --bundles nsis,msi",
+    "test:contracts": "node --experimental-strip-types --test tests/*.test.mts",
+    "test:smoke": "node --experimental-strip-types --test tests/*.smoke.mts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",

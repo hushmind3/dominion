@@ -21,6 +21,7 @@ test('all shipped frontend source modules are TypeScript or TSX',()=>{
     }
   }
   inspect(join(root,'src'))
+  inspect(join(root,'tests'))
 })
 
 test('all default frontend commands use Pi and never invoke Cargo',()=>{
