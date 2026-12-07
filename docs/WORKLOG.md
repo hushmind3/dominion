@@ -1,5 +1,8 @@
 # branch3 작업 기록 — 2026-12-02
 
+## 2026-12-07 Rust H9 planning 제품 정책·평가 이식
+- policy.rs register/propose/outline_decision 및 plan_quality.rs의 단어·구조 평가/독립 bigram 평가를 Node로 변환. 3건 이상 명시 검증 실패에서 원본 3개 planning 후보 생성, 고정 revision/search ID, 실제 파일 fixture paired Pi 실험 기존 executor 재사용. 모델과 파일 oracle, 두 평가의 0.05 delta, canaryEligible 통과 시 validated; 명시 승인 후 동일 workspace/agent/model/profile/thinking off/file_equals 범위의 실제 제품 prompt에 적용. 실패/미확인 시 rollback. 실험의 최종 응답 구조는 실제 내부 계획 추적이 아니므로 원본 H9과 완전 동등하지 않음. 순정 Pi 계획/도구/실행 루프는 변경하지 않음. recovery/execution/mutation.preflight 및 외부 runner/정책 patch API 미이식. 자동학습 UI 비활성 해제. 테스트 실행 및 CI 대기 생략.
+
 ## 2026-12-07 제품 DB 암호화 백업 및 개인 학습 작업 큐 변환
 - system.rs create_backup/list/restore/rotate API 대조. backup.mjs: node:sqlite backup online snapshot, SQLite quick_check, AES-256-GCM+AAD 헤더, SHA-256, 버전별 독립 백업 키(0600), 제품 첨부 BLOB 포함, 512MiB 한도. 복원은 유지보수+confirm에서 암호/해시/SQLite integrity_check 후 별도 복원 폴더에 저장(라이브 WAL 교체 금지). 기존 키와 백업 모두 보존, 회전 시 재암호화 미실행. 원본 Rust의 live restore, remote backup, 전체 Pi native sessions/auth 및 채널 vault key 회전/백업은 미이식. 기존 Backup UI에서 범위와 복원 경로 명시.
 - private_learning job을 기존 제품 dispatcher에 연결, native source watermark 고정, 중복 ID, 재시작 시 needs_review, 취소 signal 전달. Chat autoLearn은 정상 prompt_done 이후 deterministic job을 등록. 사용자 선택형이며 추가 모델 호출 없음. 학습 작업 결과 polling은 기존 UI 사용. 테스트 실행 생략.

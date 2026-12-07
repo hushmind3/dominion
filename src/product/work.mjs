@@ -1,4 +1,5 @@
 import {decodeSource,extractPdf} from './private-attachments.mjs'
+import {createPlanningPolicy,planningGuidance,planQuality,policyEvidence} from './planning-policy.mjs'
 import {learnPrivate,nativeLearningBatch} from './private-learning.mjs'
 import {openProductMemory,ensureDocumentSchema,storeDocumentExtraction,searchDocuments} from './memory.mjs'
 import {peerMail,PEER_TOOLS} from './peer-mail.mjs'
@@ -133,6 +134,41 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
    return put('job',{id:randomUUID(),kind:'strategy_experiment',input:{principleId:p.id,revision:p.revision,agentId:profile.id,workspaceDir:p.workspaceDir,providerId:profile.providerId,model:profile.model,mode,root,autoPromote:body.autoPromote===true},principleSnapshot:p,profile,cases,trials:[],status:'queued',queuedAt:now(),createdAt:now(),executions:[]})
   });kick();return j
  }
+ const policies=()=>list('adaptation_policy')
+ function registerPolicy(body){
+  const record=createPlanningPolicy(body);return tx(()=>get('adaptation_policy',record.id)||put('adaptation_policy',record))
+ }
+ function proposePolicies(){
+  const failed=jobs().filter(j=>j.kind==='prompt'&&j.result?.taskOutcome==='failed').slice(0,500)
+  if(failed.length<3)return {created:[],reason:'3 verified failures required'}
+  const evidence=failed.slice(0,8).map(j=>j.id),searchId='policy-search-'+hash(evidence)
+  return tx(()=>{const prior=get('policy_search',searchId);if(prior)return prior
+   const created=[{name:'plan-before-acting',parameters:{outline:true}},{name:'plan-only-long-tasks',parameters:{outline:true,minChars:200}},{name:'skip-extra-planning',parameters:{outline:false}}].map(b=>{const candidate=createPlanningPolicy({...b,slot:'planning',rationale:'검증 실패 '+evidence.join(', ')});return get('adaptation_policy',candidate.id)||put('adaptation_policy',{...candidate,searchId,evidenceJobIds:evidence})})
+   return put('policy_search',{id:searchId,slot:'planning',evidenceJobIds:evidence,created:created.map(p=>p.id),createdAt:now()})
+  })
+ }
+ async function enqueuePolicyExperiment(body){
+  const p=get('adaptation_policy',body.policyId);if(!p)fail(404,'정책 후보 없음')
+  if(body.confirm!==true||body.confirmFileIsolation!==true)fail(400,'모델 사용 및 파일 실험 격리 확인 필요')
+  const workspaceDir=await pi.cwd(body.workspaceDir),root=experimentRoot(fileExperimentRoot,workspaceDir),cases=validateFileCases(body.cases),catalog=await pi.catalog(workspaceDir),profile=catalog.agents.find(a=>a.id===body.agentId&&a.enabled!==false)
+  if(!profile?.providerId||!profile?.model||!catalog.models.some(m=>m.provider===profile.providerId&&m.id===profile.model))fail(400,'고정 모델 에이전트 필요')
+  const job=tx(()=>{if(jobs().some(j=>j.kind==='strategy_experiment'&&j.input.policyId===p.id&&active(j)))fail(409,'정책 실험 진행 중')
+   return put('job',{id:randomUUID(),kind:'strategy_experiment',input:{policyId:p.id,revision:p.revision,agentId:profile.id,workspaceDir,providerId:profile.providerId,model:profile.model,mode:'file',root,autoPromote:false},policySnapshot:p,profile,cases,trials:[],status:'queued',queuedAt:now(),createdAt:now(),executions:[]})
+  });void kick();return job
+ }
+ function settlePolicy(j,result){
+  const p=get('adaptation_policy',j.input.policyId);if(!p||p.revision!==j.input.revision)return
+  const supported=canaryEligible(result)&&result.semanticVerified===true
+  patch('adaptation_policy',p.id,{lastExperiment:result,status:result.verdict==='regressed'?'rolled_back':supported?'validated':'candidate',evidenceGrade:supported?'E2_file_and_response_heuristics':'E1_observed',evaluationScope:{workspaceDir:j.input.workspaceDir,agentId:j.input.agentId,providerId:j.input.providerId,model:j.input.model,profileDigest:profileDigest(j.profile)},requiresOwnerActivation:true})
+ }
+ function activatePolicy(body){
+  return tx(()=>{const p=get('adaptation_policy',body.policyId);if(!p)fail(404,'정책 없음')
+   if(body.confirm!==true||p.status!=='validated'||!canaryEligible(p.lastExperiment)||p.lastExperiment.semanticVerified!==true)fail(409,'파일 독립 실험 및 2개 평가 통과 후 사용자 승인 필요')
+   for(const other of policies())if(other.status==='active'&&JSON.stringify(other.evaluationScope)===JSON.stringify(p.evaluationScope))patch('adaptation_policy',other.id,{status:'superseded',supersededBy:p.id})
+   return patch('adaptation_policy',p.id,{status:'active',activatedAt:now()})
+  })
+ }
+ const activePlanningPolicy=(input,profile,criteria)=>criteria.length&&criteria.every(c=>c.type==='file_equals')&&input.thinking===false?policies().find(p=>p.status==='active'&&p.evaluationScope?.workspaceDir===input.workspaceDir&&p.evaluationScope.agentId===input.agentId&&p.evaluationScope.providerId===(input.providerId||profile?.providerId)&&p.evaluationScope.model===(input.model||profile?.model)&&p.evaluationScope.profileDigest===profileDigest(profile)):undefined
  async function runExperiment(j,signal){
   const file=j.input.mode==='file';const root=file?experimentRoot(fileExperimentRoot,j.input.workspaceDir):undefined
   if(file&&root!==j.input.root)fail(409,'실험 경로 변경')
@@ -144,17 +180,18 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
     ensureLive()
     const dir=file?createFileTrial(root,c):j.input.workspaceDir
     if(file&&await pi.cwd(dir)!==dir)fail(409,'원본 Pi 작업 폴더 불일치')
-    const prompt=[j.profile.systemPrompt,file?'이 실험의 지정 파일은 '+FILE_TARGET+'입니다. 이 파일만 읽고 수정하세요. 다른 경로 접근 금지.':'',arm==='treatment'?'참고 전략: '+j.principleSnapshot.principle:'',c.prompt].filter(Boolean).join('\n\n')
+    const prompt=[j.profile.systemPrompt,file?'이 실험의 지정 파일은 '+FILE_TARGET+'입니다. 이 파일만 읽고 수정하세요. 다른 경로 접근 금지.':'',arm==='treatment'?(j.policySnapshot?planningGuidance(j.policySnapshot,c.prompt):'참고 전략: '+j.principleSnapshot.principle):'',j.policySnapshot?'완료 응답에는 실제 수행 단계 및 검증 결과를 포함하세요.':'',c.prompt].filter(Boolean).join('\n\n')
     let admitted
     const result=await pi.run({dir,model:j.profile,thinking:'none',toolsEnabled:file,...(file?{toolNames:FILE_TOOLS,strictTools:true,requiredTools:FILE_TOOLS}:{}),prompt,signal,onSession:id=>tx(()=>{ensureLive();if(seen.has(id))fail(409,'실험 세션이 재사용되었습니다.');seen.add(id);admitted=id;bindScope(id,JSON.stringify(['experiment',j.id]),j.input.agentId);update({nativeSessionId:id,trials:[...get('job',j.id).trials,{caseId:c.id,arm,sessionId:id,status:'running',...(file?{fixtureDir:dir,fixtureDigest:c.fixtureDigest}:{})}]})})})
     ensureLive()
     if(!admitted||result.sessionId!==admitted||result.model!==j.input.model||result.providerId!==j.input.providerId||result.evidence?.complete!==true||!file&&result.evidence.receipts.length)fail(409,'실험 모델 또는 도구 조건 불일치')
-    const passed=file?fileTrialPass(dir,c,result,evaluateCriteria):exactPass(result.text,c.expected);pair[arm]=passed;total+=result.tokens
-    tx(()=>update({trials:get('job',j.id).trials.map(t=>t.sessionId===admitted?{...t,status:'completed',passed,answerDigest:hash(result.text),tokens:result.tokens,calls:result.calls}:t),result:{tokens:total}}))
+    const passed=file?fileTrialPass(dir,c,result,evaluateCriteria):exactPass(result.text,c.expected);pair[arm]=passed;if(j.policySnapshot)pair[arm+'Quality']=planQuality(result.text,c.prompt);total+=result.tokens
+    tx(()=>update({trials:get('job',j.id).trials.map(t=>t.sessionId===admitted?{...t,status:'completed',passed,...(j.policySnapshot?{quality:pair[arm+'Quality']}:{ }),answerDigest:hash(result.text),tokens:result.tokens,calls:result.calls}:t),result:{tokens:total}}))
    }
    pairs.push(pair)
   }
-  ensureLive();const result={...pairedResult(pairs),...(file?{oracleVersion:'exact-file-receipt-v1',scope:'owner-supplied-file-fixtures'}:{}),tokens:total,experimentId:j.id,model:j.input.model,providerId:j.input.providerId}
+  ensureLive();let result={...pairedResult(pairs),...(file?{oracleVersion:'exact-file-receipt-v1',scope:'owner-supplied-file-fixtures'}:{}),tokens:total,experimentId:j.id,model:j.input.model,providerId:j.input.providerId}
+  if(j.policySnapshot){result=policyEvidence(pairs,result);tx(()=>{settlePolicy(j,result);update({status:'completed',finishedAt:now(),result})});return}
   tx(()=>{const p=get('principle',j.input.principleId)
    if(p?.revision===j.input.revision){
     if(j.input.autoPromote){
@@ -496,10 +533,10 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
     tx(()=>{for(const record of parsed.records)put('knowledge',record);for(const id of parsed.superseded)patch('knowledge',id,{status:'superseded'});put('learning_checkpoint',{id:r.sessionId,throughMessageId:j.input.throughMessageId,updatedAt:now()});update({result:{tokens:total,calls:result.calls,memories:parsed.records.length,knowledge:parsed.records.length,rejected:parsed.rejected,superseded:parsed.superseded.length,model:result.model,providerId:result.providerId}})})
    }else{
     const input=j.input,profile=j.profile
-    const criteria=prepareCriteria(input.workspaceDir,input.successCriteria||[]),applied=matchingImprovements(input,criteria),transferred=matchingTransfer(input,criteria,profile)
+    const criteria=prepareCriteria(input.workspaceDir,input.successCriteria||[]),applied=matchingImprovements(input,criteria),transferred=matchingTransfer(input,criteria,profile),policy=activePlanningPolicy(input,profile,criteria)
     const canaryChecks=transferred.some(x=>x.rule.autoPromotion)?prepareCriteria(input.workspaceDir,criteria.map(c=>({type:'file_changed',path:c.path}))):[]
-    update({verificationBaseline:criteria.map(c=>({type:c.type,target:c.path||c.tool||c.command,baseline:c.baseline})),appliedImprovementIds:applied.map(a=>a.id),appliedTransferIds:transferred.map(a=>a.rule.id)})
-    const goal=[profile?.systemPrompt,'사용자 작업:\n'+input.prompt,input.executionStrategy==='conservative'?'최소한의 변경만 수행하고 불확실한 부작용은 중단하여 확인하세요.':'',criteria.length?'사용자가 명시한 완료 조건(JSON): '+JSON.stringify(criteria)+'\n명령 검증은 지정된 명령을 마지막 변경 이후 실행하고 결과를 확인하세요. 조건을 충족하지 못하면 실패를 명시하세요.':'',applied.length?'사용자가 승인한 검증 개선 지침: '+applied.map(a=>a.text).join('\n'):'',transferred.length?'사용자가 승인한 전이 원리 (참고 지침): '+transferred.map(a=>a.principle.principle).join('\n'):''].filter(Boolean).join('\n\n')
+    update({verificationBaseline:criteria.map(c=>({type:c.type,target:c.path||c.tool||c.command,baseline:c.baseline})),appliedImprovementIds:applied.map(a=>a.id),appliedTransferIds:transferred.map(a=>a.rule.id),appliedPolicyId:policy?.id})
+    const goal=[profile?.systemPrompt,planningGuidance(policy,input.prompt),'사용자 작업:\n'+input.prompt,input.executionStrategy==='conservative'?'최소한의 변경만 수행하고 불확실한 부작용은 중단하여 확인하세요.':'',criteria.length?'사용자가 명시한 완료 조건(JSON): '+JSON.stringify(criteria)+'\n명령 검증은 지정된 명령을 마지막 변경 이후 실행하고 결과를 확인하세요. 조건을 충족하지 못하면 실패를 명시하세요.':'',applied.length?'사용자가 승인한 검증 개선 지침: '+applied.map(a=>a.text).join('\n'):'',transferred.length?'사용자가 승인한 전이 원리 (참고 지침): '+transferred.map(a=>a.principle.principle).join('\n'):''].filter(Boolean).join('\n\n')
     const result=await pi.run({dir:input.workspaceDir,model:input.providerId?input:profile,thinking:input.thinking===false?'none':input.reasoningEffort||profile?.reasoningEffort,toolsEnabled:input.toolsEnabled,toolNames:profile?.profile?.tools,prompt:criteria.length||profile?.systemPrompt||input.executionStrategy==='conservative'?goal:input.prompt,signal:controller.signal,onSession:nativeSessionId=>tx(()=>{bindScope(nativeSessionId,'local',input.agentId);update({nativeSessionId})})})
     total=result.tokens;if(controller.signal.aborted)throw controller.signal.reason
     const verification=evaluateCriteria(input.workspaceDir,criteria,result.evidence)
@@ -507,7 +544,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
     const {evidence,...publicResult}=result
     // Terminal status and verification observations share one commit; never
     // persist a rated outcome for an interrupted, unfinished job.
-    tx(()=>{update({status:verification.taskOutcome==='failed'?'failed':'completed',finishedAt:now(),roomState:{inFlight:false},result:{...publicResult,tokens:total,taskOutcome:verification.taskOutcome,verification:verification.checks}});recordVerification(j,criteria,verification,applied);learnRecovery(j,criteria,verification,result);finalizeTransfer(j,transferred,verification,result,canaryVerified)})
+    tx(()=>{update({status:verification.taskOutcome==='failed'?'failed':'completed',finishedAt:now(),roomState:{inFlight:false},result:{...publicResult,tokens:total,taskOutcome:verification.taskOutcome,verification:verification.checks}});recordVerification(j,criteria,verification,applied);learnRecovery(j,criteria,verification,result);if(policy&&verification.taskOutcome!=='succeeded')patch('adaptation_policy',policy.id,{status:'rolled_back',reason:'실사용 독립 검증 실패 또는 미확인'});finalizeTransfer(j,transferred,verification,result,canaryVerified)})
     return
    }
    update({status:controller.signal.aborted?'cancelled':get('job',j.id).result?.taskOutcome==='failed'?'failed':'completed',roomState:{inFlight:false},finishedAt:now(),result:{...get('job',j.id).result,tokens:total}})
@@ -524,5 +561,5 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   }finally{dispatching=false}
  }
  if(dispatch){timer=setInterval(()=>void kick().catch(console.error),1000);timer.unref();void kick().catch(console.error)}
- return {enqueuePrivateLearning,reviewRemoteArtifact,decideRemoteArtifact,transfer,transferAgents,setTransfer,enqueueExperiment,activityTeams,startTeam,teamControl,knowledge,enqueueLearning,experience,growth,usage,improvements,decideImprovement,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,readAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
+ return {policies,policySearches:()=>list('policy_search'),registerPolicy,proposePolicies,enqueuePolicyExperiment,activatePolicy,enqueuePrivateLearning,reviewRemoteArtifact,decideRemoteArtifact,transfer,transferAgents,setTransfer,enqueueExperiment,activityTeams,startTeam,teamControl,knowledge,enqueueLearning,experience,growth,usage,improvements,decideImprovement,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,readAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
 }

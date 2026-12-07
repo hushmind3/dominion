@@ -56,6 +56,12 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
      if(m){const id=decodeURIComponent(m[1]);if(!m[2]&&method==='DELETE')return response(res,200,c.remove(id));if(m[2]==='diagnose'&&method==='POST')return response(res,200,await c.diagnose(id))}
      return response(res,404,{error:'채널 기능 없음'})
     }
+    if(path==='/product-api/policies'&&method==='GET')return response(res,200,getWork().policies())
+    if(path==='/product-api/policy-searches'&&method==='GET')return response(res,200,getWork().policySearches())
+    if(path==='/product-api/policies'&&method==='POST')return response(res,201,getWork().registerPolicy(await readBody(req)))
+    if(path==='/product-api/policies/propose'&&method==='POST')return response(res,200,getWork().proposePolicies())
+    if(path==='/product-api/policies/experiment'&&method==='POST')return response(res,202,await getWork().enqueuePolicyExperiment(await readBody(req)))
+    if(path==='/product-api/policies/activate'&&method==='POST')return response(res,200,getWork().activatePolicy(await readBody(req)))
     if(path==='/product-api/activity/teams'&&method==='GET')return response(res,200,getWork().activityTeams())
     if(path==='/product-api/activity/teams/start'&&method==='POST')return response(res,202,await getWork().startTeam(await readBody(req)))
     const artifact=path.match(/^\/product-api\/activity\/teams\/([^/]+)\/artifacts\/([^/]+)(?:\/(apply|reject))?$/);if(artifact){const id=decodeURIComponent(artifact[1]),task=decodeURIComponent(artifact[2]);if(!artifact[3]&&method==='GET')return response(res,200,getWork().reviewRemoteArtifact(id,task));if(artifact[3]&&method==='POST'){const b=await readBody(req);return response(res,200,getWork().decideRemoteArtifact(id,task,artifact[3]==='apply'?{approved:b.approved,reviewDigest:b.reviewDigest}:{rejected:b.rejected}))}}
