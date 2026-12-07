@@ -1,4 +1,11 @@
 # branch3 인수인계 — 2026-12-02
+## 2026-12-07 16시(KST) 브라우저·Pi SDK 회귀 실검증 결과
+- 수정 후 `branch3` HEAD `9e1d303a`의 [Stock Pi SDK + React run 47775397030](https://github.com/hushmind3/dominion/actions/runs/47775397030): **성공**. 실제 실행 단계 npm check/test/build, SDK HTTP, 원본 Subagent/Plan Mode, 모델·파일 도구·세션·기억, Pi followUp/steer, MCP stdio, 현재 DOMINION GUI + Pi Web Chromium E2E 전부 성공. 로컬 fixture 모델을 사용한 재현 검증이며 실제 유료 API 사용자 업무 검증은 아님. 브라우저 로그: 실제 그룹 발언/원본 세션 저장, 예약 작업, 사이드 대화, 검색, Pi 설정, 기억 저장/재조회 및 스크린샷까지 성공. 해당 브라우저 테스트가 생성한 종료 SIGTERM 메시지는 cleanup 후 출력됐으며 workflow 최종 결과는 성공.
+- 수정 후 [Pi Web local smoke run 47775321535](https://github.com/hushmind3/dominion/actions/runs/47775321535) 및 47775359341: **성공**. 사용자 한국어 화면의 기억 저장 선택자 수정과 SQLite 재조회 검증 통과.
+- [branch3 shared GUI preview run 47775359427](https://github.com/hushmind3/dominion/actions/runs/47775359427): **성공**. 기존 구형 브라우저 테스트 문제를 현행 배포 GUI 검사로 전환. 사용자가 지정한 Pi 1.8.0 / Pi Web 0.21.0 원본 실행을 유지하고 전체 UI 디자인·데이터 보존.
+- 미확인 범위: 비용 발생 실모델 응답 품질, 원격 PC 2대 실통신, 실서비스 메신저 자격증명·발송, 유료 모델 캐시 적중률 비교, 모든 기존 Rust 기능의 동등성. 위 E2E 성공을 이 항목들의 완료로 확대하지 않는다.
+
+
 ## 2026-12-07 실제 Pi Web 브라우저 회귀 수리 · 현재 GUI 기준 검사
 - 확인한 branch3 출발 HEAD: `eadadd38`. GitHub Actions 47742680187의 마지막 단계는 기억 저장 UI에서 `저장` 버튼을 찾지 못해 실패. 현재 한국어 UI의 실제 레이블은 `기억 저장` (`web/src/i18n/ko.ts`); 이 문제는 모델/기억 API 실패가 아니라 Playwright 선택자 불일치였다. 이전 단계 실제 Pi Web 서버·기본 세션 API는 통과.
 - `scripts/pi-web-browser-e2e.mjs`를 UI 실제 레이블로 수정하고 HTTP 201, 생성 ID, 전체 페이지 재로드 및 `GET /product-api/memories`를 통한 원본 SQLite 기억 영속성 검사를 추가했다. 작업 범위는 테스트이며 실제 사용자 DB는 수정하지 않음.
