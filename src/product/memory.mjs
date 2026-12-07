@@ -2,6 +2,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {mkdirSync} from 'node:fs'
 import {dirname} from 'node:path'
 import {randomUUID,createHash} from 'node:crypto'
+import {hybridScores,rankMemory,terms,lexical} from './hybrid-retrieval.mjs'
 
 // Port of branch2 2a3ce003:
 // src/api/services/conversation/memory.rs (revise_memory, memory_transitions)
@@ -67,7 +68,7 @@ export function storeDocumentExtraction(db,source,result){
  }catch(err){db.exec('ROLLBACK');throw err}
 }
 const tableExists=(db,name)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name)
-export function searchDocuments(db,query,{partitionKey='local',sessionId,roomSessionId}={},limit=8){
+export function searchDocuments(db,query,{partitionKey='local',sessionId,roomSessionId}={},limit=8,{includeUnmatched=false}={}){
  if(typeof query!=='string'||query.length>400||!sessionId)return []
  const q=new Set(tokens(query));if(!q.size)return []
  let sourceSession=sessionId,roomId
@@ -82,7 +83,7 @@ export function searchDocuments(db,query,{partitionKey='local',sessionId,roomSes
  const scores=[],valid=new Map()
  for(const record of db.prepare('SELECT body FROM product_document_chunk WHERE partition_key=? AND session_id=?').iterate(partitionKey,sourceSession)){
   const row=JSON.parse(record.body),score=tokens(row.text).reduce((sum,t)=>sum+Number(q.has(t)),0)
-  if(score) scores.push({...row,score})
+  if(score||includeUnmatched) scores.push({...row,score})
  }
  scores.sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id))
  const out=[]
@@ -99,7 +100,7 @@ export function searchDocuments(db,query,{partitionKey='local',sessionId,roomSes
    valid.set(id,source&&source.data.length===source.size&&source.size<=8*1024*1024&&digest(source.data)===source.sha256?source.sha256:null)
   }
   if(valid.get(id)!==row.sourceSha256)continue
-  out.push(row);if(out.length>=Math.max(1,Math.min(8,limit)))break
+  out.push(row);if(out.length>=Math.max(1,Math.min(includeUnmatched?128:8,limit)))break
  }
  return out
 }
@@ -151,5 +152,56 @@ export function openProductMemory(filename){
   const q=new Set(tokens(query));const n=Math.max(1,Math.min(40,Number(limit)||8))
   return all().filter(r=>visible(r,scope)).map(r=>({...r,score:tokens(r.text).reduce((sum,t)=>sum+(q.has(t)?1:0),0)})).filter(r=>!q.size||r.score>0).sort((a,b)=>b.score-a.score||b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,n).map(present)
  }
- return {add,revise,remove,list,search,searchDocuments:(query,scope,limit)=>searchDocuments(db,query,scope,limit),transitions,sessionScope,close:()=>db.close()}
+ async function searchHybrid(query,scope={},limit=8,options={}){
+  if(typeof query!=='string'||query.length>400)fail(400,'검색어는 400자 이하여야 합니다.')
+  const facts=all().filter(r=>visible(r,scope)&&typeof r.text==='string').sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,128)
+  const docs=searchDocuments(db,query,scope,128,{includeUnmatched:true})
+  const rows=[...facts,...docs].slice(0,128),{scores,method}=await hybridScores(query,rows.map(r=>r.text),options)
+  if(options.signal?.aborted)return []
+  const liveDocs=new Set(searchDocuments(db,query,scope,128,{includeUnmatched:true}).map(r=>r.id))
+  return rankMemory(rows,query,scores,method).filter(r=>r.recordKind==='memory_document_chunk'?liveDocs.has(r.id):(()=>{const current=get(r.id);return current&&current.text===r.text&&visible(current,scope)})()).slice(0,Math.max(1,Math.min(12,limit)))
+ }
+ function recordContextUse(ids,scope,receipt){
+  if(typeof receipt!=='string'||!receipt||receipt.length>256)fail(400,'기억 전달 영수증 오류')
+  return tx(()=>{
+   db.exec('CREATE TABLE IF NOT EXISTS product_memory_recall(receipt TEXT NOT NULL,memory_id TEXT NOT NULL,PRIMARY KEY(receipt,memory_id))')
+   let recorded=0
+   for(const id of new Set(ids)){const r=get(id);if(!r||!visible(r,scope))continue
+    if(db.prepare('INSERT OR IGNORE INTO product_memory_recall VALUES(?,?)').run(receipt,id).changes){write({...r,uses:Math.min(Number.MAX_SAFE_INTEGER,(Number(r.uses)||0)+1),lastUsedAt:now()});recorded++}
+   }
+   return recorded
+  })
+ }
+ function maintenance({apply=false,at=Date.now()}={}){
+  // Original forget kernel is "never": candidates only, no deletion.
+  return tx(()=>{
+   const old=r=>at-Date.parse(r.lastUsedAt||r.learnedAt||r.createdAt)>=30*86400000
+   const rows=all().filter(r=>r.status==='active'&&!r.key&&!r.transitionKey&&['fact','lesson'].includes(r.type)&&typeof r.text==='string'&&r.source!=='compression')
+   const forget=rows.filter(r=>old(r)&&Number(r.importance??.5)<.3).map(r=>r.id).sort()
+   const identity=r=>JSON.stringify([r.partitionKey,r.scope,r.agentId,r.sessionId,r.sourceAuthorKey,r.type])
+   const canonical=r=>r.text.trim().replace(/\s+/g,' ').toLowerCase()
+   rows.sort((a,b)=>Number(b.importance??.5)-Number(a.importance??.5)||(b.sourceMessageIds?.length||0)-(a.sourceMessageIds?.length||0)||String(b.createdAt||'').localeCompare(String(a.createdAt||''))||a.id.localeCompare(b.id))
+   const kept=new Map(),duplicates=[],active=[]
+   for(const r of rows){const k=identity(r)+':'+canonical(r);if(kept.has(k))duplicates.push({id:r.id,keeper:kept.get(k)});else{kept.set(k,r.id);active.push(r)}}
+   const groups=new Map(),clusters=[]
+   for(const r of active.filter(r=>old(r)&&Number(r.importance??.5)<=.35)){const k=identity(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+   for(const group of groups.values()){
+    for(let start=0;start<group.length;start+=64){
+     const local=[]
+     for(const r of group.slice(start,start+64)){const t=terms(r.text),match=local.find(g=>g.reduce((n,v)=>n+lexical(t,terms(v.text)),0)/g.length>=.65);if(match)match.push(r);else local.push([r])}
+     for(const g of local)if(g.length>=2){const ids=g.map(r=>r.id).sort(),budget=Math.max(60,Math.floor(g.reduce((n,r)=>n+Array.from(r.text).length,0)*.7/g.length));const text='압축된 기억: '+g.map(r=>Array.from(r.text).slice(0,budget).join('')).join(' | ');if(text.length<g.reduce((n,r)=>n+r.text.length,0))clusters.push({ids,text,group:g})}
+    }
+   }
+   if(apply){
+    for(const d of duplicates){const r=get(d.id);write({...r,status:'archived',compactedInto:d.keeper,archiveReason:'exact duplicate within a memory scope',archivedAt:now()})}
+    for(const x of clusters){const first=x.group[0],id='memory-compressed-'+digest(JSON.stringify(x.ids));if(get(id))continue
+     const summary={id,text:x.text,type:first.type,scope:first.scope,partitionKey:first.partitionKey,sessionId:first.sessionId,agentId:first.agentId,sourceAuthorKey:first.sourceAuthorKey,status:'active',source:'compression',lossySummary:true,compressedFrom:x.ids,sourceMessageIds:[...new Set(x.group.flatMap(r=>r.sourceMessageIds||[]))],importance:Math.max(...x.group.map(r=>Number(r.importance??.5))),createdAt:now(),uses:0}
+     write(summary);for(const original of x.group)write({...original,status:'archived',compressedInto:id,archiveReason:'extractive compression; original evidence preserved',archivedAt:now()})
+    }
+   }
+   return {forgetCandidates:forget,duplicates,compression:clusters.map(x=>({ids:x.ids,text:x.text})),applied:apply,deleted:0}
+  })
+ }
+
+ return {searchHybrid,recordContextUse,maintenance,add,revise,remove,list,search,searchDocuments:(query,scope,limit)=>searchDocuments(db,query,scope,limit),transitions,sessionScope,close:()=>db.close()}
 }

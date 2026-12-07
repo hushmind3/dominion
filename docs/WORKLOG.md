@@ -1,5 +1,10 @@
 # branch3 작업 기록 — 2026-12-02
 
+## 2026-12-07 Rust 하이브리드 기억 검색·유지보수 변환
+- 2a3ce003 hybrid_retrieval.rs 및 memory.rs retrieve_ranked/record_context_use/forget/compact/compression 원본 대조. hybrid-retrieval.mjs: 한국어 단어·bigram/공백무시 trigram, 코사인, 0.7 dense+0.3 lexical, 짧은 질문 lexical, 3초 local Ollama /api/embed, 모델별 SHA-256 in-memory 캐시, 32개 배치, 전체 벡터 검증, ambiguity 0.12/top32 local cross-encoder score slot 재배치. 외부 endpoint/redirect 거부. 환경변수 DOMINION_EMBEDDING_MODEL 명시 시에만 호출(원본 기본 자동 호출과 다름), DOMINION_RERANK_URL 선택. 의존성 없음.
+- memory.mjs scope 검증 후 최대128 사실/문서 후보, relevance/importance/uses/recency 순위, 응답 전 현재 데이터 재검증, 실제 도구 결과 반환 직전 세션+tool call ID로 멱등 사용 이력. 별도 Pi agent loop 없음. 기존 기억 확장 설치 manifest에 새 모듈 추가, 기존 설치 자동 덮어쓰기 금지. Rust 원본 native evidence lineage 및 historical chain ranking 완전 동등 아님.
+- 원본 forget never 유지(후보만), 동일 scope/author/type의 unkeyed fact/lesson exact compact 및 30일/importance<=.35 lexical average-link extractive compression, 원본 archive 보존. POST /api/memory/maintenance 기본 preview, confirm:true 시 적용. 사용자 기억 삭제 없음. 압축 원본 재검색/복원 및 UI 연결, semantic cluster는 후속 대상. 현재 owner keyed facts는 유지보수 대상 제외. 신규 테스트 소스 2개 추가, 실행하지 않음. CI 완주 후순위.
+
 ## 2026-12-07 Rust PDF document chunk 기억 및 방 PDF 처리 변환
 - 2a3ce003 engine/services/tools/attachments.rs index_pdf_text 및 conversation/memory.rs all_recall_records/원본 검증 대조. memory.mjs의 별도 product_document_chunk에 1600 Unicode 문자/120 overlap, 원본 ID+SHA-256+chunk index 기반 멱등 키, 출처 파일명/문자 위치/파서 기록. 추출 캐시와 색인은 한 트랜잭션. 조회 전 실제 원본 bytes 크기·SHA-256 검증 및 scope 검사. 기존 사용자 사실 레코드와 분리. 기존 검색의 Unicode 단어/한글 bigram 재사용; Rust hybrid embedding 및 cross-private-session shared 범위까지 동일하지 않음. 개인은 현재 세션, 방은 현재 room transcript만 검색하며 reset 후 노출 금지. 개인 삭제시 chunk도 정리.
 - 방 PDF 첨부 및 512KiB 모델 입력 제한, 추출 후 방 세션 재검증, 기존 Pi native prompt로 전달. 후속 그룹 발언에 관련 문서 최대 4개만 참고 자료로 제공, 외부 채널 발언에는 자동 문서 발췌 금지. 개인 native 기억 확장은 문서 출처와 발췌를 반환하도록 변경. 기존 설치된 확장은 자동 덮어쓰지 않아 수동 검토/갱신이 필요하다. 신규 파서 설치 없음. unpdf 2.2.3 공식 README Node 24+ 요구를 확인하여 PDF 경로에 명시 guard 추가. 스캔/OCR, 임베딩, 문서 목록 전용 UI는 미완료.

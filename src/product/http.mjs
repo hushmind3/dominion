@@ -103,6 +103,7 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
      return response(res,501,{error:'이 제품 기능은 아직 연결되지 않았습니다.'})
     }
     db=openProductMemory(dbPath);
+    if(path==='/product-api/memory/maintenance'&&method==='POST'){const b=await readBody(req);return response(res,200,db.maintenance({apply:b.confirm===true}))}
     if(path==='/product-api/memories'&&method==='GET')return response(res,200,db.list())
     if(path==='/product-api/memories'&&method==='POST')return response(res,201,db.add(await readBody(req)))
     let m=path.match(/^\/product-api\/memory\/revise\/([^/]+)$/);if(m&&method==='POST')return response(res,200,db.revise(decodeURIComponent(m[1]),await readBody(req)))
