@@ -149,7 +149,7 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
   })
   kick();return result
  }
- const teamView=t=>({...t,pendingRemoteArtifactTaskIds:[],resumeAvailable:['awaiting_approval','paused'].includes(t.status)&&!t.tasks.some(n=>n.status==='needs_review'||n.status==='running')})
+ const teamView=t=>({...t,approvalRequired:!t.approvedAt&&t.tasks.some(n=>!n.readOnly),pendingRemoteArtifactTaskIds:[],resumeAvailable:['awaiting_approval','paused'].includes(t.status)&&!t.tasks.some(n=>n.status==='needs_review'||n.status==='running')})
  const activityTeams=()=>({teams:list('managed_team').map(teamView).reverse(),remoteWorkers:[],remoteConfigured:false,leadJobs:jobs().filter(j=>j.kind==='team').map(j=>({id:j.id,status:j.status,sessionId:j.nativeSessionId,error:j.error}))})
  async function startTeam(body){
   const prompt=string(body.prompt,'',4000);if(!prompt||Buffer.byteLength(prompt)>4000)fail(400,'팀 목표는 1~4000바이트입니다.')
