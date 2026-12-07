@@ -8,6 +8,8 @@ type FrontendPackage={scripts:Record<string,string>;description:string}
 const root=fileURLToPath(new URL('../',import.meta.url))
 const pkg=JSON.parse(readFileSync(join(root,'package.json'),'utf8')) as FrontendPackage
 const vite=readFileSync(join(root,'vite.config.ts'),'utf8')
+const api=readFileSync(join(root,'src','api.ts'),'utf8')
+const bridge=readFileSync(join(root,'src','pi-web.ts'),'utf8')
 
 test('all shipped frontend source modules are TypeScript or TSX',()=>{
   const inspect=(dir:string)=>{
@@ -33,4 +35,11 @@ test('Vite always connects existing TypeScript UI to the stock Pi runtime',()=>{
   assert.match(vite,/['"]import\.meta\.env\.VITE_DOMINION_PI_WEB['"]\s*:\s*JSON\.stringify\(['"]1['"]\)/)
   assert.doesNotMatch(vite,/DOMINION_API_URL|Cargo\.toml|cargo run/)
   assert.match(vite,/productMiddleware\(process\.env\.PI_CODING_AGENT_DIR\)/)
+})
+
+test('all chat and REST calls use the Pi TypeScript adapter, not Rust fallbacks',()=>{
+  assert.match(bridge,/export const piWebEnabled=true as const/)
+  assert.match(api,/if\(url\.startsWith\('\/api\/'\)\)return piWebFetch\(url,init\)/)
+  assert.match(api,/return piWebStream\(data,onEvent,signal\)/)
+  assert.doesNotMatch(api,/if\(piWebEnabled\)|\/api\/chat/)
 })

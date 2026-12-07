@@ -1,5 +1,5 @@
 import {t} from './i18n'
-import {piWebEnabled,piWebFetch,piWebStream} from './pi-web'
+import {piWebFetch,piWebStream} from './pi-web'
 import {translateError} from './i18n/errors'
 
 export type RecordItem = {id:string;name?:string;createdAt?:string;updatedAt?:string;[key:string]:any}
@@ -17,7 +17,7 @@ let authToken = ''
 export function setAuthToken(value: string) { authToken = value.trim() }
 
 export function apiFetch(url: string, init: RequestInit = {}) {
- if(piWebEnabled&&url.startsWith('/api/'))return piWebFetch(url,init)
+ if(url.startsWith('/api/'))return piWebFetch(url,init)
  const headers = new Headers(init.headers)
  if (typeof init.body === 'string' && !headers.has('Content-Type')) {
   headers.set('Content-Type', 'application/json')
@@ -96,33 +96,7 @@ export type ChatRequest = {
  reasoningLanguage?: string; reasoningEffort?: string; thinking?: boolean;
 }
 
+// All agent streaming is delegated to the official Pi Web SSE adapter.
 export async function streamChat(data: ChatRequest, onEvent: (e: StreamEvent) => void, signal: AbortSignal) {
- if(piWebEnabled)return piWebStream(data,onEvent,signal)
- const res = await apiFetch('/api/chat', {method: 'POST', body: JSON.stringify(data), signal})
- if (!res.ok) throw new ApiError(res.status, translateError((await readJson(res))?.error || 'HTTP ' + res.status))
- if (!res.body || !res.headers.get('Content-Type')?.startsWith('text/event-stream')) {
-  throw Error('No streaming response')
- }
- const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
- let buffer = ''
- try {
-  while (true) {
-   const {done, value} = await reader.read()
-   if (done) throw Error(t('chat.streamInterrupted'))
-   buffer += value
-   let boundary: RegExpExecArray | null
-   while ((boundary = /\r?\n\r?\n/.exec(buffer))) {
-    const frame = buffer.slice(0, boundary.index)
-    buffer = buffer.slice(boundary.index + boundary[0].length)
-    const payload = frame.split(/\r?\n/).filter(line => line.startsWith('data:'))
-     .map(line => line.slice(5).replace(/^ /, '')).join('\n')
-    if (!payload) continue
-    const event: StreamEvent = JSON.parse(payload)
-    onEvent(event)
-    if (event.type === 'done') return
-   }
-  }
- } finally {
-  await reader.cancel().catch(() => {})
- }
+ return piWebStream(data,onEvent,signal)
 }

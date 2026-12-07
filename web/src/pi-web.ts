@@ -1,7 +1,8 @@
 // UI-only translation of Pi Web 0.21.0 public HTTP/SSE contracts.
 // No model call, agent loop, session database or tool implementation here.
 import type {ChatRequest,StreamEvent,Approval} from './api'
-export const piWebEnabled=(import.meta as ImportMeta & {env?:Record<string,string>}).env?.VITE_DOMINION_PI_WEB==='1'
+// The shipped frontend always uses the stock Pi transport, never a Rust API.
+export const piWebEnabled=true as const
 const pending=new Map<string,Approval>()
 export const piCommand=(id:string,body:Record<string,unknown>,signal?:AbortSignal)=>cmd(id,body,signal).then(d=>{if(d.success!==true)throw Error('Pi 명령 실패');return d.data})
 const newSessions=new Map<string,boolean>()
