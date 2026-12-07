@@ -1,0 +1,56 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtemp,rm,writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {setTimeout as delay} from 'node:timers/promises'
+import {pathDigest,recoveryCases,validateCases,pairedResult} from '../src/product/strategy-transfer.mjs'
+import {openProductWork} from '../src/product/work.mjs'
+import {nativeReceipts} from '../src/product/verification.mjs'
+const profiles=['a','b'].map(id=>({id,name:id,enabled:true,providerId:'fixture',model:'m'}))
+const fixtures=Array.from({length:10},(_,i)=>({prompt:'case '+i,expected:'expected '+i}))
+const pair=(id,name,path,isError)=>[{role:'assistant',content:[{type:'toolCall',toolCallId:id,toolName:name,input:{path}}]},{role:'toolResult',toolCallId:id,toolName:name,isError}]
+test('transfer requires exact path, explicit failed mutation, successful observation, recovery and independent verification',()=>{
+ const dir='/fixture',j={id:'j',input:{workspaceDir:dir,agentId:'a'}},criteria=[{type:'file_equals',path:'out.txt',content:'done'}],verified={taskOutcome:'succeeded'}
+ const evidence=nativeReceipts([...pair('f','edit','out.txt',true),...pair('r','read','out.txt',false),...pair('w','edit','out.txt',false)],dir)
+ const result={sessionId:'s',evidence}
+ assert.equal(recoveryCases(j,criteria,verified,result).length,1)
+ assert.equal(recoveryCases(j,criteria,{taskOutcome:'failed'},result).length,0)
+ assert.equal(recoveryCases(j,[{...criteria[0],path:'other.txt'}],verified,result).length,0)
+ assert.equal(recoveryCases(j,criteria,verified,{...result,evidence:{...evidence,complete:false}}).length,0)
+ assert.equal(pathDigest(dir,'../outside'),undefined)
+})
+test('paired exact oracle rejects duplicate cases and does not claim weak evidence as improvement',()=>{
+ assert.throws(()=>validateCases([...fixtures.slice(0,9),fixtures[0]]))
+ assert.equal(validateCases(fixtures).length,10)
+ assert.equal(pairedResult(Array.from({length:10},()=>({control:false,treatment:true}))).verdict,'preliminary_support')
+ assert.equal(pairedResult(Array.from({length:10},()=>({control:true,treatment:false}))).verdict,'regressed')
+ assert.equal(pairedResult([{control:false,treatment:true}]).verdict,'inconclusive')
+ assert.equal(pairedResult(Array.from({length:10},()=>({control:true,treatment:true}))).pValue,1)
+})
+async function until(fn){for(let i=0;i<240;i++){const x=fn();if(x)return x;await delay(50)}throw Error('timeout')}
+test('verified recovery becomes scoped transfer, explicit approval and fresh paired Pi sessions (fixture boundary)',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dominion-transfer-')),calls=[];let sequence=0
+ const pi={cwd:async()=>dir,catalog:async()=>({agents:profiles,models:[{provider:'fixture',id:'m'}]}),run:async o=>{
+  const sessionId='native-'+(++sequence);await o.onSession(sessionId);calls.push(o)
+  if(o.prompt.includes('case ')){const i=Number(o.prompt.match(/case (\d+)/)[1]);assert.equal(o.toolsEnabled,false);assert.ok(!o.prompt.includes('expected '));return {sessionId,text:o.prompt.includes('참고 전략:')?'expected '+i:'wrong',tokens:2,calls:1,model:'m',providerId:'fixture',evidence:{complete:true,receipts:[]}}}
+  await writeFile(join(dir,'out.txt'),'done')
+  return {sessionId,text:'done',tokens:3,model:'m',providerId:'fixture',evidence:nativeReceipts([...pair('f','edit','out.txt',true),...pair('r','read','out.txt',false),...pair('w','edit','out.txt',false)],dir)}
+ }}
+ let work=openProductWork(join(dir,'product.sqlite'),pi)
+ try{
+  const run=async agentId=>{const j=await work.createJob({input:{prompt:'write file',agentId,successCriteria:[{type:'file_equals',path:'out.txt',content:'done'}]}});return until(()=>{const x=work.getJob(j.id);return x.status==='completed'&&x})}
+  await run('a');const p=work.transfer().principles[0];assert.equal(p.supportingCases.length,1)
+  await run('b');assert.ok(!calls.at(-1).prompt.includes('전이 원리'))
+  const rule=await work.setTransfer({principleId:p.id,agentId:'b',action:'approve'})
+  const applied=await run('b');assert.deepEqual(applied.appliedTransferIds,[rule.id]);assert.ok(calls.at(-1).prompt.includes('전이 원리'));assert.equal(work.transfer().usages.length,1)
+  const experiment=await work.enqueueExperiment({principleId:p.id,agentId:'b',cases:fixtures,confirm:true})
+  const done=await until(()=>{const j=work.getJob(experiment.id);return j.status==='completed'&&j})
+  assert.equal(done.trials.length,20);assert.equal(new Set(done.trials.map(t=>t.sessionId)).size,20);assert.equal(done.result.verdict,'preliminary_support');assert.equal(done.result.treatmentSuccess,10)
+  assert.equal(work.transfer().principles[0].experimentEvidenceGrade,'E2_text_only')
+  await work.setTransfer({principleId:p.id,agentId:'b',action:'revoke'})
+  await run('b');assert.ok(!calls.at(-1).prompt.includes('전이 원리'))
+  await work.close();work=openProductWork(join(dir,'product.sqlite'),pi,{dispatch:false})
+  assert.equal(work.transfer().experiments[0].result.treatmentSuccess,10);assert.equal(work.transfer().rules[0].status,'revoked')
+ }finally{await work.close();await rm(dir,{recursive:true,force:true})}
+})
