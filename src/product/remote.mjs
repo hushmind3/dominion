@@ -96,7 +96,7 @@ export async function listenRemote(remote,config){
    const id=req.headers['x-dominion-worker-id'],token=req.headers['x-dominion-remote-token']
    if(typeof id!=='string'||!Object.hasOwn(config.tokens,id)||typeof token!=='string'||token.length>512||!timingSafeEqual(digest(token),digest(config.tokens[id])))return reply(401,{error:'Unauthorized'})
    if(!String(req.headers['content-type']).startsWith('application/json'))return reply(415,{error:'JSON required'})
-   let size=0;const chunks=[];for await(const c of req){size+=c.length;if(size>262144)fail('Body too large',413);chunks.push(c)}
+   let size=0;const chunks=[];for await(const c of req){size+=c.length;if(size>524288)fail('Body too large',413);chunks.push(c)}
    const b=JSON.parse(Buffer.concat(chunks).toString())
    if(!b||b.workerId!==id)return reply(403,{error:'Worker mismatch'})
    return reply(200,remote.rpc(match[1],b))
