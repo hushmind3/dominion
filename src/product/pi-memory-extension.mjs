@@ -3,12 +3,28 @@ import {Type} from 'typebox'
 import {join} from 'node:path'
 import {getAgentDir} from '@earendil-works/pi-coding-agent'
 import {openProductMemory} from './memory.mjs'
+import {automaticRecall} from './auto-recall.mjs'
 
 export default function(pi){
  const withMemory=fn=>{const db=openProductMemory(join(getAgentDir(),'dominion-product.sqlite'));try{return fn(db)}finally{db.close()}}
  const withMemoryAsync=async fn=>{const db=openProductMemory(join(getAgentDir(),'dominion-product.sqlite'));try{return await fn(db)}finally{db.close()}}
  const scope=ctx=>withMemory(db=>db.sessionScope(ctx.sessionManager.getSessionId()))
  const result=text=>({content:[{type:'text',text}],details:{}})
+ // Append scoped owner facts as a normal Pi custom message, not a changing
+ // system prompt. A session sees each selected revision once; the model can
+ // still request further memory with the native search tool.
+ const recalledBySession=new Map()
+ pi.on('before_agent_start',async(event,ctx)=>{
+  if(event.messageType!=='user'||typeof event.prompt!=='string')return
+  const sid=ctx.sessionManager.getSessionId();if(!sid)return
+  let seen=recalledBySession.get(sid)
+  if(!seen){seen=new Set();recalledBySession.set(sid,seen);if(recalledBySession.size>64)recalledBySession.delete(recalledBySession.keys().next().value)}
+  let selected
+  try{selected=withMemory(db=>automaticRecall(db,event.prompt,db.sessionScope(sid),seen))}catch{return}
+  if(!selected)return
+  for(const id of selected.ids)seen.add(id)
+  return {message:{customType:'dominion-memory-context',content:selected.content,display:false}}
+ })
  // Tool-only recall: Pi's model selects it when relevant. No system prompt
  // rewrite, no forced search per turn, and no copied facts in another store.
  pi.registerTool({
