@@ -16,10 +16,10 @@ export function remoteConfig(env=process.env){
  const match=env.DOMINION_REMOTE_LISTEN.match(/^127\.0\.0\.1:(\d+)$/)
  if(!match||Number(match[1])<1024||Number(match[1])>65535)throw Error('Remote listener must be 127.0.0.1:1024..65535; use private HTTPS tunnel')
  const tokens=JSON.parse(env.DOMINION_REMOTE_WORKER_TOKENS||'{}')
- if(!tokens||Array.isArray(tokens)||typeof tokens!=='object'||!Object.keys(tokens).length||Object.entries(tokens).some(([id,t])=>!validId(id)||typeof t!=='string'||t.length<32||t.length>512)||new Set(Object.values(tokens)).size!==Object.keys(tokens).length)throw Error('Distinct per-worker tokens required in DOMINION_REMOTE_WORKER_TOKENS JSON')
+ if(!tokens||Array.isArray(tokens)||typeof tokens!=='object'||!Object.keys(tokens).length||Object.entries(tokens).some(([id,t])=>!validId(id)||typeof t!=='string'||t.length<32||t.length>512||/[^\x21-\x7e]/.test(t)||/REPLACE_WITH|PASTE_A_|SAME_WORKER_SECRET/i.test(t))||new Set(Object.values(tokens)).size!==Object.keys(tokens).length)throw Error('Distinct per-worker tokens required in DOMINION_REMOTE_WORKER_TOKENS JSON')
  return {port:Number(match[1]),tokens}
 }
-export function openRemote(filename,{clock=Date.now}={}){
+export function openRemote(filename,{clock=Date.now,allowedWorkers,enabled=true}={}){
  mkdirSync(dirname(filename),{recursive:true,mode:0o700})
  const db=new DatabaseSync(filename);db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS product_remote(kind TEXT NOT NULL,id TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(kind,id));')
  const get=(kind,id)=>{const r=db.prepare('SELECT body FROM product_remote WHERE kind=? AND id=?').get(kind,id);return r?JSON.parse(r.body):null}
@@ -29,9 +29,11 @@ export function openRemote(filename,{clock=Date.now}={}){
  const update=(kind,r,fields)=>put(kind,{...r,...fields})
  const expire=()=>{for(const t of list('task'))if(t.status==='running'&&t.leaseUntilMs<=clock())update('task',t,{status:'needs_review',error:'원격 실행 임대 만료',finishedAtMs:clock()})}
  const owned=b=>{const w=get('worker',b.workerId);if(!w||w.workerEpoch!==b.workerEpoch)fail('Worker identity mismatch');return w}
- const available=(id,a)=>{const w=get('worker',id);if(!w||clock()-w.lastHeartbeatMs>TTL||!w.agents.includes(a))fail('원격 Worker 오프라인 또는 에이전트 불일치');return w}
+ const permitted=id=>!allowedWorkers||allowedWorkers.includes(id)
+ const available=(id,a)=>{if(!enabled||!permitted(id))fail('원격 제어면 또는 Worker 비활성');const w=get('worker',id);if(!w||clock()-w.lastHeartbeatMs>TTL||!w.agents.includes(a))fail('원격 Worker 오프라인 또는 에이전트 불일치');return w}
  const lease=b=>{const w=owned(b),t=get('task',b.taskId);if(!t||t.status!=='running'||t.workerId!==w.id||t.workerEpoch!==w.workerEpoch||t.leaseId!==b.leaseId||t.leaseUntilMs<=clock())fail('Stale or expired lease');return t}
  function rpc(action,b){
+  if(!enabled||!permitted(b.workerId))fail('Remote worker disabled',403)
   if(!validId(b.workerId)||!epoch(b.workerEpoch))fail('Invalid identity',400)
   return tx(()=>{
    expire()
@@ -78,7 +80,7 @@ export function openRemote(filename,{clock=Date.now}={}){
  function status(id){return tx(()=>{expire();return get('task',id)})}
  function cancelTeam(id){return tx(()=>{for(const t of list('task').filter(t=>t.teamId===id&&['queued','running'].includes(t.status)))update('task',t,{cancelRequested:true,...(t.status==='queued'?{status:'cancelled'}:{})})})}
  function recover(){return tx(()=>{for(const t of list('task').filter(t=>['queued','running'].includes(t.status)))update('task',t,{cancelRequested:true,status:'needs_review',error:'Coordinator restart: no automatic replay'})})}
- return {rpc,submit,status,cancelTeam,recover,available,workers:()=>list('worker').map(w=>({id:w.id,agents:w.agents,agentCount:w.agents.length,allowWrites:false,lastHeartbeatMs:w.lastHeartbeatMs,online:clock()-w.lastHeartbeatMs<=TTL})),close:()=>db.close()}
+ return {rpc,submit,status,cancelTeam,recover,available,enable:()=>{enabled=true},workers:()=>list('worker').filter(w=>permitted(w.id)).map(w=>({id:w.id,agents:w.agents,agentCount:w.agents.length,allowWrites:false,lastHeartbeatMs:w.lastHeartbeatMs,online:enabled&&clock()-w.lastHeartbeatMs<=TTL})),close:()=>db.close()}
 }
 export async function listenRemote(remote,config){
  const server=createServer(async(req,res)=>{
