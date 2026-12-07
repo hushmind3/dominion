@@ -11,7 +11,7 @@ type Worker={id:string;online:boolean;allowWrites:boolean;agentCount:number;agen
 type TeamTask={
  id:string;agentId?:string;status:string;readOnly:boolean;verified:boolean;
  dependsOn:string[];remoteWorkerId?:string;remoteTaskId?:string;
- artifactApplyStatus?:string;jobId?:string;error?:string;sessionId?:string;remoteSessionId?:string;prompt?:string;successCriteria?:unknown[];result?:{text?:string;taskOutcome?:string};
+ artifactApplyStatus?:string;jobId?:string;error?:string;sessionId?:string;remoteSessionId?:string;prompt?:string;successCriteria?:unknown[];artifactPaths?:string[];result?:{text?:string;taskOutcome?:string};
  displayState?:string;pendingApproval?:boolean;workerOnline?:boolean;
  waitingPredecessors?:boolean;artifactApprovalState?:string;artifactApplied?:boolean
 }
@@ -72,6 +72,7 @@ export function TeamActivity(){
  const [prompt,setPrompt]=useState(restoredDraft.prompt)
  const [leadId,setLeadId]=useState(restoredDraft.leadId)
  const [workerIds,setWorkerIds]=useState<string[]>(restoredDraft.workerIds)
+ const [remoteWrites,setRemoteWrites]=useState(false)
  const [remoteId,setRemoteId]=useState(restoredDraft.remoteId)
  const [platform,setPlatform]=useState<'powershell'|'posix'>('powershell')
  const [busy,setBusy]=useState('')
@@ -142,7 +143,7 @@ export function TeamActivity(){
   try{
    const saved=await post<{status:string;jobId:string}>('/api/activity/teams/start',{
     prompt:prompt.trim(),leadAgentId:lead.id,workerAgentIds:workerIds,
-    ...(selectedRemote?{remoteWorkerId:selectedRemote}:{})
+    ...(selectedRemote?{remoteWorkerId:selectedRemote,remoteWrites:remoteWrites&&workers.some(w=>w.id===selectedRemote&&w.allowWrites)}:{})
    })
    setQueuedJobId(saved.jobId)
    setNotice(en?'Lead job queued. The team appears once the Lead commits its native DAG.':'Lead 작업이 대기열에 등록됐습니다. Lead가 실제 작업 DAG를 생성하면 팀 목록에 나타납니다.')
@@ -267,7 +268,7 @@ export function TeamActivity(){
      </SelectInput>
     </label>
     <label className="text-[11px] font-semibold text-[#5C544A]">{en?'Execution device':'Worker 실행 장치'}
-     <SelectInput className="mt-1" value={selectedRemote} onChange={e=>setRemoteId(e.target.value)}>
+     <SelectInput className="mt-1" value={selectedRemote} onChange={e=>{setRemoteId(e.target.value);setRemoteWrites(false)}}>
       <option value="">{piWebEnabled?'로컬 Pi Worker':en?'Local Rust workers':'이 PC의 Rust Worker'}</option>
       {compatible.map(node=><option key={node.id} value={node.id}>{node.id} · {node.allowWrites?(en?'Read / Write':'읽기·쓰기'):(en?'Read only':'읽기 전용')} ({workerIds.filter(id=>(node.agents||[]).includes(id)).length}/{workerIds.length})</option>)}
      </SelectInput>
@@ -283,6 +284,7 @@ export function TeamActivity(){
      {!workerChoices.length&&<p className="px-2 text-xs text-ink-soft">{en?'No runnable agents.':'실행 가능한 에이전트가 없습니다.'}</p>}
     </div>
    </div>
+   {piWebEnabled&&selectedRemote&&workers.some(w=>w.id===selectedRemote&&w.allowWrites)&&<label className="flex gap-2 items-center text-xs"><TextInput type="checkbox" checked={remoteWrites} onChange={e=>setRemoteWrites(e.target.checked)}/> 원격 파일 변경 허용 (계획 및 파일 적용 별도 승인)</label>}
    {invalidRemote&&<p role="alert" className="text-[11px] text-amber-800">{en?'Remote-only agents need an online device that advertises all selected remote IDs.':'원격 전용 에이전트를 선택하려면 해당 ID를 모두 제공하는 온라인 원격 장치를 지정해야 합니다.'}</p>}
    {unavailableLead&&<p role="alert" className="break-words text-[11px] text-amber-800">{en?'The previously selected Lead is unavailable. Select another Lead before launch.':'이전에 선택한 Lead를 사용할 수 없습니다. 다른 Lead를 직접 선택한 뒤 실행하세요.'}</p>}
    {unavailableRemote&&<div role="alert" className="flex flex-wrap items-center gap-2 text-[11px] text-amber-800"><span>{en?'The selected remote device is unavailable. Choose an available device or switch to local execution.':'선택한 원격 장치를 사용할 수 없습니다. 다른 장치를 선택하거나 로컬 실행으로 전환하세요.'}</span><Button size="sm" variant="ghost" onClick={()=>setRemoteId('')}>{en?'Switch to local':'로컬 실행으로 변경'}</Button></div>}
@@ -332,7 +334,7 @@ export function TeamActivity(){
          {task.artifactApplied&&<span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-800">{en?'Local files applied and verified':'로컬 적용·해시 검증 완료'}</span>}
          {task.artifactApplyStatus&&task.artifactApplyStatus!=='not_required'&&<span className={'rounded-md px-2 py-0.5 text-[10px] '+(task.artifactApplyStatus==='applied'?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-800')}>{en?'Files: ':'산출물: '}{artifactLabel(task.artifactApplyStatus,en)}</span>}
          {task.remoteTaskId&&task.artifactApplyStatus==='pending'&&<Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={()=>void openReview(team.id,task.remoteTaskId!)}><GitMerge size={12}/>{en?'Review diff':'파일 변경 검토'}</Button>}
-         {piWebEnabled&&task.prompt&&<details className="w-full"><summary>작업 지시 / 검증 조건</summary><p className="whitespace-pre-wrap break-words">{task.prompt}</p><pre className="whitespace-pre-wrap break-all">{JSON.stringify(task.successCriteria||[],null,2)}</pre></details>}{task.remoteSessionId&&<small className="w-full break-all text-ink-soft">원격 PC Pi 세션: {task.remoteSessionId}</small>}{task.sessionId&&<Button size="sm" variant="ghost" onClick={()=>goToLead(task.sessionId)}>실제 Worker 대화</Button>}{task.result?.text&&<details className="w-full"><summary>실행 결과 · {task.result.taskOutcome}</summary><p className="whitespace-pre-wrap break-words">{task.result.text}</p></details>}{task.error&&<p className="w-full break-words text-rose-600">{task.error}</p>}
+         {piWebEnabled&&task.prompt&&<details className="w-full"><summary>작업 지시 / 검증 조건</summary><p className="whitespace-pre-wrap break-words">{task.prompt}</p><pre className="whitespace-pre-wrap break-all">{JSON.stringify({successCriteria:task.successCriteria||[],artifactPaths:task.artifactPaths||[]},null,2)}</pre></details>}{task.remoteSessionId&&<small className="w-full break-all text-ink-soft">원격 PC Pi 세션: {task.remoteSessionId}</small>}{task.sessionId&&<Button size="sm" variant="ghost" onClick={()=>goToLead(task.sessionId)}>실제 Worker 대화</Button>}{task.result?.text&&<details className="w-full"><summary>실행 결과 · {task.result.taskOutcome}</summary><p className="whitespace-pre-wrap break-words">{task.result.text}</p></details>}{task.error&&<p className="w-full break-words text-rose-600">{task.error}</p>}
         </div>)}
        </div>
        {pending>0&&<p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900"><ShieldAlert size={14} className="mr-1 inline"/>{en?'Review and approve remote file changes before resuming dependents.':'원격 파일 변경을 먼저 검토·승인해야 후속 Worker가 실행됩니다.'}</p>}
@@ -352,13 +354,13 @@ export function TeamActivity(){
        <div className="mt-3 flex flex-wrap gap-2">
         {team.leadSessionId&&<Button size="sm" variant="ghost" onClick={()=>goToLead(team.leadSessionId)}>{en?'Lead conversation':'Lead 대화'} <ChevronRight size={13}/></Button>}
         {(team.status==='running'||piWebEnabled&&['awaiting_approval','paused'].includes(team.status))&&<Button size="sm" variant="secondary" disabled={Boolean(busy)||team.resumeAvailable===false} onClick={()=>void control(team,'resume')} title={team.resumeAvailable===false?(en?'Approval, offline Worker or file review blocks manual continuation':'승인 대기·장치 오프라인·파일 검토가 끝나야 재개할 수 있습니다.'):undefined}><RotateCcw size={13}/>{piWebEnabled&&team.approvalRequired?'계획 승인 및 실행':en?'Resume':'작업 재개'}</Button>}
-        {(team.status==='running'||piWebEnabled&&['queued','awaiting_approval'].includes(team.status))&&<Button size="sm" variant="danger" disabled={Boolean(busy)} onClick={()=>void control(team,'stop')}><Square size={13}/>{en?'Stop team':'팀 중단'}</Button>}
+        {(team.status==='running'||piWebEnabled&&['queued','awaiting_approval','awaiting_artifacts'].includes(team.status))&&<Button size="sm" variant="danger" disabled={Boolean(busy)} onClick={()=>void control(team,'stop')}><Square size={13}/>{en?'Stop team':'팀 중단'}</Button>}
        </div>
       </div>}
      </div>
     })}
    </div>
-   {piWebEnabled&&<p className="mt-4 text-[11px] text-ink-soft">원격 Pi Worker는 읽기 전용 조사만 지원합니다. 별도 신뢰된 PC와 비공개 HTTPS 연결을 설정하세요. 파일 변경·병합은 아직 지원하지 않습니다.</p>}
+   {piWebEnabled&&<p className="mt-4 text-[11px] text-ink-soft">원격 Pi Worker는 읽기 전용 조사 또는 승인된 텍스트 파일 변경을 지원합니다. Writer는 Worker PC에서 DOMINION_REMOTE_ALLOW_WRITES=1을 별도로 설정해야 하며, 파일은 작업당 1개·64KiB 이하입니다.</p>}
    <div className="mt-4 border-t border-divider-soft pt-3">
     <div className="flex flex-wrap items-center gap-2"><Network size={14} className="text-muted"/><strong className="text-[11px] text-[#5C544A]">{piWebEnabled?'원격 Pi Worker':en?'Remote Rust workers':'원격 Rust Worker'}</strong><span className="text-[10px] text-ink-soft">{activity.value.remoteConfigured?(en?'Coordinator configured':'제어면 설정됨'):(en?'Coordinator not configured':'제어면 미설정')}</span></div>
     <div className="mt-2 flex flex-wrap gap-2">{workers.map(node=><span key={node.id} title={(node.agents||[]).join(', ')} className="inline-flex items-center gap-1.5 rounded-lg border border-divider bg-surface-soft px-2.5 py-1.5 text-[11px]"><span className={'size-1.5 rounded-full '+(node.online?'bg-emerald-500':'bg-slate-400')}/>{node.id} · {node.online?(en?'Online':'접속'):(en?'Offline':'오프라인')} · {node.agentCount} {en?'agents':'에이전트'}{node.allowWrites?' · Writer':''}</span>)}</div>
@@ -391,7 +393,7 @@ export function TeamRunStrip({sessionId,active:visible,onDraft}:{
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const teams=Array.isArray(activity.value?.teams)?activity.value.teams:[]
  const team=teams.find(row=>row.leadSessionId===sessionId
-  && (row.status==='running'||row.status==='needs_review'||piWebEnabled&&['awaiting_approval','paused','queued'].includes(row.status)))
+  && (row.status==='running'||row.status==='needs_review'||piWebEnabled&&['awaiting_approval','paused','queued','awaiting_artifacts'].includes(row.status)))
  if(!team)return null
  const pending=team.pendingRemoteArtifactTaskIds.length
  const done=team.tasks.filter(task=>task.status==='completed').length
