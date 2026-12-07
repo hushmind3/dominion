@@ -8,7 +8,7 @@ import {piJobRunning,piJobSession,type PiProductJob} from '../../features/piJobs
 
 type Filter='all'|'active'|'needs-attention'|'completed'
 const ATTENTION=new Set(['failed','cancelled','interrupted','needs_review','error'])
-/** UI projections are sourced from persisted product jobs, never a retired Rust /api/executions route. */
+/** Execution history reads persisted Pi product jobs and their native session IDs. */
 export function ExecutionTimeline(){
  const en=useLocale()==='en'
  const jobs=useRemote<PiProductJob[]>('/api/jobs',[])
