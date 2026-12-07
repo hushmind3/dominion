@@ -40,6 +40,7 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
     }
     if(path==='/product-api/activity/teams'&&method==='GET')return response(res,200,getWork().activityTeams())
     if(path==='/product-api/activity/teams/start'&&method==='POST')return response(res,202,await getWork().startTeam(await readBody(req)))
+    const artifact=path.match(/^\/product-api\/activity\/teams\/([^/]+)\/artifacts\/([^/]+)(?:\/(apply|reject))?$/);if(artifact){const id=decodeURIComponent(artifact[1]),task=decodeURIComponent(artifact[2]);if(!artifact[3]&&method==='GET')return response(res,200,getWork().reviewRemoteArtifact(id,task));if(artifact[3]&&method==='POST'){const b=await readBody(req);return response(res,200,getWork().decideRemoteArtifact(id,task,artifact[3]==='apply'?{approved:b.approved,reviewDigest:b.reviewDigest}:{rejected:b.rejected}))}}
     const team=path.match(/^\/product-api\/activity\/teams\/([^/]+)\/(stop|resume)$/);if(team&&method==='POST')return response(res,200,getWork().teamControl(decodeURIComponent(team[1]),team[2]))
     if(path==='/product-api/transfer'&&method==='GET')return response(res,200,getWork().transfer())
     if(path==='/product-api/transfer/agents'&&method==='GET')return response(res,200,await getWork().transferAgents(url.searchParams.get('principleId')))
