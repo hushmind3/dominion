@@ -20,6 +20,10 @@ npm start
 - `npm run evaluate:dry-run`: 평가 케이스 미리보기
 - `npm run evaluate -- --allow-effects`: 실모델/도구를 이용한 실제 파일 산출물 평가 (명시적으로만 실행)
 
+## PC 포터블 배포
+
+`npm run package:portable`로 `artifacts/DOMINION-branch3-portable.tar.gz`를 생성합니다. 압축을 푼 뒤 Windows에서는 `start-dominion.cmd`, macOS에서는 `start-dominion.command`, Linux에서는 `start-dominion.sh`를 실행합니다. **Node.js 24 이상**과 최초 실행 시 npm/Pi Web 설치를 위한 인터넷 연결이 필요합니다. Pi 세션·사용자 인증·암호키는 배포본에 들어가지 않습니다. 네이티브 독립 설치 프로그램이 아니라 현재 Pi 전용 포터블 배포본입니다.
+
 ## 제품 구조
 
 `web/src/pi-web.ts`는 DOMINION 프론트에서 공식 Pi Web API로 통신하는 어댑터입니다. `src/product/`는 기억·그룹·팀·예약·외부 채널·원격 Worker·검증·백업의 제품 데이터와 사용자 승인 관리이며 **모델 호출/도구 실행/세션·캐시 소유권은 순정 Pi**에 있습니다.
