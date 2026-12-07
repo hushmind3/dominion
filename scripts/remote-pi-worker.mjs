@@ -29,7 +29,7 @@ async function rpc(action,body={}){
 }
 let stopping=false,current
 for(const name of ['SIGINT','SIGTERM'])process.on(name,()=>{stopping=true;current?.abort(Error('Worker shutdown'))})
-await rpc('register',{agents:allowed,allowWrites})
+const registration=await rpc('register',{agents:allowed,allowWrites});if(registration.protocolVersion!==3)throw Error('Coordinator protocol version mismatch')
 console.log('Remote Pi Worker registered: '+id+(allowWrites?' (artifact writer enabled)':' (read-only)'))
 while(!stopping){
  try{
