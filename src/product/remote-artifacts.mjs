@@ -10,7 +10,7 @@ export function validateArtifactPaths(paths,readOnly){
  if(paths===undefined)paths=[]
  if(!Array.isArray(paths)||paths.length>(readOnly?0:1)||!readOnly&&paths.length!==1)fail('Writer 작업당 산출물 파일 한 개를 지정하세요.')
  for(const p of paths){
-  if(typeof p!=='string'||!p.length||p.length>260||p.split('/').some(x=>!x||x==='.'||x==='..'||/^[.]|[\\:\x00-\x1f\x7f]/.test(x)||/[ .]$/.test(x)||/^(?:secrets|credentials|node_modules|con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(x)))fail('허용되지 않는 산출물 경로')
+  if(typeof p!=='string'||!p.length||p.length>260||p.split('/').some(x=>!x||x==='.'||x==='..'||/^[.]|[\\:<>"|?*\x00-\x1f\x7f]/.test(x)||/[ .]$/.test(x)||/^(?:secrets|credentials|node_modules|con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(x)))fail('허용되지 않는 산출물 경로')
  }
  return [...paths]
 }
