@@ -26,5 +26,5 @@ export type PiProductJob={
  }>
 }
 export const piJobRunning=(job:Pick<PiProductJob,'status'>)=>['queued','running','cancelling'].includes(job.status)
-export const piJobSession=(job:PiProductJob)=>job.nativeSessionId||job.executions?.findLast(e=>Boolean(e.sessionId))?.sessionId
+export const piJobSession=(job:PiProductJob)=>job.nativeSessionId||job.executions?.slice().reverse().find(e=>Boolean(e.sessionId))?.sessionId
 export const piJobVerified=(job:PiProductJob)=>job.result?.taskOutcome==='succeeded'
