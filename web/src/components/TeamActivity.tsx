@@ -129,7 +129,7 @@ export function TeamActivity(){
   setWorkerIds(previous=>checked?
    previous.includes(id)||previous.length>=8?previous:[...previous,id]:
    previous.filter(item=>item!==id))
-  setRemoteId('')
+  setRemoteId('');setRemoteWrites(false)
  }
  const reload=()=>{void activity.reload();refresh('/api/activity/teams','/api/jobs')}
  const discardDraft=()=>{
@@ -319,7 +319,7 @@ export function TeamActivity(){
        <span className="min-w-0 flex-1"><strong className="block truncate text-[12px] text-ink-strong">{team.leadAgentId||'Lead'} · {en?'Team':'팀'} {team.id.slice(-9)}</strong>
         <small className="mt-1 block text-[11px] text-ink-soft">{en?'Tasks':'작업'} {done}/{team.tasks.length}{pending>0?' · '+(en?'File review':'파일 승인 대기')+' '+pending:''}</small>
         <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface-hover"><span className="block h-full rounded-full bg-brand" style={{width:width+'%'}}/></span>
-       </span><StatusPill status={team.status}>{piWebEnabled&&team.status==='awaiting_approval'?'계획 승인 대기':piWebEnabled&&team.status==='paused'?'일시 중지':undefined}</StatusPill>
+       </span><StatusPill status={team.status}>{piWebEnabled&&team.status==='awaiting_artifacts'?'파일 승인 대기':piWebEnabled&&team.status==='awaiting_approval'?'계획 승인 대기':piWebEnabled&&team.status==='paused'?'일시 중지':undefined}</StatusPill>
       </Button>
       {open&&<div className="border-t border-divider-soft px-3 py-3">
        <div className="space-y-2">
