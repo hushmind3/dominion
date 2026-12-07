@@ -3,6 +3,7 @@ import {openProductMemory} from './memory.mjs'
 import {join} from 'node:path'
 import {createPiProductClient} from './pi-run.mjs'
 import {openProductWork} from './work.mjs'
+import {remoteConfig,openRemote,listenRemote} from './remote.mjs'
 import {openChannels} from './channels.mjs'
 const response=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data))}
 async function readBody(req,limit=262144){
@@ -13,8 +14,9 @@ async function readBody(req,limit=262144){
 export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=true}={}){
  if(!agentDir)throw Error('PI_CODING_AGENT_DIR required')
  const dbPath=join(agentDir,'dominion-product.sqlite')
+ const config=remoteConfig();let remote,remoteServer,remoteStarting
  let work,channels
- const getWork=()=>work??=openProductWork(dbPath,pi,{dispatch})
+ const getWork=()=>work??=openProductWork(dbPath,pi,{dispatch,remote:remote||null})
  const getChannels=()=>channels??=openChannels(dbPath,getWork(),{dispatch})
  const handler=(req,res,next)=>{
   const url=new URL(req.url,'http://localhost'),path=url.pathname
@@ -91,7 +93,7 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
    }catch(e){return response(res,e.status||500,{error:e.status?e.message:'제품 데이터 처리 실패'})}finally{db?.close()}
   })()
  }
- handler.close=async()=>{await channels?.close();await work?.close()}
- handler.start=()=>{getWork();getChannels()}
+ handler.close=async()=>{await channels?.close();await work?.close();await remoteStarting?.catch(()=>{});await remoteServer?.close();remote?.close()}
+ handler.start=()=>{if(config&&dispatch){remote=openRemote(dbPath);remote.recover();remoteStarting=listenRemote(remote,config).then(s=>{remoteServer=s;console.log('Remote Pi listener 127.0.0.1:'+s.port)}).catch(e=>{console.error('Remote listener failed: '+e.message);throw e});void remoteStarting.catch(()=>{})}getWork();getChannels()}
  return handler
 }
