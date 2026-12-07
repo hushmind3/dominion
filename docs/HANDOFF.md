@@ -1,5 +1,11 @@
 # branch3 인수인계 — 2026-12-02
 
+## 2026-12-07 관찰 기반 원리 전이 및 대조 실험
+- 원본 branch2 2a3ce003의 engine/services/decision/principle.rs, distill.rs, procedure.rs, improve.rs, api/services/evaluation/experiments.rs 확인. Pi Web 0.21.0의 원본 세션 실행 계약 유지.
+- strategy-transfer.mjs: 실제 Pi 실패 write/edit, 동일 작업 경로의 성공 read, 이후 성공 write/edit 및 독립 file_changed/contains/equals 확인이 모두 있는 예약 작업만 복구 사례로 인정. 경로 해시/실행 ID/receipt ID/agent/model을 저장하며 원문 도구 인자를 학습 기록으로 복사하지 않음. 단순 시간 순서는 인과 검증으로 간주하지 않음. work.mjs에서 학습·결과·적용 이력을 원자적 저장. 같은 cwd와 관찰된 검증 유형으로 제한, 사용자 선택 대상 에이전트별 명시 승인/철회, 원리 revision 변경 시 재검토, 적용 후 성공 없이 실패 3회 시 needs_review. 전이로 도구 권한을 변경하지 않음. 원본 전역 원리 자동 합성/조건부 도구 정책은 아직 동일하지 않음.
+- 실험은 명시 사용자 승인 후 10~16개 서로 다른 prompt/expected 사례, 고정된 모델·프로필·thinking off, 각 사례의 control/treatment 순서를 무작위로 정하고 20~32개 새 Pi 세션 호출. 정답은 프롬프트에 추가하지 않으며 도구 비활성·실제 모델/receipt 검사·세션 중복 검사·정확 일치 oracle 적용. 각 arm의 세션/성패 저장, paired exact two-sided sign test로 p값/차이 계산, 10개 미만 또는 p>0.05는 inconclusive. 재시작/취소로 불명확한 실행은 needs_review, 자동 재실행 없음. 서로 다른 문항이 통계적 독립성을 보증하지 않으며 E2_text_only는 해당 사례에서의 대조 결과이지 실제 파일 변경 성능의 검증이 아니다. 프로젝트 설정/확장 코드까지 OS 격리하지 않는다. 텍스트 실험 결과로 실제 도구 정책·전이 규칙을 자동 승격하지 않는다. 원본의 procedure 기반 외부 runner, sandbox 파일 검증 실험·canary·자동 승격은 미이식.
+- 기존 Growth 화면의 /api/transfer, 전이 승인/철회·실험 등록·중단·원본 세션 링크 및 결과 복원. 신규 외부 의존성 없음. 신규 test/product.transfer.test.mjs 3개, commit 8a70f946, run 47720343308/job 146306306402는 확인 시 진행 중. 실제 모델 비용 발생 실행 없음. 원격 PC Worker 및 peer-mail 미이식. 최종 브라우저 통합 검증 미완료.
+
 ## 2026-12-07 관리형 팀과 작업 위임 이식
 - 원본 branch2 `2a3ce0033399574adb6aa76598f910469829f464`의 src/api/services/automation/team_controls.rs, engine/services/tools/tools_team.rs, engine/services/decision/task_team_work.rs 대조. Pi Web v0.21.0 agent/new 및 get_tools 원본 계약 사용. 모델·도구 루프는 순정 Pi가 소유한다. 별도 모델 호출 하네스 없음.
 - team-plan.mjs: 실제 Lead의 JSON 계획만 수락, 1~8 작업, 사용자 지정 Worker roster, ID/의존성/순환 검사, 원격 라우트 거부, Writer의 완료 조건 필수. readOnly 작업 최대 4개 동시 실행, Writer는 단독 실행. 선행 Writer 검증 실패 시 후속 실행 금지. 원본 DAG 원칙을 제품 상태에 이식하되 기존 Rust ProgramIR 전부의 변환은 아니다.
