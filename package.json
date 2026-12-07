@@ -40,7 +40,8 @@
     "evaluate:paired:dry-run": "node scripts/evaluate-paired.mjs --dry-run",
     "qualify:27": "node scripts/qualify-27.mjs --run-tests",
     "qualify:27:plan": "node scripts/qualify-27.mjs --plan",
-    "restore:offline": "node scripts/import-staged-backup.mjs"
+    "restore:offline": "node scripts/import-staged-backup.mjs",
+    "package:verify": "node scripts/verify-portable.mjs --if-present"
   },
   "dependencies": {
     "unpdf": "2.2.3",
