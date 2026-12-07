@@ -10,7 +10,8 @@ async function fixture(){
  const dir=await mkdtemp(join(tmpdir(),'dominion-backup-integration-'));
  const dbPath=join(dir,'dominion-product.sqlite');
  const db=new DatabaseSync(dbPath);
- db.exec('CREATE TABLE sample(value TEXT NOT NULL);INSERT INTO sample VALUES ("initial")');
+ db.exec('CREATE TABLE sample(value TEXT NOT NULL)');
+ db.prepare('INSERT INTO sample VALUES (?)').run('initial');
  db.close();
  await mkdir(join(dir,'sessions','project'),{recursive:true});
  await writeFile(join(dir,'sessions','project','conversation.jsonl'),JSON.stringify({role:'user',content:'persistent'})+'\n');
