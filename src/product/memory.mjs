@@ -1,7 +1,7 @@
 import {DatabaseSync} from 'node:sqlite'
 import {mkdirSync} from 'node:fs'
 import {dirname} from 'node:path'
-import {randomUUID} from 'node:crypto'
+import {randomUUID,createHash} from 'node:crypto'
 
 // Port of branch2 2a3ce003:
 // src/api/services/conversation/memory.rs (revise_memory, memory_transitions)
@@ -36,12 +36,81 @@ export function visible(record,{partitionKey='local',sessionId,agentId}={},at=Da
  return !!agentId&&(scope==='agent'?record.agentId:scope)===agentId
 }
 function validateText(text){if(typeof text!=='string'||!text.trim()||Array.from(text.trim()).length>2000)fail(400,'기억은 1~2000자여야 합니다.');return text.trim()}
+
+// Rust memory_document_chunk: separate evidence records, never owner-confirmed facts.
+// Keep private documents in their originating session and rooms in the current
+// room transcript; no implicit cross-session or external-channel disclosure.
+export function ensureDocumentSchema(db){
+ db.exec('CREATE TABLE IF NOT EXISTS product_document_chunk(id TEXT PRIMARY KEY,partition_key TEXT NOT NULL,session_id TEXT NOT NULL,attachment_id TEXT NOT NULL,body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS product_document_scope ON product_document_chunk(partition_key,session_id,attachment_id); CREATE TABLE IF NOT EXISTS product_pdf_extraction(id TEXT PRIMARY KEY,source_sha256 TEXT NOT NULL,body TEXT NOT NULL);')
+}
+const digest=b=>createHash('sha256').update(b).digest('hex')
+export function indexDocument(db,source,text){
+ const chars=Array.from(text)
+ if(!source.id||!source.sessionId||!source.partitionKey||!source.sha256||!text.trim()||chars.length>200000)fail(400,'문서 색인 원본 오류')
+ const write=db.prepare('INSERT OR IGNORE INTO product_document_chunk VALUES(?,?,?,?,?)')
+ for(let start=0,index=0;start<chars.length;index++){
+  const end=Math.min(start+1600,chars.length),id='document-'+digest(JSON.stringify([source.id,source.sha256,index]))
+  const row={id,type:'document',source:'attachment',recordKind:'memory_document_chunk',status:'active',scope:'session',partitionKey:source.partitionKey,sessionId:source.sessionId,sourceAttachmentIds:[source.id],sourceSha256:source.sha256,attachmentName:source.name,chunkIndex:index,startChar:start,endChar:end,text:chars.slice(start,end).join(''),importance:0.55,extractor:'unpdf@2.2.3',createdAt:source.createdAt||now()}
+  write.run(id,source.partitionKey,source.sessionId,source.id,JSON.stringify(row))
+  if(end===chars.length)break;start=end-120
+ }
+}
+export function storeDocumentExtraction(db,source,result){
+ if(typeof result?.text!=='string'||!result.text.trim()||Array.from(result.text).length>200000)fail(422,'PDF 텍스트 추출 실패')
+ db.exec('BEGIN IMMEDIATE')
+ try{
+  db.prepare('INSERT OR IGNORE INTO product_pdf_extraction VALUES(?,?,?)').run(source.id,source.sha256,JSON.stringify(result))
+  const cached=db.prepare('SELECT body FROM product_pdf_extraction WHERE id=? AND source_sha256=?').get(source.id,source.sha256)
+  if(!cached)fail(409,'문서 추출 원본 불일치')
+  indexDocument(db,source,JSON.parse(cached.body).text)
+  db.exec('COMMIT')
+ }catch(err){db.exec('ROLLBACK');throw err}
+}
+const tableExists=(db,name)=>!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name)
+export function searchDocuments(db,query,{partitionKey='local',sessionId,roomSessionId}={},limit=8){
+ if(typeof query!=='string'||query.length>400||!sessionId)return []
+ const q=new Set(tokens(query));if(!q.size)return []
+ let sourceSession=sessionId,roomId
+ if(partitionKey!=='local'){
+  let scope;try{scope=JSON.parse(partitionKey)}catch{return []}
+  if(!Array.isArray(scope)||scope[0]!=='room'||!tableExists(db,'product_work'))return []
+  roomId=scope[1];const row=db.prepare("SELECT body FROM product_work WHERE kind='room' AND id=?").get(roomId)
+  if(!row)return [];const room=JSON.parse(row.body)
+  if(room.deleted||!(roomSessionId===room.sessionId&&sessionId===room.sessionId||Object.values(room.nativeSessions||{}).includes(sessionId)))return []
+  sourceSession=room.sessionId
+ }
+ const scores=[],valid=new Map()
+ for(const record of db.prepare('SELECT body FROM product_document_chunk WHERE partition_key=? AND session_id=?').iterate(partitionKey,sourceSession)){
+  const row=JSON.parse(record.body),score=tokens(row.text).reduce((sum,t)=>sum+Number(q.has(t)),0)
+  if(score) scores.push({...row,score})
+ }
+ scores.sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id))
+ const out=[]
+ for(const row of scores){
+  const id=row.sourceAttachmentIds[0]
+  if(!valid.has(id)){
+   let source
+   if(roomId&&tableExists(db,'product_room_attachments')&&tableExists(db,'product_attachment_integrity')){
+    source=db.prepare('SELECT a.data,i.sha256,i.size FROM product_room_attachments a JOIN product_attachment_integrity i ON a.id=i.id WHERE a.id=? AND a.session_id=?').get(id,sourceSession)
+   }else if(!roomId&&tableExists(db,'product_private_attachment')){
+    const r=db.prepare('SELECT meta,data FROM product_private_attachment WHERE id=? AND session_id=?').get(id,sourceSession)
+    if(r)source={...JSON.parse(r.meta),data:r.data}
+   }
+   valid.set(id,source&&source.data.length===source.size&&source.size<=8*1024*1024&&digest(source.data)===source.sha256?source.sha256:null)
+  }
+  if(valid.get(id)!==row.sourceSha256)continue
+  out.push(row);if(out.length>=Math.max(1,Math.min(8,limit)))break
+ }
+ return out
+}
+
 export function openProductMemory(filename){
  mkdirSync(dirname(filename),{recursive:true,mode:0o700})
  const db=new DatabaseSync(filename)
  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;')
  db.exec('CREATE TABLE IF NOT EXISTS product_memory(id TEXT PRIMARY KEY,body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS product_memory_transitions(id TEXT PRIMARY KEY,stable_key TEXT NOT NULL,body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS product_memory_transition_key ON product_memory_transitions(stable_key);')
  db.exec('CREATE TABLE IF NOT EXISTS product_session_scope(session_id TEXT PRIMARY KEY,partition_key TEXT NOT NULL,agent_id TEXT);')
+ ensureDocumentSchema(db)
  const sessionScope=sessionId=>{const row=db.prepare('SELECT * FROM product_session_scope WHERE session_id=?').get(sessionId);return {sessionId,partitionKey:row?.partition_key||'local',...(row?.agent_id?{agentId:row.agent_id}:{})}}
  const getStmt=db.prepare('SELECT body FROM product_memory WHERE id=?'),put=db.prepare('INSERT INTO product_memory(id,body) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body'),scan=db.prepare('SELECT body FROM product_memory')
  const get=id=>{const row=getStmt.get(id);return row?JSON.parse(row.body):null}
@@ -82,5 +151,5 @@ export function openProductMemory(filename){
   const q=new Set(tokens(query));const n=Math.max(1,Math.min(40,Number(limit)||8))
   return all().filter(r=>visible(r,scope)).map(r=>({...r,score:tokens(r.text).reduce((sum,t)=>sum+(q.has(t)?1:0),0)})).filter(r=>!q.size||r.score>0).sort((a,b)=>b.score-a.score||b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,n).map(present)
  }
- return {add,revise,remove,list,search,transitions,sessionScope,close:()=>db.close()}
+ return {add,revise,remove,list,search,searchDocuments:(query,scope,limit)=>searchDocuments(db,query,scope,limit),transitions,sessionScope,close:()=>db.close()}
 }

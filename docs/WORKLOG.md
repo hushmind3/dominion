@@ -1,5 +1,10 @@
 # branch3 작업 기록 — 2026-12-02
 
+## 2026-12-07 Rust PDF document chunk 기억 및 방 PDF 처리 변환
+- 2a3ce003 engine/services/tools/attachments.rs index_pdf_text 및 conversation/memory.rs all_recall_records/원본 검증 대조. memory.mjs의 별도 product_document_chunk에 1600 Unicode 문자/120 overlap, 원본 ID+SHA-256+chunk index 기반 멱등 키, 출처 파일명/문자 위치/파서 기록. 추출 캐시와 색인은 한 트랜잭션. 조회 전 실제 원본 bytes 크기·SHA-256 검증 및 scope 검사. 기존 사용자 사실 레코드와 분리. 기존 검색의 Unicode 단어/한글 bigram 재사용; Rust hybrid embedding 및 cross-private-session shared 범위까지 동일하지 않음. 개인은 현재 세션, 방은 현재 room transcript만 검색하며 reset 후 노출 금지. 개인 삭제시 chunk도 정리.
+- 방 PDF 첨부 및 512KiB 모델 입력 제한, 추출 후 방 세션 재검증, 기존 Pi native prompt로 전달. 후속 그룹 발언에 관련 문서 최대 4개만 참고 자료로 제공, 외부 채널 발언에는 자동 문서 발췌 금지. 개인 native 기억 확장은 문서 출처와 발췌를 반환하도록 변경. 기존 설치된 확장은 자동 덮어쓰지 않아 수동 검토/갱신이 필요하다. 신규 파서 설치 없음. unpdf 2.2.3 공식 README Node 24+ 요구를 확인하여 PDF 경로에 명시 guard 추가. 스캔/OCR, 임베딩, 문서 목록 전용 UI는 미완료.
+- test/product.document.test.mjs 방 PDF fixture/실제 SQLite 검색/후속 Pi prompt/초기화 격리 및 기존 private test에 출처와 범위 검증 추가. 실제 PDF parser/실모델/GUI 검증은 아직 확인 전. 기존 방 원본 데이터 삭제하지 않음.
+
 ## 2026-12-07 Rust 개인 첨부 원본 저장 및 PDF 텍스트 처리 이식
 - 2a3ce003 src/engine/services/tools/attachments.rs와 attachments.rs API 원본, Pi Web v0.21.0 app/api/sessions/[id]/route.ts 실제 응답 대조. private-attachments.mjs: native 세션 확인, 방/실험 scope 제외, BLOB과 SHA-256/크기 저장, 재조회/모델 전달 무결성 검증, 8MiB/파일 및 24MiB/전송 한도. 기존 브라우저 임시 Map 제거. 기존 채팅 전송은 순정 Pi prompt/images 그대로 사용. 저장된 사용자 turn 끝에 첨부 참조 ID를 남기고 기존 AttachmentLink를 활성화. 참조는 해당 세션 소속 자료로 제한. fork된 세션은 원본 첨부를 상속하지 않음. 명시적 native 삭제 후 실제 404 확인 시 해당 세션 파일/추출물만 정리. 다른 데이터 보존.
 - 로컬 unpdf 2.2.3(MIT, 공식 npm README 및 getDocumentProxy API 참고) 고정. worker thread에서 20초, 200쪽, 20만자, 192MiB old generation 제한. 스캔 PDF OCR 미지원, 추출 실패 명시. 원본 SHA-256에 연결된 추출 결과 캐시. 모델에 텍스트 합계 512KiB까지 참고 자료로 전달. 루트 npm install 필요(기존 자동 설치 경로에 추가하지 않음). worker thread는 OS sandbox가 아님. 개인 채팅만 PDF 연결, 방 PDF 및 document chunk 기억 검색은 다음 변환 대상. 일반 바이너리는 저장/다운로드 전용이며 모델 읽기는 거부.

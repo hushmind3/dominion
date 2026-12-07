@@ -204,3 +204,6 @@ SOFTWARE.
 
 ## 2026-12-07 PDF Node 원본 대체 조사
 - 검색: pdfjs-dist npm PDF.js Node getDocument getTextContent 2026; unpdf npm Node22. 확인: https://www.npmjs.com/package/unpdf (2.2.3, MIT), https://github.com/unjs/unpdf (getDocumentProxy/텍스트 API), https://www.npmjs.com/package/pdfjs-dist (6.5.438), https://github.com/mozilla/pdf.js/blob/master/examples/node/getinfo.mjs , https://github.com/mozilla/pdf.js/issues/22381 (일부 글꼴 텍스트 누락 사례), https://github.com/johannschopplich/pdfjs-serverless . unpdf 2.2.3 고정 채택, 공식 태그 URL 조회 실패, 소스 revision 및 실제 실행 별도 검증 필요. pdfjs-dist 직접 적용은 Node native canvas/버전 경계 고려로 이번 미채택. 외부 URL 전달 없이 로컬 bytes만 처리. OCR은 범위 밖.
+
+## 2026-12-07 문서 기억 검색 조사
+- 실제 검색 확인: https://www.sqlite.org/fts5.html (unicode61/trigram), https://github.com/unjs/unpdf (Node 24+, PDF.js, CJK 매핑), https://www.npmjs.com/package/unpdf (2.2.3). 이번에는 원본 1600/120 chunk를 유지하고 기존 단어/bigram 점수 및 scope DB index를 사용; FTS5 및 임베딩 신규 의존성 미채택. 장기 대용량 corpus의 성능은 미검증. CJK 매핑 외부 네트워크 사용 금지 유지.

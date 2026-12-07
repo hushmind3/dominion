@@ -4,6 +4,7 @@ import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {randomUUID} from 'node:crypto'
+import {openProductMemory} from '../src/product/memory.mjs'
 import {openPrivateAttachments,decodeSource,extractPdf} from '../src/product/private-attachments.mjs'
 test('private sources persist, verify native session scope and retain PDF extraction',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'dominion-private-')),file=join(dir,'db.sqlite'),id=randomUUID(),other=randomUUID(),sessions=new Set([id,other])
@@ -18,6 +19,7 @@ test('private sources persist, verify native session scope and retain PDF extrac
   db.close();db=openPrivateAttachments(file,pi,options)
   assert.equal((await db.list(id)).length,2);assert.deepEqual((await db.read(source.id)).data,text)
   await db.prepare({sessionId:id,attachmentIds:[pdf.id]});assert.equal(count,1)
+  const memory=openProductMemory(file);try{const hits=memory.searchDocuments('fixture',{sessionId:id});assert.equal(hits[0].sourceAttachmentIds[0],pdf.id);assert.equal(hits[0].sourceSha256,pdf.sha256);assert.equal(memory.searchDocuments('fixture',{sessionId:other}).length,0);assert.equal(memory.searchDocuments('fixture',{sessionId:id,partitionKey:'external'}).length,0)}finally{memory.close()}
   await assert.rejects(db.purge(id),e=>e.status===409);sessions.delete(id)
   await assert.rejects(db.read(source.id),e=>e.status===404);assert.equal((await db.purge(id)).removed,2);assert.equal(await db.read(source.id),null)
  }finally{db.close();await rm(dir,{recursive:true,force:true})}

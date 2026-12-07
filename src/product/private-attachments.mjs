@@ -5,6 +5,7 @@ import {Worker} from 'node:worker_threads'
 import {createRequire} from 'node:module'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
+import {ensureDocumentSchema,storeDocumentExtraction} from './memory.mjs'
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})}
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const max=8*1024*1024,uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
@@ -24,6 +25,7 @@ export function decodeSource(body){
  return {name,data,mimeType,isImage:!!image,sourceKind:image?'image':pdf?'pdf':text!==null?'text':'download',size:data.length,sha256:sha(data)}
 }
 export async function extractPdf(data){
+ if(Number(process.versions.node.split('.')[0])<24)fail(503,'PDF 추출은 Node.js 24 이상이 필요합니다.')
  let url
  try{url=pathToFileURL(createRequire(join(process.cwd(),'package.json')).resolve('unpdf')).href}catch{fail(503,'PDF 추출 모듈이 없습니다. 저장소 루트에서 npm install을 실행하세요.')}
  return new Promise((resolve,reject)=>{
@@ -39,6 +41,7 @@ export async function extractPdf(data){
 export function openPrivateAttachments(filename,pi,{extract=extractPdf}={}){
  const db=new DatabaseSync(filename)
  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS product_private_attachment(id TEXT PRIMARY KEY,session_id TEXT NOT NULL,meta TEXT NOT NULL,data BLOB NOT NULL); CREATE INDEX IF NOT EXISTS product_private_attachment_session ON product_private_attachment(session_id); CREATE TABLE IF NOT EXISTS product_pdf_extraction(id TEXT PRIMARY KEY,source_sha256 TEXT NOT NULL,body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS product_session_scope(session_id TEXT PRIMARY KEY,partition_key TEXT NOT NULL,agent_id TEXT);')
+ ensureDocumentSchema(db)
  const row=id=>db.prepare('SELECT * FROM product_private_attachment WHERE id=?').get(id)
  const meta=r=>JSON.parse(r.meta)
  async function checkSession(id){
@@ -83,7 +86,9 @@ export function openPrivateAttachments(filename,pi,{extract=extractPdf}={}){
     const cached=db.prepare('SELECT body FROM product_pdf_extraction WHERE id=? AND source_sha256=?').get(f.id,f.sha256)
     const result=cached?JSON.parse(cached.body):await extract(f.data)
     if(typeof result?.text!=='string'||!result.text.trim()||Array.from(result.text).length>200000)fail(422,'PDF 텍스트 추출 실패')
-    db.prepare('INSERT OR IGNORE INTO product_pdf_extraction VALUES(?,?,?)').run(f.id,f.sha256,JSON.stringify(result));text=result.text
+    await checkSession(body.sessionId)
+    if(!row(f.id))fail(409,'PDF 원본이 삭제되었습니다.')
+    storeDocumentExtraction(db,{...f,partitionKey:'local'},result);text=result.text
    }else text=new TextDecoder().decode(f.data)
    texts.push({name:f.name,text})
   }
@@ -96,7 +101,7 @@ export function openPrivateAttachments(filename,pi,{extract=extractPdf}={}){
   try{await pi.call('/api/sessions/'+encodeURIComponent(sessionId)+'?tail=1&tree=summary')}catch(e){if(e.status!==404)throw e;missing=true}
   if(!missing)fail(409,'Pi 세션이 아직 존재합니다.')
   db.exec('BEGIN IMMEDIATE')
-  try{db.prepare('DELETE FROM product_pdf_extraction WHERE id IN (SELECT id FROM product_private_attachment WHERE session_id=?)').run(sessionId);const result=db.prepare('DELETE FROM product_private_attachment WHERE session_id=?').run(sessionId);db.exec('COMMIT');return {removed:Number(result.changes)}}catch(e){db.exec('ROLLBACK');throw e}
+  try{db.prepare('DELETE FROM product_document_chunk WHERE partition_key=? AND session_id=?').run('local',sessionId);db.prepare('DELETE FROM product_pdf_extraction WHERE id IN (SELECT id FROM product_private_attachment WHERE session_id=?)').run(sessionId);const result=db.prepare('DELETE FROM product_private_attachment WHERE session_id=?').run(sessionId);db.exec('COMMIT');return {removed:Number(result.changes)}}catch(e){db.exec('ROLLBACK');throw e}
  }
  return {upload,read,list,prepare,purge,close:()=>db.close()}
 }

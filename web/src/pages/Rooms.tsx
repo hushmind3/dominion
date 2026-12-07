@@ -207,8 +207,8 @@ async function encodeRoomFile(file:File):Promise<string>{
  return btoa(binary)
 }
 function supportedRoomFile(file:File):boolean{
- return /^(?:image\/(?:png|jpeg|gif|webp)|text\/|application\/(?:json|xml))/.test(file.type)
-  ||/\.(?:txt|md|csv|ts|tsx|js|mjs|json|py|rs|yaml|yml|xml|html|css|log|sql)$/i.test(file.name)
+ return /^(?:image\/(?:png|jpeg|gif|webp)|text\/|application\/(?:json|xml|pdf))/.test(file.type)
+  ||/\.(?:pdf|txt|md|csv|ts|tsx|js|mjs|json|py|rs|yaml|yml|xml|html|css|log|sql)$/i.test(file.name)
 }
 const roomAttachmentOnlyPrompt='첨부한 파일을 확인해 주세요.'
 const roomMessageText=(text:string,files:RoomAttachment[])=>text.trim()||(files.length?roomAttachmentOnlyPrompt:'')
@@ -303,7 +303,7 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
   let pending=[...composer.attachments]
   try{
    for(const file of Array.from(files)){
-    if(!supportedRoomFile(file))throw Error('이미지 또는 텍스트 파일만 첨부할 수 있습니다.')
+    if(!supportedRoomFile(file))throw Error('이미지, PDF 또는 텍스트 파일만 첨부할 수 있습니다.')
     if(file.size>maxRoomAttachmentBytes)throw Error('파일 한 개는 최대 8MiB입니다.')
     if(pending.length>=maxRoomAttachments||
      pending.reduce((sum,item)=>sum+item.size,0)+file.size>maxRoomTotalBytes)
@@ -601,7 +601,7 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
      {targets.length>0&&<div className="room-target-chips" aria-label={t('rooms.mentionOptions')}>{targets.map(id=><span key={id}>{roster.find(agent=>agent.id===id)?.name||id}<Button variant="bare" disabled={sending||uploading} aria-label={(roster.find(agent=>agent.id===id)?.name||id)+(getLocale()==='en'?' remove recipient':' 대상 제외')} onClick={()=>setTargets(previous=>previous.filter(item=>item!==id))}><X size={13}/></Button></span>)}</div>}
      <DraftAttachments files={composer.attachments} label="그룹 첨부 대기 파일" disabled={sending||uploading} onRemove={file=>removeRoomAttachment(file.id!)}/>
      {uploading&&<div className="room-attachment-uploading" role="status"><LoaderCircle size={13} className="animate-spin"/>첨부 파일 업로드 중…</div>}
-     <input ref={roomFileInput} type="file" className="sr-only" multiple accept="image/png,image/jpeg,image/webp,image/gif,.txt,.md,.csv,.ts,.tsx,.js,.mjs,.json,.py,.rs,.yaml,.yml,.xml,.html,.css,.log,.sql" aria-label="그룹 첨부 파일 선택" disabled={sending||uploading} onChange={event=>{void attachRoomFiles(event.currentTarget.files);event.currentTarget.value=''}}/>
+     <input ref={roomFileInput} type="file" className="sr-only" multiple accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,.txt,.md,.csv,.ts,.tsx,.js,.mjs,.json,.py,.rs,.yaml,.yml,.xml,.html,.css,.log,.sql" aria-label="그룹 첨부 파일 선택" disabled={sending||uploading} onChange={event=>{void attachRoomFiles(event.currentTarget.files);event.currentTarget.value=''}}/>
      <ConversationInput ref={inputRef} aria-label={t('rooms.messageAria')} placeholder={mode==='mentioned'?t('rooms.mentionPlaceholder'):t('chat.inputPlaceholder')} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}} onPaste={handleRoomPaste} disabled={sending||uploading}/>
      <div className="chat-composer-controls conversation-composer-controls">
       <div className="chat-composer-options conversation-composer-options">
