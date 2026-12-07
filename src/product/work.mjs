@@ -256,11 +256,13 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null}={}){
   const j=get('job',team.jobId);return artifactReview(j.input.workspaceDir,receipt)
  }
  function decideRemoteArtifact(teamId,taskId,body){
-  const preview=reviewRemoteArtifact(teamId,taskId),team=get('managed_team',teamId),j=get('job',team.jobId),node=team.tasks.find(n=>n.remoteTaskId===taskId),receipt=remote.status(taskId)
+  const team=get('managed_team',teamId),node=team?.tasks.find(n=>n.remoteTaskId===taskId),receipt=remote?.status(taskId)
+  if(!team||team.status!=='awaiting_artifacts'||node?.artifactApplyStatus!=='pending'||receipt?.artifactApplyStatus!=='pending'||receipt.teamId!==teamId)fail(409,'검토 가능한 원격 산출물 없음')
+  const j=get('job',team.jobId)
   if(controllers.has(j.id))fail(409,'팀 상태 전환 중')
   const updateNode=fields=>{const latest=get('managed_team',teamId);return patch('managed_team',teamId,{tasks:latest.tasks.map(n=>n.id===node.id?{...n,...fields}:n)})}
   if(body.rejected===true){remote.markArtifact(taskId,'pending','rejected');tx(()=>{updateNode({artifactApplyStatus:'rejected',status:'failed'});patch('managed_team',teamId,{status:'needs_review'});patch('job',j.id,{status:'needs_review',error:'원격 산출물 거절'})});return {status:'rejected'}}
-  if(body.approved!==true||body.reviewDigest!==preview.reviewDigest)fail(409,'검토 해시와 명시 승인 필요')
+  if(body.approved!==true||body.reviewDigest!==artifactReview(j.input.workspaceDir,receipt).reviewDigest)fail(409,'검토 해시와 명시 승인 필요')
   if(!artifactCriteriaPass(node.successCriteria,receipt.artifactBases[0],receipt.artifacts[0]))fail(409,'산출물 조건 불충족')
   remote.markArtifact(taskId,'pending','applying')
   let result
