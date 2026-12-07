@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {resolve,join,relative,basename,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
-const entries=['package.json','package-lock.json','README.md','AGENTS.md','src','web','scripts','docs','evaluation','start-dominion.cmd','start-dominion.command','start-dominion.sh'];
+const entries=['package.json','README.md','AGENTS.md','src','web','scripts','docs','evaluation','start-dominion.cmd','start-dominion.command','start-dominion.sh'];
 const ignore=(path)=>/^(?:node_modules|dist|\.git|\.data|artifacts|coverage|\.next|\.turbo|tmp)$/.test(basename(path))||
  /^(?:auth\.json|\.env(?:\..*)?|.*\.sqlite(?:-(?:wal|shm))?|.*\.db|.*\.key|.*\.pem|.*\.p12)$/i.test(basename(path));
 const hash=buf=>createHash('sha256').update(buf).digest('hex');
