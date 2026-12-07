@@ -17,7 +17,7 @@ type TeamTask={
 }
 type Team={
  id:string;status:string;leadSessionId?:string;leadAgentId?:string;
- verified:boolean;summary?:string;createdAt?:string;updatedAt?:string;resumeAvailable?:boolean;
+ verified:boolean;approvalRequired?:boolean;summary?:string;createdAt?:string;updatedAt?:string;resumeAvailable?:boolean;
  pendingRemoteArtifactTaskIds:string[];tasks:TeamTask[]
 }
 type ActivityData={teams:Team[];remoteWorkers:Worker[];remoteConfigured?:boolean;leadJobs?:LeadJob[]}
@@ -162,7 +162,7 @@ export function TeamActivity(){
  }
  const control=async(team:Team,operation:'stop'|'resume')=>{
   if(busy)return
-  if(operation==='resume'&&piWebEnabled&&team.status==='awaiting_approval'&&!window.confirm('표시된 작업 계획의 Writer가 작업 폴더를 변경하도록 승인하시겠습니까?'))return
+  if(operation==='resume'&&piWebEnabled&&team.approvalRequired&&!window.confirm('표시된 작업 계획의 Writer가 작업 폴더를 변경하도록 승인하시겠습니까?'))return
   if(operation==='stop'&&!window.confirm(en?'Stop this team and its active workers? In-flight effects may require review.':'이 팀과 실행 중인 Worker를 중단하시겠습니까? 진행 중이던 파일 변경은 검토가 필요할 수 있습니다.'))return
   setBusy(operation+team.id);setError('');setNotice('')
   try{
@@ -329,7 +329,7 @@ export function TeamActivity(){
        {team.summary&&<p className="mt-3 whitespace-pre-wrap break-words text-xs">{team.summary}</p>}
        <div className="mt-3 flex flex-wrap gap-2">
         {team.leadSessionId&&<Button size="sm" variant="ghost" onClick={()=>goToLead(team.leadSessionId)}>{en?'Lead conversation':'Lead 대화'} <ChevronRight size={13}/></Button>}
-        {(team.status==='running'||piWebEnabled&&['awaiting_approval','paused'].includes(team.status))&&<Button size="sm" variant="secondary" disabled={Boolean(busy)||team.resumeAvailable===false} onClick={()=>void control(team,'resume')} title={team.resumeAvailable===false?(en?'Approval, offline Worker or file review blocks manual continuation':'승인 대기·장치 오프라인·파일 검토가 끝나야 재개할 수 있습니다.'):undefined}><RotateCcw size={13}/>{piWebEnabled&&team.status==='awaiting_approval'?'계획 승인 및 실행':en?'Resume':'작업 재개'}</Button>}
+        {(team.status==='running'||piWebEnabled&&['awaiting_approval','paused'].includes(team.status))&&<Button size="sm" variant="secondary" disabled={Boolean(busy)||team.resumeAvailable===false} onClick={()=>void control(team,'resume')} title={team.resumeAvailable===false?(en?'Approval, offline Worker or file review blocks manual continuation':'승인 대기·장치 오프라인·파일 검토가 끝나야 재개할 수 있습니다.'):undefined}><RotateCcw size={13}/>{piWebEnabled&&team.approvalRequired?'계획 승인 및 실행':en?'Resume':'작업 재개'}</Button>}
         {(team.status==='running'||piWebEnabled&&['queued','awaiting_approval'].includes(team.status))&&<Button size="sm" variant="danger" disabled={Boolean(busy)} onClick={()=>void control(team,'stop')}><Square size={13}/>{en?'Stop team':'팀 중단'}</Button>}
        </div>
       </div>}
