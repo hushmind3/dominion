@@ -12,8 +12,8 @@ test('PC bundle contains official Pi+DOMINION code and excludes secrets/build ca
   assert.ok(result.files>100);
   const tar=spawnSync('tar',['-tzf',result.archive],{encoding:'utf8'});
   assert.equal(tar.status,0,tar.stderr);
-  const paths=tar.stdout.split('\n').map(path=>path.replaceAll('\\','/'));
-  for(const needed of ['DOMINION/package.json','DOMINION/scripts/start-dominion-pi-web.mjs','DOMINION/src/product/work.mjs','DOMINION/web/src/pi-web.ts','DOMINION/start-dominion.cmd','DOMINION/start-dominion.command','DOMINION/SHA256-MANIFEST.json'])assert.ok(paths.includes(needed),needed);
+  const paths=tar.stdout.split(/\r?\n/).map(path=>path.replaceAll('\\','/').replace(/\/\.\//g,'/').trim()).filter(Boolean);
+  for(const needed of ['DOMINION/package.json','DOMINION/scripts/start-dominion-pi-web.mjs','DOMINION/src/product/work.mjs','DOMINION/web/src/pi-web.ts','DOMINION/start-dominion.cmd','DOMINION/start-dominion.command','DOMINION/SHA256-MANIFEST.json'])assert.ok(paths.includes(needed),needed+' not found in archive. First entries: '+JSON.stringify(paths.slice(0,15)));
   assert.ok(!paths.some(p=>/\/(?:node_modules|\.data|\.git|artifacts|dist|auth\.json)(?:\/|$)/.test(p)));
   assert.ok(!paths.some(p=>/\.(?:sqlite|pem|p12)$/.test(p)));
   const manifest=spawnSync('tar',['-xOf',result.archive,'DOMINION/SHA256-MANIFEST.json'],{encoding:'utf8'});
