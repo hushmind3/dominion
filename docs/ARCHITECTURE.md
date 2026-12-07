@@ -2,7 +2,7 @@
 
 ## 2026-12-07 실제 파일 대조 실험 및 제한적 자동 전략 승격
 - 기존 branch2 2a3ce003의 src/api/services/evaluation/experiments.rs의 독립 oracle/settlement를 대조. strategy-transfer.mjs: 사용자 입력 10~16개 초기/기대 UTF-8 파일과 prompt, 중복 변환 거부, 순서 무작위, 각 arm별 전용 폴더와 새 Pi 세션, read/edit/write만 허용 및 실제 receipt 경로 검사. 정답을 프롬프트에 별도 주입하지 않고 독립 file_equals 및 성공 mutation receipt로 판정한다. 시험 파일과 원본 세션을 보존한다. DOMINION_FILE_EXPERIMENT_ROOT 사전 설정과 격리 환경 명시 확인 필요. 실험 폴더 분리는 OS sandbox가 아니며 원본 Pi 전용 실행 계정/격리 필요. 파일 외부 접근은 receipt 사후 검출이지 OS 수준 차단이 아니다.
-- 원리 revision, workspace, agent, 고정 모델/프로필, 추론 off, file_equals 검증 조건으로 제한. 명시적 자동 승격 opt-in 및 파일 oracle 10쌍 이상, p<=0.05, 개선폭 >=20%p, 열등 쌍 0일 때만 새 canary 규칙 생성. 기존 수동/철회/검토 규칙을 덮어쓰지 않는다. 독립 완료 조건 3회 연속 충족 후 promoted, 실패/미확인/중단/재시작 시 needs_review. 실사용 성공은 원리의 인과 검증은 아니다. 도구 권한 및 순정 Pi 원본 불변. 텍스트 실험은 자동 승격 금지. 기존 Growth 대조 실험 UI에 파일 모드/승격 선택/결과 연결.
+- 원리 revision, workspace, agent, 고정 모델/프로필, 추론 off, file_equals 검증 조건으로 제한. 명시적 자동 승격 opt-in 및 파일 oracle 10쌍 이상, p<=0.05, 개선폭 >=20%p, 열등 쌍 0일 때만 새 canary 규칙 생성. 기존 수동/철회/검토 규칙을 덮어쓰지 않는다. 독립 완료 조건 3회 연속 충족 후 promoted, 실패/미확인/중단/재시작 시 needs_review. 실사용 승격에는 각 파일의 실행 전 baseline 대비 실제 변경 및 동일 경로 성공 write/edit receipt도 요구한다. 기존 정답 파일의 무변경 성공은 승격에 사용하지 않는다. 실사용 성공은 원리의 인과 검증은 아니다. 도구 권한 및 순정 Pi 원본 불변. 텍스트 실험은 자동 승격 금지. 기존 Growth 대조 실험 UI에 파일 모드/승격 선택/결과 연결.
 - 테스트 product.transfer.test.mjs 2개 추가: 정확한 파일 bytes, fresh fixture, 20개 세션, 실제 파일 판정과 제한 canary/중단 fixture 검증. 실모델 호출과 OS 격리 및 최종 UI 실행은 미검증. 직전 aca4ec17 run 47723363730의 npm check/test 성공, 전체 workflow 실패. 신규 커밋 검증 결과 미확인. 다음은 기존 HANDOFF의 남은 미연결 기능과 실제 원본 Pi 통합 검증 대조.
 
 ## 2026-12-07 원격 다중 파일 산출물 승인·적용

@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {mkdirSync} from 'node:fs'
 import {dirname} from 'node:path'
 import {randomUUID,createHash} from 'node:crypto'
-import {PRINCIPLE,revision,recoveryCases,validateCases,exactPass,pairedResult,validateFileCases,experimentRoot,createFileTrial,fileTrialPass,FILE_TARGET,FILE_TOOLS,profileDigest,canaryEligible,canaryOutcome} from './strategy-transfer.mjs'
+import {PRINCIPLE,revision,recoveryCases,validateCases,exactPass,pairedResult,validateFileCases,experimentRoot,createFileTrial,fileTrialPass,FILE_TARGET,FILE_TOOLS,profileDigest,canaryEligible,canaryOutcome,pathDigest} from './strategy-transfer.mjs'
 import {artifactBaseline,artifactReview,artifactCriteriaPass,applyArtifact} from './remote-artifacts.mjs'
 import {parseTeamPlan,readyWave,planPrompt} from './team-plan.mjs'
 import {validateCriteria,prepareCriteria,evaluateCriteria} from './verification.mjs'
@@ -102,7 +102,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
  function matchingTransfer(input,criteria,profile){
   return list('transfer_rule').filter(r=>r.status==='active'&&r.agentId===input.agentId&&r.workspaceDir===input.workspaceDir&&(!r.autoPromotion||(input.toolsEnabled!==false&&profileDigest(profile)===r.profileDigest&&(input.providerId||profile?.providerId)===r.providerId&&(input.model||profile?.model)===r.model&&(input.thinking===false||((input.reasoningEffort||profile?.reasoningEffort)==='none'))&&criteria.length>0&&criteria.every(c=>c.type==='file_equals')))).flatMap(r=>{const p=get('principle',r.principleId);return p&&p.revision===r.revision&&criteria.some(c=>p.criterionTypes.includes(c.type))?[{rule:r,principle:p}]:[]}).slice(0,4)
  }
- function finalizeTransfer(j,applied,verification,result){
+ function finalizeTransfer(j,applied,verification,result,canaryVerified=false){
   for(const {rule,principle} of applied){
    const current=get('transfer_rule',rule.id)
    if(!current||current.revision!==rule.revision)continue
@@ -111,7 +111,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
    const passed=verification.taskOutcome==='succeeded',rated=['failed','succeeded'].includes(verification.taskOutcome)
    put('transfer_usage',{id,ruleId:rule.id,principleId:principle.id,principle:principle.principle,jobId:j.id,agentId:j.input.agentId,sessionId:result.sessionId,model:result.model,contributingModels:principle.supportingModels,outcome:verification.taskOutcome,createdAt:now()})
    const failures=current.failures+Number(rated&&!passed),successes=current.successes+Number(passed)
-   patch('transfer_rule',rule.id,{uses:current.uses+1,successes,failures,counterexamples:rated&&!passed?[...current.counterexamples,id]:current.counterexamples,...(current.autoPromotion?canaryOutcome(current,passed&&result.evidence?.complete===true&&result.model===current.model&&result.providerId===current.providerId):current.status==='active'&&failures>=3&&successes===0?{status:'needs_review',reason:'전이 사용 후 검증 실패 3회'}:{})})
+   patch('transfer_rule',rule.id,{uses:current.uses+1,successes,failures,counterexamples:rated&&!passed?[...current.counterexamples,id]:current.counterexamples,...(current.autoPromotion?canaryOutcome(current,passed&&canaryVerified&&result.evidence?.complete===true&&result.model===current.model&&result.providerId===current.providerId):current.status==='active'&&failures>=3&&successes===0?{status:'needs_review',reason:'전이 사용 후 검증 실패 3회'}:{})})
   }
  }
  async function enqueueExperiment(body){
@@ -462,15 +462,17 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
    }else{
     const input=j.input,profile=j.profile
     const criteria=prepareCriteria(input.workspaceDir,input.successCriteria||[]),applied=matchingImprovements(input,criteria),transferred=matchingTransfer(input,criteria,profile)
+    const canaryChecks=transferred.some(x=>x.rule.autoPromotion)?prepareCriteria(input.workspaceDir,criteria.map(c=>({type:'file_changed',path:c.path}))):[]
     update({verificationBaseline:criteria.map(c=>({type:c.type,target:c.path||c.tool||c.command,baseline:c.baseline})),appliedImprovementIds:applied.map(a=>a.id),appliedTransferIds:transferred.map(a=>a.rule.id)})
     const goal=[profile?.systemPrompt,'사용자 작업:\n'+input.prompt,input.executionStrategy==='conservative'?'최소한의 변경만 수행하고 불확실한 부작용은 중단하여 확인하세요.':'',criteria.length?'사용자가 명시한 완료 조건(JSON): '+JSON.stringify(criteria)+'\n명령 검증은 지정된 명령을 마지막 변경 이후 실행하고 결과를 확인하세요. 조건을 충족하지 못하면 실패를 명시하세요.':'',applied.length?'사용자가 승인한 검증 개선 지침: '+applied.map(a=>a.text).join('\n'):'',transferred.length?'사용자가 승인한 전이 원리 (참고 지침): '+transferred.map(a=>a.principle.principle).join('\n'):''].filter(Boolean).join('\n\n')
     const result=await pi.run({dir:input.workspaceDir,model:input.providerId?input:profile,thinking:input.thinking===false?'none':input.reasoningEffort||profile?.reasoningEffort,toolsEnabled:input.toolsEnabled,toolNames:profile?.profile?.tools,prompt:criteria.length||profile?.systemPrompt||input.executionStrategy==='conservative'?goal:input.prompt,signal:controller.signal,onSession:nativeSessionId=>tx(()=>{bindScope(nativeSessionId,'local',input.agentId);update({nativeSessionId})})})
     total=result.tokens;if(controller.signal.aborted)throw controller.signal.reason
     const verification=evaluateCriteria(input.workspaceDir,criteria,result.evidence)
+    const canaryVerified=canaryChecks.length>0&&evaluateCriteria(input.workspaceDir,canaryChecks).taskOutcome==='succeeded'&&canaryChecks.every(c=>result.evidence?.receipts?.some(r=>['write','edit'].includes(r.tool)&&r.success&&!r.overlap&&r.pathDigest===pathDigest(input.workspaceDir,c.path)))
     const {evidence,...publicResult}=result
     // Terminal status and verification observations share one commit; never
     // persist a rated outcome for an interrupted, unfinished job.
-    tx(()=>{update({status:verification.taskOutcome==='failed'?'failed':'completed',finishedAt:now(),roomState:{inFlight:false},result:{...publicResult,tokens:total,taskOutcome:verification.taskOutcome,verification:verification.checks}});recordVerification(j,criteria,verification,applied);learnRecovery(j,criteria,verification,result);finalizeTransfer(j,transferred,verification,result)})
+    tx(()=>{update({status:verification.taskOutcome==='failed'?'failed':'completed',finishedAt:now(),roomState:{inFlight:false},result:{...publicResult,tokens:total,taskOutcome:verification.taskOutcome,verification:verification.checks}});recordVerification(j,criteria,verification,applied);learnRecovery(j,criteria,verification,result);finalizeTransfer(j,transferred,verification,result,canaryVerified)})
     return
    }
    update({status:controller.signal.aborted?'cancelled':get('job',j.id).result?.taskOutcome==='failed'?'failed':'completed',roomState:{inFlight:false},finishedAt:now(),result:{...get('job',j.id).result,tokens:total}})

@@ -82,7 +82,7 @@ test('separate file fixtures use real file oracle and gate auto canary (fixture 
  }}
  const work=openProductWork(join(dir,'db.sqlite'),pi,{fileExperimentRoot:root})
  try{
-  const run=async(agentId,content='done')=>{const j=await work.createJob({input:{prompt:'write file',agentId,thinking:false,successCriteria:[{type:'file_equals',path:'out.txt',content}]}});return until(()=>{const x=work.getJob(j.id);return ['completed','failed'].includes(x.status)&&x})}
+  const run=async(agentId,content='done')=>{await writeFile(join(workspace,'out.txt'),'before '+seq);const j=await work.createJob({input:{prompt:'write file',agentId,thinking:false,successCriteria:[{type:'file_equals',path:'out.txt',content}]}});return until(()=>{const x=work.getJob(j.id);return ['completed','failed'].includes(x.status)&&x})}
   await run('a');const p=work.transfer().principles[0]
   const cases=Array.from({length:10},(_,i)=>({prompt:'fixture case '+i,initial:'initial '+i,expected:'expected '+i}))
   await assert.rejects(work.enqueueExperiment({principleId:p.id,agentId:'b',mode:'file',cases,confirm:true}))
