@@ -145,16 +145,23 @@ try{
  assert.ok(Array.isArray(persistedMemories)&&persistedMemories.some(m=>m.id===savedMemory.id&&m.text===savedMemory.text),'Saved memory must be retrievable from the product database');
  // Verify the actual Pi model provider receives a previously stored fact.
  // The sentinel is never present in the new user prompt.
+ // The initial conversation above is explicitly Chat only. Stock Pi Web
+ // skips all extensions in Chat only; use a real Coding-agent Pi session.
+ const nativeCodingSession=await page.evaluate(async cwd=>{
+  const r=await fetch('/pi-api/agent/new',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'ensure_session',cwd,provider:'fixture',modelId:'fixture',toolNames:['read']})});
+  const d=await r.json();if(!r.ok||!d.sessionId)throw Error('Native Coding session creation failed: '+JSON.stringify(d));return d;
+ },roomCreated.cwd);
+ const recallSessionId=nativeCodingSession.sessionId;
  const beforeRecall=modelBodies.length;
  const nativeTools=await page.evaluate(async sessionId=>{
   const r=await fetch('/pi-api/agent/'+encodeURIComponent(sessionId),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'get_tools'})});
   return r.json();
- },id);
- console.log('MEMORY_EXTENSION_DIAG',JSON.stringify({nativeTools:nativeTools?.data?.map(x=>({name:x.name,active:x.active})),savedMemoryId:savedMemory.id}));
+ },recallSessionId);
+ console.log('MEMORY_EXTENSION_DIAG',JSON.stringify({nativeTools:nativeTools?.data?.map(x=>({name:x.name,active:x.active})),savedMemoryId:savedMemory.id,codingSessionId:recallSessionId}));
  await page.evaluate(async sessionId=>{
   const r=await fetch('/pi-api/agent/'+encodeURIComponent(sessionId),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'prompt',message:'DOMINION 기억 원본 UI 내용을 참고해 설명하세요'})});
   const d=await r.json();if(!r.ok||d.success!==true)throw Error('Native Pi recall prompt rejected: '+JSON.stringify(d));
- },id);
+ },recallSessionId);
  await waitUntil(()=>modelBodies.slice(beforeRecall).some(body=>body.includes('6F8AB1')),12000).catch(err=>{
   console.log('MEMORY_PROVIDER_DIAG',JSON.stringify({requestCount:modelBodies.length-beforeRecall,recent:modelBodies.slice(beforeRecall).map(x=>x.slice(-1600))}));
   throw err;
