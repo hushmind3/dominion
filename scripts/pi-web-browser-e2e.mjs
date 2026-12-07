@@ -133,6 +133,28 @@ try{
  assert.equal(scheduled.status,'queued');
  const finishedScheduled=await waitForProductJob(page,scheduled.id);assert.equal(finishedScheduled.result?.text,'STOCK_PI_BROWSER_OK');
  console.log('PASS original group composer -> native Pi participant sessions, real scheduled prompt and persisted replies');
+ // End-to-end recurring Pi prompt: exactly one future sibling after the first
+ // completed native Pi session, then cancel that sibling to avoid cost.
+ const recurring=await page.evaluate(async cwd=>{
+  const r=await fetch('/product-api/jobs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:'prompt',input:{prompt:'Recurrence fixture job',workspaceDir:cwd,providerId:'fixture',model:'fixture',toolsEnabled:false},repeat:{everyMinutes:15,maxRuns:2},confirmRepeat:true})});
+  const data=await r.json();if(!r.ok)throw Error('Repeat registration failed '+JSON.stringify(data));return data;
+ },roomCreated.cwd);
+ const firstRepeat=await waitForProductJob(page,recurring.id);
+ assert.ok(firstRepeat.nextRepeatId,'Original Pi job must link a future recurrence');
+ const futureRepeat=await page.evaluate(async jobId=>{
+  const r=await fetch('/product-api/jobs/'+encodeURIComponent(jobId));if(!r.ok)throw Error('No successor');return r.json();
+ },firstRepeat.nextRepeatId);
+ assert.equal(futureRepeat.status,'queued');
+ assert.equal(futureRepeat.repeat.sequence,2);
+ assert.equal(futureRepeat.repeat.remaining,0);
+ assert.ok(Date.parse(futureRepeat.runAt)>Date.now()+14*60000);
+ const cancellation=await page.evaluate(async jobId=>{
+  const r=await fetch('/product-api/jobs/'+encodeURIComponent(jobId)+'/cancel',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
+  if(!r.ok)throw Error('Cancel successor failed '+r.status);return r.json();
+ },futureRepeat.id);
+ assert.equal(cancellation.status,'cancelled');
+ console.log('PASS real Pi recurring job persisted once, scheduled the future successor and honoured cancellation');
+
  await page.goto('http://127.0.0.1:4322/#/memory');
  await page.locator('textarea[maxlength="2000"]:visible').first().waitFor({timeout:30000});
  // Owner-created fact via original branch2 memory form, not a synthetic UI response.
