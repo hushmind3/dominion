@@ -16,7 +16,7 @@
     "start": "npm --prefix .. start",
     "typecheck": "tsc --noEmit",
     "test:refresh": "node --experimental-strip-types --test tests/refresh-events.test.mts",
-    "test": "node --experimental-strip-types --test tests/pi-runtime-config.test.mts tests/refresh-events.test.mts tests/api-route-contract.test.mts",
+    "test": "node --experimental-strip-types --test tests/pi-runtime-config.test.mts tests/refresh-events.test.mts tests/api-route-contract.test.mts tests/pi-product-frontend.test.mts",
     "check": "npm run typecheck && npm test && npm run build",
     "gate:engine": "npm --prefix .. run check:stock",
     "desktop:prepare": "node ../scripts/prepare-desktop.mjs",

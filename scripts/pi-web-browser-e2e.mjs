@@ -80,6 +80,8 @@ try{
  await page.locator('.page-rooms textarea').first().fill('모두 응답하세요.');
  await page.locator('.page-rooms button.conversation-composer-send').click();
  const group=await (await admitted).json();assert.ok(group.job?.id,JSON.stringify(group));
+ console.log('PI_ROOM_ROUTING_EVIDENCE',JSON.stringify({roomId:roomCreated.id,roomAgents:roomCreated.agentIds,roomMode:roomCreated.routingMode,submittedMessage:group.message?.content,jobStatus:group.job.status,jobSpeakers:group.job.speakers,jobRequest:group.job.request}));
+ assert.ok(Array.isArray(group.job.speakers)&&group.job.speakers.length>0,'No Pi room speakers were planned: '+JSON.stringify(group.job));
  await page.waitForFunction(async id=>{const j=await fetch('/product-api/jobs/'+id).then(r=>r.json());if(['needs_review','failed','cancelled'].includes(j.status))throw Error(j.error);return j.status==='completed'},group.job.id,{timeout:90000});
  const groupRows=await page.evaluate(id=>fetch('/product-api/rooms/'+id+'/messages').then(r=>r.json()),roomCreated.id);
  assert.equal(groupRows.filter(m=>m.role==='assistant').length,roomCreated.agentIds.length);
