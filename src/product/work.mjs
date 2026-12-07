@@ -31,7 +31,7 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
  const controllers=new Map()
  let closing=false,timer,dispatching=false
  // A crashed dispatch may already have reached Pi. Never replay it automatically.
- if(dispatch)tx(()=>{for(const j of jobs().filter(j=>['running','cancelling'].includes(j.status))){patch('job',j.id,{status:'needs_review',error:'프로세스 재시작: 기존 Pi 실행 결과를 확인하세요.',finishedAt:now()});if(j.teamId){const t=get('managed_team',j.teamId);if(t)patch('managed_team',t.id,{status:'needs_review',tasks:t.tasks.map(n=>n.status==='running'?{...n,status:'needs_review'}:n)})}}})
+ if(dispatch)tx(()=>{for(const j of jobs().filter(j=>['running','cancelling'].includes(j.status))){patch('job',j.id,{status:'needs_review',error:'프로세스 재시작: 기존 Pi 실행 결과를 확인하세요.',finishedAt:now(),...(j.kind==='strategy_experiment'?{trials:(j.trials||[]).map(t=>t.status==='running'?{...t,status:'needs_review'}:t)}:{})});if(j.teamId){const t=get('managed_team',j.teamId);if(t)patch('managed_team',t.id,{status:'needs_review',tasks:t.tasks.map(n=>n.status==='running'?{...n,status:'needs_review'}:n)})}}})
  async function saveRoom(body){
   for(const key of ['sessionId','roomState','activeAgentId','status','generation','cancelRequested','ownerId','partitionKey'])if(Object.hasOwn(body,key))fail(400,key+'는 서버 관리 상태입니다.')
   const previous=body.id?room(body.id):null
