@@ -19,7 +19,7 @@ export default function(pi){
    const s=scope(ctx),rows=await withMemoryAsync(db=>db.searchHybrid(input.query,s,8,{signal:_signal}))
    if(_signal?.aborted)return result('기억 검색 중단')
    const items=rows.map(d=>d.recordKind==='memory_document_chunk'?'[문서 참고 자료] '+JSON.stringify({name:d.attachmentName,attachmentId:d.sourceAttachmentIds[0],sha256:d.sourceSha256,chunk:d.chunkIndex,text:d.text}):(d.retrievalSource==='compressed_archive'?'[압축 원본] ':'')+d.id+' '+d.text)
-   if(items.length)withMemory(db=>db.recordContextUse(rows.filter(r=>r.recordKind!=='memory_document_chunk').map(r=>r.id),s,s.sessionId+':'+_id))
+   if(items.length)withMemory(db=>db.recordContextUse(rows.filter(r=>r.recordKind!=='memory_document_chunk').map(r=>r.id),s,s.sessionId+':'+_id,rows[0]?.algorithmId))
    return result(items.length?items.join('\n'):'현재 세션 범위의 관련 기억 없음')
   }
  })

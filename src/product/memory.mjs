@@ -105,6 +105,35 @@ export function searchDocuments(db,query,{partitionKey='local',sessionId,roomSes
  return out
 }
 
+
+const kernels={
+ 'memory.importance':{'recency-uses':{usesWeight:.15,recencyDays:7},fixed:{},'evidence-weighted':{usesWeight:.1,evidenceWeight:.2}},
+ 'memory.forgetting':{never:{}},
+ 'memory.compaction':{exact:{},never:{}},
+ 'memory.compression':{extractive:{maxAgeDays:30,maxImportance:.35,minGroup:2},none:{}}
+}
+const builtinId=(kind,implementation)=>'algorithm-'+digest(JSON.stringify(['builtin',kind,implementation]))
+const builtinAlgorithms=()=>Object.entries(kernels).flatMap(([kind,variants])=>Object.entries(variants).map(([implementation,parameters])=>({id:builtinId(kind,implementation),kind,affects:kind,name:implementation,implementation,variant:implementation,parameters,source:'builtin',status:'available'})))
+export function ensureAlgorithms(db){db.exec('CREATE TABLE IF NOT EXISTS product_algorithm(id TEXT PRIMARY KEY,kind TEXT NOT NULL,body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS product_algorithm_active(kind TEXT PRIMARY KEY,id TEXT NOT NULL); CREATE TABLE IF NOT EXISTS product_algorithm_usage(receipt TEXT NOT NULL,algorithm_id TEXT NOT NULL,PRIMARY KEY(receipt,algorithm_id));')}
+function algorithmList(db){
+ const active=new Map(db.prepare('SELECT * FROM product_algorithm_active').all().map(r=>[r.kind,r.id]))
+ return [...builtinAlgorithms(),...db.prepare('SELECT body FROM product_algorithm').all().map(r=>JSON.parse(r.body))].map(r=>({...r,status:r.id===(active.get(r.kind)||builtinId(r.kind,Object.keys(kernels[r.kind])[0]))?'active':'available'}))
+}
+function activeAlgorithm(db,kind){return algorithmList(db).find(r=>r.kind===kind&&r.status==='active')}
+function validateParameters(kind,implementation,input){
+ if(!Object.hasOwn(kernels,kind)||!Object.hasOwn(kernels[kind],implementation))fail(400,'실행 가능한 Node 제품 알고리즘만 등록할 수 있습니다.')
+ const defaults=kernels[kind][implementation],p=input??{}
+ if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!Object.hasOwn(defaults,k)))fail(400,'알고리즘 파라미터 오류')
+ const result={...defaults,...p}
+ for(const [k,v] of Object.entries(result)){
+  if(typeof v!=='number'||!Number.isFinite(v)||v<0)fail(400,'알고리즘 수치 오류')
+  if(k==='recencyDays'||k==='maxAgeDays'){if(v<1||v>3650)fail(400,'기간 범위 오류')}
+  else if(k==='minGroup'){if(!Number.isInteger(v)||v<2||v>64)fail(400,'그룹 범위 오류')}
+  else if(v>1)fail(400,'가중치 범위 오류')
+ }
+ return result
+}
+
 export function openProductMemory(filename){
  mkdirSync(dirname(filename),{recursive:true,mode:0o700})
  const db=new DatabaseSync(filename)
@@ -112,6 +141,7 @@ export function openProductMemory(filename){
  db.exec('CREATE TABLE IF NOT EXISTS product_memory(id TEXT PRIMARY KEY,body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS product_memory_transitions(id TEXT PRIMARY KEY,stable_key TEXT NOT NULL,body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS product_memory_transition_key ON product_memory_transitions(stable_key);')
  db.exec('CREATE TABLE IF NOT EXISTS product_session_scope(session_id TEXT PRIMARY KEY,partition_key TEXT NOT NULL,agent_id TEXT);')
  ensureDocumentSchema(db)
+ ensureAlgorithms(db)
  db.exec('CREATE TABLE IF NOT EXISTS product_learning_source(id TEXT PRIMARY KEY,session_id TEXT NOT NULL,sha256 TEXT NOT NULL,body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS product_learning_checkpoint(session_id TEXT NOT NULL,mode TEXT NOT NULL,through_id TEXT NOT NULL,PRIMARY KEY(session_id,mode));')
  const sessionScope=sessionId=>{const row=db.prepare('SELECT * FROM product_session_scope WHERE session_id=?').get(sessionId);return {sessionId,partitionKey:row?.partition_key||'local',...(row?.agent_id?{agentId:row.agent_id}:{})}}
  const getStmt=db.prepare('SELECT body FROM product_memory WHERE id=?'),put=db.prepare('INSERT INTO product_memory(id,body) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body'),scan=db.prepare('SELECT body FROM product_memory')
@@ -207,9 +237,10 @@ export function openProductMemory(filename){
   const rows=[...facts,...docs].slice(0,128),{scores,method}=await hybridScores(query,rows.map(r=>r.text),options)
   if(options.signal?.aborted)return []
   const liveDocs=new Set(searchDocuments(db,query,scope,128,{includeUnmatched:true}).map(r=>r.id))
-  return rankMemory(rows,query,scores,method).filter(r=>r.recordKind==='memory_document_chunk'?liveDocs.has(r.id):(()=>{const current=get(r.id);return current&&current.text===r.text&&(visible(current,scope)||r.retrievalSource==='compressed_archive'&&recallFacts(query,scope).some(x=>x.id===r.id))})()).slice(0,Math.max(1,Math.min(12,limit)))
+  const algorithm=activeAlgorithm(db,'memory.importance')
+  return rankMemory(rows,query,scores,method,Date.now(),algorithm).map(r=>({...r,algorithmId:algorithm.id})).filter(r=>r.recordKind==='memory_document_chunk'?liveDocs.has(r.id):(()=>{const current=get(r.id);return current&&current.text===r.text&&(visible(current,scope)||r.retrievalSource==='compressed_archive'&&recallFacts(query,scope).some(x=>x.id===r.id))})()).slice(0,Math.max(1,Math.min(12,limit)))
  }
- function recordContextUse(ids,scope,receipt){
+ function recordContextUse(ids,scope,receipt,algorithmId){
   if(typeof receipt!=='string'||!receipt||receipt.length>256)fail(400,'기억 전달 영수증 오류')
   return tx(()=>{
    db.exec('CREATE TABLE IF NOT EXISTS product_memory_recall(receipt TEXT NOT NULL,memory_id TEXT NOT NULL,PRIMARY KEY(receipt,memory_id))')
@@ -217,27 +248,29 @@ export function openProductMemory(filename){
    for(const id of new Set(ids)){const r=get(id);if(!r||!visible(r,scope))continue
     if(db.prepare('INSERT OR IGNORE INTO product_memory_recall VALUES(?,?)').run(receipt,id).changes){write({...r,uses:Math.min(Number.MAX_SAFE_INTEGER,(Number(r.uses)||0)+1),lastUsedAt:now()});recorded++}
    }
+   if(recorded&&typeof algorithmId==='string'&&algorithmList(db).some(a=>a.id===algorithmId&&a.kind==='memory.importance'))db.prepare('INSERT OR IGNORE INTO product_algorithm_usage VALUES(?,?)').run(receipt,algorithmId)
    return recorded
   })
  }
  function maintenance({apply=false,at=Date.now()}={}){
   // Original forget kernel is "never": candidates only, no deletion.
   return tx(()=>{
-   const old=r=>at-Date.parse(r.lastUsedAt||r.learnedAt||r.createdAt)>=30*86400000
+   const compression=activeAlgorithm(db,'memory.compression'),compact=activeAlgorithm(db,'memory.compaction'),p=compression.parameters
+   const old=(r,days=30)=>at-Date.parse(r.lastUsedAt||r.learnedAt||r.createdAt)>=days*86400000
    const rows=all().filter(r=>r.status==='active'&&!r.key&&!r.transitionKey&&['fact','lesson'].includes(r.type)&&typeof r.text==='string'&&r.source!=='compression')
    const forget=rows.filter(r=>old(r)&&Number(r.importance??.5)<.3).map(r=>r.id).sort()
    const identity=r=>JSON.stringify([r.partitionKey,r.scope,r.agentId,r.sessionId,r.sourceAuthorKey,r.type])
    const canonical=r=>r.text.trim().replace(/\s+/g,' ').toLowerCase()
    rows.sort((a,b)=>Number(b.importance??.5)-Number(a.importance??.5)||(b.sourceMessageIds?.length||0)-(a.sourceMessageIds?.length||0)||String(b.createdAt||'').localeCompare(String(a.createdAt||''))||a.id.localeCompare(b.id))
    const kept=new Map(),duplicates=[],active=[]
-   for(const r of rows){const k=identity(r)+':'+canonical(r);if(kept.has(k))duplicates.push({id:r.id,keeper:kept.get(k)});else{kept.set(k,r.id);active.push(r)}}
+   for(const r of rows){const k=identity(r)+':'+canonical(r);if(compact.implementation==='exact'&&kept.has(k))duplicates.push({id:r.id,keeper:kept.get(k)});else{kept.set(k,r.id);active.push(r)}}
    const groups=new Map(),clusters=[]
-   for(const r of active.filter(r=>old(r)&&Number(r.importance??.5)<=.35)){const k=identity(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+   for(const r of active.filter(r=>compression.implementation==='extractive'&&old(r,p.maxAgeDays)&&Number(r.importance??.5)<=p.maxImportance)){const k=identity(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
    for(const group of groups.values()){
     for(let start=0;start<group.length;start+=64){
      const local=[]
      for(const r of group.slice(start,start+64)){const t=terms(r.text),match=local.find(g=>g.reduce((n,v)=>n+lexical(t,terms(v.text)),0)/g.length>=.65);if(match)match.push(r);else local.push([r])}
-     for(const g of local)if(g.length>=2){const ids=g.map(r=>r.id).sort(),budget=Math.max(60,Math.floor(g.reduce((n,r)=>n+Array.from(r.text).length,0)*.7/g.length));const text='압축된 기억: '+g.map(r=>Array.from(r.text).slice(0,budget).join('')).join(' | ');if(text.length<g.reduce((n,r)=>n+r.text.length,0))clusters.push({ids,text,group:g})}
+     for(const g of local)if(g.length>=p.minGroup){const ids=g.map(r=>r.id).sort(),budget=Math.max(60,Math.floor(g.reduce((n,r)=>n+Array.from(r.text).length,0)*.7/g.length));const text='압축된 기억: '+g.map(r=>Array.from(r.text).slice(0,budget).join('')).join(' | ');if(text.length<g.reduce((n,r)=>n+r.text.length,0))clusters.push({ids,text,group:g})}
     }
    }
    if(apply){
@@ -251,5 +284,24 @@ export function openProductMemory(filename){
   })
  }
 
- return {sourceMessage,learningDone,bindLearningSession,saveLearning,restoreArchived,searchHybrid,recordContextUse,maintenance,add,revise,remove,list,search,searchDocuments:(query,scope,limit)=>searchDocuments(db,query,scope,limit),transitions,sessionScope,close:()=>db.close()}
+ function registerAlgorithm(body){
+  const kind=body.kind,implementation=body.implementation??body.variant,name=body.name,description=body.description??''
+  if(typeof name!=='string'||!name.trim()||name.length>128||typeof description!=='string'||description.length>4096)fail(400,'알고리즘 이름 또는 설명 오류')
+  const parameters=validateParameters(kind,implementation,body.parameters),id='algorithm-'+randomUUID(),row={id,kind,affects:kind,name,implementation,variant:implementation,description,parameters,source:'owner',status:'available',createdAt:now()}
+  db.prepare('INSERT INTO product_algorithm VALUES(?,?,?)').run(id,kind,JSON.stringify(row));return row
+ }
+ function activateAlgorithm(id,force){
+  return tx(()=>{const r=algorithmList(db).find(a=>a.id===id);if(!r)fail(404,'알고리즘 없음')
+   if(r.status==='active')return r
+   if(force!==true)fail(409,'검증된 평가 근거가 없는 후보는 명시적 force가 필요합니다.')
+   db.prepare('INSERT INTO product_algorithm_active VALUES(?,?) ON CONFLICT(kind) DO UPDATE SET id=excluded.id').run(r.kind,r.id)
+   return {...r,status:'active'}
+  })
+ }
+ function algorithmStats(){
+  const counts=new Map(db.prepare('SELECT algorithm_id,COUNT(*) AS uses FROM product_algorithm_usage GROUP BY algorithm_id').all().map(r=>[r.algorithm_id,Number(r.uses)]))
+  return algorithmList(db).map(a=>({id:a.id,kind:a.kind,variant:a.implementation,implementation:a.implementation,status:a.status,uses:counts.get(a.id)||0,successes:null,successRate:null}))
+ }
+
+ return {algorithms:()=>algorithmList(db),registerAlgorithm,activateAlgorithm,algorithmStats,sourceMessage,learningDone,bindLearningSession,saveLearning,restoreArchived,searchHybrid,recordContextUse,maintenance,add,revise,remove,list,search,searchDocuments:(query,scope,limit)=>searchDocuments(db,query,scope,limit),transitions,sessionScope,close:()=>db.close()}
 }

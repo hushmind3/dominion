@@ -56,7 +56,7 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
     if(path==='/product-api/transfer/agents'&&method==='GET')return response(res,200,await getWork().transferAgents(url.searchParams.get('principleId')))
     if(path==='/product-api/transfer'&&method==='POST')return response(res,200,await getWork().setTransfer(await readBody(req)))
     if(path==='/product-api/transfer/experiments'&&method==='POST')return response(res,202,await getWork().enqueueExperiment(await readBody(req)))
-    if(method==='GET'&&path==='/product-api/synergy')return response(res,200,getWork().growth())
+    if(method==='GET'&&path==='/product-api/synergy'){db=openProductMemory(dbPath);return response(res,200,{...getWork().growth(),algorithmStats:db.algorithmStats()})}
     if(method==='GET'&&path==='/product-api/model-usage')return response(res,200,getWork().usage())
     if(method==='GET'&&path==='/product-api/improvements')return response(res,200,getWork().improvements())
     const decision=path.match(/^\/product-api\/improvements\/([^/]+)\/(approve|reject)$/);if(decision&&method==='POST')return response(res,200,getWork().decideImprovement(decodeURIComponent(decision[1]),decision[2]))
@@ -107,6 +107,9 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
      return response(res,501,{error:'이 제품 기능은 아직 연결되지 않았습니다.'})
     }
     db=openProductMemory(dbPath);
+    if(path==='/product-api/algorithms'&&method==='GET')return response(res,200,db.algorithms())
+    if(path==='/product-api/algorithms'&&method==='POST')return response(res,201,db.registerAlgorithm(await readBody(req)))
+    const algorithm=path.match(/^\/product-api\/algorithms\/([^/]+)\/activate$/);if(algorithm&&method==='POST'){const b=await readBody(req);return response(res,200,db.activateAlgorithm(decodeURIComponent(algorithm[1]),b.force))}
     const source=path.match(/^\/product-api\/memory\/source\/([^/]+)$/);if(source&&method==='GET')return response(res,200,db.sourceMessage(decodeURIComponent(source[1])))
     const restore=path.match(/^\/product-api\/memory\/restore\/([^/]+)$/);if(restore&&method==='POST')return response(res,200,db.restoreArchived(decodeURIComponent(restore[1])))
     if(path==='/product-api/memory/maintenance'&&method==='POST'){const b=await readBody(req);return response(res,200,db.maintenance({apply:b.confirm===true}))}

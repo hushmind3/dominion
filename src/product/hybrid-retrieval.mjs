@@ -64,12 +64,13 @@ export async function hybridScores(query,documents,{model=process.env.DOMINION_E
  if(endpoint&&order.length>1&&fused[order[0]]-fused[order[1]]<.12){const ids=order.slice(0,32),payload=await post(endpoint,{query,documents:ids.map(i=>documents[i]),top_n:ids.length},fetcher,signal),ranked=rerankSlots(payload,ids,fused);if(ranked)return {scores:ranked,method:'local-embedding+local-cross-encoder-adaptive'}}
  return {scores:fused,method:'local-embedding+dense-lexical-calibrated'}
 }
-export function rankMemory(rows,query,relevance,method,at=Date.now()){
+export function rankMemory(rows,query,relevance,method,at=Date.now(),algorithm={implementation:'recency-uses',parameters:{}}){
  const q=terms(query),normalized=String(query).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,''),seen=new Set()
  return rows.map((r,i)=>{
-  const importance=Math.max(0,Math.min(1,Number(r.importance??.5))),age=Math.max(0,(at-Date.parse(r.lastUsedAt||r.learnedAt||r.createdAt))/86400000),recent=Number.isFinite(age)&&age<=7?.5*(1-age/7):0
+  const importance=Math.max(0,Math.min(1,Number(r.importance??.5))),age=Math.max(0,(at-Date.parse(r.lastUsedAt||r.learnedAt||r.createdAt))/86400000),days=algorithm.parameters?.recencyDays??7,recent=Number.isFinite(age)&&age<=days?.5*(1-age/Math.max(days,1)):0
   const always=importance>=.7&&['preference','procedure'].includes(r.type)&&['owner_confirmed','owner_corrected'].includes(r.verification),matched=overlap(q,terms(r.text)),phrase=normalized.length>=2&&r.text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'').includes(normalized)
-  const semantic=method.startsWith('local-embedding'),rel=relevance[i],score=(always?1:rel*10+(phrase?4:0))+importance+Math.min(8,Math.max(0,Number(r.uses)||0))*.15+recent
+  const uses=Math.min(8,Math.max(0,Number(r.uses)||0)),evidence=Math.min(8,new Set(r.sourceMessageIds||[]).size),bonus=algorithm.implementation==='fixed'?0:algorithm.implementation==='evidence-weighted'?uses*(algorithm.parameters?.usesWeight??.1)+evidence*(algorithm.parameters?.evidenceWeight??.2):uses*(algorithm.parameters?.usesWeight??.15)+recent
+  const semantic=method.startsWith('local-embedding'),rel=relevance[i],score=(always?1:rel*10+(phrase?4:0))+importance+bonus
   return {...r,score,always,matched,phrase,retrievalEvidence:{relevance:rel,relevanceMethod:method,ownerConfirmed:['owner_confirmed','owner_corrected'].includes(r.verification)} ,eligible:always||matched>0||phrase||semantic&&rel>=.45}
  }).filter(r=>r.eligible).sort((a,b)=>Number(b.always)-Number(a.always)||b.score-a.score||String(b.createdAt||'').localeCompare(String(a.createdAt||''))||a.id.localeCompare(b.id)).filter(r=>{const k=JSON.stringify([r.sourceAuthorKey||'owner',r.text.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim()]);if(seen.has(k))return false;seen.add(k);return true})
 }
