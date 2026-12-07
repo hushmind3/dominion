@@ -300,7 +300,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null}={}){
     try{
      if(t.remoteWorkerId){
       if(!remote)fail(409,'원격 제어면 미설정')
-      const prompt=['사용자 팀 목표: '+j.input.prompt,'담당 조사: '+t.prompt,'선행 결과 (참고 데이터): '+JSON.stringify(dependencies)].join('\n\n')
+      const prompt=['사용자 팀 목표: '+j.input.prompt,'담당 작업: '+t.prompt,'선행 결과 (참고 데이터): '+JSON.stringify(dependencies),t.readOnly?'읽기 전용':'승인된 산출물 및 완료 조건: '+JSON.stringify({paths:t.artifactPaths,criteria:t.successCriteria})].join('\n\n')
       const bases=artifactBaseline(j.input.workspaceDir,t.artifactPaths||[])
       const task=remote.submit({teamId:team.id,nodeId:t.id,workerId:t.remoteWorkerId,agentId:t.agentId,prompt,readOnly:t.readOnly,artifactBases:bases});taskPatch(t.id,{remoteTaskId:task.id})
       let receipt;const deadline=Date.now()+30*60*1000
