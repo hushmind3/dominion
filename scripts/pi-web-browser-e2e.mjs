@@ -84,6 +84,18 @@ try{
  assert.ok(Array.isArray(group.job.speakers)&&group.job.speakers.length>0,'No Pi room speakers were planned: '+JSON.stringify(group.job));
  await page.waitForFunction(async id=>{const j=await fetch('/product-api/jobs/'+id).then(r=>r.json());if(['needs_review','failed','cancelled'].includes(j.status))throw Error(j.error);return j.status==='completed'},group.job.id,{timeout:90000});
  const groupRows=await page.evaluate(id=>fetch('/product-api/rooms/'+id+'/messages').then(r=>r.json()),roomCreated.id);
+ const [finishedJob,finishedRoom]=await Promise.all([
+  page.evaluate(id=>fetch('/product-api/jobs/'+id).then(r=>r.json()),group.job.id),
+  page.evaluate(id=>fetch('/product-api/rooms/'+id+'/state').then(r=>r.json()),roomCreated.id)
+ ]);
+ const nativeRoomSessions=Object.values(finishedRoom.room?.nativeSessions||{});
+ const nativeReplies=[];
+ for(const nativeId of nativeRoomSessions){
+  const snapshot=await page.evaluate(id=>fetch('/pi-api/sessions/'+encodeURIComponent(id)+'?tail=1000').then(r=>r.json()),nativeId);
+  nativeReplies.push({id:nativeId,entries:snapshot.context?.messages?.map(m=>({role:m.role,text:JSON.stringify(m.content).slice(-600),stopReason:m.stopReason}))});
+ }
+ console.log('PI_ROOM_RESULT_EVIDENCE',JSON.stringify({status:finishedJob.status,steps:finishedJob.stepIndex,speakers:finishedJob.speakers,executions:finishedJob.executions,roomNativeSessions:finishedRoom.room?.nativeSessions,rows:groupRows.map(m=>({role:m.role,content:m.content})),nativeReplies}));
+
  assert.equal(groupRows.filter(m=>m.role==='assistant').length,roomCreated.agentIds.length);
  for(const m of groupRows.filter(m=>m.role==='assistant')){
   const transcript=await page.evaluate(id=>fetch('/pi-api/sessions/'+encodeURIComponent(id)+'?tail=1000').then(r=>r.json()),m.metadata.nativeSessionId);
