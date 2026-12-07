@@ -56,3 +56,22 @@ test('verified scheduled task outcomes, explicit adoption and bounded reuse of o
   assert.equal(work.experience().length,2)
  }finally{await work.close();await rm(dir,{recursive:true,force:true})}
 })
+
+test('failed Pi job requires explicit review and enqueues exactly one fresh native session',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dominion-retry-job-'));let runs=0,shouldSucceed=false
+ const pi={cwd:async()=>dir,catalog:async()=>({agents:[],models:[]}),run:async input=>{const sessionId='run-'+(++runs);input.onSession?.(sessionId);if(shouldSucceed)await writeFile(join(dir,'accepted.txt'),'done');return {sessionId,text:'done',tokens:2,calls:1,evidence:{complete:true,receipts:[]}}}}
+ const work=openProductWork(join(dir,'products.sqlite'),pi)
+ try{
+  const first=await terminal(work,(await work.createJob({input:{prompt:'write file',workspaceDir:dir,toolsEnabled:true,successCriteria:[{type:'file_equals',path:'accepted.txt',content:'done'}]}})).id)
+  assert.equal(first.status,'failed')
+  await assert.rejects(()=>work.retryJob(first.id,{}),{status:400})
+  shouldSucceed=true
+  const fresh=await work.retryJob(first.id,{confirm:true})
+  assert.equal(fresh.retryOf,first.id);assert.notEqual(fresh.id,first.id)
+  assert.equal(work.getJob(first.id).retriedBy,fresh.id)
+  await assert.rejects(()=>work.retryJob(first.id,{confirm:true}),{status:409})
+  const second=await terminal(work,fresh.id)
+  assert.equal(second.status,'completed');assert.equal(second.nativeSessionId,'run-2')
+  assert.equal(work.getJob(first.id).status,'failed')
+ }finally{await work.close();await rm(dir,{recursive:true,force:true})}
+})

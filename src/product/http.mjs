@@ -117,7 +117,7 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
       }
      }
      m=path.match(/^\/product-api\/jobs\/([^/]+)(?:\/([^/]+))?$/)
-     if(m){const id=decodeURIComponent(m[1]),action=m[2];if(!action&&method==='GET'){const j=w.getJob(id);return response(res,j?200:404,j||{error:'작업 없음'})}if(action==='cancel'&&method==='POST')return response(res,200,w.cancel(id));if(action==='steer'&&method==='POST')return response(res,200,await w.steer(id,await readBody(req)))}
+     if(m){const id=decodeURIComponent(m[1]),action=m[2];if(!action&&method==='GET'){const j=w.getJob(id);return response(res,j?200:404,j||{error:'작업 없음'})}if(action==='cancel'&&method==='POST')return response(res,200,w.cancel(id));if(action==='steer'&&method==='POST')return response(res,200,await w.steer(id,await readBody(req)));if(action==='retry'&&method==='POST')return response(res,202,await w.retryJob(id,await readBody(req)))}
      return response(res,501,{error:'이 제품 기능은 아직 연결되지 않았습니다.'})
     }
     db=openProductMemory(dbPath);

@@ -442,6 +442,30 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   const j=put('job',{id:randomUUID(),kind:'prompt',input:{prompt,successCriteria,executionStrategy,workspaceDir:cwd,toolsEnabled:bool(input.toolsEnabled,true),agentId:input.agentId,providerId:model?.providerId,model:model?.model,reasoningEffort:effort(input.reasoningEffort),thinking:input.thinking,tokenBudget:integer(input.tokenBudget,0,0,2000000)},profile,runAt:new Date(runAt).toISOString(),status:'queued',queuedAt:now(),createdAt:now(),executions:[]})
   kick();return j
  }
+ async function retryJob(id,body={}){
+  if(body.confirm!==true)fail(400,'이전 실행의 파일·도구 효과를 검토한 뒤 명시적으로 새 작업을 승인하세요.')
+  const prior=get('job',id)
+  if(!prior||prior.kind!=='prompt')fail(404,'재실행할 일반 작업이 없습니다.')
+  if(!['failed','needs_review'].includes(prior.status)||prior.retriedBy)fail(409,'재실행 대상 상태가 변경되었거나 이미 새 작업이 있습니다.')
+  // Re-validate the current Pi workspace, model and profile before trusting
+  // the previous serialized job. Never replay the previous Pi session.
+  const cwd=await pi.cwd(prior.input.workspaceDir)
+  if(cwd!==prior.input.workspaceDir)fail(409,'작업 폴더가 변경되었습니다. 새로 등록하세요.')
+  const catalog=await pi.catalog(cwd)
+  const input=prior.input
+  if(input.providerId&&!catalog.models.some(m=>m.provider===input.providerId&&m.id===input.model))fail(409,'이전 Pi 모델을 현재 사용할 수 없습니다.')
+  const profile=input.agentId?catalog.agents.find(a=>a.id===input.agentId&&a.enabled!==false):undefined
+  if(input.agentId&&!profile)fail(409,'이전 Pi 에이전트를 현재 사용할 수 없습니다.')
+  const next=tx(()=>{
+   const current=get('job',id)
+   if(!current||!['failed','needs_review'].includes(current.status)||current.retriedBy)fail(409,'재실행을 중복 등록하지 않습니다.')
+   const createdAt=now()
+   const job=put('job',{id:randomUUID(),kind:'prompt',input:{...current.input},profile,runAt:createdAt,status:'queued',queuedAt:createdAt,createdAt,executions:[],retryOf:id})
+   patch('job',id,{retriedBy:job.id,retryConfirmedAt:createdAt})
+   return job
+  })
+  void kick();return next
+ }
  function cancel(id){
   const j=get('job',id);if(!j)fail(404,'작업을 찾을 수 없습니다.')
   if(j.kind==='team'&&j.teamId)return teamControl(j.teamId,'stop')
@@ -561,5 +585,5 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   }finally{dispatching=false}
  }
  if(dispatch){timer=setInterval(()=>void kick().catch(console.error),1000);timer.unref();void kick().catch(console.error)}
- return {policies,policySearches:()=>list('policy_search'),registerPolicy,proposePolicies,enqueuePolicyExperiment,activatePolicy,enqueuePrivateLearning,reviewRemoteArtifact,decideRemoteArtifact,transfer,transferAgents,setTransfer,enqueueExperiment,activityTeams,startTeam,teamControl,knowledge,enqueueLearning,experience,growth,usage,improvements,decideImprovement,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,readAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
+ return {policies,policySearches:()=>list('policy_search'),registerPolicy,proposePolicies,enqueuePolicyExperiment,activatePolicy,enqueuePrivateLearning,reviewRemoteArtifact,decideRemoteArtifact,transfer,transferAgents,setTransfer,enqueueExperiment,activityTeams,startTeam,teamControl,knowledge,enqueueLearning,experience,growth,usage,improvements,decideImprovement,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,readAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,retryJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
 }
