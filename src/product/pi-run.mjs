@@ -57,7 +57,7 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
    if(!Array.isArray(messages))throw fail(502,'Pi 원본 기록 형식 오류')
    const user=messages.findLastIndex(m=>m.role==='user'&&(typeof m.content==='string'?m.content===prompt:Array.isArray(m.content)&&m.content.filter(b=>b.type==='text').map(b=>b.text).join('\n')===prompt))
    const turn=user<0?[]:messages.slice(user+1),last=turn.findLast(m=>m.role==='assistant')
-   const evidence=nativeReceipts(turn);if(turn.some(m=>m.role==='user'))evidence.complete=false
+   const evidence=nativeReceipts(turn,dir);if(turn.some(m=>m.role==='user'))evidence.complete=false
    if(user<0||!last||typeof d.stats?.userMessages==='number'&&d.stats.userMessages<=baselineUsers||['error','aborted'].includes(last.stopReason))throw fail(502,last?.errorMessage||'Pi 응답이 완료되지 않았습니다.')
    const text=Array.isArray(last.content)?last.content.filter(b=>b.type==='text').map(b=>b.text).join('\n'):String(last.content||'')
    const tokens=Math.max(0,Number(d.stats?.tokens?.total||0)-baseline)
