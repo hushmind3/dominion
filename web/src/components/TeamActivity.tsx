@@ -295,7 +295,7 @@ export function TeamActivity(){
        <span className="min-w-0 flex-1"><strong className="block truncate text-[12px] text-ink-strong">{team.leadAgentId||'Lead'} · {en?'Team':'팀'} {team.id.slice(-9)}</strong>
         <small className="mt-1 block text-[11px] text-ink-soft">{en?'Tasks':'작업'} {done}/{team.tasks.length}{pending>0?' · '+(en?'File review':'파일 승인 대기')+' '+pending:''}</small>
         <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface-hover"><span className="block h-full rounded-full bg-brand" style={{width:width+'%'}}/></span>
-       </span><StatusPill status={team.status}/>
+       </span><StatusPill status={team.status}>{piWebEnabled&&team.status==='awaiting_approval'?'계획 승인 대기':piWebEnabled&&team.status==='paused'?'일시 중지':undefined}</StatusPill>
       </Button>
       {open&&<div className="border-t border-divider-soft px-3 py-3">
        <div className="space-y-2">
@@ -303,7 +303,7 @@ export function TeamActivity(){
          <span className="min-w-0 flex-1"><strong className="block truncate text-ink-strong">{task.id} · {task.agentId||'Worker'}</strong>
           <small className="text-ink-soft">{task.remoteWorkerId?(en?'Remote device: ':'원격 장치: ')+task.remoteWorkerId:(en?'Local · this PC':'로컬 · 이 PC')}{' · '}{task.readOnly?(en?'Read-only':'읽기 전용'):(en?'Writer · approval required':'Writer · 변경 승인 필요')}{task.dependsOn?.length?' · '+(en?'After ':'선행: ')+task.dependsOn.join(', '):''}</small>
          </span>
-         {task.verified&&<CheckCircle2 size={14} className="text-emerald-600" aria-label={en?'Verified':'검증됨'}/>}
+         {task.verified&&<CheckCircle2 size={14} className="text-emerald-600" aria-label={piWebEnabled?'계획에 명시된 조건 확인':en?'Verified':'검증됨'}/>}
          <StatusPill status={task.status}/>
          {task.displayState&&task.displayState!==task.status&&<span role="status" className="rounded-md bg-amber-50 px-2 py-0.5 text-[10px] text-amber-900">{taskStateLabel(task.displayState,en)}</span>}
          {task.artifactApprovalState==='approved'&&<span className="rounded-md bg-sky-50 px-2 py-0.5 text-[10px] text-sky-800">{en?'File changes approved':'파일 변경 승인됨'}</span>}
@@ -336,6 +336,7 @@ export function TeamActivity(){
      </div>
     })}
    </div>
+   {piWebEnabled&&<p className="mt-4 text-[11px] text-ink-soft">현재 로컬 Pi Worker를 지원합니다. 원격 PC 실행 및 파일 병합은 아직 연결되지 않았습니다.</p>}
    {!piWebEnabled&&<div className="mt-4 border-t border-divider-soft pt-3">
     <div className="flex flex-wrap items-center gap-2"><Network size={14} className="text-muted"/><strong className="text-[11px] text-[#5C544A]">{en?'Remote Rust workers':'원격 Rust Worker'}</strong><span className="text-[10px] text-ink-soft">{activity.value.remoteConfigured?(en?'Coordinator configured':'제어면 설정됨'):(en?'Coordinator not configured':'제어면 미설정')}</span></div>
     <div className="mt-2 flex flex-wrap gap-2">{workers.map(node=><span key={node.id} title={(node.agents||[]).join(', ')} className="inline-flex items-center gap-1.5 rounded-lg border border-divider bg-surface-soft px-2.5 py-1.5 text-[11px]"><span className={'size-1.5 rounded-full '+(node.online?'bg-emerald-500':'bg-slate-400')}/>{node.id} · {node.online?(en?'Online':'접속'):(en?'Offline':'오프라인')} · {node.agentCount} {en?'agents':'에이전트'}{node.allowWrites?' · Writer':''}</span>)}</div>
