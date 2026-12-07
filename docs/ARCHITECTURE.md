@@ -1,5 +1,13 @@
 # branch3 현재 아키텍처 · 순정 Pi
 
+## 2026-12-07 원격 PC Pi Worker — 읽기 전용 실행 경로
+- 원본 branch2 `2a3ce0033399574adb6aa76598f910469829f464`의 src/remote.rs, src/remote_worker.rs, src/engine/services/tools/tools_remote_artifacts.rs를 확인. 순정 Pi 원본 모델·도구 실행 루프 유지.
+- src/product/remote.mjs: 별도 opt-in loopback HTTP listener, 원격 전용 register/heartbeat/claim/renew/settle, SQLite 영속 Worker·작업 ledger, 개별 Worker별 토큰(원본 공통 토큰보다 좁은 권한), 고정 epoch, 45초 임대, 90초 온라인 TTL. 브라우저·데스크톱 API 요청 거부. 임대 만료 또는 coordinator 재시작은 needs_review, 자동 재실행 금지. 명시적으로 등록한 Worker만 표시하며 listener 실패 시 실행 불가. protocolVersion 2로 구형 Rust Worker와 혼용하지 않는다.
+- scripts/remote-pi-worker.mjs: outbound-only, 전용 token, HTTPS 또는 loopback, 지정된 Pi 프로필·workspace·에이전트 allowlist, 실제 Pi 세션 및 read/ls/grep/find 도구 제한 확인, 임대 갱신 실패 또는 취소시 중단 요청, 원본 응답과 세션 ID 반환. readOnly는 도구 선택 제한이지 OS 파일 접근 sandbox가 아니다. 신뢰된 coordinator와 격리된 사용자 계정/workspace에서만 실행. Writer, 원격 shell, 임의 파일 전송은 지원하지 않는다.
+- work.mjs: 선택한 장치가 제공하는 Worker ID들로 실제 Lead DAG를 계획, 원격 실행 계획은 모두 읽기 전용/독립 완료 조건 없음으로 제한. 사용자 승인 전 전송하지 않음. 승인 후 목표/담당 지시/선행 결과를 원격 장치에 전달, 완료 응답만 후속 DAG 및 실제 Lead 종합에 사용. 원격 결과는 answered_unverified이며 coordinator 독립 검증 성공으로 집계하지 않음. 기존 TeamActivity 화면에 원격 장치 선택/접속 상태/원격 세션 ID/설정 방법 복원. 한 팀의 선택 Worker는 모두 같은 지정 장치에서 실행하는 범위로 제한.
+- 설정: 리더에서 DOMINION_REMOTE_LISTEN=127.0.0.1:4941 및 DOMINION_REMOTE_WORKER_TOKENS JSON (Worker ID별 서로 다른 임의의 32자 이상 비밀) 설정 후 npm start. 사설 인증 HTTPS 프록시를 원격 포트에만 연결. Worker에서 DOMINION_REMOTE_WORKER_ID, DOMINION_REMOTE_WORKER_TOKEN, DOMINION_REMOTE_COORDINATOR_URL, PI_CODING_AGENT_DIR, DOMINION_REMOTE_WORKSPACE, DOMINION_REMOTE_AGENT_IDS 설정. 해당 프로필의 원본 Pi Web 실행 후 node scripts/remote-pi-worker.mjs. 실제 공개 endpoint나 장치 등록을 수행하지 않았다.
+- test/product.remote.test.mjs 3개 추가(실제 loopback HTTP 인증, 영속 lease/cancel/settle, fixture Pi Lead와 승인된 원격 응답의 DAG 연결). run 47721554784/job 146310136256 확인 시 진행 중. 이전 transfer 테스트 3개는 run 47720343308/job 146306306402에서 통과했으나 전체 workflow는 실패. 원격 실제 두 PC 및 실모델 검증, 파일 Writer·artifact 검토/적용, peer-mail, 자동 전략 승격은 남아 있다. 신규 외부 의존성 없음.
+
 ## 2026-12-07 관찰 기반 원리 전이 및 대조 실험
 - 원본 branch2 2a3ce003의 engine/services/decision/principle.rs, distill.rs, procedure.rs, improve.rs, api/services/evaluation/experiments.rs 확인. Pi Web 0.21.0의 원본 세션 실행 계약 유지.
 - strategy-transfer.mjs: 실제 Pi 실패 write/edit, 동일 작업 경로의 성공 read, 이후 성공 write/edit 및 독립 file_changed/contains/equals 확인이 모두 있는 예약 작업만 복구 사례로 인정. 경로 해시/실행 ID/receipt ID/agent/model을 저장하며 원문 도구 인자를 학습 기록으로 복사하지 않음. 단순 시간 순서는 인과 검증으로 간주하지 않음. work.mjs에서 학습·결과·적용 이력을 원자적 저장. 같은 cwd와 관찰된 검증 유형으로 제한, 사용자 선택 대상 에이전트별 명시 승인/철회, 원리 revision 변경 시 재검토, 적용 후 성공 없이 실패 3회 시 needs_review. 전이로 도구 권한을 변경하지 않음. 원본 전역 원리 자동 합성/조건부 도구 정책은 아직 동일하지 않음.
