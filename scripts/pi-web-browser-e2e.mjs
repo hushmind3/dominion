@@ -216,4 +216,28 @@ try{
  console.log('PASS real side-session creation, transcript search and package overview in original navigation');
  console.log('PASS DOMINION settings controls persist Code Mode and queue choices in stock Pi');
  console.log('PASS actual DOMINION native Pi frontend, Pi Web SSE, native model request, persisted transcript and screenshot');
+
+ // Check every retained DOMINION settings route with the actual stock Pi backend.
+ const pageErrors=[];
+ page.on('pageerror',error=>pageErrors.push(String(error.message||error)));
+ const routes=['home','capabilities','models','agents','memory','extensions','connections','activity','settings'];
+ const routeProof=[];
+ for(const route of routes){
+  await page.goto('http://127.0.0.1:4322/#/'+route);
+  await page.locator('.workspace-settings-content').waitFor({state:'visible',timeout:25000});
+  await waitUntil(()=>page.locator('.workspace-settings-content').evaluate(node=>{
+   const body=node.textContent||'';
+   return body.trim().length>50&&!body.includes('화면 불러오는 중…')&&!body.includes('화면을 표시할 수 없습니다.');
+  }),25000);
+  routeProof.push({route,characters:(await page.locator('.workspace-settings-content').innerText()).length});
+ }
+ await page.goto('http://127.0.0.1:4322/#/chat');
+ await page.locator('.page-chat textarea').first().waitFor({timeout:30000});
+ await page.goto('http://127.0.0.1:4322/#/rooms');
+ await page.locator('.page-rooms').waitFor({state:'visible',timeout:30000});
+ assert.deepEqual(pageErrors,[],'Real DOMINION menu navigation threw an uncaught JS error');
+ assert.equal(routeProof.length,9);
+ await page.screenshot({path:'artifacts/stock-pi-all-settings-routes.png',fullPage:true});
+ console.log('PASS 9 settings routes, chat and rooms on the original DOMINION React GUI:',JSON.stringify(routeProof));
+
 }finally{await browser?.close();if(app&&app.exitCode===null){try{process.kill(process.platform==='win32'?app.pid:-app.pid,'SIGTERM')}catch{}}model.close();await rm(dir,{recursive:true,force:true}).catch(()=>{})}
