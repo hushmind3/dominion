@@ -77,6 +77,7 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
    put('principle',record)
   }
  }
+ async function transferAgents(id){const p=get('principle',id);if(!p)fail(404,'원리 없음');const cat=await pi.catalog(p.workspaceDir);return cat.agents.filter(a=>a.enabled!==false).map(a=>({id:a.id,name:a.name,providerId:a.providerId,model:a.model}))}
  async function setTransfer(body){
   const p=get('principle',body.principleId)
   if(!p||typeof body.agentId!=='string'||!body.agentId)fail(400,'원리와 대상 에이전트를 선택하세요.')
@@ -319,6 +320,7 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
   const instruction=string(body.instruction,'',16000)
   if(!instruction||body.mode==='replace')fail(400,'현재 Pi 작업은 추가 지시만 지원합니다.')
   if(job.roomState?.activeAgentIds?.length>1)fail(409,'병렬 응답 중에는 대상별 원본 세션에서 추가 지시하세요.')
+  if(job.kind==='strategy_experiment')fail(409,'실험 진행 중 추가 지시는 허용되지 않습니다.')
   if(job.kind==='team')fail(409,'팀 작업은 개별 Pi 세션에서 확인하세요.')
   if(job.status!=='running'||!job.nativeSessionId)fail(409,'실행 중인 Pi 세션이 없습니다.')
   await pi.command(job.nativeSessionId,{type:'steer',message:instruction});return get('job',id)
@@ -402,7 +404,7 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
    }
    update({status:controller.signal.aborted?'cancelled':get('job',j.id).result?.taskOutcome==='failed'?'failed':'completed',roomState:{inFlight:false},finishedAt:now(),result:{...get('job',j.id).result,tokens:total}})
    if(j.kind==='room'&&!controller.signal.aborted&&j.roomSnapshot.autoLearning&&!j.request.origin){const last=messages(j.input.roomId).filter(m=>m.metadata?.replyToMessageId===j.input.replyToMessageId||m.id===j.input.replyToMessageId).at(-1);if(last)try{enqueueLearning(j.input.roomId,last.id,true)}catch(e){update({learningError:String(e.message||e)})}}
-  }catch(e){if(j.kind==='team'){const latest=get('job',j.id),t=latest.teamId?get('managed_team',latest.teamId):null;tx(()=>{if(t)patch('managed_team',t.id,{status:'needs_review',tasks:t.tasks.map(n=>n.status==='running'?{...n,status:'needs_review'}:n)});update({status:'needs_review',error:String(e.message||e),finishedAt:now()})});return}update({status:controller.signal.aborted?'cancelled':'needs_review',error:String(e.message||e),roomState:{inFlight:false},finishedAt:now(),executions:(get('job',j.id).executions||[]).map(x=>x.status==='running'?{...x,status:controller.signal.aborted?'cancelled':'needs_review',finishedAt:now()}:x)})}
+  }catch(e){if(j.kind==='strategy_experiment'){update({status:'needs_review',finishedAt:now(),error:String(e.message||e),trials:(get('job',j.id).trials||[]).map(t=>t.status==='running'?{...t,status:'needs_review'}:t)});return}if(j.kind==='team'){const latest=get('job',j.id),t=latest.teamId?get('managed_team',latest.teamId):null;tx(()=>{if(t)patch('managed_team',t.id,{status:'needs_review',tasks:t.tasks.map(n=>n.status==='running'?{...n,status:'needs_review'}:n)});update({status:'needs_review',error:String(e.message||e),finishedAt:now()})});return}update({status:controller.signal.aborted?'cancelled':'needs_review',error:String(e.message||e),roomState:{inFlight:false},finishedAt:now(),executions:(get('job',j.id).executions||[]).map(x=>x.status==='running'?{...x,status:controller.signal.aborted?'cancelled':'needs_review',finishedAt:now()}:x)})}
   finally{controllers.delete(j.id)}
  }
  async function kick(){
@@ -414,5 +416,5 @@ export function openProductWork(filename,pi,{dispatch=true}={}){
   }finally{dispatching=false}
  }
  if(dispatch){timer=setInterval(()=>void kick().catch(console.error),1000);timer.unref();void kick().catch(console.error)}
- return {transfer,setTransfer,enqueueExperiment,activityTeams,startTeam,teamControl,knowledge,enqueueLearning,experience,growth,usage,improvements,decideImprovement,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
+ return {transfer,transferAgents,setTransfer,enqueueExperiment,activityTeams,startTeam,teamControl,knowledge,enqueueLearning,experience,growth,usage,improvements,decideImprovement,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
 }
