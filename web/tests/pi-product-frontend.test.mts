@@ -41,3 +41,28 @@ test('home and activity screens do not use unported Rust backend endpoints',()=>
  assert.match(operations,/section==='activity'&&!piWebEnabled\?'\/api\/browser\/status':null/)
  assert.match(operations,/auditRows=piWebEnabled\?jobs\.value/)
 })
+
+test('Pi mode routes model catalogue, local runtime and free-model screens to native Pi',()=>{
+ const hub=read('web/src/pages/Models.tsx')
+ const hook=read('web/src/hooks/useModelHub.ts')
+ const nativeCatalog=read('web/src/features/PiNativeProviderCatalog.tsx')
+ const nativeLocal=read('web/src/features/PiNativeLocalModels.tsx')
+ const nativeFree=read('web/src/features/PiNativeFreeModels.tsx')
+ assert.match(hub,/piWebEnabled\?tab==='catalog'\?<PiNativeProviderCatalog/)
+ assert.match(hub,/piWebEnabled\?<PiNativeLocalModels\/>/)
+ assert.match(hub,/piWebEnabled\?tab==='free'\?<PiNativeFreeModels/)
+ assert.match(hub,/!piWebEnabled&&<ModelAccountsPanel/)
+ assert.match(hook,/tab==='catalog'&&!piWebEnabled/)
+ for(const source of [nativeCatalog,nativeLocal,nativeFree]){
+  assert.match(source,/piApi\('\/api\/models'\)/)
+  assert.doesNotMatch(source,/\/api\/model-library\//)
+ }
+})
+
+test('plugin question assistant uses native Pi session mode and SSE completion',()=>{
+ const src=read('web/src/pages/extensions/PluginAssistant.tsx')
+ assert.match(src,/conversationMode:'agent',toolsExecutionEnabled:true/)
+ assert.match(src,/event\.type==='assistant_saved'/)
+ assert.match(src,/event\.type==='done'/)
+ assert.doesNotMatch(src,/chatMode:'agent'|event\.type==='owner_saved'/)
+})
