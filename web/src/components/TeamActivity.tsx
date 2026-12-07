@@ -368,11 +368,12 @@ export function TeamRunStrip({sessionId,active:visible,onDraft}:{
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const teams=Array.isArray(activity.value?.teams)?activity.value.teams:[]
  const team=teams.find(row=>row.leadSessionId===sessionId
-  && (row.status==='running'||row.status==='needs_review'))
+  && (row.status==='running'||row.status==='needs_review'||piWebEnabled&&['awaiting_approval','paused','queued'].includes(row.status)))
  if(!team)return null
  const pending=team.pendingRemoteArtifactTaskIds.length
  const done=team.tasks.filter(task=>task.status==='completed').length
  const action=async()=>{
+  if(piWebEnabled){window.location.hash='#/activity';return}
   if(pending){window.location.hash='#/activity';return}
   if(team.status==='needs_review'){
    onDraft((en?'Inspect the uncertain native worker results for team ':'팀의 미확정 Worker 결과를 검토하고 필요하면 안전하게 복구해 주세요. teamId: ')+team.id)
@@ -389,7 +390,7 @@ export function TeamRunStrip({sessionId,active:visible,onDraft}:{
   <UsersRound size={14} className="shrink-0 text-muted"/>
   <span className="min-w-0 flex-1 text-[#5C544A]"><strong>{en?'Team':'팀'} {team.id.slice(-7)}</strong> · {done}/{team.tasks.length}{pending>0&&<span className="ml-1 font-semibold text-amber-800">{en?'File review pending':'파일 검토 대기'} {pending}</span>}</span>
   <StatusPill status={team.status}/>
-  <Button size="sm" variant="ghost" disabled={busy||(!pending&&team.status==='running'&&team.resumeAvailable===false)} onClick={()=>void action()}>{pending?(en?'Review files':'파일 검토'):(en?'Resume':'이어가기')}<ChevronRight size={13}/></Button>
+  <Button size="sm" variant="ghost" disabled={busy||(!piWebEnabled&&!pending&&team.status==='running'&&team.resumeAvailable===false)} onClick={()=>void action()}>{piWebEnabled?'팀 작업 보기':pending?(en?'Review files':'파일 검토'):(en?'Resume':'이어가기')}<ChevronRight size={13}/></Button>
   {error&&<p className="w-full text-rose-600">{error}</p>}
  </div>
 }
