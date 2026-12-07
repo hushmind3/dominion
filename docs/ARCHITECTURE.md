@@ -1,5 +1,10 @@
 # branch3 현재 아키텍처 · 순정 Pi
 
+## 2026-12-07 원격 다중 파일 산출물 승인·적용
+- branch2 고정 2a3ce003의 tools_remote_artifacts.rs 원본(최대 8개, native patch) 대조. Node 제품 경로에서 1~8개, 기존/반환 파일 각각 전체 64KiB 제한, NFC/대소문자 중복 및 경로 겹침 거부. 모든 파일의 SHA-256 baseline과 실제 내용을 단일 검토 해시에 결합. 각 파일의 명시 완료 조건 필수. 전 파일 staging 및 사전 충돌 검사 후 파일별 rename/link 및 최종 해시 검증. 기존 UI의 전체 before/after와 파일 배열 계약 유지.
+- work.mjs의 완료 조건 및 적용 직후 baseline을 파일별 연결. 전 파일 성공 후에만 DAG 재개. 부분 적용·중단은 needs_review로 남기며 자동 재적용/롤백하지 않는다. 파일시스템 다중 파일 원자성 또는 외부 동시 쓰기 보호는 보장하지 않는다. 전용 workspace 전제. remote protocol 4(기존 worker 재시작/업데이트 필요), 기존 저장 데이터 유지, 이전 미승인 검토는 다시 조회 필요. 순정 Pi 런타임 불변.
+- test/product.remote-artifacts.test.mjs: 다중 파일 실제 생성·수정/충돌 전 전체 차단 및 두 파일 Writer fixture DAG 검증 추가. 이 커밋 실행 결과 미확인. 다음: 독립 파일 실험 및 자동 전략 승격. 실제 두 PC·실모델 검증 미완료.
+
 ## 2026-12-07 그룹 참가자 직접 메시지(Peer Mail) 이식
 - branch2 2a3ce003의 src/engine/services/tools/tools_room_peer.rs 및 conversation/room_state.rs를 대조. src/product/peer-mail.mjs: 현재 room/session/agent와 실제 native Pi 세션에 바인딩된 활성 실행만 발신/받은 편지함 사용 가능. 다른 방·자기 자신 발신 거부, 2000 UTF-8 bytes, 실제 수신 ID 기반 회신 단계 최대 4(0~3), 같은 run/내용/대상/parent의 멱등 ID, run당 8개 및 방 pending 200개 제한. 원본과 달리 발신은 성공한 현재 실행 커밋까지 staged, 실패·재시작은 needs_review. 해당 참가자의 실제 다음 발언에 최대 20개 queued snapshot을 넣고 저장된 답변과 함께 정확한 snapshot ID만 delivered 처리. (pass)는 수신 확인으로 처리하지 않는다. 발언 중 새로 들어온 메시지·취소된 실행은 delivered 처리하지 않는다. 메시지 자체가 새로운 모델 호출 또는 owner 지시를 만들지 않는다.
 - pi-peer-extension.mjs: 순정 Pi 1.8.0의 registerTool 사용, dominion_room_peer_send/inbox defaultActive:false. install-peer.mjs 명시적 설치/기존 파일 해시 충돌 보존. 기본 자동 설치 없음. 그룹 설정 peerMailEnabled를 켠 순차 발언의 일반 도구 비활성 모드에서만 peer 도구 2개를 실제 선택하고 get_tools에서 활성 및 직접 선언 여부를 검증한다. 외부 메신저 입력은 peer mode 미적용. 일반 도구와 동시 사용 및 팀/원격 Worker 직접 메시지는 이번 범위 외. 모델 답변이 받은 메시지를 반복할 수 있어 비밀 보장 기능은 아니다. 기존 방 설정 및 활동 화면에 설치/켜기/대기·전달·검토 필요 이력 연결. 실행 전 Pi Web 재시작 필요. 실제 확장 로딩은 별도 검증 필요.

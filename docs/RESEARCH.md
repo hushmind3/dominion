@@ -195,3 +195,6 @@ SOFTWARE.
 - https://github.com/sting8k/pi-workspace-memory/tree/de35db758d5902954b66c5963bd2028116e6241d : 실제 index.ts, tools.ts, memoryMdCore.ts 검토. home 설정 직접 접근 및 project-scope. 개인 기억 후보로 기본 채택하지 않음.
 - https://github.com/microsoft/playwright-mcp/tree/v0.0.79 및 https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/mcp.md : 실제 원본 옵션, mcp__server__tool 이름, direct 노출 계약 확인. 정확한 기존 버전 원본을 테스트하며 새 기본 설치 없음.
 - 추가 발견(미채택/원본 검증 필요): https://pi.dev/packages/%40amaster.ai/pi-memory ; https://pi.dev/packages/pi-jarvis ; https://pi.dev/packages/thoth-mem ; https://pi.dev/packages/pi-nunc ; https://pi.dev/packages/gentle-engram ; https://pi.dev/packages/%40buyong/pi-codex ; https://github.com/kellykampen/pi-fleet ; https://github.com/eleqtrizit/pi-tasks ; https://github.com/aliou/pi-processes .
+
+## 2026-12-07 원격 다중 파일 적용 조사
+- 검색: Node.js fs rename link atomic file operations multiple files transaction limitations documentation; Git apply check atomic entire patch git documentation. https://nodejs.org/api/fs.html (공식 문서 검색), https://git-scm.com/docs/git-apply (공식 문서 검색), https://git-scm.com/docs/git-apply.html , https://git-scm.dev/docs/git-apply . Git apply는 패치 적용 전 검증에 유용하지만 정확한 UTF-8 bytes 및 CRLF 보존, 기존 비Git workspace, 외부 명령 없는 승인 계약을 위해 이번에는 미채택. Node 기존 파일별 primitive 유지. 신규 의존성/외부 소스 복사 없음.

@@ -21,7 +21,8 @@ export function parseTeamPlan(text,roster,{remote=false}={}){
   if(!readOnly&&!successCriteria.length)fail('Writer는 명시적인 완료 조건이 필요합니다.')
   if(readOnly&&successCriteria.some(c=>c.type==='command_succeeded'||c.type==='tool_succeeded'&&!['read','ls','grep','find'].includes(c.tool)))fail('읽기 전용 작업의 검증 조건 오류')
   const artifactPaths=remote?validateArtifactPaths(n.artifactPaths,readOnly):undefined
-  if(remote&&(readOnly?successCriteria.length:successCriteria.some(c=>!['file_exists','file_changed','file_contains','file_equals'].includes(c.type)||c.path!==artifactPaths[0])))fail('원격 완료 조건은 지정 산출물의 파일 조건만 허용합니다.')
+  if(remote&&(readOnly?successCriteria.length:successCriteria.some(c=>!['file_exists','file_changed','file_contains','file_equals'].includes(c.type)||!artifactPaths.includes(c.path))))fail('원격 완료 조건은 지정 산출물의 파일 조건만 허용합니다.')
+  if(remote&&!readOnly&&artifactPaths.some(p=>!successCriteria.some(c=>c.path===p)))fail('각 원격 산출물의 완료 조건 필요')
   return {id:n.id,agentId:n.agentId,...(remote?{artifactPaths}:{}),prompt:n.prompt,dependsOn,readOnly,successCriteria,status:'assigned',verified:false}
  })
  for(const n of tasks)if(n.dependsOn.some(d=>!ids.has(d)||d===n.id))fail('존재하지 않거나 자기 자신인 선행 작업')
