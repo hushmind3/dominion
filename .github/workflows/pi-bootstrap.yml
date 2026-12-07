@@ -18,6 +18,8 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm run check
       - run: npm test
+      - name: Check current PC evaluator without billable tools
+        run: npm run evaluate:dry-run
       - run: npm run build
       - name: Boot installed Pi SDK and serve built React with real HTTP
         run: node scripts/pi-smoke.mjs

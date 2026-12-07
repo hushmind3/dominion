@@ -32,7 +32,9 @@
     "check:stock": "npm run check:web-launcher && npm --prefix web run typecheck && npm --prefix web run build",
     "test:stock:browser": "node scripts/pi-web-browser-e2e.mjs",
     "setup:pi:experimental": "node scripts/install-pi-packages.mjs",
-    "test:stock:mcp": "node scripts/pi-web-mcp-e2e.mjs"
+    "test:stock:mcp": "node scripts/pi-web-mcp-e2e.mjs",
+    "evaluate": "node scripts/evaluate.mjs",
+    "evaluate:dry-run": "node scripts/evaluate.mjs --dry-run"
   },
   "dependencies": {
     "unpdf": "2.2.3",

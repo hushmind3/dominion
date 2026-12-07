@@ -23,13 +23,13 @@
   },
   {
     "id": "create_config",
-    "prompt": "Create evaluation-config.json containing an object with the field \"runtime\":\"pi-durable\" and a numeric \"version\":1. The output must be valid JSON.",
+    "prompt": "Create evaluation-config.json containing an object with the field \"runtime\":\"pi\" and a numeric \"version\":1. The output must be valid JSON.",
     "checks": [
       {
         "kind": "jsonFieldEquals",
         "path": "evaluation-config.json",
         "field": "runtime",
-        "equals": "pi-durable"
+        "equals": "pi"
       },
       {
         "kind": "jsonFieldEquals",

@@ -1,63 +1,106 @@
-import { readFile,writeFile,stat,realpath } from "node:fs/promises";
-import { createHash,randomUUID } from "node:crypto";
-import { resolve,relative,isAbsolute } from "node:path";
-const base=process.env.DOMINION_URL??"http://127.0.0.1:4322";
-const workspace=await realpath(resolve(process.env.DOMINION_WORKSPACE??"."));
-if(!process.argv.includes("--allow-effects")){
-  console.error("Evaluation runs real Pi tools and may incur model charges. Use --allow-effects deliberately.");
-  process.exitCode=2;
-}else{
-  const cases=JSON.parse(await readFile(new URL("../evaluation/cases.json",import.meta.url),"utf8"));
-  const runId=randomUUID().slice(0,8),results=[];
-  async function request(path,options){
-    const r=await fetch(base+path,options);
-    const data=await r.json();
-    if(!r.ok)throw Error(data.error??"HTTP "+r.status);
-    return data;
-  }
-  async function verify(check){
-    const target=resolve(workspace,check.path),part=relative(workspace,target);
-    if(part===".."||part.startsWith("../")||isAbsolute(part))return {ok:false,error:"path outside workspace"};
-    try{
-      const canonical=await realpath(target);
-      const rel=relative(workspace,canonical);
-      if(rel===".."||rel.startsWith("../")||isAbsolute(rel))return {ok:false,error:"symlink outside workspace"};
-      const info=await stat(canonical);
-      if(check.kind==="fileAbsent")return {ok:false,error:"still exists"};
-      if(!info.isFile()||info.size>16777216)return {ok:false,error:"not a file or too large"};
-      if(check.kind==="fileExists")return {ok:true};
-      const bytes=await readFile(canonical);
-      if(check.kind==="fileContains")return {ok:bytes.toString("utf8").includes(check.contains)};
-      if(check.kind==="fileSha256")return {ok:createHash("sha256").update(bytes).digest("hex")===check.contains};
-      if(check.kind==="jsonFieldEquals"){
-        const data=JSON.parse(bytes.toString("utf8"));
-        return {ok:Object.hasOwn(data,check.field)&&Object.is(data[check.field],check.equals)};
-      }
-      return {ok:false,error:"unsupported check"};
-    }catch(error){
-      if(error?.code==="ENOENT")return {ok:check.kind==="fileAbsent"};
-      return {ok:false,error:String(error?.message??error)};
-    }
-  }
-  for(const scenario of cases){
-    const id="eval_"+runId+"_"+scenario.id;
-    const started=Date.now();let answer="",checks=[],tokens=0,error=null;
-    try{
-      const sent=await request("/api/sessions/"+id+"/messages",{
-        method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:scenario.prompt})
-      });
-      answer=sent.answer??"";
-      checks=await Promise.all(scenario.checks.map(verify));
-      const transcript=await request("/api/sessions/"+id+"/messages");
-      tokens=(transcript.stats?.tokens?.input??0)+(transcript.stats?.tokens?.output??0);
-    }catch(e){error=String(e.message??e);}
-    const passed=!!checks.length&&checks.every(c=>c.ok)&&!error;
-    const result={id:scenario.id,passed,elapsedMs:Date.now()-started,tokens,checks,error,answer:answer.slice(0,1000)};
-    results.push(result);console.log(JSON.stringify(result));
-  }
-  const summary={runId,success:results.filter(r=>r.passed).length,total:results.length,results};
-  const file="evaluation-results-"+runId+".json";
-  await writeFile(file,JSON.stringify(summary,null,2)+"\n");
-  console.log("Saved:",file);
-  process.exitCode=summary.success===summary.total?0:1;
+// Deterministic artifact oracle for real DOMINION jobs executed by stock Pi.
+import {readFile,writeFile,realpath,lstat,stat,mkdir,mkdtemp} from 'node:fs/promises';
+import {randomUUID,createHash} from 'node:crypto';
+import {resolve,relative,isAbsolute,join,sep} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const checks={fileExists:'file_exists',fileAbsent:'file_absent',fileContains:'file_contains',fileSha256:'file_exists',jsonFieldEquals:'file_exists'};
+const terminal=new Set(['completed','failed','cancelled','needs_review']);
+export function validateCases(cases){
+ if(!Array.isArray(cases)||!cases.length)throw Error('Missing evaluation cases');
+ const ids=new Set();
+ for(const c of cases){
+  if(!c||typeof c.id!=='string'||!/^[a-z0-9_-]{2,64}$/.test(c.id)||ids.has(c.id)||typeof c.prompt!=='string'||!c.prompt.trim()||!Array.isArray(c.checks)||!c.checks.length||c.checks.length>20)throw Error('Invalid scenario');
+  ids.add(c.id);
+  for(const k of c.checks)if(!k||!Object.hasOwn(checks,k.kind)||typeof k.path!=='string'||!k.path.trim()||k.path.includes('\0')||isAbsolute(k.path)||/^[a-zA-Z]:/.test(k.path)||k.path.split(/[\\/]/).includes('..')||(k.kind==='fileContains'&&typeof k.contains!=='string')||(k.kind==='fileSha256'&&!/^[a-f0-9]{64}$/i.test(k.contains))||(k.kind==='jsonFieldEquals'&&typeof k.field!=='string'))throw Error('Invalid artifact check: '+c.id);
+ }
+ return cases;
 }
+export function acceptanceCriteria(list){
+ const seen=new Set(),out=[];
+ for(const k of list){
+  const row={type:checks[k.kind],path:k.path,...(k.kind==='fileContains'?{contains:k.contains}:{})},key=JSON.stringify(row);
+  if(!seen.has(key)){out.push(row);seen.add(key)}
+ }
+ return out;
+}
+export async function verifyArtifact(workspace,check){
+ const root=await realpath(workspace),file=resolve(root,check.path),rel=relative(root,file);
+ if(!rel||rel==='..'||rel.startsWith('..'+sep)||isAbsolute(rel))return {ok:false,error:'path escapes workspace'};
+ try{
+  let cursor=file;
+  while(cursor!==root){
+   const st=await lstat(cursor).catch(e=>e.code==='ENOENT'?null:Promise.reject(e));
+   if(st?.isSymbolicLink())return {ok:false,error:'symlink path'};
+   cursor=resolve(cursor,'..');
+  }
+  const resolved=await realpath(file),part=relative(root,resolved);
+  if(!part||part==='..'||part.startsWith('..'+sep)||isAbsolute(part))return {ok:false,error:'redirected file'};
+  const info=await stat(resolved);
+  if(check.kind==='fileAbsent')return {ok:false,error:'file exists'};
+  if(!info.isFile()||info.size>16*1024*1024)return {ok:false,error:'invalid file'};
+  if(check.kind==='fileExists')return {ok:true};
+  const data=await readFile(resolved);
+  if(check.kind==='fileContains')return {ok:data.includes(Buffer.from(check.contains))};
+  if(check.kind==='fileSha256')return {ok:createHash('sha256').update(data).digest('hex')===check.contains.toLowerCase()};
+  if(check.kind==='jsonFieldEquals'){
+   const value=JSON.parse(data.toString('utf8'));
+   return {ok:value!=null&&typeof value==='object'&&Object.hasOwn(value,check.field)&&Object.is(value[check.field],check.equals)};
+  }
+  return {ok:false,error:'unsupported check'};
+ }catch(e){return {ok:e?.code==='ENOENT'&&check.kind==='fileAbsent',...(e?.code==='ENOENT'?{}:{error:String(e.message||e)})}}
+}
+export function nativeUsage(data){
+ const messages=data?.context?.messages;
+ if(!Array.isArray(messages))return {providerCalls:null,cacheHitRate:null};
+ const uses=messages.filter(m=>m.role==='assistant'&&m.usage);
+ const sum=name=>uses.length&&uses.every(m=>Number.isFinite(m.usage[name])&&m.usage[name]>=0)?uses.reduce((total,m)=>total+m.usage[name],0):null;
+ const input=sum('input'),cached=sum('cacheRead'),written=sum('cacheWrite'),output=sum('output');
+ const total=input!==null&&cached!==null&&written!==null?input+cached+written:null;
+ return {providerCalls:uses.length,inputTokens:input,cacheReadTokens:cached,cacheWriteTokens:written,outputTokens:output,cacheHitRate:total>0?cached/total:null};
+}
+export async function evaluate({allowEffects=false,workspace=process.env.DOMINION_WORKSPACE||'.',base=process.env.DOMINION_URL||'http://127.0.0.1:4322',cases=JSON.parse(await readFile(new URL('../evaluation/cases.json',import.meta.url),'utf8')),fetcher=fetch}={}){
+ validateCases(cases);
+ const server=new URL(base);
+ if(server.protocol!=='http:'||!['127.0.0.1','localhost'].includes(server.hostname)||server.pathname!=='/'||server.username||server.password)throw Error('Evaluation requires local DOMINION server');
+ const root=await realpath(resolve(workspace));
+ if(!allowEffects)return {dryRun:true,caseCount:cases.length,caseIds:cases.map(c=>c.id)};
+ const providerId=process.env.DOMINION_EVAL_PROVIDER,model=process.env.DOMINION_EVAL_MODEL;
+ if(Boolean(providerId)!==Boolean(model))throw Error('Provide both provider and model or neither');
+ const timeout=Number(process.env.DOMINION_EVAL_TIMEOUT_MS||600000);
+ if(!Number.isSafeInteger(timeout)||timeout<10000||timeout>3600000)throw Error('Invalid evaluation timeout');
+ const id=randomUUID(),isolated=await mkdtemp(join(root,'.dominion-eval-')),results=[];
+ async function api(path,body){
+  const response=await fetcher(new URL(path,server),{method:body===undefined?'GET':'POST',...(body===undefined?{}:{headers:{'content-type':'application/json'},body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(30000)});
+  const data=await response.json();if(!response.ok)throw Error('HTTP '+response.status+': '+String(data.error||'Pi request failed'));
+  return data;
+ }
+ for(const scenario of cases){
+  const path=join(isolated,scenario.id);await mkdir(path,{mode:0o700});
+  const started=Date.now();let jobId=null,job=null,error=null,resultsOfChecks=[],usage=null;
+  try{
+   const created=await api('/product-api/jobs',{kind:'prompt',input:{prompt:scenario.prompt,workspaceDir:path,successCriteria:acceptanceCriteria(scenario.checks),toolsEnabled:true,...(providerId?{providerId,model}:{})}});
+   jobId=created.id;if(!jobId)throw Error('Product job ID missing');
+   for(;;){
+    job=await api('/product-api/jobs/'+encodeURIComponent(jobId));
+    if(terminal.has(job.status))break;
+    if(Date.now()-started>timeout){await api('/product-api/jobs/'+encodeURIComponent(jobId)+'/cancel',{}).catch(()=>{});throw Error('Timed out; work effects require manual inspection')}
+    await new Promise(r=>setTimeout(r,1000));
+   }
+   resultsOfChecks=await Promise.all(scenario.checks.map(c=>verifyArtifact(path,c)));
+   if(job.nativeSessionId)try{usage=nativeUsage(await api('/pi-api/sessions/'+encodeURIComponent(job.nativeSessionId)+'?tail=1000&tree=summary'))}catch{}
+  }catch(e){error=String(e.message||e)}
+  const passed=job?.status==='completed'&&job.result?.taskOutcome==='succeeded'&&resultsOfChecks.length===scenario.checks.length&&resultsOfChecks.every(c=>c.ok)&&!error;
+  const result={id:scenario.id,passed,jobId,piSessionId:job?.nativeSessionId||null,status:job?.status||'not_started',taskOutcome:job?.result?.taskOutcome||null,elapsedMs:Date.now()-started,checks:resultsOfChecks,usage,workspace:path,error};
+  results.push(result);console.log(JSON.stringify(result));
+ }
+ const report={runId:id,engine:'stock Pi Web 0.21.0 / Pi 1.8.0',providerId:providerId||'Pi default',model:model||'Pi default',workspace:isolated,success:results.filter(r=>r.passed).length,total:results.length,results};
+ const destination=join(isolated,'results.json');await writeFile(destination,JSON.stringify(report,null,2)+'\n',{flag:'wx',mode:0o600});
+ console.log('Results saved:',destination);return report;
+}
+async function main(){
+ if(!process.argv.includes('--allow-effects')&&!process.argv.includes('--dry-run'))throw Error('Pass --dry-run or --allow-effects (live Pi tools and model charges).');
+ const report=await evaluate({allowEffects:process.argv.includes('--allow-effects')});
+ console.log(JSON.stringify(report.dryRun?report:{success:report.success,total:report.total,workspace:report.workspace}));
+ if(!report.dryRun&&report.success!==report.total)process.exitCode=1;
+}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)main().catch(e=>{console.error(e);process.exitCode=2});
