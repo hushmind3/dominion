@@ -67,14 +67,15 @@ export function nativeUsage(data){
  const total=input!==null&&cached!==null&&written!==null?input+cached+written:null;
  return {providerCalls:uses.length,inputTokens:input,cacheReadTokens:cached,cacheWriteTokens:written,outputTokens:output,cacheHitRate:total>0?cached/total:null};
 }
-export async function evaluate({allowEffects=false,workspace=process.env.DOMINION_WORKSPACE||'.',base=process.env.DOMINION_URL||'http://127.0.0.1:4322',cases,fetcher=fetch}={}){
+export async function evaluate({allowEffects=false,workspace=process.env.DOMINION_WORKSPACE||'.',base=process.env.DOMINION_URL||'http://127.0.0.1:4322',cases,fetcher=fetch,modelSelection}={}){
  cases=cases??JSON.parse(await readFile(new URL('../evaluation/cases.json',import.meta.url),'utf8'));
  validateCases(cases);
  const server=new URL(base);
  if(server.protocol!=='http:'||!['127.0.0.1','localhost'].includes(server.hostname)||server.pathname!=='/'||server.username||server.password)throw Error('Evaluation requires local DOMINION server');
  const root=await realpath(resolve(workspace));
  if(!allowEffects)return {dryRun:true,caseCount:cases.length,caseIds:cases.map(c=>c.id)};
- const providerId=process.env.DOMINION_EVAL_PROVIDER,model=process.env.DOMINION_EVAL_MODEL;
+ const providerId=modelSelection?.providerId??process.env.DOMINION_EVAL_PROVIDER,model=modelSelection?.model??process.env.DOMINION_EVAL_MODEL;
+ if(modelSelection&&(!providerId||!model||typeof providerId!=='string'||typeof model!=='string'||providerId.length>128||model.length>256))throw Error('Explicit paired model selection requires providerId and model');
  if(Boolean(providerId)!==Boolean(model))throw Error('Provide both provider and model or neither');
  const timeout=Number(process.env.DOMINION_EVAL_TIMEOUT_MS||600000);
  if(!Number.isSafeInteger(timeout)||timeout<10000||timeout>3600000)throw Error('Invalid evaluation timeout');

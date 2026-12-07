@@ -1,0 +1,10 @@
+[
+  {
+    "providerId": "provider-a",
+    "model": "model-a"
+  },
+  {
+    "providerId": "provider-b",
+    "model": "model-b"
+  }
+]

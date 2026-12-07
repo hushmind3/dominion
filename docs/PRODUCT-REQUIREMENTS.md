@@ -38,6 +38,7 @@
 
 - `npm run evaluate:dry-run`: 모델/도구를 호출하지 않고 평가 케이스 구성 검사.
 - `npm run evaluate -- --allow-effects`: 비용 발생·파일 변경 가능. 한 케이스에 하나의 독립 작업 폴더를 만들고 현재 제품 API를 통해 순정 Pi 실행, 성공은 실제 산출물 및 제품 검증 동시 충족 때만 판정.
-- `DOMINION_EVAL_PROVIDER`, `DOMINION_EVAL_MODEL`을 함께 설정하면 모델 지정; `DOMINION_EVAL_TIMEOUT_MS` 지정 가능. 제공자의 캐시 보고가 없으면 캐시율은 미상.
+- `DOMINION_EVAL_PROVIDER`, `DOMINION_EVAL_MODEL`을 함께 설정하면 모델 지정; `DOMINION_EVAL_TIMEOUT_MS` 지정 가능.
+- `npm run evaluate:paired:dry-run -- --models-file evaluation/model-plan.example.json`: 동일 케이스·서로 다른 모델 계획을 검증하며 모델 호출 없음. `npm run evaluate:paired -- --allow-effects --models-file /개인경로/models.json`: 모든 모델에 동일 파일 oracle을 적용하고 승패·p50/p95·실제 Pi provider 사용량·캐시·사용자가 명시한 원화 토큰 단가를 집계. 미제공 사용량·단가를 0으로 환산하지 않음. 예시 모델 ID는 가상이며 실제 실행용 모델 설정은 개인 파일로 준비. 제공자의 캐시 보고가 없으면 캐시율은 미상.
 - 사용자 작업 완수의 독립 증거를 강화하기 위해 기본 평가 케이스에 파일 신규 작성·웹 UI 산출물·JSON 조건·기존 설정 수리(사전/사후 SHA-256)·복수 파일 일치 검사를 추가했다. 상태/파일 oracle이 모두 통과해야 합격으로 판정한다.
 - 테스트 모델의 녹색 CI는 실전 성능 우위 증명이 아니다. 심판 점수는 동일 조건 대조 실험을 마친 뒤에만 기술한다.
