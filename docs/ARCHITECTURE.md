@@ -1,5 +1,11 @@
 # branch3 현재 아키텍처 · 순정 Pi
 
+## 2026-12-07 원격 Writer 산출물 검토·적용 이식
+- 원본 branch2 2a3ce003의 src/remote.rs, src/remote_worker.rs, src/engine/services/tools/tools_remote_artifacts.rs 대조. src/product/remote-artifacts.mjs에서 실제 작업 경로·UTF-8·크기·일반 파일 여부·상위 symlink·hardlink 거부, 작업 제출 시 SHA-256 원본 baseline, worker 사본 일치 검사, 실제 반환 bytes/hash 확인, 정확한 before/after와 task/workspace/base/content에 바인딩된 reviewDigest, 적용 직전 충돌 검사, 새 파일 exclusive link/기존 파일 atomic rename 및 적용 후 해시 검사. 작업당 1개 64KiB 이하, 기존 상위 폴더만 지원. 원본 최대 8개 및 native Rust multi-file patch와 동일하지 않으며 파일 삭제·자동 병합·Git commit은 지원하지 않는다. 로컬 적용 중 외부 프로세스가 동시에 변경하지 않는 독점 workspace를 전제하고 OS-level sandbox나 원자적 compare-and-swap 보장은 아니다.
+- remote.mjs protocol v3: Worker별 명시 DOMINION_REMOTE_ALLOW_WRITES=1 및 UI remoteWrites 선택, 승인된 remote DAG와 단일 artifact manifest, 실제 Pi read/ls/grep/find/write/edit 도구 선택 및 receipt 경로 검사. 일반 명령 실행 금지. 도구 제한과 receipt 검사는 OS sandbox가 아니므로 별도 전용 사용자 계정/workspace 필요. 원본과 Worker의 대상 사본은 별도로 동일하게 준비해야 한다.
+- work.mjs: 원격 Writer의 실제 파일 조건을 제출/반환 시 검사, awaiting_artifacts 상태에서 DAG 중단. 기존 TeamActivity /api/activity/teams/:id/artifacts/:taskId GET, apply/reject 연결. 명시 검토 해시 승인 시 applying 영속 claim, 정확한 파일 반영 및 독립 완료 조건 검증 후 applied/후속 작업 재개. 거절/불일치/불확실한 효과는 후속 작업 차단. 적용 도중 재시작 시 자동 재적용하지 않는다. 기존 화면은 실제 전후 내용(이스케이프된 전체 문자열)을 보여주며 줄 단위 diff는 아니다.
+- 검증: 이전 remote tests 3개 run 47721554784/job 146310136256 통과, 해당 전체 workflow는 실패. 신규 test/product.remote-artifacts.test.mjs 2개 추가: 실제 파일 충돌/승인 digest/경로 검사, fixture Pi 경계의 원격 Writer → 검토 → 실제 로컬 파일 적용 → 후속 DAG. run 47722219463 확인 결과: 신규 테스트 결과 미확정. 실제 PC 2대 및 실모델 비용 발생 실행 없음. peer-mail과 독립 파일 실험·자동 전략 승격은 남아 있다.
+
 ## 2026-12-07 원격 PC Pi Worker — 읽기 전용 실행 경로
 - 원본 branch2 `2a3ce0033399574adb6aa76598f910469829f464`의 src/remote.rs, src/remote_worker.rs, src/engine/services/tools/tools_remote_artifacts.rs를 확인. 순정 Pi 원본 모델·도구 실행 루프 유지.
 - src/product/remote.mjs: 별도 opt-in loopback HTTP listener, 원격 전용 register/heartbeat/claim/renew/settle, SQLite 영속 Worker·작업 ledger, 개별 Worker별 토큰(원본 공통 토큰보다 좁은 권한), 고정 epoch, 45초 임대, 90초 온라인 TTL. 브라우저·데스크톱 API 요청 거부. 임대 만료 또는 coordinator 재시작은 needs_review, 자동 재실행 금지. 명시적으로 등록한 Worker만 표시하며 listener 실패 시 실행 불가. protocolVersion 2로 구형 Rust Worker와 혼용하지 않는다.
