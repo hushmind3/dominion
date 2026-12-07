@@ -62,6 +62,16 @@ export function ConversationTargetPicker({
   setBrowse(providerId||providers[0]?.id||'')
   setQuery('')
  },[open])
+ // The provider catalog is loaded asynchronously. If the dialog opens before
+ // the first response, the initial browse ID is empty. Reconcile it once the
+ // catalog arrives without overwriting an intentional provider selection.
+ useEffect(()=>{
+  if(!open||!providers.length)return
+  setBrowse(previous=>{
+   if(previous&&providers.some(provider=>provider.id===previous))return previous
+   return (providerId&&providers.some(provider=>provider.id===providerId)?providerId:providers[0].id)
+  })
+ },[open,providers,providerId])
  useEffect(()=>{
   if(open&&panel.position)inputRef.current?.focus({preventScroll:true})
  },[open,Boolean(panel.position),view])

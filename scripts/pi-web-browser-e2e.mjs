@@ -55,7 +55,20 @@ try{
  // Actual UI input -> native Pi RPC/SSE; never call the old Rust adapter.
  await page.getByRole('button',{name:'일반 대화',exact:true}).click();
  await page.getByRole('button',{name:'대화 상대 선택',exact:true}).click();
- await page.getByRole('button',{name:'Fixture',exact:true}).click({timeout:60000});
+
+ try{
+  await page.getByRole('button',{name:'Fixture',exact:true}).click({timeout:25000});
+ }catch(error){
+  // Never paper over missing model selection: report the real provider,
+  // model, and rendered dialog states to identify an SDK or UI regression.
+  const evidence=await page.evaluate(async()=>{
+   const read=async url=>{try{const r=await fetch(url);return {status:r.status,data:await r.json()}}catch(e){return {error:String(e)}}};
+   return {providers:await read('/pi-api/models?cwd='+encodeURIComponent((await read('/pi-api/default-cwd')).data?.cwd||'')),dialog:document.querySelector('[role="dialog"]')?.textContent?.slice(0,1200),errors:[...document.querySelectorAll('[role="alert"]')].map(node=>node.textContent)}
+  });
+  await mkdir('artifacts',{recursive:true});await page.screenshot({path:'artifacts/model-picker-diagnostic.png',fullPage:true});
+  console.error('DOMINION_MODEL_PICKER_DIAG',JSON.stringify(evidence));
+  throw error;
+ }
  const sent=page.waitForRequest(req=>req.method()==='POST'&&/\/pi-api\/agent\/[^/]+$/.test(new URL(req.url()).pathname)&&req.postDataJSON()?.type==='prompt',{timeout:60000});
  await page.locator('textarea').first().fill("Say hello");
  await page.locator('button.conversation-composer-send').click();
