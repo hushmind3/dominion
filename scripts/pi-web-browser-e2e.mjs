@@ -7,6 +7,29 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from '../web/node_modules/playwright/index.mjs';
 const dir=await mkdtemp(join(tmpdir(),'dominion-stock-e2e-'));
+async function waitUntil(fn,timeout=30000){
+ const deadline=Date.now()+timeout
+ while(Date.now()<deadline){
+  if(await fn())return
+  await new Promise(ok=>setTimeout(ok,250))
+ }
+ throw Error('Pi browser condition did not become true within '+timeout+'ms')
+}
+async function waitForProductJob(page,id,timeout=90000){
+ const deadline=Date.now()+timeout
+ while(Date.now()<deadline){
+  const job=await page.evaluate(async jobId=>{
+   const r=await fetch('/product-api/jobs/'+encodeURIComponent(jobId),{cache:'no-store'})
+   if(!r.ok)throw Error('Product job HTTP '+r.status)
+   return r.json()
+  },id)
+  if(['failed','cancelled','needs_review'].includes(job.status))throw Error('Pi product job '+id+' '+job.status+': '+(job.error||'inspect native session'))
+  if(job.status==='completed')return job
+  await new Promise(ok=>setTimeout(ok,250))
+ }
+ throw Error('Pi product job '+id+' did not complete within '+timeout+'ms')
+}
+
 let app,browser,requests=0;
 const model=createServer(async(req,res)=>{
  if(!req.url.endsWith('/chat/completions')){res.writeHead(404);res.end();return}
@@ -47,14 +70,14 @@ try{
  const mode=page.getByLabel('Code Mode 활성화',{exact:true});
  await mode.waitFor({timeout:30000});
  await mode.selectOption('always');
- await page.waitForFunction(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/tools/settings')).codemode==='always'});
+ await waitUntil(()=>page.evaluate(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/tools/settings')).codemode==='always'}));
  await mode.selectOption('automatic');
- await page.waitForFunction(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/tools/settings')).codemode==='automatic'});
+ await waitUntil(()=>page.evaluate(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/tools/settings')).codemode==='automatic'}));
  const queue=page.getByLabel('후속 요청 처리',{exact:true});
  await queue.selectOption('all');
- await page.waitForFunction(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/queue-modes')).followUpMode==='all'});
+ await waitUntil(()=>page.evaluate(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/queue-modes')).followUpMode==='all'}));
  await queue.selectOption('one-at-a-time');
- await page.waitForFunction(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/queue-modes')).followUpMode==='one-at-a-time'});
+ await waitUntil(()=>page.evaluate(async()=>{const {piApi}=await import('/src/pi-web.ts');return (await piApi('/api/queue-modes')).followUpMode==='one-at-a-time'}));
  await page.screenshot({path:'artifacts/stock-pi-tool-settings.png',fullPage:true});
  // Exercise the retained collaboration, context and package pages against the same real session.
  await page.goto('http://127.0.0.1:4322/#/rooms');
@@ -80,22 +103,9 @@ try{
  await page.locator('.page-rooms textarea').first().fill('모두 응답하세요.');
  await page.locator('.page-rooms button.conversation-composer-send').click();
  const group=await (await admitted).json();assert.ok(group.job?.id,JSON.stringify(group));
- console.log('PI_ROOM_ROUTING_EVIDENCE',JSON.stringify({roomId:roomCreated.id,roomAgents:roomCreated.agentIds,roomMode:roomCreated.routingMode,submittedMessage:group.message?.content,jobStatus:group.job.status,jobSpeakers:group.job.speakers,jobRequest:group.job.request}));
- assert.ok(Array.isArray(group.job.speakers)&&group.job.speakers.length>0,'No Pi room speakers were planned: '+JSON.stringify(group.job));
- await page.waitForFunction(async id=>{const j=await fetch('/product-api/jobs/'+id).then(r=>r.json());if(['needs_review','failed','cancelled'].includes(j.status))throw Error(j.error);return j.status==='completed'},group.job.id,{timeout:90000});
+ assert.deepEqual(group.job.speakers,roomCreated.agentIds,'Room must schedule every explicit participant');
+ await waitForProductJob(page,group.job.id);
  const groupRows=await page.evaluate(id=>fetch('/product-api/rooms/'+id+'/messages').then(r=>r.json()),roomCreated.id);
- const [finishedJob,finishedRoom]=await Promise.all([
-  page.evaluate(id=>fetch('/product-api/jobs/'+id).then(r=>r.json()),group.job.id),
-  page.evaluate(id=>fetch('/product-api/rooms/'+id+'/state').then(r=>r.json()),roomCreated.id)
- ]);
- const nativeRoomSessions=Object.values(finishedRoom.room?.nativeSessions||{});
- const nativeReplies=[];
- for(const nativeId of nativeRoomSessions){
-  const snapshot=await page.evaluate(id=>fetch('/pi-api/sessions/'+encodeURIComponent(id)+'?tail=1000').then(r=>r.json()),nativeId);
-  nativeReplies.push({id:nativeId,entries:snapshot.context?.messages?.map(m=>({role:m.role,text:JSON.stringify(m.content).slice(-600),stopReason:m.stopReason}))});
- }
- console.log('PI_ROOM_RESULT_EVIDENCE',JSON.stringify({status:finishedJob.status,steps:finishedJob.stepIndex,speakers:finishedJob.speakers,executions:finishedJob.executions,roomNativeSessions:finishedRoom.room?.nativeSessions,rows:groupRows.map(m=>({role:m.role,content:m.content})),nativeReplies}));
-
  assert.equal(groupRows.filter(m=>m.role==='assistant').length,roomCreated.agentIds.length);
  for(const m of groupRows.filter(m=>m.role==='assistant')){
   const transcript=await page.evaluate(id=>fetch('/pi-api/sessions/'+encodeURIComponent(id)+'?tail=1000').then(r=>r.json()),m.metadata.nativeSessionId);
@@ -105,7 +115,7 @@ try{
  await page.screenshot({path:'artifacts/stock-pi-original-group.png',fullPage:true});
  const scheduled=await page.evaluate(async cwd=>{const r=await fetch('/product-api/jobs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:'prompt',runAt:new Date(Date.now()+3000).toISOString(),input:{prompt:'Scheduled fixture job',workspaceDir:cwd,providerId:'fixture',model:'fixture',toolsEnabled:false}})});const d=await r.json();if(!r.ok)throw Error(d.error);return d},roomCreated.cwd);
  assert.equal(scheduled.status,'queued');
- await page.waitForFunction(async id=>{const j=await fetch('/product-api/jobs/'+id).then(r=>r.json());if(j.status==='needs_review')throw Error(j.error);return j.status==='completed'&&j.result.text==='STOCK_PI_BROWSER_OK'},scheduled.id,{timeout:90000});
+ const finishedScheduled=await waitForProductJob(page,scheduled.id);assert.equal(finishedScheduled.result?.text,'STOCK_PI_BROWSER_OK');
  console.log('PASS original group composer -> native Pi participant sessions, real scheduled prompt and persisted replies');
  await page.goto('http://127.0.0.1:4322/#/memory');
  await page.locator('textarea').first().waitFor({timeout:30000});
