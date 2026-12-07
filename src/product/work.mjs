@@ -482,12 +482,17 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   const nextId='scheduled-'+hash(previous.id,'repeat',previous.repeat.sequence+1)
   const existing=get('job',nextId)
   if(existing)return existing
+  let nextCondition
+  if(previous.condition){
+   try{nextCondition={...previous.condition,baseline:fileFingerprint(previous.input.workspaceDir,previous.condition.path)}}
+   catch(error){patch('job',previous.id,{repeatStoppedReason:'감시 파일 점검 실패: '+String(error.message||error)});return null}
+  }
   const at=now()
   const interval=previous.repeat.everyMinutes*60000
   // Skip downtime rather than launching an unlimited billable catch-up burst.
   const target=new Date(Math.max(Date.now()+interval,Date.parse(previous.runAt||at)+interval)).toISOString()
   const next=put('job',{id:nextId,kind:'prompt',input:{...previous.input},profile:previous.profile,
-   ...(previous.condition?{condition:{...previous.condition,baseline:fileFingerprint(previous.input.workspaceDir,previous.condition.path)}}:{}),
+   ...(nextCondition?{condition:nextCondition}:{}),
    repeat:{...previous.repeat,remaining:previous.repeat.remaining-1,sequence:previous.repeat.sequence+1},
    runAt:target,status:'queued',queuedAt:at,createdAt:at,executions:[],repeatOf:previous.id,
    repeatSeriesId:previous.repeatSeriesId||previous.id})
