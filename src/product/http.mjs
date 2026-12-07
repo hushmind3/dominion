@@ -1,3 +1,4 @@
+import {peerExtensionStatus,installPeerExtension} from './install-peer.mjs'
 import {memoryExtensionStatus,installMemoryExtension} from './install-memory.mjs'
 import {openProductMemory} from './memory.mjs'
 import {join} from 'node:path'
@@ -27,6 +28,8 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
    let db
    try{
     const method=req.method
+    if(path==='/product-api/rooms/peer-extension'&&method==='GET')return response(res,200,await peerExtensionStatus(agentDir))
+    if(path==='/product-api/rooms/peer-extension'&&method==='POST'){const body=await readBody(req);if(body.confirm!==true)return response(res,400,{error:'사용자 확인 필요'});return response(res,200,await installPeerExtension(agentDir))}
     if(path==='/product-api/memory/extension'&&method==='GET')return response(res,200,await memoryExtensionStatus(agentDir))
     if(path==='/product-api/memory/extension'&&method==='POST'){const body=await readBody(req);if(body.confirm!==true)return response(res,400,{error:'사용자 확인 필요'});return response(res,200,await installMemoryExtension(agentDir))}
     if(path==='/product-api/channels'||path.startsWith('/product-api/channels/')){
