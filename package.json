@@ -34,7 +34,8 @@
     "setup:pi:experimental": "node scripts/install-pi-packages.mjs",
     "test:stock:mcp": "node scripts/pi-web-mcp-e2e.mjs",
     "evaluate": "node scripts/evaluate.mjs",
-    "evaluate:dry-run": "node scripts/evaluate.mjs --dry-run"
+    "evaluate:dry-run": "node scripts/evaluate.mjs --dry-run",
+    "package:portable": "node scripts/package-portable.mjs"
   },
   "dependencies": {
     "unpdf": "2.2.3",

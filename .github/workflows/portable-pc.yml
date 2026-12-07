@@ -1,0 +1,36 @@
+name: DOMINION Pi portable PC packaging
+on:
+  push:
+    branches: [branch3]
+    paths:
+      - 'scripts/package-portable.mjs'
+      - 'start-dominion.cmd'
+      - 'start-dominion.command'
+      - 'start-dominion.sh'
+      - 'test/portable-package.test.mjs'
+      - '.github/workflows/portable-pc.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify portable packaging without secrets or secondary harness
+        run: node --test test/portable-package.test.mjs
+      - name: Build distributable PC archive
+        run: npm run package:portable
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: dominion-branch3-pi-portable
+          path: artifacts/DOMINION-branch3-portable.tar.gz
