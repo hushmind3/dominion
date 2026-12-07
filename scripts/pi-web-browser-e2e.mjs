@@ -146,11 +146,19 @@ try{
  // Verify the actual Pi model provider receives a previously stored fact.
  // The sentinel is never present in the new user prompt.
  const beforeRecall=modelBodies.length;
+ const nativeTools=await page.evaluate(async sessionId=>{
+  const r=await fetch('/pi-api/agent/'+encodeURIComponent(sessionId),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'get_tools'})});
+  return r.json();
+ },id);
+ console.log('MEMORY_EXTENSION_DIAG',JSON.stringify({nativeTools:nativeTools?.data?.map(x=>({name:x.name,active:x.active})),savedMemoryId:savedMemory.id}));
  await page.evaluate(async sessionId=>{
   const r=await fetch('/pi-api/agent/'+encodeURIComponent(sessionId),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'prompt',message:'DOMINION 기억 원본 UI 내용을 참고해 설명하세요'})});
   const d=await r.json();if(!r.ok||d.success!==true)throw Error('Native Pi recall prompt rejected: '+JSON.stringify(d));
  },id);
- await waitUntil(()=>modelBodies.slice(beforeRecall).some(body=>body.includes('6F8AB1')),30000);
+ await waitUntil(()=>modelBodies.slice(beforeRecall).some(body=>body.includes('6F8AB1')),12000).catch(err=>{
+  console.log('MEMORY_PROVIDER_DIAG',JSON.stringify({requestCount:modelBodies.length-beforeRecall,recent:modelBodies.slice(beforeRecall).map(x=>x.slice(-1600))}));
+  throw err;
+ });
  assert.ok(modelBodies.slice(beforeRecall).some(body=>body.includes('6F8AB1')),'Saved memory must reach the native Pi provider prompt');
  console.log('PASS stock Pi before_agent_start injects scoped saved memory into the actual provider request');
 
