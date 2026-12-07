@@ -1,7 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {Archive, Check, KeyRound, RefreshCw, RotateCcw, ShieldAlert, TriangleAlert} from 'lucide-react'
 import {post} from '../../api'
-import {piWebEnabled} from '../../pi-web'
 import {Button, TextInput} from '../../components/Primitives'
 import {Action, Notice, Panel, StateTag, Subheading, useRemote} from '../../components/UI'
 import {formatDateTime, t} from '../../i18n'
@@ -102,8 +101,7 @@ export function BackupPanel() {
   const restore = () => run('restore', async () => {
     if (!canConfirm || !selectedBackup || !confirm) return
     setConfirmedSnapshot('')
-    const result=await post<{path?:string;liveReplaced?:boolean}>('/api/system/restore', {path: selectedBackup.name, confirm: true})
-    if(piWebEnabled){setMessage('검증된 복원본을 별도 경로에 저장했습니다: '+result.path+' · 실행 중 DB는 변경하지 않았습니다.');return}
+    await post('/api/system/restore', {path: selectedBackup.name, confirm: true})
     setMessage(t('ops.backup.restored'))
     window.setTimeout(() => window.location.reload(), 1200)
   })
@@ -111,7 +109,7 @@ export function BackupPanel() {
   const rotateBackupKeys = () => run('backupKeys', async () => {
     const result = await post<{activeVersion: number; retainedVersions: number[]; reencrypted: number}>('/api/system/backup-keys/rotate', {keepOld})
     await reload()
-    setMessage(piWebEnabled?'새 백업 키 버전 '+result.activeVersion+' 활성화. 기존 키와 백업을 그대로 보존했습니다.':t('ops.backup.keysRotated', {version: result.activeVersion, count: result.reencrypted}))
+    setMessage(t('ops.backup.keysRotated', {version: result.activeVersion, count: result.reencrypted}))
   })
 
   const rotateSecretKey = () => run('secretKey', async () => {
@@ -122,7 +120,7 @@ export function BackupPanel() {
 
   return <Panel className="min-w-0 p-5 xl:col-span-2">
     <Subheading title={t('ops.backup')} extra={<Archive size={19}/>}/>
-    <p>{piWebEnabled?'DOMINION 제품 SQLite만 암호화 백업합니다. Pi 세션·인증 파일과 채널 키는 별도 보존해야 합니다. 복원은 별도 검증 사본을 생성하며 라이브 DB를 교체하지 않습니다.':t('ops.backup.desc')}</p>
+    <p>{t('ops.backup.desc')}</p>
     <Notice message={maintenance.error||backupKeys.error||secretKey.error||backups.error}/>
     <div className="mt-2 flex items-start gap-2 rounded-xl border border-[#EED9CC] bg-brand-wash p-3 text-[11px] leading-5 text-[#7C5A48]" role="note">
       <TriangleAlert size={15} className="mt-0.5 shrink-0"/>
@@ -157,7 +155,7 @@ export function BackupPanel() {
           <span className="text-[11px] text-ink-soft">{secretKeyKnown?t('ops.backup.previousKeys', {count: secretKey.value.previousKeys ?? 0}):secretKey.loading?t('ops.loading'):t('ops.dataUnavailable')}</span>
         </div>
         <p className="mt-1 text-[11px] leading-5 text-ink-soft">{t('ops.backup.secret.desc')}</p>
-        <Button variant="secondary" className="mt-2" onClick={rotateSecretKey} disabled={piWebEnabled||!active||!maintenanceKnown||!secretKeyKnown||Boolean(busy)}>
+        <Button variant="secondary" className="mt-2" onClick={rotateSecretKey} disabled={!active||!maintenanceKnown||!secretKeyKnown||Boolean(busy)}>
           <KeyRound size={15}/> {busy === 'secretKey' ? t('ops.backup.rotating') : t('ops.backup.rotateSecret')}
         </Button>
       </div>

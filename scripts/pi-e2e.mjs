@@ -151,8 +151,8 @@ try{
     text:"DOMINION preference keyword UPDATED-ORBIT",importance:3
   });
   assert.equal(updated.version,2);
-  const memoryHistory=await makeRequest("/api/memory/"+fact.id+"/revisions","GET");
-  assert.equal(memoryHistory.revisions[0].text,fact.text);
+  const history=await makeRequest("/api/memory/"+fact.id+"/revisions","GET");
+  assert.equal(history.revisions[0].text,fact.text);
   await bridge.selectModel("memoryB","fixture","fixture");
   const changedFact=await bridge.send("memoryB","Recall my DOMINION preference");
   assert.equal(changedFact.answer,"MEMORY_UPDATED_FACT_SEEN");

@@ -40,8 +40,8 @@ async function fileToBase64(file:File):Promise<string>{
  return btoa(binary)
 }
 function supportedChatFile(file:File):boolean{
- return /^(?:image\/(?:png|jpeg|gif|webp)|text\/|application\/(?:json|xml|pdf))/.test(file.type)||
-  /\.(?:pdf|txt|md|csv|ts|tsx|js|mjs|json|py|rs|yaml|yml|xml|html|css|log|sql)$/i.test(file.name)
+ return /^(?:image\/(?:png|jpeg|gif|webp)|text\/|application\/(?:json|xml))/.test(file.type)||
+  /\.(?:txt|md|csv|ts|tsx|js|mjs|json|py|rs|yaml|yml|xml|html|css|log|sql)$/i.test(file.name)
 }
 const chatDraftPrefix='dominion.chat.draft.v1:'
 type ChatExecutionMode='chat'|'agent'
@@ -148,7 +148,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   if(!selection)return
   const next=[...draftFiles]
   for(const file of Array.from(selection)){
-   if(!supportedChatFile(file)){setError('이미지(PNG/JPG/WEBP/GIF), PDF 또는 텍스트 파일만 첨부할 수 있습니다.');continue}
+   if(!supportedChatFile(file)){setError('이미지(PNG/JPG/WEBP/GIF) 또는 텍스트 파일만 첨부할 수 있습니다.');continue}
    if(file.size>maxFileBytes){setError('파일 한 개는 최대 8MiB입니다.');continue}
    if(next.some(item=>item.name===file.name&&item.size===file.size&&item.lastModified===file.lastModified))continue
    if(next.length>=maxFileCount||next.reduce((sum,item)=>sum+item.size,0)+file.size>maxTotalBytes){
@@ -346,7 +346,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   setLearning(true);setError('');setCommandInfo('');
   let queued=false;
   try{
-   const response=await post<{jobId?:string;result?:LearningResult;message?:string}>('/api/sessions/'+current+'/learn',{semantic:!piWebEnabled});
+   const response=await post<{jobId?:string;result?:LearningResult;message?:string}>('/api/sessions/'+current+'/learn',{});
    if(response.jobId){queued=true;setLearningJob({id:response.jobId,scope:current});return;}
    if(view.current===current){
     if(response.message)setCommandInfo(response.message);
@@ -607,7 +607,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     model:piWebEnabled||executionMode==='chat'?model:manual?.model,input:text,attachmentIds,
     toolsEnabled:executionMode==='agent'&&toolsEnabled,
     toolsExecutionEnabled:executionMode==='agent'&&toolsEnabled,
-    autoLearning:executionMode==='agent'&&autoLearn,
+    autoLearning:!piWebEnabled&&executionMode==='agent'&&autoLearn,
     reasoningLanguage:reasoningKo?'ko':'original',reasoningEffort:reasoningEffort||undefined,thinking:selectedProvider?.kind==='codex'?(reasoningEffort==='none'?false:canDisableThinking?thinkingEnabled:undefined):thinkingEnabled,
    },event=>{
     if(controller.signal.aborted||stoppingRef.current||stream.current!==controller)return;
@@ -705,7 +705,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
        <span className="chat-execution-mode-hint">{executionMode==='chat'?(webSearchEnabled?'공개 웹 검색만 허용':'도구 사용 없이 모델과 대화'):'파일·도구·MCP 작업 가능'}</span>
      </div>
      <DraftAttachments files={draftFiles} disabled={busy} onRemove={(_,index)=>removeFile(index)}/>
-     <input ref={fileInputRef} type="file" className="sr-only" multiple accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,.txt,.md,.csv,.ts,.tsx,.js,.mjs,.json,.py,.rs,.yaml,.yml,.xml,.html,.css,.log,.sql" aria-label="첨부 파일 선택" disabled={busy} onChange={e=>{addFiles(e.currentTarget.files);e.currentTarget.value=''}}/>
+     <input ref={fileInputRef} type="file" className="sr-only" multiple accept="image/png,image/jpeg,image/webp,image/gif,.txt,.md,.csv,.ts,.tsx,.js,.mjs,.json,.py,.rs,.yaml,.yml,.xml,.html,.css,.log,.sql" aria-label="첨부 파일 선택" disabled={busy} onChange={e=>{addFiles(e.currentTarget.files);e.currentTarget.value=''}}/>
      <ConversationInput ref={inputRef} placeholder={t("chat.inputPlaceholder")} value={input} onChange={e=>{const next=e.target.value;setInput(next);setSlashOpen(next.startsWith('/')&&!next.includes('\n'));setSlashActive(0)}} onKeyDown={appendKey} onPaste={handleClipboardFiles} aria-controls="dominion-slash-menu" aria-expanded={slashOpen}/>
      <div className="chat-composer-controls conversation-composer-controls">
       <div className="chat-composer-options conversation-composer-options">
@@ -724,7 +724,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
 
        <ReasoningSelect value={reasoningEffort} onChange={effort=>{setReasoningEffort(effort);setThinkingEnabled(effort!=='none')}} model={selectedModel} requireCatalog={piWebEnabled||selectedProvider?.kind==='codex'} defaultLabel={executionMode==='agent'&&activeAgent?.reasoningEffort?`에이전트 설정 (${activeAgent.reasoningEffort})`:t('chat.reasoningAuto')} className="chat-reasoning !h-7 !w-auto !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-[11px] !font-semibold !text-[#5C544A]"/>
 
-       <ConversationSettings open={showSettings} onOpenChange={open=>{setShowSettings(open);if(open){setPermissionOpen(false)}}} showReasoning={showReasoning} setShowReasoning={setShowReasoning} reasoningKo={reasoningKo} setReasoningKo={setReasoningKo} thinkingEnabled={thinkingEnabled} setThinkingEnabled={setThinkingEnabled} canDisableThinking={canDisableThinking} reasoningEffort={reasoningEffort} setReasoningEffort={setReasoningEffort} toolsEnabled={executionMode==='agent'&&toolsEnabled} setToolsEnabled={value=>{if(value)setExecutionMode('agent');setToolsEnabled(value)}} autoLearn={executionMode==='agent'&&autoLearn} setAutoLearn={value=>{if(value)setExecutionMode('agent');setAutoLearn(value)}} learning={learning} learnDisabled={!current||Boolean(selectedSession?.roomId)||busy} nativePi={piWebEnabled} onLearn={learnSession}/>
+       <ConversationSettings open={showSettings} onOpenChange={open=>{setShowSettings(open);if(open){setPermissionOpen(false)}}} showReasoning={showReasoning} setShowReasoning={setShowReasoning} reasoningKo={reasoningKo} setReasoningKo={setReasoningKo} thinkingEnabled={thinkingEnabled} setThinkingEnabled={setThinkingEnabled} canDisableThinking={canDisableThinking} reasoningEffort={reasoningEffort} setReasoningEffort={setReasoningEffort} toolsEnabled={executionMode==='agent'&&toolsEnabled} setToolsEnabled={value=>{if(value)setExecutionMode('agent');setToolsEnabled(value)}} autoLearn={executionMode==='agent'&&autoLearn} setAutoLearn={value=>{if(value)setExecutionMode('agent');setAutoLearn(value)}} learning={learning} learnDisabled={piWebEnabled||!current||Boolean(selectedSession?.roomId)||busy} nativePi={piWebEnabled} onLearn={learnSession}/>
       </div>
       <div className="ml-auto flex items-center gap-2">
        <span className="hidden text-[10px] text-ink-subtle sm:inline">{t('chat.enterHint')}</span>
