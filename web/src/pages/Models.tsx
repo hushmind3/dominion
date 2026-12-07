@@ -27,7 +27,7 @@ export function ModelHub(){
    <div className="flex flex-wrap gap-1 rounded-xl border border-divider bg-surface p-1">
     {tabs.map(item=><Button variant="bare" key={item.id} type="button" onClick={()=>{setTab(item.id);setCategory('all');if(item.id==='connect')setBrowseProviderId('')}} className={'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors '+(tab===item.id?'bg-brand text-white':'text-ink-secondary hover:bg-surface-hover')}>{item.label}{item.count!==undefined&&<span className={'rounded px-1.5 py-0.5 text-[10px] '+(tab===item.id?'bg-white/20':'bg-[#F0EAE0] text-ink-soft')}>{item.count}</span>}</Button>)}
    </div>
-   {tab!=='local'&&<Button type="button" onClick={()=>open()} className="ml-auto inline-flex h-8 items-center gap-2 rounded-lg border border-border-field bg-white px-3 text-[11px] font-semibold text-ink-strong hover:bg-surface-soft"><Plus size={14}/> {t('models.apiAdd')}</Button>}
+   {<Button type="button" onClick={()=>{open();if(tab==='local')hub.setLocal(true)}} className="ml-auto inline-flex h-8 items-center gap-2 rounded-lg border border-border-field bg-white px-3 text-[11px] font-semibold text-ink-strong hover:bg-surface-soft"><Plus size={14}/> {t('models.apiAdd')}</Button>}
    {tab==='providers'&&<><div className="relative min-w-[180px] flex-1 sm:max-w-[280px]"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-placeholder"/><TextInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('models.providerSearch')} className="!pl-8 !text-[12px]"/></div>
     {tab==='providers'&&<div className="flex flex-wrap gap-1">{(['all','free','cloud'] as const).map(value=><Button variant="bare" key={value} type="button" onClick={()=>setCategory(value)} className={'rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold '+(category===value?'border-brand bg-brand-soft text-brand-hover':'border-divider bg-white text-muted')}>{t(value==='all'?'models.filter.all':value==='free'?'models.filter.free':'models.filter.cloud')}</Button>)}</div>}</>}
   </div>
@@ -40,10 +40,10 @@ export function ModelHub(){
 
   {!piWebEnabled&&<ModelAccountsPanel hub={hub}/>}
 
-  {tab==='local'&&<div className="mb-4">{piWebEnabled?<PiNativeLocalModels/>:<ModelExplorer initialView={localExplorerView} key={localExplorerView}/>}</div>}
+  {tab==='local'&&<div className="mb-4">{piWebEnabled?<PiNativeLocalModels key={savedId+'|'+removedName}/>:<ModelExplorer initialView={localExplorerView} key={localExplorerView}/>}</div>}
   {(tab==='providers'||tab==='local')&&<section className="rounded-2xl border border-divider bg-surface p-4 shadow-[0_1px_2px_rgba(36,33,29,.04)]">
-   <details open={tab==='providers'}>
-    <summary className="cursor-pointer text-[12px] font-semibold text-ink-strong">{tab==='local'?'외부 로컬 서버 연결 (고급) · Ollama / LM Studio 등': 'API 연결 추가·관리'}</summary>
+   <details open>
+    <summary className="cursor-pointer text-[12px] font-semibold text-ink-strong">{tab==='local'?'로컬 서버 연결 · Ollama / LM Studio / llama.cpp / vLLM': 'API 연결 추가·관리'}</summary>
     <div className="mt-3">
    {tab==='providers'&&<div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="m-0 text-[14px] font-semibold text-ink-strong">등록된 API 연결</h2><span className="text-[11px] text-muted">{visibleProviders.length}개 연결</span></div>}
 

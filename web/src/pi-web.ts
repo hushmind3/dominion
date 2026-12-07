@@ -3,6 +3,14 @@
 import type {ChatRequest,StreamEvent,Approval} from './api'
 // The shipped frontend always uses the stock Pi transport, without a second agent engine.
 export const piWebEnabled=true as const
+// Local-network classification is presentation-only; Pi remains the model runtime.
+export function isLocalModelAddress(value:string){
+ try{
+  const url=new URL(value),h=url.hostname.toLowerCase()
+  if(!['http:','https:'].includes(url.protocol))return false
+  return h==='localhost'||h==='[::1]'||h.endsWith('.local')||/^127\./.test(h)||/^10\./.test(h)||/^192\.168\./.test(h)||/^172\.(1[6-9]|2\d|3[01])\./.test(h)
+ }catch{return false}
+}
 const pending=new Map<string,Approval>()
 export const piCommand=(id:string,body:Record<string,unknown>,signal?:AbortSignal)=>cmd(id,body,signal).then(d=>{if(d.success!==true)throw Error('Pi 명령 실패');return d.data})
 const newSessions=new Map<string,boolean>()
@@ -80,10 +88,13 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
    if(!api)return json({error:'Codex는 계정 인증 메뉴에서 로그인하세요.'},400);
    const priorModel=(prior?.models||[]).find((m:any)=>m.id===modelId);
    const model={...priorModel,id:modelId,name:priorModel?.name||modelId,...(input.contextWindow?{contextWindow:input.contextWindow}:{}),...(input.maxTokens?{maxTokens:input.maxTokens}:{})};
-   const provider={...prior,name:input.name||prior?.name||id,baseUrl,api,...(input.apiKey?{apiKey:input.apiKey}:{}),models:[...(prior?.models||[]).filter((m:any)=>m.id!==modelId),model]};
+   // Pi requires an auth value to expose keyless local models in its available-model list.
+   // Explicit credentials always win; never substitute a key for cloud providers.
+   const keylessLocal=isLocalModelAddress(baseUrl)&&input.kind!=='anthropic';
+   const provider={...prior,name:input.name||prior?.name||id,baseUrl,api,...(input.apiKey?{apiKey:input.apiKey}:!prior?.apiKey&&keylessLocal?{apiKey:'local-no-billing'}:{}),models:[...(prior?.models||[]).filter((m:any)=>m.id!==modelId),model]};
    if(testing){const d=await upstream('/api/models-config/test',{method:'POST',body:JSON.stringify({providerName:id,provider,model})});return json({ok:d.ok,message:d.error||d.responseText,status:d.status});}
    await upstream('/api/models-config',{method:'PUT',body:JSON.stringify({...config,providers:{...providers,[id]:provider}})});
-   return json({id,name:provider.name,baseUrl,kind:input.kind,model:modelId,enabled:true,hasKey:!!provider.apiKey,local:/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(baseUrl),piCustom:true});
+   return json({id,name:provider.name,baseUrl,kind:input.kind,model:modelId,enabled:true,hasKey:!!provider.apiKey,local:isLocalModelAddress(baseUrl),piCustom:true});
   }
   if(method==='GET'&&(p==='/api/providers'||/^\/api\/providers\/[^/]+\/models$/.test(p))){
    const d=await getModels(init.signal??undefined)
@@ -92,7 +103,7 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
    if(d.defaultModel&&groups.has(d.defaultModel.provider))groups.get(d.defaultModel.provider).model=d.defaultModel.modelId
    if(p==='/api/providers'){
     const cfg=await upstream('/api/models-config',{signal:init.signal});
-    for(const [id,c] of Object.entries(cfg.providers||{}) as [string,any][]){const existing=groups.get(id);if(!existing)continue;Object.assign(existing,{name:c.name||existing.name,baseUrl:c.baseUrl||'',kind:c.api==='anthropic-messages'?'anthropic':'openai',piCustom:true,hasKey:!!c.apiKey,local:/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(c.baseUrl||'')})}
+    for(const [id,c] of Object.entries(cfg.providers||{}) as [string,any][]){const existing=groups.get(id)||{id,name:id,enabled:true,model:c.models?.[0]?.id};Object.assign(existing,{name:c.name||existing.name,baseUrl:c.baseUrl||'',kind:c.api==='anthropic-messages'?'anthropic':'openai',piCustom:true,hasKey:!!c.apiKey,local:isLocalModelAddress(c.baseUrl||'')});groups.set(id,existing)}
     return json([...groups.values()].sort((a,b)=>Number(b.id===d.defaultModel?.provider)-Number(a.id===d.defaultModel?.provider)))
    }
    const provider=decodeURIComponent(p.split('/')[3])

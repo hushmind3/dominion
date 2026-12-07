@@ -52,6 +52,23 @@ try{
  const page=await browser.newPage();
  await page.goto('http://127.0.0.1:4322');
  await page.locator('textarea').first().waitFor({timeout:30000});
+ // Register a keyless local endpoint through the same adapter used by the DOMINION provider dialog.
+ const localRegistration=await page.evaluate(async baseUrl=>{
+  const {piWebFetch}=await import('/src/pi-web.ts');
+  const response=await piWebFetch('/api/providers',{method:'POST',body:JSON.stringify({name:'Local regression',baseUrl,kind:'openai',local:true,model:'fixture'})});
+  const result=await response.json();if(!response.ok)throw Error(result.error);return result;
+ },'http://127.0.0.1:'+model.address().port+'/v1');
+ assert.equal(localRegistration.local,true);
+ await waitUntil(()=>page.evaluate(async id=>{const {piApi}=await import('/src/pi-web.ts');const result=await piApi('/api/models');return result.modelList.some(m=>m.provider===id&&m.id==='fixture')},localRegistration.id));
+ const localJob=await page.evaluate(async providerId=>{
+  const {piWorkspace}=await import('/src/pi-web.ts');
+  const r=await fetch('/product-api/jobs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:'prompt',input:{prompt:'Keyless local provider regression',workspaceDir:await piWorkspace(),providerId,model:'fixture',toolsEnabled:false}})});
+  const d=await r.json();if(!r.ok)throw Error(d.error);return d;
+ },localRegistration.id);
+ await waitForProductJob(page,localJob.id);
+ assert.ok(modelBodies.some(body=>body.includes('Keyless local provider regression')));
+ await page.evaluate(async id=>{const {piWebFetch}=await import('/src/pi-web.ts');const r=await piWebFetch('/api/providers/'+encodeURIComponent(id),{method:'DELETE'});if(!r.ok)throw Error((await r.json()).error)},localRegistration.id);
+ console.log('PASS DOMINION keyless local provider registration, native model selection and execution');
  // Actual UI input -> native Pi RPC/SSE; use only stock Pi runtime.
  await page.getByRole('button',{name:'일반 대화',exact:true}).click();
  await page.getByRole('button',{name:'대화 상대 선택',exact:true}).click();

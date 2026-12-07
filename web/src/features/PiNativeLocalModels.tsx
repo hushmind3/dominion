@@ -2,13 +2,12 @@ import {useCallback,useEffect,useMemo,useState} from 'react'
 import {HardDrive,RefreshCw} from 'lucide-react'
 import {Button,TextInput} from '../components/Primitives'
 import {Panel} from '../components/UI'
-import {piApi} from '../pi-web'
+import {piApi,isLocalModelAddress} from '../pi-web'
 
 type NativeModel={id:string;provider:string;name?:string;contextWindow?:number;reasoning?:boolean}
 type NativeModelsResponse={modelList:NativeModel[];defaultModel?:{provider?:string;modelId?:string}}
 type ProviderConfig={name?:string;baseUrl?:string;api?:string}
 type NativeConfig={providers?:Record<string,ProviderConfig>}
-const localAddress=(value:string)=>/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(value)
 const nativeLocal=(value:string)=>/^(?:ollama|lmstudio|lm-studio|llama-cpp|llamacpp|vllm|mlx|local)(?:$|[-_])/i.test(value)
 
 /** Native Pi models only: no retired Rust download or runtime-service endpoints. */
@@ -32,7 +31,7 @@ export function PiNativeLocalModels(){
  useEffect(()=>{void load()},[load])
  const local=useMemo(()=>models.filter(model=>{
   const config=configs[model.provider]
-  return nativeLocal(model.provider)||localAddress(String(config?.baseUrl||''))
+  return nativeLocal(model.provider)||isLocalModelAddress(String(config?.baseUrl||''))
  }).filter(model=>{
   const needle=query.trim().toLowerCase()
   return !needle||(model.id+' '+model.provider+' '+(model.name||'')).toLowerCase().includes(needle)
@@ -57,7 +56,7 @@ export function PiNativeLocalModels(){
     </div>
     <a className="text-xs font-semibold text-brand underline" href={'#/chat?provider='+encodeURIComponent(model.provider)+'&model='+encodeURIComponent(model.id)}>이 모델로 대화</a>
    </div>)}
-   {!loading&&!error&&!local.length&&<p className="py-4 text-xs text-muted">현재 Pi가 등록한 로컬 모델이 없습니다. 아래 API 연결에서 로컬 서버 주소와 모델 ID를 등록할 수 있습니다.</p>}
+   {!loading&&!error&&!local.length&&<p className="py-4 text-xs text-muted">현재 Pi에서 선택 가능한 로컬 모델이 없습니다. 아래 연결에서 서버 주소와 정확한 모델 ID를 등록하세요. 이미 등록한 모델이 보이지 않으면 설정을 열고 저장한 후 새로고침하세요.</p>}
   </div>
   <p className="text-[11px] text-muted">모델 다운로드와 서버 구동은 Ollama, LM Studio, llama.cpp 등 해당 실행기에서 관리합니다. 여기서는 설치·구동 성공을 추정하지 않습니다.</p>
  </Panel>
