@@ -33,7 +33,7 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
    let db
    try{
     const method=req.method
-    if(path==='/product-api/system/backup'&&method==='POST')return response(res,200,await backups.create())
+    if(path==='/product-api/system/backup'&&method==='POST')return response(res,200,await backups.create(await readBody(req)))
     if(path==='/product-api/system/backups'&&method==='GET')return response(res,200,await backups.list())
     if(path==='/product-api/system/backup-keys'&&method==='GET')return response(res,200,await backups.keyStatus())
     if(path==='/product-api/system/backup-keys/rotate'&&method==='POST'){await readBody(req);return response(res,200,await backups.rotate())}

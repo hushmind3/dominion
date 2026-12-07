@@ -5,7 +5,7 @@ import {piWebEnabled} from '../../pi-web'
 import {Button, TextInput} from '../../components/Primitives'
 import {Action, Notice, Panel, StateTag, Subheading, useRemote} from '../../components/UI'
 import {formatDateTime, t} from '../../i18n'
-type Backup = {name: string; path: string; bytes: number; encrypted: boolean; attachmentsIncluded?: boolean; modifiedAt?: string}
+type Backup = {name: string; path: string; bytes: number; encrypted: boolean; attachmentsIncluded?: boolean; modifiedAt?: string; scope?:string; piFileCount?:number}
 type KeyStatus = {activeVersion?: number; versions?: number[]; error?: string}
 type SecretStatus = {previousKeys?: number; oldKeyFiles?: string[]; error?: string}
 type MaintenanceState = {maintenance: boolean}
@@ -36,6 +36,7 @@ export function BackupPanel() {
   const [selected, setSelected] = useState('')
   const [confirmedSnapshot, setConfirmedSnapshot] = useState('')
   const [keepOld, setKeepOld] = useState(false)
+  const [includePi, setIncludePi] = useState(true)
   const active = maintenance.value.maintenance
   const maintenanceKnown = !maintenance.loading && !maintenance.error
   const backupKeyKnown = !backupKeys.loading && !backupKeys.error
@@ -76,7 +77,7 @@ export function BackupPanel() {
   const createBackup = () => run('create', async () => {
     setAttachmentWarning('')
     setRemoteWarning('')
-    const result = await post<{ok: boolean; bytes: number; path: string; attachmentsIncluded?:boolean; currentAttachmentCount?:number; remote?: {attempted?: boolean; uploaded?: boolean; verified?: boolean; error?: string}}>('/api/system/backup', {})
+    const result = await post<{ok: boolean; bytes: number; path: string; attachmentsIncluded?:boolean; currentAttachmentCount?:number; nativeSessionsIncluded?:boolean; piFileCount?:number; remote?: {attempted?: boolean; uploaded?: boolean; verified?: boolean; error?: string}}>('/api/system/backup', {includePi:piWebEnabled&&includePi})
     await reload()
     if(result.attachmentsIncluded===false && (result.currentAttachmentCount??0)>0){
       setAttachmentWarning(t('ops.backup.attachmentsCurrentCount',{count:result.currentAttachmentCount??0}))
@@ -85,7 +86,7 @@ export function BackupPanel() {
     const remoteVerified = remote?.attempted && remote.uploaded && remote.verified
     setMessage(remoteVerified
       ? t('ops.backup.createdRemote', {size: formatBytes(result.bytes), state: t('ops.backup.remoteVerified')})
-      : t('ops.backup.created', {size: formatBytes(result.bytes)}))
+      : t('ops.backup.created', {size: formatBytes(result.bytes)})+(result.nativeSessionsIncluded?' · Pi 프로필 파일 '+result.piFileCount+'개 포함 (OAuth auth.json 제외)':''))
     if (remote?.attempted && !remoteVerified) {
       setRemoteWarning(t(remote.uploaded ? 'ops.backup.remoteUnverified' : 'ops.backup.remoteFailed'))
     }
@@ -103,7 +104,7 @@ export function BackupPanel() {
     if (!canConfirm || !selectedBackup || !confirm) return
     setConfirmedSnapshot('')
     const result=await post<{path?:string;liveReplaced?:boolean}>('/api/system/restore', {path: selectedBackup.name, confirm: true})
-    if(piWebEnabled){setMessage('검증된 복원본을 별도 경로에 저장했습니다: '+result.path+' · 실행 중 DB는 변경하지 않았습니다.');return}
+    if(piWebEnabled){setMessage('검증된 복원본을 별도 경로에 저장했습니다: '+result.path+' · 실행 중 DB·Pi 프로필은 변경하지 않았습니다.');return}
     setMessage(t('ops.backup.restored'))
     window.setTimeout(() => window.location.reload(), 1200)
   })
@@ -122,12 +123,13 @@ export function BackupPanel() {
 
   return <Panel className="min-w-0 p-5 xl:col-span-2">
     <Subheading title={t('ops.backup')} extra={<Archive size={19}/>}/>
-    <p>{piWebEnabled?'DOMINION 제품 SQLite만 암호화 백업합니다. Pi 세션·인증 파일과 채널 키는 별도 보존해야 합니다. 복원은 별도 검증 사본을 생성하며 라이브 DB를 교체하지 않습니다.':t('ops.backup.desc')}</p>
+    <p>{piWebEnabled?'DOMINION 제품 SQLite만 암호화 백업합니다. Pi 세션·설정·채널 키는 옵션으로 함께 암호화할 수 있습니다. OAuth auth.json과 백업 복호화 키는 별도로 보존해야 합니다. 복원은 별도 검증 사본을 생성하며 라이브 DB를 교체하지 않습니다.':t('ops.backup.desc')}</p>
     <Notice message={maintenance.error||backupKeys.error||secretKey.error||backups.error}/>
     <div className="mt-2 flex items-start gap-2 rounded-xl border border-[#EED9CC] bg-brand-wash p-3 text-[11px] leading-5 text-[#7C5A48]" role="note">
       <TriangleAlert size={15} className="mt-0.5 shrink-0"/>
       <span>{t('ops.backup.attachmentsIncluded')}</span>
     </div>
+    {piWebEnabled&&<label className="mt-3 flex items-center gap-2 text-xs text-ink-strong"><TextInput type="checkbox" checked={includePi} disabled={Boolean(busy)} onChange={event=>setIncludePi(event.target.checked)}/> Pi 세션·설정·확장·Skills·채널 키까지 암호화 백업 (OAuth 계정 인증 제외)</label>}
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <Action onClick={createBackup} disabled={Boolean(busy)}>
         {busy === 'create' ? <RefreshCw size={16} className="animate-spin"/> : <Archive size={16}/>} {busy === 'create' ? t('ops.backup.creating') : t('ops.backup.create')}
@@ -178,7 +180,7 @@ export function BackupPanel() {
       {backups.loading?<p className="mt-2 text-[11px] text-ink-subtle">{t('ops.loading')}</p>:backups.error?<p role="status" className="mt-2 text-[11px] text-ink-subtle">{t('ops.dataUnavailable')}</p>:backups.value.length ? <div className="mt-2 grid gap-2">
         {backups.value.map(backup => <label key={backup.name} className={'flex min-w-0 flex-wrap items-center gap-3 rounded-xl border px-3 py-2 text-[11px] ' + (selected === backup.name ? 'border-[#C7B18F] bg-[#F2EADF]' : 'border-divider-soft bg-white')}>
           <TextInput type="radio" name="backup" disabled={!backup.encrypted || Boolean(busy)} checked={selected === backup.name} onChange={() => { setSelected(backup.name); setConfirmedSnapshot('') }}/>
-          <span className="min-w-0 flex-1"><strong className="block break-all text-[11px] text-ink-strong">{backup.name}</strong><small className="text-[10px] text-ink-subtle">{formatBytes(backup.bytes)} · {backup.modifiedAt ? formatDateTime(backup.modifiedAt) : ''} · {backup.encrypted ? t('ops.backup.encrypted') : t('ops.backup.plain')} · {backup.attachmentsIncluded===true ? t('ops.backup.filesIncluded'):t('ops.backup.filesUnknown')}</small></span>
+          <span className="min-w-0 flex-1"><strong className="block break-all text-[11px] text-ink-strong">{backup.name}</strong><small className="text-[10px] text-ink-subtle">{formatBytes(backup.bytes)} · {backup.modifiedAt ? formatDateTime(backup.modifiedAt) : ''} · {backup.encrypted ? t('ops.backup.encrypted') : t('ops.backup.plain')} · {backup.attachmentsIncluded===true ? t('ops.backup.filesIncluded'):t('ops.backup.filesUnknown')} · {backup.scope==='product-and-pi'?'Pi 파일 '+(backup.piFileCount??0)+'개 포함':'제품 DB'}</small></span>
         </label>)}
       </div> : <p className="mt-2 text-[11px] text-ink-subtle">{t('ops.backup.noFiles')}</p>}
       <div className="mt-3 rounded-xl border border-[#EED9CC] bg-brand-wash p-3">
