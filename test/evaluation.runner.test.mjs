@@ -24,3 +24,21 @@ test('independent file oracle and strict cache usage',async()=>{
  assert.equal(nativeUsage({context:{messages:[{role:'assistant',usage:{input:100,output:10,cacheRead:900,cacheWrite:0}}]}}).cacheHitRate,.9);
  assert.equal(nativeUsage({context:{messages:[{role:'assistant',usage:{input:100,output:10}}]}}).cacheHitRate,null);
 });
+
+test('repair benchmark cases are seeded, reject traversal and require independently changed bytes',async()=>{
+ const cases=[{id:'repair_config',prompt:'repair JSON',fixtures:[{path:'config.json',content:'{"runtime":"old"}\n'}],checks:[{kind:'fileChanged',path:'config.json'},{kind:'jsonFieldEquals',path:'config.json',field:'runtime',equals:'pi'}]}];
+ assert.equal(validateCases(cases).length,1);
+ assert.deepEqual(acceptanceCriteria(cases[0].checks),[{type:'file_changed',path:'config.json'},{type:'file_exists',path:'config.json'}]);
+ const dir=await mkdtemp(join(tmpdir(),'dominion-eval-repair-'));
+ try{
+  const data=cases[0].fixtures[0].content;
+  await writeFile(join(dir,'config.json'),data);
+  const {createHash}=await import('node:crypto');
+  const check={kind:'fileChanged',path:'config.json',baselineSha256:createHash('sha256').update(data).digest('hex')};
+  assert.equal((await verifyArtifact(dir,check)).ok,false);
+  await writeFile(join(dir,'config.json'),'{"runtime":"pi"}\n');
+  assert.equal((await verifyArtifact(dir,check)).ok,true);
+ }finally{await rm(dir,{recursive:true,force:true})}
+ assert.throws(()=>validateCases([{...cases[0],fixtures:[{path:'../escape',content:'bad'}]}]),/Unsafe/);
+ assert.throws(()=>validateCases([{...cases[0],fixtures:[]}]),/requires a seeded fixture/);
+});

@@ -38,5 +38,55 @@
         "equals": 1
       }
     ]
+  },
+  {
+    "id": "repair_runtime_config",
+    "fixtures": [
+      {
+        "path": "runtime-config.json",
+        "content": "{\"runtime\":\"obsolete\",\"maxParallel\":1,\"retainHistory\":true}\n"
+      }
+    ],
+    "prompt": "Inspect runtime-config.json. Correct only the runtime to the string 'pi' and maxParallel to 4 while preserving retainHistory=true, and write valid JSON to the same file. Do not claim success unless the file actually changes.",
+    "checks": [
+      {
+        "kind": "fileChanged",
+        "path": "runtime-config.json"
+      },
+      {
+        "kind": "jsonFieldEquals",
+        "path": "runtime-config.json",
+        "field": "runtime",
+        "equals": "pi"
+      },
+      {
+        "kind": "jsonFieldEquals",
+        "path": "runtime-config.json",
+        "field": "maxParallel",
+        "equals": 4
+      },
+      {
+        "kind": "jsonFieldEquals",
+        "path": "runtime-config.json",
+        "field": "retainHistory",
+        "equals": true
+      }
+    ]
+  },
+  {
+    "id": "multi_file_project",
+    "prompt": "Create a tiny portable ECMAScript module src/math.mjs exporting a function named add and a README.md file explaining how to import it. Ensure src/math.mjs contains 'export function add' and README.md contains the exact heading '# DOMINION Module'. Use Pi file tools for both files.",
+    "checks": [
+      {
+        "kind": "fileContains",
+        "path": "src/math.mjs",
+        "contains": "export function add"
+      },
+      {
+        "kind": "fileContains",
+        "path": "README.md",
+        "contains": "# DOMINION Module"
+      }
+    ]
   }
 ]
