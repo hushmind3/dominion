@@ -28,7 +28,7 @@ export function PiNativeLocalModels(){
   }catch(e){setError(e instanceof Error?e.message:String(e))}
   finally{setLoading(false)}
  },[])
- useEffect(()=>{void load()},[load])
+ useEffect(()=>{void load();const refresh=()=>void load();window.addEventListener('dominion-refresh',refresh);window.addEventListener('dominion-data-change',refresh);return()=>{window.removeEventListener('dominion-refresh',refresh);window.removeEventListener('dominion-data-change',refresh)}},[load])
  const local=useMemo(()=>models.filter(model=>{
   const config=configs[model.provider]
   return nativeLocal(model.provider)||isLocalModelAddress(String(config?.baseUrl||''))

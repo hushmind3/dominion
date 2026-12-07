@@ -284,13 +284,12 @@ export function useModelHub(){
  }),[tab,category,query])
  const visibleProviders=useMemo(()=>providers.value.filter(p=>{
   if(tab==='local'&&!p.local)return false
-  if(tab==='providers'&&p.local)return false
   const term=query.trim().toLowerCase()
   return !term||(p.name+' '+p.baseUrl).toLowerCase().includes(term)
  }),[providers.value,query,tab])
  const catalogVisible=useMemo(()=>{const term=query.trim().toLowerCase();const unique=new Map<string,CatalogProvider>();for(const p of catalog.value.providers){const key=p.api.replace(/\/$/,'').toLowerCase();const old=unique.get(key);if(!old||p.models>old.models)unique.set(key,p)}return [...unique.values()].filter(p=>!term||(p.name+' '+p.id+' '+p.api).toLowerCase().includes(term)).sort((a,b)=>catalogSort==='models'?b.models-a.models||a.name.localeCompare(b.name):a.name.localeCompare(b.name))},[catalog.value.providers,query,catalogSort])
  const tabs:Array<{id:Tab;label:string;count?:number}>= [
-  {id:'providers',label:'내 모델',count:providers.value.filter(p=>!p.local).length},
+  {id:'providers',label:'내 모델',count:providers.value.length},
   {id:'cloud',label:'DOMINION Cloud'},
   {id:'connect',label:'업체 연결'},
   {id:'free',label:'무료 모델',count:freeCatalog.value.counts?.free||0},

@@ -21,7 +21,6 @@ import {useTranscriptScroll} from '../hooks/useTranscriptScroll'
 import {useJob,jobFinished,type JobState} from '../hooks/useJob'
 import {t,useLocale,type LocaleKey} from '../i18n'
 import {translateError} from '../i18n/errors'
-import {classifyRuntimeFailure,modelPreflight,type LaunchCapabilities} from '../utils/modelHardware'
 import {localRuntimeSetupHref} from '../utils/modelHubRoute'
 
 type SessionUsageBreakdown={byPurpose?:{purpose:string;calls:number;promptTokens:number;completionTokens:number;totalTokens:number;observedCachedTokens:number;cacheObservedCalls:number;estimatedCalls:number;tokensSinceClear:number}[];recentPromptProfiles?:{profile?:{totalEstimatedTokens?:number;components?:Record<string,number>}}[];latestSourceCharacterCounts?:{fixedSystemPrompt?:number;ownerInstructions?:number;agentPersona?:number;systemOverride?:number;retrievedMemoryAndExperience?:number;selectedHistory?:number};hasClearMarker?:boolean}
@@ -29,7 +28,10 @@ type LearningResult={memories:number;skill:boolean}
 type LearningJob=JobState & {result?:LearningResult}
 type ModelOverride={scope?:string;providerId:string;model:string}
 type InstalledModel={id:string;repo:string;label:string;format:string;bytes:number;source?:string}
-type Runtime={status:string;id?:string;name?:string;model?:string;error?:string;capabilities?:LaunchCapabilities}
+type Runtime={status:string;id?:string;name?:string;model?:string;provider?:string;error?:string;log?:string}
+type ManagedLocalState={engine:string|null;library:{id:string;name:string;path:string;size:number;source:string;repo?:string}[];runtime:Runtime;jobs:{id:string;status:string;message:string}[]}
+async function localRequest<T>(route='',body?:unknown,signal?:AbortSignal):Promise<T>{const r=await fetch('/product-api/local-models'+route,{cache:'no-store',signal,...(body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})});const data=await r.json();if(!r.ok)throw Error(data.error||'HTTP '+r.status);return data as T}
+const localRuntime=(runtime:Runtime):Runtime=>({...runtime,status:runtime.status==='running'?'ready':runtime.status==='starting'?'loading':runtime.status})
 type PendingFile=File
 type UploadedFile={id:string;sessionId:string}
 const maxFileBytes=8*1024*1024,maxTotalBytes=24*1024*1024,maxFileCount=8
@@ -267,66 +269,60 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const {scrollRef,onScroll,jumpDown}=useTranscriptScroll(current,transcriptRevision);
  useEffect(()=>()=>stream.current?.abort(),[]);
  useEffect(()=>{
-  if(!active||piWebEnabled)return;
-  const controller=new AbortController();
-  let timer:ReturnType<typeof setTimeout>;
-  const check=async()=>{
-   try{const state=await get<Runtime>('/api/model-library/runtime',controller.signal);if(!controller.signal.aborted)setRuntime(state)}
-   catch{if(!controller.signal.aborted)setRuntime({status:'unknown'})}
-   if(!controller.signal.aborted&&providerId==='dominion-native')timer=setTimeout(check,4000)
-  };
-  void check();
-  return()=>{controller.abort();clearTimeout(timer)};
- },[providerId,active]);
+  if(!active||providerId!=='dominion-managed-llama-runtime')return
+  const controller=new AbortController()
+  const check=()=>localRequest<ManagedLocalState>('',undefined,controller.signal).then(s=>{if(!controller.signal.aborted)setRuntime(localRuntime(s.runtime))}).catch(()=>{})
+  void check();const timer=setInterval(check,4000)
+  return()=>{controller.abort();clearInterval(timer)}
+ },[providerId,active])
  const loadLocalModels=async()=>{
   setMenuError('');setModelsLoading(true)
   try{
-   const [list,state]=await Promise.all([get<InstalledModel[]>('/api/model-library/installed'),get<Runtime>('/api/model-library/runtime')])
-   setInstalled(list);setRuntime(state)
+   const state=await localRequest<ManagedLocalState>()
+   setInstalled(state.library.map(m=>({id:m.id,repo:m.repo||m.name,label:m.name,format:'gguf',bytes:m.size,source:m.source})))
+   setRuntime(localRuntime(state.runtime))
   }catch(e){setMenuError((e as Error).message)}finally{setModelsLoading(false)}
  }
- const openLocalRuntimeSetup=(model?:InstalledModel,reason?:string)=>{
-  if(model){
-   try{window.sessionStorage.setItem('dominion-model-engine-retry',JSON.stringify({
-    id:model.id,from:'installed',createdAt:Date.now(),error:reason?.slice(0,400),
-   }))}catch{/* The setup page is still accessible without session storage. */}
-  }
-  window.location.hash=localRuntimeSetupHref
- }
+ const openLocalRuntimeSetup=()=>{window.location.hash=localRuntimeSetupHref}
  const switchLocalModel=async(m:InstalledModel):Promise<boolean>=>{
   if(modelBusy)return false
   setModelBusy(m.id);setMenuError('')
   try{
-   const state=await get<Runtime>('/api/model-library/runtime');
-   if((m.format==='mlx'||m.format==='gguf')&&
-      modelPreflight({id:m.id,format:m.format,bytes:m.bytes},state.capabilities).status==='blocked'){
-    openLocalRuntimeSetup(m)
-    return false
+   let state=await localRequest<ManagedLocalState>()
+   if(!state.engine){openLocalRuntimeSetup();return false}
+   if(state.runtime.status==='running'&&state.runtime.id!==m.id||['starting','stopping'].includes(state.runtime.status)){
+    throw Error('다른 로컬 모델이 실행 또는 시작 중입니다. 중지한 뒤 선택하세요.')
    }
-   const ready=state.status==='ready'&&state.id===m.id?state:
-    await post<Runtime>('/api/model-library/runtime/load',{id:m.id,context:4096});
-   setRuntime(ready);
-   if(ready.status!=='ready'||ready.id!==m.id||!ready.model)throw Error(ready.error||t('chat.model.loadFailed'));
-   await providers.reload();
-   if(providerId==='dominion-native')void catalogue.reload();
-   setExecutionMode('chat')
-   setAgentChoice(undefined)
-   setRoute('dominion-native',ready.model)
-   setCommandInfo(t('chat.model.switched',{repo:m.repo,label:m.label}))
-   return true
-  }catch(e){
-   if(classifyRuntimeFailure((e as Error).message)==='engine')openLocalRuntimeSetup(m,(e as Error).message)
-   else setMenuError((e as Error).message)
-   return false
-  }finally{setModelBusy('')}
+   if(state.runtime.status!=='running'){
+    if(!window.confirm(m.label+' 모델을 기본 컨텍스트 8192, GPU 레이어 99로 실행할까요? 다른 설정은 로컬 모델 관리에서 선택하세요.'))return false
+    const job=await localRequest<{id:string}>('/load',{id:m.id,confirm:true,context:8192,maxTokens:2048,gpuLayers:99})
+    setRuntime({status:'loading',id:m.id,name:m.label})
+    const deadline=Date.now()+12*60*1000
+    while(Date.now()<deadline){
+     state=await localRequest<ManagedLocalState>()
+     setRuntime(localRuntime(state.runtime))
+     const j=state.jobs.find(x=>x.id===job.id)
+     if(j&&['failed','cancelled'].includes(j.status))throw Error(j.message||'모델 시작 실패')
+     if(j?.status==='completed')break
+     await new Promise(resolve=>setTimeout(resolve,1000))
+    }
+   }
+   const ready=state.runtime
+   if(ready.status!=='running'||ready.id!==m.id||!ready.model||!ready.provider)throw Error(ready.log||'로컬 모델 실행을 확인하지 못했습니다.')
+   setRuntime(localRuntime(ready));await providers.reload()
+   setExecutionMode('chat');setAgentChoice(undefined);setRoute(ready.provider,ready.model)
+   setCommandInfo(t('chat.model.switched',{repo:m.repo,label:m.label}));return true
+  }catch(e){setMenuError((e as Error).message);return false}finally{setModelBusy('')}
  }
  const unloadModel=async()=>{
-  if(unloading)return
-  if(!window.confirm(t('chat.model.unloadConfirm')))return
+  if(unloading||!window.confirm(t('chat.model.unloadConfirm')))return
   setUnloading(true);setError('')
   try{
-   await post('/api/model-library/runtime/unload',{})
-   setRuntime({status:'idle'});if(manual?.providerId==='dominion-native')setOverride(undefined)
+   await localRequest('/stop',{})
+   const deadline=Date.now()+15000;let state=await localRequest<ManagedLocalState>()
+   while(state.runtime.status==='stopping'&&Date.now()<deadline){await new Promise(resolve=>setTimeout(resolve,500));state=await localRequest<ManagedLocalState>()}
+   setRuntime(localRuntime(state.runtime));if(state.runtime.status==='stopping')throw Error('실행기 중지가 아직 완료되지 않았습니다.')
+   if(manual?.providerId==='dominion-managed-llama-runtime')setOverride(undefined)
    await providers.reload();setCommandInfo(t('chat.model.unloaded'))
   }catch(e){setError((e as Error).message)}finally{setUnloading(false)}
  }

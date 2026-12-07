@@ -5,6 +5,7 @@
 - 기존 ModelExplorer가 호출하던 폐기된 /api/model-library/* 경로를 순정 Pi 화면에서 제외하고, Node 제품 계층의 실제 /product-api/local-models에 Windows용 모델 관리 화면을 연결.
 - 공식 WinGet 패키지 llama.cpp, Ollama, LM Studio 설치 버튼; llama.cpp 실행 파일 탐색, Windows 파일 선택기와 기존 GGUF 경로 참조, 영속 모델 목록, 분할 GGUF 확인, GPU 레이어/컨텍스트/출력 제한 및 직접 llama-server 실행·로그·중지. 원본 Pi models.json HTTP 계약으로 등록하고 실제 모델 목록을 확인. 기존 Pi 하네스는 수정하지 않음.
 - 공개 Hugging Face GGUF 검색/리비전 고정/파일 선택/스트리밍 다운로드/크기·제공 SHA-256 검사/취소, 실행 중인 로컬 서버의 /v1/models 자동 조회 및 선택형 Pi 등록. 파일은 기본 Pi 프로필 또는 사용자가 선택한 기존 저장 폴더에 저장, 원본 외부 파일은 복사/삭제하지 않음.
+- 대화 상대 선택창의 로컬 탭도 같은 Node 모델 라이브러리·실행 상태를 사용하도록 연결; 실행된 모델의 실제 Pi provider/model로 선택. 기존 Rust 표시 제거 및 '내 모델'에 로컬 연결 포함. 런타임 관리 화면과 대화 화면의 동일 계약을 프론트 회귀 검사에 반영.
 - Windows 실기기·실제 GPU·WinGet 설치·실물 모델 및 HF 대용량 다운로드는 이 환경에서 실행하지 못함. 신규 회귀는 파일/카탈로그 계약에 한정. 다운로드 재개·제한 모델 인증·멀티모달·Ollama/LM Studio 직접 서버 기동·이전 모델 라이브러리 자동 이관 및 기존 전체 UI API 전수 연결은 남음.
 
 ## 2026-12-08 — 로컬 모델 등록 회귀 수정

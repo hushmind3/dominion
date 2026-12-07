@@ -134,7 +134,7 @@ export function localModelManager(agentDir,pi){
   const baseUrl='http://127.0.0.1:18081/v1',alias='local-'+model.id
   // Reserve the managed runtime state before admitting another launch.
   if(child||runtime.status==='starting')throw fail(409,'다른 모델이 시작 중입니다.')
-  runtime={status:'starting',model:model.name,log:''}
+  runtime={status:'starting',id:model.id,name:model.name,log:''}
   return job('runtime',async j=>{
    let proc
    try{
