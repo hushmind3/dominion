@@ -52,6 +52,13 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
   if(p==='/api/attachments'&&method==='POST'){const headers=new Headers(init.headers);headers.set('Content-Type','application/json');return fetch('/product-api/attachments',{...init,headers,cache:'no-store'})}
   if((method==='GET'&&/^\/api\/attachments\/[^/]+\/content$/.test(p))||p==='/api/translate'||p==='/api/translate/config'){const headers=new Headers(init.headers);if(typeof init.body==='string')headers.set('Content-Type','application/json');return fetch('/product-api'+p.slice(4)+u.search,{...init,headers,cache:'no-store'})}
   if(/^\/api\/system\/(?:backup|backups|backup-keys(?:\/rotate)?|maintenance|restore|secret-key)$/.test(p)||p==='/api/settings/owner-profile'||/^\/api\/sessions\/[^/]+\/learn$/.test(p)||/^\/api\/memory\/(source|restore)\/[^/]+$/.test(p)||/^\/api\/activity\/teams(?:\/|$)/.test(p)||/^\/api\/(?:rooms|jobs|channels|synergy|model-usage|experience|improvements|transfer|algorithms|policies|policy-searches)(?:\/|$)/.test(p)||p==='/api/memory/maintenance'||/^\/api\/(memories(?:\/[^/]+)?|memory\/(?:revise|transitions)\/[^/]+)$/.test(p)){const headers=new Headers(init.headers);if(typeof init.body==='string')headers.set('Content-Type','application/json');return fetch('/product-api'+p.slice(4)+u.search,{...init,headers,cache:'no-store'})}
+  if(method==='GET'&&p==='/api/capabilities'){
+   const settings=await upstream('/api/tools/settings',{signal:init.signal})
+   if(!Array.isArray(settings.builtinTools))throw Error('Pi 기본 도구 설정을 읽지 못했습니다.')
+   return json({items:settings.builtinTools.filter((name:unknown):name is string=>typeof name==='string').map((name:string)=>({
+    id:name,name,namespace:'builtin',description:'Pi 원본 기본 도구 설정',available:true,
+   }))})
+  }
   if(method==='GET'&&p==='/api/status'){
    const d=await upstream('/api/agent/running',{signal:init.signal})
    return json({runtime:'Pi Web',jobs:d.runningSessionIds.length,runningSessionIds:d.runningSessionIds,awaitingInputSessionIds:d.awaitingInputSessionIds})

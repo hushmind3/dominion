@@ -51,3 +51,10 @@ test('Pi product job surfaces do not call retired SDK or Rust execution routes',
   assert.doesNotMatch(source,/\/api\/sdk\/runs|\/api\/executions/)
  }
 })
+
+test('capability inventory uses native Pi tools instead of retired host route',()=>{
+ const bridge=readFileSync(join(root,'src','pi-web.ts'),'utf8')
+ assert.match(bridge,/p==='\/api\/capabilities'/)
+ assert.match(bridge,/upstream\('\/api\/tools\/settings'/)
+ assert.match(bridge,/settings\.builtinTools/)
+})
