@@ -7,6 +7,8 @@ import {openProductWork} from './work.mjs'
 import {remoteConfig,openRemote,listenRemote} from './remote.mjs'
 import {openChannels} from './channels.mjs'
 import {translateText,translationConfig} from './translation.mjs'
+import {openSettings} from './settings.mjs'
+import {learnPrivate} from './private-learning.mjs'
 import {openPrivateAttachments} from './private-attachments.mjs'
 const response=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data))}
 async function readBody(req,limit=262144){
@@ -31,6 +33,8 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
    let db
    try{
     const method=req.method
+    if(path==='/product-api/settings/owner-profile'){const settings=openSettings(dbPath);try{if(method==='GET')return response(res,200,settings.owner());if(method==='POST')return response(res,200,settings.saveOwner(await readBody(req,1600000)))}finally{settings.close()}}
+    const learning=path.match(/^\/product-api\/sessions\/([^/]+)\/learn$/);if(learning&&method==='POST'){db=openProductMemory(dbPath);return response(res,200,await learnPrivate(pi,db,decodeURIComponent(learning[1]),await readBody(req)))}
     if(path==='/product-api/rooms/peer-extension'&&method==='GET')return response(res,200,await peerExtensionStatus(agentDir))
     if(path==='/product-api/rooms/peer-extension'&&method==='POST'){const body=await readBody(req);if(body.confirm!==true)return response(res,400,{error:'사용자 확인 필요'});return response(res,200,await installPeerExtension(agentDir))}
     if(path==='/product-api/memory/extension'&&method==='GET')return response(res,200,await memoryExtensionStatus(agentDir))
@@ -103,6 +107,8 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
      return response(res,501,{error:'이 제품 기능은 아직 연결되지 않았습니다.'})
     }
     db=openProductMemory(dbPath);
+    const source=path.match(/^\/product-api\/memory\/source\/([^/]+)$/);if(source&&method==='GET')return response(res,200,db.sourceMessage(decodeURIComponent(source[1])))
+    const restore=path.match(/^\/product-api\/memory\/restore\/([^/]+)$/);if(restore&&method==='POST')return response(res,200,db.restoreArchived(decodeURIComponent(restore[1])))
     if(path==='/product-api/memory/maintenance'&&method==='POST'){const b=await readBody(req);return response(res,200,db.maintenance({apply:b.confirm===true}))}
     if(path==='/product-api/memories'&&method==='GET')return response(res,200,db.list())
     if(path==='/product-api/memories'&&method==='POST')return response(res,201,db.add(await readBody(req)))

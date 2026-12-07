@@ -112,6 +112,7 @@ export function openProductMemory(filename){
  db.exec('CREATE TABLE IF NOT EXISTS product_memory(id TEXT PRIMARY KEY,body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS product_memory_transitions(id TEXT PRIMARY KEY,stable_key TEXT NOT NULL,body TEXT NOT NULL); CREATE INDEX IF NOT EXISTS product_memory_transition_key ON product_memory_transitions(stable_key);')
  db.exec('CREATE TABLE IF NOT EXISTS product_session_scope(session_id TEXT PRIMARY KEY,partition_key TEXT NOT NULL,agent_id TEXT);')
  ensureDocumentSchema(db)
+ db.exec('CREATE TABLE IF NOT EXISTS product_learning_source(id TEXT PRIMARY KEY,session_id TEXT NOT NULL,sha256 TEXT NOT NULL,body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS product_learning_checkpoint(session_id TEXT NOT NULL,mode TEXT NOT NULL,through_id TEXT NOT NULL,PRIMARY KEY(session_id,mode));')
  const sessionScope=sessionId=>{const row=db.prepare('SELECT * FROM product_session_scope WHERE session_id=?').get(sessionId);return {sessionId,partitionKey:row?.partition_key||'local',...(row?.agent_id?{agentId:row.agent_id}:{})}}
  const getStmt=db.prepare('SELECT body FROM product_memory WHERE id=?'),put=db.prepare('INSERT INTO product_memory(id,body) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body'),scan=db.prepare('SELECT body FROM product_memory')
  const get=id=>{const row=getStmt.get(id);return row?JSON.parse(row.body):null}
@@ -152,14 +153,61 @@ export function openProductMemory(filename){
   const q=new Set(tokens(query));const n=Math.max(1,Math.min(40,Number(limit)||8))
   return all().filter(r=>visible(r,scope)).map(r=>({...r,score:tokens(r.text).reduce((sum,t)=>sum+(q.has(t)?1:0),0)})).filter(r=>!q.size||r.score>0).sort((a,b)=>b.score-a.score||b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,n).map(present)
  }
+ function sourceMessage(id){
+  const r=db.prepare('SELECT * FROM product_learning_source WHERE id=?').get(id)
+  if(!r||digest(r.body)!==r.sha256)fail(404,'학습 원문 없음 또는 무결성 오류')
+  return {source:JSON.parse(r.body),immutable:true,verified:true}
+ }
+ const learningDone=(sessionId,mode,through)=>db.prepare('SELECT through_id FROM product_learning_checkpoint WHERE session_id=? AND mode=?').get(sessionId,mode)?.through_id===through
+ function bindLearningSession(id){db.prepare('INSERT OR IGNORE INTO product_session_scope VALUES(?,?,?)').run(id,JSON.stringify(['learning',id]),null)}
+ function saveLearning(sessionId,mode,through,rows){
+  return tx(()=>{
+   if(learningDone(sessionId,mode,through))return {memories:0}
+   let inserted=0
+   for(const r of rows){
+    if(r.source.sessionId!==sessionId||r.source.role!=='user'||!r.source.content.includes(r.text))continue
+    const text=validateText(r.text),sourceBody=JSON.stringify(r.source),key='memory-learn-'+digest(JSON.stringify([sessionId,r.source.id,text]))
+    if(get(key))continue
+    db.prepare('INSERT OR IGNORE INTO product_learning_source VALUES(?,?,?,?)').run(r.source.id,sessionId,digest(sourceBody),sourceBody)
+    const stored=sourceMessage(r.source.id);if(stored.source.content!==r.source.content||stored.source.sessionId!==sessionId)fail(409,'학습 원문 충돌')
+    write({id:key,key,transitionKey:key,text,type:r.type,importance:r.importance,scope:'session',partitionKey:'local',sessionId,status:'active',source:'learn',verification:'source_quote',sourceMessageIds:[r.source.id],evidenceQuote:text,createdAt:now(),uses:0})
+    inserted++
+   }
+   db.prepare('INSERT INTO product_learning_checkpoint VALUES(?,?,?) ON CONFLICT(session_id,mode) DO UPDATE SET through_id=excluded.through_id').run(sessionId,mode,through)
+   return {memories:inserted}
+  })
+ }
+ function restoreArchived(id){
+  return tx(()=>{
+   const r=get(id);if(!r||r.status!=='archived'||!r.compressedInto&&!r.compactedInto)fail(409,'압축 보관된 기억만 복원할 수 있습니다.')
+   const parent=get(r.compressedInto||r.compactedInto)
+   if(r.compressedInto&&parent?.source==='compression'&&parent.compressedFrom?.includes(id)){
+    for(const child of parent.compressedFrom){const old=get(child);if(old?.status==='archived'&&old.compressedInto===parent.id)write({...old,status:'active',compressedInto:null,archiveReason:null,restoredAt:now()})}
+    write({...parent,status:'archived',archiveReason:'owner restored original evidence'})
+   }else if(r.compactedInto)write({...r,status:'active',compactedInto:null,archiveReason:null,restoredAt:now()})
+   else fail(409,'압축 원본 관계 확인 실패')
+   return present(get(id))
+  })
+ }
+ function recallFacts(query,scope){
+  const rows=all(),active=rows.filter(r=>visible(r,scope)&&typeof r.text==='string'),byId=new Map(active.map(r=>[r.id,r])),q=terms(query)
+  const match=r=>lexical(q,terms(r.text)),fields=['scope','partitionKey','sessionId','agentId','sourceAuthorKey','type']
+  for(const r of rows){
+   if(r.status!=='archived'||!r.compressedInto||r.archiveReason!=='extractive compression; original evidence preserved')continue
+   const summary=byId.get(r.compressedInto)
+   if(summary?.source!=='compression'||!summary.compressedFrom?.includes(r.id)||!fields.every(k=>r[k]===summary[k])||!visible({...r,status:'active'},scope)||match(r)<=match(summary))continue
+   active.push({...r,retrievalSource:'compressed_archive'})
+  }
+  return active
+ }
  async function searchHybrid(query,scope={},limit=8,options={}){
   if(typeof query!=='string'||query.length>400)fail(400,'검색어는 400자 이하여야 합니다.')
-  const facts=all().filter(r=>visible(r,scope)&&typeof r.text==='string').sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,128)
+  const facts=recallFacts(query,scope).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,128)
   const docs=searchDocuments(db,query,scope,128,{includeUnmatched:true})
   const rows=[...facts,...docs].slice(0,128),{scores,method}=await hybridScores(query,rows.map(r=>r.text),options)
   if(options.signal?.aborted)return []
   const liveDocs=new Set(searchDocuments(db,query,scope,128,{includeUnmatched:true}).map(r=>r.id))
-  return rankMemory(rows,query,scores,method).filter(r=>r.recordKind==='memory_document_chunk'?liveDocs.has(r.id):(()=>{const current=get(r.id);return current&&current.text===r.text&&visible(current,scope)})()).slice(0,Math.max(1,Math.min(12,limit)))
+  return rankMemory(rows,query,scores,method).filter(r=>r.recordKind==='memory_document_chunk'?liveDocs.has(r.id):(()=>{const current=get(r.id);return current&&current.text===r.text&&(visible(current,scope)||r.retrievalSource==='compressed_archive'&&recallFacts(query,scope).some(x=>x.id===r.id))})()).slice(0,Math.max(1,Math.min(12,limit)))
  }
  function recordContextUse(ids,scope,receipt){
   if(typeof receipt!=='string'||!receipt||receipt.length>256)fail(400,'기억 전달 영수증 오류')
@@ -203,5 +251,5 @@ export function openProductMemory(filename){
   })
  }
 
- return {searchHybrid,recordContextUse,maintenance,add,revise,remove,list,search,searchDocuments:(query,scope,limit)=>searchDocuments(db,query,scope,limit),transitions,sessionScope,close:()=>db.close()}
+ return {sourceMessage,learningDone,bindLearningSession,saveLearning,restoreArchived,searchHybrid,recordContextUse,maintenance,add,revise,remove,list,search,searchDocuments:(query,scope,limit)=>searchDocuments(db,query,scope,limit),transitions,sessionScope,close:()=>db.close()}
 }

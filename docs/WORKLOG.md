@@ -1,5 +1,9 @@
 # branch3 작업 기록 — 2026-12-02
 
+## 2026-12-07 추가 Rust 제품 변환: 개인 학습·원문·복원·프로필
+- distill.rs 및 learning.rs, sessions.rs learn, memory.rs source_message/압축 원본 복원, settings.rs owner_profile 대조. private-learning.mjs: 순정 Pi 저장 context/entryIds에 근거한 명시적 사용자 선호 추출, 첨부 합성 prompt/비밀/질문 제외, SHA-256 원문 보존, 중복 방지, 독립 deterministic/semantic checkpoint. 선택적 semantic:true는 새 도구 비활성 Pi 세션에서 정확한 사용자 인용만 수용, 학습 세션 partition 분리. 원본 대화 watermark 재검사. 현재 UI 수동 학습은 비용 없는 deterministic 모드, semantic 모드는 API 명시 선택. 원본 Rust의 백그라운드 학습 job/실행 근거 기반 skill·strategy 생성은 미이식.
+- memory 원문 조회와 압축 원문 lexical 재검색 및 owner restore API. 압축 원문은 현재 summary보다 관련성이 높은 경우에만 동일 scope로 복원 검색. 사용자 프로필 로컬 SQLite 영속화와 기존 UI 연결(기존 브라우저 localStorage 원본은 삭제하지 않음, 자동 migration 미구현). 순정 Pi 실행 경로는 그대로. 신규 소스 변환 우선, 테스트/CI 실행 생략.
+
 ## 2026-12-07 Rust 하이브리드 기억 검색·유지보수 변환
 - 2a3ce003 hybrid_retrieval.rs 및 memory.rs retrieve_ranked/record_context_use/forget/compact/compression 원본 대조. hybrid-retrieval.mjs: 한국어 단어·bigram/공백무시 trigram, 코사인, 0.7 dense+0.3 lexical, 짧은 질문 lexical, 3초 local Ollama /api/embed, 모델별 SHA-256 in-memory 캐시, 32개 배치, 전체 벡터 검증, ambiguity 0.12/top32 local cross-encoder score slot 재배치. 외부 endpoint/redirect 거부. 환경변수 DOMINION_EMBEDDING_MODEL 명시 시에만 호출(원본 기본 자동 호출과 다름), DOMINION_RERANK_URL 선택. 의존성 없음.
 - memory.mjs scope 검증 후 최대128 사실/문서 후보, relevance/importance/uses/recency 순위, 응답 전 현재 데이터 재검증, 실제 도구 결과 반환 직전 세션+tool call ID로 멱등 사용 이력. 별도 Pi agent loop 없음. 기존 기억 확장 설치 manifest에 새 모듈 추가, 기존 설치 자동 덮어쓰기 금지. Rust 원본 native evidence lineage 및 historical chain ranking 완전 동등 아님.

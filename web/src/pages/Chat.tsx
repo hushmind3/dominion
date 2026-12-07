@@ -346,7 +346,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   setLearning(true);setError('');setCommandInfo('');
   let queued=false;
   try{
-   const response=await post<{jobId?:string;result?:LearningResult;message?:string}>('/api/sessions/'+current+'/learn',{});
+   const response=await post<{jobId?:string;result?:LearningResult;message?:string}>('/api/sessions/'+current+'/learn',{semantic:!piWebEnabled});
    if(response.jobId){queued=true;setLearningJob({id:response.jobId,scope:current});return;}
    if(view.current===current){
     if(response.message)setCommandInfo(response.message);

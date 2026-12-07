@@ -207,3 +207,6 @@ SOFTWARE.
 
 ## 2026-12-07 문서 기억 검색 조사
 - 실제 검색 확인: https://www.sqlite.org/fts5.html (unicode61/trigram), https://github.com/unjs/unpdf (Node 24+, PDF.js, CJK 매핑), https://www.npmjs.com/package/unpdf (2.2.3). 이번에는 원본 1600/120 chunk를 유지하고 기존 단어/bigram 점수 및 scope DB index를 사용; FTS5 및 임베딩 신규 의존성 미채택. 장기 대용량 corpus의 성능은 미검증. CJK 매핑 외부 네트워크 사용 금지 유지.
+
+## 2026-12-07 upstream 계약 조사
+- https://github.com/agegr/pi-web/releases (v0.21.0), https://github.com/ollama/ollama/blob/main/docs/api.md (embed), https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md (reranking). 기존 Pi native session context만 읽고 별도 모델 runtime 없음. 새로운 의존성 없음.
