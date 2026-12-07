@@ -1,4 +1,11 @@
 # branch3 인수인계 — 2026-12-02
+## 2026-12-07 실제 Pi Web 브라우저 회귀 수리 · 현재 GUI 기준 검사
+- 확인한 branch3 출발 HEAD: `eadadd38`. GitHub Actions 47742680187의 마지막 단계는 기억 저장 UI에서 `저장` 버튼을 찾지 못해 실패. 현재 한국어 UI의 실제 레이블은 `기억 저장` (`web/src/i18n/ko.ts`); 이 문제는 모델/기억 API 실패가 아니라 Playwright 선택자 불일치였다. 이전 단계 실제 Pi Web 서버·기본 세션 API는 통과.
+- `scripts/pi-web-browser-e2e.mjs`를 UI 실제 레이블로 수정하고 HTTP 201, 생성 ID, 전체 페이지 재로드 및 `GET /product-api/memories`를 통한 원본 SQLite 기억 영속성 검사를 추가했다. 작업 범위는 테스트이며 실제 사용자 DB는 수정하지 않음.
+- GitHub Actions 47742680159의 `scripts/browser-e2e.mjs`는 제거된 2026-12-02 구형 Pi SDK 전용 React UI의 제목 `무엇을 만들어 볼까요?`와 전용 컴포넌트를 기다려 종료. 현재 배포 GUI의 E2E와 대상이 다름. `npm run test:browser`를 실제 `test:stock:browser`로 연결하고 pi-bootstrap CI에서 `web/` Playwright 의존성을 설치한 뒤 현행 Pi Web GUI 실사용 테스트를 실행하도록 변경. 과거 브라우저 소스는 삭제하지 않고 보존.
+- 재검증 상태: 기존 run의 원인과 수정한 소스는 확인. 신규 수정 커밋 이후 CI·로컬 Chromium 테스트 결과는 아직 별도로 확인해야 하며, 이 항목을 통과로 표시하지 않는다. Pi Web 0.21.0 / Pi 1.8.0 원본, branch2 기반 UI 디자인, 사용자 데이터는 그대로 유지한다.
+
+
 
 ## 2026-12-07 DOMINION 프론트 → 순정 Pi 제품 작업 API 연결
 - 홈 NativeAgentPanel의 미구현 `/api/sdk/runs`를 제거하고 실제 제품 `POST/GET /api/jobs`, `GET /api/jobs/:id`, `POST /api/jobs/:id/cancel`에 연결. Pi workspace 검증 후 순정 Pi 실행기가 처리하는 기존 Node 제품 작업만 등록하며, 제공자·모델을 짝으로 지정. 실측 사용량·작업 결과·원본 세션만 표시하고 검증되지 않은 성공을 생성하지 않음.
