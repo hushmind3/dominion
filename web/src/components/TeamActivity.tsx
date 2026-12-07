@@ -103,7 +103,7 @@ export function TeamActivity(){
  const hasDraft=Boolean(prompt.trim()||leadId||workerIds.length||remoteId)
  const remoteRequired=workerIds.filter(id=>remoteOnly.includes(id))
  const compatible=workers.filter(node=>node.online
-  && workerIds.some(id=>(node.agents||[]).includes(id))
+  && (piWebEnabled?workerIds.every(id=>(node.agents||[]).includes(id)):workerIds.some(id=>(node.agents||[]).includes(id)))
   && remoteRequired.every(id=>(node.agents||[]).includes(id)))
  const selectedRemote=compatible.some(node=>node.id===remoteId)?remoteId:''
  const invalidRemote=remoteRequired.length>0&&!selectedRemote
@@ -162,7 +162,7 @@ export function TeamActivity(){
  }
  const control=async(team:Team,operation:'stop'|'resume')=>{
   if(busy)return
-  if(operation==='resume'&&piWebEnabled&&team.approvalRequired&&!window.confirm('표시된 작업 계획의 Writer가 작업 폴더를 변경하도록 승인하시겠습니까?'))return
+  if(operation==='resume'&&piWebEnabled&&team.approvalRequired&&!window.confirm('표시된 계획 실행을 승인하시겠습니까? 원격 작업은 선택한 PC로 목표와 선행 결과를 전송합니다.'))return
   if(operation==='stop'&&!window.confirm(en?'Stop this team and its active workers? In-flight effects may require review.':'이 팀과 실행 중인 Worker를 중단하시겠습니까? 진행 중이던 파일 변경은 검토가 필요할 수 있습니다.'))return
   setBusy(operation+team.id);setError('');setNotice('')
   try{
@@ -199,7 +199,13 @@ export function TeamActivity(){
    setReview(null);reload()
   }catch(e){setError((e as Error).message)}finally{setBusy('')}
  }
- const coordinatorSetup=(platform==='powershell'?[
+ const coordinatorSetup=piWebEnabled?(platform==='powershell'?[
+  '$env:DOMINION_REMOTE_WORKER_TOKENS = \'{"worker-b":"REPLACE_WITH_RANDOM_32_PLUS_CHAR_SECRET"}\' ',
+  '$env:DOMINION_REMOTE_LISTEN = "127.0.0.1:4941"','npm start'
+ ].join('\n'):[
+  'export DOMINION_REMOTE_WORKER_TOKENS=\'{"worker-b":"REPLACE_WITH_RANDOM_32_PLUS_CHAR_SECRET"}\'',
+  'export DOMINION_REMOTE_LISTEN="127.0.0.1:4941"','npm start'
+ ].join('\n')):(platform==='powershell'?[
   '$env:DOMINION_REMOTE_CLUSTER_TOKEN = "PASTE_A_32_PLUS_CHAR_RANDOM_SECRET"',
   '$env:DOMINION_REMOTE_LISTEN = "127.0.0.1:4941"',
   '.\\dominion.exe'
@@ -208,7 +214,23 @@ export function TeamActivity(){
   'export DOMINION_REMOTE_LISTEN="127.0.0.1:4941"',
   './dominion'
  ]).join('\n')
- const workerSetup=(platform==='powershell'?[
+ const workerSetup=piWebEnabled?(platform==='powershell'?[
+  '$env:DOMINION_REMOTE_WORKER_TOKEN = "SAME_WORKER_SECRET"',
+  '$env:DOMINION_REMOTE_COORDINATOR_URL = "https://your-private-controller.example"',
+  '$env:DOMINION_REMOTE_WORKER_ID = "worker-b"',
+  '$env:PI_CODING_AGENT_DIR = "C:/path/to/pi-profile"',
+  '$env:DOMINION_REMOTE_WORKSPACE = "C:/path/to/dedicated-workspace"',
+  '$env:DOMINION_REMOTE_AGENT_IDS = "global:agent-name"',
+  'node scripts/remote-pi-worker.mjs'
+ ].join('\n'):[
+  'export DOMINION_REMOTE_WORKER_TOKEN="SAME_WORKER_SECRET"',
+  'export DOMINION_REMOTE_COORDINATOR_URL="https://your-private-controller.example"',
+  'export DOMINION_REMOTE_WORKER_ID="worker-b"',
+  'export PI_CODING_AGENT_DIR="/path/to/pi-profile"',
+  'export DOMINION_REMOTE_WORKSPACE="/path/to/dedicated-workspace"',
+  'export DOMINION_REMOTE_AGENT_IDS="global:agent-name"',
+  'node scripts/remote-pi-worker.mjs'
+ ].join('\n')):(platform==='powershell'?[
   '$env:DOMINION_REMOTE_CLUSTER_TOKEN = "SAME_SECRET_AS_COORDINATOR"',
   '$env:DOMINION_REMOTE_COORDINATOR_URL = "https://your-private-controller.example"',
   '$env:DOMINION_REMOTE_WORKER_ID = "worker-b"',
@@ -336,9 +358,9 @@ export function TeamActivity(){
      </div>
     })}
    </div>
-   {piWebEnabled&&<p className="mt-4 text-[11px] text-ink-soft">현재 로컬 Pi Worker를 지원합니다. 원격 PC 실행 및 파일 병합은 아직 연결되지 않았습니다.</p>}
-   {!piWebEnabled&&<div className="mt-4 border-t border-divider-soft pt-3">
-    <div className="flex flex-wrap items-center gap-2"><Network size={14} className="text-muted"/><strong className="text-[11px] text-[#5C544A]">{en?'Remote Rust workers':'원격 Rust Worker'}</strong><span className="text-[10px] text-ink-soft">{activity.value.remoteConfigured?(en?'Coordinator configured':'제어면 설정됨'):(en?'Coordinator not configured':'제어면 미설정')}</span></div>
+   {piWebEnabled&&<p className="mt-4 text-[11px] text-ink-soft">원격 Pi Worker는 읽기 전용 조사만 지원합니다. 별도 신뢰된 PC와 비공개 HTTPS 연결을 설정하세요. 파일 변경·병합은 아직 지원하지 않습니다.</p>}
+   <div className="mt-4 border-t border-divider-soft pt-3">
+    <div className="flex flex-wrap items-center gap-2"><Network size={14} className="text-muted"/><strong className="text-[11px] text-[#5C544A]">{piWebEnabled?'원격 Pi Worker':en?'Remote Rust workers':'원격 Rust Worker'}</strong><span className="text-[10px] text-ink-soft">{activity.value.remoteConfigured?(en?'Coordinator configured':'제어면 설정됨'):(en?'Coordinator not configured':'제어면 미설정')}</span></div>
     <div className="mt-2 flex flex-wrap gap-2">{workers.map(node=><span key={node.id} title={(node.agents||[]).join(', ')} className="inline-flex items-center gap-1.5 rounded-lg border border-divider bg-surface-soft px-2.5 py-1.5 text-[11px]"><span className={'size-1.5 rounded-full '+(node.online?'bg-emerald-500':'bg-slate-400')}/>{node.id} · {node.online?(en?'Online':'접속'):(en?'Offline':'오프라인')} · {node.agentCount} {en?'agents':'에이전트'}{node.allowWrites?' · Writer':''}</span>)}</div>
     {!workers.length&&<p className="mt-2 text-[11px] text-ink-soft">{en?'No registered remote devices. Local workers remain available.':'등록된 원격 장치가 없습니다. 로컬 Worker는 정상적으로 사용할 수 있습니다.'}</p>}
     <details className="mt-3 text-[11px] text-muted"><summary className="cursor-pointer font-semibold">{en?'Connect another PC (manual credential setup)':'다른 PC 연결 방법 · 인증 정보는 직접 설정'}</summary>
@@ -352,9 +374,10 @@ export function TeamActivity(){
      <pre className="mt-1 overflow-x-auto rounded-lg bg-surface-soft p-3 text-[10px]">{coordinatorSetup}</pre>
      <p className="mt-2 text-[10px] leading-5">{en?'Loopback is safe by default. Other machines require an authenticated private HTTPS proxy or VPN listener.':'기본 루프백 포트는 이 PC에서만 연결됩니다. 다른 PC는 인증된 HTTPS 프록시 또는 VPN의 비공개 인터페이스로 연결하세요.'}</p>
      <div className="mt-3 flex items-center justify-between gap-2"><strong>{en?'2. Worker PC':'2. Worker PC'}</strong><Button size="sm" variant="ghost" onClick={()=>void navigator.clipboard.writeText(workerSetup)}><ClipboardCopy size={12}/>{en?'Copy':'복사'}</Button></div>
+     {piWebEnabled&&<p className="mt-2">Worker PC에서 동일 프로필의 Pi Web을 먼저 실행하세요. 신뢰된 제어면에만 접속하고 읽기 도구의 OS 파일 접근 제한은 별도로 설정하세요.</p>}
      <pre className="mt-1 overflow-x-auto rounded-lg bg-surface-soft p-3 text-[10px]">{workerSetup}</pre>
     </details>
-   </div>}
+   </div>
   </Panel>
  </section>
 }
