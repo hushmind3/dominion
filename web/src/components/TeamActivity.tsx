@@ -11,7 +11,7 @@ type Worker={id:string;online:boolean;allowWrites:boolean;agentCount:number;agen
 type TeamTask={
  id:string;agentId?:string;status:string;readOnly:boolean;verified:boolean;
  dependsOn:string[];remoteWorkerId?:string;remoteTaskId?:string;
- artifactApplyStatus?:string;jobId?:string;error?:string;sessionId?:string;prompt?:string;successCriteria?:unknown[];result?:{text?:string;taskOutcome?:string};
+ artifactApplyStatus?:string;jobId?:string;error?:string;sessionId?:string;remoteSessionId?:string;prompt?:string;successCriteria?:unknown[];result?:{text?:string;taskOutcome?:string};
  displayState?:string;pendingApproval?:boolean;workerOnline?:boolean;
  waitingPredecessors?:boolean;artifactApprovalState?:string;artifactApplied?:boolean
 }
@@ -332,7 +332,7 @@ export function TeamActivity(){
          {task.artifactApplied&&<span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-800">{en?'Local files applied and verified':'로컬 적용·해시 검증 완료'}</span>}
          {task.artifactApplyStatus&&task.artifactApplyStatus!=='not_required'&&<span className={'rounded-md px-2 py-0.5 text-[10px] '+(task.artifactApplyStatus==='applied'?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-800')}>{en?'Files: ':'산출물: '}{artifactLabel(task.artifactApplyStatus,en)}</span>}
          {task.remoteTaskId&&task.artifactApplyStatus==='pending'&&<Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={()=>void openReview(team.id,task.remoteTaskId!)}><GitMerge size={12}/>{en?'Review diff':'파일 변경 검토'}</Button>}
-         {piWebEnabled&&task.prompt&&<details className="w-full"><summary>작업 지시 / 검증 조건</summary><p className="whitespace-pre-wrap break-words">{task.prompt}</p><pre className="whitespace-pre-wrap break-all">{JSON.stringify(task.successCriteria||[],null,2)}</pre></details>}{task.sessionId&&<Button size="sm" variant="ghost" onClick={()=>goToLead(task.sessionId)}>실제 Worker 대화</Button>}{task.result?.text&&<details className="w-full"><summary>실행 결과 · {task.result.taskOutcome}</summary><p className="whitespace-pre-wrap break-words">{task.result.text}</p></details>}{task.error&&<p className="w-full break-words text-rose-600">{task.error}</p>}
+         {piWebEnabled&&task.prompt&&<details className="w-full"><summary>작업 지시 / 검증 조건</summary><p className="whitespace-pre-wrap break-words">{task.prompt}</p><pre className="whitespace-pre-wrap break-all">{JSON.stringify(task.successCriteria||[],null,2)}</pre></details>}{task.remoteSessionId&&<small className="w-full break-all text-ink-soft">원격 PC Pi 세션: {task.remoteSessionId}</small>}{task.sessionId&&<Button size="sm" variant="ghost" onClick={()=>goToLead(task.sessionId)}>실제 Worker 대화</Button>}{task.result?.text&&<details className="w-full"><summary>실행 결과 · {task.result.taskOutcome}</summary><p className="whitespace-pre-wrap break-words">{task.result.text}</p></details>}{task.error&&<p className="w-full break-words text-rose-600">{task.error}</p>}
         </div>)}
        </div>
        {pending>0&&<p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900"><ShieldAlert size={14} className="mr-1 inline"/>{en?'Review and approve remote file changes before resuming dependents.':'원격 파일 변경을 먼저 검토·승인해야 후속 Worker가 실행됩니다.'}</p>}
@@ -372,9 +372,9 @@ export function TeamActivity(){
      </label>
      <div className="mt-3 flex items-center justify-between gap-2"><strong>{en?'1. Coordinator PC':'1. 리더 PC'}</strong><Button size="sm" variant="ghost" onClick={()=>void navigator.clipboard.writeText(coordinatorSetup)}><ClipboardCopy size={12}/>{en?'Copy':'복사'}</Button></div>
      <pre className="mt-1 overflow-x-auto rounded-lg bg-surface-soft p-3 text-[10px]">{coordinatorSetup}</pre>
-     <p className="mt-2 text-[10px] leading-5">{en?'Loopback is safe by default. Other machines require an authenticated private HTTPS proxy or VPN listener.':'기본 루프백 포트는 이 PC에서만 연결됩니다. 다른 PC는 인증된 HTTPS 프록시 또는 VPN의 비공개 인터페이스로 연결하세요.'}</p>
+     <p className="mt-2 text-[10px] leading-5">{en?'Loopback is safe by default. Other machines require an authenticated private HTTPS proxy or VPN listener.':'기본 루프백 포트는 이 PC에서만 연결됩니다. 다른 PC는 인증된 HTTPS 프록시 를 통해 연결하세요.'}</p>
      <div className="mt-3 flex items-center justify-between gap-2"><strong>{en?'2. Worker PC':'2. Worker PC'}</strong><Button size="sm" variant="ghost" onClick={()=>void navigator.clipboard.writeText(workerSetup)}><ClipboardCopy size={12}/>{en?'Copy':'복사'}</Button></div>
-     {piWebEnabled&&<p className="mt-2">Worker PC에서 동일 프로필의 Pi Web을 먼저 실행하세요. 신뢰된 제어면에만 접속하고 읽기 도구의 OS 파일 접근 제한은 별도로 설정하세요.</p>}
+     {piWebEnabled&&<p className="mt-2">Worker PC에서 지정한 프로필의 Pi Web을 먼저 실행하세요 (기본 포트 30141). 신뢰된 제어면에만 접속하고 읽기 도구의 OS 파일 접근 제한은 별도로 설정하세요.</p>}
      <pre className="mt-1 overflow-x-auto rounded-lg bg-surface-soft p-3 text-[10px]">{workerSetup}</pre>
     </details>
    </div>
