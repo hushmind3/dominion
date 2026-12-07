@@ -111,7 +111,7 @@ try{
   const transcript=await page.evaluate(id=>fetch('/pi-api/sessions/'+encodeURIComponent(id)+'?tail=1000').then(r=>r.json()),m.metadata.nativeSessionId);
   assert.ok(transcript.context.messages.some(x=>x.role==='assistant'&&JSON.stringify(x.content).includes(m.content)));
  }
- await page.getByText('STOCK_PI_BROWSER_OK',{exact:true}).first().waitFor({timeout:30000});
+ await page.locator('.page-rooms').getByText('STOCK_PI_BROWSER_OK',{exact:true}).filter({visible:true}).first().waitFor({timeout:30000});
  await page.screenshot({path:'artifacts/stock-pi-original-group.png',fullPage:true});
  const scheduled=await page.evaluate(async cwd=>{const r=await fetch('/product-api/jobs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:'prompt',runAt:new Date(Date.now()+3000).toISOString(),input:{prompt:'Scheduled fixture job',workspaceDir:cwd,providerId:'fixture',model:'fixture',toolsEnabled:false}})});const d=await r.json();if(!r.ok)throw Error(d.error);return d},roomCreated.cwd);
  assert.equal(scheduled.status,'queued');
