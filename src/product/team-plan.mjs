@@ -1,7 +1,8 @@
 // Product DAG policy port: tools_team.rs / task_team_work.rs (2a3ce003).
+import {validateArtifactPaths} from './remote-artifacts.mjs'
 import {validateCriteria} from './verification.mjs'
 const fail=m=>{throw Object.assign(Error(m),{status:400})}
-export function parseTeamPlan(text,roster){
+export function parseTeamPlan(text,roster,{remote=false}={}){
  const start=text.indexOf('{'),end=text.lastIndexOf('}');if(start<0||end<start)fail('Lead가 작업 계획 JSON을 반환하지 않았습니다.')
  let parsed;try{parsed=JSON.parse(text.slice(start,end+1))}catch{fail('Lead 작업 계획 JSON 오류')}
  const nodes=parsed?.tasks;if(!Array.isArray(nodes)||!nodes.length||nodes.length>8)fail('작업은 1~8개여야 합니다.')
@@ -11,7 +12,7 @@ export function parseTeamPlan(text,roster){
   ids.add(n.id)
   if(!roster.includes(n.agentId))fail('선택한 Worker 범위 밖의 에이전트')
   if(typeof n.prompt!=='string'||!n.prompt.trim()||Buffer.byteLength(n.prompt)>4000)fail('작업 지시는 1~4000바이트')
-  if(n.remoteWorkerId!=null||n.artifactPaths!=null)fail('현재 이식 범위는 로컬 팀입니다.')
+  if(n.remoteWorkerId!=null||!remote&&n.artifactPaths!=null)fail('현재 이식 범위는 로컬 팀입니다.')
   if(n.readOnly!==undefined&&typeof n.readOnly!=='boolean')fail('readOnly 형식 오류')
   const dependsOn=n.dependsOn??[]
   if(!Array.isArray(dependsOn)||dependsOn.some(x=>typeof x!=='string')||new Set(dependsOn).size!==dependsOn.length)fail('선행 작업 형식 오류')
@@ -19,7 +20,9 @@ export function parseTeamPlan(text,roster){
   const readOnly=n.readOnly!==false
   if(!readOnly&&!successCriteria.length)fail('Writer는 명시적인 완료 조건이 필요합니다.')
   if(readOnly&&successCriteria.some(c=>c.type==='command_succeeded'||c.type==='tool_succeeded'&&!['read','ls','grep','find'].includes(c.tool)))fail('읽기 전용 작업의 검증 조건 오류')
-  return {id:n.id,agentId:n.agentId,prompt:n.prompt,dependsOn,readOnly,successCriteria,status:'assigned',verified:false}
+  const artifactPaths=remote?validateArtifactPaths(n.artifactPaths,readOnly):undefined
+  if(remote&&(readOnly?successCriteria.length:successCriteria.some(c=>!['file_exists','file_changed','file_contains','file_equals'].includes(c.type)||c.path!==artifactPaths[0])))fail('원격 완료 조건은 지정 산출물의 파일 조건만 허용합니다.')
+  return {id:n.id,agentId:n.agentId,...(remote?{artifactPaths}:{}),prompt:n.prompt,dependsOn,readOnly,successCriteria,status:'assigned',verified:false}
  })
  for(const n of tasks)if(n.dependsOn.some(d=>!ids.has(d)||d===n.id))fail('존재하지 않거나 자기 자신인 선행 작업')
  const done=new Set()
