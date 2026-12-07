@@ -118,14 +118,14 @@ try{
  const finishedScheduled=await waitForProductJob(page,scheduled.id);assert.equal(finishedScheduled.result?.text,'STOCK_PI_BROWSER_OK');
  console.log('PASS original group composer -> native Pi participant sessions, real scheduled prompt and persisted replies');
  await page.goto('http://127.0.0.1:4322/#/memory');
- await page.locator('textarea').first().waitFor({timeout:30000});
+ await page.locator('textarea[maxlength="2000"]:visible').first().waitFor({timeout:30000});
  // Owner-created fact via original branch2 memory form, not a synthetic UI response.
- await page.locator('textarea').first().fill('DOMINION 기억 원본 UI 테스트');
+ await page.locator('textarea[maxlength="2000"]:visible').first().fill('DOMINION 기억 원본 UI 테스트');
  const memoryResponse=page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).pathname==='/product-api/memories');
- await page.getByRole('button',{name:'저장',exact:true}).first().click();
+ await page.getByRole('button',{name:'저장',exact:true}).filter({visible:true}).first().click();
  const savedMemory=await (await memoryResponse).json();
  assert.equal(savedMemory.text,'DOMINION 기억 원본 UI 테스트');
- await page.getByText(savedMemory.text,{exact:true}).first().waitFor({timeout:30000});
+ await page.getByText(savedMemory.text,{exact:true}).filter({visible:true}).first().waitFor({timeout:30000});
  await page.goto('http://127.0.0.1:4322/#/memory?view=harness');
  await page.getByLabel('대화 본문 검색').fill('STOCK_PI_BROWSER_OK');
  await page.getByRole('button',{name:'검색',exact:true}).click();
