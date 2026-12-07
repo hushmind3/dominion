@@ -15,4 +15,4 @@
 3. `npm run check`, `npm test`, `npm --prefix web test`, `npm run test:browser`와 실제 모델/PC 조건 검증을 구분.
 4. 작업별 기능 구현 → 실제 계약 검사 → 문서/커밋. CI 통과만을 목적으로 검증 기준을 낮추지 않는다.
 
-이전 PI-Desktop 실험·초기화 이력은 `docs/PI-DESKTOP-INTEGRATION.md`, `docs/INCIDENT-BRANCH3-RESET-2026-12-02.md` 및 Git 이력에 기록되어 있다. **현재 실행 아키텍처로 간주하지 않는다.**
+이전 실험·초기화 이력은 Git 이력과 `docs/INCIDENT-BRANCH3-RESET-2026-12-02.md`에 보존되어 있다. **현재 실행 아키텍처로 간주하지 않는다.**

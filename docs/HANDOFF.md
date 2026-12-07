@@ -1,4 +1,26 @@
-# branch3 인수인계 — 2026-12-02
+# DOMINION branch3 — 현재 기준 (2026-12-07)
+
+**제품:** PC용 모델 비종속 AI 에이전트 플랫폼. **엔진:** 공식 Pi Coding Agent 1.8.0 / Pi Web 0.21.0. **UI:** 기존 DOMINION React·TypeScript·Vite. **제품 API:** Node.js + SQLite. 모델 루프·도구·세션·캐시는 공식 Pi에만 존재한다.
+
+## 유효 실행 경로
+
+- `npm start`와 `npm run start:desktop`: 동일한 Node Pi Web 서버(기본 127.0.0.1:30141) + DOMINION GUI(127.0.0.1:4322)
+- `npm run start:native-ui`: 공식 Pi Web 자체 화면
+- `npm run check`, `npm test`, `npm --prefix web test`, `npm run test:browser`: 코드/fixture/browser 회귀
+- `npm run evaluate:dry-run`: 비용 없는 평가 계획 확인; `npm run evaluate -- --allow-effects`: 명시적 실모델·도구 실행, 케이스별 작업 공간과 실제 파일 oracle, Pi 공급자 사용량 기록. 예제 코드와 평가 대상 파일은 원본 저장소 작업 폴더에 섞지 않는다.
+
+## 이번 세션에 반영한 구체적인 내용
+
+1. Pi 이외 비활성 호스트/벤더/빌드 소스 전체를 현재 브랜치 트리에서 제외. 사용자 데이터와 Git 이력은 유지.
+2. 공식 Pi 이벤트 `before_agent_start`에 연결되는 옵트인 범위별 기억 검색/참고 메시지. 매 턴 시스템 프롬프트 전체를 재작성하지 않으며, 기밀/타 세션/이미 노출한 기억 제한.
+3. 제품 작업 API를 직접 실행하는 평가기. 실제 산출물·상태·Pi 세션·캐시 사용량으로만 판정. 이전 전용 서버의 가상 세션 API를 더 이상 사용하지 않는다.
+4. 현재 DOMINION GUI 및 순정 Pi Web을 유지. 외부 모델 자격증명, 외부 메신저, 원격 실장치, 사용자 파일은 테스트를 위해 임의 사용하지 않는다.
+
+## 완료 판정 경계
+
+CI의 로컬 fixture 모델 성공은 실제 유료 API 모델의 작업 품질·캐시 효율·실제 두 PC 연결·외부 계정 발송의 검증이 아니다. 27개 평가 영역에서 API/단위/브라우저/실사용 단계는 별도로 기록한다. 검증 없는 성공 상태를 사용자에게 표시하지 않는다. 과거 구조·지시 내용은 Git 이전 커밋에 보존되며 현재 개발 기준이 아니다.
+
+# 과거 인수인계 이력 — 참고용
 ## 2026-12-07 16시(KST) 브라우저·Pi SDK 회귀 실검증 결과
 - 수정 후 `branch3` HEAD `9e1d303a`의 [Stock Pi SDK + React run 47775397030](https://github.com/hushmind3/dominion/actions/runs/47775397030): **성공**. 실제 실행 단계 npm check/test/build, SDK HTTP, 원본 Subagent/Plan Mode, 모델·파일 도구·세션·기억, Pi followUp/steer, MCP stdio, 현재 DOMINION GUI + Pi Web Chromium E2E 전부 성공. 로컬 fixture 모델을 사용한 재현 검증이며 실제 유료 API 사용자 업무 검증은 아님. 브라우저 로그: 실제 그룹 발언/원본 세션 저장, 예약 작업, 사이드 대화, 검색, Pi 설정, 기억 저장/재조회 및 스크린샷까지 성공. 해당 브라우저 테스트가 생성한 종료 SIGTERM 메시지는 cleanup 후 출력됐으며 workflow 최종 결과는 성공.
 - 수정 후 [Pi Web local smoke run 47775321535](https://github.com/hushmind3/dominion/actions/runs/47775321535) 및 47775359341: **성공**. 사용자 한국어 화면의 기억 저장 선택자 수정과 SQLite 재조회 검증 통과.

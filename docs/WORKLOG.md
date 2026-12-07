@@ -1,3 +1,12 @@
+# branch3 2026-12-07 코드 통합 작업
+
+- 비활성 호스트 약 4500 파일, 옛 호스트 CI/빌드, 데스크톱 별칭 제거/정리. Pi Web + DOMINION GUI 단일 실행. 루트 및 GUI 의존성·계약 검증.
+- 사용자가 명시적으로 설치한 제품 기억 확장에 순정 Pi `before_agent_start` 기반 범위별 자동 참고 기억 연결, 사용자 수정 확장 보호.
+- 평가기를 기존 API에서 실제 `/product-api/jobs`·Pi 세션/파일 oracle/공급자 캐시 기록 방식으로 변경. 실모델 호출은 사용자 선택.
+- 정확한 run/commit별 성공·실패 판단은 GitHub Actions 기록으로 확인, 비용 발생 실계정 테스트와 구별.
+
+---
+
 ## 2026-12-07 16시(KST) 브라우저·Pi SDK 회귀 실검증 결과
 - 수정 후 `branch3` HEAD `9e1d303a`의 [Stock Pi SDK + React run 47775397030](https://github.com/hushmind3/dominion/actions/runs/47775397030): **성공**. 실제 실행 단계 npm check/test/build, SDK HTTP, 원본 Subagent/Plan Mode, 모델·파일 도구·세션·기억, Pi followUp/steer, MCP stdio, 현재 DOMINION GUI + Pi Web Chromium E2E 전부 성공. 로컬 fixture 모델을 사용한 재현 검증이며 실제 유료 API 사용자 업무 검증은 아님. 브라우저 로그: 실제 그룹 발언/원본 세션 저장, 예약 작업, 사이드 대화, 검색, Pi 설정, 기억 저장/재조회 및 스크린샷까지 성공. 해당 브라우저 테스트가 생성한 종료 SIGTERM 메시지는 cleanup 후 출력됐으며 workflow 최종 결과는 성공.
 - 수정 후 [Pi Web local smoke run 47775321535](https://github.com/hushmind3/dominion/actions/runs/47775321535) 및 47775359341: **성공**. 사용자 한국어 화면의 기억 저장 선택자 수정과 SQLite 재조회 검증 통과.

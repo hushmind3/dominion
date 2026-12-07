@@ -16,7 +16,7 @@ test('DOMINION PC default, desktop alias and native UI use stock Pi only',()=>{
  for(const [key,value] of Object.entries(rootPkg.scripts))assert.doesNotMatch(value,/\bcargo\b|\brustc\b|vendor\/pi-desktop|\btauri\b/i,key);
 });
 test('obsolete PI-Desktop/Rust distribution and import CI cannot silently return',()=>{
- for(const path of ['vendor/pi-desktop','vendor/pi-session-orchestrator','.github/workflows/import-pi-desktop.yml','scripts/pi-desktop-adapter.test.mjs','scripts/verify-pi-parallel.mjs'])assert.equal(existsSync(join(root,path)),false,path);
+ for(const path of ['vendor/pi-desktop','vendor/pi-session-orchestrator','.github/workflows/import-pi-desktop.yml','scripts/pi-desktop-adapter.test.mjs','scripts/verify-pi-parallel.mjs','scripts/migrate-rust-product.mjs','src/product/migrate-rust.mjs'])assert.equal(existsSync(join(root,path)),false,path);
  assert.equal(webPkg.devDependencies['@tauri-apps/cli'],undefined);
  assert.doesNotMatch(read('.github/workflows/pi-desktop-integration.yml'),/cargo|rust-toolchain|vendor\/pi-desktop/i);
 });
