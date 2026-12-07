@@ -16,9 +16,8 @@ export function HomePage({navigate}:{navigate:(page:Destination)=>void}){
  const agents=useRemote<Agent[]>('/api/agents',[])
  const jobs=useRemote<any[]>('/api/jobs',[])
  const channels=useRemote<any[]>('/api/channels',[])
- const runtime=useRemote<any>('/api/model-library/runtime',{status:'idle'})
  const [retrying,setRetrying]=useState(false)
- const dashboardSources=[sessions,providers,agents,jobs,channels,runtime]
+ const dashboardSources=[sessions,providers,agents,jobs,channels]
  const failedSources=dashboardSources.filter(source=>source.error)
  const retryFailed=async()=>{
   if(!failedSources.length||retrying)return
@@ -66,7 +65,7 @@ export function HomePage({navigate}:{navigate:(page:Destination)=>void}){
     <div className="border-b border-[#F0EAE1] px-4 py-3"><h2 className="text-[13px] font-bold">{t('dashboard.connections')}</h2></div>
     <div className="divide-y divide-[#f0f2f5] px-4">
      <Button onClick={()=>navigate('models')} className="flex w-full items-center gap-3 py-3 text-left text-[12px]"><Cpu size={16} className="text-ink-soft"/><span className="flex-1">{t('dashboard.providers')}</span><span className="text-[11px] text-ink-soft">{countLabel(providers,()=>t('dashboard.providers.count',{count:enabledProviders.length,ready:authenticatedProviders}))}</span><ArrowRight size={13}/></Button>
-     <Button onClick={()=>navigate('models')} className="flex w-full items-center gap-3 py-3 text-left text-[12px]"><Cpu size={16} className="text-ink-soft"/><span className="flex-1">{t('dashboard.local')}</span><span className="text-[11px] text-ink-soft">{countLabel(runtime,()=>runtime.value.status==='ready'?t('dashboard.local.ready',{engine:runtime.value.engine||'ready'}):t('dashboard.local.idle'))}</span><ArrowRight size={13}/></Button>
+     <Button onClick={()=>navigate('models')} className="flex w-full items-center gap-3 py-3 text-left text-[12px]"><Cpu size={16} className="text-ink-soft"/><span className="flex-1">{t('dashboard.local')}</span><span className="text-[11px] text-ink-soft">{countLabel(providers,()=>en?providers.value.filter(p=>p.local).length+' configured local providers':'등록된 로컬 제공자 '+providers.value.filter(p=>p.local).length+'개')}</span><ArrowRight size={13}/></Button>
      <Button onClick={()=>navigate('connections')} className="flex w-full items-center gap-3 py-3 text-left text-[12px]"><RadioTower size={16} className="text-ink-soft"/><span className="flex-1">{t('dashboard.channels')}</span><span className="text-[11px] text-ink-soft">{countLabel(channels,()=>t('dashboard.channels.count',{count:channels.value.length}))}</span><ArrowRight size={13}/></Button>
      <Button onClick={()=>navigate('agents')} className="flex w-full items-center gap-3 py-3 text-left text-[12px]"><Bot size={16} className="text-ink-soft"/><span className="flex-1">{t('dashboard.agents')}</span><span className="text-[11px] text-ink-soft">{countLabel(agents,()=>t('dashboard.agents.count',{count:agents.value.length}))}</span><ArrowRight size={13}/></Button>
     </div>

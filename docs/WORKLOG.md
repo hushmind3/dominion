@@ -1,3 +1,11 @@
+## 2026-12-07 DOMINION 프론트 → 순정 Pi 제품 작업 API 연결
+- 홈 NativeAgentPanel의 미구현 `/api/sdk/runs`를 제거하고 실제 제품 `POST/GET /api/jobs`, `GET /api/jobs/:id`, `POST /api/jobs/:id/cancel`에 연결. Pi workspace 검증 후 순정 Pi 실행기가 처리하는 기존 Node 제품 작업만 등록하며, 제공자·모델을 짝으로 지정. 실측 사용량·작업 결과·원본 세션만 표시하고 검증되지 않은 성공을 생성하지 않음.
+- 실행 모니터·운영 실행 기록의 구형 `/api/executions` 조회를 제품 작업 영속 기록으로 변경. 결과·상태·Pi 세션 ID 및 독립 검증 여부를 실제 데이터에서 표시. 별도 SDK 엔진·Rust 실행기는 만들지 않음. 원래 UI 구조·컴포넌트 재사용 유지.
+- 홈 대시보드의 미연결 `/api/model-library/runtime` 조회를 제거하고 순정 Pi에 등록한 로컬 provider 수만 표시. 운영 화면에서 미구현 legacy audit/browser 조회를 비활성화하고 실제 작업 상태 및 MCP·Skills 설정으로 연결. 미제공 기능의 성공/준비 상태는 합성하지 않음.
+- 회귀 테스트: `web/tests/pi-product-frontend.test.mts`로 제품 작업 상태/세션 선택 및 사용 화면의 올바른 API 경로 확인. 실제 Pi Web UI 상호작용·API 기능 동등성은 CI와 브라우저 E2E에서 별도 검증 필요.
+- 추가 과제: 기존 모델 탐색·SDK 확장·데스크톱 호스트 및 기타 legacy endpoints의 실제 Pi 계약 매핑, 그룹 답변 기록 실패 E2E 원인 조사. 기존 사용자 데이터 변경·삭제 없음.
+
+
 # branch3 작업 기록 — 2026-12-02
 
 ## 2026-12-07 Rust H9 planning 제품 정책·평가 이식

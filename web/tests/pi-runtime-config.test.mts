@@ -44,3 +44,10 @@ test('all chat and REST calls use the Pi TypeScript adapter, not Rust fallbacks'
   assert.match(api,/return piWebStream\(data,onEvent,signal\)/)
   assert.doesNotMatch(api,/if\(piWebEnabled\)|\/api\/chat/)
 })
+
+test('Pi product job surfaces do not call retired SDK or Rust execution routes',()=>{
+ for(const path of ['src/components/NativeAgentPanel.tsx','src/components/ExecutionMonitor.tsx','src/pages/operations/ExecutionTimeline.tsx']){
+  const source=readFileSync(join(root,path),'utf8')
+  assert.doesNotMatch(source,/\/api\/sdk\/runs|\/api\/executions/)
+ }
+})

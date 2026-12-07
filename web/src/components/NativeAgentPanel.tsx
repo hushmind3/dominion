@@ -1,190 +1,132 @@
-import {useEffect, useState} from 'react'
-import {Check, Play, RefreshCw, ShieldAlert, Square, Sparkles} from 'lucide-react'
-import {get, post, type Provider} from '../api'
+import {useEffect,useState} from 'react'
+import {Play,RefreshCw,Square,Sparkles} from 'lucide-react'
+import {get,post,type Provider} from '../api'
+import {ModelPicker} from './ModelPicker'
+import {StatusPill} from './StatusPill'
+import {useProviderModels} from '../hooks/useProviderModels'
+import {piWorkspace} from '../pi-web'
+import {refresh} from './UI'
 import {useLocale} from '../i18n'
+import {piJobRunning,piJobSession,type PiProductJob} from '../features/piJobs'
 
-type SdkState = {state: string; detail?: {call_id?: string; tool?: string}}
-type SdkRun = {
- id: string; status: string; instruction: string; answer?: string; error?: string;
- checkpoint?: {
-  state?: SdkState; rounds?: number; toolCalls?: number; answer?: string;
-  usage?: {prompt_tokens:number; completion_tokens:number; cached_prompt_tokens:number};
-  pendingCall?: {id:string; name:string; arguments:unknown} | null;
-  events?: {kind:string; detail:unknown}[];
- } | null
-}
-const running = new Set(['queued', 'running'])
-const stopPolling = new Set(['completed','failed','cancelled','exhausted','denied','awaiting_approval','interrupted','in_doubt'])
-const stateNames:Record<string,[string,string]>={
- queued:['대기 중','Queued'], running:['작업 진행 중','Working'],
- completed:['완료','Completed'], failed:['실패','Failed'],
- cancelled:['중단됨','Stopped'], exhausted:['실행 한도 도달','Limit reached'],
- awaiting_approval:['실행 승인 필요','Needs approval'],
- in_doubt:['수동 확인 필요','Needs manual review'],
- interrupted:['재개 필요','Resume required'], denied:['실행 거부됨','Denied']
-}
 export function NativeAgentPanel({providers}:{providers:Provider[]}){
- const locale=useLocale()
- const en=locale==='en'
+ const en=useLocale()==='en'
  const [instruction,setInstruction]=useState('')
  const [providerId,setProviderId]=useState('')
- const [verification,setVerification]=useState('')
- const [extensionsEnabled,setExtensionsEnabled]=useState(false)
- const [observation,setObservation]=useState('')
- const [run,setRun]=useState<SdkRun|null>(null)
+ const [model,setModel]=useState('')
+ const [verifyCommand,setVerifyCommand]=useState('')
+ const [toolsEnabled,setToolsEnabled]=useState(true)
+ const [run,setRun]=useState<PiProductJob|null>(null)
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
+ const catalogue=useProviderModels(providerId)
+
  useEffect(()=>{
   let alive=true
-  get<SdkRun[]>('/api/sdk/runs').then(list=>{if(alive&&list.length)setRun(list[0])}).catch(e=>{if(alive)setError((e as Error).message)})
+  void get<PiProductJob[]>('/api/jobs').then(rows=>{
+   if(alive)setRun(rows.find(job=>job.kind==='prompt')||null)
+  }).catch(e=>{if(alive)setError((e as Error).message)})
   return()=>{alive=false}
  },[])
  useEffect(()=>{
-  if(!run?.id || stopPolling.has(run.status)) return
+  if(!run?.id||!piJobRunning(run))return
   let alive=true
-  const timer=setInterval(()=>{
-   get<SdkRun>(`/api/sdk/runs/${encodeURIComponent(run.id)}`)
-    .then(next=>{if(alive)setRun(next)})
-    .catch(e=>{if(alive)setError((e as Error).message)})
-  },1500)
+  const poll=()=>void get<PiProductJob>('/api/jobs/'+encodeURIComponent(run.id)).then(next=>{
+   if(alive){setRun(next);refresh('/api/jobs')}
+  }).catch(e=>{if(alive)setError((e as Error).message)})
+  const timer=setInterval(poll,2000)
   return()=>{alive=false;clearInterval(timer)}
  },[run?.id,run?.status])
+
  const start=async()=>{
-  if(!instruction.trim()||busy)return
+  if(busy||!instruction.trim()||providerId&&!model||verifyCommand.trim()&&!toolsEnabled)return
   setBusy(true);setError('')
   try{
-   const created=await post<SdkRun>('/api/sdk/runs',{
-    instruction:instruction.trim(),providerId:providerId||undefined,
-    verifyCommand:verification.trim()||undefined,extensionsEnabled
-   })
-   setRun(created)
+   const workspaceDir=await piWorkspace()
+   const created=await post<PiProductJob>('/api/jobs',{kind:'prompt',input:{
+    prompt:instruction.trim(),workspaceDir,toolsEnabled,
+    ...(providerId?{providerId,model}:{}),
+    ...(verifyCommand.trim()?{verifyCommand:verifyCommand.trim()}:{}),
+   }})
+   setRun(created);setInstruction('');refresh('/api/jobs')
   }catch(e){setError((e as Error).message)}
   finally{setBusy(false)}
  }
- const action=async(kind:'approve'|'cancel'|'resume')=>{
-  if(!run||busy)return
+ const cancel=async()=>{
+  if(!run||!piJobRunning(run)||busy)return
   setBusy(true);setError('')
   try{
-   const call=run.checkpoint?.pendingCall
-   if(kind==='approve'&&!call?.id)throw Error(en?'Missing approval details':'승인할 도구 정보를 찾지 못했습니다.')
-   await post(`/api/sdk/runs/${encodeURIComponent(run.id)}/${kind}`,
-    kind==='approve'?{callId:call!.id}:{})
-   setRun({...run,status:kind==='cancel'?'cancelled':'running'})
+   setRun(await post<PiProductJob>('/api/jobs/'+encodeURIComponent(run.id)+'/cancel',{}))
+   refresh('/api/jobs')
   }catch(e){setError((e as Error).message)}
   finally{setBusy(false)}
  }
- const reconcile=async(applied:boolean)=>{
-  if(!run||busy||!observation.trim())return
-  setBusy(true);setError('')
-  try{
-   const updated=await post<SdkRun>(`/api/sdk/runs/${encodeURIComponent(run.id)}/reconcile`,
-    {applied,details:observation.trim()})
-   setRun(updated);setObservation('')
-  }catch(e){setError((e as Error).message)}
-  finally{setBusy(false)}
- }
- const status=run?.status||''
- const call=run?.checkpoint?.pendingCall
- const needsApproval=status==='awaiting_approval' && call
- const canResume=['interrupted','failed'].includes(status)
- const events=(run?.checkpoint?.events||[]).slice(-4)
+ const session=run?piJobSession(run):undefined
  return <section className="mt-4 rounded-xl border border-divider bg-white">
   <div className="flex items-center gap-2 border-b border-[#F0EAE1] px-4 py-3">
    <Sparkles size={17} className="text-[#AF5B3A]"/>
    <div><h2 className="text-[13px] font-bold">{en?'Autonomous work':'자동 작업'}</h2>
-    <p className="mt-0.5 text-[11px] text-ink-soft">{en?'Describe what you need. Dominion’s own Rust engine handles the steps.':'할 일을 말씀하시면 도미니언 Rust 엔진이 작업을 실행합니다.'}</p>
+    <p className="mt-0.5 text-[11px] text-ink-soft">{en?'Runs in a real native Pi session. Completion is not a claim of independent verification.':'순정 Pi 세션에서 실제 작업을 실행합니다. 독립 검증 여부는 별도로 표시합니다.'}</p>
    </div>
   </div>
   <div className="grid gap-3 p-4">
    <label className="text-[12px] font-semibold" htmlFor="sdk-goal">{en?'What would you like done?':'무엇을 해드릴까요?'}</label>
-   <textarea id="sdk-goal" value={instruction} onChange={e=>setInstruction(e.target.value)}
-    rows={3} maxLength={64000}
-    placeholder={en?'Describe a task, such as inspecting a project or fixing an issue.':'프로젝트를 분석하거나 문제를 해결하는 등 필요한 작업을 적어주세요.'}
+   <textarea id="sdk-goal" value={instruction} onChange={e=>setInstruction(e.target.value)} rows={3} maxLength={64000}
     className="w-full resize-y rounded-xl border border-divider bg-[#FCFBF9] p-3 text-[12px] outline-none focus:border-[#A36A4A]"/>
    <div className="flex flex-wrap items-end gap-3">
     <label className="flex min-w-44 flex-1 flex-col gap-1 text-[11px] text-[#746A5F]">
-     {en?'AI model':'사용할 AI 모델'}
-     <select value={providerId} onChange={e=>setProviderId(e.target.value)}
+     {en?'Provider':'모델 제공자'}
+     <select value={providerId} onChange={e=>{setProviderId(e.target.value);setModel('')}}
       className="h-9 rounded-lg border border-divider bg-white px-3 text-[12px]">
-      <option value="">{en?'Automatic selection':'자동 선택'}</option>
-      {providers.filter(p=>p.enabled).map(p=><option key={p.id} value={p.id}>{p.name}{p.model?` · ${p.model}`:''}</option>)}
+      <option value="">{en?'Pi default model':'Pi 기본 모델'}</option>
+      {providers.filter(p=>p.enabled).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
      </select>
     </label>
-    <button type="button" onClick={()=>void start()} disabled={busy||!instruction.trim()}
+    {providerId&&<div className="flex min-w-44 flex-1 flex-col gap-1 text-[11px] text-[#746A5F]">
+     <span>{en?'Model':'모델'}</span>
+     <ModelPicker providerId={providerId} value={model} onChange={setModel} catalogue={catalogue} ariaLabel={en?'Select Pi model':'Pi 모델 선택'}/>
+    </div>}
+    <button type="button" onClick={()=>void start()} disabled={busy||!instruction.trim()||Boolean(providerId&&!model)||Boolean(verifyCommand.trim()&&!toolsEnabled)}
      className="flex h-9 items-center gap-2 rounded-lg bg-[#AE5337] px-4 text-[12px] font-semibold text-white disabled:opacity-40">
-     <Play size={14}/>{busy?(en?'Please wait…':'처리 중…'):(en?'Start task':'작업 시작')}
+     <Play size={14}/>{busy?(en?'Working…':'처리 중…'):(en?'Start Pi task':'Pi 작업 실행')}
     </button>
    </div>
-   <label className="flex items-center gap-2 text-[11px] text-[#746A5F]"><input type="checkbox" checked={extensionsEnabled} onChange={e=>setExtensionsEnabled(e.target.checked)}/>{en?'Allow installed extensions for this run (approval required)':'이 작업에 설치된 확장 사용 허용 (실행 승인 필요)'}</label>
+   <label className="flex items-center gap-2 text-[11px] text-[#746A5F]">
+    <input type="checkbox" checked={toolsEnabled} onChange={e=>setToolsEnabled(e.target.checked)}/>
+    {en?'Allow Pi tools for this run':'이 작업에 Pi 도구 사용 허용'}
+   </label>
    <details className="text-[11px] text-[#746A5F]">
-    <summary className="cursor-pointer select-none">{en?'Optional: verify the result with a command':'선택 사항: 명령어로 결과 검증'}</summary>
-    <label className="mt-2 block" htmlFor="sdk-verify">
-     {en?'Verification command (runs after the agent finishes)':'검증 명령어 (작업 결과를 확인할 때 실행)'}
-    </label>
-    <input id="sdk-verify" value={verification} onChange={e=>setVerification(e.target.value)}
-     maxLength={2048} placeholder="cargo test"
-     className="mt-1 h-9 w-full rounded-lg border border-divider px-3 text-[12px]"/>
+    <summary className="cursor-pointer select-none">{en?'Optional: verify the executed command':'선택 사항: 실제 Pi 명령 실행 기록 검증'}</summary>
+    <input aria-label={en?'Verification command':'검증 명령'} value={verifyCommand} onChange={e=>setVerifyCommand(e.target.value)} maxLength={2048}
+     placeholder="npm test" className="mt-2 h-9 w-full rounded-lg border border-divider px-3 text-[12px]"/>
+    <p className="mt-1">{en?'Verification checks recorded Pi tool execution. No separate command is run.':'Pi가 실행한 도구 기록으로 검증하며, 검증기가 명령을 별도로 실행하지 않습니다.'}</p>
    </details>
    {error&&<p role="alert" className="rounded-lg bg-[#FFF3EE] p-3 text-[11px] text-[#A54027]">{error}</p>}
    {run&&<div className="rounded-xl border border-divider bg-[#FCFBF9] p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-     <strong className="text-[12px]">{en?stateNames[status]?.[1]||status:stateNames[status]?.[0]||status}</strong>
-     <span className="text-[11px] text-[#82796D]">{run.checkpoint?.rounds??0} {en?'rounds':'회 판단'} · {run.checkpoint?.toolCalls??0} {en?'actions':'회 도구 실행'}</span>
-    {run.checkpoint?.usage&&<p className="mt-2 text-[11px] text-[#82796D]">
-     {en?'Provider-reported tokens':'제공자 보고 토큰'}: {run.checkpoint.usage.prompt_tokens.toLocaleString()} {en?'input':'입력'} · {run.checkpoint.usage.completion_tokens.toLocaleString()} {en?'output':'출력'} · {run.checkpoint.usage.cached_prompt_tokens.toLocaleString()} {en?'cached input':'캐시 입력'}
-    </p>}
+     <StatusPill status={run.status}/>
+     <span className="text-[11px] text-[#82796D]">
+      {typeof run.result?.tokens==='number'?run.result.tokens.toLocaleString()+' tokens':''}
+     </span>
     </div>
-    <p className="mt-2 line-clamp-2 text-[11px] text-[#766F67]">{run.instruction}</p>
-    {events.length>0&&<div className="mt-3 space-y-1 border-t border-divider pt-2">
-     {events.map((event,i)=><p key={i} className="text-[11px] text-[#82796D]">
-      {event.kind==='tool_started'?(en?'Running tool':'도구 실행'):
-       event.kind==='model_started'?(en?'Model is working':'모델 판단 중'):
-       event.kind==='verified'?(en?'Result verification':'결과 검증'):event.kind}
-     </p>)}
-    </div>}
-    {needsApproval&&<div className="mt-3 rounded-lg border border-[#E5C4AB] bg-white p-3">
-     <div className="flex items-center gap-2 text-[12px] font-semibold"><ShieldAlert size={16}/>
-      {en?'Review before allowing this action':'아래 작업을 확인하고 승인하세요'}
-     </div>
-     <div className="mt-2 text-[11px] font-semibold">{call.name}</div>
-     <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-[#F5F2EE] p-3 text-[11px]">{JSON.stringify(call.arguments,null,2)}</pre>
-     <button type="button" disabled={busy} onClick={()=>void action('approve')}
-      className="mt-3 flex items-center gap-2 rounded-lg bg-[#A4583E] px-3 py-2 text-[11px] font-semibold text-white">
-      <Check size={14}/>{en?'Approve this action only':'이 작업 1회 승인'}
-     </button>
-    </div>}
-    {run.answer||run.checkpoint?.answer?<div className="mt-3 whitespace-pre-wrap break-words border-t border-divider pt-3 text-[12px]">{run.answer||run.checkpoint?.answer}</div>:null}
-    {run.error&&<p className="mt-2 text-[11px] text-[#A54027]">{run.error}</p>}
-    <div className="mt-3 flex gap-2">
-     {running.has(status)&&<button type="button" disabled={busy} onClick={()=>void action('cancel')} className="flex items-center gap-1 rounded-lg border border-divider px-3 py-2 text-[11px]">
+    <p className="mt-2 break-words text-[11px] text-[#766F67]">{run.input?.prompt||''}</p>
+    {run.result?.text&&<div className="mt-3 whitespace-pre-wrap break-words border-t border-divider pt-3 text-[12px]">{run.result.text}</div>}
+    {run.result?.taskOutcome&&<p className="mt-2 text-[11px] text-[#766F67]">
+     {run.result.taskOutcome==='succeeded'?(en?'Specified criteria passed':'지정된 완료 조건 충족'):
+      run.result.taskOutcome==='failed'?(en?'Criteria failed':'완료 조건 미충족'):(en?'No independent acceptance evidence':'독립 검증 근거 없음')}
+    </p>}
+    {run.error&&<p role="alert" className="mt-2 text-[11px] text-[#A54027]">{run.error}</p>}
+    <div className="mt-3 flex flex-wrap gap-2">
+     {piJobRunning(run)&&<button type="button" disabled={busy} onClick={()=>void cancel()} className="flex items-center gap-1 rounded-lg border border-divider px-3 py-2 text-[11px]">
       <Square size={13}/>{en?'Stop':'중단'}
      </button>}
-     {canResume&&<button type="button" disabled={busy} onClick={()=>void action('resume')} className="flex items-center gap-1 rounded-lg border border-divider px-3 py-2 text-[11px]">
-      <RefreshCw size={13}/>{en?'Resume':'재개'}
-     </button>}
+     {session&&<a href={'#/chat?session='+encodeURIComponent(session)} className="inline-flex items-center gap-1 rounded-lg border border-divider px-3 py-2 text-[11px]">
+      <RefreshCw size={13}/>{en?'Inspect native Pi session':'실제 Pi 세션 확인'}
+     </a>}
     </div>
-    {status==='in_doubt'&&<div className="mt-3 rounded-lg border border-[#E5C4AB] bg-white p-3">
-     <p className="text-[11px] text-[#A54027]">
-      {en?'The interrupted tool may have changed files. Inspect the workspace before continuing.':'중단 직전 도구가 파일을 변경했을 수 있습니다. 실제 상태를 확인한 뒤 기록하세요.'}
-     </p>
-     <label htmlFor="sdk-observation" className="mt-3 block text-[11px] font-semibold">
-      {en?'What did you observe?':'확인한 작업 결과'}
-     </label>
-     <textarea id="sdk-observation" rows={2} maxLength={8192}
-      value={observation} onChange={e=>setObservation(e.target.value)}
-      placeholder={en?'Describe the files or outcomes you inspected.':'실제로 확인한 파일 상태나 실행 결과를 입력하세요.'}
-      className="mt-1 w-full rounded-lg border border-divider p-2 text-[11px]" />
-     <div className="mt-2 flex flex-wrap gap-2">
-      <button type="button" disabled={busy||!observation.trim()} onClick={()=>void reconcile(true)}
-       className="rounded-lg border border-divider px-3 py-2 text-[11px] disabled:opacity-40">
-       {en?'Effect already applied':'변경이 적용됐음'}
-      </button>
-      <button type="button" disabled={busy||!observation.trim()} onClick={()=>void reconcile(false)}
-       className="rounded-lg border border-divider px-3 py-2 text-[11px] disabled:opacity-40">
-       {en?'Effect not applied':'변경이 적용되지 않았음'}
-      </button>
-     </div>
-    </div>}
+    {run.status==='needs_review'&&<p role="alert" className="mt-2 text-[11px] text-amber-700">
+     {en?'Execution is uncertain; inspect the native session before retrying.':'실행 상태가 불명확합니다. 원본 Pi 세션을 확인한 뒤 재시도하세요.'}
+    </p>}
    </div>}
   </div>
  </section>
