@@ -44,7 +44,7 @@ export function useModelHub(){
  },[])
  const [catalogSort,setCatalogSort]=useState<'name'|'models'>('name'),[catalogLimit,setCatalogLimit]=useState(60)
  const [browseProviderId,setBrowseProviderId]=useState('')
- const catalog=useRemote<CatalogResponse>(tab==='catalog'?'/api/providers/catalog':null,{providers:[]})
+ const catalog=useRemote<CatalogResponse>(tab==='catalog'&&!piWebEnabled?'/api/providers/catalog':null,{providers:[]})
  const [loginPending,setLoginPending]=useState(false),[loginUrl,setLoginUrl]=useState(''),[loginMessage,setLoginMessage]=useState(''),[deviceCode,setDeviceCode]=useState<{userCode:string;verificationUrl:string}|null>(null)
  const freeCatalog=useRemote<FreeCatalog>(piWebEnabled?null:'/api/providers/free-catalog',{providers:[]})
  const [freeBusy,setFreeBusy]=useState(false)

@@ -2,6 +2,7 @@ import {piWebEnabled} from '../pi-web'
 import {PiProviderAuth} from '../features/PiProviderAuth'
 import {PiNativeLocalModels} from '../features/PiNativeLocalModels'
 import {PiNativeProviderCatalog} from '../features/PiNativeProviderCatalog'
+import {PiNativeFreeModels} from '../features/PiNativeFreeModels'
 import { Cloud,HardDrive,Plus,Search,Settings2,Sparkles } from 'lucide-react'
 import { DominionCloudAccount } from '../components/DominionCloudAccount'
 import { ModelExplorer } from '../components/ModelExplorer'
@@ -32,12 +33,12 @@ export function ModelHub(){
   </div>
 
   {piWebEnabled&&['providers','oauth','connect','local'].includes(tab)&&<PiProviderAuth/>}
-  <FreeModelsPanel hub={hub}/>
+  {piWebEnabled?tab==='free'?<PiNativeFreeModels/>:null:<FreeModelsPanel hub={hub}/>}
   
   {(tab==='cloud'||!piWebEnabled&&tab==='connect')&&<div className="mb-4"><DominionCloudAccount key={tab} initialTab={tab==='connect'?'providers':'cloud'} initialProviderId={tab==='connect'?browseProviderId:undefined} hideManagementNavigation onProviderAdded={providers.reload}/></div>}
    {piWebEnabled?tab==='catalog'?<PiNativeProviderCatalog onAuthenticate={()=>setTab('oauth')}/>:null:<ProviderCatalogPanel hub={hub}/>}
 
-  <ModelAccountsPanel hub={hub}/>
+  {!piWebEnabled&&<ModelAccountsPanel hub={hub}/>}
 
   {tab==='local'&&<div className="mb-4">{piWebEnabled?<PiNativeLocalModels/>:<ModelExplorer initialView={localExplorerView} key={localExplorerView}/>}</div>}
   {(tab==='providers'||tab==='local')&&<section className="rounded-2xl border border-divider bg-surface p-4 shadow-[0_1px_2px_rgba(36,33,29,.04)]">
