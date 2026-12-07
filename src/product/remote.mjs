@@ -1,5 +1,6 @@
 // Optional remote-only coordinator. Port of remote.rs (2a3ce003).
 // No desktop API exposure, no remote shell, no automatic replay of uncertain work.
+import {validateArtifactPaths,validateArtifacts} from './remote-artifacts.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {createServer} from 'node:http'
 import {randomUUID,createHash,timingSafeEqual} from 'node:crypto'
@@ -30,7 +31,7 @@ export function openRemote(filename,{clock=Date.now,allowedWorkers,enabled=true}
  const expire=()=>{for(const t of list('task'))if(t.status==='running'&&t.leaseUntilMs<=clock())update('task',t,{status:'needs_review',error:'원격 실행 임대 만료',finishedAtMs:clock()})}
  const owned=b=>{const w=get('worker',b.workerId);if(!w||w.workerEpoch!==b.workerEpoch)fail('Worker identity mismatch');return w}
  const permitted=id=>!allowedWorkers||allowedWorkers.includes(id)
- const available=(id,a)=>{if(!enabled||!permitted(id))fail('원격 제어면 또는 Worker 비활성');const w=get('worker',id);if(!w||clock()-w.lastHeartbeatMs>TTL||!w.agents.includes(a))fail('원격 Worker 오프라인 또는 에이전트 불일치');return w}
+ const available=(id,a,readOnly=true)=>{if(!enabled||!permitted(id))fail('원격 제어면 또는 Worker 비활성');const w=get('worker',id);if(!w||clock()-w.lastHeartbeatMs>TTL||!w.agents.includes(a)||!readOnly&&!w.allowWrites)fail('원격 Worker 오프라인 또는 에이전트 불일치');return w}
  const lease=b=>{const w=owned(b),t=get('task',b.taskId);if(!t||t.status!=='running'||t.workerId!==w.id||t.workerEpoch!==w.workerEpoch||t.leaseId!==b.leaseId||t.leaseUntilMs<=clock())fail('Stale or expired lease');return t}
  function rpc(action,b){
   if(!enabled||!permitted(b.workerId))fail('Remote worker disabled',403)
@@ -41,8 +42,8 @@ export function openRemote(filename,{clock=Date.now,allowedWorkers,enabled=true}
     if(!Array.isArray(b.agents)||!b.agents.length||b.agents.length>32||b.agents.some(a=>!agentId(a)))fail('Invalid agents',400)
     const old=get('worker',b.workerId)
     if(old&&old.workerEpoch!==b.workerEpoch)fail('Worker epoch differs; owner must use a new worker ID')
-    put('worker',{id:b.workerId,workerEpoch:b.workerEpoch,agents:[...new Set(b.agents)],allowWrites:false,lastHeartbeatMs:clock()})
-    return {registered:true,protocolVersion:2,leaseMs:LEASE,heartbeatMs:12000}
+    put('worker',{id:b.workerId,workerEpoch:b.workerEpoch,agents:[...new Set(b.agents)],allowWrites:b.allowWrites===true,lastHeartbeatMs:clock()})
+    return {registered:true,protocolVersion:3,leaseMs:LEASE,heartbeatMs:12000}
    }
    const w=owned(b);update('worker',w,{lastHeartbeatMs:clock()})
    if(action==='heartbeat')return {alive:true}
@@ -50,10 +51,10 @@ export function openRemote(filename,{clock=Date.now,allowedWorkers,enabled=true}
     // A lost claim response cannot cause a second execution. Require a
     // fresh claim after the previous lease is terminal; never reattach.
     if(list('task').some(t=>t.workerId===w.id&&t.status==='running'))return {task:null}
-    const t=list('task').find(t=>t.workerId===w.id&&t.status==='queued'&&w.agents.includes(t.agentId))
+    const t=list('task').find(t=>t.workerId===w.id&&t.status==='queued'&&w.agents.includes(t.agentId)&&(t.readOnly||w.allowWrites))
     if(!t)return {task:null}
     const saved=update('task',t,{status:'running',workerEpoch:w.workerEpoch,leaseId:randomUUID(),leaseUntilMs:clock()+LEASE,startedAtMs:clock()})
-    return {task:{id:saved.id,agentId:saved.agentId,prompt:saved.prompt,readOnly:true,leaseId:saved.leaseId,leaseUntilMs:saved.leaseUntilMs}}
+    return {task:{id:saved.id,agentId:saved.agentId,prompt:saved.prompt,readOnly:saved.readOnly,artifactBases:saved.artifactBases||[],leaseId:saved.leaseId,leaseUntilMs:saved.leaseUntilMs}}
    }
    if(action==='renew'){const t=lease(b);const next=update('task',t,{leaseUntilMs:clock()+LEASE});return {renewed:true,leaseUntilMs:next.leaseUntilMs,cancelRequested:!!next.cancelRequested}}
    if(action==='settle'){
@@ -61,26 +62,29 @@ export function openRemote(filename,{clock=Date.now,allowedWorkers,enabled=true}
     if(old?.settlementId&&old.workerId===w.id&&old.workerEpoch===w.workerEpoch&&old.leaseId===b.leaseId&&old.settlementId===b.settlementId)return {status:old.status,replayed:true}
     const t=lease(b)
     if(!epoch(b.settlementId)||!['completed','failed','cancelled','needs_review'].includes(b.jobStatus))fail('Invalid terminal receipt',400)
-    if(typeof b.answer!=='string'||Buffer.byteLength(b.answer)>48000||b.artifacts?.length)fail('Invalid read-only result',400)
+    if(typeof b.answer!=='string'||Buffer.byteLength(b.answer)>48000)fail('Invalid read-only result',400)
     if(b.jobStatus==='completed'&&(typeof b.sessionId!=='string'||!b.sessionId||b.sessionId.length>160))fail('Missing Pi session',400)
+    const artifacts=b.jobStatus==='completed'&&!t.cancelRequested?validateArtifacts(t.artifactBases||[],b.artifacts||[]):[]
     const status=t.cancelRequested?'needs_review':b.jobStatus==='completed'?'completed':'needs_review'
-    update('task',t,{status,settlementId:b.settlementId,reportedJobStatus:b.jobStatus,sessionId:typeof b.sessionId==='string'?b.sessionId.slice(0,160):undefined,answer:b.answer,finishedAtMs:clock()})
+    update('task',t,{status,settlementId:b.settlementId,reportedJobStatus:b.jobStatus,sessionId:typeof b.sessionId==='string'?b.sessionId.slice(0,160):undefined,answer:b.answer,artifacts,artifactApplyStatus:status==='completed'&&!t.readOnly?'pending':'not_required',finishedAtMs:clock()})
     return {status}
    }
    fail('Unknown route',404)
   })
  }
- function submit({teamId,nodeId,workerId,agentId:aid,prompt}){
+ function submit({teamId,nodeId,workerId,agentId:aid,prompt,readOnly=true,artifactBases=[]}){
   if(typeof prompt!=='string'||!prompt.trim()||Buffer.byteLength(prompt)>8000)fail('Remote prompt 1..8000 bytes',400)
-  return tx(()=>{expire();available(workerId,aid);const id='remote-'+digest(JSON.stringify([teamId,nodeId])).toString('hex').slice(0,40),old=get('task',id)
-   if(old){if(old.workerId!==workerId||old.agentId!==aid||old.prompt!==prompt)fail('Remote task inputs changed');return old}
-   return put('task',{id,teamId,nodeId,workerId,agentId:aid,prompt,readOnly:true,status:'queued',createdAtMs:clock()})
+  validateArtifactPaths(artifactBases.map(b=>b.path),readOnly);if(artifactBases.some(b=>b.expectedSha256!==null&&!/^[a-f0-9]{64}$/.test(b.expectedSha256)))fail('Invalid baseline',400)
+  return tx(()=>{expire();available(workerId,aid,readOnly);const id='remote-'+digest(JSON.stringify([teamId,nodeId])).toString('hex').slice(0,40),old=get('task',id)
+   if(old){if(old.workerId!==workerId||old.agentId!==aid||old.prompt!==prompt||old.readOnly!==readOnly||JSON.stringify(old.artifactBases||[])!==JSON.stringify(artifactBases))fail('Remote task inputs changed');return old}
+   return put('task',{id,teamId,nodeId,workerId,agentId:aid,prompt,readOnly,artifactBases,status:'queued',createdAtMs:clock()})
   })
  }
+ function markArtifact(id,from,to){return tx(()=>{const t=get('task',id);if(!t||t.status!=='completed'||t.artifactApplyStatus!==from)fail('Artifact state changed');return update('task',t,{artifactApplyStatus:to})})}
  function status(id){return tx(()=>{expire();return get('task',id)})}
  function cancelTeam(id){return tx(()=>{for(const t of list('task').filter(t=>t.teamId===id&&['queued','running'].includes(t.status)))update('task',t,{cancelRequested:true,...(t.status==='queued'?{status:'cancelled'}:{})})})}
- function recover(){return tx(()=>{for(const t of list('task').filter(t=>['queued','running'].includes(t.status)))update('task',t,{cancelRequested:true,status:'needs_review',error:'Coordinator restart: no automatic replay'})})}
- return {rpc,submit,status,cancelTeam,recover,available,enable:()=>{enabled=true},workers:()=>list('worker').filter(w=>permitted(w.id)).map(w=>({id:w.id,agents:w.agents,agentCount:w.agents.length,allowWrites:false,lastHeartbeatMs:w.lastHeartbeatMs,online:enabled&&clock()-w.lastHeartbeatMs<=TTL})),close:()=>db.close()}
+ function recover(){return tx(()=>{for(const t of list('task').filter(t=>t.artifactApplyStatus==='applying'))update('task',t,{artifactApplyStatus:'needs_review'});for(const t of list('task').filter(t=>['queued','running'].includes(t.status)))update('task',t,{cancelRequested:true,status:'needs_review',error:'Coordinator restart: no automatic replay'})})}
+ return {rpc,submit,status,markArtifact,cancelTeam,recover,available,enable:()=>{enabled=true},workers:()=>list('worker').filter(w=>permitted(w.id)).map(w=>({id:w.id,agents:w.agents,agentCount:w.agents.length,allowWrites:!!w.allowWrites,lastHeartbeatMs:w.lastHeartbeatMs,online:enabled&&clock()-w.lastHeartbeatMs<=TTL})),close:()=>db.close()}
 }
 export async function listenRemote(remote,config){
  const server=createServer(async(req,res)=>{
