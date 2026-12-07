@@ -39,7 +39,7 @@ export function createPiProductClient(port=Number(process.env.DOMINION_PI_WEB_PO
   // Persist native session ID before admitting any billable prompt.
   await onSession(id)
   if(!toolsEnabled){const tools=await command(id,{type:'get_tools'},signal);if(!Array.isArray(tools)||tools.some(t=>t.active===true))throw fail(409,'도구가 비활성화된 Pi 세션을 확보하지 못했습니다.')}
-  if(requiredTools.length){const tools=await command(id,{type:'get_tools'},signal);if(!Array.isArray(tools)||requiredTools.some(name=>!tools.some(t=>t.name===name&&t.active===true)))throw fail(409,'필수 Pi 확장 도구가 활성화되지 않았습니다. 확장 설치 후 Pi Web을 재시작하세요.')}
+  if(requiredTools.length){const tools=await command(id,{type:'get_tools'},signal);if(!Array.isArray(tools)||requiredTools.some(name=>!tools.some(t=>t.name===name&&t.active===true&&t.declarationHidden!==true)))throw fail(409,'필수 Pi 확장 도구가 활성화되지 않았습니다. 확장 설치 후 Pi Web을 재시작하세요.')}
   if(strictTools){const tools=await command(id,{type:'get_tools'},signal);if(!Array.isArray(tools)||tools.some(t=>t.active===true&&!(toolNames||[]).includes(t.name)))throw fail(409,'요청한 도구 범위를 벗어난 Pi 세션입니다.')}
   const start=Date.now()
   let accepted=false
