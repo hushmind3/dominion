@@ -58,7 +58,8 @@ export function nativeUsage(data){
  const total=input!==null&&cached!==null&&written!==null?input+cached+written:null;
  return {providerCalls:uses.length,inputTokens:input,cacheReadTokens:cached,cacheWriteTokens:written,outputTokens:output,cacheHitRate:total>0?cached/total:null};
 }
-export async function evaluate({allowEffects=false,workspace=process.env.DOMINION_WORKSPACE||'.',base=process.env.DOMINION_URL||'http://127.0.0.1:4322',cases=JSON.parse(await readFile(new URL('../evaluation/cases.json',import.meta.url),'utf8')),fetcher=fetch}={}){
+export async function evaluate({allowEffects=false,workspace=process.env.DOMINION_WORKSPACE||'.',base=process.env.DOMINION_URL||'http://127.0.0.1:4322',cases,fetcher=fetch}={}){
+ cases=cases??JSON.parse(await readFile(new URL('../evaluation/cases.json',import.meta.url),'utf8'));
  validateCases(cases);
  const server=new URL(base);
  if(server.protocol!=='http:'||!['127.0.0.1','localhost'].includes(server.hostname)||server.pathname!=='/'||server.username||server.password)throw Error('Evaluation requires local DOMINION server');
