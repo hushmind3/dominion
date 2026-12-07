@@ -5,7 +5,6 @@ export const piWebEnabled=(import.meta as ImportMeta & {env?:Record<string,strin
 const pending=new Map<string,Approval>()
 export const piCommand=(id:string,body:Record<string,unknown>,signal?:AbortSignal)=>cmd(id,body,signal).then(d=>{if(d.success!==true)throw Error('Pi 명령 실패');return d.data})
 const newSessions=new Map<string,boolean>()
-const uploads=new Map<string,{sessionId:string;name:string;mimeType:string;data:string}>()
 export const piNativeUrl='http://127.0.0.1:'+((import.meta as ImportMeta & {env?:Record<string,string>}).env?.VITE_DOMINION_PI_PORT||'30141')
 export const piApi=async(path:string,method='GET',body?:unknown)=>{
  if(method==='GET'&&path==='/api/models')return getModels()
@@ -49,6 +48,9 @@ function transcript(id:string,d:any){
 export async function piWebFetch(url:string,init:RequestInit={}):Promise<Response>{
  const u=new URL(url,location.origin),p=u.pathname,method=init.method||'GET'
  try{
+  if(p==='/api/attachments'&&method==='POST'){const headers=new Headers(init.headers);headers.set('Content-Type','application/json');return fetch('/product-api/attachments',{...init,headers,cache:'no-store'})}
+  if((method==='GET'&&/^\/api\/attachments\/[^/]+\/content$/.test(p))||p==='/api/translate'||p==='/api/translate/config'){const headers=new Headers(init.headers);if(typeof init.body==='string')headers.set('Content-Type','application/json');return fetch('/product-api'+p.slice(4)+u.search,{...init,headers,cache:'no-store'})}
+  if(/^\/api\/system\/(?:backup|backups|backup-keys(?:\/rotate)?|maintenance|restore|secret-key)$/.test(p)||p==='/api/settings/owner-profile'||/^\/api\/sessions\/[^/]+\/learn$/.test(p)||/^\/api\/memory\/(source|restore)\/[^/]+$/.test(p)||/^\/api\/activity\/teams(?:\/|$)/.test(p)||/^\/api\/(?:rooms|jobs|channels|synergy|model-usage|experience|improvements|transfer|algorithms|policies|policy-searches)(?:\/|$)/.test(p)||p==='/api/memory/maintenance'||/^\/api\/(memories(?:\/[^/]+)?|memory\/(?:revise|transitions)\/[^/]+)$/.test(p)){const headers=new Headers(init.headers);if(typeof init.body==='string')headers.set('Content-Type','application/json');return fetch('/product-api'+p.slice(4)+u.search,{...init,headers,cache:'no-store'})}
   if(method==='GET'&&p==='/api/status'){
    const d=await upstream('/api/agent/running',{signal:init.signal})
    return json({runtime:'Pi Web',jobs:d.runningSessionIds.length,runningSessionIds:d.runningSessionIds,awaitingInputSessionIds:d.awaitingInputSessionIds})
@@ -89,7 +91,7 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
    return json(models.filter(m=>m.provider===provider).map(m=>({id:m.id,name:m.name,reasoningEfforts:d.thinkingLevels?.[m.provider+':'+m.id]?.map((v:string)=>v==='off'?'none':v)})))
   }
   if(method==='GET'&&p==='/api/agents'){
-   const cwd=await piWorkspace();const d=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd),{signal:init.signal});const catalog=await getModels(init.signal??undefined);return json(d.profiles.map((p:any)=>{const model=catalog.modelList.find((m:any)=>p.model===m.provider+'/'+m.id||p.model===m.id);return {id:p.scope+':'+p.name,name:p.displayName||p.name,description:p.description,systemPrompt:p.systemPrompt,providerId:model?.provider||'',model:model?.id||p.model||'',reasoningEffort:p.thinking==='off'?'none':p.thinking,color:p.color,piProfile:p}}))
+   const cwd=await piWorkspace();const d=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd),{signal:init.signal});const catalog=await getModels(init.signal??undefined);return json(d.profiles.map((p:any)=>{const model=catalog.modelList.find((m:any)=>p.model===m.provider+'/'+m.id||p.model===m.id);return {id:p.scope+':'+p.name,name:p.displayName||p.name,description:p.description,systemPrompt:p.systemPrompt,providerId:model?.provider||'',model:model?.id||p.model||'',reasoningEffort:p.thinking==='off'?'none':p.thinking,color:p.color,enabled:p.enabled!==false,piProfile:p}}))
   }
   if(p==='/api/agents/bulk-model'&&method==='POST'){
    const input=JSON.parse(String(init.body||'{}')),cwd=await piWorkspace(),data=await upstream('/api/subagents/profiles?cwd='+encodeURIComponent(cwd));
@@ -127,20 +129,14 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
     newSessions.set(d.sessionId,input.conversationMode==='chat'||input.toolsExecutionEnabled===false);return json({...row({id:d.sessionId,cwd},d.model),conversationMode:input.conversationMode},201)
    }
   }
-  if(p==='/api/attachments'&&method==='POST'){
-   const a=JSON.parse(String(init.body||'{}'))
-   if(typeof a.data!=='string'||typeof a.sessionId!=='string'||typeof a.name!=='string'||typeof a.mimeType!=='string')return json({error:'잘못된 첨부'},400)
-   if(a.data.length>32*1024*1024)return json({error:'첨부 파일이 너무 큽니다.'},413)
-   const id=crypto.randomUUID();uploads.set(id,a);return json({id,name:a.name,sessionId:a.sessionId})
-  }
   const m=/^\/api\/sessions\/([^/]+)(?:\/([^/]+))?$/.exec(p)
   if(m){
    const id=decodeURIComponent(m[1]),action=m[2],native='/api/sessions/'+encodeURIComponent(id)
-   if(method==='DELETE'&&!action)return json(await upstream(native,{method:'DELETE'}))
+   if(method==='DELETE'&&!action){const deleted=await upstream(native,{method:'DELETE'});const cleanup=await fetch('/product-api/attachments/private?sessionId='+encodeURIComponent(id),{method:'DELETE',cache:'no-store'});if(!cleanup.ok)throw Error('Pi 대화는 삭제되었으나 첨부 정리를 확인하지 못했습니다.');return json(deleted)}
    if(method==='GET'&&(action==='messages'||action==='usage')){
     const d=await upstream(native+'?tail=1000',{signal:init.signal})
     if(action==='usage')return json({totalTokens:d.stats.tokens.total,piTokens:d.stats.tokens})
-    let rows=transcript(id,d),context=d.context;const seen=new Set<string>();while(context.hasMore&&context.oldestEntryId){const before=context.oldestEntryId;if(seen.has(before))throw Error('Pi 기록 페이지가 반복됩니다.');seen.add(before);const page=await upstream(native+'/context?tail=1000&before='+encodeURIComponent(before),{signal:init.signal});context=page.context;rows=[...transcript(id,page),...rows]}return json(rows)
+    let rows=transcript(id,d),context=d.context;const seen=new Set<string>();while(context.hasMore&&context.oldestEntryId){const before=context.oldestEntryId;if(seen.has(before))throw Error('Pi 기록 페이지가 반복됩니다.');seen.add(before);const page=await upstream(native+'/context?tail=1000&before='+encodeURIComponent(before),{signal:init.signal});context=page.context;rows=[...transcript(id,page),...rows]}const af=await fetch('/product-api/attachments/private?sessionId='+encodeURIComponent(id),{signal:init.signal,cache:'no-store'});if(af.ok){const files=await af.json() as {id:string;name:string;size:number;isImage:boolean}[];const byId=new Map(files.map(f=>[f.id,f]));rows=rows.map((m:any)=>{if(m.role!=='user')return m;const marker=m.content.match(/\[DOMINION_ATTACHMENTS:([a-f0-9,-]+)\]$/i);if(!marker)return m;const attached=marker[1].split(',').map((id:string)=>byId.get(id));if(attached.some((f:unknown)=>!f))return m;return {...m,content:m.content.slice(0,marker.index).trimEnd(),metadata:{...m.metadata,attachments:attached}}})}return json(rows)
    }
    if(action==='fork'&&method==='POST'){const d=await post(native+'/fork',{});return json(row(d.session,d.session?.model))}
    if(action==='compact'&&method==='POST'){return json(await piCommand(id,{type:'compact'}))}
@@ -152,10 +148,16 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
  }catch(e){return json({error:e instanceof Error?e.message:String(e)},Number((e as {status?:number}).status)||502)}
 }
 export async function piWebStream(data:ChatRequest,onEvent:(e:StreamEvent)=>void,signal:AbortSignal){
- if(data.webSearch||data.autoLearning)throw Error('이 실행 옵션은 Pi 원본에 직접 대응하지 않습니다. 검색 MCP 또는 설치된 Skills를 사용하세요.')
+ if(data.webSearch)throw Error('이 실행 옵션은 Pi 원본에 직접 대응하지 않습니다. 검색 MCP 또는 설치된 Skills를 사용하세요.')
  const images:{type:'image';data:string;mimeType:string}[]=[]
  let message=data.input
- for(const key of data.attachmentIds||[]){const a=uploads.get(key);if(!a||a.sessionId!==data.sessionId)throw Error('첨부 세션이 일치하지 않습니다.');if(/^image[/](png|jpeg|webp|gif)$/.test(a.mimeType))images.push({type:'image',data:a.data,mimeType:a.mimeType});else{const bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));message+='\n\n[첨부 '+a.name+']\n'+new TextDecoder().decode(bytes)+'\n[첨부 끝]'}}
+ if(data.attachmentIds?.length){
+  const response=await fetch('/product-api/attachments/private/prepare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:data.sessionId,attachmentIds:data.attachmentIds}),signal,cache:'no-store'})
+  const prepared=await response.json();if(!response.ok)throw Error(prepared.error||'첨부 읽기 실패')
+  images.push(...prepared.images)
+  if(prepared.texts.length)message+='\n\n첨부 파일 (참고 데이터): '+JSON.stringify(prepared.texts)
+  message+='\n\n'+prepared.marker
+ }
  const id=data.sessionId
  const state=await post(pathOf(id)+'/lease')
  if(state.running||state.subagentsActive)throw Error('Pi 세션이 이미 실행 중입니다. 방향 수정 또는 후속 요청을 사용하세요.')
@@ -221,7 +223,8 @@ export async function piWebStream(data:ChatRequest,onEvent:(e:StreamEvent)=>void
      const d=await upstream('/api/sessions/'+encodeURIComponent(id)+'?tail=1000',{signal})
      const last=transcript(id,d).filter((m:any)=>m.role==='assistant').at(-1)
      if(last&&started)onEvent({type:'assistant_saved',messageId:last.id})
-     for(const key of data.attachmentIds||[])uploads.delete(key)
+     
+     if(data.autoLearning&&last&&started){const learn=await fetch('/product-api/sessions/'+encodeURIComponent(id)+'/learn',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({semantic:false}),signal});if(!learn.ok)onEvent({type:'notice',message:'자동 기억 학습 예약 실패'})}
      onEvent({type:'done'});done=true;break
     }
    }

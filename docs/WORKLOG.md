@@ -1,5 +1,49 @@
 # branch3 작업 기록 — 2026-12-02
 
+## 2026-12-07 Rust H9 planning 제품 정책·평가 이식
+- policy.rs register/propose/outline_decision 및 plan_quality.rs의 단어·구조 평가/독립 bigram 평가를 Node로 변환. 3건 이상 명시 검증 실패에서 원본 3개 planning 후보 생성, 고정 revision/search ID, 실제 파일 fixture paired Pi 실험 기존 executor 재사용. 모델과 파일 oracle, 두 평가의 0.05 delta, canaryEligible 통과 시 validated; 명시 승인 후 동일 workspace/agent/model/profile/thinking off/file_equals 범위의 실제 제품 prompt에 적용. 실패/미확인 시 rollback. 실험의 최종 응답 구조는 실제 내부 계획 추적이 아니므로 원본 H9과 완전 동등하지 않음. 순정 Pi 계획/도구/실행 루프는 변경하지 않음. recovery/execution/mutation.preflight 및 외부 runner/정책 patch API 미이식. 자동학습 UI 비활성 해제. 테스트 실행 및 CI 대기 생략.
+
+## 2026-12-07 제품 DB 암호화 백업 및 개인 학습 작업 큐 변환
+- system.rs create_backup/list/restore/rotate API 대조. backup.mjs: node:sqlite backup online snapshot, SQLite quick_check, AES-256-GCM+AAD 헤더, SHA-256, 버전별 독립 백업 키(0600), 제품 첨부 BLOB 포함, 512MiB 한도. 복원은 유지보수+confirm에서 암호/해시/SQLite integrity_check 후 별도 복원 폴더에 저장(라이브 WAL 교체 금지). 기존 키와 백업 모두 보존, 회전 시 재암호화 미실행. 원본 Rust의 live restore, remote backup, 전체 Pi native sessions/auth 및 채널 vault key 회전/백업은 미이식. 기존 Backup UI에서 범위와 복원 경로 명시.
+- private_learning job을 기존 제품 dispatcher에 연결, native source watermark 고정, 중복 ID, 재시작 시 needs_review, 취소 signal 전달. Chat autoLearn은 정상 prompt_done 이후 deterministic job을 등록. 사용자 선택형이며 추가 모델 호출 없음. 학습 작업 결과 polling은 기존 UI 사용. 테스트 실행 생략.
+
+## 2026-12-07 실행 가능한 기억 알고리즘 레지스트리 변환
+- Rust algorithms.rs/algorithm_controls.rs의 실제 kernel 제한/force 활성화 및 기본 파라미터를 변환. memory.importance(fixed/recency-uses/evidence-weighted), forgetting(never), compaction(exact/never), compression(extractive/none)만 등록·활성화 허용. 순위 및 정리 코드가 선택된 실제 파라미터를 읽는다. 평가 근거 없는 후보는 force:true 필요, kind당 활성 1개. 도구 반환의 기억 사용 영수증 기반 importance 사용 건수, 성공률은 근거 없으므로 null. /api/algorithms 및 기존 Memory 화면에 선택/정리 미리보기 연결. 기존 Pi 도구 선택/모델 실행 하네스는 변경하지 않음. Rust 전체 25개 종류 중 나머지 제품 및 실행 정책은 이 커밋에서 완료하지 않음. 테스트/CI 대기 생략.
+
+## 2026-12-07 추가 Rust 제품 변환: 개인 학습·원문·복원·프로필
+- distill.rs 및 learning.rs, sessions.rs learn, memory.rs source_message/압축 원본 복원, settings.rs owner_profile 대조. private-learning.mjs: 순정 Pi 저장 context/entryIds에 근거한 명시적 사용자 선호 추출, 첨부 합성 prompt/비밀/질문 제외, SHA-256 원문 보존, 중복 방지, 독립 deterministic/semantic checkpoint. 선택적 semantic:true는 새 도구 비활성 Pi 세션에서 정확한 사용자 인용만 수용, 학습 세션 partition 분리. 원본 대화 watermark 재검사. 현재 UI 수동 학습은 비용 없는 deterministic 모드, semantic 모드는 API 명시 선택. 원본 Rust의 백그라운드 학습 job/실행 근거 기반 skill·strategy 생성은 미이식.
+- memory 원문 조회와 압축 원문 lexical 재검색 및 owner restore API. 압축 원문은 현재 summary보다 관련성이 높은 경우에만 동일 scope로 복원 검색. 사용자 프로필 로컬 SQLite 영속화와 기존 UI 연결(기존 브라우저 localStorage 원본은 삭제하지 않음, 자동 migration 미구현). 순정 Pi 실행 경로는 그대로. 신규 소스 변환 우선, 테스트/CI 실행 생략.
+
+## 2026-12-07 Rust 하이브리드 기억 검색·유지보수 변환
+- 2a3ce003 hybrid_retrieval.rs 및 memory.rs retrieve_ranked/record_context_use/forget/compact/compression 원본 대조. hybrid-retrieval.mjs: 한국어 단어·bigram/공백무시 trigram, 코사인, 0.7 dense+0.3 lexical, 짧은 질문 lexical, 3초 local Ollama /api/embed, 모델별 SHA-256 in-memory 캐시, 32개 배치, 전체 벡터 검증, ambiguity 0.12/top32 local cross-encoder score slot 재배치. 외부 endpoint/redirect 거부. 환경변수 DOMINION_EMBEDDING_MODEL 명시 시에만 호출(원본 기본 자동 호출과 다름), DOMINION_RERANK_URL 선택. 의존성 없음.
+- memory.mjs scope 검증 후 최대128 사실/문서 후보, relevance/importance/uses/recency 순위, 응답 전 현재 데이터 재검증, 실제 도구 결과 반환 직전 세션+tool call ID로 멱등 사용 이력. 별도 Pi agent loop 없음. 기존 기억 확장 설치 manifest에 새 모듈 추가, 기존 설치 자동 덮어쓰기 금지. Rust 원본 native evidence lineage 및 historical chain ranking 완전 동등 아님.
+- 원본 forget never 유지(후보만), 동일 scope/author/type의 unkeyed fact/lesson exact compact 및 30일/importance<=.35 lexical average-link extractive compression, 원본 archive 보존. POST /api/memory/maintenance 기본 preview, confirm:true 시 적용. 사용자 기억 삭제 없음. 압축 원본 재검색/복원 및 UI 연결, semantic cluster는 후속 대상. 현재 owner keyed facts는 유지보수 대상 제외. 신규 테스트 소스 2개 추가, 실행하지 않음. CI 완주 후순위.
+
+## 2026-12-07 Rust PDF document chunk 기억 및 방 PDF 처리 변환
+- 2a3ce003 engine/services/tools/attachments.rs index_pdf_text 및 conversation/memory.rs all_recall_records/원본 검증 대조. memory.mjs의 별도 product_document_chunk에 1600 Unicode 문자/120 overlap, 원본 ID+SHA-256+chunk index 기반 멱등 키, 출처 파일명/문자 위치/파서 기록. 추출 캐시와 색인은 한 트랜잭션. 조회 전 실제 원본 bytes 크기·SHA-256 검증 및 scope 검사. 기존 사용자 사실 레코드와 분리. 기존 검색의 Unicode 단어/한글 bigram 재사용; Rust hybrid embedding 및 cross-private-session shared 범위까지 동일하지 않음. 개인은 현재 세션, 방은 현재 room transcript만 검색하며 reset 후 노출 금지. 개인 삭제시 chunk도 정리.
+- 방 PDF 첨부 및 512KiB 모델 입력 제한, 추출 후 방 세션 재검증, 기존 Pi native prompt로 전달. 후속 그룹 발언에 관련 문서 최대 4개만 참고 자료로 제공, 외부 채널 발언에는 자동 문서 발췌 금지. 개인 native 기억 확장은 문서 출처와 발췌를 반환하도록 변경. 기존 설치된 확장은 자동 덮어쓰지 않아 수동 검토/갱신이 필요하다. 신규 파서 설치 없음. unpdf 2.2.3 공식 README Node 24+ 요구를 확인하여 PDF 경로에 명시 guard 추가. 스캔/OCR, 임베딩, 문서 목록 전용 UI는 미완료.
+- test/product.document.test.mjs 방 PDF fixture/실제 SQLite 검색/후속 Pi prompt/초기화 격리 및 기존 private test에 출처와 범위 검증 추가. 실제 PDF parser/실모델/GUI 검증은 아직 확인 전. 기존 방 원본 데이터 삭제하지 않음.
+
+## 2026-12-07 Rust 개인 첨부 원본 저장 및 PDF 텍스트 처리 이식
+- 2a3ce003 src/engine/services/tools/attachments.rs와 attachments.rs API 원본, Pi Web v0.21.0 app/api/sessions/[id]/route.ts 실제 응답 대조. private-attachments.mjs: native 세션 확인, 방/실험 scope 제외, BLOB과 SHA-256/크기 저장, 재조회/모델 전달 무결성 검증, 8MiB/파일 및 24MiB/전송 한도. 기존 브라우저 임시 Map 제거. 기존 채팅 전송은 순정 Pi prompt/images 그대로 사용. 저장된 사용자 turn 끝에 첨부 참조 ID를 남기고 기존 AttachmentLink를 활성화. 참조는 해당 세션 소속 자료로 제한. fork된 세션은 원본 첨부를 상속하지 않음. 명시적 native 삭제 후 실제 404 확인 시 해당 세션 파일/추출물만 정리. 다른 데이터 보존.
+- 로컬 unpdf 2.2.3(MIT, 공식 npm README 및 getDocumentProxy API 참고) 고정. worker thread에서 20초, 200쪽, 20만자, 192MiB old generation 제한. 스캔 PDF OCR 미지원, 추출 실패 명시. 원본 SHA-256에 연결된 추출 결과 캐시. 모델에 텍스트 합계 512KiB까지 참고 자료로 전달. 루트 npm install 필요(기존 자동 설치 경로에 추가하지 않음). worker thread는 OS sandbox가 아님. 개인 채팅만 PDF 연결, 방 PDF 및 document chunk 기억 검색은 다음 변환 대상. 일반 바이너리는 저장/다운로드 전용이며 모델 읽기는 거부.
+- 테스트 3개 추가: DB 재시작, 세션 격리/삭제, PDF cache fixture, signature 검증 및 직접 생성한 PDF의 실제 parser oracle. 실행 결과 미확인. 실제 Pi/브라우저 연결, 한글 PDF 추출, 악성 PDF 격리 검증 미완료.
+
+## 2026-12-07 Rust 첨부 원본 조회·번역 서비스 직접 변환
+- 원본 2a3ce003 src/api/services/conversation/attachments.rs, translation.rs, src/engine/services/tools/attachments.rs, src/api/surfaces/conversation_routes.rs 대조. product/work.mjs 및 http.mjs: 저장된 방 첨부 bytes 조회, 새 첨부 SHA-256/크기 원자 저장, 조회 및 모델 전달 시 재검증, 이전 digest 없는 자료는 보존하며 과거 무결성을 주장하지 않음. 현재 활성 방 세션 소속만 조회, 초기화/삭제 이후 조회 차단(바이트 삭제 없음). 기존 AttachmentLink와 /api/attachments/:id/content 연결. MIME/inline 여부/filename*/nosniff/no-store 응답. 기존 메타데이터에 isImage 추가, 옛 기록은 미리보기 대신 다운로드될 수 있음.
+- translation.mjs는 원본 Google 번역 endpoint와 5000자/대상 언어 제한/20초/1MiB 응답/빈 입력 단락 처리 및 응답 결합을 Node fetch로 변환. /api/translate 및 /api/translate/config를 기존 UI 전송 계약에 연결. 사용자 번역 요청 텍스트는 기존 원본과 동일하게 Google에 전송된다. 순정 Pi 불변.
+- 개인 대화의 임시 첨부 경로, PDF 추출/문서 기억 및 일반 바이너리 지원은 원본과 동등하지 않다. 방 첨부 조회와 번역에 한정. product.work.test.mjs 2개 추가(실제 bytes/재시작/초기화, 번역 fixture wire). 외부 Google 호출 및 실제 브라우저 검증 미실행.
+
+## 2026-12-07 실제 파일 대조 실험 및 제한적 자동 전략 승격
+- 기존 branch2 2a3ce003의 src/api/services/evaluation/experiments.rs의 독립 oracle/settlement를 대조. strategy-transfer.mjs: 사용자 입력 10~16개 초기/기대 UTF-8 파일과 prompt, 중복 변환 거부, 순서 무작위, 각 arm별 전용 폴더와 새 Pi 세션, read/edit/write만 허용 및 실제 receipt 경로 검사. 정답을 프롬프트에 별도 주입하지 않고 독립 file_equals 및 성공 mutation receipt로 판정한다. 시험 파일과 원본 세션을 보존한다. DOMINION_FILE_EXPERIMENT_ROOT 사전 설정과 격리 환경 명시 확인 필요. 실험 폴더 분리는 OS sandbox가 아니며 원본 Pi 전용 실행 계정/격리 필요. 파일 외부 접근은 receipt 사후 검출이지 OS 수준 차단이 아니다.
+- 원리 revision, workspace, agent, 고정 모델/프로필, 추론 off, file_equals 검증 조건으로 제한. 명시적 자동 승격 opt-in 및 파일 oracle 10쌍 이상, p<=0.05, 개선폭 >=20%p, 열등 쌍 0일 때만 새 canary 규칙 생성. 기존 수동/철회/검토 규칙을 덮어쓰지 않는다. 독립 완료 조건 3회 연속 충족 후 promoted, 실패/미확인/중단/재시작 시 needs_review. 실사용 승격에는 각 파일의 실행 전 baseline 대비 실제 변경 및 동일 경로 성공 write/edit receipt도 요구한다. 기존 정답 파일의 무변경 성공은 승격에 사용하지 않는다. 실사용 성공은 원리의 인과 검증은 아니다. 도구 권한 및 순정 Pi 원본 불변. 텍스트 실험은 자동 승격 금지. 기존 Growth 대조 실험 UI에 파일 모드/승격 선택/결과 연결.
+- 테스트 product.transfer.test.mjs 2개 추가: 정확한 파일 bytes, fresh fixture, 20개 세션, 실제 파일 판정과 제한 canary/중단 fixture 검증. 실모델 호출과 OS 격리 및 최종 UI 실행은 미검증. 직전 aca4ec17 run 47723363730의 npm check/test 성공, 전체 workflow 실패. 신규 커밋 검증 결과 미확인. 다음은 기존 HANDOFF의 남은 미연결 기능과 실제 원본 Pi 통합 검증 대조.
+
+## 2026-12-07 원격 다중 파일 산출물 승인·적용
+- branch2 고정 2a3ce003의 tools_remote_artifacts.rs 원본(최대 8개, native patch) 대조. Node 제품 경로에서 1~8개, 기존/반환 파일 각각 전체 64KiB 제한, NFC/대소문자 중복 및 경로 겹침 거부. 모든 파일의 SHA-256 baseline과 실제 내용을 단일 검토 해시에 결합. 각 파일의 명시 완료 조건 필수. 전 파일 staging 및 사전 충돌 검사 후 파일별 rename/link 및 최종 해시 검증. 기존 UI의 전체 before/after와 파일 배열 계약 유지.
+- work.mjs의 완료 조건 및 적용 직후 baseline을 파일별 연결. 전 파일 성공 후에만 DAG 재개. 부분 적용·중단은 needs_review로 남기며 자동 재적용/롤백하지 않는다. 파일시스템 다중 파일 원자성 또는 외부 동시 쓰기 보호는 보장하지 않는다. 전용 workspace 전제. remote protocol 4(기존 worker 재시작/업데이트 필요), 기존 저장 데이터 유지, 이전 미승인 검토는 다시 조회 필요. 순정 Pi 런타임 불변.
+- test/product.remote-artifacts.test.mjs: 다중 파일 실제 생성·수정/충돌 전 전체 차단 및 두 파일 Writer fixture DAG 검증 추가. 이 커밋 실행 결과 미확인. 다음: 독립 파일 실험 및 자동 전략 승격. 실제 두 PC·실모델 검증 미완료.
+
 > **초기화의 직접 원인:** 이전 어시스턴트의 반복적인 Pi 전면 교체 지시 불이행과 그에 따른 사용자 분노. 사용자 명령으로 어시스턴트가 `771ad2d4`에서 브랜치 파일 전체를 삭제했다. 시간순 경위 및 재발 방지: [초기화 사건 기록](docs/INCIDENT-BRANCH3-RESET-2026-12-02.md). 여기서 '사용자 결정'만 적어 원인을 빠뜨렸던 것도 기록상 실패다.
 
 ## Pi-first 기능 복구 1: 실행 승인 + 실제 산출물 판정

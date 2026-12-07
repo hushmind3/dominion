@@ -58,11 +58,51 @@ try{
  await page.screenshot({path:'artifacts/stock-pi-tool-settings.png',fullPage:true});
  // Exercise the retained collaboration, context and package pages against the same real session.
  await page.goto('http://127.0.0.1:4322/#/rooms');
+ await page.getByRole('button',{name:'Pi 실행 세션',exact:true}).click();
  await page.getByRole('button',{name:'메인 대화 열기',exact:true}).waitFor({timeout:30000});
  const sideResponse=page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).pathname==='/pi-api/sessions/'+encodeURIComponent(id)+'/fork');
  await page.getByRole('button',{name:'사이드 대화',exact:true}).click();
  const side=await (await sideResponse).json();assert.equal(side.session.relation.kind,'side');assert.equal(side.session.relation.parentSessionId,id);
+ // Actual product room and scheduled prompt execute through the installed Pi distribution.
+ const roomCreated=await page.evaluate(async()=>{
+  const {piApi,piWorkspace}=await import('/src/pi-web.ts');
+  const cwd=await piWorkspace(),p=await piApi('/api/subagents/profiles?cwd='+encodeURIComponent(cwd));
+  const members=p.profiles.filter(a=>a.enabled!==false).slice(0,2).map(a=>a.scope+':'+a.name);
+  if(!members.length)throw Error('No installed Pi profiles');
+  const r=await fetch('/product-api/rooms',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'원본 그룹 검증',agentIds:members,cwd,rounds:1,maxTurns:members.length,models:[{providerId:'fixture',model:'fixture'}]})});
+  const d=await r.json();if(!r.ok)throw Error(d.error);return d;
+ });
+ await page.goto('http://127.0.0.1:4322/#/rooms');
+ await page.getByRole('button',{name:'그룹 대화',exact:true}).click();
+ // A one-room list auto-selects its sole room; the preserved sidebar can be collapsed.
+ await page.locator('.page-rooms textarea').first().waitFor({state:'visible',timeout:30000});
+ const admitted=page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).pathname==='/product-api/rooms/'+roomCreated.id+'/messages');
+ await page.locator('.page-rooms textarea').first().fill('모두 응답하세요.');
+ await page.locator('.page-rooms button.conversation-composer-send').click();
+ const group=await (await admitted).json();assert.ok(group.job?.id,JSON.stringify(group));
+ await page.waitForFunction(async id=>{const j=await fetch('/product-api/jobs/'+id).then(r=>r.json());if(['needs_review','failed','cancelled'].includes(j.status))throw Error(j.error);return j.status==='completed'},group.job.id,{timeout:90000});
+ const groupRows=await page.evaluate(id=>fetch('/product-api/rooms/'+id+'/messages').then(r=>r.json()),roomCreated.id);
+ assert.equal(groupRows.filter(m=>m.role==='assistant').length,roomCreated.agentIds.length);
+ for(const m of groupRows.filter(m=>m.role==='assistant')){
+  const transcript=await page.evaluate(id=>fetch('/pi-api/sessions/'+encodeURIComponent(id)+'?tail=1000').then(r=>r.json()),m.metadata.nativeSessionId);
+  assert.ok(transcript.context.messages.some(x=>x.role==='assistant'&&JSON.stringify(x.content).includes(m.content)));
+ }
+ await page.getByText('STOCK_PI_BROWSER_OK',{exact:true}).first().waitFor({timeout:30000});
+ await page.screenshot({path:'artifacts/stock-pi-original-group.png',fullPage:true});
+ const scheduled=await page.evaluate(async cwd=>{const r=await fetch('/product-api/jobs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({kind:'prompt',runAt:new Date(Date.now()+3000).toISOString(),input:{prompt:'Scheduled fixture job',workspaceDir:cwd,providerId:'fixture',model:'fixture',toolsEnabled:false}})});const d=await r.json();if(!r.ok)throw Error(d.error);return d},roomCreated.cwd);
+ assert.equal(scheduled.status,'queued');
+ await page.waitForFunction(async id=>{const j=await fetch('/product-api/jobs/'+id).then(r=>r.json());if(j.status==='needs_review')throw Error(j.error);return j.status==='completed'&&j.result.text==='STOCK_PI_BROWSER_OK'},scheduled.id,{timeout:90000});
+ console.log('PASS original group composer -> native Pi participant sessions, real scheduled prompt and persisted replies');
  await page.goto('http://127.0.0.1:4322/#/memory');
+ await page.locator('textarea').first().waitFor({timeout:30000});
+ // Owner-created fact via original branch2 memory form, not a synthetic UI response.
+ await page.locator('textarea').first().fill('DOMINION 기억 원본 UI 테스트');
+ const memoryResponse=page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).pathname==='/product-api/memories');
+ await page.getByRole('button',{name:'저장',exact:true}).first().click();
+ const savedMemory=await (await memoryResponse).json();
+ assert.equal(savedMemory.text,'DOMINION 기억 원본 UI 테스트');
+ await page.getByText(savedMemory.text,{exact:true}).first().waitFor({timeout:30000});
+ await page.goto('http://127.0.0.1:4322/#/memory?view=harness');
  await page.getByLabel('대화 본문 검색').fill('STOCK_PI_BROWSER_OK');
  await page.getByRole('button',{name:'검색',exact:true}).click();
  await page.getByRole('link',{name:'원본 대화 열기',exact:true}).first().waitFor({timeout:30000});

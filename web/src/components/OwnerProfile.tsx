@@ -1,14 +1,12 @@
 import {createContext,useContext,useEffect,useState,type ReactNode} from 'react'
 import {Check,ImagePlus,LoaderCircle,Pencil,UserRound,X} from 'lucide-react'
 import {get,post} from '../api'
-import {piWebEnabled} from '../pi-web'
 import {Button,TextInput} from './Primitives'
 
 export type OwnerProfile={id?:string;name:string;avatar:string;updatedAt?:string|null}
 export const defaultOwnerProfile:OwnerProfile={name:'나',avatar:''}
-const piOwnerKey='dominion.pi.owner-profile.v1'
-const readOwner=async():Promise<OwnerProfile>=>{if(!piWebEnabled)return get<OwnerProfile>('/api/settings/owner-profile');const stored=localStorage.getItem(piOwnerKey);if(!stored)return defaultOwnerProfile;const data=JSON.parse(stored);if(typeof data.name!=='string'||typeof data.avatar!=='string')throw Error('저장된 프로필 형식 오류');return data}
-const saveOwner=async(name:string,avatar:string):Promise<OwnerProfile>=>{if(!piWebEnabled)return post('/api/settings/owner-profile',{name,avatar});const data={name,avatar,updatedAt:new Date().toISOString()};localStorage.setItem(piOwnerKey,JSON.stringify(data));return data}
+const readOwner=async():Promise<OwnerProfile>=>get<OwnerProfile>('/api/settings/owner-profile')
+const saveOwner=async(name:string,avatar:string):Promise<OwnerProfile>=>post('/api/settings/owner-profile',{name,avatar})
 
 type OwnerProfileState={profile:OwnerProfile;setProfile:(profile:OwnerProfile)=>void;loading:boolean;loadError:string;reload:()=>void}
 const OwnerProfileContext=createContext<OwnerProfileState>({
