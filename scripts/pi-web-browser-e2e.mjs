@@ -121,13 +121,25 @@ try{
  await page.locator('textarea[maxlength="2000"]:visible').first().waitFor({timeout:30000});
  // Owner-created fact via original branch2 memory form, not a synthetic UI response.
  await page.locator('textarea[maxlength="2000"]:visible').first().fill('DOMINION 기억 원본 UI 테스트');
- const memorySave=page.getByRole('button',{name:'저장',exact:true}).filter({visible:true}).first();
+ // Match the actual Korean label from the retained branch2 UI ('memory.save').
+ // A missing button must fail as a rendering issue, not as a silent test timeout.
+ const memorySave=page.getByRole('button',{name:'기억 저장',exact:true}).filter({visible:true}).first();
+ await memorySave.waitFor({state:'visible',timeout:15000});
  await waitUntil(()=>memorySave.isEnabled(),10000);
  const memoryResponse=page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).pathname==='/product-api/memories',{timeout:15000});
  await memorySave.click();
- const savedMemory=await (await memoryResponse).json();
+ const savedMemoryResponse=await memoryResponse;
+ assert.equal(savedMemoryResponse.status(),201,'Real product memory write must succeed');
+ const savedMemory=await savedMemoryResponse.json();
  assert.equal(savedMemory.text,'DOMINION 기억 원본 UI 테스트');
+ assert.ok(savedMemory.id,'Real product memory must provide a persistent ID');
  await page.getByText(savedMemory.text,{exact:true}).filter({visible:true}).first().waitFor({timeout:30000});
+ // Read the actual SQLite-backed product API again after a full page reload;
+ // the newly rendered state alone is not proof of persistence.
+ await page.reload();
+ await page.getByText(savedMemory.text,{exact:true}).filter({visible:true}).first().waitFor({timeout:30000});
+ const persistedMemories=await page.evaluate(async()=>{const r=await fetch('/product-api/memories',{cache:'no-store'});if(!r.ok)throw Error('Memory listing HTTP '+r.status);return r.json()});
+ assert.ok(Array.isArray(persistedMemories)&&persistedMemories.some(m=>m.id===savedMemory.id&&m.text===savedMemory.text),'Saved memory must be retrievable from the product database');
  await page.goto('http://127.0.0.1:4322/#/memory?view=harness');
  await page.getByLabel('대화 본문 검색').fill('STOCK_PI_BROWSER_OK');
  await page.getByRole('button',{name:'검색',exact:true}).click();
