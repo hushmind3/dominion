@@ -34,6 +34,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null}={}){
  let closing=false,timer,dispatching=false
  // A crashed dispatch may already have reached Pi. Never replay it automatically.
  if(dispatch)tx(()=>{for(const j of jobs().filter(j=>['running','cancelling'].includes(j.status))){patch('job',j.id,{status:'needs_review',error:'프로세스 재시작: 기존 Pi 실행 결과를 확인하세요.',finishedAt:now(),...(j.kind==='strategy_experiment'?{trials:(j.trials||[]).map(t=>t.status==='running'?{...t,status:'needs_review'}:t)}:{})});if(j.teamId){const t=get('managed_team',j.teamId);if(t)patch('managed_team',t.id,{status:'needs_review',tasks:t.tasks.map(n=>n.status==='running'?{...n,status:'needs_review'}:n)})}}})
+ if(dispatch){for(const team of list('managed_team').filter(t=>t.status==='awaiting_artifacts')){const pending=team.tasks.filter(n=>n.artifactApplyStatus==='pending');if(!pending.length||pending.some(n=>remote?.status(n.remoteTaskId)?.artifactApplyStatus!=='pending'))tx(()=>{patch('managed_team',team.id,{status:'needs_review',tasks:team.tasks.map(n=>n.artifactApplyStatus==='pending'?{...n,status:'needs_review',artifactApplyStatus:'needs_review'}:n)});patch('job',team.jobId,{status:'needs_review',error:'산출물 상태 불일치: 실제 로컬 파일 확인 필요'})})}}
  async function saveRoom(body){
   for(const key of ['sessionId','roomState','activeAgentId','status','generation','cancelRequested','ownerId','partitionKey'])if(Object.hasOwn(body,key))fail(400,key+'는 서버 관리 상태입니다.')
   const previous=body.id?room(body.id):null
