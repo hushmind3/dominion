@@ -4,7 +4,7 @@ import {join} from 'node:path'
 const directory=agentDir=>join(agentDir,'extensions','dominion-product-memory')
 const files=async()=>({...Object.fromEntries(await Promise.all([['index.js','pi-memory-extension.mjs'],['memory.mjs','memory.mjs'],['hybrid-retrieval.mjs','hybrid-retrieval.mjs'],['auto-recall.mjs','auto-recall.mjs']].map(async([dest,source])=>[dest,await readFile(new URL(source,import.meta.url))]))), 'package.json':Buffer.from('{"type":"module","private":true}\n')})
 const oldIndexSha='a6e4a2a957a2e8c7a722bdc14be0fbaa8b43e41f'
-const blobHash=b=>createHash('sha1').update('blob '+b.length+'\\0').update(b).digest('hex')
+const blobHash=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex')
 async function readSafe(path){try{const st=await lstat(path);if(!st.isFile()||st.isSymbolicLink())return null;return readFile(path)}catch(e){if(e.code==='ENOENT')return null;throw e}}
 export async function memoryExtensionStatus(agentDir){
  const dir=directory(agentDir),expected=await files()
