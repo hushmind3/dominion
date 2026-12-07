@@ -1,17 +1,17 @@
 # DOMINION · 브랜치3
 
-**기본 실행은 순정 Pi Web 로컬 에이전트 서버입니다.** Node.js 22.19+에서 `npm start` (Electron/Tauri 빌드 불필요). 기존 데스크톱 버전은 `npm run start:desktop`, 이전 소스와 설정은 보존. 새 웹 실행의 기능 및 이관 경계는 [로컬 웹 실행 안내](docs/PI-WEB-LOCAL.md)를 참고하세요.
+**기본 실행은 순정 Pi Web 로컬 에이전트 서버입니다.** Node.js 22.19+에서 `npm start` (Electron/Tauri 빌드 불필요). `npm run start:desktop`도 같은 순정 Pi/Node 백엔드와 DOMINION GUI를 실행합니다. Rust/Electron/Tauri 호스트는 사용하지 않습니다. 기존 사용자 세션과 설정은 보존합니다. 새 웹 실행의 기능 및 이관 경계는 [로컬 웹 실행 안내](docs/PI-WEB-LOCAL.md)를 참고하세요.
 
 ---
 
 # DOMINION · Pi Native Workspace
 
-**에이전트 실행기는 공식 `@earendil-works/pi-coding-agent@1.7.0`입니다.**
+**현재 기본 에이전트 실행기는 순정 Pi 1.8.0 (Pi Web 0.21.0)입니다.**
 기존 Rust/자체 Durable 하네스/중복 기억 DB를 제거하고 순정 Pi SDK를 직접 연결합니다.
 
 ## 실행
 
-Node.js 22.19 이상, Pi 모델 인증 설정이 필요합니다. 기존 `~/.pi/agent` 설정을 그대로 사용합니다.
+기본 실행은 Node.js 24 이상 및 사용자 모델 설정을 권장합니다. 기존 `~/.pi/agent` 설정을 그대로 사용합니다.
 
 ```sh
 npm install
@@ -20,7 +20,7 @@ npm run dev:server
 npm run dev:ui
 ```
 
-개발 UI: http://127.0.0.1:5173 / API: http://127.0.0.1:4322
+기본 DOMINION GUI: http://127.0.0.1:4322 / 순정 Pi Web 백엔드: http://127.0.0.1:30141
 
 ```sh
 npm run check

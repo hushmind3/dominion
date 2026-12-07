@@ -19,9 +19,9 @@
     "check:shared": "node --check src/shared-ui.mjs && npm --prefix web run typecheck",
     "start:shared": "node src/main.mjs --shared-ui",
     "start:legacy-pi": "node src/main.mjs --shared-ui",
-    "build:desktop": "node scripts/start-desktop.mjs --build --build-only",
-    "start:native-ui": "node scripts/start-desktop.mjs --native-ui",
-    "start:desktop:build": "node scripts/start-desktop.mjs --build",
+    "build:desktop": "npm --prefix web run build",
+    "start:native-ui": "npm run start:pi-web",
+    "start:desktop:build": "npm run build:desktop && npm run start:desktop",
     "start:web": "node scripts/start-pi-web.mjs",
     "start:desktop": "node scripts/start-desktop.mjs",
     "check:web-launcher": "node --check scripts/start-pi-web.mjs && node --test scripts/start-pi-web.test.mjs && node --test scripts/install-pi-packages.test.mjs && node --check scripts/start-dominion-pi-web.mjs && node --check scripts/prepare-stock-pi.mjs",
@@ -36,7 +36,7 @@
   },
   "dependencies": {
     "unpdf": "2.2.3",
-    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "lucide-react": "1.84.0"

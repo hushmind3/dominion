@@ -1,52 +1,33 @@
-name: branch3 PI-Desktop integration
+name: branch3 Pi-only PC integration
 on:
   push:
     branches: [branch3]
-    paths: ['web/**', 'scripts/start-desktop.mjs', 'scripts/pi-desktop-adapter.test.mjs', 'scripts/verify-pi-parallel.mjs', '.github/workflows/pi-desktop-integration.yml']
+    paths:
+      - 'web/**'
+      - 'src/product/**'
+      - 'scripts/start-desktop.mjs'
+      - 'scripts/start-dominion-pi-web.mjs'
+      - 'test/pi-native-boundary.test.mjs'
+      - '.github/workflows/pi-desktop-integration.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  renderer:
+  pc-integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm ci --prefix web
-      - run: npm --prefix web run typecheck
-      - run: npm --prefix web run build
-      - run: node --check scripts/start-desktop.mjs && node --check scripts/verify-pi-parallel.mjs
-      - run: node --experimental-strip-types --test scripts/pi-desktop-adapter.test.mjs
-      - name: Verify pristine upstream source
-        run: |
-          test "$(git rev-parse HEAD:vendor/pi-desktop)" = 4a7d5321faa581dff259d6299f84aa9c4597459b
-          test "$(git rev-parse HEAD:vendor/pi-session-orchestrator)" = bb72a0503163c4a5acb8f652ea5a414832e8b095
-  upstream-runtime:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install host dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libsecret-1-dev libssl-dev pkg-config libdbus-1-dev xvfb libgtk-3-0t64 libnss3 libasound2t64
-          corepack enable
-      - run: npm run build:desktop
-      - name: Run upstream host collaboration protocol tests
-        working-directory: vendor/pi-desktop
-        run: node scripts/e2e-session-collaboration.mjs
-      - name: Run upstream actual sidecar subagent model tests
-        working-directory: vendor/pi-desktop
-        run: node scripts/e2e-subagent-models.mjs
-      - name: Run actual parallel execution and steering with current host test wiring
-        run: node scripts/verify-pi-parallel.mjs
-      - name: Boot upstream Electron with actual host and preload
-        if: ${{ !cancelled() }}
-        working-directory: vendor/pi-desktop
-        run: xvfb-run -a node scripts/e2e-electron-boot.mjs
+      - name: Install DOMINION UI dependencies without host toolchains
+        run: npm ci --prefix web
+      - name: Check Pi-only host boundary
+        run: node --test test/pi-native-boundary.test.mjs
+      - name: Validate the current PC GUI contracts
+        run: npm --prefix web run check
+      - name: Compile the PC GUI without Rust
+        run: npm run build:desktop
+      - name: Validate the Node launch alias
+        run: node --check scripts/start-desktop.mjs

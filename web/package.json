@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 4322 --strictPort",
     "dev:server": "npm --prefix .. run start:pi-web",
-    "dev:desktop": "npm --prefix .. run start:desktop",
+    "dev:desktop": "npm --prefix .. start",
     "build": "vite build",
     "start": "npm --prefix .. start",
     "typecheck": "tsc --noEmit",
@@ -19,11 +19,9 @@
     "test": "node --experimental-strip-types --test tests/pi-runtime-config.test.mts tests/refresh-events.test.mts tests/api-route-contract.test.mts tests/pi-product-frontend.test.mts",
     "check": "npm run typecheck && npm test && npm run build",
     "gate:engine": "npm --prefix .. run check:stock",
-    "desktop:prepare": "node ../scripts/prepare-desktop.mjs",
-    "desktop:dev": "node ../scripts/build-desktop.mjs --dev",
-    "dist:desktop": "node ../scripts/build-desktop.mjs",
-    "dist:mac": "node ../scripts/build-desktop.mjs --bundles app,dmg",
-    "dist:windows": "node ../scripts/build-desktop.mjs --bundles nsis,msi",
+    "desktop:prepare": "npm --prefix .. run setup:pi",
+    "desktop:dev": "npm --prefix .. start",
+    "dist:desktop": "npm --prefix .. run build:desktop",
     "test:contracts": "node --experimental-strip-types --test tests/*.test.mts",
     "test:smoke": "node --experimental-strip-types --test tests/*.smoke.mts"
   },
@@ -35,7 +33,6 @@
     "tailwindcss": "^4.1.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.12.4",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

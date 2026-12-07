@@ -38,6 +38,8 @@ jobs:
         run: |
           npm ci --prefix web
           npm --prefix web exec -- playwright install chromium
+      - name: Verify current DOMINION UI functional contracts
+        run: npm --prefix web test
       - name: Run actual DOMINION GUI + upstream Pi Web browser E2E
         timeout-minutes: 7
         run: npm run test:browser

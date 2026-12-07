@@ -1,41 +1,18 @@
-# DOMINION branch3 · 순정 Pi 기반 개발
+# DOMINION branch3 · 순정 Pi 기반 PC 플랫폼
 
-## 최우선 확정 사항
-- 사용자가 하네스를 **순정 Pi Coding Agent**로 지정했다. 자체 에이전트 런타임·Rust 실행기·Pi Durable 조립 하네스를 다시 만들지 않는다.
-- 백엔드는 Node.js + 공식 `@earendil-works/pi-coding-agent` SDK. React·TypeScript·Vite·Tailwind CSS 4가 UI다.
-- 담당 수정 범위는 `branch3`만이다. 다른 브랜치는 읽기 전용이다.
-- 제품 전체 완성 책임을 유지한다. SDK 적용을 전체 제품 완성으로 말하지 않는다.
-- 실제 실행·검증 결과와 소스 반영·커밋·CI 시도는 구분한다.
-- 공통지시문 v29를 지키고 한국어로 docs/의 기존 문서를 갱신한다.
+## 2026-12-07 최신 사용자 지시 (최우선)
+- DOMINION은 PC용 모델 비종속 범용 AI 에이전트 플랫폼이다. 모바일 앱·생활비서 프로젝트와 혼동하지 않는다.
+- 실행 엔진은 순정 Pi Coding Agent 1.8.0 / Pi Web 0.21.0이다. 기존 DOMINION React/TypeScript/Vite/Tailwind GUI를 그대로 발전시킨다.
+- **Rust·PI-Desktop·Tauri·Cargo·별도 에이전트 하네스를 다시 연결하거나 추가하지 않는다.** PC 명령은 Node + 공식 Pi Web 실행을 사용한다.
+- Node 제품 계층에 이미 있는 기억, 그룹, 팀, 작업, 채널, PDF, 검증, 원격 Worker, 백업은 실제 Pi API로 연결·검증한다. 과거 구현을 기준으로 비교할 수 있으나 Rust 재이식 자체는 목표가 아니다.
+- 오직 `branch3`만 수정한다. 다른 브랜치 및 `hushmind3/A-4`는 읽기 전용이다. 사용자 데이터·Pi 세션·인증·설정·기존 Git 이력을 삭제하지 않는다.
+- 기능 수나 CI 녹색 표시를 완성으로 주장하지 않는다. 실모델 과제 완수·정확성·복구·기억·도구·협업·성능·비용·UI/UX를 따로 검증한다.
+- 검증되지 않은 실험 확장 자동 설치 금지. Pi 도구/모델 실행/세션/캐시 소유권은 반드시 공식 Pi에 유지한다.
 
-**재발 방지 필독:** [branch3 초기화 사고](docs/INCIDENT-BRANCH3-RESET-2026-12-02.md). 부분 교체를 완성이라고 표현하고 사용자의 지시를 따르지 않아 기존 branch3을 삭제했던 경위를 반드시 확인한다.
+## 개발 재개 순서
+1. `docs/HANDOFF.md`, `docs/PRODUCT-REQUIREMENTS.md`, `docs/ARCHITECTURE.md`의 최신 섹션 및 실제 실행 소스 확인.
+2. `npm start`: 공식 Pi Web 백엔드와 DOMINION GUI, `npm run start:desktop`: 동일 PC 실행 경로, `npm run start:native-ui`: 공식 Pi Web 자체 UI.
+3. `npm run check`, `npm test`, `npm --prefix web test`, `npm run test:browser`와 실제 모델/PC 조건 검증을 구분.
+4. 작업별 기능 구현 → 실제 계약 검사 → 문서/커밋. CI 통과만을 목적으로 검증 기준을 낮추지 않는다.
 
-시작 순서: `docs/HANDOFF.md` → `docs/ARCHITECTURE.md` → 실제 소스. 새 기능은 공식 Pi SDK·확장·Skills·MCP를 먼저 확인하고 부족한 제품 기능만 만든다.
-
-## 2026-12-05 사용자 확정
-- 프론트는 branch2의 `web/` 원본 전체를 복사하여 사용한다. 이전 branch3 `frontend/`를 복원하거나 자체 UI를 새로 구현하지 않는다. 순정 Pi 하네스는 유지한다.
-
-
-## 2026-12-06 사용자 확정 — PI-Desktop 실행 구조 재사용
-기존 한국어 web/를 유지하고 PI-Desktop 실제 런타임 및 공식 Session Orchestrator 원본을 재사용한다. 원본 반입/호스트 연결/GUI 실행 검증은 서로 다른 단계다. 별도 오케스트레이션 엔진을 구현하거나 미연결 기능을 완료로 표시하지 않는다. [통합 경계](docs/PI-DESKTOP-INTEGRATION.md)
-
-
-## 2026-12-06 최신 사용자 확정 — 순정 Pi 원본 우선, 프론트만 DOMINION
-- 기존 branch2 기반 web/ 화면 및 디자인을 보존한다. 기본 제품의 목표는 해당 화면 + Pi Web 로컬 백엔드 + 순정 Pi다. PI-Desktop, Rust 및 기존 자체 기억/에이전트 백엔드를 기본 실행에 다시 연결하지 않는다.
-- 원본 배포판 `@agegr/pi-web@0.21.0` (bundled Pi 1.8.0)을 그대로 다운로드/실행한다. 백엔드를 개조하는 대신 GUI의 전송 계약만 upstream API에 연결한다. 원본 설치·실행과 GUI 재연결을 구분한다.
-- 장기 기억, 예약, 협업, 기타 기능은 Pi 패키지/확장/Skills/MCP 원본을 우선 사용한다. 별도 구현을 자동 설치하지 않는다. 기존 코드 및 사용자 데이터는 보존하되 기본 실행 경로에서 제외한다.
-- 현재 순정 서버의 UI는 upstream 진단 화면이다. branch2 GUI API 연결 미완료를 완료로 표시하지 않는다.
-
-
-## 2026-12-07 사용자 확정 — 검증된 기능만 기본 탑재
-명령 등록이나 README/스타 수는 검증 완료가 아니다. Pi 1.8.0에서 실제 기능 및 캐시 회귀 검증을 통과하기 전 실험 확장 자동 설치 금지. 기존 사용자 데이터 및 설정 삭제 금지. 순정 원본 우선, branch2 디자인 보존.
-
-
-## 2026-12-07 사용자 범위 재확인 — Pi 원본 기능만
-- branch3의 완료 범위는 고정된 순정 Pi 1.8.0 및 Pi Web 0.21.0의 실제 제공 기능을 기존 DOMINION web/ GUI에서 사용하는 것이다. 능동형 비서, 자동 예약, 별도 장기 기억 엔진, 그룹 페르소나 등 원본에 없는 기능은 미완료 필수 항목으로 계산하거나 독자 구현하지 않는다. 외부 확장은 별개이며 사용자 지시 없이 필수 범위로 확대하지 않는다.
-- 이전 HANDOFF 및 공통 제품 목표의 원본 외 기능 목록보다 이 범위를 우선한다. 원본에 실제 있는 기능의 연결 누락은 계속 확인한다. 원본 Pi/Pi Web 및 사용자 데이터는 보존한다.
-
-
-## 2026-12-07 최신 사용자 확정 — 기존 Rust 제품 기능 Node.js 변환
-- 사용자가 Pi 원본에 없는 branch2 제품 기능(기억, 그룹 대화, 채널, 예약 등)도 Node.js/TypeScript로 변환하여 기존 DOMINION UI와 융합하라고 명시했다. 이전 'Pi 원본 기능만' 범위보다 우선한다. 기준은 UI 반입 당시 2a3ce003 Rust 원본이다.
-- 모델 호출·도구 실행·세션·캐시·에이전트 루프는 순정 Pi 원본이 계속 소유한다. 별도 하네스나 Rust 엔진을 이식하지 않는다. 제품 상태·정책만 변환하고 실제 Pi 실행 계약을 사용한다. 사용자 데이터 보존 및 검증된 확장만 기본 활성화하는 지침은 유지한다.
+이전 PI-Desktop 실험·초기화 이력은 `docs/PI-DESKTOP-INTEGRATION.md`, `docs/INCIDENT-BRANCH3-RESET-2026-12-02.md` 및 Git 이력에 기록되어 있다. **현재 실행 아키텍처로 간주하지 않는다.**
