@@ -8,18 +8,18 @@ import {installMemoryExtension,memoryExtensionStatus} from '../src/product/insta
 import {productMiddleware} from '../src/product/http.mjs'
 import {createServer,request} from 'node:http'
 import {once} from 'node:events'
-test('Rust owner correction contract: atomic supersession, source invalidation, persistent history',async()=>{
+test('Pi-native owner correction contract: atomic supersession, source invalidation, persistent history',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'dominion-product-test-'));let db
  try{
   const path=join(dir,'memory.sqlite');db=openProductMemory(path)
-  const before=db.add({text:'Python',scope:'agent',agentId:'a'});const after=db.revise(before.id,{text:'Rust'})
+  const before=db.add({text:'Python',scope:'agent',agentId:'a'});const after=db.revise(before.id,{text:'TypeScript'})
   assert.equal(after.verification,'owner_corrected');assert.equal(after.scope,'agent');assert.deepEqual(after.sourceMessageIds,[]);assert.equal(after.evidenceQuote,null)
   assert.equal(db.list().find(r=>r.id===before.id).status,'superseded')
-  assert.equal(db.search('Python',{agentId:'a'}).length,0);assert.equal(db.search('Rust',{agentId:'b'}).length,0)
+  assert.equal(db.search('Python',{agentId:'a'}).length,0);assert.equal(db.search('TypeScript',{agentId:'b'}).length,0)
   assert.throws(()=>db.revise(before.id,{text:'duplicate'}),e=>e.status===409)
   db.close();db=openProductMemory(path)
-  assert.equal(db.search('Rust',{agentId:'a'})[0].id,after.id)
-  assert.equal(db.transitions(after.id).events[0].before.text,'Python');assert.equal(db.transitions(before.id).events[0].after.text,'Rust')
+  assert.equal(db.search('TypeScript',{agentId:'a'})[0].id,after.id)
+  assert.equal(db.transitions(after.id).events[0].before.text,'Python');assert.equal(db.transitions(before.id).events[0].after.text,'TypeScript')
   db.remove(after.id);assert.equal(db.list().length,0)
  }finally{db?.close();await rm(dir,{recursive:true,force:true})}
 })

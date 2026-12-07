@@ -130,7 +130,7 @@ export function ConversationTargetPicker({
      </button>
     </div>
     <div className="flex min-h-0 flex-1 flex-col px-5 pt-4">
-     {view==='local'&&piWebEnabled&&<p className="mb-3 text-xs text-muted">Pi는 별도 Rust 모델 실행기를 사용하지 않습니다. 실행 중인 로컬 서버의 모델을 연결하세요.</p>}{view==='local'&&!piWebEnabled&&<div className="mb-3 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-divider bg-[#F7F3EC] px-3 py-2">
+     {view==='local'&&piWebEnabled&&<p className="mb-3 text-xs text-muted">Pi는 별도 로컬 추론 서버를 내장하지 않습니다. Ollama·LM Studio 등 실행 중인 로컬 서버의 모델을 연결하세요.</p>}{view==='local'&&!piWebEnabled&&<div className="mb-3 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-divider bg-[#F7F3EC] px-3 py-2">
       <div className="min-w-0">
        <strong className="block truncate text-xs text-ink-strong">{tr('로컬 실행 상태','Local runtime')}</strong>
        <p className="truncate text-xs text-ink-soft">{local.runtime.status==='ready'

@@ -12,7 +12,7 @@ import {sendChannel,diagnoseChannel,channelCatalog} from '../src/product/channel
 
 const agents=Array.from({length:8},(_,i)=>({id:'a'+i,name:i===1?'샤르티아':i===2?'알베도':'agent'+i,systemPrompt:i===4?'설계 분석':'',providerId:'fixture',model:'fixture',enabled:true}))
 const config={agentIds:agents.map(a=>a.id),routingMode:'discussion',rounds:1,maxTurns:0}
-test('Rust room routing: explicit, Korean vocative, discussion cohort, quotes, round-robin and stable pool',()=>{
+test('Pi-native room routing: explicit, Korean vocative, discussion cohort, quotes, round-robin and stable pool',()=>{
  assert.deepEqual(planSpeakers(config,'@a2 @a1',agents),['a2','a1'])
  assert.deepEqual(planSpeakers(config,'샤르티아야 분석해',agents),['a1'])
  assert.deepEqual(planSpeakers({...config,routingMode:'mentioned'},'> @a1\nhttps://example.org/@a2\n\x60@a3\x60',agents),[])
@@ -142,7 +142,7 @@ test('Discord refuses unauthorized users and pages backlog before moving cursor'
  assert.equal(received.length,100);assert.equal(received[0],'3');assert.equal(received.at(-1),'102');assert.equal(state.cursor,'102')
 })
 
-test('Rust attachment read port restores persisted exact bytes and revokes reset room IDs',async()=>{
+test('Pi-native attachment storage restores persisted exact bytes and revokes reset room IDs',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'dominion-attachment-content-'));const pi=makePi();let work=openProductWork(join(dir,'product.sqlite'),pi,{dispatch:false})
  try{
   const room=await work.saveRoom({name:'file',agentIds:['a1']})
@@ -153,7 +153,7 @@ test('Rust attachment read port restores persisted exact bytes and revokes reset
   work.reset(room.id);assert.throws(()=>work.readAttachment(file.id),e=>e.status===404)
  }finally{await work.close();await rm(dir,{recursive:true,force:true})}
 })
-test('Rust translation wire contract validates text and combines upstream segments',async()=>{
+test('Pi-native translation wire contract validates text and combines upstream segments',async()=>{
  let calls=0;const fetcher=async(url,options)=>{calls++;assert.equal(url.hostname,'translate.googleapis.com');assert.equal(url.searchParams.get('q'),'hello');assert.equal(url.searchParams.get('tl'),'ko');assert.equal(options.redirect,'error');return new Response(JSON.stringify([[['안녕'],['하세요']]]))}
  assert.deepEqual(translationConfig(),{target:'ko',provider:'google'})
  assert.deepEqual(await translateText({text:' 123 '},{fetcher}),{text:'123'})

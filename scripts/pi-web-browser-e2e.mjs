@@ -52,7 +52,7 @@ try{
  const page=await browser.newPage();
  await page.goto('http://127.0.0.1:4322');
  await page.locator('textarea').first().waitFor({timeout:30000});
- // Actual UI input -> native Pi RPC/SSE; never call the old Rust adapter.
+ // Actual UI input -> native Pi RPC/SSE; use only stock Pi runtime.
  await page.getByRole('button',{name:'일반 대화',exact:true}).click();
  await page.getByRole('button',{name:'대화 상대 선택',exact:true}).click();
 
