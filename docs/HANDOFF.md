@@ -1,5 +1,14 @@
 # branch3 인수인계 — 2026-12-02
 
+## 2026-12-07 관리형 팀과 작업 위임 이식
+- 원본 branch2 `2a3ce0033399574adb6aa76598f910469829f464`의 src/api/services/automation/team_controls.rs, engine/services/tools/tools_team.rs, engine/services/decision/task_team_work.rs 대조. Pi Web v0.21.0 agent/new 및 get_tools 원본 계약 사용. 모델·도구 루프는 순정 Pi가 소유한다. 별도 모델 호출 하네스 없음.
+- team-plan.mjs: 실제 Lead의 JSON 계획만 수락, 1~8 작업, 사용자 지정 Worker roster, ID/의존성/순환 검사, 원격 라우트 거부, Writer의 완료 조건 필수. readOnly 작업 최대 4개 동시 실행, Writer는 단독 실행. 선행 Writer 검증 실패 시 후속 실행 금지. 원본 DAG 원칙을 제품 상태에 이식하되 기존 Rust ProgramIR 전부의 변환은 아니다.
+- work.mjs: Lead job에서 실제 Pi 계획을 얻은 뒤 managed_team 영속 저장. Writer 계획은 사용자 승인까지 실행 금지, 일시 중지/재개 시 같은 팀 ID 유지, 실행 중 중단/프로세스 재시작은 needs_review로 처리하고 자동 재실행하지 않는다. 각 Worker는 별도의 원본 Pi 세션에서 실행, 모델·페르소나와 선행 결과 전달, 조건 검증 및 실행 기록 저장. Lead 원본 세션으로 실제 결과 종합. 팀 verified는 계획에 명시된 조건 검증 여부이지 목표 전체의 성공 증명이 아니다.
+- pi-run.mjs: read/ls/grep/find 및 프로필 허용 도구 교집합을 요청하고 get_tools에서 범위 외 활성 도구를 확인해 거부. 제3자 확장 자체 또는 파일 접근을 OS sandbox로 제한하는 것은 아니다. Writer는 명시적 계획 승인 후 일반 Pi 도구 권한 내에서 실행한다.
+- 기존 TeamActivity 및 TeamRunStrip에 /api/activity/teams, start, stop, resume 연결. 계획/검증 조건·승인·Worker 실제 대화·실행 결과·Lead 종합을 기존 화면에 표시. 원격 Rust 실행 안내는 stock Pi 경로에서 숨기고 미연결 상태 표시. 원격 PC 실행/파일 패치 검토·병합, 에이전트 간 자율 peer-mail 및 전략 전이·독립 실험은 미이식.
+- 검증: test/product.team.test.mjs 3개 통과(run 47719533742, job 146303699456, commit fc6abb40): DAG 위반 거부, Writer 승인 및 재시작 보존, 병렬 조사/의존성/실제 세션 연결 계약 fixture, 실패 Writer 이후 후속 차단. 실제 모델·Pi 런타임 실행 검증과는 구분. 앞선 작업 검증 테스트 3개도 47717712469/146297815308에서 통과. 해당 workflow 전체는 실패했으며 최종 UI 수정 이후 전수 검증 미완료. 실제 사용자 데이터·외부 계정·원격 장치 미사용.
+- 원본 참고(2026-12-07): https://github.com/agegr/pi-web/blob/v0.21.0/app/api/agent/new/route.ts ; https://github.com/agegr/pi-web/blob/v0.21.0/docs/agents/subagents.md ; https://github.com/agegr/pi-web/blob/v0.21.0/lib/agent-session-wrapper.ts . 신규 외부 패키지 없음.
+
 ## 2026-12-07 작업 완료 조건 및 관찰 기반 개선안 이식
 - 원본 branch2 `2a3ce0033399574adb6aa76598f910469829f464`의 src/api/services/automation/jobs.rs, engine/services/decision/verification.rs, improve.rs, adaptation_loop.rs, conversation/chat/outcome.rs 대조. 순정 Pi 모델/도구 루프는 유지.
 - src/product/verification.mjs: 명시적 file_exists, file_absent, file_changed, file_contains, file_equals, tool_succeeded, command_succeeded 7종. 최대 20개, 서버가 실제 실행 직전 SHA-256 baseline 생성, 사용자 제공 가짜 baseline 폐기. 작업 폴더 상대 경로/심볼릭 링크 거부, 파일 8MiB 상한. Pi Web v0.21.0 lib/types.ts의 toolCallId/toolName/input과 native toolResult의 ID/이름/isError=false를 매칭. 명령 일치 및 이후 잠재 변경/중첩 실행 여부 검사. 검증기가 자체 shell을 실행하지 않는다. 별도 쓰기 receipt 검증·자동 추론 criteria·실험 기반 oracle의 완전 동등 구현은 아니다.
