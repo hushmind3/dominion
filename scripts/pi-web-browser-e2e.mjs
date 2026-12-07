@@ -121,8 +121,10 @@ try{
  await page.locator('textarea[maxlength="2000"]:visible').first().waitFor({timeout:30000});
  // Owner-created fact via original branch2 memory form, not a synthetic UI response.
  await page.locator('textarea[maxlength="2000"]:visible').first().fill('DOMINION 기억 원본 UI 테스트');
- const memoryResponse=page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).pathname==='/product-api/memories');
- await page.getByRole('button',{name:'저장',exact:true}).filter({visible:true}).first().click();
+ const memorySave=page.getByRole('button',{name:'저장',exact:true}).filter({visible:true}).first();
+ await waitUntil(()=>memorySave.isEnabled(),10000);
+ const memoryResponse=page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).pathname==='/product-api/memories',{timeout:15000});
+ await memorySave.click();
  const savedMemory=await (await memoryResponse).json();
  assert.equal(savedMemory.text,'DOMINION 기억 원본 UI 테스트');
  await page.getByText(savedMemory.text,{exact:true}).filter({visible:true}).first().waitFor({timeout:30000});
