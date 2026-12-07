@@ -94,6 +94,6 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
   })()
  }
  handler.close=async()=>{await channels?.close();await work?.close();await remoteStarting?.catch(()=>{});await remoteServer?.close();remote?.close()}
- handler.start=()=>{if(config&&dispatch){remote=openRemote(dbPath);remote.recover();remoteStarting=listenRemote(remote,config).then(s=>{remoteServer=s;console.log('Remote Pi listener 127.0.0.1:'+s.port)}).catch(e=>{console.error('Remote listener failed: '+e.message);throw e});void remoteStarting.catch(()=>{})}getWork();getChannels()}
+ handler.start=()=>{if(config&&dispatch){remote=openRemote(dbPath,{allowedWorkers:Object.keys(config.tokens),enabled:false});remote.recover();remoteStarting=listenRemote(remote,config).then(s=>{remoteServer=s;remote.enable();console.log('Remote Pi listener 127.0.0.1:'+s.port)}).catch(e=>{console.error('Remote listener failed: '+e.message);throw e});void remoteStarting.catch(()=>{})}getWork();getChannels()}
  return handler
 }
