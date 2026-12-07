@@ -1,6 +1,7 @@
 import {piWebEnabled} from '../pi-web'
 import {PiProviderAuth} from '../features/PiProviderAuth'
 import {PiNativeLocalModels} from '../features/PiNativeLocalModels'
+import {WindowsModelLibrary} from '../features/WindowsModelLibrary'
 import {PiNativeProviderCatalog} from '../features/PiNativeProviderCatalog'
 import {PiNativeFreeModels} from '../features/PiNativeFreeModels'
 import { Cloud,HardDrive,Plus,Search,Settings2,Sparkles } from 'lucide-react'
@@ -32,7 +33,7 @@ export function ModelHub(){
     {tab==='providers'&&<div className="flex flex-wrap gap-1">{(['all','free','cloud'] as const).map(value=><Button variant="bare" key={value} type="button" onClick={()=>setCategory(value)} className={'rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold '+(category===value?'border-brand bg-brand-soft text-brand-hover':'border-divider bg-white text-muted')}>{t(value==='all'?'models.filter.all':value==='free'?'models.filter.free':'models.filter.cloud')}</Button>)}</div>}</>}
   </div>
 
-  {piWebEnabled&&['providers','oauth','connect','local'].includes(tab)&&<PiProviderAuth/>}
+  {piWebEnabled&&['providers','oauth','connect'].includes(tab)&&<PiProviderAuth/>}
   {piWebEnabled?tab==='free'?<PiNativeFreeModels/>:null:<FreeModelsPanel hub={hub}/>}
   
   {(tab==='cloud'||!piWebEnabled&&tab==='connect')&&<div className="mb-4"><DominionCloudAccount key={tab} initialTab={tab==='connect'?'providers':'cloud'} initialProviderId={tab==='connect'?browseProviderId:undefined} hideManagementNavigation onProviderAdded={providers.reload}/></div>}
@@ -40,7 +41,7 @@ export function ModelHub(){
 
   {!piWebEnabled&&<ModelAccountsPanel hub={hub}/>}
 
-  {tab==='local'&&<div className="mb-4">{piWebEnabled?<PiNativeLocalModels key={savedId+'|'+removedName}/>:<ModelExplorer initialView={localExplorerView} key={localExplorerView}/>}</div>}
+  {tab==='local'&&<div className="mb-4">{piWebEnabled?<><WindowsModelLibrary/><PiNativeLocalModels key={savedId+'|'+removedName}/></>:<ModelExplorer initialView={localExplorerView} key={localExplorerView}/>}</div>}
   {(tab==='providers'||tab==='local')&&<section className="rounded-2xl border border-divider bg-surface p-4 shadow-[0_1px_2px_rgba(36,33,29,.04)]">
    <details open>
     <summary className="cursor-pointer text-[12px] font-semibold text-ink-strong">{tab==='local'?'로컬 서버 연결 · Ollama / LM Studio / llama.cpp / vLLM': 'API 연결 추가·관리'}</summary>
@@ -54,7 +55,7 @@ export function ModelHub(){
     </div>
    </details>
   </section>}
-  {tab==='huggingface'&&<div className="mt-2"><ModelExplorer key="huggingface-browser" initialView="search" hideNavigation/></div>}
+  {tab==='huggingface'&&<div className="mt-2">{piWebEnabled?<WindowsModelLibrary view="search"/>:<ModelExplorer key="huggingface-browser" initialView="search" hideNavigation/>}</div>}
 
   {removedName&&<p role="status" className="mb-4 mt-4 text-[12px] text-emerald-700">{t('models.dlg.disconnected',{name:removedName})}</p>}
   {!modal&&<div className="mt-4"><Notice message={error||providers.error||(tab==='free'?freeCatalog.error:tab==='oauth'?cli.error:'')}/></div>}

@@ -220,3 +220,7 @@ SOFTWARE.
 - https://www.thoughtworks.com/content/dam/thoughtworks/documents/radar/2026/11/tr_technology_radar_vol_35_en.pdf — 2026년 11월 Pi SDK/RPC 기반 외부 하네스 확장 사례. **자료 발견/맥락**, 원본 Pi 엔진을 중복 구현할 근거 아님.
 - 실모델 유료 API, 물리 네트워크 PC 및 실제 인증 정보는 이 조사에서 연결/검증하지 않음. 외부 스크래핑 문서의 버전·적용 가능성은 실제 GitHub CI 증거와 분리.
 
+
+## 2026-12-08 Windows 로컬 모델 제품 관리
+- 검색: llama.cpp Windows winget package / GGUF server; HF model info blobs and GGUF; Ollama Windows and LM Studio WinGet. 채택: https://github.com/ggml-org/llama.cpp/blob/master/docs/install.md ; https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md ; https://huggingface.co/docs/hub/main/gguf-llamacpp ; https://huggingface.co/docs/huggingface_hub/package_reference/hf_api . WinGet ID 참고 https://winget.tech/app/llama-cpp ; https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/Ollama/Ollama ; https://winget.tech/app/lm-studio . 원문/검색 확인, Windows 실제 설치 미검증. 외부 실행기 배포는 WinGet에 위임, llama.cpp MIT, Ollama MIT, LM Studio 별도 배포 라이선스. 직접 코드 이식 없음.
+- 비교 후보 https://github.com/ggml-org/Llama-Windows ; https://huggingface.co/blog/huggingface/llama-windows ; https://github.com/microsoft/WindowsDeveloperConfig : Windows GUI/하드웨어별 패키지 전략 참고, 별도 UI·실행 하네스 추가하지 않고 기존 React 유지. GPU 자동 최적 배포는 미구현.

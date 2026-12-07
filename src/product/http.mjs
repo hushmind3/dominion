@@ -10,6 +10,7 @@ import {translateText,translationConfig} from './translation.mjs'
 import {openSettings} from './settings.mjs'
 import {productBackups} from './backup.mjs'
 import {openPrivateAttachments} from './private-attachments.mjs'
+import {localModelManager} from './local-models.mjs'
 const response=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data))}
 async function readBody(req,limit=262144){
  if(!String(req.headers['content-type']).startsWith('application/json'))throw Object.assign(Error('JSON body required'),{status:415})
@@ -20,7 +21,8 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
  if(!agentDir)throw Error('PI_CODING_AGENT_DIR required')
  const dbPath=join(agentDir,'dominion-product.sqlite'),backups=productBackups(agentDir,dbPath)
  const config=remoteConfig();let remote,remoteServer,remoteStarting
- let work,channels,privateFiles
+ let work,channels,privateFiles,localModels
+ const getLocal=()=>localModels??=localModelManager(agentDir,pi)
  const getPrivate=()=>privateFiles??=openPrivateAttachments(dbPath,pi)
  const getWork=()=>work??=openProductWork(dbPath,pi,{dispatch,remote:remote||null})
  const getChannels=()=>channels??=openChannels(dbPath,getWork(),{dispatch})
@@ -33,6 +35,20 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
    let db
    try{
     const method=req.method
+    if(path==='/product-api/local-models'||path.startsWith('/product-api/local-models/')){
+     const local=getLocal(),action=path.slice('/product-api/local-models'.length)
+     if(method==='GET'){
+      if(!action)return response(res,200,await local.state())
+      if(action==='/search')return response(res,200,await local.search(url.searchParams.get('q')))
+      if(action==='/info')return response(res,200,await local.info(url.searchParams.get('repo')))
+      if(action==='/discover')return response(res,200,await local.discover())
+     }
+     if(method==='POST'){
+      const actions={'/pick':'pick','/import':'importFile','/install':'install','/download':'download','/cancel':'cancel','/load':'load','/stop':'stop','/connect':'connect'}
+      if(Object.hasOwn(actions,action))return response(res,200,await local[actions[action]](await readBody(req)))
+     }
+     return response(res,404,{error:'로컬 모델 기능 없음'})
+    }
     if(path==='/product-api/system/backup'&&method==='POST')return response(res,200,await backups.create(await readBody(req)))
     if(path==='/product-api/system/backups'&&method==='GET')return response(res,200,await backups.list())
     if(path==='/product-api/system/backup-keys'&&method==='GET')return response(res,200,await backups.keyStatus())
@@ -136,7 +152,7 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
    }catch(e){return response(res,e.status||500,{error:e.status?e.message:'제품 데이터 처리 실패'})}finally{db?.close()}
   })()
  }
- handler.close=async()=>{privateFiles?.close();await channels?.close();await work?.close();await remoteStarting?.catch(()=>{});await remoteServer?.close();remote?.close()}
+ handler.close=async()=>{await localModels?.close();privateFiles?.close();await channels?.close();await work?.close();await remoteStarting?.catch(()=>{});await remoteServer?.close();remote?.close()}
  handler.start=()=>{if(config&&dispatch){remote=openRemote(dbPath,{allowedWorkers:Object.keys(config.tokens),enabled:false});remote.recover();remoteStarting=listenRemote(remote,config).then(s=>{remoteServer=s;remote.enable();console.log('Remote Pi listener 127.0.0.1:'+s.port)}).catch(e=>{console.error('Remote listener failed: '+e.message);throw e});void remoteStarting.catch(()=>{})}getWork();getChannels()}
  return handler
 }
