@@ -4,7 +4,6 @@ import {lstat,realpath,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {join,resolve,relative,isAbsolute,sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
-const root=resolve(new URL('../',import.meta.url).pathname);
 const safe=p=>typeof p==='string'&&p.length>0&&p.length<=1024&&!p.includes('\\')&&!p.includes('\0')&&!isAbsolute(p)&&p.split('/').every(x=>x&&x!=='.'&&x!=='..');
 export async function verifyPortable(folder,{ifPresent=false}={}){
  const location=await realpath(resolve(folder));
