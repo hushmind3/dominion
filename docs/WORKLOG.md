@@ -1,5 +1,9 @@
 # branch3 작업 기록 — 2026-12-02
 
+## 2026-12-07 제품 DB 암호화 백업 및 개인 학습 작업 큐 변환
+- system.rs create_backup/list/restore/rotate API 대조. backup.mjs: node:sqlite backup online snapshot, SQLite quick_check, AES-256-GCM+AAD 헤더, SHA-256, 버전별 독립 백업 키(0600), 제품 첨부 BLOB 포함, 512MiB 한도. 복원은 유지보수+confirm에서 암호/해시/SQLite integrity_check 후 별도 복원 폴더에 저장(라이브 WAL 교체 금지). 기존 키와 백업 모두 보존, 회전 시 재암호화 미실행. 원본 Rust의 live restore, remote backup, 전체 Pi native sessions/auth 및 채널 vault key 회전/백업은 미이식. 기존 Backup UI에서 범위와 복원 경로 명시.
+- private_learning job을 기존 제품 dispatcher에 연결, native source watermark 고정, 중복 ID, 재시작 시 needs_review, 취소 signal 전달. Chat autoLearn은 정상 prompt_done 이후 deterministic job을 등록. 사용자 선택형이며 추가 모델 호출 없음. 학습 작업 결과 polling은 기존 UI 사용. 테스트 실행 생략.
+
 ## 2026-12-07 실행 가능한 기억 알고리즘 레지스트리 변환
 - Rust algorithms.rs/algorithm_controls.rs의 실제 kernel 제한/force 활성화 및 기본 파라미터를 변환. memory.importance(fixed/recency-uses/evidence-weighted), forgetting(never), compaction(exact/never), compression(extractive/none)만 등록·활성화 허용. 순위 및 정리 코드가 선택된 실제 파라미터를 읽는다. 평가 근거 없는 후보는 force:true 필요, kind당 활성 1개. 도구 반환의 기억 사용 영수증 기반 importance 사용 건수, 성공률은 근거 없으므로 null. /api/algorithms 및 기존 Memory 화면에 선택/정리 미리보기 연결. 기존 Pi 도구 선택/모델 실행 하네스는 변경하지 않음. Rust 전체 25개 종류 중 나머지 제품 및 실행 정책은 이 커밋에서 완료하지 않음. 테스트/CI 대기 생략.
 

@@ -8,7 +8,7 @@ import {remoteConfig,openRemote,listenRemote} from './remote.mjs'
 import {openChannels} from './channels.mjs'
 import {translateText,translationConfig} from './translation.mjs'
 import {openSettings} from './settings.mjs'
-import {learnPrivate} from './private-learning.mjs'
+import {productBackups} from './backup.mjs'
 import {openPrivateAttachments} from './private-attachments.mjs'
 const response=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data))}
 async function readBody(req,limit=262144){
@@ -18,7 +18,7 @@ async function readBody(req,limit=262144){
 }
 export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=true}={}){
  if(!agentDir)throw Error('PI_CODING_AGENT_DIR required')
- const dbPath=join(agentDir,'dominion-product.sqlite')
+ const dbPath=join(agentDir,'dominion-product.sqlite'),backups=productBackups(agentDir,dbPath)
  const config=remoteConfig();let remote,remoteServer,remoteStarting
  let work,channels,privateFiles
  const getPrivate=()=>privateFiles??=openPrivateAttachments(dbPath,pi)
@@ -33,8 +33,16 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
    let db
    try{
     const method=req.method
+    if(path==='/product-api/system/backup'&&method==='POST')return response(res,200,await backups.create())
+    if(path==='/product-api/system/backups'&&method==='GET')return response(res,200,await backups.list())
+    if(path==='/product-api/system/backup-keys'&&method==='GET')return response(res,200,await backups.keyStatus())
+    if(path==='/product-api/system/backup-keys/rotate'&&method==='POST'){await readBody(req);return response(res,200,await backups.rotate())}
+    if(path==='/product-api/system/maintenance'&&method==='GET')return response(res,200,backups.status())
+    if(path==='/product-api/system/maintenance'&&method==='POST')return response(res,200,backups.setMaintenance((await readBody(req)).enabled))
+    if(path==='/product-api/system/restore'&&method==='POST')return response(res,200,await backups.restore(await readBody(req)))
+    if(path==='/product-api/system/secret-key'&&method==='GET')return response(res,200,backups.secretStatus())
     if(path==='/product-api/settings/owner-profile'){const settings=openSettings(dbPath);try{if(method==='GET')return response(res,200,settings.owner());if(method==='POST')return response(res,200,settings.saveOwner(await readBody(req,1600000)))}finally{settings.close()}}
-    const learning=path.match(/^\/product-api\/sessions\/([^/]+)\/learn$/);if(learning&&method==='POST'){db=openProductMemory(dbPath);return response(res,200,await learnPrivate(pi,db,decodeURIComponent(learning[1]),await readBody(req)))}
+    const learning=path.match(/^\/product-api\/sessions\/([^/]+)\/learn$/);if(learning&&method==='POST'){return response(res,202,await getWork().enqueuePrivateLearning(decodeURIComponent(learning[1]),await readBody(req)))}
     if(path==='/product-api/rooms/peer-extension'&&method==='GET')return response(res,200,await peerExtensionStatus(agentDir))
     if(path==='/product-api/rooms/peer-extension'&&method==='POST'){const body=await readBody(req);if(body.confirm!==true)return response(res,400,{error:'사용자 확인 필요'});return response(res,200,await installPeerExtension(agentDir))}
     if(path==='/product-api/memory/extension'&&method==='GET')return response(res,200,await memoryExtensionStatus(agentDir))

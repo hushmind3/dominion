@@ -1,5 +1,6 @@
 import {decodeSource,extractPdf} from './private-attachments.mjs'
-import {ensureDocumentSchema,storeDocumentExtraction,searchDocuments} from './memory.mjs'
+import {learnPrivate,nativeLearningBatch} from './private-learning.mjs'
+import {openProductMemory,ensureDocumentSchema,storeDocumentExtraction,searchDocuments} from './memory.mjs'
 import {peerMail,PEER_TOOLS} from './peer-mail.mjs'
 import {setTimeout as delay} from 'node:timers/promises'
 import {DatabaseSync} from 'node:sqlite'
@@ -375,6 +376,19 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   ensureLive();total+=result.tokens
   tx(()=>{patch('managed_team',team.id,{status:'completed',verified:team.tasks.every(t=>t.verified),summary:result.text,finishedAt:now()});update({status:'completed',finishedAt:now(),result:{tokens:total,text:result.text,taskOutcome:'answered_unverified'}})})
  }
+ async function enqueuePrivateLearning(sessionId,body){
+  const memory=openProductMemory(filename)
+  try{
+   if(memory.sessionScope(sessionId).partitionKey!=='local')fail(403,'개인 대화만 학습합니다.')
+   const snapshot=await nativeLearningBatch(pi,sessionId),mode=body.semantic===true?'semantic':'deterministic'
+   if(!snapshot.through||!snapshot.batch.length||memory.learningDone(sessionId,mode,snapshot.through))return {status:'completed',result:{memories:0,skill:false,reason:'no new owner messages'}}
+   const id='private-learn-'+hash(sessionId,mode,snapshot.through)
+   const job=tx(()=>{const existing=get('job',id);if(existing)return existing
+    return put('job',{id,kind:'private_learning',input:{sessionId,throughMessageId:snapshot.through,semantic:mode==='semantic',providerId:typeof body.providerId==='string'?body.providerId:undefined,model:typeof body.model==='string'?body.model:undefined},status:'queued',queuedAt:now(),createdAt:now(),executions:[]})
+   })
+   void kick();return {jobId:job.id,status:job.status,job,result:job.result}
+  }finally{memory.close()}
+ }
  async function createJob(body){
   const input=body.input||{};if((body.kind||'prompt')!=='prompt')fail(400,'일반 작업만 등록할 수 있습니다.')
   const prompt=string(input.prompt,'',64000);if(!prompt)fail(400,'실행할 작업 지시가 필요합니다.')
@@ -416,6 +430,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   const update=fields=>patch('job',j.id,fields)
   let total=0
   try{
+   if(j.kind==='private_learning'){const memory=openProductMemory(filename);try{const result=await learnPrivate(pi,memory,j.input.sessionId,j.input,{signal:controller.signal,expectedThrough:j.input.throughMessageId});update({status:'completed',result:result.result,finishedAt:now()})}finally{memory.close()}return}
    if(j.kind==='strategy_experiment'){await runExperiment(j,controller.signal);return}
    if(j.kind==='team'){await runTeam(j,controller.signal);return}
    if(j.kind==='room'){
@@ -509,5 +524,5 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   }finally{dispatching=false}
  }
  if(dispatch){timer=setInterval(()=>void kick().catch(console.error),1000);timer.unref();void kick().catch(console.error)}
- return {reviewRemoteArtifact,decideRemoteArtifact,transfer,transferAgents,setTransfer,enqueueExperiment,activityTeams,startTeam,teamControl,knowledge,enqueueLearning,experience,growth,usage,improvements,decideImprovement,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,readAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
+ return {enqueuePrivateLearning,reviewRemoteArtifact,decideRemoteArtifact,transfer,transferAgents,setTransfer,enqueueExperiment,activityTeams,startTeam,teamControl,knowledge,enqueueLearning,experience,growth,usage,improvements,decideImprovement,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,readAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
 }

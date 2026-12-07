@@ -50,7 +50,7 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
  try{
   if(p==='/api/attachments'&&method==='POST'){const headers=new Headers(init.headers);headers.set('Content-Type','application/json');return fetch('/product-api/attachments',{...init,headers,cache:'no-store'})}
   if((method==='GET'&&/^\/api\/attachments\/[^/]+\/content$/.test(p))||p==='/api/translate'||p==='/api/translate/config'){const headers=new Headers(init.headers);if(typeof init.body==='string')headers.set('Content-Type','application/json');return fetch('/product-api'+p.slice(4)+u.search,{...init,headers,cache:'no-store'})}
-  if(p==='/api/settings/owner-profile'||/^\/api\/sessions\/[^/]+\/learn$/.test(p)||/^\/api\/memory\/(source|restore)\/[^/]+$/.test(p)||/^\/api\/activity\/teams(?:\/|$)/.test(p)||/^\/api\/(?:rooms|jobs|channels|synergy|model-usage|experience|improvements|transfer|algorithms)(?:\/|$)/.test(p)||p==='/api/memory/maintenance'||/^\/api\/(memories(?:\/[^/]+)?|memory\/(?:revise|transitions)\/[^/]+)$/.test(p)){const headers=new Headers(init.headers);if(typeof init.body==='string')headers.set('Content-Type','application/json');return fetch('/product-api'+p.slice(4)+u.search,{...init,headers,cache:'no-store'})}
+  if(/^\/api\/system\/(?:backup|backups|backup-keys(?:\/rotate)?|maintenance|restore|secret-key)$/.test(p)||p==='/api/settings/owner-profile'||/^\/api\/sessions\/[^/]+\/learn$/.test(p)||/^\/api\/memory\/(source|restore)\/[^/]+$/.test(p)||/^\/api\/activity\/teams(?:\/|$)/.test(p)||/^\/api\/(?:rooms|jobs|channels|synergy|model-usage|experience|improvements|transfer|algorithms)(?:\/|$)/.test(p)||p==='/api/memory/maintenance'||/^\/api\/(memories(?:\/[^/]+)?|memory\/(?:revise|transitions)\/[^/]+)$/.test(p)){const headers=new Headers(init.headers);if(typeof init.body==='string')headers.set('Content-Type','application/json');return fetch('/product-api'+p.slice(4)+u.search,{...init,headers,cache:'no-store'})}
   if(method==='GET'&&p==='/api/status'){
    const d=await upstream('/api/agent/running',{signal:init.signal})
    return json({runtime:'Pi Web',jobs:d.runningSessionIds.length,runningSessionIds:d.runningSessionIds,awaitingInputSessionIds:d.awaitingInputSessionIds})
@@ -148,7 +148,7 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
  }catch(e){return json({error:e instanceof Error?e.message:String(e)},Number((e as {status?:number}).status)||502)}
 }
 export async function piWebStream(data:ChatRequest,onEvent:(e:StreamEvent)=>void,signal:AbortSignal){
- if(data.webSearch||data.autoLearning)throw Error('이 실행 옵션은 Pi 원본에 직접 대응하지 않습니다. 검색 MCP 또는 설치된 Skills를 사용하세요.')
+ if(data.webSearch)throw Error('이 실행 옵션은 Pi 원본에 직접 대응하지 않습니다. 검색 MCP 또는 설치된 Skills를 사용하세요.')
  const images:{type:'image';data:string;mimeType:string}[]=[]
  let message=data.input
  if(data.attachmentIds?.length){
@@ -224,6 +224,7 @@ export async function piWebStream(data:ChatRequest,onEvent:(e:StreamEvent)=>void
      const last=transcript(id,d).filter((m:any)=>m.role==='assistant').at(-1)
      if(last&&started)onEvent({type:'assistant_saved',messageId:last.id})
      
+     if(data.autoLearning&&last&&started){const learn=await fetch('/product-api/sessions/'+encodeURIComponent(id)+'/learn',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({semantic:false}),signal});if(!learn.ok)onEvent({type:'notice',message:'자동 기억 학습 예약 실패'})}
      onEvent({type:'done'});done=true;break
     }
    }
