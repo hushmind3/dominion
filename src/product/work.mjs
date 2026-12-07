@@ -10,6 +10,7 @@ import {dirname} from 'node:path'
 import {randomUUID,createHash} from 'node:crypto'
 import {PRINCIPLE,revision,recoveryCases,validateCases,exactPass,pairedResult,validateFileCases,experimentRoot,createFileTrial,fileTrialPass,FILE_TARGET,FILE_TOOLS,profileDigest,canaryEligible,canaryOutcome,pathDigest} from './strategy-transfer.mjs'
 import {artifactBaseline,artifactReview,artifactCriteriaPass,applyArtifact} from './remote-artifacts.mjs'
+import {fileFingerprint,conditionSpec} from './condition-triggers.mjs'
 import {parseTeamPlan,readyWave,planPrompt} from './team-plan.mjs'
 import {validateCriteria,prepareCriteria,evaluateCriteria} from './verification.mjs'
 import {shouldLearn,learningPrompt,parseKnowledge,relevantKnowledge} from './room-learning.mjs'
@@ -443,12 +444,13 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   const executionStrategy=input.executionStrategy??'focused';if(!['focused','conservative'].includes(executionStrategy))fail(400,'실행 전략 오류')
   if(successCriteria.some(c=>['tool_succeeded','command_succeeded'].includes(c.type))&&input.toolsEnabled===false)fail(400,'도구 검증을 사용하려면 Pi 도구를 허용하세요.')
   const cwd=await pi.cwd(input.workspaceDir),catalog=await pi.catalog(cwd)
+  const requestedCondition=conditionSpec(cwd,body.condition,body.confirmCondition)
   const model=input.providerId||input.model?{providerId:input.providerId,model:input.model}:undefined
   if(model&&!catalog.models.some(m=>m.provider===model.providerId&&m.id===model.model))fail(400,'Pi 모델 목록에서 모델을 선택하세요.')
   const profile=input.agentId?catalog.agents.find(a=>a.id===input.agentId&&a.enabled!==false):undefined
   if(input.agentId&&!profile)fail(400,'실행 에이전트를 찾을 수 없습니다.')
   const runAt=body.runAt??input.runAt??now();if(typeof runAt!=='string'||!Number.isFinite(Date.parse(runAt)))fail(400,'예약 시각 오류')
-  const j=put('job',{id:randomUUID(),kind:'prompt',...(requestedRepeat?{repeat:requestedRepeat}:{}),input:{prompt,successCriteria,executionStrategy,workspaceDir:cwd,toolsEnabled:bool(input.toolsEnabled,true),agentId:input.agentId,providerId:model?.providerId,model:model?.model,reasoningEffort:effort(input.reasoningEffort),thinking:input.thinking,tokenBudget:integer(input.tokenBudget,0,0,2000000)},profile,runAt:new Date(runAt).toISOString(),status:'queued',queuedAt:now(),createdAt:now(),executions:[]})
+  const j=put('job',{id:randomUUID(),kind:'prompt',...(requestedRepeat?{repeat:requestedRepeat}:{}),...(requestedCondition?{condition:requestedCondition}:{}),input:{prompt,successCriteria,executionStrategy,workspaceDir:cwd,toolsEnabled:bool(input.toolsEnabled,true),agentId:input.agentId,providerId:model?.providerId,model:model?.model,reasoningEffort:effort(input.reasoningEffort),thinking:input.thinking,tokenBudget:integer(input.tokenBudget,0,0,2000000)},profile,runAt:new Date(runAt).toISOString(),status:'queued',queuedAt:now(),createdAt:now(),executions:[]})
   kick();return j
  }
  async function retryJob(id,body={}){
@@ -485,6 +487,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   // Skip downtime rather than launching an unlimited billable catch-up burst.
   const target=new Date(Math.max(Date.now()+interval,Date.parse(previous.runAt||at)+interval)).toISOString()
   const next=put('job',{id:nextId,kind:'prompt',input:{...previous.input},profile:previous.profile,
+   ...(previous.condition?{condition:{...previous.condition,baseline:fileFingerprint(previous.input.workspaceDir,previous.condition.path)}}:{}),
    repeat:{...previous.repeat,remaining:previous.repeat.remaining-1,sequence:previous.repeat.sequence+1},
    runAt:target,status:'queued',queuedAt:at,createdAt:at,executions:[],repeatOf:previous.id,
    repeatSeriesId:previous.repeatSeriesId||previous.id})
@@ -605,7 +608,17 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   if(!dispatch||closing||dispatching)return
   dispatching=true
   try{
-   const next=tx(()=>{const j=list('job').find(j=>j.status==='queued'&&(!j.runAt||Date.parse(j.runAt)<=Date.now()));return j?patch('job',j.id,{status:'running',startedAt:now()}):null})
+   const next=tx(()=>{
+    for(const j of list('job')){
+     if(j.status!=='queued'||j.runAt&&Date.parse(j.runAt)>Date.now())continue
+     if(j.condition){
+      try{if(fileFingerprint(j.input.workspaceDir,j.condition.path)===j.condition.baseline)continue}
+      catch(e){patch('job',j.id,{status:'needs_review',error:'감시 파일을 안전하게 읽지 못했습니다: '+String(e.message||e),finishedAt:now()});continue}
+     }
+     return patch('job',j.id,{status:'running',startedAt:now(),...(j.condition?{conditionTriggeredAt:now()}:{})})
+    }
+    return null
+   })
    if(next)await execute(next)
   }finally{dispatching=false}
  }
