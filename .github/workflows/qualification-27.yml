@@ -1,0 +1,26 @@
+name: branch3 all 27 product area contracts
+on:
+  push:
+    branches: [branch3]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install official stock Pi and React
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Validate all 27 implemented product contracts in one run
+        run: node scripts/qualify-27.mjs --run-tests
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: branch3-27-area-qualification
+          path: artifacts/qualification-27.json
+          if-no-files-found: error

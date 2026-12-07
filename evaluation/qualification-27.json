@@ -1,0 +1,326 @@
+[
+  {
+    "id": 1,
+    "title": "다중 모델 연결",
+    "sources": [
+      "web/src/pi-web.ts",
+      "src/product/pi-run.mjs"
+    ],
+    "tests": [
+      "test/pi-native-boundary.test.mjs",
+      "test/pi.local-model.test.mjs"
+    ],
+    "liveGate": "유료·로컬 모델의 실제 API/인증/전환"
+  },
+  {
+    "id": 2,
+    "title": "캐시·비용·속도",
+    "sources": [
+      "scripts/evaluate-paired.mjs"
+    ],
+    "tests": [
+      "test/evaluation.paired.test.mjs",
+      "test/evaluation.runner.test.mjs"
+    ],
+    "liveGate": "실모델 캐시·토큰·원화 단가 대조"
+  },
+  {
+    "id": 3,
+    "title": "Pi 원본 GUI 연결",
+    "sources": [
+      "web/src/pi-web.ts",
+      "web/src/App.tsx"
+    ],
+    "tests": [
+      "test/shared-ui.test.mjs",
+      "test/pi.ui-bridge.test.mjs"
+    ],
+    "liveGate": "원본 Pi 전체 UI 도구 사용자 여정"
+  },
+  {
+    "id": 4,
+    "title": "세션 간 기억",
+    "sources": [
+      "src/product/auto-recall.mjs"
+    ],
+    "tests": [
+      "test/product.auto-recall.test.mjs",
+      "test/memory.extension.test.mjs"
+    ],
+    "liveGate": "장기 실모델 회수율"
+  },
+  {
+    "id": 5,
+    "title": "개인 학습",
+    "sources": [
+      "src/product/private-learning.mjs"
+    ],
+    "tests": [
+      "test/product.memory.test.mjs",
+      "test/product.document.test.mjs"
+    ],
+    "liveGate": "실계정 자동 학습 정확성/취소"
+  },
+  {
+    "id": 6,
+    "title": "기억 검색·압축",
+    "sources": [
+      "src/product/hybrid-retrieval.mjs"
+    ],
+    "tests": [
+      "test/product.hybrid.test.mjs",
+      "test/product.memory.test.mjs"
+    ],
+    "liveGate": "실제 대규모 한국어 문서 회수율"
+  },
+  {
+    "id": 7,
+    "title": "그룹 토론·병렬",
+    "sources": [
+      "src/product/work.mjs"
+    ],
+    "tests": [
+      "test/product.work.test.mjs"
+    ],
+    "liveGate": "여러 실제 모델의 동시 그룹 대화"
+  },
+  {
+    "id": 8,
+    "title": "에이전트 직접 메시지",
+    "sources": [
+      "src/product/peer-mail.mjs"
+    ],
+    "tests": [
+      "test/product.peer.test.mjs"
+    ],
+    "liveGate": "실모델 양방향 Pi 도구"
+  },
+  {
+    "id": 9,
+    "title": "Lead·Worker",
+    "sources": [
+      "src/product/team-plan.mjs",
+      "src/product/work.mjs"
+    ],
+    "tests": [
+      "test/product.team.test.mjs"
+    ],
+    "liveGate": "실모델 복합 DAG 성공률"
+  },
+  {
+    "id": 10,
+    "title": "원격 PC",
+    "sources": [
+      "src/product/remote.mjs",
+      "scripts/remote-pi-worker.mjs"
+    ],
+    "tests": [
+      "test/product.remote.test.mjs",
+      "test/product.remote.multi-worker.test.mjs"
+    ],
+    "liveGate": "실물 PC 2대/네트워크 단절"
+  },
+  {
+    "id": 11,
+    "title": "원격 다중 파일 적용",
+    "sources": [
+      "src/product/remote-artifacts.mjs"
+    ],
+    "tests": [
+      "test/product.remote-artifacts.test.mjs"
+    ],
+    "liveGate": "원격 실파일/중간 장애 복구"
+  },
+  {
+    "id": 12,
+    "title": "독립 작업 검증",
+    "sources": [
+      "src/product/verification.mjs"
+    ],
+    "tests": [
+      "test/product.verification.test.mjs",
+      "test/workspace.verify.test.mjs"
+    ],
+    "liveGate": "복합 실제 과제 검증"
+  },
+  {
+    "id": 13,
+    "title": "실패 복구",
+    "sources": [
+      "src/product/work.mjs"
+    ],
+    "tests": [
+      "test/product.work.test.mjs",
+      "test/product.remote.test.mjs"
+    ],
+    "liveGate": "실행 중 프로세스 종료·중복 부작용"
+  },
+  {
+    "id": 14,
+    "title": "예약·작업 큐",
+    "sources": [
+      "web/src/features/ProductJobForm.tsx",
+      "src/product/work.mjs"
+    ],
+    "tests": [
+      "test/product.verification.test.mjs"
+    ],
+    "liveGate": "장시간 재시작/외부 조건 트리거"
+  },
+  {
+    "id": 15,
+    "title": "MCP·Skills",
+    "sources": [
+      "scripts/pi-mcp-e2e.mjs",
+      "web/src/pages/Extensions.tsx"
+    ],
+    "tests": [
+      "test/pi.package-features.test.mjs",
+      "test/pi-native-boundary.test.mjs"
+    ],
+    "liveGate": "실계정 외부 MCP·Skills"
+  },
+  {
+    "id": 16,
+    "title": "브라우저 도구",
+    "sources": [
+      "scripts/pi-web-browser-e2e.mjs"
+    ],
+    "tests": [
+      "test/pi.package-features.test.mjs"
+    ],
+    "liveGate": "실서비스 다단계 브라우저 자동화"
+  },
+  {
+    "id": 17,
+    "title": "파일·PDF",
+    "sources": [
+      "src/product/private-attachments.mjs"
+    ],
+    "tests": [
+      "test/product.private-attachments.test.mjs",
+      "test/product.document.test.mjs"
+    ],
+    "liveGate": "한글·스캔 PDF/OCR 실제 처리"
+  },
+  {
+    "id": 18,
+    "title": "외부 채널",
+    "sources": [
+      "src/product/channel-adapter.mjs",
+      "src/product/channels.mjs"
+    ],
+    "tests": [
+      "test/product.work.test.mjs"
+    ],
+    "liveGate": "실계정 Telegram·Discord 수발신"
+  },
+  {
+    "id": 19,
+    "title": "경험·전략 전이",
+    "sources": [
+      "src/product/strategy-transfer.mjs"
+    ],
+    "tests": [
+      "test/product.transfer.test.mjs"
+    ],
+    "liveGate": "동일 모델 전략 전후 성공률"
+  },
+  {
+    "id": 20,
+    "title": "계획 품질 정책",
+    "sources": [
+      "src/product/planning-policy.mjs"
+    ],
+    "tests": [
+      "test/product.work.test.mjs"
+    ],
+    "liveGate": "실모델 계획 실행 비교"
+  },
+  {
+    "id": 21,
+    "title": "제품 API·GUI 동등성",
+    "sources": [
+      "src/product/http.mjs",
+      "web/src/pi-web.ts"
+    ],
+    "tests": [
+      "test/http.test.mjs",
+      "test/shared-ui.test.mjs"
+    ],
+    "liveGate": "전 메뉴/API 실기능 회귀"
+  },
+  {
+    "id": 22,
+    "title": "백업·복원",
+    "sources": [
+      "src/product/backup.mjs",
+      "src/product/pi-profile-archive.mjs"
+    ],
+    "tests": [
+      "test/product.backup.test.mjs",
+      "test/product.pi-profile-archive.test.mjs"
+    ],
+    "liveGate": "실제 사용자 전체 데이터 복원"
+  },
+  {
+    "id": 23,
+    "title": "데이터·설정 이전",
+    "sources": [
+      "src/product/pi-profile-archive.mjs"
+    ],
+    "tests": [
+      "test/product.pi-profile-archive.test.mjs"
+    ],
+    "liveGate": "기존 실제 Pi 프로필 이관/충돌"
+  },
+  {
+    "id": 24,
+    "title": "보안·격리",
+    "sources": [
+      "src/product/remote.mjs",
+      "src/product/verification.mjs"
+    ],
+    "tests": [
+      "test/product.remote.test.mjs",
+      "test/product.private-attachments.test.mjs"
+    ],
+    "liveGate": "OS 사용자 계정/권한 침투 검증"
+  },
+  {
+    "id": 25,
+    "title": "PC 배포·업데이트",
+    "sources": [
+      "scripts/package-portable.mjs"
+    ],
+    "tests": [
+      "test/portable-package.test.mjs"
+    ],
+    "liveGate": "3 OS GUI 실제 실행/업데이트"
+  },
+  {
+    "id": 26,
+    "title": "전체 GUI/UX",
+    "sources": [
+      "web/src/App.tsx",
+      "web/src/components/WorkspaceShell.tsx"
+    ],
+    "tests": [
+      "test/shared-ui.test.mjs"
+    ],
+    "liveGate": "실사용 모든 화면/오류 복구"
+  },
+  {
+    "id": 27,
+    "title": "독립 심판",
+    "sources": [
+      "scripts/evaluate-paired.mjs",
+      "scripts/evaluate.mjs"
+    ],
+    "tests": [
+      "test/evaluation.paired.test.mjs",
+      "test/evaluation.runner.test.mjs"
+    ],
+    "liveGate": "동일 비용 실모델 복수 비교"
+  }
+]
