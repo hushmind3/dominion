@@ -160,12 +160,14 @@
     "title": "예약·작업 큐",
     "sources": [
       "web/src/features/ProductJobForm.tsx",
-      "src/product/work.mjs"
+      "src/product/work.mjs",
+      "src/product/condition-triggers.mjs"
     ],
     "tests": [
-      "test/product.verification.test.mjs"
+      "test/product.verification.test.mjs",
+      "test/product.condition-triggers.test.mjs"
     ],
-    "liveGate": "장시간 재시작/외부 조건 트리거"
+    "liveGate": "로컬 파일 변경 트리거 + 15분 간격 유한 반복의 장시간 재시작 안정성·외부 이벤트 트리거"
   },
   {
     "id": 15,
@@ -255,11 +257,13 @@
     "title": "백업·복원",
     "sources": [
       "src/product/backup.mjs",
-      "src/product/pi-profile-archive.mjs"
+      "src/product/pi-profile-archive.mjs",
+      "scripts/import-staged-backup.mjs"
     ],
     "tests": [
       "test/product.backup.test.mjs",
-      "test/product.pi-profile-archive.test.mjs"
+      "test/product.pi-profile-archive.test.mjs",
+      "test/import-staged-backup.test.mjs"
     ],
     "liveGate": "실제 사용자 전체 데이터 복원"
   },
@@ -267,12 +271,14 @@
     "id": 23,
     "title": "데이터·설정 이전",
     "sources": [
-      "src/product/pi-profile-archive.mjs"
+      "src/product/pi-profile-archive.mjs",
+      "scripts/import-staged-backup.mjs"
     ],
     "tests": [
-      "test/product.pi-profile-archive.test.mjs"
+      "test/product.pi-profile-archive.test.mjs",
+      "test/import-staged-backup.test.mjs"
     ],
-    "liveGate": "기존 실제 Pi 프로필 이관/충돌"
+    "liveGate": "기존 실제 Pi/제품 DB의 무중단 아닌 오프라인 이전·재로그인·복원 확인"
   },
   {
     "id": 24,
