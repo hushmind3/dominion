@@ -20,6 +20,7 @@ export function recoveryCases(job,criteria,verification,result){
  const receipts=result.evidence.receipts||[],out=[]
  for(const c of criteria.filter(c=>['file_changed','file_contains','file_equals'].includes(c.type))){
   const path=pathDigest(job.input.workspaceDir,c.path)
+  if(!path)continue
   const matches=receipts.filter(r=>r.pathDigest===path&&!r.overlap)
   const mutation=r=>['write','edit'].includes(r.tool)
   const failed=matches.find(r=>mutation(r)&&r.failed===true)
