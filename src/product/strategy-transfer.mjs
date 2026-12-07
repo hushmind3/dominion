@@ -22,7 +22,7 @@ export function recoveryCases(job,criteria,verification,result){
   const path=pathDigest(job.input.workspaceDir,c.path)
   const matches=receipts.filter(r=>r.pathDigest===path&&!r.overlap)
   const mutation=r=>['write','edit'].includes(r.tool)
-  const failed=matches.find(r=>mutation(r)&&r.success===false)
+  const failed=matches.find(r=>mutation(r)&&r.failed===true)
   if(!failed)continue
   const read=matches.find(r=>r.tool==='read'&&r.success&&r.sequence>failed.sequence)
   const recovered=read&&matches.find(r=>mutation(r)&&r.success&&r.sequence>read.sequence)
