@@ -210,3 +210,13 @@ SOFTWARE.
 
 ## 2026-12-07 upstream 계약 조사
 - https://github.com/agegr/pi-web/releases (v0.21.0), https://github.com/ollama/ollama/blob/main/docs/api.md (embed), https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md (reranking). 기존 Pi native session context만 읽고 별도 모델 runtime 없음. 새로운 의존성 없음.
+
+## 2026-12-07 · 순정 Pi/웹 비교 및 27항목 개발용 최신 재확인
+
+검색어: `agegr pi-web 0.21.0 releases rpc sessions`, `pi coding agent 1.8.0 before_agent_start native extensions`, `Pi 2026 independent benchmark contract`.
+- https://github.com/agegr/pi-web/releases 및 https://www.npmjs.com/package/@agegr/pi-web — Pi Web 0.21.0 현행 릴리스/세션·모델·브라우저 API 설명. **공식 자료 확인, 기존 고정 버전 유지**. 배포 중 무단 최신 업데이트 금지.
+- https://github.com/agegr/pi-web/blob/main/README.md — Pi Web가 자체 세션/모델 설정을 공유하며 Node 22.19+에서 실행되는 원본 구조. **문서 확인, 실행 경로의 Pi 소유권 유지**.
+- https://github.com/pi0/pi-mono/blob/main/packages/coding-agent/docs/extensions.md 및 https://fossies.org/linux/misc/pi-1.8.0-source.tar.gz/pi-1.8.0/packages/coding-agent/docs/extensions.md — `before_agent_start` 원본 확장 이벤트. **문서 확인**, 자체 모델 호출이나 시스템 프롬프트 전체 교체는 미채택.
+- https://www.thoughtworks.com/content/dam/thoughtworks/documents/radar/2026/11/tr_technology_radar_vol_35_en.pdf — 2026년 11월 Pi SDK/RPC 기반 외부 하네스 확장 사례. **자료 발견/맥락**, 원본 Pi 엔진을 중복 구현할 근거 아님.
+- 실모델 유료 API, 물리 네트워크 PC 및 실제 인증 정보는 이 조사에서 연결/검증하지 않음. 외부 스크래핑 문서의 버전·적용 가능성은 실제 GitHub CI 증거와 분리.
+

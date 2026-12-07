@@ -24,6 +24,12 @@ DOMINION PC GUI (React / Vite :4322)
 - 원격 Worker: 별도 인증/허용 목록/임대, 실행/적용 불확실은 재실행 대신 검토. OS 계정 및 파일시스템의 완전한 격리와 동등하지 않음.
 - 백업: 제품 SQLite 단독 v1과 Pi 세션·설정·확장·Skills·채널 암호키를 포함하는 AES-256-GCM 통합 v2 지원. 사용자 확인 시에만 통합 백업. 복원은 무결성 검증 후 별도 staging 디렉터리에 기록하고 라이브 파일 자동 덮어쓰기 금지. `auth.json`과 복호화 키는 제외, 완전 이전에는 별도 보존 필요.
 
+## 평가·예약·이전
+- `scripts/evaluate-paired.mjs`: 2~8개 모델이 동일한 기준 작업을 다른 임시 작업공간에서 순정 Pi로 실행. 각 작업의 파일/JSON/SHA oracle 결과를 쌍대 비교하며 원본 Pi 토큰/캐시 수치를 사용. 가격을 제공하지 않으면 원화 비용 null; 독립 모델 대조 CI는 모델 대신 fixture 계약만 검증.
+- `src/product/condition-triggers.mjs`: 사용자 명시 로컬 상대 파일 감시, SHA-256 내용 변경 시 작업 시작. 기존 Pi 작업 실행은 `pi-run.mjs`이 담당하며 새 Agent 하네스를 추가하지 않음.
+- `scripts/import-staged-backup.mjs`: 검증된 v2 암호화 복구 스테이징에서 새로운 Pi 프로필로 파일과 DB를 안전하게 가져오기. 이미 있는 목적지를 덮어쓰지 않으며 기본 인증은 포함하지 않음.
+- `scripts/qualify-27.mjs`: 전체 27개 소스·실행 계약 참조 및 회귀시험 통과 여부를 기록하되 실계정/실장치/실모델 완성 점수를 자동 발급하지 않음.
+
 ## 검증한 것과 남은 것
 
 현재 CI: Node/npm 테스트, 프론트 타입·빌드, 실제 Pi Web HTTP/브라우저 GUI와 로컬 fixture 모델, 일부 MCP·Subagent·그룹·예약·기억 영속 경로. 별도 장치 2대, 외부 계정·모델, GPU별 속도 및 캐시, OS 배포/장애 복구는 실전 검증 단계가 남아 있다.

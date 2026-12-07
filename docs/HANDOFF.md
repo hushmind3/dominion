@@ -1,5 +1,22 @@
 # DOMINION branch3 인수인계 — 2026-12-07
 
+## 2026-12-07 — 27개 항목 동시 통합 개발 및 증거
+
+- 실행 경계: `package.json`에 남았던 `dev:server`, `start:shared`, `start:legacy-pi` 시작 별칭까지 **순정 Pi Web + DOMINION React** 런처에 연결. 이전 자체 실행 하네스를 제품 시작 명령으로 사용하지 않음.
+- 성능·심판(2/12/19/20/27): `scripts/evaluate-paired.mjs`에서 2~8개 모델의 동일 5개 과제, 각각 분리된 workspace, 순정 Pi 실행 및 독립 파일 oracle, cacheRead/cacheWrite, 성공/실패 쌍대 비교, 지연 p50/p95, 원화로 제공된 토큰 단가 기준 비용(미상은 null) 구현. **실유료 모델 수행은 별도**.
+- 원격·협업·복구(8~13/24): 로컬 실제 HTTP coordinator에 서로 다른 Worker 2개를 인증하고 소유 임대·침범 차단·SQLite 재시작 후 unknown outcome의 needs_review 처리 검증. 물리적 2대 PC는 여전히 실장치 검증 필요.
+- 예약(14): 15분~7일 유한 반복과 더불어 **작업 폴더 상대 파일의 SHA-256 변경 조건부 실행** 추가. 1MiB 제한·심볼릭 링크 거부·자동 재시도 방지·실패 상태 영속화; React 폼에서 선택. CLI/단위 회귀 통과. 외부 webhook·조건 이벤트 전체는 남음.
+- 데이터 이전(22/23): v2 통합 암호화 백업에서 복구한 `product-backups/restored-*` **검증 사본만** 새 폴더로 오프라인 가져오는 `npm run restore:offline -- --source ... --destination ... --confirm` 구현. 기존 프로필·SQLite·OAuth 인증·세션을 덮어쓰지 않으며 실제 사용자 프로필 전환 검증은 남음.
+- 화면(3/15~18/21/26): 실제 Pi Web이 붙은 Chromium에서 9개 설정 경로 및 채팅·그룹 화면 진입과 JS 오류 여부 검사 추가.
+- 27개 전체 계약: `evaluation/qualification-27.json`에 정수 1~27의 소스·회귀 테스트·실전 검증 조건 연결. `npm run qualify:27`은 **모든 항목의 회귀 테스트 파일**을 한번에 실행해 `artifacts/qualification-27.json`으로 실패 포함 기록. 통과 = 해당 테스트 계약 통과, **외부 실사용 완성 선언 아님**.
+
+### 실행 증거
+- [27개 항목 실제 Node 계약검사 47793484690](https://github.com/hushmind3/dominion/actions/runs/47793484690) 성공 (조건부 파일 변경 및 오프라인 이전 테스트 포함).
+- [전체 Pi SDK·React·Chromium 47793424549](https://github.com/hushmind3/dominion/actions/runs/47793424549) 성공.
+- [원격 Worker 2개 로컬 HTTP 및 GUI 경로 순회 47792726897](https://github.com/hushmind3/dominion/actions/runs/47792726897) 성공.
+- [3개 OS Pi/GUI 빌드 및 포터블 배포 47791255862](https://github.com/hushmind3/dominion/actions/runs/47791255862) 성공.
+- **미완 실전 근거:** 사용자 인증된 여러 모델의 동일 예산 성공률·캐시/가격, 물리 PC 2대, Discord·Telegram·외부 MCP 실제 계정, 스캔 PDF OCR, OS 설치 후 GUI 조작과 자동 업데이트, 장시간 실사용 장애. 이 범위를 누락하거나 합격으로 대체하지 않음.
+
 ## 2026-12-07 추가 개발: 비동기 모델 카탈로그 복구
 
 - `ConversationTargetPicker`의 실제 결함 수정: 대화 상대 선택 창을 제공자 목록 로딩 전에 열면 빈 browse ID가 유지되어 정상 로딩된 모델을 선택할 수 없던 문제. 목록이 늦게 도착할 때 기존 사용자 선택을 보존하며 기본 제공자만 채우도록 수정.
