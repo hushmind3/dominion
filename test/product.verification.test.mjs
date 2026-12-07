@@ -75,3 +75,23 @@ test('failed Pi job requires explicit review and enqueues exactly one fresh nati
   assert.equal(work.getJob(first.id).status,'failed')
  }finally{await work.close();await rm(dir,{recursive:true,force:true})}
 })
+
+test('explicit bounded Pi recurring schedule has one future successor and no catch-up burst',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dominion-recurring-test-'));let executed=0
+ const pi={cwd:async()=>dir,catalog:async()=>({agents:[],models:[]}),run:async o=>{await o.onSession('native-'+(++executed));return {sessionId:'native-'+executed,text:'answer',tokens:1,calls:1,evidence:{complete:true,receipts:[]}}}}
+ const work=openProductWork(join(dir,'product.sqlite'),pi)
+ try{
+  const input={prompt:'bounded recurrence',workspaceDir:dir,toolsEnabled:false}
+  await assert.rejects(()=>work.createJob({input,repeat:{everyMinutes:15,maxRuns:3}}),{status:400})
+  await assert.rejects(()=>work.createJob({input,confirmRepeat:true,repeat:{everyMinutes:1,maxRuns:3}}),{status:400})
+  await assert.rejects(()=>work.createJob({input,confirmRepeat:true,repeat:{everyMinutes:15,maxRuns:101}}),{status:400})
+  const first=await terminal(work,(await work.createJob({input,repeat:{everyMinutes:15,maxRuns:3},confirmRepeat:true})).id)
+  assert.equal(first.status,'completed');assert.ok(first.nextRepeatId)
+  const queued=work.getJob(first.nextRepeatId)
+  assert.equal(queued.status,'queued');assert.equal(queued.repeat.remaining,1);assert.equal(queued.repeat.sequence,2)
+  assert.ok(Date.parse(queued.runAt)>Date.now()+14*60000)
+  assert.equal(work.jobs().length,2);assert.equal(executed,1)
+  assert.equal(work.cancel(queued.id).status,'cancelled')
+  assert.equal(work.jobs().length,2)
+ }finally{await work.close();await rm(dir,{recursive:true,force:true})}
+})

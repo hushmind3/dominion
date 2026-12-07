@@ -16,6 +16,11 @@
 - `npm run package:portable`는 소스·설정·런처만 허용 목록으로 복사하고 실제 Pi 프로필/키/토큰/SQLite/노드 모듈을 제외, 파일 SHA-256 매니페스트를 동봉한다.
 - Windows/macOS/Linux GitHub Actions 포터블 패키지 구조 시험을 별도로 추가. 실제 각 OS의 모델 API·브라우저 조작은 추후 실장비 시험이 필요.
 
+## 2026-12-07 유한 반복 예약 기능
+- `/product-api/jobs`에서 명시적 `confirmRepeat:true`, `repeat:{everyMinutes,maxRuns}`로 최소 15분, 최대 100회 유한 반복. 사용자 GUI에서 반복 주기/총 실행 횟수 선택.
+- 새 Pi 세션을 각 실행별 생성하고 이전 작업의 완료 기록 및 결과 검사와 동일 SQLite 트랜잭션에서 **후속 예약 ID를 결정적으로 1개만 발급**. 프로세스 종료 시간 동안의 누적 작업을 몰아서 실행하지 않음.
+- 실패·검토 필요·취소는 후속 예약하지 않음. 사용자에게 매번 모델 비용이 발생할 수 있음을 UI에 표시. 단위 회귀에서 중복/시간/상태 확인.
+
 ## 현재 유효 아키텍처
 
 DOMINION은 PC용 모델 비종속 AI 에이전트 플랫폼입니다. **순정 Pi Coding Agent 1.8.0 + Pi Web 0.21.0 + 기존 DOMINION React GUI + Node.js/SQLite 제품 계층**입니다. 실행 루프/모델/도구/세션/캐시는 순정 Pi 소유입니다. 이전 엔진·호스트 실험은 Git 이전 커밋에서만 참고합니다.

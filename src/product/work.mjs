@@ -20,6 +20,14 @@ const hash=(...values)=>createHash('sha256').update(JSON.stringify(values)).dige
 const active=j=>['queued','running','cancelling'].includes(j.status)
 const effort=x=>{if(x==null||x===''||x==='auto')return undefined;if(!['none','off','minimal','low','medium','high','xhigh','max'].includes(x))fail(400,'추론 강도 오류');return x==='off'?'none':x}
 const integer=(x,defaultValue,min,max)=>{if(x===undefined)return defaultValue;if(!Number.isSafeInteger(x)||x<min||x>max)fail(400,'숫자 설정 범위 오류');return x}
+const repeatSpec=(value,confirmed)=>{
+ if(value===undefined||value===null)return undefined
+ if(confirmed!==true||!value||typeof value!=='object'||Array.isArray(value))fail(400,'반복 작업은 횟수와 비용을 확인하고 명시적으로 등록하세요.')
+ const everyMinutes=integer(value.everyMinutes,0,15,10080)
+ const maxRuns=integer(value.maxRuns,0,2,100)
+ if(Object.keys(value).some(key=>!['everyMinutes','maxRuns'].includes(key)))fail(400,'반복 작업 설정 오류')
+ return {everyMinutes,maxRuns,remaining:maxRuns-1,sequence:1}
+}
 const string=(x,def,max)=>{if(x===undefined)return def;if(typeof x!=='string'||Array.from(x).length>max)fail(400,'문자열 설정 범위 오류');return x.trim()}
 const bool=(x,def)=>{if(x===undefined)return def;if(typeof x!=='boolean')fail(400,'불리언 설정 오류');return x}
 export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExperimentRoot=process.env.DOMINION_FILE_EXPERIMENT_ROOT,pdfExtractor=extractPdf}={}){
@@ -430,6 +438,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   const input=body.input||{};if((body.kind||'prompt')!=='prompt')fail(400,'일반 작업만 등록할 수 있습니다.')
   const prompt=string(input.prompt,'',64000);if(!prompt)fail(400,'실행할 작업 지시가 필요합니다.')
   const successCriteria=validateCriteria(input.successCriteria,input.verifyCommand)
+  const requestedRepeat=repeatSpec(body.repeat,body.confirmRepeat)
   if(input.maxAutonomousAttempts!=null&&input.maxAutonomousAttempts!==1)fail(400,'현재 작업은 순정 Pi 단일 실행만 지원합니다.')
   const executionStrategy=input.executionStrategy??'focused';if(!['focused','conservative'].includes(executionStrategy))fail(400,'실행 전략 오류')
   if(successCriteria.some(c=>['tool_succeeded','command_succeeded'].includes(c.type))&&input.toolsEnabled===false)fail(400,'도구 검증을 사용하려면 Pi 도구를 허용하세요.')
@@ -439,7 +448,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   const profile=input.agentId?catalog.agents.find(a=>a.id===input.agentId&&a.enabled!==false):undefined
   if(input.agentId&&!profile)fail(400,'실행 에이전트를 찾을 수 없습니다.')
   const runAt=body.runAt??input.runAt??now();if(typeof runAt!=='string'||!Number.isFinite(Date.parse(runAt)))fail(400,'예약 시각 오류')
-  const j=put('job',{id:randomUUID(),kind:'prompt',input:{prompt,successCriteria,executionStrategy,workspaceDir:cwd,toolsEnabled:bool(input.toolsEnabled,true),agentId:input.agentId,providerId:model?.providerId,model:model?.model,reasoningEffort:effort(input.reasoningEffort),thinking:input.thinking,tokenBudget:integer(input.tokenBudget,0,0,2000000)},profile,runAt:new Date(runAt).toISOString(),status:'queued',queuedAt:now(),createdAt:now(),executions:[]})
+  const j=put('job',{id:randomUUID(),kind:'prompt',...(requestedRepeat?{repeat:requestedRepeat}:{}),input:{prompt,successCriteria,executionStrategy,workspaceDir:cwd,toolsEnabled:bool(input.toolsEnabled,true),agentId:input.agentId,providerId:model?.providerId,model:model?.model,reasoningEffort:effort(input.reasoningEffort),thinking:input.thinking,tokenBudget:integer(input.tokenBudget,0,0,2000000)},profile,runAt:new Date(runAt).toISOString(),status:'queued',queuedAt:now(),createdAt:now(),executions:[]})
   kick();return j
  }
  async function retryJob(id,body={}){
@@ -465,6 +474,22 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
    return job
   })
   void kick();return next
+ }
+ function scheduleRepeat(previous){
+  if(previous.kind!=='prompt'||previous.status!=='completed'||!previous.repeat||previous.repeat.remaining<=0||previous.nextRepeatId)return null
+  const nextId='scheduled-'+hash(previous.id,'repeat',previous.repeat.sequence+1)
+  const existing=get('job',nextId)
+  if(existing)return existing
+  const at=now()
+  const interval=previous.repeat.everyMinutes*60000
+  // Skip downtime rather than launching an unlimited billable catch-up burst.
+  const target=new Date(Math.max(Date.now()+interval,Date.parse(previous.runAt||at)+interval)).toISOString()
+  const next=put('job',{id:nextId,kind:'prompt',input:{...previous.input},profile:previous.profile,
+   repeat:{...previous.repeat,remaining:previous.repeat.remaining-1,sequence:previous.repeat.sequence+1},
+   runAt:target,status:'queued',queuedAt:at,createdAt:at,executions:[],repeatOf:previous.id,
+   repeatSeriesId:previous.repeatSeriesId||previous.id})
+  patch('job',previous.id,{nextRepeatId:nextId})
+  return next
  }
  function cancel(id){
   const j=get('job',id);if(!j)fail(404,'작업을 찾을 수 없습니다.')
@@ -568,7 +593,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
     const {evidence,...publicResult}=result
     // Terminal status and verification observations share one commit; never
     // persist a rated outcome for an interrupted, unfinished job.
-    tx(()=>{update({status:verification.taskOutcome==='failed'?'failed':'completed',finishedAt:now(),roomState:{inFlight:false},result:{...publicResult,tokens:total,taskOutcome:verification.taskOutcome,verification:verification.checks}});recordVerification(j,criteria,verification,applied);learnRecovery(j,criteria,verification,result);if(policy&&verification.taskOutcome!=='succeeded')patch('adaptation_policy',policy.id,{status:'rolled_back',reason:'실사용 독립 검증 실패 또는 미확인'});finalizeTransfer(j,transferred,verification,result,canaryVerified)})
+    tx(()=>{update({status:verification.taskOutcome==='failed'?'failed':'completed',finishedAt:now(),roomState:{inFlight:false},result:{...publicResult,tokens:total,taskOutcome:verification.taskOutcome,verification:verification.checks}});recordVerification(j,criteria,verification,applied);learnRecovery(j,criteria,verification,result);if(policy&&verification.taskOutcome!=='succeeded')patch('adaptation_policy',policy.id,{status:'rolled_back',reason:'실사용 독립 검증 실패 또는 미확인'});finalizeTransfer(j,transferred,verification,result,canaryVerified);scheduleRepeat(get('job',j.id))})
     return
    }
    update({status:controller.signal.aborted?'cancelled':get('job',j.id).result?.taskOutcome==='failed'?'failed':'completed',roomState:{inFlight:false},finishedAt:now(),result:{...get('job',j.id).result,tokens:total}})
