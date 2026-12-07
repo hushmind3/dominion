@@ -3,7 +3,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {capturePiProfile,stagePiProfile} from '../src/product/pi-profile-archive.mjs';
 import {lstat,realpath,mkdir,rm,copyFile,readFile} from 'node:fs/promises';
-import {COPYFILE_EXCL} from 'node:fs/constants';
+import {constants} from 'node:fs';
 import {resolve,join,basename,dirname,relative,isAbsolute,sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
@@ -35,8 +35,8 @@ export async function importStagedBackup(source,destination,{confirm=false}={}){
  await mkdir(target,{mode:0o700});
  try{
   const files=await stagePiProfile(target,snapshot);
-  await copyFile(db,join(target,'dominion-product.sqlite'),COPYFILE_EXCL);
-  if(key)await copyFile(keyPath,join(target,'dominion-channel.key'),COPYFILE_EXCL);
+  await copyFile(db,join(target,'dominion-product.sqlite'),constants.COPYFILE_EXCL);
+  if(key)await copyFile(keyPath,join(target,'dominion-channel.key'),constants.COPYFILE_EXCL);
   const restored=new DatabaseSync(join(target,'dominion-product.sqlite'),{readOnly:true});
   try{if(restored.prepare('PRAGMA integrity_check').get().integrity_check!=='ok')fail('Imported SQLite integrity mismatch')}finally{restored.close()}
   return {ok:true,target,piFiles:files.count,piBytes:files.bytes,productDbBytes:info.size,channelKeyIncluded:!!key,
