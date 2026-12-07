@@ -1,5 +1,10 @@
 # branch3 작업 기록 — 2026-12-02
 
+## 2026-12-07 Rust 개인 첨부 원본 저장 및 PDF 텍스트 처리 이식
+- 2a3ce003 src/engine/services/tools/attachments.rs와 attachments.rs API 원본, Pi Web v0.21.0 app/api/sessions/[id]/route.ts 실제 응답 대조. private-attachments.mjs: native 세션 확인, 방/실험 scope 제외, BLOB과 SHA-256/크기 저장, 재조회/모델 전달 무결성 검증, 8MiB/파일 및 24MiB/전송 한도. 기존 브라우저 임시 Map 제거. 기존 채팅 전송은 순정 Pi prompt/images 그대로 사용. 저장된 사용자 turn 끝에 첨부 참조 ID를 남기고 기존 AttachmentLink를 활성화. 참조는 해당 세션 소속 자료로 제한. fork된 세션은 원본 첨부를 상속하지 않음. 명시적 native 삭제 후 실제 404 확인 시 해당 세션 파일/추출물만 정리. 다른 데이터 보존.
+- 로컬 unpdf 2.2.3(MIT, 공식 npm README 및 getDocumentProxy API 참고) 고정. worker thread에서 20초, 200쪽, 20만자, 192MiB old generation 제한. 스캔 PDF OCR 미지원, 추출 실패 명시. 원본 SHA-256에 연결된 추출 결과 캐시. 모델에 텍스트 합계 512KiB까지 참고 자료로 전달. 루트 npm install 필요(기존 자동 설치 경로에 추가하지 않음). worker thread는 OS sandbox가 아님. 개인 채팅만 PDF 연결, 방 PDF 및 document chunk 기억 검색은 다음 변환 대상. 일반 바이너리는 저장/다운로드 전용이며 모델 읽기는 거부.
+- 테스트 3개 추가: DB 재시작, 세션 격리/삭제, PDF cache fixture, signature 검증 및 직접 생성한 PDF의 실제 parser oracle. 실행 결과 미확인. 실제 Pi/브라우저 연결, 한글 PDF 추출, 악성 PDF 격리 검증 미완료.
+
 ## 2026-12-07 Rust 첨부 원본 조회·번역 서비스 직접 변환
 - 원본 2a3ce003 src/api/services/conversation/attachments.rs, translation.rs, src/engine/services/tools/attachments.rs, src/api/surfaces/conversation_routes.rs 대조. product/work.mjs 및 http.mjs: 저장된 방 첨부 bytes 조회, 새 첨부 SHA-256/크기 원자 저장, 조회 및 모델 전달 시 재검증, 이전 digest 없는 자료는 보존하며 과거 무결성을 주장하지 않음. 현재 활성 방 세션 소속만 조회, 초기화/삭제 이후 조회 차단(바이트 삭제 없음). 기존 AttachmentLink와 /api/attachments/:id/content 연결. MIME/inline 여부/filename*/nosniff/no-store 응답. 기존 메타데이터에 isImage 추가, 옛 기록은 미리보기 대신 다운로드될 수 있음.
 - translation.mjs는 원본 Google 번역 endpoint와 5000자/대상 언어 제한/20초/1MiB 응답/빈 입력 단락 처리 및 응답 결합을 Node fetch로 변환. /api/translate 및 /api/translate/config를 기존 UI 전송 계약에 연결. 사용자 번역 요청 텍스트는 기존 원본과 동일하게 Google에 전송된다. 순정 Pi 불변.

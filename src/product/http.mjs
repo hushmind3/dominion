@@ -7,6 +7,7 @@ import {openProductWork} from './work.mjs'
 import {remoteConfig,openRemote,listenRemote} from './remote.mjs'
 import {openChannels} from './channels.mjs'
 import {translateText,translationConfig} from './translation.mjs'
+import {openPrivateAttachments} from './private-attachments.mjs'
 const response=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data))}
 async function readBody(req,limit=262144){
  if(!String(req.headers['content-type']).startsWith('application/json'))throw Object.assign(Error('JSON body required'),{status:415})
@@ -17,7 +18,8 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
  if(!agentDir)throw Error('PI_CODING_AGENT_DIR required')
  const dbPath=join(agentDir,'dominion-product.sqlite')
  const config=remoteConfig();let remote,remoteServer,remoteStarting
- let work,channels
+ let work,channels,privateFiles
+ const getPrivate=()=>privateFiles??=openPrivateAttachments(dbPath,pi)
  const getWork=()=>work??=openProductWork(dbPath,pi,{dispatch,remote:remote||null})
  const getChannels=()=>channels??=openChannels(dbPath,getWork(),{dispatch})
  const handler=(req,res,next)=>{
@@ -59,12 +61,15 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
     if(path==='/product-api/translate'&&method==='POST')return response(res,200,await translateText(await readBody(req)))
     const attachment=path.match(/^\/product-api\/attachments\/([^/]+)\/content$/)
     if(attachment&&method==='GET'){
-     const f=getWork().readAttachment(decodeURIComponent(attachment[1]))
+     const id=decodeURIComponent(attachment[1]),f=await getPrivate().read(id)||getWork().readAttachment(id)
      const encoded=encodeURIComponent(f.name).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase())
-     res.writeHead(200,{'content-type':f.isImage?f.mime:'text/plain; charset=utf-8','content-disposition':(f.isImage?'inline':'attachment')+"; filename=\"attachment\"; filename*=UTF-8''"+encoded,'content-length':f.data.length,'x-content-type-options':'nosniff','cache-control':'private, no-store','content-security-policy':"default-src 'none'; sandbox"})
+     res.writeHead(200,{'content-type':f.isImage?f.mime:f.mime==='application/pdf'?'application/pdf':f.mime==='text/plain'?'text/plain; charset=utf-8':'application/octet-stream','content-disposition':(f.isImage?'inline':'attachment')+"; filename=\"attachment\"; filename*=UTF-8''"+encoded,'content-length':f.data.length,'x-content-type-options':'nosniff','cache-control':'private, no-store','content-security-policy':"default-src 'none'; sandbox"})
      return res.end(f.data)
     }
-    if(path==='/product-api/attachments'&&method==='POST')return response(res,201,getWork().uploadAttachment(await readBody(req,12*1024*1024)))
+    if(path==='/product-api/attachments'&&method==='POST'){const b=await readBody(req,12*1024*1024);return response(res,201,b.roomId!==undefined?getWork().uploadAttachment(b):await getPrivate().upload(b))}
+    if(path==='/product-api/attachments/private/prepare'&&method==='POST')return response(res,200,await getPrivate().prepare(await readBody(req)))
+    if(path==='/product-api/attachments/private'&&method==='GET')return response(res,200,await getPrivate().list(url.searchParams.get('sessionId')))
+    if(path==='/product-api/attachments/private'&&method==='DELETE')return response(res,200,await getPrivate().purge(url.searchParams.get('sessionId')))
     if(path==='/product-api/rooms'||path.startsWith('/product-api/rooms/')||path==='/product-api/jobs'||path.startsWith('/product-api/jobs/')){
      const w=getWork()
      if(path==='/product-api/rooms'&&method==='GET')return response(res,200,w.listRooms())
@@ -107,7 +112,7 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
    }catch(e){return response(res,e.status||500,{error:e.status?e.message:'제품 데이터 처리 실패'})}finally{db?.close()}
   })()
  }
- handler.close=async()=>{await channels?.close();await work?.close();await remoteStarting?.catch(()=>{});await remoteServer?.close();remote?.close()}
+ handler.close=async()=>{privateFiles?.close();await channels?.close();await work?.close();await remoteStarting?.catch(()=>{});await remoteServer?.close();remote?.close()}
  handler.start=()=>{if(config&&dispatch){remote=openRemote(dbPath,{allowedWorkers:Object.keys(config.tokens),enabled:false});remote.recover();remoteStarting=listenRemote(remote,config).then(s=>{remoteServer=s;remote.enable();console.log('Remote Pi listener 127.0.0.1:'+s.port)}).catch(e=>{console.error('Remote listener failed: '+e.message);throw e});void remoteStarting.catch(()=>{})}getWork();getChannels()}
  return handler
 }

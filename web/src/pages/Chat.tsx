@@ -40,8 +40,8 @@ async function fileToBase64(file:File):Promise<string>{
  return btoa(binary)
 }
 function supportedChatFile(file:File):boolean{
- return /^(?:image\/(?:png|jpeg|gif|webp)|text\/|application\/(?:json|xml))/.test(file.type)||
-  /\.(?:txt|md|csv|ts|tsx|js|mjs|json|py|rs|yaml|yml|xml|html|css|log|sql)$/i.test(file.name)
+ return /^(?:image\/(?:png|jpeg|gif|webp)|text\/|application\/(?:json|xml|pdf))/.test(file.type)||
+  /\.(?:pdf|txt|md|csv|ts|tsx|js|mjs|json|py|rs|yaml|yml|xml|html|css|log|sql)$/i.test(file.name)
 }
 const chatDraftPrefix='dominion.chat.draft.v1:'
 type ChatExecutionMode='chat'|'agent'
@@ -148,7 +148,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   if(!selection)return
   const next=[...draftFiles]
   for(const file of Array.from(selection)){
-   if(!supportedChatFile(file)){setError('이미지(PNG/JPG/WEBP/GIF) 또는 텍스트 파일만 첨부할 수 있습니다.');continue}
+   if(!supportedChatFile(file)){setError('이미지(PNG/JPG/WEBP/GIF), PDF 또는 텍스트 파일만 첨부할 수 있습니다.');continue}
    if(file.size>maxFileBytes){setError('파일 한 개는 최대 8MiB입니다.');continue}
    if(next.some(item=>item.name===file.name&&item.size===file.size&&item.lastModified===file.lastModified))continue
    if(next.length>=maxFileCount||next.reduce((sum,item)=>sum+item.size,0)+file.size>maxTotalBytes){
@@ -705,7 +705,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
        <span className="chat-execution-mode-hint">{executionMode==='chat'?(webSearchEnabled?'공개 웹 검색만 허용':'도구 사용 없이 모델과 대화'):'파일·도구·MCP 작업 가능'}</span>
      </div>
      <DraftAttachments files={draftFiles} disabled={busy} onRemove={(_,index)=>removeFile(index)}/>
-     <input ref={fileInputRef} type="file" className="sr-only" multiple accept="image/png,image/jpeg,image/webp,image/gif,.txt,.md,.csv,.ts,.tsx,.js,.mjs,.json,.py,.rs,.yaml,.yml,.xml,.html,.css,.log,.sql" aria-label="첨부 파일 선택" disabled={busy} onChange={e=>{addFiles(e.currentTarget.files);e.currentTarget.value=''}}/>
+     <input ref={fileInputRef} type="file" className="sr-only" multiple accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,.txt,.md,.csv,.ts,.tsx,.js,.mjs,.json,.py,.rs,.yaml,.yml,.xml,.html,.css,.log,.sql" aria-label="첨부 파일 선택" disabled={busy} onChange={e=>{addFiles(e.currentTarget.files);e.currentTarget.value=''}}/>
      <ConversationInput ref={inputRef} placeholder={t("chat.inputPlaceholder")} value={input} onChange={e=>{const next=e.target.value;setInput(next);setSlashOpen(next.startsWith('/')&&!next.includes('\n'));setSlashActive(0)}} onKeyDown={appendKey} onPaste={handleClipboardFiles} aria-controls="dominion-slash-menu" aria-expanded={slashOpen}/>
      <div className="chat-composer-controls conversation-composer-controls">
       <div className="chat-composer-options conversation-composer-options">
