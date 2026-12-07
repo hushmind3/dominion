@@ -21,7 +21,7 @@ const bool=(x,def)=>{if(x===undefined)return def;if(typeof x!=='boolean')fail(40
 export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExperimentRoot=process.env.DOMINION_FILE_EXPERIMENT_ROOT}={}){
  mkdirSync(dirname(filename),{recursive:true,mode:0o700})
  const db=new DatabaseSync(filename)
- db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS product_work(kind TEXT NOT NULL,id TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(kind,id)); CREATE TABLE IF NOT EXISTS product_session_scope(session_id TEXT PRIMARY KEY,partition_key TEXT NOT NULL,agent_id TEXT); CREATE TABLE IF NOT EXISTS product_room_attachments(id TEXT PRIMARY KEY,session_id TEXT NOT NULL,name TEXT NOT NULL,mime TEXT NOT NULL,data BLOB NOT NULL);')
+ db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS product_work(kind TEXT NOT NULL,id TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(kind,id)); CREATE TABLE IF NOT EXISTS product_session_scope(session_id TEXT PRIMARY KEY,partition_key TEXT NOT NULL,agent_id TEXT); CREATE TABLE IF NOT EXISTS product_room_attachments(id TEXT PRIMARY KEY,session_id TEXT NOT NULL,name TEXT NOT NULL,mime TEXT NOT NULL,data BLOB NOT NULL); CREATE TABLE IF NOT EXISTS product_attachment_integrity(id TEXT PRIMARY KEY,sha256 TEXT NOT NULL,size INTEGER NOT NULL);')
  const get=(kind,id)=>{const row=db.prepare('SELECT body FROM product_work WHERE kind=? AND id=?').get(kind,id);return row?JSON.parse(row.body):null}
  const list=kind=>db.prepare('SELECT body FROM product_work WHERE kind=? ORDER BY rowid').all(kind).map(x=>JSON.parse(x.body))
  const put=(kind,row)=>{db.prepare('INSERT INTO product_work VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body').run(kind,row.id,JSON.stringify(row));return row}
@@ -215,13 +215,22 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
    const valid=mime==='image/png'?data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):mime==='image/jpeg'?data[0]===255&&data[1]===216:mime==='image/gif'?/^GIF8[79]a$/.test(data.subarray(0,6).toString()):data.subarray(0,4).toString()==='RIFF'&&data.subarray(8,12).toString()==='WEBP'
    if(!valid)fail(400,'이미지 MIME과 파일 내용이 일치하지 않습니다.')
   }
-  const id=randomUUID();db.prepare('INSERT INTO product_room_attachments VALUES(?,?,?,?,?)').run(id,r.sessionId,name,isImage?mime:'text/plain',data)
-  return {id,name,size:data.length,sessionId:r.sessionId}
+  const id=randomUUID(),sha256=createHash('sha256').update(data).digest('hex');tx(()=>{db.prepare('INSERT INTO product_room_attachments VALUES(?,?,?,?,?)').run(id,r.sessionId,name,isImage?mime:'text/plain',data);db.prepare('INSERT INTO product_attachment_integrity VALUES(?,?,?)').run(id,sha256,data.length)})
+  return {id,name,size:data.length,sessionId:r.sessionId,sha256,isImage,mimeType:isImage?mime:'text/plain',url:'/api/attachments/'+id+'/content'}
+ }
+ function readAttachment(id){
+  if(typeof id!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))fail(404,'첨부 파일을 찾을 수 없습니다.')
+  const f=db.prepare('SELECT * FROM product_room_attachments WHERE id=?').get(id)
+  if(!f||!list('room').some(r=>!r.deleted&&r.sessionId===f.session_id))fail(404,'첨부 파일을 찾을 수 없습니다.')
+  const data=Buffer.from(f.data),digest=createHash('sha256').update(data).digest('hex'),integrity=db.prepare('SELECT * FROM product_attachment_integrity WHERE id=?').get(id)
+  if(data.length>8*1024*1024||integrity&&(integrity.sha256!==digest||integrity.size!==data.length))fail(409,'첨부 원본 무결성 오류')
+  return {id,name:f.name,mime:f.mime,data,isImage:/^image\/(png|jpeg|gif|webp)$/.test(f.mime),sha256:digest,integrityRecorded:!!integrity}
  }
  function attachments(sessionId,ids){
   if(!Array.isArray(ids)||ids.length>8||ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length)fail(400,'첨부 ID 오류')
   const files=ids.map(id=>db.prepare('SELECT * FROM product_room_attachments WHERE id=? AND session_id=?').get(id,sessionId))
   if(files.some(f=>!f))fail(400,'현재 방 세션의 첨부 파일만 사용할 수 있습니다.')
+  for(const f of files)readAttachment(f.id)
   if(files.reduce((n,f)=>n+f.data.length,0)>24*1024*1024)fail(400,'첨부 합계 24MiB 제한')
   if(files.filter(f=>f.mime==='text/plain').reduce((n,f)=>n+f.data.length,0)>512*1024)fail(400,'모델 직접 전달 텍스트는 합계 512KiB 제한')
   return files
@@ -244,7 +253,7 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
    const rounds=routing.routingMode==='round_robin'?1:config.rounds
    const max=Math.min(config.maxTurns||selected.length*rounds,selected.length*rounds,100000)
    const speakers=Array.from({length:Math.max(0,max)},(_,i)=>selected[i%selected.length])
-   const message={id:messageId,session_id:config.sessionId,role:'user',agent_id:null,content:input,created_at:now(),metadata:{authorKind:'owner',...(origin?{origin}:{}),attachments:files.map(f=>({id:f.id,name:f.name,size:f.data.length,mimeType:f.mime}))}}
+   const message={id:messageId,session_id:config.sessionId,role:'user',agent_id:null,content:input,created_at:now(),metadata:{authorKind:'owner',...(origin?{origin}:{}),attachments:files.map(f=>({id:f.id,name:f.name,size:f.data.length,mimeType:f.mime,isImage:/^image\/(png|jpeg|gif|webp)$/.test(f.mime)}))}}
    const job={id:jobId,kind:'room',input:{roomId:id,sessionId:config.sessionId,input,attachmentIds,replyToMessageId:messageId},requestHash:hash(request),roomSnapshot:origin?{...config,toolsEnabled:false,peerMailEnabled:false,autoLearning:false}:config,agentSnapshot:catalog.agents.filter(a=>config.agentIds.includes(a.id)),speakers,stepIndex:0,stepTotal:speakers.length,request,status:speakers.length?'queued':'completed',queuedAt:now(),createdAt:now(),executions:[],result:{tokens:0}}
    put('message',message);put('job',job)
    if(routing.routingMode==='round_robin'&&selected.length)patch('room',id,{nextSpeakerIndex:(config.agentIds.indexOf(selected.at(-1))+1)%config.agentIds.length})
@@ -489,5 +498,5 @@ export function openProductWork(filename,pi,{dispatch=true,remote=null,fileExper
   }finally{dispatching=false}
  }
  if(dispatch){timer=setInterval(()=>void kick().catch(console.error),1000);timer.unref();void kick().catch(console.error)}
- return {reviewRemoteArtifact,decideRemoteArtifact,transfer,transferAgents,setTransfer,enqueueExperiment,activityTeams,startTeam,teamControl,knowledge,enqueueLearning,experience,growth,usage,improvements,decideImprovement,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
+ return {reviewRemoteArtifact,decideRemoteArtifact,transfer,transferAgents,setTransfer,enqueueExperiment,activityTeams,startTeam,teamControl,knowledge,enqueueLearning,experience,growth,usage,improvements,decideImprovement,ingestChannel:async(c,m,guard)=>submit(c.roomId,{input:m.content,clientMessageId:'bridge-'+hash(c.kind,c.guildId,c.channelId,c.chatId,m.messageId),thinking:false},{kind:c.kind,channelBindingId:c.id,messageId:m.messageId,authorId:m.authorId,authorName:m.authorName,authorKind:'human',roomPolicy:c.roomPolicy},guard),uploadAttachment,readAttachment,saveRoom,room,listRooms:()=>list('room').filter(r=>!r.deleted).map(r=>state(r.id).room),messages,state,submit,createJob,jobs,getJob:id=>get('job',id),cancel,steer,stop,reset,remove,close:async()=>{closing=true;clearInterval(timer);for(const c of controllers.values())c.abort(Error('프로그램 종료'));while(dispatching)await new Promise(r=>setTimeout(r,50));db.close()}}
 }

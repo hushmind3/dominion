@@ -6,6 +6,7 @@ import {createPiProductClient} from './pi-run.mjs'
 import {openProductWork} from './work.mjs'
 import {remoteConfig,openRemote,listenRemote} from './remote.mjs'
 import {openChannels} from './channels.mjs'
+import {translateText,translationConfig} from './translation.mjs'
 const response=(res,status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data))}
 async function readBody(req,limit=262144){
  if(!String(req.headers['content-type']).startsWith('application/json'))throw Object.assign(Error('JSON body required'),{status:415})
@@ -54,6 +55,15 @@ export function productMiddleware(agentDir,{pi=createPiProductClient(),dispatch=
     if(method==='GET'&&path==='/product-api/improvements')return response(res,200,getWork().improvements())
     const decision=path.match(/^\/product-api\/improvements\/([^/]+)\/(approve|reject)$/);if(decision&&method==='POST')return response(res,200,getWork().decideImprovement(decodeURIComponent(decision[1]),decision[2]))
     if(method==='GET'&&path==='/product-api/experience')return response(res,200,getWork().experience())
+    if(path==='/product-api/translate/config'&&method==='GET')return response(res,200,translationConfig())
+    if(path==='/product-api/translate'&&method==='POST')return response(res,200,await translateText(await readBody(req)))
+    const attachment=path.match(/^\/product-api\/attachments\/([^/]+)\/content$/)
+    if(attachment&&method==='GET'){
+     const f=getWork().readAttachment(decodeURIComponent(attachment[1]))
+     const encoded=encodeURIComponent(f.name).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase())
+     res.writeHead(200,{'content-type':f.isImage?f.mime:'text/plain; charset=utf-8','content-disposition':(f.isImage?'inline':'attachment')+"; filename=\"attachment\"; filename*=UTF-8''"+encoded,'content-length':f.data.length,'x-content-type-options':'nosniff','cache-control':'private, no-store','content-security-policy':"default-src 'none'; sandbox"})
+     return res.end(f.data)
+    }
     if(path==='/product-api/attachments'&&method==='POST')return response(res,201,getWork().uploadAttachment(await readBody(req,12*1024*1024)))
     if(path==='/product-api/rooms'||path.startsWith('/product-api/rooms/')||path==='/product-api/jobs'||path.startsWith('/product-api/jobs/')){
      const w=getWork()

@@ -1,5 +1,10 @@
 # branch3 인수인계 — 2026-12-02
 
+## 2026-12-07 Rust 첨부 원본 조회·번역 서비스 직접 변환
+- 원본 2a3ce003 src/api/services/conversation/attachments.rs, translation.rs, src/engine/services/tools/attachments.rs, src/api/surfaces/conversation_routes.rs 대조. product/work.mjs 및 http.mjs: 저장된 방 첨부 bytes 조회, 새 첨부 SHA-256/크기 원자 저장, 조회 및 모델 전달 시 재검증, 이전 digest 없는 자료는 보존하며 과거 무결성을 주장하지 않음. 현재 활성 방 세션 소속만 조회, 초기화/삭제 이후 조회 차단(바이트 삭제 없음). 기존 AttachmentLink와 /api/attachments/:id/content 연결. MIME/inline 여부/filename*/nosniff/no-store 응답. 기존 메타데이터에 isImage 추가, 옛 기록은 미리보기 대신 다운로드될 수 있음.
+- translation.mjs는 원본 Google 번역 endpoint와 5000자/대상 언어 제한/20초/1MiB 응답/빈 입력 단락 처리 및 응답 결합을 Node fetch로 변환. /api/translate 및 /api/translate/config를 기존 UI 전송 계약에 연결. 사용자 번역 요청 텍스트는 기존 원본과 동일하게 Google에 전송된다. 순정 Pi 불변.
+- 개인 대화의 임시 첨부 경로, PDF 추출/문서 기억 및 일반 바이너리 지원은 원본과 동등하지 않다. 방 첨부 조회와 번역에 한정. product.work.test.mjs 2개 추가(실제 bytes/재시작/초기화, 번역 fixture wire). 외부 Google 호출 및 실제 브라우저 검증 미실행.
+
 ## 2026-12-07 실제 파일 대조 실험 및 제한적 자동 전략 승격
 - 기존 branch2 2a3ce003의 src/api/services/evaluation/experiments.rs의 독립 oracle/settlement를 대조. strategy-transfer.mjs: 사용자 입력 10~16개 초기/기대 UTF-8 파일과 prompt, 중복 변환 거부, 순서 무작위, 각 arm별 전용 폴더와 새 Pi 세션, read/edit/write만 허용 및 실제 receipt 경로 검사. 정답을 프롬프트에 별도 주입하지 않고 독립 file_equals 및 성공 mutation receipt로 판정한다. 시험 파일과 원본 세션을 보존한다. DOMINION_FILE_EXPERIMENT_ROOT 사전 설정과 격리 환경 명시 확인 필요. 실험 폴더 분리는 OS sandbox가 아니며 원본 Pi 전용 실행 계정/격리 필요. 파일 외부 접근은 receipt 사후 검출이지 OS 수준 차단이 아니다.
 - 원리 revision, workspace, agent, 고정 모델/프로필, 추론 off, file_equals 검증 조건으로 제한. 명시적 자동 승격 opt-in 및 파일 oracle 10쌍 이상, p<=0.05, 개선폭 >=20%p, 열등 쌍 0일 때만 새 canary 규칙 생성. 기존 수동/철회/검토 규칙을 덮어쓰지 않는다. 독립 완료 조건 3회 연속 충족 후 promoted, 실패/미확인/중단/재시작 시 needs_review. 실사용 승격에는 각 파일의 실행 전 baseline 대비 실제 변경 및 동일 경로 성공 write/edit receipt도 요구한다. 기존 정답 파일의 무변경 성공은 승격에 사용하지 않는다. 실사용 성공은 원리의 인과 검증은 아니다. 도구 권한 및 순정 Pi 원본 불변. 텍스트 실험은 자동 승격 금지. 기존 Growth 대조 실험 UI에 파일 모드/승격 선택/결과 연결.

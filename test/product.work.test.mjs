@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {planSpeakers,modelPool} from '../src/product/room-routing.mjs'
+import {translateText,translationConfig} from '../src/product/translation.mjs'
 import {openProductWork} from '../src/product/work.mjs'
 import {openChannels} from '../src/product/channels.mjs'
 import {sendChannel,diagnoseChannel,channelCatalog} from '../src/product/channel-adapter.mjs'
@@ -139,4 +140,24 @@ test('Discord refuses unauthorized users and pages backlog before moving cursor'
  const fetcher=async url=>new Response(JSON.stringify(url.includes('after=')?Array.from({length:100},(_,i)=>m(102-i)): [m(2,'8'),m(1)]))
  await pollBot(c,'fixture',state,{fetcher,onMessage:m=>received.push(m.messageId),onCursor:v=>{state=v}})
  assert.equal(received.length,100);assert.equal(received[0],'3');assert.equal(received.at(-1),'102');assert.equal(state.cursor,'102')
+})
+
+test('Rust attachment read port restores persisted exact bytes and revokes reset room IDs',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'dominion-attachment-content-'));const pi=makePi();let work=openProductWork(join(dir,'product.sqlite'),pi,{dispatch:false})
+ try{
+  const room=await work.saveRoom({name:'file',agentIds:['a1']})
+  const bytes=Buffer.from('한글\r\nexact\n'),file=work.uploadAttachment({roomId:room.id,name:'한글.txt',mimeType:'text/plain',data:bytes.toString('base64')})
+  assert.deepEqual(work.readAttachment(file.id).data,bytes);assert.equal(work.readAttachment(file.id).sha256,file.sha256)
+  await work.close();work=openProductWork(join(dir,'product.sqlite'),pi,{dispatch:false})
+  assert.deepEqual(work.readAttachment(file.id).data,bytes)
+  work.reset(room.id);assert.throws(()=>work.readAttachment(file.id),e=>e.status===404)
+ }finally{await work.close();await rm(dir,{recursive:true,force:true})}
+})
+test('Rust translation wire contract validates text and combines upstream segments',async()=>{
+ let calls=0;const fetcher=async(url,options)=>{calls++;assert.equal(url.hostname,'translate.googleapis.com');assert.equal(url.searchParams.get('q'),'hello');assert.equal(url.searchParams.get('tl'),'ko');assert.equal(options.redirect,'error');return new Response(JSON.stringify([[['안녕'],['하세요']]]))}
+ assert.deepEqual(translationConfig(),{target:'ko',provider:'google'})
+ assert.deepEqual(await translateText({text:' 123 '},{fetcher}),{text:'123'})
+ assert.equal(calls,0);assert.deepEqual(await translateText({text:'hello'},{fetcher}),{text:'안녕하세요'})
+ await assert.rejects(translateText({text:'hello',target:'bad?lang'},{fetcher}),e=>e.status===400)
+ await assert.rejects(translateText({text:'hello'},{fetcher:async()=>new Response('{}')}),e=>e.status===502)
 })

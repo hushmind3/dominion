@@ -50,6 +50,7 @@ export async function piWebFetch(url:string,init:RequestInit={}):Promise<Respons
  const u=new URL(url,location.origin),p=u.pathname,method=init.method||'GET'
  try{
   if(p==='/api/attachments'&&method==='POST'&&JSON.parse(String(init.body||'{}')).roomId){const headers=new Headers(init.headers);headers.set('Content-Type','application/json');return fetch('/product-api/attachments',{...init,headers,cache:'no-store'})}
+  if((method==='GET'&&/^\/api\/attachments\/[^/]+\/content$/.test(p))||p==='/api/translate'||p==='/api/translate/config'){const headers=new Headers(init.headers);if(typeof init.body==='string')headers.set('Content-Type','application/json');return fetch('/product-api'+p.slice(4)+u.search,{...init,headers,cache:'no-store'})}
   if(/^\/api\/activity\/teams(?:\/|$)/.test(p)||/^\/api\/(?:rooms|jobs|channels|synergy|model-usage|experience|improvements|transfer)(?:\/|$)/.test(p)||/^\/api\/(memories(?:\/[^/]+)?|memory\/(?:revise|transitions)\/[^/]+)$/.test(p)){const headers=new Headers(init.headers);if(typeof init.body==='string')headers.set('Content-Type','application/json');return fetch('/product-api'+p.slice(4)+u.search,{...init,headers,cache:'no-store'})}
   if(method==='GET'&&p==='/api/status'){
    const d=await upstream('/api/agent/running',{signal:init.signal})
