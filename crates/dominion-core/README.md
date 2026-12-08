@@ -1,6 +1,6 @@
 # DOMINION 공통 Rust 하네스
 
-`branch4`의 `5cc47bb782d77273c4d00fed6536f9a2b84aa447`에서 실행 상태, 저널, 도구 스키마 검증, 읽기 전용 정책, 문맥 투영 알고리즘을 가져왔습니다. 서브4의 별도 HTTP 서버와 JSON 제품 저장소는 가져오지 않습니다.
+`dominion-sub4`의 `5cc47bb782d77273c4d00fed6536f9a2b84aa447`에서 실행 상태, 저널, 도구 스키마 검증, 읽기 전용 정책, 문맥 투영 알고리즘을 가져왔습니다. 서브4의 별도 HTTP 서버와 JSON 제품 저장소는 가져오지 않습니다.
 
 - `domain.rs`: 네이티브 실행 상태와 부모·자식 관계.
 - `journal.rs`: 정확한 호출·인자를 실행 전에 기록하고 결과와 함께 해제. 읽기 배치와 불명확한 쓰기의 복구를 구분합니다.
@@ -19,6 +19,6 @@
 
 - **`dominion-core`**: `runtime_port::Host`, `Context`, `Flow`, `model_call`, 스냅샷·예산·취소·권한·저널 계약. 실행 순서 선택 알고리즘 없음.
 - **`dominion-algorithms`**: 기존 단일 `Engine::drive` 실행 루프와 그 회귀 테스트를 독립 크레이트로 이동. `dominion-core`에만 의존.
-- **`dominion`**: CLI/HTTP/SSE/데스크톱 진입점과 SQLite/도구/모델 호스트 어댑터를 조립하는 제품 게이트웨이.
+- **`dominion-rust`**: CLI/HTTP/SSE/데스크톱 진입점과 SQLite/도구/모델 호스트 어댑터를 조립하는 제품 게이트웨이.
 
 코어가 알고리즘을 가져오지 않으므로 단방향 Cargo 의존성이 유지됩니다.

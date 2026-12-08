@@ -2,7 +2,7 @@
 
 ## Scope and reproducibility
 
-Repository: `hushmind3/dominion`, `main`.
+Repository: `hushmind3/dominion-rust`, `main`.
 
 The tests exercise a **real DOMINION Rust binary** over the public HTTP
 chat endpoint, with an isolated SQLite database and a deterministic mock
@@ -24,9 +24,9 @@ continuation.
 Run the targeted suite:
 
 ```bash
-cargo test --locked --bin dominion engine::chat::context_engine::tests
-cargo test --locked --bin dominion private_context_epoch_keeps_stable_snapshot_and_invalidates_corrections
-cargo test --locked --bin dominion engine::chat::context::tests::private_
+cargo test --locked --bin dominion-rust engine::chat::context_engine::tests
+cargo test --locked --bin dominion-rust private_context_epoch_keeps_stable_snapshot_and_invalidates_corrections
+cargo test --locked --bin dominion-rust engine::chat::context::tests::private_
 cargo test --locked --test e2e room_identity::private_chat -- --nocapture
 cargo test --locked --test e2e codex_websocket_chain_reuses_identity_and_sends_only_the_new_suffix
 ```
@@ -64,7 +64,7 @@ Ratios: 274399 / 288620 = **0.951** and
 3527359 / 20976200 = **0.168** (rounded).
 
 These numbers come from a passing GitHub Actions macOS dev-profile run:
-[CI run 44698895126](https://github.com/hushmind3/dominion/actions/runs/44698895126).
+[CI run 44698895126](https://github.com/hushmind3/dominion-rust/actions/runs/44698895126).
 The `PRIVATE_CONTEXT_WIRE_PROBE` and `PRIVATE_CONTEXT_SOCIAL` output is
 produced by the test fixture itself.
 

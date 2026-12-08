@@ -6,21 +6,10 @@ import {fileURLToPath} from 'node:url'
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const meta=JSON.parse(execFileSync('cargo',['metadata','--format-version','1','--no-deps','--locked'],{cwd:root,encoding:'utf8'}))
 const members=meta.packages.filter(pkg=>meta.workspace_members.includes(pkg.id))
-const product=members.find(pkg=>pkg.name==='dominion')
+const product=members.find(pkg=>pkg.name==='dominion-rust')
 const core=members.find(pkg=>pkg.name==='dominion-core')
 const algorithms=members.find(pkg=>pkg.name==='dominion-algorithms')
-const sdk=members.find(pkg=>pkg.name==='dominion-agent-sdk')
-const harness=members.find(pkg=>pkg.name==='dominion-harness')
-if(!product||!core||!algorithms||!sdk||!harness)throw Error('Missing product/native core/algorithm/SDK workspace member')
-const dependsOn=(from,to)=>from.dependencies.some(dep=>dep.name===to.name&&dep.path===path.dirname(to.manifest_path))
-if(!dependsOn(product,sdk)||!dependsOn(sdk,core)||!dependsOn(sdk,algorithms)||
-   !dependsOn(sdk,harness)||!dependsOn(harness,core)||harness.dependencies.some(dep=>[sdk.name,product.name,algorithms.name].includes(dep.name))||core.dependencies.some(dep=>dep.name===harness.name)||
-   core.dependencies.some(dep=>dep.name===sdk.name)||algorithms.dependencies.some(dep=>dep.name===sdk.name)||
-   sdk.dependencies.some(dep=>dep.name===product.name))
-  throw Error('Native SDK must compose core and algorithms independently of the product')
-const sdkLib=readFileSync(path.join(root,'crates/dominion-agent-sdk/src/lib.rs'),'utf8')
-if(!sdkLib.includes('AgentLoop::run(&Engine, host, context)'))
-  throw Error('Native SDK must delegate to the one existing execution loop')
+if(!product||!core||!algorithms)throw Error('Missing product/native core/algorithm workspace member')
 for(const pkg of members)if(!existsSync(pkg.manifest_path))throw Error('Missing manifest: '+pkg.manifest_path)
 if(!product.dependencies.some(dep=>dep.name===core.name&&dep.path===path.dirname(core.manifest_path))||
    !product.dependencies.some(dep=>dep.name===algorithms.name&&dep.path===path.dirname(algorithms.manifest_path)))
@@ -46,7 +35,7 @@ for(const name of e2eModules){
 }
 // Baseline grows only when a deliberately reviewed real-process case is
 // added. Do not silently drop old tests while claiming full E2E coverage.
-const expectedE2eCases=124
+const expectedE2eCases=122
 if(e2eCases!==expectedE2eCases)throw Error('E2E regression tests lost or duplicated: '+e2eCases+' (expected '+expectedE2eCases+')')
 
 const runtime=readFileSync(path.join(root,'src/engine/chat/runtime.rs'),'utf8')
@@ -195,9 +184,7 @@ for(const source of [activeContract,harnessContract,extensionContract]){
     throw Error('Active architecture docs disagree with the single Rust harness owner')
 }
 const outcome=readFileSync(path.join(root,'src/engine/chat/outcome.rs'),'utf8')
-const driver=readFileSync(path.join(root,'crates/dominion-harness/src/engine.rs'),'utf8')
-const legacyDriver=readFileSync(path.join(root,'crates/dominion-algorithms/src/engine.rs'),'utf8')
-if(!legacyDriver.includes('pub use dominion_harness::engine::*;')||legacyDriver.includes('fn drive'))throw Error('Duplicate execution loop in algorithm package')
+const driver=readFileSync(path.join(root,'crates/dominion-algorithms/src/engine.rs'),'utf8')
 const nativePort=readFileSync(path.join(root,'crates/dominion-core/src/runtime_port.rs'),'utf8')
 const executionEvents=readFileSync(path.join(root,'src/events.rs'),'utf8')
 if(!existsSync(path.join(root,'crates/dominion-core/src/run_event.rs'))||
@@ -277,7 +264,7 @@ if(!quietTurn||quietTurn.includes('run_quiet_with_stats(')||
    !quietTurn.includes('chat::run_turn_background(')||
    !quietTurn.includes('drain_quiet_events(receiver)'))
   throw Error('Quiet background turns must drain events without collecting discarded tool evidence')
-if(!runtime.includes('dominion_agent_sdk::run('))throw Error('Native driver must run product turns')
+if(!runtime.includes('dominion_core::runtime_port::AgentLoop::run('))throw Error('Native driver must run product turns')
 if(!outcome.includes('pub(super) fn determine_task_outcome(')||!runtime.includes('mod outcome;'))
   throw Error('Outcome policy must remain independently verifiable')
 if(/while\s+!\s*(?:self\.)?finished/.test(runtime+adapter))throw Error('Legacy model retry loop reintroduced')
@@ -329,38 +316,6 @@ if(!sdkApi.includes('state.store.sdk_evidence_rows()')||!store.includes('pub fn 
   throw Error('SDK status polling must not scan full execution and tool history')
 // Old optimizer control loops must not creep back in behind the real journal.
 const selectedAlgorithms=readFileSync(path.join(root,'src/addons/strategies/algorithms.rs'),'utf8')
-const kernelSource=readFileSync(path.join(root,'crates/dominion-algorithms/src/kernels.rs'),'utf8')
-const procedureAlgorithm=readFileSync(path.join(root,'crates/dominion-algorithms/src/procedure.rs'),'utf8')
-const procedureHost=readFileSync(path.join(root,'src/addons/strategies/procedure.rs'),'utf8')
-if(/\bAppState\b|crate::db|crate::engine|std::fs/.test(procedureAlgorithm)||
- !procedureHost.includes('dominion_algorithms::procedure::evaluate')||
- !procedureHost.includes('check_after(condition,ops,workspace)'))
- throw Error('Procedure decision and native observation boundaries must remain separate')
-
-for(const [host,algorithm] of [['strategies/debate','debate'],['operations/team_orchestrator','team'],['operations/team_dag','team_dag'],['strategies/program','program_revision'],['strategies/chat_tool_catalog','tool_selection'],['strategies/episode','episode']]){
- const adapter=readFileSync(path.join(root,'src/addons/'+host+'.rs'),'utf8')
- const implementation=readFileSync(path.join(root,'crates/dominion-algorithms/src/'+algorithm+'.rs'),'utf8')
- if(!adapter.includes('dominion_algorithms::'+algorithm+'::')||/\bAppState\b|crate::db|crate::engine|std::fs/.test(implementation))
-   throw Error('Collaborative decision implementation crossed host boundary: '+algorithm)
-}
-for(const [host,algorithm] of [['adaptation_loop','adaptation'],['adaptation/diagnostics','diagnostics']]){
- const adapter=readFileSync(path.join(root,'src/addons/strategies/'+host+'.rs'),'utf8')
- const implementation=readFileSync(path.join(root,'crates/dominion-algorithms/src/'+algorithm+'.rs'),'utf8')
- if(!adapter.includes('dominion_algorithms::'+algorithm+'::')||/\bAppState\b|crate::db|crate::engine|std::fs/.test(implementation))
-   throw Error('Causal decision kernel crossed host boundary: '+algorithm)
-}
-for(const [host,algorithm] of [['strategies/decompose','decompose'],['strategies/plan_quality','plan_quality'],['knowledge/reflect','reflection'],['strategies/turn_policy','planning'],['strategies/obligation_repair','obligation_repair']]){
- const adapter=readFileSync(path.join(root,'src/addons/'+host+'.rs'),'utf8')
- const implementation=readFileSync(path.join(root,'crates/dominion-algorithms/src/'+algorithm+'.rs'),'utf8')
- if(!adapter.includes('dominion_algorithms::'+algorithm+'::')||/\bAppState\b|crate::db|crate::engine|std::fs/.test(implementation))
-   throw Error('Decision implementation crossed host boundary: '+algorithm)
-}
-for(const [module,call] of [['memory','memory::rank_authorized'],['experience','rank_authorized(query'],['principle','principle::compose'],['agent_growth','growth::update'],['learning','dominion_algorithms::learning']]){
- const source=readFileSync(path.join(root,'src/addons/knowledge/'+module+'.rs'),'utf8')
- const algorithm=readFileSync(path.join(root,'crates/dominion-algorithms/src/'+(module==='agent_growth'?'growth':module)+'.rs'),'utf8')
- if(!source.includes(call)||/\bAppState\b|crate::db|crate::engine|std::fs/.test(algorithm))throw Error('Knowledge algorithm crossed host boundary: '+module)
-}
-if(!selectedAlgorithms.includes('select_kernel(records,kind)')||!kernelSource.includes('pub fn select_kernel(')||kernelSource.includes('AppState'))throw Error('Decision kernel must be independent of product storage')
 const policySource=readFileSync(path.join(root,'src/engine/policy.rs'),'utf8')
 const approvalSource=readFileSync(path.join(root,'src/engine/chat/approval.rs'),'utf8')
 const startup=readFileSync(path.join(root,'src/migrations.rs'),'utf8')
@@ -405,7 +360,7 @@ if(!helperSource.includes('mod receipts;')||
    !store.includes('idx_aux_model_call_execution'))
   throw Error('Execution cost accounting no longer includes auxiliary upstream retries')
 if(!sdkApi.includes('engine::run_quiet(&state,&request).await')||
-   !runtime.includes('dominion_agent_sdk::run(')||
+   !runtime.includes('dominion_core::runtime_port::AgentLoop::run(')||
    !sdkApi.includes('record["modelAccounting"]=run["modelAccounting"].clone()'))
   throw Error('SDK/chat execution or cost semantics diverged from common Rust core')
 

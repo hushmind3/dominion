@@ -220,15 +220,14 @@ test('room configuration keeps recognizable icons and usable roster hit targets'
 
 test('private chat separates owner and assistant sides and exposes usable scroll recovery',()=>{
  const chat=source('src/pages/Chat.tsx')
- const message=source('src/components/chat/ChatMessageView.tsx')
  const style=source('src/theme.css')
  const scroll=source('src/hooks/useTranscriptScroll.ts')
- assert.match(message,/data-message-role=\{human\?'user':'assistant'\}/)
- assert.match(message,/chat-message--user justify-end/)
- assert.match(message,/chat-message--assistant justify-start/)
- assert.match(message,/chat-message-content--user/)
- assert.match(message,/chat-message-content--assistant/)
- assert.match(chat,/showOptimisticOwner&&<ChatMessageView/)
+ assert.match(chat,/data-message-role=\{human\?'user':'assistant'\}/)
+ assert.match(chat,/chat-message--user justify-end/)
+ assert.match(chat,/chat-message--assistant justify-start/)
+ assert.match(chat,/chat-message-content--user/)
+ assert.match(chat,/chat-message-content--assistant/)
+ assert.match(chat,/showOptimisticOwner&&<Message/)
  assert.match(chat,/setOptimisticOwner\(\{sessionId:current,content:text/)
  assert.match(chat,/onClick=\{jumpDown\} aria-label="최신 메시지로 이동"/)
  assert.match(style,/\.page-chat \.chat-message--user>\.chat-message-body/)
@@ -242,11 +241,10 @@ test('private chat separates owner and assistant sides and exposes usable scroll
 
 test('assistant rich text keeps code fences, lists, headings and safe outbound links',()=>{
  const chat=source('src/pages/Chat.tsx')
- const message=source('src/components/chat/ChatMessageView.tsx')
  const rich=source('src/components/ChatRichText.tsx')
  assert.match(chat,/import \{ChatRichText\} from '\.\.\/components\/ChatRichText'/)
  assert.match(chat,/<ChatRichText text=\{live\}\/>/)
- assert.match(message,/<ChatRichText text=\{message\.content/)
+ assert.match(chat,/<ChatRichText text=\{message\.content/)
  assert.match(rich,/const code=line\.match\(/)
  assert.match(rich,/body\.join\('\\n'\)/)
  assert.match(rich,/role="heading" aria-level=\{level\}/)
@@ -530,7 +528,6 @@ test('home resumes persisted chats and distinguishes unavailable data from empty
 
 test('2026 provider presets do not mislabel paid or trial-only APIs as renewable free',()=>{
  const models=source('src/pages/Models.tsx')
- const presetGrid=source('src/features/models/ProviderPresetGrid.tsx')
  const ko=source('src/i18n/ko.ts')
  const en=source('src/i18n/en.ts')
  assert.match(models,/\{name:'Chutes',baseUrl:'https:\/\/llm\.chutes\.ai\/v1',kind:'openai',local:false,category:'cloud'\}/)
@@ -543,8 +540,7 @@ test('2026 provider presets do not mislabel paid or trial-only APIs as renewable
  assert.match(models,/if\(p\.name==='Nebius'&&url==='https:\/\/api\.studio\.nebius\.ai\/v1'\)/)
  assert.match(models,/setBaseUrl\(p\?\(updatedProviderEndpoint\(p\)\|\|p\.baseUrl\):''\)/)
  assert.match(models,/const migratingHyperbolic=Boolean\(edit&&edit\.name==='Hyperbolic'/)
- assert.match(models,/endpointOutdatedText=\{t\('models\.endpointOutdated'\)\}/)
- assert.match(presetGrid,/endpointOutdated\?\.\(existing\)/)
+ assert.match(models,/t\('models\.endpointOutdated'\)/)
  assert.match(models,/t\('models\.endpointMigrated'\)/)
  assert.match(ko,/'models\.endpointNewKey': 'Hyperbolic/)
  assert.match(en,/'models\.endpointNewKey': 'Hyperbolic/)

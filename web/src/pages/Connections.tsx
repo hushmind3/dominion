@@ -11,7 +11,6 @@ import {del,post} from '../api'
 import {Action,FormField,Notice,Panel,useRemote} from '../components/UI'
 import {t,useLocale,type LocaleKey} from '../i18n'
 import {ExtensionsPage,type ExtensionTab} from './Extensions'
-import {SdkIntegrationPanel} from './extensions/SdkIntegrationPanel'
 import {CapabilitiesPage} from './Capabilities'
 import {ConnectedAccounts} from '../components/ConnectedAccounts'
 import {
@@ -237,7 +236,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
  </DialogBackdrop>
 }
 
-export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:boolean}={}){
+export function ConnectionsPage(){
  const locale=useLocale()
  const english=locale==='en'
  const registry=useRemote<ChannelEntry[]>('/api/channels/catalog',[])
@@ -258,8 +257,8 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  const [saving,setSaving]=useState(false)
  const byKind=useMemo(()=>channelsByKind(channels.value),[channels.value])
  const filtered=useMemo(()=>
-  visibleChannelCatalog(registry.value.filter(entry=>!kind||entry.id===kind),byKind,query,category,onlyConfigured),
-  [registry.value,byKind,query,category,onlyConfigured,kind])
+  visibleChannelCatalog(registry.value,byKind,query,category,onlyConfigured),
+  [registry.value,byKind,query,category,onlyConfigured])
  const connected=channels.value.filter(channel=>channel.status==='connected').length
  const outbound=channels.value.filter(channel=>channel.status==='outbound_ready').length
  const ready=registry.value.filter(entry=>entry.available).length
@@ -324,17 +323,16 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
    <Activity size={15}/>{t('conn.refresh')}
   </Button>}
  </div>
- return <div className={embedded?'w-full min-w-0':'mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6'}>
-  {!embedded&&header}
-  {!embedded&&<nav className="connection-tabs" aria-label={english?'Connections and extensions':'연결 및 확장 기능'}>
+ return <div className="mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6">
+  {header}
+  <nav className="connection-tabs" aria-label={english?'Connections and extensions':'연결 및 확장 기능'}>
    {tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare"
     aria-current={section===id?'page':undefined} onClick={()=>{setSection(id);setInfo('');setError('')}}>
     <Icon size={15}/>{label}
    </Button>)}
-  </nav>}
+  </nav>
   {section==='quick-connect'&&<ConnectedAccounts/>}
   {section==='capabilities'&&<CapabilitiesPage embedded navigate={page=>setSection(page==='extensions'?'market':'channels')}/>}
-  {!embedded&&section==='plugins'&&<SdkIntegrationPanel/>}
   {section!=='channels'&&section!=='quick-connect'&&section!=='capabilities'&&<ExtensionsPage section={section} embedded/>}
   {section==='channels'&&<>
    <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">

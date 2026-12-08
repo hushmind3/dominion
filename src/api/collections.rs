@@ -188,8 +188,6 @@ pub async fn action(
                 if previous["text"].as_str().is_some_and(|old|old.trim()==text){
                     return Err("기존 기억과 내용이 동일합니다.".into());
                 }
-                let before=previous.clone();
-                let transition_key=previous["key"].as_str().map(str::to_owned).unwrap_or_else(||format!("manual-revision:{id}"));
                 let mut revision=previous.clone();
                 revision["id"]=json!(new_id);
                 revision["text"]=json!(text);
@@ -197,11 +195,8 @@ pub async fn action(
                 revision["source"]=json!("user");
                 revision["verification"]=json!("owner_correction");
                 revision["supersedes"]=json!(id);
-                revision["transitionKey"]=json!(transition_key);
                 revision["createdAt"]=json!(now);
                 revision["updatedAt"]=json!(now);
-                revision["validFrom"]=json!(now);
-                revision["validUntil"]=Value::Null;
                 revision["lastUsedAt"]=Value::Null;
                 revision["sourceMessageIds"]=json!([]);
                 revision["evidenceQuote"]=Value::Null;
@@ -216,20 +211,10 @@ pub async fn action(
                 revision["revision"]=json!(crate::engine::memory::content_revision(&revision));
                 previous["status"]=json!("superseded");
                 previous["supersededBy"]=json!(new_id);
-                previous["validUntil"]=json!(now);
-                previous["supersededAt"]=json!(now);
-                previous["changeSourceMessageIds"]=json!([]);
-                previous["changeEvidenceQuote"]=Value::Null;
-                previous["changeKind"]=json!("owner_correction");
                 previous["archiveReason"]=json!("owner_correction");
-                previous["transitionKey"]=json!(transition_key);
                 previous["revision"]=json!(crate::engine::memory::content_revision(previous));
                 corrected=revision.clone();
-                let transition=json!({"id":format!("memory-transition-{}",crate::engine::memory::stable_id(&[&id,&new_id,&now,"owner_correction"])),
-                    "partitionKey":revision["partitionKey"].as_str().unwrap_or("local"),"agentId":revision["agentId"].as_str().unwrap_or("default"),
-                    "key":transition_key,"fromMemoryId":id,"toMemoryId":new_id,"occurredAt":now,"kind":"owner_correction",
-                    "sourceMessageIds":[],"evidenceQuote":"","before":before,"after":revision});
-                Ok(vec![("memory".into(),revision),("memory_transition".into(),transition)])
+                Ok(vec![("memory".into(),revision)])
             });
             match old{
                 Ok(previous)=>{
@@ -308,11 +293,6 @@ mod memory_correction_tests {
         assert_eq!(revised["supersedes"],id);
         assert!(crate::engine::memory::retrieval_eligible(&revised));
         assert_ne!(old["revision"],revised["revision"]);
-        let ledger=state.store.memory_transitions("local","a",revised["transitionKey"].as_str().unwrap());
-        assert_eq!(ledger.len(),1);
-        assert_eq!(ledger[0]["kind"],"owner_correction");
-        assert_eq!(ledger[0]["before"]["sourceMessageIds"],json!(["source-1"]));
-        assert_eq!(ledger[0]["after"]["text"],"수정된 사실");
 
         let retry=action(State(state.clone()),OriginalUri(uri),
             Json(json!({"text":"수정된 사실"}))).await;

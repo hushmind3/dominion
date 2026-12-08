@@ -112,9 +112,6 @@ pub fn create_snapshot(state: &AppState) -> Result<PathBuf, String> {
     let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S-%6f");
     let temp = directory.join(format!(".backup-{}.tmp", uuid::Uuid::new_v4()));
     let plaintext_cleanup = TemporarySnapshot(temp.clone());
-    // The snapshot format contains SQLite only. Pull legacy file-backed
-    // attachment originals into its transactional BLOB table first.
-    crate::engine::attachments::archive_all(state)?;
     state.store.backup_to(&temp)?;
     let bytes = std::fs::read(&temp).map_err(|error| error.to_string())?;
     // The plaintext is no longer needed on disk, including if key loading fails.
@@ -210,7 +207,6 @@ mod tests {
     use crate::config::Config;
     use crate::db::Store;
     use crate::vault::Vault;
-    use sha2::Digest;
 
     fn state() -> (AppState, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("dominion-backup-state-{}", uuid::Uuid::new_v4()));
@@ -233,12 +229,6 @@ mod tests {
             "provider",
             &serde_json::json!({"id":"p1","name":"encrypted backup","baseUrl":"http://x/v1"}),
         );
-        let attachment_bytes = b"original attachment bytes";
-        let digest = format!("{:x}", sha2::Sha256::digest(attachment_bytes));
-        state.store.put_attachment_source(&serde_json::json!({
-            "id":"backup-file", "name":"contract.pdf", "size":attachment_bytes.len(),
-            "sourceSha256":format!("sha256:{digest}")
-        }), attachment_bytes).unwrap();
         let path = create_snapshot(&state).unwrap();
         assert_eq!(path.extension().and_then(|value| value.to_str()), Some("enc"));
         let sealed = std::fs::read(&path).unwrap();
@@ -255,7 +245,6 @@ mod tests {
             restored.get("provider", "p1").unwrap()["name"],
             "encrypted backup"
         );
-        assert_eq!(restored.attachment_source("backup-file").unwrap(), attachment_bytes);
         // The plaintext temp used for VACUUM INTO is removed.
         let leftovers = std::fs::read_dir(dir.join("backups"))
             .unwrap()

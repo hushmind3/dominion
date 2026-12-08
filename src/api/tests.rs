@@ -21,28 +21,6 @@ mod settings_tests {
         )
     }
     #[tokio::test]
-    async fn harness_prompt_edit_is_saved_used_by_runtime_and_resettable() {
-        let state=state();
-        let changed=save_harness_prompt(State(state.clone()),Json(json!({
-            "id":"chat.direct_no_tools","expectedRevision":"builtin",
-            "text":"일반 대화에서는 도구를 실행하지 않고 수행하지 않은 행동을 보고하지 않습니다."
-        }))).await;
-        assert_eq!(changed.status(),StatusCode::OK);
-        let preview=crate::engine::chat::private_system_prompt_preview(&state,None,None,"이 긴 질문에 답변해 주세요.",false,false).unwrap();
-        assert!(preview["systemPrompt"].as_str().unwrap().contains("일반 대화에서는 도구를 실행하지 않고 수행하지 않은 행동을 보고하지 않습니다."));
-        let revision=crate::engine::chat::harness_prompts::revision(&state,"chat.direct_no_tools");
-        let stale=save_harness_prompt(State(state.clone()),Json(json!({
-            "id":"chat.direct_no_tools","expectedRevision":"builtin","text":"stale"
-        }))).await;
-        assert_eq!(stale.status(),StatusCode::CONFLICT);
-        let reset=save_harness_prompt(State(state.clone()),Json(json!({
-            "id":"chat.direct_no_tools","expectedRevision":revision,"reset":true
-        }))).await;
-        assert_eq!(reset.status(),StatusCode::OK);
-        assert_eq!(crate::engine::chat::harness_prompts::effective(&state,"chat.direct_no_tools"),
-            crate::engine::chat::harness_prompts::spec("chat.direct_no_tools").unwrap().default);
-    }
-    #[tokio::test]
     async fn archive_preserves_transcript_and_creation_cannot_rebind_room() {
         let state = state();
         state

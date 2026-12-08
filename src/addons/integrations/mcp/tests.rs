@@ -19,14 +19,6 @@ use super::*;
         AppState::new(config, store, vault)
     }
 
-    #[test]
-    fn super_mcp_config_contains_enabled_servers_but_not_vault_token_values(){
-        let state=temp_state();state.store.put("mcp",&json!({"id":"server","name":"Cloud","transport":"http","url":"https://example.test/mcp","enabled":true}));
-        state.save_secret("mcp:server","private-token");let prepared=prepare_super_mcp_record(&state,&json!({"id":"super","args":["-y","super-mcp-router"]})).unwrap();
-        let pair=prepared["args"].as_array().unwrap().windows(2).find(|pair|pair[0]=="--config").unwrap();let bytes=std::fs::read_to_string(pair[1].as_str().unwrap()).unwrap();
-        let config:Value=serde_json::from_str(&bytes).unwrap();assert_eq!(config["mcpServers"].as_object().unwrap().len(),1);assert!(!bytes.contains("private-token"));assert!(prepared["env"].as_object().unwrap().values().any(|v|v=="private-token"));let _=std::fs::remove_dir_all(&state.config.data_dir);
-    }
-
 
     #[test]
     fn sse_parser_ignores_heartbeats_foreign_replies_and_crlf_boundaries() {

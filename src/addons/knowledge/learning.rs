@@ -3,7 +3,6 @@ use crate::engine::memory::{self, MemoryScope};
 use crate::engine::{jobs, llm};
 use crate::state::AppState;
 use serde_json::{json, Value};
-use dominion_algorithms::learning::{Learning,parse_learning,select_page};
 
 const BATCH_MESSAGES: usize = 30;
 
@@ -508,7 +507,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         return Ok(result);
     }
     let completion = llm::complete_with_fallback_for_session(state,&preferred_provider,&preferred_model,
-        &crate::engine::chat::harness_prompts::effective(state,"decision.learning"),
+        "너는 증거 기반 학습기다. 아래 messages에서 사용자가 명시한 선호·사실·결정을 추출한다. assistant 발언은 근거로 쓰지 않는다. 각 기억은 반드시 해당 user 메시지의 id와, 그 메시지 내용에서 띄어쓰기까지 그대로 복사한 evidenceQuote를 포함한다. 인용이 정확하지 않으면 저장하지 않는다. JSON 하나만 출력한다. 예시 형식: {\"memories\":[{\"text\":\"사용자는 앞으로 답변을 한국어로만 받길 원한다\",\"type\":\"preference\",\"importance\":0.8,\"key\":\"answer-language\",\"sourceMessageIds\":[\"u1\"],\"evidenceQuote\":\"앞으로 답변은 항상 한국어로만 해\"}],\"skill\":null,\"strategies\":[],\"toolPolicies\":[],\"harnessProposal\":null}. 위 예시는 형식 설명이다. 실제 messages의 id와 원문을 사용하라. 추출할 것이 없으면 memories를 빈 배열로 둔다.",
         &json!({"messages":transcript,"existingFactKeys":existing_keys}).to_string(), session_id).await;
     let (raw, learning_provider, learning_model) = match completion {
         Ok(value) => value,
@@ -592,6 +591,41 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         jobs::enqueue(state, "learn", remainder).ok_or("추가 학습 작업 저장에 실패했습니다.")?;
     }
     Ok(result)
+}
+
+fn select_page(
+    batch: &[Value],
+    agent_id: Option<&str>,
+    budget: usize,
+) -> (Vec<Value>, Option<String>) {
+    let mut transcript = Vec::new();
+    let mut used_chars = 0usize;
+    let mut through = None;
+    for message in batch {
+        // Room sessions contain multiple agents; learn each agent's own turns.
+        if message["agent_id"].as_str().is_some()
+            && message["agent_id"].as_str() != agent_id
+        {
+            continue;
+        }
+        let content = message["content"]
+            .as_str()
+            .unwrap_or("")
+            .chars()
+            .take(200)
+            .collect::<String>();
+        let size = content.chars().count() + 96;
+        if used_chars + size > budget && !transcript.is_empty() {
+            break;
+        }
+        used_chars += size;
+        transcript.push(json!({
+            "id":message["id"],"role":message["role"],"toolCallId":message["tool_call_id"],"origin":message["metadata"]["origin"],
+            "content":content,
+        }));
+        through = message["id"].as_str().map(str::to_string);
+    }
+    (transcript, through)
 }
 
 fn apply_learning(
@@ -780,6 +814,152 @@ fn apply_learning(
         }
     }
     Ok(json!({"memories":inserted,"rejected":rejected,"skill":skill_saved,"improvements":improvements,"harnessProposal":harness_proposed,"items":{"memories":memory_items,"skill":skill_item,"strategies":strategy_items,"toolPolicies":policy_items,"harness":harness_item}}))
+}
+
+struct LearnedMemory {
+    text: String,
+    kind: String,
+    importance: f64,
+    key: Option<String>,
+    source_ids: Vec<String>,
+    quote: String,
+}
+struct LearnedSkill {
+    name: String,
+    instructions: String,
+    source_ids: Vec<String>,
+}
+struct LearnedStrategy {
+    text: String,
+    rationale: String,
+    scope: String,
+    source_ids: Vec<String>,
+    verification: Value,
+}
+
+struct LearnedToolPolicy {
+    tool: String,
+    text: String,
+    rationale: String,
+    scope: String,
+    source_ids: Vec<String>,
+}
+
+struct Learning {
+    memories: Vec<LearnedMemory>,
+    skill: Option<LearnedSkill>,
+    strategies: Vec<LearnedStrategy>,
+    tool_policies: Vec<LearnedToolPolicy>,
+    harness: Option<Value>,
+}
+
+fn source_ids(value: &Value) -> Vec<String> {
+    value["sourceMessageIds"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|id| id.as_str().map(str::to_string))
+                .take(8)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parse_learning(text: &str) -> Result<Learning, String> {
+    let start = text
+        .find('{')
+        .ok_or("학습 모델이 JSON을 반환하지 않았습니다.")?;
+    let end = text
+        .rfind('}')
+        .filter(|end| *end >= start)
+        .ok_or("학습 JSON이 완전하지 않습니다.")?;
+    let value: Value =
+        serde_json::from_str(&text[start..=end]).map_err(|_| "학습 JSON을 해석할 수 없습니다.")?;
+    let items = value["memories"]
+        .as_array()
+        .ok_or("학습 JSON에 memories 배열이 필요합니다.")?;
+    let memories = items
+        .iter()
+        .filter_map(|item| {
+            Some(LearnedMemory {
+                text: item["text"].as_str()?.chars().take(1601).collect(),
+                kind: item["type"].as_str().unwrap_or("fact").into(),
+                importance: item["importance"].as_f64().unwrap_or(0.5).clamp(0.0, 1.0),
+                key: item["key"]
+                    .as_str()
+                    .map(|key| key.chars().take(120).collect()),
+                source_ids: source_ids(item),
+                quote: item["evidenceQuote"]
+                    .as_str()
+                    .unwrap_or("")
+                    .chars()
+                    .take(1600)
+                    .collect(),
+            })
+        })
+        .take(8)
+        .collect();
+    let skill = if value["skill"].is_object() {
+        let item = &value["skill"];
+        Some(LearnedSkill {
+            name: item["name"]
+                .as_str()
+                .unwrap_or("")
+                .chars()
+                .take(120)
+                .collect(),
+            instructions: item["instructions"]
+                .as_str()
+                .unwrap_or("")
+                .chars()
+                .take(12000)
+                .collect(),
+            source_ids: source_ids(item),
+        })
+    } else {
+        None
+    };
+    let strategies = value["strategies"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    Some(LearnedStrategy {
+                        text: item["text"].as_str()?.chars().take(2000).collect(),
+                        rationale: item["rationale"].as_str().unwrap_or("").chars().take(1000).collect(),
+                        scope: if item["scope"].as_str() == Some("agent") { "agent".into() } else { "shared".into() },
+                        source_ids: source_ids(item),
+                        verification: item["verification"].clone(),
+                    })
+                })
+                .take(4)
+                .collect()
+        })
+        .unwrap_or_default();
+    let tool_policies = value["toolPolicies"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    Some(LearnedToolPolicy {
+                        tool: item["tool"].as_str()?.chars().take(80).collect(),
+                        text: item["text"].as_str()?.chars().take(2000).collect(),
+                        rationale: item["rationale"].as_str().unwrap_or("").chars().take(1000).collect(),
+                        scope: if item["scope"].as_str() == Some("agent") { "agent".into() } else { "shared".into() },
+                        source_ids: source_ids(item),
+                    })
+                })
+                .take(4)
+                .collect()
+        })
+        .unwrap_or_default();
+    let harness = value["harnessProposal"]
+        .is_object()
+        .then(|| value["harnessProposal"].clone());
+    Ok(Learning { memories, skill, strategies, tool_policies, harness })
 }
 
 #[cfg(test)]

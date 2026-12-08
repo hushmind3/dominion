@@ -1,21 +1,6 @@
 use crate::state::AppState;
-use axum::{extract::{Path, State},http::StatusCode,response::{IntoResponse,Response},Json};
+use axum::{extract::{State},Json};
 use serde_json::{json,Value};
-
-/// Resolve a memory citation to its original, checksum-verified transcript.
-pub async fn source_message(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    match state.store.source_message(&id) {
-        Some(message) => Json(json!({"message":message,"sourceId":id,"immutable":true})).into_response(),
-        None => (StatusCode::NOT_FOUND, Json(json!({"error":"원본 대화 근거를 찾을 수 없거나 무결성 검증에 실패했습니다."}))).into_response(),
-    }
-}
-
-pub async fn memory_transitions(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    let Some(memory)=state.store.get("memory",&id) else{return (StatusCode::NOT_FOUND,Json(json!({"error":"기억 항목을 찾을 수 없습니다."}))).into_response()};
-    let (Some(partition),Some(key))=(memory["partitionKey"].as_str(),memory["key"].as_str().or(memory["transitionKey"].as_str())) else{return Json(json!({"memoryId":id,"events":[]})).into_response()};
-    let agent=memory["agentId"].as_str().unwrap_or("default");
-    Json(json!({"memoryId":id,"events":state.store.memory_transitions(partition,agent,key)})).into_response()
-}
 
 pub async fn memory_overview(State(state): State<AppState>) -> Json<Value> {
     let memories = state.store.all("memory");
@@ -56,7 +41,7 @@ pub async fn memory_overview(State(state): State<AppState>) -> Json<Value> {
         json!({"total":memories.len(),"path":path,"table":"records (kind=memory)","byType":by_type,"bySource":by_source,"byStatus":by_status,"scopes":by_scope,"byScope":by_scope,
         "learningJobs":jobs,"checkpoints":state.store.all("learning_checkpoint").into_iter().take(50).collect::<Vec<_>>(),
         "feedback":state.store.all("learning_feedback").into_iter().take(30).collect::<Vec<_>>(),"toolReliability":state.store.all("tool_stat"),"draftSkills":drafts,
-        "capabilities":{"storage":"SQLite WAL with SHA-256 verified message source archive","archivedMessageCount":state.store.archived_message_count(),"retrieval":"local embedding and Korean-aware lexical fusion with lexical fallback; optional adaptive local cross-encoder","evidence":"exact source quotes, successful tool provenance, source archive at /api/memory/sources/:id","corrections":"scoped stable keys with superseded links, source-time bounds, and exact change evidence quotes","modelWeightTraining":false,"automaticSkillActivation":false},
+        "capabilities":{"storage":"SQLite WAL","retrieval":"local lexical words and Korean bigrams","evidence":"exact source quotes, successful tool provenance","corrections":"scoped stable keys with superseded history","modelWeightTraining":false,"automaticSkillActivation":false},
         "updatedAt":chrono::Utc::now().to_rfc3339()}),
     )
 }

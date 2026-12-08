@@ -19,9 +19,7 @@ pub async fn external(
     if !enabled(state,session_id,agent_id,Extension::Mcp){
         return Vec::new();
     }
-    let mut definitions=mcp::definitions(state).await;
-    definitions.extend(crate::plugin_host::definitions(state).await);
-    definitions
+    mcp::definitions(state).await
 }
 
 pub async fn catalog(
@@ -40,11 +38,8 @@ pub async fn invoke_mcp(
     if !enabled(state,session_id,agent_id,Extension::Mcp){
         return Err("이 세션에서 MCP 부가기능이 비활성화되어 있습니다.".into());
     }
-    if name==crate::plugin_host::MANAGE_TOOL{return crate::plugin_host::manage(state,arguments).await;}
-    if name==crate::plugin_host::TOOL{return crate::plugin_host::invoke(state,arguments).await;}
     mcp::call(state,name,arguments).await
 }
 pub fn mcp_requires_approval(state:&AppState,name:&str)->bool{
-    if name==crate::plugin_host::MANAGE_TOOL||name==crate::plugin_host::TOOL{return true;}
     mcp::requires_approval(state,name)
 }

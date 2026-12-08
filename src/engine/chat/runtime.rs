@@ -408,12 +408,6 @@ async fn run_turn_body(
                     "attachments":attachments,"clientTurnId":request.client_turn_id},
             }))
             .ok_or("사용자 메시지를 저장할 수 없습니다.")?;
-        crate::engine::room_state::observe_owner_message(
-            state,
-            crate::engine::room_state::GLOBAL_OWNER_STATE,
-            session_id,
-            &user_message,
-        );
         state.bus.message(&user_message);
         // A stable message ID is the authoritative acknowledgment of owner
         // persistence. UI must not infer it from repeated text or stream timing.
@@ -684,19 +678,11 @@ async fn run_turn_body(
     // selector: falling through to general chat history resends every peer's
     // earlier turns and can expose later owner messages.
     let mut scoped_room_history: Option<(Vec<Value>, Value)> = None;
-    let retrieval_query=task_input(&session,&request.input);
-    if !is_room && !super::context_engine::is_social_turn(&retrieval_query)
-        && !super::context_engine::is_generic_capabilities_turn(&retrieval_query)
-        && crate::engine::extensions::enabled(state,session_id,request.agent_id.as_deref(),crate::engine::extensions::Extension::Memory) {
-        let scope=crate::engine::memory::MemoryScope::for_session(&state.store,session_id,request.agent_id.as_deref());
-        crate::engine::memory::prime_semantic_retrieval(&state.store,&scope,&retrieval_query).await;
-        crate::engine::experience::prime_retrieval(state,&scope,&retrieval_query,Some(execution_id)).await;
-    }
     let compiled = if is_room {
         let source = source_message_id.or(reply_to.as_deref()).ok_or("응답할 원문이 없습니다.")?;
         let compiled = super::room_context::compile(
             state, request, session_id, source, &tool_definitions, &strategy_candidates,
-        ).await?;
+        )?;
         // A tool task needs room for its applicable procedures and evidence.
         // When fixed identity + selected native schemas exhaust the proposed
         // conversational budget, keep the established work-context policy.
@@ -946,7 +932,9 @@ async fn run_turn_body(
             .join("\n");
         messages.insert(1, json!({
             "role":"system",
-            "content":format!("{}\n\nEngine-owned frozen acceptance obligations are not completed work. Resolve each applicable check with actual tool receipts. Only explicit dependency links impose order; never claim success from the checklist itself.",crate::engine::chat::harness_prompts::render(state,"agent.decomposition",&[("subtasks",&subtasks)]))
+            "content":format!(
+                "Engine-owned frozen acceptance obligations. They are NOT completed work. Resolve every applicable check with actual tool receipts. Only explicit dependency links impose order; never claim success from the checklist itself:\n{subtasks}"
+            )
         }));
     }
 
@@ -1144,8 +1132,12 @@ async fn run_turn_body(
         model_round: product::ModelRound::default(),
         tool_round: product::ToolRound::default(),
     };
-    let context=dominion_agent_sdk::Context{snapshot:kernel_state,budget:adapter.budget.clone(),round:0,journal:&kernel_journal};
-    dominion_agent_sdk::run(&mut adapter, context).await?;
+    let context=dominion_algorithms::engine::Context{snapshot:kernel_state,budget:adapter.budget.clone(),round:0,journal:&kernel_journal};
+    dominion_core::runtime_port::AgentLoop::run(
+        &dominion_algorithms::engine::Engine,
+        &mut adapter,
+        context,
+    ).await?;
     adapter.save().await
 
 }

@@ -118,7 +118,7 @@ impl TestApp {
         extra: &[(&str, &str)],
     ) -> Self {
         let port = free_port();
-        let mut command = Command::new(env!("CARGO_BIN_EXE_dominion"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_dominion-rust"));
         command
             .env("DOMINION_PORT", port.to_string())
             .env("DOMINION_DATA", root.join("runtime"))

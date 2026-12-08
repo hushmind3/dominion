@@ -24,7 +24,7 @@ pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<
             http_fetch(&url).await
         }
         "memory_store"|"memory_search"|"skill_view"|"skill_propose" =>
-            crate::engine::extensions::knowledge_tools::execute(ctx,name,args).await,
+            crate::engine::extensions::knowledge_tools::execute(ctx,name,args),
         "workspace_git_status"=>crate::engine::delegation_worktree::inspect(ctx.workspace,false).await,
         "workspace_git_diff"=>crate::engine::delegation_worktree::inspect(ctx.workspace,true).await,
         "delegate_task" => delegate(ctx, args).await,

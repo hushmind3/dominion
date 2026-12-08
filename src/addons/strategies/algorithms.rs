@@ -5,8 +5,231 @@
 use crate::state::AppState;
 use serde_json::{json, Value};
 
-pub use dominion_algorithms::kernels::{KINDS, executable_kernels, kernel_exists, kind_label, eval_expression};
-use dominion_algorithms::kernels::{expression_sample,select_kernel,usage_rating};
+pub const KINDS: &[&str] = &[
+    "learning.applicability",
+    "strategy.selection",
+    "program.repair",
+    "context.selection",
+    "verification.predicate",
+    "tool.selection",
+    "tool.discovery",
+    "tool.combination",
+    "tool.arguments",
+    "task.decomposition",
+    "execution.budget",
+    "memory.retrieval",
+    "memory.rerank",
+    "memory.importance",
+    "learning.counterexample",
+    "recovery.strategy",
+    "multiagent.sharing",
+    "multiagent.roles",
+    "multiagent.conflict",
+    "execution.ordering",
+    "execution.parallelism",
+];
+
+/// Concrete kernels the Rust harness can execute. Registering a name that is
+/// not here is rejected: an algorithm record must point at real behavior.
+pub fn executable_kernels(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "learning.applicability" => &["conservative", "probe-unknown"],
+        "strategy.selection" => &["estimated-softmax", "exploit-only", "expression"],
+        "program.repair" => &["completed-preserving", "append-only"],
+        "context.selection" => &["failure-first"],
+        "verification.predicate" => &["three-valued", "strict"],
+        "tool.selection" => &["read-before-write", "block-write-without-read", "none"],
+        "tool.discovery" => &["all", "core", "query-relevant"],
+        "tool.combination" => &["sequential", "parallel-reads"],
+        "tool.arguments" => &["none", "normalize-paths"],
+        "task.decomposition" => &["acceptance-lineage-dag-2026"],
+        "execution.budget" => &["standard", "extended", "lean"],
+        "memory.retrieval" => &["lexical", "failure-first", "balanced"],
+        "memory.rerank" => &["evidence-lineage-2026"],
+        "memory.importance" => &["recency-uses", "fixed", "evidence-weighted"],
+        "learning.counterexample" => &["narrow", "hold", "disable"],
+        "recovery.strategy" => &["fingerprint", "block-identical", "allow-all"],
+        "multiagent.sharing" => &["two-agents", "three-agents", "never"],
+        "multiagent.roles" => &["discussion", "round-robin", "mentioned"],
+        "multiagent.conflict" => &["evidence-first", "owner-authority", "latest-speaker"],
+        "execution.ordering" => &["as-written", "read-first"],
+        "execution.parallelism" => &["concurrent", "sequential"],
+        _ => &[],
+    }
+}
+
+pub fn kernel_exists(kind: &str, implementation: &str) -> bool {
+    executable_kernels(kind)
+        .iter()
+        .any(|kernel| *kernel == implementation)
+}
+
+fn expression_sample(_kind: &str) -> std::collections::BTreeMap<String, f64> {
+    // The expression interpreter is restricted to registered executable kernels.
+    let names = [
+        "discrimination", "progress", "cost", "uncertainty", "historical",
+        "unresolved", "precondition", "benefit", "similarity", "risk",
+    ];
+    names.iter().map(|name| (name.to_string(),1.0)).collect()
+}
+
+pub fn kind_label(kind: &str) -> &str {
+    match kind {
+        "learning.applicability" => "경험 적용 조건",
+        "strategy.selection" => "전략 선택",
+        "program.repair" => "프로그램 수리",
+        "context.selection" => "컨텍스트 선택",
+        "verification.predicate" => "검증 predicate",
+        "tool.selection" => "도구 선택",
+        "tool.discovery" => "도구 탐색",
+        "tool.combination" => "도구 조합",
+        "tool.arguments" => "도구 인자 정규화",
+        "task.decomposition" => "작업 분해",
+        "execution.budget" => "실행 예산",
+        "memory.retrieval" => "기억 검색",
+        "memory.rerank" => "기억 재랭킹",
+        "memory.importance" => "기억 중요도 평가",
+        "learning.counterexample" => "반례 처리",
+        "recovery.strategy" => "복구 전략",
+        "multiagent.sharing" => "에이전트 지식 공유",
+        "multiagent.roles" => "에이전트 역할·발언 방식",
+        "multiagent.conflict" => "멀티에이전트 충돌 해결",
+        "execution.ordering" => "도구 실행 순서",
+        "execution.parallelism" => "병렬 실행",
+        _ => "기타",
+    }
+}
+
+/// Safe arithmetic expression over named candidate features. This lets a new
+/// selection rule be added as an executable algorithm record without a Rust
+/// rebuild, while the harness still owns the candidate features.
+pub fn eval_expression(
+    expression: &str,
+    variables: &std::collections::BTreeMap<String, f64>,
+) -> Result<f64, String> {
+    struct Parser<'a> {
+        chars: Vec<char>,
+        index: usize,
+        variables: &'a std::collections::BTreeMap<String, f64>,
+    }
+    impl<'a> Parser<'a> {
+        fn skip(&mut self) {
+            while self.chars.get(self.index).is_some_and(|ch| ch.is_whitespace()) {
+                self.index += 1;
+            }
+        }
+        fn peek(&mut self) -> Option<char> {
+            self.skip();
+            self.chars.get(self.index).copied()
+        }
+        fn next(&mut self) -> Option<char> {
+            self.skip();
+            let value = self.chars.get(self.index).copied();
+            if value.is_some() {
+                self.index += 1;
+            }
+            value
+        }
+        fn expr(&mut self) -> Result<f64, String> {
+            let mut value = self.term()?;
+            while let Some(op @ ('+' | '-')) = self.peek() {
+                self.next();
+                let rhs = self.term()?;
+                value = if op == '+' { value + rhs } else { value - rhs };
+            }
+            Ok(value)
+        }
+        fn term(&mut self) -> Result<f64, String> {
+            let mut value = self.factor()?;
+            while let Some(op @ ('*' | '/')) = self.peek() {
+                self.next();
+                let rhs = self.factor()?;
+                if op == '*' {
+                    value *= rhs;
+                } else {
+                    if rhs.abs() < f64::EPSILON {
+                        return Err("division by zero".into());
+                    }
+                    value /= rhs;
+                }
+            }
+            Ok(value)
+        }
+        fn factor(&mut self) -> Result<f64, String> {
+            match self.next() {
+                Some('+') => self.factor(),
+                Some('-') => Ok(-self.factor()?),
+                Some('(') => {
+                    let value = self.expr()?;
+                    if self.next() != Some(')') {
+                        return Err("missing closing parenthesis".into());
+                    }
+                    Ok(value)
+                }
+                Some(ch) if ch.is_ascii_digit() || ch == '.' => {
+                    let mut text = ch.to_string();
+                    while let Some(next) = self.peek() {
+                        if next.is_ascii_digit() || next == '.' {
+                            text.push(next);
+                            self.next();
+                        } else {
+                            break;
+                        }
+                    }
+                    text.parse::<f64>().map_err(|_| "invalid number".into())
+                }
+                Some(ch) if ch.is_alphabetic() || ch == '_' => {
+                    let mut name = ch.to_string();
+                    while let Some(next) = self.peek() {
+                        if next.is_alphanumeric() || next == '_' {
+                            name.push(next);
+                            self.next();
+                        } else {
+                            break;
+                        }
+                    }
+                    self.variables
+                        .get(&name)
+                        .copied()
+                        .ok_or_else(|| format!("unknown variable {name}"))
+                }
+                other => Err(format!("unexpected token {other:?}")),
+            }
+        }
+    }
+    if expression.trim().is_empty() {
+        return Err("expression is empty".into());
+    }
+    // Generated arithmetic must be bounded, finite and free of stack-exhaustion
+    // inputs. It cannot call arbitrary Rust functions or external tools.
+    if expression.chars().count()>512 {
+        return Err("expression exceeds 512 characters".into());
+    }
+    let mut nesting=0usize;
+    let mut depth=0usize;
+    for ch in expression.chars() {
+        if ch=='(' {
+            nesting+=1;
+            depth=depth.max(nesting);
+            if depth>32 {return Err("expression nesting exceeds 32".into());}
+        } else if ch==')' {
+            nesting=nesting.saturating_sub(1);
+        }
+    }
+    let mut parser = Parser {
+        chars: expression.chars().collect(),
+        index: 0,
+        variables,
+    };
+    let value = parser.expr()?;
+    if parser.peek().is_some() {
+        return Err("trailing tokens in expression".into());
+    }
+    if !value.is_finite() {
+        return Err("expression produced a non-finite score".into());
+    }
+    Ok(value)
+}
 
 fn builtin(
     kind: &str,
@@ -129,13 +352,6 @@ pub fn builtins() -> Vec<Value> {
             json!({"usesWeight": 0.1, "evidenceWeight": 0.2}),
         ),
         builtin(
-            "memory.forgetting",
-            "never",
-            "never",
-            "사용자가 명시적으로 삭제하지 않는 한 기억을 자동으로 보관하거나 삭제하지 않는다.",
-            json!({"automaticDeletion": false, "explicitUserDeletionOnly": true}),
-        ),
-        builtin(
             "tool.discovery",
             "all",
             "all",
@@ -213,9 +429,25 @@ pub fn builtins() -> Vec<Value> {
             json!({"maxRounds": 6, "maxTools": 20, "maxElapsedSecs": 300}),
         ),
         builtin(
-            "memory.retrieval","local-semantic-hybrid-2026","local-semantic-hybrid-2026",
-            "로컬 임베딩·교차 인코더 검색과 명시적 한국어 lexical fallback.",
-            json!({"failureWeight":1.12,"candidateLimit":256}),
+            "memory.retrieval",
+            "lexical",
+            "lexical",
+            "어휘 중첩과 실패 가중치로 경험을 검색한다.",
+            json!({"failureBoost": 2.0}),
+        ),
+        builtin(
+            "memory.retrieval",
+            "failure-first",
+            "failure-first",
+            "실패 경험을 더 강하게 우선한다.",
+            json!({"failureBoost": 4.0}),
+        ),
+        builtin(
+            "memory.retrieval",
+            "balanced",
+            "balanced",
+            "한국어 띄어쓰기 차이와 문서 희소도를 반영하는 모델 없는 경험 검색 재정렬.",
+            json!({"failureBoost": 2.0}),
         ),
         builtin(
             "learning.counterexample",
@@ -341,24 +573,6 @@ pub fn builtins() -> Vec<Value> {
 
 pub fn seed(state: &AppState) -> Vec<Value> {
     let mut saved = Vec::new();
-    // A prior active forgetting policy must not remain displayed as active
-    // when this host only supports explicit-user-delete retention.
-    for mut old in state.store.all("algorithm").into_iter().filter(|item|
-        item["kind"] == "memory.forgetting" && item["status"] == "active"
-            && !kernel_exists("memory.forgetting", item["implementation"].as_str().unwrap_or(""))) {
-        old["status"] = json!("retired");
-        old["retired"] = json!(true);
-        old["retiredReason"] = json!("Unsupported automatic-forgetting policy; replaced by explicit-user-delete retention.");
-        if let Some(record)=state.store.put("algorithm",&old) { state.bus.record("algorithm",&record); }
-    }
-    for mut old in state.store.all("algorithm").into_iter().filter(|item|item["kind"]=="memory.retrieval"&&item["implementation"]!="local-semantic-hybrid-2026"&&item["status"]=="active") {
-        old["status"]=json!("retired");old["retired"]=json!(true);old["retiredReason"]=json!("Replaced by local semantic retrieval with explicit lexical fallback.");
-        if let Some(record)=state.store.put("algorithm",&old){state.bus.record("algorithm",&record);}
-    }
-    for mut old in state.store.all("algorithm").into_iter().filter(|item|item["kind"]=="memory.retrieval"&&item["implementation"]!="local-semantic-hybrid-2026"&&item["status"]=="active") {
-        old["status"]=json!("retired");old["retired"]=json!(true);old["retiredReason"]=json!("Replaced by local semantic retrieval with explicit lexical fallback.");
-        if let Some(record)=state.store.put("algorithm",&old){state.bus.record("algorithm",&record);}
-    }
     let mut active_kinds = state
         .store
         .all("algorithm")
@@ -376,7 +590,7 @@ pub fn seed(state: &AppState) -> Vec<Value> {
         if !active_kinds.contains(&kind) {
             algorithm["status"] = json!("active");
             algorithm["activatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-            active_kinds.insert(kind.clone());
+            active_kinds.insert(kind);
         }
         let id = algorithm["id"].as_str().unwrap_or("").to_string();
         if state.store.get("algorithm", &id).is_none() {
@@ -393,16 +607,6 @@ pub fn seed(state: &AppState) -> Vec<Value> {
             }
             if existing["affects"].is_null() {
                 existing["affects"] = existing["kind"].clone();
-                changed = true;
-            }
-            if algorithm["status"] == "active"
-                && existing["source"] == "builtin"
-                && existing["status"] != "active"
-                && existing["implementation"].as_str().is_some_and(|implementation|
-                    kernel_exists(&kind, implementation)) {
-                existing["status"] = json!("active");
-                existing["activatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-                active_kinds.insert(kind.clone());
                 changed = true;
             }
             if changed {
@@ -566,7 +770,6 @@ pub fn variant(state: &AppState, kind: &str) -> String {
             "verification.predicate" => "three-valued".into(),
             "learning.applicability" => "conservative".into(),
             "task.decomposition" => "acceptance-lineage-dag-2026".into(),
-            "memory.retrieval" => "local-semantic-hybrid-2026".into(),
             _ => "balanced".into(),
         })
 }
@@ -609,7 +812,21 @@ pub fn choose_for_agent(
         records = state.store.algorithms_for_kind(kind).ok()?;
     }
     let agent = agent_of(state, agent_id)?;
-    let chosen = select_kernel(records,kind)?;
+    let chosen = records.into_iter()
+        .filter(|algorithm| {
+            algorithm["kind"].as_str() == Some(kind)
+                && (matches!(algorithm["status"].as_str(),
+                    Some("active" | "validated"))
+                    || (algorithm["status"] == "available"
+                        && algorithm["source"] == "builtin"))
+                && algorithm["implementation"].as_str()
+                    .is_some_and(|implementation| kernel_exists(kind, implementation))
+        })
+        .max_by_key(|algorithm| match algorithm["status"].as_str() {
+            Some("active") => 3_u8,
+            Some("validated") => 2,
+            _ => 1,
+        })?;
     if let Some(execution_id) = execution_id {
         let usage_id = format!(
             "algorithm-usage-{}",
@@ -811,6 +1028,31 @@ fn apply_stat(state: &AppState, agent: &str, kind: &str, revision: &str, success
 /// an explicit task outcome. An unverified conversation answer is neither a
 /// success nor a failure; treating it as a failure poisoned the counters and
 /// then fed a fake "0% success" back into the prompt.
+fn usage_rating(usage: &Value, task_outcome: &str) -> Option<(bool, &'static str)> {
+    // Some paths only observe exposure, not whether the decision helped. They
+    // force `unrated` even when the surrounding task succeeded or failed.
+    if usage["forceUnrated"].as_bool() == Some(true)
+        || usage["kind"].as_str() == Some("memory.retrieval")
+    {
+        return None;
+    }
+    if usage["signal"].is_object() {
+        let successes = usage["signal"]["successes"].as_u64().unwrap_or(0);
+        let failures = usage["signal"]["failures"].as_u64().unwrap_or(0);
+        if successes > 0 || failures > 0 {
+            return Some((
+                (successes > 0 && failures == 0) || successes > failures,
+                "domain_signal",
+            ));
+        }
+    }
+    match task_outcome {
+        "succeeded" => Some((true, "task_outcome")),
+        "failed" => Some((false, "task_outcome")),
+        _ => None,
+    }
+}
+
 /// Applies the execution outcome to every algorithm used during that run.
 pub fn finalize_execution(state: &AppState, execution: &Value) {
     let Some(execution_id) = execution["id"].as_str() else {
@@ -1350,19 +1592,6 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         (AppState::new(config, store, vault), dir)
-    }
-
-    #[test]
-    fn unsupported_active_forgetting_policy_migrates_to_never() {
-        let (state, dir) = state();
-        state.store.put("algorithm", &json!({
-            "id":"legacy-decay", "kind":"memory.forgetting",
-            "implementation":"decay", "name":"decay", "status":"active"
-        }));
-        seed(&state);
-        assert_eq!(state.store.get("algorithm", "legacy-decay").unwrap()["status"], "retired");
-        assert_eq!(active(&state, "memory.forgetting").unwrap()["implementation"], "never");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

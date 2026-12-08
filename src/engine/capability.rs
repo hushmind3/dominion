@@ -99,54 +99,79 @@ fn terms(query:&str)->HashSet<String> {
     words
 }
 
-/// Field-level signals used by deferred-tool search. Search keeps words intact
-/// so aliases and separators both contribute to their own ranked lists.
+/// 2026-style deferred-tool ranking: IDF favors discriminative capabilities
+/// instead of rewarding the same generic "search" description on every MCP.
 fn tokens(text:&str)->Vec<String>{
     text.to_lowercase().split(|ch:char|!ch.is_alphanumeric())
         .filter(|word|word.chars().count()>=2)
         .map(str::to_string).collect()
 }
 
-fn ranked_with_scores<'a>(
-    catalog: &'a [Value], query: &str, scores: &[f64],
-) -> Vec<(f64, &'a Value)> {
-    let query_terms=terms(query);
-    let read_intent=query_terms.iter().any(|term|
-        matches!(term.as_str(),"read"|"inspect"|"view"|"list"|"조회"|"읽기"));
-    let write_intent=query_terms.iter().any(|term|
-        matches!(term.as_str(),"write"|"edit"|"update"|"delete"|"create"|"send"|"run"|"replace"|"patch"|"쓰기"|"수정"|"삭제"|"교체"|"적용"));
-    let mutating=["write","edit","update","delete","create","send","execute","run","replace","patch"];
-    let observational=["read","inspect","view","list","search","get"];
-    let mut ranked=catalog.iter().enumerate().filter_map(|(index,definition)|{
-        let score=*scores.get(index)?;
-        if !score.is_finite() || score<=0.0 { return None; }
-        let name=tool_name(definition);
-        let name_terms=tokens(name);
-        if (read_intent&&!write_intent&&name_terms.iter().any(|term|mutating.contains(&term.as_str())))
-            || (write_intent&&!read_intent&&name_terms.iter().any(|term|observational.contains(&term.as_str()))) {
-            return None;
-        }
-        let exact=if query.trim().eq_ignore_ascii_case(name){0.15}else{0.0};
-        Some((score+exact,definition))
-    }).collect::<Vec<_>>();
-    ranked.sort_by(|left,right|right.0.total_cmp(&left.0)
-        .then_with(||tool_name(left.1).cmp(tool_name(right.1))));
-    ranked
-}
-
-async fn ranked<'a>(catalog: &'a [Value], query: &str) -> (Vec<(f64, &'a Value)>, &'static str) {
+fn ranked<'a>(catalog:&'a [Value],query:&str)->Vec<(f64,&'a Value)> {
+    struct Document<'a> {
+        definition:&'a Value,
+        name:String,
+        name_terms:Vec<String>,
+        description_terms:Vec<String>,
+        parameter_terms:Vec<String>,
+        length:f64,
+    }
+    let mut query_terms=terms(query).into_iter().collect::<Vec<_>>();
+    query_terms.sort_unstable();
+    if query_terms.is_empty(){return Vec::new();}
     let documents=catalog.iter().map(|definition|{
-        let name=tool_name(definition);
-        let description=definition.pointer("/function/description")
-            .and_then(Value::as_str).unwrap_or("");
-        let parameters=definition.pointer("/function/parameters/properties")
-            .and_then(Value::as_object).map(|properties|
-                properties.keys().cloned().collect::<Vec<_>>().join(" "))
+        let name=tool_name(definition).to_lowercase();
+        let name_terms=tokens(&name);
+        let description_terms=tokens(definition.pointer("/function/description")
+            .and_then(Value::as_str).unwrap_or(""));
+        // Parameter *names* help distinguish otherwise similar tools without
+        // indexing or copying large parameter descriptions into every search.
+        let parameter_terms=definition.pointer("/function/parameters/properties")
+            .and_then(Value::as_object)
+            .map(|properties|properties.keys().flat_map(|key|tokens(key)).collect::<Vec<_>>())
             .unwrap_or_default();
-        format!("Capability: {name}. Description: {description}. Parameters: {parameters}")
+        let length=(name_terms.len()+description_terms.len()+parameter_terms.len()).max(1) as f64;
+        Document{definition,name,name_terms,description_terms,parameter_terms,length}
     }).collect::<Vec<_>>();
-    let (scores,method)=crate::engine::chat::hybrid_retrieval::scores(query,&documents).await;
-    (ranked_with_scores(catalog,query,&scores),method)
+    if documents.is_empty(){return Vec::new();}
+    let average_length=documents.iter().map(|doc|doc.length).sum::<f64>()
+        /documents.len() as f64;
+    let total=documents.len() as f64;
+    // Compute corpus rarity once per query, not once for every candidate.
+    // This keeps discovery linear in catalog size for a bounded query.
+    let rarity=query_terms.iter().map(|term|{
+        let df=documents.iter().filter(|candidate|
+            candidate.name_terms.iter().any(|word|word==term)
+            ||candidate.description_terms.iter().any(|word|word==term)
+            ||candidate.parameter_terms.iter().any(|word|word==term)
+        ).count() as f64;
+        (1.0+(total-df+0.5)/(df+0.5)).ln()
+    }).collect::<Vec<_>>();
+    let mut ranked=Vec::new();
+    let normalized_query=query.trim().to_lowercase();
+    for doc in &documents {
+        let mut score=if normalized_query==doc.name {100.0} else {0.0};
+        if doc.name.len()>=5 && normalized_query.contains(&doc.name) {score+=20.0;}
+        let length_norm=1.2*(0.25+0.75*doc.length/average_length);
+        for (term,idf) in query_terms.iter().zip(rarity.iter()) {
+            let name_hits=doc.name_terms.iter().filter(|word|*word==term).count() as f64;
+            let description_hits=doc.description_terms.iter().filter(|word|*word==term).count() as f64;
+            let parameter_hits=doc.parameter_terms.iter().filter(|word|*word==term).count() as f64;
+            let mut frequency=8.0*name_hits+2.0*description_hits+parameter_hits;
+            // Preserve useful partial identifier matches, but do not let
+            // generic substrings dominate exact rare-term matches.
+            if frequency==0.0 && term.chars().count()>=3 && doc.name.contains(term) {
+                frequency=1.0;
+            }
+            if frequency>0.0 {
+                score+=idf*2.2*frequency/(frequency+length_norm);
+            }
+        }
+        if score>0.0 {ranked.push((score,doc.definition));}
+    }
+    ranked.sort_by(|a,b|b.0.total_cmp(&a.0).then_with(||
+        tool_name(a.1).cmp(tool_name(b.1))));
+    ranked
 }
 
 pub async fn search(state:&AppState,session_id:&str,args:&Value)->Result<Value,String> {
@@ -168,11 +193,8 @@ pub async fn search_for_agent(
             .ok_or("검색 결과 제한은 1~8이어야 합니다.")? as usize,
     };
     let all=catalog(state,session_id,agent_id).await;
-    let (ranked,retrieval_method)=ranked(&all,query).await;
-    let matches=ranked.into_iter().take(limit).map(|(score,tool)|json!({
+    let matches=ranked(&all,query).into_iter().take(limit).map(|(_,tool)|json!({
         "name":tool_name(tool),
-        "relevance":(score*1000.0).round()/1000.0,
-        "retrievalMethod":retrieval_method,
         "description":tool.pointer("/function/description").and_then(Value::as_str)
             .unwrap_or("").chars().take(180).collect::<String>(),
         "parameters":tool.pointer("/function/parameters"),
@@ -321,7 +343,7 @@ mod tests {
             "name":"mcp__git__review_pull_request",
             "description":"Review a pull request and inspect its changed files"
         }}));
-        let matches=ranked_with_scores(&definitions,"review pull request",&(vec![0.0;40].into_iter().chain([1.0]).collect::<Vec<_>>()));
+        let matches=ranked(&definitions,"review pull request");
         assert_eq!(tool_name(matches[0].1),"mcp__git__review_pull_request");
     }
 
@@ -335,7 +357,7 @@ mod tests {
                 "name":"github_file_update","description":"Update one file"
             }})
         ];
-        let matches=ranked_with_scores(&definitions,"github_file_update",&[0.8,0.9]);
+        let matches=ranked(&definitions,"github_file_update");
         assert_eq!(tool_name(matches[0].1),"github_file_update");
     }
 
@@ -346,13 +368,13 @@ mod tests {
             json!({"type":"function","function":{"name":"github_file_update","description":"update repository file"}}),
             json!({"type":"function","function":{"name":"web_search","description":"search online"}}),
         ];
-        let before=ranked_with_scores(&definitions,"github file",&[0.6,0.8,0.2])
+        let before=ranked(&definitions,"github file")
             .iter().map(|(_,d)|tool_name(d).to_string()).collect::<Vec<_>>();
         definitions.reverse();
-        let after=ranked_with_scores(&definitions,"github file",&[0.2,0.8,0.6])
+        let after=ranked(&definitions,"github file")
             .iter().map(|(_,d)|tool_name(d).to_string()).collect::<Vec<_>>();
         assert_eq!(before,after);
-        assert!(ranked_with_scores(&definitions,"qzzyzx-no-such-tool",&[0.0;3]).is_empty());
+        assert!(ranked(&definitions,"qzzyzx-no-such-tool").is_empty());
     }
 
     #[tokio::test]

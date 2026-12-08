@@ -1,6 +1,5 @@
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -32,11 +31,6 @@ fn upsert_tx(
         params![kind, id, value.to_string()],
     )
     .map_err(|error| error.to_string())?;
-    Ok(())
-}
-
-fn insert_memory_transition_tx(tx:&rusqlite::Transaction<'_>,event:&Value)->Result<(),String>{
-    tx.execute("INSERT OR IGNORE INTO memory_transitions(id,partition_key,agent_id,memory_key,from_memory_id,to_memory_id,occurred_at,transition_kind,source_message_ids,evidence_quote,before_snapshot,after_snapshot) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",params![event["id"].as_str().ok_or("transition id missing")?,event["partitionKey"].as_str().unwrap_or("local"),event["agentId"].as_str().unwrap_or("default"),event["key"].as_str().ok_or("transition key missing")?,event["fromMemoryId"].as_str().ok_or("transition source missing")?,event["toMemoryId"].as_str().ok_or("transition target missing")?,event["occurredAt"].as_str().ok_or("transition time missing")?,event["kind"].as_str().unwrap_or("superseded"),event["sourceMessageIds"].to_string(),event["evidenceQuote"].as_str().unwrap_or(""),event["before"].to_string(),event["after"].to_string()]).map_err(|e|e.to_string())?;
     Ok(())
 }
 
@@ -153,53 +147,6 @@ impl Store {
                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
              );
              CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, created_at);
-             -- Durable source-of-truth for conversations, independent of the
-             -- active transcript window and its compaction/clear operations.
-             CREATE TABLE IF NOT EXISTS message_archive(
-                 id TEXT PRIMARY KEY,
-                 session_id TEXT NOT NULL,
-                 role TEXT NOT NULL,
-                 payload TEXT NOT NULL,
-                 sha256 TEXT NOT NULL,
-                 created_at TEXT NOT NULL
-             );
-             CREATE INDEX IF NOT EXISTS idx_message_archive_session
-                 ON message_archive(session_id, created_at, id);
-             -- Binary source artifacts share the database backup/restore
-             -- boundary with their metadata; file ids are stable citations.
-             CREATE TABLE IF NOT EXISTS attachment_blobs(
-                 id TEXT PRIMARY KEY,
-                 bytes BLOB NOT NULL,
-                 sha256 TEXT NOT NULL,
-                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
-             );
-             -- Immutable before/after evidence for every keyed memory revision.
-             -- Source records remain queryable in `records`; this ledger makes
-             -- each temporal transition independently auditable and replayable.
-             CREATE TABLE IF NOT EXISTS memory_transitions(
-                 id TEXT PRIMARY KEY,
-                 partition_key TEXT NOT NULL,
-                 agent_id TEXT NOT NULL,
-                 memory_key TEXT NOT NULL,
-                 from_memory_id TEXT NOT NULL,
-                 to_memory_id TEXT NOT NULL,
-                 occurred_at TEXT NOT NULL,
-                 transition_kind TEXT NOT NULL,
-                 source_message_ids TEXT NOT NULL,
-                 evidence_quote TEXT NOT NULL,
-                 before_snapshot TEXT NOT NULL,
-                 after_snapshot TEXT NOT NULL
-             );
-             CREATE INDEX IF NOT EXISTS idx_memory_transition_key_time
-                 ON memory_transitions(partition_key,agent_id,memory_key,occurred_at);
-             CREATE TRIGGER IF NOT EXISTS memory_transitions_no_update
-             BEFORE UPDATE ON memory_transitions BEGIN
-                 SELECT RAISE(ABORT,'memory transition ledger is append-only');
-             END;
-             CREATE TRIGGER IF NOT EXISTS memory_transitions_no_delete
-             BEFORE DELETE ON memory_transitions BEGIN
-                 SELECT RAISE(ABORT,'memory transition ledger is append-only');
-             END;
              -- Append-only RoomEvent facts with room-local sequence. This
              -- is distinct from the global event_log SSE cursor.
              CREATE TABLE IF NOT EXISTS room_events(
@@ -357,13 +304,7 @@ impl Store {
                  ON records(json_extract(data,'$.sessionId'))
                  WHERE kind='sdk_run';
              CREATE INDEX IF NOT EXISTS idx_sdk_run_source
-                 ON records(json_extract(data,'$.source.kind'),json_extract(data,'$.source.id'),created_at DESC)
-                 WHERE kind='sdk_run';
-             CREATE INDEX IF NOT EXISTS idx_sdk_extension_request_app
-                 ON records(json_extract(data,'$.appId'),created_at DESC)
-                 WHERE kind='sdk_extension_request';
-             CREATE INDEX IF NOT EXISTS idx_sdk_plugin_run
-                 ON records(json_extract(data,'$.sdkPluginId'),json_extract(data,'$.status'),created_at)
+                 ON records(json_extract(data,'$.source.kind'),created_at DESC)
                  WHERE kind='sdk_run';
              CREATE INDEX IF NOT EXISTS idx_delegated_session_parent
                  ON records(json_extract(data,'$.parentSessionId'))
@@ -409,28 +350,6 @@ impl Store {
             "INSERT OR IGNORE INTO adaptation_schema(version, applied_at) VALUES(1, datetime('now'))",
             [],
         )?;
-        // One-time, idempotent backfill. Checking the migration marker avoids
-        // a full-history scan on every process startup.
-        let archive_migrated: bool = conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM adaptation_schema WHERE version=2)", [],
-            |row| row.get::<_, i64>(0),
-        )? != 0;
-        if !archive_migrated {
-            let tx = conn.unchecked_transaction()?;
-            let mut stmt = tx.prepare(
-                "SELECT id,session_id,role,content,reasoning,agent_id,tool_calls,tool_call_id,created_at,metadata FROM messages",
-            )?;
-            let rows = stmt.query_map([], message_from_row)?;
-            let mut existing = Vec::new();
-            for row in rows { existing.push(row?); }
-            drop(stmt);
-            for message in existing { archive_message(&tx, &message)?; }
-            tx.execute(
-                "INSERT OR IGNORE INTO adaptation_schema(version, applied_at) VALUES(2, datetime('now'))",
-                [],
-            )?;
-            tx.commit()?;
-        }
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             path: path.to_path_buf(),
@@ -1113,60 +1032,6 @@ impl Store {
         Ok(saved)
     }
 
-    /// Atomically persist a new memory revision, supersede prior revisions,
-    /// and append immutable before/after transition evidence.
-    pub fn transition_memory(
-        &self,
-        saved: &Value,
-        previous: &[Value],
-        transitions: &[Value],
-    ) -> Result<(), String> {
-        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let tx = conn.transaction().map_err(|e| e.to_string())?;
-        upsert_tx(&tx, "memory", saved)?;
-        for record in previous { upsert_tx(&tx, "memory", record)?; }
-        for event in transitions {
-            tx.execute(
-                "INSERT OR IGNORE INTO memory_transitions
-                 (id,partition_key,agent_id,memory_key,from_memory_id,to_memory_id,
-                  occurred_at,transition_kind,source_message_ids,evidence_quote,
-                  before_snapshot,after_snapshot)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
-                params![event["id"].as_str().ok_or("transition id missing")?,
-                    event["partitionKey"].as_str().unwrap_or("local"),
-                    event["agentId"].as_str().unwrap_or("default"),
-                    event["key"].as_str().ok_or("transition key missing")?,
-                    event["fromMemoryId"].as_str().ok_or("transition source missing")?,
-                    event["toMemoryId"].as_str().ok_or("transition target missing")?,
-                    event["occurredAt"].as_str().ok_or("transition time missing")?,
-                    event["kind"].as_str().unwrap_or("superseded"),
-                    event["sourceMessageIds"].to_string(),
-                    event["evidenceQuote"].as_str().unwrap_or(""),
-                    event["before"].to_string(), event["after"].to_string()],
-            ).map_err(|e| e.to_string())?;
-        }
-        tx.commit().map_err(|e| e.to_string())
-    }
-
-    pub fn memory_transitions(&self, partition: &str, agent: &str, key: &str) -> Vec<Value> {
-        let Ok(conn) = self.conn.lock() else { return Vec::new(); };
-        let Ok(mut stmt) = conn.prepare(
-            "SELECT id,from_memory_id,to_memory_id,occurred_at,transition_kind,
-                    source_message_ids,evidence_quote,before_snapshot,after_snapshot
-             FROM memory_transitions WHERE partition_key=?1 AND agent_id=?2 AND memory_key=?3
-             ORDER BY occurred_at,id") else { return Vec::new(); };
-        stmt.query_map(params![partition,agent,key], |row| {
-            let sources: String = row.get(5)?;
-            let before: String = row.get(7)?;
-            let after: String = row.get(8)?;
-            Ok(json!({"id":row.get::<_,String>(0)?,"fromMemoryId":row.get::<_,String>(1)?,
-                "toMemoryId":row.get::<_,String>(2)?,"occurredAt":row.get::<_,String>(3)?,
-                "kind":row.get::<_,String>(4)?,"sourceMessageIds":serde_json::from_str::<Value>(&sources).unwrap_or(json!([])),
-                "evidenceQuote":row.get::<_,String>(6)?,"before":serde_json::from_str::<Value>(&before).unwrap_or(Value::Null),
-                "after":serde_json::from_str::<Value>(&after).unwrap_or(Value::Null)}))
-        }).map(|rows| rows.filter_map(Result::ok).collect()).unwrap_or_default()
-    }
-
     /// Read/modify one durable aggregate and optional new records under the
     /// same SQLite transaction. The callback must not re-enter this Store.
     pub fn mutate_record<F>(&self,kind:&str,id:&str,initial:Value,mutate:F)->Result<Value,String>
@@ -1179,10 +1044,7 @@ impl Store {
         if value["id"].as_str()!=Some(id){return Err("원자적 갱신 기록의 식별자가 다릅니다.".into());}
         let extra=mutate(&mut value)?;
         upsert_tx(&tx,kind,&value)?;
-        for (kind,record) in extra {
-            if kind=="memory_transition" { insert_memory_transition_tx(&tx,&record)?; }
-            else { upsert_tx(&tx,&kind,&record)?; }
-        }
+        for (kind,record) in extra {upsert_tx(&tx,&kind,&record)?;}
         tx.commit().map_err(|e|e.to_string())?;
         Ok(value)
     }
@@ -1487,58 +1349,6 @@ impl Store {
         query_message(&self.conn.lock().unwrap(), id)
     }
 
-    /// Return the original message only when its source digest verifies.
-    pub fn source_message(&self, id: &str) -> Option<Value> {
-        let conn = self.conn.lock().ok()?;
-        let (payload, expected): (String, String) = conn.query_row(
-            "SELECT payload,sha256 FROM message_archive WHERE id=?1", [id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        ).ok()?;
-        if format!("{:x}", Sha256::digest(payload.as_bytes())) != expected { return None; }
-        serde_json::from_str(&payload).ok()
-    }
-
-    pub fn archived_message_count(&self) -> usize {
-        let Ok(conn) = self.conn.lock() else { return 0; };
-        conn.query_row("SELECT COUNT(*) FROM message_archive", [],
-            |row| row.get::<_, i64>(0)).map(|count| count.max(0) as usize).unwrap_or(0)
-    }
-
-    pub fn put_attachment_source(&self, record: &Value, bytes: &[u8]) -> Option<Value> {
-        let id = record["id"].as_str().filter(|id| !id.is_empty())?;
-        let digest = format!("{:x}", Sha256::digest(bytes));
-        let expected = record["sourceSha256"].as_str()?.strip_prefix("sha256:")?;
-        if digest != expected || record["size"].as_u64()? != bytes.len() as u64 { return None; }
-        let mut conn = self.conn.lock().ok()?;
-        let tx = conn.transaction().ok()?;
-        tx.execute("INSERT INTO attachment_blobs(id,bytes,sha256) VALUES(?1,?2,?3)",
-            params![id, bytes, digest]).ok()?;
-        tx.execute("INSERT INTO records(kind,id,data) VALUES('attachment',?1,?2)",
-            params![id, record.to_string()]).ok()?;
-        tx.commit().ok()?;
-        drop(conn);
-        self.get("attachment", id)
-    }
-
-    pub fn attachment_source(&self, id: &str) -> Option<Vec<u8>> {
-        let conn = self.conn.lock().ok()?;
-        let (bytes, expected): (Vec<u8>, String) = conn.query_row(
-            "SELECT bytes,sha256 FROM attachment_blobs WHERE id=?1", [id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        ).ok()?;
-        (format!("{:x}", Sha256::digest(&bytes)) == expected).then_some(bytes)
-    }
-
-    pub fn archive_legacy_attachment(&self, id: &str, bytes: &[u8]) -> Result<(), String> {
-        let digest = format!("{:x}", Sha256::digest(bytes));
-        let conn = self.conn.lock().map_err(|error| error.to_string())?;
-        conn.execute("INSERT INTO attachment_blobs(id,bytes,sha256) VALUES(?1,?2,?3)
-             ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes,sha256=excluded.sha256
-             WHERE attachment_blobs.sha256<>excluded.sha256",
-            params![id, bytes, digest]).map_err(|error| error.to_string())?;
-        Ok(())
-    }
-
     /// A human room message and its dispatch job are one durable operation.
     /// Insert-only IDs make retries observable and never overwrite prior work.
     pub fn write_message_with_record(
@@ -1830,7 +1640,7 @@ impl Store {
     fn replace_database_staged(&self, bytes: &[u8], suffix: &str) -> Result<(), String> {
         let temp=self.path.with_extension(suffix);
         std::fs::write(&temp,bytes).map_err(|error|error.to_string())?;
-        std::fs::OpenOptions::new().read(true).write(true).open(&temp).and_then(|file|file.sync_all())
+        std::fs::File::open(&temp).and_then(|file|file.sync_all())
             .map_err(|error|error.to_string())?;
         // Invalid snapshots cannot destroy a healthy, connected live store.
         {
@@ -1875,8 +1685,7 @@ impl Store {
         let busy:i64=guard.query_row("PRAGMA wal_checkpoint(TRUNCATE)",[],|row|row.get(0))
             .map_err(|error|format!("restore durability checkpoint: {error}"))?;
         if busy!=0{return Err("restore durability checkpoint is busy".into());}
-        // FlushFileBuffers also requires write access for the live DB on Windows.
-        std::fs::OpenOptions::new().read(true).write(true).open(&self.path)
+        std::fs::File::open(&self.path)
             .and_then(|file|file.sync_all()).map_err(|error|error.to_string())
     }
 
@@ -2234,25 +2043,7 @@ fn insert_message(conn: &Connection, message: &Value) -> Option<String> {
             ).ok()?;
         }
     }
-    // Archive in the same transaction as the active message and any dispatch
-    // record, so partial writes cannot become durable evidence.
-    archive_message(conn, &query_message(conn, &id)?).ok()?;
     Some(id)
-}
-
-fn archive_message(conn: &Connection, message: &Value) -> rusqlite::Result<()> {
-    let id = message["id"].as_str().ok_or(rusqlite::Error::InvalidQuery)?;
-    let session_id = message["session_id"].as_str().ok_or(rusqlite::Error::InvalidQuery)?;
-    let role = message["role"].as_str().ok_or(rusqlite::Error::InvalidQuery)?;
-    let created_at = message["created_at"].as_str().unwrap_or("");
-    let payload = message.to_string();
-    let digest = format!("{:x}", Sha256::digest(payload.as_bytes()));
-    conn.execute(
-        "INSERT OR IGNORE INTO message_archive(id,session_id,role,payload,sha256,created_at)
-         VALUES(?1,?2,?3,?4,?5,?6)",
-        params![id, session_id, role, payload, digest, created_at],
-    )?;
-    Ok(())
 }
 
 fn query_message(conn: &Connection, id: &str) -> Option<Value> {
@@ -2290,24 +2081,6 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let store = Store::open(&dir.join("dominion.sqlite")).unwrap();
         (store, dir)
-    }
-
-    #[test]
-    fn memory_transition_ledger_is_immutable_and_atomic() {
-        let store = Store::open(Path::new(":memory:")).unwrap();
-        let saved = json!({"id":"next","text":"new"});
-        let invalid = json!({"id":"broken"});
-        assert!(store.transition_memory(&saved, &[], &[invalid]).is_err());
-        assert!(store.get("memory", "next").is_none(), "failed ledger insert must roll back memory write");
-
-        let event = json!({"id":"t1","partitionKey":"local","agentId":"a","key":"k",
-            "fromMemoryId":"old","toMemoryId":"next","occurredAt":"2026-11-29T00:00:00Z",
-            "kind":"superseded","sourceMessageIds":["source"],"evidenceQuote":"changed",
-            "before":{"id":"old"},"after":saved});
-        store.transition_memory(&saved, &[], &[event]).unwrap();
-        let conn = store.conn.lock().unwrap();
-        assert!(conn.execute("UPDATE memory_transitions SET evidence_quote='tampered' WHERE id='t1'", []).is_err());
-        assert!(conn.execute("DELETE FROM memory_transitions WHERE id='t1'", []).is_err());
     }
 
     #[test]
@@ -2613,60 +2386,6 @@ mod tests {
         assert_eq!(messages[1]["tool_calls"][0]["id"], "c1");
         store.clear_messages("s1");
         assert!(store.messages("s1").is_empty());
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn source_archive_keeps_exact_message_and_integrity_after_transcript_clear() {
-        let (store, dir) = temp_store();
-        let saved = store.write_message(&json!({
-            "id":"source-user-1", "session_id":"s1", "role":"user",
-            "content":"원문 그대로 보존", "metadata":{"attachments":[{"id":"file-1"}]}
-        })).unwrap();
-        assert_eq!(store.archived_message_count(), 1);
-        assert_eq!(store.source_message("source-user-1").unwrap(), saved);
-        store.clear_messages("s1");
-        assert!(store.messages("s1").is_empty());
-        let restored_source = store.source_message("source-user-1").unwrap();
-        assert_eq!(restored_source["content"], "원문 그대로 보존");
-        assert_eq!(restored_source["metadata"]["attachments"][0]["id"], "file-1");
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn source_archive_migration_backfills_legacy_messages_once() {
-        let (store, dir) = temp_store();
-        store.conn.lock().unwrap().execute(
-            "INSERT INTO messages(id,session_id,role,content,metadata) VALUES('legacy-1','s1','user','before migration','{}')", [],
-        ).unwrap();
-        store.conn.lock().unwrap().execute(
-            "DELETE FROM adaptation_schema WHERE version=2", [],
-        ).unwrap();
-        drop(store);
-        let path = dir.join("dominion.sqlite");
-        let reopened = Store::open(&path).unwrap();
-        assert_eq!(reopened.source_message("legacy-1").unwrap()["content"], "before migration");
-        assert_eq!(reopened.archived_message_count(), 1);
-        drop(reopened);
-        let reopened_again = Store::open(&path).unwrap();
-        assert_eq!(reopened_again.archived_message_count(), 1);
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn attachment_blob_digest_detects_corrupt_database_bytes() {
-        let (store, dir) = temp_store();
-        let bytes = b"exact file bytes";
-        let digest = format!("{:x}", Sha256::digest(bytes));
-        store.put_attachment_source(&json!({
-            "id":"file-source", "name":"source.txt", "size":bytes.len(),
-            "sourceSha256":format!("sha256:{digest}")
-        }), bytes).unwrap();
-        assert_eq!(store.attachment_source("file-source").unwrap(), bytes);
-        store.conn.lock().unwrap().execute(
-            "UPDATE attachment_blobs SET bytes=?1 WHERE id='file-source'", [b"tampered file!!"],
-        ).unwrap();
-        assert!(store.attachment_source("file-source").is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 

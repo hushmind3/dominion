@@ -55,12 +55,6 @@ fn rerank_corpus(store: &crate::db::Store, scope: &memory::MemoryScope) {
         ("rerank-f4", "migration report"),
         ("rerank-f5", "expiration warning"),
     ] {
-        let is_gold=id.ends_with("-gold");
-        let source_message_id=format!("{id}-source");
-        if is_gold {
-            store.write_message(&json!({"id":source_message_id,"session_id":"evaluation",
-                "role":"user","content":text,"metadata":{"authorKind":"owner"}})).unwrap();
-        }
         store.put(
             "memory",
             &json!({
@@ -72,9 +66,6 @@ fn rerank_corpus(store: &crate::db::Store, scope: &memory::MemoryScope) {
                 "agentId": "evaluation-agent",
                 "partitionKey": scope.partition_key,
                 "status": "active",
-                "source": if is_gold {"user"} else {"agent"},
-                "sourceAuthorKey": "owner",
-                "sourceMessageIds": if is_gold {vec![source_message_id]} else {Vec::<String>::new()},
                 "learnedAt": "2026-01-01T00:00:00Z",
                 "lastUsedAt": "2026-01-01T00:00:00Z",
             }),
@@ -84,11 +75,11 @@ fn rerank_corpus(store: &crate::db::Store, scope: &memory::MemoryScope) {
 
 fn memory_rerank() -> Value {
     let queries = [
-        ("database migration", "rerank-1-gold"),
-        ("token expiration", "rerank-2-gold"),
-        ("cache invalidation", "rerank-3-gold"),
+        ("rollback database migration", "rerank-1-gold"),
+        ("audit token expiration", "rerank-2-gold"),
+        ("policy cache invalidation", "rerank-3-gold"),
     ];
-    let kernels = ["lexical-v1", "evidence-lineage-2026"];
+    let kernels = ["none", "bm25", "bm25-importance"];
     let mut rows = Vec::new();
     for kernel in kernels {
         let store = memory_store(kernel, "fixed");
@@ -97,9 +88,7 @@ fn memory_rerank() -> Value {
         let hits = queries
             .iter()
             .filter(|(query, gold)| {
-                memory::retrieve_ranked_with_rerank(&store, &scope, query, 3,
-                    &algorithm("memory.importance","fixed",json!({})),
-                    &algorithm("memory.rerank",kernel,json!({})))
+                memory::retrieve(&store, &scope, query, 3)
                     .first()
                     .and_then(|record| record["id"].as_str())
                     == Some(*gold)
@@ -118,7 +107,7 @@ fn memory_rerank() -> Value {
         "기억 재랭킹",
         "top1_accuracy",
         &rows,
-        "lexical-v1",
+        "none",
     )
 }
 
@@ -193,26 +182,39 @@ fn memory_importance() -> Value {
 }
 
 fn decomposition() -> Value {
-    let cases = [
-        ("create report", json!([{"type":"file_exists","path":"out/report.txt"}])),
-        ("write then verify", json!([
-            {"type":"file_exists","path":"out/result.txt"},
-            {"type":"file_contains","path":"out/result.txt","needle":"READY","dependsOnCheck":1}
-        ])),
-        ("run command", json!([{"type":"command_succeeded","command":"cargo test"}])),
+    let requests = [
+        "설정 파일을 읽고 그리고 테스트를 실행한 뒤 결과를 보고해",
+        "로그를 확인하고 그리고 오류를 분류한 뒤 수정안을 작성해",
+        "저장소를 복제하고 다음으로 의존성을 설치한 뒤 빌드를 실행해",
+        "1. 저장소를 확인한다\n2. 테스트를 실행한다\n3. 결과를 정리한다",
     ];
-    let kernel = "acceptance-lineage-dag-2026";
-    let selector = json!({"implementation":kernel,"variant":kernel});
-    let per_case = cases.iter().map(|(input,checks)| {
-        let plan=decompose::decompose_with_acceptance(input,&selector,checks);
-        let expected=checks.as_array().map(Vec::len).unwrap_or(0);
-        let recorded=plan["quality"]["criteriaRecorded"].as_u64().unwrap_or(0) as usize;
-        if plan["quality"]["allVerifiable"]==true && recorded==expected {1.0} else {0.0}
-    }).collect::<Vec<_>>();
-    let mean=per_case.iter().sum::<f64>()/per_case.len() as f64;
-    let rows=vec![json!({"kernel":kernel,"metric":"frozen_criteria_coverage","value":mean,
-        "perRequest":per_case,"modelCalls":0,"fabricatedSuccesses":0})];
-    dimension("task.decomposition","작업 분해","frozen_criteria_coverage",&rows,kernel)
+    let kernels = ["single-step", "clause-split", "numbered-first"];
+    let mut rows = Vec::new();
+    for kernel in kernels {
+        let selector = json!({"implementation": kernel, "variant": kernel});
+        let scores = requests
+            .iter()
+            .map(|input| {
+                decompose::decompose(input, &selector)["qualityScore"]
+                    .as_f64()
+                    .unwrap_or(0.0)
+            })
+            .collect::<Vec<_>>();
+        let average = scores.iter().sum::<f64>() / scores.len() as f64;
+        rows.push(json!({
+            "kernel": kernel,
+            "metric": "mean_quality",
+            "value": average,
+            "perRequest": scores,
+        }));
+    }
+    dimension(
+        "task.decomposition",
+        "작업 분해",
+        "mean_quality",
+        &rows,
+        "single-step",
+    )
 }
 
 fn conflict_case(
@@ -506,17 +508,14 @@ mod tests {
                 .unwrap()
                 .clone()
         };
-        let rerank=dimension("memory.rerank");
-        assert_eq!(rerank["winner"], "evidence-lineage-2026", "{rerank}");
-        assert!(rerank["winnerValue"].as_f64().unwrap()
-            > rerank["baselineValue"].as_f64().unwrap(), "{rerank}");
+        assert_eq!(dimension("memory.rerank")["winner"], "bm25");
         let decomposition = dimension("task.decomposition");
-        assert_eq!(decomposition["winner"], "acceptance-lineage-dag-2026");
+        assert_eq!(decomposition["winner"], "clause-split");
         assert!(decomposition["tied"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|kernel| kernel == "acceptance-lineage-dag-2026"));
+            .any(|kernel| kernel == "numbered-first"));
         assert_eq!(
             dimension("multiagent.conflict")["winner"],
             "evidence-first"

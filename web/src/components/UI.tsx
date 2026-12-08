@@ -82,7 +82,7 @@ export const refresh=(...targets:string[])=>{
   detail:{targets,sessions:[],rooms:[]}
  }))
 }
-export function Notice({message,onRetry,retrying=false}:{message:string;onRetry?:()=>void;retrying?:boolean}){return message?<div role="alert" className="my-3 flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700"><span>{message}</span>{onRetry&&<Button variant="ghost" size="sm" disabled={retrying} onClick={onRetry}>{retrying?'…':'다시 시도'}</Button>}</div>:null}
+export function Notice({message}:{message:string}){return message?<div role="alert" className="my-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">{message}</div>:null}
 export function InfoRow({label,value}:{label:string;value:React.ReactNode}){return <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9DF] py-2 text-[12px]"><span className="text-[#7C7469]">{label}</span><strong className="font-semibold">{value}</strong></div>}
 export function Loading(){return <span className="inline-flex items-center gap-2 text-[12px] text-[#7C7469]"><LoaderCircle size={14} className="animate-spin"/> {t('common.processing')}</span>}
 export function ArrowLink({children,onClick}:{children:React.ReactNode;onClick:()=>void}){return <Button variant="ghost" onClick={onClick}>{children}<ArrowUpRight size={14}/></Button>}

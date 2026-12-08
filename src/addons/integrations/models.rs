@@ -820,7 +820,7 @@ async fn install_from_release(state: &AppState) -> Result<(PathBuf, String), Str
     let client = reqwest::Client::new();
     let release = client
         .get("https://api.github.com/repos/ggml-org/llama.cpp/releases/latest")
-        .header("User-Agent", "dominion")
+        .header("User-Agent", "dominion-rust")
         .timeout(Duration::from_secs(30))
         .send()
         .await
@@ -855,7 +855,7 @@ async fn install_from_release(state: &AppState) -> Result<(PathBuf, String), Str
     let archive = temp.join("llama.zip");
     let mut response = client
         .get(url)
-        .header("User-Agent", "dominion")
+        .header("User-Agent", "dominion-rust")
         .timeout(Duration::from_secs(900))
         .send()
         .await
@@ -1148,22 +1148,6 @@ pub fn runtimes(state: &AppState) -> Value {
                 "version": "", "url": "https://github.com/ggml-org/llama.cpp",
             },
             {
-                "id": "whisper-cpp", "name": "whisper.cpp (음성인식)", "formats": ["GGUF"],
-                "installed": voice_bin(&["whisper-cli", "whisper-cpp"]).is_some(),
-                "path": voice_bin(&["whisper-cli", "whisper-cpp"]).map(|path| path.to_string_lossy().to_string()),
-                "installable": voice_installable(&["whisper-cli", "whisper-cpp"]), "installing": active("whisper-cpp"),
-                "installMethod": if brew_bin().is_some() { "homebrew" } else { "external" }, "version": "",
-                "url": "https://github.com/ggml-org/whisper.cpp/releases",
-            },
-            {
-                "id": "piper", "name": "Piper (음성합성)", "formats": ["ONNX"],
-                "installed": voice_bin(&["piper"]).is_some(),
-                "path": voice_bin(&["piper"]).map(|path| path.to_string_lossy().to_string()),
-                "installable": piper_installable(), "installing": active("piper"),
-                "installMethod": if cfg!(windows) { "pip" } else { "pipx" }, "version": "",
-                "url": "https://github.com/rhasspy/piper/releases",
-            },
-            {
                 "id": "mlx-lm", "name": "MLX (mlx-lm)", "formats": ["MLX"],
                 "installed": mlx_runtime_python(state).is_some(),
                 "path": mlx_runtime_python(state).map(|path| path.to_string_lossy().to_string()),
@@ -1223,281 +1207,7 @@ pub fn runtimes(state: &AppState) -> Value {
     })
 }
 
-/// Voice engines are looked up on PATH plus the usual Homebrew and user bin
-/// folders, because a GUI-launched app does not inherit a shell PATH.
-pub(crate) fn voice_bin(names: &[&str]) -> Option<PathBuf> {
-    let mut dirs: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
-    dirs.push(PathBuf::from("/opt/homebrew/bin"));
-    dirs.push(PathBuf::from("/usr/local/bin"));
-    if let Ok(home) = std::env::var("HOME") {
-        dirs.push(PathBuf::from(&home).join(".local/bin"));
-        dirs.push(PathBuf::from(&home).join(".cargo/bin"));
-    }
-    for dir in dirs {
-        for name in names {
-            for candidate in [name.to_string(), format!("{name}{}", std::env::consts::EXE_SUFFIX)] {
-                let path = dir.join(candidate);
-                if path.is_file() {
-                    return Some(path);
-                }
-            }
-        }
-    }
-    None
-}
-
-fn voice_installable(names: &[&str]) -> bool {
-    voice_bin(names).is_none() && brew_bin().is_some()
-}
-
-fn piper_installable() -> bool {
-    voice_bin(&["piper"]).is_none() && (brew_bin().is_some() || cfg!(windows))
-}
-
-/// One-click install through Homebrew, mirroring the Ollama path: progress is
-/// published through the shared setup snapshot the dashboard already polls.
-async fn install_brew_voice(
-    state: AppState,
-    engine: &'static str,
-    formula: &'static str,
-    probe: &'static [&'static str],
-) -> Result<Value, String> {
-    if let Some(path) = voice_bin(probe) {
-        return Ok(json!({
-            "status": "already_installed", "engine": engine,
-            "path": path.to_string_lossy(),
-            "setup": install_snapshot(),
-        }));
-    }
-    if !voice_installable(probe) {
-        return Err("이 플랫폼에서는 Homebrew를 통한 자동 설치만 지원합니다.".into());
-    }
-    if install_active() {
-        return Ok(json!({"status": "installing", "setup": install_snapshot()}));
-    }
-    set_install(json!({
-        "status": "downloading", "engine": engine, "backend": "homebrew",
-        "tag": formula, "downloaded": 0, "total": 0,
-        "file": format!("brew install {formula}"), "error": "",
-    }));
-    let brew = brew_bin().ok_or("Homebrew를 찾지 못했습니다.")?;
-    let task_state = state.clone();
-    tokio::spawn(async move {
-        let output = tokio::time::timeout(
-            Duration::from_secs(1800),
-            Command::new(&brew).args(["install", formula]).output(),
-        )
-        .await;
-        let result = match output {
-            Ok(Ok(out)) if out.status.success() => json!({
-                "status": "installed", "engine": engine, "backend": "homebrew",
-                "tag": formula, "downloaded": 0, "total": 0, "file": "", "error": "",
-                "updatedAt": chrono::Utc::now().to_rfc3339(),
-            }),
-            Ok(Ok(out)) => json!({
-                "status": "failed", "engine": engine, "backend": "homebrew",
-                "tag": formula, "downloaded": 0, "total": 0, "file": "",
-                "error": String::from_utf8_lossy(&out.stderr).trim(),
-                "updatedAt": chrono::Utc::now().to_rfc3339(),
-            }),
-            Ok(Err(error)) => json!({
-                "status": "failed", "engine": engine, "backend": "homebrew",
-                "tag": formula, "downloaded": 0, "total": 0, "file": "",
-                "error": error.to_string(), "updatedAt": chrono::Utc::now().to_rfc3339(),
-            }),
-            Err(_) => json!({
-                "status": "failed", "engine": engine, "backend": "homebrew",
-                "tag": formula, "downloaded": 0, "total": 0, "file": "",
-                "error": "설치 시간 초과", "updatedAt": chrono::Utc::now().to_rfc3339(),
-            }),
-        };
-        let _ = &task_state;
-        set_install(result);
-    });
-    Ok(json!({"status": "installing", "engine": engine, "setup": install_snapshot()}))
-}
-
-/// One-click Piper install: pipx where a shell and Homebrew are available,
-/// otherwise the platform Python with `pip --user`.
-fn piper_voice_dir(state: &AppState) -> PathBuf {
-    models_dir(state).join("piper-voices")
-}
-
-fn first_piper_voice(dir: &Path) -> Option<PathBuf> {
-    let entries = std::fs::read_dir(dir).ok()?;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path
-            .extension()
-            .map(|value| value.to_string_lossy().eq_ignore_ascii_case("onnx"))
-            .unwrap_or(false)
-        {
-            let mut config = path.as_os_str().to_os_string();
-            config.push(".json");
-            if Path::new(&config).is_file() {
-                return Some(path);
-            }
-        }
-    }
-    None
-}
-
-/// Downloads a Korean Piper voice (weights + config) from rhasspy/piper-voices
-/// so the runtime install finishes with a usable voice instead of a manual step.
-async fn download_piper_voice(state: &AppState) -> Result<PathBuf, String> {
-    let dir = piper_voice_dir(state);
-    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    if let Some(existing) = first_piper_voice(&dir) {
-        return Ok(existing);
-    }
-    let client = reqwest::Client::new();
-    let tree: Value = client
-        .get("https://huggingface.co/api/models/rhasspy/piper-voices/tree/main?recursive=true")
-        .header("User-Agent", "dominion")
-        .timeout(Duration::from_secs(60))
-        .send()
-        .await
-        .map_err(|error| format!("Piper 음성 목록 조회 실패: {error}"))?
-        .error_for_status()
-        .map_err(|error| format!("Piper 음성 목록 HTTP 오류: {error}"))?
-        .json()
-        .await
-        .map_err(|error| format!("Piper 음성 목록 응답 오류: {error}"))?;
-    let paths = tree
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|item| item["type"] == "file")
-        .filter_map(|item| item["path"].as_str().map(str::to_string))
-        .collect::<Vec<_>>();
-    let voice = paths
-        .iter()
-        .find(|path| path.contains("ko_KR") && path.ends_with(".onnx"))
-        .or_else(|| paths.iter().find(|path| path.ends_with(".onnx")))
-        .ok_or("Piper 음성 파일을 찾지 못했습니다.")?
-        .clone();
-    let config = format!("{voice}.json");
-    for path in [&voice, &config] {
-        let url = format!("https://huggingface.co/rhasspy/piper-voices/resolve/main/{path}");
-        let bytes = client
-            .get(&url)
-            .header("User-Agent", "dominion")
-            .timeout(Duration::from_secs(900))
-            .send()
-            .await
-            .map_err(|error| format!("Piper 음성 다운로드 실패: {error}"))?
-            .error_for_status()
-            .map_err(|error| format!("Piper 음성 HTTP 오류: {error}"))?
-            .bytes()
-            .await
-            .map_err(|error| format!("Piper 음성 본문 오류: {error}"))?;
-        let name = path.rsplit('/').next().unwrap_or("voice.onnx");
-        std::fs::write(dir.join(name), &bytes).map_err(|error| error.to_string())?;
-    }
-    first_piper_voice(&dir).ok_or_else(|| "Piper 음성을 저장하지 못했습니다.".to_string())
-}
-
-async fn install_piper(state: AppState) -> Result<Value, String> {
-    if let Some(path) = voice_bin(&["piper"]) {
-        return Ok(json!({
-            "status": "already_installed", "engine": "piper",
-            "path": path.to_string_lossy(),
-            "setup": install_snapshot(),
-        }));
-    }
-    if install_active() {
-        return Ok(json!({"status": "installing", "setup": install_snapshot()}));
-    }
-    let (program, args): (String, Vec<String>) = if cfg!(windows) {
-        let python = std::env::var("DOMINION_PYTHON")
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "python".into());
-        (
-            python,
-            vec!["-m".into(), "pip".into(), "install".into(), "--user".into(), "piper-tts".into()],
-        )
-    } else {
-        (
-            "sh".into(),
-            vec![
-                "-lc".into(),
-                "command -v pipx >/dev/null 2>&1 || brew install pipx; pipx install piper-tts".into(),
-            ],
-        )
-    };
-    set_install(json!({
-        "status": "downloading", "engine": "piper", "backend": "pipx",
-        "tag": "piper-tts", "downloaded": 0, "total": 0,
-        "file": "pipx install piper-tts", "error": "",
-    }));
-    let task_state = state.clone();
-    tokio::spawn(async move {
-        let output = tokio::time::timeout(
-            Duration::from_secs(1800),
-            Command::new(&program).args(&args).output(),
-        )
-        .await;
-        let installed = voice_bin(&["piper"]);
-        let result = match output {
-            Ok(Ok(out)) if out.status.success() && installed.is_some() => {
-                match download_piper_voice(&task_state).await {
-                    Ok(voice) => json!({
-                        "status": "installed", "engine": "piper", "backend": "pipx",
-                        "tag": "piper-tts", "downloaded": 0, "total": 0,
-                        "file": voice.to_string_lossy(), "error": "",
-                        "updatedAt": chrono::Utc::now().to_rfc3339(),
-                    }),
-                    Err(error) => json!({
-                        "status": "failed", "engine": "piper", "backend": "pipx",
-                        "tag": "piper-tts", "downloaded": 0, "total": 0, "file": "",
-                        "error": format!("Piper 실행기는 설치됐지만 음성 파일을 받지 못했습니다: {error}"),
-                        "updatedAt": chrono::Utc::now().to_rfc3339(),
-                    }),
-                }
-            }
-            Ok(Ok(out)) if out.status.success() => json!({
-                "status": "failed", "engine": "piper", "backend": "pipx",
-                "tag": "piper-tts", "downloaded": 0, "total": 0, "file": "",
-                "error": "설치는 끝났지만 piper 실행 파일을 찾지 못했습니다.",
-                "updatedAt": chrono::Utc::now().to_rfc3339(),
-            }),
-            Ok(Ok(out)) => json!({
-                "status": "failed", "engine": "piper", "backend": "pipx",
-                "tag": "piper-tts", "downloaded": 0, "total": 0, "file": "",
-                "error": String::from_utf8_lossy(&out.stderr).trim(),
-                "updatedAt": chrono::Utc::now().to_rfc3339(),
-            }),
-            Ok(Err(error)) => json!({
-                "status": "failed", "engine": "piper", "backend": "pipx",
-                "tag": "piper-tts", "downloaded": 0, "total": 0, "file": "",
-                "error": error.to_string(), "updatedAt": chrono::Utc::now().to_rfc3339(),
-            }),
-            Err(_) => json!({
-                "status": "failed", "engine": "piper", "backend": "pipx",
-                "tag": "piper-tts", "downloaded": 0, "total": 0, "file": "",
-                "error": "설치 시간 초과", "updatedAt": chrono::Utc::now().to_rfc3339(),
-            }),
-        };
-        let _ = &task_state;
-        set_install(result);
-    });
-    Ok(json!({"status": "installing", "engine": "piper", "setup": install_snapshot()}))
-}
-
 pub async fn install_runtime(state: AppState, engine: &str) -> Result<Value, String> {
-    if engine == "whisper-cpp" {
-        return install_brew_voice(
-            state,
-            "whisper-cpp",
-            "whisper-cpp",
-            &["whisper-cli", "whisper-cpp"],
-        )
-        .await;
-    }
-    if engine == "piper" {
-        return install_piper(state).await;
-    }
     if engine == "ollama" {
         if let Some(path) = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
             .map(|dir| dir.join("ollama"))
@@ -2106,30 +1816,6 @@ pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, Str
     } else {
         managed_model_path(state, id)
     }.ok_or_else(|| format!("설치된 모델을 찾을 수 없습니다: {id}"))?;
-    // Voice weights are served by /api/voice/*, not by llama-server. Returning
-    // a distinct state keeps a downloaded Whisper model from being launched as
-    // a chat model.
-    {
-        let name = resolved
-            .file_name()
-            .map(|value| value.to_string_lossy().to_ascii_lowercase())
-            .unwrap_or_default();
-        let ext = resolved
-            .extension()
-            .map(|value| value.to_string_lossy().to_ascii_lowercase())
-            .unwrap_or_default();
-        let speech = (ext == "gguf" || ext == "bin" || ext == "onnx")
-            && (name.contains("whisper") || name.contains("ggml") || ext == "onnx");
-        if speech {
-            let kind = if ext == "onnx" { "piper" } else { "whisper" };
-            return Ok(json!({
-                "status": "voice_ready",
-                "kind": kind,
-                "id": id,
-                "model": resolved.to_string_lossy(),
-            }));
-        }
-    }
     if resolved.is_dir() {
         if mlx_runtime_python(state).is_none() {
             return Err("MLX 실행기가 필요합니다. 모델 관리의 실행기 탭에서 설치하세요.".into());
@@ -2483,26 +2169,7 @@ fn hf_catalog_url(
         if !query.trim().is_empty() {
             pairs.append_pair("search", query.trim());
         }
-        pairs.append_pair(
-            "filter",
-            match format {
-                "mlx" => "mlx",
-                "onnx" => "onnx",
-                _ => "gguf",
-            },
-        );
-        if format == "ggml" {
-            if query.trim().is_empty() {
-                pairs.append_pair("search", "whisper");
-            }
-            pairs.append_pair("pipeline_tag", "automatic-speech-recognition");
-        }
-        if format == "onnx" {
-            if query.trim().is_empty() {
-                pairs.append_pair("search", "piper");
-            }
-            pairs.append_pair("pipeline_tag", "text-to-speech");
-        }
+        pairs.append_pair("filter", if format == "mlx" { "mlx" } else { "gguf" });
         pairs.append_pair("sort", sort);
         pairs.append_pair("direction", "-1");
         pairs.append_pair("limit", &limit.clamp(1, 100).to_string());

@@ -1,8 +1,12 @@
 //! Bounded SSE framing and optional text tool-call protocol for compatible local models.
 use serde_json::{json, Value};
 
-pub(super) async fn tool_manual(state: &crate::state::AppState, native: &[Value], query: &str) -> String {
-    let mut manual = crate::engine::chat::harness_prompts::effective(state,"compat.tool_header");
+pub(super) async fn tool_manual(native: &[Value], query: &str) -> String {
+    let mut manual = String::from(
+        "You cannot use native function calling. To call a tool, output exactly one line:\n\
+         <tool_call>{\"name\":\"tool_name\",\"arguments\":{...}}</tool_call>\n\
+         Available tools:",
+    );
     let lower = query.to_lowercase();
     let mut ranked = native.to_vec();
     ranked.sort_by_key(|definition| {
@@ -61,8 +65,7 @@ pub(super) async fn tool_manual(state: &crate::state::AppState, native: &[Value]
             function.get("parameters").cloned().unwrap_or(json!({}))
         ));
     }
-    manual.push('\n');
-    manual.push_str(&crate::engine::chat::harness_prompts::effective(state,"compat.tool_example"));
+    manual.push_str("\nExample: <tool_call>{\"name\":\"workspace_read\",\"arguments\":{\"path\":\"a.txt\"}}</tool_call>");
     manual
 }
 

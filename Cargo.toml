@@ -1,23 +1,20 @@
 [workspace]
-members = [".", "crates/dominion-core", "crates/dominion-algorithms", "crates/dominion-agent-sdk", "crates/dominion-extensions", "crates/dominion-harness"]
+members = [".", "crates/dominion-core", "crates/dominion-algorithms"]
 
 [package]
-name = "dominion"
+name = "dominion-rust"
 version = "0.4.5"
 edition = "2021"
 license = "MIT"
 description = "Local-first Rust AI agent workspace and execution engine"
-repository = "https://github.com/hushmind3/dominion"
+repository = "https://github.com/hushmind3/dominion-rust"
 readme = "README.md"
 
 [dependencies]
 dominion-core = { path = "crates/dominion-core" }
 dominion-algorithms = { path = "crates/dominion-algorithms" }
-dominion-agent-sdk = { path = "crates/dominion-agent-sdk" }
-dominion-extensions = { path = "crates/dominion-extensions" }
 axum = "0.7"
 tokio = { version = "1", features = ["full"] }
-libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tower-http = { version = "0.5", features = ["fs", "cors", "trace"] }
@@ -32,8 +29,6 @@ chacha20poly1305 = "0.10"
 rand = "0.8"
 base64 = "0.22"
 sha2 = "0.10"
-pdf-extract = "=0.12.1"
-hmac = "0.12"
 
 
 [dev-dependencies]
