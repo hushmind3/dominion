@@ -17,9 +17,9 @@ export function SdkSteering({run,disabled,onChanged}:{run:SdkRun;disabled:boolea
   catch(e){setError((e as Error).message)}
   finally{await onChanged();setBusy(false)}
  }
- return <div className="mt-3 grid gap-2 rounded-lg border border-divider p-3 text-xs">
+ return <div className="mt-3 grid gap-2 rounded-lg border border-[#E7E0D5] p-3 text-xs">
   <strong>{tr('작업 지시 변경','Steer this run')}</strong>
-  {(run.steering||[]).map(d=><div key={d.revision} className="rounded bg-surface-warm p-2"><strong>#{d.revision} · {d.mode==='replace'?tr('목표 변경','Replace'):tr('추가 지시','Append')}</strong><p className="whitespace-pre-wrap break-words">{d.instruction}</p></div>)}
+  {(run.steering||[]).map(d=><div key={d.revision} className="rounded bg-[#F3EEE5] p-2"><strong>#{d.revision} · {d.mode==='replace'?tr('목표 변경','Replace'):tr('추가 지시','Append')}</strong><p className="whitespace-pre-wrap break-words">{d.instruction}</p></div>)}
   {eligible?<form className="grid gap-2" onSubmit={e=>{e.preventDefault();void submit()}}>
    <SelectInput aria-label={tr('지시 방식','Instruction mode')} value={mode} onChange={e=>setMode(e.target.value)}><option value="append">{tr('추가 지시','Append')}</option><option value="replace">{tr('기존 목표 변경','Replace')}</option></SelectInput>
    <TextArea aria-label={tr('새 지시','New instruction')} value={instruction} onChange={e=>setInstruction(e.target.value)} maxLength={4000}/>

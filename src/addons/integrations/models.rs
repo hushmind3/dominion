@@ -1225,23 +1225,6 @@ pub fn runtimes(state: &AppState) -> Value {
 
 /// Voice engines are looked up on PATH plus the usual Homebrew and user bin
 /// folders, because a GUI-launched app does not inherit a shell PATH.
-fn runnable_voice_binary(path: &Path) -> bool {
-    if !path.is_file() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        return std::fs::metadata(path)
-            .map(|meta| meta.permissions().mode() & 0o111 != 0)
-            .unwrap_or(false);
-    }
-    #[cfg(not(unix))]
-    {
-        true
-    }
-}
-
 pub(crate) fn voice_bin(names: &[&str]) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
     dirs.push(PathBuf::from("/opt/homebrew/bin"));
@@ -1254,7 +1237,7 @@ pub(crate) fn voice_bin(names: &[&str]) -> Option<PathBuf> {
         for name in names {
             for candidate in [name.to_string(), format!("{name}{}", std::env::consts::EXE_SUFFIX)] {
                 let path = dir.join(candidate);
-                if runnable_voice_binary(&path) {
+                if path.is_file() {
                     return Some(path);
                 }
             }
@@ -3645,25 +3628,6 @@ mod tests {
         assert!(!valid_hf_revision("../main"));
         assert!(!valid_hf_revision("0123456789abcdef0123456789abcdef0123456/"));
         assert!(!valid_hf_revision("0123456789abcdef0123456789abcdef0123456z"));
-    }
-
-    #[test]
-    fn voice_engine_probe_rejects_missing_and_non_executable_files() {
-        let dir=std::env::temp_dir().join(format!("dominion-voice-probe-{}",uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let bin=dir.join("whisper-cli");
-        assert!(!runnable_voice_binary(&bin));
-        std::fs::write(&bin,b"stub").unwrap();
-        #[cfg(unix)] {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&bin,std::fs::Permissions::from_mode(0o644)).unwrap();
-            assert!(!runnable_voice_binary(&bin));
-            std::fs::set_permissions(&bin,std::fs::Permissions::from_mode(0o755)).unwrap();
-            assert!(runnable_voice_binary(&bin));
-        }
-        #[cfg(not(unix))]
-        assert!(runnable_voice_binary(&bin));
-        let _=std::fs::remove_dir_all(&dir);
     }
 
     #[test]

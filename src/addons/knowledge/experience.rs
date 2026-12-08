@@ -15,77 +15,19 @@ fn adaptive_cache() -> &'static Mutex<HashMap<String,Vec<String>>> {
  CACHE.get_or_init(||Mutex::new(HashMap::new()))
 }
 fn adaptive_key(state:&AppState,scope:&MemoryScope,query:&str,execution_id:Option<&str>)->String{
- let version=match state.store.experience_corpus_revision(){
-     Ok((epoch,revision))=>format!("{epoch}:{revision}"),
-     Err(_)=>{
-         // Older restored snapshots might lack the revision table. Scan
-         // content only in that fallback, instead of risking a stale key.
-         let corpus=state.store.all("experience").iter().map(|record|format!(
-             "{}:{}:{}:{}:{}",
-             record["id"].as_str().unwrap_or(""),
-             record["status"].as_str().unwrap_or(""),
-             record["request"].as_str().unwrap_or(""),
-             record["lesson"].as_str().unwrap_or(""),
-             record["signature"].as_str().unwrap_or("")))
-             .collect::<Vec<_>>().join("\n");
-         memory::stable_id(&[&corpus])
-     }
- };
- let embedding_model=std::env::var("DOMINION_EMBEDDING_MODEL").unwrap_or_default();
- let rerank_url=std::env::var("DOMINION_RERANK_URL").unwrap_or_default();
- memory::stable_id(&[
-     &state.config.data_dir.to_string_lossy(),&scope.partition_key,
-     scope.agent_id.as_deref().unwrap_or(""),query,execution_id.unwrap_or(""),
-     &version,&embedding_model,&rerank_url,
- ])
+ memory::stable_id(&[&state.config.data_dir.to_string_lossy(),&scope.partition_key,scope.agent_id.as_deref().unwrap_or(""),query,execution_id.unwrap_or("")])
 }
-/// Union bounded recent cases with lexically precise older experiences
-/// before optional embeddings. Never spend more than 256 local vector inputs.
-fn hybrid_prime_pool(query:&str,candidates:Vec<Value>,failure_weight:f64)->Vec<Value>{
- const CAP:usize=256;
- const RECENT:usize=224;
- const LEXICAL:usize=32;
- if candidates.len()<=CAP{return candidates;}
- let ranked=dominion_algorithms::experience::ranked_indices(
-     query,&candidates,failure_weight,LEXICAL);
- let mut included=vec![false;candidates.len()];
- let mut selected=RECENT;
- for slot in included.iter_mut().take(RECENT){*slot=true;}
- for index in ranked {
-     if selected>=CAP{break;}
-     if !included[index]{included[index]=true;selected+=1;}
- }
- for slot in included.iter_mut().skip(RECENT){
-     if selected>=CAP{break;}
-     if !*slot{*slot=true;selected+=1;}
- }
- candidates.into_iter().enumerate().filter_map(|(index,record)|
-     included[index].then_some(record)).collect()
-}
-
 pub async fn prime_retrieval(state:&AppState,scope:&MemoryScope,query:&str,execution_id:Option<&str>){
- let version_key=adaptive_key(state,scope,query,execution_id);
- let weight=crate::engine::algorithms::choose_for_agent(
-    state,"memory.retrieval",scope.agent_id.as_deref(),execution_id)
-    .and_then(|algorithm|algorithm["parameters"]["failureWeight"].as_f64())
-    .unwrap_or(1.12).clamp(1.0,2.0);
- let authorized=state.store.all("experience").into_iter()
-    .filter(|r|r["status"]=="active"&&visible(r,scope)).collect::<Vec<_>>();
- let candidates=hybrid_prime_pool(query,authorized,weight);
+ let candidates=state.store.all("experience").into_iter().filter(|r|r["status"]=="active"&&visible(r,scope)).take(256).collect::<Vec<_>>();
  if candidates.is_empty(){return;}
  let documents=candidates.iter().map(|r|format!("{}\n{}\n{}",r["request"].as_str().unwrap_or(""),r["lesson"].as_str().unwrap_or(""),r["signature"].as_str().unwrap_or(""))).collect::<Vec<_>>();
  let(scores,_)=crate::engine::chat::hybrid_retrieval::scores(query,&documents).await;
  if scores.len()!=candidates.len()||scores.iter().all(|score|*score<=0.0){return;}
-
+ let weight=crate::engine::algorithms::choose_for_agent(state,"memory.retrieval",scope.agent_id.as_deref(),execution_id).and_then(|a|a["parameters"]["failureWeight"].as_f64()).unwrap_or(1.12).clamp(1.0,2.0);
  let mut ranked=candidates.into_iter().zip(scores).map(|(r,score)|(score*if r["outcome"]=="failure"{weight}else{1.0},r["id"].as_str().unwrap_or("").to_string())).filter(|(_,id)|!id.is_empty()).collect::<Vec<_>>();
  ranked.sort_by(|a,b|b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
  let ids=ranked.into_iter().filter(|(score,_)|*score>0.0).take(32).map(|(_,id)|id).collect();
- // A case correction, revocation or database restore during the async
- // embedding request must not publish its stale ranking as current evidence.
- if adaptive_key(state,scope,query,execution_id)!=version_key{return;}
- let mut cache=adaptive_cache().lock().unwrap();
- if cache.len()>=4096{cache.clear();}
- cache.insert(version_key,ids);
+ let mut cache=adaptive_cache().lock().unwrap();if cache.len()>4096{cache.clear();}cache.insert(adaptive_key(state,scope,query,execution_id),ids);
 }
 
 pub(crate) fn visible(record: &Value, scope: &MemoryScope) -> bool {
@@ -368,26 +310,14 @@ pub fn retrieve_with_execution(
         let by_id=candidates.into_iter().map(|r|(r["id"].as_str().unwrap_or("").to_string(),r)).collect::<BTreeMap<_,_>>();
         ids.into_iter().filter_map(|id|by_id.get(&id).cloned()).take(limit.clamp(1,8)).collect()
     }else{rank_authorized(query,candidates,"local-semantic-hybrid-2026",failure_boost,limit)};
-    // A case can be corrected, revoked or reused by another room between
-    // ranking and prompt injection. Re-read and validate its scope under the
-    // same SQLite write lock that increments usage; never return stale
-    // unauthorized text or lose concurrent use counts.
-    let mut admitted=Vec::with_capacity(selected.len());
     for record in &selected {
-        let Some(id)=record["id"].as_str().filter(|id|!id.is_empty()) else{continue;};
-        let initial=json!({"id":id});
-        if let Ok(updated)=state.store.mutate_record("experience",id,initial,|current|{
-            if current["status"]!="active"||!visible(current,scope){
-                return Err("experience is no longer active or visible".into());
-            }
-            current["uses"]=json!(current["uses"].as_u64().unwrap_or(0).saturating_add(1));
-            current["lastUsedAt"]=json!(chrono::Utc::now().to_rfc3339());
-            Ok(Vec::new())
-        }){
-            admitted.push(updated);
+        if let Some(mut stored) = state.store.get("experience", record["id"].as_str().unwrap_or("")) {
+            stored["uses"] = json!(stored["uses"].as_u64().unwrap_or(0) + 1);
+            stored["lastUsedAt"] = json!(chrono::Utc::now().to_rfc3339());
+            state.store.put("experience", &stored);
         }
     }
-    admitted
+    selected
 }
 
 #[allow(dead_code)] // compatibility wrapper; snapshots use the manifest form
@@ -1103,86 +1033,6 @@ mod tests {
         let state = AppState::new(config, store, vault);
         state.store.put("session", &json!({"id":"s","agentId":"a"}));
         (state, dir)
-    }
-
-    #[test]
-    fn experience_rank_cache_key_is_versioned_and_not_changed_by_read_counters(){
-        let (state,dir)=state();
-        let scope=MemoryScope::for_session(&state.store,"s",Some("a"));
-        let original=adaptive_key(&state,&scope,"SQLite database",None);
-        state.store.put("experience",&json!({"id":"case","status":"active",
-            "scope":"agent","agentId":"a","partitionKey":scope.partition_key,
-            "request":"SQLite database","lesson":"WAL checkpoint"})).unwrap();
-        let inserted=adaptive_key(&state,&scope,"SQLite database",None);
-        assert_ne!(original,inserted);
-        let mut used=state.store.get("experience","case").unwrap();
-        used["uses"]=json!(2);
-        used["lastUsedAt"]=json!("2026-11-30T01:00:00Z");
-        state.store.put("experience",&used).unwrap();
-        assert_eq!(adaptive_key(&state,&scope,"SQLite database",None),inserted);
-        used["lesson"]=json!("Verified checkpoint protocol");
-        state.store.put("experience",&used).unwrap();
-        assert_ne!(adaptive_key(&state,&scope,"SQLite database",None),inserted);
-        let _=std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn concurrent_experience_uses_are_atomic_and_scope_scoped(){
-        let (state,dir)=state();
-        let scope=MemoryScope::for_session(&state.store,"s",Some("a"));
-        state.store.put("experience",&json!({"id":"reused-case",
-            "status":"active","scope":"agent","agentId":"a",
-            "partitionKey":scope.partition_key,
-            "request":"SQLite WAL 복구","signature":"sqlite wal",
-            "lesson":"WAL 복구 검사","outcome":"failure","uses":0})).unwrap();
-        std::thread::scope(|threads|{
-            for _ in 0..16{
-                threads.spawn(||{
-                    let selected=retrieve_with_execution(
-                        &state,&scope,"SQLite WAL 복구",1,None);
-                    assert_eq!(selected.len(),1);
-                    assert_eq!(selected[0]["id"],"reused-case");
-                });
-            }
-        });
-        assert_eq!(state.store.get("experience","reused-case").unwrap()["uses"],16);
-        let other=MemoryScope::for_session(&state.store,"s",Some("b"));
-        assert!(retrieve_with_execution(&state,&other,"SQLite WAL 복구",1,None).is_empty());
-        assert_eq!(state.store.get("experience","reused-case").unwrap()["uses"],16,
-            "an unauthorized agent must not increment another actor's cases");
-        let mut revoked=state.store.get("experience","reused-case").unwrap();
-        revoked["status"]=json!("superseded");
-        state.store.put("experience",&revoked).unwrap();
-        assert!(retrieve_with_execution(&state,&scope,"SQLite WAL 복구",1,None).is_empty());
-        let _=std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn old_specific_incident_is_considered_after_400_newer_memories(){
-        let (state,dir)=state();
-        let scope=MemoryScope::for_session(&state.store,"s",Some("a"));
-        let mut records=Vec::new();
-        for index in 0..400{
-            records.push(json!({"id":format!("recent-{index}"),
-                "request":"일반 보고서 작성","lesson":"문서 도구 호출",
-                "status":"active","scope":"agent","agentId":"a",
-                "partitionKey":scope.partition_key,"outcome":"success"}));
-        }
-        records.push(json!({"id":"old-important",
-            "request":"Windows SQLite WAL 충돌 복구",
-            "lesson":"데이터베이스 잠금 이후 WAL 체크포인트 동기화",
-            "status":"active","scope":"agent","agentId":"a",
-            "partitionKey":scope.partition_key,"outcome":"failure"}));
-        let pool=hybrid_prime_pool("SQLite WAL 충돌 복구",records.clone(),1.12);
-        assert_eq!(pool.len(),256);
-        assert!(pool.iter().any(|row|row["id"]=="old-important"));
-        assert!(pool.iter().any(|row|row["id"]=="recent-223"));
-        assert!(!pool.iter().any(|row|row["id"]=="recent-399"));
-        assert_eq!(hybrid_prime_pool("unrelated",records.clone(),1.12).len(),256);
-        let other=MemoryScope::for_session(&state.store,"s",Some("b"));
-        let private=records.into_iter().filter(|row|visible(row,&other)).collect();
-        assert!(hybrid_prime_pool("SQLite WAL 충돌 복구",private,1.12).is_empty());
-        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]

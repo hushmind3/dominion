@@ -1,218 +1,145 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
-import {LoaderCircle,Mic} from 'lucide-react'
+import {Mic} from 'lucide-react'
 import {Button} from './Primitives'
 import {useLocale} from '../i18n'
 import {apiFetch} from '../api'
-import {encodePcm16Wav} from './voiceCapture'
-import {stopExclusivePlayback} from './voicePlayback'
-import {useVoiceEngineStatus} from './voiceStatus'
 
 type VoiceButtonProps={onText:(text:string)=>void;disabled?:boolean}
-type Recording={
- context:AudioContext;stream:MediaStream;source:MediaStreamAudioSourceNode;
- node:ScriptProcessorNode;silent:GainNode;chunks:Float32Array[];timer:number
-}
-type Phase='idle'|'starting'|'recording'|'transcribing'|'browser'
-const MAX_RECORD_MS=90_000
 
-function releaseRecording(recording:Recording){
- window.clearTimeout(recording.timer)
- recording.node.onaudioprocess=null
- recording.source.disconnect()
- recording.node.disconnect()
- recording.silent.disconnect()
- recording.stream.getTracks().forEach(track=>track.stop())
- void recording.context.close().catch(()=>{})
-}
+type VoiceStatus={whisper?:{available?:boolean}}
 
-/** Browser recognition is used only when available; the local Whisper route
- * requires a real microphone and a running model. Every acquisition and upload
- * is scoped to the component lifetime, including pending permission prompts. */
+/// Mic button with two backends. When the local Whisper runtime and model are
+/// installed the app records 16 kHz mono WAV in the browser and posts it to
+/// /api/voice/transcribe; otherwise it falls back to the browser speech engine.
 export function VoiceButton({onText,disabled}:VoiceButtonProps){
  const locale=useLocale()
- const en=locale==='en'
+ const label=locale==='ko'?'음성 입력':'Voice input'
+ const listeningLabel=locale==='ko'?'듣는 중':'Listening'
+ const unsupportedLabel=locale==='ko'?'이 브라우저에서는 음성 입력을 쓸 수 없습니다':'Voice input is unavailable in this browser'
  const [listening,setListening]=useState(false)
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
- const status=useVoiceEngineStatus()
- const serverReady=Boolean(status?.whisper?.available)
- const voiceLanguages=status?.whisper?.languages||null
- const mounted=useRef(false)
- const generation=useRef(0)
- const phase=useRef<Phase>('idle')
- const recordingRef=useRef<Recording|null>(null)
+ const [serverReady,setServerReady]=useState(false)
  const recognitionRef=useRef<any>(null)
- const uploadRef=useRef<AbortController|null>(null)
- const hasMicrophone=typeof navigator!=='undefined'&&Boolean(navigator.mediaDevices?.getUserMedia)
- const hasBrowserRecognition=typeof window!=='undefined'&&Boolean((window as any).SpeechRecognition||(window as any).webkitSpeechRecognition)
- const serverMatchesLocale=serverReady&&(voiceLanguages===null||voiceLanguages.includes(en?'en':'ko'))
- const available=(serverMatchesLocale&&hasMicrophone)||hasBrowserRecognition
- const unavailableLabel=en?'Voice input needs local Whisper or browser speech recognition.':'음성 입력에는 로컬 Whisper 또는 브라우저 음성인식이 필요합니다.'
+ const recorderRef=useRef<{context:AudioContext;stream:MediaStream;node:ScriptProcessorNode;chunks:Float32Array[]}|null>(null)
+ const supported=typeof window!=='undefined'&&(Boolean((window as any).SpeechRecognition||(window as any).webkitSpeechRecognition)
+  ||Boolean(navigator.mediaDevices?.getUserMedia))
 
  useEffect(()=>{
-  mounted.current=true
-  return ()=>{
-   mounted.current=false
-   generation.current++
-   uploadRef.current?.abort()
-   uploadRef.current=null
-   if(recordingRef.current){releaseRecording(recordingRef.current);recordingRef.current=null}
-   const recognition=recognitionRef.current
-   recognitionRef.current=null
-   try{recognition?.abort()}catch{/* already ended */}
-   phase.current='idle'
-  }
+  let alive=true
+  void apiFetch('/api/voice/status').then(response=>response.json() as Promise<VoiceStatus>).then(status=>{
+   if(alive)setServerReady(Boolean(status?.whisper?.available))
+  }).catch(()=>{if(alive)setServerReady(false)})
+  return ()=>{alive=false}
  },[])
 
  const stopRecording=useCallback(async()=>{
-  const recording=recordingRef.current
-  if(!recording||phase.current!=='recording')return
-  recordingRef.current=null
-  phase.current='transcribing'
+  const active=recorderRef.current
+  recorderRef.current=null
   setListening(false)
-  const ticket=++generation.current
-  const chunks=recording.chunks
-  const rate=recording.context.sampleRate
-  releaseRecording(recording)
-  const length=chunks.reduce((sum,chunk)=>sum+chunk.length,0)
-  if(length<Math.floor(rate/10)){
-   phase.current='idle'
-   setError(en?'Recording was too short.':'녹음 시간이 너무 짧습니다.')
-   return
-  }
-  const samples=new Float32Array(length)
+  if(!active)return
+  active.node.disconnect()
+  active.stream.getTracks().forEach(track=>track.stop())
+  await active.context.close().catch(()=>{})
+  const total=active.chunks.reduce((sum,chunk)=>sum+chunk.length,0)
+  if(total<1600)return
+  const samples=new Float32Array(total)
   let offset=0
-  for(const chunk of chunks){samples.set(chunk,offset);offset+=chunk.length}
-  const controller=new AbortController()
-  uploadRef.current=controller
+  for(const chunk of active.chunks){samples.set(chunk,offset);offset+=chunk.length}
+  const wav=encodeWav(samples,active.context.sampleRate)
   setBusy(true)
   try{
-   const response=await apiFetch('/api/voice/transcribe?lang='+(en?'en':'ko'),{
-    method:'POST',headers:{'Content-Type':'audio/wav'},body:encodePcm16Wav(samples,rate),signal:controller.signal
-   })
+   const response=await apiFetch('/api/voice/transcribe',{method:'POST',headers:{'Content-Type':'audio/wav'},body:wav})
    const payload=await response.json().catch(()=>({}))
-   if(!response.ok)throw Error(String(payload?.error||response.status))
-   if(!mounted.current||ticket!==generation.current||controller.signal.aborted)return
+   if(!response.ok)throw new Error(String(payload?.error||response.status))
    const text=String(payload?.text||'').trim()
    if(text)onText(text)
-   else setError(en?'No speech was recognized.':'인식된 말이 없습니다.')
+   else setError(locale==='ko'?'인식된 말이 없습니다.':'No speech recognised.')
   }catch(reason){
-   if(mounted.current&&ticket===generation.current&&!controller.signal.aborted)
-    setError(reason instanceof Error?reason.message:String(reason))
+   setError(reason instanceof Error?reason.message:String(reason))
   }finally{
-   if(uploadRef.current===controller)uploadRef.current=null
-   if(mounted.current&&ticket===generation.current){phase.current='idle';setBusy(false)}
+   setBusy(false)
   }
- },[en,onText])
+ },[locale,onText])
 
  const startRecording=useCallback(async()=>{
-  if(phase.current!=='idle'||!hasMicrophone)return
-  phase.current='starting'
-  setBusy(true)
-  const ticket=++generation.current
-  let stream:MediaStream|null=null
-  let context:AudioContext|null=null
-  try{
-   stream=await navigator.mediaDevices.getUserMedia({audio:true})
-   if(!mounted.current||ticket!==generation.current){stream.getTracks().forEach(track=>track.stop());return}
-   context=new AudioContext()
-   const source=context.createMediaStreamSource(stream)
-   const node=context.createScriptProcessor(4096,1,1)
-   const silent=context.createGain()
-   silent.gain.value=0
-   const chunks:Float32Array[]=[]
-   node.onaudioprocess=event=>{if(phase.current==='recording')chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)))}
-   source.connect(node)
-   node.connect(silent)
-   silent.connect(context.destination)
-   const recording:Recording={context,stream,source,node,silent,chunks,timer:0}
-   recording.timer=window.setTimeout(()=>{void stopRecording()},MAX_RECORD_MS)
-   recordingRef.current=recording
-   phase.current='recording'
-   setListening(true)
-   stream=null;context=null // recorder now owns both resources
-  }catch(reason){
-   if(mounted.current&&ticket===generation.current)
-    setError(reason instanceof Error?reason.message:String(reason))
-  }finally{
-   stream?.getTracks().forEach(track=>track.stop())
-   if(context)void context.close().catch(()=>{})
-   if(mounted.current&&ticket===generation.current){
-    if(phase.current==='starting')phase.current='idle'
-    setBusy(false)
-   }
-  }
- },[hasMicrophone,stopRecording])
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true})
+  const context=new AudioContext()
+  const source=context.createMediaStreamSource(stream)
+  const node=context.createScriptProcessor(4096,1,1)
+  const chunks:Float32Array[]=[]
+  node.onaudioprocess=event=>{chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)))}
+  source.connect(node)
+  node.connect(context.destination)
+  recorderRef.current={context,stream,node,chunks}
+  setListening(true)
+ },[])
 
  const startBrowserRecognition=useCallback(()=>{
-  if(phase.current!=='idle')return
   const Recognition=(window as any).SpeechRecognition||(window as any).webkitSpeechRecognition
-  if(!Recognition){setError(unavailableLabel);return}
+  if(!Recognition)return
   const recognition=new Recognition()
-  recognition.lang=en?'en-US':'ko-KR'
+  recognition.lang=locale==='ko'?'ko-KR':'en-US'
   recognition.interimResults=false
   recognition.continuous=false
   recognition.onresult=(event:any)=>{
-   if(!mounted.current||recognitionRef.current!==recognition)return
    let text=''
-   for(let i=event.resultIndex;i<event.results.length;i++)text+=event.results[i][0]?.transcript||''
-   if(text.trim())onText(text.trim())
+   for(let index=event.resultIndex;index<event.results.length;index+=1){
+    text+=event.results[index][0]?.transcript||''
+   }
+   const trimmed=text.trim()
+   if(trimmed)onText(trimmed)
   }
-  recognition.onerror=(event:any)=>{
-   if(mounted.current&&recognitionRef.current===recognition)setError(String(event?.error||'voice error'))
-  }
-  recognition.onend=()=>{
-   if(recognitionRef.current!==recognition)return
-   recognitionRef.current=null
-   phase.current='idle'
-   if(mounted.current)setListening(false)
-  }
+  recognition.onerror=(event:any)=>{setError(String(event?.error||'voice error'));setListening(false)}
+  recognition.onend=()=>setListening(false)
   recognitionRef.current=recognition
-  phase.current='browser'
-  try{recognition.start();setListening(true)}
-  catch(reason){
-   recognitionRef.current=null
-   phase.current='idle'
-   setError(reason instanceof Error?reason.message:String(reason))
-  }
- },[en,onText,unavailableLabel])
-
- useEffect(()=>{
-  if(!disabled)return
-  if(phase.current==='idle')return
-  generation.current++
-  uploadRef.current?.abort()
-  uploadRef.current=null
-  if(recordingRef.current){releaseRecording(recordingRef.current);recordingRef.current=null}
-  const recognition=recognitionRef.current
-  recognitionRef.current=null
-  try{recognition?.abort()}catch{/* already ended */}
-  phase.current='idle'
-  setBusy(false);setListening(false)
- },[disabled])
+  setError('')
+  try{recognition.start();setListening(true)}catch{setError('voice start failed')}
+ },[locale,onText])
 
  const toggle=useCallback(()=>{
-  if(phase.current==='recording'){void stopRecording();return}
-  if(phase.current==='browser'){
-   try{recognitionRef.current?.stop()}catch{/* already ended */}
+  if(listening){
+   if(recorderRef.current)void stopRecording()
+   else{try{recognitionRef.current?.stop()}catch{/* already stopped */}}
    return
   }
-  if(phase.current!=='idle')return
   setError('')
-  stopExclusivePlayback()
-  if(serverMatchesLocale&&hasMicrophone)void startRecording()
-  else startBrowserRecognition()
- },[hasMicrophone,serverMatchesLocale,startBrowserRecognition,startRecording,stopRecording])
+  if(serverReady){
+   void startRecording().catch(reason=>setError(reason instanceof Error?reason.message:String(reason)))
+  }else{
+   startBrowserRecognition()
+  }
+ },[listening,serverReady,startRecording,startBrowserRecognition,stopRecording])
 
- const label=listening?(en?'Stop listening':'듣기 중지'):(en?'Voice input':'음성 입력')
- if(!hasMicrophone&&!hasBrowserRecognition)return null
- return <span className="relative inline-flex shrink-0">
-  <Button type="button" variant="ghost" size="icon"
-   className={'!h-7 !w-7 !border-0 !bg-transparent '+(error?'!text-rose-600':listening?'!text-brand':'!text-ink-muted')}
-   title={error||(!available?unavailableLabel:label)} aria-label={label} aria-pressed={listening}
-   disabled={disabled||busy||!available} onClick={toggle}>
-   {busy?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={16}/>}
-  </Button>
-  {error&&<span role="alert" className="absolute bottom-full right-0 z-50 mb-2 w-60 rounded-lg border border-rose-200 bg-white p-2 text-ui-tiny text-rose-700 shadow-lg">{error}</span>}
- </span>
+ useEffect(()=>()=>{try{recognitionRef.current?.stop()}catch{/* already stopped */}},[])
+
+ if(!supported)return null
+ const active=listening||busy
+ return <Button type="button" variant="ghost" size="icon"
+  className={'!h-7 !w-7 !border-0 !bg-transparent '+(active?'!text-rose-600':'!text-[#5C544A]')}
+  title={error||(error?unsupportedLabel:(listening?listeningLabel:label))}
+  aria-label={listening?listeningLabel:label}
+  aria-pressed={active}
+  disabled={disabled||busy}
+  onClick={toggle}><Mic size={16}/></Button>
+}
+
+function encodeWav(samples: Float32Array, inputRate: number): Blob {
+ const targetRate=16000
+ const ratio=inputRate/targetRate
+ const length=Math.max(1,Math.floor(samples.length/ratio))
+ const buffer=new ArrayBuffer(44+length*2)
+ const view=new DataView(buffer)
+ const text=(offset:number,value:string)=>{for(let index=0;index<value.length;index+=1)view.setUint8(offset+index,value.charCodeAt(index))}
+ text(0,'RIFF'); view.setUint32(4,36+length*2,true); text(8,'WAVE'); text(12,'fmt ')
+ view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,1,true)
+ view.setUint32(24,targetRate,true); view.setUint32(28,targetRate*2,true)
+ view.setUint16(32,2,true); view.setUint16(34,16,true); text(36,'data'); view.setUint32(40,length*2,true)
+ let offset=44
+ for(let index=0;index<length;index+=1){
+  const sample=samples[Math.floor(index*ratio)]||0
+  view.setInt16(offset,Math.max(-1,Math.min(1,sample))*0x7fff,true)
+  offset+=2
+ }
+ return new Blob([view],{type:'audio/wav'})
 }

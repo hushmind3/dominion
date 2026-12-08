@@ -981,28 +981,12 @@ async fn shell(command: &str, cwd: &Path) -> Result<Value, String> {
     Ok(output_payload(&output))
 }
 
-/// Windows programs live at paths such as `C:\Program Files\Git\bin\git.exe`,
-/// so drive colons, backslashes and spaces must be accepted there. The stricter
-/// Unix set stays in place because a bare command name is the common case.
-fn valid_executable(command: &str) -> bool {
-    if command.trim().is_empty() || command.chars().any(char::is_control) {
-        return false;
-    }
-    #[cfg(windows)]
-    {
-        true
-    }
-    #[cfg(not(windows))]
-    {
-        command
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "/._-:".contains(c))
-    }
-}
-
 async fn executable(command: &str, args: &[String], cwd: &Path) -> Result<Value, String> {
     use tokio::process::Command;
-    if !valid_executable(command) {
+    if !command
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "/._-:".contains(c))
+    {
         return Err("Invalid executable".into());
     }
     let mut child = Command::new(command);
@@ -1419,26 +1403,6 @@ mod tests {
         assert!(observational("github_file_read"));
         assert!(observational("github_repositories"));
         assert!(!observational("github_file_replace"));
-    }
-
-    #[test]
-    fn executable_paths_are_validated_per_platform() {
-        assert!(!valid_executable(""));
-        #[cfg(windows)]
-        {
-            // A full Windows path must survive so tools can start programs
-            // outside the workspace, including folders with spaces.
-            assert!(valid_executable(r"C:\Program Files\Git\bin\git.exe"));
-            assert!(valid_executable("cmd"));
-            assert!(!valid_executable("bad\0name"));
-        }
-        #[cfg(not(windows))]
-        {
-            assert!(valid_executable("/usr/bin/env"));
-            assert!(valid_executable("git"));
-            assert!(!valid_executable("echo hi"));
-            assert!(!valid_executable("rm;reboot"));
-        }
     }
 
     #[test]

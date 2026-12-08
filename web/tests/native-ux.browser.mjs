@@ -53,9 +53,6 @@ try{
  const insert=db.prepare('INSERT INTO records(kind,id,data) VALUES(?,?,?)')
  const fixture=(kind,value)=>insert.run(kind,value.id,JSON.stringify(value))
  const now=new Date().toISOString()
- fixture('job',{id:'browser-job',kind:'prompt',status:'completed',createdAt:now,
-  input:{prompt:'Browser native job fixture',sessionId:'browser-session'},
-  result:{executionId:'browser-execution',apiKey:'BROWSER_NATIVE_JOB_SECRET'}})
  fixture('execution',{id:'browser-execution',sessionId:'browser-session',agentId:'fixture-agent',status:'completed',
   request:'Browser evidence fixture',startedAt:now,taskOutcome:'answered_unverified',verified:false,
   plan:'Inspect before writing',decomposition:{subtasks:[{id:'inspect',text:'Inspect workspace',status:'completed'},{id:'write',text:'Write after inspection',dependsOn:['inspect'],status:'pending'}]},
@@ -64,13 +61,6 @@ try{
   acceptancePassed:false,acceptanceChecks:[{type:'file_exists',path:'fixture.txt'}]})
  fixture('strategy_decision',{id:'browser-execution',selected:'fixture-policy',policyRevision:'fixture-revision'})
  fixture('algorithm_usage',{id:'browser-usage',executionId:'browser-execution',kind:'memory.retrieval',revision:'fixture-revision',status:'unrated'})
- // Background agent approval fixture intentionally has no live waiter.
- // The real browser must route the owner to Activity, redact credentials,
- // and persist a denial instead of pretending it resumed a dead worker.
- fixture('approval',{id:'browser-approval',sessionId:'browser-session',
-  runId:'browser-execution',status:'pending',tool:'workspace_write',
-  args:{path:'report.txt',apiKey:'BROWSER_APPROVAL_SECRET_CANARY'},
-  requestedAt:now})
  // Queued control record deliberately does not launch a worker. This tests
  // real steering admission + persistence, not application at a model boundary.
  fixture('session',{id:'browser-sdk-session',title:'Browser SDK control fixture',nativeSdkRunId:'browser-sdk'})
@@ -82,27 +72,6 @@ try{
  page.on('pageerror',e=>failures.push(e.message))
  page.on('dialog',d=>void d.accept())
  await page.addInitScript(()=>localStorage.setItem('dominion.locale','ko'))
- await navigate('home')
- await byText('사용자 승인 대기 1건').waitFor()
- await button('활동에서 확인').click()
- const approvalPanel=page.getByRole('region',{name:'승인이 필요한 작업'})
- await approvalPanel.waitFor()
- await approvalPanel.getByText('도구 요청과 실행 위치 확인').click()
- const privateEvidence=await approvalPanel.locator('pre').first().textContent()
- assert.ok(privateEvidence?.includes('[redacted]'),'owner API token must be redacted')
- assert.ok(!privateEvidence?.includes('BROWSER_APPROVAL_SECRET_CANARY'),
-  'raw approval arguments must never appear in the DOM')
- await approvalPanel.getByRole('button',{name:'거부',exact:true}).click()
- await until(async()=>(await api('/api/approvals'))
-  .every(item=>item.id!=='browser-approval'),'approval was persisted and removed from queue')
- const verify=new DatabaseSync(join(data,'dominion.sqlite'))
- const savedApproval=JSON.parse(verify.prepare(
-  "SELECT data FROM records WHERE kind='approval' AND id='browser-approval'"
- ).get().data)
- assert.equal(savedApproval.status,'denied','denial must persist beyond the UI')
- assert.equal(savedApproval.orphaned,true,'no dead worker may claim a live resumed execution')
- verify.close()
- await screenshot('00-owner-approval')
  await navigate('memory')
  await byText('경험, 개선안, 알고리즘과 실험 기록').click()
  await button('알고리즘').click()
@@ -130,20 +99,6 @@ try{
  await until(async()=> (await api('/api/algorithms')).kinds.flatMap(g=>g.algorithms).find(r=>r.id===registered.id)?.status==='disabled','native disable')
  await screenshot('01-algorithm-management')
  await navigate('activity')
- await byText('Browser native job fixture').waitFor()
- await button('네이티브 실행 검증 기록').click()
- await byText('응답 저장 · 미검증').waitFor()
- await byText('작업 결과 펼치기').click()
- const jobReceipt=await page.getByText('작업 결과 펼치기')
-  .locator('..').locator('pre').textContent()
- assert.ok(jobReceipt?.includes('[redacted]'),
-  'job result must mask provider credentials in native browser')
- assert.ok(!jobReceipt?.includes('BROWSER_NATIVE_JOB_SECRET'),
-  'job result must not expose raw token')
- await screenshot('02-job-native-proof')
- // Collapse the job's nested inspector before opening the independent native
- // run in Activity. Both surfaces correctly expose the same details button.
- await button('네이티브 실행 검증 기록').click()
  await page.getByRole('button').filter({has:byText('Browser evidence fixture')}).click()
  await button('실행·토큰 상세').click()
  await byText('실제 사용 알고리즘과 선택 근거').waitFor()
@@ -162,57 +117,10 @@ try{
  await until(async()=> (await api('/api/sdk/runs/browser-sdk')).steering?.some(s=>s.instruction==='추가 지시 브라우저 검증'),'native steering receipt')
  await byText('추가 지시 브라우저 검증').waitFor()
  await screenshot('03-sdk-steering')
- // Changing the existing connection tabs must render the requested content,
- // not preserve the old React child state. Verify the real built CSS too.
- const tabs=page.locator('nav.connection-tabs')
- await tabs.getByRole('button',{name:'스킬',exact:true}).click()
- await page.getByRole('region',{name:'스킬',exact:true}).waitFor()
- assert.equal(await sdkPanel.count(),0,'SDK run panel must leave the skills tab')
- await tabs.getByRole('button',{name:'설치됨',exact:true}).click()
- const installedToggle=page.locator('.plugin-directory-scroll label').filter({hasText:'설치된 항목만'}).locator('input[type=checkbox]')
- await installedToggle.waitFor()
- assert.equal(await installedToggle.isChecked(),true,'Installed tab must activate the installed filter')
- await tabs.getByRole('button',{name:'MCP 마켓',exact:true}).click()
- await installedToggle.waitFor()
- assert.equal(await installedToggle.isChecked(),false,'Returning to the marketplace must remove the installed-only filter')
- const pluginShell=page.locator('.dominion-plugin-workspace').first()
- await pluginShell.waitFor()
- const pluginColors=await pluginShell.evaluate(element=>{
-  const computed=getComputedStyle(element)
-  return {accent:computed.getPropertyValue('--accent').trim(),brand:computed.getPropertyValue('--color-brand').trim()}
- })
- assert.equal(pluginColors.accent.toLowerCase(),pluginColors.brand.toLowerCase(),'embedded plugin workspace must inherit the current DOMINION brand token')
- await tabs.getByRole('button',{name:'플러그인',exact:true}).click()
- await sdkPanel.waitFor()
  await page.setViewportSize({width:390,height:844})
  await screenshot('04-sdk-mobile')
- // Modal and document language checks run on the real production UI.
- await page.setViewportSize({width:1440,height:1000})
- // A hash-only page.goto can move browser focus back to <body> after React's
- // layout effects. Test the actual user action that opens the settings modal.
- await navigate('chat')
- await page.locator('.conversation-settings').click()
- const settingsDialog=page.getByRole('dialog',{name:'설정',exact:true})
- await settingsDialog.waitFor()
- try {
-  await until(()=>settingsDialog.evaluate(element=>element.contains(document.activeElement)),'initial keyboard focus inside the settings modal',3000)
- } catch (error) {
-  console.error('Focus details:',await settingsDialog.evaluate(element=>({
-   active:document.activeElement?.outerHTML?.slice(0,400),
-   dialog:element.outerHTML.slice(0,250),
-   connected:element.isConnected,
-   visibility:getComputedStyle(element).visibility,
-   tabIndex:element.tabIndex
-  })))
-  throw error
- }
- const language=page.locator('select:has(option[value="en"])').first()
- await language.selectOption('en')
- assert.equal(await page.locator('html').getAttribute('lang'),'en','English UI must set document language')
- await language.selectOption('ko')
- assert.equal(await page.locator('html').getAttribute('lang'),'ko','Korean UI must restore document language')
  assert.deepEqual(failures,[],'uncaught browser errors')
- console.log('PASS: redacted background approvals, native algorithm, evidence, SDK steering, plugin tabs, modal focus and locale')
+ console.log('PASS: real native algorithm evaluate/register/activate/disable, recorded execution evidence, SDK steering admission/persistence')
 }catch(e){
  if(page)await screenshot('failure').catch(()=>{})
  throw e

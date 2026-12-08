@@ -14,12 +14,6 @@ let locale: Locale = (() => {
   return 'ko'
 })()
 
-// Assistive technology must receive the actual document language, not only translated strings.
-function applyDocumentLanguage(next: Locale) {
-  if (typeof document !== 'undefined') document.documentElement.lang = next
-}
-applyDocumentLanguage(locale)
-
 const listeners = new Set<() => void>()
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
 
@@ -27,7 +21,6 @@ export function getLocale() { return locale }
 export function setLocale(next: Locale) {
   locale = next
   try { localStorage.setItem(KEY, next) } catch {}
-  applyDocumentLanguage(next)
   for (const fn of listeners) fn()
 }
 export function useLocale(): Locale {

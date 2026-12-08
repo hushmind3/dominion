@@ -47,25 +47,12 @@ fn has_key(state: &AppState, provider: &Value) -> bool {
 /// Pick a provider for an auto route. Explicit user/agent selections bypass
 /// this function entirely.
 pub fn select_provider(state: &AppState, complexity: Complexity) -> Option<Value> {
-    select_provider_for_modality(state, complexity, false)
-}
-
-/// Auto routes must meet the current turn's input modality before ranking.
-/// An attractive cheap text-only model is not a valid image fallback.
-pub fn select_provider_for_modality(
-    state: &AppState, complexity: Complexity, needs_vision: bool,
-) -> Option<Value> {
     let mut candidates = state
         .store
         .all("provider")
         .into_iter()
         .filter(gateway::provider_eligible)
         .filter(|provider| provider["enabled"] != false)
-        .filter(|provider| {
-            let model=provider["model"].as_str().unwrap_or("");
-            !needs_vision || (!model.is_empty()
-                && gateway::require_vision(provider,model,true).is_ok())
-        })
         .collect::<Vec<_>>();
     if candidates.is_empty() {
         return None;
@@ -86,8 +73,6 @@ pub fn select_provider_for_modality(
                         let local = |provider: &Value| provider["local"] == true;
                         local(b).cmp(&local(a))
                     })
-                    .then_with(|| a["id"].as_str().unwrap_or("")
-                        .cmp(b["id"].as_str().unwrap_or("")))
             });
         }
         Complexity::Deep => {
@@ -100,8 +85,6 @@ pub fn select_provider_for_modality(
                             .partial_cmp(&score(a))
                             .unwrap_or(std::cmp::Ordering::Equal)
                     })
-                    .then_with(|| a["id"].as_str().unwrap_or("")
-                        .cmp(b["id"].as_str().unwrap_or("")))
             });
         }
         Complexity::Standard => {
@@ -113,14 +96,9 @@ pub fn select_provider_for_modality(
                             .partial_cmp(&score(a))
                             .unwrap_or(std::cmp::Ordering::Equal)
                     })
-                    .then_with(|| a["id"].as_str().unwrap_or("")
-                        .cmp(b["id"].as_str().unwrap_or("")))
             });
         }
     }
-    // Multiple providers often share identical capability scores. Stable
-    // tie-breaking prevents different fallback costs across restarts.
-    // We avoid reordering unequal model capability/rate scores above.
     candidates.into_iter().next()
 }
 
@@ -182,41 +160,6 @@ mod tests {
         );
         assert_eq!(classify("첨부한 로그를 봐줘", 1, 2), Complexity::Deep);
         assert_eq!(classify("오늘 있었던 일을 조금 길게 정리해 주세요. 어떤 상황이었는지, 누가 있었는지, 다음에는 어떻게 했으면 하는지까지 순서대로 적어 주시면 좋겠습니다. 너무 딱딱하지 않게 편한 말투로 부탁드립니다.", 0, 2), Complexity::Standard);
-    }
-
-    #[test]
-    fn image_auto_routes_only_select_endpoint_models_with_vision() {
-        let (state,dir)=state();
-        for (id,model,capabilities) in [
-            ("a-text","text",json!({"quality":0.95,"vision":false})),
-            ("b-vision","visual",json!({"quality":0.6,"vision":true})),
-            ("c-unknown","unspecified",json!({"quality":1.0})),
-        ] {
-            state.store.put("provider",&json!({"id":id,"name":id,
-                "baseUrl":format!("https://{id}.example/v1"),
-                "enabled":true,"model":model,"capabilities":capabilities})).unwrap();
-        }
-        assert_eq!(select_provider_for_modality(&state,Complexity::Deep,true)
-            .unwrap()["id"],"b-vision");
-        assert_eq!(select_provider_for_modality(&state,Complexity::Deep,false)
-            .unwrap()["id"],"c-unknown");
-        let _=std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn auto_route_ties_are_stable_by_id_regardless_of_update_order() {
-        let (state,dir)=state();
-        for id in ["z-last","a-first"] {
-            state.store.put("provider",&json!({"id":id,"baseUrl":"https://test",
-                "model":"same","enabled":true})).unwrap();
-        }
-        for complexity in [Complexity::Light,Complexity::Standard,Complexity::Deep] {
-            assert_eq!(select_provider(&state,complexity).unwrap()["id"],"a-first");
-        }
-        state.store.put("provider",&json!({"id":"a-first",
-            "baseUrl":"https://test","model":"same","enabled":true})).unwrap();
-        assert_eq!(select_provider(&state,Complexity::Deep).unwrap()["id"],"a-first");
-        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]

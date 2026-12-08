@@ -4,7 +4,6 @@ import {OwnerProfileProvider} from './components/OwnerProfile'
 import {Component,lazy,Suspense,useCallback,useEffect,useLayoutEffect,useState,type ReactNode} from 'react'
 import {get} from './api'
 import {classifyRefreshEvent,emptyRefreshScope,mergeRefreshScopes} from './refreshEvents'
-import {subscribeDominionEvents} from './eventStream'
 import {WorkspaceSidebar,SettingsHeader,navigation,type PageId} from './components/WorkspaceShell'
 const HomePage=lazy(()=>import('./pages/Home').then(module=>({default:module.HomePage})))
 const CapabilitiesPage=lazy(()=>import('./pages/Capabilities').then(module=>({default:module.CapabilitiesPage})))
@@ -81,9 +80,9 @@ class PageLoadBoundary extends Component<{children:ReactNode},{failed:boolean}>{
  }
  render(){
   if (!this.state.failed) return this.props.children
-  return <div role="alert" className="m-6 max-w-lg rounded-xl border border-divider-strong bg-white p-6 text-sm text-ink-muted">
+  return <div role="alert" className="m-6 max-w-lg rounded-xl border border-[#E7DDCC] bg-white p-6 text-sm text-[#5C544A]">
    <p className="mb-3 font-semibold">화면을 불러오지 못했습니다. 업데이트 중이었을 수 있습니다.</p>
-   <button type="button" className="rounded-lg bg-brand px-4 py-2 font-semibold text-white" onClick={()=>window.location.reload()}>최신 화면으로 다시 열기</button>
+   <button type="button" className="rounded-lg bg-[#C96442] px-4 py-2 font-semibold text-white" onClick={()=>window.location.reload()}>최신 화면으로 다시 열기</button>
   </div>
  }
 }
@@ -166,6 +165,7 @@ export default function App(){
   }
   void check();void approvals()
   const poll=setInterval(()=>{void check()},12000)
+  const stream=new EventSource('/api/events')
   let refreshTimer:ReturnType<typeof setTimeout>|undefined
   let statusTimer:ReturnType<typeof setTimeout>|undefined
   let approvalsTimer:ReturnType<typeof setTimeout>|undefined
@@ -178,16 +178,9 @@ export default function App(){
    if(approvalsTimer)return
    approvalsTimer=setTimeout(()=>{approvalsTimer=undefined;void approvals()},250)
   }
-  const stopStream=subscribeDominionEvents(item=>{
+  stream.onmessage=event=>{
    try{
-    if(item.type==='stream_synced'||item.type==='stream_resync'){
-     // Initial tail snapshot, restored DB or retention gap:
-     // refresh all currently mounted HTTP views exactly once.
-     window.dispatchEvent(new Event('dominion-refresh'))
-     scheduleStatus()
-     scheduleApprovals()
-     return
-    }
+    const item=JSON.parse(event.data)
     if(item.type==='room_event'){
      window.dispatchEvent(new CustomEvent('dominion-room-event',{detail:item}))
      return
@@ -208,32 +201,32 @@ export default function App(){
     if(item.type==='job_event'||item.type==='goal_event'||item.type==='execution_event'
       ||(item.type==='record'&&item.kind==='job'))scheduleStatus()
    }catch{}
-  })
+  }
   const shortcuts=(e:KeyboardEvent)=>{
    if((e.metaKey||e.ctrlKey)&&e.key===','){e.preventDefault();navigate('settings')}
   }
   window.addEventListener('keydown',shortcuts)
-  return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stopStream();window.removeEventListener('keydown',shortcuts)}
+  return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stream.close();window.removeEventListener('keydown',shortcuts)}
  },[navigate])
- return <OwnerProfileProvider><div className="h-dvh overflow-hidden bg-surface font-sans text-ink">
+ return <OwnerProfileProvider><div className="h-dvh overflow-hidden bg-[#FFFDF9] font-sans text-[#24211D]">
   <ContextMenu/>
   <main inert={settingsOpen} className="h-dvh min-w-0">
-   {visited.chat&&<div hidden={mode!=='chat'} className="h-full page-chat"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}>
+   {visited.chat&&<div hidden={mode!=='chat'} className="h-full page-chat"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-[#7C7469]">대화 불러오는 중…</div>}>
     <ChatPage key={chatDraft} active={mode==='chat'&&!settingsOpen} sessionId={chatRoute.session} initialAgent={chatRoute.agent} initialProvider={chatRoute.provider} initialModel={chatRoute.model} onSession={id=>{
      setChatRoute(previous=>({...previous,session:id}))
      if(locationState().page==='chat')navigate('chat',id)
     }} openModels={()=>navigate('models')} openSettings={()=>navigate('settings')} switchMode={switchMode}/>
    </Suspense></PageLoadBoundary></div>}
-   {visited.rooms&&<div hidden={mode!=='rooms'} className="h-full page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}><RoomsPage active={mode==='rooms'&&!settingsOpen} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/></Suspense></PageLoadBoundary></div>}
+   {visited.rooms&&<div hidden={mode!=='rooms'} className="h-full page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-[#7C7469]">대화 불러오는 중…</div>}><RoomsPage active={mode==='rooms'&&!settingsOpen} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/></Suspense></PageLoadBoundary></div>}
 
   </main>
-  {settingsOpen&&<DialogBackdrop onDismiss={closeSettings}><div role="dialog" aria-modal="true" aria-label="설정" tabIndex={-1} className="workspace-settings relative h-[calc(100dvh-40px)] w-full max-w-[1440px] overflow-hidden rounded-2xl border border-divider bg-canvas shadow-2xl">
+  {settingsOpen&&<DialogBackdrop onDismiss={closeSettings}><div role="dialog" aria-modal="true" aria-label="설정" className="workspace-settings relative h-[calc(100dvh-40px)] w-full max-w-[1440px] overflow-hidden rounded-2xl border border-[#E7E0D5] bg-[#F6F3EC] shadow-2xl">
    <WorkspaceSidebar settingsOnly page={page} open collapsed={false} online={online} running={running} pending={pending} onNavigate={navigate} onNewChat={()=>navigate('chat')} onClose={closeSettings} navOpen={settingsNav} onToggleNav={toggleSettingsNav}/>
    <div className={'workspace-settings-main flex h-full min-w-0 flex-col '+(settingsNav?'ml-[216px]':'ml-14')}>
     <SettingsHeader page={page} online={online} build={engineBuild} onClose={closeSettings}/>
-    <div className="workspace-settings-content min-h-0 flex-1 overflow-y-auto" data-page={page}>
-     <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">화면 불러오는 중…</div>}>
-      {page==='home'&&<HomePage navigate={navigate} pendingApprovals={pending}/>} 
+    <div className="workspace-settings-content min-h-0 flex-1 overflow-y-auto">
+     <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-[#7C7469]">화면 불러오는 중…</div>}>
+      {page==='home'&&<HomePage navigate={navigate}/>}
       {page==='capabilities'&&<CapabilitiesPage navigate={navigate}/>}
       {page==='memory'&&<MemoryPage/>}
       {page==='models'&&<ModelHub/>}

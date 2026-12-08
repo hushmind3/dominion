@@ -7,16 +7,18 @@ use crate::state::AppState;
 use serde_json::{json, Value};
 
 fn agent_of(state: &AppState, execution: &Value) -> Option<String> {
-    // Explicit null means a direct/default actor. A later selected persona
-    // in the same mutable session must never inherit that actor's outcomes.
-    if let Some(actor)=execution.get("agentId"){
-        return actor.as_str().filter(|value|!value.is_empty()).map(str::to_string);
-    }
-    execution["sessionId"].as_str().and_then(|session_id|{
-        state.store.get("session",session_id)
-            .and_then(|session|session["agentId"].as_str()
-                .filter(|agent|!agent.is_empty()).map(str::to_string))
-    })
+    execution["agentId"]
+        .as_str()
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            execution["sessionId"].as_str().and_then(|session_id| {
+                state
+                    .store
+                    .get("session", session_id)
+                    .and_then(|session| session["agentId"].as_str().map(str::to_string))
+            })
+        })
 }
 
 /// Updates the agent's own growth record after an execution. Never writes to
@@ -40,23 +42,14 @@ pub fn record(state: &AppState, execution: &Value) -> Option<Value> {
                 "createdAt": chrono::Utc::now().to_rfc3339(),
             })
         };
-    let execution_id=execution["id"].as_str().filter(|id|!id.is_empty())?;
-    let operations=state.store.execution_operations(execution_id).ok()?;
-    let observed_at=chrono::Utc::now().to_rfc3339();
-    let (saved,applied)=match state.store.mutate_agent_growth_once(
-        &agent_id,execution_id,initial,|growth|{
-            dominion_algorithms::growth::update(
-                growth,&agent_id,execution,&operations,&observed_at);
-        }){
-        Ok(value)=>value,
-        Err(error)=>{
-            state.store.audit("agent_growth.projection_failed",json!({
-                "executionId":execution_id,"agentId":agent_id,"reason":error,
-            }));
-            return None;
-        }
-    };
-    if applied{state.bus.record("agent_growth",&saved);}
+    let operations=state.store.execution_operations(execution["id"].as_str().unwrap_or("")).ok()?;
+    // Serialize same-agent updates so concurrent executions do not lose
+    // another run's accumulated evidence through a read/modify/write race.
+    let saved=state.store.mutate_record("agent_growth",&agent_id,initial,|growth|{
+        dominion_algorithms::growth::update(growth,&agent_id,execution,&operations,&chrono::Utc::now().to_rfc3339());
+        Ok(vec![])
+    }).ok()?;
+    state.bus.record("agent_growth", &saved);
     Some(saved)
 }
 
@@ -80,17 +73,12 @@ pub fn sweep(state: &AppState) -> usize {
         let mut growth_record = execution.clone();
         if let Some(agent_id) = agent_of(state, &growth_record) {
             growth_record["agentId"] = json!(agent_id);
-            if record(state,&growth_record).is_none(){continue;}
+            let _ = record(state, &growth_record);
         }
-        crate::engine::algorithms::finalize_execution(state,&growth_record);
-        // Never overwrite a concurrent cancellation, later verifier outcome
-        // or a new run checkpoint with the stale full execution snapshot.
-        if let Some(current)=state.store.get("execution",id){
-            let expected=current.get("growthFinalized").cloned().unwrap_or(Value::Null);
-            let _=state.store.patch_if(
-                "execution",id,"growthFinalized",&expected,
-                &json!({"growthFinalized":true})
-            );
+        crate::engine::algorithms::finalize_execution(state, &growth_record);
+        if let Some(mut saved) = state.store.get("execution", id) {
+            saved["growthFinalized"] = json!(true);
+            state.store.put("execution", &saved);
         }
         processed += 1;
     }
@@ -161,59 +149,6 @@ mod tests {
             "failureClass": "tool_failed",
             "recoveryHint": "다른 인자를 사용하세요"
         })
-    }
-
-    #[test]
-    fn growth_projection_counts_each_execution_once_and_preserves_agent_identity(){
-        let (state,dir)=state();
-        let execution=failed_execution("one-run","agent-a");
-        std::thread::scope(|scope|{
-            for _ in 0..16{
-                scope.spawn(||{record(&state,&execution).unwrap();});
-            }
-        });
-        let result=growth(&state,"agent-a");
-        assert_eq!(result["runs"],1,"same run counted twice: {result}");
-        assert_eq!(result["failed"],1);
-        let receipt=state.store.get("agent_growth_receipt","one-run").unwrap();
-        assert_eq!(receipt["agentId"],"agent-a");
-        assert!(record(&state,&failed_execution("one-run","agent-b")).is_none(),
-            "a reused run id cannot transfer its growth to another bot");
-        assert_eq!(growth(&state,"agent-b")["runs"],0);
-        let _=std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn direct_actor_null_does_not_inherit_later_session_persona(){
-        let (state,dir)=state();
-        state.store.put("session",&json!({"id":"s","agentId":"agent-b"})).unwrap();
-        let direct=json!({"id":"default-run","sessionId":"s",
-            "agentId":null,"taskOutcome":"succeeded"});
-        assert!(record(&state,&direct).is_none());
-        assert_eq!(growth(&state,"agent-b")["runs"],0);
-        let legacy=json!({"id":"legacy-run","sessionId":"s",
-            "taskOutcome":"succeeded"});
-        record(&state,&legacy).unwrap();
-        assert_eq!(growth(&state,"agent-b")["runs"],1);
-        let _=std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn crash_after_growth_receipt_can_resume_without_counting_the_same_run_twice(){
-        let (state,dir)=state();
-        let execution=json!({"id":"offline-replayed","sessionId":"s",
-            "agentId":"agent-a","taskOutcome":"failed",
-            "status":"completed","failureClass":"tool_failed"});
-        state.store.put("execution",&execution).unwrap();
-        record(&state,&execution).unwrap();
-        assert_eq!(growth(&state,"agent-a")["runs"],1);
-        assert_eq!(sweep(&state),1);
-        assert_eq!(growth(&state,"agent-a")["runs"],1,
-            "sweep must not double-train after an interrupted finalizer");
-        assert_eq!(state.store.get("execution","offline-replayed")
-            .unwrap()["growthFinalized"],true);
-        assert_eq!(sweep(&state),0);
-        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]

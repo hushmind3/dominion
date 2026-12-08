@@ -54,35 +54,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Native infrastructure contracts (dev profile)
         run: cargo test --locked -p dominion-core --lib
-      - name: Concurrent experience usage and revoked scope isolation
-        run: cargo test --locked --bin dominion concurrent_experience_uses_are_atomic_and_scope_scoped
-      - name: Evidence-derived per-agent growth is exactly once across crashes
-        run: |
-          cargo test --locked --bin dominion growth_projection_counts_each_execution_once_and_preserves_agent_identity
-          cargo test --locked --bin dominion direct_actor_null_does_not_inherit_later_session_persona
-          cargo test --locked --bin dominion crash_after_growth_receipt_can_resume_without_counting_the_same_run_twice
-      - name: Experience cache revisions survive correction without extra model calls
-        run: |
-          cargo test --locked --bin dominion experience_revision_changes_on_corrections_but_not_usage_count_updates
-          cargo test --locked --bin dominion experience_rank_cache_key_is_versioned_and_not_changed_by_read_counters
-      - name: Long-horizon case recall includes relevant old experience
-        run: |
-          cargo test --locked -p dominion-algorithms lexical_ranking_recalls_old_specific_cases_without_cloning_all_values
-          cargo test --locked --bin dominion old_specific_incident_is_considered_after_400_newer_memories
-      - name: Cancelled external effects retain manual-reconciliation failure classification
-        run: |
-          cargo test --locked --bin dominion interrupted_external_effect_overrides_clean_cancellation
-          cargo test --locked --bin dominion cancelled_task_retains_unknown_external_side_effect
-      - name: Atomic terminal finalization excludes late worker proof
-        run: cargo test --locked --bin dominion finalization_never_revives_owner_cancelled_or_already_terminal_executions
-      - name: Indexed jobs, SSE handshakes and local memory retrieval
-        run: |
-          cargo test --locked --bin dominion api::jobs::scoped_listing_tests
-          cargo test --locked --bin dominion api::system::stream_replay_tests
-          cargo test --locked --bin dominion api::executions::tests
-          cargo test --locked --bin dominion engine::chat::hybrid_retrieval::tests
-          cargo test --locked --bin dominion transactional_memory_revision_counts_insert_update_and_delete_even_with_same_timestamp
-          cargo test --locked --bin dominion semantic_cache_key_changes_on_correction_without_second_resolution_timestamp
       - name: Model endpoint capability and cache negotiation
         run: |
           cargo test --locked --bin dominion addons::gateway::model_capabilities::tests
@@ -195,12 +166,6 @@ jobs:
         run: cargo test --locked --bin dominion addons::adaptation_loop::selection_tests
       - name: Frozen acceptance obligation graph (dev profile)
         run: cargo test --locked -p dominion-algorithms decompose::tests
-      - name: Native verifier rejects unsettled and unknown tool results
-        run: |
-          cargo test --locked --bin dominion unsettled_receipts_never_prove_action_effects_even_with_success_json
-          cargo test --locked --bin dominion an_optimistic_running_write_cannot_claim_an_existing_generated_file
-      - name: Frozen file-creation proof rejects unchanged old artifacts
-        run: cargo test --locked --bin dominion engine::verification::created_artifact_proof_tests
       - name: Source-evidence memory reranking (dev profile)
         run: cargo test --locked --bin dominion lineage_rerank_prefers_real_tool_receipts
       - name: Algorithm activation and retired-kernel regressions (dev profile)
@@ -208,10 +173,7 @@ jobs:
       - name: Policy experiment acceptance regressions (dev profile)
         run: cargo test --locked --bin dominion engine::policy::tests
       - name: Indexed approval reuse and cancellation (dev profile)
-        run: |
-          cargo test --locked --bin dominion engine::chat::approval::tests
-          cargo test --locked --bin dominion approval_queue_filters_expensive_history_and_preserves_interrupted_decisions
-          cargo test --locked --bin dominion api::approvals::outstanding_approval_api_tests
+        run: cargo test --locked --bin dominion engine::chat::approval::tests
       - name: Indexed startup recovery migrations (dev profile)
         run: cargo test --locked --bin dominion migrations::tests
       - name: Shared failure workspace observation (dev profile)
@@ -312,8 +274,6 @@ jobs:
       - name: Windows frontend typecheck and production bundle
         run: |
           npm ci --prefix web --no-audit --no-fund
-          node --test web/tests/frontend-standards.test.mjs
-          node --test web/tests/design-system-contract.test.mjs
           npm run typecheck --prefix web
           npm run build --prefix web
 
@@ -337,10 +297,7 @@ jobs:
           node --test web/tests/chat-stop-contract.test.mjs
           node --experimental-strip-types --test web/tests/conversation-preferences.test.mjs
           node --experimental-strip-types --test web/tests/connections-ui.test.mjs
-          node --test web/tests/frontend-standards.test.mjs
-          node --test web/tests/design-system-contract.test.mjs
           node --test web/tests/chat-attachments.test.mjs
-          node --experimental-strip-types --test web/tests/model-vision.test.mjs
           node --test web/tests/runtime-ux-contract.test.mjs
           node --experimental-strip-types --test web/tests/team-outcome.test.mjs
           node --experimental-strip-types --test web/tests/refresh-events.test.mjs

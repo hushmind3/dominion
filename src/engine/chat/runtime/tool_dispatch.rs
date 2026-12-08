@@ -525,14 +525,6 @@ pub(super) async fn dispatch_tool_call(
                     file_observation = value.as_object_mut()
                         .and_then(|value| value.remove("fileObservation"));
                 }
-                // Pending remote effects are not ordinary failures. Keep the
-                // original response, but prevent blind replay of a mutation
-                // whose outcome has not yet settled.
-                if crate::engine::verification::result_is_unsettled(&value)
-                    && crate::engine::effect::is_effectful(&call.name, &arguments)
-                {
-                    value["outcomeUnknown"] = json!(true);
-                }
                 if tool_succeeded(&value) {
                     let _ = tx.send(json!({
                         "type": "tool_end",

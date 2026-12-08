@@ -4,14 +4,6 @@ use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-/// Every live or restored database incarnation receives its own in-process
-/// cache epoch; two independent SQLite stores must never share recall scores.
-static NEXT_CACHE_EPOCH:AtomicU64=AtomicU64::new(1);
-fn fresh_cache_epoch()->u64{
-    NEXT_CACHE_EPOCH.fetch_add(1,Ordering::Relaxed)
-}
 
 mod sdk_sources;
 mod room_cursor;
@@ -118,7 +110,6 @@ fn merge_improvement_update(current: &Value, update: &Value) -> Value {
 pub struct Store {
     conn: Arc<Mutex<Connection>>,
     path: PathBuf,
-    cache_epoch:Arc<AtomicU64>,
 }
 
 impl Store {
@@ -149,64 +140,6 @@ impl Store {
                  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
                  PRIMARY KEY(kind, id)
              );
-             -- Atomic, monotonic revision for memory retrieval cache keys.
-             -- Trigger-based invalidation also covers updates made through
-             -- transactions, imports, corrections and journal recovery.
-             CREATE TABLE IF NOT EXISTS memory_corpus_revisions(
-                 kind TEXT PRIMARY KEY,
-                 revision INTEGER NOT NULL DEFAULT 0
-             );
-             CREATE TRIGGER IF NOT EXISTS memory_corpus_insert
-             AFTER INSERT ON records
-             WHEN NEW.kind IN ('memory','memory_document_chunk')
-             BEGIN
-                 INSERT INTO memory_corpus_revisions(kind,revision)
-                 VALUES(NEW.kind,1)
-                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
-             END;
-             CREATE TRIGGER IF NOT EXISTS memory_corpus_update
-             AFTER UPDATE ON records
-             WHEN NEW.kind IN ('memory','memory_document_chunk')
-             BEGIN
-                 INSERT INTO memory_corpus_revisions(kind,revision)
-                 VALUES(NEW.kind,1)
-                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
-             END;
-             CREATE TRIGGER IF NOT EXISTS memory_corpus_delete
-             AFTER DELETE ON records
-             WHEN OLD.kind IN ('memory','memory_document_chunk')
-             BEGIN
-                 INSERT INTO memory_corpus_revisions(kind,revision)
-                 VALUES(OLD.kind,1)
-                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
-             END;
-             -- Experience retrieval ignores use counters; do not invalidate
-             -- shared candidate rankings on every read. Content and scope
-             -- transitions increment this revision atomically in SQLite.
-             CREATE TRIGGER IF NOT EXISTS experience_corpus_insert
-             AFTER INSERT ON records WHEN NEW.kind='experience'
-             BEGIN
-                 INSERT INTO memory_corpus_revisions(kind,revision)
-                 VALUES('experience',1)
-                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
-             END;
-             CREATE TRIGGER IF NOT EXISTS experience_corpus_update
-             AFTER UPDATE ON records WHEN NEW.kind='experience' AND
-                 json_remove(NEW.data,'$.uses','$.lastUsedAt','$.createdAt','$.updatedAt')
-                 IS NOT
-                 json_remove(OLD.data,'$.uses','$.lastUsedAt','$.createdAt','$.updatedAt')
-             BEGIN
-                 INSERT INTO memory_corpus_revisions(kind,revision)
-                 VALUES('experience',1)
-                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
-             END;
-             CREATE TRIGGER IF NOT EXISTS experience_corpus_delete
-             AFTER DELETE ON records WHEN OLD.kind='experience'
-             BEGIN
-                 INSERT INTO memory_corpus_revisions(kind,revision)
-                 VALUES('experience',1)
-                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
-             END;
              CREATE TABLE IF NOT EXISTS messages(
                  id TEXT PRIMARY KEY,
                  session_id TEXT NOT NULL,
@@ -328,10 +261,6 @@ impl Store {
                  data TEXT NOT NULL,
                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
              );
-             -- Run replay must not rescan the global journal for every active
-             -- execution timeline. The sequence is the shared cursor.
-             CREATE INDEX IF NOT EXISTS idx_run_event_cursor
-                 ON event_log(json_extract(data,'$.runRef.executionId'), seq);
              CREATE TABLE IF NOT EXISTS adaptation_schema(
                  version INTEGER PRIMARY KEY,
                  applied_at TEXT NOT NULL
@@ -350,16 +279,6 @@ impl Store {
              );
              CREATE INDEX IF NOT EXISTS idx_job_active_status
                  ON records(kind, json_extract(data,'$.status'), json_extract(data,'$.queuedAt'))
-                 WHERE kind='job';
-             -- A dashboard must not decode every completed job whenever a
-             -- worker records progress. Keep active work ahead of the recent
-             -- completed history in one deterministic indexed page.
-             CREATE INDEX IF NOT EXISTS idx_job_dashboard_priority
-                 ON records(
-                    CASE WHEN json_extract(data,'$.status')
-                        IN ('queued','running','planning','reviewing','repairing')
-                        THEN 0 ELSE 1 END,
-                    updated_at DESC, id DESC)
                  WHERE kind='job';
              CREATE INDEX IF NOT EXISTS idx_team_parent_jobs
                  ON records(json_extract(data,'$.input.parentSessionId'), updated_at DESC)
@@ -396,12 +315,6 @@ impl Store {
                    AND json_extract(data,'$.kind') IN ('strategy','tool_policy');
              CREATE INDEX IF NOT EXISTS idx_execution_task
                  ON records(json_extract(data,'$.taskId'))
-                 WHERE kind='execution';
-             CREATE INDEX IF NOT EXISTS idx_execution_overview
-                 ON records(
-                    COALESCE(json_extract(data,'$.startedAt'),
-                             json_extract(data,'$.createdAt'),'') DESC,
-                    updated_at DESC, id DESC)
                  WHERE kind='execution';
              CREATE INDEX IF NOT EXISTS idx_approval_pending
                  ON records(kind, json_extract(data,'$.status'))
@@ -521,7 +434,6 @@ impl Store {
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             path: path.to_path_buf(),
-            cache_epoch:Arc::new(AtomicU64::new(fresh_cache_epoch())),
         })
     }
 
@@ -814,21 +726,6 @@ impl Store {
     }
 
     /// Read only unresolved approvals; old decisions must not be decoded on every idle tick.
-    /// Owner-facing pending and interrupted decisions. Use the status index
-    /// rather than decoding every historical approval after months of work.
-    pub fn outstanding_approvals(&self)->Result<Vec<Value>,String>{
-        let conn=self.conn.lock().map_err(|error|error.to_string())?;
-        let mut stmt=conn.prepare(
-            "SELECT data,id,created_at,updated_at FROM records INDEXED BY idx_approval_pending
-             WHERE kind='approval'
-               AND json_extract(data,'$.status') IN ('pending','interrupted')
-             ORDER BY updated_at DESC,id DESC"
-        ).map_err(|error|error.to_string())?;
-        let rows=stmt.query_map([],record_from_row)
-            .map_err(|error|error.to_string())?;
-        rows.collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())
-    }
-
     pub fn pending_approvals(&self) -> Result<Vec<Value>, String> {
         let conn = self.conn.lock().map_err(|error| error.to_string())?;
         let mut stmt = conn.prepare(
@@ -1005,70 +902,6 @@ impl Store {
         ).map_err(|error| error.to_string())?;
         let rows = statement.query_map([execution_id], record_from_row)
             .map_err(|error| error.to_string())?;
-        rows.collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())
-    }
-
-    pub fn job_dashboard_overview(&self,limit:usize)->Result<Vec<Value>,String>{
-        let conn=self.conn.lock().map_err(|e|e.to_string())?;
-        let mut stmt=conn.prepare(
-            "SELECT data,id,created_at,updated_at
-             FROM records INDEXED BY idx_job_dashboard_priority
-             WHERE kind='job'
-             ORDER BY CASE WHEN json_extract(data,'$.status')
-                 IN ('queued','running','planning','reviewing','repairing')
-                 THEN 0 ELSE 1 END ASC,
-                 updated_at DESC,id DESC
-             LIMIT ?1"
-        ).map_err(|e|e.to_string())?;
-        let rows=stmt.query_map(params![limit.clamp(1,256) as i64],record_from_row)
-            .map_err(|e|e.to_string())?;
-        rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
-    }
-
-    /// One atomic version for the experience cases, including a new epoch
-    /// after database restore. Usage counters do not change the revision.
-    pub fn experience_corpus_revision(&self)->Result<(u64,u64),String>{
-        let conn=self.conn.lock().map_err(|error|error.to_string())?;
-        let revision=conn.query_row(
-            "SELECT COALESCE(
-                (SELECT revision FROM memory_corpus_revisions WHERE kind='experience'),0)",
-            [],|row|row.get::<_,i64>(0)
-        ).map_err(|error|error.to_string())?;
-        Ok((self.cache_epoch.load(Ordering::Acquire),revision.max(0) as u64))
-    }
-
-    /// O(1) corpus version for memory/attachment-derived document retrieval.
-    /// It is updated in the same SQLite transaction as each source mutation.
-    pub fn memory_corpus_revision(&self)->Result<(u64,u64,u64),String>{
-        let conn=self.conn.lock().map_err(|error|error.to_string())?;
-        let (facts,documents)=conn.query_row(
-            "SELECT
-                COALESCE((SELECT revision FROM memory_corpus_revisions WHERE kind='memory'),0),
-                COALESCE((SELECT revision FROM memory_corpus_revisions WHERE kind='memory_document_chunk'),0)",
-            [],|row|Ok((row.get::<_,i64>(0)?.max(0) as u64,
-                        row.get::<_,i64>(1)?.max(0) as u64))
-        ).map_err(|error|error.to_string())?;
-        // Read while holding the same SQLite lock: no restore can change the
-        // database incarnation between fetching counts and this epoch.
-        Ok((facts,documents,self.cache_epoch.load(Ordering::Acquire)))
-    }
-
-    /// Bounded SQL-backed overview, not a full decode/sort of every historical
-    /// execution for each dashboard update. The secondary key is deterministic.
-    pub fn execution_overview(&self, limit: usize, offset: usize) -> Result<Vec<Value>, String> {
-        let conn=self.conn.lock().map_err(|error|error.to_string())?;
-        let mut stmt=conn.prepare(
-            "SELECT data,id,created_at,updated_at FROM records INDEXED BY idx_execution_overview
-             WHERE kind='execution'
-             ORDER BY COALESCE(json_extract(data,'$.startedAt'),
-                               json_extract(data,'$.createdAt'),'') DESC,
-                      updated_at DESC, id DESC LIMIT ?1 OFFSET ?2"
-        ).map_err(|error|error.to_string())?;
-        let rows=stmt.query_map(
-            params![limit.clamp(1,1000) as i64,
-                    offset.min(i64::MAX as usize) as i64],
-            record_from_row,
-        ).map_err(|error|error.to_string())?;
         rows.collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())
     }
 
@@ -1334,55 +1167,6 @@ impl Store {
         }).map(|rows| rows.filter_map(Result::ok).collect()).unwrap_or_default()
     }
 
-    /// Apply each execution's growth observation once, transactionally with
-    /// its durable receipt. Concurrent normal finalizers and crash sweeps may
-    /// see the same run; neither can increment the agent twice.
-    pub fn mutate_agent_growth_once<F>(
-        &self,agent_id:&str,execution_id:&str,initial:Value,mutate:F
-    )->Result<(Value,bool),String>
-    where F:FnOnce(&mut Value){
-        if agent_id.is_empty()||execution_id.is_empty(){
-            return Err("Agent growth requires exact agent and execution identity".into());
-        }
-        let mut conn=self.conn.lock().map_err(|error|error.to_string())?;
-        let tx=conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-            .map_err(|error|error.to_string())?;
-        let receipt:Option<String>=tx.query_row(
-            "SELECT data FROM records WHERE kind='agent_growth_receipt' AND id=?1",
-            [execution_id],|row|row.get(0)
-        ).optional().map_err(|error|error.to_string())?;
-        let existing:Option<String>=tx.query_row(
-            "SELECT data FROM records WHERE kind='agent_growth' AND id=?1",
-            [agent_id],|row|row.get(0)
-        ).optional().map_err(|error|error.to_string())?;
-        let mut value=match existing{
-            Some(raw)=>serde_json::from_str::<Value>(&raw)
-                .map_err(|error|error.to_string())?,
-            None=>initial,
-        };
-        if value["id"].as_str()!=Some(agent_id)||
-            (value["agentId"]!=Value::Null
-                && value["agentId"].as_str()!=Some(agent_id)){
-            return Err("Agent growth identity mismatch".into());
-        }
-        if let Some(raw)=receipt{
-            let previous:Value=serde_json::from_str(&raw)
-                .map_err(|error|error.to_string())?;
-            if previous["agentId"].as_str()!=Some(agent_id){
-                return Err("Execution growth already belongs to another agent".into());
-            }
-            return Ok((value,false));
-        }
-        mutate(&mut value);
-        upsert_tx(&tx,"agent_growth",&value)?;
-        upsert_tx(&tx,"agent_growth_receipt",&json!({
-            "id":execution_id,"agentId":agent_id,
-            "sourceExecutionId":execution_id
-        }))?;
-        tx.commit().map_err(|error|error.to_string())?;
-        Ok((value,true))
-    }
-
     /// Read/modify one durable aggregate and optional new records under the
     /// same SQLite transaction. The callback must not re-enter this Store.
     pub fn mutate_record<F>(&self,kind:&str,id:&str,initial:Value,mutate:F)->Result<Value,String>
@@ -1633,21 +1417,6 @@ impl Store {
             }
             if value["statsApplied"].as_bool() == Some(true) {
                 return Ok(FinalizeOutcome::AlreadyApplied);
-            }
-        }
-        // Owner cancellation or crash recovery can race while finalization
-        // collects tool evidence. Holding the same SQLite write transaction
-        // makes the terminal-state check atomic with outcome and learning.
-        let live:Option<String>=tx.query_row(
-            "SELECT data FROM records WHERE kind='execution' AND id=?1",
-            [execution_id],|row|row.get(0)
-        ).optional().map_err(|error|error.to_string())?;
-        if let Some(raw)=live {
-            let current:Value=serde_json::from_str(&raw)
-                .map_err(|error|format!("corrupt execution before finalization: {error}"))?;
-            if matches!(current["status"].as_str(),
-                Some("completed"|"failed"|"cancelled"|"interrupted"|"budget_exceeded")) {
-                return Ok(FinalizeOutcome::Conflict);
             }
         }
         upsert_tx(&tx, "execution", execution)?;
@@ -2096,10 +1865,6 @@ impl Store {
             "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;"
         ).map_err(|error|error.to_string())?;
         *guard=reopened;
-        // The old recall cache can be valid for the same revision numbers
-        // but an entirely different restored corpus. Rotate after replace,
-        // including rollback restores.
-        self.cache_epoch.store(fresh_cache_epoch(),Ordering::Release);
         Ok(())
     }
 
@@ -2204,17 +1969,6 @@ impl Store {
     }
 
     /// Earliest surviving global event for explicit retention-gap reporting.
-    /// Timestamp of the first surviving global event. Used to distinguish
-    /// a genuinely pruned execution history from a new run that merely began
-    /// after older *unrelated* executions were already retained away.
-    pub fn earliest_event_created_at(&self)->Option<String>{
-        let conn=self.conn.lock().ok()?;
-        conn.query_row(
-            "SELECT created_at FROM event_log ORDER BY seq ASC LIMIT 1",
-            [],|row|row.get::<_,String>(0)
-        ).ok()
-    }
-
     pub fn earliest_event_seq(&self)->Option<u64>{
         let conn=self.conn.lock().unwrap();
         conn.query_row("SELECT MIN(seq) FROM event_log",[],|row|row.get::<_,Option<i64>>(0))
@@ -2536,189 +2290,6 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let store = Store::open(&dir.join("dominion.sqlite")).unwrap();
         (store, dir)
-    }
-
-    #[test]
-    fn transactional_memory_revision_counts_insert_update_and_delete_even_with_same_timestamp(){
-        let db=Store::open(Path::new(":memory:")).unwrap();
-        let start=db.memory_corpus_revision().unwrap();
-        assert_eq!((start.0,start.1),(0,0));
-        db.put("memory",&json!({"id":"fact","text":"old"})).unwrap();
-        let inserted=db.memory_corpus_revision().unwrap();
-        assert_eq!((inserted.0,inserted.1),(1,0));
-        assert_eq!(inserted.2,start.2);
-        db.put("job",&json!({"id":"irrelevant","status":"completed"})).unwrap();
-        assert_eq!(db.memory_corpus_revision().unwrap(),inserted);
-        db.put("memory",&json!({"id":"fact","text":"corrected"})).unwrap();
-        let corrected=db.memory_corpus_revision().unwrap();
-        assert_eq!((corrected.0,corrected.1),(2,0),
-            "same-second owner corrections must invalidate recall");
-        db.put("memory_document_chunk",&json!({"id":"chunk","text":"document"})).unwrap();
-        let docs=db.memory_corpus_revision().unwrap();
-        assert_eq!((docs.0,docs.1),(2,1));
-        assert!(db.remove("memory","fact"));
-        let deleted=db.memory_corpus_revision().unwrap();
-        assert_eq!((deleted.0,deleted.1),(3,1));
-        assert_eq!(deleted.2,start.2);
-    }
-
-    #[test]
-    fn experience_revision_changes_on_corrections_but_not_usage_count_updates(){
-        let db=Store::open(Path::new(":memory:")).unwrap();
-        let start=db.experience_corpus_revision().unwrap();
-        db.put("experience",&json!({"id":"case","request":"old request",
-            "lesson":"old lesson","status":"active","scope":"agent"})).unwrap();
-        let created=db.experience_corpus_revision().unwrap();
-        assert_eq!(created.0,start.0);
-        assert_eq!(created.1,start.1+1);
-        let mut used=db.get("experience","case").unwrap();
-        used["uses"]=json!(1);
-        used["lastUsedAt"]=json!("2026-11-30T01:00:00Z");
-        db.put("experience",&used).unwrap();
-        assert_eq!(db.experience_corpus_revision().unwrap(),created,
-            "cache revisions should ignore ordinary use counters");
-        used["lesson"]=json!("corrected, verified response");
-        db.put("experience",&used).unwrap();
-        let corrected=db.experience_corpus_revision().unwrap();
-        assert_eq!(corrected.1,created.1+1);
-        used["status"]=json!("superseded");
-        db.put("experience",&used).unwrap();
-        assert_eq!(db.experience_corpus_revision().unwrap().1,corrected.1+1);
-        assert!(db.remove("experience","case"));
-        assert_eq!(db.experience_corpus_revision().unwrap().1,corrected.1+2);
-    }
-
-    #[test]
-    fn memory_cache_epochs_are_unique_across_stores_and_database_restore(){
-        let (db,dir)=temp_store();
-        db.put("memory",&json!({"id":"fact","text":"original"})).unwrap();
-        let old=db.memory_corpus_revision().unwrap();
-        let copy=db.clone();
-        assert_eq!(copy.memory_corpus_revision().unwrap(),old,
-            "all live clones share one incarnation");
-        let other=Store::open(Path::new(":memory:")).unwrap();
-        assert_ne!(other.memory_corpus_revision().unwrap().2,old.2,
-            "independent stores cannot share cached private evidence");
-        let backup=dir.join("snapshot.sqlite");
-        db.backup_to(&backup).unwrap();
-        db.put("memory",&json!({"id":"fact","text":"changed"})).unwrap();
-        let changed=db.memory_corpus_revision().unwrap();
-        assert_eq!(changed.0,old.0+1);
-        db.replace_database(&std::fs::read(&backup).unwrap()).unwrap();
-        let restored=db.memory_corpus_revision().unwrap();
-        assert_eq!((restored.0,restored.1),(old.0,old.1));
-        assert_ne!(restored.2,old.2,
-            "restoring old memory revisions must not reuse the former cache key");
-        assert_eq!(copy.memory_corpus_revision().unwrap(),restored);
-        let _=std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn approval_queue_filters_expensive_history_and_preserves_interrupted_decisions(){
-        let store=Store::open(Path::new(":memory:")).unwrap();
-        for (id,status) in [
-            ("old-approved","approved"),("pending-1","pending"),
-            ("old-denied","denied"),("interrupted-1","interrupted")
-        ] {
-            store.put("approval",&json!({"id":id,"status":status,
-                "sessionId":"chat"})).unwrap();
-        }
-        let queue=store.outstanding_approvals().unwrap();
-        assert_eq!(queue.len(),2);
-        let statuses=queue.iter().map(|row|row["status"].as_str().unwrap())
-            .collect::<std::collections::HashSet<_>>();
-        assert!(statuses.contains("pending"));
-        assert!(statuses.contains("interrupted"));
-        assert!(!statuses.contains("approved"));
-        assert!(!statuses.contains("denied"));
-        store.put("approval",&json!({"id":"pending-1","status":"approved"})).unwrap();
-        assert_eq!(store.outstanding_approvals().unwrap().len(),1);
-        assert_eq!(store.pending_approvals().unwrap().len(),0);
-    }
-
-    #[test]
-    fn dashboard_jobs_prioritize_active_work_without_scanning_all_history(){
-        let store=Store::open(Path::new(":memory:")).unwrap();
-        for (id,status) in [("running","running"),("completed","completed"),("queued","queued")] {
-            store.put("job",&json!({"id":id,"status":status})).unwrap();
-        }
-        let sorted=store.job_dashboard_overview(2).unwrap();
-        assert_eq!(sorted.len(),2);
-        assert!(sorted.iter().all(|job|matches!(job["status"].as_str(),Some("running"|"queued"))));
-        let full=store.job_dashboard_overview(5).unwrap();
-        assert_eq!(full.len(),3);
-        assert_eq!(full[2]["id"],"completed");
-        let conn=store.conn.lock().unwrap();
-        let plan=conn.prepare(
-            "EXPLAIN QUERY PLAN SELECT data,id,created_at,updated_at
-             FROM records INDEXED BY idx_job_dashboard_priority
-             WHERE kind='job'
-             ORDER BY CASE WHEN json_extract(data,'$.status')
-                 IN ('queued','running','planning','reviewing','repairing')
-                 THEN 0 ELSE 1 END ASC,
-                 updated_at DESC,id DESC LIMIT ?1"
-        ).unwrap().query_map(params![2i64],|row|row.get::<_,String>(3))
-            .unwrap().collect::<Result<Vec<_>,_>>().unwrap();
-        assert!(plan.iter().any(|entry|entry.contains("idx_job_dashboard_priority")),
-            "dashboard must use a bounded, active-priority index: {plan:?}");
-    }
-
-    #[test]
-    fn execution_overview_is_bounded_indexed_and_stably_paginated() {
-        let store=Store::open(Path::new(":memory:")).unwrap();
-        for (id,started) in [
-            ("old","2026-11-01T00:00:00Z"),
-            ("latest","2026-11-29T00:00:00Z"),
-            ("mid","2026-11-20T00:00:00Z"),
-        ] {
-            store.put("execution",&json!({"id":id,"startedAt":started})).unwrap();
-        }
-        let latest=store.execution_overview(2,0).unwrap();
-        let older=store.execution_overview(2,2).unwrap();
-        assert_eq!(latest.len(),2);
-        assert_eq!(latest[0]["id"],"latest");
-        assert_eq!(latest[1]["id"],"mid");
-        assert_eq!(older.len(),1);
-        assert_eq!(older[0]["id"],"old");
-        assert!(store.execution_overview(2,3).unwrap().is_empty());
-        let conn=store.conn.lock().unwrap();
-        let plan=conn.prepare(
-            "EXPLAIN QUERY PLAN SELECT data,id,created_at,updated_at FROM records INDEXED BY idx_execution_overview
-             WHERE kind='execution'
-             ORDER BY COALESCE(json_extract(data,'$.startedAt'),
-                               json_extract(data,'$.createdAt'),'') DESC,
-                      updated_at DESC, id DESC LIMIT ?1 OFFSET ?2"
-        ).unwrap().query_map(params![2i64,0i64],|row|row.get::<_,String>(3))
-            .unwrap().collect::<Result<Vec<_>,_>>().unwrap();
-        assert!(plan.iter().any(|step|step.contains("idx_execution_overview")),
-            "execution page must use an index: {plan:?}");
-    }
-
-    #[test]
-    fn per_execution_event_replay_uses_indexed_cursor_and_never_leaks_other_runs() {
-        let store=Store::open(Path::new(":memory:")).unwrap();
-        for (seq,run_id) in [(1,"alpha"),(2,"beta"),(3,"alpha"),(4,"beta"),(5,"alpha")] {
-            let event=json!({"type":"record","kind":"execution","seq":seq,
-                "runRef":{"schemaVersion":1,"executionId":run_id},"record":{"id":run_id}});
-            store.append_event(seq,&event).unwrap();
-        }
-        let page=store.events_for_execution("alpha",1,2);
-        assert_eq!(page.len(),2);
-        assert_eq!(page[0]["seq"],3);
-        assert_eq!(page[1]["seq"],5);
-        assert!(page.iter().all(|event|event["runRef"]["executionId"]=="alpha"));
-        assert!(store.events_for_execution("missing",0,50).is_empty());
-
-        let conn=store.conn.lock().unwrap();
-        let mut plan=conn.prepare(
-            "EXPLAIN QUERY PLAN SELECT seq,data FROM event_log
-             WHERE seq > ?1 AND json_extract(data, '$.runRef.executionId') = ?2
-             ORDER BY seq ASC LIMIT ?3"
-        ).unwrap();
-        let steps=plan.query_map(params![1i64,"alpha",2i64],|row|row.get::<_,String>(3))
-            .unwrap().collect::<Result<Vec<_>,_>>().unwrap();
-        assert!(steps.iter().any(|step|step.contains("idx_run_event_cursor")),
-            "run replay must use the scoped index: {steps:?}");
     }
 
     #[test]
@@ -3262,34 +2833,6 @@ mod tests {
             .is_none());
         assert_eq!(store.get("agent", "a").unwrap()["model"], "old");
         let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn finalization_never_revives_owner_cancelled_or_already_terminal_executions(){
-        let db=Store::open(Path::new(":memory:")).unwrap();
-        for (index,status) in [
-            "cancelled","failed","completed","interrupted","budget_exceeded"
-        ].iter().enumerate(){
-            let id=format!("terminal-{index}");
-            let winner=json!({"id":id,"status":status,
-                "reason":"owner decision wins","verified":false});
-            db.put("execution",&winner).unwrap();
-            let candidate=json!({"id":id,"status":"completed",
-                "verified":true,"taskOutcome":"succeeded"});
-            let marker=json!({"id":format!("execution:{id}"),"payloadHash":"stale-worker"});
-            let improvement=json!({"id":format!("stale-improvement-{index}"),
-                "uses":1,"status":"validated"});
-            let observation=json!({"id":format!("stale-observation-{index}"),
-                "outcome":"succeeded"});
-            assert_eq!(db.finalize_once(&candidate,&marker,&[improvement],&[observation]).unwrap(),
-                FinalizeOutcome::Conflict);
-            assert_eq!(db.get("execution",&id).unwrap()["status"],*status);
-            assert_eq!(db.get("execution",&id).unwrap()["reason"],"owner decision wins");
-            assert_eq!(db.get("execution",&id).unwrap()["verified"],false);
-            assert!(db.get("execution_finalization",&format!("execution:{id}")).is_none());
-            assert!(db.get("improvement",&format!("stale-improvement-{index}")).is_none());
-            assert!(db.get("strategy_observation",&format!("stale-observation-{index}")).is_none());
-        }
     }
 
     #[test]

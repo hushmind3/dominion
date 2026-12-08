@@ -36,12 +36,6 @@ rl.on('line', (line) => {
               properties: { text: { type: 'string' } },
               required: ['text'],
             },
-            annotations: {
-              readOnlyHint: true,
-              destructiveHint: false,
-              idempotentHint: true,
-              openWorldHint: false,
-            },
           }],
         },
       })

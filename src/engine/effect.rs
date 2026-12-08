@@ -466,38 +466,19 @@ pub async fn seal(
     })
 }
 
-/// Only a verified observation that started after an uncertain attempt
-/// finished may close its blind-retry block. Concurrent reads do not establish
-/// the outcome of an in-flight mutation. Inspection is not proof of success.
+/// A successful observation of the same resource resolves a pending effect to
+/// `inspected`. It does not prove the effect was applied or absent; it only
+/// removes the blind-retry block and leaves the evidence trail intact.
 pub fn mark_inspected(operations: &[Value], resource: &str, inspector_id: &str) -> Vec<Value> {
-    fn timestamp(operation: &Value, key: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
-        chrono::DateTime::parse_from_rfc3339(operation[key].as_str()?).ok()
-    }
-    let Some(inspector) = operations.iter().find(|operation| {
-        operation["id"].as_str() == Some(inspector_id)
-            && operation["resourceKey"].as_str() == Some(resource)
-            && operation["status"] == "completed"
-            && operation["effectState"] == "observed"
-            && operation["toolReceipt"]["verified"] == true
-            && is_observation_only(
-                operation["tool"].as_str().unwrap_or_default(),
-                &operation["arguments"],
-            )
-    }) else { return Vec::new(); };
-    let Some(started) = timestamp(inspector, "startedAt") else { return Vec::new(); };
-    let Some(finished) = timestamp(inspector, "finishedAt") else { return Vec::new(); };
-    if finished < started { return Vec::new(); }
-
     operations
         .iter()
         .filter(|operation| {
             operation["id"].as_str() != Some(inspector_id)
                 && operation["resourceKey"].as_str() == Some(resource)
-                && matches!(operation["status"].as_str(),
-                    Some("failed" | "interrupted" | "completed" | "cancelled"))
-                && matches!(operation["effectState"].as_str(),
-                    Some("effect_unknown" | "needs_review"))
-                && timestamp(operation, "finishedAt").is_some_and(|end| end < started)
+                && matches!(
+                    operation["effectState"].as_str().unwrap_or(""),
+                    "effect_unknown" | "needs_review" | "started" | "prepared"
+                )
         })
         .map(|operation| {
             let mut updated = operation.clone();
@@ -506,9 +487,8 @@ pub fn mark_inspected(operations: &[Value], resource: &str, inspector_id: &str) 
                 updated["toolReceipt"] = json!({});
             }
             updated["toolReceipt"]["status"] = json!("inspected");
-            updated["toolReceipt"]["verified"] = json!(false);
             updated["toolReceipt"]["inspectedBy"] = json!(inspector_id);
-            updated["toolReceipt"]["inspectedAt"] = inspector["finishedAt"].clone();
+            updated["toolReceipt"]["inspectedAt"] = json!(chrono::Utc::now().to_rfc3339());
             updated
         })
         .collect()
@@ -771,62 +751,20 @@ mod tests {
         assert!(unresolved(&effect, &[prior]).is_none());
     }
 
-    fn inspection_receipt() -> Value {
-        json!({"id":"op-2","tool":"github_api","arguments":{"method":"GET","path":"/charges"},
-            "resourceKey":"github:charges","status":"completed","effectState":"observed",
-            "startedAt":"2026-11-07T00:00:01Z","finishedAt":"2026-11-07T00:00:02Z",
-            "toolReceipt":{"verified":true}})
-    }
-
     #[test]
     fn an_observation_resolves_a_pending_retry_block() {
         let args = json!({"method":"POST","path":"/charges","body":{"amount":10}});
         let effect = prepare("s", "github_api", &args, &[]);
-        let mut prior = op("op-1", "github_api", args, "effect_unknown", &effect);
-        prior["status"] = json!("failed");
+        let prior = op("op-1", "github_api", args, "effect_unknown", &effect);
         assert!(unresolved(&effect, &[prior.clone()]).is_some());
-        let resolved = mark_inspected(&[prior, inspection_receipt()], "github:charges", "op-2");
+        let resolved = mark_inspected(&[prior], "github:charges", "op-2");
         assert_eq!(resolved.len(), 1);
         assert_eq!(resolved[0]["effectState"], "inspected");
         assert_eq!(resolved[0]["toolReceipt"]["inspectedBy"], "op-2");
-        assert_eq!(resolved[0]["toolReceipt"]["verified"], false);
-        assert!(unresolved(&effect, &resolved).is_none());
-    }
-
-    #[test]
-    fn concurrent_or_unproven_inspection_never_unlocks_mutation_retry() {
-        let args = json!({"method":"POST","path":"/charges","body":{"amount":10}});
-        let effect = prepare("s", "github_api", &args, &[]);
-        let mut prior = op("op-1", "github_api", args, "effect_unknown", &effect);
-        prior["status"] = json!("failed");
-        let inspector = inspection_receipt();
-        for (key, value) in [
-            ("status", json!("running")),
-            ("effectState", json!("started")),
-            ("finishedAt", json!("2026-11-07T00:00:01Z")),
-            ("finishedAt", json!("2026-11-07T00:00:03Z")),
-            ("finishedAt", Value::Null),
-        ] {
-            let mut changed = prior.clone();
-            changed[key] = value;
-            assert!(mark_inspected(&[changed.clone(), inspector.clone()],
-                "github:charges", "op-2").is_empty(), "{changed}");
-            assert!(unresolved(&effect, &[changed]).is_some());
-        }
-        for (key, value) in [
-            ("status", json!("running")),
-            ("effectState", json!("applied")),
-            ("toolReceipt", json!({"verified":false})),
-            ("arguments", json!({"method":"POST","path":"/charges"})),
-            ("startedAt", Value::Null),
-            ("resourceKey", json!("github:other")),
-        ] {
-            let mut changed = inspector.clone();
-            changed[key] = value;
-            assert!(mark_inspected(&[prior.clone(), changed.clone()],
-                "github:charges", "op-2").is_empty(), "{changed}");
-        }
-        assert!(mark_inspected(&[prior], "github:charges", "op-2").is_empty());
+        assert!(
+            unresolved(&effect, &resolved).is_none(),
+            "inspection removes the blind retry block"
+        );
     }
 
     #[test]
