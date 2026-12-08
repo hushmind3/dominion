@@ -2,10 +2,10 @@
 
 ## Execution graph
 
-`Chat / Rooms / Tasks / Workflows / SDK → product adapter → dominion-algorithms::Engine::drive → dominion-core contracts / tool admission → providers + SQLite journal`
+`Chat / Rooms / Tasks / Workflows / SDK → product adapter → dominion-harness::Engine::drive → dominion-core contracts / tool admission → providers + SQLite journal`
 
 - The **single mandatory Rust harness loop** is
-  [`dominion-algorithms::engine::Engine::drive`](../crates/dominion-algorithms/src/engine.rs).
+  [`dominion-harness::engine::Engine::drive`](../crates/dominion-harness/src/engine.rs).
 - The **`dominion-core` crate** owns immutable execution contracts, budgets,
   model-call admission, cancellation and replay-safe receipts. It owns **no
   parallel agent loop**; product-specific approval/verification adapters
@@ -308,3 +308,30 @@ checkout reports its observed Git revision once at runtime with
 `identitySource: source-checkout`, rather than claiming to embed that revision.
 Ordinary chat acceptance reads `execution_operations(runId)` only for relevant
 executions, not the entire historical tool log.
+
+The `dominion-algorithms` crate owns standalone decision kernels; its legacy engine module reexports `dominion-harness` for compatibility. Product knowledge and strategy storage adapters remain in `src/addons`.
+
+## Native layers and host boundary
+
+The Rust SDK reexports the four reusable execution/decision surfaces:
+
+| Layer | Rust entry point | Responsibility |
+| --- | --- | --- |
+| Core | `dominion_agent_sdk::runtime` | Checkpoint, budget, program IR, predicates, tool admission contracts |
+| Harness | `dominion_agent_sdk::harness` | Single native agent execution loop |
+| Algorithm | `dominion_agent_sdk::algorithms` | Memory ranking, experience, learning, planning, adaptation, team decisions, tool selection, procedure evaluation |
+| SDK | `dominion_agent_sdk::run`, `run_embedded` | Public embedding entry points |
+
+Host is a port implemented by the desktop/server product or an independent
+embedding application, not a second engine. SQLite, provider transport, MCP,
+actual filesystem observations, remote worker authentication, workspace isolation
+and owner approvals stay in the product adapters. Pure algorithm decisions take
+authorized data and observations; they do not authenticate a plugin, grant tool
+permissions or certify a task without trusted receipts. External HTTP plugins
+use the registered SDK API and are managed in Connections / Plugins. Embedded
+offline hosts are not automatically visible to that server. Existing native MCP
+transport remains a distinct tool-provider path rather than an HTTP SDK client.
+
+This split preserves existing product data and execution semantics; it does not
+imply that every product adapter can be removed or every standalone SDK host
+automatically inherits the desktop application's learning database.

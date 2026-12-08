@@ -7,25 +7,15 @@ use crate::state::AppState;
 use serde_json::{json, Value};
 
 fn agent_of(state: &AppState, execution: &Value) -> Option<String> {
-    execution["agentId"]
-        .as_str()
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
-        .or_else(|| {
-            execution["sessionId"].as_str().and_then(|session_id| {
-                state
-                    .store
-                    .get("session", session_id)
-                    .and_then(|session| session["agentId"].as_str().map(str::to_string))
-            })
-        })
-}
-
-fn stable_guidance(id: &str, text: &str) -> Value {
-    json!({
-        "id": id,
-        "revision": crate::engine::memory::stable_id(&[id, text]),
-        "text": text,
+    // Explicit null means a direct/default actor. A later selected persona
+    // in the same mutable session must never inherit that actor's outcomes.
+    if let Some(actor)=execution.get("agentId"){
+        return actor.as_str().filter(|value|!value.is_empty()).map(str::to_string);
+    }
+    execution["sessionId"].as_str().and_then(|session_id|{
+        state.store.get("session",session_id)
+            .and_then(|session|session["agentId"].as_str()
+                .filter(|agent|!agent.is_empty()).map(str::to_string))
     })
 }
 
@@ -33,10 +23,7 @@ fn stable_guidance(id: &str, text: &str) -> Value {
 /// another agent's record and never changes the model.
 pub fn record(state: &AppState, execution: &Value) -> Option<Value> {
     let agent_id = agent_of(state, execution)?;
-    let mut growth = state
-        .store
-        .get("agent_growth", &agent_id)
-        .unwrap_or_else(|| {
+    let initial = {
             json!({
                 "id": agent_id,
                 "agentId": agent_id,
@@ -52,120 +39,25 @@ pub fn record(state: &AppState, execution: &Value) -> Option<Value> {
                 "guidance": [],
                 "createdAt": chrono::Utc::now().to_rfc3339(),
             })
-        });
-    growth["runs"] = json!(growth["runs"].as_u64().unwrap_or(0) + 1);
-    match execution["taskOutcome"].as_str() {
-        Some("succeeded") => {
-            growth["succeeded"] = json!(growth["succeeded"].as_u64().unwrap_or(0) + 1)
-        }
-        Some("failed") => {
-            growth["failed"] = json!(growth["failed"].as_u64().unwrap_or(0) + 1)
-        }
-        Some("answered_unverified") => {
-            growth["answeredUnverified"] =
-                json!(growth["answeredUnverified"].as_u64().unwrap_or(0) + 1);
-            growth["unrated"] = json!(growth["unrated"].as_u64().unwrap_or(0) + 1);
-        }
-        _ => {
-            // Cancelled/unknown/interrupted runs are not failures. Counting
-            // them as failures made every chat-only bot look like it never
-            // succeeded and then injected that fake rate back into its prompt.
-            growth["unrated"] = json!(growth["unrated"].as_u64().unwrap_or(0) + 1);
-        }
-    }
-    if let Some(class) = execution["failureClass"]
-        .as_str()
-        .filter(|value| !value.is_empty() && execution["taskOutcome"] == "failed")
-    {
-        // Legacy records may carry a stale failureClass from an ordinary
-        // unverified chat or a cancellation. Never turn it into guidance.
-        let count = growth["failureClasses"][class].as_u64().unwrap_or(0) + 1;
-        growth["failureClasses"][class] = json!(count);
-        let hint = execution["recoveryHint"].as_str().unwrap_or("");
-        if count >= 2 {
-            let text = if hint.is_empty() {
-                format!("`{class}` 실패가 {count}회 관찰되었습니다. 같은 접근을 반복하지 말고 원인을 먼저 확인하세요.")
-            } else {
-                format!("`{class}` 실패가 {count}회 관찰되었습니다. {hint}")
-            };
-            add_guidance(&mut growth, &format!("failure:{agent_id}:{class}"), &text, count,
-                "failed_execution");
-        }
-    }
-    let run_id = execution["id"].as_str().unwrap_or("");
-    for operation in state.store.all("execution_operation") {
-        if operation["runId"].as_str() != Some(run_id) {
-            continue;
-        }
-        let Some(tool) = operation["tool"].as_str() else {
-            continue;
         };
-        let uses = growth["toolUses"][tool].as_u64().unwrap_or(0) + 1;
-        growth["toolUses"][tool] = json!(uses);
-        if operation["status"].as_str() == Some("failed") {
-            let failures = growth["toolFailures"][tool].as_u64().unwrap_or(0) + 1;
-            growth["toolFailures"][tool] = json!(failures);
-            if failures >= 2 {
-                add_guidance(
-                    &mut growth,
-                    &format!("tool:{agent_id}:{tool}"),
-                    &format!(
-                        "`{tool}` 실패가 {failures}회 관찰되었습니다. 같은 인자를 반복하지 말고 다른 도구나 더 단순한 인자를 사용하세요."
-                    ),
-                    failures,
-                    "failed_tool_receipt",
-                );
-            }
+    let execution_id=execution["id"].as_str().filter(|id|!id.is_empty())?;
+    let operations=state.store.execution_operations(execution_id).ok()?;
+    let observed_at=chrono::Utc::now().to_rfc3339();
+    let (saved,applied)=match state.store.mutate_agent_growth_once(
+        &agent_id,execution_id,initial,|growth|{
+            dominion_algorithms::growth::update(
+                growth,&agent_id,execution,&operations,&observed_at);
+        }){
+        Ok(value)=>value,
+        Err(error)=>{
+            state.store.audit("agent_growth.projection_failed",json!({
+                "executionId":execution_id,"agentId":agent_id,"reason":error,
+            }));
+            return None;
         }
-    }
-    let rated_runs = growth["succeeded"].as_u64().unwrap_or(0)
-        + growth["failed"].as_u64().unwrap_or(0);
-    growth["ratedRuns"] = json!(rated_runs);
-    growth["successRate"] = json!(if rated_runs > 0 {
-        growth["succeeded"].as_u64().unwrap_or(0) as f64 / rated_runs as f64
-    } else {
-        0.0
-    });
-    growth["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    let saved = state.store.put("agent_growth", &growth)?;
-    state.bus.record("agent_growth", &saved);
+    };
+    if applied{state.bus.record("agent_growth",&saved);}
     Some(saved)
-}
-
-fn add_guidance(growth: &mut Value, id: &str, text: &str, evidence: u64, basis: &str) {
-    let mut guidance = growth["guidance"].as_array().cloned().unwrap_or_default();
-    if let Some(existing) = guidance
-        .iter_mut()
-        .find(|item| item["id"].as_str() == Some(id))
-    {
-        *existing = stable_guidance(id, text);
-        existing["evidenceCount"] = json!(evidence);
-        existing["evidenceBasis"] = json!(basis);
-        existing["confidence"] = json!(
-            (evidence as f64 / growth["runs"].as_u64().unwrap_or(1).max(1) as f64)
-                .min(1.0)
-        );
-    } else {
-        let mut record = stable_guidance(id, text);
-        record["evidenceCount"] = json!(evidence);
-        record["evidenceBasis"] = json!(basis);
-        record["confidence"] = json!(
-            (evidence as f64 / growth["runs"].as_u64().unwrap_or(1).max(1) as f64)
-                .min(1.0)
-        );
-        guidance.push(record);
-    }
-    guidance.sort_by(|a, b| {
-        b["evidenceCount"]
-            .as_u64()
-            .unwrap_or(0)
-            .cmp(&a["evidenceCount"].as_u64().unwrap_or(0))
-    });
-    if guidance.len() > 8 {
-        // Keep the highest-evidence guidance. split_off would keep the tail.
-        guidance.truncate(8);
-    }
-    growth["guidance"] = json!(guidance);
 }
 
 /// Offline sweep: analyzes terminal executions that were not finalized (for
@@ -188,12 +80,17 @@ pub fn sweep(state: &AppState) -> usize {
         let mut growth_record = execution.clone();
         if let Some(agent_id) = agent_of(state, &growth_record) {
             growth_record["agentId"] = json!(agent_id);
-            let _ = record(state, &growth_record);
+            if record(state,&growth_record).is_none(){continue;}
         }
-        crate::engine::algorithms::finalize_execution(state, &growth_record);
-        if let Some(mut saved) = state.store.get("execution", id) {
-            saved["growthFinalized"] = json!(true);
-            state.store.put("execution", &saved);
+        crate::engine::algorithms::finalize_execution(state,&growth_record);
+        // Never overwrite a concurrent cancellation, later verifier outcome
+        // or a new run checkpoint with the stale full execution snapshot.
+        if let Some(current)=state.store.get("execution",id){
+            let expected=current.get("growthFinalized").cloned().unwrap_or(Value::Null);
+            let _=state.store.patch_if(
+                "execution",id,"growthFinalized",&expected,
+                &json!({"growthFinalized":true})
+            );
         }
         processed += 1;
     }
@@ -231,46 +128,7 @@ pub fn growth(state: &AppState, agent_id: &str) -> Value {
 /// never into another bot's.
 pub fn context_block(state: &AppState, agent_id: &str) -> Option<(String, Vec<Value>)> {
     let growth = state.store.get("agent_growth", agent_id)?;
-    let runs = growth["runs"].as_u64().unwrap_or(0);
-    if runs == 0 {
-        return None;
-    }
-    let guidance = growth["guidance"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|item| item["confidence"].as_f64().unwrap_or(0.0) >= 0.15)
-        // Legacy failure advice could be synthesized from an unverified chat.
-        // Require a modern failed-execution provenance marker before replay.
-        // Historical DB rows are preserved for inspection/migration.
-        .filter(|item| !item["id"].as_str()
-            .is_some_and(|id| id.starts_with("failure:"))
-            || item["evidenceBasis"] == "failed_execution")
-        .take(3)
-        .collect::<Vec<_>>();
-    // Execution counters change every ordinary chat turn. They are useful
-    // for the dashboard, but injecting them as prompts invalidates exact
-    // provider prefixes and wastes tokens even when no new lesson exists.
-    if guidance.is_empty() { return None; }
-    let mut block=String::from("Agent growth guidance (verified lessons only):");
-    for item in &guidance {
-        if let Some(text)=item["text"].as_str().filter(|text|!text.is_empty()) {
-            block.push_str("\n- ");
-            block.push_str(text);
-        }
-    }
-    let items = guidance
-        .iter()
-        .map(|item| {
-            json!({
-                "kind": "agent_growth",
-                "id": item["id"],
-                "revision": item["revision"],
-            })
-        })
-        .collect();
-    Some((block, items))
+    dominion_algorithms::growth::context_block(&growth)
 }
 
 #[cfg(test)]
@@ -303,6 +161,59 @@ mod tests {
             "failureClass": "tool_failed",
             "recoveryHint": "다른 인자를 사용하세요"
         })
+    }
+
+    #[test]
+    fn growth_projection_counts_each_execution_once_and_preserves_agent_identity(){
+        let (state,dir)=state();
+        let execution=failed_execution("one-run","agent-a");
+        std::thread::scope(|scope|{
+            for _ in 0..16{
+                scope.spawn(||{record(&state,&execution).unwrap();});
+            }
+        });
+        let result=growth(&state,"agent-a");
+        assert_eq!(result["runs"],1,"same run counted twice: {result}");
+        assert_eq!(result["failed"],1);
+        let receipt=state.store.get("agent_growth_receipt","one-run").unwrap();
+        assert_eq!(receipt["agentId"],"agent-a");
+        assert!(record(&state,&failed_execution("one-run","agent-b")).is_none(),
+            "a reused run id cannot transfer its growth to another bot");
+        assert_eq!(growth(&state,"agent-b")["runs"],0);
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn direct_actor_null_does_not_inherit_later_session_persona(){
+        let (state,dir)=state();
+        state.store.put("session",&json!({"id":"s","agentId":"agent-b"})).unwrap();
+        let direct=json!({"id":"default-run","sessionId":"s",
+            "agentId":null,"taskOutcome":"succeeded"});
+        assert!(record(&state,&direct).is_none());
+        assert_eq!(growth(&state,"agent-b")["runs"],0);
+        let legacy=json!({"id":"legacy-run","sessionId":"s",
+            "taskOutcome":"succeeded"});
+        record(&state,&legacy).unwrap();
+        assert_eq!(growth(&state,"agent-b")["runs"],1);
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn crash_after_growth_receipt_can_resume_without_counting_the_same_run_twice(){
+        let (state,dir)=state();
+        let execution=json!({"id":"offline-replayed","sessionId":"s",
+            "agentId":"agent-a","taskOutcome":"failed",
+            "status":"completed","failureClass":"tool_failed"});
+        state.store.put("execution",&execution).unwrap();
+        record(&state,&execution).unwrap();
+        assert_eq!(growth(&state,"agent-a")["runs"],1);
+        assert_eq!(sweep(&state),1);
+        assert_eq!(growth(&state,"agent-a")["runs"],1,
+            "sweep must not double-train after an interrupted finalizer");
+        assert_eq!(state.store.get("execution","offline-replayed")
+            .unwrap()["growthFinalized"],true);
+        assert_eq!(sweep(&state),0);
+        let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -428,4 +339,22 @@ mod tests {
         assert_eq!(growth["successRate"], 1.0);
         let _ = std::fs::remove_dir_all(dir);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn concurrent_growth_updates_preserve_both_runs(){
+    let dir=std::env::temp_dir().join(format!("dominion-growth-concurrent-{}",uuid::Uuid::new_v4()));
+    let cfg=crate::config::Config{port:0,data_dir:dir.clone(),web_dir:dir.clone(),workspace:dir.clone()};
+    let state=AppState::new(cfg.clone(),crate::db::Store::open(&cfg.db_path()).unwrap(),crate::vault::Vault::open(&cfg.key_path()));
+    std::thread::scope(|scope|{
+        let a=scope.spawn(||record(&state,&json!({"id":"one","agentId":"a","taskOutcome":"succeeded"})).unwrap());
+        let b=scope.spawn(||record(&state,&json!({"id":"two","agentId":"a","taskOutcome":"failed"})).unwrap());
+        a.join().unwrap();b.join().unwrap();
+    });
+    let saved=growth(&state,"a");
+    assert_eq!(saved["runs"],2);
+    assert_eq!(saved["succeeded"],1);
+    assert_eq!(saved["failed"],1);
+    let _=std::fs::remove_dir_all(dir);
 }

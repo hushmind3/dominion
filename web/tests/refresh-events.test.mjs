@@ -65,3 +65,39 @@ test('worker changes refresh only their own Team detail snapshot',()=>{
  }})
  assert.ok(matchesRefreshTarget('/api/jobs/team%3Aalpha/team-steps',root.targets))
 })
+
+test('tool receipts invalidate only the owning execution operation history',()=>{
+ const change=classifyRefreshEvent({type:'record',kind:'execution_operation',record:{
+  id:'op-1',runId:'run:one',status:'completed'
+ },runRef:{executionId:'run:one'}})
+ assert.ok(matchesRefreshTarget('/api/executions/run%3Aone/operations',change.targets))
+ assert.equal(matchesRefreshTarget('/api/executions/run%3Atwo/operations',change.targets),false)
+ assert.equal(matchesRefreshTarget('/api/executions',change.targets),false)
+ const fallback=classifyRefreshEvent({type:'record',kind:'execution_operation',record:{
+  id:'op-2',runId:'run:two'
+ }})
+ assert.ok(matchesRefreshTarget('/api/executions/run%3Atwo/operations',fallback.targets))
+})
+
+test('execution events refresh exact detail without touching foreign runs',()=>{
+ const change=classifyRefreshEvent({type:'execution_event',runRef:{executionId:'exec/one'}})
+ assert.ok(matchesRefreshTarget('/api/executions/exec%2Fone',change.targets))
+ assert.ok(matchesRefreshTarget('/api/executions/exec%2Fone/operations',change.targets))
+ assert.equal(matchesRefreshTarget('/api/executions/exec%2Ftwo',change.targets),false)
+})
+
+test('record messages can use the database session_id naming',()=>{
+ const change=classifyRefreshEvent({type:'record',kind:'message',record:{id:'m',session_id:'s-1'}})
+ assert.ok(matchesRefreshTarget('/api/sessions/s-1/messages',change.targets))
+ assert.equal(matchesRefreshTarget('/api/sessions/s-2/messages',change.targets),false)
+})
+
+test('durable run timelines refresh only for the correlated native execution',()=>{
+ const message=classifyRefreshEvent({type:'message',message:{session_id:'chat-a'},runRef:{executionId:'exec-a'}})
+ assert.ok(matchesRefreshTarget('/api/executions/exec-a/events?after=3',message.targets))
+ assert.equal(matchesRefreshTarget('/api/executions/exec-b/events',message.targets),false)
+ const receipt=classifyRefreshEvent({type:'record',kind:'execution_operation',record:{id:'op-a',runId:'exec-a'}})
+ assert.ok(matchesRefreshTarget('/api/executions/exec-a/events',receipt.targets))
+ const unrelated=classifyRefreshEvent({type:'record',kind:'job',record:{id:'job-one'}})
+ assert.equal(matchesRefreshTarget('/api/executions/job-one/events',unrelated.targets),false)
+})

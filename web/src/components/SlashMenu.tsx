@@ -26,7 +26,7 @@ const englishCommands:Record<string,EnglishCommand>={
  model:{name:'Switch model',description:'Choose a model from the current provider',group:'Model · agents'},
  agent:{name:'Switch agent',description:'Choose the agent that runs work',group:'Model · agents'},
  tools:{name:'Tool list',description:'List built-in and MCP tools',group:'Tools · extensions'},
- mcp:{name:'MCP settings',description:'Open MCP connections and servers',group:'Tools · extensions'},
+ mcp:{name:'MCP settings',description:'Open MCP catalog; /mcp search <query> or /mcp list',group:'Tools · extensions'},
  skills:{name:'Manage skills',description:'Manage installed skills and extensions',group:'Tools · extensions'},
  memory:{name:'Manage memory',description:'Open saved long-term memories',group:'Tools · extensions'},
  agents:{name:'Manage agents',description:'Open agent settings',group:'Screens'},
@@ -75,26 +75,26 @@ export function SlashMenu({items,active,onChoose}:{items:SlashChoice[];active:nu
   else if(row.bottom>bounds.bottom)panel.scrollTop+=row.bottom-bounds.bottom
  },[active,items])
  return <div ref={list} role="listbox" aria-label={t('slash.title')} id="dominion-slash-menu"
-  className="absolute bottom-full left-0 right-0 z-30 mb-3 max-h-[min(400px,60dvh)] overflow-y-auto overscroll-contain rounded-2xl border border-[#E7E0D5] bg-white p-2 shadow-[0_16px_60px_rgba(15,23,42,.2)]">
-  <div className="flex items-center gap-2 border-b border-[#EFE9DF] px-3 pb-2 pt-1 text-xs text-[#7C7469]">
+  className="absolute bottom-full left-0 right-0 z-30 mb-3 max-h-[min(400px,60dvh)] overflow-y-auto overscroll-contain rounded-2xl border border-divider bg-white p-2 shadow-menu">
+  <div className="flex items-center gap-2 border-b border-divider-soft px-3 pb-2 pt-1 text-xs text-muted">
    <Command size={15}/> {t('slash.search')}
-   <span className="ml-auto text-[10px] text-[#9C9388]">{t('slash.hint')}</span>
+   <span className="ml-auto text-ui-micro text-muted">{t('slash.hint')}</span>
   </div>
-  {items.length===0&&<p className="px-3 py-6 text-center text-xs text-[#7C7469]">{t('slash.empty')}</p>}
+  {items.length===0&&<p className="px-3 py-6 text-center text-xs text-muted">{t('slash.empty')}</p>}
   {groups.map(group=><div key={group}>
-   <p className="px-3 pb-1 pt-3 text-[10px] font-bold tracking-[.12em] text-[#9C9388]">{group}</p>
+   <p className="px-3 pb-1 pt-3 text-ui-micro font-bold tracking-[.12em] text-muted">{group}</p>
    {localized.map((item,index)=>{
     if(item.group!==group)return null
     const Icon=icons[item.key]|| (item.key.startsWith('model:')?BrainCircuit:Bot)
     return <Button key={item.key} type="button" variant="ghost" role="option" ref={active===index?selected:undefined} aria-selected={active===index}
       onMouseDown={e=>e.preventDefault()} onClick={()=>onChoose(item)}
-      className={'!flex !w-full !items-center !justify-start !gap-3 !rounded-lg !border-0 !px-3 !py-2 !text-left '+(active===index?'!bg-[#F7E8E1] !text-[#A94E30]':'!text-[#4A443C]')}>
-      <span className={'grid size-8 shrink-0 place-items-center rounded-lg '+(active===index?'bg-[#F1DCCF]':'bg-[#F3EEE5]')}><Icon size={16}/></span>
+      className={'!flex !w-full !items-center !justify-start !gap-3 !rounded-lg !border-0 !px-3 !py-2 !text-left '+(active===index?'!bg-brand-subtle !text-brand-hover':'!text-ink-warm')}>
+      <span className={'grid size-8 shrink-0 place-items-center rounded-lg '+(active===index?'bg-brand-wash':'bg-surface-warm')}><Icon size={16}/></span>
       <span className="min-w-0 flex-1"><strong className="block truncate text-sm font-semibold">
        {item.key.startsWith('model:')||item.key.startsWith('agent:')?item.name:item.command}
-      </strong><small className="block truncate text-[11px] font-normal text-[#7C7469]">{item.key.includes(':')?item.description:item.name+' · '+item.description}</small></span>
-      {item.submenu?<ChevronRight size={14} className="shrink-0 text-[#9C9388]"/>:
-       item.requiresArg?<span className="shrink-0 text-[10px] text-[#9C9388]">{item.hint}…</span>:null}
+      </strong><small className="block truncate text-ui-tiny font-normal text-muted">{item.key.includes(':')?item.description:item.name+' · '+item.description}</small></span>
+      {item.submenu?<ChevronRight size={14} className="shrink-0 text-muted"/>:
+       item.requiresArg?<span className="shrink-0 text-ui-micro text-muted">{item.hint}…</span>:null}
     </Button>
    })}
   </div>)}

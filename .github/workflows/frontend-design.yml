@@ -1,0 +1,45 @@
+name: Frontend design contract
+on:
+  push:
+    branches: [branch1]
+    paths:
+      - 'web/**'
+      - '.github/workflows/frontend-design.yml'
+  pull_request:
+    branches: [branch1]
+    paths:
+      - 'web/**'
+      - '.github/workflows/frontend-design.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-design-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci --prefix web --no-audit --no-fund
+      - name: Check design tokens, semantic components and UI contracts
+        run: |
+          node --test web/tests/design-system-contract.test.mjs
+          node --test web/tests/frontend-standards.test.mjs
+          node --test web/tests/runtime-ux-contract.test.mjs
+          node --experimental-strip-types --test web/tests/connections-ui.test.mjs
+      - name: Fast voice, SSE and event-inspector regressions
+        run: npm run test:frontend-fast --prefix web
+      - name: TypeScript typecheck
+        run: npm run typecheck --prefix web
+      - name: Tailwind CSS 4 production compilation
+        run: npm run build --prefix web

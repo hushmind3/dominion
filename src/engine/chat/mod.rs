@@ -6,12 +6,14 @@ mod codex_ws;
 mod context;
 mod context_engine;
 mod continuity;
+pub(crate) mod hybrid_retrieval;
 #[path = "../../addons/integrations/chat_room_context.rs"]
 mod room_context;
 mod web_research;
 
 pub(crate) fn estimate_text_tokens(text:&str)->u64 {room_context::estimate(text) as u64}
 mod evidence;
+pub(crate) mod harness_prompts;
 pub(crate) use evidence::prepare_owner_action;
 mod protocol;
 mod provider;
@@ -80,6 +82,7 @@ pub(crate) fn private_system_prompt_preview(
         "input":input,
         "sessionId":session_id,
         "agentId":agent_id,
+        "directChat":agent_id.is_none(),
         "toolsEnabled":tools_enabled,
         "toolsExecutionEnabled":tools_enabled,
         "reasoningLanguage":if korean_reasoning{"ko"}else{"original"}

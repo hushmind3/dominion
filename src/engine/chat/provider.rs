@@ -103,36 +103,39 @@ pub(crate) fn select_provider(
                 .map(str::to_string)
         });
 
+    let needs_vision=request.attachment_ids.iter().any(|id|
+        state.store.get("attachment",id)
+            .is_some_and(|attachment|attachment["isImage"]==true));
     let provider = match provider_id {
         Some(id) => state.store.get("provider", &id),
         None => {
             // Auto mode: no explicit provider/agent/session selection. Pick a
             // deterministic tier from the request instead of the first record.
+            // Route admission needs only transcript depth. Deserializing the
+            // entire lifetime of a long chat here turns a 50ms send into a
+            // proportional scan before any provider even starts.
             let messages = session["id"]
                 .as_str()
-                .map(|id| state.store.messages(id).len())
+                .map(|id| state.store.message_count(id))
                 .unwrap_or(0);
             let complexity = crate::engine::router::classify(
                 &request.input,
                 request.attachment_ids.len(),
                 messages,
             );
-            crate::engine::router::select_provider(state, complexity).or_else(|| {
-                state.store.all("provider").into_iter().find(|provider| {
-                    provider
-                        .get("enabled")
-                        .and_then(|value| value.as_bool())
-                        .unwrap_or(true)
-                })
-            })
+            crate::engine::router::select_provider_for_modality(
+                state, complexity, needs_vision)
+            // A generic text-only fallback here used to hide the real reason
+            // image chat failed. Do not silently lose the user's attachment.
         }
     };
 
     let Some(provider) = provider else {
-        return Err(
-            "모델 제공자가 설정되지 않았습니다. 모델 관리에서 OpenAI 호환 제공자를 추가하세요."
-                .into(),
-        );
+        return Err(if needs_vision{
+            "이미지 첨부를 처리할 수 있는 비전 모델이 없습니다. 모델 관리에서 이미지 입력을 지원하는 엔드포인트를 연결하세요.".to_string()
+        }else{
+            "모델 제공자가 설정되지 않았습니다. 모델 관리에서 OpenAI 호환 제공자를 추가하세요.".to_string()
+        });
     };
 
     if provider.get("enabled").and_then(|value| value.as_bool()) == Some(false) {
@@ -191,6 +194,7 @@ pub(crate) fn select_provider(
         })
         .ok_or("이 API에서 사용할 모델을 선택하거나 모델 ID를 입력하세요.")?;
 
+    crate::engine::gateway::require_vision(&provider,&model,needs_vision)?;
     let route = crate::engine::gateway::route_from_provider(state, &provider, Some(&model))?;
     Ok(ProviderRef {
         id: route.id,
@@ -374,6 +378,41 @@ fn room_route_keys(state: &AppState, session_id: &str) -> Option<std::collection
     Some(keys)
 }
 
+/// A clean transient failure is not permission to export local transcripts
+/// to a cloud model or silently switch a keyless/free route to a credentialed
+/// API. Such changes require an explicit setting on the originating route.
+/// Cloud-to-local and same-class failover remain available.
+fn private_model_endpoint(base_url:&str,kind:&str)->bool {
+    if kind=="cli" {return true;}
+    let Some(host)=reqwest::Url::parse(base_url).ok()
+        .and_then(|url|url.host_str().map(str::to_owned)) else {return false;};
+    let host=host.trim_matches(&['[',']'][..]);
+    if host.eq_ignore_ascii_case("localhost") ||
+        host.to_ascii_lowercase().ends_with(".localhost") {return true;}
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip))=>ip.is_private()||ip.is_loopback()||ip.is_link_local(),
+        Ok(std::net::IpAddr::V6(ip))=>ip.is_loopback()||ip.is_unique_local()
+            ||ip.is_unicast_link_local(),
+        Err(_)=>false,
+    }
+}
+fn fallback_crosses_owner_boundary(
+    primary:&ProviderRef,alternative:&crate::engine::gateway::Route,origin:&Value,
+)->bool {
+    // The user-editable `local` display flag is not proof of the destination.
+    // A public Internet URL labeled local is still a remote API for privacy.
+    let source_private=private_model_endpoint(&primary.base_url,&primary.kind);
+    let target_private=private_model_endpoint(&alternative.base_url,&alternative.kind);
+    if source_private && !target_private && origin["allowRemoteFallback"]!=true {
+        return true;
+    }
+    if primary.api_key.trim().is_empty() && !alternative.api_key.trim().is_empty()
+        && origin["allowCredentialedFallback"]!=true {
+        return true;
+    }
+    false
+}
+
 async fn fallback_candidates(
     state: &AppState,
     primary: &ProviderRef,
@@ -387,7 +426,7 @@ async fn fallback_candidates(
     let compat_schema_chars = if tools.is_empty() {
         0
     } else {
-        escaped_content_chars(&super::protocol::tool_manual(tools, &request.input).await)
+        escaped_content_chars(&super::protocol::tool_manual(state, tools, &request.input).await)
     };
     // A room may only fall back to its own participants' routes. Otherwise a
     // dead free model silently escalates to whatever paid provider happens to
@@ -395,6 +434,7 @@ async fn fallback_candidates(
     let needs_vision=request.attachment_ids.iter().any(|id|
         state.store.get("attachment",id)
             .is_some_and(|attachment|attachment["isImage"]==true));
+    let origin=state.store.get("provider",&primary.id).unwrap_or(Value::Null);
     let room_routes = request
         .session_id
         .as_deref()
@@ -414,6 +454,7 @@ async fn fallback_candidates(
                 allowed.contains(&format!("{}|{}", route.id, route.model))
             })
         })
+        .filter(|route| !fallback_crosses_owner_boundary(primary,route,&origin))
         // Native/API and compat/local models can take over the same turn.
         // A smaller context clips *only tool observations* for that attempt;
         // it does not prevent a local fallback when the tool output is large.
@@ -650,6 +691,90 @@ mod tests;
 #[cfg(test)]
 #[path = "provider/final_chat_message_tests.rs"]
 mod final_chat_message_tests;
+#[cfg(test)]
+mod fallback_privacy_tests {
+    use super::*;
+    use crate::{config::Config,db::Store,vault::Vault};
+    fn setup()->(AppState,std::path::PathBuf){
+        let dir=std::env::temp_dir().join(format!("dominion-fallback-boundary-{}",uuid::Uuid::new_v4()));
+        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
+        (state,dir)
+    }
+    #[tokio::test]
+    async fn keyless_local_failure_does_not_export_to_remote_or_credentialed_api(){
+        let (state,dir)=setup();
+        for (id,url,model) in [
+            ("local","http://127.0.0.1:1234/v1","offline"),
+            ("another-local","http://127.0.0.1:4321/v1","local"),
+            ("remote-free","https://free.example/v1","free"),
+            ("remote-keyed","https://paid.example/v1","paid"),
+        ]{
+            state.store.put("provider",&json!({"id":id,"name":id,"baseUrl":url,
+                "model":model,"enabled":true,"toolMode":"native"})).unwrap();
+        }
+        state.save_secret("provider:remote-keyed","secret");
+        // The UI can mark a public URL as local for GPU concurrency, but this
+        // cannot bypass the actual destination boundary.
+        let mut disguised=state.store.get("provider","remote-free").unwrap();
+        disguised["local"]=json!(true);
+        state.store.put("provider",&disguised).unwrap();
+        let request=TurnRequest::from_value(&json!({"input":"private note",
+            "providerId":"local","toolsEnabled":false})).unwrap();
+        let primary=select_provider(&state,&request,&json!({"id":"session"})).unwrap();
+        let candidates=fallback_candidates(&state,&primary,&request,&[],&[]).await;
+        assert_eq!(candidates.iter().map(|candidate|candidate.id.as_str())
+            .collect::<Vec<_>>(),vec!["another-local"]);
+        let mut origin=state.store.get("provider","local").unwrap();
+        origin["allowRemoteFallback"]=json!(true);
+        state.store.put("provider",&origin).unwrap();
+        let remote=fallback_candidates(&state,&primary,&request,&[],&[]).await;
+        assert!(remote.iter().any(|candidate|candidate.id=="remote-free"));
+        assert!(!remote.iter().any(|candidate|candidate.id=="remote-keyed"));
+        origin["allowCredentialedFallback"]=json!(true);
+        state.store.put("provider",&origin).unwrap();
+        let authorized=fallback_candidates(&state,&primary,&request,&[],&[]).await;
+        assert!(authorized.iter().any(|candidate|candidate.id=="remote-keyed"));
+        let _=std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod indexed_routing_tests {
+    use super::*;
+    #[test]
+    fn long_chat_auto_model_selection_uses_bounded_session_count(){
+        let dir=std::env::temp_dir().join(format!("dominion-route-count-{}",uuid::Uuid::new_v4()));
+        let cfg=crate::config::Config{port:0,data_dir:dir.clone(),
+            web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),
+            crate::db::Store::open(&cfg.db_path()).unwrap(),
+            crate::vault::Vault::open(&cfg.key_path()));
+        state.store.put("session",&json!({"id":"long-chat"})).unwrap();
+        for (id,model,quality) in [("free","basic",0.1),("deep","capable",0.9)] {
+            state.store.put("provider",&json!({"id":id,"name":id,
+                "baseUrl":format!("https://{id}.example/v1"),
+                "model":model,"enabled":true,
+                "capabilities":{"quality":quality}})).unwrap();
+        }
+        state.save_secret("provider:deep","paid-provider-token");
+        let session=state.store.get("session","long-chat").unwrap();
+        let request=TurnRequest::from_value(&json!({
+            "sessionId":"long-chat","input":"안녕","toolsEnabled":false,
+        })).unwrap();
+        assert_eq!(select_provider(&state,&request,&session).unwrap().id,"free");
+        for index in 0..22 {
+            state.store.write_message(&json!({
+                "session_id":"long-chat","role":"user",
+                "content":format!("history {index}"),
+            })).unwrap();
+        }
+        assert_eq!(state.store.message_count("long-chat"),22);
+        assert_eq!(select_provider(&state,&request,&session).unwrap().id,"deep");
+        let _=std::fs::remove_dir_all(dir);
+    }
+}
+
 #[cfg(test)]
 mod cache_accounting_tests {
     use super::*;

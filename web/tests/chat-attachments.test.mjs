@@ -34,3 +34,10 @@ test('the provider dialog persists the image declaration',()=>{
 test('uploads always go through the verified attachment endpoint',()=>{
  assert.equal((api.match(/\/api\/attachments/g)||[]).length,1)
 })
+
+test('vision warning blocks unsupported image requests before creating new sessions',()=>{
+ assert.match(chat,/pendingImages\.length&&!supportsImages/)
+ assert.match(chat,/setError\(t\('chat\.visionRequired'\)\)/)
+ assert.match(chat,/declaredImageSupport\(selectedProvider,model\)/)
+ assert.match(chat,/setRoute\(imageProvider\.id,imageProvider\.model\)/)
+})

@@ -1,3 +1,5 @@
+pub mod plugin_catalog;
+pub mod plugin_host;
 mod response;
 #[cfg(test)]
 mod tests;
@@ -11,10 +13,14 @@ pub mod experience;
 pub mod memory;
 pub mod browser;
 pub mod extensions;
+pub mod extension_registry;
+pub mod extension_process;
+pub mod extension_requests;
 pub mod approvals;
 pub mod sessions;
 pub mod agents;
 pub mod sdk;
+mod sdk_plugins;
 pub mod providers;
 pub mod cli_oauth;
 pub mod cloud_auth;
@@ -28,8 +34,10 @@ pub mod remote_artifacts;
 pub mod system;
 pub mod attachments;
 pub mod channels;
+pub mod voice;
 pub mod collections;
 pub mod compat;
+pub mod mobile;
 pub mod dev;
 pub mod gateways;
 pub mod models;
@@ -78,12 +86,19 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/settings/system-prompt/preview",get(settings::system_prompt_preview))
         .route("/api/settings/system-prompt/override",post(settings::save_system_prompt_override))
+        .route("/api/settings/harness-prompts",get(settings::harness_prompts).post(settings::save_harness_prompt))
         .route(
             "/api/settings/owner-profile",
             get(settings::owner_profile).post(settings::save_owner_profile),
         )
         .route("/api/attachments", post(attachments::upload))
         .route("/api/attachments/:id/content", get(attachments::content))
+        .route("/api/voice/status", get(voice::status))
+        .route(
+            "/api/voice/transcribe",
+            post(voice::transcribe).layer(axum::extract::DefaultBodyLimit::max(25 * 1024 * 1024)),
+        )
+        .route("/api/voice/speak", post(voice::speak))
         .route("/api/events", get(system::events))
         .route("/api/model-usage", get(system::model_usage))
         .route("/api/run-wakes", get(system::run_wakes))
@@ -127,6 +142,54 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/system/restore", post(system::restore_backup))
         .route("/api/chat", post(chat::chat))
+        // Pickle-compatible mobile surface (hushmind3/A-4).
+        .route("/v1/me", get(mobile::me).patch(mobile::update_me))
+        .route("/v1/characters", get(mobile::characters))
+        .route("/v1/conversations", get(mobile::conversations))
+        .route(
+            "/v1/conversations/:id/messages",
+            get(mobile::messages).post(mobile::send_message),
+        )
+        .route("/v1/conversations/:id/calls", post(mobile::start_call))
+        .route("/v1/tasks", get(mobile::tasks))
+        .route("/v1/schedules", get(mobile::schedules))
+        .route("/v1/memories", get(mobile::memories))
+        .route("/v1/friends", get(mobile::friends))
+        .route("/v1/friends/requests", get(mobile::friend_requests))
+        .route("/v1/friends/requests/:id/accept", post(mobile::accept_friend))
+        .route("/v1/connections", get(mobile::connections))
+        .route("/v1/connections/:id/connect", post(mobile::connect))
+        .route("/v1/connections/:id/disconnect", post(mobile::disconnect))
+        .route("/v1/explore", get(mobile::explore))
+        .route("/v1/vault", get(mobile::vault))
+        .route("/v1/credits/transactions", get(mobile::transactions))
+        .route("/v1/inbox", get(mobile::notifications))
+        .route("/v1/auth/:provider", post(mobile::sign_in))
+        .route("/v1/auth/phone/start", post(mobile::start_phone_sign_in))
+        .route("/v1/auth/phone/verify", post(mobile::verify_phone_sign_in))
+        .route("/api/sdk/plugins",get(sdk_plugins::list).post(sdk_plugins::enroll))
+        .route("/api/sdk/plugins/:id/state",post(sdk_plugins::set_state))
+        .route("/api/sdk/plugins/:id/rotate",post(sdk_plugins::rotate))
+        .route("/api/sdk/plugins/:id/heartbeat",post(sdk_plugins::heartbeat))
+        .route("/api/sdk/plugins/:id/runs",post(sdk_plugins::start))
+        .route("/api/sdk/plugins/:id/runs/:run_id",get(sdk_plugins::one))
+        .route("/api/extensions/releases",get(extension_process::releases))
+        .route("/api/extensions/apps",get(extension_registry::list).post(extension_registry::register))
+        .route("/api/extensions/apps/:id",get(extension_registry::one).delete(extension_registry::remove))
+        .route("/api/extensions/apps/:id/state",post(extension_registry::set_state))
+        .route("/api/extensions/apps/:id/grant",get(extension_registry::grant_status).post(extension_registry::issue_grant).delete(extension_registry::revoke_grant))
+        .route("/api/extensions/apps/:id/history",get(extension_registry::history))
+        .route("/api/extensions/apps/:id/requests",get(extension_requests::list).post(extension_requests::submit))
+        .route("/api/extensions/apps/:id/requests/:request",get(extension_requests::read))
+        .route("/api/extensions/apps/:id/requests/:request/review",post(extension_requests::review))
+        .route("/api/extensions/apps/:id/requests/:request/publish",post(extension_requests::publish))
+        .route("/api/extensions/apps/:id/requests/:request/artifacts",post(extension_requests::share_artifact))
+        .route("/api/extensions/apps/:id/requests/:request/artifacts/:artifact",get(extension_requests::artifact))
+        .route("/api/extensions/apps/:id/package",get(extension_process::status).post(extension_process::install).delete(extension_process::uninstall))
+        .route("/api/extensions/apps/:id/process/start",post(extension_process::start))
+        .route("/api/extensions/apps/:id/process/stop",post(extension_process::stop))
+        .route("/api/extensions/apps/:id/runs",post(extension_registry::scoped_start))
+        .route("/api/extensions/apps/:id/runs/:run",get(extension_registry::scoped_one))
         .route("/api/sdk/runs", get(sdk::list).post(sdk::start))
         .route("/api/sdk/runs/source/:kind", get(sdk::by_source))
         .route("/api/sdk/runs/:id", get(sdk::one))
@@ -167,6 +230,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/audit", get(system::audit_log))
         .route("/api/model-route", get(system::model_route))
         .route("/api/memory/overview", get(memory::memory_overview))
+        .route("/api/memory/sources/:id", get(memory::source_message))
+        .route("/api/memory/transitions/:id", get(memory::memory_transitions))
         .route("/api/translate", post(translation::translate))
         .route("/api/translate/config", get(translation::translate_config))
         .route("/api/upload", post(compat::upload))
@@ -261,6 +326,18 @@ pub fn router(state: AppState) -> Router {
         .route("/api/capabilities", get(system::capabilities))
         .route("/api/commands", get(system::commands))
         // compatibility surface
+        .route("/api/plugins/catalog", get(plugin_catalog::catalog))
+        .route("/api/plugins/artwork", get(plugin_catalog::artwork))
+        .route("/api/plugins/host", get(plugin_host::status))
+        .route("/api/plugins/host/start", post(plugin_host::start))
+        .route("/api/plugins/host/stop", post(plugin_host::stop))
+        .route("/api/plugins/host/plugins", get(plugin_host::plugins))
+        .route("/api/plugins/host/action", post(plugin_host::action))
+        .route("/api/plugins/host/plugin/:id", get(plugin_host::inspect))
+        .route("/api/plugins/host/plugin/:id/config", get(plugin_host::read_configuration).post(plugin_host::configuration))
+        .route("/api/plugins/install", post(plugin_host::install))
+        .route("/api/plugins/operations", get(plugin_host::operations))
+        .route("/api/plugins/operations/:id", get(plugin_host::operation))
         .route("/api/mcp/presets", get(extensions::mcp_presets))
         .route("/api/mcp/catalog", get(extensions::mcp_catalog))
         .route("/api/mcp/discover", get(extensions::mcp_discover))
@@ -317,6 +394,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/improvements/:id/:action", post(improvements::decide))
         .route("/api/executions/:id", get(executions::one))
         .route("/api/executions/:id/events", get(executions::run_events))
+        .route("/api/executions/:id/decisions",get(executions::decisions))
         .route("/api/executions/:id/budget/reconcile",post(executions::reconcile_budget))
         .route("/api/executions/:id/cancel", post(executions::cancel))
         .route("/api/webhooks/:id", post(compat::webhook));
@@ -481,6 +559,7 @@ async fn guard_owner_host(State(state): State<AppState>, request: Request, next:
 /// explicit admin secret whenever exposed, regardless of the local default.
 async fn guard_writes(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let is_worker=worker_ingress(request.uri().path());
+    let is_plugin=sdk_plugins::ingress(request.method(),request.uri().path());
     let is_remote_owner=request.uri().path().starts_with("/api/remote/")&&!is_worker;
     let configured=std::env::var("DOMINION_ADMIN_TOKEN").unwrap_or_default();
     if is_remote_owner{
@@ -514,7 +593,7 @@ async fn guard_writes(State(state): State<AppState>, request: Request, next: Nex
                     .into_response();
             }
         }
-        if !is_worker&&!configured.trim().is_empty(){
+        if !is_worker&&!is_plugin&&!configured.trim().is_empty(){
                 let token=configured;
                 let provided = request
                     .headers()

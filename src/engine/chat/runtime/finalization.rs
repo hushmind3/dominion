@@ -79,7 +79,7 @@ pub(super) async fn action_plan(state: &AppState, request: &TurnRequest, text: &
         state,
         request.provider_id.as_deref().unwrap_or(""),
         request.model.as_deref().unwrap_or(""),
-        "You are the planner of a computer-use agent. Produce a short ordered plan (max 5 steps) in Korean. Include how to verify the result. Do not claim work was done.",
+        &crate::engine::chat::harness_prompts::effective(state,"decision.planner"),
         &format!("요청: {text}"),
         request.session_id.as_deref(),
         execution_id,
@@ -138,16 +138,7 @@ pub(super) async fn review_action(
 }
 
 pub(in crate::engine::chat) fn tool_succeeded(value: &Value) -> bool {
-    value.get("isError").and_then(Value::as_bool) != Some(true)
-        && value.get("success").and_then(Value::as_bool) != Some(false)
-        && value.get("error").is_none_or(Value::is_null)
-        && value
-            .get("exitCode")
-            .is_none_or(|code| code.as_i64() == Some(0))
-        && value
-            .get("status")
-            .and_then(Value::as_u64)
-            .is_none_or(|code| code < 400)
+    crate::engine::verification::successful_tool_result(value)
 }
 
 pub(super) fn record_success_experience(
@@ -416,6 +407,12 @@ pub(in crate::engine::chat) fn finalize_execution(
     let Some(mut record) = state.store.get("execution", execution_id) else {
         return;
     };
+    let baseline_status=record["status"].clone();
+    // A late worker cannot re-finalize a run the owner has already stopped.
+    if matches!(record["status"].as_str(),
+        Some("completed"|"failed"|"cancelled"|"interrupted"|"budget_exceeded")) {
+        return;
+    }
     let counters = metrics.lock().unwrap();
     record["iterations"] = json!(counters.iterations);
     record["tokens"] = json!(counters.tokens);
@@ -570,9 +567,9 @@ pub(in crate::engine::chat) fn finalize_execution(
                 "execution.finalization_update_failed",
                 json!({"executionId": execution_id, "error": error}),
             );
-            if let Some(saved) = state.store.put("execution", &record) {
-                state.bus.record("execution", &saved);
-            }
+            if let Some(saved)=state.store.patch_if(
+                "execution",execution_id,"status",&baseline_status,&record
+            ){state.bus.record("execution",&saved);}
             return;
         }
     };
@@ -665,21 +662,22 @@ pub(in crate::engine::chat) fn finalize_execution(
                 "execution.finalization_conflict",
                 json!({"executionId": execution_id}),
             );
-            record["finalizationConflict"] = json!(true);
-            if let Some(saved) = state.store.put("execution", &record) {
-                state.bus.record("execution", &saved);
-            }
+            // Do not mutate the winner's status, verification, timestamps or
+            // evidence merely to append a conflicting completion signal.
         }
         Err(error) => {
             state.store.audit(
                 "execution.finalization_failed",
                 json!({"executionId": execution_id, "error": error}),
             );
-            if let Some(saved) = state.store.put("execution", &record) {
-                state.bus.record("execution", &saved);
-            }
+            if let Some(saved)=state.store.patch_if(
+                "execution",execution_id,"status",&baseline_status,&record
+            ){state.bus.record("execution",&saved);}
         }
     }
+    // A losing, failed or duplicate finalizer cannot update a root Task,
+    // train the next agent, or credit a strategy from stale evidence.
+    if !applied {return;}
 
     // Link the attempt outcome to the root task. A room with many speakers,
     // or a goal with many iterations, still has one root outcome.
@@ -738,18 +736,19 @@ pub(in crate::engine::chat) fn finalize_execution(
         // Includes any usages recorded by optional experience/learning.
         crate::engine::algorithms::finalize_execution(state,&record);
     }
-    if let Some(mut saved) = state.store.get("execution", execution_id) {
-        saved["growthFinalized"] = json!(true);
-        state.store.put("execution", &saved);
-    }
+    // A narrow CAS patch cannot overwrite newer owner interruption details.
+    if let Some(saved)=state.store.patch_if(
+        "execution",execution_id,"id",&json!(execution_id),
+        &json!({"growthFinalized":true})
+    ){state.bus.record("execution",&saved);}
 
 }
 
 pub(super) fn mark_budget_exhausted(state: &AppState, execution_id: &str) {
-    if let Some(mut execution) = state.store.get("execution", execution_id) {
-        execution["budgetExhausted"] = json!(true);
-        state.store.put("execution", &execution);
-    }
+    if let Some(saved)=state.store.patch_if(
+        "execution",execution_id,"id",&json!(execution_id),
+        &json!({"budgetExhausted":true})
+    ){state.bus.record("execution",&saved);}
 }
 
 fn mark_run_signals(state: &AppState, record: &Value) {

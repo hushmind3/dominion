@@ -981,12 +981,28 @@ async fn shell(command: &str, cwd: &Path) -> Result<Value, String> {
     Ok(output_payload(&output))
 }
 
+/// Windows programs live at paths such as `C:\Program Files\Git\bin\git.exe`,
+/// so drive colons, backslashes and spaces must be accepted there. The stricter
+/// Unix set stays in place because a bare command name is the common case.
+fn valid_executable(command: &str) -> bool {
+    if command.trim().is_empty() || command.chars().any(char::is_control) {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        command
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-:".contains(c))
+    }
+}
+
 async fn executable(command: &str, args: &[String], cwd: &Path) -> Result<Value, String> {
     use tokio::process::Command;
-    if !command
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || "/._-:".contains(c))
-    {
+    if !valid_executable(command) {
         return Err("Invalid executable".into());
     }
     let mut child = Command::new(command);
@@ -1390,10 +1406,10 @@ mod tests {
 
     #[test]
     fn github_file_tool_paths_and_approval_are_explicit(){
-        let args=json!({"owner":"hushmind3","repo":"dominion-rust",
-            "path":"src/engine/tools.rs","branch":"main"});
+        let args=json!({"owner":"hushmind3","repo":"dominion",
+            "path":"src/engine/tools.rs","branch":"branch1"});
         let url=github_file_url(&args).unwrap();
-        assert_eq!(url.as_str(),"https://api.github.com/repos/hushmind3/dominion-rust/contents/src/engine/tools.rs?ref=main");
+        assert_eq!(url.as_str(),"https://api.github.com/repos/hushmind3/dominion/contents/src/engine/tools.rs?ref=branch1");
         assert!(github_file_url(&json!({"owner":"a","repo":"b","path":"../secret"})).is_err());
         assert!(github_file_url(&json!({"owner":"a","repo":"b","path":"/etc/passwd"})).is_err());
         assert!(requires_approval("github_file_update"));
@@ -1403,6 +1419,26 @@ mod tests {
         assert!(observational("github_file_read"));
         assert!(observational("github_repositories"));
         assert!(!observational("github_file_replace"));
+    }
+
+    #[test]
+    fn executable_paths_are_validated_per_platform() {
+        assert!(!valid_executable(""));
+        #[cfg(windows)]
+        {
+            // A full Windows path must survive so tools can start programs
+            // outside the workspace, including folders with spaces.
+            assert!(valid_executable(r"C:\Program Files\Git\bin\git.exe"));
+            assert!(valid_executable("cmd"));
+            assert!(!valid_executable("bad\0name"));
+        }
+        #[cfg(not(windows))]
+        {
+            assert!(valid_executable("/usr/bin/env"));
+            assert!(valid_executable("git"));
+            assert!(!valid_executable("echo hi"));
+            assert!(!valid_executable("rm;reboot"));
+        }
     }
 
     #[test]

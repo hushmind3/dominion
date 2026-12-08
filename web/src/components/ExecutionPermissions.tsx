@@ -52,35 +52,35 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
  const activePermission=permissionCopy[permissionMode]
  return <div className="relative">
   <Button type="button" variant="ghost" ref={permissionPanel.trigger} onClick={()=>onOpenChange(!open)}
-   className={'chat-permission inline-flex !min-h-9 items-center gap-2 !rounded-lg !border-0 !px-3 !text-[12px] font-semibold '+(permissionMode==='full'?'!bg-amber-50 text-amber-700 hover:!bg-amber-100':'!bg-[#FAF7F1] text-[#5C544A] hover:!bg-[#F3EEE5]')}
+   className={'chat-permission inline-flex !min-h-9 items-center gap-2 !rounded-lg !border-0 !px-3 !text-ui-xs font-semibold '+(permissionMode==='full'?'!bg-amber-50 text-amber-700 hover:!bg-amber-100':'!bg-surface-soft text-ink-muted hover:!bg-surface-warm')}
    title={t(activePermission.detail)} aria-label={t('chat.permissions')+': '+t(activePermission.label)} aria-expanded={open} aria-haspopup="dialog">
    {permissionMode==='full'?<ShieldAlert size={16}/>:<ShieldCheck size={16}/>}
    <span className="truncate">{t(activePermission.label)}</span><ChevronDown size={14}/>
   </Button>
   {open&&permissionPanel.position&&createPortal(
    <div ref={permissionPanel.panel} style={permissionPanel.position} role="dialog" aria-label={t('chat.permissions')}
-    className="z-[80] max-w-full overflow-y-auto overscroll-contain rounded-2xl border border-[#E7E0D5] bg-[#FFFDF9] p-3 shadow-xl">
-    <div className="border-b border-[#EAE2D6] px-2 pb-3">
-     <h3 className="text-[15px] font-bold text-[#3A342D]">{t('chat.permissions')}</h3>
-     <p className="mt-1 text-[12px] leading-5 text-[#81766A]">{t('chat.permissionsDesc')}</p>
+    className="z-[80] max-w-full overflow-y-auto overscroll-contain rounded-2xl border border-divider bg-surface p-3 shadow-xl">
+    <div className="border-b border-divider px-2 pb-3">
+     <h3 className="text-ui-body font-bold text-ink-soft">{t('chat.permissions')}</h3>
+     <p className="mt-1 text-ui-xs leading-5 text-muted">{t('chat.permissionsDesc')}</p>
     </div>
     <div className="space-y-1 pt-2">
      {(['request','workspace','full'] as PermissionMode[]).map(mode=>
       <Button type="button" variant="ghost" key={mode} disabled={permissionBusy}
        aria-pressed={permissionMode===mode} onClick={()=>void changePermission(mode)}
-       className={'flex w-full !min-h-16 items-start gap-3 !justify-start rounded-xl !border-0 px-3 py-3 text-left hover:bg-[#F3EEE5] focus-visible:outline-2 focus-visible:outline-offset-2 '+(permissionMode===mode?'!bg-[#F8F1E8]':'')}>
-       <span className={'mt-1 grid size-5 shrink-0 place-items-center rounded-full border '+(permissionMode===mode?'border-[#C96442] bg-[#C96442] text-white':'border-[#D8CFC2]')}>
+       className={'flex w-full !min-h-16 items-start gap-3 !justify-start rounded-xl !border-0 px-3 py-3 text-left hover:bg-surface-warm focus-visible:outline-2 focus-visible:outline-offset-2 '+(permissionMode===mode?'!bg-surface-active':'')}>
+       <span className={'mt-1 grid size-5 shrink-0 place-items-center rounded-full border '+(permissionMode===mode?'border-brand bg-brand text-white':'border-divider-warm')}>
         {permissionMode===mode&&<Check size={13}/>}
        </span>
        <span className="min-w-0 flex-1">
-        <strong className={'block text-[13px] '+(mode==='full'?'text-amber-700':'text-[#4A443C]')}>
+        <strong className={'block text-ui-sm '+(mode==='full'?'text-amber-700':'text-ink-warm')}>
          {t(permissionCopy[mode].label)}
         </strong>
-        <small className="mt-1 block text-[12px] leading-5 text-[#81766A]">
+        <small className="mt-1 block text-ui-xs leading-5 text-muted">
          {t(permissionCopy[mode].detail)}
         </small>
        </span>
-       {permissionMode===mode&&<span className="shrink-0 text-[11px] font-bold text-[#A4583E]">
+       {permissionMode===mode&&<span className="shrink-0 text-ui-tiny font-bold text-brand-warm">
         {locale==='ko'?'현재 설정':'Active'}
        </span>}
       </Button>

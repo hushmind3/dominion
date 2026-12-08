@@ -393,25 +393,44 @@ pub(crate) fn baseline_checks(state: &AppState, mut checks: Vec<Value>) -> Value
     }
     json!(checks)
 }
+/// Nonterminal response states must not be counted as completed tool effects.
+/// Keep this separate from definitive failures: a mutation may still settle.
+pub(crate) fn result_is_unsettled(value: &Value) -> bool {
+    matches!(
+        value["status"].as_str(),
+        Some("queued" | "pending" | "accepted" | "running" | "working"
+            | "input_required" | "interrupted" | "needs_review" | "effect_unknown"
+            | "started" | "prepared")
+    ) || value["outcomeUnknown"] == true
+        || matches!(value["effectState"].as_str(),
+            Some("effect_unknown" | "needs_review" | "started" | "prepared"))
+}
+
+fn disqualifying_state(value: &Value) -> bool {
+    result_is_unsettled(value)
+        || matches!(value["status"].as_str(),
+            Some("cancelled" | "canceled" | "failed" | "blocked" | "denied" | "inspected"))
+        || matches!(value["effectState"].as_str(),
+            Some("failed" | "denied" | "inspected" | "cancelled"))
+}
+
+/// Shared native execution/result predicate. An HTTP error, MCP tool error,
+/// or nonterminal result is never a successful operation.
+pub(crate) fn successful_tool_result(value: &Value) -> bool {
+    !value.is_null()
+        && !disqualifying_state(value)
+        && value["isError"] != true
+        && value["success"] != false
+        && value.get("error").is_none_or(Value::is_null)
+        && value.get("exitCode").is_none_or(|code| code.as_i64() == Some(0))
+        && value["status"].as_u64().is_none_or(|code| code < 400)
+}
+
 pub(crate) fn successful_evidence(item: &Value) -> bool {
-    let result = &item["result"];
-    if result.is_null() || tool_name(item).is_empty() {
-        return false;
-    }
-    if item.get("status").and_then(Value::as_str) == Some("failed")
-        || result.get("isError").and_then(Value::as_bool) == Some(true)
-        || result.get("success").and_then(Value::as_bool) == Some(false)
-        || result
-            .get("error")
-            .map(|value| !value.is_null())
-            .unwrap_or(false)
-    {
-        return false;
-    }
-    if let Some(code) = result.get("exitCode") {
-        return code.as_i64() == Some(0);
-    }
-    true
+    !tool_name(item).is_empty()
+        && !disqualifying_state(item)
+        && !disqualifying_state(&item["toolReceipt"])
+        && successful_tool_result(&item["result"])
 }
 pub(crate) fn tool_name(item: &Value) -> &str {
     item.get("tool")
@@ -509,6 +528,26 @@ pub(crate) fn command_matches(item: &Value, command: &str) -> bool {
     }
     actual.trim() == command.trim()
 }
+/// A successful observation-only shell receipt cannot prove a newly
+/// created or edited file. Composite shell programs remain admissible only
+/// when the frozen before/after artifact check independently passes.
+fn shell_is_observation_only(item:&Value)->bool{
+    if !matches!(tool_name(item),"shell_exec"|"terminal_exec"){return false;}
+    let args=item.get("arguments").or_else(||item.get("args")).unwrap_or(&Value::Null);
+    let command=args["command"].as_str().unwrap_or("").trim();
+    if command.is_empty() || command.chars().any(|ch|
+        matches!(ch,';'|'|'|'&'|'>'|'<'|'\n')) {return false;}
+    let mut parts=command.split_whitespace();
+    let first=parts.next().unwrap_or("");
+    let command_name=Path::new(first).file_name().and_then(|name|name.to_str()).unwrap_or("");
+    if command_name=="git" {
+        return matches!(parts.next().unwrap_or(""),
+            "status"|"diff"|"log"|"show"|"branch"|"rev-parse");
+    }
+    matches!(command_name,"pwd"|"ls"|"cat"|"head"|"tail"|"wc"|"stat"|
+        "find"|"grep"|"rg"|"whoami"|"date"|"uname"|"which"|"realpath")
+}
+
 pub(crate) fn acceptance_gaps(
     state: &AppState,
     goal: &str,
@@ -540,7 +579,13 @@ pub(crate) fn acceptance_gaps(
             state.config.workspace.clone()
         };
         let passed = match kind {
-            "file_exists" => resolved.is_file(),
+            // Creation-only objectives need an observed transition from the
+            // frozen baseline. An unchanged old artifact plus a successful
+            // unrelated tool (or even a no-op write) is not newly created.
+            "file_exists" => resolved.is_file()
+                && (check["creationOnly"] != true
+                    || check["baseline"].is_null()
+                    || fingerprint(&resolved) != check["baseline"]),
             "file_absent" => std::fs::symlink_metadata(&resolved)
                 .map(|_| false)
                 .unwrap_or_else(|e| e.kind() == std::io::ErrorKind::NotFound),
@@ -591,13 +636,16 @@ pub(crate) fn acceptance_gaps(
         }
     }
     let executed_effect = evidence.iter().any(|item| {
-        successful_evidence(item) && crate::engine::effect::is_effectful(
-            tool_name(item), item.get("arguments").or_else(||item.get("args")).unwrap_or(&Value::Null),
-        )
+        successful_evidence(item) && !shell_is_observation_only(item)
+            && crate::engine::effect::is_effectful(
+                tool_name(item),
+                item.get("arguments").or_else(||item.get("args")).unwrap_or(&Value::Null),
+            )
     });
     if looks_actionable(goal) && !evidence.iter().any(is_action_evidence) && !has_explicit_tool
         && !(verified_artifact_change && executed_effect)
-        && !(verified_creation_state && evidence.iter().any(successful_evidence)) {
+        && !(verified_creation_state && (executed_effect
+            || evidence.iter().any(is_action_evidence))) {
         gaps.push("변경 또는 실행을 입증하는 성공한 도구 결과가 없습니다. 조회 결과만으로 행동 목표를 완료할 수 없습니다.".into());
     }
     gaps
@@ -607,6 +655,62 @@ pub(crate) fn acceptance_gaps(
 #[cfg(test)]
 mod inference_tests {
     use super::*;
+
+    #[test]
+    fn execution_and_acceptance_agree_on_nonterminal_and_error_results() {
+        for status in ["queued", "pending", "accepted", "running", "working",
+            "input_required", "interrupted", "needs_review", "effect_unknown",
+            "started", "prepared", "denied", "blocked", "cancelled", "failed", "inspected"] {
+            let result = json!({"status":status,"success":true});
+            assert!(!successful_tool_result(&result), "{status}");
+            let evidence = json!({"tool":"workspace_write","status":"completed","result":result});
+            assert!(!successful_evidence(&evidence), "{status}");
+            let nested = json!({"tool":"workspace_write","status":"completed",
+                "toolReceipt":{"status":status},"result":{"success":true}});
+            assert!(!successful_evidence(&nested), "{status}");
+        }
+        for result in [Value::Null, json!({"status":503,"success":true}),
+            json!({"exitCode":1}), json!({"isError":true}), json!({"outcomeUnknown":true}),
+            json!({"effectState":"prepared","success":true})] {
+            assert!(!successful_tool_result(&result), "{result}");
+        }
+        for result in [json!({"status":"completed","success":true}),
+            json!({"status":200}), json!({"exitCode":0}), json!({"written":true})] {
+            assert!(successful_tool_result(&result), "{result}");
+            assert!(successful_evidence(&json!({"tool":"workspace_write","result":result})));
+        }
+    }
+
+    #[test]
+    fn unsettled_receipts_never_prove_action_effects_even_with_success_json(){
+        for receipt in [
+            json!({"tool":"workspace_write","status":"running",
+                "result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"pending",
+                "result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"interrupted",
+                "result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"cancelled",
+                "result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "outcomeUnknown":true,"result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "result":{"success":true,"outcomeUnknown":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "toolReceipt":{"outcomeUnknown":true},"result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "effectState":"effect_unknown","result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "toolReceipt":{"status":"effect_unknown"},"result":{"success":true}}),
+            json!({"tool":"workspace_write","status":"completed",
+                "result":{"status":"pending","success":true}}),
+        ]{
+            assert!(!successful_evidence(&receipt),"{receipt}");
+            assert!(!is_action_evidence(&receipt),"{receipt}");
+        }
+        assert!(successful_evidence(&json!({"tool":"workspace_write",
+            "status":"completed","result":{"success":true}})));
+    }
 
     #[test]
     fn desktop_filename_with_spaces_is_never_replaced_by_its_last_word() {
@@ -644,5 +748,117 @@ mod inference_tests {
     fn multiple_outputs_are_still_inferred_without_a_read_verb() {
         let checks = infer_criteria("a.txt와 b.txt를 만들어줘");
         assert_eq!(checks.len(), 2, "{checks:?}");
+    }
+}
+
+#[cfg(test)]
+mod created_artifact_proof_tests {
+    use super::*;
+
+    fn fixture()->(AppState,std::path::PathBuf){
+        let root=std::env::temp_dir().join(format!(
+            "dominion-creation-evidence-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let cfg=crate::config::Config{
+            port:0,data_dir:root.clone(),web_dir:root.join("web"),workspace:root.clone()
+        };
+        let state=AppState::new(cfg.clone(),crate::db::Store::open(&cfg.db_path()).unwrap(),
+            crate::vault::Vault::open(&cfg.key_path()));
+        (state,root)
+    }
+
+    #[test]
+    fn previous_unchanged_file_cannot_pass_an_unrelated_successful_tool(){
+        let (state,root)=fixture();
+        let path=root.join("report.txt");
+        std::fs::write(&path,"old").unwrap();
+        let instruction="Create report.txt";
+        let checks=prepare_acceptance_checks(&state,instruction);
+        assert_eq!(checks[0]["type"],"file_exists");
+        assert_eq!(checks[0]["creationOnly"],true);
+        assert!(!checks[0]["baseline"].is_null());
+        let unrelated=vec![json!({
+            "tool":"shell_exec","arguments":{"command":"pwd"},"result":{"exitCode":0}
+        })];
+        assert!(!check_acceptance(&state,instruction,&checks,&unrelated).is_empty());
+        let noop=vec![json!({
+            "tool":"workspace_write","arguments":{"path":"report.txt","content":"old"},
+            "result":{"success":true}
+        })];
+        assert!(!check_acceptance(&state,instruction,&checks,&noop).is_empty(),
+            "a write receipt cannot validate an unchanged artifact");
+        std::fs::write(&path,"created in this attempt").unwrap();
+        assert!(check_acceptance(&state,instruction,&checks,&noop).is_empty(),
+            "a changed artifact plus a successful write is evidence of work");
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn observational_shell_success_cannot_take_credit_for_an_unrelated_created_file(){
+        let (state,root)=fixture();
+        let instruction="Create report.txt";
+        let checks=prepare_acceptance_checks(&state,instruction);
+        std::fs::write(root.join("report.txt"),"someone else created it").unwrap();
+        for command in ["pwd","ls","cat README.md","git status","git diff"] {
+            let readonly=vec![json!({"tool":"shell_exec",
+                "arguments":{"command":command},"result":{"exitCode":0}})];
+            assert!(!check_acceptance(&state,instruction,&checks,&readonly).is_empty(),
+                "read-only shell '{command}' must not claim file creation");
+        }
+        let real=vec![json!({"tool":"shell_exec",
+            "arguments":{"command":"touch report.txt"},"result":{"exitCode":0}})];
+        assert!(check_acceptance(&state,instruction,&checks,&real).is_empty());
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn composite_mutation_can_satisfy_frozen_file_change_proof(){
+        let (state,root)=fixture();
+        let path=root.join("report.txt");
+        std::fs::write(&path,"before").unwrap();
+        let instruction="Modify report.txt";
+        let checks=prepare_acceptance_checks(&state,instruction);
+        std::fs::write(&path,"after").unwrap();
+        let command="cd . && touch report.txt && ls report.txt";
+        let evidence=vec![json!({"tool":"shell_exec",
+            "arguments":{"command":command},"result":{"exitCode":0}})];
+        assert!(check_acceptance(&state,instruction,&checks,&evidence).is_empty(),
+            "mutating compound shell + independently changed artifact is sufficient");
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn an_optimistic_running_write_cannot_claim_an_existing_generated_file(){
+        let (state,root)=fixture();
+        let instruction="Create report.txt";
+        let checks=prepare_acceptance_checks(&state,instruction);
+        std::fs::write(root.join("report.txt"),"artifact actually exists").unwrap();
+        let pending=vec![json!({"tool":"workspace_write","status":"running",
+            "arguments":{"path":"report.txt"},"result":{"success":true}})];
+        assert!(!check_acceptance(&state,instruction,&checks,&pending).is_empty(),
+            "a file plus an unsettled write is not a verified completed action");
+        let settled=vec![json!({"tool":"workspace_write","status":"completed",
+            "arguments":{"path":"report.txt"},"result":{"success":true}})];
+        assert!(check_acceptance(&state,instruction,&checks,&settled).is_empty());
+        let _=std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn genuinely_new_file_passes_the_original_frozen_creation_predicate(){
+        let (state,root)=fixture();
+        let instruction="Create newly_created.txt";
+        let checks=prepare_acceptance_checks(&state,instruction);
+        assert!(checks[0]["baseline"].is_null());
+        let evidence=vec![json!({"tool":"workspace_write",
+            "arguments":{"path":"newly_created.txt","content":"hello"},
+            "result":{"success":true}})];
+        assert!(!check_acceptance(&state,instruction,&checks,&evidence).is_empty());
+        std::fs::write(root.join("newly_created.txt"),"hello").unwrap();
+        assert!(check_acceptance(&state,instruction,&checks,&evidence).is_empty());
+        drop(state);
+        let _=std::fs::remove_dir_all(root);
     }
 }

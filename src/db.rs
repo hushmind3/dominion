@@ -1,8 +1,17 @@
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Every live or restored database incarnation receives its own in-process
+/// cache epoch; two independent SQLite stores must never share recall scores.
+static NEXT_CACHE_EPOCH:AtomicU64=AtomicU64::new(1);
+fn fresh_cache_epoch()->u64{
+    NEXT_CACHE_EPOCH.fetch_add(1,Ordering::Relaxed)
+}
 
 mod sdk_sources;
 mod room_cursor;
@@ -31,6 +40,11 @@ fn upsert_tx(
         params![kind, id, value.to_string()],
     )
     .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn insert_memory_transition_tx(tx:&rusqlite::Transaction<'_>,event:&Value)->Result<(),String>{
+    tx.execute("INSERT OR IGNORE INTO memory_transitions(id,partition_key,agent_id,memory_key,from_memory_id,to_memory_id,occurred_at,transition_kind,source_message_ids,evidence_quote,before_snapshot,after_snapshot) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",params![event["id"].as_str().ok_or("transition id missing")?,event["partitionKey"].as_str().unwrap_or("local"),event["agentId"].as_str().unwrap_or("default"),event["key"].as_str().ok_or("transition key missing")?,event["fromMemoryId"].as_str().ok_or("transition source missing")?,event["toMemoryId"].as_str().ok_or("transition target missing")?,event["occurredAt"].as_str().ok_or("transition time missing")?,event["kind"].as_str().unwrap_or("superseded"),event["sourceMessageIds"].to_string(),event["evidenceQuote"].as_str().unwrap_or(""),event["before"].to_string(),event["after"].to_string()]).map_err(|e|e.to_string())?;
     Ok(())
 }
 
@@ -104,6 +118,7 @@ fn merge_improvement_update(current: &Value, update: &Value) -> Value {
 pub struct Store {
     conn: Arc<Mutex<Connection>>,
     path: PathBuf,
+    cache_epoch:Arc<AtomicU64>,
 }
 
 impl Store {
@@ -134,6 +149,64 @@ impl Store {
                  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
                  PRIMARY KEY(kind, id)
              );
+             -- Atomic, monotonic revision for memory retrieval cache keys.
+             -- Trigger-based invalidation also covers updates made through
+             -- transactions, imports, corrections and journal recovery.
+             CREATE TABLE IF NOT EXISTS memory_corpus_revisions(
+                 kind TEXT PRIMARY KEY,
+                 revision INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TRIGGER IF NOT EXISTS memory_corpus_insert
+             AFTER INSERT ON records
+             WHEN NEW.kind IN ('memory','memory_document_chunk')
+             BEGIN
+                 INSERT INTO memory_corpus_revisions(kind,revision)
+                 VALUES(NEW.kind,1)
+                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
+             END;
+             CREATE TRIGGER IF NOT EXISTS memory_corpus_update
+             AFTER UPDATE ON records
+             WHEN NEW.kind IN ('memory','memory_document_chunk')
+             BEGIN
+                 INSERT INTO memory_corpus_revisions(kind,revision)
+                 VALUES(NEW.kind,1)
+                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
+             END;
+             CREATE TRIGGER IF NOT EXISTS memory_corpus_delete
+             AFTER DELETE ON records
+             WHEN OLD.kind IN ('memory','memory_document_chunk')
+             BEGIN
+                 INSERT INTO memory_corpus_revisions(kind,revision)
+                 VALUES(OLD.kind,1)
+                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
+             END;
+             -- Experience retrieval ignores use counters; do not invalidate
+             -- shared candidate rankings on every read. Content and scope
+             -- transitions increment this revision atomically in SQLite.
+             CREATE TRIGGER IF NOT EXISTS experience_corpus_insert
+             AFTER INSERT ON records WHEN NEW.kind='experience'
+             BEGIN
+                 INSERT INTO memory_corpus_revisions(kind,revision)
+                 VALUES('experience',1)
+                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
+             END;
+             CREATE TRIGGER IF NOT EXISTS experience_corpus_update
+             AFTER UPDATE ON records WHEN NEW.kind='experience' AND
+                 json_remove(NEW.data,'$.uses','$.lastUsedAt','$.createdAt','$.updatedAt')
+                 IS NOT
+                 json_remove(OLD.data,'$.uses','$.lastUsedAt','$.createdAt','$.updatedAt')
+             BEGIN
+                 INSERT INTO memory_corpus_revisions(kind,revision)
+                 VALUES('experience',1)
+                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
+             END;
+             CREATE TRIGGER IF NOT EXISTS experience_corpus_delete
+             AFTER DELETE ON records WHEN OLD.kind='experience'
+             BEGIN
+                 INSERT INTO memory_corpus_revisions(kind,revision)
+                 VALUES('experience',1)
+                 ON CONFLICT(kind) DO UPDATE SET revision=revision+1;
+             END;
              CREATE TABLE IF NOT EXISTS messages(
                  id TEXT PRIMARY KEY,
                  session_id TEXT NOT NULL,
@@ -147,6 +220,53 @@ impl Store {
                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
              );
              CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, created_at);
+             -- Durable source-of-truth for conversations, independent of the
+             -- active transcript window and its compaction/clear operations.
+             CREATE TABLE IF NOT EXISTS message_archive(
+                 id TEXT PRIMARY KEY,
+                 session_id TEXT NOT NULL,
+                 role TEXT NOT NULL,
+                 payload TEXT NOT NULL,
+                 sha256 TEXT NOT NULL,
+                 created_at TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_message_archive_session
+                 ON message_archive(session_id, created_at, id);
+             -- Binary source artifacts share the database backup/restore
+             -- boundary with their metadata; file ids are stable citations.
+             CREATE TABLE IF NOT EXISTS attachment_blobs(
+                 id TEXT PRIMARY KEY,
+                 bytes BLOB NOT NULL,
+                 sha256 TEXT NOT NULL,
+                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
+             );
+             -- Immutable before/after evidence for every keyed memory revision.
+             -- Source records remain queryable in `records`; this ledger makes
+             -- each temporal transition independently auditable and replayable.
+             CREATE TABLE IF NOT EXISTS memory_transitions(
+                 id TEXT PRIMARY KEY,
+                 partition_key TEXT NOT NULL,
+                 agent_id TEXT NOT NULL,
+                 memory_key TEXT NOT NULL,
+                 from_memory_id TEXT NOT NULL,
+                 to_memory_id TEXT NOT NULL,
+                 occurred_at TEXT NOT NULL,
+                 transition_kind TEXT NOT NULL,
+                 source_message_ids TEXT NOT NULL,
+                 evidence_quote TEXT NOT NULL,
+                 before_snapshot TEXT NOT NULL,
+                 after_snapshot TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_memory_transition_key_time
+                 ON memory_transitions(partition_key,agent_id,memory_key,occurred_at);
+             CREATE TRIGGER IF NOT EXISTS memory_transitions_no_update
+             BEFORE UPDATE ON memory_transitions BEGIN
+                 SELECT RAISE(ABORT,'memory transition ledger is append-only');
+             END;
+             CREATE TRIGGER IF NOT EXISTS memory_transitions_no_delete
+             BEFORE DELETE ON memory_transitions BEGIN
+                 SELECT RAISE(ABORT,'memory transition ledger is append-only');
+             END;
              -- Append-only RoomEvent facts with room-local sequence. This
              -- is distinct from the global event_log SSE cursor.
              CREATE TABLE IF NOT EXISTS room_events(
@@ -208,6 +328,10 @@ impl Store {
                  data TEXT NOT NULL,
                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
              );
+             -- Run replay must not rescan the global journal for every active
+             -- execution timeline. The sequence is the shared cursor.
+             CREATE INDEX IF NOT EXISTS idx_run_event_cursor
+                 ON event_log(json_extract(data,'$.runRef.executionId'), seq);
              CREATE TABLE IF NOT EXISTS adaptation_schema(
                  version INTEGER PRIMARY KEY,
                  applied_at TEXT NOT NULL
@@ -226,6 +350,16 @@ impl Store {
              );
              CREATE INDEX IF NOT EXISTS idx_job_active_status
                  ON records(kind, json_extract(data,'$.status'), json_extract(data,'$.queuedAt'))
+                 WHERE kind='job';
+             -- A dashboard must not decode every completed job whenever a
+             -- worker records progress. Keep active work ahead of the recent
+             -- completed history in one deterministic indexed page.
+             CREATE INDEX IF NOT EXISTS idx_job_dashboard_priority
+                 ON records(
+                    CASE WHEN json_extract(data,'$.status')
+                        IN ('queued','running','planning','reviewing','repairing')
+                        THEN 0 ELSE 1 END,
+                    updated_at DESC, id DESC)
                  WHERE kind='job';
              CREATE INDEX IF NOT EXISTS idx_team_parent_jobs
                  ON records(json_extract(data,'$.input.parentSessionId'), updated_at DESC)
@@ -262,6 +396,12 @@ impl Store {
                    AND json_extract(data,'$.kind') IN ('strategy','tool_policy');
              CREATE INDEX IF NOT EXISTS idx_execution_task
                  ON records(json_extract(data,'$.taskId'))
+                 WHERE kind='execution';
+             CREATE INDEX IF NOT EXISTS idx_execution_overview
+                 ON records(
+                    COALESCE(json_extract(data,'$.startedAt'),
+                             json_extract(data,'$.createdAt'),'') DESC,
+                    updated_at DESC, id DESC)
                  WHERE kind='execution';
              CREATE INDEX IF NOT EXISTS idx_approval_pending
                  ON records(kind, json_extract(data,'$.status'))
@@ -304,7 +444,13 @@ impl Store {
                  ON records(json_extract(data,'$.sessionId'))
                  WHERE kind='sdk_run';
              CREATE INDEX IF NOT EXISTS idx_sdk_run_source
-                 ON records(json_extract(data,'$.source.kind'),created_at DESC)
+                 ON records(json_extract(data,'$.source.kind'),json_extract(data,'$.source.id'),created_at DESC)
+                 WHERE kind='sdk_run';
+             CREATE INDEX IF NOT EXISTS idx_sdk_extension_request_app
+                 ON records(json_extract(data,'$.appId'),created_at DESC)
+                 WHERE kind='sdk_extension_request';
+             CREATE INDEX IF NOT EXISTS idx_sdk_plugin_run
+                 ON records(json_extract(data,'$.sdkPluginId'),json_extract(data,'$.status'),created_at)
                  WHERE kind='sdk_run';
              CREATE INDEX IF NOT EXISTS idx_delegated_session_parent
                  ON records(json_extract(data,'$.parentSessionId'))
@@ -350,9 +496,32 @@ impl Store {
             "INSERT OR IGNORE INTO adaptation_schema(version, applied_at) VALUES(1, datetime('now'))",
             [],
         )?;
+        // One-time, idempotent backfill. Checking the migration marker avoids
+        // a full-history scan on every process startup.
+        let archive_migrated: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM adaptation_schema WHERE version=2)", [],
+            |row| row.get::<_, i64>(0),
+        )? != 0;
+        if !archive_migrated {
+            let tx = conn.unchecked_transaction()?;
+            let mut stmt = tx.prepare(
+                "SELECT id,session_id,role,content,reasoning,agent_id,tool_calls,tool_call_id,created_at,metadata FROM messages",
+            )?;
+            let rows = stmt.query_map([], message_from_row)?;
+            let mut existing = Vec::new();
+            for row in rows { existing.push(row?); }
+            drop(stmt);
+            for message in existing { archive_message(&tx, &message)?; }
+            tx.execute(
+                "INSERT OR IGNORE INTO adaptation_schema(version, applied_at) VALUES(2, datetime('now'))",
+                [],
+            )?;
+            tx.commit()?;
+        }
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             path: path.to_path_buf(),
+            cache_epoch:Arc::new(AtomicU64::new(fresh_cache_epoch())),
         })
     }
 
@@ -645,6 +814,21 @@ impl Store {
     }
 
     /// Read only unresolved approvals; old decisions must not be decoded on every idle tick.
+    /// Owner-facing pending and interrupted decisions. Use the status index
+    /// rather than decoding every historical approval after months of work.
+    pub fn outstanding_approvals(&self)->Result<Vec<Value>,String>{
+        let conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let mut stmt=conn.prepare(
+            "SELECT data,id,created_at,updated_at FROM records INDEXED BY idx_approval_pending
+             WHERE kind='approval'
+               AND json_extract(data,'$.status') IN ('pending','interrupted')
+             ORDER BY updated_at DESC,id DESC"
+        ).map_err(|error|error.to_string())?;
+        let rows=stmt.query_map([],record_from_row)
+            .map_err(|error|error.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())
+    }
+
     pub fn pending_approvals(&self) -> Result<Vec<Value>, String> {
         let conn = self.conn.lock().map_err(|error| error.to_string())?;
         let mut stmt = conn.prepare(
@@ -821,6 +1005,70 @@ impl Store {
         ).map_err(|error| error.to_string())?;
         let rows = statement.query_map([execution_id], record_from_row)
             .map_err(|error| error.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())
+    }
+
+    pub fn job_dashboard_overview(&self,limit:usize)->Result<Vec<Value>,String>{
+        let conn=self.conn.lock().map_err(|e|e.to_string())?;
+        let mut stmt=conn.prepare(
+            "SELECT data,id,created_at,updated_at
+             FROM records INDEXED BY idx_job_dashboard_priority
+             WHERE kind='job'
+             ORDER BY CASE WHEN json_extract(data,'$.status')
+                 IN ('queued','running','planning','reviewing','repairing')
+                 THEN 0 ELSE 1 END ASC,
+                 updated_at DESC,id DESC
+             LIMIT ?1"
+        ).map_err(|e|e.to_string())?;
+        let rows=stmt.query_map(params![limit.clamp(1,256) as i64],record_from_row)
+            .map_err(|e|e.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
+    }
+
+    /// One atomic version for the experience cases, including a new epoch
+    /// after database restore. Usage counters do not change the revision.
+    pub fn experience_corpus_revision(&self)->Result<(u64,u64),String>{
+        let conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let revision=conn.query_row(
+            "SELECT COALESCE(
+                (SELECT revision FROM memory_corpus_revisions WHERE kind='experience'),0)",
+            [],|row|row.get::<_,i64>(0)
+        ).map_err(|error|error.to_string())?;
+        Ok((self.cache_epoch.load(Ordering::Acquire),revision.max(0) as u64))
+    }
+
+    /// O(1) corpus version for memory/attachment-derived document retrieval.
+    /// It is updated in the same SQLite transaction as each source mutation.
+    pub fn memory_corpus_revision(&self)->Result<(u64,u64,u64),String>{
+        let conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let (facts,documents)=conn.query_row(
+            "SELECT
+                COALESCE((SELECT revision FROM memory_corpus_revisions WHERE kind='memory'),0),
+                COALESCE((SELECT revision FROM memory_corpus_revisions WHERE kind='memory_document_chunk'),0)",
+            [],|row|Ok((row.get::<_,i64>(0)?.max(0) as u64,
+                        row.get::<_,i64>(1)?.max(0) as u64))
+        ).map_err(|error|error.to_string())?;
+        // Read while holding the same SQLite lock: no restore can change the
+        // database incarnation between fetching counts and this epoch.
+        Ok((facts,documents,self.cache_epoch.load(Ordering::Acquire)))
+    }
+
+    /// Bounded SQL-backed overview, not a full decode/sort of every historical
+    /// execution for each dashboard update. The secondary key is deterministic.
+    pub fn execution_overview(&self, limit: usize, offset: usize) -> Result<Vec<Value>, String> {
+        let conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let mut stmt=conn.prepare(
+            "SELECT data,id,created_at,updated_at FROM records INDEXED BY idx_execution_overview
+             WHERE kind='execution'
+             ORDER BY COALESCE(json_extract(data,'$.startedAt'),
+                               json_extract(data,'$.createdAt'),'') DESC,
+                      updated_at DESC, id DESC LIMIT ?1 OFFSET ?2"
+        ).map_err(|error|error.to_string())?;
+        let rows=stmt.query_map(
+            params![limit.clamp(1,1000) as i64,
+                    offset.min(i64::MAX as usize) as i64],
+            record_from_row,
+        ).map_err(|error|error.to_string())?;
         rows.collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())
     }
 
@@ -1032,6 +1280,109 @@ impl Store {
         Ok(saved)
     }
 
+    /// Atomically persist a new memory revision, supersede prior revisions,
+    /// and append immutable before/after transition evidence.
+    pub fn transition_memory(
+        &self,
+        saved: &Value,
+        previous: &[Value],
+        transitions: &[Value],
+    ) -> Result<(), String> {
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        upsert_tx(&tx, "memory", saved)?;
+        for record in previous { upsert_tx(&tx, "memory", record)?; }
+        for event in transitions {
+            tx.execute(
+                "INSERT OR IGNORE INTO memory_transitions
+                 (id,partition_key,agent_id,memory_key,from_memory_id,to_memory_id,
+                  occurred_at,transition_kind,source_message_ids,evidence_quote,
+                  before_snapshot,after_snapshot)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+                params![event["id"].as_str().ok_or("transition id missing")?,
+                    event["partitionKey"].as_str().unwrap_or("local"),
+                    event["agentId"].as_str().unwrap_or("default"),
+                    event["key"].as_str().ok_or("transition key missing")?,
+                    event["fromMemoryId"].as_str().ok_or("transition source missing")?,
+                    event["toMemoryId"].as_str().ok_or("transition target missing")?,
+                    event["occurredAt"].as_str().ok_or("transition time missing")?,
+                    event["kind"].as_str().unwrap_or("superseded"),
+                    event["sourceMessageIds"].to_string(),
+                    event["evidenceQuote"].as_str().unwrap_or(""),
+                    event["before"].to_string(), event["after"].to_string()],
+            ).map_err(|e| e.to_string())?;
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+
+    pub fn memory_transitions(&self, partition: &str, agent: &str, key: &str) -> Vec<Value> {
+        let Ok(conn) = self.conn.lock() else { return Vec::new(); };
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT id,from_memory_id,to_memory_id,occurred_at,transition_kind,
+                    source_message_ids,evidence_quote,before_snapshot,after_snapshot
+             FROM memory_transitions WHERE partition_key=?1 AND agent_id=?2 AND memory_key=?3
+             ORDER BY occurred_at,id") else { return Vec::new(); };
+        stmt.query_map(params![partition,agent,key], |row| {
+            let sources: String = row.get(5)?;
+            let before: String = row.get(7)?;
+            let after: String = row.get(8)?;
+            Ok(json!({"id":row.get::<_,String>(0)?,"fromMemoryId":row.get::<_,String>(1)?,
+                "toMemoryId":row.get::<_,String>(2)?,"occurredAt":row.get::<_,String>(3)?,
+                "kind":row.get::<_,String>(4)?,"sourceMessageIds":serde_json::from_str::<Value>(&sources).unwrap_or(json!([])),
+                "evidenceQuote":row.get::<_,String>(6)?,"before":serde_json::from_str::<Value>(&before).unwrap_or(Value::Null),
+                "after":serde_json::from_str::<Value>(&after).unwrap_or(Value::Null)}))
+        }).map(|rows| rows.filter_map(Result::ok).collect()).unwrap_or_default()
+    }
+
+    /// Apply each execution's growth observation once, transactionally with
+    /// its durable receipt. Concurrent normal finalizers and crash sweeps may
+    /// see the same run; neither can increment the agent twice.
+    pub fn mutate_agent_growth_once<F>(
+        &self,agent_id:&str,execution_id:&str,initial:Value,mutate:F
+    )->Result<(Value,bool),String>
+    where F:FnOnce(&mut Value){
+        if agent_id.is_empty()||execution_id.is_empty(){
+            return Err("Agent growth requires exact agent and execution identity".into());
+        }
+        let mut conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let tx=conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|error|error.to_string())?;
+        let receipt:Option<String>=tx.query_row(
+            "SELECT data FROM records WHERE kind='agent_growth_receipt' AND id=?1",
+            [execution_id],|row|row.get(0)
+        ).optional().map_err(|error|error.to_string())?;
+        let existing:Option<String>=tx.query_row(
+            "SELECT data FROM records WHERE kind='agent_growth' AND id=?1",
+            [agent_id],|row|row.get(0)
+        ).optional().map_err(|error|error.to_string())?;
+        let mut value=match existing{
+            Some(raw)=>serde_json::from_str::<Value>(&raw)
+                .map_err(|error|error.to_string())?,
+            None=>initial,
+        };
+        if value["id"].as_str()!=Some(agent_id)||
+            (value["agentId"]!=Value::Null
+                && value["agentId"].as_str()!=Some(agent_id)){
+            return Err("Agent growth identity mismatch".into());
+        }
+        if let Some(raw)=receipt{
+            let previous:Value=serde_json::from_str(&raw)
+                .map_err(|error|error.to_string())?;
+            if previous["agentId"].as_str()!=Some(agent_id){
+                return Err("Execution growth already belongs to another agent".into());
+            }
+            return Ok((value,false));
+        }
+        mutate(&mut value);
+        upsert_tx(&tx,"agent_growth",&value)?;
+        upsert_tx(&tx,"agent_growth_receipt",&json!({
+            "id":execution_id,"agentId":agent_id,
+            "sourceExecutionId":execution_id
+        }))?;
+        tx.commit().map_err(|error|error.to_string())?;
+        Ok((value,true))
+    }
+
     /// Read/modify one durable aggregate and optional new records under the
     /// same SQLite transaction. The callback must not re-enter this Store.
     pub fn mutate_record<F>(&self,kind:&str,id:&str,initial:Value,mutate:F)->Result<Value,String>
@@ -1044,7 +1395,10 @@ impl Store {
         if value["id"].as_str()!=Some(id){return Err("원자적 갱신 기록의 식별자가 다릅니다.".into());}
         let extra=mutate(&mut value)?;
         upsert_tx(&tx,kind,&value)?;
-        for (kind,record) in extra {upsert_tx(&tx,&kind,&record)?;}
+        for (kind,record) in extra {
+            if kind=="memory_transition" { insert_memory_transition_tx(&tx,&record)?; }
+            else { upsert_tx(&tx,&kind,&record)?; }
+        }
         tx.commit().map_err(|e|e.to_string())?;
         Ok(value)
     }
@@ -1281,6 +1635,21 @@ impl Store {
                 return Ok(FinalizeOutcome::AlreadyApplied);
             }
         }
+        // Owner cancellation or crash recovery can race while finalization
+        // collects tool evidence. Holding the same SQLite write transaction
+        // makes the terminal-state check atomic with outcome and learning.
+        let live:Option<String>=tx.query_row(
+            "SELECT data FROM records WHERE kind='execution' AND id=?1",
+            [execution_id],|row|row.get(0)
+        ).optional().map_err(|error|error.to_string())?;
+        if let Some(raw)=live {
+            let current:Value=serde_json::from_str(&raw)
+                .map_err(|error|format!("corrupt execution before finalization: {error}"))?;
+            if matches!(current["status"].as_str(),
+                Some("completed"|"failed"|"cancelled"|"interrupted"|"budget_exceeded")) {
+                return Ok(FinalizeOutcome::Conflict);
+            }
+        }
         upsert_tx(&tx, "execution", execution)?;
         for improvement in improvements {
             let id = improvement["id"]
@@ -1347,6 +1716,58 @@ impl Store {
 
     pub fn message(&self, id: &str) -> Option<Value> {
         query_message(&self.conn.lock().unwrap(), id)
+    }
+
+    /// Return the original message only when its source digest verifies.
+    pub fn source_message(&self, id: &str) -> Option<Value> {
+        let conn = self.conn.lock().ok()?;
+        let (payload, expected): (String, String) = conn.query_row(
+            "SELECT payload,sha256 FROM message_archive WHERE id=?1", [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).ok()?;
+        if format!("{:x}", Sha256::digest(payload.as_bytes())) != expected { return None; }
+        serde_json::from_str(&payload).ok()
+    }
+
+    pub fn archived_message_count(&self) -> usize {
+        let Ok(conn) = self.conn.lock() else { return 0; };
+        conn.query_row("SELECT COUNT(*) FROM message_archive", [],
+            |row| row.get::<_, i64>(0)).map(|count| count.max(0) as usize).unwrap_or(0)
+    }
+
+    pub fn put_attachment_source(&self, record: &Value, bytes: &[u8]) -> Option<Value> {
+        let id = record["id"].as_str().filter(|id| !id.is_empty())?;
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        let expected = record["sourceSha256"].as_str()?.strip_prefix("sha256:")?;
+        if digest != expected || record["size"].as_u64()? != bytes.len() as u64 { return None; }
+        let mut conn = self.conn.lock().ok()?;
+        let tx = conn.transaction().ok()?;
+        tx.execute("INSERT INTO attachment_blobs(id,bytes,sha256) VALUES(?1,?2,?3)",
+            params![id, bytes, digest]).ok()?;
+        tx.execute("INSERT INTO records(kind,id,data) VALUES('attachment',?1,?2)",
+            params![id, record.to_string()]).ok()?;
+        tx.commit().ok()?;
+        drop(conn);
+        self.get("attachment", id)
+    }
+
+    pub fn attachment_source(&self, id: &str) -> Option<Vec<u8>> {
+        let conn = self.conn.lock().ok()?;
+        let (bytes, expected): (Vec<u8>, String) = conn.query_row(
+            "SELECT bytes,sha256 FROM attachment_blobs WHERE id=?1", [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).ok()?;
+        (format!("{:x}", Sha256::digest(&bytes)) == expected).then_some(bytes)
+    }
+
+    pub fn archive_legacy_attachment(&self, id: &str, bytes: &[u8]) -> Result<(), String> {
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        let conn = self.conn.lock().map_err(|error| error.to_string())?;
+        conn.execute("INSERT INTO attachment_blobs(id,bytes,sha256) VALUES(?1,?2,?3)
+             ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes,sha256=excluded.sha256
+             WHERE attachment_blobs.sha256<>excluded.sha256",
+            params![id, bytes, digest]).map_err(|error| error.to_string())?;
+        Ok(())
     }
 
     /// A human room message and its dispatch job are one durable operation.
@@ -1640,7 +2061,7 @@ impl Store {
     fn replace_database_staged(&self, bytes: &[u8], suffix: &str) -> Result<(), String> {
         let temp=self.path.with_extension(suffix);
         std::fs::write(&temp,bytes).map_err(|error|error.to_string())?;
-        std::fs::File::open(&temp).and_then(|file|file.sync_all())
+        std::fs::OpenOptions::new().read(true).write(true).open(&temp).and_then(|file|file.sync_all())
             .map_err(|error|error.to_string())?;
         // Invalid snapshots cannot destroy a healthy, connected live store.
         {
@@ -1675,6 +2096,10 @@ impl Store {
             "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;"
         ).map_err(|error|error.to_string())?;
         *guard=reopened;
+        // The old recall cache can be valid for the same revision numbers
+        // but an entirely different restored corpus. Rotate after replace,
+        // including rollback restores.
+        self.cache_epoch.store(fresh_cache_epoch(),Ordering::Release);
         Ok(())
     }
 
@@ -1685,7 +2110,8 @@ impl Store {
         let busy:i64=guard.query_row("PRAGMA wal_checkpoint(TRUNCATE)",[],|row|row.get(0))
             .map_err(|error|format!("restore durability checkpoint: {error}"))?;
         if busy!=0{return Err("restore durability checkpoint is busy".into());}
-        std::fs::File::open(&self.path)
+        // FlushFileBuffers also requires write access for the live DB on Windows.
+        std::fs::OpenOptions::new().read(true).write(true).open(&self.path)
             .and_then(|file|file.sync_all()).map_err(|error|error.to_string())
     }
 
@@ -1778,6 +2204,17 @@ impl Store {
     }
 
     /// Earliest surviving global event for explicit retention-gap reporting.
+    /// Timestamp of the first surviving global event. Used to distinguish
+    /// a genuinely pruned execution history from a new run that merely began
+    /// after older *unrelated* executions were already retained away.
+    pub fn earliest_event_created_at(&self)->Option<String>{
+        let conn=self.conn.lock().ok()?;
+        conn.query_row(
+            "SELECT created_at FROM event_log ORDER BY seq ASC LIMIT 1",
+            [],|row|row.get::<_,String>(0)
+        ).ok()
+    }
+
     pub fn earliest_event_seq(&self)->Option<u64>{
         let conn=self.conn.lock().unwrap();
         conn.query_row("SELECT MIN(seq) FROM event_log",[],|row|row.get::<_,Option<i64>>(0))
@@ -2043,7 +2480,25 @@ fn insert_message(conn: &Connection, message: &Value) -> Option<String> {
             ).ok()?;
         }
     }
+    // Archive in the same transaction as the active message and any dispatch
+    // record, so partial writes cannot become durable evidence.
+    archive_message(conn, &query_message(conn, &id)?).ok()?;
     Some(id)
+}
+
+fn archive_message(conn: &Connection, message: &Value) -> rusqlite::Result<()> {
+    let id = message["id"].as_str().ok_or(rusqlite::Error::InvalidQuery)?;
+    let session_id = message["session_id"].as_str().ok_or(rusqlite::Error::InvalidQuery)?;
+    let role = message["role"].as_str().ok_or(rusqlite::Error::InvalidQuery)?;
+    let created_at = message["created_at"].as_str().unwrap_or("");
+    let payload = message.to_string();
+    let digest = format!("{:x}", Sha256::digest(payload.as_bytes()));
+    conn.execute(
+        "INSERT OR IGNORE INTO message_archive(id,session_id,role,payload,sha256,created_at)
+         VALUES(?1,?2,?3,?4,?5,?6)",
+        params![id, session_id, role, payload, digest, created_at],
+    )?;
+    Ok(())
 }
 
 fn query_message(conn: &Connection, id: &str) -> Option<Value> {
@@ -2081,6 +2536,207 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let store = Store::open(&dir.join("dominion.sqlite")).unwrap();
         (store, dir)
+    }
+
+    #[test]
+    fn transactional_memory_revision_counts_insert_update_and_delete_even_with_same_timestamp(){
+        let db=Store::open(Path::new(":memory:")).unwrap();
+        let start=db.memory_corpus_revision().unwrap();
+        assert_eq!((start.0,start.1),(0,0));
+        db.put("memory",&json!({"id":"fact","text":"old"})).unwrap();
+        let inserted=db.memory_corpus_revision().unwrap();
+        assert_eq!((inserted.0,inserted.1),(1,0));
+        assert_eq!(inserted.2,start.2);
+        db.put("job",&json!({"id":"irrelevant","status":"completed"})).unwrap();
+        assert_eq!(db.memory_corpus_revision().unwrap(),inserted);
+        db.put("memory",&json!({"id":"fact","text":"corrected"})).unwrap();
+        let corrected=db.memory_corpus_revision().unwrap();
+        assert_eq!((corrected.0,corrected.1),(2,0),
+            "same-second owner corrections must invalidate recall");
+        db.put("memory_document_chunk",&json!({"id":"chunk","text":"document"})).unwrap();
+        let docs=db.memory_corpus_revision().unwrap();
+        assert_eq!((docs.0,docs.1),(2,1));
+        assert!(db.remove("memory","fact"));
+        let deleted=db.memory_corpus_revision().unwrap();
+        assert_eq!((deleted.0,deleted.1),(3,1));
+        assert_eq!(deleted.2,start.2);
+    }
+
+    #[test]
+    fn experience_revision_changes_on_corrections_but_not_usage_count_updates(){
+        let db=Store::open(Path::new(":memory:")).unwrap();
+        let start=db.experience_corpus_revision().unwrap();
+        db.put("experience",&json!({"id":"case","request":"old request",
+            "lesson":"old lesson","status":"active","scope":"agent"})).unwrap();
+        let created=db.experience_corpus_revision().unwrap();
+        assert_eq!(created.0,start.0);
+        assert_eq!(created.1,start.1+1);
+        let mut used=db.get("experience","case").unwrap();
+        used["uses"]=json!(1);
+        used["lastUsedAt"]=json!("2026-11-30T01:00:00Z");
+        db.put("experience",&used).unwrap();
+        assert_eq!(db.experience_corpus_revision().unwrap(),created,
+            "cache revisions should ignore ordinary use counters");
+        used["lesson"]=json!("corrected, verified response");
+        db.put("experience",&used).unwrap();
+        let corrected=db.experience_corpus_revision().unwrap();
+        assert_eq!(corrected.1,created.1+1);
+        used["status"]=json!("superseded");
+        db.put("experience",&used).unwrap();
+        assert_eq!(db.experience_corpus_revision().unwrap().1,corrected.1+1);
+        assert!(db.remove("experience","case"));
+        assert_eq!(db.experience_corpus_revision().unwrap().1,corrected.1+2);
+    }
+
+    #[test]
+    fn memory_cache_epochs_are_unique_across_stores_and_database_restore(){
+        let (db,dir)=temp_store();
+        db.put("memory",&json!({"id":"fact","text":"original"})).unwrap();
+        let old=db.memory_corpus_revision().unwrap();
+        let copy=db.clone();
+        assert_eq!(copy.memory_corpus_revision().unwrap(),old,
+            "all live clones share one incarnation");
+        let other=Store::open(Path::new(":memory:")).unwrap();
+        assert_ne!(other.memory_corpus_revision().unwrap().2,old.2,
+            "independent stores cannot share cached private evidence");
+        let backup=dir.join("snapshot.sqlite");
+        db.backup_to(&backup).unwrap();
+        db.put("memory",&json!({"id":"fact","text":"changed"})).unwrap();
+        let changed=db.memory_corpus_revision().unwrap();
+        assert_eq!(changed.0,old.0+1);
+        db.replace_database(&std::fs::read(&backup).unwrap()).unwrap();
+        let restored=db.memory_corpus_revision().unwrap();
+        assert_eq!((restored.0,restored.1),(old.0,old.1));
+        assert_ne!(restored.2,old.2,
+            "restoring old memory revisions must not reuse the former cache key");
+        assert_eq!(copy.memory_corpus_revision().unwrap(),restored);
+        let _=std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn approval_queue_filters_expensive_history_and_preserves_interrupted_decisions(){
+        let store=Store::open(Path::new(":memory:")).unwrap();
+        for (id,status) in [
+            ("old-approved","approved"),("pending-1","pending"),
+            ("old-denied","denied"),("interrupted-1","interrupted")
+        ] {
+            store.put("approval",&json!({"id":id,"status":status,
+                "sessionId":"chat"})).unwrap();
+        }
+        let queue=store.outstanding_approvals().unwrap();
+        assert_eq!(queue.len(),2);
+        let statuses=queue.iter().map(|row|row["status"].as_str().unwrap())
+            .collect::<std::collections::HashSet<_>>();
+        assert!(statuses.contains("pending"));
+        assert!(statuses.contains("interrupted"));
+        assert!(!statuses.contains("approved"));
+        assert!(!statuses.contains("denied"));
+        store.put("approval",&json!({"id":"pending-1","status":"approved"})).unwrap();
+        assert_eq!(store.outstanding_approvals().unwrap().len(),1);
+        assert_eq!(store.pending_approvals().unwrap().len(),0);
+    }
+
+    #[test]
+    fn dashboard_jobs_prioritize_active_work_without_scanning_all_history(){
+        let store=Store::open(Path::new(":memory:")).unwrap();
+        for (id,status) in [("running","running"),("completed","completed"),("queued","queued")] {
+            store.put("job",&json!({"id":id,"status":status})).unwrap();
+        }
+        let sorted=store.job_dashboard_overview(2).unwrap();
+        assert_eq!(sorted.len(),2);
+        assert!(sorted.iter().all(|job|matches!(job["status"].as_str(),Some("running"|"queued"))));
+        let full=store.job_dashboard_overview(5).unwrap();
+        assert_eq!(full.len(),3);
+        assert_eq!(full[2]["id"],"completed");
+        let conn=store.conn.lock().unwrap();
+        let plan=conn.prepare(
+            "EXPLAIN QUERY PLAN SELECT data,id,created_at,updated_at
+             FROM records INDEXED BY idx_job_dashboard_priority
+             WHERE kind='job'
+             ORDER BY CASE WHEN json_extract(data,'$.status')
+                 IN ('queued','running','planning','reviewing','repairing')
+                 THEN 0 ELSE 1 END ASC,
+                 updated_at DESC,id DESC LIMIT ?1"
+        ).unwrap().query_map(params![2i64],|row|row.get::<_,String>(3))
+            .unwrap().collect::<Result<Vec<_>,_>>().unwrap();
+        assert!(plan.iter().any(|entry|entry.contains("idx_job_dashboard_priority")),
+            "dashboard must use a bounded, active-priority index: {plan:?}");
+    }
+
+    #[test]
+    fn execution_overview_is_bounded_indexed_and_stably_paginated() {
+        let store=Store::open(Path::new(":memory:")).unwrap();
+        for (id,started) in [
+            ("old","2026-11-01T00:00:00Z"),
+            ("latest","2026-11-29T00:00:00Z"),
+            ("mid","2026-11-20T00:00:00Z"),
+        ] {
+            store.put("execution",&json!({"id":id,"startedAt":started})).unwrap();
+        }
+        let latest=store.execution_overview(2,0).unwrap();
+        let older=store.execution_overview(2,2).unwrap();
+        assert_eq!(latest.len(),2);
+        assert_eq!(latest[0]["id"],"latest");
+        assert_eq!(latest[1]["id"],"mid");
+        assert_eq!(older.len(),1);
+        assert_eq!(older[0]["id"],"old");
+        assert!(store.execution_overview(2,3).unwrap().is_empty());
+        let conn=store.conn.lock().unwrap();
+        let plan=conn.prepare(
+            "EXPLAIN QUERY PLAN SELECT data,id,created_at,updated_at FROM records INDEXED BY idx_execution_overview
+             WHERE kind='execution'
+             ORDER BY COALESCE(json_extract(data,'$.startedAt'),
+                               json_extract(data,'$.createdAt'),'') DESC,
+                      updated_at DESC, id DESC LIMIT ?1 OFFSET ?2"
+        ).unwrap().query_map(params![2i64,0i64],|row|row.get::<_,String>(3))
+            .unwrap().collect::<Result<Vec<_>,_>>().unwrap();
+        assert!(plan.iter().any(|step|step.contains("idx_execution_overview")),
+            "execution page must use an index: {plan:?}");
+    }
+
+    #[test]
+    fn per_execution_event_replay_uses_indexed_cursor_and_never_leaks_other_runs() {
+        let store=Store::open(Path::new(":memory:")).unwrap();
+        for (seq,run_id) in [(1,"alpha"),(2,"beta"),(3,"alpha"),(4,"beta"),(5,"alpha")] {
+            let event=json!({"type":"record","kind":"execution","seq":seq,
+                "runRef":{"schemaVersion":1,"executionId":run_id},"record":{"id":run_id}});
+            store.append_event(seq,&event).unwrap();
+        }
+        let page=store.events_for_execution("alpha",1,2);
+        assert_eq!(page.len(),2);
+        assert_eq!(page[0]["seq"],3);
+        assert_eq!(page[1]["seq"],5);
+        assert!(page.iter().all(|event|event["runRef"]["executionId"]=="alpha"));
+        assert!(store.events_for_execution("missing",0,50).is_empty());
+
+        let conn=store.conn.lock().unwrap();
+        let mut plan=conn.prepare(
+            "EXPLAIN QUERY PLAN SELECT seq,data FROM event_log
+             WHERE seq > ?1 AND json_extract(data, '$.runRef.executionId') = ?2
+             ORDER BY seq ASC LIMIT ?3"
+        ).unwrap();
+        let steps=plan.query_map(params![1i64,"alpha",2i64],|row|row.get::<_,String>(3))
+            .unwrap().collect::<Result<Vec<_>,_>>().unwrap();
+        assert!(steps.iter().any(|step|step.contains("idx_run_event_cursor")),
+            "run replay must use the scoped index: {steps:?}");
+    }
+
+    #[test]
+    fn memory_transition_ledger_is_immutable_and_atomic() {
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        let saved = json!({"id":"next","text":"new"});
+        let invalid = json!({"id":"broken"});
+        assert!(store.transition_memory(&saved, &[], &[invalid]).is_err());
+        assert!(store.get("memory", "next").is_none(), "failed ledger insert must roll back memory write");
+
+        let event = json!({"id":"t1","partitionKey":"local","agentId":"a","key":"k",
+            "fromMemoryId":"old","toMemoryId":"next","occurredAt":"2026-11-29T00:00:00Z",
+            "kind":"superseded","sourceMessageIds":["source"],"evidenceQuote":"changed",
+            "before":{"id":"old"},"after":saved});
+        store.transition_memory(&saved, &[], &[event]).unwrap();
+        let conn = store.conn.lock().unwrap();
+        assert!(conn.execute("UPDATE memory_transitions SET evidence_quote='tampered' WHERE id='t1'", []).is_err());
+        assert!(conn.execute("DELETE FROM memory_transitions WHERE id='t1'", []).is_err());
     }
 
     #[test]
@@ -2390,6 +3046,60 @@ mod tests {
     }
 
     #[test]
+    fn source_archive_keeps_exact_message_and_integrity_after_transcript_clear() {
+        let (store, dir) = temp_store();
+        let saved = store.write_message(&json!({
+            "id":"source-user-1", "session_id":"s1", "role":"user",
+            "content":"원문 그대로 보존", "metadata":{"attachments":[{"id":"file-1"}]}
+        })).unwrap();
+        assert_eq!(store.archived_message_count(), 1);
+        assert_eq!(store.source_message("source-user-1").unwrap(), saved);
+        store.clear_messages("s1");
+        assert!(store.messages("s1").is_empty());
+        let restored_source = store.source_message("source-user-1").unwrap();
+        assert_eq!(restored_source["content"], "원문 그대로 보존");
+        assert_eq!(restored_source["metadata"]["attachments"][0]["id"], "file-1");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn source_archive_migration_backfills_legacy_messages_once() {
+        let (store, dir) = temp_store();
+        store.conn.lock().unwrap().execute(
+            "INSERT INTO messages(id,session_id,role,content,metadata) VALUES('legacy-1','s1','user','before migration','{}')", [],
+        ).unwrap();
+        store.conn.lock().unwrap().execute(
+            "DELETE FROM adaptation_schema WHERE version=2", [],
+        ).unwrap();
+        drop(store);
+        let path = dir.join("dominion.sqlite");
+        let reopened = Store::open(&path).unwrap();
+        assert_eq!(reopened.source_message("legacy-1").unwrap()["content"], "before migration");
+        assert_eq!(reopened.archived_message_count(), 1);
+        drop(reopened);
+        let reopened_again = Store::open(&path).unwrap();
+        assert_eq!(reopened_again.archived_message_count(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn attachment_blob_digest_detects_corrupt_database_bytes() {
+        let (store, dir) = temp_store();
+        let bytes = b"exact file bytes";
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        store.put_attachment_source(&json!({
+            "id":"file-source", "name":"source.txt", "size":bytes.len(),
+            "sourceSha256":format!("sha256:{digest}")
+        }), bytes).unwrap();
+        assert_eq!(store.attachment_source("file-source").unwrap(), bytes);
+        store.conn.lock().unwrap().execute(
+            "UPDATE attachment_blobs SET bytes=?1 WHERE id='file-source'", [b"tampered file!!"],
+        ).unwrap();
+        assert!(store.attachment_source("file-source").is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn try_messages_reads_the_same_rows_with_error_preservation() {
         let (store, dir) = temp_store();
         store.write_message(&json!({
@@ -2552,6 +3262,34 @@ mod tests {
             .is_none());
         assert_eq!(store.get("agent", "a").unwrap()["model"], "old");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn finalization_never_revives_owner_cancelled_or_already_terminal_executions(){
+        let db=Store::open(Path::new(":memory:")).unwrap();
+        for (index,status) in [
+            "cancelled","failed","completed","interrupted","budget_exceeded"
+        ].iter().enumerate(){
+            let id=format!("terminal-{index}");
+            let winner=json!({"id":id,"status":status,
+                "reason":"owner decision wins","verified":false});
+            db.put("execution",&winner).unwrap();
+            let candidate=json!({"id":id,"status":"completed",
+                "verified":true,"taskOutcome":"succeeded"});
+            let marker=json!({"id":format!("execution:{id}"),"payloadHash":"stale-worker"});
+            let improvement=json!({"id":format!("stale-improvement-{index}"),
+                "uses":1,"status":"validated"});
+            let observation=json!({"id":format!("stale-observation-{index}"),
+                "outcome":"succeeded"});
+            assert_eq!(db.finalize_once(&candidate,&marker,&[improvement],&[observation]).unwrap(),
+                FinalizeOutcome::Conflict);
+            assert_eq!(db.get("execution",&id).unwrap()["status"],*status);
+            assert_eq!(db.get("execution",&id).unwrap()["reason"],"owner decision wins");
+            assert_eq!(db.get("execution",&id).unwrap()["verified"],false);
+            assert!(db.get("execution_finalization",&format!("execution:{id}")).is_none());
+            assert!(db.get("improvement",&format!("stale-improvement-{index}")).is_none());
+            assert!(db.get("strategy_observation",&format!("stale-observation-{index}")).is_none());
+        }
     }
 
     #[test]

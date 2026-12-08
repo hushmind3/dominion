@@ -1,7 +1,7 @@
 /** Pure SSE invalidation map. Unknown events do not invalidate the whole UI. */
 export type RefreshScope = {targets:string[];sessions:string[];rooms:string[]}
 type BusRow = Record<string,unknown>
-export type BusChange = {type?:string;kind?:string;record?:BusRow;message?:BusRow;approval?:BusRow;sessionId?:string;roomId?:string;jobId?:string}
+export type BusChange = {type?:string;kind?:string;record?:BusRow;message?:BusRow;approval?:BusRow;runRef?:BusRow;sessionId?:string;roomId?:string;jobId?:string}
 const field=(row:BusRow|undefined,name:string):string|undefined=>{
  const value=row?.[name]
  return typeof value==='string'&&value.length>0?value:undefined
@@ -17,10 +17,14 @@ export function classifyRefreshEvent(event:BusChange):RefreshScope {
  const add=(...routes:string[])=>routes.forEach(route=>targets.add(route))
  const row=event.record
  const input=child(row,'input')
- const session=field(row,'sessionId')||field(input,'sessionId')||field(event.message,'session_id')||field(event.message,'sessionId')||field(event.approval,'sessionId')||event.sessionId
+ const session=field(row,'sessionId')||field(row,'session_id')||field(input,'sessionId')||field(event.message,'session_id')||field(event.message,'sessionId')||field(event.approval,'sessionId')||event.sessionId
  const room=field(row,'roomId')||field(input,'roomId')||event.roomId
+ const execution=field(event.runRef,'executionId')||field(row,'executionId')||field(row,'runId')
  if(session)sessions.add(session)
  if(room)rooms.add(room)
+ // Native run timelines subscribe to one immutable execution ID, including
+ // message, approval and receipt events that carry its typed runRef.
+ if(execution)add('/api/executions/'+encoded(execution)+'/events')
  if(event.type==='record'){
   const id=field(row,'id')
   switch(event.kind){
@@ -40,13 +44,25 @@ export function classifyRefreshEvent(event:BusChange):RefreshScope {
      (field(row,'kind')==='team'?id:undefined)
     if(teamId)add('/api/jobs/'+encoded(teamId)+'/team-steps')
     break
-   case 'execution':add('/api/executions');break
-   case 'execution_operation':add('/api/executions');break
+   case 'execution':add('/api/executions');if(id)add('/api/executions/'+encoded(id));break
+   case 'algorithm':add('/api/algorithms');break
+   case 'algorithm_eval':add('/api/algorithms/evaluations');break
+   case 'algorithm_usage':case 'strategy_decision':{const executionId=field(row,'executionId')||(event.kind==='strategy_decision'?id:undefined);if(executionId)add('/api/executions/'+encoded(executionId)+'/decisions');break}
+   case 'improvement':add('/api/improvements');break
+   case 'algorithm_stat':add('/api/algorithms','/api/synergy');break
+   case 'agent_growth':add('/api/synergy');break
+   case 'experience_principle':case 'experience_rule':case 'principle_usage':case 'learning_case':add('/api/transfer');break
+   case 'execution_operation':
+    // The execution record owns list counters/status. A tool receipt only
+    // changes its own detail journal, not the 200-row execution overview.
+    if(execution)add('/api/executions/'+encoded(execution)+'/operations')
+    break
    case 'approval':add('/api/approvals');break
    case 'mcp':add('/api/mcp','/api/mcp/discover');break
    case 'skill':add('/api/skills');break
    case 'channel':add('/api/channels');break
    case 'oauth_config':case 'oauth_connection':add('/api/oauth/providers','/api/oauth/connections');break
+   case 'sdk_plugin':add('/api/sdk/plugins');break
    case 'sdk_run':add('/api/sdk/runs');if(id)add('/api/sdk/runs/'+encoded(id));break
    case 'memory':case 'experience':add('/api/memory/*');break
    default:
@@ -64,6 +80,7 @@ export function classifyRefreshEvent(event:BusChange):RefreshScope {
   if(event.jobId)add('/api/jobs/'+encoded(event.jobId))
  }else if(event.type==='execution_event'){
   add('/api/executions')
+  if(execution)add('/api/executions/'+encoded(execution),'/api/executions/'+encoded(execution)+'/operations')
  }else if(event.type==='goal_event'){
   add('/api/jobs')
  }else if(event.type==='channel_status'){

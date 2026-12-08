@@ -35,7 +35,17 @@ export function DialogBackdrop({children,onDismiss,...props}:HTMLAttributes<HTML
    else if(!event.shiftKey&&current===last){event.preventDefault();first.focus()}
   }
   document.addEventListener('keydown', onKeyDown)
+  // Focus the real, labelled modal rather than a possibly inert child control.
+  // Lazy descendants may commit on the next frame, so recheck once after paint.
+  const dialog = container.current?.querySelector<HTMLElement>('[role="dialog"]')
+  const focusDialog = () => {
+   if (dialogs.at(-1)===id && dialog && !dialog.contains(document.activeElement))
+    dialog.focus({preventScroll: true})
+  }
+  focusDialog()
+  const frame = requestAnimationFrame(focusDialog)
   return () => {
+   cancelAnimationFrame(frame)
    document.removeEventListener('keydown', onKeyDown)
    const top = dialogs.at(-1) === id
    dialogs.splice(dialogs.indexOf(id), 1)
@@ -49,16 +59,16 @@ export function DialogBackdrop({children,onDismiss,...props}:HTMLAttributes<HTML
 export function DialogPanel({children,size='default',className='',...props}:HTMLAttributes<HTMLDivElement>&{
  children:ReactNode;size?:'default'|'wide'
 }){
- return <div role="dialog" aria-modal="true" aria-label={props['aria-label']||t('common.settingsWindow')} {...props}
-  className={['relative max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-2xl border border-[#E7E0D5] bg-white shadow-2xl',
+ return <div role="dialog" aria-modal="true" aria-label={props['aria-label']||t('common.settingsWindow')} tabIndex={-1} {...props}
+  className={['relative max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-2xl border border-divider bg-white shadow-2xl',
    size==='wide'?'max-w-3xl':'max-w-xl',className].join(' ')}>{children}</div>
 }
 export function DialogHeader({children}: {children:ReactNode}){
- return <header className="flex items-center justify-between gap-3 border-b border-[#EFE9DF] p-5">{children}</header>
+ return <header className="flex items-center justify-between gap-3 border-b border-divider-soft p-5">{children}</header>
 }
 export function DialogBody({children}: {children:ReactNode}){
  return <div className="grid gap-4 p-5">{children}</div>
 }
 export function DialogActions({children}: {children:ReactNode}){
- return <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-[#EFE9DF] p-5">{children}</footer>
+ return <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-divider-soft p-5">{children}</footer>
 }

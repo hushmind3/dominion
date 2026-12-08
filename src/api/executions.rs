@@ -18,29 +18,17 @@ pub struct Page {
 /// Executions are engine-owned audit records. Clients may read and cancel
 /// them, never create or overwrite status/evidence. The list is bounded by
 /// default because individual execution records include large evidence blobs.
-pub async fn list(State(state): State<AppState>, Query(page): Query<Page>) -> Json<Value> {
-    let mut items = state.store.all("execution");
-    items.sort_by(|a, b| {
-        b["startedAt"]
-            .as_str()
-            .or_else(|| b["createdAt"].as_str())
-            .unwrap_or("")
-            .cmp(
-                a["startedAt"]
-                    .as_str()
-                    .or_else(|| a["createdAt"].as_str())
-                    .unwrap_or(""),
-            )
-    });
+pub async fn list(State(state): State<AppState>, Query(page): Query<Page>) -> Response {
     let limit = page.limit.unwrap_or(200).clamp(1, 1000);
     let offset = page.offset.unwrap_or(0);
-    Json(json!(
-        items
-            .into_iter()
-            .skip(offset)
-            .take(limit)
-            .collect::<Vec<Value>>()
-    ))
+    match state.store.execution_overview(limit,offset) {
+        Ok(items) => Json(json!(items)).into_response(),
+        Err(error) => {
+            state.store.audit("execution.overview_query_failed",json!({"error":error}));
+            (StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error":"실행 목록을 읽지 못했습니다."}))).into_response()
+        }
+    }
 }
 
 pub async fn one(State(state): State<AppState>, Path(id): Path<String>) -> Response {
@@ -60,10 +48,41 @@ pub async fn one(State(state): State<AppState>, Path(id): Path<String>) -> Respo
 }
 
 
+/// Inspect only the requested run's persisted decisions and algorithm usage.
+pub async fn decisions(State(state):State<AppState>,Path(id):Path<String>)->Response {
+    if state.store.get("execution",&id).is_none(){
+        return (StatusCode::NOT_FOUND,Json(json!({"error":"실행 기록을 찾을 수 없습니다."}))).into_response();
+    }
+    match state.store.algorithm_usages_for_execution(&id){
+        Ok(usages)=>Json(json!({"executionId":id,"strategyDecision":state.store.get("strategy_decision",&id),"algorithmUsages":usages})).into_response(),
+        Err(_)=>(StatusCode::INTERNAL_SERVER_ERROR,Json(json!({"error":"알고리즘 사용 기록 조회 실패"}))).into_response()
+    }
+}
+
 #[derive(Deserialize,Default)]
 pub struct EventCursor {
     pub after:Option<u64>,
     pub limit:Option<usize>,
+}
+
+fn event_timestamp_utc(value:&str)->Option<chrono::DateTime<chrono::Utc>>{
+    chrono::DateTime::parse_from_rfc3339(value)
+        .ok().map(|date|date.with_timezone(&chrono::Utc))
+        .or_else(||chrono::NaiveDateTime::parse_from_str(value,"%Y-%m-%d %H:%M:%S")
+            .ok().map(|date|date.and_utc()))
+}
+
+fn run_history_truncated(
+    after:u64,earliest:Option<u64>,oldest_created_at:Option<&str>,run_started_at:Option<&str>
+)->bool{
+    if !earliest.is_some_and(|first|after<first.saturating_sub(1)){return false;}
+    // The global event journal is shared by every run. An unrelated pruned
+    // event does not mean a *newly created* run has missing evidence.
+    match (oldest_created_at.and_then(event_timestamp_utc),
+           run_started_at.and_then(event_timestamp_utc)) {
+        (Some(oldest),Some(started)) if started>=oldest =>false,
+        _=>true,
+    }
 }
 
 /// Reconnect-safe native run timeline. Never substitute a room ID, task ID or
@@ -71,21 +90,29 @@ pub struct EventCursor {
 pub async fn run_events(
     State(state):State<AppState>,Path(id):Path<String>,Query(cursor):Query<EventCursor>,
 )->Response{
-    if state.store.get("execution",&id).is_none(){
+    let Some(execution)=state.store.get("execution",&id) else {
         return (StatusCode::NOT_FOUND,Json(json!({"error":"실행 기록을 찾을 수 없습니다."}))).into_response();
-    }
+    };
     let after=cursor.after.unwrap_or(0);
+    let current_tail=state.store.last_event_seq();
+    let cursor_reset=after>current_tail;
+    // A database restore can roll the global sequence backward. Continue
+    // from its new beginning instead of returning an empty page forever.
+    let effective_after=if cursor_reset{0}else{after};
     let max=cursor.limit.unwrap_or(100).clamp(1,500);
-    let mut events=state.bus.replay_run(&id,after,max+1);
+    let mut events=state.bus.replay_run(&id,effective_after,max+1);
     let has_more=events.len()>max;
     events.truncate(max);
-    let next_after=events.last().map(|e|e.seq).unwrap_or(after);
+    let next_after=events.last().map(|e|e.seq).unwrap_or(effective_after);
     let earliest_available_seq=state.bus.earliest_event_seq();
+    let earliest_created_at=state.store.earliest_event_created_at();
+    let started=execution["startedAt"].as_str()
+        .or_else(||execution["createdAt"].as_str());
     let page=RunEventPage{
         schema_version:RunEventRef::SCHEMA_VERSION,
         execution_id:id,after,next_after,has_more,
-        history_truncated:earliest_available_seq
-            .is_some_and(|first|after<first.saturating_sub(1)),
+        history_truncated:cursor_reset || run_history_truncated(
+            effective_after,earliest_available_seq,earliest_created_at.as_deref(),started),
         earliest_available_seq,events
     };
     Json(page).into_response()
@@ -147,17 +174,28 @@ pub async fn active_executions(State(state): State<AppState>) -> Json<Value> {
     Json(json!(items))
 }
 
+/// Indexed, execution-scoped receipt query. Never scan the entire operation
+/// journal for each live UI invalidation or silently render SQL errors as empty.
 pub async fn execution_operations(
     State(state): State<AppState>,
     Path(id): Path<String>,
-) -> Json<Value> {
-    let items = state
-        .store
-        .all("execution_operation")
-        .into_iter()
-        .filter(|record| record.get("runId").and_then(|value| value.as_str()) == Some(id.as_str()))
-        .collect::<Vec<_>>();
-    Json(json!(items))
+) -> Response {
+    if state.store.get("execution", &id).is_none() {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "실행 기록을 찾을 수 없습니다."})),
+        ).into_response();
+    }
+    match state.store.execution_operations(&id) {
+        Ok(items) => Json(json!(items)).into_response(),
+        Err(error) => {
+            state.store.audit("execution.operations_query_failed", json!({"executionId":id,"error":error}));
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": "도구 실행 기록 조회에 실패했습니다."})),
+            ).into_response()
+        }
+    }
 }
 
 pub async fn reconcile_budget(State(state):State<AppState>,Path(id):Path<String>,Json(body):Json<Value>)->Response{
@@ -175,6 +213,86 @@ mod tests {
     use super::*;
     use crate::{config::Config, db::Store, vault::Vault};
 
+
+    #[test]
+    fn global_retention_does_not_report_false_history_gaps_for_new_executions(){
+        // Global journal starts at #300 after old unrelated work expired.
+        // A new run created after that event still has its full history.
+        assert!(!run_history_truncated(0,Some(300),
+            Some("2026-11-29 00:00:00"),
+            Some("2026-11-30T01:00:00.123Z")));
+        assert!(run_history_truncated(0,Some(300),
+            Some("2026-11-29 00:00:00"),
+            Some("2026-11-28T12:00:00Z")));
+        assert!(run_history_truncated(50,Some(300),
+            Some("2026-11-29 00:00:00"),
+            Some("2026-11-28T12:00:00Z")));
+        assert!(!run_history_truncated(299,Some(300),None,None));
+        assert!(!run_history_truncated(0,Some(1),None,None));
+        assert!(run_history_truncated(0,Some(300),None,None),
+            "ambiguous legacy runs must not pretend they have complete evidence");
+    }
+
+    #[tokio::test]
+    async fn restored_journal_rewinds_stale_run_history_cursors() {
+        let dir=std::env::temp_dir().join(format!("dominion-run-cursor-reset-{}",uuid::Uuid::new_v4()));
+        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
+        state.store.put("execution",&json!({"id":"run","status":"running"})).unwrap();
+        state.bus.record("execution",&json!({"id":"run","status":"running"}));
+        let response=run_events(State(state.clone()),Path("run".into()),
+            Query(EventCursor{after:Some(9999),limit:Some(10)})).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        let bytes=axum::body::to_bytes(response.into_body(),65536).await.unwrap();
+        let page:Value=serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(page["after"],9999);
+        assert_eq!(page["nextAfter"],1);
+        assert_eq!(page["historyTruncated"],true);
+        assert_eq!(page["events"][0]["runRef"]["executionId"],"run");
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn operation_history_is_scoped_to_one_execution_and_reports_missing_runs() {
+        let dir=std::env::temp_dir().join(format!("dominion-operation-view-{}",uuid::Uuid::new_v4()));
+        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
+        for run in ["run-a","run-b"] {
+            state.store.put("execution",&json!({"id":run,"status":"completed"})).unwrap();
+            state.store.put("execution_operation",&json!({"id":format!("op-{run}"),"runId":run,"opSeq":1,"status":"completed"})).unwrap();
+        }
+        let response=execution_operations(State(state.clone()),Path("run-a".into())).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        let body=axum::body::to_bytes(response.into_body(),65536).await.unwrap();
+        let records:Vec<Value>=serde_json::from_slice(&body).unwrap();
+        assert_eq!(records.len(),1);
+        assert_eq!(records[0]["runId"],"run-a");
+        assert_eq!(execution_operations(State(state.clone()),Path("missing".into())).await.status(),StatusCode::NOT_FOUND);
+        let _=std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn decision_view_is_scoped_to_exact_native_execution(){
+        let dir=std::env::temp_dir().join(format!("dominion-decision-view-{}",uuid::Uuid::new_v4()));
+        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
+        for id in ["a","b"]{
+            state.store.put("execution",&json!({"id":id})).unwrap();
+            state.store.put("strategy_decision",&json!({"id":id,"selected":format!("bundle:{id}")})).unwrap();
+            state.store.put("algorithm_usage",&json!({"id":format!("usage:{id}"),"executionId":id,"kind":"memory.retrieval"})).unwrap();
+        }
+        let response=decisions(State(state.clone()),Path("a".into())).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        let bytes=axum::body::to_bytes(response.into_body(),65536).await.unwrap();
+        let view:Value=serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(view["executionId"],"a");
+        assert_eq!(view["strategyDecision"]["selected"],"bundle:a");
+        assert_eq!(view["algorithmUsages"].as_array().unwrap().len(),1);
+        assert_eq!(view["algorithmUsages"][0]["executionId"],"a");
+        assert_eq!(decisions(State(state.clone()),Path("missing".into())).await.status(),StatusCode::NOT_FOUND);
+        drop(state);
+        let _=std::fs::remove_dir_all(dir);
+    }
 
     #[tokio::test]
     async fn execution_timeline_pages_do_not_leak_other_runs_or_replay_duplicates(){

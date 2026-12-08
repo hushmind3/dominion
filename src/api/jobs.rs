@@ -15,6 +15,19 @@ pub async fn list(State(state):State<AppState>,Query(query):Query<HashMap<String
             Err(message)=>error(StatusCode::INTERNAL_SERVER_ERROR,&message),
         };
     }
+    if query.get("overview").is_some_and(|value|value=="1"){
+        let limit=query.get("limit").and_then(|value|value.parse::<usize>().ok())
+            .unwrap_or(128).clamp(1,256);
+        return match state.store.job_dashboard_overview(limit){
+            Ok(rows)=>Json(json!(rows)).into_response(),
+            Err(message)=>{
+                state.store.audit("job.overview_query_failed",json!({"error":message}));
+                error(StatusCode::INTERNAL_SERVER_ERROR,"작업 목록을 읽지 못했습니다.")
+            }
+        };
+    }
+    // Retain the legacy unfiltered contract for callers explicitly requesting
+    // the complete history; only dashboard clients opt into bounded reads.
     Json(json!(state.store.all("job"))).into_response()
 }
 /// Read the exact frozen Team graph, not only the most recent job overview.
@@ -78,7 +91,12 @@ pub async fn create(State(state):State<AppState>,Json(body):Json<Value>)->Respon
 pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Response{
     let Some(job)=state.store.get("job",&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.")};
     if !matches!(job["status"].as_str(),Some("queued"|"running")){return error(StatusCode::CONFLICT,"진행 중인 작업만 중단할 수 있습니다.");}
-    if let Some(session)=job["sessionId"].as_str(){state.cancel_session(session);}
+    // Enqueued prompt jobs carry their session under input.sessionId. Once
+    // admitted, the worker mirrors it at the root. Both shapes must cancel
+    // the live session epoch, not merely set a UI-facing job flag.
+    let session=job["sessionId"].as_str()
+        .or_else(||job.pointer("/input/sessionId").and_then(Value::as_str));
+    if let Some(session)=session{state.cancel_session(session);}
     match state.store.patch_if("job",&id,"status",&job["status"],&json!({"status":"cancelled","cancelRequested":true,"finishedAt":chrono::Utc::now().to_rfc3339()})){
         Some(saved)=>{state.bus.record("job",&saved);Json(saved).into_response()},None=>state.store.get("job",&id).map(|j|Json(j).into_response()).unwrap_or_else(||error(StatusCode::CONFLICT,"작업 상태가 변경되었습니다."))
     }
@@ -238,6 +256,69 @@ mod scoped_listing_tests {
         drop(state);
         let _=std::fs::remove_dir_all(root);
     }
+    #[tokio::test]
+    async fn cancelling_a_queued_prompt_uses_its_input_session_and_blocks_execution(){
+        let state=fixture_state_for_dashboard_test();
+        state.store.put("session",&json!({"id":"owner-session"})).unwrap();
+        state.store.put("job",&json!({
+            "id":"queued-owner-job","kind":"prompt","status":"queued",
+            "input":{"sessionId":"owner-session","prompt":"write a file"}
+        })).unwrap();
+        let response=cancel(State(state.clone()),Path("queued-owner-job".into())).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        assert!(state.is_cancelled("owner-session"),
+            "the persisted session must receive a cancellation epoch");
+        let saved=state.store.get("job","queued-owner-job").unwrap();
+        assert_eq!(saved["status"],"cancelled");
+        assert_eq!(saved["cancelRequested"],true);
+        assert!(saved["finishedAt"].is_string());
+        let again=cancel(State(state.clone()),Path("queued-owner-job".into())).await;
+        assert_eq!(again.status(),StatusCode::CONFLICT);
+        assert_eq!(state.store.get("job","queued-owner-job").unwrap()["status"],"cancelled");
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_running_prompt_keeps_the_inflight_session_cancelled(){
+        let state=fixture_state_for_dashboard_test();
+        state.store.put("session",&json!({"id":"live-session"})).unwrap();
+        state.store.put("job",&json!({
+            "id":"live-job","kind":"prompt","status":"running",
+            "sessionId":"live-session",
+            "input":{"prompt":"make changes"}
+        })).unwrap();
+        let response=cancel(State(state.clone()),Path("live-job".into())).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        assert!(state.is_cancelled("live-session"));
+        assert_eq!(state.store.get("job","live-job").unwrap()["status"],"cancelled");
+    }
+
+    #[tokio::test]
+    async fn dashboard_overview_is_bounded_without_changing_unfiltered_job_history(){
+        let state=fixture_state_for_dashboard_test();
+        for (id,status) in [("active","running"),("done","completed"),("queued","queued")] {
+            state.store.put("job",&json!({"id":id,"status":status})).unwrap();
+        }
+        let limited=list(State(state.clone()),Query(HashMap::from([
+            ("overview".into(),"1".into()),("limit".into(),"2".into())
+        ]))).await;
+        assert_eq!(limited.status(),StatusCode::OK);
+        let bytes=axum::body::to_bytes(limited.into_body(),65536).await.unwrap();
+        let rows:Value=serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(),2);
+        assert!(rows.as_array().unwrap().iter().all(|row|row["status"]!="completed"));
+        let legacy=list(State(state.clone()),Query(HashMap::new())).await;
+        let bytes=axum::body::to_bytes(legacy.into_body(),65536).await.unwrap();
+        let rows:Value=serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(),3);
+    }
+
+    fn fixture_state_for_dashboard_test()->AppState{
+        let root=std::env::temp_dir().join(format!("dominion-job-dashboard-{}",uuid::Uuid::new_v4()));
+        let config=crate::config::Config{port:0,data_dir:root.clone(),web_dir:root.join("web"),workspace:root.clone()};
+        AppState::new(config.clone(),crate::db::Store::open(&config.db_path()).unwrap(),
+            crate::vault::Vault::open(&config.key_path()))
+    }
+
     #[tokio::test]
     async fn scoped_listing_retains_team_roots_children_and_legacy_unfiltered_api(){
         let root=std::env::temp_dir().join(format!("dominion-jobs-scoped-{}",uuid::Uuid::new_v4()));
