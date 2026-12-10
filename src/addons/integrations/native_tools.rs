@@ -21,7 +21,7 @@ pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<
         }
         "http_fetch" => {
             let url = required_arg(args, "url")?;
-            http_fetch(&url).await
+            http_fetch_range(&url,args["startChar"].as_u64().unwrap_or(0) as usize,args["maxChars"].as_u64().unwrap_or(8000) as usize).await
         }
         "memory_store"|"memory_search"|"skill_view"|"skill_propose" =>
             crate::engine::extensions::knowledge_tools::execute(ctx,name,args).await,

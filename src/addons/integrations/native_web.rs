@@ -59,7 +59,16 @@ pub(super) fn append_http_chunk(output:&mut Vec<u8>,chunk:&[u8])->bool {
     chunk.len()>room
 }
 
-pub(crate) async fn http_fetch(url: &str) -> Result<Value, String> {
+pub(crate) async fn http_fetch(url: &str) -> Result<Value,String> {
+    http_fetch_range(url,0,8000).await
+}
+
+pub(crate) async fn http_fetch_range(url:&str,start:usize,maximum:usize)->Result<Value,String>{
+    tokio::time::timeout(Duration::from_secs(12),http_fetch_inner(url,start,maximum.clamp(512,16000)))
+        .await.map_err(|_|"\uC6F9\uD398\uC774\uC9C0 \uC77D\uAE30 \uC2DC\uAC04\uC774 \uCD08\uACFC\uB410\uC2B5\uB2C8\uB2E4.")?
+}
+
+pub(crate) async fn http_fetch_inner(url: &str, start: usize, maximum: usize) -> Result<Value, String> {
     let mut current=public_http_url(url)?;
     for redirect in 0..=HTTP_REDIRECT_LIMIT {
         let hostname=current.host_str().ok_or("URL 호스트가 없습니다.")?
@@ -111,12 +120,13 @@ pub(crate) async fn http_fetch(url: &str) -> Result<Value, String> {
         }
         let body=String::from_utf8_lossy(&bytes);
         let text=if content_type.contains("html") {strip_html(&body)} else {body.into_owned()};
-        let clipped=text.chars().take(60_000).collect::<String>();
-        truncated|=clipped.len()!=text.len();
+        let clipped=text.chars().skip(start).take(maximum).collect::<String>();
+        let total_chars=text.chars().count();
+        truncated|=start.saturating_add(clipped.chars().count())<total_chars;
         return Ok(json!({
             "status":status,"contentType":content_type,"text":clipped,
             "truncated":truncated,"maxResponseBytes":HTTP_FETCH_LIMIT,
-            "redirects":redirect
+            "redirects":redirect,"startChar":start,"nextStartChar":if start+clipped.chars().count()<total_chars{Some(start+clipped.chars().count())}else{None}
         }));
     }
     Err("http_fetch 리다이렉션 상한을 초과했습니다.".into())
@@ -178,104 +188,43 @@ pub(super) fn parse_bing_rss_search_results(rss:&str)->Vec<Value>{
     results
 }
 
-pub(super) async fn web_search(query: &str) -> Result<Value, String> {
-    let client=reqwest::Client::builder()
-        .timeout(Duration::from_secs(18)).build().map_err(|e|e.to_string())?;
-    let test_endpoint=web_search_test_endpoint();
-    let endpoint=test_endpoint.as_deref()
-        .unwrap_or("https://html.duckduckgo.com/html/");
-    let first=client.post(endpoint).form(&[("q",query)])
-        .header("User-Agent","Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")
-        .send().await;
-    let mut errors=Vec::new();
-    let mut results=match first {
-        Ok(response) if response.status().is_success()=>{
-            parse_ddg_search_results(&response.text().await.map_err(|e|e.to_string())?)
-        },
-        Ok(response)=>{errors.push(format!("DuckDuckGo HTTP {}",response.status()));Vec::new()},
-        Err(error)=>{errors.push(format!("DuckDuckGo: {error}"));Vec::new()},
+pub(super) async fn web_search(query: &str) -> Result<Value,String> {
+    if query.trim().is_empty() || query.chars().count()>512{return Err("검색어는 1~512자로 입력하십시오.".into());}
+    let client=reqwest::Client::builder().timeout(Duration::from_secs(8)).build().map_err(|e|e.to_string())?;
+    let first=async {
+        let response=client.post(web_search_test_endpoint().as_deref().unwrap_or("https://html.duckduckgo.com/html/"))
+            .form(&[("q",query)]).header("User-Agent","Mozilla/5.0").send().await.map_err(|e|e.to_string())?;
+        search_response(response,false).await
     };
-    // One independent backend prevents a silent "successful" empty result
-    // if the HTML scraper changes or DDG challenges this client.
-    if results.is_empty() && test_endpoint.is_none() {
-        let fallback=client.get("https://www.bing.com/search")
-            .query(&[("format","rss"),("q",query)])
-            .header("User-Agent","Mozilla/5.0")
-            .send().await;
-        match fallback {
-            Ok(response) if response.status().is_success()=>{
-                let rss=response.text().await.map_err(|e|e.to_string())?;
-                results=parse_bing_rss_search_results(&rss);
-            },
-            Ok(response)=>errors.push(format!("Bing RSS HTTP {}",response.status())),
-            Err(error)=>errors.push(format!("Bing RSS: {error}")),
+    let results=if web_search_test_endpoint().is_some(){first.await?}else{
+        let second=async {
+            let response=client.get("https://www.bing.com/search").query(&[("format","rss"),("q",query)])
+                .header("User-Agent","Mozilla/5.0").send().await.map_err(|e|e.to_string())?;
+            search_response(response,true).await
+        };
+        use futures_util::future::{select,Either};
+        match select(Box::pin(first),Box::pin(second)).await {
+            Either::Left((Ok(found),_))|Either::Right((Ok(found),_))=>found,
+            Either::Left((Err(_),remaining))=>remaining.await?,
+            Either::Right((Err(_),remaining))=>remaining.await?,
         }
-    }
-    if results.is_empty() {
-        return Err(format!("검색 공급자가 검증 가능한 결과를 반환하지 않았습니다: {}",
-            errors.join("; ")));
-    }
-    Ok(json!({"query":query,"results":results,"count":results.len(),
-        "source":"public_web_search"}))
+    };
+    Ok(json!({"query":query,"results":results,"count":results.len(),"source":"public_web_search"}))
 }
 
-fn decode_ddg(raw: &str) -> String {
-    let href = raw
-        .strip_prefix("//")
-        .map(|rest| format!("https://{rest}"))
-        .unwrap_or_else(|| raw.to_string());
-    if let Some(index) = href.find("uddg=") {
-        let value = &href[index + 5..];
-        let value = value.split('&').next().unwrap_or(value);
-        return percent_decode(value);
+async fn search_response(mut response:reqwest::Response,rss:bool)->Result<Vec<Value>,String>{
+    if !response.status().is_success(){return Err(format!("검색 공급자 응답 오류: HTTP {}",response.status()));}
+    let mut bytes=Vec::new();
+    while let Some(chunk)=response.chunk().await.map_err(|e|e.to_string())? {
+        let remaining=(512*1024usize).saturating_sub(bytes.len());
+        bytes.extend_from_slice(&chunk[..remaining.min(chunk.len())]);
+        if bytes.len()>=512*1024{break;}
     }
-    href
-}
-
-fn percent_decode(value: &str) -> String {
-    let bytes = value.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' && index + 2 < bytes.len() {
-            if let Ok(byte) = u8::from_str_radix(&value[index + 1..index + 3], 16) {
-                out.push(byte);
-                index += 3;
-                continue;
-            }
-        }
-        out.push(if bytes[index] == b'+' {
-            b' '
-        } else {
-            bytes[index]
-        });
-        index += 1;
+    let text=String::from_utf8_lossy(&bytes);
+    let mut results=if rss{parse_bing_rss_search_results(&text)}else{parse_ddg_search_results(&text)};
+    for result in &mut results {
+        if let Some(title)=result["title"].as_str(){result["title"]=json!(title.chars().take(180).collect::<String>());}
     }
-    String::from_utf8_lossy(&out).to_string()
+    if results.is_empty(){return Err("검색 공급자가 확인 가능한 결과를 반환하지 않았습니다.".into());}
+    Ok(results)
 }
-
-fn strip_html(html: &str) -> String {
-    let mut out = String::with_capacity(html.len() / 2);
-    let mut in_tag = false;
-    for ch in html.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => {
-                in_tag = false;
-                out.push(' ');
-            }
-            _ if !in_tag => out.push(ch),
-            _ => {}
-        }
-    }
-    out.replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&nbsp;", " ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
