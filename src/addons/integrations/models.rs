@@ -1958,6 +1958,7 @@ pub fn runtime_snapshot(state: &AppState) -> Value {
         "id": id,
         "name": name,
         "model": state.store.get("provider", PROVIDER_ID).and_then(|provider| provider["model"].as_str().map(str::to_owned)),
+        "context": state.store.get("provider", PROVIDER_ID).and_then(|provider| provider.get("runtimeContext").cloned()),
         "engine": if engine.is_empty() { "none".to_string() } else { engine },
         "backend": backend,
         "port": RUNTIME_PORT,
@@ -1979,11 +1980,120 @@ pub fn runtime_snapshot(state: &AppState) -> Value {
     })
 }
 
+/// Only an observed loaded window belongs in discovered capabilities. Requested
+/// limits remain owner declarations and are never presented as measurements.
+fn record_runtime_context(
+    provider: &mut Value,
+    requested: Option<u64>,
+    observed: Option<u64>,
+    source: &str,
+) -> Result<(), String> {
+    let requested = requested.filter(|tokens| *tokens > 0);
+    if let (Some(requested), Some(loaded)) = (requested, observed) {
+        if requested > loaded {
+            return Err(format!("요청한 컨텍스트({requested} 토큰)보다 실행기의 실제 컨텍스트({loaded} 토큰)가 작습니다. 실행기 설정을 확인하세요."));
+        }
+    }
+    if let Some(tokens) = requested {
+        provider["contextTokens"] = json!(tokens);
+        provider["contextTokensSource"] = json!("owner-request");
+    }
+    let declared = crate::engine::gateway::ModelCapabilities::for_route(
+        provider, provider["model"].as_str().unwrap_or("")
+    ).context_window;
+    if let (Some(declared), Some(loaded)) = (declared, observed) {
+        if declared > loaded {
+            return Err(format!("설정된 컨텍스트({declared} 토큰)보다 실행기의 실제 컨텍스트({loaded} 토큰)가 작습니다. 모델과 엔드포인트의 명시 컨텍스트 설정을 확인하세요."));
+        }
+    }
+    provider["runtimeContext"] = json!({
+        "mode": if requested.is_some() { "explicit" } else { "automatic" },
+        "requestedTokens": requested,
+        "declaredTokens": declared,
+        "loadedTokens": observed,
+        "source": if observed.is_some() { source } else { "unknown" },
+    });
+    if let Some(tokens) = observed {
+        let model = provider["model"].as_str().ok_or("실행 중인 모델 ID가 없습니다.")?.to_owned();
+        provider["observedModelCapabilities"][model] = json!({"contextTokens":tokens,"source":source});
+    }
+    Ok(())
+}
+
+/// Missing load settings cannot prove that an old provider value was a default.
+/// Keep existing declarations; only explicit context: 0 clears the root request.
+fn preserve_context_declarations(provider: &mut Value, previous: Option<&Value>, context: Option<u64>) {
+    if let Some(previous) = previous {
+        for key in ["capabilities", "modelCapabilities", "endpointCapabilities", "endpointModelCapabilities", "endpointId", "maxOutputTokens"] {
+            if let Some(value) = previous.get(key) {
+                provider[key] = value.clone();
+            }
+        }
+        if context != Some(0) {
+            for key in ["contextTokens", "contextWindow", "contextTokensSource"] {
+                if let Some(value) = previous.get(key) {
+                    provider[key] = value.clone();
+                }
+            }
+        }
+    }
+}
+
+fn fail_runtime_context(
+    state: &AppState,
+    id: &str,
+    previous: Option<&Value>,
+    mut error: String,
+) -> String {
+    // unload stops only our child/owned LM Studio instance, never its server
+    // or an instance we merely reused. Preserve settings of the stopped route.
+    unload(state);
+    if let Some(previous) = previous {
+        let mut provider = previous.clone();
+        provider["enabled"] = json!(false);
+        if let Some(saved) = state.store.put("provider", &provider) {
+            state.bus.record("provider", &saved);
+        } else {
+            error.push_str(" 이전 모델 제공자 설정을 복원하지 못했습니다.");
+        }
+    }
+    let mut guard = runtime().lock().unwrap();
+    guard.status = "error".into();
+    guard.id = id.to_owned();
+    guard.name = id.to_owned();
+    guard.error = error.clone();
+    error
+}
+
+fn llama_loaded_context(props: &Value) -> Option<u64> {
+    props.pointer("/default_generation_settings/n_ctx")
+        .and_then(Value::as_u64).filter(|tokens| *tokens > 0)
+}
+
+fn lmstudio_loaded_context(models: &Value, served: &str) -> Option<u64> {
+    models["models"].as_array()?.iter()
+        .filter_map(|model| model["loaded_instances"].as_array())
+        .flatten().find_map(|instance| {
+            (instance["id"].as_str() == Some(served))
+                .then(|| instance.pointer("/config/context_length").and_then(Value::as_u64)
+                    .filter(|tokens| *tokens > 0)).flatten()
+        })
+}
+
+fn lmstudio_load_arguments(key: &str, identifier: &str, context: Option<u64>) -> Vec<String> {
+    let mut arguments = vec!["load".into(), key.into(), "--identifier".into(), identifier.into(), "--gpu".into(), "max".into()];
+    if let Some(tokens) = context.filter(|tokens| *tokens > 0) {
+        arguments.extend(["--context-length".into(), tokens.to_string()]);
+    }
+    arguments.push("--yes".into());
+    arguments
+}
+
 async fn load_mlx_standalone(
     state: &AppState,
     id: &str,
     repo: &str,
-    context: u64,
+    context: Option<u64>,
 ) -> Result<Value, String> {
     let dir = mlx_model_dir(state, repo)
         .ok_or("다운로드한 MLX 모델 디렉터리를 찾을 수 없습니다.")?;
@@ -1996,13 +2106,17 @@ async fn load_mlx_from_dir(
     id: &str,
     name: &str,
     dir: &Path,
-    context: u64,
+    context: Option<u64>,
 ) -> Result<Value, String> {
+    if context.is_some_and(|tokens| tokens > 0) {
+        return Err("MLX 직접 실행기는 컨텍스트 크기 지정을 지원하지 않습니다. context 없이 모델 기본 설정으로 실행하세요.".into());
+    }
     let python = mlx_runtime_python(state)
         .ok_or("MLX 실행기가 설치되지 않았습니다. 모델 관리의 실행기 탭에서 설치하세요.")?;
     if !mlx_dir_complete(dir) {
         return Err("MLX 모델 파일이 완전하지 않습니다. config.json, safetensors, tokenizer 파일을 확인하세요.".into());
     }
+    let previous_provider = state.store.get("provider", PROVIDER_ID);
     unload(state);
     {
         let mut guard = runtime().lock().unwrap();
@@ -2075,9 +2189,7 @@ async fn load_mlx_from_dir(
                         .and_then(|models| models.first())
                         .and_then(|model| model["id"].as_str())
                     {
-                        let saved = state.store.put(
-                            "provider",
-                            &json!({
+                        let mut provider = json!({
                                 "id": PROVIDER_ID,
                                 "name": "DOMINION Native",
                                 "baseUrl": format!("http://127.0.0.1:{RUNTIME_PORT}/v1"),
@@ -2085,10 +2197,14 @@ async fn load_mlx_from_dir(
                                 "local": true,
                                 "enabled": true,
                                 "model": served,
-                                "contextTokens": context.max(512),
+                                "nativeModelId": id,
                                 "description": "MLX runtime managed by the Rust engine",
-                            }),
-                        )
+                            });
+                        preserve_context_declarations(&mut provider, previous_provider.as_ref(), context);
+                        if let Err(error) = record_runtime_context(&mut provider, None, None, "unknown") {
+                            return Err(fail_runtime_context(state, id, previous_provider.as_ref(), error));
+                        }
+                        let saved = state.store.put("provider", &provider)
                         .ok_or("모델 제공자를 저장할 수 없습니다.")?;
                         runtime().lock().unwrap().status = "ready".into();
                         state.bus.record("provider", &saved);
@@ -2103,7 +2219,7 @@ async fn load_mlx_from_dir(
     Err("MLX 실행기 응답 시간 초과".into())
 }
 
-pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, String> {
+pub async fn load(state: &AppState, id: &str, context: Option<u64>) -> Result<Value, String> {
     if let Some(key) = id.strip_prefix("lms:") {
         return load_lmstudio(state, id, key, context).await;
     }
@@ -2161,6 +2277,7 @@ pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, Str
     let llama_server = llama_server_bin_for(state)
         .ok_or("llama-server를 찾을 수 없습니다. llama.cpp를 설치하거나 PATH를 확인하세요.")?;
 
+    let previous_provider = state.store.get("provider", PROVIDER_ID);
     unload(state);
     {
         let mut guard = runtime().lock().unwrap();
@@ -2186,7 +2303,7 @@ pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, Str
         "--port",
         &RUNTIME_PORT.to_string(),
         "-c",
-        &context.max(512).to_string(),
+        &context.unwrap_or(0).to_string(),
         "--alias",
         id,
         "-ngl",
@@ -2240,9 +2357,13 @@ pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, Str
                     data["data"].as_array().is_some_and(|models| models.iter().any(|model| model["id"] == id))
                 })
             {
-                let saved = state.store.put(
-                    "provider",
-                    &json!({
+                let observed = match client.get(format!("http://127.0.0.1:{RUNTIME_PORT}/props"))
+                    .timeout(Duration::from_secs(2)).send().await {
+                    Ok(response) if response.status().is_success() => response.json::<Value>().await.ok()
+                        .and_then(|props| llama_loaded_context(&props)),
+                    _ => None,
+                };
+                let mut provider = json!({
                         "id": PROVIDER_ID,
                         "name": "DOMINION Native",
                         "baseUrl": format!("http://127.0.0.1:{RUNTIME_PORT}/v1"),
@@ -2250,10 +2371,14 @@ pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, Str
                         "local": true,
                         "enabled": true,
                         "model": id,
-                        "contextTokens": context.max(512),
+                        "nativeModelId": id,
                         "description": "llama.cpp runtime managed by the Rust engine",
-                    }),
-                );
+                    });
+                preserve_context_declarations(&mut provider, previous_provider.as_ref(), context);
+                if let Err(error) = record_runtime_context(&mut provider, context, observed, "llama.cpp /props") {
+                    return Err(fail_runtime_context(state, id, previous_provider.as_ref(), error));
+                }
+                let saved = state.store.put("provider", &provider);
                 let saved = saved.ok_or("모델 제공자를 저장할 수 없습니다.")?;
                 runtime().lock().unwrap().status = "ready".into();
                 state.bus.record("provider", &saved);
@@ -2289,9 +2414,10 @@ async fn load_lmstudio(
     state: &AppState,
     id: &str,
     key: &str,
-    context: u64,
+    context: Option<u64>,
 ) -> Result<Value, String> {
     let lms = lms_bin().ok_or("LM Studio CLI(lms)를 찾을 수 없습니다. LM Studio를 설치하세요.")?;
+    let previous_provider = state.store.get("provider", PROVIDER_ID);
     unload(state);
     {
         let mut guard = runtime().lock().unwrap();
@@ -2341,8 +2467,7 @@ async fn load_lmstudio(
             let identifier = format!("dominion-{}", uuid::Uuid::new_v4());
             runtime().lock().unwrap().model_key = identifier.clone();
             let output = Command::new(&lms)
-                .args(["load", key, "--identifier", &identifier, "--gpu", "max",
-                       "--context-length", &context.max(512).to_string(), "--yes"])
+                .args(lmstudio_load_arguments(key, &identifier, context))
                 .output().await
                 .map_err(|error| format!("LM Studio 모델 로드 실패: {error}"))?;
             if !output.status.success() {
@@ -2368,9 +2493,13 @@ async fn load_lmstudio(
                 }) {
                     continue;
                 }
-                let saved = state.store.put(
-                    "provider",
-                    &json!({
+                let observed = match client.get("http://127.0.0.1:1234/api/v1/models")
+                    .timeout(Duration::from_secs(2)).send().await {
+                    Ok(response) if response.status().is_success() => response.json::<Value>().await.ok()
+                        .and_then(|models| lmstudio_loaded_context(&models, &served)),
+                    _ => None,
+                };
+                let mut provider = json!({
                         "id": PROVIDER_ID,
                         "name": "DOMINION Native",
                         "baseUrl": "http://127.0.0.1:1234/v1",
@@ -2378,10 +2507,15 @@ async fn load_lmstudio(
                         "local": true,
                         "enabled": true,
                         "model": served,
+                        "nativeModelId": id,
                         "toolMode": "native",
                         "description": "LM Studio MLX runtime managed by the Rust engine",
-                    }),
-                );
+                    });
+                preserve_context_declarations(&mut provider, previous_provider.as_ref(), context);
+                if let Err(error) = record_runtime_context(&mut provider, context, observed, "lmstudio /api/v1/models") {
+                    return Err(fail_runtime_context(state, id, previous_provider.as_ref(), error));
+                }
+                let saved = state.store.put("provider", &provider);
                 let saved = saved.ok_or("모델 제공자를 저장할 수 없습니다.")?;
                 runtime().lock().unwrap().status = "ready".into();
                 state.bus.record("provider", &saved);
@@ -3266,6 +3400,85 @@ pub fn cancel_job(state: &AppState, id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn llama_context_observation_uses_the_loaded_slot_not_the_training_maximum() {
+        // llama-server GET /props; /v1/models meta.n_ctx_train is not a loaded window.
+        let props = json!({"default_generation_settings":{"n_ctx":262144},"total_slots":1});
+        assert_eq!(llama_loaded_context(&props), Some(262144));
+        assert_eq!(llama_loaded_context(&json!({"meta":{"n_ctx_train":262144}})), None);
+        assert_eq!(llama_loaded_context(&json!({"default_generation_settings":{"n_ctx":0}})), None);
+    }
+
+    #[test]
+    fn lmstudio_observes_the_matching_loaded_instance_not_its_model_maximum() {
+        // LM Studio GET /api/v1/models separates architectural and loaded limits.
+        let models = json!({"models":[
+            {"key":"other","max_context_length":1048576,
+             "loaded_instances":[{"id":"other","config":{"context_length":65536}}]},
+            {"key":"selected","max_context_length":262144,"loaded_instances":[
+                {"id":"another-instance","config":{"context_length":131072}},
+                {"id":"dominion-selected","config":{"context_length":32768}}]}
+        ]});
+        assert_eq!(lmstudio_loaded_context(&models, "dominion-selected"), Some(32768));
+        assert_eq!(lmstudio_loaded_context(&models, "not-loaded"), None);
+        assert_eq!(lmstudio_loaded_context(&json!({"models":[{"id":"dominion-selected","max_context_length":262144}]}), "dominion-selected"), None);
+    }
+
+    #[test]
+    fn automatic_lmstudio_loading_leaves_the_existing_default_unspecified() {
+        let automatic = lmstudio_load_arguments("model", "instance", None);
+        assert!(!automatic.iter().any(|argument| argument == "--context-length"));
+        let automatic_zero = lmstudio_load_arguments("model", "instance", Some(0));
+        assert!(!automatic_zero.iter().any(|argument| argument == "--context-length"));
+        let explicit = lmstudio_load_arguments("model", "instance", Some(262144));
+        let at = explicit.iter().position(|argument| argument == "--context-length").unwrap();
+        assert_eq!(explicit[at + 1], "262144");
+    }
+
+    #[test]
+    fn automatic_and_owner_requested_context_have_distinct_provenance() {
+        let mut automatic = json!({"model":"selected"});
+        record_runtime_context(&mut automatic, None, Some(262144), "llama.cpp /props").unwrap();
+        assert!(automatic.get("contextTokens").is_none());
+        assert_eq!(automatic["observedModelCapabilities"]["selected"]["contextTokens"], 262144);
+        assert_eq!(automatic["runtimeContext"]["loadedTokens"], 262144);
+        let mut unknown = json!({"model":"mlx"});
+        record_runtime_context(&mut unknown, None, None, "unknown").unwrap();
+        assert!(unknown.get("contextTokens").is_none());
+        assert!(unknown.get("observedModelCapabilities").is_none());
+        assert_eq!(unknown["runtimeContext"]["loadedTokens"], Value::Null);
+        let mut explicit = json!({"model":"selected"});
+        record_runtime_context(&mut explicit, Some(4096), Some(32768), "lmstudio /api/v1/models").unwrap();
+        assert_eq!(explicit["contextTokens"], 4096);
+        assert_eq!(explicit["runtimeContext"]["requestedTokens"], 4096);
+        assert_eq!(explicit["runtimeContext"]["loadedTokens"], 32768);
+        assert!(record_runtime_context(&mut explicit, Some(262144), Some(32768), "lmstudio /api/v1/models").is_err());
+        let mut scoped = json!({"model":"selected", "modelCapabilities":{"selected":{"contextTokens":262144}}});
+        assert!(record_runtime_context(&mut scoped, None, Some(32768), "lmstudio /api/v1/models").is_err());
+    }
+
+    #[test]
+    fn native_reload_preserves_legacy_caps_until_automatic_is_explicitly_requested() {
+        let previous = json!({"contextTokens":16384, "contextWindow":32768, "maxOutputTokens":2048,
+            "modelCapabilities":{"selected":{"contextTokens":8192}}});
+        let mut next = json!({"model":"selected"});
+        preserve_context_declarations(&mut next, Some(&previous), None);
+        assert_eq!(next["contextTokens"], 16384);
+        assert_eq!(next["contextWindow"], 32768);
+        assert_eq!(next["maxOutputTokens"], 2048);
+        record_runtime_context(&mut next, None, Some(262144), "llama.cpp /props").unwrap();
+        assert_eq!(next["runtimeContext"]["declaredTokens"], 8192);
+        assert_eq!(next["runtimeContext"]["loadedTokens"], 262144);
+        let mut automatic = json!({"model":"selected"});
+        preserve_context_declarations(&mut automatic, Some(&previous), Some(0));
+        record_runtime_context(&mut automatic, Some(0), Some(262144), "llama.cpp /props").unwrap();
+        assert!(automatic.get("contextTokens").is_none());
+        assert!(automatic.get("contextWindow").is_none());
+        assert_eq!(automatic["maxOutputTokens"], 2048);
+        assert_eq!(automatic["modelCapabilities"], previous["modelCapabilities"]);
+        assert_eq!(previous["contextTokens"], 16384);
+    }
     use crate::config::Config;
     use crate::db::Store;
     use crate::vault::Vault;

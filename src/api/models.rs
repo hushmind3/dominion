@@ -46,6 +46,32 @@ pub async fn runtime(State(state): State<AppState>) -> Json<Value> {
     Json(models::runtime_snapshot(&state))
 }
 
+fn requested_context(body: &Value) -> Result<Option<u64>, &'static str> {
+    match body.get("context") {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value.as_u64()
+            .map(Some)
+            .ok_or("컨텍스트 크기는 0(자동) 또는 양의 정수여야 합니다."),
+    }
+}
+
+#[cfg(test)]
+mod context_request_tests {
+    use super::*;
+
+    #[test]
+    fn automatic_loading_does_not_supply_an_invented_context_limit() {
+        for body in [json!({"id":"model"}), json!({"context":null})] {
+            assert_eq!(requested_context(&body).unwrap(), None);
+        }
+        assert_eq!(requested_context(&json!({"context":0})).unwrap(), Some(0));
+        assert_eq!(requested_context(&json!({"context":262144})).unwrap(), Some(262144));
+        assert_eq!(requested_context(&json!({"context":16384})).unwrap(), Some(16384));
+        assert!(requested_context(&json!({"context":-1})).is_err());
+        assert!(requested_context(&json!({"context":"automatic"})).is_err());
+    }
+}
+
 pub async fn load(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
     let id = body
         .get("id")
@@ -58,10 +84,10 @@ pub async fn load(State(state): State<AppState>, Json(body): Json<Value>) -> Res
         )
             .into_response();
     }
-    let context = body
-        .get("context")
-        .and_then(|value| value.as_u64())
-        .unwrap_or(16384);
+    let context = match requested_context(&body) {
+        Ok(context) => context,
+        Err(message) => return (StatusCode::BAD_REQUEST, Json(json!({"error":message}))).into_response(),
+    };
     let _change = models::RUNTIME_CHANGE.lock().await;
     match models::load(&state, id, context).await {
         Ok(result) => Json(result).into_response(),
