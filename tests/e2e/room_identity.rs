@@ -1002,3 +1002,35 @@ fn automatic_unfamiliar_intent_discovers_and_executes_without_a_routing_model() 
     assert_eq!(seen.len(),5);
     assert!(seen.last().unwrap()["tools"].is_null(),"explicit denial remains authoritative");
 }
+
+
+#[test]
+fn automatic_development_continues_after_file_change_to_execution_and_answer() {
+    let _serial=serial();
+    let (port,requests)=scripted_provider(|body| {
+        let messages=body["messages"].as_array().unwrap();
+        let written=messages.iter().any(|row|row["tool_call_id"]=="edit-first");
+        let executed=messages.iter().any(|row|row["tool_call_id"]=="verify-after");
+        if executed {
+            return vec![json!({"choices":[{"delta":{"content":"수정 후 실제 명령 실행까지 확인했습니다."},"finish_reason":"stop"}]})];
+        }
+        let (id,name,args)=if written {
+            ("verify-after","terminal_exec",json!({"command":"git","args":["--version"]}))
+        } else {
+            ("edit-first","workspace_write",json!({"path":"natural-edit.txt","content":"verified edit"}))
+        };
+        vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":id,"type":"function","function":{"name":name,"arguments":args.to_string()}}]},"finish_reason":"tool_calls"}]})]
+    });
+    let app=TestApp::new(port,"native");
+    std::fs::write(app._root.join("natural-edit.txt"),"original source").unwrap();
+    let session=app.post("/api/sessions",&json!({"title":"edit then execute"}));
+    let stream=app.chat(&json!({"sessionId":session["id"],"interactionMode":"auto","thinking":false,
+        "input":"natural-edit.txt 파일을 수정하고 git --version을 직접 실행해서 확인해줘"}));
+    assert!(stream.contains("수정 후 실제 명령 실행까지 확인했습니다."),"{stream}");
+    assert_eq!(std::fs::read_to_string(app._root.join("natural-edit.txt")).unwrap(),"verified edit");
+    let seen=requests.lock().unwrap();
+    assert_eq!(seen.len(),3,"file change must not bypass execution or the model's answer");
+    let command_result=seen[2]["messages"].as_array().unwrap().iter()
+        .find(|row|row["tool_call_id"]=="verify-after").unwrap();
+    assert!(command_result.to_string().to_lowercase().contains("git version"),"{command_result}");
+}

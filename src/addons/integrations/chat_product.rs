@@ -328,7 +328,9 @@ impl Host for MainTurn<'_> {
     fn exhausted(&mut self) -> Result<(), String> {
         // A completed file cannot release an uncertain in-flight effect, a
         // superseded owner revision, or an unsatisfied standing procedure.
-        let safe_to_close = self.closure_admitted()?;
+        let safe_to_close = self.closure_admitted()?
+            && (!self.request.auto_mode || self.simple_creation_target.is_some()
+                || !self.final_content.trim().is_empty());
         if !safe_to_close { self.acceptance_passed = false; }
         // The final model round may finish an effectful tool call with no paid
         // round left to emit the completion prose. Re-read persisted receipts

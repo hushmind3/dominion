@@ -731,6 +731,12 @@ pub(super) fn verify_tools<'a>(
                         }));
                     }
                     if current_gaps.is_empty() && !evidence.is_empty() {
+                        // Inferred file checks cover only part of a natural
+                        // development request. Keep tools available so the
+                        // model can run tests and explain the actual result.
+                        if turn.request.auto_mode && turn.simple_creation_target.is_none() {
+                            return Ok(Flow::Continue);
+                        }
                         turn.acceptance_passed = true;
                         turn.force_final = true;
                         turn.state.store.audit(
