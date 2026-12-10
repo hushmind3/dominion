@@ -209,7 +209,8 @@ mod contract_tests {
         let mut qwen = json!({"model":"qwen3:4b"});
         apply_reasoning_options(&mut qwen, "qwen", Some(true), Some("high"));
         assert!(qwen.get("reasoning_effort").is_none(), "{qwen}");
-        assert_eq!(qwen["enable_thinking"], true, "{qwen}");
+        assert_eq!(qwen["chat_template_kwargs"]["enable_thinking"], true, "{qwen}");
+        assert!(qwen.get("enable_thinking").is_none());
 
         let mut api = json!({"model":"reasoning-model"});
         apply_reasoning_options(&mut api, "openai", Some(true), Some("high"));

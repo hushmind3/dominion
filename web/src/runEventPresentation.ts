@@ -1,4 +1,4 @@
-import {knownTool,toolLabel} from './toolPresentation'
+import {knownTool,toolLabel} from './toolPresentation.ts'
 /** Limit event inspector work without modifying the canonical journal. */
 const sensitiveKey=/^(?:authorization|proxy[-_]?authorization|cookie|set[-_]?cookie|password|passphrase|secret|credentials?|client[-_]?secret|private[-_]?key|api[-_]?key|access[-_]?token|refresh[-_]?token|auth[-_]?token|bearer[-_]?token|x[-_]?dominion[-_]?token|x[-_]?api[-_]?key|token|secret[-_]?key)$/i
 
