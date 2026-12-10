@@ -92,6 +92,7 @@ pub async fn run(
         .and_then(|row| row["summary"].as_str().map(str::to_string))
         .unwrap_or_default();
     let summary_output=(route.context_tokens.unwrap_or(32768)/8).clamp(256,SUMMARY_OUTPUT);
+    let summary_output=(route.context_tokens.unwrap_or(32768)/8).clamp(256,SUMMARY_OUTPUT);
     let input_limit = route
         .context_tokens
         .unwrap_or(32_768)
@@ -134,7 +135,7 @@ pub async fn run(
         provider,
         model,
         &messages,
-        SUMMARY_OUTPUT,
+        summary_output,
     )
     .await?;
     if summary.trim().is_empty() {
