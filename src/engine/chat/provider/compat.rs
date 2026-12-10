@@ -162,8 +162,7 @@ pub(super) async fn stream_completion_once_body(
         "sessionId":session_id,"providerId":provider.id,"model":provider.model,
         "toolMode":provider.tool_mode,"estimatedInputTokens":wire_input,
         "contextTokens":provider.context_tokens,
-        "reservedOutputTokens":provider.max_output_tokens
-            .unwrap_or(4096).min((provider.context_tokens.unwrap_or(32768)/4).max(128)),
+        "reservedOutputTokens":crate::engine::compact::output_reserve(provider.context_tokens,provider.max_output_tokens),
         "toolSchemaCount":if compatible {0}else{tools.len()},
         "estimateOnly":true
     }));

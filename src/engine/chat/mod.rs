@@ -139,7 +139,7 @@ const MAX_ROUNDS: usize = 8;
 
 const MAX_TOOL_CALLS: usize = 40;
 
-/// Hard token budget per turn. Usage is read from the provider stream.
+/// Default allowance for new work beyond the initial input; not a billing cap.
 pub(crate) const MAX_TOKENS: u64 = 64_000;
 
 const MAX_ELAPSED: Duration = Duration::from_secs(600);

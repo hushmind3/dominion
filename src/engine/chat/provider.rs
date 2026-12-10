@@ -796,6 +796,11 @@ mod wire_context_admission_tests {
         assert!(validate_wire_context(1857,Some(1024),Some(256)).is_err());
         assert!(validate_wire_context(92,Some(1024),Some(256)).is_ok());
         assert!(validate_wire_context(2000,None,Some(256)).is_ok());
+        assert!(validate_wire_context(3072,Some(4096),Some(2048)).is_err(),
+            "requested output must not shrink to one quarter of context");
+        assert!(validate_wire_context(200_000,Some(262_144),Some(8192)).is_ok());
+        assert!(validate_wire_context(2048,Some(4096),None).is_ok(),
+            "small routes without output metadata retain their adapter fallback");
     }
     #[test]
     fn wire_fallback_usage_is_returned_to_execution_not_only_gateway_counters(){

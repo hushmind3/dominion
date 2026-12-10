@@ -100,9 +100,8 @@ pub(super) fn compile_private(
             "\n필요한 기능이 도구 목록에 직접 없으면 dominion_tool_search로 찾아 스키마를 확인하고 dominion_tool_call로 실행하십시오. 목록에 없는 도구 이름을 추측해 직접 호출하지 마십시오.",
         );
     }
-    let capacity=provider_context_tokens.unwrap_or(32_768) as usize;
-    let reserve=(provider_max_output_tokens.unwrap_or(4096) as usize)
-        .min(capacity / 4).max(128);
+    let capacity=crate::engine::compact::context_capacity(provider_context_tokens);
+    let reserve=crate::engine::compact::output_reserve(provider_context_tokens,provider_max_output_tokens);
     // An empty schema list is not a transmitted tool schema. Estimating
     // serialized [] as one token made 0 exposed tools look like a schema cost.
     let schema_tokens=if tools.is_empty(){0}else{
@@ -112,19 +111,14 @@ pub(super) fn compile_private(
         .saturating_add(room_context::estimate(&system.dynamic_context))
         .saturating_add(schema_tokens);
     // Reserve the actual static/retrieval/tool budget before old history.
-    // Keep a small floor for the current owner's explicit question; a large
-    // user-supplied message is never truncated by this selector.
+    // Compaction owns the boundary; never silently drop unrepresented turns,
+    // the latest owner message, or half of an assistant/tool exchange.
     let summary_tokens=state.store.get("session_compaction",session_id).and_then(|row|row["summary"].as_str().map(room_context::estimate)).unwrap_or(0);
     let history_target_tokens=crate::engine::compact::history_budget(
         provider_context_tokens,provider_max_output_tokens,fixed_tokens.saturating_add(summary_tokens));
-    // The previous 3-bytes-per-token proxy dropped an immediately preceding
-    // 24KB ASCII owner message even though it fit the model's 8K-token
-    // history allocation. Use the conservative 4-char ASCII upper envelope;
-    // the separate provider-token estimate still reports oversubscription.
-    let history_byte_budget=history_target_tokens.saturating_mul(4)
-        .max(1_024);
+    let history_byte_budget=history_target_tokens.saturating_mul(4);
     let selected=context::history(state,session_id,request.agent_id.as_deref(),
-        Some(history_byte_budget))?;
+        Some(usize::MAX))?;
     let history=if is_social_turn(query) || is_generic_capabilities_turn(query) {
         // "Hello" after a 100-turn coding task must not rebill the whole
         // coding transcript. This is an explicit fresh context epoch; the
@@ -140,15 +134,19 @@ pub(super) fn compile_private(
         "estimated":true,
         "contextModelCalls":0,
         "providerContextTokens":provider_context_tokens,
+        "effectiveContextTokens":capacity,
+        "contextCapacitySource":if provider_context_tokens.is_some(){"provider-or-configured"}else{"fallback"},
         "reservedOutputTokens":reserve,
         "systemTokens":room_context::estimate(&system.prompt),
         "retrievalTokens":room_context::estimate(&system.dynamic_context),
         "toolSchemaTokens":schema_tokens,
         "historyTokens":history_tokens,
+        "fixedTokens":fixed_tokens,
+        "historyTokenBudget":history_target_tokens,
         "historyByteBudget":history_byte_budget,
         "historyItems":history.len(),
         "totalInputTokens":accounted_input,
-        "requiredOverBudget":provider_context_tokens.is_some_and(|_|accounted_input+reserve>capacity),
+        "requiredOverBudget":(accounted_input as u64).saturating_add(reserve)>capacity,
         "note":"host estimate; provider usage and cache read accounting are recorded at response time"
     });
     Ok(CompiledPrivate{system,history,accounting})
@@ -234,10 +232,10 @@ mod tests {
         let state=AppState::new(config.clone(),
             Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
         state.store.put("session",&json!({"id":"private:compile"})).unwrap();
-        for i in 0..14 {
+        for i in 0..40 {
             state.store.write_message(&json!({
                 "session_id":"private:compile","role":"user",
-                "content":format!("owner-{i}:{}", "x".repeat(2_000))
+                "content":format!("owner-{i}:{}", "x".repeat(4_000))
             })).unwrap();
         }
         let request=TurnRequest::from_value(&json!({"input":"continue",
@@ -245,15 +243,24 @@ mod tests {
         let small=compile_private(&state,&request,"private:compile",
             "continue",None,None,Some(4_096),Some(1_024),&[]).unwrap();
         let large=compile_private(&state,&request,"private:compile",
-            "continue",None,None,Some(65_536),Some(4_096),&[]).unwrap();
+            "continue",None,None,Some(262_144),Some(8_192),&[]).unwrap();
         assert!(small.accounting["historyByteBudget"].as_u64().unwrap()
             <large.accounting["historyByteBudget"].as_u64().unwrap(),
             "small local models must not be billed for a large-model history");
         assert_eq!(small.accounting["policy"],"private-context-engine-v1");
         assert_eq!(small.accounting["toolSchemaTokens"],0,
             "no exposed tools means zero tool-schema tokens");
-        assert!(small.history.last().unwrap()["content"].as_str().unwrap().contains("owner-13:"),
+        assert!(small.history.last().unwrap()["content"].as_str().unwrap().contains("owner-39:"),
             "the latest owner message is mandatory even when old history is pruned");
+        assert_eq!(large.history.len(),40,
+            "a declared 256K route must retain a 40K conversation without an 8K cap");
+        assert!(large.history.first().unwrap()["content"].as_str().unwrap().contains("owner-0:"));
+        assert_eq!(large.accounting["requiredOverBudget"],false);
+        let unknown=compile_private(&state,&request,"private:compile",
+            "continue",None,None,None,None,&[]).unwrap();
+        assert_eq!(unknown.accounting["providerContextTokens"],Value::Null);
+        assert_eq!(unknown.accounting["contextCapacitySource"],"fallback");
+        assert_eq!(unknown.accounting["requiredOverBudget"],true);
         assert_eq!(large.accounting["contextModelCalls"],0);
         let greeting=compile_private(&state,&request,"private:compile",
             "안녕",None,None,Some(65_536),Some(4_096),&[]).unwrap();
@@ -263,7 +270,7 @@ mod tests {
             "뭐할수있냐",None,None,Some(65_536),Some(4_096),&[]).unwrap();
         assert_eq!(capabilities.history.len(),1,
             "a standalone capability question must not replay old task receipts");
-        assert!(greeting.history[0]["content"].as_str().unwrap().contains("owner-13:"));
+        assert!(greeting.history[0]["content"].as_str().unwrap().contains("owner-39:"));
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }

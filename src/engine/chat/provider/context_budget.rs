@@ -2,8 +2,7 @@
 use super::*;
 
 pub(super) fn input_char_capacity(tokens: u64, max_output_tokens: Option<u64>) -> usize {
-    let reserved = max_output_tokens.unwrap_or(tokens / 8)
-        .min(tokens / 4).max(128).min(tokens);
+    let reserved = crate::engine::compact::output_reserve(Some(tokens),max_output_tokens);
     (tokens.saturating_sub(reserved) as usize).saturating_mul(4)
 }
 
@@ -125,7 +124,7 @@ pub(in crate::engine::chat) fn cached_prompt_tokens(usage: &Value) -> Option<u64
 pub(super) fn validate_wire_context(input:usize,context:Option<u64>,output:Option<u64>)
     ->Result<(),String>{
     if let Some(capacity)=context.filter(|value|*value>0){
-        let reserve=output.unwrap_or(4096).min((capacity/4).max(128));
+        let reserve=crate::engine::compact::output_reserve(context,output);
         if (input as u64).saturating_add(reserve)>capacity {
             return Err(format!(
                 "[model_not_started] 최종 모델 입력({input} 추정 토큰)과 출력 예약({reserve})이 컨텍스트 한도({capacity})를 초과합니다."

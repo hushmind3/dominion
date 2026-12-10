@@ -178,16 +178,28 @@ fn private_chat_wire_budget_probe(turns:usize) {
     let static_bytes=chat_requests[0]["messages"][0].to_string().len();
     let naive=(0..turns).map(|i|static_bytes+
         inputs[..=i].iter().map(String::len).sum::<usize>()).sum::<usize>();
-    assert!(observed<naive,
-        "selected private context should cost less than full unbounded replay: observed {observed} vs {naive}");
+    let compacted=seen.iter().any(is_compaction);
+    if turns==10 {
+        assert!(!compacted,"40KB of history fits the unreported route's 32K operating fallback");
+    } else {
+        assert!(compacted,"long fallback-route history must be summarized before eviction");
+        assert!(observed<naive,
+            "compacted context should cost less than full replay: observed {observed} vs {naive}");
+    }
     let last=chat_requests.last().unwrap().to_string();
     assert!(last.contains(&format!("WIRE_OWNER_TURN_{:03}",turns-1)));
-    assert!(!last.contains("WIRE_OWNER_TURN_000_"),
-        "old four-kilobyte owner turns should not stay in final context");
+    assert_eq!(last.contains("WIRE_OWNER_TURN_000_"),!compacted,
+        "history that fits the effective window stays intact; represented old turns use the summary");
     assert!(!last.contains("Current date:"),
         "a token-cost probe does not request current dates");
     assert!(!last.contains("dominion_tool_search"),
         "model-only chat must not send an irrelevant discovery schema");
+    let executions=app.get("/api/executions");
+    let latest=executions.as_array().unwrap().iter().find(|run|run["sessionId"]==session["id"]).unwrap();
+    let execution=app.get(&format!("/api/executions/{}",latest["id"].as_str().unwrap()));
+    assert_eq!(execution["inputContext"]["contextCapacitySource"],"fallback");
+    assert_eq!(execution["inputContext"]["providerContextTokens"],Value::Null);
+    assert_eq!(execution["inputContext"]["effectiveContextTokens"],32768);
     eprintln!("PRIVATE_CONTEXT_WIRE_PROBE turns={turns} requests={turns} observed_json_bytes={observed} naive_unbounded_json_bytes={naive} ratio={:.3}",
         observed as f64 / naive as f64);
     drop(seen);
@@ -893,3 +905,51 @@ fn a_room_greeting_reaches_the_whole_discussion_room() {
     );
 }
 
+
+#[test]
+fn private_chat_declared_256k_continues_after_a_tool_with_hundred_k_input() {
+    let _serial=serial();
+    let (port,requests)=scripted_provider(|body|{
+        let after_tool=body["messages"].as_array().unwrap().iter().any(|row|row["role"]=="tool");
+        if after_tool {
+            vec![json!({"choices":[{"delta":{"content":"large-context-finished"},"finish_reason":"stop"}],
+                "usage":{"prompt_tokens":100300,"completion_tokens":32,"total_tokens":100332}})]
+        } else {
+            vec![json!({"choices":[{"delta":{"tool_calls":[{
+                "index":0,"id":"read-root","type":"function",
+                "function":{"name":"workspace_list","arguments":"{}"}
+            }]},"finish_reason":"tool_calls"}],
+                "usage":{"prompt_tokens":100100,"completion_tokens":128,"total_tokens":100228}})]
+        }
+    });
+    let app=TestApp::new(port,"native");
+    app.post("/api/policy",&json!({"autoApproveAll":true}));
+    let mut provider=app.get("/api/providers").as_array().unwrap()[0].clone();
+    provider["contextTokens"]=json!(262144);
+    provider["maxOutputTokens"]=json!(8192);
+    app.post("/api/providers",&provider);
+    let session=app.post("/api/sessions",&json!({"title":"large context tool continuity"}));
+    let input=format!("코드 파일을 확인하고 workspace_list 도구를 실행한 뒤 완료를 보고하세요.\n{}","x".repeat(400_000));
+    let stream=app.chat(&json!({"sessionId":session["id"],"input":input,
+        "providerId":provider["id"],"model":provider["model"],
+        "toolsEnabled":true,"autoLearning":false,"thinking":false}));
+    assert!(stream.contains("large-context-finished"),"{stream}");
+    assert!(stream.contains("assistant_saved"),"{stream}");
+    let seen=requests.lock().unwrap();
+    assert_eq!(seen.len(),2,"large context must permit model, tool, model, final answer");
+    assert!(!seen.iter().any(is_compaction),"100K tokens fit the declared 256K window");
+    assert!(seen[1]["messages"].to_string().contains(&"x".repeat(1000)));
+    assert!(seen[1]["messages"].as_array().unwrap().iter().any(|row|
+        row["role"]=="tool" && row["tool_call_id"]=="read-root"));
+    drop(seen);
+    let runs=app.get("/api/executions");
+    let run=app.get(&format!("/api/executions/{}",runs[0]["id"].as_str().unwrap()));
+    assert_eq!(run["status"],"completed");
+    assert_eq!(run["tokens"],200560,"actual repeated provider input remains fully charged");
+    assert_eq!(run["inputContext"]["providerPromptTokens"],200400);
+    assert_eq!(run["inputContext"]["providerContextTokens"],262144);
+    assert!(run["operatingWorkTokensEstimated"].as_u64().unwrap()<164000);
+    let messages=app.get(&format!("/api/sessions/{}/messages",session["id"].as_str().unwrap()));
+    assert!(messages.as_array().unwrap().iter().any(|row|
+        row["role"]=="user" && row["content"]==input),"the original 100K input remains exact");
+}

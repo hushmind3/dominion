@@ -9,12 +9,19 @@ const RETRY_COOLDOWN: Duration = Duration::from_secs(60);
 const SUMMARY_OUTPUT: u64 = 2048;
 
 pub fn history_budget(context: Option<u64>, output: Option<u64>, fixed: usize) -> usize {
-    let capacity = context.unwrap_or(32_768) as usize;
-    let reserve = (output.unwrap_or(4096) as usize).min(capacity / 4);
-    capacity
-        .saturating_sub(reserve.saturating_add(fixed))
-        .min(8000)
-        .max(256)
+    // Unreported routes retain a conservative operating fallback, not a
+    // model capability claim. Declared capacities are never capped.
+    let capacity = usize::try_from(context_capacity(context)).unwrap_or(usize::MAX);
+    let reserve = usize::try_from(output_reserve(context,output)).unwrap_or(usize::MAX);
+    capacity.saturating_sub(reserve.saturating_add(fixed))
+}
+
+/// Missing metadata retains the legacy operating estimate, not a model claim.
+pub fn context_capacity(context: Option<u64>) -> u64 { context.unwrap_or(32_768) }
+
+/// Explicit output is never reduced. Only missing metadata uses the fallback.
+pub fn output_reserve(context: Option<u64>, output: Option<u64>) -> u64 {
+    output.unwrap_or_else(||4096.min((context_capacity(context)/4).max(128)))
 }
 
 fn unsummarized(state: &AppState, session: &str) -> Result<Vec<Value>, String> {
@@ -91,11 +98,10 @@ pub async fn run(
         .get("session_compaction", session)
         .and_then(|row| row["summary"].as_str().map(str::to_string))
         .unwrap_or_default();
-    let summary_output=(route.context_tokens.unwrap_or(32768)/8).clamp(256,SUMMARY_OUTPUT);
-    let input_limit = route
-        .context_tokens
-        .unwrap_or(32_768)
-        .saturating_sub(summary_output + 512) as usize;
+    let summary_output=(context_capacity(route.context_tokens)/8).clamp(256,SUMMARY_OUTPUT)
+        .min(route.max_output_tokens.unwrap_or(SUMMARY_OUTPUT));
+    let input_limit = context_capacity(route.context_tokens)
+        .saturating_sub(summary_output.saturating_add(512)) as usize;
     let mut used = crate::engine::chat::estimate_context(&prior) + 200;
     let mut lines = Vec::new();
     let mut represented = 0;
@@ -164,6 +170,7 @@ pub async fn before_turn<F>(
     model: &str,
     context: Option<u64>,
     output: Option<u64>,
+    fixed_tokens: usize,
     mut report:F,
 ) -> Result<(), String> where F:FnMut(bool,u64)+Send
 {
@@ -174,9 +181,10 @@ pub async fn before_turn<F>(
     {
         return Ok(());
     }
-    let summary_tokens=state.store.get("session_compaction",session).and_then(|row|row["summary"].as_str().map(crate::engine::chat::estimate_context)).unwrap_or(0);
-    let threshold = history_budget(context, output, 1024+summary_tokens) * 9 / 10;
     for _ in 0..4 {
+        let summary_tokens=state.store.get("session_compaction",session).and_then(|row|row["summary"].as_str().map(crate::engine::chat::estimate_context)).unwrap_or(0);
+        let threshold = history_budget(context, output, fixed_tokens.saturating_add(summary_tokens))
+            .saturating_mul(9) / 10;
         let rows = unsummarized(state, session)?;
         if tail_tokens(&rows) < threshold || cut_before_recent_turns(&rows) == 0 {
             return Ok(());
@@ -206,9 +214,23 @@ mod tests {
         assert_eq!(cut_before_recent_turns(&rows[..1]), 0);
     }
     #[test]
-    fn history_budget_obeys_small_models_without_filling_large_contexts() {
-        assert_eq!(history_budget(Some(262144), Some(8192), 1024), 8000);
-        assert_eq!(history_budget(Some(4096), Some(4096), 1024), 2048);
+    fn compaction_checkpoint_keeps_tool_results_with_their_user_turn() {
+        let rows=vec![
+            json!({"role":"user"}),
+            json!({"role":"assistant","tool_calls":[{"id":"read"}]}),
+            json!({"role":"tool","tool_call_id":"read"}),
+            json!({"role":"assistant"}),
+            json!({"role":"user"}),
+        ];
+        assert_eq!(cut_before_recent_turns(&rows),4);
+        assert_eq!(cut_before_recent_turns(&rows[..4]),0);
+    }
+    #[test]
+    fn history_budget_uses_declared_capacity_after_output_and_fixed_costs() {
+        assert_eq!(history_budget(Some(262144), Some(8192), 1024), 252928);
+        assert_eq!(history_budget(Some(4096), Some(2048), 1024), 1024);
+        assert_eq!(history_budget(Some(4096), Some(4096), 1024), 0);
+        assert_eq!(history_budget(None, Some(8192), 1024), 23552);
         assert_eq!(
             tail_tokens(&[json!({"role":"user","content":"안녕하세요"})]),
             crate::engine::chat::estimate_context("[user] 안녕하세요") + 8

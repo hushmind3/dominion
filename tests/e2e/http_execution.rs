@@ -708,7 +708,7 @@ fn room_manual_learning_enqueues_each_participant_with_its_own_watermark() {
 
 
 #[test]
-fn token_budget_is_enforced_from_stream_usage() {
+fn default_work_allowance_preserves_paid_answer_and_reports_full_raw_and_cached_usage() {
     let _serial = serial();
     let (port, _) = scripted_provider(|request| {
         if request["messages"]
@@ -721,7 +721,8 @@ fn token_budget_is_enforced_from_stream_usage() {
         }
         vec![json!({
             "choices":[{"delta":{"content":"big"},"finish_reason":"stop"}],
-            "usage":{"total_tokens":300000}
+            "usage":{"prompt_tokens":299999,"completion_tokens":1,"total_tokens":300000,
+                "prompt_tokens_details":{"cached_tokens":150000}}
         })]
     });
     let app = TestApp::new(port, "native");
@@ -732,9 +733,16 @@ fn token_budget_is_enforced_from_stream_usage() {
         "toolsEnabled": false,
         "autoLearning": false
     }));
-    assert!(stream.contains("토큰 예산"), "{stream}");
-    assert!(!stream.contains("assistant_saved"), "{stream}");
-    assert_eq!(app.get("/api/executions")[0]["status"], "failed");
+    assert!(stream.contains("assistant_saved"), "{stream}");
+    let runs=app.get("/api/executions");
+    let execution=app.get(&format!("/api/executions/{}",runs[0]["id"].as_str().unwrap()));
+    assert_eq!(execution["status"],"completed");
+    assert_eq!(execution["tokens"],300000,"raw billed usage must never be replaced by work estimates");
+    assert_eq!(execution["inputContext"]["providerPromptTokens"],299999);
+    assert_eq!(execution["inputContext"]["providerCachedPromptTokens"],150000);
+    assert_eq!(execution["inputContext"]["providerNewPromptTokens"],149999);
+    assert_eq!(execution["inputContext"]["providerOutputTokens"],1);
+    assert!(execution["operatingWorkTokensEstimated"].as_u64().unwrap()<64000);
 }
 
 

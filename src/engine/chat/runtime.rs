@@ -68,6 +68,13 @@ fn bounded_contract_intent(input: &str) -> String {
 /// The owner instruction, not an archived research objective, defines the task.
 fn task_input<'a>(_session:&Value,input:&'a str)->&'a str {input}
 
+/// Default work allowance counts the first input once, plus new work. It is
+/// not a billing cap: explicit token/USD budgets admit actual full usage.
+fn initial_token_budget(input: u64, output: Option<u64>, already_used: u64) -> u64 {
+    already_used.saturating_add(input)
+        .saturating_add(MAX_TOKENS.max(output.unwrap_or(8192)))
+}
+
 /// Resolve turn, agent and provider settings without confusing a saved
 /// legacy thinking=false with a per-turn off request. Explicit per-turn off
 /// wins; otherwise an explicit/saved effort tier wins over legacy booleans.
@@ -688,13 +695,6 @@ async fn run_turn_body(
         crate::engine::experience::prime_retrieval(state,&scope,&retrieval_query,Some(execution_id)).await;
     }
     let mut compaction_calls=0u64;
-    if !is_room {
-        crate::engine::compact::before_turn(state,session_id,&provider.id,&provider.model,
-            provider.context_tokens,provider.max_output_tokens,|completed,usage|{
-                if completed {compaction_calls+=1;let mut m=metrics.lock().unwrap();m.auxiliary_calls+=1;m.tokens=m.tokens.saturating_add(usage);}
-                let _=tx.send(json!({"type":"context_compaction","message":if completed{"이전 대화를 정리했습니다. 같은 세션에서 이어갑니다."}else{"이전 대화의 지시와 작업 상태를 정리하고 있습니다."}}));
-            }).await?;
-    }
     let compiled = if is_room {
         let source = source_message_id.or(reply_to.as_deref()).ok_or("응답할 원문이 없습니다.")?;
         let compiled = super::room_context::compile(
@@ -734,11 +734,27 @@ async fn run_turn_body(
     } else if !is_room {
         // The private compiler owns history selection, evidence snapshot and
         // the full input-budget estimate. Do not rebuild that selection here.
-        let compiled=super::context_engine::compile_private(
+        let mut compiled=super::context_engine::compile_private(
             state,request,session_id,task_input(&session,&request.input),
             Some(&strategy_candidates),Some(execution_id),
             provider.context_tokens,provider.max_output_tokens,&tool_definitions,
         )?;
+        if !social_private && !super::context_engine::is_generic_capabilities_turn(&request.input) {
+            crate::engine::compact::before_turn(state,session_id,&provider.id,&provider.model,
+                provider.context_tokens,provider.max_output_tokens,
+                compiled.accounting["fixedTokens"].as_u64().unwrap_or(0) as usize,
+                |completed,usage|{
+                    if completed {compaction_calls+=1;let mut m=metrics.lock().unwrap();m.auxiliary_calls+=1;m.tokens=m.tokens.saturating_add(usage);}
+                    let _=tx.send(json!({"type":"context_compaction","message":if completed{"이전 대화를 정리했습니다. 같은 세션에서 이어갑니다."}else{"이전 대화의 지시와 작업 상태를 정리하고 있습니다."}}));
+                }).await?;
+            if compaction_calls>0 {
+                compiled=super::context_engine::compile_private(
+                    state,request,session_id,task_input(&session,&request.input),
+                    Some(&strategy_candidates),Some(execution_id),
+                    provider.context_tokens,provider.max_output_tokens,&tool_definitions,
+                )?;
+            }
+        }
         if let Some(mut execution)=state.store.get("execution",execution_id) {
             execution["inputContext"]=compiled.accounting;
             execution["inputContext"]["contextModelCalls"]=json!(compaction_calls);
@@ -1016,6 +1032,10 @@ async fn run_turn_body(
         "strategies": typed_procedure.strategies,
         "note": "harness output is recorded as execution_operation evidence after this freeze",
     }));
+    let max_tokens=initial_token_budget(
+        super::room_context::input_estimate(&messages,&tool_definitions) as u64,
+        provider.max_output_tokens,metrics.lock().unwrap().tokens,
+    );
     let model_config = json!({
         "providerId": provider.id,
         "providerName": provider.name,
@@ -1029,7 +1049,9 @@ async fn run_turn_body(
         "toolsExecutionEnabled": request.tools_execution_enabled,
         "maxRounds": max_rounds,
         "maxToolCalls": max_tools,
-        "maxTokens": MAX_TOKENS,
+        "maxTokens": max_tokens,
+        "tokenBudgetPolicy":"first-input-once-plus-new-work",
+        "tokenBudgetNote":"default work allowance excludes unchanged input prefixes; provider raw/cache/uncached usage and explicit billing budgets remain separate",
         "maxElapsedMs": MAX_ELAPSED.as_millis() as u64,
     });
     record_selection_snapshot(
@@ -1129,6 +1151,10 @@ async fn run_turn_body(
         last_reasoning,
         continuation_projection,
         total_tokens,
+        max_tokens,
+        operating_tokens:total_tokens,
+        operating_input_prefix:Vec::new(),
+        operating_tools_digest:None,
         prompt_tokens_total,
         completion_tokens_total,
         cached_prompt_tokens_total,

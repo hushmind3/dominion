@@ -6,6 +6,26 @@ fn tool_budget_exhausted(used: usize, limit: usize) -> bool {
     if limit == 0 { used > 0 } else { used >= limit }
 }
 
+fn model_output_allowance(limit: u64, spent: u64, input: u64, output: u64) -> Option<u64> {
+    let available=limit.saturating_sub(spent);
+    (input<available).then(||output.min(available-input))
+}
+
+/// Charge unchanged prepared frames once in the default work allowance.
+/// Provider-reported raw/cache/uncached billing is recorded independently.
+fn novel_model_input(messages: &[Value], tools: &[Value], previous: &[String], previous_tools: Option<&str>)
+    -> (u64,Vec<String>,String) {
+    let frames=messages.iter().map(|frame|
+        crate::engine::memory::stable_id(&[&frame.to_string()])).collect::<Vec<_>>();
+    let common=frames.iter().zip(previous).take_while(|(a,b)|a==b).count();
+    let tool_digest=crate::engine::memory::stable_id(&[&json!(tools).to_string()]);
+    let new_tools=if previous_tools==Some(tool_digest.as_str()) { &[][..] } else { tools };
+    let input=if common==messages.len() && new_tools.is_empty() {0} else {
+        crate::engine::chat::room_context::input_estimate(&messages[common..],new_tools) as u64
+    };
+    (input,frames,tool_digest)
+}
+
 pub(super) fn prepare_model<'a>(
         turn: &'a mut MainTurn<'_>,
         _ctx: &'a mut Context<'_>,
@@ -14,7 +34,7 @@ pub(super) fn prepare_model<'a>(
             turn.apply_owner_directives().await?;
             let metrics = turn.metrics;
             let max_tools = turn.max_tools;
-            if turn.total_tokens>=MAX_TOKENS{return Err(format!("이번 실행의 토큰 한도({MAX_TOKENS})에 도달했습니다. 대화와 작업 상태는 같은 세션에 보존했습니다."));}
+            if turn.operating_tokens>=turn.max_tokens{return Err(format!("이번 실행의 신규 작업량 한도({})에 도달했습니다. 대화와 작업 상태는 같은 세션에 보존했습니다.",turn.max_tokens));}
 
             if turn.budget.expired() {
                 return Err("실행 시간 제한(10분)을 초과했습니다.".into());
@@ -104,12 +124,8 @@ pub(super) fn prepare_model<'a>(
                     .provider
                     .context_tokens
                     .map(|tokens| {
-                        let reserve = turn
-                            .provider
-                            .max_output_tokens
-                            .unwrap_or(tokens / 8)
-                            .min(tokens / 4)
-                            .max(128);
+                        let reserve = crate::engine::compact::output_reserve(
+                            turn.provider.context_tokens,turn.provider.max_output_tokens);
                         ((tokens.saturating_sub(reserve) as usize) * 4 / 2).clamp(4_000, 60_000)
                     })
                     .unwrap_or(60_000);
@@ -119,6 +135,28 @@ pub(super) fn prepare_model<'a>(
                 );
             }
             turn.model_round.wire_messages = turn.messages.clone();
+            let (input,prefix,tools_digest)=novel_model_input(
+                &turn.model_round.wire_messages,&turn.model_round.round_tools,
+                &turn.operating_input_prefix,turn.operating_tools_digest.as_deref());
+            // Freeze the actual first input once, including program evidence.
+            if turn.operating_input_prefix.is_empty() {
+                turn.max_tokens=initial_token_budget(input,turn.provider.max_output_tokens,turn.operating_tokens);
+            }
+            let output_limit=model_output_allowance(turn.max_tokens,turn.operating_tokens,input,
+                turn.provider.max_output_tokens.unwrap_or(8192))
+                .ok_or("이번 실행의 신규 작업량 한도에 도달했습니다. 대화와 작업 상태는 같은 세션에 보존했습니다.")?;
+            turn.operating_tokens=turn.operating_tokens.saturating_add(input);
+            turn.operating_input_prefix=prefix;
+            turn.operating_tools_digest=Some(tools_digest);
+            if output_limit<turn.provider.max_output_tokens.unwrap_or(8192) {
+                turn.provider.max_output_tokens=Some(output_limit);
+            }
+            if let Some(mut execution)=turn.state.store.get("execution",turn.execution_id) {
+                execution["operatingTokenBudget"]=json!(turn.max_tokens);
+                execution["operatingWorkTokensEstimated"]=json!(turn.operating_tokens);
+                execution["inputContext"]["novelInputTokensEstimate"]=json!(input);
+                turn.state.store.put("execution",&execution);
+            }
             if turn.is_room {
                 if let Some(mut execution) = turn.state.store.get("execution", turn.execution_id) {
                     execution["inputContext"]["preparedInputTokensEstimate"] =
@@ -278,6 +316,7 @@ pub(super) fn observe_model<'a>(
                 call_prompt + call_completion
             };
             turn.total_tokens += call_total;
+            turn.operating_tokens=turn.operating_tokens.saturating_add(call_completion);
             if let Some(mut execution) = turn.state.store.get("execution", turn.execution_id) {
                     // Attribute each actual provider model call, including
                     // ordinary 1:1 chat, not only group-room speakers.
@@ -326,17 +365,15 @@ pub(super) fn observe_model<'a>(
                         };
                     execution["inputContext"]["providerOutputTokens"] =
                         json!(turn.completion_tokens_total);
+                    execution["operatingWorkTokensEstimated"]=json!(turn.operating_tokens);
                     execution["inputContext"]["providerUsageExact"] = json!(!turn.usage_estimated);
                     execution["lastModelFinishReason"] = json!(completion.finish_reason);
                     turn.state.store.put("execution", &execution);
             }
             turn.metrics.lock().unwrap().tokens = turn.total_tokens;
-            if turn.total_tokens > MAX_TOKENS
-            {
-                return Err(format!(
-                    "토큰 예산({MAX_TOKENS})을 초과했습니다. 요청을 나눠 다시 시도하세요."
-                ));
-            }
+            // Raw/cache/uncached usage remains fully recorded above. Repeated
+            // input is excluded only from the default work allowance; explicit
+            // token/USD budgets still admit the full provider request cost.
 
             if turn.owner_changed()? {
                 // Cancellation/owner revision wins over a late empty model
@@ -657,7 +694,41 @@ pub(super) fn verify<'a>(turn: &'a mut MainTurn<'_>, ctx: &'a mut Context<'_>) -
 
 #[cfg(test)]
 mod direct_chat_budget_tests {
-    use super::tool_budget_exhausted;
+    use super::{tool_budget_exhausted,model_output_allowance,novel_model_input,initial_token_budget};
+    use serde_json::json;
+
+    #[test]
+    fn new_work_allowance_stops_new_data_and_output_when_exhausted() {
+        assert_eq!(model_output_allowance(164_000,104_000,500,8_192),Some(8_192));
+        assert_eq!(model_output_allowance(164_000,104_000,60_000,8_192),None);
+        assert_eq!(model_output_allowance(64_000,50_000,10_000,8_192),Some(4_000));
+        assert_eq!(model_output_allowance(64_000,64_000,0,8_192),None);
+    }
+
+    #[test]
+    fn hundred_k_context_can_call_a_tool_then_produce_the_final_answer() {
+        let mut messages=vec![json!({"role":"user","content":"x".repeat(400_000)})];
+        let (first,prefix,tools)=novel_model_input(&messages,&[],&[],None);
+        assert!((100_000..100_100).contains(&first));
+        let limit=initial_token_budget(first,Some(8192),0);
+        let spent=first+4_000; // First assistant output is charged in full.
+        messages.push(json!({"role":"assistant","tool_calls":[{
+            "id":"read","type":"function","function":{"name":"workspace_read","arguments":"{}"}
+        }]}));
+        messages.push(json!({"role":"tool","tool_call_id":"read","content":"y".repeat(2_000)}));
+        let (new_data,prefix,tools)=novel_model_input(&messages,&[],&prefix,Some(&tools));
+        assert!((500..1000).contains(&new_data),"only the new complete tool exchange is charged");
+        assert_eq!(model_output_allowance(limit,spent,new_data,8192),Some(8192),
+            "the 100K existing context must not prevent the final model answer");
+        let (unchanged,_,_)=novel_model_input(&messages,&[],&prefix,Some(&tools));
+        assert_eq!(unchanged,0);
+        assert_eq!(model_output_allowance(limit,limit-100,unchanged,8192),Some(100));
+        assert_eq!(model_output_allowance(limit,limit,unchanged,8192),None,
+            "unchanged inputs cannot create unbounded output allowance");
+        messages[0]["content"]=json!("z".repeat(400_000));
+        let (changed,_,_)=novel_model_input(&messages,&[],&prefix,Some(&tools));
+        assert!(changed>100_000,"a changed old prefix is conservatively charged again");
+    }
 
     #[test]
     fn zero_tool_budget_allows_model_answer_but_never_a_tool_call() {
