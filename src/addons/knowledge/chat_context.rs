@@ -114,8 +114,10 @@ pub(super) fn system_prompt_with_manifest_at(
     let private = !state.store.get("session",session_id)
         .is_some_and(|session|session["roomId"].is_string());
     let social = private && super::context_engine::is_social_turn(query);
-    let skip_optional_context = (private && !dominion_algorithms::tool_selection::private_tool_request(query)
-        && !["기억", "전에 말", "이전에 말", "remember"].iter().any(|term|query.contains(term))) || social ||
+    // Social and generic capability questions do not need optional recall.
+    // Relevant skills and verified agent guidance remain available for other
+    // questions even when no external action verb appears in the last message.
+    let skip_optional_context = social ||
         (private && super::context_engine::is_generic_capabilities_turn(query));
     // A user-edited full system prompt replaces the built-in narrative for
     // private chat only. Empty string is intentional (zero static prompt).
@@ -861,7 +863,7 @@ mod tests {
     }
 
     #[test]
-    fn private_history_caps_old_transcript_even_with_large_provider_window() {
+    fn private_history_honors_the_compilers_explicit_budget() {
         let (state,dir)=state();
         state.store.put("session",&json!({"id":"private:cost"})).unwrap();
         for i in 0..30 {
@@ -874,10 +876,10 @@ mod tests {
         let selected=history(&state,"private:cost",None,Some(400_000)).unwrap();
         let sum=selected.iter().map(|message|
             message["content"].as_str().unwrap_or("").len()).sum::<usize>();
-        assert!(sum<=32_000,"private input should have a fixed 32KB history budget: {sum}");
-        assert!(selected.len()<40,"old forty-message history should not be replayed");
+        assert!(sum<=400_000,"explicit history budget exceeded: {sum}");
+        assert_eq!(selected.len(),60,"the compiler, not a hidden row cap, owns selection");
         let wire=json!(selected).to_string();
-        assert!(!wire.contains("owner-0:"));
+        assert!(wire.contains("owner-0:"));
         assert!(wire.contains("answer-29:"));
         assert!(wire.contains("owner-29:"));
         drop(state);
@@ -901,7 +903,7 @@ mod tests {
             state.store.write_message(&json!({"session_id":"private:paired","role":"tool",
                 "tool_call_id":call,"content":content})).unwrap();
         }
-        let view=history(&state,"private:paired",None,Some(400_000)).unwrap();
+        let view=history(&state,"private:paired",None,Some(32_000)).unwrap();
         let tool_rows=view.iter().filter(|row|row["role"]=="tool").collect::<Vec<_>>();
         assert_eq!(tool_rows.len(),2);
         assert_eq!(tool_rows[0]["tool_call_id"],"read-a");

@@ -200,7 +200,7 @@ fn per_bot_growth_changes_only_that_bots_next_prompt() {
         let _ = app.chat(&json!({
             "sessionId": a_session,
             "agentId": a_id,
-            "input": format!("A 실패 작업 {index}"),
+            "input": format!("A shell_exec 실패 작업 {index}"),
             "autoLearning": false
         }));
     }

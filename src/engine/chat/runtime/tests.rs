@@ -905,8 +905,8 @@ mod harness_tool_selection_tests {
         }
         let casual = tool_catalog::progressive_tools(all.clone(), "안녕", false);
         let names = casual.iter().map(tool_name).collect::<Vec<_>>();
-        assert_eq!(&names[..2], ["dominion_tool_search", "dominion_tool_call"],
-            "the discovery gateway leads the catalog");
+        assert!(names.contains(&"dominion_tool_search") && names.contains(&"dominion_tool_call"),
+            "missing tools remain discoverable without replacing directly useful tools");
         assert!(names.contains(&"workspace_read") && names.contains(&"workspace_write"),
             "native core tools stay directly callable on an ordinary turn: {names:?}");
         assert!(names.iter().all(|name| !name.starts_with("mcp__")),

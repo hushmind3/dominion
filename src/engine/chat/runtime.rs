@@ -619,21 +619,6 @@ async fn run_turn_body(
     if !is_room {
         tool_definitions = select_tool_definitions(tool_definitions, &request.input, &discovery);
     }
-    // A skill index without a usable lookup would silently remove existing
-    // instructions from tool-enabled agents. Advertise exactly one small
-    // read-only schema when this agent can actually view an enabled skill.
-    if request.tools_enabled && request.tools_execution_enabled && !social_private && !plain_private
-        && (!is_room || !tool_definitions.is_empty()) {
-        let has_skill=extensions::knowledge::has_visible_skills(
-            state,session_id,request.agent_id.as_deref());
-        if has_skill && !tool_definitions.iter().any(|def|tool_name(def)=="skill_view") {
-            if let Some(definition) = extensions::tools::native(
-                state,session_id,request.agent_id.as_deref()).into_iter()
-                .find(|def|tool_name(def)=="skill_view") {
-                tool_definitions.push(definition);
-            }
-        }
-    }
     if simple_creation_target.is_some() {
         // A concrete file creation has no use for web, memory, delegation or
         // Keep native file access and shell fallback available.
@@ -664,7 +649,7 @@ async fn run_turn_body(
     if session["delegationWorkspace"].is_object(){tool_definitions.retain(|tool|!tool_name(tool).starts_with("mcp__")&&!matches!(tool_name(tool),"github_api"|"github_repositories"|"github_file_read"|"github_file_update"|"github_file_replace"|"browser_control"));}
     if session["readOnly"]==true {tool_definitions.retain(|tool|tools::observational(tool_name(tool)));}
     tool_definitions.retain(|tool|tools::profile_tool_visible(&session,tool_name(tool)));
-    if request.tools_enabled && request.tools_execution_enabled
+    if !is_room && request.tools_enabled && request.tools_execution_enabled
         && simple_creation_target.is_none() && !tool_definitions.is_empty() {
         tool_definitions = tool_catalog::progressive_tools(
             tool_definitions, &request.input, acceptance.is_some()
@@ -673,6 +658,21 @@ async fn run_turn_body(
         // session restrictions to those newly inserted definitions as well.
         if session["readOnly"]==true {tool_definitions.retain(|tool|tools::observational(tool_name(tool)));}
         tool_definitions.retain(|tool|tools::profile_tool_visible(&session,tool_name(tool)));
+    }
+    // A skill index without a usable lookup would silently remove existing
+    // instructions from tool-enabled agents. Advertise exactly one small
+    // read-only schema when this agent can actually view an enabled skill.
+    if request.tools_enabled && request.tools_execution_enabled && !social_private && !plain_private
+        && (!is_room || !tool_definitions.is_empty()) {
+        let has_skill=extensions::knowledge::has_visible_skills(
+            state,session_id,request.agent_id.as_deref());
+        if has_skill && !tool_definitions.iter().any(|def|tool_name(def)=="skill_view") {
+            if let Some(definition) = extensions::tools::native(
+                state,session_id,request.agent_id.as_deref()).into_iter()
+                .find(|def|tool_name(def)=="skill_view") {
+                tool_definitions.push(definition);
+            }
+        }
     }
     // A tool-heavy room may need the full native tool/procedure prompt.
     // Its *conversation* must still use the shared, provenance-scoped room
