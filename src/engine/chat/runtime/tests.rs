@@ -1,14 +1,6 @@
 //! Dedicated runtime contract tests; kept outside the production turn driver.
 use super::*;
 
-#[test]
-fn operating_budget_adds_fixed_new_work_without_multiplying_context_capacity() {
-    assert_eq!(initial_token_budget(2_000,Some(8_192),0),66_000);
-    assert_eq!(initial_token_budget(100_000,Some(8_192),0),164_000);
-    assert_eq!(initial_token_budget(100_000,Some(2_048),3_000),167_000);
-    assert_eq!(initial_token_budget(2_000,None,0),66_000);
-}
-
 #[cfg(test)]
 mod reasoning_controls_tests {
     use super::*;

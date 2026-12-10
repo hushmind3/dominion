@@ -124,7 +124,14 @@ try{
   await page.setViewportSize({width,height:width===390?844:1000})
   for(const route of ['models','rooms','chat']){
    await page.goto(base+'/#/'+route+(route==='chat'?'?session='+sessionId:''))
-   if(route==='chat')await page.locator('textarea.conversation-composer-input').waitFor()
+   if(route==='chat'){
+    if(width===390)await page.reload()
+    const composer=page.locator('textarea.conversation-composer-input');await composer.waitFor()
+    if(width===390){
+     const box=await composer.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=width+1,'모바일 입력창이 화면 안에 있어야 함')
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'모바일 대화 가로 넘침')
+    }
+   }
    else if(route==='models'){
     const dialog=page.getByRole('dialog',{name:'설정',exact:true});await dialog.waitFor()
     if(width===390){

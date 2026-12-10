@@ -1,4 +1,4 @@
-import {toolLabel,toolDescription} from '../toolPresentation'
+import {toolLabel} from '../toolPresentation'
 import {ConversationSettings} from '../components/ConversationSettings'
 import {usePersistentConversationToggle,usePersistentReasoningEffort,usePersistentKoreanReasoning} from '../hooks/usePersistentConversationPreference'
 import {matchesRoomRefresh,type RefreshScope} from '../refreshEvents'

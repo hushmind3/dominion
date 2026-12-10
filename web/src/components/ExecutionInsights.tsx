@@ -1,10 +1,9 @@
 import {useState} from 'react'
 import {toolLabel,toolDescription} from '../toolPresentation'
 import {statusLabel} from './StatusPill'
-import {t} from '../i18n'
 import {ExecutionDecisionDetails} from './ExecutionDecisionDetails'
 import {Activity,ChevronDown,ChevronRight,LoaderCircle} from 'lucide-react'
-import {useLocale} from '../i18n'
+import {useLocale,t} from '../i18n'
 import {useRemote} from './UI'
 
 type ModelCallUsage = {

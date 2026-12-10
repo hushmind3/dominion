@@ -698,6 +698,14 @@ mod direct_chat_budget_tests {
     use serde_json::json;
 
     #[test]
+    fn operating_budget_adds_fixed_new_work_without_multiplying_context_capacity() {
+        assert_eq!(initial_token_budget(2_000,Some(8_192),0),66_000);
+        assert_eq!(initial_token_budget(100_000,Some(8_192),0),164_000);
+        assert_eq!(initial_token_budget(100_000,Some(2_048),3_000),167_000);
+        assert_eq!(initial_token_budget(2_000,None,0),66_000);
+    }
+
+    #[test]
     fn new_work_allowance_stops_new_data_and_output_when_exhausted() {
         assert_eq!(model_output_allowance(164_000,104_000,500,8_192),Some(8_192));
         assert_eq!(model_output_allowance(164_000,104_000,60_000,8_192),None);
