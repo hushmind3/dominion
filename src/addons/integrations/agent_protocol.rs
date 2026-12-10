@@ -5,7 +5,7 @@ use super::*;
 use std::sync::Arc;
 use tokio::{
     io::{AsyncBufReadExt,AsyncWriteExt,BufReader},
-    process::ChildStdin,
+    process::{ChildStdin,Command},
     sync::{Mutex,oneshot},
     time::{interval,timeout},
 };

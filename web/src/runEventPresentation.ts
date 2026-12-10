@@ -1,3 +1,4 @@
+import {knownTool,toolLabel} from './toolPresentation'
 /** Limit event inspector work without modifying the canonical journal. */
 const sensitiveKey=/^(?:authorization|proxy[-_]?authorization|cookie|set[-_]?cookie|password|passphrase|secret|credentials?|client[-_]?secret|private[-_]?key|api[-_]?key|access[-_]?token|refresh[-_]?token|auth[-_]?token|bearer[-_]?token|x[-_]?dominion[-_]?token|x[-_]?api[-_]?key|token|secret[-_]?key)$/i
 
@@ -26,7 +27,7 @@ export function safeRunEventValue(value:unknown,depth=0):unknown{
   const entries=Object.entries(value).slice(0,80)
   const result:Record<string,unknown>=Object.create(null)
   for(const [key,item] of entries){
-   result[key]=sensitiveKey.test(key)?'[redacted]':safeRunEventValue(item,depth+1)
+   result[key]=sensitiveKey.test(key)?'[redacted]':((key==='tool'||key==='toolName'||key==='name')&&knownTool(item)?toolLabel(item):safeRunEventValue(item,depth+1))
   }
   if(Object.keys(value).length>80)result['…']='Additional fields omitted'
   return result

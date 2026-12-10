@@ -1,3 +1,4 @@
+import {toolLabel,toolDescription} from '../toolPresentation'
 import {useState} from 'react'
 import {Activity,Clock3,Play,RefreshCw,Square,Terminal} from 'lucide-react'
 import {post} from '../api'
@@ -37,7 +38,7 @@ function ToolHistory({id}:{id:string}){
    return <details key={o.id} className="rounded-lg border border-divider bg-surface-soft">
     <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-ui-xs">
      <Terminal size={13} className="shrink-0 text-muted"/>
-     <span className="min-w-0 flex-1 truncate font-medium" title={o.tool}>{o.tool}</span>
+     <span className="min-w-0 flex-1 truncate font-medium" title={toolLabel(o.tool)}>{toolLabel(o.tool)}</span>
      <span className={'shrink-0 font-semibold '+(uncertain?'text-amber-800':verified?'text-emerald-700':'text-ink-muted')}>
       {label}
      </span>
