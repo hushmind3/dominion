@@ -227,11 +227,11 @@ export default function App(){
    {visited.rooms&&<div hidden={mode!=='rooms'} className="h-full page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}><RoomsPage active={mode==='rooms'&&!settingsOpen} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/></Suspense></PageLoadBoundary></div>}
 
   </main>
-  {settingsOpen&&<DialogBackdrop onDismiss={closeSettings}><div role="dialog" aria-modal="true" aria-label="설정" tabIndex={-1} className="workspace-settings relative h-[calc(100dvh-40px)] w-full max-w-[1440px] overflow-hidden rounded-2xl border border-divider bg-canvas shadow-2xl">
+  {settingsOpen&&<DialogBackdrop onDismiss={closeSettings}><div role="dialog" aria-modal="true" aria-label="설정" tabIndex={-1} className="workspace-settings fixed inset-0 h-dvh w-full max-w-[1440px] overflow-hidden border-divider bg-canvas shadow-2xl md:relative md:inset-auto md:h-[calc(100dvh-40px)] md:rounded-2xl md:border">
    <WorkspaceSidebar settingsOnly page={page} open collapsed={false} online={online} running={running} pending={pending} onNavigate={navigate} onNewChat={()=>navigate('chat')} onClose={closeSettings} navOpen={settingsNav} onToggleNav={toggleSettingsNav}/>
-   <div className={'workspace-settings-main flex h-full min-w-0 flex-col '+(settingsNav?'ml-[216px]':'ml-14')}>
+   <div className={'workspace-settings-main ml-0 flex h-full min-w-0 flex-col '+(settingsNav?'md:ml-[216px]':'md:ml-14')}>
     <SettingsHeader page={page} online={online} build={engineBuild} onClose={closeSettings}/>
-    <div className="workspace-settings-content min-h-0 flex-1 overflow-y-auto" data-page={page}>
+    <div className="workspace-settings-content min-h-0 flex-1 overflow-y-auto pt-14 md:pt-0" data-page={page}>
      <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">화면 불러오는 중…</div>}>
       {page==='home'&&<HomePage navigate={navigate} pendingApprovals={pending}/>} 
       {page==='capabilities'&&<CapabilitiesPage navigate={navigate}/>}

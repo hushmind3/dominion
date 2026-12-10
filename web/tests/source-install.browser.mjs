@@ -120,7 +120,14 @@ try{
   for(const route of ['models','rooms','chat']){
    await page.goto(base+'/#/'+route+(route==='chat'?'?session='+sessionId:''))
    if(route==='chat')await page.locator('textarea.conversation-composer-input').waitFor()
-   else if(route==='models')await page.getByRole('dialog',{name:'설정',exact:true}).waitFor()
+   else if(route==='models'){
+    const dialog=page.getByRole('dialog',{name:'설정',exact:true});await dialog.waitFor()
+    if(width===390){
+     const main=await dialog.locator('.workspace-settings-main').boundingBox()
+     assert.ok(main.width>=width-2,'모바일 메뉴가 설정 본문 폭을 누르면 안 됨')
+     assert.equal(await dialog.evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'모바일 설정 가로 넘침')
+    }
+   }
    else await page.locator('.rooms-app').waitFor()
    await page.screenshot({path:join(results,route+'-'+width+'.png'),fullPage:true})
   }

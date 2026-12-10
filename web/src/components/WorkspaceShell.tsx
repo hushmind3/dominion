@@ -15,18 +15,18 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onN
  useLocale()
  return <>
   {!settingsOnly&&open&&<Button variant="bare" type="button" className="fixed inset-0 z-40 bg-slate-900/40 min-[520px]:hidden" aria-label={t('shell.menuClose')} onClick={onClose}/>}
-  <aside aria-label={t('shell.mainNav')} className={(settingsOnly?'absolute inset-y-0 left-0 z-10 flex':'fixed inset-y-0 left-0 z-50 flex')+' w-[216px] flex-col border-r border-divider-warm bg-divider-soft text-ink-warm transition-[width,transform] duration-200 '+(settingsOnly&&!navOpen?'settings-nav-collapsed ':'')+(!settingsOnly?'max-[519px]:-translate-x-full ':'')+(collapsed?'min-[520px]:-translate-x-full ':'')+(open?'max-[519px]:translate-x-0':'')}>
+  <aside aria-label={t('shell.mainNav')} className={(settingsOnly?'absolute inset-y-0 left-0 z-10 flex max-md:bottom-auto max-md:top-13 max-md:h-14 max-md:w-full max-md:flex-row max-md:border-r-0 max-md:border-b max-md:translate-x-0 max-md:[&>div]:hidden':'fixed inset-y-0 left-0 z-50 flex')+' w-[216px] flex-col border-r border-divider-warm bg-divider-soft text-ink-warm transition-[width,transform] duration-200 '+(settingsOnly&&!navOpen?'settings-nav-collapsed ':'')+(!settingsOnly?'max-[519px]:-translate-x-full ':'')+(collapsed?'min-[520px]:-translate-x-full ':'')+(open?'max-[519px]:translate-x-0':'')}>
    <div className="flex h-16 shrink-0 items-center gap-3 border-b border-divider-warm px-5">
     <div className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand text-ui-emphasis font-black text-white shadow-brand-mark">D</div>
     <div className="min-w-0 flex-1 truncate text-ui-base font-extrabold tracking-[.14em] text-ink">DOMINION</div>
     {settingsOnly&&onToggleNav&&<Button variant="ghost" size="icon" aria-label={navOpen?t('shell.hideMenu'):t('shell.showMenu')} aria-expanded={navOpen} onClick={onToggleNav}><Menu size={18}/></Button>}
    </div>
    {!settingsOnly&&<div className="px-3 pt-5"><Button variant="bare" type="button" onClick={onNewChat} className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand text-ui-xs font-semibold text-white shadow-brand-cta transition-colors hover:bg-brand-hover"><Plus size={16}/> {t('shell.newChat')}</Button></div>}
-   <nav className="mt-4 min-h-0 flex-1 overflow-y-auto px-2.5 pb-4">
-    {navigation.map(group=><section key={group.title} className="mt-5">
-     <h2 className="mb-2 px-3 text-ui-tiny font-semibold text-muted">{t(group.title)}</h2>
-     {<div className="space-y-0.5">{group.items.filter(item=>!settingsOnly||!['chat','rooms'].includes(item.id)).map(item=>{const Icon=item.icon;const count=item.id==='activity'?running:item.id==='settings'?pending:0;return <Button variant="bare" key={item.id} type="button" aria-current={page===item.id?'page':undefined} onClick={()=>onNavigate(item.id)}
-      className={'group flex h-9 w-full items-center gap-3 rounded-xl px-3 text-left text-ui-sm transition-colors '+(page===item.id?'bg-surface font-semibold text-ink shadow-nav-active':'text-muted-strong hover:bg-divider hover:text-ink')}>
+   <nav className={"mt-4 min-h-0 flex-1 overflow-y-auto px-2.5 pb-4 "+(settingsOnly?"max-md:mt-0 max-md:flex max-md:items-center max-md:gap-1 max-md:overflow-x-auto max-md:overflow-y-hidden max-md:px-2 max-md:py-1":"")}>
+    {navigation.map(group=><section key={group.title} className={"mt-5 "+(settingsOnly?"max-md:contents":"")}>
+     <h2 className={"mb-2 px-3 text-ui-tiny font-semibold text-muted "+(settingsOnly?"max-md:hidden":"")}>{t(group.title)}</h2>
+     {<div className={"space-y-0.5 "+(settingsOnly?"max-md:contents":"")}>{group.items.filter(item=>!settingsOnly||!['chat','rooms'].includes(item.id)).map(item=>{const Icon=item.icon;const count=item.id==='activity'?running:item.id==='settings'?pending:0;return <Button variant="bare" key={item.id} type="button" aria-current={page===item.id?'page':undefined} onClick={()=>onNavigate(item.id)}
+      className={(settingsOnly?'max-md:w-auto max-md:shrink-0 max-md:whitespace-nowrap max-md:gap-1.5 max-md:px-2 ':'')+'group flex h-9 w-full items-center gap-3 rounded-xl px-3 text-left text-ui-sm transition-colors '+(page===item.id?'bg-surface font-semibold text-ink shadow-nav-active':'text-muted-strong hover:bg-divider hover:text-ink')}>
       <Icon size={15} strokeWidth={1.8}/><span className="min-w-0 flex-1">{t(item.label)}</span>{count>0&&<span className="text-ui-micro font-semibold text-brand">{count}</span>}
      </Button>})}</div>}
     </section>)}
