@@ -60,7 +60,7 @@ fn action_followup(input:&str)->bool {
         "바로해","지금해","그럼해","그거해","그걸해",
         "이거해","이걸해","마저해","끝까지해","시작해",
         "착수해","처리해","진행시켜","진행해라","바로진행해",
-        "전수점검해","다음거해",
+        "전수점검해","다음거해","이어가","이어해","이어서해",
     ].iter().any(|suffix|normalized.ends_with(*suffix))
 }
 
@@ -123,7 +123,7 @@ pub fn private_tool_request(input:&str)->bool {
         "생성해","작성해","추가해","적용해","실행해","실행해줘",
         "테스트해","테스트 돌","빌드해","설치해","배포해",
         "열어줘","열어봐","클릭해","접속해","위임해",
-        "이어서","이어가","이어 해","이어해","진행해","진행하",
+        "작업해","진행해","진행하",
         "다운로드해","저장해","기억해둬","기억해 둬",
         "read file","write file","edit file","run tests","search the web",
         "look up","browse to","open url","deploy","install package"
