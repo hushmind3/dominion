@@ -191,6 +191,15 @@ impl TurnRequest {
             && !dominion_algorithms::tool_selection::private_tool_request(&self.input))
     }
 
+    /// Cross-session recall is lazy for the automatic owner assistant.
+    /// Current transcript, compaction and standing owner preferences remain core.
+    pub(crate) fn optional_recall(&self, query: &str) -> bool {
+        let compact=query.to_lowercase().split_whitespace().collect::<String>();
+        let explicit=["기억","지난","예전","이전대화","전에말","스킬","skill","remember","memory_search"]
+            .iter().any(|term|compact.contains(term));
+        explicit || !(self.lightweight_context() || (self.auto_mode && self.agent_id.is_none()))
+    }
+
     pub fn effective_reasoning_language(&self) -> Option<&str> {
         match self.reasoning_language.as_deref() {
             Some("original") => None,
