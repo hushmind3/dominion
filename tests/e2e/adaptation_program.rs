@@ -733,6 +733,14 @@ fn a_mid_adaptation_restart_restores_hypotheses_and_does_not_repeat_completed_st
     let _serial = serial();
     let stream_calls = Arc::new(Mutex::new(0u32));
     let stream_counter = stream_calls.clone();
+    let (model_waiting_tx, model_waiting_rx) = std::sync::mpsc::channel();
+    let (release_model_tx, release_model_rx) = std::sync::mpsc::channel();
+    let release_model_rx = Mutex::new(release_model_rx);
+    let failing_command = if cfg!(windows) {
+        json!({"command":"cmd","args":["/D","/C","exit 7"]})
+    } else {
+        json!({"command":"/bin/sh","args":["-c","exit 7"]})
+    };
     let (port, _) = scripted_provider(move |request| {
         let system = request["messages"][0]["content"].as_str().unwrap_or("");
         if request["stream"].as_bool() == Some(false) && system.contains("adaptation planner") {
@@ -749,14 +757,24 @@ fn a_mid_adaptation_restart_restores_hypotheses_and_does_not_repeat_completed_st
                 }]
             }).to_string()},"finish_reason":"stop"}]})];
         }
-        let mut count = stream_counter.lock().unwrap();
-        *count += 1;
-        match *count {
-            1 => vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"fail-1","type":"function","function":{"name":"shell_exec","arguments":"{\"command\":\"exit 7\"}"}}]},"finish_reason":"tool_calls"}]})],
+        let count = {
+            let mut count = stream_counter.lock().unwrap();
+            *count += 1;
+            *count
+        };
+        match count {
+            1 => {
+                assert!(request["tools"].as_array().is_some_and(|tools| {
+                    tools.iter().any(|tool| tool["function"]["name"] == "terminal_exec")
+                }), "the failing command must use an advertised tool: {request}");
+                vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"fail-1","type":"function","function":{"name":"terminal_exec","arguments":failing_command.to_string()}}]},"finish_reason":"tool_calls"}]})]
+            }
             2 => {
-                // Hold the model call open so the test can kill the process
-                // after the adaptation tool has already run.
-                std::thread::sleep(Duration::from_millis(3_000));
+                // Keep the model in flight until the test kills the process,
+                // including on slower runners. Dropping the sender on test
+                // failure also releases this fixture thread.
+                model_waiting_tx.send(()).unwrap();
+                let _ = release_model_rx.lock().unwrap().recv();
                 vec![json!({"choices":[{"delta":{"content":"첫 실행 모델 응답"},"finish_reason":"stop"}]})]
             }
             _ => vec![json!({"choices":[{"delta":{"content":"재개 실행 완료."},"finish_reason":"stop"}]})],
@@ -841,8 +859,16 @@ fn a_mid_adaptation_restart_restores_hypotheses_and_does_not_repeat_completed_st
         );
         std::thread::sleep(Duration::from_millis(50));
     }
-    std::thread::sleep(Duration::from_millis(150));
+    model_waiting_rx
+        .recv_timeout(Duration::from_secs(15))
+        .expect("the second model call did not start before restart");
+    let executions = app.get("/api/executions");
+    assert!(executions.as_array().unwrap().iter().any(|execution| {
+        execution["programCheckpoint"]["status"] == "paused"
+            && execution["programCheckpoint"]["pausedNodeId"] == "pause2"
+    }), "restart must interrupt the model after its program checkpoint: {executions}");
     drop(app);
+    release_model_tx.send(()).unwrap();
     let _ = handle.join();
 
     let app = TestApp::from_root(port, "native", root.clone(), &[("DOMINION_BENCHMARK", "1")]);
@@ -905,6 +931,10 @@ fn a_mid_adaptation_restart_restores_hypotheses_and_does_not_repeat_completed_st
             })
             .count()
     };
+    let failed_command = operations.iter().find(|operation| {
+        operation["tool"] == "terminal_exec" && operation["callId"] == "fail-1"
+    }).expect("the failing command must have a real tool receipt");
+    assert_eq!(failed_command["result"]["exitCode"], 7, "{failed_command}");
     assert_eq!(count("step1.txt"), 1, "step1 was repeated: {operations:?}");
     assert_eq!(count("adapt.txt"), 1, "adaptation was repeated: {operations:?}");
     assert_eq!(std::fs::read_to_string(root.join("step1.txt")).unwrap_or_default(), "ONE");
