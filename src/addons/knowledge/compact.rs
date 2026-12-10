@@ -95,8 +95,7 @@ pub async fn run(
     let input_limit = route
         .context_tokens
         .unwrap_or(32_768)
-        .saturating_sub(summary_output + 512)
-        .min(24_000) as usize;
+        .saturating_sub(summary_output + 512) as usize;
     let mut used = crate::engine::chat::estimate_context(&prior) + 200;
     let mut lines = Vec::new();
     let mut represented = 0;

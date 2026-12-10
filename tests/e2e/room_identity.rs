@@ -119,7 +119,9 @@ fn private_chat_selects_one_current_context_and_evicts_old_long_input() {
     });
     let app=TestApp::new(port,"native");
     let session=app.post("/api/sessions",&json!({"title":"private context budget"}));
-    let old=format!("OLD_LARGE_MARKER_PRIVATE:{}","A".repeat(24_000));
+    // An old complete turn larger than the retired 24K summary input cap
+    // must still compact when it fits the selected model window.
+    let old=format!("OLD_LARGE_MARKER_PRIVATE:{}","A".repeat(110_000));
     let new=format!("NEW_LARGE_MARKER_PRIVATE:{}","B".repeat(24_000));
     for input in [old.as_str(),"short follow-up",new.as_str(),"latest question"] {
         let stream=app.chat(&json!({"sessionId":session["id"],"input":input,"toolsEnabled":false,"autoLearning":false,"thinking":false}));
