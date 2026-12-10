@@ -33,12 +33,12 @@ jobs:
           npm run typecheck --prefix web
           npm run build --prefix web
           cargo build --locked --bin dominion
-      - name: Native regressions including Windows executable and home handling
-        run: cargo test --locked --workspace
       - name: Install test browser
         run: npx --prefix web playwright install chromium
       - name: First-run UI, model transport and same-session persistence
         run: node web/tests/source-install.browser.mjs
+      - name: Native regressions including Windows executable and home handling
+        run: cargo test --locked --workspace
       - uses: actions/upload-artifact@v4
         if: always()
         with:
