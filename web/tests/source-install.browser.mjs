@@ -102,7 +102,7 @@ try{
  assert.equal((await api('/api/sessions')).length,1)
  const chatRequests=requests.filter(body=>body.stream)
  assert.equal(chatRequests.length,2)
- assert.ok(chatRequests[1].messages.some(row=>row.role==='assistant'&&row.content===reply&&row.content===reply))
+ assert.ok(chatRequests[1].messages.some(row=>row.role==='assistant'&&row.content===reply))
  assert.ok(chatRequests.every(body=>!body.tools?.length),'일반 채팅에 작업 도구 스키마를 보내면 안 됨')
  await page.locator('textarea.conversation-composer-input').fill('Rust 공식 홈페이지 검색해서 알려줘')
  await page.locator('button.conversation-composer-send[type=submit]').click()
@@ -138,10 +138,15 @@ try{
  assert.deepEqual(errors,[],'브라우저 실행 오류')
  console.log('통과: 새 데이터 기동, 키 없는 모델 연결, 실제 HTTP/SSE 대화, 같은 세션 유지, 재시작 복원, 데스크톱·모바일 메뉴')
 }catch(error){
+ console.log(JSON.stringify({requestEvidence:requests.map(body=>({stream:body.stream,
+  tools:body.tools?.map(tool=>tool.function.name),roles:body.messages?.map(row=>row.role),
+  system:String(body.messages?.[0]?.content||'').slice(0,100),
+  lastUser:body.messages?.findLast(row=>row.role==='user')?.content}))}))
  if(page)await page.screenshot({path:join(results,'failure.png'),fullPage:true}).catch(()=>{})
  throw error
 }finally{
  await browser?.close();await stop();fixture.closeAllConnections();fixture.close()
  await writeFile(join(results,'server.log'),logs)
+ await writeFile(join(results,'fixture-requests.json'),JSON.stringify(requests))
  await writeFile(join(results,'browser-errors.json'),JSON.stringify(errors))
 }
