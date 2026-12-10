@@ -1849,6 +1849,16 @@ async fn codex_models_live(
     Err(failure)
 }
 
+/// Prefer the server's loaded window over architectural maximum metadata.
+fn published_context_limit(item:&Value)->Option<u64>{
+    for key in ["n_ctx","max_model_len","context_length","context_window","max_context_length"] {
+        if let Some(value)=item[key].as_u64().filter(|value|*value>0){return Some(value);}
+    }
+    let input=item.pointer("/limit/input").and_then(Value::as_u64).filter(|value|*value>0);
+    let context=item.pointer("/limit/context").and_then(Value::as_u64).filter(|value|*value>0);
+    match (input,context){(Some(a),Some(b))=>Some(a.min(b)),(a,b)=>a.or(b)}
+}
+
 pub async fn provider_models(State(state): State<AppState>, Path(id): Path<String>) -> Response {
     let Some(mut provider) = state.store.get("provider", &id) else {
         return error(StatusCode::NOT_FOUND, "제공자를 찾을 수 없습니다.");
@@ -1973,6 +1983,16 @@ pub async fn provider_models(State(state): State<AppState>, Path(id): Path<Strin
                 .or_else(|| if provider["integration"] == "opencode-go" { value["models"].as_array() } else { None }) else {
                 return error(StatusCode::BAD_GATEWAY, "모델 목록 형식을 확인할 수 없습니다. 서버 주소와 API 방식을 확인하세요.");
             };
+            let observed:serde_json::Map<String,Value>=items.iter().filter_map(|item|{
+                let model=item["id"].as_str().or_else(||item["name"].as_str())?;
+                let context=published_context_limit(item)?;
+                Some((model.to_string(),json!({"contextTokens":context})))
+            }).collect();
+            if !observed.is_empty(){
+                if let Some(saved)=state.store.mutate_record("provider",&id,provider.clone(),|row|{
+                    row["observedModelCapabilities"]=json!(observed);
+                }){state.bus.record("provider",&saved);}
+            }
             let mut models: Vec<Value> = items.iter().filter_map(|item| {
                 let id = if kind == "ollama" || cloudflare {
                     item["name"].as_str().or_else(|| item["id"].as_str())?

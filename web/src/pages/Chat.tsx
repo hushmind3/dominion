@@ -228,7 +228,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   try{
    const state=await get<Runtime>('/api/model-library/runtime');
    const ready=state.status==='ready'&&state.id===m.id?state:
-    await post<Runtime>('/api/model-library/runtime/load',{id:m.id,context:4096});
+    await post<Runtime>('/api/model-library/runtime/load',{id:m.id});
    setRuntime(ready);
    if(ready.status!=='ready'||ready.id!==m.id||!ready.model)throw Error(ready.error||t('chat.model.loadFailed'));
    await providers.reload();
@@ -514,8 +514,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     if(event.type==='text')queueStreamDelta('text',event.text);
     if(event.type==='reasoning')queueStreamDelta('reasoning',event.text);
     if(event.type==='approval'){setLiveApproval({id:event.id,tool:event.tool,args:event.args,sessionId:id!,status:'pending'});void approvals.reload();}
-    if(event.type==='tool_start'){setLiveApproval(null);setToolStatus(t('chat.tool.running',{name:toolLabel(event.name)}));}
-    if(event.type==='tool_end')setToolStatus(t('chat.tool.done',{name:toolLabel(event.name)}));
+    if(event.type==='tool_start'){setLiveApproval(null);setToolStatus(t('chat.tool.running',{name:toolLabel(event.name)})+' · '+toolDescription(event.name));}
+    if(event.type==='tool_end')setToolStatus(t('chat.tool.done',{name:toolLabel(event.name)})+' · '+toolDescription(event.name));
     if(event.type==='tool_error')setToolStatus(t('chat.tool.error',{error:translateError(event.error)}));
     if(event.type==='goal_progress')setToolStatus(t('chat.tool.goal',{event:event.event,status:event.status}));
     if(event.type==='done')serverTerminal=true;

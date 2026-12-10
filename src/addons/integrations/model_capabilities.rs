@@ -32,7 +32,8 @@ impl ModelCapabilities {
             .unwrap_or("");
         let endpoint_specific=&provider["endpointModelCapabilities"][endpoint][model];
         let endpoint_default=&provider["endpointCapabilities"][endpoint];
-        let layers=[endpoint_specific,endpoint_default,specific,generic];
+        let observed=&provider["observedModelCapabilities"][model];
+        let layers=[endpoint_specific,endpoint_default,specific,generic,provider,observed];
         let read=|keys:&[&str]|->Option<bool>{
             for from in layers {
                 for key in keys {

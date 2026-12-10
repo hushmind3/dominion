@@ -61,7 +61,7 @@ pub async fn load(State(state): State<AppState>, Json(body): Json<Value>) -> Res
     let context = body
         .get("context")
         .and_then(|value| value.as_u64())
-        .unwrap_or(4096);
+        .unwrap_or(16384);
     let _change = models::RUNTIME_CHANGE.lock().await;
     match models::load(&state, id, context).await {
         Ok(result) => Json(result).into_response(),

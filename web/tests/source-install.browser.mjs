@@ -21,7 +21,7 @@ const requests=[]
 const fixture=createServer(async(req,res)=>{
  if(req.url==='/v1/models'){
   res.writeHead(200,{'content-type':'application/json'})
-  res.end(JSON.stringify({data:[{id:model,object:'model'}]}));return
+  res.end(JSON.stringify({data:[{id:model,object:'model',context_length:262144}]}));return
  }
  if(req.url!=='/v1/chat/completions'){res.writeHead(404);res.end();return}
  let raw='';for await(const chunk of req)raw+=chunk
@@ -83,6 +83,7 @@ try{
  await page.getByLabel('모델 제공자',{exact:true}).selectOption(provider.id)
  await page.getByRole('button',{name:'모델 선택',exact:true}).click()
  await page.getByRole('option').filter({hasText:model}).click()
+ assert.equal((await api('/api/providers')).find(row=>row.id===provider.id).observedModelCapabilities[model].contextTokens,262144)
  await page.locator('textarea.conversation-composer-input').fill('첫 대화 연결을 확인해줘')
  await page.locator('button.conversation-composer-send[type=submit]').click()
  await page.locator('[data-message-role=assistant]').filter({hasText:reply}).waitFor()

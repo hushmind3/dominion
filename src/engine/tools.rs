@@ -974,7 +974,7 @@ async fn shell(command: &str, cwd: &Path) -> Result<Value, String> {
     #[cfg(windows)]
     let mut child = {
         let mut child = Command::new("cmd");
-        child.args(["/C", command]);
+        child.args(["/D","/S","/C", &format!("chcp 65001>nul & {command}")]);
         child
     };
     #[cfg(not(windows))]
@@ -1426,6 +1426,13 @@ mod tests {
         assert!(observational("github_file_read"));
         assert!(observational("github_repositories"));
         assert!(!observational("github_file_replace"));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn windows_shell_keeps_korean_output(){
+        let output=shell("echo 한글 실행 확인",&std::env::temp_dir()).await.unwrap();
+        assert!(output["stdout"].as_str().unwrap().contains("한글 실행 확인"));
     }
 
     #[test]

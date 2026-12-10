@@ -240,20 +240,17 @@ pub(super) fn apply_reasoning_options(
         // Ollama and Qwen templates expose thinking through enable_thinking.
         // Sending OpenAI's reasoning_effort to those endpoints makes Ollama
         // reject non-thinking models with "does not support thinking".
-        if let Some(effort) = effort {
-            if !matches!(protocol, "chat_template" | "qwen") {
-                body["reasoning_effort"] = json!(effort);
+        if matches!(protocol,"chat_template"|"qwen") {
+            let mut config=serde_json::Map::new();
+            if let Some(effort)=effort.filter(|value|*value!="none") {
+                config.insert("reasoning_effort".into(),json!(effort));
             }
-        }
-        if let Some(thinking) = thinking.or_else(|| (effort == Some("none")).then_some(false)) {
-            match protocol {
-                "chat_template" => {
-                    body["chat_template_kwargs"] = json!({"enable_thinking":thinking})
-                }
-                "qwen" => body["enable_thinking"] = json!(thinking),
-                _ => {}
+            if let Some(thinking)=thinking.or_else(||(effort==Some("none")).then_some(false)) {
+                config.insert("enable_thinking".into(),json!(thinking));
             }
-        }
+            if !config.is_empty(){body["chat_template_kwargs"]=json!(config);}
+        }else if let Some(effort)=effort {body["reasoning_effort"]=json!(effort);}
+
     }
 }
 

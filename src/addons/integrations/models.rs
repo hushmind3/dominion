@@ -2085,7 +2085,7 @@ async fn load_mlx_from_dir(
                                 "local": true,
                                 "enabled": true,
                                 "model": served,
-                                "contextTokens": context.clamp(512, 32768),
+                                "contextTokens": context.clamp(512, 262144),
                                 "description": "MLX runtime managed by the Rust engine",
                             }),
                         )
@@ -2186,7 +2186,7 @@ pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, Str
         "--port",
         &RUNTIME_PORT.to_string(),
         "-c",
-        &context.clamp(512, 32768).to_string(),
+        &context.clamp(512, 262144).to_string(),
         "--alias",
         id,
         "-ngl",
@@ -2250,7 +2250,7 @@ pub async fn load(state: &AppState, id: &str, context: u64) -> Result<Value, Str
                         "local": true,
                         "enabled": true,
                         "model": id,
-                        "contextTokens": context.clamp(512, 32768),
+                        "contextTokens": context.clamp(512, 262144),
                         "description": "llama.cpp runtime managed by the Rust engine",
                     }),
                 );
@@ -2342,7 +2342,7 @@ async fn load_lmstudio(
             runtime().lock().unwrap().model_key = identifier.clone();
             let output = Command::new(&lms)
                 .args(["load", key, "--identifier", &identifier, "--gpu", "max",
-                       "--context-length", &context.clamp(512, 32768).to_string(), "--yes"])
+                       "--context-length", &context.clamp(512, 262144).to_string(), "--yes"])
                 .output().await
                 .map_err(|error| format!("LM Studio 모델 로드 실패: {error}"))?;
             if !output.status.success() {
