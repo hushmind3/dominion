@@ -144,7 +144,7 @@ fn private_chat_selects_one_current_context_and_evicts_old_long_input() {
 fn is_compaction(body:&Value)->bool{
     body["messages"].as_array().and_then(|messages|messages.first())
         .and_then(|message|message["content"].as_str())
-        .is_some_and(|text|text.starts_with("Summarize prior conversation for continuation."))
+        .is_some_and(|text|text.starts_with("대화 연속성을 위한 요약"))
 }
 
 /// Measures the actual provider-wire JSON requests; this is not a claimed

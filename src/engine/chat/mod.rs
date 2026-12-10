@@ -130,6 +130,9 @@ pub(crate) fn expire_stale_approvals(state: &crate::state::AppState) -> usize {
     approval::expire_stale_approvals(state)
 }
 use serde_json::Value;
+
+pub(crate) use provider::summarize_context;
+pub(crate) fn estimate_context(text: &str) -> usize { room_context::estimate(text) }
 use std::time::Duration;
 
 const MAX_ROUNDS: usize = 8;

@@ -1653,7 +1653,7 @@ pub async fn test_provider(
         }
         client
             .post(format!("{base}/responses"))
-            
+
             .header("chatgpt-account-id", account)
             .header("OpenAI-Beta", "responses=experimental")
             .header("originator", "codex_cli_rs")
@@ -1668,11 +1668,11 @@ pub async fn test_provider(
     } else if opencode_go {
         // No model generation is charged for this credential check.
         client.get("https://opencode.ai/inference/go/v1/models")
-            
+
     } else if cloudflare {
         client
             .post(format!("{base}/chat/completions"))
-            
+
             .json(&json!({
                 "model":tested_model,
                 "messages":[{"role":"user","content":"ping"}],
@@ -1682,11 +1682,11 @@ pub async fn test_provider(
     } else if kind == "ollama" {
         client
             .get(format!("{}/api/tags", base.trim_end_matches("/v1").trim_end_matches('/')))
-            
+
     } else if kind == "openai" && !model.is_empty() {
         client
             .post(format!("{base}/chat/completions"))
-            
+
             .json(&json!({
                 "model":model,
                 "messages":[{"role":"user","content":"ping"}],
@@ -1701,7 +1701,7 @@ pub async fn test_provider(
     } else {
         client
             .get(format!("{base}/models"))
-            
+
     };
     let request = if key.is_empty() || kind == "anthropic" { request } else { request.bearer_auth(&key) };
     match request.send().await {

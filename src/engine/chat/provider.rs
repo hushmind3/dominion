@@ -816,3 +816,21 @@ mod wire_context_admission_tests {
         assert_eq!(completion.prompt_tokens,100);
     }
 }
+
+/// Auxiliary summaries reuse native Codex/Anthropic/CLI adapters, but never
+/// inherit the main conversation's response chain or tool catalog.
+pub(crate) async fn summarize_context(state:&AppState,session:&str,provider_id:&str,model:&str,messages:&[Value],max_output:u64)->Result<String,String>{
+    let request=TurnRequest::from_value(&json!({"input":"대화 요약","directChat":true,"providerId":provider_id,"model":model,"thinking":false}))?;
+    let session_record=state.store.get("session",session).ok_or("세션을 찾을 수 없습니다.")?;
+    let mut provider=select_provider(state,&request,&session_record)?;
+    provider.max_output_tokens=Some(max_output);
+    let isolated=format!("__dominion_compact__:{session}");
+    let (tx,_rx)=tokio::sync::mpsc::unbounded_channel();
+    let completion=tokio::time::timeout(std::time::Duration::from_secs(90),stream_completion_once(state,&reqwest::Client::new(),&provider,messages,&[],&request,&isolated,&tx,false))
+        .await.map_err(|_|"대화 요약 응답 시간이 초과됐습니다.")??;
+    if matches!(completion.finish_reason.as_deref(),Some("length"|"max_tokens"|"max_output_tokens")){
+        return Err("요약이 출력 한도에서 잘려 이전 대화 원문을 보존했습니다.".into());
+    }
+    if !completion.tool_calls.is_empty(){return Err("요약 중 도구 실행 요청을 거부했습니다.".into());}
+    Ok(completion.content)
+}

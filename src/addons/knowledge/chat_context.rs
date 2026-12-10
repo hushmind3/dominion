@@ -508,7 +508,7 @@ pub(super) fn history(
     // A serial room turn only needs the recent exchange. Long transcripts of
     // every participant make each turn slower and more expensive without
     // making the reply better.
-    let limit = if is_room { 16 } else { HISTORY_LIMIT };
+    let limit = if is_room { 16 } else { usize::MAX };
     // Private 1:1 chat previously replayed up to 40 long messages and
     // 400k provider-sized bytes. A large advertised context window is not
     // a sensible default per-turn input budget. Keep the latest owner message

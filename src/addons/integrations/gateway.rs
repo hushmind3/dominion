@@ -575,6 +575,8 @@ pub fn record_usage_tokens_with_cache(
     cache_creation_tokens: Option<u64>,
     estimated: bool,
 ) {
+    let compact_session=session_id.and_then(|id|id.strip_prefix("__dominion_compact__:"));
+    let (purpose,session_id)=if let Some(id)=compact_session {("compact",Some(id))} else {(purpose,session_id)};
     if total_tokens == 0 {return;}
     state.store.audit("model.usage",json!({
         "providerId":provider_id,"model":model,"local":local,

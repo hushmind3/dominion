@@ -359,11 +359,6 @@ async fn run_turn_with_policy(
     crate::addons::runtime_hooks::after_turn(
         state,&request,&session_id,&execution_id,&result,
     );
-    if result.is_ok() {
-        // Older messages become a checkpoint before the next turn reads them.
-        // The work runs in the background; this turn's answer is already done.
-        crate::engine::compact::spawn_auto(state, &session_id);
-    }
     result
 }
 
@@ -691,6 +686,10 @@ async fn run_turn_body(
         let scope=crate::engine::memory::MemoryScope::for_session(&state.store,session_id,request.agent_id.as_deref());
         crate::engine::memory::prime_semantic_retrieval(&state.store,&scope,&retrieval_query).await;
         crate::engine::experience::prime_retrieval(state,&scope,&retrieval_query,Some(execution_id)).await;
+    }
+    if !is_room {
+        crate::engine::compact::before_turn(state,session_id,&provider.id,&provider.model,
+            provider.context_tokens,provider.max_output_tokens).await?;
     }
     let compiled = if is_room {
         let source = source_message_id.or(reply_to.as_deref()).ok_or("응답할 원문이 없습니다.")?;
