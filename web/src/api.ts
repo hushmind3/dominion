@@ -83,7 +83,7 @@ export async function openOAuth(id: string) {
 }
 
 export type ChatRequest = {
- sessionId: string; clientTurnId?: string; agentId?: string; directChat?: boolean; providerId?: string; model?: string; input: string;
+ sessionId: string; clientTurnId?: string; agentId?: string; directChat?: boolean; interactionMode?: 'auto' | 'chat' | 'agent'; providerId?: string; model?: string; input: string;
  toolsEnabled: boolean; toolsExecutionEnabled: boolean; autoLearning: boolean;
  reasoningLanguage?: string; reasoningEffort?: string; thinking?: boolean;
  attachmentIds?: string[];

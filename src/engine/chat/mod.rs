@@ -205,7 +205,13 @@ impl TurnRequest {
         if text.is_empty() && attachment_ids.is_empty() {
             return Err("메시지가 비어 있습니다.".into());
         }
-        let direct_chat = value.get("directChat").and_then(Value::as_bool).unwrap_or(false);
+        // The UI sends the chosen mode; action intent has one owning policy in
+        // Rust, shared with tool selection, rather than a second JS keyword list.
+        let automatic_chat = value["interactionMode"] == "auto"
+            && (value["toolsEnabled"] == false || value["toolsExecutionEnabled"] == false
+                || !dominion_algorithms::tool_selection::private_tool_request(&text));
+        let direct_chat = value.get("directChat").and_then(Value::as_bool).unwrap_or(false)
+            || automatic_chat;
         let string = |key: &str| {
             value
                 .get(key)
@@ -432,6 +438,22 @@ mod direct_chat_request_tests {
         assert!(!request.tools_enabled);
         assert!(!request.tools_execution_enabled);
         assert!(!request.auto_learning);
+    }
+
+    #[test]
+    fn automatic_mode_uses_the_shared_action_policy_and_preserves_explicit_boundaries() {
+        for (input, work) in [("안녕하세요",false),("검색 엔진 원리를 설명해줘",false),
+            ("같은 대화에서 이어서 답해줘",false),("그럼 빨리해",true),
+            ("이 스킬 유명하더라 깔아봐라",true),("Rust 공식 홈페이지 검색해서 알려줘",true)] {
+            let request=TurnRequest::from_value(&json!({"input":input,"interactionMode":"auto"})).unwrap();
+            assert_eq!(request.tools_execution_enabled,work,"{input}");
+            assert_eq!(request.direct_chat,!work,"{input}");
+        }
+        for extra in [json!({"directChat":true}),json!({"toolsEnabled":false}),json!({"toolsExecutionEnabled":false})] {
+            let mut value=json!({"input":"파일을 수정해","interactionMode":"auto"});
+            value.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            assert!(!TurnRequest::from_value(&value).unwrap().tools_execution_enabled);
+        }
     }
 
     #[test]
