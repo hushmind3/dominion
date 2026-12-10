@@ -272,7 +272,7 @@
     listEl.innerHTML = rows.map(function (it) {
       var st = statOf(it);
       var range = st ? (st.low === st.high ? compact(st.low) : compact(st.low) + ' ~ ' + compact(st.high)) : '판매중 매물 없음';
-      var sub = st ? ('중앙값 ' + won(st.median) + (st.kind === 'market' && st.sample ? ' · 표본 ' + st.sample + '건' : '')) : '';
+      var sub = st ? ('중앙값 ' + won(st.median)) : '';
       var listings = (it.listings || []).map(function (l) {
         return '<li>' +
           '<a href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(l.title) + '</a>' +
