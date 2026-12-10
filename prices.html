@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>중고 시세 — Mac Studio · Mac mini · MacBook · GPU · CPU/RAM | DOMINION</title>
+<meta name="description" content="맥 스튜디오·맥 미니·맥북과 그래픽카드·CPU·RAM 중고 시세를 한눈에. 중고나라·번개장터·클리앙 회원중고장터·맥쓰사 장터의 판매중 매물과 피씨시세 등록 호가 중앙값을 함께 보여줍니다." />
+<meta name="theme-color" content="#0b0c10" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="중고 시세 — Mac Studio · Mac mini · MacBook · GPU · CPU/RAM" />
+<meta property="og:description" content="맥과 PC 부품 중고 시세를 판매중 매물과 함께 한눈에. 출처 링크·확인 시각 포함." />
+<meta property="og:url" content="https://dominionai.kr/prices.html" />
+<meta property="og:site_name" content="DOMINION" />
+<meta property="og:locale" content="ko_KR" />
+<link rel="canonical" href="https://dominionai.kr/prices.html" />
+<link rel="icon" href="assets/icon.png" />
+<link rel="stylesheet" href="styles.css" />
+<style>
+  .price-hero { padding: 64px 0 8px; text-align: left; }
+  .price-hero h1 { font-size: clamp(34px, 6vw, 52px); margin: 14px 0 10px; }
+  .price-hero .tagline { font-size: 17px; font-weight: 500; color: var(--muted); max-width: 720px; }
+  .meta-line { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 18px; color: var(--dim); font-size: 13px; }
+  .meta-line strong { color: var(--muted); font-weight: 600; }
+
+  .controls { position: sticky; top: 62px; z-index: 15; background: rgba(10,11,14,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line-soft); padding: 14px 0; margin-top: 26px; }
+  .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.02); color: var(--muted); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .tab:hover { color: var(--text); border-color: #313846; }
+  .tab[aria-selected="true"] { background: var(--accent-soft); border-color: rgba(125,140,255,.45); color: #cfd5ff; }
+  .filter-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; align-items: center; }
+  .filter-row input[type="search"], .filter-row select {
+    background: var(--panel); border: 1px solid var(--line); color: var(--text);
+    border-radius: 10px; padding: 9px 12px; font-size: 14px; outline: none;
+  }
+  .filter-row input[type="search"] { flex: 1 1 240px; min-width: 160px; }
+  .filter-row input[type="search"]:focus, .filter-row select:focus { border-color: rgba(125,140,255,.6); }
+  .count { color: var(--dim); font-size: 13px; margin-left: auto; }
+
+  .price-list { padding: 22px 0 40px; display: grid; gap: 14px; }
+  .pcard { border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(180deg, var(--panel), var(--bg-soft)); padding: 18px 20px; }
+  .pcard-head { display: flex; flex-wrap: wrap; gap: 12px 20px; justify-content: space-between; align-items: flex-start; }
+  .pcard-title h3 { margin: 6px 0 2px; font-size: 18px; letter-spacing: -.01em; }
+  .pcard-title .spec { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .tag { display: inline-block; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); font-size: 11.5px; letter-spacing: .04em; }
+  .pcard-price { text-align: right; min-width: 190px; }
+  .pcard-price .range { display: block; font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
+  .pcard-price .sub { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .pcard-price .basis { display: block; color: var(--dim); font-size: 11.5px; margin-top: 4px; }
+
+  .plist { list-style: none; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line-soft); display: grid; gap: 8px; }
+  .plist li { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; align-items: baseline; font-size: 14px; }
+  .plist a { color: #c9cfe6; text-decoration: underline; text-decoration-color: rgba(125,140,255,.35); text-underline-offset: 3px; }
+  .plist a:hover { color: #fff; text-decoration-color: var(--accent); }
+  .plist .src { color: var(--dim); font-size: 12px; white-space: nowrap; }
+  .plist .amt { color: #eef0f6; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pnote { margin: 12px 0 0; color: var(--muted); font-size: 13px; background: rgba(255,255,255,.02); border-left: 2px solid var(--line); padding: 8px 12px; border-radius: 0 8px 8px 0; }
+  .pempty { color: var(--dim); font-size: 13.5px; margin: 12px 0 0; }
+
+  .src-block { border-top: 1px solid var(--line-soft); padding: 28px 0 60px; color: var(--muted); font-size: 13.5px; }
+  .src-block h2 { font-size: 16px; color: var(--text); margin: 0 0 10px; }
+  .src-block ul { margin: 0; padding-left: 18px; }
+  .src-block li { margin: 4px 0; }
+  .src-block a { color: #c9cfe6; }
+  .err { border: 1px solid #4a2b2b; background: #1d1416; color: #f0c8c8; padding: 14px 16px; border-radius: 12px; font-size: 14px; }
+
+  @media (max-width: 640px) {
+    .price-hero { padding-top: 40px; }
+    .pcard-price { text-align: left; min-width: 0; }
+    .plist li { display: grid; grid-template-columns: 1fr auto; }
+    .plist .src { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="DOMINION 홈">
+      <img src="assets/icon.png" alt="" width="28" height="28" />
+      <span>DOMINION</span>
+    </a>
+    <nav class="nav">
+      <a href="/#features">기능</a>
+      <a href="/#download">다운로드</a>
+      <a href="/prices.html" aria-current="page" style="color:var(--text)">중고 시세</a>
+      <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="wrap price-hero">
+    <span class="chip">중고 시세 · 판매중 매물 기준</span>
+    <h1>중고 시세</h1>
+    <p class="tagline">
+      맥 스튜디오·맥 미니·맥북과 그래픽카드·CPU·RAM의 중고 시세를 한 화면에 모았습니다.
+      판매자가 실제로 올려 둔 호가와, 부품 시세 집계의 중앙값을 구분해 보여줍니다.
+    </p>
+    <p class="meta-line">
+      <span>마지막 확인 <strong id="checked">불러오는 중…</strong></span>
+      <span>갱신 <strong id="generated">–</strong></span>
+      <span>총 <strong id="total">–</strong></span>
+    </p>
+  </section>
+
+  <div class="controls">
+    <div class="wrap">
+      <div class="tabs" role="tablist" aria-label="카테고리">
+        <button class="tab" role="tab" data-cat="all" aria-selected="true">전체</button>
+        <button class="tab" role="tab" data-cat="mac-studio" aria-selected="false">Mac Studio</button>
+        <button class="tab" role="tab" data-cat="mac-mini" aria-selected="false">Mac mini</button>
+        <button class="tab" role="tab" data-cat="macbook" aria-selected="false">MacBook</button>
+        <button class="tab" role="tab" data-cat="gpu" aria-selected="false">GPU</button>
+        <button class="tab" role="tab" data-cat="cpu" aria-selected="false">CPU</button>
+        <button class="tab" role="tab" data-cat="ram" aria-selected="false">RAM</button>
+      </div>
+      <div class="filter-row">
+        <input id="q" type="search" placeholder="모델명·용량 검색 (예: M2 Ultra, 128GB, 3090)" autocomplete="off" />
+        <select id="mem" aria-label="메모리 용량">
+          <option value="all">메모리 전체</option>
+          <option value="8">8GB</option>
+          <option value="16">16GB</option>
+          <option value="24">24GB</option>
+          <option value="32">32GB</option>
+          <option value="36">36GB</option>
+          <option value="48">48GB</option>
+          <option value="64">64GB</option>
+          <option value="96">96GB</option>
+          <option value="128">128GB</option>
+          <option value="192">192GB</option>
+          <option value="256">256GB</option>
+          <option value="512">512GB</option>
+        </select>
+        <select id="sort" aria-label="정렬">
+          <option value="default">기본 순서</option>
+          <option value="low">가격 낮은 순</option>
+          <option value="high">가격 높은 순</option>
+          <option value="many">매물 많은 순</option>
+        </select>
+        <span class="count" id="count"></span>
+      </div>
+    </div>
+  </div>
+
+  <section class="wrap">
+    <div class="price-list" id="list" aria-live="polite"></div>
+  </section>
+
+  <section class="wrap src-block">
+    <h2>데이터 출처</h2>
+    <ul id="sources"></ul>
+    <p style="margin-top:14px" id="disclaimer"></p>
+    <p style="margin-top:10px;color:var(--dim)">
+      갱신 주기: 매일 아침·밤 확인 후 반영. 매물은 올린 사람이 내리거나 판매완료로 바꾸면 사라지므로,
+      거래 전에는 원문 링크에서 상태를 다시 확인하세요.
+    </p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-top">
+      <p>© 2026 DOMINION · <a href="https://github.com/hushmind3/dominion/blob/branch1/LICENSE" target="_blank" rel="noopener">MIT License</a></p>
+      <p class="footer-links">
+        <a href="terms.html">이용약관</a>
+        <span class="dot">·</span>
+        <a href="privacy.html">개인정보처리방침</a>
+        <span class="dot">·</span>
+        <a href="mailto:hushmind@gmail.com">hushmind@gmail.com</a>
+        <span class="dot">·</span>
+        <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub ↗</a>
+      </p>
+    </div>
+    <p class="footer-biz">
+      상호 도미니온 <span class="dot">·</span> 대표 김연수 <span class="dot">·</span> 사업자등록번호 422-09-03684 <span class="dot">·</span> 문의 <a href="mailto:hushmind@gmail.com">hushmind@gmail.com</a>
+    </p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var state = { cat: 'all', q: '', mem: 'all', sort: 'default' };
+  var DATA = null;
+  var listEl = document.getElementById('list');
+  var countEl = document.getElementById('count');
+
+  function won(n) {
+    if (n === null || n === undefined) return '–';
+    return n.toLocaleString('ko-KR') + '원';
+  }
+  function compact(n) {
+    if (n === null || n === undefined) return '–';
+    if (n >= 10000) {
+      var man = n / 10000;
+      return (man >= 100 && man % 1 === 0 ? man.toFixed(0) : man.toFixed(1).replace('.0', '')) + '만원';
+    }
+    return n.toLocaleString('ko-KR') + '원';
+  }
+  function median(arr) {
+    var a = arr.slice().sort(function (x, y) { return x - y; });
+    if (!a.length) return null;
+    var m = Math.floor(a.length / 2);
+    return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2);
+  }
+  function statOf(item) {
+    if (item.stat && item.stat.median) {
+      return {
+        median: item.stat.median,
+        low: item.stat.low || item.stat.median,
+        high: item.stat.high || item.stat.median,
+        sample: item.stat.sample || null,
+        basis: item.stat.basis || '',
+        kind: 'market'
+      };
+    }
+    var ps = (item.listings || []).map(function (l) { return l.price; });
+    if (!ps.length) return null;
+    return {
+      median: median(ps),
+      low: Math.min.apply(null, ps),
+      high: Math.max.apply(null, ps),
+      sample: ps.length,
+      basis: '확인 매물 ' + ps.length + '건 기준',
+      kind: 'listings'
+    };
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function render() {
+    if (!DATA) return;
+    var q = state.q.trim().toLowerCase().replace(/\s+/g, '');
+    var rows = DATA.items.filter(function (it) {
+      if (state.cat !== 'all' && it.cat !== state.cat) return false;
+      if (state.mem !== 'all') {
+        var isMac = it.cat === 'mac-studio' || it.cat === 'mac-mini' || it.cat === 'macbook';
+        if (!isMac) return false;
+        if (String(it.mem) !== state.mem) return false;
+      }
+      if (q) {
+        var hay = (it.model + ' ' + (it.spec || '') + ' ' + (it.group || '') + ' ' +
+          (it.listings || []).map(function (l) { return l.title; }).join(' '))
+          .toLowerCase().replace(/\s+/g, '');
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    if (state.sort === 'low' || state.sort === 'high') {
+      rows.sort(function (a, b) {
+        var sa = statOf(a), sb = statOf(b);
+        var pa = sa ? sa.median : Infinity, pb = sb ? sb.median : Infinity;
+        if (state.sort === 'low') return pa - pb;
+        return pb - pa;
+      });
+    } else if (state.sort === 'many') {
+      rows.sort(function (a, b) { return (b.listings || []).length - (a.listings || []).length; });
+    }
+
+    countEl.textContent = rows.length + '개 항목 · 매물 ' +
+      rows.reduce(function (n, it) { return n + (it.listings || []).length; }, 0) + '건';
+
+    if (!rows.length) {
+      listEl.innerHTML = '<p class="pempty">조건에 맞는 시세가 없습니다. 검색어나 필터를 바꿔 보세요.</p>';
+      return;
+    }
+
+    listEl.innerHTML = rows.map(function (it) {
+      var st = statOf(it);
+      var range = st ? (st.low === st.high ? compact(st.low) : compact(st.low) + ' ~ ' + compact(st.high)) : '판매중 매물 없음';
+      var sub = st ? ('중앙값 ' + won(st.median) + (st.kind === 'market' && st.sample ? ' · 표본 ' + st.sample + '건' : '')) : '';
+      var listings = (it.listings || []).map(function (l) {
+        return '<li>' +
+          '<a href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(l.title) + '</a>' +
+          '<span class="src">' + esc(l.source) + ' · ' + esc(l.date) + (l.note ? ' · ' + esc(l.note) : '') + '</span>' +
+          '<span class="amt">' + won(l.price) + '</span></li>';
+      }).join('');
+      var body = listings
+        ? '<ul class="plist">' + listings + '</ul>'
+        : '<p class="pempty">현재 확인된 판매중 매물이 없습니다.' + (it.note ? ' ' + esc(it.note) : '') + '</p>';
+      var note = (listings && it.note) ? '<p class="pnote">' + esc(it.note) + '</p>' : '';
+      return '<article class="pcard" id="' + esc(it.id) + '">' +
+        '<div class="pcard-head">' +
+          '<div class="pcard-title"><span class="tag">' + esc(it.group) + '</span>' +
+            '<h3>' + esc(it.model) + '</h3>' +
+            '<p class="spec">' + esc(it.spec || '') + '</p></div>' +
+          '<div class="pcard-price"><span class="range">' + range + '</span>' +
+            '<span class="sub">' + sub + '</span>' +
+            '<span class="basis">' + esc(st ? st.basis : (it.basis || '')) + ' · ' + esc(it.checkedAt || '') + '</span></div>' +
+        '</div>' + body + note + '</article>';
+    }).join('');
+  }
+
+  function bind() {
+    document.querySelectorAll('.tab').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.cat = b.dataset.cat;
+        document.querySelectorAll('.tab').forEach(function (x) {
+          x.setAttribute('aria-selected', x === b ? 'true' : 'false');
+        });
+        render();
+      });
+    });
+    var q = document.getElementById('q');
+    var t;
+    q.addEventListener('input', function () {
+      clearTimeout(t);
+      t = setTimeout(function () { state.q = q.value; render(); }, 120);
+    });
+    document.getElementById('mem').addEventListener('change', function (e) { state.mem = e.target.value; render(); });
+    document.getElementById('sort').addEventListener('change', function (e) { state.sort = e.target.value; render(); });
+  }
+
+  function boot(data) {
+    DATA = data;
+    document.getElementById('checked').textContent = data.checkedWindow || '–';
+    var gen = data.generatedAt ? new Date(data.generatedAt) : null;
+    document.getElementById('generated').textContent = gen
+      ? gen.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+      : '–';
+    document.getElementById('total').textContent = data.items.length + '개 모델';
+    document.getElementById('disclaimer').textContent = data.disclaimer || '';
+    document.getElementById('sources').innerHTML = (data.sources || []).map(function (s) {
+      return '<li><a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer nofollow">' +
+        esc(s.name) + '</a> — ' + esc(s.note || '') + '</li>';
+    }).join('');
+    render();
+  }
+
+  function tryFetch(paths, i) {
+    i = i || 0;
+    if (i >= paths.length) return Promise.reject(new Error('데이터 경로를 찾지 못했습니다'));
+    return fetch(paths[i], { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).catch(function () { return tryFetch(paths, i + 1); });
+  }
+
+  tryFetch(['/data/prices.json', 'data/prices.json',
+    'https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/prices.json'])
+    .then(boot)
+    .catch(function (err) {
+      listEl.innerHTML = '<p class="err">시세 데이터를 불러오지 못했습니다 (' + esc(err.message) +
+        '). 잠시 후 새로고침하거나 <a href="https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/prices.json">원본 JSON</a>을 확인하세요.</p>';
+    });
+
+  bind();
+})();
+</script>
+</body>
+</html>
