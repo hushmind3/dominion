@@ -978,7 +978,7 @@ fn automatic_unfamiliar_intent_discovers_and_executes_without_a_routing_model() 
     });
     let app=TestApp::new(port,"native");
     let session=app.post("/api/sessions",&json!({"title":"unfamiliar natural request"}));
-    std::fs::write(app.root.join("natural-request-evidence.txt"),"real workspace entry").unwrap();
+    std::fs::write(app._root.join("natural-request-evidence.txt"),"real workspace entry").unwrap();
     let request=json!({"sessionId":session["id"],"interactionMode":"auto","thinking":false,
         "input":"여기 뭐 들어있어? 직접 보고 알려줄래?"});
     assert!(app.chat(&request).contains("automatic-complete"));
