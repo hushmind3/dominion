@@ -1024,8 +1024,14 @@ fn automatic_development_continues_after_file_change_to_execution_and_answer() {
     let app=TestApp::new(port,"native");
     std::fs::write(app._root.join("natural-edit.txt"),"original source").unwrap();
     let session=app.post("/api/sessions",&json!({"title":"edit then execute"}));
-    let stream=app.chat(&json!({"sessionId":session["id"],"interactionMode":"auto","thinking":false,
+    let handle=app.chat_async(&json!({"sessionId":session["id"],"interactionMode":"auto","thinking":false,
         "input":"natural-edit.txt 파일을 수정하고 git --version을 직접 실행해서 확인해줘"}));
+    for tool in ["workspace_write","terminal_exec"] {
+        let approval=app.wait_pending_approval(15);
+        assert_eq!(approval["tool"],tool,"the original approval boundary must remain active");
+        app.post("/api/approvals",&json!({"id":approval["id"],"allow":true}));
+    }
+    let stream=handle.join().unwrap();
     assert!(stream.contains("수정 후 실제 명령 실행까지 확인했습니다."),"{stream}");
     assert_eq!(std::fs::read_to_string(app._root.join("natural-edit.txt")).unwrap(),"verified edit");
     let seen=requests.lock().unwrap();
