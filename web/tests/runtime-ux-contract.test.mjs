@@ -289,7 +289,8 @@ test('private chat offers agent-free model conversation while preserving explici
   assert.match(runtime,/let mut max_tools=if request\.direct_chat \{ 0 \}/)
   assert.match(prompts,/if request\.direct_chat \{/)
   assert.match(prompts,/DOMINION 대화형 AI/)
-  assert.match(prompts,/일반 대화에서는 도구와 외부 작업을 실행하지 않습니다/)
+  assert.match(prompts,/effective\(state,"chat.direct_no_tools"\)/)
+  assert.match(source('../src/engine/chat/harness_prompts.rs'),/이번 응답에서는 도구나 외부 작업을 실행하지 않습니다/)
   assert.match(prompts,/fn direct_chat_gets_conversational_identity_without_agent_or_workspace_instructions/)
 })
 
