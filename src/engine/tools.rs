@@ -57,7 +57,7 @@ pub fn definitions() -> Vec<Value> {
 
     let mut definitions = vec![
         tool("workspace_list", "List files and folders in the workspace", object(json!({"path": text("Relative folder path")}), vec![])),
-        tool("workspace_read", "Read a UTF-8 file from the workspace", object(json!({"path": text("Relative file path")}), vec!["path"])),
+        tool("workspace_read", "작업 공간의 UTF-8 파일을 기본 8000자씩 읽습니다. partial이면 전체 파일이 아니므로 nextOffset으로 이어 읽거나 필요한 줄 범위를 조회하십시오.", object(json!({"path": text("Relative file path"), "offset":json!({"type":"integer","minimum":0,"description":"문자 단위 시작 위치; 다음 페이지는 nextOffset 사용"}), "maxChars":json!({"type":"integer","minimum":1,"maximum":16000})}), vec!["path"])),
         tool("workspace_read_range", "Read only a line range from a workspace file. Use the line numbers from the repository index instead of reading a large file end to end.", object(json!({"path": text("Relative file path"), "startLine": json!({"type":"integer","minimum":1}), "endLine": json!({"type":"integer","minimum":1, "description":"Inclusive end line; at most 400 lines are returned"})}), vec!["path","startLine"])),
         tool("workspace_git_status","Inspect Git changes in the current workspace without running a shell",object(json!({}),vec![])),
         tool("workspace_git_diff","Inspect the current workspace patch without shell hooks or external diff helpers",object(json!({}),vec![])),
@@ -66,7 +66,7 @@ pub fn definitions() -> Vec<Value> {
         tool("workspace_replace", "Replace one exact block in a workspace file without resending the whole file (approval required). oldText must occur exactly once.", object(json!({"path": text("Relative file path"), "oldText": text("Exact existing text to replace; must occur exactly once"), "newText": text("Replacement text"), "expectedSha256": text("Optional SHA-256 observed before editing")}), vec!["path","oldText","newText"])),
         tool("workspace_write", "Write a UTF-8 file inside the workspace (approval required)", object(json!({"path": text("Relative file path"), "content": text("UTF-8 content")}), vec!["path", "content"])),
         tool("file_list", "List any folder on this computer using an absolute path", object(json!({"path": text("Absolute folder path")}), vec!["path"])),
-        tool("file_read", "Read any UTF-8 text file using an absolute path", object(json!({"path": text("Absolute file path")}), vec!["path"])),
+        tool("file_read", "절대 경로의 UTF-8 파일을 기본 8000자씩 읽습니다. partial이면 전체 파일이 아니므로 nextOffset으로 이어 읽거나 필요한 줄 범위를 조회하십시오.", object(json!({"path": text("Absolute file path"), "offset":json!({"type":"integer","minimum":0,"description":"문자 단위 시작 위치; 다음 페이지는 nextOffset 사용"}), "maxChars":json!({"type":"integer","minimum":1,"maximum":16000})}), vec!["path"])),
         tool("file_write", "Create or overwrite any file using an absolute path (approval required)", object(json!({"path": text("Absolute file path"), "content": text("UTF-8 content")}), vec!["path", "content"])),
         tool("shell_exec", "Run a shell command on this computer and return stdout/stderr (approval required)", object(json!({"command": text("Shell command line"), "cwd": text("Optional absolute working directory")}), vec!["command"])),
         tool("terminal_exec", "Run an executable with an argument array without a shell (approval required)", object(json!({"command": text("Executable"), "args": json!({"type": "array", "items": {"type": "string"}})}), vec!["command"])),
@@ -266,7 +266,7 @@ pub async fn execute(
         }
         "workspace_read" => {
             let path = resolve_workspace(ctx.workspace, &required_arg(args, "path")?)?;
-            observed_read(ctx, &path, run_id).await
+            observed_read(ctx, &path, run_id).await.map(|result| page_read(result,args))
         }
         "workspace_read_range" => {
             let path = resolve_workspace(ctx.workspace, &required_arg(args, "path")?)?;
@@ -344,7 +344,7 @@ pub async fn execute(
         }
         "file_read" => {
             let path = PathBuf::from(required_arg(args, "path")?);
-            observed_read(ctx, &path, run_id).await
+            observed_read(ctx, &path, run_id).await.map(|result| page_read(result,args))
         }
         "file_write" => {
             let path = PathBuf::from(required_arg(args, "path")?);
@@ -475,6 +475,52 @@ async fn list_dir(path: &Path) -> Result<Value, String> {
             .cmp(b["name"].as_str().unwrap_or(""))
     });
     Ok(json!({ "path": path.to_string_lossy(), "entries": entries }))
+}
+
+/// Page the provider-visible content, preserving full-source observations.
+/// UTF-8 character offsets also work for minified one-line source files.
+fn page_read(mut result: Value, args: &Value) -> Value {
+    let Some(source)=result["content"].as_str() else {return result;};
+    let total=source.chars().count();
+    let start=usize::try_from(args["offset"].as_u64().unwrap_or(0)).unwrap_or(usize::MAX).min(total);
+    let limit=args["maxChars"].as_u64().unwrap_or(8000).clamp(1,16000) as usize;
+    if start==0 && total<=limit {return result;}
+    let content=source.chars().skip(start).take(limit).collect::<String>();
+    let end=start+content.chars().count();
+    let digest=format!("{:x}",Sha256::digest(source.as_bytes()));
+    result["content"]=json!(content);
+    result["sourceSha256"]=json!(digest);
+    result["partial"]=json!(true);
+    result["offset"]=json!(start);
+    result["totalChars"]=json!(total);
+    result["nextOffset"]=if end<total {json!(end)} else {Value::Null};
+    result
+}
+
+#[cfg(test)]
+mod read_page_tests {
+    use super::*;
+    #[test]
+    fn large_unicode_source_is_bounded_and_can_be_reassembled_without_loss() {
+        let text="가🙂a".repeat(12000);
+        let original=json!({"path":"example.txt","content":text,
+            "fileObservation":{"sha256":"full-file-observation"}});
+        let digest=format!("{:x}",Sha256::digest(text.as_bytes()));
+        let mut restored=String::new();let mut offset=0;
+        loop {
+            let page=page_read(original.clone(),&json!({"offset":offset}));
+            let content=page["content"].as_str().unwrap();
+            assert!(content.chars().count()<=8000);
+            assert_eq!(page["sourceSha256"],digest);
+            assert_eq!(page["fileObservation"],original["fileObservation"]);
+            restored.push_str(content);
+            let Some(next)=page["nextOffset"].as_u64() else {break};
+            assert!(next>offset);offset=next;
+        }
+        assert_eq!(restored,text);
+        let capped=page_read(original,&json!({"maxChars":999999}));
+        assert_eq!(capped["content"].as_str().unwrap().chars().count(),16000);
+    }
 }
 
 async fn read_text(path: &Path) -> Result<Value, String> {

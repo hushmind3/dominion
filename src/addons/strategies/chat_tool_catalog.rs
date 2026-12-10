@@ -107,8 +107,13 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
     let skill=["스킬","skill","플러그인"].iter().any(|term|q.contains(term));
     let web=["검색","조사","찾아","웹","인터넷","search","browse"].iter().any(|term|q.contains(term));
     let code=["코드","파일","폴더","저장소","프로젝트","테스트","빌드","설치","실행","code","file","repo"].iter().any(|term|q.contains(term));
+    let named_file=[".rs",".py",".js",".ts",".tsx",".json",".md",".txt",".toml"]
+        .iter().any(|ext|q.contains(ext))
+        && !["전체","전부","저장소","프로젝트","병렬","팀","위임"]
+            .iter().any(|word|q.contains(word));
     let names: &[&str]=if skill {&["web_search","http_fetch","skill_manage","skill_view"]}
         else if web&&!code {&["web_search","http_fetch"]}
+        else if named_file {&["workspace_read","workspace_replace","workspace_write","terminal_exec"]}
         else {&["workspace_list","workspace_read","workspace_read_range","code_search","workspace_write","workspace_replace","terminal_exec","delegate_task"]};
     let mut selected=Vec::new();
     let mut seen=std::collections::HashSet::new();
@@ -144,6 +149,17 @@ mod bounded_catalog_tests {
         let selected=progressive_tools(definitions,"오늘 공개 웹에서 Rust 소식 검색해줘",true);
         assert_eq!(selected.iter().map(tool_name).collect::<Vec<_>>(),["web_search","http_fetch"]);
         assert!(super::super::super::room_context::estimate(&json!(selected).to_string())<800);
+    }
+    #[test]
+    fn named_file_edit_has_a_small_catalog_with_discovery_for_other_work() {
+        let selected=progressive_tools(tools::definitions(),"example.py 파일을 고치고 실행해줘",true);
+        let names=selected.iter().map(tool_name).collect::<Vec<_>>();
+        assert!(names.contains(&"workspace_read"));
+        assert!(names.contains(&"workspace_replace"));
+        assert!(names.contains(&"terminal_exec"));
+        assert!(names.contains(&crate::engine::capability::SEARCH));
+        assert!(!names.contains(&"workspace_list"));
+        assert!(names.len()<=6);
     }
     #[test]
     fn colloquial_skill_installation_and_coding_keep_their_real_executors(){
