@@ -117,8 +117,15 @@ pub(super) fn system_prompt_with_manifest_at(
     // Social and generic capability questions do not need optional recall.
     // Relevant skills and verified agent guidance remain available for other
     // questions even when no external action verb appears in the last message.
+    let recall_query=query.to_lowercase().split_whitespace().collect::<String>();
+    let recall_requested=["기억","지난","예전","이전대화","전에말","스킬","skill","remember"]
+        .iter().any(|term|recall_query.contains(term));
+    // Current conversation and owner preferences are already core context.
+    // Ordinary model-only replies do not need cross-session memories,
+    // operational skills or old execution lessons unless recall is requested.
     let skip_optional_context = social ||
-        (private && super::context_engine::is_generic_capabilities_turn(query));
+        (private && super::context_engine::is_generic_capabilities_turn(query)) ||
+        (private && request.direct_chat && !recall_requested);
     // A user-edited full system prompt replaces the built-in narrative for
     // private chat only. Empty string is intentional (zero static prompt).
     // Runtime permission checks and tool admission remain in Rust.
@@ -322,7 +329,7 @@ fn context_block_with_manifest(
             // paged by skill_view without rebuilding this context every turn.
             // Model-only turns retain the legacy excerpt instead of losing
             // operational instructions they cannot fetch.
-            let detail = if can_fetch_skills {
+            let detail = if can_fetch_skills || skill_catalog_requested {
                 skill.get("description")
                     .or_else(|| skill.get("instructions"))
                     .and_then(|value|value.as_str())
@@ -993,6 +1000,22 @@ mod tests {
         assert!(catalog.dynamic_context.contains("video-skill"));
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn ordinary_direct_conversation_skips_optional_recall_but_explicit_skills_remain_visible() {
+        let (state,dir)=state();
+        state.store.put("skill",&json!({"id":"video-direct","scope":"global",
+            "name":"Video editor","description":"Render a video clip",
+            "instructions":"EXPENSIVE_OPERATIONAL_INSTRUCTIONS", "enabled":true,"status":"active"})).unwrap();
+        let request=TurnRequest::from_value(&json!({"input":"Render a video clip","directChat":true})).unwrap();
+        let ordinary=system_prompt_with_manifest_at(&state,&request,"private:test","Render a video clip",None,None);
+        assert!(ordinary.dynamic_context.is_empty(),"{}",ordinary.dynamic_context);
+        assert!(!ordinary.items.iter().any(|item|matches!(item["kind"].as_str(),Some("memory"|"experience"|"skill"))));
+        let explicit=system_prompt_with_manifest_at(&state,&request,"private:test","설치된 스킬 알려줘",None,None);
+        assert!(explicit.dynamic_context.contains("video-direct"));
+        assert!(!explicit.dynamic_context.contains("EXPENSIVE_OPERATIONAL_INSTRUCTIONS"),"a catalog question needs metadata, not the full skill");
+        drop(state);std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
