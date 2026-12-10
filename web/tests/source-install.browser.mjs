@@ -103,7 +103,8 @@ try{
  const chatRequests=requests.filter(body=>body.stream)
  assert.equal(chatRequests.length,2)
  assert.ok(chatRequests[1].messages.some(row=>row.role==='assistant'&&row.content===reply))
- assert.ok(chatRequests.every(body=>!body.tools?.length),'일반 채팅에 작업 도구 스키마를 보내면 안 됨')
+ assert.ok(!chatRequests[0].tools?.length,'인사에 도구 목록을 보내면 안 됨')
+ assert.deepEqual(chatRequests[1].tools.map(tool=>tool.function.name),['dominion_tool_search','dominion_tool_call'],'자동 모드의 낯선 표현도 작은 기능 검색을 유지해야 함')
  await page.locator('textarea.conversation-composer-input').fill('Rust 공식 홈페이지 검색해서 알려줘')
  await page.locator('button.conversation-composer-send[type=submit]').click()
  await waitFor(async()=>(await api('/api/sessions/'+sessionId+'/messages')).filter(row=>row.role==='assistant'&&row.content===reply).length===3,'에이전트 선택 없이 자연어 검색 실행')
@@ -118,7 +119,7 @@ try{
  await activity.locator('summary').click()
  await activity.getByText('인터넷 검색',{exact:true}).waitFor()
  await activity.locator('summary').click()
- console.log(JSON.stringify({wireMetrics:{plainChatCalls:chatRequests.length,plainChatTools:0,searchModelCalls:searchCalls.length,searchTools:searchCalls[0].tools.length,searchRequests:searches,searchRequestBytes:Buffer.byteLength(JSON.stringify(searchCalls[0]))}}))
+ console.log(JSON.stringify({wireMetrics:{plainChatCalls:chatRequests.length,plainChatTools:chatRequests.map(body=>body.tools?.length||0),searchModelCalls:searchCalls.length,searchTools:searchCalls[0].tools.length,searchRequests:searches,searchRequestBytes:Buffer.byteLength(JSON.stringify(searchCalls[0]))}}))
  await page.screenshot({path:join(results,'02-chat-desktop.png'),fullPage:true})
  for(const width of [1440,1280]){
   await page.setViewportSize({width,height:1000})

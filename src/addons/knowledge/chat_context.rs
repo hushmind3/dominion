@@ -33,7 +33,7 @@ fn owner_identity(state:&AppState)->(String,Vec<Value>){
 
 /// The established private chat prefix does not change: persona then owner.
 pub(super) fn identity_prefix(state:&AppState,request:&TurnRequest)->(String,Vec<Value>){
-    let mut text=if request.direct_chat {
+    let mut text=if request.lightweight_context() {
         crate::engine::chat::harness_prompts::effective(state,"chat.lightweight")
     } else { crate::engine::chat::harness_prompts::effective(state,"identity.agent") };
     if request.direct_chat {
@@ -125,7 +125,7 @@ pub(super) fn system_prompt_with_manifest_at(
     // operational skills or old execution lessons unless recall is requested.
     let skip_optional_context = social ||
         (private && super::context_engine::is_generic_capabilities_turn(query)) ||
-        (private && request.direct_chat && !recall_requested);
+        (private && request.lightweight_context() && !recall_requested);
     // A user-edited full system prompt replaces the built-in narrative for
     // private chat only. Empty string is intentional (zero static prompt).
     // Runtime permission checks and tool admission remain in Rust.

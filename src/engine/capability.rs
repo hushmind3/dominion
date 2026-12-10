@@ -13,18 +13,18 @@ pub fn definitions() -> Vec<Value> {
     vec![
         json!({"type":"function","function":{
             "name":SEARCH,
-            "description":"Discover available owner-enabled tools by intent. Search if a needed capability is missing; results include actual schemas for dominion_tool_call. Discovery never executes a tool.",
+            "description":"필요한 기능을 자연어로 찾습니다. 실제 도구 이름과 입력 형식을 확인한 뒤 dominion_tool_call로 실행하십시오. 검색 자체는 작업을 실행하지 않습니다.",
             "parameters":{"type":"object","properties":{
-                "query":{"type":"string","minLength":1,"maxLength":256,"description":"Required capability or service"},
+                "query":{"type":"string","minLength":1,"maxLength":256,"description":"필요한 기능 또는 서비스"},
                 "limit":{"type":"integer","minimum":1,"maximum":8}
             },"required":["query"],"additionalProperties":false}
         }}),
         json!({"type":"function","function":{
             "name":CALL,
-            "description":"Execute a tool found by dominion_tool_search in this execution. Pass its exact name and the retrieved arguments schema. Original approvals, effects, cancellation and receipts apply.",
+            "description":"이번 실행에서 찾은 도구를 정확한 이름과 입력 형식으로 실행합니다. 기존 권한·승인·취소·실행 기록을 그대로 적용합니다.",
             "parameters":{"type":"object","properties":{
                 "name":{"type":"string","minLength":1,"maxLength":128},
-                "arguments":{"type":"object","description":"Arguments from the discovered tool schema"}
+                "arguments":{"type":"object","description":"검색에서 확인한 입력 형식에 맞는 인자"}
             },"required":["name","arguments"],"additionalProperties":false}
         }})
     ]

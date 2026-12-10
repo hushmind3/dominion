@@ -599,10 +599,14 @@ async fn run_turn_body(
         && simple_creation_target.is_none() && session["delegated"]!=true
         && request.attachment_ids.is_empty()
         && !tool_catalog::private_tool_request(&request.input));
-    if social_private || plain_private {
+    if social_private || (plain_private && !request.auto_mode) || request.direct_chat {
         // A greeting cannot benefit from hundreds of registered MCP schemas
         // or a tool discovery gateway, even when tool access is enabled.
         tool_definitions.clear();
+    } else if plain_private && request.auto_mode && !tool_definitions.is_empty() {
+        // Two stable schemas, no remote catalog enumeration or routing LLM.
+        // The same effect/approval/profile boundary admits any resolved call.
+        tool_definitions = crate::engine::capability::definitions();
     }
     let casual_room = is_room && acceptance.is_none()
         && !tool_catalog::room_tool_request(&request.input);
@@ -657,7 +661,8 @@ async fn run_turn_body(
     if session["readOnly"]==true {tool_definitions.retain(|tool|tools::observational(tool_name(tool)));}
     tool_definitions.retain(|tool|tools::profile_tool_visible(&session,tool_name(tool)));
     if !is_room && request.tools_enabled && request.tools_execution_enabled
-        && simple_creation_target.is_none() && !tool_definitions.is_empty() {
+        && simple_creation_target.is_none() && !tool_definitions.is_empty()
+        && !(plain_private && request.auto_mode) {
         tool_definitions = tool_catalog::progressive_tools(
             tool_definitions, &request.input, acceptance.is_some()
         );

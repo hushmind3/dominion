@@ -186,6 +186,10 @@ pub async fn compact_session(
         .get("model")
         .and_then(|value| value.as_str())
         .unwrap_or("");
+    if !state.begin_session(&id) {
+        return error(StatusCode::CONFLICT, "대화가 진행 중입니다. 응답을 마친 뒤 압축할 수 있습니다.");
+    }
+    let _guard = state.session_guard(&id);
     match engine::compact::run(&state, &id, provider_id, model).await {
         Ok(result) => Json(result).into_response(),
         Err(message) => error(StatusCode::BAD_REQUEST, &message),

@@ -158,6 +158,8 @@ pub struct TurnRequest {
     pub agent_id: Option<String>,
     /// Explicit model-only conversation: no agent binding, tool execution or learning.
     pub direct_chat: bool,
+    /// Automatic conversation keeps a lazy capability gateway available.
+    pub auto_mode: bool,
     pub provider_id: Option<String>,
     pub model: Option<String>,
     pub tools_enabled: bool,
@@ -183,6 +185,12 @@ pub struct TurnRequest {
 }
 
 impl TurnRequest {
+    /// Use a small conversational prompt without disabling available tools.
+    pub(crate) fn lightweight_context(&self) -> bool {
+        self.direct_chat || (self.auto_mode
+            && !dominion_algorithms::tool_selection::private_tool_request(&self.input))
+    }
+
     pub fn effective_reasoning_language(&self) -> Option<&str> {
         match self.reasoning_language.as_deref() {
             Some("original") => None,
@@ -205,11 +213,12 @@ impl TurnRequest {
         if text.is_empty() && attachment_ids.is_empty() {
             return Err("메시지가 비어 있습니다.".into());
         }
-        // The UI sends the chosen mode; action intent has one owning policy in
-        // Rust, shared with tool selection, rather than a second JS keyword list.
-        let automatic_chat = value["interactionMode"] == "auto"
+        // Lexical hints select schemas; they cannot revoke an automatic
+        // request's capabilities. Unfamiliar wording is decided by the model.
+        let auto_mode = value["interactionMode"] == "auto";
+        let automatic_chat = auto_mode
             && (value["toolsEnabled"] == false || value["toolsExecutionEnabled"] == false
-                || !dominion_algorithms::tool_selection::private_tool_request(&text));
+                || context_engine::is_social_turn(&text));
         let direct_chat = value.get("directChat").and_then(Value::as_bool).unwrap_or(false)
             || automatic_chat;
         let string = |key: &str| {
@@ -232,6 +241,7 @@ impl TurnRequest {
             attachment_ids,
             agent_id: if direct_chat { None } else { string("agentId") },
             direct_chat,
+            auto_mode,
             provider_id: string("providerId"),
             model: string("model"),
             tools_enabled: !direct_chat && value
@@ -441,9 +451,9 @@ mod direct_chat_request_tests {
     }
 
     #[test]
-    fn automatic_mode_uses_the_shared_action_policy_and_preserves_explicit_boundaries() {
-        for (input, work) in [("안녕하세요",false),("검색 엔진 원리를 설명해줘",false),
-            ("같은 대화에서 이어서 답해줘",false),("그럼 빨리해",true),
+    fn automatic_mode_keeps_unknown_intents_capable_and_preserves_explicit_boundaries() {
+        for (input, work) in [("안녕하세요",false),("검색 엔진 원리를 설명해줘",true),
+            ("같은 대화에서 이어서 답해줘",true),("그럼 빨리해",true),("여기 뭐 들어있어? 직접 보고 알려줄래?",true),
             ("이 스킬 유명하더라 깔아봐라",true),("Rust 공식 홈페이지 검색해서 알려줘",true)] {
             let request=TurnRequest::from_value(&json!({"input":input,"interactionMode":"auto"})).unwrap();
             assert_eq!(request.tools_execution_enabled,work,"{input}");
