@@ -748,7 +748,8 @@ mod tests {
         let built=system_prompt_with_manifest_at(
             &state,&request,"private:direct-chat","일반 대화 해요",None,None);
         assert!(built.prompt.contains("DOMINION 대화형 AI"));
-        assert!(built.prompt.contains("일반 대화에서는 도구와 외부 작업을 실행하지 않습니다"));
+        assert!(built.prompt.contains(&crate::engine::chat::harness_prompts::effective(
+            &state,"chat.direct_no_tools")));
         assert!(!built.prompt.contains("에이전트형 AI 작업 공간"));
         assert!(!built.prompt.contains("작업 공간 루트:"));
         assert!(!built.prompt.contains("활성 에이전트:"));

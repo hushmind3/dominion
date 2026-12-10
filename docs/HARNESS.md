@@ -13,7 +13,7 @@
 - 스킬 화면 가져오기와 `skill_manage`는 동일한 저장소 가져오기 구현을 사용한다. 실제 SKILL.md와 필요한 파일을 설치하고 활성화하며, 여러 스킬 저장소에서는 대상을 선택한다. 목록·설치·활성화·비활성화 권한과 실행 영수증은 기존 게이트를 따른다. 프로세스 대기 루프를 별도로 두지 않고 공용 취소·시간 제한 실행기를 사용한다.
 - 중복 `task_result`와 초안 전용 `skill_propose`는 모델 공개 목록에서 제거했다. 저장된 작업의 호환 호출은 유지한다. 핵심 도구의 한국어 이름·설명은 `assets/tool-catalog.ko.json`에서 엔진과 React가 공유하며, 승인·실행 중 표시와 완료 후 대화 기록에 사용한다.
 
-검증 위치: [Windows·Mac 새 소스 실행](https://github.com/hushmind3/dominion/actions/runs/48540371977), [실행·복구·대화 회귀](https://github.com/hushmind3/dominion/actions/runs/48540371956), [프런트 계약](https://github.com/hushmind3/dominion/actions/runs/48540371898). 대상 소스 커밋은 `7000a5d2519e33f712cf71fbc72f08b96e68bce9`다. 새 소스 검사는 기존 의존성·빌드·사용자 DB·계정 키를 가져오지 않고 각 OS에서 설치·빌드한 실제 Rust 서버와 React 화면을 사용한다. 키 없는 프로토콜 픽스처로 대화·검색·재시작 복원을 검증하고 1440px·390px 화면과 요청 기록을 남긴다. 픽스처의 토큰 사용량은 실제 모델 청구나 GPU 속도 측정값이 아니다.
+검증 위치: [Windows·Mac 새 소스 실행](https://github.com/hushmind3/dominion/actions/runs/48540371977), [실행·복구·대화 회귀](https://github.com/hushmind3/dominion/actions/runs/48540371956), [프런트 계약](https://github.com/hushmind3/dominion/actions/runs/48540371898). 대상 소스 커밋은 `7000a5d2519e33f712cf71fbc72f08b96e68bce9`다. 새 소스 검사는 기존 의존성·빌드·사용자 DB·계정 키를 가져오지 않고 각 OS에서 설치·빌드한 실제 Rust 서버와 React 화면을 사용한다. 키 없는 프로토콜 픽스처로 대화·검색·재시작 복원을 검증하고 1440px·1280px 데스크톱 화면과 요청 기록을 남긴다. 픽스처의 토큰 사용량은 실제 모델 청구나 GPU 속도 측정값이 아니다.
 
 UI 사용성: 개인 대화와 그룹은 같은 `ToolActivity`를 사용한다. 도구 전용 기록은 작은 접힌 줄로 표시하고, 이름·설명·실행 증거는 사용자가 펼칠 때만 보여준다. 그룹 수행자는 요약에 유지하며, 상세를 닫으면 조회 구독도 해제한다. 저장된 추론은 기본 접힘이며 자동 작업 모드에서도 같은 공용 권한 메뉴를 제공한다. 개발 환경에는 승인된 `$CODEX_HOME/skills/ui-ux-pro-max`에 공식 UI UX Pro Max를 설치해 공통 컴포넌트·의미 토큰·필요할 때 상세 공개 원칙을 적용했다. 이 스킬은 DOMINION 실행 의존성이 아니다.
 

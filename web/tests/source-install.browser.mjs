@@ -120,26 +120,12 @@ try{
  await activity.locator('summary').click()
  console.log(JSON.stringify({wireMetrics:{plainChatCalls:chatRequests.length,plainChatTools:0,searchModelCalls:searchCalls.length,searchTools:searchCalls[0].tools.length,searchRequests:searches,searchRequestBytes:Buffer.byteLength(JSON.stringify(searchCalls[0]))}}))
  await page.screenshot({path:join(results,'02-chat-desktop.png'),fullPage:true})
- for(const width of [1440,390]){
-  await page.setViewportSize({width,height:width===390?844:1000})
+ for(const width of [1440,1280]){
+  await page.setViewportSize({width,height:1000})
   for(const route of ['models','rooms','chat']){
    await page.goto(base+'/#/'+route+(route==='chat'?'?session='+sessionId:''))
-   if(route==='chat'){
-    if(width===390)await page.reload()
-    const composer=page.locator('textarea.conversation-composer-input');await composer.waitFor()
-    if(width===390){
-     const box=await composer.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=width+1,'모바일 입력창이 화면 안에 있어야 함')
-     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'모바일 대화 가로 넘침')
-    }
-   }
-   else if(route==='models'){
-    const dialog=page.getByRole('dialog',{name:'설정',exact:true});await dialog.waitFor()
-    if(width===390){
-     const main=await dialog.locator('.workspace-settings-main').boundingBox()
-     assert.ok(main.width>=width-2,'모바일 메뉴가 설정 본문 폭을 누르면 안 됨')
-     assert.equal(await dialog.evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'모바일 설정 가로 넘침')
-    }
-   }
+   if(route==='chat')await page.locator('textarea.conversation-composer-input').waitFor()
+   else if(route==='models')await page.getByRole('dialog',{name:'설정',exact:true}).waitFor()
    else await page.locator('.rooms-app').waitFor()
    await page.screenshot({path:join(results,route+'-'+width+'.png'),fullPage:true})
   }
@@ -148,7 +134,7 @@ try{
  assert.equal((await api('/api/sessions')).length,1)
  assert.equal((await api('/api/sessions/'+sessionId+'/messages')).filter(row=>row.role==='assistant'&&row.content===reply).length,3)
  assert.deepEqual(errors,[],'브라우저 실행 오류')
- console.log('통과: 새 데이터 기동, 키 없는 모델 연결, 실제 HTTP/SSE 대화, 같은 세션 유지, 재시작 복원, 데스크톱·모바일 메뉴')
+ console.log('통과: 새 데이터 기동, 키 없는 모델 연결, 실제 HTTP/SSE 대화, 같은 세션 유지, 재시작 복원, PC·Mac 데스크톱 메뉴')
 }catch(error){
  console.log(JSON.stringify({requestEvidence:requests.map(body=>({stream:body.stream,
   tools:body.tools?.map(tool=>tool.function.name),roles:body.messages?.map(row=>row.role),

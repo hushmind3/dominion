@@ -122,14 +122,15 @@ mod tests {
             "input":"야","directChat":true,"toolsEnabled":false,"toolsExecutionEnabled":false
         })).unwrap();
         let before=crate::engine::chat::context::identity_prefix(&state,&request).0;
-        assert!(before.contains("자연스럽고 정확하게 답하십시오."));
+        let default_prompt=spec("chat.lightweight").unwrap().default;
+        assert!(before.starts_with(default_prompt));
         state.store.put("harness_prompt_override",&json!({
             "id":"chat.lightweight","text":"서브2에서 수정한 짧은 대화 지침.",
             "revision":"one"
         })).unwrap();
         let after=crate::engine::chat::context::identity_prefix(&state,&request).0;
         assert!(after.starts_with("서브2에서 수정한 짧은 대화 지침."));
-        assert!(!after.contains("자연스럽고 정확하게 답하십시오."));
+        assert!(!after.contains(default_prompt));
         assert_eq!(revision(&state,"chat.lightweight"),"one");
         state.store.remove("harness_prompt_override","chat.lightweight");
         assert_eq!(effective(&state,"chat.lightweight"),spec("chat.lightweight").unwrap().default);
