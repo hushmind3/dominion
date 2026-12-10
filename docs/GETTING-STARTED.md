@@ -31,7 +31,7 @@ Git for Windows, Node.js, rustup을 설치한다. Rust 설치 안내에 따라 V
 macOS 터미널과 Windows PowerShell에서 동일하게 실행한다.
 
 ```text
-git clone https://github.com/hushmind3/dominion.git
+git clone --branch branch1 --single-branch https://github.com/hushmind3/dominion.git
 cd dominion
 npm ci --prefix web
 npm run build --prefix web
@@ -41,8 +41,8 @@ cargo run --release -- --home .
 브라우저에서 `http://127.0.0.1:4317`을 연다. 첫 화면은 새 채팅이다.
 
 1. 모델 관리에서 API 또는 로컬 제공자를 연결한다.
-2. 채팅에서 모델을 고르고 실제 작업을 맡긴다. 도구 실행과 자동 학습은 설정에서 조절한다.
-5. 화면의 중단 버튼으로 실행을 멈출 수 있다. 실패·연구 기록과 기존 채택 버전은 보존된다.
+2. 채팅에서 모델을 고르고 실제 작업을 맡긴다. 기본 모드는 대화·작업 자동이다. 대화만 모드와 도구 비활성화 설정은 자동 실행보다 우선하며, 자동 학습은 별도로 켤 수 있다.
+3. 화면의 중단 버튼으로 실행을 멈출 수 있다. 실패·연구 기록과 기존 채택 버전은 보존된다.
 
 로컬 야간 설정은 로컬 제공자를 선택하고 유료 전환을 금지한다. 충분한 RAM/VRAM이 필요한지는 선택한 모델 크기에 따라 달라진다. API 제공자의 사용량/청구 정책은 제공자에서 확인한다.
 
