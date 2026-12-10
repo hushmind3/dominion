@@ -80,7 +80,7 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
  const catalogueScroll=useRef<HTMLDivElement>(null)
  const localPicker=['127.0.0.1','localhost','[::1]'].includes(window.location.hostname)
  const unsupported=t('models.ui.unsupported')
- const [context,setContext]=useState(4096)
+ const [context,setContext]=useState(16384)
  const refresh=useCallback(async()=>{
   const results=await Promise.allSettled([get<Installed[]>('/api/model-library/installed'),get<Job[]>('/api/model-library/jobs'),get<Runtime>('/api/model-library/runtime'),get<any>('/api/model-library/runtimes')])
   if(results[0].status==='fulfilled')setInstalled(results[0].value)

@@ -400,7 +400,7 @@ pub(super) async fn dispatch_tool_call(
     let needs_approval = if call.name.starts_with("mcp__") {
         crate::engine::extensions::tools::mcp_requires_approval(state, &call.name)
     } else {
-        tools::requires_approval(&call.name)
+        tools::requires_approval_for(&call.name,&arguments)
     };
     let operation_id = format!("{execution_id}:{round}:{call_index}:{}", call.id);
     let mut allowed = if !role_admitted || effect_block.is_some() {

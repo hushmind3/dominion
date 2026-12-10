@@ -218,6 +218,10 @@ pub fn requires_approval(name: &str) -> bool {
     )
 }
 
+pub fn requires_approval_for(name:&str,args:&Value)->bool{
+    requires_approval(name) && !(name=="skill_manage" && args["action"]=="list")
+}
+
 pub fn observational(name:&str)->bool{
     matches!(name,"dominion_tool_search" | "dominion_tool_call" | "workspace_git_status"|"workspace_git_diff"|"workspace_list"|"workspace_read"|"workspace_read_range"|"code_search"|"file_list"|"file_read"|"memory_search"|"skill_view"|"web_search"|"http_fetch"|"task_status"|"task_result"|"account_status"|"github_file_read"|"github_repositories")
 }
