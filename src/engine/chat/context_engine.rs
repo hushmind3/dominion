@@ -115,7 +115,8 @@ pub(super) fn compile_private(
     // Keep a small floor for the current owner's explicit question; a large
     // user-supplied message is never truncated by this selector.
     let available=capacity.saturating_sub(fixed_tokens.saturating_add(reserve));
-    let history_target_tokens=available.min(8_000);
+    let summary_tokens=state.store.get("session_compaction",session_id).and_then(|row|row["summary"].as_str().map(room_context::estimate)).unwrap_or(0);
+    let history_target_tokens=available.saturating_sub(summary_tokens).min(8_000);
     // The previous 3-bytes-per-token proxy dropped an immediately preceding
     // 24KB ASCII owner message even though it fit the model's 8K-token
     // history allocation. Use the conservative 4-char ASCII upper envelope;

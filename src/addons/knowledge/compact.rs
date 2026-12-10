@@ -91,10 +91,11 @@ pub async fn run(
         .get("session_compaction", session)
         .and_then(|row| row["summary"].as_str().map(str::to_string))
         .unwrap_or_default();
+    let summary_output=(route.context_tokens.unwrap_or(32768)/8).clamp(256,SUMMARY_OUTPUT);
     let input_limit = route
         .context_tokens
         .unwrap_or(32_768)
-        .saturating_sub(SUMMARY_OUTPUT + 1024)
+        .saturating_sub(summary_output + 512)
         .min(24_000) as usize;
     let mut used = crate::engine::chat::estimate_context(&prior) + 200;
     let mut lines = Vec::new();
@@ -172,7 +173,8 @@ pub async fn before_turn(
     {
         return Ok(());
     }
-    let threshold = history_budget(context, output, 1024) * 3 / 4;
+    let summary_tokens=state.store.get("session_compaction",session).and_then(|row|row["summary"].as_str().map(crate::engine::chat::estimate_context)).unwrap_or(0);
+    let threshold = history_budget(context, output, 1024+summary_tokens) * 9 / 10;
     for _ in 0..4 {
         let rows = unsummarized(state, session)?;
         if tail_tokens(&rows) < threshold || cut_before_recent_turns(&rows) == 0 {

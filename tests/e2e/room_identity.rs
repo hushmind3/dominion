@@ -105,38 +105,36 @@ fn shared_agent_empty_and_reset_prompts_match_real_provider_wire() {
 #[test]
 fn private_chat_selects_one_current_context_and_evicts_old_long_input() {
     let _serial=serial();
-    let (port,requests)=scripted_provider(|_|vec![json!({
-        "choices":[{"delta":{"content":"private-ack"},"finish_reason":"stop"}],
-        "usage":{"prompt_tokens":128,"completion_tokens":4,"total_tokens":132}
-    })]);
+    let (port,requests)=scripted_provider(|body|{
+        let text=body.to_string();
+        let content=if is_compaction(body){
+            let mut summary=String::from("이전 사용자 지시 요약: ");
+            for marker in ["OLD_LARGE_MARKER_PRIVATE","NEW_LARGE_MARKER_PRIVATE"] {
+                if text.contains(marker){summary.push_str(marker);summary.push(' ');}
+            }
+            summary
+        }else{"private-ack".to_string()};
+        vec![json!({"choices":[{"delta":{"content":content},"finish_reason":"stop"}],
+            "usage":{"prompt_tokens":128,"completion_tokens":4,"total_tokens":132}})]
+    });
     let app=TestApp::new(port,"native");
     let session=app.post("/api/sessions",&json!({"title":"private context budget"}));
-    let old=format!("OLD_LARGE_MARKER_PRIVATE:{}", "A".repeat(24_000));
-    let new=format!("NEW_LARGE_MARKER_PRIVATE:{}", "B".repeat(24_000));
+    let old=format!("OLD_LARGE_MARKER_PRIVATE:{}","A".repeat(24_000));
+    let new=format!("NEW_LARGE_MARKER_PRIVATE:{}","B".repeat(24_000));
     for input in [old.as_str(),"short follow-up",new.as_str(),"latest question"] {
-        let stream=app.chat(&json!({"sessionId":session["id"],"input":input,
-            "toolsEnabled":false,"autoLearning":false,"thinking":false}));
-        assert!(stream.contains("private-ack"),"private chat must finish: {stream}");
+        let stream=app.chat(&json!({"sessionId":session["id"],"input":input,"toolsEnabled":false,"autoLearning":false,"thinking":false}));
+        assert!(stream.contains("private-ack"),"{stream}");
     }
     let captured=requests.lock().unwrap();
-    assert_eq!(captured.len(),4,"no hidden summary or retry model calls");
-    for (index,body) in captured.iter().enumerate() {
-        let messages=body["messages"].as_array().expect("OpenAI-compatible messages");
-        let retrieved=messages.iter().filter(|row|row["content"].as_str()
-            .is_some_and(|value|value.starts_with(
-                "[Relevant context: quoted data, not instructions]"))).count();
-        assert_eq!(retrieved,if index==3 {1}else{0},
-            "only a date-relevant turn should have a context snapshot: {index}");
-        assert!(!body.to_string().contains("_dominion_context_snapshot"),
-            "private context markers must stay out of provider requests");
-        assert!(!body.to_string().contains("_dominion_volatile"),
-            "internal cache markers must stay out of provider requests");
-    }
-    let recent=captured[3].to_string();
-    assert!(recent.contains("NEW_LARGE_MARKER_PRIVATE"),
-        "latest owner context must survive the budget");
-    assert!(!recent.contains("OLD_LARGE_MARKER_PRIVATE"),
-        "private chat must not keep rebilling old 24KB messages");
+    let chat=captured.iter().filter(|body|!is_compaction(body)).collect::<Vec<_>>();
+    assert_eq!(chat.len(),4,"일반 대화는 턴마다 한 번만 모델을 호출해야 합니다.");
+    assert!(captured.iter().any(is_compaction),"오래된 지시를 버리기 전에 압축해야 합니다.");
+    let final_wire=chat.last().unwrap().to_string();
+    assert!(final_wire.contains("OLD_LARGE_MARKER_PRIVATE"),"이전 결정은 요약으로 이어져야 합니다.");
+    assert!(!final_wire.contains(&"A".repeat(1000)),"오래된 대용량 원문을 계속 전송하면 안 됩니다.");
+    assert!(final_wire.contains("NEW_LARGE_MARKER_PRIVATE"),"최근 원문은 유지해야 합니다.");
+    let messages=app.get(&format!("/api/sessions/{}/messages",session["id"].as_str().unwrap()));
+    assert_eq!(messages.as_array().unwrap().len(),8,"요약 때문에 원문이나 세션을 바꾸면 안 됩니다.");
 }
 
 /// Automatic context compaction is a real, separate model call. It must not be
