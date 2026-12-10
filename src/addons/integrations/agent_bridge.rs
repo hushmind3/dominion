@@ -8,7 +8,7 @@ use crate::{addons::jobs::JobContext,state::AppState};
 use serde_json::{json,Value};
 use sha2::{Digest,Sha256};
 use std::{path::Path,time::Duration};
-use tokio::{io::AsyncReadExt,process::Command};
+use tokio::io::AsyncReadExt;
 #[path = "agent_protocol.rs"]
 mod agent_protocol;
 
@@ -311,7 +311,7 @@ pub async fn inspect(
         .ok_or("이 외부 Agent 실행은 이미 기록되어 있습니다. 중단 후 자동 재실행하지 않습니다.")?;
     context.state.bus.record("external_agent_run",&started);
     let (binary,argv)=kind.command_with_resume(prompt,resume_session.as_deref())?;
-    let mut command=Command::new(binary);
+    let mut command=crate::platform::process::command(binary);
     command.args(argv).current_dir(&workspace)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())

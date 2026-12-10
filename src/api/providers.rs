@@ -8,7 +8,7 @@ use tokio::net::TcpListener;
 use super::response::error;
 
 fn home_file(relative: &str) -> Option<std::path::PathBuf> {
-    std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(relative))
+    crate::platform::process::home_dir().map(|home| home.join(relative))
 }
 
 fn codex_home_file(name: &str) -> Option<std::path::PathBuf> {
@@ -21,7 +21,7 @@ fn codex_home_file(name: &str) -> Option<std::path::PathBuf> {
 /// Codex stores a ChatGPT OAuth session in ~/.codex/auth.json. Only the
 /// presence and account are exposed to the UI; tokens never leave the vault.
 fn codex_auth() -> Result<Value, String> {
-    let path = codex_home_file("auth.json").ok_or("CODEX_HOME/HOME 환경변수를 찾을 수 없습니다.")?;
+    let path = codex_home_file("auth.json").ok_or("CODEX_HOME/HOME/USERPROFILE 환경변수를 찾을 수 없습니다.")?;
     let text = std::fs::read_to_string(&path)
         .map_err(|_| "Codex 로그인 정보를 찾을 수 없습니다. Codex 앱에서 먼저 로그인하세요.")?;
     let value: Value = serde_json::from_str(&text)
@@ -604,7 +604,7 @@ async fn claude_cli_authenticated() -> bool {
         .unwrap_or_else(|| std::path::PathBuf::from("claude"));
     let status = tokio::time::timeout(
         Duration::from_secs(4),
-        tokio::process::Command::new(binary).args(["auth", "status"]).kill_on_drop(true).output(),
+        crate::platform::process::command(binary).args(["auth", "status"]).kill_on_drop(true).output(),
     ).await;
     matches!(status,
         Ok(Ok(output)) if output.status.success()
@@ -1579,7 +1579,7 @@ pub async fn test_provider(
         .map(str::to_string)
         .or_else(|| state.read_secret(&format!("provider:{id}")))
         .unwrap_or_default();
-    if key.is_empty() {
+    if key.is_empty() && matches!(provider["kind"].as_str(), Some("codex" | "anthropic")) {
         return Json(json!({"ok":false,"message":"API 키가 저장되어 있지 않습니다."})).into_response();
     }
     let key = key.trim();
@@ -1653,7 +1653,7 @@ pub async fn test_provider(
         }
         client
             .post(format!("{base}/responses"))
-            .header("Authorization", format!("Bearer {key}"))
+            
             .header("chatgpt-account-id", account)
             .header("OpenAI-Beta", "responses=experimental")
             .header("originator", "codex_cli_rs")
@@ -1668,11 +1668,11 @@ pub async fn test_provider(
     } else if opencode_go {
         // No model generation is charged for this credential check.
         client.get("https://opencode.ai/inference/go/v1/models")
-            .header("Authorization", format!("Bearer {key}"))
+            
     } else if cloudflare {
         client
             .post(format!("{base}/chat/completions"))
-            .header("Authorization", format!("Bearer {key}"))
+            
             .json(&json!({
                 "model":tested_model,
                 "messages":[{"role":"user","content":"ping"}],
@@ -1681,12 +1681,12 @@ pub async fn test_provider(
             }))
     } else if kind == "ollama" {
         client
-            .get(format!("{}/models", base.trim_end_matches("/v1").trim_end_matches('/')))
-            .header("Authorization", format!("Bearer {key}"))
+            .get(format!("{}/api/tags", base.trim_end_matches("/v1").trim_end_matches('/')))
+            
     } else if kind == "openai" && !model.is_empty() {
         client
             .post(format!("{base}/chat/completions"))
-            .header("Authorization", format!("Bearer {key}"))
+            
             .json(&json!({
                 "model":model,
                 "messages":[{"role":"user","content":"ping"}],
@@ -1701,8 +1701,9 @@ pub async fn test_provider(
     } else {
         client
             .get(format!("{base}/models"))
-            .header("Authorization", format!("Bearer {key}"))
+            
     };
+    let request = if key.is_empty() || kind == "anthropic" { request } else { request.bearer_auth(&key) };
     match request.send().await {
         Ok(response) if response.status().is_success() => {
             Json(json!({
@@ -1803,7 +1804,7 @@ async fn codex_models_live(
     // version, then retry with the installed CLI's version.
     let mut versions = vec!["99.0.0".to_string()];
     let cli_version = tokio::time::timeout(Duration::from_secs(3),
-        tokio::process::Command::new("codex").arg("--version").output()
+        crate::platform::process::command("codex").arg("--version").output()
     ).await.ok().and_then(Result::ok)
         .and_then(|output|String::from_utf8(output.stdout).ok())
         .and_then(|stdout|stdout.split_whitespace()

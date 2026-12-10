@@ -34,15 +34,8 @@ fn command(source:&str, provider:Option<&str>)->Result<(&'static str,Vec<String>
         _=>Err("지원하지 않는 인증 소스입니다.".into())
     }
 }
-fn home()->Option<PathBuf>{std::env::var_os("HOME").map(PathBuf::from)}
-fn binary(name:&str)->Option<PathBuf>{
-    let mut dirs=Vec::new();
-    if let Some(h)=home(){dirs.push(h.join(".local/bin"));dirs.push(h.join(".bun/bin"));}
-    dirs.extend(["/opt/homebrew/bin","/usr/local/bin","/usr/bin"].into_iter().map(PathBuf::from));
-    if let Some(p)=std::env::var_os("PATH"){dirs.extend(std::env::split_paths(&p));}
-    dirs.into_iter().flat_map(|dir|["",".exe",".cmd"].into_iter().map(move |ext|dir.join(format!("{name}{ext}"))))
-        .find(|path|path.is_file())
-}
+fn home()->Option<PathBuf>{crate::platform::process::home_dir()}
+fn binary(name:&str)->Option<PathBuf>{crate::platform::process::executable(name)}
 fn credential_marker(source:&str)->Option<u128>{
     let h=home()?;
     let paths:Vec<PathBuf>=match source{
@@ -84,7 +77,7 @@ fn github_device_code(text:&str)->Option<String>{
 }
 async fn import_cli_github(state:&AppState)->Result<(),String>{
     let exe=binary("gh").ok_or("GitHub CLI가 설치되지 않았습니다.")?;
-    let output=tokio::time::timeout(Duration::from_secs(10),Command::new(exe)
+    let output=tokio::time::timeout(Duration::from_secs(10),crate::platform::process::command(exe)
         .args(["auth","token","--hostname","github.com"]).kill_on_drop(true).output())
         .await.map_err(|_|"GitHub CLI 토큰 조회 시간 초과")?
         .map_err(|e|format!("GitHub CLI 토큰 조회 실패: {e}"))?;
@@ -103,7 +96,7 @@ pub(super) async fn credential_verified(source:&str)->bool{
     let name=match source{"claude"=>"claude","opencode"=>"opencode","github"=>"gh",_=>return false};
     let Some(exe)=binary(name)else{return false;};
     let args:&[&str]=match source{"claude"=>&["auth","status"],"github"=>&["auth","status","--hostname","github.com"],_=>&["auth","list","--format","json"]};
-    let output=tokio::time::timeout(Duration::from_secs(5),Command::new(exe).args(args).kill_on_drop(true).output()).await;
+    let output=tokio::time::timeout(Duration::from_secs(5),crate::platform::process::command(exe).args(args).kill_on_drop(true).output()).await;
     let Ok(Ok(output))=output else{return false;};
     if !output.status.success(){return false;}
     if source=="github"{return true;}
@@ -171,13 +164,10 @@ fn make_process(exe:&FilePath,args:&[String])->Command{
         c.args(["-q","-f","-c",&line,"/dev/null"]);c
     };
     #[cfg(windows)]
-    let mut p={let mut c=Command::new(exe);c.args(args);c};
+    let mut p={let mut c=crate::platform::process::command(exe);c.args(args);c};
     if let Some(h)=home(){p.current_dir(h);}
     // launchd on macOS often has /usr/bin only: npm/bun CLI shims must still find node.
-    let mut paths=vec![PathBuf::from("/opt/homebrew/bin"),PathBuf::from("/usr/local/bin")];
-    if let Some(h)=home(){paths.insert(0,h.join(".bun/bin"));paths.insert(0,h.join(".local/bin"));}
-    if let Some(old)=std::env::var_os("PATH"){paths.extend(std::env::split_paths(&old));}
-    if let Ok(joined)=std::env::join_paths(paths){p.env("PATH",joined);}
+    if let Some(path)=crate::platform::process::child_path(exe){p.env("PATH",path);}
     p.env("TERM","xterm-256color").env("COLUMNS","240").env("NO_COLOR","1");
     p.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     p

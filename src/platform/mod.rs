@@ -1,6 +1,7 @@
 //! Explicit platform integration and compatibility launch commands. The Rust
 //! server and native Tauri host do not depend on a browser or launchd at runtime.
 use std::path::{Path, PathBuf};
+pub mod process;
 #[cfg(target_os = "macos")]
 mod macos;
 

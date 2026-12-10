@@ -170,7 +170,7 @@ pub(super) async fn run(
     parent_execution:Option<&str>,external_id:&str
 )->Result<(String,String,Option<String>),String>{
     let (binary,argv)=kind.command(prompt);
-    let mut cmd=Command::new(binary);
+    let mut cmd=crate::platform::process::command(binary);
     cmd.args(argv);
     run_with_command(context,kind,session,workspace,prompt,resume,generation,
         parent,parent_execution,external_id,cmd).await
@@ -422,7 +422,7 @@ else:
             state.store.put("job",&json!({"id":job_id,"kind":"prompt",
                 "status":"running"})).unwrap();
             let ctx=JobContext::new(state.clone(),job_id);
-            let mut cmd=Command::new("python3");
+            let mut cmd=tokio::process::Command::new("python3");
             cmd.args(["-u","-c",script,arg]);
             let root_owned=root.clone();
             let run_id=format!("external:rpc-{arg}");

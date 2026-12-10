@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 /// Skill catalog: scans SKILL.md trees and installs a copy into the data dir.
 /// No Node process is involved; this is plain Rust filesystem work.
 pub fn roots(state: &AppState) -> Vec<(String, PathBuf)> {
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = crate::platform::process::home_dir().unwrap_or_default();
     vec![
         ("DOMINION".to_string(), state.config.data_dir.join("skills")),
         (

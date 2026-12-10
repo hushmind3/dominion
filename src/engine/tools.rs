@@ -1001,11 +1001,10 @@ fn valid_executable(command: &str) -> bool {
 }
 
 async fn executable(command: &str, args: &[String], cwd: &Path) -> Result<Value, String> {
-    use tokio::process::Command;
     if !valid_executable(command) {
         return Err("Invalid executable".into());
     }
-    let mut child = Command::new(command);
+    let mut child = crate::platform::process::command(command);
     child.args(args).current_dir(cwd);
     let output = run_command(&mut child, Duration::from_secs(120)).await?;
     Ok(output_payload(&output))

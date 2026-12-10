@@ -14,7 +14,7 @@ pub const TOOL:&str="mcp__dominion_plugin_host__invoke";
 pub struct Host { child:Option<tokio::process::Child>,port:u16,token:String }
 fn root(state:&AppState)->PathBuf{state.config.data_dir.join("plugin-host")}
 fn installed_runtime()->Option<(PathBuf,PathBuf)>{
-    let home=std::env::var_os("HOME").or_else(||std::env::var_os("USERPROFILE")).map(PathBuf::from)?;
+    let home=crate::platform::process::home_dir()?;
     let tools=home.join(".openclaw/tools");
     let mut prefixes=vec![tools.join("node")];
     if let Ok(entries)=std::fs::read_dir(&tools){prefixes.extend(entries.flatten().map(|entry|entry.path()));}

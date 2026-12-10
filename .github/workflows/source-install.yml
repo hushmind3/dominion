@@ -1,0 +1,48 @@
+name: Windows and Mac clean source execution
+on:
+  workflow_dispatch:
+  push:
+    branches: [branch1]
+    paths: ['src/**', 'crates/**', 'tests/**', 'web/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/source-install.yml']
+  pull_request:
+    branches: [branch1]
+    paths: ['src/**', 'crates/**', 'tests/**', 'web/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/source-install.yml']
+permissions:
+  contents: read
+concurrency:
+  group: source-install-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      # No restored target, node_modules, frontend bundle or runtime database.
+      - name: Install and build exactly the checked-out source
+        run: |
+          npm ci --prefix web --no-audit --no-fund
+          npm run typecheck --prefix web
+          npm run build --prefix web
+          cargo build --locked --bin dominion
+      - name: Native regressions including Windows executable and home handling
+        run: cargo test --locked --workspace
+      - name: Install test browser
+        run: npx --prefix web playwright install chromium
+      - name: First-run UI, model transport and same-session persistence
+        run: node web/tests/source-install.browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-install-${{ matrix.os }}
+          path: web/test-results/source-install/
+          if-no-files-found: warn
+          retention-days: 7

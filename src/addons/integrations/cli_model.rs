@@ -5,23 +5,10 @@ use serde_json::{json,Value};
 use std::{path::PathBuf,process::Stdio,time::Duration};
 use tokio::process::Command;
 
-fn executable(name:&str)->Option<PathBuf>{
- let mut dirs=Vec::new();
- if let Some(h)=std::env::var_os("HOME").map(PathBuf::from){
-  dirs.extend([h.join(".local/bin"),h.join(".bun/bin"),h.join(".npm-global/bin")]);
- }
- dirs.extend(["/opt/homebrew/bin","/usr/local/bin","/usr/bin"].into_iter().map(PathBuf::from));
- if let Some(path)=std::env::var_os("PATH"){dirs.extend(std::env::split_paths(&path));}
- dirs.into_iter().flat_map(|dir|["",".exe",".cmd"].into_iter().map(move |ext|dir.join(format!("{name}{ext}"))))
-  .find(|path|path.is_file())
-}
+fn executable(name:&str)->Option<PathBuf>{crate::platform::process::executable(name)}
 
 fn prep(command:&mut Command) {
- let mut paths=vec![PathBuf::from("/opt/homebrew/bin"),PathBuf::from("/usr/local/bin")];
- if let Some(h)=std::env::var_os("HOME").map(PathBuf::from){
-  paths.insert(0,h.join(".local/bin"));paths.insert(0,h.join(".bun/bin"));
- }
- if let Some(path)=std::env::var_os("PATH"){paths.extend(std::env::split_paths(&path));}
+ let paths=crate::platform::process::search_dirs();
  if let Ok(path)=std::env::join_paths(paths){command.env("PATH",path);}
  // No project files are exposed to a third-party CLI. The DOMINION harness
  // remains the only authority for file/process/tool mutations.
@@ -84,7 +71,7 @@ fn output_text(source:&str,output:&str)->Result<String,String>{
 pub async fn generate(source:&str,model:&str,messages:&[Value])->Result<String,String>{
  let exe=binary(source)?;
  let prompt=prompt(messages)?;
- let mut command=Command::new(exe);
+ let mut command=crate::platform::process::command(exe);
  match source {
   "claude"=>{
    command.args(["-p","--output-format","json","--tools",""]);
@@ -127,7 +114,7 @@ pub async fn models(source:&str)->Result<Vec<Value>,String>{
   return Ok(vec![json!({"id":id,"name":name,"freeStatus":"unknown","freeSource":"cli-session"})]);
  }
  let exe=binary("opencode")?;
- let mut command=Command::new(exe);
+ let mut command=crate::platform::process::command(exe);
  command.arg("models");prep(&mut command);
  let output=tokio::time::timeout(Duration::from_secs(20),command.output()).await
   .map_err(|_|"OpenCode 모델 조회 시간 초과".to_string())?.map_err(|e|e.to_string())?;

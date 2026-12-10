@@ -233,8 +233,7 @@ pub async fn fresh_access(
         // without refreshing/revoking its refresh token ourselves.
         let home = std::env::var_os("CODEX_HOME")
             .map(std::path::PathBuf::from)
-            .or_else(||std::env::var_os("HOME")
-                .map(|path|std::path::PathBuf::from(path).join(".codex")));
+            .or_else(||crate::platform::process::home_dir().map(|path|path.join(".codex")));
         if let Some(path) = home.map(|dir|dir.join("auth.json")) {
             if let Ok(contents) = std::fs::read_to_string(path) {
                 if let Ok(cli) = serde_json::from_str::<Value>(&contents) {
