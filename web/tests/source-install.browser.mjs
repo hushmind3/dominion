@@ -91,7 +91,7 @@ try{
  await page.getByRole('button',{name:'모델 선택',exact:true}).click()
  await page.getByRole('option').filter({hasText:model}).click()
  assert.equal((await api('/api/providers')).find(row=>row.id===provider.id).observedModelCapabilities[model].contextTokens,262144)
- await page.locator('textarea.conversation-composer-input').fill('안녕하세요. 간단히 인사해줘')
+ await page.locator('textarea.conversation-composer-input').fill('안녕하세요')
  await page.locator('button.conversation-composer-send[type=submit]').click()
  await page.locator('[data-message-role=assistant]').filter({hasText:reply}).waitFor()
  const sessions=await api('/api/sessions');assert.equal(sessions.length,1)

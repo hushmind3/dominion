@@ -953,3 +953,52 @@ fn private_chat_declared_256k_continues_after_a_tool_with_hundred_k_input() {
     assert!(messages.as_array().unwrap().iter().any(|row|
         row["role"]=="user" && row["content"]==input),"the original 100K input remains exact");
 }
+
+
+#[test]
+fn automatic_unfamiliar_intent_discovers_and_executes_without_a_routing_model() {
+    let _serial=serial();
+    let (port, requests)=scripted_provider(|body| {
+        let messages=body["messages"].as_array().unwrap();
+        let last=messages.last().unwrap();
+        let available=body["tools"].as_array().is_some_and(|tools|
+            tools.iter().any(|tool|tool["function"]["name"]=="dominion_tool_search"));
+        let owner=messages.iter().rev().find(|row|row["role"]=="user")
+            .and_then(|row|row["content"].as_str()).unwrap_or("");
+        let next=if last["tool_call_id"]=="automatic-search" {
+            Some(("automatic-call","dominion_tool_call",json!({"name":"workspace_list","arguments":{"path":"."}})))
+        } else if available && last["role"]!="tool" && owner.contains("여기 뭐 들어있어") {
+            Some(("automatic-search","dominion_tool_search",json!({"query":"workspace_list","limit":1})))
+        } else {None};
+        if let Some((id,name,args))=next {
+            vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":id,"type":"function","function":{"name":name,"arguments":args.to_string()}}]},"finish_reason":"tool_calls"}]})]
+        } else {
+            vec![json!({"choices":[{"delta":{"content":"automatic-complete"},"finish_reason":"stop"}]})]
+        }
+    });
+    let app=TestApp::new(port,"native");
+    let session=app.post("/api/sessions",&json!({"title":"unfamiliar natural request"}));
+    std::fs::write(app.root.join("natural-request-evidence.txt"),"real workspace entry").unwrap();
+    let request=json!({"sessionId":session["id"],"interactionMode":"auto","thinking":false,
+        "input":"여기 뭐 들어있어? 직접 보고 알려줄래?"});
+    assert!(app.chat(&request).contains("automatic-complete"));
+    {
+        let seen=requests.lock().unwrap();
+        assert_eq!(seen.len(),3,"search, admitted execution, answer: no routing-model pass");
+        assert_eq!(seen[0]["tools"].as_array().unwrap().iter()
+            .map(|tool|tool["function"]["name"].as_str().unwrap()).collect::<Vec<_>>(),
+            ["dominion_tool_search","dominion_tool_call"]);
+        let evidence=seen[2]["messages"].as_array().unwrap().iter()
+            .find(|row|row["tool_call_id"]=="automatic-call").unwrap();
+        assert!(evidence.to_string().contains("natural-request-evidence.txt"),"must see a real filesystem result");
+    }
+    let followup=json!({"sessionId":session["id"],"interactionMode":"auto","thinking":false,
+        "input":"방금 결과를 한 문장으로 말해줘"});
+    assert!(app.chat(&followup).contains("automatic-complete"));
+    assert_eq!(requests.lock().unwrap().len(),4,"conversation needs one answer call, zero tools");
+    let mut disabled=request; disabled["toolsEnabled"]=json!(false);
+    assert!(app.chat(&disabled).contains("automatic-complete"));
+    let seen=requests.lock().unwrap();
+    assert_eq!(seen.len(),5);
+    assert!(seen.last().unwrap()["tools"].is_null(),"explicit denial remains authoritative");
+}

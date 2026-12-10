@@ -599,14 +599,12 @@ async fn run_turn_body(
         && simple_creation_target.is_none() && session["delegated"]!=true
         && request.attachment_ids.is_empty()
         && !tool_catalog::private_tool_request(&request.input));
+    let lazy_automatic = plain_private && request.auto_mode && !social_private
+        && !request.direct_chat && !tool_definitions.is_empty();
     if social_private || (plain_private && !request.auto_mode) || request.direct_chat {
         // A greeting cannot benefit from hundreds of registered MCP schemas
         // or a tool discovery gateway, even when tool access is enabled.
         tool_definitions.clear();
-    } else if plain_private && request.auto_mode && !tool_definitions.is_empty() {
-        // Two stable schemas, no remote catalog enumeration or routing LLM.
-        // The same effect/approval/profile boundary admits any resolved call.
-        tool_definitions = crate::engine::capability::definitions();
     }
     let casual_room = is_room && acceptance.is_none()
         && !tool_catalog::room_tool_request(&request.input);
@@ -629,6 +627,10 @@ async fn run_turn_body(
     let discovery=discovery_decision.selection;
     if !is_room {
         tool_definitions = select_tool_definitions(tool_definitions, &request.input, &discovery);
+    }
+    if lazy_automatic {
+        // Schema ranking is a hint, never a capability gate for new wording.
+        tool_definitions = crate::engine::capability::definitions();
     }
     if simple_creation_target.is_some() {
         // A concrete file creation has no use for web, memory, delegation or
