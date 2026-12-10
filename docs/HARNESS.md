@@ -370,3 +370,12 @@ automatically inherits the desktop application's learning database.
 회귀 검사는 `automatic_unfamiliar_intent_discovers_and_executes_without_a_routing_model`, `automatic_development_continues_after_file_change_to_execution_and_answer`, `read_page_tests` 및 기존 압축·취소·복원 검사에 있다. 실제 모델 품질은 모의 공급자 검사와 구분하여 확인한다. 모델의 본래 추론 능력이나 처리 속도를 하네스가 보장한다는 의미는 아니다.
 
 설계 참고: [Anthropic 문맥 관리](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents), [OpenAI 장기 실행 도구·스킬·압축](https://developers.openai.com/blog/skills-shell-tips).
+
+
+### 실제 모델 확인 기록
+
+2026-12-11, 기존 연결의 실제 `deepseek-v4.1-flash`와 `glm-5.3-flash`를 사용했다. 설명 요청은 두 모델 모두 도구 호출 없이 모델 응답 한 번으로 끝났다. 같은 Rust 설명 질문에서 GLM의 불필요한 기능 검색을 제거해 총 사용량이 2723→1083토큰으로 줄었다. 한 사례의 측정이며 전체 모델·질문에 대한 감소율이 아니다.
+
+DeepSeek에 경계 오류가 있는 별도 단일 파일을 자연어로 맡겼다. 실제 파일 읽기→한 줄 치환→`python3 -B` 실행을 수행했고, 기존 빈 목록·단일 원소·정상 검색·양끝 미발견 등 여섯 assert가 그대로 통과했다. 모델 응답은 4회, 실제 도구는 3회였다. 같은 세션의 후속 설명은 추가 도구 없이 한 번으로 끝났다. 두 턴 합계는 공급자 원시 입력 10856, 캐시 읽기 6144, 신규 입력 4712, 출력 521토큰이었다. 캐시 읽기 수치가 별도 집계되며 원시 입력을 무료 사용량으로 바꾸지 않는다. 검증용 파일은 실행 종료 후 제거했으며 제품 코드나 사용자 파일을 대신 수정하지 않았다.
+
+장기 대화는 검증용 연결의 작업 예산만 4096/출력 512로 제한해 적은 비용으로 경계를 재현했다. 실제 공급자의 원래 연결·보고된 문맥 능력은 변경하지 않았다. 요약 잘림으로 멈추는 문제를 재현한 뒤, 두 차례 자동 압축을 거쳐도 동일 세션에서 최신 정정·정확한 암호·라이브러리 제약·폴더 제약·미완료 작업을 모두 재현했다. 원본 메시지 18개를 보존했고 정답을 세션 밖의 사용자 선호에 넣어 검증하지 않았다. 이 기록은 실제 실행 확인이며 모든 자연어 요구에 대한 형식적 완전성이나 모든 모델의 품질 보증은 아니다.
