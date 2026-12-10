@@ -5,7 +5,7 @@
   },
   "workspace_read": {
     "label": "작업 파일 읽기",
-    "description": "작업 공간의 텍스트 파일을 읽습니다."
+    "description": "작업 공간의 텍스트를 기본 8000자, 최대 16000자씩 읽습니다. partial이면 전체 파일이 아닙니다. nextOffset을 offset에 넣어 이어 읽거나 필요한 줄을 조회합니다."
   },
   "workspace_read_range": {
     "label": "파일 일부 읽기",
@@ -41,7 +41,7 @@
   },
   "file_read": {
     "label": "컴퓨터 파일 읽기",
-    "description": "지정한 절대 경로의 텍스트 파일을 읽습니다."
+    "description": "절대 경로의 텍스트를 기본 8000자, 최대 16000자씩 읽습니다. partial이면 전체 파일이 아닙니다. nextOffset을 offset에 넣어 이어 읽거나 필요한 줄을 조회합니다."
   },
   "file_write": {
     "label": "컴퓨터 파일 저장",

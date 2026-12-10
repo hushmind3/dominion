@@ -501,6 +501,15 @@ fn page_read(mut result: Value, args: &Value) -> Value {
 mod read_page_tests {
     use super::*;
     #[test]
+    fn visible_read_contract_explains_partial_pages_and_continuation() {
+        for name in ["workspace_read","file_read"] {
+            let definitions=definitions();
+            let tool=definitions.iter().find(|tool|tool["function"]["name"]==name).unwrap();
+            assert!(tool["function"]["description"].as_str().unwrap().contains("nextOffset"));
+            assert_eq!(tool["function"]["parameters"]["properties"]["maxChars"]["maximum"],16000);
+        }
+    }
+    #[test]
     fn large_unicode_source_is_bounded_and_can_be_reassembled_without_loss() {
         let text="가🙂a".repeat(12000);
         let original=json!({"path":"example.txt","content":text,
