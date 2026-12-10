@@ -124,7 +124,7 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
     }
     for name in ["web_search","http_fetch","team_execute"] {
         let needed=if name=="team_execute" {code&&["전체","전부","병렬","팀","동시에"].iter().any(|term|q.contains(term))}
-            else {code&&web};
+            else {code&&web&&!named_file};
         if needed&&seen.insert(name){
             if let Some(item)=definitions.iter().find(|item|tool_name(item)==name){selected.push(item.clone());}
         }
@@ -152,7 +152,7 @@ mod bounded_catalog_tests {
     }
     #[test]
     fn named_file_edit_has_a_small_catalog_with_discovery_for_other_work() {
-        let selected=progressive_tools(tools::definitions(),"example.py 파일을 고치고 실행해줘",true);
+        let selected=progressive_tools(tools::definitions(),"example.py 파일의 이진 검색을 고치고 실행해줘",true);
         let names=selected.iter().map(tool_name).collect::<Vec<_>>();
         assert!(names.contains(&"workspace_read"));
         assert!(names.contains(&"workspace_replace"));

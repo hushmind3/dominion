@@ -355,3 +355,18 @@ transport remains a distinct tool-provider path rather than an HTTP SDK client.
 This split preserves existing product data and execution semantics; it does not
 imply that every product adapter can be removed or every standalone SDK host
 automatically inherits the desktop application's learning database.
+
+
+## branch1 자연어 실행과 연속 대화 (2026-12-11)
+
+자동 모드(`interactionMode: auto`)에서 단어 매칭은 노출할 도구를 줄이는 힌트다. 알아보지 못한 표현을 이유로 실행 권한을 없애지 않는다. 일반 요청에는 기능 검색·실행 스키마 두 개만 제공하며, 모델이 필요한 경우 실제 도구를 찾아 기존 승인·효과 기록·취소 경계를 통해 실행한다. 별도 의도 판별 모델 호출은 없다. 명시적인 대화 전용·도구 비활성 설정과 인사 전용 경로는 유지한다. 일반 지식 설명은 바로 답하도록 지시한다.
+
+자동 개인 비서의 세션 기록·기존 압축 요약·사용자 상시 선호는 핵심 문맥이다. 별도 세션의 기억·실행 교훈은 기억이나 스킬을 요청할 때 불러오고, 명시적으로 선택한 에이전트의 기존 기억 경로는 보존한다. 특정 파일 수정은 읽기·치환·쓰기·명령 실행과 기능 검색으로 시작한다. 다른 기능은 필요할 때 검색할 수 있다. `workspace_read`와 `file_read`는 기본 8000자, 최대 16000자를 반환하고 문자 단위 `offset`/`nextOffset`으로 이어 읽는다. 원문과 전체 파일 해시를 보존하며, 줄 범위 읽기·정확 치환의 내부 원본은 잘라내지 않는다.
+
+세션 압축은 선택한 공급자 어댑터를 사용한다. 출력 한도의 절반을 요약 길이 목표로 삼고 최신 정정·제약·변경 파일·검증 결과·미완료 작업을 보존한다. 요약이 잘리거나 취소 세대가 바뀌면 이전 체크포인트를 전진시키지 않는다. 원본 메시지는 삭제하지 않는다. 수동 압축도 대화와 같은 세션 잠금을 사용한다.
+
+자연어 개발 요청의 추론된 파일 조건은 전체 요청의 일부일 수 있다. 자동 모드에서 파일 변경만 확인한 뒤 명령 실행과 최종 모델 답변을 건너뛰는 조기 종료를 금지한다. 명확한 단일 빈 파일 생성과 기존 정확 치환 경로는 실제 검증 영수증을 유지한다. 반복 한도가 끝났다는 이유로 불완전한 자동 작업을 성공으로 바꾸지 않는다.
+
+회귀 검사는 `automatic_unfamiliar_intent_discovers_and_executes_without_a_routing_model`, `automatic_development_continues_after_file_change_to_execution_and_answer`, `read_page_tests` 및 기존 압축·취소·복원 검사에 있다. 실제 모델 품질은 모의 공급자 검사와 구분하여 확인한다. 모델의 본래 추론 능력이나 처리 속도를 하네스가 보장한다는 의미는 아니다.
+
+설계 참고: [Anthropic 문맥 관리](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents), [OpenAI 장기 실행 도구·스킬·압축](https://developers.openai.com/blog/skills-shell-tips).
