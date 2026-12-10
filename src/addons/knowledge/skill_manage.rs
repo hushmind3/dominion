@@ -1,11 +1,8 @@
 //! One implementation for UI imports and agent-initiated skill installation.
 use super::*;
-use std::{
-    process::{Command, Stdio},
-    time::{Duration, Instant},
-};
+use std::time::Duration;
 
-pub(super) fn import_repository(
+pub(super) async fn import_repository(
     state: &AppState,
     repo: &str,
     selection: Option<&str>,
@@ -40,7 +37,7 @@ pub(super) fn import_repository(
     url.set_fragment(None);
     url.set_query(None);
     let temp = std::env::temp_dir().join(format!("dominion-skills-{}", uuid::Uuid::new_v4()));
-    let mut command = Command::new("git");
+    let mut command = crate::platform::process::command("git");
     command
         .args([
             "-c",
@@ -55,29 +52,10 @@ pub(super) fn import_repository(
     if let Some(branch) = branch {
         command.arg("--branch").arg(branch);
     }
-    let mut child = command
-        .arg("--")
-        .arg(url.as_str())
-        .arg(&temp)
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("저장소 받기 실패: {e}"))?;
-    let started = Instant::now();
-    loop {
-        if child.try_wait().map_err(|e| e.to_string())?.is_some() {
-            break;
-        }
-        if started.elapsed() > Duration::from_secs(60) {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = std::fs::remove_dir_all(&temp);
-            return Err("스킬 저장소 다운로드 시간이 초과됐습니다.".into());
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let output = child.wait_with_output().map_err(|e| e.to_string())?;
+    command.arg("--").arg(url.as_str()).arg(&temp);
+    let output = crate::engine::tools::run_command(&mut command, Duration::from_secs(60)).await;
     let result = (|| {
+        let output = output?;
         if !output.status.success() {
             return Err(format!(
                 "저장소 받기 실패: {}",
@@ -163,12 +141,7 @@ pub async fn manage(state: &AppState, args: &Value) -> Result<Value, String> {
             .ok_or("설치할 저장소 주소가 필요합니다.")?
             .to_string();
         let selection = args["path"].as_str().map(str::to_string);
-        let state = state.clone();
-        return tokio::task::spawn_blocking(move || {
-            import_repository(&state, &repo, selection.as_deref(), false)
-        })
-        .await
-        .map_err(|e| format!("스킬 설치 작업 실패: {e}"))?;
+        return import_repository(state, &repo, selection.as_deref(), false).await;
     }
     if matches!(action, "enable" | "disable") {
         let id = args["id"].as_str().ok_or("변경할 스킬 ID가 필요합니다.")?;

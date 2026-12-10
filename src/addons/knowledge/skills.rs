@@ -215,8 +215,8 @@ pub fn import(state: &AppState, id: &str) -> Result<Value, String> {
 mod management;
 pub use management::manage;
 
-pub fn import_repo(state: &AppState, repo: &str) -> Result<Value,String> {
-    management::import_repository(state,repo,None,true)
+pub async fn import_repo(state: &AppState, repo: &str) -> Result<Value,String> {
+    management::import_repository(state,repo,None,true).await
 }
 
 #[cfg(test)]
@@ -280,10 +280,10 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    #[test]
-    fn rejects_non_http_repo() {
+    #[tokio::test]
+    async fn rejects_non_http_repo() {
         let (state, dir) = temp_state();
-        assert!(import_repo(&state, "file:///etc/passwd").is_err());
+        assert!(import_repo(&state, "file:///etc/passwd").await.is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

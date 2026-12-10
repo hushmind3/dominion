@@ -1989,8 +1989,9 @@ pub async fn provider_models(State(state): State<AppState>, Path(id): Path<Strin
                 Some((model.to_string(),json!({"contextTokens":context})))
             }).collect();
             if !observed.is_empty(){
-                if let Some(saved)=state.store.mutate_record("provider",&id,provider.clone(),|row|{
+                if let Ok(saved)=state.store.mutate_record("provider",&id,provider.clone(),|row|{
                     row["observedModelCapabilities"]=json!(observed);
+                    Ok(Vec::new())
                 }){state.bus.record("provider",&saved);}
             }
             let mut models: Vec<Value> = items.iter().filter_map(|item| {

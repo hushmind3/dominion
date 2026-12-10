@@ -514,8 +514,8 @@ pub(super) fn history(
     // 400k provider-sized bytes. A large advertised context window is not
     // a sensible default per-turn input budget. Keep the latest owner message
     // even when it alone exceeds the budget; SQLite retains the full history.
-    let byte_budget = byte_budget.unwrap_or(if is_room { 16_000 } else { 32_000 })
-        .min(if is_room { usize::MAX } else { 32_000 });
+    let byte_budget = byte_budget.unwrap_or_else(||if is_room {16_000}
+        else {crate::engine::compact::history_budget(None,None,0).saturating_mul(4)});
     let mut start = all.len().saturating_sub(limit);
     let mut bytes = 0;
     for index in (start..all.len()).rev() {
