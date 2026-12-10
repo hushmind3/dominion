@@ -18,7 +18,9 @@ const workspace=join(scratch,'작업 공간'),data=join(scratch,'data')
 await mkdir(workspace)
 const model='source-fixture',reply='새 설치 대화 연결 확인'
 const requests=[]
+let searches=0
 const fixture=createServer(async(req,res)=>{
+ if(req.url==='/search'){searches++;res.writeHead(200,{'content-type':'text/html'});res.end('<a class="result__a" href="https://www.rust-lang.org/">Rust 공식 홈페이지</a>');return}
  if(req.url==='/v1/models'){
   res.writeHead(200,{'content-type':'application/json'})
   res.end(JSON.stringify({data:[{id:model,object:'model',context_length:262144}]}));return
@@ -26,6 +28,11 @@ const fixture=createServer(async(req,res)=>{
  if(req.url!=='/v1/chat/completions'){res.writeHead(404);res.end();return}
  let raw='';for await(const chunk of req)raw+=chunk
  const body=JSON.parse(raw);requests.push(body)
+ const searchTurn=body.messages?.some(row=>row.role==='user'&&String(row.content).includes('Rust 공식 홈페이지 검색'))
+ if(searchTurn&&body.stream&&!body.messages.some(row=>row.role==='tool')){
+  res.writeHead(200,{'content-type':'text/event-stream'})
+  res.end('data: '+JSON.stringify({choices:[{delta:{tool_calls:[{index:0,id:'native-search',type:'function',function:{name:'web_search',arguments:JSON.stringify({query:'Rust 공식 홈페이지'})}}]},finish_reason:'tool_calls'}],usage:{prompt_tokens:80,completion_tokens:16,total_tokens:96}})+'\n\ndata: [DONE]\n\n');return
+ }
  if(body.stream){
   res.writeHead(200,{'content-type':'text/event-stream'})
   res.end('data: '+JSON.stringify({choices:[{delta:{content:reply},finish_reason:null}]})+'\n\ndata: '+JSON.stringify({choices:[{delta:{},finish_reason:'stop'}],usage:{prompt_tokens:40,completion_tokens:12,total_tokens:52}})+'\n\ndata: [DONE]\n\n')
@@ -36,7 +43,7 @@ const fixture=createServer(async(req,res)=>{
 })
 fixture.listen(0,'127.0.0.1');await once(fixture,'listening')
 const env={...process.env,DOMINION_HOME:scratch,DOMINION_PORT:'0',DOMINION_DATA:data,
- DOMINION_WORKSPACE:workspace,DOMINION_WEB:resolve(root,'web/dist'),DOMINION_NO_REEXEC:'1'}
+ DOMINION_WORKSPACE:workspace,DOMINION_WEB:resolve(root,'web/dist'),DOMINION_NO_REEXEC:'1',DOMINION_WEB_SEARCH_TEST_ENDPOINT:'http://127.0.0.1:'+fixture.address().port+'/search'}
 for(const key of ['DOMINION_ADMIN_TOKEN','DOMINION_DESKTOP_PARENT','DOMINION_SHELL_SANDBOX'])delete env[key]
 const binary=resolve(root,'target/debug/dominion'+(process.platform==='win32'?'.exe':''))
 let child,base='',logs='',browser,page
@@ -84,7 +91,7 @@ try{
  await page.getByRole('button',{name:'모델 선택',exact:true}).click()
  await page.getByRole('option').filter({hasText:model}).click()
  assert.equal((await api('/api/providers')).find(row=>row.id===provider.id).observedModelCapabilities[model].contextTokens,262144)
- await page.locator('textarea.conversation-composer-input').fill('첫 대화 연결을 확인해줘')
+ await page.locator('textarea.conversation-composer-input').fill('안녕하세요. 간단히 인사해줘')
  await page.locator('button.conversation-composer-send[type=submit]').click()
  await page.locator('[data-message-role=assistant]').filter({hasText:reply}).waitFor()
  const sessions=await api('/api/sessions');assert.equal(sessions.length,1)
@@ -97,6 +104,16 @@ try{
  assert.equal(chatRequests.length,2)
  assert.ok(chatRequests[1].messages.some(row=>row.role==='assistant'&&row.content===reply))
  assert.ok(chatRequests.every(body=>!body.tools?.length),'일반 채팅에 작업 도구 스키마를 보내면 안 됨')
+ await page.locator('textarea.conversation-composer-input').fill('Rust 공식 홈페이지 검색해서 알려줘')
+ await page.locator('button.conversation-composer-send[type=submit]').click()
+ await waitFor(async()=>(await api('/api/sessions/'+sessionId+'/messages')).filter(row=>row.role==='assistant').length===3,'에이전트 선택 없이 자연어 검색 실행')
+ assert.equal(searches,1,'불필요한 탐색 없이 실제 검색 한 번으로 끝내야 함')
+ const searchCalls=requests.filter(body=>body.stream).slice(2)
+ assert.equal(searchCalls.length,2,'검색 요청과 결과 답변 외의 모델 호출이 없어야 함')
+ assert.deepEqual(searchCalls[0].tools.map(tool=>tool.function.name),['web_search','http_fetch'])
+ assert.ok(searchCalls[1].messages.some(row=>row.role==='tool'&&row.content.includes('https://www.rust-lang.org/')))
+ await page.getByText(/완료 · 인터넷 검색/).waitFor()
+ console.log(JSON.stringify({wireMetrics:{plainChatCalls:chatRequests.length,plainChatTools:0,searchModelCalls:searchCalls.length,searchTools:searchCalls[0].tools.length,searchRequests:searches,searchRequestBytes:Buffer.byteLength(JSON.stringify(searchCalls[0]))}}))
  await page.screenshot({path:join(results,'02-chat-desktop.png'),fullPage:true})
  for(const width of [1440,390]){
   await page.setViewportSize({width,height:width===390?844:1000})
@@ -110,7 +127,7 @@ try{
  }
  await stop();await start()
  assert.equal((await api('/api/sessions')).length,1)
- assert.equal((await api('/api/sessions/'+sessionId+'/messages')).filter(row=>row.role==='assistant').length,2)
+ assert.equal((await api('/api/sessions/'+sessionId+'/messages')).filter(row=>row.role==='assistant').length,3)
  assert.deepEqual(errors,[],'브라우저 실행 오류')
  console.log('통과: 새 데이터 기동, 키 없는 모델 연결, 실제 HTTP/SSE 대화, 같은 세션 유지, 재시작 복원, 데스크톱·모바일 메뉴')
 }catch(error){

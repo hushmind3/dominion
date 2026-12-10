@@ -665,7 +665,7 @@ async fn stream_completion_once(
     let mut continuity=super::continuity::prepare(state,&selected_route,request,session_id,&instructions,&settings)?;
     let (projected, projection)=super::continuity::project(state,&selected_route,messages,&ordered_tools,session_id,&mut continuity);
     let input=super::room_context::input_estimate(&projected,&ordered_tools) as u64;
-    let (budget_call,output)=crate::engine::execution_budget::prepare_call(state,session_id,
+    let (budget_call,output)=crate::engine::execution_budget::prepare_call(state,session_id.strip_prefix("__dominion_compact__:").unwrap_or(session_id),
         &provider.id,&provider.model,provider.local,input,provider.max_output_tokens.unwrap_or(8192))?;
     let mut selected=selected_route;
     if output<provider.max_output_tokens.unwrap_or(8192){selected.max_output_tokens=Some(output);}
@@ -816,7 +816,7 @@ mod wire_context_admission_tests {
 
 /// Auxiliary summaries reuse native Codex/Anthropic/CLI adapters, but never
 /// inherit the main conversation's response chain or tool catalog.
-pub(crate) async fn summarize_context(state:&AppState,session:&str,provider_id:&str,model:&str,messages:&[Value],max_output:u64)->Result<String,String>{
+pub(crate) async fn summarize_context(state:&AppState,session:&str,provider_id:&str,model:&str,messages:&[Value],max_output:u64)->Result<(String,u64),String>{
     let request=TurnRequest::from_value(&json!({"input":"대화 요약","directChat":true,"providerId":provider_id,"model":model,"thinking":false}))?;
     let session_record=state.store.get("session",session).ok_or("세션을 찾을 수 없습니다.")?;
     let mut provider=select_provider(state,&request,&session_record)?;
@@ -829,5 +829,5 @@ pub(crate) async fn summarize_context(state:&AppState,session:&str,provider_id:&
         return Err("요약이 출력 한도에서 잘려 이전 대화 원문을 보존했습니다.".into());
     }
     if !completion.tool_calls.is_empty(){return Err("요약 중 도구 실행 요청을 거부했습니다.".into());}
-    Ok(completion.content)
+    Ok((completion.content,completion.usage))
 }

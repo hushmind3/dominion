@@ -121,7 +121,7 @@ fn default_reasoning_protocol(provider: &Value, kind: &str, model: &str, id: &st
             } else if model.to_ascii_lowercase().contains("deepseek") {
                 "deepseek".into()
             } else if kind == "ollama" || id == "dominion-native"
-                || (provider["local"]==true && model.to_ascii_lowercase().contains("qwen")) {
+                || (is_local_provider(provider) && model.to_ascii_lowercase().contains("qwen")) {
                 "chat_template".into()
             } else {
                 "openai".into()

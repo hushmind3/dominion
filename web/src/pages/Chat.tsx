@@ -521,6 +521,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     if(event.type==='text')queueStreamDelta('text',event.text);
     if(event.type==='reasoning')queueStreamDelta('reasoning',event.text);
     if(event.type==='approval'){setLiveApproval({id:event.id,tool:event.tool,args:event.args,sessionId:id!,status:'pending'});void approvals.reload();}
+    if(event.type==='context_compaction')setToolStatus(String(event.message||''));
     if(event.type==='tool_start'){setLiveApproval(null);setToolStatus(t('chat.tool.running',{name:toolLabel(event.name)})+' · '+toolDescription(event.name));}
     if(event.type==='tool_end')setToolStatus(t('chat.tool.done',{name:toolLabel(event.name)})+' · '+toolDescription(event.name));
     if(event.type==='tool_error')setToolStatus(t('chat.tool.error',{error:translateError(event.error)}));

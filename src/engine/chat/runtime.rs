@@ -687,9 +687,13 @@ async fn run_turn_body(
         crate::engine::memory::prime_semantic_retrieval(&state.store,&scope,&retrieval_query).await;
         crate::engine::experience::prime_retrieval(state,&scope,&retrieval_query,Some(execution_id)).await;
     }
+    let mut compaction_calls=0u64;
     if !is_room {
         crate::engine::compact::before_turn(state,session_id,&provider.id,&provider.model,
-            provider.context_tokens,provider.max_output_tokens).await?;
+            provider.context_tokens,provider.max_output_tokens,|completed,usage|{
+                if completed {compaction_calls+=1;let mut m=metrics.lock().unwrap();m.auxiliary_calls+=1;m.tokens=m.tokens.saturating_add(usage);}
+                let _=tx.send(json!({"type":"context_compaction","message":if completed{"이전 대화를 정리했습니다. 같은 세션에서 이어갑니다."}else{"이전 대화의 지시와 작업 상태를 정리하고 있습니다."}}));
+            }).await?;
     }
     let compiled = if is_room {
         let source = source_message_id.or(reply_to.as_deref()).ok_or("응답할 원문이 없습니다.")?;
@@ -737,6 +741,7 @@ async fn run_turn_body(
         )?;
         if let Some(mut execution)=state.store.get("execution",execution_id) {
             execution["inputContext"]=compiled.accounting;
+            execution["inputContext"]["contextModelCalls"]=json!(compaction_calls);
             state.store.put("execution",&execution);
         }
         (compiled.system,compiled.history)
@@ -1056,7 +1061,7 @@ async fn run_turn_body(
     let final_reasoning = String::new();
     let last_reasoning = String::new();
     let continuation_projection = None;
-    let total_tokens: u64 = 0;
+    let total_tokens: u64 = metrics.lock().unwrap().tokens;
     let prompt_tokens_total: u64 = 0;
     let completion_tokens_total: u64 = 0;
     let cached_prompt_tokens_total: u64 = 0;

@@ -14,6 +14,7 @@ pub(super) fn prepare_model<'a>(
             turn.apply_owner_directives().await?;
             let metrics = turn.metrics;
             let max_tools = turn.max_tools;
+            if turn.total_tokens>=MAX_TOKENS{return Err(format!("이번 실행의 토큰 한도({MAX_TOKENS})에 도달했습니다. 대화와 작업 상태는 같은 세션에 보존했습니다."));}
 
             if turn.budget.expired() {
                 return Err("실행 시간 제한(10분)을 초과했습니다.".into());
