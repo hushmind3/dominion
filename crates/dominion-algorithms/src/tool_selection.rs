@@ -109,6 +109,8 @@ pub fn private_tool_request(input:&str)->bool {
     let inspection=["읽어","읽고","열어","검토","리뷰","확인","살펴","분석",
         "보여","진단"].iter().any(|term|q.contains(term));
     if resource && inspection{return true;}
+    if ["스킬","플러그인","패키지","skill","plugin"].iter().any(|term|q.contains(term))
+        && ["깔","설치","추가","연결","install"].iter().any(|term|q.contains(term)){return true;}
     [
         "검색해","검색해서","검색좀","찾아줘","찾아봐","찾아보고",
         "조사해","조사해서","조회해","웹에서","인터넷에서",
@@ -208,7 +210,7 @@ pub fn select_room_tools(
             &["메모리", "memory", "기억해둬", "기억해 둬", "저장해"],
             &["memory_store", "memory_search"],
         ),
-        (&["스킬", "skill"], &["skill_propose"]),
+        (&["스킬", "skill"], &["skill_manage","skill_view"]),
         (
             &["위임", "delegate", "task", "에이전트"],
             &["delegate_task", "team_execute", "team_integrate",

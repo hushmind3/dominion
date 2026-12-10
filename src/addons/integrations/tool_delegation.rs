@@ -163,7 +163,7 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
         return Ok(json!({
             "jobId": job_id, "status": "queued", "sessionId": session_id,
             "dependsOnJobIds":deps,
-            "hint": "task_status 또는 task_result로 확인하세요."
+            "hint": "위임 작업 확인 도구로 상태와 결과를 확인하세요."
         }));
     }
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(timeout);
@@ -182,7 +182,7 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
         if std::time::Instant::now() >= deadline {
             return Ok(json!({
                 "jobId": job_id, "status": status, "sessionId": session_id,
-                "hint": "아직 실행 중입니다. task_result로 나중에 확인하세요."
+                "hint": "아직 실행 중입니다. 위임 작업 확인 도구로 나중에 확인하세요."
             }));
         }
         // Wait for this child's durable job state instead of polling SQLite

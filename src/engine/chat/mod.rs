@@ -144,7 +144,6 @@ pub(crate) const MAX_TOKENS: u64 = 250_000;
 
 const MAX_ELAPSED: Duration = Duration::from_secs(600);
 
-const HISTORY_LIMIT: usize = 40;
 
 // One logical turn: a user prompt, optional agent/provider/model overrides.
 // Workflows, rooms and the chat UI all go through this.

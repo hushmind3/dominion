@@ -101,44 +101,59 @@ pub(super) fn recent_room_tools(state: &AppState, session_id: &str) -> std::coll
 /// Provider-visible progressive disclosure. The native dispatcher retains the
 /// full, owner-enabled catalog; the provider sees a bounded shortlist and
 /// stable discovery/search tools, never hundreds of MCP parameter schemas.
-pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, pending_action: bool) -> Vec<Value> {
-    if definitions.is_empty() { return definitions; }
-    let mut selected = crate::engine::capability::definitions();
-    let mut seen = selected.iter().map(tool_name)
-        .map(str::to_string).collect::<std::collections::HashSet<_>>();
-    let full = definitions.into_iter().filter(|definition|
-        !matches!(tool_name(definition),"dominion_tool_search"|"dominion_tool_call")
-    ).collect::<Vec<_>>();
-    // Native core tools stay directly callable: the gateway is a token saver
-    // for a long MCP tail, not a gate that hides file/shell/web tools from an
-    // ordinary turn. Weak or local models call tools by their real names, and
-    // a rejection there costs the whole turn.
-    let picked = if full.len() <= 18 || pending_action {
-        full.clone()
-    } else {
-        let mut short=Vec::new();
-        // Basic navigation and evidence remain visible even with many MCPs.
-        for name in ["workspace_list","workspace_read","workspace_read_range",
-            "code_search","skill_view","shell_exec","web_search","delegate_task"] {
-            if let Some(definition)=full.iter().find(|d|tool_name(d)==name) {
-                short.push(definition.clone());
-            }
+pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_action: bool) -> Vec<Value> {
+    if definitions.is_empty(){return definitions;}
+    let q=query.to_lowercase();
+    let skill=["스킬","skill","플러그인"].iter().any(|term|q.contains(term));
+    let web=["검색","조사","찾아","웹","인터넷","search","browse"].iter().any(|term|q.contains(term));
+    let code=["코드","파일","폴더","저장소","프로젝트","테스트","빌드","설치","실행","code","file","repo"].iter().any(|term|q.contains(term));
+    let names: &[&str]=if skill {&["web_search","http_fetch","skill_manage","skill_view"]}
+        else if web&&!code {&["web_search","http_fetch"]}
+        else {&["workspace_list","workspace_read","workspace_read_range","code_search","workspace_write","workspace_replace","terminal_exec","delegate_task"]};
+    let mut selected=Vec::new();
+    let mut seen=std::collections::HashSet::new();
+    for name in names {
+        if let Some(item)=definitions.iter().find(|item|tool_name(item)==*name){
+            if seen.insert(*name){selected.push(item.clone());}
         }
-        for definition in select_room_tools(
-            full.clone(),query,&std::collections::HashSet::new(),true
-        ) {
-            if !short.iter().any(|item|tool_name(item)==tool_name(&definition)) {
-                short.push(definition);
-            }
-            if short.len()>=14 {break;}
+    }
+    for name in ["web_search","http_fetch","team_execute"] {
+        let needed=if name=="team_execute" {code&&["전체","전부","병렬","팀","동시에"].iter().any(|term|q.contains(term))}
+            else {code&&web};
+        if needed&&seen.insert(name){
+            if let Some(item)=definitions.iter().find(|item|tool_name(item)==name){selected.push(item.clone());}
         }
-        short
-    };
-    for definition in picked {
-        if seen.insert(tool_name(&definition).to_string()) {
-            selected.push(definition);
-        }
+    }
+    for item in &definitions {
+        let name=tool_name(item);
+        if !name.is_empty()&&q.contains(name)&&seen.insert(name){selected.push(item.clone());}
+    }
+    if code || (!web&&!skill) || q.contains("mcp") || q.contains("깃허브") || q.contains("github") {
+        selected.extend(crate::engine::capability::definitions());
     }
     selected
 }
 
+#[cfg(test)]
+mod bounded_catalog_tests {
+    use super::*;
+    #[test]
+    fn simple_search_has_two_direct_tools_even_with_pending_work_and_many_extensions(){
+        let mut definitions=tools::definitions();
+        for index in 0..300 {definitions.push(json!({"type":"function","function":{"name":format!("mcp__fixture_{index}"),"parameters":{"type":"object"}}}));}
+        let selected=progressive_tools(definitions,"오늘 공개 웹에서 Rust 소식 검색해줘",true);
+        assert_eq!(selected.iter().map(tool_name).collect::<Vec<_>>(),["web_search","http_fetch"]);
+        assert!(super::super::super::room_context::estimate(&json!(selected).to_string())<800);
+    }
+    #[test]
+    fn colloquial_skill_installation_and_coding_keep_their_real_executors(){
+        let q="이 스킬 유명하더라 깔아봐라";
+        assert!(private_tool_request(q));
+        assert!(progressive_tools(tools::definitions(),q,false).iter().any(|tool|tool_name(tool)=="skill_manage"));
+        let code=progressive_tools(tools::definitions(),"프로젝트 전체를 수정하고 테스트해",true);
+        assert!(code.iter().any(|tool|tool_name(tool)=="delegate_task"));
+        assert!(code.iter().any(|tool|tool_name(tool)=="team_execute"));
+        assert!(code.len()<=12);
+        assert!(!tools::definitions().iter().any(|tool|matches!(tool_name(tool),"task_result"|"skill_propose")));
+    }
+}

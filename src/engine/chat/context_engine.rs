@@ -86,8 +86,10 @@ pub(super) fn compile_private(
     provider_max_output_tokens: Option<u64>,
     tools: &[Value],
 ) -> Result<CompiledPrivate, String> {
+    let mut context_request=request.clone();
+    if tools.is_empty(){context_request.tools_enabled=false;context_request.tools_execution_enabled=false;}
     let mut system=context::system_prompt_with_manifest_at(
-        state,request,session_id,query,improvements,execution_id);
+        state,&context_request,session_id,query,improvements,execution_id);
     // The discovery gateway replaces the direct tool list. Say so only when the
     // model can actually see it; a social or tool-less turn must not bill the
     // instruction.

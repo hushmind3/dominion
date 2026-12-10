@@ -601,7 +601,7 @@ async fn run_turn_body(
         && !tool_catalog::room_tool_request(&request.input);
     // Do not enumerate remote MCP servers or scan old tool receipts for
     // ordinary group conversation. A resumed action still uses the full path.
-    if request.tools_enabled && request.tools_execution_enabled && !casual_room && !social_private && !plain_private {
+    if is_room && request.tools_enabled && request.tools_execution_enabled && !casual_room && !social_private && !plain_private {
         tool_definitions.extend(extensions::tools::external(
             state,session_id,request.agent_id.as_deref()).await);
     }
@@ -680,7 +680,7 @@ async fn run_turn_body(
     // earlier turns and can expose later owner messages.
     let mut scoped_room_history: Option<(Vec<Value>, Value)> = None;
     let retrieval_query=task_input(&session,&request.input);
-    if !is_room && !super::context_engine::is_social_turn(&retrieval_query)
+    if !is_room && !plain_private && !super::context_engine::is_social_turn(&retrieval_query)
         && !super::context_engine::is_generic_capabilities_turn(&retrieval_query)
         && crate::engine::extensions::enabled(state,session_id,request.agent_id.as_deref(),crate::engine::extensions::Extension::Memory) {
         let scope=crate::engine::memory::MemoryScope::for_session(&state.store,session_id,request.agent_id.as_deref());

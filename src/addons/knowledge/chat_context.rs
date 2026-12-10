@@ -1,5 +1,5 @@
 //! Owner instructions, scoped memory, speaker identity and bounded multimodal history.
-use super::{TurnRequest, HISTORY_LIMIT};
+use super::TurnRequest;
 use crate::state::AppState;
 use serde_json::{json, Value};
 
@@ -114,7 +114,8 @@ pub(super) fn system_prompt_with_manifest_at(
     let private = !state.store.get("session",session_id)
         .is_some_and(|session|session["roomId"].is_string());
     let social = private && super::context_engine::is_social_turn(query);
-    let skip_optional_context = social ||
+    let skip_optional_context = (private && !dominion_algorithms::tool_selection::private_tool_request(query)
+        && !["기억", "전에 말", "이전에 말", "remember"].iter().any(|term|query.contains(term))) || social ||
         (private && super::context_engine::is_generic_capabilities_turn(query));
     // A user-edited full system prompt replaces the built-in narrative for
     // private chat only. Empty string is intentional (zero static prompt).
