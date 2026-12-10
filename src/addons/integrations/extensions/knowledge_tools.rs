@@ -16,7 +16,7 @@ fn scope(ctx:&ToolContext<'_>)->memory::MemoryScope {
 pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,String>{
     let extension=match name {
         "memory_store"|"memory_search"=>Extension::Memory,
-        "skill_view"|"skill_propose"=>Extension::Skills,
+        "skill_view"|"skill_propose"|"skill_manage"=>Extension::Skills,
         _=>return Err("등록되지 않은 지식 부가기능 도구입니다.".into()),
     };
     // A provider may reuse a stale tool schema after an owner changed the
@@ -29,6 +29,7 @@ pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,S
         "memory_search"=>Ok(json!({
             "results":memory::retrieve_semantic(ctx.store,&scope(ctx),&required(args,"query")?,10).await
         })),
+        "skill_manage"=>crate::engine::skills::manage(ctx.state,args).await,
         "skill_view"=>{
             let id=required(args,"id")?;
             let scope=scope(ctx);

@@ -75,7 +75,11 @@ pub fn definitions() -> Vec<Value> {
         tool("memory_store", "Save a grounded memory for this agent. Quote the user's exact words; invented facts are rejected. Shared memories are managed by the user.", object(json!({"text": text("Fact to remember, maximum 1600 characters"), "evidenceQuote": text("Exact quote from the current user message supporting the fact"), "sourceMessageId": text("Optional earlier source message ID"), "type": json!({"type":"string","enum":["fact","preference","decision","procedure","lesson"]}), "key": text("Optional stable fact key; a new value replaces the previous value for this key"), "scope": json!({"type":"string","enum":["agent"]})}), vec!["text", "evidenceQuote"])),
         tool("memory_search", "Find saved knowledge relevant to a topic", object(json!({"query": text("Search query")}), vec!["query"])),
         tool("skill_view", "Load an enabled skill's original instructions on demand by exact skill ID or name; page large skills by startLine", object(json!({"id": text("Enabled skill ID or exact name from the skill index"),"startLine":json!({"type":"integer","minimum":1}),"maxLines":json!({"type":"integer","minimum":1,"maximum":160})}), vec!["id"])),
-        tool("skill_propose", "Draft a reusable skill for user review", object(json!({"name": text("Skill name"), "instructions": text("Reusable instructions")}), vec!["name", "instructions"])),
+        tool("skill_manage", "스킬 관리", object(json!({
+            "action":{"type":"string","enum":["list","install","enable","disable"]},
+            "query":text("찾을 이름"),"repository":text("저장소 HTTPS 주소"),
+            "path":text("저장소 안의 스킬 폴더"),"id":text("설정할 스킬 ID")
+        }),vec!["action"])),
         tool("delegate_task", "Delegate a self-contained task to another agent and optionally wait for its result", object(json!({
             "agentId": text("Target agent id"),
             "prompt": text("Task instructions"),
@@ -113,7 +117,6 @@ pub fn definitions() -> Vec<Value> {
         tool("team_integrate","Integrate all verified isolated implementation patches of a completed team in deterministic order, after the normal mutation approval (approval required)",object(json!({"jobId":text("Completed Lead team job ID")}),vec!["jobId"])),
         tool("task_integrate","Integrate a completed isolated child patch into this parent workspace (approval required)",object(json!({"jobId":text("Completed child job id")}),vec!["jobId"])),
         tool("task_status", "Check a delegated task's status or its parent-scoped Lead/Worker DAG", object(json!({"jobId": text("Job id"),"includeTeam":json!({"type":"boolean","description":"Include the sibling task DAG with status and dependency edges but no raw prompts"})}), vec!["jobId"])),
-        tool("task_result", "Read a delegated task's result, artifacts and final answer", object(json!({"jobId": text("Job id")}), vec!["jobId"])),
         tool("account_status", "List OAuth accounts connected to DOMINION", object(json!({}), vec![])),
         tool("browser_control", "Control a local Chrome/Chromium window: open pages, observe text and interactive elements, click, type, press keys and capture screenshots (approval required)", object(json!({
             "action": json!({"type": "string", "enum": ["status", "open", "observe", "click", "type", "press", "screenshot", "close"]}),
@@ -187,6 +190,9 @@ mod lazy_skill_tests {
 }
 
 fn tool(name: &str, description: &str, parameters: Value) -> Value {
+    static CATALOG: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    let catalog=CATALOG.get_or_init(||serde_json::from_str(include_str!("../../assets/tool-catalog.ko.json")).expect("도구 설명 형식 오류"));
+    let description=catalog[name]["description"].as_str().unwrap_or(description);
     json!({
         "type": "function",
         "function": { "name": name, "description": description, "parameters": parameters }
@@ -196,7 +202,8 @@ fn tool(name: &str, description: &str, parameters: Value) -> Value {
 pub fn requires_approval(name: &str) -> bool {
     matches!(
         name,
-        "workspace_write"
+        "skill_manage"
+            | "workspace_write"
             | "workspace_replace"
             | "workspace_replace_range"
             | "file_write"

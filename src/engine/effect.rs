@@ -123,6 +123,7 @@ fn mcp_observation_action(tool: &str) -> bool {
 /// world. An unrecognized MCP method is considered effectful until its action
 /// contract establishes that it only observes.
 pub fn is_effectful(tool: &str, arguments: &Value) -> bool {
+    if tool=="skill_manage" {return arguments["action"]!="list";}
     if matches!(tool, "shell_exec" | "terminal_exec" | "task_integrate") {
         return true;
     }

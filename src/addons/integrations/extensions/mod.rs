@@ -35,7 +35,7 @@ impl Extension {
         if name.starts_with("mcp__"){return Some(Self::Mcp)}
         match name {
             "memory_search"|"memory_store"=>Some(Self::Memory),
-            "skill_view"|"skill_propose"=>Some(Self::Skills),
+            "skill_view"|"skill_propose"|"skill_manage"=>Some(Self::Skills),
             "web_search"|"http_fetch"|"browser_control"|"account_status"|
             "github_api"|"github_repositories"|"github_file_read"|
             "github_file_update"|"github_file_replace"=>Some(Self::Connectors),

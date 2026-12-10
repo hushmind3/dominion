@@ -132,7 +132,9 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
-        let target = to.join(entry.file_name());
+        let name=entry.file_name();
+        if [".git","node_modules","__pycache__",".venv"].iter().any(|skip|name==*skip) || entry.file_type()?.is_symlink(){continue;}
+        let target=to.join(name);
         if entry.file_type()?.is_dir() {
             copy_dir(&entry.path(), &target)?;
         } else {
@@ -209,42 +211,12 @@ pub fn import(state: &AppState, id: &str) -> Result<Value, String> {
     install(state, Path::new(dir))
 }
 
-pub fn import_repo(state: &AppState, repo: &str) -> Result<Value, String> {
-    let repo = repo.trim();
-    if !(repo.starts_with("https://") || repo.starts_with("git@")) {
-        return Err("https:// 또는 git@ 저장소 URL만 지원합니다.".into());
-    }
-    let temp = std::env::temp_dir().join(format!("dominion-skills-{}", uuid::Uuid::new_v4()));
-    let output = std::process::Command::new("git")
-        .args(["clone", "--depth", "1", repo])
-        .arg(&temp)
-        .output()
-        .map_err(|error| error.to_string())?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
-    }
+#[path = "skill_manage.rs"]
+mod management;
+pub use management::manage;
 
-    let mut found = Vec::new();
-    walk(&temp, 0, &mut found);
-    let mut added = 0;
-    let mut names = Vec::new();
-    for file in found {
-        if let Some(dir) = file.parent() {
-            if install(state, dir).is_ok() {
-                added += 1;
-                names.push(
-                    dir.file_name()
-                        .map(|value| value.to_string_lossy().to_string())
-                        .unwrap_or_default(),
-                );
-            }
-        }
-    }
-    let _ = std::fs::remove_dir_all(&temp);
-    if added == 0 {
-        return Err("저장소에서 SKILL.md를 찾지 못했습니다.".into());
-    }
-    Ok(json!({ "repo": repo, "added": added, "skills": names }))
+pub fn import_repo(state: &AppState, repo: &str) -> Result<Value,String> {
+    management::import_repository(state,repo,None,true)
 }
 
 #[cfg(test)]
