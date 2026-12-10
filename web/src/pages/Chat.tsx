@@ -522,8 +522,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     if(event.type==='reasoning')queueStreamDelta('reasoning',event.text);
     if(event.type==='approval'){setLiveApproval({id:event.id,tool:event.tool,args:event.args,sessionId:id!,status:'pending'});void approvals.reload();}
     if(event.type==='context_compaction')setToolStatus(String(event.message||''));
-    if(event.type==='tool_start'){setLiveApproval(null);setToolStatus(t('chat.tool.running',{name:toolLabel(event.name)})+' · '+toolDescription(event.name));}
-    if(event.type==='tool_end')setToolStatus(t('chat.tool.done',{name:toolLabel(event.name)})+' · '+toolDescription(event.name));
+    if(event.type==='tool_start'){setLiveApproval(null);setToolStatus(t('chat.tool.running',{name:toolLabel(event.name)}));}
+    if(event.type==='tool_end')setToolStatus(t('chat.tool.done',{name:toolLabel(event.name)}));
     if(event.type==='tool_error')setToolStatus(t('chat.tool.error',{error:translateError(event.error)}));
     if(event.type==='goal_progress')setToolStatus(t('chat.tool.goal',{event:event.event,status:event.status}));
     if(event.type==='done')serverTerminal=true;
@@ -666,9 +666,9 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      <TextArea ref={inputRef} rows={1} placeholder={t("chat.inputPlaceholder")} value={input} onChange={e=>{const next=e.target.value;setInput(next);setSlashOpen(next.startsWith('/')&&!next.includes('\n'));setSlashActive(0);const el=e.currentTarget;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,180)+'px'}} onKeyDown={appendKey} aria-controls="dominion-slash-menu" aria-expanded={slashOpen} className="conversation-composer-input"/>
      <div className="chat-composer-controls conversation-composer-controls">
       <div className="chat-composer-options conversation-composer-options">
-       <Button type="button" variant="ghost" size="icon" className="!h-7 !w-7 !border-0 !bg-transparent !text-ink-muted" title={t('chat.attach')} aria-label={t('chat.attach')} onClick={()=>imageInputRef.current?.click()} disabled={busy||uploading||Boolean(selectedSession?.roomId)}>{uploading?<LoaderCircle size={16} className="animate-spin"/>:<Paperclip size={16}/>}</Button>
+       <Button type="button" variant="ghost" size="icon" className="!border-0 !bg-transparent !text-ink-muted max-md:min-h-11 max-md:min-w-11" title={t('chat.attach')} aria-label={t('chat.attach')} onClick={()=>imageInputRef.current?.click()} disabled={busy||uploading||Boolean(selectedSession?.roomId)}>{uploading?<LoaderCircle size={16} className="animate-spin"/>:<Paperclip size={16}/>}</Button>
        <input ref={imageInputRef} type="file" accept={ATTACH_ALLOWED.join(',')} multiple className="sr-only" aria-label={t('chat.attach')} onChange={onPickImages}/>
-       {agentMode&&<ExecutionPermissions active={active} open={permissionOpen} onOpenChange={open=>{setPermissionOpen(open);if(open){setShowSettings(false);setModelMenu(false)}}} onError={setError} onChanged={label=>setCommandInfo(t('chat.perm.changed',{label}))}/>}
+       {(agentMode||autoMode)&&<ExecutionPermissions active={active} open={permissionOpen} onOpenChange={open=>{setPermissionOpen(open);if(open){setShowSettings(false);setModelMenu(false)}}} onError={setError} onChanged={label=>setCommandInfo(t('chat.perm.changed',{label}))}/>}
 
        <ReasoningSelect value={effectiveReasoningEffort} onChange={effort=>{setReasoningEffort(effort);setThinkingEnabled(effort!=='none')}} model={selectedModel} requireCatalog={selectedProvider?.kind==='codex'} defaultLabel={activeAgent?.reasoningEffort?`에이전트 설정 (${activeAgent.reasoningEffort})`:t('chat.reasoningAuto')} className="chat-reasoning !h-7 !w-auto !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-ui-tiny !font-semibold !text-ink-muted"/>
        <SelectInput aria-label="대화 모드 및 에이전트 선택" value={agentMode?agentId:autoMode?'__auto__':''} onChange={e=>{if(e.target.value&&e.target.value!=='__auto__')chooseAgent(e.target.value);else{setChatModeOverride({scope:current,mode:e.target.value==='__auto__'?'auto':'chat'});setPermissionOpen(false)}}} className="chat-agent !h-7 !w-auto !max-w-[140px] !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-ui-tiny !font-semibold !text-ink-muted"><option value="__auto__">대화 · 작업 자동</option><option value="">대화만</option>{agents.value.map(a=><option key={a.id} value={a.id}>{'에이전트 · '+a.name}</option>)}</SelectInput>

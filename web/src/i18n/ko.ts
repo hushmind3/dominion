@@ -875,6 +875,8 @@ const ko = {
   'chat.tool.done': '완료 · {name}',
   'chat.tool.error': '도구 오류 · {error}',
   'chat.tool.goal': '자율 실행 · {event} · {status}',
+  'ops.executionCount': '실행 {count}개',
+  'chat.activitySummary': '작업 과정 {count}개',
   'chat.toolRequest': '도구 실행 요청',
   'chat.state.processing': '응답 처리 중',
   'chat.state.modelNeeded': '모델 선택 필요',

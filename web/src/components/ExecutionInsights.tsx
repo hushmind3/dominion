@@ -1,4 +1,7 @@
 import {useState} from 'react'
+import {toolLabel,toolDescription} from '../toolPresentation'
+import {statusLabel} from './StatusPill'
+import {t} from '../i18n'
 import {ExecutionDecisionDetails} from './ExecutionDecisionDetails'
 import {Activity,ChevronDown,ChevronRight,LoaderCircle} from 'lucide-react'
 import {useLocale} from '../i18n'
@@ -46,6 +49,20 @@ type ExecutionEvidence = {
 }
 const fmt=(value?:number|null):string=>
  typeof value==='number'&&Number.isFinite(value)?value.toLocaleString():'—'
+
+/** Shared, closed-by-default activity detail for private and group conversation. */
+export function ToolActivity({calls,executionId}:{calls:{id?:string;name?:string;function?:{name?:string}}[];executionId?:string}){
+ return <details data-tool-activity className="group/activity my-1 min-w-0 text-ui-xs text-muted">
+  <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 hover:bg-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+   <ChevronRight size={13} className="transition-transform group-open/activity:rotate-90 motion-reduce:transition-none"/>
+   {t('chat.activitySummary',{count:calls.length})}
+  </summary>
+  <div className="space-y-2 pl-6 pb-2">
+   {calls.map((call,index)=><div key={call.id||index}><strong className="font-medium text-ink-soft">{toolLabel(call.function?.name||call.name)}</strong><p className="mt-1">{toolDescription(call.function?.name||call.name)}</p></div>)}
+   {executionId&&<ExecutionInsights executionId={executionId} compact/>}
+  </div>
+ </details>
+}
 
 /** Inspect durable, provider-linked evidence on demand. Closed transcript
  * messages do not issue HTTP requests; this is not a second execution path. */
@@ -100,7 +117,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
    <>
     <div className="flex flex-wrap items-center justify-between gap-2">
      <strong className="text-ui-xs text-ink-soft">{en?'Request footprint':'요청 구성'}</strong>
-     <span className="text-ui-micro text-muted">{record.status||'—'} · {ctx?.policy||record.contextPolicy||'—'}</span>
+     <span className="text-ui-micro text-muted">{statusLabel(record.status)||'—'} · {ctx?.policy||record.contextPolicy||'—'}</span>
     </div>
     <div className="mt-3 grid grid-cols-3 gap-2">
      <div className="rounded-lg border border-divider-soft bg-white p-2"><span className="block text-muted">{en?'First input':'첫 입력'}</span><strong className="mt-1 block text-ui-base">{fmt(firstPrompt)}</strong><small>{first?.usageExact?(en?'Provider-reported':'공급자 실측'):(en?'Estimated':'추정')}</small></div>

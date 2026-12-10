@@ -274,7 +274,7 @@ test('private chat offers agent-free model conversation while preserving explici
   assert.match(chat,/agentId:agentMode\?agentId:undefined/)
   assert.ok(chat.includes("toolsEnabled:routeWithTools(interactionMode,toolsEnabled)"))
   assert.match(chat,/autoLearning:agentMode&&autoLearn/)
-  assert.match(chat,/\{agentMode&&<ExecutionPermissions/)
+  assert.match(chat,/\{\(agentMode\|\|autoMode\)&&<ExecutionPermissions/)
   assert.ok(chat.includes("optionsBusy={!agentMode&&!autoMode}"))
   assert.match(api,/directChat\?: boolean/)
   assert.match(request,/direct_chat: bool/)

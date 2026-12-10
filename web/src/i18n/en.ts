@@ -876,6 +876,8 @@ const en: Record<LocaleKey, string> = {
   'chat.tool.done': 'Completed · {name}',
   'chat.tool.error': 'Tool error · {error}',
   'chat.tool.goal': 'Autonomous run · {event} · {status}',
+  'ops.executionCount': '{count} executions',
+  'chat.activitySummary': 'Activity · {count}',
   'chat.toolRequest': 'Tool call requested',
   'chat.state.processing': 'Processing response',
   'chat.state.modelNeeded': 'Model required',

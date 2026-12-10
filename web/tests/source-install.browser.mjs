@@ -112,7 +112,12 @@ try{
  assert.equal(searchCalls.length,1,'명시적 검색은 선행 검색 뒤 답변 모델 한 번으로 끝내야 함')
  assert.deepEqual(searchCalls[0].tools.map(tool=>tool.function.name),['web_search','http_fetch'])
  assert.ok(searchCalls[0].messages.some(row=>row.role==='tool'&&row.content.includes('https://www.rust-lang.org/')))
- await page.getByText('인터넷 검색',{exact:true}).waitFor()
+ const activity=page.locator('[data-tool-activity]').first()
+ await activity.waitFor();assert.equal(await activity.getAttribute('open'),null,'도구 과정은 기본으로 접혀 있어야 함')
+ assert.ok((await activity.boundingBox()).height<=48,'도구 과정이 답변을 밀어내는 큰 카드면 안 됨')
+ await activity.locator('summary').click()
+ await activity.getByText('인터넷 검색',{exact:true}).waitFor()
+ await activity.locator('summary').click()
  console.log(JSON.stringify({wireMetrics:{plainChatCalls:chatRequests.length,plainChatTools:0,searchModelCalls:searchCalls.length,searchTools:searchCalls[0].tools.length,searchRequests:searches,searchRequestBytes:Buffer.byteLength(JSON.stringify(searchCalls[0]))}}))
  await page.screenshot({path:join(results,'02-chat-desktop.png'),fullPage:true})
  for(const width of [1440,390]){
