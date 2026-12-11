@@ -526,6 +526,45 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
   메신저 보고는 기존 owner relay가 평범한 job 보고와 동일 경로로 흐른다.
 - 자율 계정/API키 처리(클라우드플레어 등 가입→키발급→붙이기)는 별세그먼트.
 
+## 세그먼트 18: 승인 마찰 제거 — maximum 기본값 + Payment 마커 축소 — ✅ 완료 (커밋 e32f204)
+
+### 문제
+
+사용자 핵심 불만: "승인 마찰이 오픈코드와 같으면 도미니온 존재 의미가 없다."
+최대 모드(L4)에서도 로그인/인증 워크플로가 Payment 마커에 걸려 막힌다.
+
+클라우드플레어 로그인 → API키 받아오는 자율 계정 작업이 "login", "signin",
+"authorize", "verify" 같은 마커에 죽는다. 계정 작업은 결제가 아니다.
+
+### 구현
+
+**`src/engine/tools.rs`:**
+
+- `PAYMENT_MARKERS` 축소:
+  - 제거: "signin", "sign-in", "login", "password", "authenticate",
+    "authentication", "authorize", "authorization", "verify", "consent"
+  - 유지: 돈 이동 마커 (checkout, payment, card, wallet, paypal, stripe 등)
+    + "2fa", "two-factor", "otp" (에이전트가 혼자 못 완료하는 실제 2단계 인증)
+  - 로그인/Signin/Authorize는 이제 Sensitive (자율 계정 작업)
+
+**`src/engine/chat/approval.rs`:**
+
+- `request_approval()` 기본값 변경: `.unwrap_or("minimum")` → `.unwrap_or("maximum")`
+  - 오너가 명시 설정 안 해도 자율이 기본
+  - "maximum" = 돈/2FA만 확인, 나머지 전부 자율
+
+### 검증
+
+- 유닛 **991/991** 통과 (risk_class 테스트 갱신: signin이 Payment→Sensitive).
+- 빌드 OK (release).
+- 세그먼트 17 리뷰 반영: 세션 존재 검사, goal fan-out 캡은 별세그먼트로 이관.
+
+### 한계 / 후속
+
+- 세그먼트 17 리뷰 Critical 2건 (zombie goals, unbounded fan-out)은
+  다음 세그먼트에서 처리 예정.
+- 자율 계정/API키 처리(클라우드플레어 등)는 마찰 제거 후 가능해짐 — 별세그먼트.
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.
