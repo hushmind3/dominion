@@ -346,6 +346,16 @@ pub fn options(state: &AppState, body: &Value) -> Result<Value, String> {
             .ok_or("승인 대기 시간은 60~3600초입니다.")?;
         out["approvalWaitSeconds"] = json!(seconds);
     }
+    // Autonomy level for this job's session. "maximum" is the owner's
+    // "다해라": everything except money/authentication runs unattended.
+    // Validated here so a job can never silently escalate its own trust.
+    if !body["autonomyLevel"].is_null() {
+        let level = body["autonomyLevel"]
+            .as_str()
+            .filter(|l| matches!(*l, "minimum" | "middle" | "maximum"))
+            .ok_or("autonomyLevel은 minimum/middle/maximum 중 하나입니다.")?;
+        out["autonomyLevel"] = json!(level);
+    }
     Ok(out)
 }
 

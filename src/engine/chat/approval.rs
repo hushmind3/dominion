@@ -260,6 +260,22 @@ pub(super) async fn request_approval(
             return true;
         }
     }
+    // Autonomy level. "maximum" is the owner's "다해라": everything except
+    // money/identity actions runs unattended, because the owner has explicitly
+    // elevated trust for this session and is away from the desk. "middle" and
+    // the default rely on the explicit grant lists above and confirm anything
+    // not granted. Money/authentication always surfaces regardless of level —
+    // an elevated autonomy never silently spends or signs in.
+    let level = policy["autonomyLevel"]
+        .as_str()
+        .or_else(|| session["autonomyLevel"].as_str())
+        .unwrap_or("minimum");
+    if level == "maximum" {
+        let risk = crate::engine::tools::risk_class(tool, args);
+        if risk != crate::engine::tools::RiskClass::Payment {
+            return true;
+        }
+    }
 
     let digest = args_digest(tool, args);
     let execution = state.store.get("execution", execution_id).unwrap_or(Value::Null);
@@ -721,6 +737,81 @@ mod tests {
             state.store.get("approval", &id).unwrap()["status"],
             "denied"
         );
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn maximum_autonomy_passes_sensitive_but_surfaces_payment() {
+        let dir = std::env::temp_dir()
+            .join(format!("dominion-approval-max-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = crate::config::Config {
+            port: 0, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone(),
+        };
+        let db_path = config.db_path();
+        let key_path = config.key_path();
+        let state = AppState::new(config, crate::db::Store::open(&db_path).unwrap(), Vault::open(&key_path));
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+
+        // A maximum-autonomy session runs sensitive work unattended: a plain
+        // file write is auto-approved with no pending record.
+        state.store.put(
+            "session",
+            &json!({"id":"s-max","autonomyLevel":"maximum"}),
+        ).unwrap();
+        let allowed = request_approval(
+            &state, &tx, "s-max", "workspace_write",
+            &json!({"path":"auto.txt","content":"x"}), "exec-m1", "op-m1", None,
+        ).await;
+        assert!(allowed, "maximum autonomy must auto-approve sensitive work");
+        assert!(state.store.all("approval").is_empty());
+
+        // The same session still surfaces money/identity: a checkout action
+        // raises a pending approval instead of running silently.
+        let state_bg = state.clone();
+        let tx_bg = tx.clone();
+        let args_bg = json!({"action":"type","url":"https://shop.example/checkout","text":"4111"});
+        let pending = tokio::spawn(async move {
+            request_approval(
+                &state_bg, &tx_bg, "s-max", "browser_control",
+                &args_bg, "exec-m2", "op-m2", None,
+            ).await
+        });
+        let id = {
+            let mut found = None;
+            for _ in 0..40 {
+                if let Some(record) = state
+                    .store
+                    .all("approval")
+                    .into_iter()
+                    .find(|record| record["runId"] == "exec-m2")
+                {
+                    found = Some(record["id"].as_str().unwrap_or("").to_string());
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            }
+            found
+        };
+        let id = id.expect("maximum autonomy must still surface a payment action");
+        // Resolve it so the spawned future completes and we can clean up.
+        let sender = {
+            let mut grabbed = None;
+            for _ in 0..40 {
+                if let Some(sender) = state.approvals.lock().unwrap().remove(&id) {
+                    grabbed = Some(sender);
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            }
+            grabbed
+        };
+        assert!(sender.is_some(), "the payment waiter must be registered");
+        let _ = sender.unwrap().send(true);
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), pending)
+            .await
+            .expect("the payment approval must resolve");
 
         let _ = std::fs::remove_dir_all(dir);
     }

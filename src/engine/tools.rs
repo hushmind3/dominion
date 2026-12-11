@@ -235,6 +235,78 @@ pub fn requires_approval_for(name:&str,args:&Value)->bool{
     requires_approval(name) && !(name=="skill_manage" && args["action"]=="list")
 }
 
+/// Action risk classes used by autonomy levels. `Routine` never needs a
+/// confirmation; `Sensitive` mutates the machine or an external account and is
+/// auto-approved only under an elevated autonomy level; `Payment` moves money
+/// or completes an authentication and is ALWAYS surfaced to the owner, even at
+/// maximum autonomy. Classification is argument-aware so a read of a billing
+/// page is Routine while filling a checkout form is Payment.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum RiskClass {
+    Routine,
+    Sensitive,
+    Payment,
+}
+
+/// URL/path/argument fragments that mark a browser or http action as money or
+/// identity-bearing. Deliberately conservative: false positives only ever
+/// raise a confirmation, false negatives are avoided by matching broadly.
+const PAYMENT_MARKERS: &[&str] = &[
+    // Money movement.
+    "checkout", "payment", "pay", "billing", "subscription", "card",
+    "credit", "purchase", "order", "wallet", "paypal", "stripe",
+    "alipay", "wechat", "payco", "toss", "kakaopay", "bank", "iban",
+    "sepa", "routing", "cvv", "cvc", "expiry", "expiration",
+    // Identity / authentication surfaces — the owner resolves these himself
+    // (phone or desktop), so they always surface rather than auto-run.
+    "2fa", "two-factor", "otp", "signin", "sign-in", "login",
+    "password", "authenticate", "authentication", "authorize",
+    "authorization", "verify", "consent",
+];
+
+fn args_mention_payment(args: &Value) -> bool {
+    let mut hit = false;
+    fn walk(value: &Value, hit: &mut bool) {
+        match value {
+            Value::String(text) => {
+                let lowered = text.to_lowercase();
+                if PAYMENT_MARKERS.iter().any(|marker| lowered.contains(marker)) {
+                    *hit = true;
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|item| walk(item, hit)),
+            Value::Object(map) => map.values().for_each(|item| walk(item, hit)),
+            _ => {}
+        }
+    }
+    walk(args, &mut hit);
+    hit
+}
+
+/// Classify a tool call. Money/authentication always surfaces; mutations are
+/// sensitive; everything else is routine.
+pub fn risk_class(name: &str, args: &Value) -> RiskClass {
+    match name {
+        // Browser/computer/http can reach a checkout or a login wall; the
+        // arguments decide.
+        "browser_control" | "computer" | "http_fetch" | "web_search" => {
+            if args_mention_payment(args) {
+                RiskClass::Payment
+            } else {
+                RiskClass::Sensitive
+            }
+        }
+        // Anything that spends, deletes, integrates, or runs a shell mutates
+        // the machine or an account: sensitive, auto-approved only when the
+        // owner has elevated autonomy.
+        "shell_exec" | "terminal_exec" | "file_write" | "workspace_write"
+        | "workspace_replace" | "workspace_replace_range" | "github_api"
+        | "github_file_update" | "github_file_replace" | "task_integrate"
+        | "team_integrate" | "skill_manage" => RiskClass::Sensitive,
+        _ => RiskClass::Routine,
+    }
+}
+
 pub fn observational(name:&str)->bool{
     matches!(name,"dominion_tool_search" | "dominion_tool_call" | "workspace_git_status"|"workspace_git_diff"|"workspace_list"|"workspace_read"|"workspace_read_range"|"code_search"|"file_list"|"file_read"|"memory_search"|"skill_view"|"web_search"|"http_fetch"|"task_status"|"task_result"|"account_status"|"github_file_read"|"github_repositories")
 }
@@ -1553,6 +1625,44 @@ mod tests {
         }
         assert!(requires_approval("shell_exec"));
         assert!(!requires_approval("workspace_read"));
+    }
+
+    #[test]
+    fn risk_class_separates_routine_sensitive_and_payment() {
+        // Reads and searches never need a confirmation.
+        assert_eq!(risk_class("workspace_read", &json!({"path":"a.txt"})), RiskClass::Routine);
+        assert_eq!(risk_class("web_search", &json!({"query":"weather"})), RiskClass::Sensitive);
+        // Mutations are sensitive: auto-approved only under elevated autonomy.
+        assert_eq!(risk_class("shell_exec", &json!({"command":"ls"})), RiskClass::Sensitive);
+        assert_eq!(risk_class("file_write", &json!({"path":"a","content":"b"})), RiskClass::Sensitive);
+        // A browser visit with no money/identity marker is sensitive, not payment.
+        assert_eq!(
+            risk_class("browser_control", &json!({"action":"open","url":"https://example.com"})),
+            RiskClass::Sensitive
+        );
+        // The same tool becomes Payment the moment it touches money or identity.
+        assert_eq!(
+            risk_class("browser_control", &json!({"action":"type","url":"https://shop.example/checkout","text":"4111"})),
+            RiskClass::Payment
+        );
+        assert_eq!(
+            risk_class("browser_control", &json!({"action":"open","url":"https://id.example/signin"})),
+            RiskClass::Payment
+        );
+        assert_eq!(
+            risk_class("http_fetch", &json!({"url":"https://api.example/subscription"})),
+            RiskClass::Payment
+        );
+        // A nested argument (array/object) must still trip the payment scan.
+        assert_eq!(
+            risk_class("computer", &json!({"actions":[{"type":"type","text":"cvv 123"}]})),
+            RiskClass::Payment
+        );
+        // Clean nested args stay sensitive, never misclassified as payment.
+        assert_eq!(
+            risk_class("computer", &json!({"actions":[{"type":"click","x":10,"y":20}]})),
+            RiskClass::Sensitive
+        );
     }
     #[cfg(unix)]
     async fn wait_for_marker(path: &Path) {

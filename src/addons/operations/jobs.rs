@@ -702,6 +702,7 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
         || input["autoApprove"].is_array()
         || input["autoApproveAll"].is_boolean()
         || input["approvalWaitSeconds"].is_number()
+        || input["autonomyLevel"].is_string()
     {
         if let Some(mut session) = context.state.store.get("session",&session_id) {
             if let Some(seconds) = input["maxElapsedSeconds"].as_u64() {
@@ -715,6 +716,11 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
             }
             if let Some(seconds) = input["approvalWaitSeconds"].as_u64() {
                 session["approvalWaitSeconds"] = json!(seconds.clamp(60, 3600));
+            }
+            if let Some(level) = input["autonomyLevel"].as_str() {
+                if matches!(level, "minimum" | "middle" | "maximum") {
+                    session["autonomyLevel"] = json!(level);
+                }
             }
             context.state.store.put("session",&session);
         }
