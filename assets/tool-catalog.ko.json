@@ -85,7 +85,7 @@
   },
   "delegate_task": {
     "label": "서브에이전트에 작업 맡기기",
-    "description": "독립 작업을 다른 에이전트에 맡기고 결과를 받습니다."
+    "description": "지정한 에이전트 한 명에게 독립 작업을 맡깁니다. agentId를 이미 알 때 사용하며 wait 기본값 true로 완료 답변까지 받습니다. 여러 역할의 자동 배정·병렬 실행은 team_execute를 사용합니다. readOnly로 쓰기를 제한할 수 있고 budget은 부모 예산 안의 자식 한도입니다."
   },
   "team_execute": {
     "label": "에이전트 팀 작업",
