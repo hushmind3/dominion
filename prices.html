@@ -271,7 +271,6 @@
     }).join(' / ');
     var meta = [];
     if (alt) meta.push('다른 시세: ' + alt);
-    if (st && st.basis && st.source) meta.push('기준: ' + esc(st.basis));
     var head =
       '<div class="row-name"><span class="tag">' + esc(it.group) + '</span>' +
       '<h3>' + esc(it.model) + '</h3><span class="spec">' + esc(it.spec || '') + '</span></div>' +
