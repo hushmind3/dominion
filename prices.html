@@ -427,8 +427,9 @@
     }).catch(function () { return tryFetch(paths, i + 1); });
   }
 
-  tryFetch(['/data/prices.json?v=' + Date.now(), 'data/prices.json',
-    'https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/prices.json'])
+  // GitHub raw를 먼저 읽어 캐시(Worker/엣지 5분)에 묶이지 않게 한다. 실패하면 같은 출처 경로로.
+  tryFetch(['https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/prices.json?t=' + Date.now(),
+    '/data/prices.json?v=' + Date.now(), 'data/prices.json'])
     .then(boot)
     .catch(function (err) {
       listEl.innerHTML = '<p class="err">시세 데이터를 불러오지 못했습니다 (' + esc(err.message) +
