@@ -124,6 +124,8 @@ try{
  await activity.getByText('인터넷 검색',{exact:true}).waitFor()
  await activity.locator('summary').click()
  // Usage must fit a narrow window even when expanded inside the message actions.
+ const closeHistory=page.getByRole('button',{name:'대화 목록 접기',exact:true}).filter({visible:true})
+ if(await closeHistory.count())await closeHistory.click()
  await page.setViewportSize({width:390,height:844})
  const usage=page.locator('[data-execution-insights]').last()
  await usage.getByRole('button',{name:'사용량·작업 내역',exact:true}).click()
