@@ -14,7 +14,7 @@ pub(crate) fn prepare_owner_action(state:&AppState,input:&str)->Option<(String,V
     if !direct&&["어떻게","방법","설명","예시","예제","how to","how do","explain","what is","example","would happen"].iter().any(|term|lower.contains(term)){return None;}
     let english=lower.trim_start_matches("please ").trim_start_matches("can you ").trim_start_matches("could you ");
     let file_action=["create ","write ","save ","edit ","delete ","remove ","update "].iter().any(|prefix|english.starts_with(prefix))
-        ||["만들","생성","저장","수정","편집","삭제","제거"].iter().any(|term|lower.contains(term));
+        ||["만들어","생성해","저장해","수정해","고쳐","편집해","삭제해","제거해"].iter().any(|term|lower.contains(term));
     let file_target=[".txt",".md",".rs",".json",".py",".js",".ts",".csv",".toml",".html",".yml",".yaml","파일","폴더","저장소","project","repository","directory","folder"," file"].iter().any(|term|lower.contains(term));
     let command_action=["run ","install ","build ","deploy ","commit ","download ","copy ","move "].iter().any(|prefix|english.starts_with(prefix))
         ||["실행해","테스트해","빌드해","설치해","배포해","커밋해","복사해","이동해","다운로드해"].iter().any(|term|lower.contains(term));

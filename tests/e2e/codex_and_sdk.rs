@@ -611,3 +611,20 @@ fn managed_extension_catalog_grant_and_scoped_chat_use_the_native_sdk(){
         .json(&json!({"instruction":"disabled","idempotencyKey":"third"})).send().unwrap();
     assert_eq!(disabled.status().as_u16(),403);
 }
+
+
+#[test]
+fn read_only_team_request_is_not_short_circuited_by_creation_prohibitions(){
+    let _serial=serial();
+    let (port,requests)=scripted_provider(|_|vec![json!({"choices":[{"delta":{"content":"READ_ONLY_REQUEST_REACHED_MODEL"},"finish_reason":"stop"}]})]);
+    let app=TestApp::new(port,"native");
+    std::fs::write(app._root.join("README.md"),"PRODUCT_DESCRIPTION").unwrap();
+    std::fs::write(app._root.join("Cargo.toml"),"[package]\nversion = \"0.4.5\"\n").unwrap();
+    let input="README.md에서 프로그램의 목적, Cargo.toml에서 패키지 버전을 각각 다른 에이전트에게 병렬로 확인시켜 결과를 한 줄씩 합쳐줘. 읽기 전용 작업이며 기존 폴더만 사용해. 폴더 생성·파일 변경·셸 실행은 하지 마. 각 에이전트에게는 자기 확인 항목 하나와 한 문장 답변만 맡겨. 진행 예고 없이 결과만 알려줘.";
+    let stream=app.chat(&json!({"input":input,"interactionMode":"auto","autoLearning":false}));
+    assert!(stream.contains("READ_ONLY_REQUEST_REACHED_MODEL"),"{stream}");
+    assert!(!stream.contains("파일이 이미 있습니다"),"{stream}");
+    assert_eq!(requests.lock().unwrap().len(),1);
+    assert_eq!(std::fs::read_to_string(app._root.join("README.md")).unwrap(),"PRODUCT_DESCRIPTION");
+    assert_eq!(app.get("/api/executions")[0]["toolCalls"],0);
+}

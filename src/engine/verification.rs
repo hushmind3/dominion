@@ -220,8 +220,15 @@ pub(crate) fn infer_criteria(goal: &str) -> Vec<Value> {
 
 pub(crate) fn simple_file_creation_goal(input: &str) -> bool {
     let lower = input.to_lowercase();
-    input.chars().count() <= 240 && !input.contains('\n')
-        && ["만들", "생성", "create"].iter().any(|word|lower.contains(word))
+    // A creation noun inside a prohibition is not a request to create.
+    // Keep the no-model shortcut only for an affirmative creation command;
+    // all other natural language goes through the model's ordinary tool loop.
+    let command=lower.trim().trim_end_matches(['.','!','?']);
+    let affirmative=["만들어줘","만들어 줘","만들어주세요","만들어 주세요","만들어","만들어라","생성해줘","생성해 줘","생성해주세요","생성해 주세요","생성해","생성하라"]
+        .iter().any(|suffix|command.ends_with(suffix))
+        ||["create ","please create ","can you create ","could you create "]
+            .iter().any(|prefix|command.starts_with(prefix));
+    input.chars().count() <= 240 && !input.contains('\n') && affirmative
         && !["그리고", "다음", "한 뒤", "후에", "then", "after", ";", "내용", "적어", "써", "저장", "테스트", "빌드", "다운로드", "복사", "수정", "편집", "write", "with", "containing", "copy", "download"]
             .iter().any(|word|lower.contains(word))
 }
