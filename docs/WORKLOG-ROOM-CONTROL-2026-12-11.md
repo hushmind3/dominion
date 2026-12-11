@@ -83,7 +83,15 @@
 - `cargo test engine::chat` → 215 passed, 0 failed
 - `cargo test rooms::` → 34 passed, 0 failed
 - `cargo test slow_mark` → 2 passed / `cargo test timeout_tests` → 1 passed
-- 재시작 후 룸 리셋 → 재실행 (세그먼트 5 결과 참조)
+- 수정 빌드 기동 후 룸 리셋 → 재실행: **10 메시지(주인 1 + 에이전트 9),
+  상태 idle / waiting_for_owner, lastError 없음** — 스트림 에러·slow-mark
+  스킵 모두 소멸. 9인 전원 페르소나 유지 한국어 발화 확인.
+
+**남은 품질 이슈 (모델 산출물)**:
+- 일부 발화에 한자·중국어 혼입(예: "而动", "证的明"), 한 발화에 mojibake
+  ("ì•Œë²ë‚„" = 알베도의 이중 인코딩). SSE 버퍼는 이벤트 단위 UTF-8 검증
+  (`protocol.rs SseBuffer`)이라 엔진 경로 무관 — 모델(양자화) 산출물.
+- 완화: 룸 언어 지시문 강화 (세그먼트 5 참조).
 
 ---
 
@@ -102,20 +110,120 @@
   실효 최소치는 `low` (≈34 토큰, "100" 의도에 부합 — 0보다 자연어 일관성 유리).
 - 프로바이더 `reasoningProtocol=openai` 고정 확인 (로컬 qwen 기본값 chat_template
   대신 명시적 openai 프로토콜 — 서버가 reasoning_effort를 직접 받음).
+- **언어 지시문 강화** (`chat_room_context.rs:85`): 한국어Reasoning 언어에서
+  "한자·중국어·일본어 문자 금지, 모든 내용 한글로만 표현, 깨진 문자열 출력 금지"
+  명시 — 모델의 한자/중국어 혼입 산출물 완화 목적.
 
-**남은 검증**: 수정 빌드 재기동 후 룸 재실행에서 다중 발화 + 상태 normal 확인.
+**검증 결과** (지시문 반영 빌드, 룸 재실행 10 발화):
+- 지시문이 와이어에 도달함 확인 (`GET /api/rooms/nazarick/system-prompt`에
+  문구 포함, 총 2999자).
+- **mojibake 소멸**: 직전 실행의 `@ì•Œë²ë‚„`(알베도 이중 인코딩) → 이번
+  `@알베도` 정상. 깨진 문자열 금지 지시 효과.
+- CJK 혼입 총량 30자 → 24자로 감소, 그러나 잔존(礼物, 谁是, 提醒, 受害者,
+  门口的 등). 단문 프로브에서는 CJK=0.
+- **잔존 원인은 모델 산출물**: IQ3_X XS 초저양자화 Qwen4의 토큰 누수.
+  DOMINION 지시문/파싱 경로 무관(SSE 버퍼 이벤트 단위 UTF-8 검증).
+  근본 해법은 로컬 모델 서버의 더 높은 양자화(Q4_K_M 이상) — strata 서버
+  설정 영역(리포 밖).
+
+**커밋**: `140163e` (branch1, 로컬 전용 — 푸시 금지 지시 준수)
+- `runtime.rs` room_timeout_default + `provider.rs` should_mark_slow
+- `chat_room_context.rs` 언어 지시문 강화
+- 테스트 3건 + WORKLOG + INDEX
+
+**부수 발견·수정 (데이터)**: 알베도 에이전트 레코드(name/description/role/
+personaOriginal/systemPrompt)가 mojibake로 저장되어 had었음 (이중 인코딩 —
+이전 임포트 시 생성본, 재임포트는 기존 레코드 존재로 skip됨).
+`POST /api/personas/import {apply, refreshIdentity:true, profileIds:["albedo"]}`
+로 갱신 → 전 필드 클린, maxUtterances=2/모델/프로바이더 보존 확인.
+UI 드롭다운까지 "에이전트 · 알베도" 정상 표시 검증.
+
+**포트 주의**: 맥북 인스턴스가 4317 사용 → Windows 검증 서버는 **4318**
+(`DOMINION_PORT=4318`)로 띄운다 (사용자 지시, 중복 금지).
 
 ---
 
-## 세그먼트 6: 작업방(team_execute) 검증 — �️ 미착수
+## 세그먼트 6: 작업방(team_execute) 검증 — 진행 중 (예산 버그 수정 완료)
 
 **목표**: 룸 에이전트가 작업 도중 서브에이전트 소환(위임)하는 경로 동작 확인.
 - toolsEnabled=true 방 생성 → 팀 작업 위임 → Lead/Worker DAG → 증거 수집
 - `team_execute`는 이미 구현 확인됨 (도구 등록 + team_dag + worktree 격리 + 승인 staging)
 
+**첫 실행 결과** (`team:d0b0f165`): planning→queued 성공, steps=2 DAG 정상 구성
+(worker 2명, 의존 체인 OK). 그러나 worker:0이 실패:
+"토큰 예산이 부족해 모델 호출 전에 중단했습니다" → worker:1 dependency_blocked →
+부모 job needs_review 정체.
+
+**근본원인 체인 (규명 완료)**:
+1. 룸 세션에 `tokenBudget` 없음 → `execution_budget.rs requested()`가 트리
+   기본값 `MAX_TOKENS=64,000` 사용.
+2. `enqueue_team`이 worker당 90%/N 분배 → 2 workers면 worker당 ≈28,184.
+3. worker 입력(페르소나+계약+태스크+도구카탈로그 ≈34개 도구)이 28k 초과 →
+   `prepare_call` admission 검사에서 모델 호출 전 거절.
+4. 갭: 룸 `tokenBudget`(rooms.rs:235)은 룸 루프 소프트캡일 뿐, 팀 예산 트리
+   (`begin`이 읽는 `session["tokenBudget"]`)로 전파 안 됨.
+
+**수정 (최소 침습, 룸 루프 시맨틱 불변)**:
+- `execution_budget.rs`: `with_room_token_budget(session, room)` 헬퍼 — 룸
+  tokenBudget를 세션에 병합 (세션 명시값이 항상 우선). 테스트
+  `room_token_budget_bounds_the_team_tree` (limit=2M 트리를 end-to-end 확인).
+- `api/rooms.rs team_launch`: `begin()` 호출 직전 `with_room_token_budget` 적용
+  (`latest` 룸 레코드 사용). 팀 트리만 영향, 일반 룸 턴은 기존 경로 유지.
+
+**증거**:
+- `cargo test execution_budget` → 11 passed, 0 failed (신규 테스트 포함)
+- `cargo test room_token_budget_bounds` → 1 passed
+- `cargo build` → Finished
+
+**Cache 진단 (사용자 질문: "캐시적중이 왜 없냐")**:
+- 서버(strata) 캐시는 정상: 동일 요청 재호출 시 926ms→83ms, cached 1526/1530
+  (99.7% hit). 서버 문제 아님.
+- 룸 턴은 cached=0 (38개 usage 이벤트 전수): ① 에이전트별 시스템 프롬프트(페르소나)
+  상이 → 9명 로테이션 시 prefix 매 턴 변경(캐시 스래싱) ② 룸 컨텍스트가
+  쿼리 의존적 선택(`chat_room_context.rs` hybrid_retrieval) → 같은 에이전트라도
+  wire 매 턴 다름(append-only 아님).
+- 팀 워커는 캐시 히트(5002): 세션 append-only + 단일 에이전트.
+- **체감 영향 없음**: 콜드 프리필 1.5k토큰 ≈900ms → 룸 턴 추가 지연 ≈1~5초.
+  체감 속도 무해. 무한 대화의 실제 병목은 cache가 아니라
+  `contextBudgetTokens`(기본 2,000) 안의 오래된 맥락 유실.
+- wire 레이아웃 자체는 올바른 방향: `chat_context.rs:77-79` "stable system prefix
+  먼저, dynamic context 나중" 설계 의도 명시. 페르소나 prefix는 에이전트당 안정적.
+
+**아인즈 1인 팀 첫 재실행** (`team:3298452e`, 목표 문구로 단일 단계 유도):
+- 플래너가 plan 1단계만 생성: `ainz-investigate`(agent=dominion-ainz,
+  profile=general, deps=[]) — "다른 에이전트 참여 금지" 지시 준수 확인.
+- **예산 수정 효력 확인**: "토큰 예산 부족" 오류 소멸. 워커 8턴 실제 수행,
+  입력 15.8k→27.3k 누적, **캐시 히트 14,958토큰**(append-only 워커 세션
+  → prefix 안정 → 서버 캐시 정상 재사용).
+- **새 병목 규명**: `모델 반복 제한(8회)` 실패. 원인은 max_rounds=8 자체가
+  아니라 **acceptance 리뷰어 루프**: readOnly(general) 워커의 합성 프롬프트가
+  자체 승인 검증을 돌아 `acceptance.review` gaps("execution_budget.rs 12000자
+  이후 잘린 채 조회 — 미확인 구간")를 채우려다 round 4~6에서 stagnation
+  (`acceptance.repair_strategy` Reviewer) → 8회 소진. 파일 읽기 truncation은
+  영구 해소 불가라 갭이 끝없이 재생성됨.
+- **수정**: `jobs.rs run_prompt` — `team_worker_verification_owner()` 헬퍼 추가.
+  teamJobId + delegationProfile ∈ {general, inspection}(readOnly 조사/검토)이면
+  `verification_owner="parent"` → acceptance=None (runtime.rs:476 설계 의도:
+  "synthesized derived prompt에 두 번째 리뷰어 콜을 쓰지 말 것"). implementation/
+  verification 프로파일은 자체 검증 유지. 테스트
+  `readonly_team_workers_delegate_acceptance_to_the_parent` (1 passed).
+
+**재실행 결과** (`team:b852b85d`, 수정 빌드):
+- **completed** — worker 1 attempt, ≈2분, 28 메시지.
+- 예산: `delegationBudget limit=1,799,325` (룸 2M의 90%) — 수정 전 28,184과 비교.
+- acceptance 리뷰어 루프 없음 — 8회 제한 내 정상 마무리.
+- 보고서: `team_execute` 스키마(tools.rs:99-115), 오케스트레이터 체인
+  (team_orchestrator.rs L167 `enqueue_team`), 트리 구조(delegation.rs L27),
+  원자적 예약·분배 로직 — 파일:라인 근거 포함 한국어 5항목, CJK 0자.
+- `team-steps` 엔드포인트 200 — 증거 수집 경로 동작 확인.
+
+**세그먼트 6 결론**: ✅ 완료 (아인즈 1인 소환→완료 사이클 검증)
+- 실패한 이전 job들(`team:d0b0f165`, `team:3298452e`)은 needs_review 종단
+  상태 — cancel API는 queued/running만 지원(409). 사이드바 잔향만 남음.
+
 ---
 
-## 세그먼트 7: 최종 리포트 — �️ 미착수
+## 세그먼트 7: 최종 리포트 — 미착수
 
 - 전체 검증 증거 종합, 남은 한계, 사용 가이드(노브 목록) 정리
 

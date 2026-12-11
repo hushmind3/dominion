@@ -596,8 +596,13 @@ pub async fn team_launch(
                 // team_execute needs an ACTIVE parent budget binding.
                 // Using a separate tool call without this guard only displays
                 // UI and then fails at enqueue_team.
+                // The room's tokenBudget must bound the Team tree too, otherwise
+                // begin() falls back to the 64k default and workers are rejected
+                // before any model call.
+                let launch_session=crate::engine::execution_budget::with_room_token_budget(
+                    &session_snapshot,&latest);
                 let budget=crate::engine::execution_budget::begin(
-                    &task_state,&session_snapshot,&launch_ref)?;
+                    &task_state,&launch_session,&launch_ref)?;
                 let ctx=crate::engine::tools::ToolContext{
                     workspace:&workspace,store:&task_state.store,state:&task_state,
                     session_id:&session_ref,agent_id:None,

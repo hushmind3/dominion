@@ -655,6 +655,23 @@ async fn run_job(state: AppState, job: Value) {
     }
 }
 
+/// readOnly (general/inspection) team workers execute a synthesized derived
+/// prompt. A self-acceptance reviewer loop on top of that burns rounds until
+/// max_rounds without ever closing: file-read truncation makes "unread
+/// section" gaps permanently unactionable. The parent Team owns review via
+/// collected step evidence, so ownership moves to the parent (see the
+/// acceptance baseline comment in engine/chat/runtime.rs).
+pub(crate) fn team_worker_verification_owner(input: &Value) -> Option<String> {
+    if input["teamJobId"].is_string()
+        && matches!(
+            input["delegationProfile"].as_str(),
+            Some("general") | Some("inspection")
+        )
+    {
+        return Some("parent".into());
+    }
+    None
+}
 pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Value, String> {
     let input = job.get("input").cloned().unwrap_or_else(|| json!({}));
     let prompt = input["prompt"].as_str().unwrap_or("").to_string();
@@ -693,7 +710,8 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
         thinking: input["thinking"].as_bool(), auto_learning: false,
         reasoning_effort: input["reasoningEffort"].as_str().map(str::to_string),
         reasoning_language: None, system_override: None,
-        task_id: None, parent_task_id: None, task_revision: None, verification_owner: None,
+        task_id: None, parent_task_id: None, task_revision: None,
+        verification_owner: team_worker_verification_owner(&input),
     };
     let mut scoped = context.state.clone();
     if let Some(session)=context.state.store.get("session",&session_id) {
@@ -827,6 +845,22 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         AppState::new(config, store, vault)
+    }
+
+    #[test]
+    fn readonly_team_workers_delegate_acceptance_to_the_parent() {
+        let team = json!({"teamJobId":"team:x","delegationProfile":"general"});
+        assert_eq!(team_worker_verification_owner(&team).as_deref(), Some("parent"));
+        let inspection = json!({"teamJobId":"team:x","delegationProfile":"inspection"});
+        assert_eq!(team_worker_verification_owner(&inspection).as_deref(), Some("parent"));
+        // Implementation/verification workers keep self-review.
+        let implementation = json!({"teamJobId":"team:x","delegationProfile":"implementation"});
+        assert!(team_worker_verification_owner(&implementation).is_none());
+        let verification = json!({"teamJobId":"team:x","delegationProfile":"verification"});
+        assert!(team_worker_verification_owner(&verification).is_none());
+        // Non-team prompt jobs are untouched.
+        let plain = json!({"prompt":"hello"});
+        assert!(team_worker_verification_owner(&plain).is_none());
     }
 
     #[test]

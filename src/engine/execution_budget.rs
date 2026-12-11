@@ -116,6 +116,19 @@ impl Drop for Execution {
         self.finish();
     }
 }
+/// A room's token budget must also bound its native Team tree. Without this
+/// merge `requested()` falls back to the global 64k default, which split across
+/// N workers rejects even small research tasks before a model call. An
+/// explicit session budget always wins over the room value.
+pub fn with_room_token_budget(session: &Value, room: &Value) -> Value {
+    let mut merged = session.clone();
+    if merged["tokenBudget"].is_null() {
+        if let Some(budget) = room["tokenBudget"].as_u64().filter(|v| *v > 0) {
+            merged["tokenBudget"] = json!(budget);
+        }
+    }
+    merged
+}
 pub fn begin(state: &AppState, session: &Value, execution: &str) -> Result<Execution, String> {
     let id = session["id"].as_str().ok_or("세션 식별자가 없습니다.")?;
     if session["delegated"] == true
@@ -825,6 +838,29 @@ mod tests {
                 .unwrap();
         assert_eq!(tree.account("root").unwrap().remaining(), 100);
         drop(parent);
+    }
+    #[test]
+    fn room_token_budget_bounds_the_team_tree() {
+        let room = json!({"id":"r","tokenBudget":2_000_000});
+        let bare = json!({"id":"room:r"});
+        let merged = with_room_token_budget(&bare, &room);
+        assert_eq!(merged["tokenBudget"], 2_000_000);
+        // An explicit session budget always wins over the room value.
+        let explicit = json!({"id":"room:r","tokenBudget":500_000});
+        assert_eq!(with_room_token_budget(&explicit, &room)["tokenBudget"], 500_000);
+        // A room without a budget leaves the session untouched.
+        assert!(with_room_token_budget(&bare, &json!({"id":"r"}))["tokenBudget"].is_null());
+        // End to end: the merged session produces a tree capped at the room budget.
+        let state = state();
+        let s = json!({"id":"room:r","tokenBudget":2_000_000});
+        state.store.put("session", &s);
+        let execution = begin(&state, &s, "team-launch").unwrap();
+        let tree: Tree = serde_json::from_value(
+            state.store.get("budget_tree", "team-launch").unwrap()["tree"].clone(),
+        )
+        .unwrap();
+        assert_eq!(tree.account("team-launch").unwrap().limit, 2_000_000);
+        drop(execution);
     }
 }
 
