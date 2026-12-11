@@ -193,11 +193,11 @@ impl TurnRequest {
 
     /// Cross-session recall is lazy for the automatic owner assistant.
     /// Current transcript, compaction and standing owner preferences remain core.
-    pub(crate) fn optional_recall(&self, query: &str) -> bool {
+    pub(crate) fn optional_recall(&self, query: &str, delegated:bool) -> bool {
         let compact=query.to_lowercase().split_whitespace().collect::<String>();
         let explicit=["기억","지난","예전","이전대화","전에말","스킬","skill","remember","memory_search"]
             .iter().any(|term|compact.contains(term));
-        explicit || !(self.lightweight_context() || (self.auto_mode && self.agent_id.is_none()))
+        explicit || !(delegated || self.lightweight_context() || (self.auto_mode && self.agent_id.is_none()))
     }
 
     pub fn effective_reasoning_language(&self) -> Option<&str> {
@@ -497,5 +497,19 @@ mod direct_chat_request_tests {
         assert!(!request.direct_chat);
         assert_eq!(request.agent_id.as_deref(), Some("existing-agent"));
         assert!(request.tools_enabled);
+    }
+}
+
+
+#[cfg(test)]
+mod delegated_recall_tests {
+    use super::*;
+    #[test]
+    fn self_contained_workers_skip_optional_recall_but_can_request_it(){
+        let worker=TurnRequest::from_value(&serde_json::json!({"input":"README.md만 읽고 목적 한 문장을 답해","agentId":"reader"})).unwrap();
+        assert!(worker.optional_recall(&worker.input,false),"ordinary agent recall remains available");
+        assert!(!worker.optional_recall(&worker.input,true),"self-contained delegation must not replay old memories");
+        assert!(worker.optional_recall("지난 결정의 기억을 찾아",true));
+        assert!(worker.optional_recall("관련 스킬을 읽어",true));
     }
 }

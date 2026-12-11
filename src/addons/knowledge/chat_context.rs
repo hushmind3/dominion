@@ -111,8 +111,9 @@ pub(super) fn system_prompt_with_manifest_at(
     improvements: Option<&[Value]>,
     execution_id: Option<&str>,
 ) -> PromptContext {
-    let private = !state.store.get("session",session_id)
-        .is_some_and(|session|session["roomId"].is_string());
+    let session=state.store.get("session",session_id);
+    let private=!session.as_ref().is_some_and(|session|session["roomId"].is_string());
+    let delegated=session.as_ref().is_some_and(|session|session["delegated"]==true);
     let social = private && super::context_engine::is_social_turn(query);
     // Social and generic capability questions do not need optional recall.
     // Relevant skills and verified agent guidance remain available for other
@@ -121,7 +122,7 @@ pub(super) fn system_prompt_with_manifest_at(
     // unrelated cross-session lessons on every automatic tool request.
     let skip_optional_context = social ||
         (private && super::context_engine::is_generic_capabilities_turn(query)) ||
-        (private && !request.optional_recall(query));
+        (private && !request.optional_recall(query,delegated));
     // A user-edited full system prompt replaces the built-in narrative for
     // private chat only. Empty string is intentional (zero static prompt).
     // Runtime permission checks and tool admission remain in Rust.

@@ -698,7 +698,7 @@ async fn run_turn_body(
     // earlier turns and can expose later owner messages.
     let mut scoped_room_history: Option<(Vec<Value>, Value)> = None;
     let retrieval_query=task_input(&session,&request.input);
-    if !is_room && !plain_private && request.optional_recall(&retrieval_query)
+    if !is_room && !plain_private && request.optional_recall(&retrieval_query,session["delegated"]==true)
         && !super::context_engine::is_social_turn(&retrieval_query)
         && !super::context_engine::is_generic_capabilities_turn(&retrieval_query)
         && crate::engine::extensions::enabled(state,session_id,request.agent_id.as_deref(),crate::engine::extensions::Extension::Memory) {

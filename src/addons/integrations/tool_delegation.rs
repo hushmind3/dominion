@@ -224,6 +224,10 @@ pub(super) fn model_job_result(mut result:Value,operation:&str)->Value{
         result["jobStatus"]=job_status;
         result["status"]=json!(operation);
         result["completionScope"]=json!(if operation=="submitted"{"job_submission"}else{"job_observation"});
+        // Team nodes already contain each answer and its evidence IDs.
+        if result["kind"]=="team"&&result["result"]["nodes"].is_array(){
+            if let Some(report)=result["result"].as_object_mut(){report.remove("synthesis");}
+        }
         if let Some(error)=result.as_object_mut().and_then(|object|object.remove("error")){
             result["jobError"]=error;
         }
