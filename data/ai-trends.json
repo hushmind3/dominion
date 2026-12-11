@@ -150,7 +150,7 @@
       "catLabel": "프론티어",
       "date": "2026-12-03",
       "title": "MiniMax M4",
-      "summary": "2.74조 파라미터(토큰당 660억 활성)·100만 컨텍스트의 멀티모달 MoE. MSA2와 MFlashKV로 KV 캐시를 SSD로 내려 화웨이 950DT에서도 GB300보다 높은 처리량을 낸다고 주장합니다. 가중치는 몇 주 안에 공개 예정.",
+      "summary": "2.74조 파라미터(토큰당 660억 활성)·100만 컨텍스트의 멀티모달 MoE. MSA2와 MFlashKV로 KV 캐시를 SSD로 내려 화웨이 950DT에서 GB300에 올린 경쟁 모델보다 3배 처리량을 냈다고 주장합니다. 가중치는 몇 주 안에 공개 예정.",
       "meta": "2.74T MoE(66B 활성) · 1M 컨텍스트 · $0.8/$3.1 · 가중치 공개 예정",
       "stars": null,
       "url": "https://www.minimax.io/blog/m4",
