@@ -356,6 +356,40 @@
   channel_adapter(telegram 등)가 있으나 승인→푸시 배선 필요.
 - MAX_ROUNDS/TOOL_CALLS 상한은 세그먼트 12 후속 그대로.
 
+## 세그먼트 15: 자율성 레벨(최소/중간/최대) + 결제/인증 하드스톱 — ✅ 완료 (커밋 5ff98d0)
+
+### 문제
+
+사용자 자동화 수준 모델: 최소=매 액션 확인, 중간=범위내 판단, 최대="다해라".
+기존 시스템은 autoApprove list만 있어 "최대"가 표현 불가.
+
+### 구현
+
+- `tools.rs`: `RiskClass { Routine, Sensitive, Payment }` + `risk_class()`.
+  인자 기반 분류 — 깔끔한 브라우저 접근은 Sensitive, checkout/login wall은
+  Payment. 무료 가입은 의도적으로 마커 제외(최대 모드에서 자율 통과).
+- `approval.rs request_approval`: `autonomyLevel`(policy→session 순).
+  maximum은 Payment 외 전부 자동승인 — 권한 상위가 돈/신인을 조용히 쓰지 못함.
+  minimum(기본)은 기존 확인-전부 유지, middle은 grant list 의존.
+- `sessions.rs`/`job_control.rs`/`jobs.rs`: autonomyLevel을 API·job 경계에서
+  검증(minimum|middle|maximum) 후 세션 레코드에 패치 — 에이전트가 턴 중
+  자기 권한을 승격 못 함.
+- 유닛 테스트: 위험도 분류(routine/sensitive/payment, 중첩 인자) +
+  maximum 동작(sensitive는 pending 없이 자동승인, payment는 여전히 raised).
+
+### 라이브 실증 (4318)
+
+- `autonomyLevel=maximum` 세션 + 파일쓰기 job(workspace_write=Sensitive)
+  → **completed, pending approval 0건**, 파일 실제로 기록됨.
+  무승인 자율 실행 증명.
+
+### 한계 / 후속
+
+- **메신저 보고 채널** 미구현 — "매 단계 메신저로 보고"가 다음 핵심.
+  channel_adapter(telegram) 토대는 위에 있으나 승인/보고→채널 배선 필요.
+- **자율 일거리 발견 루프** 미구현 — "쉬지 않고 일을 계속 찾아보는" 프로액티브 루프.
+- 결제/인증 서프이스 시 승인 대기(approvalWaitSeconds)로 폰 결정 가능 — 연결됨.
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.
