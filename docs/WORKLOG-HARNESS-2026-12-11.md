@@ -185,6 +185,72 @@
 - run_embedded "SDK 전용 경로, 프로덕션 미조립" 문서화 — 의도적 보관 (외부 임베딩 소비자)
 - 설계계약서 D5 섹션 완료 표시, 단계 계획표 갱신
 
+## 세그먼트 10: 데스크톱 제어 계층 — computer 도구 — ✅ 완료 (커밋 37a08e0)
+
+### 배경 (사용자 비전)
+
+"메타에이전트": DOMINION이 최상위에서 컴퓨터 자체를 조정 — 사람이 키보드/마우스로
+하는 일을 대신하고, 로그인된 Chrome로 가입·연동·API키 발급을 처리하고, 다른
+하네스에 지시를 내린다. 이번 세그먼트는 제어 평면(관찰+입력)만.
+
+### 설계 (docs/DESKTOP-CONTROL-2026-12-12.md)
+
+- **계약/어댑터 분리 (v30)**: `DesktopPort` trait가 유일한 호출 계약.
+  `backend()` 조립 지점 한 곳에서 구현 선택 — 플랫폼 어댑터 교체 시 호출부 무변경.
+- **입력**: enigo 0.6.1 (검증된 공개 구현, KEYEVENTF_UNICODE로 한국어 포함 지원)
+- **캡처**: Win32 GDI BitBlt (FFI 직접, 추가 의존성 0) → png 0.18 인코딩
+- **경계**: 좌표를 가상 데스크톱 경계로 사전 검증 — 에이전트가 모니터 밖 클릭 불가
+  ("모니터 밖으로 안 나옴"의 도구 수준 구현)
+
+### 구현
+
+- `src/addons/desktop/`: mod.rs(계약+검증+실행), capture.rs(GDI+PNG), windows.rs(어댑터)
+- `computer` 도구: status/screenshot/click/double_click/move/type/key/scroll
+- 기존 게이트 재사용: 승인 필수(autoApprove 정책으로 사용자 재량 자동화 가능),
+  Connectors 스코핑, 격리 위임 차단
+- 키 어휘: 엔터/esc/화살표/F1-F20/a-z/0-9/볼륨 등 — 미지명 키는 추측 대신 거부
+
+### 검증
+
+- 유닛 8개 + **라이브 GDI 캡처 실증** (PNG 매직바이트, 실제 화면)
+- 전체 유닛 954/954
+
+### 한계 (정직 기록)
+
+- 입력(클릭/타이핑)은 승인 게이트 통과 시에만 실행 — 개발 중 자동 실행 검증 안 함
+  (사용자 마우스를 임의로 움직이는 것은 개발 검증 권한 밖). 스크린샷은 읽기 전용
+  이라 라이브 검증 가능했음.
+- Windows 전용. Linux/macOS 어댑터는 trait만 구현하면 추가 가능 (미실현).
+
+## 세그먼트 11: 브라우저 attach 모드 — 사용자 프로필 연결 — ✅ 완료 (커밋 e3d4d07)
+
+### 구현
+
+- `browser_control`에 `profile: "user"` 옵션 — **명시적 요청만** (기본 managed 유지)
+- 사용자 프로필: 기존 디버그 인스턴스 있으면 attach, 없으면 headed Chrome 기동
+  → **로그인 상태 승계** (가입/연동/API키 발급 시나리오의 핵심 전제)
+- 안전: 사용자 프로필 절대 kill 안 함, 파일 수정 안 함, 프로필 락 감지 시 안내 오류
+- `Session.child: Option<Child>` — attach 세션은 소유 프로세스 없음
+- **기존 공백 수정**: chrome_bin이 Program Files의 Chrome/Edge를 못 찾음 —
+  Windows에서 browser_control 자체가 불가인이었음. 이제 발견.
+
+### 한계
+
+- 사용자 Chrome이 디버그 포트 없이 실행 중이면 attach 불가 → "Chrome 닫거나
+  --remote-debugging-port와 함께 재시작" 안내 반환 (강종 없음).
+- 디버그 포트 열림 = 로컬 프로세스 제어 가능 — 명시적 opt-in이고 승인 게이트 뒤.
+
+### 라이브 실증 (2026-12-12, 4318)
+
+- **사용자 프로필 락 경로**: 운영자 Chrome 실행 상태에서 `profile:"user"` 호출 →
+  즉시 종료 위임 감지 → 안내 오류 반환 (강종/하이재킹 없음) ✅
+- **전체 사이클** (임시 프로필): open( headed 기동+CDP 타켓) → observe →
+  screenshot(10.6KB PNG 저장) → close(인스턴스 완전 종료, 잔여 프로세스 0) ✅
+- **Windows Chrome 발견**: Program Files 경로 추가로 `available:true` 확인 —
+  수정 전 이 PC에서 browser_control 불가인이었음
+- **env var 안전성**: DOMINION_CHROME_USER_PROFILE가 없는 경로를 가리키면
+  실제 프로필로 폴백하지 않고 오류 (커밋 de19ce4)
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.
