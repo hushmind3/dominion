@@ -105,7 +105,8 @@ pub(super) fn pinned_automatic_tools(state:&AppState,session_id:&str,agent:Optio
     if selected.is_empty() || session["delegationWorkspace"].is_object(){return selected;}
     let mut allowed=extensions::tools::native(state,session_id,agent);
     allowed.extend(selected.iter().cloned());
-    allowed.retain(|tool|tools::profile_tool_visible(&session,tool_name(tool))
+    allowed.retain(|tool|extensions::tool_allowed(state,session_id,agent,tool_name(tool))
+        &&tools::profile_tool_visible(&session,tool_name(tool))
         &&(session["readOnly"]!=true||tools::observational(tool_name(tool))));
     let previous=session["automaticToolNames"].as_array().cloned().unwrap_or_default();
     let merged=merge_automatic_catalog(&previous,&selected,&allowed);
@@ -117,14 +118,28 @@ pub(super) fn pinned_automatic_tools(state:&AppState,session_id:&str,agent:Optio
 }
 fn merge_automatic_catalog(previous:&[Value],selected:&[Value],allowed:&[Value])->Vec<Value>{
     let mut seen=std::collections::HashSet::new();
-    previous.iter().filter_map(Value::as_str).chain(selected.iter().map(tool_name))
+    let requested=previous.iter().filter_map(Value::as_str).chain(selected.iter().map(tool_name))
         .filter(|name|!name.is_empty()&&seen.insert(*name))
-        .filter_map(|name|allowed.iter().find(|tool|tool_name(tool)==name).cloned())
-        .take(12).collect()
+        .filter_map(|name|allowed.iter().find(|tool|tool_name(tool)==name)).collect::<Vec<_>>();
+    let gateway=|name:&str|matches!(name,crate::engine::capability::SEARCH|crate::engine::capability::CALL);
+    let reserved=requested.iter().filter(|tool|gateway(tool_name(tool))).count();
+    let mut ordinary=0usize;
+    requested.into_iter().filter(|tool|{
+        if gateway(tool_name(tool)){true}else{ordinary+=1;ordinary<=12usize.saturating_sub(reserved)}
+    }).take(12).cloned().collect()
 }
 #[cfg(test)]
 mod automatic_catalog_tests{
     use super::*;
+    #[test]
+    fn automatic_catalog_reserves_discovery_and_call_slots_in_large_tasks(){
+        let mut definitions=(0..20).map(|i|json!({"function":{"name":format!("fixture_{i}")}})).collect::<Vec<_>>();
+        definitions.extend(crate::engine::capability::definitions());
+        let selected=merge_automatic_catalog(&[],&definitions,&definitions);
+        assert_eq!(selected.len(),12);
+        assert!(selected.iter().any(|tool|tool_name(tool)==crate::engine::capability::SEARCH));
+        assert!(selected.iter().any(|tool|tool_name(tool)==crate::engine::capability::CALL));
+    }
     #[test]
     fn automatic_catalog_keeps_order_but_removes_revoked_tools(){
         let defs=tools::definitions();
