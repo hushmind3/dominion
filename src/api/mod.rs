@@ -261,6 +261,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/providers/cli/import", post(providers::import_cli_credential))
         .route("/api/providers/:id/models", get(providers::provider_models))
         .route("/api/providers/:id/test", post(providers::test_provider))
+        .route("/api/providers/:id/probe-tools", post(providers::probe_tools))
         .route("/api/gateways/freellmapi", get(gateways::freellmapi))
         .route("/api/providers/:id/gateway", get(gateways::inspect))
         // agents
