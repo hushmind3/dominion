@@ -1549,6 +1549,29 @@ fn model_is_free(provider: &Value, kind: &str, base: &str, item: &Value, id: &st
 /// Verifies a provider without saving anything. The UI can test the key the
 /// owner just typed, so an invalid token is reported immediately instead of
 /// silently failing later during a room conversation.
+/// Model identity verification for a successful connection test.
+/// A local loader (e.g. strata) may silently serve a different model than
+/// the requested id, so a 200 alone does not prove the provider record
+/// matches reality. The connection is fine, so `ok` stays true; the
+/// mismatch is surfaced instead of being hidden as a clean match.
+/// A response without a `model` field (e.g. `/api/tags`) leaves the
+/// payload untouched, preserving legacy behavior.
+fn apply_model_identity(payload: &mut Value, served_model: Option<&str>, tested_model: &str) {
+    let Some(served) = served_model else { return; };
+    payload["servedModel"] = json!(served);
+    if tested_model.is_empty() {
+        return;
+    }
+    if served != tested_model {
+        payload["modelMismatch"] = json!(true);
+        payload["message"] = json!(format!(
+            "연결은 정상이지만 서버가 요청한 모델 '{tested_model}' 대신 '{served}'을(를) 반환했습니다. 실행기에 로드된 모델과 프로바이더 설정이 다릅니다."
+        ));
+    } else {
+        payload["modelMatch"] = json!(true);
+    }
+}
+
 pub async fn test_provider(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -1706,12 +1729,23 @@ pub async fn test_provider(
     let request = if key.is_empty() || kind == "anthropic" { request } else { request.bearer_auth(&key) };
     match request.send().await {
         Ok(response) if response.status().is_success() => {
-            Json(json!({
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            let parsed: Option<Value> = serde_json::from_str(&text).ok();
+            let mut payload = json!({
                 "ok":true,
-                "status":response.status().as_u16(),
+                "status":status.as_u16(),
                 "accountId":provider["accountId"],
                 "model":tested_model
-            })).into_response()
+            });
+            // Model identity verification (see apply_model_identity): a
+            // 200 alone does not prove the provider record matches reality.
+            apply_model_identity(
+                &mut payload,
+                parsed.as_ref().and_then(|value| value["model"].as_str()),
+                &tested_model,
+            );
+            Json(payload).into_response()
         }
         Ok(response) => {
             let status = response.status();
@@ -2304,5 +2338,50 @@ mod tests {
         assert_eq!(opencode_target("anthropic").unwrap().2, "anthropic");
         assert!(opencode_target("unknown-provider").is_none());
         assert_eq!(provider_slug("z-ai"), "z-ai");
+    }
+
+    #[test]
+    fn model_identity_mismatch_surfaces_without_breaking_the_connection() {
+        // The strata case: a 200 from a loader that silently serves a
+        // different model than the requested id must not read as a match.
+        let mut payload = json!({"ok":true,"model":"qwen4-35b-a3b-ud-iq3_xxs"});
+        apply_model_identity(&mut payload, Some("qwen4-35b-a3b-ud-iq2_xxs"), "qwen4-35b-a3b-ud-iq3_xxs");
+        assert_eq!(payload["ok"], true);
+        assert_eq!(payload["servedModel"], "qwen4-35b-a3b-ud-iq2_xxs");
+        assert_eq!(payload["modelMismatch"], true);
+        assert!(payload.get("modelMatch").is_none());
+        let message = payload["message"].as_str().unwrap();
+        assert!(message.contains("qwen4-35b-a3b-ud-iq3_xxs"), "요청 모델이 메시지에 있어야 함: {message}");
+        assert!(message.contains("qwen4-35b-a3b-ud-iq2_xxs"), "실측 모델이 메시지에 있어야 함: {message}");
+        assert!(message.contains("다릅니다"), "한국어 안내 문구 확인: {message}");
+    }
+
+    #[test]
+    fn model_identity_match_is_explicit_and_clean() {
+        let mut payload = json!({"ok":true,"model":"same-model"});
+        apply_model_identity(&mut payload, Some("same-model"), "same-model");
+        assert_eq!(payload["modelMatch"], true);
+        assert!(payload.get("modelMismatch").is_none());
+        assert!(payload.get("message").is_none());
+        assert_eq!(payload["servedModel"], "same-model");
+    }
+
+    #[test]
+    fn model_identity_check_is_silent_when_the_response_has_no_model_field() {
+        // /api/tags style responses carry no top-level model: legacy shape.
+        let before = json!({"ok":true,"model":"x"});
+        let mut payload = before.clone();
+        apply_model_identity(&mut payload, None, "x");
+        assert_eq!(payload, before);
+    }
+
+    #[test]
+    fn model_identity_check_skips_verdicts_when_no_model_was_tested() {
+        let mut payload = json!({"ok":true,"model":""});
+        apply_model_identity(&mut payload, Some("whatever-loaded"), "");
+        assert_eq!(payload["servedModel"], "whatever-loaded");
+        assert!(payload.get("modelMatch").is_none());
+        assert!(payload.get("modelMismatch").is_none());
+        assert!(payload.get("message").is_none());
     }
 }

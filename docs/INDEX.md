@@ -1,6 +1,8 @@
 # DOMINION documentation
 
 - [Agent harness and execution contract](HARNESS.md)
+- [Harness research: common contract + gaps (2026-12-11)](HARNESS-RESEARCH-2026-12-11.md)
+- [Harness completion design: D1-D6 + step plan (2026-12-11)](HARNESS-COMPLETION-2026-12-11.md)
 - [Versioned Run/Event replay and SDK contract](RUN-EVENT-CONTRACT-2026.md)
 - [Core / Harness / Strategies ownership and endpoint capability rules](CORE-ALGORITHM-BOUNDARY-2026.md)
 - [Remote worker and lease transport](REMOTE-WORKER-2026.md)
