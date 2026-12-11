@@ -60,15 +60,23 @@
 3. stale 레코드 교정 경로: ping이 mismatch 발견 시 사용자에겐 표시하되 자동 갱신은 하지 않음 (데이터 임의 변경 금지 원칙) — UI가 판단
 4. `/models` 상태에 출처 표시: declared / observed / probed — 다음 단계
 
-### D3. 압축·기억 이원화 — 불변 계층 vs 대화 계층
+### D3. 압축·기억 이원화 — 불변 계층 vs 대화 계층 — ✅ 가드 완료
 
 **결정**: 지침/정기 기억/프로젝트 컨텍스트는 디스크에서 재로드되는 불변 계층. 대화만 압축 대상. 압축 시 불변 계층은 절대 요약하지 않는다.
 
 **근거**: Claude Code "What survives compaction" 표 — CLAUDE.md·메모리·플랜은 디스크 재로드, 스킬은 토큰 예산 재부착. Codex의 usable 95%/auto 90% 비율 + Overflow 시 앞쪽 제거+캐시 보존.
 
-**현황**: 90% 임계 + 원문 SQLite 보존은 있음. "불변 계층" 개념의 명시적 분리는 없음 — 기억이 압축 후보에 섞일 수 있음.
+**설계 전 실증 (2026-12-12):**
+- memory는 이미 구조적으로 분리됨: 별도 테이블, `memory.forgetting` 커널="never", 매 턴 시스템 아이템으로 재컴파일 — 압축 후보에 안 섞임
+- compact.rs는 세션 메시지만 압축, 원문 SQLite 보존
+- 실제 갭 = 명시적 계약·방어 부재 (미래 라우팅 변경 시 회귀 경로)
 
-**남은 작업**: 압축 입력 선별에서 evidence/memory 레코드를 명시적 제외 블록으로 분리 (알gorithms 커널 레지스트리에 `memory.protected` 플래그 추가).
+**구현 완료:**
+- `memory.protected` 커널-kind 등록 (kernels.rs, implementation "immutable")
+- compact.rs 가드: `is_protected_row`/`first_protected` — checkpoint가 보호 행을 절대 넘지 않음
+- 회귀 테스트 2개 추가 (보호 행 경계 / 첫 행 보호 시 압축 전면 차단)
+
+**한계 (정직 기록)**: 가드는 방어적 — 현재 실세션에 보호 마커를 쓰는 코드 없음. 진짜 분리는 memory 재컴파일 구조가 수행 중.
 
 ### D4. 서브에이전트 계약 — 격리·요약·예산 — ✅ 스캔 완료
 
@@ -87,15 +95,20 @@
 
 **남은 작업**: 깊이 상한은 현재 ≤4 — 유지. 출력 스캔의 감사 기록 영속화(job 이벤트 기록)는 검토 단계.
 
-### D5. SDK 공개 계약 — 공공재 방향
+### D5. SDK 공개 계약 — 공공재 방향 — ✅ 완료
 
 **결정**: `dominion-agent-sdk`를 외부 개발자가 쓰는 공개 계약으로 문서화한다. 내장 SDK 호출 경로(`run_embedded`)를 프로덕션에 명시적으로 조립하거나 제거 결정.
 
 **근거**: Claude Code — CLI/SDK/워크플로우가 동일 루프 엔진 공유. Pi — "하네스가 아니라 부속품을 조립". 사용자가 지시한 "공공재처럼 여러 명이 쓸 수 있게".
 
-**현황**: run_embedded는 export만 있고 프로덕션 미사용 (실사 보고 §2.10).
+**run_embedded 의도 확인 (2026-12-12)**: `native/backend.rs:1` 주석 "Adapter to the existing embedded execution path, not an agent loop" — SDK 외부 호스트용 임베디드 경로. 프로덕션(src/)은 `run`+MainTurn 경로만 사용하며 `NativeHost`/native backend 참조 0건.
 
-**남은 작업**: run_embedded의 용도 결정 (내장 호스트 테스트든 외부 임베딩이든) — 미사용이면 문서에 "미조립" 명시 또는 제거. SDK README에 공개 계약 섹션.
+**결정**: 제거하지 않고 "SDK 전용 경로, 프로덕션 미조립"으로 명시 — 외부 임베딩이 의도된 소비자.
+
+**구현 완료**:
+- README에 "Public contract" 섹션 추가 — 안정 표면(run/run_embedded/Snapshot/BudgetLedger/핵심 reexport) vs 비계약(프로덕션 SQLite 스키마, 프로바이더 어댑터, NativeHost) 명시
+- run_embedded "프로덕션 미조립, 의도적 보관" 문서화 — src/ 부재를 제거 신호로 오독 금지
+- 재개 규칙(미정산 의도 재개 금지) 계약에 포함
 
 ### D6. 프롬프트 레지스트리 통합 (클린업) — ✅ 2b 완료
 
@@ -124,11 +137,13 @@
 
 | 단계 | 내용 | 산출물 | 검증 |
 |---|---|---|---|
-| 1 | 계약서 작성 (이 문서) + INDEX 등록 | docs/HARNESS-COMPLETION-2026-12-11.md | 사용자 승인 |
-| 2a | capability `compat` 스키마 + probe 검증 온보딩 | Rust 스키마 + 게이트웨이 + 등록 API | strata 실증 등록 테스트 |
-| 2b | 프롬프트 레지스트리 클린업 (D6) | 문구 통합 + 테스트 | identity prefix 테스트 통과 |
-| 3 | 기억 보호 플래그 (D3) + 서브에이전트 출력 스캔 (D4) | 커널 플래그 + 스캔 패스 | 회귀 테스트 |
-| 4 | SDK 문서화 + run_embedded 결정 (D5) | README/계약 문서 | — |
+| 1 | 계약서 작성 (이 문서) + INDEX 등록 | docs/HARNESS-COMPLETION-2026-12-11.md | ✅ 완료 |
+| 2a | 모델 정체성 검증 (ping 응답 model 비교) | providers.rs apply_model_identity | ✅ 커밋 9973c71, 유닛 4개 |
+| 2b | 프롬프트 레지스트리 클린업 (D6) | 문구 통합 + 테스트 | ✅ 커밋 a9b6af1, 유닛 935→944 |
+| 3a | 서브에이전트 출력 스캔 (D4) | delegation_scan.rs + task_payload 통합 | ✅ 커밋 cf5ca93, 유닛 9개 |
+| 3b | 툴 호출 probe (D2) | providers.rs probe_tools | ✅ 커밋 3ecca21, strata 실증 probed=true |
+| 3c | 기억 불변 계층 가드 (D3) | kernels.rs + compact.rs 가드 | ✅ 유닛 946/946, e2e 대기 |
+| 4 | SDK 문서화 + run_embedded 결정 (D5) | README 공개 계약 섹션 | ✅ 문서 완료 |
 
 **순서 근거**: 2a가 "스트라타 API화"에 해당 —capability 계약이 실장되면 strata는 그냥 등록만 된다. 2b는 즉각 가능하고 작음. 3은 이후. 4는 마지막.
 

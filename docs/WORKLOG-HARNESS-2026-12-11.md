@@ -121,6 +121,70 @@
 
 - `chat_room_context.rs:995`, `room_state.rs:467`에 기존 커밋 파일에 일본어 테스트 데이터 잔존 ("古い依頼", "任意の依頼") — 내 변경 이전 상태, 별도 클린업 후보로 기록만
 
+## 세그먼트 6: 환경 복구 — strata 연결 (2026-12-12)
+
+- **증상**: 사용자 보고 "모델 연결 안 되서 대화도 안 되던데"
+- **원인 진단**: strata(iq2-029.json)는 `api_key: "local"` 요구 → `Bearer local` 없으면 401. DOMINION의 strata-local 프로바이더에 apiKey 시크릿이 비어 있었음 (`hasKey=False`)
+- **수정 방법**: `POST /api/providers`에 기존 레코드 전 필드(local=true 등 보존) + `apiKey: "local"` 재전송 → 시크릿 `provider:strata-local` 저장
+- **검증 체인**:
+  - 연결 테스트: `ok=true` (2a 정체성 검증이 declared iq3 vs served iq2 drift를 정확히 surfaced)
+  - **실제 대화 실증**: 최소 턴 전송 → 모델이 "확인" 응답, 세션 메시지 저장 확인 (f2fbd8fc 세션)
+- 비고: declared(iq3) vs served(iq2) drift는 별개 문제 — 레코드 교정은 사용자 판단 대기 (기존 결정 유지)
+
+## 세그먼트 7: 툴 호출 probe 실장 — ✅ 완료 (커밋 3ecca21)
+
+### 설계 (D2 잔여 작업 #2)
+
+- 툴 스키마 1회 전송 → tool_call emitted 확인 → `observedModelCapabilities[model].probedToolCalls` 기록
+- OpenClaw 방식: **실제 도구 호출 1회 성공 시에만 probed 승격** — 200만으로는 통과 판정 안 함
+
+### 구현
+
+- `probe_native_tool_call` (providers.rs): 최소 도구 스키마(get_server_time) + `tool_choice: "required"` 전송, `choices[0].message.tool_calls` non-empty 확인 (legacy `function_call` object도 인정)
+- `record_probe_verdict`: `observedModelCapabilities[model]`에 `probedToolCalls`/`probedAt` 기록 — 최하위 레이어이므로 명시적 선언을 절대 덮지 않음
+- `POST /api/providers/:id/probe-tools` 엔드포인트 + 감사 이벤트 3종 (succeeded/negative/failed)
+- CLI 프로바이더 명시적 거부 (스키마 표면 없음)
+
+### 실증 (4318)
+
+- strata-local probe: **0.77s 내 `probed: true`** — "도구 호출이 실제로 관찰되었습니다"
+- 레코드 확인: `observedModelCapabilities.qwen4-35b-a3b-ud-iq3_xxs.probedToolCalls = true`
+- 유닛 944/944 유지
+
+## 세그먼트 8: D3 실장 — 기억 불변 계층 가드 — ✅ 완료 (검증: 유닛 통과, e2e 대기)
+
+### 설계 전 실증 (구현 전 확인한 사실)
+
+- **memory는 이미 구조적으로 분리됨**: 별도 테이블, `memory.forgetting` 커널="never", 매 턴 시스템 아이템으로 재컴파일 (disk 재로드) — 압축 후보에 섞이지 않음
+- compact.rs는 세션 **메시지만** 압축 — memory 레코드는 건드림 없음
+- 메시지 metadata에 보호 마커 부재 (현재 authorKind만 있음)
+- 따라서 D3의 실제 갭은 "memory가 압축 후보에 섞이는 것"이 아니라 **명시적 계약·방어 부재** — 미래의 라우팅 변경이 불변 계층을 조용히 요약하게 되는 회귀 경로
+
+### 구현
+
+- `memory.protected` 커널-kind 등록 (kernels.rs) — implementation "immutable" (계약 마커; forgetting 스윕은 존재하지 않음)
+- compact.rs 가드: `is_protected_row` (metadata.protected/immutable) + `first_protected` — checkpoint가 보호 행을 **절대 넘지 않음** ( 요약에 담기지 않은 채로 활성 컨텍스트에서 숨기는 것을 차단)
+- 현재 실세션은 마커를 안 만드므로 동작 불변 — 순수한 회귀 방지 가드
+
+### 한계 (정직 기록)
+
+- 가드는 **방어적** — 현재 실세션에 보호 마커를 쓰는 코드가 없음. 진짜 불변 계층 분리는 memory가 시스템 아이템으로 재컴파일되는 구조가 이미 수행 중
+- 압축 대상은 대화 메시지뿐이며 원문은 SQLite에 보존됨 (기존 동작)
+
+### 검증
+
+- D3 가드 유닛: **2 passed** (보호 행 경계 / 첫 행 보호 시 압축 전면 차단)
+- compact 모듈 전체: 7 passed (기존 5 + 신규 2)
+- dominion-algorithms 커널: **43/43 passed** (memory.protected 등록 포함)
+- 전체 유닛: **946 passed, 0 failed** (기준선 944 + 가드 2)
+- e2e 재검증 진행 중
+
+## 세그먼트 9: D5 실장 — SDK 공개 계약 — ✅ 완료 (커밋 4ebfc65)
+
+- README "Public contract" 섹션: 안정 표면 vs 프로덕션 유지 책임 명시
+- run_embedded "SDK 전용 경로, 프로덕션 미조립" 문서화 — 의도적 보관 (외부 임베딩 소비자)
+- 설계계약서 D5 섹션 완료 표시, 단계 계획표 갱신
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.

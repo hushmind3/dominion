@@ -85,6 +85,25 @@ fn cut_before_recent_turns(rows: &[Value]) -> usize {
         .unwrap_or(0)
 }
 
+/// The immutable layer never becomes a compaction candidate. Instructions,
+/// established memory and project context are reloaded from disk each turn,
+/// so a message that somehow carries a protected marker must be skipped here
+/// and the checkpoint must never advance past it. Live sessions never emit
+/// this marker today; the guard exists so a future routing change cannot
+/// silently summarize the immutable layer.
+fn is_protected_row(row: &Value) -> bool {
+    row["metadata"]["protected"].as_bool() == Some(true)
+        || row["metadata"]["immutable"].as_bool() == Some(true)
+}
+
+/// First index of a protected row, if any. Compaction stops before it:
+/// summarizing across a protected row would drop its content from the active
+/// context (the checkpoint hides it) without ever representing it in the
+/// summary.
+fn first_protected(rows: &[Value]) -> Option<usize> {
+    rows.iter().position(is_protected_row)
+}
+
 pub async fn run(
     state: &AppState,
     session: &str,
@@ -98,6 +117,11 @@ pub async fn run(
     let route = crate::engine::gateway::resolve(state, provider, Some(model))?;
     let rows = unsummarized(state, session)?;
     let mut cut = cut_before_recent_turns(&rows);
+    // The immutable layer stops compaction: the checkpoint may never advance
+    // past a protected row, so it can never be hidden without being summed.
+    if let Some(protected) = first_protected(&rows) {
+        cut = cut.min(protected);
+    }
     if cut == 0 {
         return Err("현재 사용자 메시지 외에 압축할 대화가 없습니다.".into());
     }
@@ -265,5 +289,41 @@ mod tests {
             tail_tokens(&[json!({"role":"user","content":"안녕하세요"})]),
             crate::engine::chat::estimate_context("[user] 안녕하세요") + 8
         );
+    }
+    #[test]
+    fn protected_rows_stop_compaction_and_never_enter_the_summary() {
+        // An ordinary conversation with a protected row at index 2. The
+        // checkpoint may never advance past it: rows[..3] would otherwise
+        // hide the protected content from the active context without ever
+        // summarizing it.
+        let rows = vec![
+            json!({"role":"user","content":"q1"}),
+            json!({"role":"assistant","content":"a1"}),
+            json!({"role":"user","content":"fact","metadata":{"protected":true}}),
+            json!({"role":"assistant","content":"a2"}),
+            json!({"role":"user","content":"q2"}),
+        ];
+        let raw_cut = cut_before_recent_turns(&rows);
+        assert!(raw_cut > 2, "raw cut would cross the protected row");
+        assert_eq!(first_protected(&rows), Some(2));
+        let clamped = raw_cut.min(first_protected(&rows).unwrap());
+        assert_eq!(clamped, 2, "compaction stops before the protected row");
+        // Neither marker name slips through.
+        let immutable = json!({"role":"user","metadata":{"immutable":true}});
+        assert!(is_protected_row(&immutable));
+        assert!(!is_protected_row(&json!({"role":"user","metadata":{"authorKind":"owner"}})));
+        assert!(!is_protected_row(&json!({"role":"user"})));
+    }
+    #[test]
+    fn protected_row_before_first_user_turn_blocks_compaction_entirely() {
+        // A protected row at index 0 means nothing can be compacted: the
+        // guard must refuse rather than summarize across it.
+        let rows = vec![
+            json!({"role":"user","content":"fact","metadata":{"protected":true}}),
+            json!({"role":"assistant","content":"a1"}),
+            json!({"role":"user","content":"q1"}),
+        ];
+        assert_eq!(first_protected(&rows), Some(0));
+        assert_eq!(cut_before_recent_turns(&rows).min(first_protected(&rows).unwrap()), 0);
     }
 }

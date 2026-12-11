@@ -17,6 +17,7 @@ pub const KINDS: &[&str] = &[
     "memory.rerank",
     "memory.importance",
     "memory.forgetting",
+    "memory.protected",
     "learning.counterexample",
     "recovery.strategy",
     "multiagent.sharing",
@@ -45,6 +46,11 @@ pub fn executable_kernels(kind: &str) -> &'static [&'static str] {
         "memory.rerank" => &["evidence-lineage-2026"],
         "memory.importance" => &["recency-uses", "fixed", "evidence-weighted"],
         "memory.forgetting" => &["never"],
+        // The immutable layer: instructions, established memory and project
+        // context are reloaded from disk and are never compaction candidates.
+        // "immutable" is a contract marker — there is no forgetting sweep to
+        // configure because none exists.
+        "memory.protected" => &["immutable"],
         "learning.counterexample" => &["narrow", "hold", "disable"],
         "recovery.strategy" => &["fingerprint", "block-identical", "allow-all"],
         "multiagent.sharing" => &["two-agents", "three-agents", "never"],
@@ -88,6 +94,7 @@ pub fn kind_label(kind: &str) -> &str {
         "memory.rerank" => "기억 재랭킹",
         "memory.importance" => "기억 중요도 평가",
         "memory.forgetting" => "기억 보존 정책",
+        "memory.protected" => "기억 불변 계층",
         "learning.counterexample" => "반례 처리",
         "recovery.strategy" => "복구 전략",
         "multiagent.sharing" => "에이전트 지식 공유",
