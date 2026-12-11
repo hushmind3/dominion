@@ -113,7 +113,11 @@ try{
  assert.equal(searchCalls.length,1,'명시적 검색은 선행 검색 뒤 답변 모델 한 번으로 끝내야 함')
  assert.deepEqual(searchCalls[0].tools.map(tool=>tool.function.name),['dominion_tool_search','dominion_tool_call','web_search','http_fetch'],'같은 세션의 기존 기능 순서를 유지하고 필요한 검색 기능만 추가')
  assert.ok(searchCalls[0].messages.some(row=>row.role==='tool'&&row.content.includes('https://www.rust-lang.org/')))
- const activity=page.locator('[data-tool-activity]').first()
+ // A persisted tool prelude can arrive before the final assistant row.
+ // Inspect the completed grouped answer, not the in-flight activity placeholder.
+ const searchAnswer=page.locator('[data-message-role=assistant]').filter({hasText:reply}).filter({has:page.locator('[data-tool-activity]')})
+ await searchAnswer.waitFor()
+ const activity=searchAnswer.locator('[data-tool-activity]')
  await activity.waitFor();assert.equal(await activity.getAttribute('open'),null,'도구 과정은 기본으로 접혀 있어야 함')
  assert.ok((await activity.boundingBox()).height<=48,'도구 과정이 답변을 밀어내는 큰 카드면 안 됨')
  await activity.locator('summary').click()
