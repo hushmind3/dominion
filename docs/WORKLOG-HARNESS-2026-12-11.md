@@ -285,6 +285,77 @@
   하지만 "기다림" 자체는 다음 턴 설계 문제 (모니터링 루프 세그먼트에서)
 - 중복 user 메시지 기록 관측 (job 입력 1회가 2번 저장) — 무해하지만 조사 후보
 
+## 세그먼트 13: 자동 라우팅 죽은 경로 차단 — 기본값 교정 — ✅ 완료 (커밋 db98f07)
+
+### 문제
+
+세그먼트 12에서 "비서 job이 미설치 gemini CLI로 잡혀 실패" 관측 → 원인 두 가지:
+
+1. **죽은 CLI 프로바이더**: `cli-gemini` 레코드가 살아있는데 실행파일(gemini)이
+   없음. 자동 라우팅이 이걸 후보로 제안 → job이 "gemini CLI를 찾을 수 없음"으로 실패.
+2. **모델 없는 프로바이더**: `d0c30fda`(strata 중복) 레코드에 `model` 필드조차 없음.
+   자동 라우팅이 이걸 선택 → "모델을 선택하거나 모델 ID를 입력하세요"로 실패.
+
+즉 기본 job 경로(providerId 미지정)가 구조적으로 실패할 수 있는 상태였음.
+
+### 구현
+
+- `gateway::cli_transport_available`: kind=cli는 실행파일 실존 시만 라우팅 가능,
+  그 외 kind는 통과.
+- `router::has_usable_model`: non-cli 레코드는 non-empty model 필수
+  (cli는 spawn 시점 해석이라 통과).
+- 두 필터를 `select_provider_for_modality` 후보 목록에 추가 →
+  **명시 선택은 그대로 둘 다 우회**(명시 선택은 런타임에 정직하게 실패).
+- gateway 테스트 1개 + router 테스트 1개 (죽은 바이너리/모델 누락/실존 CLI absorb).
+
+### 라이브 실증 (4318)
+
+- 수정 전: `POST /api/jobs` (providerId 없음) → "모델을 선택하거나..." 실패.
+- 수정 후: 동일 호출 → **completed**, strata-local 선택, "2입니다." 정상 응답.
+
+## 세그먼트 14: 세션 단위 위임 범위 — 감시 모델에서 예외 처리기로 — ✅ 완료 (커밋 82c7264)
+
+### 설계 방향 (사용자 지시)
+
+"사장이 직원 하는 일 하루종일 보지 않는다. 위임하고, 예외만 본다.
+물흘릴까봐 계속 본다면 왜 시켰나." → 상시 감시가 아니라
+**명시적 위임 + 예외만 개입** 모델. 기존 승인 게이트(매 호출 확인)가
+이vision과 충돌 → 위임 범위 Mechanism 추가.
+
+### 구현
+
+- `approval.rs request_approval`: 전역 정책 뒤, 세션 레코드의
+  `autoApproveAll`/`autoApprove` 목록이 해당 도구를 무승인 통과.
+  세션 부여는 **신뢰 추가만** 가능 — 전역 일괄 승인이 여전히 우위,
+  어떤 세션 필드도 전역 요구를 제거 못 함. 에이전트는 세션 레코드를
+  절대 안 써서 자기 권한을 턴 중에 확장 못 함.
+- `approvalWaitSeconds`: 위임 세션은 승인을 60초 기본보다 길게 대기
+  (주인이 폰에서 결정하는 2FA/결제/파괴적 동작이 자리 비운 동안 안 죽게).
+  60~3600초 클램프.
+- `job_control::options`: autoApprove/autoApproveAll/approvalWaitSeconds를
+  job 생성 경계에서 검증 (도구명 1~64 문자열 배열 / bool / 60~3600초).
+- `jobs.rs run_prompt`: 검증된 필드를 autoElapsedSeconds 옆에 세션 레코드에 패치.
+- `sessions.rs create_session`: 독립 비서 세션용 동일 화이트리스트.
+- 유닛 테스트: 부여된 도구는 pending 없이 자동승인 / autoApproveAll은 모든
+  도구 커버 / 미부여 세션은 여전히 pending 생성 + deny로 해제.
+
+### 라이브 실증 (4318)
+
+- `POST /api/sessions` (autoApprove=["workspace_write"], approvalWaitSeconds=120)
+  → 세션에 위임 필드 영속화 확인.
+- `POST /api/jobs` (위임 세션 가리킴, 파일쓰기 지시) → **completed**.
+- 에이전트가 workspace_write(승인 필요 도구) 호출 → 세션 부여로 자동승인
+  → **pending approval 0건** (사람 개입 0회) → 파일 실제로 기록됨.
+- 이게 "위임하고 잊기"의 엔드투엔드 증거.
+
+### 한계 / 후속
+
+- 위임은 아직 "세션/job 생성 시 미리 선언" — 상시 비서 프로필이나
+  "이 작업은 자율로" 원클릭 위임 UX는 별개 세그먼트.
+- 예외 알림 푸시(승인 대기/검증 실패/예산 소진 시 폰 알림)는 미구현 —
+  channel_adapter(telegram 등)가 있으나 승인→푸시 배선 필요.
+- MAX_ROUNDS/TOOL_CALLS 상한은 세그먼트 12 후속 그대로.
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.
