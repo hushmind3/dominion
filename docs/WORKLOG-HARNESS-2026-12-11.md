@@ -565,6 +565,41 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
   다음 세그먼트에서 처리 예정.
 - 자율 계정/API키 처리(클라우드플레어 등)는 마찰 제거 후 가능해짐 — 별세그먼트.
 
+## 세그먼트 19: Goal Loop 리뷰 반영 — Zombie Goal + Fan-out 캡 — ✅ 완료 (커밋 5388f39)
+
+### 문제
+
+세그먼트 17 코드 리뷰에서 Critical 2건 발견:
+
+1. **Zombie goals**: 세션이 삭제되면 goal이 open 상태로 남고 endless failure
+   dispatch 발생 (매 30초마다 "작업 세션이 없습니다" 에러 + 메신저 스팸).
+2. **Unbounded goal fan-out**: goal_start를 반복 호출하면 (약간 다른 문구로)
+   세션당 N개 goal 생성 가능 → 각 goal이 96 라운드씩 독립 실행 → 총 N×96 모델 호출.
+
+### 구현
+
+**`src/addons/operations/goal_loop.rs`:**
+
+- **`eligible()`**: 세션 존재 검사 추가 — `state.store.get("session", session_id).is_none()`
+  → 세션이 삭제된 goal은 더 이상 dispatch되지 않음.
+- **`execute_tool("goal_start")`**: 세션당 open goal 캡 추가 —
+  `MAX_OPEN_GOALS_PER_SESSION = 5` 상수, 6번째 goal_start는 에러 반환.
+- **테스트 2건 추가**:
+  - `goal_start_caps_open_goals_per_session`: 5개 생성 후 6번째 거부 확인.
+  - `goal_on_deleted_session_is_not_dispatched`: 세션 삭제 후 dispatch 0건 확인.
+
+### 검증
+
+- goal_loop 유닛 **17/17** 통과 (기존 15 + 신규 2).
+- 전체 테스트 백그라운드 실행 중 (최종 확인 필요).
+
+### 한계 / 후속
+
+- 세그먼트 17 리뷰 Important 3건 중 1건 (model-driven goal_start 라이브 검증)은
+  다음 세그먼트에서 수행 예정.
+- Minor 5건 (re-harvest churn, prompt에 goalId 누락, audit event 누락, 등)은
+  별도 세그먼트로 이관.
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.
