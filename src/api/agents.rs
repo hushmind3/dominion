@@ -20,6 +20,14 @@ pub async fn save_agent(State(state): State<AppState>, Json(body): Json<Value>) 
     {
         return error(StatusCode::BAD_REQUEST, "에이전트 이름이 필요합니다.");
     }
+    if let Some(value) = body.get("maxUtterances") {
+        if !value.as_u64().is_some_and(|count| (1..=1000).contains(&count)) {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "에이전트별 발언 상한(maxUtterances)은 1~1000 사이 정수여야 합니다.",
+            );
+        }
+    }
     let saved = match state.store.put("agent", &body) {
         Some(record) => record,
         None => return error(StatusCode::BAD_REQUEST, "에이전트를 저장할 수 없습니다."),

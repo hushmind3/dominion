@@ -587,6 +587,24 @@ async fn run_locked(
         if agent["enabled"].as_bool() == Some(false) {
             return Err(format!("참가 에이전트가 비활성 상태입니다: {agent_id}"));
         }
+        // Per-agent utterance dial: the owner can cap how many times one
+        // participant speaks inside a single room turn. Unset/0 stays unlimited
+        // so existing rooms keep their behavior. A capped speaker is a silent
+        // skip: no model call, no transcript row, the schedule moves on.
+        if let Some(cap) = agent["maxUtterances"].as_u64().filter(|value| *value > 0) {
+            let spoken = outputs
+                .iter()
+                .filter(|output| output["agentId"].as_str() == Some(agent_id.as_str()))
+                .count() as u64;
+            if spoken >= cap {
+                context.emit(json!({"type":"silence","roomId":room_id,"agentId":agent_id,"reason":"utterance_cap"}));
+                checkpoint(
+                    context, session_id, generation, source_id, &mode, &roster, &initial, &pending,
+                    &outputs, budget, false, None,
+                )?;
+                continue;
+            }
+        }
         let name = agent["name"].as_str().unwrap_or(&agent_id);
         context.emit(json!({"type":"speaker","roomId":room_id,"agentId":agent_id,"name":name,"step":outputs.len()+1,"stepTotal":budget}));
         patch_room(
@@ -1891,6 +1909,52 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(speakers, vec!["b"]);
         assert_eq!(bodies.lock().unwrap().len(), 2);
+        server.abort();
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn utterance_cap_silences_the_capped_agent_without_a_model_call() {
+        let (state, dir) = test_state();
+        state.store
+            .put(
+                "agent",
+                &json!({"id":"a","name":"가람","providerId":"p","model":"test","maxUtterances":1}),
+            )
+            .unwrap();
+        state.store.patch_if(
+            "room",
+            "r",
+            "id",
+            &json!("r"),
+            &json!({"routingMode":"discussion","rounds":2,"maxTurns":6}),
+        );
+        let (server, bodies) = provider(
+            &state,
+            vec![
+                text_delta("첫 발언"),
+                text_delta("둘째"),
+                text_delta("셋째"),
+                text_delta("넷째"),
+                text_delta("다섯째"),
+            ],
+            None,
+        )
+        .await;
+        let job = save_owner_job(&state, "utterance-cap", "다들 얘기해봐");
+        let result = run(&run_context(&state, "utterance-cap"), &job).await.unwrap();
+        // a speaks once (cap), then the second round's a-slot is a silent skip:
+        // no model call is spent on a capped speaker.
+        let speakers = result["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|output| output["agentId"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(speakers, vec!["a", "b", "c", "b", "c"]);
+        assert_eq!(result["turns"], 5);
+        assert_eq!(bodies.lock().unwrap().len(), 5);
         server.abort();
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();

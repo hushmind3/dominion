@@ -405,6 +405,18 @@ export function AgentsPage() {
               <FormField label={t('chat.reasoningEffort')} hint="이 에이전트의 기본 추론 강도입니다. 대화나 회의실에서 지정한 값이 있으면 해당 값이 우선합니다.">
                 <ReasoningSelect value={edit.reasoningEffort||""} onChange={reasoningEffort=>setEdit({...edit,reasoningEffort,thinking:undefined})} model={editModels.value.find(item=>item.id===(edit.model||editProvider?.model))} requireCatalog={editProvider?.kind==='codex'} disabled={saving}/>
               </FormField>
+              <FormField label={t('agents.maxUtterances')} hint={t('agents.maxUtterancesHint')}>
+                <TextInput
+                  type="number"
+                  min={0}
+                  max={1000}
+                  value={edit.maxUtterances ?? 0}
+                  onChange={(e) => {
+                    const value = Math.min(1000, Math.max(0, Number(e.target.value) || 0));
+                    setEdit({ ...edit, maxUtterances: value > 0 ? value : undefined });
+                  }}
+                />
+              </FormField>
               <FormField
                 label={t('agents.alias')}
                 hint={t('agents.aliasHint')}

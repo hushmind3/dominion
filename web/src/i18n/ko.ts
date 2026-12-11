@@ -815,6 +815,8 @@ const ko = {
   'agents.previousMissing': '이전 연결을 사용할 수 없음',
   'agents.modelIdHint': '목록에 없으면 모델 ID를 입력할 수 있어요.',
   'agents.modelLaterHint': '에이전트 저장 후 채팅에서 모델을 고를 수 있어요.',
+  'agents.maxUtterances': '턴당 발언 상한',
+  'agents.maxUtterancesHint': '한 룸 턴에서 이 에이전트가 말할 수 있는 횟수입니다. 0이면 무제한.',
   'agents.defaultModel': '저장된 기본 모델 사용',
   'agents.pickModel': '모델 선택',
   'agents.pickProviderFirst': 'API 또는 서버 먼저 선택',

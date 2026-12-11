@@ -816,6 +816,8 @@ const en: Record<LocaleKey, string> = {
   'agents.previousMissing': 'Previous connection unavailable',
   'agents.modelIdHint': 'If it is not listed, you can enter the model ID.',
   'agents.modelLaterHint': 'Save the agent first, then choose a model in chat.',
+  'agents.maxUtterances': 'Per-turn utterance cap',
+  'agents.maxUtterancesHint': 'How many times this agent may speak in one room turn. 0 means unlimited.',
   'agents.defaultModel': 'Use saved default model',
   'agents.pickModel': 'Select model',
   'agents.pickProviderFirst': 'Select an API or server first',
