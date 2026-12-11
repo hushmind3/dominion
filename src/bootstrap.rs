@@ -76,6 +76,10 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     engine::algorithms::seed(&state);
     engine::jobs::start(state.clone());
     engine::maintenance::start(state.clone());
+    // The outer autonomy loop: keeps every open goal working round after
+    // round. Started after the job dispatcher so enqueued continuations are
+    // immediately claimable.
+    engine::goal_loop::start(state.clone());
     // Messaging is an optional extension supervisor, never a core service.
     engine::extensions::channels::start_inbound(state.clone());
     let app = api::router(state.clone());

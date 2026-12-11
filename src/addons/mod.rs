@@ -136,5 +136,7 @@ pub mod jobs;
 pub mod team_remote;
 #[path = "operations/wake.rs"]
 pub mod wake;
+#[path = "operations/goal_loop.rs"]
+pub mod goal_loop;
 #[path = "operations/job_control.rs"]
 pub mod job_control;

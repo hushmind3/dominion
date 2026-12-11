@@ -454,6 +454,78 @@ Minor 3건 발견, 전부 수정 후 재검증(976/976):
    outstanding 승인 중 미보고분 전송(dedupe로 멱등).
 5. **Minor — 파서 중복 케이스 폴딩**: `eq_ignore_ascii_case || ==` 단순화.
 
+## 세그먼트 17: Goal Loop — 완수까지의 자율 작업 루프 — ✅ 완료 (커밋 ea29cb3)
+
+### 문제
+
+지금까지 시스템은 **반응형**이었다: 메시지 → job 1턴 → 종료. job이 끝나면 아무
+일도 일어나지 않는다. 사용자 비전 "큰 지시 하나 → 완수할 때까지 일하기"의
+**외부 루프**가 없었다.
+
+### 설계
+
+job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `goal` 레코드로
+등록하고, 디스패치 루프가 open goal을 이어일 작업 라운드(prompt job)로 계속
+밀어준다. 이어일 작업은 평범한 prompt job이므로 이미 owner relay 보고가 흐른다.
+
+### 구현
+
+신규 `src/addons/operations/goal_loop.rs`:
+
+- **데이터**: store kind `goal`(마이그레이션 매핑 이미 존재):
+  `{id, text(1~4000), sessionId, status(open|done|blocked), continuations,
+  maxContinuations(default 96, hard cap 336), lastJobId, lastResult(800자), finishNote}`.
+- **`continuation_prompt(goal, attempt)`**: 순수 함수 — 목표·라운드 번호·직전
+  요약·종료 경로(goal_finish)를 프롬프트에 명시.
+- **`eligible(state, goal)`**: 세션 취소 아님 / 세션에 queued·running job 없음
+  (이중 디스패치 방지) / pending 승인 없음(오너가 메신저로 결정) / 캡 미도달.
+- **`dispatch_once(state)`**: 각 open goal에 (1) 직전 라운드 결과 수확
+  (lastJobId 완료 → lastResult 기록), (2) 조건 통과 시 이어일 job enqueue +
+  카운터 증가. 한 세션은 한 번에 한 라운드만(세션당 1 job 시맨틱).
+- **`start(state)`**: 30초 간격 루프, maintenance 모드 일시 정지, 첫 tick 즉시.
+- **도구 3종**(`tools.rs` definitions + `native_tools.rs` 실행):
+  - `goal_start {goal}` — goal 등록. 같은 세션·같은 text의 open goal 있으면
+    기존 것 반환(중복 등록 방지).
+  - `goal_status {}` — 이 세션 goal 목록(observational — 읽기 전용 세션도 조회).
+  - `goal_finish {goalId, status(done|blocked), note?}` — 종료. 이 세션 것만.
+- **배선**: `bootstrap.rs`에서 `jobs::start` 다음 `goal_loop::start`.
+
+### 안전장치
+
+- `maxContinuations` 하드 캡(336) — 무한 루프 방지.
+- 세션 취소 시 자동 무력화(기존 cancel이 job 취소 → goal 디스패치 차단).
+- goal_finish는 agent 선언형 — 오너가 메신저로 이의 가능(같은 세션에 메시지).
+- job 큐의 single-claim CAS가 중복 실행 2차 방어.
+- 디스패치는 enqueue **후** 카운터 증가 — 크래시 시 라운드 1회 유실 허용,
+  캡이 상한 유지.
+
+### 검증
+
+- 유닛 **991/991** 통과(goal_loop 신규 15건: 프롬프트, eligible 6가지,
+  도구 등록/중복/거부, 디스패치 1회/세션당 1라운드/수확/실패 수확).
+- 빌드 OK, 서버 4318 재기동 완료.
+
+### 라이브 실증 (4318, 2026-12-12)
+
+테스트 goal을 DB에 주입 후 디스패치 루프를 관측:
+
+- **디스패치 확인**: open goal이 30초 루프로 이어일 prompt job로 전환됨
+  (`INPUT_SESSION` 일치, 프롬프트에 목표 text + `goal_finish` 경로 포함).
+- **엔드투엔드 실행**: 라운드 #1~#5가 연속 실행 — 각 job이 strata(iq2)에서
+  실제로 모델 턴을 돌렸고, 모델이 goal 지시("PONG만 답할 것, 도구 호출 금지")를
+  정확히 준수해 `PONG`으로 응답. 4건 completed + 정리 시 실행 중 1건 cancelled.
+- **루프 semantics 확인**: 목표가 열려 있는 동안 계속 일을 하고(5라운드),
+  goal_finish/정리로 닫으니 디스패치 멈춤(jobs=0). 세션당 1라운드 직열
+  (직전 job 완료 후 다음 라운드) 동작 확인.
+- 잔여물 정리: 테스트 세션/메시지/goal/job 전부 삭제, goalRecords 0.
+
+### 한계 / 후속
+
+- 라이브 실증은 goal 주입 → 디스패치 → 실행까지 증명. **goal_start를 모델이
+  실제 대화에서 자가 호출**하는 경로는 도구 정의 등록 + 유닛 테스트로 보장되며,
+  메신저 보고는 기존 owner relay가 평범한 job 보고와 동일 경로로 흐른다.
+- 자율 계정/API키 처리(클라우드플레어 등 가입→키발급→붙이기)는 별세그먼트.
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.
