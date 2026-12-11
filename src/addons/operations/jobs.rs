@@ -692,14 +692,30 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
         })).and_then(|session|session["id"].as_str().map(str::to_string))
             .ok_or("작업 세션을 저장할 수 없습니다.")?,
     };
-    // Autonomous secretary jobs may ask for a longer wall-clock allowance
-    // than the 10-minute ordinary-chat default. The job creator (the owner
-    // or a trusted delegate) states it explicitly here; the clamp keeps a
-    // typo from producing an instant kill or an unbounded run.
-    if let Some(seconds) = input["maxElapsedSeconds"].as_u64() {
-        let clamped = seconds.clamp(60, 28_800);
+    // Delegation scope for this job. The job creator (the owner or a trusted
+    // delegate) states it explicitly at creation time and job_control::options
+    // has already validated each field; here we simply land them on the job's
+    // session record where request_approval reads them. Clamps keep a typo from
+    // producing an instant kill, an unbounded run, or an instantly-closed
+    // approval window.
+    if input["maxElapsedSeconds"].is_number()
+        || input["autoApprove"].is_array()
+        || input["autoApproveAll"].is_boolean()
+        || input["approvalWaitSeconds"].is_number()
+    {
         if let Some(mut session) = context.state.store.get("session",&session_id) {
-            session["autoElapsedSeconds"] = json!(clamped);
+            if let Some(seconds) = input["maxElapsedSeconds"].as_u64() {
+                session["autoElapsedSeconds"] = json!(seconds.clamp(60, 28_800));
+            }
+            if let Some(list) = input["autoApprove"].as_array() {
+                session["autoApprove"] = json!(list);
+            }
+            if let Some(value) = input["autoApproveAll"].as_bool() {
+                session["autoApproveAll"] = json!(value);
+            }
+            if let Some(seconds) = input["approvalWaitSeconds"].as_u64() {
+                session["approvalWaitSeconds"] = json!(seconds.clamp(60, 3600));
+            }
             context.state.store.put("session",&session);
         }
     }

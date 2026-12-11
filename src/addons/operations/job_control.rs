@@ -314,6 +314,38 @@ pub fn options(state: &AppState, body: &Value) -> Result<Value, String> {
             .ok_or("자동 실행 시간 한도는 60~28800초입니다.")?;
         out["maxElapsedSeconds"] = json!(seconds);
     }
+    // Per-job delegation scope. The owner states, at creation time, exactly
+    // which tools this job may run without asking, and how long an approval
+    // it does raise may wait for a remote (phone) decision. These land on the
+    // job's session record, where request_approval reads them; the global
+    // auto-approve policy still outranks them and a session grant can never
+    // remove the global requirement.
+    if !body["autoApprove"].is_null() {
+        let list = body["autoApprove"]
+            .as_array()
+            .filter(|items| {
+                !items.is_empty()
+                    && items.len() <= 64
+                    && items
+                        .iter()
+                        .all(|entry| entry.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 128))
+            })
+            .ok_or("자동 승인 목록은 1~64개의 도구 이름 문자열 배열이어야 합니다.")?;
+        out["autoApprove"] = json!(list);
+    }
+    if !body["autoApproveAll"].is_null() {
+        let value = body["autoApproveAll"]
+            .as_bool()
+            .ok_or("autoApproveAll은 참/거짓 불리언입니다.")?;
+        out["autoApproveAll"] = json!(value);
+    }
+    if !body["approvalWaitSeconds"].is_null() {
+        let seconds = body["approvalWaitSeconds"]
+            .as_u64()
+            .filter(|n| (60..=3600).contains(n))
+            .ok_or("승인 대기 시간은 60~3600초입니다.")?;
+        out["approvalWaitSeconds"] = json!(seconds);
+    }
     Ok(out)
 }
 

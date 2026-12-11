@@ -242,6 +242,24 @@ pub(super) async fn request_approval(
             return true;
         }
     }
+    // Per-session delegation scope. The owner granted these bounds when the
+    // session or job was created (validated at the API boundary); agents only
+    // ever write messages, never session records, so they cannot escalate
+    // their own permissions mid-turn. A blanket global auto-approve still
+    // wins, and a session grant can never remove the global requirement —
+    // it only adds trust the owner already expressed for this session.
+    let session = state
+        .store
+        .get("session", session_id)
+        .unwrap_or_else(|| json!({}));
+    if session["autoApproveAll"].as_bool() == Some(true) {
+        return true;
+    }
+    if let Some(list) = session["autoApprove"].as_array() {
+        if list.iter().any(|entry| entry.as_str() == Some(tool)) {
+            return true;
+        }
+    }
 
     let digest = args_digest(tool, args);
     let execution = state.store.get("execution", execution_id).unwrap_or(Value::Null);
@@ -333,7 +351,16 @@ pub(super) async fn request_approval(
         "operationId": operation_id,
     }));
 
-    let outcome = tokio::time::timeout(approval_timeout(), receiver).await;
+    // Remote approval wait. An interactive turn gets the short default, but a
+    // delegated session may hold the request open far longer — the owner is
+    // away from the desk and resolves it from their phone (2FA, payment,
+    // destructive-action confirmation). Clamped so a typo cannot pin a turn
+    // open forever.
+    let wait = session["approvalWaitSeconds"]
+        .as_u64()
+        .map(|seconds| Duration::from_secs(seconds.clamp(60, 3600)))
+        .unwrap_or_else(approval_timeout);
+    let outcome = tokio::time::timeout(wait, receiver).await;
     state.approvals.lock().unwrap().remove(&id);
 
     let (allowed, status) = match outcome {
@@ -596,6 +623,105 @@ mod tests {
 
         assert!(consume_decision(&state, "a1", "exec", "op"));
         assert!(!consume_decision(&state, "a1", "exec", "op"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn session_delegation_grants_auto_approve_without_waiting() {
+        let dir = std::env::temp_dir()
+            .join(format!("dominion-approval-delegate-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = crate::config::Config {
+            port: 0, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone(),
+        };
+        let db_path = config.db_path();
+        let key_path = config.key_path();
+        let state = AppState::new(
+            config,
+            crate::db::Store::open(&db_path).unwrap(),
+            Vault::open(&key_path),
+        );
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+
+        // A session granted a specific tool approves that tool immediately,
+        // with no pending record left behind for the owner to resolve.
+        state.store.put(
+            "session",
+            &json!({"id":"s-delegate","autoApprove":["workspace_write"]}),
+        ).unwrap();
+        let allowed = request_approval(
+            &state, &tx, "s-delegate", "workspace_write",
+            &json!({"path":"a.txt","content":"x"}), "exec-1", "op-1", None,
+        ).await;
+        assert!(allowed, "a granted tool must be auto-approved");
+        assert!(
+            state.store.all("approval").is_empty(),
+            "no pending record may be created for a granted tool"
+        );
+
+        // autoApproveAll covers every tool, whatever it is.
+        state.store.put("session", &json!({"id":"s-all","autoApproveAll":true})).unwrap();
+        let allowed = request_approval(
+            &state, &tx, "s-all", "computer_click", &json!({}), "exec-2", "op-2", None,
+        ).await;
+        assert!(allowed, "autoApproveAll must cover any tool");
+        assert!(state.store.all("approval").is_empty());
+
+        // A session with no grant still falls through to the interactive path:
+        // a pending record is created and waits for an owner decision. The
+        // future is spawned so it actually runs while we drive the decision.
+        state.store.put("session", &json!({"id":"s-plain"})).unwrap();
+        let state_bg = state.clone();
+        let tx_bg = tx.clone();
+        let args_bg = json!({"path":"b.txt","content":"y"});
+        let pending = tokio::spawn(async move {
+            request_approval(
+                &state_bg, &tx_bg, "s-plain", "workspace_write",
+                &args_bg, "exec-3", "op-3", None,
+            ).await
+        });
+        // Give the waiter time to register, then resolve it by denying.
+        let id = {
+            let mut found = None;
+            for _ in 0..40 {
+                if let Some(record) = state
+                    .store
+                    .all("approval")
+                    .into_iter()
+                    .find(|record| record["runId"] == "exec-3")
+                {
+                    found = Some(record["id"].as_str().unwrap_or("").to_string());
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            }
+            found
+        };
+        let id = id.expect("a pending approval must be recorded for an ungranted session");
+        // Resolve the waiter the same way the resolve API does: deny it.
+        let sender = {
+            let mut grabbed = None;
+            for _ in 0..40 {
+                if let Some(sender) = state.approvals.lock().unwrap().remove(&id) {
+                    grabbed = Some(sender);
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            }
+            grabbed
+        };
+        assert!(sender.is_some(), "the waiter must be registered while pending");
+        let _ = sender.unwrap().send(false);
+        let denied = tokio::time::timeout(std::time::Duration::from_secs(2), pending)
+            .await
+            .expect("the waiter must resolve after the owner denies")
+            .expect("the spawned approval must complete");
+        assert!(!denied, "a denied request must not allow the tool");
+        assert_eq!(
+            state.store.get("approval", &id).unwrap()["status"],
+            "denied"
+        );
+
         let _ = std::fs::remove_dir_all(dir);
     }
 }

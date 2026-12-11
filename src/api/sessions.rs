@@ -29,6 +29,30 @@ pub async fn create_session(State(state): State<AppState>, Json(body): Json<Valu
     } else if body.get("autoElapsedSeconds").is_some() {
         return error(StatusCode::BAD_REQUEST, "autoElapsedSeconds는 60~28800 정수 초여야 합니다.");
     }
+    // Delegation scope for autonomous sessions: the owner states, once and
+    // explicitly, which tools this session may run unattended and how long an
+    // approval it raises may wait for a remote decision. Agents never write
+    // session records, so they cannot widen these bounds mid-turn.
+    if let Some(list) = body["autoApprove"].as_array() {
+        if !list.is_empty() && list.len() <= 64 && list.iter()
+            .all(|entry| entry.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 128)) {
+            record["autoApprove"] = json!(list);
+        } else {
+            return error(StatusCode::BAD_REQUEST, "autoApprove는 1~64개의 도구 이름 문자열 배열이어야 합니다.");
+        }
+    } else if body.get("autoApprove").is_some() {
+        return error(StatusCode::BAD_REQUEST, "autoApprove는 도구 이름 문자열 배열이어야 합니다.");
+    }
+    if let Some(value) = body["autoApproveAll"].as_bool() {
+        record["autoApproveAll"] = json!(value);
+    } else if body.get("autoApproveAll").is_some() {
+        return error(StatusCode::BAD_REQUEST, "autoApproveAll은 참/거짓 불리언이어야 합니다.");
+    }
+    if let Some(seconds) = body["approvalWaitSeconds"].as_u64() {
+        record["approvalWaitSeconds"] = json!(seconds.clamp(60, 3600));
+    } else if body.get("approvalWaitSeconds").is_some() {
+        return error(StatusCode::BAD_REQUEST, "approvalWaitSeconds는 60~3600 정수 초여야 합니다.");
+    }
     if let Some(policy)=extensions{record["extensions"]=policy;}
     let Some(saved) = state.store.put_if_absent("session", &record) else {
         return error(StatusCode::INTERNAL_SERVER_ERROR, "세션을 저장할 수 없습니다.");
