@@ -15,9 +15,15 @@ use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
 struct Session {
-    child: Child,
+    /// `None` means the session is attached to an externally launched browser
+    /// (e.g. the user's own Chrome with a debug port). We never kill it.
+    child: Option<Child>,
     port: u16,
     profile: PathBuf,
+    /// True when DOMINION launched this profile itself. Managed profiles get
+    /// their DevToolsActivePort file cleaned up on close; the user's own
+    /// profile is never modified that way.
+    managed: bool,
     /// CDP tab IDs are owned by the initiating agent/session. Never select
     /// the first arbitrary tab: another agent may be operating there.
     owned_tabs: HashMap<String,String>,
@@ -58,13 +64,63 @@ fn chrome_bin() -> Option<PathBuf> {
         "brave-browser",
         "microsoft-edge",
     ];
-    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+    let found = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
-        .find(|path| path.is_file())
+        .find(|path| path.is_file());
+    if found.is_some() {
+        return found;
+    }
+    // Windows: Chrome and Edge live under Program Files, not on PATH.
+    #[cfg(target_os = "windows")]
+    {
+        let candidates: [PathBuf; 5] = [
+            PathBuf::from(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+            PathBuf::from(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
+            std::env::var("LOCALAPPDATA")
+                .map(|local| PathBuf::from(local).join(r"Google\Chrome\Application\chrome.exe"))
+                .unwrap_or_default(),
+            PathBuf::from(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
+            PathBuf::from(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
+        ];
+        if let Some(path) = candidates.iter().map(PathBuf::as_path).find(|path| path.is_file()) {
+            return Some(path.to_path_buf());
+        }
+    }
+    None
 }
 
 fn chrome_available() -> bool {
     chrome_bin().is_some()
+}
+
+/// The user's real Chrome profile directory — the place where their logins,
+/// cookies and extensions live. Used only by the explicit `profile: "user"`
+/// browser mode; the managed mode never touches it.
+fn chrome_user_profile() -> Option<PathBuf> {
+    if let Ok(path) = std::env::var("DOMINION_CHROME_USER_PROFILE") {
+        let path = PathBuf::from(path);
+        if path.is_dir() {
+            return Some(path);
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let local = std::env::var("LOCALAPPDATA").ok()?;
+        let path = PathBuf::from(local).join("Google").join("Chrome").join("User Data");
+        if path.is_dir() {
+            return Some(path);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var("HOME").ok()?;
+        let path = PathBuf::from(home)
+            .join("Library").join("Application Support").join("Google").join("Chrome");
+        if path.is_dir() {
+            return Some(path);
+        }
+    }
+    None
 }
 
 fn devtools_port(profile: &Path) -> Option<u16> {
@@ -96,10 +152,27 @@ async fn wait_for_port(profile: &Path, child: &mut Child) -> Result<u16, String>
     }
 }
 
-async fn ensure_session(data_dir: &Path) -> Result<u16, String> {
+async fn port_is_ready(port: u16) -> bool {
+    reqwest::get(format!("http://127.0.0.1:{port}/json/version"))
+        .await
+        .map(|response| response.status().is_success())
+        .unwrap_or(false)
+}
+
+/// `user_profile=true` attaches to (or launches) the user's real Chrome
+/// profile so existing logins carry over; `false` keeps the isolated managed
+/// profile. The user profile is never deleted, never killed on close, and
+/// only ever touched by an explicit request.
+async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, String> {
     if let Ok(mut guard) = session().lock() {
         if let Some(existing) = guard.as_mut() {
-            if existing.child.try_wait().ok().flatten().is_none() {
+            let alive = match &mut existing.child {
+                // Attached session: no owned process to poll; the port check
+                // below revalidates on every reuse path anyway.
+                None => true,
+                Some(child) => child.try_wait().ok().flatten().is_none(),
+            };
+            if alive {
                 return Ok(existing.port);
             }
             *guard = None;
@@ -108,22 +181,55 @@ async fn ensure_session(data_dir: &Path) -> Result<u16, String> {
     let bin = chrome_bin().ok_or(
         "Chrome 또는 Chromium을 찾을 수 없습니다. DOMINION_CHROME 환경 변수로 실행 파일을 지정할 수 있습니다.",
     )?;
-    let profile = data_dir.join("browser-profile");
-    std::fs::create_dir_all(&profile).map_err(|error| error.to_string())?;
-    let _ = std::fs::remove_file(profile.join("DevToolsActivePort"));
-    let mut child = Command::new(&bin)
-        .args([
+    let profile = if user_profile {
+        chrome_user_profile().ok_or(
+            "사용자 Chrome 프로필을 찾을 수 없습니다. DOMINION_CHROME_USER_PROFILE 환경 변수로 경로를 지정할 수 있습니다.",
+        )?
+    } else {
+        data_dir.join("browser-profile")
+    };
+    // An instance the user (or a previous DOMINION run) already started with
+    // a debug port is reused as-is; we never kill a browser we do not own.
+    if user_profile {
+        if let Some(port) = devtools_port(&profile) {
+            if port_is_ready(port).await {
+                if let Ok(mut guard) = session().lock() {
+                    *guard = Some(Session {
+                        child: None,
+                        port,
+                        profile,
+                        managed: false,
+                        owned_tabs: HashMap::new(),
+                    });
+                }
+                return Ok(port);
+            }
+        }
+    } else {
+        std::fs::create_dir_all(&profile).map_err(|error| error.to_string())?;
+        let _ = std::fs::remove_file(profile.join("DevToolsActivePort"));
+    }
+    let mut command = Command::new(&bin);
+    command
+        .arg("--remote-debugging-port=0")
+        .arg("--remote-debugging-address=127.0.0.1")
+        .arg("--no-first-run")
+        .arg("--no-default-browser-check")
+        .arg("--disable-dev-shm-usage");
+    if user_profile {
+        // Headed: the user asked for their own browser; hiding it defeats the
+        // point and they may want to intervene.
+        command.arg("--window-size=1280,900");
+    } else {
+        command.args([
             "--headless=new",
-            "--remote-debugging-port=0",
-            "--remote-debugging-address=127.0.0.1",
-            "--no-first-run",
-            "--no-default-browser-check",
             "--disable-background-networking",
-            "--disable-dev-shm-usage",
             "--disable-gpu",
             "--hide-scrollbars",
             "--window-size=1280,900",
-        ])
+        ]);
+    }
+    let mut child = command
         .arg(format!("--user-data-dir={}", profile.display()))
         .arg("about:blank")
         .stdin(Stdio::null())
@@ -135,14 +241,20 @@ async fn ensure_session(data_dir: &Path) -> Result<u16, String> {
         Ok(port) => port,
         Err(error) => {
             let _ = child.kill();
+            if user_profile {
+                return Err(format!(
+                    "{error} 이 프로필로 Chrome이 이미 실행 중일 수 있습니다. Chrome을 완전히 닫은 뒤 다시 시도하거나, Chrome을 --remote-debugging-port 옵션과 함께 실행하면 DOMINION이 기존 인스턴스에 연결합니다."
+                ));
+            }
             return Err(error);
         }
     };
     if let Ok(mut guard) = session().lock() {
         *guard = Some(Session {
-            child,
+            child: Some(child),
             port,
             profile,
+            managed: !user_profile,
             owned_tabs: HashMap::new(),
         });
     }
@@ -448,9 +560,16 @@ async fn close_owner(owner_id: &str) -> Value {
     if last_owner {
         if let Ok(mut guard)=session().lock() {
             if let Some(mut current)=guard.take() {
-                let _=current.child.kill();
-                let _=current.child.wait();
-                let _=std::fs::remove_file(current.profile.join("DevToolsActivePort"));
+                // Only a browser DOMINION itself launched is closed. An
+                // attached session (the user's own Chrome) is left running,
+                // and a user profile's files are never modified.
+                if let Some(child) = current.child.as_mut() {
+                    let _=child.kill();
+                    let _=child.wait();
+                }
+                if current.managed {
+                    let _=std::fs::remove_file(current.profile.join("DevToolsActivePort"));
+                }
             }
         }
     }
@@ -479,31 +598,65 @@ pub async fn execute_for_owner(
     owner_id: &str,
 ) -> Result<Value, String> {
     let _action_guard=BROWSER_ACTION_LOCK.lock().await;
+    let user_profile = args["profile"] == "user";
     match action {
         "status" => {
             let mut running = false;
             let mut port = None;
-            if let Ok(mut guard) = session().lock() {
-                if let Some(current) = guard.as_mut() {
-                    if current.child.try_wait().ok().flatten().is_none() {
-                        running = true;
-                        port = Some(current.port);
-                    } else {
-                        *guard = None;
+            let mut attached = false;
+            {
+                // Synchronous snapshot only: the std mutex guard must not be
+                // held across an await (axum handlers must be Send).
+                if let Ok(mut guard) = session().lock() {
+                    if let Some(current) = guard.as_mut() {
+                        let alive = match &mut current.child {
+                            // Attached browser: assume alive here and
+                            // revalidate the port after the lock is released.
+                            None => {
+                                attached = true;
+                                true
+                            }
+                            Some(child) => child.try_wait().ok().flatten().is_none(),
+                        };
+                        if alive {
+                            running = true;
+                            port = Some(current.port);
+                        } else {
+                            *guard = None;
+                        }
+                    }
+                }
+            }
+            if attached {
+                if let Some(p) = port {
+                    if !port_is_ready(p).await {
+                        // The user's browser closed; drop the stale attach.
+                        if let Ok(mut guard) = session().lock() {
+                            if let Some(current) = guard.as_mut() {
+                                if current.child.is_none() {
+                                    *guard = None;
+                                }
+                            }
+                        }
+                        running = false;
+                        port = None;
+                        attached = false;
                     }
                 }
             }
             return Ok(json!({
                 "available": chrome_available(),
                 "running": running,
+                "attached": attached,
                 "port": port,
+                "userProfileAvailable": chrome_user_profile().is_some(),
                 "browser": chrome_bin().map(|path| path.to_string_lossy().to_string()),
             }));
         }
         "close" => return Ok(close_owner(owner_id).await),
         _ => {}
     }
-    let port = ensure_session(data_dir).await?;
+    let port = ensure_session(data_dir, user_profile).await?;
     let target = page_target(port,owner_id).await?;
     let ws_url = target["webSocketDebuggerUrl"]
         .as_str()

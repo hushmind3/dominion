@@ -119,8 +119,9 @@ pub fn definitions() -> Vec<Value> {
         tool("task_integrate","Integrate a completed isolated child patch into this parent workspace (approval required)",object(json!({"jobId":text("Completed child job id")}),vec!["jobId"])),
         tool("task_status", "Check a delegated task's status or its parent-scoped Lead/Worker DAG", object(json!({"jobId": text("Job id"),"includeTeam":json!({"type":"boolean","description":"Include the sibling task DAG with status and dependency edges but no raw prompts"}),"waitSeconds":json!({"type":"integer","minimum":0,"maximum":60,"description":"완료 이벤트를 기다릴 최대 초. 실행 중이면 30~60으로 기다려 반복 모델 조회를 피합니다. 기본 0."})}), vec!["jobId"])),
         tool("account_status", "List OAuth accounts connected to DOMINION", object(json!({}), vec![])),
-        tool("browser_control", "Control a local Chrome/Chromium window: open pages, observe text and interactive elements, click, type, press keys and capture screenshots (approval required)", object(json!({
+        tool("browser_control", "Control a local Chrome/Chromium window: open pages, observe text and interactive elements, click, type, press keys and capture screenshots (approval required). With profile \"user\" it uses the operator's real Chrome profile so existing logins carry over; the default \"managed\" profile is isolated.", object(json!({
             "action": json!({"type": "string", "enum": ["status", "open", "observe", "click", "type", "press", "screenshot", "close"]}),
+            "profile": json!({"type": "string", "enum": ["managed", "user"], "description": "managed: isolated DOMINION profile (default). user: the operator's real Chrome profile with existing logins — only on explicit request"}),
             "url": text("URL to open"),
             "index": json!({"type": "number", "description": "Element index returned by observe"}),
             "text": text("Text to type into the indexed element"),
