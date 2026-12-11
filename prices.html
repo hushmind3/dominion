@@ -52,34 +52,32 @@
   .cat-head span { color: var(--dim); font-size: 12px; }
   .rows { display: grid; gap: 1px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--line); }
   .row { background: linear-gradient(180deg, var(--panel), var(--bg-soft)); }
-  .row-main { display: grid; grid-template-columns: minmax(0,1.9fr) minmax(128px,.9fr) auto; gap: 6px 14px; align-items: center; padding: 11px 14px; }
+  .row-main { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 4px 14px; align-items: center; padding: 10px 14px; list-style: none; }
+  summary.row-main { cursor: pointer; }
+  summary.row-main::-webkit-details-marker { display: none; }
+  summary.row-main:hover { background: rgba(255,255,255,.025); }
   .row-name { min-width: 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .row-name h3 { margin: 0; font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .row-name .spec { color: var(--muted); font-size: 12.5px; }
   .tag { display: inline-block; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); font-size: 10.5px; letter-spacing: .03em; white-space: nowrap; }
   .row-price { text-align: right; font-variant-numeric: tabular-nums; }
-  .row-price .med { font-size: 16.5px; font-weight: 750; letter-spacing: -.01em; white-space: nowrap; }
+  .row-price .med { font-size: 16px; font-weight: 750; letter-spacing: -.01em; white-space: nowrap; }
   .row-price .rng { display: block; color: var(--dim); font-size: 11.5px; margin-top: 1px; white-space: nowrap; }
-  .row-act { display: flex; justify-content: flex-end; }
+  .row-toggle { color: #aeb6cc; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 11.5px; white-space: nowrap; }
+  details[open] > summary .row-toggle { background: var(--accent-soft); border-color: rgba(125,140,255,.45); color: #cfd5ff; }
+  details[open] > summary .row-toggle .caret { transform: rotate(180deg); }
+  .row-toggle .caret { display: inline-block; transition: transform .15s; margin-left: 2px; }
   .row-none .row-price .med { color: var(--dim); font-weight: 600; }
+  .row-meta { padding: 0 14px 9px; color: var(--dim); font-size: 11.5px; }
+  .row-meta strong { color: var(--muted); font-weight: 600; }
 
-  details.pl { border-top: 1px solid var(--line-soft); }
-  details.pl > summary { list-style: none; cursor: pointer; padding: 8px 14px; font-size: 12.5px; color: #aeb6cc; display: flex; align-items: center; gap: 6px; user-select: none; }
-  details.pl > summary::-webkit-details-marker { display: none; }
-  details.pl > summary:hover { color: #fff; background: rgba(255,255,255,.02); }
-  details.pl > summary .caret { display: inline-block; transition: transform .15s; color: var(--dim); }
-  details.pl[open] > summary .caret { transform: rotate(180deg); }
-  details.pl > summary .cnt { color: var(--dim); }
-
-  .plist { list-style: none; margin: 0; padding: 2px 14px 12px; display: grid; gap: 6px; }
+  .plist { list-style: none; margin: 0; padding: 4px 14px 12px; display: grid; gap: 6px; border-top: 1px solid var(--line-soft); background: rgba(0,0,0,.15); }
   .plist li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px; align-items: baseline; font-size: 13px; }
   .plist a { color: #c9cfe6; text-decoration: underline; text-decoration-color: rgba(125,140,255,.3); text-underline-offset: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .plist a:hover { color: #fff; text-decoration-color: var(--accent); }
   .plist .src { grid-column: 1 / -1; color: var(--dim); font-size: 11.5px; }
   .plist .amt { color: #eef0f6; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .pnote { margin: 0; padding: 8px 14px 12px; color: var(--muted); font-size: 12.5px; background: rgba(255,255,255,.015); border-top: 1px solid var(--line-soft); }
-  .palt { padding: 7px 14px 10px; color: var(--dim); font-size: 11.5px; border-top: 1px solid var(--line-soft); }
-  .palt strong { color: var(--muted); font-weight: 600; }
+  .pnote { margin: 0; padding: 7px 14px 10px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line-soft); }
   .pempty { color: var(--dim); font-size: 13px; margin: 10px 0 0; }
 
   .src-block { border-top: 1px solid var(--line-soft); padding: 26px 0 60px; color: var(--muted); font-size: 13px; }
@@ -92,8 +90,7 @@
   @media (max-width: 700px) {
     .price-hero { padding-top: 34px; }
     .row-main { grid-template-columns: minmax(0,1fr) auto; padding: 10px 12px; }
-    .row-act { grid-column: 1 / -1; justify-content: flex-start; }
-    .row-price { text-align: right; }
+    .row-toggle { grid-column: 1 / -1; justify-self: start; }
     .plist a { white-space: normal; }
   }
 </style>
@@ -262,38 +259,39 @@
     var st = statOf(it);
     var ls = it.listings || [];
     var med = st ? won(st.median) : '시세 없음';
+    var src = st && st.source ? st.source : '';
     var rng = st
-      ? (st.low === st.high ? compact(st.low) : compact(st.low) + ' ~ ' + compact(st.high)) +
-        (st.sample ? ' · ' + st.sample + '건' : '')
+      ? (st.low === st.high ? compact(st.low) : compact(st.low) + '~' + compact(st.high)) +
+        (st.sample ? ' · ' + st.sample + '건' : '') + (src ? ' · ' + src : '')
       : '판매중 매물 없음';
-    var act = ls.length
-      ? '<details class="pl"><summary>매물 ' + ls.length + '건 보기 <span class="caret">▾</span></summary>' +
+    var alt = (it.alt || []).filter(function (a) { return a && a.median; }).map(function (a) {
+      return '<strong>' + esc(a.source) + '</strong> ' + won(a.median) +
+        (a.low && a.high ? ' (' + compact(a.low) + '~' + compact(a.high) + ')' : '') +
+        (a.sample ? ' · ' + a.sample + '건' : '');
+    }).join(' / ');
+    var meta = [];
+    if (alt) meta.push('다른 시세: ' + alt);
+    if (st && st.basis && st.source) meta.push('기준: ' + esc(st.basis));
+    var head =
+      '<div class="row-name"><span class="tag">' + esc(it.group) + '</span>' +
+      '<h3>' + esc(it.model) + '</h3><span class="spec">' + esc(it.spec || '') + '</span></div>' +
+      '<div class="row-price"><span class="med">' + med + '</span><span class="rng">' + rng + '</span></div>';
+    var metaLine = meta.length ? '<div class="row-meta">' + meta.join(' · ') + '</div>' : '';
+    var noteLine = it.note ? '<p class="pnote">' + esc(it.note) + '</p>' : '';
+    var inner;
+    if (ls.length) {
+      inner = '<details class="pl"><summary class="row-main">' + head +
+        '<span class="row-toggle">매물 ' + ls.length + '건 <span class="caret">▾</span></span></summary>' +
         '<ul class="plist">' + ls.map(function (l) {
           return '<li><a href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(l.title) + '</a>' +
             '<span class="amt">' + won(l.price) + '</span>' +
             '<span class="src">' + esc(l.source) + ' · ' + esc(l.date) + (l.note ? ' · ' + esc(l.note) : '') + '</span></li>';
-        }).join('') + '</ul></details>'
-      : '';
-    var alt = (it.alt || []).filter(function (a) { return a && a.median; }).map(function (a) {
-      return '<strong>' + esc(a.source) + '</strong> 중앙값 ' + won(a.median) +
-        (a.low && a.high ? ' (' + compact(a.low) + '~' + compact(a.high) + ')' : '') +
-        (a.sample ? ' · ' + a.sample + '건' : '') + ' ' + esc(a.basis || '');
-    }).join(' / ');
-    var basisLine = st && (st.source || st.basis)
-      ? '<div class="palt">기준: ' + (st.source ? '<strong>' + esc(st.source) + '</strong> ' : '') + esc(st.basis || '') + '</div>'
-      : '';
-    var altLine = alt ? '<div class="palt">다른 시세: ' + alt + '</div>' : '';
-    var noteLine = it.note ? '<p class="pnote">' + esc(it.note) + '</p>' : '';
+        }).join('') + '</ul></details>';
+    } else {
+      inner = '<div class="row-main">' + head + '<span></span></div>';
+    }
     return '<article class="row' + (st ? '' : ' row-none') + '" id="' + esc(it.id) + '">' +
-      '<div class="row-main">' +
-        '<div class="row-name"><span class="tag">' + esc(it.group) + '</span>' +
-          '<h3>' + esc(it.model) + '</h3><span class="spec">' + esc(it.spec || '') + '</span></div>' +
-        '<div class="row-price"><span class="med">' + med + '</span><span class="rng">' + rng + '</span></div>' +
-        '<div class="row-act"></div>' +
-      '</div>' +
-      (basisLine + altLine) +
-      act + noteLine +
-      '</article>';
+      inner + metaLine + noteLine + '</article>';
   }
 
   function render() {
