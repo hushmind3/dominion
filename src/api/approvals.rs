@@ -21,65 +21,30 @@ pub async fn resolve_approval(State(state): State<AppState>, Json(body): Json<Va
         .get("allow")
         .and_then(|value| value.as_bool())
         .unwrap_or(false);
-    if id.is_empty() {
-        return error(StatusCode::BAD_REQUEST, "승인 id 가 필요합니다.");
-    }
-    let Some(record) = state.store.get("approval", &id) else {
-        return error(StatusCode::NOT_FOUND, "승인 요청을 찾을 수 없습니다.");
-    };
-    let current_status = record["status"].as_str().unwrap_or("");
-    if !matches!(current_status, "pending" | "interrupted") {
-        return Json(json!({
-            "ok": record["status"] == "approved",
-            "resolved": false,
+    // The decision core is shared with the owner relay; this handler only maps
+    // its outcome onto HTTP statuses.
+    match crate::engine::chat::approval::resolve(&state, &id, allow) {
+        Ok((record, delivered)) => Json(json!({
+            "ok": true,
+            "resolved": true,
             "status": record["status"],
-            "error": "이미 처리된 승인입니다."
+            "resumed": delivered,
         }))
-        .into_response();
+        .into_response(),
+        Err(("already_resolved", message)) => {
+            let record = state.store.get("approval", &id).unwrap_or_default();
+            Json(json!({
+                "ok": record["status"] == "approved",
+                "resolved": false,
+                "status": record["status"],
+                "error": message,
+            }))
+            .into_response()
+        }
+        Err(("not_found", message)) => error(StatusCode::NOT_FOUND, &message),
+        Err(("conflict", message)) => error(StatusCode::CONFLICT, &message),
+        Err((_, message)) => error(StatusCode::BAD_REQUEST, &message),
     }
-
-    // The live waiter may already be gone (engine restart or timeout). The
-    // decision is still stored, so a matching retry can consume it once.
-    let has_waiter = state.approvals.lock().unwrap().contains_key(&id);
-    let decided_at = chrono::Utc::now().to_rfc3339();
-    let Some(saved) = state.store.patch_if(
-        "approval",
-        &id,
-        "status",
-        &json!(current_status),
-        &json!({
-            "status": if allow { "approved" } else { "denied" },
-            "decision": if allow { "allow" } else { "deny" },
-            "decidedAt": decided_at,
-            "orphaned": !has_waiter,
-        }),
-    ) else {
-        return error(
-            StatusCode::CONFLICT,
-            "다른 요청이 먼저 이 승인을 처리했습니다.",
-        );
-    };
-    let delivered=state.approvals.lock().unwrap().remove(&id)
-        .is_some_and(|sender|sender.send(allow).is_ok());
-    // A waiter may disappear after we observed it but before it received the
-    // decision. Only update orphaned=true for such a failed delivery; the
-    // journal must publish the actual persisted outcome, not a stale estimate.
-    let committed=if has_waiter&&!delivered {
-        state.store.patch_if(
-            "approval",&id,"status",
-            &json!(if allow { "approved" } else { "denied" }),
-            &json!({"orphaned":true}),
-        ).unwrap_or(saved)
-    }else{saved};
-    state.bus.approval(&committed);
-
-    Json(json!({
-        "ok": true,
-        "resolved": true,
-        "status": committed["status"],
-        "resumed": delivered,
-    }))
-    .into_response()
 }
 
 // ------------------------------------------------------------------- policy

@@ -1,5 +1,5 @@
 //! Native Rust chat engine: shared request contract and stable public entry points.
-mod approval;
+pub(crate) mod approval;
 mod budget;
 mod codex_ws;
 #[path = "../../addons/knowledge/chat_context.rs"]

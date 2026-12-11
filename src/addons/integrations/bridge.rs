@@ -35,6 +35,17 @@ pub fn ingest(
     if !allowed.is_empty() && !allowed.iter().any(|id| id == author_id) {
         return Err("허용되지 않은 채널 사용자입니다.".into());
     }
+    // An owner decision command ("승인 <id>", bare "승인" for a single
+    // pending request) is resolved deterministically and confirmed here.
+    // Only an allowed owner reaches this point, and a command never spawns a
+    // room job — it is control traffic, not conversation.
+    if let Some(result) = crate::engine::owner_relay::handle_reply(
+        state,
+        text(config, "roomId"),
+        content,
+    ) {
+        return Ok(result);
+    }
     let can_use_tools = config["toolsEnabled"] == true && allowed.iter().any(|id| id == author_id);
     let origin = json!({"kind":config["kind"],"channelBindingId":config["id"],"messageId":message_id,"authorId":author_id,"authorName":author_name,"authorKind":"human","authorIsBot":false});
     crate::api::rooms::submit_internal(state,text(config,"roomId"),&json!({"input":content,"clientMessageId":format!("bridge-{}",memory::stable_id(&[text(config,"kind"),text(config,"guildId"),text(config,"channelId"),text(config,"chatId"),message_id])),"thinking":false,"reasoningEffort":"low"}),Some(origin),can_use_tools).map_err(|(_,error)|error)
@@ -64,6 +75,10 @@ fn eligible(state: &AppState, config: &Value, message: &Value) -> bool {
         .as_str()
         .and_then(|id| state.store.message(id));
     config["syncRoomMessages"] == true
+        // Owner-relay reports are agent utterances about system state
+        // (approval requests, job results). They belong to every binding's
+        // room regardless of the room-sync mirroring setting.
+        || message["metadata"]["ownerRelay"] == true
         || source
             .as_ref()
             .is_some_and(|source| same_binding(&source["metadata"]["origin"], text(config, "id")))
@@ -337,6 +352,55 @@ mod tests {
         assert!(is_sent(&state, "tg", "remote-one"));
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
+    #[tokio::test]
+    async fn an_approval_command_resolves_without_creating_a_room_job() {
+        let state = state();
+        let config = config();
+        state.store.put("channel", &config);
+        state
+            .store
+            .put(
+                "approval",
+                &json!({"id":"aaaa1111-2222-3333-4444-555566667777","status":"pending",
+                    "tool":"workspace_write","sessionId":"s1"}),
+            )
+            .unwrap();
+        let result = ingest(&state, &config, "m1", "10", "주인", "승인 aaaa1111", false).unwrap();
+        assert_eq!(result["ownerRelay"], true);
+        assert_eq!(result["status"], "approved");
+        assert_eq!(state.store.count("job"), 0, "a command must not spawn a job");
+        assert_eq!(
+            state.store.get("approval", "aaaa1111-2222-3333-4444-555566667777").unwrap()["status"],
+            "approved"
+        );
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn owner_relay_messages_are_delivered_without_room_sync() {
+        let state = state();
+        let mut config = config();
+        config["syncRoomMessages"] = json!(false);
+        state.store.put("channel", &config);
+        let session = crate::engine::rooms::ensure_room_session(&state, "room").unwrap();
+        let session_id = text(&session, "id");
+        state.store.write_message(&json!({
+            "id":"relay-1","session_id":session_id,"role":"assistant",
+            "content":"🔐 승인 필요","metadata":{"ownerRelay":true}
+        }));
+        assert_eq!(
+            flush(&state, &config, 4000, |content| {
+                assert!(content.contains("승인"));
+                async { Ok("remote-relay".into()) }
+            })
+            .await
+            .unwrap(),
+            1
+        );
+        assert!(is_sent(&state, "tg", "remote-relay"));
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
     #[tokio::test]
     async fn crashed_sending_part_is_never_replayed_or_continued_automatically() {
         let state = state();

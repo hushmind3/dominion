@@ -385,10 +385,54 @@
 
 ### 한계 / 후속
 
-- **메신저 보고 채널** 미구현 — "매 단계 메신저로 보고"가 다음 핵심.
-  channel_adapter(telegram) 토대는 위에 있으나 승인/보고→채널 배선 필요.
+- ~~메신저 보고 채널~~ → **세그먼트 16에서 구현 완료** (Owner Relay).
 - **자율 일거리 발견 루프** 미구현 — "쉬지 않고 일을 계속 찾아보는" 프로액티브 루프.
 - 결제/인증 서프이스 시 승인 대기(approvalWaitSeconds)로 폰 결정 가능 — 연결됨.
+
+## 세그먼트 16: Owner Relay — 메신저 승인 요청 + 작업 보고 — ✅ 완료
+
+### 문제
+
+최대 모드(L4)의 마지막 조각: "매 단계 메신저로 보고 + 승인/거부는 채팅으로".
+channel_adapter/telegram 토대는 있으나 승인→푸시 배선과 채팅 답변→승인 해결이
+둘 다 없었음.
+
+### 구현
+
+- **신규 모듈** `src/addons/integrations/owner_relay.rs`:
+  - `parse_approval_reply` — 순수 파서: 승인/거부·approve/deny/yes/no/네·아니오 +
+    id 접두사(4자 이상, 유일 매칭 필수). bare 단어는 대기 중인 승인이 하나뿐일 때만.
+    짧은 토큰은 추측하지 않고 거부(fail-closed).
+  - `approval_request_text` — 도구/세션/요청 내용(300자 truncate)/short-id/답변 방법.
+  - `report_approval`·`handle_event`·`start` — 버스 구독 루프: approval pending과
+    job 종단 상태(completed/failed) → 모든 활성 바인딩 룸에 보고. `owner_relay_report`
+    레코드로 approvals/jobs별 1회 dedupe.
+  - `handle_reply` — 인바운드 결정 명령 → 공유 resolver → 룸에 확인 메시지.
+    **room job을 절대 생성하지 않음** (제어 트래픽이지 대화가 아님).
+- **공유 승인 해결** `engine/chat/approval.rs::resolve` — HTTP 핸들러 코어 추출.
+  `api/approvals.rs`는 상태 매핑 얇은 래퍼(동작 불변, 기존 테스트 green).
+- **bridge.rs**: `ingest()`가 allowed-user 통과 후 owner relay 명령을 먼저 시도
+  (허용 사용자만 결정 가능 — fail-closed). `eligible()`이 ownerRelay 메시지
+  syncRoomMessages 없이도 전달.
+- **extensions/channels.rs** `start_inbound`: owner_relay 버스 루프 시작.
+
+### 검증
+
+- 유닛: owner_relay 9건 + bridge 통합 2건(명령→승인 해결·job 0건, ownerRelay 전달)
+  — 전체 **972/972 통과**.
+- 라이브(4318): minimum 세션 job → workspace_write 호출 → **pending 승인 생성** →
+  버스 루프 → 룸에 `approval_request` 보고서 기록(도구/세션/인수/답변 방법 포함).
+  job 종단 → `job_report` 기록 확인. 결정(공유 resolver) → `resumed=true` →
+  job completed + 파일 기록(`fresh-ok`).
+- 라이브 교훈: 승인 만료(expired) 후 모델은 세션 히스토드의 "denied"를 보고
+  같은 도구를 재시도 거부 — 합리적 안전 동작. 만료 테스트는 새 세션이 필요함.
+
+### 한계 / 후속
+
+- 실제 Telegram 봇 토큰 설정은 사용자 작업(에이전트 자율 계정 처리는 후속 세그먼트).
+- Discord 인바운드도 같은 `bridge::ingest`를 통과하므로 승인 명령이 이미 연결됨
+  (라이브 미검증).
+- **자율 일거리 발견 루프** 미구현 — 다음 핵심.
 
 ## 알려진 제약 / 주의
 

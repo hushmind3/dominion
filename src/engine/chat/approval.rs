@@ -402,6 +402,64 @@ pub(super) async fn request_approval(
     allowed
 }
 
+/// The decision core, shared by the HTTP API and the owner relay. Persists the
+/// decision with compare-and-swap, wakes the live waiter when one exists, and
+/// publishes the committed outcome. Returns `(record, delivered)` where
+/// `delivered` says whether a live waiter actually received the decision.
+/// Error codes: `bad_request`, `not_found`, `conflict`, `already_resolved`.
+pub(crate) fn resolve(
+    state: &AppState,
+    id: &str,
+    allow: bool
+) -> Result<(Value, bool), (&'static str, String)> {
+    if id.is_empty() {
+        return Err(("bad_request", "승인 id 가 필요합니다.".into()));
+    }
+    let Some(record) = state.store.get("approval", id) else {
+        return Err(("not_found", "승인 요청을 찾을 수 없습니다.".into()));
+    };
+    let current_status = record["status"].as_str().unwrap_or("");
+    if !matches!(current_status, "pending" | "interrupted") {
+        return Err(("already_resolved", "이미 처리된 승인입니다.".into()));
+    }
+    // The live waiter may already be gone (engine restart or timeout). The
+    // decision is still stored, so a matching retry can consume it once.
+    let has_waiter = state.approvals.lock().unwrap().contains_key(id);
+    let decided_at = chrono::Utc::now().to_rfc3339();
+    let Some(saved) = state.store.patch_if(
+        "approval",
+        id,
+        "status",
+        &json!(current_status),
+        &json!({
+            "status": if allow { "approved" } else { "denied" },
+            "decision": if allow { "allow" } else { "deny" },
+            "decidedAt": decided_at,
+            "orphaned": !has_waiter,
+        }),
+    ) else {
+        return Err(("conflict", "다른 요청이 먼저 이 승인을 처리했습니다.".into()));
+    };
+    let delivered = state.approvals.lock().unwrap().remove(id)
+        .is_some_and(|sender| sender.send(allow).is_ok());
+    // A waiter may disappear after we observed it but before it received the
+    // decision. Only update orphaned=true for such a failed delivery; the
+    // journal must publish the actual persisted outcome, not a stale estimate.
+    let committed = if has_waiter && !delivered {
+        state.store.patch_if(
+            "approval",
+            id,
+            "status",
+            &json!(if allow { "approved" } else { "denied" }),
+            &json!({"orphaned": true}),
+        ).unwrap_or(saved)
+    } else {
+        saved
+    };
+    state.bus.approval(&committed);
+    Ok((committed, delivered))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

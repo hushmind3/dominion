@@ -113,6 +113,8 @@ pub mod room_state;
 pub mod rooms;
 #[path = "integrations/telegram.rs"]
 pub mod telegram;
+#[path = "integrations/owner_relay.rs"]
+pub mod owner_relay;
 
 #[path = "integrations/delegation_worktree.rs"]
 pub mod delegation_worktree;
