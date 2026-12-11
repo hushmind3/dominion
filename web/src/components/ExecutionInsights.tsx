@@ -5,6 +5,7 @@ import {ExecutionDecisionDetails} from './ExecutionDecisionDetails'
 import {Activity,ChevronDown,ChevronRight,LoaderCircle} from 'lucide-react'
 import {useLocale,t} from '../i18n'
 import {useRemote} from './UI'
+import {Button} from './Primitives'
 
 type ModelCallUsage = {
  completedCallIndex?:number;
@@ -74,6 +75,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
  const locale=useLocale()
  const en=locale==='en'
  const [open,setOpen]=useState(false)
+ const [showDiagnostics,setShowDiagnostics]=useState(false)
  const remote=useRemote<ExecutionEvidence|null>(
   open?'/api/executions/'+encodeURIComponent(executionId):null,null)
  const record=remote.value
@@ -106,7 +108,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
   [en?'Tool schemas':'도구 스키마',ctx?.toolSchemaTokens],
   [en?'Reserved output':'출력 예약',ctx?.reservedOutputTokens],
  ] as const
- return <div className={compact?'mt-1':'mt-3'}>
+ return <div data-execution-insights className={'min-w-0 max-w-full '+(open?'basis-full w-full ':'')+(compact?'mt-1':'mt-3')}>
   <button type="button" aria-expanded={open}
    onClick={()=>setOpen(v=>!v)}
    className="inline-flex min-h-7 items-center gap-1.5 rounded-lg px-2 py-1 text-ui-tiny font-medium text-muted hover:bg-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-warm">
@@ -114,27 +116,30 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
    {en?'Usage & activity':'사용량·작업 내역'}
    {open?<ChevronDown size={13}/>:<ChevronRight size={13}/>}
   </button>
-  {open&&<div className="mt-2 min-w-0 rounded-xl border border-divider bg-surface-muted p-3 text-ui-tiny text-ink-muted">
+  {open&&<div className="mt-2 min-w-0 break-words rounded-xl border border-divider bg-surface-muted p-3 text-ui-tiny text-ink-muted">
    {remote.loading?<p role="status" className="flex items-center gap-2"><LoaderCircle className="animate-spin" size={13}/>{en?'Loading execution…':'실행 기록을 불러오는 중…'}</p>:
    remote.error?<div role="alert"><p className="break-words text-rose-700">{remote.error}</p>
      <button type="button" className="mt-2 underline" onClick={()=>void remote.reload()}>{en?'Retry':'다시 시도'}</button></div>:
    !record?<p>{en?'No execution record available.':'연결된 실행 기록이 없습니다.'}</p>:
    <>
-    <div className="flex flex-wrap items-center justify-between gap-2">
+    <details className="min-w-0">
+    <summary className="min-h-8 cursor-pointer text-ui-xs font-medium">{en?'Input composition estimates':'입력 구성 · 추정치'}</summary>
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
      <strong className="text-ui-xs text-ink-soft">{en?'Request footprint':'요청 구성'}</strong>
-     <span className="text-ui-micro text-muted">{statusLabel(record.status)||'—'} · {ctx?.policy||record.contextPolicy||'—'}</span>
+     <span className="text-ui-micro text-muted">{statusLabel(record.status)||'—'}</span>
     </div>
     <div className="mt-3 grid grid-cols-3 gap-2">
-     <div className="rounded-lg border border-divider-soft bg-white p-2"><span className="block text-muted">{en?'First input':'첫 입력'}</span><strong className="mt-1 block text-ui-base">{fmt(firstPrompt)}</strong><small>{first?.usageExact?(en?'Provider-reported':'공급자 실측'):(en?'Estimated':'추정')}</small></div>
-     <div className="rounded-lg border border-divider-soft bg-white p-2"><span className="block text-muted">{en?'Model calls':'모델 호출'}</span><strong className="mt-1 block text-ui-base">{fmt(record.modelCalls)}</strong><small>{en?'This execution':'현재 실행'}</small></div>
-     <div className="rounded-lg border border-divider-soft bg-white p-2"><span className="block text-muted">{en?'Exposed tools':'노출된 도구'}</span><strong className="mt-1 block text-ui-base">{fmt(schemaCount)}</strong><small>{en?'Available schemas':'모델 공개 스키마'}</small></div>
+     <div className="rounded-lg border border-divider-soft bg-surface-raised p-2"><span className="block text-muted">{en?'First input':'첫 입력'}</span><strong className="mt-1 block text-ui-base">{fmt(firstPrompt)}</strong><small>{first?.usageExact?(en?'Provider-reported':'공급자 실측'):(en?'Estimated':'추정')}</small></div>
+     <div className="rounded-lg border border-divider-soft bg-surface-raised p-2"><span className="block text-muted">{en?'Model calls':'모델 호출'}</span><strong className="mt-1 block text-ui-base">{fmt(record.modelCalls)}</strong><small>{en?'This execution':'현재 실행'}</small></div>
+     <div className="rounded-lg border border-divider-soft bg-surface-raised p-2"><span className="block text-muted">{en?'Exposed tools':'노출된 도구'}</span><strong className="mt-1 block text-ui-base">{fmt(schemaCount)}</strong><small>{en?'Available schemas':'모델 공개 스키마'}</small></div>
     </div>
-    <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-white p-3 sm:grid-cols-3">
+    <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-surface-raised p-3 sm:grid-cols-3">
      {entries.map(([label,value])=><div key={label} className="flex min-w-0 justify-between gap-2 border-b border-surface-warm py-1">
       <span className="truncate text-muted">{label}</span><strong className="shrink-0">{fmt(value)}</strong>
      </div>)}
     </div>
-    <div className="mt-3 rounded-lg border border-divider-soft bg-white p-3">
+    </details>
+    <div className="mt-3 min-w-0 rounded-lg border border-divider-soft bg-surface-raised p-3">
      <div className="flex flex-wrap items-center justify-between gap-2">
       <strong className="text-ui-tiny text-ink-soft">{en?'Model token accounting':'모델별 사용량'}</strong>
       <span className={'rounded-md px-2 py-0.5 text-ui-micro '+(exactAggregate?'bg-emerald-50 text-emerald-800':'bg-surface-warm text-muted')}>
@@ -159,7 +164,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
       ?'KRW cost: unavailable without an attributable provider price. No price is fabricated.'
       :'원화 비용: 호출별 공급자 단가가 연결되지 않아 표시하지 않습니다. 임의 비용은 계산하지 않습니다.'}</p>
     </div>
-    {(record.taskOutcome||record.reason||visibleFailureClass)&&<div className="mt-3 rounded-lg border border-divider-soft bg-white p-3 text-ui-tiny">
+    {(record.taskOutcome||record.reason||visibleFailureClass)&&<div className="mt-3 rounded-lg border border-divider-soft bg-surface-raised p-3 text-ui-tiny">
      <strong>{en?'Execution verification':'실행 검증·결과'}</strong>
      <div className="mt-1 flex flex-wrap gap-2">
       <span className={'rounded border px-2 py-0.5 '+(verified?'border-emerald-200 bg-emerald-50 text-emerald-800':'border-amber-200 bg-amber-50 text-amber-800')}>{verified?(en?'Verified success':'성공 검증'):outcomeText(record.taskOutcome)}</span>
@@ -172,14 +177,17 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
       ?'Breakdown values are pre-send estimates. Per-call values use provider reports when available; cache misses are never inferred from missing data.'
       :'구성별 숫자는 전송 전 추정치입니다. 호출별 수치는 가능한 경우 공급자 실측값을 사용하며, 캐시 정보가 없으면 0으로 표시하지 않습니다.'}</p>
     {ctx?.requiredOverBudget&&<p className="mt-2 text-ui-micro text-amber-800">{en?'Pre-send compiler estimated a capacity overflow; the provider wire is checked separately.':'컨텍스트 컴파일 단계에서 한도 초과가 추정됐습니다. 실제 전송 요청은 별도로 검사합니다.'}</p>}
-    <ExecutionDecisionDetails record={record}/>
+    <div className="mt-3 min-w-0">
+     <Button variant="ghost" size="sm" aria-expanded={showDiagnostics} onClick={()=>setShowDiagnostics(value=>!value)}>{en?'Technical diagnostics':'내부 진단 기록'} {showDiagnostics?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</Button>
+     {showDiagnostics&&<div className="min-w-0 break-all"><ExecutionDecisionDetails record={record}/></div>}
+    </div>
     {calls.length>0&&<div className="mt-3 border-t border-divider pt-2">
      <strong>{en?'Model call ledger':'모델 호출별 사용량'}</strong>
      <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
       {calls.map((call,index)=>{
        const providerInput=call.usageExact?call.promptTokens:call.estimatedPromptTokens
        const providerOutput=call.usageExact?call.outputTokens:call.estimatedOutputTokens
-       return <div key={index} className="flex flex-wrap justify-between gap-2 rounded-lg bg-white px-2 py-1.5">
+       return <div key={index} className="flex flex-wrap justify-between gap-2 rounded-lg bg-surface-raised px-2 py-1.5">
         <span>{call.model||(en?'Unknown model':'모델 정보 없음')} · {en?'Call':'호출'} {call.completedCallIndex??index+1} · {call.usageExact?(en?'Measured':'실측'):(en?'Estimated':'추정')}</span>
         <span>{en?'Input':'입력'} {fmt(providerInput)} · {en?'Cache':'캐시'} {fmt(call.cachedPromptTokens)} · {en?'Output':'출력'} {fmt(providerOutput)}</span>
         {call.cachedPromptTokens===0&&call.workingView?.rebaseReason&&<span className="basis-full text-muted">요청 문맥: {contextReason(call.workingView.rebaseReason)}</span>}

@@ -119,6 +119,16 @@ try{
  await activity.locator('summary').click()
  await activity.getByText('인터넷 검색',{exact:true}).waitFor()
  await activity.locator('summary').click()
+ // Usage must fit a narrow window even when expanded inside the message actions.
+ await page.setViewportSize({width:390,height:844})
+ const usage=page.locator('[data-execution-insights]').last()
+ await usage.getByRole('button',{name:'사용량·작업 내역',exact:true}).click()
+ await usage.getByText('모델별 사용량',{exact:true}).waitFor()
+ assert.equal(await usage.getByText('하네스 판단과 복구 기록',{exact:true}).count(),0,'사용량 조회가 내부 진단까지 펼치면 안 됨')
+ const fit=await usage.evaluate(element=>({width:element.getBoundingClientRect().width,parent:element.parentElement.getBoundingClientRect().width,scroll:element.scrollWidth,client:element.clientWidth}))
+ assert.ok(fit.width<=fit.parent+1&&fit.scroll<=fit.client+1,'펼친 사용량이 좁은 대화 본문에서 가로로 넘치면 안 됨: '+JSON.stringify(fit))
+ await usage.getByRole('button',{name:'사용량·작업 내역',exact:true}).click()
+ await page.setViewportSize({width:1440,height:1000})
  console.log(JSON.stringify({wireMetrics:{plainChatCalls:chatRequests.length,plainChatTools:chatRequests.map(body=>body.tools?.length||0),searchModelCalls:searchCalls.length,searchTools:searchCalls[0].tools.length,searchRequests:searches,searchRequestBytes:Buffer.byteLength(JSON.stringify(searchCalls[0]))}}))
  await page.screenshot({path:join(results,'02-chat-desktop.png'),fullPage:true})
  for(const width of [1440,1280]){
