@@ -251,20 +251,20 @@ pub enum RiskClass {
     Payment,
 }
 
-/// URL/path/argument fragments that mark a browser or http action as money or
-/// identity-bearing. Deliberately conservative: false positives only ever
-/// raise a confirmation, false negatives are avoided by matching broadly.
+/// URL/path/argument fragments that mark a browser or http action as moving
+/// money. Only actual financial transactions require owner confirmation at
+/// maximum autonomy. Account login/signin/authorize are routine account
+/// operations the agent performs autonomously (e.g. Cloudflare API key
+/// retrieval). Only 2FA/OTP (which the agent cannot complete alone) and
+/// money movement remain gated.
 const PAYMENT_MARKERS: &[&str] = &[
     // Money movement.
     "checkout", "payment", "pay", "billing", "subscription", "card",
     "credit", "purchase", "order", "wallet", "paypal", "stripe",
     "alipay", "wechat", "payco", "toss", "kakaopay", "bank", "iban",
     "sepa", "routing", "cvv", "cvc", "expiry", "expiration",
-    // Identity / authentication surfaces — the owner resolves these himself
-    // (phone or desktop), so they always surface rather than auto-run.
-    "2fa", "two-factor", "otp", "signin", "sign-in", "login",
-    "password", "authenticate", "authentication", "authorize",
-    "authorization", "verify", "consent",
+    // Two-factor authentication — agent cannot complete these alone.
+    "2fa", "two-factor", "otp",
 ];
 
 fn args_mention_payment(args: &Value) -> bool {
@@ -1643,14 +1643,15 @@ mod tests {
             risk_class("browser_control", &json!({"action":"open","url":"https://example.com"})),
             RiskClass::Sensitive
         );
-        // The same tool becomes Payment the moment it touches money or identity.
+        // The same tool becomes Payment the moment it touches money.
         assert_eq!(
             risk_class("browser_control", &json!({"action":"type","url":"https://shop.example/checkout","text":"4111"})),
             RiskClass::Payment
         );
+        // Account login/signin is now sensitive (autonomous account work), not payment.
         assert_eq!(
             risk_class("browser_control", &json!({"action":"open","url":"https://id.example/signin"})),
-            RiskClass::Payment
+            RiskClass::Sensitive
         );
         assert_eq!(
             risk_class("http_fetch", &json!({"url":"https://api.example/subscription"})),

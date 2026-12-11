@@ -261,15 +261,14 @@ pub(super) async fn request_approval(
         }
     }
     // Autonomy level. "maximum" is the owner's "다해라": everything except
-    // money/identity actions runs unattended, because the owner has explicitly
-    // elevated trust for this session and is away from the desk. "middle" and
-    // the default rely on the explicit grant lists above and confirm anything
-    // not granted. Money/authentication always surfaces regardless of level —
-    // an elevated autonomy never silently spends or signs in.
+    // money/2FA actions runs unattended. "maximum" is now the DEFAULT so the
+    // owner never has to configure autonomy — agents run autonomously by
+    // default and only surface financial transactions. "middle" and
+    // "minimum" rely on explicit grant lists and confirm more actions.
     let level = policy["autonomyLevel"]
         .as_str()
         .or_else(|| session["autonomyLevel"].as_str())
-        .unwrap_or("minimum");
+        .unwrap_or("maximum");
     if level == "maximum" {
         let risk = crate::engine::tools::risk_class(tool, args);
         if risk != crate::engine::tools::RiskClass::Payment {
@@ -741,10 +740,11 @@ mod tests {
         assert!(allowed, "autoApproveAll must cover any tool");
         assert!(state.store.all("approval").is_empty());
 
-        // A session with no grant still falls through to the interactive path:
-        // a pending record is created and waits for an owner decision. The
-        // future is spawned so it actually runs while we drive the decision.
-        state.store.put("session", &json!({"id":"s-plain"})).unwrap();
+        // A session with no grant and minimum autonomy still falls through to
+        // the interactive path: a pending record is created and waits for an
+        // owner decision. The future is spawned so it actually runs while we
+        // drive the decision.
+        state.store.put("session", &json!({"id":"s-plain","autonomyLevel":"minimum"})).unwrap();
         let state_bg = state.clone();
         let tx_bg = tx.clone();
         let args_bg = json!({"path":"b.txt","content":"y"});
