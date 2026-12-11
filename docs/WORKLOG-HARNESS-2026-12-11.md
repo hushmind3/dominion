@@ -434,6 +434,26 @@ channel_adapter/telegram 토대는 있으나 승인→푸시 배선과 채팅 �
   (라이브 미검증).
 - **자율 일거리 발견 루프** 미구현 — 다음 핵심.
 
+### 코드 리뷰 반영 (Independent Review)
+
+커밋 후 별도 시니어 리뷰어에게 전체 diff 리뷰 요청 — Critical 1건 + Important 1건 +
+Minor 3건 발견, 전부 수정 후 재검증(976/976):
+
+1. **Critical — 빈 allowedUserIds에서 승인 게이트 fail-open**: allowedUserIds가 비어
+   있으면 그룹의 아무 사람도 "승인"으로 승인을 해결할 수 있게 됨. 수정: 결정 명령은
+   명시적 허용 목록 소속에게만 노출(bridge.rs ingest 게이트), 비어 있으면 일반
+   대화로만 처리. 회귀 테스트: 빈 허용 목록 + 외부 사용자 명령 → 승인 pending 유지
+   + relay 결과 없음.
+2. **Important — 300자 절단 무표시**: 긴 인수가 표시 없이 잘리면 사용자가 전체를
+   보지 못한 상태로 승인할 수 있음. 수정: 절단 시 "…(잘림 — 전체 내용은 웹 승인
+   화면에서 확인)" 마커 추가.
+3. **Minor — interrupted 승인 미보고**: 보고 경로는 pending만, 해결 경로는
+   pending+interrupted(outstanding_approvals) — 불일치. 수정: interrupted도 보고.
+4. **Minor — 시작 시 미보고 승인 유실**: 크래시 후 재기동하면 그 전에 pending이 된
+   승인이 메신저에 안 닿을 수 있음. 수정: `sweep_unreported()` — start 시 한 번
+   outstanding 승인 중 미보고분 전송(dedupe로 멱등).
+5. **Minor — 파서 중복 케이스 폴딩**: `eq_ignore_ascii_case || ==` 단순화.
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.

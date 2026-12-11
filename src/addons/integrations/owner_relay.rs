@@ -33,10 +33,10 @@ pub fn parse_approval_reply(text: &str, pending: &[Value]) -> Option<(String, bo
     let head = words.next()?.trim();
     let allow = ALLOW_WORDS
         .iter()
-        .any(|word| head.eq_ignore_ascii_case(word) || head == *word);
+        .any(|word| head.eq_ignore_ascii_case(word));
     let deny = DENY_WORDS
         .iter()
-        .any(|word| head.eq_ignore_ascii_case(word) || head == *word);
+        .any(|word| head.eq_ignore_ascii_case(word));
     if allow == deny {
         return None;
     }
@@ -75,8 +75,15 @@ pub fn approval_request_text(approval: &Value) -> String {
     let tool = approval["tool"].as_str().unwrap_or("unknown");
     let session = approval["sessionId"].as_str().unwrap_or("?");
     let id = approval["id"].as_str().unwrap_or("?");
-    let args = approval["args"].to_string();
-    let args: String = args.chars().take(300).collect();
+    let args_full = approval["args"].to_string();
+    let args: String = args_full.chars().take(300).collect();
+    // A cut payload must say so — the owner deciding from a phone must never
+    // approve something they cannot see was truncated.
+    let args = if args_full.chars().count() > 300 {
+        format!("{args}…(잘림 — 전체 내용은 웹 승인 화면에서 확인)")
+    } else {
+        args
+    };
     format!(
         "🔐 승인이 필요합니다.\n도구: {tool}\n세션: {session}\n요청: {args}\n\n승인: 승인 {short}\n거부: 거부 {short}\n(대기 중인 승인이 하나뿐이면 '승인'/'거부'만 입력해도 됩니다.)",
         short = short_id(id)
@@ -217,7 +224,14 @@ pub fn handle_event(state: &AppState, event: &Value) {
     match event["type"].as_str() {
         Some("approval") => {
             let approval = &event["approval"];
-            if approval["status"].as_str() == Some("pending") {
+            // Report everything the resolver can act on: the resolve path
+            // keys off outstanding_approvals (pending + interrupted), so the
+            // report path must surface the same set or the owner could be
+            // asked to decide on a request they never saw reported.
+            if matches!(
+                approval["status"].as_str(),
+                Some("pending") | Some("interrupted")
+            ) {
                 report_approval(state, approval);
             }
         }
@@ -270,10 +284,36 @@ fn report_to_enabled_rooms(state: &AppState, text: &str, metadata: Value) -> usi
     written
 }
 
+/// Reports every outstanding approval that never reached the messenger —
+/// typically ones left pending by a crash before this process reported them.
+/// Dedupe makes this idempotent: an approval already reported by the live
+/// bus loop is skipped. Returns the number of approvals newly reported.
+pub fn sweep_unreported(state: &AppState) -> usize {
+    let Ok(pending) = state.store.outstanding_approvals() else {
+        return 0;
+    };
+    pending
+        .into_iter()
+        .filter(|approval| {
+            let id = approval["id"].as_str().unwrap_or("");
+            !id.is_empty()
+                && state
+                    .store
+                    .get("owner_relay_report", &format!("approval:{id}"))
+                    .is_none()
+        })
+        .map(|approval| report_approval(state, &approval))
+        .filter(|written| *written > 0)
+        .count()
+}
+
 /// Starts the bus subscriber loop. Started once by the channel supervisor;
 /// every event is handled synchronously against the store, so a slow consumer
-/// can never outrun the durable log.
+/// can never outrun the durable log. A one-time sweep before subscribing
+/// reports approvals left pending by a previous crash — the owner must never
+/// lose track of a decision the engine is still waiting on.
 pub fn start(state: AppState) {
+    sweep_unreported(&state);
     tokio::spawn(async move {
         let mut receiver = state.bus.subscribe();
         loop {
@@ -523,6 +563,56 @@ mod tests {
                 .count(),
             1
         );
+        let _ = std::fs::remove_dir_all(state.config.data_dir);
+    }
+
+    #[test]
+    fn handle_event_reports_interrupted_approvals_too() {
+        let state = state();
+        state.store.put("channel", &binding()).unwrap();
+        handle_event(
+            &state,
+            &json!({"type":"approval","approval":{"id":"gggg6666-7777-8888-9999-000011112222",
+                "status":"interrupted","tool":"shell_exec","sessionId":"s6"}}),
+        );
+        let session = crate::engine::rooms::ensure_room_session(&state, "room").unwrap();
+        let messages = state.store.messages(crate::engine::discord::text(&session, "id"));
+        assert!(
+            messages.iter().any(|message| message["metadata"]["kind"] == "approval_request"),
+            "interrupted approvals are resolvable from chat, so they must be reported too"
+        );
+        let _ = std::fs::remove_dir_all(state.config.data_dir);
+    }
+
+    #[test]
+    fn long_arguments_are_marked_as_truncated() {
+        let approval = json!({"id":"x1","tool":"t","args":{"blob":"a".repeat(2000)}});
+        let text = approval_request_text(&approval);
+        assert!(text.contains("잘림"), "a cut payload must say so: {text}");
+        // Short arguments get no marker.
+        let short = approval_request_text(&json!({"id":"x2","tool":"t","args":{"path":"a.txt"}}));
+        assert!(!short.contains("잘림"), "{short}");
+    }
+
+    #[test]
+    fn a_startup_sweep_reports_approvals_that_predate_the_restart() {
+        let state = state();
+        state.store.put("channel", &binding()).unwrap();
+        // An approval left pending by a crash before the engine died; no
+        // live event will ever fire for it again.
+        state
+            .store
+            .put(
+                "approval",
+                &approval("hhhh7777-8888-9999-0000-111122223333", "browser_control", "s7"),
+            )
+            .unwrap();
+        assert_eq!(sweep_unreported(&state), 1);
+        let session = crate::engine::rooms::ensure_room_session(&state, "room").unwrap();
+        let messages = state.store.messages(crate::engine::discord::text(&session, "id"));
+        assert!(messages.iter().any(|message| message["metadata"]["kind"] == "approval_request"));
+        // A second sweep changes nothing.
+        assert_eq!(sweep_unreported(&state), 0);
         let _ = std::fs::remove_dir_all(state.config.data_dir);
     }
 }

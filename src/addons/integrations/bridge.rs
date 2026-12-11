@@ -36,15 +36,20 @@ pub fn ingest(
         return Err("허용되지 않은 채널 사용자입니다.".into());
     }
     // An owner decision command ("승인 <id>", bare "승인" for a single
-    // pending request) is resolved deterministically and confirmed here.
-    // Only an allowed owner reaches this point, and a command never spawns a
-    // room job — it is control traffic, not conversation.
-    if let Some(result) = crate::engine::owner_relay::handle_reply(
-        state,
-        text(config, "roomId"),
-        content,
-    ) {
-        return Ok(result);
+    // pending request) is resolved deterministically and confirmed here —
+    // but only for an explicitly allowlisted owner. An empty allowlist means
+    // "accept conversation from anyone" and must never expose the approval
+    // path: a command from a non-allowlisted author falls through to normal
+    // conversation, and a command never spawns a room job of its own.
+    let is_allowlisted_owner = !allowed.is_empty() && allowed.iter().any(|id| id == author_id);
+    if is_allowlisted_owner {
+        if let Some(result) = crate::engine::owner_relay::handle_reply(
+            state,
+            text(config, "roomId"),
+            content,
+        ) {
+            return Ok(result);
+        }
     }
     let can_use_tools = config["toolsEnabled"] == true && allowed.iter().any(|id| id == author_id);
     let origin = json!({"kind":config["kind"],"channelBindingId":config["id"],"messageId":message_id,"authorId":author_id,"authorName":author_name,"authorKind":"human","authorIsBot":false});
@@ -398,6 +403,39 @@ mod tests {
             1
         );
         assert!(is_sent(&state, "tg", "remote-relay"));
+        let _ = std::fs::remove_dir_all(&state.config.data_dir);
+    }
+
+    #[tokio::test]
+    async fn an_empty_allowlist_never_lets_anyone_resolve_an_approval() {
+        let state = state();
+        let mut config = config();
+        // An empty allowlist is a valid configuration: messages are accepted
+        // as conversation. It must never expose the decision path — a
+        // random group member's "승인" is treated as conversation, and the
+        // pending approval stays untouched.
+        config["allowedUserIds"] = json!([]);
+        state.store.put("channel", &config);
+        state
+            .store
+            .put(
+                "approval",
+                &json!({"id":"ffff1111-2222-3333-4444-555566667777","status":"pending",
+                    "tool":"workspace_write","sessionId":"s1"}),
+            )
+            .unwrap();
+        let result = ingest(&state, &config, "m1", "999", "남의 사람", "승인 ffff1111", false);
+        if let Ok(value) = &result {
+            assert!(
+                value.get("ownerRelay").is_none(),
+                "an unallowlisted author must never get a relay outcome: {value}"
+            );
+        }
+        assert_eq!(
+            state.store.get("approval", "ffff1111-2222-3333-4444-555566667777").unwrap()["status"],
+            "pending",
+            "an empty allowlist must not resolve approvals"
+        );
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
 
