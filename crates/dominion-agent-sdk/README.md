@@ -47,6 +47,42 @@ directly; there is no second model/tool loop.
 Run `cargo test --locked -p dominion-agent-sdk` for the independent host test.
 For HTTP clients, see [TypeScript SDK](../../packages/sdk-typescript/README.md).
 
+## Public contract (what external hosts can depend on)
+
+This crate is the public embedding surface for the DOMINION engine. The
+contract below is what a reviewed external host may rely on; anything not
+listed here is an implementation detail that may change between releases.
+
+**Stable (semantic versioning applies):**
+
+- `run` / `run_with_options` / `run_batch` — the single native execution loop,
+  driven by a caller-implemented `Host` and durable `Journal`.
+- `run_embedded` — the simpler embedding path (see below). Its four ports
+  (`CheckpointStore`, `ModelPort`, `Dispatcher`, `Verifier`) and
+  `EmbeddedLimits` are part of the contract.
+- `Snapshot`, `BudgetLedger`, `Context`, `RunRequest`, `RunResult` — the
+  lifecycle data contracts, including receipt and verification semantics.
+- Reexports of the core contracts (`dominion_agent_sdk::runtime`,
+  `harness`, `algorithms`) — decision kernels take authorized data and
+  observations; they never authenticate a plugin or certify a task without
+  trusted receipts.
+
+**Not part of the contract:**
+
+- The product's SQLite store schema, provider adapters, approval UI, MCP
+  transport and workspace isolation. These stay in the product and are not
+  inherited by an embedded host.
+- `NativeHost` and the native backend adapter. Verified (2026-12-12): the
+  product binary (`src/`) contains zero references to them; `run_embedded` is
+  an SDK-facing path for external hosts, **not assembled into production**.
+  It is kept deliberately, not dead code: external embedding applications are
+  the intended consumer. Do not treat its absence in `src/` as removable.
+
+**Resumption rule:** never resume an unsettled paid or tool intent without
+reconciliation. A completed lifecycle is not proof that a host's independent
+verification succeeded. On error, inspect the checkpoint; unknown effects are
+never automatically restarted.
+
 ## Simpler external host integration
 
 Use `run_embedded` if you do not need custom phase scheduling. Implement only
