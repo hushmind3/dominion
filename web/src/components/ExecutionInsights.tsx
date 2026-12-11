@@ -17,6 +17,7 @@ type ModelCallUsage = {
  usageExact?:boolean;
  providerId?:string;
  model?:string;
+ workingView?:{rebaseReason?:string};
 }
 type InputContext = {
  policy?:string;
@@ -46,19 +47,22 @@ type ExecutionEvidence = {
  taskOutcome?:string|null;verified?:boolean;acceptancePassed?:boolean;
  failureClass?:string|null;reason?:string|null;
 }
+const contextReason=(value?:string)=>({initial:'첫 요청',contract_changed:'대화 지침 또는 도구 구성 변경',private_context_changed:'참고 문맥 변경',private_light_chat_reset:'짧은 인사에 필요한 문맥만 사용',context_evidence_changed:'기억·근거 갱신',source_changed:'이전 메시지 변경',transcript_reset:'대화 기록 갱신',concurrent_commit:'동시에 진행된 대화 반영',owner_state_proof_missing:'사용자 지침의 근거 재확인',room_snapshot_rotated:'그룹 작업 상태 갱신'} as Record<string,string>)[value||'']||'문맥 재구성'
+const outcomeText=(value?:string|null)=>({answered_unverified:'답변 완료 · 별도 성공 판정 없음',failed:'실행 실패',cancelled:'중단됨',in_doubt:'실행 결과 확인 필요'} as Record<string,string>)[value||'']||'검증 결과 확인 필요'
 const fmt=(value?:number|null):string=>
  typeof value==='number'&&Number.isFinite(value)?value.toLocaleString():'—'
 
 /** Shared, closed-by-default activity detail for private and group conversation. */
-export function ToolActivity({calls,executionId,actor}:{calls:{id?:string;name?:string;function?:{name?:string}}[];executionId?:string;actor?:string}){
+export function ToolActivity({calls,executionId,actor,progress=[]}:{calls:{id?:string;name?:string;function?:{name?:string}}[];executionId?:string;actor?:string;progress?:string[]}){
  useLocale()
  const [expanded,setExpanded]=useState(false)
  return <details onToggle={event=>{if(event.target===event.currentTarget)setExpanded(event.currentTarget.open)}} data-tool-activity className="group/activity my-1 min-w-0 text-ui-xs text-muted">
-  <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 hover:bg-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+  <summary className="inline-flex min-h-11 sm:min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 hover:bg-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
    <ChevronRight size={13} className="transition-transform group-open/activity:rotate-90 motion-reduce:transition-none"/>
    {actor&&<span className="font-medium">{actor} · </span>}{t('chat.activitySummary',{count:calls.length})}
   </summary>
   {expanded&&<div className="space-y-2 pl-6 pb-2">
+   {progress.map((text,index)=><p key={index} className="whitespace-pre-wrap leading-6 text-ink-muted">{text}</p>)}
    {calls.map((call,index)=><div key={call.id||index}><strong className="font-medium text-ink-soft">{toolLabel(call.function?.name||call.name)}</strong><p className="mt-1">{toolDescription(call.function?.name||call.name)}</p></div>)}
    {executionId&&<ExecutionInsights executionId={executionId} compact/>}
   </div>}
@@ -89,6 +93,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
  const promptTotal=ctx?.providerPromptTokens
  const outputTotal=ctx?.providerOutputTokens
  const uncached=ctx?.providerNewPromptTokens
+ const cachePercent=typeof cached==='number'&&typeof promptTotal==='number'&&promptTotal>0&&cached>=0&&cached<=promptTotal?(100*cached/promptTotal).toFixed(1):undefined
  const verified=record?.verified===true||record?.taskOutcome==='succeeded'
  // Older finalizers classified ordinary, completed replies as execution_error.
  // Do not turn that stale learning label into a red failure on the read-only UI.
@@ -107,7 +112,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
    onClick={()=>setOpen(v=>!v)}
    className="inline-flex min-h-7 items-center gap-1.5 rounded-lg px-2 py-1 text-ui-tiny font-medium text-muted hover:bg-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-warm">
    <Activity size={13}/>
-   {en?'Execution & token details':'실행·토큰 상세'}
+   {en?'Usage & activity':'사용량·작업 내역'}
    {open?<ChevronDown size={13}/>:<ChevronRight size={13}/>}
   </button>
   {open&&<div className="mt-2 min-w-0 rounded-xl border border-divider bg-surface-muted p-3 text-ui-tiny text-ink-muted">
@@ -132,11 +137,12 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
     </div>
     <div className="mt-3 rounded-lg border border-divider-soft bg-white p-3">
      <div className="flex flex-wrap items-center justify-between gap-2">
-      <strong className="text-ui-tiny text-ink-soft">{en?'Model token accounting':'모델 토큰 정산'}</strong>
+      <strong className="text-ui-tiny text-ink-soft">{en?'Model token accounting':'모델별 사용량'}</strong>
       <span className={'rounded-md px-2 py-0.5 text-ui-micro '+(exactAggregate?'bg-emerald-50 text-emerald-800':'bg-surface-warm text-muted')}>
        {exactAggregate?(en?'Provider measured':'전부 공급자 실측'):estimatedCalls>0?(en?'Includes estimates':'추정값 포함'):(en?'Measurement unavailable':'실측 여부 미상')}
       </span>
      </div>
+     {cachePercent!==undefined&&<p className="mt-2 text-ui-xs">{en?'Input reused from cache':'입력 중 캐시 재사용'} <strong>{cachePercent}%</strong></p>}
      <div className="mt-2 grid grid-cols-2 gap-2 text-ui-tiny sm:grid-cols-4">
       <div><small className="block text-muted">{en?'Input total':'입력 합계'}</small><strong>{fmt(promptTotal)}</strong></div>
       <div><small className="block text-muted">{en?'Cached input':'캐시 입력'}</small><strong>{fmt(cached)}</strong></div>
@@ -157,7 +163,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
     {(record.taskOutcome||record.reason||visibleFailureClass)&&<div className="mt-3 rounded-lg border border-divider-soft bg-white p-3 text-ui-tiny">
      <strong>{en?'Execution verification':'실행 검증·결과'}</strong>
      <div className="mt-1 flex flex-wrap gap-2">
-      <span className={'rounded border px-2 py-0.5 '+(verified?'border-emerald-200 bg-emerald-50 text-emerald-800':'border-amber-200 bg-amber-50 text-amber-800')}>{verified?(en?'Verified success':'성공 검증'):(record.taskOutcome||'unverified')}</span>
+      <span className={'rounded border px-2 py-0.5 '+(verified?'border-emerald-200 bg-emerald-50 text-emerald-800':'border-amber-200 bg-amber-50 text-amber-800')}>{verified?(en?'Verified success':'성공 검증'):outcomeText(record.taskOutcome)}</span>
       {record.acceptancePassed===true&&<span>{en?'Acceptance checks passed':'수락 조건 통과'}</span>}
      </div>
      {visibleFailureClass&&<p className="mt-1 text-rose-700">{visibleFailureClass}</p>}
@@ -175,8 +181,9 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
        const providerInput=call.usageExact?call.promptTokens:call.estimatedPromptTokens
        const providerOutput=call.usageExact?call.outputTokens:call.estimatedOutputTokens
        return <div key={index} className="flex flex-wrap justify-between gap-2 rounded-lg bg-white px-2 py-1.5">
-        <span>{en?'Call':'호출'} {call.completedCallIndex??index+1} · {call.usageExact?(en?'Measured':'실측'):(en?'Estimated':'추정')}</span>
+        <span>{call.model||(en?'Unknown model':'모델 정보 없음')} · {en?'Call':'호출'} {call.completedCallIndex??index+1} · {call.usageExact?(en?'Measured':'실측'):(en?'Estimated':'추정')}</span>
         <span>{en?'Input':'입력'} {fmt(providerInput)} · {en?'Cache':'캐시'} {fmt(call.cachedPromptTokens)} · {en?'Output':'출력'} {fmt(providerOutput)}</span>
+        {call.cachedPromptTokens===0&&call.workingView?.rebaseReason&&<span className="basis-full text-muted">요청 문맥: {contextReason(call.workingView.rebaseReason)}</span>}
        </div>
       })}
      </div>

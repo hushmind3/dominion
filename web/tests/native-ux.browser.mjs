@@ -145,7 +145,7 @@ try{
  // run in Activity. Both surfaces correctly expose the same details button.
  await button('네이티브 실행 검증 기록').click()
  await page.getByRole('button').filter({has:byText('Browser evidence fixture')}).click()
- await button('실행·토큰 상세').click()
+ await button('사용량·작업 내역').click()
  await byText('실제 사용 알고리즘과 선택 근거').waitFor()
  await byText('작업 분해와 의존성').waitFor()
  await byText('프로그램 재구성 및 복구 지점').waitFor()

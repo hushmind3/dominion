@@ -2,7 +2,7 @@
 // switches are saved separately by /api/rooms and never use these keys.
 export type ConversationToggle='showReasoning'|'thinkingEnabled'|'toolsEnabled'|'autoLearn'
 const defaults:Record<ConversationToggle,boolean>={
- showReasoning:true,thinkingEnabled:true,toolsEnabled:true,autoLearn:false,
+ showReasoning:false,thinkingEnabled:true,toolsEnabled:true,autoLearn:false,
 }
 export const conversationPreferenceEvent='dominion-conversation-preference-changed'
 export const conversationToggleKey=(name:ConversationToggle)=>'dominion.chat.pref.'+name
@@ -46,4 +46,15 @@ export function writeConversationEffort(value:string):boolean{
   changed()
   return true
  }catch{return false}
+}
+
+
+export function conversationThinking(effort:string,enabled:boolean,canDisable=true):boolean|undefined{
+ if(!canDisable)return undefined
+ if(!enabled||effort==='none')return false
+ if(effort)return true
+ try{const saved=localStorage.getItem(conversationToggleKey('thinkingEnabled'));return saved==='1'?true:saved==='0'?false:undefined}catch{return undefined}
+}
+export function resetConversationThinking():void{
+ try{localStorage.removeItem(conversationToggleKey('thinkingEnabled'));changed()}catch{}
 }

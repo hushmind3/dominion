@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {
  readConversationToggle,writeConversationToggle,readConversationEffort,writeConversationEffort,
- conversationToggleKey,conversationEffortKey,conversationPreferenceEvent,compatibleConversationEffort,
+ conversationToggleKey,conversationEffortKey,conversationPreferenceEvent,compatibleConversationEffort,conversationThinking,resetConversationThinking,
 } from '../src/conversationPreferences.ts'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
@@ -27,7 +27,7 @@ function storageFixture(){
 
 test('all private chat toggles survive read-back, including explicit false',()=>{
  storageFixture()
- const defaults={showReasoning:true,thinkingEnabled:true,toolsEnabled:true,autoLearn:false}
+ const defaults={showReasoning:false,thinkingEnabled:true,toolsEnabled:true,autoLearn:false}
  for(const [name,fallback] of Object.entries(defaults)){
   assert.equal(readConversationToggle(name),fallback)
   assert.equal(writeConversationToggle(name,false),true)
@@ -43,7 +43,7 @@ test('bad storage and unsupported values fail safely without enabling learning',
  data.set(conversationToggleKey('autoLearn'),'invalid')
  assert.equal(readConversationToggle('autoLearn'),false)
  data.set(conversationToggleKey('showReasoning'),'invalid')
- assert.equal(readConversationToggle('showReasoning'),true)
+ assert.equal(readConversationToggle('showReasoning'),false)
  data.set(conversationEffortKey,'<invalid>')
  assert.equal(readConversationEffort(),'')
  assert.equal(writeConversationEffort('<invalid>'),false)
@@ -105,4 +105,14 @@ test('model changes suppress unsupported tiers on wire without erasing stored ch
  assert.equal(compatibleConversationEffort('high',[]), '')
  assert.equal(compatibleConversationEffort('',[]), '')
  assert.match(chat,/compatibleConversationEffort\(/)
+})
+
+test('automatic reasoning never forces thinking on and preserves explicit choices',()=>{
+ storageFixture();assert.equal(conversationThinking('',true),undefined)
+ writeConversationToggle('thinkingEnabled',true);assert.equal(conversationThinking('',true),true)
+ resetConversationThinking();assert.equal(conversationThinking('',true),undefined)
+ assert.equal(conversationThinking('high',true),true)
+ assert.equal(conversationThinking('none',true),false)
+ assert.equal(conversationThinking('',false),false)
+ assert.equal(conversationThinking('none',false,false),undefined)
 })
