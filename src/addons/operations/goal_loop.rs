@@ -14,6 +14,7 @@ use std::time::Duration;
 pub const DEFAULT_MAX_CONTINUATIONS: u64 = 96;
 pub const HARD_MAX_CONTINUATIONS: u64 = 336;
 pub const GOAL_TEXT_LIMIT: usize = 4000;
+pub const MAX_OPEN_GOALS_PER_SESSION: usize = 5;
 const RESULT_SUMMARY_LIMIT: usize = 800;
 
 /// The work-round prompt for one continuation of a goal. The model sees the
@@ -33,16 +34,20 @@ pub fn continuation_prompt(goal: &Value, attempt: u64) -> String {
 }
 
 /// Whether a goal may receive another work round right now. False when the
-/// goal is not open, its session was cancelled, it already has a queued or
-/// running job (never double-dispatch a session), an approval is outstanding
-/// (the owner decides from the messenger), or the hard continuation cap is
-/// reached.
+/// goal is not open, its session was cancelled or deleted, it already has a
+/// queued or running job (never double-dispatch a session), an approval is
+/// outstanding (the owner decides from the messenger), or the hard continuation
+/// cap is reached.
 pub fn eligible(state: &AppState, goal: &Value) -> bool {
     if goal["status"].as_str() != Some("open") {
         return false;
     }
     let session_id = goal["sessionId"].as_str().unwrap_or("");
     if session_id.is_empty() {
+        return false;
+    }
+    // Session must still exist (not deleted).
+    if state.store.get("session", session_id).is_none() {
         return false;
     }
     if state.is_cancelled(session_id) {
@@ -138,13 +143,23 @@ pub fn execute_tool(state: &AppState, session_id: &str, name: &str, args: &Value
             if text.chars().count() > GOAL_TEXT_LIMIT {
                 return Err(format!("goal 인수는 {}자를 초과할 수 없습니다.", GOAL_TEXT_LIMIT));
             }
+            // Cap open goals per session to prevent unbounded fan-out from
+            // repeated goal_start calls with slightly varied phrasing.
+            let open_goals: Vec<Value> = goals_of(state, session_id)
+                .into_iter()
+                .filter(|goal| goal["status"].as_str() == Some("open"))
+                .collect();
+            if open_goals.len() >= MAX_OPEN_GOALS_PER_SESSION {
+                return Err(format!(
+                    "세션당 최대 {}개의 열려 있는 목표만 허용됩니다. 기존 목표를 먼저 완료하십시오.",
+                    MAX_OPEN_GOALS_PER_SESSION
+                ));
+            }
             // Re-registering the identical open goal returns the existing one:
             // a model that repeats goal_start must not fan out duplicate loops.
-            if let Some(existing) = goals_of(state, session_id)
+            if let Some(existing) = open_goals
                 .into_iter()
-                .find(|goal| {
-                    goal["status"].as_str() == Some("open") && goal["text"].as_str() == Some(text.as_str())
-                })
+                .find(|goal| goal["text"].as_str() == Some(text.as_str()))
             {
                 return Ok(json!({"goalId": existing["id"], "created": false, "goal": existing}));
             }
@@ -555,6 +570,33 @@ mod tests {
             .unwrap();
         assert_eq!(dispatch_once(&state), 1);
         assert_eq!(state.store.all("job").len(), 2);
+        let _ = std::fs::remove_dir_all(state.config.data_dir);
+    }
+
+    #[test]
+    fn goal_start_caps_open_goals_per_session() {
+        let state = state();
+        // Create 5 open goals.
+        for i in 0..MAX_OPEN_GOALS_PER_SESSION {
+            open_goal(&state, &format!("g-cap-{i}"));
+        }
+        // The 6th goal_start should fail.
+        let result = execute_tool(&state, "s1", "goal_start", &json!({"goal": "6th goal"}));
+        assert!(result.is_err(), "6th goal must be rejected when cap is reached");
+        assert!(result.unwrap_err().contains("최대"));
+        let _ = std::fs::remove_dir_all(state.config.data_dir);
+    }
+
+    #[test]
+    fn goal_on_deleted_session_is_not_dispatched() {
+        let state = state();
+        open_goal(&state, "g-zombie");
+        // Delete the session.
+        state.store.remove("session", "s1");
+        // Dispatch should not enqueue a job for a goal whose session is gone.
+        let dispatched = dispatch_once(&state);
+        assert_eq!(dispatched, 0, "goal on deleted session must not dispatch");
+        assert_eq!(state.store.all("job").len(), 0);
         let _ = std::fs::remove_dir_all(state.config.data_dir);
     }
 }
