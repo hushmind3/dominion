@@ -111,6 +111,7 @@ pub fn definitions() -> Vec<Value> {
                 "description":"Optional concrete Lead-authored DAG. Omit to let Lead model generate a validated plan."}),
             "allowRemoteWorkers":json!({"type":"boolean",
                 "description":"Explicit opt-in for remote SDK research workers, whose reports require owner review."}),
+            "wait":json!({"type":"boolean","description":"기본 true: 최대 60초 동안 실제 팀 결과를 기다립니다. false는 예약 직후 반환합니다."}),
             "maxParallel":json!({"type":"integer","minimum":1,"maximum":4}),
             "workerBudget":json!({"type":"integer","minimum":1})
         }),vec!["goal"])),
@@ -258,7 +259,13 @@ pub async fn execute(
         if !target.starts_with(ctx.workspace.canonicalize().map_err(|e|e.to_string())?){return Err("격리 위임에서는 외부 파일에 접근할 수 없습니다.".into());}
     }
     match name {
-        "team_execute" => crate::addons::team_orchestrator::start(ctx,args,run_id).await,
+        "team_execute" => {
+            let submitted=crate::addons::team_orchestrator::start(ctx,args,run_id).await?;
+            if args["wait"]==false{return Ok(delegation::model_job_result(submitted,"submitted"));}
+            let job_id=submitted["jobId"].as_str().ok_or("팀 작업 식별자가 없습니다.")?;
+            let result=delegation::task_status(ctx,&json!({"jobId":job_id,"waitSeconds":60})).await?;
+            Ok(delegation::model_job_result(result,"submitted"))
+        },
         "team_integrate" => crate::addons::team_orchestrator::integrate(ctx,args).await,
         "workspace_list" => {
             let path = resolve_workspace(ctx.workspace, string_arg(args, "path").unwrap_or("."))?;

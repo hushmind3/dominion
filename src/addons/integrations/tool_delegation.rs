@@ -215,6 +215,22 @@ async fn wait_for_child_signal(
     }
 }
 
+/// Tool completion and worker completion are different facts. Only native
+/// handlers call this after a durable, owner-checked job operation succeeds.
+/// Remote/MCP pending effects keep their existing unknown-effect handling.
+pub(super) fn model_job_result(mut result:Value,operation:&str)->Value{
+    if result["jobId"].is_string(){
+        let job_status=result["status"].take();
+        result["jobStatus"]=job_status;
+        result["status"]=json!(operation);
+        result["completionScope"]=json!(if operation=="submitted"{"job_submission"}else{"job_observation"});
+        if let Some(error)=result.as_object_mut().and_then(|object|object.remove("error")){
+            result["jobError"]=error;
+        }
+    }
+    result
+}
+
 /// One owned result read, with bounded event-driven waiting instead of model polling.
 pub(super) async fn task_status(ctx:&ToolContext<'_>,args:&Value)->Result<Value,String>{
     let job_id=required_arg(args,"jobId")?;
@@ -374,6 +390,19 @@ mod profile_tests {
         tokio::time::timeout(std::time::Duration::from_millis(100),
             wait_for_child_signal(&mut rx,"absent",
                 std::time::Duration::from_millis(5))).await.unwrap();
+    }
+
+    #[test]
+    fn native_job_progress_is_not_an_unknown_external_effect(){
+        let submitted=model_job_result(json!({"jobId":"owned","status":"queued"}),"submitted");
+        assert_eq!(submitted["jobStatus"],"queued");
+        assert_eq!(submitted["completionScope"],"job_submission");
+        assert!(crate::engine::verification::successful_tool_result(&submitted));
+        let observed=model_job_result(json!({"jobId":"owned","status":"failed","error":"worker failed"}),"observed");
+        assert_eq!(observed["jobStatus"],"failed");
+        assert_eq!(observed["jobError"],"worker failed");
+        assert!(crate::engine::verification::successful_tool_result(&observed));
+        assert!(!crate::engine::verification::successful_tool_result(&json!({"status":"queued","operationId":"remote"})),"unsettled remote effects must still fail closed");
     }
 
     #[tokio::test]

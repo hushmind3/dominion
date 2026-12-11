@@ -72,7 +72,7 @@ const nativeTools=readFileSync(path.join(root,'src/engine/tools.rs'),'utf8')
 if(!teamOrchestrator.includes('pub async fn start(')||
    !teamOrchestrator.includes('pub async fn run(')||
    !teamOrchestrator.includes('pub async fn integrate(')||
-   !nativeTools.includes('"team_execute" => crate::addons::team_orchestrator::start(')||
+   !/"team_execute"\s*=>\s*\{[^}]*crate::addons::team_orchestrator::start\(/.test(nativeTools)||
    !nativeTools.includes('"team_integrate" => crate::addons::team_orchestrator::integrate('))
   throw Error('Native Lead team runner lost its tool admission, coordinator or approval path')
 const taskDag=readFileSync(path.join(root,'src/addons/operations/team_dag.rs'),'utf8')

@@ -27,9 +27,9 @@ pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<
             crate::engine::extensions::knowledge_tools::execute(ctx,name,args).await,
         "workspace_git_status"=>crate::engine::delegation_worktree::inspect(ctx.workspace,false).await,
         "workspace_git_diff"=>crate::engine::delegation_worktree::inspect(ctx.workspace,true).await,
-        "delegate_task" => delegate(ctx, args).await,
+        "delegate_task" => delegate(ctx,args).await.map(|result|super::delegation::model_job_result(result,"submitted")),
         "task_integrate" => crate::engine::delegation_worktree::integrate(ctx,args).await,
-        "task_status" => super::delegation::task_status(ctx,args).await,
+        "task_status" => super::delegation::task_status(ctx,args).await.map(|result|super::delegation::model_job_result(result,"observed")),
         "task_result" => task_payload(ctx, args, true),
         "account_status" => Ok(json!({
             "providers": crate::engine::oauth::status(ctx.state),

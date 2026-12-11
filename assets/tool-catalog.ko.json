@@ -89,7 +89,7 @@
   },
   "team_execute": {
     "label": "에이전트 팀 작업",
-    "description": "독립 작업들을 기존 에이전트에게 배정해 최대 4개 병렬 실행합니다. 단순 작업은 직접 처리하십시오. steps에 id·prompt·profile·dependsOn을 직접 적으면 추가 계획 모델 호출을 생략합니다. agentId는 생략하면 자동 배정합니다. general은 읽기 전용이며, 코드 수정은 implementation과 그 단계에 의존하는 verification을 함께 지정합니다. 격리 작업 공간과 변경 반영은 기존 승인 규칙을 따릅니다. queued는 완료가 아닙니다. 반환된 jobId로 task_status(waitSeconds: 60)를 호출해 결과를 받으십시오."
+    "description": "독립 작업들을 기존 에이전트에게 배정해 최대 4개 병렬 실행합니다. 단순 작업은 직접 처리하십시오. steps에 id·prompt·profile·dependsOn을 직접 적으면 추가 계획 모델 호출을 생략합니다. agentId는 생략하면 자동 배정합니다. general은 읽기 전용이며, 코드 수정은 implementation과 그 단계에 의존하는 verification을 함께 지정합니다. 격리 작업 공간과 변경 반영은 기존 승인 규칙을 따릅니다. wait 기본값 true로 최대 60초 동안 팀의 실제 결과를 기다립니다. wait=false면 예약 직후 반환합니다. status는 예약 처리 결과이고 실제 팀 상태는 jobStatus입니다. jobStatus가 completed가 아니면 반환된 jobId로 task_status(waitSeconds: 60)를 호출하십시오."
   },
   "team_integrate": {
     "label": "팀 작업 반영",
@@ -101,7 +101,7 @@
   },
   "task_status": {
     "label": "위임 작업 확인",
-    "description": "이 세션이 맡긴 작업의 상태와 완료 답변·실행 근거를 함께 받습니다. 실행 중이면 waitSeconds(최대 60초)로 완료 이벤트를 기다려 같은 상태를 반복 조회하지 마십시오. 제한 시간이 지나면 실제 현재 상태를 반환하며 취소를 따릅니다."
+    "description": "이 세션이 맡긴 작업의 상태와 완료 답변·실행 근거를 함께 받습니다. 실행 중이면 waitSeconds(최대 60초)로 완료 이벤트를 기다려 같은 상태를 반복 조회하지 마십시오. 제한 시간이 지나면 실제 현재 상태를 반환하며 취소를 따릅니다. status는 조회 결과이고 실제 작업 상태는 jobStatus입니다. jobError가 있으면 작업 실패 원인을 확인하십시오."
   },
   "task_result": {
     "label": "위임 작업 결과",
