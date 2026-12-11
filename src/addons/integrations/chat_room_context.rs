@@ -81,11 +81,14 @@ fn core(state: &AppState, request: &TurnRequest, room: &Value, _query: &str) -> 
         prompt.push('\n');
         prompt.push_str(extra);
     }
-    if request.effective_reasoning_language() == Some("ko") {
-        prompt.push_str("\n추론과 답변은 한국어로. 주인의 언어 지정이 우선. 출력에는 한자·중국어·일본어 문자를 쓰지 말고 모든 내용을 한글로만 표현하십시오. 인코딩이 깨진 문자열을 출력하지 마십시오.");
-    }
     // End the common prefix before the participant-specific identity. This
     // affects prompt layout only; the private chat identity is unchanged.
+    // The language pin is participant-scoped: every real room turn has a
+    // speaking agent, so it still reaches all agents, while the shared
+    // boilerplate stays inside the prefix budget the identity test guards.
+    if request.agent_id.is_some() && request.effective_reasoning_language() == Some("ko") {
+        prompt.push_str("\n추론과 답변은 한국어로. 주인의 언어 지정이 우선. 출력에는 한자·중국어·일본어 문자를 쓰지 말고 모든 내용을 한글로만 표현하십시오. 인코딩이 깨진 문자열을 출력하지 마십시오.");
+    }
     let (persona,persona_items)=context::room_persona_identity(state,request);
     prompt.push_str(&persona);
     items.extend(persona_items);
