@@ -53,7 +53,7 @@ const fmt=(value?:number|null):string=>
  typeof value==='number'&&Number.isFinite(value)?value.toLocaleString():'—'
 
 /** Shared, closed-by-default activity detail for private and group conversation. */
-export function ToolActivity({calls,executionId,actor,progress=[]}:{calls:{id?:string;name?:string;function?:{name?:string}}[];executionId?:string;actor?:string;progress?:string[]}){
+export function ToolActivity({calls,executionId,actor}:{calls:{id?:string;name?:string;function?:{name?:string}}[];executionId?:string;actor?:string}){
  useLocale()
  const [expanded,setExpanded]=useState(false)
  return <details onToggle={event=>{if(event.target===event.currentTarget)setExpanded(event.currentTarget.open)}} data-tool-activity className="group/activity my-1 min-w-0 text-ui-xs text-muted">
@@ -62,7 +62,6 @@ export function ToolActivity({calls,executionId,actor,progress=[]}:{calls:{id?:s
    {actor&&<span className="font-medium">{actor} · </span>}{t('chat.activitySummary',{count:calls.length})}
   </summary>
   {expanded&&<div className="space-y-2 pl-6 pb-2">
-   {progress.map((text,index)=><p key={index} className="whitespace-pre-wrap leading-6 text-ink-muted">{text}</p>)}
    {calls.map((call,index)=><div key={call.id||index}><strong className="font-medium text-ink-soft">{toolLabel(call.function?.name||call.name)}</strong><p className="mt-1">{toolDescription(call.function?.name||call.name)}</p></div>)}
    {executionId&&<ExecutionInsights executionId={executionId} compact/>}
   </div>}

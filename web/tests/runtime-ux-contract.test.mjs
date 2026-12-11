@@ -246,7 +246,7 @@ test('assistant rich text keeps code fences, lists, headings and safe outbound l
  const rich=source('src/components/ChatRichText.tsx')
  assert.match(chat,/import \{ChatRichText\} from '\.\.\/components\/ChatRichText'/)
  assert.match(chat,/<ChatRichText text=\{live\}\/>/)
- assert.match(message,/<ChatRichText text=\{message\.content/)
+ assert.match(message,/<ChatRichText text=\{content/)
  assert.match(rich,/const code=line\.match\(/)
  assert.match(rich,/body\.join\('\\n'\)/)
  assert.match(rich,/role="heading" aria-level=\{level\}/)
