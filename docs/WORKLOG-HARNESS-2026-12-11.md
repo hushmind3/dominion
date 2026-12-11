@@ -87,6 +87,40 @@
 - adaptation_result 스펙의 최종 처분(제거 or 재설계)은 별도 결정 필요 — 현재는 미연결 표기만
 - tool_phase.rs:744 "Execution verifier detected stalled progress" — 레지스트리에 없는 영문 메시지 (별도 스펙 추가 검토 대상, 2b 범위 밖)
 
+## 세그먼트 5: D4 실장 — 위임 산출물 무신뢰 스캔 — ✅ 완료 (검증 진행 중)
+
+### 설계 전 실증 (구현 전 확인한 사실)
+
+- `model_job_result`(tool_delegation.rs)가 팀/위임 결과를 부모 컨텍스트에 그대로 주입 — **sanitization 없음** 확인
+- 외부 CLI 조사원 경로는 특히 위험: `inspect` 응답 → 워커 세션 어시스턴트 메시지 → `task_payload`의 `content`로 유입
+- 주입 지점 2곳 확정: `task_payload`의 `content`(워커 최종 응답, 8000자 절단) + 팀 `result.nodes[].answer`
+- 팀 결과에는 `result.sessionId`가 없어 `task_payload`의 sessionId 조회 조기 반환을 만난다 → 팀 노드 스캔은 그 **이전**에 배치해야 함 (이걸 놓치면 팀 경로가 스캔을 통과한다)
+- `task_status`는 `task_payload`를 통과하므로 단일 집결점에서 커버 가능 (`delegate` wait 경로 포함)
+
+### 구현
+
+- 신규 `src/addons/integrations/delegation_scan.rs` — `scan_untrusted(text) -> ScanOutcome`
+  - 한/영 지시형 문구 보수적 집합 (30개 패턴): "ignore all previous", "이전 지시", "지시를 무시", "you are now" 등
+  - 미검출: 원문 그대로 통과 (정상 위임에 토큰 비용 0)
+  - 검출: 마커 prepend + 패턴 앞에 역슬래시 무효화 표기 — **삭제·변조 없음, 내용 완전 보존**
+  - 인코딩 안전: `to_lowercase`은 일부 문자에서 길이를 바꾸므로(예: 'İ'→2바이트) lowered 인덱스를 원문에 쓰지 않음 — 문자 단위 매칭으로 해결
+- `tool_delegation.rs` 통합:
+  - 팀 `nodes[].answer` 스캔 → sessionId 조기 반환 **이전**에 배치
+  - `content` 스캔 → 어시스턴트 응답 계산 후
+  - 플래그 시 `scanFlagged: true` + `scanMatches`(중복 제거·정렬) 감사 필드 추가
+- 한계 명시(코드 주석): 휴리스틱 보조 방어선 — 보장이 아니며 우회 가능. 진짜 강제는 Rust 실행 경계(승인·영수증·샌드박스).
+
+### 검증
+
+- 스캔 모듈 유닛: **7 passed** (clean 통과/영문·한국어 감지/대소문자/내용 보존/감사 상한/빈 텍스트)
+- 통합 유닛: **3 passed** (적대적 워커 출력 플래그/팀 노드 스캔/기존 소유권 동작 보존)
+- 전체 유닛: **944 passed, 0 failed** (기준선 935 + 신규 9)
+- e2e: **126 passed, 2 failed** — 실패 2개는 기존 환경 실패(compound_shell_file_creation, mcp_tool)와 동일, 신규 회귀 없음 (2026-12-12 최종 재검증)
+
+### 발견·기록 (이번 범위 밖)
+
+- `chat_room_context.rs:995`, `room_state.rs:467`에 기존 커밋 파일에 일본어 테스트 데이터 잔존 ("古い依頼", "任意の依頼") — 내 변경 이전 상태, 별도 클린업 후보로 기록만
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.
