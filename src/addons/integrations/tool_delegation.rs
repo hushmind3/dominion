@@ -215,6 +215,22 @@ async fn wait_for_child_signal(
     }
 }
 
+/// One owned result read, with bounded event-driven waiting instead of model polling.
+pub(super) async fn task_status(ctx:&ToolContext<'_>,args:&Value)->Result<Value,String>{
+    let job_id=required_arg(args,"jobId")?;
+    let seconds=args["waitSeconds"].as_u64().unwrap_or(0).min(60);
+    let mut events=ctx.state.bus.subscribe();
+    let deadline=std::time::Instant::now()+std::time::Duration::from_secs(seconds);
+    loop {
+        if ctx.state.is_cancelled(ctx.session_id){return Err("실행이 중단되었습니다.".into());}
+        let payload=task_payload(ctx,args,true)?; // ownership checked before any waiting
+        if matches!(payload["status"].as_str(),Some("completed"|"failed"|"cancelled"|"needs_review"))
+            ||std::time::Instant::now()>=deadline{return Ok(payload);}
+        let remaining=deadline.saturating_duration_since(std::time::Instant::now());
+        wait_for_child_signal(&mut events,&job_id,remaining.min(std::time::Duration::from_secs(3))).await;
+    }
+}
+
 pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: bool) -> Result<Value, String> {
     let job_id = required_arg(args, "jobId")?;
     let job = ctx
@@ -353,6 +369,30 @@ mod profile_tests {
         tokio::time::timeout(std::time::Duration::from_millis(100),
             wait_for_child_signal(&mut rx,"absent",
                 std::time::Duration::from_millis(5))).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn task_status_waits_for_owned_completion_and_rejects_foreign_jobs(){
+        let dir=std::env::temp_dir().join(format!("dominion-task-wait-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=crate::config::Config{port:0,data_dir:dir.clone(),web_dir:dir.clone(),workspace:dir.clone()};
+        let state=AppState::new(config.clone(),Store::open(&config.db_path()).unwrap(),crate::vault::Vault::open(&config.key_path()));
+        state.store.put("job",&json!({"id":"child","status":"running","input":{"parentSessionId":"owner"}}));
+        state.store.put("job",&json!({"id":"foreign","status":"running","input":{"parentSessionId":"other"}}));
+        let ctx=ToolContext{workspace:&dir,store:&state.store,state:&state,session_id:"owner",agent_id:None,tools_enabled:true,tools_execution_enabled:true};
+        assert!(task_status(&ctx,&json!({"jobId":"foreign","waitSeconds":1})).await.is_err());
+        let producer=state.clone();
+        let update=tokio::spawn(async move{
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            let row=producer.store.put("job",&json!({"id":"child","status":"completed","input":{"parentSessionId":"owner"},"result":{"report":"DONE"}})).unwrap();
+            producer.bus.record("job",&row);
+        });
+        let result=tokio::time::timeout(std::time::Duration::from_secs(2),task_status(&ctx,&json!({"jobId":"child","waitSeconds":1}))).await.unwrap().unwrap();
+        assert_eq!(result["status"],"completed");assert_eq!(result["result"]["report"],"DONE");
+        update.await.unwrap();
+        state.cancel_session("owner");
+        assert!(task_status(&ctx,&json!({"jobId":"child","waitSeconds":1})).await.is_err());
+        drop(ctx);drop(state);let _=std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -158,16 +158,16 @@ pub fn builtins() -> Vec<Value> {
         ),
         builtin(
             "tool.combination",
-            "sequential",
-            "sequential",
-            "도구 호출을 순서대로 실행한다.",
+            "parallel-reads",
+            "parallel-reads",
+            "같은 라운드의 독립 읽기 도구를 병렬 실행한다.",
             json!({}),
         ),
         builtin(
             "tool.combination",
-            "parallel-reads",
-            "parallel-reads",
-            "같은 라운드의 독립 읽기 도구를 병렬 실행한다.",
+            "sequential",
+            "sequential",
+            "도구 호출을 순서대로 실행한다.",
             json!({}),
         ),
         builtin(

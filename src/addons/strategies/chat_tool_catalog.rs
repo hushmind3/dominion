@@ -170,7 +170,7 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
     let names: &[&str]=if skill {&["web_search","http_fetch","skill_manage","skill_view"]}
         else if web&&!code {&["web_search","http_fetch"]}
         else if named_file {&["workspace_read","workspace_replace","workspace_write","terminal_exec"]}
-        else {&["workspace_list","workspace_read","workspace_read_range","code_search","workspace_write","workspace_replace","terminal_exec","delegate_task"]};
+        else {&["workspace_list","workspace_read","code_search","workspace_write","workspace_replace","terminal_exec","team_execute","task_status"]};
     let mut selected=Vec::new();
     let mut seen=std::collections::HashSet::new();
     for name in names {
@@ -222,8 +222,9 @@ mod bounded_catalog_tests {
         let q="이 스킬 유명하더라 깔아봐라";
         assert!(private_tool_request(q));
         assert!(progressive_tools(tools::definitions(),q,false).iter().any(|tool|tool_name(tool)=="skill_manage"));
-        let code=progressive_tools(tools::definitions(),"프로젝트 전체를 수정하고 테스트해",true);
-        assert!(code.iter().any(|tool|tool_name(tool)=="delegate_task"));
+        let code=progressive_tools(tools::definitions(),"API 오류를 고치고 화면과 연결해서 테스트해",true);
+        assert!(code.iter().any(|tool|tool_name(tool)=="task_status"));
+        assert!(!code.iter().any(|tool|tool_name(tool)=="delegate_task"));
         assert!(code.iter().any(|tool|tool_name(tool)=="team_execute"));
         assert!(code.len()<=12);
         assert!(!tools::definitions().iter().any(|tool|matches!(tool_name(tool),"task_result"|"skill_propose")));

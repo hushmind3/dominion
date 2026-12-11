@@ -325,14 +325,6 @@ fn parallel_reads_combination_executes_independent_reads_in_one_round() {
     let app = TestApp::new(port, "native");
     std::fs::write(app._root.join("one.txt"), "ONE").unwrap();
     std::fs::write(app._root.join("two.txt"), "TWO").unwrap();
-    let algorithm = app.post(
-        "/api/algorithms",
-        &json!({"kind":"tool.combination","name":"parallel-reads","implementation":"parallel-reads","parameters":{}}),
-    );
-    app.post(
-        &format!("/api/algorithms/{}/activate", algorithm["id"].as_str().unwrap()),
-        &json!({"force": true}),
-    );
     let stream = app.chat(&json!({"input":"one.txt와 two.txt를 읽어","autoLearning":false}));
     assert!(stream.contains("두 파일을 읽었습니다"), "{stream}");
     let executions = app.get("/api/executions");
