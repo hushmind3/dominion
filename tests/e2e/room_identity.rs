@@ -1039,4 +1039,10 @@ fn automatic_development_continues_after_file_change_to_execution_and_answer() {
     let command_result=seen[2]["messages"].as_array().unwrap().iter()
         .find(|row|row["tool_call_id"]=="verify-after").unwrap();
     assert!(command_result.to_string().to_lowercase().contains("git version"),"{command_result}");
+    let initial=seen[0].clone();drop(seen);
+    assert!(app.chat(&json!({"sessionId":session["id"],"interactionMode":"auto","thinking":false,
+        "input":"방금 결과를 쉽게 설명해줘"})).contains("수정 후 실제 명령 실행까지 확인했습니다."));
+    let seen=requests.lock().unwrap();let followup=seen.last().unwrap();
+    assert_eq!(initial["tools"],followup["tools"]);
+    assert_eq!(initial["messages"][0],followup["messages"][0]);
 }

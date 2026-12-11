@@ -305,6 +305,8 @@ jobs:
         run: |
           cargo test --locked -p dominion-core --lib
           cargo test --locked --bin dominion engine::capability::tests
+          cargo test --locked --bin dominion automatic_catalog
+          cargo test --locked --bin dominion automatic_conversation_and_work_share_the_same_system_contract
           cargo test --locked --bin dominion api::sdk::view_tests
       - name: Release version parity
         run: |

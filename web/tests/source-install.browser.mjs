@@ -111,7 +111,7 @@ try{
  assert.equal(searches,1,'불필요한 탐색 없이 실제 검색 한 번으로 끝내야 함')
  const searchCalls=requests.filter(body=>body.stream).slice(2)
  assert.equal(searchCalls.length,1,'명시적 검색은 선행 검색 뒤 답변 모델 한 번으로 끝내야 함')
- assert.deepEqual(searchCalls[0].tools.map(tool=>tool.function.name),['web_search','http_fetch'])
+ assert.deepEqual(searchCalls[0].tools.map(tool=>tool.function.name),['dominion_tool_search','dominion_tool_call','web_search','http_fetch'],'같은 세션의 기존 기능 순서를 유지하고 필요한 검색 기능만 추가')
  assert.ok(searchCalls[0].messages.some(row=>row.role==='tool'&&row.content.includes('https://www.rust-lang.org/')))
  const activity=page.locator('[data-tool-activity]').first()
  await activity.waitFor();assert.equal(await activity.getAttribute('open'),null,'도구 과정은 기본으로 접혀 있어야 함')

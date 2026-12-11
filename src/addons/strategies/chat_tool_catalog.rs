@@ -98,6 +98,47 @@ pub(super) fn recent_room_tools(state: &AppState, session_id: &str) -> std::coll
     state.store.recent_message_tool_names(session_id, 30).unwrap_or_default()
 }
 
+/// Preserve a bounded automatic catalog across conversational follow-ups.
+/// Re-read current permissions: cache reuse never retains a revoked tool.
+pub(super) fn pinned_automatic_tools(state:&AppState,session_id:&str,agent:Option<&str>,selected:Vec<Value>)->Vec<Value>{
+    let Some(mut session)=state.store.get("session",session_id) else {return selected};
+    if selected.is_empty() || session["delegationWorkspace"].is_object(){return selected;}
+    let mut allowed=extensions::tools::native(state,session_id,agent);
+    allowed.extend(selected.iter().cloned());
+    allowed.retain(|tool|tools::profile_tool_visible(&session,tool_name(tool))
+        &&(session["readOnly"]!=true||tools::observational(tool_name(tool))));
+    let previous=session["automaticToolNames"].as_array().cloned().unwrap_or_default();
+    let merged=merge_automatic_catalog(&previous,&selected,&allowed);
+    let names=json!(merged.iter().map(tool_name).collect::<Vec<_>>());
+    if session["automaticToolNames"]!=names {
+        session["automaticToolNames"]=names;state.store.put("session",&session);
+    }
+    merged
+}
+fn merge_automatic_catalog(previous:&[Value],selected:&[Value],allowed:&[Value])->Vec<Value>{
+    let mut seen=std::collections::HashSet::new();
+    previous.iter().filter_map(Value::as_str).chain(selected.iter().map(tool_name))
+        .filter(|name|!name.is_empty()&&seen.insert(*name))
+        .filter_map(|name|allowed.iter().find(|tool|tool_name(tool)==name).cloned())
+        .take(12).collect()
+}
+#[cfg(test)]
+mod automatic_catalog_tests{
+    use super::*;
+    #[test]
+    fn automatic_catalog_keeps_order_but_removes_revoked_tools(){
+        let defs=tools::definitions();
+        let work=progressive_tools(defs.clone(),"example.py 파일을 고치고 실행해줘",true);
+        let previous=work.iter().map(|tool|json!(tool_name(tool))).collect::<Vec<_>>();
+        let chat=crate::engine::capability::definitions();
+        assert_eq!(merge_automatic_catalog(&previous,&chat,&defs),work);
+        let allowed=defs.into_iter().filter(|tool|tool_name(tool)!="workspace_write").collect::<Vec<_>>();
+        let revoked=merge_automatic_catalog(&previous,&chat,&allowed);
+        assert!(!revoked.iter().any(|tool|tool_name(tool)=="workspace_write"));
+        assert!(revoked.len()<=12);
+    }
+}
+
 /// Provider-visible progressive disclosure. The native dispatcher retains the
 /// full, owner-enabled catalog; the provider sees a bounded shortlist and
 /// stable discovery/search tools, never hundreds of MCP parameter schemas.

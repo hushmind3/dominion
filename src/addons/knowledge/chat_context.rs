@@ -33,7 +33,7 @@ fn owner_identity(state:&AppState)->(String,Vec<Value>){
 
 /// The established private chat prefix does not change: persona then owner.
 pub(super) fn identity_prefix(state:&AppState,request:&TurnRequest)->(String,Vec<Value>){
-    let mut text=if request.lightweight_context() {
+    let mut text=if request.auto_mode || request.lightweight_context() {
         crate::engine::chat::harness_prompts::effective(state,"chat.lightweight")
     } else { crate::engine::chat::harness_prompts::effective(state,"identity.agent") };
     if request.direct_chat {
@@ -144,10 +144,11 @@ pub(super) fn system_prompt_with_manifest_at(
         if request.direct_chat {
             prompt.push_str("\n");
             prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"chat.direct_no_tools"));
-        } else if request.lightweight_context() {
+        } else if request.auto_mode || request.lightweight_context() {
             prompt.push('\n');
             prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,
                 if request.tools_enabled && request.tools_execution_enabled {"chat.auto_tools"} else {"chat.no_tools"}));
+            if request.auto_mode {prompt.push_str(&format!("\n작업 공간 루트: {}",state.config.workspace.display()));}
         } else {
             prompt.push_str("\n");
             prompt.push_str(&crate::engine::chat::harness_prompts::effective(state,"agent.general"));
@@ -1000,6 +1001,18 @@ mod tests {
         assert!(catalog.dynamic_context.contains("video-skill"));
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn automatic_conversation_and_work_share_the_same_system_contract() {
+        let (state,dir)=state();
+        let work=TurnRequest::from_value(&json!({"input":"example.py 파일을 고치고 실행해줘","interactionMode":"auto"})).unwrap();
+        let chat=TurnRequest::from_value(&json!({"input":"방금 결과를 쉽게 설명해줘","interactionMode":"auto"})).unwrap();
+        let first=system_prompt_with_manifest_at(&state,&work,"private:auto",&work.input,None,None);
+        let next=system_prompt_with_manifest_at(&state,&chat,"private:auto",&chat.input,None,None);
+        assert_eq!(first.prompt,next.prompt);
+        assert_eq!(first.dynamic_context,next.dynamic_context);
+        drop(state);std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
