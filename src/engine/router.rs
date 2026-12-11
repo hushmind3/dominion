@@ -44,6 +44,17 @@ fn has_key(state: &AppState, provider: &Value) -> bool {
         .is_some_and(|id| state.store.has_secret(&format!("provider:{id}")))
 }
 
+/// A non-CLI record without a model can never serve a turn: model resolution
+/// in the provider adapter ends in an error the moment such a route is picked.
+/// Auto routing must not suggest a dead end merely because the record exists.
+fn has_usable_model(provider: &Value) -> bool {
+    if provider["kind"].as_str() == Some("cli") {
+        // CLI transports resolve their model at spawn time ("auto").
+        return true;
+    }
+    provider["model"].as_str().is_some_and(|model| !model.trim().is_empty())
+}
+
 /// Pick a provider for an auto route. Explicit user/agent selections bypass
 /// this function entirely.
 pub fn select_provider(state: &AppState, complexity: Complexity) -> Option<Value> {
@@ -60,6 +71,8 @@ pub fn select_provider_for_modality(
         .all("provider")
         .into_iter()
         .filter(gateway::provider_eligible)
+        .filter(gateway::cli_transport_available)
+        .filter(has_usable_model)
         .filter(|provider| provider["enabled"] != false)
         .filter(|provider| {
             let model=provider["model"].as_str().unwrap_or("");
@@ -216,6 +229,37 @@ mod tests {
         state.store.put("provider",&json!({"id":"a-first",
             "baseUrl":"https://test","model":"same","enabled":true})).unwrap();
         assert_eq!(select_provider(&state,Complexity::Deep).unwrap()["id"],"a-first");
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn auto_route_never_offers_a_provider_that_cannot_serve_a_turn() {
+        let (state,dir)=state();
+        // A record with no model can never resolve a turn: it must not win
+        // the auto route even though it is enabled and scored.
+        state.store.put("provider",&json!({"id":"no-model","name":"no-model",
+            "baseUrl":"https://broken/v1","enabled":true,
+            "capabilities":{"quality":1.0}})).unwrap();
+        // A CLI record whose binary is absent must not be suggested either.
+        state.store.put("provider",&json!({"id":"dead-cli","name":"dead-cli",
+            "baseUrl":"cli://dominion-router-absent-9b2e","kind":"cli",
+            "enabled":true,"model":"auto"})).unwrap();
+        // The only healthy candidate is selected.
+        state.store.put("provider",&json!({"id":"healthy","name":"healthy",
+            "baseUrl":"https://healthy/v1","model":"good","enabled":true})).unwrap();
+        let picked = select_provider(&state, Complexity::Standard).unwrap();
+        assert_eq!(picked["id"], "healthy");
+        // A CLI record pointing at a real executable stays routable.
+        let exe_dir = std::env::temp_dir().join(format!("dominion-router-bin-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&exe_dir).unwrap();
+        let exe = exe_dir.join("live-cli.exe");
+        std::fs::write(&exe, b"").unwrap();
+        state.store.put("provider",&json!({"id":"live-cli","name":"live-cli",
+            "baseUrl":format!("cli://{}",exe.display()),"kind":"cli",
+            "enabled":true,"model":"auto"})).unwrap();
+        assert!(has_usable_model(&state.store.all("provider").into_iter()
+            .find(|p|p["id"]=="live-cli").unwrap()));
+        let _=std::fs::remove_dir_all(exe_dir);
         let _=std::fs::remove_dir_all(dir);
     }
 

@@ -66,6 +66,20 @@ pub fn provider_eligible(provider: &Value) -> bool {
         && provider["capabilities"]["text"].as_bool() != Some(false)
 }
 
+/// A CLI transport is routable only when its executable actually exists.
+/// Auto routing must not offer a dead binary merely because a provider record
+/// survived an account check at some point; explicit selection still reaches
+/// the record and fails honestly at run time.
+pub fn cli_transport_available(provider: &Value) -> bool {
+    if provider["kind"].as_str() != Some("cli") {
+        return true;
+    }
+    match provider["baseUrl"].as_str().and_then(|url| url.strip_prefix("cli://")) {
+        Some(source) => crate::platform::process::executable(source).is_some(),
+        None => false,
+    }
+}
+
 /// A declared capability profile always outranks the legacy model-name digit
 /// heuristic. Declared scores live in 1..2, heuristic scores in 0..1.
 pub fn capability_score(provider: &Value) -> f64 {
@@ -654,6 +668,28 @@ mod tests {
         assert!(reserve_generation(base, "Qwen3.6-27B-test", Some(2)).is_err());
         // Keyed routes are not subject to the anonymous limit.
         assert!(reserve_generation(base, "Qwen3.8-27B-test", None).is_ok());
+    }
+
+    #[test]
+    fn cli_transport_requires_a_live_binary_but_never_touches_other_kinds() {
+        // Non-CLI providers (http/strata/local) are always routable candidates.
+        assert!(cli_transport_available(
+            &json!({"kind":"strata","baseUrl":"http://127.0.0.1:8080/v1"})));
+        // A CLI record whose executable is missing from PATH is not routable.
+        assert!(!cli_transport_available(
+            &json!({"kind":"cli","baseUrl":"cli://dominion-cli-absent-7f3a9c"})));
+        // Malformed CLI records without a source are not routable either.
+        assert!(!cli_transport_available(&json!({"kind":"cli","baseUrl":"http://x"})));
+        // A CLI record pointing at a real absolute-path executable is routable.
+        let dir = std::env::temp_dir()
+            .join(format!("dominion-cli-probe-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("probe.exe");
+        std::fs::write(&exe, b"").unwrap();
+        assert!(cli_transport_available(&json!({
+            "kind":"cli","baseUrl":format!("cli://{}",exe.display())})));
+        let _ = std::fs::remove_file(&exe);
+        let _ = std::fs::remove_dir(&dir);
     }
 
     #[test]
