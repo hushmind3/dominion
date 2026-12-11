@@ -96,31 +96,43 @@ fn chrome_available() -> bool {
 /// The user's real Chrome profile directory — the place where their logins,
 /// cookies and extensions live. Used only by the explicit `profile: "user"`
 /// browser mode; the managed mode never touches it.
-fn chrome_user_profile() -> Option<PathBuf> {
+///
+/// `Err` means an explicit `DOMINION_CHROME_USER_PROFILE` override is set but
+/// unusable. Falling back to the operator's real profile in that case would
+/// silently hand the agent the wrong browser, so the error must surface.
+fn chrome_user_profile() -> Result<Option<PathBuf>, String> {
     if let Ok(path) = std::env::var("DOMINION_CHROME_USER_PROFILE") {
         let path = PathBuf::from(path);
         if path.is_dir() {
-            return Some(path);
+            return Ok(Some(path));
         }
+        return Err(format!(
+            "DOMINION_CHROME_USER_PROFILE 경로가 존재하지 않습니다: {}",
+            path.display()
+        ));
     }
     #[cfg(target_os = "windows")]
     {
-        let local = std::env::var("LOCALAPPDATA").ok()?;
-        let path = PathBuf::from(local).join("Google").join("Chrome").join("User Data");
-        if path.is_dir() {
-            return Some(path);
+        let local = std::env::var("LOCALAPPDATA").ok();
+        if let Some(local) = local {
+            let path = PathBuf::from(local).join("Google").join("Chrome").join("User Data");
+            if path.is_dir() {
+                return Ok(Some(path));
+            }
         }
     }
     #[cfg(target_os = "macos")]
     {
-        let home = std::env::var("HOME").ok()?;
-        let path = PathBuf::from(home)
-            .join("Library").join("Application Support").join("Google").join("Chrome");
-        if path.is_dir() {
-            return Some(path);
+        let home = std::env::var("HOME").ok();
+        if let Some(home) = home {
+            let path = PathBuf::from(home)
+                .join("Library").join("Application Support").join("Google").join("Chrome");
+            if path.is_dir() {
+                return Ok(Some(path));
+            }
         }
     }
-    None
+    Ok(None)
 }
 
 fn devtools_port(profile: &Path) -> Option<u16> {
@@ -182,9 +194,15 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
         "Chrome 또는 Chromium을 찾을 수 없습니다. DOMINION_CHROME 환경 변수로 실행 파일을 지정할 수 있습니다.",
     )?;
     let profile = if user_profile {
-        chrome_user_profile().ok_or(
-            "사용자 Chrome 프로필을 찾을 수 없습니다. DOMINION_CHROME_USER_PROFILE 환경 변수로 경로를 지정할 수 있습니다.",
-        )?
+        match chrome_user_profile() {
+            Err(message) => return Err(message),
+            Ok(None) => {
+                return Err(
+                    "사용자 Chrome 프로필을 찾을 수 없습니다. DOMINION_CHROME_USER_PROFILE 환경 변수로 경로를 지정할 수 있습니다.".into(),
+                )
+            }
+            Ok(Some(path)) => path,
+        }
     } else {
         data_dir.join("browser-profile")
     };
@@ -649,7 +667,7 @@ pub async fn execute_for_owner(
                 "running": running,
                 "attached": attached,
                 "port": port,
-                "userProfileAvailable": chrome_user_profile().is_some(),
+                "userProfileAvailable": chrome_user_profile().map(|profile| profile.is_some()).unwrap_or(false),
                 "browser": chrome_bin().map(|path| path.to_string_lossy().to_string()),
             }));
         }
