@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>중고 시세 — Mac Studio · Mac mini · MacBook · GPU · CPU/RAM | DOMINION</title>
-<meta name="description" content="맥 스튜디오·맥 미니·맥북과 그래픽카드·CPU·RAM 중고 시세를 한눈에. 중고나라·번개장터·클리앙 회원중고장터·맥쓰사 장터의 판매중 매물과 피씨시세 등록 호가 중앙값을 함께 보여줍니다." />
+<title>중고 시세 — Mac Studio · Mac mini · GPU · RAM · 미니PC | DOMINION</title>
+<meta name="description" content="맥 스튜디오·맥 미니·맥북, 그래픽카드(RTX 3090·4090·5090), DDR4·DDR5 램, CPU, 미니PC 중고 시세를 한눈에. 네이버 중고나라 카페·번개장터 판매중 매물과 피씨시세·이컴얼마 시세표를 함께 보여줍니다." />
 <meta name="theme-color" content="#0b0c10" />
 <meta property="og:type" content="website" />
-<meta property="og:title" content="중고 시세 — Mac Studio · Mac mini · MacBook · GPU · CPU/RAM" />
-<meta property="og:description" content="맥과 PC 부품 중고 시세를 판매중 매물과 함께 한눈에. 출처 링크·확인 시각 포함." />
+<meta property="og:title" content="중고 시세 — Mac Studio · Mac mini · GPU · RAM · 미니PC" />
+<meta property="og:description" content="맥과 PC 부품, 미니PC 중고 시세를 판매중 매물과 함께 한눈에. 출처 링크·확인 시각 포함." />
 <meta property="og:url" content="https://dominionai.kr/prices.html" />
 <meta property="og:site_name" content="DOMINION" />
 <meta property="og:locale" content="ko_KR" />
@@ -16,59 +16,85 @@
 <link rel="icon" href="assets/icon.png" />
 <link rel="stylesheet" href="styles.css" />
 <style>
-  .price-hero { padding: 64px 0 8px; text-align: left; }
-  .price-hero h1 { font-size: clamp(34px, 6vw, 52px); margin: 14px 0 10px; }
-  .price-hero .tagline { font-size: 17px; font-weight: 500; color: var(--muted); max-width: 720px; }
-  .meta-line { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 18px; color: var(--dim); font-size: 13px; }
+  .price-hero { padding: 56px 0 6px; text-align: left; }
+  .price-hero h1 { font-size: clamp(32px, 5.5vw, 46px); margin: 12px 0 8px; }
+  .price-hero .tagline { font-size: 16px; font-weight: 500; color: var(--muted); max-width: 760px; }
+  .meta-line { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 14px; color: var(--dim); font-size: 12.5px; }
   .meta-line strong { color: var(--muted); font-weight: 600; }
 
-  .controls { position: sticky; top: 62px; z-index: 15; background: rgba(10,11,14,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line-soft); padding: 14px 0; margin-top: 26px; }
-  .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  /* 한눈에 보는 주요 시세 */
+  .glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 10px; margin: 22px 0 4px; }
+  .gcard { display: block; text-align: left; border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px; background: linear-gradient(180deg, var(--panel), var(--bg-soft)); cursor: pointer; transition: border-color .15s, transform .15s; }
+  .gcard:hover { border-color: rgba(125,140,255,.5); transform: translateY(-1px); }
+  .gcard .gname { display: block; color: var(--muted); font-size: 12px; letter-spacing: -.01em; }
+  .gcard .gval { display: block; margin-top: 5px; font-size: 20px; font-weight: 750; letter-spacing: -.02em; }
+  .gcard .gsub { display: block; margin-top: 2px; color: var(--dim); font-size: 11.5px; }
+
+  .controls { position: sticky; top: 58px; z-index: 15; background: rgba(10,11,14,.94); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line-soft); padding: 12px 0; margin-top: 20px; }
+  .tabs { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
-  .tab { flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.02); color: var(--muted); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .tab { flex: 0 0 auto; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.02); color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
   .tab:hover { color: var(--text); border-color: #313846; }
   .tab[aria-selected="true"] { background: var(--accent-soft); border-color: rgba(125,140,255,.45); color: #cfd5ff; }
-  .filter-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; align-items: center; }
+  .filter-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
   .filter-row input[type="search"], .filter-row select {
     background: var(--panel); border: 1px solid var(--line); color: var(--text);
-    border-radius: 10px; padding: 9px 12px; font-size: 14px; outline: none;
+    border-radius: 9px; padding: 8px 11px; font-size: 13.5px; outline: none;
   }
-  .filter-row input[type="search"] { flex: 1 1 240px; min-width: 160px; }
+  .filter-row input[type="search"] { flex: 1 1 220px; min-width: 150px; }
   .filter-row input[type="search"]:focus, .filter-row select:focus { border-color: rgba(125,140,255,.6); }
-  .count { color: var(--dim); font-size: 13px; margin-left: auto; }
+  .count { color: var(--dim); font-size: 12.5px; margin-left: auto; }
 
-  .price-list { padding: 22px 0 40px; display: grid; gap: 14px; }
-  .pcard { border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(180deg, var(--panel), var(--bg-soft)); padding: 18px 20px; }
-  .pcard-head { display: flex; flex-wrap: wrap; gap: 12px 20px; justify-content: space-between; align-items: flex-start; }
-  .pcard-title h3 { margin: 6px 0 2px; font-size: 18px; letter-spacing: -.01em; }
-  .pcard-title .spec { margin: 0; color: var(--muted); font-size: 13.5px; }
-  .tag { display: inline-block; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); font-size: 11.5px; letter-spacing: .04em; }
-  .pcard-price { text-align: right; min-width: 190px; }
-  .pcard-price .range { display: block; font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
-  .pcard-price .sub { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
-  .pcard-price .basis { display: block; color: var(--dim); font-size: 11.5px; margin-top: 4px; }
+  .price-list { padding: 18px 0 44px; }
+  .cat-head { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 8px; }
+  .cat-head:first-child { margin-top: 4px; }
+  .cat-head h2 { margin: 0; font-size: 15px; letter-spacing: .02em; color: var(--text); }
+  .cat-head span { color: var(--dim); font-size: 12px; }
+  .rows { display: grid; gap: 1px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--line); }
+  .row { background: linear-gradient(180deg, var(--panel), var(--bg-soft)); }
+  .row-main { display: grid; grid-template-columns: minmax(0,1.9fr) minmax(128px,.9fr) auto; gap: 6px 14px; align-items: center; padding: 11px 14px; }
+  .row-name { min-width: 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .row-name h3 { margin: 0; font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .row-name .spec { color: var(--muted); font-size: 12.5px; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); font-size: 10.5px; letter-spacing: .03em; white-space: nowrap; }
+  .row-price { text-align: right; font-variant-numeric: tabular-nums; }
+  .row-price .med { font-size: 16.5px; font-weight: 750; letter-spacing: -.01em; white-space: nowrap; }
+  .row-price .rng { display: block; color: var(--dim); font-size: 11.5px; margin-top: 1px; white-space: nowrap; }
+  .row-act { display: flex; justify-content: flex-end; }
+  .row-none .row-price .med { color: var(--dim); font-weight: 600; }
 
-  .plist { list-style: none; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line-soft); display: grid; gap: 8px; }
-  .plist li { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; align-items: baseline; font-size: 14px; }
-  .plist a { color: #c9cfe6; text-decoration: underline; text-decoration-color: rgba(125,140,255,.35); text-underline-offset: 3px; }
+  details.pl { border-top: 1px solid var(--line-soft); }
+  details.pl > summary { list-style: none; cursor: pointer; padding: 8px 14px; font-size: 12.5px; color: #aeb6cc; display: flex; align-items: center; gap: 6px; user-select: none; }
+  details.pl > summary::-webkit-details-marker { display: none; }
+  details.pl > summary:hover { color: #fff; background: rgba(255,255,255,.02); }
+  details.pl > summary .caret { display: inline-block; transition: transform .15s; color: var(--dim); }
+  details.pl[open] > summary .caret { transform: rotate(180deg); }
+  details.pl > summary .cnt { color: var(--dim); }
+
+  .plist { list-style: none; margin: 0; padding: 2px 14px 12px; display: grid; gap: 6px; }
+  .plist li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px; align-items: baseline; font-size: 13px; }
+  .plist a { color: #c9cfe6; text-decoration: underline; text-decoration-color: rgba(125,140,255,.3); text-underline-offset: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .plist a:hover { color: #fff; text-decoration-color: var(--accent); }
-  .plist .src { color: var(--dim); font-size: 12px; white-space: nowrap; }
+  .plist .src { grid-column: 1 / -1; color: var(--dim); font-size: 11.5px; }
   .plist .amt { color: #eef0f6; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .pnote { margin: 12px 0 0; color: var(--muted); font-size: 13px; background: rgba(255,255,255,.02); border-left: 2px solid var(--line); padding: 8px 12px; border-radius: 0 8px 8px 0; }
-  .pempty { color: var(--dim); font-size: 13.5px; margin: 12px 0 0; }
+  .pnote { margin: 0; padding: 8px 14px 12px; color: var(--muted); font-size: 12.5px; background: rgba(255,255,255,.015); border-top: 1px solid var(--line-soft); }
+  .palt { padding: 7px 14px 10px; color: var(--dim); font-size: 11.5px; border-top: 1px solid var(--line-soft); }
+  .palt strong { color: var(--muted); font-weight: 600; }
+  .pempty { color: var(--dim); font-size: 13px; margin: 10px 0 0; }
 
-  .src-block { border-top: 1px solid var(--line-soft); padding: 28px 0 60px; color: var(--muted); font-size: 13.5px; }
-  .src-block h2 { font-size: 16px; color: var(--text); margin: 0 0 10px; }
-  .src-block ul { margin: 0; padding-left: 18px; }
+  .src-block { border-top: 1px solid var(--line-soft); padding: 26px 0 60px; color: var(--muted); font-size: 13px; }
+  .src-block h2 { font-size: 15px; color: var(--text); margin: 0 0 8px; }
+  .src-block ul { margin: 0; padding-left: 17px; }
   .src-block li { margin: 4px 0; }
   .src-block a { color: #c9cfe6; }
   .err { border: 1px solid #4a2b2b; background: #1d1416; color: #f0c8c8; padding: 14px 16px; border-radius: 12px; font-size: 14px; }
 
-  @media (max-width: 640px) {
-    .price-hero { padding-top: 40px; }
-    .pcard-price { text-align: left; min-width: 0; }
-    .plist li { display: grid; grid-template-columns: 1fr auto; }
-    .plist .src { grid-column: 1 / -1; }
+  @media (max-width: 700px) {
+    .price-hero { padding-top: 34px; }
+    .row-main { grid-template-columns: minmax(0,1fr) auto; padding: 10px 12px; }
+    .row-act { grid-column: 1 / -1; justify-content: flex-start; }
+    .row-price { text-align: right; }
+    .plist a { white-space: normal; }
   }
 </style>
 </head>
@@ -94,14 +120,15 @@
     <span class="chip">중고 시세 · 판매중 매물 기준</span>
     <h1>중고 시세</h1>
     <p class="tagline">
-      맥 스튜디오·맥 미니·맥북과 그래픽카드·CPU·RAM의 중고 시세를 한 화면에 모았습니다.
-      판매자가 실제로 올려 둔 호가와, 부품 시세 집계의 중앙값을 구분해 보여줍니다.
+      맥 스튜디오·맥 미니·맥북, 그래픽카드·램·CPU, 미니PC까지 한 화면에. 모델별 중앙값과 범위만 먼저 보여주고,
+      매물 링크는 원할 때만 펼쳐서 봅니다.
     </p>
     <p class="meta-line">
       <span>마지막 확인 <strong id="checked">불러오는 중…</strong></span>
       <span>갱신 <strong id="generated">–</strong></span>
       <span>총 <strong id="total">–</strong></span>
     </p>
+    <div class="glance" id="glance" aria-label="주요 시세"></div>
   </section>
 
   <div class="controls">
@@ -112,11 +139,12 @@
         <button class="tab" role="tab" data-cat="mac-mini" aria-selected="false">Mac mini</button>
         <button class="tab" role="tab" data-cat="macbook" aria-selected="false">MacBook</button>
         <button class="tab" role="tab" data-cat="gpu" aria-selected="false">GPU</button>
-        <button class="tab" role="tab" data-cat="cpu" aria-selected="false">CPU</button>
         <button class="tab" role="tab" data-cat="ram" aria-selected="false">RAM</button>
+        <button class="tab" role="tab" data-cat="cpu" aria-selected="false">CPU</button>
+        <button class="tab" role="tab" data-cat="mini-pc" aria-selected="false">미니PC</button>
       </div>
       <div class="filter-row">
-        <input id="q" type="search" placeholder="모델명·용량 검색 (예: M2 Ultra, 128GB, 3090)" autocomplete="off" />
+        <input id="q" type="search" placeholder="모델명·용량 검색 (예: 3090, 32GB, HX 370)" autocomplete="off" />
         <select id="mem" aria-label="메모리 용량">
           <option value="all">메모리 전체</option>
           <option value="8">8GB</option>
@@ -130,7 +158,6 @@
           <option value="128">128GB</option>
           <option value="192">192GB</option>
           <option value="256">256GB</option>
-          <option value="512">512GB</option>
         </select>
         <select id="sort" aria-label="정렬">
           <option value="default">기본 순서</option>
@@ -152,7 +179,7 @@
     <ul id="sources"></ul>
     <p style="margin-top:14px" id="disclaimer"></p>
     <p style="margin-top:10px;color:var(--dim)">
-      갱신 주기: 매일 아침·밤 확인 후 반영. 매물은 올린 사람이 내리거나 판매완료로 바꾸면 사라지므로,
+      갱신 주기: 매일 아침·밤 확인 후 반영. 매물은 판매자가 내리거나 판매완료로 바꾸면 사라지므로,
       거래 전에는 원문 링크에서 상태를 다시 확인하세요.
     </p>
   </section>
@@ -180,10 +207,23 @@
 
 <script>
 (function () {
+  var CATS = [
+    ['all', '전체'],
+    ['mac-studio', 'Mac Studio'],
+    ['mac-mini', 'Mac mini'],
+    ['macbook', 'MacBook'],
+    ['gpu', 'GPU'],
+    ['ram', 'RAM'],
+    ['cpu', 'CPU'],
+    ['mini-pc', '미니PC']
+  ];
   var state = { cat: 'all', q: '', mem: 'all', sort: 'default' };
   var DATA = null;
   var listEl = document.getElementById('list');
   var countEl = document.getElementById('count');
+  var qEl = document.getElementById('q');
+  var memEl = document.getElementById('mem');
+  var sortEl = document.getElementById('sort');
 
   function won(n) {
     if (n === null || n === undefined) return '–';
@@ -193,9 +233,14 @@
     if (n === null || n === undefined) return '–';
     if (n >= 10000) {
       var man = n / 10000;
-      return (man >= 100 && man % 1 === 0 ? man.toFixed(0) : man.toFixed(1).replace('.0', '')) + '만원';
+      return (man >= 100 ? Math.round(man) : (Math.round(man * 10) / 10)).toString().replace('.0', '') + '만';
     }
     return n.toLocaleString('ko-KR') + '원';
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
   }
   function median(arr) {
     var a = arr.slice().sort(function (x, y) { return x - y; });
@@ -203,32 +248,52 @@
     var m = Math.floor(a.length / 2);
     return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2);
   }
-  function statOf(item) {
-    if (item.stat && item.stat.median) {
-      return {
-        median: item.stat.median,
-        low: item.stat.low || item.stat.median,
-        high: item.stat.high || item.stat.median,
-        sample: item.stat.sample || null,
-        basis: item.stat.basis || '',
-        kind: 'market'
-      };
-    }
-    var ps = (item.listings || []).map(function (l) { return l.price; });
+  function statOf(it) {
+    if (it.stat && it.stat.median) return it.stat;
+    var ps = (it.listings || []).map(function (l) { return l.price; }).filter(Boolean);
     if (!ps.length) return null;
     return {
-      median: median(ps),
-      low: Math.min.apply(null, ps),
-      high: Math.max.apply(null, ps),
-      sample: ps.length,
-      basis: '확인 매물 ' + ps.length + '건 기준',
-      kind: 'listings'
+      median: median(ps), low: Math.min.apply(null, ps), high: Math.max.apply(null, ps),
+      sample: ps.length, basis: '판매중 매물 호가', source: ''
     };
   }
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
+
+  function rowHTML(it) {
+    var st = statOf(it);
+    var ls = it.listings || [];
+    var med = st ? won(st.median) : '시세 없음';
+    var rng = st
+      ? (st.low === st.high ? compact(st.low) : compact(st.low) + ' ~ ' + compact(st.high)) +
+        (st.sample ? ' · ' + st.sample + '건' : '')
+      : '판매중 매물 없음';
+    var act = ls.length
+      ? '<details class="pl"><summary>매물 ' + ls.length + '건 보기 <span class="caret">▾</span></summary>' +
+        '<ul class="plist">' + ls.map(function (l) {
+          return '<li><a href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(l.title) + '</a>' +
+            '<span class="amt">' + won(l.price) + '</span>' +
+            '<span class="src">' + esc(l.source) + ' · ' + esc(l.date) + (l.note ? ' · ' + esc(l.note) : '') + '</span></li>';
+        }).join('') + '</ul></details>'
+      : '';
+    var alt = (it.alt || []).filter(function (a) { return a && a.median; }).map(function (a) {
+      return '<strong>' + esc(a.source) + '</strong> 중앙값 ' + won(a.median) +
+        (a.low && a.high ? ' (' + compact(a.low) + '~' + compact(a.high) + ')' : '') +
+        (a.sample ? ' · ' + a.sample + '건' : '') + ' ' + esc(a.basis || '');
+    }).join(' / ');
+    var basisLine = st && (st.source || st.basis)
+      ? '<div class="palt">기준: ' + (st.source ? '<strong>' + esc(st.source) + '</strong> ' : '') + esc(st.basis || '') + '</div>'
+      : '';
+    var altLine = alt ? '<div class="palt">다른 시세: ' + alt + '</div>' : '';
+    var noteLine = it.note ? '<p class="pnote">' + esc(it.note) + '</p>' : '';
+    return '<article class="row' + (st ? '' : ' row-none') + '" id="' + esc(it.id) + '">' +
+      '<div class="row-main">' +
+        '<div class="row-name"><span class="tag">' + esc(it.group) + '</span>' +
+          '<h3>' + esc(it.model) + '</h3><span class="spec">' + esc(it.spec || '') + '</span></div>' +
+        '<div class="row-price"><span class="med">' + med + '</span><span class="rng">' + rng + '</span></div>' +
+        '<div class="row-act"></div>' +
+      '</div>' +
+      (basisLine + altLine) +
+      act + noteLine +
+      '</article>';
   }
 
   function render() {
@@ -236,11 +301,7 @@
     var q = state.q.trim().toLowerCase().replace(/\s+/g, '');
     var rows = DATA.items.filter(function (it) {
       if (state.cat !== 'all' && it.cat !== state.cat) return false;
-      if (state.mem !== 'all') {
-        var isMac = it.cat === 'mac-studio' || it.cat === 'mac-mini' || it.cat === 'macbook';
-        if (!isMac) return false;
-        if (String(it.mem) !== state.mem) return false;
-      }
+      if (state.mem !== 'all' && String(it.mem) !== state.mem) return false;
       if (q) {
         var hay = (it.model + ' ' + (it.spec || '') + ' ' + (it.group || '') + ' ' +
           (it.listings || []).map(function (l) { return l.title; }).join(' '))
@@ -253,66 +314,95 @@
     if (state.sort === 'low' || state.sort === 'high') {
       rows.sort(function (a, b) {
         var sa = statOf(a), sb = statOf(b);
-        var pa = sa ? sa.median : Infinity, pb = sb ? sb.median : Infinity;
-        if (state.sort === 'low') return pa - pb;
-        return pb - pa;
+        var pa = sa ? sa.median : (state.sort === 'low' ? Infinity : -Infinity);
+        var pb = sb ? sb.median : (state.sort === 'low' ? Infinity : -Infinity);
+        return state.sort === 'low' ? pa - pb : pb - pa;
       });
     } else if (state.sort === 'many') {
       rows.sort(function (a, b) { return (b.listings || []).length - (a.listings || []).length; });
     }
 
-    countEl.textContent = rows.length + '개 항목 · 매물 ' +
-      rows.reduce(function (n, it) { return n + (it.listings || []).length; }, 0) + '건';
+    var nList = rows.reduce(function (n, it) { return n + (it.listings || []).length; }, 0);
+    countEl.textContent = rows.length + '개 모델 · 매물 ' + nList + '건';
 
     if (!rows.length) {
       listEl.innerHTML = '<p class="pempty">조건에 맞는 시세가 없습니다. 검색어나 필터를 바꿔 보세요.</p>';
       return;
     }
 
-    listEl.innerHTML = rows.map(function (it) {
+    var html = '';
+    if (state.cat === 'all' && state.sort === 'default' && !q && state.mem === 'all') {
+      CATS.slice(1).forEach(function (c) {
+        var group = rows.filter(function (it) { return it.cat === c[0]; });
+        if (!group.length) return;
+        html += '<div class="cat-head"><h2>' + c[1] + '</h2><span>' + group.length + '개 모델</span></div>' +
+          '<div class="rows">' + group.map(rowHTML).join('') + '</div>';
+      });
+    } else {
+      html = '<div class="rows">' + rows.map(rowHTML).join('') + '</div>';
+    }
+    listEl.innerHTML = html;
+    renderGlance();
+  }
+
+  function renderGlance() {
+    var el = document.getElementById('glance');
+    if (!el || !DATA) return;
+    var picks = [
+      ['mac-studio-m2-ultra-64', 'Mac Studio M2 Ultra 64GB'],
+      ['mac-studio-m5-max-48', 'Mac Studio M5 Max 48GB'],
+      ['mac-mini-m4-24-256', 'Mac mini M4 24GB'],
+      ['gpu-rtx-3090-24gb', 'RTX 3090 24GB'],
+      ['ram-ddr5-32gb-5600~6000', 'DDR5 32GB'],
+      ['mini-pc-hx370', '미니PC HX 370']
+    ];
+    var html = picks.map(function (p) {
+      var it = DATA.items.filter(function (x) { return x.id === p[0]; })[0];
+      if (!it) return '';
       var st = statOf(it);
-      var range = st ? (st.low === st.high ? compact(st.low) : compact(st.low) + ' ~ ' + compact(st.high)) : '판매중 매물 없음';
-      var sub = st ? ('중앙값 ' + won(st.median)) : '';
-      var listings = (it.listings || []).map(function (l) {
-        return '<li>' +
-          '<a href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(l.title) + '</a>' +
-          '<span class="src">' + esc(l.source) + ' · ' + esc(l.date) + (l.note ? ' · ' + esc(l.note) : '') + '</span>' +
-          '<span class="amt">' + won(l.price) + '</span></li>';
-      }).join('');
-      var body = listings
-        ? '<ul class="plist">' + listings + '</ul>'
-        : '<p class="pempty">현재 확인된 판매중 매물이 없습니다.' + (it.note ? ' ' + esc(it.note) : '') + '</p>';
-      var note = (listings && it.note) ? '<p class="pnote">' + esc(it.note) + '</p>' : '';
-      return '<article class="pcard" id="' + esc(it.id) + '">' +
-        '<div class="pcard-head">' +
-          '<div class="pcard-title"><span class="tag">' + esc(it.group) + '</span>' +
-            '<h3>' + esc(it.model) + '</h3>' +
-            '<p class="spec">' + esc(it.spec || '') + '</p></div>' +
-          '<div class="pcard-price"><span class="range">' + range + '</span>' +
-            '<span class="sub">' + sub + '</span>' +
-            '<span class="basis">' + esc(st ? st.basis : (it.basis || '')) + ' · ' + esc(it.checkedAt || '') + '</span></div>' +
-        '</div>' + body + note + '</article>';
+      return '<button class="gcard" data-goto="' + esc(it.id) + '" data-cat="' + esc(it.cat) + '">' +
+        '<span class="gname">' + esc(p[1]) + '</span>' +
+        '<span class="gval">' + (st ? compact(st.median) : '–') + '</span>' +
+        '<span class="gsub">' + (st ? compact(st.low) + ' ~ ' + compact(st.high) + ' · ' + (st.sample || 0) + '건' : '표본 없음') + '</span></button>';
     }).join('');
+    el.innerHTML = html;
+    el.querySelectorAll('[data-goto]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        selectTab(b.dataset.cat);
+        setTimeout(function () {
+          var t = document.getElementById(b.dataset.goto);
+          if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 30);
+      });
+    });
+  }
+
+  function selectTab(cat) {
+    state.cat = cat;
+    // 탭 전환 시 검색어·메모리 필터 초기화 (이전 검색어가 남아 빈 화면이 되는 문제 방지)
+    state.q = '';
+    state.mem = 'all';
+    if (qEl) qEl.value = '';
+    if (memEl) memEl.value = 'all';
+    document.querySelectorAll('.tab').forEach(function (x) {
+      x.setAttribute('aria-selected', x.dataset.cat === cat ? 'true' : 'false');
+    });
+    render();
+    var c = document.querySelector('.controls');
+    if (c) window.scrollTo({ top: Math.max(0, c.offsetTop - 60), behavior: 'smooth' });
   }
 
   function bind() {
     document.querySelectorAll('.tab').forEach(function (b) {
-      b.addEventListener('click', function () {
-        state.cat = b.dataset.cat;
-        document.querySelectorAll('.tab').forEach(function (x) {
-          x.setAttribute('aria-selected', x === b ? 'true' : 'false');
-        });
-        render();
-      });
+      b.addEventListener('click', function () { selectTab(b.dataset.cat); });
     });
-    var q = document.getElementById('q');
     var t;
-    q.addEventListener('input', function () {
+    qEl.addEventListener('input', function () {
       clearTimeout(t);
-      t = setTimeout(function () { state.q = q.value; render(); }, 120);
+      t = setTimeout(function () { state.q = qEl.value; render(); }, 120);
     });
-    document.getElementById('mem').addEventListener('change', function (e) { state.mem = e.target.value; render(); });
-    document.getElementById('sort').addEventListener('change', function (e) { state.sort = e.target.value; render(); });
+    memEl.addEventListener('change', function (e) { state.mem = e.target.value; render(); });
+    sortEl.addEventListener('change', function (e) { state.sort = e.target.value; render(); });
   }
 
   function boot(data) {
@@ -334,13 +424,13 @@
   function tryFetch(paths, i) {
     i = i || 0;
     if (i >= paths.length) return Promise.reject(new Error('데이터 경로를 찾지 못했습니다'));
-    return fetch(paths[i], { cache: 'no-cache' }).then(function (r) {
+    return fetch(paths[i], { cache: i === 0 ? 'reload' : 'no-cache' }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     }).catch(function () { return tryFetch(paths, i + 1); });
   }
 
-  tryFetch(['/data/prices.json', 'data/prices.json',
+  tryFetch(['/data/prices.json?v=' + Date.now(), 'data/prices.json',
     'https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/prices.json'])
     .then(boot)
     .catch(function (err) {
@@ -349,6 +439,12 @@
     });
 
   bind();
+  window.addEventListener('hashchange', function () {
+    var h = location.hash.replace('#', '');
+    if (!h) return;
+    var it = DATA && DATA.items.filter(function (x) { return x.id === h; })[0];
+    if (it) selectTab(it.cat);
+  });
 })();
 </script>
 </body>
