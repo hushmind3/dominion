@@ -223,7 +223,12 @@ pub(super) async fn task_status(ctx:&ToolContext<'_>,args:&Value)->Result<Value,
     let deadline=std::time::Instant::now()+std::time::Duration::from_secs(seconds);
     loop {
         if ctx.state.is_cancelled(ctx.session_id){return Err("실행이 중단되었습니다.".into());}
-        let payload=task_payload(ctx,args,true)?; // ownership checked before any waiting
+        let mut payload=task_payload(ctx,args,true)?; // ownership checked before any waiting
+        // Parent needs the answer and receipt references, not a second copy
+        // of every file read or terminal log already stored by the worker.
+        if let Some(operations)=payload["operations"].as_array_mut(){
+            for operation in operations {if let Some(object)=operation.as_object_mut(){object.remove("arguments");object.remove("result");}}
+        }
         if matches!(payload["status"].as_str(),Some("completed"|"failed"|"cancelled"|"needs_review"))
             ||std::time::Instant::now()>=deadline{return Ok(payload);}
         let remaining=deadline.saturating_duration_since(std::time::Instant::now());
@@ -303,7 +308,7 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
         .recent_completed_session_operations(session_id, 20)?
         .into_iter()
         .map(|operation| {
-            json!({"tool":operation["tool"],"arguments":operation["arguments"],"result":operation["result"]})
+            json!({"operationId":operation["id"],"tool":operation["tool"],"status":operation["status"],"arguments":operation["arguments"],"result":operation["result"]})
         })
         .collect::<Vec<_>>();
     payload["sessionId"] = json!(session_id);
@@ -381,14 +386,16 @@ mod profile_tests {
         state.store.put("job",&json!({"id":"foreign","status":"running","input":{"parentSessionId":"other"}}));
         let ctx=ToolContext{workspace:&dir,store:&state.store,state:&state,session_id:"owner",agent_id:None,tools_enabled:true,tools_execution_enabled:true};
         assert!(task_status(&ctx,&json!({"jobId":"foreign","waitSeconds":1})).await.is_err());
+        state.store.write_message(&json!({"id":"worker-answer","session_id":"worker-session","role":"assistant","content":"SHORT_RESULT"})).unwrap();
         let producer=state.clone();
         let update=tokio::spawn(async move{
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-            let row=producer.store.put("job",&json!({"id":"child","status":"completed","input":{"parentSessionId":"owner"},"result":{"report":"DONE"}})).unwrap();
+            let row=producer.store.put("job",&json!({"id":"child","status":"completed","input":{"parentSessionId":"owner"},"result":{"report":"DONE","sessionId":"worker-session"}})).unwrap();
             producer.bus.record("job",&row);
         });
         let result=tokio::time::timeout(std::time::Duration::from_secs(2),task_status(&ctx,&json!({"jobId":"child","waitSeconds":1}))).await.unwrap().unwrap();
         assert_eq!(result["status"],"completed");assert_eq!(result["result"]["report"],"DONE");
+        assert_eq!(result["content"],"SHORT_RESULT","one status call must include the completed worker answer");
         update.await.unwrap();
         state.cancel_session("owner");
         assert!(task_status(&ctx,&json!({"jobId":"child","waitSeconds":1})).await.is_err());
