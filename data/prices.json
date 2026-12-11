@@ -1816,6 +1816,17 @@
    "checkedAt": "2026-12-11T20:40:00+09:00"
   },
   {
+   "id": "mini-pc-8845hs",
+   "cat": "mini-pc",
+   "group": "미니PC",
+   "model": "Ryzen 7 8845HS / 7840HS",
+   "spec": "32GB / 1TB (780M)",
+   "mem": null,
+   "listings": [],
+   "note": "이번 네이버 중고나라 카페 검색에서는 7840HS·8845HS 구성의 판매중 매물이 없었습니다(같은 계열 7640HS·8645HS 매물만 확인). 신품 위주라 중고 표본이 적습니다.",
+   "checkedAt": "2026-12-11T20:40:00+09:00"
+  },
+  {
    "id": "mini-pc-hx370",
    "cat": "mini-pc",
    "group": "미니PC",
