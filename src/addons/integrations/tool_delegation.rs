@@ -376,7 +376,7 @@ mod profile_tests {
         let dir=std::env::temp_dir().join(format!("dominion-task-wait-{}",uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let config=crate::config::Config{port:0,data_dir:dir.clone(),web_dir:dir.clone(),workspace:dir.clone()};
-        let state=AppState::new(config.clone(),Store::open(&config.db_path()).unwrap(),crate::vault::Vault::open(&config.key_path()));
+        let state=crate::state::AppState::new(config.clone(),Store::open(&config.db_path()).unwrap(),crate::vault::Vault::open(&config.key_path()));
         state.store.put("job",&json!({"id":"child","status":"running","input":{"parentSessionId":"owner"}}));
         state.store.put("job",&json!({"id":"foreign","status":"running","input":{"parentSessionId":"other"}}));
         let ctx=ToolContext{workspace:&dir,store:&state.store,state:&state,session_id:"owner",agent_id:None,tools_enabled:true,tools_execution_enabled:true};
