@@ -98,6 +98,15 @@ fn resolve_reasoning_effort(
 }
 
 
+/// Room turn ceiling. Cloud/failover candidates must fail fast (a hung free
+/// model cannot stall the room for five minutes), but a local route is the
+/// only brain of a personal workspace: cold local turns (prompt prefill + KV
+/// build on a GPU) legitimately need minutes, and cutting the stream at 60s
+/// corrupts the response body mid-flight. Local rooms get a generous default.
+fn room_timeout_default(provider_local: bool) -> u64 {
+    if provider_local { 600 } else { 60 }
+}
+
 pub async fn run_turn(
     state: &AppState,
     request: &TurnRequest,
@@ -1080,12 +1089,13 @@ async fn run_turn_body(
 
     // Room turns are short conversational beats. A hung free model must not
     // stall the whole room for five minutes; fail over within a minute.
+    // Local routes are exempt — see room_timeout_default.
     let request_timeout = if session["roomId"].is_string() {
         std::env::var("DOMINION_ROOM_TIMEOUT_SECS")
             .ok()
             .and_then(|value| value.parse::<u64>().ok())
             .filter(|value| *value >= 10)
-            .unwrap_or(60)
+            .unwrap_or_else(|| room_timeout_default(provider.local))
     } else {
         300
     };

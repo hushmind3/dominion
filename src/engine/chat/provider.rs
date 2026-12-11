@@ -528,6 +528,15 @@ fn fill_estimated_usage(messages:&[Value],tools:&[Value],completion:&mut Complet
     }
 }
 
+/// Slow-marking exists so multi-provider rotation stops paying latency on a
+/// route that proved unusably slow. A local route is the only brain of a
+/// personal workspace: parking it for fifteen minutes kills every room turn,
+/// and a cold local GPU (prompt prefill + KV build) is legitimately slow
+/// without being unhealthy. Local routes are therefore never marked slow.
+fn should_mark_slow(candidate: &ProviderRef, elapsed: std::time::Duration) -> bool {
+    !candidate.local && elapsed >= std::time::Duration::from_secs(60)
+}
+
 pub(super) async fn stream_completion(
     state: &AppState,
     client: &reqwest::Client,
@@ -588,7 +597,7 @@ pub(super) async fn stream_completion(
         };
         // A two-minute answer is not a usable room participant. Remember it
         // so the next round does not pay the same price again.
-        if candidate_started.elapsed() >= std::time::Duration::from_secs(60) {
+        if should_mark_slow(&candidate, candidate_started.elapsed()) {
             crate::engine::gateway::mark_slow(&candidate.base_url, &candidate.model);
         }
         match result {

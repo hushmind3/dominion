@@ -727,3 +727,47 @@ mod contract_tests {
         let _=std::fs::remove_dir_all(root);
     }
 }
+
+#[cfg(test)]
+mod slow_mark_tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn route(local: bool) -> ProviderRef {
+        ProviderRef {
+            id: if local { "local".into() } else { "cloud".into() },
+            name: "test".into(),
+            base_url: if local {
+                "http://local-exempt.invalid/v1".into()
+            } else {
+                "https://cloud-mark.invalid/v1".into()
+            },
+            api_key: "test".into(),
+            model: "model-a".into(),
+            tool_mode: "native".into(),
+            reasoning_protocol: "openai".into(),
+            local,
+            context_tokens: None,
+            max_output_tokens: None,
+            requests_per_minute: None,
+            kind: "openai".into(),
+            account_id: None,
+        }
+    }
+
+    #[test]
+    fn local_routes_are_never_parked_as_slow() {
+        // A personal workspace's local GPU is the only brain. Parking it for
+        // fifteen minutes after one cold turn kills every subsequent room
+        // turn, so locality must outrank the latency rule.
+        assert!(!should_mark_slow(&route(true), Duration::from_secs(590)));
+        assert!(!should_mark_slow(&route(true), Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn cloud_routes_still_get_parked_when_slow() {
+        assert!(should_mark_slow(&route(false), Duration::from_secs(61)));
+        // Fast answers are never marked, local or not.
+        assert!(!should_mark_slow(&route(false), Duration::from_secs(59)));
+    }
+}

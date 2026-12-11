@@ -53,6 +53,19 @@ mod reasoning_controls_tests {
 }
 
 #[cfg(test)]
+mod timeout_tests {
+    use super::*;
+
+    #[test]
+    fn local_room_timeout_leaves_rope_for_cold_gpu_turns() {
+        // Cloud failover must fail fast; a local route is the only brain and
+        // cold local turns legitimately need minutes.
+        assert_eq!(room_timeout_default(true), 600);
+        assert_eq!(room_timeout_default(false), 60);
+    }
+}
+
+#[cfg(test)]
 mod outcome_tests {
     use super::*;
     use crate::config::Config;

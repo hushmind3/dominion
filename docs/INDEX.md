@@ -5,6 +5,7 @@
 - [Core / Harness / Strategies ownership and endpoint capability rules](CORE-ALGORITHM-BOUNDARY-2026.md)
 - [Remote worker and lease transport](REMOTE-WORKER-2026.md)
 - [Room control: utterance dials, budgets, memory (2026-12-11)](ROOM-CONTROL-2026-12-11.md)
+- [Worklog: room control sessions (2026-12-11)](WORKLOG-ROOM-CONTROL-2026-12-11.md)
 - [Getting started](GETTING-STARTED.md)
 - [Core runtime architecture](../ENGINE.md)
 - [Rust core](../crates/dominion-core/README.md)
