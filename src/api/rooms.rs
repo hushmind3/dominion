@@ -603,6 +603,8 @@ pub async fn team_launch(
                     session_id:&session_ref,agent_id:None,
                     tools_enabled:true,tools_execution_enabled:true,
                 };
+                let mut args=args;
+                args["wait"]=json!(false); // The UI tracks queued jobs asynchronously.
                 let outcome=crate::engine::tools::execute(
                     &ctx,"team_execute",&args,&launch_ref).await;
                 drop(budget);

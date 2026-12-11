@@ -174,7 +174,7 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
     crate::engine::jobs::start_now(ctx.state.clone(),team_id.clone());
     Ok(json!({"jobId":team_id,"status":"queued","steps":steps,
         "workerJobIds":ids,"maxParallel":max_parallel,
-        "hint":"Use task_status/task_result. Code patches require approved team_integrate."}))
+        "hint":"실제 작업 상태가 completed가 될 때까지 task_status(waitSeconds:60)로 확인하세요. 코드 변경은 기존 승인 절차에 따라 team_integrate로 반영해야 합니다."}))
 }
 /// A verifier's successful tool receipt proves only that a command ran.
 /// Bind it to the exact frozen implementation patch(es) materialized in the
