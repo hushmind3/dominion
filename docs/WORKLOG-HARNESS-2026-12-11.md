@@ -251,6 +251,40 @@
 - **env var 안전성**: DOMINION_CHROME_USER_PROFILE가 없는 경로를 가리키면
   실제 프로필로 폴백하지 않고 오류 (커밋 de19ce4)
 
+## 세그먼트 12: 자율 실행 시간 한계 해제 — 비서 모드 기반 — ✅ 완료 (커밋 4bdaf74)
+
+### 문제
+
+사용자 비전("큰 지시 하나 → 샤워하는 동안 일 처리")의 구조적 벽:
+모든 턴이 10분(MAX_ELAPSED)으로 하드캡, 백그라운드 job도 동일 캡 상속.
+
+### 구현
+
+- `elapsed_limit_for(session)`: 일반 대화는 10분 기본 유지,
+  `autoElapsedSeconds` 가진 세션만 상한 내 허용 (60초~8시간 클램프)
+- 토큰 예산(execution_budget/BudgetLedger)은 그대로 독립 적용 —
+  시간 연장 = 무한 실행이 아님
+- 세션 생성 API에 `autoElapsedSeconds` 화이트리스트 추가 (검증 포함)
+- prompt job에 `maxElapsedSeconds` 경로 추가 (job_control::options 검증 →
+  run_prompt가 세션에 패치)
+
+### 라이브 실증 (4318)
+
+- `POST /api/sessions` (autoElapsedSeconds=3600) → 세션 저장 확인
+- `POST /api/jobs` (kind=prompt, providerId=strata-local, toolsEnabled=true)
+  → **백그라운드 자율 완료**: 워커가 workspace_read 호출 → docs/INDEX.md 읽기
+  → 첫 3개 문서 제목 정확히 답변 → job completed + 세션 메시지 영속화
+- 첫 시도는 기본 프로바이더가 미설치 gemini CLI로 잡혀 실패 →
+  **프로바이더 명시 지정의 필요성 확인** (비서 모드 설정 시 권장)
+
+### 한계 / 후속
+
+- MAX_ROUNDS=8/턴, MAX_TOOL_CALLS=40/턴 — 전략 포트 오버라이드는 있으나
+  비서 모드 상한 별도 검토 대상
+- 턴 중간 2FA 등 사람 개입 대기 시: 승인은 세션 단위 재사용이 처리
+  하지만 "기다림" 자체는 다음 턴 설계 문제 (모니터링 루프 세그먼트에서)
+- 중복 user 메시지 기록 관측 (job 입력 1회가 2번 저장) — 무해하지만 조사 후보
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.
