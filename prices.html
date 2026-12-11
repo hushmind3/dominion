@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>중고 시세 — Mac Studio · Mac mini · GPU · RAM · 미니PC | DOMINION</title>
-<meta name="description" content="맥 스튜디오·맥 미니·맥북, 그래픽카드(RTX 3090·4090·5090), DDR4·DDR5 램, CPU, 미니PC 중고 시세를 한눈에. 네이버 중고나라 카페·번개장터 판매중 매물과 피씨시세·이컴얼마 시세표를 함께 보여줍니다." />
+<title>중고 시세 · AI 트렌드 — Mac Studio · GPU · RAM · 미니PC | DOMINION</title>
+<meta name="description" content="맥 스튜디오·맥 미니·맥북, 그래픽카드(RTX 3090·4090·5090), DDR4·DDR5 램, CPU, 미니PC 중고 시세와 최근 2주 AI 신모델·오픈웨이트·GitHub 급상승 프로젝트를 한눈에. 판매중 매물과 출처 링크를 함께 보여줍니다." />
 <meta name="theme-color" content="#0b0c10" />
 <meta property="og:type" content="website" />
-<meta property="og:title" content="중고 시세 — Mac Studio · Mac mini · GPU · RAM · 미니PC" />
-<meta property="og:description" content="맥과 PC 부품, 미니PC 중고 시세를 판매중 매물과 함께 한눈에. 출처 링크·확인 시각 포함." />
+<meta property="og:title" content="중고 시세 · AI 트렌드 — Mac Studio · GPU · RAM · 미니PC" />
+<meta property="og:description" content="맥과 PC 부품 중고 시세, 그리고 최근 2주 AI 신모델·오픈웨이트·GitHub 급상승 툴을 출처 링크와 함께." />
 <meta property="og:url" content="https://dominionai.kr/prices.html" />
 <meta property="og:site_name" content="DOMINION" />
 <meta property="og:locale" content="ko_KR" />
@@ -80,6 +80,27 @@
   .pnote { margin: 0; padding: 7px 14px 10px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line-soft); }
   .pempty { color: var(--dim); font-size: 13px; margin: 10px 0 0; }
 
+  /* AI 트렌드 */
+  .ai-list { display: grid; gap: 10px; }
+  .ai-card { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: linear-gradient(180deg, var(--panel), var(--bg-soft)); transition: border-color .15s; }
+  .ai-card:hover { border-color: rgba(125,140,255,.45); }
+  .ai-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
+  .ai-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; border: 1px solid; white-space: nowrap; }
+  .cat-frontier .ai-badge { color: #cfd5ff; border-color: rgba(125,140,255,.5); background: rgba(125,140,255,.14); }
+  .cat-open-weight .ai-badge { color: #b8f0d0; border-color: rgba(70,200,130,.45); background: rgba(70,200,130,.12); }
+  .cat-tool .ai-badge { color: #b9e3ff; border-color: rgba(80,170,255,.45); background: rgba(80,170,255,.12); }
+  .cat-github .ai-badge { color: #ffe0a8; border-color: rgba(240,180,60,.45); background: rgba(240,180,60,.12); }
+  .ai-date { color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .ai-stars { margin-left: auto; color: #ffd479; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .ai-title { margin: 0 0 5px; font-size: 16px; font-weight: 700; letter-spacing: -.01em; line-height: 1.35; }
+  .ai-title a { color: var(--text); text-decoration: none; }
+  .ai-title a:hover { color: #fff; text-decoration: underline; text-decoration-color: rgba(125,140,255,.5); text-underline-offset: 3px; }
+  .ai-sum { margin: 0 0 9px; color: #c4cad8; font-size: 13.5px; line-height: 1.62; }
+  .ai-foot { display: flex; flex-wrap: wrap; gap: 3px 12px; align-items: baseline; color: var(--dim); font-size: 11.5px; }
+  .ai-meta { color: var(--muted); }
+  .ai-src a { color: #aeb6cc; text-decoration: none; border-bottom: 1px solid rgba(125,140,255,.3); }
+  .ai-src a:hover { color: #fff; border-bottom-color: var(--accent); }
+
   .src-block { border-top: 1px solid var(--line-soft); padding: 26px 0 60px; color: var(--muted); font-size: 13px; }
   .src-block h2 { font-size: 15px; color: var(--text); margin: 0 0 8px; }
   .src-block ul { margin: 0; padding-left: 17px; }
@@ -92,6 +113,9 @@
     .row-main { grid-template-columns: minmax(0,1fr) auto; padding: 10px 12px; }
     .row-toggle { grid-column: 1 / -1; justify-self: start; }
     .plist a { white-space: normal; }
+    .ai-card { padding: 13px 13px; }
+    .ai-title { font-size: 15px; }
+    .ai-sum { font-size: 13px; }
   }
 </style>
 </head>
@@ -114,9 +138,9 @@
 
 <main>
   <section class="wrap price-hero">
-    <span class="chip">중고 시세 · 판매중 매물 기준</span>
-    <h1>중고 시세</h1>
-    <p class="tagline">
+    <span class="chip" id="hero-chip">중고 시세 · 판매중 매물 기준</span>
+    <h1 id="hero-title">중고 시세</h1>
+    <p class="tagline" id="hero-tagline">
       맥 스튜디오·맥 미니·맥북, 그래픽카드·램·CPU, 미니PC까지 한 화면에. 모델별 중앙값과 범위만 먼저 보여주고,
       매물 링크는 원할 때만 펼쳐서 봅니다.
     </p>
@@ -132,6 +156,7 @@
     <div class="wrap">
       <div class="tabs" role="tablist" aria-label="카테고리">
         <button class="tab" role="tab" data-cat="all" aria-selected="true">전체</button>
+        <button class="tab" role="tab" data-cat="ai-trends" aria-selected="false">AI 트렌드</button>
         <button class="tab" role="tab" data-cat="mac-studio" aria-selected="false">Mac Studio</button>
         <button class="tab" role="tab" data-cat="mac-mini" aria-selected="false">Mac mini</button>
         <button class="tab" role="tab" data-cat="macbook" aria-selected="false">MacBook</button>
@@ -156,6 +181,13 @@
           <option value="192">192GB</option>
           <option value="256">256GB</option>
         </select>
+        <select id="ai-cat" aria-label="AI 트렌드 분류" style="display:none">
+          <option value="all">분류 전체</option>
+          <option value="frontier">프론티어</option>
+          <option value="open-weight">오픈웨이트</option>
+          <option value="tool">툴·플러그인</option>
+          <option value="github">GitHub 급상승</option>
+        </select>
         <select id="sort" aria-label="정렬">
           <option value="default">기본 순서</option>
           <option value="low">가격 낮은 순</option>
@@ -172,10 +204,10 @@
   </section>
 
   <section class="wrap src-block">
-    <h2>데이터 출처</h2>
+    <h2 id="src-title">데이터 출처</h2>
     <ul id="sources"></ul>
     <p style="margin-top:14px" id="disclaimer"></p>
-    <p style="margin-top:10px;color:var(--dim)">
+    <p style="margin-top:10px;color:var(--dim)" id="refresh-note">
       갱신 주기: 매일 아침·밤 확인 후 반영. 매물은 판매자가 내리거나 판매완료로 바꾸면 사라지므로,
       거래 전에는 원문 링크에서 상태를 다시 확인하세요.
     </p>
@@ -214,13 +246,30 @@
     ['cpu', 'CPU'],
     ['mini-pc', '미니PC']
   ];
-  var state = { cat: 'all', q: '', mem: 'all', sort: 'default' };
+  var AI_MAX = 15;
+  var state = { cat: 'all', q: '', mem: 'all', sort: 'default', ai: 'all' };
   var DATA = null;
+  var AIDATA = null;
+  var hwSourcesHTML = null;
+  var hwDisclaimer = '';
   var listEl = document.getElementById('list');
   var countEl = document.getElementById('count');
   var qEl = document.getElementById('q');
   var memEl = document.getElementById('mem');
+  var aiEl = document.getElementById('ai-cat');
   var sortEl = document.getElementById('sort');
+  var heroChip = document.getElementById('hero-chip');
+  var heroTitle = document.getElementById('hero-title');
+  var heroTag = document.getElementById('hero-tagline');
+  var glanceEl = document.getElementById('glance');
+  var srcTitleEl = document.getElementById('src-title');
+  var sourcesEl = document.getElementById('sources');
+  var disclaimerEl = document.getElementById('disclaimer');
+  var noteEl = document.getElementById('refresh-note');
+  var HW_HERO = { chip: heroChip.textContent, title: heroTitle.textContent, tagHtml: heroTag.innerHTML };
+  var HW_NOTE = noteEl.textContent;
+  var AI_TAG = '새로 나온 프론티어·오픈웨이트 모델과 GitHub에서 급상승한 AI 툴만 굵직하게. 최신 15건까지만 유지합니다.';
+  var AI_NOTE = '갱신 주기: 하루 1~2회 확인 후 반영. 최신 12~15건만 남기고, 새 항목이 들어오면 오래된 항목은 자동으로 내립니다.';
 
   function won(n) {
     if (n === null || n === undefined) return '–';
@@ -253,6 +302,15 @@
       median: median(ps), low: Math.min.apply(null, ps), high: Math.max.apply(null, ps),
       sample: ps.length, basis: '판매중 매물 호가', source: ''
     };
+  }
+  function fmtDate(d) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || '');
+    return m ? m[1] + '.' + m[2] + '.' + m[3] : (d || '');
+  }
+  function starText(n) {
+    if (!n) return '';
+    if (n >= 1000) return '★ ' + (Math.round(n / 100) / 10).toFixed(1).replace(/\.0$/, '') + 'k';
+    return '★ ' + n;
   }
 
   function rowHTML(it) {
@@ -343,8 +401,7 @@
   }
 
   function renderGlance() {
-    var el = document.getElementById('glance');
-    if (!el || !DATA) return;
+    if (!glanceEl || !DATA) return;
     var picks = [
       ['mac-studio-m2-ultra-64', 'Mac Studio M2 Ultra 64GB'],
       ['mac-studio-m5-max-48', 'Mac Studio M5 Max 48GB'],
@@ -362,8 +419,8 @@
         '<span class="gval">' + (st ? compact(st.median) : '–') + '</span>' +
         '<span class="gsub">' + (st ? compact(st.low) + ' ~ ' + compact(st.high) + ' · ' + (st.sample || 0) + '건' : '표본 없음') + '</span></button>';
     }).join('');
-    el.innerHTML = html;
-    el.querySelectorAll('[data-goto]').forEach(function (b) {
+    glanceEl.innerHTML = html;
+    glanceEl.querySelectorAll('[data-goto]').forEach(function (b) {
       b.addEventListener('click', function () {
         selectTab(b.dataset.cat);
         setTimeout(function () {
@@ -374,17 +431,122 @@
     });
   }
 
-  function selectTab(cat) {
+  function aiCardHTML(it) {
+    var star = starText(it.stars);
+    return '<article class="ai-card cat-' + esc(it.cat) + '" id="' + esc(it.id) + '">' +
+      '<div class="ai-top">' +
+        '<span class="ai-badge">' + esc(it.catLabel || '') + '</span>' +
+        '<span class="ai-date">' + esc(fmtDate(it.date)) + '</span>' +
+        (star ? '<span class="ai-stars" title="GitHub 스타">' + star + '</span>' : '') +
+      '</div>' +
+      '<h3 class="ai-title"><a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.title) + ' ↗</a></h3>' +
+      '<p class="ai-sum">' + esc(it.summary) + '</p>' +
+      '<div class="ai-foot">' +
+        (it.meta ? '<span class="ai-meta">' + esc(it.meta) + '</span>' : '') +
+        '<span class="ai-src">' + esc(it.source || '') + ' · <a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.urlLabel || '원문') + ' ↗</a></span>' +
+      '</div>' +
+    '</article>';
+  }
+
+  function renderAI() {
+    if (!AIDATA) {
+      countEl.textContent = '';
+      listEl.innerHTML = '<p class="pempty">AI 트렌드를 불러오는 중…</p>';
+      return;
+    }
+    var q = state.q.trim().toLowerCase().replace(/\s+/g, '');
+    var items = AIDATA.items.filter(function (it) {
+      if (state.ai !== 'all' && it.cat !== state.ai) return false;
+      if (q) {
+        var hay = (it.title + ' ' + (it.summary || '') + ' ' + (it.meta || '') + ' ' +
+          (it.catLabel || '') + ' ' + (it.source || ''))
+          .toLowerCase().replace(/\s+/g, '');
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    }).slice().sort(function (a, b) {
+      return String(b.date).localeCompare(String(a.date));
+    }).slice(0, AI_MAX);
+
+    countEl.textContent = items.length + '건 · 최근 2주';
+    if (!items.length) {
+      listEl.innerHTML = '<p class="pempty">조건에 맞는 AI 트렌드가 없습니다. 검색어나 분류를 바꿔 보세요.</p>';
+      return;
+    }
+    listEl.innerHTML = '<div class="ai-list">' + items.map(aiCardHTML).join('') + '</div>';
+  }
+
+  function setHero(mode) {
+    var c = document.getElementById('checked');
+    var g = document.getElementById('generated');
+    var t = document.getElementById('total');
+    if (mode === 'ai') {
+      heroChip.textContent = 'AI 트렌드 · 최근 2주';
+      heroTitle.textContent = 'AI 트렌드';
+      heroTag.textContent = AI_TAG;
+      glanceEl.style.display = 'none';
+      var d = AIDATA;
+      c.textContent = d ? (d.checkedWindow || '–') : '불러오는 중…';
+      var gen = d && d.generatedAt ? new Date(d.generatedAt) : null;
+      g.textContent = gen ? gen.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : '–';
+      t.textContent = d ? Math.min(d.items.length, AI_MAX) + '건' : '–';
+    } else {
+      heroChip.textContent = HW_HERO.chip;
+      heroTitle.textContent = HW_HERO.title;
+      heroTag.innerHTML = HW_HERO.tagHtml;
+      glanceEl.style.display = '';
+      if (DATA) {
+        c.textContent = DATA.checkedWindow || '–';
+        var g2 = DATA.generatedAt ? new Date(DATA.generatedAt) : null;
+        g.textContent = g2 ? g2.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : '–';
+        t.textContent = DATA.items.length + '개 모델';
+      }
+    }
+  }
+
+  function renderSources() {
+    if (state.cat === 'ai-trends') {
+      var d = AIDATA || {};
+      srcTitleEl.textContent = '데이터 출처';
+      sourcesEl.innerHTML = (d.sources || []).map(function (s) {
+        return '<li><a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer nofollow">' +
+          esc(s.name) + '</a> — ' + esc(s.note || '') + '</li>';
+      }).join('');
+      disclaimerEl.textContent = d.disclaimer || '';
+      noteEl.textContent = AI_NOTE;
+    } else {
+      srcTitleEl.textContent = '데이터 출처';
+      if (hwSourcesHTML !== null) {
+        sourcesEl.innerHTML = hwSourcesHTML;
+        disclaimerEl.textContent = hwDisclaimer;
+      }
+      noteEl.textContent = HW_NOTE;
+    }
+  }
+
+  function selectTab(cat, doScroll) {
     state.cat = cat;
-    // 탭 전환 시 검색어·메모리 필터 초기화 (이전 검색어가 남아 빈 화면이 되는 문제 방지)
+    // 탭 전환 시 검색어·필터 초기화 (이전 검색어가 남아 빈 화면이 되는 문제 방지)
     state.q = '';
     state.mem = 'all';
+    state.ai = 'all';
     if (qEl) qEl.value = '';
     if (memEl) memEl.value = 'all';
+    if (aiEl) aiEl.value = 'all';
+    var isAI = cat === 'ai-trends';
+    if (aiEl) aiEl.style.display = isAI ? '' : 'none';
+    if (memEl) memEl.style.display = isAI ? 'none' : '';
+    if (sortEl) sortEl.style.display = isAI ? 'none' : '';
+    if (qEl) qEl.placeholder = isAI
+      ? '모델명·요약·분류 검색 (예: Qwen, 오픈웨이트, MCP)'
+      : '모델명·용량 검색 (예: 3090, 32GB, HX 370)';
     document.querySelectorAll('.tab').forEach(function (x) {
       x.setAttribute('aria-selected', x.dataset.cat === cat ? 'true' : 'false');
     });
-    render();
+    setHero(isAI ? 'ai' : 'hw');
+    renderSources();
+    if (isAI) renderAI(); else render();
+    if (doScroll === false) return;
     var c = document.querySelector('.controls');
     if (c) window.scrollTo({ top: Math.max(0, c.offsetTop - 60), behavior: 'smooth' });
   }
@@ -396,9 +558,13 @@
     var t;
     qEl.addEventListener('input', function () {
       clearTimeout(t);
-      t = setTimeout(function () { state.q = qEl.value; render(); }, 120);
+      t = setTimeout(function () {
+        state.q = qEl.value;
+        if (state.cat === 'ai-trends') renderAI(); else render();
+      }, 120);
     });
     memEl.addEventListener('change', function (e) { state.mem = e.target.value; render(); });
+    if (aiEl) aiEl.addEventListener('change', function (e) { state.ai = e.target.value; renderAI(); });
     sortEl.addEventListener('change', function (e) { state.sort = e.target.value; render(); });
   }
 
@@ -410,12 +576,30 @@
       ? gen.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
       : '–';
     document.getElementById('total').textContent = data.items.length + '개 모델';
-    document.getElementById('disclaimer').textContent = data.disclaimer || '';
-    document.getElementById('sources').innerHTML = (data.sources || []).map(function (s) {
+    disclaimerEl.textContent = data.disclaimer || '';
+    sourcesEl.innerHTML = (data.sources || []).map(function (s) {
       return '<li><a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer nofollow">' +
         esc(s.name) + '</a> — ' + esc(s.note || '') + '</li>';
     }).join('');
-    render();
+    hwSourcesHTML = sourcesEl.innerHTML;
+    hwDisclaimer = disclaimerEl.textContent;
+    if (state.cat === 'ai-trends') {
+      setHero('ai');
+      renderSources();
+      renderAI();
+    } else {
+      render();
+      renderSources();
+    }
+  }
+
+  function bootAI(data) {
+    AIDATA = data;
+    if (state.cat === 'ai-trends') {
+      setHero('ai');
+      renderSources();
+      renderAI();
+    }
   }
 
   function tryFetch(paths, i) {
@@ -436,9 +620,23 @@
         '). 잠시 후 새로고침하거나 <a href="https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/prices.json">원본 JSON</a>을 확인하세요.</p>';
     });
 
+  tryFetch(['https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/ai-trends.json?t=' + Date.now(),
+    '/data/ai-trends.json?v=' + Date.now(), 'data/ai-trends.json'])
+    .then(bootAI)
+    .catch(function (err) {
+      if (state.cat === 'ai-trends') {
+        listEl.innerHTML = '<p class="err">AI 트렌드 데이터를 불러오지 못했습니다 (' + esc(err.message) +
+          '). 잠시 후 새로고침하거나 <a href="https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/ai-trends.json">원본 JSON</a>을 확인하세요.</p>';
+      }
+    });
+
   bind();
+  var initialHash = location.hash.replace('#', '');
+  if (initialHash === 'ai-trends') selectTab('ai-trends', false);
+
   window.addEventListener('hashchange', function () {
     var h = location.hash.replace('#', '');
+    if (h === 'ai-trends') { selectTab('ai-trends'); return; }
     if (!h) return;
     var it = DATA && DATA.items.filter(function (x) { return x.id === h; })[0];
     if (it) selectTab(it.cat);
