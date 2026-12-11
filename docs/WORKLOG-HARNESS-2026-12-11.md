@@ -46,12 +46,12 @@
 
 사용자 확인: **의도적 테스트** — 외부 API 키를 로컬에 대충 설정한 것. strata 401은 버그 아님, 환경 상태.
 
-## 세그먼트 4: 2b 실장 — 프롬프트 레지스트리 통합 — ✅ 완료 (검증 진행 중)
+## 세그먼트 4: 2b 실장 — 프롬프트 레지스트리 통합 — ✅ 완료 (커밋 a9b6af1)
 
 ### 사전 실증 (구현 전 전수 확인)
 
 - `turn_body.rs` **부재** 확정 (glob 0건) — SPECS 13개가 존재하지 않는 파일을 location으로 참조
-- 하드코딩 발화 지점 9곳 전수 확인:
+- 하드코딩 발화 지점 10곳 전수 확인:
   - `chat_product.rs:260` agent.plan (문구 동일)
   - `model_phase.rs:499` agent.procedure_retry (문구 동일)
   - `model_phase.rs:658` agent.acceptance_retry (**문구 drift**: "자동 검증/리뷰 결과" vs 레지스트리 "자동 검증 결과", 마지막 문장 상이)
@@ -84,7 +84,6 @@
 
 ### 한계 / 후속
 
-- e2e 재검증 결과 대기 중
 - adaptation_result 스펙의 최종 처분(제거 or 재설계)은 별도 결정 필요 — 현재는 미연결 표기만
 - tool_phase.rs:744 "Execution verifier detected stalled progress" — 레지스트리에 없는 영문 메시지 (별도 스펙 추가 검토 대상, 2b 범위 밖)
 
