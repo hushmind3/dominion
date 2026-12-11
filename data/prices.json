@@ -1,2676 +1,2676 @@
 {
- "site": "dominionai.kr",
- "title": "중고 시세 — Mac Studio · Mac mini · MacBook · GPU · CPU/RAM",
- "generatedAt": "2026-12-11T01:05:00+09:00",
- "checkedWindow": "2026-12-11 00:40~01:05 KST",
- "disclaimer": "표시 가격은 판매자가 올린 호가이며 실제 체결가와 다릅니다. 맥 기기는 중고나라·번개장터·클리앙 회원중고장터·맥쓰사 장터에서 확인한 판매중 매물만, PC 부품은 피씨시세의 등록 호가 통계(중앙값·사분위)를 그대로 옮겼습니다. 확인 시점 이후 판매완료·가격 변경될 수 있으니 거래 전 원문 링크에서 다시 확인하세요.",
- "sources": [
-  {
-   "name": "중고나라",
-   "url": "https://web.joongna.com/",
-   "note": "웹 검색(판매완료 제외·최신순)"
-  },
-  {
-   "name": "번개장터",
-   "url": "https://m.bunjang.co.kr/",
-   "note": "검색(최신순, 판매중 상태 확인)"
-  },
-  {
-   "name": "클리앙 회원중고장터",
-   "url": "https://www.clien.net/service/board/sold",
-   "note": "게시판 검색"
-  },
-  {
-   "name": "맥쓰사 장터",
-   "url": "https://cafe.naver.com/inmacbookmarket",
-   "note": "네이버 카페 [판매] 데스크탑 맥·맥북 게시판"
-  },
-  {
-   "name": "피씨시세",
-   "url": "https://pcsise.space/",
-   "note": "부품·맥북 등록 호가 중앙값/사분위"
-  }
- ],
- "items": [
-  {
-   "id": "mac-studio-m1-max-32",
-   "model": "Mac Studio M1 Max",
-   "spec": "32GB / 512GB~1TB",
-   "mem": 32,
-   "listings": [
-    {
-     "title": "맥 스튜디오 M1 max (2022) 32gb/1tb 급매",
-     "price": 1600000,
-     "url": "https://cafe.naver.com/inmacbookmarket/553163",
-     "source": "맥쓰사 장터",
-     "date": "2026-12-08",
-     "note": "10코어·24GPU, 택배 5,000원"
-    },
-    {
-     "title": "맥스튜디오 m1 max 32g 1tb 1테라",
-     "price": 1960000,
-     "url": "https://web.joongna.com/product/234469690",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "13시간 전 등록"
-    },
-    {
-     "title": "2022 맥스튜디오 m1 max 10코어 /gpu 24 / 램 32 /1tb",
-     "price": 1900000,
-     "url": "https://web.joongna.com/product/232621324",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m1-ultra-64",
-   "model": "Mac Studio M1 Ultra",
-   "spec": "64GB / 1TB",
-   "mem": 64,
-   "note": "12-11 00:55 기준 판매중 0건. 12-10에는 400만~430만원대(중고나라) 매물이 있었고 이후 판매완료.",
-   "listings": [],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m2-max-32",
-   "model": "Mac Studio M2 Max",
-   "spec": "32GB / 512GB~2TB",
-   "mem": 32,
-   "listings": [
-    {
-     "title": "맥스튜디오 M2MAx 2테라 32기가램",
-     "price": 3200000,
-     "url": "https://m.bunjang.co.kr/products/427138121",
-     "source": "번개장터",
-     "date": "2026-12-11",
-     "note": "3시간 전 갱신"
-    },
-    {
-     "title": "M2 Max 맥스튜디오",
-     "price": 3500000,
-     "url": "https://web.joongna.com/product/234038688",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m2-max-64",
-   "model": "Mac Studio M2 Max",
-   "spec": "64GB / 512GB~1TB",
-   "mem": 64,
-   "listings": [
-    {
-     "title": "맥스튜디오 M2 Max 64G/512G 팝니다 (로컬 AI / 영상편집 추천)",
-     "price": 3300000,
-     "url": "https://web.joongna.com/product/234691758",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "1일 전 등록"
-    },
-    {
-     "title": "맥스튜디오 M2Max 1TB 64GB",
-     "price": 3780000,
-     "url": "https://web.joongna.com/product/233835163",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m2-max-96",
-   "model": "Mac Studio M2 Max",
-   "spec": "96GB / 512GB (38GPU 풀칩)",
-   "mem": 96,
-   "listings": [
-    {
-     "title": "맥스튜디오 M2MAX 96GB/512GB 풀칩 38GPU",
-     "price": 5000000,
-     "url": "https://web.joongna.com/product/234714692",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "무료배송"
-    },
-    {
-     "title": "맥스튜디오 M2MAX 96GB/512GB 풀칩 38GPU",
-     "price": 5000000,
-     "url": "https://www.clien.net/service/board/sold/19304637",
-     "source": "클리앙 회원중고장터",
-     "date": "2026-12-09"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m2-ultra-64",
-   "model": "Mac Studio M2 Ultra",
-   "spec": "64GB / 1TB~2TB",
-   "mem": 64,
-   "listings": [
-    {
-     "title": "맥 스튜디오 M2 Ultra(64GB/1TB) 팝니다.",
-     "price": 4300000,
-     "url": "https://cafe.naver.com/inmacbookmarket/553245",
-     "source": "맥쓰사 장터",
-     "date": "2026-12-10"
-    },
-    {
-     "title": "맥스튜디오 Mac Studio M2 울트라 60/20 GPU / RAM 64GB / SSD 1TB",
-     "price": 4600000,
-     "url": "https://m.bunjang.co.kr/products/459305346",
-     "source": "번개장터",
-     "date": "2026-12-11",
-     "note": "4시간 전 갱신"
-    },
-    {
-     "title": "애플 맥스튜디오 M2 Ultra 24코어 60코어 64GB 2TB",
-     "price": 4900000,
-     "url": "https://m.bunjang.co.kr/products/458147973",
-     "source": "번개장터",
-     "date": "2026-12-11",
-     "note": "11시간 전 갱신"
-    },
-    {
-     "title": "Mac Studio 맥스튜디오 M2 Ultra 64GB 2TB 풀박스",
-     "price": 4900000,
-     "url": "https://web.joongna.com/product/234657025",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "3일 전 등록"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m2-ultra-128",
-   "model": "Mac Studio M2 Ultra",
-   "spec": "128GB / 1TB~2TB",
-   "mem": 128,
-   "note": "12-11 00:55 기준 중고나라·번개장터·맥쓰사 장터 모두 판매중 0건. 참고로 12-10 확인된 당근 거래완료가는 650만(2TB·애플케어 2028-01)과 780만(1TB)이었습니다.",
-   "listings": [],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m2-ultra-192",
-   "model": "Mac Studio M2 Ultra",
-   "spec": "192GB / 8TB (76GPU 풀칩)",
-   "mem": 192,
-   "listings": [
-    {
-     "title": "맥스튜디오 M2 Ultra 192GB 8TB 최상위 GPU 76코어 풀칩",
-     "price": 10500000,
-     "url": "https://m.bunjang.co.kr/products/450251790",
-     "source": "번개장터",
-     "date": "2026-12-10",
-     "note": "판매중·경기 안산, 12-08 갱신"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m3-ultra-96",
-   "model": "Mac Studio M3 Ultra",
-   "spec": "96GB / 2TB",
-   "mem": 96,
-   "listings": [
-    {
-     "title": "맥스튜디오 M3 Ultra 96/2TB",
-     "price": 7100000,
-     "url": "https://web.joongna.com/product/234327347",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "3일 전 등록"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m3-ultra-512",
-   "model": "Mac Studio M3 Ultra",
-   "spec": "512GB / 4TB",
-   "mem": 512,
-   "listings": [
-    {
-     "title": "맥스튜디오 M3 Ultra 512gb 4TB (케어플 ~29.1)",
-     "price": 26000000,
-     "url": "https://web.joongna.com/product/234314267",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "1일 전 등록"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m4-max-36",
-   "model": "Mac Studio M4 Max",
-   "spec": "36GB / 512GB",
-   "mem": 36,
-   "listings": [
-    {
-     "title": "애플 맥스튜디오 m4max 36G 512SSD",
-     "price": 3000000,
-     "url": "https://web.joongna.com/product/234716801",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "1일 전 등록"
-    },
-    {
-     "title": "(초급처) 풀박스 맥스튜디오 M4 Max 36GB 메모리 512GB SSD",
-     "price": 3180000,
-     "url": "https://web.joongna.com/product/234643845",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "4일 전 등록"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m4-max-48",
-   "model": "Mac Studio M4 Max",
-   "spec": "48GB / 1TB~2TB",
-   "mem": 48,
-   "listings": [
-    {
-     "title": "맥스튜디오 m4max 48램 2tb 보증기간o",
-     "price": 4400000,
-     "url": "https://web.joongna.com/product/234503338",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "3일 전 등록"
-    },
-    {
-     "title": "애플 맥스튜디오 m4max 48GB 2TB",
-     "price": 4500000,
-     "url": "https://web.joongna.com/product/233957107",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "2일 전 등록"
-    },
-    {
-     "title": "맥스튜디오 m4 max 16cpu/40gpu/48gb/1TB 팝니다",
-     "price": 4700000,
-     "url": "https://web.joongna.com/product/231926909",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m4-max-64",
-   "model": "Mac Studio M4 Max",
-   "spec": "64GB / 1TB",
-   "mem": 64,
-   "listings": [
-    {
-     "title": "맥스튜디오 m4 max 64gb 1tb 애플케어플러스",
-     "price": 4900000,
-     "url": "https://web.joongna.com/product/233194342",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "맥스튜디오 M4 Max 64기가 1테라 팝니다",
-     "price": 5000000,
-     "url": "https://web.joongna.com/product/234695255",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "6시간 전 등록·무료배송"
-    },
-    {
-     "title": "맥스튜디오 m4 max 64gb 1tb",
-     "price": 5500000,
-     "url": "https://web.joongna.com/product/231886520",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m4-max-128",
-   "model": "Mac Studio M4 Max",
-   "spec": "128GB / 1TB~4TB",
-   "mem": 128,
-   "listings": [
-    {
-     "title": "맥스튜디오 m4 max 128gb 1tb",
-     "price": 8200000,
-     "url": "https://web.joongna.com/product/231886583",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "맥스튜디오 Mac Studio M4 Max 128gb 4tb",
-     "price": 8990000,
-     "url": "https://web.joongna.com/product/230807536",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m5-max-36",
-   "model": "Mac Studio M5 Max",
-   "spec": "36GB / 512GB",
-   "mem": 36,
-   "listings": [
-    {
-     "title": "맥스튜디오 m5max 32gb/512gb 신품급",
-     "price": 3400000,
-     "url": "https://web.joongna.com/product/234690481",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "12시간 전 등록"
-    },
-    {
-     "title": "미개봉 맥스튜디오 M5 Max 18코어 36기가램 512 팝니다",
-     "price": 3590000,
-     "url": "https://web.joongna.com/product/234521143",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "미개봉"
-    },
-    {
-     "title": "(새제품) 맥스튜디오 m5 max 36g/512g",
-     "price": 3600000,
-     "url": "https://web.joongna.com/product/234740246",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m5-max-48",
-   "model": "Mac Studio M5 Max",
-   "spec": "48GB / 512GB",
-   "mem": 48,
-   "listings": [
-    {
-     "title": "애플 맥스튜디오 M5max 48GB 512기가",
-     "price": 4150000,
-     "url": "https://web.joongna.com/product/234702474",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "1일 전 등록"
-    },
-    {
-     "title": "맥스튜디오 m5 max 48기가 512기가",
-     "price": 4300000,
-     "url": "https://web.joongna.com/product/234524243",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "무료배송"
-    },
-    {
-     "title": "맥스튜디오 m5 max 48 / 512",
-     "price": 4400000,
-     "url": "https://m.bunjang.co.kr/products/459282746",
-     "source": "번개장터",
-     "date": "2026-12-11",
-     "note": "2시간 전 갱신"
-    },
-    {
-     "title": "맥스튜디오 M5 MAX 18/40 Core 48/512GB",
-     "price": 4500000,
-     "url": "https://web.joongna.com/product/234745849",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "10시간 전 등록"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m5-max-64",
-   "model": "Mac Studio M5 Max",
-   "spec": "64GB / 1TB",
-   "mem": 64,
-   "listings": [
-    {
-     "title": "맥스튜디오 M5 Max 64GB 1TB",
-     "price": 4750000,
-     "url": "https://web.joongna.com/product/233552381",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "게시글에 사기의심 표시 있음"
-    },
-    {
-     "title": "맥스튜디오 M5 Max 64. 1T",
-     "price": 6200000,
-     "url": "https://web.joongna.com/product/233484215",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-studio-m5-ultra-256",
-   "model": "Mac Studio M5 Ultra",
-   "spec": "256GB / 1TB",
-   "mem": 256,
-   "listings": [
-    {
-     "title": "맥스튜디오 M5 ULTRA 256 1T ssd",
-     "price": 17000000,
-     "url": "https://web.joongna.com/product/234633676",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "4일 전 등록"
-    }
-   ],
-   "cat": "mac-studio",
-   "group": "Mac Studio",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m1-8",
-   "model": "Mac mini M1",
-   "spec": "8GB / 256GB",
-   "mem": 8,
-   "listings": [
-    {
-     "title": "애플 맥미니 m1 실버 기본형",
-     "price": 420000,
-     "url": "https://web.joongna.com/product/234653435",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "13시간 전 등록·무료배송"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m1-16",
-   "model": "Mac mini M1",
-   "spec": "16GB / 2TB",
-   "mem": 16,
-   "listings": [
-    {
-     "title": "[정품박스포함] 맥미니 M1 16GB/2TB",
-     "price": 840000,
-     "url": "https://web.joongna.com/product/234758351",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "3시간 전 등록"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m2-8",
-   "model": "Mac mini M2",
-   "spec": "8GB / 256GB",
-   "mem": 8,
-   "listings": [
-    {
-     "title": "애플 맥미니 M2 2023년형 판매합니다 (8GB / 256GB)",
-     "price": 530000,
-     "url": "https://web.joongna.com/product/234734751",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "맥미니 m2 256gb 8gb 팔아요",
-     "price": 530000,
-     "url": "https://web.joongna.com/product/234723003",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m2-24",
-   "model": "Mac mini M2",
-   "spec": "24GB / 1TB",
-   "mem": 24,
-   "listings": [
-    {
-     "title": "맥미니 M2 24GB/1TB + 매직키보드 + 매직 트랙패드",
-     "price": 1149000,
-     "url": "https://web.joongna.com/product/233755939",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "5시간 전 등록·구성품 포함"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m2pro-16",
-   "model": "Mac mini M2 Pro",
-   "spec": "16GB / 512GB",
-   "mem": 16,
-   "listings": [
-    {
-     "title": "m2pro 512gb 16ram 맥미니",
-     "price": 790000,
-     "url": "https://web.joongna.com/product/234707064",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "8시간 전 등록"
-    },
-    {
-     "title": "맥미니 M2pro 16램 / 512GB + 애플 트랙패드",
-     "price": 890000,
-     "url": "https://web.joongna.com/product/234740646",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m4-16-256",
-   "model": "Mac mini M4",
-   "spec": "16GB / 256GB",
-   "mem": 16,
-   "listings": [
-    {
-     "title": "애플 맥미니 M4 16GB 256gb",
-     "price": 720000,
-     "url": "https://web.joongna.com/product/234728156",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "9시간 전 등록"
-    },
-    {
-     "title": "애플 맥미니 M4 16GB 256GB 실버 S급",
-     "price": 900000,
-     "url": "https://web.joongna.com/product/234611198",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "(박스 포장 미개봉)Apple 맥 미니 M4 RAM 16GB SSD 256GB",
-     "price": 1100000,
-     "url": "https://web.joongna.com/product/234741300",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "미개봉"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m4-16-512",
-   "model": "Mac mini M4",
-   "spec": "16GB / 512GB",
-   "mem": 16,
-   "listings": [
-    {
-     "title": "애플 맥미니 M4, 16GB, SSD 512GB",
-     "price": 900000,
-     "url": "https://web.joongna.com/product/234751814",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "7시간 전 등록"
-    },
-    {
-     "title": "(미개봉)애플 맥미니 M4 512GB",
-     "price": 950000,
-     "url": "https://web.joongna.com/product/234724513",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "미개봉"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m4-16-1t",
-   "model": "Mac mini M4",
-   "spec": "16GB / 1TB",
-   "mem": 16,
-   "listings": [
-    {
-     "title": "미개봉 새상품) 맥미니 M4 16gb 1TB",
-     "price": 1520000,
-     "url": "https://web.joongna.com/product/234602076",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "미개봉"
-    },
-    {
-     "title": "애플 맥미니 m4 10코어 16램 1테라 미개봉",
-     "price": 1800000,
-     "url": "https://web.joongna.com/product/234712991",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m4-24",
-   "model": "Mac mini M4",
-   "spec": "24GB / 256GB~1TB",
-   "mem": 24,
-   "listings": [
-    {
-     "title": "애플 맥미니 M4 24/256",
-     "price": 1250000,
-     "url": "https://web.joongna.com/product/234723085",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "1시간 전 등록"
-    },
-    {
-     "title": "맥미니 M4 24기가램 1테라 미개봉",
-     "price": 2000000,
-     "url": "https://web.joongna.com/product/233204644",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m4pro-48",
-   "model": "Mac mini M4 Pro",
-   "spec": "48GB / 1TB",
-   "mem": 48,
-   "listings": [
-    {
-     "title": "애플 맥 미니 M4 PRO 48G/1TB 판매합니다",
-     "price": 2100000,
-     "url": "https://web.joongna.com/product/234758265",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "3시간 전 등록"
-    },
-    {
-     "title": "맥미니 M4 Pro (48G / 1TB)",
-     "price": 3200000,
-     "url": "https://web.joongna.com/product/234560656",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m5pro-24",
-   "model": "Mac mini M5 Pro",
-   "spec": "24GB / 1TB",
-   "mem": 24,
-   "listings": [
-    {
-     "title": "애플 맥미니 M5 Pro 24GB 1TB",
-     "price": 3200000,
-     "url": "https://web.joongna.com/product/234012908",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m6-16",
-   "model": "Mac mini M6",
-   "spec": "16GB / 256GB",
-   "mem": 16,
-   "listings": [
-    {
-     "title": "맥미니 m6 16gb 256gb 미개봉 일본구매",
-     "price": 700000,
-     "url": "https://web.joongna.com/product/234724258",
-     "source": "중고나라",
-     "date": "2026-12-11",
-     "note": "32분 전 등록·미개봉"
-    },
-    {
-     "title": "맥미니 M6 (16GB, 256GB) 판매합니다",
-     "price": 830000,
-     "url": "https://web.joongna.com/product/234761246",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "[미개봉 새제품] Mac mini 맥미니 M6 (16GB/256GB)",
-     "price": 1240000,
-     "url": "https://web.joongna.com/product/234492960",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m6-24",
-   "model": "Mac mini M6",
-   "spec": "24GB / 256GB",
-   "mem": 24,
-   "listings": [
-    {
-     "title": "애플 맥미니 M6 24GB / 256GB 풀박스 판매합니다",
-     "price": 1600000,
-     "url": "https://web.joongna.com/product/234749058",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "mac-mini-m6-32",
-   "model": "Mac mini M6",
-   "spec": "32GB / 256GB",
-   "mem": 32,
-   "listings": [
-    {
-     "title": "애플 신형 맥 미니 M6/32GB/256GB 개봉/미사용",
-     "price": 2050000,
-     "url": "https://web.joongna.com/product/234722464",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "cat": "mac-mini",
-   "group": "Mac mini",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "macbook-air-m1-8",
-   "model": "MacBook Air M1",
-   "spec": "8GB / 256GB",
-   "mem": 8,
-   "listings": [
-    {
-     "title": "부산 맥북에어M1 8GB/256GB 그레이",
-     "price": 429000,
-     "url": "https://cafe.naver.com/inmacbookmarket/553252",
-     "source": "맥쓰사 장터",
-     "date": "2026-12-10"
-    }
-   ],
-   "cat": "macbook",
-   "group": "MacBook",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "macbook-pro-2019-16",
-   "model": "MacBook Pro 16 (2019, Intel)",
-   "spec": "i9 / 1TB / 5500M",
-   "mem": 0,
-   "listings": [
-    {
-     "title": "부산 맥북프로2019 16인치 i9 / 1TB / 5500M 고급형",
-     "price": 579000,
-     "url": "https://cafe.naver.com/inmacbookmarket/553247",
-     "source": "맥쓰사 장터",
-     "date": "2026-12-10"
-    }
-   ],
-   "cat": "macbook",
-   "group": "MacBook",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "macbook-pro-14-m1pro",
-   "model": "MacBook Pro 14 (2021)",
-   "spec": "M1 Pro 16GB / 1TB",
-   "mem": 16,
-   "listings": [
-    {
-     "title": "2021 맥북프로 14\" M1 Pro/16GB/1TB 실버 · 배터리 93%·사이클 31",
-     "price": 1200000,
-     "url": "https://cafe.naver.com/inmacbookmarket/553242",
-     "source": "맥쓰사 장터",
-     "date": "2026-12-10"
-    }
-   ],
-   "cat": "macbook",
-   "group": "MacBook",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "macbook-air-m4-15",
-   "model": "MacBook Air 15 (M4)",
-   "spec": "16GB / 1TB (미개봉)",
-   "mem": 16,
-   "listings": [
-    {
-     "title": "미개봉 맥북 에어 M4 15인치 16/1TB 스타라이트 한글 키보드",
-     "price": 2100000,
-     "url": "https://cafe.naver.com/inmacbookmarket/553237",
-     "source": "맥쓰사 장터",
-     "date": "2026-12-10",
-     "note": "미개봉"
-    }
-   ],
-   "cat": "macbook",
-   "group": "MacBook",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "macbook-pro-16-m5max",
-   "model": "MacBook Pro 16 (M5 Max)",
-   "spec": "48GB / 2TB",
-   "mem": 48,
-   "listings": [
-    {
-     "title": "(애케플O)맥북프로16 M5max 18코어/40코어/48램/2TB 나노텍스쳐",
-     "price": 6650000,
-     "url": "https://cafe.naver.com/inmacbookmarket/553240",
-     "source": "맥쓰사 장터",
-     "date": "2026-12-10",
-     "note": "애플케어플러스 포함"
-    }
-   ],
-   "cat": "macbook",
-   "group": "MacBook",
-   "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
-   "checkedAt": "2026-12-11 00:50 KST",
-   "basis": "판매중 매물 호가"
-  },
-  {
-   "id": "pc-rtx-5090-32gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 5090 32GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 8200000,
-    "high": 9237500,
-    "median": 8700000,
-    "sample": 82,
-    "basis": "최근 60일 등록 호가 82건"
-   },
-   "listings": [
-    {
-     "title": "MSI 지포스 RTX 5090 뱅가드 SOC D7 32GB",
-     "price": 9300000,
-     "url": "https://web.joongna.com/product/233395292",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "조탁 5090 oc 그래픽카드",
-     "price": 9300000,
-     "url": "https://web.joongna.com/product/233392778",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "MSI RTX 5090 슈프림 SOC 32GB 풀박스 (청주 직거래)",
-     "price": 10000000,
-     "url": "https://web.joongna.com/product/233377782",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "RTX5090 어로스 스텔스 미개봉 새제품",
-     "price": 9450000,
-     "url": "https://web.joongna.com/product/233374553",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "MSI RTX 5090 슈프림 SOC D7 32G 하이퍼프로져 미개봉신품",
-     "price": 9300000,
-     "url": "https://web.joongna.com/product/233371208",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-5090",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-5080-16gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 5080 16GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 2100000,
-    "high": 2400000,
-    "median": 2200000,
-    "sample": 222,
-    "basis": "최근 60일 등록 호가 222건"
-   },
-   "listings": [
-    {
-     "title": "[미개봉] 컬러풀 RTX 5080 울트라 OC 화이트 (COLORFUL ULTRA OC White D7 16GB)",
-     "price": 1800000,
-     "url": "https://web.joongna.com/product/233395598",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "5080 아스트랄 중고제품 판매합니다",
-     "price": 2200000,
-     "url": "https://web.joongna.com/product/233394764",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "(미개봉)5080 울트라 화이트",
-     "price": 2400000,
-     "url": "https://web.joongna.com/product/233390790",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "미개봉 zotac rtx5080 amp infinity 20주년기념",
-     "price": 2350000,
-     "url": "https://web.joongna.com/product/233381468",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "MSI 지포스 RTX 5080 VANGUARD SOC 16GB 뱅가드 판매합니다",
-     "price": 2300000,
-     "url": "https://web.joongna.com/product/233379643",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-5080",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-5070-ti-16gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 5070 Ti 16GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 1300000,
-    "high": 1670000,
-    "median": 1550000,
-    "sample": 109,
-    "basis": "최근 60일 등록 호가 109건"
-   },
-   "listings": [
-    {
-     "title": "5070 ti 가야르도 갈라도",
-     "price": 1550000,
-     "url": "https://web.joongna.com/product/233395613",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "이엠텍 5070ti",
-     "price": 1650000,
-     "url": "https://web.joongna.com/product/233394403",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "부산 / rtx5070ti 미라클 화이트 풀박스",
-     "price": 1800000,
-     "url": "https://web.joongna.com/product/233382220",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "컬러풀 5070 ti BATTLE AX 미개봉 새상품 판매",
-     "price": 1600000,
-     "url": "https://web.joongna.com/product/233379464",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "이엠텍 5070 ti 미라클",
-     "price": 1800000,
-     "url": "https://web.joongna.com/product/233378052",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-5070-Ti",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-5060-ti-16gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 5060 Ti 16GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 520000,
-    "high": 670000,
-    "median": 640000,
-    "sample": 103,
-    "basis": "최근 60일 등록 호가 103건"
-   },
-   "listings": [
-    {
-     "title": "PNY RTX 5060Ti OC DUAL 8GB",
-     "price": 520000,
-     "url": "https://web.joongna.com/product/233377273",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "Asus dual 지포스 Rtx 5060ti 8GB 미개봉 새제품",
-     "price": 700000,
-     "url": "https://web.joongna.com/product/233378447",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "msi RTX 5060 Ti 8gb",
-     "price": 600000,
-     "url": "https://web.joongna.com/product/233365588",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "미개봉. ASUS DUAL RTX 5060 Ti OC D6 8GB",
-     "price": 650000,
-     "url": "https://web.joongna.com/product/233357626",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "기가바이트 RTX 5060 Ti 8G 그래픽카드-아직미개봉",
-     "price": 640000,
-     "url": "https://web.joongna.com/product/233356445",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-5060-Ti",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-5060-8gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 5060 8GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 550000,
-    "high": 600000,
-    "median": 570000,
-    "sample": 43,
-    "basis": "최근 60일 등록 호가 43건"
-   },
-   "listings": [
-    {
-     "title": "Galax 갤럭시 RTX5060 원클릭 OC V2 D7 8GB",
-     "price": 570000,
-     "url": "https://web.joongna.com/product/233395274",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "RTX5060 MANLI PolarFox OC 8G",
-     "price": 580000,
-     "url": "https://web.joongna.com/product/233395421",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "RTX 5060 원팬 그래픽카드",
-     "price": 650000,
-     "url": "https://web.joongna.com/product/233388031",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "rtx5060 미개봉 새제품",
-     "price": 620000,
-     "url": "https://web.joongna.com/product/233369381",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "rtx-5060 팝니다",
-     "price": 390000,
-     "url": "https://web.joongna.com/product/233347892",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-5060",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-4090-24gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 4090 24GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 4100000,
-    "high": 4200000,
-    "median": 4120000,
-    "sample": 47,
-    "basis": "최근 60일 등록 호가 47건"
-   },
-   "listings": [
-    {
-     "title": "RTX 4090 그래픽카드 팝니다",
-     "price": 4000000,
-     "url": "https://web.joongna.com/product/233393034",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "판매합니다 GIGABYTE 지포스 RTX 4090 Gaming OC D6X 24GB 피씨디렉트",
-     "price": 4000000,
-     "url": "https://web.joongna.com/product/233377875",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "rtx 4090 rog strix 팝니다",
-     "price": 4100000,
-     "url": "https://web.joongna.com/product/233353014",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "ASUS ROG STRIX RTX 4090 WHITE OC 24GB",
-     "price": 4200000,
-     "url": "https://web.joongna.com/product/233348199",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "rtx 4090 24gb rog strix 최상위 등급",
-     "price": 4200000,
-     "url": "https://web.joongna.com/product/233341431",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-4090",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-3090-24gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 3090 24GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 1670000,
-    "high": 1780000,
-    "median": 1700000,
-    "sample": 93,
-    "basis": "최근 60일 등록 호가 93건"
-   },
-   "listings": [
-    {
-     "title": "GIGABYTE RTX 3090 게이밍 OC (내용확인)",
-     "price": 1350000,
-     "url": "https://web.joongna.com/product/233395650",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "이엠텍 RTX 3090 터보젯 OC 24GB 풀박스 팝니다",
-     "price": 1700000,
-     "url": "https://web.joongna.com/product/233378036",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "지포스 RTX 3090 O24G GAMING ASUS ROG STRIX",
-     "price": 1600000,
-     "url": "https://web.joongna.com/product/233367365",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "RTX 3090 화이트 그래픽카드",
-     "price": 1850000,
-     "url": "https://web.joongna.com/product/233365629",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "부산 rtx3090fe 3090fe 풀박스",
-     "price": 1600000,
-     "url": "https://web.joongna.com/product/233356509",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-3090",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-3090-ti-24gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 3090 Ti 24GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 1700000,
-    "high": 1875000,
-    "median": 1800000,
-    "sample": 15,
-    "basis": "최근 60일 등록 호가 15건"
-   },
-   "listings": [
-    {
-     "title": "3090ti hof판매합니다.",
-     "price": 1800000,
-     "url": "https://web.joongna.com/product/233393302",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "rtx3090ti 4장 + nvlink 4슬롯 2개 세트 팝니다.",
-     "price": 9250000,
-     "url": "https://web.joongna.com/product/233356435",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "ZOTAC RTX 3090 Tㄷi AMP Extreme Holo",
-     "price": 1300000,
-     "url": "https://web.joongna.com/product/233338431",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "3090ti 슈프림",
-     "price": 1800000,
-     "url": "https://web.joongna.com/product/233299366",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "[판매] 갤럭시 RTX 3090TI 판매합니다.",
-     "price": 1900000,
-     "url": "https://web.joongna.com/product/233298521",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-3090-Ti",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-3080-ti-12gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 3080 Ti 12GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 550000,
-    "high": 650000,
-    "median": 605000,
-    "sample": 86,
-    "basis": "최근 60일 등록 호가 86건"
-   },
-   "listings": [
-    {
-     "title": "지포스 3080ti 12gb 3060ti와 추금거래 또는 판매합니다",
-     "price": 600000,
-     "url": "https://web.joongna.com/product/233385662",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "RTX 3080TI",
-     "price": 570000,
-     "url": "https://web.joongna.com/product/233383507",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "ZOTAC GAMING 지포스 RTX 3080 Ti 검은 호랑이 기념판 D6X 12GB",
-     "price": 590000,
-     "url": "https://web.joongna.com/product/233371197",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "ASUS ROG STRIX RTX 3080 Ti OC 12GB",
-     "price": 720000,
-     "url": "https://web.joongna.com/product/233370038",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "갤럭시 rtx3080ti sg 12기가",
-     "price": 530000,
-     "url": "https://web.joongna.com/product/233368950",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-3080-Ti",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-3080-10gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 3080 10GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 450000,
-    "high": 490000,
-    "median": 460000,
-    "sample": 83,
-    "basis": "최근 60일 등록 호가 83건"
-   },
-   "listings": [
-    {
-     "title": "RTX 3080 그래픽카드 팝니다",
-     "price": 470000,
-     "url": "https://web.joongna.com/product/233392007",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "RTX 3080 10G iGAME ULTRA OC",
-     "price": 450000,
-     "url": "https://web.joongna.com/product/233376281",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "RTX 3080 gaming trio X 10GB 그래픽카드 상태 최상",
-     "price": 480000,
-     "url": "https://web.joongna.com/product/233334423",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "RTX3080 MSI 슈프림",
-     "price": 500000,
-     "url": "https://web.joongna.com/product/233326569",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "MSI 슈프림 X 3080",
-     "price": 450000,
-     "url": "https://web.joongna.com/product/233299134",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-3080",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-4060-ti-8gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 4060 Ti 8GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 450000,
-    "high": 533750,
-    "median": 500000,
-    "sample": 78,
-    "basis": "최근 60일 등록 호가 78건"
-   },
-   "listings": [
-    {
-     "title": "4060ti 컬러풀",
-     "price": 450000,
-     "url": "https://web.joongna.com/product/233378620",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "MSI 지포스 RTX 4060Ti 8gb",
-     "price": 450000,
-     "url": "https://web.joongna.com/product/233375718",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "4060ti 8g 팝니다",
-     "price": 580000,
-     "url": "https://web.joongna.com/product/233371954",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "RTX 4060TI 화이트",
-     "price": 520000,
-     "url": "https://web.joongna.com/product/233353774",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "ASUS 듀얼 지포스 RTX 4060 Ti OC 8기가",
-     "price": 450000,
-     "url": "https://web.joongna.com/product/233342481",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-4060-Ti",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-4060-8gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 4060 8GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 400000,
-    "high": 449000,
-    "median": 420000,
-    "sample": 62,
-    "basis": "최근 60일 등록 호가 62건"
-   },
-   "listings": [
-    {
-     "title": "기가바이트 4060 aero",
-     "price": 450000,
-     "url": "https://web.joongna.com/product/233362333",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "ASUS RTX 4060 그래픽카드",
-     "price": 400000,
-     "url": "https://web.joongna.com/product/233340399",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "신품급.보증28년3월) 컬러풀 RTX 4060 Ultra 화이트 DUO OC 팝니다.",
-     "price": 459000,
-     "url": "https://web.joongna.com/product/233337555",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "보증有) 이엠텍 RTX 4060 STORM X Dual OC D6 8GB 팝니다.",
-     "price": 449000,
-     "url": "https://web.joongna.com/product/233337211",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "보증28년3월) 만리 RTX 4060 대원CTS 정품 팝니다",
-     "price": 449000,
-     "url": "https://web.joongna.com/product/233337240",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-4060",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-3060-12gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 3060 12GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 300000,
-    "high": 349500,
-    "median": 320000,
-    "sample": 59,
-    "basis": "최근 60일 등록 호가 59건"
-   },
-   "listings": [
-    {
-     "title": "RTX 3060 12g 그래픽카드",
-     "price": 300000,
-     "url": "https://web.joongna.com/product/233391470",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "이엠텍 RTX 3060 12GB STORM X DUAL OC / 박스 보유 / 테스트 정상",
-     "price": 280000,
-     "url": "https://web.joongna.com/product/233377793",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "RTX 3060 그래픽카드 12GB",
-     "price": 300000,
-     "url": "https://web.joongna.com/product/233359172",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "지포스 RTX 3060 그래픽카드",
-     "price": 500000,
-     "url": "https://web.joongna.com/product/233354185",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "3060 12gb 팝니다",
-     "price": 330000,
-     "url": "https://web.joongna.com/product/233306169",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-3060",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-rtx-3070-8gb",
-   "cat": "gpu",
-   "group": "GPU",
-   "model": "RTX 3070 8GB",
-   "spec": "그래픽카드",
-   "mem": 0,
-   "stat": {
-    "low": 320000,
-    "high": 350000,
-    "median": 340000,
-    "sample": 71,
-    "basis": "최근 60일 등록 호가 71건"
-   },
-   "listings": [
-    {
-     "title": "MSI RTX 3070 게이밍 Z 트리오 LHR 판매",
-     "price": 350000,
-     "url": "https://web.joongna.com/product/233374914",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "rtx 3070 팔아요",
-     "price": 320000,
-     "url": "https://web.joongna.com/product/233372496",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "컬러풀 RTX 3070",
-     "price": 300000,
-     "url": "https://web.joongna.com/product/233363393",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "조텍RTX3070 그래픽카드",
-     "price": 348000,
-     "url": "https://web.joongna.com/product/233363218",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "RTX3070 팝니다.",
-     "price": 330000,
-     "url": "https://web.joongna.com/product/233359075",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-3070",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ryzen-9-9950x3d",
-   "cat": "cpu",
-   "group": "CPU",
-   "model": "Ryzen 9 9950X3D",
-   "spec": "CPU",
-   "mem": 0,
-   "stat": {
-    "low": 509370,
-    "high": 830000,
-    "median": 800000,
-    "sample": 39,
-    "basis": "최근 60일 등록 호가 39건"
-   },
-   "listings": [
-    {
-     "title": "라이젠 9950x3d 정발",
-     "price": 800000,
-     "url": "https://web.joongna.com/product/233364865",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD 9950X3D 대원CTS",
-     "price": 850000,
-     "url": "https://web.joongna.com/product/233350598",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "[울산] 미개봉 AMD 라이젠 9950X3D 팝니다",
-     "price": 860000,
-     "url": "https://web.joongna.com/product/233342636",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD그래니트 릿지 9950X3D2 Dual Edition 멀티팩 정품 미개봉",
-     "price": 880000,
-     "url": "https://web.joongna.com/product/233267362",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD 라이젠 9950x3D CPU",
-     "price": 830000,
-     "url": "https://web.joongna.com/product/233164998",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-9-9950X3D",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ryzen-7-9800x3d",
-   "cat": "cpu",
-   "group": "CPU",
-   "model": "Ryzen 7 9800X3D",
-   "spec": "CPU",
-   "mem": 0,
-   "stat": {
-    "low": 550000,
-    "high": 580000,
-    "median": 560000,
-    "sample": 125,
-    "basis": "최근 60일 등록 호가 125건"
-   },
-   "listings": [
-    {
-     "title": "AMD 9800x3D 미개봉",
-     "price": 530000,
-     "url": "https://web.joongna.com/product/233394287",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠 9800X3D 멀티팩 미개봉",
-     "price": 545000,
-     "url": "https://web.joongna.com/product/233252199",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "[미개봉] 멀티팩 정품 AMD 라이젠 7 9800x3D CPU 보증3년",
-     "price": 540000,
-     "url": "https://web.joongna.com/product/233391819",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "9800x3d 새제품 판매합니다.",
-     "price": 540000,
-     "url": "https://web.joongna.com/product/233386461",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "대원CTS 정품 9800X3D 보증 29년 6월까지",
-     "price": 550000,
-     "url": "https://web.joongna.com/product/233384472",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-7-9800X3D",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ryzen-9-7950x3d",
-   "cat": "cpu",
-   "group": "CPU",
-   "model": "Ryzen 9 7950X3D",
-   "spec": "CPU",
-   "mem": 0,
-   "stat": {
-    "low": 406283,
-    "high": 455000,
-    "median": 406666,
-    "sample": 19,
-    "basis": "최근 60일 등록 호가 19건"
-   },
-   "listings": [
-    {
-     "title": "AMD 라이젠9-5세대 7950X3D",
-     "price": 460000,
-     "url": "https://web.joongna.com/product/233257616",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "7950x3d",
-     "price": 480000,
-     "url": "https://web.joongna.com/product/233244897",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD 라이젠9-5세대 7950X3D",
-     "price": 480000,
-     "url": "https://web.joongna.com/product/233186702",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠7 7950x3d",
-     "price": 406666,
-     "url": "https://web.joongna.com/product/233139964",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠7 7950x3d",
-     "price": 306666,
-     "url": "https://web.joongna.com/product/233122776",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-9-7950X3D",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ryzen-7-7800x3d",
-   "cat": "cpu",
-   "group": "CPU",
-   "model": "Ryzen 7 7800X3D",
-   "spec": "CPU",
-   "mem": 0,
-   "stat": {
-    "low": 365500,
-    "high": 390000,
-    "median": 380000,
-    "sample": 94,
-    "basis": "최근 60일 등록 호가 94건"
-   },
-   "listings": [
-    {
-     "title": "7800x3d 팝니다",
-     "price": 340000,
-     "url": "https://web.joongna.com/product/233066686",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD 라이젠7 7800X3D 미개봉 새제품 (번들쿨러 포함)",
-     "price": 380000,
-     "url": "https://web.joongna.com/product/233377573",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠 7800x3d 멀티팩 정품 미개봉 팝니다",
-     "price": 367000,
-     "url": "https://web.joongna.com/product/233372356",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "7800x3d",
-     "price": 400000,
-     "url": "https://web.joongna.com/product/233363725",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠 7800x3d 멀티팩 정품 미개봉 팝니다",
-     "price": 370000,
-     "url": "https://web.joongna.com/product/233359601",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-7-7800X3D",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ryzen-9-5950x",
-   "cat": "cpu",
-   "group": "CPU",
-   "model": "Ryzen 9 5950X",
-   "spec": "CPU",
-   "mem": 0,
-   "stat": {
-    "low": 304890,
-    "high": 430000,
-    "median": 331057,
-    "sample": 28,
-    "basis": "최근 60일 등록 호가 28건"
-   },
-   "listings": [
-    {
-     "title": "라이젠9 게이밍 CPU",
-     "price": 400000,
-     "url": "https://web.joongna.com/product/233377455",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "리이젠 5950x 단품",
-     "price": 420000,
-     "url": "https://web.joongna.com/product/233369762",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠9 5950X Cpu",
-     "price": 420000,
-     "url": "https://web.joongna.com/product/233338808",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD 라이젠 9 5950X 대원씨티에스",
-     "price": 461600,
-     "url": "https://web.joongna.com/product/233318493",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD 라이젠 5950X CPU",
-     "price": 405000,
-     "url": "https://web.joongna.com/product/233142614",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-9-5950X",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ryzen-7-5700x",
-   "cat": "cpu",
-   "group": "CPU",
-   "model": "Ryzen 7 5700X",
-   "spec": "CPU",
-   "mem": 0,
-   "stat": {
-    "low": 180000,
-    "high": 192750,
-    "median": 185000,
-    "sample": 12,
-    "basis": "최근 60일 등록 호가 12건"
-   },
-   "listings": [
-    {
-     "title": "라이젠 5700x 벌크 새제품",
-     "price": 190000,
-     "url": "https://web.joongna.com/product/233356212",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "(미개봉) 라이젠 5700x",
-     "price": 195000,
-     "url": "https://web.joongna.com/product/232985540",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠7 5700X",
-     "price": 170000,
-     "url": "https://web.joongna.com/product/233115383",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠7 5700x",
-     "price": 180000,
-     "url": "https://web.joongna.com/product/233005788",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-7-5700X",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ryzen-5-9600x",
-   "cat": "cpu",
-   "group": "CPU",
-   "model": "Ryzen 5 9600X",
-   "spec": "CPU",
-   "mem": 0,
-   "stat": {
-    "low": 189500,
-    "high": 215000,
-    "median": 200000,
-    "sample": 27,
-    "basis": "최근 60일 등록 호가 27건"
-   },
-   "listings": [
-    {
-     "title": "라이젠 9600X",
-     "price": 235000,
-     "url": "https://web.joongna.com/product/233331384",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "amd cpu 9600x",
-     "price": 200000,
-     "url": "https://web.joongna.com/product/233307403",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "amd 라이젠 9600x 미개봉팝니다",
-     "price": 235000,
-     "url": "https://web.joongna.com/product/233280957",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠 5 9600X CPU",
-     "price": 185000,
-     "url": "https://web.joongna.com/product/233243780",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠5 9600x",
-     "price": 195000,
-     "url": "https://web.joongna.com/product/233226772",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-5-9600X",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ryzen-5-7500f",
-   "cat": "cpu",
-   "group": "CPU",
-   "model": "Ryzen 5 7500F",
-   "spec": "CPU",
-   "mem": 0,
-   "stat": {
-    "low": 110000,
-    "high": 127500,
-    "median": 115000,
-    "sample": 35,
-    "basis": "최근 60일 등록 호가 35건"
-   },
-   "listings": [
-    {
-     "title": "라이젠5 7500F",
-     "price": 102000,
-     "url": "https://web.joongna.com/product/233387923",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD 라이젠 7500F (정품)",
-     "price": 100000,
-     "url": "https://web.joongna.com/product/233354405",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "택포)라이젠 7500f cpu",
-     "price": 110000,
-     "url": "https://web.joongna.com/product/233323504",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠7500F (라파엘) (멀티팩(정품))",
-     "price": 110000,
-     "url": "https://web.joongna.com/product/233304973",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD 라이젠 5 7500F, 정품 박스와 번들 쿨러 포함",
-     "price": 120000,
-     "url": "https://web.joongna.com/product/233304139",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-5-7500F",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ryzen-5-7600",
-   "cat": "cpu",
-   "group": "CPU",
-   "model": "Ryzen 5 7600",
-   "spec": "CPU",
-   "mem": 0,
-   "stat": {
-    "low": 109000,
-    "high": 147500,
-    "median": 116000,
-    "sample": 11,
-    "basis": "최근 60일 등록 호가 11건"
-   },
-   "listings": [
-    {
-     "title": "라이젠 amd 7600 내장그래픽 제품. 도인마켓 같은거연락하지마세요",
-     "price": 95000,
-     "url": "https://web.joongna.com/product/233319505",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD Ryzen5 7600 cpu 쿨러없음",
-     "price": 124000,
-     "url": "https://web.joongna.com/product/233265931",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠 7600",
-     "price": 110000,
-     "url": "https://web.joongna.com/product/232974943",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠 7600 cpu 판매합니다",
-     "price": 105000,
-     "url": "https://web.joongna.com/product/232899717",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-5-7600",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ryzen-5-5600x",
-   "cat": "cpu",
-   "group": "CPU",
-   "model": "Ryzen 5 5600X",
-   "spec": "CPU",
-   "mem": 0,
-   "stat": {
-    "low": 140000,
-    "high": 160000,
-    "median": 150000,
-    "sample": 32,
-    "basis": "최근 60일 등록 호가 32건"
-   },
-   "listings": [
-    {
-     "title": "라이젠 5600x cpu판매",
-     "price": 155000,
-     "url": "https://web.joongna.com/product/233395195",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "개별판매 5600x, tuf b550 plus wifi ii, 딥쿨 ak620 black",
-     "price": 150000,
-     "url": "https://web.joongna.com/product/233362546",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠 5600x 팝니다",
-     "price": 150000,
-     "url": "https://web.joongna.com/product/233277106",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD 라이젠5 5600X CPU 판매합니다",
-     "price": 150000,
-     "url": "https://web.joongna.com/product/233259028",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠5 5600X",
-     "price": 140000,
-     "url": "https://web.joongna.com/product/233201756",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-5-5600X",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ryzen-5-5600",
-   "cat": "cpu",
-   "group": "CPU",
-   "model": "Ryzen 5 5600",
-   "spec": "CPU",
-   "mem": 0,
-   "stat": {
-    "low": 137250,
-    "high": 142000,
-    "median": 140000,
-    "sample": 26,
-    "basis": "최근 60일 등록 호가 26건"
-   },
-   "listings": [
-    {
-     "title": "라이젠5 5600",
-     "price": 137000,
-     "url": "https://web.joongna.com/product/233292330",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD라이젠5 5600 정품",
-     "price": 350000,
-     "url": "https://web.joongna.com/product/233295614",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠 5 5600",
-     "price": 140000,
-     "url": "https://web.joongna.com/product/233289698",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "라이젠 CPU 5600",
-     "price": 120000,
-     "url": "https://web.joongna.com/product/233276411",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "AMD 라이젠 5 5600 (5600X 동급) 새제품",
-     "price": 142000,
-     "url": "https://web.joongna.com/product/233240284",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-5-5600",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-i5-12400f",
-   "cat": "cpu",
-   "group": "CPU",
-   "model": "i5-12400F",
-   "spec": "CPU",
-   "mem": 0,
-   "stat": {
-    "low": 141500,
-    "high": 159900,
-    "median": 150000,
-    "sample": 35,
-    "basis": "최근 60일 등록 호가 35건"
-   },
-   "listings": [
-    {
-     "title": "인텔 i5 12400f cpu 팝니다.",
-     "price": 145000,
-     "url": "https://web.joongna.com/product/233383581",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "인텔 코어 i5-12400F",
-     "price": 143600,
-     "url": "https://web.joongna.com/product/233339020",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "인텔 i5 12400f cpu + 딥쿨 쿨러",
-     "price": 145000,
-     "url": "https://web.joongna.com/product/233262051",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "램오버 수율 좋은 12400F",
-     "price": 170000,
-     "url": "https://web.joongna.com/product/233134992",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "12400F 2ea 안전거래",
-     "price": 280000,
-     "url": "https://web.joongna.com/product/233051737",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/CPU/i5-12400F",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ddr5-32gb-5600",
-   "cat": "ram",
-   "group": "RAM",
-   "model": "DDR5 32GB (5600)",
-   "spec": "메모리",
-   "mem": 0,
-   "stat": {
-    "low": 522500,
-    "high": 615000,
-    "median": 575000,
-    "sample": 14,
-    "basis": "최근 60일 등록 호가 14건"
-   },
-   "listings": [
-    {
-     "title": "삼성 DDR5 5600 32GB PC 램 팝니다. (2개 보유)",
-     "price": 600000,
-     "url": "https://web.joongna.com/product/233395584",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "DDR5 32GB 메모리 2개",
-     "price": 450000,
-     "url": "https://web.joongna.com/product/233349719",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "DDR5 32GB 메모리",
-     "price": 540000,
-     "url": "https://web.joongna.com/product/233189600",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "DDR5 32GB 파인모듈",
-     "price": 600000,
-     "url": "https://web.joongna.com/product/233169869",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "DDR5 메모리 32GB",
-     "price": 700000,
-     "url": "https://web.joongna.com/product/233157222",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/RAM/DDR5-32GB",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ddr5-16gb-5600",
-   "cat": "ram",
-   "group": "RAM",
-   "model": "DDR5 16GB (5600)",
-   "spec": "메모리",
-   "mem": 0,
-   "stat": {
-    "low": 255000,
-    "high": 500000,
-    "median": 270000,
-    "sample": 28,
-    "basis": "최근 60일 등록 호가 28건"
-   },
-   "listings": [
-    {
-     "title": "DDR5 메모리 16GB",
-     "price": 280000,
-     "url": "https://web.joongna.com/product/233365636",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "재발송 DDR5 16GB 메모리 2개 세트",
-     "price": 570000,
-     "url": "https://web.joongna.com/product/233343222",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "ddr5 16gb",
-     "price": 255000,
-     "url": "https://web.joongna.com/product/233325920",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "마이크론 DDR5-6000 16GB 노트북용",
-     "price": 255000,
-     "url": "https://web.joongna.com/product/233325021",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "삼성 DDR5 16GB 5600 메모리",
-     "price": 270000,
-     "url": "https://web.joongna.com/product/233297589",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/RAM/DDR5-16GB",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ddr4-16gb-3200",
-   "cat": "ram",
-   "group": "RAM",
-   "model": "DDR4 16GB (3200)",
-   "spec": "메모리",
-   "mem": 0,
-   "stat": {
-    "low": 100000,
-    "high": 160000,
-    "median": 122500,
-    "sample": 34,
-    "basis": "최근 60일 등록 호가 34건"
-   },
-   "listings": [
-    {
-     "title": "팀그룹 DDR4 16GB 데스크탑 메모리",
-     "price": 100000,
-     "url": "https://web.joongna.com/product/233370721",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "램 16",
-     "price": 88000,
-     "url": "https://web.joongna.com/product/233368316",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "삼성 데스크탑 DDR4 메모리 16GB 3200AA",
-     "price": 160000,
-     "url": "https://web.joongna.com/product/233366632",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "DDR4 16GB 메모리 7개 세트",
-     "price": 230000,
-     "url": "https://web.joongna.com/product/233359429",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "DDR4 16GB 메모리",
-     "price": 140000,
-     "url": "https://web.joongna.com/product/233355667",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/RAM/DDR4-16GB",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  },
-  {
-   "id": "pc-ddr4-8gb-3200",
-   "cat": "ram",
-   "group": "RAM",
-   "model": "DDR4 8GB (3200)",
-   "spec": "메모리",
-   "mem": 0,
-   "stat": {
-    "low": 40000,
-    "high": 93000,
-    "median": 50000,
-    "sample": 54,
-    "basis": "최근 60일 등록 호가 54건"
-   },
-   "listings": [
-    {
-     "title": "삼성 8GB PC4-2133P",
-     "price": 35000,
-     "url": "https://web.joongna.com/product/233388648",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "삼성 ddr4 8gb 램 2개 팝니다",
-     "price": 80000,
-     "url": "https://web.joongna.com/product/233378888",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "삼성 DDR4 8GB PC4-2666v데스크탑용",
-     "price": 45000,
-     "url": "https://web.joongna.com/product/233307884",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "DDR4 8GB 메모리",
-     "price": 70000,
-     "url": "https://web.joongna.com/product/233288355",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    },
-    {
-     "title": "삼성 DDR4 메모리 8GB 2개 세트",
-     "price": 120000,
-     "url": "https://web.joongna.com/product/233288455",
-     "source": "중고나라",
-     "date": "2026-12-11"
-    }
-   ],
-   "sourceName": "피씨시세",
-   "sourceUrl": "https://pcsise.space/price/RAM/DDR4-8GB",
-   "checkedAt": "2026-12-11 00:55 KST",
-   "basis": "등록 호가 (체결가 아님)"
-  }
- ]
+  "site": "dominionai.kr",
+  "title": "중고 시세 — Mac Studio · Mac mini · MacBook · GPU · CPU/RAM",
+  "generatedAt": "2026-12-11T10:15:00+09:00",
+  "checkedWindow": "2026-12-11 09:50~10:15 KST",
+  "disclaimer": "표시 가격은 판매자가 올린 호가이며 실제 체결가와 다릅니다. 맥 기기는 중고나라·번개장터·클리앙 회원중고장터·맥쓰사 장터에서 확인한 판매중 매물만, PC 부품은 피씨시세의 등록 호가 통계(중앙값·사분위)를 그대로 옮겼습니다. 확인 시점 이후 판매완료·가격 변경될 수 있으니 거래 전 원문 링크에서 다시 확인하세요.",
+  "sources": [
+    {
+      "name": "중고나라",
+      "url": "https://web.joongna.com/",
+      "note": "웹 검색(판매완료 제외·최신순)"
+    },
+    {
+      "name": "번개장터",
+      "url": "https://m.bunjang.co.kr/",
+      "note": "검색(최신순, 판매중 상태 확인)"
+    },
+    {
+      "name": "클리앙 회원중고장터",
+      "url": "https://www.clien.net/service/board/sold",
+      "note": "게시판 검색"
+    },
+    {
+      "name": "맥쓰사 장터",
+      "url": "https://cafe.naver.com/inmacbookmarket",
+      "note": "네이버 카페 [판매] 데스크탑 맥·맥북 게시판"
+    },
+    {
+      "name": "피씨시세",
+      "url": "https://pcsise.space/",
+      "note": "부품·맥북 등록 호가 중앙값/사분위"
+    }
+  ],
+  "items": [
+    {
+      "id": "mac-studio-m1-max-32",
+      "model": "Mac Studio M1 Max",
+      "spec": "32GB / 512GB~1TB",
+      "mem": 32,
+      "listings": [
+        {
+          "title": "맥 스튜디오 M1 max (2022) 32gb/1tb 급매",
+          "price": 1600000,
+          "url": "https://cafe.naver.com/inmacbookmarket/553163",
+          "source": "맥쓰사 장터",
+          "date": "2026-12-08",
+          "note": "10코어·24GPU, 택배 5,000원"
+        },
+        {
+          "title": "맥스튜디오 m1 max 32g 1tb 1테라",
+          "price": 1960000,
+          "url": "https://web.joongna.com/product/234469690",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "13시간 전 등록"
+        },
+        {
+          "title": "2022 맥스튜디오 m1 max 10코어 /gpu 24 / 램 32 /1tb",
+          "price": 1900000,
+          "url": "https://web.joongna.com/product/232621324",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m1-ultra-64",
+      "model": "Mac Studio M1 Ultra",
+      "spec": "64GB / 1TB",
+      "mem": 64,
+      "note": "12-11 00:55 기준 판매중 0건. 12-10에는 400만~430만원대(중고나라) 매물이 있었고 이후 판매완료.",
+      "listings": [],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m2-max-32",
+      "model": "Mac Studio M2 Max",
+      "spec": "32GB / 512GB~2TB",
+      "mem": 32,
+      "listings": [
+        {
+          "title": "맥스튜디오 M2MAx 2테라 32기가램",
+          "price": 3200000,
+          "url": "https://m.bunjang.co.kr/products/427138121",
+          "source": "번개장터",
+          "date": "2026-12-11",
+          "note": "3시간 전 갱신"
+        },
+        {
+          "title": "M2 Max 맥스튜디오",
+          "price": 3500000,
+          "url": "https://web.joongna.com/product/234038688",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m2-max-64",
+      "model": "Mac Studio M2 Max",
+      "spec": "64GB / 512GB~1TB",
+      "mem": 64,
+      "listings": [
+        {
+          "title": "맥스튜디오 M2 Max 64G/512G 팝니다 (로컬 AI / 영상편집 추천)",
+          "price": 3300000,
+          "url": "https://web.joongna.com/product/234691758",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "1일 전 등록"
+        },
+        {
+          "title": "맥스튜디오 M2Max 1TB 64GB",
+          "price": 3780000,
+          "url": "https://web.joongna.com/product/233835163",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m2-max-96",
+      "model": "Mac Studio M2 Max",
+      "spec": "96GB / 512GB (38GPU 풀칩)",
+      "mem": 96,
+      "listings": [
+        {
+          "title": "맥스튜디오 M2MAX 96GB/512GB 풀칩 38GPU",
+          "price": 5000000,
+          "url": "https://web.joongna.com/product/234714692",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "무료배송"
+        },
+        {
+          "title": "맥스튜디오 M2MAX 96GB/512GB 풀칩 38GPU",
+          "price": 5000000,
+          "url": "https://www.clien.net/service/board/sold/19304637",
+          "source": "클리앙 회원중고장터",
+          "date": "2026-12-09"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m2-ultra-64",
+      "model": "Mac Studio M2 Ultra",
+      "spec": "64GB / 1TB~2TB",
+      "mem": 64,
+      "listings": [
+        {
+          "title": "맥 스튜디오 M2 Ultra(64GB/1TB) 팝니다.",
+          "price": 4300000,
+          "url": "https://cafe.naver.com/inmacbookmarket/553245",
+          "source": "맥쓰사 장터",
+          "date": "2026-12-10"
+        },
+        {
+          "title": "맥스튜디오 Mac Studio M2 울트라 60/20 GPU / RAM 64GB / SSD 1TB",
+          "price": 4600000,
+          "url": "https://m.bunjang.co.kr/products/459305346",
+          "source": "번개장터",
+          "date": "2026-12-11",
+          "note": "4시간 전 갱신"
+        },
+        {
+          "title": "애플 맥스튜디오 M2 Ultra 24코어 60코어 64GB 2TB",
+          "price": 4900000,
+          "url": "https://m.bunjang.co.kr/products/458147973",
+          "source": "번개장터",
+          "date": "2026-12-11",
+          "note": "11시간 전 갱신"
+        },
+        {
+          "title": "Mac Studio 맥스튜디오 M2 Ultra 64GB 2TB 풀박스",
+          "price": 4900000,
+          "url": "https://web.joongna.com/product/234657025",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "3일 전 등록"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m2-ultra-128",
+      "model": "Mac Studio M2 Ultra",
+      "spec": "128GB / 1TB~2TB",
+      "mem": 128,
+      "note": "12-11 00:55 기준 중고나라·번개장터·맥쓰사 장터 모두 판매중 0건. 참고로 12-10 확인된 당근 거래완료가는 650만(2TB·애플케어 2028-01)과 780만(1TB)이었습니다.",
+      "listings": [],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m2-ultra-192",
+      "model": "Mac Studio M2 Ultra",
+      "spec": "192GB / 8TB (76GPU 풀칩)",
+      "mem": 192,
+      "listings": [
+        {
+          "title": "맥스튜디오 M2 Ultra 192GB 8TB 최상위 GPU 76코어 풀칩",
+          "price": 10500000,
+          "url": "https://m.bunjang.co.kr/products/450251790",
+          "source": "번개장터",
+          "date": "2026-12-10",
+          "note": "판매중·경기 안산, 12-08 갱신"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m3-ultra-96",
+      "model": "Mac Studio M3 Ultra",
+      "spec": "96GB / 2TB",
+      "mem": 96,
+      "listings": [
+        {
+          "title": "맥스튜디오 M3 Ultra 96/2TB",
+          "price": 7100000,
+          "url": "https://web.joongna.com/product/234327347",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "3일 전 등록"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m3-ultra-512",
+      "model": "Mac Studio M3 Ultra",
+      "spec": "512GB / 4TB",
+      "mem": 512,
+      "listings": [
+        {
+          "title": "맥스튜디오 M3 Ultra 512gb 4TB (케어플 ~29.1)",
+          "price": 26000000,
+          "url": "https://web.joongna.com/product/234314267",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "1일 전 등록"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m4-max-36",
+      "model": "Mac Studio M4 Max",
+      "spec": "36GB / 512GB",
+      "mem": 36,
+      "listings": [
+        {
+          "title": "애플 맥스튜디오 m4max 36G 512SSD",
+          "price": 3000000,
+          "url": "https://web.joongna.com/product/234716801",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "1일 전 등록"
+        },
+        {
+          "title": "(초급처) 풀박스 맥스튜디오 M4 Max 36GB 메모리 512GB SSD",
+          "price": 3180000,
+          "url": "https://web.joongna.com/product/234643845",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "4일 전 등록"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m4-max-48",
+      "model": "Mac Studio M4 Max",
+      "spec": "48GB / 1TB~2TB",
+      "mem": 48,
+      "listings": [
+        {
+          "title": "맥스튜디오 m4max 48램 2tb 보증기간o",
+          "price": 4400000,
+          "url": "https://web.joongna.com/product/234503338",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "3일 전 등록"
+        },
+        {
+          "title": "애플 맥스튜디오 m4max 48GB 2TB",
+          "price": 4500000,
+          "url": "https://web.joongna.com/product/233957107",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "2일 전 등록"
+        },
+        {
+          "title": "맥스튜디오 m4 max 16cpu/40gpu/48gb/1TB 팝니다",
+          "price": 4700000,
+          "url": "https://web.joongna.com/product/231926909",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m4-max-64",
+      "model": "Mac Studio M4 Max",
+      "spec": "64GB / 1TB",
+      "mem": 64,
+      "listings": [
+        {
+          "title": "맥스튜디오 m4 max 64gb 1tb 애플케어플러스",
+          "price": 4900000,
+          "url": "https://web.joongna.com/product/233194342",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "맥스튜디오 M4 Max 64기가 1테라 팝니다",
+          "price": 5000000,
+          "url": "https://web.joongna.com/product/234695255",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "6시간 전 등록·무료배송"
+        },
+        {
+          "title": "맥스튜디오 m4 max 64gb 1tb",
+          "price": 5500000,
+          "url": "https://web.joongna.com/product/231886520",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m4-max-128",
+      "model": "Mac Studio M4 Max",
+      "spec": "128GB / 1TB~4TB",
+      "mem": 128,
+      "listings": [
+        {
+          "title": "맥스튜디오 m4 max 128gb 1tb",
+          "price": 8200000,
+          "url": "https://web.joongna.com/product/231886583",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "맥스튜디오 Mac Studio M4 Max 128gb 4tb",
+          "price": 8990000,
+          "url": "https://web.joongna.com/product/230807536",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m5-max-36",
+      "model": "Mac Studio M5 Max",
+      "spec": "36GB / 512GB",
+      "mem": 36,
+      "listings": [
+        {
+          "title": "맥스튜디오 m5max 32gb/512gb 신품급",
+          "price": 3400000,
+          "url": "https://web.joongna.com/product/234690481",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "12시간 전 등록"
+        },
+        {
+          "title": "미개봉 맥스튜디오 M5 Max 18코어 36기가램 512 팝니다",
+          "price": 3590000,
+          "url": "https://web.joongna.com/product/234521143",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "미개봉"
+        },
+        {
+          "title": "(새제품) 맥스튜디오 m5 max 36g/512g",
+          "price": 3600000,
+          "url": "https://web.joongna.com/product/234740246",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m5-max-48",
+      "model": "Mac Studio M5 Max",
+      "spec": "48GB / 512GB",
+      "mem": 48,
+      "listings": [
+        {
+          "title": "애플 맥스튜디오 M5max 48GB 512기가",
+          "price": 4150000,
+          "url": "https://web.joongna.com/product/234702474",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "1일 전 등록"
+        },
+        {
+          "title": "맥스튜디오 m5 max 48기가 512기가",
+          "price": 4300000,
+          "url": "https://web.joongna.com/product/234524243",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "무료배송"
+        },
+        {
+          "title": "맥스튜디오 m5 max 48 / 512",
+          "price": 4400000,
+          "url": "https://m.bunjang.co.kr/products/459282746",
+          "source": "번개장터",
+          "date": "2026-12-11",
+          "note": "2시간 전 갱신"
+        },
+        {
+          "title": "맥스튜디오 M5 MAX 18/40 Core 48/512GB",
+          "price": 4500000,
+          "url": "https://web.joongna.com/product/234745849",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "10시간 전 등록"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m5-max-64",
+      "model": "Mac Studio M5 Max",
+      "spec": "64GB / 1TB",
+      "mem": 64,
+      "listings": [
+        {
+          "title": "맥스튜디오 M5 Max 64GB 1TB",
+          "price": 4750000,
+          "url": "https://web.joongna.com/product/233552381",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "게시글에 사기의심 표시 있음"
+        },
+        {
+          "title": "맥스튜디오 M5 Max 64. 1T",
+          "price": 6200000,
+          "url": "https://web.joongna.com/product/233484215",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-studio-m5-ultra-256",
+      "model": "Mac Studio M5 Ultra",
+      "spec": "256GB / 1TB",
+      "mem": 256,
+      "listings": [
+        {
+          "title": "맥스튜디오 M5 ULTRA 256 1T ssd",
+          "price": 17000000,
+          "url": "https://web.joongna.com/product/234633676",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "4일 전 등록"
+        }
+      ],
+      "cat": "mac-studio",
+      "group": "Mac Studio",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m1-8",
+      "model": "Mac mini M1",
+      "spec": "8GB / 256GB",
+      "mem": 8,
+      "listings": [
+        {
+          "title": "애플 맥미니 m1 실버 기본형",
+          "price": 420000,
+          "url": "https://web.joongna.com/product/234653435",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "13시간 전 등록·무료배송"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m1-16",
+      "model": "Mac mini M1",
+      "spec": "16GB / 2TB",
+      "mem": 16,
+      "listings": [
+        {
+          "title": "[정품박스포함] 맥미니 M1 16GB/2TB",
+          "price": 840000,
+          "url": "https://web.joongna.com/product/234758351",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "3시간 전 등록"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m2-8",
+      "model": "Mac mini M2",
+      "spec": "8GB / 256GB",
+      "mem": 8,
+      "listings": [
+        {
+          "title": "애플 맥미니 M2 2023년형 판매합니다 (8GB / 256GB)",
+          "price": 530000,
+          "url": "https://web.joongna.com/product/234734751",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "맥미니 m2 256gb 8gb 팔아요",
+          "price": 530000,
+          "url": "https://web.joongna.com/product/234723003",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m2-24",
+      "model": "Mac mini M2",
+      "spec": "24GB / 1TB",
+      "mem": 24,
+      "listings": [
+        {
+          "title": "맥미니 M2 24GB/1TB + 매직키보드 + 매직 트랙패드",
+          "price": 1149000,
+          "url": "https://web.joongna.com/product/233755939",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "5시간 전 등록·구성품 포함"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m2pro-16",
+      "model": "Mac mini M2 Pro",
+      "spec": "16GB / 512GB",
+      "mem": 16,
+      "listings": [
+        {
+          "title": "m2pro 512gb 16ram 맥미니",
+          "price": 790000,
+          "url": "https://web.joongna.com/product/234707064",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "8시간 전 등록"
+        },
+        {
+          "title": "맥미니 M2pro 16램 / 512GB + 애플 트랙패드",
+          "price": 890000,
+          "url": "https://web.joongna.com/product/234740646",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m4-16-256",
+      "model": "Mac mini M4",
+      "spec": "16GB / 256GB",
+      "mem": 16,
+      "listings": [
+        {
+          "title": "애플 맥미니 M4 16GB 256gb",
+          "price": 720000,
+          "url": "https://web.joongna.com/product/234728156",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "9시간 전 등록"
+        },
+        {
+          "title": "애플 맥미니 M4 16GB 256GB 실버 S급",
+          "price": 900000,
+          "url": "https://web.joongna.com/product/234611198",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "(박스 포장 미개봉)Apple 맥 미니 M4 RAM 16GB SSD 256GB",
+          "price": 1100000,
+          "url": "https://web.joongna.com/product/234741300",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "미개봉"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m4-16-512",
+      "model": "Mac mini M4",
+      "spec": "16GB / 512GB",
+      "mem": 16,
+      "listings": [
+        {
+          "title": "애플 맥미니 M4, 16GB, SSD 512GB",
+          "price": 900000,
+          "url": "https://web.joongna.com/product/234751814",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "7시간 전 등록"
+        },
+        {
+          "title": "(미개봉)애플 맥미니 M4 512GB",
+          "price": 950000,
+          "url": "https://web.joongna.com/product/234724513",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "미개봉"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m4-16-1t",
+      "model": "Mac mini M4",
+      "spec": "16GB / 1TB",
+      "mem": 16,
+      "listings": [
+        {
+          "title": "미개봉 새상품) 맥미니 M4 16gb 1TB",
+          "price": 1520000,
+          "url": "https://web.joongna.com/product/234602076",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "미개봉"
+        },
+        {
+          "title": "애플 맥미니 m4 10코어 16램 1테라 미개봉",
+          "price": 1800000,
+          "url": "https://web.joongna.com/product/234712991",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m4-24",
+      "model": "Mac mini M4",
+      "spec": "24GB / 256GB~1TB",
+      "mem": 24,
+      "listings": [
+        {
+          "title": "애플 맥미니 M4 24/256",
+          "price": 1250000,
+          "url": "https://web.joongna.com/product/234723085",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "1시간 전 등록"
+        },
+        {
+          "title": "맥미니 M4 24기가램 1테라 미개봉",
+          "price": 2000000,
+          "url": "https://web.joongna.com/product/233204644",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m4pro-48",
+      "model": "Mac mini M4 Pro",
+      "spec": "48GB / 1TB",
+      "mem": 48,
+      "listings": [
+        {
+          "title": "애플 맥 미니 M4 PRO 48G/1TB 판매합니다",
+          "price": 2100000,
+          "url": "https://web.joongna.com/product/234758265",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "3시간 전 등록"
+        },
+        {
+          "title": "맥미니 M4 Pro (48G / 1TB)",
+          "price": 3200000,
+          "url": "https://web.joongna.com/product/234560656",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m5pro-24",
+      "model": "Mac mini M5 Pro",
+      "spec": "24GB / 1TB",
+      "mem": 24,
+      "listings": [
+        {
+          "title": "애플 맥미니 M5 Pro 24GB 1TB",
+          "price": 3200000,
+          "url": "https://web.joongna.com/product/234012908",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m6-16",
+      "model": "Mac mini M6",
+      "spec": "16GB / 256GB",
+      "mem": 16,
+      "listings": [
+        {
+          "title": "맥미니 m6 16gb 256gb 미개봉 일본구매",
+          "price": 700000,
+          "url": "https://web.joongna.com/product/234724258",
+          "source": "중고나라",
+          "date": "2026-12-11",
+          "note": "32분 전 등록·미개봉"
+        },
+        {
+          "title": "맥미니 M6 (16GB, 256GB) 판매합니다",
+          "price": 830000,
+          "url": "https://web.joongna.com/product/234761246",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "[미개봉 새제품] Mac mini 맥미니 M6 (16GB/256GB)",
+          "price": 1240000,
+          "url": "https://web.joongna.com/product/234492960",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m6-24",
+      "model": "Mac mini M6",
+      "spec": "24GB / 256GB",
+      "mem": 24,
+      "listings": [
+        {
+          "title": "애플 맥미니 M6 24GB / 256GB 풀박스 판매합니다",
+          "price": 1600000,
+          "url": "https://web.joongna.com/product/234749058",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "mac-mini-m6-32",
+      "model": "Mac mini M6",
+      "spec": "32GB / 256GB",
+      "mem": 32,
+      "listings": [
+        {
+          "title": "애플 신형 맥 미니 M6/32GB/256GB 개봉/미사용",
+          "price": 2050000,
+          "url": "https://web.joongna.com/product/234722464",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "cat": "mac-mini",
+      "group": "Mac mini",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "macbook-air-m1-8",
+      "model": "MacBook Air M1",
+      "spec": "8GB / 256GB",
+      "mem": 8,
+      "listings": [
+        {
+          "title": "부산 맥북에어M1 8GB/256GB 그레이",
+          "price": 429000,
+          "url": "https://cafe.naver.com/inmacbookmarket/553252",
+          "source": "맥쓰사 장터",
+          "date": "2026-12-10"
+        }
+      ],
+      "cat": "macbook",
+      "group": "MacBook",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "macbook-pro-2019-16",
+      "model": "MacBook Pro 16 (2019, Intel)",
+      "spec": "i9 / 1TB / 5500M",
+      "mem": 0,
+      "listings": [
+        {
+          "title": "부산 맥북프로2019 16인치 i9 / 1TB / 5500M 고급형",
+          "price": 579000,
+          "url": "https://cafe.naver.com/inmacbookmarket/553247",
+          "source": "맥쓰사 장터",
+          "date": "2026-12-10"
+        }
+      ],
+      "cat": "macbook",
+      "group": "MacBook",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "macbook-pro-14-m1pro",
+      "model": "MacBook Pro 14 (2021)",
+      "spec": "M1 Pro 16GB / 1TB",
+      "mem": 16,
+      "listings": [
+        {
+          "title": "2021 맥북프로 14\" M1 Pro/16GB/1TB 실버 · 배터리 93%·사이클 31",
+          "price": 1200000,
+          "url": "https://cafe.naver.com/inmacbookmarket/553242",
+          "source": "맥쓰사 장터",
+          "date": "2026-12-10"
+        }
+      ],
+      "cat": "macbook",
+      "group": "MacBook",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "macbook-air-m4-15",
+      "model": "MacBook Air 15 (M4)",
+      "spec": "16GB / 1TB (미개봉)",
+      "mem": 16,
+      "listings": [
+        {
+          "title": "미개봉 맥북 에어 M4 15인치 16/1TB 스타라이트 한글 키보드",
+          "price": 2100000,
+          "url": "https://cafe.naver.com/inmacbookmarket/553237",
+          "source": "맥쓰사 장터",
+          "date": "2026-12-10",
+          "note": "미개봉"
+        }
+      ],
+      "cat": "macbook",
+      "group": "MacBook",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "macbook-pro-16-m5max",
+      "model": "MacBook Pro 16 (M5 Max)",
+      "spec": "48GB / 2TB",
+      "mem": 48,
+      "listings": [
+        {
+          "title": "(애케플O)맥북프로16 M5max 18코어/40코어/48램/2TB 나노텍스쳐",
+          "price": 6650000,
+          "url": "https://cafe.naver.com/inmacbookmarket/553240",
+          "source": "맥쓰사 장터",
+          "date": "2026-12-10",
+          "note": "애플케어플러스 포함"
+        }
+      ],
+      "cat": "macbook",
+      "group": "MacBook",
+      "sourceName": "중고나라·번개장터·클리앙·맥쓰사",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "판매중 매물 호가"
+    },
+    {
+      "id": "pc-rtx-5090-32gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 5090 32GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 8200000,
+        "high": 9237500,
+        "median": 8700000,
+        "sample": 82,
+        "basis": "최근 60일 등록 호가 82건"
+      },
+      "listings": [
+        {
+          "title": "MSI 지포스 RTX 5090 뱅가드 SOC D7 32GB",
+          "price": 9300000,
+          "url": "https://web.joongna.com/product/233395292",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "조탁 5090 oc 그래픽카드",
+          "price": 9300000,
+          "url": "https://web.joongna.com/product/233392778",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "MSI RTX 5090 슈프림 SOC 32GB 풀박스 (청주 직거래)",
+          "price": 10000000,
+          "url": "https://web.joongna.com/product/233377782",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "RTX5090 어로스 스텔스 미개봉 새제품",
+          "price": 9450000,
+          "url": "https://web.joongna.com/product/233374553",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "MSI RTX 5090 슈프림 SOC D7 32G 하이퍼프로져 미개봉신품",
+          "price": 9300000,
+          "url": "https://web.joongna.com/product/233371208",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-5090",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-5080-16gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 5080 16GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 2100000,
+        "high": 2400000,
+        "median": 2200000,
+        "sample": 222,
+        "basis": "최근 60일 등록 호가 222건"
+      },
+      "listings": [
+        {
+          "title": "[미개봉] 컬러풀 RTX 5080 울트라 OC 화이트 (COLORFUL ULTRA OC White D7 16GB)",
+          "price": 1800000,
+          "url": "https://web.joongna.com/product/233395598",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "5080 아스트랄 중고제품 판매합니다",
+          "price": 2200000,
+          "url": "https://web.joongna.com/product/233394764",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "(미개봉)5080 울트라 화이트",
+          "price": 2400000,
+          "url": "https://web.joongna.com/product/233390790",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "미개봉 zotac rtx5080 amp infinity 20주년기념",
+          "price": 2350000,
+          "url": "https://web.joongna.com/product/233381468",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "MSI 지포스 RTX 5080 VANGUARD SOC 16GB 뱅가드 판매합니다",
+          "price": 2300000,
+          "url": "https://web.joongna.com/product/233379643",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-5080",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-5070-ti-16gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 5070 Ti 16GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 1300000,
+        "high": 1670000,
+        "median": 1550000,
+        "sample": 109,
+        "basis": "최근 60일 등록 호가 109건"
+      },
+      "listings": [
+        {
+          "title": "5070 ti 가야르도 갈라도",
+          "price": 1550000,
+          "url": "https://web.joongna.com/product/233395613",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "이엠텍 5070ti",
+          "price": 1650000,
+          "url": "https://web.joongna.com/product/233394403",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "부산 / rtx5070ti 미라클 화이트 풀박스",
+          "price": 1800000,
+          "url": "https://web.joongna.com/product/233382220",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "컬러풀 5070 ti BATTLE AX 미개봉 새상품 판매",
+          "price": 1600000,
+          "url": "https://web.joongna.com/product/233379464",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "이엠텍 5070 ti 미라클",
+          "price": 1800000,
+          "url": "https://web.joongna.com/product/233378052",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-5070-Ti",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-5060-ti-16gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 5060 Ti 16GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 520000,
+        "high": 670000,
+        "median": 640000,
+        "sample": 103,
+        "basis": "최근 60일 등록 호가 103건"
+      },
+      "listings": [
+        {
+          "title": "PNY RTX 5060Ti OC DUAL 8GB",
+          "price": 520000,
+          "url": "https://web.joongna.com/product/233377273",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "Asus dual 지포스 Rtx 5060ti 8GB 미개봉 새제품",
+          "price": 700000,
+          "url": "https://web.joongna.com/product/233378447",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "msi RTX 5060 Ti 8gb",
+          "price": 600000,
+          "url": "https://web.joongna.com/product/233365588",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "미개봉. ASUS DUAL RTX 5060 Ti OC D6 8GB",
+          "price": 650000,
+          "url": "https://web.joongna.com/product/233357626",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "기가바이트 RTX 5060 Ti 8G 그래픽카드-아직미개봉",
+          "price": 640000,
+          "url": "https://web.joongna.com/product/233356445",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-5060-Ti",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-5060-8gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 5060 8GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 550000,
+        "high": 600000,
+        "median": 570000,
+        "sample": 43,
+        "basis": "최근 60일 등록 호가 43건"
+      },
+      "listings": [
+        {
+          "title": "Galax 갤럭시 RTX5060 원클릭 OC V2 D7 8GB",
+          "price": 570000,
+          "url": "https://web.joongna.com/product/233395274",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "RTX5060 MANLI PolarFox OC 8G",
+          "price": 580000,
+          "url": "https://web.joongna.com/product/233395421",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "RTX 5060 원팬 그래픽카드",
+          "price": 650000,
+          "url": "https://web.joongna.com/product/233388031",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "rtx5060 미개봉 새제품",
+          "price": 620000,
+          "url": "https://web.joongna.com/product/233369381",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "rtx-5060 팝니다",
+          "price": 390000,
+          "url": "https://web.joongna.com/product/233347892",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-5060",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-4090-24gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 4090 24GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 4100000,
+        "high": 4200000,
+        "median": 4120000,
+        "sample": 47,
+        "basis": "최근 60일 등록 호가 47건"
+      },
+      "listings": [
+        {
+          "title": "RTX 4090 그래픽카드 팝니다",
+          "price": 4000000,
+          "url": "https://web.joongna.com/product/233393034",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "판매합니다 GIGABYTE 지포스 RTX 4090 Gaming OC D6X 24GB 피씨디렉트",
+          "price": 4000000,
+          "url": "https://web.joongna.com/product/233377875",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "rtx 4090 rog strix 팝니다",
+          "price": 4100000,
+          "url": "https://web.joongna.com/product/233353014",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "ASUS ROG STRIX RTX 4090 WHITE OC 24GB",
+          "price": 4200000,
+          "url": "https://web.joongna.com/product/233348199",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "rtx 4090 24gb rog strix 최상위 등급",
+          "price": 4200000,
+          "url": "https://web.joongna.com/product/233341431",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-4090",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-3090-24gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 3090 24GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 1670000,
+        "high": 1780000,
+        "median": 1700000,
+        "sample": 93,
+        "basis": "최근 60일 등록 호가 93건"
+      },
+      "listings": [
+        {
+          "title": "GIGABYTE RTX 3090 게이밍 OC (내용확인)",
+          "price": 1350000,
+          "url": "https://web.joongna.com/product/233395650",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "이엠텍 RTX 3090 터보젯 OC 24GB 풀박스 팝니다",
+          "price": 1700000,
+          "url": "https://web.joongna.com/product/233378036",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "지포스 RTX 3090 O24G GAMING ASUS ROG STRIX",
+          "price": 1600000,
+          "url": "https://web.joongna.com/product/233367365",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "RTX 3090 화이트 그래픽카드",
+          "price": 1850000,
+          "url": "https://web.joongna.com/product/233365629",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "부산 rtx3090fe 3090fe 풀박스",
+          "price": 1600000,
+          "url": "https://web.joongna.com/product/233356509",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-3090",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-3090-ti-24gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 3090 Ti 24GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 1700000,
+        "high": 1875000,
+        "median": 1800000,
+        "sample": 15,
+        "basis": "최근 60일 등록 호가 15건"
+      },
+      "listings": [
+        {
+          "title": "3090ti hof판매합니다.",
+          "price": 1800000,
+          "url": "https://web.joongna.com/product/233393302",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "rtx3090ti 4장 + nvlink 4슬롯 2개 세트 팝니다.",
+          "price": 9250000,
+          "url": "https://web.joongna.com/product/233356435",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "ZOTAC RTX 3090 Tㄷi AMP Extreme Holo",
+          "price": 1300000,
+          "url": "https://web.joongna.com/product/233338431",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "3090ti 슈프림",
+          "price": 1800000,
+          "url": "https://web.joongna.com/product/233299366",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "[판매] 갤럭시 RTX 3090TI 판매합니다.",
+          "price": 1900000,
+          "url": "https://web.joongna.com/product/233298521",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-3090-Ti",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-3080-ti-12gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 3080 Ti 12GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 550000,
+        "high": 650000,
+        "median": 605000,
+        "sample": 86,
+        "basis": "최근 60일 등록 호가 86건"
+      },
+      "listings": [
+        {
+          "title": "지포스 3080ti 12gb 3060ti와 추금거래 또는 판매합니다",
+          "price": 600000,
+          "url": "https://web.joongna.com/product/233385662",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "RTX 3080TI",
+          "price": 570000,
+          "url": "https://web.joongna.com/product/233383507",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "ZOTAC GAMING 지포스 RTX 3080 Ti 검은 호랑이 기념판 D6X 12GB",
+          "price": 590000,
+          "url": "https://web.joongna.com/product/233371197",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "ASUS ROG STRIX RTX 3080 Ti OC 12GB",
+          "price": 720000,
+          "url": "https://web.joongna.com/product/233370038",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "갤럭시 rtx3080ti sg 12기가",
+          "price": 530000,
+          "url": "https://web.joongna.com/product/233368950",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-3080-Ti",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-3080-10gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 3080 10GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 450000,
+        "high": 490000,
+        "median": 460000,
+        "sample": 83,
+        "basis": "최근 60일 등록 호가 83건"
+      },
+      "listings": [
+        {
+          "title": "RTX 3080 그래픽카드 팝니다",
+          "price": 470000,
+          "url": "https://web.joongna.com/product/233392007",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "RTX 3080 10G iGAME ULTRA OC",
+          "price": 450000,
+          "url": "https://web.joongna.com/product/233376281",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "RTX 3080 gaming trio X 10GB 그래픽카드 상태 최상",
+          "price": 480000,
+          "url": "https://web.joongna.com/product/233334423",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "RTX3080 MSI 슈프림",
+          "price": 500000,
+          "url": "https://web.joongna.com/product/233326569",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "MSI 슈프림 X 3080",
+          "price": 450000,
+          "url": "https://web.joongna.com/product/233299134",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-3080",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-4060-ti-8gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 4060 Ti 8GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 450000,
+        "high": 533750,
+        "median": 500000,
+        "sample": 78,
+        "basis": "최근 60일 등록 호가 78건"
+      },
+      "listings": [
+        {
+          "title": "4060ti 컬러풀",
+          "price": 450000,
+          "url": "https://web.joongna.com/product/233378620",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "MSI 지포스 RTX 4060Ti 8gb",
+          "price": 450000,
+          "url": "https://web.joongna.com/product/233375718",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "4060ti 8g 팝니다",
+          "price": 580000,
+          "url": "https://web.joongna.com/product/233371954",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "RTX 4060TI 화이트",
+          "price": 520000,
+          "url": "https://web.joongna.com/product/233353774",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "ASUS 듀얼 지포스 RTX 4060 Ti OC 8기가",
+          "price": 450000,
+          "url": "https://web.joongna.com/product/233342481",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-4060-Ti",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-4060-8gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 4060 8GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 400000,
+        "high": 449000,
+        "median": 420000,
+        "sample": 62,
+        "basis": "최근 60일 등록 호가 62건"
+      },
+      "listings": [
+        {
+          "title": "기가바이트 4060 aero",
+          "price": 450000,
+          "url": "https://web.joongna.com/product/233362333",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "ASUS RTX 4060 그래픽카드",
+          "price": 400000,
+          "url": "https://web.joongna.com/product/233340399",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "신품급.보증28년3월) 컬러풀 RTX 4060 Ultra 화이트 DUO OC 팝니다.",
+          "price": 459000,
+          "url": "https://web.joongna.com/product/233337555",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "보증有) 이엠텍 RTX 4060 STORM X Dual OC D6 8GB 팝니다.",
+          "price": 449000,
+          "url": "https://web.joongna.com/product/233337211",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "보증28년3월) 만리 RTX 4060 대원CTS 정품 팝니다",
+          "price": 449000,
+          "url": "https://web.joongna.com/product/233337240",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-4060",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-3060-12gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 3060 12GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 300000,
+        "high": 349500,
+        "median": 320000,
+        "sample": 59,
+        "basis": "최근 60일 등록 호가 59건"
+      },
+      "listings": [
+        {
+          "title": "RTX 3060 12g 그래픽카드",
+          "price": 300000,
+          "url": "https://web.joongna.com/product/233391470",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "이엠텍 RTX 3060 12GB STORM X DUAL OC / 박스 보유 / 테스트 정상",
+          "price": 280000,
+          "url": "https://web.joongna.com/product/233377793",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "RTX 3060 그래픽카드 12GB",
+          "price": 300000,
+          "url": "https://web.joongna.com/product/233359172",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "지포스 RTX 3060 그래픽카드",
+          "price": 500000,
+          "url": "https://web.joongna.com/product/233354185",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "3060 12gb 팝니다",
+          "price": 330000,
+          "url": "https://web.joongna.com/product/233306169",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-3060",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-rtx-3070-8gb",
+      "cat": "gpu",
+      "group": "GPU",
+      "model": "RTX 3070 8GB",
+      "spec": "그래픽카드",
+      "mem": 0,
+      "stat": {
+        "low": 320000,
+        "high": 350000,
+        "median": 340000,
+        "sample": 71,
+        "basis": "최근 60일 등록 호가 71건"
+      },
+      "listings": [
+        {
+          "title": "MSI RTX 3070 게이밍 Z 트리오 LHR 판매",
+          "price": 350000,
+          "url": "https://web.joongna.com/product/233374914",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "rtx 3070 팔아요",
+          "price": 320000,
+          "url": "https://web.joongna.com/product/233372496",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "컬러풀 RTX 3070",
+          "price": 300000,
+          "url": "https://web.joongna.com/product/233363393",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "조텍RTX3070 그래픽카드",
+          "price": 348000,
+          "url": "https://web.joongna.com/product/233363218",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "RTX3070 팝니다.",
+          "price": 330000,
+          "url": "https://web.joongna.com/product/233359075",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/%EA%B7%B8%EB%9E%98%ED%94%BD%EC%B9%B4%EB%93%9C/RTX-3070",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ryzen-9-9950x3d",
+      "cat": "cpu",
+      "group": "CPU",
+      "model": "Ryzen 9 9950X3D",
+      "spec": "CPU",
+      "mem": 0,
+      "stat": {
+        "low": 509370,
+        "high": 830000,
+        "median": 800000,
+        "sample": 39,
+        "basis": "최근 60일 등록 호가 39건"
+      },
+      "listings": [
+        {
+          "title": "라이젠 9950x3d 정발",
+          "price": 800000,
+          "url": "https://web.joongna.com/product/233364865",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD 9950X3D 대원CTS",
+          "price": 850000,
+          "url": "https://web.joongna.com/product/233350598",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "[울산] 미개봉 AMD 라이젠 9950X3D 팝니다",
+          "price": 860000,
+          "url": "https://web.joongna.com/product/233342636",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD그래니트 릿지 9950X3D2 Dual Edition 멀티팩 정품 미개봉",
+          "price": 880000,
+          "url": "https://web.joongna.com/product/233267362",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD 라이젠 9950x3D CPU",
+          "price": 830000,
+          "url": "https://web.joongna.com/product/233164998",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-9-9950X3D",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ryzen-7-9800x3d",
+      "cat": "cpu",
+      "group": "CPU",
+      "model": "Ryzen 7 9800X3D",
+      "spec": "CPU",
+      "mem": 0,
+      "stat": {
+        "low": 550000,
+        "high": 580000,
+        "median": 560000,
+        "sample": 125,
+        "basis": "최근 60일 등록 호가 125건"
+      },
+      "listings": [
+        {
+          "title": "AMD 9800x3D 미개봉",
+          "price": 530000,
+          "url": "https://web.joongna.com/product/233394287",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠 9800X3D 멀티팩 미개봉",
+          "price": 545000,
+          "url": "https://web.joongna.com/product/233252199",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "[미개봉] 멀티팩 정품 AMD 라이젠 7 9800x3D CPU 보증3년",
+          "price": 540000,
+          "url": "https://web.joongna.com/product/233391819",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "9800x3d 새제품 판매합니다.",
+          "price": 540000,
+          "url": "https://web.joongna.com/product/233386461",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "대원CTS 정품 9800X3D 보증 29년 6월까지",
+          "price": 550000,
+          "url": "https://web.joongna.com/product/233384472",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-7-9800X3D",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ryzen-9-7950x3d",
+      "cat": "cpu",
+      "group": "CPU",
+      "model": "Ryzen 9 7950X3D",
+      "spec": "CPU",
+      "mem": 0,
+      "stat": {
+        "low": 406283,
+        "high": 455000,
+        "median": 406666,
+        "sample": 19,
+        "basis": "최근 60일 등록 호가 19건"
+      },
+      "listings": [
+        {
+          "title": "AMD 라이젠9-5세대 7950X3D",
+          "price": 460000,
+          "url": "https://web.joongna.com/product/233257616",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "7950x3d",
+          "price": 480000,
+          "url": "https://web.joongna.com/product/233244897",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD 라이젠9-5세대 7950X3D",
+          "price": 480000,
+          "url": "https://web.joongna.com/product/233186702",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠7 7950x3d",
+          "price": 406666,
+          "url": "https://web.joongna.com/product/233139964",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠7 7950x3d",
+          "price": 306666,
+          "url": "https://web.joongna.com/product/233122776",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-9-7950X3D",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ryzen-7-7800x3d",
+      "cat": "cpu",
+      "group": "CPU",
+      "model": "Ryzen 7 7800X3D",
+      "spec": "CPU",
+      "mem": 0,
+      "stat": {
+        "low": 365500,
+        "high": 390000,
+        "median": 380000,
+        "sample": 94,
+        "basis": "최근 60일 등록 호가 94건"
+      },
+      "listings": [
+        {
+          "title": "7800x3d 팝니다",
+          "price": 340000,
+          "url": "https://web.joongna.com/product/233066686",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD 라이젠7 7800X3D 미개봉 새제품 (번들쿨러 포함)",
+          "price": 380000,
+          "url": "https://web.joongna.com/product/233377573",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠 7800x3d 멀티팩 정품 미개봉 팝니다",
+          "price": 367000,
+          "url": "https://web.joongna.com/product/233372356",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "7800x3d",
+          "price": 400000,
+          "url": "https://web.joongna.com/product/233363725",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠 7800x3d 멀티팩 정품 미개봉 팝니다",
+          "price": 370000,
+          "url": "https://web.joongna.com/product/233359601",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-7-7800X3D",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ryzen-9-5950x",
+      "cat": "cpu",
+      "group": "CPU",
+      "model": "Ryzen 9 5950X",
+      "spec": "CPU",
+      "mem": 0,
+      "stat": {
+        "low": 304890,
+        "high": 430000,
+        "median": 331057,
+        "sample": 28,
+        "basis": "최근 60일 등록 호가 28건"
+      },
+      "listings": [
+        {
+          "title": "라이젠9 게이밍 CPU",
+          "price": 400000,
+          "url": "https://web.joongna.com/product/233377455",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "리이젠 5950x 단품",
+          "price": 420000,
+          "url": "https://web.joongna.com/product/233369762",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠9 5950X Cpu",
+          "price": 420000,
+          "url": "https://web.joongna.com/product/233338808",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD 라이젠 9 5950X 대원씨티에스",
+          "price": 461600,
+          "url": "https://web.joongna.com/product/233318493",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD 라이젠 5950X CPU",
+          "price": 405000,
+          "url": "https://web.joongna.com/product/233142614",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-9-5950X",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ryzen-7-5700x",
+      "cat": "cpu",
+      "group": "CPU",
+      "model": "Ryzen 7 5700X",
+      "spec": "CPU",
+      "mem": 0,
+      "stat": {
+        "low": 180000,
+        "high": 192750,
+        "median": 185000,
+        "sample": 12,
+        "basis": "최근 60일 등록 호가 12건"
+      },
+      "listings": [
+        {
+          "title": "라이젠 5700x 벌크 새제품",
+          "price": 190000,
+          "url": "https://web.joongna.com/product/233356212",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "(미개봉) 라이젠 5700x",
+          "price": 195000,
+          "url": "https://web.joongna.com/product/232985540",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠7 5700X",
+          "price": 170000,
+          "url": "https://web.joongna.com/product/233115383",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠7 5700x",
+          "price": 180000,
+          "url": "https://web.joongna.com/product/233005788",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-7-5700X",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ryzen-5-9600x",
+      "cat": "cpu",
+      "group": "CPU",
+      "model": "Ryzen 5 9600X",
+      "spec": "CPU",
+      "mem": 0,
+      "stat": {
+        "low": 189500,
+        "high": 215000,
+        "median": 200000,
+        "sample": 27,
+        "basis": "최근 60일 등록 호가 27건"
+      },
+      "listings": [
+        {
+          "title": "라이젠 9600X",
+          "price": 235000,
+          "url": "https://web.joongna.com/product/233331384",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "amd cpu 9600x",
+          "price": 200000,
+          "url": "https://web.joongna.com/product/233307403",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "amd 라이젠 9600x 미개봉팝니다",
+          "price": 235000,
+          "url": "https://web.joongna.com/product/233280957",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠 5 9600X CPU",
+          "price": 185000,
+          "url": "https://web.joongna.com/product/233243780",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠5 9600x",
+          "price": 195000,
+          "url": "https://web.joongna.com/product/233226772",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-5-9600X",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ryzen-5-7500f",
+      "cat": "cpu",
+      "group": "CPU",
+      "model": "Ryzen 5 7500F",
+      "spec": "CPU",
+      "mem": 0,
+      "stat": {
+        "low": 110000,
+        "high": 127500,
+        "median": 115000,
+        "sample": 35,
+        "basis": "최근 60일 등록 호가 35건"
+      },
+      "listings": [
+        {
+          "title": "라이젠5 7500F",
+          "price": 102000,
+          "url": "https://web.joongna.com/product/233387923",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD 라이젠 7500F (정품)",
+          "price": 100000,
+          "url": "https://web.joongna.com/product/233354405",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "택포)라이젠 7500f cpu",
+          "price": 110000,
+          "url": "https://web.joongna.com/product/233323504",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠7500F (라파엘) (멀티팩(정품))",
+          "price": 110000,
+          "url": "https://web.joongna.com/product/233304973",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD 라이젠 5 7500F, 정품 박스와 번들 쿨러 포함",
+          "price": 120000,
+          "url": "https://web.joongna.com/product/233304139",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-5-7500F",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ryzen-5-7600",
+      "cat": "cpu",
+      "group": "CPU",
+      "model": "Ryzen 5 7600",
+      "spec": "CPU",
+      "mem": 0,
+      "stat": {
+        "low": 109000,
+        "high": 147500,
+        "median": 116000,
+        "sample": 11,
+        "basis": "최근 60일 등록 호가 11건"
+      },
+      "listings": [
+        {
+          "title": "라이젠 amd 7600 내장그래픽 제품. 도인마켓 같은거연락하지마세요",
+          "price": 95000,
+          "url": "https://web.joongna.com/product/233319505",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD Ryzen5 7600 cpu 쿨러없음",
+          "price": 124000,
+          "url": "https://web.joongna.com/product/233265931",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠 7600",
+          "price": 110000,
+          "url": "https://web.joongna.com/product/232974943",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠 7600 cpu 판매합니다",
+          "price": 105000,
+          "url": "https://web.joongna.com/product/232899717",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-5-7600",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ryzen-5-5600x",
+      "cat": "cpu",
+      "group": "CPU",
+      "model": "Ryzen 5 5600X",
+      "spec": "CPU",
+      "mem": 0,
+      "stat": {
+        "low": 140000,
+        "high": 160000,
+        "median": 150000,
+        "sample": 32,
+        "basis": "최근 60일 등록 호가 32건"
+      },
+      "listings": [
+        {
+          "title": "라이젠 5600x cpu판매",
+          "price": 155000,
+          "url": "https://web.joongna.com/product/233395195",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "개별판매 5600x, tuf b550 plus wifi ii, 딥쿨 ak620 black",
+          "price": 150000,
+          "url": "https://web.joongna.com/product/233362546",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠 5600x 팝니다",
+          "price": 150000,
+          "url": "https://web.joongna.com/product/233277106",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD 라이젠5 5600X CPU 판매합니다",
+          "price": 150000,
+          "url": "https://web.joongna.com/product/233259028",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠5 5600X",
+          "price": 140000,
+          "url": "https://web.joongna.com/product/233201756",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-5-5600X",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ryzen-5-5600",
+      "cat": "cpu",
+      "group": "CPU",
+      "model": "Ryzen 5 5600",
+      "spec": "CPU",
+      "mem": 0,
+      "stat": {
+        "low": 137250,
+        "high": 142000,
+        "median": 140000,
+        "sample": 26,
+        "basis": "최근 60일 등록 호가 26건"
+      },
+      "listings": [
+        {
+          "title": "라이젠5 5600",
+          "price": 137000,
+          "url": "https://web.joongna.com/product/233292330",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD라이젠5 5600 정품",
+          "price": 350000,
+          "url": "https://web.joongna.com/product/233295614",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠 5 5600",
+          "price": 140000,
+          "url": "https://web.joongna.com/product/233289698",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "라이젠 CPU 5600",
+          "price": 120000,
+          "url": "https://web.joongna.com/product/233276411",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "AMD 라이젠 5 5600 (5600X 동급) 새제품",
+          "price": 142000,
+          "url": "https://web.joongna.com/product/233240284",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/CPU/Ryzen-5-5600",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-i5-12400f",
+      "cat": "cpu",
+      "group": "CPU",
+      "model": "i5-12400F",
+      "spec": "CPU",
+      "mem": 0,
+      "stat": {
+        "low": 141500,
+        "high": 159900,
+        "median": 150000,
+        "sample": 35,
+        "basis": "최근 60일 등록 호가 35건"
+      },
+      "listings": [
+        {
+          "title": "인텔 i5 12400f cpu 팝니다.",
+          "price": 145000,
+          "url": "https://web.joongna.com/product/233383581",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "인텔 코어 i5-12400F",
+          "price": 143600,
+          "url": "https://web.joongna.com/product/233339020",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "인텔 i5 12400f cpu + 딥쿨 쿨러",
+          "price": 145000,
+          "url": "https://web.joongna.com/product/233262051",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "램오버 수율 좋은 12400F",
+          "price": 170000,
+          "url": "https://web.joongna.com/product/233134992",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "12400F 2ea 안전거래",
+          "price": 280000,
+          "url": "https://web.joongna.com/product/233051737",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/CPU/i5-12400F",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ddr5-32gb-5600",
+      "cat": "ram",
+      "group": "RAM",
+      "model": "DDR5 32GB (5600)",
+      "spec": "메모리",
+      "mem": 0,
+      "stat": {
+        "low": 522500,
+        "high": 615000,
+        "median": 575000,
+        "sample": 14,
+        "basis": "최근 60일 등록 호가 14건"
+      },
+      "listings": [
+        {
+          "title": "삼성 DDR5 5600 32GB PC 램 팝니다. (2개 보유)",
+          "price": 600000,
+          "url": "https://web.joongna.com/product/233395584",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "DDR5 32GB 메모리 2개",
+          "price": 450000,
+          "url": "https://web.joongna.com/product/233349719",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "DDR5 32GB 메모리",
+          "price": 540000,
+          "url": "https://web.joongna.com/product/233189600",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "DDR5 32GB 파인모듈",
+          "price": 600000,
+          "url": "https://web.joongna.com/product/233169869",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "DDR5 메모리 32GB",
+          "price": 700000,
+          "url": "https://web.joongna.com/product/233157222",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/RAM/DDR5-32GB",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ddr5-16gb-5600",
+      "cat": "ram",
+      "group": "RAM",
+      "model": "DDR5 16GB (5600)",
+      "spec": "메모리",
+      "mem": 0,
+      "stat": {
+        "low": 255000,
+        "high": 500000,
+        "median": 270000,
+        "sample": 28,
+        "basis": "최근 60일 등록 호가 28건"
+      },
+      "listings": [
+        {
+          "title": "DDR5 메모리 16GB",
+          "price": 280000,
+          "url": "https://web.joongna.com/product/233365636",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "재발송 DDR5 16GB 메모리 2개 세트",
+          "price": 570000,
+          "url": "https://web.joongna.com/product/233343222",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "ddr5 16gb",
+          "price": 255000,
+          "url": "https://web.joongna.com/product/233325920",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "마이크론 DDR5-6000 16GB 노트북용",
+          "price": 255000,
+          "url": "https://web.joongna.com/product/233325021",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "삼성 DDR5 16GB 5600 메모리",
+          "price": 270000,
+          "url": "https://web.joongna.com/product/233297589",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/RAM/DDR5-16GB",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ddr4-16gb-3200",
+      "cat": "ram",
+      "group": "RAM",
+      "model": "DDR4 16GB (3200)",
+      "spec": "메모리",
+      "mem": 0,
+      "stat": {
+        "low": 100000,
+        "high": 160000,
+        "median": 122500,
+        "sample": 34,
+        "basis": "최근 60일 등록 호가 34건"
+      },
+      "listings": [
+        {
+          "title": "팀그룹 DDR4 16GB 데스크탑 메모리",
+          "price": 100000,
+          "url": "https://web.joongna.com/product/233370721",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "램 16",
+          "price": 88000,
+          "url": "https://web.joongna.com/product/233368316",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "삼성 데스크탑 DDR4 메모리 16GB 3200AA",
+          "price": 160000,
+          "url": "https://web.joongna.com/product/233366632",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "DDR4 16GB 메모리 7개 세트",
+          "price": 230000,
+          "url": "https://web.joongna.com/product/233359429",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "DDR4 16GB 메모리",
+          "price": 140000,
+          "url": "https://web.joongna.com/product/233355667",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/RAM/DDR4-16GB",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    },
+    {
+      "id": "pc-ddr4-8gb-3200",
+      "cat": "ram",
+      "group": "RAM",
+      "model": "DDR4 8GB (3200)",
+      "spec": "메모리",
+      "mem": 0,
+      "stat": {
+        "low": 40000,
+        "high": 93000,
+        "median": 50000,
+        "sample": 54,
+        "basis": "최근 60일 등록 호가 54건"
+      },
+      "listings": [
+        {
+          "title": "삼성 8GB PC4-2133P",
+          "price": 35000,
+          "url": "https://web.joongna.com/product/233388648",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "삼성 ddr4 8gb 램 2개 팝니다",
+          "price": 80000,
+          "url": "https://web.joongna.com/product/233378888",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "삼성 DDR4 8GB PC4-2666v데스크탑용",
+          "price": 45000,
+          "url": "https://web.joongna.com/product/233307884",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "DDR4 8GB 메모리",
+          "price": 70000,
+          "url": "https://web.joongna.com/product/233288355",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        },
+        {
+          "title": "삼성 DDR4 메모리 8GB 2개 세트",
+          "price": 120000,
+          "url": "https://web.joongna.com/product/233288455",
+          "source": "중고나라",
+          "date": "2026-12-11"
+        }
+      ],
+      "sourceName": "피씨시세",
+      "sourceUrl": "https://pcsise.space/price/RAM/DDR4-8GB",
+      "checkedAt": "2026-12-11T10:15:00+09:00",
+      "basis": "등록 호가 (체결가 아님)"
+    }
+  ]
 }
