@@ -1038,14 +1038,21 @@ pub(super) async fn run_program(
     if !checkpoint["programFailure"].is_null() {
         // The program could not be repaired. Do not pretend it completed:
         // preserve the failure and require review/model continuation.
+        // The guidance comes from the prompt registry so owner edits reach
+        // this path; the concrete failure detail stays appended.
         checkpoint["status"] = json!("needs_review");
         save_program_checkpoint(state, execution_id, &checkpoint)?;
+        let failure_detail = format!(
+            "program stopped with an unresolved failure at {}: {}",
+            checkpoint["programFailure"]["nodeId"],
+            checkpoint["programFailure"]["result"]
+        );
         messages.push(json!({
             "role":"system",
             "content": format!(
-                "program stopped with an unresolved failure at {}: {}",
-                checkpoint["programFailure"]["nodeId"],
-                checkpoint["programFailure"]["result"]
+                "{}\n\n{}",
+                crate::engine::chat::harness_prompts::render(state,"agent.program_review",&[]),
+                failure_detail
             )
         }));
         return Ok(messages);

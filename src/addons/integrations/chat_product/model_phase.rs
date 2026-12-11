@@ -496,10 +496,11 @@ pub(super) fn verify<'a>(turn: &'a mut MainTurn<'_>, ctx: &'a mut Context<'_>) -
                         }));
                         turn.messages.push(json!({
                             "role":"system",
-                            "content": format!(
-                                "방금 실행은 학습된 절차를 위반했습니다. 도구를 다시 호출해 아래 위반을 수정한 뒤 최종 답변을 작성하세요. 위반: {}",
-                                serde_json::to_string(&violations).unwrap_or_default()
-                            )
+                            "content": crate::engine::chat::harness_prompts::render(
+                                turn.state,
+                                "agent.procedure_retry",
+                                &[("violations", &serde_json::to_string(&violations).unwrap_or_default())],
+                            ),
                         }));
                         return Ok(Flow::Continue);
                     }
@@ -653,17 +654,18 @@ pub(super) fn verify<'a>(turn: &'a mut MainTurn<'_>, ctx: &'a mut Context<'_>) -
                                 "gaps": gaps,
                             }),
                         );
+                        let guidance = if next_action.trim().is_empty() {
+                            "전략을 바꿔 다시 시도하세요.".to_string()
+                        } else {
+                            format!("다음 전략: {next_action}")
+                        };
                         turn.messages.push(json!({
                             "role": "user",
-                            "content": format!(
-                                "자동 검증/리뷰 결과 아직 완료되지 않았습니다:\n- {}\n\n{}\n말로만 완료하지 말고, 지금 실제 도구를 호출해 빠진 작업을 수행한 뒤 결과를 확인하세요.",
-                                gaps.join("\n- "),
-                                if next_action.trim().is_empty() {
-                                    "전략을 바꿔 다시 시도하세요.".to_string()
-                                } else {
-                                    format!("다음 전략: {next_action}")
-                                }
-                            )
+                            "content": crate::engine::chat::harness_prompts::render(
+                                turn.state,
+                                "agent.acceptance_retry",
+                                &[("gaps", &gaps.join("\n- ")), ("guidance", &guidance)],
+                            ),
                         }));
                         return Ok(Flow::Continue);
                     }

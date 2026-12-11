@@ -24,19 +24,19 @@ pub(crate) const SPECS:&[PromptSpec]=&[
     PromptSpec{id:"chat.lightweight_ko",category:"대화",title:"간단 한국어 추론",location:"chat_context.rs",default:"추론과 최종 답변은 다른 언어 요청이 없으면 한국어로 작성하십시오.",required:&[]} ,
     PromptSpec{id:"agent.general",category:"에이전트",title:"작업 에이전트 역할",location:"chat_context.rs",default:"당신은 사용자와 대화하며 필요한 개발·작업을 수행하는 DOMINION입니다. 질문에는 핵심 답을 먼저 하고, 작업 요청은 맥락과 제약을 따라 끝까지 수행하십시오. 사용자가 다른 언어로 쓰지 않는 한 쉽고 자연스러운 한국어로 답하십시오.",required:&[]} ,
     PromptSpec{id:"agent.tools",category:"에이전트",title:"도구 사용·결과 보고",location:"chat_context.rs",default:AUTONOMOUS_WORK,required:&[]} ,
-    PromptSpec{id:"agent.plan",category:"실행",title:"계획 실행",location:"turn_body.rs",default:"Internal execution plan. Verify every step with real tools, never claims:\n{plan}",required:&["plan"]} ,
-    PromptSpec{id:"agent.decomposition",category:"실행",title:"작업 분해",location:"turn_body.rs",default:"Engine-owned task decomposition. Complete these subtasks in order and verify each with real tools before claiming done:\n{subtasks}",required:&["subtasks"]} ,
-    PromptSpec{id:"agent.program_review",category:"검증",title:"검토가 필요한 프로그램",location:"turn_body.rs",default:"프로그램 실행이 needs_review 상태로 종료되었습니다. 이미 일어난 외부 효과는 유지되고, 추가 도구 호출은 자동 실행하지 않습니다. 검증 실패 원인과 확인이 필요한 사항만 보고하세요.",required:&[]} ,
-    PromptSpec{id:"agent.procedure_retry",category:"검증",title:"절차 위반 수정",location:"turn_body.rs",default:"방금 실행은 학습된 절차를 위반했습니다. 도구를 다시 호출해 아래 위반을 수정한 뒤 최종 답변을 작성하세요. 위반: {violations}",required:&["violations"]} ,
-    PromptSpec{id:"agent.acceptance_retry",category:"검증",title:"검증 실패 후 재시도",location:"turn_body.rs",default:"자동 검증 결과 아직 완료되지 않았습니다:\n- {gaps}\n\n{guidance}\n말로만 완료하지 말고, 실패 원인을 바꾸는 실제 도구를 호출한 뒤 결과를 검증하세요.",required:&["gaps","guidance"]} ,
-    PromptSpec{id:"agent.acceptance_complete",category:"검증",title:"검증 완료 후 마무리",location:"turn_body.rs",default:"모든 검증 조건이 충족되었습니다. 추가 도구 호출 없이 최종 답변만 작성하세요.",required:&[]} ,
-    PromptSpec{id:"agent.procedure_observation",category:"실행",title:"절차 참고 안내",location:"turn_body.rs",default:"절차 관찰: {error}. 이 전략은 강제가 아니므로 지금 실행을 계속할 수 있습니다. 필요하면 순서를 바꾸세요.",required:&["error"]} ,
-    PromptSpec{id:"agent.read_before_write",category:"실행",title:"읽기 후 쓰기 권장",location:"turn_body.rs",default:"도구 선택 알고리즘(read-before-write): 쓰기 전에 workspace_list/workspace_read로 대상 상태를 먼저 확인하는 것이 권장됩니다. 이 힌트는 실행을 막지 않습니다.",required:&[]} ,
-    PromptSpec{id:"agent.blocked_repeat",category:"복구",title:"동일 실패 재시도",location:"turn_body.rs",default:"직전 실패와 동일한 호출이 차단되었습니다. 다른 도구/인자로 실행하거나, 원인을 확인하는 probe를 선택하거나, 실제로 막혔다면 그 이유를 최종 답변에 쓰세요.",required:&[]} ,
-    PromptSpec{id:"agent.repeat_feedback",category:"복구",title:"도구 반복 알림",location:"turn_body.rs",default:"`{tool}` 호출이 {count}회 반복되었습니다. 같은 결과가 나온다면 다른 접근을 선택하세요.",required:&["tool","count"]} ,
-    PromptSpec{id:"agent.adaptation_result",category:"복구",title:"적응 실행의 결과",location:"turn_body.rs",default:"적응 실행: 선택된 개입 `{id}` (tool={tool}) 결과={result}. 근거 제한 계약={certificate} 검사 관측={probes} 가설 판정={hypotheses}. 같은 실패 호출을 반복하지 마세요.",required:&["id","tool","result","certificate","probes","hypotheses"]} ,
-    PromptSpec{id:"agent.adaptation_error",category:"복구",title:"적응 실패",location:"turn_body.rs",default:"적응 후보 생성/실행에 실패했습니다: {error}. 모델은 원인 가설과 다른 도구/인자를 직접 선택하세요.",required:&["error"]} ,
-    PromptSpec{id:"agent.adaptation_no_progress",category:"복구",title:"진전 없는 적응",location:"turn_body.rs",default:"연속 적응 실행이 진전 없이 실패했습니다. 추가 반복을 중단하고 실제 관측과 막힌 원인을 최종 답변에 쓰세요.",required:&[]} ,
+    PromptSpec{id:"agent.plan",category:"실행",title:"계획 실행",location:"chat_product.rs",default:"Internal execution plan. Verify every step with real tools, never claims:\n{plan}",required:&["plan"]} ,
+    PromptSpec{id:"agent.decomposition",category:"실행",title:"작업 분해",location:"runtime.rs",default:"Engine-owned task decomposition. Complete these subtasks in order and verify each with real tools before claiming done:\n{subtasks}",required:&["subtasks"]} ,
+    PromptSpec{id:"agent.program_review",category:"검증",title:"검토가 필요한 프로그램",location:"chat_program.rs",default:"프로그램 실행이 needs_review 상태로 종료되었습니다. 이미 일어난 외부 효과는 유지되고, 추가 도구 호출은 자동 실행하지 않습니다. 검증 실패 원인과 확인이 필요한 사항만 보고하세요.",required:&[]} ,
+    PromptSpec{id:"agent.procedure_retry",category:"검증",title:"절차 위반 수정",location:"chat_product/model_phase.rs",default:"방금 실행은 학습된 절차를 위반했습니다. 도구를 다시 호출해 아래 위반을 수정한 뒤 최종 답변을 작성하세요. 위반: {violations}",required:&["violations"]} ,
+    PromptSpec{id:"agent.acceptance_retry",category:"검증",title:"검증 실패 후 재시도",location:"chat_product/model_phase.rs",default:"자동 검증/리뷰 결과 아직 완료되지 않았습니다:\n- {gaps}\n\n{guidance}\n말로만 완료하지 말고, 지금 실제 도구를 호출해 빠진 작업을 수행한 뒤 결과를 확인하세요.",required:&["gaps","guidance"]} ,
+    PromptSpec{id:"agent.acceptance_complete",category:"검증",title:"검증 완료 후 마무리",location:"chat_product/tool_phase.rs",default:"모든 검증 조건이 충족되었습니다. 추가 도구 호출 없이 최종 답변만 작성하세요.",required:&[]} ,
+    PromptSpec{id:"agent.procedure_observation",category:"실행",title:"절차 참고 안내",location:"chat_product/tool_phase.rs",default:"절차 관찰: {error}. 이 전략은 강제가 아니므로 지금 실행을 계속할 수 있습니다. 필요하면 순서를 바꾸세요.",required:&["error"]} ,
+    PromptSpec{id:"agent.read_before_write",category:"실행",title:"읽기 후 쓰기 권장",location:"chat_product/tool_phase.rs",default:"도구 선택 알고리즘(read-before-write): 쓰기 전에 workspace_list/workspace_read로 대상 상태를 먼저 확인하는 것이 권장됩니다. 이 힌트는 실행을 막지 않습니다.",required:&[]} ,
+    PromptSpec{id:"agent.blocked_repeat",category:"복구",title:"동일 실패 재시도",location:"chat_product/tool_phase.rs",default:"직전 실패와 동일한 호출이 차단되었습니다. 다른 도구/인자로 실행하거나, 원인을 확인하는 probe를 선택하거나, 실제로 막혔다면 그 이유를 최종 답변에 쓰세요.",required:&[]} ,
+    PromptSpec{id:"agent.repeat_feedback",category:"복구",title:"도구 반복 알림",location:"chat_product/tool_phase.rs",default:"`{tool}` 호출이 {count}회 반복되었습니다. 같은 결과가 나온다면 다른 접근을 선택하세요.",required:&["tool","count"]} ,
+    PromptSpec{id:"agent.adaptation_result",category:"복구",title:"적응 실행의 결과",location:"미연결(레거시)",default:"적응 실행: 선택된 개입 `{id}` (tool={tool}) 결과={result}. 근거 제한 계약={certificate} 검사 관측={probes} 가설 판정={hypotheses}. 같은 실패 호출을 반복하지 마세요.",required:&["id","tool","result","certificate","probes","hypotheses"]} ,
+    PromptSpec{id:"agent.adaptation_error",category:"복구",title:"적응 실패",location:"chat_product/tool_phase.rs",default:"적응 후보 생성/실행에 실패했습니다: {error}. 모델은 원인 가설과 다른 도구/인자를 직접 선택하세요.",required:&["error"]} ,
+    PromptSpec{id:"agent.adaptation_no_progress",category:"복구",title:"진전 없는 적응",location:"chat_product/tool_phase.rs",default:"연속 적응 실행이 진전 없이 실패했습니다. 추가 반복을 중단하고 실제 관측과 막힌 원인을 최종 답변에 쓰세요.",required:&[]} ,
     PromptSpec{id:"chat.direct_no_tools",category:"대화",title:"직접 대화 무도구 안내",location:"chat_context.rs",default:"사용자가 다른 언어로 쓰지 않는 한 한국어로 답하십시오. 이번 응답에서는 도구나 외부 작업을 실행하지 않습니다. 실제로 수행하지 않은 행동을 완료했다고 말하지 마십시오.",required:&[]} ,
     PromptSpec{id:"compat.tool_header",category:"로컬 모델",title:"텍스트 도구 프로토콜",location:"protocol.rs",default:"You cannot use native function calling. To call a tool, output exactly one line:\n<tool_call>{\"name\":\"tool_name\",\"arguments\":{...}}</tool_call>\nAvailable tools:",required:&[]} ,
     PromptSpec{id:"compat.tool_example",category:"로컬 모델",title:"도구 호출 예시",location:"protocol.rs",default:"Example: <tool_call>{\"name\":\"workspace_read\",\"arguments\":{\"path\":\"a.txt\"}}</tool_call>",required:&[]} ,
@@ -151,6 +151,32 @@ mod tests {
         })).unwrap();
         let rendered=render(&state,"agent.plan",&[("plan","검사 → 적용 → 재검증")]);
         assert_eq!(rendered,"계획 실행은 실제로 검증: 검사 → 적용 → 재검증");
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn acceptance_retry_runtime_wording_is_the_registry_contract(){
+        // The acceptance retry message is rendered from this spec in
+        // model_phase. If the wording drifts here, the UI catalog would show
+        // a contract that the runtime does not actually send.
+        let text=spec("agent.acceptance_retry").unwrap().default;
+        assert!(text.starts_with("자동 검증/리뷰 결과 아직 완료되지 않았습니다:"),"런타임 문구와 계약 동기화: {text}");
+        assert!(text.contains("{gaps}")&&text.contains("{guidance}"));
+        let dir=std::env::temp_dir().join(format!("dominion-acceptance-retry-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=crate::config::Config{port:0,data_dir:dir.clone(),
+            web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(config.clone(),crate::db::Store::open(&config.db_path()).unwrap(),
+            crate::vault::Vault::open(&config.key_path()));
+        let rendered=render(&state,"agent.acceptance_retry",&[("gaps","테스트 조건 미충족"),("guidance","전략을 바꿔 다시 시도하세요.")]);
+        assert!(rendered.contains("테스트 조건 미충족"));
+        assert!(rendered.contains("전략을 바꿔 다시 시도하세요."));
+        // An owner override must reach the same render path.
+        state.store.put("harness_prompt_override",&json!({
+            "id":"agent.acceptance_retry","text":"커스텀 재시도: {gaps} / {guidance}","revision":"u1"
+        })).unwrap();
+        let overridden=render(&state,"agent.acceptance_retry",&[("gaps","g"),("guidance","guid")]);
+        assert_eq!(overridden,"커스텀 재시도: g / guid");
         let _=std::fs::remove_dir_all(dir);
     }
 }

@@ -257,7 +257,9 @@ impl Host for MainTurn<'_> {
                     }
                     self.state.store.put("execution", &execution);
                 }
-                self.messages.insert(1, json!({"role":"system","content":format!("Internal execution plan. Verify every step with real tools, never claims:\n{plan}")}));
+                // Rendered from the prompt registry so owner overrides reach
+                // this path (the former hardcode silently ignored edits).
+                self.messages.insert(1, json!({"role":"system","content":crate::engine::chat::harness_prompts::render(self.state,"agent.plan",&[("plan",&plan)])}));
                 return Ok(Some(plan));
             }
             Ok(None)
@@ -607,13 +609,37 @@ impl MainTurn<'_> {
         self.metadata["reasoningLanguageEffective"]=json!(self.request.effective_reasoning_language());
         self.continuation_projection=None;
         let mut position=0;
+        // Deduplicate harness system messages against the owner-revision
+        // reset. Match both the currently effective (possibly overridden)
+        // text and the builtin default, so edits made mid-session cannot
+        // leave stale acceptance/plan messages behind. Acceptance and
+        // adaptation-stop notices are stale on every revision; plan and
+        // decomposition notices are stale only on replace mode, exactly
+        // as before.
+        let prefix_for = |id: &str, fallback: &str| {
+            let effective = crate::engine::chat::harness_prompts::effective(self.state, id);
+            let builtin = crate::engine::chat::harness_prompts::spec(id)
+                .map(|spec| spec.default.to_string())
+                .unwrap_or_else(|| fallback.to_string());
+            (effective, builtin)
+        };
+        let unconditional_stale = [
+            prefix_for("agent.acceptance_complete", "모든 검증 조건이 충족되었습니다."),
+            prefix_for("agent.adaptation_no_progress", "연속 적응 실행이 진전 없이 실패했습니다."),
+        ];
+        let replace_stale = [
+            prefix_for("agent.plan", "Internal execution plan."),
+            prefix_for("agent.decomposition", "Engine-owned task decomposition."),
+        ];
         self.messages.retain(|message|{
             let at=position;position+=1;
             let text=message["content"].as_str().unwrap_or("");
-            !(at>0&&message["role"]=="system"&&(
-                text.starts_with("모든 검증 조건이 충족되었습니다.")
-                ||text.starts_with("연속 적응 실행이 진전 없이 실패했습니다.")
-                ||(replaced&&(text.starts_with("Internal execution plan.")||text.starts_with("Engine-owned task decomposition.")))))
+            let system=at>0&&message["role"]=="system";
+            let drop=system&&(
+                unconditional_stale.iter().any(|(effective,builtin)|text.starts_with(effective)||text.starts_with(builtin))
+                ||(replaced&&replace_stale.iter().any(|(effective,builtin)|text.starts_with(effective)||text.starts_with(builtin)))
+            );
+            !drop
         });
         if self.session["delegationWorkspace"].is_object(){self.tool_definitions.retain(|tool|!tool_name(tool).starts_with("mcp__")&&!matches!(tool_name(tool),"github_api"|"github_repositories"|"github_file_read"|"github_file_update"|"github_file_replace"|"browser_control"));}
         if self.simple_creation_target.is_none() && !self.tool_definitions.is_empty() {

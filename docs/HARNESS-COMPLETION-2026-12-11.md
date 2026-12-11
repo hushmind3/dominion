@@ -28,7 +28,7 @@
 
 **결정**: 프로바이더 = 엔드포인트(baseURL) + 인증 + capability 플래그. 어댑터는 전송 세부 차이의 예외로만 존재.
 
-**근거**: Codex CLI가 동일 결론 — Responses API 하나로 수렴, `chat` 프로토콜은 설정 로드 시 거부. "모델 무관"을 어댑터 추상화가 아니라协议 강제 + 엔드포인트 파라미터화로 구현. 어댑터 계층이 적을수록 유지비 낮다.
+**근거**: Codex CLI가 동일 결론 — Responses API 하나로 수렴, `chat` 프로토콜은 설정 로드 시 거부. "모델 무관"을 어댑터 추상화가 아니라 프로토콜 강제 + 엔드포인트 파라미터화로 구현. 어댑터 계층이 적을수록 유지비 낮다.
 
 **현황**: gateway가 Codex WS / Anthropic / OpenAI 호환 / CLI 4종 어댑터 유지.
 
@@ -62,7 +62,7 @@
 
 ### D3. 압축·기억 이원화 — 불변 계층 vs 대화 계층
 
-**결정**: 지침/정기记忆/프로젝트 컨텍스트는 디스크에서 재로드되는 불변 계층. 대화만 압축 대상. 압축 시 불변 계층은 절대 요약하지 않는다.
+**결정**: 지침/정기 기억/프로젝트 컨텍스트는 디스크에서 재로드되는 불변 계층. 대화만 압축 대상. 압축 시 불변 계층은 절대 요약하지 않는다.
 
 **근거**: Claude Code "What survives compaction" 표 — CLAUDE.md·메모리·플랜은 디스크 재로드, 스킬은 토큰 예산 재부착. Codex의 usable 95%/auto 90% 비율 + Overflow 시 앞쪽 제거+캐시 보존.
 
@@ -90,13 +90,28 @@
 
 **남은 작업**: run_embedded의 용도 결정 (내장 호스트 테스트든 외부 임베딩이든) — 미사용이면 문서에 "미조립" 명시 또는 제거. SDK README에 공개 계약 섹션.
 
-### D6. 프롬프트 레지스트리 통합 (클린업)
+### D6. 프롬프트 레지스트리 통합 (클린업) — ✅ 2b 완료
 
-**결정**: PromptSpec의 `location` 필드가 가리키는 파일은 실존해야 하고, 런타임 문구는 레지스트리 렌더링과同源이어야 한다.
+**결정**: PromptSpec의 `location` 필드가 가리키는 파일은 실존해야 하고, 런타임 문구는 레지스트리 렌더링과 같은 출처여야 한다.
 
-**근거**: 실사 보고 — `turn_body.rs` 부재, model_phase.rs:642-659 / tool_phase.rs:335-352에 유사 문구 하드코딩.
+**실증 결과 (2026-12-11, 구현 전 전수 확인):**
+- `turn_body.rs` 부재 확정 — SPECS 13개가 참조
+- 하드코딩 발화 10곳 발견 (9곳 문구 동일, 1곳 drift: acceptance_retry)
+- dead spec 2개: agent.adaptation_result (아키텍처적으로 레거시 — 개입이 일반 도구 호출로 실행되어 결과가 이미 tool result로 전달됨), agent.program_review (연결 지점 존재: chat_program.rs program 실패 경로)
+- agent.decomposition은 이미 render() 사용 중
 
-**남은 작업**: 하드코딩 문구를 레지스트리 렌더링으로 교체 또는 SPECS location 정정.
+**구현 완료:**
+1. acceptance_retry 레지스트리 default를 런타임 문구로 정렬 (행동 불변 + 오버라이드 실효)
+2. 하드코딩 10곳 → render() 교체 (plan, procedure_retry, acceptance_retry, procedure_observation, read_before_write, blocked_repeat, repeat_feedback, adaptation_error, adaptation_no_progress, acceptance_complete)
+3. 중복 제거 로직 robust화: effective + builtin 양쪽 매칭 (중간 세션 오버라이드에도 stale 잔존 없음, 기존 시맨틱 보존)
+4. program_review 연결: 레지스트리 안내 + 구체적 실패 정보 첨부
+5. adaptation_result: "미연결(레거시)" honest 표기
+6. location 메타데이터 13개 정정 → 실재 파일 경로
+7. 회귀 테스트 추가 (런타임 문구 동기화 가드)
+
+**검증**: 유닛 935 passed/0 failed, 라이브 카탈로그에서 turn_body 참조 0건 확인. e2e 재검증은 WORKLOG 세그먼트 4 참조.
+
+**남은 결정 사항**: adaptation_result 스펙 처분(제거 or 재설계). tool_phase.rs:744 "Execution verifier detected stalled progress"는 레지스트리 미등록 영문 메시지 — 별도 스펙화 검토.
 
 ## 3. 단계별 실행 계획
 
@@ -115,7 +130,7 @@
 - strata 프로바이더 등록 시 probe 실증 통과 → declared가 아니라 probed 승격 확인
 - 미보고 문맥 모델의 fallback 경로(32K 추정) 유지 — 기존 HARNESS.md 계약 보호
 - 전체 unit 테스트 통과 (현재 930개 기준선)
-- e2e 2개 실패는 Windows touch/ls 부재 환경 문제 — CI 기준线与 동일하게 유지 (로컬 재현 불가, 신규 회귀 아님)
+- e2e 2개 실패는 Windows touch/ls 부재 환경 문제 — CI 기준선과 동일하게 유지 (로컬 재현 불가, 신규 회귀 아님)
 - 푸시 금지 — 로컬 커밋만
 
 ## 5. 남은 결합 (Rollback 대상)
@@ -127,5 +142,5 @@
 ## 6. 미확인 사항
 
 - CI 매트릭스 실측 (HARNESS.md:320 주장 vs .github/workflows 내용) — 이번 범위 밖
-- run_embedded의 원래 의도 — git log에서 확인 필요
+- ~~run_embedded의 원래 의도~~ → **확인 완료 (2026-12-12)**: `crates/dominion-agent-sdk/src/native/backend.rs:1` 주석 "Adapter to the existing embedded execution path, not an agent loop" — SDK 외부 사용자를 위한 임베디드 실행 경로. 프로덕션(src/)은 `run`+MainTurn 경로만 사용하며 `NativeHost`/native backend 참조 0건. D5 결정: 제거하지 않고 "SDK 전용 경로, 프로덕션 미조립"으로 문서화
 - 도구 예산 커널 파라미터(12/80/900)와 MAX_ROUNDS 상수의 연결 — algorithms.rs:194-214 vs mod.rs:138-145

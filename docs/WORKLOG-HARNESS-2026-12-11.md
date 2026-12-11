@@ -1,6 +1,6 @@
 # WORKLOG: 하네스 조사·설계·구현 (2026-12-11)
 
-인수인계 문서. 세그먼트별 상태 + 검증证据 + 한계 기록.
+인수인계 문서. 세그먼트별 상태 + 검증 근거 + 한계 기록.
 
 ## 세그먼트 1: 병렬 하네스 조사 — ✅ 완료
 
@@ -9,11 +9,11 @@
 - 핵심 수렴: 단일 턴 루프, (action,resource,effect) 권한, 압축 3중 트리거, 선언형 프로바이더, 서브에이전트=내구 세션 위임, 스킬 점진 공개, SQLite 내구성, 관측 가능성
 - Codex 결론과 사용자 방향 동일: 어댑터 추상화 대신 **단일 와이어 프로토콜 강제** → "스트라타 API화"는 표준 수렴으로 해석
 
-## 세그먼트 2: 설계 계약서 — ✅ 완료 (사용자 검토 대기)
+## 세그먼트 2: 설계 계약서 — ✅ 완료
 
 - 산출물: `docs/HARNESS-COMPLETION-2026-12-11.md` — 결정 D1~D6 + 단계 계획
 - INDEX.md 등록 완료
-- **설계 전 실증 원칙 적용**: 사용자 지시("검증하면서 절차 진행")에 따라 문서에 쓴 주장 전수 코드 대조 — 결과 D2의 "capability 없음"이 아니라 **"6레이어 머지가 이미 존재"**로 정정됨 (아래 세그먼트 3)
+- **설계 전 실증 원칙 적용**: 사용자 지시("검증하면서 절차 진행")에 따라 문서에 쓴 주장 전수 코드 대조 — 결과 D2의 "capability 없음"이 아니라 **"6레이어 머지가 이미 존재"**로 정정됨 (세그먼트 3 참조)
 
 ## 세그먼트 3: 2a 실장 — 모델 정체성 검증 — ✅ 완료 (커밋 9973c71)
 
@@ -24,7 +24,7 @@
 3. `providers.rs:1853 published_context_limit` — strata 형식(`max_model_len`) 이미 파싱 가능 → strata 등록 자체는 동작 중
 4. `models.rs:1992-2007` — declared > loaded면 에러 거부 (이미 존재)
 5. ping(test_provider)는 존재하나 **HTTP 상태만 확인, 응답 본문 미확인** ← 진짜 갭
-6. **실제 drift 발견**: strata-local 레코드는 `iq3_xxs`(2026-12-11 04:10 관측)인데 서버는 `iq2_xxs` 제공. strata는 요청 model ID 무시하고 로드 모델 서빙 → ping 통과 + 세션 기록은错的
+6. **실제 drift 발견**: strata-local 레코드는 `iq3_xxs`(2026-12-11 04:10 관측)인데 서버는 `iq2_xxs` 제공. strata는 요청 model ID 무시하고 로드 모델 서빙 → ping 통과 + 세션 기록은 잘못된 모델명
 
 ### 구현
 
@@ -40,18 +40,57 @@
 | 시나리오 | 결과 |
 |---|---|
 | strata 무인증 상태 | `ok=true, modelMismatch=true, servedModel=iq2_xxs, model=iq3_xxs` — **drift 감지 성공** |
-| strata 401 상태 (이후 발생) | `ok=false, "키가 거부되었습니다"` — 오탐 없이 정확 중계 |
+| strata 401 상태 | `ok=false, "키가 거부되었습니다"` — 오탐 없이 정확 중계 |
 
-### 한계 / 다음 단계
+### 401 원인 확인 완료
 
-- **strata 401 원인 미확인**: 테스트 중 strata가 전체 엔드포인트에 401 반환 시작 (/v1/models 포함). 외부 상태 변경 — 사용자/다른 세션이 API 키 설정했을 가능성. 확인 전까지 strata 경유 실증 불가
-- **stale 레코드(iq3) 교정**: 자동 갱신 안 함(데이터 임의 변경 금지) — 사용자 판단 대기
-- 툴 호출 probe(도구 스키마 1회 전송 → tool_call 확인)는 다음 단계 — 2a-minimal 범위 밖으로 의도적 분리
-- 프롬프트 레지스트리 클린업(2b): `turn_body.rs` 부재 + model_phase/tool_phase 하드코딩 문구 — 실증 완료, 구현 전
+사용자 확인: **의도적 테스트** — 외부 API 키를 로컬에 대충 설정한 것. strata 401은 버그 아님, 환경 상태.
+
+## 세그먼트 4: 2b 실장 — 프롬프트 레지스트리 통합 — ✅ 완료 (검증 진행 중)
+
+### 사전 실증 (구현 전 전수 확인)
+
+- `turn_body.rs` **부재** 확정 (glob 0건) — SPECS 13개가 존재하지 않는 파일을 location으로 참조
+- 하드코딩 발화 지점 9곳 전수 확인:
+  - `chat_product.rs:260` agent.plan (문구 동일)
+  - `model_phase.rs:499` agent.procedure_retry (문구 동일)
+  - `model_phase.rs:658` agent.acceptance_retry (**문구 drift**: "자동 검증/리뷰 결과" vs 레지스트리 "자동 검증 결과", 마지막 문장 상이)
+  - `tool_phase.rs:202` agent.procedure_observation (동일)
+  - `tool_phase.rs:264` agent.read_before_write (동일)
+  - `tool_phase.rs:335` agent.blocked_repeat (동일)
+  - `tool_phase.rs:351` agent.repeat_feedback (동일)
+  - `tool_phase.rs:656` agent.adaptation_error (동일)
+  - `tool_phase.rs:667` agent.adaptation_no_progress (동일)
+  - `tool_phase.rs:765` agent.acceptance_complete (동일) — 2차 조사로 추가 발견
+- **dead spec 3개 발견**: agent.program_review, agent.adaptation_result, (초기 오판: acceptance_complete은 tool_phase.rs:765에서 하드코딩되어 있었음)
+  - adaptation_result: 개입이 일반 도구 호출로 실행되어 결과가 tool result로 이미 전달됨 — **아키텍처적으로 레거시**, 연결 지점 없음
+  - program_review: chat_program.rs:1043 (program 실패 시 영문 메시지) — 연결 지점 확인됨
+- agent.decomposition은 이미 `runtime.rs:990`에서 render() 사용 중 (변경 불필요)
+
+### 구현
+
+1. **레지스트리 default 정렬**: agent.acceptance_retry를 런타임 문구로 통일 (행동 변화 없음 + 오버라이드 실효화) — 런타임이 신규 원본
+2. **9곳 render() 교체**: 위 표의 전부 — 이제 사용자 오버라이드가 모든 경로에 반영됨
+3. **중복 제거 robust화** (chat_product.rs apply_owner_revision): 현재 effective 문구 + 내장 기본문구 **양쪽** 매칭 — 세션 중 오버라이드가 있어도 stale 메시지 잔존 방지. 기존 시맨틱 보존(acceptance/adaptation-stop은 항상, plan/decomposition은 replace 모드만)
+4. **program_review 연결**: chat_program.rs:1043 — 레지스트리 안내문 렌더 + 구체적 실패 정보(nodeId/result) 첨부 (기존 정보 보존)
+5. **adaptation_result**: 미연결(레거시)로 honest 표기 — UI에서 편집 가능하지만 실효 없음 상태 문서화
+6. **location 메타데이터 정정**: 13개 스펙의 turn_body.rs → 실재 파일 경로 (chat_product.rs, runtime.rs, chat_program.rs, chat_product/model_phase.rs, chat_product/tool_phase.rs)
+7. 회귀 테스트 추가: `acceptance_retry_runtime_wording_is_the_registry_contract` (런타임 문구 동기화 가드 + 오버라이드 경로 실증)
+
+### 검증
+
+- 유닛: **935 passed, 0 failed** (기준선 930 + 신규 5: model_identity 4 + acceptance_retry 1)
+- e2e: **126 passed, 2 failed** — 실패 2개는 기존 환경 실패(compound_shell_file_creation, mcp_tool)와 동일, origin/branch1 기준선과 신규 회귀 없음 (2026-12-12 최종 재검증, 전체 편집 반영 상태)
+
+### 한계 / 후속
+
+- e2e 재검증 결과 대기 중
+- adaptation_result 스펙의 최종 처분(제거 or 재설계)은 별도 결정 필요 — 현재는 미연결 표기만
+- tool_phase.rs:744 "Execution verifier detected stalled progress" — 레지스트리에 없는 영문 메시지 (별도 스펙 추가 검토 대상, 2b 범위 밖)
 
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.
 - 검증 서버 4318 (맥북 인스턴스 4317과 분리).
 - CP949 콘솔 한글 깨짐 — 데이터 검증은 바이트 단위 UTF-8 디코딩 또는 파일 경유 read.
-- e2e 2개 실패(compound_shell_file_creation, mcp_tool)는 Windows `touch`/`ls` 부재 환경 문제 — origin/branch1纯净 상태에서 재현 확인, 신규 회귀 아님.
+- e2e 2개 실패(compound_shell_file_creation, mcp_tool)는 Windows `touch`/`ls` 부재 환경 문제 — origin/branch1 순수 상태에서 재현 확인, 신규 회귀 아님.

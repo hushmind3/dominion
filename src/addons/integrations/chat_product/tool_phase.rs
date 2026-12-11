@@ -199,9 +199,11 @@ pub(super) fn prepare_tool<'a>(
                 }
                 turn.messages.push(json!({
                     "role":"system",
-                    "content": format!(
-                        "절차 관찰: {error}. 이 전략은 강제가 아니므로 지금 실행을 계속할 수 있습니다. 필요하면 순서를 바꾸세요."
-                    )
+                    "content": crate::engine::chat::harness_prompts::render(
+                        turn.state,
+                        "agent.procedure_observation",
+                        &[("error", &error)],
+                    ),
                 }));
             }
             let mutating_call = matches!(
@@ -261,7 +263,11 @@ pub(super) fn prepare_tool<'a>(
                 } else if tool_selection == "read-before-write" {
                     turn.messages.push(json!({
                         "role":"system",
-                        "content":"도구 선택 알고리즘(read-before-write): 쓰기 전에 workspace_list/workspace_read로 대상 상태를 먼저 확인하는 것이 권장됩니다. 이 힌트는 실행을 막지 않습니다."
+                        "content": crate::engine::chat::harness_prompts::render(
+                            turn.state,
+                            "agent.read_before_write",
+                            &[],
+                        ),
                     }));
                 }
             }
@@ -331,9 +337,13 @@ pub(super) fn prepare_tool<'a>(
                             }).to_string()
                         }));
                         turn.messages.push(json!({
-                    "role":"system",
-                    "content":"직전 실패와 동일한 호출이 차단되었습니다. 다른 도구/인자로 실행하거나, 원인을 확인하는 probe를 선택하거나, 실제로 막혔다면 그 이유를 최종 답변에 쓰세요."
-                }));
+                            "role":"system",
+                            "content": crate::engine::chat::harness_prompts::render(
+                                turn.state,
+                                "agent.blocked_repeat",
+                                &[],
+                            ),
+                        }));
                         return Ok(false);
                     }
                 }
@@ -348,10 +358,11 @@ pub(super) fn prepare_tool<'a>(
                 // sees the same real result and decides whether to change tack.
                 turn.messages.push(json!({
                     "role":"system",
-                    "content": format!(
-                        "`{}` 호출이 {}회 반복되었습니다. 같은 결과가 나온다면 다른 접근을 선택하세요.",
-                        call.name, repeat
-                    )
+                    "content": crate::engine::chat::harness_prompts::render(
+                        turn.state,
+                        "agent.repeat_feedback",
+                        &[("tool", &call.name), ("count", &repeat.to_string())],
+                    ),
                 }));
             }
 
@@ -653,9 +664,11 @@ pub(super) fn observe_tool<'a>(
                             record_adaptation_error(turn.state, turn.execution_id, &error);
                             turn.messages.push(json!({
                                 "role":"system",
-                                "content": format!(
-                                    "적응 후보 생성/실행에 실패했습니다: {error}. 모델은 원인 가설과 다른 도구/인자를 직접 선택하세요."
-                                )
+                                "content": crate::engine::chat::harness_prompts::render(
+                                    turn.state,
+                                    "agent.adaptation_error",
+                                    &[("error", &error)],
+                                ),
                             }));
                         }
                     }
@@ -664,7 +677,11 @@ pub(super) fn observe_tool<'a>(
                     turn.force_final = true;
                     turn.messages.push(json!({
                         "role":"system",
-                        "content":"연속 적응 실행이 진전 없이 실패했습니다. 추가 반복을 중단하고 실제 관측과 막힌 원인을 최종 답변에 쓰세요."
+                        "content": crate::engine::chat::harness_prompts::render(
+                            turn.state,
+                            "agent.adaptation_no_progress",
+                            &[],
+                        ),
                     }));
                 }
             }
@@ -744,9 +761,13 @@ pub(super) fn verify_tools<'a>(
                         json!({"sessionId": turn.session_id, "executionId": turn.execution_id, "round": round}),
                     );
                         turn.messages.push(json!({
-                        "role": "system",
-                        "content": "모든 검증 조건이 충족되었습니다. 추가 도구 호출 없이 최종 답변만 작성하세요."
-                    }));
+                            "role": "system",
+                            "content": crate::engine::chat::harness_prompts::render(
+                                turn.state,
+                                "agent.acceptance_complete",
+                                &[],
+                            ),
+                        }));
                         let _ = turn.tx.send(json!({"type": "acceptance_passed"}));
                         if let Some(path) = turn.simple_creation_target.as_ref().filter(|path| {
                             std::fs::metadata(path).is_ok_and(|file_metadata| {
