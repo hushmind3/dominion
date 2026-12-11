@@ -144,6 +144,19 @@ pub(crate) const MAX_TOKENS: u64 = 64_000;
 
 const MAX_ELAPSED: Duration = Duration::from_secs(600);
 
+/// Per-turn wall-clock allowance. Ordinary chat keeps the 10-minute default;
+/// autonomous sessions (secretary-style background work) may raise it up to
+/// eight hours through the session record's `autoElapsedSeconds`. The floor
+/// is one minute so a typo cannot produce an instantly-killed turn, and the
+/// ceiling bounds a runaway agent even if the operator is away. Token
+/// budgets (MAX_TOKENS, execution budget ledger) still apply independently.
+pub(crate) fn elapsed_limit_for(session: &Value) -> Duration {
+    session["autoElapsedSeconds"]
+        .as_u64()
+        .map(|seconds| Duration::from_secs(seconds.clamp(60, 28_800)))
+        .unwrap_or(MAX_ELAPSED)
+}
+
 
 // One logical turn: a user prompt, optional agent/provider/model overrides.
 // Workflows, rooms and the chat UI all go through this.
@@ -511,5 +524,28 @@ mod delegated_recall_tests {
         assert!(!worker.optional_recall(&worker.input,true),"self-contained delegation must not replay old memories");
         assert!(worker.optional_recall("지난 결정의 기억을 찾아",true));
         assert!(worker.optional_recall("관련 스킬을 읽어",true));
+    }
+}
+
+#[cfg(test)]
+mod elapsed_limit_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn ordinary_sessions_keep_the_ten_minute_default() {
+        assert_eq!(elapsed_limit_for(&json!({})), MAX_ELAPSED);
+        assert_eq!(elapsed_limit_for(&json!({"autoElapsedSeconds":"fast"})), MAX_ELAPSED);
+        assert_eq!(elapsed_limit_for(&json!({"autoElapsedSeconds":null})), MAX_ELAPSED);
+    }
+
+    #[test]
+    fn autonomous_sessions_raise_the_allowance_within_bounds() {
+        let raised = elapsed_limit_for(&json!({"autoElapsedSeconds":7200}));
+        assert_eq!(raised, std::time::Duration::from_secs(7200));
+        // Below the floor and above the ceiling both clamp, so a typo can
+        // never produce an instantly-killed or an unbounded turn.
+        assert_eq!(elapsed_limit_for(&json!({"autoElapsedSeconds":1})), std::time::Duration::from_secs(60));
+        assert_eq!(elapsed_limit_for(&json!({"autoElapsedSeconds":999_999})), std::time::Duration::from_secs(28_800));
     }
 }

@@ -304,6 +304,16 @@ pub fn options(state: &AppState, body: &Value) -> Result<Value, String> {
             .ok_or("검증 명령은 1~2048자입니다.")?;
         out["verifyCommand"] = json!(command);
     }
+    // Autonomous jobs may outlive the 10-minute ordinary-chat turn allowance.
+    // The operator states the ceiling explicitly; the range keeps a typo from
+    // producing an instant kill or an unbounded run.
+    if !body["maxElapsedSeconds"].is_null() {
+        let seconds = body["maxElapsedSeconds"]
+            .as_u64()
+            .filter(|n| (60..=28_800).contains(n))
+            .ok_or("자동 실행 시간 한도는 60~28800초입니다.")?;
+        out["maxElapsedSeconds"] = json!(seconds);
+    }
     Ok(out)
 }
 

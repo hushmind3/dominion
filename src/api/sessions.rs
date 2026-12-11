@@ -20,6 +20,15 @@ pub async fn create_session(State(state): State<AppState>, Json(body): Json<Valu
     // New private chats cannot overwrite a bound room/external transcript.
     let mut record = json!({"id":uuid::Uuid::new_v4().to_string(),"title":body["title"].as_str().filter(|title|!title.trim().is_empty()).unwrap_or("새 대화").chars().take(200).collect::<String>(),
         "agentId":body["agentId"].as_str(),"providerId":body["providerId"].as_str(),"model":body["model"].as_str(),"archived":false});
+    // Autonomous sessions may raise the per-turn wall-clock allowance above
+    // the 10-minute ordinary-chat default. Explicit numeric opt-in only;
+    // clamped so a typo cannot create an instantly-killed or unbounded turn.
+    if let Some(seconds) = body["autoElapsedSeconds"].as_u64() {
+        let clamped = seconds.clamp(60, 28_800);
+        record["autoElapsedSeconds"] = json!(clamped);
+    } else if body.get("autoElapsedSeconds").is_some() {
+        return error(StatusCode::BAD_REQUEST, "autoElapsedSeconds는 60~28800 정수 초여야 합니다.");
+    }
     if let Some(policy)=extensions{record["extensions"]=policy;}
     let Some(saved) = state.store.put_if_absent("session", &record) else {
         return error(StatusCode::INTERNAL_SERVER_ERROR, "세션을 저장할 수 없습니다.");

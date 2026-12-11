@@ -692,6 +692,17 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
         })).and_then(|session|session["id"].as_str().map(str::to_string))
             .ok_or("작업 세션을 저장할 수 없습니다.")?,
     };
+    // Autonomous secretary jobs may ask for a longer wall-clock allowance
+    // than the 10-minute ordinary-chat default. The job creator (the owner
+    // or a trusted delegate) states it explicitly here; the clamp keeps a
+    // typo from producing an instant kill or an unbounded run.
+    if let Some(seconds) = input["maxElapsedSeconds"].as_u64() {
+        let clamped = seconds.clamp(60, 28_800);
+        if let Some(mut session) = context.state.store.get("session",&session_id) {
+            session["autoElapsedSeconds"] = json!(clamped);
+            context.state.store.put("session",&session);
+        }
+    }
     crate::engine::delegation_worktree::hydrate_team_verifier(context,job).await?;
     let (_job_scope, mut goal) = crate::engine::job_control::configure(&context.state,job,&session_id)?;
     if input["teamJobId"].is_string(){

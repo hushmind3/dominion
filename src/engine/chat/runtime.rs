@@ -32,8 +32,12 @@ use super::{
     provider::{select_provider, stream_completion},
 };
 use super::{
-    parse_text_tool_calls, Metrics, ToolCall, TurnRequest, MAX_ELAPSED, MAX_ROUNDS, MAX_TOKENS, MAX_TOOL_CALLS,
+    parse_text_tool_calls, Metrics, ToolCall, TurnRequest, MAX_ROUNDS, MAX_TOKENS, MAX_TOOL_CALLS, elapsed_limit_for,
 };
+// Budget tests construct ledgers directly; the production driver no longer
+// needs the raw constant because elapsed_limit_for supersedes it.
+#[cfg(test)]
+use super::MAX_ELAPSED;
 use super::evidence::{evidence_for_source, prepare_owner_action};
 use crate::engine::adaptation::types::TaskOutcome;
 use crate::engine::verification;
@@ -359,7 +363,7 @@ async fn run_turn_with_policy(
             state.store.put("execution", &execution);
         }
     }
-    let turn_limit=MAX_ELAPSED;
+    let turn_limit=elapsed_limit_for(&session);
     let result = tokio::select! {
         result = tokio::time::timeout(turn_limit, run_turn_body(state, &request, tx, &session_id, &metrics, &execution_id, &task_id, record_input, generation, source_message_id)) =>
             result.unwrap_or_else(|_| Err("설정한 실행 시간 제한을 초과했습니다.".into())),
@@ -593,7 +597,7 @@ async fn run_turn_body(
         max_rounds=if request.direct_chat { 1 } else { remaining as usize };
     }
     let mut max_tools=if request.direct_chat { 0 } else { decision_limits.max_tools };
-    let elapsed_limit=MAX_ELAPSED;
+    let elapsed_limit=elapsed_limit_for(&session);
     let simple_creation_target = if !session["roomId"].is_string() {
         simple_file_creation(state,&request.input,&acceptance)
     } else {None};
@@ -1073,7 +1077,7 @@ async fn run_turn_body(
         "maxTokens": max_tokens,
         "tokenBudgetPolicy":"first-input-once-plus-new-work",
         "tokenBudgetNote":"default work allowance excludes unchanged input prefixes; provider raw/cache/uncached usage and explicit billing budgets remain separate",
-        "maxElapsedMs": MAX_ELAPSED.as_millis() as u64,
+        "maxElapsedMs": elapsed_limit.as_millis() as u64,
     });
     record_selection_snapshot(
         state,
