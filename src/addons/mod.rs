@@ -70,6 +70,10 @@ pub mod program;
 #[path = "strategies/reasoning.rs"]
 pub mod reasoning;
 
+// desktop
+#[path = "desktop/mod.rs"]
+pub mod desktop;
+
 // integrations
 #[path = "integrations/attachments.rs"]
 pub mod attachments;

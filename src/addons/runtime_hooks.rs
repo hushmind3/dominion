@@ -123,7 +123,8 @@ mod tests {
         assert!(native_catalog.iter().all(|d|
             d["function"]["name"]!="web_search" &&
             d["function"]["name"]!="github_api" &&
-            d["function"]["name"]!="browser_control"));
+            d["function"]["name"]!="browser_control" &&
+            d["function"]["name"]!="computer"));
         assert_eq!(prepare_turn(&state,"native",None,"run"),(vec![],vec![]));
         assert!(choose_for_agent(&state,"execution.budget",None,Some("run")).is_none());
         assert!(choose_decomposition_for_agent(&state,None,Some("run"),"test").is_none());

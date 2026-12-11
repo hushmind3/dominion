@@ -3,6 +3,10 @@
 use super::*;
 pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,String>{
     match name {
+        "computer" => {
+            let action = required_arg(args, "action")?;
+            crate::addons::desktop::execute(action.as_str(), args).await
+        }
         "browser_control" => {
             let action = required_arg(args, "action")?;
             let owner_id=format!("{}:{}",ctx.agent_id.unwrap_or("user"),ctx.session_id);

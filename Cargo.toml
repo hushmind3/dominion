@@ -34,6 +34,8 @@ base64 = "0.22"
 sha2 = "0.10"
 pdf-extract = "=0.12.1"
 hmac = "0.12"
+enigo = { version = "0.6.1", default-features = false }
+png = "0.18.1"
 
 
 [dev-dependencies]

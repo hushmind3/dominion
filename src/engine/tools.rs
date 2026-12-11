@@ -126,6 +126,16 @@ pub fn definitions() -> Vec<Value> {
             "text": text("Text to type into the indexed element"),
             "key": text("Key to press: Enter, Escape, Tab, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Backspace")
         }), vec!["action"])),
+        tool("computer", "Operate this computer directly like a person would: observe the whole screen, then move the mouse, click, type and press keys (approval required). Use status first to learn the screen size, and screenshot before acting on unfamiliar screens.", object(json!({
+            "action": json!({"type": "string", "enum": ["status", "screenshot", "click", "double_click", "move", "type", "key", "scroll"]}),
+            "x": json!({"type": "integer", "minimum": 0, "description": "Screen x coordinate in physical pixels (click, double_click, move)"}),
+            "y": json!({"type": "integer", "minimum": 0, "description": "Screen y coordinate in physical pixels (click, double_click, move)"}),
+            "button": json!({"type": "string", "enum": ["left", "right", "middle"], "description": "Mouse button; defaults to left"}),
+            "text": text("Text to type (type action)"),
+            "key": text("Key name: Enter, Escape, Tab, ArrowUp/Down/Left/Right, Home, End, PageUp/PageDown, Backspace, Delete, Insert, Space, F1-F20, a-z, 0-9, VolumeUp/Down/Mute, PlayPause"),
+            "modifiers": json!({"type": "array", "maxItems": 3, "items": {"type": "string", "enum": ["ctrl", "alt", "shift", "win"]}, "description": "Modifier keys held while pressing key, e.g. [\"ctrl\",\"shift\"] for ctrl+shift+tab"}),
+            "delta": json!({"type": "integer", "description": "Scroll notches; positive scrolls down, negative up (scroll action)"}),
+        }), vec!["action"])),
         tool("github_repositories","Discover connected-account repositories before selecting a file and committing edits",object(json!({
             "query":text("Optional owner or repository name fragment, max 100 characters"),
             "page":json!({"type":"integer","minimum":1,"maximum":10}),
@@ -216,6 +226,7 @@ pub fn requires_approval(name: &str) -> bool {
             | "github_file_update"
             | "github_file_replace"
             | "browser_control"
+            | "computer"
     )
 }
 
@@ -247,7 +258,7 @@ pub async fn execute(
         return Err("읽기 전용 위임 작업에는 이 도구를 실행할 권한이 없습니다.".into());
     }
     let parent_isolated=ctx.store.get("session",ctx.session_id).is_some_and(|s|s["delegationWorkspace"].is_object());
-    if parent_isolated&&(name.starts_with("mcp__")||matches!(name,"browser_control"|"github_api"|"github_repositories"|"github_file_read"|"github_file_update"|"github_file_replace")){
+    if parent_isolated&&(name.starts_with("mcp__")||matches!(name,"browser_control"|"computer"|"github_api"|"github_repositories"|"github_file_read"|"github_file_update"|"github_file_replace")){
         return Err("격리 위임 작업에서는 외부 변경 도구를 실행할 수 없습니다.".into());
     }
     if parent_isolated&&name=="delegate_task"&&args["isolatedWorktree"]!=true{
