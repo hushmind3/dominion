@@ -223,9 +223,94 @@ UI 드롭다운까지 "에이전트 · 알베도" 정상 표시 검증.
 
 ---
 
-## 세그먼트 7: 최종 리포트 — 미착수
+## 세그먼트 7: 최종 리포트 — ✅ 완료
 
-- 전체 검증 증거 종합, 남은 한계, 사용 가이드(노브 목록) 정리
+### 7.1 전체 검증 증거 종합
+
+| 항목 | 상태 | 핵심 증거 |
+|------|------|----------|
+| 발언량 다이얼 (maxUtterances) | ✅ | 커밋 cf66afb, API 검증 + UI + 테스트 |
+| 룸 스트림 에러 2종 근본 해결 | ✅ | 커밋 140163e, 9/9 발화, 에러 0, CJK 30→24자 |
+| 한국어 전용 지시문 | ✅ | 위 커밋, mojibake 소멸, 단문 CJK=0 |
+| 페르소나 검증 | ✅ | systemPrompt 래퍼 구조 확인, 코드포인트 검증 |
+| 알베도 mojibake 데이터 | ✅ | refreshIdentity 재임포트, 전 필드 클린 |
+| 작업방(team) 파이프라인 | ✅ | 커밋 1113bd0, 아인즈 1인 팀 completed |
+| 팀 예산 트리 | ✅ | 28,184 → 1,799,325 (룸 2M×90%) |
+| readOnly 워커 acceptance | ✅ | 리뷰어 루프 제거, 8회 내 완료 |
+| 워커 캐시 | ✅ | 14,958토큰 히트 (append-only prefix) |
+| 서버 캐시 자체 | ✅ | 동일요청 83ms vs 926ms, 99.7% hit |
+| 장기 대화(무한채팅) | ✅ | chat-test 6왕복 맥락 유지, 에러 0 |
+
+### 7.2 노브 목록 (사용 가이드)
+
+**에이전트별** (`/api/agents/:id`):
+- `maxUtterances` (1~1000, 미설정=무제한): 턴당 발언 상한
+- `model`/`providerId`: 모델·프로바이더 오버라이드
+- 페르소나 재임포트: `POST /api/personas/import {apply, refreshIdentity:true, profileIds:[...]}`
+
+**룸별** (`POST /api/rooms/:id`):
+- `rounds` (1~100,000): 대화 라운드 수
+- `maxTurns` (0~100,000): 라운드당 총 발화 상한
+- `tokenBudget` (기본 10M): 룸 루프 소프트캡 + **팀 트리 하드캡** (세그먼트 6)
+- `contextBudgetTokens` (기본 2,000, 최대 1M): 턴당 주입 히스토리 토큰 — **무한 대화의 핵심 노브**
+- `toolsEnabled`: 팀/도구 경로 게이트
+- `reasoningEffort` (none/low/…): 룸 기본 추론 강도
+- `agentIds`: 참가자 roster
+
+**메시지별** (룸 run/team payload):
+- `reasoningEffort`: input > room > agent > provider 우선순위
+- `agentIds`: 특정 에이전트만 호출
+- `maxParallel` (1~4): 팀 동시 워커 수
+
+**프로바이더/환경**:
+- `reasoningProtocol=openai` 고정 (로컬 qwen chat_template 대신)
+- `DOMINION_ROOM_TIMEOUT_SECS`: 룸 HTTP 타임아웃 오버라이드 (로컬 기본 600초)
+- slow-mark: 로컬 Route 제외 (커밋 140163e) — env 없음, 코드 고정
+
+**팀 도구 인자** (`team_execute`):
+- `steps` 배열 직접 전달 시 planning 우회 (단일 단계 강제 가능)
+- `workerBudget`: 양의 정수 (미설정=잔여×90%÷N)
+
+### 7.3 남은 한계
+
+1. **CJK 누수 (모델 산출물)**: IQ3_X XS 초저양자화 Qwen4의 토큰 누수.
+   근본 해법은 로컬 서버의 더 높은 양자화(Q4_K_M+) — strata 설정 영역(리포 밖).
+   지시문 강화로 30→24자까지 감소, 단문은 0.
+2. **룸 캐시 miss 구조적**: 페르소나 로테이션(9인) + 쿼리 의존 히스토리 선택 →
+   prefix 매 턴 변경. 체감 무해(프리필 ≈1초)지만 트랜스크립트가 수만 토큰으로
+   커지면 프리필 비용 증가.근본 해결은 컨텍스트 조립의 append-only화(별도 설계 과제).
+3. **추론 토큰 하드캡 미지원**: strata 서버가 max_reasoning_tokens/thinking_budget
+   무시 — effort 단계(none/low)가 유일한 노브. low ≈34토큰.
+4. **needs_review 종단 job 잔향**: cancel API가 queued/running만 지원 — 실패한
+   팀 job은 정리 경로 없음(사이드바 표시만). UX 개선 과제.
+5. **워커 8회 제한**: readOnly는 parent 검토로 우회 완료. implementation 워커는
+   아직 엄격한 acceptance 루프 — 작업 복잡도에 따라 8회 소진 가능(별도 과제).
+6. **이중 인스턴스**: 맥북 4317 / Windows 4318 동시 운영 — 데이터는 각자
+   `--home` 디렉토리별. 세션 공유 없음.
+
+### 7.4 장기 대화 테스트 (chat-test 방) — ✅ 통과
+
+- 설정: 3인(아인즈/알베도/데미우르고스), rounds=1, maxTurns=3,
+  contextBudgetTokens=30,000, tokenBudget=2M, reasoningEffort=none, tools=off
+- 시퀀스: 6개 주인 메시지 — 자기소개 → 키워드 재인용 → 상호 비교 → 공통 주제
+  → 최초 메시지 인용 → 3인 요약 (맥락 유지 검증)
+- 실행: 20:56~21:06 KST (≈10.6분), 메시지당 15~220초, **에러 0, 전 턴 idle**
+- **맥락 유지 증거** (트랜스크립트 13메시지):
+  - msg2: 아인즈가 자기 키워드("판단")를 정확히 재인용
+  - msg3: 데미우르고스가 아인즈·알베도 첫 자기소개를 비교 요약 (히스토리 읽음)
+  - msg4: 공통 주제 "판단"으로 통일 — 5개 왕복 누적 반영
+  - msg5: 알베도 정직 한계 보고(인용 불가 구간 명시) — 환각 없음
+  - msg6: 근거 유무 구분한 3인 요약 (데미우르고스+알베도 2인 발화)
+- 관찰: 메시지당 1~2명만 발화(speaker selection/routing 결과, silence 이벤트
+  0 — 명시적 침묵 선택 아님). 발화 수 노브가 아니라 라우팅 동작.
+- **캐시: 룸턴 0% (7콜, 17,759토큰 전량 miss)** — 세그먼트 6 진단과 일치
+  (페르소나 로테이션 + 쿼리 의존 선택). 체감 영향은 메시지당 추가 ≈수 초.
+- **CJK 잔존**: 아인즈 cjk=2 ("deciding" 영어 혼입 포함), 알베도 cjk=4,
+  데미우르고스 cjk=2 — reasoningEffort=none + 지시문 강화에도 IQ3 양자화
+  산출물에서 누수. 한계 #1과 동일.
+- 결론: **무한 대화 설계 동작 확인** — 트랜스크립트 축적 + contextBudgetTokens
+  선별 주입으로 6왕복 누적 맥락 유지. 코드 수정 불필요 (사용자 지시대로
+  디스코드식 무한 대화는 기존 설계).
 
 ---
 
