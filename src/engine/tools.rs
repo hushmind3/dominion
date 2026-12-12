@@ -121,13 +121,17 @@ pub fn definitions() -> Vec<Value> {
         tool("goal_finish","Close one of this session's goals: \"done\" when the objective is fully met, \"blocked\" when owner input is required to proceed",object(json!({"goalId":text("Goal id from goal_start or goal_status"),"status":json!({"type":"string","enum":["done","blocked"]}),"note":text("Optional closing summary, max 2000 characters")}),vec!["goalId","status"])),
         tool("task_status", "Check a delegated task's status or its parent-scoped Lead/Worker DAG", object(json!({"jobId": text("Job id"),"includeTeam":json!({"type":"boolean","description":"Include the sibling task DAG with status and dependency edges but no raw prompts"}),"waitSeconds":json!({"type":"integer","minimum":0,"maximum":60,"description":"완료 이벤트를 기다릴 최대 초. 실행 중이면 30~60으로 기다려 반복 모델 조회를 피합니다. 기본 0."})}), vec![crate::fields::identity::JOB_ID])),
         tool("account_status", "List OAuth accounts connected to DOMINION", object(json!({}), vec![])),
-        tool("browser_control", "Control a local Chrome/Chromium window: open pages, observe text and interactive elements, click, type, press keys and capture screenshots (approval required). With profile \"user\" it uses the operator's real Chrome profile so existing logins carry over; the default \"managed\" profile is isolated.", object(json!({
+        tool("browser_control", "Control a local Chrome/Chromium window: open pages, observe text, dialogs and interactive elements, click, type, press keys and capture screenshots (approval required). Clicks hit-test the element first and are sent as real pointer events at its coordinates, so a covered or disabled control is reported instead of silently ignored; typing goes through native input events, so SPA forms (Angular/React/Lit) register the change and enable their save buttons. With profile \"user\" it uses the operator's real Chrome profile so existing logins carry over; the default \"managed\" profile is isolated.", object(json!({
             "action": json!({"type": "string", "enum": ["status", "open", "observe", "click", "type", "press", "screenshot", "close"]}),
             "profile": json!({"type": "string", "enum": ["managed", "user"], "description": "managed: isolated DOMINION profile (default). user: the operator's real Chrome profile with existing logins — only on explicit request"}),
             "url": text("URL to open"),
-            "index": json!({"type": "number", "description": "Element index returned by observe"}),
+            "index": json!({"type": "number", "description": "Element index returned by observe; a stale index is reported rather than re-pointed at another control"}),
             "text": text("Text to type into the indexed element"),
-            "key": text("Key to press: Enter, Escape, Tab, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Backspace")
+            "clear": json!({"type": "boolean", "description": "type: replace the field's text (default true). false keeps it and appends at the caret"}),
+            "submit": json!({"type": "boolean", "description": "type: press Enter after typing (default false)"}),
+            "blur": json!({"type": "boolean", "description": "type: blur the field afterwards so change handlers commit (default false)"}),
+            "key": text("Key to press: Enter, Escape, Tab, Backspace, Delete, Home, End, PageUp, PageDown, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Space"),
+            "modifiers": json!({"type": "array", "maxItems": 4, "items": {"type": "string", "enum": ["ctrl", "alt", "shift", "meta"]}, "description": "Keys held while pressing, e.g. [\"ctrl\"] for ctrl+a"})
         }), vec!["action"])),
         tool("computer", "Operate this computer directly like a person would: observe the whole screen, then move the mouse, click, type and press keys (approval required). Use status first to learn the screen size, and screenshot before acting on unfamiliar screens.", object(json!({
             "action": json!({"type": "string", "enum": ["status", "screenshot", "click", "double_click", "move", "type", "key", "scroll"]}),
