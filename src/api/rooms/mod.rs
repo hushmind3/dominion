@@ -10,7 +10,6 @@ mod submit;
 mod operations;
 
 use axum::{
-    extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     Json,
@@ -49,15 +48,20 @@ fn lock(state: &crate::state::AppState, id: &str) -> Result<crate::state::Sessio
 }
 
 pub use config::{list, save, update, one};
+#[cfg(test)]
 pub(crate) use config::save_room;
-pub use submit::{events, messages, system_prompt, knowledge, learn, send_message, RoomEventCursor};
+pub use submit::{events, messages, system_prompt, knowledge, learn, send_message};
+#[cfg(test)]
+pub(crate) use submit::RoomEventCursor;
 pub(crate) use submit::{submit, submit_internal};
 pub use operations::{team_launch, team_launch_status, run, stop, remove, reset, state};
+#[cfg(test)]
 pub(crate) use operations::stop_room;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::{extract::{Path, Query, State}, Json};
     fn test_state() -> (crate::state::AppState, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("dominion-room-api-{}", uuid::Uuid::new_v4()));
         let config = crate::config::Config {
