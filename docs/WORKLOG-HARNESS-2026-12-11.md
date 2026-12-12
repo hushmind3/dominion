@@ -908,11 +908,11 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
 **한계 기록:**
 
 - ~~`addons/integrations/models.rs` 3,910줄 분리는 범위 밖~~ → **세그먼트 27에서
-  진행 중** (이전 판정은 회피였음, 사용자 지적 후 착수).
+  완료** (이전 판정은 회피였음, 사용자 지적 후 착수·완료).
 - redundant `.clone()`(1,367 call sites)은 데이터플로 분석 필요 — regex로는
   신뢰성 있는 판별 불가, 오탐 위험으로 미수행.
 
-## 세그먼트 27: models.rs 대형 파일 분리 — 진행 중 (incremental)
+## 세그먼트 27: models.rs 대형 파일 분리 — 완료 (incremental)
 
 **배경:** 세그먼트 26에서 "분리는 범위 밖"이라 했는데 이는 회피였음. 사용자
 지적으로 착수. `addons/integrations/models.rs` 3,910줄을 영역별 서브모듈로
@@ -936,13 +936,15 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
   (E0583). `#[path = "models/sysinfo.rs"] mod sysinfo;`로 명시적 경로 지정해 해결.
 - 검증: 프로덕션 빌드 경고 0, 스위트 **1001/1001** 통과.
 
-**분리 2단계 — install 모듈 보류 (양방향 결합 실측):**
+**분리 2단계(당시 판정) — install 모듈 보류:**
 
-- 설치 전 실측: `install_snapshot` 호출 부(19건) 중 `runtime_snapshot`의
-  capabilities를 참조하는 곳이 있고, `install_runtime`도 `runtime_snapshot`을
-  다시 호출(L1573/1593) — install↔runtime **양방향** 결합.
-- 깔끔한 분리는 공유 state 소유권 결정이 필요. 억지 추출 대신 자기완결적인
-  영역(download)을 먼저 분리한다.
+- 초기 실측으로 `install_snapshot`↔`runtime_snapshot` 양방향 호출을 확인하고
+  "공유 state 소유권 결정 전까지 추출 불가"라 판정 → download를 먼저 분리.
+- **사후 검증 결과 판정 오류:** 양방향 결합은 함수 호출 수준(같은 `json!` 매크로
+  내 형제 호출, `install_runtime`→`runtime_snapshot`)일 뿐 공유 state 소유권과
+  무관. 자식이 `super::`로 부모 private 항목에 접근 가능한 규칙(voice.rs 선례)
+  만 확인했으면 즉시 가능했음. 판정 근거를 호출 그래프로만 확인하고 가시성
+  규칙 검증을 생략한 것이 실수 — 다음 교훈: **모듈 경계 판단은 컴파일로 검증.**
 
 **분리 3단계 — download 모듈 ✅ (검증 완료):**
 
@@ -963,10 +965,35 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
   (api/models.rs의 `crate::engine::models` 체인 무변경).
 - 검증: 프로덕션 빌드 경고 0, 스위트 **1001/1001** 통과.
 
-**남은 단계(다음):**
+**분리 4단계 — install 모듈 ✅ (검증 완료):**
 
-- install 모듈: 양방향 결합 해소方案(예: capabilities 조회를 state 소유자로
-  일원화) 설계 후 착수.
+- `models/install.rs` 신규(899줄) — 설치 영역 L607-1491(연속 885줄):
+  `install_mlx_runtime`/`brew_bin`/`verify_llama_server`/`llama_release_suffix`/
+  install state(`INSTALL_STATE`/`install_state`/`install_snapshot`/`set_install`/
+  `install_active`/`install_progress`)/`install_from_release`/`run_llama_install`/
+  `install_llama_server`/voice 설치기 4종/`install_piper` + `runtimes`/`voice_bin`.
+- child→parent(`super::`): detection 헬퍼 8종(`lms_bin`/`llama_installable`/
+  `llama_server_bin_for`/`mlx_installable`/`mlx_runtime_dir`/`mlx_runtime_python`/
+  `models_dir`/`walk`) + `runtime_snapshot` — 전부 실측 후 헤더 명시.
+- parent→child: `install_runtime`/`runtime_snapshot`이 호출하는 8종은 `use
+  install::{...}`, 테스트 전용 2종(`install_progress`/`runnable_voice_binary`)은
+  `#[cfg(test)]` 게이트. 외부 API면은 `pub use install::{runtimes, voice_bin}`로
+  유지(api/voice.rs 4곳, api/models.rs의 `models::runtimes` 무변경).
+- 외부 호출자 0건 실측(`install_snapshot`/`install_llama_server`/`install_piper`/
+  `install_brew_voice`/`brew_bin`) → `pub(crate)` 강등 안전.
+- 추출 중 발견·수정: `Command` import 누락(7곳), `walk` 누락, `voice_bin`/
+  `runtimes` re-export 누락 — 컴파일 오류로 즉시 적출(판정 오류 교훈의 실효 검증).
+- models.rs 3,139→2,268줄. 누적 분리: sysinfo 143 + download 656 + install 899
+  = **1,698줄(43%)**.
+- 검증: 프로덕션 빌드 경고 0, 스위트 **1001/1001** 통과.
+
+**잔여 구조(2,268줄)와 다음 후보:**
+
+- 잔여 models.rs 핵심: runtime 도메인(`Runtime` struct/`runtime()`/`runtime_snapshot`/
+  start·stop·load·unload), catalog 검색, provider 관리, 테스트(~510줄, L1758+).
+- runtime↔install 결합(`runtime_snapshot`↔`install_snapshot` capability 참조)은
+  이미 `super::`로 성립 — 추가 분리는 수익 대비 재검증 비용이 큼. 여기서 분리
+  중단, 분리는 완료로 기록.
 
 ## 알려진 제약 / 주의
 
