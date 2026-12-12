@@ -27,7 +27,7 @@ const SYNC_KINDS: [&str; 4] = [
     crate::kinds::infrastructure::ASSISTANT_SETTINGS,
 ];
 const STRATA_BASE: &str = "http://127.0.0.1:8080/v1";
-const SYNC_LIMIT_BYTES: usize = 2_600_000;
+const SYNC_LIMIT_BYTES: usize = 1_850_000;
 const SYNC_MESSAGE_LIMIT: usize = 4000;
 
 #[derive(Clone, Serialize, Deserialize, Default)]
