@@ -1,14 +1,19 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-12T01:20:00+09:00",
-  "checkedWindow": "2026-12-01 ~ 12-12 KST",
-  "disclaimer": "최근 2주 안에 실제로 공개되거나 GitHub에서 급상승한 굵직한 항목만 담았습니다. 날짜는 공개일(트렌딩 항목은 확인일), 스타 수는 GitHub API로 확인한 2026-12-12 01:20 KST 기준 값입니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-13T00:18:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-13 KST",
+  "disclaimer": "최근 2주 안에 실제로 공개되거나 GitHub에서 급상승한 굵직한 항목만 담았습니다. 날짜는 공개일(트렌딩 항목은 확인일), 스타 수는 GitHub API로 확인한 2026-12-13 00:18 KST 기준 값입니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
+    {
+      "name": "OpenAI",
+      "url": "https://openai.com/index/introducing-gpt-6-3-astra",
+      "note": "GPT-6.3 Astra 공식 발표(12-11)"
+    },
     {
       "name": "Hugging Face",
       "url": "https://huggingface.co/models",
-      "note": "Qwen4-35B-A3B · ZAYA1.5-8B-Diffusion · FLUNG 8B · Amazon Ergo 모델 카드"
+      "note": "Qwen4-35B-A3B · ZAYA1.5-8B-Diffusion · FLUNG 8B 모델 카드"
     },
     {
       "name": "Google Blog / DeepMind",
@@ -16,17 +21,51 @@
       "note": "Gemini 4 Live(12-02) · Nano Banana 3(12-08) · Gemini Transcribe 1/Live 1(12-10)"
     },
     {
-      "name": "Amazon / MiniMax / Black Forest Labs / Zyphra",
-      "url": "https://www.aboutamazon.com/amazon-ergo",
-      "note": "각 모델 공식 발표문과 기술 리포트"
-    },
-    {
       "name": "GitHub Trending · GitHub API",
-      "url": "https://github.com/trending?since=weekly",
-      "note": "주간 트렌딩 목록과 저장소별 스타 수를 2026-12-12 01:20 KST에 조회"
+      "url": "https://github.com/trending?since=daily",
+      "note": "일간·주간 트렌딩 목록과 저장소별 스타 수를 2026-12-13 00:18 KST에 조회"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-12-cloudflare-security-audit-skill",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-12",
+      "title": "cloudflare/security-audit-skill",
+      "summary": "Cloudflare가 공개한 코딩 에이전트용 다단계 보안 감사 스킬. 코드베이스를 단계별로 점검하고 독립 검증된 기계 판독 가능 취약점 리포트를 내줍니다. 오늘 하루에만 1,400개 넘게 스타가 늘었습니다.",
+      "meta": "보안 감사 스킬 · 코딩 에이전트용 · 오늘 +1,418 스타",
+      "stars": 85951,
+      "url": "https://github.com/cloudflare/security-audit-skill",
+      "urlLabel": "GitHub",
+      "source": "GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-12-mksglu-context-mode",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-12",
+      "title": "mksglu/context-mode",
+      "summary": "코딩 에이전트의 컨텍스트 창 낭비를 막아 주는 무료 로컬 플러그인. 도구 출력을 샌드박스와 SQLite FTS5 검색으로 분리해 컨텍스트 바이트를 99% 줄여 주며, Claude Code·Codex·OpenCode·Gemini CLI 등을 지원합니다.",
+      "meta": "컨텍스트 99% 절감 · SQLite FTS5 · 무텔레메트리",
+      "stars": 37531,
+      "url": "https://github.com/mksglu/context-mode",
+      "urlLabel": "GitHub",
+      "source": "GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-11-gpt-6-3-astra",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-11",
+      "title": "GPT-6.3 Astra",
+      "summary": "OpenAI의 새 플래그십 추론 모델. 처음으로 오디오·동작을 네이티브로 이해하고, Codex·Responses API에 최대 24시간 자율 작업하는 'Persistent mode'를 붙였습니다. API 가격은 $8/$40로 유지하고 ChatGPT 사용량은 3배로 늘렸습니다.",
+      "meta": "네이티브 오디오·비디오 · Persistent mode · $8/$40 · 1M 컨텍스트",
+      "stars": null,
+      "url": "https://openai.com/index/introducing-gpt-6-3-astra",
+      "urlLabel": "OpenAI",
+      "source": "OpenAI"
+    },
     {
       "id": "ai-2026-12-11-dmlx-0013",
       "cat": "tool",
@@ -48,7 +87,7 @@
       "title": "magnitudedev/magnitude",
       "summary": "모델을 GPU·램·SSD에 쪼개 올려 평범한 맥이나 PC에서 큰 모델을 돌리는 오픈소스 추론 엔진. 애플 실리콘·엔비디아·AMD·인텔·CPU를 모두 지원하고 이번 주 GitHub 트렌딩 1위입니다.",
       "meta": "이번 주 트렌딩 1위 · GPU/RAM/SSD 분산 · macOS·Windows·Linux",
-      "stars": 17321,
+      "stars": 18111,
       "url": "https://github.com/magnitudedev/magnitude",
       "urlLabel": "GitHub",
       "source": "GitHub Trending"
@@ -61,7 +100,7 @@
       "title": "jundot/omlx",
       "summary": "맥 메뉴바에서 관리하는 애플 실리콘 추론 서버. 연속 배칭과 SSD까지 쓰는 계층형 KV 캐시를 붙여, M5 16GB 같은 작은 맥에서 Qwen4를 돌린 실측에도 쓰입니다.",
       "meta": "Apple Silicon · 연속 배칭 · SSD KV 캐시 · 주간 트렌딩",
-      "stars": 25447,
+      "stars": 25551,
       "url": "https://github.com/jundot/omlx",
       "urlLabel": "GitHub",
       "source": "GitHub Trending"
@@ -74,7 +113,7 @@
       "title": "jackwener/OpenCLI",
       "summary": "AI 에이전트가 로그인된 크롬을 그대로 조작하도록 웹사이트를 CLI로 바꿔 주는 도구. 170개 넘는 사이트 어댑터와 MCP·스킬을 제공하고 클릭·입력·추출 결과를 JSON으로 돌려줍니다.",
       "meta": "웹→CLI · 170+ 사이트 어댑터 · Apache 2.0 · 주간 트렌딩",
-      "stars": 33133,
+      "stars": 33225,
       "url": "https://github.com/jackwener/OpenCLI",
       "urlLabel": "GitHub",
       "source": "GitHub Trending"
@@ -182,45 +221,6 @@
       "url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-4-live-gemini-4-live-translate/",
       "urlLabel": "Google Blog",
       "source": "Google"
-    },
-    {
-      "id": "ai-2026-12-02-sculta",
-      "cat": "github",
-      "catLabel": "GitHub 급상승",
-      "date": "2026-12-02",
-      "title": "wrong-nebula/sculta",
-      "summary": "헤드리스 블렌더를 대신하려는 1.7MB 순수 러스트 3D 모델링 엔진. B-rep 불리언·스튜디오 렌더·GLB 내보내기를 CLI·WASM·MCP로 제공하고, 콜드스타트가 블렌더 1.3초대에서 15ms로 줄었다고 주장합니다. 공개 10일 만에 1.8만 스타.",
-      "meta": "1.7MB Rust · B-rep 모델링 · MCP 서버",
-      "stars": 18186,
-      "url": "https://github.com/wrong-nebula/sculta",
-      "urlLabel": "GitHub",
-      "source": "GitHub"
-    },
-    {
-      "id": "ai-2026-12-01-amazon-ergo",
-      "cat": "open-weight",
-      "catLabel": "오픈웨이트",
-      "date": "2026-12-01",
-      "title": "Amazon Ergo",
-      "summary": "아마존이 낸 첫 오픈웨이트 모델. 1.1조 파라미터 MoE(토큰당 550억 활성)에 100만 토큰 컨텍스트, DeepSWE 74.2%로 미국 오픈웨이트 1위를 주장합니다. Bedrock에서는 초당 400토큰, SGLang·vLLM은 공개일부터 지원.",
-      "meta": "1.1T MoE(55B 활성) · 1M 컨텍스트 · DeepSWE 74.2%",
-      "stars": null,
-      "url": "https://www.aboutamazon.com/amazon-ergo",
-      "urlLabel": "Amazon",
-      "source": "Amazon FMR"
-    },
-    {
-      "id": "ai-2026-12-01-mcpfs",
-      "cat": "github",
-      "catLabel": "GitHub 급상승",
-      "date": "2026-12-01",
-      "title": "openai/mcpfs",
-      "summary": "OpenAI가 낸 MCP 파일시스템 데모. MCP 서버의 리소스·스킬 파일을 리눅스 FUSE나 VM virtio-fs로 마운트해 cat·grep 같은 유닉스 도구로 읽게 합니다. 프로덕션용은 아니라고 못 박았고, 공개 11일 만에 3.8천 스타.",
-      "meta": "MCP → 읽기전용 FS · FUSE/virtio-fs · Rust",
-      "stars": 3775,
-      "url": "https://github.com/openai/mcpfs",
-      "urlLabel": "GitHub",
-      "source": "OpenAI"
     }
   ]
 }
