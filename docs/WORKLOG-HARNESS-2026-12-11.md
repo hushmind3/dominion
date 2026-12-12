@@ -936,12 +936,37 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
   (E0583). `#[path = "models/sysinfo.rs"] mod sysinfo;`로 명시적 경로 지정해 해결.
 - 검증: 프로덕션 빌드 경고 0, 스위트 **1001/1001** 통과.
 
-**분리 2단계 — install 모듈 (다음):**
+**분리 2단계 — install 모듈 보류 (양방향 결합 실측):**
 
-- 대상: 설치 state(`install_state`/`install_snapshot`/`set_install`/`install_active`/
-  `install_progress`) + `brew_bin` + MLX/llama/voice 설치기 (~800줄, 공유 state
-  함께 이동).
-- models.rs에는 `install_runtime`/`runtimes`(public API) 잔류, install 모듈에서 import.
+- 설치 전 실측: `install_snapshot` 호출 부(19건) 중 `runtime_snapshot`의
+  capabilities를 참조하는 곳이 있고, `install_runtime`도 `runtime_snapshot`을
+  다시 호출(L1573/1593) — install↔runtime **양방향** 결합.
+- 깔끔한 분리는 공유 state 소유권 결정이 필요. 억지 추출 대신 자기완결적인
+  영역(download)을 먼저 분리한다.
+
+**분리 3단계 — download 모듈 ✅ (검증 완료):**
+
+- `models/download.rs` 신규(656줄) — download state(`DOWNLOAD_COMMIT`/
+  `DOWNLOAD_START_LOCK`/`ACTIVE_DOWNLOADS`/`DownloadGuard`) + 전체 download
+  함수(`jobs`/`start_download_at_revision`/`pause_job`/`resume_job`/
+  `cancel_job` 및 내부 헬퍼 12개).
+- `download_worker` 본문에 runtime/install 참조 0건 — 교차 의존 없음이
+  실측으로 확인된 자기완결 영역.
+- 공유 헬퍼(`MODEL_KIND`/`safe_repo`/`safe_relative`/`target_root`/
+  `validated_gguf_files`/`find_lms_key`)는 models.rs 잔류, 자식 모듈이
+  `super::`로 접근(선례: api/voice.rs 테스트의 부모 private 함수 접근).
+- 테스트 스위트가 직접 호출하는 private 헬퍼 5개(`file_sha256`/
+  `partial_download_path`/`promote_download_file`/`valid_hf_revision`/
+  `content_range_starts_at`)는 `pub(crate)` 승격 후 models.rs에서 re-export —
+  `use super::*` 경로 유지.
+- models.rs 3,779→3,139줄. 외부 호출면은 `pub use` re-export로 유지
+  (api/models.rs의 `crate::engine::models` 체인 무변경).
+- 검증: 프로덕션 빌드 경고 0, 스위트 **1001/1001** 통과.
+
+**남은 단계(다음):**
+
+- install 모듈: 양방향 결합 해소方案(예: capabilities 조회를 state 소유자로
+  일원화) 설계 후 착수.
 
 ## 알려진 제약 / 주의
 
