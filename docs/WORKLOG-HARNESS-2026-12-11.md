@@ -732,12 +732,64 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
 - 프로덕션 빌드 경고 **51 → 0**, 테스트 빌드 경고 **0**.
 - 전체 스위트 **997/997** 통과.
 
-### 한계 / 후속 (남은 약점 — 다음 세그먼트)
+### 한계 / 후속 (남은 약점 — 세그먼트 23에서 처리)
 
 - 파일 과대 (db.rs ~3660, models.rs ~3900, rooms.rs ~2330): 책임 경계 재설계
-  필요한 대형 리팩터링 — 분리 후보 목록은 WORKLOG 세그먼트 23에서 착수 예정.
-- `serde_json::Value` 동적 구조: 전역 타입 안정성 개선은 광범위 — 별도 설계 필요.
-- 주석 영어/에러 한국어 혼재: 통일 시 광범위 diff — 정책 결정 후 진행.
+  필요한 대형 리팩터링 → 세그먼트 23에서 완료.
+- `serde_json::Value` 동적 구조: 전역 타입 안정성 개선은 광범위 — 별도 설계 필요 (유일 잔여 항목).
+- 주석 영어/에러 한국어 혼재 → 세그먼트 23에서 정책 확정 후 처리 완료.
+
+## 세그먼트 23: 파일 분리 (db/rooms) + 주석 언어 통일 — ✅ 완료
+
+**db.rs 분리 (7개 서브모듈, 전부 동작 불변 — 997/997 유지):**
+
+- `db/messages.rs` (3735ded): 메시지 기록/아카이브/첨부 blobs — write_message,
+  source_message, archive_legacy_attachment, write_message_with_record,
+  recent_message_tool_names, try_messages 등 14개 메서드.
+- `db/sessions.rs` (3484e65): 세션 취소 epoch + run lease — cancel_session_epoch,
+  acquire/renew/release_lease, release_stale_leases 등.
+- `db/backup.rs` + `db/events.rs` (cc4822c): replace_database/rollback/backup_to,
+  sync_database_for_restore; append_event/events_after/events_for_execution/audit.
+- `db/secrets.rs` + `db/usage.rs` (5af182d): set/get/all/has/remove_secret;
+  usage_summary/session_usage/recent_audit.
+- `db/jobs.rs` (b255c62): 원격 큐/실행/승인/룸 보드 쿼리 ~30개 메서드
+  (queued_remote_jobs ~ execution_operations).
+
+**rooms.rs 분리 (e3ce130 + 70b9256):**
+
+- `api/rooms/mod.rs`: 공통 헬퍼(response/bad/failed/conflict/room/lock) +
+  재export + 테스트(이주).
+- `api/rooms/config.rs`: 필드 검증(text/bool/number_field), validated_config,
+  save_room + list/save/update/one 라우트.
+- `api/rooms/submit.rs`: RoomEventCursor, events/messages/system_prompt/knowledge/
+  learn, submit/submit_internal, send_message.
+- `api/rooms/operations.rs`: team_launch/team_launch_status/run/stop/remove/
+  reset/state/bounded_json.
+- 테스트 전용 재export(save_room/submit/stop_room/RoomEventCursor)와 extractor
+  import는 `#[cfg(test)]` 게이트 — 프로덕션 빌드 경고 0 유지.
+
+**models.rs:** 215줄로 축소 확인 (이전 측정 ~3900줄 오류) — 단일 책임, 분리 불필요.
+
+**주석 언어 통일 (af1a209):**
+
+- 정책: 서술형 주석은 영어, **한국어 인용 리터럴은 보존** ("승인 <id>", "다해라",
+  "확인 필요" 등 실제 사용자 입력 예시 — 번역 시 의미 훼손).
+- 실제 대상은 delegation_scan.rs 1건 (36개 한국어 서술 주석) — 전부 영어 번역.
+  나머지 12개 파일은 영어 문장 속 한국어 인용만 확인.
+
+**검증:**
+
+- 전체 스위트 997/997, 테스트 빌드 경고 0, 프로덕션 빌드(`cargo build`) 경고 0.
+- 서버 4318 재시작, HTTP 200 확인.
+
+**트랩 기록:**
+
+- PowerShell `Get-Content` 인코딩 기본값 CP949 — UTF-8 소스를 깨뜨림
+  (테스트 문자열 손실, git 복원으로 복구). 대용량 파일 이동은 반드시
+  `[System.IO.File]::ReadAllLines(path, UTF8)` / `WriteAllText` 사용.
+- exe 실행 중 재빌드는 링크 실패 — 빌드 전 4318 리스너 종료 선행.
+- private 함수를 `pub(crate) use`로 재export 불가 (E0603) — 원본 가시성을
+  `pub(crate)`로 올리거나 테스트용 re-export를 cfg 게이트.
 
 ## 알려진 제약 / 주의
 
