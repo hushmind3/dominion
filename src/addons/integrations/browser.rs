@@ -140,6 +140,27 @@ fn devtools_port(profile: &Path) -> Option<u16> {
     text.lines().next()?.trim().parse().ok()
 }
 
+/// Explicit debug-port override for environments where Chrome does not write
+/// the DevToolsActivePort file (Windows sometimes skips it).
+fn env_debug_port() -> Option<u16> {
+    std::env::var("DOMINION_BROWSER_DEBUG_PORT")
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// Probe well-known local debug ports when the profile's DevToolsActivePort
+/// file is missing. Returns the first port whose CDP endpoint responds.
+async fn probe_debug_port() -> Option<u16> {
+    for port in [9222u16, 9223, 9224] {
+        if port_is_ready(port).await {
+            return Some(port);
+        }
+    }
+    None
+}
+
 async fn wait_for_port(profile: &Path, child: &mut Child) -> Result<u16, String> {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
     loop {
@@ -209,7 +230,9 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
     // An instance the user (or a previous DOMINION run) already started with
     // a debug port is reused as-is; we never kill a browser we do not own.
     if user_profile {
-        if let Some(port) = devtools_port(&profile) {
+        // Priority: DevToolsActivePort file → env override → probe common ports.
+        let discovered = devtools_port(&profile).or_else(env_debug_port);
+        if let Some(port) = discovered {
             if port_is_ready(port).await {
                 if let Ok(mut guard) = session().lock() {
                     *guard = Some(Session {
@@ -222,6 +245,20 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
                 }
                 return Ok(port);
             }
+        }
+        // Async fallback: probe well-known debug ports (9222 etc.) when the
+        // profile's DevToolsActivePort file is missing or stale.
+        if let Some(port) = probe_debug_port().await {
+            if let Ok(mut guard) = session().lock() {
+                *guard = Some(Session {
+                    child: None,
+                    port,
+                    profile,
+                    managed: false,
+                    owned_tabs: HashMap::new(),
+                });
+            }
+            return Ok(port);
         }
     } else {
         std::fs::create_dir_all(&profile).map_err(|error| error.to_string())?;
@@ -807,4 +844,75 @@ mod tests {
         assert!(OBSERVE_SCRIPT.contains("data-dominion-idx"));
         assert!(OBSERVE_SCRIPT.contains("elements"));
     }
+
+    // --- debug port discovery (env override + probe fallback) ---
+
+    /// Env vars are process-global; serialize the tests that touch them so
+    /// they cannot race with each other.
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn env_debug_port_parses_override() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        std::env::remove_var("DOMINION_BROWSER_DEBUG_PORT");
+        assert_eq!(env_debug_port(), None, "unset env → None");
+
+        std::env::set_var("DOMINION_BROWSER_DEBUG_PORT", "9333");
+        assert_eq!(env_debug_port(), Some(9333));
+
+        std::env::set_var("DOMINION_BROWSER_DEBUG_PORT", "  9444  ");
+        assert_eq!(env_debug_port(), Some(9444), "surrounding whitespace trimmed");
+
+        std::env::set_var("DOMINION_BROWSER_DEBUG_PORT", "not-a-number");
+        assert_eq!(env_debug_port(), None, "unparseable → None");
+
+        std::env::set_var("DOMINION_BROWSER_DEBUG_PORT", "70000");
+        assert_eq!(env_debug_port(), None, "out of u16 range → None");
+
+        std::env::remove_var("DOMINION_BROWSER_DEBUG_PORT");
+    }
+
+    /// Spawn a throwaway HTTP listener that answers any request with 200,
+    /// enough for `port_is_ready` to treat the port as a live CDP endpoint.
+    fn spawn_cdp_stub(port: u16) -> Option<std::thread::JoinHandle<()>> {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).ok()?;
+        let handle = std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                if let Ok(mut stream) = stream {
+                    // Drain the request head so the client does not block,
+                    // then answer. Content is irrelevant to port_is_ready.
+                    let mut buf = [0u8; 256];
+                    let _ = std::io::Read::read(&mut stream, &mut buf);
+                    let _ = std::io::Write::write_all(
+                        &mut stream,
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+                    );
+                }
+            }
+        });
+        Some(handle)
+    }
+
+    #[tokio::test]
+    async fn probe_debug_port_finds_listening_stub() {
+        // 9222 may be occupied by a real browser on this machine; if so, skip
+        // rather than fail (same skip pattern as controls_a_local_page_end_to_end).
+        let Some(_stub) = spawn_cdp_stub(9222) else { return };
+        let probed = probe_debug_port().await;
+        assert_eq!(probed, Some(9222), "stub on 9222 must be discovered");
+    }
+
+    #[tokio::test]
+    async fn probe_debug_port_returns_none_when_nothing_listens() {
+        // Only run when none of the well-known ports is reachable, so a real
+        // browser on this machine cannot break the assertion.
+        let all_down = [9222u16, 9223, 9224]
+            .iter()
+            .all(|port| std::net::TcpStream::connect(("127.0.0.1", *port)).is_err());
+        if !all_down {
+            return;
+        }
+        assert_eq!(probe_debug_port().await, None);
+    }
+
 }

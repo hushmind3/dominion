@@ -600,6 +600,40 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
 - Minor 5건 (re-harvest churn, prompt에 goalId 누락, audit event 누락, 등)은
   별도 세그먼트로 이관.
 
+## 세그먼트 20: 브라우저 attach 폴백 — env 오버라이드 + 포트 프로브 — ✅ 완료
+
+### 배경
+
+사용자 Chrome 프로필 attach 시 `DevToolsActivePort` 파일이 없으면(Windows에서
+간혹 미작성) 세션 발견이 실패해 불필요하게 새 인스턴스를 띄우거나 실패했다.
+정독 보고에서 지목된 browser_control attach 실패의 직접 원인 중 하나.
+
+### 변경
+
+**`src/addons/integrations/browser.rs`:**
+
+- **`env_debug_port()`**: `DOMINION_BROWSER_DEBUG_PORT` 환경 변수로 디버그 포트
+  명시 오버라이드 (trim 후 u16 파싱, 실패 시 None).
+- **`probe_debug_port()`**: `DevToolsActivePort` 파일 부재 시 잘 알려진 로컬
+  디버그 포트(9222/9223/9224)를 순차 프로브, CDP 응답(`/json/version`) 첫
+  포트 반환.
+- **`ensure_session()` user_profile 분기 우선순위**: 파일 → env 오버라이드 →
+  프로브. 발견 포트는 `managed: false` 외부 세션으로 캐시(소유하지 않는
+  브라우저는 죽이지 않는 기존 원칙 유지).
+
+### 검증 (TDD)
+
+- 테스트 먼저 작성 후 구현 (Red: 미구현 상태에서 컴파일 실패 확인 → Green).
+- `env_debug_port_parses_override`: 미설정/유효값/공백/비숫자/범위외 파싱.
+- `probe_debug_port_finds_listening_stub`: 로컬 HTTP 스텁 바인딩 후 발견.
+- `probe_debug_port_returns_none_when_nothing_listens`: 리스너 없을 때 None.
+- browser 테스트 **7/7**, 전체 스위트 **996/996** 통과 (기존 993 + 신규 3).
+
+### 한계 / 후속
+
+- 프로브 실패 시 기존 실행 경로(Chrome 신규 기동)로 폴스루 — 동작 변경 없음.
+- 9222-9224 외 커스텀 포트는 env 오버라이드로만 지원.
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.
