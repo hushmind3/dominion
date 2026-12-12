@@ -21,7 +21,6 @@ enum Phase {
 }
 struct Flight {
     verifier: String,
-    client_id: String,
     redirect_uri: String,
     started: Instant,
     phase: Phase,
@@ -93,7 +92,6 @@ pub async fn start(State(state): State<AppState>) -> Response {
         }
         map.insert(id.clone(), Flight {
             verifier,
-            client_id: client_id.to_owned(),
             redirect_uri,
             started: Instant::now(),
             phase: Phase::Waiting,
@@ -129,14 +127,14 @@ pub async fn callback(Query(params): Query<Callback>) -> Response {
     let Some(state) = params.state.filter(|s| s.len() == 43 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')) else {
         return (StatusCode::BAD_REQUEST, done_page(false)).into_response();
     };
-    let (verifier, client_id, redirect_uri) = {
+    let (verifier, redirect_uri) = {
         let mut map = flights().lock().await;
         let Some(flight) = map.get_mut(&state) else { return done_page(false); };
         if flight.started.elapsed() >= TTL || !matches!(flight.phase, Phase::Waiting) {
             return done_page(false);
         }
         flight.phase = Phase::Exchanging;
-        (flight.verifier.clone(), flight.client_id.clone(), flight.redirect_uri.clone())
+        (flight.verifier.clone(), flight.redirect_uri.clone())
     };
     let result = async {
         if let Some(reason) = params.error {
@@ -144,27 +142,24 @@ pub async fn callback(Query(params): Query<Callback>) -> Response {
         }
         let code = params.code.ok_or_else(|| "Google 인증 코드가 없습니다.".to_string())?;
         if code.len() > 2048 { return Err("잘못된 Google 인증 코드입니다.".into()); }
-        let response = client().post("https://oauth2.googleapis.com/token")
-            .form(&[
-                ("grant_type", "authorization_code"),
-                ("client_id", client_id.as_str()),
-                ("code", code.as_str()),
-                ("redirect_uri", redirect_uri.as_str()),
-                ("code_verifier", verifier.as_str()),
-            ]).send().await.map_err(|e| format!("Google 토큰 연결 실패: {e}"))?;
-        if !response.status().is_success() {
-            return Err(format!("Google 토큰 교환 거절: HTTP {}", response.status()));
+        // The desktop client holds no secret of its own: Google rejects a desktop
+        // OAuth client's code exchange without one. The cloud gateway keeps the
+        // client secret and performs the exchange, so the PKCE code leaves this
+        // process only toward the gateway, over HTTPS.
+        let response = client().post(format!("{CLOUD}/v1/auth/google/code"))
+            .json(&json!({
+                "code": code,
+                "code_verifier": verifier,
+                "redirect_uri": redirect_uri,
+            })).send().await
+            .map_err(|e| format!("DOMINION Cloud 인증 서버 연결 실패: {e}"))?;
+        let status = response.status();
+        let body: Value = response.json().await
+            .map_err(|_| format!("DOMINION Cloud 세션 응답 오류: HTTP {status}"))?;
+        if !status.is_success() {
+            let detail = body.get("error").and_then(Value::as_str).unwrap_or("알 수 없는 오류");
+            return Err(format!("Google 로그인 교환 실패: HTTP {status} ({detail})"));
         }
-        let oauth: Value = response.json().await.map_err(|_| "Google 응답이 올바르지 않습니다.")?;
-        let credential = oauth.get("id_token").and_then(Value::as_str)
-            .ok_or_else(|| "Google ID 토큰이 없습니다.".to_string())?;
-        let response = client().post(format!("{CLOUD}/v1/auth/google"))
-            .json(&json!({"credential":credential})).send().await
-            .map_err(|e| format!("Cloudflare 인증 서버 연결 실패: {e}"))?;
-        if !response.status().is_success() {
-            return Err(format!("DOMINION 계정 인증 실패: HTTP {}", response.status()));
-        }
-        let body: Value = response.json().await.map_err(|_| "Cloudflare 세션 응답 오류")?;
         let token = body.get("token").and_then(Value::as_str)
             .filter(|s| s.len() >= 32 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
             .ok_or_else(|| "Cloudflare 세션 토큰이 없습니다.".to_string())?;
@@ -238,7 +233,6 @@ mod tests {
         let id = nonce();
         flights().lock().await.insert(id.clone(), Flight {
             verifier: nonce(),
-            client_id: "test.apps.googleusercontent.com".into(),
             redirect_uri: "http://127.0.0.1:4317/api/cloud-auth/google/callback".into(),
             started: Instant::now(),
             phase: Phase::Done("a".repeat(43)),
@@ -259,7 +253,6 @@ mod tests {
         let id = nonce();
         flights().lock().await.insert(id.clone(), Flight {
             verifier: nonce(),
-            client_id: "test.apps.googleusercontent.com".into(),
             redirect_uri: "http://127.0.0.1:4317/api/cloud-auth/google/callback".into(),
             started: Instant::now(),
             phase: Phase::Waiting,
