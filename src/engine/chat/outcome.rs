@@ -20,7 +20,7 @@ fn finalization_semantic_payload(record: &Value, operations: &[Value]) -> Value 
         .map(|operation| {
             json!({
                 "id": operation["id"],
-                "runId": operation["runId"],
+                "runId": operation[crate::fields::identity::RUN_ID],
                 "tool": operation["tool"],
                 "arguments": operation["arguments"],
                 "origin": operation["origin"],
@@ -43,8 +43,8 @@ fn finalization_semantic_payload(record: &Value, operations: &[Value]) -> Value 
         "schemaVersion": 1,
         "evaluatorVersion": FINALIZATION_EVALUATOR_VERSION,
         "executionId": record["id"],
-        "sessionId": record["sessionId"],
-        "agentId": record["agentId"],
+        "sessionId": record[crate::fields::identity::SESSION_ID],
+        "agentId": record[crate::fields::identity::AGENT_ID],
         "request": record["request"],
         "status": record["status"],
         "taskOutcome": record["taskOutcome"],

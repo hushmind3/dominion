@@ -174,8 +174,8 @@ mod tests {
         let events=bus.replay(0,10);
         assert_eq!(events.len(),3);
         for (index,event) in events.iter().enumerate() {
-            assert_eq!(event["runRef"]["executionId"],"run-1");
-            assert_eq!(event["runRef"]["sessionId"],"room:r");
+            assert_eq!(event["runRef"][crate::fields::identity::EXECUTION_ID],"run-1");
+            assert_eq!(event["runRef"][crate::fields::identity::SESSION_ID],"room:r");
             assert_eq!(event["runRef"]["schemaVersion"],1);
             assert_eq!(event["seq"],(index+1) as u64);
         }

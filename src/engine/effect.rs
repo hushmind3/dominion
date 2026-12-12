@@ -70,7 +70,7 @@ pub fn resource_key(tool: &str, arguments: &Value) -> Option<String> {
         "file_read" | "file_write" | "file_list" => {
             path.map(|path| format!("file:{}", normalize_path(path)))
         }
-        "task_integrate"=>arguments["jobId"].as_str().map(|id|format!("delegated_patch:{id}")),
+        "task_integrate"=>arguments[crate::fields::identity::JOB_ID].as_str().map(|id|format!("delegated_patch:{id}")),
         "github_api" => path.map(|path| format!("github:{}", normalize_path(path))),
         "github_file_read" | "github_file_update" | "github_file_replace" => {
             let owner=arguments["owner"].as_str()?;

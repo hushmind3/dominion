@@ -77,11 +77,11 @@ pub fn enabled(
     if !globally_enabled(state,extension){return false;}
     let session=state.store.get(crate::kinds::session::SESSION,session_id).unwrap_or(Value::Null);
     if !admits(&session,extension){return false;}
-    if let Some(room_id)=session["roomId"].as_str(){
+    if let Some(room_id)=session[crate::fields::identity::ROOM_ID].as_str(){
         if state.store.get(crate::kinds::room::ROOM,room_id)
             .is_some_and(|record|!admits(&record,extension)) {return false}
     }
-    let agent_id=agent_id.or_else(||session["agentId"].as_str());
+    let agent_id=agent_id.or_else(||session[crate::fields::identity::AGENT_ID].as_str());
     if let Some(agent_id)=agent_id {
         if state.store.get(crate::kinds::agent::AGENT,agent_id)
             .is_some_and(|record|!admits(&record,extension)){return false}

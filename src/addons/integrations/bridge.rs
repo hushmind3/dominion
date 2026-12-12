@@ -196,7 +196,7 @@ where
                         &index.to_string()
                     ])
                 );
-                let mut record=match state.store.get(crate::kinds::channel::CHANNEL_OUTBOX,&id){Some(record)=>record,None=>state.store.put_if_absent(crate::kinds::channel::CHANNEL_OUTBOX,&json!({"id":id,"bindingId":config["id"],"revision":config["revision"],"roomId":config["roomId"],"sessionId":session_id,"messageId":message["id"],"partIndex":index,"content":part,"status":"pending"})).ok_or("전송 대기를 저장할 수 없습니다.")?};
+                let mut record=match state.store.get(crate::kinds::channel::CHANNEL_OUTBOX,&id){Some(record)=>record,None=>state.store.put_if_absent(crate::kinds::channel::CHANNEL_OUTBOX,&json!({"id":id,"bindingId":config["id"],"revision":config["revision"],"roomId":config[crate::fields::identity::ROOM_ID],"sessionId":session_id,"messageId":message["id"],"partIndex":index,"content":part,"status":"pending"})).ok_or("전송 대기를 저장할 수 없습니다.")?};
                 match text(&record, "status") {
                     "sent" => continue,
                     "needs_review" | "cancelled" => break,

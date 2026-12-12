@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use serde_json::{json,Value};
 use super::response::error;
 pub async fn list(State(state):State<AppState>,Query(query):Query<HashMap<String,String>>)->Response{
-    if let Some(session_id)=query.get("sessionId"){
+    if let Some(session_id)=query.get(crate::fields::identity::SESSION_ID){
         if session_id.is_empty()||session_id.len()>256{
             return error(StatusCode::BAD_REQUEST,"작업 세션 ID가 올바르지 않습니다.");
         }
@@ -39,7 +39,7 @@ pub async fn team_steps(State(state):State<AppState>,Path(id):Path<String>)->Res
     if team["kind"]!="team"{
         return error(StatusCode::BAD_REQUEST,"Team 작업이 아닙니다.");
     }
-    let Some(owner)=team["input"]["sessionId"].as_str().filter(|s|!s.is_empty())else{
+    let Some(owner)=team["input"][crate::fields::identity::SESSION_ID].as_str().filter(|s|!s.is_empty())else{
         return error(StatusCode::CONFLICT,"Team 소유 세션이 없습니다.");
     };
     let Some(plan)=team["input"]["plan"].as_array().filter(|steps|steps.len()<=8)else{
@@ -49,7 +49,7 @@ pub async fn team_steps(State(state):State<AppState>,Path(id):Path<String>)->Res
     let mut missing=Vec::new();
     let mut seen=std::collections::HashSet::new();
     for step in plan{
-        let Some(child_id)=step["jobId"].as_str()else{
+        let Some(child_id)=step[crate::fields::identity::JOB_ID].as_str()else{
             return error(StatusCode::CONFLICT,"Team Worker ID가 없습니다.");
         };
         if !seen.insert(child_id){
@@ -76,12 +76,12 @@ pub async fn create(State(state):State<AppState>,Json(body):Json<Value>)->Respon
             for key in ["agentId","providerId","model","reasoningEffort"]{if let Some(v)=input[key].as_str().filter(|s|!s.is_empty()){value[key]=json!(v);}}
             let options=match engine::job_control::options(&state,input){Ok(v)=>v,Err(e)=>return error(StatusCode::BAD_REQUEST,&e)};
             for (key,item) in options.as_object().unwrap(){value[key]=item.clone();}
-            if let Some(id)=input["sessionId"].as_str(){
+            if let Some(id)=input[crate::fields::identity::SESSION_ID].as_str(){
                 if state.store.get(crate::kinds::session::SESSION,id).is_none(){return error(StatusCode::BAD_REQUEST,"작업 세션을 찾을 수 없습니다.");}
-                value["sessionId"]=json!(id);
+                value[crate::fields::identity::SESSION_ID]=json!(id);
             }
             if let Some(v)=input["thinking"].as_bool(){value["thinking"]=json!(v);}
-            if let Some(id)=value["agentId"].as_str(){if state.store.get(crate::kinds::agent::AGENT,id).is_none(){return error(StatusCode::BAD_REQUEST,"실행 에이전트를 찾을 수 없습니다.");}}
+            if let Some(id)=value[crate::fields::identity::AGENT_ID].as_str(){if state.store.get(crate::kinds::agent::AGENT,id).is_none(){return error(StatusCode::BAD_REQUEST,"실행 에이전트를 찾을 수 없습니다.");}}
             value
         },
         _=>return error(StatusCode::BAD_REQUEST,"해당 작업은 대화·회의의 실행 API에서 시작하세요."),
@@ -94,7 +94,7 @@ pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Respons
     // Enqueued prompt jobs carry their session under input.sessionId. Once
     // admitted, the worker mirrors it at the root. Both shapes must cancel
     // the live session epoch, not merely set a UI-facing job flag.
-    let session=job["sessionId"].as_str()
+    let session=job[crate::fields::identity::SESSION_ID].as_str()
         .or_else(||job.pointer("/input/sessionId").and_then(Value::as_str));
     if let Some(session)=session{state.cancel_session(session);}
     match state.store.patch_if(crate::kinds::job::JOB,&id,"status",&job["status"],&json!({"status":"cancelled","cancelRequested":true,"finishedAt":chrono::Utc::now().to_rfc3339()})){
@@ -127,7 +127,7 @@ pub async fn resume_external(
     let Some(parent_id)=previous["input"]["parentSessionId"].as_str() else{
         return error(StatusCode::CONFLICT,"원본 부모 세션이 없습니다.");
     };
-    let Some(agent_id)=previous["input"]["agentId"].as_str() else{
+    let Some(agent_id)=previous["input"][crate::fields::identity::AGENT_ID].as_str() else{
         return error(StatusCode::CONFLICT,"원본 조사 에이전트가 없습니다.");
     };
     let Some(parent)=state.store.get(crate::kinds::session::SESSION,parent_id) else{
@@ -147,7 +147,7 @@ pub async fn resume_external(
         .unwrap_or_else(||state.config.workspace.clone());
     let tool_context=crate::engine::tools::ToolContext{
         workspace:&workspace,store:&state.store,state:&state,
-        session_id:parent_id,agent_id:parent["agentId"].as_str(),
+        session_id:parent_id,agent_id:parent[crate::fields::identity::AGENT_ID].as_str(),
         tools_enabled:true,tools_execution_enabled:true,
     };
     let args=json!({
@@ -246,7 +246,7 @@ mod scoped_listing_tests {
         let data:Value=serde_json::from_slice(&bytes).unwrap();
         assert_eq!(data["jobs"].as_array().unwrap().len(),1);
         assert_eq!(data["jobs"][0]["id"],"child");
-        assert_eq!(data["jobs"][0]["result"]["messageId"],"old-answer");
+        assert_eq!(data["jobs"][0]["result"][crate::fields::identity::MESSAGE_ID],"old-answer");
         assert_eq!(data["missing"],json!(["foreign-child","missing-child"]));
         assert!(!data.to_string().contains("secret"));
         let wrong=team_steps(State(state.clone()),Path("child".into())).await;

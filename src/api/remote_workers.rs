@@ -332,7 +332,7 @@ mod tests{
         assert_eq!(assigned.status(),StatusCode::OK);
         let body=axum::body::to_bytes(assigned.into_body(),4096).await.unwrap();
         let task:Value=serde_json::from_slice(&body).unwrap();
-        let job=task["jobId"].as_str().unwrap().to_string();
+        let job=task[crate::fields::identity::JOB_ID].as_str().unwrap().to_string();
         assert_eq!(state.store.get(crate::kinds::job::REMOTE_JOB,&job).unwrap()["workerId"],"gpu-node");
         assert_eq!(claim(State(state.clone()),headers.clone(),
             Json(json!({"workerId":"gpu-node"}))).await.status(),StatusCode::NO_CONTENT);

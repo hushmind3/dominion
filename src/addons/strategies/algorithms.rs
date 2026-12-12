@@ -445,7 +445,7 @@ pub fn list(state: &AppState) -> Value {
         let Some(revision) = stat["revision"].as_str() else {
             continue;
         };
-        let agent = stat["agentId"].as_str().unwrap_or("");
+        let agent = stat[crate::fields::identity::AGENT_ID].as_str().unwrap_or("");
         if agent == "global" {
             globals.insert(revision.to_string(), stat);
             continue;
@@ -830,7 +830,7 @@ pub fn finalize_execution(state: &AppState, execution: &Value) {
     // evidence for which judgment algorithm works better.
     if execution["deterministicShortcut"].is_object() {
         for mut usage in usages {
-            if usage["executionId"].as_str() == Some(execution_id)
+            if usage[crate::fields::identity::EXECUTION_ID].as_str() == Some(execution_id)
                 && usage["status"].as_str() == Some("pending")
             {
                 usage["status"] = json!("excluded");
@@ -842,13 +842,13 @@ pub fn finalize_execution(state: &AppState, execution: &Value) {
     }
     let task_outcome = execution["taskOutcome"].as_str().unwrap_or("");
     for mut usage in usages {
-        if usage["executionId"].as_str() != Some(execution_id)
+        if usage[crate::fields::identity::EXECUTION_ID].as_str() != Some(execution_id)
             || usage["status"].as_str() != Some("pending")
         {
             continue;
         }
         let (Some(agent), Some(kind), Some(revision)) = (
-            usage["agentId"].as_str(),
+            usage[crate::fields::identity::AGENT_ID].as_str(),
             usage["kind"].as_str(),
             usage["revision"].as_str(),
         ) else {
@@ -943,14 +943,14 @@ pub fn rebuild_stats_from_usage(state: &AppState) -> Result<Value, String> {
             _ => {}
         }
         let (Some(agent), Some(kind), Some(revision)) = (
-            usage["agentId"].as_str().map(str::to_string),
+            usage[crate::fields::identity::AGENT_ID].as_str().map(str::to_string),
             usage["kind"].as_str().map(str::to_string),
             usage["revision"].as_str().map(str::to_string),
         ) else {
             skipped += 1;
             continue;
         };
-        let outcome = usage["executionId"]
+        let outcome = usage[crate::fields::identity::EXECUTION_ID]
             .as_str()
             .and_then(|id| outcomes.get(id))
             .map(String::as_str)
@@ -1492,7 +1492,7 @@ mod tests {
         let chosen=choose_for_agent(&state,"tool.selection",None,Some("owner-run")).unwrap();
         assert_eq!(chosen["id"],owner["id"]);
         let usage=state.store.all(crate::kinds::improvement::ALGORITHM_USAGE).into_iter()
-            .find(|row|row["executionId"]=="owner-run").unwrap();
+            .find(|row|row[crate::fields::identity::EXECUTION_ID]=="owner-run").unwrap();
         assert_eq!(usage["revision"],owner["revision"]);
         let _=std::fs::remove_dir_all(dir);
     }
@@ -1604,8 +1604,8 @@ mod tests {
         )
         .expect("algorithm");
         assert!(state.store.all(crate::kinds::improvement::ALGORITHM_USAGE).iter().any(|usage| {
-            usage["executionId"] == "exec-1"
-                && usage["agentId"] == "agent-a"
+            usage[crate::fields::identity::EXECUTION_ID] == "exec-1"
+                && usage[crate::fields::identity::AGENT_ID] == "agent-a"
                 && usage["revision"] == chosen["revision"]
         }));
         finalize_execution(
@@ -1614,13 +1614,13 @@ mod tests {
         );
         let stats = state.store.all(crate::kinds::improvement::ALGORITHM_STAT);
         let local = stats.iter().find(|stat| {
-            stat["agentId"] == "agent-a"
+            stat[crate::fields::identity::AGENT_ID] == "agent-a"
                 && stat["revision"] == chosen["revision"]
         }).expect("local stat");
         assert_eq!(local["uses"], 1);
         assert_eq!(local["successes"], 1);
         let global = stats.iter().find(|stat| {
-            stat["agentId"] == "global"
+            stat[crate::fields::identity::AGENT_ID] == "global"
                 && stat["revision"] == chosen["revision"]
         }).expect("global stat");
         assert_eq!(global["uses"], 1);
@@ -1645,7 +1645,7 @@ mod tests {
             .all(crate::kinds::improvement::ALGORITHM_STAT)
             .into_iter()
             .find(|stat| {
-                stat["agentId"] == "agent-a"
+                stat[crate::fields::identity::AGENT_ID] == "agent-a"
                     && stat["revision"] == chosen["revision"]
             })
             .unwrap();

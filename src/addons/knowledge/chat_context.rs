@@ -112,7 +112,7 @@ pub(super) fn system_prompt_with_manifest_at(
     execution_id: Option<&str>,
 ) -> PromptContext {
     let session=state.store.get(crate::kinds::session::SESSION,session_id);
-    let private=!session.as_ref().is_some_and(|session|session["roomId"].is_string());
+    let private=!session.as_ref().is_some_and(|session|session[crate::fields::identity::ROOM_ID].is_string());
     let delegated=session.as_ref().is_some_and(|session|session["delegated"]==true);
     let social = private && super::context_engine::is_social_turn(query);
     // Social and generic capability questions do not need optional recall.
@@ -414,7 +414,7 @@ fn context_block_with_manifest(
     let room_knowledge = knowledge_enabled.then(||state
         .store
         .get(crate::kinds::session::SESSION, session_id)
-        .and_then(|session| session["roomId"].as_str().map(str::to_string))
+        .and_then(|session| session[crate::fields::identity::ROOM_ID].as_str().map(str::to_string))
         .and_then(|room_id| {
             crate::engine::room_knowledge::context_block(state, &room_id, query).map(|block| (room_id, block))
         })).flatten();
@@ -489,7 +489,7 @@ pub(super) fn history(
         .store
         .get(crate::kinds::session::SESSION, session_id)
         .unwrap_or(Value::Null);
-    let room_id = session["roomId"].as_str();
+    let room_id = session[crate::fields::identity::ROOM_ID].as_str();
     let is_room = room_id.is_some();
     if is_room {
         // Historical automated prompts are not the owner's words.
@@ -557,8 +557,8 @@ pub(super) fn render_history(
     mut out: Vec<Value>,
 ) -> Vec<Value> {
     let session = state.store.get(crate::kinds::session::SESSION, session_id).unwrap_or(Value::Null);
-    let is_room = session["roomId"].is_string();
-    let room = session["roomId"].as_str().and_then(|id| state.store.get(crate::kinds::room::ROOM, id)).unwrap_or(Value::Null);
+    let is_room = session[crate::fields::identity::ROOM_ID].is_string();
+    let room = session[crate::fields::identity::ROOM_ID].as_str().and_then(|id| state.store.get(crate::kinds::room::ROOM, id)).unwrap_or(Value::Null);
     // Keep newest files first when bounding a long transcript. Otherwise an
     // old screenshot could exhaust the budget before today's image is read.
     let mut selected_files = std::collections::HashSet::new();
@@ -580,7 +580,7 @@ pub(super) fn render_history(
                 if let Some(file) = state
                     .store
                     .get(crate::kinds::infrastructure::ATTACHMENT, id)
-                    .filter(|file| file["sessionId"] == session_id)
+                    .filter(|file| file[crate::fields::identity::SESSION_ID] == session_id)
                 {
                     let size = file["size"].as_u64().unwrap_or(u64::MAX) as usize;
                     if size <= crate::engine::attachments::MAX_TOTAL.saturating_sub(selected_bytes)

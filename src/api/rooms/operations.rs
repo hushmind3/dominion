@@ -29,7 +29,7 @@ pub async fn team_launch(
         let session_id=session["id"].as_str().ok_or_else(||failed("그룹 세션이 없습니다."))?;
         let launch_id=format!("room-team-launch:{}",memory::stable_id(&[&id,nonce]));
         if let Some(previous)=state.store.get(crate::kinds::room::ROOM_TEAM_LAUNCH,&launch_id) {
-            if previous["roomId"]!=id||previous["sessionId"]!=session_id
+            if previous[crate::fields::identity::ROOM_ID]!=id||previous[crate::fields::identity::SESSION_ID]!=session_id
                 ||previous["goal"]!=goal||previous["maxParallel"]!=parallel{
                 return Err(conflict("같은 Team 요청 ID로 다른 작업을 시작할 수 없습니다."));
             }
@@ -49,7 +49,7 @@ pub async fn team_launch(
         let saved=match state.store.put_if_absent(crate::kinds::room::ROOM_TEAM_LAUNCH,&launch){
             Some(saved)=>saved,
             None=>return state.store.get(crate::kinds::room::ROOM_TEAM_LAUNCH,&launch_id)
-                .filter(|old|old["roomId"]==id&&old["sessionId"]==session_id
+                .filter(|old|old[crate::fields::identity::ROOM_ID]==id&&old[crate::fields::identity::SESSION_ID]==session_id
                     &&old["goal"]==goal&&old["maxParallel"]==parallel)
                 .ok_or_else(||conflict("요청 ID가 이미 사용됐거나 예약 상태가 불확실합니다.")),
         };
@@ -115,7 +115,7 @@ pub async fn team_launch(
                 outcome
             }.await;
             let (status,patch)=match result{
-                Ok(info)=>("queued",json!({"status":"queued","jobId":info["jobId"],
+                Ok(info)=>("queued",json!({"status":"queued","jobId":info[crate::fields::identity::JOB_ID],
                     "steps":info["steps"],"finishedPlanningAt":chrono::Utc::now().to_rfc3339()})),
                 Err(error)=>("failed",json!({"status":"failed","error":error,
                     "finishedPlanningAt":chrono::Utc::now().to_rfc3339()})),
@@ -124,8 +124,8 @@ pub async fn team_launch(
                 "status",&json!("planning"),&patch){
                 task_state.bus.record(crate::kinds::room::ROOM_TEAM_LAUNCH,&updated);
                 task_state.store.audit("room.team_launch_settled",
-                    json!({"roomId":updated["roomId"],"launchId":launch_ref,
-                        "jobId":updated["jobId"],"status":status}));
+                    json!({"roomId":updated[crate::fields::identity::ROOM_ID],"launchId":launch_ref,
+                        "jobId":updated[crate::fields::identity::JOB_ID],"status":status}));
             }else{
                 task_state.store.audit("room.team_launch_settle_failed",
                     json!({"launchId":launch_ref,"status":status}));
@@ -140,9 +140,9 @@ pub async fn team_launch_status(
 )->Response{
     response((||{
         let config=room(&state,&id)?;
-        let session_id=config["sessionId"].as_str().ok_or_else(||failed("그룹 세션이 없습니다."))?;
+        let session_id=config[crate::fields::identity::SESSION_ID].as_str().ok_or_else(||failed("그룹 세션이 없습니다."))?;
         let mut row=state.store.get(crate::kinds::room::ROOM_TEAM_LAUNCH,&launch_id)
-            .filter(|v|v["roomId"]==id&&v["sessionId"]==session_id)
+            .filter(|v|v[crate::fields::identity::ROOM_ID]==id&&v[crate::fields::identity::SESSION_ID]==session_id)
             .ok_or((StatusCode::NOT_FOUND,"이 그룹의 Team 실행을 찾을 수 없습니다.".into()))?;
         // A process restart can interrupt a paid planning call. Never
         // automatically replay it or leave the UI spinning indefinitely.
@@ -173,14 +173,14 @@ pub(crate) fn stop_room(state: &AppState, id: &str) -> ApiResult {
 }
 fn stop_room_locked(state: &AppState, id: &str) -> ApiResult {
     let config = room(state, id)?;
-    let session_id = config["sessionId"].as_str();
+    let session_id = config[crate::fields::identity::SESSION_ID].as_str();
     let pending = state
         .store
         .all(crate::kinds::job::JOB)
         .into_iter()
         .filter(|job| {
             job["kind"] == "room"
-                && job["input"]["roomId"] == id
+                && job["input"][crate::fields::identity::ROOM_ID] == id
                 && matches!(job["status"].as_str(), Some("queued" | "running"))
         })
         .collect::<Vec<_>>();
@@ -254,7 +254,7 @@ pub async fn reset(State(state): State<AppState>, Path(id): Path<String>) -> Res
         if state.store.put_if_absent(crate::kinds::session::SESSION, &record).is_none() {
             return Err(failed("새 대화방 세션을 만들 수 없습니다."));
         }
-        let binding = current_room.get("sessionId").unwrap_or(&Value::Null);
+        let binding = current_room.get(crate::fields::identity::SESSION_ID).unwrap_or(&Value::Null);
         let Some(saved) = state.store.patch_if(crate::kinds::room::ROOM,
             &id,
             "sessionId",
@@ -291,7 +291,7 @@ pub async fn state(State(state): State<AppState>, Path(id): Path<String>) -> Res
             .store
             .all(crate::kinds::job::JOB)
             .into_iter()
-            .filter(|job| job["kind"] == "room" && job["input"]["roomId"] == id)
+            .filter(|job| job["kind"] == "room" && job["input"][crate::fields::identity::ROOM_ID] == id)
             .collect::<Vec<_>>();
         jobs.sort_by(|a, b| {
             b["queuedAt"]
@@ -328,14 +328,14 @@ pub async fn state(State(state): State<AppState>, Path(id): Path<String>) -> Res
             .store
             .all(crate::kinds::execution::EXECUTION)
             .into_iter()
-            .filter(|execution| execution["sessionId"] == session_id)
+            .filter(|execution| execution[crate::fields::identity::SESSION_ID] == session_id)
             .take(30)
             .collect::<Vec<_>>();
         let learning = state
             .store
             .all(crate::kinds::job::JOB)
             .into_iter()
-            .filter(|job| job["kind"] == "learn" && job["input"]["sessionId"] == session_id)
+            .filter(|job| job["kind"] == "learn" && job["input"][crate::fields::identity::SESSION_ID] == session_id)
             .take(20)
             .collect::<Vec<_>>();
         let run_ids = executions
@@ -343,15 +343,15 @@ pub async fn state(State(state): State<AppState>, Path(id): Path<String>) -> Res
             .filter_map(|execution| execution["id"].as_str())
             .collect::<HashSet<_>>();
         let operations=state.store.all(crate::kinds::execution::EXECUTION_OPERATION).into_iter()
-            .filter(|operation|operation["sessionId"]==session_id||operation["runId"].as_str().is_some_and(|run|run_ids.contains(run)))
-            .take(60).map(|operation|json!({"id":operation["id"],"runId":operation["runId"],"tool":operation["tool"],"status":operation["status"],
+            .filter(|operation|operation[crate::fields::identity::SESSION_ID]==session_id||operation[crate::fields::identity::RUN_ID].as_str().is_some_and(|run|run_ids.contains(run)))
+            .take(60).map(|operation|json!({"id":operation["id"],"runId":operation[crate::fields::identity::RUN_ID],"tool":operation["tool"],"status":operation["status"],
                 "startedAt":operation["startedAt"],"finishedAt":operation["finishedAt"],
                 "arguments":bounded_json(&operation["arguments"],2000),"result":bounded_json(&operation["result"],6000)})).collect::<Vec<_>>();
         let approvals = state
             .store
             .all(crate::kinds::approval::APPROVAL)
             .into_iter()
-            .filter(|approval| approval["sessionId"] == session_id)
+            .filter(|approval| approval[crate::fields::identity::SESSION_ID] == session_id)
             .take(20)
             .collect::<Vec<_>>();
         Ok(

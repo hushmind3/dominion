@@ -53,7 +53,7 @@ pub async fn transfer(State(state): State<AppState>) -> Json<Value> {
         usage["principle"] = principle
             .map(|item| item["principle"].clone())
             .unwrap_or(Value::Null);
-        let execution = usage["executionId"]
+        let execution = usage[crate::fields::identity::EXECUTION_ID]
             .as_str()
             .and_then(|id| state.store.get(crate::kinds::execution::EXECUTION, id));
         usage["execution"] = execution
@@ -63,7 +63,7 @@ pub async fn transfer(State(state): State<AppState>) -> Json<Value> {
                     "id": item["id"],
                     "status": item["status"],
                     "taskOutcome": item["taskOutcome"],
-                    "agentId": item["agentId"],
+                    "agentId": item[crate::fields::identity::AGENT_ID],
                     "startedAt": item["startedAt"],
                 })
             })

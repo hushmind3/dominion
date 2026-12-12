@@ -27,7 +27,7 @@ impl Store {
             let Ok(detail) = serde_json::from_str::<Value>(&row) else {
                 continue;
             };
-            let provider = detail["providerId"].as_str().unwrap_or("");
+            let provider = detail[crate::fields::identity::PROVIDER_ID].as_str().unwrap_or("");
             let model = detail["model"].as_str().unwrap_or("");
             let purpose = detail["purpose"].as_str().unwrap_or("");
             let key = format!("{provider}\u{1f}{model}\u{1f}{purpose}");
@@ -69,7 +69,7 @@ impl Store {
                 .as_u64()
                 .unwrap_or(0)
                 .cmp(&a["totalTokens"].as_u64().unwrap_or(0))
-                .then_with(|| a["providerId"].as_str().cmp(&b["providerId"].as_str()))
+                .then_with(|| a[crate::fields::identity::PROVIDER_ID].as_str().cmp(&b[crate::fields::identity::PROVIDER_ID].as_str()))
         });
         json!({
             "calls": calls,

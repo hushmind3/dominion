@@ -42,7 +42,7 @@ pub fn eligible(state: &AppState, goal: &Value) -> bool {
     if goal["status"].as_str() != Some("open") {
         return false;
     }
-    let session_id = goal["sessionId"].as_str().unwrap_or("");
+    let session_id = goal[crate::fields::identity::SESSION_ID].as_str().unwrap_or("");
     if session_id.is_empty() {
         return false;
     }
@@ -66,8 +66,8 @@ pub fn eligible(state: &AppState, goal: &Value) -> bool {
         .active_jobs()
         .map(|jobs| {
             jobs.iter().any(|job| {
-                job["input"]["sessionId"].as_str() == Some(session_id)
-                    || job["sessionId"].as_str() == Some(session_id)
+                job["input"][crate::fields::identity::SESSION_ID].as_str() == Some(session_id)
+                    || job[crate::fields::identity::SESSION_ID].as_str() == Some(session_id)
             })
         })
         .unwrap_or(false);
@@ -80,7 +80,7 @@ pub fn eligible(state: &AppState, goal: &Value) -> bool {
         .map(|rows| {
             rows
                 .iter()
-                .any(|row| row["sessionId"].as_str() == Some(session_id))
+                .any(|row| row[crate::fields::identity::SESSION_ID].as_str() == Some(session_id))
         })
         .unwrap_or(false);
     !pending_approval
@@ -92,7 +92,7 @@ pub fn goals_of(state: &AppState, session_id: &str) -> Vec<Value> {
         .store
         .all(crate::kinds::task::GOAL)
         .into_iter()
-        .filter(|goal| goal["sessionId"].as_str() == Some(session_id))
+        .filter(|goal| goal[crate::fields::identity::SESSION_ID].as_str() == Some(session_id))
         .collect()
 }
 
@@ -196,7 +196,7 @@ pub fn execute_tool(state: &AppState, session_id: &str, name: &str, args: &Value
                 .store
                 .get(crate::kinds::task::GOAL, goal_id)
                 .ok_or("목표를 찾을 수 없습니다.")?;
-            if goal["sessionId"].as_str() != Some(session_id) {
+            if goal[crate::fields::identity::SESSION_ID].as_str() != Some(session_id) {
                 return Err("이 세션의 목표만 종료할 수 있습니다.".into());
             }
             let mut patch = json!({"status": status, "finishedAt": now_rfc3339(), "updatedAt": now_rfc3339()});
@@ -251,7 +251,7 @@ pub fn dispatch_once(state: &AppState) -> usize {
             continue;
         }
         let attempt = goal["continuations"].as_u64().unwrap_or(0) + 1;
-        let session_id = goal["sessionId"].as_str().unwrap_or("").to_string();
+        let session_id = goal[crate::fields::identity::SESSION_ID].as_str().unwrap_or("").to_string();
         let job = crate::engine::jobs::enqueue(
             state,
             "prompt",
@@ -487,7 +487,7 @@ mod tests {
         let jobs = state.store.all(crate::kinds::job::JOB);
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0]["kind"], json!("prompt"));
-        assert_eq!(jobs[0]["input"]["sessionId"], json!("s1"));
+        assert_eq!(jobs[0]["input"][crate::fields::identity::SESSION_ID], json!("s1"));
         assert!(jobs[0]["input"]["prompt"].as_str().unwrap().contains("Build the release pipeline"));
         // A second pass must not double-dispatch: the job is now live.
         assert_eq!(dispatch_once(&state), 0);

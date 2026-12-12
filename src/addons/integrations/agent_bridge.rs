@@ -131,11 +131,11 @@ fn claim_completed_session(context:&JobContext,session:&Value,
         ||old["input"]["delegationProfile"]!="inspection"
         ||old["input"]["externalRuntime"]!=kind.key()
         ||old["input"]["parentSessionId"]!=session["parentSessionId"]
-        ||old["input"]["agentId"]!=session["agentId"]
+        ||old["input"][crate::fields::identity::AGENT_ID]!=session[crate::fields::identity::AGENT_ID]
         ||old["id"]==context.job_id {
         return Err("완료된 같은 소유자·에이전트·실행기의 조사 작업만 재개할 수 있습니다.".into());
     }
-    let old_session=old["input"]["sessionId"].as_str()
+    let old_session=old["input"][crate::fields::identity::SESSION_ID].as_str()
         .and_then(|id|store.get(crate::kinds::session::SESSION,id))
         .ok_or("이전 외부 Agent 격리 세션이 없습니다.")?;
     if old_session["delegationWorkspace"]!=session["delegationWorkspace"]
@@ -147,10 +147,10 @@ fn claim_completed_session(context:&JobContext,session:&Value,
     let receipt=store.get(crate::kinds::execution::EXTERNAL_AGENT_RUN,run_id)
         .ok_or("이전 CLI 실행 기록이 없습니다.")?;
     if receipt["status"]!="completed"
-        ||receipt["jobId"]!=old["id"]
-        ||receipt["sessionId"]!=old["input"]["sessionId"]
+        ||receipt[crate::fields::identity::JOB_ID]!=old["id"]
+        ||receipt[crate::fields::identity::SESSION_ID]!=old["input"][crate::fields::identity::SESSION_ID]
         ||receipt["runtime"]!=kind.key()
-        ||receipt["agentId"]!=session["agentId"]{
+        ||receipt[crate::fields::identity::AGENT_ID]!=session[crate::fields::identity::AGENT_ID]{
         return Err("이전 CLI 실행의 소유권 또는 완료 증거가 불일치합니다.".into());
     }
     let token=receipt["externalSessionId"].as_str()
@@ -240,13 +240,13 @@ async fn cancelled(state:&AppState,job_id:&str,session:&str,parent:&str,epoch:u6
 fn bound_parent_execution(state:&AppState,worker:&Value,parent:&str)->Option<String>{
     let team_id=worker["input"]["teamJobId"].as_str()?;
     let team=state.store.get(crate::kinds::job::JOB,team_id)?;
-    if team["kind"]!="team"||team["input"]["sessionId"]!=parent
+    if team["kind"]!="team"||team["input"][crate::fields::identity::SESSION_ID]!=parent
         ||worker["input"]["parentSessionId"]!=parent{
         return None;
     }
-    let id=team["executionId"].as_str()?;
+    let id=team[crate::fields::identity::EXECUTION_ID].as_str()?;
     state.store.get(crate::kinds::execution::EXECUTION,id)
-        .filter(|run|run["sessionId"]==parent)
+        .filter(|run|run[crate::fields::identity::SESSION_ID]==parent)
         .map(|_|id.to_string())
 }
 
@@ -279,7 +279,7 @@ pub async fn inspect(
     let generation=bound_job["input"]["parentGeneration"].as_u64()
         .ok_or("외부 CLI 작업의 부모 취소 세대가 없습니다.")?;
     if bound_job["input"]["parentSessionId"].as_str()!=Some(parent)
-        ||bound_job["input"]["sessionId"].as_str()!=Some(session_id)
+        ||bound_job["input"][crate::fields::identity::SESSION_ID].as_str()!=Some(session_id)
         ||context.state.is_cancelled(parent)
         ||context.state.cancellation_generation(parent)!=generation {
         return Err("상위 작업이 중단되거나 실행 세대가 바뀌어 외부 CLI를 시작하지 않습니다.".into());
@@ -301,7 +301,7 @@ pub async fn inspect(
     let parent_execution=bound_parent_execution(&context.state,&bound_job,parent);
     let started=context.state.store.put_if_absent(crate::kinds::execution::EXTERNAL_AGENT_RUN,
         &json!({"id":id,"jobId":context.job_id,"sessionId":session_id,
-            "parentSessionId":parent,"agentId":session["agentId"],
+            "parentSessionId":parent,"agentId":session[crate::fields::identity::AGENT_ID],
             "executionId":parent_execution,
             "externalRunId":id,
             "runtime":kind.key(),"policy":"isolated-read-only",
@@ -485,7 +485,7 @@ mod tests{
         assert!(claim_completed_session(&context,&foreign,
             ExternalAgent::Codex,"original").is_err());
         foreign=current.clone();
-        foreign["agentId"]=json!("b");
+        foreign[crate::fields::identity::AGENT_ID]=json!("b");
         assert!(claim_completed_session(&context,&foreign,
             ExternalAgent::Codex,"original").is_err());
         assert!(claim_completed_session(&context,&current,

@@ -35,7 +35,7 @@ impl MemoryScope {
                 },
             ])
             .to_string()
-        } else if let Some(room_id) = session["roomId"].as_str() {
+        } else if let Some(room_id) = session[crate::fields::identity::ROOM_ID].as_str() {
             json!(["room", room_id]).to_string()
         } else {
             "local".into()
@@ -89,16 +89,16 @@ pub fn visible(record: &Value, scope: &MemoryScope) -> bool {
         }
         let record_scope = record["scope"].as_str().unwrap_or("shared");
         if record_scope == "session" {
-            return record["sessionId"].as_str() == Some(scope.session_id.as_str());
+            return record[crate::fields::identity::SESSION_ID].as_str() == Some(scope.session_id.as_str());
         }
         if matches!(record_scope, "shared" | "global") {
             return true;
         }
-        return record["agentId"].as_str().unwrap_or("default") == scope.owner();
+        return record[crate::fields::identity::AGENT_ID].as_str().unwrap_or("default") == scope.owner();
     }
     let origin = record["source"].as_str().unwrap_or("user");
     if matches!(origin, "learn" | "agent") {
-        if record["sessionId"].as_str() != Some(scope.session_id.as_str()) {
+        if record[crate::fields::identity::SESSION_ID].as_str() != Some(scope.session_id.as_str()) {
             return false;
         }
         // Legacy records cannot establish which room participant or external
@@ -106,7 +106,7 @@ pub fn visible(record: &Value, scope: &MemoryScope) -> bool {
         if scope.partition_key != "local" {
             return false;
         }
-        return record["agentId"].as_str() == scope.agent_id.as_deref();
+        return record[crate::fields::identity::AGENT_ID].as_str() == scope.agent_id.as_deref();
     }
     if scope.partition_key != "local" {
         let is_room = serde_json::from_str::<Value>(&scope.partition_key)
@@ -120,9 +120,9 @@ pub fn visible(record: &Value, scope: &MemoryScope) -> bool {
     }
     match record["scope"].as_str().unwrap_or("shared") {
         "shared" | "global" => true,
-        "session" => record["sessionId"].as_str() == Some(scope.session_id.as_str()),
+        "session" => record[crate::fields::identity::SESSION_ID].as_str() == Some(scope.session_id.as_str()),
         "agent" => {
-            record["agentId"].as_str() == scope.agent_id.as_deref() && scope.agent_id.is_some()
+            record[crate::fields::identity::AGENT_ID].as_str() == scope.agent_id.as_deref() && scope.agent_id.is_some()
         }
         id => scope.agent_id.as_deref() == Some(id),
     }
@@ -163,14 +163,14 @@ fn recallable_cached(
     if visible(record, scope) { return true; }
     if !retrieval_eligible(record) || record["scope"] != "agent"
         || scope.agent_id.as_deref().filter(|id| !id.is_empty()).is_none()
-        || record["agentId"].as_str() != scope.agent_id.as_deref() {
+        || record[crate::fields::identity::AGENT_ID].as_str() != scope.agent_id.as_deref() {
         return false;
     }
-    let Some(source_id) = record["sessionId"].as_str() else { return false };
+    let Some(source_id) = record[crate::fields::identity::SESSION_ID].as_str() else { return false };
     let (source_identity, source_is_room, source_is_remote) = {
         let Some(source) = cache.session(store, source_id) else { return false };
         (source["id"].as_str().unwrap_or("").to_string(),
-         source["roomId"].is_string(),
+         source[crate::fields::identity::ROOM_ID].is_string(),
          source["channelContext"]["transport"].is_string())
     };
     let target_is_remote = cache.session(store, &scope.session_id)
@@ -282,7 +282,7 @@ pub async fn prime_semantic_retrieval(store:&Store,scope:&MemoryScope,query:&str
     let mut fact_keys=HashSet::new();
     records.retain(|record|{
         let Some(key)=record["key"].as_str() else{return true};
-        fact_keys.insert(format!("{}:{}:{}:{}",record["partitionKey"].as_str().unwrap_or("local"),record["agentId"].as_str().unwrap_or("default"),record["sourceAuthorKey"].as_str().unwrap_or("owner"),key))
+        fact_keys.insert(format!("{}:{}:{}:{}",record["partitionKey"].as_str().unwrap_or("local"),record[crate::fields::identity::AGENT_ID].as_str().unwrap_or("default"),record["sourceAuthorKey"].as_str().unwrap_or("owner"),key))
     });
     if records.is_empty(){return}
     let documents=records.iter().map(|record|record["text"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
@@ -337,7 +337,7 @@ fn native_lineage_tier(store: &Store, cache: &mut RecallCache, record: &Value) -
     for id in ids {
         let Some(id)=id.as_str() else {return 0};
         let Some(message)=cache.message(store,id) else {return 0};
-        if record["sessionId"].as_str().is_some_and(|session|
+        if record[crate::fields::identity::SESSION_ID].as_str().is_some_and(|session|
             message["session_id"].as_str()!=Some(session)) {
             return 0;
         }
@@ -482,7 +482,7 @@ pub(crate) fn retrieve_ranked_with_rerank(
         let Some(key) = record["key"].as_str() else { return true };
         let owner = format!("{}:{}:{}:{}",
             record["partitionKey"].as_str().unwrap_or("local"),
-            record["agentId"].as_str().unwrap_or("default"),
+            record[crate::fields::identity::AGENT_ID].as_str().unwrap_or("default"),
             record["sourceAuthorKey"].as_str().unwrap_or("owner"), key);
         fact_keys.insert(owner)
     });
@@ -550,7 +550,7 @@ fn importance_rank_quality(
         let Some(key) = record["key"].as_str() else { return true };
         let owner = format!("{}:{}:{}:{}",
             record["partitionKey"].as_str().unwrap_or("local"),
-            record["agentId"].as_str().unwrap_or("default"),
+            record[crate::fields::identity::AGENT_ID].as_str().unwrap_or("default"),
             record["sourceAuthorKey"].as_str().unwrap_or("owner"), key);
         fact_keys.insert(owner)
     });
@@ -690,7 +690,7 @@ fn context_block_from_records(store: &Store, memories: Vec<Value>)
                 "type": memory["type"],
                 "scope": memory["scope"],
                 // Provenance is host-side evidence, never billed model text.
-                "sourceSessionId": memory["sessionId"],
+                "sourceSessionId": memory[crate::fields::identity::SESSION_ID],
                 "sourceAuthorKey": memory["sourceAuthorKey"],
                 "sourceMessageIds": memory["sourceMessageIds"],
                 "sourceAttachmentIds": memory["sourceAttachmentIds"],
@@ -749,10 +749,10 @@ pub fn tool_message_succeeded(store: &Store, scope: &MemoryScope, message: &Valu
         && store.all(crate::kinds::execution::EXECUTION_OPERATION).iter().any(|operation| {
             operation["callId"].as_str() == Some(call_id)
                 && operation["status"] == "completed"
-                && operation["runId"]
+                && operation[crate::fields::identity::RUN_ID]
                     .as_str()
                     .and_then(|id| store.get(crate::kinds::execution::EXECUTION, id))
-                    .is_some_and(|execution| execution["sessionId"] == scope.session_id)
+                    .is_some_and(|execution| execution[crate::fields::identity::SESSION_ID] == scope.session_id)
         })
 }
 
@@ -809,7 +809,7 @@ pub fn save_grounded(
     let is_room = store
         .get(crate::kinds::session::SESSION, &scope.session_id)
         .is_some_and(|session| {
-            session["roomId"].is_string() && !session["channelContext"]["transport"].is_string()
+            session[crate::fields::identity::ROOM_ID].is_string() && !session["channelContext"]["transport"].is_string()
         });
     let evidence: Vec<_> = source_message_ids
         .iter()
@@ -867,7 +867,7 @@ pub fn save_grounded(
         .into_iter()
         .filter(|memory| {
             memory["partitionKey"].as_str() == Some(scope.partition_key.as_str())
-                && memory["agentId"].as_str().unwrap_or("default") == scope.owner()
+                && memory[crate::fields::identity::AGENT_ID].as_str().unwrap_or("default") == scope.owner()
                 && memory["scope"].as_str() != Some("session")
                 && memory["sourceAuthorKey"].as_str().unwrap_or("owner") == source_author_key
                 && memory["status"].as_str() != Some("superseded")
@@ -1605,14 +1605,14 @@ mod per_agent_memory_learning_tests {
         let usage_id = format!("algorithm-usage-{}",
             stable_id(&["run-importance", "memory.importance"]));
         let usage = state.store.get(crate::kinds::improvement::ALGORITHM_USAGE, &usage_id).unwrap();
-        assert_eq!(usage["agentId"], "agent-a");
+        assert_eq!(usage[crate::fields::identity::AGENT_ID], "agent-a");
         assert_eq!(usage["signal"]["successes"], 1);
         // An intentionally failed task cannot override this independent signal.
         crate::engine::algorithms::finalize_execution(
             &state, &json!({"id":"run-importance","taskOutcome":"failed"}),
         );
         let stats = state.store.all(crate::kinds::improvement::ALGORITHM_STAT);
-        let stat = stats.iter().find(|item| item["agentId"] == "agent-a"
+        let stat = stats.iter().find(|item| item[crate::fields::identity::AGENT_ID] == "agent-a"
             && item["kind"] == "memory.importance").unwrap();
         assert_eq!(stat["successes"], 1);
         assert_eq!(stat["failures"], 0);
@@ -1778,7 +1778,7 @@ mod per_agent_memory_learning_tests {
             &state, &json!({"id":"rerank-run","taskOutcome":"failed"}),
         );
         let stat = state.store.all(crate::kinds::improvement::ALGORITHM_STAT).into_iter()
-            .find(|value| value["agentId"] == "bot" && value["kind"] == "memory.rerank")
+            .find(|value| value[crate::fields::identity::AGENT_ID] == "bot" && value["kind"] == "memory.rerank")
             .unwrap();
         assert_eq!(stat["successes"], 1);
         let _ = context_block_with_manifest_at(&state, &scope, "unknownword", Some("empty-run"));

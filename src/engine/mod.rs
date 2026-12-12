@@ -69,7 +69,7 @@ pub async fn run_room_quiet(
         .store
         .get(crate::kinds::session::SESSION, &session_id)
         .ok_or("그룹 세션을 찾을 수 없습니다.")?;
-    let room_id = session["roomId"]
+    let room_id = session[crate::fields::identity::ROOM_ID]
         .as_str()
         .ok_or("그룹 대화 연결이 없습니다.")?
         .to_string();

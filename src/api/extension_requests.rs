@@ -38,7 +38,7 @@ fn current_authority(row:&Value,grant:&Value)->bool{
         && row["credentialGeneration"]==grant["generation"]
 }
 fn linked_run(state:&AppState,row:&Value)->Option<Value>{
-    let run=state.store.get(crate::kinds::execution::SDK_RUN,row["runId"].as_str()?)?;
+    let run=state.store.get(crate::kinds::execution::SDK_RUN,row[crate::fields::identity::RUN_ID].as_str()?)?;
     (run["extension"]["requestId"]==row["id"]&&run["extension"]["id"]==row["appId"]
         &&run["extension"]["capability"]=="owner_approved_task").then_some(run)
 }
@@ -91,7 +91,7 @@ pub async fn submit(State(state):State<AppState>,Path(app):Path<String>,headers:
     let remaining=grant["remainingRuns"].as_u64().unwrap_or(0);
     if remaining==0{return error(StatusCode::TOO_MANY_REQUESTS,"Extension request allowance exhausted")}
     let row=json!({"id":id,"appId":app,"credentialGeneration":grant["generation"],"authorizationId":grant["authorizationId"],
-        "instruction":input.instruction,"providerId":grant["providerId"],"model":grant["model"],"tokenBudget":grant["tokenBudget"],"status":"pending",
+        "instruction":input.instruction,"providerId":grant[crate::fields::identity::PROVIDER_ID],"model":grant["model"],"tokenBudget":grant["tokenBudget"],"status":"pending",
         "parentRequestId":input.parent_request_id,"parentMessage":parent_message,"artifacts":[]});
     grant["remainingRuns"]=json!(remaining-1);
     if state.store.transaction(&[(KIND.into(),row.clone()),(registry::GRANT_KIND.into(),grant)]).is_err(){
@@ -134,7 +134,7 @@ pub async fn review(State(state):State<AppState>,Path((app,id)):Path<(String,Str
         let rounds=input.max_rounds.unwrap_or(8);
         if !(1..=24).contains(&rounds){return error(StatusCode::BAD_REQUEST,"Choose 1–24 model rounds")}
         // Grant comparison is checked again at review, not merely at submission.
-        if row["providerId"]!=grant["providerId"]||row["model"]!=grant["model"]||row["tokenBudget"]!=grant["tokenBudget"]{
+        if row[crate::fields::identity::PROVIDER_ID]!=grant[crate::fields::identity::PROVIDER_ID]||row["model"]!=grant["model"]||row["tokenBudget"]!=grant["tokenBudget"]{
             return error(StatusCode::CONFLICT,"Task request model or budget changed")
         }
         row=match sdk::approve_extension_request(&state,&row,&registration,workspace,rounds){

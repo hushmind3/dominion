@@ -114,7 +114,7 @@ pub(crate) fn visible(record: &Value, scope: &MemoryScope) -> bool {
         RecordScope::Outside => false,
         RecordScope::Partitioned => {
             record["scope"].as_str() == Some("shared")
-                || record["agentId"].as_str() == scope.agent_id.as_deref()
+                || record[crate::fields::identity::AGENT_ID].as_str() == scope.agent_id.as_deref()
         }
     }
 }
@@ -125,7 +125,7 @@ pub(crate) fn rule_visible(rule: &Value, scope: &MemoryScope) -> bool {
         RecordScope::Outside => false,
         RecordScope::Partitioned => match rule["scope"].as_str() {
             Some("shared") => true,
-            Some("agent") => rule["agentId"].as_str() == scope.agent_id.as_deref(),
+            Some("agent") => rule[crate::fields::identity::AGENT_ID].as_str() == scope.agent_id.as_deref(),
             _ => false,
         },
     }
@@ -609,10 +609,10 @@ pub fn learn_verified_adaptations(state: &AppState, execution: &Value) -> Vec<Va
     let Some(execution_id) = execution["id"].as_str() else {
         return Vec::new();
     };
-    let Some(session_id) = execution["sessionId"].as_str() else {
+    let Some(session_id) = execution[crate::fields::identity::SESSION_ID].as_str() else {
         return Vec::new();
     };
-    let scope = MemoryScope::for_session(&state.store, session_id, execution["agentId"].as_str());
+    let scope = MemoryScope::for_session(&state.store, session_id, execution[crate::fields::identity::AGENT_ID].as_str());
     let mut saved_rules = Vec::new();
     for adaptation in execution["adaptations"].as_array().into_iter().flatten().take(20) {
         let Some(failed_tool) = adaptation["observation"]["tool"].as_str() else {
@@ -722,7 +722,7 @@ pub fn learn_verified_adaptations(state: &AppState, execution: &Value) -> Vec<Va
         .unwrap_or(2) as usize;
         if distinct_agents >= min_agents.max(1) {
             rule["scope"] = json!("shared");
-            rule["agentId"] = Value::Null;
+            rule[crate::fields::identity::AGENT_ID] = Value::Null;
             if rule["sharedAt"].is_null() {
                 rule["sharedAt"] = json!(chrono::Utc::now().to_rfc3339());
             }
@@ -754,7 +754,7 @@ pub fn learn_verified_adaptations(state: &AppState, execution: &Value) -> Vec<Va
             );
             let learning_case = json!({
                 "id": learning_id,
-                "agentId": execution["agentId"],
+                "agentId": execution[crate::fields::identity::AGENT_ID],
                 "taskId": case_id,
                 "sourceMessageIds": [execution_id],
                 "originalRequest": execution["request"],
@@ -936,7 +936,7 @@ pub fn record_rule_counterexamples(
     let agent_id = state
         .store
         .get(crate::kinds::execution::EXECUTION, execution_id)
-        .and_then(|execution| execution["agentId"].as_str().map(str::to_string));
+        .and_then(|execution| execution[crate::fields::identity::AGENT_ID].as_str().map(str::to_string));
     let mode = crate::engine::algorithms::choose_for_agent(
         state,
         "learning.counterexample",
@@ -1036,7 +1036,7 @@ pub fn consolidate(state: &AppState) -> Value {
             record["partitionKey"].as_str().unwrap_or(""),
             match record["scope"].as_str() {
                 Some(scope) if scope == "shared" || scope == "global" => scope,
-                _ => record["agentId"].as_str().unwrap_or("default"),
+                _ => record[crate::fields::identity::AGENT_ID].as_str().unwrap_or("default"),
             },
             record["signature"].as_str().unwrap_or(""),
             record["outcome"].as_str().unwrap_or(""),

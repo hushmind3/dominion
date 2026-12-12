@@ -46,7 +46,7 @@ fn enabled_in_session(
     let session=state.store.get(crate::kinds::session::SESSION,session_id).unwrap_or(Value::Null);
     if !tools::profile_tool_visible(&session,name) {return false;}
     if !extensions::tool_allowed(state,session_id,
-        agent_id.or_else(||session["agentId"].as_str()),name) {
+        agent_id.or_else(||session[crate::fields::identity::AGENT_ID].as_str()),name) {
         return false;
     }
     if session["readOnly"]==true && !tools::observational(name) {return false;}
@@ -60,12 +60,12 @@ fn enabled_in_session(
 async fn catalog(state:&AppState,session_id:&str,agent_id:Option<&str>)->Vec<Value> {
     let Some(session)=state.store.get(crate::kinds::session::SESSION,session_id) else {return Vec::new()};
     if session["toolsEnabled"]==false {return Vec::new();}
-    if let Some(room_id)=session["roomId"].as_str(){
+    if let Some(room_id)=session[crate::fields::identity::ROOM_ID].as_str(){
         if state.store.get(crate::kinds::room::ROOM,room_id)
             .is_some_and(|room|room["toolsEnabled"]==false){return Vec::new();}
     }
     let all=extensions::tools::catalog(
-        state,session_id,agent_id.or_else(||session["agentId"].as_str())).await;
+        state,session_id,agent_id.or_else(||session[crate::fields::identity::AGENT_ID].as_str())).await;
     let mut unique=HashSet::new();
     all.into_iter().filter(|definition|{
         let name=tool_name(definition);
@@ -210,11 +210,11 @@ pub async fn resolve_for_agent(
         .ok_or("도구 인수는 JSON 객체여야 합니다.")?;
     let execution=state.store.get(crate::kinds::execution::EXECUTION,execution_id)
         .ok_or("도구 호출에 연결된 실행 기록이 없습니다.")?;
-    if execution["sessionId"].as_str()!=Some(session_id) || execution["status"]!="running" {
+    if execution[crate::fields::identity::SESSION_ID].as_str()!=Some(session_id) || execution["status"]!="running" {
         return Err("진행 중인 동일 세션 실행에서만 검색한 도구를 호출할 수 있습니다.".into());
     }
     let session=state.store.get(crate::kinds::session::SESSION,session_id).unwrap_or(Value::Null);
-    let effective_agent_id=agent_id.or_else(||session["agentId"].as_str());
+    let effective_agent_id=agent_id.or_else(||session[crate::fields::identity::AGENT_ID].as_str());
     let all=catalog(state,session_id,agent_id).await;
     let definition=all.iter().find(|definition|tool_name(definition)==name)
         .ok_or("도구가 더 이상 연결돼 있지 않거나 현재 세션에서 허용되지 않습니다.")?;
@@ -224,8 +224,8 @@ pub async fn resolve_for_agent(
     let discovered=state.store.execution_operations(execution_id)?.iter().any(|operation|{
         operation["status"]=="completed" && operation["tool"]==SEARCH
             && operation["origin"]=="model"
-            && operation["sessionId"].as_str()==Some(session_id)
-            && operation["agentId"].as_str()==effective_agent_id
+            && operation[crate::fields::identity::SESSION_ID].as_str()==Some(session_id)
+            && operation[crate::fields::identity::AGENT_ID].as_str()==effective_agent_id
             && operation["result"]["matches"].as_array().is_some_and(|matches|
                 matches.iter().any(|item|
                     item["name"].as_str()==Some(name)

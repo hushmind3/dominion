@@ -284,7 +284,7 @@ fn multiagent_conflict() -> Value {
         let correct = cases
             .iter()
             .filter(|(owner, outputs, expected)| {
-                debate::resolve(owner, outputs, kernel)["winner"]["agentId"].as_str()
+                debate::resolve(owner, outputs, kernel)["winner"][crate::fields::identity::AGENT_ID].as_str()
                     == Some(expected.as_str())
             })
             .count();

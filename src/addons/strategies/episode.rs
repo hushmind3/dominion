@@ -106,7 +106,7 @@ pub fn link_attempt(
     let attempts = episode["attempts"].as_array_mut()?;
     if attempts
         .iter()
-        .any(|attempt| attempt["executionId"].as_str() == Some(execution_id))
+        .any(|attempt| attempt[crate::fields::identity::EXECUTION_ID].as_str() == Some(execution_id))
     {
         return Some(episode);
     }
@@ -137,7 +137,7 @@ pub fn complete_attempt(
         .unwrap_or_else(|| "unknown".into());
     if let Some(attempts) = episode["attempts"].as_array_mut() {
         if let Some(attempt) = attempts.iter_mut().find(|attempt| {
-            attempt["executionId"].as_str() == Some(execution_id)
+            attempt[crate::fields::identity::EXECUTION_ID].as_str() == Some(execution_id)
         }) {
             attempt["status"] = json!(status);
             attempt["finishedAt"] = json!(chrono::Utc::now().to_rfc3339());

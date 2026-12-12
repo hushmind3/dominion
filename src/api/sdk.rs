@@ -84,7 +84,7 @@ fn require_manual_evidence_review(record:&mut Value){
     record["error"]=json!("완료 증거 조회에 실패했습니다. 실행 기록을 확인하세요.");
 }
 fn execution(state:&AppState,record:&Value)->Result<Option<Value>,String>{
-    let Some(session)=record["sessionId"].as_str()else{return Ok(None)};
+    let Some(session)=record[crate::fields::identity::SESSION_ID].as_str()else{return Ok(None)};
     state.store.sdk_latest_execution(session)
 }
 /// A consistent read snapshot for SDK listings: collect executions,
@@ -99,7 +99,7 @@ impl ViewIndex{
     fn from_rows(executions:Vec<Value>,approvals:Vec<Value>,operations:Vec<Value>)->Self{
         let mut runs=HashMap::<String,Value>::new();
         for run in executions {
-            let Some(session)=run["sessionId"].as_str().map(str::to_string) else{continue};
+            let Some(session)=run[crate::fields::identity::SESSION_ID].as_str().map(str::to_string) else{continue};
             let newer=runs.get(&session).is_none_or(|prior|
                 run["startedAt"].as_str().unwrap_or("") >= prior["startedAt"].as_str().unwrap_or(""));
             if newer {runs.insert(session,run);}
@@ -107,13 +107,13 @@ impl ViewIndex{
         let mut pending=HashMap::<String,Value>::new();
         for approval in approvals {
             if approval["status"]=="pending" {
-                if let Some(session)=approval["sessionId"].as_str(){
+                if let Some(session)=approval[crate::fields::identity::SESSION_ID].as_str(){
                     pending.entry(session.to_string()).or_insert(approval);
                 }
             }
         }
         let uncertain=operations.into_iter().filter(|op|op["outcomeUnknown"]==true)
-            .filter_map(|op|op["runId"].as_str().map(str::to_string)).collect();
+            .filter_map(|op|op[crate::fields::identity::RUN_ID].as_str().map(str::to_string)).collect();
         Self{runs,pending,uncertain}
     }
     fn load(state:&AppState)->Self{
@@ -135,7 +135,7 @@ impl ViewIndex{
     }
 }
 fn public_view_indexed(state:&AppState,mut record:Value,index:&ViewIndex)->Value{
-    let Some(session)=record["sessionId"].as_str().map(str::to_owned)else{
+    let Some(session)=record[crate::fields::identity::SESSION_ID].as_str().map(str::to_owned)else{
         record["readOnly"]=json!(true);return record;
     };
     let pending=index.pending.get(&session);
@@ -189,11 +189,11 @@ fn public_view_indexed(state:&AppState,mut record:Value,index:&ViewIndex)->Value
         if let Some(id)=run["id"].as_str(){
             if let Some(mut reference)=RunEventRef::new(id){
                 reference.session_id=Some(session.to_owned());
-                reference.room_id=run["roomId"].as_str().map(str::to_string);
-                reference.job_id=run["jobId"].as_str().map(str::to_string);
+                reference.room_id=run[crate::fields::identity::ROOM_ID].as_str().map(str::to_string);
+                reference.job_id=run[crate::fields::identity::JOB_ID].as_str().map(str::to_string);
                 reference.parent_execution_id=run["parentExecutionId"].as_str().map(str::to_string);
                 reference.task_id=run["taskId"].as_str().map(str::to_string);
-                reference.agent_id=run["agentId"].as_str().map(str::to_string);
+                reference.agent_id=run[crate::fields::identity::AGENT_ID].as_str().map(str::to_string);
                 reference.lifecycle=run["status"].as_str().and_then(RunLifecycle::parse);
                 record["runRef"]=json!(reference);
             }
@@ -207,7 +207,7 @@ fn public_view_indexed(state:&AppState,mut record:Value,index:&ViewIndex)->Value
     record
 }
 pub(crate) fn public_view(state:&AppState,record:Value)->Value{
-    let Some(session)=record["sessionId"].as_str() else{
+    let Some(session)=record[crate::fields::identity::SESSION_ID].as_str() else{
         let mut record=record;
         record["readOnly"]=json!(true);
         return record;
@@ -238,7 +238,7 @@ pub async fn by_source(State(state):State<AppState>,Path(kind):Path<String>)->Re
     match state.store.sdk_runs_by_source(&kind,40){
         Ok(records)=>Json(json!(records.into_iter().map(|r|json!({
             "id":r["id"],"source":r["source"],"status":r["status"],
-            "sessionId":r["sessionId"],"taskOutcome":r["taskOutcome"],
+            "sessionId":r[crate::fields::identity::SESSION_ID],"taskOutcome":r["taskOutcome"],
             "verified":r["verified"],"createdAt":r["createdAt"]
         })).collect::<Vec<_>>())).into_response(),
         Err(message)=>error(StatusCode::INTERNAL_SERVER_ERROR,&message),
@@ -313,7 +313,7 @@ fn earlier_run_view(state:&AppState,key:&str,fingerprint:&str,scope:Option<&(Str
     if claim["fingerprint"]!=fingerprint{
         return Some(error(StatusCode::CONFLICT,"다른 요청에 사용한 idempotencyKey입니다."));
     }
-    let Some(run_id)=claim["runId"].as_str()else{
+    let Some(run_id)=claim[crate::fields::identity::RUN_ID].as_str()else{
         return Some(error(StatusCode::CONFLICT,"기존 요청 기록이 불완전합니다."));
     };
     Some(match state.store.get(crate::kinds::execution::SDK_RUN,run_id){
@@ -344,8 +344,8 @@ fn claim_run(state:&AppState,key:&str,fingerprint:&str,
 }
 fn claim_run_extra(state:&AppState,key:&str,fingerprint:&str,session:&Value,run:&Value,mut extra:Vec<(String,Value)>)->Result<(),String>{
     state.store.mutate_record("sdk_start_claim",key,json!({"id":key}),|claim|{
-        if claim["runId"].is_string(){return Err("already_claimed".into());}
-        claim["runId"]=run["id"].clone();
+        if claim[crate::fields::identity::RUN_ID].is_string(){return Err("already_claimed".into());}
+        claim[crate::fields::identity::RUN_ID]=run["id"].clone();
         claim["fingerprint"]=json!(fingerprint);
         claim["createdAt"]=json!(chrono::Utc::now().to_rfc3339());
         extra.extend([("session".into(),session.clone()),("sdk_run".into(),run.clone())]);
@@ -362,11 +362,11 @@ pub(crate) fn scoped_view(state:&AppState,record:Value)->Value{
     // execution internals to the delegated application.
     json!({"id":row["id"],"status":row["status"],"answer":row["answer"],
         "taskOutcome":row["taskOutcome"],"verified":row["verified"],
-        "providerId":row["providerId"],"model":row["model"],"extension":row["extension"]["id"]})
+        "providerId":row[crate::fields::identity::PROVIDER_ID],"model":row["model"],"extension":row["extension"]["id"]})
 }
 pub(crate) fn start_scoped(state:AppState,registration:dominion_extensions::Registration,grant:Value,instruction:String,key:String)->Response{
     let identity=format!("extension:{}",hex_digest(&format!("{}:{}:{}",registration.id,grant["generation"],key)));
-    let input=Start{instruction,provider_id:grant["providerId"].as_str().map(str::to_owned),
+    let input=Start{instruction,provider_id:grant[crate::fields::identity::PROVIDER_ID].as_str().map(str::to_owned),
         model:grant["model"].as_str().map(str::to_owned),agent_id:None,
         source:Some(SourceRef{kind:dominion_extensions::SDK_SOURCE_KIND.into(),id:registration.id.clone()}),
         idempotency_key:Some(identity),verify_command:None,max_rounds:Some(1),
@@ -463,7 +463,7 @@ pub(super) fn approve_extension_request(state:&AppState,proposal:&Value,registra
     };
     let input=Start{
         instruction,
-        provider_id:proposal["providerId"].as_str().map(str::to_owned),
+        provider_id:proposal[crate::fields::identity::PROVIDER_ID].as_str().map(str::to_owned),
         model:proposal["model"].as_str().map(str::to_owned),agent_id:None,
         source:Some(SourceRef{kind:dominion_extensions::SDK_SOURCE_KIND.into(),id:registration.id.clone()}),
         idempotency_key:None,verify_command:None,max_rounds:Some(max_rounds),
@@ -479,7 +479,7 @@ pub(super) fn approve_extension_request(state:&AppState,proposal:&Value,registra
     run["extension"]=extension;
     let mut approved=proposal.clone();
     approved["status"]=json!("approved");
-    approved["runId"]=run["id"].clone();
+    approved[crate::fields::identity::RUN_ID]=run["id"].clone();
     approved["reviewedAt"]=json!(chrono::Utc::now().to_rfc3339());
     let proposal_id=proposal["id"].as_str().ok_or("Missing proposal identity")?;
     if !state.store.transaction_if_status(super::extension_requests::KIND,proposal_id,"pending",&[
@@ -496,8 +496,8 @@ pub(crate) fn launch(state:AppState,record:Value,resume:bool){
         if let Some(saved)=state.store.patch_if(crate::kinds::execution::SDK_RUN,id,"status",&record["status"],&json!({"status":"running"})){state.bus.record(crate::kinds::execution::SDK_RUN,&saved);}else{return;}
         let control=state.store.get(crate::kinds::execution::SDK_RUN,id).unwrap_or_else(||record.clone());
         let goal=engine::job_control::intent(record["instruction"].as_str().unwrap_or(""),&control);
-        if let Some(session)=record["sessionId"].as_str(){state.store.patch_if(crate::kinds::session::SESSION,session,"id",&json!(session),&json!({"ownerAppliedRevision":control["steeringRevision"]}));}
-        let request=TurnRequest::from_value(&json!({"sessionId":record["sessionId"],"input":goal,"agentId":record["agentId"],"providerId":record["providerId"],"model":record["model"],"autoLearning":false}));
+        if let Some(session)=record[crate::fields::identity::SESSION_ID].as_str(){state.store.patch_if(crate::kinds::session::SESSION,session,"id",&json!(session),&json!({"ownerAppliedRevision":control["steeringRevision"]}));}
+        let request=TurnRequest::from_value(&json!({"sessionId":record[crate::fields::identity::SESSION_ID],"input":goal,"agentId":record[crate::fields::identity::AGENT_ID],"providerId":record[crate::fields::identity::PROVIDER_ID],"model":record["model"],"autoLearning":false}));
         let outcome=match request{Ok(request)=>if resume{engine::run_quiet_resume(&state,&request).await}else{engine::run_quiet(&state,&request).await},Err(e)=>Err(e)};
         let Some(current)=state.store.get(crate::kinds::execution::SDK_RUN,id)else{return;};
         if current["status"]!="running"{return;}
@@ -544,14 +544,14 @@ pub async fn approve(State(state):State<AppState>,Path(id):Path<String>,Json(inp
     if record["status"]!="running" {
         return error(StatusCode::CONFLICT,"실행 중인 SDK 작업만 도구를 승인할 수 있습니다.");
     }
-    let Some(session)=record["sessionId"].as_str()else{
+    let Some(session)=record[crate::fields::identity::SESSION_ID].as_str()else{
         return error(StatusCode::CONFLICT,"작업 세션을 찾을 수 없습니다.");
     };
     if state.is_cancelled(session){
         return error(StatusCode::CONFLICT,"중단된 세션의 도구는 승인할 수 없습니다.");
     }
     let Some(approval)=state.store.get(crate::kinds::approval::APPROVAL,&input.call_id)else{return error(StatusCode::CONFLICT,"승인 요청을 찾을 수 없습니다.");};
-    if approval["sessionId"]!=record["sessionId"]||approval["status"]!="pending"{
+    if approval[crate::fields::identity::SESSION_ID]!=record[crate::fields::identity::SESSION_ID]||approval["status"]!="pending"{
         return error(StatusCode::CONFLICT,"이 작업의 대기 중인 승인이 아닙니다.");
     }
     let resolved=super::approvals::resolve_approval(
@@ -570,7 +570,7 @@ pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Respons
     if !matches!(record["status"].as_str(),Some("queued"|"running")){
         return error(StatusCode::CONFLICT,"진행 중인 작업만 중단할 수 있습니다.");
     }
-    let Some(session)=record["sessionId"].as_str()else{
+    let Some(session)=record[crate::fields::identity::SESSION_ID].as_str()else{
         return error(StatusCode::CONFLICT,"구형 하네스 기록은 읽기 전용입니다.");
     };
     // The terminal state wins the race against concurrent model completion.
@@ -631,7 +631,7 @@ fn recheck_completion(state:&AppState,record:Value)->Response{
 
 pub async fn resume(State(state):State<AppState>,Path(id):Path<String>)->Response{
     let Some(record)=state.store.get(crate::kinds::execution::SDK_RUN,&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.");};
-    if record["sessionId"].as_str().is_none(){return error(StatusCode::CONFLICT,"구형 하네스 기록은 읽기 전용입니다. 새 공통 코어 작업으로 시작하세요.");}
+    if record[crate::fields::identity::SESSION_ID].as_str().is_none(){return error(StatusCode::CONFLICT,"구형 하네스 기록은 읽기 전용입니다. 새 공통 코어 작업으로 시작하세요.");}
     if record["status"]=="needs_review"
         && record["failureClass"]=="completion_evidence_unavailable"{
         return recheck_completion(&state,record);
@@ -647,7 +647,7 @@ pub async fn reconcile(State(state):State<AppState>,Path(id):Path<String>,Json(i
     if !matches!(expected_status.as_str(),"failed"|"interrupted"){
         return error(StatusCode::CONFLICT,"실행·완료·취소된 작업의 결과를 변경할 수 없습니다.");
     }
-    let Some(session)=record["sessionId"].as_str()else{return error(StatusCode::CONFLICT,"구형 하네스 기록은 읽기 전용입니다.");};
+    let Some(session)=record[crate::fields::identity::SESSION_ID].as_str()else{return error(StatusCode::CONFLICT,"구형 하네스 기록은 읽기 전용입니다.");};
     if state.active.lock().unwrap().contains(session){return error(StatusCode::CONFLICT,"실행 중에는 복구 결과를 변경할 수 없습니다.");}
     let run=match execution(&state,&record){
         Ok(Some(run))=>run,
@@ -706,12 +706,12 @@ pub(crate) fn recover(state:&AppState){
     // One snapshot avoids scanning every execution for each SDK run at startup.
     let index=ViewIndex::load(state);
     for mut record in state.store.all(crate::kinds::execution::SDK_RUN){
-        if record["sessionId"].as_str().is_none()||!matches!(record["status"].as_str(),Some("running"|"queued")){continue;}
-        let completed=record["sessionId"].as_str().and_then(|session|index.runs.get(session))
+        if record[crate::fields::identity::SESSION_ID].as_str().is_none()||!matches!(record["status"].as_str(),Some("running"|"queued")){continue;}
+        let completed=record[crate::fields::identity::SESSION_ID].as_str().and_then(|session|index.runs.get(session))
             .filter(|run|run["status"]=="completed")
             .and_then(|run|run["finalMessageId"].as_str().and_then(|id|state.store.message(id)));
         if let Some(message)=completed{
-            let run=record["sessionId"].as_str().and_then(|session|index.runs.get(session));
+            let run=record[crate::fields::identity::SESSION_ID].as_str().and_then(|session|index.runs.get(session));
             finish_with_evidence(&mut record,&message,run);
         } else {
             record["status"]=json!("interrupted");
@@ -979,7 +979,7 @@ mod view_tests{
             }),&index);
             assert_eq!(viewed["status"],"in_doubt", "{status}");
             assert_eq!(viewed["runRef"]["schemaVersion"],1);
-            assert_eq!(viewed["runRef"]["executionId"],"execution-1");
+            assert_eq!(viewed["runRef"][crate::fields::identity::EXECUTION_ID],"execution-1");
             assert_eq!(viewed["runRef"]["lifecycle"],"interrupted");
         }
         let completed=public_view_indexed(&state,json!({

@@ -711,7 +711,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
             author["bot"] == true,
         )?;
         return Ok(
-            json!({"connectionId":config["id"],"roomJobId":result["jobId"],"sessionId":result["sessionId"],"messageId":result["message"]["id"]}),
+            json!({"connectionId":config["id"],"roomJobId":result[crate::fields::identity::JOB_ID],"sessionId":result[crate::fields::identity::SESSION_ID],"messageId":result["message"]["id"]}),
         );
     }
     let token = state
@@ -755,7 +755,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
             .store
             .get(crate::kinds::channel::DISCORD_DELIVERY, &delivery_id)
             .unwrap_or(json!({"id":delivery_id,"status":"new","sent":0}));
-        delivery["sessionId"] = json!(session_id);
+        delivery[crate::fields::identity::SESSION_ID] = json!(session_id);
         if text(&delivery, "status") == "sending" {
             return Err("needs_review: 전송 중 재시작된 Discord 응답이 있습니다. 중복 전송을 막기 위해 자동 재전송하지 않습니다.".into());
         }
@@ -790,7 +790,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
                     return Err("cancelled: Discord 응답 전송이 중단되었습니다.".into());
                 }
                 delivery["content"] = json!(text(&response, "content"));
-                delivery["messageId"] = response.get("id").cloned().unwrap_or(Value::Null);
+                delivery[crate::fields::identity::MESSAGE_ID] = response.get("id").cloned().unwrap_or(Value::Null);
                 delivery["status"] = json!("ready");
                 state
                     .store
@@ -1001,7 +1001,7 @@ mod tests {
             .store
             .put(crate::kinds::room::ROOM, &json!({"id":"room","name":"공용","agentIds":["a"]}));
         let mut config = config();
-        config["roomId"] = json!("room");
+        config[crate::fields::identity::ROOM_ID] = json!("room");
         config["driver"] = json!("dominion-discord");
         config["revision"] = json!("r");
         config["enabled"] = json!(true);
@@ -1013,7 +1013,7 @@ mod tests {
         assert_eq!(first["roomJobId"], again["roomJobId"]);
         assert_eq!(state.store.count(crate::kinds::session::SESSION), 1);
         let sessions = state.store.all(crate::kinds::session::SESSION);
-        assert_eq!(sessions[0]["roomId"], "room");
+        assert_eq!(sessions[0][crate::fields::identity::ROOM_ID], "room");
         let messages = state.store.messages(text(&sessions[0], "id"));
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0]["content"], "안녕");
@@ -1049,7 +1049,7 @@ mod tests {
             s.store.put(crate::kinds::agent::AGENT,&json!({"id":id,"name":id}));
         }
         s.store.put(crate::kinds::room::ROOM,&json!({"id":"r","agentIds":agents}));
-        c["roomId"] = json!("r");
+        c[crate::fields::identity::ROOM_ID] = json!("r");
         assert!(validate(&s,&c).is_ok(),
             "Discord must accept the room engine's 32-agent limit");
         agents.push("one-more".into());
@@ -1073,7 +1073,7 @@ mod tests {
         s.store.put(crate::kinds::agent::AGENT, &json!({"id":"b","name":"나래"}));
         s.store.put(crate::kinds::room::ROOM, &json!({"id":"r","agentIds":["a","b"]}));
         let mut c = config();
-        c["roomId"] = json!("r");
+        c[crate::fields::identity::ROOM_ID] = json!("r");
         let mut m = message();
         m["content"] = json!("@나래 의견은?");
         assert_eq!(participants(&s, &c, &m).unwrap(), vec!["b"]);

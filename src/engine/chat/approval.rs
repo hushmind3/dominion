@@ -91,13 +91,13 @@ pub(super) fn reusable_decision<'a>(
         return None;
     }
     approvals.iter().find(|record| {
-        let original_run = record["runId"].as_str().unwrap_or("");
+        let original_run = record[crate::fields::identity::RUN_ID].as_str().unwrap_or("");
         let original_is_dead = executions.iter().any(|execution| {
             execution["id"].as_str() == Some(original_run)
                 && execution["taskId"].as_str() == Some(lineage.task_id)
                 && execution["status"].as_str() == Some("interrupted")
         });
-        record["sessionId"].as_str() == Some(lineage.session_id)
+        record[crate::fields::identity::SESSION_ID].as_str() == Some(lineage.session_id)
             && record["taskId"].as_str() == Some(lineage.task_id)
             && record["taskRevision"].as_str() == Some(lineage.task_revision)
             && record["operationKey"].as_str() == Some(lineage.operation_key)
@@ -144,7 +144,7 @@ pub(super) fn close_pending_approvals(state: &AppState, session_id: &str) {
         }
     };
     for record in pending {
-        if record["sessionId"].as_str() != Some(session_id) || record["status"] != "pending" {
+        if record[crate::fields::identity::SESSION_ID].as_str() != Some(session_id) || record["status"] != "pending" {
             continue;
         }
         let Some(id) = record["id"].as_str() else {
@@ -188,7 +188,7 @@ pub(super) fn expire_stale_approvals(state: &AppState) -> usize {
                 .is_ok_and(|elapsed| elapsed >= approval_timeout()),
             // Legacy records without a timestamp cannot retain an orphaned
             // pending request when its original execution no longer runs.
-            None => record["runId"].as_str().is_none_or(|run_id| {
+            None => record[crate::fields::identity::RUN_ID].as_str().is_none_or(|run_id| {
                 state.store.get(crate::kinds::execution::EXECUTION, run_id)
                     .is_none_or(|execution| execution["status"] != "running")
             }),
@@ -206,7 +206,7 @@ pub(super) fn expire_stale_approvals(state: &AppState) -> usize {
         ) {
             state.approvals.lock().unwrap().remove(id);
             state.bus.approval(&saved);
-            state.store.audit("approval.expired", json!({"approvalId":id,"runId":record["runId"]}));
+            state.store.audit("approval.expired", json!({"approvalId":id,"runId":record[crate::fields::identity::RUN_ID]}));
             expired += 1;
         }
     }
@@ -301,7 +301,7 @@ pub(super) async fn request_approval(
         }
     };
     let executions = existing.iter().filter_map(|candidate| {
-        candidate["runId"].as_str()
+        candidate[crate::fields::identity::RUN_ID].as_str()
             .and_then(|run_id| state.store.get(crate::kinds::execution::EXECUTION,run_id))
     }).collect::<Vec<_>>();
     if let Some(decision) = reusable_decision(
@@ -543,7 +543,7 @@ mod tests {
         ).unwrap();
         assert_eq!(candidates.len(),2,
             "query must exclude foreign task and consumed old consent");
-        let executions=candidates.iter().filter_map(|row|row["runId"].as_str()
+        let executions=candidates.iter().filter_map(|row|row[crate::fields::identity::RUN_ID].as_str()
             .and_then(|id|state.store.get(crate::kinds::execution::EXECUTION,id))).collect::<Vec<_>>();
         let lineage=ApprovalLineage{
             session_id:"s1",task_id:"task-1",task_revision:"rev-1",
@@ -753,7 +753,7 @@ mod tests {
                     .store
                     .all(crate::kinds::approval::APPROVAL)
                     .into_iter()
-                    .find(|record| record["runId"] == "exec-3")
+                    .find(|record| record[crate::fields::identity::RUN_ID] == "exec-3")
                 {
                     found = Some(record["id"].as_str().unwrap_or("").to_string());
                     break;
@@ -833,7 +833,7 @@ mod tests {
                     .store
                     .all(crate::kinds::approval::APPROVAL)
                     .into_iter()
-                    .find(|record| record["runId"] == "exec-m2")
+                    .find(|record| record[crate::fields::identity::RUN_ID] == "exec-m2")
                 {
                     found = Some(record["id"].as_str().unwrap_or("").to_string());
                     break;

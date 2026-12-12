@@ -18,7 +18,7 @@ fn effective_agent(state: &AppState, session_id: &str) -> Option<String> {
             state
                 .store
                 .get(crate::kinds::session::SESSION, session_id)
-                .and_then(|session| session["agentId"].as_str().map(str::to_string))
+                .and_then(|session| session[crate::fields::identity::AGENT_ID].as_str().map(str::to_string))
         })
 }
 
@@ -97,7 +97,7 @@ pub(crate) fn record_review(
             "kind":"learning_report",
             "source":source,
             "learningScope":if agent_id.is_some(){"agent"}else if state.store.get(crate::kinds::session::SESSION,session_id)
-                .is_some_and(|s|s["roomId"].is_string()){"room"}else{"session"},
+                .is_some_and(|s|s[crate::fields::identity::ROOM_ID].is_string()){"room"}else{"session"},
             "memories":memories,
             "skill":skill,
             "knowledge":knowledge.map(|(inserted,updated,promoted)| json!({
@@ -200,7 +200,7 @@ fn enqueue_for_agent_through_mode(
     // A deleted or synthetic agent id may still own historical messages.
     // Learning must not fail just because the agent record is gone.
     let agent = agent_id.and_then(|id| state.store.get(crate::kinds::agent::AGENT, id));
-    if let Some(room_id) = session["roomId"].as_str() {
+    if let Some(room_id) = session[crate::fields::identity::ROOM_ID].as_str() {
         let room = state.store.get(crate::kinds::room::ROOM, room_id)?;
         if agent_id.is_none()
             || !room["agentIds"]
@@ -234,12 +234,12 @@ fn enqueue_for_agent_through_mode(
     } else {
         agent
             .as_ref()
-            .and_then(|agent| agent["providerId"].as_str())
+            .and_then(|agent| agent[crate::fields::identity::PROVIDER_ID].as_str())
             .filter(|id| !id.is_empty())
             .map(str::to_string)
             .or_else(|| {
-                if session["roomId"].is_null() {
-                    session["providerId"]
+                if session[crate::fields::identity::ROOM_ID].is_null() {
+                    session[crate::fields::identity::PROVIDER_ID]
                         .as_str()
                         .filter(|id| !id.is_empty())
                         .map(str::to_string)
@@ -263,7 +263,7 @@ fn enqueue_for_agent_through_mode(
         agent
             .as_ref()
             .filter(|agent| {
-                agent["providerId"]
+                agent[crate::fields::identity::PROVIDER_ID]
                     .as_str()
                     .is_none_or(|id| id == resolved_provider)
             })
@@ -271,9 +271,9 @@ fn enqueue_for_agent_through_mode(
             .filter(|model| !model.is_empty())
             .map(str::to_string)
             .or_else(|| {
-                if session["roomId"].is_null()
-                    && session["providerId"].as_str() == Some(resolved_provider.as_str())
-                    && session["agentId"].as_str() == agent_id
+                if session[crate::fields::identity::ROOM_ID].is_null()
+                    && session[crate::fields::identity::PROVIDER_ID].as_str() == Some(resolved_provider.as_str())
+                    && session[crate::fields::identity::AGENT_ID].as_str() == agent_id
                 {
                     session["model"]
                         .as_str()
@@ -301,8 +301,8 @@ fn enqueue_for_agent_through_mode(
     for job in state.store.all(crate::kinds::job::JOB) {
         if job["kind"] == "learn"
             && matches!(job["status"].as_str(), Some("queued" | "running"))
-            && job["input"]["sessionId"] == session_id
-            && job["input"]["agentId"] == input["agentId"]
+            && job["input"][crate::fields::identity::SESSION_ID] == session_id
+            && job["input"][crate::fields::identity::AGENT_ID] == input[crate::fields::identity::AGENT_ID]
             && job["input"]["throughMessageId"] == input["throughMessageId"]
         {
             if semantic && job["input"]["semantic"].as_bool() != Some(true) {
@@ -335,7 +335,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     if input["roomLearning"].as_bool() == Some(true) {
         return crate::engine::room_knowledge::run(context, job).await;
     }
-    let session_id = input["sessionId"]
+    let session_id = input[crate::fields::identity::SESSION_ID]
         .as_str()
         .filter(|id| !id.is_empty())
         .ok_or("학습할 세션이 없습니다.")?;
@@ -348,8 +348,8 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
             json!({"memories":0,"skill":false,"reason":"bot-authored source is not durable user evidence"}),
         );
     }
-    let agent_id = if input.get("agentId").is_some() {
-        input["agentId"].as_str().map(str::to_string)
+    let agent_id = if input.get(crate::fields::identity::AGENT_ID).is_some() {
+        input[crate::fields::identity::AGENT_ID].as_str().map(str::to_string)
     } else {
         effective_agent(state, session_id)
     };
@@ -409,10 +409,10 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         .store
         .get(crate::kinds::session::SESSION, session_id)
         .unwrap_or(Value::Null);
-    let provider_id = input["providerId"]
+    let provider_id = input[crate::fields::identity::PROVIDER_ID]
         .as_str()
         .filter(|value| !value.is_empty())
-        .or_else(|| session["providerId"].as_str())
+        .or_else(|| session[crate::fields::identity::PROVIDER_ID].as_str())
         .unwrap_or("");
     let model = input["model"]
         .as_str()
@@ -494,7 +494,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         if let Some(room_id) = state
             .store
             .get(crate::kinds::session::SESSION, session_id)
-            .and_then(|session| session["roomId"].as_str().map(str::to_string))
+            .and_then(|session| session[crate::fields::identity::ROOM_ID].as_str().map(str::to_string))
         {
             state.bus.emit(json!({
                 "type": "room_event", "roomId": room_id, "sessionId": session_id,
@@ -565,7 +565,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     if let Some(room_id) = state
         .store
         .get(crate::kinds::session::SESSION, session_id)
-        .and_then(|session| session["roomId"].as_str().map(str::to_string))
+        .and_then(|session| session[crate::fields::identity::ROOM_ID].as_str().map(str::to_string))
     {
         state.bus.emit(json!({
             "type": "room_event", "roomId": room_id, "sessionId": session_id,
@@ -585,7 +585,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         let mut remainder = input.clone();
         remainder["throughMessageId"] = json!(through);
         remainder["endMessageId"] = json!(snapshot_last_id);
-        remainder["agentId"] = json!(scope.agent_id);
+        remainder[crate::fields::identity::AGENT_ID] = json!(scope.agent_id);
         jobs::enqueue(state, "learn", remainder).ok_or("추가 학습 작업 저장에 실패했습니다.")?;
     }
     Ok(result)
@@ -896,7 +896,7 @@ mod tests {
         assert_eq!(first["input"]["throughMessageId"], "one");
         assert_eq!(state.store.count(crate::kinds::job::JOB), 2);
         assert_eq!(second["input"]["throughMessageId"], "two");
-        assert_eq!(second["input"]["providerId"], "provider-a");
+        assert_eq!(second["input"][crate::fields::identity::PROVIDER_ID], "provider-a");
         assert_eq!(second["input"]["model"], "local-rust");
         assert_eq!(second["input"]["semantic"], false, "{second}");
         let _ = std::fs::remove_dir_all(dir);
@@ -980,9 +980,9 @@ mod tests {
         state.store.write_message(&json!({"id":"last","session_id":"s","role":"assistant","agent_id":"b","content":"마지막 화자"}));
         let first = enqueue_for_agent(&state, "s", Some("a"), "", "").unwrap();
         let second = enqueue_for_agent(&state, "s", Some("b"), "", "").unwrap();
-        assert_eq!(first["input"]["providerId"], "pa");
+        assert_eq!(first["input"][crate::fields::identity::PROVIDER_ID], "pa");
         assert_eq!(first["input"]["model"], "ma");
-        assert_eq!(second["input"]["providerId"], "pb");
+        assert_eq!(second["input"][crate::fields::identity::PROVIDER_ID], "pb");
         assert_ne!(first["id"], second["id"]);
         assert_eq!(first["input"]["throughMessageId"], "last");
         assert!(enqueue_for_agent(&state, "s", None, "", "").is_none());
@@ -1013,14 +1013,14 @@ mod tests {
         }
         let a1 = enqueue_for_agent_through(&state, "s", Some("a"), "", "", Some("a1")).unwrap();
         assert_eq!(a1["input"]["throughMessageId"], "a1");
-        assert_eq!(a1["input"]["providerId"], "pa");
+        assert_eq!(a1["input"][crate::fields::identity::PROVIDER_ID], "pa");
         assert_eq!(a1["input"]["model"], "ma");
         let duplicate =
             enqueue_for_agent_through(&state, "s", Some("a"), "", "", Some("a1")).unwrap();
         assert_eq!(a1["id"], duplicate["id"]);
         let b1 = enqueue_for_agent_through(&state, "s", Some("b"), "", "", Some("b1")).unwrap();
         assert_eq!(b1["input"]["throughMessageId"], "b1");
-        assert_eq!(b1["input"]["providerId"], "pb");
+        assert_eq!(b1["input"][crate::fields::identity::PROVIDER_ID], "pb");
         assert_ne!(a1["id"], b1["id"]);
         state.store.write_message(
             &json!({"id":"a2","session_id":"s","role":"assistant","agent_id":"a","content":"A 추가 발언"}),

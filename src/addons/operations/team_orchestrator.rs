@@ -8,7 +8,7 @@ use dominion_algorithms::team::validate;
 
 fn agents(state:&AppState,session:&str)->Vec<Value>{
     let room=state.store.get(crate::kinds::session::SESSION,session).and_then(|s|
-        s["roomId"].as_str().and_then(|id|state.store.get(crate::kinds::room::ROOM,id)));
+        s[crate::fields::identity::ROOM_ID].as_str().and_then(|id|state.store.get(crate::kinds::room::ROOM,id)));
     let ids=room.as_ref().and_then(|r|r["agentIds"].as_array());
     let mut found=if let Some(ids)=ids{
         ids.iter().filter_map(|v|v.as_str().and_then(|id|state.store.get(crate::kinds::agent::AGENT,id)))
@@ -18,14 +18,14 @@ fn agents(state:&AppState,session:&str)->Vec<Value>{
     // provider. Do not exclude them just because model is not duplicated.
     for agent in &mut found {
         if agent["model"].as_str().is_none_or(str::is_empty) {
-            if let Some(provider)=agent["providerId"].as_str()
+            if let Some(provider)=agent[crate::fields::identity::PROVIDER_ID].as_str()
                 .and_then(|id|state.store.get(crate::kinds::provider::PROVIDER,id)) {
                 agent["model"]=provider["model"].clone();
             }
         }
     }
     found.retain(|agent|agent["enabled"]!=false &&
-        agent["providerId"].as_str().is_some_and(|id|
+        agent[crate::fields::identity::PROVIDER_ID].as_str().is_some_and(|id|
             state.store.get(crate::kinds::provider::PROVIDER,id).is_some_and(|p|p["enabled"]!=false)) &&
         agent["model"].as_str().is_some_and(|model|!model.is_empty()));
     found.sort_by(|a,b|a["id"].as_str().cmp(&b["id"].as_str()));
@@ -46,9 +46,9 @@ async fn model_plan(
 )->Result<Value,String>{
     let session=ctx.store.get(crate::kinds::session::SESSION,ctx.session_id).ok_or("Lead 세션이 없습니다.")?;
     let lead=ctx.agent_id.and_then(|id|ctx.store.get(crate::kinds::agent::AGENT,id));
-    let provider=lead.as_ref().and_then(|a|a["providerId"].as_str())
-        .or_else(||session["providerId"].as_str())
-        .or_else(||roster[0]["providerId"].as_str()).ok_or("Lead 제공자가 없습니다.")?;
+    let provider=lead.as_ref().and_then(|a|a[crate::fields::identity::PROVIDER_ID].as_str())
+        .or_else(||session[crate::fields::identity::PROVIDER_ID].as_str())
+        .or_else(||roster[0][crate::fields::identity::PROVIDER_ID].as_str()).ok_or("Lead 제공자가 없습니다.")?;
     let model=lead.as_ref().and_then(|a|a["model"].as_str())
         .or_else(||session["model"].as_str())
         .or_else(||roster[0]["model"].as_str()).ok_or("Lead 모델이 없습니다.")?;
@@ -112,7 +112,7 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
             let agent=pool.iter().find(|a|a["id"]==step.agent).ok_or("Worker가 사라졌습니다.")?;
             let mut session=json!({"id":session_id,"title":format!("Team {}",step.id),
                 "workspaceDir":workspace,"agentId":step.agent,
-                "providerId":agent["providerId"],"model":agent["model"],
+                "providerId":agent[crate::fields::identity::PROVIDER_ID],"model":agent["model"],
                 "parentSessionId":ctx.session_id,"delegated":true,
                 "delegationProfile":step.profile,
                 "readOnly":step.profile!="implementation",
@@ -132,7 +132,7 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
                 "input":{"prompt":format!("Lead goal: {goal}\nTask {}: {}\n\
                     Return actual evidence and results, not an unsupported completion claim.",
                     step.id,step.prompt),
-                    "agentId":step.agent,"providerId":agent["providerId"],"model":agent["model"],
+                    "agentId":step.agent,"providerId":agent[crate::fields::identity::PROVIDER_ID],"model":agent["model"],
                     "sessionId":session_id,"parentSessionId":ctx.session_id,
                     "parentGeneration":generations,"delegation":true,
                     "delegationProfile":step.profile,"externalRuntime":step.external,
@@ -214,7 +214,7 @@ fn require_frozen_verification_inputs(
     }
     let mut seen=HashSet::new();
     for patch in actual {
-        let id=patch["jobId"].as_str().ok_or("적용 패치의 작업 ID가 없습니다.")?;
+        let id=patch[crate::fields::identity::JOB_ID].as_str().ok_or("적용 패치의 작업 ID가 없습니다.")?;
         if !seen.insert(id) || expected.get(id).map(String::as_str)
             !=patch["patchSha256"].as_str(){
             return Err("검증된 선행 구현과 실제 적용 패치의 해시가 다릅니다.".into());
@@ -226,10 +226,10 @@ fn require_frozen_verification_inputs(
 fn verified_result(state:&AppState,job:&Value)->Result<Value,String>{
     let step=job["input"]["teamStepId"].as_str().unwrap_or("");
     if job["status"]!="completed"{return Err(format!("Worker {step} status: {}",job["status"]));}
-    let session=job["input"]["sessionId"].as_str().ok_or("Worker 세션이 없습니다.")?;
-    let id=job["result"]["messageId"].as_str().ok_or("Worker 최종 응답 ID가 없습니다.")?;
+    let session=job["input"][crate::fields::identity::SESSION_ID].as_str().ok_or("Worker 세션이 없습니다.")?;
+    let id=job["result"][crate::fields::identity::MESSAGE_ID].as_str().ok_or("Worker 최종 응답 ID가 없습니다.")?;
     let msg=state.store.message(id).ok_or("Worker 응답이 저장되지 않았습니다.")?;
-    if msg["session_id"]!=session||msg["agent_id"]!=job["input"]["agentId"]
+    if msg["session_id"]!=session||msg["agent_id"]!=job["input"][crate::fields::identity::AGENT_ID]
         ||msg["role"]!="assistant" {return Err("Worker 응답이 다른 실행에 속합니다.".into());}
     let (execution,evidence)=if let Some(remote)=job["result"]["remoteJobId"].as_str(){
         if msg["metadata"]["remoteJobId"]!=remote ||
@@ -241,14 +241,14 @@ fn verified_result(state:&AppState,job:&Value)->Result<Value,String>{
     }else if let Some(external)=job["result"]["externalRunId"].as_str(){
         let record=state.store.get(crate::kinds::execution::EXTERNAL_AGENT_RUN,external)
             .ok_or("외부 Worker 증거가 없습니다.")?;
-        if record["status"]!="completed"||record["sessionId"]!=session
-            ||record["jobId"]!=job["id"]{return Err("외부 Worker 증거가 불일치합니다.".into());}
+        if record["status"]!="completed"||record[crate::fields::identity::SESSION_ID]!=session
+            ||record[crate::fields::identity::JOB_ID]!=job["id"]{return Err("외부 Worker 증거가 불일치합니다.".into());}
         (external.to_string(),"external_report")
     }else{
-        let id=msg["metadata"]["executionId"].as_str().ok_or("실행 증거가 없습니다.")?;
+        let id=msg["metadata"][crate::fields::identity::EXECUTION_ID].as_str().ok_or("실행 증거가 없습니다.")?;
         let record=state.store.get(crate::kinds::execution::EXECUTION,id).ok_or("실행 기록이 없습니다.")?;
-        if record["status"]!="completed"||record["sessionId"]!=session
-            ||record["agentId"]!=job["input"]["agentId"]{
+        if record["status"]!="completed"||record[crate::fields::identity::SESSION_ID]!=session
+            ||record[crate::fields::identity::AGENT_ID]!=job["input"][crate::fields::identity::AGENT_ID]{
             return Err("네이티브 Worker 완료 기록이 일치하지 않습니다.".into());
         }
         let receipts=state.store.execution_operations(id)?;
@@ -270,7 +270,7 @@ fn verified_result(state:&AppState,job:&Value)->Result<Value,String>{
     }
     let output=msg["content"].as_str().unwrap_or("").trim();
     if output.is_empty(){return Err("Worker가 빈 응답을 제출했습니다.".into());}
-    Ok(json!({"stepId":step,"jobId":job["id"],"agentId":job["input"]["agentId"],
+    Ok(json!({"stepId":step,"jobId":job["id"],"agentId":job["input"][crate::fields::identity::AGENT_ID],
         "profile":job["input"]["delegationProfile"],
         "executionId":if matches!(evidence,
             "remote_owner_reviewed"|"external_report"){Value::Null}else{json!(execution)},
@@ -300,7 +300,7 @@ pub fn dependency_evidence(state:&AppState,job:&Value)->Result<String,String>{
             .collect::<String>();
         notes.push(format!("Step {}, execution or receipt {}, evidence type {}, frozen patch {}:\n{}",
             result["stepId"].as_str().unwrap_or(""),
-            result["executionId"].as_str()
+            result[crate::fields::identity::EXECUTION_ID].as_str()
                 .or_else(||result["externalRunId"].as_str())
                 .or_else(||result["remoteJobId"].as_str())
                 .unwrap_or(""),
@@ -313,7 +313,7 @@ pub fn dependency_evidence(state:&AppState,job:&Value)->Result<String,String>{
 }
 
 pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
-    let parent=job["input"]["sessionId"].as_str().ok_or("Lead 세션이 없습니다.")?;
+    let parent=job["input"][crate::fields::identity::SESSION_ID].as_str().ok_or("Lead 세션이 없습니다.")?;
     let epoch=job["input"]["parentGeneration"].as_u64().unwrap_or(0);
     let ids=job["input"]["childJobIds"].as_array()
         .ok_or("팀 Worker 목록이 없습니다.")?.iter()
@@ -330,7 +330,7 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
         if cancelled||Instant::now()>until{
             for id in &ids {
                 if let Some(worker)=ctx.state.store.get(crate::kinds::job::JOB,id){
-                    if let Some(s)=worker["input"]["sessionId"].as_str(){
+                    if let Some(s)=worker["input"][crate::fields::identity::SESSION_ID].as_str(){
                         ctx.state.cancel_session(s);
                     }
                 }
@@ -344,7 +344,7 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
         // Never finalize the team from the transient pre-freeze state.
         let freeze_pending=jobs.iter().any(|worker|{
             worker["status"]=="completed"&&worker["delegationPatchSha256"].is_null()
-                &&worker["input"]["sessionId"].as_str()
+                &&worker["input"][crate::fields::identity::SESSION_ID].as_str()
                     .and_then(|id|ctx.state.store.get(crate::kinds::session::SESSION,id))
                     .is_some_and(|s|s["delegationWorkspace"].is_object())
         });
@@ -369,7 +369,7 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
             let summary=nodes.iter().map(|n|format!("[{} / {} / {}]\n{}",
                 n["stepId"].as_str().unwrap_or(""),
                 n["evidenceLevel"].as_str().unwrap_or(""),
-                n["jobId"].as_str().unwrap_or(""),
+                n[crate::fields::identity::JOB_ID].as_str().unwrap_or(""),
                 n["answer"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n\n");
             // A staged code patch is not an integrated deliverable. The
             // explicitly approved team_integrate step closes that gap.
@@ -425,9 +425,9 @@ pub async fn integrate(ctx:&ToolContext<'_>,args:&Value)->Result<Value,String>{
         return Err("취소되었거나 도구 권한이 없는 세션은 팀 패치를 통합할 수 없습니다.".into());
     }
     let generation=ctx.state.cancellation_generation(ctx.session_id);
-    let id=args["jobId"].as_str().ok_or("팀 작업 ID가 없습니다.")?;
+    let id=args[crate::fields::identity::JOB_ID].as_str().ok_or("팀 작업 ID가 없습니다.")?;
     let team=ctx.store.get(crate::kinds::job::JOB,id).ok_or("팀 작업이 없습니다.")?;
-    if team["kind"]!="team"||team["input"]["sessionId"]!=ctx.session_id
+    if team["kind"]!="team"||team["input"][crate::fields::identity::SESSION_ID]!=ctx.session_id
         ||!matches!(team["status"].as_str(),Some("completed"|"needs_review")){
         return Err("자신의 완료된 팀 작업만 승인 후 통합할 수 있습니다.".into());
     }
@@ -557,7 +557,7 @@ mod tests{
         assert_eq!(result["nodes"][0]["stepId"],"inspect");
         assert_eq!(result["pendingIntegrationJobs"],json!([]));
         let mut corrupt=worker.clone();
-        corrupt["input"]["sessionId"]=json!("other-session");
+        corrupt["input"][crate::fields::identity::SESSION_ID]=json!("other-session");
         assert!(verified_result(&state,&corrupt).is_err());
     }
     #[tokio::test]
@@ -627,7 +627,7 @@ mod tests{
         assert!(validate(&remote,&roster).is_err());
         let mut cycle=plan.clone();cycle["steps"][0]["dependsOn"]=json!(["test"]);
         assert!(validate(&cycle,&roster).is_err());
-        let mut fake=plan.clone();fake["steps"][0]["agentId"]=json!("intruder");
+        let mut fake=plan.clone();fake["steps"][0][crate::fields::identity::AGENT_ID]=json!("intruder");
         assert!(validate(&fake,&roster).is_err());
         let mut missing=plan.clone();missing["steps"].as_array_mut().unwrap().pop();
         assert!(validate(&missing,&roster).is_err());

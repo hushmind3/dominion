@@ -13,7 +13,7 @@ pub async fn source_message(State(state): State<AppState>, Path(id): Path<String
 pub async fn memory_transitions(State(state): State<AppState>, Path(id): Path<String>) -> Response {
     let Some(memory)=state.store.get(crate::kinds::memory::MEMORY,&id) else{return (StatusCode::NOT_FOUND,Json(json!({"error":"기억 항목을 찾을 수 없습니다."}))).into_response()};
     let (Some(partition),Some(key))=(memory["partitionKey"].as_str(),memory["key"].as_str().or(memory["transitionKey"].as_str())) else{return Json(json!({"memoryId":id,"events":[]})).into_response()};
-    let agent=memory["agentId"].as_str().unwrap_or("default");
+    let agent=memory[crate::fields::identity::AGENT_ID].as_str().unwrap_or("default");
     Json(json!({"memoryId":id,"events":state.store.memory_transitions(partition,agent,key)})).into_response()
 }
 
@@ -36,7 +36,7 @@ pub async fn memory_overview(State(state): State<AppState>) -> Json<Value> {
             *map.entry(key.to_string()).or_default() += 1;
         }
     }
-    let jobs=state.store.all(crate::kinds::job::JOB).into_iter().filter(|job|job["kind"]=="learn").take(50).map(|job|json!({"id":job["id"],"status":job["status"],"sessionId":job["input"]["sessionId"],"agentId":job["input"]["agentId"],"result":job["result"],"error":job["error"],"throughMessageId":job["input"]["throughMessageId"],"queuedAt":job["queuedAt"],"finishedAt":job["finishedAt"]})).collect::<Vec<_>>();
+    let jobs=state.store.all(crate::kinds::job::JOB).into_iter().filter(|job|job["kind"]=="learn").take(50).map(|job|json!({"id":job["id"],"status":job["status"],"sessionId":job["input"][crate::fields::identity::SESSION_ID],"agentId":job["input"][crate::fields::identity::AGENT_ID],"result":job["result"],"error":job["error"],"throughMessageId":job["input"]["throughMessageId"],"queuedAt":job["queuedAt"],"finishedAt":job["finishedAt"]})).collect::<Vec<_>>();
     let drafts = state
         .store
         .all(crate::kinds::agent::SKILL)

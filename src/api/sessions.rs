@@ -19,7 +19,7 @@ pub async fn create_session(State(state): State<AppState>, Json(body): Json<Valu
     }else{None};
     // New private chats cannot overwrite a bound room/external transcript.
     let mut record = json!({"id":uuid::Uuid::new_v4().to_string(),"title":body["title"].as_str().filter(|title|!title.trim().is_empty()).unwrap_or("새 대화").chars().take(200).collect::<String>(),
-        "agentId":body["agentId"].as_str(),"providerId":body["providerId"].as_str(),"model":body["model"].as_str(),"archived":false});
+        "agentId":body[crate::fields::identity::AGENT_ID].as_str(),"providerId":body[crate::fields::identity::PROVIDER_ID].as_str(),"model":body["model"].as_str(),"archived":false});
     // Autonomous sessions may raise the per-turn wall-clock allowance above
     // the 10-minute ordinary-chat default. Explicit numeric opt-in only;
     // clamped so a typo cannot create an instantly-killed or unbounded turn.
@@ -225,7 +225,7 @@ pub async fn compact_session(
     Json(body): Json<Value>,
 ) -> Response {
     let provider_id = body
-        .get("providerId")
+        .get(crate::fields::identity::PROVIDER_ID)
         .and_then(|value| value.as_str())
         .unwrap_or("");
     let model = body
@@ -253,7 +253,7 @@ pub async fn archive_session(
     let Some(session) = state.store.get(crate::kinds::session::SESSION, &id) else {
         return error(StatusCode::NOT_FOUND, "세션을 찾을 수 없습니다.");
     };
-    if session["roomId"].is_string() || session["channelContext"].is_object() {
+    if session[crate::fields::identity::ROOM_ID].is_string() || session["channelContext"].is_object() {
         return error(
             StatusCode::BAD_REQUEST,
             "그룹과 외부 채널은 각 대화 화면에서 관리하세요.",
@@ -276,7 +276,7 @@ pub async fn archive_session(
 /// learning has completed before the worker persists its result.
 pub async fn learn(State(state):State<AppState>,Path(id):Path<String>,Json(body):Json<Value>)->Response{
     let Some(session)=state.store.get(crate::kinds::session::SESSION,&id)else{return error(StatusCode::NOT_FOUND,"학습할 세션을 찾을 수 없습니다.")};
-    if !engine::extensions::enabled(&state,&id,session["agentId"].as_str(),engine::extensions::Extension::Memory){
+    if !engine::extensions::enabled(&state,&id,session[crate::fields::identity::AGENT_ID].as_str(),engine::extensions::Extension::Memory){
         return error(StatusCode::CONFLICT,"이 세션에서 장기기억 부가기능이 비활성화되어 있습니다.");
     }
     if session["channelContext"]["authorIsBot"]==true{return error(StatusCode::FORBIDDEN,"봇 발언은 주인의 기억 근거로 학습하지 않습니다.")}
@@ -287,11 +287,11 @@ pub async fn learn(State(state):State<AppState>,Path(id):Path<String>,Json(body)
     let semantic=body["semantic"].as_bool().unwrap_or(true);
     // A room shares one session but each participant has its own memory scope.
     // Never reuse the last speaker's session provider for the whole room.
-    if let Some(room_id)=session["roomId"].as_str(){
+    if let Some(room_id)=session[crate::fields::identity::ROOM_ID].as_str(){
         let Some(room)=state.store.get(crate::kinds::room::ROOM,room_id)else{return error(StatusCode::NOT_FOUND,"회의실을 찾을 수 없습니다.")};
         let agents=room["agentIds"].as_array().cloned().unwrap_or_default();
         if agents.is_empty(){return error(StatusCode::BAD_REQUEST,"학습할 참가자가 없습니다.")}
-        let explicit_provider=body["providerId"].as_str().filter(|value|!value.is_empty());
+        let explicit_provider=body[crate::fields::identity::PROVIDER_ID].as_str().filter(|value|!value.is_empty());
         if let Some(provider)=explicit_provider{if state.store.get(crate::kinds::provider::PROVIDER,provider).is_none_or(|p|p["enabled"]==false){return error(StatusCode::BAD_REQUEST,"사용 가능한 학습 제공자를 선택하세요.")}}
         let explicit_model=body["model"].as_str().filter(|value|!value.is_empty());
         let mut jobs=Vec::new();
@@ -309,11 +309,11 @@ pub async fn learn(State(state):State<AppState>,Path(id):Path<String>,Json(body)
             }
         }
         if jobs.is_empty(){return Json(json!({"status":"completed","result":{"memories":0,"skill":false,"reason":"already learned or no agent messages"},"message":"참가자별로 새로 학습할 발언이 없습니다."})).into_response()}
-        let first=jobs[0]["jobId"].clone();
+        let first=jobs[0][crate::fields::identity::JOB_ID].clone();
         let first_job=first.as_str().and_then(|job_id|state.store.get(crate::kinds::job::JOB,job_id));
         return (StatusCode::ACCEPTED,Json(json!({"status":"queued","jobs":jobs,"count":jobs.len(),"jobId":first,"job":first_job}))).into_response();
     }
-    let provider=body["providerId"].as_str().or(session["providerId"].as_str()).unwrap_or("");
+    let provider=body[crate::fields::identity::PROVIDER_ID].as_str().or(session[crate::fields::identity::PROVIDER_ID].as_str()).unwrap_or("");
     if !provider.is_empty()&&state.store.get(crate::kinds::provider::PROVIDER,provider).is_none_or(|p|p["enabled"]==false){return error(StatusCode::BAD_REQUEST,"사용 가능한 학습 제공자를 선택하세요.")}
     let model=body["model"].as_str().or(session["model"].as_str()).unwrap_or("");
     let queued=if semantic {
@@ -325,7 +325,7 @@ pub async fn learn(State(state):State<AppState>,Path(id):Path<String>,Json(body)
         Some(job)=>(StatusCode::ACCEPTED,Json(json!({"jobId":job["id"],"status":job["status"],"job":job}))).into_response(),
         None=>{
             let through=messages.last().and_then(|m|m["id"].as_str());
-            if state.store.all(crate::kinds::learning::LEARNING_CHECKPOINT).iter().any(|c|c["sessionId"]==id&&c["throughMessageId"].as_str()==through){
+            if state.store.all(crate::kinds::learning::LEARNING_CHECKPOINT).iter().any(|c|c[crate::fields::identity::SESSION_ID]==id&&c["throughMessageId"].as_str()==through){
                 Json(json!({"status":"completed","result":{"memories":0,"skill":false,"reason":"already learned"},"message":"저장된 대화까지 이미 기억을 추출했습니다."})).into_response()
             }else{error(StatusCode::INTERNAL_SERVER_ERROR,"기억 추출 작업을 저장할 수 없습니다.")}
         }

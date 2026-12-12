@@ -11,7 +11,7 @@ pub(crate) async fn run_with_http_epoch(
     accepted_cancel_generation: Option<u64>,
 ) {
     let session_hint = input
-        .get("sessionId")
+        .get(crate::fields::identity::SESSION_ID)
         .and_then(|value| value.as_str())
         .unwrap_or("")
         .to_string();

@@ -19,7 +19,7 @@ pub(crate) fn conversation_context(
     let previous=prior.iter().rev().find(|row|row["session_id"]==session_id && row["role"]=="user");
     let previous_id=previous.and_then(|row|row["id"].as_str());
     let cached=&room["sharedContext"];
-    if cached["sessionId"]==session_id && cached["sourceMessageId"]==source_id && cached["memberIds"]==json!(members) {
+    if cached[crate::fields::identity::SESSION_ID]==session_id && cached["sourceMessageId"]==source_id && cached["memberIds"]==json!(members) {
         return cached.clone();
     }
     let mut latest=BTreeMap::<String,Value>::new();
@@ -44,7 +44,7 @@ pub(crate) fn conversation_context(
         let Some(id)=member.as_str() else {continue};
         let name=state.store.get(crate::kinds::agent::AGENT,id).and_then(|a|a["name"].as_str().map(str::to_string)).unwrap_or_else(||id.into());
         let reply=latest.get(id);
-        let execution=reply.and_then(|r|r["metadata"]["executionId"].as_str()).and_then(|id|state.store.get(crate::kinds::execution::EXECUTION,id));
+        let execution=reply.and_then(|r|r["metadata"][crate::fields::identity::EXECUTION_ID].as_str()).and_then(|id|state.store.get(crate::kinds::execution::EXECUTION,id));
         let tool_calls=execution.as_ref().and_then(|e|e["toolCalls"].as_u64());
         if previous_replies.contains_key(id) {responded.push(name.clone());}
         else if previous_id.is_some(){missing.push(name.clone());}
@@ -303,7 +303,7 @@ pub fn observe_owner_message(
         let drop = facts.len() - MAX_ENTRIES;
         facts.drain(..drop);
     }
-    record["sessionId"] = json!(session_id);
+    record[crate::fields::identity::SESSION_ID] = json!(session_id);
     record["facts"] = json!(facts);
     record["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
     let saved = state.store.put(crate::kinds::room::ROOM_STATE, &record)?;

@@ -313,7 +313,7 @@ pub(crate) fn project(
     // and the new record-based frames could coexist after an upgrade.
     let signature = stable_id(&["record-evidence-v2", &wire_message(&messages[0]).to_string(), &json!(tools).to_string()]);
     let previous = &participant["workingView"];
-    let scope=crate::engine::memory::MemoryScope::for_session(&state.store, session_id, participant["agentId"].as_str());
+    let scope=crate::engine::memory::MemoryScope::for_session(&state.store, session_id, participant[crate::fields::identity::AGENT_ID].as_str());
     let fresh_dependencies=messages[0]["_dominion_dependencies"].as_array().cloned().unwrap_or_default();
     let mut dependencies=previous["dependencies"].as_array().cloned().unwrap_or_default();
     // Retrieval/date/experience are turn-local evidence, not conversation
@@ -431,14 +431,14 @@ pub(crate) fn project(
         frame["message"]["role"]=="assistant" && frame["key"].as_str()
             .and_then(|id|state.store.message(id))
             .is_some_and(|row|row["session_id"]==session_id
-                && row["role"]=="assistant" && row["agent_id"]==participant["agentId"]));
+                && row["role"]=="assistant" && row["agent_id"]==participant[crate::fields::identity::AGENT_ID]));
     let stale_self_count=if latest_self_selected {
         frames.iter().filter(|frame|{
             let id=frame["key"].as_str().unwrap_or("");
             !fresh_keys.contains(id) && frame["message"]["role"]=="assistant"
                 && state.store.message(id).is_some_and(|row|
                     row["session_id"]==session_id && row["role"]=="assistant"
-                        && row["agent_id"]==participant["agentId"])
+                        && row["agent_id"]==participant[crate::fields::identity::AGENT_ID])
         }).count()
     } else {0};
     if reason.is_none() && (stale_peer_count > 0 || stale_self_count > 0) {
@@ -451,7 +451,7 @@ pub(crate) fn project(
             .collect::<std::collections::HashSet<_>>();
         frames.extend(appended.iter().filter(|frame|!seen.contains(frame["key"].as_str().unwrap_or(""))).cloned());
         let session = state.store.get(crate::kinds::session::SESSION, session_id).unwrap_or(Value::Null);
-        let room = session["roomId"].as_str().and_then(|id|state.store.get(crate::kinds::room::ROOM, id));
+        let room = session[crate::fields::identity::ROOM_ID].as_str().and_then(|id|state.store.get(crate::kinds::room::ROOM, id));
         // Independent bounded epoch budget: the 2k per-request selector is
         // not an instruction to evict a useful cacheable prefix every turn.
         let fixed = super::room_context::input_estimate(&[wire_message(&messages[0])], tools);
@@ -471,7 +471,7 @@ pub(crate) fn project(
         // independently verified immutable owner evidence forward.
         if reason == Some("history_budget") {
             let session=state.store.get(crate::kinds::session::SESSION,session_id).unwrap_or(Value::Null);
-            let room=session["roomId"].as_str().and_then(|id|state.store.get(crate::kinds::room::ROOM,id));
+            let room=session[crate::fields::identity::ROOM_ID].as_str().and_then(|id|state.store.get(crate::kinds::room::ROOM,id));
             let fixed=super::room_context::input_estimate(&[wire_message(&messages[0])],tools);
             let allowance=working_view_allowance(room.as_ref(),provider,fixed);
             carried_owner_facts=retain_verified_owner_facts(
@@ -580,7 +580,7 @@ pub(crate) fn prepare(
     // speakers can land on the same prefix-cache instance. Durable history
     // and response IDs remain isolated by the participant-specific scope.
     let cache_routing_affinity = if state.store.get(crate::kinds::session::SESSION,session_id)
-        .is_some_and(|session|session["roomId"].is_string())
+        .is_some_and(|session|session[crate::fields::identity::ROOM_ID].is_string())
     {
         stable_id(&["cloudflare-room-cache-v1",session_id,&provider.id,
             &provider.base_url,&provider.model,
@@ -618,8 +618,8 @@ pub(crate) fn commit(state: &AppState, continuity: &Value, message: &Value) {
     let Some(id) = continuity["id"].as_str() else { return };
     let Some(saved) = message["id"].as_str().and_then(|id|state.store.message(id)) else { return };
     let Some(record) = state.store.get(crate::kinds::infrastructure::MODEL_CONVERSATION, id) else { return };
-    if saved["role"] != "assistant" || saved["session_id"] != record["sessionId"]
-        || saved["agent_id"] != record["agentId"] { return; }
+    if saved["role"] != "assistant" || saved["session_id"] != record[crate::fields::identity::SESSION_ID]
+        || saved["agent_id"] != record[crate::fields::identity::AGENT_ID] { return; }
     if state.store.patch_if(crate::kinds::infrastructure::MODEL_CONVERSATION, id, "cacheKey", &continuity["cacheKey"], &json!({
         "lastReplyMessageId":saved["id"],
         "lastSourceMessageId":saved["metadata"]["replyToMessageId"],

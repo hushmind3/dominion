@@ -91,7 +91,7 @@ fn tool_evidence(state: &AppState, execution_id: &str) -> Vec<Value> {
         .store
         .all(crate::kinds::execution::EXECUTION_OPERATION)
         .into_iter()
-        .filter(|operation| operation["runId"].as_str() == Some(execution_id))
+        .filter(|operation| operation[crate::fields::identity::RUN_ID].as_str() == Some(execution_id))
         .filter(|operation| operation["status"].as_str() == Some("completed"))
         .filter_map(|operation| {
             Some(json!({
@@ -108,7 +108,7 @@ fn tool_evidence(state: &AppState, execution_id: &str) -> Vec<Value> {
 /// record. `content` is the full original text used for quote validation.
 fn transcript_item(state: &AppState, message: &Value) -> Value {
     let agent_id = message["agent_id"].as_str().unwrap_or("");
-    let execution_id = message["metadata"]["executionId"].as_str().unwrap_or("");
+    let execution_id = message["metadata"][crate::fields::identity::EXECUTION_ID].as_str().unwrap_or("");
     let execution = if execution_id.is_empty() {
         None
     } else {
@@ -124,7 +124,7 @@ fn transcript_item(state: &AppState, message: &Value) -> Value {
         .unwrap_or("");
     let provider_id = execution
         .as_ref()
-        .and_then(|execution| execution["providerId"].as_str())
+        .and_then(|execution| execution[crate::fields::identity::PROVIDER_ID].as_str())
         .unwrap_or("");
     let tools = if execution_id.is_empty() {
         Vec::new()
@@ -151,13 +151,13 @@ fn transcript_item(state: &AppState, message: &Value) -> Value {
 fn source_entry(state: &AppState, message: &Value, quote: &str) -> Value {
     let item = transcript_item(state, message);
     json!({
-        "messageId": item["messageId"],
+        "messageId": item[crate::fields::identity::MESSAGE_ID],
         "role": item["role"],
         "authorKind": item["authorKind"],
-        "agentId": item["agentId"],
+        "agentId": item[crate::fields::identity::AGENT_ID],
         "agentName": item["agentName"],
         "model": item["model"],
-        "providerId": item["providerId"],
+        "providerId": item[crate::fields::identity::PROVIDER_ID],
         "quote": quote.chars().take(500).collect::<String>(),
     })
 }
@@ -188,7 +188,7 @@ fn supersede(
 ) -> usize {
     let mut count = 0;
     for mut record in state.store.all(crate::kinds::room::ROOM_KNOWLEDGE) {
-        if record["roomId"].as_str() != Some(room_id)
+        if record[crate::fields::identity::ROOM_ID].as_str() != Some(room_id)
             || record["status"].as_str() != Some("active")
             || record["id"].as_str() == Some(replacement_id)
         {
@@ -197,7 +197,7 @@ fn supersede(
         let old_kind = record["type"].as_str().unwrap_or("");
         let message_hit = record["sources"].as_array().is_some_and(|sources| {
             sources.iter().any(|source| {
-                source["messageId"]
+                source[crate::fields::identity::MESSAGE_ID]
                     .as_str()
                     .is_some_and(|id| corrects.contains(id))
             })
@@ -291,7 +291,7 @@ fn apply_extraction(
             let mut source = source_entry(state, message, quote);
             let tools = tool_evidence(
                 state,
-                message["metadata"]["executionId"].as_str().unwrap_or(""),
+                message["metadata"][crate::fields::identity::EXECUTION_ID].as_str().unwrap_or(""),
             );
             source["tools"] = json!(tools);
             sources.push(source);
@@ -368,11 +368,11 @@ fn apply_extraction(
             let mut added = false;
             for source in &sources {
                 let key = (
-                    source["messageId"].as_str().unwrap_or("").to_string(),
+                    source[crate::fields::identity::MESSAGE_ID].as_str().unwrap_or("").to_string(),
                     source["quote"].as_str().unwrap_or("").to_string(),
                 );
                 let present = existing_sources.iter().any(|item| {
-                    item["messageId"].as_str() == Some(key.0.as_str())
+                    item[crate::fields::identity::MESSAGE_ID].as_str() == Some(key.0.as_str())
                         && item["quote"].as_str() == Some(key.1.as_str())
                 });
                 if !present {
@@ -477,7 +477,7 @@ fn promote_global(state: &AppState, knowledge: &Value) -> bool {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|source| source["agentId"].as_str().filter(|value| !value.is_empty()))
+        .filter_map(|source| source[crate::fields::identity::AGENT_ID].as_str().filter(|value| !value.is_empty()))
         .map(str::to_string)
         .collect::<BTreeSet<_>>();
     let mut principle = state
@@ -523,7 +523,7 @@ fn promote_global(state: &AppState, knowledge: &Value) -> bool {
     }
     principle["supportingAgents"] = json!(support_agents);
     let mut rooms = principle["sourceRooms"].as_array().cloned().unwrap_or_default();
-    if let Some(room) = knowledge["roomId"].as_str() {
+    if let Some(room) = knowledge[crate::fields::identity::ROOM_ID].as_str() {
         if !rooms.iter().any(|value| value.as_str() == Some(room)) {
             rooms.push(json!(room));
         }
@@ -536,7 +536,7 @@ fn promote_global(state: &AppState, knowledge: &Value) -> bool {
         state.bus.record(crate::kinds::memory::EXPERIENCE_PRINCIPLE, &saved);
         state.store.audit(
             "room_knowledge.promoted",
-            json!({"id": saved["id"], "knowledgeId": knowledge["id"], "roomId": knowledge["roomId"]}),
+            json!({"id": saved["id"], "knowledgeId": knowledge["id"], "roomId": knowledge[crate::fields::identity::ROOM_ID]}),
         );
         true
     } else {
@@ -615,14 +615,14 @@ fn contains_correction_marker(text: &str) -> bool {
 }
 
 fn message_has_tool_evidence(message: &Value, operations: &[Value]) -> bool {
-    let Some(execution_id) = message["metadata"]["executionId"]
+    let Some(execution_id) = message["metadata"][crate::fields::identity::EXECUTION_ID]
         .as_str()
         .filter(|value| !value.is_empty())
     else {
         return false;
     };
     operations.iter().any(|operation| {
-        operation["runId"].as_str() == Some(execution_id)
+        operation[crate::fields::identity::RUN_ID].as_str() == Some(execution_id)
             && operation["status"].as_str() == Some("completed")
     })
 }
@@ -679,7 +679,7 @@ pub fn should_learn_automatically(state: &AppState, session_id: &str, through: &
     // Most social exchanges have no execution at all. Avoid scanning the
     // operation table unless a reply actually points at one.
     if !exchange.iter().any(|message| {
-        message["metadata"]["executionId"]
+        message["metadata"][crate::fields::identity::EXECUTION_ID]
             .as_str()
             .is_some_and(|id| !id.is_empty())
     }) {
@@ -810,11 +810,11 @@ fn build_prompt(state: &AppState, batch: &[Value]) -> String {
 pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     let state = &context.state;
     let input = job.get("input").cloned().unwrap_or_else(|| json!({}));
-    let room_id = input["roomId"]
+    let room_id = input[crate::fields::identity::ROOM_ID]
         .as_str()
         .filter(|value| !value.is_empty())
         .ok_or("방 학습에 roomId가 없습니다.")?;
-    let session_id = input["sessionId"]
+    let session_id = input[crate::fields::identity::SESSION_ID]
         .as_str()
         .filter(|value| !value.is_empty())
         .ok_or("방 학습에 sessionId가 없습니다.")?;
@@ -1026,7 +1026,7 @@ pub fn list(state: &AppState, room_id: &str) -> Vec<Value> {
         .store
         .all(crate::kinds::room::ROOM_KNOWLEDGE)
         .into_iter()
-        .filter(|record| record["roomId"].as_str() == Some(room_id))
+        .filter(|record| record[crate::fields::identity::ROOM_ID].as_str() == Some(room_id))
         .collect::<Vec<_>>();
     items.sort_by(|a, b| {
         let status = |record: &Value| u8::from(record["status"].as_str() != Some("active"));
@@ -1089,7 +1089,7 @@ pub fn context_block(state: &AppState, room_id: &str, query: &str) -> Option<Str
                     "{}/{} ({})",
                     source["agentName"].as_str().unwrap_or("?"),
                     source["model"].as_str().unwrap_or("model unknown"),
-                    source["messageId"].as_str().unwrap_or("message?")
+                    source[crate::fields::identity::MESSAGE_ID].as_str().unwrap_or("message?")
                 )
             })
             .collect::<Vec<_>>()
@@ -1250,7 +1250,7 @@ mod tests {
         assert_eq!(claim["supersededBy"], correction["id"]);
         let sources = correction["sources"].as_array().unwrap();
         assert!(sources.iter().any(|source| source["agentName"] == "B"));
-        assert!(sources.iter().any(|source| source["messageId"] == "m3"));
+        assert!(sources.iter().any(|source| source[crate::fields::identity::MESSAGE_ID] == "m3"));
         let block = context_block(&state, "r1", "").unwrap();
         assert!(block.contains("배포는 Y 방식"), "{block}");
         assert!(block.contains("owner_confirmed"), "{block}");

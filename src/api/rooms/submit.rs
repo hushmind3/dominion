@@ -48,7 +48,7 @@ pub async fn system_prompt(
 ) -> Response {
     response((|| {
         room(&state, &id)?;
-        crate::engine::chat::system_prompt_preview(&state, &id, query.get("agentId").map(String::as_str))
+        crate::engine::chat::system_prompt_preview(&state, &id, query.get(crate::fields::identity::AGENT_ID).map(String::as_str))
             .map_err(bad)
     })())
 }
@@ -112,10 +112,10 @@ pub(crate) fn submit_internal(
     if text.is_empty() && attachment_ids.is_empty() || text.chars().count() > 32000 {
         return Err(bad("메시지는 1~32000자여야 합니다."));
     }
-    if body.get("sessionId").is_some()
+    if body.get(crate::fields::identity::SESSION_ID).is_some()
         || body.get("metadata").is_some()
         || body.get("role").is_some()
-        || body.get("agentId").is_some()
+        || body.get(crate::fields::identity::AGENT_ID).is_some()
     {
         return Err(bad("화자와 세션 정보는 서버가 정합니다."));
     }
@@ -125,7 +125,7 @@ pub(crate) fn submit_internal(
         .ok_or_else(|| failed("회의실 세션 ID가 없습니다."))?;
     let attachments = crate::engine::attachments::validate_ids(state, session_id, &attachment_ids)
         .map_err(bad)?;
-    let settings=crate::engine::chat::TurnRequest::from_value(&json!({"input":if text.is_empty(){"첨부 파일"}else{text},"thinking":body["thinking"],"reasoningEffort":body["reasoningEffort"],"providerId":body["providerId"],"model":body["model"]})).map_err(bad)?;
+    let settings=crate::engine::chat::TurnRequest::from_value(&json!({"input":if text.is_empty(){"첨부 파일"}else{text},"thinking":body["thinking"],"reasoningEffort":body["reasoningEffort"],"providerId":body[crate::fields::identity::PROVIDER_ID],"model":body["model"]})).map_err(bad)?;
     if let Some(provider) = settings.provider_id.as_deref() {
         if !state
             .store
@@ -193,7 +193,7 @@ pub(crate) fn submit_internal(
         "queuedAt":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros,true),
         "sessionId":session_id,"input":{"roomId":id,"sessionId":session_id,"messageId":nonce,"sourceMessageId":nonce,"input":text,
             "agentIds":speakers,"requestedAgentIds":body["agentIds"],"explicitAgentIds":body.get("agentIds").is_some(),"routingMode":config["routingMode"],"generation":generation,"roomSnapshot":config,
-            "attachmentIds":attachment_ids,"reasoningLanguage":body["reasoningLanguage"],"thinking":body["thinking"],"reasoningEffort":body["reasoningEffort"],"providerId":body["providerId"],"model":body["model"]}});
+            "attachmentIds":attachment_ids,"reasoningLanguage":body["reasoningLanguage"],"thinking":body["thinking"],"reasoningEffort":body["reasoningEffort"],"providerId":body[crate::fields::identity::PROVIDER_ID],"model":body["model"]}});
     let (saved_message, saved_job) = state
         .store
         .write_message_with_record(&message, crate::kinds::job::JOB, &job)

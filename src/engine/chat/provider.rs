@@ -92,17 +92,17 @@ pub(crate) fn select_provider(
         .or_else(|| {
             agent
                 .as_ref()
-                .and_then(|agent| agent.get("providerId"))
+                .and_then(|agent| agent.get(crate::fields::identity::PROVIDER_ID))
                 .and_then(|value| value.as_str())
                 .filter(|value| !value.is_empty())
                 .map(str::to_string)
         })
         .or_else(|| {
-            if session["roomId"].is_string() {
+            if session[crate::fields::identity::ROOM_ID].is_string() {
                 return None;
             }
             session
-                .get("providerId")
+                .get(crate::fields::identity::PROVIDER_ID)
                 .and_then(|value| value.as_str())
                 .filter(|id| state.store.get(crate::kinds::provider::PROVIDER, id)
                     .is_some_and(|provider| provider["enabled"] != false))
@@ -171,7 +171,7 @@ pub(crate) fn select_provider(
             agent
                 .as_ref()
                 .filter(|agent| {
-                    agent["providerId"]
+                    agent[crate::fields::identity::PROVIDER_ID]
                         .as_str()
                         .is_none_or(|provider_id| provider_id == id)
                 })
@@ -181,8 +181,8 @@ pub(crate) fn select_provider(
                 .map(str::to_string)
         })
         .or_else(|| {
-            (session["providerId"].as_str() == Some(id.as_str())
-                && session["agentId"].as_str() == request.agent_id.as_deref())
+            (session[crate::fields::identity::PROVIDER_ID].as_str() == Some(id.as_str())
+                && session[crate::fields::identity::AGENT_ID].as_str() == request.agent_id.as_deref())
             .then(|| {
                 session["model"]
                     .as_str()
@@ -356,11 +356,11 @@ fn transient_provider_error(error: &str) -> bool {
 /// configured generation capacity reserved. No universal character cap.
 fn room_route_keys(state: &AppState, session_id: &str) -> Option<std::collections::HashSet<String>> {
     let session = state.store.get(crate::kinds::session::SESSION, session_id)?;
-    let room = state.store.get(crate::kinds::room::ROOM, session["roomId"].as_str()?)?;
+    let room = state.store.get(crate::kinds::room::ROOM, session[crate::fields::identity::ROOM_ID].as_str()?)?;
     let mut keys = std::collections::HashSet::new();
     for entry in room["models"].as_array().into_iter().flatten() {
         if let (Some(provider), Some(model)) =
-            (entry["providerId"].as_str(), entry["model"].as_str())
+            (entry[crate::fields::identity::PROVIDER_ID].as_str(), entry["model"].as_str())
         {
             keys.insert(format!("{provider}|{model}"));
         }
@@ -373,7 +373,7 @@ fn room_route_keys(state: &AppState, session_id: &str) -> Option<std::collection
             continue;
         };
         if let (Some(provider), Some(model)) =
-            (agent["providerId"].as_str(), agent["model"].as_str())
+            (agent[crate::fields::identity::PROVIDER_ID].as_str(), agent["model"].as_str())
         {
             keys.insert(format!("{provider}|{model}"));
         }

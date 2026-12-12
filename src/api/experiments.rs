@@ -470,7 +470,7 @@ pub fn verify_evidence(
                 // outcome is success. Isolated benchmark runners keep their
                 // own data root, so for those the structured artifact and
                 // operation evidence is checked instead of a parent execution.
-                let execution = trial["executionId"]
+                let execution = trial[crate::fields::identity::EXECUTION_ID]
                     .as_str()
                     .and_then(|id| state.store.get(crate::kinds::execution::EXECUTION, id));
                 if let Some(execution) = execution {
@@ -481,7 +481,7 @@ pub fn verify_evidence(
                     {
                         return Err(format!(
                             "trial claims success but execution {} did not succeed",
-                            trial["executionId"]
+                            trial[crate::fields::identity::EXECUTION_ID]
                         ));
                     }
                 } else if request["externalRunner"].as_bool() == Some(true) {

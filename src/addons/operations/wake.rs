@@ -151,11 +151,11 @@ pub fn recover(state: &AppState) -> Vec<Value> {
         }
         let run_operations = operations
             .iter()
-            .filter(|operation| operation["runId"].as_str() == Some(execution_id))
+            .filter(|operation| operation[crate::fields::identity::RUN_ID].as_str() == Some(execution_id))
             .cloned()
             .collect::<Vec<_>>();
         let pending_approval = approvals.iter().any(|approval| {
-            approval["runId"].as_str() == Some(execution_id)
+            approval[crate::fields::identity::RUN_ID].as_str() == Some(execution_id)
                 && matches!(approval["status"].as_str(), Some("pending" | "interrupted"))
         });
         let unknown = run_operations.iter().any(|operation| {
@@ -163,7 +163,7 @@ pub fn recover(state: &AppState) -> Vec<Value> {
                 || matches!(operation["status"].as_str(), Some("interrupted" | "running"))
         });
         let request = execution["request"].as_str().unwrap_or("");
-        let session_id = execution["sessionId"].as_str().unwrap_or("");
+        let session_id = execution[crate::fields::identity::SESSION_ID].as_str().unwrap_or("");
         let task_outcome = execution["taskOutcome"].as_str().unwrap_or("");
         // If the process died after creating the execution but before the
         // owner message was persisted, the execution still carries the exact
@@ -171,7 +171,7 @@ pub fn recover(state: &AppState) -> Vec<Value> {
         let has_owner_message = state.store.messages(session_id).iter().any(|message| {
             message["role"].as_str() == Some("user")
                 && (message["content"].as_str() == Some(request)
-                    || message["metadata"]["executionId"].as_str() == Some(execution_id))
+                    || message["metadata"][crate::fields::identity::EXECUTION_ID].as_str() == Some(execution_id))
         });
         if !request.trim().is_empty()
             && state.store.get(crate::kinds::session::SESSION, session_id).is_some()
@@ -181,7 +181,7 @@ pub fn recover(state: &AppState) -> Vec<Value> {
                 "session_id": session_id,
                 "role": "user",
                 "content": request,
-                "agent_id": execution["agentId"],
+                "agent_id": execution[crate::fields::identity::AGENT_ID],
                 "metadata": {
                     "authorKind": "owner",
                     "recovered": true,
@@ -212,8 +212,8 @@ pub fn recover(state: &AppState) -> Vec<Value> {
             let input = json!({
                 "prompt": request,
                 "sessionId": session_id,
-                "agentId": execution["agentId"],
-                "providerId": execution["providerId"],
+                "agentId": execution[crate::fields::identity::AGENT_ID],
+                "providerId": execution[crate::fields::identity::PROVIDER_ID],
                 "model": execution["model"],
                 "taskId": execution["taskId"],
                 "taskRevision": execution["taskRevision"],
@@ -252,8 +252,8 @@ pub fn recover(state: &AppState) -> Vec<Value> {
             let input = json!({
                 "prompt": request,
                 "sessionId": session_id,
-                "agentId": execution["agentId"],
-                "providerId": execution["providerId"],
+                "agentId": execution[crate::fields::identity::AGENT_ID],
+                "providerId": execution[crate::fields::identity::PROVIDER_ID],
                 "model": execution["model"],
                 "taskId": execution["taskId"],
                 "taskRevision": execution["taskRevision"],
@@ -287,7 +287,7 @@ pub fn recover(state: &AppState) -> Vec<Value> {
                 json!({
                     "executionId": execution_id,
                     "decision": saved["decision"],
-                    "jobId": saved["jobId"],
+                    "jobId": saved[crate::fields::identity::JOB_ID],
                 }),
             );
             created.push(saved);
@@ -345,7 +345,7 @@ mod tests {
         let created = recover(&state);
         assert_eq!(created.len(), 1);
         assert_eq!(created[0]["decision"], "queued");
-        let job_id = created[0]["jobId"].as_str().unwrap().to_string();
+        let job_id = created[0][crate::fields::identity::JOB_ID].as_str().unwrap().to_string();
         assert_eq!(
             state.store.get(crate::kinds::job::JOB, &job_id).unwrap()["kind"],
             "resume"
@@ -403,7 +403,7 @@ mod tests {
         let created = recover(&state);
         assert_eq!(created.len(), 3);
         assert!(created.iter().all(|item| item["decision"] == "needs_review"));
-        assert!(created.iter().all(|item| item["jobId"].is_null()));
+        assert!(created.iter().all(|item| item[crate::fields::identity::JOB_ID].is_null()));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -433,7 +433,7 @@ mod tests {
         let created = recover(&state);
         assert_eq!(created.len(), case_count);
         assert!(created.iter().all(|item| item["decision"] == "needs_review"), "{created:?}");
-        assert!(created.iter().all(|item| item["jobId"].is_null()));
+        assert!(created.iter().all(|item| item[crate::fields::identity::JOB_ID].is_null()));
         assert_eq!(state.store.count(crate::kinds::job::JOB), 0, "unsafe call was automatically replayed");
         let _ = std::fs::remove_dir_all(dir);
     }

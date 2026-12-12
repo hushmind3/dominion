@@ -1,6 +1,8 @@
 //! Standalone remote DOMINION worker. Requires a *separate* local DOMINION
 //! Rust server on the worker machine. It never runs shell commands provided
 //! by the coordinator; all work enters that machine's native Agent SDK.
+#[path = "../fields.rs"]
+mod fields;
 use reqwest::{Client,Response,StatusCode};
 use serde_json::{json,Value};
 use sha2::{Digest,Sha256};
@@ -69,7 +71,7 @@ fn coordinator_request(client:&Client,cfg:&Config,path:&str)
         .header("x-dominion-worker-token",&cfg.token)
 }
 async fn report(client:&Client,cfg:&Config,job:&Value,result:Value)->Result<(),String>{
-    let id=job["jobId"].as_str().ok_or("claim missing job ID")?;
+    let id=job[crate::fields::identity::JOB_ID].as_str().ok_or("claim missing job ID")?;
     let response=coordinator_request(client,cfg,
         &format!("/api/remote/jobs/{}/finish",urlencode_id(id)))
         .json(&json!({"workerId":cfg.worker_id,
@@ -123,7 +125,7 @@ async fn upload_git_patch(client:&Client,cfg:&Config,job:&Value,
     let patch=String::from_utf8(bytes).map_err(|_|"non-UTF8 Git patch".to_string())?;
     if !patch.starts_with("diff --git "){return Err("unexpected Git diff format".into());}
     let sha=format!("{:x}",Sha256::digest(patch.as_bytes()));
-    let id=job["jobId"].as_str().ok_or("job identity missing")?;
+    let id=job[crate::fields::identity::JOB_ID].as_str().ok_or("job identity missing")?;
     let sent=coordinator_request(client,cfg,
         &format!("/api/remote/jobs/{}/artifact/upload",urlencode_id(id)))
         .json(&json!({"workerId":cfg.worker_id,"leaseId":job["leaseId"],
@@ -136,7 +138,7 @@ async fn upload_git_patch(client:&Client,cfg:&Config,job:&Value,
 }
 
 async fn execute(client:&Client,cfg:&Config,job:&Value)->Result<(),String>{
-    let job_id=job["jobId"].as_str().ok_or("missing remote job id")?;
+    let job_id=job[crate::fields::identity::JOB_ID].as_str().ok_or("missing remote job id")?;
     let instruction=job["instruction"].as_str().ok_or("missing instruction")?;
     let git_base=clean_git_base(cfg).await;
     let mut request=json!({
@@ -201,7 +203,7 @@ async fn execute(client:&Client,cfg:&Config,job:&Value)->Result<(),String>{
                 return report(client,cfg,job,json!({
                     "outcome":row["status"],
                     "remoteSdkRunId":native_id,
-                    "remoteNativeExecutionId":row["runRef"]["executionId"],
+                    "remoteNativeExecutionId":row["runRef"][crate::fields::identity::EXECUTION_ID],
                     "remoteVerifiedClaim":row["verified"]==true,
                     "remoteArtifactSha256":uploaded,
                     "taskOutcome":row["taskOutcome"],

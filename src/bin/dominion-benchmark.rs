@@ -14,6 +14,8 @@
 #[allow(dead_code)]
 #[path = "../addons/strategies/plan_quality.rs"]
 mod plan_quality;
+#[path = "../fields.rs"]
+mod fields;
 
 use futures_util::StreamExt;
 use serde_json::{json, Value};
@@ -764,7 +766,7 @@ async fn cancel_and_confirm_timed_out_trial(
         let executions=get(client,&format!("{base}/api/executions")).await
             .map_err(|error|format!("cannot confirm stopped benchmark turn: {error}"))?;
         let matching=executions.as_array().into_iter().flatten()
-            .filter(|row|row["sessionId"].as_str()==Some(session))
+            .filter(|row|row[crate::fields::identity::SESSION_ID].as_str()==Some(session))
             .collect::<Vec<_>>();
         if !matching.is_empty() && matching.iter().all(|run|
             run["status"].as_str().is_some_and(|status|
@@ -1358,7 +1360,7 @@ async fn main() -> Result<(), String> {
             let execution = executions
                 .as_array()
                 .and_then(|items| {
-                    items.iter().find(|item| item["sessionId"] == session_id)
+                    items.iter().find(|item| item[crate::fields::identity::SESSION_ID] == session_id)
                 })
                 .cloned()
                 .unwrap_or(Value::Null);
@@ -1506,7 +1508,7 @@ async fn main() -> Result<(), String> {
                     "compliance": trial["compliance"],
                     "requiresCompliance": trial["requiresCompliance"],
                     "errorClass": trial["errorClass"],
-                    "executionId": trial["executionId"],
+                    "executionId": trial[crate::fields::identity::EXECUTION_ID],
                     "artifacts": trial["artifacts"],
                     "operations": trial["operations"],
                     "planQuality": trial["planQuality"],

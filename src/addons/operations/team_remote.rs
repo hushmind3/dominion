@@ -22,10 +22,10 @@ fn owns(state:&AppState,job:&Value)->Result<(),String>{
     let team=state.store.get(crate::kinds::job::JOB,team_id).ok_or("remote lead missing")?;
     if team["kind"]!="team"||job["kind"]!="prompt"
         ||job["input"]["delegation"]!=true||job["input"]["remoteWorker"]!=true
-        ||team["input"]["sessionId"]!=job["input"]["parentSessionId"]
+        ||team["input"][crate::fields::identity::SESSION_ID]!=job["input"]["parentSessionId"]
         ||!team["input"]["childJobIds"].as_array().is_some_and(|items|
             items.iter().any(|child|child.as_str()==Some(id)))
-        ||!state.store.get(crate::kinds::session::SESSION,job["input"]["sessionId"].as_str().unwrap_or(""))
+        ||!state.store.get(crate::kinds::session::SESSION,job["input"][crate::fields::identity::SESSION_ID].as_str().unwrap_or(""))
             .is_some_and(|s|s["teamChildJobId"]==id
                 &&s["teamJobId"]==team_id
                 &&s["delegationProfile"]=="general"){
@@ -36,7 +36,7 @@ fn owns(state:&AppState,job:&Value)->Result<(),String>{
 fn eligible(row:&Value,job:&Value)->bool{
     row["status"]=="owner_accepted"&&row["sourceJobId"]==job["id"]
         &&row["teamJobId"]==job["input"]["teamJobId"]
-        &&row["sessionId"]==job["input"]["sessionId"]
+        &&row[crate::fields::identity::SESSION_ID]==job["input"][crate::fields::identity::SESSION_ID]
         &&row["workerReport"]["outcome"]=="completed"
         &&row["workerReport"]["remoteNativeExecutionId"].as_str()
             .is_some_and(|s|!s.is_empty()&&s.len()<=256)
@@ -63,7 +63,7 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
     owns(&ctx.state,job)?;
     let id=job["id"].as_str().ok_or("remote child missing")?;
     let team_id=job["input"]["teamJobId"].as_str().unwrap_or("");
-    let session=job["input"]["sessionId"].as_str().ok_or("remote session missing")?;
+    let session=job["input"][crate::fields::identity::SESSION_ID].as_str().ok_or("remote session missing")?;
     let parent=job["input"]["parentSessionId"].as_str().unwrap_or("");
     let generation=job["input"]["parentGeneration"].as_u64().ok_or("parent epoch missing")?;
     let prompt=job["input"]["prompt"].as_str().filter(|s|!s.is_empty()&&s.len()<=16_000)
@@ -75,9 +75,9 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
     ctx.checkpoint(json!({"sessionId":session,"remoteJobId":remote_id,
         "promptState":{"inFlight":true}}))?;
     let parent_execution=ctx.state.store.get(crate::kinds::job::JOB,team_id)
-        .and_then(|team|team["executionId"].as_str().map(str::to_string))
+        .and_then(|team|team[crate::fields::identity::EXECUTION_ID].as_str().map(str::to_string))
         .filter(|id|ctx.state.store.get(crate::kinds::execution::EXECUTION,id)
-            .is_some_and(|run|run["sessionId"]==parent));
+            .is_some_and(|run|run[crate::fields::identity::SESSION_ID]==parent));
     let candidate=json!({"id":remote_id,"kind":"remote_sdk","status":"queued",
         "executionId":parent_execution,
         "sourceJobId":id,"teamJobId":team_id,"sessionId":session,
@@ -93,7 +93,7 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
     let record=ctx.state.store.get(crate::kinds::job::REMOTE_JOB,&remote_id)
             .ok_or("remote job has no durable record")?;
         if record["sourceJobId"]!=id||record["teamJobId"]!=team_id
-            ||record["sessionId"]!=session||record["instruction"]!=text{
+            ||record[crate::fields::identity::SESSION_ID]!=session||record["instruction"]!=text{
             return Err("remote job identity mismatch".into());
         }
         if ctx.state.is_cancelled(parent)||ctx.state.is_cancelled(session)
@@ -109,7 +109,7 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
             let answer=record["workerReport"]["answer"].as_str().unwrap_or("");
             let saved=ctx.state.store.write_message(&json!({
                 "session_id":session,"role":"assistant",
-                "agent_id":job["input"]["agentId"],"content":answer,
+                "agent_id":job["input"][crate::fields::identity::AGENT_ID],"content":answer,
                 "metadata":{"authorKind":"agent","verification":"remote_owner_reviewed",
                     "remoteJobId":remote_id,"remoteWorkerId":record["workerId"],
                     "remoteNativeExecutionId":record["workerReport"]["remoteNativeExecutionId"],
@@ -182,7 +182,7 @@ mod tests{
         let outcome=run(&JobContext::new(state.clone(),"worker".into()),&job).await.unwrap();
         assert_eq!(outcome["remoteVerified"],false);
         assert_eq!(evidence(&state,&job,"remote:worker").unwrap()["nativeVerified"],false);
-        let msg=state.store.message(outcome["messageId"].as_str().unwrap()).unwrap();
+        let msg=state.store.message(outcome[crate::fields::identity::MESSAGE_ID].as_str().unwrap()).unwrap();
         assert_eq!(msg["metadata"]["nativeToolReceipts"],false);
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }
@@ -214,7 +214,7 @@ mod tests{
         state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"lead-native","sessionId":"lead",
             "status":"running"})).unwrap();
         let mut team=state.store.get(crate::kinds::job::JOB,"team").unwrap();
-        team["executionId"]=json!("lead-native");
+        team[crate::fields::identity::EXECUTION_ID]=json!("lead-native");
         state.store.put(crate::kinds::job::JOB,&team).unwrap();
         let first=run(&JobContext::new(state.clone(),"worker".into()),&job)
             .await.unwrap_err();
@@ -224,7 +224,7 @@ mod tests{
             event.event_type=="record"
             &&event.run_ref.execution_id=="lead-native"));
         let remote=state.store.get(crate::kinds::job::REMOTE_JOB,"remote:worker").unwrap();
-        assert_eq!(remote["executionId"],"lead-native");
+        assert_eq!(remote[crate::fields::identity::EXECUTION_ID],"lead-native");
         assert!(state.bus.replay_run("remote:worker",0,100).is_empty());
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }

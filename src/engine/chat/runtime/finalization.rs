@@ -176,8 +176,8 @@ pub(super) fn record_success_experience(
     }
     let scope = crate::engine::memory::MemoryScope::for_session(
         &state.store,
-        record["sessionId"].as_str().unwrap_or(""),
-        record["agentId"].as_str(),
+        record[crate::fields::identity::SESSION_ID].as_str().unwrap_or(""),
+        record[crate::fields::identity::AGENT_ID].as_str(),
     );
     let lesson = format!(
         "검증 조건을 실제 도구 결과로 충족함. 결과 요약: {}",
@@ -485,7 +485,7 @@ pub(in crate::engine::chat) fn finalize_execution(
         }
     };
     for mut operation in running_operations {
-        if operation["runId"] == execution_id && operation["status"] == "running" {
+        if operation[crate::fields::identity::RUN_ID] == execution_id && operation["status"] == "running" {
             operation["status"] = json!("interrupted");
             operation["outcomeUnknown"] = json!(true);
             operation["effectState"] = json!("effect_unknown");
@@ -544,7 +544,7 @@ pub(in crate::engine::chat) fn finalize_execution(
         if let (Some(text), Some(source), Some(session)) = (
             record["acceptanceText"].as_str(),
             record["acceptanceSourceMessageId"].as_str(),
-            record["sessionId"].as_str(),
+            record[crate::fields::identity::SESSION_ID].as_str(),
         ) {
             let evidence = evidence_for_source(state, session, source, execution_id);
             let gaps = verification::check_acceptance(state, text, &record["acceptanceChecks"], &evidence);
@@ -598,7 +598,7 @@ pub(in crate::engine::chat) fn finalize_execution(
                 kind: EvidenceKind::Operation,
                 id: id.to_string(),
                 revision: None,
-                scope: json!({"sessionId": record["sessionId"]}),
+                scope: json!({"sessionId": record[crate::fields::identity::SESSION_ID]}),
                 observed_at: operation["startedAt"].as_str().map(str::to_string),
                 digest: None,
             })
@@ -690,21 +690,21 @@ pub(in crate::engine::chat) fn finalize_execution(
     // runs, failures, failing tools and concrete guidance for next time.
     // A deterministic shortcut is excluded: zero model calls is not growth.
     if memory_enabled && record["deterministicShortcut"].is_null() {
-        if let Some(agent_id) = record["agentId"]
+        if let Some(agent_id) = record[crate::fields::identity::AGENT_ID]
             .as_str()
             .filter(|value| !value.is_empty())
             .map(str::to_string)
             .or_else(|| {
-                record["sessionId"].as_str().and_then(|session_id| {
+                record[crate::fields::identity::SESSION_ID].as_str().and_then(|session_id| {
                     state
                         .store
                         .get(crate::kinds::session::SESSION, session_id)
-                        .and_then(|session| session["agentId"].as_str().map(str::to_string))
+                        .and_then(|session| session[crate::fields::identity::AGENT_ID].as_str().map(str::to_string))
                 })
             })
         {
             let mut growth_record = record.clone();
-            growth_record["agentId"] = json!(agent_id);
+            growth_record[crate::fields::identity::AGENT_ID] = json!(agent_id);
             let _ = crate::engine::agent_growth::record(state, &growth_record);
         }
     }

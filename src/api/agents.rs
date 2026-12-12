@@ -49,7 +49,7 @@ pub async fn bulk_agent_model(State(state): State<AppState>, Json(body): Json<Va
             "변경할 에이전트를 1~100명 선택하세요.",
         );
     };
-    let Some(provider_id) = body["providerId"].as_str().filter(|id| !id.is_empty()) else {
+    let Some(provider_id) = body[crate::fields::identity::PROVIDER_ID].as_str().filter(|id| !id.is_empty()) else {
         return error(StatusCode::BAD_REQUEST, "모델 제공자가 필요합니다.");
     };
     if !state

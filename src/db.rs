@@ -50,7 +50,7 @@ fn upsert_tx(
 }
 
 fn insert_memory_transition_tx(tx:&rusqlite::Transaction<'_>,event:&Value)->Result<(),String>{
-    tx.execute("INSERT OR IGNORE INTO memory_transitions(id,partition_key,agent_id,memory_key,from_memory_id,to_memory_id,occurred_at,transition_kind,source_message_ids,evidence_quote,before_snapshot,after_snapshot) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",params![event["id"].as_str().ok_or("transition id missing")?,event["partitionKey"].as_str().unwrap_or("local"),event["agentId"].as_str().unwrap_or("default"),event["key"].as_str().ok_or("transition key missing")?,event["fromMemoryId"].as_str().ok_or("transition source missing")?,event["toMemoryId"].as_str().ok_or("transition target missing")?,event["occurredAt"].as_str().ok_or("transition time missing")?,event["kind"].as_str().unwrap_or("superseded"),event["sourceMessageIds"].to_string(),event["evidenceQuote"].as_str().unwrap_or(""),event["before"].to_string(),event["after"].to_string()]).map_err(|e|e.to_string())?;
+    tx.execute("INSERT OR IGNORE INTO memory_transitions(id,partition_key,agent_id,memory_key,from_memory_id,to_memory_id,occurred_at,transition_kind,source_message_ids,evidence_quote,before_snapshot,after_snapshot) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",params![event["id"].as_str().ok_or("transition id missing")?,event["partitionKey"].as_str().unwrap_or("local"),event[crate::fields::identity::AGENT_ID].as_str().unwrap_or("default"),event["key"].as_str().ok_or("transition key missing")?,event["fromMemoryId"].as_str().ok_or("transition source missing")?,event["toMemoryId"].as_str().ok_or("transition target missing")?,event["occurredAt"].as_str().ok_or("transition time missing")?,event["kind"].as_str().unwrap_or("superseded"),event["sourceMessageIds"].to_string(),event["evidenceQuote"].as_str().unwrap_or(""),event["before"].to_string(),event["after"].to_string()]).map_err(|e|e.to_string())?;
     Ok(())
 }
 
@@ -756,7 +756,7 @@ impl Store {
                  VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
                 params![event["id"].as_str().ok_or("transition id missing")?,
                     event["partitionKey"].as_str().unwrap_or("local"),
-                    event["agentId"].as_str().unwrap_or("default"),
+                    event[crate::fields::identity::AGENT_ID].as_str().unwrap_or("default"),
                     event["key"].as_str().ok_or("transition key missing")?,
                     event["fromMemoryId"].as_str().ok_or("transition source missing")?,
                     event["toMemoryId"].as_str().ok_or("transition target missing")?,
@@ -816,14 +816,14 @@ impl Store {
             None=>initial,
         };
         if value["id"].as_str()!=Some(agent_id)||
-            (value["agentId"]!=Value::Null
-                && value["agentId"].as_str()!=Some(agent_id)){
+            (value[crate::fields::identity::AGENT_ID]!=Value::Null
+                && value[crate::fields::identity::AGENT_ID].as_str()!=Some(agent_id)){
             return Err("Agent growth identity mismatch".into());
         }
         if let Some(raw)=receipt{
             let previous:Value=serde_json::from_str(&raw)
                 .map_err(|error|error.to_string())?;
-            if previous["agentId"].as_str()!=Some(agent_id){
+            if previous[crate::fields::identity::AGENT_ID].as_str()!=Some(agent_id){
                 return Err("Execution growth already belongs to another agent".into());
             }
             return Ok((value,false));
@@ -943,7 +943,7 @@ impl Store {
         let attempts = episode["attempts"].as_array_mut()?;
         if !attempts
             .iter()
-            .any(|item| item["executionId"].as_str() == Some(execution_id.as_str()))
+            .any(|item| item[crate::fields::identity::EXECUTION_ID].as_str() == Some(execution_id.as_str()))
         {
             attempts.push(attempt.clone());
         }
@@ -1423,7 +1423,7 @@ mod tests {
         assert_eq!(page.len(),2);
         assert_eq!(page[0]["seq"],3);
         assert_eq!(page[1]["seq"],5);
-        assert!(page.iter().all(|event|event["runRef"]["executionId"]=="alpha"));
+        assert!(page.iter().all(|event|event["runRef"][crate::fields::identity::EXECUTION_ID]=="alpha"));
         assert!(store.events_for_execution("missing",0,50).is_empty());
 
         let conn=store.conn.lock().unwrap();
@@ -1477,7 +1477,7 @@ mod tests {
         store.publish_room_work_receipt(&newer).unwrap();
         let rows=store.room_work_receipts("r","room:r","owner",7).unwrap();
         assert_eq!(rows.len(),7);
-        assert!(rows.iter().all(|v|v["messageId"]!="foreign"&&v["messageId"]!="later"));
+        assert!(rows.iter().all(|v|v[crate::fields::identity::MESSAGE_ID]!="foreign"&&v[crate::fields::identity::MESSAGE_ID]!="later"));
         assert!(store.room_work_receipts("other","room:r","owner",10).unwrap().is_empty());
         assert!(store.room_work_receipts("r","room:r","owner",0).unwrap().is_empty());
         let plan:String=store.conn.lock().unwrap().query_row(
@@ -1647,7 +1647,7 @@ mod tests {
         assert_eq!(summary["estimatedCalls"], 2);
         let groups = summary["groups"].as_array().unwrap();
         assert_eq!(groups.len(), 2);
-        assert_eq!(groups[0]["providerId"], "p1");
+        assert_eq!(groups[0][crate::fields::identity::PROVIDER_ID], "p1");
         assert_eq!(groups[0]["calls"], 2);
         assert_eq!(groups[1]["estimatedCalls"], 0);
     }
@@ -2180,7 +2180,7 @@ mod tests {
         assert_eq!(recent.len(),20);
         assert_eq!(recent[0]["id"],"child-044");
         assert_eq!(recent[19]["id"],"child-025");
-        assert!(recent.iter().all(|row|row["sessionId"]=="child"&&row["status"]=="completed"));
+        assert!(recent.iter().all(|row|row[crate::fields::identity::SESSION_ID]=="child"&&row["status"]=="completed"));
         assert!(store.recent_completed_session_operations("child",0).unwrap().is_empty());
         let conn=store.conn.lock().unwrap();
         let plan=conn.prepare(
@@ -2259,7 +2259,7 @@ mod tests {
             ("sdk_run".to_string(),json!({"id":"run","sessionId":"sdk-session","status":"queued"}))
         ]).unwrap();
         assert_eq!(store.get(crate::kinds::session::SESSION,"sdk-session").unwrap()["tokenBudget"],4096);
-        assert_eq!(store.get(crate::kinds::execution::SDK_RUN,"run").unwrap()["sessionId"],"sdk-session");
+        assert_eq!(store.get(crate::kinds::execution::SDK_RUN,"run").unwrap()[crate::fields::identity::SESSION_ID],"sdk-session");
     }
 
     #[test]
@@ -2300,10 +2300,10 @@ mod tests {
         ] {
             let mut record = json!({"id":id,"status":status});
             if kind == "execution" && id == "run-live" {
-                record["sessionId"] = json!("session-1");
+                record[crate::fields::identity::SESSION_ID] = json!("session-1");
             }
             if kind == "execution_operation" {
-                record["runId"] = json!(if id == "op-live" {"run-live"} else {"run-old"});
+                record[crate::fields::identity::RUN_ID] = json!(if id == "op-live" {"run-live"} else {"run-old"});
             }
             store.put(kind, &record);
         }
@@ -2359,7 +2359,7 @@ mod tests {
         }
         let rows=store.auxiliary_model_calls("run-a").unwrap();
         assert_eq!(rows.len(),2);
-        assert!(rows.iter().all(|row|row["executionId"]=="run-a"));
+        assert!(rows.iter().all(|row|row[crate::fields::identity::EXECUTION_ID]=="run-a"));
         assert!(store.auxiliary_model_calls("missing").unwrap().is_empty());
     }
 

@@ -74,7 +74,7 @@ pub async fn enroll(State(state):State<AppState>,Json(body):Json<Value>)->Respon
     let Some(name)=body["name"].as_str().map(str::trim).filter(|n|!n.is_empty()&&n.len()<=200&&!n.chars().any(char::is_control))else{
         return error(StatusCode::BAD_REQUEST,"Plugin name is required (max 200 bytes)");
     };
-    let Some(agent)=body["agentId"].as_str().filter(|id|state.store.get(crate::kinds::agent::AGENT,id).is_some())else{
+    let Some(agent)=body[crate::fields::identity::AGENT_ID].as_str().filter(|id|state.store.get(crate::kinds::agent::AGENT,id).is_some())else{
         return error(StatusCode::BAD_REQUEST,"Select an existing agent for this plugin");
     };
     if state.store.count_kind(KIND)>=128{return error(StatusCode::TOO_MANY_REQUESTS,"SDK plugin registry is full");}
@@ -139,13 +139,13 @@ pub async fn start(State(state):State<AppState>,Path(id):Path<String>,headers:He
         if claim["pluginId"]!=id||claim["fingerprint"]!=fingerprint{
             return error(StatusCode::CONFLICT,"Idempotency key already used for another instruction");
         }
-        return read_own(&state,&id,claim["runId"].as_str().unwrap_or(""));
+        return read_own(&state,&id,claim[crate::fields::identity::RUN_ID].as_str().unwrap_or(""));
     }
-    let Some(agent)=plugin["agentId"].as_str().and_then(|agent|state.store.get(crate::kinds::agent::AGENT,agent))else{
+    let Some(agent)=plugin[crate::fields::identity::AGENT_ID].as_str().and_then(|agent|state.store.get(crate::kinds::agent::AGENT,agent))else{
         return error(StatusCode::CONFLICT,"The registered agent is no longer available");
     };
     let input:sdk::Start=match serde_json::from_value(json!({"instruction":instruction,
-        "agentId":plugin["agentId"],"providerId":agent["providerId"],
+        "agentId":plugin[crate::fields::identity::AGENT_ID],"providerId":agent[crate::fields::identity::PROVIDER_ID],
         "model":agent["model"].as_str().filter(|m|!m.trim().is_empty()),
         "source":{"kind":"sdk_plugin","id":id},
         "maxRounds":8,"tokenBudget":20000,"shellSandbox":"required"})){

@@ -20,7 +20,7 @@ fn valid_git_oid(raw:&str)->bool{
 }
 fn artifact_id(job:&str)->String{format!("remote-artifact:{job}")}
 fn public_manifest(value:&Value)->Value{
-    json!({"id":value["id"],"jobId":value["jobId"],
+    json!({"id":value["id"],"jobId":value[crate::fields::identity::JOB_ID],
         "workerId":value["workerId"],"baseCommit":value["baseCommit"],
         "patchSha256":value["patchSha256"],"patchBytes":value["patchBytes"],
         "status":value["status"],"nativeVerified":false})
@@ -60,7 +60,7 @@ pub async fn upload(State(state):State<AppState>,headers:HeaderMap,
     let stored=match state.store.put_if_absent(crate::kinds::infrastructure::REMOTE_ARTIFACT,&row){
         Some(saved)=>saved,
         None=>match state.store.get(crate::kinds::infrastructure::REMOTE_ARTIFACT,&id){
-            Some(previous) if previous["jobId"]==job_id
+            Some(previous) if previous[crate::fields::identity::JOB_ID]==job_id
                 &&previous["workerId"]==worker&&previous["leaseId"]==lease
                 &&previous["baseCommit"]==base
                 &&previous["patchSha256"]==digest&&previous["patch"]==patch=>previous,
@@ -99,7 +99,7 @@ pub async fn get(State(state):State<AppState>,Path(job_id):Path<String>)->Respon
         return reject(StatusCode::NOT_FOUND,"원본 원격 작업이 없습니다.");
     };
     if job["artifactSha256"]!=row["patchSha256"]
-        ||job["artifactId"]!=row["id"]||row["jobId"]!=job_id{
+        ||job["artifactId"]!=row["id"]||row[crate::fields::identity::JOB_ID]!=job_id{
         return reject(StatusCode::CONFLICT,"원격 패치 출처가 일치하지 않습니다.");
     }
     Json(json!({"manifest":public_manifest(&row),"patch":row["patch"]})).into_response()
@@ -119,7 +119,7 @@ pub async fn accept(State(state):State<AppState>,Path(job_id):Path<String>,
     let id=artifact_id(&job_id);
     let changed=state.store.mutate_record("remote_artifact",&id,
         json!({"id":id}),|row|{
-            if row["status"]!="quarantined"||row["jobId"]!=job_id
+            if row["status"]!="quarantined"||row[crate::fields::identity::JOB_ID]!=job_id
                 ||job["artifactId"]!=row["id"]
                 ||job["artifactSha256"]!=row["patchSha256"]
                 ||sha256(row["patch"].as_str().unwrap_or(""))!=row["patchSha256"]{

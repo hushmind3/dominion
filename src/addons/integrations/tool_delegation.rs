@@ -95,7 +95,7 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
         }
     }
     let mut session=json!({"id":session_id,"workspaceDir":ctx.workspace.canonicalize().map_err(|e|e.to_string())?,"title":format!("Delegate · {}",prompt.chars().take(36).collect::<String>()),
-        "agentId":agent_id,"providerId":agent["providerId"],"model":agent["model"],
+        "agentId":agent_id,"providerId":agent[crate::fields::identity::PROVIDER_ID],"model":agent["model"],
         "parentSessionId":ctx.session_id,"delegated":true,"delegationProfile":profile,
         "readOnly":args["readOnly"]==true || profile=="inspection"});
     if crate::engine::sandbox::required(ctx.state,ctx.session_id){session["shellSandbox"]=json!("required");}
@@ -108,7 +108,7 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
                 .ok_or("이어갈 외부 Agent 작업이 없습니다.")?;
             if previous["status"]!="completed"
                 ||previous["input"]["parentSessionId"]!=ctx.session_id
-                ||previous["input"]["agentId"]!=agent_id
+                ||previous["input"][crate::fields::identity::AGENT_ID]!=agent_id
                 ||previous["input"]["delegationProfile"]!="inspection"
                 ||previous["input"]["externalRuntime"].as_str()!=external
                 ||previous["result"]["externalRunId"].as_str().is_none(){
@@ -118,16 +118,16 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
                 previous["result"]["externalRunId"].as_str().unwrap())
                 .ok_or("기존 외부 실행 기록이 없습니다.")?;
             if prior_run["status"]!="completed"
-                ||prior_run["jobId"]!=previous["id"]
-                ||prior_run["sessionId"]!=previous["input"]["sessionId"]
-                ||prior_run["agentId"]!=agent_id
+                ||prior_run[crate::fields::identity::JOB_ID]!=previous["id"]
+                ||prior_run[crate::fields::identity::SESSION_ID]!=previous["input"][crate::fields::identity::SESSION_ID]
+                ||prior_run[crate::fields::identity::AGENT_ID]!=agent_id
                 ||prior_run["runtime"].as_str()!=external
                 ||prior_run["resumedByJobId"].is_string()
                 ||prior_run["externalSessionId"].as_str()
                     .is_none_or(|id|!crate::addons::agent_bridge::valid_external_resume_id(external.unwrap_or(""),id)){
                 return Err("정상 완료된 같은 에이전트의 미사용 외부 CLI 세션만 재개할 수 있습니다.".into());
             }
-            let old_session=previous["input"]["sessionId"].as_str()
+            let old_session=previous["input"][crate::fields::identity::SESSION_ID].as_str()
                 .and_then(|id|ctx.store.get(crate::kinds::session::SESSION,id))
                 .ok_or("기존 외부 조사 세션이 없습니다.")?;
             crate::engine::delegation_worktree::reuse_inspection_workspace(
@@ -140,7 +140,7 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
     }
     let job=json!({"id":job_id,"kind":"prompt","status":"queued","queuedAt":chrono::Utc::now().to_rfc3339(),
         "attempts":0,"stepIndex":0,"stepTotal":0,"events":[],"input":{
-            "prompt":prompt,"agentId":agent_id,"providerId":agent["providerId"],"model":agent["model"],
+            "prompt":prompt,"agentId":agent_id,"providerId":agent[crate::fields::identity::PROVIDER_ID],"model":agent["model"],
             "sessionId":session_id,"toolsEnabled":ctx.tools_enabled&&ctx.tools_execution_enabled,
             "toolsExecutionEnabled":ctx.tools_execution_enabled,"parentSessionId":ctx.session_id,
             "parentAgentId":ctx.agent_id,"delegation":true,
@@ -221,7 +221,7 @@ async fn wait_for_child_signal(
 /// handlers call this after a durable, owner-checked job operation succeeds.
 /// Remote/MCP pending effects keep their existing unknown-effect handling.
 pub(super) fn model_job_result(mut result:Value,operation:&str)->Value{
-    if result["jobId"].is_string(){
+    if result[crate::fields::identity::JOB_ID].is_string(){
         let job_status=result["status"].take();
         result["jobStatus"]=job_status;
         result["status"]=json!(operation);
@@ -267,7 +267,7 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
         .ok_or_else(|| format!("작업을 찾을 수 없습니다: {job_id}"))?;
     // A job result is visible only to the session that created it or to the
     // parent session that delegated it.
-    let owned = job["input"]["sessionId"].as_str() == Some(ctx.session_id)
+    let owned = job["input"][crate::fields::identity::SESSION_ID].as_str() == Some(ctx.session_id)
         || job["input"]["parentSessionId"].as_str() == Some(ctx.session_id);
     if !owned {
         return Err("이 작업에 접근할 권한이 없습니다.".into());
@@ -297,7 +297,7 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
             payload["teamGraph"]=json!({"parentSessionId":parent,
                 "nodes":siblings.into_iter().map(|row|json!({
                     "jobId":row["id"],"status":row["status"],
-                    "agentId":row["input"]["agentId"],
+                    "agentId":row["input"][crate::fields::identity::AGENT_ID],
                     "profile":row["input"]["delegationProfile"],
                     "dependsOnJobIds":row["input"]["dependsOnJobIds"],
                     "patchSha256":row["delegationPatchSha256"],
@@ -327,7 +327,7 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
     let Some(session_id) = job
         .pointer("/result/sessionId")
         .and_then(Value::as_str)
-        .or_else(|| job["sessionId"].as_str())
+        .or_else(|| job[crate::fields::identity::SESSION_ID].as_str())
     else {
         mark_scan_audit(&mut payload, &mut audit);
         return Ok(payload);
@@ -350,7 +350,7 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
             json!({"operationId":operation["id"],"tool":operation["tool"],"status":operation["status"],"arguments":operation["arguments"],"result":operation["result"]})
         })
         .collect::<Vec<_>>();
-    payload["sessionId"] = json!(session_id);
+    payload[crate::fields::identity::SESSION_ID] = json!(session_id);
     payload["content"] = json!(answer);
     payload["operations"] = json!(operations);
     if let Some(content) = payload["content"].as_str() {

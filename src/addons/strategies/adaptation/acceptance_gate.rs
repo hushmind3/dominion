@@ -74,7 +74,7 @@ pub fn matching_receipt<'a>(
     arguments: &Value,
 ) -> Option<&'a Value> {
     let record=operation?;
-    (record["runId"].as_str() == Some(run_id)
+    (record[crate::fields::identity::RUN_ID].as_str() == Some(run_id)
         && record["callId"].as_str() == Some(call_id)
         && record["tool"].as_str() == Some(tool)
         && record["arguments"] == *arguments

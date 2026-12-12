@@ -188,7 +188,7 @@ fn evidence(
             && matches!(record["type"].as_str(), Some("preference" | "procedure"));
         add_evidence(
             candidates,
-            json!({"kind":"memory","id":record["id"],"text":record["text"],"sourceSessionId":record["sessionId"],"sourcePartitionKey":record["partitionKey"],"sourceMessageIds":record["sourceMessageIds"],"verification":record["verification"],"source":record["source"],"sourceAuthors":record["sourceAuthors"],"sourceRole":record["sourceRole"]}),
+            json!({"kind":"memory","id":record["id"],"text":record["text"],"sourceSessionId":record[crate::fields::identity::SESSION_ID],"sourcePartitionKey":record["partitionKey"],"sourceMessageIds":record["sourceMessageIds"],"verification":record["verification"],"source":record["source"],"sourceAuthors":record["sourceAuthors"],"sourceRole":record["sourceRole"]}),
             standing,
         );
     }
@@ -280,11 +280,11 @@ fn evidence(
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|source| source["messageId"].as_str())
+            .filter_map(|source| source[crate::fields::identity::MESSAGE_ID].as_str())
             .collect::<Vec<_>>();
         add_evidence(
             candidates,
-            json!({"kind":"room_knowledge","id":record["id"],"text":record["text"],"type":record["type"],"verification":record["verification"],"sourceMessageIds":source_ids,"sources":record["sources"].as_array().into_iter().flatten().map(|source|json!({"messageId":source["messageId"],"agentId":source["agentId"],"agentName":source["agentName"],"model":source["model"],"role":source["role"]})).collect::<Vec<_>>(),"correctsMessageIds":record["correctsMessageIds"]}),
+            json!({"kind":"room_knowledge","id":record["id"],"text":record["text"],"type":record["type"],"verification":record["verification"],"sourceMessageIds":source_ids,"sources":record["sources"].as_array().into_iter().flatten().map(|source|json!({"messageId":source[crate::fields::identity::MESSAGE_ID],"agentId":source[crate::fields::identity::AGENT_ID],"agentName":source["agentName"],"model":source["model"],"role":source["role"]})).collect::<Vec<_>>(),"correctsMessageIds":record["correctsMessageIds"]}),
             priority,
         );
     }
@@ -325,7 +325,7 @@ pub(crate) async fn compile(
         .store
         .get(crate::kinds::session::SESSION, session_id)
         .ok_or("대화 세션이 없습니다.")?;
-    let room_id = session["roomId"]
+    let room_id = session[crate::fields::identity::ROOM_ID]
         .as_str()
         .ok_or("회의실 세션이 아닙니다.")?;
     let room = state.store.get(crate::kinds::room::ROOM, room_id).unwrap_or(Value::Null);

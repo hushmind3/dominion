@@ -9,12 +9,12 @@ use serde_json::{json, Value};
 fn agent_of(state: &AppState, execution: &Value) -> Option<String> {
     // Explicit null means a direct/default actor. A later selected persona
     // in the same mutable session must never inherit that actor's outcomes.
-    if let Some(actor)=execution.get("agentId"){
+    if let Some(actor)=execution.get(crate::fields::identity::AGENT_ID){
         return actor.as_str().filter(|value|!value.is_empty()).map(str::to_string);
     }
-    execution["sessionId"].as_str().and_then(|session_id|{
+    execution[crate::fields::identity::SESSION_ID].as_str().and_then(|session_id|{
         state.store.get(crate::kinds::session::SESSION,session_id)
-            .and_then(|session|session["agentId"].as_str()
+            .and_then(|session|session[crate::fields::identity::AGENT_ID].as_str()
                 .filter(|agent|!agent.is_empty()).map(str::to_string))
     })
 }
@@ -79,7 +79,7 @@ pub fn sweep(state: &AppState) -> usize {
         };
         let mut growth_record = execution.clone();
         if let Some(agent_id) = agent_of(state, &growth_record) {
-            growth_record["agentId"] = json!(agent_id);
+            growth_record[crate::fields::identity::AGENT_ID] = json!(agent_id);
             if record(state,&growth_record).is_none(){continue;}
         }
         crate::engine::algorithms::finalize_execution(state,&growth_record);
@@ -175,7 +175,7 @@ mod tests {
         assert_eq!(result["runs"],1,"same run counted twice: {result}");
         assert_eq!(result["failed"],1);
         let receipt=state.store.get(crate::kinds::agent::AGENT_GROWTH_RECEIPT,"one-run").unwrap();
-        assert_eq!(receipt["agentId"],"agent-a");
+        assert_eq!(receipt[crate::fields::identity::AGENT_ID],"agent-a");
         assert!(record(&state,&failed_execution("one-run","agent-b")).is_none(),
             "a reused run id cannot transfer its growth to another bot");
         assert_eq!(growth(&state,"agent-b")["runs"],0);

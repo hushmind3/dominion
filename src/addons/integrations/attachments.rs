@@ -44,7 +44,7 @@ fn index_pdf_text(state: &AppState, record: &Value, bytes: &[u8]) {
     let text = text.chars().take(200_000).collect::<String>();
     if text.trim().is_empty() { return; }
     let Some(id) = record["id"].as_str() else { return; };
-    let Some(session_id) = record["sessionId"].as_str() else { return; };
+    let Some(session_id) = record[crate::fields::identity::SESSION_ID].as_str() else { return; };
     let digest = record["sourceSha256"].as_str().unwrap_or("");
     let extraction = json!({"id":format!("attachment-extract-{id}"),"attachmentId":id,
         "sourceSha256":digest,"sourceKind":"pdf","extractor":"pdf-extract@0.12.1",
@@ -74,12 +74,12 @@ fn index_pdf_text(state: &AppState, record: &Value, bytes: &[u8]) {
     }
 }
 pub fn upload(state: &AppState, body: &Value) -> Result<Value, String> {
-    let session = match (body["roomId"].as_str(), body["sessionId"].as_str()) {
+    let session = match (body[crate::fields::identity::ROOM_ID].as_str(), body[crate::fields::identity::SESSION_ID].as_str()) {
         (Some(room), None) => crate::engine::rooms::ensure_room_session(state, room)?,
         (None, Some(id)) => state
             .store
             .get(crate::kinds::session::SESSION, id)
-            .filter(|session| session["roomId"].is_null() && session["channelContext"].is_null())
+            .filter(|session| session[crate::fields::identity::ROOM_ID].is_null() && session["channelContext"].is_null())
             .ok_or("개인 대화 세션을 찾을 수 없습니다. 그룹은 roomId를 사용하세요.")?,
         _ => return Err("sessionId 또는 roomId 중 하나의 첨부 위치가 필요합니다.".into()),
     };
@@ -134,7 +134,7 @@ pub fn upload(state: &AppState, body: &Value) -> Result<Value, String> {
     let id = uuid::Uuid::new_v4().to_string();
     let source_sha256 = format!("{:x}", Sha256::digest(&bytes));
     let record = json!({"id":id,"name":name,"mimeType":mime,"size":bytes.len(),"sourceSha256":format!("sha256:{source_sha256}"),"isImage":image.is_some(),"sourceKind":kind,"supportedForModel":if is_pdf {"text"} else {kind},
-        "sessionId":session_id,"roomId":session["roomId"],"url":format!("/api/attachments/{id}/content"),"createdAt":chrono::Utc::now().to_rfc3339()});
+        "sessionId":session_id,"roomId":session[crate::fields::identity::ROOM_ID],"url":format!("/api/attachments/{id}/content"),"createdAt":chrono::Utc::now().to_rfc3339()});
     let saved = state.store.put_attachment_source(&record, &bytes)
         .ok_or_else(|| "첨부 원본과 메타데이터를 원자적으로 저장할 수 없습니다.".to_string())?;
     if is_pdf {
@@ -225,7 +225,7 @@ pub fn validate_ids(
     let mut records = Vec::new();
     for id in ids {
         let (record, _) = read(state, id)?;
-        if record["sessionId"] != session_id {
+        if record[crate::fields::identity::SESSION_ID] != session_id {
             return Err("다른 대화의 첨부 파일을 사용할 수 없습니다.".into());
         }
         total += record["size"].as_u64().unwrap_or(0) as usize;
@@ -259,7 +259,7 @@ pub fn content(
             parts.push(json!({"type":"text","text":"[첨부 원본을 읽을 수 없음]"}));
             continue;
         };
-        if record["sessionId"] != session_id {
+        if record[crate::fields::identity::SESSION_ID] != session_id {
             continue;
         }
         let size = bytes.len();

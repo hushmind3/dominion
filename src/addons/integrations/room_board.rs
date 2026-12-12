@@ -15,7 +15,7 @@ pub fn publish(
 )->Result<bool,String>{
     let Some(message_id)=message["id"].as_str() else{return Ok(false)};
     let Some(agent_id)=message["agent_id"].as_str() else{return Ok(false)};
-    let Some(execution_id)=message["metadata"]["executionId"].as_str() else{return Ok(false)};
+    let Some(execution_id)=message["metadata"][crate::fields::identity::EXECUTION_ID].as_str() else{return Ok(false)};
     // Never publish tool messages, system messages or peers from a different
     // owner request into another participant's work context.
     if message["role"]!="assistant"||
@@ -24,8 +24,8 @@ pub fn publish(
         return Ok(false);
     }
     let Some(execution)=state.store.get(crate::kinds::execution::EXECUTION,execution_id) else{return Ok(false)};
-    if execution["sessionId"]!=session_id ||
-       execution["agentId"]!=agent_id ||
+    if execution[crate::fields::identity::SESSION_ID]!=session_id ||
+       execution[crate::fields::identity::AGENT_ID]!=agent_id ||
        execution["status"]!="completed"{
         return Ok(false);
     }
@@ -35,9 +35,9 @@ pub fn publish(
         .cmp(&b["opSeq"].as_u64().unwrap_or(0))
         .then(a["id"].as_str().cmp(&b["id"].as_str())));
     let receipts=operations.into_iter().filter(|operation|{
-        operation["runId"]==execution_id &&
-        operation["sessionId"]==session_id &&
-        operation["agentId"]==agent_id &&
+        operation[crate::fields::identity::RUN_ID]==execution_id &&
+        operation[crate::fields::identity::SESSION_ID]==session_id &&
+        operation[crate::fields::identity::AGENT_ID]==agent_id &&
         operation["status"]=="completed" &&
         operation["outcomeUnknown"]!=true &&
         operation["toolReceipt"]["verified"]==true
@@ -67,8 +67,8 @@ pub fn context_frame(
     if rows.is_empty(){return Ok(None);}
     rows.reverse();
     let entries=rows.iter().map(|row|{
-        json!({"agentId":row["agentId"],"executionId":row["executionId"],
-            "messageId":row["messageId"],"receipts":row["summary"]["receipts"]})
+        json!({"agentId":row[crate::fields::identity::AGENT_ID],"executionId":row[crate::fields::identity::EXECUTION_ID],
+            "messageId":row[crate::fields::identity::MESSAGE_ID],"receipts":row["summary"]["receipts"]})
     }).collect::<Vec<_>>();
     let mut summary=json!(entries).to_string();
     // One board frame cannot hijack the entire room context budget.

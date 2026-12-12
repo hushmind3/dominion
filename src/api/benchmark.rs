@@ -9,7 +9,7 @@ pub async fn seed_strategy(State(state): State<AppState>, Json(body): Json<Value
     if std::env::var("DOMINION_BENCHMARK").as_deref() != Ok("1") {
         return (StatusCode::NOT_FOUND, "not found").into_response();
     }
-    let agent_id = body["agentId"].as_str().unwrap_or("");
+    let agent_id = body[crate::fields::identity::AGENT_ID].as_str().unwrap_or("");
     let text = body["text"].as_str().unwrap_or("");
     let rationale = body["rationale"]
         .as_str()

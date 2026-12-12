@@ -173,10 +173,10 @@ async fn run_turn_with_policy(
     accepted_cancel_generation: Option<u64>,
 ) -> Result<Option<Value>, String> {
     let session = ensure_session(state, request)?;
-    if record_input && session["roomId"].is_string() {
+    if record_input && session[crate::fields::identity::ROOM_ID].is_string() {
         return Err("그룹 대화는 그룹 대화 화면 또는 /api/rooms/:id/messages에서 보내세요.".into());
     }
-    if !record_input && source_message_id.is_some() && !session["roomId"].is_string() {
+    if !record_input && source_message_id.is_some() && !session[crate::fields::identity::ROOM_ID].is_string() {
         return Err("공용 대화 기록이 연결된 그룹 세션이 필요합니다.".into());
     }
     if !record_input && source_message_id.is_none() {
@@ -241,7 +241,7 @@ async fn run_turn_with_policy(
         request.auto_learning = false;
     } else if request.agent_id.is_none() {
         request.agent_id = session
-            .get("agentId")
+            .get(crate::fields::identity::AGENT_ID)
             .and_then(Value::as_str)
             .map(str::to_string);
     }
@@ -264,11 +264,11 @@ async fn run_turn_with_policy(
     request.provider_id = Some(provider.id.clone());
     request.model = Some(provider.model.clone());
     let mut session = session;
-    session["providerId"] = json!(provider.id);
+    session[crate::fields::identity::PROVIDER_ID] = json!(provider.id);
     session["model"] = json!(provider.model);
     // A room shares a transcript but each speaker keeps its own identity.
-    if session.get("roomId").is_none() {
-        session["agentId"] = json!(request.agent_id);
+    if session.get(crate::fields::identity::ROOM_ID).is_none() {
+        session[crate::fields::identity::AGENT_ID] = json!(request.agent_id);
         session["chatMode"] = json!(if request.direct_chat { "chat" } else { "agent" });
     }
     state
@@ -297,7 +297,7 @@ async fn run_turn_with_policy(
         let Some(episode) = state.store.get(crate::kinds::task::TASK_EPISODE, &task_id) else {
             return Err("연결할 상위 작업(task)을 찾을 수 없습니다.".into());
         };
-        if episode["contract"]["scope"]["sessionId"].as_str() != Some(session_id.as_str()) {
+        if episode["contract"]["scope"][crate::fields::identity::SESSION_ID].as_str() != Some(session_id.as_str()) {
             return Err("상위 작업이 이 세션에 속하지 않습니다.".into());
         }
         if let Some(expected) = request.task_revision.as_deref() {
@@ -587,7 +587,7 @@ async fn run_turn_body(
         .unwrap_or((2, 2));
     let op_seq = 0u64;
 
-    let metadata = json!({"runtime":"dominion-core","authorKind":"agent","roomId":session.get("roomId"),"replyToMessageId":reply_to,"executionId":execution_id,"taskId":task_id,"reasoningLanguageRequested":request.reasoning_language,"reasoningLanguageEffective":request.effective_reasoning_language(),"reasoningTranslated":false});
+    let metadata = json!({"runtime":"dominion-core","authorKind":"agent","roomId":session.get(crate::fields::identity::ROOM_ID),"replyToMessageId":reply_to,"executionId":execution_id,"taskId":task_id,"reasoningLanguageRequested":request.reasoning_language,"reasoningLanguageEffective":request.effective_reasoning_language(),"reasoningTranslated":false});
 
     let provider = select_provider(state, request, &session)?;
     let allow_provider_fallback = true;
@@ -604,7 +604,7 @@ async fn run_turn_body(
     }
     let max_tools=if request.direct_chat { 0 } else { decision_limits.max_tools };
     let elapsed_limit=elapsed_limit_for(&session);
-    let simple_creation_target = if !session["roomId"].is_string() {
+    let simple_creation_target = if !session[crate::fields::identity::ROOM_ID].is_string() {
         simple_file_creation(state,&request.input,&acceptance)
     } else {None};
     let mut tool_definitions = if request.tools_enabled && request.tools_execution_enabled {
@@ -612,7 +612,7 @@ async fn run_turn_body(
     } else {
         Vec::new()
     };
-    let is_room = session["roomId"].is_string();
+    let is_room = session[crate::fields::identity::ROOM_ID].is_string();
     let social_private = !is_room && super::context_engine::is_social_turn(&request.input);
     let plain_private = request.direct_chat || (!is_room && record_input && acceptance.is_none()
         && simple_creation_target.is_none() && session["delegated"]!=true
@@ -1100,7 +1100,7 @@ async fn run_turn_body(
     // Room turns are short conversational beats. A hung free model must not
     // stall the whole room for five minutes; fail over within a minute.
     // Local routes are exempt — see room_timeout_default.
-    let request_timeout = if session["roomId"].is_string() {
+    let request_timeout = if session[crate::fields::identity::ROOM_ID].is_string() {
         std::env::var("DOMINION_ROOM_TIMEOUT_SECS")
             .ok()
             .and_then(|value| value.parse::<u64>().ok())

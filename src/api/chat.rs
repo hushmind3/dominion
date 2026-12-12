@@ -9,7 +9,7 @@ pub async fn chat(State(state): State<AppState>, Json(body): Json<Value>) -> Res
     // Snapshot admission before spawning: STOP may arrive while scheduling
     // this turn, before the native run has acquired its session lease.
     // Passing the epoch prevents that older turn clearing a newer STOP.
-    let admitted_epoch = body["sessionId"].as_str()
+    let admitted_epoch = body[crate::fields::identity::SESSION_ID].as_str()
         .map(|session| state.cancellation_generation(session));
     let (sender, mut receiver) = mpsc::unbounded_channel::<Value>();
     let task_state = state.clone();

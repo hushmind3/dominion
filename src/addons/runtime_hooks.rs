@@ -22,8 +22,8 @@ pub fn strategies_enabled(
 }
 
 fn enabled_for_record(state:&AppState,record:&Value,extension:Extension)->bool{
-    let Some(session_id)=record["sessionId"].as_str() else {return false;};
-    extensions::enabled(state,session_id,record["agentId"].as_str(),extension)
+    let Some(session_id)=record[crate::fields::identity::SESSION_ID].as_str() else {return false;};
+    extensions::enabled(state,session_id,record[crate::fields::identity::AGENT_ID].as_str(),extension)
 }
 
 pub fn strategies_enabled_for_execution(state:&AppState,record:&Value)->bool {

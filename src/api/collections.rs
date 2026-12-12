@@ -226,7 +226,7 @@ pub async fn action(
                 previous["revision"]=json!(crate::engine::memory::content_revision(previous));
                 corrected=revision.clone();
                 let transition=json!({"id":format!("memory-transition-{}",crate::engine::memory::stable_id(&[&id,&new_id,&now,"owner_correction"])),
-                    "partitionKey":revision["partitionKey"].as_str().unwrap_or("local"),"agentId":revision["agentId"].as_str().unwrap_or("default"),
+                    "partitionKey":revision["partitionKey"].as_str().unwrap_or("local"),"agentId":revision[crate::fields::identity::AGENT_ID].as_str().unwrap_or("default"),
                     "key":transition_key,"fromMemoryId":id,"toMemoryId":new_id,"occurredAt":now,"kind":"owner_correction",
                     "sourceMessageIds":[],"evidenceQuote":"","before":before,"after":revision});
                 Ok(vec![("memory".into(),revision),("memory_transition".into(),transition)])
@@ -301,7 +301,7 @@ mod memory_correction_tests {
         assert_eq!(revised["text"],"수정된 사실");
         assert_eq!(revised["status"],"active");
         assert_eq!(revised["scope"],"agent");
-        assert_eq!(revised["agentId"],"a");
+        assert_eq!(revised[crate::fields::identity::AGENT_ID],"a");
         assert_eq!(revised["source"],"user");
         assert_eq!(revised["verification"],"owner_correction");
         assert_eq!(revised["sourceMessageIds"],json!([]));

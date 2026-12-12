@@ -23,7 +23,7 @@ pub fn ensure_room_session(state: &AppState, room_id: &str) -> Result<Value, Str
         .get(crate::kinds::room::ROOM, room_id)
         .ok_or("대화방을 찾을 수 없습니다.")?;
     let session_id = room
-        .get("sessionId")
+        .get(crate::fields::identity::SESSION_ID)
         .and_then(Value::as_str)
         .filter(|id| !id.is_empty())
         .map(str::to_string)
@@ -31,7 +31,7 @@ pub fn ensure_room_session(state: &AppState, room_id: &str) -> Result<Value, Str
     let session = match state.store.get(crate::kinds::session::SESSION, &session_id) {
         Some(mut session) => {
             if session
-                .get("roomId")
+                .get(crate::fields::identity::ROOM_ID)
                 .and_then(Value::as_str)
                 .is_some_and(|id| id != room_id)
                 || session
@@ -40,7 +40,7 @@ pub fn ensure_room_session(state: &AppState, room_id: &str) -> Result<Value, Str
             {
                 return Err("다른 대화방 또는 외부 채널의 세션을 연결할 수 없습니다.".into());
             }
-            if session.get("roomId").is_none_or(Value::is_null) {
+            if session.get(crate::fields::identity::ROOM_ID).is_none_or(Value::is_null) {
                 // A pre-group implementation could save an untyped session.
                 // Do not adopt an ordinary private chat merely because its id
                 // was entered into a room record.
@@ -48,7 +48,7 @@ pub fn ensure_room_session(state: &AppState, room_id: &str) -> Result<Value, Str
                 if session_id != expected {
                     return Err("대화방 소유권이 없는 기존 세션은 연결할 수 없습니다.".into());
                 }
-                session["roomId"] = json!(room_id);
+                session[crate::fields::identity::ROOM_ID] = json!(room_id);
                 state
                     .store
                     .put(crate::kinds::session::SESSION, &session)
@@ -64,12 +64,12 @@ pub fn ensure_room_session(state: &AppState, room_id: &str) -> Result<Value, Str
                 None => state
                     .store
                     .get(crate::kinds::session::SESSION, &session_id)
-                    .filter(|session| session["roomId"].as_str() == Some(room_id))
+                    .filter(|session| session[crate::fields::identity::ROOM_ID].as_str() == Some(room_id))
                     .ok_or("대화방 세션을 만들 수 없습니다.")?,
             }
         }
     };
-    if room["sessionId"].as_str() != Some(session_id.as_str()) {
+    if room[crate::fields::identity::SESSION_ID].as_str() != Some(session_id.as_str()) {
         // Stable GETs must remain read-only: emitting a room record here makes
         // event subscribers refetch /state, which otherwise emits it again.
         // Compare the binding itself so concurrent first reads also avoid a
@@ -77,14 +77,14 @@ pub fn ensure_room_session(state: &AppState, room_id: &str) -> Result<Value, Str
         match state.store.patch_if(crate::kinds::room::ROOM,
             room_id,
             "sessionId",
-            room.get("sessionId").unwrap_or(&Value::Null),
+            room.get(crate::fields::identity::SESSION_ID).unwrap_or(&Value::Null),
             &json!({"sessionId":session_id}),
         ) {
             Some(saved) => state.bus.record(crate::kinds::room::ROOM, &saved),
             None if state
                 .store
                 .get(crate::kinds::room::ROOM, room_id)
-                .is_some_and(|room| room["sessionId"].as_str() == Some(session_id.as_str())) => {}
+                .is_some_and(|room| room[crate::fields::identity::SESSION_ID].as_str() == Some(session_id.as_str())) => {}
             None => return Err("대화방 세션 연결을 저장할 수 없습니다.".into()),
         }
     }
@@ -282,7 +282,7 @@ fn model_pool(state: &crate::state::AppState, room: &Value) -> Vec<(String, Stri
     // An explicit owner selection wins over agent defaults. This is how the
     // owner says "use these Fast FreeLLMAPI models, never anything else".
     for entry in room["models"].as_array().into_iter().flatten() {
-        let provider = entry["providerId"].as_str().unwrap_or("");
+        let provider = entry[crate::fields::identity::PROVIDER_ID].as_str().unwrap_or("");
         let model = entry["model"].as_str().unwrap_or("");
         let effort = entry["reasoningEffort"].as_str().filter(|value| !value.is_empty()).map(str::to_string);
         if provider.is_empty() || model.is_empty() {
@@ -300,7 +300,7 @@ fn model_pool(state: &crate::state::AppState, room: &Value) -> Vec<(String, Stri
         let Some(agent) = id.as_str().and_then(|id| state.store.get(crate::kinds::agent::AGENT, id)) else {
             continue;
         };
-        let provider = agent["providerId"].as_str().unwrap_or("");
+        let provider = agent[crate::fields::identity::PROVIDER_ID].as_str().unwrap_or("");
         let model = agent["model"].as_str().unwrap_or("");
         if provider.is_empty() || model.is_empty() {
             continue;
@@ -315,7 +315,7 @@ fn model_pool(state: &crate::state::AppState, room: &Value) -> Vec<(String, Stri
 
 pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     let input = job.get("input").cloned().unwrap_or_else(|| json!({}));
-    let room_id = input["roomId"].as_str().ok_or("대화방 ID가 필요합니다.")?;
+    let room_id = input[crate::fields::identity::ROOM_ID].as_str().ok_or("대화방 ID가 필요합니다.")?;
     let lock_id = format!("room-run:{room_id}");
     if !context.state.begin_session(&lock_id) {
         return Err("deferred: room conversation is already running".into());
@@ -375,13 +375,13 @@ async fn run_locked(
             json!({"status":"needs_review","activeAgentId":null,"pauseReason":"uncertain_turn"}),
         );
         return Ok(
-            json!({"roomId":room_id,"sessionId":existing.get("sessionId"),"status":"needs_review","reason":"중단된 발언 또는 도구 작업은 확인 없이 반복하지 않습니다."}),
+            json!({"roomId":room_id,"sessionId":existing.get(crate::fields::identity::SESSION_ID),"status":"needs_review","reason":"중단된 발언 또는 도구 작업은 확인 없이 반복하지 않습니다."}),
         );
     }
     let session = ensure_room_session(state, room_id)?;
     let session_id = session["id"].as_str().ok_or("대화방 세션 ID가 없습니다.")?;
     if input
-        .get("sessionId")
+        .get(crate::fields::identity::SESSION_ID)
         .and_then(Value::as_str)
         .is_some_and(|id| id != session_id)
     {
@@ -408,7 +408,7 @@ async fn run_locked(
     // policy as the owner-message API, including on a later safe restart.
     let mut bound_input = input.clone();
     bound_input["roomSnapshot"] = room.clone();
-    bound_input["sessionId"] = json!(session_id);
+    bound_input[crate::fields::identity::SESSION_ID] = json!(session_id);
     bound_input["generation"] = json!(generation);
     context.checkpoint(json!({"input":bound_input}))?;
 
@@ -593,7 +593,7 @@ async fn run_locked(
         if let Some(cap) = agent["maxUtterances"].as_u64().filter(|value| *value > 0) {
             let spoken = outputs
                 .iter()
-                .filter(|output| output["agentId"].as_str() == Some(agent_id.as_str()))
+                .filter(|output| output[crate::fields::identity::AGENT_ID].as_str() == Some(agent_id.as_str()))
                 .count() as u64;
             if spoken >= cap {
                 context.emit(json!({"type":"silence","roomId":room_id,"agentId":agent_id,"reason":"utterance_cap"}));
@@ -737,7 +737,7 @@ async fn run_locked(
         // reply has been durably written. This does not prevent intentional
         // repeated room rounds under the same owner message.
         let reply_id=message["id"].as_str().ok_or("룸 응답 메시지 ID가 없습니다.")?;
-        let run_id=message["metadata"]["executionId"]
+        let run_id=message["metadata"][crate::fields::identity::EXECUTION_ID]
             .as_str().ok_or("룸 응답의 실행 ID가 없습니다.")?;
         let committed_run=state.store.get(crate::kinds::execution::EXECUTION,run_id)
             .ok_or("룸 응답의 실행 기록이 없습니다.")?;
@@ -803,7 +803,7 @@ async fn run_locked(
                     "turns": outputs.len(),
                     "strategy": resolution["strategy"],
                     "outcome": resolution["outcome"],
-                    "winnerAgentId": resolution["winner"]["agentId"],
+                    "winnerAgentId": resolution["winner"][crate::fields::identity::AGENT_ID],
                 }),
             );
             conflict_resolution = resolution.clone();
@@ -823,7 +823,7 @@ async fn run_locked(
         let mentions = mentioned_agents(state, &roster, content).unwrap_or_default();
         let spoken = outputs
             .iter()
-            .filter_map(|output| output["agentId"].as_str())
+            .filter_map(|output| output[crate::fields::identity::AGENT_ID].as_str())
             .map(str::to_string)
             .collect::<HashSet<_>>();
         route_peers(
@@ -901,7 +901,7 @@ fn owner_message(
 ) -> Result<Value, String> {
     let messages = context.state.store.messages(session_id);
     if let Some(id) = input
-        .get("messageId")
+        .get(crate::fields::identity::MESSAGE_ID)
         .or_else(|| input.get("sourceMessageId"))
         .and_then(Value::as_str)
     {
@@ -967,7 +967,7 @@ fn speaker_model_accounting(state: &AppState, message: &Value) -> Value {
             "cachedPromptTokens":usage["cachedPromptTokens"],
             "uncachedPromptTokens":usage["uncachedPromptTokens"],
             "estimated":usage["estimated"],
-            "providerId":usage["providerId"],
+            "providerId":usage[crate::fields::identity::PROVIDER_ID],
             "model":usage["model"]
         },
         "estimatedInputComponents":{
@@ -991,7 +991,7 @@ fn message_evidence_count(state: &AppState, message: &Value) -> usize {
         .as_array()
         .map(|items| items.len())
         .unwrap_or(0);
-    let operations = message["metadata"]["executionId"]
+    let operations = message["metadata"][crate::fields::identity::EXECUTION_ID]
         .as_str()
         .and_then(|run_id| state.store.execution_operations(run_id).ok())
         .map(|items| {
@@ -1087,7 +1087,7 @@ fn finish(
             if let Some(through) = outputs
                 .iter()
                 .rev()
-                .find_map(|output| output["messageId"].as_str())
+                .find_map(|output| output[crate::fields::identity::MESSAGE_ID].as_str())
             {
                 crate::engine::room_knowledge::enqueue_automatic(
                     &context.state,
@@ -1812,7 +1812,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|output| output["agentId"].as_str().unwrap())
+                .map(|output| output[crate::fields::identity::AGENT_ID].as_str().unwrap())
                 .collect::<Vec<_>>(),
             vec!["a", "b", "c"]
         );
@@ -1864,7 +1864,7 @@ mod tests {
         let job = save_owner_job(&state, "mention-cohort", "@나루 오늘 어땠어?");
         let result = run(&run_context(&state, "mention-cohort"), &job).await.unwrap();
         assert_eq!(result["turns"], 1);
-        assert_eq!(result["outputs"][0]["agentId"], "b");
+        assert_eq!(result["outputs"][0][crate::fields::identity::AGENT_ID], "b");
         assert_eq!(bodies.lock().unwrap().len(), 1);
         server.abort();
         drop(state);
@@ -1893,7 +1893,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|output| output["agentId"].as_str().unwrap())
+            .map(|output| output[crate::fields::identity::AGENT_ID].as_str().unwrap())
             .collect::<Vec<_>>();
         assert_eq!(speakers, vec!["b"]);
         assert_eq!(bodies.lock().unwrap().len(), 2);
@@ -1936,7 +1936,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|output| output["agentId"].as_str().unwrap())
+            .map(|output| output[crate::fields::identity::AGENT_ID].as_str().unwrap())
             .collect::<Vec<_>>();
         assert_eq!(speakers, vec!["a", "b", "c", "b", "c"]);
         assert_eq!(result["turns"], 5);
@@ -2175,7 +2175,7 @@ mod tests {
             assert_eq!(result["status"],"completed","round {turn}: {result}");
             assert_eq!(result["turns"],9,"round {turn}: {result}");
             let unique=result["outputs"].as_array().unwrap().iter()
-                .filter_map(|item|item["agentId"].as_str())
+                .filter_map(|item|item[crate::fields::identity::AGENT_ID].as_str())
                 .collect::<HashSet<_>>();
             assert_eq!(unique.len(),9,"round {turn}: every agent must speak");
         }
@@ -2267,7 +2267,7 @@ mod tests {
             }
         }});
         let accounting=speaker_model_accounting(&state,&msg);
-        assert_eq!(accounting["executionId"],"speaker-a-run");
+        assert_eq!(accounting[crate::fields::identity::EXECUTION_ID],"speaker-a-run");
         assert_eq!(accounting["modelCalls"],2);
         assert_eq!(accounting["provider"]["promptTokens"],610);
         assert_eq!(accounting["estimatedInputComponents"]["total"],556);

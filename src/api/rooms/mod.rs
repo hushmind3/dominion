@@ -92,16 +92,16 @@ mod tests {
         assert_eq!(saved["agentIds"].as_array().unwrap().len(), 9);
         assert_eq!(saved["toolsEnabled"], false);
         assert_eq!(saved["autoLearning"], false);
-        let session_id = saved["sessionId"].as_str().unwrap();
+        let session_id = saved[crate::fields::identity::SESSION_ID].as_str().unwrap();
         let session = state.store.get(crate::kinds::session::SESSION, session_id).unwrap();
-        assert_eq!(session["roomId"], "room-one");
+        assert_eq!(session[crate::fields::identity::ROOM_ID], "room-one");
         let update = save_room(
             &state,
             Some("room-one"),
             &json!({"name":"오래 가는 방","rounds":2}),
         )
         .unwrap();
-        assert_eq!(update["sessionId"], session_id);
+        assert_eq!(update[crate::fields::identity::SESSION_ID], session_id);
         assert!(save_room(
             &state,
             None,
@@ -137,7 +137,7 @@ mod tests {
             }),
         )
         .unwrap();
-        assert_eq!(saved["models"][0]["providerId"], "local-mlx", "{saved}");
+        assert_eq!(saved["models"][0][crate::fields::identity::PROVIDER_ID], "local-mlx", "{saved}");
         assert_eq!(saved["models"][0]["model"], "mlx-7b", "{saved}");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -158,7 +158,7 @@ mod tests {
             file["id"]
         );
         assert_eq!(submitted["job"]["input"]["reasoningEffort"], "minimal");
-        assert_eq!(submitted["job"]["input"]["providerId"], "chosen");
+        assert_eq!(submitted["job"]["input"][crate::fields::identity::PROVIDER_ID], "chosen");
         let mut changed = body.clone();
         changed["thinking"] = json!(true);
         assert!(submit(&state, "room-one", &changed).is_err());
@@ -228,7 +228,7 @@ mod tests {
         let body =
             json!({"input":"아홉 명 다 같이 계획을 논의해","clientMessageId":"owner-message-one"});
         let sent = submit(&state, "room-one", &body).unwrap();
-        let session_id = sent["sessionId"].as_str().unwrap();
+        let session_id = sent[crate::fields::identity::SESSION_ID].as_str().unwrap();
         let messages = state.store.messages(session_id);
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0]["role"], "user");
@@ -241,7 +241,7 @@ mod tests {
         assert_eq!(sent["job"]["input"]["sourceMessageId"], messages[0]["id"]);
         assert_eq!(sent["job"]["input"]["roomSnapshot"]["toolsEnabled"], false);
         let again = submit(&state, "room-one", &body).unwrap();
-        assert_eq!(sent["jobId"], again["jobId"]);
+        assert_eq!(sent[crate::fields::identity::JOB_ID], again[crate::fields::identity::JOB_ID]);
         assert_eq!(state.store.messages(session_id).len(), 1);
         assert_eq!(state.store.count(crate::kinds::job::JOB), 1);
         assert!(submit(
@@ -267,7 +267,7 @@ mod tests {
         assert_eq!(stopped["cancelledJobs"], 1);
         let cancelled = state
             .store
-            .get(crate::kinds::job::JOB, sent["jobId"].as_str().unwrap())
+            .get(crate::kinds::job::JOB, sent[crate::fields::identity::JOB_ID].as_str().unwrap())
             .unwrap();
         assert_eq!(cancelled["status"], "cancelled");
         assert_eq!(cancelled["cancelRequested"], true);
@@ -323,12 +323,12 @@ mod tests {
             }
         }).await.expect("Team launch should settle");
         assert_eq!(settled["status"],"queued","{}",settled);
-        let team_id=settled["jobId"].as_str().expect("a native Team job");
+        let team_id=settled[crate::fields::identity::JOB_ID].as_str().expect("a native Team job");
         let team=state.store.get(crate::kinds::job::JOB,team_id).unwrap();
         assert_eq!(team["kind"],"team");
-        assert_eq!(team["input"]["sessionId"],"room:room-one");
+        assert_eq!(team["input"][crate::fields::identity::SESSION_ID],"room:room-one");
         assert_eq!(team["input"]["plan"].as_array().unwrap().len(),1);
-        assert_eq!(team["input"]["plan"][0]["agentId"],"a0");
+        assert_eq!(team["input"]["plan"][0][crate::fields::identity::AGENT_ID],"a0");
         assert!(state.store.get(crate::kinds::budget::BUDGET_BINDING,"room:room-one").is_some());
         let calls=state.store.auxiliary_model_calls(id).unwrap();
         assert_eq!(calls.len(),1);

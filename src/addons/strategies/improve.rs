@@ -263,13 +263,13 @@ fn baseline_success(state: &AppState, scope: &MemoryScope) -> f64 {
     let mut total = 0u64;
     let mut success = 0u64;
     for execution in state.store.try_recent_records(crate::kinds::execution::EXECUTION, 40).unwrap_or_default() {
-        let Some(session_id) = execution["sessionId"].as_str() else {
+        let Some(session_id) = execution[crate::fields::identity::SESSION_ID].as_str() else {
             continue;
         };
         let partition = MemoryScope::for_session(
             &state.store,
             session_id,
-            execution["agentId"].as_str(),
+            execution[crate::fields::identity::AGENT_ID].as_str(),
         );
         if partition.partition_key != scope.partition_key {
             continue;
@@ -549,10 +549,10 @@ pub fn execution_updates(
     state: &AppState,
     execution: &Value,
 ) -> Result<Vec<Value>, String> {
-    let Some(session_id) = execution["sessionId"].as_str() else {
+    let Some(session_id) = execution[crate::fields::identity::SESSION_ID].as_str() else {
         return Ok(Vec::new());
     };
-    let agent_id = execution["agentId"].as_str();
+    let agent_id = execution[crate::fields::identity::AGENT_ID].as_str();
     let scope = MemoryScope::for_session(&state.store, session_id, agent_id);
     let run_id = execution["id"].as_str().unwrap_or("");
     let task_outcome = execution["taskOutcome"].as_str().unwrap_or("");
@@ -626,7 +626,7 @@ pub fn execution_updates(
             let matching = operations
                 .iter()
                 .filter(|operation| {
-                    operation["runId"].as_str() == Some(run_id)
+                    operation[crate::fields::identity::RUN_ID].as_str() == Some(run_id)
                         && operation["tool"].as_str() == Some(tool)
                 })
                 .collect::<Vec<_>>();

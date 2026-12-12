@@ -7,8 +7,8 @@ use super::{enabled,globally_enabled,Extension};
 fn memory_admitted(state:&AppState,job:&Value)->bool{
     if !globally_enabled(state,Extension::Memory){return false;}
     let input=&job["input"];
-    let Some(session)=input["sessionId"].as_str() else {return true};
-    enabled(state,session,input["agentId"].as_str(),Extension::Memory)
+    let Some(session)=input[crate::fields::identity::SESSION_ID].as_str() else {return true};
+    enabled(state,session,input[crate::fields::identity::AGENT_ID].as_str(),Extension::Memory)
 }
 pub async fn run(context:&JobContext,job:&Value)->Result<Value,String>{
     match job["kind"].as_str().unwrap_or_default(){

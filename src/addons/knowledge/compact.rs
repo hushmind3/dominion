@@ -211,7 +211,7 @@ pub async fn before_turn<F>(
     if state
         .store
         .get(crate::kinds::session::SESSION, session)
-        .is_some_and(|row| row["roomId"].is_string())
+        .is_some_and(|row| row[crate::fields::identity::ROOM_ID].is_string())
     {
         return Ok(());
     }

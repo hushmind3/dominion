@@ -837,6 +837,45 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
 - PS 5.1이 스크립트를 CP949로 읽음 — 스크립트 내 비ASCII 제거 + `$PWD.Path` 사용.
 - exe 락: 빌드 전 4318 리스너 종료 선행(재확인).
 
+## 세그먼트 25: 교차 record 필드명 상수 — bounded 마이그레이션 — ✅ 완료
+
+**동기:** 세그먼트 24의 kind 레지스트리로 오타→고아 레코드 리스크는 제거됨.
+남은 `Value` 동적 구조 리스크 중 하나는 camelCase 필드명 대소문자 오타
+(`sessionId` vs `sessionid`). 단, 필드명 상수는 1538개 distinct 리터럴이라
+전량 치환은 과도한 churn — **cross-cutting identity 필드로 한정**한다.
+
+**설계 (`src/fields.rs`):**
+
+- 실제로 치환한 8개 identity 필드만 상수화: `sessionId`, `executionId`,
+  `roomId`, `agentId`, `providerId`, `messageId`, `runId`, `jobId`.
+  (camelCase·다중 파일 교차·대소문자 오타 위험이 큰 필드만 선별.)
+- `IDENTITY_FIELDS` 배열 + 무결성 테스트 2개(고유성 / camel_case).
+- 미사용 상수 churn 방지 — 실제 치환분에만 상수 정의(초기 작성한
+  lifecycle/timestamps/CROSS_CUTTING 미사용部分是 정리 후 제거).
+
+**마이그레이션:**
+
+- bracket-index(`v["sessionId"]`)와 `.get("sessionId")` 읽기 위치만 치환 —
+  총 85+ 파일, semantically 투명(상수 값 == 리터럴).
+- **잔여(문서화):** `json!` 매크로 object-literal 키(`{"sessionId": x}`)는
+  미변경 — 매크로 키 재작성이 필요해 리스크 큼. kind 레지스트리의 SQL
+  `kind='X'` 리터럴과 동일한 자세(의도적 잔여).
+- worker/benchmark 바이너리는 별도 크레이트 루트라 `#[path = "../fields.rs"]
+  mod fields;` 선언 추가 필요(main.rs之外).
+
+**검증:**
+
+- dominion 스위트 1001/1001, worker 16/16, benchmark 3/3 통과.
+- 프로덕션 빌드 경고 0, 테스트 빌드 경고 0.
+- 잔여 bounded-리터럴 읽기 0건.
+
+**판단 기록:**
+
+- 필드명 전량 상수화(1538개)는 churn 과다 + `json!` 키가 다수라 ROI 낮음 →
+  고위험 identity 8개로 bounded. 이는 kind 레지스트리(닫힌 어휘, 고위험)와
+  달리 필드명은 열린 어휘·저위험 버그 클래스(읽기 누락)임을 반영한 의도적
+  범위 결정.
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.

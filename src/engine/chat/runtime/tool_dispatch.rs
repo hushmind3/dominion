@@ -440,7 +440,7 @@ pub(super) async fn dispatch_tool_call(
                 "id": operation_id, "runId": execution_id, "sessionId": session_id,
                 "callId": call.id, "tool": call.name, "arguments": arguments,
                 "opSeq": op_seq, "origin": origin,
-                "agentId": request.agent_id.as_deref().or_else(||session["agentId"].as_str()),
+                "agentId": request.agent_id.as_deref().or_else(||session[crate::fields::identity::AGENT_ID].as_str()),
                 "procedureNodeId": procedure_node,
                 "procedureStrategyId": procedure_strategy,
                 "procedureRevision": procedure_revision,
@@ -612,7 +612,7 @@ pub(super) async fn dispatch_tool_call(
                 "fileObservation": file_observation,
                 "opSeq": op_seq,
                 "origin": origin,
-                "agentId": request.agent_id.as_deref().or_else(||session["agentId"].as_str()),
+                "agentId": request.agent_id.as_deref().or_else(||session[crate::fields::identity::AGENT_ID].as_str()),
                 "procedureNodeId": procedure_node,
                 "procedureStrategyId": procedure_strategy,
                 "procedureRevision": procedure_revision,
@@ -662,7 +662,7 @@ pub(super) async fn dispatch_tool_call(
             "content": tool_content,
             "tool_call_id": call.id,
             "agent_id": request.agent_id,
-            "metadata": {"authorKind":"tool","roomId":session.get("roomId"),"executionId":execution_id},
+            "metadata": {"authorKind":"tool","roomId":session.get(crate::fields::identity::ROOM_ID),"executionId":execution_id},
         }))
         .ok_or("도구 결과 메시지를 저장할 수 없습니다.")?;
     state.bus.message(&saved);

@@ -85,9 +85,9 @@ mod settings_tests {
         let body = axum::body::to_bytes(created.into_body(), 8192).await.unwrap();
         let created: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_ne!(created["id"], "bound");
-        assert!(created["roomId"].is_null());
+        assert!(created[crate::fields::identity::ROOM_ID].is_null());
         assert_eq!(
-            state.store.get(crate::kinds::session::SESSION, "bound").unwrap()["roomId"],
+            state.store.get(crate::kinds::session::SESSION, "bound").unwrap()[crate::fields::identity::ROOM_ID],
             "real-room"
         );
         let response = save_assistant_settings(

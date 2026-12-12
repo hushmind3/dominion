@@ -393,7 +393,7 @@ mod outcome_tests {
             .store
             .all(crate::kinds::execution::EXECUTION_OPERATION)
             .into_iter()
-            .filter(|operation| operation["runId"] == execution_id)
+            .filter(|operation| operation[crate::fields::identity::RUN_ID] == execution_id)
             .collect::<Vec<_>>();
         assert_eq!(operations.len(), 1, "completed try node was re-executed: {operations:?}");
         assert_eq!(operations[0]["tool"], "workspace_write");

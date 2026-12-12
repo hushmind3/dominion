@@ -25,8 +25,8 @@ pub async fn system_prompt_preview(
     let ko=match bool_param("koreanReasoning",true){
         Ok(value)=>value,Err(message)=>return error(StatusCode::BAD_REQUEST,message)
     };
-    let agent=query.get("agentId").map(String::as_str).filter(|s|!s.is_empty());
-    let session=query.get("sessionId").map(String::as_str).filter(|s|!s.is_empty());
+    let agent=query.get(crate::fields::identity::AGENT_ID).map(String::as_str).filter(|s|!s.is_empty());
+    let session=query.get(crate::fields::identity::SESSION_ID).map(String::as_str).filter(|s|!s.is_empty());
     match crate::engine::chat::private_system_prompt_preview(
         &state,session,agent,raw,tools,ko
     ){
@@ -46,10 +46,10 @@ pub async fn save_system_prompt_override(
         _ => return error(StatusCode::BAD_REQUEST,
             "prompt는 32000자 이내 문자열이거나 초기화용 null이어야 합니다."),
     };
-    if body.get("agentId").is_some_and(|v|!v.is_string()) {
+    if body.get(crate::fields::identity::AGENT_ID).is_some_and(|v|!v.is_string()) {
         return error(StatusCode::BAD_REQUEST,"agentId는 문자열이어야 합니다.");
     }
-    let agent_id=body["agentId"].as_str().filter(|s|!s.is_empty());
+    let agent_id=body[crate::fields::identity::AGENT_ID].as_str().filter(|s|!s.is_empty());
     let (kind,mut record)=if let Some(id)=agent_id {
         let Some(agent)=state.store.get(crate::kinds::agent::AGENT,id) else {
             return error(StatusCode::NOT_FOUND,"에이전트를 찾을 수 없습니다.");

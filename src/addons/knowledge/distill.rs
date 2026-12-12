@@ -78,8 +78,8 @@ pub fn distill_incremental(
         .store
         .all(crate::kinds::execution::EXECUTION)
         .into_iter()
-        .filter(|execution| execution["sessionId"].as_str() == Some(session_id))
-        .filter(|execution| execution["agentId"].as_str() == agent_id)
+        .filter(|execution| execution[crate::fields::identity::SESSION_ID].as_str() == Some(session_id))
+        .filter(|execution| execution[crate::fields::identity::AGENT_ID].as_str() == agent_id)
         .collect::<Vec<_>>();
     let processed_executions = checkpoint["executionIds"]
         .as_array()
@@ -149,7 +149,7 @@ pub fn distill_incremental(
             let mut failed_tools = Vec::new();
             let mut evidence = vec![message_id.to_string()];
             for operation in state.store.all(crate::kinds::execution::EXECUTION_OPERATION) {
-                if operation["runId"].as_str() != Some(run_id)
+                if operation[crate::fields::identity::RUN_ID].as_str() != Some(run_id)
                     || operation["status"].as_str() != Some("failed")
                 {
                     continue;
@@ -201,7 +201,7 @@ pub fn distill_incremental(
             .store
             .all(crate::kinds::execution::EXECUTION_OPERATION)
             .into_iter()
-            .filter(|operation| operation["runId"].as_str() == Some(run_id))
+            .filter(|operation| operation[crate::fields::identity::RUN_ID].as_str() == Some(run_id))
             .collect::<Vec<_>>();
         operations.sort_by_key(|operation| operation["opSeq"].as_u64().unwrap_or(0));
         let mut recovery = None;
@@ -302,7 +302,7 @@ pub fn sweep(state: &AppState) -> usize {
         let agent = state
             .store
             .get(crate::kinds::session::SESSION, &session_id)
-            .and_then(|session| session["agentId"].as_str().map(str::to_string));
+            .and_then(|session| session[crate::fields::identity::AGENT_ID].as_str().map(str::to_string));
         let result = distill_incremental(state, &session_id, agent.as_deref(), false);
         if result["memories"].as_u64().unwrap_or(0) > 0
             || result["lessons"].as_u64().unwrap_or(0) > 0

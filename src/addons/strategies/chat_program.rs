@@ -651,7 +651,7 @@ fn execute_nodes<'a>(
                     let mut child = node.clone();
                     child["tool"] = json!("delegate_task");
                     child["inputs"] = json!({
-                        "agentId": node["agentId"],
+                        "agentId": node[crate::fields::identity::AGENT_ID],
                         "prompt": node["prompt"],
                         "wait": node["wait"],
                         "timeoutSeconds": node["timeoutSeconds"],

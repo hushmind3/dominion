@@ -147,12 +147,12 @@ pub fn rotate_agent_route(
     model: &str,
 ) -> Option<Value> {
     let mut agent = state.store.get(crate::kinds::agent::AGENT, agent_id)?;
-    if agent["providerId"].as_str() == Some(provider_id)
+    if agent[crate::fields::identity::PROVIDER_ID].as_str() == Some(provider_id)
         && agent["model"].as_str() == Some(model)
     {
         return None;
     }
-    agent["providerId"] = json!(provider_id);
+    agent[crate::fields::identity::PROVIDER_ID] = json!(provider_id);
     agent["model"] = json!(model);
     agent["routeRotatedAt"] = json!(chrono::Utc::now().to_rfc3339());
     let saved = state.store.put(crate::kinds::agent::AGENT, &agent)?;
@@ -271,7 +271,7 @@ mod tests {
             &json!({"id":"a","name":"A","providerId":"old","model":"old-model"}),
         );
         let saved = rotate_agent_route(&state, "a", "new", "new-model").unwrap();
-        assert_eq!(saved["providerId"], "new");
+        assert_eq!(saved[crate::fields::identity::PROVIDER_ID], "new");
         assert_eq!(saved["model"], "new-model");
         assert!(rotate_agent_route(&state, "a", "new", "new-model").is_none());
         let _ = std::fs::remove_dir_all(dir);

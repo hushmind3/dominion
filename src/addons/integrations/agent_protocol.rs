@@ -119,9 +119,9 @@ fn session_event_matches(
                 Some(params["threadId"].as_str().ok_or(
                     "Codex 실행 이벤트에 threadId가 없습니다.")?),
         ExternalAgent::QwenAcp if method=="session/update" =>
-            Some(params["sessionId"].as_str().ok_or(
+            Some(params[crate::fields::identity::SESSION_ID].as_str().ok_or(
                 "ACP 실행 이벤트에 sessionId가 없습니다.")?),
-        _=>params["threadId"].as_str().or_else(||params["sessionId"].as_str()),
+        _=>params["threadId"].as_str().or_else(||params[crate::fields::identity::SESSION_ID].as_str()),
     };
     Ok(match correlation{
         Some(session)=>active==Some(session),
@@ -140,7 +140,7 @@ fn forward(context:&JobContext,kind:ExternalAgent,session:&str,
     let mut event=json!({"type":"external_agent_event","jobId":context.job_id,
         "sessionId":session,"externalRunId":external_id,
         "runtime":kind.key(),"method":method});
-    if let Some(id)=execution{event["executionId"]=json!(id);}
+    if let Some(id)=execution{event[crate::fields::identity::EXECUTION_ID]=json!(id);}
     if let Some(text)=text{event["text"]=json!(text.chars().take(2000).collect::<String>());}
     context.state.bus.emit(event);
 }
@@ -310,7 +310,7 @@ async fn run_with_command(
                     }else if id==Some(2)&&stage==1{
                         stage=2;
                         let token=if is_acp{
-                            msg["result"]["sessionId"].as_str()
+                            msg["result"][crate::fields::identity::SESSION_ID].as_str()
                         }else{
                             msg["result"]["thread"]["id"].as_str().or_else(||
                                 msg["result"]["threadId"].as_str())

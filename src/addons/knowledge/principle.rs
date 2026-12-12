@@ -144,7 +144,7 @@ pub fn learn_from_execution(state: &AppState, execution: &Value) -> usize {
         .as_str()
         .or_else(|| execution["model"].as_str())
         .unwrap_or("");
-    let agent = execution["agentId"].as_str().unwrap_or("");
+    let agent = execution[crate::fields::identity::AGENT_ID].as_str().unwrap_or("");
     let mut learned = 0usize;
     let recoveries = observed_recoveries(state, execution_id);
     for adaptation in execution["adaptations"].as_array().into_iter().flatten().take(20)
@@ -231,8 +231,8 @@ pub fn learn_from_execution(state: &AppState, execution: &Value) -> usize {
                 .collect::<Vec<_>>();
             let scope = crate::engine::memory::MemoryScope::for_session(
                 &state.store,
-                execution["sessionId"].as_str().unwrap_or(""),
-                execution["agentId"].as_str(),
+                execution[crate::fields::identity::SESSION_ID].as_str().unwrap_or(""),
+                execution[crate::fields::identity::AGENT_ID].as_str(),
             );
             let text = format!(
                 "{} 적용: 변경/외부 작업 전에 현재 상태와 버전을 관찰하고 기대 조건과 비교한다.",
@@ -360,7 +360,7 @@ pub fn finalize_usage(state: &AppState, execution: &Value, succeeded: bool) -> u
     let _guard = state.principle_learning.lock().unwrap();
     let mut finalized = 0usize;
     for mut usage in state.store.all(crate::kinds::infrastructure::PRINCIPLE_USAGE) {
-        if usage["executionId"].as_str() != Some(execution_id)
+        if usage[crate::fields::identity::EXECUTION_ID].as_str() != Some(execution_id)
             || usage["status"].as_str() != Some("pending")
         {
             continue;
@@ -389,7 +389,7 @@ pub fn finalize_usage(state: &AppState, execution: &Value, succeeded: bool) -> u
             union_strings(
                 &mut principle,
                 "supportingAgents",
-                usage["agentId"].as_str().unwrap_or(""),
+                usage[crate::fields::identity::AGENT_ID].as_str().unwrap_or(""),
                 16,
             );
             let cases = principle["supportingCases"]
@@ -407,7 +407,7 @@ pub fn finalize_usage(state: &AppState, execution: &Value, succeeded: bool) -> u
                 "executionId": execution_id,
                 "failureClass": usage["failureClass"],
                 "model": usage["model"],
-                "agentId": usage["agentId"],
+                "agentId": usage[crate::fields::identity::AGENT_ID],
             });
             if !counterexamples.iter().any(|item| item == &counterexample) {
                 counterexamples.push(counterexample);

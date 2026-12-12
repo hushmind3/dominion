@@ -85,7 +85,7 @@ pub struct GrantInput{
     #[serde(default)] allow_task_requests:bool,
 }
 fn public_grant(row:&Value)->Value{
-    json!({"id":row["id"],"providerId":row["providerId"],"model":row["model"],
+    json!({"id":row["id"],"providerId":row[crate::fields::identity::PROVIDER_ID],"model":row["model"],
         "tokenBudget":row["tokenBudget"],"remainingRuns":row["remainingRuns"],
         "capability":"isolated_chat","generation":row["generation"],
         "allowTaskRequests":row["allowTaskRequests"]==true})

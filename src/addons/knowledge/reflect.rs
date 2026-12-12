@@ -63,7 +63,7 @@ fn recent_operations(state: &AppState, session_id: &str) -> Vec<Value> {
         .store
         .all(crate::kinds::execution::EXECUTION)
         .into_iter()
-        .filter(|execution| execution["sessionId"] == session_id)
+        .filter(|execution| execution[crate::fields::identity::SESSION_ID] == session_id)
         .take(2)
         .flat_map(|execution| {
             let run_id = execution["id"].as_str().unwrap_or("").to_string();
@@ -71,7 +71,7 @@ fn recent_operations(state: &AppState, session_id: &str) -> Vec<Value> {
                 .store
                 .all(crate::kinds::execution::EXECUTION_OPERATION)
                 .into_iter()
-                .filter(move |operation| operation["runId"].as_str() == Some(run_id.as_str()))
+                .filter(move |operation| operation[crate::fields::identity::RUN_ID].as_str() == Some(run_id.as_str()))
                 .collect::<Vec<_>>()
         })
         .map(|operation| operation_summary(&operation))
@@ -92,12 +92,12 @@ fn operation_summary(operation: &Value) -> Value {
 pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     let state = &context.state;
     let input = job.get("input").cloned().unwrap_or_else(|| json!({}));
-    let session_id = input["sessionId"]
+    let session_id = input[crate::fields::identity::SESSION_ID]
         .as_str()
         .filter(|id| !id.is_empty())
         .ok_or("회고 분석할 세션이 없습니다.")?;
     let correction_id = input["correctionId"].as_str().unwrap_or("");
-    let agent_id = input["agentId"].as_str().filter(|id| !id.is_empty());
+    let agent_id = input[crate::fields::identity::AGENT_ID].as_str().filter(|id| !id.is_empty());
     let scope = MemoryScope::for_session(&state.store, session_id, agent_id);
     let messages = state.store.messages(session_id);
     if messages.len() < 2 {
@@ -185,13 +185,13 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     });
     state.store.put(crate::kinds::learning::LEARNING_CASE, &learning_case);
 
-    let session_provider = input["providerId"].as_str().unwrap_or("");
+    let session_provider = input[crate::fields::identity::PROVIDER_ID].as_str().unwrap_or("");
     let session_model = input["model"].as_str().unwrap_or("");
     let session_is_local = !session_provider.is_empty()
         && !session_model.is_empty()
         && state
             .store
-            .get("provider", session_provider)
+            .get(crate::kinds::provider::PROVIDER, session_provider)
             .is_some_and(|provider| provider["local"].as_bool() == Some(true));
     // An explicitly selected local chat must remain local for its background
     // correction review too. The global teacher route is for cloud sessions;

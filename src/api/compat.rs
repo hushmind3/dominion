@@ -104,8 +104,8 @@ pub async fn webhook(
     }
     let input = json!({
         "prompt": prompt,
-        "sessionId": config["sessionId"],
-        "agentId": config["agentId"],
+        "sessionId": config[crate::fields::identity::SESSION_ID],
+        "agentId": config[crate::fields::identity::AGENT_ID],
     });
     match crate::engine::jobs::enqueue(&state, "prompt", input) {
         Some(job) => Json(json!({"accepted": true, "job": job})).into_response(),

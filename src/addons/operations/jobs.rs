@@ -27,7 +27,7 @@ impl JobContext {
 
     pub fn emit(&self, event: Value) {
         let mut payload = event.clone();
-        payload["jobId"] = json!(self.job_id);
+        payload[crate::fields::identity::JOB_ID] = json!(self.job_id);
         self.state.bus.emit(json!({
             "type": "job_event",
             "jobId": self.job_id,
@@ -158,7 +158,7 @@ pub fn recover(state: &AppState) {
     };
     let mut external_jobs=std::collections::HashSet::new();
     for mut external in unfinished_external {
-        if let Some(job_id)=external["jobId"].as_str(){
+        if let Some(job_id)=external[crate::fields::identity::JOB_ID].as_str(){
             external_jobs.insert(job_id.to_string());
         }
         external["status"]=json!("needs_review");
@@ -227,7 +227,7 @@ pub fn recover(state: &AppState) {
         });
         // A tool may have reached an external system before the crash. Its
         // result is unknown, so replaying the job could repeat a side effect.
-        let job_session = job["sessionId"]
+        let job_session = job[crate::fields::identity::SESSION_ID]
             .as_str()
             .or_else(|| job.pointer("/input/sessionId").and_then(Value::as_str));
         let unknown_external_result = job_session.is_some_and(|session| {
@@ -607,10 +607,10 @@ async fn run_job(state: AppState, job: Value) {
     match context.finish_terminal(patch) {
         Ok(saved) => {
             if saved["kind"]=="team" {
-                if let Some(native)=saved["executionId"].as_str() {
+                if let Some(native)=saved[crate::fields::identity::EXECUTION_ID].as_str() {
                     state.bus.emit(json!({
                         "type":"team_outcome","executionId":native,
-                        "jobId":job_id,"sessionId":saved["input"]["sessionId"],
+                        "jobId":job_id,"sessionId":saved["input"][crate::fields::identity::SESSION_ID],
                         "status":saved["status"],
                         "workerEvidence":saved["result"]["nodes"],
                         "gaps":saved["result"]["gaps"],
@@ -647,7 +647,7 @@ async fn run_job(state: AppState, job: Value) {
                 json!({"jobId":job_id,"kind":kind,"error":error}));
         }
     }
-    if let Some(session)=job["input"]["sessionId"].as_str(){
+    if let Some(session)=job["input"][crate::fields::identity::SESSION_ID].as_str(){
         crate::engine::execution_budget::close_unstarted_child(&state,session);
     }
 }
@@ -680,12 +680,12 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
     if job.pointer("/promptState/inFlight").and_then(Value::as_bool) == Some(true) {
         return Ok(json!({"status":"needs_review","reason":"중단된 프롬프트 작업 결과를 확인해야 합니다."}));
     }
-    let session_id = job.get("sessionId").or_else(|| input.get("sessionId"))
+    let session_id = job.get(crate::fields::identity::SESSION_ID).or_else(|| input.get(crate::fields::identity::SESSION_ID))
         .and_then(Value::as_str).map(str::to_string);
     let session_id = match session_id {
         Some(id) => id,
         None => context.state.store.put(crate::kinds::session::SESSION,&json!({
-            "title":prompt.chars().take(40).collect::<String>(),"agentId":input.get("agentId")
+            "title":prompt.chars().take(40).collect::<String>(),"agentId":input.get(crate::fields::identity::AGENT_ID)
         })).and_then(|session|session["id"].as_str().map(str::to_string))
             .ok_or("작업 세션을 저장할 수 없습니다.")?,
     };
@@ -731,8 +731,8 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
     let request = TurnRequest {
         client_turn_id: None, direct_chat: false, auto_mode: false,
         session_id: Some(session_id.clone()), input: goal,
-        agent_id: input["agentId"].as_str().map(str::to_string),
-        provider_id: input["providerId"].as_str().map(str::to_string),
+        agent_id: input[crate::fields::identity::AGENT_ID].as_str().map(str::to_string),
+        provider_id: input[crate::fields::identity::PROVIDER_ID].as_str().map(str::to_string),
         model: input["model"].as_str().map(str::to_string),
         attachment_ids: Vec::new(),
         tools_enabled: input["toolsEnabled"].as_bool().unwrap_or(true),
@@ -772,17 +772,17 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
         .and_then(|item|item.pointer("/metadata/executionId"))
         .and_then(Value::as_str)
         .and_then(|id|context.state.store.get(crate::kinds::execution::EXECUTION,id)
-            .filter(|run|run["sessionId"]==session_id)
+            .filter(|run|run[crate::fields::identity::SESSION_ID]==session_id)
             .map(|_|id.to_string()));
     // A team child can link to its Lead native run without conflating them.
     // There is no parent execution for independent user jobs.
     let parent_execution=input["teamJobId"].as_str()
         .and_then(|id|context.state.store.get(crate::kinds::job::JOB,id))
         .filter(|team|team["kind"]=="team"
-            &&team["input"]["sessionId"]==input["parentSessionId"])
-        .and_then(|team|team["executionId"].as_str().map(str::to_string))
+            &&team["input"][crate::fields::identity::SESSION_ID]==input["parentSessionId"])
+        .and_then(|team|team[crate::fields::identity::EXECUTION_ID].as_str().map(str::to_string))
         .filter(|id|context.state.store.get(crate::kinds::execution::EXECUTION,id).is_some_and(|run|
-            run["sessionId"]==input["parentSessionId"]));
+            run[crate::fields::identity::SESSION_ID]==input["parentSessionId"]));
     let result=json!({
         "sessionId":message.as_ref().and_then(|item|item.get("session_id")),
         "messageId":message.as_ref().and_then(|item|item.get("id")),
@@ -790,7 +790,7 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
         "externalRunId":external_run
     });
     let mut checkpoint=json!({"promptState":{"inFlight":false,"result":result}});
-    if let Some(id)=&native_execution {checkpoint["executionId"]=json!(id);}
+    if let Some(id)=&native_execution {checkpoint[crate::fields::identity::EXECUTION_ID]=json!(id);}
     if let Some(id)=&parent_execution {checkpoint["parentExecutionId"]=json!(id);}
     context.checkpoint(checkpoint)?;
     Ok(result)
@@ -814,7 +814,7 @@ async fn run_resume(context: &JobContext, job: &Value) -> Result<Value, String> 
         }));
     }
     let prompt = input["prompt"].as_str().unwrap_or("").to_string();
-    let session_id = input["sessionId"]
+    let session_id = input[crate::fields::identity::SESSION_ID]
         .as_str()
         .filter(|value| !value.is_empty())
         .ok_or("재개 작업에 sessionId가 필요합니다.")?
@@ -831,8 +831,8 @@ async fn run_resume(context: &JobContext, job: &Value) -> Result<Value, String> 
         session_id: Some(session_id.clone()),
         input: prompt,
         attachment_ids: Vec::new(),
-        agent_id: input["agentId"].as_str().map(str::to_string),
-        provider_id: input["providerId"].as_str().map(str::to_string),
+        agent_id: input[crate::fields::identity::AGENT_ID].as_str().map(str::to_string),
+        provider_id: input[crate::fields::identity::PROVIDER_ID].as_str().map(str::to_string),
         model: input["model"].as_str().map(str::to_string),
         tools_enabled: input["toolsEnabled"].as_bool().unwrap_or(true),
         tools_execution_enabled: input["toolsExecutionEnabled"].as_bool().unwrap_or(true),

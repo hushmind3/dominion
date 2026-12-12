@@ -171,7 +171,7 @@ pub fn scoped_workspace(state: &AppState, session: &Value) -> Result<Option<Path
     let Some(raw) = owned["path"].as_str() else {
         return Ok(None);
     };
-    let job = owned["jobId"]
+    let job = owned[crate::fields::identity::JOB_ID]
         .as_str()
         .ok_or("격리 작업 식별자가 없습니다.")?;
     let expected = state
@@ -201,7 +201,7 @@ pub async fn hydrate_team_verifier(
     if job["dependencyHydrationInFlight"]==true{
         return Err("needs_review: 이전 패치 적용의 결과가 확정되지 않았습니다.".into());
     }
-    let session_id=job["input"]["sessionId"].as_str()
+    let session_id=job["input"][crate::fields::identity::SESSION_ID].as_str()
         .ok_or("검증 Worker 세션이 없습니다.")?;
     let session=context.state.store.get(crate::kinds::session::SESSION,session_id)
         .ok_or("검증 Worker의 격리 세션이 없습니다.")?;
@@ -220,7 +220,7 @@ pub async fn hydrate_team_verifier(
                 return Err("외부 또는 미완료된 Worker의 패치를 적용하지 않습니다.".into());
             }
             if row["input"]["delegationProfile"]!="implementation"{continue;}
-            let upstream_session=row["input"]["sessionId"].as_str()
+            let upstream_session=row["input"][crate::fields::identity::SESSION_ID].as_str()
                 .and_then(|id|context.state.store.get(crate::kinds::session::SESSION,id))
                 .ok_or("선행 구현의 격리 세션이 없습니다.")?;
             let source=scoped_workspace(&context.state,&upstream_session)?
@@ -253,7 +253,7 @@ pub async fn hydrate_team_verifier(
 }
 
 pub async fn freeze_result(state: &AppState, job: &Value) -> Result<(), String> {
-    let Some(session) = job["input"]["sessionId"]
+    let Some(session) = job["input"][crate::fields::identity::SESSION_ID]
         .as_str()
         .and_then(|id| state.store.get(crate::kinds::session::SESSION, id))
     else {
@@ -300,7 +300,7 @@ pub async fn inspect(workspace: &Path, diff: bool) -> Result<Value, String> {
 }
 
 pub async fn integrate(ctx: &ToolContext<'_>, args: &Value) -> Result<Value, String> {
-    let id = args["jobId"].as_str().ok_or("작업 식별자가 필요합니다.")?;
+    let id = args[crate::fields::identity::JOB_ID].as_str().ok_or("작업 식별자가 필요합니다.")?;
     let job = ctx.store.get(crate::kinds::job::JOB, id).ok_or("위임 작업이 없습니다.")?;
     if job["input"]["parentSessionId"] != ctx.session_id || job["status"] != "completed" {
         return Err("이 세션이 위임한 완료 작업만 통합할 수 있습니다.".into());
@@ -311,7 +311,7 @@ pub async fn integrate(ctx: &ToolContext<'_>, args: &Value) -> Result<Value, Str
     let session = ctx
         .store
         .get(crate::kinds::session::SESSION,
-            job["input"]["sessionId"]
+            job["input"][crate::fields::identity::SESSION_ID]
                 .as_str()
                 .ok_or("자식 세션이 없습니다.")?,
         )

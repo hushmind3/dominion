@@ -133,7 +133,7 @@ pub async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Re
         )
             .into_response();
     }
-    if let Some(session) = execution["sessionId"].as_str() {
+    if let Some(session) = execution[crate::fields::identity::SESSION_ID].as_str() {
         state.cancel_session(session);
     }
     let now = chrono::Utc::now().to_rfc3339();
@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(page["after"],9999);
         assert_eq!(page["nextAfter"],1);
         assert_eq!(page["historyTruncated"],true);
-        assert_eq!(page["events"][0]["runRef"]["executionId"],"run");
+        assert_eq!(page["events"][0]["runRef"][crate::fields::identity::EXECUTION_ID],"run");
         let _=std::fs::remove_dir_all(dir);
     }
 
@@ -265,7 +265,7 @@ mod tests {
         let body=axum::body::to_bytes(response.into_body(),65536).await.unwrap();
         let records:Vec<Value>=serde_json::from_slice(&body).unwrap();
         assert_eq!(records.len(),1);
-        assert_eq!(records[0]["runId"],"run-a");
+        assert_eq!(records[0][crate::fields::identity::RUN_ID],"run-a");
         assert_eq!(execution_operations(State(state.clone()),Path("missing".into())).await.status(),StatusCode::NOT_FOUND);
         let _=std::fs::remove_dir_all(&dir);
     }
@@ -284,10 +284,10 @@ mod tests {
         assert_eq!(response.status(),StatusCode::OK);
         let bytes=axum::body::to_bytes(response.into_body(),65536).await.unwrap();
         let view:Value=serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(view["executionId"],"a");
+        assert_eq!(view[crate::fields::identity::EXECUTION_ID],"a");
         assert_eq!(view["strategyDecision"]["selected"],"bundle:a");
         assert_eq!(view["algorithmUsages"].as_array().unwrap().len(),1);
-        assert_eq!(view["algorithmUsages"][0]["executionId"],"a");
+        assert_eq!(view["algorithmUsages"][0][crate::fields::identity::EXECUTION_ID],"a");
         assert_eq!(decisions(State(state.clone()),Path("missing".into())).await.status(),StatusCode::NOT_FOUND);
         drop(state);
         let _=std::fs::remove_dir_all(dir);
@@ -312,7 +312,7 @@ mod tests {
         assert_eq!(first["schemaVersion"],1);
         assert_eq!(first["events"].as_array().unwrap().len(),1);
         assert_eq!(first["hasMore"],true);
-        assert_eq!(first["events"][0]["runRef"]["executionId"],"exec-a");
+        assert_eq!(first["events"][0]["runRef"][crate::fields::identity::EXECUTION_ID],"exec-a");
         let cursor=first["nextAfter"].as_u64().unwrap();
         let second=run_events(State(state.clone()),Path("exec-a".into()),
             Query(EventCursor{after:Some(cursor),limit:Some(10)})).await;

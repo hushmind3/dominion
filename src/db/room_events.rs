@@ -43,7 +43,7 @@ pub(super) fn insert_room_event(
     ).optional().map_err(|e|e.to_string())?
         .ok_or("room event message is not committed")?;
     let metadata:Value=serde_json::from_str(&record.2).map_err(|e|e.to_string())?;
-    if metadata["roomId"].as_str().is_some_and(|id|id!=room_id){
+    if metadata[crate::fields::identity::ROOM_ID].as_str().is_some_and(|id|id!=room_id){
         return Err("room event metadata crosses a room".into());
     }
     let (author,reply_to,origin_run)=match kind{
@@ -58,7 +58,7 @@ pub(super) fn insert_room_event(
             // Older transcripts may predate this projection; bootstrap only
             // the real owner event with matching room and session provenance.
             insert_room_event(conn,room_id,session_id,parent,"owner_message")?;
-            let run=metadata["executionId"].as_str().filter(|id|!id.is_empty());
+            let run=metadata[crate::fields::identity::EXECUTION_ID].as_str().filter(|id|!id.is_empty());
             if let Some(run)=run{
                 let owner=conn.query_row(
                     "SELECT json_extract(data,'$.sessionId') FROM records

@@ -59,7 +59,7 @@ pub(crate) fn private_system_prompt_preview(
     if let Some(id) = session_id {
         let session = state.store.get(crate::kinds::session::SESSION, id)
             .ok_or("선택한 대화를 찾을 수 없습니다.")?;
-        if session["roomId"].is_string() {
+        if session[crate::fields::identity::ROOM_ID].is_string() {
             return Err("그룹 대화의 시스템 프롬프트는 그룹 화면에서 확인하세요.".into());
         }
     }

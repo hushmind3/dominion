@@ -114,12 +114,12 @@ pub fn definitions() -> Vec<Value> {
             "maxParallel":json!({"type":"integer","minimum":1,"maximum":4}),
             "workerBudget":json!({"type":"integer","minimum":1})
         }),vec!["goal"])),
-        tool("team_integrate","Integrate all verified isolated implementation patches of a completed team in deterministic order, after the normal mutation approval (approval required)",object(json!({"jobId":text("Completed Lead team job ID")}),vec!["jobId"])),
-        tool("task_integrate","Integrate a completed isolated child patch into this parent workspace (approval required)",object(json!({"jobId":text("Completed child job id")}),vec!["jobId"])),
+        tool("team_integrate","Integrate all verified isolated implementation patches of a completed team in deterministic order, after the normal mutation approval (approval required)",object(json!({"jobId":text("Completed Lead team job ID")}),vec![crate::fields::identity::JOB_ID])),
+        tool("task_integrate","Integrate a completed isolated child patch into this parent workspace (approval required)",object(json!({"jobId":text("Completed child job id")}),vec![crate::fields::identity::JOB_ID])),
         tool("goal_start","Register a long-running objective as a durable goal. The goal loop continues it round after round until goal_finish closes it or an owner approval blocks it. Re-registering the same open goal returns the existing one.",object(json!({"goal":text("Objective statement, 1-4000 characters")}),vec!["goal"])),
         tool("goal_status","List this session's goals with status (open/done/blocked), round counters, and the last round summary",object(json!({}),vec![])),
         tool("goal_finish","Close one of this session's goals: \"done\" when the objective is fully met, \"blocked\" when owner input is required to proceed",object(json!({"goalId":text("Goal id from goal_start or goal_status"),"status":json!({"type":"string","enum":["done","blocked"]}),"note":text("Optional closing summary, max 2000 characters")}),vec!["goalId","status"])),
-        tool("task_status", "Check a delegated task's status or its parent-scoped Lead/Worker DAG", object(json!({"jobId": text("Job id"),"includeTeam":json!({"type":"boolean","description":"Include the sibling task DAG with status and dependency edges but no raw prompts"}),"waitSeconds":json!({"type":"integer","minimum":0,"maximum":60,"description":"완료 이벤트를 기다릴 최대 초. 실행 중이면 30~60으로 기다려 반복 모델 조회를 피합니다. 기본 0."})}), vec!["jobId"])),
+        tool("task_status", "Check a delegated task's status or its parent-scoped Lead/Worker DAG", object(json!({"jobId": text("Job id"),"includeTeam":json!({"type":"boolean","description":"Include the sibling task DAG with status and dependency edges but no raw prompts"}),"waitSeconds":json!({"type":"integer","minimum":0,"maximum":60,"description":"완료 이벤트를 기다릴 최대 초. 실행 중이면 30~60으로 기다려 반복 모델 조회를 피합니다. 기본 0."})}), vec![crate::fields::identity::JOB_ID])),
         tool("account_status", "List OAuth accounts connected to DOMINION", object(json!({}), vec![])),
         tool("browser_control", "Control a local Chrome/Chromium window: open pages, observe text and interactive elements, click, type, press keys and capture screenshots (approval required). With profile \"user\" it uses the operator's real Chrome profile so existing logins carry over; the default \"managed\" profile is isolated.", object(json!({
             "action": json!({"type": "string", "enum": ["status", "open", "observe", "click", "type", "press", "screenshot", "close"]}),
@@ -348,7 +348,7 @@ pub async fn execute(
         "team_execute" => {
             let submitted=crate::addons::team_orchestrator::start(ctx,args,run_id).await?;
             if args["wait"]==false{return Ok(delegation::model_job_result(submitted,"submitted"));}
-            let job_id=submitted["jobId"].as_str().ok_or("팀 작업 식별자가 없습니다.")?;
+            let job_id=submitted[crate::fields::identity::JOB_ID].as_str().ok_or("팀 작업 식별자가 없습니다.")?;
             let result=delegation::task_status(ctx,&json!({"jobId":job_id,"waitSeconds":60})).await?;
             Ok(delegation::model_job_result(result,"submitted"))
         },

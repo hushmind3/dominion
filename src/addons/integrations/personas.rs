@@ -276,7 +276,7 @@ fn import_with_roots(
     } else {
         PROFILES.iter().map(|item| item.0.to_string()).collect()
     };
-    let provider = if let Some(id) = body["providerId"].as_str().filter(|id| !id.is_empty()) {
+    let provider = if let Some(id) = body[crate::fields::identity::PROVIDER_ID].as_str().filter(|id| !id.is_empty()) {
         Some(
             state
                 .store

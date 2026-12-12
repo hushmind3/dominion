@@ -86,8 +86,8 @@ fn validated_config(state: &AppState, id: &str, previous: &Value, body: &Value) 
     if !body.is_object() {
         return Err(bad("회의실 객체가 필요합니다."));
     }
-    if let Some(binding) = body.get("sessionId") {
-        if binding != &previous["sessionId"] {
+    if let Some(binding) = body.get(crate::fields::identity::SESSION_ID) {
+        if binding != &previous[crate::fields::identity::SESSION_ID] {
             return Err(bad("회의실의 대화 세션은 변경할 수 없습니다."));
         }
     }
@@ -149,7 +149,7 @@ fn validated_config(state: &AppState, id: &str, previous: &Value, body: &Value) 
     let mut seen_models = HashSet::new();
     for entry in &models_source {
         let provider_id = entry
-            .get("providerId")
+            .get(crate::fields::identity::PROVIDER_ID)
             .and_then(Value::as_str)
             .filter(|value| !value.is_empty())
             .ok_or_else(|| bad("방 모델에 providerId가 필요합니다."))?;

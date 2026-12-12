@@ -68,7 +68,7 @@ pub struct Execution {
 impl Execution {
     pub fn finish(&self) {
         let Some(b) =
-            binding(&self.state, &self.session).filter(|b| b["executionId"] == self.execution)
+            binding(&self.state, &self.session).filter(|b| b[crate::fields::identity::EXECUTION_ID] == self.execution)
         else {
             return;
         };
@@ -151,7 +151,7 @@ pub fn begin(state: &AppState, session: &Value, execution: &str) -> Result<Execu
             .as_str()
             .ok_or("부모 예산 식별자가 없습니다.")?
             .to_string();
-        b["executionId"] = json!(execution);
+        b[crate::fields::identity::EXECUTION_ID] = json!(execution);
         b["status"] = json!("active");
         mutate(state, &tree_id, |tree, _| {
             let a = tree.account(
@@ -192,14 +192,14 @@ pub fn refresh_after_observation(state: &AppState, execution_id: &str) -> Result
         .store
         .get(crate::kinds::execution::EXECUTION, execution_id)
         .ok_or("실행 기록이 없습니다.")?;
-    let session = run["sessionId"].as_str().ok_or("세션이 없습니다.")?;
+    let session = run[crate::fields::identity::SESSION_ID].as_str().ok_or("세션이 없습니다.")?;
     if state.active.lock().unwrap().contains(session) {
         return Err("실행 중인 예산은 복구할 수 없습니다.".into());
     }
     let Some(mut binding) = state
         .store
         .get(crate::kinds::budget::BUDGET_BINDING, session)
-        .filter(|b| b["executionId"] == execution_id)
+        .filter(|b| b[crate::fields::identity::EXECUTION_ID] == execution_id)
     else {
         return Ok(());
     };
@@ -291,12 +291,12 @@ pub fn enqueue_team(
     let binding = binding(state, parent_session).ok_or("팀을 생성할 부모 실행 예산이 없습니다.")?;
     let tree_id = binding["treeId"].as_str().ok_or("팀 예산 트리가 없습니다.")?.to_string();
     let parent = binding["accountId"].as_str().ok_or("부모 예산 계정이 없습니다.")?.to_string();
-    if team["kind"] != "team" || team["input"]["sessionId"] != parent_session {
+    if team["kind"] != "team" || team["input"][crate::fields::identity::SESSION_ID] != parent_session {
         return Err("팀 작업은 실제 부모 실행 세션에만 속할 수 있습니다.".into());
     }
     let child_ids = children.iter().map(|(session, job)| {
         let id = session["id"].as_str().ok_or("하위 세션 ID가 없습니다.")?;
-        if job["kind"] != "prompt" || job["input"]["sessionId"] != id
+        if job["kind"] != "prompt" || job["input"][crate::fields::identity::SESSION_ID] != id
             || job["input"]["parentSessionId"] != parent_session
             || job["input"]["teamJobId"] != team["id"] {
             return Err("팀 Worker의 세션, 소유권 또는 작업 종류가 잘못되었습니다.".into());
@@ -871,7 +871,7 @@ pub fn reconcile(
     details: &str,
 ) -> Result<Value, String> {
     if execution["status"] == "running"
-        || execution["sessionId"]
+        || execution[crate::fields::identity::SESSION_ID]
             .as_str()
             .is_some_and(|id| state.active.lock().unwrap().contains(id))
     {

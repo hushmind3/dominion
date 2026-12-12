@@ -73,7 +73,7 @@ fn short_id(id: &str) -> String {
 /// The approval-request report: what is being asked, where, and how to answer.
 pub fn approval_request_text(approval: &Value) -> String {
     let tool = approval["tool"].as_str().unwrap_or("unknown");
-    let session = approval["sessionId"].as_str().unwrap_or("?");
+    let session = approval[crate::fields::identity::SESSION_ID].as_str().unwrap_or("?");
     let id = approval["id"].as_str().unwrap_or("?");
     let args_full = approval["args"].to_string();
     let args: String = args_full.chars().take(300).collect();
@@ -204,7 +204,7 @@ pub fn report_approval(state: &AppState, approval: &Value) -> usize {
 fn job_report_text(job: &Value) -> Option<String> {
     let id = job["id"].as_str().unwrap_or("");
     let kind = job["kind"].as_str().unwrap_or("job");
-    let session = job["input"]["sessionId"].as_str().unwrap_or("?");
+    let session = job["input"][crate::fields::identity::SESSION_ID].as_str().unwrap_or("?");
     match job["status"].as_str() {
         Some("completed") => Some(format!("✅ 작업 완료: {kind} ({id}) · 세션: {session}")),
         Some("failed") => {
@@ -274,7 +274,7 @@ fn report_to_enabled_rooms(state: &AppState, text: &str, metadata: Value) -> usi
         if !crate::engine::extensions::channels::enabled_binding(state, &config) {
             continue;
         }
-        let room_id = config["roomId"].as_str().unwrap_or("");
+        let room_id = config[crate::fields::identity::ROOM_ID].as_str().unwrap_or("");
         if write_relay_message(state, room_id, text, metadata.clone()) {
             written += 1;
         }

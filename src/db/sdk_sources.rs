@@ -90,7 +90,7 @@ impl Store {
             if claim["fingerprint"]!=fingerprint || claim["pluginId"]!=plugin {
                 return Err("retry_conflict".into());
             }
-            return Ok((claim["runId"].as_str().ok_or("invalid_claim")?.into(),false));
+            return Ok((claim[crate::fields::identity::RUN_ID].as_str().ok_or("invalid_claim")?.into(),false));
         }
         // One active task per plugin and a bounded daily allowance. These
         // limits are checked under the same transaction as admission.
