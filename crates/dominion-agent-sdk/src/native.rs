@@ -370,6 +370,10 @@ impl<'a> Session<'a> {
             }
         }
     }
+    /// Independent evidence check for native file/acceptance criteria.
+    /// Part of the documented Native API surface (NATIVE-API.md); no in-crate
+    /// caller yet — hosts reach it through their own session driver.
+    #[allow(dead_code)]
     async fn evidence(&self,criterion:Value)->Result<bool,String>{
         self.admit(Operation::Evidence{criterion:criterion.clone()}).await?;
         let result=self.host.check_evidence(&self.request.id,criterion).await?;

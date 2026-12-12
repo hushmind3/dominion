@@ -59,9 +59,6 @@ pub(super) fn append_http_chunk(output:&mut Vec<u8>,chunk:&[u8])->bool {
     chunk.len()>room
 }
 
-pub(crate) async fn http_fetch(url:&str)->Result<Value,String>{
-    http_fetch_range(url,0,8000).await
-}
 pub(crate) async fn http_fetch_range(url:&str,start:usize,maximum:usize)->Result<Value,String>{
     tokio::time::timeout(Duration::from_secs(12),http_fetch_inner(url,start,maximum.clamp(512,16000)))
         .await.map_err(|_|"웹페이지 읽기 시간이 초과됐습니다.")?

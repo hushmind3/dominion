@@ -527,10 +527,6 @@ fn llama_server_bin() -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-fn llama_available() -> bool {
-    llama_server_bin().is_some()
-}
-
 fn llama_server_bin_for(state: &AppState) -> Option<PathBuf> {
     if let Ok(path) = std::env::var("DOMINION_LLAMA_SERVER") {
         let path = PathBuf::from(path);
@@ -1837,6 +1833,7 @@ fn windows_physical_memory() -> (u64, u64) {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn meminfo_bytes(contents: &str, name: &str) -> u64 {
     contents.lines().find_map(|line| {
         line.strip_prefix(name)?.split_whitespace().next()?
@@ -1863,6 +1860,7 @@ fn total_memory() -> u64 {
             return meminfo_bytes(&text, "MemTotal:");
         }
     }
+    #[cfg(not(target_os = "windows"))]
     0
 }
 
@@ -1896,6 +1894,7 @@ fn available_memory() -> u64 {
             }
         }
     }
+    #[cfg(not(target_os = "windows"))]
     0
 }
 
@@ -2995,7 +2994,7 @@ fn promote_download_file(partial: &Path, target: &Path) -> Result<(), String> {
     // rename onto an existing file; preserve the old model as a fallback.
     match std::fs::rename(partial, target) {
         Ok(()) => Ok(()),
-        Err(first) if target.is_file() => {
+        Err(_first) if target.is_file() => {
             let backup = PathBuf::from(format!("{}.dominion-previous", target.display()));
             if backup.exists() {
                 return Err(format!("이전 모델 백업 파일이 남아 있습니다: {}", backup.display()));

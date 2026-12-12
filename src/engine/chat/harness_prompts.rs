@@ -59,9 +59,6 @@ pub(crate) fn legacy_slot(id:&str)->bool{
     matches!(id,"identity.chat"|"identity.web"|"chat.lightweight_alt"|
         "chat.general"|"chat.lightweight_ko"|"agent.general")
 }
-pub(crate) fn customized_text(state:&AppState,id:&str)->Option<String>{
-    stored(state,id).and_then(|v|v["text"].as_str().map(str::to_string))
-}
 pub(crate) fn revision(state:&AppState,id:&str)->String{
     stored(state,id).and_then(|v|v["revision"].as_str().map(str::to_string))
         .unwrap_or_else(||"builtin".to_string())

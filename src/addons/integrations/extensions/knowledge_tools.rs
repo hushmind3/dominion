@@ -2,7 +2,7 @@
 //! native tool request into long-term storage or reusable skill records.
 //! The built-in tool dispatcher retains the same approval/journal entrypoint.
 use super::{enabled,Extension};
-use crate::{engine::{memory,tools::ToolContext},state::AppState};
+use crate::engine::{memory,tools::ToolContext};
 use serde_json::{json,Value};
 
 fn required(args:&Value,key:&str)->Result<String,String>{
@@ -75,11 +75,4 @@ pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,S
         },
         _=>unreachable!(),
     }
-}
-
-/// Kept as an independent function to allow admission tests without an
-/// actual MCP server, memory extraction model or browser service.
-pub fn tool_available(state:&AppState,session_id:&str,agent_id:Option<&str>,name:&str)->bool{
-    super::Extension::from_tool(name)
-        .is_some_and(|ext|enabled(state,session_id,agent_id,ext))
 }

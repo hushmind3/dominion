@@ -2,7 +2,7 @@
 //! remain with the host; all procedure decisions are shared with the SDK.
 use serde_json::Value;
 use std::path::Path;
-pub use dominion_algorithms::procedure::{unverified,applies,missing_requirement,sort_operations,operation_succeeded,ready_intent};
+pub use dominion_algorithms::procedure::{applies,missing_requirement,sort_operations,operation_succeeded,ready_intent};
 use dominion_algorithms::procedure::{safe_relative,operation_matches};
 
 fn tool_catalog() -> std::collections::HashSet<String> {

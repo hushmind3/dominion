@@ -19,49 +19,6 @@ pub fn prepare_acceptance_checks(state:&AppState,input:&str)->Value {
 pub fn check_acceptance(state:&AppState,input:&str,checks:&Value,evidence:&[Value])->Vec<String>{
     acceptance_gaps(state,input,checks,evidence)
 }
-pub fn validate_criteria(criteria: &Value) -> Result<(), String> {
-    let items = criteria
-        .as_array()
-        .ok_or("successCriteria는 배열이어야 합니다.")?;
-    if items.len() > 20 {
-        return Err("검증 조건은 최대 20개입니다.".into());
-    }
-    for item in items {
-        let kind = item
-            .get("type")
-            .and_then(Value::as_str)
-            .ok_or("검증 조건의 type이 필요합니다.")?;
-        let required: &[&str] = match kind {
-            "file_exists" | "file_absent" | "file_changed" => &["path"],
-            "file_contains" => &["path", "contains"],
-            "file_equals" => &["path", "content"],
-            "tool_succeeded" => &["tool"],
-            "command_succeeded" => &["command"],
-            _ => return Err(format!("지원하지 않는 검증 조건: {kind}")),
-        };
-        if let Some(path) = item.get("path").and_then(Value::as_str) {
-            let path = Path::new(path);
-            if !path.is_absolute()
-                && path
-                    .components()
-                    .any(|part| matches!(part, Component::ParentDir))
-            {
-                return Err("상대 검증 경로는 워크스페이스 안에 있어야 합니다.".into());
-            }
-        }
-        for key in required {
-            let value = item
-                .get(*key)
-                .and_then(Value::as_str)
-                .filter(|s| !s.trim().is_empty())
-                .ok_or_else(|| format!("{kind} 조건에 {key}가 필요합니다."))?;
-            if value.len() > 4096 {
-                return Err("검증 조건 값이 너무 깁니다.".into());
-            }
-        }
-    }
-    Ok(())
-}
 pub(crate) fn looks_actionable(goal: &str) -> bool {
     [
         "만들",

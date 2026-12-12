@@ -24,13 +24,6 @@ struct BitmapInfo {
     bi_clr_important: u32,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Point {
-    x: i32,
-    y: i32,
-}
-
 #[link(name = "user32")]
 extern "system" {
     fn GetSystemMetrics(index: i32) -> i32;

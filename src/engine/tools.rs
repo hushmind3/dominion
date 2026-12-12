@@ -7,7 +7,6 @@ mod native_web;
 use native_github::{github_api,github_file_read,github_file_update};
 #[cfg(test)]
 use native_github::github_file_url;
-pub(crate) use native_web::http_fetch;
 use native_web::http_fetch_range;
 use native_web::web_search;
 #[cfg(test)]

@@ -379,7 +379,9 @@ pub fn retrieve_with_execution(
         .as_ref()
         .and_then(|algorithm| algorithm["parameters"]["failureBoost"].as_f64())
         .unwrap_or(2.0);
-    let kernel = retrieval.as_ref().and_then(|algorithm|algorithm["implementation"].as_str()).unwrap_or("local-semantic-hybrid-2026");
+    // `rank_authorized` ignores its kernel argument today (single local
+    // hybrid ranker); the implementation string is consulted only through the
+    // adaptive cache key, not here.
     let candidates=state.store.all("experience").into_iter().filter(|record|record["status"].as_str()==Some("active")&&visible(record,scope)).collect::<Vec<_>>();
     let ids=adaptive_cache().lock().unwrap().remove(&adaptive_key(state,scope,query,execution_id));
     let selected=if let Some(ids)=ids {

@@ -1602,9 +1602,8 @@ mod tests {
             "do not waste a cache write on the changing latest owner request");
         let count=planned.to_string().matches("cache_control").count();
         assert_eq!(count,4,"Anthropic permits at most four cache breakpoints");
-        let mut rejected=planned.clone();
         // No original/provider history mutation; retry must use original.
-        rejected=original.clone();
+        let rejected=original.clone();
         assert_eq!(rejected,original);
         let mut simple=json!({"system":"STATIC","messages":[
             {"role":"user","content":[{"type":"text","text":"first"}]}]});

@@ -92,10 +92,6 @@ fn now_millis() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
-fn ok_data(value: Value) -> Json<Value> {
-    Json(json!({"data": value}))
-}
-
 // ---------------------------------------------------------------- accounts
 
 pub async fn me(State(state): State<AppState>) -> Json<Value> {

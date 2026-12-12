@@ -1191,15 +1191,6 @@ impl Store {
         .flatten()
     }
 
-    /// Persist a manual observation and its native execution state together.
-    /// No resume can see a resolved effect with an unresolved checkpoint.
-    pub fn put_native_observation(&self, records: &[(&str, Value)]) -> Result<(), String> {
-        let mut conn=self.conn.lock().unwrap();
-        let tx=conn.transaction().map_err(|e|e.to_string())?;
-        for (kind,value) in records {upsert_tx(&tx,kind,value)?;}
-        tx.commit().map_err(|e|e.to_string())
-    }
-
     pub fn put(&self, kind: &str, value: &Value) -> Option<Value> {
         let object = value.as_object()?;
         let id = object
@@ -2314,15 +2305,6 @@ impl Store {
             "estimatedCalls": estimated,
             "groups": groups,
         })
-    }
-
-    /// Token totals for one session, including calls made before usage was
-    /// attached to messages. Audit is the durable source of truth.
-    pub fn session_model_routes(&self, session_id: &str) -> Result<Vec<Value>, String> {
-        let conn=self.conn.lock().unwrap();
-        let mut stmt=conn.prepare("SELECT DISTINCT json_extract(detail,'$.providerId'), json_extract(detail,'$.model') FROM audit WHERE event='model.usage' AND json_extract(detail,'$.sessionId')=?1").map_err(|e|e.to_string())?;
-        let rows=stmt.query_map([session_id],|row|Ok(json!({"providerId":row.get::<_,String>(0)?,"model":row.get::<_,String>(1)?}))).map_err(|e|e.to_string())?;
-        rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
     }
 
     pub fn session_usage(&self, session_id: &str) -> Value {

@@ -596,7 +596,7 @@ async fn run_turn_body(
         if remaining==0{return Err("SDK의 누적 모델 호출 한도에 도달했습니다.".into());}
         max_rounds=if request.direct_chat { 1 } else { remaining as usize };
     }
-    let mut max_tools=if request.direct_chat { 0 } else { decision_limits.max_tools };
+    let max_tools=if request.direct_chat { 0 } else { decision_limits.max_tools };
     let elapsed_limit=elapsed_limit_for(&session);
     let simple_creation_target = if !session["roomId"].is_string() {
         simple_file_creation(state,&request.input,&acceptance)

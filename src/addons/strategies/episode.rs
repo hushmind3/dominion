@@ -174,15 +174,6 @@ pub fn set_root_outcome(
     state.store.put("task_episode", &episode)
 }
 
-pub fn goal_outcome(status: &str) -> &'static str {
-    match status {
-        "completed" => "succeeded",
-        "cancelled" => "cancelled",
-        "needs_review" => "unknown",
-        _ => "failed",
-    }
-}
-
 /// A verified success belongs to the root task, not to each room speaker or
 /// goal iteration that reused the same evidence.
 pub fn success_marker_id(task_id: &str) -> String {

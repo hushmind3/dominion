@@ -1055,51 +1055,6 @@ pub fn rebuild_stats_from_usage(state: &AppState) -> Result<Value, String> {
     Ok(report)
 }
 
-/// A compact per-agent view of which judgment kernels have worked.
-pub fn agent_context_block(state: &AppState, agent_id: &str) -> Option<(String, Vec<Value>)> {
-    let stats = state
-        .store
-        .all("algorithm_stat")
-        .into_iter()
-        .filter(|stat| {
-            stat["agentId"].as_str() == Some(agent_id)
-                || stat["agentId"].as_str() == Some("global")
-        })
-        .collect::<Vec<_>>();
-    if stats.is_empty() {
-        return None;
-    }
-    let mut best = std::collections::BTreeMap::new();
-    for stat in &stats {
-        let kind = stat["kind"].as_str().unwrap_or("");
-        let rate = stat["successRate"].as_f64().unwrap_or(0.0);
-        let uses = stat["uses"].as_u64().unwrap_or(0);
-        let entry = best.entry(kind.to_string()).or_insert((0.0, 0_u64, String::new()));
-        if (rate, uses) > (entry.0, entry.1) {
-            *entry = (rate, uses, stat["revision"].as_str().unwrap_or("").to_string());
-        }
-    }
-    if best.is_empty() {
-        return None;
-    }
-    let mut block = String::from("Algorithm performance for this bot:");
-    let mut items = Vec::new();
-    for (kind, (rate, uses, revision)) in best {
-        block.push_str(&format!(
-            "\n- {kind}: {:.0}% success over {uses} uses",
-            rate * 100.0
-        ));
-        items.push(json!({
-            "kind": "algorithm_stat",
-            "algorithmKind": kind,
-            "revision": revision,
-            "uses": uses,
-            "successRate": rate,
-        }));
-    }
-    Some((block, items))
-}
-
 pub fn register(state: &AppState, body: &Value) -> Result<Value, String> {
     let kind = body["kind"]
         .as_str()

@@ -659,6 +659,57 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
 
 - 전체 스위트 **997/997** 통과 (기존 996 + characterize 1). 회귀 없음.
 
+## 세그먼트 22: 데드 코드 제거 + 컴파일 경고 0 — ✅ 완료
+
+### 배경
+
+정독 보고에서 지목된 "#[allow(dead_code)] 다수 — 미사용 코드 방치" 및 빌드 경고
+(31건) 정리. 전부 호출 불가 코드라 동작 변경 없음 — 전체 스위트 997/997로 검증.
+
+### 제거/수정
+
+**완전 제거 (미호출 확인 후):**
+- `db.rs`: `put_native_observation`, `session_model_routes`
+- `verification.rs`: `validate_criteria`
+- `knowledge_tools.rs`: `tool_available` (+ 미사용 AppState import)
+- `gateway.rs`: `record_usage_total`
+- `providers.rs`: `claude_cli_authenticated`
+- `mobile.rs`: `ok_data`
+- `harness_prompts.rs`: `customized_text`
+- `capture.rs`: `Point` struct
+- `dev.rs`: `installation_running`
+- `models.rs`: `llama_available`
+- `native_web.rs`: `http_fetch` wrapper (+ `tools.rs` re-export)
+- `strategies/`: `agent_context_block`, `goal_outcome`, `evaluating`
+- `engine/chat/mod.rs`: 미사용 `context_oracle` 테스트 스캐폴딩 모듈
+
+**수정:**
+- `experience.rs`: 데드 `kernel` 바인딩 제거 (`rank_authorized`가 kernel 인자를
+  무시함을 확인 — `_kernel` — 후 주석으로 의도 기록)
+- `continuity.rs`: 테스트 내 죽은 대입 제거
+- `models.rs`: `meminfo_bytes`에 `#[cfg(target_os = "linux")]`, 플랫폼별
+  unreachable 트레일 `0`에 `#[cfg(not(target_os = "windows"))]`,
+  `Err(_first)` 바인딩
+- `runtime.rs`: 불필요 `mut` 제거
+- `room_knowledge.rs`: 테스트 미사용 `dir` → `_dir`
+- `team_orchestrator.rs`/`procedure.rs`/`api/chat.rs`: 미사용 import/re-export 제거
+
+**보류 (의도된 API 표면):**
+- SDK `Session::evidence`: NATIVE-API.md에 문서된 Native API 표면 —
+  `#[allow(dead_code)]` + 이유 주석 유지.
+
+### 검증
+
+- 빌드 경고 **31 → 0**.
+- 전체 스위트 **997/997** 통과.
+
+### 한계 / 후속 (남은 약점 — 다음 세그먼트)
+
+- 파일 과대 (db.rs ~3660, models.rs ~3900, rooms.rs ~2330): 책임 경계 재설계
+  필요한 대형 리팩터링 — 분리 후보 목록은 WORKLOG 세그먼트 23에서 착수 예정.
+- `serde_json::Value` 동적 구조: 전역 타입 안정성 개선은 광범위 — 별도 설계 필요.
+- 주석 영어/에러 한국어 혼재: 통일 시 광범위 diff — 정책 결정 후 진행.
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.
