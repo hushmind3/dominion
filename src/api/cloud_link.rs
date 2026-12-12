@@ -472,27 +472,30 @@ async fn sync_session(state: &AppState, client: &reqwest::Client, session: &str,
         return Err("Cloud 세션이 만료됐습니다. 다시 로그인하세요.".into());
     }
     let mut remote_version = link.last_version;
+    let mut local_changed = hash != link.last_hash;
     if pull.status().is_success() {
         let value: Value = pull.json().await.unwrap_or_default();
         remote_version = value["version"].as_i64().unwrap_or(link.last_version);
         if value["unchanged"].as_bool() == Some(true) {
-            if !hash.is_empty() && hash == link.last_hash && remote_version == link.last_version {
+            if !local_changed && remote_version == link.last_version {
                 return Ok("변경 없음".into());
             }
         } else if value["payload"].is_object() {
             let (records, messages) = apply_remote(state, &value["payload"]);
+            link.last_version = remote_version;
             if records + messages > 0 {
                 let (merged, truncated) = snapshot(state, link);
                 document = merged;
                 link.truncated = truncated;
                 hash = digest(&document);
-                link.last_version = remote_version;
-                let _ = push_snapshot(client, session, link, &document).await?;
-                link.last_sync_at = now();
-                link.last_hash = hash;
-                return Ok(format!("다른 기기 변경 {records}건·메시지 {messages}건 반영 후 v{} 저장", link.last_version));
+                local_changed = true;
             }
-            link.last_version = remote_version;
+            // Nothing new from the other device and nothing new here: adopt the
+            // remote version without writing, so two idle devices do not keep
+            // bumping the version against each other.
+            if !local_changed {
+                return Ok("변경 없음".into());
+            }
         }
     } else if pull.status() != StatusCode::NOT_MODIFIED {
         link.last_version = remote_version;
@@ -501,7 +504,11 @@ async fn sync_session(state: &AppState, client: &reqwest::Client, session: &str,
     link.last_version = version;
     link.last_sync_at = now();
     link.last_hash = hash;
-    Ok(format!("v{version} 저장"))
+    Ok(if link.truncated {
+        format!("v{version} 저장 · 오래된 메시지는 전송 한도(2 MB)로 제외")
+    } else {
+        format!("v{version} 저장")
+    })
 }
 
 async fn push_snapshot(client: &reqwest::Client, session: &str, link: &LinkState, document: &Value) -> Result<i64, String> {
