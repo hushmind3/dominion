@@ -1,4 +1,5 @@
 use crate::engine::adaptation::types::revision_hash;
+use crate::engine::experience;
 use crate::engine::memory::{self, MemoryScope};
 use crate::state::AppState;
 use serde_json::{json, Value};
@@ -73,7 +74,7 @@ pub fn propose(
         ).ok()? {
             if existing["kind"].as_str() != Some("strategy")
                 || existing["id"].as_str() == Some(id.as_str())
-                || !visible(&existing, scope)
+                || !experience::visible(&existing, scope)
             {
                 continue;
             }
@@ -259,19 +260,6 @@ fn similarity(left: &str, right: &str) -> f64 {
     intersection / union
 }
 
-fn visible(record: &Value, scope: &MemoryScope) -> bool {
-    if record["scope"].as_str() == Some("global") {
-        return true;
-    }
-    if record["partitionKey"].as_str() != Some(scope.partition_key.as_str()) {
-        return false;
-    }
-    if record["scope"].as_str() == Some("shared") {
-        return true;
-    }
-    record["agentId"].as_str() == scope.agent_id.as_deref()
-}
-
 fn baseline_success(state: &AppState, scope: &MemoryScope) -> f64 {
     let mut total = 0u64;
     let mut success = 0u64;
@@ -355,7 +343,7 @@ pub fn active_values_with_execution(
             ) && matches!(
                 improvement["kind"].as_str(),
                 Some("strategy" | "tool_policy")
-            ) && visible(improvement, scope)
+            ) && experience::visible(improvement, scope)
                 && (improvement["rollout"].as_str() != Some("canary")
                     || improvement["id"]
                         .as_str()
@@ -609,7 +597,7 @@ pub fn execution_updates(
         if !matches!(
             improvement["status"].as_str(),
             Some("adopted" | "validated")
-        ) || !visible(&improvement, &scope)
+        ) || !experience::visible(&improvement, &scope)
             || !applied.contains(id)
         {
             continue;

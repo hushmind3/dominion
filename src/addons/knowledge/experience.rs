@@ -88,28 +88,46 @@ pub async fn prime_retrieval(state:&AppState,scope:&MemoryScope,query:&str,execu
  cache.insert(version_key,ids);
 }
 
-pub(crate) fn visible(record: &Value, scope: &MemoryScope) -> bool {
+/// Scope classification shared by the experience visibility helpers.
+/// `Global` records bypass every check; `Partitioned` records live in the
+/// caller's partition; `Outside` records are not visible to this scope.
+enum RecordScope {
+    Global,
+    Partitioned,
+    Outside,
+}
+
+fn classify(record: &Value, scope: &MemoryScope) -> RecordScope {
     if record["scope"].as_str() == Some("global") {
-        return true;
+        return RecordScope::Global;
     }
-    if record["partitionKey"].as_str() != Some(scope.partition_key.as_str()) {
-        return false;
+    if record["partitionKey"].as_str() == Some(scope.partition_key.as_str()) {
+        RecordScope::Partitioned
+    } else {
+        RecordScope::Outside
     }
-    record["scope"].as_str() == Some("shared")
-        || record["agentId"].as_str() == scope.agent_id.as_deref()
+}
+
+pub(crate) fn visible(record: &Value, scope: &MemoryScope) -> bool {
+    match classify(record, scope) {
+        RecordScope::Global => true,
+        RecordScope::Outside => false,
+        RecordScope::Partitioned => {
+            record["scope"].as_str() == Some("shared")
+                || record["agentId"].as_str() == scope.agent_id.as_deref()
+        }
+    }
 }
 
 pub(crate) fn rule_visible(rule: &Value, scope: &MemoryScope) -> bool {
-    if rule["scope"].as_str() == Some("global") {
-        return true;
-    }
-    if rule["partitionKey"].as_str() != Some(scope.partition_key.as_str()) {
-        return false;
-    }
-    match rule["scope"].as_str() {
-        Some("shared") => true,
-        Some("agent") => rule["agentId"].as_str() == scope.agent_id.as_deref(),
-        _ => false,
+    match classify(rule, scope) {
+        RecordScope::Global => true,
+        RecordScope::Outside => false,
+        RecordScope::Partitioned => match rule["scope"].as_str() {
+            Some("shared") => true,
+            Some("agent") => rule["agentId"].as_str() == scope.agent_id.as_deref(),
+            _ => false,
+        },
     }
 }
 
@@ -1419,6 +1437,48 @@ mod tests {
         .unwrap();
         assert!(!retrieve(&state, &discord, "파일 작성", 5).is_empty());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Characterization: pins the exact visibility matrix of the experience
+    /// scope helpers so the upcoming dedup refactor cannot silently change
+    /// semantics. `visible` is permissive on unknown scopes (falls back to
+    /// agentId); `rule_visible` is fail-closed on them. Both are pure.
+    #[test]
+    fn visible_and_rule_visible_matrix_is_pinned() {
+        let scope = MemoryScope {
+            session_id: "s".into(),
+            agent_id: Some("a".into()),
+            partition_key: "local".into(),
+        };
+
+        // global bypasses partition and agent checks entirely.
+        assert!(visible(&json!({"scope": "global", "partitionKey": "other"}), &scope));
+        assert!(rule_visible(&json!({"scope": "global", "partitionKey": "other"}), &scope));
+
+        // shared inside the partition reaches any agent.
+        assert!(visible(&json!({"scope": "shared", "partitionKey": "local"}), &scope));
+        assert!(rule_visible(&json!({"scope": "shared", "partitionKey": "local"}), &scope));
+
+        // partition mismatch blocks everything except global.
+        assert!(!visible(&json!({"scope": "shared", "partitionKey": "other"}), &scope));
+        assert!(!rule_visible(&json!({"scope": "shared", "partitionKey": "other"}), &scope));
+
+        // agent scope matches on agentId only.
+        assert!(visible(&json!({"scope": "agent", "partitionKey": "local", "agentId": "a"}), &scope));
+        assert!(rule_visible(&json!({"scope": "agent", "partitionKey": "local", "agentId": "a"}), &scope));
+        assert!(!visible(&json!({"scope": "agent", "partitionKey": "local", "agentId": "b"}), &scope));
+        assert!(!rule_visible(&json!({"scope": "agent", "partitionKey": "local", "agentId": "b"}), &scope));
+
+        // a record without partitionKey is never visible in experience scope.
+        assert!(!visible(&json!({"scope": "shared"}), &scope));
+        assert!(!rule_visible(&json!({"scope": "shared"}), &scope));
+
+        // deliberate divergence: unknown scope values fall back to agentId in
+        // `visible`, but `rule_visible` stays fail-closed.
+        assert!(visible(&json!({"scope": "session", "partitionKey": "local", "agentId": "a"}), &scope));
+        assert!(!rule_visible(&json!({"scope": "session", "partitionKey": "local", "agentId": "a"}), &scope));
+        assert!(!visible(&json!({"scope": "session", "partitionKey": "local", "agentId": "b"}), &scope));
+        assert!(!rule_visible(&json!({"scope": "session", "partitionKey": "local", "agentId": "b"}), &scope));
     }
 }
 

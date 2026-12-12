@@ -634,6 +634,31 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
 - 프로브 실패 시 기존 실행 경로(Chrome 신규 기동)로 폴스루 — 동작 변경 없음.
 - 9222-9224 외 커스텀 포트는 env 오버라이드로만 지원.
 
+## 세그먼트 21: 스코프 가시성 로직 중복 제거 — ✅ 완료
+
+### 배경
+
+정독 보고에서 지목된 중복: `visible`/`rule_visible`의 partition 스코프 로직이
+세 곳에 산재 — `memory.rs::visible`(본체), `experience.rs::visible`/`rule_visible`,
+그리고 `strategies/improve.rs`의 private 사본(논리적으로 experience.rs와 완전 동일).
+
+### 변경
+
+- **`experience.rs`**: `classify()` + `RecordScope` enum(Global/Partitioned/Outside)으로
+  공통 스코프 분류 추출. `visible`/`rule_visible`는 동일 분류 above 각자의 허용 규칙만
+  수행. `rule_visible`의 fail-closed(unknown scope → false) 계약은 유지.
+- **`improve.rs`**: private `visible` 복사본 삭제 → `engine::experience::visible` 위임
+  (3개 호출 사이트). improvement 레코드는 partitionKey/scope/agentId 스키마가 동일하므로
+  동작 불변.
+- **characterize 테스트 추가**: `visible_and_rule_visible_matrix_is_pinned` — global
+  바이패스, partition 미스, shared/agent 매칭, partitionKey 부재, unknown scope
+  분(visible는 agentId 폴백, rule_visible는 fail-closed)을 매트릭스로 고정.
+  리팩터링 중 이 테스트가 global 경로 회귀를 잡아냄 (TDD 가치 검증).
+
+### 검증
+
+- 전체 스위트 **997/997** 통과 (기존 996 + characterize 1). 회귀 없음.
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.
