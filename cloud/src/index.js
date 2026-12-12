@@ -81,7 +81,7 @@ async function login(request, env) {
   const google = await verifyGoogle(credential, env);
   const id = 'google:' + google.sub;
   const token = await createSession(env, id, google.email);
-  return json({ token, expires_in: 7 * 86400, account_id: id });
+  return json({ token, expires_in: 90 * 86400, account_id: id });
 }
 
 
@@ -145,7 +145,7 @@ async function createSession(env,id,email) {
     .bind(id,String(email||'').slice(0,320),now()).run();
   const token=randomToken();
   await env.DB.prepare('INSERT INTO sessions(token_hash,account_id,expires_at) VALUES(?,?,?)')
-    .bind(await hash(token),id,now()+7*86400).run();
+    .bind(await hash(token),id,now()+90*86400).run();
   return token;
 }
 function oauthCookie(provider,value,maxAge) {

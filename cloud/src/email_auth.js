@@ -102,7 +102,7 @@ export async function pollEmailLogin(request,env){
  if(row.expires_at<=epoch())return fail('��������� ��������� ��������� ������������������.',410);
  if(row.status==='pending')return reply({status:'waiting'});
  if(row.status!=='verified')return fail('������ ��������� ��������� ���������������.',409);
- const token=random(),tokenHash=await digest(token),expires=epoch()+7*86400;
+ const token=random(),tokenHash=await digest(token),expires=epoch()+90*86400;
  // D1 batch executes atomically; only the first valid claimant can insert a
  // session. A racing poll sees a consumed attempt and cannot mint a second one.
  const results=await env.DB.batch([
@@ -111,6 +111,6 @@ export async function pollEmailLogin(request,env){
   env.DB.prepare("UPDATE email_login_attempts SET status='consumed' WHERE id=? AND poll_hash=? AND status='verified' AND expires_at>?").bind(id,pollHash,epoch())
  ]);
  if(results[1]?.meta?.changes!==1||results[2]?.meta?.changes!==1)return fail('������ ��������� ��������� ���������������.',409);
- return reply({status:'done',token,expires_in:7*86400});
+ return reply({status:'done',token,expires_in:90*86400});
 }
 export const emailAuthTest={cleanEmail,validSecret,digest};
