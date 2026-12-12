@@ -175,7 +175,7 @@ pub fn report_approval(state: &AppState, approval: &Value) -> usize {
     }
     if state
         .store
-        .get("owner_relay_report", &format!("approval:{id}"))
+        .get(crate::kinds::infrastructure::OWNER_RELAY_REPORT, &format!("approval:{id}"))
         .is_some()
     {
         return 0;
@@ -187,8 +187,7 @@ pub fn report_approval(state: &AppState, approval: &Value) -> usize {
         json!({"kind":"approval_request","approvalId":id}),
     );
     if written > 0 {
-        state.store.put(
-            "owner_relay_report",
+        state.store.put(crate::kinds::infrastructure::OWNER_RELAY_REPORT,
             &json!({
                 "id": format!("approval:{id}"),
                 "kind": "approval",
@@ -242,7 +241,7 @@ pub fn handle_event(state: &AppState, event: &Value) {
                 if !id.is_empty()
                     && state
                         .store
-                        .get("owner_relay_report", &format!("job:{id}"))
+                        .get(crate::kinds::infrastructure::OWNER_RELAY_REPORT, &format!("job:{id}"))
                         .is_none()
                 {
                     let written = report_to_enabled_rooms(
@@ -251,8 +250,7 @@ pub fn handle_event(state: &AppState, event: &Value) {
                         json!({"kind":"job_report","jobId":id}),
                     );
                     if written > 0 {
-                        state.store.put(
-                            "owner_relay_report",
+                        state.store.put(crate::kinds::infrastructure::OWNER_RELAY_REPORT,
                             &json!({
                                 "id": format!("job:{id}"),
                                 "kind": "job",
@@ -272,7 +270,7 @@ pub fn handle_event(state: &AppState, event: &Value) {
 /// existing room. Returns the number of rooms written.
 fn report_to_enabled_rooms(state: &AppState, text: &str, metadata: Value) -> usize {
     let mut written = 0;
-    for config in state.store.all("channel") {
+    for config in state.store.all(crate::kinds::channel::CHANNEL) {
         if !crate::engine::extensions::channels::enabled_binding(state, &config) {
             continue;
         }
@@ -299,7 +297,7 @@ pub fn sweep_unreported(state: &AppState) -> usize {
             !id.is_empty()
                 && state
                     .store
-                    .get("owner_relay_report", &format!("approval:{id}"))
+                    .get(crate::kinds::infrastructure::OWNER_RELAY_REPORT, &format!("approval:{id}"))
                     .is_none()
         })
         .map(|approval| report_approval(state, &approval))
@@ -424,8 +422,8 @@ mod tests {
             crate::db::Store::open(&config.db_path()).unwrap(),
             crate::vault::Vault::open(&config.key_path()),
         );
-        state.store.put("agent", &json!({"id":"a","name":"참가자"}));
-        state.store.put("room", &json!({"id":"room","agentIds":["a"]}));
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a","name":"참가자"}));
+        state.store.put(crate::kinds::room::ROOM, &json!({"id":"room","agentIds":["a"]}));
         state
     }
 
@@ -445,8 +443,7 @@ mod tests {
         let state = state();
         state
             .store
-            .put(
-                "approval",
+            .put(crate::kinds::approval::APPROVAL,
                 &approval("aaaa1111-2222-3333-4444-555566667777", "workspace_write", "s1"),
             )
             .unwrap();
@@ -456,7 +453,7 @@ mod tests {
         // Idempotent: a second command is rejected and never re-applies.
         assert!(resolve_reply(&state, "승인 aaaa1111").is_err());
         assert_eq!(
-            state.store.get("approval", "aaaa1111-2222-3333-4444-555566667777").unwrap()["status"],
+            state.store.get(crate::kinds::approval::APPROVAL, "aaaa1111-2222-3333-4444-555566667777").unwrap()["status"],
             "approved"
         );
         let _ = std::fs::remove_dir_all(state.config.data_dir);
@@ -465,11 +462,10 @@ mod tests {
     #[test]
     fn handle_reply_confirms_in_the_room_and_never_creates_a_job() {
         let state = state();
-        state.store.put("channel", &binding()).unwrap();
+        state.store.put(crate::kinds::channel::CHANNEL, &binding()).unwrap();
         state
             .store
-            .put(
-                "approval",
+            .put(crate::kinds::approval::APPROVAL,
                 &approval("bbbb2222-3333-4444-5555-666677778888", "browser_control", "s2"),
             )
             .unwrap();
@@ -477,7 +473,7 @@ mod tests {
         assert_eq!(result["ownerRelay"], true);
         assert_eq!(result["status"], "approved");
         assert_eq!(result["confirmed"], true);
-        assert_eq!(state.store.count("job"), 0, "a command must not spawn a room job");
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 0, "a command must not spawn a room job");
         let session = crate::engine::rooms::ensure_room_session(&state, "room").unwrap();
         let messages = state.store.messages(crate::engine::discord::text(&session, "id"));
         assert!(
@@ -495,20 +491,19 @@ mod tests {
         let state = state();
         state
             .store
-            .put(
-                "approval",
+            .put(crate::kinds::approval::APPROVAL,
                 &approval("cccc3333-4444-5555-6666-777788889999", "workspace_write", "s3"),
             )
             .unwrap();
         assert!(handle_reply(&state, "room", "오늘 일정 알려줘").is_none());
-        assert_eq!(state.store.count("approval"), 1);
+        assert_eq!(state.store.count(crate::kinds::approval::APPROVAL), 1);
         let _ = std::fs::remove_dir_all(state.config.data_dir);
     }
 
     #[test]
     fn report_approval_writes_once_per_approval_into_enabled_rooms() {
         let state = state();
-        state.store.put("channel", &binding()).unwrap();
+        state.store.put(crate::kinds::channel::CHANNEL, &binding()).unwrap();
         let record = approval("dddd4444-5555-6666-7777-888899990000", "computer", "s4");
         assert_eq!(report_approval(&state, &record), 1);
         // A duplicate event must not write a second report.
@@ -528,7 +523,7 @@ mod tests {
     #[test]
     fn handle_event_reports_pending_approvals_and_terminal_jobs() {
         let state = state();
-        state.store.put("channel", &binding()).unwrap();
+        state.store.put(crate::kinds::channel::CHANNEL, &binding()).unwrap();
         handle_event(
             &state,
             &json!({"type":"approval","approval":{"id":"eeee5555-6666-7777-8888-999900001111",
@@ -569,7 +564,7 @@ mod tests {
     #[test]
     fn handle_event_reports_interrupted_approvals_too() {
         let state = state();
-        state.store.put("channel", &binding()).unwrap();
+        state.store.put(crate::kinds::channel::CHANNEL, &binding()).unwrap();
         handle_event(
             &state,
             &json!({"type":"approval","approval":{"id":"gggg6666-7777-8888-9999-000011112222",
@@ -597,13 +592,12 @@ mod tests {
     #[test]
     fn a_startup_sweep_reports_approvals_that_predate_the_restart() {
         let state = state();
-        state.store.put("channel", &binding()).unwrap();
+        state.store.put(crate::kinds::channel::CHANNEL, &binding()).unwrap();
         // An approval left pending by a crash before the engine died; no
         // live event will ever fire for it again.
         state
             .store
-            .put(
-                "approval",
+            .put(crate::kinds::approval::APPROVAL,
                 &approval("hhhh7777-8888-9999-0000-111122223333", "browser_control", "s7"),
             )
             .unwrap();

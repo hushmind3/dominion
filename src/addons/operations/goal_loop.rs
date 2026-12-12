@@ -47,7 +47,7 @@ pub fn eligible(state: &AppState, goal: &Value) -> bool {
         return false;
     }
     // Session must still exist (not deleted).
-    if state.store.get("session", session_id).is_none() {
+    if state.store.get(crate::kinds::session::SESSION, session_id).is_none() {
         return false;
     }
     if state.is_cancelled(session_id) {
@@ -90,7 +90,7 @@ pub fn eligible(state: &AppState, goal: &Value) -> bool {
 pub fn goals_of(state: &AppState, session_id: &str) -> Vec<Value> {
     state
         .store
-        .all("goal")
+        .all(crate::kinds::task::GOAL)
         .into_iter()
         .filter(|goal| goal["sessionId"].as_str() == Some(session_id))
         .collect()
@@ -100,7 +100,7 @@ pub fn goals_of(state: &AppState, session_id: &str) -> Vec<Value> {
 pub fn open_goals(state: &AppState) -> Vec<Value> {
     state
         .store
-        .all("goal")
+        .all(crate::kinds::task::GOAL)
         .into_iter()
         .filter(|goal| goal["status"].as_str() == Some("open"))
         .collect()
@@ -165,8 +165,7 @@ pub fn execute_tool(state: &AppState, session_id: &str, name: &str, args: &Value
             }
             let saved = state
                 .store
-                .put(
-                    "goal",
+                .put(crate::kinds::task::GOAL,
                     &json!({
                         "text": text,
                         "sessionId": session_id,
@@ -195,7 +194,7 @@ pub fn execute_tool(state: &AppState, session_id: &str, name: &str, args: &Value
                 .ok_or("status는 \"done\" 또는 \"blocked\"만 가능합니다.")?;
             let goal = state
                 .store
-                .get("goal", goal_id)
+                .get(crate::kinds::task::GOAL, goal_id)
                 .ok_or("목표를 찾을 수 없습니다.")?;
             if goal["sessionId"].as_str() != Some(session_id) {
                 return Err("이 세션의 목표만 종료할 수 있습니다.".into());
@@ -206,7 +205,7 @@ pub fn execute_tool(state: &AppState, session_id: &str, name: &str, args: &Value
             }
             let saved = state
                 .store
-                .patch_if("goal", goal_id, "status", &goal["status"], &patch)
+                .patch_if(crate::kinds::task::GOAL, goal_id, "status", &goal["status"], &patch)
                 .ok_or("목표를 종료할 수 없습니다(동시 변경). goal_status로 확인하십시오.")?;
             state.store.audit(
                 &format!("goal.{status}"),
@@ -226,7 +225,7 @@ pub fn dispatch_once(state: &AppState) -> usize {
     for goal in open_goals(state) {
         // Harvest the previous round's outcome before considering the next.
         if let Some(job_id) = goal["lastJobId"].as_str().filter(|id| !id.is_empty()) {
-            let terminal = state.store.get("job", job_id).is_some_and(|job| {
+            let terminal = state.store.get(crate::kinds::job::JOB, job_id).is_some_and(|job| {
                 matches!(
                     job["status"].as_str(),
                     Some("completed") | Some("failed") | Some("cancelled")
@@ -235,11 +234,10 @@ pub fn dispatch_once(state: &AppState) -> usize {
             if terminal {
                 let summary = state
                     .store
-                    .get("job", job_id)
+                    .get(crate::kinds::job::JOB, job_id)
                     .map(|job| summarize_job(state, &job))
                     .unwrap_or_default();
-                let _ = state.store.patch_if(
-                    "goal",
+                let _ = state.store.patch_if(crate::kinds::task::GOAL,
                     goal["id"].as_str().unwrap_or(""),
                     "lastJobId",
                     &goal["lastJobId"],
@@ -247,7 +245,7 @@ pub fn dispatch_once(state: &AppState) -> usize {
                 );
             }
         }
-        let fresh = state.store.get("goal", goal["id"].as_str().unwrap_or(""));
+        let fresh = state.store.get(crate::kinds::task::GOAL, goal["id"].as_str().unwrap_or(""));
         let goal = fresh.as_ref().unwrap_or(&goal);
         if !eligible(state, goal) {
             continue;
@@ -265,8 +263,7 @@ pub fn dispatch_once(state: &AppState) -> usize {
         // Bump the counter after enqueue: a crash here costs one extra round,
         // while the hard cap still bounds the total. Bumping before would
         // burn a round on an enqueue failure.
-        if let Some(saved) = state.store.patch_if(
-            "goal",
+        if let Some(saved) = state.store.patch_if(crate::kinds::task::GOAL,
             goal["id"].as_str().unwrap_or(""),
             "continuations",
             &goal["continuations"],
@@ -319,7 +316,7 @@ mod tests {
         );
         state
             .store
-            .put("session", &json!({"id":"s1","title":"goal session"}));
+            .put(crate::kinds::session::SESSION, &json!({"id":"s1","title":"goal session"}));
         state
     }
 
@@ -332,7 +329,7 @@ mod tests {
             "continuations": 0,
             "maxContinuations": DEFAULT_MAX_CONTINUATIONS,
         });
-        state.store.put("goal", &goal).unwrap();
+        state.store.put(crate::kinds::task::GOAL, &goal).unwrap();
         goal
     }
 
@@ -367,8 +364,7 @@ mod tests {
     fn a_goal_with_a_live_job_in_its_session_is_not_eligible() {
         let state = state();
         let goal = open_goal(&state, "g-busy");
-        state.store.put(
-            "job",
+        state.store.put(crate::kinds::job::JOB,
             &json!({"id":"j1","kind":"prompt","status":"queued",
                 "input":{"sessionId":"s1"}}),
         ).unwrap();
@@ -380,8 +376,7 @@ mod tests {
     fn a_goal_with_a_running_job_in_its_session_is_not_eligible() {
         let state = state();
         let goal = open_goal(&state, "g-running");
-        state.store.put(
-            "job",
+        state.store.put(crate::kinds::job::JOB,
             &json!({"id":"j2","kind":"prompt","status":"running",
                 "input":{"sessionId":"s1"}}),
         ).unwrap();
@@ -393,8 +388,7 @@ mod tests {
     fn a_goal_waiting_on_an_owner_approval_is_not_eligible() {
         let state = state();
         let goal = open_goal(&state, "g-approval");
-        state.store.put(
-            "approval",
+        state.store.put(crate::kinds::approval::APPROVAL,
             &json!({"id":"a1","sessionId":"s1","tool":"workspace_write",
                 "status":"pending"}),
         ).unwrap();
@@ -431,12 +425,12 @@ mod tests {
         let second = execute_tool(&state, "s1", "goal_start", &json!({"goal": "Ship the release"})).unwrap();
         assert_eq!(second["created"], json!(false), "a repeat must not fan out a second loop");
         assert_eq!(second["goalId"], json!(first_id));
-        assert_eq!(state.store.all("goal").len(), 1, "duplicate goal_start must not duplicate records");
+        assert_eq!(state.store.all(crate::kinds::task::GOAL).len(), 1, "duplicate goal_start must not duplicate records");
         // Different text in the same session is a new goal.
         let other = execute_tool(&state, "s1", "goal_start", &json!({"goal": "Ship the docs"})).unwrap();
         assert_eq!(other["created"], json!(true));
         assert_ne!(other["goalId"], json!(first_id));
-        assert_eq!(state.store.all("goal").len(), 2);
+        assert_eq!(state.store.all(crate::kinds::task::GOAL).len(), 2);
         let _ = std::fs::remove_dir_all(state.config.data_dir);
     }
 
@@ -445,7 +439,7 @@ mod tests {
         let state = state();
         assert!(execute_tool(&state, "s1", "goal_start", &json!({"goal": "  "})).is_err());
         assert!(execute_tool(&state, "s1", "goal_start", &json!({"goal": "a".repeat(4001)})).is_err());
-        assert!(state.store.all("goal").is_empty());
+        assert!(state.store.all(crate::kinds::task::GOAL).is_empty());
         let _ = std::fs::remove_dir_all(state.config.data_dir);
     }
 
@@ -453,7 +447,7 @@ mod tests {
     fn goal_status_lists_only_this_sessions_goals() {
         let state = state();
         execute_tool(&state, "s1", "goal_start", &json!({"goal": "Mine"})).unwrap();
-        state.store.put("goal", &json!({"text": "Theirs", "sessionId": "s2", "status": "open"})).unwrap();
+        state.store.put(crate::kinds::task::GOAL, &json!({"text": "Theirs", "sessionId": "s2", "status": "open"})).unwrap();
         let status = execute_tool(&state, "s1", "goal_status", &json!({})).unwrap();
         let goals = status["goals"].as_array().unwrap();
         assert_eq!(goals.len(), 1);
@@ -468,8 +462,8 @@ mod tests {
         let id = started["goalId"].as_str().unwrap().to_string();
         let done = execute_tool(&state, "s1", "goal_finish", &json!({"goalId": id, "status": "done", "note": "shipped"})).unwrap();
         assert_eq!(done["status"], json!("done"));
-        assert_eq!(state.store.get("goal", &id).unwrap()["status"], json!("done"));
-        assert_eq!(state.store.get("goal", &id).unwrap()["finishNote"], json!("shipped"));
+        assert_eq!(state.store.get(crate::kinds::task::GOAL, &id).unwrap()["status"], json!("done"));
+        assert_eq!(state.store.get(crate::kinds::task::GOAL, &id).unwrap()["finishNote"], json!("shipped"));
         // Another session cannot close it, even though it is now done.
         let foreign = execute_tool(&state, "s2", "goal_finish", &json!({"goalId": id, "status": "done"}));
         assert!(foreign.is_err(), "cross-session finish must be refused");
@@ -487,17 +481,17 @@ mod tests {
         open_goal(&state, "g-one");
         let dispatched = dispatch_once(&state);
         assert_eq!(dispatched, 1);
-        let goal = state.store.get("goal", "g-one").unwrap();
+        let goal = state.store.get(crate::kinds::task::GOAL, "g-one").unwrap();
         assert_eq!(goal["continuations"], json!(1));
         assert!(goal["lastJobId"].is_string());
-        let jobs = state.store.all("job");
+        let jobs = state.store.all(crate::kinds::job::JOB);
         assert_eq!(jobs.len(), 1);
         assert_eq!(jobs[0]["kind"], json!("prompt"));
         assert_eq!(jobs[0]["input"]["sessionId"], json!("s1"));
         assert!(jobs[0]["input"]["prompt"].as_str().unwrap().contains("Build the release pipeline"));
         // A second pass must not double-dispatch: the job is now live.
         assert_eq!(dispatch_once(&state), 0);
-        assert_eq!(state.store.get("goal", "g-one").unwrap()["continuations"], json!(1));
+        assert_eq!(state.store.get(crate::kinds::task::GOAL, "g-one").unwrap()["continuations"], json!(1));
         let _ = std::fs::remove_dir_all(state.config.data_dir);
     }
 
@@ -506,13 +500,12 @@ mod tests {
         let state = state();
         open_goal(&state, "g-harvest");
         dispatch_once(&state);
-        let goal = state.store.get("goal", "g-harvest").unwrap();
+        let goal = state.store.get(crate::kinds::task::GOAL, "g-harvest").unwrap();
         let job_id = goal["lastJobId"].as_str().unwrap().to_string();
         // The round finished with an assistant message.
         state
             .store
-            .put(
-                "job",
+            .put(crate::kinds::job::JOB,
                 &json!({"id": job_id, "kind": "prompt", "status": "completed",
                     "promptState": {"result": {"messageId": "m1"}}}),
             )
@@ -523,14 +516,14 @@ mod tests {
                 "content": "round one: pipeline skeleton committed"}))
             .unwrap();
         dispatch_once(&state);
-        let goal = state.store.get("goal", "g-harvest").unwrap();
+        let goal = state.store.get(crate::kinds::task::GOAL, "g-harvest").unwrap();
         assert!(goal["lastResult"].as_str().unwrap().contains("pipeline skeleton committed"));
         // lastJobId is cleared only by the next dispatch's re-harvest…
         assert!(goal["lastJobId"].is_string());
         // …and the summary is not rewritten when the same job is seen again.
         let before = goal["lastResult"].as_str().unwrap().to_string();
         dispatch_once(&state);
-        let after = state.store.get("goal", "g-harvest").unwrap();
+        let after = state.store.get(crate::kinds::task::GOAL, "g-harvest").unwrap();
         assert_eq!(after["lastResult"].as_str().unwrap(), before);
         let _ = std::fs::remove_dir_all(state.config.data_dir);
     }
@@ -540,15 +533,15 @@ mod tests {
         let state = state();
         open_goal(&state, "g-fail");
         dispatch_once(&state);
-        let job_id = state.store.get("goal", "g-fail").unwrap()["lastJobId"]
+        let job_id = state.store.get(crate::kinds::task::GOAL, "g-fail").unwrap()["lastJobId"]
             .as_str().unwrap().to_string();
         state
             .store
-            .put("job", &json!({"id": job_id, "kind": "prompt", "status": "failed",
+            .put(crate::kinds::job::JOB, &json!({"id": job_id, "kind": "prompt", "status": "failed",
                 "error": "provider offline"}))
             .unwrap();
         dispatch_once(&state);
-        let goal = state.store.get("goal", "g-fail").unwrap();
+        let goal = state.store.get(crate::kinds::task::GOAL, "g-fail").unwrap();
         assert!(goal["lastResult"].as_str().unwrap().contains("provider offline"));
         let _ = std::fs::remove_dir_all(state.config.data_dir);
     }
@@ -560,16 +553,16 @@ mod tests {
         open_goal(&state, "g-second");
         let dispatched = dispatch_once(&state);
         assert_eq!(dispatched, 1, "one session runs one round at a time");
-        let job_id = state.store.all("job")[0]["id"].as_str().unwrap().to_string();
+        let job_id = state.store.all(crate::kinds::job::JOB)[0]["id"].as_str().unwrap().to_string();
         // While the round is live, no goal in that session dispatches again.
         assert_eq!(dispatch_once(&state), 0);
         // When the round finishes, the next pass continues the work.
         state
             .store
-            .put("job", &json!({"id": job_id, "kind": "prompt", "status": "completed"}))
+            .put(crate::kinds::job::JOB, &json!({"id": job_id, "kind": "prompt", "status": "completed"}))
             .unwrap();
         assert_eq!(dispatch_once(&state), 1);
-        assert_eq!(state.store.all("job").len(), 2);
+        assert_eq!(state.store.all(crate::kinds::job::JOB).len(), 2);
         let _ = std::fs::remove_dir_all(state.config.data_dir);
     }
 
@@ -592,11 +585,11 @@ mod tests {
         let state = state();
         open_goal(&state, "g-zombie");
         // Delete the session.
-        state.store.remove("session", "s1");
+        state.store.remove(crate::kinds::session::SESSION, "s1");
         // Dispatch should not enqueue a job for a goal whose session is gone.
         let dispatched = dispatch_once(&state);
         assert_eq!(dispatched, 0, "goal on deleted session must not dispatch");
-        assert_eq!(state.store.all("job").len(), 0);
+        assert_eq!(state.store.all(crate::kinds::job::JOB).len(), 0);
         let _ = std::fs::remove_dir_all(state.config.data_dir);
     }
 }

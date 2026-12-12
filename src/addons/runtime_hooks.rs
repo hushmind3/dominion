@@ -34,7 +34,7 @@ pub fn memory_enabled_for_execution(state:&AppState,record:&Value)->bool {
 }
 
 fn enabled_for_run(state:&AppState,execution_id:Option<&str>)->bool {
-    match execution_id.and_then(|id|state.store.get("execution",id)){
+    match execution_id.and_then(|id|state.store.get(crate::kinds::execution::EXECUTION,id)){
         Some(run)=>strategies_enabled_for_execution(state,&run),
         None=>extensions::globally_enabled(state,Extension::Strategies),
     }
@@ -108,13 +108,13 @@ mod tests {
             web_dir:root.join("web"),workspace:root.clone()};
         let state=AppState::new(config.clone(),
             Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
-        state.store.put("session",&json!({"id":"native",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"native",
             "extensions":{"strategies":false,"memory":false,"skills":false,"mcp":false}
         })).unwrap();
-        state.store.put("execution",&json!({"id":"run","sessionId":"native",
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"run","sessionId":"native",
             "status":"running"})).unwrap();
         assert!(!strategies_enabled(&state,"native",None));
-        state.store.put("session",&json!({"id":"native",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"native",
             "extensions":{"strategies":false,"memory":false,"skills":false,
                 "mcp":false,"connectors":false}
         })).unwrap();
@@ -134,8 +134,8 @@ mod tests {
             definition["function"]["name"]=="workspace_read"));
         assert!(crate::engine::tools::definitions().iter().any(|definition|
             definition["function"]["name"]=="workspace_write"));
-        assert!(state.store.get("execution","run").is_some());
-        assert_eq!(state.store.all("algorithm_usage").len(),0);
+        assert!(state.store.get(crate::kinds::execution::EXECUTION,"run").is_some());
+        assert_eq!(state.store.all(crate::kinds::improvement::ALGORITHM_USAGE).len(),0);
         drop(state);
         let _=std::fs::remove_dir_all(root);
     }
@@ -149,13 +149,13 @@ mod tests {
             web_dir:root.join("web"),workspace:root.clone()};
         let state=AppState::new(config.clone(),
             Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
-        state.store.put("room",&json!({"id":"room"})).unwrap();
-        state.store.put("agent",&json!({"id":"restricted","extensions":{"strategies":false}})).unwrap();
-        state.store.put("agent",&json!({"id":"allowed"})).unwrap();
-        state.store.put("session",&json!({"id":"room:room","roomId":"room"})).unwrap();
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"room"})).unwrap();
+        state.store.put(crate::kinds::agent::AGENT,&json!({"id":"restricted","extensions":{"strategies":false}})).unwrap();
+        state.store.put(crate::kinds::agent::AGENT,&json!({"id":"allowed"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"room:room","roomId":"room"})).unwrap();
         assert!(!strategies_enabled(&state,"room:room",Some("restricted")));
         assert!(strategies_enabled(&state,"room:room",Some("allowed")));
-        state.store.put("extension_policy",&json!({"id":"default",
+        state.store.put(crate::kinds::policy::EXTENSION_POLICY,&json!({"id":"default",
             "extensions":{"strategies":false}})).unwrap();
         assert!(!strategies_enabled(&state,"room:room",Some("allowed")));
         drop(state);

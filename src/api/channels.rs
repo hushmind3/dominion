@@ -111,7 +111,7 @@ pub fn catalog() -> Vec<Value> {
 pub fn connected_accounts(state: &AppState) -> Vec<Value> {
     state
         .store
-        .all("oauth_config")
+        .all(crate::kinds::auth::OAUTH_CONFIG)
         .into_iter()
         .filter(|record| {
             let id=record["id"].as_str().unwrap_or("");
@@ -155,8 +155,7 @@ mod tests {
             crate::vault::Vault::open(&config.key_path()),
         );
         for index in 0..9 {
-            state.store.put(
-                "agent",
+            state.store.put(crate::kinds::agent::AGENT,
                 &json!({"id":format!("a{index}"),"name":format!("참가자{index}")}),
             );
         }
@@ -166,7 +165,7 @@ mod tests {
     #[test]
     fn oauth_connected_accounts_require_a_real_vault_token(){
         let (state,dir)=test_state();
-        state.store.put("oauth_config",&json!({"id":"github",
+        state.store.put(crate::kinds::auth::OAUTH_CONFIG,&json!({"id":"github",
             "connected":true,"account":"test-owner"}));
         assert!(connected_accounts(&state).is_empty(),
             "a stale connected flag without a token must not be shown as live");
@@ -180,8 +179,7 @@ mod tests {
     #[tokio::test]
     async fn native_save_encrypts_tokens_and_accepts_nine_participants() {
         let (state, dir) = test_state();
-        state.store.put(
-            "room",
+        state.store.put(crate::kinds::room::ROOM,
             &json!({"id":"room9","agentIds":(0..9).map(|i|format!("a{i}")).collect::<Vec<_>>()}),
         );
         let body = json!({"id":"binding","kind":"discord","guildId":"10","channelId":"20","roomId":"room9","token":"private-token","credentials":{"token":"nested-secret"},"enabled":false});
@@ -196,7 +194,7 @@ mod tests {
         .unwrap();
         assert!(!public.contains("private-token"));
         assert!(!public.contains("nested-secret"));
-        let saved = state.store.get("channel", "binding").unwrap();
+        let saved = state.store.get(crate::kinds::channel::CHANNEL, "binding").unwrap();
         assert!(saved.get("token").is_none());
         assert!(saved.get("credentials").is_none());
         assert_eq!(saved["driver"], "dominion-discord");
@@ -233,8 +231,7 @@ mod tests {
     #[test]
     fn telegram_configuration_uses_vault_room_binding_and_explicit_shared_sync() {
         let (state, dir) = test_state();
-        state.store.put(
-            "room",
+        state.store.put(crate::kinds::room::ROOM,
             &json!({"id":"room","name":"공용","agentIds":["a0"]}),
         );
         let session = crate::engine::rooms::ensure_room_session(&state, "room").unwrap();
@@ -247,7 +244,7 @@ mod tests {
             json!({"id":"tg","kind":"telegram","chatId":"-100","roomId":"room","allowedUserIds":["7"],"token":"fixture-token","enabled":false,"syncRoomMessages":true}),
         );
         assert_eq!(response.status(), StatusCode::OK);
-        let config = state.store.get("channel", "tg").unwrap();
+        let config = state.store.get(crate::kinds::channel::CHANNEL, "tg").unwrap();
         assert_eq!(config["driver"], "dominion-telegram");
         assert_eq!(config["bridgeStartMessageId"], "old");
         assert!(config.get("token").is_none());
@@ -284,7 +281,7 @@ mod tests {
             }),
         );
         assert_eq!(saved.status(), StatusCode::OK);
-        let record = state.store.get("channel", "slack-check").unwrap();
+        let record = state.store.get(crate::kinds::channel::CHANNEL, "slack-check").unwrap();
         assert_eq!(record["driver"], "dominion-slack");
         assert_eq!(record["kind"], "slack");
         assert!(record.get("token").is_none());
@@ -430,7 +427,7 @@ pub fn public_channel(state: &AppState, record: &Value) -> Value {
     public["missing"] = json!(missing);
     let outbox = state
         .store
-        .all("channel_outbox")
+        .all(crate::kinds::channel::CHANNEL_OUTBOX)
         .into_iter()
         .filter(|item| item["bindingId"] == record["id"])
         .collect::<Vec<_>>();
@@ -457,14 +454,14 @@ pub fn public_channel(state: &AppState, record: &Value) -> Value {
 pub async fn list(State(state): State<AppState>) -> Json<Value> {
     Json(json!(state
         .store
-        .all("channel")
+        .all(crate::kinds::channel::CHANNEL)
         .iter()
         .map(|c| public_channel(&state, c))
         .collect::<Vec<_>>()))
 }
 
 pub async fn one(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    match state.store.get("channel", &id) {
+    match state.store.get(crate::kinds::channel::CHANNEL, &id) {
         Some(c) => Json(public_channel(&state, &c)).into_response(),
         None => error(StatusCode::NOT_FOUND, "연결을 찾을 수 없습니다."),
     }
@@ -497,7 +494,7 @@ fn save_config(state: &AppState, path_id: Option<&str>, body: Value) -> Response
     if id.len() > 128 || id.chars().any(|c| c.is_control() || c == '/' || c == ':') {
         return error(StatusCode::BAD_REQUEST, "연결 ID가 올바르지 않습니다.");
     }
-    let existing = state.store.get("channel", &id);
+    let existing = state.store.get(crate::kinds::channel::CHANNEL, &id);
     let mut config = json!({"id":id,"kind":"discord","agentId":"general","enabled":false,"mentionOnly":true,"replyMentionBots":false,"toolsEnabled":false,"syncRoomMessages":false,"roomPolicy":"all_or_named"});
     let kind = body["kind"].as_str().or_else(|| existing.as_ref().and_then(|record| record["kind"].as_str())).unwrap_or("discord");
     let outbound = crate::engine::channel_adapter::supports(kind);
@@ -650,7 +647,7 @@ fn save_config(state: &AppState, path_id: Option<&str>, body: Value) -> Response
     ) {
         Some(record) => {
             let public = public_channel(state, &record);
-            state.bus.record("channel", &public);
+            state.bus.record(crate::kinds::channel::CHANNEL, &public);
             state.store.audit(
                 "channel.saved",
                 json!({"connectionId":id,"kind":config["kind"],"enabled":config.get("enabled")}),
@@ -665,7 +662,7 @@ fn save_config(state: &AppState, path_id: Option<&str>, body: Value) -> Response
 }
 
 pub async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Json<Value> {
-    state.store.remove("channel", &id);
+    state.store.remove(crate::kinds::channel::CHANNEL, &id);
     state
         .store
         .remove_secret(&crate::engine::discord::token_name(&id));
@@ -676,7 +673,7 @@ pub async fn remove(State(state): State<AppState>, Path(id): Path<String>) -> Js
 }
 
 pub async fn diagnose(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    let Some(config) = state.store.get("channel", &id) else {
+    let Some(config) = state.store.get(crate::kinds::channel::CHANNEL, &id) else {
         return error(StatusCode::NOT_FOUND, "연결을 찾을 수 없습니다.");
     };
     let result = match config["kind"].as_str() {

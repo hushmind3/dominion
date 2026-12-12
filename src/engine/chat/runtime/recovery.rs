@@ -37,7 +37,7 @@ pub(super) fn restore_program_state(
         return Err("중단된 program 연산의 결과를 확인해야 합니다.".into());
     }
     let source_id = source["id"].as_str().unwrap_or("");
-    if let Some(mut target) = state.store.get("execution", execution_id) {
+    if let Some(mut target) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
         target["programCheckpoint"] = checkpoint.clone();
         if let Some(adaptations) = source.get("adaptations") {
             target["adaptations"] = adaptations.clone();
@@ -52,12 +52,12 @@ pub(super) fn restore_program_state(
             target["revisedProgram"] = revised.clone();
         }
         target["resumedFromExecutionId"] = json!(source_id);
-        state.store.put("execution", &target);
+        state.store.put(crate::kinds::execution::EXECUTION, &target);
     }
     let mut old = source.clone();
     old["programResumeApproved"] = json!(false);
     old["resumedByExecutionId"] = json!(execution_id);
-    state.store.put("execution", &old);
+    state.store.put(crate::kinds::execution::EXECUTION, &old);
     state.store.audit(
         "program.resumed",
         json!({"from": source_id, "to": execution_id, "revision": program["revision"]}),
@@ -66,7 +66,7 @@ pub(super) fn restore_program_state(
 }
 
 pub(super) fn load_native_checkpoint(state:&AppState,execution_id:&str,input:&str)->Result<dominion_core::hosted::Snapshot,String>{
-    match state.store.get("execution",execution_id).and_then(|record|record.get("kernelState").cloned()){
+    match state.store.get(crate::kinds::execution::EXECUTION,execution_id).and_then(|record|record.get("kernelState").cloned()){
         Some(value) if value.get("native").is_some()=>serde_json::from_value(value).map_err(|e|format!("Rust 코어 체크포인트 손상: {e}")),
         _=>dominion_core::hosted::Snapshot::new(execution_id,&bounded_contract_intent(input),80),
     }

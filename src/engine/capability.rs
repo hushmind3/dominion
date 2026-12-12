@@ -43,7 +43,7 @@ fn enabled_in_session(
     state:&AppState,session_id:&str,agent_id:Option<&str>,name:&str,
 )->bool {
     if name.is_empty() || name==SEARCH || name==CALL {return false;}
-    let session=state.store.get("session",session_id).unwrap_or(Value::Null);
+    let session=state.store.get(crate::kinds::session::SESSION,session_id).unwrap_or(Value::Null);
     if !tools::profile_tool_visible(&session,name) {return false;}
     if !extensions::tool_allowed(state,session_id,
         agent_id.or_else(||session["agentId"].as_str()),name) {
@@ -58,10 +58,10 @@ fn enabled_in_session(
 }
 
 async fn catalog(state:&AppState,session_id:&str,agent_id:Option<&str>)->Vec<Value> {
-    let Some(session)=state.store.get("session",session_id) else {return Vec::new()};
+    let Some(session)=state.store.get(crate::kinds::session::SESSION,session_id) else {return Vec::new()};
     if session["toolsEnabled"]==false {return Vec::new();}
     if let Some(room_id)=session["roomId"].as_str(){
-        if state.store.get("room",room_id)
+        if state.store.get(crate::kinds::room::ROOM,room_id)
             .is_some_and(|room|room["toolsEnabled"]==false){return Vec::new();}
     }
     let all=extensions::tools::catalog(
@@ -208,12 +208,12 @@ pub async fn resolve_for_agent(
         .ok_or("검색한 도구의 정확한 이름이 필요합니다.")?;
     let arguments=args["arguments"].as_object()
         .ok_or("도구 인수는 JSON 객체여야 합니다.")?;
-    let execution=state.store.get("execution",execution_id)
+    let execution=state.store.get(crate::kinds::execution::EXECUTION,execution_id)
         .ok_or("도구 호출에 연결된 실행 기록이 없습니다.")?;
     if execution["sessionId"].as_str()!=Some(session_id) || execution["status"]!="running" {
         return Err("진행 중인 동일 세션 실행에서만 검색한 도구를 호출할 수 있습니다.".into());
     }
-    let session=state.store.get("session",session_id).unwrap_or(Value::Null);
+    let session=state.store.get(crate::kinds::session::SESSION,session_id).unwrap_or(Value::Null);
     let effective_agent_id=agent_id.or_else(||session["agentId"].as_str());
     let all=catalog(state,session_id,agent_id).await;
     let definition=all.iter().find(|definition|tool_name(definition)==name)
@@ -261,12 +261,12 @@ mod tests {
     #[tokio::test]
     async fn discovered_tool_needs_same_execution_receipt_and_real_schema() {
         let (state,dir)=state();
-        state.store.put("session",&json!({"id":"owner"}));
-        state.store.put("execution",&json!({"id":"run-a","sessionId":"owner","status":"running"}));
-        state.store.put("execution",&json!({"id":"run-b","sessionId":"owner","status":"running"}));
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"owner"}));
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"run-a","sessionId":"owner","status":"running"}));
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"run-b","sessionId":"owner","status":"running"}));
         let results=search(&state,"owner",&json!({"query":"workspace read"})).await.unwrap();
         assert!(results["matches"].as_array().unwrap().iter().any(|r|r["name"]=="workspace_read"));
-        state.store.put("execution_operation",&json!({"id":"search-a","runId":"run-a",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({"id":"search-a","runId":"run-a",
             "sessionId":"owner","origin":"model","status":"completed","tool":SEARCH,
             "result":results}));
         let payload=json!({"name":"workspace_read","arguments":{"path":"README.md"}});
@@ -280,15 +280,15 @@ mod tests {
     #[tokio::test]
     async fn verification_profile_discovery_cannot_bypass_test_only_command_gate() {
         let (state,dir)=state();
-        state.store.put("session",&json!({
+        state.store.put(crate::kinds::session::SESSION,&json!({
             "id":"verifier","delegated":true,"delegationProfile":"verification",
             "delegationWorkspace":{"path":"subagent"}
         })).unwrap();
-        state.store.put("execution",&json!({"id":"verify-run","sessionId":"verifier","status":"running"})).unwrap();
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"verify-run","sessionId":"verifier","status":"running"})).unwrap();
         let results=search(&state,"verifier",
             &json!({"query":"terminal_exec","limit":1})).await.unwrap();
         assert_eq!(results["matches"][0]["name"],"terminal_exec");
-        state.store.put("execution_operation",&json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
             "id":"verify-search","runId":"verify-run","sessionId":"verifier",
             "origin":"model","status":"completed","tool":SEARCH,"result":results
         })).unwrap();
@@ -307,7 +307,7 @@ mod tests {
     #[tokio::test]
     async fn read_only_session_never_discovers_mutating_tools(){
         let (state,dir)=state();
-        state.store.put("session",&json!({"id":"readonly","readOnly":true}));
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"readonly","readOnly":true}));
         let results=search(&state,"readonly",&json!({"query":"workspace write read"})).await.unwrap();
         assert!(results["matches"].as_array().unwrap().iter().all(|r|r["name"]!="workspace_write"));
         assert!(results["matches"].as_array().unwrap().iter().all(|r|r["name"]!="shell_exec"));
@@ -360,8 +360,8 @@ mod tests {
     #[tokio::test]
     async fn stale_schema_receipt_and_finished_execution_cannot_dispatch(){
         let (state,dir)=state();
-        state.store.put("session",&json!({"id":"owner"})).unwrap();
-        state.store.put("execution",&json!({"id":"run","sessionId":"owner","status":"running"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"owner"})).unwrap();
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"run","sessionId":"owner","status":"running"})).unwrap();
         let good=search(&state,"owner",&json!({"query":"workspace read","limit":8}))
             .await.unwrap();
         let payload=json!({"name":"workspace_read","arguments":{"path":"README.md"}});
@@ -371,17 +371,17 @@ mod tests {
                 result["schemaSha256"]=json!("stale-schema");
             }
         }
-        state.store.put("execution_operation",&json!({"id":"old-search","runId":"run",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({"id":"old-search","runId":"run",
             "sessionId":"owner","origin":"model","status":"completed","tool":SEARCH,
             "result":stale})).unwrap();
         assert!(resolve(&state,"owner","run",&payload).await.is_err());
-        state.store.put("execution_operation",&json!({"id":"new-search","runId":"run",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({"id":"new-search","runId":"run",
             "sessionId":"owner","origin":"model","status":"completed","tool":SEARCH,
             "result":good})).unwrap();
         assert!(resolve(&state,"owner","run",&payload).await.is_ok());
-        let mut run=state.store.get("execution","run").unwrap();
+        let mut run=state.store.get(crate::kinds::execution::EXECUTION,"run").unwrap();
         run["status"]=json!("completed");
-        state.store.put("execution",&run).unwrap();
+        state.store.put(crate::kinds::execution::EXECUTION,&run).unwrap();
         assert!(resolve(&state,"owner","run",&payload).await.is_err());
         let _=std::fs::remove_dir_all(dir);
     }
@@ -389,13 +389,13 @@ mod tests {
     #[tokio::test]
     async fn shared_room_discovery_and_receipts_preserve_agent_permissions(){
         let (state,dir)=state();
-        state.store.put("agent",&json!({"id":"restricted","extensions":{
+        state.store.put(crate::kinds::agent::AGENT,&json!({"id":"restricted","extensions":{
             "memory":false,"skills":false
         }})).unwrap();
-        state.store.put("agent",&json!({"id":"permitted"})).unwrap();
-        state.store.put("room",&json!({"id":"shared-room"})).unwrap();
-        state.store.put("session",&json!({"id":"shared","roomId":"shared-room"})).unwrap();
-        state.store.put("execution",&json!({"id":"shared-run",
+        state.store.put(crate::kinds::agent::AGENT,&json!({"id":"permitted"})).unwrap();
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"shared-room"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"shared","roomId":"shared-room"})).unwrap();
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"shared-run",
             "sessionId":"shared","status":"running"})).unwrap();
         let query=json!({"query":"memory_search","limit":8});
         let restricted=search_for_agent(&state,"shared",Some("restricted"),&query)
@@ -406,7 +406,7 @@ mod tests {
             .await.unwrap();
         assert!(permitted["matches"].as_array().unwrap().iter()
             .any(|item|item["name"]=="memory_search"));
-        state.store.put("execution_operation",&json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
             "id":"permitted-search","runId":"shared-run","sessionId":"shared",
             "agentId":"permitted","origin":"model","status":"completed",
             "tool":SEARCH,"result":permitted
@@ -422,21 +422,21 @@ mod tests {
     #[tokio::test]
     async fn owner_room_tool_revocation_immediately_invalidates_search_receipts(){
         let (state,dir)=state();
-        state.store.put("room",&json!({"id":"r","toolsEnabled":true})).unwrap();
-        state.store.put("session",&json!({"id":"s","roomId":"r"})).unwrap();
-        state.store.put("execution",&json!({"id":"run","sessionId":"s","status":"running"})).unwrap();
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"r","toolsEnabled":true})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"s","roomId":"r"})).unwrap();
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"run","sessionId":"s","status":"running"})).unwrap();
         let results=search(&state,"s",&json!({"query":"workspace read","limit":8}))
             .await.unwrap();
         assert!(results["matches"].as_array().unwrap().iter()
             .any(|tool|tool["name"]=="workspace_read"));
-        state.store.put("execution_operation",&json!({"id":"search","runId":"run",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({"id":"search","runId":"run",
             "sessionId":"s","origin":"model","status":"completed","tool":SEARCH,
             "result":results})).unwrap();
         let payload=json!({"name":"workspace_read","arguments":{"path":"README.md"}});
         assert!(resolve(&state,"s","run",&payload).await.is_ok());
-        let mut room=state.store.get("room","r").unwrap();
+        let mut room=state.store.get(crate::kinds::room::ROOM,"r").unwrap();
         room["toolsEnabled"]=json!(false);
-        state.store.put("room",&room).unwrap();
+        state.store.put(crate::kinds::room::ROOM,&room).unwrap();
         assert!(resolve(&state,"s","run",&payload).await.is_err());
         assert_eq!(search(&state,"s",&json!({"query":"workspace read"}))
             .await.unwrap()["matches"].as_array().unwrap().len(),0);

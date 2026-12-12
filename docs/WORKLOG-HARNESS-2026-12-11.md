@@ -791,6 +791,52 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
 - private 함수를 `pub(crate) use`로 재export 불가 (E0603) — 원본 가시성을
   `pub(crate)`로 올리거나 테스트용 re-export를 cfg 게이트.
 
+## 세그먼트 24: record kind 레지스트리 — 단일 진실 공급원 + 전량 마이그레이션 — ✅ 완료
+
+**동기:** `serde_json::Value` 동적 구조의 최대 리스크는 ~90개 record kind가
+1500+ 호출 지점에 문자열 리터럴로 흩어져 있는 것 — 오타 한 번이 고아 레코드를
+만들고, 신규 kind 추가 시 등록 누락. 이를 제거한다.
+
+**설계 (`src/kinds.rs`):**
+
+- 108개 kind를 13개 도메인 모듈(room/session/job/execution/memory/policy/
+  improvement/approval/agent/provider/channel/budget/learning/plugin/auth/
+  task/infrastructure)로 묶은 `pub const` 레지스트리.
+- `ALL` 배열 + 무결성 테스트 2개(고유성 / snake_case·비어있지 않음).
+- 레지스트리는 어휘 카탈로그이므로 `#![allow(dead_code)]` — 일부 kind는
+  Rust 상수 경로가 아닌 SQL/DDL 리터럴로만 참조됨(예: agent_growth_receipt).
+  카탈로그의 완전성을 유지하되 프로덕션 경고 0.
+- **제거:** 조작된 kind `worker_output` — grep 결과 레지스트리에만 존재.
+- **추가(누락kind 보정):** `mcp`, `skill`, `attachment`, `attachment_extraction`,
+  `approval`, `capability`, `webhook`, `sdk_extension` — 실제 코드가 참조하는데
+  레지스트리에 없던 것.
+
+**마이그레이션:**
+
+- 스크립트로 Store 메서드(get/put/all/remove/count/put_if_absent/patch_if/
+  patch_records/record/write_message_with_record 등)의 kind 문자열 리터럴을
+  `crate::kinds::<mod>::<CONST>` 경로 참조로 치환 — 총 2478건, 132+ 파일.
+- SQL `kind='X'` 리터럴(DDL/인덱스 정의)은 의도적으로 미변경 — `format!` 매크로
+  화가 필요해 리스크가 크므로 문서화된 잔여 영역으로 유지.
+- 마이그레이션 중 발견·수정한 3가지 버그:
+  1. 상수 경로 텍스트가 문자열로 박힘(`"kinds::room::ROOM"` → 런타임 이상 문자열)
+     — 컴파일 통과하나 217개 테스트 실패. 경로 참조로 교정.
+  2. 중첩 모듈에서 bare `kinds::` 미해석(E0433) — `crate::kinds::`로 교정.
+  3. 디버깅용 `eprintln!("DBG…")` 잔여물 전부 제거.
+
+**검증:**
+
+- 전체 스위트 999/999 통과, 테스트 빌드 경고 0, 프로덕션 빌드(`cargo build`) 경고 0.
+- 잔여 `"kinds::` 문자열 리터럴 0건 확인.
+
+**트랩 기록:**
+
+- 마이그레이션 스크립트는 MatchEvaluator로 작성 — 제너릭 치환은 kind 그룹
+  인덱스를 잘못 읽음(write_message_with_record의 kind는 그룹 2). 명시적
+  evaluator로 재작성해 해결.
+- PS 5.1이 스크립트를 CP949로 읽음 — 스크립트 내 비ASCII 제거 + `$PWD.Path` 사용.
+- exe 락: 빌드 전 4318 리스너 종료 선행(재확인).
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.

@@ -19,7 +19,7 @@ pub(super) fn explicit_feature_id(p:&ProviderRef)->String {
         &p.id,&p.base_url,&p.model,p.account_id.as_deref().unwrap_or("")]))
 }
 pub(super) fn explicit_prefix_disabled(state:&AppState,p:&ProviderRef)->bool {
-    state.store.get("provider_wire_feature",&explicit_feature_id(p))
+    state.store.get(crate::kinds::provider::PROVIDER_WIRE_FEATURE,&explicit_feature_id(p))
         .is_some_and(|f|f["accepted"]==false
             && f["expiresAt"].as_i64().is_some_and(|t|t>chrono::Utc::now().timestamp()))
 }
@@ -37,7 +37,7 @@ pub(super) fn mark_openai_explicit_prefix(body:&mut Value)->bool {
     true
 }
 pub(super) fn record_explicit_rejection(state:&AppState,p:&ProviderRef,status:u16){
-    state.store.put("provider_wire_feature",&json!({
+    state.store.put(crate::kinds::provider::PROVIDER_WIRE_FEATURE,&json!({
         "id":explicit_feature_id(p),"field":"prompt_cache_breakpoint",
         "accepted":false,"httpStatus":status,
         "observedAt":chrono::Utc::now().to_rfc3339(),

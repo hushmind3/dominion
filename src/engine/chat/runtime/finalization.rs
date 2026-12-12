@@ -169,7 +169,7 @@ pub(super) fn record_success_experience(
     });
     if state
         .store
-        .put_if_absent("success_experience_marker", &marker)
+        .put_if_absent(crate::kinds::learning::SUCCESS_EXPERIENCE_MARKER, &marker)
         .is_none()
     {
         return None;
@@ -233,7 +233,7 @@ pub(super) fn record_selection_snapshot(
     };
     let contract = state
         .store
-        .get("task_episode", task_id)
+        .get(crate::kinds::task::TASK_EPISODE, task_id)
         .and_then(|episode| serde_json::from_value::<TaskContract>(episode["contract"].clone()).ok())
         .ok_or("실행에 연결된 작업 계약을 찾을 수 없습니다.")?;
     let strategy_revisions = strategies
@@ -365,8 +365,7 @@ pub(super) fn record_selection_snapshot(
     }
     if state
         .store
-        .put(
-            "strategy_decision",
+        .put(crate::kinds::improvement::STRATEGY_DECISION,
             &serde_json::to_value(&decision).unwrap_or_else(|_| json!({})),
         )
         .is_none()
@@ -375,8 +374,7 @@ pub(super) fn record_selection_snapshot(
     }
     if state
         .store
-        .put(
-            "selection_snapshot",
+        .put(crate::kinds::infrastructure::SELECTION_SNAPSHOT,
             &serde_json::to_value(&snapshot).unwrap_or_else(|_| json!({})),
         )
         .is_none()
@@ -404,7 +402,7 @@ pub(in crate::engine::chat) fn finalize_execution(
     if execution_id.is_empty() {
         return;
     }
-    let Some(mut record) = state.store.get("execution", execution_id) else {
+    let Some(mut record) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) else {
         return;
     };
     let baseline_status=record["status"].clone();
@@ -498,8 +496,8 @@ pub(in crate::engine::chat) fn finalize_execution(
             }
             operation["reason"] = json!("실행이 중단되어 도구 결과를 확정할 수 없습니다.");
             operation["finishedAt"] = json!(chrono::Utc::now().to_rfc3339());
-            if let Some(saved) = state.store.put("execution_operation", &operation) {
-                state.bus.record("execution_operation", &saved);
+            if let Some(saved) = state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &operation) {
+                state.bus.record(crate::kinds::execution::EXECUTION_OPERATION, &saved);
             }
         }
     }
@@ -567,9 +565,8 @@ pub(in crate::engine::chat) fn finalize_execution(
                 "execution.finalization_update_failed",
                 json!({"executionId": execution_id, "error": error}),
             );
-            if let Some(saved)=state.store.patch_if(
-                "execution",execution_id,"status",&baseline_status,&record
-            ){state.bus.record("execution",&saved);}
+            if let Some(saved)=state.store.patch_if(crate::kinds::execution::EXECUTION,execution_id,"status",&baseline_status,&record
+            ){state.bus.record(crate::kinds::execution::EXECUTION,&saved);}
             return;
         }
     };
@@ -639,14 +636,14 @@ pub(in crate::engine::chat) fn finalize_execution(
     {
         Ok(crate::db::FinalizeOutcome::Applied) => {
             applied = true;
-            if let Some(saved) = state.store.get("execution", execution_id) {
-                state.bus.record("execution", &saved);
+            if let Some(saved) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
+                state.bus.record(crate::kinds::execution::EXECUTION, &saved);
             }
             for update in &updates {
-                state.bus.record("improvement", update);
+                state.bus.record(crate::kinds::improvement::IMPROVEMENT, update);
             }
             for observation in &observations {
-                state.bus.record("strategy_observation", observation);
+                state.bus.record(crate::kinds::improvement::STRATEGY_OBSERVATION, observation);
             }
             // Keep verified execution observations, without scheduling autonomous
             // strategy campaigns or proposing policy candidates after every turn.
@@ -670,9 +667,8 @@ pub(in crate::engine::chat) fn finalize_execution(
                 "execution.finalization_failed",
                 json!({"executionId": execution_id, "error": error}),
             );
-            if let Some(saved)=state.store.patch_if(
-                "execution",execution_id,"status",&baseline_status,&record
-            ){state.bus.record("execution",&saved);}
+            if let Some(saved)=state.store.patch_if(crate::kinds::execution::EXECUTION,execution_id,"status",&baseline_status,&record
+            ){state.bus.record(crate::kinds::execution::EXECUTION,&saved);}
         }
     }
     // A losing, failed or duplicate finalizer cannot update a root Task,
@@ -702,7 +698,7 @@ pub(in crate::engine::chat) fn finalize_execution(
                 record["sessionId"].as_str().and_then(|session_id| {
                     state
                         .store
-                        .get("session", session_id)
+                        .get(crate::kinds::session::SESSION, session_id)
                         .and_then(|session| session["agentId"].as_str().map(str::to_string))
                 })
             })
@@ -737,18 +733,16 @@ pub(in crate::engine::chat) fn finalize_execution(
         crate::engine::algorithms::finalize_execution(state,&record);
     }
     // A narrow CAS patch cannot overwrite newer owner interruption details.
-    if let Some(saved)=state.store.patch_if(
-        "execution",execution_id,"id",&json!(execution_id),
+    if let Some(saved)=state.store.patch_if(crate::kinds::execution::EXECUTION,execution_id,"id",&json!(execution_id),
         &json!({"growthFinalized":true})
-    ){state.bus.record("execution",&saved);}
+    ){state.bus.record(crate::kinds::execution::EXECUTION,&saved);}
 
 }
 
 pub(super) fn mark_budget_exhausted(state: &AppState, execution_id: &str) {
-    if let Some(saved)=state.store.patch_if(
-        "execution",execution_id,"id",&json!(execution_id),
+    if let Some(saved)=state.store.patch_if(crate::kinds::execution::EXECUTION,execution_id,"id",&json!(execution_id),
         &json!({"budgetExhausted":true})
-    ){state.bus.record("execution",&saved);}
+    ){state.bus.record(crate::kinds::execution::EXECUTION,&saved);}
 }
 
 fn mark_run_signals(state: &AppState, record: &Value) {
@@ -774,7 +768,7 @@ fn mark_run_signals(state: &AppState, record: &Value) {
             );
         }
     }
-    if let Some(execution) = state.store.get("execution", execution_id) {
+    if let Some(execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
         if execution["budgetChecked"].as_bool() == Some(true) {
             crate::engine::algorithms::mark_signal(
                 state,
@@ -838,21 +832,20 @@ pub(super) fn retitle_if_placeholder(state: &AppState, session: &Value, text: &s
     }
     let mut updated = session.clone();
     updated["title"] = json!(text.chars().take(40).collect::<String>());
-    if let Some(saved) = state.store.put("session", &updated) {
-        state.bus.record("session", &saved);
+    if let Some(saved) = state.store.put(crate::kinds::session::SESSION, &updated) {
+        state.bus.record(crate::kinds::session::SESSION, &saved);
     }
 }
 
 pub(super) fn ensure_session(state: &AppState, request: &TurnRequest) -> Result<Value, String> {
     if let Some(id) = &request.session_id {
-        if let Some(session) = state.store.get("session", id) {
+        if let Some(session) = state.store.get(crate::kinds::session::SESSION, id) {
             return Ok(session);
         }
         return Err("세션을 찾을 수 없습니다.".into());
     }
     let title = request.input.chars().take(40).collect::<String>();
-    let session = state.store.put(
-        "session",
+    let session = state.store.put(crate::kinds::session::SESSION,
         &json!({
             "title": title,
             "agentId": request.agent_id,
@@ -958,11 +951,11 @@ mod acceptance_repair_tests {
             Vault::open(&config.key_path()));
         let checks=json!([{"type":"file_contains","path":"report.md",
             "contains":"verified bytes"}]);
-        state.store.put("execution",&json!({"id":"real-run","sessionId":"s",
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"real-run","sessionId":"s",
             "status":"running","acceptanceChecks":checks})).unwrap();
         for (id,tool,seq) in [("write","workspace_write",1),
             ("read","workspace_read",2)]{
-            state.store.put("execution_operation",&json!({
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
                 "id":id,"runId":"real-run","tool":tool,"opSeq":seq,
                 "arguments":{"path":"report.md"},
                 "status":"completed","result":{"success":true}
@@ -982,7 +975,7 @@ mod acceptance_repair_tests {
             &state,"real-run",1,&gaps,&evidence).unwrap();
         assert_eq!(stalled["mode"],"reconsider");
         assert_eq!(acceptance_repair(&stalled,&checks,true),AcceptanceRepair::Reviewer);
-        state.store.put("execution_operation",&json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
             "id":"unknown","runId":"real-run","tool":"workspace_write",
             "arguments":{"path":"report.md"},"opSeq":3,
             "status":"interrupted","outcomeUnknown":true,"result":{"success":false}

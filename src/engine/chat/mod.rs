@@ -39,7 +39,7 @@ pub(crate) fn system_prompt_preview(
 ) -> Result<serde_json::Value, String> {
     let tools = state
         .store
-        .get("room", room_id)
+        .get(crate::kinds::room::ROOM, room_id)
         .and_then(|room| room["toolsEnabled"].as_bool())
         .unwrap_or(true);
     room_context::preview(state, room_id, agent_id, tools)
@@ -57,14 +57,14 @@ pub(crate) fn private_system_prompt_preview(
     korean_reasoning: bool,
 ) -> Result<Value, String> {
     if let Some(id) = session_id {
-        let session = state.store.get("session", id)
+        let session = state.store.get(crate::kinds::session::SESSION, id)
             .ok_or("선택한 대화를 찾을 수 없습니다.")?;
         if session["roomId"].is_string() {
             return Err("그룹 대화의 시스템 프롬프트는 그룹 화면에서 확인하세요.".into());
         }
     }
     let agent = match agent_id {
-        Some(id) => Some(state.store.get("agent", id)
+        Some(id) => Some(state.store.get(crate::kinds::agent::AGENT, id)
             .ok_or("선택한 에이전트를 찾을 수 없습니다.")?),
         None => None,
     };
@@ -81,7 +81,7 @@ pub(crate) fn private_system_prompt_preview(
     let compiled = context::system_prompt_with_manifest_at(
         state,&request,session,&request.input,None,None
     );
-    let owner = state.store.get("assistant_settings","global")
+    let owner = state.store.get(crate::kinds::infrastructure::ASSISTANT_SETTINGS,"global")
         .unwrap_or_else(||serde_json::json!({"id":"global","instructions":"","enabled":true}));
     let own_override=if let Some(agent)=agent.as_ref(){
         agent["systemPromptOverride"].as_str()
@@ -369,11 +369,11 @@ mod private_prompt_preview_tests {
     #[test]
     fn private_preview_uses_real_owner_and_agent_instruction_compiler_without_writing_history(){
         let state=fixture();
-        state.store.put("session",&json!({"id":"private:preview"})).unwrap();
-        state.store.put("agent",&json!({
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private:preview"})).unwrap();
+        state.store.put(crate::kinds::agent::AGENT,&json!({
             "id":"worker","name":"검토자","systemPrompt":"TEST_AGENT_PROMPT_256"
         })).unwrap();
-        state.store.put("assistant_settings",&json!({
+        state.store.put(crate::kinds::infrastructure::ASSISTANT_SETTINGS,&json!({
             "id":"global","enabled":true,"instructions":"TEST_OWNER_RULE_384"
         })).unwrap();
         let preview=private_system_prompt_preview(
@@ -389,18 +389,18 @@ mod private_prompt_preview_tests {
         assert!(preview["systemTokensEstimated"].as_u64().is_some());
         assert!(state.store.messages("private:preview").is_empty(),
             "preview must not add a user or assistant message");
-        assert!(state.store.all("execution").is_empty(),
+        assert!(state.store.all(crate::kinds::execution::EXECUTION).is_empty(),
             "preview must not run or bill a model");
     }
 
     #[test]
     fn full_prompt_editor_overrides_all_builtin_private_text_including_empty() {
         let state=fixture();
-        state.store.put("agent",&json!({
+        state.store.put(crate::kinds::agent::AGENT,&json!({
             "id":"worker","name":"worker","systemPrompt":"OLD_PERSONA",
             "systemPromptOverride":"단 1줄만 출력하세요."
         })).unwrap();
-        state.store.put("assistant_settings",&json!({
+        state.store.put(crate::kinds::infrastructure::ASSISTANT_SETTINGS,&json!({
             "id":"global","enabled":true,"instructions":"OLD_OWNER_RULE",
             "systemPromptOverride":"SHARED_CUSTOM"
         })).unwrap();
@@ -412,14 +412,14 @@ mod private_prompt_preview_tests {
         assert_eq!(edited["effectiveOverrideScope"],"agent");
         let fallback=private_system_prompt_preview(&state,None,None,"코드 작성",true,true).unwrap();
         assert_eq!(fallback["systemPrompt"],"SHARED_CUSTOM");
-        let mut worker=state.store.get("agent","worker").unwrap();
+        let mut worker=state.store.get(crate::kinds::agent::AGENT,"worker").unwrap();
         worker["systemPromptOverride"]=json!("");
-        state.store.put("agent",&worker).unwrap();
+        state.store.put(crate::kinds::agent::AGENT,&worker).unwrap();
         let empty=private_system_prompt_preview(&state,None,Some("worker"),"코드 작성",true,true).unwrap();
         assert_eq!(empty["systemPrompt"],"");
         assert_eq!(empty["systemTokensEstimated"],0);
         worker.as_object_mut().unwrap().remove("systemPromptOverride");
-        state.store.put("agent",&worker).unwrap();
+        state.store.put(crate::kinds::agent::AGENT,&worker).unwrap();
         let inherited=private_system_prompt_preview(&state,None,Some("worker"),"코드 작성",true,true).unwrap();
         assert_eq!(inherited["systemPrompt"],"SHARED_CUSTOM");
     }
@@ -427,8 +427,8 @@ mod private_prompt_preview_tests {
     #[test]
     fn private_preview_respects_owner_opt_out_and_refuses_room_scope() {
         let state=fixture();
-        state.store.put("agent",&json!({"id":"worker","name":"worker"})).unwrap();
-        state.store.put("assistant_settings",&json!({
+        state.store.put(crate::kinds::agent::AGENT,&json!({"id":"worker","name":"worker"})).unwrap();
+        state.store.put(crate::kinds::infrastructure::ASSISTANT_SETTINGS,&json!({
             "id":"global","enabled":false,"instructions":"HIDDEN_DISABLED_OWNER_PROMPT"
         })).unwrap();
         let preview=private_system_prompt_preview(
@@ -436,7 +436,7 @@ mod private_prompt_preview_tests {
         ).unwrap();
         assert!(!preview["systemPrompt"].as_str().unwrap()
             .contains("HIDDEN_DISABLED_OWNER_PROMPT"));
-        state.store.put("session",&json!({"id":"group-room","roomId":"room-1"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"group-room","roomId":"room-1"})).unwrap();
         let error=private_system_prompt_preview(
             &state,Some("group-room"),Some("worker"),"설명",true,false
         ).unwrap_err();

@@ -261,11 +261,11 @@ pub fn resolve(
     let provider = if provider_id.is_empty() {
         state
             .store
-            .all("provider")
+            .all(crate::kinds::provider::PROVIDER)
             .into_iter()
             .find(provider_eligible)
     } else {
-        state.store.get("provider", provider_id)
+        state.store.get(crate::kinds::provider::PROVIDER, provider_id)
     }
     .ok_or("제공자를 찾을 수 없습니다.")?;
     route_from_provider(state, &provider, model_override)
@@ -276,7 +276,7 @@ pub fn resolve(
 pub fn ordered_alternatives(state: &AppState, exclude_id: &str) -> Vec<Route> {
     let mut candidates = state
         .store
-        .all("provider")
+        .all(crate::kinds::provider::PROVIDER)
         .into_iter()
         .filter(provider_eligible)
         .filter(|provider| provider["id"].as_str() != Some(exclude_id))
@@ -672,13 +672,11 @@ mod tests {
     #[test]
     fn disabled_or_text_incapable_providers_are_not_resolved() {
         let state = state();
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({"id":"off","name":"off","baseUrl":"http://x/v1","model":"m","enabled":false}),
         );
         assert!(resolve(&state, "off", None).is_err());
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({"id":"no-text","name":"x","baseUrl":"http://x/v1","model":"m","capabilities":{"text":false}}),
         );
         assert!(resolve(&state, "no-text", None).is_err());
@@ -715,7 +713,7 @@ mod tests {
             if !quality.is_null() {
                 provider["capabilities"] = json!({"quality":quality});
             }
-            state.store.put("provider", &provider);
+            state.store.put(crate::kinds::provider::PROVIDER, &provider);
         }
         let ordered = ordered_alternatives(&state, "missing");
         assert_eq!(ordered[0].id, "b");
@@ -739,7 +737,7 @@ mod tests {
         }));
         let server=tokio::spawn(async move { axum::serve(listener,app).await.unwrap(); });
         let state=state();
-        state.store.put("provider",&json!({"id":"timeout","name":"timeout","enabled":true,"baseUrl":format!("http://{address}/v1"),"model":"m"}));
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"timeout","name":"timeout","enabled":true,"baseUrl":format!("http://{address}/v1"),"model":"m"}));
         let route=resolve(&state,"timeout",None).unwrap();
         let error=send(&route,&reqwest::Client::new(),&json!({}),Duration::from_millis(100)).await.err().unwrap();
         assert!(!error.contains("[model_not_started]"),"{error}");

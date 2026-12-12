@@ -121,14 +121,14 @@ impl ViewIndex{
             Ok(rows)=>rows,
             Err(error)=>{
                 state.store.audit("sdk.evidence_query_failed",json!({"error":error}));
-                (state.store.all("execution"),state.store.all("execution_operation"))
+                (state.store.all(crate::kinds::execution::EXECUTION),state.store.all(crate::kinds::execution::EXECUTION_OPERATION))
             }
         };
         let approvals=match state.store.pending_approvals(){
             Ok(rows)=>rows,
             Err(error)=>{
                 state.store.audit("sdk.approval_query_failed",json!({"error":error}));
-                state.store.all("approval")
+                state.store.all(crate::kinds::approval::APPROVAL)
             }
         };
         Self::from_rows(executions,approvals,operations)
@@ -225,7 +225,7 @@ pub(crate) fn public_view(state:&AppState,record:Value)->Value{
 }
 pub async fn list(State(state):State<AppState>)->Json<Value>{
     let index=ViewIndex::load(&state);
-    Json(json!(state.store.all("sdk_run").into_iter()
+    Json(json!(state.store.all(crate::kinds::execution::SDK_RUN).into_iter()
         .map(|record|public_view_indexed(&state,record,&index)).collect::<Vec<_>>()))
 }
 /// Bounded indexed lookup used by optional tool UIs to recover prior SDK runs.
@@ -246,7 +246,7 @@ pub async fn by_source(State(state):State<AppState>,Path(kind):Path<String>)->Re
 }
 
 pub async fn one(State(state):State<AppState>,Path(id):Path<String>)->Response{
-    state.store.get("sdk_run",&id).map(|r|Json(public_view(&state,r)).into_response()).unwrap_or_else(||error(StatusCode::NOT_FOUND,"작업이 없습니다."))
+    state.store.get(crate::kinds::execution::SDK_RUN,&id).map(|r|Json(public_view(&state,r)).into_response()).unwrap_or_else(||error(StatusCode::NOT_FOUND,"작업이 없습니다."))
 }
 /// Prepare a native SDK task without persistent side effects. This is also
 /// used by optional tools that must atomically link their own approval receipt
@@ -259,7 +259,7 @@ pub(super) fn prepare_start(state:&AppState,input:&Start)->Result<(Value,Value),
         return Err("검증 명령의 길이를 확인하세요.".into());
     }
     if input.agent_id.as_ref().is_some_and(|id|id.is_empty()||id.len()>200
-        ||state.store.get("agent",id).is_none()){
+        ||state.store.get(crate::kinds::agent::AGENT,id).is_none()){
         return Err("SDK 작업에 지정한 에이전트가 없습니다.".into());
     }
     let source=source_metadata(input.source.as_ref())?;
@@ -309,14 +309,14 @@ fn earlier_run(state:&AppState,key:&str,fingerprint:&str)->Option<Response>{
     earlier_run_view(state,key,fingerprint,None)
 }
 fn earlier_run_view(state:&AppState,key:&str,fingerprint:&str,scope:Option<&(String,Value)>)->Option<Response>{
-    let claim=state.store.get("sdk_start_claim",key)?;
+    let claim=state.store.get(crate::kinds::execution::SDK_START_CLAIM,key)?;
     if claim["fingerprint"]!=fingerprint{
         return Some(error(StatusCode::CONFLICT,"다른 요청에 사용한 idempotencyKey입니다."));
     }
     let Some(run_id)=claim["runId"].as_str()else{
         return Some(error(StatusCode::CONFLICT,"기존 요청 기록이 불완전합니다."));
     };
-    Some(match state.store.get("sdk_run",run_id){
+    Some(match state.store.get(crate::kinds::execution::SDK_RUN,run_id){
         Some(run)=>{
             // Retry receipts are not authorization. Verify the original run's
             // delegated identity before returning even the restricted view.
@@ -444,11 +444,11 @@ fn start_impl(state:AppState,input:Start,scoped:Option<(dominion_extensions::Reg
     // Preserve existing API metadata (createdAt/updatedAt) returned by Store
     // while the session and SDK run remain transactionally durable.
     let run_id=persisted["id"].as_str().unwrap_or_default();
-    let saved=state.store.get("sdk_run",run_id).unwrap_or(persisted);
+    let saved=state.store.get(crate::kinds::execution::SDK_RUN,run_id).unwrap_or(persisted);
     if is_scoped{
         // Publish only the public registration ID. Never broadcast token hashes
         // or scope secrets. Open grant panels reload the committed balance.
-        state.bus.record("sdk_extension",&json!({"id":saved["extension"]["id"],"grantChanged":true}));
+        state.bus.record(crate::kinds::execution::SDK_EXTENSION,&json!({"id":saved["extension"]["id"],"grantChanged":true}));
     }
     launch(state.clone(),saved.clone(),false);
     (StatusCode::ACCEPTED,Json(if is_scoped{scoped_view(&state,saved)}else{public_view(&state,saved)})).into_response()
@@ -486,20 +486,20 @@ pub(super) fn approve_extension_request(state:&AppState,proposal:&Value,registra
         ("session".into(),session),("sdk_run".into(),run.clone()),
         (super::extension_requests::KIND.into(),approved.clone())
     ])? {return Err("Request has already been reviewed".into())}
-    state.bus.record("sdk_run",&run);
+    state.bus.record(crate::kinds::execution::SDK_RUN,&run);
     launch(state.clone(),run,false);
     Ok(approved)
 }
 pub(crate) fn launch(state:AppState,record:Value,resume:bool){
     tokio::spawn(async move{
         let id=record["id"].as_str().unwrap_or("");
-        if let Some(saved)=state.store.patch_if("sdk_run",id,"status",&record["status"],&json!({"status":"running"})){state.bus.record("sdk_run",&saved);}else{return;}
-        let control=state.store.get("sdk_run",id).unwrap_or_else(||record.clone());
+        if let Some(saved)=state.store.patch_if(crate::kinds::execution::SDK_RUN,id,"status",&record["status"],&json!({"status":"running"})){state.bus.record(crate::kinds::execution::SDK_RUN,&saved);}else{return;}
+        let control=state.store.get(crate::kinds::execution::SDK_RUN,id).unwrap_or_else(||record.clone());
         let goal=engine::job_control::intent(record["instruction"].as_str().unwrap_or(""),&control);
-        if let Some(session)=record["sessionId"].as_str(){state.store.patch_if("session",session,"id",&json!(session),&json!({"ownerAppliedRevision":control["steeringRevision"]}));}
+        if let Some(session)=record["sessionId"].as_str(){state.store.patch_if(crate::kinds::session::SESSION,session,"id",&json!(session),&json!({"ownerAppliedRevision":control["steeringRevision"]}));}
         let request=TurnRequest::from_value(&json!({"sessionId":record["sessionId"],"input":goal,"agentId":record["agentId"],"providerId":record["providerId"],"model":record["model"],"autoLearning":false}));
         let outcome=match request{Ok(request)=>if resume{engine::run_quiet_resume(&state,&request).await}else{engine::run_quiet(&state,&request).await},Err(e)=>Err(e)};
-        let Some(current)=state.store.get("sdk_run",id)else{return;};
+        let Some(current)=state.store.get(crate::kinds::execution::SDK_RUN,id)else{return;};
         if current["status"]!="running"{return;}
         let mut finalized=current.clone();
         match outcome {
@@ -534,13 +534,13 @@ pub(crate) fn launch(state:AppState,record:Value,resume:bool){
         }
         // CAS merge prevents a late completion from overwriting cancellation or
         // owner steering; no unconditional entire-record put is permitted.
-        if let Some(saved)=state.store.patch_if("sdk_run",id,"status",&json!("running"),&patch){
-            state.bus.record("sdk_run",&saved);
+        if let Some(saved)=state.store.patch_if(crate::kinds::execution::SDK_RUN,id,"status",&json!("running"),&patch){
+            state.bus.record(crate::kinds::execution::SDK_RUN,&saved);
         }
     });
 }
 pub async fn approve(State(state):State<AppState>,Path(id):Path<String>,Json(input):Json<Approve>)->Response{
-    let Some(record)=state.store.get("sdk_run",&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.");};
+    let Some(record)=state.store.get(crate::kinds::execution::SDK_RUN,&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.");};
     if record["status"]!="running" {
         return error(StatusCode::CONFLICT,"실행 중인 SDK 작업만 도구를 승인할 수 있습니다.");
     }
@@ -550,7 +550,7 @@ pub async fn approve(State(state):State<AppState>,Path(id):Path<String>,Json(inp
     if state.is_cancelled(session){
         return error(StatusCode::CONFLICT,"중단된 세션의 도구는 승인할 수 없습니다.");
     }
-    let Some(approval)=state.store.get("approval",&input.call_id)else{return error(StatusCode::CONFLICT,"승인 요청을 찾을 수 없습니다.");};
+    let Some(approval)=state.store.get(crate::kinds::approval::APPROVAL,&input.call_id)else{return error(StatusCode::CONFLICT,"승인 요청을 찾을 수 없습니다.");};
     if approval["sessionId"]!=record["sessionId"]||approval["status"]!="pending"{
         return error(StatusCode::CONFLICT,"이 작업의 대기 중인 승인이 아닙니다.");
     }
@@ -558,15 +558,15 @@ pub async fn approve(State(state):State<AppState>,Path(id):Path<String>,Json(inp
         State(state.clone()),Json(json!({"id":input.call_id,"allow":true}))
     ).await;
     if !resolved.status().is_success(){return resolved;}
-    if state.store.get("approval",&input.call_id)
+    if state.store.get(crate::kinds::approval::APPROVAL,&input.call_id)
         .is_none_or(|saved|saved["status"]!="approved"){
         return error(StatusCode::CONFLICT,"승인 처리 중 다른 요청이 먼저 상태를 변경했습니다.");
     }
-    let current=state.store.get("sdk_run",&id).unwrap_or(record);
+    let current=state.store.get(crate::kinds::execution::SDK_RUN,&id).unwrap_or(record);
     Json(public_view(&state,current)).into_response()
 }
 pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Response{
-    let Some(record)=state.store.get("sdk_run",&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.");};
+    let Some(record)=state.store.get(crate::kinds::execution::SDK_RUN,&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.");};
     if !matches!(record["status"].as_str(),Some("queued"|"running")){
         return error(StatusCode::CONFLICT,"진행 중인 작업만 중단할 수 있습니다.");
     }
@@ -575,15 +575,14 @@ pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Respons
     };
     // The terminal state wins the race against concurrent model completion.
     // A failed claim must not cancel a session that has already finished.
-    let Some(saved)=state.store.patch_if(
-        "sdk_run",&id,"status",&record["status"],
+    let Some(saved)=state.store.patch_if(crate::kinds::execution::SDK_RUN,&id,"status",&record["status"],
         &json!({"status":"cancelled","cancelRequested":true,
             "finishedAt":chrono::Utc::now().to_rfc3339()})
     )else{
         return error(StatusCode::CONFLICT,"작업 상태가 변경되어 중단할 수 없습니다.");
     };
     state.cancel_session(session);
-    state.bus.record("sdk_run",&saved);
+    state.bus.record(crate::kinds::execution::SDK_RUN,&saved);
     Json(public_view(&state,saved)).into_response()
 }
 /// A model reply already exists, but the post-run evidence query failed.
@@ -620,18 +619,18 @@ fn recheck_completion(state:&AppState,record:Value)->Response{
         "acceptancePassed","failureClass","evidenceExecutionId","error","finishedAt"]{
         if let Some(value)=finished.get(key){patch[key]=value.clone();}
     }
-    let Some(saved)=state.store.patch_if("sdk_run",id,"status",
+    let Some(saved)=state.store.patch_if(crate::kinds::execution::SDK_RUN,id,"status",
         &json!("needs_review"),&patch)else{
         return error(StatusCode::CONFLICT,"SDK 상태가 변경되어 재확인하지 않았습니다.");
     };
-    state.bus.record("sdk_run",&saved);
+    state.bus.record(crate::kinds::execution::SDK_RUN,&saved);
     state.store.audit("sdk.completion_evidence_rechecked",
         json!({"sdkRunId":id,"nativeExecutionId":run_id,"verified":saved["verified"]}));
     Json(public_view(state,saved)).into_response()
 }
 
 pub async fn resume(State(state):State<AppState>,Path(id):Path<String>)->Response{
-    let Some(record)=state.store.get("sdk_run",&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.");};
+    let Some(record)=state.store.get(crate::kinds::execution::SDK_RUN,&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.");};
     if record["sessionId"].as_str().is_none(){return error(StatusCode::CONFLICT,"구형 하네스 기록은 읽기 전용입니다. 새 공통 코어 작업으로 시작하세요.");}
     if record["status"]=="needs_review"
         && record["failureClass"]=="completion_evidence_unavailable"{
@@ -643,7 +642,7 @@ pub async fn resume(State(state):State<AppState>,Path(id):Path<String>)->Respons
 }
 pub async fn reconcile(State(state):State<AppState>,Path(id):Path<String>,Json(input):Json<ReconcileInput>)->Response{
     if input.details.trim().is_empty()||input.details.len()>8192{return error(StatusCode::BAD_REQUEST,"실제 확인한 결과를 1~8192자로 입력하세요.");}
-    let Some(mut record)=state.store.get("sdk_run",&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.");};
+    let Some(mut record)=state.store.get(crate::kinds::execution::SDK_RUN,&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.");};
     let expected_status=record["status"].as_str().unwrap_or("").to_string();
     if !matches!(expected_status.as_str(),"failed"|"interrupted"){
         return error(StatusCode::CONFLICT,"실행·완료·취소된 작업의 결과를 변경할 수 없습니다.");
@@ -689,7 +688,7 @@ pub async fn reconcile(State(state):State<AppState>,Path(id):Path<String>,Json(i
             "이미 확인한 도구 효과이거나 SDK 작업 상태가 변경되었습니다."),
         Err(message)=>return error(StatusCode::INTERNAL_SERVER_ERROR,&message),
     }
-    state.bus.record("sdk_run",&record);
+    state.bus.record(crate::kinds::execution::SDK_RUN,&record);
     if let Err(message)=engine::execution_budget::refresh_after_observation(&state,run_id){
         state.store.audit("native.reconciliation_budget_refresh_failed",
             json!({"runId":run_id,"operationId":operation_id,"error":message}));
@@ -706,7 +705,7 @@ pub async fn reconcile(State(state):State<AppState>,Path(id):Path<String>,Json(i
 pub(crate) fn recover(state:&AppState){
     // One snapshot avoids scanning every execution for each SDK run at startup.
     let index=ViewIndex::load(state);
-    for mut record in state.store.all("sdk_run"){
+    for mut record in state.store.all(crate::kinds::execution::SDK_RUN){
         if record["sessionId"].as_str().is_none()||!matches!(record["status"].as_str(),Some("running"|"queued")){continue;}
         let completed=record["sessionId"].as_str().and_then(|session|index.runs.get(session))
             .filter(|run|run["status"]=="completed")
@@ -719,7 +718,7 @@ pub(crate) fn recover(state:&AppState){
             record["verified"]=json!(false);
             record["error"]=json!("서버가 재시작되었습니다. 실행 기록을 확인한 뒤 재개하세요.");
         }
-        state.store.put("sdk_run",&record);
+        state.store.put(crate::kinds::execution::SDK_RUN,&record);
     }
 }
 
@@ -750,8 +749,8 @@ mod view_tests{
             (a.join().unwrap(),b.join().unwrap())
         });
         assert_eq!(usize::from(results.0.is_ok())+usize::from(results.1.is_ok()),1);
-        assert_eq!(state.store.count_kind("sdk_run"),1);
-        assert_eq!(state.store.count_kind("session"),1);
+        assert_eq!(state.store.count_kind(crate::kinds::execution::SDK_RUN),1);
+        assert_eq!(state.store.count_kind(crate::kinds::session::SESSION),1);
         assert_eq!(earlier_run(&state,"key1","different").unwrap().status(),StatusCode::CONFLICT);
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }
@@ -784,34 +783,34 @@ mod view_tests{
     #[tokio::test]
     async fn evidence_recheck_recovers_persisted_success_without_replaying_model_or_tools(){
         let state=fixture();
-        state.store.put("sdk_run",&json!({"id":"sdk-recheck","sessionId":"s1",
+        state.store.put(crate::kinds::execution::SDK_RUN,&json!({"id":"sdk-recheck","sessionId":"s1",
             "status":"needs_review","failureClass":"completion_evidence_unavailable"})).unwrap();
         let message=state.store.write_message(&json!({"id":"final-m","session_id":"s1",
             "role":"assistant","content":"Actual verified result"})).unwrap();
-        state.store.put("execution",&json!({"id":"execution-1","sessionId":"s1",
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"execution-1","sessionId":"s1",
             "startedAt":"2026-11-18T00:00:00Z","status":"completed",
             "taskOutcome":"succeeded","acceptancePassed":true,
             "finalMessageId":message["id"]})).unwrap();
         let response=resume(State(state.clone()),Path("sdk-recheck".into())).await;
         assert_eq!(response.status(),StatusCode::OK);
-        let saved=state.store.get("sdk_run","sdk-recheck").unwrap();
+        let saved=state.store.get(crate::kinds::execution::SDK_RUN,"sdk-recheck").unwrap();
         assert_eq!(saved["status"],"completed");
         assert_eq!(saved["verified"],true);
         assert_eq!(saved["answer"],"Actual verified result");
         assert_eq!(saved["evidenceExecutionId"],"execution-1");
         let repeated=resume(State(state.clone()),Path("sdk-recheck".into())).await;
         assert_eq!(repeated.status(),StatusCode::CONFLICT);
-        assert_eq!(state.store.count_kind("execution"),1);
+        assert_eq!(state.store.count_kind(crate::kinds::execution::EXECUTION),1);
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }
     #[tokio::test]
     async fn evidence_recheck_cannot_replay_without_confirmed_native_result(){
         let state=fixture();
-        state.store.put("sdk_run",&json!({"id":"sdk-unknown","sessionId":"missing",
+        state.store.put(crate::kinds::execution::SDK_RUN,&json!({"id":"sdk-unknown","sessionId":"missing",
             "status":"needs_review","failureClass":"completion_evidence_unavailable"})).unwrap();
         let response=resume(State(state.clone()),Path("sdk-unknown".into())).await;
         assert_eq!(response.status(),StatusCode::CONFLICT);
-        assert_eq!(state.store.get("sdk_run","sdk-unknown").unwrap()["status"],"needs_review");
+        assert_eq!(state.store.get(crate::kinds::execution::SDK_RUN,"sdk-unknown").unwrap()["status"],"needs_review");
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }
     #[test]
@@ -832,14 +831,14 @@ mod view_tests{
             json!({"id":"new","sessionId":"s1","startedAt":"2026-11-18T00:00:00Z"}),
             json!({"id":"other","sessionId":"s2","startedAt":"2026-11-18T00:00:00Z"})
         ]{
-            state.store.put("execution",&row).unwrap();
+            state.store.put(crate::kinds::execution::EXECUTION,&row).unwrap();
         }
         for frame in [
             json!({"id":"f1","parentExecutionId":"new"}),
             json!({"id":"f2","parentExecutionId":"other"}),
             json!({"id":"f3","parentExecutionId":"new"})
         ]{
-            state.store.put("native_frame",&frame).unwrap();
+            state.store.put(crate::kinds::execution::NATIVE_FRAME,&frame).unwrap();
         }
         assert_eq!(execution(&state,&json!({"sessionId":"s1"})).unwrap().unwrap()["id"],"new");
         assert_eq!(execution(&state,&json!({"sessionId":"s2"})).unwrap().unwrap()["id"],"other");
@@ -852,11 +851,11 @@ mod view_tests{
     #[test]
     fn sdk_source_query_is_indexed_and_does_not_mix_tools() {
         let state=fixture();
-        state.store.put("sdk_run",&json!({"id":"a","source":{"kind":"task_request",
+        state.store.put(crate::kinds::execution::SDK_RUN,&json!({"id":"a","source":{"kind":"task_request",
             "id":"m1"},"status":"completed"})).unwrap();
-        state.store.put("sdk_run",&json!({"id":"b","source":{"kind":"task_request",
+        state.store.put(crate::kinds::execution::SDK_RUN,&json!({"id":"b","source":{"kind":"task_request",
             "id":"m2"},"status":"running"})).unwrap();
-        state.store.put("sdk_run",&json!({"id":"c","source":{"kind":"other_tool",
+        state.store.put(crate::kinds::execution::SDK_RUN,&json!({"id":"c","source":{"kind":"other_tool",
             "id":"m1"},"status":"running"})).unwrap();
         let rows=state.store.sdk_runs_by_source("task_request",20).unwrap();
         assert_eq!(rows.len(),2);
@@ -867,37 +866,37 @@ mod view_tests{
     #[tokio::test]
     async fn cancel_claims_live_status_without_overwriting_terminal_history(){
         let state=fixture();
-        state.store.put("session",&json!({"id":"sdk-session"}));
-        state.store.put("sdk_run",&json!({"id":"live","sessionId":"sdk-session",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"sdk-session"}));
+        state.store.put(crate::kinds::execution::SDK_RUN,&json!({"id":"live","sessionId":"sdk-session",
             "status":"running","instruction":"create artifact"}));
         let response=cancel(State(state.clone()),Path("live".into())).await;
         assert_eq!(response.status(),StatusCode::OK);
-        let saved=state.store.get("sdk_run","live").unwrap();
+        let saved=state.store.get(crate::kinds::execution::SDK_RUN,"live").unwrap();
         assert_eq!(saved["status"],"cancelled");
         assert_eq!(saved["cancelRequested"],true);
         assert!(state.is_cancelled("sdk-session"));
 
-        state.store.put("session",&json!({"id":"completed-session"}));
-        state.store.put("sdk_run",&json!({"id":"done","sessionId":"completed-session",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"completed-session"}));
+        state.store.put(crate::kinds::execution::SDK_RUN,&json!({"id":"done","sessionId":"completed-session",
             "status":"completed","answer":"written"}));
         let response=cancel(State(state.clone()),Path("done".into())).await;
         assert_eq!(response.status(),StatusCode::CONFLICT);
-        assert_eq!(state.store.get("sdk_run","done").unwrap()["status"],"completed");
+        assert_eq!(state.store.get(crate::kinds::execution::SDK_RUN,"done").unwrap()["status"],"completed");
         assert!(!state.is_cancelled("completed-session"));
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }
     #[tokio::test]
     async fn approval_rejects_completed_runs_without_releasing_tool_waiters(){
         let state=fixture();
-        state.store.put("session",&json!({"id":"s"}));
-        state.store.put("sdk_run",&json!({"id":"done","sessionId":"s",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"s"}));
+        state.store.put(crate::kinds::execution::SDK_RUN,&json!({"id":"done","sessionId":"s",
             "status":"completed"}));
-        state.store.put("approval",&json!({"id":"a","sessionId":"s",
+        state.store.put(crate::kinds::approval::APPROVAL,&json!({"id":"a","sessionId":"s",
             "status":"pending","tool":"workspace_write"}));
         let response=approve(State(state.clone()),Path("done".into()),
             Json(Approve{call_id:"a".into()})).await;
         assert_eq!(response.status(),StatusCode::CONFLICT);
-        assert_eq!(state.store.get("approval","a").unwrap()["status"],"pending");
+        assert_eq!(state.store.get(crate::kinds::approval::APPROVAL,"a").unwrap()["status"],"pending");
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }
     #[test]
@@ -929,18 +928,18 @@ mod view_tests{
     async fn reconcile_rejects_completed_and_cancelled_runs_without_mutation(){
         let state=fixture();
         for status in ["completed","cancelled"]{
-            state.store.put("session",&json!({"id":format!("session-{status}")}));
-            state.store.put("sdk_run",&json!({"id":status,
+            state.store.put(crate::kinds::session::SESSION,&json!({"id":format!("session-{status}")}));
+            state.store.put(crate::kinds::execution::SDK_RUN,&json!({"id":status,
                 "sessionId":format!("session-{status}"),"status":status}));
-            state.store.put("execution",&json!({"id":format!("run-{status}"),
+            state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":format!("run-{status}"),
                 "sessionId":format!("session-{status}"),"status":"interrupted"}));
-            state.store.put("execution_operation",&json!({"id":format!("op-{status}"),
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({"id":format!("op-{status}"),
                 "runId":format!("run-{status}"),"outcomeUnknown":true}));
             let response=reconcile(State(state.clone()),Path(status.into()),
                 Json(ReconcileInput{applied:true,details:"observed".into()})).await;
             assert_eq!(response.status(),StatusCode::CONFLICT,"{status}");
-            assert_eq!(state.store.get("sdk_run",status).unwrap()["status"],status);
-            assert_eq!(state.store.get("execution_operation",
+            assert_eq!(state.store.get(crate::kinds::execution::SDK_RUN,status).unwrap()["status"],status);
+            assert_eq!(state.store.get(crate::kinds::execution::EXECUTION_OPERATION,
                 &format!("op-{status}")).unwrap()["outcomeUnknown"],true);
         }
         let _=std::fs::remove_dir_all(&state.config.data_dir);
@@ -948,22 +947,22 @@ mod view_tests{
     #[tokio::test]
     async fn resume_refuses_real_unreconciled_tool_effect_in_sqlite(){
         let state=fixture();
-        state.store.put("session",&json!({"id":"sdk-session"}));
-        state.store.put("sdk_run",&json!({
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"sdk-session"}));
+        state.store.put(crate::kinds::execution::SDK_RUN,&json!({
             "id":"sdk-1","sessionId":"sdk-session","status":"interrupted"
         }));
-        state.store.put("execution",&json!({
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({
             "id":"exec-1","sessionId":"sdk-session","status":"interrupted",
             "startedAt":"2026-11-17T00:00:00Z"
         }));
-        state.store.put("execution_operation",&json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
             "id":"op-1","runId":"exec-1","outcomeUnknown":true
         }));
-        let snapshot=public_view(&state,state.store.get("sdk_run","sdk-1").unwrap());
+        let snapshot=public_view(&state,state.store.get(crate::kinds::execution::SDK_RUN,"sdk-1").unwrap());
         assert_eq!(snapshot["status"],"in_doubt");
         let response=resume(State(state.clone()),Path("sdk-1".into())).await;
         assert_eq!(response.status(),StatusCode::CONFLICT);
-        assert_eq!(state.store.get("sdk_run","sdk-1").unwrap()["status"],"interrupted");
+        assert_eq!(state.store.get(crate::kinds::execution::SDK_RUN,"sdk-1").unwrap()["status"],"interrupted");
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }
     #[test]

@@ -32,7 +32,7 @@ pub async fn resolve_approval(State(state): State<AppState>, Json(body): Json<Va
         }))
         .into_response(),
         Err(("already_resolved", message)) => {
-            let record = state.store.get("approval", &id).unwrap_or_default();
+            let record = state.store.get(crate::kinds::approval::APPROVAL, &id).unwrap_or_default();
             Json(json!({
                 "ok": record["status"] == "approved",
                 "resolved": false,
@@ -50,7 +50,7 @@ pub async fn resolve_approval(State(state): State<AppState>, Json(body): Json<Va
 // ------------------------------------------------------------------- policy
 
 pub async fn get_policy(State(state): State<AppState>) -> Json<Value> {
-    Json(state.store.get("policy", "default").unwrap_or_else(|| {
+    Json(state.store.get(crate::kinds::policy::POLICY, "default").unwrap_or_else(|| {
         json!({
             "autoApproveAll": false,
             "autoApproveMcp": false,
@@ -64,10 +64,10 @@ pub async fn save_policy(State(state): State<AppState>, Json(mut record): Json<V
         return error(StatusCode::BAD_REQUEST, "권한 정책 JSON 객체가 필요합니다.");
     }
     record["id"] = json!("default");
-    let Some(saved) = state.store.put("policy", &record) else {
+    let Some(saved) = state.store.put(crate::kinds::policy::POLICY, &record) else {
         return error(StatusCode::INTERNAL_SERVER_ERROR, "권한 정책을 저장하지 못했습니다.");
     };
-    state.bus.record("policy", &saved);
+    state.bus.record(crate::kinds::policy::POLICY, &saved);
     Json(saved).into_response()
 }
 
@@ -81,7 +81,7 @@ mod outstanding_approval_api_tests {
         let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
         let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),
             Vault::open(&cfg.key_path()));
-        state.store.put("approval",&json!({"id":"lost","status":"pending","tool":"workspace_write"})).unwrap();
+        state.store.put(crate::kinds::approval::APPROVAL,&json!({"id":"lost","status":"pending","tool":"workspace_write"})).unwrap();
         let (tx,rx)=tokio::sync::oneshot::channel();
         drop(rx);
         state.approvals.lock().unwrap().insert("lost".into(),tx);
@@ -91,7 +91,7 @@ mod outstanding_approval_api_tests {
         let outcome:Value=serde_json::from_slice(&body).unwrap();
         assert_eq!(outcome["resolved"],true);
         assert_eq!(outcome["resumed"],false);
-        assert_eq!(state.store.get("approval","lost").unwrap()["orphaned"],true);
+        assert_eq!(state.store.get(crate::kinds::approval::APPROVAL,"lost").unwrap()["orphaned"],true);
         assert!(state.approvals.lock().unwrap().is_empty());
         drop(state);
         let _=std::fs::remove_dir_all(dir);
@@ -107,7 +107,7 @@ mod outstanding_approval_api_tests {
             ("private-pending","pending"),("broken-worker","interrupted"),
             ("old-completed","approved")
         ]{
-            state.store.put("approval",&json!({"id":id,"status":status,
+            state.store.put(crate::kinds::approval::APPROVAL,&json!({"id":id,"status":status,
                 "sessionId":"owner-background","tool":"workspace_write",
                 "args":{"path":"report.txt"}})).unwrap();
         }
@@ -123,15 +123,15 @@ mod outstanding_approval_api_tests {
         let accepted=resolve_approval(State(state.clone()),
             Json(json!({"id":"private-pending","allow":true}))).await;
         assert_eq!(accepted.status(),StatusCode::OK);
-        assert_eq!(state.store.get("approval","private-pending").unwrap()["status"],"approved");
-        assert_eq!(state.store.get("approval","private-pending").unwrap()["orphaned"],true,
+        assert_eq!(state.store.get(crate::kinds::approval::APPROVAL,"private-pending").unwrap()["status"],"approved");
+        assert_eq!(state.store.get(crate::kinds::approval::APPROVAL,"private-pending").unwrap()["orphaned"],true,
             "no live waiter means acceptance was persisted, not delivered");
         let repeated=resolve_approval(State(state.clone()),
             Json(json!({"id":"private-pending","allow":false}))).await;
         let repeated_bytes=axum::body::to_bytes(repeated.into_body(),65536).await.unwrap();
         let repeated:Value=serde_json::from_slice(&repeated_bytes).unwrap();
         assert_eq!(repeated["resolved"],false);
-        assert_eq!(state.store.get("approval","private-pending").unwrap()["status"],"approved");
+        assert_eq!(state.store.get(crate::kinds::approval::APPROVAL,"private-pending").unwrap()["status"],"approved");
         let remaining=list_approvals(State(state.clone())).await;
         let bytes=axum::body::to_bytes(remaining.into_body(),65536).await.unwrap();
         let remaining:Vec<Value>=serde_json::from_slice(&bytes).unwrap();

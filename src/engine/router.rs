@@ -69,7 +69,7 @@ pub fn select_provider_for_modality(
 ) -> Option<Value> {
     let mut candidates = state
         .store
-        .all("provider")
+        .all(crate::kinds::provider::PROVIDER)
         .into_iter()
         .filter(gateway::provider_eligible)
         .filter(gateway::cli_transport_available)
@@ -146,7 +146,7 @@ pub fn rotate_agent_route(
     provider_id: &str,
     model: &str,
 ) -> Option<Value> {
-    let mut agent = state.store.get("agent", agent_id)?;
+    let mut agent = state.store.get(crate::kinds::agent::AGENT, agent_id)?;
     if agent["providerId"].as_str() == Some(provider_id)
         && agent["model"].as_str() == Some(model)
     {
@@ -155,8 +155,8 @@ pub fn rotate_agent_route(
     agent["providerId"] = json!(provider_id);
     agent["model"] = json!(model);
     agent["routeRotatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    let saved = state.store.put("agent", &agent)?;
-    state.bus.record("agent", &saved);
+    let saved = state.store.put(crate::kinds::agent::AGENT, &agent)?;
+    state.bus.record(crate::kinds::agent::AGENT, &saved);
     state.store.audit(
         "agent.route_rotated",
         json!({"agentId": agent_id, "providerId": provider_id, "model": model}),
@@ -206,7 +206,7 @@ mod tests {
             ("b-vision","visual",json!({"quality":0.6,"vision":true})),
             ("c-unknown","unspecified",json!({"quality":1.0})),
         ] {
-            state.store.put("provider",&json!({"id":id,"name":id,
+            state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":id,"name":id,
                 "baseUrl":format!("https://{id}.example/v1"),
                 "enabled":true,"model":model,"capabilities":capabilities})).unwrap();
         }
@@ -221,13 +221,13 @@ mod tests {
     fn auto_route_ties_are_stable_by_id_regardless_of_update_order() {
         let (state,dir)=state();
         for id in ["z-last","a-first"] {
-            state.store.put("provider",&json!({"id":id,"baseUrl":"https://test",
+            state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":id,"baseUrl":"https://test",
                 "model":"same","enabled":true})).unwrap();
         }
         for complexity in [Complexity::Light,Complexity::Standard,Complexity::Deep] {
             assert_eq!(select_provider(&state,complexity).unwrap()["id"],"a-first");
         }
-        state.store.put("provider",&json!({"id":"a-first",
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"a-first",
             "baseUrl":"https://test","model":"same","enabled":true})).unwrap();
         assert_eq!(select_provider(&state,Complexity::Deep).unwrap()["id"],"a-first");
         let _=std::fs::remove_dir_all(dir);
@@ -238,15 +238,15 @@ mod tests {
         let (state,dir)=state();
         // A record with no model can never resolve a turn: it must not win
         // the auto route even though it is enabled and scored.
-        state.store.put("provider",&json!({"id":"no-model","name":"no-model",
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"no-model","name":"no-model",
             "baseUrl":"https://broken/v1","enabled":true,
             "capabilities":{"quality":1.0}})).unwrap();
         // A CLI record whose binary is absent must not be suggested either.
-        state.store.put("provider",&json!({"id":"dead-cli","name":"dead-cli",
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"dead-cli","name":"dead-cli",
             "baseUrl":"cli://dominion-router-absent-9b2e","kind":"cli",
             "enabled":true,"model":"auto"})).unwrap();
         // The only healthy candidate is selected.
-        state.store.put("provider",&json!({"id":"healthy","name":"healthy",
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"healthy","name":"healthy",
             "baseUrl":"https://healthy/v1","model":"good","enabled":true})).unwrap();
         let picked = select_provider(&state, Complexity::Standard).unwrap();
         assert_eq!(picked["id"], "healthy");
@@ -255,10 +255,10 @@ mod tests {
         std::fs::create_dir_all(&exe_dir).unwrap();
         let exe = exe_dir.join("live-cli.exe");
         std::fs::write(&exe, b"").unwrap();
-        state.store.put("provider",&json!({"id":"live-cli","name":"live-cli",
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"live-cli","name":"live-cli",
             "baseUrl":format!("cli://{}",exe.display()),"kind":"cli",
             "enabled":true,"model":"auto"})).unwrap();
-        assert!(has_usable_model(&state.store.all("provider").into_iter()
+        assert!(has_usable_model(&state.store.all(crate::kinds::provider::PROVIDER).into_iter()
             .find(|p|p["id"]=="live-cli").unwrap()));
         let _=std::fs::remove_dir_all(exe_dir);
         let _=std::fs::remove_dir_all(dir);
@@ -267,8 +267,7 @@ mod tests {
     #[test]
     fn successful_fallback_rotates_the_agent_route_once() {
         let (state, dir) = state();
-        state.store.put(
-            "agent",
+        state.store.put(crate::kinds::agent::AGENT,
             &json!({"id":"a","name":"A","providerId":"old","model":"old-model"}),
         );
         let saved = rotate_agent_route(&state, "a", "new", "new-model").unwrap();
@@ -281,12 +280,10 @@ mod tests {
     #[test]
     fn light_prefers_free_and_deep_prefers_credentialed_routes() {
         let (state, dir) = state();
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({"id":"free","name":"free","baseUrl":"https://free/v1","model":"small","enabled":true}),
         );
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({"id":"paid","name":"paid","baseUrl":"https://paid/v1","model":"large","enabled":true,"contextTokens":128000}),
         );
         state.save_secret("provider:paid", "test-key");

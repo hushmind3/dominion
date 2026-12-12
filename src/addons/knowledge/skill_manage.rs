@@ -112,9 +112,9 @@ pub(super) async fn import_repository(
                 record["source"] = json!(url.as_str());
                 record = state
                     .store
-                    .put("skill", &record)
+                    .put(crate::kinds::agent::SKILL, &record)
                     .ok_or("스킬 사용 설정 저장 실패")?;
-                state.bus.record("skill", &record);
+                state.bus.record(crate::kinds::agent::SKILL, &record);
             }
             installed.push(json!({"id":record["id"],"name":record["name"],"enabled":record["enabled"],"path":record["path"]}));
         }
@@ -130,7 +130,7 @@ pub async fn manage(state: &AppState, args: &Value) -> Result<Value, String> {
         .ok_or("스킬 작업 종류가 필요합니다.")?;
     if action == "list" {
         let query = args["query"].as_str().unwrap_or("").to_lowercase();
-        let items=state.store.all("skill").into_iter()
+        let items=state.store.all(crate::kinds::agent::SKILL).into_iter()
             .filter(|row|row["name"].as_str().unwrap_or("").to_lowercase().contains(&query)).take(30)
             .map(|row|json!({"id":row["id"],"name":row["name"],"description":row["description"],"enabled":row["enabled"]})).collect::<Vec<_>>();
         return Ok(json!({"items":items}));
@@ -147,7 +147,7 @@ pub async fn manage(state: &AppState, args: &Value) -> Result<Value, String> {
         let id = args["id"].as_str().ok_or("변경할 스킬 ID가 필요합니다.")?;
         let mut record = state
             .store
-            .get("skill", id)
+            .get(crate::kinds::agent::SKILL, id)
             .ok_or("스킬을 찾지 못했습니다.")?;
         record["enabled"] = json!(action == "enable");
         record["status"] = json!(if action == "enable" {
@@ -157,9 +157,9 @@ pub async fn manage(state: &AppState, args: &Value) -> Result<Value, String> {
         });
         let saved = state
             .store
-            .put("skill", &record)
+            .put(crate::kinds::agent::SKILL, &record)
             .ok_or("스킬 사용 설정 저장 실패")?;
-        state.bus.record("skill", &saved);
+        state.bus.record(crate::kinds::agent::SKILL, &saved);
         return Ok(json!({"id":saved["id"],"name":saved["name"],"enabled":saved["enabled"]}));
     }
     Err("지원하지 않는 스킬 관리 작업입니다.".into())

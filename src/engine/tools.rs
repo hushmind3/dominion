@@ -182,11 +182,11 @@ mod lazy_skill_tests {
         let store=Store::open(&config.db_path()).unwrap();
         let vault=Vault::open(&config.key_path());
         let state=crate::state::AppState::new(config,store,vault);
-        state.store.put("skill",&json!({"id":"enabled-skill","scope":"global",
+        state.store.put(crate::kinds::agent::SKILL,&json!({"id":"enabled-skill","scope":"global",
             "name":"Current research","description":"Short catalog description",
             "instructions":"Heading\nSECRET-SKILL-INSTRUCTION\nFinish",
             "enabled":true,"status":"active"}));
-        state.store.put("skill",&json!({"id":"draft-skill","scope":"global",
+        state.store.put(crate::kinds::agent::SKILL,&json!({"id":"draft-skill","scope":"global",
             "name":"Draft","instructions":"Do not load","enabled":true,"status":"draft"}));
         let ctx=ToolContext{
             workspace:&dir,store:&state.store,state:&state,
@@ -319,7 +319,7 @@ pub async fn execute(
     args: &Value,
     run_id: &str,
 ) -> Result<Value, String> {
-    let session = ctx.store.get("session",ctx.session_id).unwrap_or(Value::Null);
+    let session = ctx.store.get(crate::kinds::session::SESSION,ctx.session_id).unwrap_or(Value::Null);
     if !profile_tool_allowed(&session,name,args) {
         return Err("위임 역할에 허용되지 않는 도구 또는 명령입니다.".into());
     }
@@ -332,7 +332,7 @@ pub async fn execute(
     if session["readOnly"]==true && !observational(name) {
         return Err("읽기 전용 위임 작업에는 이 도구를 실행할 권한이 없습니다.".into());
     }
-    let parent_isolated=ctx.store.get("session",ctx.session_id).is_some_and(|s|s["delegationWorkspace"].is_object());
+    let parent_isolated=ctx.store.get(crate::kinds::session::SESSION,ctx.session_id).is_some_and(|s|s["delegationWorkspace"].is_object());
     if parent_isolated&&(name.starts_with("mcp__")||matches!(name,"browser_control"|"computer"|"github_api"|"github_repositories"|"github_file_read"|"github_file_update"|"github_file_replace")){
         return Err("격리 위임 작업에서는 외부 변경 도구를 실행할 수 없습니다.".into());
     }
@@ -642,7 +642,7 @@ async fn read_text(path: &Path) -> Result<Value, String> {
 }
 
 fn preflight_policy(ctx: &ToolContext<'_>, path: &Path, run_id: &str) -> Option<Value> {
-    let run = ctx.store.get("execution", run_id)?;
+    let run = ctx.store.get(crate::kinds::execution::EXECUTION, run_id)?;
     let policy = &run["preflightPolicy"];
     (crate::engine::policy::is_preflight_kernel(&policy["parameters"]["kernel"])
         && policy["targetPath"].as_str().is_none_or(|target| {
@@ -695,7 +695,7 @@ fn search_code_index(
         }
     };
     let mut matches=Vec::new();
-    for file in ctx.store.all("code_index_file") {
+    for file in ctx.store.all(crate::kinds::infrastructure::CODEX_INDEX_FILE) {
         if file["indexId"].as_str()!=Some(index_id) {continue;}
         let path=file["path"].as_str().unwrap_or("");
         // Deleted/renamed runtime files may remain in an older SQLite index.
@@ -712,7 +712,7 @@ fn search_code_index(
     // Literal diagnostics and field names often are not symbol names. Search
     // the actual workspace bytes when the index has no navigation hit.
     if matches.is_empty() {
-        for file in ctx.store.all("code_index_file") {
+        for file in ctx.store.all(crate::kinds::infrastructure::CODEX_INDEX_FILE) {
             if file["indexId"].as_str()!=Some(index_id) {continue;}
             let Some(path)=file["path"].as_str() else {continue;};
             let Ok(full)=resolve_workspace(ctx.workspace,path) else {continue;};
@@ -1341,7 +1341,7 @@ mod tests {
         let digest=format!("{:x}",Sha256::digest(source.as_bytes()));
         let ctx=ToolContext {workspace:&dir,store:&state.store,state:&state,
             session_id:"s",agent_id:None,tools_enabled:true,tools_execution_enabled:true};
-        state.store.put("session",&json!({"id":"s"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"s"})).unwrap();
         let no_op=execute(&ctx,"workspace_replace_range",
             &json!({"path":"src/example.rs","startLine":3,"endLine":3,
                 "newText":"let value = 0;","expectedSha256":digest}),"run").await.unwrap();
@@ -1389,15 +1389,13 @@ mod tests {
         );
         state
             .store
-            .put(
-                "code_index",
+            .put(crate::kinds::infrastructure::CODEX_INDEX,
                 &json!({"id":crate::engine::code_index::index_id(&dir.canonicalize().unwrap()),"sourceDir":dir.canonicalize().unwrap(),"generatedAt":"2026-11-09T00:00:00Z","files":1}),
             )
             .unwrap();
         state
             .store
-            .put(
-                "code_index_file",
+            .put(crate::kinds::infrastructure::CODEX_INDEX_FILE,
                 &json!({
                     "id":"idx-test:src/engine/agent_kernel.rs",
                     "indexId":crate::engine::code_index::index_id(&dir.canonicalize().unwrap()),
@@ -1422,8 +1420,8 @@ mod tests {
         assert_eq!(result["matchCount"], 1, "{result}");
         assert_eq!(result["matches"][0]["path"], "src/engine/agent_kernel.rs");
         assert_eq!(result["matches"][0]["line"], 120);
-        state.store.put("code_index",&json!({"id":"foreign","sourceDir":"/another/repository","generatedAt":"2099-01-01","files":1}));
-        state.store.put("code_index_file",&json!({"id":"foreign-file","indexId":"foreign","path":"private.rs","symbols":[{"name":"run_loop","kind":"fn","line":999}]}));
+        state.store.put(crate::kinds::infrastructure::CODEX_INDEX,&json!({"id":"foreign","sourceDir":"/another/repository","generatedAt":"2099-01-01","files":1}));
+        state.store.put(crate::kinds::infrastructure::CODEX_INDEX_FILE,&json!({"id":"foreign-file","indexId":"foreign","path":"private.rs","symbols":[{"name":"run_loop","kind":"fn","line":999}]}));
         let multi=search_code_index(&ctx,"fn run_loop record_agent_lesson",10).unwrap();
         assert_eq!(multi["matchCount"],2,"{multi}");
         assert!(multi["matches"].as_array().unwrap().iter().all(|row|row["path"]!="private.rs"));
@@ -1458,20 +1456,17 @@ mod tests {
             ("d2", Some("d1")),
             ("d3", Some("d2")),
         ] {
-            store.put(
-                "session",
+            store.put(crate::kinds::session::SESSION,
                 &json!({"id":id,"parentSessionId":parent,"delegated":parent.is_some()}),
             );
         }
         assert_eq!(delegation_depth(&store, "root"), 0);
         assert_eq!(delegation_depth(&store, "d1"), 1);
         assert_eq!(delegation_depth(&store, "d3"), 3);
-        store.put(
-            "session",
+        store.put(crate::kinds::session::SESSION,
             &json!({"id":"loop","parentSessionId":"d3","delegated":true}),
         );
-        store.put(
-            "session",
+        store.put(crate::kinds::session::SESSION,
             &json!({"id":"d3","parentSessionId":"loop","delegated":true}),
         );
         assert!(delegation_depth(&store, "loop") <= 4);
@@ -1494,8 +1489,7 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         let state = crate::state::AppState::new(config, store, vault);
-        state.store.put(
-            "job",
+        state.store.put(crate::kinds::job::JOB,
             &json!({
                 "id":"j1","kind":"prompt","status":"completed",
                 "input":{"sessionId":"child","parentSessionId":"parent"},

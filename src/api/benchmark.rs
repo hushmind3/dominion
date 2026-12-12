@@ -175,8 +175,8 @@ pub async fn policy_search(
                 let policy_id = policy["id"].as_str().unwrap_or("");
                 let mut tagged = policy.clone();
                 tagged["searchId"] = json!(search_id);
-                if let Some(saved) = state.store.put("adaptation_policy", &tagged) {
-                    state.bus.record("adaptation_policy", &saved);
+                if let Some(saved) = state.store.put(crate::kinds::policy::ADAPTATION_POLICY, &tagged) {
+                    state.bus.record(crate::kinds::policy::ADAPTATION_POLICY, &saved);
                 }
                 if let Some((request, policy, _)) =
                     crate::engine::policy::enqueue_policy_request(

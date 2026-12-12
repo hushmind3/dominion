@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 fn binding(state: &AppState, session: &str) -> Option<Value> {
     state
         .store
-        .get("budget_binding", session)
+        .get(crate::kinds::budget::BUDGET_BINDING, session)
         .filter(|b| b["status"] == "active")
 }
 fn mutate<F>(state: &AppState, id: &str, f: F) -> Result<Value, String>
@@ -29,7 +29,7 @@ fn requested(state: &AppState, session: &Value) -> Result<(u64, Unit, bool), Str
     let prior = if let Some(owner) = owner {
         state
             .store
-            .all("budget_tree")
+            .all(crate::kinds::budget::BUDGET_TREE)
             .into_iter()
             .filter(|row| row["ownerId"] == owner)
             .filter_map(|row| {
@@ -75,7 +75,7 @@ impl Execution {
         let record = self
             .state
             .store
-            .get("execution", &self.execution)
+            .get(crate::kinds::execution::EXECUTION, &self.execution)
             .unwrap_or(Value::Null);
         let uncertain = record["kernelState"]["modelInFlight"] == true
             || !record["kernelState"]["native"]["in_flight"].is_null()
@@ -134,12 +134,12 @@ pub fn begin(state: &AppState, session: &Value, execution: &str) -> Result<Execu
     if session["delegated"] == true
         && state
             .store
-            .get("budget_binding", id)
+            .get(crate::kinds::budget::BUDGET_BINDING, id)
             .is_some_and(|b| b["status"] == "closed")
     {
         return Err("종료된 자식 작업은 부모 예산을 새로 예약한 작업으로 시작하세요.".into());
     }
-    let old = state.store.get("budget_binding", id).filter(|b| {
+    let old = state.store.get(crate::kinds::budget::BUDGET_BINDING, id).filter(|b| {
         session["delegated"] == true
             && matches!(
                 b["status"].as_str(),
@@ -172,11 +172,11 @@ pub fn begin(state: &AppState, session: &Value, execution: &str) -> Result<Execu
             ("budget_binding".into(),json!({"id":id,"treeId":execution,"accountId":execution,"executionId":execution,"status":"active"}))
         ])?;
     }
-    if let Some(mut record) = state.store.get("execution", execution) {
-        record["budgetBinding"] = state.store.get("budget_binding", id).unwrap_or(Value::Null);
+    if let Some(mut record) = state.store.get(crate::kinds::execution::EXECUTION, execution) {
+        record["budgetBinding"] = state.store.get(crate::kinds::budget::BUDGET_BINDING, id).unwrap_or(Value::Null);
         state
             .store
-            .put("execution", &record)
+            .put(crate::kinds::execution::EXECUTION, &record)
             .ok_or("실행 예산 연결을 저장할 수 없습니다.")?;
     }
     Ok(Execution {
@@ -190,7 +190,7 @@ pub fn begin(state: &AppState, session: &Value, execution: &str) -> Result<Execu
 pub fn refresh_after_observation(state: &AppState, execution_id: &str) -> Result<(), String> {
     let run = state
         .store
-        .get("execution", execution_id)
+        .get(crate::kinds::execution::EXECUTION, execution_id)
         .ok_or("실행 기록이 없습니다.")?;
     let session = run["sessionId"].as_str().ok_or("세션이 없습니다.")?;
     if state.active.lock().unwrap().contains(session) {
@@ -198,7 +198,7 @@ pub fn refresh_after_observation(state: &AppState, execution_id: &str) -> Result
     }
     let Some(mut binding) = state
         .store
-        .get("budget_binding", session)
+        .get(crate::kinds::budget::BUDGET_BINDING, session)
         .filter(|b| b["executionId"] == execution_id)
     else {
         return Ok(());
@@ -272,7 +272,7 @@ pub fn enqueue_child(
             ("budget_binding".into(), inherited),
         ])
     })?;
-    state.bus.record("job", &job);
+    state.bus.record(crate::kinds::job::JOB, &job);
     Ok(job)
 }
 /// Atomically publish a Lead team and every reserved worker. An invalid
@@ -331,15 +331,15 @@ pub fn enqueue_team(
         Ok(records)
     })?;
     if let Some(id) = team["id"].as_str() {
-        if let Some(saved) = state.store.get("job", id) {
-            state.bus.record("job", &saved);
+        if let Some(saved) = state.store.get(crate::kinds::job::JOB, id) {
+            state.bus.record(crate::kinds::job::JOB, &saved);
         }
     }
     for id in child_ids {
-        if let Some(session) = state.store.get("session", &id) {
+        if let Some(session) = state.store.get(crate::kinds::session::SESSION, &id) {
             let job_id = session["teamChildJobId"].as_str().unwrap_or("");
-            if let Some(job) = state.store.get("job", job_id) {
-                state.bus.record("job", &job);
+            if let Some(job) = state.store.get(crate::kinds::job::JOB, job_id) {
+                state.bus.record(crate::kinds::job::JOB, &job);
             }
         }
     }
@@ -357,9 +357,9 @@ mod team_admission_tests {
             web_dir:root.join("web"),workspace:root};
         let state=AppState::new(config.clone(),Store::open(&config.db_path()).unwrap(),
             Vault::open(&config.key_path()));
-        state.store.put("budget_tree",&json!({"id":"tree","ownerId":"owner",
+        state.store.put(crate::kinds::budget::BUDGET_TREE,&json!({"id":"tree","ownerId":"owner",
             "tree":Tree::new("root",100,Unit::Tokens)})).unwrap();
-        state.store.put("budget_binding",&json!({"id":"parent","treeId":"tree",
+        state.store.put(crate::kinds::budget::BUDGET_BINDING,&json!({"id":"parent","treeId":"tree",
             "accountId":"root","status":"active"})).unwrap();
         state
     }
@@ -376,13 +376,13 @@ mod team_admission_tests {
         let state=fixture();
         let team=json!({"id":"team","kind":"team","input":{"sessionId":"parent"}});
         assert!(enqueue_team(&state,"parent",team.clone(),workers(),Some(60)).is_err());
-        assert!(state.store.get("job","team").is_none());
-        assert!(state.store.get("session","s0").is_none());
-        assert!(state.store.get("budget_binding","s0").is_none());
+        assert!(state.store.get(crate::kinds::job::JOB,"team").is_none());
+        assert!(state.store.get(crate::kinds::session::SESSION,"s0").is_none());
+        assert!(state.store.get(crate::kinds::budget::BUDGET_BINDING,"s0").is_none());
         assert!(enqueue_team(&state,"parent",team,workers(),Some(25)).is_ok());
-        assert_eq!(state.store.get("job","team").unwrap()["kind"],"team");
-        assert_eq!(state.store.get("budget_binding","s1").unwrap()["status"],"reserved");
-        assert_eq!(state.store.get("budget_tree","tree").unwrap()["tree"]["accounts"]["root"]["children"]["s0"],25);
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"team").unwrap()["kind"],"team");
+        assert_eq!(state.store.get(crate::kinds::budget::BUDGET_BINDING,"s1").unwrap()["status"],"reserved");
+        assert_eq!(state.store.get(crate::kinds::budget::BUDGET_TREE,"tree").unwrap()["tree"]["accounts"]["root"]["children"]["s0"],25);
     }
 }
 
@@ -418,7 +418,7 @@ impl Rates {
     }
 }
 fn rates(state: &AppState, provider: &str, model: &str, local: bool) -> Result<Rates, String> {
-    let p = state.store.get("provider", provider).unwrap_or(Value::Null);
+    let p = state.store.get(crate::kinds::provider::PROVIDER, provider).unwrap_or(Value::Null);
     let price = p["modelPricing"].get(model).unwrap_or(&p["pricing"]);
     let optional_rate=|name:&str|->Result<Option<f64>,String>{
         match price.get(name) {
@@ -538,7 +538,7 @@ pub fn prepare_call(
     let call_id = uuid::Uuid::new_v4().to_string();
     let snapshot = state
         .store
-        .get("budget_tree", &tree_id)
+        .get(crate::kinds::budget::BUDGET_TREE, &tree_id)
         .ok_or("실행 예산 기록이 없습니다.")?;
     let unit: Unit =
         serde_json::from_value(snapshot["tree"]["unit"].clone()).map_err(|e| e.to_string())?;
@@ -606,7 +606,7 @@ pub fn finish_call(call: Option<Call>, success: bool, error: Option<&str>) -> Re
 pub fn close_unstarted_child(state: &AppState, session: &str) {
     let Some(b) = state
         .store
-        .get("budget_binding", session)
+        .get(crate::kinds::budget::BUDGET_BINDING, session)
         .filter(|b| b["status"] == "reserved")
     else {
         return;
@@ -654,7 +654,7 @@ mod tests {
     }
     fn session(state: &AppState, id: &str, tokens: u64) -> Value {
         let s = json!({"id":id,"tokenBudget":tokens});
-        state.store.put("session", &s).unwrap();
+        state.store.put(crate::kinds::session::SESSION, &s).unwrap();
         s
     }
     fn child(id: &str) -> (Value, Value) {
@@ -688,8 +688,8 @@ mod tests {
                 .count(),
             1
         );
-        assert_eq!(state.store.all("job").len(), 1);
-        assert_eq!(state.store.all("session").len(), 2);
+        assert_eq!(state.store.all(crate::kinds::job::JOB).len(), 1);
+        assert_eq!(state.store.all(crate::kinds::session::SESSION).len(), 2);
         drop(execution);
     }
     #[test]
@@ -709,7 +709,7 @@ mod tests {
         finish_call(call, true, None).unwrap();
         worker.finish();
         worker.finish();
-        let t = state.store.get("budget_tree", "parent-run").unwrap();
+        let t = state.store.get(crate::kinds::budget::BUDGET_TREE, "parent-run").unwrap();
         assert_eq!(t["tree"]["accounts"]["parent-run"]["spent"], 15);
         drop(worker);
         drop(parent);
@@ -718,9 +718,8 @@ mod tests {
     fn provider_uses_configured_prices_and_reserves_before_the_call() {
         let state = state();
         let s = json!({"id":"parent","budgetUsd":0.001});
-        state.store.put("session", &s);
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::session::SESSION, &s);
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({"id":"p","pricing":{"inputUsdPerMillion":2.0,"outputUsdPerMillion":4.0}}),
         );
         let execution = begin(&state, &s, "budget-case").unwrap();
@@ -730,7 +729,7 @@ mod tests {
         state.store.audit("model.usage",json!({"sessionId":"parent","promptTokens":100,"completionTokens":50,"totalTokens":150}));
         finish_call(call, true, None).unwrap();
         assert_eq!(
-            state.store.get("budget_tree", "budget-case").unwrap()["tree"]["accounts"]["budget-case"]["spent"],
+            state.store.get(crate::kinds::budget::BUDGET_TREE, "budget-case").unwrap()["tree"]["accounts"]["budget-case"]["spent"],
             400
         );
         drop(execution);
@@ -744,7 +743,7 @@ mod tests {
         drop(call);
         assert!(prepare_call(&state, "parent", "p", "m", true, 1, 1).is_err());
         execution.finish();
-        let record = state.store.get("budget_tree", "run").unwrap();
+        let record = state.store.get(crate::kinds::budget::BUDGET_TREE, "run").unwrap();
         let tree: Tree = serde_json::from_value(record["tree"].clone()).unwrap();
         assert_eq!(tree.account("run").unwrap().remaining(), 40);
         assert!(!tree.account("run").unwrap().closed);
@@ -757,14 +756,13 @@ mod tests {
         let execution = begin(&state, &s, "run").unwrap();
         let (call, _) = prepare_call(&state, "parent", "p", "m", true, 10, 50).unwrap();
         drop(call);
-        let binding = state.store.get("budget_binding", "parent").unwrap();
-        state.store.put(
-            "execution",
+        let binding = state.store.get(crate::kinds::budget::BUDGET_BINDING, "parent").unwrap();
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({"id":"run","sessionId":"parent","status":"interrupted","budgetBinding":binding,
             "kernelState":{"modelInFlight":true}}),
         );
         execution.finish();
-        let tree = state.store.get("budget_tree", "run").unwrap();
+        let tree = state.store.get(crate::kinds::budget::BUDGET_TREE, "run").unwrap();
         let id = tree["tree"]["accounts"]["run"]["calls"]
             .as_object()
             .unwrap()
@@ -772,7 +770,7 @@ mod tests {
             .next()
             .unwrap()
             .clone();
-        let record = state.store.get("execution", "run").unwrap();
+        let record = state.store.get(crate::kinds::execution::EXECUTION, "run").unwrap();
         let fixed = reconcile(
             &state,
             &record,
@@ -791,33 +789,31 @@ mod tests {
         let state = state();
         let s = session(&state, "parent", 100);
         let execution = begin(&state, &s, "run").unwrap();
-        state.store.put("execution", &json!({"id":"run","sessionId":"parent","kernelState":{"native":{"in_flight":{"id":"tool"}}}}));
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({"id":"run","sessionId":"parent","kernelState":{"native":{"in_flight":{"id":"tool"}}}}));
         execution.finish();
         assert_eq!(
-            state.store.get("budget_binding", "parent").unwrap()["status"],
+            state.store.get(crate::kinds::budget::BUDGET_BINDING, "parent").unwrap()["status"],
             "waiting"
         );
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({"id":"run","sessionId":"parent","kernelState":{"native":{}}}),
         );
         refresh_after_observation(&state, "run").unwrap();
         refresh_after_observation(&state, "run").unwrap();
         assert_eq!(
-            state.store.get("budget_binding", "parent").unwrap()["status"],
+            state.store.get(crate::kinds::budget::BUDGET_BINDING, "parent").unwrap()["status"],
             "closed"
         );
         let s = session(&state, "other", 100);
         let execution = begin(&state, &s, "paid").unwrap();
         let (call, _) = prepare_call(&state, "other", "p", "m", true, 10, 50).unwrap();
         drop(call);
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({"id":"paid","sessionId":"other","kernelState":{"modelInFlight":true}}),
         );
         execution.finish();
         refresh_after_observation(&state, "paid").unwrap();
-        let row = state.store.get("budget_tree", "paid").unwrap();
+        let row = state.store.get(crate::kinds::budget::BUDGET_TREE, "paid").unwrap();
         assert_eq!(row["tree"]["accounts"]["paid"]["closed"], false);
         assert_eq!(row["tree"]["accounts"]["paid"]["blocked"], true);
     }
@@ -831,11 +827,11 @@ mod tests {
         state.cancel_session("parent");
         assert!(state.is_cancelled("c"));
         assert_eq!(
-            state.store.get("budget_binding", "c").unwrap()["status"],
+            state.store.get(crate::kinds::budget::BUDGET_BINDING, "c").unwrap()["status"],
             "closed"
         );
         let tree: Tree =
-            serde_json::from_value(state.store.get("budget_tree", "root").unwrap()["tree"].clone())
+            serde_json::from_value(state.store.get(crate::kinds::budget::BUDGET_TREE, "root").unwrap()["tree"].clone())
                 .unwrap();
         assert_eq!(tree.account("root").unwrap().remaining(), 100);
         drop(parent);
@@ -854,10 +850,10 @@ mod tests {
         // End to end: the merged session produces a tree capped at the room budget.
         let state = state();
         let s = json!({"id":"room:r","tokenBudget":2_000_000});
-        state.store.put("session", &s);
+        state.store.put(crate::kinds::session::SESSION, &s);
         let execution = begin(&state, &s, "team-launch").unwrap();
         let tree: Tree = serde_json::from_value(
-            state.store.get("budget_tree", "team-launch").unwrap()["tree"].clone(),
+            state.store.get(crate::kinds::budget::BUDGET_TREE, "team-launch").unwrap()["tree"].clone(),
         )
         .unwrap();
         assert_eq!(tree.account("team-launch").unwrap().limit, 2_000_000);

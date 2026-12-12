@@ -32,9 +32,9 @@ pub async fn list(State(state): State<AppState>, Query(page): Query<Page>) -> Re
 }
 
 pub async fn one(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    match state.store.get("execution", &id) {
+    match state.store.get(crate::kinds::execution::EXECUTION, &id) {
         Some(mut execution) => {
-            if let Some(tree)=execution["budgetBinding"]["treeId"].as_str().and_then(|id|state.store.get("budget_tree",id)){
+            if let Some(tree)=execution["budgetBinding"]["treeId"].as_str().and_then(|id|state.store.get(crate::kinds::budget::BUDGET_TREE,id)){
                 execution["hierarchicalBudget"]=tree;
             }
             Json(execution).into_response()
@@ -50,11 +50,11 @@ pub async fn one(State(state): State<AppState>, Path(id): Path<String>) -> Respo
 
 /// Inspect only the requested run's persisted decisions and algorithm usage.
 pub async fn decisions(State(state):State<AppState>,Path(id):Path<String>)->Response {
-    if state.store.get("execution",&id).is_none(){
+    if state.store.get(crate::kinds::execution::EXECUTION,&id).is_none(){
         return (StatusCode::NOT_FOUND,Json(json!({"error":"실행 기록을 찾을 수 없습니다."}))).into_response();
     }
     match state.store.algorithm_usages_for_execution(&id){
-        Ok(usages)=>Json(json!({"executionId":id,"strategyDecision":state.store.get("strategy_decision",&id),"algorithmUsages":usages})).into_response(),
+        Ok(usages)=>Json(json!({"executionId":id,"strategyDecision":state.store.get(crate::kinds::improvement::STRATEGY_DECISION,&id),"algorithmUsages":usages})).into_response(),
         Err(_)=>(StatusCode::INTERNAL_SERVER_ERROR,Json(json!({"error":"알고리즘 사용 기록 조회 실패"}))).into_response()
     }
 }
@@ -90,7 +90,7 @@ fn run_history_truncated(
 pub async fn run_events(
     State(state):State<AppState>,Path(id):Path<String>,Query(cursor):Query<EventCursor>,
 )->Response{
-    let Some(execution)=state.store.get("execution",&id) else {
+    let Some(execution)=state.store.get(crate::kinds::execution::EXECUTION,&id) else {
         return (StatusCode::NOT_FOUND,Json(json!({"error":"실행 기록을 찾을 수 없습니다."}))).into_response();
     };
     let after=cursor.after.unwrap_or(0);
@@ -119,7 +119,7 @@ pub async fn run_events(
 }
 
 pub async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    let Some(execution) = state.store.get("execution", &id) else {
+    let Some(execution) = state.store.get(crate::kinds::execution::EXECUTION, &id) else {
         return (
             StatusCode::NOT_FOUND,
             Json(json!({ "error": "실행 기록을 찾을 수 없습니다." })),
@@ -137,8 +137,7 @@ pub async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Re
         state.cancel_session(session);
     }
     let now = chrono::Utc::now().to_rfc3339();
-    match state.store.patch_if(
-        "execution",
+    match state.store.patch_if(crate::kinds::execution::EXECUTION,
         &id,
         "status",
         &json!("running"),
@@ -151,7 +150,7 @@ pub async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Re
         }),
     ) {
         Some(saved) => {
-            state.bus.record("execution", &saved);
+            state.bus.record(crate::kinds::execution::EXECUTION, &saved);
             Json(saved).into_response()
         }
         None => (
@@ -165,7 +164,7 @@ pub async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Re
 pub async fn active_executions(State(state): State<AppState>) -> Json<Value> {
     let items = state
         .store
-        .all("execution")
+        .all(crate::kinds::execution::EXECUTION)
         .into_iter()
         .filter(|execution| {
             execution.get("status").and_then(|value| value.as_str()) == Some("running")
@@ -180,7 +179,7 @@ pub async fn execution_operations(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Response {
-    if state.store.get("execution", &id).is_none() {
+    if state.store.get(crate::kinds::execution::EXECUTION, &id).is_none() {
         return (
             StatusCode::NOT_FOUND,
             Json(json!({"error": "실행 기록을 찾을 수 없습니다."})),
@@ -199,7 +198,7 @@ pub async fn execution_operations(
 }
 
 pub async fn reconcile_budget(State(state):State<AppState>,Path(id):Path<String>,Json(body):Json<Value>)->Response{
-    let Some(execution)=state.store.get("execution",&id)else{return (StatusCode::NOT_FOUND,Json(json!({"error":"실행이 없습니다."}))).into_response()};
+    let Some(execution)=state.store.get(crate::kinds::execution::EXECUTION,&id)else{return (StatusCode::NOT_FOUND,Json(json!({"error":"실행이 없습니다."}))).into_response()};
     let (Some(call),Some(charged),Some(details))=(body["callId"].as_str(),body["charged"].as_u64(),body["details"].as_str())else{
         return (StatusCode::BAD_REQUEST,Json(json!({"error":"callId, charged(계정 단위), details가 필요합니다."}))).into_response();
     };
@@ -238,8 +237,8 @@ mod tests {
         let dir=std::env::temp_dir().join(format!("dominion-run-cursor-reset-{}",uuid::Uuid::new_v4()));
         let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
         let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
-        state.store.put("execution",&json!({"id":"run","status":"running"})).unwrap();
-        state.bus.record("execution",&json!({"id":"run","status":"running"}));
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"run","status":"running"})).unwrap();
+        state.bus.record(crate::kinds::execution::EXECUTION,&json!({"id":"run","status":"running"}));
         let response=run_events(State(state.clone()),Path("run".into()),
             Query(EventCursor{after:Some(9999),limit:Some(10)})).await;
         assert_eq!(response.status(),StatusCode::OK);
@@ -258,8 +257,8 @@ mod tests {
         let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
         let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
         for run in ["run-a","run-b"] {
-            state.store.put("execution",&json!({"id":run,"status":"completed"})).unwrap();
-            state.store.put("execution_operation",&json!({"id":format!("op-{run}"),"runId":run,"opSeq":1,"status":"completed"})).unwrap();
+            state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":run,"status":"completed"})).unwrap();
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({"id":format!("op-{run}"),"runId":run,"opSeq":1,"status":"completed"})).unwrap();
         }
         let response=execution_operations(State(state.clone()),Path("run-a".into())).await;
         assert_eq!(response.status(),StatusCode::OK);
@@ -277,9 +276,9 @@ mod tests {
         let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
         let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
         for id in ["a","b"]{
-            state.store.put("execution",&json!({"id":id})).unwrap();
-            state.store.put("strategy_decision",&json!({"id":id,"selected":format!("bundle:{id}")})).unwrap();
-            state.store.put("algorithm_usage",&json!({"id":format!("usage:{id}"),"executionId":id,"kind":"memory.retrieval"})).unwrap();
+            state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":id})).unwrap();
+            state.store.put(crate::kinds::improvement::STRATEGY_DECISION,&json!({"id":id,"selected":format!("bundle:{id}")})).unwrap();
+            state.store.put(crate::kinds::improvement::ALGORITHM_USAGE,&json!({"id":format!("usage:{id}"),"executionId":id,"kind":"memory.retrieval"})).unwrap();
         }
         let response=decisions(State(state.clone()),Path("a".into())).await;
         assert_eq!(response.status(),StatusCode::OK);
@@ -300,11 +299,11 @@ mod tests {
         let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
         let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),
             Vault::open(&cfg.key_path()));
-        state.store.put("execution",&json!({"id":"exec-a","status":"running"})).unwrap();
-        state.store.put("execution",&json!({"id":"exec-b","status":"running"})).unwrap();
-        state.bus.record("execution",&json!({"id":"exec-a","status":"running"}));
-        state.bus.record("execution",&json!({"id":"exec-b","status":"running"}));
-        state.bus.record("execution",&json!({"id":"exec-a","status":"completed"}));
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"exec-a","status":"running"})).unwrap();
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"exec-b","status":"running"})).unwrap();
+        state.bus.record(crate::kinds::execution::EXECUTION,&json!({"id":"exec-a","status":"running"}));
+        state.bus.record(crate::kinds::execution::EXECUTION,&json!({"id":"exec-b","status":"running"}));
+        state.bus.record(crate::kinds::execution::EXECUTION,&json!({"id":"exec-a","status":"completed"}));
         let first=run_events(State(state.clone()),Path("exec-a".into()),
             Query(EventCursor{after:Some(0),limit:Some(1)})).await;
         assert_eq!(first.status(),StatusCode::OK);
@@ -341,14 +340,14 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         let state = AppState::new(config, store, vault);
-        state.store.put("session", &json!({"id":"s"}));
-        state.store.put("execution", &json!({
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s"}));
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({
             "id":"e","sessionId":"s","status":"running","phase":"running",
             "kernelState":{"native":{"id":"unchanged"}}
         }));
         let response = cancel(State(state.clone()), Path("e".into())).await;
         assert_eq!(response.status(), StatusCode::OK);
-        let record = state.store.get("execution", "e").unwrap();
+        let record = state.store.get(crate::kinds::execution::EXECUTION, "e").unwrap();
         assert_eq!(record["status"], "cancelled");
         assert_eq!(record["phase"], "cancelled");
         assert_eq!(record["phaseUpdatedAt"], record["finishedAt"]);
@@ -356,7 +355,7 @@ mod tests {
         assert_eq!(record["kernelState"]["native"]["id"], "unchanged");
         // An in-flight stale phase event must never reopen a cancelled run.
         crate::engine::run_state::apply(&state, "e", "verify");
-        let after = state.store.get("execution", "e").unwrap();
+        let after = state.store.get(crate::kinds::execution::EXECUTION, "e").unwrap();
         assert_eq!(after["status"], "cancelled");
         assert_eq!(after["phase"], "cancelled");
         drop(state);

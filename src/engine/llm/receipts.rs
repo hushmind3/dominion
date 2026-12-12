@@ -16,7 +16,7 @@ pub(super) fn begin(
 ) -> Result<Option<String>, String> {
     let Some((execution_id, phase)) = context else { return Ok(None); };
     let id = format!("aux-model-{invocation}-{attempt}");
-    state.store.put("aux_model_call", &json!({
+    state.store.put(crate::kinds::execution::AUX_MODEL_CALL, &json!({
         "id": id, "executionId": execution_id, "logicalId": invocation,
         "attempt": attempt, "phase": phase, "providerId": provider_id,
         "model": model, "status": "in_flight",
@@ -36,7 +36,7 @@ pub(super) fn finish(
     reason: Option<&str>,
 ) {
     let Some(receipt) = receipt else { return; };
-    let Some(mut row) = state.store.get("aux_model_call", receipt) else {
+    let Some(mut row) = state.store.get(crate::kinds::execution::AUX_MODEL_CALL, receipt) else {
         state.store.audit("model.receipt_missing", json!({"id":receipt}));
         return;
     };
@@ -53,7 +53,7 @@ pub(super) fn finish(
     if let Some(reason) = reason {
         row["error"] = json!(reason.chars().take(300).collect::<String>());
     }
-    if state.store.put("aux_model_call", &row).is_none() {
+    if state.store.put(crate::kinds::execution::AUX_MODEL_CALL, &row).is_none() {
         state.store.audit("model.receipt_finalize_failed", json!({"id":receipt}));
     }
 }

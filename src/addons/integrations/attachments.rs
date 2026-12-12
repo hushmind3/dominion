@@ -49,7 +49,7 @@ fn index_pdf_text(state: &AppState, record: &Value, bytes: &[u8]) {
     let extraction = json!({"id":format!("attachment-extract-{id}"),"attachmentId":id,
         "sourceSha256":digest,"sourceKind":"pdf","extractor":"pdf-extract@0.12.1",
         "text":&text,"status":"ready","createdAt":chrono::Utc::now().to_rfc3339()});
-    state.store.put_if_absent("attachment_extraction", &extraction);
+    state.store.put_if_absent(crate::kinds::infrastructure::ATTACHMENT_EXTRACTION, &extraction);
     let scope = crate::engine::memory::MemoryScope::for_session(&state.store, session_id, None);
     let chars = text.chars().collect::<Vec<_>>();
     let chunk_size = 1600usize;
@@ -60,7 +60,7 @@ fn index_pdf_text(state: &AppState, record: &Value, bytes: &[u8]) {
         let end = (start + chunk_size).min(chars.len());
         let chunk = chars[start..end].iter().collect::<String>();
         let chunk_id = format!("document-{}", crate::engine::memory::stable_id(&[id, digest, &index.to_string()]));
-        state.store.put_if_absent("memory_document_chunk", &json!({
+        state.store.put_if_absent(crate::kinds::memory::MEMORY_DOCUMENT_CHUNK, &json!({
             "id":chunk_id,"type":"document","source":"attachment","status":"active",
             "scope":"shared","partitionKey":scope.partition_key.clone(),"sessionId":session_id,
             "sourceAuthorKey":"owner","sourceAttachmentIds":[id],"sourceSha256":digest,
@@ -78,7 +78,7 @@ pub fn upload(state: &AppState, body: &Value) -> Result<Value, String> {
         (Some(room), None) => crate::engine::rooms::ensure_room_session(state, room)?,
         (None, Some(id)) => state
             .store
-            .get("session", id)
+            .get(crate::kinds::session::SESSION, id)
             .filter(|session| session["roomId"].is_null() && session["channelContext"].is_null())
             .ok_or("개인 대화 세션을 찾을 수 없습니다. 그룹은 roomId를 사용하세요.")?,
         _ => return Err("sessionId 또는 roomId 중 하나의 첨부 위치가 필요합니다.".into()),
@@ -146,7 +146,7 @@ pub fn read(state: &AppState, id: &str) -> Result<(Value, Vec<u8>), String> {
     uuid::Uuid::parse_str(id).map_err(|_| "첨부 ID가 유효하지 않습니다.")?;
     let record = state
         .store
-        .get("attachment", id)
+        .get(crate::kinds::infrastructure::ATTACHMENT, id)
         .ok_or("첨부 파일을 찾을 수 없습니다.")?;
     let bytes = if let Some(bytes) = state.store.attachment_source(id) {
         bytes
@@ -178,7 +178,7 @@ pub fn read(state: &AppState, id: &str) -> Result<(Value, Vec<u8>), String> {
     state.store.archive_legacy_attachment(id, &bytes)?;
     if record["sourceKind"] == "pdf" || record["mimeType"] == "application/pdf" {
         let extraction_id=format!("attachment-extract-{id}");
-        if state.store.get("attachment_extraction",&extraction_id).is_none() {
+        if state.store.get(crate::kinds::infrastructure::ATTACHMENT_EXTRACTION,&extraction_id).is_none() {
             index_pdf_text(state,&record,&bytes);
         }
     }
@@ -187,7 +187,7 @@ pub fn read(state: &AppState, id: &str) -> Result<(Value, Vec<u8>), String> {
 
 /// Ensure older file-backed artifacts are embedded before database snapshots.
 pub fn archive_all(state: &AppState) -> Result<(), String> {
-    for record in state.store.all("attachment") {
+    for record in state.store.all(crate::kinds::infrastructure::ATTACHMENT) {
         let id = record["id"].as_str().ok_or("첨부 ID가 없습니다.")?;
         if state.store.attachment_source(id).is_none() {
             read(state, id).map_err(|error| format!("첨부 {} 백업 준비 실패: {error}", record["name"].as_str().unwrap_or(id)))?;
@@ -272,7 +272,7 @@ pub fn content(
             parts.push(json!({"type":"image_url","image_url":{"url":format!("data:{mime};base64,{}",STANDARD.encode(bytes))}}));
         } else if record["supportedForModel"] == "text" {
             let extracted = if record["sourceKind"] == "pdf" {
-                state.store.get("attachment_extraction", &format!("attachment-extract-{id}"))
+                state.store.get(crate::kinds::infrastructure::ATTACHMENT_EXTRACTION, &format!("attachment-extract-{id}"))
                     .and_then(|item| item["text"].as_str().map(str::to_string))
             } else {
                 std::str::from_utf8(&bytes).ok().map(str::to_string)
@@ -309,8 +309,8 @@ mod tests {
             crate::db::Store::open(&config.db_path()).unwrap(),
             crate::vault::Vault::open(&config.key_path()),
         );
-        state.store.put("session", &json!({"id":"one"}));
-        state.store.put("session", &json!({"id":"two"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"one"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"two"}));
         (state, path)
     }
     fn pdf_with_text(text: &str) -> Vec<u8> {
@@ -381,7 +381,7 @@ mod tests {
         })).unwrap();
         assert_eq!(file["sourceKind"], "pdf");
         assert_eq!(state.store.attachment_source(file["id"].as_str().unwrap()).unwrap(), original);
-        let extraction = state.store.get("attachment_extraction",
+        let extraction = state.store.get(crate::kinds::infrastructure::ATTACHMENT_EXTRACTION,
             &format!("attachment-extract-{}", file["id"].as_str().unwrap())).unwrap();
         assert!(extraction["text"].as_str().unwrap().contains("Invoice total 123.45 USD"));
         let memory_scope = crate::engine::memory::MemoryScope::for_session(&state.store,"one",None);
@@ -404,7 +404,7 @@ mod tests {
         let directory = root.join("attachments");
         std::fs::create_dir_all(&directory).unwrap();
         std::fs::write(directory.join(format!("{id}.bin")), bytes).unwrap();
-        state.store.put("attachment", &json!({
+        state.store.put(crate::kinds::infrastructure::ATTACHMENT, &json!({
             "id":id, "name":"legacy.txt", "size":bytes.len(),
             "sourceSha256":format!("sha256:{digest}"), "sessionId":"one",
             "supportedForModel":"text", "sourceKind":"text"

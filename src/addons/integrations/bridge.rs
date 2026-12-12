@@ -58,7 +58,7 @@ pub fn ingest(
 pub fn is_sent(state: &AppState, binding: &str, remote_id: &str) -> bool {
     state
         .store
-        .get("channel_sent", &format!("{binding}:{remote_id}"))
+        .get(crate::kinds::channel::CHANNEL_SENT, &format!("{binding}:{remote_id}"))
         .is_some()
 }
 fn same_binding(origin: &Value, binding: &str) -> bool {
@@ -109,7 +109,7 @@ fn formatted(state: &AppState, message: &Value) -> String {
     let label = if message["role"] == "assistant" {
         message["agent_id"]
             .as_str()
-            .and_then(|id| state.store.get("agent", id))
+            .and_then(|id| state.store.get(crate::kinds::agent::AGENT, id))
             .and_then(|agent| agent["name"].as_str().map(str::to_string))
             .unwrap_or_else(|| "DOMINION".into())
     } else {
@@ -124,7 +124,7 @@ fn formatted(state: &AppState, message: &Value) -> String {
 fn current(state: &AppState, config: &Value) -> bool {
     state
         .store
-        .get("channel", text(config, "id"))
+        .get(crate::kinds::channel::CHANNEL, text(config, "id"))
         .is_some_and(|current| {
             current["enabled"] == true && current["revision"] == config["revision"]
         })
@@ -154,7 +154,7 @@ where
     let cursor_id = format!("{}:{}", text(config, "id"), text(config, "revision"));
     let cursor = state
         .store
-        .get("bridge_cursor", &cursor_id)
+        .get(crate::kinds::channel::BRIDGE_CURSOR, &cursor_id)
         .unwrap_or_else(|| json!({"id":cursor_id,"lastMessageId":config["bridgeStartMessageId"]}));
     let messages = state.store.messages(session_id);
     let start = cursor["lastMessageId"]
@@ -179,8 +179,8 @@ where
                         "oversize"
                     ])
                 );
-                state.store.put("channel_outbox",&json!({"id":id,"bindingId":config["id"],"messageId":message["id"],"status":"needs_review","error":"20개 조각을 초과하여 전송하지 않았습니다. 전체 원문은 공용 대화에 보관했습니다."})).ok_or("대용량 전송 검토 상태를 저장할 수 없습니다.")?;
-                state.store.put("bridge_cursor",&json!({"id":cursor_id,"lastMessageId":message["id"],"sessionId":session_id})).ok_or("전송 위치를 저장할 수 없습니다.")?;
+                state.store.put(crate::kinds::channel::CHANNEL_OUTBOX,&json!({"id":id,"bindingId":config["id"],"messageId":message["id"],"status":"needs_review","error":"20개 조각을 초과하여 전송하지 않았습니다. 전체 원문은 공용 대화에 보관했습니다."})).ok_or("대용량 전송 검토 상태를 저장할 수 없습니다.")?;
+                state.store.put(crate::kinds::channel::BRIDGE_CURSOR,&json!({"id":cursor_id,"lastMessageId":message["id"],"sessionId":session_id})).ok_or("전송 위치를 저장할 수 없습니다.")?;
                 continue;
             }
             for (index, part) in parts.into_iter().enumerate() {
@@ -196,7 +196,7 @@ where
                         &index.to_string()
                     ])
                 );
-                let mut record=match state.store.get("channel_outbox",&id){Some(record)=>record,None=>state.store.put_if_absent("channel_outbox",&json!({"id":id,"bindingId":config["id"],"revision":config["revision"],"roomId":config["roomId"],"sessionId":session_id,"messageId":message["id"],"partIndex":index,"content":part,"status":"pending"})).ok_or("전송 대기를 저장할 수 없습니다.")?};
+                let mut record=match state.store.get(crate::kinds::channel::CHANNEL_OUTBOX,&id){Some(record)=>record,None=>state.store.put_if_absent(crate::kinds::channel::CHANNEL_OUTBOX,&json!({"id":id,"bindingId":config["id"],"revision":config["revision"],"roomId":config["roomId"],"sessionId":session_id,"messageId":message["id"],"partIndex":index,"content":part,"status":"pending"})).ok_or("전송 대기를 저장할 수 없습니다.")?};
                 match text(&record, "status") {
                     "sent" => continue,
                     "needs_review" | "cancelled" => break,
@@ -205,7 +205,7 @@ where
                         record["error"]=json!("전송 중 중단되어 실제 전송 여부를 확인해야 합니다. 자동 재전송하지 않습니다.");
                         state
                             .store
-                            .put("channel_outbox", &record)
+                            .put(crate::kinds::channel::CHANNEL_OUTBOX, &record)
                             .ok_or("전송 확인 상태를 저장할 수 없습니다.")?;
                         break;
                     }
@@ -215,7 +215,7 @@ where
                 record["startedAt"] = json!(chrono::Utc::now().to_rfc3339());
                 state
                     .store
-                    .put("channel_outbox", &record)
+                    .put(crate::kinds::channel::CHANNEL_OUTBOX, &record)
                     .ok_or("전송 시작을 저장할 수 없습니다.")?;
                 match send(part).await {
                     Ok(remote_id) => {
@@ -231,15 +231,15 @@ where
                             record["finishedAt"] = json!(chrono::Utc::now().to_rfc3339());
                             let saved = state
                                 .store
-                                .put("channel_outbox", &record)
+                                .put(crate::kinds::channel::CHANNEL_OUTBOX, &record)
                                 .ok_or("전송 확인 상태를 저장할 수 없습니다.")?;
-                            state.bus.record("channel_outbox", &saved);
+                            state.bus.record(crate::kinds::channel::CHANNEL_OUTBOX, &saved);
                             return Err(
                                 "전송 결과 메시지 ID가 없습니다. 전송 기록 검토가 필요합니다."
                                     .into(),
                             );
                         }
-                        state.store.put("channel_sent",&json!({"id":format!("{}:{remote_id}",text(config,"id")),"bindingId":config["id"],"remoteMessageId":remote_id,"messageId":message["id"]})).ok_or("전송 메시지 식별자를 저장할 수 없습니다.")?;
+                        state.store.put(crate::kinds::channel::CHANNEL_SENT,&json!({"id":format!("{}:{remote_id}",text(config,"id")),"bindingId":config["id"],"remoteMessageId":remote_id,"messageId":message["id"]})).ok_or("전송 메시지 식별자를 저장할 수 없습니다.")?;
                         record["status"] = json!("sent");
                         record["remoteMessageId"] = json!(remote_id);
                         record["finishedAt"] = json!(chrono::Utc::now().to_rfc3339());
@@ -252,9 +252,9 @@ where
                 }
                 let saved = state
                     .store
-                    .put("channel_outbox", &record)
+                    .put(crate::kinds::channel::CHANNEL_OUTBOX, &record)
                     .ok_or("전송 결과를 저장할 수 없습니다.")?;
-                state.bus.record("channel_outbox", &saved);
+                state.bus.record(crate::kinds::channel::CHANNEL_OUTBOX, &saved);
                 if saved["status"] == "needs_review" {
                     break;
                 }
@@ -262,8 +262,7 @@ where
         }
         state
             .store
-            .put(
-                "bridge_cursor",
+            .put(crate::kinds::channel::BRIDGE_CURSOR,
                 &json!({"id":cursor_id,"lastMessageId":message["id"],"sessionId":session_id}),
             )
             .ok_or("공용 대화 전송 위치를 저장할 수 없습니다.")?;
@@ -286,9 +285,8 @@ mod tests {
             crate::db::Store::open(&config.db_path()).unwrap(),
             crate::vault::Vault::open(&config.key_path()),
         );
-        state.store.put("agent", &json!({"id":"a","name":"참가자"}));
-        state.store.put(
-            "room",
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a","name":"참가자"}));
+        state.store.put(crate::kinds::room::ROOM,
             &json!({"id":"room","agentIds":["a"],"toolsEnabled":true}),
         );
         state
@@ -300,7 +298,7 @@ mod tests {
     async fn inbound_is_once_in_canonical_ledger_and_outbound_has_no_echo_or_retry() {
         let state = state();
         let config = config();
-        state.store.put("channel", &config);
+        state.store.put(crate::kinds::channel::CHANNEL, &config);
         let first = ingest(&state, &config, "1", "10", "실제 사람", "안녕", false).unwrap();
         let again = ingest(&state, &config, "1", "10", "실제 사람", "안녕", false).unwrap();
         assert_eq!(first["message"]["id"], again["message"]["id"]);
@@ -323,7 +321,7 @@ mod tests {
             0
         );
         assert_eq!(
-            state.store.all("channel_outbox")[0]["status"],
+            state.store.all(crate::kinds::channel::CHANNEL_OUTBOX)[0]["status"],
             "needs_review"
         );
         flush(&state, &config, 4000, |_| async {
@@ -343,7 +341,7 @@ mod tests {
         state.store.write_message(&json!({"id":"old","session_id":session,"role":"assistant","agent_id":"a","content":"old history"}));
         config["bridgeStartMessageId"] = json!("old");
         config["syncRoomMessages"] = json!(true);
-        state.store.put("channel", &config);
+        state.store.put(crate::kinds::channel::CHANNEL, &config);
         state.store.write_message(&json!({"id":"new","session_id":session,"role":"user","content":"web owner message","metadata":{"authorKind":"owner"}}));
         assert_eq!(
             flush(&state, &config, 4000, |content| {
@@ -361,11 +359,10 @@ mod tests {
     async fn an_approval_command_resolves_without_creating_a_room_job() {
         let state = state();
         let config = config();
-        state.store.put("channel", &config);
+        state.store.put(crate::kinds::channel::CHANNEL, &config);
         state
             .store
-            .put(
-                "approval",
+            .put(crate::kinds::approval::APPROVAL,
                 &json!({"id":"aaaa1111-2222-3333-4444-555566667777","status":"pending",
                     "tool":"workspace_write","sessionId":"s1"}),
             )
@@ -373,9 +370,9 @@ mod tests {
         let result = ingest(&state, &config, "m1", "10", "주인", "승인 aaaa1111", false).unwrap();
         assert_eq!(result["ownerRelay"], true);
         assert_eq!(result["status"], "approved");
-        assert_eq!(state.store.count("job"), 0, "a command must not spawn a job");
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 0, "a command must not spawn a job");
         assert_eq!(
-            state.store.get("approval", "aaaa1111-2222-3333-4444-555566667777").unwrap()["status"],
+            state.store.get(crate::kinds::approval::APPROVAL, "aaaa1111-2222-3333-4444-555566667777").unwrap()["status"],
             "approved"
         );
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
@@ -386,7 +383,7 @@ mod tests {
         let state = state();
         let mut config = config();
         config["syncRoomMessages"] = json!(false);
-        state.store.put("channel", &config);
+        state.store.put(crate::kinds::channel::CHANNEL, &config);
         let session = crate::engine::rooms::ensure_room_session(&state, "room").unwrap();
         let session_id = text(&session, "id");
         state.store.write_message(&json!({
@@ -415,11 +412,10 @@ mod tests {
         // random group member's "승인" is treated as conversation, and the
         // pending approval stays untouched.
         config["allowedUserIds"] = json!([]);
-        state.store.put("channel", &config);
+        state.store.put(crate::kinds::channel::CHANNEL, &config);
         state
             .store
-            .put(
-                "approval",
+            .put(crate::kinds::approval::APPROVAL,
                 &json!({"id":"ffff1111-2222-3333-4444-555566667777","status":"pending",
                     "tool":"workspace_write","sessionId":"s1"}),
             )
@@ -432,7 +428,7 @@ mod tests {
             );
         }
         assert_eq!(
-            state.store.get("approval", "ffff1111-2222-3333-4444-555566667777").unwrap()["status"],
+            state.store.get(crate::kinds::approval::APPROVAL, "ffff1111-2222-3333-4444-555566667777").unwrap()["status"],
             "pending",
             "an empty allowlist must not resolve approvals"
         );
@@ -444,13 +440,12 @@ mod tests {
         let state = state();
         let mut config = config();
         config["syncRoomMessages"] = json!(true);
-        state.store.put("channel", &config);
+        state.store.put(crate::kinds::channel::CHANNEL, &config);
         let session = crate::engine::rooms::ensure_room_session(&state, "room").unwrap();
         let session = text(&session, "id");
         state.store.write_message(&json!({"id":"native","session_id":session,"role":"assistant","agent_id":"a","content":"a repeated long response that needs multiple chunks"}));
         let id = format!("outbox-{}", memory::stable_id(&["tg", "r", "native", "0"]));
-        state.store.put(
-            "channel_outbox",
+        state.store.put(crate::kinds::channel::CHANNEL_OUTBOX,
             &json!({"id":id,"bindingId":"tg","messageId":"native","status":"sending"}),
         );
         flush(&state, &config, 10, |_| async {
@@ -459,11 +454,11 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(
-            state.store.get("channel_outbox", &id).unwrap()["status"],
+            state.store.get(crate::kinds::channel::CHANNEL_OUTBOX, &id).unwrap()["status"],
             "needs_review"
         );
         assert_eq!(
-            state.store.all("bridge_cursor")[0]["lastMessageId"],
+            state.store.all(crate::kinds::channel::BRIDGE_CURSOR)[0]["lastMessageId"],
             "native"
         );
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
@@ -473,7 +468,7 @@ mod tests {
         let state = state();
         let mut config = config();
         config["syncRoomMessages"] = json!(true);
-        state.store.put("channel", &config);
+        state.store.put(crate::kinds::channel::CHANNEL, &config);
         let session = crate::engine::rooms::ensure_room_session(&state, "room").unwrap();
         let session = text(&session, "id");
         state.store.write_message(&json!({"id":"native","session_id":session,"role":"assistant","agent_id":"a","content":"reply with an unknown remote id"}));
@@ -487,7 +482,7 @@ mod tests {
         .await
         .unwrap_err();
         assert!(error.contains("메시지 ID"), "{error}");
-        let record = state.store.get("channel_outbox", &id).unwrap();
+        let record = state.store.get(crate::kinds::channel::CHANNEL_OUTBOX, &id).unwrap();
         assert_eq!(record["status"], "needs_review", "{record}");
         assert!(record["error"].as_str().is_some_and(|error| error.contains("확인")));
         flush(&state, &config, 4000, |_| async {

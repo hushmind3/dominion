@@ -69,7 +69,7 @@ pub fn validate(state: &AppState, config: &Value) -> Result<(), String> {
     if !text(config, "roomId").is_empty() {
         let room = state
             .store
-            .get("room", text(config, "roomId"))
+            .get(crate::kinds::room::ROOM, text(config, "roomId"))
             .ok_or("회의실을 찾을 수 없습니다.")?;
         let participants = room
             .get("agentIds")
@@ -80,12 +80,12 @@ pub fn validate(state: &AppState, config: &Value) -> Result<(), String> {
         }
         if participants.iter().any(|id| {
             id.as_str()
-                .map(|id| state.store.get("agent", id).is_none())
+                .map(|id| state.store.get(crate::kinds::agent::AGENT, id).is_none())
                 .unwrap_or(true)
         }) {
             return Err("회의실에 존재하지 않는 에이전트가 있습니다.".into());
         }
-    } else if state.store.get("agent", text(config, "agentId")).is_none() {
+    } else if state.store.get(crate::kinds::agent::AGENT, text(config, "agentId")).is_none() {
         return Err("연결할 에이전트를 선택하세요.".into());
     }
     Ok(())
@@ -104,7 +104,7 @@ impl SendGuard<'_> {
         let current = self
             .state
             .store
-            .get("channel", text(self.config, "id"))
+            .get(crate::kinds::channel::CHANNEL, text(self.config, "id"))
             .ok_or("Discord 연결이 삭제되었습니다.")?;
         if current.get("enabled").and_then(Value::as_bool) != Some(true)
             || current.get("revision") != self.config.get("revision")
@@ -316,7 +316,7 @@ pub fn start(state: AppState) {
     tokio::spawn(async move {
         loop {
             let configs=if crate::engine::extensions::channels::enabled(&state){
-                state.store.all("channel").into_iter().filter(|config|
+                state.store.all(crate::kinds::channel::CHANNEL).into_iter().filter(|config|
                     native_enabled(config) && crate::engine::extensions::channels::enabled_binding(&state,config)
                 ).collect::<Vec<_>>()
             }else{Vec::new()};
@@ -336,7 +336,7 @@ pub fn start(state: AppState) {
 }
 
 pub fn migrate_secrets(state: &AppState) {
-    for mut config in state.store.all("channel") {
+    for mut config in state.store.all(crate::kinds::channel::CHANNEL) {
         if let Some(token) = config
             .get("token")
             .and_then(Value::as_str)
@@ -345,14 +345,14 @@ pub fn migrate_secrets(state: &AppState) {
         {
             state.save_secret(&token_name(text(&config, "id")), &token);
             config.as_object_mut().unwrap().remove("token");
-            state.store.put("channel", &config);
+            state.store.put(crate::kinds::channel::CHANNEL, &config);
         }
     }
 }
 
 fn status(state: &AppState, id: &str, value: &str, error: Option<&str>) {
     // Re-read so a settings edit during the network call cannot be overwritten.
-    if let Some(mut config) = state.store.get("channel", id) {
+    if let Some(mut config) = state.store.get(crate::kinds::channel::CHANNEL, id) {
         config["status"] = json!(
             if config.get("enabled").and_then(Value::as_bool) == Some(true) {
                 value
@@ -361,8 +361,8 @@ fn status(state: &AppState, id: &str, value: &str, error: Option<&str>) {
             }
         );
         config["runtimeError"] = json!(error);
-        if let Some(saved) = state.store.put("channel", &config) {
-            state.bus.record("channel", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::channel::CHANNEL, &config) {
+            state.bus.record(crate::kinds::channel::CHANNEL, &saved);
         }
     }
 }
@@ -385,7 +385,7 @@ async fn poll(state: &AppState, config: &Value) -> Result<(), String> {
         .ok_or("Bot Token이 없습니다.")?;
     let client = DiscordClient::new(token)?;
     let runtime_id = cursor_id(config);
-    let runtime = state.store.get("discord_cursor", &runtime_id);
+    let runtime = state.store.get(crate::kinds::channel::DISCORD_CURSOR, &runtime_id);
     let bot_id = if let Some(runtime) = &runtime {
         text(runtime, "botId").to_string()
     } else {
@@ -410,8 +410,7 @@ async fn poll(state: &AppState, config: &Value) -> Result<(), String> {
             .unwrap_or_else(current_snowflake);
         state
             .store
-            .put(
-                "discord_cursor",
+            .put(crate::kinds::channel::DISCORD_CURSOR,
                 &json!({"id":runtime_id,"cursor":latest,"botId":bot_id}),
             )
             .ok_or("Discord 수신 위치를 저장할 수 없습니다.")?;
@@ -433,18 +432,17 @@ async fn poll(state: &AppState, config: &Value) -> Result<(), String> {
             );
             let input = json!({"connectionId":id,"message":message,"botId":bot_id,"configVersion":config.get("revision")});
             let job = json!({"id":job_id,"kind":"discord","status":"queued","attempts":0,"queuedAt":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros,true),"input":input});
-            if state.store.get("job", &job_id).is_none() {
-                if let Some(saved) = state.store.put_if_absent("job", &job) {
-                    state.bus.record("job", &saved);
-                } else if state.store.get("job", &job_id).is_none() {
+            if state.store.get(crate::kinds::job::JOB, &job_id).is_none() {
+                if let Some(saved) = state.store.put_if_absent(crate::kinds::job::JOB, &job) {
+                    state.bus.record(crate::kinds::job::JOB, &saved);
+                } else if state.store.get(crate::kinds::job::JOB, &job_id).is_none() {
                     return Err("Discord 수신 작업을 저장할 수 없습니다.".into());
                 }
             }
         }
         state
             .store
-            .put(
-                "discord_cursor",
+            .put(crate::kinds::channel::DISCORD_CURSOR,
                 &json!({"id":runtime_id,"cursor":text(message,"id"),"botId":bot_id}),
             )
             .ok_or("Discord 수신 위치를 저장할 수 없습니다.")?;
@@ -571,7 +569,7 @@ fn bot_budget(state: &AppState, config: &Value, message: &Value) -> bool {
     let now = chrono::Utc::now();
     let count = state
         .store
-        .all("job")
+        .all(crate::kinds::job::JOB)
         .iter()
         .filter(|job| {
             text(job, "kind") == "discord"
@@ -601,7 +599,7 @@ fn participants(state: &AppState, config: &Value, message: &Value) -> Result<Vec
     }
     let room = state
         .store
-        .get("room", room_id)
+        .get(crate::kinds::room::ROOM, room_id)
         .ok_or("회의실이 삭제되었습니다.")?;
     let mut agents = room
         .get("agentIds")
@@ -624,7 +622,7 @@ fn participants(state: &AppState, config: &Value, message: &Value) -> Result<Vec
         .filter(|id| {
             state
                 .store
-                .get("agent", id)
+                .get(crate::kinds::agent::AGENT, id)
                 .map(|a| {
                     let name = text(&a, "name");
                     !name.is_empty() && content.contains(&format!("@{}", name.to_lowercase()))
@@ -638,7 +636,7 @@ fn participants(state: &AppState, config: &Value, message: &Value) -> Result<Vec
         "round_robin" => {
             let previous = state
                 .store
-                .all("job")
+                .all(crate::kinds::job::JOB)
                 .iter()
                 .filter(|job| {
                     text(job, "kind") == "discord"
@@ -680,7 +678,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     let _guard = state.session_guard(&lock_id);
     let config = state
         .store
-        .get("channel", text(input, "connectionId"))
+        .get(crate::kinds::channel::CHANNEL, text(input, "connectionId"))
         .ok_or("Discord 연결이 삭제되었습니다.")?;
     validate(state, &config)?;
     if !crate::engine::extensions::channels::enabled_binding(state,&config) {
@@ -725,7 +723,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     for (index, agent_id) in agents.iter().enumerate() {
         let agent = state
             .store
-            .get("agent", agent_id)
+            .get(crate::kinds::agent::AGENT, agent_id)
             .ok_or("Discord 에이전트가 삭제되었습니다.")?;
         let session_id = format!(
             "discord:{}:{}:{}:{}:{}",
@@ -735,10 +733,10 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
             text(message.get("author").unwrap_or(&Value::Null), "id"),
             agent_id
         );
-        if state.store.get("session", &session_id).is_none() {
+        if state.store.get(crate::kinds::session::SESSION, &session_id).is_none() {
             let session = json!({"id":session_id,"title":format!("Discord · {}",text(&agent,"name")),"agentId":agent_id,"channelContext":{"transport":"discord","connectionId":text(&config,"id"),"guildId":text(&config,"guildId"),"channelId":text(&config,"channelId"),"userId":text(message.get("author").unwrap_or(&Value::Null),"id"),"authorIsBot":message.pointer("/author/bot").and_then(Value::as_bool).unwrap_or(false)}});
-            if state.store.put_if_absent("session", &session).is_none()
-                && state.store.get("session", &session_id).is_none()
+            if state.store.put_if_absent(crate::kinds::session::SESSION, &session).is_none()
+                && state.store.get(crate::kinds::session::SESSION, &session_id).is_none()
             {
                 return Err("Discord 대화 세션을 저장할 수 없습니다.".into());
             }
@@ -755,7 +753,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         let delivery_id = format!("{}:{agent_id}", text(job, "id"));
         let mut delivery = state
             .store
-            .get("discord_delivery", &delivery_id)
+            .get(crate::kinds::channel::DISCORD_DELIVERY, &delivery_id)
             .unwrap_or(json!({"id":delivery_id,"status":"new","sent":0}));
         delivery["sessionId"] = json!(session_id);
         if text(&delivery, "status") == "sending" {
@@ -768,7 +766,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
                 delivery["status"] = json!("generating");
                 state
                     .store
-                    .put("discord_delivery", &delivery)
+                    .put(crate::kinds::channel::DISCORD_DELIVERY, &delivery)
                     .ok_or("Discord 응답 상태를 저장할 수 없습니다.")?;
                 let author_bot = message
                     .pointer("/author/bot")
@@ -796,7 +794,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
                 delivery["status"] = json!("ready");
                 state
                     .store
-                    .put("discord_delivery", &delivery)
+                    .put(crate::kinds::channel::DISCORD_DELIVERY, &delivery)
                     .ok_or("Discord 응답을 저장할 수 없습니다.")?;
                 context.checkpoint(
                     json!({"discordState":{"inFlight":false,"deliveryId":delivery_id}}),
@@ -901,7 +899,7 @@ async fn deliver(
         }
         let current = state
             .store
-            .get("channel", text(config, "id"))
+            .get(crate::kinds::channel::CHANNEL, text(config, "id"))
             .ok_or("Discord 연결이 삭제되었습니다.")?;
         if current.get("enabled").and_then(Value::as_bool) != Some(true)
             || current.get("revision") != config.get("revision")
@@ -913,7 +911,7 @@ async fn deliver(
         delivery["nonce"] = json!(nonce);
         state
             .store
-            .put("discord_delivery", delivery)
+            .put(crate::kinds::channel::DISCORD_DELIVERY, delivery)
             .ok_or("Discord 전송 상태를 저장할 수 없습니다.")?;
         let guard = SendGuard {
             state,
@@ -936,13 +934,13 @@ async fn deliver(
         delivery["lastDiscordMessageId"] = sent.get("id").cloned().unwrap_or(Value::Null);
         state
             .store
-            .put("discord_delivery", delivery)
+            .put(crate::kinds::channel::DISCORD_DELIVERY, delivery)
             .ok_or("Discord 전송 결과를 저장할 수 없습니다.")?;
     }
     delivery["status"] = json!("delivered");
     state
         .store
-        .put("discord_delivery", delivery)
+        .put(crate::kinds::channel::DISCORD_DELIVERY, delivery)
         .ok_or("Discord 전송 완료를 저장할 수 없습니다.")?;
     Ok(())
 }
@@ -965,7 +963,7 @@ mod tests {
             Store::open(&cfg.db_path()).unwrap(),
             Vault::open(&cfg.key_path()),
         );
-        state.store.put("agent", &json!({"id":"a","name":"가람"}));
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a","name":"가람"}));
         (state, dir)
     }
     fn config() -> Value {
@@ -1001,26 +999,26 @@ mod tests {
         let (state, dir) = state();
         state
             .store
-            .put("room", &json!({"id":"room","name":"공용","agentIds":["a"]}));
+            .put(crate::kinds::room::ROOM, &json!({"id":"room","name":"공용","agentIds":["a"]}));
         let mut config = config();
         config["roomId"] = json!("room");
         config["driver"] = json!("dominion-discord");
         config["revision"] = json!("r");
         config["enabled"] = json!(true);
-        state.store.put("channel", &config);
+        state.store.put(crate::kinds::channel::CHANNEL, &config);
         let job = json!({"id":"fixture-parent","input":{"connectionId":"c","configVersion":"r","botId":"40","message":message()}});
         let context = JobContext::new(state.clone(), "fixture-parent".into());
         let first = run(&context, &job).await.unwrap();
         let again = run(&context, &job).await.unwrap();
         assert_eq!(first["roomJobId"], again["roomJobId"]);
-        assert_eq!(state.store.count("session"), 1);
-        let sessions = state.store.all("session");
+        assert_eq!(state.store.count(crate::kinds::session::SESSION), 1);
+        let sessions = state.store.all(crate::kinds::session::SESSION);
         assert_eq!(sessions[0]["roomId"], "room");
         let messages = state.store.messages(text(&sessions[0], "id"));
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0]["content"], "안녕");
         assert_eq!(messages[0]["metadata"]["origin"]["kind"], "discord");
-        assert_eq!(state.store.count("job"), 1);
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 1);
         let _ = std::fs::remove_dir_all(dir);
     }
     #[test]
@@ -1048,14 +1046,14 @@ mod tests {
         let mut agents=(0..MAX_PARTICIPANTS)
             .map(|index|format!("agent-{index}")).collect::<Vec<_>>();
         for id in &agents {
-            s.store.put("agent",&json!({"id":id,"name":id}));
+            s.store.put(crate::kinds::agent::AGENT,&json!({"id":id,"name":id}));
         }
-        s.store.put("room",&json!({"id":"r","agentIds":agents}));
+        s.store.put(crate::kinds::room::ROOM,&json!({"id":"r","agentIds":agents}));
         c["roomId"] = json!("r");
         assert!(validate(&s,&c).is_ok(),
             "Discord must accept the room engine's 32-agent limit");
         agents.push("one-more".into());
-        s.store.put("room",&json!({"id":"r","agentIds":agents}));
+        s.store.put(crate::kinds::room::ROOM,&json!({"id":"r","agentIds":agents}));
         assert!(validate(&s,&c).unwrap_err().contains("1~32"),
             "the 33rd participant still exceeds the shared limit");
         drop(s);
@@ -1072,17 +1070,17 @@ mod tests {
     #[test]
     fn named_room_routing_and_legacy_secret_migration() {
         let (s, dir) = state();
-        s.store.put("agent", &json!({"id":"b","name":"나래"}));
-        s.store.put("room", &json!({"id":"r","agentIds":["a","b"]}));
+        s.store.put(crate::kinds::agent::AGENT, &json!({"id":"b","name":"나래"}));
+        s.store.put(crate::kinds::room::ROOM, &json!({"id":"r","agentIds":["a","b"]}));
         let mut c = config();
         c["roomId"] = json!("r");
         let mut m = message();
         m["content"] = json!("@나래 의견은?");
         assert_eq!(participants(&s, &c, &m).unwrap(), vec!["b"]);
         c["token"] = json!("private-test-token");
-        s.store.put("channel", &c);
+        s.store.put(crate::kinds::channel::CHANNEL, &c);
         migrate_secrets(&s);
-        assert!(s.store.get("channel", "c").unwrap().get("token").is_none());
+        assert!(s.store.get(crate::kinds::channel::CHANNEL, "c").unwrap().get("token").is_none());
         assert_eq!(
             s.read_secret(&token_name("c")).as_deref(),
             Some("private-test-token")
@@ -1131,7 +1129,7 @@ mod tests {
         let mut c = config();
         c["enabled"] = json!(true);
         c["revision"] = json!("v1");
-        s.store.put("channel", &c);
+        s.store.put(crate::kinds::channel::CHANNEL, &c);
         assert_eq!(client.verify(&c).await.unwrap(), "40");
         let mut delivery = json!({"id":"d","status":"ready","content":"@everyone 답변😀","sent":0});
         deliver(
@@ -1164,7 +1162,7 @@ mod tests {
         m["author"]["bot"] = json!(true);
         assert!(bot_budget(&s, &c, &m));
         for i in 0..2 {
-            s.store.put("job",&json!({"id":format!("j{i}"),"kind":"discord","status":"queued","input":{"connectionId":"c","message":m}}));
+            s.store.put(crate::kinds::job::JOB,&json!({"id":format!("j{i}"),"kind":"discord","status":"queued","input":{"connectionId":"c","message":m}}));
         }
         assert!(!bot_budget(&s, &c, &m));
         m["author"]["bot"] = json!(false);
@@ -1212,18 +1210,17 @@ mod tests {
         c["driver"] = json!("dominion-discord");
         c["enabled"] = json!(true);
         c["revision"] = json!("r1");
-        s.store.put("channel", &c);
+        s.store.put(crate::kinds::channel::CHANNEL, &c);
         s.save_secret(&token_name("c"), "not-a-live-token");
         let job = json!({"id":"job","kind":"discord","status":"running","input":{"connectionId":"c","configVersion":"r1","botId":"40","message":message()}});
-        s.store.put("job", &job);
-        s.store.put(
-            "discord_delivery",
+        s.store.put(crate::kinds::job::JOB, &job);
+        s.store.put(crate::kinds::channel::DISCORD_DELIVERY,
             &json!({"id":"job:a","status":"sending","content":"saved response","sent":0}),
         );
         let context = JobContext::new(s.clone(), "job".into());
         let error = run(&context, &job).await.unwrap_err();
         assert!(error.starts_with("needs_review:"));
-        assert_eq!(s.store.count("execution"), 0);
+        assert_eq!(s.store.count(crate::kinds::execution::EXECUTION), 0);
         drop(context);
         drop(s);
         let _ = std::fs::remove_dir_all(dir);
@@ -1248,7 +1245,7 @@ mod tests {
         let mut c = config();
         c["enabled"] = json!(true);
         c["revision"] = json!("r1");
-        s.store.put("channel", &c);
+        s.store.put(crate::kinds::channel::CHANNEL, &c);
         s.cancel_session("cancelled-session");
         let client = DiscordClient {
             client: reqwest::Client::new(),
@@ -1309,7 +1306,7 @@ mod tests {
         let mut human = m.clone();
         human["author"]["bot"] = json!(false);
         assert_eq!(reply_recipient(&c, &human), None);
-        s.store.put("channel", &c);
+        s.store.put(crate::kinds::channel::CHANNEL, &c);
         let mut delivery = json!({"id":"directed","status":"ready","content":format!("<@999> @everyone {}","답😀".repeat(900)),"sent":0});
         deliver(&s, &client, &c, &m, &json!({"name":"가람"}), &mut delivery)
             .await

@@ -33,7 +33,7 @@ pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,S
         "skill_view"=>{
             let id=required(args,"id")?;
             let scope=scope(ctx);
-            let record=ctx.store.all("skill").into_iter().find(|record|{
+            let record=ctx.store.all(crate::kinds::agent::SKILL).into_iter().find(|record|{
                 (record["id"].as_str()==Some(id.as_str())
                     ||record["name"].as_str()==Some(id.as_str()))
                     &&record["enabled"]!=false&&record["status"]!="draft"
@@ -63,7 +63,7 @@ pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,S
             let name=required(args,"name")?;
             let instructions=required(args,"instructions")?;
             let scope=scope(ctx);
-            let record=ctx.store.put("skill",&json!({
+            let record=ctx.store.put(crate::kinds::agent::SKILL,&json!({
                 "name":name,"instructions":instructions,
                 "description":instructions.chars().take(160).collect::<String>(),
                 "enabled":false,"status":"draft","source":"agent",

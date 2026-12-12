@@ -38,7 +38,7 @@ fn unsummarized(state: &AppState, session: &str) -> Result<Vec<Value>, String> {
         .map_err(|e| e.to_string())?;
     if let Some(through) = state
         .store
-        .get("session_compaction", session)
+        .get(crate::kinds::session::SESSION_COMPACTION, session)
         .and_then(|row| row["throughMessageId"].as_str().map(str::to_string))
     {
         if let Some(index) = rows
@@ -110,7 +110,7 @@ pub async fn run(
     provider: &str,
     model: &str,
 ) -> Result<Value, String> {
-    if state.store.get("session", session).is_none() {
+    if state.store.get(crate::kinds::session::SESSION, session).is_none() {
         return Err("세션을 찾을 수 없습니다.".into());
     }
     let generation = state.cancellation_generation(session);
@@ -127,7 +127,7 @@ pub async fn run(
     }
     let prior = state
         .store
-        .get("session_compaction", session)
+        .get(crate::kinds::session::SESSION_COMPACTION, session)
         .and_then(|row| row["summary"].as_str().map(str::to_string))
         .unwrap_or_default();
     let summary_output=(context_capacity(route.context_tokens)/8).clamp(256,SUMMARY_OUTPUT)
@@ -183,8 +183,7 @@ pub async fn run(
     let through = rows[cut - 1]["id"].clone();
     state
         .store
-        .put(
-            "session_compaction",
+        .put(crate::kinds::session::SESSION_COMPACTION,
             &json!({"id":session,"throughMessageId":through,"summary":summary,
         "updatedAt":chrono::Utc::now().to_rfc3339(),"sourceRows":cut,"inputTokensEstimated":used}),
         )
@@ -211,13 +210,13 @@ pub async fn before_turn<F>(
 {
     if state
         .store
-        .get("session", session)
+        .get(crate::kinds::session::SESSION, session)
         .is_some_and(|row| row["roomId"].is_string())
     {
         return Ok(());
     }
     for _ in 0..4 {
-        let summary_tokens=state.store.get("session_compaction",session).and_then(|row|row["summary"].as_str().map(crate::engine::chat::estimate_context)).unwrap_or(0);
+        let summary_tokens=state.store.get(crate::kinds::session::SESSION_COMPACTION,session).and_then(|row|row["summary"].as_str().map(crate::engine::chat::estimate_context)).unwrap_or(0);
         let threshold = history_budget(context, output, fixed_tokens.saturating_add(summary_tokens))
             .saturating_mul(9) / 10;
         let rows = unsummarized(state, session)?;
@@ -235,7 +234,7 @@ pub async fn before_turn<F>(
     }
     // The final successful pass may have crossed the boundary: do not
     // manufacture an error merely because it used the fourth batch.
-    let summary_tokens=state.store.get("session_compaction",session)
+    let summary_tokens=state.store.get(crate::kinds::session::SESSION_COMPACTION,session)
         .and_then(|row|row["summary"].as_str().map(crate::engine::chat::estimate_context)).unwrap_or(0);
     let rows=unsummarized(state,session)?;
     let threshold=history_budget(context,output,fixed_tokens.saturating_add(summary_tokens))

@@ -19,7 +19,7 @@ pub fn validate(state: &AppState, config: &Value) -> Result<(), String> {
         return Err("Telegram chatId(그룹은 음수 ID)를 확인하세요.".into());
     }
     if text(config, "roomId").is_empty()
-        || state.store.get("room", text(config, "roomId")).is_none()
+        || state.store.get(crate::kinds::room::ROOM, text(config, "roomId")).is_none()
     {
         return Err("Telegram에 연결할 공용 그룹 대화를 선택하세요.".into());
     }
@@ -160,7 +160,7 @@ async fn poll_with(state: &AppState, config: &Value, client: &Client) -> Result<
     }
     let _token_guard = state.session_guard(&token_lock);
     let id = format!("{}:{}", text(config, "id"), text(config, "revision"));
-    let runtime = state.store.get("telegram_cursor", &id);
+    let runtime = state.store.get(crate::kinds::channel::TELEGRAM_CURSOR, &id);
     let identity = if let Some(runtime) = &runtime {
         runtime["identity"].clone()
     } else {
@@ -175,13 +175,13 @@ async fn poll_with(state: &AppState, config: &Value, client: &Client) -> Result<
         .to_string();
     // getUpdates consumes a bot-wide stream; two independent cursors must not
     // race one token and silently acknowledge each other's groups.
-    for other in state.store.all("channel_identity") {
+    for other in state.store.all(crate::kinds::channel::CHANNEL_IDENTITY) {
         if other["kind"] == "telegram"
             && other["botId"] == bot_id
             && other["id"] != config["id"]
             && other["id"]
                 .as_str()
-                .and_then(|id| state.store.get("channel", id))
+                .and_then(|id| state.store.get(crate::kinds::channel::CHANNEL, id))
                 .is_some_and(|binding| binding["enabled"] == true)
         {
             return Err("하나의 Telegram 봇은 하나의 활성 연결에서만 수신할 수 있습니다.".into());
@@ -189,8 +189,7 @@ async fn poll_with(state: &AppState, config: &Value, client: &Client) -> Result<
     }
     state
         .store
-        .put(
-            "channel_identity",
+        .put(crate::kinds::channel::CHANNEL_IDENTITY,
             &json!({"id":config["id"],"kind":"telegram","botId":bot_id}),
         )
         .ok_or("Telegram 봇 식별자를 저장할 수 없습니다.")?;
@@ -234,8 +233,7 @@ async fn poll_with(state: &AppState, config: &Value, client: &Client) -> Result<
     }
     state
         .store
-        .put(
-            "telegram_cursor",
+        .put(crate::kinds::channel::TELEGRAM_CURSOR,
             &json!({"id":id,"offset":next,"identity":identity}),
         )
         .ok_or("Telegram 수신 위치를 저장할 수 없습니다.")?;
@@ -252,7 +250,7 @@ pub fn start(state: AppState) {
     tokio::spawn(async move {
         loop {
             let configs=if crate::engine::extensions::channels::enabled(&state){
-                state.store.all("channel").into_iter().filter(|config|
+                state.store.all(crate::kinds::channel::CHANNEL).into_iter().filter(|config|
                     config["kind"]=="telegram"
                         &&config["driver"]=="dominion-telegram"
                         &&crate::engine::extensions::channels::enabled_binding(&state,config)
@@ -272,14 +270,13 @@ pub fn start(state: AppState) {
                             Ok(_) => json!({"status":"connected","runtimeError":null}),
                             Err(error) => json!({"status":"error","runtimeError":error}),
                         };
-                        if let Some(saved) = state.store.patch_if(
-                            "channel",
+                        if let Some(saved) = state.store.patch_if(crate::kinds::channel::CHANNEL,
                             text(&config, "id"),
                             "revision",
                             &config["revision"],
                             &patch,
                         ) {
-                            state.bus.record("channel", &saved);
+                            state.bus.record(crate::kinds::channel::CHANNEL, &saved);
                         }
                     }
                 })
@@ -305,10 +302,10 @@ mod tests {
             crate::db::Store::open(&config.db_path()).unwrap(),
             crate::vault::Vault::open(&config.key_path()),
         );
-        state.store.put("agent", &json!({"id":"a","name":"참가자"}));
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a","name":"참가자"}));
         state
             .store
-            .put("room", &json!({"id":"room","agentIds":["a"]}));
+            .put(crate::kinds::room::ROOM, &json!({"id":"room","agentIds":["a"]}));
         state
     }
     #[tokio::test]
@@ -360,24 +357,24 @@ mod tests {
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let state = state();
         let config = json!({"id":"tg","kind":"telegram","driver":"dominion-telegram","enabled":true,"roomId":"room","chatId":"-100","allowedUserIds":["7"],"revision":"one","syncRoomMessages":true});
-        state.store.put("channel", &config);
+        state.store.put(crate::kinds::channel::CHANNEL, &config);
         let client = Client {
             http: reqwest::Client::new(),
             token: "fixture".into(),
             base: format!("http://{addr}"),
         };
         poll_with(&state, &config, &client).await.unwrap();
-        assert_eq!(state.store.count("job"), 0);
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 0);
         poll_with(&state, &config, &client).await.unwrap();
-        assert_eq!(state.store.count("job"), 1);
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 1);
         let session = crate::engine::rooms::ensure_room_session(&state, "room").unwrap();
         let messages = state.store.messages(text(&session, "id"));
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0]["metadata"]["origin"]["authorName"], "사람");
         state.store.write_message(&json!({"session_id":session["id"],"role":"assistant","agent_id":"a","content":"공용 답변","metadata":{"replyToMessageId":messages[0]["id"]}}));
         poll_with(&state, &config, &client).await.unwrap();
-        assert_eq!(state.store.count("job"), 1);
-        assert_eq!(state.store.all("channel_outbox")[0]["status"], "sent");
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 1);
+        assert_eq!(state.store.all(crate::kinds::channel::CHANNEL_OUTBOX)[0]["status"], "sent");
         assert!(bridge::is_sent(&state, "tg", "20"));
         let requests = mock.requests.lock().unwrap();
         assert!(requests

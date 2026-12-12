@@ -16,7 +16,7 @@ pub fn record_tool_failure(
     arguments: &Value,
     error: &str,
 ) -> Option<Value> {
-    let mut execution = state.store.get("execution", execution_id)?;
+    let mut execution = state.store.get(crate::kinds::execution::EXECUTION, execution_id)?;
     let digest = crate::engine::memory::stable_id(&[tool, &arguments.to_string()]);
     let adaptation = json!({
         "id": format!(
@@ -53,8 +53,8 @@ pub fn record_tool_failure(
     }
     execution["adaptations"] = json!(adaptations);
     execution["lastAdaptation"] = adaptation.clone();
-    let saved = state.store.put("execution", &execution)?;
-    state.bus.record("execution", &saved);
+    let saved = state.store.put(crate::kinds::execution::EXECUTION, &execution)?;
+    state.bus.record(crate::kinds::execution::EXECUTION, &saved);
     Some(adaptation)
 }
 
@@ -77,7 +77,7 @@ pub fn record_adaptation(
     result: Option<&Value>,
     hypothesis_results: &[Value],
 ) -> Option<Value> {
-    let mut execution = state.store.get("execution", execution_id)?;
+    let mut execution = state.store.get(crate::kinds::execution::EXECUTION, execution_id)?;
     let failure_signature = crate::engine::memory::stable_id(&[
         failed_tool,
         &failed_arguments.to_string(),
@@ -134,8 +134,8 @@ pub fn record_adaptation(
         // Full evidence remains in the bounded adaptation history and tool
         // receipts; the checkpoint needs only the selection cursor.
     });
-    let saved = state.store.put("execution", &execution)?;
-    state.bus.record("execution", &saved);
+    let saved = state.store.put(crate::kinds::execution::EXECUTION, &execution)?;
+    state.bus.record(crate::kinds::execution::EXECUTION, &saved);
     Some(record)
 }
 

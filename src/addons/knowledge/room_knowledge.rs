@@ -81,7 +81,7 @@ fn topic_key(value: &Value, text: &str) -> String {
 fn agent_name(state: &AppState, agent_id: &str) -> String {
     state
         .store
-        .get("agent", agent_id)
+        .get(crate::kinds::agent::AGENT, agent_id)
         .and_then(|agent| agent["name"].as_str().map(str::to_string))
         .unwrap_or_else(|| agent_id.to_string())
 }
@@ -89,7 +89,7 @@ fn agent_name(state: &AppState, agent_id: &str) -> String {
 fn tool_evidence(state: &AppState, execution_id: &str) -> Vec<Value> {
     state
         .store
-        .all("execution_operation")
+        .all(crate::kinds::execution::EXECUTION_OPERATION)
         .into_iter()
         .filter(|operation| operation["runId"].as_str() == Some(execution_id))
         .filter(|operation| operation["status"].as_str() == Some("completed"))
@@ -112,7 +112,7 @@ fn transcript_item(state: &AppState, message: &Value) -> Value {
     let execution = if execution_id.is_empty() {
         None
     } else {
-        state.store.get("execution", execution_id)
+        state.store.get(crate::kinds::execution::EXECUTION, execution_id)
     };
     let model = execution
         .as_ref()
@@ -187,7 +187,7 @@ fn supersede(
     corrects: &BTreeSet<String>,
 ) -> usize {
     let mut count = 0;
-    for mut record in state.store.all("room_knowledge") {
+    for mut record in state.store.all(crate::kinds::room::ROOM_KNOWLEDGE) {
         if record["roomId"].as_str() != Some(room_id)
             || record["status"].as_str() != Some("active")
             || record["id"].as_str() == Some(replacement_id)
@@ -211,8 +211,8 @@ fn supersede(
         record["status"] = json!("superseded");
         record["supersededBy"] = json!(replacement_id);
         record["supersededAt"] = json!(chrono::Utc::now().to_rfc3339());
-        if let Some(saved) = state.store.put("room_knowledge", &record) {
-            state.bus.record("room_knowledge", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::room::ROOM_KNOWLEDGE, &record) {
+            state.bus.record(crate::kinds::room::ROOM_KNOWLEDGE, &saved);
             count += 1;
         }
     }
@@ -363,7 +363,7 @@ fn apply_extraction(
             .unwrap_or(if owner_confirmed { 0.9 } else { 0.5 })
             .clamp(0.0, 1.0);
         superseded += supersede(state, room_id, &id, &topic, &kind, &corrects);
-        if let Some(mut existing) = state.store.get("room_knowledge", &id) {
+        if let Some(mut existing) = state.store.get(crate::kinds::room::ROOM_KNOWLEDGE, &id) {
             let mut existing_sources = existing["sources"].as_array().cloned().unwrap_or_default();
             let mut added = false;
             for source in &sources {
@@ -398,8 +398,8 @@ fn apply_extraction(
                 existing["occurrences"] =
                     json!(existing["occurrences"].as_u64().unwrap_or(1) + 1);
             }
-            if let Some(saved) = state.store.put("room_knowledge", &existing) {
-                state.bus.record("room_knowledge", &saved);
+            if let Some(saved) = state.store.put(crate::kinds::room::ROOM_KNOWLEDGE, &existing) {
+                state.bus.record(crate::kinds::room::ROOM_KNOWLEDGE, &saved);
                 if promote_global(state, &saved) {
                     promoted += 1;
                 }
@@ -426,8 +426,8 @@ fn apply_extraction(
             "createdAt": chrono::Utc::now().to_rfc3339(),
             "updatedAt": chrono::Utc::now().to_rfc3339(),
         });
-        if let Some(saved) = state.store.put("room_knowledge", &record) {
-            state.bus.record("room_knowledge", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::room::ROOM_KNOWLEDGE, &record) {
+            state.bus.record(crate::kinds::room::ROOM_KNOWLEDGE, &saved);
             if promote_global(state, &saved) {
                 promoted += 1;
             }
@@ -482,7 +482,7 @@ fn promote_global(state: &AppState, knowledge: &Value) -> bool {
         .collect::<BTreeSet<_>>();
     let mut principle = state
         .store
-        .get("experience_principle", &id)
+        .get(crate::kinds::memory::EXPERIENCE_PRINCIPLE, &id)
         .unwrap_or_else(|| {
             json!({
                 "id": id,
@@ -532,8 +532,8 @@ fn promote_global(state: &AppState, knowledge: &Value) -> bool {
     principle["principle"] = json!(text);
     principle["confidence"] = json!(knowledge["confidence"]);
     principle["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    if let Some(saved) = state.store.put("experience_principle", &principle) {
-        state.bus.record("experience_principle", &saved);
+    if let Some(saved) = state.store.put(crate::kinds::memory::EXPERIENCE_PRINCIPLE, &principle) {
+        state.bus.record(crate::kinds::memory::EXPERIENCE_PRINCIPLE, &saved);
         state.store.audit(
             "room_knowledge.promoted",
             json!({"id": saved["id"], "knowledgeId": knowledge["id"], "roomId": knowledge["roomId"]}),
@@ -685,7 +685,7 @@ pub fn should_learn_automatically(state: &AppState, session_id: &str, through: &
     }) {
         return false;
     }
-    let operations = state.store.all("execution_operation");
+    let operations = state.store.all(crate::kinds::execution::EXECUTION_OPERATION);
     exchange
         .iter()
         .any(|message| message_has_tool_evidence(message, &operations))
@@ -718,7 +718,7 @@ pub fn enqueue_automatic(
             .unwrap_or(0);
         let checkpoint_start = state
             .store
-            .get("room_learning_checkpoint", &checkpoint_id(room_id))
+            .get(crate::kinds::room::ROOM_LEARNING_CHECKPOINT, &checkpoint_id(room_id))
             .and_then(|checkpoint| {
                 checkpoint["throughMessageId"].as_str().and_then(|through| {
                     messages
@@ -730,8 +730,7 @@ pub fn enqueue_automatic(
             .unwrap_or(0);
         let advanced = end.is_some() && checkpoint_start == exchange_start;
         if advanced {
-            let _ = state.store.put(
-                "room_learning_checkpoint",
+            let _ = state.store.put(crate::kinds::room::ROOM_LEARNING_CHECKPOINT,
                 &json!({
                     "id": checkpoint_id(room_id),
                     "roomId": room_id,
@@ -742,8 +741,7 @@ pub fn enqueue_automatic(
                 }),
             );
         }
-        let _ = state.store.put(
-            "room_learning_state",
+        let _ = state.store.put(crate::kinds::room::ROOM_LEARNING_STATE,
             &json!({
                 "id": state_id(room_id),
                 "roomId": room_id,
@@ -832,7 +830,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         .ok_or("방 학습 스냅샷의 원문 메시지가 삭제되었습니다.")?;
     let checkpoint = state
         .store
-        .get("room_learning_checkpoint", &checkpoint_id(room_id));
+        .get(crate::kinds::room::ROOM_LEARNING_CHECKPOINT, &checkpoint_id(room_id));
     let start = checkpoint
         .as_ref()
         .and_then(|checkpoint| checkpoint["throughMessageId"].as_str())
@@ -850,8 +848,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         return Ok(json!({"status":"empty","knowledge":0}));
     }
     let Some((provider_id, model)) = llm::learning_route(state) else {
-        let _ = state.store.put(
-            "room_learning_state",
+        let _ = state.store.put(crate::kinds::room::ROOM_LEARNING_STATE,
             &json!({
                 "id": state_id(room_id),
                 "roomId": room_id,
@@ -926,8 +923,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     let partial = remaining_messages > 0;
     state
         .store
-        .put(
-            "room_learning_checkpoint",
+        .put(crate::kinds::room::ROOM_LEARNING_CHECKPOINT,
             &json!({
                 "id": checkpoint_id(room_id),
                 "roomId": room_id,
@@ -959,8 +955,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     }
     state
         .store
-        .put(
-            "room_learning_state",
+        .put(crate::kinds::room::ROOM_LEARNING_STATE,
             &json!({
                 "id": state_id(room_id),
                 "roomId": room_id,
@@ -1029,7 +1024,7 @@ fn relevance(record: &Value, query: &str) -> f64 {
 pub fn list(state: &AppState, room_id: &str) -> Vec<Value> {
     let mut items = state
         .store
-        .all("room_knowledge")
+        .all(crate::kinds::room::ROOM_KNOWLEDGE)
         .into_iter()
         .filter(|record| record["roomId"].as_str() == Some(room_id))
         .collect::<Vec<_>>();
@@ -1198,10 +1193,9 @@ mod tests {
     #[test]
     fn extraction_keeps_provenance_and_supersedes_a_correction_once() {
         let (state, dir) = state();
-        state.store.put("agent", &json!({"id":"a","name":"A"}));
-        state.store.put("agent", &json!({"id":"b","name":"B"}));
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a","name":"A"}));
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"b","name":"B"}));
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"room:r1","roomId":"r1","agentId":null}),
         );
         let owner = message("m1", "user", None, "배포 방식 정하자");
@@ -1242,7 +1236,7 @@ mod tests {
             .find(|item| item["type"] == "correction")
             .expect("correction");
         assert_eq!(correction["verification"], "owner_confirmed");
-        let promoted = state.store.all("experience_principle");
+        let promoted = state.store.all(crate::kinds::memory::EXPERIENCE_PRINCIPLE);
         assert_eq!(promoted.len(), 1, "{promoted:?}");
         assert_eq!(promoted[0]["origin"], "room_knowledge");
         assert_eq!(promoted[0]["scope"], "global");
@@ -1304,10 +1298,10 @@ mod tests {
         ));
         assert!(!should_learn_automatically(&state, "room:r1", "m2"));
         assert!(enqueue_automatic(&state, "r1", "room:r1", "m2").is_none());
-        assert!(state.store.all("job").is_empty());
+        assert!(state.store.all(crate::kinds::job::JOB).is_empty());
         let skipped = state
             .store
-            .get("room_learning_state", &state_id("r1"))
+            .get(crate::kinds::room::ROOM_LEARNING_STATE, &state_id("r1"))
             .expect("skip state");
         assert_eq!(skipped["status"], "skipped");
         assert_eq!(skipped["modelCalls"], 0);
@@ -1315,7 +1309,7 @@ mod tests {
         assert_eq!(
             state
                 .store
-                .get("room_learning_checkpoint", &checkpoint_id("r1"))
+                .get(crate::kinds::room::ROOM_LEARNING_CHECKPOINT, &checkpoint_id("r1"))
                 .expect("checkpoint")["throughMessageId"],
             "m2"
         );
@@ -1347,13 +1341,13 @@ mod tests {
         assert!(enqueue_automatic(&state, "r1", "room:r1", "m4").is_none());
         let skipped = state
             .store
-            .get("room_learning_state", &state_id("r1"))
+            .get(crate::kinds::room::ROOM_LEARNING_STATE, &state_id("r1"))
             .expect("skip state");
         assert_eq!(skipped["checkpointAdvanced"], false);
         assert_eq!(skipped["pendingBacklog"], true);
         assert!(state
             .store
-            .get("room_learning_checkpoint", &checkpoint_id("r1"))
+            .get(crate::kinds::room::ROOM_LEARNING_CHECKPOINT, &checkpoint_id("r1"))
             .is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1384,8 +1378,7 @@ mod tests {
                 "authorKind":"agent","executionId":"run-1"
             }
         }));
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({
                 "id":"op-1","runId":"run-1","tool":"workspace_write",
                 "status":"completed","opSeq":1
@@ -1412,8 +1405,7 @@ mod tests {
     #[test]
     fn room_knowledge_is_shared_without_a_model_or_agent_filter() {
         let (state, dir) = state();
-        state.store.put(
-            "room_knowledge",
+        state.store.put(crate::kinds::room::ROOM_KNOWLEDGE,
             &json!({
                 "id":"k1","roomId":"r1","type":"conclusion","topicKey":"t",
                 "text":"공유 결론","status":"active","verification":"debate",

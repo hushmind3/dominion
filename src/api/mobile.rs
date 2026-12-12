@@ -99,7 +99,7 @@ pub async fn me(State(state): State<AppState>) -> Json<Value> {
     // stable owner profile derived from the configured owner profile.
     let owner = state
         .store
-        .get("owner_profile", "default")
+        .get(crate::kinds::infrastructure::OWNER_PROFILE, "default")
         .unwrap_or_else(|| json!({}));
     let name = owner
         .get("name")
@@ -145,7 +145,7 @@ pub async fn update_me(Json(_body): Json<Value>) -> Json<Value> {
 pub async fn characters(State(state): State<AppState>) -> Json<Value> {
     let agents: Vec<Value> = state
         .store
-        .all("agent")
+        .all(crate::kinds::agent::AGENT)
         .iter()
         .map(|agent| {
             json!({
@@ -202,7 +202,7 @@ fn conversation_from_room(room: &Value) -> Value {
 pub async fn conversations(State(state): State<AppState>) -> Json<Value> {
     // Ensure a single-agent mobile assistant room exists so the phone has a
     // usable 1:1 conversation instead of only the 9-agent Nazarick room.
-    if state.store.get("room", "assistant").is_none() {
+    if state.store.get(crate::kinds::room::ROOM, "assistant").is_none() {
         let body = json!({
             "id": "assistant",
             "name": "도미니언 비서",
@@ -226,7 +226,7 @@ pub async fn conversations(State(state): State<AppState>) -> Json<Value> {
 
     let rooms: Vec<Value> = state
         .store
-        .all("room")
+        .all(crate::kinds::room::ROOM)
         .iter()
         .map(conversation_from_room)
         .collect();
@@ -248,7 +248,7 @@ fn message_from_row(row: &Value, conversation_id: &str) -> Value {
 }
 
 pub async fn messages(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    if state.store.get("room", &id).is_none() {
+    if state.store.get(crate::kinds::room::ROOM, &id).is_none() {
         return (StatusCode::NOT_FOUND, Json(json!({"error": "대화를 찾을 수 없습니다."})))
             .into_response();
     }

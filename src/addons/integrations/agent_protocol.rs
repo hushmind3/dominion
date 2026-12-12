@@ -77,7 +77,7 @@ async fn permission(
     let approval_id=format!("external-approval:{}",uuid::Uuid::new_v4());
     let (tx,rx)=oneshot::channel::<bool>();
     let options=req["params"]["options"].clone();
-    let pending=context.state.store.put("approval",&json!({
+    let pending=context.state.store.put(crate::kinds::approval::APPROVAL,&json!({
         "id":approval_id,"status":"pending","sessionId":session,
         "jobId":context.job_id,"executionId":parent_execution,
         "externalRunId":external_run_id,
@@ -96,8 +96,7 @@ async fn permission(
         let answer=timeout(Duration::from_secs(110),rx).await;
         let allow=matches!(answer,Ok(Ok(true)));
         state.approvals.lock().unwrap().remove(&key);
-        if let Some(saved)=state.store.patch_if(
-            "approval",&key,"status",&json!("pending"),
+        if let Some(saved)=state.store.patch_if(crate::kinds::approval::APPROVAL,&key,"status",&json!("pending"),
             &json!({"status":"interrupted","decision":"timeout",
                 "decidedAt":chrono::Utc::now().to_rfc3339()})){
             state.bus.approval(&saved);
@@ -149,14 +148,13 @@ fn forward(context:&JobContext,kind:ExternalAgent,session:&str,
 fn interrupt_orphan_approvals(context:&JobContext,external_id:&str){
     // A protocol disconnect invalidates all still-pending decisions, even if
     // the owner browser will later submit a stale approval button.
-    for row in context.state.store.all("approval").into_iter().filter(|r|
+    for row in context.state.store.all(crate::kinds::approval::APPROVAL).into_iter().filter(|r|
         r["source"]=="external_agent_rpc"
         &&r["externalRunId"]==external_id
         &&r["status"]=="pending"){
         let Some(id)=row["id"].as_str()else{continue};
         context.state.approvals.lock().unwrap().remove(id);
-        if let Some(saved)=context.state.store.patch_if(
-            "approval",id,"status",&json!("pending"),
+        if let Some(saved)=context.state.store.patch_if(crate::kinds::approval::APPROVAL,id,"status",&json!("pending"),
             &json!({"status":"interrupted","decision":"connection_closed",
                 "decidedAt":chrono::Utc::now().to_rfc3339()})){
             context.state.bus.approval(&saved);
@@ -212,7 +210,7 @@ async fn run_with_command(
                     if context.state.is_cancelled(session)
                         ||context.state.is_cancelled(parent)
                         ||context.state.cancellation_generation(parent)!=generation
-                        ||context.state.store.get("job",&context.job_id)
+                        ||context.state.store.get(crate::kinds::job::JOB,&context.job_id)
                             .is_none_or(|job|job["cancelRequested"]==true
                                 ||job["status"]=="cancelled"){
                         if let Some(ref session_id)=agent_session{
@@ -374,8 +372,8 @@ mod tests {
             web_dir:root.join("web")};
         let state=AppState::new(cfg.clone(),
             Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
-        state.store.put("session",&json!({"id":"parent"})).unwrap();
-        state.store.put("session",&json!({"id":"child"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"parent"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"child"})).unwrap();
         let script=r#"
 import json,sys
 kind=sys.argv[1]
@@ -419,7 +417,7 @@ else:
             (ExternalAgent::QwenAcp,"acp","ACP final answer")
         ]{
             let job_id=format!("rpc-{arg}");
-            state.store.put("job",&json!({"id":job_id,"kind":"prompt",
+            state.store.put(crate::kinds::job::JOB,&json!({"id":job_id,"kind":"prompt",
                 "status":"running"})).unwrap();
             let ctx=JobContext::new(state.clone(),job_id);
             let mut cmd=tokio::process::Command::new("python3");
@@ -433,7 +431,7 @@ else:
             if kind==ExternalAgent::QwenAcp{
                 let pending=tokio::time::timeout(Duration::from_secs(8),async{
                     loop{
-                        if let Some(row)=state.store.all("approval").into_iter()
+                        if let Some(row)=state.store.all(crate::kinds::approval::APPROVAL).into_iter()
                             .find(|a|a["source"]=="external_agent_rpc"
                                 &&a["status"]=="pending"){
                             break row;

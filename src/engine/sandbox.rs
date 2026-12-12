@@ -6,7 +6,7 @@ use tokio::process::Command;
 pub fn required(state: &crate::state::AppState, session: &str) -> bool {
     state
         .store
-        .get("session", session)
+        .get(crate::kinds::session::SESSION, session)
         .is_some_and(|s| s["shellSandbox"] == "required")
         || std::env::var("DOMINION_SHELL_SANDBOX").is_ok_and(|v| v == "required")
 }

@@ -164,12 +164,12 @@ mod tests {
     fn run_correlations_share_one_execution_id_across_record_message_and_sdk(){
         let store=store();
         let bus=Bus::new(store);
-        bus.record("execution",&json!({"id":"run-1","sessionId":"room:r",
+        bus.record(crate::kinds::execution::EXECUTION,&json!({"id":"run-1","sessionId":"room:r",
             "taskId":"task-1","roomId":"r","agentId":"a","status":"completed"}));
         bus.message(&json!({"id":"message-1","session_id":"room:r",
             "agent_id":"a","metadata":{"executionId":"run-1",
                 "roomId":"r","replyToMessageId":"owner-1"}}));
-        bus.record("sdk_run",&json!({"id":"sdk-1","executionId":"run-1",
+        bus.record(crate::kinds::execution::SDK_RUN,&json!({"id":"sdk-1","executionId":"run-1",
             "sessionId":"room:r"}));
         let events=bus.replay(0,10);
         assert_eq!(events.len(),3);
@@ -182,7 +182,7 @@ mod tests {
         assert_eq!(events[0]["runRef"]["lifecycle"],"completed");
         assert_eq!(events[1]["runRef"]["sourceMessageId"],"owner-1");
         assert!(events[2]["runRef"].get("lifecycle").is_none());
-        bus.record("room",&json!({"id":"r","status":"idle"}));
+        bus.record(crate::kinds::room::ROOM,&json!({"id":"r","status":"idle"}));
         assert!(bus.replay(3,10)[0].get("runRef").is_none());
     }
 
@@ -191,8 +191,8 @@ mod tests {
     fn per_execution_cursor_is_durable_scoped_and_idempotent_after_restart(){
         let store=store();
         let bus=Bus::new(store.clone());
-        bus.record("execution",&json!({"id":"exec-one","sessionId":"chat-a","status":"running"}));
-        bus.record("execution",&json!({"id":"exec-two","sessionId":"chat-b","status":"running"}));
+        bus.record(crate::kinds::execution::EXECUTION,&json!({"id":"exec-one","sessionId":"chat-a","status":"running"}));
+        bus.record(crate::kinds::execution::EXECUTION,&json!({"id":"exec-two","sessionId":"chat-b","status":"running"}));
         bus.message(&json!({"id":"answer-one","session_id":"chat-a",
             "metadata":{"executionId":"exec-one","authorKind":"agent"}}));
         let first=bus.replay_run("exec-one",0,1);
@@ -207,7 +207,7 @@ mod tests {
         assert!(bus.replay_run("exec-two",2,10).is_empty());
         drop(bus);
         let restored=Bus::new(store);
-        restored.record("execution",&json!({"id":"exec-one","status":"completed"}));
+        restored.record(crate::kinds::execution::EXECUTION,&json!({"id":"exec-one","status":"completed"}));
         let continuation=restored.replay_run("exec-one",3,10);
         assert_eq!(continuation.len(),1);
         assert_eq!(continuation[0].seq,4);
@@ -246,12 +246,12 @@ mod tests {
         bus.emit(json!({"type":"room_agent_reply","executionId":"native-speaker",
             "roomId":"room-a","sessionId":"session-a","jobId":"room-job",
             "sourceMessageId":"owner-msg","replyMessageId":"reply-msg","agentId":"a"}));
-        bus.record("job",&json!({"id":"team-job","kind":"team","executionId":"native-lead",
+        bus.record(crate::kinds::job::JOB,&json!({"id":"team-job","kind":"team","executionId":"native-lead",
             "status":"completed","result":{"nodes":[{"executionId":"native-worker"}]}}));
-        bus.record("job",&json!({"id":"worker-job","kind":"prompt",
+        bus.record(crate::kinds::job::JOB,&json!({"id":"worker-job","kind":"prompt",
             "executionId":"native-worker","parentExecutionId":"native-lead",
             "status":"completed"}));
-        bus.record("external_agent_run",&json!({"id":"external:receipt","jobId":"external-job",
+        bus.record(crate::kinds::execution::EXTERNAL_AGENT_RUN,&json!({"id":"external:receipt","jobId":"external-job",
             "executionId":"native-lead","status":"completed","nativeToolReceipts":false}));
         let speaker=bus.replay_run("native-speaker",0,20);
         assert_eq!(speaker.len(),1);

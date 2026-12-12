@@ -39,7 +39,7 @@ fn reconcile_expired(state:&AppState)->Vec<String>{
     // Recheck expiration UNDER the SQLite mutation lock. A heartbeat can
     // extend the lease between the initial indexed read and this transaction.
     for row in state.store.leased_remote_jobs()
-        .unwrap_or_else(|_|state.store.all("remote_job")){
+        .unwrap_or_else(|_|state.store.all(crate::kinds::job::REMOTE_JOB)){
         if !expired(&row){continue;}
         let Some(id)=row["id"].as_str()else{continue};
         let result=state.store.mutate_record("remote_job",id,json!({"id":id}),|current|{
@@ -51,7 +51,7 @@ fn reconcile_expired(state:&AppState)->Vec<String>{
             Ok(vec![])
         });
         if let Ok(saved)=result{
-            state.bus.record("remote_job",&saved);
+            state.bus.record(crate::kinds::job::REMOTE_JOB,&saved);
             reviewed.push(id.to_string());
         }
     }
@@ -70,20 +70,20 @@ fn owner_view(mut row:Value)->Value{
     row
 }
 pub async fn list(State(state):State<AppState>)->Json<Value>{
-    let mut jobs=state.store.all("remote_job");
+    let mut jobs=state.store.all(crate::kinds::job::REMOTE_JOB);
     jobs.sort_by(|a,b|b["createdAt"].as_str().unwrap_or("")
         .cmp(a["createdAt"].as_str().unwrap_or("")));
     jobs.truncate(100);
     Json(json!(jobs.into_iter().map(owner_view).collect::<Vec<_>>()))
 }
 pub async fn one(State(state):State<AppState>,Path(id):Path<String>)->Response{
-    match state.store.get("remote_job",&id){
+    match state.store.get(crate::kinds::job::REMOTE_JOB,&id){
         Some(row)=>Json(owner_view(row)).into_response(),
         None=>reply(StatusCode::NOT_FOUND,"원격 작업을 찾을 수 없습니다.")
     }
 }
 pub async fn create(State(state):State<AppState>,Json(input):Json<Value>)->Response{
-    if state.store.count("remote_job")>1000{
+    if state.store.count(crate::kinds::job::REMOTE_JOB)>1000{
         return reply(StatusCode::TOO_MANY_REQUESTS,"원격 작업 보관 한도를 초과했습니다.");
     }
     let Some(instruction)=input["instruction"].as_str()
@@ -109,7 +109,7 @@ pub async fn create(State(state):State<AppState>,Json(input):Json<Value>)->Respo
         if !remote_registry::matches_capabilities(&state,id,&required){
             return reply(StatusCode::CONFLICT,"대상 Worker가 없거나 필요한 능력이 없습니다.");
         }
-    }else if !required.is_empty()&&!state.store.all("remote_worker").iter()
+    }else if !required.is_empty()&&!state.store.all(crate::kinds::job::REMOTE_WORKER).iter()
         .any(|row|remote_registry::matches_capabilities(
             &state,row["id"].as_str().unwrap_or(""),&required)){
         return reply(StatusCode::CONFLICT,"필요한 능력을 가진 Worker가 없습니다.");
@@ -123,8 +123,8 @@ pub async fn create(State(state):State<AppState>,Json(input):Json<Value>)->Respo
         "createdAt":chrono::Utc::now().to_rfc3339(),
         "nativeVerified":false
     });
-    match state.store.put("remote_job",&row){
-        Some(saved)=>{state.bus.record("remote_job",&saved);
+    match state.store.put(crate::kinds::job::REMOTE_JOB,&row){
+        Some(saved)=>{state.bus.record(crate::kinds::job::REMOTE_JOB,&saved);
             (StatusCode::ACCEPTED,Json(owner_view(saved))).into_response()},
         None=>reply(StatusCode::INTERNAL_SERVER_ERROR,"원격 작업을 저장하지 못했습니다.")
     }
@@ -140,7 +140,7 @@ pub async fn claim(State(state):State<AppState>,headers:HeaderMap,
     // Only queued tasks may be claimed. A lost or expired lease is review
     // required, not automatic re-execution of unknown remote effects.
     let jobs=state.store.queued_remote_jobs()
-        .unwrap_or_else(|_|state.store.all("remote_job"));
+        .unwrap_or_else(|_|state.store.all(crate::kinds::job::REMOTE_JOB));
     for row in jobs.into_iter().filter(|r|r["status"]=="queued"
         &&remote_registry::eligible(&state,r,worker)).take(100){
         let Some(id)=row["id"].as_str()else{continue};
@@ -151,9 +151,9 @@ pub async fn claim(State(state):State<AppState>,headers:HeaderMap,
             "assignmentCapabilities":row["requiredCapabilities"],
             "leaseExpiresAt":expires,"claimedAt":chrono::Utc::now().to_rfc3339(),
             "attempts":1});
-        if let Some(saved)=state.store.patch_if("remote_job",id,"status",
+        if let Some(saved)=state.store.patch_if(crate::kinds::job::REMOTE_JOB,id,"status",
             &json!("queued"),&patch){
-            state.bus.record("remote_job",&saved);
+            state.bus.record(crate::kinds::job::REMOTE_JOB,&saved);
             return Json(json!({"jobId":id,"leaseId":lease,
                 "leaseExpiresAt":expires,"instruction":saved["instruction"],
                 "verifyCommand":saved["verifyCommand"],
@@ -176,7 +176,7 @@ pub async fn heartbeat(State(state):State<AppState>,headers:HeaderMap,
             Ok(vec![])
         });
     match result{
-        Ok(saved)=>{state.bus.record("remote_job",&saved);
+        Ok(saved)=>{state.bus.record(crate::kinds::job::REMOTE_JOB,&saved);
             Json(json!({"ok":true,"leaseExpiresAt":saved["leaseExpiresAt"]})).into_response()},
         Err(_)=>reply(StatusCode::CONFLICT,"임대가 만료되었거나 작업이 중단됐습니다.")
     }
@@ -202,7 +202,7 @@ pub async fn finish(State(state):State<AppState>,headers:HeaderMap,
             Ok(vec![])
         });
     match changed{
-        Ok(saved)=>{state.bus.record("remote_job",&saved);
+        Ok(saved)=>{state.bus.record(crate::kinds::job::REMOTE_JOB,&saved);
             Json(owner_view(saved)).into_response()},
         Err(_)=>reply(StatusCode::CONFLICT,"이미 처리되었거나 소유하지 않은 임대입니다.")
     }
@@ -226,7 +226,7 @@ pub async fn review(State(state):State<AppState>,Path(id):Path<String>,
         Ok(vec![])
     });
     match result{
-        Ok(saved)=>{state.bus.record("remote_job",&saved);
+        Ok(saved)=>{state.bus.record(crate::kinds::job::REMOTE_JOB,&saved);
             Json(owner_view(saved)).into_response()},
         Err(_)=>reply(StatusCode::CONFLICT,"검토 가능한 원격 실행 결과가 없습니다.")
     }
@@ -244,7 +244,7 @@ pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Respons
             Ok(vec![])
         });
     match result{
-        Ok(saved)=>{state.bus.record("remote_job",&saved);
+        Ok(saved)=>{state.bus.record(crate::kinds::job::REMOTE_JOB,&saved);
             Json(owner_view(saved)).into_response()},
         Err(_)=>reply(StatusCode::CONFLICT,"이미 종료된 원격 작업입니다.")
     }
@@ -266,26 +266,26 @@ mod tests{
         let created=create(State(state.clone()),Json(json!({
             "instruction":"inspect source","maxRounds":8}))).await;
         assert_eq!(created.status(),StatusCode::ACCEPTED);
-        let row=state.store.all("remote_job").remove(0);
+        let row=state.store.all(crate::kinds::job::REMOTE_JOB).remove(0);
         let id=row["id"].as_str().unwrap().to_owned();
-        state.store.patch_if("remote_job",&id,"status",&json!("queued"),&json!({
+        state.store.patch_if(crate::kinds::job::REMOTE_JOB,&id,"status",&json!("queued"),&json!({
             "status":"leased","workerId":"worker","leaseId":"token",
             "leaseExpiresAt":(chrono::Utc::now()+chrono::Duration::seconds(60)).to_rfc3339()
         })).unwrap();
-        assert!(lease_alive(&state.store.get("remote_job",&id).unwrap(),"worker","token"));
-        assert!(!lease_alive(&state.store.get("remote_job",&id).unwrap(),"other","token"));
+        assert!(lease_alive(&state.store.get(crate::kinds::job::REMOTE_JOB,&id).unwrap(),"worker","token"));
+        assert!(!lease_alive(&state.store.get(crate::kinds::job::REMOTE_JOB,&id).unwrap(),"other","token"));
         let cancel=cancel(State(state.clone()),Path(id.clone())).await;
         assert_eq!(cancel.status(),StatusCode::OK);
-        assert!(!lease_alive(&state.store.get("remote_job",&id).unwrap(),"worker","token"));
-        assert_eq!(state.store.get("remote_job",&id).unwrap()["status"],"cancelled");
-        assert_eq!(state.store.get("remote_job",&id).unwrap()["nativeVerified"],false);
+        assert!(!lease_alive(&state.store.get(crate::kinds::job::REMOTE_JOB,&id).unwrap(),"worker","token"));
+        assert_eq!(state.store.get(crate::kinds::job::REMOTE_JOB,&id).unwrap()["status"],"cancelled");
+        assert_eq!(state.store.get(crate::kinds::job::REMOTE_JOB,&id).unwrap()["nativeVerified"],false);
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }
 
     #[tokio::test]
     async fn expired_remote_lease_is_quarantined_without_requeue_or_fake_review(){
         let state=fixture();
-        let job=state.store.put("remote_job",&json!({"id":"ticket",
+        let job=state.store.put(crate::kinds::job::REMOTE_JOB,&json!({"id":"ticket",
             "kind":"remote_sdk","status":"leased","workerId":"node-a",
             "leaseId":"old","leaseExpiresAt":"2026-01-01T00:00:00Z",
             "instruction":"research"})).unwrap();
@@ -293,7 +293,7 @@ mod tests{
         let changed=reconcile_expired(&state);
         assert_eq!(changed,vec!["ticket"]);
         assert!(reconcile_expired(&state).is_empty());
-        let record=state.store.get("remote_job","ticket").unwrap();
+        let record=state.store.get(crate::kinds::job::REMOTE_JOB,"ticket").unwrap();
         assert_eq!(record["status"],"needs_review");
         assert!(record["leaseId"].is_null());
         assert_eq!(record["nativeVerified"],Value::Null);
@@ -303,7 +303,7 @@ mod tests{
         let rejected=review(State(state.clone()),Path("ticket".into()),
             Json(json!({"accept":false}))).await;
         assert_eq!(rejected.status(),StatusCode::OK);
-        assert_eq!(state.store.get("remote_job","ticket").unwrap()["nativeVerified"],false);
+        assert_eq!(state.store.get(crate::kinds::job::REMOTE_JOB,"ticket").unwrap()["nativeVerified"],false);
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }
 
@@ -333,7 +333,7 @@ mod tests{
         let body=axum::body::to_bytes(assigned.into_body(),4096).await.unwrap();
         let task:Value=serde_json::from_slice(&body).unwrap();
         let job=task["jobId"].as_str().unwrap().to_string();
-        assert_eq!(state.store.get("remote_job",&job).unwrap()["workerId"],"gpu-node");
+        assert_eq!(state.store.get(crate::kinds::job::REMOTE_JOB,&job).unwrap()["workerId"],"gpu-node");
         assert_eq!(claim(State(state.clone()),headers.clone(),
             Json(json!({"workerId":"gpu-node"}))).await.status(),StatusCode::NO_CONTENT);
         let rotated=super::remote_registry::rotate(State(state.clone()),

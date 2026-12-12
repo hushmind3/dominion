@@ -203,7 +203,7 @@ pub async fn hydrate_team_verifier(
     }
     let session_id=job["input"]["sessionId"].as_str()
         .ok_or("검증 Worker 세션이 없습니다.")?;
-    let session=context.state.store.get("session",session_id)
+    let session=context.state.store.get(crate::kinds::session::SESSION,session_id)
         .ok_or("검증 Worker의 격리 세션이 없습니다.")?;
     let destination=scoped_workspace(&context.state,&session)?
         .ok_or("검증 Worker의 격리 워크트리가 없습니다.")?;
@@ -212,7 +212,7 @@ pub async fn hydrate_team_verifier(
         let mut evidence=Vec::new();
         for dep in deps{
             let id=dep.as_str().ok_or("선행 Worker ID가 잘못되었습니다.")?;
-            let row=context.state.store.get("job",id)
+            let row=context.state.store.get(crate::kinds::job::JOB,id)
                 .ok_or("선행 Worker 기록이 없습니다.")?;
             if row["input"]["parentSessionId"]!=job["input"]["parentSessionId"]
                 ||row["input"]["teamJobId"]!=job["input"]["teamJobId"]
@@ -221,7 +221,7 @@ pub async fn hydrate_team_verifier(
             }
             if row["input"]["delegationProfile"]!="implementation"{continue;}
             let upstream_session=row["input"]["sessionId"].as_str()
-                .and_then(|id|context.state.store.get("session",id))
+                .and_then(|id|context.state.store.get(crate::kinds::session::SESSION,id))
                 .ok_or("선행 구현의 격리 세션이 없습니다.")?;
             let source=scoped_workspace(&context.state,&upstream_session)?
                 .ok_or("선행 구현의 격리 워크트리가 없습니다.")?;
@@ -255,7 +255,7 @@ pub async fn hydrate_team_verifier(
 pub async fn freeze_result(state: &AppState, job: &Value) -> Result<(), String> {
     let Some(session) = job["input"]["sessionId"]
         .as_str()
-        .and_then(|id| state.store.get("session", id))
+        .and_then(|id| state.store.get(crate::kinds::session::SESSION, id))
     else {
         return Ok(());
     };
@@ -268,8 +268,7 @@ pub async fn freeze_result(state: &AppState, job: &Value) -> Result<(), String> 
     let id = job["id"].as_str().ok_or("위임 작업 식별자가 없습니다.")?;
     state
         .store
-        .patch_if(
-            "job",
+        .patch_if(crate::kinds::job::JOB,
             id,
             "status",
             &json!("completed"),
@@ -302,7 +301,7 @@ pub async fn inspect(workspace: &Path, diff: bool) -> Result<Value, String> {
 
 pub async fn integrate(ctx: &ToolContext<'_>, args: &Value) -> Result<Value, String> {
     let id = args["jobId"].as_str().ok_or("작업 식별자가 필요합니다.")?;
-    let job = ctx.store.get("job", id).ok_or("위임 작업이 없습니다.")?;
+    let job = ctx.store.get(crate::kinds::job::JOB, id).ok_or("위임 작업이 없습니다.")?;
     if job["input"]["parentSessionId"] != ctx.session_id || job["status"] != "completed" {
         return Err("이 세션이 위임한 완료 작업만 통합할 수 있습니다.".into());
     }
@@ -311,8 +310,7 @@ pub async fn integrate(ctx: &ToolContext<'_>, args: &Value) -> Result<Value, Str
     }
     let session = ctx
         .store
-        .get(
-            "session",
+        .get(crate::kinds::session::SESSION,
             job["input"]["sessionId"]
                 .as_str()
                 .ok_or("자식 세션이 없습니다.")?,
@@ -383,8 +381,7 @@ pub async fn integrate(ctx: &ToolContext<'_>, args: &Value) -> Result<Value, Str
             json!({"jobId":id,"error":error,"outcomeUnknown":true,"patchSha256":job["delegationPatchSha256"]}),
         );
     }
-    let saved = match ctx.store.patch_if(
-        "job",
+    let saved = match ctx.store.patch_if(crate::kinds::job::JOB,
         id,
         "integratedAt",
         &Value::Null,
@@ -397,7 +394,7 @@ pub async fn integrate(ctx: &ToolContext<'_>, args: &Value) -> Result<Value, Str
             )
         }
     };
-    ctx.state.bus.record("job", &saved);
+    ctx.state.bus.record(crate::kinds::job::JOB, &saved);
     Ok(json!({"jobId":id,"changed":true,"patchBytes":patch.len()}))
 }
 
@@ -461,37 +458,37 @@ mod tests {
         let impl_path=Path::new(first["path"].as_str().unwrap());
         let verify_path=Path::new(second["path"].as_str().unwrap());
         std::fs::write(impl_path.join("target.txt"),"implemented\n").unwrap();
-        state.store.put("session",&json!({"id":"impl-session",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"impl-session",
             "delegationWorkspace":first})).unwrap();
-        state.store.put("session",&json!({"id":"verify-session",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"verify-session",
             "delegationProfile":"verification","delegationWorkspace":second})).unwrap();
         let implementation=json!({"id":"team-impl","status":"completed",
             "input":{"sessionId":"impl-session","parentSessionId":"owner",
                 "teamJobId":"team","delegationProfile":"implementation"}});
-        state.store.put("job",&implementation).unwrap();
+        state.store.put(crate::kinds::job::JOB,&implementation).unwrap();
         freeze_result(&state,&implementation).await.unwrap();
         let verifier=json!({"id":"team-verify","kind":"prompt","status":"running",
             "input":{"sessionId":"verify-session","parentSessionId":"owner",
                 "teamJobId":"team","delegationProfile":"verification",
                 "dependsOnJobIds":["team-impl"]}});
-        state.store.put("job",&verifier).unwrap();
+        state.store.put(crate::kinds::job::JOB,&verifier).unwrap();
         let context=crate::engine::jobs::JobContext::new(
             state.clone(),"team-verify".into());
         hydrate_team_verifier(&context,&verifier).await.unwrap();
         assert_eq!(std::fs::read_to_string(verify_path.join("target.txt")).unwrap(),"implemented\n");
         assert_eq!(std::fs::read_to_string(source.join("target.txt")).unwrap(),"original\n");
-        assert!(state.store.get("job","team-verify").unwrap()["dependenciesHydratedAt"].is_string());
-        assert_eq!(state.store.get("job","team-verify").unwrap()["dependencyHydrationInFlight"],false);
+        assert!(state.store.get(crate::kinds::job::JOB,"team-verify").unwrap()["dependenciesHydratedAt"].is_string());
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"team-verify").unwrap()["dependencyHydrationInFlight"],false);
         std::fs::write(impl_path.join("target.txt"),"tampered after freeze\n").unwrap();
         // A new verifier cannot inherit a modified upstream artifact.
         let tampered=prepare(&state,&source,"team-tamper").await.unwrap();
-        state.store.put("session",&json!({"id":"tamper-session",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"tamper-session",
             "delegationProfile":"verification","delegationWorkspace":tampered})).unwrap();
         let verify2=json!({"id":"team-tamper","kind":"prompt","status":"running",
             "input":{"sessionId":"tamper-session","parentSessionId":"owner",
                 "teamJobId":"team","delegationProfile":"verification",
                 "dependsOnJobIds":["team-impl"]}});
-        state.store.put("job",&verify2).unwrap();
+        state.store.put(crate::kinds::job::JOB,&verify2).unwrap();
         let context2=crate::engine::jobs::JobContext::new(state.clone(),"team-tamper".into());
         assert!(hydrate_team_verifier(&context2,&verify2).await.is_err());
     }
@@ -502,14 +499,14 @@ mod tests {
         let owned=prepare(&state,&source,"team-writer").await.unwrap();
         std::fs::write(Path::new(owned["path"].as_str().unwrap()).join("target.txt"),
             "approved team change\n").unwrap();
-        state.store.put("session",&json!({"id":"impl-session",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"impl-session",
             "delegationWorkspace":owned})).unwrap();
         let child=json!({"id":"team-writer","kind":"prompt","status":"completed",
             "input":{"sessionId":"impl-session","parentSessionId":"owner",
                 "delegationProfile":"implementation","teamJobId":"team"}});
-        state.store.put("job",&child).unwrap();
+        state.store.put(crate::kinds::job::JOB,&child).unwrap();
         freeze_result(&state,&child).await.unwrap();
-        state.store.put("job",&json!({"id":"team","kind":"team",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"team","kind":"team",
             "status":"needs_review",
             "input":{"sessionId":"owner"},
             "result":{"gaps":[],"pendingIntegrationJobs":["team-writer"]}
@@ -524,8 +521,8 @@ mod tests {
         assert_eq!(applied["status"],"integrated");
         assert_eq!(std::fs::read_to_string(source.join("target.txt")).unwrap(),
             "approved team change\n");
-        assert_eq!(state.store.get("job","team").unwrap()["status"],"completed");
-        assert!(state.store.get("job","team-writer").unwrap()["integratedAt"].is_string());
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"team").unwrap()["status"],"completed");
+        assert!(state.store.get(crate::kinds::job::JOB,"team-writer").unwrap()["integratedAt"].is_string());
         let outsider=ToolContext{session_id:"other",..ctx};
         assert!(crate::addons::team_orchestrator::integrate(
             &outsider,&json!({"jobId":"team"})).await.is_err());
@@ -541,12 +538,11 @@ mod tests {
             std::fs::read_to_string(source.join("target.txt")).unwrap(),
             "original\n"
         );
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"child","delegationWorkspace":workspace}),
         );
         let job = json!({"id":"child-job","status":"completed","input":{"sessionId":"child","parentSessionId":"parent"}});
-        state.store.put("job", &job);
+        state.store.put(crate::kinds::job::JOB, &job);
         freeze_result(&state, &job).await.unwrap();
         let ctx = ToolContext {
             workspace: &source,
@@ -580,12 +576,11 @@ mod tests {
         let workspace = prepare(&state, &source, "child-job").await.unwrap();
         let path = Path::new(workspace["path"].as_str().unwrap());
         std::fs::write(path.join("target.txt"), "first\n").unwrap();
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"child","delegationWorkspace":workspace}),
         );
         let job = json!({"id":"child-job","status":"completed","input":{"sessionId":"child","parentSessionId":"parent"}});
-        state.store.put("job", &job);
+        state.store.put(crate::kinds::job::JOB, &job);
         freeze_result(&state, &job).await.unwrap();
         std::fs::write(path.join("target.txt"), "unapproved second edit\n").unwrap();
         let ctx = ToolContext {
@@ -612,7 +607,7 @@ mod tests {
         let (state, source) = fixture().await;
         state
             .store
-            .put("session", &json!({"id":"readonly","readOnly":true}));
+            .put(crate::kinds::session::SESSION, &json!({"id":"readonly","readOnly":true}));
         let ctx = ToolContext {
             workspace: &source,
             store: &state.store,

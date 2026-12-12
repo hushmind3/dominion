@@ -170,14 +170,14 @@ impl Host for MainTurn<'_> {
                 self.acceptance_passed = true;
                 self.finished = true;
                 self.metadata["completionSource"] = json!("existing_artifact");
-                if let Some(mut execution) = self.state.store.get("execution", self.execution_id) {
+                if let Some(mut execution) = self.state.store.get(crate::kinds::execution::EXECUTION, self.execution_id) {
                     execution["deterministicShortcut"] =
                         json!({"kind":"file_already_exists","modelCalls":0,"tokens":0});
                     execution["artifactVerification"] =
                         json!({"path":path,"exists":true,"verified":true});
                     self.state
                         .store
-                        .put("execution", &execution)
+                        .put(crate::kinds::execution::EXECUTION, &execution)
                         .ok_or("파일 확인 결과를 저장할 수 없습니다.")?;
                 }
                 let _ = self
@@ -244,7 +244,7 @@ impl Host for MainTurn<'_> {
             {
                 // Persist the plan and its semantic score so policy experiments can
                 // compare planning quality instead of only file success.
-                if let Some(mut execution) = self.state.store.get("execution", self.execution_id) {
+                if let Some(mut execution) = self.state.store.get(crate::kinds::execution::EXECUTION, self.execution_id) {
                     execution["plan"] = json!(plan.chars().take(4_000).collect::<String>());
                     execution["planDigest"] = json!(crate::engine::memory::stable_id(&[&plan]));
                     execution["planQuality"] =
@@ -255,7 +255,7 @@ impl Host for MainTurn<'_> {
                         execution["planPolicyId"] = policy["id"].clone();
                         execution["planPolicyRevision"] = policy["revision"].clone();
                     }
-                    self.state.store.put("execution", &execution);
+                    self.state.store.put(crate::kinds::execution::EXECUTION, &execution);
                 }
                 // Rendered from the prompt registry so owner overrides reach
                 // this path (the former hardcode silently ignored edits).
@@ -366,9 +366,9 @@ impl Host for MainTurn<'_> {
                     "receiptCount": evidence.len(),
                     "missingObligations": gaps,
                 });
-                if let Some(mut execution) = self.state.store.get("execution", self.execution_id) {
+                if let Some(mut execution) = self.state.store.get(crate::kinds::execution::EXECUTION, self.execution_id) {
                     execution["terminalReview"] = diagnostic.clone();
-                    self.state.store.put("execution", &execution)
+                    self.state.store.put(crate::kinds::execution::EXECUTION, &execution)
                         .ok_or("종료 검증 진단을 저장할 수 없습니다.")?;
                 }
                 self.state.store.audit("acceptance.terminal_incomplete", json!({
@@ -454,12 +454,12 @@ impl MainTurn<'_> {
         let row = owner.record(self.state)?;
         let revision = row["steeringRevision"].as_u64().unwrap_or(0);
         if revision == self.owner_revision {
-            if let Some(mut execution) = self.state.store.get("execution", self.execution_id) {
+            if let Some(mut execution) = self.state.store.get(crate::kinds::execution::EXECUTION, self.execution_id) {
                 execution["ownerControl"] =
                     json!({"kind":owner.kind,"id":owner.id,"revision":revision});
                 self.state
                     .store
-                    .put("execution", &execution)
+                    .put(crate::kinds::execution::EXECUTION, &execution)
                     .ok_or("작업 지시 권한을 저장할 수 없습니다.")?;
             }
             return Ok(());
@@ -547,7 +547,7 @@ impl MainTurn<'_> {
         } else {
             self.state
                 .store
-                .get("execution", self.execution_id)
+                .get(crate::kinds::execution::EXECUTION, self.execution_id)
                 .and_then(|e| e["ownerEvidenceEpoch"].as_u64())
                 .unwrap_or(0)
         };
@@ -555,7 +555,7 @@ impl MainTurn<'_> {
         let mut execution = self
             .state
             .store
-            .get("execution", self.execution_id)
+            .get(crate::kinds::execution::EXECUTION, self.execution_id)
             .ok_or("실행 기록이 없습니다.")?;
         execution["ownerControl"] = json!({"kind":owner.kind,"id":owner.id,"revision":revision});
         execution["ownerEvidenceEpoch"] = json!(epoch);
@@ -660,7 +660,7 @@ impl MainTurn<'_> {
             return Err("모델이 빈 응답을 반환했습니다.".into());
         }
 
-        if let Some(mut execution) = self.state.store.get("execution", self.execution_id) {
+        if let Some(mut execution) = self.state.store.get(crate::kinds::execution::EXECUTION, self.execution_id) {
             execution["acceptancePassed"] = json!(self.acceptance_passed);
             execution["acceptanceText"] = self
                 .acceptance
@@ -676,7 +676,7 @@ impl MainTurn<'_> {
                 .collect::<Vec<_>>());
             execution["budget"] = self.budget.snapshot();
             execution["runtime"] = json!("dominion-core");
-            self.state.store.put("execution", &execution);
+            self.state.store.put(crate::kinds::execution::EXECUTION, &execution);
         }
         // Attach the usage to the message so every client can show what the turn
         // cost without a second lookup.
@@ -716,9 +716,9 @@ impl MainTurn<'_> {
                 projection,
             );
         }
-        if let Some(mut execution) = self.state.store.get("execution", self.execution_id) {
+        if let Some(mut execution) = self.state.store.get(crate::kinds::execution::EXECUTION, self.execution_id) {
             execution["finalMessageId"] = saved["id"].clone();
-            self.state.store.put("execution", &execution);
+            self.state.store.put(crate::kinds::execution::EXECUTION, &execution);
         }
         Ok(Some(saved))
     }
@@ -755,7 +755,7 @@ mod terminal_receipt_tests {
         assert_eq!(terminal_acceptance_receipt(
             &state, "s", Some("owner"), "execution-1", accepted.as_ref(),
         ), None);
-        state.store.put("execution_operation", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
             "id":"write-1","runId":"execution-1","status":"completed",
             "tool":"workspace_write",
             "arguments":{"path":"done.txt","content":"verified"},
@@ -764,7 +764,7 @@ mod terminal_receipt_tests {
         assert_eq!(terminal_acceptance_receipt(
             &state, "s", Some("owner"), "execution-1", accepted.as_ref(),
         ), Some(1));
-        state.store.put("execution_operation", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
             "id":"read-2","runId":"execution-read-only","status":"completed",
             "tool":"workspace_read",
             "arguments":{"path":"done.txt"},

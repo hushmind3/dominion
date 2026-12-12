@@ -39,24 +39,24 @@ fn node(state:&AppState)->PathBuf{
         .unwrap_or_else(||provision::node_path(&root(state)))
 }
 fn progress(state:&AppState,operation:&str,label:&str){
-    if let Some(mut row)=state.store.get("plugin_install",operation){
+    if let Some(mut row)=state.store.get(crate::kinds::plugin::PLUGIN_INSTALL,operation){
         let mut activities=row["activities"].as_array().cloned().unwrap_or_default();
         for activity in &mut activities{if activity["stage"]=="host"&&activity["status"]=="started"{activity["status"]=json!("completed");}}
         activities.push(json!({"label":label,"stage":"host","status":"started","at":chrono::Utc::now().timestamp_millis()}));
         row["activities"]=json!(activities);row["updatedAt"]=json!(chrono::Utc::now().timestamp_millis());
-        if let Some(saved)=state.store.put("plugin_install",&row){state.bus.record("plugin_install",&saved);}
+        if let Some(saved)=state.store.put(crate::kinds::plugin::PLUGIN_INSTALL,&row){state.bus.record(crate::kinds::plugin::PLUGIN_INSTALL,&saved);}
     }
 }
 fn install_activity(state:&AppState,operation:&str,event:&Value){
     let stage=event["stage"].as_str().unwrap_or("");let status=event["status"].as_str().unwrap_or("");
     let subject=match stage{"resolve"=>"패키지 확인","download"=>"플러그인 다운로드","extract"=>"압축 파일 해제","files"=>"플러그인 파일 준비","dependencies"=>"플러그인 종속성 설치","runtime"=>"플러그인 적용",_=>return};
     let suffix=match status{"started"=>"중","completed"=>"완료","failed"=>"실패",_=>return};
-    if let Some(mut row)=state.store.get("plugin_install",operation){
+    if let Some(mut row)=state.store.get(crate::kinds::plugin::PLUGIN_INSTALL,operation){
         let mut activities=row["activities"].as_array().cloned().unwrap_or_default();
         let entry=json!({"activityId":event["activityId"],"stage":stage,"status":status,"label":format!("{subject} {suffix}"),"at":chrono::Utc::now().timestamp_millis()});
         if let Some(previous)=activities.iter_mut().find(|a|a["activityId"]==event["activityId"]&&a["stage"]==stage){*previous=entry;}else{activities.push(entry);}
         row["activities"]=json!(activities);
-        if let Some(saved)=state.store.put("plugin_install",&row){state.bus.record("plugin_install",&saved);}
+        if let Some(saved)=state.store.put(crate::kinds::plugin::PLUGIN_INSTALL,&row){state.bus.record(crate::kinds::plugin::PLUGIN_INSTALL,&saved);}
     }
 }
 pub async fn status(state:&AppState)->Value{
@@ -155,7 +155,7 @@ pub async fn rpc(state:&AppState,method:&str,params:Value,operation:Option<&str>
                     }
                     let _=socket.close(None).await;
                     if value["ok"]==true{
-                        if method=="plugins.list"{let _=state.store.put("plugin_inventory",&json!({"id":"default","plugins":value["payload"]["plugins"],"updatedAt":chrono::Utc::now().timestamp_millis()}));}
+                        if method=="plugins.list"{let _=state.store.put(crate::kinds::plugin::PLUGIN_INVENTORY,&json!({"id":"default","plugins":value["payload"]["plugins"],"updatedAt":chrono::Utc::now().timestamp_millis()}));}
                         return Ok(value["payload"].clone())
                     }
                     return Err(value["error"].to_string());
@@ -172,11 +172,11 @@ pub async fn install(state:AppState,id:String,request:Value){
         start(&state,&id).await?;progress(&state,&id,"패키지 확인 및 설치 중");
         rpc(&state,"plugins.install",request,Some(&id),Duration::from_secs(300)).await
     }.await;
-    if let Some(mut row)=state.store.get("plugin_install",&id){
+    if let Some(mut row)=state.store.get(crate::kinds::plugin::PLUGIN_INSTALL,&id){
         row["finishedAt"]=json!(chrono::Utc::now().timestamp_millis());
         match result{Ok(value)=>{let _=rpc(&state,"plugins.list",json!({}),None,Duration::from_secs(30)).await;row["status"]=json!("completed");row["result"]=value;
             if let Some(activities)=row["activities"].as_array_mut(){for activity in activities{if activity["stage"]=="host"&&activity["status"]=="started"{activity["status"]=json!("completed");}}}},Err(message)=>{row["status"]=json!("failed");row["error"]=json!(message);}}
-        if let Some(saved)=state.store.put("plugin_install",&row){state.bus.record("plugin_install",&saved);}
+        if let Some(saved)=state.store.put(crate::kinds::plugin::PLUGIN_INSTALL,&row){state.bus.record(crate::kinds::plugin::PLUGIN_INSTALL,&saved);}
     }
 }
 // The existing durable MCP tool gateway also gates calls into the plugin host.

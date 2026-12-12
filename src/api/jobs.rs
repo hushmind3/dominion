@@ -28,12 +28,12 @@ pub async fn list(State(state):State<AppState>,Query(query):Query<HashMap<String
     }
     // Retain the legacy unfiltered contract for callers explicitly requesting
     // the complete history; only dashboard clients opt into bounded reads.
-    Json(json!(state.store.all("job"))).into_response()
+    Json(json!(state.store.all(crate::kinds::job::JOB))).into_response()
 }
 /// Read the exact frozen Team graph, not only the most recent job overview.
 /// No worker from another team/session may be presented as this Team's proof.
 pub async fn team_steps(State(state):State<AppState>,Path(id):Path<String>)->Response{
-    let Some(team)=state.store.get("job",&id)else{
+    let Some(team)=state.store.get(crate::kinds::job::JOB,&id)else{
         return error(StatusCode::NOT_FOUND,"Team 작업을 찾지 못했습니다.");
     };
     if team["kind"]!="team"{
@@ -55,7 +55,7 @@ pub async fn team_steps(State(state):State<AppState>,Path(id):Path<String>)->Res
         if !seen.insert(child_id){
             return error(StatusCode::CONFLICT,"Team Worker ID가 중복되었습니다.");
         }
-        let candidate=state.store.get("job",child_id).filter(|child|
+        let candidate=state.store.get(crate::kinds::job::JOB,child_id).filter(|child|
             child["kind"]=="prompt"
             && child["input"]["teamJobId"]==id
             && child["input"]["parentSessionId"]==owner
@@ -65,7 +65,7 @@ pub async fn team_steps(State(state):State<AppState>,Path(id):Path<String>)->Res
     }
     Json(json!({"teamId":id,"jobs":jobs,"missing":missing})).into_response()
 }
-pub async fn one(State(state):State<AppState>,Path(id):Path<String>)->Response{match state.store.get("job",&id){Some(j)=>Json(j).into_response(),None=>error(StatusCode::NOT_FOUND,"작업을 찾을 수 없습니다.")}}
+pub async fn one(State(state):State<AppState>,Path(id):Path<String>)->Response{match state.store.get(crate::kinds::job::JOB,&id){Some(j)=>Json(j).into_response(),None=>error(StatusCode::NOT_FOUND,"작업을 찾을 수 없습니다.")}}
 /// Client requests describe work, never mutable runtime status or evidence.
 pub async fn create(State(state):State<AppState>,Json(body):Json<Value>)->Response{
     let kind=body["kind"].as_str().unwrap_or("prompt");let input=&body["input"];
@@ -77,11 +77,11 @@ pub async fn create(State(state):State<AppState>,Json(body):Json<Value>)->Respon
             let options=match engine::job_control::options(&state,input){Ok(v)=>v,Err(e)=>return error(StatusCode::BAD_REQUEST,&e)};
             for (key,item) in options.as_object().unwrap(){value[key]=item.clone();}
             if let Some(id)=input["sessionId"].as_str(){
-                if state.store.get("session",id).is_none(){return error(StatusCode::BAD_REQUEST,"작업 세션을 찾을 수 없습니다.");}
+                if state.store.get(crate::kinds::session::SESSION,id).is_none(){return error(StatusCode::BAD_REQUEST,"작업 세션을 찾을 수 없습니다.");}
                 value["sessionId"]=json!(id);
             }
             if let Some(v)=input["thinking"].as_bool(){value["thinking"]=json!(v);}
-            if let Some(id)=value["agentId"].as_str(){if state.store.get("agent",id).is_none(){return error(StatusCode::BAD_REQUEST,"실행 에이전트를 찾을 수 없습니다.");}}
+            if let Some(id)=value["agentId"].as_str(){if state.store.get(crate::kinds::agent::AGENT,id).is_none(){return error(StatusCode::BAD_REQUEST,"실행 에이전트를 찾을 수 없습니다.");}}
             value
         },
         _=>return error(StatusCode::BAD_REQUEST,"해당 작업은 대화·회의의 실행 API에서 시작하세요."),
@@ -89,7 +89,7 @@ pub async fn create(State(state):State<AppState>,Json(body):Json<Value>)->Respon
     match engine::jobs::enqueue(&state,kind,clean){Some(job)=>(StatusCode::ACCEPTED,Json(job)).into_response(),None=>error(StatusCode::INTERNAL_SERVER_ERROR,"작업을 대기열에 저장할 수 없습니다.")}
 }
 pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Response{
-    let Some(job)=state.store.get("job",&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.")};
+    let Some(job)=state.store.get(crate::kinds::job::JOB,&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.")};
     if !matches!(job["status"].as_str(),Some("queued"|"running")){return error(StatusCode::CONFLICT,"진행 중인 작업만 중단할 수 있습니다.");}
     // Enqueued prompt jobs carry their session under input.sessionId. Once
     // admitted, the worker mirrors it at the root. Both shapes must cancel
@@ -97,8 +97,8 @@ pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Respons
     let session=job["sessionId"].as_str()
         .or_else(||job.pointer("/input/sessionId").and_then(Value::as_str));
     if let Some(session)=session{state.cancel_session(session);}
-    match state.store.patch_if("job",&id,"status",&job["status"],&json!({"status":"cancelled","cancelRequested":true,"finishedAt":chrono::Utc::now().to_rfc3339()})){
-        Some(saved)=>{state.bus.record("job",&saved);Json(saved).into_response()},None=>state.store.get("job",&id).map(|j|Json(j).into_response()).unwrap_or_else(||error(StatusCode::CONFLICT,"작업 상태가 변경되었습니다."))
+    match state.store.patch_if(crate::kinds::job::JOB,&id,"status",&job["status"],&json!({"status":"cancelled","cancelRequested":true,"finishedAt":chrono::Utc::now().to_rfc3339()})){
+        Some(saved)=>{state.bus.record(crate::kinds::job::JOB,&saved);Json(saved).into_response()},None=>state.store.get(crate::kinds::job::JOB,&id).map(|j|Json(j).into_response()).unwrap_or_else(||error(StatusCode::CONFLICT,"작업 상태가 변경되었습니다."))
     }
 }
 
@@ -112,7 +112,7 @@ pub async fn resume_external(
         !s.trim().is_empty()&&s.len()<=3000) else{
         return error(StatusCode::BAD_REQUEST,"후속 조사 지시(1~3000바이트)가 필요합니다.");
     };
-    let Some(previous)=state.store.get("job",&id) else{
+    let Some(previous)=state.store.get(crate::kinds::job::JOB,&id) else{
         return error(StatusCode::NOT_FOUND,"기존 외부 조사 작업이 없습니다.");
     };
     if previous["status"]!="completed"
@@ -130,7 +130,7 @@ pub async fn resume_external(
     let Some(agent_id)=previous["input"]["agentId"].as_str() else{
         return error(StatusCode::CONFLICT,"원본 조사 에이전트가 없습니다.");
     };
-    let Some(parent)=state.store.get("session",parent_id) else{
+    let Some(parent)=state.store.get(crate::kinds::session::SESSION,parent_id) else{
         return error(StatusCode::CONFLICT,"이전 부모 세션을 찾을 수 없습니다.");
     };
     if previous["input"]["toolsEnabled"]!=true
@@ -139,7 +139,7 @@ pub async fn resume_external(
         || parent["toolsEnabled"]==false
         || parent["toolsExecutionEnabled"]==false
         || state.is_cancelled(parent_id)
-        || state.store.get("agent",agent_id).is_none(){
+        || state.store.get(crate::kinds::agent::AGENT,agent_id).is_none(){
         return error(StatusCode::CONFLICT,"현재 소유권·도구 권한에서 이어갈 수 없습니다.");
     }
     let workspace=parent["workspaceDir"].as_str()
@@ -187,14 +187,14 @@ mod external_resume_ui_tests {
     #[tokio::test]
     async fn endpoint_rejects_missing_evidence_before_creating_child_job() {
         let state=fixture();
-        state.store.put("job",&json!({"id":"prior","status":"completed",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"prior","status":"completed",
             "input":{"parentSessionId":"parent","agentId":"reviewer",
                 "delegationProfile":"inspection","externalRuntime":"qwen-acp",
                 "toolsEnabled":true},"result":{}})).unwrap();
         let response=resume_external(State(state.clone()),Path("prior".into()),
             Json(json!({"prompt":"continue inspection"}))).await;
         assert_eq!(response.status(),StatusCode::CONFLICT);
-        assert_eq!(state.store.all("job").len(),1);
+        assert_eq!(state.store.all(crate::kinds::job::JOB).len(),1);
         let invalid=resume_external(State(state.clone()),Path("prior".into()),
             Json(json!({"prompt":"   "}))).await;
         assert_eq!(invalid.status(),StatusCode::BAD_REQUEST);
@@ -202,9 +202,9 @@ mod external_resume_ui_tests {
     #[tokio::test]
     async fn endpoint_rejects_readonly_parent_without_reusing_cli_session() {
         let state=fixture();
-        state.store.put("agent",&json!({"id":"reviewer"})).unwrap();
-        state.store.put("session",&json!({"id":"parent","readOnly":true})).unwrap();
-        state.store.put("job",&json!({"id":"prior","status":"completed",
+        state.store.put(crate::kinds::agent::AGENT,&json!({"id":"reviewer"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"parent","readOnly":true})).unwrap();
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"prior","status":"completed",
             "input":{"parentSessionId":"parent","agentId":"reviewer",
                 "delegationProfile":"inspection","externalRuntime":"qwen-acp",
                 "toolsEnabled":true,"toolsExecutionEnabled":true},
@@ -212,7 +212,7 @@ mod external_resume_ui_tests {
         let response=resume_external(State(state.clone()),Path("prior".into()),
             Json(json!({"prompt":"inspect another file"}))).await;
         assert_eq!(response.status(),StatusCode::CONFLICT);
-        assert_eq!(state.store.all("job").len(),1);
+        assert_eq!(state.store.all(crate::kinds::job::JOB).len(),1);
     }
 }
 
@@ -229,15 +229,15 @@ mod scoped_listing_tests {
             web_dir:root.join("web"),workspace:root.clone()};
         let state=AppState::new(config.clone(),crate::db::Store::open(&config.db_path()).unwrap(),
             crate::vault::Vault::open(&config.key_path()));
-        state.store.put("job",&json!({"id":"team","kind":"team","status":"needs_review",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"team","kind":"team","status":"needs_review",
             "input":{"sessionId":"owner","plan":[
                 {"id":"read","jobId":"child"},
                 {"id":"write","jobId":"foreign-child"},
                 {"id":"inspect","jobId":"missing-child"}]}})).unwrap();
-        state.store.put("job",&json!({"id":"child","kind":"prompt","status":"completed",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"child","kind":"prompt","status":"completed",
             "input":{"teamJobId":"team","parentSessionId":"owner","teamStepId":"read"},
             "result":{"messageId":"old-answer"}})).unwrap();
-        state.store.put("job",&json!({"id":"foreign-child","kind":"prompt","status":"completed",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"foreign-child","kind":"prompt","status":"completed",
             "input":{"teamJobId":"foreign","parentSessionId":"other","teamStepId":"write"},
             "result":{"messageId":"secret"}})).unwrap();
         let result=team_steps(State(state.clone()),Path("team".into())).await;
@@ -259,8 +259,8 @@ mod scoped_listing_tests {
     #[tokio::test]
     async fn cancelling_a_queued_prompt_uses_its_input_session_and_blocks_execution(){
         let state=fixture_state_for_dashboard_test();
-        state.store.put("session",&json!({"id":"owner-session"})).unwrap();
-        state.store.put("job",&json!({
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"owner-session"})).unwrap();
+        state.store.put(crate::kinds::job::JOB,&json!({
             "id":"queued-owner-job","kind":"prompt","status":"queued",
             "input":{"sessionId":"owner-session","prompt":"write a file"}
         })).unwrap();
@@ -268,20 +268,20 @@ mod scoped_listing_tests {
         assert_eq!(response.status(),StatusCode::OK);
         assert!(state.is_cancelled("owner-session"),
             "the persisted session must receive a cancellation epoch");
-        let saved=state.store.get("job","queued-owner-job").unwrap();
+        let saved=state.store.get(crate::kinds::job::JOB,"queued-owner-job").unwrap();
         assert_eq!(saved["status"],"cancelled");
         assert_eq!(saved["cancelRequested"],true);
         assert!(saved["finishedAt"].is_string());
         let again=cancel(State(state.clone()),Path("queued-owner-job".into())).await;
         assert_eq!(again.status(),StatusCode::CONFLICT);
-        assert_eq!(state.store.get("job","queued-owner-job").unwrap()["status"],"cancelled");
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"queued-owner-job").unwrap()["status"],"cancelled");
     }
 
     #[tokio::test]
     async fn cancelling_a_running_prompt_keeps_the_inflight_session_cancelled(){
         let state=fixture_state_for_dashboard_test();
-        state.store.put("session",&json!({"id":"live-session"})).unwrap();
-        state.store.put("job",&json!({
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"live-session"})).unwrap();
+        state.store.put(crate::kinds::job::JOB,&json!({
             "id":"live-job","kind":"prompt","status":"running",
             "sessionId":"live-session",
             "input":{"prompt":"make changes"}
@@ -289,14 +289,14 @@ mod scoped_listing_tests {
         let response=cancel(State(state.clone()),Path("live-job".into())).await;
         assert_eq!(response.status(),StatusCode::OK);
         assert!(state.is_cancelled("live-session"));
-        assert_eq!(state.store.get("job","live-job").unwrap()["status"],"cancelled");
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"live-job").unwrap()["status"],"cancelled");
     }
 
     #[tokio::test]
     async fn dashboard_overview_is_bounded_without_changing_unfiltered_job_history(){
         let state=fixture_state_for_dashboard_test();
         for (id,status) in [("active","running"),("done","completed"),("queued","queued")] {
-            state.store.put("job",&json!({"id":id,"status":status})).unwrap();
+            state.store.put(crate::kinds::job::JOB,&json!({"id":id,"status":status})).unwrap();
         }
         let limited=list(State(state.clone()),Query(HashMap::from([
             ("overview".into(),"1".into()),("limit".into(),"2".into())
@@ -329,7 +329,7 @@ mod scoped_listing_tests {
             crate::vault::Vault::open(&config.key_path()));
         for (id,session,parent) in [("team","owner",None),("child","worker",Some("owner")),
             ("foreign","other",None)] {
-            state.store.put("job",&json!({"id":id,"kind":"team",
+            state.store.put(crate::kinds::job::JOB,&json!({"id":id,"kind":"team",
                 "input":{"sessionId":session,"parentSessionId":parent}})).unwrap();
         }
         let scoped=list(State(state.clone()),Query(HashMap::from([

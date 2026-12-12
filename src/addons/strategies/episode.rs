@@ -43,11 +43,11 @@ fn contract(spec: &RootSpec<'_>) -> TaskContract {
 /// Creates the root episode once. Existing episodes are never overwritten:
 /// a restart or a second speaker must reuse the frozen contract revision.
 pub fn start_root(state: &AppState, spec: RootSpec<'_>) -> Option<Value> {
-    if let Some(existing) = state.store.get("task_episode", spec.task_id) {
+    if let Some(existing) = state.store.get(crate::kinds::task::TASK_EPISODE, spec.task_id) {
         return Some(existing);
     }
     let root = root_value(&spec)?;
-    state.store.put("task_episode", &root)
+    state.store.put(crate::kinds::task::TASK_EPISODE, &root)
 }
 
 /// The root record that would be created for this spec. Used to write the
@@ -82,13 +82,13 @@ pub fn attach_source(
     source_message_id: &str,
     intent: &str,
 ) -> Option<Value> {
-    let mut episode = state.store.get("task_episode", task_id)?;
+    let mut episode = state.store.get(crate::kinds::task::TASK_EPISODE, task_id)?;
     if episode["sourceMessageId"].as_str().is_some_and(|id| !id.is_empty()) {
         return Some(episode);
     }
     episode["sourceMessageId"] = json!(source_message_id);
     episode["ownerText"] = json!(intent);
-    state.store.put("task_episode", &episode)
+    state.store.put(crate::kinds::task::TASK_EPISODE, &episode)
 }
 
 /// Links one runtime execution to the root task. Re-linking the same attempt
@@ -102,7 +102,7 @@ pub fn link_attempt(
     agent_id: Option<&str>,
     verification_owner: &str,
 ) -> Option<Value> {
-    let mut episode = state.store.get("task_episode", task_id)?;
+    let mut episode = state.store.get(crate::kinds::task::TASK_EPISODE, task_id)?;
     let attempts = episode["attempts"].as_array_mut()?;
     if attempts
         .iter()
@@ -117,7 +117,7 @@ pub fn link_attempt(
         "status": "running",
         "startedAt": chrono::Utc::now().to_rfc3339(),
     }));
-    state.store.put("task_episode", &episode)
+    state.store.put(crate::kinds::task::TASK_EPISODE, &episode)
 }
 
 use dominion_algorithms::episode::fold_root_outcome;
@@ -130,7 +130,7 @@ pub fn complete_attempt(
     execution_id: &str,
     outcome: TaskOutcome,
 ) -> Option<Value> {
-    let mut episode = state.store.get("task_episode", task_id)?;
+    let mut episode = state.store.get(crate::kinds::task::TASK_EPISODE, task_id)?;
     let status = serde_json::to_value(outcome)
         .ok()
         .and_then(|value| value.as_str().map(str::to_string))
@@ -155,7 +155,7 @@ pub fn complete_attempt(
             episode["rootOutcomeAt"] = json!(chrono::Utc::now().to_rfc3339());
         }
     }
-    state.store.put("task_episode", &episode)
+    state.store.put(crate::kinds::task::TASK_EPISODE, &episode)
 }
 
 /// Freezes the root outcome for lifecycles that own the final judgment
@@ -167,12 +167,12 @@ pub fn set_root_outcome(
     outcome: &str,
     reason: &[String],
 ) -> Option<Value> {
-    let mut episode = state.store.get("task_episode", task_id)?;
+    let mut episode = state.store.get(crate::kinds::task::TASK_EPISODE, task_id)?;
     episode["rootOutcome"] = json!(outcome);
     episode["rootReason"] = json!(reason);
     episode["rootFinal"] = json!(true);
     episode["rootOutcomeAt"] = json!(chrono::Utc::now().to_rfc3339());
-    state.store.put("task_episode", &episode)
+    state.store.put(crate::kinds::task::TASK_EPISODE, &episode)
 }
 
 /// A verified success belongs to the root task, not to each room speaker or
@@ -231,7 +231,7 @@ mod tests {
         // A restart or a second speaker must not replace the frozen contract.
         let again = root(&state);
         assert_eq!(again["id"], "task-room-1");
-        assert_eq!(state.store.count("task_episode"), 1);
+        assert_eq!(state.store.count(crate::kinds::task::TASK_EPISODE), 1);
 
         for (attempt, agent) in [("exec-a", "a"), ("exec-b", "b"), ("exec-c", "c")] {
             link_attempt(&state, "task-room-1", attempt, Some(agent), "self").unwrap();
@@ -239,7 +239,7 @@ mod tests {
         complete_attempt(&state, "task-room-1", "exec-a", TaskOutcome::Failed).unwrap();
         complete_attempt(&state, "task-room-1", "exec-b", TaskOutcome::Succeeded).unwrap();
         complete_attempt(&state, "task-room-1", "exec-c", TaskOutcome::Failed).unwrap();
-        let episode = state.store.get("task_episode", "task-room-1").unwrap();
+        let episode = state.store.get(crate::kinds::task::TASK_EPISODE, "task-room-1").unwrap();
         assert_eq!(episode["attempts"].as_array().unwrap().len(), 3);
         assert_eq!(episode["rootOutcome"], "succeeded");
         assert_eq!(
@@ -255,7 +255,7 @@ mod tests {
         // Replaying the same attempt is idempotent.
         link_attempt(&state, "task-room-1", "exec-a", Some("a"), "self").unwrap();
         assert_eq!(
-            state.store.get("task_episode", "task-room-1").unwrap()["attempts"]
+            state.store.get(crate::kinds::task::TASK_EPISODE, "task-room-1").unwrap()["attempts"]
                 .as_array()
                 .unwrap()
                 .len(),
@@ -272,7 +272,7 @@ mod tests {
         link_attempt(&state, "task-room-1", "exec-a", Some("a"), "parent").unwrap();
         complete_attempt(&state, "task-room-1", "exec-b", TaskOutcome::Succeeded).unwrap();
         set_root_outcome(&state, "task-room-1", "unknown", &["확인 필요".into()]).unwrap();
-        let episode = state.store.get("task_episode", "task-room-1").unwrap();
+        let episode = state.store.get(crate::kinds::task::TASK_EPISODE, "task-room-1").unwrap();
         assert_eq!(episode["rootOutcome"], "unknown");
         assert_eq!(episode["rootFinal"], true);
         drop(state);
@@ -290,7 +290,7 @@ mod tests {
             TaskOutcome::Succeeded
         )
         .is_none());
-        assert_eq!(state.store.count("task_episode"), 0);
+        assert_eq!(state.store.count(crate::kinds::task::TASK_EPISODE), 0);
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }

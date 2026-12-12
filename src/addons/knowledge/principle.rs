@@ -103,16 +103,16 @@ fn ensure_composition(state: &AppState, principle: &mut Value) -> bool {
     let Some(composition) = compose(principle) else {
         return false;
     };
-    let Some(saved) = state.store.put("strategy_composition", &composition) else {
+    let Some(saved) = state.store.put(crate::kinds::improvement::STRATEGY_COMPOSITION, &composition) else {
         return false;
     };
     principle["strategyCompositionId"] = saved["id"].clone();
     principle["strategyComposedAt"] = json!(chrono::Utc::now().to_rfc3339());
     if let Some(candidate_id) = principle["strategyCandidateId"].as_str() {
-        if let Some(mut candidate) = state.store.get("improvement", candidate_id) {
+        if let Some(mut candidate) = state.store.get(crate::kinds::improvement::IMPROVEMENT, candidate_id) {
             candidate["compositionId"] = saved["id"].clone();
             candidate["compositionRevision"] = saved["parentRevision"].clone();
-            state.store.put("improvement", &candidate);
+            state.store.put(crate::kinds::improvement::IMPROVEMENT, &candidate);
         }
     }
     true
@@ -167,7 +167,7 @@ pub fn learn_from_execution(state: &AppState, execution: &Value) -> usize {
         let class = experience::failure_class(error).unwrap_or("unknown");
         let kind = "verify-before-mutate";
         let id = principle_id(kind, class);
-        let mut principle = state.store.get("experience_principle", &id).unwrap_or_else(|| {
+        let mut principle = state.store.get(crate::kinds::memory::EXPERIENCE_PRINCIPLE, &id).unwrap_or_else(|| {
             json!({
                 "id": id,
                 "kind": kind,
@@ -253,7 +253,7 @@ pub fn learn_from_execution(state: &AppState, execution: &Value) -> usize {
             }
             ensure_composition(state, &mut principle);
         }
-        if state.store.put("experience_principle", &principle).is_some() {
+        if state.store.put(crate::kinds::memory::EXPERIENCE_PRINCIPLE, &principle).is_some() {
             learned += 1;
         }
     }
@@ -278,7 +278,7 @@ pub fn context_block(
     let class = experience::failure_class(error).unwrap_or("unknown");
     let mut applicable = state
         .store
-        .all("experience_principle")
+        .all(crate::kinds::memory::EXPERIENCE_PRINCIPLE)
         .into_iter()
         .filter(|principle| {
             principle["status"].as_str() == Some("active")
@@ -310,7 +310,7 @@ pub fn context_block(
                 "principle-use-{}",
                 crate::engine::memory::stable_id(&[execution_id, principle_id])
             );
-            if state.store.get("principle_usage", &usage_id).is_none() {
+            if state.store.get(crate::kinds::infrastructure::PRINCIPLE_USAGE, &usage_id).is_none() {
                 let usage = json!({
                     "id": usage_id,
                     "executionId": execution_id,
@@ -321,7 +321,7 @@ pub fn context_block(
                     "status": "pending",
                     "createdAt": chrono::Utc::now().to_rfc3339(),
                 });
-                let _ = state.store.put("principle_usage", &usage);
+                let _ = state.store.put(crate::kinds::infrastructure::PRINCIPLE_USAGE, &usage);
             }
         }
         lines.push(format!(
@@ -359,7 +359,7 @@ pub fn finalize_usage(state: &AppState, execution: &Value, succeeded: bool) -> u
     };
     let _guard = state.principle_learning.lock().unwrap();
     let mut finalized = 0usize;
-    for mut usage in state.store.all("principle_usage") {
+    for mut usage in state.store.all(crate::kinds::infrastructure::PRINCIPLE_USAGE) {
         if usage["executionId"].as_str() != Some(execution_id)
             || usage["status"].as_str() != Some("pending")
         {
@@ -368,14 +368,14 @@ pub fn finalize_usage(state: &AppState, execution: &Value, succeeded: bool) -> u
         if matches!(execution["taskOutcome"].as_str(), Some("answered_unverified" | "cancelled")) {
             usage["status"] = json!("unverified");
             usage["finalizedAt"] = json!(chrono::Utc::now().to_rfc3339());
-            state.store.put("principle_usage", &usage);
+            state.store.put(crate::kinds::infrastructure::PRINCIPLE_USAGE, &usage);
             finalized += 1;
             continue;
         }
         let Some(principle_id) = usage["principleId"].as_str() else {
             continue;
         };
-        let Some(mut principle) = state.store.get("experience_principle", principle_id) else {
+        let Some(mut principle) = state.store.get(crate::kinds::memory::EXPERIENCE_PRINCIPLE, principle_id) else {
             continue;
         };
         if succeeded {
@@ -420,9 +420,9 @@ pub fn finalize_usage(state: &AppState, execution: &Value, succeeded: bool) -> u
         }
         principle["lastUsedAt"] = json!(chrono::Utc::now().to_rfc3339());
         ensure_composition(state, &mut principle);
-        state.store.put("experience_principle", &principle);
+        state.store.put(crate::kinds::memory::EXPERIENCE_PRINCIPLE, &principle);
         usage["finalizedAt"] = json!(chrono::Utc::now().to_rfc3339());
-        state.store.put("principle_usage", &usage);
+        state.store.put(crate::kinds::infrastructure::PRINCIPLE_USAGE, &usage);
         finalized += 1;
     }
     finalized
@@ -482,7 +482,7 @@ mod tests {
             ),
             1
         );
-        let principles = state.store.all("experience_principle");
+        let principles = state.store.all(crate::kinds::memory::EXPERIENCE_PRINCIPLE);
         assert_eq!(principles.len(), 1);
         assert_eq!(principles[0]["kind"], "verify-before-mutate");
         assert_eq!(principles[0]["scope"], "global");
@@ -503,18 +503,18 @@ mod tests {
             (2, "github_api", "GET", "/other", "completed", json!({"status":200})),
             (4, "github_api", "PUT", "/target", "completed", json!({"status":200})),
         ] {
-            state.store.put("execution_operation", &json!({
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
                 "id":format!("operation-{seq}"),"runId":"direct","opSeq":seq,"tool":tool,
                 "arguments":{"method":method,"path":path},"status":status,"result":result,
             })).unwrap();
         }
         assert_eq!(learn_from_execution(&state, &execution), 0);
-        state.store.put("execution_operation", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
             "id":"operation-3","runId":"direct","opSeq":3,"tool":"github_api",
             "arguments":{"method":"GET","path":"/target"},"status":"completed","result":{"status":200},
         })).unwrap();
         assert_eq!(learn_from_execution(&state, &execution), 1);
-        assert_eq!(state.store.all("experience_principle")[0]["supportingModels"], json!(["real-tool-loop"]));
+        assert_eq!(state.store.all(crate::kinds::memory::EXPERIENCE_PRINCIPLE)[0]["supportingModels"], json!(["real-tool-loop"]));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -552,7 +552,7 @@ mod tests {
             assert!(guidance.contains("현재 상태와 버전"), "{guidance}");
             let execution = json!({"id":run,"model":model,"agentId":agent});
             assert_eq!(finalize_usage(&state, &execution, true), 1);
-            assert_eq!(state.store.all("principle_usage").len(), index + 1);
+            assert_eq!(state.store.all(crate::kinds::infrastructure::PRINCIPLE_USAGE).len(), index + 1);
         }
         // A second verified source run promotes the principle into the
         // existing strategy-candidate pipeline.
@@ -571,12 +571,12 @@ mod tests {
                 }]
             }),
         );
-        let candidate = state.store.all("improvement").into_iter()
+        let candidate = state.store.all(crate::kinds::improvement::IMPROVEMENT).into_iter()
             .find(|record| record["kind"].as_str() == Some("strategy"))
             .expect("principle strategy candidate");
         assert_eq!(candidate["scope"], "global", "{candidate}");
         assert!(candidate["text"].as_str().unwrap_or("").contains("현재 상태와 버전"), "{candidate}");
-        let principle = &state.store.all("experience_principle")[0];
+        let principle = &state.store.all(crate::kinds::memory::EXPERIENCE_PRINCIPLE)[0];
         assert_eq!(principle["strategyCandidateId"], candidate["id"], "{principle}");
         for model in ["model-b", "model-c", "model-d"] {
             assert!(principle["supportingModels"]
@@ -602,7 +602,7 @@ mod tests {
                 "409 conflict: sha mismatch",
             ),
         );
-        let principle = &state.store.all("experience_principle")[0];
+        let principle = &state.store.all(crate::kinds::memory::EXPERIENCE_PRINCIPLE)[0];
         assert_eq!(principle["schemaVersion"], 2);
         assert!(principle["conditions"].as_array().unwrap().len() >= 2);
         assert!(principle["exclusions"].as_array().unwrap().len() >= 5);
@@ -641,7 +641,7 @@ mod tests {
         .is_some());
         finalize_usage(&state, &json!({"id":"run-b"}), true);
         assert!(
-            state.store.all("strategy_composition").is_empty(),
+            state.store.all(crate::kinds::improvement::STRATEGY_COMPOSITION).is_empty(),
             "one source and one supporting case are not enough"
         );
 
@@ -671,7 +671,7 @@ mod tests {
 
         let composition = state
             .store
-            .all("strategy_composition")
+            .all(crate::kinds::improvement::STRATEGY_COMPOSITION)
             .into_iter()
             .next()
             .expect("composition from independent evidence");
@@ -687,7 +687,7 @@ mod tests {
         assert!(domains.contains(&"filesystem"));
         assert!(domains.contains(&"source_control"));
         assert!(domains.contains(&"system") == false);
-        let principle = state.store.all("experience_principle")[0].clone();
+        let principle = state.store.all(crate::kinds::memory::EXPERIENCE_PRINCIPLE)[0].clone();
         assert_eq!(principle["strategyCompositionId"], composition["id"]);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -704,7 +704,7 @@ mod tests {
         );
         execution["effectSummary"] = json!({"unverifiedEffects": 1});
         assert_eq!(learn_from_execution(&state, &execution), 0);
-        assert!(state.store.all("experience_principle").is_empty());
+        assert!(state.store.all(crate::kinds::memory::EXPERIENCE_PRINCIPLE).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -152,7 +152,7 @@ pub fn acceptance_progress(
     gaps: &[String],
     evidence: &[Value],
 ) -> Result<Value, String> {
-    let mut execution = state.store.get("execution", execution_id)
+    let mut execution = state.store.get(crate::kinds::execution::EXECUTION, execution_id)
         .ok_or("acceptance progress has no execution record")?;
     let mut history = execution["acceptanceTrajectory"]
         .as_array().cloned().unwrap_or_default();
@@ -266,9 +266,9 @@ pub fn acceptance_progress(
     if history.len() > 12 { history = history.split_off(history.len() - 12); }
     execution["acceptanceTrajectory"] = json!(history);
     execution["acceptanceProgress"] = record.clone();
-    let saved = state.store.put("execution", &execution)
+    let saved = state.store.put(crate::kinds::execution::EXECUTION, &execution)
         .ok_or("acceptance progress could not be stored")?;
-    state.bus.record("execution", &saved);
+    state.bus.record(crate::kinds::execution::EXECUTION, &saved);
     Ok(record)
 }
 
@@ -304,7 +304,7 @@ mod tests {
         let dir=std::env::temp_dir().join(format!("dominion-cancel-unknown-{}",uuid::Uuid::new_v4()));
         let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
         let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
-        state.store.put("execution",&json!({"id":"run","taskId":"task",
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"run","taskId":"task",
             "status":"cancelled","taskOutcome":"cancelled",
             "failureClass":UNKNOWN_EXTERNAL,
             "recoveryHint":hint(UNKNOWN_EXTERNAL),
@@ -338,7 +338,7 @@ mod tests {
             "type":"file_contains", "path":"report.md", "contains":"fresh bytes",
         });
         let checks = json!([check]);
-        state.store.put("execution", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({
             "id":"obligation-run","sessionId":"obligation-session",
             "status":"running","acceptanceChecks":checks,
             "request":"update report.md to fresh bytes"
@@ -352,7 +352,7 @@ mod tests {
             ("read-again","workspace_read",3,json!({"path":"report.md"}),
                 json!({"content":"stale bytes"})),
         ] {
-            state.store.put("execution_operation",&json!({
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
                 "id":id, "runId":"obligation-run",
                 "sessionId":"obligation-session","tool":tool,
                 "opSeq":seq,"status":"completed",
@@ -375,7 +375,7 @@ mod tests {
         assert!(stalled["nextAction"].as_str().unwrap()
             .contains("CONTRADICTORY RECEIPTS"));
         assert_eq!(stalled["verified"],false);
-        let persisted=state.store.get("execution","obligation-run").unwrap();
+        let persisted=state.store.get(crate::kinds::execution::EXECUTION,"obligation-run").unwrap();
         assert_eq!(persisted["acceptanceProgress"]["obligationLineage"]["frontiers"][0]
             ["resource"],"workspace:report.md");
         assert!(persisted["acceptanceTrajectory"].as_array().unwrap().iter()
@@ -398,7 +398,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let config = Config { port: 0, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone() };
         let state = AppState::new(config.clone(), Store::open(&config.db_path()).unwrap(), Vault::open(&config.key_path()));
-        state.store.put("execution", &json!({"id":"run"}));
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({"id":"run"}));
         let evidence = vec![json!({"id":"op-a","tool":"workspace_read","result":{"ok":true}})];
         let first = acceptance_progress(&state,"run",0,&["file_exists A".into(),"file_exists B".into()],&evidence).unwrap();
         assert_eq!(first["mode"], "execute");
@@ -414,7 +414,7 @@ mod tests {
         assert_eq!(fourth["verified"], true);
         let replay = acceptance_progress(&state,"run",3,&[],&evidence).unwrap();
         assert_eq!(replay, fourth);
-        let snapshot=state.store.get("execution","run").unwrap();
+        let snapshot=state.store.get(crate::kinds::execution::EXECUTION,"run").unwrap();
         assert_eq!(snapshot["acceptanceTrajectory"].as_array().unwrap().len(),4);
         assert!(snapshot["acceptanceProgress"]["obligationLineage"].is_object());
         assert!(snapshot["acceptanceTrajectory"].as_array().unwrap().iter()
@@ -433,22 +433,22 @@ mod tests {
         let config = Config { port: 0, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone() };
         let store = Store::open(&config.db_path()).unwrap();
         let state = AppState::new(config.clone(), store, Vault::open(&config.key_path()));
-        state.store.put("execution", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({
             "id":"other", "taskId":"other-task", "failureClass":"permission_denied",
             "recoveryHint":"foreign hint", "startedAt":"2026-11-18T12:00:00Z"
         }));
-        state.store.put("execution", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({
             "id":"older", "taskId":"task", "failureClass":"model_error",
             "recoveryHint":"older hint", "startedAt":"2026-11-17T12:00:00Z"
         }));
-        state.store.put("execution", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({
             "id":"latest", "taskId":"task", "failureClass":"tool_failed",
             "recoveryHint":"matching hint", "startedAt":"2026-11-18T11:00:00Z"
         }));
         assert_eq!(state.store.executions_for_task("task").unwrap().len(), 2);
         // Old finalizers stored a failureClass on an otherwise completed
         // chat-only answer. Later timestamps must not poison the next replan.
-        state.store.put("execution", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({
             "id":"legacy-chat", "taskId":"task", "status":"completed",
             "taskOutcome":"answered_unverified", "failureClass":"execution_error",
             "recoveryHint":"stale false failure", "startedAt":"2026-11-19T12:00:00Z"

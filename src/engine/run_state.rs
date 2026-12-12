@@ -79,7 +79,7 @@ pub fn phase_for_status(status: &str) -> &'static str {
 /// Applies one event to the durable execution record. An illegal transition is
 /// audited and leaves the phase unchanged instead of corrupting recovery.
 pub fn apply(state: &AppState, execution_id: &str, event: &str) -> Option<Value> {
-    let execution = state.store.get("execution", execution_id)?;
+    let execution = state.store.get(crate::kinds::execution::EXECUTION, execution_id)?;
     let stored_phase = execution.get("phase").cloned().unwrap_or(Value::Null);
     let current = stored_phase.as_str().unwrap_or(QUEUED).to_string();
     // A legacy/mid-flight record can have a terminal durable status but a
@@ -106,9 +106,9 @@ pub fn apply(state: &AppState, execution_id: &str, event: &str) -> Option<Value>
         "phase": next,
         "phaseUpdatedAt": chrono::Utc::now().to_rfc3339(),
     });
-    match state.store.patch_if("execution", execution_id, "phase", &stored_phase, &patch) {
+    match state.store.patch_if(crate::kinds::execution::EXECUTION, execution_id, "phase", &stored_phase, &patch) {
         Some(saved) => {
-            state.bus.record("execution", &saved);
+            state.bus.record(crate::kinds::execution::EXECUTION, &saved);
             Some(saved)
         }
         None => {
@@ -116,7 +116,7 @@ pub fn apply(state: &AppState, execution_id: &str, event: &str) -> Option<Value>
                 "run.phase_conflict",
                 json!({"executionId": execution_id, "phase": current, "event": event}),
             );
-            state.store.get("execution", execution_id)
+            state.store.get(crate::kinds::execution::EXECUTION, execution_id)
         }
     }
 }
@@ -162,15 +162,14 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         let state = AppState::new(config, store, vault);
-        state.store.put("execution", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({
             "id":"run","phase":"queued","status":"running",
             "evidence":{"receipt":"keep-this"},
         }));
         let started = apply(&state, "run", "start").unwrap();
         assert_eq!(started["phase"], RUNNING);
         assert_eq!(started["evidence"]["receipt"], "keep-this");
-        state.store.patch_if(
-            "execution", "run", "status", &json!("running"),
+        state.store.patch_if(crate::kinds::execution::EXECUTION, "run", "status", &json!("running"),
             &json!({"status":"cancelled","phase":"cancelled"}),
         );
         let terminal = apply(&state, "run", "verify").unwrap();
@@ -189,12 +188,12 @@ mod tests {
         let config = Config { port: 0, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone() };
         let store = Store::open(&config.db_path()).unwrap();
         let state = AppState::new(config.clone(), store, Vault::open(&config.key_path()));
-        state.store.put("execution", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({
             "id":"run", "status":"cancelled", "phase":"running",
             "evidence":{"receipt":"keep"}
         }));
         // Simulate a stale phase writer that read running before cancellation.
-        assert!(state.store.patch_if("execution", "run", "phase", &json!("running"),
+        assert!(state.store.patch_if(crate::kinds::execution::EXECUTION, "run", "phase", &json!("running"),
             &json!({"phase":"verifying"})).is_none());
         let saved = apply(&state, "run", "verify").unwrap();
         assert_eq!(saved["status"], "cancelled");

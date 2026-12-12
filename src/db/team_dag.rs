@@ -77,12 +77,12 @@ mod tests {
     fn team_graph_is_indexed_bounded_and_parent_scoped(){
         let store=Store::open(Path::new(":memory:")).unwrap();
         for i in 0..24{
-            store.put("job",&json!({"id":format!("j{i:02}"),"kind":"prompt",
+            store.put(crate::kinds::job::JOB,&json!({"id":format!("j{i:02}"),"kind":"prompt",
                 "status":"queued","input":{"parentSessionId":"owner",
                     "dependsOnJobIds":if i==0{json!([])}else{json!([format!("j{:02}",i-1)])}
                 }})).unwrap();
         }
-        store.put("job",&json!({"id":"foreign","kind":"prompt",
+        store.put(crate::kinds::job::JOB,&json!({"id":"foreign","kind":"prompt",
             "input":{"parentSessionId":"someone-else"}})).unwrap();
         let rows=store.team_jobs("owner",7).unwrap();
         assert_eq!(rows.len(),7);
@@ -101,14 +101,14 @@ mod tests {
     #[test]
     fn owner_session_overview_is_bounded_scoped_and_uses_both_indexes(){
         let store=Store::open(Path::new(":memory:")).unwrap();
-        store.put("job",&json!({"id":"team","kind":"team","status":"running",
+        store.put(crate::kinds::job::JOB,&json!({"id":"team","kind":"team","status":"running",
             "input":{"sessionId":"owner","plan":[]}})).unwrap();
-        store.put("job",&json!({"id":"child","kind":"prompt","status":"completed",
+        store.put(crate::kinds::job::JOB,&json!({"id":"child","kind":"prompt","status":"completed",
             "input":{"sessionId":"isolated-worker","parentSessionId":"owner",
                 "delegation":true}})).unwrap();
-        store.put("job",&json!({"id":"foreign","kind":"team","status":"running",
+        store.put(crate::kinds::job::JOB,&json!({"id":"foreign","kind":"team","status":"running",
             "input":{"sessionId":"other"}})).unwrap();
-        store.put("job",&json!({"id":"foreign-child","kind":"prompt",
+        store.put(crate::kinds::job::JOB,&json!({"id":"foreign-child","kind":"prompt",
             "input":{"parentSessionId":"other","delegation":true}})).unwrap();
         let scoped=store.session_job_overview("owner",128).unwrap();
         assert_eq!(scoped.len(),2);
@@ -128,11 +128,11 @@ mod tests {
     #[test]
     fn recent_team_root_survives_worker_history_truncation(){
         let store=Store::open(Path::new(":memory:")).unwrap();
-        store.put("job",&json!({"id":"team-old","kind":"team","status":"needs_review",
+        store.put(crate::kinds::job::JOB,&json!({"id":"team-old","kind":"team","status":"needs_review",
             "queuedAt":"2026-11-20T00:00:00Z",
             "input":{"sessionId":"owner","plan":[]}})).unwrap();
         for index in 0..160{
-            store.put("job",&json!({"id":format!("worker-{index:03}"),
+            store.put(crate::kinds::job::JOB,&json!({"id":format!("worker-{index:03}"),
                 "kind":"prompt","status":"completed",
                 "queuedAt":"2026-11-21T00:00:00Z",
                 "input":{"sessionId":format!("private-{index}"),

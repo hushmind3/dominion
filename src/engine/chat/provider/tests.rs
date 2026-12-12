@@ -382,12 +382,12 @@ mod contract_tests {
         };
         let state = AppState::new(config, crate::db::Store::open(&root.join("db.sqlite")).unwrap(),
             crate::vault::Vault::open(&root.join("keys.json")));
-        state.store.put("session", &json!({"id":"mixed"}));
-        state.store.put("provider", &json!({
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"mixed"}));
+        state.store.put(crate::kinds::provider::PROVIDER, &json!({
             "id":"cloud","baseUrl":"http://127.0.0.1:1","model":"cloud-native",
             "toolMode":"native","enabled":true,
         }));
-        state.store.put("provider", &json!({
+        state.store.put(crate::kinds::provider::PROVIDER, &json!({
             "id":"local","baseUrl":format!("http://{address}"),"model":"local-compat",
             "toolMode":"compat","enabled":true,"local":true,"contextTokens":8192,
         }));
@@ -395,7 +395,7 @@ mod contract_tests {
             "input":"도구로 파일 읽기","sessionId":"mixed","providerId":"cloud",
             "autoLearning":false,
         })).unwrap();
-        let primary = select_provider(&state,&request,&state.store.get("session","mixed").unwrap()).unwrap();
+        let primary = select_provider(&state,&request,&state.store.get(crate::kinds::session::SESSION,"mixed").unwrap()).unwrap();
         let tools = vec![json!({
             "type":"function","function":{"name":"workspace_read","description":"Read a file",
             "parameters":{"type":"object","properties":{"path":{"type":"string"}}}}
@@ -458,19 +458,19 @@ mod contract_tests {
         };
         let state = AppState::new(config, crate::db::Store::open(&root.join("db.sqlite")).unwrap(),
             crate::vault::Vault::open(&root.join("keys.json")));
-        state.store.put("session", &json!({"id":"session-failover"}));
-        state.store.put("provider", &json!({
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"session-failover"}));
+        state.store.put(crate::kinds::provider::PROVIDER, &json!({
             "id":"primary","baseUrl":"http://127.0.0.1:1","model":"broken",
             "toolMode":"native","enabled":true,
         }));
-        state.store.put("provider", &json!({
+        state.store.put(crate::kinds::provider::PROVIDER, &json!({
             "id":"alternative","baseUrl":format!("http://{address}"),"model":"working",
             "toolMode":"native","enabled":true,
         }));
         let request = TurnRequest::from_value(&json!({
             "input":"응답해","sessionId":"session-failover","providerId":"primary","autoLearning":false,
         })).unwrap();
-        let primary = select_provider(&state, &request, &state.store.get("session","session-failover").unwrap()).unwrap();
+        let primary = select_provider(&state, &request, &state.store.get(crate::kinds::session::SESSION,"session-failover").unwrap()).unwrap();
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         let (answer, selected) = tokio::time::timeout(std::time::Duration::from_secs(5),
             stream_completion(
@@ -701,15 +701,15 @@ mod contract_tests {
         let state=AppState::new(config.clone(),
             crate::db::Store::open(&config.db_path()).unwrap(),
             crate::vault::Vault::open(&config.key_path()));
-        state.store.put("session",&json!({"id":"usage-eof"})).unwrap();
-        state.store.put("provider",&json!({"id":"usage-eof-provider","name":"usage-eof",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"usage-eof"})).unwrap();
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"usage-eof-provider","name":"usage-eof",
             "baseUrl":format!("http://{address}"),"model":"stream-eof",
             "toolMode":"native","enabled":true})).unwrap();
         let request=TurnRequest::from_value(&json!({"input":"status",
             "sessionId":"usage-eof","providerId":"usage-eof-provider",
             "toolsEnabled":false,"autoLearning":false})).unwrap();
         let provider=select_provider(&state,&request,
-            &state.store.get("session","usage-eof").unwrap()).unwrap();
+            &state.store.get(crate::kinds::session::SESSION,"usage-eof").unwrap()).unwrap();
         let (tx,_rx)=tokio::sync::mpsc::unbounded_channel();
         let failure=stream_completion_once(&state,&reqwest::Client::new(),
             &provider,&[json!({"role":"user","content":"status"})],&[],

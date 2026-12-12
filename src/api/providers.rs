@@ -89,7 +89,7 @@ fn official_opencode_go_url(url: &str) -> String {
 }
 
 fn direct_opencode_go(state: &AppState) -> Option<Value> {
-    state.store.all("provider").into_iter().find(|provider| {
+    state.store.all(crate::kinds::provider::PROVIDER).into_iter().find(|provider| {
         provider["integration"] == "opencode-go"
             || provider["baseUrl"].as_str().is_some_and(|url|
                 url.starts_with("https://opencode.ai/inference/go/openai/v1")
@@ -116,11 +116,11 @@ fn import_opencode_go(state: &AppState) -> Result<Value, String> {
         "requestsPerMinute": previous["requestsPerMinute"].as_u64().unwrap_or(0)
     });
     state.save_secret(&format!("provider:{id}"), &key);
-    let saved = state.store.put("provider", &record)
+    let saved = state.store.put(crate::kinds::provider::PROVIDER, &record)
         .ok_or("OpenCode Go 연결 정보를 저장하지 못했습니다.")?;
     state.store.audit("provider.credential_imported",
         json!({"providerId":id,"source":source,"credentialCopied":true}));
-    state.bus.record("provider", &saved);
+    state.bus.record(crate::kinds::provider::PROVIDER, &saved);
     let mut result = public_provider(state, saved);
     result["importedCount"] = json!(1);
     result["credentialSource"] = json!(source);
@@ -209,7 +209,7 @@ fn import_opencode(state: &AppState) -> Result<Value, String> {
             continue;
         };
         let id = format!("opencode-{}", provider_slug(&provider));
-        let previous = state.store.get("provider", &id).unwrap_or(Value::Null);
+        let previous = state.store.get(crate::kinds::provider::PROVIDER, &id).unwrap_or(Value::Null);
         let record = json!({
             "id": id,
             "name": format!("OpenCode · {name}"),
@@ -224,8 +224,8 @@ fn import_opencode(state: &AppState) -> Result<Value, String> {
             "requestsPerMinute": previous["requestsPerMinute"].as_u64().unwrap_or(0),
         });
         state.save_secret(&format!("provider:{id}"), &key);
-        if let Some(saved) = state.store.put("provider", &record) {
-            state.bus.record("provider", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::provider::PROVIDER, &record) {
+            state.bus.record(crate::kinds::provider::PROVIDER, &saved);
             if first.is_none() {
                 first = Some(public_provider(state, saved));
             }
@@ -349,7 +349,7 @@ pub async fn public_catalog_models(
         return Json(json!({"models":[],"error":"업체 ID가 올바르지 않습니다."}));
     }
     let id=provider_id.to_ascii_lowercase();
-    let cached=state.store.get("provider_catalog_models",&id);
+    let cached=state.store.get(crate::kinds::provider::PROVIDER_CATALOG_MODELS,&id);
     if let Some(record)=&cached {
         let fresh=record["fetchedAt"].as_str()
             .and_then(|value|chrono::DateTime::parse_from_rfc3339(value).ok())
@@ -364,7 +364,7 @@ pub async fn public_catalog_models(
     match result {
         Ok(models)=>{
             let record=json!({"id":id,"fetchedAt":chrono::Utc::now().to_rfc3339(),"models":models});
-            state.store.put("provider_catalog_models",&record);
+            state.store.put(crate::kinds::provider::PROVIDER_CATALOG_MODELS,&record);
             Json(json!({"providerId":id,"models":models,"cached":false}))
         }
         Err(error)=>Json(json!({
@@ -401,7 +401,7 @@ fn public_openrouter_free_models(value: &Value) -> Vec<Value> {
     models
 }
 pub async fn public_openrouter_free_catalog(State(state):State<AppState>)->Json<Value>{
-    let cached=state.store.get("public_free_models","openrouter");
+    let cached=state.store.get(crate::kinds::provider::PUBLIC_FREE_MODELS,"openrouter");
     if let Some(record)=&cached {
         let fresh=record["fetchedAt"].as_str()
             .and_then(|value|chrono::DateTime::parse_from_rfc3339(value).ok())
@@ -420,7 +420,7 @@ pub async fn public_openrouter_free_catalog(State(state):State<AppState>)->Json<
     match result {
         Ok(models)=>{
             let record=json!({"id":"openrouter","fetchedAt":chrono::Utc::now().to_rfc3339(),"models":models});
-            state.store.put("public_free_models",&record);
+            state.store.put(crate::kinds::provider::PUBLIC_FREE_MODELS,&record);
             Json(json!({"models":models,"cached":false}))
         }
         Err(error)=>Json(json!({
@@ -434,7 +434,7 @@ pub async fn public_openrouter_free_catalog(State(state):State<AppState>)->Json<
 /// Public provider catalog backed by models.dev. The cache keeps the Models
 /// tab usable offline and avoids hammering the upstream on every visit.
 pub async fn provider_catalog(State(state): State<AppState>) -> Json<Value> {
-    let cached = state.store.get("provider_catalog", "models.dev");
+    let cached = state.store.get(crate::kinds::provider::PROVIDER_CATALOG, "models.dev");
     if let Some(cached) = &cached {
         let fresh = cached["fetchedAt"]
             .as_str()
@@ -493,7 +493,7 @@ pub async fn provider_catalog(State(state): State<AppState>) -> Json<Value> {
         "fetchedAt":chrono::Utc::now().to_rfc3339(),
         "providers":providers
     });
-    state.store.put("provider_catalog", &record);
+    state.store.put(crate::kinds::provider::PROVIDER_CATALOG, &record);
     Json(json!({"providers":record["providers"],"cached":false}))
 }
 
@@ -505,7 +505,7 @@ pub async fn refresh_free_catalog(state: &AppState) -> Value {
     if !state.begin_session(lock) {
         return state
             .store
-            .get("free_catalog", "catalog")
+            .get(crate::kinds::provider::FREE_CATALOG, "catalog")
             .unwrap_or_else(|| json!({"id":"catalog","status":"running","providers":[]}));
     }
     let _guard = state.session_guard(lock);
@@ -519,7 +519,7 @@ pub async fn refresh_free_catalog(state: &AppState) -> Value {
     let port = state.config.port;
     let mut providers = Vec::new();
     let (mut free, mut paid, mut unknown) = (0u64, 0u64, 0u64);
-    for provider in state.store.all("provider") {
+    for provider in state.store.all(crate::kinds::provider::PROVIDER) {
         if provider["enabled"].as_bool() == Some(false) {
             continue;
         }
@@ -572,7 +572,7 @@ pub async fn refresh_free_catalog(state: &AppState) -> Value {
         "providers":providers,
         "counts":{"free":free,"paid":paid,"unknown":unknown},
     });
-    state.store.put("free_catalog", &record);
+    state.store.put(crate::kinds::provider::FREE_CATALOG, &record);
     record
 }
 
@@ -580,7 +580,7 @@ pub async fn free_catalog(State(state): State<AppState>) -> Json<Value> {
     Json(
         state
             .store
-            .get("free_catalog", "catalog")
+            .get(crate::kinds::provider::FREE_CATALOG, "catalog")
             .unwrap_or_else(|| {
                 json!({
                     "id":"catalog","status":"empty","providers":[],
@@ -599,7 +599,7 @@ fn cli_provider_id(source:&str)->String{format!("cli-{source}")}
 fn ensure_cli_provider(state:&AppState,source:&str,authenticated:bool)->bool{
  if !authenticated{return false;}
  let id=cli_provider_id(source);
- if state.store.get("provider",&id).is_none(){
+ if state.store.get(crate::kinds::provider::PROVIDER,&id).is_none(){
   let (name,default_model)=match source{
    "claude"=>("Claude Code (CLI 계정)","default"),
    "gemini"=>("Gemini CLI (Google 계정)","auto"),
@@ -609,28 +609,28 @@ fn ensure_cli_provider(state:&AppState,source:&str,authenticated:bool)->bool{
   let record=json!({"id":id,"name":name,"baseUrl":format!("cli://{source}"),
       "kind":"cli","model":default_model,"enabled":true,"local":false,
       "toolMode":"compat","reasoningProtocol":"openai"});
-  if let Some(saved)=state.store.put("provider",&record){state.bus.record("provider",&saved);}
+  if let Some(saved)=state.store.put(crate::kinds::provider::PROVIDER,&record){state.bus.record(crate::kinds::provider::PROVIDER,&saved);}
  }
- state.store.get("provider",&id).is_some()
+ state.store.get(crate::kinds::provider::PROVIDER,&id).is_some()
 }
 
 pub async fn set_cli_model(State(state): State<AppState>,Path(source): Path<String>,Json(body): Json<Value>)->Response{
  if !matches!(source.as_str(),"claude"|"gemini"|"opencode"){return error(StatusCode::BAD_REQUEST,"지원하지 않는 CLI입니다.");}
  let id=cli_provider_id(&source);
- let Some(mut record)=state.store.get("provider",&id) else{return error(StatusCode::NOT_FOUND,"먼저 CLI 계정을 연결하세요.");};
+ let Some(mut record)=state.store.get(crate::kinds::provider::PROVIDER,&id) else{return error(StatusCode::NOT_FOUND,"먼저 CLI 계정을 연결하세요.");};
  let Some(model)=body["model"].as_str().map(str::trim).filter(|v|!v.is_empty()&&v.len()<160&&!v.chars().any(char::is_whitespace)) else{
   return error(StatusCode::BAD_REQUEST,"모델 ID가 올바르지 않습니다.");
  };
  record["model"]=json!(model);
- match state.store.put("provider",&record){
-  Some(saved)=>{state.bus.record("provider",&saved);Json(public_provider(&state,saved)).into_response()},
+ match state.store.put(crate::kinds::provider::PROVIDER,&record){
+  Some(saved)=>{state.bus.record(crate::kinds::provider::PROVIDER,&saved);Json(public_provider(&state,saved)).into_response()},
   None=>error(StatusCode::INTERNAL_SERVER_ERROR,"모델 선택을 저장하지 못했습니다.")
  }
 }
 
 pub async fn cli_credentials(State(state): State<AppState>) -> Json<Value> {
     let codex = codex_auth().ok();
-    let connected = state.store.get("provider", "codex-oauth");
+    let connected = state.store.get(crate::kinds::provider::PROVIDER, "codex-oauth");
     let claude = super::cli_oauth::credential_verified("claude").await;
     let gemini = super::cli_oauth::credential_verified("gemini").await;
     let opencode_auth = opencode_auth();
@@ -670,7 +670,7 @@ pub async fn cli_credentials(State(state): State<AppState>) -> Json<Value> {
             "id":"claude",
             "name":"Claude Code (OAuth)",
             "connected":claude_connected,
-            "model":state.store.get("provider","cli-claude").and_then(|p|p["model"].as_str().map(str::to_string)),
+            "model":state.store.get(crate::kinds::provider::PROVIDER,"cli-claude").and_then(|p|p["model"].as_str().map(str::to_string)),
             "loginSupported":true,
             "loginMethod":"browser-cli",
             "available":claude,
@@ -681,7 +681,7 @@ pub async fn cli_credentials(State(state): State<AppState>) -> Json<Value> {
             "id":"gemini",
             "name":"Gemini CLI (OAuth)",
             "connected":gemini_connected,
-            "model":state.store.get("provider","cli-gemini").and_then(|p|p["model"].as_str().map(str::to_string)),
+            "model":state.store.get(crate::kinds::provider::PROVIDER,"cli-gemini").and_then(|p|p["model"].as_str().map(str::to_string)),
             "loginSupported":true,
             "loginMethod":"browser-cli",
             "available":gemini,
@@ -710,7 +710,7 @@ pub async fn cli_credentials(State(state): State<AppState>) -> Json<Value> {
             "id":"opencode",
             "name":"OpenCode (OAuth/CLI)",
             "connected":opencode_connected,
-            "model":state.store.get("provider","cli-opencode").and_then(|p|p["model"].as_str().map(str::to_string)),
+            "model":state.store.get(crate::kinds::provider::PROVIDER,"cli-opencode").and_then(|p|p["model"].as_str().map(str::to_string)),
             "loginSupported":true,
             "loginMethod":"browser-cli",
             "available":opencode,
@@ -744,7 +744,7 @@ fn save_codex_provider(state: &AppState, tokens: &Value, shared: bool) -> Result
     let account = codex_oauth::account_id(tokens)
         .ok_or("Codex 계정 ID를 찾을 수 없습니다. 다시 로그인하세요.")?;
     codex_oauth::save_tokens(state, id, tokens, shared)?;
-    let previous = state.store.get("provider", id).unwrap_or(Value::Null);
+    let previous = state.store.get(crate::kinds::provider::PROVIDER, id).unwrap_or(Value::Null);
     let same_account = previous["accountId"].as_str() == Some(account.as_str());
     let selected_model = if same_account {
         previous["model"].as_str().filter(|model|!model.is_empty())
@@ -769,12 +769,12 @@ fn save_codex_provider(state: &AppState, tokens: &Value, shared: bool) -> Result
     });
     let saved = state
         .store
-        .put("provider", &record)
+        .put(crate::kinds::provider::PROVIDER, &record)
         .ok_or("Codex 연결을 저장할 수 없습니다.")?;
     state
         .store
         .audit("provider.saved", json!({"providerId":id,"source":"codex-oauth"}));
-    state.bus.record("provider", &saved);
+    state.bus.record(crate::kinds::provider::PROVIDER, &saved);
     Ok(saved)
 }
 
@@ -810,7 +810,7 @@ async fn codex_callback_task(state: AppState, listener: TcpListener) -> Result<S
         .collect();
     let pending = state
         .store
-        .get("codex_login", "codex")
+        .get(crate::kinds::auth::CODEX_LOGIN, "codex")
         .unwrap_or_else(|| json!({"id":"codex"}));
     let code = params.get("code").cloned().unwrap_or_default();
     let returned_state = params.get("state").cloned().unwrap_or_default();
@@ -874,8 +874,7 @@ pub async fn codex_login_start(State(state): State<AppState>) -> Response {
     let (verifier, challenge) = codex_oauth::pkce();
     let state_token = codex_oauth::new_state();
     let url = codex_oauth::authorize_url(&challenge, &state_token);
-    state.store.put(
-        "codex_login",
+    state.store.put(crate::kinds::auth::CODEX_LOGIN,
         &json!({
             "id":"codex","status":"pending","state":state_token,"verifier":verifier,
             "createdAt":chrono::Utc::now().to_rfc3339()
@@ -886,7 +885,7 @@ pub async fn codex_login_start(State(state): State<AppState>) -> Response {
         let result = codex_callback_task(task_state.clone(), listener).await;
         let mut record = task_state
             .store
-            .get("codex_login", "codex")
+            .get(crate::kinds::auth::CODEX_LOGIN, "codex")
             .unwrap_or_else(|| json!({"id":"codex"}));
         match result {
             Ok(account) => {
@@ -901,7 +900,7 @@ pub async fn codex_login_start(State(state): State<AppState>) -> Response {
         }
         record["verifier"] = Value::Null;
         record["state"] = Value::Null;
-        task_state.store.put("codex_login", &record);
+        task_state.store.put(crate::kinds::auth::CODEX_LOGIN, &record);
     });
     Json(json!({"status":"pending","url":url})).into_response()
 }
@@ -909,14 +908,14 @@ pub async fn codex_login_start(State(state): State<AppState>) -> Response {
 fn set_codex_login_status(state: &AppState, status: &str, message: &str, account: Option<&str>) {
     let mut record = state
         .store
-        .get("codex_login", "codex")
+        .get(crate::kinds::auth::CODEX_LOGIN, "codex")
         .unwrap_or_else(|| json!({"id":"codex"}));
     record["status"] = json!(status);
     record["message"] = json!(message);
     if let Some(account) = account {
         record["accountId"] = json!(account);
     }
-    state.store.put("codex_login", &record);
+    state.store.put(crate::kinds::auth::CODEX_LOGIN, &record);
 }
 
 async fn codex_device_poll(
@@ -930,7 +929,7 @@ async fn codex_device_poll(
     let is_current = |state: &AppState| {
         state
             .store
-            .get("codex_login", "codex")
+            .get(crate::kinds::auth::CODEX_LOGIN, "codex")
             .and_then(|record| record["deviceAuthId"].as_str().map(str::to_string))
             .as_deref()
             == Some(expected.as_str())
@@ -1093,8 +1092,7 @@ pub async fn codex_device_start(State(state): State<AppState>) -> Response {
         .unwrap_or(5)
         .clamp(1, 30);
     let verification_url = "https://auth.openai.com/codex/device";
-    state.store.put(
-        "codex_login",
+    state.store.put(crate::kinds::auth::CODEX_LOGIN,
         &json!({
             "id":"codex","status":"device_pending","userCode":user_code,
             "verificationUrl":verification_url,"interval":interval,
@@ -1120,7 +1118,7 @@ pub async fn codex_device_start(State(state): State<AppState>) -> Response {
 pub async fn codex_login_status(State(state): State<AppState>) -> Json<Value> {
     let record = state
         .store
-        .get("codex_login", "codex")
+        .get(crate::kinds::auth::CODEX_LOGIN, "codex")
         .unwrap_or_else(|| json!({"status":"idle"}));
     Json(json!({
         "status":record["status"],
@@ -1175,13 +1173,13 @@ async fn fill_missing_account(state: &AppState, provider: &Value) -> Option<Stri
 
 pub async fn list_providers(State(state): State<AppState>) -> Json<Value> {
     let mut items = Vec::new();
-    for mut provider in state.store.all("provider") {
+    for mut provider in state.store.all(crate::kinds::provider::PROVIDER) {
         // Lazily fill `ACCOUNT_ID` from the key the owner already saved, then
         // persist it so chat/model routes use the real URL.
         if let Some(account) = fill_missing_account(&state, &provider).await {
             provider["accountId"] = json!(account);
-            if let Some(saved) = state.store.put("provider", &provider) {
-                state.bus.record("provider", &saved);
+            if let Some(saved) = state.store.put(crate::kinds::provider::PROVIDER, &provider) {
+                state.bus.record(crate::kinds::provider::PROVIDER, &saved);
             }
         }
         items.push(public_provider(&state, provider));
@@ -1255,7 +1253,7 @@ pub async fn save_provider(State(state): State<AppState>, Json(body): Json<Value
         Some("codex") => "codex",
         _ => "openai",
     };
-    let existing = state.store.get("provider", &id);
+    let existing = state.store.get(crate::kinds::provider::PROVIDER, &id);
     let model = body
         .get("model")
         .and_then(Value::as_str)
@@ -1336,7 +1334,7 @@ pub async fn save_provider(State(state): State<AppState>, Json(body): Json<Value
     // Reuse a credential only from a provider at the exact same API endpoint.
     // This lets a connected account register multiple models without exposing its key.
     if let Some(source_id) = body.get("credentialSourceId").and_then(Value::as_str) {
-        let source = state.store.get("provider", source_id);
+        let source = state.store.get(crate::kinds::provider::PROVIDER, source_id);
         let same_endpoint = source.as_ref().and_then(|p| p["baseUrl"].as_str())
             .is_some_and(|url| url.trim_end_matches('/') == parsed.as_str().trim_end_matches('/'));
         if !same_endpoint {
@@ -1374,21 +1372,21 @@ pub async fn save_provider(State(state): State<AppState>, Json(body): Json<Value
         }
     }
 
-    let Some(saved) = state.store.put("provider", &record) else {
+    let Some(saved) = state.store.put(crate::kinds::provider::PROVIDER, &record) else {
         return error(StatusCode::INTERNAL_SERVER_ERROR, "API 연결을 저장할 수 없습니다.");
     };
     // Only one provider can own the reflection route. Selecting a new one
     // clears both the public and legacy flags on every other provider.
     if reflection {
-        for mut other in state.store.all("provider") {
+        for mut other in state.store.all(crate::kinds::provider::PROVIDER) {
             if other["id"].as_str() != Some(id.as_str())
                 && (other["reflection"].as_bool() == Some(true)
                     || other["learning"].as_bool() == Some(true))
             {
                 other["reflection"] = json!(false);
                 other["learning"] = json!(false);
-                if let Some(saved) = state.store.put("provider", &other) {
-                    state.bus.record("provider", &saved);
+                if let Some(saved) = state.store.put(crate::kinds::provider::PROVIDER, &other) {
+                    state.bus.record(crate::kinds::provider::PROVIDER, &saved);
                 }
             }
         }
@@ -1396,7 +1394,7 @@ pub async fn save_provider(State(state): State<AppState>, Json(body): Json<Value
     state
         .store
         .audit("provider.saved", json!({ "providerId": saved.get("id") }));
-    state.bus.record("provider", &saved);
+    state.bus.record(crate::kinds::provider::PROVIDER, &saved);
     Json(public_provider(&state, saved)).into_response()
 }
 
@@ -1404,10 +1402,10 @@ pub async fn delete_provider(State(state): State<AppState>, Path(id): Path<Strin
     if id == "dominion-native" {
         return error(StatusCode::CONFLICT, "실행 중인 로컬 모델은 모델 관리에서 중지하세요.");
     }
-    if state.store.get("provider", &id).is_none() {
+    if state.store.get(crate::kinds::provider::PROVIDER, &id).is_none() {
         return error(StatusCode::NOT_FOUND, "API 연결을 찾을 수 없습니다.");
     }
-    if !state.store.remove("provider", &id) {
+    if !state.store.remove(crate::kinds::provider::PROVIDER, &id) {
         return error(StatusCode::INTERNAL_SERVER_ERROR, "API 연결을 해제할 수 없습니다.");
     }
     state.store.remove_secret(&format!("provider:{id}"));
@@ -1563,7 +1561,7 @@ pub async fn test_provider(
     // providers are tested against their saved record plus the typed fields.
     let mut provider = state
         .store
-        .get("provider", &id)
+        .get(crate::kinds::provider::PROVIDER, &id)
         .unwrap_or_else(|| json!({"id":id,"enabled":true}));
     for field in ["baseUrl", "accountId", "kind", "integration"] {
         if let Some(value) = body.get(field).and_then(Value::as_str) {
@@ -1876,7 +1874,7 @@ fn published_context_limit(item:&Value)->Option<u64>{
 }
 
 pub async fn provider_models(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    let Some(mut provider) = state.store.get("provider", &id) else {
+    let Some(mut provider) = state.store.get(crate::kinds::provider::PROVIDER, &id) else {
         return error(StatusCode::NOT_FOUND, "제공자를 찾을 수 없습니다.");
     };
     if provider["kind"]=="cli"{
@@ -1892,8 +1890,8 @@ pub async fn provider_models(State(state): State<AppState>, Path(id): Path<Strin
     if needs_account_discovery(&provider) {
         if let Some(account) = discover_cloudflare_account(&key).await {
             provider["accountId"] = json!(account);
-            if let Some(saved) = state.store.put("provider", &provider) {
-                state.bus.record("provider", &saved);
+            if let Some(saved) = state.store.put(crate::kinds::provider::PROVIDER, &provider) {
+                state.bus.record(crate::kinds::provider::PROVIDER, &saved);
             }
         }
     }
@@ -1907,11 +1905,11 @@ pub async fn provider_models(State(state): State<AppState>, Path(id): Path<Strin
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         let account = provider["accountId"].as_str().unwrap_or("");
-        let cached = state.store.get("codex_model_catalog", &id)
+        let cached = state.store.get(crate::kinds::provider::CODEX_MODEL_CATALOG, &id)
             .filter(|row| row["accountId"].as_str() == Some(account));
         match codex_models_live(&state, &client, &id, account, &key).await {
             Ok(models) => {
-                state.store.put("codex_model_catalog", &json!({
+                state.store.put(crate::kinds::provider::CODEX_MODEL_CATALOG, &json!({
                     "id":id,"accountId":account,"models":models,
                     "fetchedAt":chrono::Utc::now().to_rfc3339()
                 }));
@@ -2008,7 +2006,7 @@ pub async fn provider_models(State(state): State<AppState>, Path(id): Path<Strin
                 if let Ok(saved)=state.store.mutate_record("provider",&id,provider.clone(),|row|{
                     row["observedModelCapabilities"]=json!(observed);
                     Ok(Vec::new())
-                }){state.bus.record("provider",&saved);}
+                }){state.bus.record(crate::kinds::provider::PROVIDER,&saved);}
             }
             let mut models: Vec<Value> = items.iter().filter_map(|item| {
                 let id = if kind == "ollama" || cloudflare {
@@ -2170,7 +2168,7 @@ pub async fn probe_tools(
     Path(id): Path<String>,
     Json(body): Json<Value>,
 ) -> Response {
-    let provider = match state.store.get("provider", &id) {
+    let provider = match state.store.get(crate::kinds::provider::PROVIDER, &id) {
         Some(record) => record,
         None => return error(StatusCode::NOT_FOUND, "프로바이더를 찾을 수 없습니다."),
     };

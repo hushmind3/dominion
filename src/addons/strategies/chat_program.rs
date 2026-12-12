@@ -4,12 +4,12 @@ use super::*;
 /// A write-ahead checkpoint must be durable before program tool dispatch.
 /// A missing execution or failed SQLite write is never a successful no-op.
 fn save_program_checkpoint(state: &AppState, execution_id: &str, checkpoint: &Value) -> Result<(),String> {
-    let mut execution = state.store.get("execution", execution_id)
+    let mut execution = state.store.get(crate::kinds::execution::EXECUTION, execution_id)
         .ok_or("프로그램 체크포인트를 저장할 실행 기록이 없습니다.")?;
     execution["programCheckpoint"] = checkpoint.clone();
-    let saved = state.store.put("execution", &execution)
+    let saved = state.store.put(crate::kinds::execution::EXECUTION, &execution)
         .ok_or("프로그램 체크포인트 저장에 실패하여 도구 실행을 중단했습니다.")?;
-    state.bus.record("execution", &saved);
+    state.bus.record(crate::kinds::execution::EXECUTION, &saved);
     Ok(())
 }
 
@@ -796,10 +796,10 @@ fn execute_nodes<'a>(
 }
 
 fn save_revised_program(state: &AppState, execution_id: &str, program: &Value) {
-    if let Some(mut execution) = state.store.get("execution", execution_id) {
+    if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
         execution["revisedProgram"] = program.clone();
-        if let Some(saved) = state.store.put("execution", &execution) {
-            state.bus.record("execution", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::execution::EXECUTION, &execution) {
+            state.bus.record(crate::kinds::execution::EXECUTION, &saved);
         }
     }
 }
@@ -877,7 +877,7 @@ pub(super) async fn run_program(
 ) -> Result<Vec<Value>, String> {
     let existing = state
         .store
-        .get("execution", execution_id)
+        .get(crate::kinds::execution::EXECUTION, execution_id)
         .and_then(|execution| execution.get("programCheckpoint").cloned());
     let mut checkpoint = existing
         .filter(|checkpoint| {
@@ -889,7 +889,7 @@ pub(super) async fn run_program(
     if checkpoint["programRevision"].as_str() != program["revision"].as_str() {
         match state
             .store
-            .get("execution", execution_id)
+            .get(crate::kinds::execution::EXECUTION, execution_id)
             .and_then(|execution| execution.get("revisedProgram").cloned())
             .filter(|revised| {
                 revised["revision"].as_str()

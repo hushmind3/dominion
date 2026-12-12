@@ -28,7 +28,7 @@ fn provider(id: &str) -> Option<&'static Provider> {
 }
 
 fn config(state: &AppState, id: &str) -> Option<Value> {
-    state.store.get("oauth_config", id)
+    state.store.get(crate::kinds::auth::OAUTH_CONFIG, id)
 }
 
 fn callback_url(state: &AppState, id: &str) -> String {
@@ -83,7 +83,7 @@ pub fn save(
     record["configuredAt"] = json!(chrono::Utc::now().to_rfc3339());
     state
         .store
-        .put("oauth_config", &record)
+        .put(crate::kinds::auth::OAUTH_CONFIG, &record)
         .ok_or("OAuth 앱 설정 저장 실패")?;
     state.save_secret(
         &format!("oauth:{}:secret", provider.id),
@@ -150,8 +150,7 @@ pub fn start(state: &AppState, id: &str) -> Result<Value, String> {
     let provider = provider(id).ok_or_else(|| format!("지원하지 않는 OAuth 제공자입니다: {id}"))?;
     let (client_id, _) = client_credentials(state, id)?;
     let state_token = uuid::Uuid::new_v4().to_string();
-    state.store.put(
-        "oauth_state",
+    state.store.put(crate::kinds::auth::OAUTH_STATE,
         &json!({
             "id": state_token,
             "provider": id,
@@ -184,14 +183,14 @@ pub async fn callback(
 
     let record = state
         .store
-        .get("oauth_state", state_token)
+        .get(crate::kinds::auth::OAUTH_STATE, state_token)
         .ok_or("알 수 없는 OAuth state 입니다. 다시 연결하세요.")?;
     let created_ms = record
         .get("createdMs")
         .and_then(|value| value.as_i64())
         .ok_or("OAuth state 가 손상되었습니다.")?;
     if chrono::Utc::now().timestamp_millis() - created_ms > 10 * 60 * 1000 {
-        state.store.remove("oauth_state", state_token);
+        state.store.remove(crate::kinds::auth::OAUTH_STATE, state_token);
         return Err("OAuth state 가 만료되었습니다. 다시 연결하세요.".into());
     }
     if record.get("provider").and_then(|value| value.as_str()) != Some(provider.id) {
@@ -199,15 +198,14 @@ pub async fn callback(
     }
     state
         .store
-        .patch_if(
-            "oauth_state",
+        .patch_if(crate::kinds::auth::OAUTH_STATE,
             state_token,
             "used",
             &Value::Null,
             &json!({"used":true}),
         )
         .ok_or("이미 처리한 OAuth state입니다.")?;
-    state.store.remove("oauth_state", state_token);
+    state.store.remove(crate::kinds::auth::OAUTH_STATE, state_token);
 
     let (client_id, client_secret) = client_credentials(state, id)?;
     let client = reqwest::Client::new();
@@ -292,9 +290,9 @@ pub async fn callback(
     }
     state
         .store
-        .put("oauth_config", &record)
+        .put(crate::kinds::auth::OAUTH_CONFIG, &record)
         .ok_or("OAuth 연결 상태 저장 실패")?;
-    state.bus.record("oauth_config", &record);
+    state.bus.record(crate::kinds::auth::OAUTH_CONFIG, &record);
     state.store.audit(
         "oauth.connected",
         json!({ "provider": id, "account": account }),
@@ -331,8 +329,8 @@ pub async fn link_github_cli_account(state:&AppState, access:&str)->Result<(),St
     record["account"]=json!(account);record["scopes"]=json!(scopes);
     record["credentialSource"]=json!("github-cli");
     record["connectedAt"]=json!(chrono::Utc::now().to_rfc3339());
-    state.store.put("oauth_config",&record).ok_or("GitHub 연결 상태 저장 실패")?;
-    state.bus.record("oauth_config",&record);
+    state.store.put(crate::kinds::auth::OAUTH_CONFIG,&record).ok_or("GitHub 연결 상태 저장 실패")?;
+    state.bus.record(crate::kinds::auth::OAUTH_CONFIG,&record);
     state.store.audit("oauth.connected",json!({"provider":"github","account":account,"mode":"github-cli"}));
     Ok(())
 }
@@ -342,8 +340,8 @@ pub fn disconnect(state: &AppState, id: &str) {
     if let Some(mut record) = config(state, id) {
         record["connected"] = json!(false);
         record["account"] = Value::Null;
-        state.store.put("oauth_config", &record);
-        state.bus.record("oauth_config", &record);
+        state.store.put(crate::kinds::auth::OAUTH_CONFIG, &record);
+        state.bus.record(crate::kinds::auth::OAUTH_CONFIG, &record);
     }
 }
 
@@ -468,7 +466,7 @@ mod tests {
         save(&state, "github", "client-123", "super-secret").expect("save");
         let record = state
             .store
-            .get("oauth_config", "github")
+            .get(crate::kinds::auth::OAUTH_CONFIG, "github")
             .unwrap()
             .to_string();
         // The client id is public; the client secret must never appear.

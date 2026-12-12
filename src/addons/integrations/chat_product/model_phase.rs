@@ -82,7 +82,7 @@ pub(super) fn prepare_model<'a>(
                         let status = turn
                             .state
                             .store
-                            .get("execution", turn.execution_id)
+                            .get(crate::kinds::execution::EXECUTION, turn.execution_id)
                             .and_then(|execution| {
                                 execution["programCheckpoint"]["status"]
                                     .as_str()
@@ -104,10 +104,10 @@ pub(super) fn prepare_model<'a>(
                     if !turn.context_overflow {
                         turn.context_overflow = true;
                         if let Some(mut execution) =
-                            turn.state.store.get("execution", turn.execution_id)
+                            turn.state.store.get(crate::kinds::execution::EXECUTION, turn.execution_id)
                         {
                             execution["contextOverflow"] = json!(true);
-                            turn.state.store.put("execution", &execution);
+                            turn.state.store.put(crate::kinds::execution::EXECUTION, &execution);
                         }
                     }
                 }
@@ -151,14 +151,14 @@ pub(super) fn prepare_model<'a>(
             if output_limit<turn.provider.max_output_tokens.unwrap_or(8192) {
                 turn.provider.max_output_tokens=Some(output_limit);
             }
-            if let Some(mut execution)=turn.state.store.get("execution",turn.execution_id) {
+            if let Some(mut execution)=turn.state.store.get(crate::kinds::execution::EXECUTION,turn.execution_id) {
                 execution["operatingTokenBudget"]=json!(turn.max_tokens);
                 execution["operatingWorkTokensEstimated"]=json!(turn.operating_tokens);
                 execution["inputContext"]["novelInputTokensEstimate"]=json!(input);
-                turn.state.store.put("execution",&execution);
+                turn.state.store.put(crate::kinds::execution::EXECUTION,&execution);
             }
             if turn.is_room {
-                if let Some(mut execution) = turn.state.store.get("execution", turn.execution_id) {
+                if let Some(mut execution) = turn.state.store.get(crate::kinds::execution::EXECUTION, turn.execution_id) {
                     execution["inputContext"]["preparedInputTokensEstimate"] =
                         json!(crate::engine::chat::room_context::input_estimate(
                             &turn.model_round.wire_messages,
@@ -169,7 +169,7 @@ pub(super) fn prepare_model<'a>(
                             &json!({"messages":turn.model_round.wire_messages,"tools":turn.model_round.round_tools})
                                 .to_string()
                         ]));
-                    turn.state.store.put("execution", &execution);
+                    turn.state.store.put(crate::kinds::execution::EXECUTION, &execution);
                 }
             }
             Ok(turn.model_round.round_tools.clone())
@@ -225,13 +225,13 @@ pub(super) fn observe_model<'a>(
             if selected_provider.id != turn.provider.id {
                 // The streamed response came from a fallback route; later rounds
                 // must continue on that route rather than retrying the dead one.
-                if let Some(mut execution) = turn.state.store.get("execution", turn.execution_id) {
+                if let Some(mut execution) = turn.state.store.get(crate::kinds::execution::EXECUTION, turn.execution_id) {
                     execution["effectiveProviderId"] = json!(selected_provider.id);
                     execution["effectiveModel"] = json!(selected_provider.model);
                     execution["failoverAt"] = json!(chrono::Utc::now().to_rfc3339());
                     turn.state
                         .store
-                        .put("execution", &execution)
+                        .put(crate::kinds::execution::EXECUTION, &execution)
                         .ok_or("대체 모델을 실행 기록에 저장할 수 없습니다.")?;
                 }
                 if let Some(agent_id) = turn.request.agent_id.as_deref() {
@@ -254,14 +254,14 @@ pub(super) fn observe_model<'a>(
             }
             turn.metadata["continuity"] = completion.continuity.clone().unwrap_or(Value::Null);
             turn.continuation_projection = completion.projection.take();
-            if let Some(mut execution) = turn.state.store.get("execution", turn.execution_id) {
+            if let Some(mut execution) = turn.state.store.get(crate::kinds::execution::EXECUTION, turn.execution_id) {
                 execution["modelContinuity"] = turn.metadata["continuity"].clone();
                 if let Some(estimate) =
                     turn.metadata["continuity"]["workingView"]["estimatedInputTokens"].as_u64()
                 {
                     execution["inputContext"]["projectedInputTokensEstimate"] = json!(estimate);
                 }
-                turn.state.store.put("execution", &execution);
+                turn.state.store.put(crate::kinds::execution::EXECUTION, &execution);
             }
 
             if !completion.reasoning.is_empty() {
@@ -317,7 +317,7 @@ pub(super) fn observe_model<'a>(
             };
             turn.total_tokens += call_total;
             turn.operating_tokens=turn.operating_tokens.saturating_add(call_completion);
-            if let Some(mut execution) = turn.state.store.get("execution", turn.execution_id) {
+            if let Some(mut execution) = turn.state.store.get(crate::kinds::execution::EXECUTION, turn.execution_id) {
                     // Attribute each actual provider model call, including
                     // ordinary 1:1 chat, not only group-room speakers.
                     // A missing cache field stays unknown, never a fake zero.
@@ -368,7 +368,7 @@ pub(super) fn observe_model<'a>(
                     execution["operatingWorkTokensEstimated"]=json!(turn.operating_tokens);
                     execution["inputContext"]["providerUsageExact"] = json!(!turn.usage_estimated);
                     execution["lastModelFinishReason"] = json!(completion.finish_reason);
-                    turn.state.store.put("execution", &execution);
+                    turn.state.store.put(crate::kinds::execution::EXECUTION, &execution);
             }
             turn.metrics.lock().unwrap().tokens = turn.total_tokens;
             // Raw/cache/uncached usage remains fully recorded above. Repeated

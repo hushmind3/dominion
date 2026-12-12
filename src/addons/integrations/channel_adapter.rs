@@ -249,7 +249,7 @@ fn urlencoding(value: &str) -> String {
 pub async fn flush_enabled(state: &AppState) -> usize {
     if !crate::engine::extensions::channels::enabled(state) {return 0;}
     let mut sent = 0usize;
-    for config in state.store.all("channel") {
+    for config in state.store.all(crate::kinds::channel::CHANNEL) {
         if !crate::engine::extensions::channels::enabled_binding(state,&config)
             || !supports(text(&config, "kind"))
             || text(&config, "roomId").is_empty()
@@ -529,8 +529,7 @@ mod tests {
             crate::db::Store::open(&dir.join("db.sqlite")).unwrap(),
             crate::vault::Vault::open(&dir.join("keys.json")),
         );
-        state.store.put(
-            "channel",
+        state.store.put(crate::kinds::channel::CHANNEL,
             &json!({"id":"binding","kind":kind,"enabled":true,"roomId":"room",
                 "baseUrl":format!("http://{address}"),"homeserver":format!("http://{address}"),
                 "site":format!("http://{address}"),"bridgeUrl":format!("http://{address}"),
@@ -546,7 +545,7 @@ mod tests {
     #[tokio::test]
     async fn slack_and_matrix_payloads_are_sent() {
         let (state, captured, dir) = harness("slack", json!({}), "/chat.postMessage", json!({"ok":true,"ts":"1.2"})).await;
-        let id = send(&state, &state.store.get("channel", "binding").unwrap(), "hello").await.unwrap();
+        let id = send(&state, &state.store.get(crate::kinds::channel::CHANNEL, "binding").unwrap(), "hello").await.unwrap();
         assert_eq!(id, "1.2");
         assert_eq!(captured.lock().unwrap()[0]["text"], "hello");
         let _ = std::fs::remove_dir_all(dir);
@@ -555,7 +554,7 @@ mod tests {
     #[tokio::test]
     async fn mattermost_payload_carries_channel_and_message() {
         let (state, captured, dir) = harness("mattermost", json!({}), "/api/v4/posts", json!({"id":"post-1"})).await;
-        let id = send(&state, &state.store.get("channel", "binding").unwrap(), "hello").await.unwrap();
+        let id = send(&state, &state.store.get(crate::kinds::channel::CHANNEL, "binding").unwrap(), "hello").await.unwrap();
         assert_eq!(id, "post-1");
         assert_eq!(captured.lock().unwrap()[0]["channel_id"], "C1");
         let _ = std::fs::remove_dir_all(dir);
@@ -583,8 +582,7 @@ mod tests {
             crate::db::Store::open(&dir.join("db.sqlite")).unwrap(),
             crate::vault::Vault::open(&dir.join("keys.json")),
         );
-        state.store.put(
-            "channel",
+        state.store.put(crate::kinds::channel::CHANNEL,
             &json!({"id":"binding","kind":kind,"enabled":true,"roomId":"room",
                 "homeserver":format!("http://{address}"),"site":format!("http://{address}"),
                 "bridgeUrl":format!("http://{address}"),"channelId":"C1","chatId":"C1",
@@ -603,7 +601,7 @@ mod tests {
             json!({"ok":true,"user":"U1","team":"T1"}),
         )
         .await;
-        let config = state.store.get("channel", "binding").unwrap();
+        let config = state.store.get(crate::kinds::channel::CHANNEL, "binding").unwrap();
         let result = diagnose(&state, &config).await.unwrap();
         assert_eq!(result["verified"], true);
         assert_eq!(result["account"], "U1");
@@ -616,14 +614,14 @@ mod tests {
             json!({"email":"bot@example.com","full_name":"Bot"}),
         )
         .await;
-        let config = state.store.get("channel", "binding").unwrap();
+        let config = state.store.get(crate::kinds::channel::CHANNEL, "binding").unwrap();
         let result = diagnose(&state, &config).await.unwrap();
         assert_eq!(result["verified"], true);
         assert_eq!(result["account"], "bot@example.com");
         let _ = std::fs::remove_dir_all(dir);
 
         let (state, dir) = read_harness("signal", "/v1/about", json!({"build":"1.0"})).await;
-        let config = state.store.get("channel", "binding").unwrap();
+        let config = state.store.get(crate::kinds::channel::CHANNEL, "binding").unwrap();
         let result = diagnose(&state, &config).await.unwrap();
         assert_eq!(result["verified"], true);
         assert_eq!(result["account"], "+1");
@@ -638,7 +636,7 @@ mod tests {
             json!({"ok":false,"error":"invalid_auth"}),
         )
         .await;
-        let config = state.store.get("channel", "binding").unwrap();
+        let config = state.store.get(crate::kinds::channel::CHANNEL, "binding").unwrap();
         let error = diagnose(&state, &config).await.unwrap_err();
         assert!(error.contains("invalid_auth"), "{error}");
         let _ = std::fs::remove_dir_all(dir);

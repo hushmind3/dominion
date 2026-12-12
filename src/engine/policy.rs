@@ -62,7 +62,7 @@ pub(crate) fn enqueue_policy_evaluation(
     search_id: Option<&str>,
     model: Option<&str>,
 ) -> Option<(Value, Value, bool)> {
-    let policy = state.store.get("adaptation_policy", policy_id)?;
+    let policy = state.store.get(crate::kinds::policy::ADAPTATION_POLICY, policy_id)?;
     let revision = policy["revision"].as_str().unwrap_or("");
     let scope = model.map(|model| crate::engine::preflight_fixture::scope(
         &std::env::var("DOMINION_EXPERIMENT_PROVIDER_BASE")
@@ -74,7 +74,7 @@ pub(crate) fn enqueue_policy_evaluation(
     let request_id = format!("experiment-request-policy-{}",
         crate::engine::memory::stable_id(&key));
 
-    if let Some(existing) = state.store.get("experiment_request", &request_id) {
+    if let Some(existing) = state.store.get(crate::kinds::policy::EXPERIMENT_REQUEST, &request_id) {
         return Some((existing, policy, false));
     }
     let units = if policy["slot"] == "mutation.preflight" { 10 } else { MIN_EXPERIMENT_UNITS };
@@ -96,12 +96,12 @@ pub(crate) fn enqueue_policy_evaluation(
         "externalRunner": true,
         "createdAt": chrono::Utc::now().to_rfc3339(),
     });
-    let saved = state.store.put_if_absent("experiment_request", &request);
+    let saved = state.store.put_if_absent(crate::kinds::policy::EXPERIMENT_REQUEST, &request);
     let Some(saved) = saved else {
-        return state.store.get("experiment_request", &request_id)
+        return state.store.get(crate::kinds::policy::EXPERIMENT_REQUEST, &request_id)
             .map(|existing| (existing, policy, false));
     };
-    state.bus.record("experiment_request", &saved);
+    state.bus.record(crate::kinds::policy::EXPERIMENT_REQUEST, &saved);
     state.store.audit(
         "policy.candidate_queued",
         json!({"policyId": policy_id, "requestId": saved["id"], "searchId": search_id}),
@@ -143,7 +143,7 @@ pub fn select_best(state: &AppState, search_id: &str) -> Option<Value> {
     use crate::engine::plan_quality::MIN_SEMANTIC_DELTA;
     let policies = state
         .store
-        .all("adaptation_policy")
+        .all(crate::kinds::policy::ADAPTATION_POLICY)
         .into_iter()
         .filter(|policy| policy["searchId"].as_str() == Some(search_id))
         .collect::<Vec<_>>();
@@ -193,8 +193,8 @@ pub fn select_best(state: &AppState, search_id: &str) -> Option<Value> {
             policy["supersededBy"] = json!(best.as_ref().map(|(id, _)| id.clone()));
         }
         let status = policy["status"].clone();
-        if let Some(saved) = state.store.put("adaptation_policy", &policy) {
-            state.bus.record("adaptation_policy", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::policy::ADAPTATION_POLICY, &policy) {
+            state.bus.record(crate::kinds::policy::ADAPTATION_POLICY, &saved);
         }
         candidates.push(json!({
             "policyId": id,
@@ -210,16 +210,15 @@ pub fn select_best(state: &AppState, search_id: &str) -> Option<Value> {
         "candidates": candidates,
         "selectedAt": chrono::Utc::now().to_rfc3339(),
     });
-    let saved = state.store.put("policy_search", &record);
+    let saved = state.store.put(crate::kinds::policy::POLICY_SEARCH, &record);
     if let Some(saved) = &saved {
-        state.bus.record("policy_search", saved);
+        state.bus.record(crate::kinds::policy::POLICY_SEARCH, saved);
         state.store.audit(
             "policy.search_selected",
             json!({"searchId": search_id, "selected": record["selectedPolicyId"]}),
         );
     }
-    state.store.put(
-        "search_episode",
+    state.store.put(crate::kinds::learning::SEARCH_EPISODE,
         &json!({
             "id": format!("search-{}", crate::engine::memory::stable_id(&[search_id, &optimizer_revision])),
             "searchId": search_id,
@@ -234,7 +233,7 @@ pub fn select_best(state: &AppState, search_id: &str) -> Option<Value> {
 }
 
 pub fn list(state: &AppState) -> Vec<Value> {
-    let mut items = state.store.all("adaptation_policy");
+    let mut items = state.store.all(crate::kinds::policy::ADAPTATION_POLICY);
     items.sort_by(|a, b| {
         b["createdAt"]
             .as_str()
@@ -248,7 +247,7 @@ pub fn list(state: &AppState) -> Vec<Value> {
 pub fn active(state: &AppState, slot: &str) -> Option<Value> {
     state
         .store
-        .all("adaptation_policy")
+        .all(crate::kinds::policy::ADAPTATION_POLICY)
         .into_iter()
         .find(|policy| {
             policy["slot"].as_str() == Some(slot) && policy["status"].as_str() == Some("active")
@@ -258,7 +257,7 @@ pub fn active(state: &AppState, slot: &str) -> Option<Value> {
 /// A learned guard is selected by the runtime's task contract. Model identities
 /// recorded during evaluation are evidence, never live routing keys.
 pub fn portable_file_guard(state: &AppState) -> Option<Value> {
-    state.store.all("adaptation_policy").into_iter().find(|policy| {
+    state.store.all(crate::kinds::policy::ADAPTATION_POLICY).into_iter().find(|policy| {
         policy["slot"] == "mutation.preflight"
             && policy["status"] == "active"
             && policy["parameters"]["kernel"] == preflight::GUARD_KERNEL
@@ -298,7 +297,7 @@ pub fn register(
         "policy-{}",
         crate::engine::memory::stable_id(&[slot, name, &parameters.to_string()])
     );
-    if let Some(existing) = state.store.get("adaptation_policy", &id) {
+    if let Some(existing) = state.store.get(crate::kinds::policy::ADAPTATION_POLICY, &id) {
         return Ok(existing);
     }
     let revision = crate::engine::memory::stable_id(&[&id, &parameters.to_string()]);
@@ -315,9 +314,9 @@ pub fn register(
     });
     let saved = state
         .store
-        .put("adaptation_policy", &record)
+        .put(crate::kinds::policy::ADAPTATION_POLICY, &record)
         .ok_or("정책 후보를 저장할 수 없습니다.")?;
-    state.bus.record("adaptation_policy", &saved);
+    state.bus.record(crate::kinds::policy::ADAPTATION_POLICY, &saved);
     state.store.audit(
         "policy.candidate",
         json!({"id": saved["id"], "slot": slot, "name": name}),
@@ -328,36 +327,36 @@ pub fn register(
 /// Benchmark-sandbox only: force a policy active after an isolated engine is
 /// disposable. Production activation still goes through the experiment gate.
 pub fn force_activate(state: &AppState, policy_id: &str) -> Option<Value> {
-    let mut policy = state.store.get("adaptation_policy", policy_id)?;
+    let mut policy = state.store.get(crate::kinds::policy::ADAPTATION_POLICY, policy_id)?;
     let slot = policy["slot"].as_str().unwrap_or("").to_string();
-    for mut other in state.store.all("adaptation_policy") {
+    for mut other in state.store.all(crate::kinds::policy::ADAPTATION_POLICY) {
         if other["id"].as_str() != Some(policy_id)
             && other["slot"].as_str() == Some(slot.as_str())
             && other["status"].as_str() == Some("active")
         {
             other["status"] = json!("superseded");
             other["supersededBy"] = policy["id"].clone();
-            if let Some(saved) = state.store.put("adaptation_policy", &other) {
-                state.bus.record("adaptation_policy", &saved);
+            if let Some(saved) = state.store.put(crate::kinds::policy::ADAPTATION_POLICY, &other) {
+                state.bus.record(crate::kinds::policy::ADAPTATION_POLICY, &saved);
             }
         }
     }
     policy["status"] = json!("active");
     policy["activatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    let saved = state.store.put("adaptation_policy", &policy)?;
-    state.bus.record("adaptation_policy", &saved);
+    let saved = state.store.put(crate::kinds::policy::ADAPTATION_POLICY, &policy)?;
+    state.bus.record(crate::kinds::policy::ADAPTATION_POLICY, &saved);
     Some(saved)
 }
 
 pub fn deactivate_slot(state: &AppState, slot: &str) -> usize {
     let mut count = 0;
-    for mut policy in state.store.all("adaptation_policy") {
+    for mut policy in state.store.all(crate::kinds::policy::ADAPTATION_POLICY) {
         if policy["slot"].as_str() == Some(slot)
             && policy["status"].as_str() == Some("active")
         {
             policy["status"] = json!("inactive");
-            if let Some(saved) = state.store.put("adaptation_policy", &policy) {
-                state.bus.record("adaptation_policy", &saved);
+            if let Some(saved) = state.store.put(crate::kinds::policy::ADAPTATION_POLICY, &policy) {
+                state.bus.record(crate::kinds::policy::ADAPTATION_POLICY, &saved);
                 count += 1;
             }
         }
@@ -371,7 +370,7 @@ pub fn experiment_result_records(
     policy_id: &str,
     experiment: &Value,
 ) -> Result<Vec<(String, Value)>, String> {
-    let Some(mut policy) = state.store.get("adaptation_policy", policy_id) else {
+    let Some(mut policy) = state.store.get(crate::kinds::policy::ADAPTATION_POLICY, policy_id) else {
         return Err("정책 후보를 찾을 수 없습니다.".into());
     };
     let units = experiment["independentUnits"].as_u64().unwrap_or(0);
@@ -438,7 +437,7 @@ fn activate_verified(
     records: &mut Vec<(String, Value)>,
 ) {
     let now = chrono::Utc::now().to_rfc3339();
-    for mut other in state.store.all("adaptation_policy") {
+    for mut other in state.store.all(crate::kinds::policy::ADAPTATION_POLICY) {
         if other["id"] != policy["id"] && other["slot"] == slot && other["status"] == "active" {
             other["status"] = json!("superseded");
             other["supersededBy"] = policy["id"].clone();
@@ -501,7 +500,7 @@ pub fn apply_experiment_result(
     let records = experiment_result_records(state, policy_id, experiment)?;
     let saved = state.store.transaction(&records)?;
     for record in &saved {
-        state.bus.record("adaptation_policy", record);
+        state.bus.record(crate::kinds::policy::ADAPTATION_POLICY, record);
     }
     let policy = saved
         .iter()
@@ -649,7 +648,7 @@ mod tests {
         let powered2 = json!({"experimentId":"e2","verdict":"preliminary_support","delta":0.4,"independentUnits":9,"semanticDelta":0.25,"independentSemanticDelta":0.2,"oracleVersion":"v1"});
         apply_experiment_result(&state, second["id"].as_str().unwrap(), &powered2).unwrap();
 
-        let first = state.store.get("adaptation_policy", first["id"].as_str().unwrap()).unwrap();
+        let first = state.store.get(crate::kinds::policy::ADAPTATION_POLICY, first["id"].as_str().unwrap()).unwrap();
         assert_eq!(first["status"], "superseded");
         assert_eq!(active(&state, "planning").unwrap()["id"], second["id"]);
         assert_eq!(active_parameters(&state, "planning")["outline"], false);
@@ -765,7 +764,7 @@ mod tests {
                 "semanticDelta":main,
                 "independentSemanticDelta":independent,
             });
-            state.store.put("adaptation_policy", &policy);
+            state.store.put(crate::kinds::policy::ADAPTATION_POLICY, &policy);
             policy
         };
         let best = make("best", 0.4, 0.35, "active");
@@ -775,18 +774,18 @@ mod tests {
         assert_eq!(selected["selectedPolicyId"], best["id"]);
         assert_eq!(selected["selectedScore"], 0.35);
         assert_eq!(
-            state.store.get("adaptation_policy", best["id"].as_str().unwrap()).unwrap()["status"],
+            state.store.get(crate::kinds::policy::ADAPTATION_POLICY, best["id"].as_str().unwrap()).unwrap()["status"],
             "active"
         );
         assert_eq!(
-            state.store.get("adaptation_policy", weaker["id"].as_str().unwrap()).unwrap()["status"],
+            state.store.get(crate::kinds::policy::ADAPTATION_POLICY, weaker["id"].as_str().unwrap()).unwrap()["status"],
             "superseded"
         );
         assert_eq!(
-            state.store.get("adaptation_policy", rejected["id"].as_str().unwrap()).unwrap()["status"],
+            state.store.get(crate::kinds::policy::ADAPTATION_POLICY, rejected["id"].as_str().unwrap()).unwrap()["status"],
             "candidate"
         );
-        let searches = state.store.all("policy_search");
+        let searches = state.store.all(crate::kinds::policy::POLICY_SEARCH);
         assert_eq!(searches.len(), 1);
         assert_eq!(searches[0]["selectedPolicyId"], best["id"]);
         assert_eq!(searches[0]["candidates"].as_array().unwrap().len(), 3);

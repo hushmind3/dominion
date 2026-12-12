@@ -18,7 +18,7 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
     // Requeue claims whose runner crashed past the TTL. The CAS keeps two
     // reclaimers from both winning the same request.
     let now_ms = chrono::Utc::now().timestamp_millis();
-    for stale in state.store.all("experiment_request") {
+    for stale in state.store.all(crate::kinds::policy::EXPERIMENT_REQUEST) {
         let stale_settling = stale["status"].as_str() == Some("settling")
             && stale["settleExpiresAtMs"]
                 .as_i64()
@@ -32,11 +32,11 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
             let target = if intent["kind"].as_str() == Some("policy") {
                 intent["targetId"]
                     .as_str()
-                    .and_then(|id| state.store.get("adaptation_policy", id))
+                    .and_then(|id| state.store.get(crate::kinds::policy::ADAPTATION_POLICY, id))
             } else {
                 intent["targetId"]
                     .as_str()
-                    .and_then(|id| state.store.get("improvement", id))
+                    .and_then(|id| state.store.get(crate::kinds::improvement::IMPROVEMENT, id))
             };
             let applied = target.as_ref().is_some_and(|target| {
                 target["lastExperiment"]["experimentId"]
@@ -46,8 +46,7 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
                 // The promotion write landed before the crash; finish the
                 // request from the intent instead of applying it again.
                 let target = target.unwrap_or(Value::Null);
-                let _ = state.store.patch_if(
-                    "experiment_request",
+                let _ = state.store.patch_if(crate::kinds::policy::EXPERIMENT_REQUEST,
                     id,
                     "status",
                     &json!("settling"),
@@ -65,8 +64,7 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
                     json!({"requestId": id, "experimentId": intent["experimentId"]}),
                 );
             } else {
-                let _ = state.store.patch_if(
-                    "experiment_request",
+                let _ = state.store.patch_if(crate::kinds::policy::EXPERIMENT_REQUEST,
                     id,
                     "status",
                     &json!("settling"),
@@ -84,8 +82,7 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
             && stale["claimExpiresAtMs"].as_i64().unwrap_or(i64::MAX) <= now_ms
         {
             if let Some(id) = stale["id"].as_str() {
-                let _ = state.store.patch_if(
-                    "experiment_request",
+                let _ = state.store.patch_if(crate::kinds::policy::EXPERIMENT_REQUEST,
                     id,
                     "status",
                     &json!("claimed"),
@@ -98,7 +95,7 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
             }
         }
     }
-    let mut requests = state.store.all("experiment_request");
+    let mut requests = state.store.all(crate::kinds::policy::EXPERIMENT_REQUEST);
     requests.sort_by(|a, b| {
         a["createdAt"]
             .as_str()
@@ -116,9 +113,8 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
         let kind = request["kind"].as_str().unwrap_or("strategy");
         if kind == "policy" {
             let policy_id = request["policyId"].as_str().unwrap_or("");
-            let Some(policy) = state.store.get("adaptation_policy", policy_id) else {
-                let _ = state.store.patch_if(
-                    "experiment_request",
+            let Some(policy) = state.store.get(crate::kinds::policy::ADAPTATION_POLICY, policy_id) else {
+                let _ = state.store.patch_if(crate::kinds::policy::EXPERIMENT_REQUEST,
                     &request_id,
                     "status",
                     &json!("queued"),
@@ -133,19 +129,17 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
                 && (policy["parameters"]["kernel"] != crate::engine::preflight_fixture::GUARD_KERNEL
                     || policy["parameters"]["workload"] != crate::engine::preflight_fixture::GUARD_WORKLOAD)
             {
-                if let Some(saved) = state.store.patch_if(
-                    "experiment_request", &request_id, "status", &json!("queued"),
+                if let Some(saved) = state.store.patch_if(crate::kinds::policy::EXPERIMENT_REQUEST, &request_id, "status", &json!("queued"),
                     &json!({"status":"superseded","reason":"This candidate predates the model-mediated guard evaluation contract."}),
                 ) {
-                    state.bus.record("experiment_request", &saved);
+                    state.bus.record(crate::kinds::policy::EXPERIMENT_REQUEST, &saved);
                 }
                 continue;
             }
             if !matches!(policy["status"].as_str(), Some("candidate" | "active"))
                 && !(scoped_preflight && matches!(policy["status"].as_str(), Some("superseded" | "rolled_back")))
             {
-                let _ = state.store.patch_if(
-                    "experiment_request",
+                let _ = state.store.patch_if(crate::kinds::policy::EXPERIMENT_REQUEST,
                     &request_id,
                     "status",
                     &json!("queued"),
@@ -157,8 +151,7 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
             let attempts = request["attempts"].as_u64().unwrap_or(0) + 1;
             let token = uuid::Uuid::new_v4().to_string();
             let now = chrono::Utc::now().timestamp_millis();
-            let claimed = state.store.patch_if(
-                "experiment_request",
+            let claimed = state.store.patch_if(crate::kinds::policy::EXPERIMENT_REQUEST,
                 &request_id,
                 "status",
                 &json!("queued"),
@@ -172,7 +165,7 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
                 }),
             );
             if let Some(claimed) = claimed {
-                state.bus.record("experiment_request", &claimed);
+                state.bus.record(crate::kinds::policy::EXPERIMENT_REQUEST, &claimed);
                 return Json(json!({
                     "request": claimed,
                     "strategy": Value::Null,
@@ -190,7 +183,7 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
             continue;
         }
         let strategy_id = request["strategyId"].as_str().unwrap_or("");
-        let strategy = state.store.get("improvement", strategy_id);
+        let strategy = state.store.get(crate::kinds::improvement::IMPROVEMENT, strategy_id);
         let unavailable = strategy.as_ref().and_then(|strategy| {
             if strategy["status"].as_str() != Some("adopted")
                 && strategy["status"].as_str() != Some("validated")
@@ -203,8 +196,7 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
             }
         });
         if let Some(reason) = unavailable {
-            let failed = state.store.patch_if(
-                "experiment_request",
+            let failed = state.store.patch_if(crate::kinds::policy::EXPERIMENT_REQUEST,
                 &request_id,
                 "status",
                 &json!("queued"),
@@ -215,15 +207,14 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
                 }),
             );
             if let Some(saved) = failed {
-                state.bus.record("experiment_request", &saved);
+                state.bus.record(crate::kinds::policy::EXPERIMENT_REQUEST, &saved);
             }
             continue;
         }
         let attempts = request["attempts"].as_u64().unwrap_or(0) + 1;
         let token = uuid::Uuid::new_v4().to_string();
         let now = chrono::Utc::now().timestamp_millis();
-        let claimed = state.store.patch_if(
-            "experiment_request",
+        let claimed = state.store.patch_if(crate::kinds::policy::EXPERIMENT_REQUEST,
             &request_id,
             "status",
             &json!("queued"),
@@ -237,7 +228,7 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
             }),
         );
         if let Some(claimed) = claimed {
-            state.bus.record("experiment_request", &claimed);
+            state.bus.record(crate::kinds::policy::EXPERIMENT_REQUEST, &claimed);
             let strategy = strategy.unwrap_or(Value::Null);
             return Json(json!({
                 "request": claimed,
@@ -260,7 +251,7 @@ pub async fn claim(State(state): State<AppState>, Json(body): Json<Value>) -> Re
 /// Requeues every request claimed by a runner that exited or crashed.
 pub fn release_runner_claims(state: &AppState, runner_id: &str) -> usize {
     let mut released = 0;
-    for request in state.store.all("experiment_request") {
+    for request in state.store.all(crate::kinds::policy::EXPERIMENT_REQUEST) {
         if request["status"].as_str() != Some("claimed")
             || request["claimedBy"].as_str() != Some(runner_id)
         {
@@ -271,8 +262,7 @@ pub fn release_runner_claims(state: &AppState, runner_id: &str) -> usize {
         };
         if state
             .store
-            .patch_if(
-                "experiment_request",
+            .patch_if(crate::kinds::policy::EXPERIMENT_REQUEST,
                 id,
                 "status",
                 &json!("claimed"),
@@ -482,7 +472,7 @@ pub fn verify_evidence(
                 // operation evidence is checked instead of a parent execution.
                 let execution = trial["executionId"]
                     .as_str()
-                    .and_then(|id| state.store.get("execution", id));
+                    .and_then(|id| state.store.get(crate::kinds::execution::EXECUTION, id));
                 if let Some(execution) = execution {
                     if execution["taskOutcome"].as_str() != Some("succeeded")
                         || execution["failureClass"]
@@ -674,7 +664,7 @@ pub async fn complete(
     axum::extract::Path(request_id): axum::extract::Path<String>,
     Json(body): Json<Value>,
 ) -> Response {
-    let Some(request) = state.store.get("experiment_request", &request_id) else {
+    let Some(request) = state.store.get(crate::kinds::policy::EXPERIMENT_REQUEST, &request_id) else {
         return (StatusCode::NOT_FOUND, Json(json!({"error":"unknown request"}))).into_response();
     };
     let token = body["claimToken"].as_str().unwrap_or("").to_string();
@@ -699,8 +689,7 @@ pub async fn complete(
     // Atomically take the settlement slot before any promotion write. A stale
     // or racing runner loses the CAS and cannot promote.
     let settle_token = uuid::Uuid::new_v4().to_string();
-    let Some(request) = state.store.patch_if(
-        "experiment_request",
+    let Some(request) = state.store.patch_if(crate::kinds::policy::EXPERIMENT_REQUEST,
         &request_id,
         "claimToken",
         &json!(token.as_str()),
@@ -820,9 +809,9 @@ pub async fn complete(
     let mut promotion_records: Vec<(String, Value)> = Vec::new();
     if promotion_allowed {
         let target = if request["kind"].as_str() == Some("policy") {
-            state.store.get("adaptation_policy", policy_id)
+            state.store.get(crate::kinds::policy::ADAPTATION_POLICY, policy_id)
         } else {
-            state.store.get("improvement", strategy_id)
+            state.store.get(crate::kinds::improvement::IMPROVEMENT, strategy_id)
         };
         let already_applied = target.as_ref().is_some_and(|target| {
             target["lastExperiment"]["experimentId"].as_str()
@@ -906,7 +895,7 @@ pub async fn complete(
     };
     match completed {
         Some(saved) => {
-            state.bus.record("experiment_request", &saved);
+            state.bus.record(crate::kinds::policy::EXPERIMENT_REQUEST, &saved);
             let selection = saved["searchId"]
                 .as_str()
                 .and_then(|search_id| crate::engine::policy::select_best(&state, search_id));
@@ -940,7 +929,7 @@ pub async fn release(
     Json(body): Json<Value>,
 ) -> Response {
     let token = body["claimToken"].as_str().unwrap_or("");
-    let Some(request) = state.store.get("experiment_request", &request_id) else {
+    let Some(request) = state.store.get(crate::kinds::policy::EXPERIMENT_REQUEST, &request_id) else {
         return (StatusCode::NOT_FOUND, Json(json!({"error":"unknown request"}))).into_response();
     };
     if request["claimToken"].as_str() != Some(token) || token.is_empty() {
@@ -952,8 +941,7 @@ pub async fn release(
     } else {
         "queued"
     };
-    let released = state.store.patch_if(
-        "experiment_request",
+    let released = state.store.patch_if(crate::kinds::policy::EXPERIMENT_REQUEST,
         &request_id,
         "claimToken",
         &json!(token),
@@ -966,7 +954,7 @@ pub async fn release(
     );
     match released {
         Some(saved) => {
-            state.bus.record("experiment_request", &saved);
+            state.bus.record(crate::kinds::policy::EXPERIMENT_REQUEST, &saved);
             Json(json!({"request": saved})).into_response()
         }
         None => (StatusCode::CONFLICT, Json(json!({"error":"claim changed"}))).into_response(),
@@ -979,7 +967,7 @@ pub async fn enqueue(State(state): State<AppState>, Json(body): Json<Value>) -> 
         return (StatusCode::NOT_FOUND, "not found").into_response();
     }
     if let Some(policy_id) = body["policyId"].as_str().filter(|value| !value.is_empty()) {
-        let Some(policy) = state.store.get("adaptation_policy", policy_id) else {
+        let Some(policy) = state.store.get(crate::kinds::policy::ADAPTATION_POLICY, policy_id) else {
             return (StatusCode::BAD_REQUEST, "unknown policy").into_response();
         };
         let request_id = format!(
@@ -989,7 +977,7 @@ pub async fn enqueue(State(state): State<AppState>, Json(body): Json<Value>) -> 
                 policy["revision"].as_str().unwrap_or("")
             ])
         );
-        if let Some(existing) = state.store.get("experiment_request", &request_id) {
+        if let Some(existing) = state.store.get(crate::kinds::policy::EXPERIMENT_REQUEST, &request_id) {
             return Json(existing).into_response();
         }
         let request = json!({
@@ -1005,16 +993,16 @@ pub async fn enqueue(State(state): State<AppState>, Json(body): Json<Value>) -> 
             "externalRunner": true,
             "createdAt": chrono::Utc::now().to_rfc3339(),
         });
-        return match state.store.put("experiment_request", &request) {
+        return match state.store.put(crate::kinds::policy::EXPERIMENT_REQUEST, &request) {
             Some(saved) => {
-                state.bus.record("experiment_request", &saved);
+                state.bus.record(crate::kinds::policy::EXPERIMENT_REQUEST, &saved);
                 Json(saved).into_response()
             }
             None => (StatusCode::INTERNAL_SERVER_ERROR, "could not persist").into_response(),
         };
     }
     let strategy_id = body["strategyId"].as_str().unwrap_or("");
-    let Some(strategy) = state.store.get("improvement", strategy_id) else {
+    let Some(strategy) = state.store.get(crate::kinds::improvement::IMPROVEMENT, strategy_id) else {
         return (StatusCode::BAD_REQUEST, "unknown strategy").into_response();
     };
     if strategy["verification"]["type"].as_str() != Some("procedure") {
@@ -1025,7 +1013,7 @@ pub async fn enqueue(State(state): State<AppState>, Json(body): Json<Value>) -> 
         "experiment-request-{}",
         crate::engine::memory::stable_id(&[strategy_id, revision])
     );
-    if let Some(existing) = state.store.get("experiment_request", &request_id) {
+    if let Some(existing) = state.store.get(crate::kinds::policy::EXPERIMENT_REQUEST, &request_id) {
         return Json(existing).into_response();
     }
     let request = json!({
@@ -1038,9 +1026,9 @@ pub async fn enqueue(State(state): State<AppState>, Json(body): Json<Value>) -> 
         "externalRunner": true,
         "createdAt": chrono::Utc::now().to_rfc3339(),
     });
-    match state.store.put("experiment_request", &request) {
+    match state.store.put(crate::kinds::policy::EXPERIMENT_REQUEST, &request) {
         Some(saved) => {
-            state.bus.record("experiment_request", &saved);
+            state.bus.record(crate::kinds::policy::EXPERIMENT_REQUEST, &saved);
             Json(saved).into_response()
         }
         None => (StatusCode::INTERNAL_SERVER_ERROR, "could not persist").into_response(),

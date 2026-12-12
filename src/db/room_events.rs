@@ -136,8 +136,8 @@ mod tests{
         let db=dir.join("db.sqlite");
         {
             let store=Store::open(&db).unwrap();
-            store.put("room",&json!({"id":"r","sessionId":"room:r"})).unwrap();
-            store.put("session",&json!({"id":"room:r","roomId":"r"})).unwrap();
+            store.put(crate::kinds::room::ROOM,&json!({"id":"r","sessionId":"room:r"})).unwrap();
+            store.put(crate::kinds::session::SESSION,&json!({"id":"room:r","roomId":"r"})).unwrap();
             for index in 0..120{
                 let o=format!("owner-{index:03}");
                 let a=format!("agent-{index:03}");
@@ -172,18 +172,18 @@ mod tests{
     #[test]
     fn owner_room_event_rolls_back_if_job_insert_fails_and_other_rooms_never_leak(){
         let store=Store::open(std::path::Path::new(":memory:")).unwrap();
-        store.put("room",&json!({"id":"r","sessionId":"room:r"})).unwrap();
-        store.put("session",&json!({"id":"room:r","roomId":"r"})).unwrap();
+        store.put(crate::kinds::room::ROOM,&json!({"id":"r","sessionId":"room:r"})).unwrap();
+        store.put(crate::kinds::session::SESSION,&json!({"id":"room:r","roomId":"r"})).unwrap();
         let msg=json!({"id":"submitted","session_id":"room:r","role":"user",
             "content":"hello","metadata":{"authorKind":"owner","roomId":"r"}});
-        assert!(store.write_message_with_record(&msg,"job",&json!({"status":"queued"})).is_none());
+        assert!(store.write_message_with_record(&msg, crate::kinds::job::JOB,&json!({"status":"queued"})).is_none());
         assert!(store.message("submitted").is_none());
         assert!(store.room_events("r",0,10).unwrap().is_empty());
         assert!(store.write_message(&json!({"id":"foreign",
             "session_id":"room:r","role":"user","metadata":{
                 "authorKind":"owner","roomId":"unrelated"}})).is_none());
         assert!(store.room_events("r",0,10).unwrap().is_empty());
-        assert!(store.write_message_with_record(&msg,"job",
+        assert!(store.write_message_with_record(&msg, crate::kinds::job::JOB,
             &json!({"id":"work","status":"queued"})).is_some());
         assert_eq!(store.room_events("r",0,10).unwrap()[0].event_id,"submitted");
     }

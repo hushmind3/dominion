@@ -1956,8 +1956,8 @@ pub fn runtime_snapshot(state: &AppState) -> Value {
         "status": status,
         "id": id,
         "name": name,
-        "model": state.store.get("provider", PROVIDER_ID).and_then(|provider| provider["model"].as_str().map(str::to_owned)),
-        "context": state.store.get("provider", PROVIDER_ID).and_then(|provider| provider.get("runtimeContext").cloned()),
+        "model": state.store.get(crate::kinds::provider::PROVIDER, PROVIDER_ID).and_then(|provider| provider["model"].as_str().map(str::to_owned)),
+        "context": state.store.get(crate::kinds::provider::PROVIDER, PROVIDER_ID).and_then(|provider| provider.get("runtimeContext").cloned()),
         "engine": if engine.is_empty() { "none".to_string() } else { engine },
         "backend": backend,
         "port": RUNTIME_PORT,
@@ -2050,8 +2050,8 @@ fn fail_runtime_context(
     if let Some(previous) = previous {
         let mut provider = previous.clone();
         provider["enabled"] = json!(false);
-        if let Some(saved) = state.store.put("provider", &provider) {
-            state.bus.record("provider", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::provider::PROVIDER, &provider) {
+            state.bus.record(crate::kinds::provider::PROVIDER, &saved);
         } else {
             error.push_str(" 이전 모델 제공자 설정을 복원하지 못했습니다.");
         }
@@ -2115,7 +2115,7 @@ async fn load_mlx_from_dir(
     if !mlx_dir_complete(dir) {
         return Err("MLX 모델 파일이 완전하지 않습니다. config.json, safetensors, tokenizer 파일을 확인하세요.".into());
     }
-    let previous_provider = state.store.get("provider", PROVIDER_ID);
+    let previous_provider = state.store.get(crate::kinds::provider::PROVIDER, PROVIDER_ID);
     unload(state);
     {
         let mut guard = runtime().lock().unwrap();
@@ -2203,10 +2203,10 @@ async fn load_mlx_from_dir(
                         if let Err(error) = record_runtime_context(&mut provider, None, None, "unknown") {
                             return Err(fail_runtime_context(state, id, previous_provider.as_ref(), error));
                         }
-                        let saved = state.store.put("provider", &provider)
+                        let saved = state.store.put(crate::kinds::provider::PROVIDER, &provider)
                         .ok_or("모델 제공자를 저장할 수 없습니다.")?;
                         runtime().lock().unwrap().status = "ready".into();
-                        state.bus.record("provider", &saved);
+                        state.bus.record(crate::kinds::provider::PROVIDER, &saved);
                         return Ok(runtime_snapshot(state));
                     }
                 }
@@ -2276,7 +2276,7 @@ pub async fn load(state: &AppState, id: &str, context: Option<u64>) -> Result<Va
     let llama_server = llama_server_bin_for(state)
         .ok_or("llama-server를 찾을 수 없습니다. llama.cpp를 설치하거나 PATH를 확인하세요.")?;
 
-    let previous_provider = state.store.get("provider", PROVIDER_ID);
+    let previous_provider = state.store.get(crate::kinds::provider::PROVIDER, PROVIDER_ID);
     unload(state);
     {
         let mut guard = runtime().lock().unwrap();
@@ -2377,10 +2377,10 @@ pub async fn load(state: &AppState, id: &str, context: Option<u64>) -> Result<Va
                 if let Err(error) = record_runtime_context(&mut provider, context, observed, "llama.cpp /props") {
                     return Err(fail_runtime_context(state, id, previous_provider.as_ref(), error));
                 }
-                let saved = state.store.put("provider", &provider);
+                let saved = state.store.put(crate::kinds::provider::PROVIDER, &provider);
                 let saved = saved.ok_or("모델 제공자를 저장할 수 없습니다.")?;
                 runtime().lock().unwrap().status = "ready".into();
-                state.bus.record("provider", &saved);
+                state.bus.record(crate::kinds::provider::PROVIDER, &saved);
                 return Ok(runtime_snapshot(state));
             }
         }
@@ -2416,7 +2416,7 @@ async fn load_lmstudio(
     context: Option<u64>,
 ) -> Result<Value, String> {
     let lms = lms_bin().ok_or("LM Studio CLI(lms)를 찾을 수 없습니다. LM Studio를 설치하세요.")?;
-    let previous_provider = state.store.get("provider", PROVIDER_ID);
+    let previous_provider = state.store.get(crate::kinds::provider::PROVIDER, PROVIDER_ID);
     unload(state);
     {
         let mut guard = runtime().lock().unwrap();
@@ -2514,10 +2514,10 @@ async fn load_lmstudio(
                 if let Err(error) = record_runtime_context(&mut provider, context, observed, "lmstudio /api/v1/models") {
                     return Err(fail_runtime_context(state, id, previous_provider.as_ref(), error));
                 }
-                let saved = state.store.put("provider", &provider);
+                let saved = state.store.put(crate::kinds::provider::PROVIDER, &provider);
                 let saved = saved.ok_or("모델 제공자를 저장할 수 없습니다.")?;
                 runtime().lock().unwrap().status = "ready".into();
-                state.bus.record("provider", &saved);
+                state.bus.record(crate::kinds::provider::PROVIDER, &saved);
                 return Ok(runtime_snapshot(state));
             }
         }
@@ -2546,7 +2546,7 @@ pub fn mark_load_failure(state: &AppState, id: &str, message: &str) {
 }
 
 pub fn unload(state: &AppState) -> Value {
-    state.store.remove("provider", PROVIDER_ID);
+    state.store.remove(crate::kinds::provider::PROVIDER, PROVIDER_ID);
     state
         .bus
         .emit(json!({ "type": "record", "kind": "provider", "removed": PROVIDER_ID }));
@@ -2916,7 +2916,7 @@ fn patch_download(state: &AppState, id: &str, patch: Value) {
         &json!("downloading"),
         &patch,
     ) {
-        state.bus.record("model_job", &saved);
+        state.bus.record(crate::kinds::job::MODEL_JOB, &saved);
     }
 }
 
@@ -3317,7 +3317,7 @@ pub fn pause_job(state: &AppState, id: &str) -> bool {
     ) else {
         return false;
     };
-    state.bus.record("model_job", &saved);
+    state.bus.record(crate::kinds::job::MODEL_JOB, &saved);
     true
 }
 
@@ -3368,7 +3368,7 @@ pub fn resume_job(state: &AppState, id: &str) -> Option<Value> {
             "resumedAt": chrono::Utc::now().to_rfc3339()
         }),
     )?;
-    state.bus.record("model_job", &saved);
+    state.bus.record(crate::kinds::job::MODEL_JOB, &saved);
     let worker_state = state.clone();
     let worker_id = id.to_string();
     tokio::spawn(async move {
@@ -3389,7 +3389,7 @@ pub fn cancel_job(state: &AppState, id: &str) -> bool {
                 "finishedAt": chrono::Utc::now().to_rfc3339()
             }),
         ) {
-            state.bus.record("model_job", &saved);
+            state.bus.record(crate::kinds::job::MODEL_JOB, &saved);
             return true;
         }
     }

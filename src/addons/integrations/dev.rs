@@ -151,7 +151,7 @@ pub fn start_update_job(state: AppState) -> Result<Value, String> {
         "input": {},
         "startedAt": chrono::Utc::now().to_rfc3339(),
     });
-    let Some(job) = state.store.put("dev_job", &record) else {
+    let Some(job) = state.store.put(crate::kinds::job::DEV_JOB, &record) else {
         UPDATING.store(false, Ordering::Release);
         return Err("업데이트 작업을 시작하지 못했습니다.".into());
     };
@@ -173,7 +173,7 @@ async fn run_update_job(state: AppState, job_id: String) {
         .ok()
         .and_then(|(_, value)| value["restartRequired"].as_bool())
         .unwrap_or(false);
-    let mut job = state.store.get("dev_job", &job_id).unwrap_or_else(|| json!({}));
+    let mut job = state.store.get(crate::kinds::job::DEV_JOB, &job_id).unwrap_or_else(|| json!({}));
     match result {
         Ok((logs, summary)) => {
             job["status"] = json!("completed");
@@ -187,8 +187,8 @@ async fn run_update_job(state: AppState, job_id: String) {
         }
     }
     job["finishedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    if let Some(saved) = state.store.put("dev_job", &job) {
-        state.bus.record("dev_job", &saved);
+    if let Some(saved) = state.store.put(crate::kinds::job::DEV_JOB, &job) {
+        state.bus.record(crate::kinds::job::DEV_JOB, &saved);
     }
     state.store.audit("dev.job", json!({ "jobId": job_id, "kind": "update" }));
     UPDATING.store(false, Ordering::Release);

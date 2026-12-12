@@ -123,7 +123,7 @@ fn validated_config(state: &AppState, id: &str, previous: &Value, body: &Value) 
             .as_str()
             .filter(|id| !id.is_empty())
             .ok_or_else(|| bad("유효한 에이전트 ID가 필요합니다."))?;
-        if state.store.get("agent", id).is_none() {
+        if state.store.get(crate::kinds::agent::AGENT, id).is_none() {
             return Err(bad(format!("참가 에이전트를 찾을 수 없습니다: {id}")));
         }
         if known.insert(id.to_string()) {
@@ -161,7 +161,7 @@ fn validated_config(state: &AppState, id: &str, previous: &Value, body: &Value) 
             .ok_or_else(|| bad("방 모델에 model 이름이 필요합니다."))?;
         state
             .store
-            .get("provider", provider_id)
+            .get(crate::kinds::provider::PROVIDER, provider_id)
             .ok_or_else(|| bad(format!("제공자를 찾을 수 없습니다: {provider_id}")))?;
         let effort = entry
             .get("reasoningEffort")
@@ -231,24 +231,24 @@ pub(crate) fn save_room(state: &AppState, id_override: Option<&str>, body: &Valu
         }
     }
     let _guard = lock(state, &id)?;
-    let previous = state.store.get("room", &id).unwrap_or(Value::Null);
+    let previous = state.store.get(crate::kinds::room::ROOM, &id).unwrap_or(Value::Null);
     if id_override.is_some() && previous.is_null() {
         return Err((StatusCode::NOT_FOUND, "회의실을 찾을 수 없습니다.".into()));
     }
     let config = validated_config(state, &id, &previous, body)?;
     let saved = if previous.is_null() {
-        state.store.put("room", &config)
+        state.store.put(crate::kinds::room::ROOM, &config)
     } else {
-        state.store.patch_if("room", &id, "id", &json!(id), &config)
+        state.store.patch_if(crate::kinds::room::ROOM, &id, "id", &json!(id), &config)
     }
     .ok_or_else(|| failed("회의실을 저장할 수 없습니다."))?;
-    state.bus.record("room", &saved);
+    state.bus.record(crate::kinds::room::ROOM, &saved);
     rooms::ensure_room_session(state, &id).map_err(bad)?;
     room(state, &id)
 }
 
 pub async fn list(State(state): State<AppState>) -> Json<Value> {
-    Json(json!(state.store.all("room")))
+    Json(json!(state.store.all(crate::kinds::room::ROOM)))
 }
 pub async fn save(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
     response(save_room(&state, None, &body))

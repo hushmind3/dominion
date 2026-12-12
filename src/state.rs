@@ -149,9 +149,9 @@ impl AppState {
             .any(|path| job.pointer(path).and_then(serde_json::Value::as_str) == Some(session_id));
             if matches && matches!(job["status"].as_str(), Some("queued" | "running")) {
                 if let Some(id) = job["id"].as_str() {
-                    if let Some(saved) = self.store.patch_if("job",id,"status",&job["status"],&serde_json::json!({
+                    if let Some(saved) = self.store.patch_if(crate::kinds::job::JOB,id,"status",&job["status"],&serde_json::json!({
                         "status":"cancelled","cancelRequested":true,"finishedAt":chrono::Utc::now().to_rfc3339(),"error":"사용자 요청으로 실행이 중단되었습니다."
-                    })) { self.bus.record("job",&saved); }
+                    })) { self.bus.record(crate::kinds::job::JOB,&saved); }
                 }
             }
         }
@@ -181,7 +181,7 @@ impl AppState {
 
     pub fn cancellation_generation(&self, session_id: &str) -> u64 {
         self.store
-            .get("session_cancel", session_id)
+            .get(crate::kinds::session::SESSION_CANCEL, session_id)
             .and_then(|record| record["generation"].as_u64())
             .unwrap_or(0)
     }
@@ -198,7 +198,7 @@ impl AppState {
         self.cancelled.lock().unwrap().contains(session_id)
             || self
                 .store
-                .get("session_cancel", session_id)
+                .get(crate::kinds::session::SESSION_CANCEL, session_id)
                 .is_some_and(|record| record["cancelled"].as_bool().unwrap_or(true))
     }
 
@@ -277,10 +277,10 @@ mod tests {
     #[test]
     fn cancel_session_targets_only_active_matching_jobs_and_delegated_children() {
         let (state, dir) = temp_state();
-        state.store.put("session", &serde_json::json!({
+        state.store.put(crate::kinds::session::SESSION, &serde_json::json!({
             "id":"child","delegated":true,"parentSessionId":"root"
         }));
-        state.store.put("session", &serde_json::json!({
+        state.store.put(crate::kinds::session::SESSION, &serde_json::json!({
             "id":"unrelated","delegated":true,"parentSessionId":"other"
         }));
         for (id, session_id, status) in [
@@ -289,16 +289,16 @@ mod tests {
             ("active-child", "child", "running"),
             ("active-unrelated", "other", "queued"),
         ] {
-            state.store.put("job", &serde_json::json!({
+            state.store.put(crate::kinds::job::JOB, &serde_json::json!({
                 "id":id,"sessionId":session_id,"status":status,
                 "queuedAt":"2026-11-18T00:00:00Z"
             }));
         }
         state.cancel_session("root");
-        assert_eq!(state.store.get("job","active-root").unwrap()["status"], "cancelled");
-        assert_eq!(state.store.get("job","active-child").unwrap()["status"], "cancelled");
-        assert_eq!(state.store.get("job","completed-root").unwrap()["status"], "completed");
-        assert_eq!(state.store.get("job","active-unrelated").unwrap()["status"], "queued");
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"active-root").unwrap()["status"], "cancelled");
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"active-child").unwrap()["status"], "cancelled");
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"completed-root").unwrap()["status"], "completed");
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"active-unrelated").unwrap()["status"], "queued");
         assert!(state.is_cancelled("root"));
         assert!(state.is_cancelled("child"));
         assert!(!state.is_cancelled("other"));
@@ -336,9 +336,8 @@ mod tests {
     #[test]
     fn cancellation_survives_restart_and_old_jobs_stay_cancelled() {
         let (state, dir) = temp_state();
-        state.store.put("job",&serde_json::json!({"id":"old","kind":"prompt","status":"queued","input":{"sessionId":"s"}}));
-        state.store.put(
-            "job",
+        state.store.put(crate::kinds::job::JOB,&serde_json::json!({"id":"old","kind":"prompt","status":"queued","input":{"sessionId":"s"}}));
+        state.store.put(crate::kinds::job::JOB,
             &serde_json::json!({"id":"running","kind":"room","status":"running","sessionId":"s"}),
         );
         state.cancel_session("s");
@@ -351,7 +350,7 @@ mod tests {
         restarted.clear_cancel("s");
         assert!(!restarted.is_cancelled("s"));
         assert_eq!(
-            restarted.store.get("job", "old").unwrap()["status"],
+            restarted.store.get(crate::kinds::job::JOB, "old").unwrap()["status"],
             "cancelled"
         );
         assert!(
@@ -360,7 +359,7 @@ mod tests {
                 .is_err()
         );
         assert_eq!(
-            restarted.store.get("job", "running").unwrap()["status"],
+            restarted.store.get(crate::kinds::job::JOB, "running").unwrap()["status"],
             "cancelled"
         );
         let _ = std::fs::remove_dir_all(dir);

@@ -68,22 +68,22 @@ fn admits(record:&Value,extension:Extension)->bool{
 /// The absence of configuration is backwards-compatible, but an explicit
 /// denial at any layer cannot be overridden by a more local "true".
 pub fn globally_enabled(state:&AppState,extension:Extension)->bool{
-    state.store.get("extension_policy","default")
+    state.store.get(crate::kinds::policy::EXTENSION_POLICY,"default")
         .is_none_or(|record|admits(&record,extension))
 }
 pub fn enabled(
     state:&AppState,session_id:&str,agent_id:Option<&str>,extension:Extension,
 )->bool{
     if !globally_enabled(state,extension){return false;}
-    let session=state.store.get("session",session_id).unwrap_or(Value::Null);
+    let session=state.store.get(crate::kinds::session::SESSION,session_id).unwrap_or(Value::Null);
     if !admits(&session,extension){return false;}
     if let Some(room_id)=session["roomId"].as_str(){
-        if state.store.get("room",room_id)
+        if state.store.get(crate::kinds::room::ROOM,room_id)
             .is_some_and(|record|!admits(&record,extension)) {return false}
     }
     let agent_id=agent_id.or_else(||session["agentId"].as_str());
     if let Some(agent_id)=agent_id {
-        if state.store.get("agent",agent_id)
+        if state.store.get(crate::kinds::agent::AGENT,agent_id)
             .is_some_and(|record|!admits(&record,extension)){return false}
     }
     true
@@ -116,9 +116,9 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let config=Config{port:0,data_dir:root.clone(),web_dir:root.join("web"),workspace:root.clone()};
         let state=AppState::new(config.clone(),Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
-        state.store.put("agent",&json!({"id":"a","extensions":{"skills":false}})).unwrap();
-        state.store.put("room",&json!({"id":"r","extensions":{"memory":false}})).unwrap();
-        state.store.put("session",&json!({"id":"s","agentId":"a","roomId":"r",
+        state.store.put(crate::kinds::agent::AGENT,&json!({"id":"a","extensions":{"skills":false}})).unwrap();
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"r","extensions":{"memory":false}})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"s","agentId":"a","roomId":"r",
             "extensions":{"mcp":false,"memory":true,"skills":true}})).unwrap();
         assert!(!enabled(&state,"s",Some("a"),Extension::Mcp));
         assert!(!enabled(&state,"s",Some("a"),Extension::Memory));
@@ -128,7 +128,7 @@ mod tests {
         assert!(!tool_allowed(&state,"s",Some("a"),"skill_view"));
         assert!(!tool_allowed(&state,"s",Some("a"),"memory_search"));
         assert!(tool_allowed(&state,"s",Some("a"),"workspace_read"));
-        state.store.put("extension_policy",&json!({"id":"default",
+        state.store.put(crate::kinds::policy::EXTENSION_POLICY,&json!({"id":"default",
             "extensions":{"channels":false}})).unwrap();
         assert!(!globally_enabled(&state,Extension::Channels));
         assert!(!enabled(&state,"s",Some("a"),Extension::Channels));
@@ -142,12 +142,12 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let config=Config{port:0,data_dir:root.clone(),web_dir:root.join("web"),workspace:root.clone()};
         let state=AppState::new(config.clone(),Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
-        state.store.put("session",&json!({"id":"s","extensions":{
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"s","extensions":{
             "mcp":false,"memory":false,"skills":false}})).unwrap();
-        state.store.put("mcp",&json!({"id":"remote-unavailable",
+        state.store.put(crate::kinds::plugin::MCP,&json!({"id":"remote-unavailable",
             "name":"Remote unavailable","enabled":true,"transport":"http",
             "url":"http://127.0.0.1:1/mcp"})).unwrap();
-        state.store.put("skill",&json!({"id":"allowed-skill","name":"Skill",
+        state.store.put(crate::kinds::agent::SKILL,&json!({"id":"allowed-skill","name":"Skill",
             "instructions":"This content is optional","scope":"global","enabled":true,
             "status":"active"})).unwrap();
         assert!(knowledge::visible_skills(&state,"s",None).is_empty());
@@ -175,16 +175,16 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let config=Config{port:0,data_dir:root.clone(),web_dir:root.join("web"),workspace:root.clone()};
         let state=AppState::new(config.clone(),Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
-        state.store.put("room",&json!({"id":"room","sessionId":"room:room"})).unwrap();
-        state.store.put("session",&json!({"id":"room:room",
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"room","sessionId":"room:room"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"room:room",
             "roomId":"room","extensions":{"channels":false}})).unwrap();
         let binding=json!({"id":"bound","kind":"discord","roomId":"room","enabled":true});
         assert!(!channels::enabled_binding(&state,&binding));
-        assert!(state.store.get("room","room").is_some());
-        assert!(state.store.get("session","room:room").is_some());
-        state.store.put("session",&json!({"id":"room:room","roomId":"room"})).unwrap();
+        assert!(state.store.get(crate::kinds::room::ROOM,"room").is_some());
+        assert!(state.store.get(crate::kinds::session::SESSION,"room:room").is_some());
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"room:room","roomId":"room"})).unwrap();
         assert!(channels::enabled_binding(&state,&binding));
-        state.store.put("room",&json!({"id":"room","sessionId":"room:room",
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"room","sessionId":"room:room",
             "extensions":{"channels":false}})).unwrap();
         assert!(!channels::enabled_binding(&state,&binding));
         drop(state);
@@ -197,7 +197,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let config=Config{port:0,data_dir:root.clone(),web_dir:root.join("web"),workspace:root.clone()};
         let state=AppState::new(config.clone(),Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
-        state.store.put("session",&json!({"id":"s","extensions":{"memory":false,"skills":false}})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"s","extensions":{"memory":false,"skills":false}})).unwrap();
         let ctx=crate::engine::tools::ToolContext{
             workspace:&root,store:&state.store,state:&state,session_id:"s",
             agent_id:None,tools_enabled:true,tools_execution_enabled:true,
@@ -209,8 +209,8 @@ mod tests {
         let skills_result=crate::engine::extensions::knowledge_tools::execute(
             &ctx,"skill_propose",&json!({"name":"untrusted","instructions":"untrusted"})).await;
         assert!(skills_result.is_err(),"disabled skills cannot execute even directly in the adapter");
-        assert!(state.store.all("memory").is_empty());
-        assert!(state.store.all("skill").is_empty());
+        assert!(state.store.all(crate::kinds::memory::MEMORY).is_empty());
+        assert!(state.store.all(crate::kinds::agent::SKILL).is_empty());
         drop(ctx);
         drop(state);
         std::fs::remove_dir_all(root).unwrap();

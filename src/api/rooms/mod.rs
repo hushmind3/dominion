@@ -36,7 +36,7 @@ fn conflict(message: impl Into<String>) -> (StatusCode, String) {
 fn room(state: &crate::state::AppState, id: &str) -> Result<Value, (StatusCode, String)> {
     state
         .store
-        .get("room", id)
+        .get(crate::kinds::room::ROOM, id)
         .ok_or((StatusCode::NOT_FOUND, "회의실을 찾을 수 없습니다.".into()))
 }
 fn lock(state: &crate::state::AppState, id: &str) -> Result<crate::state::SessionGuard, (StatusCode, String)> {
@@ -76,8 +76,7 @@ mod tests {
             crate::vault::Vault::open(&config.key_path()),
         );
         for index in 0..9 {
-            state.store.put(
-                "agent",
+            state.store.put(crate::kinds::agent::AGENT,
                 &json!({"id":format!("a{index}"),"name":format!("참가자{index}")}),
             );
         }
@@ -94,7 +93,7 @@ mod tests {
         assert_eq!(saved["toolsEnabled"], false);
         assert_eq!(saved["autoLearning"], false);
         let session_id = saved["sessionId"].as_str().unwrap();
-        let session = state.store.get("session", session_id).unwrap();
+        let session = state.store.get(crate::kinds::session::SESSION, session_id).unwrap();
         assert_eq!(session["roomId"], "room-one");
         let update = save_room(
             &state,
@@ -123,8 +122,7 @@ mod tests {
     #[test]
     fn local_runtime_models_can_be_selected_for_a_room() {
         let (state, dir) = test_state();
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({
                 "id":"local-mlx","name":"local MLX","kind":"mlx","local":true,
                 "baseUrl":"http://127.0.0.1:1234/v1","model":"mlx-7b","enabled":true
@@ -151,7 +149,7 @@ mod tests {
         save_room(&state, None, &config()).unwrap();
         state
             .store
-            .put("provider", &json!({"id":"chosen","enabled":true}));
+            .put(crate::kinds::provider::PROVIDER, &json!({"id":"chosen","enabled":true}));
         let file=crate::engine::attachments::upload(&state,&json!({"roomId":"room-one","name":"notes.txt","data":base64::engine::general_purpose::STANDARD.encode("실제 사용자 원문") })).unwrap();
         let body = json!({"input":"첨부 확인","attachmentIds":[file["id"]],"thinking":false,"reasoningEffort":"minimal","providerId":"chosen","model":"chosen-model","clientMessageId":"file-turn"});
         let submitted = submit(&state, "room-one", &body).unwrap();
@@ -245,7 +243,7 @@ mod tests {
         let again = submit(&state, "room-one", &body).unwrap();
         assert_eq!(sent["jobId"], again["jobId"]);
         assert_eq!(state.store.messages(session_id).len(), 1);
-        assert_eq!(state.store.count("job"), 1);
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 1);
         assert!(submit(
             &state,
             "room-one",
@@ -269,7 +267,7 @@ mod tests {
         assert_eq!(stopped["cancelledJobs"], 1);
         let cancelled = state
             .store
-            .get("job", sent["jobId"].as_str().unwrap())
+            .get(crate::kinds::job::JOB, sent["jobId"].as_str().unwrap())
             .unwrap();
         assert_eq!(cancelled["status"], "cancelled");
         assert_eq!(cancelled["cancelRequested"], true);
@@ -303,9 +301,9 @@ mod tests {
         }));
         let server=tokio::spawn(async move{axum::serve(listener,fake).await.unwrap()});
         let (state,dir)=test_state();
-        state.store.put("provider",&json!({"id":"local-test","name":"Local Test",
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"local-test","name":"Local Test",
             "baseUrl":format!("http://{addr}/v1"),"model":"fake-model","enabled":true})).unwrap();
-        state.store.put("agent",&json!({"id":"a0","name":"Lead Worker",
+        state.store.put(crate::kinds::agent::AGENT,&json!({"id":"a0","name":"Lead Worker",
             "providerId":"local-test","model":"fake-model","enabled":true})).unwrap();
         save_room(&state,None,&json!({"id":"room-one","name":"Nine agents",
             "agentIds":(0..9).map(|i|format!("a{i}")).collect::<Vec<_>>(),
@@ -319,19 +317,19 @@ mod tests {
         let id=receipt["id"].as_str().unwrap();
         let settled=tokio::time::timeout(std::time::Duration::from_secs(8),async{
             loop{
-                let row=state.store.get("room_team_launch",id).unwrap();
+                let row=state.store.get(crate::kinds::room::ROOM_TEAM_LAUNCH,id).unwrap();
                 if row["status"]!="planning"{break row;}
                 tokio::time::sleep(std::time::Duration::from_millis(20)).await;
             }
         }).await.expect("Team launch should settle");
         assert_eq!(settled["status"],"queued","{}",settled);
         let team_id=settled["jobId"].as_str().expect("a native Team job");
-        let team=state.store.get("job",team_id).unwrap();
+        let team=state.store.get(crate::kinds::job::JOB,team_id).unwrap();
         assert_eq!(team["kind"],"team");
         assert_eq!(team["input"]["sessionId"],"room:room-one");
         assert_eq!(team["input"]["plan"].as_array().unwrap().len(),1);
         assert_eq!(team["input"]["plan"][0]["agentId"],"a0");
-        assert!(state.store.get("budget_binding","room:room-one").is_some());
+        assert!(state.store.get(crate::kinds::budget::BUDGET_BINDING,"room:room-one").is_some());
         let calls=state.store.auxiliary_model_calls(id).unwrap();
         assert_eq!(calls.len(),1);
         assert_eq!(calls[0]["phase"],"team_planning");
@@ -350,7 +348,7 @@ mod tests {
             "clientRequestId":client_id});
         let forbidden=team_launch(State(state.clone()),Path("room-one".into()),Json(req.clone())).await;
         assert_eq!(forbidden.status(),StatusCode::FORBIDDEN);
-        assert_eq!(state.store.count("room_team_launch"),0);
+        assert_eq!(state.store.count(crate::kinds::room::ROOM_TEAM_LAUNCH),0);
         let invalid=team_launch(State(state.clone()),Path("room-one".into()),
             Json(json!({"goal":"something","clientRequestId":"not-a-uuid"}))).await;
         assert_eq!(invalid.status(),StatusCode::BAD_REQUEST);
@@ -365,7 +363,7 @@ mod tests {
         let bytes=axum::body::to_bytes(again.into_body(),1024*1024).await.unwrap();
         let repeat:Value=serde_json::from_slice(&bytes).unwrap();
         assert_eq!(repeat["id"],launch_id);
-        assert_eq!(state.store.count("room_team_launch"),1);
+        assert_eq!(state.store.count(crate::kinds::room::ROOM_TEAM_LAUNCH),1);
         let mismatched=team_launch(State(state.clone()),Path("room-one".into()),
             Json(json!({"goal":"Different goal","maxParallel":2,"clientRequestId":client_id}))).await;
         assert_eq!(mismatched.status(),StatusCode::CONFLICT);
@@ -378,7 +376,7 @@ mod tests {
         assert_eq!(owned.status(),StatusCode::OK);
         // The mock fixture has no active provider: the async planner may fail,
         // but it must never fabricate an active Worker or a successful Team.
-        assert!(state.store.get("room_team_launch",&launch_id).is_some());
+        assert!(state.store.get(crate::kinds::room::ROOM_TEAM_LAUNCH,&launch_id).is_some());
         let _=std::fs::remove_dir_all(dir);
     }
 }

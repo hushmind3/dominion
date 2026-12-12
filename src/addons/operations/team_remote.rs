@@ -19,13 +19,13 @@ fn expired_ticket(row:&Value)->bool{
 fn owns(state:&AppState,job:&Value)->Result<(),String>{
     let team_id=job["input"]["teamJobId"].as_str().ok_or("remote team missing")?;
     let id=job["id"].as_str().ok_or("remote child missing")?;
-    let team=state.store.get("job",team_id).ok_or("remote lead missing")?;
+    let team=state.store.get(crate::kinds::job::JOB,team_id).ok_or("remote lead missing")?;
     if team["kind"]!="team"||job["kind"]!="prompt"
         ||job["input"]["delegation"]!=true||job["input"]["remoteWorker"]!=true
         ||team["input"]["sessionId"]!=job["input"]["parentSessionId"]
         ||!team["input"]["childJobIds"].as_array().is_some_and(|items|
             items.iter().any(|child|child.as_str()==Some(id)))
-        ||!state.store.get("session",job["input"]["sessionId"].as_str().unwrap_or(""))
+        ||!state.store.get(crate::kinds::session::SESSION,job["input"]["sessionId"].as_str().unwrap_or(""))
             .is_some_and(|s|s["teamChildJobId"]==id
                 &&s["teamJobId"]==team_id
                 &&s["delegationProfile"]=="general"){
@@ -44,16 +44,16 @@ fn eligible(row:&Value,job:&Value)->bool{
             .is_some_and(|s|!s.trim().is_empty()&&s.len()<=12_000)
 }
 fn change(state:&AppState,id:&str,from:&str,status:&str,reason:&str){
-    if let Some(saved)=state.store.patch_if("remote_job",id,"status",&json!(from),
+    if let Some(saved)=state.store.patch_if(crate::kinds::job::REMOTE_JOB,id,"status",&json!(from),
         &json!({"status":status,"reviewReason":reason,"leaseId":null,
             "cancelRequested":status=="cancelled",
             "updatedAt":chrono::Utc::now().to_rfc3339()})){
-        state.bus.record("remote_job",&saved);
+        state.bus.record(crate::kinds::job::REMOTE_JOB,&saved);
     }
 }
 pub fn evidence(state:&AppState,job:&Value,id:&str)->Result<Value,String>{
     owns(state,job)?;
-    let remote=state.store.get("remote_job",id).ok_or("remote evidence missing")?;
+    let remote=state.store.get(crate::kinds::job::REMOTE_JOB,id).ok_or("remote evidence missing")?;
     if !eligible(&remote,job){return Err("remote evidence not owner accepted".into());}
     Ok(json!({"remoteJobId":id,
         "remoteExecutionId":remote["workerReport"]["remoteNativeExecutionId"],
@@ -74,9 +74,9 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
     // Record the replay fence BEFORE publishing the remote work ticket.
     ctx.checkpoint(json!({"sessionId":session,"remoteJobId":remote_id,
         "promptState":{"inFlight":true}}))?;
-    let parent_execution=ctx.state.store.get("job",team_id)
+    let parent_execution=ctx.state.store.get(crate::kinds::job::JOB,team_id)
         .and_then(|team|team["executionId"].as_str().map(str::to_string))
-        .filter(|id|ctx.state.store.get("execution",id)
+        .filter(|id|ctx.state.store.get(crate::kinds::execution::EXECUTION,id)
             .is_some_and(|run|run["sessionId"]==parent));
     let candidate=json!({"id":remote_id,"kind":"remote_sdk","status":"queued",
         "executionId":parent_execution,
@@ -85,12 +85,12 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
         "attempts":0,"nativeVerified":false,
         "createdAt":chrono::Utc::now().to_rfc3339(),
         "enqueuedAt":chrono::Utc::now().to_rfc3339()});
-    if let Some(created)=ctx.state.store.put_if_absent("remote_job",&candidate){
-        ctx.state.bus.record("remote_job",&created);
+    if let Some(created)=ctx.state.store.put_if_absent(crate::kinds::job::REMOTE_JOB,&candidate){
+        ctx.state.bus.record(crate::kinds::job::REMOTE_JOB,&created);
     }
     // One scheduler tick observes the durable ticket, then yields the local
     // worker slot. No local worker waits an hour for a remote approval.
-    let record=ctx.state.store.get("remote_job",&remote_id)
+    let record=ctx.state.store.get(crate::kinds::job::REMOTE_JOB,&remote_id)
             .ok_or("remote job has no durable record")?;
         if record["sourceJobId"]!=id||record["teamJobId"]!=team_id
             ||record["sessionId"]!=session||record["instruction"]!=text{
@@ -98,7 +98,7 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
         }
         if ctx.state.is_cancelled(parent)||ctx.state.is_cancelled(session)
             ||ctx.state.cancellation_generation(parent)!=generation
-            ||ctx.state.store.get("job",id)
+            ||ctx.state.store.get(crate::kinds::job::JOB,id)
                 .is_none_or(|j|j["status"]=="cancelled"||j["cancelRequested"]==true){
             for status in ["queued","leased","needs_review"]{
                 change(&ctx.state,&remote_id,status,"cancelled","owner_cancelled");
@@ -159,12 +159,12 @@ mod tests{
             web_dir:std::env::temp_dir()};
         let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),
             Vault::open(&cfg.key_path()));
-        state.store.put("session",&json!({"id":"lead"})).unwrap();
-        state.store.put("session",&json!({"id":"child","teamJobId":"team",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"lead"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"child","teamJobId":"team",
             "teamChildJobId":"worker","delegationProfile":"general"})).unwrap();
-        state.store.put("job",&json!({"id":"team","kind":"team",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"team","kind":"team",
             "input":{"sessionId":"lead","childJobIds":["worker"]}})).unwrap();
-        let job=state.store.put("job",&json!({"id":"worker","kind":"prompt",
+        let job=state.store.put(crate::kinds::job::JOB,&json!({"id":"worker","kind":"prompt",
             "status":"running","input":{"remoteWorker":true,"delegation":true,
                 "teamJobId":"team","sessionId":"child","parentSessionId":"lead",
                 "parentGeneration":state.cancellation_generation("lead"),
@@ -174,7 +174,7 @@ mod tests{
     #[tokio::test]
     async fn remotely_accepted_research_commits_message_without_native_tool_receipt(){
         let (state,job)=sample();
-        state.store.put("remote_job",&json!({"id":"remote:worker","status":"owner_accepted",
+        state.store.put(crate::kinds::job::REMOTE_JOB,&json!({"id":"remote:worker","status":"owner_accepted",
             "sourceJobId":"worker","teamJobId":"team","sessionId":"child",
             "instruction":"Research","workerId":"node-1",
             "workerReport":{"outcome":"completed","answer":"Remote evidence",
@@ -193,29 +193,29 @@ mod tests{
         let ctx=JobContext::new(state.clone(),"worker".into());
         let first=run(&ctx,&job).await.unwrap_err();
         assert!(first.starts_with("deferred:"));
-        assert_eq!(state.store.all("remote_job").len(),1);
+        assert_eq!(state.store.all(crate::kinds::job::REMOTE_JOB).len(),1);
         let second=run(&ctx,&job).await.unwrap_err();
         assert!(second.starts_with("deferred:"));
-        assert_eq!(state.store.all("remote_job").len(),1);
+        assert_eq!(state.store.all(crate::kinds::job::REMOTE_JOB).len(),1);
         let remote="remote:worker";
-        state.store.patch_if("remote_job",remote,"status",&json!("queued"),
+        state.store.patch_if(crate::kinds::job::REMOTE_JOB,remote,"status",&json!("queued"),
             &json!({"status":"owner_accepted","workerId":"other-machine",
                 "workerReport":{"outcome":"completed","answer":"Owner reviewed",
                     "remoteNativeExecutionId":"real-remote-run"}})).unwrap();
         let result=run(&ctx,&job).await.unwrap();
         assert_eq!(result["remoteJobId"],remote);
-        assert_eq!(state.store.all("remote_job").len(),1);
+        assert_eq!(state.store.all(crate::kinds::job::REMOTE_JOB).len(),1);
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }
 
     #[tokio::test]
     async fn remote_ticket_stream_is_correlated_only_to_the_real_lead_execution(){
         let (state,job)=sample();
-        state.store.put("execution",&json!({"id":"lead-native","sessionId":"lead",
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"lead-native","sessionId":"lead",
             "status":"running"})).unwrap();
-        let mut team=state.store.get("job","team").unwrap();
+        let mut team=state.store.get(crate::kinds::job::JOB,"team").unwrap();
         team["executionId"]=json!("lead-native");
-        state.store.put("job",&team).unwrap();
+        state.store.put(crate::kinds::job::JOB,&team).unwrap();
         let first=run(&JobContext::new(state.clone(),"worker".into()),&job)
             .await.unwrap_err();
         assert!(first.starts_with("deferred:"));
@@ -223,7 +223,7 @@ mod tests{
         assert!(timeline.iter().any(|event|
             event.event_type=="record"
             &&event.run_ref.execution_id=="lead-native"));
-        let remote=state.store.get("remote_job","remote:worker").unwrap();
+        let remote=state.store.get(crate::kinds::job::REMOTE_JOB,"remote:worker").unwrap();
         assert_eq!(remote["executionId"],"lead-native");
         assert!(state.bus.replay_run("remote:worker",0,100).is_empty());
         let _=std::fs::remove_dir_all(&state.config.data_dir);

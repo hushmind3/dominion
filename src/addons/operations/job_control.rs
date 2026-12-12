@@ -177,17 +177,17 @@ pub fn configure(
     session_id: &str,
 ) -> Result<(Scope, String), String> {
     let id = job["id"].as_str().ok_or("작업 식별자가 없습니다.")?;
-    let latest = state.store.get("job", id).ok_or("작업 기록이 없습니다.")?;
+    let latest = state.store.get(crate::kinds::job::JOB, id).ok_or("작업 기록이 없습니다.")?;
     let input = &latest["input"];
     let previous = state
         .store
-        .get("session", session_id)
+        .get(crate::kinds::session::SESSION, session_id)
         .ok_or("작업 세션이 없습니다.")?;
     let prior_owner = previous["nativeJobId"].as_str().map(str::to_owned);
     if let Some(owner) = prior_owner.as_deref().filter(|owner| *owner != id) {
         if state
             .store
-            .get("job", owner)
+            .get(crate::kinds::job::JOB, owner)
             .is_some_and(|j| j["status"] == "running")
         {
             return Err("deferred: 세션의 이전 작업이 실행 중입니다.".into());
@@ -408,14 +408,14 @@ pub fn initial_acceptance(
 }
 
 pub fn recover_scopes(state: &AppState) {
-    for session in state.store.all("session") {
+    for session in state.store.all(crate::kinds::session::SESSION) {
         let Some(id) = session["id"].as_str() else {
             continue;
         };
         let Some(job_id) = session["nativeJobId"].as_str() else {
             continue;
         };
-        let Some(job) = state.store.get("job", job_id) else {
+        let Some(job) = state.store.get(crate::kinds::job::JOB, job_id) else {
             continue;
         };
         if job["status"] == "running" {
@@ -454,8 +454,7 @@ mod tests {
     #[test]
     fn owner_append_replace_and_completion_share_one_compare_and_swap_gate() {
         let state = state();
-        state.store.put(
-            "job",
+        state.store.put(crate::kinds::job::JOB,
             &json!({"id":"j","kind":"prompt","status":"running","input":{"prompt":"original"}}),
         );
         steer(&state, "job", "j", "extra", "append").unwrap();
@@ -476,7 +475,7 @@ mod tests {
         assert!(owner.close(&state, 2).unwrap());
         assert!(steer(&state, "job", "j", "late", "append").is_err());
         assert_eq!(
-            state.store.get("job", "j").unwrap()["input"]["prompt"],
+            state.store.get(crate::kinds::job::JOB, "j").unwrap()["input"]["prompt"],
             "original"
         );
     }
@@ -484,8 +483,7 @@ mod tests {
     fn completed_or_cancelled_jobs_cannot_be_steered() {
         let state = state();
         for status in ["cancelled", "failed", "completed"] {
-            state.store.put(
-                "job",
+            state.store.put(crate::kinds::job::JOB,
                 &json!({"id":"j","kind":"prompt","status":status,"input":{"prompt":"original"}}),
             );
             assert!(steer(&state, "job", "j", "change", "replace").is_err());
@@ -494,25 +492,24 @@ mod tests {
     #[test]
     fn job_scope_restores_session_controls_and_keeps_its_durable_baseline() {
         let state = state();
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"s","tokenBudget":9999,"budgetUsd":2.0,"shellSandbox":"off"}),
         );
         let job = json!({"id":"j","kind":"prompt","status":"running","input":{"prompt":"explain","tokenBudget":2048,"shellSandbox":"required"}});
-        state.store.put("job", &job);
+        state.store.put(crate::kinds::job::JOB, &job);
         state
             .store
             .audit("model.usage", json!({"sessionId":"s","totalTokens":30}));
         let (scope, _) = configure(&state, &job, "s").unwrap();
         assert_eq!(
-            state.store.get("session", "s").unwrap()["tokenBudget"],
+            state.store.get(crate::kinds::session::SESSION, "s").unwrap()["tokenBudget"],
             2048
         );
-        assert!(state.store.get("session","s").unwrap()["budgetUsd"].is_null());
+        assert!(state.store.get(crate::kinds::session::SESSION,"s").unwrap()["budgetUsd"].is_null());
         drop(scope);
-        assert_eq!(state.store.get("session","s").unwrap()["budgetUsd"],2.0);
+        assert_eq!(state.store.get(crate::kinds::session::SESSION,"s").unwrap()["budgetUsd"],2.0);
         assert_eq!(
-            state.store.get("session", "s").unwrap()["tokenBudget"],
+            state.store.get(crate::kinds::session::SESSION, "s").unwrap()["tokenBudget"],
             9999
         );
         state
@@ -520,7 +517,7 @@ mod tests {
             .audit("model.usage", json!({"sessionId":"s","totalTokens":20}));
         let (scope, _) = configure(&state, &job, "s").unwrap();
         assert_eq!(
-            state.store.get("job", "j").unwrap()["sessionTokenBaseline"],
+            state.store.get(crate::kinds::job::JOB, "j").unwrap()["sessionTokenBaseline"],
             30
         );
         drop(scope);
@@ -528,11 +525,11 @@ mod tests {
     #[test]
     fn prior_native_turns_and_child_reservations_cannot_renew_a_job_allowance() {
         let state = state();
-        state.store.put("session", &json!({"id":"s"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s"}));
         let job = json!({"id":"j","kind":"prompt","status":"running","input":{"prompt":"explain","tokenBudget":2048}});
-        state.store.put("job", &job);
+        state.store.put(crate::kinds::job::JOB, &job);
         let (scope, _) = configure(&state, &job, "s").unwrap();
-        let s = state.store.get("session", "s").unwrap();
+        let s = state.store.get(crate::kinds::session::SESSION, "s").unwrap();
         let first = crate::engine::execution_budget::begin(&state, &s, "first").unwrap();
         let (call, _) =
             crate::engine::execution_budget::prepare_call(&state, "s", "p", "m", true, 100, 100)
@@ -545,10 +542,10 @@ mod tests {
         drop(first);
         drop(scope);
         let (scope, _) = configure(&state, &job, "s").unwrap();
-        let s = state.store.get("session", "s").unwrap();
+        let s = state.store.get(crate::kinds::session::SESSION, "s").unwrap();
         let second = crate::engine::execution_budget::begin(&state, &s, "second").unwrap();
         assert_eq!(
-            state.store.get("budget_tree", "second").unwrap()["tree"]["accounts"]["second"]
+            state.store.get(crate::kinds::budget::BUDGET_TREE, "second").unwrap()["tree"]["accounts"]["second"]
                 ["limit"],
             1848
         );
@@ -562,13 +559,13 @@ mod tests {
         std::fs::create_dir(&project).unwrap();
         assert!(options(&state, &json!({"workspaceDir":state.config.data_dir})).is_err());
         let opts = options(&state, &json!({"workspaceDir":project,"tokenBudget":2048})).unwrap();
-        state.store.put("session", &json!({"id":"s"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s"}));
         let job = json!({"id":"j","kind":"prompt","status":"running","input":{"prompt":"inspect","workspaceDir":opts["workspaceDir"]}});
-        state.store.put("job", &job);
+        state.store.put(crate::kinds::job::JOB, &job);
         let (scope, _) = configure(&state, &job, "s").unwrap();
         drop(scope);
         assert_eq!(
-            state.store.get("session", "s").unwrap()["workspaceDir"],
+            state.store.get(crate::kinds::session::SESSION, "s").unwrap()["workspaceDir"],
             opts["workspaceDir"]
         );
     }

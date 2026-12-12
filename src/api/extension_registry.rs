@@ -175,7 +175,7 @@ pub async fn history(State(state):State<AppState>,Path(id):Path<String>)->Respon
 }
 pub async fn scoped_one(State(state):State<AppState>,Path((id,run)):Path<(String,String)>,headers:HeaderMap)->Response{
     let (_guard,_,grant)=match authenticated(&state,&headers,&id){Ok(v)=>v,Err(r)=>return r};
-    let Some(record)=state.store.get("sdk_run",&run).filter(|r|
+    let Some(record)=state.store.get(crate::kinds::execution::SDK_RUN,&run).filter(|r|
         r["extension"]["id"]==id && r["extension"]["credentialGeneration"]==grant["generation"] &&
         r["extension"]["capability"]=="isolated_chat")else{
         return error(StatusCode::NOT_FOUND,"Run not found")

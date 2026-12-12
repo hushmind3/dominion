@@ -188,7 +188,7 @@ pub fn save_tokens(
     // Never carry a previous account's refresh token into a new OAuth login.
     let token_account = account_id(tokens);
     let old_account = previous["accountId"].as_str().map(str::to_string)
-        .or_else(||state.store.get("provider",provider_id)
+        .or_else(||state.store.get(crate::kinds::provider::PROVIDER,provider_id)
             .and_then(|provider|provider["accountId"].as_str().map(str::to_string)));
     let same_account = old_account.as_deref() == token_account.as_deref();
     let refresh = tokens["refresh_token"]
@@ -238,7 +238,7 @@ pub async fn fresh_access(
             if let Ok(contents) = std::fs::read_to_string(path) {
                 if let Ok(cli) = serde_json::from_str::<Value>(&contents) {
                     let tokens = &cli["tokens"];
-                    let expected = state.store.get("provider",provider_id)
+                    let expected = state.store.get(crate::kinds::provider::PROVIDER,provider_id)
                         .and_then(|provider|provider["accountId"].as_str().map(str::to_string));
                     let actual = account_id(tokens);
                     if expected.is_some() && expected == actual {

@@ -37,7 +37,7 @@ fn evidence_recorded(state: &AppState, evidence: &[String]) -> bool {
     if evidence.is_empty() {
         return false;
     }
-    state.store.all("experience").iter().any(|record| {
+    state.store.all(crate::kinds::memory::EXPERIENCE).iter().any(|record| {
         record["evidenceMessageIds"].as_array().is_some_and(|ids| {
             evidence.iter().all(|id| ids.iter().any(|item| item.as_str() == Some(id)))
         })
@@ -58,7 +58,7 @@ pub fn distill_incremental(
     let checkpoint = if force {
         Value::Null
     } else {
-        state.store.get("distill_checkpoint", &id).unwrap_or(Value::Null)
+        state.store.get(crate::kinds::learning::DISTILL_CHECKPOINT, &id).unwrap_or(Value::Null)
     };
     let messages = state.store.messages(session_id);
     let start = if force {
@@ -76,7 +76,7 @@ pub fn distill_incremental(
     };
     let executions = state
         .store
-        .all("execution")
+        .all(crate::kinds::execution::EXECUTION)
         .into_iter()
         .filter(|execution| execution["sessionId"].as_str() == Some(session_id))
         .filter(|execution| execution["agentId"].as_str() == agent_id)
@@ -148,7 +148,7 @@ pub fn distill_incremental(
             let run_id = execution["id"].as_str().unwrap_or("");
             let mut failed_tools = Vec::new();
             let mut evidence = vec![message_id.to_string()];
-            for operation in state.store.all("execution_operation") {
+            for operation in state.store.all(crate::kinds::execution::EXECUTION_OPERATION) {
                 if operation["runId"].as_str() != Some(run_id)
                     || operation["status"].as_str() != Some("failed")
                 {
@@ -199,7 +199,7 @@ pub fn distill_incremental(
         }
         let mut operations = state
             .store
-            .all("execution_operation")
+            .all(crate::kinds::execution::EXECUTION_OPERATION)
             .into_iter()
             .filter(|operation| operation["runId"].as_str() == Some(run_id))
             .collect::<Vec<_>>();
@@ -259,8 +259,7 @@ pub fn distill_incremental(
         }
     }
 
-    state.store.put(
-        "distill_checkpoint",
+    state.store.put(crate::kinds::learning::DISTILL_CHECKPOINT,
         &json!({
             "id": id,
             "sessionId": session_id,
@@ -292,7 +291,7 @@ pub fn distill_session(state: &AppState, session_id: &str, agent_id: Option<&str
 pub fn sweep(state: &AppState) -> usize {
     let mut sessions = state
         .store
-        .all("session")
+        .all(crate::kinds::session::SESSION)
         .into_iter()
         .filter_map(|session| session["id"].as_str().map(str::to_string))
         .collect::<Vec<_>>();
@@ -302,7 +301,7 @@ pub fn sweep(state: &AppState) -> usize {
     for session_id in sessions {
         let agent = state
             .store
-            .get("session", &session_id)
+            .get(crate::kinds::session::SESSION, &session_id)
             .and_then(|session| session["agentId"].as_str().map(str::to_string));
         let result = distill_incremental(state, &session_id, agent.as_deref(), false);
         if result["memories"].as_u64().unwrap_or(0) > 0
@@ -372,7 +371,7 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         let state = AppState::new(config, store, vault);
-        state.store.put("session", &json!({"id":"s","agentId":"a"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s","agentId":"a"}));
         (state, dir)
     }
 
@@ -386,28 +385,25 @@ mod tests {
                 "content":"그게 아니라 앞으로는 workspace_write를 먼저 써"
             }))
             .unwrap();
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({
                 "id":"run-1","sessionId":"s","agentId":"a",
                 "request":"파일을 만들어","taskOutcome":"succeeded",
                 "finishedAt": chrono::Utc::now().to_rfc3339()
             }),
         );
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({"id":"op-1","runId":"run-1","tool":"shell_exec","status":"failed","opSeq":1}),
         );
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({"id":"op-2","runId":"run-1","tool":"workspace_write","status":"completed","opSeq":2}),
         );
         let result = distill_session(&state, "s", Some("a"));
         assert_eq!(result["modelCalls"], 0);
         assert!(result["memories"].as_u64().unwrap() >= 1, "{result}");
         assert!(result["lessons"].as_u64().unwrap() >= 1, "{result}");
-        assert!(!state.store.all("memory").is_empty());
-        assert!(!state.store.all("experience").is_empty());
+        assert!(!state.store.all(crate::kinds::memory::MEMORY).is_empty());
+        assert!(!state.store.all(crate::kinds::memory::EXPERIENCE).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -421,26 +417,23 @@ mod tests {
                 "content":"그게 아니라 다음부터는 다르게 해"
             }))
             .unwrap();
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({
                 "id":"run-1","sessionId":"s","agentId":"a",
                 "request":"파일을 만들어","taskOutcome":"succeeded",
                 "finishedAt": chrono::Utc::now().to_rfc3339()
             }),
         );
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({"id":"op-1","runId":"run-1","tool":"shell_exec","status":"failed","opSeq":1}),
         );
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({"id":"op-2","runId":"run-1","tool":"workspace_write","status":"completed","opSeq":2}),
         );
         distill_session(&state, "s", Some("a"));
         let first = state
             .store
-            .all("experience")
+            .all(crate::kinds::memory::EXPERIENCE)
             .iter()
             .map(|record| record["occurrences"].as_u64().unwrap_or(1))
             .sum::<u64>();
@@ -449,7 +442,7 @@ mod tests {
         }
         let after = state
             .store
-            .all("experience")
+            .all(crate::kinds::memory::EXPERIENCE)
             .iter()
             .map(|record| record["occurrences"].as_u64().unwrap_or(1))
             .sum::<u64>();
@@ -467,31 +460,27 @@ mod tests {
                 "content":"그게 아니라 다음에는 workspace_write를 먼저 써"
             }))
             .unwrap();
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({
                 "id":"run-before","sessionId":"s","agentId":"a",
                 "request":"파일을 만들어","taskOutcome":"failed",
                 "finishedAt":"2020-01-01T00:00:00Z"
             }),
         );
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({
                 "id":"op-before","runId":"run-before","tool":"shell_exec",
                 "status":"failed","opSeq":1
             }),
         );
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({
                 "id":"run-after","sessionId":"s","agentId":"a",
                 "request":"교정을 처리해","taskOutcome":"failed",
                 "finishedAt":"2030-01-01T00:00:00Z"
             }),
         );
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({
                 "id":"op-after","runId":"run-after","tool":"later_tool",
                 "status":"failed","opSeq":1
@@ -499,7 +488,7 @@ mod tests {
         );
         let result = distill_session(&state, "s", Some("a"));
         assert_eq!(result["lessons"].as_u64().unwrap(), 1, "{result}");
-        let experiences = state.store.all("experience");
+        let experiences = state.store.all(crate::kinds::memory::EXPERIENCE);
         assert_eq!(experiences.len(), 1, "{experiences:?}");
         let avoid = experiences[0]["avoid"].as_str().unwrap_or("");
         assert!(avoid.contains("shell_exec"), "{experiences:?}");
@@ -518,23 +507,21 @@ mod tests {
                 "content":"그게 아니라 다음에는 workspace_write를 먼저 써"
             }))
             .unwrap();
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({
                 "id":"future","sessionId":"s","agentId":"a",
                 "request":"a different request","taskOutcome":"failed",
                 "finishedAt":"2100-01-01T00:00:00Z"
             }),
         );
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({
                 "id":"future-op","runId":"future","tool":"shell_exec","status":"failed"
             }),
         );
         let result = distill_session(&state, "s", Some("a"));
         assert_eq!(result["lessons"], 0);
-        assert!(state.store.all("experience").is_empty());
+        assert!(state.store.all(crate::kinds::memory::EXPERIENCE).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -549,15 +536,13 @@ mod tests {
             }))
             .unwrap();
         for (agent, finished) in [("a", "2020-01-01T00:00:00Z"), ("b", "2021-01-01T00:00:00Z")] {
-            state.store.put(
-                "execution",
+            state.store.put(crate::kinds::execution::EXECUTION,
                 &json!({
                     "id":agent,"agentId":agent,"sessionId":"s","taskOutcome":"failed",
                     "request":format!("request for {agent}"),"finishedAt":finished
                 }),
             );
-            state.store.put(
-                "execution_operation",
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
                 &json!({
                     "id":format!("op-{agent}"),"runId":agent,"tool":"shell_exec","status":"failed"
                 }),
@@ -565,7 +550,7 @@ mod tests {
         }
         let result = distill_session(&state, "s", Some("a"));
         assert_eq!(result["lessons"], 1);
-        assert_eq!(state.store.all("experience")[0]["request"], "request for a");
+        assert_eq!(state.store.all(crate::kinds::memory::EXPERIENCE)[0]["request"], "request for a");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -588,16 +573,14 @@ mod tests {
         // SQLite truncates message timestamps to seconds. The transcript IDs
         // still establish that the visible answer preceded the correction.
         let second = correction["created_at"].as_str().unwrap().replace(' ', "T");
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({
                 "id":"run","agentId":"a","sessionId":"s","taskOutcome":"failed",
                 "request":"original request","finishedAt":format!("{second}.500Z"),
                 "finalMessageId":reply["id"]
             }),
         );
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({
                 "id":"op","runId":"run","tool":"shell_exec","status":"failed"
             }),

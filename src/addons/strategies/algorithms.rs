@@ -343,25 +343,25 @@ pub fn seed(state: &AppState) -> Vec<Value> {
     let mut saved = Vec::new();
     // A prior active forgetting policy must not remain displayed as active
     // when this host only supports explicit-user-delete retention.
-    for mut old in state.store.all("algorithm").into_iter().filter(|item|
+    for mut old in state.store.all(crate::kinds::improvement::ALGORITHM).into_iter().filter(|item|
         item["kind"] == "memory.forgetting" && item["status"] == "active"
             && !kernel_exists("memory.forgetting", item["implementation"].as_str().unwrap_or(""))) {
         old["status"] = json!("retired");
         old["retired"] = json!(true);
         old["retiredReason"] = json!("Unsupported automatic-forgetting policy; replaced by explicit-user-delete retention.");
-        if let Some(record)=state.store.put("algorithm",&old) { state.bus.record("algorithm",&record); }
+        if let Some(record)=state.store.put(crate::kinds::improvement::ALGORITHM,&old) { state.bus.record(crate::kinds::improvement::ALGORITHM,&record); }
     }
-    for mut old in state.store.all("algorithm").into_iter().filter(|item|item["kind"]=="memory.retrieval"&&item["implementation"]!="local-semantic-hybrid-2026"&&item["status"]=="active") {
+    for mut old in state.store.all(crate::kinds::improvement::ALGORITHM).into_iter().filter(|item|item["kind"]=="memory.retrieval"&&item["implementation"]!="local-semantic-hybrid-2026"&&item["status"]=="active") {
         old["status"]=json!("retired");old["retired"]=json!(true);old["retiredReason"]=json!("Replaced by local semantic retrieval with explicit lexical fallback.");
-        if let Some(record)=state.store.put("algorithm",&old){state.bus.record("algorithm",&record);}
+        if let Some(record)=state.store.put(crate::kinds::improvement::ALGORITHM,&old){state.bus.record(crate::kinds::improvement::ALGORITHM,&record);}
     }
-    for mut old in state.store.all("algorithm").into_iter().filter(|item|item["kind"]=="memory.retrieval"&&item["implementation"]!="local-semantic-hybrid-2026"&&item["status"]=="active") {
+    for mut old in state.store.all(crate::kinds::improvement::ALGORITHM).into_iter().filter(|item|item["kind"]=="memory.retrieval"&&item["implementation"]!="local-semantic-hybrid-2026"&&item["status"]=="active") {
         old["status"]=json!("retired");old["retired"]=json!(true);old["retiredReason"]=json!("Replaced by local semantic retrieval with explicit lexical fallback.");
-        if let Some(record)=state.store.put("algorithm",&old){state.bus.record("algorithm",&record);}
+        if let Some(record)=state.store.put(crate::kinds::improvement::ALGORITHM,&old){state.bus.record(crate::kinds::improvement::ALGORITHM,&record);}
     }
     let mut active_kinds = state
         .store
-        .all("algorithm")
+        .all(crate::kinds::improvement::ALGORITHM)
         .into_iter()
         .filter(|item| item["status"].as_str() == Some("active")
             && item["kind"].as_str().is_some_and(|kind|
@@ -379,12 +379,12 @@ pub fn seed(state: &AppState) -> Vec<Value> {
             active_kinds.insert(kind.clone());
         }
         let id = algorithm["id"].as_str().unwrap_or("").to_string();
-        if state.store.get("algorithm", &id).is_none() {
-            if let Some(record) = state.store.put("algorithm", &algorithm) {
-                state.bus.record("algorithm", &record);
+        if state.store.get(crate::kinds::improvement::ALGORITHM, &id).is_none() {
+            if let Some(record) = state.store.put(crate::kinds::improvement::ALGORITHM, &algorithm) {
+                state.bus.record(crate::kinds::improvement::ALGORITHM, &record);
                 saved.push(record);
             }
-        } else if let Some(mut existing) = state.store.get("algorithm", &id) {
+        } else if let Some(mut existing) = state.store.get(crate::kinds::improvement::ALGORITHM, &id) {
             // Upgrade records created before executable-kernel metadata.
             let mut changed = false;
             if existing["implementation"].is_null() {
@@ -406,8 +406,8 @@ pub fn seed(state: &AppState) -> Vec<Value> {
                 changed = true;
             }
             if changed {
-                if let Some(record) = state.store.put("algorithm", &existing) {
-                    state.bus.record("algorithm", &record);
+                if let Some(record) = state.store.put(crate::kinds::improvement::ALGORITHM, &existing) {
+                    state.bus.record(crate::kinds::improvement::ALGORITHM, &record);
                 }
             }
         }
@@ -417,7 +417,7 @@ pub fn seed(state: &AppState) -> Vec<Value> {
 
 pub fn list(state: &AppState) -> Value {
     seed(state);
-    let mut items = state.store.all("algorithm");
+    let mut items = state.store.all(crate::kinds::improvement::ALGORITHM);
     items.sort_by(|a, b| {
         a["kind"]
             .as_str()
@@ -441,7 +441,7 @@ pub fn list(state: &AppState) -> Value {
         String,
         std::collections::BTreeSet<String>,
     > = std::collections::BTreeMap::new();
-    for stat in state.store.all("algorithm_stat") {
+    for stat in state.store.all(crate::kinds::improvement::ALGORITHM_STAT) {
         let Some(revision) = stat["revision"].as_str() else {
             continue;
         };
@@ -615,9 +615,8 @@ pub fn choose_for_agent(
             "algorithm-usage-{}",
             crate::engine::memory::stable_id(&[execution_id, kind])
         );
-        if state.store.get("algorithm_usage", &usage_id).is_none() {
-            if let Some(saved) = state.store.put(
-                "algorithm_usage",
+        if state.store.get(crate::kinds::improvement::ALGORITHM_USAGE, &usage_id).is_none() {
+            if let Some(saved) = state.store.put(crate::kinds::improvement::ALGORITHM_USAGE,
                 &json!({
                     "id": usage_id,
                     "executionId": execution_id,
@@ -628,7 +627,7 @@ pub fn choose_for_agent(
                     "createdAt": chrono::Utc::now().to_rfc3339(),
                 }),
             ) {
-                state.bus.record("algorithm_usage", &saved);
+                state.bus.record(crate::kinds::improvement::ALGORITHM_USAGE, &saved);
             }
         }
     }
@@ -672,7 +671,7 @@ pub fn mark_signal(state: &AppState, execution_id: &str, kind: &str, ok: bool) {
         "algorithm-usage-{}",
         crate::engine::memory::stable_id(&[execution_id, kind])
     );
-    let Some(mut usage) = state.store.get("algorithm_usage", &usage_id) else {
+    let Some(mut usage) = state.store.get(crate::kinds::improvement::ALGORITHM_USAGE, &usage_id) else {
         return;
     };
     if !usage["signal"].is_object() {
@@ -686,8 +685,8 @@ pub fn mark_signal(state: &AppState, execution_id: &str, kind: &str, ok: bool) {
             json!(usage["signal"]["failures"].as_u64().unwrap_or(0) + 1);
     }
     usage["signalUpdatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    if let Some(saved) = state.store.put("algorithm_usage", &usage) {
-        state.bus.record("algorithm_usage", &saved);
+    if let Some(saved) = state.store.put(crate::kinds::improvement::ALGORITHM_USAGE, &usage) {
+        state.bus.record(crate::kinds::improvement::ALGORITHM_USAGE, &saved);
     }
 }
 
@@ -698,14 +697,14 @@ pub fn mark_unrated(state: &AppState, execution_id: &str, kind: &str, reason: &s
         "algorithm-usage-{}",
         crate::engine::memory::stable_id(&[execution_id, kind])
     );
-    let Some(mut usage) = state.store.get("algorithm_usage", &usage_id) else {
+    let Some(mut usage) = state.store.get(crate::kinds::improvement::ALGORITHM_USAGE, &usage_id) else {
         return;
     };
     usage["forceUnrated"] = json!(true);
     usage["unratedReason"] = json!(reason);
     usage["signalUpdatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    if let Some(saved) = state.store.put("algorithm_usage", &usage) {
-        state.bus.record("algorithm_usage", &saved);
+    if let Some(saved) = state.store.put(crate::kinds::improvement::ALGORITHM_USAGE, &usage) {
+        state.bus.record(crate::kinds::improvement::ALGORITHM_USAGE, &saved);
     }
 }
 
@@ -746,7 +745,7 @@ pub fn record_domain_outcome(
 
 fn apply_stat(state: &AppState, agent: &str, kind: &str, revision: &str, success: bool) {
     let id = stat_id(agent, kind, revision);
-    let mut stat = state.store.get("algorithm_stat", &id).unwrap_or_else(|| {
+    let mut stat = state.store.get(crate::kinds::improvement::ALGORITHM_STAT, &id).unwrap_or_else(|| {
         json!({
             "id": id,
             "agentId": agent,
@@ -769,8 +768,8 @@ fn apply_stat(state: &AppState, agent: &str, kind: &str, revision: &str, success
             / stat["uses"].as_u64().unwrap_or(1).max(1) as f64
     );
     stat["lastUsedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    if let Some(saved) = state.store.put("algorithm_stat", &stat) {
-        state.bus.record("algorithm_stat", &saved);
+    if let Some(saved) = state.store.put(crate::kinds::improvement::ALGORITHM_STAT, &stat) {
+        state.bus.record(crate::kinds::improvement::ALGORITHM_STAT, &saved);
     }
     // Collective statistics: a new bot starts from what the group has already
     // learned instead of a blank slate. A global agent already updated this
@@ -779,7 +778,7 @@ fn apply_stat(state: &AppState, agent: &str, kind: &str, revision: &str, success
         return;
     }
     let global_id = stat_id("global", kind, revision);
-    let mut global = state.store.get("algorithm_stat", &global_id).unwrap_or_else(|| {
+    let mut global = state.store.get(crate::kinds::improvement::ALGORITHM_STAT, &global_id).unwrap_or_else(|| {
         json!({
             "id": global_id,
             "agentId": "global",
@@ -802,8 +801,8 @@ fn apply_stat(state: &AppState, agent: &str, kind: &str, revision: &str, success
             / global["uses"].as_u64().unwrap_or(1).max(1) as f64
     );
     global["lastUsedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    if let Some(saved) = state.store.put("algorithm_stat", &global) {
-        state.bus.record("algorithm_stat", &saved);
+    if let Some(saved) = state.store.put(crate::kinds::improvement::ALGORITHM_STAT, &global) {
+        state.bus.record(crate::kinds::improvement::ALGORITHM_STAT, &saved);
     }
 }
 
@@ -836,7 +835,7 @@ pub fn finalize_execution(state: &AppState, execution: &Value) {
             {
                 usage["status"] = json!("excluded");
                 usage["reason"] = json!("deterministic shortcut: no model decision");
-                state.store.put("algorithm_usage", &usage);
+                state.store.put(crate::kinds::improvement::ALGORITHM_USAGE, &usage);
             }
         }
         return;
@@ -875,7 +874,7 @@ pub fn finalize_execution(state: &AppState, execution: &Value) {
                     json!("task outcome is not a verified success or failure");
             }
         }
-        state.store.put("algorithm_usage", &usage);
+        state.store.put(crate::kinds::improvement::ALGORITHM_USAGE, &usage);
     }
 }
 
@@ -923,7 +922,7 @@ pub fn rebuild_stats_from_usage(state: &AppState) -> Result<Value, String> {
 
     let outcomes = state
         .store
-        .all("execution")
+        .all(crate::kinds::execution::EXECUTION)
         .into_iter()
         .filter_map(|execution| {
             Some((
@@ -935,7 +934,7 @@ pub fn rebuild_stats_from_usage(state: &AppState) -> Result<Value, String> {
     let mut per_agent: BTreeMap<(String, String, String), Aggregate> = BTreeMap::new();
     let mut global: BTreeMap<(String, String), Aggregate> = BTreeMap::new();
     let (mut rated, mut unrated, mut skipped) = (0u64, 0u64, 0u64);
-    for mut usage in state.store.all("algorithm_usage") {
+    for mut usage in state.store.all(crate::kinds::improvement::ALGORITHM_USAGE) {
         match usage["status"].as_str() {
             Some("excluded" | "pending") => {
                 skipped += 1;
@@ -999,14 +998,14 @@ pub fn rebuild_stats_from_usage(state: &AppState) -> Result<Value, String> {
         }
         state
             .store
-            .put("algorithm_usage", &usage)
+            .put(crate::kinds::improvement::ALGORITHM_USAGE, &usage)
             .ok_or("could not persist rebuilt algorithm usage")?;
     }
     // The old counters cannot be repaired in place because they contain an
     // unknown mix of rated and unrated runs. Replace them with aggregates.
-    for stat in state.store.all("algorithm_stat") {
+    for stat in state.store.all(crate::kinds::improvement::ALGORITHM_STAT) {
         if let Some(id) = stat["id"].as_str() {
-            state.store.remove("algorithm_stat", id);
+            state.store.remove(crate::kinds::improvement::ALGORITHM_STAT, id);
         }
     }
     let mut written = 0usize;
@@ -1030,7 +1029,7 @@ pub fn rebuild_stats_from_usage(state: &AppState) -> Result<Value, String> {
         });
         state
             .store
-            .put("algorithm_stat", &record)
+            .put(crate::kinds::improvement::ALGORITHM_STAT, &record)
             .ok_or("could not persist rebuilt algorithm statistics")?;
         Ok(())
     };
@@ -1095,7 +1094,7 @@ pub fn register(state: &AppState, body: &Value) -> Result<Value, String> {
         "algorithm-{}",
         crate::engine::memory::stable_id(&[kind, name, variant, &parameters.to_string()])
     );
-    if let Some(existing) = state.store.get("algorithm", &id) {
+    if let Some(existing) = state.store.get(crate::kinds::improvement::ALGORITHM, &id) {
         return Ok(existing);
     }
     let record = json!({
@@ -1114,10 +1113,10 @@ pub fn register(state: &AppState, body: &Value) -> Result<Value, String> {
     });
     state
         .store
-        .put("algorithm", &record)
+        .put(crate::kinds::improvement::ALGORITHM, &record)
         .ok_or_else(|| "algorithm could not be stored".into())
         .map(|saved| {
-            state.bus.record("algorithm", &saved);
+            state.bus.record(crate::kinds::improvement::ALGORITHM, &saved);
             state.store.audit(
                 "algorithm.registered",
                 json!({"id": saved["id"], "kind": kind, "name": name}),
@@ -1127,7 +1126,7 @@ pub fn register(state: &AppState, body: &Value) -> Result<Value, String> {
 }
 
 pub fn activate(state: &AppState, id: &str) -> Result<Value, String> {
-    let Some(algorithm) = state.store.get("algorithm", id) else {
+    let Some(algorithm) = state.store.get(crate::kinds::improvement::ALGORITHM, id) else {
         return Err("algorithm not found".into());
     };
     let kind = algorithm["kind"].as_str().unwrap_or("").to_string();
@@ -1136,7 +1135,7 @@ pub fn activate(state: &AppState, id: &str) -> Result<Value, String> {
         return Err("retired algorithm implementation is read-only".into());
     }
     let mut records = Vec::new();
-    for mut other in state.store.all("algorithm") {
+    for mut other in state.store.all(crate::kinds::improvement::ALGORITHM) {
         if other["kind"].as_str() == Some(kind.as_str())
             && other["status"].as_str() == Some("active")
             && other["id"].as_str() != Some(id)
@@ -1157,7 +1156,7 @@ pub fn activate(state: &AppState, id: &str) -> Result<Value, String> {
     }
     state.store.transaction(&transaction)?;
     for (_, value) in &transaction {
-        state.bus.record("algorithm", value);
+        state.bus.record(crate::kinds::improvement::ALGORITHM, value);
     }
     state.store.audit(
         "algorithm.activated",
@@ -1175,7 +1174,7 @@ pub fn activate(state: &AppState, id: &str) -> Result<Value, String> {
 /// Promotion with evidence. Deterministic evaluation must recommend the exact
 /// winner for this kind unless the caller explicitly asks for a manual switch.
 pub fn activate_checked(state: &AppState, id: &str, force: bool) -> Result<Value, String> {
-    let Some(algorithm) = state.store.get("algorithm", id) else {
+    let Some(algorithm) = state.store.get(crate::kinds::improvement::ALGORITHM, id) else {
         return Err("algorithm not found".into());
     };
     if !algorithm["kind"].as_str().is_some_and(|kind|
@@ -1186,7 +1185,7 @@ pub fn activate_checked(state: &AppState, id: &str, force: bool) -> Result<Value
     if !force && algorithm["status"].as_str() != Some("active") {
         let kind = algorithm["kind"].as_str().unwrap_or("");
         let implementation = algorithm["implementation"].as_str().unwrap_or("");
-        let promoted = state.store.all("algorithm_eval").into_iter().any(|record| {
+        let promoted = state.store.all(crate::kinds::improvement::ALGORITHM_EVAL).into_iter().any(|record| {
             record["dimensions"].as_array().is_some_and(|rows| {
                 rows.iter().any(|row| {
                     row["kind"].as_str() == Some(kind)
@@ -1211,11 +1210,11 @@ pub fn activate_checked(state: &AppState, id: &str, force: bool) -> Result<Value
 }
 
 pub fn disable(state: &AppState, id: &str) -> Option<Value> {
-    let mut algorithm = state.store.get("algorithm", id)?;
+    let mut algorithm = state.store.get(crate::kinds::improvement::ALGORITHM, id)?;
     algorithm["status"] = json!("disabled");
     algorithm["disabledAt"] = json!(chrono::Utc::now().to_rfc3339());
-    let saved = state.store.put("algorithm", &algorithm)?;
-    state.bus.record("algorithm", &saved);
+    let saved = state.store.put(crate::kinds::improvement::ALGORITHM, &algorithm)?;
+    state.bus.record(crate::kinds::improvement::ALGORITHM, &saved);
     state.store.audit(
         "algorithm.disabled",
         json!({"id": id, "kind": algorithm["kind"], "revision": algorithm["revision"]}),
@@ -1310,12 +1309,12 @@ mod tests {
     #[test]
     fn unsupported_active_forgetting_policy_migrates_to_never() {
         let (state, dir) = state();
-        state.store.put("algorithm", &json!({
+        state.store.put(crate::kinds::improvement::ALGORITHM, &json!({
             "id":"legacy-decay", "kind":"memory.forgetting",
             "implementation":"decay", "name":"decay", "status":"active"
         }));
         seed(&state);
-        assert_eq!(state.store.get("algorithm", "legacy-decay").unwrap()["status"], "retired");
+        assert_eq!(state.store.get(crate::kinds::improvement::ALGORITHM, "legacy-decay").unwrap()["status"], "retired");
         assert_eq!(active(&state, "memory.forgetting").unwrap()["implementation"], "never");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1323,14 +1322,14 @@ mod tests {
     #[test]
     fn legacy_only_database_seeds_new_kernel_without_deleting_history() {
         let (state,dir)=state();
-        state.store.put("algorithm",&json!({
+        state.store.put(crate::kinds::improvement::ALGORITHM,&json!({
             "id":"legacy-only","kind":"task.decomposition",
             "implementation":"numbered-first","status":"active",
             "name":"archived-owner-rule","revision":"old"
         }));
         let selected=choose_for_agent(&state,"task.decomposition",None,None).unwrap();
         assert_eq!(selected["implementation"],"acceptance-lineage-dag-2026");
-        assert_eq!(state.store.get("algorithm","legacy-only").unwrap()
+        assert_eq!(state.store.get(crate::kinds::improvement::ALGORITHM,"legacy-only").unwrap()
             ["status"],"active","historical record is not deleted or rewritten");
         assert!(active(&state,"task.decomposition")
             .is_some_and(|item| item["implementation"]=="acceptance-lineage-dag-2026"));
@@ -1355,9 +1354,9 @@ mod tests {
         assert!(graph["qualityScore"].is_null());
         let usage_id=format!("algorithm-usage-{}",
             crate::engine::memory::stable_id(&["run-2026","task.decomposition"]));
-        assert_eq!(state.store.get("algorithm_usage",&usage_id).unwrap()["revision"],
+        assert_eq!(state.store.get(crate::kinds::improvement::ALGORITHM_USAGE,&usage_id).unwrap()["revision"],
             selected["revision"]);
-        state.store.put("algorithm",&json!({
+        state.store.put(crate::kinds::improvement::ALGORITHM,&json!({
             "id":"old-split","kind":"task.decomposition","implementation":"clause-split",
             "name":"old","status":"active","revision":"legacy",
         }));
@@ -1386,7 +1385,7 @@ mod tests {
         })).unwrap();
         let id=candidate["id"].as_str().unwrap();
         assert!(activate_checked(&state,id,false).is_err());
-        state.store.put("algorithm_eval",&json!({
+        state.store.put(crate::kinds::improvement::ALGORITHM_EVAL,&json!({
             "id":"proof-eval-1","dimensions":[
                 {"kind":"memory.rerank","winner":"evidence-lineage-2026",
                  "recommendation":"promote"}
@@ -1397,7 +1396,7 @@ mod tests {
         assert!(register(&state,&json!({
             "kind":"memory.rerank","name":"legacy-bm25","implementation":"bm25"
         })).is_err());
-        state.store.put("algorithm",&json!({
+        state.store.put(crate::kinds::improvement::ALGORITHM,&json!({
             "id":"old-bm25","kind":"memory.rerank",
             "implementation":"bm25","name":"archived-bm25","status":"active"
         }));
@@ -1457,12 +1456,12 @@ mod tests {
             "parameters":{"usesWeight":999.0}
         })).unwrap();
         assert_eq!(candidate["status"], "available");
-        for mut item in state.store.all("algorithm") {
+        for mut item in state.store.all(crate::kinds::improvement::ALGORITHM) {
             if item["kind"] == "memory.importance"
                 && item["id"] != candidate["id"]
             {
                 item["status"] = json!("disabled");
-                state.store.put("algorithm", &item);
+                state.store.put(crate::kinds::improvement::ALGORITHM, &item);
             }
         }
         assert!(choose_for_agent(
@@ -1485,14 +1484,14 @@ mod tests {
             "implementation":"block-write-without-read",
             "parameters":{}
         })).unwrap();
-        state.store.put("algorithm_stat",&json!({
+        state.store.put(crate::kinds::improvement::ALGORITHM_STAT,&json!({
             "id":"pretend-success","agentId":"global","kind":"tool.selection",
             "revision":alternative["revision"],"uses":10000,
             "successes":10000,"failures":0,
         }));
         let chosen=choose_for_agent(&state,"tool.selection",None,Some("owner-run")).unwrap();
         assert_eq!(chosen["id"],owner["id"]);
-        let usage=state.store.all("algorithm_usage").into_iter()
+        let usage=state.store.all(crate::kinds::improvement::ALGORITHM_USAGE).into_iter()
             .find(|row|row["executionId"]=="owner-run").unwrap();
         assert_eq!(usage["revision"],owner["revision"]);
         let _=std::fs::remove_dir_all(dir);
@@ -1604,7 +1603,7 @@ mod tests {
             &state, "verification.predicate", Some("agent-a"), Some("exec-1"),
         )
         .expect("algorithm");
-        assert!(state.store.all("algorithm_usage").iter().any(|usage| {
+        assert!(state.store.all(crate::kinds::improvement::ALGORITHM_USAGE).iter().any(|usage| {
             usage["executionId"] == "exec-1"
                 && usage["agentId"] == "agent-a"
                 && usage["revision"] == chosen["revision"]
@@ -1613,7 +1612,7 @@ mod tests {
             &state,
             &json!({"id":"exec-1","agentId":"agent-a","taskOutcome":"succeeded"}),
         );
-        let stats = state.store.all("algorithm_stat");
+        let stats = state.store.all(crate::kinds::improvement::ALGORITHM_STAT);
         let local = stats.iter().find(|stat| {
             stat["agentId"] == "agent-a"
                 && stat["revision"] == chosen["revision"]
@@ -1643,7 +1642,7 @@ mod tests {
         );
         let stat = state
             .store
-            .all("algorithm_stat")
+            .all(crate::kinds::improvement::ALGORITHM_STAT)
             .into_iter()
             .find(|stat| {
                 stat["agentId"] == "agent-a"
@@ -1679,7 +1678,7 @@ mod tests {
             assert!(
                 !state
                     .store
-                    .all("algorithm_stat")
+                    .all(crate::kinds::improvement::ALGORITHM_STAT)
                     .iter()
                     .any(|stat| stat["revision"] == chosen["revision"]),
                 "unverified chat created a failure statistic"
@@ -1687,7 +1686,7 @@ mod tests {
         }
         let unrated = state
             .store
-            .all("algorithm_usage")
+            .all(crate::kinds::improvement::ALGORITHM_USAGE)
             .into_iter()
             .filter(|usage| usage["status"] == "unrated")
             .count();
@@ -1729,8 +1728,7 @@ mod tests {
         );
         // Simulate the old polluted record: 9 fake failures on top of the
         // genuine signal.
-        state.store.put(
-            "algorithm_stat",
+        state.store.put(crate::kinds::improvement::ALGORITHM_STAT,
             &json!({
                 "id": stat_id("agent-a", "context.selection", chosen["revision"].as_str().unwrap()),
                 "agentId":"agent-a","kind":"context.selection",
@@ -1741,7 +1739,7 @@ mod tests {
         assert_eq!(report["unrated"], 1, "{report}");
         let rated = report["rated"].as_u64().unwrap();
         assert_eq!(rated, 1, "{report}");
-        let stats = state.store.all("algorithm_stat");
+        let stats = state.store.all(crate::kinds::improvement::ALGORITHM_STAT);
         assert_eq!(stats.len(), 2, "local + global only: {stats:?}");
         for stat in &stats {
             assert_eq!(stat["uses"], 1, "{stat}");
@@ -1757,7 +1755,7 @@ mod tests {
         let (state,dir)=state();
         seed(&state);
         let expected=active(&state,"tool.selection").unwrap();
-        let all=state.store.all("algorithm");
+        let all=state.store.all(crate::kinds::improvement::ALGORITHM);
         let scoped=state.store.algorithms_for_kind("tool.selection").unwrap();
         assert!(!scoped.is_empty());
         assert!(scoped.len()<all.len());
@@ -1816,7 +1814,7 @@ mod tests {
         );
         let stats = state
             .store
-            .all("algorithm_stat")
+            .all(crate::kinds::improvement::ALGORITHM_STAT)
             .into_iter()
             .filter(|stat| stat["revision"] == chosen["revision"])
             .collect::<Vec<_>>();
@@ -1833,16 +1831,14 @@ mod tests {
         seed(&state);
         let algorithm = active(&state, "strategy.selection").unwrap();
         let revision = algorithm["revision"].as_str().unwrap().to_string();
-        state.store.put(
-            "algorithm_stat",
+        state.store.put(crate::kinds::improvement::ALGORITHM_STAT,
             &json!({
                 "id":"agent-stat","agentId":"agent-a","kind":"strategy.selection",
                 "revision":revision,"uses":4,"successes":3,"failures":1,
                 "successRate":0.75,"lastUsedAt":"2026-01-01T00:00:00Z"
             }),
         );
-        state.store.put(
-            "algorithm_stat",
+        state.store.put(crate::kinds::improvement::ALGORITHM_STAT,
             &json!({
                 "id":"global-stat","agentId":"global","kind":"strategy.selection",
                 "revision":revision,"uses":4,"successes":3,"failures":1,

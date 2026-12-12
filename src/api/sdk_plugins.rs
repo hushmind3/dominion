@@ -74,7 +74,7 @@ pub async fn enroll(State(state):State<AppState>,Json(body):Json<Value>)->Respon
     let Some(name)=body["name"].as_str().map(str::trim).filter(|n|!n.is_empty()&&n.len()<=200&&!n.chars().any(char::is_control))else{
         return error(StatusCode::BAD_REQUEST,"Plugin name is required (max 200 bytes)");
     };
-    let Some(agent)=body["agentId"].as_str().filter(|id|state.store.get("agent",id).is_some())else{
+    let Some(agent)=body["agentId"].as_str().filter(|id|state.store.get(crate::kinds::agent::AGENT,id).is_some())else{
         return error(StatusCode::BAD_REQUEST,"Select an existing agent for this plugin");
     };
     if state.store.count_kind(KIND)>=128{return error(StatusCode::TOO_MANY_REQUESTS,"SDK plugin registry is full");}
@@ -135,13 +135,13 @@ pub async fn start(State(state):State<AppState>,Path(id):Path<String>,headers:He
     // override workspace, agent, verification shell command or budgets.
     // Resolve earlier requests even if the selected agent is currently gone.
     // A retry never starts another run; credential check still applies.
-    if let Some(claim)=state.store.get("sdk_plugin_claim",&key){
+    if let Some(claim)=state.store.get(crate::kinds::execution::SDK_PLUGIN_CLAIM,&key){
         if claim["pluginId"]!=id||claim["fingerprint"]!=fingerprint{
             return error(StatusCode::CONFLICT,"Idempotency key already used for another instruction");
         }
         return read_own(&state,&id,claim["runId"].as_str().unwrap_or(""));
     }
-    let Some(agent)=plugin["agentId"].as_str().and_then(|agent|state.store.get("agent",agent))else{
+    let Some(agent)=plugin["agentId"].as_str().and_then(|agent|state.store.get(crate::kinds::agent::AGENT,agent))else{
         return error(StatusCode::CONFLICT,"The registered agent is no longer available");
     };
     let input:sdk::Start=match serde_json::from_value(json!({"instruction":instruction,
@@ -165,16 +165,16 @@ pub async fn start(State(state):State<AppState>,Path(id):Path<String>,headers:He
     };
     if created {
         if let Some(row)=state.store.get(KIND,&id){state.bus.record(KIND,&public(row));}
-        state.bus.record("sdk_run",&run);
+        state.bus.record(crate::kinds::execution::SDK_RUN,&run);
         sdk::launch(state.clone(),run,false);
     }
-    let Some(row)=state.store.get("sdk_run",&run_id).filter(|r|r["sdkPluginId"]==id)else{
+    let Some(row)=state.store.get(crate::kinds::execution::SDK_RUN,&run_id).filter(|r|r["sdkPluginId"]==id)else{
         return error(StatusCode::CONFLICT,"Existing SDK task missing; will not replay");
     };
     (if created{StatusCode::ACCEPTED}else{StatusCode::OK},Json(sdk::public_view(&state,row))).into_response()
 }
 fn read_own(state:&AppState,id:&str,run_id:&str)->Response{
-    match state.store.get("sdk_run",run_id).filter(|r|r["sdkPluginId"]==id){
+    match state.store.get(crate::kinds::execution::SDK_RUN,run_id).filter(|r|r["sdkPluginId"]==id){
         Some(row)=>Json(sdk::public_view(state,row)).into_response(),
         None=>error(StatusCode::NOT_FOUND,"SDK task not found")
     }
@@ -192,7 +192,7 @@ mod tests{
         let root=std::env::temp_dir().join(format!("sdk-plugin-{}",uuid::Uuid::new_v4()));
         let cfg=crate::config::Config{port:0,data_dir:root.clone(),web_dir:root.clone(),workspace:root};
         let state=AppState::new(cfg.clone(),crate::db::Store::open(&cfg.db_path()).unwrap(),crate::vault::Vault::open(&cfg.key_path()));
-        state.store.put("agent",&json!({"id":"agent","name":"Test agent"})).unwrap();
+        state.store.put(crate::kinds::agent::AGENT,&json!({"id":"agent","name":"Test agent"})).unwrap();
         state
     }
     fn headers(secret:&str)->HeaderMap{
@@ -215,7 +215,7 @@ mod tests{
         assert_eq!(heartbeat(State(app.clone()),Path("one".into()),headers(secret)).await.status(),StatusCode::OK);
         assert!(app.store.get(KIND,"one").unwrap()["lastSeenAt"].is_string());
         assert!(authenticate(&app,"two",&headers(secret)).is_err());
-        app.store.put("sdk_run",&json!({"id":"other","sdkPluginId":"two"})).unwrap();
+        app.store.put(crate::kinds::execution::SDK_RUN,&json!({"id":"other","sdkPluginId":"two"})).unwrap();
         assert_eq!(one(State(app.clone()),Path(("one".into(),"other".into())),headers(secret)).await.status(),StatusCode::NOT_FOUND);
         let rotated=body(rotate(State(app.clone()),Path("one".into())).await).await;
         assert!(authenticate(&app,"one",&headers(secret)).is_err());
@@ -237,7 +237,7 @@ mod tests{
         assert_eq!(app.store.claim_plugin_sdk_run("p","hash","key2","fp",&session,&run).unwrap_err(),"active_limit");
         app.store.patch_if(KIND,"p","status",&json!("enabled"),&json!({"status":"disabled"})).unwrap();
         assert_eq!(app.store.claim_plugin_sdk_run("p","hash","key3","fp",&session,&run).unwrap_err(),"credential_changed");
-        assert_eq!(app.store.count_kind("sdk_run"),1);
+        assert_eq!(app.store.count_kind(crate::kinds::execution::SDK_RUN),1);
         let _=std::fs::remove_dir_all(&app.config.data_dir);
     }
     #[test]

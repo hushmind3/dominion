@@ -119,8 +119,7 @@ pub(super) fn reusable_decision<'a>(
 fn consume_decision(state: &AppState, id: &str, execution_id: &str, operation_id: &str) -> bool {
     state
         .store
-        .patch_if(
-            "approval",
+        .patch_if(crate::kinds::approval::APPROVAL,
             id,
             "consumed",
             &Value::Null,
@@ -152,8 +151,7 @@ pub(super) fn close_pending_approvals(state: &AppState, session_id: &str) {
             continue;
         };
         state.approvals.lock().unwrap().remove(id);
-        if let Some(saved) = state.store.patch_if(
-            "approval",
+        if let Some(saved) = state.store.patch_if(crate::kinds::approval::APPROVAL,
             id,
             "status",
             &json!("pending"),
@@ -191,7 +189,7 @@ pub(super) fn expire_stale_approvals(state: &AppState) -> usize {
             // Legacy records without a timestamp cannot retain an orphaned
             // pending request when its original execution no longer runs.
             None => record["runId"].as_str().is_none_or(|run_id| {
-                state.store.get("execution", run_id)
+                state.store.get(crate::kinds::execution::EXECUTION, run_id)
                     .is_none_or(|execution| execution["status"] != "running")
             }),
         };
@@ -199,8 +197,7 @@ pub(super) fn expire_stale_approvals(state: &AppState) -> usize {
             continue;
         }
         let Some(id) = record["id"].as_str() else { continue };
-        if let Some(saved) = state.store.patch_if(
-            "approval", id, "status", &json!("pending"), &json!({
+        if let Some(saved) = state.store.patch_if(crate::kinds::approval::APPROVAL, id, "status", &json!("pending"), &json!({
                 "status":"expired",
                 "decision":"deny",
                 "resolvedAt":now.to_rfc3339(),
@@ -228,7 +225,7 @@ pub(super) async fn request_approval(
 ) -> bool {
     let policy = state
         .store
-        .get("policy", "default")
+        .get(crate::kinds::policy::POLICY, "default")
         .unwrap_or_else(|| json!({}));
     if policy
         .get("autoApproveAll")
@@ -250,7 +247,7 @@ pub(super) async fn request_approval(
     // it only adds trust the owner already expressed for this session.
     let session = state
         .store
-        .get("session", session_id)
+        .get(crate::kinds::session::SESSION, session_id)
         .unwrap_or_else(|| json!({}));
     if session["autoApproveAll"].as_bool() == Some(true) {
         return true;
@@ -277,7 +274,7 @@ pub(super) async fn request_approval(
     }
 
     let digest = args_digest(tool, args);
-    let execution = state.store.get("execution", execution_id).unwrap_or(Value::Null);
+    let execution = state.store.get(crate::kinds::execution::EXECUTION, execution_id).unwrap_or(Value::Null);
     let task_id = execution["taskId"].as_str().unwrap_or("").to_string();
     let task_revision = execution["taskRevision"].as_str().unwrap_or("").to_string();
     let operation_key = match procedure_node {
@@ -305,7 +302,7 @@ pub(super) async fn request_approval(
     };
     let executions = existing.iter().filter_map(|candidate| {
         candidate["runId"].as_str()
-            .and_then(|run_id| state.store.get("execution",run_id))
+            .and_then(|run_id| state.store.get(crate::kinds::execution::EXECUTION,run_id))
     }).collect::<Vec<_>>();
     if let Some(decision) = reusable_decision(
         &existing, &executions, &lineage, chrono::Utc::now(),
@@ -326,8 +323,7 @@ pub(super) async fn request_approval(
 
     let id = uuid::Uuid::new_v4().to_string();
     let (sender, receiver) = oneshot::channel();
-    let record = state.store.put(
-        "approval",
+    let record = state.store.put(crate::kinds::approval::APPROVAL,
         &json!({
             "id": id,
             "sessionId": session_id,
@@ -384,8 +380,7 @@ pub(super) async fn request_approval(
         Ok(Err(_)) => (false, "cancelled"),
         Err(_) => (false, "expired"),
     };
-    let resolved = state.store.patch_if(
-        "approval",
+    let resolved = state.store.patch_if(crate::kinds::approval::APPROVAL,
         &id,
         "status",
         &json!("pending"),
@@ -414,7 +409,7 @@ pub(crate) fn resolve(
     if id.is_empty() {
         return Err(("bad_request", "승인 id 가 필요합니다.".into()));
     }
-    let Some(record) = state.store.get("approval", id) else {
+    let Some(record) = state.store.get(crate::kinds::approval::APPROVAL, id) else {
         return Err(("not_found", "승인 요청을 찾을 수 없습니다.".into()));
     };
     let current_status = record["status"].as_str().unwrap_or("");
@@ -425,8 +420,7 @@ pub(crate) fn resolve(
     // decision is still stored, so a matching retry can consume it once.
     let has_waiter = state.approvals.lock().unwrap().contains_key(id);
     let decided_at = chrono::Utc::now().to_rfc3339();
-    let Some(saved) = state.store.patch_if(
-        "approval",
+    let Some(saved) = state.store.patch_if(crate::kinds::approval::APPROVAL,
         id,
         "status",
         &json!(current_status),
@@ -445,8 +439,7 @@ pub(crate) fn resolve(
     // decision. Only update orphaned=true for such a failed delivery; the
     // journal must publish the actual persisted outcome, not a stale estimate.
     let committed = if has_waiter && !delivered {
-        state.store.patch_if(
-            "approval",
+        state.store.patch_if(crate::kinds::approval::APPROVAL,
             id,
             "status",
             &json!(if allow { "approved" } else { "denied" }),
@@ -497,16 +490,16 @@ mod tests {
             ("fresh", "pending", fresh.as_str()),
             ("decided", "approved", old.as_str()),
         ] {
-            state.store.put("approval", &json!({
+            state.store.put(crate::kinds::approval::APPROVAL, &json!({
                 "id":id, "status":status, "runId":"old-run",
                 "requestedAt":requested_at,
             }));
         }
         assert_eq!(expire_stale_approvals(&state), 1);
-        assert_eq!(state.store.get("approval","old").unwrap()["status"], "expired");
-        assert_eq!(state.store.get("approval","old").unwrap()["decision"], "deny");
-        assert_eq!(state.store.get("approval","fresh").unwrap()["status"], "pending");
-        assert_eq!(state.store.get("approval","decided").unwrap()["status"], "approved");
+        assert_eq!(state.store.get(crate::kinds::approval::APPROVAL,"old").unwrap()["status"], "expired");
+        assert_eq!(state.store.get(crate::kinds::approval::APPROVAL,"old").unwrap()["decision"], "deny");
+        assert_eq!(state.store.get(crate::kinds::approval::APPROVAL,"fresh").unwrap()["status"], "pending");
+        assert_eq!(state.store.get(crate::kinds::approval::APPROVAL,"decided").unwrap()["status"], "approved");
         assert_eq!(expire_stale_approvals(&state), 0, "no second expiration");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -530,7 +523,7 @@ mod tests {
             ("already-used","task-1","dead-run",true),
             ("live-effect","task-1","current-run",false),
         ] {
-            state.store.put("approval",&json!({
+            state.store.put(crate::kinds::approval::APPROVAL,&json!({
                 "id":id,"sessionId":"s1","taskId":task,
                 "taskRevision":"rev-1","operationKey":"tool:digest-1",
                 "tool":"workspace_write","argsDigest":"digest-1",
@@ -538,10 +531,10 @@ mod tests {
                 "runId":origin,"decidedAt":now,
             }));
         }
-        state.store.put("execution",&json!({
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({
             "id":"dead-run","taskId":"task-1","status":"interrupted",
         }));
-        state.store.put("execution",&json!({
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({
             "id":"current-run","taskId":"task-1","status":"running",
         }));
         let candidates=state.store.reusable_approvals_for_lineage(
@@ -551,7 +544,7 @@ mod tests {
         assert_eq!(candidates.len(),2,
             "query must exclude foreign task and consumed old consent");
         let executions=candidates.iter().filter_map(|row|row["runId"].as_str()
-            .and_then(|id|state.store.get("execution",id))).collect::<Vec<_>>();
+            .and_then(|id|state.store.get(crate::kinds::execution::EXECUTION,id))).collect::<Vec<_>>();
         let lineage=ApprovalLineage{
             session_id:"s1",task_id:"task-1",task_revision:"rev-1",
             operation_key:"tool:digest-1",tool:"workspace_write",
@@ -679,20 +672,19 @@ mod tests {
         let vault = Vault::open(&config.key_path());
         let state = AppState::new(config, store, vault);
 
-        state.store.put(
-            "approval",
+        state.store.put(crate::kinds::approval::APPROVAL,
             &json!({"id":"a1","status":"pending","tool":"workspace_write"}),
         );
         assert!(state
             .store
-            .patch_if("approval", "a1", "status", &json!("pending"), &json!({"status":"approved"}))
+            .patch_if(crate::kinds::approval::APPROVAL, "a1", "status", &json!("pending"), &json!({"status":"approved"}))
             .is_some());
         // A second resolve must not overwrite the first decision.
         assert!(state
             .store
-            .patch_if("approval", "a1", "status", &json!("pending"), &json!({"status":"denied"}))
+            .patch_if(crate::kinds::approval::APPROVAL, "a1", "status", &json!("pending"), &json!({"status":"denied"}))
             .is_none());
-        assert_eq!(state.store.get("approval", "a1").unwrap()["status"], "approved");
+        assert_eq!(state.store.get(crate::kinds::approval::APPROVAL, "a1").unwrap()["status"], "approved");
 
         assert!(consume_decision(&state, "a1", "exec", "op"));
         assert!(!consume_decision(&state, "a1", "exec", "op"));
@@ -718,8 +710,7 @@ mod tests {
 
         // A session granted a specific tool approves that tool immediately,
         // with no pending record left behind for the owner to resolve.
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"s-delegate","autoApprove":["workspace_write"]}),
         ).unwrap();
         let allowed = request_approval(
@@ -728,23 +719,23 @@ mod tests {
         ).await;
         assert!(allowed, "a granted tool must be auto-approved");
         assert!(
-            state.store.all("approval").is_empty(),
+            state.store.all(crate::kinds::approval::APPROVAL).is_empty(),
             "no pending record may be created for a granted tool"
         );
 
         // autoApproveAll covers every tool, whatever it is.
-        state.store.put("session", &json!({"id":"s-all","autoApproveAll":true})).unwrap();
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s-all","autoApproveAll":true})).unwrap();
         let allowed = request_approval(
             &state, &tx, "s-all", "computer_click", &json!({}), "exec-2", "op-2", None,
         ).await;
         assert!(allowed, "autoApproveAll must cover any tool");
-        assert!(state.store.all("approval").is_empty());
+        assert!(state.store.all(crate::kinds::approval::APPROVAL).is_empty());
 
         // A session with no grant and minimum autonomy still falls through to
         // the interactive path: a pending record is created and waits for an
         // owner decision. The future is spawned so it actually runs while we
         // drive the decision.
-        state.store.put("session", &json!({"id":"s-plain","autonomyLevel":"minimum"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s-plain","autonomyLevel":"minimum"})).unwrap();
         let state_bg = state.clone();
         let tx_bg = tx.clone();
         let args_bg = json!({"path":"b.txt","content":"y"});
@@ -760,7 +751,7 @@ mod tests {
             for _ in 0..40 {
                 if let Some(record) = state
                     .store
-                    .all("approval")
+                    .all(crate::kinds::approval::APPROVAL)
                     .into_iter()
                     .find(|record| record["runId"] == "exec-3")
                 {
@@ -792,7 +783,7 @@ mod tests {
             .expect("the spawned approval must complete");
         assert!(!denied, "a denied request must not allow the tool");
         assert_eq!(
-            state.store.get("approval", &id).unwrap()["status"],
+            state.store.get(crate::kinds::approval::APPROVAL, &id).unwrap()["status"],
             "denied"
         );
 
@@ -814,8 +805,7 @@ mod tests {
 
         // A maximum-autonomy session runs sensitive work unattended: a plain
         // file write is auto-approved with no pending record.
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"s-max","autonomyLevel":"maximum"}),
         ).unwrap();
         let allowed = request_approval(
@@ -823,7 +813,7 @@ mod tests {
             &json!({"path":"auto.txt","content":"x"}), "exec-m1", "op-m1", None,
         ).await;
         assert!(allowed, "maximum autonomy must auto-approve sensitive work");
-        assert!(state.store.all("approval").is_empty());
+        assert!(state.store.all(crate::kinds::approval::APPROVAL).is_empty());
 
         // The same session still surfaces money/identity: a checkout action
         // raises a pending approval instead of running silently.
@@ -841,7 +831,7 @@ mod tests {
             for _ in 0..40 {
                 if let Some(record) = state
                     .store
-                    .all("approval")
+                    .all(crate::kinds::approval::APPROVAL)
                     .into_iter()
                     .find(|record| record["runId"] == "exec-m2")
                 {

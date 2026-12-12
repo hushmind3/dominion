@@ -128,7 +128,7 @@ async fn cleanup(state:&AppState,row:&Value){
         if let Some(parent)=path.parent(){let _=tokio::fs::remove_dir(parent).await;}
     }
 }
-fn change(state:&AppState,id:&str){state.bus.record("sdk_extension",&json!({"id":id,"packageChanged":true}));}
+fn change(state:&AppState,id:&str){state.bus.record(crate::kinds::execution::SDK_EXTENSION,&json!({"id":id,"packageChanged":true}));}
 async fn snapshot(state:&AppState,id:&str)->Result<Value,Response>{
     let mut children=state.managed_apps.lock().await;
     let mut running=false;let mut exit_code=None;
@@ -227,7 +227,7 @@ pub async fn start(State(state):State<AppState>,Path(id):Path<String>,Json(input
     let _guard=match registry::lock(&state,&id){Ok(g)=>g,Err(r)=>return r};
     let registration=match registry::load(&state,&id){Ok(r)=>r,Err(r)=>return r};
     if !registration.enabled||!input.trust_executable{return error(StatusCode::CONFLICT,"Enable the app and explicitly trust its executable")}
-    let Some(grant)=state.store.get("sdk_extension_grant",&id)else{return error(StatusCode::UNAUTHORIZED,"Issue an app credential first")};
+    let Some(grant)=state.store.get(crate::kinds::execution::SDK_EXTENSION_GRANT,&id)else{return error(StatusCode::UNAUTHORIZED,"Issue an app credential first")};
     let expected=grant["tokenSha256"].as_str().unwrap_or("");
     let actual=digest(input.token.as_bytes());
     if input.token.len()!=64||expected.len()!=64||actual.bytes().zip(expected.bytes()).fold(0u8,|d,(a,b)|d|(a^b))!=0{

@@ -61,15 +61,15 @@ pub async fn status(State(state): State<AppState>) -> Json<Value> {
         "engine": "rust",
         "executionKernel": "dominion-core",
         "executionKernelOrigin": "branch1",
-        "providers": state.store.count("provider"),
-        "agents": state.store.count("agent"),
-        "sessions": state.store.count("session"),
-        "rooms": state.store.count("room"),
-        "mcp": state.store.count("mcp"),
-        "skills": state.store.count("skill"),
-        "memories": state.store.count("memory"),
+        "providers": state.store.count(crate::kinds::provider::PROVIDER),
+        "agents": state.store.count(crate::kinds::agent::AGENT),
+        "sessions": state.store.count(crate::kinds::session::SESSION),
+        "rooms": state.store.count(crate::kinds::room::ROOM),
+        "mcp": state.store.count(crate::kinds::plugin::MCP),
+        "skills": state.store.count(crate::kinds::agent::SKILL),
+        "memories": state.store.count(crate::kinds::memory::MEMORY),
         "jobs": running,
-        "executions": state.store.count("execution"),
+        "executions": state.store.count(crate::kinds::execution::EXECUTION),
         "workspace": state.config.workspace.to_string_lossy(),
         "data": state.config.data_dir.to_string_lossy(),
     }))
@@ -183,11 +183,11 @@ pub async fn model_usage(State(state): State<AppState>) -> Json<Value> {
 }
 
 pub async fn run_wakes(State(state): State<AppState>) -> Json<Value> {
-    Json(json!(state.store.all("run_wake")))
+    Json(json!(state.store.all(crate::kinds::task::RUN_WAKE)))
 }
 
 pub async fn experiment_requests(State(state): State<AppState>) -> Json<Value> {
-    Json(json!(state.store.all("experiment_request")))
+    Json(json!(state.store.all(crate::kinds::policy::EXPERIMENT_REQUEST)))
 }
 
 pub async fn policies(State(state): State<AppState>) -> Json<Value> {
@@ -195,7 +195,7 @@ pub async fn policies(State(state): State<AppState>) -> Json<Value> {
 }
 
 pub async fn policy_searches(State(state): State<AppState>) -> Json<Value> {
-    Json(json!(state.store.all("policy_search")))
+    Json(json!(state.store.all(crate::kinds::policy::POLICY_SEARCH)))
 }
 
 pub async fn policy_patches(State(state): State<AppState>) -> Json<Value> {
@@ -203,7 +203,7 @@ pub async fn policy_patches(State(state): State<AppState>) -> Json<Value> {
 }
 
 pub async fn scheduler_runs(State(state): State<AppState>) -> Json<Value> {
-    let mut runs = state.store.all("scheduler_run");
+    let mut runs = state.store.all(crate::kinds::job::SCHEDULER_RUN);
     runs.sort_by(|a, b| {
         b["startedAt"]
             .as_str()
@@ -247,7 +247,7 @@ pub async fn create_backup(State(state): State<AppState>) -> axum::response::Res
 // ----------------------------------------------------------------- translate
 
 pub async fn model_route(State(state): State<AppState>) -> Json<Value> {
-    let providers = state.store.all("provider");
+    let providers = state.store.all(crate::kinds::provider::PROVIDER);
     let provider = providers.iter().find(|provider| {
         provider
             .get("enabled")
@@ -280,7 +280,7 @@ pub async fn capabilities(State(state): State<AppState>) -> Json<Value> {
         .chain(
             state
                 .store
-                .all("capability")
+                .all(crate::kinds::infrastructure::CAPABILITY)
                 .into_iter()
                 .map(|record| record),
         )
@@ -560,7 +560,7 @@ pub async fn restore_backup(
     );
     Json(json!({
         "ok": true,
-        "executions": state.store.count("execution"),
+        "executions": state.store.count(crate::kinds::execution::EXECUTION),
     }))
     .into_response()
 }
@@ -585,7 +585,7 @@ mod stream_replay_tests {
         let dir=std::env::temp_dir().join(format!("dominion-sse-tail-{}",uuid::Uuid::new_v4()));
         let config=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
         let state=AppState::new(config.clone(),Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
-        state.bus.record("job",&serde_json::json!({"id":"old-job","status":"completed"}));
+        state.bus.record(crate::kinds::job::JOB,&serde_json::json!({"id":"old-job","status":"completed"}));
         let response=super::events(
             State(state.clone()),
             Query(std::collections::HashMap::from([("after".to_string(),"latest".to_string())])),

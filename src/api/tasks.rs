@@ -18,7 +18,7 @@ pub struct Page {
 /// its frozen contract and linked attempts. The response is bounded because a
 /// task episode can carry a large set of attempts and evidence.
 pub async fn list(State(state): State<AppState>, Query(page): Query<Page>) -> Json<Value> {
-    let mut items = state.store.all("task_episode");
+    let mut items = state.store.all(crate::kinds::task::TASK_EPISODE);
     items.sort_by(|a, b| {
         b["createdAt"]
             .as_str()
@@ -37,7 +37,7 @@ pub async fn list(State(state): State<AppState>, Query(page): Query<Page>) -> Js
 }
 
 pub async fn one(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    match state.store.get("task_episode", &id) {
+    match state.store.get(crate::kinds::task::TASK_EPISODE, &id) {
         Some(task) => Json(task).into_response(),
         None => (
             StatusCode::NOT_FOUND,

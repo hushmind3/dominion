@@ -6,6 +6,7 @@ mod config;
 mod db;
 mod engine;
 mod events;
+mod kinds;
 mod migrations;
 mod platform;
 mod plugin_host;

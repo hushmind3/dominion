@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 fn persona_identity(state:&AppState,request:&TurnRequest)->(String,Vec<Value>){
     let mut text=String::new();
     let mut items=Vec::new();
-    if let Some(agent)=request.agent_id.as_deref().and_then(|id|state.store.get("agent",id)) {
+    if let Some(agent)=request.agent_id.as_deref().and_then(|id|state.store.get(crate::kinds::agent::AGENT,id)) {
         text.push_str(&format!("\n활성 에이전트: {} (id: {}).",agent["name"].as_str().unwrap_or(""),agent["id"].as_str().unwrap_or("")));
         if let Some(persona)=agent["systemPrompt"].as_str().filter(|s|!s.trim().is_empty()) {
             text.push_str("\n에이전트 지침:\n");text.push_str(persona);
@@ -22,7 +22,7 @@ fn persona_identity(state:&AppState,request:&TurnRequest)->(String,Vec<Value>){
 fn owner_identity(state:&AppState)->(String,Vec<Value>){
     let mut text=String::new();
     let mut items=Vec::new();
-    if let Some(settings)=state.store.get("assistant_settings","global").filter(|s|s["enabled"]!=false) {
+    if let Some(settings)=state.store.get(crate::kinds::infrastructure::ASSISTANT_SETTINGS,"global").filter(|s|s["enabled"]!=false) {
         if let Some(instructions)=settings["instructions"].as_str().filter(|s|!s.trim().is_empty()) {
             text.push_str("\n주인 지시(페르소나보다 우선):\n");text.push_str(instructions);
             items.push(json!({"kind":"owner_instructions","digest":crate::engine::memory::stable_id(&[instructions])}));
@@ -111,7 +111,7 @@ pub(super) fn system_prompt_with_manifest_at(
     improvements: Option<&[Value]>,
     execution_id: Option<&str>,
 ) -> PromptContext {
-    let session=state.store.get("session",session_id);
+    let session=state.store.get(crate::kinds::session::SESSION,session_id);
     let private=!session.as_ref().is_some_and(|session|session["roomId"].is_string());
     let delegated=session.as_ref().is_some_and(|session|session["delegated"]==true);
     let social = private && super::context_engine::is_social_turn(query);
@@ -128,9 +128,9 @@ pub(super) fn system_prompt_with_manifest_at(
     // Runtime permission checks and tool admission remain in Rust.
     let custom_prompt = if private {
         request.agent_id.as_deref().and_then(|id|
-            state.store.get("agent",id).and_then(|agent|
+            state.store.get(crate::kinds::agent::AGENT,id).and_then(|agent|
                 agent["systemPromptOverride"].as_str().map(str::to_string)))
-        .or_else(||state.store.get("assistant_settings","global").and_then(|owner|
+        .or_else(||state.store.get(crate::kinds::infrastructure::ASSISTANT_SETTINGS,"global").and_then(|owner|
             owner["systemPromptOverride"].as_str().map(str::to_string)))
     } else {None};
     let (mut prompt,mut identity_items)=match &custom_prompt {
@@ -363,7 +363,7 @@ fn context_block_with_manifest(
     }
 
     let mut reliability = Vec::new();
-    for stat in state.store.all("tool_stat") {
+    for stat in state.store.all(crate::kinds::infrastructure::TOOL_STAT) {
         let attempts = stat.get("attempts").and_then(|v| v.as_u64()).unwrap_or(0);
         let successes = stat.get("successes").and_then(|v| v.as_u64()).unwrap_or(0);
         let failures = stat.get("failures").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -413,7 +413,7 @@ fn context_block_with_manifest(
     items.append(&mut experience_items);
     let room_knowledge = knowledge_enabled.then(||state
         .store
-        .get("session", session_id)
+        .get(crate::kinds::session::SESSION, session_id)
         .and_then(|session| session["roomId"].as_str().map(str::to_string))
         .and_then(|room_id| {
             crate::engine::room_knowledge::context_block(state, &room_id, query).map(|block| (room_id, block))
@@ -487,7 +487,7 @@ pub(super) fn history(
     all.retain(|message| message["metadata"]["kind"] != "learning_report");
     let session = state
         .store
-        .get("session", session_id)
+        .get(crate::kinds::session::SESSION, session_id)
         .unwrap_or(Value::Null);
     let room_id = session["roomId"].as_str();
     let is_room = room_id.is_some();
@@ -499,7 +499,7 @@ pub(super) fn history(
         });
     }
     let mut prefix = Vec::new();
-    if let Some(compaction) = state.store.get("session_compaction", session_id) {
+    if let Some(compaction) = state.store.get(crate::kinds::session::SESSION_COMPACTION, session_id) {
         let through = compaction
             .get("throughMessageId")
             .and_then(|value| value.as_str())
@@ -556,9 +556,9 @@ pub(super) fn render_history(
     window: &[Value],
     mut out: Vec<Value>,
 ) -> Vec<Value> {
-    let session = state.store.get("session", session_id).unwrap_or(Value::Null);
+    let session = state.store.get(crate::kinds::session::SESSION, session_id).unwrap_or(Value::Null);
     let is_room = session["roomId"].is_string();
-    let room = session["roomId"].as_str().and_then(|id| state.store.get("room", id)).unwrap_or(Value::Null);
+    let room = session["roomId"].as_str().and_then(|id| state.store.get(crate::kinds::room::ROOM, id)).unwrap_or(Value::Null);
     // Keep newest files first when bounding a long transcript. Otherwise an
     // old screenshot could exhaust the budget before today's image is read.
     let mut selected_files = std::collections::HashSet::new();
@@ -579,7 +579,7 @@ pub(super) fn render_history(
             if let Some(id) = descriptor["id"].as_str() {
                 if let Some(file) = state
                     .store
-                    .get("attachment", id)
+                    .get(crate::kinds::infrastructure::ATTACHMENT, id)
                     .filter(|file| file["sessionId"] == session_id)
                 {
                     let size = file["size"].as_u64().unwrap_or(u64::MAX) as usize;
@@ -604,7 +604,7 @@ pub(super) fn render_history(
         if role == "assistant" && peer {
             if message.get("tool_calls").is_none_or(Value::is_null) && !content.trim().is_empty() {
                 let label = speaker
-                    .and_then(|id| state.store.get("agent", id))
+                    .and_then(|id| state.store.get(crate::kinds::agent::AGENT, id))
                     .and_then(|agent| agent["name"].as_str().map(str::to_string))
                     .unwrap_or_else(|| speaker.unwrap_or("DOMINION").to_string());
                 // The peer selection is ephemeral evidence, not a standing
@@ -769,7 +769,7 @@ mod tests {
     #[test]
     fn runtime_clock_is_a_volatile_suffix_not_part_of_the_four_kiloton_static_persona() {
         let (state,dir)=state();
-        state.store.put("agent",&json!({
+        state.store.put(crate::kinds::agent::AGENT,&json!({
             "id":"speaker","name":"speaker",
             "systemPrompt":format!("STABLE_PERSONA_{}", "P".repeat(16_000))
         })).unwrap();
@@ -813,7 +813,7 @@ mod tests {
     #[test]
     fn tool_enabled_context_lists_skills_without_loading_full_instructions() {
         let (state,dir)=state();
-        state.store.put("skill",&json!({
+        state.store.put(crate::kinds::agent::SKILL,&json!({
             "id":"skill-1","scope":"global","name":"Specialist",
             "description":"Inspect specialized project data",
             "instructions":"SECRET-FULL-SKILL-TEXT-NEVER-PRELOAD",
@@ -839,8 +839,8 @@ mod tests {
     #[test]
     fn private_greeting_has_no_fake_date_or_unused_memory_context() {
         let (state,dir)=state();
-        state.store.put("session",&json!({"id":"private:hello"})).unwrap();
-        state.store.put("agent_growth",&json!({"id":"a","agentId":"a","runs":10,
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private:hello"})).unwrap();
+        state.store.put(crate::kinds::agent::AGENT_GROWTH,&json!({"id":"a","agentId":"a","runs":10,
             "guidance":[{"text":"Use a very long verbose workflow","confidence":0.9}]})).unwrap();
         let request=TurnRequest::from_value(&json!({"input":"안녕","agentId":"a",
             "toolsEnabled":false,"toolsExecutionEnabled":false})).unwrap();
@@ -858,7 +858,7 @@ mod tests {
     #[test]
     fn persistent_owner_profile_is_core_context_when_memory_extension_is_off() {
         let (state,dir)=state();
-        state.store.put("session",&json!({"id":"private:profile","extensions":{"memory":false}})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private:profile","extensions":{"memory":false}})).unwrap();
         let owner=json!({"id":"profile-source","session_id":"private:profile","role":"user",
             "agent_id":null,"content":"앞으로 답변은 한국어로 짧게 작성해.",
             "metadata":{"authorKind":"owner"}});
@@ -875,7 +875,7 @@ mod tests {
     #[test]
     fn private_history_honors_the_compilers_explicit_budget() {
         let (state,dir)=state();
-        state.store.put("session",&json!({"id":"private:cost"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private:cost"})).unwrap();
         for i in 0..30 {
             state.store.write_message(&json!({"session_id":"private:cost",
                 "role":"user","content":format!("owner-{i}:{}", "A".repeat(1_400)),
@@ -899,7 +899,7 @@ mod tests {
     #[test]
     fn private_budget_keeps_ordered_tool_receipts_when_old_context_is_evicted() {
         let (state,dir)=state();
-        state.store.put("session",&json!({"id":"private:paired"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private:paired"})).unwrap();
         for i in 0..30 {
             state.store.write_message(&json!({"session_id":"private:paired",
                 "role":"user","content":format!("old-{i}:{}", "x".repeat(1_400))})).unwrap();
@@ -927,7 +927,7 @@ mod tests {
     #[test]
     fn private_history_never_truncates_the_current_owners_message() {
         let (state,dir)=state();
-        state.store.put("session",&json!({"id":"private:large-user"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private:large-user"})).unwrap();
         let full=format!("CURRENT_OWNER_INPUT:{}", "X".repeat(40_000));
         state.store.write_message(&json!({"session_id":"private:large-user",
             "role":"user","content":full,"metadata":{"authorKind":"owner"}})).unwrap();
@@ -942,8 +942,8 @@ mod tests {
     #[test]
     fn standalone_capability_question_does_not_bill_unrelated_growth_and_skills() {
         let (state, dir) = state();
-        state.store.put("session", &json!({"id":"private:capabilities"})).unwrap();
-        state.store.put("agent_growth", &json!({
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"private:capabilities"})).unwrap();
+        state.store.put(crate::kinds::agent::AGENT_GROWTH, &json!({
             "id":"a", "agentId":"a", "runs":3,
             "guidance":[
                 {"id":"failure:a:old","text":"STALE_TOOL_FAILURE_MEMORY",
@@ -952,7 +952,7 @@ mod tests {
                     "confidence":0.9,"revision":"v2","evidenceBasis":"failed_execution"}
             ]
         })).unwrap();
-        state.store.put("skill", &json!({
+        state.store.put(crate::kinds::agent::SKILL, &json!({
             "id":"capability-skill", "scope":"global", "name":"할수있냐",
             "description":"IRRELEVANT_INSTALLED_SKILL",
             "instructions":"IRRELEVANT_INSTALLED_SKILL_INSTRUCTIONS",
@@ -977,7 +977,7 @@ mod tests {
             "legacy unverified failure guidance must remain quarantined");
         assert!(task.dynamic_context.contains("VERIFIED_TASK_RECOVERY_LESSON"),
             "a referential task must retain verified agent guidance");
-        assert!(state.store.get("agent_growth","a").unwrap()["guidance"]
+        assert!(state.store.get(crate::kinds::agent::AGENT_GROWTH,"a").unwrap()["guidance"]
             .as_array().unwrap().len()==2,"historical guidance must not be deleted");
         let _=std::fs::remove_dir_all(dir);
     }
@@ -985,7 +985,7 @@ mod tests {
     #[test]
     fn private_chat_does_not_preload_unrelated_skills_on_short_messages() {
         let (state,dir)=state();
-        state.store.put("skill",&json!({"id":"video-skill","scope":"global",
+        state.store.put(crate::kinds::agent::SKILL,&json!({"id":"video-skill","scope":"global",
             "name":"Video editor","description":"Render a video clip",
             "instructions":"Complex video generation workflow",
             "enabled":true,"status":"active"})).unwrap();
@@ -1019,7 +1019,7 @@ mod tests {
     #[test]
     fn ordinary_direct_conversation_skips_optional_recall_but_explicit_skills_remain_visible() {
         let (state,dir)=state();
-        state.store.put("skill",&json!({"id":"video-direct","scope":"global",
+        state.store.put(crate::kinds::agent::SKILL,&json!({"id":"video-direct","scope":"global",
             "name":"Video editor","description":"Render a video clip",
             "instructions":"EXPENSIVE_OPERATIONAL_INSTRUCTIONS", "enabled":true,"status":"active"})).unwrap();
         for body in [json!({"input":"Render a video clip","directChat":true}),
@@ -1040,9 +1040,8 @@ mod tests {
         let (state, dir) = state();
         state
             .store
-            .put("agent", &json!({"id":"a1","name":"아인즈"}));
-        state.store.put(
-            "session",
+            .put(crate::kinds::agent::AGENT, &json!({"id":"a1","name":"아인즈"}));
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"room:t","roomId":"t","agentId":"a1"}),
         );
         state.store.write_message(&json!({

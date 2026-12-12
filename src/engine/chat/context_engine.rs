@@ -113,7 +113,7 @@ pub(super) fn compile_private(
     // Reserve the actual static/retrieval/tool budget before old history.
     // Compaction owns the boundary; never silently drop unrepresented turns,
     // the latest owner message, or half of an assistant/tool exchange.
-    let summary_tokens=state.store.get("session_compaction",session_id).and_then(|row|row["summary"].as_str().map(room_context::estimate)).unwrap_or(0);
+    let summary_tokens=state.store.get(crate::kinds::session::SESSION_COMPACTION,session_id).and_then(|row|row["summary"].as_str().map(room_context::estimate)).unwrap_or(0);
     let history_target_tokens=crate::engine::compact::history_budget(
         provider_context_tokens,provider_max_output_tokens,fixed_tokens.saturating_add(summary_tokens));
     let history_byte_budget=history_target_tokens.saturating_mul(4);
@@ -231,7 +231,7 @@ mod tests {
         let config=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
         let state=AppState::new(config.clone(),
             Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
-        state.store.put("session",&json!({"id":"private:compile"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private:compile"})).unwrap();
         for i in 0..40 {
             state.store.write_message(&json!({
                 "session_id":"private:compile","role":"user",

@@ -20,7 +20,7 @@ fn adaptive_key(state:&AppState,scope:&MemoryScope,query:&str,execution_id:Optio
      Err(_)=>{
          // Older restored snapshots might lack the revision table. Scan
          // content only in that fallback, instead of risking a stale key.
-         let corpus=state.store.all("experience").iter().map(|record|format!(
+         let corpus=state.store.all(crate::kinds::memory::EXPERIENCE).iter().map(|record|format!(
              "{}:{}:{}:{}:{}",
              record["id"].as_str().unwrap_or(""),
              record["status"].as_str().unwrap_or(""),
@@ -69,7 +69,7 @@ pub async fn prime_retrieval(state:&AppState,scope:&MemoryScope,query:&str,execu
     state,"memory.retrieval",scope.agent_id.as_deref(),execution_id)
     .and_then(|algorithm|algorithm["parameters"]["failureWeight"].as_f64())
     .unwrap_or(1.12).clamp(1.0,2.0);
- let authorized=state.store.all("experience").into_iter()
+ let authorized=state.store.all(crate::kinds::memory::EXPERIENCE).into_iter()
     .filter(|r|r["status"]=="active"&&visible(r,scope)).collect::<Vec<_>>();
  let candidates=hybrid_prime_pool(query,authorized,weight);
  if candidates.is_empty(){return;}
@@ -308,7 +308,7 @@ fn record_with_scope(
             &normalize(&lesson),
         ])
     );
-    if let Some(mut existing) = state.store.get("experience", &id) {
+    if let Some(mut existing) = state.store.get(crate::kinds::memory::EXPERIENCE, &id) {
         existing["occurrences"] = json!(existing["occurrences"].as_u64().unwrap_or(1) + 1);
         existing["lastSeenAt"] = json!(chrono::Utc::now().to_rfc3339());
         let merged = existing["evidenceMessageIds"]
@@ -319,12 +319,11 @@ fn record_with_scope(
             .chain(evidence_ids.iter().cloned().map(Value::String))
             .collect::<Vec<_>>();
         existing["evidenceMessageIds"] = json!(merged.into_iter().take(12).collect::<Vec<_>>());
-        let saved = state.store.put("experience", &existing)?;
-        state.bus.record("experience", &saved);
+        let saved = state.store.put(crate::kinds::memory::EXPERIENCE, &existing)?;
+        state.bus.record(crate::kinds::memory::EXPERIENCE, &saved);
         return Some(saved);
     }
-    let saved = state.store.put(
-        "experience",
+    let saved = state.store.put(crate::kinds::memory::EXPERIENCE,
         &json!({
             "id": id,
             "scope": effective_scope,
@@ -347,7 +346,7 @@ fn record_with_scope(
         }),
     );
     if let Some(saved) = &saved {
-        state.bus.record("experience", saved);
+        state.bus.record(crate::kinds::memory::EXPERIENCE, saved);
         state
             .store
             .audit("experience.recorded", json!({"id": saved["id"], "outcome": outcome}));
@@ -382,7 +381,7 @@ pub fn retrieve_with_execution(
     // `rank_authorized` ignores its kernel argument today (single local
     // hybrid ranker); the implementation string is consulted only through the
     // adaptive cache key, not here.
-    let candidates=state.store.all("experience").into_iter().filter(|record|record["status"].as_str()==Some("active")&&visible(record,scope)).collect::<Vec<_>>();
+    let candidates=state.store.all(crate::kinds::memory::EXPERIENCE).into_iter().filter(|record|record["status"].as_str()==Some("active")&&visible(record,scope)).collect::<Vec<_>>();
     let ids=adaptive_cache().lock().unwrap().remove(&adaptive_key(state,scope,query,execution_id));
     let selected=if let Some(ids)=ids {
         let by_id=candidates.into_iter().map(|r|(r["id"].as_str().unwrap_or("").to_string(),r)).collect::<BTreeMap<_,_>>();
@@ -464,7 +463,7 @@ pub fn context_block_with_manifest_at(
     let observation = json!({"task": query});
     let mut methods = state
         .store
-        .all("experience_rule")
+        .all(crate::kinds::memory::EXPERIENCE_RULE)
         .into_iter()
         .filter(|method| {
             rule_visible(method, scope)
@@ -493,7 +492,7 @@ pub fn context_block_with_manifest_at(
     // current question so a busy room history does not crowd out the rest.
     let mut promoted = state
         .store
-        .all("experience_principle")
+        .all(crate::kinds::memory::EXPERIENCE_PRINCIPLE)
         .into_iter()
         .filter(|principle| {
             principle["origin"].as_str() == Some("room_knowledge")
@@ -657,7 +656,7 @@ pub fn learn_verified_adaptations(state: &AppState, execution: &Value) -> Vec<Va
                 }
             }
         }
-        let mut rule = state.store.get("experience_rule", &id).unwrap_or_else(|| json!({
+        let mut rule = state.store.get(crate::kinds::memory::EXPERIENCE_RULE, &id).unwrap_or_else(|| json!({
             "id": id,
             "scope": if scope.agent_id.is_some() { "agent" } else { "shared" },
             "agentId": scope.agent_id,
@@ -747,8 +746,8 @@ pub fn learn_verified_adaptations(state: &AppState, execution: &Value) -> Vec<Va
             &id, &rule["supportingCases"].to_string(), &rule["counterexamples"].to_string(),
         ]));
         rule["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-        if let Some(saved) = state.store.put("experience_rule", &rule) {
-            state.bus.record("experience_rule", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::memory::EXPERIENCE_RULE, &rule) {
+            state.bus.record(crate::kinds::memory::EXPERIENCE_RULE, &saved);
             let learning_id = format!(
                 "learning-case-{}",
                 memory::stable_id(&[execution_id, &id])
@@ -772,14 +771,14 @@ pub fn learn_verified_adaptations(state: &AppState, execution: &Value) -> Vec<Va
                 "partitionKey": scope.partition_key,
                 "createdAt": chrono::Utc::now().to_rfc3339(),
             });
-            state.store.put("learning_case", &learning_case);
+            state.store.put(crate::kinds::learning::LEARNING_CASE, &learning_case);
             rule["confidence"] = json!((
                 1.0 + rule["supportingCases"].as_array().map(Vec::len).unwrap_or(0) as f64
             ) / (
                 2.0 + rule["supportingCases"].as_array().map(Vec::len).unwrap_or(0) as f64
                     + rule["counterexamples"].as_array().map(Vec::len).unwrap_or(0) as f64
             ));
-            state.store.put("experience_rule", &rule);
+            state.store.put(crate::kinds::memory::EXPERIENCE_RULE, &rule);
             saved_rules.push(saved);
         }
     }
@@ -823,7 +822,7 @@ pub fn matching_rules_with_execution(
         == Some("probe-unknown");
     let mut rules = state
         .store
-        .all("experience_rule")
+        .all(crate::kinds::memory::EXPERIENCE_RULE)
         .into_iter()
         .filter_map(|rule| {
             if !rule_visible(&rule, scope)
@@ -936,7 +935,7 @@ pub fn record_rule_counterexamples(
     }
     let agent_id = state
         .store
-        .get("execution", execution_id)
+        .get(crate::kinds::execution::EXECUTION, execution_id)
         .and_then(|execution| execution["agentId"].as_str().map(str::to_string));
     let mode = crate::engine::algorithms::choose_for_agent(
         state,
@@ -955,7 +954,7 @@ pub fn record_rule_counterexamples(
     let mut changed = false;
     for hint in considered {
         let Some(id) = hint["id"].as_str() else { continue };
-        let Some(mut rule) = state.store.get("experience_rule", id) else { continue };
+        let Some(mut rule) = state.store.get(crate::kinds::memory::EXPERIENCE_RULE, id) else { continue };
         if rule["intervention"]["tool"] != selected["tool"]
             || rule["intervention"]["inputShape"].as_str()
                 != input_shape(&selected["inputs"]).as_deref() {
@@ -970,7 +969,7 @@ pub fn record_rule_counterexamples(
         // Narrow, do not discard: exclude the exact observed environment and
         // keep the method available where the failure was not reproduced.
         let mut narrowed = false;
-        if let Some(execution) = state.store.get("execution", execution_id) {
+        if let Some(execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
             if let Some(fingerprint) = execution["lastAdaptation"]["environmentFingerprint"]
                 .as_str()
                 .or_else(|| execution["adaptationCheckpoint"]["environmentFingerprint"].as_str())
@@ -1009,8 +1008,8 @@ pub fn record_rule_counterexamples(
             id, &rule["supportingCases"].to_string(), &rule["counterexamples"].to_string()
         ]));
         rule["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-        if let Some(saved) = state.store.put("experience_rule", &rule) {
-            state.bus.record("experience_rule", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::memory::EXPERIENCE_RULE, &rule) {
+            state.bus.record(crate::kinds::memory::EXPERIENCE_RULE, &saved);
             changed = true;
         }
     }
@@ -1028,7 +1027,7 @@ pub fn consolidate(state: &AppState) -> Value {
     // Group every active experience before choosing a representative, so the
     // result cannot depend on the order `all()` happened to return rows in.
     let mut groups: HashMap<String, Vec<Value>> = HashMap::new();
-    for record in state.store.all("experience") {
+    for record in state.store.all(crate::kinds::memory::EXPERIENCE) {
         if record["status"].as_str() != Some("active") {
             continue;
         }
@@ -1069,18 +1068,18 @@ pub fn consolidate(state: &AppState) -> Value {
         for record in group.into_iter().skip(1) {
             if let Some(mut old) = state
                 .store
-                .get("experience", record["id"].as_str().unwrap_or(""))
+                .get(crate::kinds::memory::EXPERIENCE, record["id"].as_str().unwrap_or(""))
             {
                 old["status"] = json!("archived");
                 old["archivedAt"] = json!(chrono::Utc::now().to_rfc3339());
-                state.store.put("experience", &old);
+                state.store.put(crate::kinds::memory::EXPERIENCE, &old);
                 archived += 1;
             }
         }
     }
     let mut active = state
         .store
-        .all("experience")
+        .all(crate::kinds::memory::EXPERIENCE)
         .into_iter()
         .filter(|record| record["status"] == "active")
         .collect::<Vec<_>>();
@@ -1092,10 +1091,10 @@ pub fn consolidate(state: &AppState) -> Value {
             })
     });
     for record in active.into_iter().skip(300) {
-        if let Some(mut old) = state.store.get("experience", record["id"].as_str().unwrap_or("")) {
+        if let Some(mut old) = state.store.get(crate::kinds::memory::EXPERIENCE, record["id"].as_str().unwrap_or("")) {
             old["status"] = json!("archived");
             old["archivedAt"] = json!(chrono::Utc::now().to_rfc3339());
-            state.store.put("experience", &old);
+            state.store.put(crate::kinds::memory::EXPERIENCE, &old);
             archived += 1;
         }
     }
@@ -1121,7 +1120,7 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         let state = AppState::new(config, store, vault);
-        state.store.put("session", &json!({"id":"s","agentId":"a"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s","agentId":"a"}));
         (state, dir)
     }
 
@@ -1130,18 +1129,18 @@ mod tests {
         let (state,dir)=state();
         let scope=MemoryScope::for_session(&state.store,"s",Some("a"));
         let original=adaptive_key(&state,&scope,"SQLite database",None);
-        state.store.put("experience",&json!({"id":"case","status":"active",
+        state.store.put(crate::kinds::memory::EXPERIENCE,&json!({"id":"case","status":"active",
             "scope":"agent","agentId":"a","partitionKey":scope.partition_key,
             "request":"SQLite database","lesson":"WAL checkpoint"})).unwrap();
         let inserted=adaptive_key(&state,&scope,"SQLite database",None);
         assert_ne!(original,inserted);
-        let mut used=state.store.get("experience","case").unwrap();
+        let mut used=state.store.get(crate::kinds::memory::EXPERIENCE,"case").unwrap();
         used["uses"]=json!(2);
         used["lastUsedAt"]=json!("2026-11-30T01:00:00Z");
-        state.store.put("experience",&used).unwrap();
+        state.store.put(crate::kinds::memory::EXPERIENCE,&used).unwrap();
         assert_eq!(adaptive_key(&state,&scope,"SQLite database",None),inserted);
         used["lesson"]=json!("Verified checkpoint protocol");
-        state.store.put("experience",&used).unwrap();
+        state.store.put(crate::kinds::memory::EXPERIENCE,&used).unwrap();
         assert_ne!(adaptive_key(&state,&scope,"SQLite database",None),inserted);
         let _=std::fs::remove_dir_all(dir);
     }
@@ -1150,7 +1149,7 @@ mod tests {
     fn concurrent_experience_uses_are_atomic_and_scope_scoped(){
         let (state,dir)=state();
         let scope=MemoryScope::for_session(&state.store,"s",Some("a"));
-        state.store.put("experience",&json!({"id":"reused-case",
+        state.store.put(crate::kinds::memory::EXPERIENCE,&json!({"id":"reused-case",
             "status":"active","scope":"agent","agentId":"a",
             "partitionKey":scope.partition_key,
             "request":"SQLite WAL 복구","signature":"sqlite wal",
@@ -1165,14 +1164,14 @@ mod tests {
                 });
             }
         });
-        assert_eq!(state.store.get("experience","reused-case").unwrap()["uses"],16);
+        assert_eq!(state.store.get(crate::kinds::memory::EXPERIENCE,"reused-case").unwrap()["uses"],16);
         let other=MemoryScope::for_session(&state.store,"s",Some("b"));
         assert!(retrieve_with_execution(&state,&other,"SQLite WAL 복구",1,None).is_empty());
-        assert_eq!(state.store.get("experience","reused-case").unwrap()["uses"],16,
+        assert_eq!(state.store.get(crate::kinds::memory::EXPERIENCE,"reused-case").unwrap()["uses"],16,
             "an unauthorized agent must not increment another actor's cases");
-        let mut revoked=state.store.get("experience","reused-case").unwrap();
+        let mut revoked=state.store.get(crate::kinds::memory::EXPERIENCE,"reused-case").unwrap();
         revoked["status"]=json!("superseded");
-        state.store.put("experience",&revoked).unwrap();
+        state.store.put(crate::kinds::memory::EXPERIENCE,&revoked).unwrap();
         assert!(retrieve_with_execution(&state,&scope,"SQLite WAL 복구",1,None).is_empty());
         let _=std::fs::remove_dir_all(dir);
     }
@@ -1219,7 +1218,7 @@ mod tests {
             "파일을 만들지 않고 말로만 완료했다", "도구 호출 없이 완료 선언하지 말 것",
             &["m2".into()], &[], &[],
         ).unwrap();
-        let stored = state.store.get("experience", first["id"].as_str().unwrap()).unwrap();
+        let stored = state.store.get(crate::kinds::memory::EXPERIENCE, first["id"].as_str().unwrap()).unwrap();
         assert_eq!(stored["occurrences"], 2);
         let cases = retrieve(&state, &scope, "README.md 파일 작성", 5);
         assert_eq!(cases.len(), 1);
@@ -1232,7 +1231,7 @@ mod tests {
     #[test]
     fn scopes_do_not_leak_between_agents() {
         let (state, dir) = state();
-        state.store.put("session", &json!({"id":"t","agentId":"b"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"t","agentId":"b"}));
         let a = MemoryScope::for_session(&state.store, "s", Some("a"));
         let b = MemoryScope::for_session(&state.store, "t", Some("b"));
         record(&state, &a, "파일 작성", "success", "A의 절차", "", &[], &[], &[]).unwrap();
@@ -1243,7 +1242,7 @@ mod tests {
     #[test]
     fn shared_cases_reach_other_agents() {
         let (state, dir) = state();
-        state.store.put("session", &json!({"id":"t","agentId":"b"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"t","agentId":"b"}));
         let a = MemoryScope::for_session(&state.store, "s", Some("a"));
         let b = MemoryScope::for_session(&state.store, "t", Some("b"));
         record_shared(
@@ -1290,7 +1289,7 @@ mod tests {
         crate::engine::algorithms::seed(&state);
         let three = state
             .store
-            .all("algorithm")
+            .all(crate::kinds::improvement::ALGORITHM)
             .into_iter()
             .find(|algorithm| algorithm["implementation"] == "three-agents")
             .unwrap();
@@ -1321,19 +1320,19 @@ mod tests {
     fn consolidation_archives_duplicate_cases() {
         let (state, dir) = state();
         let scope = MemoryScope::for_session(&state.store, "s", Some("a"));
-        let base = state.store.put("experience", &json!({
+        let base = state.store.put(crate::kinds::memory::EXPERIENCE, &json!({
             "id":"e1","scope":"shared","partitionKey":scope.partition_key,
             "agentId":"a","signature":"same task","outcome":"failure","request":"same task",
             "lesson":"same lesson","occurrences":5,"status":"active","lastSeenAt":"2026-01-01"
         })).unwrap();
-        state.store.put("experience", &json!({
+        state.store.put(crate::kinds::memory::EXPERIENCE, &json!({
             "id":"e2","scope":"shared","partitionKey":scope.partition_key,
             "agentId":"a","signature":"same task","outcome":"failure","request":"same task",
             "lesson":"same lesson","occurrences":1,"status":"active","lastSeenAt":"2026-01-02"
         })).unwrap();
         consolidate(&state);
-        assert_eq!(state.store.get("experience", base["id"].as_str().unwrap()).unwrap()["status"], "active");
-        assert_eq!(state.store.get("experience", "e2").unwrap()["status"], "archived");
+        assert_eq!(state.store.get(crate::kinds::memory::EXPERIENCE, base["id"].as_str().unwrap()).unwrap()["status"], "active");
+        assert_eq!(state.store.get(crate::kinds::memory::EXPERIENCE, "e2").unwrap()["status"], "archived");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1348,11 +1347,11 @@ mod tests {
         });
         // Insert the weaker case first: the previous implementation kept it
         // active when the stronger case arrived later.
-        state.store.put("experience", &case("weaker", 1, "2026-01-02")).unwrap();
-        state.store.put("experience", &case("stronger", 5, "2026-01-01")).unwrap();
+        state.store.put(crate::kinds::memory::EXPERIENCE, &case("weaker", 1, "2026-01-02")).unwrap();
+        state.store.put(crate::kinds::memory::EXPERIENCE, &case("stronger", 5, "2026-01-01")).unwrap();
         consolidate(&state);
-        assert_eq!(state.store.get("experience","stronger").unwrap()["status"], "active");
-        assert_eq!(state.store.get("experience","weaker").unwrap()["status"], "archived");
+        assert_eq!(state.store.get(crate::kinds::memory::EXPERIENCE,"stronger").unwrap()["status"], "active");
+        assert_eq!(state.store.get(crate::kinds::memory::EXPERIENCE,"weaker").unwrap()["status"], "archived");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1383,7 +1382,7 @@ mod tests {
         // The same observed outcome is not counted as independent evidence.
         let again = learn_verified_adaptations(&state, &attempt);
         assert_eq!(again[0]["supportingCases"].as_array().unwrap().len(), 1);
-        state.store.put("session", &json!({
+        state.store.put(crate::kinds::session::SESSION, &json!({
             "id":"another","agentId":"b",
             "channelContext":{"transport":"discord","connectionId":"bot","guildId":"g","channelId":"c"}
         }));
@@ -1424,8 +1423,7 @@ mod tests {
     #[test]
     fn global_cases_cross_partitions_and_agents() {
         let (state, dir) = state();
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::session::SESSION,
             &json!({
                 "id":"d","agentId":"b",
                 "channelContext":{"transport":"discord","connectionId":"bot","guildId":"g","channelId":"c"}
@@ -1500,28 +1498,28 @@ mod hybrid_retrieval_tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         let state = AppState::new(config, store, vault);
-        state.store.put("session", &json!({"id":"hybrid-session","agentId":"agent-a"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"hybrid-session","agentId":"agent-a"}));
         let scope = MemoryScope::for_session(&state.store, "hybrid-session", Some("agent-a"));
-        state.store.put("experience", &json!({
+        state.store.put(crate::kinds::memory::EXPERIENCE, &json!({
             "id":"hybrid-1","status":"active","scope":"agent",
             "partitionKey":scope.partition_key,"agentId":"agent-a",
             "request":"데이터 베이스 백업", "signature":"데이터 베이스 백업",
             "lesson":"백업 파일을 검증한다","outcome":"success","occurrences":1
         }));
-        state.store.put("experience", &json!({
+        state.store.put(crate::kinds::memory::EXPERIENCE, &json!({
             "id":"hybrid-2","status":"active","scope":"agent",
             "partitionKey":scope.partition_key,"agentId":"agent-a",
             "request":"비디오 렌더링", "signature":"비디오 렌더링",
             "lesson":"프레임 레이트 확인","outcome":"failure","occurrences":5
         }));
         crate::engine::algorithms::seed(&state);
-        for mut item in state.store.all("algorithm") {
+        for mut item in state.store.all(crate::kinds::improvement::ALGORITHM) {
             if item["kind"] == "memory.retrieval" {
                 item["status"] = json!("disabled");
-                state.store.put("algorithm", &item);
+                state.store.put(crate::kinds::improvement::ALGORITHM, &item);
             }
         }
-        state.store.put("algorithm", &json!({
+        state.store.put(crate::kinds::improvement::ALGORITHM, &json!({
             "id":"local-semantic-hybrid-test","kind":"memory.retrieval",
             "status":"active","revision":"local-semantic-hybrid-test",
             "implementation":"local-semantic-hybrid-2026","parameters":{"failureWeight":1.12}
@@ -1552,7 +1550,7 @@ mod probe_tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         let state = AppState::new(config, store, vault);
-        state.store.put("session", &json!({"id":"s","agentId":"a"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s","agentId":"a"}));
         (state, dir)
     }
 
@@ -1562,14 +1560,13 @@ mod probe_tests {
         crate::engine::algorithms::seed(&state);
         let probe = state
             .store
-            .all("algorithm")
+            .all(crate::kinds::improvement::ALGORITHM)
             .into_iter()
             .find(|algorithm| algorithm["implementation"] == "probe-unknown")
             .unwrap();
         crate::engine::algorithms::activate(&state, probe["id"].as_str().unwrap()).unwrap();
         let scope = MemoryScope::for_session(&state.store, "s", Some("a"));
-        state.store.put(
-            "experience_rule",
+        state.store.put(crate::kinds::memory::EXPERIENCE_RULE,
             &json!({
                 "id":"rule-probe",
                 "scope":"agent",

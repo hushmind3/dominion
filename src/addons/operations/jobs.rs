@@ -70,7 +70,7 @@ impl JobContext {
                 Ok(vec![])
             },
         )?;
-        self.state.bus.record("job",&saved);
+        self.state.bus.record(crate::kinds::job::JOB,&saved);
         Ok(saved)
     }
 
@@ -95,14 +95,13 @@ impl JobContext {
                 Ok(vec![])
             },
         )?;
-        self.state.bus.record("job", &saved);
+        self.state.bus.record(crate::kinds::job::JOB, &saved);
         Ok(())
     }
 }
 
 pub fn enqueue(state: &AppState, kind: &str, input: Value) -> Option<Value> {
-    let job = state.store.put(
-        "job",
+    let job = state.store.put(crate::kinds::job::JOB,
         &json!({
             "kind": kind,
             "status": "queued",
@@ -115,7 +114,7 @@ pub fn enqueue(state: &AppState, kind: &str, input: Value) -> Option<Value> {
         }),
     );
     if let Some(job) = &job {
-        state.bus.record("job", job);
+        state.bus.record(crate::kinds::job::JOB, job);
         state.store.audit(
             "job.queued",
             json!({ "kind": kind, "jobId": job.get("id") }),
@@ -130,8 +129,8 @@ pub fn enqueue_once(state: &AppState, id: &str, kind: &str, input: Value) -> Opt
     let candidate = json!({"id":id,"kind":kind,"input":input,"status":"queued",
         "queuedAt":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros,true),
         "attempts":0,"stepIndex":0,"stepTotal":0,"events":[]});
-    if let Some(saved) = state.store.put_if_absent("job", &candidate) {
-        state.bus.record("job", &saved);
+    if let Some(saved) = state.store.put_if_absent(crate::kinds::job::JOB, &candidate) {
+        state.bus.record(crate::kinds::job::JOB, &saved);
         state
             .store
             .audit("job.queued", json!({"kind":kind,"jobId":id}));
@@ -139,7 +138,7 @@ pub fn enqueue_once(state: &AppState, id: &str, kind: &str, input: Value) -> Opt
     }
     state
         .store
-        .get("job", id)
+        .get(crate::kinds::job::JOB, id)
         .filter(|existing| existing["kind"] == kind && existing["input"] == candidate["input"])
 }
 
@@ -149,7 +148,7 @@ pub fn recover(state: &AppState) {
     // CLI workers are separate processes. After a backend restart their
     // previous result is unknown; never infer completion or launch the same
     // external inspection again just because the parent job was re-queued.
-    let unfinished_external=match state.store.running_recovery_records("external_agent_run"){
+    let unfinished_external=match state.store.running_recovery_records(crate::kinds::execution::EXTERNAL_AGENT_RUN){
         Ok(records)=>records,
         Err(error)=>{
             state.store.audit("recovery.external_agents_read_failed",
@@ -166,8 +165,8 @@ pub fn recover(state: &AppState) {
         external["errorClass"]=json!("restart_unknown");
         external["reason"]=json!("외부 실행기가 재시작 전에 종료되었으며 결과를 확인하지 못했습니다.");
         external["recoveredAt"]=json!(chrono::Utc::now().to_rfc3339());
-        if let Some(saved)=state.store.put("external_agent_run",&external){
-            state.bus.record("external_agent_run",&saved);
+        if let Some(saved)=state.store.put(crate::kinds::execution::EXTERNAL_AGENT_RUN,&external){
+            state.bus.record(crate::kinds::execution::EXTERNAL_AGENT_RUN,&saved);
         }else{
             state.store.audit("recovery.external_agent_write_failed",
                 json!({"externalRunId":external["id"]}));
@@ -197,10 +196,10 @@ pub fn recover(state: &AppState) {
         if job.get("status").and_then(|value| value.as_str()) != Some("running") {
             if external_unknown && job["status"]=="queued" {
                 if let Some(id)=job["id"].as_str(){
-                    let saved=state.store.patch_if("job",id,"status",&json!("queued"),
+                    let saved=state.store.patch_if(crate::kinds::job::JOB,id,"status",&json!("queued"),
                         &json!({"status":"needs_review","recovered":true,
                             "error":"외부 실행 결과가 미확정이므로 자동 재실행하지 않습니다."}));
-                    if let Some(saved)=saved{state.bus.record("job",&saved);}
+                    if let Some(saved)=saved{state.bus.record(crate::kinds::job::JOB,&saved);}
                 }
             }
             continue;
@@ -247,13 +246,13 @@ pub fn recover(state: &AppState) {
                 "재시작 전 작업 결과를 확정할 수 없습니다. 실행 기록을 확인하세요."
             });
         }
-        state.store.put("job", &updated);
+        state.store.put(crate::kinds::job::JOB, &updated);
         if matches!(job["kind"].as_str(), Some("room" | "meeting")) {
             if let Some(id) = job.pointer("/input/roomId").and_then(Value::as_str) {
                 let status = updated["status"].as_str().unwrap_or("needs_review");
-                if let Some(saved)=state.store.patch_if("room",id,"id",&json!(id),&json!({
+                if let Some(saved)=state.store.patch_if(crate::kinds::room::ROOM,id,"id",&json!(id),&json!({
                     "status":status,"activeAgentId":null,"pauseReason":if status=="needs_review" {"재시작 전 발언이나 도구 결과를 확인해야 합니다."} else {""}
-                })) { state.bus.record("room",&saved); }
+                })) { state.bus.record(crate::kinds::room::ROOM,&saved); }
             }
         }
         state.store.audit(
@@ -263,17 +262,17 @@ pub fn recover(state: &AppState) {
     }
     // Native sub4 frames share SQLite with the product. Recovery records
     // uncertain effects; it never starts a second runtime or replays writes.
-    for mut frame in state.store.all("native_frame"){
+    for mut frame in state.store.all(crate::kinds::execution::NATIVE_FRAME){
         if let Ok(mut snapshot)=serde_json::from_value::<dominion_core::hosted::Snapshot>(frame["kernelState"].clone()){
             if !snapshot.native.terminal(){
                 dominion_core::journal::recover(&mut snapshot.native);
                 frame["kernelState"]=serde_json::to_value(snapshot).unwrap_or(Value::Null);
                 frame["recoveredAt"]=json!(chrono::Utc::now().to_rfc3339());
-                state.store.put("native_frame",&frame);
+                state.store.put(crate::kinds::execution::NATIVE_FRAME,&frame);
             }
         }
     }
-    let running_executions = match state.store.running_recovery_records("execution") {
+    let running_executions = match state.store.running_recovery_records(crate::kinds::execution::EXECUTION) {
         Ok(records) => records,
         Err(error) => {
             state.store.audit("recovery.executions_read_failed", json!({"error":error}));
@@ -292,9 +291,9 @@ pub fn recover(state: &AppState) {
             updated["taskOutcome"] = json!("cancelled");
             updated["reason"] = json!("백엔드가 재시작되어 실행이 중단되었습니다.");
             updated["finishedAt"] = json!(chrono::Utc::now().to_rfc3339());
-            state.store.put("execution", &updated);
+            state.store.put(crate::kinds::execution::EXECUTION, &updated);
     }
-    let running_operations = match state.store.running_recovery_records("execution_operation") {
+    let running_operations = match state.store.running_recovery_records(crate::kinds::execution::EXECUTION_OPERATION) {
         Ok(records) => records,
         Err(error) => {
             state.store.audit("recovery.operations_read_failed", json!({"error":error}));
@@ -307,7 +306,7 @@ pub fn recover(state: &AppState) {
             operation["phase"] = json!("interrupted");
             operation["reason"] = json!("백엔드가 재시작되어 도구 결과를 확정할 수 없습니다.");
             operation["finishedAt"] = json!(chrono::Utc::now().to_rfc3339());
-            state.store.put("execution_operation", &operation);
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &operation);
     }
     // After interrupted executions have been recorded, expire durable approvals
     // that outlived their live waiter before wake decisions are made.
@@ -502,8 +501,7 @@ fn next_queued(state: &AppState) -> Option<Value> {
     });
     queued.into_iter().find_map(|job| {
         let id = job.get("id")?.as_str()?;
-        state.store.patch_if(
-            "job",
+        state.store.patch_if(crate::kinds::job::JOB,
             id,
             "status",
             &json!("queued"),
@@ -520,7 +518,7 @@ fn next_queued(state: &AppState) -> Option<Value> {
 pub fn start_now(state: AppState, job_id: String) {
     tokio::spawn(async move {
         if state.maintenance_mode() {return;}
-        let Some(job) = state.store.get("job", &job_id) else {
+        let Some(job) = state.store.get(crate::kinds::job::JOB, &job_id) else {
             return;
         };
         if job["status"] != "queued" {
@@ -529,8 +527,7 @@ pub fn start_now(state: AppState, job_id: String) {
         if !crate::addons::team_dag::ready_or_block(&state,&job){
             return;
         }
-        let Some(running) = state.store.patch_if(
-            "job",
+        let Some(running) = state.store.patch_if(crate::kinds::job::JOB,
             &job_id,
             "status",
             &json!("queued"),
@@ -553,7 +550,7 @@ async fn run_job(state: AppState, job: Value) {
     }
     let context = JobContext::new(state.clone(), job_id.clone());
 
-    state.bus.record("job", &job);
+    state.bus.record(crate::kinds::job::JOB, &job);
 
     let kind = job
         .get("kind")
@@ -623,24 +620,24 @@ async fn run_job(state: AppState, job: Value) {
             }
             if saved["status"]=="completed" {
                 if let Err(error)=crate::engine::delegation_worktree::freeze_result(&state,&job).await {
-                    if let Some(review)=state.store.patch_if("job",&job_id,"status",
+                    if let Some(review)=state.store.patch_if(crate::kinds::job::JOB,&job_id,"status",
                         &json!("completed"),&json!({"status":"needs_review","error":error})){
-                        state.bus.record("job",&review);
+                        state.bus.record(crate::kinds::job::JOB,&review);
                     } else {
                         state.store.audit("job.freeze_failed",
                             json!({"jobId":job_id,"error":error}));
                     }
-                } else if let Some(frozen)=state.store.get("job",&job_id)
+                } else if let Some(frozen)=state.store.get(crate::kinds::job::JOB,&job_id)
                     .filter(|row|row["delegationPatchSha256"].is_string()) {
                     // Wake dependent workers only after a completed isolated
                     // writer's diff was actually frozen, not at a transient
                     // pre-freeze "completed" event.
-                    state.bus.record("job",&frozen);
+                    state.bus.record(crate::kinds::job::JOB,&frozen);
                 }
             }
             // Final audit reflects the frozen result, not a transient completed
             // state before delegated worktree evidence has been captured.
-            let final_row=state.store.get("job",&job_id).unwrap_or(saved);
+            let final_row=state.store.get(crate::kinds::job::JOB,&job_id).unwrap_or(saved);
             let status=final_row["status"].as_str().unwrap_or("unknown");
             state.store.audit(&format!("job.{status}"),
                 json!({"jobId":job_id,"kind":kind,"error":final_row["error"]}));
@@ -687,7 +684,7 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
         .and_then(Value::as_str).map(str::to_string);
     let session_id = match session_id {
         Some(id) => id,
-        None => context.state.store.put("session",&json!({
+        None => context.state.store.put(crate::kinds::session::SESSION,&json!({
             "title":prompt.chars().take(40).collect::<String>(),"agentId":input.get("agentId")
         })).and_then(|session|session["id"].as_str().map(str::to_string))
             .ok_or("작업 세션을 저장할 수 없습니다.")?,
@@ -704,7 +701,7 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
         || input["approvalWaitSeconds"].is_number()
         || input["autonomyLevel"].is_string()
     {
-        if let Some(mut session) = context.state.store.get("session",&session_id) {
+        if let Some(mut session) = context.state.store.get(crate::kinds::session::SESSION,&session_id) {
             if let Some(seconds) = input["maxElapsedSeconds"].as_u64() {
                 session["autoElapsedSeconds"] = json!(seconds.clamp(60, 28_800));
             }
@@ -722,7 +719,7 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
                     session["autonomyLevel"] = json!(level);
                 }
             }
-            context.state.store.put("session",&session);
+            context.state.store.put(crate::kinds::session::SESSION,&session);
         }
     }
     crate::engine::delegation_worktree::hydrate_team_verifier(context,job).await?;
@@ -747,7 +744,7 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
         verification_owner: team_worker_verification_owner(&input),
     };
     let mut scoped = context.state.clone();
-    if let Some(session)=context.state.store.get("session",&session_id) {
+    if let Some(session)=context.state.store.get(crate::kinds::session::SESSION,&session_id) {
         if let Some(path)=crate::engine::delegation_worktree::scoped_workspace(&context.state,&session)? {
             scoped.config.workspace=path;
         } else if let Some(raw)=session["workspaceDir"].as_str() {
@@ -774,17 +771,17 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
     let native_execution=message.as_ref()
         .and_then(|item|item.pointer("/metadata/executionId"))
         .and_then(Value::as_str)
-        .and_then(|id|context.state.store.get("execution",id)
+        .and_then(|id|context.state.store.get(crate::kinds::execution::EXECUTION,id)
             .filter(|run|run["sessionId"]==session_id)
             .map(|_|id.to_string()));
     // A team child can link to its Lead native run without conflating them.
     // There is no parent execution for independent user jobs.
     let parent_execution=input["teamJobId"].as_str()
-        .and_then(|id|context.state.store.get("job",id))
+        .and_then(|id|context.state.store.get(crate::kinds::job::JOB,id))
         .filter(|team|team["kind"]=="team"
             &&team["input"]["sessionId"]==input["parentSessionId"])
         .and_then(|team|team["executionId"].as_str().map(str::to_string))
-        .filter(|id|context.state.store.get("execution",id).is_some_and(|run|
+        .filter(|id|context.state.store.get(crate::kinds::execution::EXECUTION,id).is_some_and(|run|
             run["sessionId"]==input["parentSessionId"]));
     let result=json!({
         "sessionId":message.as_ref().and_then(|item|item.get("session_id")),
@@ -825,7 +822,7 @@ async fn run_resume(context: &JobContext, job: &Value) -> Result<Value, String> 
     if prompt.trim().is_empty() {
         return Err("재개 작업의 원래 요청이 비어 있습니다.".into());
     }
-    if context.state.store.get("session", &session_id).is_none() {
+    if context.state.store.get(crate::kinds::session::SESSION, &session_id).is_none() {
         return Err("재개 작업의 세션을 찾을 수 없습니다.".into());
     }
     context.checkpoint(json!({"sessionId":session_id,"promptState":{"inFlight":true}}))?;
@@ -899,52 +896,52 @@ mod tests {
     #[test]
     fn restart_fences_external_inspector_and_parent_job_without_replay(){
         let state=temp_state();
-        state.store.put("job",&json!({"id":"external-job","kind":"prompt",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"external-job","kind":"prompt",
             "status":"running","attempts":1,"input":{"sessionId":"child"}})).unwrap();
-        state.store.put("external_agent_run",&json!({
+        state.store.put(crate::kinds::execution::EXTERNAL_AGENT_RUN,&json!({
             "id":"external:external-job","jobId":"external-job",
             "sessionId":"child","runtime":"qwen","status":"running",
             "nativeToolReceipts":false
         })).unwrap();
         recover(&state);
-        let external=state.store.get("external_agent_run","external:external-job")
+        let external=state.store.get(crate::kinds::execution::EXTERNAL_AGENT_RUN,"external:external-job")
             .unwrap();
         assert_eq!(external["status"],"needs_review");
         assert_eq!(external["errorClass"],"restart_unknown");
         assert!(external["recoveredAt"].is_string());
-        let job=state.store.get("job","external-job").unwrap();
+        let job=state.store.get(crate::kinds::job::JOB,"external-job").unwrap();
         assert_eq!(job["status"],"needs_review");
         assert_eq!(job["recovered"],true);
         assert!(job["error"].as_str().unwrap().contains("자동 재실행"));
         recover(&state);
-        assert_eq!(state.store.get("job","external-job").unwrap()["status"],"needs_review");
-        assert_eq!(state.store.get("external_agent_run","external:external-job")
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"external-job").unwrap()["status"],"needs_review");
+        assert_eq!(state.store.get(crate::kinds::execution::EXTERNAL_AGENT_RUN,"external:external-job")
             .unwrap()["status"],"needs_review");
     }
     #[test]
     fn dependency_scheduler_does_not_start_unfinished_or_failed_predecessors(){
         let state=temp_state();
-        state.store.put("session",&json!({"id":"child1"})).unwrap();
-        state.store.put("job",&json!({"id":"parent","kind":"prompt",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"child1"})).unwrap();
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"parent","kind":"prompt",
             "status":"running","input":{"parentSessionId":"other","delegation":true}})).unwrap();
-        state.store.put("job",&json!({"id":"pre","kind":"prompt","status":"running",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"pre","kind":"prompt","status":"running",
             "input":{"parentSessionId":"root","sessionId":"child1","delegation":true}})).unwrap();
-        state.store.put("job",&json!({"id":"child","kind":"prompt","status":"queued",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"child","kind":"prompt","status":"queued",
             "input":{"parentSessionId":"root","delegation":true,
                 "dependsOnJobIds":["pre"]}})).unwrap();
         assert!(next_queued(&state).is_none(),
             "a pending prerequisite cannot start child execution");
-        state.store.patch_if("job","pre","status",&json!("running"),
+        state.store.patch_if(crate::kinds::job::JOB,"pre","status",&json!("running"),
             &json!({"status":"completed"})).unwrap();
         let claimed=next_queued(&state).expect("completed predecessor admits child");
         assert_eq!(claimed["id"],"child");
-        state.store.patch_if("job","child","status",&json!("running"),
+        state.store.patch_if(crate::kinds::job::JOB,"child","status",&json!("running"),
             &json!({"status":"queued"})).unwrap();
-        state.store.patch_if("job","pre","status",&json!("completed"),
+        state.store.patch_if(crate::kinds::job::JOB,"pre","status",&json!("completed"),
             &json!({"status":"needs_review"})).unwrap();
         assert!(next_queued(&state).is_none());
-        assert_eq!(state.store.get("job","child").unwrap()["status"],"needs_review");
-        assert!(state.store.get("job","child").unwrap()["error"]
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"child").unwrap()["status"],"needs_review");
+        assert!(state.store.get(crate::kinds::job::JOB,"child").unwrap()["error"]
             .as_str().unwrap().contains("선행 작업 실패"));
     }
 
@@ -952,7 +949,7 @@ mod tests {
     fn team_parallelism_never_overclaims_worker_slots(){
         let state=temp_state();
         for i in 0..3 {
-            state.store.put("job",&json!({
+            state.store.put(crate::kinds::job::JOB,&json!({
                 "id":format!("w{i}"),"kind":"prompt","status":"queued",
                 "input":{"teamJobId":"team","teamMaxParallel":2,
                     "delegation":true,"parentSessionId":"owner"}
@@ -963,7 +960,7 @@ mod tests {
         assert_ne!(a["id"],b["id"]);
         assert!(next_queued(&state).is_none());
         let first=a["id"].as_str().unwrap();
-        state.store.patch_if("job",first,"status",&json!("running"),
+        state.store.patch_if(crate::kinds::job::JOB,first,"status",&json!("running"),
             &json!({"status":"completed"})).unwrap();
         let c=next_queued(&state).unwrap();
         assert!(c["id"]!=a["id"]&&c["id"]!=b["id"]);
@@ -977,7 +974,7 @@ mod tests {
         let ctx=JobContext::new(state.clone(),id.clone());
         state.cancel_session("s");
         assert!(ctx.finish_terminal(json!({"status":"completed","result":{"ok":true}})).is_err());
-        let current=state.store.get("job",&id).unwrap();
+        let current=state.store.get(crate::kinds::job::JOB,&id).unwrap();
         assert_eq!(current["status"],"cancelled");
         assert!(current["result"].is_null());
 
@@ -987,7 +984,7 @@ mod tests {
         assert_eq!(ctx.finish_terminal(json!({"status":"completed"})).unwrap()["status"],
             "completed");
         assert!(ctx.finish_terminal(json!({"status":"failed","error":"late"})).is_err());
-        assert_eq!(state.store.get("job",&completed_id).unwrap()["status"],"completed");
+        assert_eq!(state.store.get(crate::kinds::job::JOB,&completed_id).unwrap()["status"],"completed");
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }
 
@@ -999,10 +996,10 @@ mod tests {
             let id = job["id"].as_str().unwrap().to_string();
             let ctx = JobContext::new(state.clone(), id.clone());
             ctx.checkpoint(json!({"stepIndex":1})).unwrap();
-            state.store.patch_if("job",&id,"status",&json!("queued"),
+            state.store.patch_if(crate::kinds::job::JOB,&id,"status",&json!("queued"),
                 &json!({"status":terminal,"result":{"saved":true}})).unwrap();
             assert!(ctx.checkpoint(json!({"status":"running","result":{"saved":false}})).is_err());
-            let current = state.store.get("job",&id).unwrap();
+            let current = state.store.get(crate::kinds::job::JOB,&id).unwrap();
             assert_eq!(current["status"],terminal);
             assert_eq!(current["result"]["saved"],true);
             assert_eq!(current["stepIndex"],1);
@@ -1010,10 +1007,10 @@ mod tests {
         let job = enqueue(&state, "prompt", json!({"prompt":"cancel"})).unwrap();
         let id = job["id"].as_str().unwrap().to_string();
         let ctx = JobContext::new(state.clone(), id.clone());
-        state.store.patch_if("job",&id,"status",&json!("queued"),
+        state.store.patch_if(crate::kinds::job::JOB,&id,"status",&json!("queued"),
             &json!({"status":"running","cancelRequested":true})).unwrap();
         assert!(ctx.checkpoint(json!({"stepIndex":99})).is_err());
-        assert!(state.store.get("job",&id).unwrap()["stepIndex"] != 99);
+        assert!(state.store.get(crate::kinds::job::JOB,&id).unwrap()["stepIndex"] != 99);
         assert!(ctx.checkpoint(json!([])).is_err());
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
@@ -1036,7 +1033,7 @@ mod tests {
 
         let mut running = queued.clone();
         running["status"] = json!("running");
-        state.store.put("job", &running);
+        state.store.put(crate::kinds::job::JOB, &running);
         assert!(next_queued(&state).is_none());
     }
 
@@ -1049,8 +1046,7 @@ mod tests {
 
         let first = next_queued(&state).expect("prompt is picked first");
         assert_eq!(first["id"], prompt["id"]);
-        state.store.patch_if(
-            "job",
+        state.store.patch_if(crate::kinds::job::JOB,
             prompt["id"].as_str().unwrap(),
             "status",
             &json!("queued"),
@@ -1059,8 +1055,7 @@ mod tests {
 
         let second = next_queued(&state).expect("one learning job runs");
         assert!(second["id"] == learn1["id"] || second["id"] == learn2["id"]);
-        state.store.patch_if(
-            "job",
+        state.store.patch_if(crate::kinds::job::JOB,
             second["id"].as_str().unwrap(),
             "status",
             &json!("queued"),
@@ -1081,26 +1076,26 @@ mod tests {
             json!({"prompt":"w", "sessionId":"session-uncertain"})).unwrap();
         let mut running = job.clone();
         running["status"] = json!("running");
-        state.store.put("job", &running);
-        state.store.put("job", &json!({"id":"history","status":"completed"}));
-        state.store.put("execution", &json!({
+        state.store.put(crate::kinds::job::JOB, &running);
+        state.store.put(crate::kinds::job::JOB, &json!({"id":"history","status":"completed"}));
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({
             "id":"run-inflight","sessionId":"session-uncertain","status":"running"
         }));
-        state.store.put("execution", &json!({"id":"run-past","status":"completed"}));
-        state.store.put("execution_operation", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({"id":"run-past","status":"completed"}));
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
             "id":"tool-inflight","runId":"run-inflight","status":"running","tool":"shell_exec"
         }));
-        state.store.put("execution_operation", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
             "id":"tool-past","runId":"run-past","status":"completed","tool":"shell_exec"
         }));
         recover(&state);
-        assert_eq!(state.store.get("job",job["id"].as_str().unwrap()).unwrap()["status"],
+        assert_eq!(state.store.get(crate::kinds::job::JOB,job["id"].as_str().unwrap()).unwrap()["status"],
             "needs_review", "interrupted tools may already have external effects");
-        assert_eq!(state.store.get("job","history").unwrap()["status"], "completed");
-        assert_eq!(state.store.get("execution","run-inflight").unwrap()["status"], "interrupted");
-        assert_eq!(state.store.get("execution","run-past").unwrap()["status"], "completed");
-        assert_eq!(state.store.get("execution_operation","tool-inflight").unwrap()["outcomeUnknown"], true);
-        assert_eq!(state.store.get("execution_operation","tool-past").unwrap()["status"], "completed");
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"history").unwrap()["status"], "completed");
+        assert_eq!(state.store.get(crate::kinds::execution::EXECUTION,"run-inflight").unwrap()["status"], "interrupted");
+        assert_eq!(state.store.get(crate::kinds::execution::EXECUTION,"run-past").unwrap()["status"], "completed");
+        assert_eq!(state.store.get(crate::kinds::execution::EXECUTION_OPERATION,"tool-inflight").unwrap()["outcomeUnknown"], true);
+        assert_eq!(state.store.get(crate::kinds::execution::EXECUTION_OPERATION,"tool-past").unwrap()["status"], "completed");
         let _ = std::fs::remove_dir_all(&state.config.data_dir);
     }
 
@@ -1116,17 +1111,17 @@ mod tests {
         let mut running = job.clone();
         running["status"] = json!("running");
         running["attempts"] = json!(1);
-        state.store.put("job", &running);
+        state.store.put(crate::kinds::job::JOB, &running);
         recover(&state);
-        let stored = state.store.get("job", job["id"].as_str().unwrap()).unwrap();
+        let stored = state.store.get(crate::kinds::job::JOB, job["id"].as_str().unwrap()).unwrap();
         assert_eq!(stored["status"], "queued");
         assert_eq!(stored["recovered"], true);
 
         running["attempts"] = json!(3);
         running["status"] = json!("running");
-        state.store.put("job", &running);
+        state.store.put(crate::kinds::job::JOB, &running);
         recover(&state);
-        let stored = state.store.get("job", job["id"].as_str().unwrap()).unwrap();
+        let stored = state.store.get(crate::kinds::job::JOB, job["id"].as_str().unwrap()).unwrap();
         assert_eq!(stored["status"], "needs_review");
     }
 
@@ -1143,20 +1138,18 @@ mod tests {
         running["status"] = json!("running");
         running["attempts"] = json!(1);
         // No inFlight flag: the evidence must come from the operation record.
-        state.store.put("job", &running);
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::job::JOB, &running);
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({"id":"run-1","sessionId":"session-1","status":"interrupted"}),
         );
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({
                 "id":"run-1:0:0:call","runId":"run-1","sessionId":"session-1",
                 "tool":"shell_exec","status":"interrupted","outcomeUnknown":true
             }),
         );
         recover(&state);
-        let stored = state.store.get("job", job["id"].as_str().unwrap()).unwrap();
+        let stored = state.store.get(crate::kinds::job::JOB, job["id"].as_str().unwrap()).unwrap();
         assert_eq!(
             stored["status"], "needs_review",
             "an unknown external result must not be replayed: {stored}"
@@ -1174,7 +1167,7 @@ mod tests {
             .build()
             .unwrap()
             .block_on(run_job(state.clone(), job));
-        let stored = state.store.get("job", &id).unwrap();
+        let stored = state.store.get(crate::kinds::job::JOB, &id).unwrap();
         assert_eq!(stored["status"], "failed");
         assert!(stored["error"].as_str().unwrap().contains("대화방"));
     }

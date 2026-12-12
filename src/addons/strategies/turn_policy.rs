@@ -100,9 +100,9 @@ mod tests {
             web_dir:root.join("web"),workspace:root.clone()};
         let state=AppState::new(config.clone(),
             Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
-        state.store.put("session",&json!({"id":"native",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"native",
             "extensions":{"strategies":false}})).unwrap();
-        state.store.put("execution",&json!({"id":"run","sessionId":"native",
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"run","sessionId":"native",
             "status":"running"})).unwrap();
         let decision=ScopedAlgorithms::new(&state,"native",None,"run");
         assert_eq!(decision.execution_limits(8,40),TurnLimits{max_rounds:8,max_tools:40});
@@ -113,7 +113,7 @@ mod tests {
         assert_eq!(parsed["subtasks"],json!([]));
         assert_eq!(parsed["kernel"],"disabled");
         assert!(decision.harness_plan(&[],"hello").is_empty());
-        assert!(state.store.all("algorithm_usage").is_empty());
+        assert!(state.store.all(crate::kinds::improvement::ALGORITHM_USAGE).is_empty());
         let _=std::fs::remove_dir_all(root);
     }
 }

@@ -229,8 +229,7 @@ mod tests {
     #[test]
     fn encrypted_backup_round_trips_and_reopens_as_sqlite() {
         let (state, dir) = state();
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &serde_json::json!({"id":"p1","name":"encrypted backup","baseUrl":"http://x/v1"}),
         );
         let attachment_bytes = b"original attachment bytes";
@@ -252,7 +251,7 @@ mod tests {
         std::fs::write(&restored_path, database).unwrap();
         let restored = Store::open(&restored_path).unwrap();
         assert_eq!(
-            restored.get("provider", "p1").unwrap()["name"],
+            restored.get(crate::kinds::provider::PROVIDER, "p1").unwrap()["name"],
             "encrypted backup"
         );
         assert_eq!(restored.attachment_source("backup-file").unwrap(), attachment_bytes);

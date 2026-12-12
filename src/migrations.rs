@@ -17,7 +17,7 @@ pub fn run(state: &AppState) -> Result<(), String> {
 /// dead attempt terminal is what lets a later retry prove it is resuming an
 /// interrupted run instead of racing a live one.
 fn interrupted_executions(state: &AppState) -> Result<(), String> {
-    for mut execution in state.store.running_recovery_records("execution")? {
+    for mut execution in state.store.running_recovery_records(crate::kinds::execution::EXECUTION)? {
         if execution["status"].as_str() != Some("running") {
             continue;
         }
@@ -29,10 +29,10 @@ fn interrupted_executions(state: &AppState) -> Result<(), String> {
         execution["reason"] = json!("백엔드가 재시작되어 실행이 중단되었습니다.");
         state
             .store
-            .put("execution", &execution)
+            .put(crate::kinds::execution::EXECUTION, &execution)
             .ok_or("Cannot recover an interrupted execution")?;
     }
-    for mut operation in state.store.running_recovery_records("execution_operation")? {
+    for mut operation in state.store.running_recovery_records(crate::kinds::execution::EXECUTION_OPERATION)? {
         if operation["status"].as_str() != Some("running") {
             continue;
         }
@@ -43,7 +43,7 @@ fn interrupted_executions(state: &AppState) -> Result<(), String> {
         operation["reason"] = json!("백엔드가 재시작되어 실행이 중단되었습니다.");
         state
             .store
-            .put("execution_operation", &operation)
+            .put(crate::kinds::execution::EXECUTION_OPERATION, &operation)
             .ok_or("Cannot recover an interrupted operation")?;
     }
     Ok(())
@@ -67,14 +67,13 @@ fn stale_leases(state: &AppState) -> Result<(), String> {
 /// after a crash cannot double-count.
 fn algorithm_statistics(state: &AppState) -> Result<(), String> {
     let marker_id = "algorithm-stat-rebuild-v2";
-    if state.store.get("migration", marker_id).is_some() {
+    if state.store.get(crate::kinds::infrastructure::MIGRATION, marker_id).is_some() {
         return Ok(());
     }
     let report = crate::engine::algorithms::rebuild_stats_from_usage(state)?;
     state
         .store
-        .put(
-            "migration",
+        .put(crate::kinds::infrastructure::MIGRATION,
             &json!({
                 "id": marker_id,
                 "kind": "algorithm_stat_rebuild",
@@ -113,13 +112,13 @@ fn legacy_improvements(state: &AppState) -> Result<(), String> {
         }
         state
             .store
-            .put("improvement", &record)
+            .put(crate::kinds::improvement::IMPROVEMENT, &record)
             .ok_or_else(|| format!("cannot migrate improvement {}", record["id"]))?;
     }
     Ok(())
 }
 fn provider_secrets(state: &AppState) -> Result<(), String> {
-    for provider in state.store.all("provider") {
+    for provider in state.store.all(crate::kinds::provider::PROVIDER) {
         let Some(plaintext) = provider["apiKey"]
             .as_str()
             .filter(|value| !value.is_empty())
@@ -153,7 +152,7 @@ fn provider_secrets(state: &AppState) -> Result<(), String> {
             .remove("apiKey");
         state
             .store
-            .put("provider", &clean)
+            .put(crate::kinds::provider::PROVIDER, &clean)
             .ok_or_else(|| format!("Cannot remove the legacy plaintext provider field for {id}"))?;
         state
             .store
@@ -214,7 +213,7 @@ fn interrupted_approvals(state: &AppState) -> Result<(), String> {
         approval["reason"] = json!("백엔드가 재시작되어 실행이 중단되었습니다.");
         state
             .store
-            .put("approval", &approval)
+            .put(crate::kinds::approval::APPROVAL, &approval)
             .ok_or("Cannot recover an interrupted approval")?;
     }
     Ok(())
@@ -242,19 +241,19 @@ mod tests {
         let (state, dir) = state();
         state
             .store
-            .put("memories", &json!({"id":"same","text":"old"}));
+            .put(crate::kinds::memory::MEMORIES, &json!({"id":"same","text":"old"}));
         state
             .store
-            .put("memory", &json!({"id":"same","text":"new"}));
+            .put(crate::kinds::memory::MEMORY, &json!({"id":"same","text":"new"}));
         state
             .store
-            .put("memories", &json!({"id":"only-legacy","text":"retained"}));
+            .put(crate::kinds::memory::MEMORIES, &json!({"id":"only-legacy","text":"retained"}));
         run(&state).unwrap();
-        assert_eq!(state.store.get("memory", "same").unwrap()["text"], "new");
-        assert_eq!(state.store.get("memories", "same").unwrap()["text"], "old");
-        assert!(state.store.get("memories", "only-legacy").is_none());
+        assert_eq!(state.store.get(crate::kinds::memory::MEMORY, "same").unwrap()["text"], "new");
+        assert_eq!(state.store.get(crate::kinds::memory::MEMORIES, "same").unwrap()["text"], "old");
+        assert!(state.store.get(crate::kinds::memory::MEMORIES, "only-legacy").is_none());
         assert_eq!(
-            state.store.get("memory", "only-legacy").unwrap()["text"],
+            state.store.get(crate::kinds::memory::MEMORY, "only-legacy").unwrap()["text"],
             "retained"
         );
         drop(state);
@@ -265,11 +264,11 @@ mod tests {
         let (state, dir) = state();
         state
             .store
-            .put("provider", &json!({"id":"p","apiKey":"old-key"}));
+            .put(crate::kinds::provider::PROVIDER, &json!({"id":"p","apiKey":"old-key"}));
         state.save_secret("provider:p", "current-key");
         state
             .store
-            .put("approval", &json!({"id":"a","status":"pending"}));
+            .put(crate::kinds::approval::APPROVAL, &json!({"id":"a","status":"pending"}));
         run(&state).unwrap();
         run(&state).unwrap();
         assert_eq!(
@@ -278,12 +277,12 @@ mod tests {
         );
         assert!(state
             .store
-            .get("provider", "p")
+            .get(crate::kinds::provider::PROVIDER, "p")
             .unwrap()
             .get("apiKey")
             .is_none());
         assert_eq!(
-            state.store.get("approval", "a").unwrap()["status"],
+            state.store.get(crate::kinds::approval::APPROVAL, "a").unwrap()["status"],
             "interrupted"
         );
         drop(state);
@@ -305,15 +304,15 @@ mod tests {
         }
         interrupted_executions(&state).unwrap();
         interrupted_approvals(&state).unwrap();
-        assert_eq!(state.store.get("execution","old-run").unwrap()["status"],"completed");
-        assert_eq!(state.store.get("execution_operation","old-op").unwrap()["status"],"completed");
-        assert_eq!(state.store.get("approval","old-approval").unwrap()["status"],"approved");
-        assert_eq!(state.store.get("execution","live-run").unwrap()["status"],"interrupted");
-        assert_eq!(state.store.get("execution_operation","live-op").unwrap()["status"],"interrupted");
-        assert_eq!(state.store.get("execution_operation","live-op").unwrap()["outcomeUnknown"],true);
-        assert_eq!(state.store.get("approval","live-approval").unwrap()["status"],"interrupted");
-        assert_eq!(state.store.count("execution"),2);
-        assert_eq!(state.store.count("execution_operation"),2);
+        assert_eq!(state.store.get(crate::kinds::execution::EXECUTION,"old-run").unwrap()["status"],"completed");
+        assert_eq!(state.store.get(crate::kinds::execution::EXECUTION_OPERATION,"old-op").unwrap()["status"],"completed");
+        assert_eq!(state.store.get(crate::kinds::approval::APPROVAL,"old-approval").unwrap()["status"],"approved");
+        assert_eq!(state.store.get(crate::kinds::execution::EXECUTION,"live-run").unwrap()["status"],"interrupted");
+        assert_eq!(state.store.get(crate::kinds::execution::EXECUTION_OPERATION,"live-op").unwrap()["status"],"interrupted");
+        assert_eq!(state.store.get(crate::kinds::execution::EXECUTION_OPERATION,"live-op").unwrap()["outcomeUnknown"],true);
+        assert_eq!(state.store.get(crate::kinds::approval::APPROVAL,"live-approval").unwrap()["status"],"interrupted");
+        assert_eq!(state.store.count(crate::kinds::execution::EXECUTION),2);
+        assert_eq!(state.store.count(crate::kinds::execution::EXECUTION_OPERATION),2);
         drop(state);
         let _=std::fs::remove_dir_all(dir);
     }
@@ -321,8 +320,7 @@ mod tests {
     #[test]
     fn legacy_improvement_counters_are_preserved_but_not_scored() {
         let (state, dir) = state();
-        state.store.put(
-            "improvement",
+        state.store.put(crate::kinds::improvement::IMPROVEMENT,
             &json!({
                 "id":"legacy-1","kind":"strategy","status":"validated",
                 "uses":7,"successes":5,"failures":2,"text":"old"
@@ -330,7 +328,7 @@ mod tests {
         );
         run(&state).unwrap();
         run(&state).unwrap();
-        let stored = state.store.get("improvement", "legacy-1").unwrap();
+        let stored = state.store.get(crate::kinds::improvement::IMPROVEMENT, "legacy-1").unwrap();
         assert_eq!(stored["scoreVersion"], 1);
         assert_eq!(stored["legacyCounters"]["uses"], 7);
         assert_eq!(stored["evidenceGrade"], "legacy_observed");

@@ -233,14 +233,14 @@ pub async fn action(
             });
             match old{
                 Ok(previous)=>{
-                    state.bus.record("memory",&previous);
-                    state.bus.record("memory",&corrected);
+                    state.bus.record(crate::kinds::memory::MEMORY,&previous);
+                    state.bus.record(crate::kinds::memory::MEMORY,&corrected);
                     Json(json!({"previous":previous,"record":corrected})).into_response()
                 },
                 Err(message)=>(StatusCode::BAD_REQUEST,Json(json!({"error":message}))).into_response(),
             }
         },
-        ("skill", "export") => match state.store.get("skill", &id) {
+        ("skill", "export") => match state.store.get(crate::kinds::agent::SKILL, &id) {
             Some(skill) => Json(skill).into_response(),
             None => (
                 StatusCode::NOT_FOUND,
@@ -278,7 +278,7 @@ mod memory_correction_tests {
     #[tokio::test]
     async fn correcting_memory_keeps_old_provenance_and_atomically_creates_active_revision() {
         let (state,dir)=fixture();
-        let original=state.store.put("memory",&json!({
+        let original=state.store.put(crate::kinds::memory::MEMORY,&json!({
             "text":"기존 사실","scope":"agent","agentId":"a",
             "partitionKey":"local","sessionId":"s","source":"learn",
             "status":"active","verification":"source_quote",
@@ -290,14 +290,14 @@ mod memory_correction_tests {
         let response=action(State(state.clone()),OriginalUri(uri.clone()),
             Json(json!({"text":"수정된 사실"}))).await;
         assert_eq!(response.status(),StatusCode::OK);
-        let old=state.store.get("memory",&id).unwrap();
+        let old=state.store.get(crate::kinds::memory::MEMORY,&id).unwrap();
         assert_eq!(old["text"],"기존 사실");
         assert_eq!(old["status"],"superseded");
         assert_eq!(old["verification"],"source_quote");
         assert_eq!(old["sourceMessageIds"],json!(["source-1"]));
         assert!(!crate::engine::memory::retrieval_eligible(&old));
         let new_id=old["supersededBy"].as_str().unwrap();
-        let revised=state.store.get("memory",new_id).unwrap();
+        let revised=state.store.get(crate::kinds::memory::MEMORY,new_id).unwrap();
         assert_eq!(revised["text"],"수정된 사실");
         assert_eq!(revised["status"],"active");
         assert_eq!(revised["scope"],"agent");
@@ -317,7 +317,7 @@ mod memory_correction_tests {
         let retry=action(State(state.clone()),OriginalUri(uri),
             Json(json!({"text":"수정된 사실"}))).await;
         assert_eq!(retry.status(),StatusCode::BAD_REQUEST);
-        assert_eq!(state.store.all("memory").len(),2);
+        assert_eq!(state.store.all(crate::kinds::memory::MEMORY).len(),2);
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }

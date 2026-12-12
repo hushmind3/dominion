@@ -124,7 +124,7 @@ fn resumable_program(state: &AppState, execution: &Value) -> Option<Value> {
     // run them, but clear the in-flight marker that restore refuses to replay.
     checkpoint["pendingOperationIds"] = json!([]);
     let revision = checkpoint["programRevision"].as_str()?;
-    let active = state.store.all("adaptation_policy").iter().any(|policy| {
+    let active = state.store.all(crate::kinds::policy::ADAPTATION_POLICY).iter().any(|policy| {
         policy["slot"].as_str() == Some("execution")
             && policy["status"].as_str() == Some("active")
             && policy["parameters"]["program"]["revision"].as_str() == Some(revision)
@@ -135,10 +135,10 @@ fn resumable_program(state: &AppState, execution: &Value) -> Option<Value> {
 /// Creates one durable wake decision per interrupted execution. Returns the
 /// decisions created by this call.
 pub fn recover(state: &AppState) -> Vec<Value> {
-    let operations = state.store.all("execution_operation");
-    let approvals = state.store.all("approval");
+    let operations = state.store.all(crate::kinds::execution::EXECUTION_OPERATION);
+    let approvals = state.store.all(crate::kinds::approval::APPROVAL);
     let mut created = Vec::new();
-    for execution in state.store.all("execution") {
+    for execution in state.store.all(crate::kinds::execution::EXECUTION) {
         if execution["status"].as_str() != Some("interrupted") {
             continue;
         }
@@ -146,7 +146,7 @@ pub fn recover(state: &AppState) -> Vec<Value> {
             continue;
         };
         let wake_id = format!("wake:{execution_id}");
-        if state.store.get("run_wake", &wake_id).is_some() {
+        if state.store.get(crate::kinds::task::RUN_WAKE, &wake_id).is_some() {
             continue;
         }
         let run_operations = operations
@@ -174,7 +174,7 @@ pub fn recover(state: &AppState) -> Vec<Value> {
                     || message["metadata"]["executionId"].as_str() == Some(execution_id))
         });
         if !request.trim().is_empty()
-            && state.store.get("session", session_id).is_some()
+            && state.store.get(crate::kinds::session::SESSION, session_id).is_some()
             && !has_owner_message
         {
             let saved = state.store.write_message(&json!({
@@ -202,12 +202,12 @@ pub fn recover(state: &AppState) -> Vec<Value> {
         } else if pending_approval {
             ("needs_review", "해결되지 않은 승인 요청이 있습니다.", Value::Null)
         } else if let Some(checkpoint) = resumable_program(state, &execution) {
-            if let Some(mut old) = state.store.get("execution", execution_id) {
+            if let Some(mut old) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
                 // Persist the reconciled pending/completed sets before the
                 // resume job reads them.
                 old["programCheckpoint"] = checkpoint;
                 old["programResumeApproved"] = json!(true);
-                state.store.put("execution", &old);
+                state.store.put(crate::kinds::execution::EXECUTION, &old);
             }
             let input = json!({
                 "prompt": request,
@@ -237,7 +237,7 @@ pub fn recover(state: &AppState) -> Vec<Value> {
             )
         } else if request.trim().is_empty() || session_id.is_empty() {
             ("needs_review", "원래 요청 또는 세션을 복구할 수 없습니다.", Value::Null)
-        } else if state.store.get("session", session_id).is_none() {
+        } else if state.store.get(crate::kinds::session::SESSION, session_id).is_none() {
             ("needs_review", "원래 세션을 찾을 수 없습니다.", Value::Null)
         } else if !state
             .store
@@ -280,8 +280,8 @@ pub fn recover(state: &AppState) -> Vec<Value> {
             "jobId": job_id,
             "createdAt": chrono::Utc::now().to_rfc3339(),
         });
-        if let Some(saved) = state.store.put("run_wake", &decision) {
-            state.bus.record("run_wake", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::task::RUN_WAKE, &decision) {
+            state.bus.record(crate::kinds::task::RUN_WAKE, &saved);
             state.store.audit(
                 "run.wake",
                 json!({
@@ -315,8 +315,7 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         let state = AppState::new(config, store, vault);
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"session-1","agentId":null,"providerId":"p","model":"m"}),
         );
         state
@@ -329,8 +328,7 @@ mod tests {
     }
 
     fn interrupted(state: &AppState, id: &str) {
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({
                 "id":id,"status":"interrupted","phase":"interrupted",
                 "taskOutcome":"cancelled","sessionId":"session-1",
@@ -349,7 +347,7 @@ mod tests {
         assert_eq!(created[0]["decision"], "queued");
         let job_id = created[0]["jobId"].as_str().unwrap().to_string();
         assert_eq!(
-            state.store.get("job", &job_id).unwrap()["kind"],
+            state.store.get(crate::kinds::job::JOB, &job_id).unwrap()["kind"],
             "resume"
         );
         // A second startup must not enqueue another resume.
@@ -377,9 +375,9 @@ mod tests {
         let (state, dir) = state();
         // The helper already stored an older user message.
         interrupted(&state, "run-new-request");
-        let mut execution = state.store.get("execution", "run-new-request").unwrap();
+        let mut execution = state.store.get(crate::kinds::execution::EXECUTION, "run-new-request").unwrap();
         execution["request"] = json!("새로운 요청");
-        state.store.put("execution", &execution);
+        state.store.put(crate::kinds::execution::EXECUTION, &execution);
         let created = recover(&state);
         assert_eq!(created[0]["decision"], "queued", "{:?}", created);
         let messages = state.store.messages("session-1");
@@ -391,18 +389,15 @@ mod tests {
     fn external_effects_and_approvals_require_review() {
         let (state, dir) = state();
         interrupted(&state, "run-effect");
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({"id":"op1","runId":"run-effect","tool":"shell_exec","status":"completed"}),
         );
         interrupted(&state, "run-unknown");
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({"id":"op2","runId":"run-unknown","tool":"workspace_write","status":"interrupted","outcomeUnknown":true}),
         );
         interrupted(&state, "run-approval");
-        state.store.put(
-            "approval",
+        state.store.put(crate::kinds::approval::APPROVAL,
             &json!({"id":"a1","runId":"run-approval","status":"interrupted","tool":"workspace_write"}),
         );
         let created = recover(&state);
@@ -427,7 +422,7 @@ mod tests {
         for (index, (tool, arguments, status)) in cases.into_iter().enumerate() {
             let id = format!("unsafe-{index}");
             interrupted(&state, &id);
-            state.store.put("execution_operation", &json!({
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
                 "id": format!("op-unsafe-{index}"),
                 "runId": id,
                 "tool": tool,
@@ -439,7 +434,7 @@ mod tests {
         assert_eq!(created.len(), case_count);
         assert!(created.iter().all(|item| item["decision"] == "needs_review"), "{created:?}");
         assert!(created.iter().all(|item| item["jobId"].is_null()));
-        assert_eq!(state.store.count("job"), 0, "unsafe call was automatically replayed");
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 0, "unsafe call was automatically replayed");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -457,7 +452,7 @@ mod tests {
         for (index, (tool, arguments)) in cases.into_iter().enumerate() {
             let id = format!("observation-{index}");
             interrupted(&state, &id);
-            state.store.put("execution_operation", &json!({
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
                 "id": format!("op-observation-{index}"),
                 "runId": id,
                 "tool": tool,
@@ -469,7 +464,7 @@ mod tests {
         let created = recover(&state);
         assert_eq!(created.len(), case_count);
         assert!(created.iter().all(|item| item["decision"] == "queued"), "{created:?}");
-        assert_eq!(state.store.count("job"), case_count);
+        assert_eq!(state.store.count(crate::kinds::job::JOB), case_count);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -477,20 +472,20 @@ mod tests {
     fn a_persisted_effect_receipt_overrides_a_read_like_tool_name() {
         let (state, dir) = state();
         interrupted(&state, "suspicious-read");
-        state.store.put("execution_operation", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
             "id":"op-suspicious-read","runId":"suspicious-read",
             "tool":"workspace_read","status":"completed",
             "effectId":"effect-previous","effectState":"applied"
         }));
         let decisions = recover(&state);
         assert_eq!(decisions[0]["decision"], "needs_review");
-        assert_eq!(state.store.count("job"), 0);
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 
     fn interrupted_program(state: &AppState, id: &str, pending: Value, completed: Value) {
         interrupted(state, id);
-        let mut execution = state.store.get("execution", id).unwrap();
+        let mut execution = state.store.get(crate::kinds::execution::EXECUTION, id).unwrap();
         execution["programCheckpoint"] = json!({
             "schemaVersion":1,
             "programRevision":"p1",
@@ -504,9 +499,8 @@ mod tests {
             "observationRefs":{},
             "adaptationRevision":0,
         });
-        state.store.put("execution", &execution);
-        state.store.put(
-            "adaptation_policy",
+        state.store.put(crate::kinds::execution::EXECUTION, &execution);
+        state.store.put(crate::kinds::policy::ADAPTATION_POLICY,
             &json!({
                 "id":"exec-policy","slot":"execution","status":"active",
                 "parameters":{"program":{"revision":"p1"}},
@@ -525,7 +519,7 @@ mod tests {
         );
         let created = recover(&state);
         assert_eq!(created[0]["decision"], "queued", "{created:?}");
-        let execution = state.store.get("execution", "run-pending").unwrap();
+        let execution = state.store.get(crate::kinds::execution::EXECUTION, "run-pending").unwrap();
         assert_eq!(execution["programCheckpoint"]["pendingOperationIds"], json!([]));
         assert_eq!(execution["programCheckpoint"]["completedOperationIds"], json!(["step1"]));
         let _ = std::fs::remove_dir_all(dir);
@@ -540,8 +534,7 @@ mod tests {
             json!(["step2"]),
             json!(["step1"]),
         );
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({
                 "id":"op-step2","runId":"run-completed","callId":"program-step2-abc",
                 "tool":"workspace_write","status":"completed",
@@ -549,7 +542,7 @@ mod tests {
         );
         let created = recover(&state);
         assert_eq!(created[0]["decision"], "queued", "{created:?}");
-        let execution = state.store.get("execution", "run-completed").unwrap();
+        let execution = state.store.get(crate::kinds::execution::EXECUTION, "run-completed").unwrap();
         assert_eq!(execution["programCheckpoint"]["pendingOperationIds"], json!([]));
         assert!(execution["programCheckpoint"]["completedOperationIds"]
             .as_array()
@@ -563,14 +556,14 @@ mod tests {
     fn a_failed_pending_external_change_cannot_be_replayed_from_checkpoint() {
         let (state, dir) = state();
         interrupted_program(&state, "program-failed", json!(["write"]), json!(["read"]));
-        state.store.put("execution_operation", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
             "id":"op-failed","runId":"program-failed","callId":"program-write-retry",
             "tool":"mcp__mail__send_message","status":"failed",
             "arguments":{"to":"person@example.org"}
         }));
         let created = recover(&state);
         assert_eq!(created[0]["decision"], "needs_review", "{created:?}");
-        assert_eq!(state.store.count("job"), 0);
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -578,7 +571,7 @@ mod tests {
     fn an_untracked_completed_external_change_blocks_program_replay() {
         let (state, dir) = state();
         interrupted_program(&state, "program-untracked", json!(["next"]), json!(["read"]));
-        state.store.put("execution_operation", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
             "id":"op-untracked","runId":"program-untracked",
             "callId":"program-untracked-write-123",
             "tool":"github_file_update","status":"completed",
@@ -586,7 +579,7 @@ mod tests {
         }));
         let created = recover(&state);
         assert_eq!(created[0]["decision"], "needs_review", "{created:?}");
-        assert_eq!(state.store.count("job"), 0);
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -594,19 +587,19 @@ mod tests {
     fn completed_model_and_adaptation_evidence_does_not_block_program_checkpoint() {
         let (state, dir) = state();
         interrupted_program(&state, "checkpoint-adapt", json!(["step2"]), json!(["step1"]));
-        state.store.put("execution_operation", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
             "id":"op-model","runId":"checkpoint-adapt",
             "callId":"failed-model-shell","origin":"model",
             "tool":"shell_exec","arguments":{"command":"exit 7"},
             "status":"failed","effectState":"failed",
         }));
-        state.store.put("execution_operation", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
             "id":"op-adaptation","runId":"checkpoint-adapt",
             "callId":"adapt-i1-uuid","origin":"adaptation",
             "tool":"workspace_write","arguments":{"path":"adapt.txt","content":"ADAPT"},
             "status":"completed","effectState":"verified",
         }));
-        state.store.put("execution_operation", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
             "id":"op-step1","runId":"checkpoint-adapt",
             "callId":"program-step1-uuid","origin":"program",
             "tool":"workspace_write","arguments":{"path":"step1.txt","content":"ONE"},
@@ -615,7 +608,7 @@ mod tests {
         let created = recover(&state);
         assert_eq!(created.len(), 1);
         assert_eq!(created[0]["decision"], "queued", "{created:?}");
-        let checkpoint = state.store.get("execution", "checkpoint-adapt").unwrap();
+        let checkpoint = state.store.get(crate::kinds::execution::EXECUTION, "checkpoint-adapt").unwrap();
         assert_eq!(checkpoint["programCheckpoint"]["completedOperationIds"], json!(["step1"]));
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -629,8 +622,7 @@ mod tests {
             json!(["step2"]),
             json!(["step1"]),
         );
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({
                 "id":"op-step2","runId":"run-uncertain","callId":"program-step2-abc",
                 "tool":"workspace_write","status":"interrupted","outcomeUnknown":true,
@@ -644,8 +636,7 @@ mod tests {
     #[test]
     fn successful_runs_are_not_woken() {
         let (state, dir) = state();
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({"id":"run-ok","status":"interrupted","taskOutcome":"succeeded","sessionId":"session-1","request":"x"}),
         );
         let created = recover(&state);

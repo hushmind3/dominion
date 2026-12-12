@@ -46,10 +46,10 @@ async fn deterministic_tool(
     op_seq: u64,
     metrics: &std::sync::Mutex<Metrics>,
 ) -> Result<(Value, Value), String> {
-    let session=state.store.get("session",session_id).unwrap_or_else(||json!({}));
+    let session=state.store.get(crate::kinds::session::SESSION,session_id).unwrap_or_else(||json!({}));
     let call=ToolCall{id:format!("frozen-{op_seq}-{tool}"),name:tool.into(),arguments:arguments.to_string()};
     let (result,_,_)=dispatch_tool_call(state,tx,&session,request,session_id,execution_id,&call,arguments.clone(),metrics,op_seq,0,op_seq as usize,false,"deterministic_shortcut",None,None,None).await?;
-    let operation=state.store.get("execution_operation",&format!("{execution_id}:0:{op_seq}:{}",call.id)).ok_or("결정적 실행 기록이 없습니다.")?;
+    let operation=state.store.get(crate::kinds::execution::EXECUTION_OPERATION,&format!("{execution_id}:0:{op_seq}:{}",call.id)).ok_or("결정적 실행 기록이 없습니다.")?;
     Ok((result,operation))
 }
 
@@ -75,7 +75,7 @@ pub(super) async fn run_required_web_search(
     if !request.tools_enabled || !request.tools_execution_enabled {
         return Err("웹 검색을 요청하셨지만 현재 채팅의 도구 실행이 꺼져 있습니다. 검색을 수행하지 않았습니다.".into());
     }
-    let session=state.store.get("session",session_id).unwrap_or(Value::Null);
+    let session=state.store.get(crate::kinds::session::SESSION,session_id).unwrap_or(Value::Null);
     if !tools::profile_tool_visible(&session,"web_search")
         || !tools::profile_tool_allowed(&session,"web_search",&json!({"query":query}))
     {
@@ -129,7 +129,7 @@ fn record_partial_shortcut(
     failed: &std::path::Path,
     reason: &str,
 ) {
-    if let Some(mut execution) = state.store.get("execution", execution_id) {
+    if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
         execution["deterministicShortcut"] = json!({
             "kind": "file_replace_exact",
             "modelCalls": 0,
@@ -140,7 +140,7 @@ fn record_partial_shortcut(
             "reason": reason,
             "note": "deterministic execution optimization; excluded from learning evidence",
         });
-        state.store.put("execution", &execution);
+        state.store.put(crate::kinds::execution::EXECUTION, &execution);
     }
 }
 
@@ -255,7 +255,7 @@ pub(super) async fn run_frozen_replacements(
         effect_ids.push(operation["effectId"].clone());
     }
     let answer = "요청한 정확 치환을 모델 호출 없이 수행하고 SHA-256으로 검증했습니다.".to_string();
-    if let Some(mut execution) = state.store.get("execution", execution_id) {
+    if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
         execution["acceptancePassed"] = json!(true);
         execution["finalAnswer"] = json!(answer);
         execution["toolsUsed"] = json!(["file_read", "file_write"]);
@@ -267,7 +267,7 @@ pub(super) async fn run_frozen_replacements(
             "effectIds": effect_ids,
             "note": "deterministic execution optimization; excluded from learning evidence",
         });
-        state.store.put("execution", &execution);
+        state.store.put(crate::kinds::execution::EXECUTION, &execution);
     }
     let saved = state
         .store
@@ -285,9 +285,9 @@ pub(super) async fn run_frozen_replacements(
             },
         }))
         .ok_or("결정적 실행의 최종 응답을 저장할 수 없습니다.")?;
-    if let Some(mut execution) = state.store.get("execution", execution_id) {
+    if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
         execution["finalMessageId"] = saved["id"].clone();
-        state.store.put("execution", &execution);
+        state.store.put(crate::kinds::execution::EXECUTION, &execution);
     }
     state.bus.message(&saved);
     Ok(Some(saved))
@@ -363,7 +363,7 @@ pub(super) async fn dispatch_tool_call(
     let native_journal=ChatToolJournal{state,execution_id,frame_id:&frame_id,session_id,generation:state.cancellation_generation(session_id)};
     let native_call=dominion_core::domain::ToolCall{id:format!("{origin}:{round}:{call_index}:{}",call.id),name:call.name.clone(),arguments:arguments.clone()};
     let mut native_frame=if origin!="model"{
-        if state.store.get("native_frame",&frame_id).is_some(){return Err("이미 기록된 실행 프레임입니다. 결과를 먼저 확인하세요.".into());}
+        if state.store.get(crate::kinds::execution::NATIVE_FRAME,&frame_id).is_some(){return Err("이미 기록된 실행 프레임입니다. 결과를 먼저 확인하세요.".into());}
         let mut frame=dominion_core::hosted::Snapshot::new(&frame_id,&bounded_contract_intent(&request.input),1)?;
         frame.native.parent_run_id=uuid::Uuid::parse_str(execution_id).ok();
         dominion_core::journal::validate_new_calls(&frame.native,std::slice::from_ref(&native_call))?;
@@ -421,7 +421,7 @@ pub(super) async fn dispatch_tool_call(
         true
     };
 
-    if let Some(control)=state.store.get("execution",execution_id).and_then(|e|e.get("ownerControl").cloned()){
+    if let Some(control)=state.store.get(crate::kinds::execution::EXECUTION,execution_id).and_then(|e|e.get("ownerControl").cloned()){
         if let (Some(kind),Some(id),Some(revision))=(control["kind"].as_str(),control["id"].as_str(),control["revision"].as_u64()){
             if state.store.get(kind,id).is_none_or(|row|row["steeringRevision"].as_u64().unwrap_or(0)!=revision){allowed=false;}
         }
@@ -435,8 +435,7 @@ pub(super) async fn dispatch_tool_call(
     };
     state
         .store
-        .put(
-            "execution_operation",
+        .put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({
                 "id": operation_id, "runId": execution_id, "sessionId": session_id,
                 "callId": call.id, "tool": call.name, "arguments": arguments,
@@ -601,8 +600,7 @@ pub(super) async fn dispatch_tool_call(
     .await;
     let operation = state
         .store
-        .put(
-            "execution_operation",
+        .put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({
                 "id": operation_id,
                 "runId": execution_id,
@@ -631,7 +629,7 @@ pub(super) async fn dispatch_tool_call(
             }),
         )
         .ok_or("도구 수행 결과를 저장하지 못했습니다. 실행 기록을 확인하세요.")?;
-    state.bus.record("execution_operation", &operation);
+    state.bus.record(crate::kinds::execution::EXECUTION_OPERATION, &operation);
 
     // A verified observation of the same resource closes a pending effect for
     // retry purposes. It does not upgrade the old effect to verified.
@@ -645,8 +643,8 @@ pub(super) async fn dispatch_tool_call(
                 resource,
                 operation["id"].as_str().unwrap_or(""),
             ) {
-                if let Some(saved) = state.store.put("execution_operation", &updated) {
-                    state.bus.record("execution_operation", &saved);
+                if let Some(saved) = state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &updated) {
+                    state.bus.record(crate::kinds::execution::EXECUTION_OPERATION, &saved);
                 }
             }
         }

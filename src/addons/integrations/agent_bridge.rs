@@ -125,7 +125,7 @@ fn terminal_session_id(kind:ExternalAgent,raw:&str)->Option<String>{
 fn claim_completed_session(context:&JobContext,session:&Value,
     kind:ExternalAgent,previous_job_id:&str)->Result<String,String>{
     let store=&context.state.store;
-    let old=store.get("job",previous_job_id)
+    let old=store.get(crate::kinds::job::JOB,previous_job_id)
         .ok_or("이전 외부 Agent 작업을 찾을 수 없습니다.")?;
     if old["status"]!="completed"
         ||old["input"]["delegationProfile"]!="inspection"
@@ -136,7 +136,7 @@ fn claim_completed_session(context:&JobContext,session:&Value,
         return Err("완료된 같은 소유자·에이전트·실행기의 조사 작업만 재개할 수 있습니다.".into());
     }
     let old_session=old["input"]["sessionId"].as_str()
-        .and_then(|id|store.get("session",id))
+        .and_then(|id|store.get(crate::kinds::session::SESSION,id))
         .ok_or("이전 외부 Agent 격리 세션이 없습니다.")?;
     if old_session["delegationWorkspace"]!=session["delegationWorkspace"]
         ||old_session["readOnly"]!=true ||old_session["delegationProfile"]!="inspection" {
@@ -144,7 +144,7 @@ fn claim_completed_session(context:&JobContext,session:&Value,
     }
     let run_id=old["result"]["externalRunId"].as_str()
         .ok_or("이전 외부 Agent 실행 증거가 없습니다.")?;
-    let receipt=store.get("external_agent_run",run_id)
+    let receipt=store.get(crate::kinds::execution::EXTERNAL_AGENT_RUN,run_id)
         .ok_or("이전 CLI 실행 기록이 없습니다.")?;
     if receipt["status"]!="completed"
         ||receipt["jobId"]!=old["id"]
@@ -165,7 +165,7 @@ fn claim_completed_session(context:&JobContext,session:&Value,
             row["resumeClaimedAt"]=json!(chrono::Utc::now().to_rfc3339());
             Ok(vec![])
         })?;
-    context.state.bus.record("external_agent_run",&claimed);
+    context.state.bus.record(crate::kinds::execution::EXTERNAL_AGENT_RUN,&claimed);
     Ok(token)
 }
 
@@ -228,7 +228,7 @@ async fn cancelled(state:&AppState,job_id:&str,session:&str,parent:&str,epoch:u6
     loop{
         if state.is_cancelled(session)||state.is_cancelled(parent)
             ||state.cancellation_generation(parent)!=epoch
-            ||state.store.get("job",job_id)
+            ||state.store.get(crate::kinds::job::JOB,job_id)
                 .is_none_or(|job|job["cancelRequested"]==true||job["status"]=="cancelled"){
             return;
         }
@@ -239,13 +239,13 @@ async fn cancelled(state:&AppState,job_id:&str,session:&str,parent:&str,epoch:u6
 
 fn bound_parent_execution(state:&AppState,worker:&Value,parent:&str)->Option<String>{
     let team_id=worker["input"]["teamJobId"].as_str()?;
-    let team=state.store.get("job",team_id)?;
+    let team=state.store.get(crate::kinds::job::JOB,team_id)?;
     if team["kind"]!="team"||team["input"]["sessionId"]!=parent
         ||worker["input"]["parentSessionId"]!=parent{
         return None;
     }
     let id=team["executionId"].as_str()?;
-    state.store.get("execution",id)
+    state.store.get(crate::kinds::execution::EXECUTION,id)
         .filter(|run|run["sessionId"]==parent)
         .map(|_|id.to_string())
 }
@@ -260,7 +260,7 @@ pub async fn inspect(
     if prompt.trim().is_empty()||prompt.len()>MAX_PROMPT{
         return Err("외부 Agent 프롬프트 길이가 허용 범위를 벗어났습니다.".into());
     }
-    let session=context.state.store.get("session",session_id)
+    let session=context.state.store.get(crate::kinds::session::SESSION,session_id)
         .ok_or("외부 Agent 세션이 없습니다.")?;
     if session["delegationProfile"]!="inspection"||session["readOnly"]!=true
         ||!session["delegationWorkspace"].is_object() {
@@ -274,7 +274,7 @@ pub async fn inspect(
     if workspace!=expected.canonicalize().map_err(|e|e.to_string())?{
         return Err("외부 실행기 작업 폴더가 격리 워크트리와 다릅니다.".into());
     }
-    let bound_job=context.state.store.get("job",&context.job_id)
+    let bound_job=context.state.store.get(crate::kinds::job::JOB,&context.job_id)
         .ok_or("외부 CLI 작업의 실행 기록이 없습니다.")?;
     let generation=bound_job["input"]["parentGeneration"].as_u64()
         .ok_or("외부 CLI 작업의 부모 취소 세대가 없습니다.")?;
@@ -299,7 +299,7 @@ pub async fn inspect(
         .transpose()?;
     let id=format!("external:{}",context.job_id);
     let parent_execution=bound_parent_execution(&context.state,&bound_job,parent);
-    let started=context.state.store.put_if_absent("external_agent_run",
+    let started=context.state.store.put_if_absent(crate::kinds::execution::EXTERNAL_AGENT_RUN,
         &json!({"id":id,"jobId":context.job_id,"sessionId":session_id,
             "parentSessionId":parent,"agentId":session["agentId"],
             "executionId":parent_execution,
@@ -309,7 +309,7 @@ pub async fn inspect(
             "nativeToolReceipts":false,"status":"running",
             "startedAt":chrono::Utc::now().to_rfc3339()}))
         .ok_or("이 외부 Agent 실행은 이미 기록되어 있습니다. 중단 후 자동 재실행하지 않습니다.")?;
-    context.state.bus.record("external_agent_run",&started);
+    context.state.bus.record(crate::kinds::execution::EXTERNAL_AGENT_RUN,&started);
     let (binary,argv)=kind.command_with_resume(prompt,resume_session.as_deref())?;
     let mut command=crate::platform::process::command(binary);
     command.args(argv).current_dir(&workspace)
@@ -368,7 +368,7 @@ pub async fn inspect(
         Ok::<(String,String,Option<String>),String>((answer,hash,session))
     }.await
     };
-    let mut record=context.state.store.get("external_agent_run",&id)
+    let mut record=context.state.store.get(crate::kinds::execution::EXTERNAL_AGENT_RUN,&id)
         .ok_or("외부 Agent 실행 기록이 사라졌습니다.")?;
     match &execution{
         Ok((answer,hash,session))=>{
@@ -386,9 +386,9 @@ pub async fn inspect(
         }
     }
     record["finishedAt"]=json!(chrono::Utc::now().to_rfc3339());
-    let saved=context.state.store.put("external_agent_run",&record)
+    let saved=context.state.store.put(crate::kinds::execution::EXTERNAL_AGENT_RUN,&record)
         .ok_or("외부 Agent 최종 증거를 기록하지 못했습니다.")?;
-    context.state.bus.record("external_agent_run",&saved);
+    context.state.bus.record(crate::kinds::execution::EXTERNAL_AGENT_RUN,&saved);
     execution.map(|(answer,_,_)|(id,answer))
 }
 
@@ -433,9 +433,9 @@ mod tests{
         let state=AppState::new(cfg.clone(),
             crate::db::Store::open(&cfg.db_path()).unwrap(),
             crate::vault::Vault::open(&cfg.key_path()));
-        state.store.put("execution",&json!({"id":"lead-native",
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"lead-native",
             "sessionId":"lead","status":"running"})).unwrap();
-        state.store.put("job",&json!({"id":"lead-team","kind":"team",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"lead-team","kind":"team",
             "executionId":"lead-native","input":{"sessionId":"lead"}})).unwrap();
         let worker=json!({"id":"worker","input":{
             "teamJobId":"lead-team","parentSessionId":"lead"}});
@@ -444,7 +444,7 @@ mod tests{
         assert_eq!(bound_parent_execution(&state,&worker,"other"),None);
         assert_eq!(bound_parent_execution(&state,
             &json!({"input":{"teamJobId":"lead-team","parentSessionId":"other"}}),"lead"),None);
-        state.store.put("job",&json!({"id":"forged","kind":"team",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"forged","kind":"team",
             "executionId":"fake","input":{"sessionId":"lead"}})).unwrap();
         assert_eq!(bound_parent_execution(&state,
             &json!({"input":{"teamJobId":"forged","parentSessionId":"lead"}}),"lead"),None);
@@ -462,17 +462,17 @@ mod tests{
             crate::vault::Vault::open(&cfg.key_path()));
         let owned=json!({"path":"/isolated/checked","jobId":"original",
             "baseCommit":"frozen"});
-        state.store.put("session",&json!({"id":"old-session",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"old-session",
             "parentSessionId":"owner","agentId":"a","readOnly":true,
             "delegationProfile":"inspection",
             "delegationWorkspace":owned})).unwrap();
-        state.store.put("job",&json!({"id":"original","kind":"prompt",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"original","kind":"prompt",
             "status":"completed",
             "input":{"sessionId":"old-session","parentSessionId":"owner",
                 "agentId":"a","delegationProfile":"inspection",
                 "externalRuntime":"codex"},
             "result":{"externalRunId":"external:original"}})).unwrap();
-        state.store.put("external_agent_run",&json!({
+        state.store.put(crate::kinds::execution::EXTERNAL_AGENT_RUN,&json!({
             "id":"external:original","jobId":"original","sessionId":"old-session",
             "runtime":"codex","agentId":"a","status":"completed",
             "externalSessionId":"123e4567-e89b-12d3-a456-426614174000"
@@ -495,7 +495,7 @@ mod tests{
         assert_eq!(token,"123e4567-e89b-12d3-a456-426614174000");
         assert!(claim_completed_session(&context,&current,
             ExternalAgent::Codex,"original").is_err());
-        assert_eq!(state.store.get("external_agent_run","external:original")
+        assert_eq!(state.store.get(crate::kinds::execution::EXTERNAL_AGENT_RUN,"external:original")
             .unwrap()["resumedByJobId"],"followup");
     }
 

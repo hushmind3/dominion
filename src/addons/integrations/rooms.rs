@@ -20,7 +20,7 @@ fn max_turns_ceiling() -> usize {
 pub fn ensure_room_session(state: &AppState, room_id: &str) -> Result<Value, String> {
     let room = state
         .store
-        .get("room", room_id)
+        .get(crate::kinds::room::ROOM, room_id)
         .ok_or("대화방을 찾을 수 없습니다.")?;
     let session_id = room
         .get("sessionId")
@@ -28,7 +28,7 @@ pub fn ensure_room_session(state: &AppState, room_id: &str) -> Result<Value, Str
         .filter(|id| !id.is_empty())
         .map(str::to_string)
         .unwrap_or_else(|| format!("room:{room_id}"));
-    let session = match state.store.get("session", &session_id) {
+    let session = match state.store.get(crate::kinds::session::SESSION, &session_id) {
         Some(mut session) => {
             if session
                 .get("roomId")
@@ -51,7 +51,7 @@ pub fn ensure_room_session(state: &AppState, room_id: &str) -> Result<Value, Str
                 session["roomId"] = json!(room_id);
                 state
                     .store
-                    .put("session", &session)
+                    .put(crate::kinds::session::SESSION, &session)
                     .ok_or("대화방 세션을 저장할 수 없습니다.")?
             } else {
                 session
@@ -59,11 +59,11 @@ pub fn ensure_room_session(state: &AppState, room_id: &str) -> Result<Value, Str
         }
         None => {
             let record = json!({"id":session_id,"title":room.get("name").cloned().unwrap_or(json!("대화방")),"roomId":room_id,"kind":"room"});
-            match state.store.put_if_absent("session", &record) {
+            match state.store.put_if_absent(crate::kinds::session::SESSION, &record) {
                 Some(session) => session,
                 None => state
                     .store
-                    .get("session", &session_id)
+                    .get(crate::kinds::session::SESSION, &session_id)
                     .filter(|session| session["roomId"].as_str() == Some(room_id))
                     .ok_or("대화방 세션을 만들 수 없습니다.")?,
             }
@@ -74,17 +74,16 @@ pub fn ensure_room_session(state: &AppState, room_id: &str) -> Result<Value, Str
         // event subscribers refetch /state, which otherwise emits it again.
         // Compare the binding itself so concurrent first reads also avoid a
         // redundant write/event once another reader has established it.
-        match state.store.patch_if(
-            "room",
+        match state.store.patch_if(crate::kinds::room::ROOM,
             room_id,
             "sessionId",
             room.get("sessionId").unwrap_or(&Value::Null),
             &json!({"sessionId":session_id}),
         ) {
-            Some(saved) => state.bus.record("room", &saved),
+            Some(saved) => state.bus.record(crate::kinds::room::ROOM, &saved),
             None if state
                 .store
-                .get("room", room_id)
+                .get(crate::kinds::room::ROOM, room_id)
                 .is_some_and(|room| room["sessionId"].as_str() == Some(session_id.as_str())) => {}
             None => return Err("대화방 세션 연결을 저장할 수 없습니다.".into()),
         }
@@ -168,7 +167,7 @@ fn speaker_window(
         .iter()
         .enumerate()
         .map(|(index, id)| {
-            let agent = state.store.get("agent", id).unwrap_or(Value::Null);
+            let agent = state.store.get(crate::kinds::agent::AGENT, id).unwrap_or(Value::Null);
             let mut text = String::new();
             for key in ["name", "description", "role", "systemPrompt"] {
                 if let Some(value) = agent[key].as_str() {
@@ -235,7 +234,7 @@ pub fn plan_speakers(
     for id in &roster {
         let agent = state
             .store
-            .get("agent", id)
+            .get(crate::kinds::agent::AGENT, id)
             .ok_or_else(|| format!("참가 에이전트를 찾을 수 없습니다: {id}"))?;
         if agent["enabled"].as_bool() == Some(false) {
             return Err(format!(
@@ -298,7 +297,7 @@ fn model_pool(state: &crate::state::AppState, room: &Value) -> Vec<(String, Stri
         return pool;
     }
     for id in room["agentIds"].as_array().into_iter().flatten() {
-        let Some(agent) = id.as_str().and_then(|id| state.store.get("agent", id)) else {
+        let Some(agent) = id.as_str().and_then(|id| state.store.get(crate::kinds::agent::AGENT, id)) else {
             continue;
         };
         let provider = agent["providerId"].as_str().unwrap_or("");
@@ -328,7 +327,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
             let current = context
                 .state
                 .store
-                .get("room", room_id)
+                .get(crate::kinds::room::ROOM, room_id)
                 .unwrap_or(Value::Null);
             if current["lastJobId"].as_str() == Some(context.job_id.as_str()) {
                 let cancelled = job_cancelled(context);
@@ -352,7 +351,7 @@ async fn run_locked(
     let state = &context.state;
     let current_room = state
         .store
-        .get("room", room_id)
+        .get(crate::kinds::room::ROOM, room_id)
         .ok_or("대화방을 찾을 수 없습니다.")?;
     // Permissions and membership are the owner's configuration when this
     // message was submitted, never a later model-supplied policy.
@@ -582,7 +581,7 @@ async fn run_locked(
         }
         let agent = state
             .store
-            .get("agent", &agent_id)
+            .get(crate::kinds::agent::AGENT, &agent_id)
             .ok_or_else(|| format!("참가 에이전트가 삭제되었습니다: {agent_id}"))?;
         if agent["enabled"].as_bool() == Some(false) {
             return Err(format!("참가 에이전트가 비활성 상태입니다: {agent_id}"));
@@ -658,13 +657,13 @@ async fn run_locked(
         let (provider_id, model) = (resolved_provider, resolved_model);
         // Per-model effort wins, then the message, the room and the agent.
         // "none" turns reasoning off; an explicit level turns it on.
-        let codex_route = provider_id.as_deref().and_then(|id|state.store.get("provider",id))
+        let codex_route = provider_id.as_deref().and_then(|id|state.store.get(crate::kinds::provider::PROVIDER,id))
             .is_some_and(|provider|provider["kind"] == "codex");
         let effort_choice=rotated_effort
             .or_else(||optional(input,"reasoningEffort"))
             .or_else(||optional(&room,"reasoningEffort"))
             .or_else(||optional(&agent,"reasoningEffort"))
-            .or_else(||provider_id.as_deref().and_then(|id|state.store.get("provider",id)).and_then(|provider|optional(&provider,"reasoningEffort")))
+            .or_else(||provider_id.as_deref().and_then(|id|state.store.get(crate::kinds::provider::PROVIDER,id)).and_then(|provider|optional(&provider,"reasoningEffort")))
             // Codex's default is model-specific. Do not convert a greeting's
             // heuristic `none` into an unsupported effort on reasoning models.
             .or_else(||(!codex_route).then(||auto_reasoning_effort(owner_text)));
@@ -740,7 +739,7 @@ async fn run_locked(
         let reply_id=message["id"].as_str().ok_or("룸 응답 메시지 ID가 없습니다.")?;
         let run_id=message["metadata"]["executionId"]
             .as_str().ok_or("룸 응답의 실행 ID가 없습니다.")?;
-        let committed_run=state.store.get("execution",run_id)
+        let committed_run=state.store.get(crate::kinds::execution::EXECUTION,run_id)
             .ok_or("룸 응답의 실행 기록이 없습니다.")?;
         let visible_ids=committed_run["inputContext"]["selectedMessageIds"]
             .as_array().cloned().unwrap_or_default();
@@ -949,7 +948,7 @@ fn is_owner(message: &Value) -> bool {
 fn speaker_model_accounting(state: &AppState, message: &Value) -> Value {
     let Some(execution_id)=message.pointer("/metadata/executionId").and_then(Value::as_str)
         else {return json!({"available":false,"reason":"message_missing_execution_id"})};
-    let Some(execution)=state.store.get("execution",execution_id)
+    let Some(execution)=state.store.get(crate::kinds::execution::EXECUTION,execution_id)
         else {return json!({"available":false,"executionId":execution_id,
             "reason":"execution_record_missing"})};
     let input=&execution["inputContext"];
@@ -1021,7 +1020,7 @@ fn job_cancelled(context: &JobContext) -> bool {
     context
         .state
         .store
-        .get("job", &context.job_id)
+        .get(crate::kinds::job::JOB, &context.job_id)
         .is_some_and(|job| {
             job["cancelRequested"].as_bool() == Some(true) || job["status"] == "cancelled"
         })
@@ -1034,9 +1033,9 @@ fn stopped(context: &JobContext, session_id: &str, generation: u64) -> bool {
 fn patch_room(state: &AppState, room_id: &str, patch: Value) {
     if let Some(saved) = state
         .store
-        .patch_if("room", room_id, "id", &json!(room_id), &patch)
+        .patch_if(crate::kinds::room::ROOM, room_id, "id", &json!(room_id), &patch)
     {
-        state.bus.record("room", &saved);
+        state.bus.record(crate::kinds::room::ROOM, &saved);
     }
 }
 #[allow(clippy::too_many_arguments)]
@@ -1079,7 +1078,7 @@ fn finish(
         let learning_enabled = context
             .state
             .store
-            .get("room", room_id)
+            .get(crate::kinds::room::ROOM, room_id)
             .is_some_and(|room| room["autoLearning"].as_bool() != Some(false));
         if learning_enabled {
             // Snapshot the exchange this job actually completed. Re-reading the
@@ -1271,14 +1270,14 @@ fn mentioned_agents(
     input: &str,
 ) -> Result<Vec<String>, String> {
     let text = mention_text(input).to_lowercase();
-    let names=roster.iter().filter_map(|id|state.store.get("agent",id)
+    let names=roster.iter().filter_map(|id|state.store.get(crate::kinds::agent::AGENT,id)
         .and_then(|agent|agent["name"].as_str().map(str::to_lowercase)))
         .collect::<Vec<_>>();
     let mut matches = Vec::new();
     for (order, id) in roster.iter().enumerate() {
         let agent = state
             .store
-            .get("agent", id)
+            .get(crate::kinds::agent::AGENT, id)
             .ok_or_else(|| format!("참가 에이전트를 찾을 수 없습니다: {id}"))?;
         let mut aliases = vec![id.to_lowercase()];
         if let Some(name) = agent["name"]
@@ -1356,9 +1355,9 @@ mod pool_tests {
             crate::db::Store::open(&dir.join("db.sqlite")).unwrap(),
             crate::vault::Vault::open(&dir.join("keys.json")),
         );
-        state.store.put("agent", &json!({"id":"a","providerId":"p1","model":"m1"}));
-        state.store.put("agent", &json!({"id":"b","providerId":"p1","model":"m1"}));
-        state.store.put("agent", &json!({"id":"c","providerId":"p2","model":"m2"}));
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a","providerId":"p1","model":"m1"}));
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"b","providerId":"p1","model":"m1"}));
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"c","providerId":"p2","model":"m2"}));
         let pool = model_pool(&state, &json!({"agentIds":["a","b","c"]}));
         assert_eq!(pool, vec![("p1".into(),"m1".into(),None),("p2".into(),"m2".into(),None)]);
         let _ = std::fs::remove_dir_all(dir);
@@ -1379,9 +1378,9 @@ mod pool_tests {
             crate::db::Store::open(&dir.join("db.sqlite")).unwrap(),
             crate::vault::Vault::open(&dir.join("keys.json")),
         );
-        state.store.put("provider", &json!({"id":"cloud","kind":"openai","baseUrl":"https://api.example.com/v1"}));
-        state.store.put("provider", &json!({"id":"local","kind":"ollama","baseUrl":"http://127.0.0.1:11434/v1"}));
-        state.store.put("agent", &json!({"id":"a","providerId":"cloud","model":"agent-default"}));
+        state.store.put(crate::kinds::provider::PROVIDER, &json!({"id":"cloud","kind":"openai","baseUrl":"https://api.example.com/v1"}));
+        state.store.put(crate::kinds::provider::PROVIDER, &json!({"id":"local","kind":"ollama","baseUrl":"http://127.0.0.1:11434/v1"}));
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a","providerId":"cloud","model":"agent-default"}));
         let room = json!({
             "agentIds":["a"],
             "models":[
@@ -1416,10 +1415,10 @@ mod pool_tests {
             crate::db::Store::open(&dir.join("db.sqlite")).unwrap(),
             crate::vault::Vault::open(&dir.join("keys.json")),
         );
-        state.store.put("provider", &json!({"id":"local","kind":"mlx","local":true,"baseUrl":"http://127.0.0.1:1234/v1"}));
-        state.store.put("provider", &json!({"id":"cloud","kind":"openai","baseUrl":"https://api.example.com/v1"}));
-        state.store.put("agent", &json!({"id":"a","providerId":"local","model":"mlx-7b"}));
-        state.store.put("agent", &json!({"id":"b","providerId":"cloud","model":"free-model"}));
+        state.store.put(crate::kinds::provider::PROVIDER, &json!({"id":"local","kind":"mlx","local":true,"baseUrl":"http://127.0.0.1:1234/v1"}));
+        state.store.put(crate::kinds::provider::PROVIDER, &json!({"id":"cloud","kind":"openai","baseUrl":"https://api.example.com/v1"}));
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a","providerId":"local","model":"mlx-7b"}));
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"b","providerId":"cloud","model":"free-model"}));
         let pool = model_pool(&state, &json!({"agentIds":["a","b"]}));
         assert_eq!(
             pool,
@@ -1454,16 +1453,15 @@ mod tests {
         let vault = crate::vault::Vault::open(&config.key_path());
         let state = AppState::new(config, store, vault);
         for (id, name) in [("a", "가람"), ("b", "나루"), ("c", "다온")] {
-            state.store.put(
-                "agent",
+            state.store.put(crate::kinds::agent::AGENT,
                 &json!({"id":id,"name":name,"providerId":"p","model":"test"}),
             );
         }
-        state.store.put("room",&json!({"id":"r","name":"우리 대화방","agentIds":["a","b","c"],"routingMode":"discussion","rounds":1,"maxTurns":6,"toolsEnabled":false,"autoLearning":false}));
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"r","name":"우리 대화방","agentIds":["a","b","c"],"routingMode":"discussion","rounds":1,"maxTurns":6,"toolsEnabled":false,"autoLearning":false}));
         (state, dir)
     }
     fn room(state: &AppState) -> Value {
-        state.store.get("room", "r").unwrap()
+        state.store.get(crate::kinds::room::ROOM, "r").unwrap()
     }
 
     #[test]
@@ -1472,7 +1470,7 @@ mod tests {
         for (id, name) in [("s", "샤르티아"), ("a", "아인즈"), ("b", "알베도")] {
             state
                 .store
-                .put("agent", &json!({"id":id,"name":name}));
+                .put(crate::kinds::agent::AGENT, &json!({"id":id,"name":name}));
         }
         let roster = vec!["s".to_string(), "a".to_string(), "b".to_string()];
         assert_eq!(
@@ -1494,7 +1492,7 @@ mod tests {
     fn quoted_or_explanatory_names_never_route_an_entire_room_to_one_agent(){
         let (state,dir)=test_state();
         for (id,name) in [("s","샤르티아"),("a","아인즈"),("b","알베도")] {
-            state.store.put("agent",&json!({"id":id,"name":name})).unwrap();
+            state.store.put(crate::kinds::agent::AGENT,&json!({"id":id,"name":name})).unwrap();
         }
         let roster=vec!["s".to_string(),"a".to_string(),"b".to_string()];
         for prompt in [
@@ -1521,13 +1519,11 @@ mod tests {
         let (state, dir) = test_state();
         state
             .store
-            .put("execution", &json!({"id":"run-1","sessionId":"s","agentId":"a"}));
-        state.store.put(
-            "execution_operation",
+            .put(crate::kinds::execution::EXECUTION, &json!({"id":"run-1","sessionId":"s","agentId":"a"}));
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({"id":"op-ok","runId":"run-1","tool":"workspace_list","status":"completed"}),
         );
-        state.store.put(
-            "execution_operation",
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({"id":"op-fail","runId":"run-1","tool":"workspace_write","status":"failed"}),
         );
         assert_eq!(
@@ -1554,7 +1550,7 @@ mod tests {
         let session = ensure_room_session(state, "r").unwrap();
         let sid = session["id"].as_str().unwrap();
         let message=state.store.write_message(&json!({"id":format!("{id}:owner"),"session_id":sid,"role":"user","content":text,"metadata":{"authorKind":"owner","roomId":"r"}})).unwrap();
-        state.store.put("job",&json!({"id":id,"kind":"room","status":"running","input":{"roomId":"r","sessionId":sid,"messageId":message["id"],"sourceMessageId":message["id"],"input":text,"generation":state.cancellation_generation(sid),"roomSnapshot":room(state),"explicitAgentIds":false}})).unwrap()
+        state.store.put(crate::kinds::job::JOB,&json!({"id":id,"kind":"room","status":"running","input":{"roomId":"r","sessionId":sid,"messageId":message["id"],"sourceMessageId":message["id"],"input":text,"generation":state.cancellation_generation(sid),"roomSnapshot":room(state),"explicitAgentIds":false}})).unwrap()
     }
     type Callback = Arc<dyn Fn(usize, &Value) + Send + Sync>;
     async fn provider(
@@ -1595,7 +1591,7 @@ mod tests {
         }
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        state.store.put("provider",&json!({"id":"p","name":"mock","baseUrl":format!("http://127.0.0.1:{port}/v1"),"model":"test","enabled":true,"toolMode":"native"}));
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"p","name":"mock","baseUrl":format!("http://127.0.0.1:{port}/v1"),"model":"test","enabled":true,"toolMode":"native"}));
         let bodies = Arc::new(Mutex::new(Vec::new()));
         let router = Router::new()
             .route("/v1/chat/completions", post(handle))
@@ -1620,12 +1616,11 @@ mod tests {
         let first = ensure_room_session(&state, "r").unwrap();
         let second = ensure_room_session(&state, "r").unwrap();
         assert_eq!(first["id"], second["id"]);
-        assert_eq!(state.store.count("session"), 1);
+        assert_eq!(state.store.count(crate::kinds::session::SESSION), 1);
         state
             .store
-            .put("session", &json!({"id":"private","title":"private"}));
-        state.store.patch_if(
-            "room",
+            .put(crate::kinds::session::SESSION, &json!({"id":"private","title":"private"}));
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
@@ -1634,9 +1629,8 @@ mod tests {
         assert!(ensure_room_session(&state, "r").is_err());
         state
             .store
-            .put("session", &json!({"id":"other-room","roomId":"other"}));
-        state.store.patch_if(
-            "room",
+            .put(crate::kinds::session::SESSION, &json!({"id":"other-room","roomId":"other"}));
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
@@ -1650,13 +1644,11 @@ mod tests {
     fn short_casual_requests_use_a_small_speaker_window() {
         let (state, dir) = test_state();
         for (id, name) in [("d", "라온"), ("e", "마루")] {
-            state.store.put(
-                "agent",
+            state.store.put(crate::kinds::agent::AGENT,
                 &json!({"id":id,"name":name,"providerId":"p","model":"test"}),
             );
         }
-        state.store.patch_if(
-            "room",
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
@@ -1774,7 +1766,7 @@ mod tests {
             .to_string()
             .contains("첫 번째 의견에 답할게"));
         assert_eq!(
-            state.store.get("job", "j").unwrap()["roomState"]["inFlight"],
+            state.store.get(crate::kinds::job::JOB, "j").unwrap()["roomState"]["inFlight"],
             false
         );
         drop(requests);
@@ -1786,8 +1778,7 @@ mod tests {
     #[tokio::test]
     async fn mentioned_agents_can_reply_to_each_other_without_fabricated_owner_turns() {
         let (state, dir) = test_state();
-        state.store.patch_if(
-            "room",
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
@@ -1844,8 +1835,7 @@ mod tests {
         let mut ids = vec!["a".to_string(), "b".to_string(), "c".to_string()];
         for index in 4..=9 {
             let id = format!("a{index}");
-            state.store.put(
-                "agent",
+            state.store.put(crate::kinds::agent::AGENT,
                 &json!({"id":id,"name":format!("참가자{index}"),"providerId":"p","model":"test"}),
             );
             ids.push(id);
@@ -1864,8 +1854,7 @@ mod tests {
     #[tokio::test]
     async fn discussion_follows_mentions_and_leaves_others_silent() {
         let (state, dir) = test_state();
-        state.store.patch_if(
-            "room",
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
@@ -1885,8 +1874,7 @@ mod tests {
     #[tokio::test]
     async fn pass_marker_is_silence_and_does_not_store_a_message() {
         let (state, dir) = test_state();
-        state.store.patch_if(
-            "room",
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
@@ -1918,13 +1906,11 @@ mod tests {
     async fn utterance_cap_silences_the_capped_agent_without_a_model_call() {
         let (state, dir) = test_state();
         state.store
-            .put(
-                "agent",
+            .put(crate::kinds::agent::AGENT,
                 &json!({"id":"a","name":"가람","providerId":"p","model":"test","maxUtterances":1}),
             )
             .unwrap();
-        state.store.patch_if(
-            "room",
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
@@ -1963,8 +1949,7 @@ mod tests {
     #[tokio::test]
     async fn peer_loops_are_bounded_and_owner_interjection_yields_at_boundary() {
         let (state, dir) = test_state();
-        state.store.patch_if(
-            "room",
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
@@ -1994,8 +1979,7 @@ mod tests {
                 state_clone.store.write_message(&json!({"id":"new-owner","session_id":"room:r","role":"user","content":"잠깐, 새 주제로 바꿔","metadata":{"authorKind":"owner","roomId":"r"}}));
             }
         });
-        state.store.patch_if(
-            "room",
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
@@ -2017,19 +2001,18 @@ mod tests {
         state.cancel_session("room:r");
         let result = run(&run_context(&state, "j"), &job).await.unwrap();
         assert_eq!(result["status"], "cancelled");
-        assert_eq!(state.store.count("execution"), 0);
-        let job=state.store.put("job",&json!({"id":"uncertain","status":"running","input":{"roomId":"r"},"roomState":{"sessionId":"room:r","inFlight":true}})).unwrap();
+        assert_eq!(state.store.count(crate::kinds::execution::EXECUTION), 0);
+        let job=state.store.put(crate::kinds::job::JOB,&json!({"id":"uncertain","status":"running","input":{"roomId":"r"},"roomState":{"sessionId":"room:r","inFlight":true}})).unwrap();
         let result = run(&run_context(&state, "uncertain"), &job).await.unwrap();
         assert_eq!(result["status"], "needs_review");
-        assert_eq!(state.store.count("execution"), 0);
+        assert_eq!(state.store.count(crate::kinds::execution::EXECUTION), 0);
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[tokio::test]
     async fn opted_in_owner_command_executes_real_tools_with_frozen_policy_and_evidence() {
         let (state, dir) = test_state();
-        state.store.patch_if(
-            "room",
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
@@ -2037,7 +2020,7 @@ mod tests {
         );
         state
             .store
-            .put("policy", &json!({"id":"default","autoApproveAll":true}));
+            .put(crate::kinds::policy::POLICY, &json!({"id":"default","autoApproveAll":true}));
         let tool = json!({"tool_calls":[{"index":0,"id":"write-proof","type":"function","function":{"name":"workspace_write","arguments":json!({"path":"owner-proof.txt","content":"executed by Rust"}).to_string()}}]});
         let (server, bodies) = provider(
             &state,
@@ -2052,8 +2035,7 @@ mod tests {
         );
         // A queued message keeps the permission snapshot granted by its owner;
         // later UI changes cannot silently widen this particular job's policy.
-        state.store.patch_if(
-            "room",
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
@@ -2068,8 +2050,8 @@ mod tests {
         assert!(bodies.lock().unwrap()[0]["tools"]
             .as_array()
             .is_some_and(|tools| !tools.is_empty()));
-        let operations = state.store.all("execution_operation");
-        assert_eq!(state.store.all("execution")[0]["contextPolicy"],"native-work-context");
+        let operations = state.store.all(crate::kinds::execution::EXECUTION_OPERATION);
+        assert_eq!(state.store.all(crate::kinds::execution::EXECUTION)[0]["contextPolicy"],"native-work-context");
         assert_eq!(operations.len(), 1);
         assert_eq!(operations[0]["status"], "completed");
         assert_eq!(operations[0]["tool"], "workspace_write");
@@ -2090,19 +2072,18 @@ mod tests {
     #[tokio::test]
     async fn completed_checkpoints_and_compatibility_runs_do_not_repeat_owner_or_speakers() {
         let (state, dir) = test_state();
-        state.store.patch_if(
-            "room",
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
             &json!({"agentIds":["a"],"maxTurns":1}),
         );
         let (server, bodies) = provider(&state, vec![text_delta("안녕")], None).await;
-        let job=state.store.put("job",&json!({"id":"legacy","status":"running","input":{"roomId":"r","goal":"안녕","generation":0}})).unwrap();
+        let job=state.store.put(crate::kinds::job::JOB,&json!({"id":"legacy","status":"running","input":{"roomId":"r","goal":"안녕","generation":0}})).unwrap();
         let context = run_context(&state, "legacy");
         let first = run(&context, &job).await.unwrap();
         assert_eq!(first["turns"], 1);
-        let checkpoint = state.store.get("job", "legacy").unwrap();
+        let checkpoint = state.store.get(crate::kinds::job::JOB, "legacy").unwrap();
         let second = run(&context, &checkpoint).await.unwrap();
         assert_eq!(second["turns"], 1);
         assert_eq!(bodies.lock().unwrap().len(), 1);
@@ -2127,13 +2108,11 @@ mod tests {
             .map(|index| format!("agent-{index}"))
             .collect::<Vec<_>>();
         for id in &ids {
-            state.store.put(
-                "agent",
+            state.store.put(crate::kinds::agent::AGENT,
                 &json!({"id":id,"name":id,"providerId":"p","model":"test"}),
             );
         }
-        state.store.patch_if(
-            "room",
+        state.store.patch_if(crate::kinds::room::ROOM,
             "r",
             "id",
             &json!("r"),
@@ -2175,11 +2154,11 @@ mod tests {
         let (state, dir) = test_state();
         let ids=(1..=9).map(|index|format!("agent-{index}")).collect::<Vec<_>>();
         for id in &ids {
-            state.store.put("agent",&json!({
+            state.store.put(crate::kinds::agent::AGENT,&json!({
                 "id":id,"name":id,"providerId":"p","model":"test",
             })).unwrap();
         }
-        state.store.patch_if("room","r","id",&json!("r"),&json!({
+        state.store.patch_if(crate::kinds::room::ROOM,"r","id",&json!("r"),&json!({
             "agentIds":ids,"rounds":1,"maxTurns":9,
             "toolsEnabled":true,"autoLearning":false,
             "contextBudgetTokens":1,
@@ -2205,7 +2184,7 @@ mod tests {
         assert_eq!(transcript.iter().filter(|m|m["role"]=="user").count(),3);
         assert_eq!(transcript.iter().filter(|m|m["role"]=="assistant").count(),27);
         assert_eq!(bodies.lock().unwrap().len(),27);
-        let all=state.store.all("execution");
+        let all=state.store.all(crate::kinds::execution::EXECUTION);
         assert_eq!(all.len(),27);
         assert!(all.iter().all(|run|
             run["contextPolicy"]=="native-work-context"
@@ -2261,7 +2240,7 @@ mod tests {
     #[test]
     fn speaker_accounting_joins_only_the_owning_execution_and_marks_estimates() {
         let (state,dir)=test_state();
-        state.store.put("execution",&json!({
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({
             "id":"speaker-a-run","sessionId":"room:r","agentId":"a",
             "status":"completed","taskOutcome":"answered_unverified",
             "modelCalls":2,"toolCalls":1,
@@ -2276,7 +2255,7 @@ mod tests {
                     "usageExact":true}],
                 "providerUsageExact":true}
         })).unwrap();
-        state.store.put("execution",&json!({
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({
             "id":"speaker-b-run","sessionId":"room:r","agentId":"b",
             "modelCalls":9,"inputContext":{"totalInputTokens":9000}
         })).unwrap();
@@ -2308,13 +2287,13 @@ mod tests {
     fn default_room_routing_uses_the_multiagent_roles_algorithm() {
         let (state, dir) = test_state();
         crate::engine::algorithms::seed(&state);
-        for mut algorithm in state.store.all("algorithm") {
+        for mut algorithm in state.store.all(crate::kinds::improvement::ALGORITHM) {
             if algorithm["kind"].as_str() != Some("multiagent.roles") {
                 continue;
             }
             algorithm["status"] = json!(if algorithm["implementation"].as_str()
                 == Some("mentioned") { "active" } else { "disabled" });
-            state.store.put("algorithm", &algorithm);
+            state.store.put(crate::kinds::improvement::ALGORITHM, &algorithm);
         }
         let room = json!({"agentIds":["a","b","c"]});
         assert_eq!(routing_mode(&state, &room).unwrap(), "mentioned");

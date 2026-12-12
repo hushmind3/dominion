@@ -950,7 +950,7 @@ impl Store {
         upsert_tx(&tx, "task_episode", &episode).ok()?;
         tx.commit().ok()?;
         drop(conn);
-        self.get("execution", &execution_id)
+        self.get(crate::kinds::execution::EXECUTION, &execution_id)
     }
 
     /// Compare-and-patch under the connection lock, used to claim queued work.
@@ -1260,20 +1260,20 @@ mod tests {
         let db=Store::open(Path::new(":memory:")).unwrap();
         let start=db.memory_corpus_revision().unwrap();
         assert_eq!((start.0,start.1),(0,0));
-        db.put("memory",&json!({"id":"fact","text":"old"})).unwrap();
+        db.put(crate::kinds::memory::MEMORY,&json!({"id":"fact","text":"old"})).unwrap();
         let inserted=db.memory_corpus_revision().unwrap();
         assert_eq!((inserted.0,inserted.1),(1,0));
         assert_eq!(inserted.2,start.2);
-        db.put("job",&json!({"id":"irrelevant","status":"completed"})).unwrap();
+        db.put(crate::kinds::job::JOB,&json!({"id":"irrelevant","status":"completed"})).unwrap();
         assert_eq!(db.memory_corpus_revision().unwrap(),inserted);
-        db.put("memory",&json!({"id":"fact","text":"corrected"})).unwrap();
+        db.put(crate::kinds::memory::MEMORY,&json!({"id":"fact","text":"corrected"})).unwrap();
         let corrected=db.memory_corpus_revision().unwrap();
         assert_eq!((corrected.0,corrected.1),(2,0),
             "same-second owner corrections must invalidate recall");
-        db.put("memory_document_chunk",&json!({"id":"chunk","text":"document"})).unwrap();
+        db.put(crate::kinds::memory::MEMORY_DOCUMENT_CHUNK,&json!({"id":"chunk","text":"document"})).unwrap();
         let docs=db.memory_corpus_revision().unwrap();
         assert_eq!((docs.0,docs.1),(2,1));
-        assert!(db.remove("memory","fact"));
+        assert!(db.remove(crate::kinds::memory::MEMORY,"fact"));
         let deleted=db.memory_corpus_revision().unwrap();
         assert_eq!((deleted.0,deleted.1),(3,1));
         assert_eq!(deleted.2,start.2);
@@ -1283,32 +1283,32 @@ mod tests {
     fn experience_revision_changes_on_corrections_but_not_usage_count_updates(){
         let db=Store::open(Path::new(":memory:")).unwrap();
         let start=db.experience_corpus_revision().unwrap();
-        db.put("experience",&json!({"id":"case","request":"old request",
+        db.put(crate::kinds::memory::EXPERIENCE,&json!({"id":"case","request":"old request",
             "lesson":"old lesson","status":"active","scope":"agent"})).unwrap();
         let created=db.experience_corpus_revision().unwrap();
         assert_eq!(created.0,start.0);
         assert_eq!(created.1,start.1+1);
-        let mut used=db.get("experience","case").unwrap();
+        let mut used=db.get(crate::kinds::memory::EXPERIENCE,"case").unwrap();
         used["uses"]=json!(1);
         used["lastUsedAt"]=json!("2026-11-30T01:00:00Z");
-        db.put("experience",&used).unwrap();
+        db.put(crate::kinds::memory::EXPERIENCE,&used).unwrap();
         assert_eq!(db.experience_corpus_revision().unwrap(),created,
             "cache revisions should ignore ordinary use counters");
         used["lesson"]=json!("corrected, verified response");
-        db.put("experience",&used).unwrap();
+        db.put(crate::kinds::memory::EXPERIENCE,&used).unwrap();
         let corrected=db.experience_corpus_revision().unwrap();
         assert_eq!(corrected.1,created.1+1);
         used["status"]=json!("superseded");
-        db.put("experience",&used).unwrap();
+        db.put(crate::kinds::memory::EXPERIENCE,&used).unwrap();
         assert_eq!(db.experience_corpus_revision().unwrap().1,corrected.1+1);
-        assert!(db.remove("experience","case"));
+        assert!(db.remove(crate::kinds::memory::EXPERIENCE,"case"));
         assert_eq!(db.experience_corpus_revision().unwrap().1,corrected.1+2);
     }
 
     #[test]
     fn memory_cache_epochs_are_unique_across_stores_and_database_restore(){
         let (db,dir)=temp_store();
-        db.put("memory",&json!({"id":"fact","text":"original"})).unwrap();
+        db.put(crate::kinds::memory::MEMORY,&json!({"id":"fact","text":"original"})).unwrap();
         let old=db.memory_corpus_revision().unwrap();
         let copy=db.clone();
         assert_eq!(copy.memory_corpus_revision().unwrap(),old,
@@ -1318,7 +1318,7 @@ mod tests {
             "independent stores cannot share cached private evidence");
         let backup=dir.join("snapshot.sqlite");
         db.backup_to(&backup).unwrap();
-        db.put("memory",&json!({"id":"fact","text":"changed"})).unwrap();
+        db.put(crate::kinds::memory::MEMORY,&json!({"id":"fact","text":"changed"})).unwrap();
         let changed=db.memory_corpus_revision().unwrap();
         assert_eq!(changed.0,old.0+1);
         db.replace_database(&std::fs::read(&backup).unwrap()).unwrap();
@@ -1337,7 +1337,7 @@ mod tests {
             ("old-approved","approved"),("pending-1","pending"),
             ("old-denied","denied"),("interrupted-1","interrupted")
         ] {
-            store.put("approval",&json!({"id":id,"status":status,
+            store.put(crate::kinds::approval::APPROVAL,&json!({"id":id,"status":status,
                 "sessionId":"chat"})).unwrap();
         }
         let queue=store.outstanding_approvals().unwrap();
@@ -1348,7 +1348,7 @@ mod tests {
         assert!(statuses.contains("interrupted"));
         assert!(!statuses.contains("approved"));
         assert!(!statuses.contains("denied"));
-        store.put("approval",&json!({"id":"pending-1","status":"approved"})).unwrap();
+        store.put(crate::kinds::approval::APPROVAL,&json!({"id":"pending-1","status":"approved"})).unwrap();
         assert_eq!(store.outstanding_approvals().unwrap().len(),1);
         assert_eq!(store.pending_approvals().unwrap().len(),0);
     }
@@ -1357,7 +1357,7 @@ mod tests {
     fn dashboard_jobs_prioritize_active_work_without_scanning_all_history(){
         let store=Store::open(Path::new(":memory:")).unwrap();
         for (id,status) in [("running","running"),("completed","completed"),("queued","queued")] {
-            store.put("job",&json!({"id":id,"status":status})).unwrap();
+            store.put(crate::kinds::job::JOB,&json!({"id":id,"status":status})).unwrap();
         }
         let sorted=store.job_dashboard_overview(2).unwrap();
         assert_eq!(sorted.len(),2);
@@ -1388,7 +1388,7 @@ mod tests {
             ("latest","2026-11-29T00:00:00Z"),
             ("mid","2026-11-20T00:00:00Z"),
         ] {
-            store.put("execution",&json!({"id":id,"startedAt":started})).unwrap();
+            store.put(crate::kinds::execution::EXECUTION,&json!({"id":id,"startedAt":started})).unwrap();
         }
         let latest=store.execution_overview(2,0).unwrap();
         let older=store.execution_overview(2,2).unwrap();
@@ -1444,7 +1444,7 @@ mod tests {
         let saved = json!({"id":"next","text":"new"});
         let invalid = json!({"id":"broken"});
         assert!(store.transition_memory(&saved, &[], &[invalid]).is_err());
-        assert!(store.get("memory", "next").is_none(), "failed ledger insert must roll back memory write");
+        assert!(store.get(crate::kinds::memory::MEMORY, "next").is_none(), "failed ledger insert must roll back memory write");
 
         let event = json!({"id":"t1","partitionKey":"local","agentId":"a","key":"k",
             "fromMemoryId":"old","toMemoryId":"next","occurredAt":"2026-11-29T00:00:00Z",
@@ -1535,7 +1535,7 @@ mod tests {
             ("other", "foreign", true),
             ("manual", "root", false),
         ] {
-            store.put("session", &json!({
+            store.put(crate::kinds::session::SESSION, &json!({
                 "id":id, "parentSessionId":parent, "delegated":delegated
             })).unwrap();
         }
@@ -1555,7 +1555,7 @@ mod tests {
     fn dispatch_reads_indexed_current_jobs_without_touching_history() {
         let store=Store::open(std::path::Path::new(":memory:")).unwrap();
         for i in 0..500 {
-            store.put("job",&json!({"id":format!("j{i:03}"),"status":if i==10||i==20 {"queued"}else if i==30 {"running"}else{"completed"},"queuedAt":format!("{i:04}")})).unwrap();
+            store.put(crate::kinds::job::JOB,&json!({"id":format!("j{i:03}"),"status":if i==10||i==20 {"queued"}else if i==30 {"running"}else{"completed"},"queuedAt":format!("{i:04}")})).unwrap();
         }
         // A historical, unrelated record may not be JSON; the partial index
         // must never evaluate its payload or break migration/dispatch.
@@ -1665,11 +1665,11 @@ mod tests {
             store.create_attempt(&root, &execution, &attempt).unwrap()["id"],
             "exec-1"
         );
-        let episode = store.get("task_episode", "root-1").unwrap();
+        let episode = store.get(crate::kinds::task::TASK_EPISODE, "root-1").unwrap();
         assert_eq!(episode["attempts"].as_array().unwrap().len(), 1);
         store.create_attempt(&root, &execution, &attempt).unwrap();
         assert_eq!(
-            store.get("task_episode", "root-1").unwrap()["attempts"]
+            store.get(crate::kinds::task::TASK_EPISODE, "root-1").unwrap()["attempts"]
                 .as_array()
                 .unwrap()
                 .len(),
@@ -1684,7 +1684,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            store.get("task_episode", "root-1").unwrap()["attempts"]
+            store.get(crate::kinds::task::TASK_EPISODE, "root-1").unwrap()["attempts"]
                 .as_array()
                 .unwrap()
                 .len(),
@@ -1695,8 +1695,7 @@ mod tests {
     #[test]
     fn attempt_creation_rolls_back_when_the_episode_is_corrupt() {
         let store = Store::open(std::path::Path::new(":memory:")).unwrap();
-        store.put(
-            "task_episode",
+        store.put(crate::kinds::task::TASK_EPISODE,
             &json!({"id":"root-2","attempts":"broken"}),
         );
         assert!(store
@@ -1707,7 +1706,7 @@ mod tests {
             )
             .is_none());
         assert!(
-            store.get("execution", "exec-3").is_none(),
+            store.get(crate::kinds::execution::EXECUTION, "exec-3").is_none(),
             "a failed attempt link must not leave a detached execution"
         );
     }
@@ -1716,8 +1715,7 @@ mod tests {
     fn records_round_trip_with_client_fields() {
         let (store, dir) = temp_store();
         let saved = store
-            .put(
-                "provider",
+            .put(crate::kinds::provider::PROVIDER,
                 &json!({ "name": "Local", "baseUrl": "http://127.0.0.1:4199/v1" }),
             )
             .expect("saved");
@@ -1725,20 +1723,19 @@ mod tests {
         assert_eq!(saved["name"], "Local");
         assert!(saved.get("createdAt").is_some());
 
-        let fetched = store.get("provider", &id).unwrap();
+        let fetched = store.get(crate::kinds::provider::PROVIDER, &id).unwrap();
         assert_eq!(fetched["baseUrl"], "http://127.0.0.1:4199/v1");
 
         let updated = store
-            .put(
-                "provider",
+            .put(crate::kinds::provider::PROVIDER,
                 &json!({ "id": id, "name": "Renamed", "baseUrl": "http://x" }),
             )
             .unwrap();
         assert_eq!(updated["name"], "Renamed");
-        assert_eq!(store.all("provider").len(), 1);
+        assert_eq!(store.all(crate::kinds::provider::PROVIDER).len(), 1);
 
-        store.remove("provider", &id);
-        assert!(store.get("provider", &id).is_none());
+        store.remove(crate::kinds::provider::PROVIDER, &id);
+        assert!(store.get(crate::kinds::provider::PROVIDER, &id).is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1838,8 +1835,8 @@ mod tests {
             uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let store=Store::open(&root.join("state.sqlite")).unwrap();
-        store.put("remote_job",&json!({"id":"finished","status":"owner_accepted"})).unwrap();
-        store.put("remote_job",&json!({"id":"ready","status":"queued"})).unwrap();
+        store.put(crate::kinds::job::REMOTE_JOB,&json!({"id":"finished","status":"owner_accepted"})).unwrap();
+        store.put(crate::kinds::job::REMOTE_JOB,&json!({"id":"ready","status":"queued"})).unwrap();
         assert!(store.leased_remote_jobs().unwrap().is_empty());
         let rows=store.queued_remote_jobs().unwrap();
         assert_eq!(rows.len(),1);
@@ -1857,18 +1854,17 @@ mod tests {
     fn concurrent_workers_claim_a_job_only_once() {
         let (store, dir) = temp_store();
         store
-            .put_if_absent("job", &json!({"id":"one","status":"queued"}))
+            .put_if_absent(crate::kinds::job::JOB, &json!({"id":"one","status":"queued"}))
             .unwrap();
         assert!(store
-            .put_if_absent("job", &json!({"id":"one","status":"overwritten"}))
+            .put_if_absent(crate::kinds::job::JOB, &json!({"id":"one","status":"overwritten"}))
             .is_none());
         let workers: Vec<_> = (0..12)
             .map(|_| {
                 let store = store.clone();
                 std::thread::spawn(move || {
                     store
-                        .patch_if(
-                            "job",
+                        .patch_if(crate::kinds::job::JOB,
                             "one",
                             "status",
                             &json!("queued"),
@@ -1886,15 +1882,14 @@ mod tests {
                 .count(),
             1
         );
-        assert_eq!(store.get("job", "one").unwrap()["status"], "running");
+        assert_eq!(store.get(crate::kinds::job::JOB, "one").unwrap()["status"], "running");
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn concurrent_finalizations_merge_improvement_counters() {
         let store = Store::open(std::path::Path::new(":memory:")).unwrap();
-        store.put(
-            "improvement",
+        store.put(crate::kinds::improvement::IMPROVEMENT,
             &json!({
                 "id":"imp-1","status":"adopted",
                 "uses":5,"successes":5,"failures":0,"appliedExecutionIds":[]
@@ -1918,7 +1913,7 @@ mod tests {
                 FinalizeOutcome::Applied
             );
         }
-        let merged = store.get("improvement", "imp-1").unwrap();
+        let merged = store.get(crate::kinds::improvement::IMPROVEMENT, "imp-1").unwrap();
         assert_eq!(merged["uses"], 7, "one observation was lost: {merged}");
         assert_eq!(merged["successes"], 7);
         assert_eq!(merged["appliedExecutionIds"].as_array().unwrap().len(), 2);
@@ -1955,29 +1950,28 @@ mod tests {
         let message = json!({"id":"m1","session_id":"room:r","role":"user","content":"내 지시","metadata":{"authorKind":"owner","roomId":"r"}});
         let job = json!({"id":"j1","kind":"room","status":"queued"});
         let (saved, _) = store
-            .write_message_with_record(&message, "job", &job)
+            .write_message_with_record(&message, crate::kinds::job::JOB, &job)
             .unwrap();
         assert_eq!(saved["metadata"]["authorKind"], "owner");
         assert_eq!(store.message("m1").unwrap()["content"], "내 지시");
         let mut conflicting = message.clone();
         conflicting["id"] = json!("m2");
         assert!(store
-            .write_message_with_record(&conflicting, "job", &job)
+            .write_message_with_record(&conflicting, crate::kinds::job::JOB, &job)
             .is_none());
         assert!(
             store.message("m2").is_none(),
             "queue failure must roll back owner insertion"
         );
         assert_eq!(store.messages("room:r").len(), 1);
-        store.put("agent", &json!({"id":"a","model":"old"}));
+        store.put(crate::kinds::agent::AGENT, &json!({"id":"a","model":"old"}));
         assert!(store
-            .patch_records(
-                "agent",
+            .patch_records(crate::kinds::agent::AGENT,
                 &["a".into(), "missing".into()],
                 &json!({"model":"new"})
             )
             .is_none());
-        assert_eq!(store.get("agent", "a").unwrap()["model"], "old");
+        assert_eq!(store.get(crate::kinds::agent::AGENT, "a").unwrap()["model"], "old");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1990,7 +1984,7 @@ mod tests {
             let id=format!("terminal-{index}");
             let winner=json!({"id":id,"status":status,
                 "reason":"owner decision wins","verified":false});
-            db.put("execution",&winner).unwrap();
+            db.put(crate::kinds::execution::EXECUTION,&winner).unwrap();
             let candidate=json!({"id":id,"status":"completed",
                 "verified":true,"taskOutcome":"succeeded"});
             let marker=json!({"id":format!("execution:{id}"),"payloadHash":"stale-worker"});
@@ -2000,12 +1994,12 @@ mod tests {
                 "outcome":"succeeded"});
             assert_eq!(db.finalize_once(&candidate,&marker,&[improvement],&[observation]).unwrap(),
                 FinalizeOutcome::Conflict);
-            assert_eq!(db.get("execution",&id).unwrap()["status"],*status);
-            assert_eq!(db.get("execution",&id).unwrap()["reason"],"owner decision wins");
-            assert_eq!(db.get("execution",&id).unwrap()["verified"],false);
-            assert!(db.get("execution_finalization",&format!("execution:{id}")).is_none());
-            assert!(db.get("improvement",&format!("stale-improvement-{index}")).is_none());
-            assert!(db.get("strategy_observation",&format!("stale-observation-{index}")).is_none());
+            assert_eq!(db.get(crate::kinds::execution::EXECUTION,&id).unwrap()["status"],*status);
+            assert_eq!(db.get(crate::kinds::execution::EXECUTION,&id).unwrap()["reason"],"owner decision wins");
+            assert_eq!(db.get(crate::kinds::execution::EXECUTION,&id).unwrap()["verified"],false);
+            assert!(db.get(crate::kinds::execution::EXECUTION_FINALIZATION,&format!("execution:{id}")).is_none());
+            assert!(db.get(crate::kinds::improvement::IMPROVEMENT,&format!("stale-improvement-{index}")).is_none());
+            assert!(db.get(crate::kinds::improvement::STRATEGY_OBSERVATION,&format!("stale-observation-{index}")).is_none());
         }
     }
 
@@ -2035,8 +2029,8 @@ mod tests {
                 .unwrap(),
             FinalizeOutcome::Conflict
         );
-        assert_eq!(store.get("improvement", "imp-1").unwrap()["uses"], 0);
-        assert_eq!(store.try_all("improvement").unwrap().len(), 1);
+        assert_eq!(store.get(crate::kinds::improvement::IMPROVEMENT, "imp-1").unwrap()["uses"], 0);
+        assert_eq!(store.try_all(crate::kinds::improvement::IMPROVEMENT).unwrap().len(), 1);
     }
 
     #[test]
@@ -2063,15 +2057,15 @@ mod tests {
             .collect::<Vec<_>>();
         assert!(outcomes.contains(&FinalizeOutcome::Applied));
         assert!(outcomes.contains(&FinalizeOutcome::AlreadyApplied));
-        assert_eq!(store.try_all("execution_finalization").unwrap().len(), 1);
+        assert_eq!(store.try_all(crate::kinds::execution::EXECUTION_FINALIZATION).unwrap().len(), 1);
     }
 
     #[test]
     fn try_all_preserves_records_and_returns_them() {
         let store = Store::open(std::path::Path::new(":memory:")).unwrap();
-        store.put("memory", &json!({"id":"m1","text":"a"}));
-        store.put("memory", &json!({"id":"m2","text":"b"}));
-        let records = store.try_all("memory").unwrap();
+        store.put(crate::kinds::memory::MEMORY, &json!({"id":"m1","text":"a"}));
+        store.put(crate::kinds::memory::MEMORY, &json!({"id":"m2","text":"b"}));
+        let records = store.try_all(crate::kinds::memory::MEMORY).unwrap();
         assert_eq!(records.len(), 2);
     }
 
@@ -2095,8 +2089,8 @@ mod tests {
     #[test]
     fn external_effect_reconciliation_is_single_claim_and_does_not_reopen_owner(){
         let store=Store::open(std::path::Path::new(":memory:")).unwrap();
-        store.put("sdk_run",&json!({"id":"sdk","status":"interrupted"}));
-        store.put("execution_operation",&json!({
+        store.put(crate::kinds::execution::SDK_RUN,&json!({"id":"sdk","status":"interrupted"}));
+        store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
             "id":"op","runId":"run","outcomeUnknown":true
         }));
         let records=[
@@ -2113,7 +2107,7 @@ mod tests {
         assert!(!store.reconcile_sdk_effect_once("sdk","interrupted",
             "op","run",&records).unwrap(),
             "a second operator cannot overwrite an already observed effect");
-        assert_eq!(store.get("execution_operation","op").unwrap()["effectState"],"applied");
+        assert_eq!(store.get(crate::kinds::execution::EXECUTION_OPERATION,"op").unwrap()["effectState"],"applied");
         assert!(!store.reconcile_sdk_effect_once("sdk","interrupted",
             "op","wrong-run",&records).unwrap());
     }
@@ -2123,7 +2117,7 @@ mod tests {
         let store=Store::open(std::path::Path::new(":memory:")).unwrap();
         for (id,session,resource) in [("op-a","s-a","file:a"),("op-b","s-b","file:b"),
             ("op-c","s-a","file:b")] {
-            store.put("execution_operation",&json!({"id":id,
+            store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({"id":id,
                 "sessionId":session,"resourceKey":resource,"runId":id}));
         }
         assert_eq!(store.session_execution_operations("s-a").unwrap().len(),2);
@@ -2131,7 +2125,7 @@ mod tests {
         assert_eq!(store.resource_execution_operations("file:b").unwrap().len(),2);
         assert!(store.resource_execution_operations("file:x").unwrap().is_empty());
         for (id,session,calls) in [("e1","s-a",3),("e2","s-a",5),("e3","s-b",90)] {
-            store.put("execution",&json!({"id":id,"sessionId":session,"modelCalls":calls}));
+            store.put(crate::kinds::execution::EXECUTION,&json!({"id":id,"sessionId":session,"modelCalls":calls}));
         }
         assert_eq!(store.sdk_used_model_calls("s-a","e2").unwrap(),3);
         assert_eq!(store.sdk_used_model_calls("s-a","missing").unwrap(),8);
@@ -2142,10 +2136,10 @@ mod tests {
     fn session_running_probe_avoids_global_history_and_uses_session_index() {
         let store=Store::open(std::path::Path::new(":memory:")).unwrap();
         for i in 0..100 {
-            store.put("execution",&json!({"id":format!("old-{i}"),
+            store.put(crate::kinds::execution::EXECUTION,&json!({"id":format!("old-{i}"),
                 "sessionId":"other","status":"completed"})).unwrap();
         }
-        store.put("execution",&json!({"id":"active",
+        store.put(crate::kinds::execution::EXECUTION,&json!({"id":"active",
             "sessionId":"target","status":"running"})).unwrap();
         assert!(store.has_running_execution_for_session("target").unwrap());
         assert!(!store.has_running_execution_for_session("other").unwrap());
@@ -2167,18 +2161,18 @@ mod tests {
     fn delegated_results_use_recent_index_without_loading_unrelated_history() {
         let store=Store::open(std::path::Path::new(":memory:")).unwrap();
         for n in 0..45 {
-            store.put("execution_operation",&json!({
+            store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
                 "id":format!("child-{n:03}"),"runId":"child-run",
                 "sessionId":"child","status":"completed","opSeq":n,
                 "tool":"workspace_read","result":{"content":format!("output {n}")}
             })).unwrap();
-            store.put("execution_operation",&json!({
+            store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
                 "id":format!("other-{n:03}"),"runId":"other-run",
                 "sessionId":"stranger","status":"completed","opSeq":n,
                 "tool":"workspace_read","result":{"content":"not visible"}
             })).unwrap();
         }
-        store.put("execution_operation",&json!({
+        store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
             "id":"failed-999","sessionId":"child","status":"failed",
             "result":{"content":"not successful"}
         })).unwrap();
@@ -2205,16 +2199,16 @@ mod tests {
     #[test]
     fn indexed_unknown_effect_probe_is_run_scoped(){
         let store=Store::open(std::path::Path::new(":memory:")).unwrap();
-        store.put("execution_operation",&json!({"id":"old",
+        store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({"id":"old",
             "runId":"unrelated","outcomeUnknown":true}));
-        store.put("execution_operation",&json!({"id":"checked",
+        store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({"id":"checked",
             "runId":"target","outcomeUnknown":false}));
         assert!(!store.has_unknown_execution_effect("target").unwrap());
         assert!(store.has_unknown_execution_effect("unrelated").unwrap());
-        store.put("execution_operation",&json!({"id":"current",
+        store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({"id":"current",
             "runId":"target","outcomeUnknown":true}));
         assert!(store.has_unknown_execution_effect("target").unwrap());
-        store.put("execution_operation",&json!({"id":"current",
+        store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({"id":"current",
             "runId":"target","outcomeUnknown":false}));
         assert!(!store.has_unknown_execution_effect("target").unwrap());
     }
@@ -2224,15 +2218,15 @@ mod tests {
         let store=Store::open(std::path::Path::new(":memory:")).unwrap();
         for session in ["a","b"]{
             for (id,at) in [("first","2026-01-01"),("last","2026-11-17")]{
-                store.put("execution",&json!({
+                store.put(crate::kinds::execution::EXECUTION,&json!({
                     "id":format!("{session}-{id}"),"sessionId":session,"startedAt":at
                 }));
             }
-            store.put("approval",&json!({"id":format!("{session}-pending"),
+            store.put(crate::kinds::approval::APPROVAL,&json!({"id":format!("{session}-pending"),
                 "sessionId":session,"status":"pending"}));
-            store.put("approval",&json!({"id":format!("{session}-closed"),
+            store.put(crate::kinds::approval::APPROVAL,&json!({"id":format!("{session}-closed"),
                 "sessionId":session,"status":"approved"}));
-            store.put("execution_operation",&json!({
+            store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
                 "id":format!("{session}-unknown"),"runId":format!("{session}-last"),
                 "outcomeUnknown":true
             }));
@@ -2246,7 +2240,7 @@ mod tests {
         assert_eq!(unknown[0]["id"],"a-unknown");
         let (missing,pending,unknown)=store.sdk_evidence_for_session("none").unwrap();
         assert!(missing.is_empty()&&pending.is_empty()&&unknown.is_empty());
-        assert_eq!(store.all("execution").len(),4);
+        assert_eq!(store.all(crate::kinds::execution::EXECUTION).len(),4);
     }
 
     #[test]
@@ -2258,33 +2252,33 @@ mod tests {
             ("session".to_string(),session.clone()),
             ("sdk_run".to_string(),json!({"status":"queued"}))
         ]).is_err());
-        assert!(store.get("session","sdk-session").is_none(),
+        assert!(store.get(crate::kinds::session::SESSION,"sdk-session").is_none(),
             "a failed run insert must not leave an orphaned or unbounded session");
         store.transaction(&[
             ("session".to_string(),session),
             ("sdk_run".to_string(),json!({"id":"run","sessionId":"sdk-session","status":"queued"}))
         ]).unwrap();
-        assert_eq!(store.get("session","sdk-session").unwrap()["tokenBudget"],4096);
-        assert_eq!(store.get("sdk_run","run").unwrap()["sessionId"],"sdk-session");
+        assert_eq!(store.get(crate::kinds::session::SESSION,"sdk-session").unwrap()["tokenBudget"],4096);
+        assert_eq!(store.get(crate::kinds::execution::SDK_RUN,"run").unwrap()["sessionId"],"sdk-session");
     }
 
     #[test]
     fn sdk_projection_only_loads_related_latest_executions_and_unknown_effects() {
         let store=Store::open(std::path::Path::new(":memory:")).unwrap();
-        store.put("sdk_run",&json!({"id":"sdk","sessionId":"owned"}));
+        store.put(crate::kinds::execution::SDK_RUN,&json!({"id":"sdk","sessionId":"owned"}));
         for (id,session,started) in [
             ("first","owned","2026-01-01"),("latest","owned","2026-11-17"),
             ("unrelated","other","2026-11-18")
         ] {
-            store.put("execution",&json!({"id":id,"sessionId":session,"startedAt":started}));
+            store.put(crate::kinds::execution::EXECUTION,&json!({"id":id,"sessionId":session,"startedAt":started}));
         }
-        store.put("execution_operation",&json!({
+        store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
             "id":"owned-effect","runId":"latest","outcomeUnknown":true
         }));
-        store.put("execution_operation",&json!({
+        store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
             "id":"foreign-effect","runId":"unrelated","outcomeUnknown":true
         }));
-        store.put("execution_operation",&json!({
+        store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
             "id":"known-effect","runId":"latest","outcomeUnknown":false
         }));
         let (runs,effects)=store.sdk_evidence_rows().unwrap();
@@ -2292,7 +2286,7 @@ mod tests {
         assert_eq!(runs[0]["id"],"latest");
         assert_eq!(effects.len(),1);
         assert_eq!(effects[0]["id"],"owned-effect");
-        assert_eq!(store.all("execution").len(),3);
+        assert_eq!(store.all(crate::kinds::execution::EXECUTION).len(),3);
     }
 
     #[test]
@@ -2313,20 +2307,20 @@ mod tests {
             }
             store.put(kind, &record);
         }
-        assert_eq!(store.running_recovery_records("execution").unwrap().len(), 1);
-        assert_eq!(store.running_recovery_records("execution_operation").unwrap().len(), 1);
+        assert_eq!(store.running_recovery_records(crate::kinds::execution::EXECUTION).unwrap().len(), 1);
+        assert_eq!(store.running_recovery_records(crate::kinds::execution::EXECUTION_OPERATION).unwrap().len(), 1);
         let sessions = store.uncertain_effect_sessions().unwrap();
         assert!(sessions.contains("session-1"));
         assert_eq!(sessions.len(), 1);
-        assert!(store.running_recovery_records("job").is_err());
+        assert!(store.running_recovery_records(crate::kinds::job::JOB).is_err());
     }
 
     #[test]
     fn active_improvement_lookup_uses_partial_index_in_query_plan() {
         let store = Store::open(std::path::Path::new(":memory:")).unwrap();
-        store.put("improvement", &json!({"id":"active","kind":"strategy",
+        store.put(crate::kinds::improvement::IMPROVEMENT, &json!({"id":"active","kind":"strategy",
             "scope":"shared","partitionKey":"p","status":"adopted"})).unwrap();
-        store.put("improvement", &json!({"id":"archived","kind":"strategy",
+        store.put(crate::kinds::improvement::IMPROVEMENT, &json!({"id":"archived","kind":"strategy",
             "scope":"shared","partitionKey":"p","status":"rejected"})).unwrap();
         let selected=store.active_improvements_for_scope("p",Some("a")).unwrap();
         assert_eq!(selected.len(),1);
@@ -2358,7 +2352,7 @@ mod tests {
             ("a-0","run-a","planning"),("a-1","run-a","planning"),
             ("b-0","run-b","acceptance_review"),
         ] {
-            store.put("aux_model_call",&json!({
+            store.put(crate::kinds::execution::AUX_MODEL_CALL,&json!({
                 "id":id,"executionId":execution,"logicalId":"plan-1",
                 "phase":phase,"status":"completed","totalTokens":100
             })).unwrap();
@@ -2377,7 +2371,7 @@ mod tests {
             ("approved", "approved"),
             ("expired", "expired"),
         ] {
-            store.put("approval", &json!({"id":id,"status":status}));
+            store.put(crate::kinds::approval::APPROVAL, &json!({"id":id,"status":status}));
         }
         let pending = store.pending_approvals().unwrap();
         assert_eq!(pending.len(), 1);

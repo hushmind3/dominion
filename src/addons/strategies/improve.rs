@@ -60,7 +60,7 @@ pub fn propose(
         &normalize(text),
     ]);
     let id = format!("improvement-{key}");
-    if let Some(existing) = state.store.get("improvement", &id) {
+    if let Some(existing) = state.store.get(crate::kinds::improvement::IMPROVEMENT, &id) {
         return Some(existing);
     }
 
@@ -93,8 +93,8 @@ pub fn propose(
             old["status"] = json!("superseded");
             old["supersededBy"] = json!(id);
             old["supersededAt"] = json!(chrono::Utc::now().to_rfc3339());
-            if let Some(saved) = state.store.put("improvement", &old) {
-                state.bus.record("improvement", &saved);
+            if let Some(saved) = state.store.put(crate::kinds::improvement::IMPROVEMENT, &old) {
+                state.bus.record(crate::kinds::improvement::IMPROVEMENT, &saved);
             }
             supersedes = Some(old["id"].as_str().unwrap_or("").to_string());
             break;
@@ -109,7 +109,7 @@ pub fn propose(
             let Some(name) = tool_name.clone() else {
                 return reject(state, scope, kind, text, rationale, evidence_ids, &id);
             };
-            let Some(stat) = state.store.get("tool_stat", &name) else {
+            let Some(stat) = state.store.get(crate::kinds::infrastructure::TOOL_STAT, &name) else {
                 return reject(state, scope, kind, text, rationale, evidence_ids, &id);
             };
             let attempts = stat["attempts"].as_u64().unwrap_or(0);
@@ -139,7 +139,7 @@ pub fn propose(
     let baseline = if kind == "tool_policy" {
         tool_name
             .as_deref()
-            .and_then(|name| state.store.get("tool_stat", name))
+            .and_then(|name| state.store.get(crate::kinds::infrastructure::TOOL_STAT, name))
             .map(|stat| {
                 let attempts = stat["attempts"].as_u64().unwrap_or(0).max(1);
                 stat["successes"].as_u64().unwrap_or(0) as f64 / attempts as f64
@@ -176,9 +176,9 @@ pub fn propose(
         "createdAt": chrono::Utc::now().to_rfc3339(),
         "adoptedAt": if status == "adopted" { json!(chrono::Utc::now().to_rfc3339()) } else { Value::Null },
     }));
-    let saved = state.store.put("improvement", &record);
+    let saved = state.store.put(crate::kinds::improvement::IMPROVEMENT, &record);
     if let Some(saved) = &saved {
-        state.bus.record("improvement", saved);
+        state.bus.record(crate::kinds::improvement::IMPROVEMENT, saved);
         state.store.audit(
             "improvement.proposed",
             json!({"id": saved["id"], "kind": kind, "status": status}),
@@ -196,8 +196,7 @@ fn reject(
     evidence_ids: &[String],
     id: &str,
 ) -> Option<Value> {
-    let saved = state.store.put(
-        "improvement",
+    let saved = state.store.put(crate::kinds::improvement::IMPROVEMENT,
         &json!({
             "id": id,
             "kind": kind,
@@ -214,7 +213,7 @@ fn reject(
         }),
     );
     if let Some(saved) = &saved {
-        state.bus.record("improvement", saved);
+        state.bus.record(crate::kinds::improvement::IMPROVEMENT, saved);
     }
     saved
 }
@@ -263,7 +262,7 @@ fn similarity(left: &str, right: &str) -> f64 {
 fn baseline_success(state: &AppState, scope: &MemoryScope) -> f64 {
     let mut total = 0u64;
     let mut success = 0u64;
-    for execution in state.store.try_recent_records("execution", 40).unwrap_or_default() {
+    for execution in state.store.try_recent_records(crate::kinds::execution::EXECUTION, 40).unwrap_or_default() {
         let Some(session_id) = execution["sessionId"].as_str() else {
             continue;
         };
@@ -583,7 +582,7 @@ pub fn execution_updates(
     // improvement archive twice, even if this run applied no strategies.
     if applied.is_empty() { return Ok(Vec::new()); }
     let applied_ids = applied.iter().map(|id| (*id).to_string()).collect::<Vec<_>>();
-    let improvements = state.store.try_records_by_ids("improvement", &applied_ids)?;
+    let improvements = state.store.try_records_by_ids(crate::kinds::improvement::IMPROVEMENT, &applied_ids)?;
     let operations = state.store.execution_operations(run_id)?;
     let applied_strategy_count = improvements.iter().filter(|improvement| {
         improvement["kind"].as_str() == Some("strategy")
@@ -760,8 +759,8 @@ pub fn record_execution(state: &AppState, execution: &Value) {
                 }
                 let rolled_back = saved["rolledBackAt"].is_string();
                 let id = saved["id"].clone();
-                if let Some(stored) = state.store.put("improvement", &saved) {
-                    state.bus.record("improvement", &stored);
+                if let Some(stored) = state.store.put(crate::kinds::improvement::IMPROVEMENT, &saved) {
+                    state.bus.record(crate::kinds::improvement::IMPROVEMENT, &stored);
                     if rolled_back {
                         state.store.audit(
                             "improvement.rolled_back",
@@ -785,27 +784,27 @@ pub fn set_assistance_mode(state: &AppState, id: &str, mode: &str) -> Option<Val
     if !matches!(mode, "model_guided" | "harness_assisted") {
         return None;
     }
-    let mut record = state.store.get("improvement", id)?;
+    let mut record = state.store.get(crate::kinds::improvement::IMPROVEMENT, id)?;
     record["assistanceMode"] = json!(mode);
-    let saved = state.store.put("improvement", &record)?;
-    state.bus.record("improvement", &saved);
+    let saved = state.store.put(crate::kinds::improvement::IMPROVEMENT, &record)?;
+    state.bus.record(crate::kinds::improvement::IMPROVEMENT, &saved);
     Some(saved)
 }
 
 /// Owner corrections are standing constraints; learned strategies are adaptive.
 pub fn set_authority(state: &AppState, id: &str, authority: &str) -> Option<Value> {
-    let mut record = state.store.get("improvement", id)?;
+    let mut record = state.store.get(crate::kinds::improvement::IMPROVEMENT, id)?;
     let previous = record["revision"].as_str().unwrap_or("").to_string();
     if !previous.is_empty() {
         let mut snapshot = record.clone();
         snapshot["id"] = json!(previous);
-        state.store.put("improvement_revision", &snapshot);
+        state.store.put(crate::kinds::improvement::IMPROVEMENT_REVISION, &snapshot);
     }
     record["previousRevision"] = json!(previous);
     record["authority"] = json!(authority);
     record["revision"] = json!(revision_of(&record));
-    let saved = state.store.put("improvement", &record)?;
-    state.bus.record("improvement", &saved);
+    let saved = state.store.put(crate::kinds::improvement::IMPROVEMENT, &record)?;
+    state.bus.record(crate::kinds::improvement::IMPROVEMENT, &saved);
     Some(saved)
 }
 
@@ -815,20 +814,20 @@ pub fn attach_verification(
     id: &str,
     verification: &Value,
 ) -> Option<Value> {
-    let mut record = state.store.get("improvement", id)?;
+    let mut record = state.store.get(crate::kinds::improvement::IMPROVEMENT, id)?;
     let previous = record["revision"].as_str().unwrap_or("").to_string();
     if !previous.is_empty() {
         let mut snapshot = record.clone();
         snapshot["id"] = json!(previous);
-        state.store.put("improvement_revision", &snapshot);
+        state.store.put(crate::kinds::improvement::IMPROVEMENT_REVISION, &snapshot);
     }
     record["previousRevision"] = json!(previous);
     record["verification"] = verification.clone();
     record["version"] = json!(record["version"].as_u64().unwrap_or(1) + 1);
     record["verifiedAt"] = json!(chrono::Utc::now().to_rfc3339());
     record["revision"] = json!(revision_of(&record));
-    let saved = state.store.put("improvement", &record)?;
-    state.bus.record("improvement", &saved);
+    let saved = state.store.put(crate::kinds::improvement::IMPROVEMENT, &record)?;
+    state.bus.record(crate::kinds::improvement::IMPROVEMENT, &saved);
     state.store.audit(
         "improvement.verification_attached",
         json!({"id": saved["id"], "type": verification["type"]}),
@@ -839,7 +838,7 @@ pub fn attach_verification(
 /// Re-applies finalization statistics after a crash. `record_execution` is
 /// idempotent per execution id, so replay is safe.
 pub fn recover_finalizations(state: &AppState) {
-    for mut marker in state.store.all("execution_finalization") {
+    for mut marker in state.store.all(crate::kinds::execution::EXECUTION_FINALIZATION) {
         if marker["statsApplied"].as_bool() != Some(false) {
             continue;
         }
@@ -847,8 +846,8 @@ pub fn recover_finalizations(state: &AppState) {
             record_execution(state, &Value::Object(execution.clone()));
             marker["statsApplied"] = json!(true);
             marker["recoveredAt"] = json!(chrono::Utc::now().to_rfc3339());
-            if let Some(saved) = state.store.put("execution_finalization", &marker) {
-                state.bus.record("execution_finalization", &saved);
+            if let Some(saved) = state.store.put(crate::kinds::execution::EXECUTION_FINALIZATION, &marker) {
+                state.bus.record(crate::kinds::execution::EXECUTION_FINALIZATION, &saved);
             }
         }
     }
@@ -876,7 +875,7 @@ pub fn experiment_result_record(
     strategy_id: &str,
     experiment: &Value,
 ) -> Result<Value, String> {
-    let Some(mut record) = state.store.get("improvement", strategy_id) else {
+    let Some(mut record) = state.store.get(crate::kinds::improvement::IMPROVEMENT, strategy_id) else {
         return Err("전략을 찾을 수 없습니다.".into());
     };
     if record["kind"].as_str() != Some("strategy") {
@@ -941,7 +940,7 @@ pub fn apply_experiment_result(
 ) -> Result<Value, String> {
     let record = experiment_result_record(state, strategy_id, experiment)?;
     let mut records = vec![("improvement".to_string(), record.clone())];
-    for mut request in state.store.all("experiment_request") {
+    for mut request in state.store.all(crate::kinds::policy::EXPERIMENT_REQUEST) {
         if request["strategyId"].as_str() == Some(strategy_id)
             && request["status"].as_str() == Some("queued")
         {
@@ -955,7 +954,7 @@ pub fn apply_experiment_result(
     }
     let saved = state.store.transaction(&records)?;
     for item in &saved {
-        state.bus.record("improvement", item);
+        state.bus.record(crate::kinds::improvement::IMPROVEMENT, item);
     }
     state.store.audit(
         "improvement.experiment_result",
@@ -973,18 +972,18 @@ pub fn apply_experiment_result(
 
 
 pub fn list(state: &AppState) -> Vec<Value> {
-    state.store.all("improvement")
+    state.store.all(crate::kinds::improvement::IMPROVEMENT)
 }
 
 pub fn set_status(state: &AppState, id: &str, status: &str) -> Option<Value> {
     if !matches!(status, "adopted" | "rejected" | "proposed") {
         return None;
     }
-    let mut record = state.store.get("improvement", id)?;
+    let mut record = state.store.get(crate::kinds::improvement::IMPROVEMENT, id)?;
     record["status"] = json!(status);
     record["reviewedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    let saved = state.store.put("improvement", &record)?;
-    state.bus.record("improvement", &saved);
+    let saved = state.store.put(crate::kinds::improvement::IMPROVEMENT, &record)?;
+    state.bus.record(crate::kinds::improvement::IMPROVEMENT, &saved);
     Some(saved)
 }
 
@@ -1009,7 +1008,7 @@ mod tests {
         let state = AppState::new(config, store, vault);
         state
             .store
-            .put("session", &json!({"id":"s","agentId":"a"}));
+            .put(crate::kinds::session::SESSION, &json!({"id":"s","agentId":"a"}));
         (state, dir)
     }
 
@@ -1021,19 +1020,19 @@ mod tests {
             "status":"adopted","scoreVersion":2,"tool":"workspace_read",
             "uses":0,"successes":0,"failures":0,"appliedExecutionIds":[]
         });
-        state.store.put("improvement", &selected).unwrap();
+        state.store.put(crate::kinds::improvement::IMPROVEMENT, &selected).unwrap();
         for i in 0..70 {
-            state.store.put("improvement", &json!({
+            state.store.put(crate::kinds::improvement::IMPROVEMENT, &json!({
                 "id":format!("unrelated-{i}"),"kind":"tool_policy",
                 "scope":"global","status":"adopted","scoreVersion":2,
                 "tool":"workspace_read","uses":0
             })).unwrap();
-            state.store.put("execution_operation", &json!({
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
                 "id":format!("past-op-{i}"),"runId":"old-execution",
                 "tool":"workspace_read","status":"failed","opSeq":i
             })).unwrap();
         }
-        state.store.put("execution_operation", &json!({
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
             "id":"current-op","runId":"current-execution","tool":"workspace_read",
             "status":"completed","opSeq":1
         })).unwrap();
@@ -1047,7 +1046,7 @@ mod tests {
         assert_eq!(updates[0]["uses"], 1, "old execution receipts must be excluded");
         assert_eq!(updates[0]["successes"], 1);
         assert_eq!(updates[0]["failures"], 0);
-        let exact = state.store.try_records_by_ids("improvement",
+        let exact = state.store.try_records_by_ids(crate::kinds::improvement::IMPROVEMENT,
             &["active-tool-policy".into(),"active-tool-policy".into(),"missing".into()]
         ).unwrap();
         assert_eq!(exact.len(), 1, "duplicates and missing ids must not fabricate updates");
@@ -1061,13 +1060,13 @@ mod tests {
     fn recent_baseline_ignores_oldest_forty_runs() {
         let (state, dir) = state();
         for i in 0..45 {
-            state.store.put("execution", &json!({
+            state.store.put(crate::kinds::execution::EXECUTION, &json!({
                 "id":format!("old-{i}"),"sessionId":"s","agentId":"a",
                 "status":"failed"
             })).unwrap();
         }
         for i in 0..5 {
-            state.store.put("execution", &json!({
+            state.store.put(crate::kinds::execution::EXECUTION, &json!({
                 "id":format!("new-{i}"),"sessionId":"s","agentId":"a",
                 "status":"completed"
             })).unwrap();
@@ -1076,8 +1075,8 @@ mod tests {
         // newest first: five recent successes and fifteen failures, rather
         // than the oldest forty failures returned by the legacy .rev() scan.
         assert!((baseline_success(&state,&scope)-0.25).abs()<1e-9);
-        assert_eq!(state.store.try_recent_records("execution", 0).unwrap().len(),0);
-        assert_eq!(state.store.try_recent_records("execution", 8).unwrap().len(),8);
+        assert_eq!(state.store.try_recent_records(crate::kinds::execution::EXECUTION, 0).unwrap().len(),0);
+        assert_eq!(state.store.try_recent_records(crate::kinds::execution::EXECUTION, 8).unwrap().len(),8);
         let _=std::fs::remove_dir_all(dir);
     }
 
@@ -1093,7 +1092,7 @@ mod tests {
             ("retired","rolled_back","strategy","shared","a"),
             ("harness-kind","adopted","harness","shared","a"),
         ]{
-            state.store.put("improvement",&json!({
+            state.store.put(crate::kinds::improvement::IMPROVEMENT,&json!({
                 "id":id,"status":status,"kind":kind,"scope":visibility,
                 "agentId":agent,"partitionKey":scope.partition_key,
                 "scoreVersion":2,"text":"verified guideline"
@@ -1123,7 +1122,7 @@ mod tests {
             "evidenceGrade":"E1_observed","text":"run audit before report",
             "uses":5,"successes":5,"failures":0,"appliedExecutionIds":[]
         });
-        state.store.put("improvement", &base);
+        state.store.put(crate::kinds::improvement::IMPROVEMENT, &base);
 
         // Underpowered or inconclusive samples never promote.
         let small = json!({"experimentId":"exp-1","verdict":"improved","delta":0.4,"independentUnits":3,"oracleVersion":"v1"});
@@ -1149,8 +1148,7 @@ mod tests {
 
         // The runner's conservative bound names a supported effect
         // `preliminary_support`; it is still an experiment promotion.
-        state.store.put(
-            "improvement",
+        state.store.put(crate::kinds::improvement::IMPROVEMENT,
             &json!({
                 "id":"strategy-y","kind":"strategy","scope":"agent","agentId":"a",
                 "partitionKey":scope.partition_key,"status":"adopted","scoreVersion":2,
@@ -1193,8 +1191,7 @@ mod tests {
     fn a_promoted_strategy_starts_in_canary_and_activates_after_clean_use() {
         let (state, dir) = state();
         let scope = MemoryScope::for_session(&state.store, "s", Some("a"));
-        state.store.put(
-            "improvement",
+        state.store.put(crate::kinds::improvement::IMPROVEMENT,
             &json!({
                 "id":"canary-1","kind":"strategy","scope":"agent","agentId":"a",
                 "partitionKey":scope.partition_key,"status":"adopted","scoreVersion":2,
@@ -1218,9 +1215,9 @@ mod tests {
             });
             let updates = execution_updates(&state, &execution).unwrap();
             let updated = updates.iter().find(|item| item["id"] == "canary-1").unwrap();
-            state.store.put("improvement", updated);
+            state.store.put(crate::kinds::improvement::IMPROVEMENT, updated);
         }
-        let stored = state.store.get("improvement", "canary-1").unwrap();
+        let stored = state.store.get(crate::kinds::improvement::IMPROVEMENT, "canary-1").unwrap();
         assert_eq!(stored["status"], "validated");
         assert_eq!(stored["rollout"], "active");
         assert_eq!(stored["requiresExperiment"], false);
@@ -1232,8 +1229,7 @@ mod tests {
     fn canary_failure_rolls_back_before_full_exposure() {
         let (state, dir) = state();
         let scope = MemoryScope::for_session(&state.store, "s", Some("a"));
-        state.store.put(
-            "improvement",
+        state.store.put(crate::kinds::improvement::IMPROVEMENT,
             &json!({
                 "id":"canary-2","kind":"strategy","scope":"agent","agentId":"a",
                 "partitionKey":scope.partition_key,"status":"adopted","scoreVersion":2,
@@ -1262,8 +1258,7 @@ mod tests {
     fn production_observation_is_e1_not_experimental_e2() {
         let (state, dir) = state();
         let scope = MemoryScope::for_session(&state.store, "s", Some("a"));
-        state.store.put(
-            "improvement",
+        state.store.put(crate::kinds::improvement::IMPROVEMENT,
             &json!({
                 "id":"imp-observed","kind":"strategy","scope":"agent","agentId":"a",
                 "partitionKey":scope.partition_key,"status":"adopted",
@@ -1297,8 +1292,7 @@ mod tests {
     fn tool_policy_requires_failure_statistics_and_names_the_tool() {
         let (state, dir) = state();
         let scope = MemoryScope::for_session(&state.store, "s", Some("a"));
-        state.store.put(
-            "tool_stat",
+        state.store.put(crate::kinds::infrastructure::TOOL_STAT,
             &json!({"id":"shell_exec","attempts":4,"successes":1,"failures":3}),
         );
         let adopted = propose(
@@ -1352,12 +1346,12 @@ mod tests {
             let execution = json!({"id":format!("e{index}"),"sessionId":"s","agentId":"a","status":"failed","toolCalls":1,"taskOutcome":"failed","appliedImprovementIds":[adopted["id"]],
                 "strategyCompliance":[{"strategyId":adopted["id"],"applicable":true,
                     "result":{"verified":true,"triggered":true,"followed":false}}]});
-            state.store.put("execution", &execution);
+            state.store.put(crate::kinds::execution::EXECUTION, &execution);
             record_execution(&state, &execution);
         }
         let stored = state
             .store
-            .get("improvement", adopted["id"].as_str().unwrap())
+            .get(crate::kinds::improvement::IMPROVEMENT, adopted["id"].as_str().unwrap())
             .unwrap();
         assert_eq!(stored["status"], "rolled_back");
         assert!(context_block(&state, &scope).is_none());
@@ -1369,7 +1363,7 @@ mod tests {
         let (state, dir) = state();
         state
             .store
-            .put("session", &json!({"id":"t","agentId":"b"}));
+            .put(crate::kinds::session::SESSION, &json!({"id":"t","agentId":"b"}));
         let scope_a = MemoryScope::for_session(&state.store, "s", Some("a"));
         let scope_b = MemoryScope::for_session(&state.store, "t", Some("b"));
         propose(
@@ -1421,12 +1415,12 @@ mod tests {
             let execution = json!({"id":format!("ok{index}"),"sessionId":"s","agentId":"a","status":"completed","toolCalls":1,"taskOutcome":"succeeded","appliedImprovementIds":[record["id"]],
                 "strategyCompliance":[{"strategyId":record["id"],"applicable":true,
                     "result":{"verified":true,"triggered":true,"followed":true}}]});
-            state.store.put("execution", &execution);
+            state.store.put(crate::kinds::execution::EXECUTION, &execution);
             record_execution(&state, &execution);
         }
         let stored = state
             .store
-            .get("improvement", record["id"].as_str().unwrap())
+            .get(crate::kinds::improvement::IMPROVEMENT, record["id"].as_str().unwrap())
             .unwrap();
         assert_eq!(stored["status"], "validated");
         assert!(context_block(&state, &scope)
@@ -1454,7 +1448,7 @@ mod tests {
             let execution = json!({"id":format!("v{index}"),"sessionId":"s","agentId":"a","status":"completed","toolCalls":1,"taskOutcome":"succeeded","appliedImprovementIds":[first["id"]],
                 "strategyCompliance":[{"strategyId":first["id"],"applicable":true,
                     "result":{"verified":true,"triggered":true,"followed":true}}]});
-            state.store.put("execution", &execution);
+            state.store.put(crate::kinds::execution::EXECUTION, &execution);
             record_execution(&state, &execution);
         }
         let duplicate = propose(
@@ -1494,12 +1488,12 @@ mod tests {
                 "status":"completed","toolCalls":0,
                 "appliedImprovementIds":[record["id"]]
             });
-            state.store.put("execution", &execution);
+            state.store.put(crate::kinds::execution::EXECUTION, &execution);
             record_execution(&state, &execution);
         }
         let stored = state
             .store
-            .get("improvement", record["id"].as_str().unwrap())
+            .get(crate::kinds::improvement::IMPROVEMENT, record["id"].as_str().unwrap())
             .unwrap();
         assert_eq!(stored["status"], "adopted");
         assert_eq!(stored["uses"], 0);
@@ -1509,8 +1503,7 @@ mod tests {
     #[test]
     fn global_strategies_cross_partitions() {
         let (state, dir) = state();
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::session::SESSION,
             &json!({
                 "id":"d","agentId":"b",
                 "channelContext":{"transport":"discord","connectionId":"bot","guildId":"g","channelId":"c"}
@@ -1563,7 +1556,7 @@ mod tests {
         record_execution(&state, &execution);
         let stored = state
             .store
-            .get("improvement", record["id"].as_str().unwrap())
+            .get(crate::kinds::improvement::IMPROVEMENT, record["id"].as_str().unwrap())
             .unwrap();
         assert_eq!(stored["uses"], 1);
         assert_eq!(stored["successes"], 1);
@@ -1597,7 +1590,7 @@ mod tests {
         assert_eq!(updated["previousRevision"], first);
         let old = state
             .store
-            .get("improvement_revision", &first)
+            .get(crate::kinds::improvement::IMPROVEMENT_REVISION, &first)
             .unwrap();
         assert_eq!(old["revision"], first);
         let _ = std::fs::remove_dir_all(dir);
@@ -1637,7 +1630,7 @@ mod tests {
         }
         let stored = state
             .store
-            .get("improvement", record["id"].as_str().unwrap())
+            .get(crate::kinds::improvement::IMPROVEMENT, record["id"].as_str().unwrap())
             .unwrap();
         assert_eq!(stored["uses"], 3);
         assert_eq!(stored["successes"], 1);

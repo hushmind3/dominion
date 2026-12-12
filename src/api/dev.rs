@@ -9,7 +9,7 @@ use axum::{
 use serde_json::{json, Value};
 
 pub async fn get_job(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    match state.store.get("dev_job", &id) {
+    match state.store.get(crate::kinds::job::DEV_JOB, &id) {
         Some(job) => Json(job).into_response(),
         None => (
             StatusCode::NOT_FOUND,

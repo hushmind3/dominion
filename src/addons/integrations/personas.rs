@@ -179,7 +179,7 @@ fn preview_at(state: &AppState, root: &Path) -> Value {
 fn preview_with_roots(state: &AppState, root: &Path, avatar_root: &Path) -> Value {
     let profiles=PROFILES.iter().map(|(slug,name,_)|{
         let id=agent_id(slug);
-        let existing=state.store.get("agent",&id);
+        let existing=state.store.get(crate::kinds::agent::AGENT,&id);
         let avatar_source=existing.as_ref().and_then(|agent|agent["sourceAvatarFile"].as_str());
         match read_profile(root,slug,avatar_source.map(|name|(avatar_root,name))){
             Ok(profile)=>json!({"sourceProfile":slug,"id":id,"name":profile.name,"description":profile.description,"role":profile.role,
@@ -280,13 +280,13 @@ fn import_with_roots(
         Some(
             state
                 .store
-                .get("provider", id)
+                .get(crate::kinds::provider::PROVIDER, id)
                 .ok_or("선택한 모델 제공자를 찾을 수 없습니다.")?,
         )
     } else {
         state
             .store
-            .all("provider")
+            .all(crate::kinds::provider::PROVIDER)
             .into_iter()
             .find(|provider| provider["enabled"].as_bool() != Some(false))
     };
@@ -313,7 +313,7 @@ fn import_with_roots(
     let mut skipped = 0;
     for slug in requested {
         let id = agent_id(&slug);
-        let existing = state.store.get("agent", &id);
+        let existing = state.store.get(crate::kinds::agent::AGENT, &id);
         if let Some(agent) = &existing {
             if !refresh || agent["personaSource"] != SOURCE || agent["sourceProfile"] != slug {
                 agents.push(agent.clone());
@@ -393,13 +393,13 @@ fn import_with_roots(
             }
             state
                 .store
-                .patch_if("agent", &id, "sourceProfile", &json!(slug), &patch)
+                .patch_if(crate::kinds::agent::AGENT, &id, "sourceProfile", &json!(slug), &patch)
         } else {
-            state.store.put_if_absent("agent", &record)
+            state.store.put_if_absent(crate::kinds::agent::AGENT, &record)
         };
         match saved {
             Some(saved) => {
-                state.bus.record("agent", &saved);
+                state.bus.record(crate::kinds::agent::AGENT, &saved);
                 agents.push(saved);
                 imported += 1;
             }
@@ -430,7 +430,7 @@ pub fn avatar(state: &AppState, id: &str) -> Result<(Vec<u8>, String), String> {
     }
     let agent = state
         .store
-        .get("agent", id)
+        .get(crate::kinds::agent::AGENT, id)
         .ok_or("에이전트를 찾을 수 없습니다.")?;
     let filename = agent["avatarFile"].as_str().ok_or("아바타가 없습니다.")?;
     if filename.contains('/')
@@ -485,10 +485,10 @@ mod tests {
         let (state, root, profiles) = setup();
         state
             .store
-            .put("provider", &json!({"id":"native","model":"own-model"}));
+            .put(crate::kinds::provider::PROVIDER, &json!({"id":"native","model":"own-model"}));
         let preview = preview_at(&state, &profiles);
         assert_eq!(preview["count"], 1);
-        assert_eq!(state.store.count("agent"), 0);
+        assert_eq!(state.store.count(crate::kinds::agent::AGENT), 0);
         let body = json!({"apply":true,"profileIds":["ainz"]});
         let result = import_at(&state, &profiles, &body).unwrap();
         assert_eq!(result["imported"], 1);
@@ -503,8 +503,7 @@ mod tests {
         let (bytes, mime) = avatar(&state, "dominion-ainz").unwrap();
         assert!(bytes.starts_with(b"\x89PNG"));
         assert_eq!(mime, "image/png");
-        state.store.patch_if(
-            "agent",
+        state.store.patch_if(crate::kinds::agent::AGENT,
             "dominion-ainz",
             "id",
             &json!("dominion-ainz"),
@@ -512,7 +511,7 @@ mod tests {
         );
         assert_eq!(import_at(&state, &profiles, &body).unwrap()["skipped"], 1);
         assert_eq!(
-            state.store.get("agent", "dominion-ainz").unwrap()["systemPrompt"],
+            state.store.get(crate::kinds::agent::AGENT, "dominion-ainz").unwrap()["systemPrompt"],
             "주인이 수정한 성격"
         );
         let refreshed = import_at(
@@ -522,7 +521,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(refreshed["imported"], 1);
-        let agent = state.store.get("agent", "dominion-ainz").unwrap();
+        let agent = state.store.get(crate::kinds::agent::AGENT, "dominion-ainz").unwrap();
         assert_eq!(agent["model"], "custom-model");
         assert_eq!(agent["temperature"], 0.2);
         assert!(import_at(
@@ -622,7 +621,7 @@ mod tests {
             assert_eq!(result["imported"], 0);
             assert_eq!(result["errors"].as_array().unwrap().len(), 1);
         }
-        assert_eq!(state.store.count("agent"), 0);
+        assert_eq!(state.store.count(crate::kinds::agent::AGENT), 0);
         let _ = std::fs::remove_dir_all(root);
     }
     #[cfg(unix)]
@@ -634,8 +633,7 @@ mod tests {
         std::fs::remove_file(profiles.join("ainz/SOUL.md")).unwrap();
         symlink(root.join("outside.md"), profiles.join("ainz/SOUL.md")).unwrap();
         assert!(read_profile(&profiles, "ainz", None).is_err());
-        state.store.put(
-            "agent",
+        state.store.put(crate::kinds::agent::AGENT,
             &json!({"id":"dominion-ainz","avatarFile":"dominion-ainz.png"}),
         );
         let directory = avatar_dir(&state).unwrap();

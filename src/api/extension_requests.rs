@@ -31,14 +31,14 @@ fn load(state:&AppState,app:&str,id:&str)->Result<Value,Response>{
     state.store.get(KIND,id).filter(|r|r["appId"]==app)
         .ok_or_else(||error(StatusCode::NOT_FOUND,"Task request not found"))
 }
-fn notify(state:&AppState,app:&str){state.bus.record("sdk_extension",&json!({"id":app,"requestChanged":true}));}
+fn notify(state:&AppState,app:&str){state.bus.record(crate::kinds::execution::SDK_EXTENSION,&json!({"id":app,"requestChanged":true}));}
 fn current_authority(row:&Value,grant:&Value)->bool{
     grant["allowTaskRequests"]==true && grant["authorizationId"].is_string()
         && row["authorizationId"]==grant["authorizationId"]
         && row["credentialGeneration"]==grant["generation"]
 }
 fn linked_run(state:&AppState,row:&Value)->Option<Value>{
-    let run=state.store.get("sdk_run",row["runId"].as_str()?)?;
+    let run=state.store.get(crate::kinds::execution::SDK_RUN,row["runId"].as_str()?)?;
     (run["extension"]["requestId"]==row["id"]&&run["extension"]["id"]==row["appId"]
         &&run["extension"]["capability"]=="owner_approved_task").then_some(run)
 }

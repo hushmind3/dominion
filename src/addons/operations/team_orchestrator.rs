@@ -7,26 +7,26 @@ use std::{collections::{HashMap,HashSet},time::{Duration,Instant}};
 use dominion_algorithms::team::validate;
 
 fn agents(state:&AppState,session:&str)->Vec<Value>{
-    let room=state.store.get("session",session).and_then(|s|
-        s["roomId"].as_str().and_then(|id|state.store.get("room",id)));
+    let room=state.store.get(crate::kinds::session::SESSION,session).and_then(|s|
+        s["roomId"].as_str().and_then(|id|state.store.get(crate::kinds::room::ROOM,id)));
     let ids=room.as_ref().and_then(|r|r["agentIds"].as_array());
     let mut found=if let Some(ids)=ids{
-        ids.iter().filter_map(|v|v.as_str().and_then(|id|state.store.get("agent",id)))
+        ids.iter().filter_map(|v|v.as_str().and_then(|id|state.store.get(crate::kinds::agent::AGENT,id)))
             .collect::<Vec<_>>()
-    }else{state.store.all("agent")};
+    }else{state.store.all(crate::kinds::agent::AGENT)};
     // Agents commonly inherit the default model from their configured
     // provider. Do not exclude them just because model is not duplicated.
     for agent in &mut found {
         if agent["model"].as_str().is_none_or(str::is_empty) {
             if let Some(provider)=agent["providerId"].as_str()
-                .and_then(|id|state.store.get("provider",id)) {
+                .and_then(|id|state.store.get(crate::kinds::provider::PROVIDER,id)) {
                 agent["model"]=provider["model"].clone();
             }
         }
     }
     found.retain(|agent|agent["enabled"]!=false &&
         agent["providerId"].as_str().is_some_and(|id|
-            state.store.get("provider",id).is_some_and(|p|p["enabled"]!=false)) &&
+            state.store.get(crate::kinds::provider::PROVIDER,id).is_some_and(|p|p["enabled"]!=false)) &&
         agent["model"].as_str().is_some_and(|model|!model.is_empty()));
     found.sort_by(|a,b|a["id"].as_str().cmp(&b["id"].as_str()));
     found.dedup_by(|a,b|a["id"]==b["id"]);
@@ -44,8 +44,8 @@ async fn model_plan(
     ctx:&ToolContext<'_>,goal:&str,roster:&[Value],execution_id:&str,
     remote_allowed:bool,
 )->Result<Value,String>{
-    let session=ctx.store.get("session",ctx.session_id).ok_or("Lead 세션이 없습니다.")?;
-    let lead=ctx.agent_id.and_then(|id|ctx.store.get("agent",id));
+    let session=ctx.store.get(crate::kinds::session::SESSION,ctx.session_id).ok_or("Lead 세션이 없습니다.")?;
+    let lead=ctx.agent_id.and_then(|id|ctx.store.get(crate::kinds::agent::AGENT,id));
     let provider=lead.as_ref().and_then(|a|a["providerId"].as_str())
         .or_else(||session["providerId"].as_str())
         .or_else(||roster[0]["providerId"].as_str()).ok_or("Lead 제공자가 없습니다.")?;
@@ -188,7 +188,7 @@ fn require_frozen_verification_inputs(
     let mut expected=HashMap::<String,String>::new();
     for entry in deps {
         let id=entry.as_str().ok_or("검증 의존성 ID 형식이 잘못되었습니다.")?;
-        let upstream=store.get("job",id).ok_or("검증 선행 작업을 찾을 수 없습니다.")?;
+        let upstream=store.get(crate::kinds::job::JOB,id).ok_or("검증 선행 작업을 찾을 수 없습니다.")?;
         if upstream["input"]["delegationProfile"]!="implementation"{continue;}
         if upstream["input"]["parentSessionId"]!=job["input"]["parentSessionId"]
             ||upstream["input"]["teamJobId"]!=job["input"]["teamJobId"]
@@ -239,14 +239,14 @@ fn verified_result(state:&AppState,job:&Value)->Result<Value,String>{
         crate::addons::team_remote::evidence(state,job,remote)?;
         (remote.to_string(),"remote_owner_reviewed")
     }else if let Some(external)=job["result"]["externalRunId"].as_str(){
-        let record=state.store.get("external_agent_run",external)
+        let record=state.store.get(crate::kinds::execution::EXTERNAL_AGENT_RUN,external)
             .ok_or("외부 Worker 증거가 없습니다.")?;
         if record["status"]!="completed"||record["sessionId"]!=session
             ||record["jobId"]!=job["id"]{return Err("외부 Worker 증거가 불일치합니다.".into());}
         (external.to_string(),"external_report")
     }else{
         let id=msg["metadata"]["executionId"].as_str().ok_or("실행 증거가 없습니다.")?;
-        let record=state.store.get("execution",id).ok_or("실행 기록이 없습니다.")?;
+        let record=state.store.get(crate::kinds::execution::EXECUTION,id).ok_or("실행 기록이 없습니다.")?;
         if record["status"]!="completed"||record["sessionId"]!=session
             ||record["agentId"]!=job["input"]["agentId"]{
             return Err("네이티브 Worker 완료 기록이 일치하지 않습니다.".into());
@@ -291,7 +291,7 @@ pub fn dependency_evidence(state:&AppState,job:&Value)->Result<String,String>{
     let mut notes=Vec::new();
     for id in ids{
         let prior_id=id.as_str().ok_or("선행 작업 ID가 잘못되었습니다.")?;
-        let prior=state.store.get("job",prior_id).ok_or("선행 작업이 없습니다.")?;
+        let prior=state.store.get(crate::kinds::job::JOB,prior_id).ok_or("선행 작업이 없습니다.")?;
         if prior["input"]["parentSessionId"]!=parent||prior["status"]!="completed" {
             return Err("소유권이 다르거나 미완료된 선행 작업입니다.".into());
         }
@@ -325,11 +325,11 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
     loop{
         let cancelled=ctx.state.is_cancelled(parent)
             ||ctx.state.cancellation_generation(parent)!=epoch
-            ||ctx.state.store.get("job",&ctx.job_id)
+            ||ctx.state.store.get(crate::kinds::job::JOB,&ctx.job_id)
                 .is_none_or(|v|v["cancelRequested"]==true||v["status"]=="cancelled");
         if cancelled||Instant::now()>until{
             for id in &ids {
-                if let Some(worker)=ctx.state.store.get("job",id){
+                if let Some(worker)=ctx.state.store.get(crate::kinds::job::JOB,id){
                     if let Some(s)=worker["input"]["sessionId"].as_str(){
                         ctx.state.cancel_session(s);
                     }
@@ -338,14 +338,14 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
             return Ok(json!({"status":if cancelled{"cancelled"}else{"needs_review"},
                 "reason":"Lead cancellation or team deadline","workerJobIds":ids}));
         }
-        let jobs=ids.iter().map(|id|ctx.state.store.get("job",id)
+        let jobs=ids.iter().map(|id|ctx.state.store.get(crate::kinds::job::JOB,id)
             .ok_or("Worker 기록이 없습니다.")).collect::<Result<Vec<_>,_>>()?;
         // Completing a worker job precedes freezing its isolated patch.
         // Never finalize the team from the transient pre-freeze state.
         let freeze_pending=jobs.iter().any(|worker|{
             worker["status"]=="completed"&&worker["delegationPatchSha256"].is_null()
                 &&worker["input"]["sessionId"].as_str()
-                    .and_then(|id|ctx.state.store.get("session",id))
+                    .and_then(|id|ctx.state.store.get(crate::kinds::session::SESSION,id))
                     .is_some_and(|s|s["delegationWorkspace"].is_object())
         });
         if !freeze_pending&&jobs.iter().all(|job|matches!(job["status"].as_str(),
@@ -408,7 +408,7 @@ fn integration_members(
         if !seen.insert(child_id){
             return Err("중복된 통합 Worker는 허용하지 않습니다.".into());
         }
-        let worker=store.get("job",child_id).ok_or("Worker가 없습니다.")?;
+        let worker=store.get(crate::kinds::job::JOB,child_id).ok_or("Worker가 없습니다.")?;
         if worker["input"]["teamJobId"]!=team["id"]
             ||worker["input"]["parentSessionId"]!=session_id
             ||worker["input"]["delegationProfile"]!="implementation"
@@ -426,7 +426,7 @@ pub async fn integrate(ctx:&ToolContext<'_>,args:&Value)->Result<Value,String>{
     }
     let generation=ctx.state.cancellation_generation(ctx.session_id);
     let id=args["jobId"].as_str().ok_or("팀 작업 ID가 없습니다.")?;
-    let team=ctx.store.get("job",id).ok_or("팀 작업이 없습니다.")?;
+    let team=ctx.store.get(crate::kinds::job::JOB,id).ok_or("팀 작업이 없습니다.")?;
     if team["kind"]!="team"||team["input"]["sessionId"]!=ctx.session_id
         ||!matches!(team["status"].as_str(),Some("completed"|"needs_review")){
         return Err("자신의 완료된 팀 작업만 승인 후 통합할 수 있습니다.".into());
@@ -477,11 +477,11 @@ pub async fn integrate(ctx:&ToolContext<'_>,args:&Value)->Result<Value,String>{
             "reason":"parent_cancelled_before_team_commit"}));
     }
     let prior=team["status"].clone();
-    let saved=ctx.store.patch_if("job",id,"status",&prior,
+    let saved=ctx.store.patch_if(crate::kinds::job::JOB,id,"status",&prior,
         &json!({"status":"completed","integratedAt":chrono::Utc::now().to_rfc3339(),
             "integration":out}))
         .ok_or("패치 적용 이후 팀 완료 기록이 변경되었습니다. 재실행하지 말고 결과를 확인하세요.")?;
-    ctx.state.bus.record("job",&saved);
+    ctx.state.bus.record(crate::kinds::job::JOB,&saved);
     Ok(json!({"teamId":id,"status":"integrated","integrated":out}))
 }
 #[cfg(test)]
@@ -491,7 +491,7 @@ mod tests{
     fn verifier_requires_exact_frozen_patch_provenance_not_just_a_test_receipt(){
         let store=crate::db::Store::open(std::path::Path::new(":memory:")).unwrap();
         let digest="a".repeat(64);
-        store.put("job",&json!({"id":"implementation-1","status":"completed",
+        store.put(crate::kinds::job::JOB,&json!({"id":"implementation-1","status":"completed",
             "delegationPatchSha256":digest,
             "input":{"delegationProfile":"implementation",
                 "parentSessionId":"owner","teamJobId":"team-1"}})).unwrap();
@@ -531,22 +531,22 @@ mod tests{
         let state=AppState::new(cfg.clone(),
             crate::db::Store::open(&cfg.db_path()).unwrap(),
             crate::vault::Vault::open(&cfg.key_path()));
-        state.store.put("session",&json!({"id":"worker-session"})).unwrap();
-        state.store.put("execution",&json!({"id":"run",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"worker-session"})).unwrap();
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"run",
             "sessionId":"worker-session","agentId":"a","status":"completed"})).unwrap();
         let message=state.store.write_message(&json!({
             "session_id":"worker-session","role":"assistant","agent_id":"a",
             "content":"Inspected source and recorded result",
             "metadata":{"executionId":"run","authorKind":"agent"}
         })).unwrap();
-        let worker=state.store.put("job",&json!({
+        let worker=state.store.put(crate::kinds::job::JOB,&json!({
             "id":"worker","kind":"prompt","status":"completed",
             "input":{"teamStepId":"inspect","delegationProfile":"general",
                 "parentSessionId":"owner","agentId":"a","sessionId":"worker-session"},
             "result":{"messageId":message["id"]}
         })).unwrap();
         assert_eq!(verified_result(&state,&worker).unwrap()["evidenceLevel"],"agent_report");
-        let team=state.store.put("job",&json!({
+        let team=state.store.put(crate::kinds::job::JOB,&json!({
             "id":"team","kind":"team","status":"running",
             "input":{"sessionId":"owner","parentGeneration":state.cancellation_generation("owner"),
                 "goal":"Inspect source","childJobIds":["worker"]}
@@ -570,7 +570,7 @@ mod tests{
         let state=AppState::new(cfg.clone(),
             crate::db::Store::open(&cfg.db_path()).unwrap(),
             crate::vault::Vault::open(&cfg.key_path()));
-        state.store.put("job",&json!({"id":"team","kind":"team","status":"needs_review",
+        state.store.put(crate::kinds::job::JOB,&json!({"id":"team","kind":"team","status":"needs_review",
             "input":{"sessionId":"owner"},
             "result":{"gaps":[],"pendingIntegrationJobs":[]}})).unwrap();
         let disabled=ToolContext{workspace:&cfg.workspace,
@@ -580,7 +580,7 @@ mod tests{
         state.cancel_session("owner");
         let enabled=ToolContext{tools_enabled:true,..disabled};
         assert!(integrate(&enabled,&json!({"jobId":"team"})).await.is_err());
-        assert_eq!(state.store.get("job","team").unwrap()["status"],"needs_review");
+        assert_eq!(state.store.get(crate::kinds::job::JOB,"team").unwrap()["status"],"needs_review");
         let _=std::fs::remove_dir_all(dir);
     }
     #[test]
@@ -594,8 +594,8 @@ mod tests{
             "delegationPatchSha256":"frozen-sha",
             "input":{"teamJobId":"other-team","parentSessionId":"owner",
                 "delegationProfile":"implementation"}});
-        store.put("job",&valid).unwrap();
-        store.put("job",&foreign).unwrap();
+        store.put(crate::kinds::job::JOB,&valid).unwrap();
+        store.put(crate::kinds::job::JOB,&foreign).unwrap();
         let mut team=json!({"id":"t","result":{"pendingIntegrationJobs":["good","foreign"]}});
         assert!(integration_members(&store,&team,"owner").is_err());
         team["result"]["pendingIntegrationJobs"]=json!(["good","good"]);
@@ -606,7 +606,7 @@ mod tests{
         // Frozen proof is required even if the worker says completed.
         let mut changed=valid.clone();
         changed["delegationPatchSha256"]=Value::Null;
-        store.put("job",&changed).unwrap();
+        store.put(crate::kinds::job::JOB,&changed).unwrap();
         assert!(integration_members(&store,&team,"owner").is_err());
     }
     #[test]

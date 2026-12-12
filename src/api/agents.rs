@@ -4,7 +4,7 @@ use serde_json::{json,Value};
 use super::response::error;
 
 pub async fn list_agents(State(state): State<AppState>) -> Json<Value> {
-    Json(json!(state.store.all("agent")))
+    Json(json!(state.store.all(crate::kinds::agent::AGENT)))
 }
 
 pub async fn save_agent(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
@@ -28,11 +28,11 @@ pub async fn save_agent(State(state): State<AppState>, Json(body): Json<Value>) 
             );
         }
     }
-    let saved = match state.store.put("agent", &body) {
+    let saved = match state.store.put(crate::kinds::agent::AGENT, &body) {
         Some(record) => record,
         None => return error(StatusCode::BAD_REQUEST, "에이전트를 저장할 수 없습니다."),
     };
-    state.bus.record("agent", &saved);
+    state.bus.record(crate::kinds::agent::AGENT, &saved);
     Json(saved).into_response()
 }
 
@@ -54,7 +54,7 @@ pub async fn bulk_agent_model(State(state): State<AppState>, Json(body): Json<Va
     };
     if !state
         .store
-        .get("provider", provider_id)
+        .get(crate::kinds::provider::PROVIDER, provider_id)
         .is_some_and(|provider| provider["enabled"].as_bool() != Some(false))
     {
         return error(
@@ -83,8 +83,7 @@ pub async fn bulk_agent_model(State(state): State<AppState>, Json(body): Json<Va
         patch["reasoningEffort"] = effort.clone();
         patch["thinking"] = Value::Null;
     }
-    let Some(records) = state.store.patch_records(
-        "agent",
+    let Some(records) = state.store.patch_records(crate::kinds::agent::AGENT,
         &ids,
         &patch,
     ) else {
@@ -94,13 +93,13 @@ pub async fn bulk_agent_model(State(state): State<AppState>, Json(body): Json<Va
         );
     };
     for record in &records {
-        state.bus.record("agent", record);
+        state.bus.record(crate::kinds::agent::AGENT, record);
     }
     Json(json!({"count":records.len(),"agents":records})).into_response()
 }
 
 pub async fn delete_agent(State(state): State<AppState>, Path(id): Path<String>) -> Json<Value> {
-    state.store.remove("agent", &id);
+    state.store.remove(crate::kinds::agent::AGENT, &id);
     state
         .bus
         .emit(json!({ "type": "record", "kind": "agent", "removed": id }));
@@ -113,10 +112,10 @@ pub async fn growth(State(state): State<AppState>, Path(id): Path<String>) -> Js
 }
 
 pub async fn synergy(State(state): State<AppState>) -> Json<Value> {
-    let agents = state.store.all("agent");
+    let agents = state.store.all(crate::kinds::agent::AGENT);
     let shared_methods = state
         .store
-        .all("experience_rule")
+        .all(crate::kinds::memory::EXPERIENCE_RULE)
         .into_iter()
         .filter(|rule| {
             rule["scope"].as_str() == Some("shared")
@@ -126,7 +125,7 @@ pub async fn synergy(State(state): State<AppState>) -> Json<Value> {
                     .unwrap_or(false)
         })
         .collect::<Vec<_>>();
-    let mut algorithm_stats = state.store.all("algorithm_stat");
+    let mut algorithm_stats = state.store.all(crate::kinds::improvement::ALGORITHM_STAT);
     algorithm_stats.sort_by(|a, b| {
         b["uses"]
             .as_u64()

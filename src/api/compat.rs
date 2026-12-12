@@ -76,7 +76,7 @@ pub async fn webhook(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
-    let Some(config) = state.store.get("webhook", &id) else {
+    let Some(config) = state.store.get(crate::kinds::infrastructure::WEBHOOK, &id) else {
         return (StatusCode::NOT_FOUND, Json(json!({"error":"unknown webhook"}))).into_response();
     };
     if config["enabled"].as_bool() == Some(false) {

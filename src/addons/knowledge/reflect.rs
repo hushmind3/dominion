@@ -61,7 +61,7 @@ pub fn enqueue(
 fn recent_operations(state: &AppState, session_id: &str) -> Vec<Value> {
     state
         .store
-        .all("execution")
+        .all(crate::kinds::execution::EXECUTION)
         .into_iter()
         .filter(|execution| execution["sessionId"] == session_id)
         .take(2)
@@ -69,7 +69,7 @@ fn recent_operations(state: &AppState, session_id: &str) -> Vec<Value> {
             let run_id = execution["id"].as_str().unwrap_or("").to_string();
             state
                 .store
-                .all("execution_operation")
+                .all(crate::kinds::execution::EXECUTION_OPERATION)
                 .into_iter()
                 .filter(move |operation| operation["runId"].as_str() == Some(run_id.as_str()))
                 .collect::<Vec<_>>()
@@ -183,7 +183,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         },
         "createdAt": chrono::Utc::now().to_rfc3339(),
     });
-    state.store.put("learning_case", &learning_case);
+    state.store.put(crate::kinds::learning::LEARNING_CASE, &learning_case);
 
     let session_provider = input["providerId"].as_str().unwrap_or("");
     let session_model = input["model"].as_str().unwrap_or("");
@@ -365,9 +365,8 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
                 "reflection-{}",
                 memory::stable_id(&["global", "global", &memory::normalize(text)])
             );
-            if state.store.get("memory", &id).is_none() {
-                let saved = state.store.put(
-                    "memory",
+            if state.store.get(crate::kinds::memory::MEMORY, &id).is_none() {
+                let saved = state.store.put(crate::kinds::memory::MEMORY,
                     &json!({
                         "id": id,
                         "text": text.chars().take(1600).collect::<String>(),
@@ -408,9 +407,8 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
                     &memory::normalize(name),
                 ])
             );
-            if state.store.get("skill", &id).is_none() {
-                state.store.put(
-                    "skill",
+            if state.store.get(crate::kinds::agent::SKILL, &id).is_none() {
+                state.store.put(crate::kinds::agent::SKILL,
                     &json!({
                         "id": id,
                         "name": name.chars().take(120).collect::<String>(),
@@ -463,7 +461,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         "jobId": context.job_id,
         "at": chrono::Utc::now().to_rfc3339(),
     });
-    if let Some(saved) = state.store.put("learning_feedback", &feedback) {
+    if let Some(saved) = state.store.put(crate::kinds::learning::LEARNING_FEEDBACK, &feedback) {
         state.bus.emit(saved);
     }
     let result = json!({
@@ -562,8 +560,8 @@ mod tests {
     fn reflection_operations_come_from_the_newest_executions() {
         let (state, dir) = state();
         for id in ["old", "middle", "new"] {
-            state.store.put("execution", &json!({"id":id,"sessionId":"s"}));
-            state.store.put("execution_operation", &json!({
+            state.store.put(crate::kinds::execution::EXECUTION, &json!({"id":id,"sessionId":"s"}));
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION, &json!({
                 "id":format!("op-{id}"),"runId":id,"tool":format!("{id}_tool"),
                 "status":"completed","opSeq":1
             }));

@@ -53,7 +53,7 @@ pub fn authenticate(state:&AppState,headers:&HeaderMap,worker:&str)->Result<(),R
     if !valid_id(worker){return Err(error(StatusCode::BAD_REQUEST,"유효하지 않은 Worker ID입니다."));}
     let token=headers.get("x-dominion-worker-token")
         .and_then(|h|h.to_str().ok()).unwrap_or("");
-    if let Some(row)=state.store.get("remote_worker",worker){
+    if let Some(row)=state.store.get(crate::kinds::job::REMOTE_WORKER,worker){
         if row["status"]!="enabled"{
             return Err(error(StatusCode::FORBIDDEN,"비활성화된 Worker입니다."));
         }
@@ -74,7 +74,7 @@ pub fn authenticate(state:&AppState,headers:&HeaderMap,worker:&str)->Result<(),R
     Ok(())
 }
 pub fn matches_capabilities(state:&AppState,worker:&str,required:&[String])->bool{
-    let Some(row)=state.store.get("remote_worker",worker)else{return false;};
+    let Some(row)=state.store.get(crate::kinds::job::REMOTE_WORKER,worker)else{return false;};
     row["status"]=="enabled"&&required.iter().all(|tag|
         row["capabilities"].as_array().is_some_and(|labels|
             labels.iter().any(|v|v.as_str()==Some(tag.as_str()))))
@@ -96,7 +96,7 @@ fn liveness_due(last:&Value)->bool{
 pub fn seen(state:&AppState,worker:&str){
     // Polling every three seconds must not append one durable SSE event per
     // machine per poll. Double-check freshness under the SQLite CAS lock.
-    let Some(snapshot)=state.store.get("remote_worker",worker)else{return;};
+    let Some(snapshot)=state.store.get(crate::kinds::job::REMOTE_WORKER,worker)else{return;};
     if !liveness_due(&snapshot["lastSeenAt"]){return;}
     if let Ok(saved)=state.store.mutate_record("remote_worker",worker,
         json!({"id":worker}),|row|{
@@ -106,7 +106,7 @@ pub fn seen(state:&AppState,worker:&str){
             row["lastSeenAt"]=json!(chrono::Utc::now().to_rfc3339());
             Ok(vec![])
         }){
-        state.bus.record("remote_worker",&public(saved));
+        state.bus.record(crate::kinds::job::REMOTE_WORKER,&public(saved));
     }
 }
 /// POST /api/remote/workers is owner-only. Return the credential exactly once.
@@ -119,16 +119,16 @@ pub async fn enroll(State(state):State<AppState>,Json(body):Json<Value>)->Respon
         Ok(tags)=>tags,
         Err(message)=>return error(StatusCode::BAD_REQUEST,&message),
     };
-    if state.store.count("remote_worker")>=128{
+    if state.store.count(crate::kinds::job::REMOTE_WORKER)>=128{
         return error(StatusCode::TOO_MANY_REQUESTS,"등록 가능한 Worker가 가득 찼습니다.");
     }
     let secret=new_secret();
     let row=json!({"id":id,"kind":"remote_worker","status":"enabled",
         "protocolVersion":1,"capabilities":tags,"tokenSha256":digest(&secret),
         "registeredAt":chrono::Utc::now().to_rfc3339(),"lastSeenAt":null});
-    match state.store.put_if_absent("remote_worker",&row){
+    match state.store.put_if_absent(crate::kinds::job::REMOTE_WORKER,&row){
         Some(saved)=>{
-            state.bus.record("remote_worker",&public(saved.clone()));
+            state.bus.record(crate::kinds::job::REMOTE_WORKER,&public(saved.clone()));
             (StatusCode::CREATED,Json(json!({
                 "worker":public(saved),"token":secret
             }))).into_response()
@@ -137,7 +137,7 @@ pub async fn enroll(State(state):State<AppState>,Json(body):Json<Value>)->Respon
     }
 }
 pub async fn list(State(state):State<AppState>)->Json<Value>{
-    Json(json!(state.store.all("remote_worker").into_iter()
+    Json(json!(state.store.all(crate::kinds::job::REMOTE_WORKER).into_iter()
         .map(public).collect::<Vec<_>>()))
 }
 /// Owner may pause a machine; existing leases will be quarantined for review
@@ -154,7 +154,7 @@ pub async fn state(State(state):State<AppState>,Path(id):Path<String>,
         Ok(vec![])
     }){
         Ok(saved)=>{
-            state.bus.record("remote_worker",&public(saved.clone()));
+            state.bus.record(crate::kinds::job::REMOTE_WORKER,&public(saved.clone()));
             Json(public(saved)).into_response()
         },
         Err(_)=>error(StatusCode::NOT_FOUND,"등록된 Worker를 찾을 수 없습니다."),
@@ -171,7 +171,7 @@ pub async fn rotate(State(state):State<AppState>,Path(id):Path<String>)->Respons
         Ok(vec![])
     }){
         Ok(saved)=>{
-            state.bus.record("remote_worker",&public(saved.clone()));
+            state.bus.record(crate::kinds::job::REMOTE_WORKER,&public(saved.clone()));
             Json(json!({"worker":public(saved),"token":token})).into_response()
         },
         Err(_)=>error(StatusCode::NOT_FOUND,"등록된 Worker를 찾을 수 없습니다."),
@@ -230,21 +230,21 @@ mod tests{
         let state=sample();
         assert!(liveness_due(&json!("2026-01-01T00:00:00Z")));
         seen(&state,"unknown");
-        assert!(state.store.get("remote_worker","unknown").is_none());
-        state.store.put("remote_worker",&json!({"id":"node","status":"enabled",
+        assert!(state.store.get(crate::kinds::job::REMOTE_WORKER,"unknown").is_none());
+        state.store.put(crate::kinds::job::REMOTE_WORKER,&json!({"id":"node","status":"enabled",
             "lastSeenAt":"2026-01-01T00:00:00Z"})).unwrap();
         seen(&state,"node");
-        let first=state.store.get("remote_worker","node").unwrap();
+        let first=state.store.get(crate::kinds::job::REMOTE_WORKER,"node").unwrap();
         assert!(!liveness_due(&first["lastSeenAt"]));
         let stamp=first["lastSeenAt"].clone();
         seen(&state,"node");
-        assert_eq!(state.store.get("remote_worker","node").unwrap()["lastSeenAt"],stamp);
+        assert_eq!(state.store.get(crate::kinds::job::REMOTE_WORKER,"node").unwrap()["lastSeenAt"],stamp);
         let _=std::fs::remove_dir_all(&state.config.data_dir);
     }
     #[test]
     fn scheduler_filters_pinned_and_capability_jobs_without_trusting_self_report(){
         let state=sample();
-        state.store.put("remote_worker",&json!({"id":"gpu","status":"enabled",
+        state.store.put(crate::kinds::job::REMOTE_WORKER,&json!({"id":"gpu","status":"enabled",
             "capabilities":["sdk","gpu"]})).unwrap();
         let gpu=json!({"targetWorkerId":"gpu","requiredCapabilities":["gpu"]});
         assert!(eligible(&state,&gpu,"gpu"));

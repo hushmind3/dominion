@@ -84,7 +84,7 @@ pub(crate) fn select_provider(
     let agent = request
         .agent_id
         .as_deref()
-        .and_then(|id| state.store.get("agent", id));
+        .and_then(|id| state.store.get(crate::kinds::agent::AGENT, id));
 
     let provider_id = request
         .provider_id
@@ -104,16 +104,16 @@ pub(crate) fn select_provider(
             session
                 .get("providerId")
                 .and_then(|value| value.as_str())
-                .filter(|id| state.store.get("provider", id)
+                .filter(|id| state.store.get(crate::kinds::provider::PROVIDER, id)
                     .is_some_and(|provider| provider["enabled"] != false))
                 .map(str::to_string)
         });
 
     let needs_vision=request.attachment_ids.iter().any(|id|
-        state.store.get("attachment",id)
+        state.store.get(crate::kinds::infrastructure::ATTACHMENT,id)
             .is_some_and(|attachment|attachment["isImage"]==true));
     let provider = match provider_id {
-        Some(id) => state.store.get("provider", &id),
+        Some(id) => state.store.get(crate::kinds::provider::PROVIDER, &id),
         None => {
             // Auto mode: no explicit provider/agent/session selection. Pick a
             // deterministic tier from the request instead of the first record.
@@ -355,8 +355,8 @@ fn transient_provider_error(error: &str) -> bool {
 /// Estimated input room for the declared model context, leaving its
 /// configured generation capacity reserved. No universal character cap.
 fn room_route_keys(state: &AppState, session_id: &str) -> Option<std::collections::HashSet<String>> {
-    let session = state.store.get("session", session_id)?;
-    let room = state.store.get("room", session["roomId"].as_str()?)?;
+    let session = state.store.get(crate::kinds::session::SESSION, session_id)?;
+    let room = state.store.get(crate::kinds::room::ROOM, session["roomId"].as_str()?)?;
     let mut keys = std::collections::HashSet::new();
     for entry in room["models"].as_array().into_iter().flatten() {
         if let (Some(provider), Some(model)) =
@@ -369,7 +369,7 @@ fn room_route_keys(state: &AppState, session_id: &str) -> Option<std::collection
         return Some(keys);
     }
     for id in room["agentIds"].as_array()? {
-        let Some(agent) = id.as_str().and_then(|id| state.store.get("agent", id)) else {
+        let Some(agent) = id.as_str().and_then(|id| state.store.get(crate::kinds::agent::AGENT, id)) else {
             continue;
         };
         if let (Some(provider), Some(model)) =
@@ -435,9 +435,9 @@ async fn fallback_candidates(
     // dead free model silently escalates to whatever paid provider happens to
     // rank highest, which is exactly the surprise bill to avoid.
     let needs_vision=request.attachment_ids.iter().any(|id|
-        state.store.get("attachment",id)
+        state.store.get(crate::kinds::infrastructure::ATTACHMENT,id)
             .is_some_and(|attachment|attachment["isImage"]==true));
-    let origin=state.store.get("provider",&primary.id).unwrap_or(Value::Null);
+    let origin=state.store.get(crate::kinds::provider::PROVIDER,&primary.id).unwrap_or(Value::Null);
     let room_routes = request
         .session_id
         .as_deref()
@@ -445,7 +445,7 @@ async fn fallback_candidates(
     crate::engine::gateway::ordered_alternatives(state, &primary.id)
         .into_iter()
         .filter_map(|mut route| {
-            let record=state.store.get("provider",&route.id)?;
+            let record=state.store.get(crate::kinds::provider::PROVIDER,&route.id)?;
             crate::engine::gateway::require_streaming(
                 &record,&route.model,route.kind!="cli").ok()?;
             route.tool_mode=crate::engine::gateway::negotiate_tool_mode(
@@ -475,7 +475,7 @@ async fn fallback_candidates(
         .filter(|route| {
             // An image requires the exact endpoint + selected model to
             // declare vision. Text-only attachments do not trigger this gate.
-            state.store.get("provider",&route.id).is_some_and(|provider|
+            state.store.get(crate::kinds::provider::PROVIDER,&route.id).is_some_and(|provider|
                 crate::engine::gateway::require_vision(
                     &provider,&route.model,needs_vision).is_ok())
         })
@@ -562,7 +562,7 @@ pub(super) async fn stream_completion(
     // only when a turn originally started in native mode and falls back to a
     // compat model (also on later rounds of that same turn).
     let original_mode = request.provider_id.as_deref()
-        .and_then(|id| state.store.get("provider", id))
+        .and_then(|id| state.store.get(crate::kinds::provider::PROVIDER, id))
         .and_then(|item| crate::engine::gateway::route_from_provider(state, &item, request.model.as_deref()).ok())
         .map(|route| route.tool_mode)
         .unwrap_or_else(|| provider.tool_mode.clone());
@@ -658,11 +658,11 @@ async fn stream_completion_once(
     // use that priority when their schema budget is limited.
     let ordered_tools=tools.to_vec();
     let mut selected_route=provider.clone();
-    if let Some(record)=state.store.get("provider",&provider.id){
+    if let Some(record)=state.store.get(crate::kinds::provider::PROVIDER,&provider.id){
         crate::engine::gateway::require_streaming(
             &record,&provider.model,provider.kind!="cli")?;
         let needs_vision=request.attachment_ids.iter().any(|id|
-            state.store.get("attachment",id)
+            state.store.get(crate::kinds::infrastructure::ATTACHMENT,id)
                 .is_some_and(|attachment|attachment["isImage"]==true));
         crate::engine::gateway::require_vision(
             &record,&provider.model,needs_vision)?;
@@ -722,29 +722,29 @@ mod fallback_privacy_tests {
             ("remote-free","https://free.example/v1","free"),
             ("remote-keyed","https://paid.example/v1","paid"),
         ]{
-            state.store.put("provider",&json!({"id":id,"name":id,"baseUrl":url,
+            state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":id,"name":id,"baseUrl":url,
                 "model":model,"enabled":true,"toolMode":"native"})).unwrap();
         }
         state.save_secret("provider:remote-keyed","secret");
         // The UI can mark a public URL as local for GPU concurrency, but this
         // cannot bypass the actual destination boundary.
-        let mut disguised=state.store.get("provider","remote-free").unwrap();
+        let mut disguised=state.store.get(crate::kinds::provider::PROVIDER,"remote-free").unwrap();
         disguised["local"]=json!(true);
-        state.store.put("provider",&disguised).unwrap();
+        state.store.put(crate::kinds::provider::PROVIDER,&disguised).unwrap();
         let request=TurnRequest::from_value(&json!({"input":"private note",
             "providerId":"local","toolsEnabled":false})).unwrap();
         let primary=select_provider(&state,&request,&json!({"id":"session"})).unwrap();
         let candidates=fallback_candidates(&state,&primary,&request,&[],&[]).await;
         assert_eq!(candidates.iter().map(|candidate|candidate.id.as_str())
             .collect::<Vec<_>>(),vec!["another-local"]);
-        let mut origin=state.store.get("provider","local").unwrap();
+        let mut origin=state.store.get(crate::kinds::provider::PROVIDER,"local").unwrap();
         origin["allowRemoteFallback"]=json!(true);
-        state.store.put("provider",&origin).unwrap();
+        state.store.put(crate::kinds::provider::PROVIDER,&origin).unwrap();
         let remote=fallback_candidates(&state,&primary,&request,&[],&[]).await;
         assert!(remote.iter().any(|candidate|candidate.id=="remote-free"));
         assert!(!remote.iter().any(|candidate|candidate.id=="remote-keyed"));
         origin["allowCredentialedFallback"]=json!(true);
-        state.store.put("provider",&origin).unwrap();
+        state.store.put(crate::kinds::provider::PROVIDER,&origin).unwrap();
         let authorized=fallback_candidates(&state,&primary,&request,&[],&[]).await;
         assert!(authorized.iter().any(|candidate|candidate.id=="remote-keyed"));
         let _=std::fs::remove_dir_all(dir);
@@ -762,15 +762,15 @@ mod indexed_routing_tests {
         let state=AppState::new(cfg.clone(),
             crate::db::Store::open(&cfg.db_path()).unwrap(),
             crate::vault::Vault::open(&cfg.key_path()));
-        state.store.put("session",&json!({"id":"long-chat"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"long-chat"})).unwrap();
         for (id,model,quality) in [("free","basic",0.1),("deep","capable",0.9)] {
-            state.store.put("provider",&json!({"id":id,"name":id,
+            state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":id,"name":id,
                 "baseUrl":format!("https://{id}.example/v1"),
                 "model":model,"enabled":true,
                 "capabilities":{"quality":quality}})).unwrap();
         }
         state.save_secret("provider:deep","paid-provider-token");
-        let session=state.store.get("session","long-chat").unwrap();
+        let session=state.store.get(crate::kinds::session::SESSION,"long-chat").unwrap();
         let request=TurnRequest::from_value(&json!({
             "sessionId":"long-chat","input":"안녕","toolsEnabled":false,
         })).unwrap();
@@ -838,7 +838,7 @@ mod wire_context_admission_tests {
 /// inherit the main conversation's response chain or tool catalog.
 pub(crate) async fn summarize_context(state:&AppState,session:&str,provider_id:&str,model:&str,messages:&[Value],max_output:u64)->Result<(String,u64),String>{
     let request=TurnRequest::from_value(&json!({"input":"대화 요약","directChat":true,"providerId":provider_id,"model":model,"thinking":false}))?;
-    let session_record=state.store.get("session",session).ok_or("세션을 찾을 수 없습니다.")?;
+    let session_record=state.store.get(crate::kinds::session::SESSION,session).ok_or("세션을 찾을 수 없습니다.")?;
     let mut provider=select_provider(state,&request,&session_record)?;
     provider.max_output_tokens=Some(max_output);
     let isolated=format!("__dominion_compact__:{session}");

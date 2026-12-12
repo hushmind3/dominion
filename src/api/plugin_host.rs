@@ -15,7 +15,7 @@ pub async fn stop(State(state):State<AppState>)->Response{
 }
 pub async fn plugins(State(state):State<AppState>)->Response{
     if host::status(&state).await["running"]!=true{
-        let mut inventory=state.store.get("plugin_inventory","default").unwrap_or_else(||json!({"plugins":[]}));
+        let mut inventory=state.store.get(crate::kinds::plugin::PLUGIN_INVENTORY,"default").unwrap_or_else(||json!({"plugins":[]}));
         if let Some(plugins)=inventory["plugins"].as_array_mut(){for plugin in plugins{plugin["state"]=json!("host-stopped");plugin["enabled"]=json!(false);}}
         return Json(json!({"plugins":inventory["plugins"]})).into_response()
     }
@@ -40,13 +40,13 @@ pub async fn install(State(state):State<AppState>,Json(input):Json<Install>)->Re
     let guard=state.session_guard(&key);
     let id=uuid::Uuid::new_v4().to_string();
     let row=json!({"id":id,"packageName":input.package_name,"version":input.version,"status":"running","startedAt":chrono::Utc::now().timestamp_millis(),"activities":[],"instanceId":state.instance_id});
-    let Some(saved)=state.store.put("plugin_install",&row)else{return error(StatusCode::INTERNAL_SERVER_ERROR,"설치 상태를 저장하지 못했습니다.")};
+    let Some(saved)=state.store.put(crate::kinds::plugin::PLUGIN_INSTALL,&row)else{return error(StatusCode::INTERNAL_SERVER_ERROR,"설치 상태를 저장하지 못했습니다.")};
     let task_state=state.clone();let task_id=id.clone();
     tokio::spawn(async move{let _guard=guard;host::install(task_state,task_id,json!({"source":"clawhub","packageName":input.package_name,"version":input.version,"enable":true})).await;});
     (StatusCode::ACCEPTED,Json(saved)).into_response()
 }
 pub async fn operation(State(state):State<AppState>,Path(id):Path<String>)->Response{
-    match state.store.get("plugin_install",&id){Some(mut row)=>{recover_receipt(&state,&mut row);Json(row).into_response()},None=>error(StatusCode::NOT_FOUND,"설치 기록이 없습니다.")}
+    match state.store.get(crate::kinds::plugin::PLUGIN_INSTALL,&id){Some(mut row)=>{recover_receipt(&state,&mut row);Json(row).into_response()},None=>error(StatusCode::NOT_FOUND,"설치 기록이 없습니다.")}
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,7 +58,7 @@ pub async fn action(State(state):State<AppState>,Json(input):Json<Action>)->Resp
     let _lease=state.plugin_host_operation.lock().await;
     if let Err(e)=host::start(&state,"").await{return error(StatusCode::BAD_GATEWAY,&e)}
     match host::rpc(&state,&input.method,input.params,None,Duration::from_secs(120)).await{
-        Ok(value)=>{let _=host::rpc(&state,"plugins.list",json!({}),None,Duration::from_secs(30)).await;state.bus.record("plugin_changed",&value);Json(value).into_response()},Err(e)=>error(StatusCode::BAD_GATEWAY,&e)
+        Ok(value)=>{let _=host::rpc(&state,"plugins.list",json!({}),None,Duration::from_secs(30)).await;state.bus.record(crate::kinds::plugin::PLUGIN_CHANGED,&value);Json(value).into_response()},Err(e)=>error(StatusCode::BAD_GATEWAY,&e)
     }
 }
 pub async fn inspect(State(state):State<AppState>,Path(id):Path<String>)->Response{
@@ -88,7 +88,7 @@ pub async fn read_configuration(State(state):State<AppState>,Path(id):Path<Strin
 }
 
 pub async fn operations(State(state):State<AppState>)->Json<Value>{
-    let mut rows=state.store.all("plugin_install");
+    let mut rows=state.store.all(crate::kinds::plugin::PLUGIN_INSTALL);
     rows.sort_by_key(|row|std::cmp::Reverse(row["startedAt"].as_i64().unwrap_or(0)));
     rows.truncate(100);
     for row in &mut rows{recover_receipt(&state,row);}

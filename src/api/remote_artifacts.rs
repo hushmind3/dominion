@@ -44,7 +44,7 @@ pub async fn upload(State(state):State<AppState>,headers:HeaderMap,
     if body["patchSha256"].as_str()!=Some(digest.as_str()){
         return reject(StatusCode::BAD_REQUEST,"패치 SHA-256이 일치하지 않습니다.");
     }
-    if !state.store.get("remote_job",&job_id)
+    if !state.store.get(crate::kinds::job::REMOTE_JOB,&job_id)
         .is_some_and(|row|remote_workers::lease_alive(&row,worker,lease)){
         return reject(StatusCode::CONFLICT,"만료되었거나 소유하지 않은 원격 임대입니다.");
     }
@@ -57,9 +57,9 @@ pub async fn upload(State(state):State<AppState>,headers:HeaderMap,
         "createdAt":chrono::Utc::now().to_rfc3339()});
     // A second upload for this ticket cannot silently replace the first
     // candidate, even if a worker restarts or retries an HTTP response.
-    let stored=match state.store.put_if_absent("remote_artifact",&row){
+    let stored=match state.store.put_if_absent(crate::kinds::infrastructure::REMOTE_ARTIFACT,&row){
         Some(saved)=>saved,
-        None=>match state.store.get("remote_artifact",&id){
+        None=>match state.store.get(crate::kinds::infrastructure::REMOTE_ARTIFACT,&id){
             Some(previous) if previous["jobId"]==job_id
                 &&previous["workerId"]==worker&&previous["leaseId"]==lease
                 &&previous["baseCommit"]==base
@@ -85,17 +85,17 @@ pub async fn upload(State(state):State<AppState>,headers:HeaderMap,
         return reject(StatusCode::CONFLICT,"패치 입고 중 임대가 만료되었습니다.");
     };
     // Publish ONLY manifest, not untrusted content or worker credentials.
-    state.bus.record("remote_artifact",&public_manifest(&stored));
-    state.bus.record("remote_job",&job);
+    state.bus.record(crate::kinds::infrastructure::REMOTE_ARTIFACT,&public_manifest(&stored));
+    state.bus.record(crate::kinds::job::REMOTE_JOB,&job);
     (StatusCode::CREATED,Json(public_manifest(&stored))).into_response()
 }
 /// Owner-only inspection returns patch bytes without touching the workspace.
 /// The /api/remote/* read guard enforces the owner admin token.
 pub async fn get(State(state):State<AppState>,Path(job_id):Path<String>)->Response{
-    let Some(row)=state.store.get("remote_artifact",&artifact_id(&job_id))else{
+    let Some(row)=state.store.get(crate::kinds::infrastructure::REMOTE_ARTIFACT,&artifact_id(&job_id))else{
         return reject(StatusCode::NOT_FOUND,"원격 패치를 찾을 수 없습니다.");
     };
-    let Some(job)=state.store.get("remote_job",&job_id)else{
+    let Some(job)=state.store.get(crate::kinds::job::REMOTE_JOB,&job_id)else{
         return reject(StatusCode::NOT_FOUND,"원본 원격 작업이 없습니다.");
     };
     if job["artifactSha256"]!=row["patchSha256"]
@@ -110,7 +110,7 @@ pub async fn accept(State(state):State<AppState>,Path(job_id):Path<String>,
     Json(body):Json<Value>)->Response{
     let approved=body["accept"].as_bool();
     if approved.is_none(){return reject(StatusCode::BAD_REQUEST,"accept 불리언 값이 필요합니다.");}
-    let Some(job)=state.store.get("remote_job",&job_id)else{
+    let Some(job)=state.store.get(crate::kinds::job::REMOTE_JOB,&job_id)else{
         return reject(StatusCode::NOT_FOUND,"원격 작업을 찾을 수 없습니다.");
     };
     if job["status"]!="owner_accepted"{
@@ -134,7 +134,7 @@ pub async fn accept(State(state):State<AppState>,Path(job_id):Path<String>,
         });
     match changed{
         Ok(saved)=>{
-            state.bus.record("remote_artifact",&public_manifest(&saved));
+            state.bus.record(crate::kinds::infrastructure::REMOTE_ARTIFACT,&public_manifest(&saved));
             Json(public_manifest(&saved)).into_response()
         }
         Err(_)=>reject(StatusCode::CONFLICT,"검토 가능한 패치 출처가 없습니다."),
@@ -163,7 +163,7 @@ mod tests{
         let mut headers=HeaderMap::new();
         headers.insert("x-dominion-worker-token",
             HeaderValue::from_str(token["token"].as_str().unwrap()).unwrap());
-        state.store.put("remote_job",&json!({
+        state.store.put(crate::kinds::job::REMOTE_JOB,&json!({
             "id":"remote:one","status":"leased","kind":"remote_sdk",
             "workerId":"device-a","leaseId":"lease-a",
             "leaseExpiresAt":(chrono::Utc::now()+chrono::Duration::seconds(60)).to_rfc3339()
@@ -187,10 +187,10 @@ mod tests{
         assert_eq!(upload(State(state.clone()),headers.clone(),
             Path("remote:one".into()),Json(valid)).await.status(),
             StatusCode::CREATED);
-        assert_eq!(state.store.all("remote_artifact").len(),1);
+        assert_eq!(state.store.all(crate::kinds::infrastructure::REMOTE_ARTIFACT).len(),1);
         assert_eq!(accept(State(state.clone()),Path("remote:one".into()),
             Json(json!({"accept":true}))).await.status(),StatusCode::CONFLICT);
-        state.store.patch_if("remote_job","remote:one","status",
+        state.store.patch_if(crate::kinds::job::REMOTE_JOB,"remote:one","status",
             &json!("leased"),&json!({"status":"owner_accepted"})).unwrap();
         let accepted=accept(State(state.clone()),Path("remote:one".into()),
             Json(json!({"accept":true}))).await;

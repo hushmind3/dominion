@@ -57,7 +57,7 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     migrations::run(&state)?;
     // OAuth polls live in memory; a restart cannot complete an in-flight
     // login, so do not leave a stale device code visible in the UI.
-    if let Some(mut login) = state.store.get("codex_login", "codex") {
+    if let Some(mut login) = state.store.get(crate::kinds::auth::CODEX_LOGIN, "codex") {
         if matches!(
             login["status"].as_str(),
             Some("pending" | "device_pending")
@@ -66,7 +66,7 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
             login["message"] = serde_json::json!(
                 "서버가 재시작되어 로그인을 다시 시작해야 합니다."
             );
-            state.store.put("codex_login", &login);
+            state.store.put(crate::kinds::auth::CODEX_LOGIN, &login);
         }
     }
     engine::jobs::recover(&state);
@@ -148,12 +148,12 @@ mod tests {
             workspace: root.clone(),
         };
         let store = Store::open(&config.db_path()).unwrap();
-        store.put("approval", &json!({"id":"live","status":"pending"}));
-        store.put("provider", &json!({"id":"live","apiKey":"do-not-touch"}));
+        store.put(crate::kinds::approval::APPROVAL, &json!({"id":"live","status":"pending"}));
+        store.put(crate::kinds::provider::PROVIDER, &json!({"id":"live","apiKey":"do-not-touch"}));
         serve(config, false, false).await.unwrap();
-        assert_eq!(store.get("approval", "live").unwrap()["status"], "pending");
+        assert_eq!(store.get(crate::kinds::approval::APPROVAL, "live").unwrap()["status"], "pending");
         assert_eq!(
-            store.get("provider", "live").unwrap()["apiKey"],
+            store.get(crate::kinds::provider::PROVIDER, "live").unwrap()["apiKey"],
             "do-not-touch"
         );
         assert!(!root.join("secret.key").exists());

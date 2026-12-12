@@ -47,7 +47,7 @@ mod settings_tests {
         let state = state();
         state
             .store
-            .put("session", &json!({"id":"private","title":"보관할 대화"}));
+            .put(crate::kinds::session::SESSION, &json!({"id":"private","title":"보관할 대화"}));
         state.store.write_message(
             &json!({"session_id":"private","role":"user","content":"지워지면 안 되는 원문"}),
         );
@@ -59,7 +59,7 @@ mod settings_tests {
         .await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
-            state.store.get("session", "private").unwrap()["archived"],
+            state.store.get(crate::kinds::session::SESSION, "private").unwrap()["archived"],
             true
         );
         assert_eq!(state.store.messages("private").len(), 1);
@@ -70,12 +70,12 @@ mod settings_tests {
         )
         .await;
         assert_eq!(
-            state.store.get("session", "private").unwrap()["archived"],
+            state.store.get(crate::kinds::session::SESSION, "private").unwrap()["archived"],
             false
         );
         state
             .store
-            .put("session", &json!({"id":"bound","roomId":"real-room"}));
+            .put(crate::kinds::session::SESSION, &json!({"id":"bound","roomId":"real-room"}));
         let created = create_session(
             State(state.clone()),
             Json(json!({"id":"bound","roomId":"forged-room","title":"new chat"})),
@@ -87,7 +87,7 @@ mod settings_tests {
         assert_ne!(created["id"], "bound");
         assert!(created["roomId"].is_null());
         assert_eq!(
-            state.store.get("session", "bound").unwrap()["roomId"],
+            state.store.get(crate::kinds::session::SESSION, "bound").unwrap()["roomId"],
             "real-room"
         );
         let response = save_assistant_settings(
@@ -112,7 +112,7 @@ mod settings_tests {
         assert_eq!(stored["name"],"주인");
         assert_eq!(stored["avatar"],"");
         // A profile persists through the same Store used by other views.
-        assert_eq!(state.store.get("owner_profile","global").unwrap()["name"],"주인");
+        assert_eq!(state.store.get(crate::kinds::infrastructure::OWNER_PROFILE,"global").unwrap()["name"],"주인");
         assert!(!super::super::settings::valid_profile_avatar(
             "data:image/png;base64,SGVsbG8="
         ));

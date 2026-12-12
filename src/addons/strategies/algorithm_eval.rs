@@ -25,9 +25,8 @@ fn algorithm(kind: &str, implementation: &str, parameters: Value) -> Value {
 
 fn memory_store(rerank: &str, importance: &str) -> crate::db::Store {
     let store = crate::db::Store::open(Path::new(":memory:")).expect("in-memory store");
-    store.put("algorithm", &algorithm("memory.rerank", rerank, json!({})));
-    store.put(
-        "algorithm",
+    store.put(crate::kinds::improvement::ALGORITHM, &algorithm("memory.rerank", rerank, json!({})));
+    store.put(crate::kinds::improvement::ALGORITHM,
         &algorithm("memory.importance", importance, json!({})),
     );
     store
@@ -61,8 +60,7 @@ fn rerank_corpus(store: &crate::db::Store, scope: &memory::MemoryScope) {
             store.write_message(&json!({"id":source_message_id,"session_id":"evaluation",
                 "role":"user","content":text,"metadata":{"authorKind":"owner"}})).unwrap();
         }
-        store.put(
-            "memory",
+        store.put(crate::kinds::memory::MEMORY,
             &json!({
                 "id": id,
                 "text": text,
@@ -133,8 +131,7 @@ fn importance_corpus(store: &crate::db::Store, scope: &memory::MemoryScope) {
         ("z-importance-3-gold", "cache eviction gamma", 8, "2020-01-01T00:00:00Z"),
         ("a-importance-3-distractor", "cache eviction delta", 0, "2026-11-01T00:00:00Z"),
     ] {
-        store.put(
-            "memory",
+        store.put(crate::kinds::memory::MEMORY,
             &json!({
                 "id": id,
                 "text": text,
@@ -377,7 +374,7 @@ fn promotion_recommendation(
 pub fn run(state: &AppState) -> Value {
     let active_by_kind = state
         .store
-        .all("algorithm")
+        .all(crate::kinds::improvement::ALGORITHM)
         .into_iter()
         .filter(|record| record["status"].as_str() == Some("active"))
         .filter_map(|record| {
@@ -435,8 +432,8 @@ pub fn run(state: &AppState) -> Value {
         "improvedDimensions": improved,
         "totalDimensions": 4,
     });
-    if let Some(saved) = state.store.put("algorithm_eval", &report) {
-        state.bus.record("algorithm_eval", &saved);
+    if let Some(saved) = state.store.put(crate::kinds::improvement::ALGORITHM_EVAL, &report) {
+        state.bus.record(crate::kinds::improvement::ALGORITHM_EVAL, &saved);
         state.store.audit(
             "algorithm.evaluated",
             json!({
@@ -457,7 +454,7 @@ pub fn run(state: &AppState) -> Value {
 
 /// Most recent evaluations, newest first, for the experiment/promotion view.
 pub fn history(state: &AppState, limit: usize) -> Vec<Value> {
-    let mut records = state.store.all("algorithm_eval");
+    let mut records = state.store.all(crate::kinds::improvement::ALGORITHM_EVAL);
     records.sort_by(|a, b| {
         b["generatedAt"]
             .as_str()
@@ -531,7 +528,7 @@ mod tests {
         assert!(["promote", "keep", "already_active"]
             .contains(&decomposition["recommendation"].as_str().unwrap_or("")));
         assert!(report["id"].as_str().is_some());
-        assert_eq!(state.store.count("algorithm_eval"), 1);
+        assert_eq!(state.store.count(crate::kinds::improvement::ALGORITHM_EVAL), 1);
         let history = history(&state, 20);
         assert_eq!(history.len(), 1);
         assert_eq!(history[0]["id"], report["id"]);

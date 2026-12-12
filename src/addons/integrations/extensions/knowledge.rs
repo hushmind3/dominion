@@ -30,7 +30,7 @@ pub fn visible_skills(state:&AppState,session_id:&str,agent_id:Option<&str>)->Ve
         return Vec::new();
     }
     let scope=memory::MemoryScope::for_session(&state.store,session_id,agent_id);
-    state.store.all("skill").into_iter().filter(|record|
+    state.store.all(crate::kinds::agent::SKILL).into_iter().filter(|record|
         record["enabled"]!=false && record["status"]!="draft"
             && memory::visible(record,&scope)
     ).collect()
@@ -49,7 +49,7 @@ pub fn after_turn(
         return;
     }
     if request.auto_learning {
-        let successful=state.store.get("execution",execution_id).is_some_and(|execution|
+        let successful=state.store.get(crate::kinds::execution::EXECUTION,execution_id).is_some_and(|execution|
             execution["taskOutcome"]=="succeeded" ||
             (execution["taskOutcome"]=="answered_unverified"
                 && execution["acceptanceText"].is_null())

@@ -5,7 +5,7 @@ use serde_json::{json,Value};
 use super::response::error;
 
 pub async fn list_sessions(State(state): State<AppState>) -> Json<Value> {
-    Json(json!(state.store.all("session")))
+    Json(json!(state.store.all(crate::kinds::session::SESSION)))
 }
 
 pub async fn create_session(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
@@ -67,10 +67,10 @@ pub async fn create_session(State(state): State<AppState>, Json(body): Json<Valu
         return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum 문자열이어야 합니다.");
     }
     if let Some(policy)=extensions{record["extensions"]=policy;}
-    let Some(saved) = state.store.put_if_absent("session", &record) else {
+    let Some(saved) = state.store.put_if_absent(crate::kinds::session::SESSION, &record) else {
         return error(StatusCode::INTERNAL_SERVER_ERROR, "세션을 저장할 수 없습니다.");
     };
-    state.bus.record("session", &saved);
+    state.bus.record(crate::kinds::session::SESSION, &saved);
     Json(saved).into_response()
 }
 
@@ -83,7 +83,7 @@ pub async fn set_session_extensions(
     let policy=match engine::extensions::validate_policy(&body) {
         Ok(value)=>value,Err(message)=>return error(StatusCode::BAD_REQUEST,&message),
     };
-    let Some(mut session)=state.store.get("session",&id) else {
+    let Some(mut session)=state.store.get(crate::kinds::session::SESSION,&id) else {
         return error(StatusCode::NOT_FOUND,"세션을 찾을 수 없습니다.");
     };
     if state.active.lock().unwrap().contains(&id) ||
@@ -91,22 +91,22 @@ pub async fn set_session_extensions(
         return error(StatusCode::CONFLICT,"실행 중에는 부가기능 설정을 변경할 수 없습니다.");
     }
     session["extensions"]=policy;
-    let Some(saved)=state.store.put("session",&session) else {
+    let Some(saved)=state.store.put(crate::kinds::session::SESSION,&session) else {
         return error(StatusCode::INTERNAL_SERVER_ERROR,"세션 부가기능 설정을 저장하지 못했습니다.");
     };
-    state.bus.record("session",&saved);
+    state.bus.record(crate::kinds::session::SESSION,&saved);
     Json(saved).into_response()
 }
 
 pub async fn get_session(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    match state.store.get("session", &id) {
+    match state.store.get(crate::kinds::session::SESSION, &id) {
         Some(record) => Json(record).into_response(),
         None => error(StatusCode::NOT_FOUND, "세션을 찾을 수 없습니다."),
     }
 }
 
 pub async fn delete_session(State(state): State<AppState>, Path(id): Path<String>) -> Json<Value> {
-    state.store.remove("session", &id);
+    state.store.remove(crate::kinds::session::SESSION, &id);
     state.store.clear_messages(&id);
     state
         .bus
@@ -133,7 +133,7 @@ pub async fn rename_session(
     Path(id): Path<String>,
     Json(body): Json<Value>,
 ) -> Response {
-    let Some(mut session) = state.store.get("session", &id) else {
+    let Some(mut session) = state.store.get(crate::kinds::session::SESSION, &id) else {
         return error(StatusCode::NOT_FOUND, "세션을 찾을 수 없습니다.");
     };
     let title = body
@@ -146,8 +146,8 @@ pub async fn rename_session(
         return error(StatusCode::BAD_REQUEST, "제목이 비어 있습니다.");
     }
     session["title"] = json!(title);
-    let saved = state.store.put("session", &session).unwrap_or(session);
-    state.bus.record("session", &saved);
+    let saved = state.store.put(crate::kinds::session::SESSION, &session).unwrap_or(session);
+    state.bus.record(crate::kinds::session::SESSION, &saved);
     Json(saved).into_response()
 }
 
@@ -160,7 +160,7 @@ pub async fn clear_session(State(state): State<AppState>, Path(id): Path<String>
 }
 
 pub async fn fork_session(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    let Some(source) = state.store.get("session", &id) else {
+    let Some(source) = state.store.get(crate::kinds::session::SESSION, &id) else {
         return error(StatusCode::NOT_FOUND, "세션을 찾을 수 없습니다.");
     };
     let mut fork = source.clone();
@@ -174,7 +174,7 @@ pub async fn fork_session(State(state): State<AppState>, Path(id): Path<String>)
         .and_then(|value| value.as_str())
         .unwrap_or("새 대화");
     fork["title"] = json!(format!("{title} (fork)"));
-    let Some(fork) = state.store.put("session", &fork) else {
+    let Some(fork) = state.store.put(crate::kinds::session::SESSION, &fork) else {
         return error(StatusCode::INTERNAL_SERVER_ERROR, "fork 실패");
     };
     let fork_id = fork
@@ -189,7 +189,7 @@ pub async fn fork_session(State(state): State<AppState>, Path(id): Path<String>)
         }
         state.store.write_message(&message);
     }
-    state.bus.record("session", &fork);
+    state.bus.record(crate::kinds::session::SESSION, &fork);
     Json(fork).into_response()
 }
 
@@ -250,7 +250,7 @@ pub async fn archive_session(
     let Some(archived) = body["archived"].as_bool() else {
         return error(StatusCode::BAD_REQUEST, "archived:true/false가 필요합니다.");
     };
-    let Some(session) = state.store.get("session", &id) else {
+    let Some(session) = state.store.get(crate::kinds::session::SESSION, &id) else {
         return error(StatusCode::NOT_FOUND, "세션을 찾을 수 없습니다.");
     };
     if session["roomId"].is_string() || session["channelContext"].is_object() {
@@ -259,10 +259,10 @@ pub async fn archive_session(
             "그룹과 외부 채널은 각 대화 화면에서 관리하세요.",
         );
     }
-    let saved=state.store.patch_if("session",&id,"id",&json!(id),&json!({"archived":archived,"archivedAt":if archived{json!(chrono::Utc::now().to_rfc3339())}else{Value::Null}}));
+    let saved=state.store.patch_if(crate::kinds::session::SESSION,&id,"id",&json!(id),&json!({"archived":archived,"archivedAt":if archived{json!(chrono::Utc::now().to_rfc3339())}else{Value::Null}}));
     match saved {
         Some(saved) => {
-            state.bus.record("session", &saved);
+            state.bus.record(crate::kinds::session::SESSION, &saved);
             Json(saved).into_response()
         }
         None => error(
@@ -275,7 +275,7 @@ pub async fn archive_session(
 /// Queue a real, immutable evidence extraction job; no request thread claims
 /// learning has completed before the worker persists its result.
 pub async fn learn(State(state):State<AppState>,Path(id):Path<String>,Json(body):Json<Value>)->Response{
-    let Some(session)=state.store.get("session",&id)else{return error(StatusCode::NOT_FOUND,"학습할 세션을 찾을 수 없습니다.")};
+    let Some(session)=state.store.get(crate::kinds::session::SESSION,&id)else{return error(StatusCode::NOT_FOUND,"학습할 세션을 찾을 수 없습니다.")};
     if !engine::extensions::enabled(&state,&id,session["agentId"].as_str(),engine::extensions::Extension::Memory){
         return error(StatusCode::CONFLICT,"이 세션에서 장기기억 부가기능이 비활성화되어 있습니다.");
     }
@@ -288,15 +288,15 @@ pub async fn learn(State(state):State<AppState>,Path(id):Path<String>,Json(body)
     // A room shares one session but each participant has its own memory scope.
     // Never reuse the last speaker's session provider for the whole room.
     if let Some(room_id)=session["roomId"].as_str(){
-        let Some(room)=state.store.get("room",room_id)else{return error(StatusCode::NOT_FOUND,"회의실을 찾을 수 없습니다.")};
+        let Some(room)=state.store.get(crate::kinds::room::ROOM,room_id)else{return error(StatusCode::NOT_FOUND,"회의실을 찾을 수 없습니다.")};
         let agents=room["agentIds"].as_array().cloned().unwrap_or_default();
         if agents.is_empty(){return error(StatusCode::BAD_REQUEST,"학습할 참가자가 없습니다.")}
         let explicit_provider=body["providerId"].as_str().filter(|value|!value.is_empty());
-        if let Some(provider)=explicit_provider{if state.store.get("provider",provider).is_none_or(|p|p["enabled"]==false){return error(StatusCode::BAD_REQUEST,"사용 가능한 학습 제공자를 선택하세요.")}}
+        if let Some(provider)=explicit_provider{if state.store.get(crate::kinds::provider::PROVIDER,provider).is_none_or(|p|p["enabled"]==false){return error(StatusCode::BAD_REQUEST,"사용 가능한 학습 제공자를 선택하세요.")}}
         let explicit_model=body["model"].as_str().filter(|value|!value.is_empty());
         let mut jobs=Vec::new();
         for agent_id in agents.iter().filter_map(Value::as_str){
-            if state.store.get("agent",agent_id).is_none(){continue}
+            if state.store.get(crate::kinds::agent::AGENT,agent_id).is_none(){continue}
             let through=messages.iter().rev().find(|message|message["agent_id"].as_str()==Some(agent_id)).and_then(|message|message["id"].as_str());
             let Some(through)=through else{continue};
             let queued=if semantic {
@@ -310,11 +310,11 @@ pub async fn learn(State(state):State<AppState>,Path(id):Path<String>,Json(body)
         }
         if jobs.is_empty(){return Json(json!({"status":"completed","result":{"memories":0,"skill":false,"reason":"already learned or no agent messages"},"message":"참가자별로 새로 학습할 발언이 없습니다."})).into_response()}
         let first=jobs[0]["jobId"].clone();
-        let first_job=first.as_str().and_then(|job_id|state.store.get("job",job_id));
+        let first_job=first.as_str().and_then(|job_id|state.store.get(crate::kinds::job::JOB,job_id));
         return (StatusCode::ACCEPTED,Json(json!({"status":"queued","jobs":jobs,"count":jobs.len(),"jobId":first,"job":first_job}))).into_response();
     }
     let provider=body["providerId"].as_str().or(session["providerId"].as_str()).unwrap_or("");
-    if !provider.is_empty()&&state.store.get("provider",provider).is_none_or(|p|p["enabled"]==false){return error(StatusCode::BAD_REQUEST,"사용 가능한 학습 제공자를 선택하세요.")}
+    if !provider.is_empty()&&state.store.get(crate::kinds::provider::PROVIDER,provider).is_none_or(|p|p["enabled"]==false){return error(StatusCode::BAD_REQUEST,"사용 가능한 학습 제공자를 선택하세요.")}
     let model=body["model"].as_str().or(session["model"].as_str()).unwrap_or("");
     let queued=if semantic {
         engine::learning::enqueue_semantic(&state,&id,provider,model)
@@ -325,7 +325,7 @@ pub async fn learn(State(state):State<AppState>,Path(id):Path<String>,Json(body)
         Some(job)=>(StatusCode::ACCEPTED,Json(json!({"jobId":job["id"],"status":job["status"],"job":job}))).into_response(),
         None=>{
             let through=messages.last().and_then(|m|m["id"].as_str());
-            if state.store.all("learning_checkpoint").iter().any(|c|c["sessionId"]==id&&c["throughMessageId"].as_str()==through){
+            if state.store.all(crate::kinds::learning::LEARNING_CHECKPOINT).iter().any(|c|c["sessionId"]==id&&c["throughMessageId"].as_str()==through){
                 Json(json!({"status":"completed","result":{"memories":0,"skill":false,"reason":"already learned"},"message":"저장된 대화까지 이미 기억을 추출했습니다."})).into_response()
             }else{error(StatusCode::INTERNAL_SERVER_ERROR,"기억 추출 작업을 저장할 수 없습니다.")}
         }

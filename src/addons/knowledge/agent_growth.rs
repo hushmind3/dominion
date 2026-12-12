@@ -13,7 +13,7 @@ fn agent_of(state: &AppState, execution: &Value) -> Option<String> {
         return actor.as_str().filter(|value|!value.is_empty()).map(str::to_string);
     }
     execution["sessionId"].as_str().and_then(|session_id|{
-        state.store.get("session",session_id)
+        state.store.get(crate::kinds::session::SESSION,session_id)
             .and_then(|session|session["agentId"].as_str()
                 .filter(|agent|!agent.is_empty()).map(str::to_string))
     })
@@ -56,7 +56,7 @@ pub fn record(state: &AppState, execution: &Value) -> Option<Value> {
             return None;
         }
     };
-    if applied{state.bus.record("agent_growth",&saved);}
+    if applied{state.bus.record(crate::kinds::agent::AGENT_GROWTH,&saved);}
     Some(saved)
 }
 
@@ -64,7 +64,7 @@ pub fn record(state: &AppState, execution: &Value) -> Option<Value> {
 /// example after a crash) using only stored records. No chat model is called.
 pub fn sweep(state: &AppState) -> usize {
     let mut processed = 0;
-    for execution in state.store.all("execution") {
+    for execution in state.store.all(crate::kinds::execution::EXECUTION) {
         if execution["growthFinalized"].as_bool() == Some(true) {
             continue;
         }
@@ -85,10 +85,9 @@ pub fn sweep(state: &AppState) -> usize {
         crate::engine::algorithms::finalize_execution(state,&growth_record);
         // Never overwrite a concurrent cancellation, later verifier outcome
         // or a new run checkpoint with the stale full execution snapshot.
-        if let Some(current)=state.store.get("execution",id){
+        if let Some(current)=state.store.get(crate::kinds::execution::EXECUTION,id){
             let expected=current.get("growthFinalized").cloned().unwrap_or(Value::Null);
-            let _=state.store.patch_if(
-                "execution",id,"growthFinalized",&expected,
+            let _=state.store.patch_if(crate::kinds::execution::EXECUTION,id,"growthFinalized",&expected,
                 &json!({"growthFinalized":true})
             );
         }
@@ -98,7 +97,7 @@ pub fn sweep(state: &AppState) -> usize {
 }
 
 pub fn growth(state: &AppState, agent_id: &str) -> Value {
-    let mut growth = state.store.get("agent_growth", agent_id).unwrap_or_else(|| {
+    let mut growth = state.store.get(crate::kinds::agent::AGENT_GROWTH, agent_id).unwrap_or_else(|| {
         json!({
             "agentId": agent_id,
             "runs": 0,
@@ -127,7 +126,7 @@ pub fn growth(state: &AppState, agent_id: &str) -> Value {
 /// Guidance for this agent only. It is injected into the same agent's prompt,
 /// never into another bot's.
 pub fn context_block(state: &AppState, agent_id: &str) -> Option<(String, Vec<Value>)> {
-    let growth = state.store.get("agent_growth", agent_id)?;
+    let growth = state.store.get(crate::kinds::agent::AGENT_GROWTH, agent_id)?;
     dominion_algorithms::growth::context_block(&growth)
 }
 
@@ -175,7 +174,7 @@ mod tests {
         let result=growth(&state,"agent-a");
         assert_eq!(result["runs"],1,"same run counted twice: {result}");
         assert_eq!(result["failed"],1);
-        let receipt=state.store.get("agent_growth_receipt","one-run").unwrap();
+        let receipt=state.store.get(crate::kinds::agent::AGENT_GROWTH_RECEIPT,"one-run").unwrap();
         assert_eq!(receipt["agentId"],"agent-a");
         assert!(record(&state,&failed_execution("one-run","agent-b")).is_none(),
             "a reused run id cannot transfer its growth to another bot");
@@ -186,7 +185,7 @@ mod tests {
     #[test]
     fn direct_actor_null_does_not_inherit_later_session_persona(){
         let (state,dir)=state();
-        state.store.put("session",&json!({"id":"s","agentId":"agent-b"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"s","agentId":"agent-b"})).unwrap();
         let direct=json!({"id":"default-run","sessionId":"s",
             "agentId":null,"taskOutcome":"succeeded"});
         assert!(record(&state,&direct).is_none());
@@ -204,13 +203,13 @@ mod tests {
         let execution=json!({"id":"offline-replayed","sessionId":"s",
             "agentId":"agent-a","taskOutcome":"failed",
             "status":"completed","failureClass":"tool_failed"});
-        state.store.put("execution",&execution).unwrap();
+        state.store.put(crate::kinds::execution::EXECUTION,&execution).unwrap();
         record(&state,&execution).unwrap();
         assert_eq!(growth(&state,"agent-a")["runs"],1);
         assert_eq!(sweep(&state),1);
         assert_eq!(growth(&state,"agent-a")["runs"],1,
             "sweep must not double-train after an interrupted finalizer");
-        assert_eq!(state.store.get("execution","offline-replayed")
+        assert_eq!(state.store.get(crate::kinds::execution::EXECUTION,"offline-replayed")
             .unwrap()["growthFinalized"],true);
         assert_eq!(sweep(&state),0);
         let _=std::fs::remove_dir_all(dir);
@@ -220,8 +219,7 @@ mod tests {
     fn repeated_failures_become_guidance_for_that_agent_only() {
         let (state, dir) = state();
         for run in ["r1", "r2"] {
-            state.store.put(
-                "execution_operation",
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
                 &json!({"id":format!("{run}:1"),"runId":run,"tool":"shell_exec","status":"failed"}),
             );
             record(&state, &failed_execution(run, "agent-a")).unwrap();
@@ -242,8 +240,7 @@ mod tests {
     #[test]
     fn offline_sweep_grows_a_bot_without_any_model_call() {
         let (state, dir) = state();
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({
                 "id":"offline-run","sessionId":"s","agentId":"agent-a",
                 "status":"completed","taskOutcome":"failed","failureClass":"tool_failed"
@@ -254,7 +251,7 @@ mod tests {
         let growth = growth(&state, "agent-a");
         assert_eq!(growth["runs"], 1);
         assert_eq!(growth["failed"], 1);
-        let execution = state.store.get("execution", "offline-run").unwrap();
+        let execution = state.store.get(crate::kinds::execution::EXECUTION, "offline-run").unwrap();
         assert_eq!(execution["growthFinalized"], true);
         assert_eq!(sweep(&state), 0, "sweep is idempotent");
         let _ = std::fs::remove_dir_all(dir);
@@ -308,7 +305,7 @@ mod tests {
     #[test]
     fn preexisting_unproven_failure_guidance_is_quarantined_without_deletion() {
         let (state,dir)=state();
-        state.store.put("agent_growth",&json!({
+        state.store.put(crate::kinds::agent::AGENT_GROWTH,&json!({
             "id":"agent-a","agentId":"agent-a","runs":9,
             "guidance":[
                 {"id":"failure:agent-a:execution_error","revision":"legacy",
@@ -320,7 +317,7 @@ mod tests {
         let (block,_items)=context_block(&state,"agent-a").unwrap();
         assert!(!block.contains("STALE_FALSE_ERROR_ADVICE"),"{block}");
         assert!(block.contains("READ_TOOL_RECEIPT_ADVICE"),"{block}");
-        let durable=state.store.get("agent_growth","agent-a").unwrap();
+        let durable=state.store.get(crate::kinds::agent::AGENT_GROWTH,"agent-a").unwrap();
         assert_eq!(durable["guidance"].as_array().unwrap().len(),2,
             "read-time quarantine must not delete historical records");
         let _=std::fs::remove_dir_all(dir);

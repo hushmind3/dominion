@@ -83,7 +83,7 @@ fn server_namespace(server:&Value, servers:&[Value]) -> String {
 fn enabled_servers(state: &AppState) -> Vec<Value> {
     state
         .store
-        .all("mcp")
+        .all(crate::kinds::plugin::MCP)
         .into_iter()
         .filter(|record| record.get("enabled").and_then(|value| value.as_bool()) != Some(false))
         .collect()
@@ -261,7 +261,7 @@ pub async fn definitions(state: &AppState) -> Vec<Value> {
 pub fn requires_approval(state: &AppState, qualified: &str) -> bool {
     let policy = state
         .store
-        .get("policy", "default")
+        .get(crate::kinds::policy::POLICY, "default")
         .unwrap_or_else(|| json!({}));
     if policy
         .get("autoApproveMcp")

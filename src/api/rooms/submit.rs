@@ -129,7 +129,7 @@ pub(crate) fn submit_internal(
     if let Some(provider) = settings.provider_id.as_deref() {
         if !state
             .store
-            .get("provider", provider)
+            .get(crate::kinds::provider::PROVIDER, provider)
             .is_some_and(|provider| provider["enabled"].as_bool() != Some(false))
         {
             return Err(bad("활성 제공자를 찾을 수 없습니다."));
@@ -157,7 +157,7 @@ pub(crate) fn submit_internal(
         uuid::Uuid::new_v4().to_string()
     };
     let job_id = format!("room-job-{}", memory::stable_id(&[id, &nonce]));
-    if let Some(existing) = state.store.get("job", &job_id) {
+    if let Some(existing) = state.store.get(crate::kinds::job::JOB, &job_id) {
         if existing["input"]["input"] != text
             || existing["input"]["requestedAgentIds"] != body["agentIds"]
             || existing["input"]["attachmentIds"]
@@ -196,10 +196,10 @@ pub(crate) fn submit_internal(
             "attachmentIds":attachment_ids,"reasoningLanguage":body["reasoningLanguage"],"thinking":body["thinking"],"reasoningEffort":body["reasoningEffort"],"providerId":body["providerId"],"model":body["model"]}});
     let (saved_message, saved_job) = state
         .store
-        .write_message_with_record(&message, "job", &job)
+        .write_message_with_record(&message, crate::kinds::job::JOB, &job)
         .ok_or_else(|| failed("메시지와 응답 작업을 저장할 수 없습니다."))?;
     state.bus.message(&saved_message);
-    state.bus.record("job", &saved_job);
+    state.bus.record(crate::kinds::job::JOB, &saved_job);
     crate::engine::room_state::observe_owner_message(
         &state,
         id,
@@ -207,8 +207,8 @@ pub(crate) fn submit_internal(
         &saved_message,
     );
     state.store.audit("room.owner_message",json!({"roomId":id,"sessionId":session_id,"messageId":saved_message["id"],"jobId":saved_job["id"]}));
-    if let Some(saved)=state.store.patch_if("room",id,"id",&json!(id),&json!({"lastOwnerMessageId":saved_message["id"],"lastSubmittedAt":chrono::Utc::now().to_rfc3339(),"stoppedAt":null})){
-        state.bus.record("room",&saved);
+    if let Some(saved)=state.store.patch_if(crate::kinds::room::ROOM,id,"id",&json!(id),&json!({"lastOwnerMessageId":saved_message["id"],"lastSubmittedAt":chrono::Utc::now().to_rfc3339(),"stoppedAt":null})){
+        state.bus.record(crate::kinds::room::ROOM,&saved);
     }
     Ok(
         json!({"id":job_id,"jobId":job_id,"status":"queued","room":room(state,id)?,"sessionId":session_id,"message":saved_message,"job":saved_job}),

@@ -67,7 +67,7 @@ pub async fn run_room_quiet(
         .ok_or("그룹 세션이 필요합니다.")?;
     let session = state
         .store
-        .get("session", &session_id)
+        .get(crate::kinds::session::SESSION, &session_id)
         .ok_or("그룹 세션을 찾을 수 없습니다.")?;
     let room_id = session["roomId"]
         .as_str()
@@ -150,14 +150,13 @@ mod outcome_tests {
             crate::db::Store::open(&config.db_path()).unwrap(),
             crate::vault::Vault::open(&config.key_path()),
         );
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({"id":"p","baseUrl":format!("http://{addr}"),"model":"fixture"}),
         );
-        state.store.put("session", &json!({"id":"s"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s"}));
         state
             .store
-            .put("policy", &json!({"id":"default","autoApproveAll":true}));
+            .put(crate::kinds::policy::POLICY, &json!({"id":"default","autoApproveAll":true}));
         let request=chat::TurnRequest::from_value(&json!({"sessionId":"s","providerId":"p","input":"Write the proof file","autoLearning":false})).unwrap();
         let outcome = run_quiet(&state, &request).await;
         let error=outcome.unwrap_err();
@@ -167,7 +166,7 @@ mod outcome_tests {
             "proof"
         );
         assert_eq!(
-            state.store.all("execution_operation")[0]["status"],
+            state.store.all(crate::kinds::execution::EXECUTION_OPERATION)[0]["status"],
             "completed"
         );
         server.abort();

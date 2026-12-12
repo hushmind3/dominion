@@ -51,12 +51,12 @@ pub async fn save_system_prompt_override(
     }
     let agent_id=body["agentId"].as_str().filter(|s|!s.is_empty());
     let (kind,mut record)=if let Some(id)=agent_id {
-        let Some(agent)=state.store.get("agent",id) else {
+        let Some(agent)=state.store.get(crate::kinds::agent::AGENT,id) else {
             return error(StatusCode::NOT_FOUND,"에이전트를 찾을 수 없습니다.");
         };
         ("agent",agent)
     } else {
-        ("assistant_settings",state.store.get("assistant_settings","global")
+        ("assistant_settings",state.store.get(crate::kinds::infrastructure::ASSISTANT_SETTINGS,"global")
             .unwrap_or_else(||json!({"id":"global","instructions":"","enabled":true})))
     };
     if let Some(text)=prompt {
@@ -82,7 +82,7 @@ pub async fn assistant_settings(State(state): State<AppState>) -> Json<Value> {
     Json(
         state
             .store
-            .get("assistant_settings", "global")
+            .get(crate::kinds::infrastructure::ASSISTANT_SETTINGS, "global")
             .unwrap_or_else(|| json!({"id":"global","instructions":"","enabled":true})),
     )
 }
@@ -108,14 +108,14 @@ pub async fn save_assistant_settings(
     }
     // Keep full-prompt customization intact when the ordinary owner instruction
     // editor saves. Otherwise it would unexpectedly reset the prompt mode.
-    let mut saved_settings=state.store.get("assistant_settings","global")
+    let mut saved_settings=state.store.get(crate::kinds::infrastructure::ASSISTANT_SETTINGS,"global")
         .unwrap_or_else(||json!({"id":"global"}));
     saved_settings["instructions"]=json!(instructions);
     saved_settings["enabled"]=json!(body["enabled"].as_bool().unwrap_or(true));
     saved_settings["source"]=json!("owner");
     saved_settings["updatedAt"]=json!(chrono::Utc::now().to_rfc3339());
-    match state.store.put("assistant_settings",&saved_settings){
-        Some(saved)=>{state.bus.record("assistant_settings",&saved);Json(saved).into_response()},None=>error(StatusCode::INTERNAL_SERVER_ERROR,"공통 지침을 저장할 수 없습니다."),
+    match state.store.put(crate::kinds::infrastructure::ASSISTANT_SETTINGS,&saved_settings){
+        Some(saved)=>{state.bus.record(crate::kinds::infrastructure::ASSISTANT_SETTINGS,&saved);Json(saved).into_response()},None=>error(StatusCode::INTERNAL_SERVER_ERROR,"공통 지침을 저장할 수 없습니다."),
     }
 }
 
@@ -126,7 +126,7 @@ fn default_owner_profile() -> Value {
 /// The owner is a person, not an agent. Keep their visual identity in one
 /// durable record shared by Chat, Rooms and the workspace navigation.
 pub async fn owner_profile(State(state): State<AppState>) -> Json<Value> {
-    Json(state.store.get("owner_profile", "global")
+    Json(state.store.get(crate::kinds::infrastructure::OWNER_PROFILE, "global")
         .unwrap_or_else(default_owner_profile))
 }
 
@@ -164,12 +164,12 @@ pub async fn save_owner_profile(
         return error(StatusCode::BAD_REQUEST,
             "사용자 아이콘은 1MB 이하의 PNG/JPEG/WebP 이미지여야 합니다.");
     }
-    match state.store.put("owner_profile", &json!({
+    match state.store.put(crate::kinds::infrastructure::OWNER_PROFILE, &json!({
         "id":"global", "name":name, "avatar":avatar,
         "updatedAt":chrono::Utc::now().to_rfc3339()
     })) {
         Some(saved) => {
-            state.bus.record("owner_profile", &saved);
+            state.bus.record(crate::kinds::infrastructure::OWNER_PROFILE, &saved);
             Json(saved).into_response()
         },
         None => error(StatusCode::INTERNAL_SERVER_ERROR,
@@ -196,8 +196,8 @@ pub async fn save_harness_prompt(State(state): State<AppState>, Json(body): Json
     let _lease=state.session_guard(&key);
     if crate::engine::chat::harness_prompts::revision(&state,id)!=expected { return error(StatusCode::CONFLICT,"다른 곳에서 원본이 바뀌었습니다. 새로고침 후 다시 수정하세요."); }
     if let Some(text)=value {
-        if state.store.put("harness_prompt_override",&json!({"id":id,"text":text,"revision":uuid::Uuid::new_v4().to_string(),"updatedAt":chrono::Utc::now().to_rfc3339()})).is_none() { return error(StatusCode::INTERNAL_SERVER_ERROR,"저장에 실패했습니다."); }
-    } else { state.store.remove("harness_prompt_override",id); }
+        if state.store.put(crate::kinds::infrastructure::HARNESS_PROMPT_OVERRIDE,&json!({"id":id,"text":text,"revision":uuid::Uuid::new_v4().to_string(),"updatedAt":chrono::Utc::now().to_rfc3339()})).is_none() { return error(StatusCode::INTERNAL_SERVER_ERROR,"저장에 실패했습니다."); }
+    } else { state.store.remove(crate::kinds::infrastructure::HARNESS_PROMPT_OVERRIDE,id); }
     state.store.audit("harness_prompt.changed",json!({"id":id,"reset":reset}));
     Json(crate::engine::chat::harness_prompts::catalog(&state)).into_response()
 }

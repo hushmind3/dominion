@@ -101,7 +101,7 @@ pub(super) fn recent_room_tools(state: &AppState, session_id: &str) -> std::coll
 /// Preserve a bounded automatic catalog across conversational follow-ups.
 /// Re-read current permissions: cache reuse never retains a revoked tool.
 pub(super) fn pinned_automatic_tools(state:&AppState,session_id:&str,agent:Option<&str>,selected:Vec<Value>)->Vec<Value>{
-    let Some(mut session)=state.store.get("session",session_id) else {return selected};
+    let Some(mut session)=state.store.get(crate::kinds::session::SESSION,session_id) else {return selected};
     if selected.is_empty() || session["delegationWorkspace"].is_object(){return selected;}
     let mut allowed=extensions::tools::native(state,session_id,agent);
     allowed.extend(selected.iter().cloned());
@@ -112,7 +112,7 @@ pub(super) fn pinned_automatic_tools(state:&AppState,session_id:&str,agent:Optio
     let merged=merge_automatic_catalog(&previous,&selected,&allowed);
     let names=json!(merged.iter().map(tool_name).collect::<Vec<_>>());
     if session["automaticToolNames"]!=names {
-        session["automaticToolNames"]=names;state.store.put("session",&session);
+        session["automaticToolNames"]=names;state.store.put(crate::kinds::session::SESSION,&session);
     }
     merged
 }

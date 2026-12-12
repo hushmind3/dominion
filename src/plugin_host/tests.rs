@@ -11,10 +11,10 @@ async fn real_sdk_plugin_install_service_hook_tool_disable_and_remove(){
     let result=async {
         start(&state,"").await?;
         let fixture=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/openclaw-plugin");
-        state.store.put("plugin_install",&json!({"id":"test-progress","activities":[]})).unwrap();
+        state.store.put(crate::kinds::plugin::PLUGIN_INSTALL,&json!({"id":"test-progress","activities":[]})).unwrap();
         let installed=rpc(&state,"plugins.install",json!({"source":"local","path":fixture,"enable":true}),Some("test-progress"),Duration::from_secs(120)).await?;
         println!("Installed result: {}",installed);
-        assert!(state.store.get("plugin_install","test-progress").unwrap()["activities"].as_array().unwrap().iter().any(|a|a["stage"]=="runtime"&&a["status"]=="completed"),"real runtime progress must be forwarded");
+        assert!(state.store.get(crate::kinds::plugin::PLUGIN_INSTALL,"test-progress").unwrap()["activities"].as_array().unwrap().iter().any(|a|a["stage"]=="runtime"&&a["status"]=="completed"),"real runtime progress must be forwarded");
         let rows=rpc(&state,"plugins.list",json!({}),None,Duration::from_secs(30)).await?;
         assert!(rows["plugins"].as_array().unwrap().iter().any(|p|p["id"]=="dominion-host-fixture"&&p["enabled"]==true));
         let catalog=rpc(&state,"tools.catalog",json!({}),None,Duration::from_secs(30)).await?;

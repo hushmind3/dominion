@@ -24,7 +24,7 @@ async fn try_complete(
     // evicting the hot 4k main persona prefix with one-off helper prompts.
     // Out-of-turn calls still need a header (otherwise OpenCode Go returns
     // MissingSessionID), so key those by the execution or current invocation.
-    let opencode_session=state.store.get("provider",&route.id)
+    let opencode_session=state.store.get(crate::kinds::provider::PROVIDER,&route.id)
         .filter(|provider|provider["integration"]=="opencode-go")
         .map(|_|{
             let scope=session_id
@@ -171,7 +171,7 @@ pub async fn complete_for_execution(
 pub fn learning_route(state: &AppState) -> Option<(String, String)> {
     state
         .store
-        .all("provider")
+        .all(crate::kinds::provider::PROVIDER)
         .into_iter()
         .find(|provider| {
             // Accept the legacy `learning` key for providers created before
@@ -311,7 +311,7 @@ mod tests {
             ("go","deepseek-v4.1-flash","opencode-go"),
             ("plain","generic-model",""),
         ] {
-            state.store.put("provider",&json!({"id":id,"name":id,
+            state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":id,"name":id,
                 "baseUrl":format!("http://{address}/v1"),"model":model,
                 "integration":integration,"enabled":true})).unwrap();
         }
@@ -358,7 +358,7 @@ mod tests {
         let addr=listener.local_addr().unwrap();
         let server=tokio::spawn(async move {axum::serve(listener,api).await.unwrap()});
         let state=state();
-        state.store.put("provider",&json!({
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({
             "id":"meter-provider","name":"Meter","baseUrl":format!("http://{addr}/v1"),
             "model":"test-model","enabled":true
         })).unwrap();
@@ -397,12 +397,10 @@ mod tests {
     #[test]
     fn learning_route_prefers_the_declared_teacher() {
         let state = state();
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({"id":"local","name":"local","baseUrl":"http://127.0.0.1/v1","model":"small"}),
         );
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({"id":"teacher","name":"teacher","baseUrl":"https://api/v1","model":"large","reflection":true}),
         );
         assert_eq!(
@@ -410,8 +408,7 @@ mod tests {
             Some(("teacher".into(), "large".into()))
         );
         // Older records used `learning`; keep them working during migration.
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({"id":"teacher","name":"teacher","baseUrl":"https://api/v1","model":"large","learning":true}),
         );
         assert_eq!(
@@ -423,8 +420,7 @@ mod tests {
     #[test]
     fn an_explicit_text_disabled_provider_is_not_a_fallback() {
         let state = state();
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({"id":"bad","name":"bad","baseUrl":"http://bad/v1","model":"m","capabilities":{"text":false}}),
         );
         assert!(gateway::ordered_alternatives(&state, "primary").is_empty());

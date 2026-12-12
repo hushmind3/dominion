@@ -19,7 +19,7 @@ pub async fn freellmapi() -> Json<Value> {
 pub async fn inspect(State(state): State<AppState>, Path(id): Path<String>) -> Response {
     let Some(provider) = state
         .store
-        .get("provider", &id)
+        .get(crate::kinds::provider::PROVIDER, &id)
         .filter(|p| p["integration"] == "freellmapi")
     else {
         return error(StatusCode::NOT_FOUND, "FreeLLMAPI 연결을 찾을 수 없습니다.");

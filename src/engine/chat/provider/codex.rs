@@ -232,7 +232,7 @@ pub(super) async fn stream_codex_once(
         body["tools"] = json!(codex_tools);
         body["tool_choice"] = json!("auto");
     }
-    let catalog = state.store.get("codex_model_catalog", &provider.id)
+    let catalog = state.store.get(crate::kinds::provider::CODEX_MODEL_CATALOG, &provider.id)
         .filter(|row|row["accountId"].as_str() == Some(account_id));
     // An explicit tier wins over a legacy inherited boolean setting.
     if let Some(reasoning) = crate::engine::reasoning::codex_request_options(

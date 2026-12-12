@@ -175,8 +175,7 @@ fn install(state: &AppState, source_dir: &Path) -> Result<Value, String> {
         copy_dir(source_dir, &target).map_err(|error| format!("스킬 복사 실패: {error}"))?;
     }
 
-    let record = state.store.put(
-        "skill",
+    let record = state.store.put(crate::kinds::agent::SKILL,
         &json!({
             "name": name,
             "description": description,
@@ -188,7 +187,7 @@ fn install(state: &AppState, source_dir: &Path) -> Result<Value, String> {
         }),
     );
     if let Some(record) = &record {
-        state.bus.record("skill", record);
+        state.bus.record(crate::kinds::agent::SKILL, record);
     }
     record.ok_or_else(|| "스킬을 저장할 수 없습니다.".into())
 }

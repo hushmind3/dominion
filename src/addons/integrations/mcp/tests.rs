@@ -21,7 +21,7 @@ use super::*;
 
     #[test]
     fn super_mcp_config_contains_enabled_servers_but_not_vault_token_values(){
-        let state=temp_state();state.store.put("mcp",&json!({"id":"server","name":"Cloud","transport":"http","url":"https://example.test/mcp","enabled":true}));
+        let state=temp_state();state.store.put(crate::kinds::plugin::MCP,&json!({"id":"server","name":"Cloud","transport":"http","url":"https://example.test/mcp","enabled":true}));
         state.save_secret("mcp:server","private-token");let prepared=prepare_super_mcp_record(&state,&json!({"id":"super","args":["-y","super-mcp-router"]})).unwrap();
         let pair=prepared["args"].as_array().unwrap().windows(2).find(|pair|pair[0]=="--config").unwrap();let bytes=std::fs::read_to_string(pair[1].as_str().unwrap()).unwrap();
         let config:Value=serde_json::from_str(&bytes).unwrap();assert_eq!(config["mcpServers"].as_object().unwrap().len(),1);assert!(!bytes.contains("private-token"));assert!(prepared["env"].as_object().unwrap().values().any(|v|v=="private-token"));let _=std::fs::remove_dir_all(&state.config.data_dir);
@@ -118,7 +118,7 @@ use super::*;
             servers.push(tokio::spawn(async move {
                 axum::serve(listener, app).await.unwrap();
             }));
-            state.store.put("mcp", &json!({
+            state.store.put(crate::kinds::plugin::MCP, &json!({
                 "id": format!("concurrent-{index}"),
                 "name": name,
                 "transport": "http",
@@ -168,9 +168,9 @@ use super::*;
     #[test]
     fn colliding_mcp_servers_retain_independent_approval_policies() {
         let state=temp_state();
-        let first=state.store.put("mcp",&json!({"id":"mcp-one",
+        let first=state.store.put(crate::kinds::plugin::MCP,&json!({"id":"mcp-one",
             "name":"Search Lab","approval":false})).unwrap();
-        let second=state.store.put("mcp",&json!({"id":"mcp-two",
+        let second=state.store.put(crate::kinds::plugin::MCP,&json!({"id":"mcp-two",
             "name":"Search-Lab","approval":true})).unwrap();
         let servers=enabled_servers(&state);
         let a=format!("mcp__{}__lookup",server_namespace(&first,&servers));
@@ -185,14 +185,12 @@ use super::*;
     #[test]
     fn mcp_approval_follows_policy() {
         let state = temp_state();
-        state.store.put(
-            "mcp",
+        state.store.put(crate::kinds::plugin::MCP,
             &json!({ "name": "Echo Lab", "transport": "stdio", "command": "node" }),
         );
         assert!(requires_approval(&state, "mcp__echo_lab__echo"));
 
-        state.store.put(
-            "policy",
+        state.store.put(crate::kinds::policy::POLICY,
             &json!({ "id": "default", "autoApproveMcp": true }),
         );
         assert!(!requires_approval(&state, "mcp__echo_lab__echo"));

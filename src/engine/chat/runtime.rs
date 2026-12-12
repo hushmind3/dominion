@@ -246,11 +246,11 @@ async fn run_turn_with_policy(
             .map(str::to_string);
     }
     let agent = if let Some(id) = &request.agent_id {
-        Some(state.store.get("agent", id)
+        Some(state.store.get(crate::kinds::agent::AGENT, id)
             .ok_or_else(||format!("에이전트를 찾을 수 없습니다: {id}"))?)
     } else { None };
     let provider = select_provider(state, &request, &session)?;
-    let provider_settings = state.store.get("provider", &provider.id);
+    let provider_settings = state.store.get(crate::kinds::provider::PROVIDER, &provider.id);
     let (effort, thinking) = resolve_reasoning_effort(
         request.reasoning_effort.as_deref(),
         request.thinking,
@@ -273,7 +273,7 @@ async fn run_turn_with_policy(
     }
     state
         .store
-        .put("session", &session)
+        .put(crate::kinds::session::SESSION, &session)
         .ok_or("세션 설정을 저장할 수 없습니다.")?;
 
     let execution_id = uuid::Uuid::new_v4().to_string();
@@ -294,7 +294,7 @@ async fn run_turn_with_policy(
         .clone()
         .unwrap_or_else(|| "self".into());
     if request.task_id.is_some() {
-        let Some(episode) = state.store.get("task_episode", &task_id) else {
+        let Some(episode) = state.store.get(crate::kinds::task::TASK_EPISODE, &task_id) else {
             return Err("연결할 상위 작업(task)을 찾을 수 없습니다.".into());
         };
         if episode["contract"]["scope"]["sessionId"].as_str() != Some(session_id.as_str()) {
@@ -356,17 +356,17 @@ async fn run_turn_with_policy(
         .store
         .create_attempt(&root, &execution_document, &attempt)
         .ok_or("실행 기록을 저장할 수 없습니다.")?;
-    state.bus.record("execution", &execution);
+    state.bus.record(crate::kinds::execution::EXECUTION, &execution);
     crate::engine::run_state::apply(state, &execution_id, "start");
     let metrics = std::sync::Mutex::new(Metrics::default());
     let execution_budget = match crate::engine::execution_budget::begin(state,&session,&execution_id){
         Ok(budget)=>budget,Err(error)=>{finish_attempt(state,&execution_id,&Err(error.clone()),&metrics);return Err(error);}
     };
     if provider.context_tokens.is_some() {
-        if let Some(mut execution) = state.store.get("execution", &execution_id) {
+        if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, &execution_id) {
             execution["contextChecked"] = json!(true);
             execution["contextOverflow"] = json!(false);
-            state.store.put("execution", &execution);
+            state.store.put(crate::kinds::execution::EXECUTION, &execution);
         }
     }
     let turn_limit=elapsed_limit_for(&session);
@@ -410,11 +410,11 @@ async fn run_turn_body(
     let turn_started = std::time::Instant::now();
     let session = state
         .store
-        .get("session", session_id)
+        .get(crate::kinds::session::SESSION, session_id)
         .ok_or("Session not found")?;
     let strategy_candidates = state
         .store
-        .get("execution", execution_id)
+        .get(crate::kinds::execution::EXECUTION, execution_id)
         .and_then(|execution| execution["strategyCandidates"].as_array().cloned())
         .unwrap_or_default();
 
@@ -534,12 +534,12 @@ async fn run_turn_body(
         acceptance = None;
     }
     if let Some((text, checks)) = &acceptance {
-        let mut execution = state.store.get("execution", execution_id)
+        let mut execution = state.store.get(crate::kinds::execution::EXECUTION, execution_id)
             .ok_or("실행 기록을 찾을 수 없습니다.")?;
         execution["acceptanceText"] = json!(text);
         execution["acceptanceChecks"] = checks.clone();
         execution["acceptanceSourceMessageId"] = json!(reply_to);
-        state.store.put("execution", &execution).ok_or("검증 조건을 저장할 수 없습니다.")?;
+        state.store.put(crate::kinds::execution::EXECUTION, &execution).ok_or("검증 조건을 저장할 수 없습니다.")?;
     }
     let acceptance_retries = 0usize;
     let procedure_repairs = 0usize;
@@ -552,10 +552,10 @@ async fn run_turn_body(
     let selected_preflight = crate::engine::policy::portable_file_guard(state)
         .or_else(|| crate::engine::policy::active(state, "mutation.preflight"));
     if let Some(policy) = selected_preflight {
-        let mut execution = state.store.get("execution", execution_id)
+        let mut execution = state.store.get(crate::kinds::execution::EXECUTION, execution_id)
             .ok_or("실행 기록을 찾을 수 없습니다.")?;
         execution["preflightPolicy"] = policy;
-        state.store.put("execution", &execution).ok_or("검증 정책을 저장할 수 없습니다.")?;
+        state.store.put(crate::kinds::execution::EXECUTION, &execution).ok_or("검증 정책을 저장할 수 없습니다.")?;
     }
     // A contract that is already a complete, independently verifiable
     // transformation does not need a model decision. This is an execution
@@ -669,9 +669,9 @@ async fn run_turn_body(
         }).collect();
         if !request.tools_enabled || !request.tools_execution_enabled { tool_definitions.clear(); }
         intelligence.discovery_overridden("single-file task catalog");
-        if let Some(mut execution) = state.store.get("execution", execution_id) {
+        if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
             execution["contextPolicy"] = json!("single-file-creation");
-            state.store.put("execution", &execution);
+            state.store.put(crate::kinds::execution::EXECUTION, &execution);
         }
     }
     // Freeze the *provider-visible* catalog before compiling context, so
@@ -737,10 +737,10 @@ async fn run_turn_body(
         let work_needs_context = !tool_definitions.is_empty()
             && compiled.accounting["requiredOverBudget"] == true;
         if work_needs_context {
-            if let Some(mut execution) = state.store.get("execution", execution_id) {
+            if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
                 execution["contextPolicy"] = json!("native-work-context");
                 execution["contextPolicyReason"] = json!("fixed work context exceeds conversational target; preserve native procedures while keeping source-scoped room history");
-                state.store.put("execution", &execution);
+                state.store.put(crate::kinds::execution::EXECUTION, &execution);
             }
             scoped_room_history=Some((compiled.history, compiled.accounting));
             None
@@ -753,13 +753,13 @@ async fn run_turn_body(
     let (prompt_context, history_messages) = if let Some(compiled) = compiled {
         let delivered_memories = compiled.system.items.iter()
             .filter(|item| item["kind"] == "memory")
-            .filter_map(|item| item["id"].as_str().and_then(|id| state.store.get("memory", id)))
+            .filter_map(|item| item["id"].as_str().and_then(|id| state.store.get(crate::kinds::memory::MEMORY, id)))
             .collect::<Vec<_>>();
         extensions::knowledge::record_context_use(
             state,session_id,request.agent_id.as_deref(),&delivered_memories);
-        if let Some(mut execution) = state.store.get("execution", execution_id) {
+        if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
             execution["inputContext"] = compiled.accounting;
-            state.store.put("execution", &execution);
+            state.store.put(crate::kinds::execution::EXECUTION, &execution);
         }
         (compiled.system, compiled.history)
     } else if !is_room {
@@ -786,10 +786,10 @@ async fn run_turn_body(
                 )?;
             }
         }
-        if let Some(mut execution)=state.store.get("execution",execution_id) {
+        if let Some(mut execution)=state.store.get(crate::kinds::execution::EXECUTION,execution_id) {
             execution["inputContext"]=compiled.accounting;
             execution["inputContext"]["contextModelCalls"]=json!(compaction_calls);
-            state.store.put("execution",&execution);
+            state.store.put(crate::kinds::execution::EXECUTION,&execution);
         }
         (compiled.system,compiled.history)
     } else {
@@ -836,9 +836,9 @@ async fn run_turn_body(
         "_dominion_context_reset":social_private,
         "_dominion_dependencies":super::continuity::dependencies(state,&provenance_items)})];
     if is_room {
-        if let Some(mut execution) = state.store.get("execution", execution_id) {
+        if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
             if execution["inputContext"].is_null() {
-                let persona = request.agent_id.as_deref().and_then(|id| state.store.get("agent", id));
+                let persona = request.agent_id.as_deref().and_then(|id| state.store.get(crate::kinds::agent::AGENT, id));
                 let persona_tokens = super::room_context::estimate(persona.as_ref().and_then(|agent|agent["systemPrompt"].as_str()).unwrap_or(""));
                 let mut prepared = messages.clone();
                 prepared.extend(history_messages.clone());
@@ -858,7 +858,7 @@ async fn run_turn_body(
                     "totalInputTokens":super::room_context::input_estimate(&prepared,&tool_definitions),
                     "note":"native tool/procedure prompt retains existing behavior; room history is selected by the owner-message cursor"
                 });
-                state.store.put("execution", &execution);
+                state.store.put(crate::kinds::execution::EXECUTION, &execution);
             }
         }
     }
@@ -886,9 +886,9 @@ async fn run_turn_body(
         .filter(|item| item["kind"].as_str() == Some("experience"))
         .filter_map(|item| item["id"].as_str().map(str::to_string))
         .collect::<Vec<_>>();
-    if let Some(mut execution) = state.store.get("execution", &execution_id) {
+    if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, &execution_id) {
         execution["retrievedExperienceIds"] = json!(retrieved_experience_ids);
-        state.store.put("execution", &execution);
+        state.store.put(crate::kinds::execution::EXECUTION, &execution);
     }
     context_items.push(json!({
         "kind": "history",
@@ -957,10 +957,10 @@ async fn run_turn_body(
         .as_array()
         .map(Vec::len)
         .unwrap_or(0);
-    if let Some(mut execution) = state.store.get("execution", execution_id) {
+    if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
         execution["subtasks"] = decomposition["subtasks"].clone();
         execution["decomposition"] = decomposition.clone();
-        state.store.put("execution", &execution);
+        state.store.put(crate::kinds::execution::EXECUTION, &execution);
     }
     context_items.push(json!({
         "kind": "task_decomposition",
@@ -1014,10 +1014,10 @@ async fn run_turn_body(
                 .map(str::to_string)
         })
         .collect::<Vec<_>>();
-    if let Some(mut execution) = state.store.get("execution", execution_id) {
+    if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
         execution["discoveredTools"] = json!(discovered_tool_names);
         execution["budgetChecked"] = json!(true);
-        state.store.put("execution", &execution);
+        state.store.put(crate::kinds::execution::EXECUTION, &execution);
     }
     // Read-only and isolated-session policy was applied before progressive
     // selection. Reapplying it here was redundant and hid a missing boundary.
@@ -1316,7 +1316,7 @@ async fn run_harness_nodes(
 struct ChatToolJournal<'a>{state:&'a AppState,execution_id:&'a str,frame_id:&'a str,session_id:&'a str,generation:u64}
 impl dominion_core::hosted::Journal for ChatToolJournal<'_>{
     fn save(&self,snapshot:&dominion_core::hosted::Snapshot)->Result<(),String>{
-        self.state.store.put("native_frame",&json!({"id":self.frame_id,"parentExecutionId":self.execution_id,"sessionId":self.session_id,"runtime":"dominion-core","kernelState":snapshot})).ok_or("네이티브 실행 프레임을 저장하지 못했습니다.")?;Ok(())
+        self.state.store.put(crate::kinds::execution::NATIVE_FRAME,&json!({"id":self.frame_id,"parentExecutionId":self.execution_id,"sessionId":self.session_id,"runtime":"dominion-core","kernelState":snapshot})).ok_or("네이티브 실행 프레임을 저장하지 못했습니다.")?;Ok(())
     }
     fn cancelled(&self,_:&str)->bool{self.state.is_cancelled(self.session_id)||self.state.cancellation_generation(self.session_id)!=self.generation}
 }
@@ -1329,12 +1329,12 @@ struct ChatKernelJournal<'a> {
 }
 impl dominion_core::hosted::Journal for ChatKernelJournal<'_> {
     fn save(&self, snapshot: &dominion_core::hosted::Snapshot) -> Result<(), String> {
-        let mut execution = self.state.store.get("execution", self.execution_id)
+        let mut execution = self.state.store.get(crate::kinds::execution::EXECUTION, self.execution_id)
             .ok_or("Rust 코어 실행 기록이 없습니다.")?;
         execution["runtime"] = json!("dominion-core");
         execution["modelCalls"]=json!(execution["modelCalls"].as_u64().unwrap_or(0).max(snapshot.model_calls as u64));
         execution["kernelState"] = serde_json::to_value(snapshot).map_err(|error| error.to_string())?;
-        self.state.store.put("execution", &execution)
+        self.state.store.put(crate::kinds::execution::EXECUTION, &execution)
             .ok_or("Rust 코어 체크포인트를 저장할 수 없습니다.")?;
         Ok(())
     }
@@ -1386,10 +1386,10 @@ struct KernelCheckpoint<'a> {
 }
 impl Drop for KernelCheckpoint<'_> {
     fn drop(&mut self) {
-        if let Some(mut execution) = self.state.store.get("execution", self.execution_id) {
+        if let Some(mut execution) = self.state.store.get(crate::kinds::execution::EXECUTION, self.execution_id) {
             execution["runtime"] = json!("dominion-core");
             execution["budget"] = self.budget.snapshot();
-            self.state.store.put("execution", &execution);
+            self.state.store.put(crate::kinds::execution::EXECUTION, &execution);
         }
     }
 }

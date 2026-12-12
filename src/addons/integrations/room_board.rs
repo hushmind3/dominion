@@ -23,7 +23,7 @@ pub fn publish(
        message["metadata"]["replyToMessageId"]!=source_id{
         return Ok(false);
     }
-    let Some(execution)=state.store.get("execution",execution_id) else{return Ok(false)};
+    let Some(execution)=state.store.get(crate::kinds::execution::EXECUTION,execution_id) else{return Ok(false)};
     if execution["sessionId"]!=session_id ||
        execution["agentId"]!=agent_id ||
        execution["status"]!="completed"{
@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn verified_operations_are_shared_but_failed_or_cross_room_operations_are_not(){
         let state=state();
-        state.store.put("execution",&json!({"id":"run","sessionId":"room:r",
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"run","sessionId":"room:r",
             "agentId":"writer","status":"completed"})).unwrap();
         for (id,status,verified,session) in [
             ("ok","completed",true,"room:r"),
@@ -108,7 +108,7 @@ mod tests {
             ("unverified","completed",false,"room:r"),
             ("other","completed",true,"room:other"),
         ]{
-            state.store.put("execution_operation",&json!({
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
                 "id":id,"runId":"run","sessionId":session,"agentId":"writer",
                 "opSeq":if id=="ok"{1}else{2},
                 "tool":"workspace_write","status":status,
@@ -139,7 +139,7 @@ mod tests {
     #[test]
     fn conversational_only_turns_do_not_create_fake_work(){
         let state=state();
-        state.store.put("execution",&json!({"id":"chat","sessionId":"room:r",
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"chat","sessionId":"room:r",
             "agentId":"a","status":"completed"})).unwrap();
         let msg=json!({"id":"greeting","role":"assistant","session_id":"room:r",
             "agent_id":"a","metadata":{"executionId":"chat","replyToMessageId":"owner"}});

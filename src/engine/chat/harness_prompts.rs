@@ -51,7 +51,7 @@ pub(crate) fn spec(id:&str)->Option<&'static PromptSpec>{
 }
 fn stored(state:&AppState,id:&str)->Option<Value>{
     spec(id)?;
-    state.store.get("harness_prompt_override",id)
+    state.store.get(crate::kinds::infrastructure::HARNESS_PROMPT_OVERRIDE,id)
 }
 // Superseded built-in slots are not sent or listed by default. Existing
 // user edits retain their own IDs and continue to be applied on their old route.
@@ -123,7 +123,7 @@ mod tests {
         let before=crate::engine::chat::context::identity_prefix(&state,&request).0;
         let default_prompt=spec("chat.lightweight").unwrap().default;
         assert!(before.starts_with(default_prompt));
-        state.store.put("harness_prompt_override",&json!({
+        state.store.put(crate::kinds::infrastructure::HARNESS_PROMPT_OVERRIDE,&json!({
             "id":"chat.lightweight","text":"서브2에서 수정한 짧은 대화 지침.",
             "revision":"one"
         })).unwrap();
@@ -131,7 +131,7 @@ mod tests {
         assert!(after.starts_with("서브2에서 수정한 짧은 대화 지침."));
         assert!(!after.contains(default_prompt));
         assert_eq!(revision(&state,"chat.lightweight"),"one");
-        state.store.remove("harness_prompt_override","chat.lightweight");
+        state.store.remove(crate::kinds::infrastructure::HARNESS_PROMPT_OVERRIDE,"chat.lightweight");
         assert_eq!(effective(&state,"chat.lightweight"),spec("chat.lightweight").unwrap().default);
         let _=std::fs::remove_dir_all(dir);
     }
@@ -143,7 +143,7 @@ mod tests {
         let config=crate::config::Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
         let state=AppState::new(config.clone(),crate::db::Store::open(&config.db_path()).unwrap(),
             crate::vault::Vault::open(&config.key_path()));
-        state.store.put("harness_prompt_override",&json!({
+        state.store.put(crate::kinds::infrastructure::HARNESS_PROMPT_OVERRIDE,&json!({
             "id":"agent.plan","text":"계획 실행은 실제로 검증: {plan}","revision":"updated"
         })).unwrap();
         let rendered=render(&state,"agent.plan",&[("plan","검사 → 적용 → 재검증")]);
@@ -169,7 +169,7 @@ mod tests {
         assert!(rendered.contains("테스트 조건 미충족"));
         assert!(rendered.contains("전략을 바꿔 다시 시도하세요."));
         // An owner override must reach the same render path.
-        state.store.put("harness_prompt_override",&json!({
+        state.store.put(crate::kinds::infrastructure::HARNESS_PROMPT_OVERRIDE,&json!({
             "id":"agent.acceptance_retry","text":"커스텀 재시도: {gaps} / {guidance}","revision":"u1"
         })).unwrap();
         let overridden=render(&state,"agent.acceptance_retry",&[("gaps","g"),("guidance","guid")]);

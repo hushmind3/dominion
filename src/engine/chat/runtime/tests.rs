@@ -122,8 +122,8 @@ mod outcome_tests {
         std::fs::write(dir.join("diagnostic-source.txt"), "actual on-disk evidence").unwrap();
         let session_id = "diagnostic-session";
         let execution_id = uuid::Uuid::new_v4().to_string();
-        state.store.put("session", &json!({"id":session_id}));
-        state.store.put("execution", &json!({
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":session_id}));
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({
             "id":execution_id,"sessionId":session_id,"status":"running",
             "request":"inspect the source and choose a safe repair"
         }));
@@ -219,7 +219,7 @@ mod outcome_tests {
         ).await;
         assert!(result.is_err(),"missing write-ahead record must block dispatch");
         assert!(result.unwrap_err().contains("체크포인트"));
-        assert!(state.store.all("execution_operation").is_empty());
+        assert!(state.store.all(crate::kinds::execution::EXECUTION_OPERATION).is_empty());
         assert!(!dir.join("new.txt").exists());
         let _=std::fs::remove_dir_all(dir);
     }
@@ -230,8 +230,8 @@ mod outcome_tests {
         std::fs::write(dir.join("observed.txt"),"original disk evidence").unwrap();
         let session_id="cap-session";
         let execution_id="cap-execution";
-        state.store.put("session",&json!({"id":session_id}));
-        state.store.put("execution",&json!({"id":execution_id,"sessionId":session_id,"status":"running"}));
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":session_id}));
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":execution_id,"sessionId":session_id,"status":"running"}));
         let request=TurnRequest {
             client_turn_id: None, direct_chat: false, auto_mode: false,
             session_id:Some(session_id.into()),input:"inspect observed.txt".into(),
@@ -318,10 +318,9 @@ mod outcome_tests {
     #[tokio::test]
     async fn program_resumes_from_a_durable_checkpoint_without_repeating_completed_tools() {
         let (state, dir) = state();
-        state.store.put("policy", &json!({"id":"default","autoApproveAll":true}));
+        state.store.put(crate::kinds::policy::POLICY, &json!({"id":"default","autoApproveAll":true}));
         let execution_id = "exec-resume";
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({
                 "id": execution_id,
                 "status": "running",
@@ -392,13 +391,13 @@ mod outcome_tests {
         );
         let operations = state
             .store
-            .all("execution_operation")
+            .all(crate::kinds::execution::EXECUTION_OPERATION)
             .into_iter()
             .filter(|operation| operation["runId"] == execution_id)
             .collect::<Vec<_>>();
         assert_eq!(operations.len(), 1, "completed try node was re-executed: {operations:?}");
         assert_eq!(operations[0]["tool"], "workspace_write");
-        let execution = state.store.get("execution", execution_id).unwrap();
+        let execution = state.store.get(crate::kinds::execution::EXECUTION, execution_id).unwrap();
         assert_eq!(execution["programCheckpoint"]["status"], "completed");
         assert!(execution["programCheckpoint"]["completedOperationIds"]
             .as_array()
@@ -411,8 +410,8 @@ mod outcome_tests {
     #[tokio::test]
     async fn a_partially_completed_loop_resumes_with_distinct_iteration_ids() {
         let (state, dir) = state();
-        state.store.put("policy", &json!({"id":"default","autoApproveAll":true}));
-        state.store.put("execution", &json!({
+        state.store.put(crate::kinds::policy::POLICY, &json!({"id":"default","autoApproveAll":true}));
+        state.store.put(crate::kinds::execution::EXECUTION, &json!({
             "id":"loop-resume","taskId":"loop-resume","sessionId":"s1",
             "status":"running","request":"반복 작성",
             "programCheckpoint":{
@@ -452,7 +451,7 @@ mod outcome_tests {
         run_program(&state, &tx, &session, &request, "s1", "loop-resume",
             &program, &metrics, &mut budget, &mut op_seq,
             state.cancellation_generation("s1")).await.unwrap();
-        let execution = state.store.get("execution", "loop-resume").unwrap();
+        let execution = state.store.get(crate::kinds::execution::EXECUTION, "loop-resume").unwrap();
         let checkpoint = &execution["programCheckpoint"];
         assert_eq!(checkpoint["loopProgress"]["repeat"], 2);
         assert_eq!(checkpoint["status"], "completed");
@@ -461,7 +460,7 @@ mod outcome_tests {
         let completed = checkpoint["completedOperationIds"].as_array().unwrap();
         assert!(completed.iter().any(|x| x == "repeat:0:write"));
         assert!(completed.iter().any(|x| x == "repeat:1:write"));
-        let ops = state.store.all("execution_operation");
+        let ops = state.store.all(crate::kinds::execution::EXECUTION_OPERATION);
         assert_eq!(ops.len(), 1, "resumed iteration zero was replayed: {ops:?}");
         assert_eq!(std::fs::read_to_string(dir.join("repeat.txt")).unwrap(), "REPEAT");
         let _ = std::fs::remove_dir_all(dir);
@@ -470,10 +469,9 @@ mod outcome_tests {
     #[tokio::test]
     async fn a_failed_program_revision_does_not_mark_the_program_completed() {
         let (state, dir) = state();
-        state.store.put("policy", &json!({"id":"default","autoApproveAll":true}));
+        state.store.put(crate::kinds::policy::POLICY, &json!({"id":"default","autoApproveAll":true}));
         let execution_id = "exec-revision-failure";
-        state.store.put(
-            "execution",
+        state.store.put(crate::kinds::execution::EXECUTION,
             &json!({
                 "id": execution_id, "status": "running",
                 "taskId": execution_id, "sessionId": "s1",
@@ -521,7 +519,7 @@ mod outcome_tests {
         )
         .await
         .expect("program runs and reports the unresolved failure");
-        let execution = state.store.get("execution", execution_id).unwrap();
+        let execution = state.store.get(crate::kinds::execution::EXECUTION, execution_id).unwrap();
         assert_eq!(
             execution["programCheckpoint"]["status"], "needs_review",
             "{execution}"
@@ -598,7 +596,7 @@ mod outcome_tests {
         )
         .unwrap();
 
-        let snapshots = state.store.all("selection_snapshot");
+        let snapshots = state.store.all(crate::kinds::infrastructure::SELECTION_SNAPSHOT);
         assert_eq!(snapshots.len(), 1);
         let snapshot = &snapshots[0];
         let arms = snapshot["policyBundle"]["arms"].as_array().unwrap();
@@ -622,7 +620,7 @@ mod outcome_tests {
         assert_eq!(snapshot["model"]["model"], "m");
         assert!(!snapshot["snapshotHash"].as_str().unwrap_or("").is_empty());
 
-        let decisions = state.store.all("strategy_decision");
+        let decisions = state.store.all(crate::kinds::improvement::STRATEGY_DECISION);
         assert_eq!(decisions.len(), 1);
         assert_eq!(decisions[0]["selected"], "bundle:exec-1");
         assert_eq!(decisions[0]["candidates"].as_array().unwrap().len(), 1);
@@ -754,7 +752,7 @@ mod outcome_tests {
             TaskOutcome::Succeeded
         )
         .is_none());
-        let experiences = state.store.all("experience");
+        let experiences = state.store.all(crate::kinds::memory::EXPERIENCE);
         assert_eq!(experiences.len(), 1);
         assert_eq!(experiences[0]["occurrences"], 1);
         let _ = std::fs::remove_dir_all(dir);

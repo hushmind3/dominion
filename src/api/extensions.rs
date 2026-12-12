@@ -11,7 +11,7 @@ use super::response::error;
 pub async fn runtime_extensions(State(state):State<AppState>)->Json<Value>{
     Json(json!({
         "enabled":engine::extensions::status(&state,None,None),
-        "configured":state.store.get("extension_policy","default")
+        "configured":state.store.get(crate::kinds::policy::EXTENSION_POLICY,"default")
             .and_then(|record|record.get("extensions").cloned())
             .unwrap_or_else(||json!({})),
         "runtime":"optional-extensions-v1"
@@ -24,12 +24,12 @@ pub async fn set_runtime_extensions(
         Ok(value)=>value,
         Err(message)=>return error(StatusCode::BAD_REQUEST,&message),
     };
-    let Some(saved)=state.store.put("extension_policy",&json!({
+    let Some(saved)=state.store.put(crate::kinds::policy::EXTENSION_POLICY,&json!({
         "id":"default","extensions":policy,
     })) else {
         return error(StatusCode::INTERNAL_SERVER_ERROR,"부가기능 실행 정책을 저장할 수 없습니다.");
     };
-    state.bus.record("extension_policy",&saved);
+    state.bus.record(crate::kinds::policy::EXTENSION_POLICY,&saved);
     Json(json!({"enabled":engine::extensions::status(&state,None,None),
         "configured":saved["extensions"]})).into_response()
 }
@@ -102,7 +102,7 @@ pub async fn mcp_discover(State(state): State<AppState>) -> Json<Value> {
 }
 
 pub async fn export_skill(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    match state.store.get("skill", &id) {
+    match state.store.get(crate::kinds::agent::SKILL, &id) {
         Some(skill) => Json(skill).into_response(),
         None => error(StatusCode::NOT_FOUND, "스킬을 찾을 수 없습니다."),
     }

@@ -93,8 +93,7 @@ impl Store {
 
     pub fn renew_lease(&self, id: &str, owner: &str, ttl_ms: i64) -> Option<Value> {
         let now = chrono::Utc::now().timestamp_millis();
-        self.patch_if(
-            "run_lease",
+        self.patch_if(crate::kinds::task::RUN_LEASE,
             id,
             "owner",
             &json!(owner),
@@ -108,8 +107,7 @@ impl Store {
 
     pub fn release_lease(&self, id: &str, owner: &str) -> bool {
         let patched = self
-            .patch_if(
-                "run_lease",
+            .patch_if(crate::kinds::task::RUN_LEASE,
                 id,
                 "owner",
                 &json!(owner),
@@ -117,7 +115,7 @@ impl Store {
             )
             .is_some();
         if patched {
-            self.remove("run_lease", id);
+            self.remove(crate::kinds::task::RUN_LEASE, id);
         }
         patched
     }
@@ -127,14 +125,14 @@ impl Store {
     pub fn release_stale_leases(&self, current_owner: &str) -> usize {
         let now = chrono::Utc::now().timestamp_millis();
         let mut released = 0;
-        for lease in self.all("run_lease") {
+        for lease in self.all(crate::kinds::task::RUN_LEASE) {
             let Some(id) = lease["id"].as_str() else {
                 continue;
             };
             let owner = lease["owner"].as_str().unwrap_or("");
             let expires = lease["expiresAtMs"].as_i64().unwrap_or(0);
             if owner != current_owner || expires <= now {
-                if self.remove("run_lease", id) {
+                if self.remove(crate::kinds::task::RUN_LEASE, id) {
                     released += 1;
                 }
             }
@@ -144,7 +142,7 @@ impl Store {
 
     #[allow(dead_code)] // used by lease tests and operational inspection
     pub fn active_lease(&self, id: &str) -> Option<Value> {
-        self.get("run_lease", id)
+        self.get(crate::kinds::task::RUN_LEASE, id)
             .filter(|lease| lease["status"].as_str() == Some("active"))
     }
 }

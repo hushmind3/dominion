@@ -101,13 +101,12 @@ async fn real_chat_request_has_bound_image_common_prompt_native_reasoning_and_ti
         .with_state(captured.clone());
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let state = temp_state();
-    state.store.put("provider",&json!({"id":"p","baseUrl":format!("http://{addr}"),"model":"deepseek-fixture","enabled":true,
+    state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"p","baseUrl":format!("http://{addr}"),"model":"deepseek-fixture","enabled":true,
         "capabilities":{"vision":true}}));
     state
         .store
-        .put("session", &json!({"id":"s","providerId":"p"}));
-    state.store.put(
-        "assistant_settings",
+        .put(crate::kinds::session::SESSION, &json!({"id":"s","providerId":"p"}));
+    state.store.put(crate::kinds::infrastructure::ASSISTANT_SETTINGS,
         &json!({"id":"global","instructions":"공통 지침 fixture-global","enabled":true}),
     );
     let file=crate::engine::attachments::upload(&state,&json!({"sessionId":"s","name":"photo.png","mimeType":"image/png","data":base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\nfixture")})).unwrap();
@@ -149,7 +148,7 @@ async fn real_chat_request_has_bound_image_common_prompt_native_reasoning_and_ti
         .find(|message| message["role"] == "user")
         .unwrap();
     assert_eq!(user["metadata"]["attachments"][0]["id"], file["id"]);
-    let execution = state.store.all("execution").pop().unwrap();
+    let execution = state.store.all(crate::kinds::execution::EXECUTION).pop().unwrap();
     assert_eq!(execution["tokens"], 17);
     assert!(execution["firstTokenMs"].is_u64());
     assert!(execution["modelElapsedMs"].is_u64());
@@ -173,9 +172,8 @@ fn cancelled_execution_finalizes_unknown_tool_outcomes() {
     let state = temp_state();
     state
         .store
-        .put("execution", &json!({"id":"e","status":"running"}));
-    state.store.put(
-        "execution_operation",
+        .put(crate::kinds::execution::EXECUTION, &json!({"id":"e","status":"running"}));
+    state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
         &json!({"id":"op","runId":"e","status":"running","tool":"shell_exec"}),
     );
     finalize_execution(
@@ -185,10 +183,10 @@ fn cancelled_execution_finalizes_unknown_tool_outcomes() {
         &std::sync::Mutex::new(Metrics::default()),
     );
     assert_eq!(
-        state.store.get("execution", "e").unwrap()["status"],
+        state.store.get(crate::kinds::execution::EXECUTION, "e").unwrap()["status"],
         "cancelled"
     );
-    let operation = state.store.get("execution_operation", "op").unwrap();
+    let operation = state.store.get(crate::kinds::execution::EXECUTION_OPERATION, "op").unwrap();
     assert_eq!(operation["status"], "interrupted");
     assert_eq!(operation["outcomeUnknown"], true);
     let _ = std::fs::remove_dir_all(&state.config.data_dir);
@@ -198,7 +196,7 @@ fn cancelled_execution_finalizes_unknown_tool_outcomes() {
 fn continuation_keeps_the_selected_model_only_for_the_same_provider_and_agent() {
     let state = temp_state();
     for id in ["p", "other"] {
-        state.store.put("provider",&json!({"id":id,"baseUrl":"http://127.0.0.1:1/v1","model":"provider-default","enabled":true}));
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":id,"baseUrl":"http://127.0.0.1:1/v1","model":"provider-default","enabled":true}));
     }
     let session = json!({"providerId":"p","model":"my-model","agentId":null});
     let mut request = TurnRequest::from_value(&json!({"input":"continue"})).unwrap();
@@ -222,8 +220,8 @@ fn continuation_keeps_the_selected_model_only_for_the_same_provider_and_agent() 
 #[test]
 fn room_history_keeps_speakers_distinct_and_drops_orphan_tool_results() {
     let state = temp_state();
-    state.store.put("agent", &json!({"id":"a","name":"설계자"}));
-    state.store.put("agent", &json!({"id":"b","name":"검토자"}));
+    state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a","name":"설계자"}));
+    state.store.put(crate::kinds::agent::AGENT, &json!({"id":"b","name":"검토자"}));
     for message in [
         json!({"role":"tool","agent_id":"b","tool_call_id":"orphan","content":"orphan secret"}),
         json!({"role":"assistant","agent_id":"a","content":"설계 의견"}),
@@ -324,7 +322,7 @@ fn concurrent_tool_evidence_statistics_do_not_lose_worker_updates() {
             });
         }
     });
-    let stat = state.store.get("tool_stat", "fixture_tool").unwrap();
+    let stat = state.store.get(crate::kinds::infrastructure::TOOL_STAT, "fixture_tool").unwrap();
     assert_eq!(stat["attempts"], 400);
     assert_eq!(stat["successes"], 200);
     assert_eq!(stat["failures"], 200);
@@ -394,7 +392,7 @@ fn durable_history_restores_out_of_order_results_by_call_identity() {
 #[tokio::test]
 async fn stop_before_native_turn_starts_does_not_clear_newer_cancellation() {
     let state=temp_state();
-    state.store.put("session",&json!({"id":"prestop"})).unwrap();
+    state.store.put(crate::kinds::session::SESSION,&json!({"id":"prestop"})).unwrap();
     let admitted=state.cancellation_generation("prestop");
     state.cancel_session("prestop");
     let request=TurnRequest::from_value(&json!({
@@ -405,7 +403,7 @@ async fn stop_before_native_turn_starts_does_not_clear_newer_cancellation() {
     let outcome=super::runtime::run_turn_http(&state,&request,&tx,Some(admitted)).await;
     assert!(outcome.unwrap_err().contains("중단"));
     assert!(state.is_cancelled("prestop"));
-    assert!(state.store.all("execution").is_empty(),
+    assert!(state.store.all(crate::kinds::execution::EXECUTION).is_empty(),
         "a cancelled-before-start turn cannot acquire a model execution");
     assert!(state.store.messages("prestop").is_empty());
     let _=std::fs::remove_dir_all(&state.config.data_dir);
@@ -437,10 +435,10 @@ async fn user_stop_preempts_silent_model_stream_and_next_turn_succeeds() {
         .with_state(counter.clone());
     let server=tokio::spawn(async move{axum::serve(listener,app).await.unwrap()});
     let state=temp_state();
-    state.store.put("provider",&json!({"id":"silent-model",
+    state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"silent-model",
         "kind":"openai","baseUrl":format!("http://{address}"),
         "model":"silent-test","enabled":true})).unwrap();
-    state.store.put("session",&json!({"id":"stop-test","providerId":"silent-model"})).unwrap();
+    state.store.put(crate::kinds::session::SESSION,&json!({"id":"stop-test","providerId":"silent-model"})).unwrap();
     let request=TurnRequest::from_value(&json!({"sessionId":"stop-test",
         "input":"Say something","providerId":"silent-model",
         "toolsEnabled":false,"toolsExecutionEnabled":false,"autoLearning":false,
@@ -464,7 +462,7 @@ async fn user_stop_preempts_silent_model_stream_and_next_turn_succeeds() {
     assert_eq!(ack["stopped"],true,"cancel must confirm durable turn teardown: {ack}");
     assert!(started.elapsed()<Duration::from_secs(3),"silent request must be preempted");
     assert!(task.await.unwrap().unwrap_err().contains("중단"));
-    let cancelled=state.store.all("execution");
+    let cancelled=state.store.all(crate::kinds::execution::EXECUTION);
     assert_eq!(cancelled.len(),1);
     assert_eq!(cancelled[0]["status"],"cancelled");
     assert!(state.store.messages("stop-test").iter().all(|m|m["role"]!="assistant"),
@@ -476,7 +474,7 @@ async fn user_stop_preempts_silent_model_stream_and_next_turn_succeeds() {
         run_turn(&state,&request,&tx2)).await.unwrap().unwrap().unwrap();
     assert_eq!(next["content"],"new turn works");
     assert_eq!(counter.load(Ordering::SeqCst),2);
-    assert_eq!(state.store.all("execution").iter()
+    assert_eq!(state.store.all(crate::kinds::execution::EXECUTION).iter()
         .filter(|e|e["status"]=="cancelled").count(),1);
     server.abort();
     let _=std::fs::remove_dir_all(&state.config.data_dir);
@@ -512,11 +510,11 @@ async fn ordinary_chat_runs_native_tools_through_the_imported_rust_kernel() {
     let state = temp_state();
     std::fs::write(state.config.workspace.join("a.txt"), "alpha").unwrap();
     std::fs::write(state.config.workspace.join("b.txt"), "beta").unwrap();
-    state.store.put("provider", &json!({"id":"kernel-model","baseUrl":format!("http://{address}"),
+    state.store.put(crate::kinds::provider::PROVIDER, &json!({"id":"kernel-model","baseUrl":format!("http://{address}"),
         "model":"native-tool-fixture","kind":"openai","enabled":true}));
-    state.store.put("session", &json!({"id":"kernel-chat","providerId":"kernel-model"}));
+    state.store.put(crate::kinds::session::SESSION, &json!({"id":"kernel-chat","providerId":"kernel-model"}));
     crate::engine::algorithms::seed(&state);
-    let parallel = state.store.all("algorithm").into_iter().find(|row|
+    let parallel = state.store.all(crate::kinds::improvement::ALGORITHM).into_iter().find(|row|
         row["kind"] == "tool.combination" && row["implementation"] == "parallel-reads").unwrap();
     crate::engine::algorithms::activate(&state, parallel["id"].as_str().unwrap()).unwrap();
     let request = TurnRequest::from_value(&json!({"sessionId":"kernel-chat",
@@ -525,7 +523,7 @@ async fn ordinary_chat_runs_native_tools_through_the_imported_rust_kernel() {
     let saved = tokio::time::timeout(Duration::from_secs(5), run_turn(&state, &request, &tx))
         .await.unwrap().unwrap().unwrap();
     assert_eq!(saved["metadata"]["runtime"], "dominion-core");
-    let execution = state.store.all("execution").pop().unwrap();
+    let execution = state.store.all(crate::kinds::execution::EXECUTION).pop().unwrap();
     assert_eq!(execution["kernelState"]["native"]["status"], "completed");
     assert_eq!(execution["kernelState"]["receipts"].as_array().unwrap().len(), 2);
     let phases=execution["kernelState"]["native"]["events"].as_array().unwrap().iter()

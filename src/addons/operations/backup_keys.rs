@@ -261,8 +261,7 @@ mod tests {
     #[test]
     fn rotation_reencrypts_backups_and_drops_old_keys() {
         let (state, dir) = state();
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({"id":"p1","name":"rotation","baseUrl":"http://x/v1"}),
         );
         let backup = crate::engine::maintenance::create_snapshot(&state).unwrap();
@@ -283,7 +282,7 @@ mod tests {
         let restored_path = dir.join("rotated.sqlite");
         std::fs::write(&restored_path, database).unwrap();
         assert_eq!(
-            Store::open(&restored_path).unwrap().get("provider", "p1").unwrap()["name"],
+            Store::open(&restored_path).unwrap().get(crate::kinds::provider::PROVIDER, "p1").unwrap()["name"],
             "rotation"
         );
         assert!(!key_file(&dir.join("backup-keys"), 1).exists());

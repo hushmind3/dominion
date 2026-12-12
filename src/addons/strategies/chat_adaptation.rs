@@ -33,10 +33,10 @@ pub(super) fn environment_fingerprint(
 }
 
 pub(super) fn record_adaptation_error(state: &AppState, execution_id: &str, error: &str) {
-    if let Some(mut execution) = state.store.get("execution", execution_id) {
+    if let Some(mut execution) = state.store.get(crate::kinds::execution::EXECUTION, execution_id) {
         execution["lastAdaptationError"] = json!(error.chars().take(600).collect::<String>());
-        if let Some(saved) = state.store.put("execution", &execution) {
-            state.bus.record("execution", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::execution::EXECUTION, &execution) {
+            state.bus.record(crate::kinds::execution::EXECUTION, &saved);
         }
     }
 }
@@ -180,7 +180,7 @@ pub(super) async fn attempt_model_adaptation(
     ]);
     let refuted = state
         .store
-        .get("execution", execution_id)
+        .get(crate::kinds::execution::EXECUTION, execution_id)
         .map(|execution| {
             execution["adaptations"]
                 .as_array()
@@ -213,7 +213,7 @@ pub(super) async fn attempt_model_adaptation(
     // successful task. Stop when observations no longer have discriminating
     // value, not after an arbitrary number of pre-selected probes.
     let mut diagnostic_evidence: Vec<Value> = Vec::new();
-    let mut attempted: Vec<String> = state.store.get("execution", execution_id)
+    let mut attempted: Vec<String> = state.store.get(crate::kinds::execution::EXECUTION, execution_id)
         .and_then(|execution| execution["adaptationDiagnosticHistory"].as_array().cloned())
         .unwrap_or_default().iter().filter(|entry| {
             entry["failureSignature"].as_str() == Some(failure_signature.as_str())
@@ -271,7 +271,7 @@ pub(super) async fn attempt_model_adaptation(
         }
         // A crash after the observation must not erase which hypotheses were
         // actually tested. The complete result remains in execution_operation.
-        let mut stored = state.store.get("execution", execution_id)
+        let mut stored = state.store.get(crate::kinds::execution::EXECUTION, execution_id)
             .ok_or("진단 기록을 저장할 실행이 없습니다.")?;
         let mut history = stored["adaptationDiagnosticHistory"]
             .as_array().cloned().unwrap_or_default();
@@ -280,9 +280,9 @@ pub(super) async fn attempt_model_adaptation(
             history = history.split_off(history.len() - 24);
         }
         stored["adaptationDiagnosticHistory"] = json!(history);
-        let saved = state.store.put("execution", &stored)
+        let saved = state.store.put(crate::kinds::execution::EXECUTION, &stored)
             .ok_or("진단 기록을 영속화하지 못했습니다.")?;
-        state.bus.record("execution", &saved);
+        state.bus.record(crate::kinds::execution::EXECUTION, &saved);
         diagnostic_evidence.push(evidence);
         let newly_contradicted =
             crate::engine::adaptation::diagnostics::contradicted(&diagnostic_evidence);
@@ -373,7 +373,7 @@ pub(super) async fn attempt_model_adaptation(
     // Freeze the existing owner acceptance contract BEFORE the candidate
     // repair runs. The very same checks are used AFTER dispatch; a model may
     // suggest strategies, but cannot silently rewrite what counts as success.
-    let contract = state.store.get("execution", execution_id).and_then(|record| {
+    let contract = state.store.get(crate::kinds::execution::EXECUTION, execution_id).and_then(|record| {
         let checks = record["acceptanceChecks"].clone();
         let intent = record["acceptanceText"].as_str()?.to_string();
         let source = record["acceptanceSourceMessageId"].as_str()
@@ -454,7 +454,7 @@ pub(super) async fn attempt_model_adaptation(
         (&contract, &before_gaps)
     {
         let receipt_id = format!("{execution_id}:{round}:0:{selected_call_id}");
-        let receipt = state.store.get("execution_operation", &receipt_id);
+        let receipt = state.store.get(crate::kinds::execution::EXECUTION_OPERATION, &receipt_id);
         let verified_receipt = crate::engine::adaptation::acceptance_gate::matching_receipt(
             receipt.as_ref(), execution_id, &selected_call_id, &selected_tool_name,
             &selected_inputs,

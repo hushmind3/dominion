@@ -17,7 +17,7 @@ fn effective_agent(state: &AppState, session_id: &str) -> Option<String> {
         .or_else(|| {
             state
                 .store
-                .get("session", session_id)
+                .get(crate::kinds::session::SESSION, session_id)
                 .and_then(|session| session["agentId"].as_str().map(str::to_string))
         })
 }
@@ -67,7 +67,7 @@ pub(crate) fn record_review(
     let now = chrono::Utc::now();
     if let Some(previous) = state
         .store
-        .get("learning_review_state", &state_id)
+        .get(crate::kinds::learning::LEARNING_REVIEW_STATE, &state_id)
         .and_then(|value| {
             value["at"]
                 .as_str()
@@ -78,8 +78,7 @@ pub(crate) fn record_review(
             return None;
         }
     }
-    state.store.put(
-        "learning_review_state",
+    state.store.put(crate::kinds::learning::LEARNING_REVIEW_STATE,
         &json!({
             "id":state_id,"sessionId":session_id,"source":source,
             "at":now.to_rfc3339(),
@@ -97,7 +96,7 @@ pub(crate) fn record_review(
             "authorKind":"system",
             "kind":"learning_report",
             "source":source,
-            "learningScope":if agent_id.is_some(){"agent"}else if state.store.get("session",session_id)
+            "learningScope":if agent_id.is_some(){"agent"}else if state.store.get(crate::kinds::session::SESSION,session_id)
                 .is_some_and(|s|s["roomId"].is_string()){"room"}else{"session"},
             "memories":memories,
             "skill":skill,
@@ -197,12 +196,12 @@ fn enqueue_for_agent_through_mode(
     through_message_id: Option<&str>,
     semantic: bool,
 ) -> Option<Value> {
-    let session = state.store.get("session", session_id)?;
+    let session = state.store.get(crate::kinds::session::SESSION, session_id)?;
     // A deleted or synthetic agent id may still own historical messages.
     // Learning must not fail just because the agent record is gone.
-    let agent = agent_id.and_then(|id| state.store.get("agent", id));
+    let agent = agent_id.and_then(|id| state.store.get(crate::kinds::agent::AGENT, id));
     if let Some(room_id) = session["roomId"].as_str() {
-        let room = state.store.get("room", room_id)?;
+        let room = state.store.get(crate::kinds::room::ROOM, room_id)?;
         if agent_id.is_none()
             || !room["agentIds"]
                 .as_array()
@@ -213,7 +212,7 @@ fn enqueue_for_agent_through_mode(
     }
     if state
         .store
-        .get("session", session_id)
+        .get(crate::kinds::session::SESSION, session_id)
         .is_some_and(|session| session["channelContext"]["authorIsBot"].as_bool() == Some(true))
     {
         return None;
@@ -225,7 +224,7 @@ fn enqueue_for_agent_through_mode(
     let scope = MemoryScope::for_session(&state.store, session_id, agent_id);
     if state
         .store
-        .get("learning_checkpoint", &checkpoint_id(&scope, semantic))
+        .get(crate::kinds::learning::LEARNING_CHECKPOINT, &checkpoint_id(&scope, semantic))
         .is_some_and(|checkpoint| checkpoint["throughMessageId"].as_str() == Some(through.as_str()))
     {
         return None;
@@ -251,7 +250,7 @@ fn enqueue_for_agent_through_mode(
             .or_else(|| {
                 state
                     .store
-                    .all("provider")
+                    .all(crate::kinds::provider::PROVIDER)
                     .iter()
                     .find(|provider| provider["enabled"] != false)
                     .and_then(|provider| provider["id"].as_str().map(str::to_string))
@@ -287,7 +286,7 @@ fn enqueue_for_agent_through_mode(
             .or_else(|| {
                 state
                     .store
-                    .get("provider", &resolved_provider)
+                    .get(crate::kinds::provider::PROVIDER, &resolved_provider)
                     .and_then(|provider| provider["model"].as_str().map(str::to_string))
             })
     }
@@ -299,7 +298,7 @@ fn enqueue_for_agent_through_mode(
         "automatic":true,
         "semantic":semantic,
     });
-    for job in state.store.all("job") {
+    for job in state.store.all(crate::kinds::job::JOB) {
         if job["kind"] == "learn"
             && matches!(job["status"].as_str(), Some("queued" | "running"))
             && job["input"]["sessionId"] == session_id
@@ -310,7 +309,7 @@ fn enqueue_for_agent_through_mode(
                 let mut upgraded = job.clone();
                 upgraded["input"]["semantic"] = json!(true);
                 upgraded["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
-                return state.store.put("job", &upgraded);
+                return state.store.put(crate::kinds::job::JOB, &upgraded);
             }
             return Some(job);
         }
@@ -342,7 +341,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         .ok_or("학습할 세션이 없습니다.")?;
     if state
         .store
-        .get("session", session_id)
+        .get(crate::kinds::session::SESSION, session_id)
         .is_some_and(|session| session["channelContext"]["authorIsBot"].as_bool() == Some(true))
     {
         return Ok(
@@ -384,7 +383,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         .ok_or("학습 스냅샷의 마지막 메시지 ID가 없습니다.")?;
     let checkpoint = state
         .store
-        .get("learning_checkpoint", &checkpoint_id(&scope, semantic));
+        .get(crate::kinds::learning::LEARNING_CHECKPOINT, &checkpoint_id(&scope, semantic));
     let start = checkpoint
         .as_ref()
         .and_then(|checkpoint| checkpoint["throughMessageId"].as_str())
@@ -408,7 +407,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         .ok_or("학습 메시지 ID가 없습니다.")?;
     let session = state
         .store
-        .get("session", session_id)
+        .get(crate::kinds::session::SESSION, session_id)
         .unwrap_or(Value::Null);
     let provider_id = input["providerId"]
         .as_str()
@@ -420,7 +419,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         .filter(|value| !value.is_empty())
         .or_else(|| session["model"].as_str())
         .unwrap_or("");
-    let mut existing_keys = state.store.all("memory").into_iter()
+    let mut existing_keys = state.store.all(crate::kinds::memory::MEMORY).into_iter()
         .filter(|record|memory::visible(record,&scope) && record["key"].is_string())
         .take(2).map(|record|json!({"key":record["key"],"quote":record["text"].as_str().unwrap_or("").chars().take(60).collect::<String>()}))
         .collect::<Vec<_>>();
@@ -456,8 +455,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         result["experienceConsolidation"] = consolidation;
         state
             .store
-            .put(
-                "learning_checkpoint",
+            .put(crate::kinds::learning::LEARNING_CHECKPOINT,
                 &json!({
                     "id":checkpoint_id(&scope, semantic),"sessionId":session_id,"agentId":scope.agent_id,
                     "partitionKey":scope.partition_key,"throughMessageId":snapshot_last_id,
@@ -481,7 +479,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
             "jobId":context.job_id,"at":chrono::Utc::now().to_rfc3339(),
             "effect":"deterministic memory learning; no model weight update",
         });
-        if let Some(saved) = state.store.put("learning_feedback", &feedback) {
+        if let Some(saved) = state.store.put(crate::kinds::learning::LEARNING_FEEDBACK, &feedback) {
             state.bus.emit(saved);
         }
         let _ = record_review(
@@ -495,7 +493,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
         );
         if let Some(room_id) = state
             .store
-            .get("session", session_id)
+            .get(crate::kinds::session::SESSION, session_id)
             .and_then(|session| session["roomId"].as_str().map(str::to_string))
         {
             state.bus.emit(json!({
@@ -540,8 +538,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     result["experienceConsolidation"] = consolidation;
     state
         .store
-        .put(
-            "learning_checkpoint",
+        .put(crate::kinds::learning::LEARNING_CHECKPOINT,
             &json!({
                 "id":checkpoint_id(&scope, semantic),"sessionId":session_id,"agentId":scope.agent_id,
                 "partitionKey":scope.partition_key,"throughMessageId":through,
@@ -553,7 +550,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     let feedback = json!({"id":format!("{}:{through}",context.job_id),"type":"learning_feedback","source":"learn","sessionId":session_id,"agentId":scope.agent_id,
         "inserted":result["memories"],"rejected":result["rejected"],"skill":result["skill"],"items":result["items"],"watermark":through,
         "jobId":context.job_id,"at":chrono::Utc::now().to_rfc3339(),"effect":"future scoped context and draft procedures; no model weight update"});
-    if let Some(saved) = state.store.put("learning_feedback", &feedback) {
+    if let Some(saved) = state.store.put(crate::kinds::learning::LEARNING_FEEDBACK, &feedback) {
         state.bus.emit(saved);
     }
     let _ = record_review(
@@ -567,7 +564,7 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     );
     if let Some(room_id) = state
         .store
-        .get("session", session_id)
+        .get(crate::kinds::session::SESSION, session_id)
         .and_then(|session| session["roomId"].as_str().map(str::to_string))
     {
         state.bus.emit(json!({
@@ -624,7 +621,7 @@ fn apply_learning(
             rejected += 1;
             continue;
         }
-        let before = state.store.count("memory");
+        let before = state.store.count(crate::kinds::memory::MEMORY);
         match memory::save_grounded(
             &state.store,
             scope,
@@ -637,12 +634,12 @@ fn apply_learning(
             &candidate.quote,
         ) {
             Ok(record) => {
-                let added = state.store.count("memory") > before;
+                let added = state.store.count(crate::kinds::memory::MEMORY) > before;
                 inserted += usize::from(added);
                 if added {
                     memory_items.push(candidate.text.clone());
                 }
-                state.bus.record("memory", &record);
+                state.bus.record(crate::kinds::memory::MEMORY, &record);
             }
             Err(reason) => {
                 if reason.ends_with("실패했습니다.") {
@@ -684,15 +681,15 @@ fn apply_learning(
                     &memory::normalize(&skill.name)
                 ])
             );
-            if state.store.get("skill", &id).is_none() {
-                let saved=state.store.put("skill",&json!({
+            if state.store.get(crate::kinds::agent::SKILL, &id).is_none() {
+                let saved=state.store.put(crate::kinds::agent::SKILL,&json!({
                     "id":id,"name":skill.name,"instructions":skill.instructions,
                     "description":skill.instructions.chars().take(160).collect::<String>(),
                     "enabled":false,"status":"draft","source":"learn",
                     "sessionId":scope.session_id,"agentId":scope.agent_id,"partitionKey":scope.partition_key,
                     "sourceMessageIds":skill.source_ids,"createdAt":chrono::Utc::now().to_rfc3339(),
                 })).ok_or("스킬 초안 저장에 실패했습니다.")?;
-                state.bus.record("skill", &saved);
+                state.bus.record(crate::kinds::agent::SKILL, &saved);
                 skill_saved = true;
                 skill_item = Some(skill.name.clone());
             }
@@ -809,9 +806,9 @@ mod tests {
     #[test]
     fn room_reviews_do_not_hide_other_learners_or_credit_the_first_member() {
         let (state,dir)=state();
-        state.store.put("session",&json!({"id":"s","roomId":"r"}));
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"s","roomId":"r"}));
         let members=(0..5).map(|_|uuid::Uuid::new_v4().to_string()).collect::<Vec<_>>();
-        state.store.put("room",&json!({"id":"r","agentIds":members}));
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"r","agentIds":members}));
         for member in &members {
             let report=record_review(&state,"s",Some(member),"memory",1,false,None).unwrap();
             assert_eq!(report["agent_id"],member.as_str());
@@ -866,7 +863,7 @@ mod tests {
         assert_eq!(first["rejected"], 1);
         let replay = apply_learning(&state, &scope, &batch, &parsed).unwrap();
         assert_eq!(replay["memories"], 0);
-        assert_eq!(state.store.count("memory"), 1);
+        assert_eq!(state.store.count(crate::kinds::memory::MEMORY), 1);
         let other = MemoryScope::for_session(&state.store, "s", Some("b"));
         assert_eq!(
             apply_learning(&state, &other, &batch, &parsed).unwrap()["memories"],
@@ -877,9 +874,8 @@ mod tests {
     #[test]
     fn enqueue_deduplicates_identical_immutable_snapshots_and_resolves_provider() {
         let (state, dir) = state();
-        state.store.put("agent", &json!({"id":"a"}));
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a"}));
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"s","agentId":"a","providerId":"provider-a","model":"local-rust"}),
         );
         state
@@ -898,7 +894,7 @@ mod tests {
         let second = enqueue(&state, "s", "", "").unwrap();
         assert_ne!(first["id"], second["id"]);
         assert_eq!(first["input"]["throughMessageId"], "one");
-        assert_eq!(state.store.count("job"), 2);
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 2);
         assert_eq!(second["input"]["throughMessageId"], "two");
         assert_eq!(second["input"]["providerId"], "provider-a");
         assert_eq!(second["input"]["model"], "local-rust");
@@ -908,17 +904,15 @@ mod tests {
     #[test]
     fn deterministic_completion_does_not_block_semantic_learning() {
         let (state, dir) = state();
-        state.store.put("agent", &json!({"id":"a"}));
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a"}));
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"s","agentId":"a","providerId":"provider-a","model":"m"}),
         );
         state.store.write_message(
             &json!({"id":"u1","session_id":"s","role":"user","content":"기억해"}),
         );
         let scope = MemoryScope::for_session(&state.store, "s", Some("a"));
-        state.store.put(
-            "learning_checkpoint",
+        state.store.put(crate::kinds::learning::LEARNING_CHECKPOINT,
             &json!({
                 "id": checkpoint_id(&scope, false),
                 "sessionId": "s",
@@ -930,8 +924,7 @@ mod tests {
         let semantic = enqueue_semantic(&state, "s", "", "").expect("semantic job");
         assert_eq!(semantic["input"]["semantic"], true);
         assert_eq!(semantic["input"]["throughMessageId"], "u1");
-        state.store.put(
-            "learning_checkpoint",
+        state.store.put(crate::kinds::learning::LEARNING_CHECKPOINT,
             &json!({
                 "id": checkpoint_id(&scope, true),
                 "sessionId": "s",
@@ -946,17 +939,15 @@ mod tests {
     #[test]
     fn completed_deterministic_job_does_not_block_semantic_enqueue() {
         let (state, dir) = state();
-        state.store.put("agent", &json!({"id":"a"}));
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a"}));
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"s","agentId":"a","providerId":"provider-a","model":"m"}),
         );
         state.store.write_message(
             &json!({"id":"u1","session_id":"s","role":"user","content":"기억해"}),
         );
         let first = enqueue(&state, "s", "", "").unwrap();
-        state.store.patch_if(
-            "job",
+        state.store.patch_if(crate::kinds::job::JOB,
             first["id"].as_str().unwrap(),
             "status",
             &json!("queued"),
@@ -972,19 +963,17 @@ mod tests {
     fn explicit_room_learning_freezes_each_actor_provider_instead_of_last_speaker() {
         let (state, dir) = state();
         for (id, provider, model) in [("a", "pa", "ma"), ("b", "pb", "mb")] {
-            state.store.put(
-                "agent",
+            state.store.put(crate::kinds::agent::AGENT,
                 &json!({"id":id,"providerId":provider,"model":model}),
             );
             state
                 .store
-                .put("provider", &json!({"id":provider,"model":model}));
+                .put(crate::kinds::provider::PROVIDER, &json!({"id":provider,"model":model}));
         }
         state
             .store
-            .put("room", &json!({"id":"r","agentIds":["a","b"]}));
-        state.store.put(
-            "session",
+            .put(crate::kinds::room::ROOM, &json!({"id":"r","agentIds":["a","b"]}));
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"s","roomId":"r","providerId":"pb","model":"mb"}),
         );
         state.store.write_message(&json!({"id":"owner","session_id":"s","role":"user","content":"공통 선호","metadata":{"authorKind":"owner"}}));
@@ -1004,18 +993,17 @@ mod tests {
     fn per_agent_watermarks_are_isolated_and_deduplicated() {
         let (state, dir) = state();
         for (id, provider, model) in [("a", "pa", "ma"), ("b", "pb", "mb")] {
-            state.store.put(
-                "agent",
+            state.store.put(crate::kinds::agent::AGENT,
                 &json!({"id":id,"providerId":provider,"model":model}),
             );
             state
                 .store
-                .put("provider", &json!({"id":provider,"model":model}));
+                .put(crate::kinds::provider::PROVIDER, &json!({"id":provider,"model":model}));
         }
         state
             .store
-            .put("room", &json!({"id":"r","agentIds":["a","b"]}));
-        state.store.put("session", &json!({"id":"s","roomId":"r"}));
+            .put(crate::kinds::room::ROOM, &json!({"id":"r","agentIds":["a","b"]}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s","roomId":"r"}));
         for (id, agent, content) in [
             ("owner", Value::Null, "공통 요청"),
             ("a1", json!("a"), "A 발언"),
@@ -1040,7 +1028,7 @@ mod tests {
         let a2 = enqueue_for_agent_through(&state, "s", Some("a"), "", "", Some("a2")).unwrap();
         assert_eq!(a2["input"]["throughMessageId"], "a2");
         assert_ne!(a1["id"], a2["id"]);
-        assert_eq!(state.store.count("job"), 3);
+        assert_eq!(state.store.count(crate::kinds::job::JOB), 3);
         let _ = std::fs::remove_dir_all(dir);
     }
     #[tokio::test]
@@ -1075,12 +1063,10 @@ mod tests {
             .with_state(mock.clone());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let (state, dir) = state();
-        state.store.put(
-            "provider",
+        state.store.put(crate::kinds::provider::PROVIDER,
             &json!({"id":"p","model":"fake-model","baseUrl":format!("http://{addr}")}),
         );
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"s","agentId":"a","providerId":"p","model":"fake-model"}),
         );
         state.store.write_message(&json!({"id":"u1","session_id":"s","role":"user","agent_id":"a","content":"답변은 한국어로 작성해"}));
@@ -1088,9 +1074,8 @@ mod tests {
         state.store.write_message(&json!({"id":"failed","session_id":"s","role":"tool","tool_call_id":"failure","agent_id":"a","content":"{\"error\":\"배포 실패\"}"}));
         state
             .store
-            .put("execution", &json!({"id":"exec","sessionId":"s"}));
-        state.store.put(
-            "execution_operation",
+            .put(crate::kinds::execution::EXECUTION, &json!({"id":"exec","sessionId":"s"}));
+        state.store.put(crate::kinds::execution::EXECUTION_OPERATION,
             &json!({"callId":"failure","runId":"exec","status":"failed"}),
         );
         let context = JobContext::new(state.clone(), "unit-learning-job".into());
@@ -1108,7 +1093,7 @@ mod tests {
         let first_result = run(&context, &first_job).await.unwrap();
         assert_eq!(first_result["memories"], 1);
         assert_eq!(first_result["rejected"], 2);
-        let feedback = state.store.all("learning_feedback");
+        let feedback = state.store.all(crate::kinds::learning::LEARNING_FEEDBACK);
         assert_eq!(feedback.len(), 1);
         assert_eq!(feedback[0]["inserted"], 1);
         assert_eq!(feedback[0]["watermark"], "failed");
@@ -1120,7 +1105,7 @@ mod tests {
             }
         }
         assert!(saw_feedback);
-        let initial = state.store.all("memory").pop().unwrap();
+        let initial = state.store.all(crate::kinds::memory::MEMORY).pop().unwrap();
         assert_eq!(initial["text"], "답변은 한국어로 작성해");
         assert_eq!(initial["sourceRole"], "user");
         assert!(initial.get("summary").is_none());
@@ -1145,7 +1130,7 @@ mod tests {
         assert_eq!(
             state
                 .store
-                .get("memory", initial["id"].as_str().unwrap())
+                .get(crate::kinds::memory::MEMORY, initial["id"].as_str().unwrap())
                 .unwrap()["status"],
             "superseded"
         );
@@ -1154,12 +1139,11 @@ mod tests {
         assert_eq!(
             state
                 .store
-                .get("learning_checkpoint", &checkpoint_id(&scope, true))
+                .get(crate::kinds::learning::LEARNING_CHECKPOINT, &checkpoint_id(&scope, true))
                 .unwrap()["throughMessageId"],
             "u2"
         );
-        state.store.put(
-            "session",
+        state.store.put(crate::kinds::session::SESSION,
             &json!({"id":"bot-session","channelContext":{"authorIsBot":true}}),
         );
         state.store.write_message(&json!({"id":"bot-source","session_id":"bot-session","role":"user","content":"배포가 성공했다고 봇이 말함"}));
@@ -1200,7 +1184,7 @@ mod tests {
     #[tokio::test]
     async fn automatic_learning_never_calls_a_model() {
         let (state, dir) = state();
-        state.store.put("session", &json!({"id":"s","agentId":"a"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s","agentId":"a"}));
         state.store.write_message(&json!({
             "id":"u1","session_id":"s","role":"user","agent_id":"a",
             "content":"앞으로 답변은 항상 한국어로만 해"
@@ -1218,8 +1202,8 @@ mod tests {
             result["memories"].as_u64().unwrap_or(0) >= 1,
             "deterministic distillation found nothing: {result}"
         );
-        assert_eq!(state.store.all("learning_feedback").len(), 1);
-        assert!(state.store.all("memory").iter().any(|memory| {
+        assert_eq!(state.store.all(crate::kinds::learning::LEARNING_FEEDBACK).len(), 1);
+        assert!(state.store.all(crate::kinds::memory::MEMORY).iter().any(|memory| {
             memory["text"].as_str().unwrap_or("").contains("한국어")
         }));
         let _ = std::fs::remove_dir_all(dir);

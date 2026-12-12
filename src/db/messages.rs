@@ -52,7 +52,7 @@ impl Store {
             params![id, record.to_string()]).ok()?;
         tx.commit().ok()?;
         drop(conn);
-        self.get("attachment", id)
+        self.get(crate::kinds::infrastructure::ATTACHMENT, id)
     }
 
     pub fn attachment_source(&self, id: &str) -> Option<Vec<u8>> {

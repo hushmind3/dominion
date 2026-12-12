@@ -243,7 +243,7 @@ fn retain_verified_owner_facts(
     // gets slower as unrelated rooms accumulate.
     let allowed=prior_dependencies.iter()
         .filter(|dep|dep["kind"]=="room_state")
-        .filter_map(|dep|dep["id"].as_str().and_then(|id|state.store.get("room_state",id)))
+        .filter_map(|dep|dep["id"].as_str().and_then(|id|state.store.get(crate::kinds::room::ROOM_STATE,id)))
         .flat_map(|record|record["facts"].as_array().cloned().unwrap_or_default())
         .filter(|fact|fact["status"]=="active")
         .filter_map(|fact| {
@@ -306,7 +306,7 @@ pub(crate) fn project(
         return (clean(), None);
     };
     let Some(participant) = plan["participantId"].as_str()
-        .and_then(|id| state.store.get("participant_conversation", id)) else { return (clean(), None) };
+        .and_then(|id| state.store.get(crate::kinds::agent::PARTICIPANT_CONVERSATION, id)) else { return (clean(), None) };
     // The source is frozen by the runtime, not inferred from a mutable latest
     // owner message while another room round could already be running.
     // Rotate legacy batch-based views once; otherwise old aggregate evidence
@@ -450,8 +450,8 @@ pub(crate) fn project(
         let seen = frames.iter().filter_map(|frame|frame["key"].as_str().map(str::to_string))
             .collect::<std::collections::HashSet<_>>();
         frames.extend(appended.iter().filter(|frame|!seen.contains(frame["key"].as_str().unwrap_or(""))).cloned());
-        let session = state.store.get("session", session_id).unwrap_or(Value::Null);
-        let room = session["roomId"].as_str().and_then(|id|state.store.get("room", id));
+        let session = state.store.get(crate::kinds::session::SESSION, session_id).unwrap_or(Value::Null);
+        let room = session["roomId"].as_str().and_then(|id|state.store.get(crate::kinds::room::ROOM, id));
         // Independent bounded epoch budget: the 2k per-request selector is
         // not an instruction to evict a useful cacheable prefix every turn.
         let fixed = super::room_context::input_estimate(&[wire_message(&messages[0])], tools);
@@ -470,8 +470,8 @@ pub(crate) fn project(
         // intentionally discard old frames. Only a budget rotation can carry
         // independently verified immutable owner evidence forward.
         if reason == Some("history_budget") {
-            let session=state.store.get("session",session_id).unwrap_or(Value::Null);
-            let room=session["roomId"].as_str().and_then(|id|state.store.get("room",id));
+            let session=state.store.get(crate::kinds::session::SESSION,session_id).unwrap_or(Value::Null);
+            let room=session["roomId"].as_str().and_then(|id|state.store.get(crate::kinds::room::ROOM,id));
             let fixed=super::room_context::input_estimate(&[wire_message(&messages[0])],tools);
             let allowance=working_view_allowance(room.as_ref(),provider,fixed);
             carried_owner_facts=retain_verified_owner_facts(
@@ -534,12 +534,12 @@ pub(crate) fn project(
 pub(crate) fn commit_projection(state: &AppState, plan: &Value, message: &Value, mut projection: Projection) {
     let Some(saved) = message["id"].as_str().and_then(|id|state.store.message(id)) else { return };
     let Some(participant_id) = plan["participantId"].as_str() else { return };
-    let Some(record) = state.store.get("participant_conversation", participant_id) else { return };
+    let Some(record) = state.store.get(crate::kinds::agent::PARTICIPANT_CONVERSATION, participant_id) else { return };
     if record["lastReplyMessageId"] != saved["id"] { return; }
     let rendered = super::context::render_history(state, saved["session_id"].as_str().unwrap_or(""),
         saved["agent_id"].as_str(), &[saved.clone()], Vec::new());
     projection.frames.extend(rendered.iter().map(|row|json!({"key":saved["id"],"message":wire_message(row)})));
-    let _ = state.store.patch_if("participant_conversation", participant_id, "lastReplyMessageId", &saved["id"], &json!({
+    let _ = state.store.patch_if(crate::kinds::agent::PARTICIPANT_CONVERSATION, participant_id, "lastReplyMessageId", &saved["id"], &json!({
         "workingView":{"signature":projection.signature,"epoch":projection.epoch,"frames":projection.frames,"dependencies":projection.dependencies},
     }));
 }
@@ -552,8 +552,8 @@ pub(crate) fn prepare(
     let participant_id = format!("participant-{}", stable_id(&[
         "participant-session-v1", session_id, request.agent_id.as_deref().unwrap_or(""),
     ]));
-    let participant = state.store.get("participant_conversation", &participant_id)
-        .or_else(||state.store.put_if_absent("participant_conversation", &json!({
+    let participant = state.store.get(crate::kinds::agent::PARTICIPANT_CONVERSATION, &participant_id)
+        .or_else(||state.store.put_if_absent(crate::kinds::agent::PARTICIPANT_CONVERSATION, &json!({
             "id":participant_id,"sessionId":session_id,"agentId":request.agent_id,
             "createdAt":chrono::Utc::now().to_rfc3339(),
         }))).ok_or("봇의 공통 대화 상태를 저장할 수 없습니다.")?;
@@ -579,14 +579,14 @@ pub(crate) fn prepare(
     // Use the room session for identical provider/model routes so all nine
     // speakers can land on the same prefix-cache instance. Durable history
     // and response IDs remain isolated by the participant-specific scope.
-    let cache_routing_affinity = if state.store.get("session",session_id)
+    let cache_routing_affinity = if state.store.get(crate::kinds::session::SESSION,session_id)
         .is_some_and(|session|session["roomId"].is_string())
     {
         stable_id(&["cloudflare-room-cache-v1",session_id,&provider.id,
             &provider.base_url,&provider.model,
             provider.account_id.as_deref().unwrap_or(""),&provider.kind])
     } else { affinity.clone() };
-    let previous = state.store.get("model_conversation", &id);
+    let previous = state.store.get(crate::kinds::infrastructure::MODEL_CONVERSATION, &id);
     let same_prefix = previous.as_ref().is_some_and(|record|record["prefixDigest"] == prefix);
     let mut record = previous.unwrap_or_else(||json!({
         "id":id,"sessionId":session_id,"agentId":request.agent_id,
@@ -599,7 +599,7 @@ pub(crate) fn prepare(
     record["cacheKey"] = json!(key);
     record["prefixDigest"] = json!(prefix);
     record["lastRequestedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    state.store.put("model_conversation", &record)
+    state.store.put(crate::kinds::infrastructure::MODEL_CONVERSATION, &record)
         .ok_or("봇의 지속 대화 상태를 저장할 수 없습니다.")?;
     Ok(json!({
         "id":id,"participantId":participant_id,"transport":provider.kind,"mode":"prefix-reuse",
@@ -617,17 +617,17 @@ pub(crate) fn prepare(
 pub(crate) fn commit(state: &AppState, continuity: &Value, message: &Value) {
     let Some(id) = continuity["id"].as_str() else { return };
     let Some(saved) = message["id"].as_str().and_then(|id|state.store.message(id)) else { return };
-    let Some(record) = state.store.get("model_conversation", id) else { return };
+    let Some(record) = state.store.get(crate::kinds::infrastructure::MODEL_CONVERSATION, id) else { return };
     if saved["role"] != "assistant" || saved["session_id"] != record["sessionId"]
         || saved["agent_id"] != record["agentId"] { return; }
-    if state.store.patch_if("model_conversation", id, "cacheKey", &continuity["cacheKey"], &json!({
+    if state.store.patch_if(crate::kinds::infrastructure::MODEL_CONVERSATION, id, "cacheKey", &continuity["cacheKey"], &json!({
         "lastReplyMessageId":saved["id"],
         "lastSourceMessageId":saved["metadata"]["replyToMessageId"],
         "lastCompletedAt":chrono::Utc::now().to_rfc3339(),
         "lastUsage":saved["metadata"]["usage"],
     })).is_none() {return;}
     if let Some(participant_id) = continuity["participantId"].as_str() {
-        let _ = state.store.patch_if("participant_conversation", participant_id, "lastReplyMessageId", &continuity["participantBaseReplyMessageId"], &json!({
+        let _ = state.store.patch_if(crate::kinds::agent::PARTICIPANT_CONVERSATION, participant_id, "lastReplyMessageId", &continuity["participantBaseReplyMessageId"], &json!({
             "lastReplyMessageId":saved["id"],"lastSourceMessageId":saved["metadata"]["replyToMessageId"],
             "lastCompletedAt":chrono::Utc::now().to_rfc3339(),"lastRouteId":id,
         }));
@@ -707,7 +707,7 @@ fn feature_id(provider: &ProviderRef, wire: CacheWire) -> String {
 }
 
 pub(super) fn note_hint(state: &AppState, provider: &ProviderRef, wire: CacheWire, accepted: bool, status: u16) {
-    state.store.put("provider_wire_feature", &json!({
+    state.store.put(crate::kinds::provider::PROVIDER_WIRE_FEATURE, &json!({
         "id":feature_id(provider,wire), "field":wire.field(), "accepted":accepted,
         "observedAt":chrono::Utc::now().to_rfc3339(), "httpStatus":status,
         "expiresAt":if accepted {Value::Null} else {json!(chrono::Utc::now().timestamp()+86400)},
@@ -730,16 +730,16 @@ use openai_explicit_cache::{openai_explicit_prefix_supported,explicit_prefix_dis
     mark_openai_explicit_prefix,record_explicit_rejection};
 
 fn opencode_go_provider(state:&AppState, provider:&ProviderRef)->bool {
-    state.store.get("provider",&provider.id)
+    state.store.get(crate::kinds::provider::PROVIDER,&provider.id)
         .is_some_and(|record|record["integration"]=="opencode-go")
 }
 
 /// Both HTTP and WebSocket must send the same negotiated cache identity.
 pub(super) fn hinted_body(state: &AppState, provider: &ProviderRef, original: &Value, plan: &mut Value, wire: CacheWire) -> Value {
-    let known=state.store.get("provider_wire_feature", &feature_id(provider,wire));
+    let known=state.store.get(crate::kinds::provider::PROVIDER_WIRE_FEATURE, &feature_id(provider,wire));
     let disabled=known.as_ref().is_some_and(|record|record["accepted"]==false
         && record["expiresAt"].as_i64().is_some_and(|until|until>chrono::Utc::now().timestamp()));
-    let declared_disabled=state.store.get("provider",&provider.id)
+    let declared_disabled=state.store.get(crate::kinds::provider::PROVIDER,&provider.id)
         .is_some_and(|record|crate::engine::gateway::ModelCapabilities::
             for_route(&record,&provider.model).prompt_cache==Some(false));
     let mut body=original.clone();
@@ -847,7 +847,7 @@ mod tests {
         let root=std::env::temp_dir().join(format!("dominion-cache-gate-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
         let provider=route();
-        state.store.put("provider",&json!({"id":"p","baseUrl":provider.base_url,
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"p","baseUrl":provider.base_url,
             "model":"model-a","capabilities":{"promptCache":true},
             "endpointId":"special","endpointCapabilities":{"special":{"promptCache":false}}})).unwrap();
         let original=json!({"input":[{"role":"user","content":"hello"}]});
@@ -872,7 +872,7 @@ mod tests {
         assert_eq!(second["samePrefixAsPreviousRequest"],true);
         commit(&state,&first,&json!({"id":"not-persisted"}));
         let id=first["id"].as_str().unwrap();
-        assert!(state.store.get("model_conversation",id).unwrap()["lastReplyMessageId"].is_null());
+        assert!(state.store.get(crate::kinds::infrastructure::MODEL_CONVERSATION,id).unwrap()["lastReplyMessageId"].is_null());
         let message=state.store.write_message(&json!({"session_id":"room:one","agent_id":"a","role":"assistant","content":"my previous answer","metadata":{"usage":{"cachedPromptTokens":0}}})).unwrap();
         commit(&state,&first,&message);
         let other=|provider:&ProviderRef,request:&TurnRequest,session:&str,prefix:&str|prepare(&state,provider,request,session,prefix,&json!({"effort":"low"})).unwrap();
@@ -895,10 +895,10 @@ mod tests {
         let changed_contract=other(&provider,&request,"room:one","edited room contract");
         assert_eq!(first["cacheKey"],changed_contract["cacheKey"]);
         assert_eq!(changed_contract["samePrefixAsPreviousRequest"],false);
-        state.store.put("agent",&json!({"id":"a","systemPrompt":"edited persona"}));
+        state.store.put(crate::kinds::agent::AGENT,&json!({"id":"a","systemPrompt":"edited persona"}));
         assert_ne!(first["cacheKey"],other(&provider,&request,"room:one","full persona")["cacheKey"]);
-        state.store.remove("agent","a");
-        assert!(!state.store.get("model_conversation",id).unwrap().to_string().contains("never-store-this"));
+        state.store.remove(crate::kinds::agent::AGENT,"a");
+        assert!(!state.store.get(crate::kinds::infrastructure::MODEL_CONVERSATION,id).unwrap().to_string().contains("never-store-this"));
         for kind in ["openai","anthropic","ollama","llamacpp","lmstudio"] {
             let mut changed=provider.clone();changed.kind=kind.into();changed.model=format!("{kind}-test");
             let transferred=other(&changed,&request,"room:one","full persona");
@@ -1040,8 +1040,8 @@ mod tests {
         let server=tokio::spawn(async move{axum::serve(listener,app).await.unwrap()});
         let root=std::env::temp_dir().join(format!("dominion-cloudflare-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
-        state.store.put("session",&json!({"id":"room:nine","roomId":"nine"})).unwrap();
-        state.store.put("session",&json!({"id":"private","agentId":"a"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"room:nine","roomId":"nine"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private","agentId":"a"})).unwrap();
         let mut provider=route();provider.base_url=format!("http://{address}");
         provider.kind="cloudflare".into();
         let client=reqwest::Client::new();
@@ -1091,7 +1091,7 @@ mod tests {
         let server=tokio::spawn(async move{axum::serve(listener,app).await.unwrap()});
         let root=std::env::temp_dir().join(format!("dominion-opencode-go-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
-        state.store.put("provider",&json!({"id":"p","integration":"opencode-go"})).unwrap();
+        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"p","integration":"opencode-go"})).unwrap();
         let mut provider=route();provider.base_url=format!("http://{address}");provider.kind="openai".into();
         let request=TurnRequest::from_value(&json!({"agentId":"a","input":"hello"})).unwrap();
         let mut plan=prepare(&state,&provider,&request,"room:one","identity",&json!({})).unwrap();
@@ -1112,9 +1112,9 @@ mod tests {
     fn room_status_reuses_content_key_then_rotates_on_changed_status_without_losing_owner_facts() {
         let root=std::env::temp_dir().join(format!("dominion-room-snapshot-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
-        state.store.put("session",&json!({"id":"room:r","roomId":"r"})).unwrap();
-        state.store.put("room",&json!({"id":"r","contextBudgetTokens":12000})).unwrap();
-        state.store.put("room_state",&json!({"id":"state-1","facts":[
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"room:r","roomId":"r"})).unwrap();
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"r","contextBudgetTokens":12000})).unwrap();
+        state.store.put(crate::kinds::room::ROOM_STATE,&json!({"id":"state-1","facts":[
             {"id":"fact","status":"active","kind":"decision","text":"KEEP_OWNER_DECISION",
                 "sourceMessageId":"o1","verifiedLocalOwner":true}
         ]})).unwrap();
@@ -1178,9 +1178,9 @@ mod tests {
     fn owner_fact_selection_reuses_prefix_and_appends_missing_facts_until_real_revision() {
         let root=std::env::temp_dir().join(format!("dominion-owner-delta-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
-        state.store.put("session",&json!({"id":"room:r","roomId":"r"}));
-        state.store.put("room",&json!({"id":"r","contextBudgetTokens":12000}));
-        state.store.put("room_state",&json!({"id":"owner-record","facts":[
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"room:r","roomId":"r"}));
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"r","contextBudgetTokens":12000}));
+        state.store.put(crate::kinds::room::ROOM_STATE,&json!({"id":"owner-record","facts":[
             {"id":"fact-a","status":"active","text":"alpha fact","sourceMessageId":"owner1"}
         ]}));
         let request=TurnRequest::from_value(&json!({"input":"remember","agentId":"a"})).unwrap();
@@ -1204,11 +1204,11 @@ mod tests {
         commit_projection(&state,&first,&answer,pending.unwrap());
         // A genuinely new confirmed fact must be appendable too, not only a
         // different lexical subset of an unchanged state record.
-        let mut augmented=state.store.get("room_state","owner-record").unwrap();
+        let mut augmented=state.store.get(crate::kinds::room::ROOM_STATE,"owner-record").unwrap();
         augmented["facts"].as_array_mut().unwrap().push(json!({
             "id":"fact-b","status":"active","text":"beta fact","sourceMessageId":"owner2"
         }));
-        state.store.put("room_state",&augmented);
+        state.store.put(crate::kinds::room::ROOM_STATE,&augmented);
         let mut second=prepare(&state,&provider,&request,"room:r","stable owner identity",&json!({})).unwrap();
         let (second_wire,pending)=project(&state,&provider,&messages("owner2",beta),&[],"room:r",&mut second);
         assert!(second["workingView"]["rebaseReason"].is_null(),"{second}");
@@ -1228,12 +1228,12 @@ mod tests {
             "already remembered owner facts must not be retransmitted");
         assert_eq!(serde_json::to_string(&third_wire).unwrap().matches("ALPHA_VERBATIM").count(),1);
         // Source evidence changes are a hard invalidation, not an append-only delta.
-        let mut edited=state.store.get("room_state","owner-record").unwrap();
+        let mut edited=state.store.get(crate::kinds::room::ROOM_STATE,"owner-record").unwrap();
         edited["facts"][0]["status"]=json!("superseded");
         edited["facts"].as_array_mut().unwrap().push(json!({
             "id":"fact-c","status":"active","text":"corrected fact","sourceMessageId":"owner4"
         }));
-        state.store.put("room_state",&edited);
+        state.store.put(crate::kinds::room::ROOM_STATE,&edited);
         let (replaced,_)=project(&state,&provider,&messages("owner4","- [correction] CORRECTED_ALPHA"),
             &[],"room:r",&mut third);
         assert_eq!(third["workingView"]["rebaseReason"],"context_evidence_changed");
@@ -1247,8 +1247,8 @@ mod tests {
     fn room_selector_budget_is_not_the_accumulated_cache_prefix_budget() {
         let root=std::env::temp_dir().join(format!("dominion-room-budget-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
-        state.store.put("session",&json!({"id":"room:r","roomId":"r"})).unwrap();
-        state.store.put("room",&json!({"id":"r","contextBudgetTokens":2000})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"room:r","roomId":"r"})).unwrap();
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"r","contextBudgetTokens":2000})).unwrap();
         let request=TurnRequest::from_value(&json!({"input":"continue","agentId":"a"})).unwrap();
         let provider=route();
         let system=|source:&str|json!({"role":"system","content":"stable identity","_dominion_source":source});
@@ -1272,7 +1272,7 @@ mod tests {
         assert!(next["workingView"]["estimatedReusedHistoryTokens"].as_u64().unwrap()>0);
         assert!(next["workingView"]["estimatedInputTokens"].as_u64().unwrap()>2_000);
         assert_eq!(working_view_allowance(
-            state.store.get("room","r").as_ref(),&provider,0),8_000);
+            state.store.get(crate::kinds::room::ROOM,"r").as_ref(),&provider,0),8_000);
         assert_eq!(working_view_allowance(
             Some(&json!({"contextBudgetTokens":2_000,
                 "workingViewBudgetTokens":u64::MAX})),&provider,0),40_000,
@@ -1281,7 +1281,7 @@ mod tests {
         small.context_tokens=Some(4_200);
         small.max_output_tokens=Some(1_000);
         assert_eq!(working_view_allowance(
-            state.store.get("room","r").as_ref(),&small,200),3_000,
+            state.store.get(crate::kinds::room::ROOM,"r").as_ref(),&small,200),3_000,
             "provider capacity minus reserved output and fixed prompt is hard");
         drop(state);
         std::fs::remove_dir_all(root).unwrap();
@@ -1304,7 +1304,7 @@ mod tests {
     fn private_context_epoch_keeps_stable_snapshot_and_invalidates_corrections() {
         let root=std::env::temp_dir().join(format!("dominion-private-context-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
-        state.store.put("session",&json!({"id":"private:cache"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private:cache"})).unwrap();
         let provider=route();
         let request=TurnRequest::from_value(&json!({"input":"hello","agentId":"a"})).unwrap();
         let snapshot=|value:&str|json!({"role":"user",
@@ -1350,7 +1350,7 @@ mod tests {
     fn private_retrieval_suffix_is_sent_once_and_not_persisted_as_history() {
         let root=std::env::temp_dir().join(format!("dominion-private-volatile-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
-        state.store.put("session",&json!({"id":"private:volatile"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private:volatile"})).unwrap();
         let provider=route();
         let request=TurnRequest::from_value(&json!({"input":"hello","agentId":"a"})).unwrap();
         let messages=|id:&str, context:&str|vec![
@@ -1367,7 +1367,7 @@ mod tests {
             "role":"assistant","content":"answer one"})).unwrap();
         commit(&state,&first,&saved);
         commit_projection(&state,&first,&saved,pending.unwrap());
-        let participant=state.store.get("participant_conversation",first["participantId"].as_str().unwrap()).unwrap();
+        let participant=state.store.get(crate::kinds::agent::PARTICIPANT_CONVERSATION,first["participantId"].as_str().unwrap()).unwrap();
         assert!(!participant["workingView"].to_string().contains("CURRENT_MEMORY"),
             "turn-local retrieval must not persist into the reusable working view");
         let mut second=prepare(&state,&provider,&request,"private:volatile","stable private instructions",&json!({})).unwrap();
@@ -1396,10 +1396,10 @@ mod tests {
     fn budget_rotation_carries_only_valid_owner_facts_not_old_transcript() {
         let root=std::env::temp_dir().join(format!("dominion-verified-budget-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
-        state.store.put("session",&json!({"id":"room:r","roomId":"r"})).unwrap();
-        state.store.put("room",&json!({"id":"r",
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"room:r","roomId":"r"})).unwrap();
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"r",
             "contextBudgetTokens":400,"workingViewBudgetTokens":900})).unwrap();
-        state.store.put("room_state",&json!({"id":"owner-record","facts":[
+        state.store.put(crate::kinds::room::ROOM_STATE,&json!({"id":"owner-record","facts":[
             {"id":"a","kind":"decision","status":"active","text":"PRESERVE_ALPHA",
                 "verifiedLocalOwner":true,"sourceMessageId":"o1"},
             {"id":"b","kind":"decision","status":"active","text":"PRESERVE_BETA",
@@ -1437,9 +1437,9 @@ mod tests {
             "bounded rebase drops old optional transcript but retains owner facts");
         // An actual owner correction clears old evidence even if there was
         // enough space in the previous epoch.
-        let mut changed=state.store.get("room_state","owner-record").unwrap();
+        let mut changed=state.store.get(crate::kinds::room::ROOM_STATE,"owner-record").unwrap();
         changed["facts"][0]["status"]=json!("superseded");
-        state.store.put("room_state",&changed);
+        state.store.put(crate::kinds::room::ROOM_STATE,&changed);
         let (corrected,_)=project(&state,&provider,&frames("o3","PRESERVE_BETA",false),&[],"room:r",&mut second);
         assert_eq!(second["workingView"]["rebaseReason"],"context_evidence_changed");
         assert!(!serde_json::to_string(&corrected).unwrap().contains("PRESERVE_ALPHA"));
@@ -1451,8 +1451,8 @@ mod tests {
     fn committed_working_view_keeps_wire_prefix_when_selection_slides_and_routes_change() {
         let root=std::env::temp_dir().join(format!("dominion-projection-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
-        state.store.put("session",&json!({"id":"room:test","roomId":"test"}));
-        state.store.put("room",&json!({"id":"test","contextBudgetTokens":2000}));
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"room:test","roomId":"test"}));
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"test","contextBudgetTokens":2000}));
         let request=TurnRequest::from_value(&json!({"input":"same words","agentId":"a"})).unwrap();
         let provider=route();
         let frame=|id:&str, text:&str|json!({"role":"user","content":text,"_dominion_frame":id});
@@ -1461,7 +1461,7 @@ mod tests {
         let mut plan=prepare(&state,&provider,&request,"room:test","full immutable identity",&json!({})).unwrap();
         let (first_wire,pending)=project(&state,&provider,&first,&[],"room:test",&mut plan);
         assert!(!json!(first_wire).to_string().contains("_dominion_"));
-        assert!(state.store.get("participant_conversation",plan["participantId"].as_str().unwrap()).unwrap()["workingView"].is_null(),"uncommitted requests cannot change the working view");
+        assert!(state.store.get(crate::kinds::agent::PARTICIPANT_CONVERSATION,plan["participantId"].as_str().unwrap()).unwrap()["workingView"].is_null(),"uncommitted requests cannot change the working view");
         let saved=state.store.write_message(&json!({"session_id":"room:test","agent_id":"a","role":"assistant","content":"I remember","metadata":{"replyToMessageId":"owner-1"}})).unwrap();
         commit(&state,&plan,&saved);
         commit_projection(&state,&plan,&saved,pending.unwrap());
@@ -1485,14 +1485,14 @@ mod tests {
         // The selection cap and cumulative prefix epoch are independent.
         // Force a rotation with the latter instead of relying on the old
         // conflation of both budgets.
-        state.store.put("room",&json!({"id":"test","contextBudgetTokens":1,"workingViewBudgetTokens":1}));
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"test","contextBudgetTokens":1,"workingViewBudgetTokens":1}));
         let (bounded,_)=project(&state,&changed,&second,&[],"room:test",&mut second_plan);
         assert_eq!(second_plan["workingView"]["rebaseReason"],"history_budget");
         assert_eq!(bounded.len(),second.len());
         drop(state);
         let restored=super::tests::state(&root);
         let mut resumed=prepare(&restored,&provider,&request,"room:test","full immutable identity",&json!({})).unwrap();
-        restored.store.put("room",&json!({"id":"test","contextBudgetTokens":2000}));
+        restored.store.put(crate::kinds::room::ROOM,&json!({"id":"test","contextBudgetTokens":2000}));
         let (after_restart,_)=project(&restored,&provider,&second,&[],"room:test",&mut resumed);
         assert_eq!(after_restart,second_wire);
         drop(restored);
@@ -1503,8 +1503,8 @@ mod tests {
     fn replay_does_not_duplicate_tool_pairs_or_retain_revoked_knowledge() {
         let root=std::env::temp_dir().join(format!("dominion-projection-tools-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
-        state.store.put("session",&json!({"id":"s"}));
-        state.store.put("skill",&json!({"id":"skill","instructions":"old procedure","enabled":true}));
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"s"}));
+        state.store.put(crate::kinds::agent::SKILL,&json!({"id":"skill","instructions":"old procedure","enabled":true}));
         let request=TurnRequest::from_value(&json!({"input":"work","agentId":"a"})).unwrap();
         let provider=route();
         let deps=dependencies(&state,&[json!({"kind":"skill","id":"skill"})]);
@@ -1516,7 +1516,7 @@ mod tests {
         let (_,pending)=project(&state,&provider,&messages,&[],"s",&mut plan);
         let saved=state.store.write_message(&json!({"session_id":"s","agent_id":"a","role":"assistant","content":"finished","metadata":{"replyToMessageId":"owner1"}})).unwrap();
         commit(&state,&plan,&saved);commit_projection(&state,&plan,&saved,pending.unwrap());
-        state.store.patch_if("skill","skill","enabled",&json!(true),&json!({"lastUsedAt":"new telemetry","useCount":100}));
+        state.store.patch_if(crate::kinds::agent::SKILL,"skill","enabled",&json!(true),&json!({"lastUsedAt":"new telemetry","useCount":100}));
         let mut replay=vec![system.clone(),call,result,json!({"role":"user","content":"next","_dominion_frame":"owner2"})];
         replay[0]["_dominion_source"]=json!("owner2");
         replay[1]["_dominion_frame"]=json!("stored-call-row");replay[2]["_dominion_frame"]=json!("stored-result-row");
@@ -1525,7 +1525,7 @@ mod tests {
         assert!(next["workingView"]["rebaseReason"].is_null());
         assert_eq!(wire.iter().filter(|row|row["tool_calls"].is_array()).count(),1);
         assert_eq!(wire.iter().filter(|row|row["role"]=="tool").count(),1);
-        state.store.patch_if("skill","skill","enabled",&json!(true),&json!({"enabled":false}));
+        state.store.patch_if(crate::kinds::agent::SKILL,"skill","enabled",&json!(true),&json!({"enabled":false}));
         let mut fresh=vec![system,json!({"role":"user","content":"next","_dominion_frame":"owner2"})];
         fresh[0]["_dominion_source"]=json!("owner2");fresh[0]["_dominion_dependencies"]=json!([]);
         let (wire,_)=project(&state,&provider,&fresh,&[],"s",&mut next);
@@ -1542,10 +1542,10 @@ mod tests {
     fn retrieval_batches_and_ranking_updates_do_not_resend_identical_evidence() {
         let root=std::env::temp_dir().join(format!("dominion-evidence-delta-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
-        state.store.put("session",&json!({"id":"room:r","roomId":"r"}));
-        state.store.put("room",&json!({"id":"r","contextBudgetTokens":8000}));
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"room:r","roomId":"r"}));
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"r","contextBudgetTokens":8000}));
         for id in ["a","b"] {
-            state.store.put("memory",&json!({"id":id,"text":format!("FACT_{id}"),"scope":"shared","shareWithRooms":true,"status":"active","importance":0.8,"confidence":0.6}));
+            state.store.put(crate::kinds::memory::MEMORY,&json!({"id":id,"text":format!("FACT_{id}"),"scope":"shared","shareWithRooms":true,"status":"active","importance":0.8,"confidence":0.6}));
         }
         let request=TurnRequest::from_value(&json!({"input":"question","agentId":"agent"})).unwrap();
         let provider=route();
@@ -1561,7 +1561,7 @@ mod tests {
         let (wire,pending)=project(&state,&provider,&messages("owner1",&["a"]),&[],"room:r",&mut first);
         let reply=state.store.write_message(&json!({"session_id":"room:r","agent_id":"agent","role":"assistant","content":"chosen answer"})).unwrap();
         commit(&state,&first,&reply);commit_projection(&state,&first,&reply,pending.unwrap());
-        state.store.patch_if("memory","a","status",&json!("active"),&json!({"importance":0.99,"confidence":0.9,"revision":"ranking-update","supportingCases":["another observation"]}));
+        state.store.patch_if(crate::kinds::memory::MEMORY,"a","status",&json!("active"),&json!({"importance":0.99,"confidence":0.9,"revision":"ranking-update","supportingCases":["another observation"]}));
         let mut next=prepare(&state,&provider,&request,"room:r","FULL_PERSONA",&json!({})).unwrap();
         let (next_wire,_)=project(&state,&provider,&messages("owner2",&["a","b"]),&[],"room:r",&mut next);
         assert!(next["workingView"]["rebaseReason"].is_null(),"{next}");
@@ -1571,10 +1571,10 @@ mod tests {
         assert_eq!(text.matches("FACT_b").count(),1);
         assert!(!text.contains("sourceMessageIds"),"null fields are not evidence");
         // Changes to actual provenance and revocation still invalidate old data.
-        state.store.patch_if("memory","a","status",&json!("active"),&json!({"sourceAuthors":["a different author"]}));
+        state.store.patch_if(crate::kinds::memory::MEMORY,"a","status",&json!("active"),&json!({"sourceAuthors":["a different author"]}));
         project(&state,&provider,&messages("owner2",&["a","b"]),&[],"room:r",&mut next);
         assert_eq!(next["workingView"]["rebaseReason"],"context_evidence_changed");
-        state.store.patch_if("memory","a","status",&json!("active"),&json!({"status":"archived"}));
+        state.store.patch_if(crate::kinds::memory::MEMORY,"a","status",&json!("active"),&json!({"status":"archived"}));
         let (revoked,_)=project(&state,&provider,&messages("owner2",&["b"]),&[],"room:r",&mut next);
         assert!(!json!(revoked).to_string().contains("FACT_a"));
         drop(state);
@@ -1630,7 +1630,7 @@ mod tests {
         let body=hinted_body(&state,&provider,&original,&mut plan,CacheWire::Key);
         assert_eq!(body,original);assert_eq!(plan["cacheHintAcceptance"],false);
         let id=feature_id(&provider,CacheWire::Key);
-        state.store.patch_if("provider_wire_feature",&id,"accepted",&json!(false),&json!({"expiresAt":0}));
+        state.store.patch_if(crate::kinds::provider::PROVIDER_WIRE_FEATURE,&id,"accepted",&json!(false),&json!({"expiresAt":0}));
         assert_eq!(hinted_body(&state,&provider,&original,&mut plan,CacheWire::Key)["prompt_cache_key"],"stable-participant-key");
         drop(state);
         std::fs::remove_dir_all(root).unwrap();

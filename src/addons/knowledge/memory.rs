@@ -17,7 +17,7 @@ pub struct MemoryScope {
 
 impl MemoryScope {
     pub fn for_session(store: &Store, session_id: &str, agent_id: Option<&str>) -> Self {
-        let session = store.get("session", session_id).unwrap_or(Value::Null);
+        let session = store.get(crate::kinds::session::SESSION, session_id).unwrap_or(Value::Null);
         let context = &session["channelContext"];
         let partition_key = if let Some(transport) = context["transport"].as_str() {
             // Include the connection: two bots can see different private channels
@@ -144,7 +144,7 @@ struct RecallCache {
 impl RecallCache {
     fn session<'a>(&'a mut self, store: &Store, id: &str) -> Option<&'a Value> {
         self.sessions.entry(id.to_string())
-            .or_insert_with(|| store.get("session", id)).as_ref()
+            .or_insert_with(|| store.get(crate::kinds::session::SESSION, id)).as_ref()
     }
 
     fn message<'a>(&'a mut self, store: &Store, id: &str) -> Option<&'a Value> {
@@ -211,7 +211,7 @@ pub(crate) use dominion_algorithms::memory::terms;
 
 fn active_kernel(store: &Store, kind: &str) -> Value {
     store
-        .all("algorithm")
+        .all(crate::kinds::improvement::ALGORITHM)
         .into_iter()
         .find(|algorithm| {
             algorithm["kind"].as_str() == Some(kind)
@@ -231,8 +231,8 @@ fn semantic_cache()->&'static Mutex<HashMap<String,SemanticScores>>{
     CACHE.get_or_init(||Mutex::new(HashMap::new()))
 }
 fn all_recall_records(store:&Store)->Vec<Value>{
-    let mut records=store.all("memory");
-    records.extend(store.all("memory_document_chunk").into_iter().map(|mut record|{
+    let mut records=store.all(crate::kinds::memory::MEMORY);
+    records.extend(store.all(crate::kinds::memory::MEMORY_DOCUMENT_CHUNK).into_iter().map(|mut record|{
         record["recordKind"]=json!("memory_document_chunk");record
     }));
     records
@@ -323,7 +323,7 @@ fn native_lineage_tier(store: &Store, cache: &mut RecallCache, record: &Value) -
     if record["source"]=="attachment" {
         let Some(ids)=record["sourceAttachmentIds"].as_array().filter(|ids|!ids.is_empty()) else{return 0};
         return if ids.iter().all(|value|value.as_str().is_some_and(|id|{
-            let metadata=store.get("attachment",id);
+            let metadata=store.get(crate::kinds::infrastructure::ATTACHMENT,id);
             metadata.as_ref().is_some_and(|metadata|
                 metadata["sourceSha256"]==record["sourceSha256"]
                     && store.attachment_source(id).is_some())
@@ -603,9 +603,9 @@ pub fn context_block_with_manifest_at(
             );
             let usage_id = format!("algorithm-usage-{}",
                 stable_id(&[execution_id, kind]));
-            if let Some(mut usage) = state.store.get("algorithm_usage", &usage_id) {
+            if let Some(mut usage) = state.store.get(crate::kinds::improvement::ALGORITHM_USAGE, &usage_id) {
                 usage["signalBasis"] = json!("lexical_ndcg_proxy");
-                state.store.put("algorithm_usage", &usage);
+                state.store.put(crate::kinds::improvement::ALGORITHM_USAGE, &usage);
             }
         }
     }
@@ -746,12 +746,12 @@ pub fn tool_message_succeeded(store: &Store, scope: &MemoryScope, message: &Valu
                 && value["status"].as_u64().is_none_or(|status| status < 400)
         });
     payload_ok
-        && store.all("execution_operation").iter().any(|operation| {
+        && store.all(crate::kinds::execution::EXECUTION_OPERATION).iter().any(|operation| {
             operation["callId"].as_str() == Some(call_id)
                 && operation["status"] == "completed"
                 && operation["runId"]
                     .as_str()
-                    .and_then(|id| store.get("execution", id))
+                    .and_then(|id| store.get(crate::kinds::execution::EXECUTION, id))
                     .is_some_and(|execution| execution["sessionId"] == scope.session_id)
         })
 }
@@ -779,7 +779,7 @@ pub fn save_grounded(
     evidence_quote: &str,
 ) -> Result<Value, String> {
     if store
-        .get("session", &scope.session_id)
+        .get(crate::kinds::session::SESSION, &scope.session_id)
         .is_some_and(|session| session["channelContext"]["authorIsBot"].as_bool() == Some(true))
     {
         return Err("봇 발언은 사용자 장기기억의 근거로 저장하지 않습니다.".into());
@@ -807,7 +807,7 @@ pub fn save_grounded(
     // enforced here rather than relying solely on the learner's prompt.
     let messages = store.messages(&scope.session_id);
     let is_room = store
-        .get("session", &scope.session_id)
+        .get(crate::kinds::session::SESSION, &scope.session_id)
         .is_some_and(|session| {
             session["roomId"].is_string() && !session["channelContext"]["transport"].is_string()
         });
@@ -863,7 +863,7 @@ pub fn save_grounded(
     let normalized = normalize(canonical);
     let normalized_key = key.map(normalize).filter(|key| !key.is_empty());
     let existing = store
-        .all("memory")
+        .all(crate::kinds::memory::MEMORY)
         .into_iter()
         .filter(|memory| {
             memory["partitionKey"].as_str() == Some(scope.partition_key.as_str())
@@ -995,15 +995,15 @@ mod tests {
         let db=store();
         let owner=scope(&db,"test-session","agent");
         let before=semantic_cache_key(&db,&owner,"Rust build");
-        db.put("memory",&json!({"id":"fact","text":"Rust build","partitionKey":"local","status":"active"}));
+        db.put(crate::kinds::memory::MEMORY,&json!({"id":"fact","text":"Rust build","partitionKey":"local","status":"active"}));
         let first=semantic_cache_key(&db,&owner,"Rust build");
         assert_ne!(before,first);
-        db.put("memory",&json!({"id":"fact","text":"Rust release","partitionKey":"local","status":"active"}));
+        db.put(crate::kinds::memory::MEMORY,&json!({"id":"fact","text":"Rust release","partitionKey":"local","status":"active"}));
         let corrected=semantic_cache_key(&db,&owner,"Rust build");
         assert_ne!(first,corrected);
-        db.put("job",&json!({"id":"unrelated","status":"completed"}));
+        db.put(crate::kinds::job::JOB,&json!({"id":"unrelated","status":"completed"}));
         assert_eq!(semantic_cache_key(&db,&owner,"Rust build"),corrected);
-        db.put("memory_document_chunk",&json!({"id":"document","text":"source"}));
+        db.put(crate::kinds::memory::MEMORY_DOCUMENT_CHUNK,&json!({"id":"document","text":"source"}));
         assert_ne!(semantic_cache_key(&db,&owner,"Rust build"),corrected);
     }
 
@@ -1011,29 +1011,29 @@ mod tests {
     fn historical_question_recalls_superseded_owner_memory_without_affecting_normal_recall() {
         let db = store();
         let scope = scope(&db, "s", "a");
-        db.put("memory", &json!({
+        db.put(crate::kinds::memory::MEMORY, &json!({
             "id":"old-model","text":"예전에 Ollama 모델을 썼다","type":"preference",
             "key":"model","scope":"agent","agentId":"a","partitionKey":"local",
             "status":"superseded","supersededBy":"middle-model","importance":0.9,
             "createdAt":"2026-01-01T00:00:00Z"
         }));
-        db.put("memory", &json!({
+        db.put(crate::kinds::memory::MEMORY, &json!({
             "id":"middle-model","text":"이전에는 Gemini 모델을 썼다","type":"preference",
             "key":"model","scope":"agent","agentId":"a","partitionKey":"local",
             "status":"superseded","supersededBy":"current-model","importance":0.9,
             "createdAt":"2026-01-15T00:00:00Z"
         }));
-        db.put("memory", &json!({
+        db.put(crate::kinds::memory::MEMORY, &json!({
             "id":"private-old","text":"예전에 SecretSphinx를 썼다","type":"preference",
             "key":"private-model","scope":"agent","agentId":"other-agent","partitionKey":"local",
             "status":"superseded","supersededBy":"private-current","importance":0.9
         }));
-        db.put("memory", &json!({
+        db.put(crate::kinds::memory::MEMORY, &json!({
             "id":"private-current","text":"현재 LocalFox를 쓴다","type":"preference",
             "key":"private-model","scope":"agent","agentId":"other-agent","partitionKey":"local",
             "status":"active","importance":0.9
         }));
-        db.put("memory", &json!({
+        db.put(crate::kinds::memory::MEMORY, &json!({
             "id":"current-model","text":"지금은 LM Studio 모델을 쓴다","type":"preference",
             "key":"model","scope":"agent","agentId":"a","partitionKey":"local",
             "status":"active","importance":0.9,"createdAt":"2026-02-01T00:00:00Z"
@@ -1048,19 +1048,19 @@ mod tests {
         assert_eq!(previous["retrievalSource"], "historical_revision");
         assert!(!historical.iter().any(|record| record["id"] == "private-old"),
             "historical recall must stay inside the current agent's memory scope");
-        assert_eq!(db.get("memory", "old-model").unwrap()["status"], "superseded");
+        assert_eq!(db.get(crate::kinds::memory::MEMORY, "old-model").unwrap()["status"], "superseded");
     }
 
     #[test]
     fn archived_owner_source_keeps_memory_provenance_after_chat_clear() {
         let db = store();
-        db.put("session", &json!({"id":"s"}));
+        db.put(crate::kinds::session::SESSION, &json!({"id":"s"}));
         let source = db.write_message(&json!({
             "id":"owner-source", "session_id":"s", "role":"user",
             "content":"저는 한국어 답변을 선호합니다.",
             "metadata":{"authorKind":"owner"}
         })).unwrap();
-        db.put("memory", &json!({
+        db.put(crate::kinds::memory::MEMORY, &json!({
             "id":"language-pref", "text":"저는 한국어 답변을 선호합니다.",
             "type":"preference", "scope":"agent", "agentId":"a",
             "partitionKey":"local", "sessionId":"s", "source":"user",
@@ -1091,12 +1091,11 @@ mod tests {
     fn retrieval_isolates_agents_and_discord_channels() {
         let db = store();
         for (session, channel) in [("a", "one"), ("b", "two")] {
-            db.put("session",&json!({"id":session,"channelContext":{"transport":"discord","connectionId":"bot","guildId":"guild","channelId":channel}}));
+            db.put(crate::kinds::session::SESSION,&json!({"id":session,"channelContext":{"transport":"discord","connectionId":"bot","guildId":"guild","channelId":channel}}));
         }
         let first = scope(&db, "a", "bot1");
-        db.put("memory",&json!({"id":"private","text":"Rust 빌드 절차","partitionKey":first.partition_key,"scope":"agent","agentId":"bot1"}));
-        db.put(
-            "memory",
+        db.put(crate::kinds::memory::MEMORY,&json!({"id":"private","text":"Rust 빌드 절차","partitionKey":first.partition_key,"scope":"agent","agentId":"bot1"}));
+        db.put(crate::kinds::memory::MEMORY,
             &json!({"id":"shared","text":"Rust 빌드 선호","scope":"shared"}),
         );
         assert_eq!(retrieve(&db, &first, "Rust", 10).len(), 1);
@@ -1116,7 +1115,7 @@ mod tests {
             ("z-old", "색상은 빨강", "2026-01-01T00:00:00.000001Z"),
             ("a-new", "색상은 파랑", "2026-01-01T00:00:00.000002Z"),
         ] {
-            db.put("memory",&json!({"id":id,"text":text,"key":"color","agentId":"a","scope":"agent","partitionKey":scope.partition_key,"learnedAt":learned_at}));
+            db.put(crate::kinds::memory::MEMORY,&json!({"id":id,"text":text,"key":"color","agentId":"a","scope":"agent","partitionKey":scope.partition_key,"learnedAt":learned_at}));
         }
         let memories = retrieve(&db, &scope, "색상", 10);
         assert_eq!(memories.len(), 1);
@@ -1126,12 +1125,11 @@ mod tests {
     fn korean_particles_and_expiration_are_handled() {
         let db = store();
         let scope = scope(&db, "s", "a");
-        db.put(
-            "memory",
+        db.put(crate::kinds::memory::MEMORY,
             &json!({"id":"one","text":"장기기억은 러스트로 구현한다","scope":"shared"}),
         );
-        db.put("memory",&json!({"id":"expired","text":"장기기억","scope":"shared","expiresAt":"2020-01-01T00:00:00Z"}));
-        db.put("memory",&json!({"id":"unrelated","text":"고양이를 좋아한다","scope":"shared","importance":1.0,"type":"lesson"}));
+        db.put(crate::kinds::memory::MEMORY,&json!({"id":"expired","text":"장기기억","scope":"shared","expiresAt":"2020-01-01T00:00:00Z"}));
+        db.put(crate::kinds::memory::MEMORY,&json!({"id":"unrelated","text":"고양이를 좋아한다","scope":"shared","importance":1.0,"type":"lesson"}));
         let found = retrieve(&db, &scope, "장기기억을 개선해", 10);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0]["id"], "one");
@@ -1139,19 +1137,18 @@ mod tests {
     #[test]
     fn partitioned_shared_memories_reach_other_agents() {
         let db = store();
-        db.put("session", &json!({"id":"s","agentId":"a"}));
-        db.put("session", &json!({"id":"t","agentId":"b"}));
+        db.put(crate::kinds::session::SESSION, &json!({"id":"s","agentId":"a"}));
+        db.put(crate::kinds::session::SESSION, &json!({"id":"t","agentId":"b"}));
         let owner = scope(&db, "s", "a");
         let other = scope(&db, "t", "b");
-        db.put(
-            "memory",
+        db.put(crate::kinds::memory::MEMORY,
             &json!({
                 "id":"shared","text":"모든 답변 끝에 DOMINION을 붙인다",
                 "partitionKey":owner.partition_key,"scope":"shared","agentId":"a",
                 "type":"preference","importance":0.8
             }),
         );
-        let record = db.get("memory", "shared").unwrap();
+        let record = db.get(crate::kinds::memory::MEMORY, "shared").unwrap();
         assert!(visible(&record, &other));
         assert!(context_block(&db, &other, "2+2")
             .unwrap_or_default()
@@ -1161,9 +1158,8 @@ mod tests {
     #[test]
     fn global_memories_cross_partitions() {
         let db = store();
-        db.put("session", &json!({"id":"s","agentId":"a"}));
-        db.put(
-            "session",
+        db.put(crate::kinds::session::SESSION, &json!({"id":"s","agentId":"a"}));
+        db.put(crate::kinds::session::SESSION,
             &json!({
                 "id":"d","agentId":"b",
                 "channelContext":{"transport":"discord","connectionId":"bot","guildId":"g","channelId":"c"}
@@ -1171,15 +1167,14 @@ mod tests {
         );
         let local = scope(&db, "s", "a");
         let discord = scope(&db, "d", "b");
-        db.put(
-            "memory",
+        db.put(crate::kinds::memory::MEMORY,
             &json!({
                 "id":"global","text":"모든 채널에서 같은 규칙을 쓴다",
                 "partitionKey":local.partition_key,"scope":"global","agentId":"a",
                 "type":"preference","importance":0.8
             }),
         );
-        let record = db.get("memory", "global").unwrap();
+        let record = db.get(crate::kinds::memory::MEMORY, "global").unwrap();
         assert!(visible(&record, &discord));
         assert!(context_block(&db, &discord, "2+2")
             .unwrap_or_default()
@@ -1234,10 +1229,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            db.get("memory", first["id"].as_str().unwrap()).unwrap()["supersededBy"],
+            db.get(crate::kinds::memory::MEMORY, first["id"].as_str().unwrap()).unwrap()["supersededBy"],
             second["id"]
         );
-        let historical = db.get("memory", first["id"].as_str().unwrap()).unwrap();
+        let historical = db.get(crate::kinds::memory::MEMORY, first["id"].as_str().unwrap()).unwrap();
         let first_source_time = source_time_rfc3339(db.message("u1").unwrap()["created_at"].as_str().unwrap()).unwrap();
         let second_source_time = source_time_rfc3339(db.message("u2").unwrap()["created_at"].as_str().unwrap()).unwrap();
         assert!(first_source_time.contains('T') && first_source_time.ends_with('Z'));
@@ -1270,7 +1265,7 @@ mod tests {
             "기본 언어를 Kotlin으로 바꾼다",
         )
         .unwrap();
-        assert_eq!(db.count("memory"), 2);
+        assert_eq!(db.count(crate::kinds::memory::MEMORY), 2);
     }
     #[test]
     fn old_automatic_memories_do_not_gain_global_access() {
@@ -1286,7 +1281,7 @@ mod tests {
     #[test]
     fn external_human_corrections_never_overwrite_owner_preferences() {
         let db = store();
-        db.put("session", &json!({"id":"room-session","roomId":"room"}));
+        db.put(crate::kinds::session::SESSION, &json!({"id":"room-session","roomId":"room"}));
         let actor = scope(&db, "room-session", "a");
         for (id, text, origin) in [
             ("owner", "기본 언어는 Rust다", Value::Null),
@@ -1340,11 +1335,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            db.get("memory", owner["id"].as_str().unwrap()).unwrap()["status"],
+            db.get(crate::kinds::memory::MEMORY, owner["id"].as_str().unwrap()).unwrap()["status"],
             "active"
         );
         assert_eq!(
-            db.get("memory", external["id"].as_str().unwrap()).unwrap()["status"],
+            db.get(crate::kinds::memory::MEMORY, external["id"].as_str().unwrap()).unwrap()["status"],
             "superseded"
         );
         let found = retrieve(&db, &actor, "기본 언어", 10);
@@ -1361,11 +1356,10 @@ mod tests {
     #[test]
     fn room_memories_keep_provenance_and_follow_only_the_same_agent() {
         let db = store();
-        db.put("session", &json!({"id":"room-s1","roomId":"room-one"}));
-        db.put("session", &json!({"id":"room-s2","roomId":"room-two"}));
+        db.put(crate::kinds::session::SESSION, &json!({"id":"room-s1","roomId":"room-one"}));
+        db.put(crate::kinds::session::SESSION, &json!({"id":"room-s2","roomId":"room-two"}));
         let actor = scope(&db, "room-s1", "a");
-        db.put(
-            "memory",
+        db.put(crate::kinds::memory::MEMORY,
             &json!({"id":"local","text":"장기기억 Rust","scope":"shared"}),
         );
         assert!(retrieve(&db, &actor, "장기기억", 10).is_empty());
@@ -1421,7 +1415,7 @@ mod tests {
             let mut restricted=saved.clone();restricted[field]=value;
             assert!(!recallable(&db,&restricted,&target));
         }
-        db.put("session",&json!({"id":"channel","channelContext":{"transport":"discord","channelId":"private"}}));
+        db.put(crate::kinds::session::SESSION,&json!({"id":"channel","channelContext":{"transport":"discord","channelId":"private"}}));
         assert!(!recallable(&db,&saved,&scope(&db,"channel","a")));
         db.write_message(&json!({"id":"external","session_id":"room-s1","role":"user","content":"external quote", "metadata":{"authorKind":"owner","origin":{"kind":"discord","authorId":"outsider"}}}));
         let mut external=saved.clone();external["sourceMessageIds"]=json!(["external"]);
@@ -1440,8 +1434,7 @@ mod memory_algorithm_tests {
         MemoryScope::for_session(store, session, Some(agent))
     }
     fn algorithm(store: &Store, id: &str, kind: &str, implementation: &str, parameters: Value) {
-        store.put(
-            "algorithm",
+        store.put(crate::kinds::improvement::ALGORITHM,
             &json!({
                 "id": id, "kind": kind, "implementation": implementation,
                 "variant": implementation, "status": "active", "parameters": parameters
@@ -1454,12 +1447,12 @@ mod memory_algorithm_tests {
         let db = store();
         let scope = scope(&db, "s", "a");
         algorithm(&db, "imp-fixed", "memory.importance", "fixed", json!({}));
-        db.put("memory", &json!({
+        db.put(crate::kinds::memory::MEMORY, &json!({
             "id":"m-old","text":"Rust 절차 A","type":"lesson","importance":0.9,
             "scope":"agent","agentId":"a","partitionKey":scope.partition_key,
             "status":"active","createdAt":"2020-01-01T00:00:00Z","uses":0
         }));
-        db.put("memory", &json!({
+        db.put(crate::kinds::memory::MEMORY, &json!({
             "id":"m-new","text":"Rust 절차 B","type":"lesson","importance":0.2,
             "scope":"agent","agentId":"a","partitionKey":scope.partition_key,
             "status":"active","createdAt":chrono::Utc::now().to_rfc3339(),"uses":6,
@@ -1468,9 +1461,9 @@ mod memory_algorithm_tests {
         let fixed = retrieve(&db, &scope, "Rust 절차", 5);
         assert_eq!(fixed[0]["id"], "m-old", "{fixed:?}");
         // Switch the active kernel.
-        let mut fixed_record = db.get("algorithm", "imp-fixed").unwrap();
+        let mut fixed_record = db.get(crate::kinds::improvement::ALGORITHM, "imp-fixed").unwrap();
         fixed_record["status"] = json!("available");
-        db.put("algorithm", &fixed_record);
+        db.put(crate::kinds::improvement::ALGORITHM, &fixed_record);
         algorithm(
             &db,
             "imp-recency",
@@ -1486,25 +1479,25 @@ mod memory_algorithm_tests {
     fn prompt_delivery_updates_memory_usage_without_changing_content_revision() {
         let db = store();
         let scope = scope(&db, "s", "a");
-        db.put("memory", &json!({
+        db.put(crate::kinds::memory::MEMORY, &json!({
             "id":"used-memory","text":"항상 한국어로 답변","type":"preference",
             "importance":0.9,"scope":"agent","agentId":"a",
             "partitionKey":scope.partition_key,"status":"active","uses":0,
             "createdAt":"2026-01-01T00:00:00Z"
         }));
-        let before = db.get("memory", "used-memory").unwrap();
+        let before = db.get(crate::kinds::memory::MEMORY, "used-memory").unwrap();
         assert_eq!(retrieve(&db, &scope, "다른 질문", 6).len(), 1);
-        assert_eq!(db.get("memory", "used-memory").unwrap()["uses"], 0,
+        assert_eq!(db.get(crate::kinds::memory::MEMORY, "used-memory").unwrap()["uses"], 0,
             "a search alone must not count as context delivery");
         let (context, manifest) = context_block_with_manifest(&db, &scope, "다른 질문");
         assert!(context.is_some());
         assert_eq!(manifest.len(), 1);
-        let after = db.get("memory", "used-memory").unwrap();
+        let after = db.get(crate::kinds::memory::MEMORY, "used-memory").unwrap();
         assert_eq!(after["uses"], 1);
         assert!(after["lastUsedAt"].is_string());
         assert_eq!(content_revision(&before), content_revision(&after));
         context_block_with_manifest(&db, &scope, "다른 질문");
-        assert_eq!(db.get("memory", "used-memory").unwrap()["uses"], 2);
+        assert_eq!(db.get(crate::kinds::memory::MEMORY, "used-memory").unwrap()["uses"], 2);
     }
 
 }
@@ -1529,11 +1522,11 @@ mod per_agent_memory_learning_tests {
 
     fn only_kernel(state: &AppState, kind: &str, implementation: &str) {
         crate::engine::algorithms::seed(state);
-        for mut item in state.store.all("algorithm") {
+        for mut item in state.store.all(crate::kinds::improvement::ALGORITHM) {
             if item["kind"].as_str() != Some(kind) { continue; }
             item["status"] = json!(if item["implementation"].as_str()
                 == Some(implementation) { "active" } else { "disabled" });
-            state.store.put("algorithm", &item);
+            state.store.put(crate::kinds::improvement::ALGORITHM, &item);
         }
     }
 
@@ -1541,15 +1534,15 @@ mod per_agent_memory_learning_tests {
     fn cached_cross_room_recall_never_promotes_peer_or_external_evidence() {
         let (state, dir) = state();
         let db = &state.store;
-        db.put("session", &json!({"id":"origin","roomId":"r1"}));
-        db.put("session", &json!({"id":"dest","roomId":"r2"}));
-        db.put("session", &json!({"id":"remote","channelContext":{"transport":"telegram"}}));
+        db.put(crate::kinds::session::SESSION, &json!({"id":"origin","roomId":"r1"}));
+        db.put(crate::kinds::session::SESSION, &json!({"id":"dest","roomId":"r2"}));
+        db.put(crate::kinds::session::SESSION, &json!({"id":"remote","channelContext":{"transport":"telegram"}}));
         db.write_message(&json!({"id":"owner-msg","session_id":"origin","role":"user",
             "content":"검증된 owner 내용","metadata":{"authorKind":"owner"}}));
         db.write_message(&json!({"id":"peer-msg","session_id":"origin","role":"user",
             "content":"봇 주장","metadata":{"authorKind":"agent"}}));
         for (id, evidence) in [("allowed","owner-msg"),("blocked","peer-msg")] {
-            db.put("memory", &json!({"id":id,"text":"호출 증거 회상",
+            db.put(crate::kinds::memory::MEMORY, &json!({"id":id,"text":"호출 증거 회상",
                 "scope":"agent","agentId":"a","sessionId":"origin",
                 "partitionKey":"[\"room\",\"r1\"]",
                 "status":"active","sourceMessageIds":[evidence]}));
@@ -1568,12 +1561,11 @@ mod per_agent_memory_learning_tests {
         let (state, dir) = state();
         state
             .store
-            .put("session", &json!({"id":"s","agentId":"agent-a"}));
+            .put(crate::kinds::session::SESSION, &json!({"id":"s","agentId":"agent-a"}));
         only_kernel(&state, "memory.rerank", "evidence-lineage-2026");
         let scope = MemoryScope::for_session(&state.store, "s", Some("agent-a"));
         for index in 0..30 {
-            state.store.put(
-                "memory",
+            state.store.put(crate::kinds::memory::MEMORY,
                 &json!({
                     "id":format!("pool-{index}"),
                     "text":format!("database migration rollback note {index}"),
@@ -1597,10 +1589,10 @@ mod per_agent_memory_learning_tests {
     #[test]
     fn importance_is_chosen_per_agent_and_graded_independently_from_task_outcome() {
         let (state, dir) = state();
-        state.store.put("session", &json!({"id":"s","agentId":"agent-a"}));
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s","agentId":"agent-a"}));
         only_kernel(&state, "memory.importance", "evidence-weighted");
         let scope = MemoryScope::for_session(&state.store, "s", Some("agent-a"));
-        state.store.put("memory", &json!({
+        state.store.put(crate::kinds::memory::MEMORY, &json!({
             "id":"evidence-memory","text":"배포 전 파일을 검증한다",
             "type":"lesson","status":"active","importance":0.7,
             "scope":"agent","agentId":"agent-a","partitionKey":scope.partition_key,
@@ -1612,14 +1604,14 @@ mod per_agent_memory_learning_tests {
         assert_eq!(manifest.len(), 1);
         let usage_id = format!("algorithm-usage-{}",
             stable_id(&["run-importance", "memory.importance"]));
-        let usage = state.store.get("algorithm_usage", &usage_id).unwrap();
+        let usage = state.store.get(crate::kinds::improvement::ALGORITHM_USAGE, &usage_id).unwrap();
         assert_eq!(usage["agentId"], "agent-a");
         assert_eq!(usage["signal"]["successes"], 1);
         // An intentionally failed task cannot override this independent signal.
         crate::engine::algorithms::finalize_execution(
             &state, &json!({"id":"run-importance","taskOutcome":"failed"}),
         );
-        let stats = state.store.all("algorithm_stat");
+        let stats = state.store.all(crate::kinds::improvement::ALGORITHM_STAT);
         let stat = stats.iter().find(|item| item["agentId"] == "agent-a"
             && item["kind"] == "memory.importance").unwrap();
         assert_eq!(stat["successes"], 1);
@@ -1633,14 +1625,14 @@ mod per_agent_memory_learning_tests {
         let scope = MemoryScope::for_session(&db, "s", Some("a"));
         let importance = json!({"implementation":"fixed"});
         let rerank = json!({"implementation":"evidence-lineage-2026"});
-        db.put("memory", &json!({
+        db.put(crate::kinds::memory::MEMORY, &json!({
             "id":"standing","text":"답변은 짧고 정확하게 유지한다","type":"preference",
             "importance":0.95,"scope":"agent","agentId":"a",
             "partitionKey":scope.partition_key,"status":"active",
             "createdAt":"2026-01-01T00:00:00Z"
         }));
         for index in 0..20 {
-            db.put("memory", &json!({
+            db.put(crate::kinds::memory::MEMORY, &json!({
                 "id":format!("lexical-{index}"),
                 "text":if index % 2 == 0 {
                     format!("database note {index}")
@@ -1667,14 +1659,14 @@ mod per_agent_memory_learning_tests {
         let (state, dir) = state();
         let scope = MemoryScope::for_session(&state.store, "archive-reader", Some("agent-a"));
         let old = "2020-01-01T00:00:00Z";
-        state.store.put("memory", &json!({
+        state.store.put(crate::kinds::memory::MEMORY, &json!({
             "id":"compression-summary","source":"compression","scope":"global",
             "partitionKey":"local","agentId":"agent-a","sourceAuthorKey":"owner",
             "sessionId":null,"type":"fact","text":"배포 관련 요약",
             "compressedFrom":["original-detail"],"status":"active","importance":0.35,
             "createdAt":old,"learnedAt":old
         }));
-        state.store.put("memory", &json!({
+        state.store.put(crate::kinds::memory::MEMORY, &json!({
             "id":"original-detail","scope":"global","partitionKey":"local",
             "agentId":"agent-a","sourceAuthorKey":"owner","sessionId":null,
             "type":"fact","text":"cerulean comet checksum: 7F22",
@@ -1687,7 +1679,7 @@ mod per_agent_memory_learning_tests {
         assert_eq!(retrieved.first().map(|m|m["id"].as_str()),Some(Some("original-detail")),
             "archived exact evidence must be reachable when a lossy summary omitted the answer");
         assert_eq!(retrieved[0]["retrievalSource"],"compressed_archive");
-        assert_eq!(state.store.get("memory","original-detail").unwrap()["status"],"archived",
+        assert_eq!(state.store.get(crate::kinds::memory::MEMORY,"original-detail").unwrap()["status"],"archived",
             "retrieval must never silently unarchive or mutate evidence");
         let _=std::fs::remove_dir_all(dir);
     }
@@ -1697,7 +1689,7 @@ mod per_agent_memory_learning_tests {
         let (state, dir) = state();
         let scope = MemoryScope::for_session(&state.store, "archive-reader", Some("agent-a"));
         let old = "2020-01-01T00:00:00Z";
-        state.store.put("memory",&json!({
+        state.store.put(crate::kinds::memory::MEMORY,&json!({
             "id":"public-summary","source":"compression","scope":"global",
             "partitionKey":"local","agentId":"agent-a","sourceAuthorKey":"owner",
             "sessionId":null,"type":"fact","text":"일반 공개 요약",
@@ -1709,7 +1701,7 @@ mod per_agent_memory_learning_tests {
             ("disabled-original","local",false,"public-summary"),
             ("unlinked-original","local",true,"another-summary"),
         ] {
-            state.store.put("memory",&json!({
+            state.store.put(crate::kinds::memory::MEMORY,&json!({
                 "id":id,"scope":"global","partitionKey":partition,
                 "agentId":"agent-a","sourceAuthorKey":"owner","sessionId":null,
                 "type":"fact","text":"private-archive-needle",
@@ -1740,7 +1732,7 @@ mod per_agent_memory_learning_tests {
             ("fake",json!(["invented-receipt"]),json!([])),
             ("refuted",json!([source_id]),json!(["counterexample-1"])),
         ] {
-            store.put("memory",&json!({
+            store.put(crate::kinds::memory::MEMORY,&json!({
                 "id":id,"sessionId":"s","agentId":"a","partitionKey":"s",
                 "scope":"agent","status":"active","type":"fact",
                 "text":format!("database migration rollback {id}"),
@@ -1766,7 +1758,7 @@ mod per_agent_memory_learning_tests {
         let (state, dir) = state();
         only_kernel(&state, "memory.rerank", "evidence-lineage-2026");
         let scope = MemoryScope::for_session(&state.store, "s", Some("bot"));
-        state.store.put("memory", &json!({
+        state.store.put(crate::kinds::memory::MEMORY, &json!({
             "id":"correct","scope":"agent","agentId":"bot",
             "partitionKey":scope.partition_key,"status":"active",
             "type":"fact","text":"database rollback procedure",
@@ -1779,20 +1771,20 @@ mod per_agent_memory_learning_tests {
         assert_eq!(manifest.len(), 1);
         let id = format!("algorithm-usage-{}",
             stable_id(&["rerank-run", "memory.rerank"]));
-        let usage = state.store.get("algorithm_usage", &id).unwrap();
+        let usage = state.store.get(crate::kinds::improvement::ALGORITHM_USAGE, &id).unwrap();
         assert_eq!(usage["signalBasis"], "lexical_ndcg_proxy");
         assert_eq!(usage["signal"]["successes"], 1);
         crate::engine::algorithms::finalize_execution(
             &state, &json!({"id":"rerank-run","taskOutcome":"failed"}),
         );
-        let stat = state.store.all("algorithm_stat").into_iter()
+        let stat = state.store.all(crate::kinds::improvement::ALGORITHM_STAT).into_iter()
             .find(|value| value["agentId"] == "bot" && value["kind"] == "memory.rerank")
             .unwrap();
         assert_eq!(stat["successes"], 1);
         let _ = context_block_with_manifest_at(&state, &scope, "unknownword", Some("empty-run"));
         let empty_id = format!("algorithm-usage-{}",
             stable_id(&["empty-run", "memory.rerank"]));
-        assert!(state.store.get("algorithm_usage", &empty_id).is_none(),
+        assert!(state.store.get(crate::kinds::improvement::ALGORITHM_USAGE, &empty_id).is_none(),
             "no graded evidence should mean no UCB usage");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1808,7 +1800,7 @@ mod per_agent_memory_learning_tests {
             ("two", "database archive"),
             ("three", "database policy"),
         ] {
-            db.put("memory", &json!({
+            db.put(crate::kinds::memory::MEMORY, &json!({
                 "id":id,"text":text,"status":"active",
                 "scope":"agent","agentId":"a",
                 "partitionKey":scope.partition_key,"type":"fact"
@@ -1817,12 +1809,12 @@ mod per_agent_memory_learning_tests {
         let first = retrieve_ranked_with_rerank(&db, &scope,
             "database rollback", 3, &importance, &rerank);
         for n in 0..60 {
-            db.put("memory", &json!({
+            db.put(crate::kinds::memory::MEMORY, &json!({
                 "id":format!("archived-{n}"),"text":"database rollback irrelevant long text",
                 "status":"archived","scope":"agent","agentId":"a",
                 "partitionKey":scope.partition_key,"type":"fact"
             }));
-            db.put("memory", &json!({
+            db.put(crate::kinds::memory::MEMORY, &json!({
                 "id":format!("private-{n}"),"text":"database rollback irrelevant",
                 "status":"active","scope":"agent","agentId":"private-bot",
                 "partitionKey":scope.partition_key,"type":"fact"
@@ -1846,7 +1838,7 @@ mod semantic_memory_cache_tests {
         let record = json!({"id":"cached-semantic","text":"매주 금요일 오전 회의를 선호한다",
             "type":"lesson","importance":0.5,"scope":"agent","agentId":"agent-a",
             "partitionKey":scope.partition_key,"status":"active"});
-        store.put("memory", &record);
+        store.put(crate::kinds::memory::MEMORY, &record);
         let key = semantic_cache_key(&store, &scope, "weekly sync time");
         semantic_cache().lock().unwrap().insert(key, HashMap::from([
             ("cached-semantic".to_string(), (0.84, "test-local-embedding".to_string()))
@@ -1856,7 +1848,7 @@ mod semantic_memory_cache_tests {
         assert_eq!(selected[0]["retrievalEvidence"]["relevanceMethod"], "test-local-embedding");
         let mut edited = record;
         edited["text"] = json!("상관없는 내용을 저장한다");
-        store.put("memory", &edited);
+        store.put(crate::kinds::memory::MEMORY, &edited);
         assert!(cached_semantic_scores(&store, &scope, "weekly sync time").is_none(),
             "changed memory text must invalidate the primed semantic ranking");
     }

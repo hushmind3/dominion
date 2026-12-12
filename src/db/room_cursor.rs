@@ -143,9 +143,9 @@ mod tests {
     use super::*;
     fn setup()->Store{
         let store=Store::open(Path::new(":memory:")).unwrap();
-        store.put("room",&json!({"id":"r","sessionId":"room:r"})).unwrap();
-        store.put("session",&json!({"id":"room:r","roomId":"r"})).unwrap();
-        store.put("session",&json!({"id":"room:x","roomId":"x"})).unwrap();
+        store.put(crate::kinds::room::ROOM,&json!({"id":"r","sessionId":"room:r"})).unwrap();
+        store.put(crate::kinds::session::SESSION,&json!({"id":"room:r","roomId":"r"})).unwrap();
+        store.put(crate::kinds::session::SESSION,&json!({"id":"room:x","roomId":"x"})).unwrap();
         store
     }
     fn msg(store:&Store,id:&str,session:&str,role:&str,agent:Option<&str>,reply:Option<&str>){
@@ -188,7 +188,7 @@ mod tests {
         let db=dir.join("room.sqlite");
         {
             let store=Store::open(&db).unwrap();
-            store.put("session",&json!({"id":"room:r","roomId":"r"})).unwrap();
+            store.put(crate::kinds::session::SESSION,&json!({"id":"room:r","roomId":"r"})).unwrap();
             for index in 0..120 {
                 let owner=format!("owner-{index:03}");
                 let reply=format!("reply-{index:03}");

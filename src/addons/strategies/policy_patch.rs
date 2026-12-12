@@ -9,7 +9,7 @@ use crate::state::AppState;
 use serde_json::{json, Value};
 
 pub fn list(state: &AppState) -> Vec<Value> {
-    let mut items = state.store.all("policy_patch");
+    let mut items = state.store.all(crate::kinds::policy::POLICY_PATCH);
     items.sort_by(|a, b| {
         b["createdAt"]
             .as_str()
@@ -30,7 +30,7 @@ pub fn register(
     if !body.is_object() || !body["parameters"].is_object() {
         return Err("patch body에는 parameters 객체가 필요합니다.".into());
     }
-    let Some(policy) = state.store.get("adaptation_policy", target_policy_id) else {
+    let Some(policy) = state.store.get(crate::kinds::policy::ADAPTATION_POLICY, target_policy_id) else {
         return Err("대상 정책을 찾을 수 없습니다.".into());
     };
     if policy["slot"].as_str() != Some(slot) {
@@ -49,7 +49,7 @@ pub fn register(
             &body.to_string()
         ])
     );
-    if let Some(existing) = state.store.get("policy_patch", &id) {
+    if let Some(existing) = state.store.get(crate::kinds::policy::POLICY_PATCH, &id) {
         return Ok(existing);
     }
     let record = json!({
@@ -67,9 +67,9 @@ pub fn register(
     });
     let saved = state
         .store
-        .put("policy_patch", &record)
+        .put(crate::kinds::policy::POLICY_PATCH, &record)
         .ok_or("patch를 저장할 수 없습니다.")?;
-    state.bus.record("policy_patch", &saved);
+    state.bus.record(crate::kinds::policy::POLICY_PATCH, &saved);
     state.store.audit(
         "policy.patch_registered",
         json!({"id": saved["id"], "target": target_policy_id, "baseRevision": base_revision}),
@@ -99,7 +99,7 @@ pub fn apply_experiment_result(
     patch_id: &str,
     experiment: &Value,
 ) -> Result<Value, String> {
-    let Some(mut patch) = state.store.get("policy_patch", patch_id) else {
+    let Some(mut patch) = state.store.get(crate::kinds::policy::POLICY_PATCH, patch_id) else {
         return Err("patch를 찾을 수 없습니다.".into());
     };
     if !matches!(
@@ -135,10 +135,10 @@ pub fn apply_experiment_result(
 
     // Regression check: a patch written against another revision must not be
     // applied silently to the current one.
-    let Some(mut policy) = state.store.get("adaptation_policy", &target_id) else {
+    let Some(mut policy) = state.store.get(crate::kinds::policy::ADAPTATION_POLICY, &target_id) else {
         patch["status"] = json!("rejected");
         patch["reason"] = json!("대상 정책이 사라졌습니다.");
-        let saved = state.store.put("policy_patch", &patch).ok_or("patch 저장 실패")?;
+        let saved = state.store.put(crate::kinds::policy::POLICY_PATCH, &patch).ok_or("patch 저장 실패")?;
         return Ok(saved);
     };
     let base_moved = policy["revision"].as_str() != Some(base_revision.as_str())
@@ -147,8 +147,8 @@ pub fn apply_experiment_result(
         patch["status"] = json!("rejected");
         patch["reason"] = json!("base revision이 변경되어 patch를 적용할 수 없습니다.");
         patch["currentRevision"] = policy["revision"].clone();
-        let saved = state.store.put("policy_patch", &patch).ok_or("patch 저장 실패")?;
-        state.bus.record("policy_patch", &saved);
+        let saved = state.store.put(crate::kinds::policy::POLICY_PATCH, &patch).ok_or("patch 저장 실패")?;
+        state.bus.record(crate::kinds::policy::POLICY_PATCH, &saved);
         state.store.audit(
             "policy.patch_base_mismatch",
             json!({"id": patch_id, "baseRevision": base_revision, "current": policy["revision"]}),
@@ -166,8 +166,8 @@ pub fn apply_experiment_result(
         policy["status"] = json!("active");
         policy["rolledBackPatchId"] = patch["id"].clone();
         policy["evidenceGrade"] = json!("E2");
-        if let Some(saved) = state.store.put("adaptation_policy", &policy) {
-            state.bus.record("adaptation_policy", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::policy::ADAPTATION_POLICY, &policy) {
+            state.bus.record(crate::kinds::policy::ADAPTATION_POLICY, &saved);
         }
         patch["status"] = json!("rolled_back");
         patch["rolledBackAt"] = json!(chrono::Utc::now().to_rfc3339());
@@ -185,18 +185,18 @@ pub fn apply_experiment_result(
         policy["appliedPatchId"] = patch["id"].clone();
         policy["evidenceGrade"] = json!("E2");
         policy["patchedAt"] = json!(chrono::Utc::now().to_rfc3339());
-        if let Some(saved) = state.store.put("adaptation_policy", &policy) {
-            state.bus.record("adaptation_policy", &saved);
+        if let Some(saved) = state.store.put(crate::kinds::policy::ADAPTATION_POLICY, &policy) {
+            state.bus.record(crate::kinds::policy::ADAPTATION_POLICY, &saved);
         }
-        for mut other in state.store.all("policy_patch") {
+        for mut other in state.store.all(crate::kinds::policy::POLICY_PATCH) {
             if other["id"].as_str() != Some(patch_id)
                 && other["slot"].as_str() == patch["slot"].as_str()
                 && other["status"].as_str() == Some("active")
             {
                 other["status"] = json!("superseded");
                 other["supersededBy"] = patch["id"].clone();
-                if let Some(saved) = state.store.put("policy_patch", &other) {
-                    state.bus.record("policy_patch", &saved);
+                if let Some(saved) = state.store.put(crate::kinds::policy::POLICY_PATCH, &other) {
+                    state.bus.record(crate::kinds::policy::POLICY_PATCH, &saved);
                 }
             }
         }
@@ -209,9 +209,9 @@ pub fn apply_experiment_result(
 
     let saved = state
         .store
-        .put("policy_patch", &patch)
+        .put(crate::kinds::policy::POLICY_PATCH, &patch)
         .ok_or("patch 저장 실패")?;
-    state.bus.record("policy_patch", &saved);
+    state.bus.record(crate::kinds::policy::POLICY_PATCH, &saved);
     state.store.audit(
         "policy.patch_experiment",
         json!({
@@ -294,7 +294,7 @@ mod tests {
         assert_eq!(good["status"], "active");
         let current = state
             .store
-            .get("adaptation_policy", policy["id"].as_str().unwrap())
+            .get(crate::kinds::policy::ADAPTATION_POLICY, policy["id"].as_str().unwrap())
             .unwrap();
         assert_eq!(current["parameters"]["minChars"], 120);
         assert_eq!(current["appliedPatchId"], good["id"]);
@@ -316,10 +316,10 @@ mod tests {
         // A new activation moves the base revision.
         let mut current = state
             .store
-            .get("adaptation_policy", policy["id"].as_str().unwrap())
+            .get(crate::kinds::policy::ADAPTATION_POLICY, policy["id"].as_str().unwrap())
             .unwrap();
         current["revision"] = json!("moved-revision");
-        state.store.put("adaptation_policy", &current);
+        state.store.put(crate::kinds::policy::ADAPTATION_POLICY, &current);
         let record = apply_experiment_result(
             &state,
             patch["id"].as_str().unwrap(),
@@ -332,7 +332,7 @@ mod tests {
             .is_some_and(|text| text.contains("base revision")));
         let unchanged = state
             .store
-            .get("adaptation_policy", policy["id"].as_str().unwrap())
+            .get(crate::kinds::policy::ADAPTATION_POLICY, policy["id"].as_str().unwrap())
             .unwrap();
         assert!(unchanged["parameters"]["minChars"].is_null());
         let _ = std::fs::remove_dir_all(dir);
@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(record["status"], "rolled_back", "{record}");
         let current = state
             .store
-            .get("adaptation_policy", policy["id"].as_str().unwrap())
+            .get(crate::kinds::policy::ADAPTATION_POLICY, policy["id"].as_str().unwrap())
             .unwrap();
         assert!(current["parameters"]["minChars"].is_null());
         assert_eq!(current["parameters"]["outline"], true);

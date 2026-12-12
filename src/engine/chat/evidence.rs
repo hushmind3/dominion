@@ -26,7 +26,7 @@ pub(super) fn evidence_for_source(state:&AppState,session:&str,source:&str,execu
     // Earlier native room speakers may already have performed this exact
     // owner's request. Their persisted operations prevent duplicate execution.
     for message in state.store.messages(session){if message["metadata"]["replyToMessageId"].as_str()==Some(source){if let Some(run)=message["metadata"]["executionId"].as_str(){runs.insert(run.to_string());}}}
-    let epoch=state.store.get("execution",execution).and_then(|e|e["ownerEvidenceEpoch"].as_u64()).unwrap_or(0);
+    let epoch=state.store.get(crate::kinds::execution::EXECUTION,execution).and_then(|e|e["ownerEvidenceEpoch"].as_u64()).unwrap_or(0);
     // Query only relevant persisted receipts. The historical operation table
     // grows indefinitely, but ordinary turn verification must not scan it.
     let mut evidence=Vec::new();
@@ -64,14 +64,14 @@ mod evidence_tests {
         let store=crate::db::Store::open(Path::new(":memory:")).unwrap();
         let state=AppState::new(config.clone(),store,
             crate::vault::Vault::open(&config.key_path()));
-        state.store.put("execution",&json!({"id":"current","ownerEvidenceEpoch":2}));
+        state.store.put(crate::kinds::execution::EXECUTION,&json!({"id":"current","ownerEvidenceEpoch":2}));
         for (id,run,seq,status) in [
             ("old","current",1,"completed"),
             ("current-op","current",3,"completed"),
             ("pending","current",4,"running"),
             ("foreign","other",3,"completed")
         ] {
-            state.store.put("execution_operation",&json!({
+            state.store.put(crate::kinds::execution::EXECUTION_OPERATION,&json!({
                 "id":id,"runId":run,"opSeq":seq,"status":status
             }));
         }
