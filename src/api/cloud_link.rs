@@ -26,6 +26,7 @@ const SYNC_KINDS: [&str; 4] = [
     crate::kinds::memory::MEMORY,
     crate::kinds::infrastructure::ASSISTANT_SETTINGS,
 ];
+const STRATA_BASE: &str = "http://127.0.0.1:8080/v1";
 const SYNC_LIMIT_BYTES: usize = 2_600_000;
 const SYNC_MESSAGE_LIMIT: usize = 4000;
 
@@ -194,7 +195,7 @@ async fn discover_local_models(state: &AppState, client: &reqwest::Client) -> Ve
             models.push(configured);
         } else {
             let endpoint = format!("{base}/models");
-            if let Ok(response) = client.get(&endpoint).send().await {
+            if let Ok(response) = client.get(&endpoint).timeout(Duration::from_secs(3)).send().await {
                 if response.status().is_success() {
                     if let Ok(value) = response.json::<Value>().await {
                         for entry in value["data"].as_array().cloned().unwrap_or_default().iter().take(20) {
@@ -218,6 +219,27 @@ async fn discover_local_models(state: &AppState, client: &reqwest::Client) -> Ve
                 base_url: base.clone(),
                 api_key: api_key.clone(),
             });
+        }
+    }
+    // Strata is not part of this repository, so a running `127.0.0.1:8080`
+    // server is detected here even when no provider record points at it.
+    if !out.iter().any(|model| model.base_url.starts_with("http://127.0.0.1:8080")) {
+        let endpoint = format!("{STRATA_BASE}/models");
+        if let Ok(response) = client.get(&endpoint).timeout(Duration::from_secs(3)).send().await {
+            if response.status().is_success() {
+                if let Ok(value) = response.json::<Value>().await {
+                    for entry in value["data"].as_array().cloned().unwrap_or_default().iter().take(20) {
+                        let Some(id) = entry["id"].as_str().filter(|id| !id.is_empty()) else { continue };
+                        out.push(LocalModel {
+                            name: format!("Strata · {id}"),
+                            id: id.to_string(),
+                            context: entry["context_length"].as_u64().or_else(|| entry["context"].as_u64()),
+                            base_url: STRATA_BASE.to_string(),
+                            api_key: None,
+                        });
+                    }
+                }
+            }
         }
     }
     out
@@ -568,8 +590,10 @@ pub fn start(state: AppState) {
             .timeout(Duration::from_secs(60))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
+        let mut first = true;
         loop {
-            tokio::time::sleep(Duration::from_secs(90)).await;
+            tokio::time::sleep(Duration::from_secs(if first { 8 } else { 90 })).await;
+            first = false;
             let Some(session) = token(&sync_state) else { continue };
             let mut link = load(&sync_state);
             if !link.sync_enabled {
@@ -662,7 +686,11 @@ pub async fn sync_now(State(state): State<AppState>) -> Response {
 pub async fn status(State(state): State<AppState>) -> Json<Value> {
     let linked = token(&state).is_some();
     let link = load(&state);
-    let local = discover_local_models(&state, &reqwest::Client::new()).await;
+    let probe = reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
+    let local = discover_local_models(&state, &probe).await;
     let models: Vec<Value> = local
         .iter()
         .map(|model| json!({"id": model.id, "name": model.name, "context": model.context}))
