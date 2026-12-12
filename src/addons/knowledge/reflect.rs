@@ -185,24 +185,54 @@ pub async fn run(context: &JobContext, job: &Value) -> Result<Value, String> {
     });
     state.store.put("learning_case", &learning_case);
 
-    let (preferred_provider, preferred_model) = llm::learning_route(state).unwrap_or_else(|| {
-        (
-            input["providerId"].as_str().unwrap_or("").to_string(),
-            input["model"].as_str().unwrap_or("").to_string(),
-        )
-    });
-    let completion = llm::complete_with_fallback_for_session(
+    let session_provider = input["providerId"].as_str().unwrap_or("");
+    let session_model = input["model"].as_str().unwrap_or("");
+    let session_is_local = !session_provider.is_empty()
+        && !session_model.is_empty()
+        && state
+            .store
+            .get("provider", session_provider)
+            .is_some_and(|provider| provider["local"].as_bool() == Some(true));
+    // An explicitly selected local chat must remain local for its background
+    // correction review too. The global teacher route is for cloud sessions;
+    // using it here unexpectedly called a paid Reflection endpoint after a
+    // local-model conversation.
+    let (preferred_provider, preferred_model) = if session_is_local {
+        (session_provider.to_string(), session_model.to_string())
+    } else {
+        llm::learning_route(state).unwrap_or_else(|| {
+            (session_provider.to_string(), session_model.to_string())
+        })
+    };
+    let reflection_prompt = format!(
+        "주인 교정: {correction_text}\n교정 분류: {correction_class}\n이전 요청: {previous_request}\n\n대화:\n{transcript}\n\n실제 도구 기록:\n{}",
+        serde_json::to_string(&operations).unwrap_or_default()
+    );
+    let reflection_system = crate::engine::chat::harness_prompts::effective(
         state,
-        &preferred_provider,
-        &preferred_model,
-        &crate::engine::chat::harness_prompts::effective(state,"decision.reflection"),
-        &format!(
-            "주인 교정: {correction_text}\n교정 분류: {correction_class}\n이전 요청: {previous_request}\n\n대화:\n{transcript}\n\n실제 도구 기록:\n{}",
-            serde_json::to_string(&operations).unwrap_or_default()
-        ),
-        session_id,
-    )
-    .await;
+        "decision.reflection",
+    );
+    let completion = if session_is_local {
+        llm::complete_for_session(
+            state,
+            &preferred_provider,
+            &preferred_model,
+            &reflection_system,
+            &reflection_prompt,
+            session_id,
+        )
+        .await
+    } else {
+        llm::complete_with_fallback_for_session(
+            state,
+            &preferred_provider,
+            &preferred_model,
+            &reflection_system,
+            &reflection_prompt,
+            session_id,
+        )
+        .await
+    };
     let (reflection_provider, reflection_model, value) = match completion {
         Ok((raw, provider, model)) => {
             let start = raw

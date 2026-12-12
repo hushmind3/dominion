@@ -214,6 +214,30 @@ pub async fn complete_with_fallback_for_session(
     .await
 }
 
+/// Run an auxiliary request on the session's selected route without silently
+/// switching to another provider. This is used for local-only conversations:
+/// a failed local helper must never spend credits on a configured cloud model.
+pub async fn complete_for_session(
+    state: &AppState,
+    provider_id: &str,
+    model: &str,
+    system: &str,
+    prompt: &str,
+    session_id: &str,
+) -> Result<(String, String, String), String> {
+    let content = try_complete(
+        state,
+        provider_id,
+        model,
+        system,
+        prompt,
+        Some(session_id),
+        None,
+    )
+    .await?;
+    Ok((content, provider_id.to_string(), model.to_string()))
+}
+
 async fn complete_with_fallback_inner(
     state: &AppState,
     provider_id: &str,
