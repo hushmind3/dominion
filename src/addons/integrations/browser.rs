@@ -371,7 +371,14 @@ async fn page_target(port: u16, owner_id: &str) -> Result<Value, String> {
     Ok(created)
 }
 
-async fn cdp(ws_url: &str, method: &str, params: Value) -> Result<Value, String> {
+/// Runs a sequence of CDP commands on one websocket and returns their results
+/// in order. A click is three commands (move/press/release) and a key press is
+/// two; sending them over one connection keeps the sequence whole even when the
+/// page is re-rendering around it.
+async fn cdp_batch(ws_url: &str, commands: &[(&str, Value)]) -> Result<Vec<Value>, String> {
+    if commands.is_empty() {
+        return Ok(Vec::new());
+    }
     let (mut socket, _) = tokio::time::timeout(
         Duration::from_secs(15),
         tokio_tungstenite::connect_async(ws_url),
@@ -379,43 +386,63 @@ async fn cdp(ws_url: &str, method: &str, params: Value) -> Result<Value, String>
     .await
     .map_err(|_| "브라우저 DevTools 연결 시간 초과".to_string())?
     .map_err(|error| format!("브라우저 DevTools 연결 실패: {error}"))?;
-    let payload = json!({ "id": 1, "method": method, "params": params }).to_string();
-    socket
-        .send(Message::Text(payload.into()))
-        .await
-        .map_err(|error| format!("브라우저 명령 전송 실패: {error}"))?;
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(45);
-    loop {
-        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        if remaining.is_zero() {
-            return Err(format!("브라우저 명령 시간 초과: {method}"));
-        }
-        let message = tokio::time::timeout(remaining, socket.next())
+    for (offset, (method, params)) in commands.iter().enumerate() {
+        let payload = json!({ "id": offset + 1, "method": method, "params": params }).to_string();
+        socket
+            .send(Message::Text(payload.into()))
             .await
-            .map_err(|_| format!("브라우저 명령 시간 초과: {method}"))?;
+            .map_err(|error| format!("브라우저 명령 전송 실패: {error}"))?;
+    }
+    let mut results: Vec<Option<Value>> = vec![None; commands.len()];
+    let mut remaining = commands.len();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(45);
+    while remaining > 0 {
+        let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if left.is_zero() {
+            return Err("브라우저 명령 시간 초과".into());
+        }
+        let message = tokio::time::timeout(left, socket.next())
+            .await
+            .map_err(|_| "브라우저 명령 시간 초과".to_string())?;
         match message {
             Some(Ok(Message::Text(text))) => {
                 let value: Value = match serde_json::from_str(&text) {
                     Ok(value) => value,
                     Err(_) => continue,
                 };
-                if value["id"] != 1 {
-                    continue;
-                }
-                let _ = socket.close(None).await;
+                let slot = match value["id"].as_u64() {
+                    Some(id) => match (id as usize).checked_sub(1) {
+                        Some(slot) if slot < commands.len() => slot,
+                        _ => continue,
+                    },
+                    None => continue,
+                };
                 if let Some(error) = value.get("error") {
                     return Err(format!(
                         "브라우저 오류: {}",
                         error["message"].as_str().unwrap_or("알 수 없는 오류")
                     ));
                 }
-                return Ok(value["result"].clone());
+                if results[slot].is_none() {
+                    remaining -= 1;
+                }
+                results[slot] = Some(value["result"].clone());
             }
             Some(Ok(_)) => continue,
             Some(Err(error)) => return Err(format!("브라우저 DevTools 오류: {error}")),
             None => return Err("브라우저 DevTools 연결이 닫혔습니다.".into()),
         }
     }
+    let _ = socket.close(None).await;
+    Ok(results
+        .into_iter()
+        .map(|item| item.unwrap_or(Value::Null))
+        .collect())
+}
+
+async fn cdp(ws_url: &str, method: &str, params: Value) -> Result<Value, String> {
+    let mut results = cdp_batch(ws_url, &[(method, params)]).await?;
+    Ok(results.pop().unwrap_or(Value::Null))
 }
 
 async fn evaluate(ws_url: &str, expression: &str) -> Result<Value, String> {
@@ -460,33 +487,429 @@ async fn navigate(ws_url: &str, url: &str) -> Result<Value, String> {
     }
 }
 
-const OBSERVE_SCRIPT: &str = r#"(() => {
-  const selector = 'a,button,input,textarea,select,[role=button],[role=link],[contenteditable=true]';
-  const elements = [...document.querySelectorAll(selector)].filter((element) => {
-    const rect = element.getBoundingClientRect();
-    const style = getComputedStyle(element);
-    return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
-  }).slice(0, 150).map((element, index) => {
-    element.setAttribute('data-dominion-idx', String(index));
-    const text = (element.innerText || element.value || element.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ').slice(0, 120);
-    const label = (element.getAttribute('aria-label') || element.getAttribute('name') || '').slice(0, 80);
+// ---------------------------------------------------------------------------
+// Page-side helpers.
+//
+// Every action runs inside the page. The helpers below are installed once per
+// document under `window.__dominion`:
+//   * elements observed in one snapshot are registered with a stable index, so
+//     a later click/type reaches the same element even after the SPA re-renders
+//     around it (a dead element is reported instead of silently hitting another
+//     one), and open shadow roots are searched too (Lit/web-component UIs);
+//   * clicks are hit-tested (occluding overlay, disabled state, zero-size
+//     element) before a real pointer event is dispatched at their coordinates;
+//   * typing goes through native insertion events so Angular/React/Lit form
+//     controls see the change and enable their save buttons.
+// ---------------------------------------------------------------------------
+const DOMINION_JS: &str = r##"(() => {
+  const W = window;
+  const VERSION = 3;
+  if (W.__dominion && W.__dominion.version === VERSION) return W.__dominion;
+  const attrOf = (el, name) => (el && el.getAttribute ? (el.getAttribute(name) || '') : '');
+  const squish = (value) => String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+  const masked = (el) => {
+    const tag = el && el.tagName ? el.tagName.toLowerCase() : '';
+    return tag === 'input' && (attrOf(el, 'type') || 'text').toLowerCase() === 'password';
+  };
+  const visibleText = (el) => {
+    if (!el) return '';
+    try { if (typeof el.innerText === 'string') return el.innerText; } catch (error) {}
+    try { return el.textContent || ''; } catch (error) { return ''; }
+  };
+  const textOf = (el, limit) => {
+    if (!el) return '';
+    let text = visibleText(el);
+    if (!text && !masked(el)) { try { text = el.value || ''; } catch (error) { text = ''; } }
+    if (!text) text = attrOf(el, 'placeholder');
+    return squish(text).slice(0, limit || 120);
+  };
+  // Accessible-name order, close to what Chrome exposes: aria-labelledby,
+  // aria-label, a real <label>, placeholder, then name/title as a last hint.
+  // `name` first would hide the visible label of a form field.
+  const labelOf = (el) => {
+    if (!el) return '';
+    const root = el.getRootNode ? el.getRootNode() : document;
+    const labelledby = attrOf(el, 'aria-labelledby');
+    if (labelledby) {
+      try {
+        const parts = labelledby.split(/\s+/).map((id) => {
+          const node = root.getElementById ? root.getElementById(id) : document.getElementById(id);
+          return node ? squish(visibleText(node)) : '';
+        });
+        const joined = squish(parts.join(' '));
+        if (joined) return joined.slice(0, 80);
+      } catch (error) {}
+    }
+    const ariaLabel = attrOf(el, 'aria-label');
+    if (ariaLabel) return squish(ariaLabel).slice(0, 80);
+    const id = el.id;
+    if (id) {
+      try {
+        const escaped = W.CSS && W.CSS.escape ? W.CSS.escape(id) : id;
+        const explicit = root.querySelector ? root.querySelector('label[for="' + escaped + '"]') : null;
+        if (explicit) return squish(visibleText(explicit)).slice(0, 80);
+      } catch (error) {}
+    }
+    const wrapping = el.closest ? el.closest('label') : null;
+    if (wrapping) return squish(visibleText(wrapping)).slice(0, 80);
+    const hint = attrOf(el, 'placeholder') || attrOf(el, 'name') || attrOf(el, 'title');
+    return squish(hint).slice(0, 80);
+  };
+  const keyOf = (el) => [el && el.tagName ? el.tagName.toLowerCase() : '', el && el.id ? el.id : '', attrOf(el, 'role'), attrOf(el, 'type'), labelOf(el)].join('|');
+  const containsDeep = (outer, inner) => {
+    let node = inner;
+    while (node) {
+      if (node === outer) return true;
+      node = node.parentNode || node.host || null;
+    }
+    return false;
+  };
+  const elementAt = (x, y) => {
+    let el = document.elementFromPoint(x, y);
+    while (el && el.shadowRoot) {
+      const inner = el.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === el) break;
+      el = inner;
+    }
+    return el;
+  };
+
+  const registry = [];
+  const api = { version: VERSION };
+
+  api.reset = () => { registry.length = 0; };
+  api.register = (el) => {
+    const index = registry.length;
+    const slot = typeof WeakRef === 'function' ? new WeakRef(el) : null;
+    registry.push({ slot: slot, el: slot ? null : el, key: keyOf(el) });
+    try { el.setAttribute('data-dominion-idx', String(index)); } catch (error) {}
+    return index;
+  };
+  api.get = (index) => {
+    const entry = registry[index];
+    if (!entry) return null;
+    const el = entry.slot ? entry.slot.deref() : entry.el;
+    if (!el || el.isConnected === false) return null;
+    return el;
+  };
+  api.keyOf = keyOf;
+  api.textOf = textOf;
+  api.visibleText = visibleText;
+  api.labelOf = labelOf;
+  api.squish = squish;
+  api.describe = (el) => {
+    if (!el) return '';
+    const tag = el.tagName ? el.tagName.toLowerCase() : String(el.nodeName || '');
+    const id = el.id ? '#' + el.id : '';
+    const cls = (typeof el.className === 'string' && el.className.trim()) ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
+    const role = attrOf(el, 'role');
+    const label = labelOf(el);
+    const text = textOf(el, 60);
+    return tag + id + cls + (role ? ' role=' + role : '') + (label ? ' "' + label + '"' : '') + (!label && text ? ' "' + text + '"' : '');
+  };
+  api.rect = (el) => {
+    const rect = el.getBoundingClientRect();
+    return { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) };
+  };
+  api.visible = (el) => {
+    if (!el) return false;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    const style = W.getComputedStyle(el);
+    if (!style) return true;
+    if (style.visibility === 'hidden' || style.display === 'none') return false;
+    // An unset computed opacity (some engines report '') must not read as 0.
+    if (style.opacity !== '' && style.opacity != null && Number(style.opacity) === 0) return false;
+    return true;
+  };
+  api.disabled = (el) => {
+    if (!el) return true;
+    if (el.disabled === true) return true;
+    if (attrOf(el, 'aria-disabled') === 'true') return true;
+    try { if (el.closest && el.closest('fieldset[disabled]')) return true; } catch (error) {}
+    return false;
+  };
+  api.editable = (el) => {
+    if (!el) return false;
+    const tag = el.tagName ? el.tagName.toLowerCase() : '';
+    if (tag === 'textarea') return el.disabled !== true && el.readOnly !== true;
+    if (tag === 'input') {
+      const type = (attrOf(el, 'type') || 'text').toLowerCase();
+      const writable = ['text', 'search', 'email', 'url', 'tel', 'password', 'number', 'date', 'datetime-local', 'month', 'week', 'time'].indexOf(type) >= 0;
+      return writable && el.disabled !== true && el.readOnly !== true;
+    }
+    if (el.isContentEditable === true || attrOf(el, 'contenteditable') === 'true') return true;
+    const role = attrOf(el, 'role');
+    return role === 'textbox' || role === 'searchbox';
+  };
+  api.isFocused = (el) => {
+    if (!el) return false;
+    try {
+      const root = el.getRootNode ? el.getRootNode() : document;
+      return (root.activeElement || document.activeElement) === el;
+    } catch (error) { return false; }
+  };
+  api.field = (el) => {
+    if (!el) return { value: '', length: 0 };
+    const tag = el.tagName ? el.tagName.toLowerCase() : '';
+    const hidden = masked(el);
+    let raw = '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') raw = el.value == null ? '' : String(el.value);
+    else if (el.isContentEditable) raw = visibleText(el);
+    return { value: hidden ? '*'.repeat(Math.min(raw.length, 24)) : raw.slice(0, 400), length: raw.length, masked: hidden, editable: api.editable(el), focused: api.isFocused(el), connected: el.isConnected !== false };
+  };
+  api.hits = (hit, target) => {
+    if (!hit || !target) return false;
+    if (hit === target) return true;
+    if (containsDeep(target, hit)) return true;
+    try { if (hit.closest && hit.closest('label') === target) return true; } catch (error) {}
+    return false;
+  };
+  // Material/Lit form controls often hide the real input (0x0, aria-hidden) and
+  // expect the surrounding <label> to be clicked. Click that instead of failing.
+  api.clickTarget = (el) => {
+    if (!el) return el;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) return el;
+    const wrapping = el.closest ? el.closest('label') : null;
+    if (wrapping && api.visible(wrapping)) return wrapping;
+    const id = el.id;
+    if (id) {
+      try {
+        const root = el.getRootNode ? el.getRootNode() : document;
+        const escaped = W.CSS && W.CSS.escape ? W.CSS.escape(id) : id;
+        const explicit = root.querySelector ? root.querySelector('label[for="' + escaped + '"]') : null;
+        if (explicit && api.visible(explicit)) return explicit;
+      } catch (error) {}
+    }
+    return el;
+  };
+  api.findClickPoint = async (el) => {
+    const target = api.clickTarget(el);
+    const proxy = target === el ? '' : api.describe(target);
+    try {
+      if (typeof target.scrollIntoViewIfNeeded === 'function') target.scrollIntoViewIfNeeded(false);
+      else target.scrollIntoView({ block: 'center', inline: 'center' });
+    } catch (error) {}
+    await new Promise((resolve) => {
+      if (typeof W.requestAnimationFrame === 'function') W.requestAnimationFrame(() => W.requestAnimationFrame(resolve));
+      else setTimeout(resolve, 32);
+    });
+    const rect = target.getBoundingClientRect();
+    const vw = W.innerWidth || document.documentElement.clientWidth;
+    const vh = W.innerHeight || document.documentElement.clientHeight;
+    const left = Math.max(rect.left, 0);
+    const top = Math.max(rect.top, 0);
+    const right = Math.min(rect.right, vw);
+    const bottom = Math.min(rect.bottom, vh);
+    if (right - left < 1 || bottom - top < 1) {
+      return { ok: false, code: 'offscreen', error: '요소가 화면 안으로 들어오지 않습니다: ' + api.describe(el) };
+    }
+    const points = [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.12, 0.5], [0.88, 0.5]];
+    let blocker = null;
+    for (let attempt = 0; attempt < points.length; attempt += 1) {
+      const x = left + (right - left) * points[attempt][0];
+      const y = top + (bottom - top) * points[attempt][1];
+      const hit = elementAt(x, y);
+      if (api.hits(hit, target)) {
+        return { ok: true, x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, width: Math.round(right - left), height: Math.round(bottom - top), proxy: proxy };
+      }
+      if (!blocker) blocker = hit;
+    }
     return {
-      index,
-      tag: element.tagName.toLowerCase(),
-      type: element.getAttribute('type') || '',
-      label,
-      text,
-      href: element.getAttribute('href') || '',
-      disabled: Boolean(element.disabled),
+      ok: false,
+      code: 'occluded',
+      error: '다른 요소가 클릭을 가로막고 있습니다: ' + (blocker ? api.describe(blocker) : '알 수 없는 요소') + ' — 배너나 팝업을 닫은 뒤 다시 시도하세요.',
+      occluder: blocker ? { tag: blocker.tagName ? blocker.tagName.toLowerCase() : '', id: blocker.id || '', role: attrOf(blocker, 'role'), text: textOf(blocker, 80) } : null,
     };
-  });
+  };
+  api.armClick = (el) => {
+    api.disarmClick(el);
+    el.__dominionClicks = 0;
+    el.__dominionClickHandler = () => { el.__dominionClicks = (el.__dominionClicks || 0) + 1; };
+    el.addEventListener('click', el.__dominionClickHandler, true);
+    return true;
+  };
+  api.disarmClick = (el) => {
+    const count = el.__dominionClicks || 0;
+    if (el.__dominionClickHandler) {
+      try { el.removeEventListener('click', el.__dominionClickHandler, true); } catch (error) {}
+    }
+    delete el.__dominionClicks;
+    delete el.__dominionClickHandler;
+    return count;
+  };
+  api.armInput = (el) => {
+    api.disarmInput(el);
+    el.__dominionInputs = 0;
+    el.__dominionInputHandler = () => { el.__dominionInputs = (el.__dominionInputs || 0) + 1; };
+    el.addEventListener('input', el.__dominionInputHandler, true);
+    el.addEventListener('change', el.__dominionInputHandler, true);
+    return true;
+  };
+  api.disarmInput = (el) => {
+    const count = el.__dominionInputs || 0;
+    if (el.__dominionInputHandler) {
+      try {
+        el.removeEventListener('input', el.__dominionInputHandler, true);
+        el.removeEventListener('change', el.__dominionInputHandler, true);
+      } catch (error) {}
+    }
+    delete el.__dominionInputs;
+    delete el.__dominionInputHandler;
+    return count;
+  };
+  api.caretToEnd = (el) => {
+    try {
+      if (el.isContentEditable) {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        range.collapse(false);
+        const selection = W.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        return true;
+      }
+      if (typeof el.setSelectionRange === 'function') {
+        const end = (el.value || '').length;
+        el.setSelectionRange(end, end);
+        return true;
+      }
+    } catch (error) {}
+    return false;
+  };
+  api.setValue = (el, text) => {
+    const tag = el.tagName ? el.tagName.toLowerCase() : '';
+    try { el.focus({ preventScroll: true }); } catch (error) {}
+    if (el.isContentEditable) {
+      el.textContent = text;
+      el.dispatchEvent(new W.InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: text }));
+      el.dispatchEvent(new W.Event('change', { bubbles: true, composed: true }));
+      return api.field(el);
+    }
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+      const proto = tag === 'textarea' ? W.HTMLTextAreaElement.prototype : tag === 'select' ? W.HTMLSelectElement.prototype : W.HTMLInputElement.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+      if (descriptor && descriptor.set) descriptor.set.call(el, text);
+      else el.value = text;
+      el.dispatchEvent(new W.InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: text }));
+      el.dispatchEvent(new W.Event('change', { bubbles: true, composed: true }));
+      return api.field(el);
+    }
+    return { value: '', length: 0, masked: false, editable: false, focused: false };
+  };
+  api.blur = (el) => {
+    try { el.blur(); } catch (error) {}
+    return true;
+  };
+  // Kept on the window so the observed-element registry survives between tool
+  // calls: every Runtime.evaluate gets a new scope, not a new document.
+  W.__dominion = api;
+  return api;
+})()"##;
+
+/// Snapshot script: interactive elements across open shadow roots, plus open
+/// dialogs, the focused element and truncation flags that SPA screens need.
+const SNAPSHOT_SCRIPT: &str = r##"const selector = [
+    'a', 'button', 'input', 'textarea', 'select', 'summary',
+    '[contenteditable=""]', '[contenteditable="true"]',
+    '[role=button]', '[role=link]', '[role=tab]', '[role=menuitem]',
+    '[role=menuitemcheckbox]', '[role=menuitemradio]', '[role=option]',
+    '[role=checkbox]', '[role=radio]', '[role=switch]', '[role=combobox]',
+    '[role=textbox]', '[role=searchbox]', '[role=slider]', '[role=spinbutton]',
+    '[role=treeitem]', '[role=dialog]', '[role=alertdialog]', '[role=alert]',
+    'input[type=checkbox]', 'label[for]', '[tabindex]:not([tabindex="-1"])'
+  ].join(',');
+  const limit = 250;
+  const collected = [];
+  const walk = (root, depth) => {
+    if (!root || depth > 6 || collected.length > 2000) return;
+    let matches = [];
+    try { matches = Array.prototype.slice.call(root.querySelectorAll(selector)); } catch (error) { matches = []; }
+    for (let index = 0; index < matches.length; index += 1) collected.push(matches[index]);
+    let all = [];
+    try { all = Array.prototype.slice.call(root.querySelectorAll('*')); } catch (error) { all = []; }
+    for (let index = 0; index < all.length; index += 1) {
+      if (all[index].shadowRoot) walk(all[index].shadowRoot, depth + 1);
+    }
+  };
+  const shadowCount = (root, depth) => {
+    if (!root || depth > 6) return 0;
+    let total = 0;
+    let all = [];
+    try { all = Array.prototype.slice.call(root.querySelectorAll('*')); } catch (error) { all = []; }
+    for (let index = 0; index < all.length; index += 1) {
+      if (all[index].shadowRoot) total += 1 + shadowCount(all[index].shadowRoot, depth + 1);
+    }
+    return total;
+  };
+  walk(document, 0);
+  D.reset();
+  const seen = [];
+  const elements = [];
+  let truncated = false;
+  for (let index = 0; index < collected.length; index += 1) {
+    const el = collected[index];
+    if (seen.indexOf(el) >= 0) continue;
+    seen.push(el);
+    if (!D.visible(el)) continue;
+    if (elements.length >= limit) { truncated = true; break; }
+    const tag = el.tagName ? el.tagName.toLowerCase() : '';
+    const role = (el.getAttribute('role') || '').slice(0, 40);
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    const field = D.field(el);
+    let href = '';
+    try { href = (el.getAttribute('href') || '').slice(0, 300); } catch (error) {}
+    const dialog = el.closest ? el.closest('[role=dialog],[role=alertdialog],[aria-modal=true]') : null;
+    elements.push({
+      index: D.register(el),
+      tag: tag,
+      type: type,
+      role: role,
+      label: D.labelOf ? D.labelOf(el) : '',
+      name: (el.getAttribute('name') || '').slice(0, 80),
+      text: D.textOf(el, 120),
+      href: href,
+      value: field.value,
+      disabled: D.disabled(el),
+      readonly: el.readOnly === true || el.getAttribute('aria-readonly') === 'true',
+      checked: el.checked === true || el.getAttribute('aria-checked') === 'true',
+      expanded: el.getAttribute('aria-expanded') || '',
+      selected: el.selected === true || el.getAttribute('aria-selected') === 'true',
+      editable: field.editable,
+      focused: field.focused,
+      inDialog: Boolean(dialog),
+    });
+  }
+  const dialogs = elements.filter((element) => element.role === 'dialog' || element.role === 'alertdialog' || element.role === 'alert').map((element) => ({
+    index: element.index,
+    role: element.role,
+    label: element.label,
+    text: element.text,
+  }));
+  const focusedElement = elements.filter((element) => element.focused)[0] || null;
+  const active = document.activeElement;
+  const focused = focusedElement
+    ? { index: focusedElement.index, tag: focusedElement.tag, label: focusedElement.label, text: focusedElement.text, value: focusedElement.value, editable: focusedElement.editable }
+    : (active && active !== document.body ? { index: -1, tag: active.tagName ? active.tagName.toLowerCase() : '', label: active.getAttribute ? (active.getAttribute('aria-label') || '') : '', text: (active.innerText || '').slice(0, 120), value: '', editable: false } : null);
   return {
     title: document.title,
     url: location.href,
-    text: (document.body ? document.body.innerText : '').slice(0, 12000),
-    elements,
-  };
-})()"#;
+    text: D.visibleText(document.body).slice(0, 12000),
+    elements: elements,
+    elementCount: elements.length,
+    truncated: truncated,
+    dialogs: dialogs,
+    focused: focused,
+    shadowRoots: shadowCount(document, 0),
+    iframes: document.querySelectorAll('iframe,frame').length,
+  };"##;
+
+/// Wraps a page-side body in the shared helper scope. The wrapper is async so
+/// scripts can wait for layout/animation frames before measuring coordinates.
+fn wrap_script(body: &str) -> String {
+    format!("(async () => {{ const D = {}; {body} }})()", DOMINION_JS)
+}
 
 fn element_index(args: &Value) -> Result<u64, String> {
     args["index"]
@@ -494,77 +917,442 @@ fn element_index(args: &Value) -> Result<u64, String> {
         .ok_or_else(|| "index 인자가 필요합니다.".to_string())
 }
 
+/// Resolves an observed index against the snapshot registry. A missing or
+/// detached element is reported as stale instead of falling back to whatever
+/// currently carries the same attribute — after an SPA re-render that would be
+/// a different control.
 fn element_script(index: u64, body: &str) -> String {
-    format!(
-        "(() => {{ const el = document.querySelector('[data-dominion-idx=\"{index}\"]'); if (!el) return {{ ok: false, error: '요소를 찾을 수 없습니다. 먼저 observe를 실행하세요.' }}; {body} }})()"
-    )
+    wrap_script(&format!(
+        "const el = D.get({index}); if (!el) return {{ ok: false, stale: true, error: '요소를 찾지 못했습니다. 페이지가 바뀌었을 수 있으니 observe를 다시 실행하고 새 index로 시도하세요.' }}; {body}"
+    ))
 }
 
 async fn observe(ws_url: &str) -> Result<Value, String> {
-    let value = evaluate(ws_url, OBSERVE_SCRIPT).await?;
+    let value = evaluate(ws_url, &wrap_script(SNAPSHOT_SCRIPT)).await?;
     if value.is_null() {
         return Err("페이지 관찰 결과가 비어 있습니다.".into());
     }
-    Ok(json!({
-        "title": value["title"],
-        "url": value["url"],
-        "text": value["text"],
-        "elements": value["elements"],
-        "elementCount": value["elements"].as_array().map(Vec::len).unwrap_or(0),
-    }))
+    Ok(value)
+}
+
+/// Pointer events for one left click: move → press → release, all on a single
+/// DevTools connection so a framework cannot observe a half-delivered click.
+fn pointer_click_events(x: f64, y: f64) -> Vec<(&'static str, Value)> {
+    vec![
+        (
+            "Input.dispatchMouseEvent",
+            json!({"type": "mouseMoved", "x": x, "y": y, "button": "none", "buttons": 0, "pointerType": "mouse"}),
+        ),
+        (
+            "Input.dispatchMouseEvent",
+            json!({"type": "mousePressed", "x": x, "y": y, "button": "left", "buttons": 1, "clickCount": 1, "pointerType": "mouse"}),
+        ),
+        (
+            "Input.dispatchMouseEvent",
+            json!({"type": "mouseReleased", "x": x, "y": y, "button": "left", "buttons": 0, "clickCount": 1, "pointerType": "mouse"}),
+        ),
+    ]
+}
+
+/// Click preparation: disabled check, scroll + hit test, arm the click probe.
+const CLICK_PREPARE: &str = "if (D.disabled(el)) return { ok: false, code: 'disabled', error: '비활성화된 요소입니다: ' + D.describe(el) }; \
+     const point = await D.findClickPoint(el); \
+     if (!point.ok) return Object.assign({ ok: false }, point); \
+     D.armClick(el); \
+     return Object.assign({ ok: true }, point, { tag: el.tagName ? el.tagName.toLowerCase() : '', text: D.textOf(el, 120) });";
+
+/// Focus + DOM click fallback when the pointer path could not deliver.
+const DOM_CLICK: &str = "el.focus({ preventScroll: true }); el.click(); return { ok: true };";
+
+/// Reads back whether the click actually reached the element.
+const CLICK_PROBE: &str = "const received = D.disarmClick(el); \
+     return { ok: true, received: received, field: D.field(el), tag: el.tagName ? el.tagName.toLowerCase() : '', text: D.textOf(el, 120) };";
+
+const FOCUS_ONLY: &str = "el.focus({ preventScroll: true }); return { ok: true };";
+
+/// Typing preparation: refuse selects/non-editable controls with a hint, then
+/// focus with a pointer click so framework focus handlers run.
+const TYPE_PREPARE: &str = "const tag = el.tagName ? el.tagName.toLowerCase() : ''; \
+     if (tag === 'select') return { ok: false, code: 'select', error: 'select 요소입니다. click으로 연 뒤 press(ArrowDown/Enter)로 값을 고르세요: ' + D.describe(el) }; \
+     if (!D.editable(el)) return { ok: false, code: 'not-editable', error: '입력할 수 없는 요소입니다: ' + D.describe(el) }; \
+     if (D.disabled(el)) return { ok: false, code: 'disabled', error: '비활성화된 요소입니다: ' + D.describe(el) }; \
+     const point = await D.findClickPoint(el); \
+     if (!point.ok) return Object.assign({ ok: false }, point); \
+     D.armInput(el); \
+     return Object.assign({ ok: true }, point);";
+
+/// Reads back the input/change events the control saw and its new value.
+const TYPE_PROBE: &str = "const events = D.disarmInput(el); return { ok: true, events: events, field: D.field(el) };";
+
+/// Modifier bit mask as CDP expects it (Alt=1, Ctrl=2, Meta=4, Shift=8).
+fn modifier_bits(args: &Value) -> u32 {
+    let mut bits = 0;
+    if let Some(list) = args["modifiers"].as_array() {
+        for item in list {
+            match item.as_str().unwrap_or("").trim().to_lowercase().as_str() {
+                "alt" => bits |= 1,
+                "ctrl" | "control" => bits |= 2,
+                "meta" | "cmd" | "command" | "win" => bits |= 4,
+                "shift" => bits |= 8,
+                _ => {}
+            }
+        }
+    }
+    bits
+}
+
+fn modifier_names(bits: u32) -> Vec<&'static str> {
+    let mut names = Vec::new();
+    if bits & 1 == 1 {
+        names.push("alt");
+    }
+    if bits & 2 == 2 {
+        names.push("ctrl");
+    }
+    if bits & 4 == 4 {
+        names.push("meta");
+    }
+    if bits & 8 == 8 {
+        names.push("shift");
+    }
+    names
+}
+
+struct KeySpec {
+    key: &'static str,
+    code: &'static str,
+    key_code: u32,
+    text: Option<&'static str>,
+}
+
+fn key_spec(key: &str) -> Option<KeySpec> {
+    let spec = match key {
+        "Enter" => KeySpec { key: "Enter", code: "Enter", key_code: 13, text: Some("\r") },
+        "Escape" => KeySpec { key: "Escape", code: "Escape", key_code: 27, text: None },
+        "Tab" => KeySpec { key: "Tab", code: "Tab", key_code: 9, text: None },
+        "Backspace" => KeySpec { key: "Backspace", code: "Backspace", key_code: 8, text: None },
+        "Delete" => KeySpec { key: "Delete", code: "Delete", key_code: 46, text: None },
+        "Home" => KeySpec { key: "Home", code: "Home", key_code: 36, text: None },
+        "End" => KeySpec { key: "End", code: "End", key_code: 35, text: None },
+        "PageUp" => KeySpec { key: "PageUp", code: "PageUp", key_code: 33, text: None },
+        "PageDown" => KeySpec { key: "PageDown", code: "PageDown", key_code: 34, text: None },
+        "ArrowUp" => KeySpec { key: "ArrowUp", code: "ArrowUp", key_code: 38, text: None },
+        "ArrowDown" => KeySpec { key: "ArrowDown", code: "ArrowDown", key_code: 40, text: None },
+        "ArrowLeft" => KeySpec { key: "ArrowLeft", code: "ArrowLeft", key_code: 37, text: None },
+        "ArrowRight" => KeySpec { key: "ArrowRight", code: "ArrowRight", key_code: 39, text: None },
+        "Space" => KeySpec { key: " ", code: "Space", key_code: 32, text: Some(" ") },
+        _ => return None,
+    };
+    Some(spec)
+}
+
+/// Down/up pair for one key press. `type: keyDown` with `text` also produces
+/// the char event, so Enter still submits forms and Space still toggles.
+fn key_events(key: &str, modifiers: u32) -> Result<Vec<(&'static str, Value)>, String> {
+    let spec = key_spec(key)
+        .ok_or_else(|| format!("지원하지 않는 키입니다: {key} (Enter, Escape, Tab, Backspace, Delete, Home, End, PageUp, PageDown, Arrow keys, Space)"))?;
+    let mut down = json!({
+        "type": "keyDown",
+        "key": spec.key,
+        "code": spec.code,
+        "windowsVirtualKeyCode": spec.key_code,
+        "nativeVirtualKeyCode": spec.key_code,
+        "modifiers": modifiers,
+    });
+    if let Some(text) = spec.text {
+        down["text"] = json!(text);
+        down["unmodifiedText"] = json!(text);
+    }
+    let mut up = down.clone();
+    up["type"] = json!("keyUp");
+    if up.get("text").is_some() {
+        up.as_object_mut().map(|object| object.remove("text"));
+        up.as_object_mut().map(|object| object.remove("unmodifiedText"));
+    }
+    Ok(vec![("Input.dispatchKeyEvent", down), ("Input.dispatchKeyEvent", up)])
+}
+
+/// Ctrl+A then Backspace: clears an input/contenteditable the way a person
+/// would, so framework change detection and validation run.
+fn clear_events() -> Vec<(&'static str, Value)> {
+    let mut events = Vec::new();
+    let select_all = json!({
+        "type": "keyDown",
+        "key": "a",
+        "code": "KeyA",
+        "windowsVirtualKeyCode": 65,
+        "nativeVirtualKeyCode": 65,
+        "modifiers": 2,
+    });
+    let mut select_all_up = select_all.clone();
+    select_all_up["type"] = json!("keyUp");
+    events.push(("Input.dispatchKeyEvent", select_all));
+    events.push(("Input.dispatchKeyEvent", select_all_up));
+    let delete = json!({
+        "type": "keyDown",
+        "key": "Backspace",
+        "code": "Backspace",
+        "windowsVirtualKeyCode": 8,
+        "nativeVirtualKeyCode": 8,
+        "modifiers": 0,
+    });
+    let mut delete_up = delete.clone();
+    delete_up["type"] = json!("keyUp");
+    events.push(("Input.dispatchKeyEvent", delete));
+    events.push(("Input.dispatchKeyEvent", delete_up));
+    events
 }
 
 async fn click(ws_url: &str, index: u64) -> Result<Value, String> {
-    let script = element_script(
-        index,
-        "el.scrollIntoView({ block: 'center', inline: 'center' }); el.focus(); el.click(); return { ok: true, tag: el.tagName.toLowerCase(), text: (el.innerText || el.value || '').trim().slice(0, 120) };",
-    );
-    let value = evaluate(ws_url, &script).await?;
-    if value["ok"] != true {
-        return Err(value["error"].as_str().unwrap_or("클릭에 실패했습니다.").into());
+    let prepared = evaluate(
+        ws_url,
+        &element_script(index, CLICK_PREPARE),
+    )
+    .await?;
+    if prepared["ok"] != true {
+        let code = prepared["code"].as_str().unwrap_or("failed");
+        let message = prepared["error"].as_str().unwrap_or("클릭에 실패했습니다.");
+        let mut result = json!({
+            "clicked": false,
+            "index": index,
+            "code": code,
+            "error": message,
+        });
+        if let Some(occluder) = prepared.get("occluder").filter(|value| !value.is_null()) {
+            result["occluder"] = occluder.clone();
+        }
+        return Ok(result);
     }
-    Ok(json!({ "clicked": true, "index": index, "tag": value["tag"], "text": value["text"] }))
-}
-
-async fn type_text(ws_url: &str, index: u64, text: &str) -> Result<Value, String> {
-    let literal = serde_json::to_string(text).map_err(|error| error.to_string())?;
-    let script = element_script(
-        index,
-        &format!(
-            "el.scrollIntoView({{ block: 'center', inline: 'center' }}); el.focus(); const text = {literal}; if (el.isContentEditable) {{ el.innerText = text; }} else {{ const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype; const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set; if (setter) setter.call(el, text); else el.value = text; }} el.dispatchEvent(new Event('input', {{ bubbles: true }})); el.dispatchEvent(new Event('change', {{ bubbles: true }})); return {{ ok: true, value: (el.value || el.innerText || '').slice(0, 200) }};"
-        ),
-    );
-    let value = evaluate(ws_url, &script).await?;
-    if value["ok"] != true {
-        return Err(value["error"].as_str().unwrap_or("입력에 실패했습니다.").into());
+    let x = prepared["x"].as_f64().ok_or("클릭 좌표를 계산하지 못했습니다.")?;
+    let y = prepared["y"].as_f64().ok_or("클릭 좌표를 계산하지 못했습니다.")?;
+    let mut via = "pointer";
+    let mut warning = Value::Null;
+    if let Err(error) = cdp_batch(ws_url, &pointer_click_events(x, y)).await {
+        // A socket that dies while the click navigates is expected; anything
+        // else is worth retrying through the DOM.
+        if error.contains("닫혔") || error.contains("시간 초과") || error.contains("연결") {
+            warning = json!(error);
+            via = "pointer-unverified";
+        } else {
+            match evaluate(ws_url, &element_script(index, DOM_CLICK)).await
+            {
+                Ok(_) => {
+                    via = "dom";
+                    warning = json!(format!("포인터 이벤트 전송 실패로 DOM 클릭으로 대체했습니다: {error}"));
+                }
+                Err(fallback) => return Err(format!("포인터 클릭과 DOM 클릭이 모두 실패했습니다: {error} / {fallback}")),
+            }
+        }
     }
-    Ok(json!({ "typed": true, "index": index, "value": value["value"] }))
-}
-
-async fn press(ws_url: &str, key: &str) -> Result<Value, String> {
-    let (code, key_code) = match key {
-        "Enter" => ("Enter", 13),
-        "Escape" => ("Escape", 27),
-        "Tab" => ("Tab", 9),
-        "ArrowUp" => ("ArrowUp", 38),
-        "ArrowDown" => ("ArrowDown", 40),
-        "ArrowLeft" => ("ArrowLeft", 37),
-        "ArrowRight" => ("ArrowRight", 39),
-        "Backspace" => ("Backspace", 8),
-        _ => return Err(format!("지원하지 않는 키입니다: {key}")),
-    };
-    let params = json!({
-        "type": "keyDown",
-        "key": key,
-        "code": code,
-        "windowsVirtualKeyCode": key_code,
-        "nativeVirtualKeyCode": key_code,
+    // Settle the microtask/animation queue so a following observe sees the SPA
+    // re-render this click triggered.
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    let probe = evaluate(
+        ws_url,
+        &element_script(index, CLICK_PROBE),
+    )
+    .await;
+    let mut received = 0u64;
+    let mut field = Value::Null;
+    let mut tag = prepared["tag"].clone();
+    let mut text = prepared["text"].clone();
+    let mut re_rendered = false;
+    match probe {
+        Ok(value) if value["stale"] == true => {
+            // The click landed but the SPA replaced the element (very common
+            // for list items): a DOM fallback would hit nothing.
+            re_rendered = true;
+            warning = json!("클릭 후 요소가 다시 그려졌습니다(페이지가 갱신됨). observe로 현재 화면을 확인하세요.");
+        }
+        Ok(value) => {
+            received = value["received"].as_u64().unwrap_or(0);
+            field = value["field"].clone();
+            if !value["tag"].is_null() {
+                tag = value["tag"].clone();
+            }
+            if !value["text"].is_null() {
+                text = value["text"].clone();
+            }
+            if value["field"]["connected"] == false {
+                re_rendered = true;
+            }
+        }
+        Err(error) => {
+            // The click navigated or tore the document down: the action landed,
+            // only the follow-up reading is gone.
+            warning = json!(format!("클릭 후 페이지를 다시 읽지 못했습니다(이동했을 수 있음): {error}"));
+        }
+    }
+    if received == 0 && via == "pointer" && !re_rendered {
+        // The pointer event never reached the element (coordinate drift,
+        // sticky overlay): fall back to a DOM click and say so.
+        match evaluate(ws_url, &element_script(index, DOM_CLICK)).await
+        {
+            Ok(_) => {
+                via = "dom";
+                warning = json!("포인터 클릭이 요소에 도달하지 않아 DOM 클릭으로 대체했습니다.");
+            }
+            Err(error) => {
+                warning = json!(format!("포인터 클릭이 요소에 도달하지 않았고 DOM 클릭도 실패했습니다: {error}"));
+            }
+        }
+    }
+    let mut result = json!({
+        "clicked": true,
+        "index": index,
+        "via": via,
+        "x": x,
+        "y": y,
+        "tag": tag,
+        "text": text,
+        "received": received,
     });
-    cdp(ws_url, "Input.dispatchKeyEvent", params.clone()).await?;
-    let mut up = params;
-    up["type"] = json!("keyUp");
-    cdp(ws_url, "Input.dispatchKeyEvent", up).await?;
-    Ok(json!({ "pressed": key }))
+    if let Some(proxy) = prepared["proxy"].as_str().filter(|value| !value.is_empty()) {
+        result["proxy"] = json!(proxy);
+    }
+    if !field.is_null() {
+        result["field"] = field;
+    }
+    if !warning.is_null() {
+        result["warning"] = warning;
+    }
+    Ok(result)
+}
+
+async fn type_text(
+    ws_url: &str,
+    index: u64,
+    text: &str,
+    clear: bool,
+    submit: bool,
+    blur: bool,
+) -> Result<Value, String> {
+    let literal = serde_json::to_string(text).map_err(|error| error.to_string())?;
+    let prepared = evaluate(ws_url, &element_script(index, TYPE_PREPARE)).await?;
+    if prepared["ok"] != true {
+        let code = prepared["code"].as_str().unwrap_or("failed");
+        let message = prepared["error"].as_str().unwrap_or("입력 준비에 실패했습니다.");
+        let mut result = json!({
+            "typed": false,
+            "index": index,
+            "code": code,
+            "error": message,
+        });
+        if let Some(occluder) = prepared.get("occluder").filter(|value| !value.is_null()) {
+            result["occluder"] = occluder.clone();
+        }
+        return Ok(result);
+    }
+    // Focus the way a person does — a pointer click — so framework focus
+    // handlers (Angular ControlValueAccessor, Lit @focus) run before typing.
+    let x = prepared["x"].as_f64().unwrap_or(0.0);
+    let y = prepared["y"].as_f64().unwrap_or(0.0);
+    let mut warnings: Vec<String> = Vec::new();
+    if let Err(error) = cdp_batch(ws_url, &pointer_click_events(x, y)).await {
+        warnings.push(format!("포커스용 포인터 클릭 실패: {error}"));
+        let _ = evaluate(ws_url, &element_script(index, FOCUS_ONLY)).await;
+    }
+    if clear {
+        if let Err(error) = cdp_batch(ws_url, &clear_events()).await {
+            warnings.push(format!("기존 값 지우기 실패: {error}"));
+        } else {
+            // Ctrl+A is page-visible: confirm the control really emptied before
+            // typing, and clear it directly when a page hook swallowed the keys.
+            let emptied = evaluate(
+                ws_url,
+                &element_script(index, "return { ok: true, field: D.field(el) };"),
+            )
+            .await;
+            if let Ok(value) = emptied {
+                if value["field"]["length"].as_u64().unwrap_or(0) != 0 {
+                    warnings.push("키 입력으로 기존 값을 지우지 못해 직접 비웠습니다.".to_string());
+                    let _ = evaluate(
+                        ws_url,
+                        &element_script(index, "D.setValue(el, ''); return { ok: true };"),
+                    )
+                    .await;
+                }
+            }
+        }
+    } else {
+        let _ = evaluate(ws_url, &element_script(index, "return { ok: D.caretToEnd(el) };")).await;
+    }
+    let mut via = "insertText";
+    let mut insert_error = None;
+    if let Err(error) = cdp(ws_url, "Input.insertText", json!({ "text": text })).await {
+        insert_error = Some(error);
+    }
+    let mut state = evaluate(ws_url, &element_script(index, TYPE_PROBE)).await?;
+    let events = state["events"].as_u64().unwrap_or(0);
+    let length = state["field"]["length"].as_u64().unwrap_or(0);
+    let has_field = state["field"].is_object();
+    if !has_field {
+        warnings.push(
+            "입력 중 요소가 페이지에서 사라졌습니다(화면이 다시 그려졌을 수 있음). observe로 확인하세요."
+                .to_string(),
+        );
+    }
+    let fallback = has_field && (insert_error.is_some() || events == 0 || (length == 0 && !text.is_empty()));
+    if fallback {
+        // Native insertion did not reach the control (or the caret was not
+        // where we thought): set through the prototype setter and fire the
+        // input/change events frameworks listen to.
+        let body = format!("const field = D.setValue(el, {literal}); return {{ ok: true, field: field }};");
+        match evaluate(ws_url, &element_script(index, &body)).await {
+            Ok(value) => {
+                via = "dom";
+                state = value;
+                if let Some(error) = insert_error.as_ref() {
+                    warnings.push(format!("네이티브 입력 실패로 DOM 입력으로 대체했습니다: {error}"));
+                } else {
+                    warnings.push("네이티브 입력 이벤트가 감지되지 않아 DOM 입력으로 대체했습니다.".to_string());
+                }
+            }
+            Err(error) => {
+                warnings.push(format!("입력값을 반영하지 못했습니다: {error}"));
+            }
+        }
+    }
+    if submit {
+        if let Err(error) = cdp_batch(ws_url, &key_events("Enter", 0)?).await {
+            warnings.push(format!("Enter 전송 실패: {error}"));
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
+    if blur {
+        if let Err(error) = evaluate(ws_url, &element_script(index, "return { ok: D.blur(el) };")).await {
+            warnings.push(format!("blur 실패: {error}"));
+        }
+    }
+    if state["field"]["connected"] == false {
+        warnings.push(
+            "입력 후 요소가 페이지에서 사라졌습니다(화면이 다시 그려졌을 수 있음). observe로 확인하세요."
+                .to_string(),
+        );
+    }
+    let field = state["field"].clone();
+    let mut result = json!({
+        "typed": true,
+        "index": index,
+        "via": via,
+        "events": events,
+        "submit": submit,
+        "blurred": blur,
+        "field": field,
+    });
+    if !warnings.is_empty() {
+        result["warnings"] = json!(warnings);
+    }
+    Ok(result)
+}
+
+async fn press(ws_url: &str, key: &str, modifiers: u32) -> Result<Value, String> {
+    let events = key_events(key, modifiers)?;
+    cdp_batch(ws_url, &events).await?;
+    Ok(json!({
+        "pressed": key,
+        "modifiers": modifier_names(modifiers),
+    }))
 }
 
 async fn screenshot(ws_url: &str, workspace: &Path) -> Result<Value, String> {
@@ -734,11 +1522,16 @@ pub async fn execute_for_owner(
         "click" => click(ws_url, element_index(args)?).await,
         "type" => {
             let text = args["text"].as_str().ok_or("text 인자가 필요합니다.")?;
-            type_text(ws_url, element_index(args)?, text).await
+            // `clear` keeps the original replace-the-value behaviour; SPAs that
+            // append (search boxes) can pass false to keep the caret position.
+            let clear = args["clear"].as_bool().unwrap_or(true);
+            let submit = args["submit"].as_bool().unwrap_or(false);
+            let blur = args["blur"].as_bool().unwrap_or(false);
+            type_text(ws_url, element_index(args)?, text, clear, submit, blur).await
         }
         "press" => {
             let key = args["key"].as_str().ok_or("key 인자가 필요합니다.")?;
-            press(ws_url, key).await
+            press(ws_url, key, modifier_bits(args)).await
         }
         "screenshot" => screenshot(ws_url, workspace).await,
         other => Err(format!(
@@ -752,10 +1545,125 @@ mod tests {
     use super::*;
 
     #[test]
-    fn element_script_quotes_the_index() {
+    fn element_script_resolves_the_observed_index() {
         let script = element_script(3, "return { ok: true };");
-        assert!(script.contains("data-dominion-idx=\"3\""));
-        assert!(script.contains("return { ok: true };"));
+        assert!(script.contains("D.get(3)"), "{script}");
+        assert!(script.contains("return { ok: true };"), "{script}");
+        // A stale index must be reported, never silently re-pointed at
+        // whatever element carries the attribute after a re-render.
+        assert!(script.contains("stale: true"), "{script}");
+        assert!(script.contains("__dominion"), "helper scope is installed");
+    }
+
+    #[test]
+    fn click_helper_hit_tests_before_dispatching() {
+        // A cookie banner or modal over the target must surface as a clear
+        // occluded/disabled result instead of a silent no-op click.
+        for needle in [
+            "elementFromPoint",
+            "scrollIntoViewIfNeeded",
+            "aria-disabled",
+            "code: 'occluded'",
+            "code: 'offscreen'",
+            "shadowRoot",
+        ] {
+            assert!(DOMINION_JS.contains(needle), "missing {needle}");
+        }
+    }
+
+    #[test]
+    fn typing_helper_uses_native_input_events() {
+        // Angular/React/Lit only enable their save button when a real input
+        // event arrives, so the fallback must set through the prototype setter
+        // and dispatch input/change rather than assigning `.value` alone.
+        for needle in [
+            "HTMLInputElement.prototype",
+            "HTMLTextAreaElement.prototype",
+            "new W.InputEvent('input'",
+            "dispatchEvent(new W.Event('change'",
+            "isContentEditable",
+            "setSelectionRange",
+        ] {
+            assert!(DOMINION_JS.contains(needle), "missing {needle}");
+        }
+    }
+
+    #[test]
+    fn snapshot_script_reports_dialogs_focus_and_truncation() {
+        for needle in [
+            "role=dialog",
+            "role=alertdialog",
+            "aria-modal=true",
+            "dialogs:",
+            "focused:",
+            "truncated:",
+            "shadowRoots:",
+            "disabled: D.disabled(el)",
+            "readonly:",
+            "inDialog:",
+        ] {
+            assert!(SNAPSHOT_SCRIPT.contains(needle), "missing {needle}");
+        }
+    }
+
+    #[test]
+    fn pointer_click_events_are_one_ordered_left_click() {
+        let events = pointer_click_events(120.5, 240.25);
+        assert_eq!(events.len(), 3);
+        let kinds: Vec<&str> = events
+            .iter()
+            .map(|(method, params)| {
+                assert_eq!(*method, "Input.dispatchMouseEvent");
+                params["type"].as_str().unwrap()
+            })
+            .collect();
+        assert_eq!(kinds, vec!["mouseMoved", "mousePressed", "mouseReleased"]);
+        for (_, params) in &events {
+            assert_eq!(params["x"], json!(120.5));
+            assert_eq!(params["y"], json!(240.25));
+            assert_eq!(params["pointerType"], json!("mouse"));
+        }
+        assert_eq!(events[1].1["button"], json!("left"));
+        assert_eq!(events[1].1["buttons"], json!(1));
+        assert_eq!(events[1].1["clickCount"], json!(1));
+        assert_eq!(events[2].1["buttons"], json!(0));
+    }
+
+    #[test]
+    fn key_events_carry_text_for_enter_and_space() {
+        let enter = key_events("Enter", 0).unwrap();
+        assert_eq!(enter.len(), 2);
+        assert_eq!(enter[0].1["type"], json!("keyDown"));
+        assert_eq!(enter[0].1["text"], json!("\r"));
+        assert_eq!(enter[0].1["code"], json!("Enter"));
+        assert_eq!(enter[1].1["type"], json!("keyUp"));
+        assert!(enter[1].1.get("text").is_none());
+        let space = key_events("Space", 0).unwrap();
+        assert_eq!(space[0].1["text"], json!(" "));
+        let tab = key_events("Tab", 0).unwrap();
+        assert_eq!(tab[0].1["windowsVirtualKeyCode"], json!(9));
+        assert!(key_events("Tab", 10).unwrap()[0].1["modifiers"] == json!(10));
+        assert!(key_events("F13", 0).is_err());
+    }
+
+    #[test]
+    fn clear_events_select_all_then_delete() {
+        let events = clear_events();
+        assert_eq!(events.len(), 4);
+        assert_eq!(events[0].1["key"], json!("a"));
+        assert_eq!(events[0].1["modifiers"], json!(2));
+        assert_eq!(events[1].1["type"], json!("keyUp"));
+        assert_eq!(events[2].1["key"], json!("Backspace"));
+        assert_eq!(events[3].1["type"], json!("keyUp"));
+    }
+
+    #[test]
+    fn modifier_bits_reads_the_tool_argument() {
+        assert_eq!(modifier_bits(&json!({})), 0);
+        assert_eq!(modifier_bits(&json!({"modifiers": ["ctrl", "shift"]})), 10);
+        assert_eq!(modifier_bits(&json!({"modifiers": ["cmd"]})), 4);
+        assert_eq!(modifier_bits(&json!({"modifiers": ["nope"]})), 0);
+        assert_eq!(modifier_names(10), vec!["ctrl", "shift"]);
     }
 
     #[tokio::test]
@@ -769,7 +1677,19 @@ mod tests {
         if status["available"] != true {
             return;
         }
-        let html = "<html><head><title>Start</title></head><body><h1>Hello</h1><button onclick=\"document.title='Clicked'\">Press me</button><input id='n'></body></html>";
+        // A small stand-in for an SPA form: the save button only enables once a
+        // real input event arrives, and one button is covered by an overlay.
+        let html = r#"<html><head><title>Start</title></head><body>
+<h1>Hello</h1>
+<button id="press" onclick="document.title='Clicked'">Press me</button>
+<input id="n" aria-label="Name" oninput="document.getElementById('echo').textContent=this.value;document.getElementById('save').disabled=this.value.length===0">
+<button id="save" disabled>Save</button>
+<div id="echo"></div>
+<div style="position:relative;width:200px;height:40px;margin-top:8px">
+  <button id="covered">Covered</button>
+  <div style="position:absolute;left:0;top:0;right:0;bottom:0;background:#fff"></div>
+</div>
+</body></html>"#;
         use base64::Engine;
         let url = format!(
             "data:text/html;base64,{}",
@@ -788,9 +1708,12 @@ mod tests {
             .expect("button element")
             .clone();
         let index = button["index"].as_u64().unwrap();
-        execute("click", &json!({ "index": index }), &dir, &dir)
+        let clicked = execute("click", &json!({ "index": index }), &dir, &dir)
             .await
             .unwrap();
+        assert_eq!(clicked["clicked"], json!(true));
+        assert_eq!(clicked["via"], json!("pointer"), "{clicked}");
+        assert!(clicked["received"].as_u64().unwrap_or(0) >= 1, "{clicked}");
         let after = execute("observe", &json!({}), &dir, &dir).await.unwrap();
         assert_eq!(after["title"], "Clicked");
         let input = after["elements"]
@@ -801,7 +1724,7 @@ mod tests {
             .expect("input element")["index"]
             .as_u64()
             .unwrap();
-        execute(
+        let typed = execute(
             "type",
             &json!({ "index": input, "text": "dominion" }),
             &dir,
@@ -809,12 +1732,40 @@ mod tests {
         )
         .await
         .unwrap();
-        let typed = execute("observe", &json!({}), &dir, &dir).await.unwrap();
-        assert!(typed["elements"]
-            .as_array()
-            .unwrap()
+        assert_eq!(typed["typed"], json!(true), "{typed}");
+        assert_eq!(typed["via"], json!("insertText"), "{typed}");
+        assert!(typed["events"].as_u64().unwrap_or(0) >= 1, "{typed}");
+        assert_eq!(typed["field"]["value"], json!("dominion"), "{typed}");
+        let typed_state = execute("observe", &json!({}), &dir, &dir).await.unwrap();
+        let elements = typed_state["elements"].as_array().unwrap();
+        assert!(elements
             .iter()
             .any(|element| element["text"] == "dominion"));
+        // The framework-style listener fired: the mirror text updated and the
+        // save button left its disabled state.
+        assert!(typed_state["text"]
+            .as_str()
+            .unwrap_or("")
+            .contains("dominion"));
+        let save = elements
+            .iter()
+            .find(|element| element["text"] == "Save")
+            .expect("save button");
+        assert_eq!(save["disabled"], json!(false), "{typed_state}");
+        // An element under an overlay is refused with the blocker named, rather
+        // than producing a silent no-op click.
+        let covered = elements
+            .iter()
+            .find(|element| element["text"] == "Covered")
+            .expect("covered button")["index"]
+            .as_u64()
+            .unwrap();
+        let blocked = execute("click", &json!({ "index": covered }), &dir, &dir)
+            .await
+            .unwrap();
+        assert_eq!(blocked["clicked"], json!(false), "{blocked}");
+        assert_eq!(blocked["code"], json!("occluded"), "{blocked}");
+        assert!(blocked["occluder"]["tag"].as_str().is_some(), "{blocked}");
         let shot = execute("screenshot", &json!({}), &dir, &dir)
             .await
             .unwrap();
@@ -840,9 +1791,9 @@ mod tests {
 
     #[test]
     fn observe_script_collects_interactive_elements() {
-        assert!(OBSERVE_SCRIPT.contains("document.querySelectorAll"));
-        assert!(OBSERVE_SCRIPT.contains("data-dominion-idx"));
-        assert!(OBSERVE_SCRIPT.contains("elements"));
+        assert!(SNAPSHOT_SCRIPT.contains("querySelectorAll"));
+        assert!(DOMINION_JS.contains("data-dominion-idx"));
+        assert!(SNAPSHOT_SCRIPT.contains("elements.push"));
     }
 
     // --- debug port discovery (env override + probe fallback) ---
