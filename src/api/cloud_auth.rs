@@ -129,7 +129,7 @@ pub async fn callback(Query(params): Query<Callback>) -> Response {
     let Some(state) = params.state.filter(|s| s.len() == 43 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')) else {
         return (StatusCode::BAD_REQUEST, done_page(false)).into_response();
     };
-    let (verifier, client_id, redirect_uri) = {
+    let (verifier, _client_id, redirect_uri) = {
         let mut map = flights().lock().await;
         let Some(flight) = map.get_mut(&state) else { return done_page(false); };
         if flight.started.elapsed() >= TTL || !matches!(flight.phase, Phase::Waiting) {
@@ -144,22 +144,12 @@ pub async fn callback(Query(params): Query<Callback>) -> Response {
         }
         let code = params.code.ok_or_else(|| "Google 인증 코드가 없습니다.".to_string())?;
         if code.len() > 2048 { return Err("잘못된 Google 인증 코드입니다.".into()); }
-        let response = client().post("https://oauth2.googleapis.com/token")
-            .form(&[
-                ("grant_type", "authorization_code"),
-                ("client_id", client_id.as_str()),
-                ("code", code.as_str()),
-                ("redirect_uri", redirect_uri.as_str()),
-                ("code_verifier", verifier.as_str()),
-            ]).send().await.map_err(|e| format!("Google 토큰 연결 실패: {e}"))?;
-        if !response.status().is_success() {
-            return Err(format!("Google 토큰 교환 거절: HTTP {}", response.status()));
-        }
-        let oauth: Value = response.json().await.map_err(|_| "Google 응답이 올바르지 않습니다.")?;
-        let credential = oauth.get("id_token").and_then(Value::as_str)
-            .ok_or_else(|| "Google ID 토큰이 없습니다.".to_string())?;
-        let response = client().post(format!("{CLOUD}/v1/auth/google"))
-            .json(&json!({"credential":credential})).send().await
+        // Exchange happens on the Worker: Google desktop-type clients reject
+        // token requests without client_secret, and the secret must never
+        // ship inside the desktop app. The Worker verifies the PKCE pair
+        // server-side and returns a normal DOMINION session token.
+        let response = client().post(format!("{CLOUD}/v1/auth/google/code"))
+            .json(&json!({"code":code,"code_verifier":verifier,"redirect_uri":redirect_uri})).send().await
             .map_err(|e| format!("Cloudflare 인증 서버 연결 실패: {e}"))?;
         if !response.status().is_success() {
             return Err(format!("DOMINION 계정 인증 실패: HTTP {}", response.status()));

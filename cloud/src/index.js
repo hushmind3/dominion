@@ -84,6 +84,41 @@ async function login(request, env) {
   return json({ token, expires_in: 90 * 86400, account_id: id });
 }
 
+// Desktop PKCE code exchange: the client secret never leaves the Worker.
+// The desktop app posts the one-time code + PKCE verifier; we exchange it
+// server-side and mint a normal DOMINION session from the ID token.
+// Google desktop-type clients reject token requests without client_secret
+// ("client_secret is missing"), which is why direct app-side exchange fails.
+async function googleCodeLogin(request, env) {
+  if (!env.GOOGLE_DESKTOP_CLIENT_ID || !env.GOOGLE_DESKTOP_CLIENT_SECRET) return err('Desktop Google login not configured', 503);
+  let body; try { body = await maxBody(request, 8192); } catch { return err('Invalid login request', 400); }
+  const { code, code_verifier, redirect_uri } = body || {};
+  if (typeof code !== 'string' || !code || code.length > 2048 ||
+      typeof code_verifier !== 'string' || code_verifier.length < 43 || code_verifier.length > 128 ||
+      typeof redirect_uri !== 'string' || !/^http:\/\/(127\.0\.0\.1|localhost):\d+\/api\/cloud-auth\/google\/callback$/.test(redirect_uri))
+    return err('Invalid login request', 400);
+  const exchanged = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      client_id: env.GOOGLE_DESKTOP_CLIENT_ID,
+      client_secret: env.GOOGLE_DESKTOP_CLIENT_SECRET,
+      redirect_uri,
+      code_verifier,
+    }).toString(),
+  });
+  if (!exchanged.ok) return err('Google token exchange denied', 502);
+  const oauth = await exchanged.json().catch(() => null);
+  const credential = oauth?.id_token;
+  if (typeof credential !== 'string' || !credential) return err('Google token exchange denied', 502);
+  const google = await verifyGoogle(credential, env);
+  const id = 'google:' + google.sub;
+  const token = await createSession(env, id, google.email);
+  return json({ token, expires_in: 90 * 86400, account_id: id });
+}
+
 
 // Native sign-in uses the pending device's secret and a Google-signed nonce.
 // The native token is bound to a mobile-only challenge.
@@ -827,6 +862,7 @@ export default {
       else if (path === '/v1/auth/email/status' && request.method === 'POST') response = await pollEmailLogin(request, env);
       else if (path === '/v1/auth/email/verify' && ['GET','POST'].includes(request.method)) response = await verifyEmailLogin(request, env);
       else if (path === '/v1/auth/google' && request.method === 'POST') response = await login(request, env);
+else if (path === '/v1/auth/google/code' && request.method === 'POST') response = await googleCodeLogin(request, env);
       else if (['/v1/auth/kakao/start','/v1/auth/naver/start','/v1/auth/apple/start'].includes(path) && request.method === 'GET')
         response = await oauthStart(request,env,path.split('/')[3]);
       else if (['/v1/auth/kakao/callback','/v1/auth/naver/callback','/v1/auth/apple/callback'].includes(path) && request.method === 'GET')
