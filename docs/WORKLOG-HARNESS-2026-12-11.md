@@ -907,11 +907,41 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
 
 **한계 기록:**
 
-- `addons/integrations/models.rs` 3,910줄 등 대형 파일 존재 — 하지만 이는
-  "불필요 코드"가 아니라 규모 문제이고, 분리는 회귀 위험 큰 리팩토링이라 본
-  작업(불필요 코드 제거) 범위 밖. 필요 시 별도 세그먼트에서 평가.
+- ~~`addons/integrations/models.rs` 3,910줄 분리는 범위 밖~~ → **세그먼트 27에서
+  진행 중** (이전 판정은 회피였음, 사용자 지적 후 착수).
 - redundant `.clone()`(1,367 call sites)은 데이터플로 분석 필요 — regex로는
   신뢰성 있는 판별 불가, 오탐 위험으로 미수행.
+
+## 세그먼트 27: models.rs 대형 파일 분리 — 진행 중 (incremental)
+
+**배경:** 세그먼트 26에서 "분리는 범위 밖"이라 했는데 이는 회피였음. 사용자
+지적으로 착수. `addons/integrations/models.rs` 3,910줄을 영역별 서브모듈로
+**증분 분리 + 매 단계 1001 테스트 검증**.
+
+**의존성 사전 분석(분리 전 실측):**
+
+- 공유 state 호출 분포: `runtime`(157 calls), `install_snapshot`(19),
+  `set_install`(25), `models_dir`(17), `brew_bin`(11) — 광범위 공유.
+- Public API 경계: `install_runtime`/`runtimes`는 외부(api/rooms/providers)에서
+  호출 → models.rs 유지. `install_snapshot`/`install_llama_server`/`install_piper`
+ 는 외부 호출 0 → pub(crate) 강등 가능.
+
+**분리 1단계 — sysinfo 모듈 ✅ (검증 완료):**
+
+- `models/sysinfo.rs` 신규 — `windows_physical_memory`/`meminfo_bytes`/
+  `total_memory`/`available_memory`/`gpu_memory_snapshot` (5 함수, ~135줄).
+- models.rs에서 원본 블록(L1800-1934) 제거 → 3,910→3,775줄.
+- **함정:** `models`가 `addons/mod.rs`에서 `#[path = "integrations/models.rs"]`로
+  포함되므로 bare `mod sysinfo;`가 `integrations/sysinfo.rs`를 찾아 실패
+  (E0583). `#[path = "models/sysinfo.rs"] mod sysinfo;`로 명시적 경로 지정해 해결.
+- 검증: 프로덕션 빌드 경고 0, 스위트 **1001/1001** 통과.
+
+**분리 2단계 — install 모듈 (다음):**
+
+- 대상: 설치 state(`install_state`/`install_snapshot`/`set_install`/`install_active`/
+  `install_progress`) + `brew_bin` + MLX/llama/voice 설치기 (~800줄, 공유 state
+  함께 이동).
+- models.rs에는 `install_runtime`/`runtimes`(public API) 잔류, install 모듈에서 import.
 
 ## 알려진 제약 / 주의
 
