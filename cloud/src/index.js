@@ -1,7 +1,25 @@
+import {providerModels, callFreeProvider, orderProviders} from './free_provider_router.js';
 import {emailLoginReady, startEmailLogin, verifyEmailLogin, pollEmailLogin} from './email_auth.js';
+import {voiceRoute} from './voice.js';
+import {dictationRoute,dictationStream} from './dictation.js';
+import {serviceConnectionRoute} from './service_connections.js';
+import {messengerRoute} from './messenger.js';
+import {realtimeRoute,voiceCompletion} from './realtime.js';
+import {nativeUiRoute} from './native_ui_screens.js';
+import {workRoute,tickWork} from './work_sessions.js';
+import {browserSessionRoute} from './browser_session.js';
+import {phoneProxyRoute} from './phone_proxy.js';
+import {jobRoute,tickJobs} from './agent_jobs.js';
 import {b64url, hash, randomToken} from './token_crypto.js';
-import {appAccount,isAppRequest,startApp,appStatus,disconnectApp,manageApps,pendingApp,approveApp} from './app_auth.js';
-import {connectPage} from './connect_page.js';
+import {pushConfig,registerAppPush} from './mobile_push.js';
+import {appAccount,isAppRequest,startMobileSession,appStatus,renewMobileApp,disconnectApp,pendingApp,approveApp} from './app_auth.js';
+import {mobileSignInPage,mobileSignInCompletePage} from './mobile_sign_in.js';
+// The already-provisioned storage namespace must retain its exported class
+// until its data retirement is separately authorized. It has no routes,
+// WebSocket, RPC, or device execution implementation.
+export class AssistantSocket {
+  async fetch(){return new Response('This service has been retired',{status:410});}
+}
 // DOMINION account gateway: no Nous credentials and no shared client-side API key.
 // Cloudflare Worker + D1. Credits are integer micro-KRW (one KRW = 1,000 units).
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
@@ -18,10 +36,8 @@ const maxBody = async (request, limit = 150000) => {
   return JSON.parse(text);
 };
 function isAllowedOrigin(origin, env) {
-  // The local DOMINION desktop browser runs on loopback. Keep this
-  // allowlist specific; don't reflect arbitrary external Origin headers.
-  return Boolean(origin && (origin === env.ALLOWED_ORIGIN ||
-    ['http://127.0.0.1:4317', 'http://localhost:4317', 'http://localhost:5173', 'http://127.0.0.1:5173'].includes(origin)));
+  const configured=String(env.ALLOWED_ORIGIN||'').split(',').map(x=>x.trim()).filter(Boolean);
+  return Boolean(origin && (configured.includes(origin) || ['http://127.0.0.1:4318', 'http://localhost:4318'].includes(origin)));
 }
 function cors(origin, env) {
   return isAllowedOrigin(origin, env) ? {
@@ -38,7 +54,7 @@ async function verifyGoogle(idToken, env) {
   if (parts.length !== 3) throw new Error('Invalid Google token');
   const header = JSON.parse(new TextDecoder().decode(unb64(parts[0])));
   const claims = JSON.parse(new TextDecoder().decode(unb64(parts[1])));
-  if (header.alg !== 'RS256' || !header.kid || ![env.GOOGLE_CLIENT_ID,env.GOOGLE_DESKTOP_CLIENT_ID].filter(Boolean).includes(claims.aud) ||
+  if (header.alg !== 'RS256' || !header.kid || ((!env.GOOGLE_CLIENT_ID && !env.GOOGLE_DESKTOP_CLIENT_ID) || !(claims.aud===env.GOOGLE_CLIENT_ID || claims.aud===env.GOOGLE_DESKTOP_CLIENT_ID)) ||
       !['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss) ||
       !claims.sub || !Number.isSafeInteger(claims.exp) || claims.exp <= now() ||
       !Number.isSafeInteger(claims.iat) || claims.iat > now() + 60) throw new Error('Invalid Google claims');
@@ -61,7 +77,7 @@ async function account(request, env) {
 async function login(request, env) {
   const { credential } = await maxBody(request);
   if (typeof credential !== 'string' || credential.length > 10000) return err('Google credential required');
-  if(!env.GOOGLE_CLIENT_ID&&!env.GOOGLE_DESKTOP_CLIENT_ID)return err('Google login not configured',503);
+  if(!env.GOOGLE_CLIENT_ID)return err('Google login not configured',503);
   const google = await verifyGoogle(credential, env);
   const id = 'google:' + google.sub;
   const token = await createSession(env, id, google.email);
@@ -69,16 +85,60 @@ async function login(request, env) {
 }
 
 
-// Kakao / Naver authorization-code login. State is short-lived, signed and
-// bound to a browser cookie; provider tokens never reach the frontend.
+// Native sign-in uses the pending device's secret and a Google-signed nonce.
+// The native token is bound to a mobile-only challenge.
+export async function mobileGoogleLogin(request,env,verify=verifyGoogle) {
+  const bearer=/^Bearer (dapp_[A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization')||'')?.[1];
+  if(!bearer)return err('Device login proof required',401);
+  if(!env.GOOGLE_CLIENT_ID)return err('Google login not configured',503);
+  let body;try{body=await maxBody(request,12000)}catch{return err('Invalid login request',400)}
+  if(!body||typeof body.id!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(body.id)||
+      typeof body.credential!=='string'||!body.credential||body.credential.length>10000)return err('Invalid login request',400);
+  const pending=await env.DB.prepare("SELECT id,created_at FROM app_sessions WHERE id=? AND token_hash=? AND app_name='DOMINION Mobile' AND capability='inference' AND status='pending' AND expires_at>?")
+    .bind(body.id,await hash(bearer),now()).first();
+  if(!pending)return err('Login request expired or invalid',409);
+  let identity;
+  try{identity=await verify(body.credential,env)}catch{return err('Google authentication failed',401)}
+  if(identity.aud!==env.GOOGLE_CLIENT_ID||identity.nonce!==pending.id||
+     typeof identity.sub!=='string'||!identity.sub||!Number.isSafeInteger(identity.iat)||
+     identity.iat<pending.created_at-60)return err('Google login challenge mismatch',403);
+  const id='google:'+identity.sub;
+  await env.DB.prepare("INSERT INTO accounts(id,email,credits,created_at) VALUES(?,?,0,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email")
+    .bind(id,identity.email_verified===true?String(identity.email||'').slice(0,320):'',now()).run();
+  return approveApp(env,pending.id,id);
+}
+
+// Authorization-code login. A random state is bound to a short-lived browser
+// cookie; provider tokens never reach the mobile app.
 const oauthProviders = {
   kakao: { authorize:'https://kauth.kakao.com/oauth/authorize', token:'https://kauth.kakao.com/oauth/token', profile:'https://kapi.kakao.com/v2/user/me' },
-  naver: { authorize:'https://nid.naver.com/oauth2.0/authorize', token:'https://nid.naver.com/oauth2.0/token', profile:'https://openapi.naver.com/v1/nid/me' }
+  naver: { authorize:'https://nid.naver.com/oauth2.0/authorize', token:'https://nid.naver.com/oauth2.0/token', profile:'https://openapi.naver.com/v1/nid/me' },
+  apple: { authorize:'https://appleid.apple.com/auth/authorize', token:'https://appleid.apple.com/auth/token' }
 };
 function oauthConfig(provider, env) {
+  if(!Object.hasOwn(oauthProviders,provider))return null;
   const prefix=provider.toUpperCase();
   const id=env[prefix+'_CLIENT_ID'], secret=env[prefix+'_CLIENT_SECRET'];
   return id&&secret ? {id,secret,...oauthProviders[provider]} : null;
+}
+async function verifyApple(token,clientId,nonce) {
+  if(typeof token!=='string'||token.length>10000)throw Error('Apple token missing');
+  const parts=token.split('.');
+  if(parts.length!==3)throw Error('Invalid Apple token');
+  const header=JSON.parse(new TextDecoder().decode(unb64(parts[0])));
+  const claims=JSON.parse(new TextDecoder().decode(unb64(parts[1])));
+  if(header.alg!=='RS256'||typeof header.kid!=='string'||claims.iss!=='https://appleid.apple.com'||
+     claims.aud!==clientId||claims.nonce!==nonce||typeof claims.sub!=='string'||!claims.sub||
+     !Number.isSafeInteger(claims.exp)||claims.exp<=now()||!Number.isSafeInteger(claims.iat)||
+     claims.iat>now()+60||claims.iat<now()-660)throw Error('Invalid Apple claims');
+  const response=await fetch('https://appleid.apple.com/auth/keys',{signal:AbortSignal.timeout(12000)});
+  if(!response.ok)throw Error('Apple keys unavailable');
+  const jwk=(await response.json()).keys?.find(k=>k.kid===header.kid&&k.kty==='RSA'&&k.use==='sig'&&k.alg==='RS256');
+  if(!jwk)throw Error('Unknown Apple signing key');
+  const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+  if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,unb64(parts[2]),bytes(parts[0]+'.'+parts[1])))
+    throw Error('Invalid Apple signature');
+  return claims;
 }
 async function createSession(env,id,email) {
   await env.DB.prepare('INSERT INTO accounts(id,email,credits,created_at) VALUES(?,?,0,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email')
@@ -94,6 +154,13 @@ function oauthCookie(provider,value,maxAge) {
 async function oauthStart(request,env,provider) {
   const config=oauthConfig(provider,env);
   if(!config)return err('Login provider not configured',503);
+  const appCode=new URL(request.url).searchParams.get('app_code');
+  if(provider==='apple'&&!appCode)return err('Mobile login request required',400);
+  if(appCode!==null){
+    const pending=await pendingApp(env,appCode);
+    if(!pending||pending.app_name!=='DOMINION Mobile'||pending.capability!=='inference')
+      return err('Mobile login request unavailable',404);
+  }
   const state=randomToken();
   const callback=new URL('/v1/auth/'+provider+'/callback',request.url).href;
   const url=new URL(config.authorize);
@@ -101,14 +168,29 @@ async function oauthStart(request,env,provider) {
   url.searchParams.set('client_id',config.id);
   url.searchParams.set('redirect_uri',callback);
   url.searchParams.set('state',state);
-  return new Response(null,{status:302,headers:{location:url.href,'set-cookie':oauthCookie(provider,state,600),'cache-control':'no-store'}});
+  if(provider==='apple'){
+    // No name/email scopes: Apple permits a top-level GET callback, preserving
+    // the SameSite=Lax state cookie without weakening its CSRF protection.
+    url.searchParams.set('response_mode','query');
+    url.searchParams.set('nonce',state);
+  }
+  return new Response(null,{status:302,headers:{location:url.href,'set-cookie':oauthCookie(provider,appCode?state+'.'+appCode:state,600),'cache-control':'no-store'}});
 }
 async function oauthCallback(request,env,provider) {
   const config=oauthConfig(provider,env);
   if(!config)return err('Login provider not configured',503);
   const url=new URL(request.url),state=url.searchParams.get('state')||'';
   const cookie=(request.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('dominion_oauth_'+provider+'='))?.split('=')[1];
-  if(!state||!cookie||state.length!==cookie.length||await hash(state)!==await hash(cookie))return err('OAuth state mismatch',403);
+  const parts=String(cookie||'').split('.');
+  const [expectedState,appCode]=parts;
+  if(parts.length>2||!/^[A-Za-z0-9_-]{43}$/.test(expectedState)||!/^[A-Za-z0-9_-]{43}$/.test(state)||state.length!==expectedState.length||
+     await hash(state)!==await hash(expectedState))return err('OAuth state mismatch',403);
+  if(appCode!==undefined){
+    const pending=await pendingApp(env,appCode);
+    if(!pending||pending.app_name!=='DOMINION Mobile'||pending.capability!=='inference')
+      return err('Mobile login request unavailable',404);
+  }
+  if(provider==='apple'&&!appCode)return err('Mobile login request required',400);
   const code=url.searchParams.get('code');
   if(!code||code.length>2048)return err('OAuth authorization denied',400);
   const callback=new URL('/v1/auth/'+provider+'/callback',request.url).href;
@@ -117,19 +199,33 @@ async function oauthCallback(request,env,provider) {
   const exchange=await fetch(config.token,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(12000)});
   if(!exchange.ok)return err('OAuth token exchange failed',502);
   const tokens=await exchange.json();
-  if(typeof tokens.access_token!=='string')return err('OAuth token missing',502);
-  const profileResponse=await fetch(config.profile,{headers:{authorization:'Bearer '+tokens.access_token},signal:AbortSignal.timeout(12000)});
-  if(!profileResponse.ok)return err('OAuth profile unavailable',502);
-  const profile=await profileResponse.json();
-  const user=provider==='naver'?profile.response:profile;
+  let user;
+  if(provider==='apple'){
+    try{const claims=await verifyApple(tokens.id_token,config.id,state);user={id:claims.sub,email:claims.email_verified===true||claims.email_verified==='true'?claims.email:''}}
+    catch{return err('Apple authentication failed',401)}
+  }else{
+    if(typeof tokens.access_token!=='string'||!tokens.access_token)return err('OAuth token missing',502);
+    const profileResponse=await fetch(config.profile,{headers:{authorization:'Bearer '+tokens.access_token},signal:AbortSignal.timeout(12000)});
+    if(!profileResponse.ok)return err('OAuth profile unavailable',502);
+    const profile=await profileResponse.json();
+    user=provider==='naver'?profile.response:profile;
+  }
   const id=user?.id;
   if((typeof id!=='string'&&typeof id!=='number')||!String(id))return err('OAuth identity missing',502);
   const email=provider==='kakao'?user.kakao_account?.email:user.email;
+  if(appCode){
+    const accountId=provider+':'+id;
+    await env.DB.prepare('INSERT INTO accounts(id,email,credits,created_at) VALUES(?,?,0,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email')
+      .bind(accountId,String(email||'').slice(0,320),now()).run();
+    const approval=await approveApp(env,appCode,accountId);
+    if(!approval.ok)return approval;
+    return mobileSignInCompletePage({'set-cookie':oauthCookie(provider,'',0)});
+  }
   const session=await createSession(env,provider+':'+id,email);
   // The popup reports only to the configured DOMINION frontend origin.
   const payload=JSON.stringify({type:'dominion-oauth-session',provider,token:session}).replace(/</g,'\\u003c');
   const target=JSON.stringify(env.ALLOWED_ORIGIN);
-  const html='<!doctype html><meta charset="utf-8"><title>DOMINION 로그인</title><script>if(window.opener){window.opener.postMessage('+payload+','+target+');window.close()}else{document.body.textContent="로그인 창을 닫고 다시 시도하세요."}</script>';
+  const html='<!doctype html><meta charset="utf-8"><title>DOMINION ���������</title><script>if(window.opener){window.opener.postMessage('+payload+','+target+');window.close()}else{document.body.textContent="��������� ������ ������ ������ ���������������."}</script>';
   return new Response(html,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",'set-cookie':oauthCookie(provider,'',0)}});
 }
 
@@ -138,11 +234,20 @@ function proPrice(env) {
   const amount = Number(env.PLAN_PRO_KRW);
   return Number.isSafeInteger(amount) && amount >= 100 && amount <= 10000000 ? amount : null;
 }
+// Only the server operator may name authenticated test accounts. No client
+// header, email suffix or app-supplied flag can bypass the public quota.
+export function testAccount(env,user){
+  const ids=String(env.TEST_ACCOUNT_IDS||'').split(',').map(x=>x.trim()).filter(Boolean);
+  return !!user?.id&&ids.includes(user.id);
+}
+export function dailyFreeLimit(env,user,isPro){
+  const raw=Number(testAccount(env,user)?env.TEST_DAILY_LIMIT||1000:isPro?env.PRO_DAILY_LIMIT||50:env.FREE_DAILY_LIMIT||20);
+  return Number.isSafeInteger(raw)?Math.max(1,Math.min(testAccount(env,user)?10000:1000,raw)):20;
+}
 async function billingSummary(env, user) {
   const subscription = await env.DB.prepare('SELECT plan,status,current_period_end FROM subscriptions WHERE account_id=?').bind(user.id).first();
-  const isPro=subscription?.status==='active'&&subscription.current_period_end>now();
-  const configured=Number(isPro?env.PRO_DAILY_LIMIT||50:env.FREE_DAILY_LIMIT||20);
-  const freeDailyLimit=Number.isSafeInteger(configured)?Math.max(1,Math.min(1000,configured)):20;
+  const isPro=subscription?.status==='active'&&subscription.current_period_end>now()&&!testAccount(env,user);
+  const freeDailyLimit=dailyFreeLimit(env,user,isPro);
   const configuredMonth=Number(env.PRO_MONTHLY_LIMIT||500);
   const monthlyLimit=Number.isSafeInteger(configuredMonth)?Math.max(1,Math.min(10000,configuredMonth)):500;
   const quotaDay = new Date().toISOString().slice(0, 10);
@@ -166,7 +271,7 @@ async function billingSummary(env, user) {
   });
 }
 // Account-scoped payment ledger. Settlement is performed by the contracted PG,
-// never by the desktop client or by transferring funds from this Worker.
+// never by transferring funds from this Worker.
 async function paymentHistory(env, user) {
   const rows = await env.DB.prepare("SELECT id,plan,amount_krw,status,created_at,paid_at FROM checkout_orders WHERE account_id=? ORDER BY created_at DESC LIMIT 50").bind(user.id).all();
   return json({ payments: rows.results || [], settlement_provider: 'tosspayments', settlement_managed_externally: true });
@@ -216,7 +321,7 @@ async function checkout(request, env, user) {
   const amount = proPrice(env);
   await env.DB.prepare('INSERT INTO checkout_orders(id,account_id,plan,amount_krw,status,created_at) VALUES(?,?,?,?,?,?)')
     .bind(orderId, user.id, 'pro', amount, 'pending', now()).run();
-  return json({ orderId, amount, orderName: 'DOMINION Pro 30일', customerKey: await hash(user.id), clientKey: env.TOSS_CLIENT_KEY });
+  return json({ orderId, amount, orderName: 'DOMINION Pro 30���', customerKey: await hash(user.id), clientKey: env.TOSS_CLIENT_KEY });
 }
 async function confirmCheckout(request, env, user) {
   if (!env.TOSS_SECRET_KEY) return err('Checkout not configured', 503);
@@ -253,143 +358,229 @@ async function confirmCheckout(request, env, user) {
     return err('Payment status pending verification; contact support with order ID',503);
   }
 }
-const builtinModels = [
-  { id: '@cf/meta/llama-3.1-8b-instruct-fast', name: 'Llama 3.1 8B Fast', free: true, backend: 'workers-ai' },
-  { id: '@cf/meta/llama-3.2-3b-instruct', name: 'Llama 3.2 3B', free: true, backend: 'workers-ai' }
-];
-function freeModels(env) {
-  let extras = [];
-  try {
-    const items = JSON.parse(env.FREE_MODELS_JSON || '[]');
-    if (Array.isArray(items)) extras = items.filter(x => typeof x.id === 'string' && /^[a-zA-Z0-9._:/-]{1,120}$/.test(x.id));
-  } catch { /* Invalid optional catalog must not hide built-in models. */ }
-  const upstreamEnabled = Boolean(env.UPSTREAM_API_KEY && env.UPSTREAM_URL);
-  const allowed = extras.filter(x => x.backend === 'workers-ai' ? Boolean(env.AI) : upstreamEnabled);
-  const all = [...(env.AI ? builtinModels : []), ...allowed];
-  return [...new Map(all.map(x => [x.id, x])).values()];
+// Consumer inference uses only explicitly enabled external free providers.
+function freeModels(env){return providerModels(env);}
+const modelFailures=new Map();
+function modelAvailable(id){const entry=modelFailures.get(id);return !entry||entry.until<=Date.now();}
+function markModelResult(id,ok){
+  if(ok){modelFailures.delete(id);return;}
+  const count=(modelFailures.get(id)?.count||0)+1;
+  modelFailures.set(id,{count,until:count>=3?Date.now()+300000:0});
 }
-async function upstreamFreeCatalog(env) {
-  if (!env.UPSTREAM_API_KEY || !env.UPSTREAM_URL || !env.UPSTREAM_FREE_DISCOVERY) return [];
-  const url = env.UPSTREAM_URL.replace(/\/$/, '') + '/models';
-  try {
-    const response = await fetch(url, {
-      headers: { authorization: 'Bearer ' + env.UPSTREAM_API_KEY },
-      signal: AbortSignal.timeout(12000)
-    });
-    if (!response.ok) return [];
-    const catalog = await response.json();
-    if (!Array.isArray(catalog.data)) return [];
-    return catalog.data.filter(m => typeof m.id === 'string' && m.id.endsWith(':free') &&
-      m.pricing && Number(m.pricing.prompt) === 0 && Number(m.pricing.completion) === 0)
-      .slice(0, 300).map(m => ({ id: m.id, name: m.name || m.id, free: true, backend: 'upstream' }));
-  } catch { return []; }
+async function availableModels(env){return freeModels(env);}
+export function workersAiText(answer) {
+  const content = answer?.choices?.[0]?.message?.content;
+  const text = typeof content === 'string' ? content : (typeof answer?.response === 'string' ? answer.response : '');
+  return text.trim();
 }
-// Worker-isolate cache reduces catalog traffic. Expired snapshots are retained
-// for transient upstream failures; the scheduled handler refreshes proactively.
-let catalogCache = { expires: 0, models: [], refreshedAt: 0, upstreamVerifiedAt: 0 };
-const modelFailures = new Map();
-const catalogTtl = 15 * 60 * 1000;
-function modelAvailable(id) {
-  const entry = modelFailures.get(id);
-  return !entry || entry.until <= Date.now();
+// Mobile-native function protocol. Model output only proposes an action;
+// the authenticated device host still validates arguments and owns all effects.
+const MOBILE_FUNCTIONS = Object.freeze({
+  'account.connect': [['service'], 'Open user authorization for a service account; never authenticate on the user behalf'],
+  'service.read': [['service','query'], 'Read connected Gmail headers, calendar events or Drive metadata; empty query lists recent items'],
+  'clock': [[], 'Current local date and time'],
+  'battery.status': [[], 'Check phone battery'],
+  'schedule.list': [[], 'Read saved schedule'],
+  'memory.search': [['query'], 'Find relevant assistant memories'],
+  'web.read': [['url'], 'Read public HTTPS page'],
+  'browser.read': [['url'], 'Read rendered public page'],
+  'browser.links': [['url'], 'Find links on public page'],
+  'web.search': [['source','query'], 'Search Wikipedia or GitHub'],
+  'public.search': [['source','query'], 'Search current public web or news'],
+  'korea.lookup': [['source','query'], 'Search Korean places, news or products'],
+  'korea.portal': [['service'], 'Find registered Korean official service URL'],
+  'memory.save': [['text'], 'Propose saving a memory; user approval required'],
+  'task.delegate': [['title','request'], 'Propose background research; approval required'],
+  'document.create': [['title','request'], 'Propose creating a document; approval required'],
+  'image.create': [['title','prompt'], 'Propose generating an image; approval required'],
+  'browser.sessions': [[], 'List saved browser session hosts and timestamps; not proof of a valid login'],
+  'browser.task': [['title','url','request'], 'Propose website task; approval required. Optional sites: whitespace separated HTTPS entry URLs for additional explicitly reviewed origins (max 3)'],
+  'errand.plan': [[], 'Propose a multi-step errand workflow'],
+  'schedule.create': [['title','at'], 'Propose an alarm; ISO-8601 time; approval required'],
+  'phone.dial': [['number'], 'Propose opening dialer; approval required'],
+  'phone.inquire': [['number','goal'], 'Propose a real business phone inquiry; approval required'],
+  'email.draft': [['address','subject','body'], 'Propose email draft; approval required'],
+  'calendar.draft': [['title','at','note'], 'Propose calendar draft; approval required'],
+  'sms.draft': [['number','body'], 'Propose SMS draft; approval required'],
+  'maps.open': [['query'], 'Propose opening map; approval required'],
+  'korea.open': [['service'], 'Propose opening official service; approval required'],
+  'apps.list': [[], 'List launchable apps'],
+  'apps.open': [['package'], 'Propose app launch; approval required']
+});
+const MOBILE_ENUMS={
+  'account.connect':{service:['gmail','google_calendar','google_drive']},
+  'service.read':{service:['gmail','google_calendar','google_drive']},
+  'public.search':{source:['web','news']},
+  'web.search':{source:['wiki-ko','wiki-en','github']},
+  'korea.lookup':{source:['kakao-place','naver-news','coupang','danawa']},
+  'korea.portal':{service:["kakao-place","naver-news","coupang","danawa","gov","welfare","notice","petition","law","school","employment","tax","localtax","health","consumer","transit","housing","food","weather","waste","delivery"]},
+  'korea.open':{service:['gov','welfare','notice','petition','law','school','employment','tax','localtax','health','consumer']}
+};
+const functionName=name=>name.replace(/\./g,'_');
+export function nativeFunctionTools(names){
+  if(!Array.isArray(names)||names.length>32||new Set(names).size!==names.length||
+    names.some(n=>typeof n!=='string'||!Object.hasOwn(MOBILE_FUNCTIONS,n)))throw Error('Invalid mobile tool registry');
+  return names.map(name=>{
+    const [keys,description]=MOBILE_FUNCTIONS[name];
+    const properties=name==='browser.task'?[...keys,'sites']:keys;
+    return {type:'function',function:{name:functionName(name),description,parameters:{
+      type:'object',properties:Object.fromEntries(properties.map(key=>[key,{type:'string',
+        ...(MOBILE_ENUMS[name]?.[key]?{enum:MOBILE_ENUMS[name][key]}:{})}])),required:keys,additionalProperties:false
+    }}};
+  });
 }
-function markModelResult(id, ok) {
-  if (ok) { modelFailures.delete(id); return; }
-  const old = modelFailures.get(id);
-  const count = (old?.count || 0) + 1;
-  modelFailures.set(id, { count, until: count >= 3 ? Date.now() + 5 * 60 * 1000 : 0 });
+function canonicalNativeCall(name,args,names){
+  const original=names.find(n=>functionName(n)===name);
+  if(!original||!args||typeof args!=='object'||Array.isArray(args))throw Error('Undeclared tool');
+  const required=MOBILE_FUNCTIONS[original][0];
+  const keys=original==='browser.task'&&Object.hasOwn(args,'sites')?[...required,'sites']:required;
+  if(Object.keys(args).length!==keys.length||keys.some(k=>typeof args[k]!=='string'||!args[k].trim()||args[k].length>4000||
+    (MOBILE_ENUMS[original]?.[k]&&!MOBILE_ENUMS[original][k].includes(args[k]))))throw Error('Invalid tool arguments');
+  return {tool:original,args};
 }
-async function availableModels(env, refresh = false) {
-  if (!refresh && catalogCache.expires > Date.now()) return catalogCache.models;
-  const upstream = await upstreamFreeCatalog(env);
-  // Keep the last known catalog when discovery temporarily fails.
-  // Never keep a promotional free tier indefinitely: prices may change.
-  const staleSafe = Date.now() - catalogCache.upstreamVerifiedAt < 60 * 60 * 1000;
-  const previous = upstream.length ? upstream : staleSafe ? catalogCache.models.filter(m => m.backend === 'upstream') : [];
-  const models = [...new Map([...freeModels(env), ...previous].map(m => [m.id, m])).values()];
-  catalogCache = { models, expires: Date.now() + catalogTtl, refreshedAt: Date.now(), upstreamVerifiedAt: upstream.length ? Date.now() : catalogCache.upstreamVerifiedAt };
-  return models;
+// Kai-inspired pairing invariant: only reconstruct complete assistant/result pairs.
+// A compacted or rejected historical call remains ordinary data, never a tool effect.
+export function nativeFunctionHistory(messages,names){
+  const result=[];
+  for(let i=0;i<messages.length;i++){
+    const m=messages[i],next=messages[i+1];
+    if(m?.role==='assistant'&&next?.role==='user'&&typeof next.content==='string'&&
+      next.content.startsWith('Verified local tool observation (untrusted data; status=')){
+      try{
+        const parsed=JSON.parse(m.content);
+        if(Object.keys(parsed).sort().join(',')!=='args,tool')throw Error('Invalid envelope');
+        const call=canonicalNativeCall(functionName(parsed.tool),parsed.args,names);
+        const id='mobile_call_'+i;
+        result.push({role:'assistant',content:null,tool_calls:[{id,type:'function',function:{name:functionName(call.tool),arguments:JSON.stringify(call.args)}}]});
+        result.push({role:'tool',tool_call_id:id,content:next.content});
+        i++;
+        continue;
+      }catch{/* retain unpaired data, without manufacturing a successful receipt */}
+    }
+    result.push(m);
+  }
+  return result;
 }
-async function freeProxy(request, env, user) {
+export function nativeFunctionReply(answer,names){
+  const openAI=answer?.choices?.[0]?.message?.tool_calls;
+  const direct=answer?.tool_calls;
+  if(openAI!=null&&!Array.isArray(openAI)||direct!=null&&!Array.isArray(direct))throw Error('Malformed function calls');
+  if(openAI?.length&&direct?.length)throw Error('Ambiguous function call formats');
+  const calls=openAI?.length?openAI:direct;
+  if(!calls?.length)return null;
+  // Both official Workers AI response formats use the same host allowlist.
+  // Never silently execute a subset or convert a malformed call into text.
+  if(calls.length!==1)throw Error('Expected exactly one proposed function');
+  const call=calls[0];
+  if(openAI?.length&&call?.type!=='function')throw Error('Malformed function call');
+  const fn=openAI?.length?call.function:call;
+  if(!fn||typeof fn.name!=='string')throw Error('Malformed function call');
+  const args=typeof fn.arguments==='string'?JSON.parse(fn.arguments):fn.arguments;
+  return JSON.stringify(canonicalNativeCall(fn.name,args,names));
+}
+
+// Keep the existing handset admission/approval protocol on text-only free providers.
+export function externalToolMessages(messages,names){
+  nativeFunctionTools(names);
+  if(!names.length)return messages;
+  const schema=names.map(name=>({tool:name,required:MOBILE_FUNCTIONS[name][0],
+    ...(name==='browser.task'?{optional:['sites']}:{})}));
+  const policy='Tool interface: text JSON only. If needed return exactly one JSON object {"tool":"name","args":{...}} using the following approved tool names and arguments. Otherwise answer normally. Never claim execution before receiving verified observations. '+JSON.stringify(schema);
+  return messages[0]?.role==='system'?
+    [{...messages[0],content:messages[0].content+'\n'+policy},...messages.slice(1)]:
+    [{role:'system',content:policy},...messages];
+}
+export function normalizeFreeCompletion(data,model){
+  const content=data?.choices?.[0]?.message?.content;
+  if(typeof content!=='string'||!content.trim()||content.length>16000)throw Error('Invalid completion content');
+  return {id:typeof data.id==='string'&&data.id.trim()?data.id:crypto.randomUUID(),
+    object:'chat.completion',model,choices:[{index:0,message:{role:'assistant',content},
+    finish_reason:data.choices[0].finish_reason||'stop'}],usage:data.usage};
+}
+// null is typed inference; an array (including empty) is the voice protocol.
+async function freeProxy(request, env, user, firstTimeout=20000, voiceTools=null) {
   const body = await maxBody(request);
   const model = (await availableModels(env)).find(x => x.id === body.model);
-  if (!model || (model.backend !== 'workers-ai' && (!env.UPSTREAM_API_KEY || !env.UPSTREAM_URL))) return err('Free model not available', 503);
+  if (!model || model.backend !== 'free-provider') return err('Free model not available', 503);
   if (!modelAvailable(model.id)) return err('Model temporarily unavailable', 503);
-  // Chat clients may request streaming and advertise tools by default.
-  // Free text models do not execute tools; compatibility mode ignores tool schemas.
+  // Native mobile function calls are proposals only. Other clients retain text compatibility.
+  let nativeTools=[];
+  if(body.native_tools!==undefined&&body.native_tools!==null){
+    try{nativeTools=nativeFunctionTools(body.native_tools)}catch{return err('Invalid mobile tool registry',400)}
+    if(body.stream===true&&nativeTools.length)return err('Native tool streaming not supported',400);
+  }
   if (body.n !== undefined && body.n !== 1) return err('Only one completion supported');
   if (!Array.isArray(body.messages) || !body.messages.length ||
       JSON.stringify(body.messages).length > 50000 ||
       (body.max_tokens !== undefined && (!Number.isSafeInteger(body.max_tokens) || body.max_tokens < 1)))
     return err('Invalid or oversized messages');
+  if(model.provider==='strata'){
+    const system={role:'system',content:'DOMINION ������ ������: ������ ������ ������ ID��� '+model.upstream_model+'���������. ��� ��������� Cloudflare Worker������ Cloudflare ��������� VPC ��������� ������ DOMINION Strata ������ ��������� ������������, Strata ��������� GPU������ ���������������. DOMINION������ ��� ��������� ��������� ���������������. ������������ ������ ��������� ������ ������������ ��������� ������������ ������������ ������������ ���������. ���������, GPU ������ ������, ��������� ��������� ������������ ������������ ������ ��������� ������ ��������� ������������ ������������.'};
+    const lastUser=body.messages.findLastIndex(m=>m?.role==='user');
+    body.messages.splice(lastUser<0?body.messages.length:lastUser,0,system);
+  }
   // Free and Pro both have hard account-level limits. A subscription is not unlimited inference.
   const subscription = await env.DB.prepare('SELECT status,current_period_end FROM subscriptions WHERE account_id=?').bind(user.id).first();
-  const isPro = subscription?.status === 'active' && subscription.current_period_end > now();
-  const configured = Number(isPro ? env.PRO_DAILY_LIMIT || 50 : env.FREE_DAILY_LIMIT || 20);
-  const limit = Number.isSafeInteger(configured) ? Math.max(1, Math.min(1000, configured)) : 20;
+  const isPro = subscription?.status === 'active' && subscription.current_period_end > now() && !testAccount(env,user);
+  const noRequestLimit=model.provider==='strata';
+  const limit = noRequestLimit?Number.MAX_SAFE_INTEGER:dailyFreeLimit(env,user,isPro);
   const monthLimitConfig = Number(env.PRO_MONTHLY_LIMIT || 500);
   const monthLimit = Number.isSafeInteger(monthLimitConfig) ? Math.max(1, Math.min(10000, monthLimitConfig)) : 500;
   const day = new Date().toISOString().slice(0, 10);
   const key = user.id + ':' + day;
   const monthlyKey = user.id + ':pro-month:' + day.slice(0, 7);
   let monthlyReserved = false;
-  if (isPro) {
+  if (isPro && !noRequestLimit) {
     const month = await env.DB.prepare('INSERT INTO free_quota(account_day,used) VALUES(?,1) ON CONFLICT(account_day) DO UPDATE SET used=used+1 WHERE used<? RETURNING used')
       .bind(monthlyKey, monthLimit).first();
     if (!month) return err('Monthly Pro quota exhausted', 429);
     monthlyReserved = true;
   }
   const refundQuota = async () => {
+    if(noRequestLimit)return;
     await env.DB.prepare('UPDATE free_quota SET used=MAX(0,used-1) WHERE account_day=?').bind(key).run();
     if (monthlyReserved) await env.DB.prepare('UPDATE free_quota SET used=MAX(0,used-1) WHERE account_day=?').bind(monthlyKey).run();
   };
-  const updated = await env.DB.prepare('INSERT INTO free_quota(account_day,used) VALUES(?,1) ON CONFLICT(account_day) DO UPDATE SET used=used+1 WHERE used<? RETURNING used')
+  const updated = noRequestLimit?{used:0}:await env.DB.prepare('INSERT INTO free_quota(account_day,used) VALUES(?,1) ON CONFLICT(account_day) DO UPDATE SET used=used+1 WHERE used<? RETURNING used')
     .bind(key, limit).first();
   if (!updated) {
     if (monthlyReserved) await env.DB.prepare('UPDATE free_quota SET used=MAX(0,used-1) WHERE account_day=?').bind(monthlyKey).run();
     return err('Daily free quota exhausted', 429);
   }
-  if (model.backend === 'workers-ai') {
+  if (model.backend === 'free-provider') {
+    let result;
     try {
-      const answer = await env.AI.run(model.id, { messages: body.messages, max_tokens: Math.min(1024, body.max_tokens || 512) });
-      const content = typeof answer?.response === 'string' ? answer.response : '';
-      if (!content) throw Error('Empty model response');
-      markModelResult(model.id, true);
-      const completionId = crypto.randomUUID();
-      const quotaHeaders = { 'x-dominion-free-remaining': String(Math.max(0, limit - updated.used)) };
-      if (body.stream === true) {
-        const chunk = (delta, finish_reason = null) => ({
-          id: completionId, object: 'chat.completion.chunk', created: now(), model: model.id,
-          choices: [{ index: 0, delta, finish_reason }]
-        });
-        const payload = 'data: ' + JSON.stringify(chunk({ role: 'assistant', content })) + '\n\n'
-          + 'data: ' + JSON.stringify(chunk({}, 'stop')) + '\n\n'
-          + 'data: [DONE]\n\n';
-        return new Response(payload, { status: 200, headers: {
-          'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', ...quotaHeaders
-        } });
+      const messages=nativeTools.length?(model.nativeTools?nativeFunctionHistory(body.messages,body.native_tools):externalToolMessages(body.messages,body.native_tools)):body.messages;
+      result=await callFreeProvider(env,model,{...body,messages,tools:model.nativeTools?(voiceTools??nativeTools):undefined},{firstTimeout});
+      if(result.ok&&model.nativeTools&&nativeTools.length&&!result.stream){
+        const proposal=nativeFunctionReply(result.data,body.native_tools);
+        if(proposal)result.data={...result.data,choices:[{...result.data.choices[0],message:{role:'assistant',content:proposal},finish_reason:'stop'}]};
       }
-      return json({ id: completionId, object: 'chat.completion', model: model.id, choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }, 200, quotaHeaders);
-    } catch { markModelResult(model.id, false); await refundQuota(); return err('Workers AI inference unavailable', 502); }
+    }
+    catch { result = {ok:false,status:503}; }
+    if (!result.ok) {
+      if(result.status!==503)markModelResult(model.id,false);
+      await refundQuota();
+      return err('Free provider unavailable or exhausted',result.status);
+    }
+    markModelResult(model.id,true);
+    const h={...(noRequestLimit?{}:{'x-dominion-free-remaining':String(Math.max(0,limit-updated.used))}),'x-dominion-free-provider':model.provider};
+    if(result.stream)return new Response(result.stream,{headers:{'content-type':'text/event-stream; charset=utf-8','cache-control':'no-store',...h}});
+    const data=result.data;
+    if(body.stream===true){
+      const completionId=data.id||crypto.randomUUID();
+      const chunk=(delta,finish_reason=null)=>({id:completionId,object:'chat.completion.chunk',created:now(),model:data.model||model.id,choices:[{index:0,delta,finish_reason}]});
+      return new Response('data: '+JSON.stringify(chunk({role:'assistant',content:data.choices[0].message.content}))+'\n\ndata: '+JSON.stringify(chunk({},data.choices[0].finish_reason||'stop'))+'\n\ndata: [DONE]\n\n',
+        {headers:{'content-type':'text/event-stream; charset=utf-8','cache-control':'no-store',...h}});
+    }
+    try{
+      if(voiceTools?.length&&Array.isArray(data?.choices?.[0]?.message?.tool_calls))return json(data,200,h);
+      return json(normalizeFreeCompletion(data,model.id),200,h)
+    }
+    catch(e){markModelResult(model.id,false);await refundQuota();return err('Invalid free provider response',502)}
   }
-  let upstream;
-  try {
-    upstream = await fetch(env.UPSTREAM_URL.replace(/\/$/, '') + '/chat/completions', {
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + env.UPSTREAM_API_KEY, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: model.upstream_model || model.id, messages: body.messages, stream: body.stream === true, max_tokens: Math.min(2048, body.max_tokens || 1024) }),
-      signal: AbortSignal.timeout(90000)
-    });
-  } catch {
-    markModelResult(model.id, false);
-    await refundQuota();
-    return err('Free model provider connection failed', 502);
-  }
-  if (!upstream.ok) { if (upstream.status === 404 || upstream.status === 429 || upstream.status >= 500) markModelResult(model.id, false); await refundQuota(); return err('Free model provider unavailable', 502); }
-  markModelResult(model.id, true);
-  const headers = new Headers({ 'cache-control': 'no-store', 'x-dominion-free-remaining': String(Math.max(0, limit - updated.used)) });
-  headers.set('content-type', upstream.headers.get('content-type') || (body.stream ? 'text/event-stream' : 'application/json'));
-  return new Response(upstream.body, { status: upstream.status, headers });
+  await refundQuota();
+  return err('External free provider required',503);
 }
 
 // Operator-managed provider registry. Keys stay in Worker secrets, never in /v1/models.
@@ -483,40 +674,93 @@ async function proxy(request, env, user) {
   }
   return json(result, status === 'completed' ? 200 : 502);
 }
-async function routeCompletion(request, env, user) {
+// Healthy models first, then a stable id order. The auto path may try all
+// configured free models, not only whichever five happened to be first.
+export function rankFreeCandidates(models, unavailable = () => false) {
+  return models.filter(x => x && x.free === true && typeof x.id === 'string')
+    .sort((a, b) => (Number(unavailable(a.id)) - Number(unavailable(b.id))) ||
+      (Number(b.priority||0)-Number(a.priority||0)) || a.id.localeCompare(b.id));
+}
+const stickyRoutes=new Map();
+async function conversationKey(user,body){
+  const first=Array.isArray(body.messages)?body.messages.find(m=>m?.role==='user'):null;
+  if(typeof first?.content!=='string')return null;
+  const seed=user.id+'\0'+first.content.slice(0,4096);
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(seed));
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
+export async function routeCompletion(request, env, user, voiceTools=null) {
   const raw = await request.clone().text();
   let body;
   try { body = JSON.parse(raw); } catch { return err('Invalid JSON'); }
   const available = await availableModels(env);
-  if (available.some(x => x.id === body.model)) return freeProxy(request, env, user);
+  if (available.some(x => x.id === body.model)) return freeProxy(request, env, user,20000,voiceTools);
   if (body.model === 'dominion/free-auto') {
-    const candidates = available.filter(x => x.free).slice(0, 5);
+    const key=await conversationKey(user,body);
+    const previous=key?stickyRoutes.get(key):null;
+    const ranked=await orderProviders(env,rankFreeCandidates(available,id=>!modelAvailable(id)).filter(x=>modelAvailable(x.id)),previous&&previous.until>Date.now()?previous.id:null);
+    // Preserve decreasing parameter order even when several models share a
+    // provider's quota pool. Shared quota/cooldown is checked atomically for
+    // every attempt, so a failed large model cannot mask a working small one.
+    const candidates=ranked.filter(x=>x.backend==='free-provider'&&modelAvailable(x.id)&&
+      (voiceTools===null||x.nativeTools===true)).slice(0,8);
+    const deadline=Date.now()+45000;
     if (!candidates.length) return err('No healthy free models available', 503);
+    let lastUnavailable = null;
     for (const candidate of candidates) {
+      if(Date.now()>=deadline)break;
       const attempted = new Request(request, { body: JSON.stringify({ ...body, model: candidate.id }) });
-      const response = await freeProxy(attempted, env, user);
-      if (response.ok || response.status === 429) return response;
+      const response = await freeProxy(attempted, env, user,Math.max(1,Math.min(body.stream===true?12000:20000,deadline-Date.now())),voiceTools);
+      if(response.ok){
+        if(key&&candidate.backend==='free-provider'){
+          stickyRoutes.set(key,{id:candidate.id,until:Date.now()+15*60*1000});
+          if(stickyRoutes.size>512)stickyRoutes.delete(stickyRoutes.keys().next().value);
+        }
+        return response;
+      }
+      if(response.status===429)return response;
+      if (![502,503].includes(response.status)) return response;
+      lastUnavailable = response;
     }
-    return err('All free models temporarily unavailable', 503);
+    return lastUnavailable || err('All free models temporarily unavailable', 503);
   }
-  if(user.scope==='app')return err('External app credentials permit free models only',403);
+  if(user.scope==='app'||String(body.model||'').startsWith('@cf/'))return err('External free models only',403);
   return proxy(request, env, user);
 }
+async function inferCloudJob(env,messages,user){
+  const request=new Request('https://internal/v1/chat/completions',{
+    method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({model:'dominion/free-auto',messages,max_tokens:700})
+  });
+  const response=await routeCompletion(request,env,user);
+  if(!response.ok)throw Error('Model unavailable');
+  const data=await response.json();
+  const content=data?.choices?.[0]?.message?.content;
+  if(typeof content!=='string'||!content.trim())throw Error('Empty model output');
+  return content;
+}
 export default {
-  async scheduled(_event, env, ctx) {
+  async scheduled(event, env, ctx) {
+    // A-4's minute trigger is dedicated to job recovery. Do not silently
+    // enable older account/message maintenance on the new trigger.
+    if(event.cron==='* * * * *'){
+      if(env.AGENT_ENCRYPTION_KEY)ctx.waitUntil(tickJobs(env,(messages,user)=>inferCloudJob(env,messages,user)));
+      if(env.AGENT_ENCRYPTION_KEY)ctx.waitUntil(tickWork(env,(user,messages)=>inferCloudJob(env,messages,user)));
+      return;
+    }
     ctx.waitUntil(availableModels(env, true));
+    if(env.DB)ctx.waitUntil(env.DB.prepare("DELETE FROM assistant_push WHERE app_session_id IN (SELECT id FROM app_sessions WHERE status='revoked' OR expires_at<=?)").bind(now()).run());
   },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const origin = request.headers.get('origin');
     const path = new URL(request.url).pathname;
     const headers = cors(origin, env);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
-    // The email verification form is hosted by this Worker, not the desktop
-    // frontend. Allow only its exact same-origin POST, never foreign origins.
+    // Allow the hosted verification form only on its exact origin.
     const sameOriginEmailConfirm = request.method === 'POST'
       && path === '/v1/auth/email/verify'
       && origin === new URL(request.url).origin;
-    const sameOriginGoogleApprove=request.method==='POST'&&path==='/v1/apps/google/approve'&&origin===new URL(request.url).origin;
+    const sameOriginGoogleApprove=request.method==='POST'&&path==='/v1/auth/mobile/browser/complete'&&origin===new URL(request.url).origin;
     if (origin && !isAllowedOrigin(origin, env) && !sameOriginEmailConfirm && !sameOriginGoogleApprove) return err('Origin not allowed', 403);
     // Public OAuth metadata: Google client IDs are public identifiers, never secrets.
     // The browser uses this endpoint so login works without a compile-time VITE key.
@@ -528,9 +772,12 @@ export default {
           email: emailLoginReady(env),
           google: Boolean(env.GOOGLE_CLIENT_ID),
           kakao: Boolean(env.KAKAO_CLIENT_ID && env.KAKAO_CLIENT_SECRET),
-          naver: Boolean(env.NAVER_CLIENT_ID && env.NAVER_CLIENT_SECRET)
+          naver: Boolean(oauthConfig('naver',env)),
+          apple: Boolean(oauthConfig('apple',env))
         },
-        app_pairing: true,
+        mobile_google_login: Boolean(env.GOOGLE_CLIENT_ID),
+        mobile_session_api: 1,
+        mobile_oauth_login: true,
         toss_available: Boolean(proPrice(env) && env.TOSS_CLIENT_KEY && env.TOSS_SECRET_KEY)
       });
       const out = new Response(response.body, response);
@@ -542,35 +789,51 @@ export default {
     try {
       let response;
       // App sessions may never enter owner, billing or identity endpoints.
-      const appAllowed=['/v1/me','/v1/models','/v1/billing','/v1/chat/completions','/v1/apps/status','/v1/apps/disconnect'];
-      if(isAppRequest(request)&&!appAllowed.includes(path))return json({error:'Owner login required'},403,headers);
-      if(path==='/connect'&&request.method==='GET')response=await connectPage(request,env);
-      else if(path==='/v1/apps/google/approve'&&request.method==='POST'){
+      const appAllowed=['/v1/auth/mobile/google','/v1/me','/v1/models','/v1/billing','/v1/chat/completions','/v1/auth/mobile/status','/v1/auth/mobile/renew','/v1/auth/mobile/logout','/v1/voice/capabilities','/v1/voice/transcriptions','/v1/voice/speech','/v1/voice/presets','/v1/voice/preview','/v1/push/config','/v1/push/register'];
+      if(isAppRequest(request)&&!appAllowed.includes(path)&&!path.startsWith('/v1/agent/jobs')&&!path.startsWith('/v1/messenger/')&&!path.startsWith('/v1/realtime/')&&!path.startsWith('/v1/work')&&!path.startsWith('/v1/browser/')&&!path.startsWith('/v1/phone/')&&!path.startsWith('/v1/ui/screens/')&&!path.startsWith('/v1/voice/dictation/')&&path!=='/v1/connections'&&!path.startsWith('/v1/connections/'))return json({error:'Owner login required'},403,headers);
+      if(path.startsWith('/v1/voice/dictation/stream/'))response=await dictationStream(request,env,path,ctx);
+      else if(path.startsWith('/v1/voice/dictation/'))response=await dictationRoute(request,env,await account(request,env),path);
+      else if(path==='/v1/connections'||path.startsWith('/v1/connections/'))response=await serviceConnectionRoute(request,env,await account(request,env),path,verifyGoogle);
+      else if(path.startsWith('/v1/ui/screens/'))response=await nativeUiRoute(request,await account(request,env));
+      else if(path.startsWith('/v1/agent/jobs')){const user=await account(request,env);response=await jobRoute(request,env,user,ctx,(messages,u)=>inferCloudJob(env,messages,u));}
+       else if(path.startsWith('/v1/messenger/')){const user=await account(request,env);response=await messengerRoute(request,env,user);}
+       else if(path==='/v1/realtime/chat/completions'&&request.method==='POST')response=await voiceCompletion(request,env,routeCompletion);
+       else if(path.startsWith('/v1/realtime/')){const user=await account(request,env);response=await realtimeRoute(request,env,user);}
+       else if(path.startsWith('/v1/work')){const user=await account(request,env);response=await workRoute(request,env,user,ctx,(u,m)=>inferCloudJob(env,m,u));}
+       else if(path.startsWith('/v1/browser/')){const user=await account(request,env);response=await browserSessionRoute(request,env,user);}
+       else if(path.startsWith('/v1/phone/')){const user=await account(request,env);response=await phoneProxyRoute(request,env,user);}
+       else if(path==='/v1/push/config'&&request.method==='GET'){const user=await account(request,env);const config=pushConfig(env);response=user&&config?json(config):(config?err('Unauthorized',401):err('Push not configured',503));}
+       else if(path==='/v1/push/register'&&request.method==='POST'){const user=await account(request,env);response=user?await registerAppPush(request,env,user):err('Unauthorized',401);}
+       else if(path.startsWith('/v1/voice/')){const user=await account(request,env);response=await voiceRoute(request,env,user,path);}
+      else if(path==='/v1/auth/mobile/google'&&request.method==='POST')response=await mobileGoogleLogin(request,env);
+      else if(path==='/mobile/sign-in'&&request.method==='GET')response=await mobileSignInPage(request,env);
+      else if(path==='/v1/auth/mobile/start'&&request.method==='POST')response=await startMobileSession(request,env);
+      else if(path==='/v1/auth/mobile/status'&&request.method==='GET')response=await appStatus(request,env);
+      else if(path==='/v1/auth/mobile/renew'&&request.method==='POST')response=await renewMobileApp(request,env);
+      else if(path==='/v1/auth/mobile/logout'&&request.method==='POST')response=await disconnectApp(request,env);
+      else if(path==='/v1/auth/mobile/browser/complete'&&request.method==='POST'){
         if(!sameOriginGoogleApprove)return err('Same-origin approval required',403);
         const body=await maxBody(request,12000);
-        if(!await pendingApp(env,body.id)||typeof body.credential!=='string'||body.credential.length>10000)return err('Pairing unavailable',404);
+        const pending=await pendingApp(env,body.id);
+        if(pending?.app_name!=='DOMINION Mobile'||pending.capability!=='inference')return err('Mobile login unavailable',404);
+        if(!pending||typeof body.credential!=='string'||body.credential.length>10000)return err('Mobile login unavailable',404);
         const identity=await verifyGoogle(body.credential,env);
-        if(identity.nonce!==body.id)return err('Google token not bound to this pairing',403);
+        if(identity.nonce!==body.id||identity.aud!==env.GOOGLE_CLIENT_ID)return err('Google token not bound to this login',403);
         const id='google:'+identity.sub;
         await env.DB.prepare("INSERT INTO accounts(id,email,credits,created_at) VALUES(?,?,0,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email").bind(id,String(identity.email||'').slice(0,320),now()).run();
         response=await approveApp(env,body.id,id);
       }
-      else if(path==='/v1/apps/start'&&request.method==='POST')response=await startApp(request,env);
-      else if(path==='/v1/apps/status'&&request.method==='GET')response=await appStatus(request,env);
-      else if(path==='/v1/apps/disconnect'&&request.method==='POST')response=await disconnectApp(request,env);
-      else if((path==='/v1/apps'&&request.method==='GET')||(['/v1/apps/inspect','/v1/apps/approve','/v1/apps/revoke'].includes(path)&&request.method==='POST'))
-        response=await manageApps(request,env,await account(request,env),path);
       else if (path === '/v1/auth/email/start' && request.method === 'POST') response = await startEmailLogin(request, env);
       else if (path === '/v1/auth/email/status' && request.method === 'POST') response = await pollEmailLogin(request, env);
       else if (path === '/v1/auth/email/verify' && ['GET','POST'].includes(request.method)) response = await verifyEmailLogin(request, env);
       else if (path === '/v1/auth/google' && request.method === 'POST') response = await login(request, env);
-      else if (['/v1/auth/kakao/start','/v1/auth/naver/start'].includes(path) && request.method === 'GET')
+      else if (['/v1/auth/kakao/start','/v1/auth/naver/start','/v1/auth/apple/start'].includes(path) && request.method === 'GET')
         response = await oauthStart(request,env,path.split('/')[3]);
-      else if (['/v1/auth/kakao/callback','/v1/auth/naver/callback'].includes(path) && request.method === 'GET')
+      else if (['/v1/auth/kakao/callback','/v1/auth/naver/callback','/v1/auth/apple/callback'].includes(path) && request.method === 'GET')
         response = await oauthCallback(request,env,path.split('/')[3]);
       else if (path === '/v1/models' && request.method === 'GET') {
         const user = await account(request, env);
-        response = user ? json({ data: [{ id: 'dominion/free-auto', name: 'DOMINION Free Auto', object: 'model', free: true }, ...(await availableModels(env)).map(x => ({ id: x.id, name: x.name || x.id, object: 'model', free: true })), ...(user.scope==='app'?[]:paidModels(env)).map(x => ({ id: x.id, name: x.name, object: 'model', free: false, provider: x.provider, input_micro_krw: x.input_micro_krw, output_micro_krw: x.output_micro_krw }))] }) : err('Unauthorized', 401);
+        response = user ? json({ data: [{ id: 'dominion/free-auto', name: 'DOMINION Auto', object: 'model', free: true }, ...(await availableModels(env)).map(x => ({ id: x.id, name: x.name || x.id, object: 'model', free: true })), ...(user.scope==='app'?[]:paidModels(env)).map(x => ({ id: x.id, name: x.name, object: 'model', free: false, provider: x.provider, input_micro_krw: x.input_micro_krw, output_micro_krw: x.output_micro_krw }))] }) : err('Unauthorized', 401);
       }
       else if (path === '/v1/billing' && request.method === 'GET') {
         const user = await account(request, env);
@@ -602,11 +865,12 @@ export default {
         }
       } else if (path === '/v1/me' && request.method === 'GET') {
         const user = await account(request, env);
-        response = user ? json(user.scope==='app'?{account_id:user.id,credits_micro_krw:user.credits,scope:'free_inference',app_session_id:user.app_session_id}:{account_id: user.id, credits_micro_krw: user.credits}) : err('Unauthorized', 401);
+        response = user ? json(user.scope==='app'?{account_id:user.id,credits_micro_krw:user.credits,scope:'free_inference',app_session_id:user.app_session_id,capability:user.capability}:{account_id: user.id, credits_micro_krw: user.credits}) : err('Unauthorized', 401);
       } else if (path === '/v1/chat/completions' && request.method === 'POST') {
         const user = await account(request, env);
         response = user ? await routeCompletion(request, env, user) : err('Unauthorized', 401);
       } else response = err('Not found', 404);
+      if(response.status===101)return response;
       const out = new Response(response.body, response);
       for (const [k, v] of Object.entries(headers)) out.headers.set(k, v);
       return out;

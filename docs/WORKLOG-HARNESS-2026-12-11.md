@@ -995,6 +995,27 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
   이미 `super::`로 성립 — 추가 분리는 수익 대비 재검증 비용이 큼. 여기서 분리
   중단, 분리는 완료로 기록.
 
+## 세그먼트 28: 클라우드 워커 소스 복원 + 데스크톱 구글 로그인 배선
+
+- 발견: 배포 중인 워커(24모듈 — Strata VPC 바인딩, LiveKit 음성, 모바일 로그인,
+  메신저, 에이전트 잡 등)가 레포 `cloud/src`(구 5모듈)보다 훨씬 앞섰고 git
+  이력에 없었음. 배포본 원본을 Cloudflare API로 회수해 레포에 동기화
+  (`connect_page.js` 제거, `wrangler.toml`을 배포 설정으로 재구성,
+  `schema.sql`을 프로덕션 D1에서 덤프해 동기화, `package.json` 신규).
+  레포 코드를 그대로 배포하면 모바일 로그인 등 배포 기능이 회귀하므로
+  **배포본에 최소 패치만 얹어 배포**하는 방식을 택함.
+- 패치 2곳: `verifyGoogle`의 aud 허용목록에 `GOOGLE_DESKTOP_CLIENT_ID` 추가,
+  `/v1/public-config`에 `google_desktop_client_id` 노출. 배포 완료
+  (버전 `451d8167`) — 바인딩(Strata VPC·KV·D1·Browser), secret 7종, 크론
+  `* * * * *` 보존을 배포 후 재조회로 검증.
+- 검증: `/health` 200(login/models true), public-config에
+  `google_desktop_client_id` 필드 등장(null), D1 `free_quota` 테이블 존재,
+  cloud 테스트 **8/8** (구 Assist 페어링 테스트는 배포본에서 제거된
+  `/v1/apps/*` 엔드포인트를 검증하던 것이라 삭제 — 현 클라이언트 사용처 없음).
+- 남은 것: Google Cloud Console에서 데스크톱 앱 OAuth 클라이언트 발급 후
+  `GOOGLE_DESKTOP_CLIENT_ID` var를 설정하면 데스크톱 구글 로그인 활성화.
+  Toss 실결제는 사업자 가맹 영역이라 별도.
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.

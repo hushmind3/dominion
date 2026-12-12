@@ -1,0 +1,8 @@
+{
+  "name": "dominion-cloud",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cloudflare/puppeteer": "^2.0.1"
+  }
+}
