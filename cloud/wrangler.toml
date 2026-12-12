@@ -1,9 +1,7 @@
-# Reconstructed 2026-12-12 from the deployed Worker's live settings
-# (the previously deployed multi-module source existed only on Cloudflare).
+# Reconstructed 2026-12-12 from the deployed Worker's live settings.
 # Secrets (GOOGLE_CLIENT_ID, STRATA_API_KEY, LIVEKIT_*, etc.) are managed
-# outside this file and preserved across deploys.
-# Pending: GOOGLE_DESKTOP_CLIENT_ID var (Google OAuth desktop client) —
-# set it here once issued so desktop Google sign-in can start.
+# outside this file and preserved across deploys. GOOGLE_DESKTOP_CLIENT_ID
+# below is a public identifier (Google OAuth desktop-app client).
 name = "dominion-cloud"
 main = "src/index.js"
 compatibility_date = "2026-11-18"
@@ -44,5 +42,6 @@ LIVEKIT_SPEECH_FREE_CONFIRMED = "1"
 LIVEKIT_URL = "wss://dominion-tjv7jntj.livekit.cloud"
 OPENROUTER_FREE_ENABLED = "1"
 STRATA_FREE_ENABLED = "1"
+GOOGLE_DESKTOP_CLIENT_ID = "625778435134-og0e03ou5b9kuibjt6dgcf0lv2kavf7k.apps.googleusercontent.com"
 TEST_ACCOUNT_IDS = "google:105920249927600731193"
 TEST_DAILY_LIMIT = "1000"
