@@ -876,6 +876,43 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
   달리 필드명은 열린 어휘·저위험 버그 클래스(읽기 누락)임을 반영한 의도적
   범위 결정.
 
+## 세그먼트 26: 점수 점검 + 불필요 코드 최적화 — ✅ 완료
+
+**점수 점검(감사) 결과:**
+
+- 규모: `src` 218개 `.rs`, 총 95,426줄(코드 87,675 / 주석 4,343 / 빈줄 3,408).
+- 품질 지표: 테스트 빌드·프로덕션 빌드 경고 **0**, 스위트 **1001/1001** 통과.
+- 불필요 코드 스캔(전수):
+  - `#[allow(dead_code)]` 마커 17건 — 대부분 정당한 이유 주석(테스트 헬퍼/
+    호환 wrapper/계약 enum/미래 slot). 무주석 bare 마커 5건 재확인 결과
+    `retrieve`/`matching_rules`/`distill_session`/`link_attempt`는 **테스트에서만
+    호출**되는 정당한 테스트 전용 함수 → 보존.
+  - 안티패턴 스캔: `if x == true/false`, double clone, `!x.is_empty() == bool`
+    — **0건**.
+  - "unreachable code" 후보 274건 — 전부 multiline `return Err(format!(...))`/
+    `return match` 표현식의 라인 분할로 인한 **오탐**(실제 unreachable 아님).
+  - dead `pub fn` 스캔(721개 distinct, 참조 카운트) — low-usage 후보 13건 중
+    12건은 실제 호출 중. **유일하게 truly dead = `injected_ids`**.
+
+**최적화:**
+
+- `src/addons/strategies/improve.rs`의 `injected_ids` 제거 — `#[allow(dead_code)]`
+  wrapper로 `injected_ids_with_execution(state, scope, None)`를 호출만 하는데
+  **전 코드베이스에서 호출 0회**(실제 사용처는 runtime_hooks.rs의
+  `injected_ids_with_execution`). 불필요한 간접 계층 제거.
+
+**검증:**
+
+- 제거 후 프로덕션 빌드 경고 0, 스위트 **1001/1001** 통과(회귀 없음).
+
+**한계 기록:**
+
+- `addons/integrations/models.rs` 3,910줄 등 대형 파일 존재 — 하지만 이는
+  "불필요 코드"가 아니라 규모 문제이고, 분리는 회귀 위험 큰 리팩토링이라 본
+  작업(불필요 코드 제거) 범위 밖. 필요 시 별도 세그먼트에서 평가.
+- redundant `.clone()`(1,367 call sites)은 데이터플로 분석 필요 — regex로는
+  신뢰성 있는 판별 불가, 오탐 위험으로 미수행.
+
 ## 알려진 제약 / 주의
 
 - 푸시 금지 (사용자 지시). 로컬 커밋만.

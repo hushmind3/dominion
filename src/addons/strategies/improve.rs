@@ -454,12 +454,6 @@ pub fn active_values_with_execution(
     selected
 }
 
-/// IDs of the improvements that will be injected into this turn's prompt.
-#[allow(dead_code)]
-pub fn injected_ids(state: &AppState, scope: &MemoryScope) -> Vec<String> {
-    injected_ids_with_execution(state, scope, None)
-}
-
 pub fn injected_ids_with_execution(
     state: &AppState,
     scope: &MemoryScope,
