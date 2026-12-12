@@ -703,6 +703,35 @@ job은 끝나도 **goal은 끝나지 않는** 구조. 큰 목표를 내구성 `g
 - 빌드 경고 **31 → 0**.
 - 전체 스위트 **997/997** 통과.
 
+### 후속 — 프로덕션 빌드 경고 정리 (같은 세션)
+
+테스트 빌드 외에, 프로덕션 빌드(`cargo build`) 경고 51건이 별도 존재했음을 확인
+(기존 상태, 내 변경분과 무관 — d4f6b04에서 재현 확인). 전부 처리:
+
+**테스트 전용 코드 → `#[cfg(test)]` 게이트:**
+- memory `context_block`/`context_block_with_manifest`/`context_block_ranked`,
+  router `select_provider`, db `try_all`, room_state `context_block`,
+  providers `model_is_free`, episode `set_root_outcome`,
+  capability `search`/`resolve`, recovery `latest_failure_hint`,
+  gateway `send`, api/sdk `earlier_run`/`claim_run`,
+  execution_budget `Rates::amount` (처음 삭제했으나 테스트가 사용 — 게이트로 복원).
+
+**테스트 전용 import → `#[cfg(test)] use` 분리:**
+- adaptation_loop `evaluate_hypotheses`, windows `Arc`,
+  mcp `HttpEra`/`sse_event_boundary`/`sse_response_event`,
+  room_events `json`, provider `clip_tool_for_provider`/`edit_stale_read_context`/
+  `compat_messages`/`codex_tools`/`codex_input`/`codex_ws_persistent_input`,
+  runtime `finalize_execution`/`record_success_experience`/`execute_program_tool`.
+
+**기타:**
+- platform `repo_launch_command`: unix 재실행 경로+테스트 전용 →
+  `#[cfg_attr(windows, allow(dead_code))]`.
+
+### 검증 (후속분)
+
+- 프로덕션 빌드 경고 **51 → 0**, 테스트 빌드 경고 **0**.
+- 전체 스위트 **997/997** 통과.
+
 ### 한계 / 후속 (남은 약점 — 다음 세그먼트)
 
 - 파일 과대 (db.rs ~3660, models.rs ~3900, rooms.rs ~2330): 책임 경계 재설계

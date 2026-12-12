@@ -394,6 +394,7 @@ struct Rates {
     cache_write: Option<f64>,
 }
 impl Rates {
+    #[cfg(test)]
     fn amount(self, input: u64, output: u64) -> u64 {
         self.observed(input,0,0,output)
     }

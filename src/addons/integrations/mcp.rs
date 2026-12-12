@@ -14,7 +14,9 @@ mod http;
 #[path = "mcp/schema.rs"]
 mod schema;
 use stdio::StdioSession;
-use http::{HttpSession, HttpEra, sse_event_boundary, sse_response_event};
+use http::{HttpSession};
+#[cfg(test)]
+use http::{HttpEra, sse_event_boundary, sse_response_event};
 #[cfg(test)]
 #[path = "mcp/tests.rs"]
 mod tests;

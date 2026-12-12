@@ -60,7 +60,7 @@ pub fn record_tool_failure(
 
 pub use dominion_algorithms::adaptation::{
     repeated_failure_message,adaptation_prompt,parse_adaptation,validate_adaptation,
-    choose_intervention_with_context,evaluate_hypotheses_phased,evaluate_hypotheses,
+    choose_intervention_with_context,evaluate_hypotheses_phased,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -142,6 +142,7 @@ pub fn record_adaptation(
 #[cfg(test)]
 mod selection_tests {
     use super::*;
+    use dominion_algorithms::adaptation::evaluate_hypotheses;
 
     fn adaptation() -> Value {
         json!({

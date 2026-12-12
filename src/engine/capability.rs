@@ -149,6 +149,7 @@ async fn ranked<'a>(catalog: &'a [Value], query: &str) -> (Vec<(f64, &'a Value)>
     (ranked_with_scores(catalog,query,&scores),method)
 }
 
+#[cfg(test)]
 pub async fn search(state:&AppState,session_id:&str,args:&Value)->Result<Value,String> {
     search_for_agent(state,session_id,None,args).await
 }
@@ -189,6 +190,7 @@ pub async fn search_for_agent(
 
 /// Resolving a bridge call never executes anything. The dispatcher is the
 /// sole place that starts effects, asks permission and records the real tool.
+#[cfg(test)]
 pub async fn resolve(
     state:&AppState,session_id:&str,execution_id:&str,args:&Value,
 )->Result<(String,Value),String>{

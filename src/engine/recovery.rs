@@ -102,6 +102,7 @@ pub fn hint(class: &str) -> &'static str {
 }
 
 /// Latest recorded failure hint for a task, used by goal replanning.
+#[cfg(test)]
 pub fn latest_failure_hint(state: &AppState, task_id: &str) -> Option<String> {
     let executions = match state.store.executions_for_task(task_id) {
         Ok(rows) => rows,

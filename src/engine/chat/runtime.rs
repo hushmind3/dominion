@@ -19,12 +19,18 @@ mod recovery;
 use recovery::{restore_program_state,load_native_checkpoint};
 use tool_catalog::{parallel_read_admitted, tool_is_read_only, normalize_tool_arguments, mark_tool_argument_signal,
     tool_name, recent_room_tools, select_room_tools, select_tool_definitions, trim_tool_definitions};
-pub(super) use finalization::{finalize_execution, tool_succeeded};
+pub(super) use finalization::tool_succeeded;
+#[cfg(test)]
+pub(super) use finalization::finalize_execution;
 use finalization::{simple_file_creation, action_plan, review_action,
-    acceptance_repair, AcceptanceRepair, record_success_experience, record_selection_snapshot,
+    acceptance_repair, AcceptanceRepair, record_selection_snapshot,
     finish_attempt, mark_budget_exhausted, retitle_if_placeholder, ensure_session, record_tool_stat};
+#[cfg(test)]
+use finalization::record_success_experience;
 use tool_dispatch::{frozen_replacements, run_frozen_replacements, dispatch_tool_call, record_soft_tool_error};
-use program::{execute_program_tool, run_program};
+use program::run_program;
+#[cfg(test)]
+use program::execute_program_tool;
 use outcome::{compliance_detail, compliance_summary, determine_task_outcome, finalization_payload_hash};
 use super::{
     approval::{close_pending_approvals, request_approval},

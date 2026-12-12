@@ -443,6 +443,7 @@ pub(crate) fn transport_error(error: reqwest::Error) -> String {
 }
 
 /// Sends a helper completion through shared admission and authentication.
+#[cfg(test)]
 pub async fn send(
     route: &Route,
     client: &reqwest::Client,

@@ -304,6 +304,7 @@ fn retry_identity(input:&Start)->Result<Option<(String,String)>,String>{
             json!({"kind":s.kind,"id":s.id})),"options":input.options});
     Ok(Some((key.to_owned(),format!("{:x}",Sha256::digest(body.to_string().as_bytes())))))
 }
+#[cfg(test)]
 fn earlier_run(state:&AppState,key:&str,fingerprint:&str)->Option<Response>{
     earlier_run_view(state,key,fingerprint,None)
 }
@@ -336,6 +337,7 @@ fn earlier_run_view(state:&AppState,key:&str,fingerprint:&str,scope:Option<&(Str
         None=>error(StatusCode::CONFLICT,"기존 SDK 작업이 누락됐습니다. 중복 실행하지 않습니다.")
     })
 }
+#[cfg(test)]
 fn claim_run(state:&AppState,key:&str,fingerprint:&str,
     session:&Value,run:&Value)->Result<(),String>{
     claim_run_extra(state,key,fingerprint,session,run,vec![])

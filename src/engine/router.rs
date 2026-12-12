@@ -57,6 +57,7 @@ fn has_usable_model(provider: &Value) -> bool {
 
 /// Pick a provider for an auto route. Explicit user/agent selections bypass
 /// this function entirely.
+#[cfg(test)]
 pub fn select_provider(state: &AppState, complexity: Complexity) -> Option<Value> {
     select_provider_for_modality(state, complexity, false)
 }

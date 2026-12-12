@@ -14,11 +14,17 @@ mod anthropic;
 #[path = "provider/codex.rs"]
 mod codex;
 
-use context_budget::{input_char_capacity, fixed_prompt_chars, normalize_assistant_reasoning, order_tool_exchanges, preserve_reflection_history, validate_wire_context, escaped_content_chars, clip_tool_for_provider, edit_stale_read_context, fit_tool_context};
+use context_budget::{input_char_capacity, fixed_prompt_chars, normalize_assistant_reasoning, order_tool_exchanges, preserve_reflection_history, validate_wire_context, escaped_content_chars, fit_tool_context};
+#[cfg(test)]
+use context_budget::{clip_tool_for_provider, edit_stale_read_context};
 pub(super) use context_budget::cached_prompt_tokens;
-use compat::{compat_messages, stream_completion_once_body};
+use compat::stream_completion_once_body;
+#[cfg(test)]
+use compat::compat_messages;
 use anthropic::{anthropic_message_text, stream_anthropic_once};
-use codex::{codex_tools, codex_input, codex_ws_persistent_input, stream_codex_once};
+use codex::stream_codex_once;
+#[cfg(test)]
+use codex::{codex_tools, codex_input, codex_ws_persistent_input};
 pub(super) use codex::{codex_function_call_item, codex_tool_calls, codex_terminal_error};
 
 const TEXT_TOOL_OPEN: &str = "<tool_call>";

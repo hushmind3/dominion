@@ -87,6 +87,8 @@ fn reexec_repo_binary() {
         let _ = repo_launch_command(&home).exec();
     }
 }
+// Only the unix re-exec path calls this; Windows builds keep it for tests.
+#[cfg_attr(windows, allow(dead_code))]
 fn repo_launch_command(home: &Path) -> std::process::Command {
     let mut command = std::process::Command::new(home.join("target/release/dominion"));
     command

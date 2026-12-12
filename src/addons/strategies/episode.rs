@@ -160,6 +160,7 @@ pub fn complete_attempt(
 
 /// Freezes the root outcome for lifecycles that own the final judgment
 /// (a goal can still be `needs_review` even when one attempt succeeded).
+#[cfg(test)]
 pub fn set_root_outcome(
     state: &AppState,
     task_id: &str,

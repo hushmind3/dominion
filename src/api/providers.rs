@@ -1523,6 +1523,7 @@ fn model_free_status(
     (None, "no-pricing-metadata")
 }
 
+#[cfg(test)]
 fn model_is_free(provider: &Value, kind: &str, base: &str, item: &Value, id: &str) -> bool {
     model_free_status(provider, kind, base, item, id).0 == Some(true)
 }

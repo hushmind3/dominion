@@ -8,7 +8,6 @@
 
 use super::{Button, DesktopPort, Screenshot};
 use enigo::{Axis, Button as EnigoButton, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
-use std::sync::Arc;
 
 /// Tool-facing key name → enigo [`Key`]. Unknown names are refused rather
 /// than guessed; the tool schema lists the supported vocabulary.
@@ -239,6 +238,7 @@ impl DesktopPort for WindowsDesktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     #[test]
     fn key_names_cover_the_common_vocabulary() {

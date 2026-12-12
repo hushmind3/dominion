@@ -1086,6 +1086,7 @@ impl Store {
     /// Error-preserving variant for the new learning/finalization paths.
     /// `all` remains for React-facing compatibility, but new paths must not
     /// interpret a database error as an empty collection.
+    #[cfg(test)]
     pub fn try_all(&self, kind: &str) -> Result<Vec<Value>, String> {
         let conn = self.conn.lock().unwrap();
         let mut statement = conn

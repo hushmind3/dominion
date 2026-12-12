@@ -5,7 +5,7 @@
 use super::Store;
 use rusqlite::{params,Connection,OptionalExtension};
 use serde::{Deserialize,Serialize};
-use serde_json::{json,Value};
+use serde_json::Value;
 
 #[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(rename_all="camelCase")]
@@ -117,6 +117,7 @@ impl Store{
 #[cfg(test)]
 mod tests{
     use super::*;
+    use serde_json::json;
     fn owner(store:&Store,id:&str,room:&str,session:&str){
         store.write_message(&json!({"id":id,"session_id":session,"role":"user",
             "content":"owner","metadata":{"roomId":room,"authorKind":"owner"}})).unwrap();

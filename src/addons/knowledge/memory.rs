@@ -495,12 +495,14 @@ pub(crate) fn retrieve_ranked_with_rerank(
 // compression and improvement sweeps were unreferenced by the live
 // scheduler; archived records remain readable for backwards compatibility.
 
+#[cfg(test)]
 pub fn context_block(store: &Store, scope: &MemoryScope, query: &str) -> Option<String> {
     context_block_with_manifest(store, scope, query).0
 }
 
 /// Same selection as `context_block`, plus the exact records delivered so the
 /// selection snapshot can freeze memory ids and revisions.
+#[cfg(test)]
 pub fn context_block_with_manifest(
     store: &Store,
     scope: &MemoryScope,
@@ -610,6 +612,7 @@ pub fn context_block_with_manifest_at(
     context_block_from_records(&state.store, memories)
 }
 
+#[cfg(test)]
 fn context_block_ranked(
     store: &Store, scope: &MemoryScope, query: &str, algorithm: &Value,
 ) -> (Option<String>, Vec<Value>) {
