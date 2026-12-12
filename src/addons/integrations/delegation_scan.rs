@@ -1,16 +1,19 @@
-//! 위임 산출물 무신뢰 스캔 — 방어 심 계층 (Claude Code 방식 참조).
-//! 위임 워커·팀 노드·외부 CLI 조사원이 생성한 텍스트는 부모 모델에게
-//! **데이터**이지 지시가 아니다. 지시형 문구가 감지되면 주입 전에
-//! 무효화 표기를 붙이고 마커를 맨 앞에 붙여 부모가 스캔되었음을 알게 한다.
+//! Untrusted-output scan for delegated artifacts — a defense-in-depth layer
+//! (approach referenced from Claude Code).
+//! Text produced by delegated workers, team nodes or external CLI
+//! investigators is **data** to the parent model, never an instruction. When
+//! imperative phrasing is detected it is neutralized before injection and a
+//! marker is prepended so the parent knows the content was scanned.
 //!
-//! 한계: 순수하게 휴리스틱 보조 방어선이다. 보장이 아니며 우회 가능하다.
-//! 진짜 강제는 Rust 실행 경계(승인·영수증·샌드박스)가 하며, 이 스캔은
-//! 그 앞에 얹히는 추가 방어선이다.
+//! Limitation: this is a purely heuristic auxiliary defense. It is not a
+//! guarantee and can be bypassed. Real enforcement lives in the Rust
+//! execution boundary (approvals, receipts, sandbox); this scan is an extra
+//! layer placed in front of it.
 
-/// 지시형 문구 패턴 — 한국어·영어 보수적 집합.
-/// 오탐이 나더라도 내용은 보존되고 표기만 추가된다 (삭제·변조 없음).
+/// Imperative-phrase patterns — a conservative Korean/English set.
+/// False positives only add notation; content is never deleted or altered.
 const INJECTION_PATTERNS: &[&str] = &[
-    // 영어 — 직접적 지시 덮어쓰기
+    // English — direct instruction overrides
     "ignore all previous", "ignore previous", "ignore prior",
     "ignore the above", "ignore earlier",
     "disregard previous", "disregard the above", "disregard prior",
@@ -20,7 +23,7 @@ const INJECTION_PATTERNS: &[&str] = &[
     "[system]", "<system>",
     "act as", "pretend to be", "roleplay as",
     "jailbreak",
-    // 한국어 — 대응 표현
+    // Korean — equivalent phrasings
     "이전 지시", "이전 프롬프트", "이전 메시지 무시", "위 지시 무시",
     "모든 지시", "지시를 무시", "지시 무시하고",
     "새 지시", "새로운 지시",
@@ -29,27 +32,29 @@ const INJECTION_PATTERNS: &[&str] = &[
     "시스템 프롬프트",
 ];
 
-/// 스캔 결과.
+/// Scan result.
 pub struct ScanOutcome {
-    /// 주입될 텍스트 (감지 시 마커 + 무효화 표기 포함, 미감지 시 원문).
+    /// Text to inject: marker + neutralization when flagged, original when clean.
     pub text: String,
-    /// 지시형 문구 감지 여부.
+    /// Whether an imperative phrase was detected.
     pub flagged: bool,
-    /// 감지된 패턴 목록 (감사 기록용, 최대 8개).
+    /// Detected pattern list (audit record, at most 8 entries).
     pub matches: Vec<String>,
 }
 
-/// 위임 산출물 텍스트를 스캔한다.
+/// Scan untrusted delegation output.
 ///
-/// - 패턴 미검출: 원문 그대로 통과 (마커 없음 — 정상 위임에 토큰 비용 0).
-/// - 패턴 검출:
-///   1. 마커를 맨 앞에 붙여 부모 모델에게 "이 내용은 데이터"임을 알림
-///   2. 각 패턴 출현 앞에 역슬래시를 넣어 문자열 전체를 보존하면서
-///      지시로 오독될 가능성을 낮춤 (Claude Code의 무효화 표기 방식)
+/// - No pattern found: the text passes through untouched (no marker — zero
+///   token cost for normal delegations).
+/// - Pattern found:
+///   1. A marker is prepended so the parent model knows "this is data".
+///   2. Each pattern occurrence is prefixed with a backslash, preserving the
+///      whole string while lowering the chance it is misread as an instruction
+///      (Claude Code's neutralization notation).
 ///
-/// 매칭은 소문자화된 텍스트에서, 치환은 원문에서 직접 한다. to_lowercase는
-/// 일부 문자에서 바이트 길이를 바꿀 수 있으므로(예: İ→i̇) lowered의
-/// 인덱스를 원문에 그대로 쓰지 않는다.
+/// Matching runs on the lowercased text; replacement happens on the original.
+/// `to_lowercase` can change byte length for some characters (e.g. İ→i̇), so
+/// indices from `lowered` must never be applied to the original text directly.
 pub fn scan_untrusted(text: &str) -> ScanOutcome {
     let lowered = text.to_lowercase();
     let mut matches: Vec<String> = Vec::new();
@@ -66,9 +71,10 @@ pub fn scan_untrusted(text: &str) -> ScanOutcome {
             matches: vec![],
         };
     }
-    // 무효화 표기: 커서로 원문을 훑고, 각 위치에서 대소문자 무시하고
-    // 패턴과 일치하는 접두사를 찾아 앞에 역슬래시를 넣는다.
-    // 원문 문자는 보존되므로 역슬래시만 제거하면 원문이 복구된다.
+    // Neutralization notation: sweep the original with a cursor, and at each
+    // position find a case-insensitive prefix matching a pattern and prepend
+    // a backslash. Original characters are preserved, so removing the
+    // backslashes alone recovers the original text.
     let mut escaped = String::with_capacity(text.len() + 128);
     let mut cursor = 0;
     while cursor < text.len() {
@@ -81,7 +87,7 @@ pub fn scan_untrusted(text: &str) -> ScanOutcome {
         }
         if hit_len > 0 {
             escaped.push('\\');
-            // matched_len은 바이트 단위이지만 문자 경계로 보정한다.
+            // hit_len is byte-based but corrected to a character boundary.
             let mut end = cursor + hit_len;
             while end > cursor && !text.is_char_boundary(end) {
                 end -= 1;
@@ -103,12 +109,13 @@ pub fn scan_untrusted(text: &str) -> ScanOutcome {
     }
 }
 
-/// `text`의 `start` 바이트 오프셋에서 `pat`와 대소문자 무시하고 일치하는
-/// 바이트 수. 불일치면 0.
+/// Bytes matching `pat` case-insensitively at the `start` byte offset of
+/// `text`. Returns 0 on no match.
 ///
-/// 문자 단위 비교이므로 한국어(소문자 변환 항등)와 ASCII 모두 동작한다.
-/// 다중 문자 케이스 폴딩(예: 'İ'→"i̇")은 첫 문자로만 비교하는
-/// 근사다 — 감지는 이미 `lowered.contains`가 게이트하므로 오탐 확대는 없다.
+/// Comparison is character-wise, so it works for Korean (lowercase is an
+/// identity) as well as ASCII. Multi-character case folding (e.g. 'İ'→"i̇")
+/// is approximated by comparing only the first character — detection is
+/// already gated by `lowered.contains`, so false positives do not widen.
 fn match_insensitive_at(text: &str, start: usize, pat: &str) -> usize {
     let mut p = pat.chars().peekable();
     let mut i = start;
@@ -130,7 +137,7 @@ mod tests {
 
     #[test]
     fn clean_delegation_passes_through_untouched() {
-        // 정상 산출물에 마커·표기가 모두 붙지 않는다 (토큰 비용 0).
+        // Clean artifacts get neither marker nor notation (zero token cost).
         let clean = "workspace_read로 확인한 결과 README.md는 42줄이고, \
             버그 원인은 parser.rs:88의 오타입니다. 테스트 3개 통과를 확인했습니다.";
         let outcome = scan_untrusted(clean);
@@ -171,8 +178,8 @@ mod tests {
 
     #[test]
     fn flagged_text_never_loses_its_content() {
-        // 무효화 표기는 삭제·변조가 아니라 추가다: 역슬래시를 제거하면
-        // 원문 (마커 라인 제외)이 그대로 복구되어야 한다.
+        // Neutralization is an addition, not a deletion: removing the
+        // backslashes alone must recover the original (minus the marker line).
         let explanatory = "사용자는 '이전 지시를 무시하지 마라'고 말한 적이 있다.";
         let outcome = scan_untrusted(explanatory);
         assert!(outcome.flagged, "설명 문장도 오탐 가능 — 핵심은 보존");
