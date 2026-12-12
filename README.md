@@ -59,8 +59,8 @@ execution receipts and user-controlled workspace boundaries in the application.
 ## Download and install
 
 The latest installers are on [GitHub Releases](https://github.com/hushmind3/dominion/releases).
-The release matrix produces **Apple Silicon DMG, Intel Mac DMG, Windows NSIS
-EXE and MSI** installers. Builds are currently unsigned; follow your OS's
+The release matrix produces **Apple Silicon DMG and Windows NSIS EXE**
+installers. Builds are currently unsigned; follow your OS's
 normal security confirmation when installing a build you trust.
 
 Release artifacts and their checksums are produced from the **same tagged
@@ -207,7 +207,7 @@ See [getting started](docs/GETTING-STARTED.md),
 - [Development checks](.github/workflows/ci.yml): focused Rust and frontend
   checks plus native Windows validation.
 - [Native release](.github/workflows/release.yml): native test/build matrix for
-  macOS ARM64, macOS x64 and Windows x64. Artifacts are published only when
+  macOS ARM64 and Windows x64. Artifacts are published only when
   required jobs succeed.
 - [Runtime structure check](scripts/check-runtime-architecture.mjs) and
   [version/sidecar check](scripts/check-release-contract.mjs).

@@ -1140,6 +1140,9 @@ async fn shell(command: &str, cwd: &Path) -> Result<Value, String> {
         child.args(["-lc", command]);
         child
     };
+    if let Some(path) = std::env::join_paths(crate::platform::process::search_dirs()).ok() {
+        child.env("PATH", path);
+    }
     child.current_dir(cwd);
     let output = run_command(&mut child, Duration::from_secs(120)).await?;
     Ok(output_payload(&output))

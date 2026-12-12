@@ -413,6 +413,7 @@ fn native_sdk_approval_resolves_the_shared_chat_waiter_without_restarting_the_mo
     let _serial=serial();
     let (port,requests)=scripted_provider(|_|vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"sdk-approved-write","type":"function","function":{"name":"workspace_write","arguments":"{\"path\":\"sdk-approved.md\",\"content\":\"\"}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":40,"completion_tokens":10,"total_tokens":50}})]);
     let app=TestApp::new(port,"native");
+    app.post("/api/policy",&json!({"autonomyLevel":"minimum"}));
     let run=app.post("/api/sdk/runs",&json!({"instruction":"sdk-approved.md 파일을 만들어줘"}));
     let id=run["id"].as_str().unwrap();let mut view=Value::Null;
     for _ in 0..100{view=app.get(&format!("/api/sdk/runs/{id}"));if view["status"]=="awaiting_approval"{break;}std::thread::sleep(Duration::from_millis(20));}
@@ -487,6 +488,7 @@ fn owner_replacement_during_approval_cannot_write_the_old_goal_or_escape_workspa
         vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":format!("steered-approved-{n}"),"type":"function","function":{"name":"workspace_write","arguments":json!({"path":path,"content":""}).to_string()}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":20,"completion_tokens":10,"total_tokens":30}})]
     });
     let app=TestApp::new(port,"native");
+    app.post("/api/policy",&json!({"autonomyLevel":"minimum"}));
     let project=app._root.join("selected-project");std::fs::create_dir_all(&project).unwrap();
     let run=app.post("/api/sdk/runs",&json!({"instruction":"stale-approved.md 파일을 만들어줘","workspaceDir":project}));
     let id=run["id"].as_str().unwrap();let mut view=Value::Null;

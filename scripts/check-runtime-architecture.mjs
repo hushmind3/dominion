@@ -1,6 +1,6 @@
 // Inspect the native runtime graph and existing delivery contracts.
 import {execFileSync} from 'node:child_process'
-import {existsSync,readFileSync} from 'node:fs'
+import {existsSync,readdirSync,readFileSync} from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
@@ -94,6 +94,7 @@ const board=readFileSync(path.join(root,'src/addons/integrations/room_board.rs')
 const rooms=readFileSync(path.join(root,'src/addons/integrations/rooms.rs'),'utf8')
 const boardRoomContext=readFileSync(path.join(root,'src/addons/integrations/chat_room_context.rs'),'utf8')
 const dbSource=readFileSync(path.join(root,'src/db.rs'),'utf8')
+const dbJobsSource=readFileSync(path.join(root,'src/db/jobs.rs'),'utf8')
 const roomCursor=readFileSync(path.join(root,'src/db/room_cursor.rs'),'utf8')
 if(!boardAddonIndex.includes('pub mod room_board;')||
    !rooms.includes('crate::addons::room_board::publish(')||
@@ -104,12 +105,15 @@ if(!boardAddonIndex.includes('pub mod room_board;')||
    !rooms.includes('state.store.commit_room_agent_read(')||
    !boardRoomContext.includes('room_agent_read(')||
    !dbSource.includes('CREATE INDEX IF NOT EXISTS idx_room_work_source')||
-   !dbSource.includes('pub fn room_work_receipts('))
+   !dbJobsSource.includes('pub fn room_work_receipts('))
   throw Error('Room work board lost verified receipt provenance or scoped SQLite admission')
 // Keep the architecture.md §5/§6 wire and SQLite boundaries from
 // silently regressing into UI-only state or model-name guesses.
 const roomEventsSource=readFileSync(path.join(root,'src/db/room_events.rs'),'utf8')
-const roomApi=readFileSync(path.join(root,'src/api/rooms.rs'),'utf8')
+const roomApi=readdirSync(path.join(root,'src/api/rooms'))
+  .filter(file=>file.endsWith('.rs'))
+  .map(file=>readFileSync(path.join(root,'src/api/rooms',file),'utf8'))
+  .join('\n')
 const roomRouter=readFileSync(path.join(root,'src/api/mod.rs'),'utf8')
 const sdkTypeScript=readFileSync(path.join(root,'packages/sdk-typescript/src/index.ts'),'utf8')
 if(!dbSource.includes('CREATE TABLE IF NOT EXISTS room_events(')||
@@ -293,27 +297,29 @@ const finalizationUpdates=improvementSource.match(/pub fn execution_updates\([\s
 const activeSelection=improvementSource.match(/pub fn active_values_with_execution\([\s\S]*?\n\}/)?.[0]
 const recentBaseline=improvementSource.match(/fn baseline_success\([\s\S]*?\n\}/)?.[0]
 if(!finalizationUpdates||
-   /\.(?:try_all|all)\("(?:execution_operation|improvement)"\)/.test(finalizationUpdates)||
+   /\.(?:try_all|all)\((?:"(?:execution_operation|improvement)"|crate::kinds::(?:execution_operation::EXECUTION_OPERATION|improvement::IMPROVEMENT))\)/.test(finalizationUpdates)||
    !finalizationUpdates.includes('store.execution_operations(run_id)')||
-   !finalizationUpdates.includes('store.try_records_by_ids("improvement"'))
+   !/try_records_by_ids\((?:"improvement"|crate::kinds::improvement::IMPROVEMENT)/.test(finalizationUpdates))
   throw Error('Indirect full-table history scan returned to task finalization')
 if(!activeSelection||
-   /\.all\("improvement"\)/.test(activeSelection)||
+   /\.all\((?:"improvement"|crate::kinds::improvement::IMPROVEMENT)\)/.test(activeSelection)||
    !activeSelection.includes('active_improvements_for_scope(')||
    (activeSelection.match(/choose_for_agent\(/g)||[]).length!==1)
   throw Error('Turn-time strategy catalog may rescan history or select one kernel per candidate')
 if(!recentBaseline||
-   /\.all\("execution"\)|\.rev\(\)\.take\(40\)/.test(recentBaseline)||
-   !recentBaseline.includes('try_recent_records("execution", 40)'))
+   /\.all\((?:"execution"|crate::kinds::execution::EXECUTION)\)|\.rev\(\)\.take\(40\)/.test(recentBaseline)||
+   !/try_recent_records\((?:"execution"|crate::kinds::execution::EXECUTION), 40\)/.test(recentBaseline))
   throw Error('Strategy baseline must use recent indexed execution facts')
 if(/pub async fn run_quiet_with_stats\(/.test(modules))
   throw Error('Unused quiet-turn evidence wrapper reintroduced')
-const store=readFileSync(path.join(root,'src/db.rs'),'utf8')
+const store=[readFileSync(path.join(root,'src/db.rs'),'utf8'),
+  ...readdirSync(path.join(root,'src/db')).filter(file=>file.endsWith('.rs'))
+    .map(file=>readFileSync(path.join(root,'src/db',file),'utf8'))].join('\n')
 const jobs=readFileSync(path.join(root,'src/addons/operations/jobs.rs'),'utf8')
 const approval=readFileSync(path.join(root,'src/engine/chat/approval.rs'),'utf8')
 if(!store.includes('pub fn pending_approvals(')||!approval.includes('store.pending_approvals('))
   throw Error('Indexed pending-approval expiry was bypassed')
-if(!jobs.includes('store.running_recovery_records("execution")')||!jobs.includes('store.running_recovery_records("execution_operation")'))
+if(!/store\.running_recovery_records\((?:"execution"|crate::kinds::execution::EXECUTION)\)/.test(jobs)||!/store\.running_recovery_records\((?:"execution_operation"|crate::kinds::execution::EXECUTION_OPERATION)\)/.test(jobs))
   throw Error('Restart recovery must not deserialize every completed execution/operation')
 if(!jobs.includes('store.uncertain_effect_sessions()')||!store.includes('pub fn uncertain_effect_sessions('))
   throw Error('Crash-uncertain tool effects must be examined once and fail closed')

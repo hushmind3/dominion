@@ -54,7 +54,7 @@ cargo run --release -- --home .
 | 소스의 격리 수정·재빌드·후손 실행·독립 평가 | 공통 코드 | 공통 코드, MSVC 개발 환경 필요 |
 | 검증된 소스를 시작한 원본 브랜치에 반영 | 지원 | 지원 |
 | 현재 실행 파일 자동 교체·서비스 재시작 | 해당 소스 빌드의 macOS LaunchAgent 설치에서 지원 | 현재 수동 재빌드·재시작 필요 |
-| 네이티브 설치 파일 빌드 설정 | Apple Silicon/Intel | x64 NSIS/MSI |
+| 네이티브 설치 파일 빌드 설정 | Apple Silicon | x64 NSIS |
 
 Windows에서 소스 반영 후 실행 중인 서버를 종료하고 `npm run build --prefix web`과 `cargo run --release -- --home .`로 다시 실행한다. 패키지 앱을 소스 빌드로 덮어쓰지 않는다. OS별 설치 파일 빌드와 일반 CI의 플랫폼 매트릭스는 저장소 워크플로에 있다. 실제 통과한 실행 결과는 해당 커밋의 Actions 기록으로 확인해야 한다.
 

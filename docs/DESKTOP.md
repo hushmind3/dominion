@@ -11,9 +11,9 @@ npm ci --prefix web
 node scripts/build-desktop.mjs
 ```
 
-macOS produces `src-tauri/target/release/bundle/macos/DOMINION.app` and a DMG under `bundle/dmg/`. Windows builds `.msi` and NSIS `-setup.exe` installers under `bundle/msi/` and `bundle/nsis/`. The GitHub workflow builds Apple Silicon, Intel macOS, and Windows MSVC independently. A macOS build does not prove that Windows has been built; download Windows artifacts only after that workflow succeeds.
+macOS produces `src-tauri/target/release/bundle/macos/DOMINION.app` and a DMG under `bundle/dmg/`. Windows builds an NSIS `-setup.exe` installer under `bundle/nsis/`. The GitHub workflow builds Apple Silicon and Windows MSVC independently; Intel macOS and the MSI installer are no longer produced. A macOS build does not prove that Windows has been built; download Windows artifacts only after that workflow succeeds.
 
-Use `--target aarch64-apple-darwin`, `--target x86_64-apple-darwin`, or `--target x86_64-pc-windows-msvc` on the corresponding supported build host. `--bundles app,dmg` and `--bundles nsis,msi` select installers. Rust engine artifacts use `target/desktop-engine`; the host uses `src-tauri/target`, independently of normal engine tests.
+Use `--target aarch64-apple-darwin` or `--target x86_64-pc-windows-msvc` on the corresponding supported build host. `--bundles app,dmg` and `--bundles nsis` select installers. Rust engine artifacts use `target/desktop-engine`; the host uses `src-tauri/target`, independently of normal engine tests.
 
 Unsigned local packages are suitable for local testing. Public distribution should configure the developer's Apple signing/notarization or Windows signing credentials; no certificate or private key belongs in this repository. The workflow creates draft releases for version tags and never claims signing when credentials are absent.
 

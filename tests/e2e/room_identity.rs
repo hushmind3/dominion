@@ -1022,6 +1022,7 @@ fn automatic_development_continues_after_file_change_to_execution_and_answer() {
         vec![json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":id,"type":"function","function":{"name":name,"arguments":args.to_string()}}]},"finish_reason":"tool_calls"}]})]
     });
     let app=TestApp::new(port,"native");
+    app.post("/api/policy",&json!({"autonomyLevel":"minimum"}));
     std::fs::write(app._root.join("natural-edit.txt"),"original source").unwrap();
     let session=app.post("/api/sessions",&json!({"title":"edit then execute"}));
     let handle=app.chat_async(&json!({"sessionId":session["id"],"interactionMode":"auto","thinking":false,

@@ -20,6 +20,7 @@ fn approval_is_operation_bound_and_survives_restart() {
         }
     });
     let app = TestApp::new(port, "native");
+    app.post("/api/policy",&json!({"autonomyLevel":"minimum"}));
     let root = app._root.clone();
     let handle = app.chat_async(&json!({
         "input":"durable.txt 파일을 만들어줘",

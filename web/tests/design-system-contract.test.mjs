@@ -14,7 +14,7 @@ function files(directory){
   return entry.isDirectory()?files(path):[path]
  })
 }
-const ownFiles=files(root).map(path=>relative(root,path)).filter(path=>!path.startsWith('vendor/'))
+const ownFiles=files(root).map(path=>relative(root,path).split('\\').join('/')).filter(path=>!path.startsWith('vendor/'))
 const components=ownFiles.filter(path=>/\.tsx?$/.test(path))
 const css=ownFiles.filter(path=>path.endsWith('.css')&&path!=='design-system/tokens.css')
 const theme=read('design-system/tokens.css')

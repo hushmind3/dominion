@@ -66,6 +66,13 @@ pub fn search_dirs() -> Vec<PathBuf> {
         if let Some(programs) = std::env::var_os("ProgramFiles") {
             dirs.push(PathBuf::from(programs).join("nodejs"));
         }
+        for programs in ["ProgramFiles", "ProgramFiles(x86)"] {
+            if let Some(programs) = std::env::var_os(programs) {
+                let git = PathBuf::from(programs).join("Git");
+                dirs.push(git.join("usr/bin"));
+                dirs.push(git.join("bin"));
+            }
+        }
         for name in ["NVM_HOME", "NVM_SYMLINK"] {
             if let Some(value) = std::env::var_os(name).filter(|value| !value.is_empty()) {
                 dirs.push(value.into());

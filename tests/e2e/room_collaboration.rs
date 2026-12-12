@@ -543,6 +543,7 @@ fn room_selected_tools_keep_read_write_history_and_require_real_write_approval()
         }
     });
     let app = TestApp::new(port,"native");
+    app.post("/api/policy",&json!({"autonomyLevel":"minimum"}));
     std::fs::write(app._root.join("input.txt"),"copied evidence").unwrap();
     app.post("/api/agents",&json!({"id":"a","name":"Reader","systemPrompt":"Inspect the requested file and record the evidence."}));
     let room=app.post("/api/rooms",&json!({"name":"selected tools","agentIds":["a"],"rounds":1,"maxTurns":1,"toolsEnabled":true,"autoLearning":false}));
@@ -605,6 +606,7 @@ fn room_selects_and_executes_an_mcp_tool_through_approval() {
         }
     });
     let app = TestApp::new(port, "native");
+    app.post("/api/policy",&json!({"autonomyLevel":"minimum"}));
     let script = app._root.join("fake_mcp.py");
     std::fs::write(
         &script,
@@ -638,7 +640,7 @@ for line in sys.stdin:
         "INSERT OR REPLACE INTO records(kind,id,data) VALUES('mcp','fake',?1)",
         [json!({
             "id":"fake","name":"Fake MCP","enabled":true,"transport":"stdio",
-            "command":"python3","args":[script.to_string_lossy()]
+            "command":if cfg!(windows){"python"}else{"python3"},"args":[script.to_string_lossy()]
         }).to_string()],
     )
     .unwrap();

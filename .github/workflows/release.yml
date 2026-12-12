@@ -34,12 +34,9 @@ jobs:
           - os: macos-15
             target: aarch64-apple-darwin
             bundles: app,dmg
-          - os: macos-15-intel
-            target: x86_64-apple-darwin
-            bundles: app,dmg
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            bundles: nsis,msi
+            bundles: nsis
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
@@ -68,13 +65,7 @@ jobs:
           npm run typecheck --prefix web
           npm run build --prefix web
       - name: Rust runtime regression and end-to-end suite
-        if: matrix.target != 'x86_64-apple-darwin'
         run: cargo test --locked --workspace --release
-      - name: Shared kernel regression for Intel release
-        if: matrix.target == 'x86_64-apple-darwin'
-        run: |
-          cargo test --locked -p dominion-core --lib
-          cargo test --locked -p dominion-algorithms --lib
       - name: Build Rust sidecar and native installers
         run: node scripts/build-desktop.mjs --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
         env:
@@ -88,7 +79,6 @@ jobs:
           path: |
             src-tauri/target/**/bundle/dmg/*.dmg
             src-tauri/target/**/bundle/nsis/*.exe
-            src-tauri/target/**/bundle/msi/*.msi
 
   release:
     if: >-
@@ -121,10 +111,9 @@ jobs:
             echo "Tag and package version disagree: ${GITHUB_REF_NAME} vs ${tag}" >&2
             exit 1
           fi
-          test "$(find release-artifacts -name '*.dmg' -type f | wc -l)" -ge 2
-          test "$(find release-artifacts -name '*.msi' -type f | wc -l)" -ge 1
+          test "$(find release-artifacts -name '*.dmg' -type f | wc -l)" -ge 1
           test "$(find release-artifacts -name '*.exe' -type f | wc -l)" -ge 1
-          (cd release-artifacts; find . -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          (cd release-artifacts; find . -type f \( -name '*.dmg' -o -name '*.exe' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
       - name: Publish verified Windows and macOS installers
         shell: bash
@@ -135,8 +124,8 @@ jobs:
           set -euo pipefail
           gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" \
             --target "$GITHUB_SHA" --draft --title "DOMINION $RELEASE_TAG" \
-            --notes "Verified native Rust/Tauri desktop installers for Windows x64, macOS ARM64 and macOS x64. Unsigned builds; check SHA256SUMS.txt."
+            --notes "Verified native Rust/Tauri desktop installers for Windows x64 and macOS ARM64. Unsigned builds; check SHA256SUMS.txt."
           while IFS= read -r -d '' file; do
             gh release upload "$RELEASE_TAG" "$file" --clobber
-          done < <(find release-artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name 'SHA256SUMS.txt' \) -print0)
+          done < <(find release-artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name 'SHA256SUMS.txt' \) -print0)
           gh release edit "$RELEASE_TAG" --draft=false
