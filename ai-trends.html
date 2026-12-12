@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI 트렌드 대시보드 — 신모델 · 오픈웨이트 · GitHub 급상승 | DOMINION</title>
+<meta name="description" content="최근 2주 AI 트렌드 대시보드. 프론티어·오픈웨이트 신모델과 AI 툴·플러그인, GitHub 급상승 프로젝트를 건수·비중·갱신 시각과 함께 카드로 보여줍니다. 최신 15건 롤링, 12시간 주기 갱신." />
+<meta name="theme-color" content="#0b0c10" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="AI 트렌드 대시보드 — 신모델 · 오픈웨이트 · GitHub 급상승" />
+<meta property="og:description" content="최근 2주 AI 신모델·툴·GitHub 급상승 프로젝트를 건수와 비중, 갱신 시각까지 한 화면에." />
+<meta property="og:url" content="https://dominionai.kr/ai-trends.html" />
+<meta property="og:site_name" content="DOMINION" />
+<meta property="og:locale" content="ko_KR" />
+<link rel="canonical" href="https://dominionai.kr/ai-trends.html" />
+<link rel="icon" href="assets/icon.png" />
+<link rel="stylesheet" href="styles.css" />
+<style>
+  .dash-hero { padding: 52px 0 4px; text-align: left; }
+  .dash-hero h1 { font-size: clamp(30px, 5.2vw, 44px); margin: 12px 0 8px; }
+  .dash-hero .tagline { font-size: 16px; font-weight: 500; color: var(--muted); max-width: 760px; }
+  .meta-line { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; color: var(--dim); font-size: 12.5px; }
+  .meta-line strong { color: var(--muted); font-weight: 600; }
+
+  /* KPI */
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 22px 0 6px; }
+  .kpi { border: 1px solid var(--line); border-radius: 14px; padding: 14px 15px 13px; background: linear-gradient(180deg, var(--panel), var(--bg-soft)); min-width: 0; }
+  .kpi .k-label { display: block; color: var(--dim); font-size: 11.5px; letter-spacing: .04em; }
+  .kpi .k-val { display: block; margin-top: 6px; font-size: 26px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .kpi .k-val small { font-size: 13px; font-weight: 650; color: var(--muted); margin-left: 3px; letter-spacing: 0; }
+  .kpi .k-sub { display: block; margin-top: 5px; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+  .kpi.k-accent { border-color: rgba(125,140,255,.35); background: linear-gradient(180deg, rgba(125,140,255,.10), var(--bg-soft)); }
+  .kpi .k-val.k-time { font-size: 20px; letter-spacing: -.02em; }
+
+  /* spotlight */
+  .spot { margin: 30px 0 0; }
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .sec-head h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+  .sec-head p { margin: 0; color: var(--dim); font-size: 12.5px; }
+  .spot-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .spot-card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 16px; padding: 16px 17px 14px;
+    background: radial-gradient(120% 80% at 100% 0%, rgba(125,140,255,.14), transparent 60%), linear-gradient(180deg, var(--panel), var(--bg-soft)); }
+  .spot-card.cat-open-weight { background: radial-gradient(120% 80% at 100% 0%, rgba(70,200,130,.13), transparent 60%), linear-gradient(180deg, var(--panel), var(--bg-soft)); }
+  .spot-card.cat-github { background: radial-gradient(120% 80% at 100% 0%, rgba(240,180,60,.13), transparent 60%), linear-gradient(180deg, var(--panel), var(--bg-soft)); }
+  .spot-card.cat-tool { background: radial-gradient(120% 80% at 100% 0%, rgba(80,170,255,.13), transparent 60%), linear-gradient(180deg, var(--panel), var(--bg-soft)); }
+  .spot-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 9px; }
+  .spot-eyebrow { color: var(--dim); font-size: 10.5px; letter-spacing: .1em; font-weight: 700; }
+  .spot-title { margin: 0 0 6px; font-size: 18px; font-weight: 750; letter-spacing: -.02em; line-height: 1.3; }
+  .spot-title a { color: var(--text); }
+  .spot-title a:hover { color: #fff; }
+  .spot-sum { margin: 0 0 12px; color: #c4cad8; font-size: 13px; line-height: 1.6; }
+  .spot-foot { margin-top: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--dim); font-size: 11.5px; }
+  .spot-go { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px; border-radius: 999px;
+    border: 1px solid var(--line); color: #cfd5ff !important; font-size: 11.5px; font-weight: 650; white-space: nowrap; }
+  .spot-go:hover { border-color: rgba(125,140,255,.6); background: var(--accent-soft); }
+
+  /* category share */
+  .share { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+  .share-item { border: 1px solid var(--line-soft); border-radius: 12px; padding: 11px 13px; background: var(--bg-soft); }
+  .share-item .sh-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .share-item .sh-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+  .share-item .sh-count { color: var(--text); font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .share-item .sh-bar { margin-top: 7px; height: 5px; border-radius: 999px; background: rgba(255,255,255,.06); overflow: hidden; }
+  .share-item .sh-bar i { display: block; height: 100%; border-radius: 999px; }
+  .share-item.cat-frontier .sh-bar i { background: #7d8cff; }
+  .share-item.cat-open-weight .sh-bar i { background: #46c882; }
+  .share-item.cat-tool .sh-bar i { background: #50aaff; }
+  .share-item.cat-github .sh-bar i { background: #f0b43c; }
+  .share-item.cat-frontier .sh-count { color: #cfd5ff; }
+  .share-item.cat-open-weight .sh-count { color: #b8f0d0; }
+  .share-item.cat-tool .sh-count { color: #b9e3ff; }
+  .share-item.cat-github .sh-count { color: #ffe0a8; }
+
+  /* board controls */
+  .controls { position: sticky; top: 58px; z-index: 15; background: rgba(10,11,14,.94); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line-soft); padding: 12px 0; margin-top: 30px; }
+  .board-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; }
+  .board-head h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+  .board-head span { color: var(--dim); font-size: 12px; }
+  .tabs { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: 0 0 auto; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.02); color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .tab:hover { color: var(--text); border-color: #313846; }
+  .tab[aria-selected="true"] { background: var(--accent-soft); border-color: rgba(125,140,255,.45); color: #cfd5ff; }
+  .filter-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+  .filter-row input[type="search"], .filter-row select {
+    background: var(--panel); border: 1px solid var(--line); color: var(--text);
+    border-radius: 9px; padding: 8px 11px; font-size: 13.5px; outline: none;
+  }
+  .filter-row input[type="search"] { flex: 1 1 220px; min-width: 150px; }
+  .filter-row input[type="search"]:focus, .filter-row select:focus { border-color: rgba(125,140,255,.6); }
+  .count { color: var(--dim); font-size: 12.5px; margin-left: auto; font-variant-numeric: tabular-nums; }
+
+  /* board grid */
+  .board { padding: 18px 0 44px; }
+  .board-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .ai-card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; padding: 14px 15px 13px;
+    background: linear-gradient(180deg, var(--panel), var(--bg-soft)); transition: border-color .15s, transform .15s; }
+  .ai-card:hover { border-color: rgba(125,140,255,.45); transform: translateY(-1px); }
+  .ai-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 8px; }
+  .ai-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; border: 1px solid; white-space: nowrap; }
+  .cat-frontier .ai-badge { color: #cfd5ff; border-color: rgba(125,140,255,.5); background: rgba(125,140,255,.14); }
+  .cat-open-weight .ai-badge { color: #b8f0d0; border-color: rgba(70,200,130,.45); background: rgba(70,200,130,.12); }
+  .cat-tool .ai-badge { color: #b9e3ff; border-color: rgba(80,170,255,.45); background: rgba(80,170,255,.12); }
+  .cat-github .ai-badge { color: #ffe0a8; border-color: rgba(240,180,60,.45); background: rgba(240,180,60,.12); }
+  .ai-date { color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .ai-stars { margin-left: auto; color: #ffd479; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+  .ai-title { margin: 0 0 5px; font-size: 15.5px; font-weight: 700; letter-spacing: -.01em; line-height: 1.35; }
+  .ai-title a { color: var(--text); text-decoration: none; }
+  .ai-title a:hover { color: #fff; text-decoration: underline; text-decoration-color: rgba(125,140,255,.5); text-underline-offset: 3px; }
+  .ai-sum { margin: 0 0 10px; color: #c4cad8; font-size: 13px; line-height: 1.6; }
+  .ai-foot { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--dim); font-size: 11px; }
+  .ai-meta { color: var(--muted); }
+  .ai-go { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--line); color: #cfd5ff !important; font-size: 11px; font-weight: 650; white-space: nowrap; }
+  .ai-go:hover { border-color: rgba(125,140,255,.6); background: var(--accent-soft); }
+
+  .src-block { border-top: 1px solid var(--line-soft); padding: 26px 0 60px; color: var(--muted); font-size: 13px; }
+  .src-block h2 { font-size: 15px; color: var(--text); margin: 0 0 8px; }
+  .src-block ul { margin: 0; padding-left: 17px; }
+  .src-block li { margin: 4px 0; }
+  .src-block a { color: #c9cfe6; }
+  .err { border: 1px solid #4a2b2b; background: #1d1416; color: #f0c8c8; padding: 14px 16px; border-radius: 12px; font-size: 14px; }
+  .pempty { color: var(--dim); font-size: 13px; margin: 10px 0 0; grid-column: 1 / -1; }
+
+  @media (max-width: 900px) {
+    .kpi-row { grid-template-columns: repeat(2, 1fr); }
+    .spot-grid { grid-template-columns: 1fr 1fr; }
+    .share { grid-template-columns: repeat(2, 1fr); }
+    .board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 700px) {
+    .dash-hero { padding-top: 32px; }
+    .kpi .k-val { font-size: 23px; }
+    .kpi .k-val.k-time { font-size: 18px; }
+    .spot-grid { grid-template-columns: 1fr; }
+    .spot-title { font-size: 17px; }
+    .board-grid { grid-template-columns: 1fr; }
+    .ai-card { padding: 13px 13px 12px; }
+    .controls { top: 0; position: static; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="DOMINION 홈">
+      <img src="assets/icon.png" alt="" width="28" height="28" />
+      <span>DOMINION</span>
+    </a>
+    <nav class="nav">
+      <a href="/#features">기능</a>
+      <a href="/#download">다운로드</a>
+      <a href="/prices.html">중고 시세</a>
+      <a href="/ai-trends.html" aria-current="page" style="color:var(--text)">AI 트렌드</a>
+      <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub <span class="ext">↗</span></a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="wrap dash-hero">
+    <span class="chip">AI 트렌드 대시보드 · 최근 2주</span>
+    <h1>AI 트렌드</h1>
+    <p class="tagline">
+      새로 나온 프론티어·오픈웨이트 모델과 AI 툴, GitHub에서 급상승한 프로젝트를 한 화면에.
+      건수와 비중, 마지막 갱신 시각을 먼저 보고 카드에서 원문으로 넘어갑니다.
+    </p>
+    <p class="meta-line">
+      <span>확인 구간 <strong id="checked">불러오는 중…</strong></span>
+      <span>수집 출처 <strong>Hugging Face · Google · GitHub Trending</strong></span>
+    </p>
+
+    <div class="kpi-row" id="kpis" aria-label="요약 지표"></div>
+  </section>
+
+  <section class="wrap spot">
+    <div class="sec-head">
+      <h2>스포트라이트</h2>
+      <p>카테고리별로 지금 가장 볼 만한 항목</p>
+    </div>
+    <div class="spot-grid" id="spotlight" aria-label="스포트라이트"></div>
+    <div class="share" id="share" aria-label="분류별 비중"></div>
+  </section>
+
+  <div class="controls">
+    <div class="wrap">
+      <div class="board-head">
+        <h2>트렌드 보드</h2>
+        <span id="board-note">최신 15건 롤링</span>
+      </div>
+      <div class="tabs" role="tablist" aria-label="AI 트렌드 분류">
+        <button class="tab" role="tab" data-cat="all" aria-selected="true">전체</button>
+        <button class="tab" role="tab" data-cat="frontier" aria-selected="false">프론티어</button>
+        <button class="tab" role="tab" data-cat="open-weight" aria-selected="false">오픈웨이트</button>
+        <button class="tab" role="tab" data-cat="tool" aria-selected="false">툴·플러그인</button>
+        <button class="tab" role="tab" data-cat="github" aria-selected="false">GitHub 급상승</button>
+      </div>
+      <div class="filter-row">
+        <input id="q" type="search" placeholder="모델명·요약·출처 검색 (예: Qwen, 오픈웨이트, MCP)" autocomplete="off" />
+        <select id="sort" aria-label="정렬">
+          <option value="date">최신순</option>
+          <option value="stars">GitHub 스타순</option>
+        </select>
+        <span class="count" id="count"></span>
+      </div>
+    </div>
+  </div>
+
+  <section class="wrap board">
+    <div class="board-grid" id="list" aria-live="polite"></div>
+  </section>
+
+  <section class="wrap src-block">
+    <h2>데이터 출처</h2>
+    <ul id="sources"></ul>
+    <p style="margin-top:14px" id="disclaimer"></p>
+    <p style="margin-top:10px;color:var(--dim)">
+      갱신 주기: 12시간마다 확인 후 반영. 최신 15건만 남기고, 새 항목이 들어오면 오래된 항목은 자동으로 내립니다.
+    </p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-top">
+      <p>© 2026 DOMINION · <a href="https://github.com/hushmind3/dominion/blob/branch1/LICENSE" target="_blank" rel="noopener">MIT License</a></p>
+      <p class="footer-links">
+        <a href="terms.html">이용약관</a>
+        <span class="dot">·</span>
+        <a href="privacy.html">개인정보처리방침</a>
+        <span class="dot">·</span>
+        <a href="mailto:hushmind@gmail.com">hushmind@gmail.com</a>
+        <span class="dot">·</span>
+        <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub ↗</a>
+      </p>
+    </div>
+    <p class="footer-biz">
+      상호 도미니온 <span class="dot">·</span> 대표 김연수 <span class="dot">·</span> 사업자등록번호 422-09-03684 <span class="dot">·</span> 문의 <a href="mailto:hushmind@gmail.com">hushmind@gmail.com</a>
+    </p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var MAX = 15;
+  var CATS = [
+    ['all', '전체', '최근 2주 전체'],
+    ['frontier', '프론티어', '클라우드 신모델'],
+    ['open-weight', '오픈웨이트', '가중치 공개 모델'],
+    ['tool', '툴·플러그인', '로컬 추론·유틸'],
+    ['github', 'GitHub 급상승', '트렌딩 저장소']
+  ];
+  var state = { cat: 'all', q: '', sort: 'date' };
+  var DATA = null;
+  var kpiEl = document.getElementById('kpis');
+  var spotEl = document.getElementById('spotlight');
+  var shareEl = document.getElementById('share');
+  var listEl = document.getElementById('list');
+  var countEl = document.getElementById('count');
+  var qEl = document.getElementById('q');
+  var sortEl = document.getElementById('sort');
+  var checkedEl = document.getElementById('checked');
+  var sourcesEl = document.getElementById('sources');
+  var disclaimerEl = document.getElementById('disclaimer');
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function fmtDate(d) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || '');
+    return m ? m[1] + '.' + m[2] + '.' + m[3] : (d || '');
+  }
+  function starText(n) {
+    if (!n) return '';
+    if (n >= 1000) return '★ ' + (Math.round(n / 100) / 10).toFixed(1).replace(/\.0$/, '') + 'k';
+    return '★ ' + n;
+  }
+  function catLabel(id) {
+    var c = CATS.filter(function (x) { return x[0] === id; })[0];
+    return c ? c[1] : id;
+  }
+  function catName(id, fallback) { return fallback || catLabel(id); }
+  function pct(n, total) { return total ? Math.round((n / total) * 100) : 0; }
+
+  function counts() {
+    var out = { all: DATA.items.length, frontier: 0, 'open-weight': 0, tool: 0, github: 0 };
+    DATA.items.forEach(function (it) { if (out[it.cat] !== undefined) out[it.cat] += 1; });
+    return out;
+  }
+
+  function byDate(a, b) { return String(b.date).localeCompare(String(a.date)); }
+  function byStars(a, b) { return (b.stars || 0) - (a.stars || 0) || byDate(a, b); }
+
+  function renderKPIs() {
+    var c = counts();
+    var gen = DATA.updatedAt || DATA.generatedAt;
+    var t = gen ? new Date(gen) : null;
+    var timeText = '–';
+    var dateText = '';
+    if (t && !isNaN(t.getTime())) {
+      var p = function (n) { return (n < 10 ? '0' : '') + n; };
+      var kst = new Date(t.getTime() + 9 * 3600 * 1000); // UTC 기준 +9h
+      timeText = p(kst.getUTCMonth() + 1) + '.' + p(kst.getUTCDate()) + ' ' +
+        p(kst.getUTCHours()) + ':' + p(kst.getUTCMinutes()) + ' KST';
+      dateText = '12시간 주기 갱신';
+    }
+    var html =
+      '<div class="kpi k-accent">' +
+        '<span class="k-label">수록 항목</span>' +
+        '<span class="k-val">' + DATA.items.length + '<small>건</small></span>' +
+        '<span class="k-sub">롤링 최대 ' + MAX + '건 · 최신 ' + Math.min(DATA.items.length, MAX) + '건 노출</span>' +
+      '</div>' +
+      '<div class="kpi">' +
+        '<span class="k-label">신모델</span>' +
+        '<span class="k-val">' + (c.frontier + c['open-weight']) + '<small>건</small></span>' +
+        '<span class="k-sub">프론티어 ' + c.frontier + ' · 오픈웨이트 ' + c['open-weight'] + '</span>' +
+      '</div>' +
+      '<div class="kpi">' +
+        '<span class="k-label">툴 · GitHub</span>' +
+        '<span class="k-val">' + (c.tool + c.github) + '<small>건</small></span>' +
+        '<span class="k-sub">툴·플러그인 ' + c.tool + ' · GitHub 급상승 ' + c.github + '</span>' +
+      '</div>' +
+      '<div class="kpi">' +
+        '<span class="k-label">마지막 갱신</span>' +
+        '<span class="k-val k-time">' + esc(timeText) + '</span>' +
+        '<span class="k-sub">' + (dateText || '갱신 시각 미확인') + '</span>' +
+      '</div>';
+    kpiEl.innerHTML = html;
+  }
+
+  function spotCardHTML(it, eyebrow) {
+    var star = starText(it.stars);
+    return '<article class="spot-card cat-' + esc(it.cat) + '">' +
+      '<div class="spot-top">' +
+        '<span class="spot-eyebrow">' + esc(eyebrow) + '</span>' +
+        '<span class="ai-badge">' + esc(catName(it.cat, it.catLabel)) + '</span>' +
+        '<span class="ai-date">' + esc(fmtDate(it.date)) + '</span>' +
+        (star ? '<span class="ai-stars">' + star + '</span>' : '') +
+      '</div>' +
+      '<h3 class="spot-title"><a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.title) + '</a></h3>' +
+      '<p class="spot-sum">' + esc(it.summary) + '</p>' +
+      '<div class="spot-foot">' +
+        '<span class="ai-meta">' + esc(it.meta || it.source || '') + '</span>' +
+        '<a class="spot-go" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.urlLabel || '원문') + ' ↗</a>' +
+      '</div>' +
+    '</article>';
+  }
+
+  function renderSpotlight() {
+    var items = DATA.items.slice().sort(byDate);
+    var picks = [];
+    var newestFrontier = items.filter(function (x) { return x.cat === 'frontier'; })[0];
+    var newestOpen = items.filter(function (x) { return x.cat === 'open-weight'; })[0];
+    var topStar = DATA.items.slice().sort(byStars)[0];
+    var newestTool = items.filter(function (x) { return x.cat === 'tool'; })[0];
+    [['FRONTIER', newestFrontier], ['OPEN WEIGHT', newestOpen], ['GITHUB 급상승', topStar || newestTool]].forEach(function (p) {
+      if (!p[1]) return;
+      if (picks.some(function (x) { return x.id === p[1].id; })) return;
+      picks.push(p[1]);
+      picks[picks.length - 1].__eyebrow = p[0];
+    });
+    if (!picks.length) {
+      spotEl.innerHTML = '<p class="pempty">표시할 항목이 없습니다.</p>';
+      return;
+    }
+    spotEl.innerHTML = picks.map(function (it) { return spotCardHTML(it, it.__eyebrow); }).join('');
+  }
+
+  function renderShare() {
+    var c = counts();
+    shareEl.innerHTML = CATS.slice(1).map(function (cat) {
+      var n = c[cat[0]] || 0;
+      return '<div class="share-item cat-' + cat[0] + '">' +
+        '<div class="sh-top"><span class="sh-label">' + esc(cat[1]) + '</span><span class="sh-count">' + n + '</span></div>' +
+        '<div class="sh-bar"><i style="width:' + pct(n, c.all) + '%"></i></div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function cardHTML(it) {
+    var star = starText(it.stars);
+    return '<article class="ai-card cat-' + esc(it.cat) + '" id="' + esc(it.id) + '">' +
+      '<div class="ai-top">' +
+        '<span class="ai-badge">' + esc(catName(it.cat, it.catLabel)) + '</span>' +
+        '<span class="ai-date">' + esc(fmtDate(it.date)) + '</span>' +
+        (star ? '<span class="ai-stars" title="GitHub 스타">' + star + '</span>' : '') +
+      '</div>' +
+      '<h3 class="ai-title"><a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.title) + '</a></h3>' +
+      '<p class="ai-sum">' + esc(it.summary) + '</p>' +
+      '<div class="ai-foot">' +
+        (it.meta ? '<span class="ai-meta">' + esc(it.meta) + '</span>' : '<span class="ai-meta">' + esc(it.source || '') + '</span>') +
+        '<a class="ai-go" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer nofollow">' + esc(it.urlLabel || '원문') + ' ↗</a>' +
+      '</div>' +
+    '</article>';
+  }
+
+  function render() {
+    if (!DATA) return;
+    var q = state.q.trim().toLowerCase().replace(/\s+/g, '');
+    var items = DATA.items.filter(function (it) {
+      if (state.cat !== 'all' && it.cat !== state.cat) return false;
+      if (q) {
+        var hay = (it.title + ' ' + (it.summary || '') + ' ' + (it.meta || '') + ' ' +
+          (it.catLabel || '') + ' ' + (it.source || ''))
+          .toLowerCase().replace(/\s+/g, '');
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+    items.sort(state.sort === 'stars' ? byStars : byDate);
+    items = items.slice(0, MAX);
+
+    var label = (CATS.filter(function (x) { return x[0] === state.cat; })[0] || CATS[0])[1];
+    countEl.textContent = (state.cat === 'all' ? '' : label + ' · ') + items.length + '건';
+
+    listEl.innerHTML = items.length
+      ? items.map(cardHTML).join('')
+      : '<p class="pempty">조건에 맞는 항목이 없습니다. 검색어나 분류를 바꿔 보세요.</p>';
+  }
+
+  function selectCat(cat, keepScroll) {
+    state.cat = cat;
+    document.querySelectorAll('.tab').forEach(function (x) {
+      x.setAttribute('aria-selected', x.dataset.cat === cat ? 'true' : 'false');
+    });
+    if (history.replaceState) {
+      if (cat === 'all') history.replaceState(null, '', location.pathname);
+      else history.replaceState(null, '', '#' + cat);
+    }
+    render();
+  }
+
+  function bind() {
+    document.querySelectorAll('.tab').forEach(function (b) {
+      b.addEventListener('click', function () { selectCat(b.dataset.cat); });
+    });
+    var t;
+    qEl.addEventListener('input', function () {
+      clearTimeout(t);
+      t = setTimeout(function () { state.q = qEl.value; render(); }, 120);
+    });
+    sortEl.addEventListener('change', function (e) { state.sort = e.target.value; render(); });
+    window.addEventListener('hashchange', function () {
+      var h = location.hash.replace('#', '');
+      if (CATS.some(function (x) { return x[0] === h; })) selectCat(h, true);
+    });
+  }
+
+  function boot(data) {
+    DATA = data;
+    checkedEl.textContent = data.checkedWindow || '–';
+    sourcesEl.innerHTML = (data.sources || []).map(function (s) {
+      return '<li><a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer nofollow">' +
+        esc(s.name) + '</a> — ' + esc(s.note || '') + '</li>';
+    }).join('');
+    disclaimerEl.textContent = data.disclaimer || '';
+    var h = location.hash.replace('#', '');
+    if (CATS.some(function (x) { return x[0] === h; })) {
+      state.cat = h;
+      document.querySelectorAll('.tab').forEach(function (x) {
+        x.setAttribute('aria-selected', x.dataset.cat === h ? 'true' : 'false');
+      });
+    }
+    renderKPIs();
+    renderSpotlight();
+    renderShare();
+    render();
+  }
+
+  function tryFetch(paths, i) {
+    i = i || 0;
+    if (i >= paths.length) return Promise.reject(new Error('데이터 경로를 찾지 못했습니다'));
+    return fetch(paths[i], { cache: i === 0 ? 'reload' : 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).catch(function () { return tryFetch(paths, i + 1); });
+  }
+
+  // GitHub raw를 먼저 읽어 캐시(Worker/엣지)에 묶이지 않게 한다. 실패하면 같은 출처 경로로.
+  tryFetch(['https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/ai-trends.json?t=' + Date.now(),
+    '/data/ai-trends.json?v=' + Date.now(), 'data/ai-trends.json'])
+    .then(boot)
+    .catch(function (err) {
+      listEl.innerHTML = '<p class="err">AI 트렌드 데이터를 불러오지 못했습니다 (' + esc(err.message) +
+        '). 잠시 후 새로고침하거나 <a href="https://raw.githubusercontent.com/hushmind3/dominion/gh-pages/data/ai-trends.json">원본 JSON</a>을 확인하세요.</p>';
+      countEl.textContent = '';
+    });
+
+  bind();
+})();
+</script>
+</body>
+</html>
