@@ -1,0 +1,731 @@
+//! Per-account DOMINION Cloud link.
+//!
+//! Two things follow the signed-in Google account across the user's machines:
+//!
+//! * a conflict-safe JSON snapshot of conversations, agents, memories and
+//!   assistant settings, stored in Cloudflare D1 under the account id; and
+//! * this PC's local models (for example Strata on 127.0.0.1:8080), registered
+//!   under the account and relayed to the owner's other signed-in devices.
+//!
+//! Secrets never leave the machine: provider API keys stay in the vault and
+//! only model ids, names and context sizes are sent. Relay requests are served
+//! only for the account that registered this device.
+use crate::state::AppState;
+use axum::{extract::State, http::StatusCode, response::{IntoResponse, Response}, Json};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+const CLOUD: &str = "https://dominion-cloud.dominion-hushmind.workers.dev";
+const SESSION_SECRET: &str = "cloud_link_session";
+const STATE_FILE: &str = "cloud-link.json";
+const SYNC_KINDS: [&str; 4] = [
+    crate::kinds::session::SESSION,
+    crate::kinds::agent::AGENT,
+    crate::kinds::memory::MEMORY,
+    crate::kinds::infrastructure::ASSISTANT_SETTINGS,
+];
+const SYNC_LIMIT_BYTES: usize = 2_600_000;
+const SYNC_MESSAGE_LIMIT: usize = 4000;
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+struct LinkState {
+    device_id: String,
+    device_name: String,
+    share_models: bool,
+    sync_enabled: bool,
+    last_version: i64,
+    last_sync_at: i64,
+    last_error: String,
+    last_sync_error: String,
+    #[serde(default)]
+    devices: Vec<Value>,
+    #[serde(default)]
+    shared_models: Vec<Value>,
+    #[serde(default)]
+    truncated: bool,
+    #[serde(default)]
+    last_hash: String,
+}
+
+static LINK: OnceLock<Mutex<Option<LinkState>>> = OnceLock::new();
+
+fn cell() -> &'static Mutex<Option<LinkState>> {
+    LINK.get_or_init(|| Mutex::new(None))
+}
+
+fn state_path(state: &AppState) -> std::path::PathBuf {
+    state.config.data_dir.join(STATE_FILE)
+}
+
+fn device_name() -> String {
+    let host = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_default();
+    let host = host.trim().to_string();
+    let platform = if cfg!(target_os = "macos") {
+        "mac"
+    } else if cfg!(target_os = "windows") {
+        "windows"
+    } else {
+        "linux"
+    };
+    if host.is_empty() {
+        format!("DOMINION {platform}")
+    } else {
+        format!("{host} · {platform}")
+    }
+}
+
+fn load(state: &AppState) -> LinkState {
+    let mut guard = cell().lock().unwrap();
+    if let Some(value) = guard.as_ref() {
+        return value.clone();
+    }
+    let path = state_path(state);
+    let mut value: LinkState = std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    if value.device_id.len() < 8 {
+        value.device_id = uuid::Uuid::new_v4().to_string().replace('-', "");
+    }
+    if value.device_name.is_empty() {
+        value.device_name = device_name();
+    }
+    *guard = Some(value.clone());
+    value
+}
+
+fn save(state: &AppState, value: &LinkState) {
+    *cell().lock().unwrap() = Some(value.clone());
+    let path = state_path(state);
+    let write = || -> std::io::Result<()> {
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(value).unwrap_or_default())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        }
+        std::fs::rename(&tmp, &path)
+    };
+    let _ = write();
+}
+
+fn token(state: &AppState) -> Option<String> {
+    state
+        .read_secret(SESSION_SECRET)
+        .map(|value| value.trim().to_string())
+        .filter(|value| value.len() >= 32)
+}
+
+fn url(path: &str) -> String {
+    format!("{CLOUD}{path}")
+}
+
+fn loopback(base: &str) -> bool {
+    let base = base.to_ascii_lowercase();
+    base.starts_with("http://127.0.0.1")
+        || base.starts_with("http://localhost")
+        || base.starts_with("http://[::1]")
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+struct LocalModel {
+    id: String,
+    name: String,
+    context: Option<u64>,
+    base_url: String,
+    api_key: Option<String>,
+}
+
+fn provider_base(provider: &Value) -> String {
+    provider["baseUrl"]
+        .as_str()
+        .or_else(|| provider["base_url"].as_str())
+        .unwrap_or("")
+        .trim()
+        .trim_end_matches('/')
+        .to_string()
+}
+
+fn provider_model(provider: &Value) -> String {
+    provider["model"]
+        .as_str()
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+/// Every provider that runs on this machine and can be reached without the
+/// cloud: a provider marked `local` or whose base URL is a loopback address.
+/// Only these are shared; remote APIs the user pays for are never relayed.
+async fn discover_local_models(state: &AppState, client: &reqwest::Client) -> Vec<LocalModel> {
+    let mut out = Vec::new();
+    for provider in state.store.all(crate::kinds::provider::PROVIDER) {
+        if provider["enabled"].as_bool() == Some(false) {
+            continue;
+        }
+        let base = provider_base(&provider);
+        if base.is_empty() || !(provider["local"].as_bool() == Some(true) || loopback(&base)) {
+            continue;
+        }
+        let id = provider["id"].as_str().unwrap_or("").to_string();
+        if id.is_empty() {
+            continue;
+        }
+        let api_key = state.read_secret(&format!("provider:{id}"));
+        let provider_label = provider["name"]
+            .as_str()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or("로컬")
+            .to_string();
+        let configured = provider_model(&provider);
+        let mut models = Vec::new();
+        if !configured.is_empty() {
+            models.push(configured);
+        } else {
+            let endpoint = format!("{base}/models");
+            if let Ok(response) = client.get(&endpoint).send().await {
+                if response.status().is_success() {
+                    if let Ok(value) = response.json::<Value>().await {
+                        for entry in value["data"].as_array().cloned().unwrap_or_default().iter().take(20) {
+                            if let Some(model) = entry["id"].as_str() {
+                                models.push(model.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            if models.is_empty() {
+                models.push("default".to_string());
+            }
+        }
+        for model in models {
+            let context = provider["context"].as_u64();
+            out.push(LocalModel {
+                name: format!("{provider_label} · {model}"),
+                id: model,
+                context,
+                base_url: base.clone(),
+                api_key: api_key.clone(),
+            });
+        }
+    }
+    out
+}
+
+async fn register(client: &reqwest::Client, session: &str, link: &mut LinkState, models: &[LocalModel]) -> Result<(), String> {
+    let payload_models: Vec<Value> = models
+        .iter()
+        .map(|model| {
+            let mut entry = json!({"id": model.id, "name": model.name});
+            if let Some(context) = model.context {
+                entry["context"] = json!(context);
+            }
+            entry
+        })
+        .collect();
+    let response = client
+        .post(url("/v1/devices/register"))
+        .bearer_auth(session)
+        .json(&json!({
+            "device_id": link.device_id,
+            "name": link.device_name,
+            "platform": std::env::consts::OS,
+            "models": payload_models,
+        }))
+        .send()
+        .await
+        .map_err(|error| format!("기기 등록 실패: {error}"))?;
+    link.shared_models = payload_models;
+    if response.status() == StatusCode::UNAUTHORIZED {
+        return Err("Cloud 세션이 만료됐습니다. 다시 로그인하세요.".into());
+    }
+    if !response.status().is_success() {
+        let detail = response.text().await.unwrap_or_default();
+        return Err(format!("기기 등록 거부: {}", detail.chars().take(160).collect::<String>()));
+    }
+    Ok(())
+}
+
+async fn refresh_devices(client: &reqwest::Client, session: &str, link: &mut LinkState) -> Result<(), String> {
+    let response = client
+        .get(url("/v1/devices"))
+        .bearer_auth(session)
+        .send()
+        .await
+        .map_err(|error| format!("기기 목록 조회 실패: {error}"))?;
+    if response.status() == StatusCode::UNAUTHORIZED {
+        return Err("Cloud 세션이 만료됐습니다. 다시 로그인하세요.".into());
+    }
+    if !response.status().is_success() {
+        return Err(format!("기기 목록 조회 거부: HTTP {}", response.status()));
+    }
+    let value: Value = response.json().await.map_err(|error| format!("기기 목록 응답 오류: {error}"))?;
+    link.devices = value["devices"].as_array().cloned().unwrap_or_default();
+    if let Some(version) = value["sync"]["version"].as_i64() {
+        if version > link.last_version {
+            link.last_version = version;
+        }
+    }
+    Ok(())
+}
+
+async fn run_local(model: &LocalModel, body: &Value) -> Result<Value, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(300))
+        .build()
+        .map_err(|error| error.to_string())?;
+    let endpoint = format!("{}/chat/completions", model.base_url.trim_end_matches('/'));
+    let mut request = client.post(&endpoint).json(body);
+    if let Some(key) = model.api_key.as_deref().filter(|key| !key.trim().is_empty()) {
+        request = request.bearer_auth(key);
+    }
+    let response = request.send().await.map_err(|error| format!("로컬 모델 연결 실패: {error}"))?;
+    let status = response.status();
+    let text = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(format!("로컬 모델 응답 HTTP {status}: {}", text.chars().take(300).collect::<String>()));
+    }
+    serde_json::from_str::<Value>(&text).map_err(|error| format!("로컬 모델 응답 형식 오류: {error}"))
+}
+
+async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, link: &mut LinkState, models: &[LocalModel]) {
+    let endpoint = url(&format!("/v1/devices/relay?device_id={}&wait=15", link.device_id));
+    let response = match client.get(&endpoint).bearer_auth(session).send().await {
+        Ok(response) => response,
+        Err(error) => {
+            link.last_error = format!("중계 연결 실패: {error}");
+            return;
+        }
+    };
+    if response.status() == StatusCode::UNAUTHORIZED {
+        link.last_error = "Cloud 세션이 만료됐습니다. 다시 로그인하세요.".into();
+        save(state, link);
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        return;
+    }
+    if !response.status().is_success() {
+        link.last_error = format!("중계 요청 거부: HTTP {}", response.status());
+        return;
+    }
+    let value: Value = match response.json().await {
+        Ok(value) => value,
+        Err(error) => {
+            link.last_error = format!("중계 응답 오류: {error}");
+            return;
+        }
+    };
+    link.last_error.clear();
+    let Some(request) = value["request"].as_object() else { return };
+    let Some(id) = request.get("id").and_then(Value::as_str) else { return };
+    let Some(model_id) = request.get("model").and_then(Value::as_str) else { return };
+    let Some(body) = request.get("body") else { return };
+    let Some(model) = models.iter().find(|entry| entry.id == model_id) else {
+        let _ = client
+            .post(url(&format!("/v1/devices/relay/{id}")))
+            .bearer_auth(session)
+            .json(&json!({"device_id": link.device_id, "ok": false, "error": format!("모델을 찾을 수 없습니다: {model_id}")}))
+            .send()
+            .await;
+        return;
+    };
+    let result = run_local(model, body).await;
+    let payload = match result {
+        Ok(response) => json!({"device_id": link.device_id, "ok": true, "response": response}),
+        Err(error) => json!({"device_id": link.device_id, "ok": false, "error": error}),
+    };
+    if let Err(error) = client
+        .post(url(&format!("/v1/devices/relay/{id}")))
+        .bearer_auth(session)
+        .json(&payload)
+        .send()
+        .await
+    {
+        link.last_error = format!("중계 결과 전송 실패: {error}");
+    }
+}
+
+fn snapshot(state: &AppState, link: &LinkState) -> (Value, bool) {
+    let mut records = serde_json::Map::new();
+    for kind in SYNC_KINDS {
+        records.insert(kind.to_string(), Value::Array(state.store.all(kind)));
+    }
+    let mut messages = state.store.sync_messages(SYNC_MESSAGE_LIMIT);
+    // Oldest first keeps a truncated transcript readable when it is restored.
+    messages.sort_by_key(|message| message["created_at"].as_str().unwrap_or("").to_string());
+    let mut truncated = messages.len() >= SYNC_MESSAGE_LIMIT;
+    let mut document = json!({
+        "format": 1,
+        "taken_at": now(),
+        "device_id": link.device_id,
+        "device_name": link.device_name,
+        "records": records,
+        "messages": messages,
+        "truncated": truncated,
+        "deleted_sync": false,
+    });
+    let mut size = document.to_string().len();
+    // Trim the oldest messages first; a snapshot must stay inside the D1 route limit.
+    while size > SYNC_LIMIT_BYTES {
+        let Some(list) = document["messages"].as_array_mut() else { break };
+        if list.is_empty() {
+            break;
+        }
+        let drop = (list.len() / 10).max(1).min(list.len());
+        list.drain(0..drop);
+        truncated = true;
+        document["truncated"] = json!(true);
+        size = document.to_string().len();
+    }
+    (document, truncated)
+}
+
+fn digest(document: &Value) -> String {
+    let mut copy = document.clone();
+    if let Value::Object(ref mut map) = copy {
+        map.remove("taken_at");
+    }
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(copy.to_string().as_bytes()))
+}
+
+fn apply_remote(state: &AppState, payload: &Value) -> (usize, usize) {
+    let mut records = 0;
+    let mut messages = 0;
+    if let Some(kinds) = payload["records"].as_object() {
+        for kind in SYNC_KINDS {
+            let Some(list) = kinds.get(kind).and_then(Value::as_array) else { continue };
+            for record in list {
+                let Some(id) = record["id"].as_str() else { continue };
+                let updated = record["updatedAt"].as_str().unwrap_or("");
+                let local = state.store.get(kind, id);
+                let newer = match local.as_ref().and_then(|value| value["updatedAt"].as_str()) {
+                    Some(current) => updated > current,
+                    None => true,
+                };
+                if newer
+                    && state.store.put_synced_record(
+                        kind,
+                        record,
+                        record["createdAt"].as_str().unwrap_or(updated),
+                        updated,
+                    )
+                {
+                    records += 1;
+                }
+            }
+        }
+    }
+    if let Some(list) = payload["messages"].as_array() {
+        for message in list {
+            if state.store.put_synced_message(message) {
+                messages += 1;
+            }
+        }
+    }
+    (records, messages)
+}
+
+async fn sync_session(state: &AppState, client: &reqwest::Client, session: &str, link: &mut LinkState) -> Result<String, String> {
+    let (mut document, truncated) = snapshot(state, link);
+    link.truncated = truncated;
+    let mut hash = digest(&document);
+    let pull = client
+        .get(url(&format!("/v1/sync?since={}", link.last_version)))
+        .bearer_auth(session)
+        .send()
+        .await
+        .map_err(|error| format!("동기화 조회 실패: {error}"))?;
+    if pull.status() == StatusCode::UNAUTHORIZED {
+        return Err("Cloud 세션이 만료됐습니다. 다시 로그인하세요.".into());
+    }
+    let mut remote_version = link.last_version;
+    if pull.status().is_success() {
+        let value: Value = pull.json().await.unwrap_or_default();
+        remote_version = value["version"].as_i64().unwrap_or(link.last_version);
+        if value["unchanged"].as_bool() == Some(true) {
+            if !hash.is_empty() && hash == link.last_hash && remote_version == link.last_version {
+                return Ok("변경 없음".into());
+            }
+        } else if value["payload"].is_object() {
+            let (records, messages) = apply_remote(state, &value["payload"]);
+            if records + messages > 0 {
+                let (merged, truncated) = snapshot(state, link);
+                document = merged;
+                link.truncated = truncated;
+                hash = digest(&document);
+                link.last_version = remote_version;
+                let _ = push_snapshot(client, session, link, &document).await?;
+                link.last_sync_at = now();
+                link.last_hash = hash;
+                return Ok(format!("다른 기기 변경 {records}건·메시지 {messages}건 반영 후 v{} 저장", link.last_version));
+            }
+            link.last_version = remote_version;
+        }
+    } else if pull.status() != StatusCode::NOT_MODIFIED {
+        link.last_version = remote_version;
+    }
+    let version = push_snapshot(client, session, link, &document).await?;
+    link.last_version = version;
+    link.last_sync_at = now();
+    link.last_hash = hash;
+    Ok(format!("v{version} 저장"))
+}
+
+async fn push_snapshot(client: &reqwest::Client, session: &str, link: &LinkState, document: &Value) -> Result<i64, String> {
+    for attempt in 0..2 {
+        let response = client
+            .put(url("/v1/sync"))
+            .bearer_auth(session)
+            .json(&json!({"base_version": link.last_version, "device_id": link.device_id, "payload": document}))
+            .send()
+            .await
+            .map_err(|error| format!("동기화 연결 실패: {error}"))?;
+        if response.status() == StatusCode::UNAUTHORIZED {
+            return Err("Cloud 세션이 만료됐습니다. 다시 로그인하세요.".into());
+        }
+        if response.status() == StatusCode::CONFLICT {
+            if attempt == 0 {
+                return Err("다른 기기가 먼저 저장했습니다. 다음 주기에 다시 병합합니다.".into());
+            }
+            return Err("동기화 충돌이 계속됩니다. 잠시 후 다시 시도합니다.".into());
+        }
+        if !response.status().is_success() {
+            let detail = response.text().await.unwrap_or_default();
+            return Err(format!("동기화 거부: {}", detail.chars().take(200).collect::<String>()));
+        }
+        let value: Value = response.json().await.unwrap_or_default();
+        return Ok(value["version"].as_i64().unwrap_or(link.last_version + 1));
+    }
+    Err("동기화를 완료하지 못했습니다.".into())
+}
+
+pub fn start(state: AppState) {
+    let relay_state = state.clone();
+    tokio::spawn(async move {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(40))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        let mut registered_at = 0i64;
+        let mut refreshed_at = 0i64;
+        loop {
+            let Some(session) = token(&relay_state) else {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                continue;
+            };
+            let mut link = load(&relay_state);
+            if !link.share_models {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                continue;
+            }
+            let models = discover_local_models(&relay_state, &client).await;
+            if models.is_empty() {
+                link.last_error = "공유할 로컬 모델이 없습니다. 모델 설정에서 127.0.0.1 모델을 확인하세요.".into();
+                save(&relay_state, &link);
+                tokio::time::sleep(Duration::from_secs(15)).await;
+                continue;
+            }
+            let ids: Vec<String> = models.iter().map(|model| model.id.clone()).collect();
+            let changed = link.shared_models.len() != ids.len()
+                || ids.iter().any(|id| !link.shared_models.iter().any(|value| value["id"] == json!(id)));
+            if changed || now() - registered_at > 25 {
+                match register(&client, &session, &mut link, &models).await {
+                    Ok(()) => {
+                        registered_at = now();
+                        link.last_error.clear();
+                    }
+                    Err(error) => {
+                        link.last_error = error;
+                        save(&relay_state, &link);
+                        tokio::time::sleep(Duration::from_secs(15)).await;
+                        continue;
+                    }
+                }
+            }
+            if now() - refreshed_at > 30 {
+                let _ = refresh_devices(&client, &session, &mut link).await;
+                refreshed_at = now();
+            }
+            save(&relay_state, &link);
+            relay_once(&relay_state, &client, &session, &mut link, &models).await;
+            save(&relay_state, &link);
+        }
+    });
+    let sync_state = state.clone();
+    tokio::spawn(async move {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(60))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        loop {
+            tokio::time::sleep(Duration::from_secs(90)).await;
+            let Some(session) = token(&sync_state) else { continue };
+            let mut link = load(&sync_state);
+            if !link.sync_enabled {
+                continue;
+            }
+            match sync_session(&sync_state, &client, &session, &mut link).await {
+                Ok(_) => link.last_sync_error.clear(),
+                Err(error) => link.last_sync_error = error,
+            }
+            save(&sync_state, &link);
+        }
+    });
+}
+
+#[derive(Deserialize)]
+pub struct SessionBody {
+    token: String,
+}
+
+pub async fn set_session(State(state): State<AppState>, Json(body): Json<SessionBody>) -> Response {
+    let value = body.token.trim().to_string();
+    if value.len() < 32 || value.len() > 200 || !value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return super::response::error(StatusCode::BAD_REQUEST, "올바른 Cloud 세션 토큰이 아닙니다.");
+    }
+    state.save_secret(SESSION_SECRET, &value);
+    let mut link = load(&state);
+    link.last_error.clear();
+    link.last_sync_error.clear();
+    save(&state, &link);
+    Json(json!({"ok": true, "device_id": link.device_id, "shared_models": link.shared_models.len()})).into_response()
+}
+
+pub async fn clear_session(State(state): State<AppState>) -> Response {
+    state.save_secret(SESSION_SECRET, "");
+    let mut link = load(&state);
+    link.share_models = false;
+    link.sync_enabled = false;
+    link.devices.clear();
+    save(&state, &link);
+    Json(json!({"ok": true})).into_response()
+}
+
+#[derive(Deserialize)]
+pub struct ShareBody {
+    enabled: bool,
+    #[serde(default)]
+    sync: Option<bool>,
+}
+
+pub async fn share(State(state): State<AppState>, Json(body): Json<ShareBody>) -> Response {
+    if token(&state).is_none() {
+        return super::response::error(StatusCode::UNAUTHORIZED, "먼저 DOMINION Cloud에 로그인하세요.");
+    }
+    let mut link = load(&state);
+    link.share_models = body.enabled;
+    if let Some(sync) = body.sync {
+        link.sync_enabled = sync;
+    }
+    if !body.enabled {
+        link.last_error.clear();
+    }
+    save(&state, &link);
+    Json(json!({"ok": true, "share_models": link.share_models, "sync_enabled": link.sync_enabled})).into_response()
+}
+
+pub async fn sync_now(State(state): State<AppState>) -> Response {
+    let Some(session) = token(&state) else {
+        return super::response::error(StatusCode::UNAUTHORIZED, "먼저 DOMINION Cloud에 로그인하세요.");
+    };
+    let client = match reqwest::Client::builder().timeout(Duration::from_secs(60)).build() {
+        Ok(client) => client,
+        Err(error) => return super::response::error(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+    };
+    let mut link = load(&state);
+    link.sync_enabled = true;
+    match sync_session(&state, &client, &session, &mut link).await {
+        Ok(message) => {
+            link.last_sync_error.clear();
+            save(&state, &link);
+            Json(json!({"ok": true, "message": message, "version": link.last_version, "truncated": link.truncated})).into_response()
+        }
+        Err(error) => {
+            link.last_sync_error = error.clone();
+            save(&state, &link);
+            super::response::error(StatusCode::BAD_GATEWAY, &error)
+        }
+    }
+}
+
+pub async fn status(State(state): State<AppState>) -> Json<Value> {
+    let linked = token(&state).is_some();
+    let link = load(&state);
+    let local = discover_local_models(&state, &reqwest::Client::new()).await;
+    let models: Vec<Value> = local
+        .iter()
+        .map(|model| json!({"id": model.id, "name": model.name, "context": model.context}))
+        .collect();
+    Json(json!({
+        "linked": linked,
+        "device_id": link.device_id,
+        "device_name": link.device_name,
+        "share_models": link.share_models,
+        "sync_enabled": link.sync_enabled,
+        "last_version": link.last_version,
+        "last_sync_at": link.last_sync_at,
+        "last_error": link.last_error,
+        "last_sync_error": link.last_sync_error,
+        "local_models": models,
+        "devices": link.devices,
+        "cloud": CLOUD,
+        "deletions_synced": false,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+
+    fn temp_state(name: &str) -> AppState {
+        let root = std::env::temp_dir().join(format!("dominion-cloud-link-{}-{name}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let config = Config {
+            port: 0,
+            data_dir: root.clone(),
+            web_dir: root.clone(),
+            workspace: root,
+        };
+        let store = crate::db::Store::open(&config.db_path()).unwrap();
+        let vault = crate::vault::Vault::open(&config.key_path());
+        AppState::new(config, store, vault)
+    }
+
+    #[test]
+    fn loopback_only_shares_the_machines_own_models() {
+        assert!(loopback("http://127.0.0.1:8080/v1"));
+        assert!(loopback("http://localhost:11434/v1"));
+        assert!(!loopback("https://api.openai.com/v1"));
+        assert!(!loopback("https://127.0.0.1.example.com/v1"));
+    }
+
+    #[tokio::test]
+    async fn snapshot_round_trip_preserves_records_and_messages() {
+        let state = temp_state("snapshot");
+        state.store.put("session", &json!({"id":"s1","title":"기기 간 대화"}));
+        state.store.write_message(&json!({"id":"m1","session_id":"s1","role":"user","content":"안녕"}));
+        let mut link = load(&state);
+        link.device_id = "dev-test-0001".into();
+        let (document, _) = snapshot(&state, &link);
+        assert_eq!(document["records"]["session"].as_array().unwrap().len(), 1);
+        assert_eq!(document["messages"].as_array().unwrap().len(), 1);
+
+        let other = temp_state("snapshot-other");
+        let (records, messages) = apply_remote(&other, &document);
+        assert!(records >= 1 && messages == 1);
+        assert_eq!(other.store.get("session", "s1").unwrap()["title"], "기기 간 대화");
+        assert_eq!(other.store.messages("s1").len(), 1);
+    }
+}

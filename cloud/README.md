@@ -220,3 +220,31 @@ Use the same Cloud account with separate, revocable credentials. An app generate
 The pairing response also contains verification_uri: open this URL in the system browser for direct Google approval without running DOMINION. The Google web OAuth application's Authorized JavaScript origins must include the Worker HTTPS origin. The signed Google ID token nonce must match the pairing code. If Google rejects this origin, use the existing desktop approval fallback until the operator registers it. No owner bearer session is issued by this page.
 
 PC and mobile use the same Google sub account key. App sessions can read shared subscription, credit balance and day/month quota from GET /v1/billing; no checkout or identity mutation is granted. Paid inference is intentionally not enabled for external-app credentials yet. Local chat history, memory and files are not automatically synced by the account gateway.
+
+## Per-account device link (cloud sync + local model relay)
+
+Tables `cloud_user_state`, `cloud_devices`, `cloud_relay_requests`
+(`migrations/0002_cloud_link.sql`). Every row is keyed by the bearer session's
+account id; a caller-supplied owner is never accepted.
+
+| Route | Method | Purpose |
+| --- | --- | --- |
+| `/v1/sync` | GET | Account snapshot + `version` (`?since=` returns `{unchanged:true}`) |
+| `/v1/sync` | PUT | Save a snapshot with `base_version` (409 on conflict) |
+| `/v1/devices` | GET | This account's devices, online state and shared models |
+| `/v1/devices/register` | POST | Upsert this device and its local models (also a heartbeat) |
+| `/v1/devices/{device_id}` | DELETE | Stop sharing a device |
+| `/v1/devices/relay?device_id=` | GET | The owner's PC claims a pending inference request |
+| `/v1/devices/relay/{id}` | POST | PC posts the answer (or an error) |
+| `/v1/models` | GET | Cloud models plus `device/<device_id>/<model>` for this account |
+| `/v1/chat/completions` | POST | `device/...` models are relayed to the same account's online PC |
+
+A registered model is reachable only while the device heartbeat is under 90
+seconds old; the completion call waits up to 45 seconds for the PC answer.
+Relay payloads are stripped of `stream` (non-streaming only), and API keys stay
+on the PC: only model ids, names and context sizes are registered.
+
+Sync is one JSON snapshot per account (`format:1`) with optimistic concurrency.
+The desktop merges records by `updatedAt`, imports with the original timestamps
+so the merge converges, retries once on 409, and skips a push when neither side
+changed. Deletions are not propagated between devices.

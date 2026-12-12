@@ -24,6 +24,7 @@ mod sdk_plugins;
 pub mod providers;
 pub mod cli_oauth;
 pub mod cloud_auth;
+pub mod cloud_link;
 pub mod benchmark;
 pub mod experiments;
 pub mod chat;
@@ -244,6 +245,13 @@ pub fn router(state: AppState) -> Router {
             "/api/providers/:id",
             axum::routing::delete(providers::delete_provider),
         )
+        .route("/api/cloud-link/status", get(cloud_link::status))
+        .route(
+            "/api/cloud-link/session",
+            post(cloud_link::set_session).delete(cloud_link::clear_session),
+        )
+        .route("/api/cloud-link/share", post(cloud_link::share))
+        .route("/api/cloud-link/sync", post(cloud_link::sync_now))
         .route("/api/providers/catalog", get(providers::provider_catalog))
         .route("/api/providers/catalog/:id/models", get(providers::public_catalog_models))
         .route("/api/providers/openrouter/free-models", get(providers::public_openrouter_free_catalog))

@@ -677,6 +677,91 @@ impl Store {
         self.get(kind, &id)
     }
 
+    /// Store a record that arrived from another device of the same account.
+    /// Timestamps are preserved so two devices converge instead of rewriting
+    /// every imported row as "now", and an older remote copy never replaces a
+    /// newer local edit.
+    pub fn put_synced_record(
+        &self,
+        kind: &str,
+        value: &Value,
+        created_at: &str,
+        updated_at: &str,
+    ) -> bool {
+        let Some(id) = value.get("id").and_then(Value::as_str).filter(|id| !id.is_empty()) else {
+            return false;
+        };
+        let mut data = value.clone();
+        data["id"] = json!(id);
+        let Ok(conn) = self.conn.lock() else { return false };
+        conn.execute(
+            "INSERT INTO records(kind,id,data,created_at,updated_at) VALUES(?1,?2,?3,?4,?5)
+             ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at
+             WHERE excluded.updated_at > records.updated_at",
+            params![kind, id, data.to_string(), created_at, updated_at],
+        )
+        .map(|changed| changed > 0)
+        .unwrap_or(false)
+    }
+
+    /// Messages from every session, newest first, for the account snapshot.
+    pub fn sync_messages(&self, limit: usize) -> Vec<Value> {
+        if limit == 0 {
+            return Vec::new();
+        }
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = match conn.prepare(
+            "SELECT id,session_id,role,content,reasoning,agent_id,tool_calls,tool_call_id,created_at,metadata FROM messages ORDER BY created_at DESC,rowid DESC LIMIT ?1",
+        ) {
+            Ok(stmt) => stmt,
+            Err(_) => return Vec::new(),
+        };
+        let rows = match stmt.query_map([limit as i64], message_from_row) {
+            Ok(rows) => rows,
+            Err(_) => return Vec::new(),
+        };
+        rows.filter_map(|row| row.ok()).collect()
+    }
+
+    /// Append a message that arrived from another device. Messages are
+    /// append-only, so an existing row is always kept as it is.
+    pub fn put_synced_message(&self, message: &Value) -> bool {
+        let (Some(id), Some(session_id), Some(role)) = (
+            message["id"].as_str().filter(|id| !id.is_empty()),
+            message["session_id"].as_str().filter(|id| !id.is_empty()),
+            message["role"].as_str(),
+        ) else {
+            return false;
+        };
+        let calls = message
+            .get("tool_calls")
+            .filter(|value| !value.is_null())
+            .map(Value::to_string);
+        let metadata = message
+            .get("metadata")
+            .filter(|value| value.is_object())
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        let Ok(conn) = self.conn.lock() else { return false };
+        conn.execute(
+            "INSERT OR IGNORE INTO messages(id,session_id,role,content,reasoning,agent_id,tool_calls,tool_call_id,metadata,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+            params![
+                id,
+                session_id,
+                role,
+                message["content"].as_str().unwrap_or(""),
+                message["reasoning"].as_str().unwrap_or(""),
+                message["agent_id"].as_str(),
+                calls,
+                message["tool_call_id"].as_str(),
+                metadata.to_string(),
+                message["created_at"].as_str().unwrap_or(""),
+            ],
+        )
+        .map(|changed| changed > 0)
+        .unwrap_or(false)
+    }
+
     pub fn save_channel(&self, value: &Value, secret: Option<(&str, &str)>) -> Option<Value> {
         let mut conn = self.conn.lock().ok()?;
         let tx = conn.transaction().ok()?;

@@ -74,6 +74,9 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     engine::wake::recover(&state);
     engine::improve::recover_finalizations(&state);
     engine::algorithms::seed(&state);
+    // Account-scoped cloud sync and the local model relay run beside the
+    // engine; both are inactive until the user signs in to DOMINION Cloud.
+    api::cloud_link::start(state.clone());
     engine::jobs::start(state.clone());
     engine::maintenance::start(state.clone());
     // The outer autonomy loop: keeps every open goal working round after

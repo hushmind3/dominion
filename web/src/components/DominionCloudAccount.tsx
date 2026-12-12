@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {CloudEmailLogin} from './CloudEmailLogin'
 import {CloudAppConnections} from './CloudAppConnections'
+import {CloudLinkPanel} from './CloudLinkPanel'
 import {decodeNativeGoogleFlight,encodeNativeGoogleFlight} from '../utils/cloudAuthFlight'
 import {get,post} from '../api'
 
@@ -448,6 +449,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
    {!billing?.checkout_enabled&&<p className="mt-2 text-ui-xs">운영자 결제 키와 요금 설정 후 테스트 결제를 시작할 수 있습니다.</p>}
   </div>}
   {registered?.source==='cloud'&&<button type="button" onClick={goToRegisteredChat} className="mt-2 rounded-lg bg-brand px-3 py-2 text-ui-xs font-semibold text-white">등록한 모델로 채팅하기</button>}
+  {token&&<CloudLinkPanel token={token}/>}
   {token&&<CloudAppConnections key={token} cloudUrl={cloudUrl} token={token}/>}
   {token&&<button type="button" className="mt-3 rounded-lg border px-3 py-2 text-ui-xs" onClick={logout}>로그아웃</button>}
   </>}
