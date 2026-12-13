@@ -571,11 +571,29 @@ async fn duckduckgo_instant_reply(client: &reqwest::Client, query: &str) -> Prov
 }
 
 fn search_payload(query: &str, used: &[ProviderReply]) -> Value {
+    // First provider wins the order; a later reply for the same page fills in
+    // what the first one lacked (a snippet or a publication date).
     let mut merged: Vec<Value> = Vec::new();
+    let mut seen = std::collections::HashMap::<String, usize>::new();
     for reply in used {
-        merged.extend(reply.hits.iter().cloned());
+        for hit in &reply.hits {
+            let key = hit["url"].as_str().unwrap_or_default()
+                .trim_end_matches('/').to_ascii_lowercase();
+            match seen.get(&key).copied() {
+                Some(at) => {
+                    for field in ["snippet", "publishedAt"] {
+                        if merged[at][field].is_null() && !hit[field].is_null() {
+                            merged[at][field] = hit[field].clone();
+                        }
+                    }
+                }
+                None => {
+                    seen.insert(key, merged.len());
+                    merged.push(hit.clone());
+                }
+            }
+        }
     }
-    let merged = dedupe_hits(merged);
     let providers = used
         .iter()
         .filter(|reply| !reply.hits.is_empty())
@@ -725,6 +743,26 @@ mod web_search_tests {
         assert!(parsed[0]["snippet"].as_str().unwrap().contains("general-purpose"));
         assert_eq!(parsed[1]["url"], "https://foundation.rust-lang.org/");
         assert_eq!(parsed[2]["provider"], "duckduckgo_instant");
+    }
+
+    #[test]
+    fn a_later_provider_fills_a_missing_snippet_or_date_for_the_same_page() {
+        let duck = ProviderReply {
+            provider: "duckduckgo_html",
+            hits: vec![search_hit("Same page", "https://same.example/doc", None, None, "duckduckgo_html")],
+            error: None,
+        };
+        let bing = ProviderReply {
+            provider: "bing_rss",
+            hits: vec![search_hit("Same page", "https://same.example/doc/", Some("요약".into()),
+                Some("2026-12-12T15:18:00+00:00".into()), "bing_rss")],
+            error: None,
+        };
+        let payload = search_payload("q", &[duck, bing]);
+        assert_eq!(payload["count"], 1, "one page is one source");
+        assert_eq!(payload["results"][0]["snippet"], "요약");
+        assert_eq!(payload["results"][0]["publishedAt"], "2026-12-12T15:18:00+00:00");
+        assert_eq!(payload["results"][0]["provider"], "duckduckgo_html");
     }
 
     #[test]
