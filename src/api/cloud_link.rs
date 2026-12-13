@@ -140,6 +140,7 @@ fn now() -> i64 {
         .unwrap_or(0)
 }
 
+#[derive(Clone)]
 struct LocalModel {
     id: String,
     name: String,
@@ -322,7 +323,9 @@ async fn run_local(model: &LocalModel, body: &Value) -> Result<Value, String> {
 }
 
 async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, link: &mut LinkState, models: &[LocalModel]) {
-    let endpoint = url(&format!("/v1/devices/relay?device_id={}&wait=15", link.device_id));
+    // A 25 s long poll turns an idle device into ~3,500 polls a day instead of
+    // one every few seconds, and still starts a relayed turn immediately.
+    let endpoint = url(&format!("/v1/devices/relay?device_id={}&wait=25", link.device_id));
     let response = match client.get(&endpoint).bearer_auth(session).send().await {
         Ok(response) => response,
         Err(error) => {
@@ -349,10 +352,10 @@ async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, l
     };
     link.last_error.clear();
     let Some(request) = value["request"].as_object() else { return };
-    let Some(id) = request.get("id").and_then(Value::as_str) else { return };
-    let Some(model_id) = request.get("model").and_then(Value::as_str) else { return };
-    let Some(body) = request.get("body") else { return };
-    let Some(model) = models.iter().find(|entry| entry.id == model_id) else {
+    let Some(id) = request.get("id").and_then(Value::as_str).map(str::to_owned) else { return };
+    let Some(model_id) = request.get("model").and_then(Value::as_str).map(str::to_owned) else { return };
+    let Some(body) = request.get("body").cloned() else { return };
+    let Some(model) = models.iter().find(|entry| entry.id == model_id).cloned() else {
         let _ = client
             .post(url(&format!("/v1/devices/relay/{id}")))
             .bearer_auth(session)
@@ -361,20 +364,26 @@ async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, l
             .await;
         return;
     };
-    let result = run_local(model, body).await;
-    let payload = match result {
-        Ok(response) => json!({"device_id": link.device_id, "ok": true, "response": response}),
-        Err(error) => json!({"device_id": link.device_id, "ok": false, "error": error}),
-    };
-    if let Err(error) = client
-        .post(url(&format!("/v1/devices/relay/{id}")))
-        .bearer_auth(session)
-        .json(&payload)
-        .send()
-        .await
-    {
-        link.last_error = format!("중계 결과 전송 실패: {error}");
-    }
+    // Run the turn and its result upload off the polling loop. A room or a
+    // second device can send several requests at once; each one is claimed and
+    // started immediately instead of waiting behind the previous turn until
+    // the caller's relay deadline passes.
+    let client = client.clone();
+    let session = session.to_owned();
+    let device_id = link.device_id.clone();
+    tokio::spawn(async move {
+        let result = run_local(&model, &body).await;
+        let payload = match result {
+            Ok(response) => json!({"device_id": device_id, "ok": true, "response": response}),
+            Err(error) => json!({"device_id": device_id, "ok": false, "error": error}),
+        };
+        let _ = client
+            .post(url(&format!("/v1/devices/relay/{id}")))
+            .bearer_auth(&session)
+            .json(&payload)
+            .send()
+            .await;
+    });
 }
 
 fn snapshot(state: &AppState, link: &LinkState) -> (Value, bool) {
@@ -626,11 +635,43 @@ pub async fn set_session(State(state): State<AppState>, Json(body): Json<Session
         return super::response::error(StatusCode::BAD_REQUEST, "올바른 Cloud 세션 토큰이 아닙니다.");
     }
     state.save_secret(SESSION_SECRET, &value);
+    // Every `DOMINION Cloud` model is one provider record pointing at the same
+    // `/v1` endpoint. A new sign-in returns a new bearer session, so without
+    // this the models registered by an earlier login keep the expired token
+    // and fail with HTTP 401. Rewrite all of them to the session in hand.
+    let rotated = rotate_cloud_provider_keys(&state, &value);
     let mut link = load(&state);
     link.last_error.clear();
     link.last_sync_error.clear();
     save(&state, &link);
-    Json(json!({"ok": true, "device_id": link.device_id, "shared_models": link.shared_models.len()})).into_response()
+    Json(json!({"ok": true, "device_id": link.device_id,
+        "shared_models": link.shared_models.len(), "updated_providers": rotated})).into_response()
+}
+
+/// Replaces the saved API key of every provider that talks to this account's
+/// Cloud `/v1` endpoint. Providers on other endpoints are untouched.
+fn rotate_cloud_provider_keys(state: &AppState, session: &str) -> usize {
+    let target = format!("{CLOUD}/v1");
+    let mut rotated = 0;
+    for provider in state.store.all(crate::kinds::provider::PROVIDER) {
+        if provider_base(&provider) != target {
+            continue;
+        }
+        let Some(id) = provider["id"].as_str().filter(|id| !id.is_empty()) else { continue };
+        state.save_secret(&format!("provider:{id}"), session);
+        rotated += 1;
+    }
+    if rotated > 0 {
+        state.store.audit("cloud.session_providers_rotated", json!({"providers": rotated}));
+    }
+    rotated
+}
+
+/// Hands the stored session back to the local UI so a new window (or a restart
+/// after this browser lost its storage) does not look signed out while the
+/// engine still holds a valid session.
+pub async fn get_session(State(state): State<AppState>) -> Response {
+    Json(json!({"token": token(&state)})).into_response()
 }
 
 pub async fn clear_session(State(state): State<AppState>) -> Response {
@@ -736,6 +777,26 @@ mod tests {
         let store = crate::db::Store::open(&config.db_path()).unwrap();
         let vault = crate::vault::Vault::open(&config.key_path());
         AppState::new(config, store, vault)
+    }
+
+    #[tokio::test]
+    async fn a_new_session_rekeys_every_cloud_provider_and_nothing_else() {
+        let state = temp_state("rotate");
+        for (id, base) in [
+            ("cloud-a", format!("{CLOUD}/v1")),
+            ("cloud-b", format!("{CLOUD}/v1/")),
+            ("openai", "https://api.openai.com/v1".to_string()),
+        ] {
+            state.store.put(crate::kinds::provider::PROVIDER, &json!({
+                "id": id, "name": id, "baseUrl": base, "model": "m", "enabled": true
+            })).unwrap();
+            state.save_secret(&format!("provider:{id}"), "old-session");
+        }
+        let rotated = rotate_cloud_provider_keys(&state, "new-session-after-relogin");
+        assert_eq!(rotated, 2);
+        assert_eq!(state.read_secret("provider:cloud-a").as_deref(), Some("new-session-after-relogin"));
+        assert_eq!(state.read_secret("provider:cloud-b").as_deref(), Some("new-session-after-relogin"));
+        assert_eq!(state.read_secret("provider:openai").as_deref(), Some("old-session"));
     }
 
     #[test]

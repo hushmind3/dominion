@@ -83,8 +83,11 @@ pub async fn start(State(state): State<AppState>) -> Response {
         .append_pair("scope", "openid email profile")
         .append_pair("state", &id)
         .append_pair("code_challenge", &challenge)
-        .append_pair("code_challenge_method", "S256")
-        .append_pair("prompt", "select_account");
+        .append_pair("code_challenge_method", "S256");
+    // No `prompt=select_account`: an already signed-in Google session goes
+    // straight back to the app instead of asking the user to pick the same
+    // account again on every sign-in. When the browser has no session, Google
+    // still shows its sign-in page, so this does not prevent switching.
     {
         let mut map = flights().lock().await;
         map.retain(|_, flight| flight.started.elapsed() < TTL);
@@ -113,14 +116,21 @@ pub struct Callback {
 }
 fn done_page(success: bool) -> Response {
     let (title, body) = if success {
-        ("DOMINION 로그인 완료", "인증을 완료했습니다. 이 창을 닫고 DOMINION으로 돌아가세요.")
+        ("DOMINION 로그인 완료", "인증을 완료했습니다. 이 창은 곧 자동으로 닫힙니다. 닫히지 않으면 창을 닫고 DOMINION으로 돌아가세요.")
     } else {
         ("DOMINION 로그인 실패", "인증을 마치지 못했습니다. DOMINION에서 다시 시도하세요.")
+    };
+    // A tab opened by the app (or by Google) can usually close itself; when a
+    // browser refuses, the sentence above still tells the user what to do.
+    let close = if success {
+        "<script>setTimeout(function(){try{window.close()}catch(e){}},300)</script>"
+    } else {
+        ""
     };
     let html = format!(
         "<!doctype html><html lang=\"ko\"><meta charset=\"utf-8\"><title>{title}</title>\
         <meta http-equiv=\"Cache-Control\" content=\"no-store\"><body style=\"font:16px system-ui;\
-        margin:4rem;color:#24211d;background:#fffdf9\"><h2>{title}</h2><p>{body}</p></body></html>"
+        margin:4rem;color:#24211d;background:#fffdf9\"><h2>{title}</h2><p>{body}</p>{close}</body></html>"
     );
     ([(axum::http::header::CACHE_CONTROL, "no-store"),
       (axum::http::header::X_CONTENT_TYPE_OPTIONS, "nosniff")], Html(html)).into_response()

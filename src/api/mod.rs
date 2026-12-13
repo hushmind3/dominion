@@ -248,7 +248,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/cloud-link/status", get(cloud_link::status))
         .route(
             "/api/cloud-link/session",
-            post(cloud_link::set_session).delete(cloud_link::clear_session),
+            get(cloud_link::get_session)
+                .post(cloud_link::set_session)
+                .delete(cloud_link::clear_session),
         )
         .route("/api/cloud-link/share", post(cloud_link::share))
         .route("/api/cloud-link/sync", post(cloud_link::sync_now))

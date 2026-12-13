@@ -399,6 +399,14 @@ fn private_model_endpoint(base_url:&str,kind:&str)->bool {
         Err(_)=>false,
     }
 }
+/// `device/...` is another of the owner's own machines, reached only through
+/// the Cloud relay. A relay timeout or error has no equivalent hosted model:
+/// substituting one answers the turn with a different engine than the PC model
+/// the user picked (and, in a room, changes who speaks), which is exactly the
+/// silent swap to avoid. The relay's own error is shown as it is.
+fn is_device_relay_model(model:&str)->bool {
+    model.trim().to_ascii_lowercase().starts_with("device/")
+}
 fn fallback_crosses_owner_boundary(
     primary:&ProviderRef,alternative:&crate::engine::gateway::Route,origin:&Value,
 )->bool {
@@ -423,6 +431,11 @@ async fn fallback_candidates(
     messages: &[Value],
     tools: &[Value],
 ) -> Vec<ProviderRef> {
+    // A device relay is bound to one machine and one model. Never let a slow
+    // or failed relay hand the turn to a cloud model silently.
+    if is_device_relay_model(&primary.model) {
+        return Vec::new();
+    }
     let fixed_chars = fixed_prompt_chars(messages);
     let native_schema_chars = tools.iter()
         .map(|tool| tool.to_string().chars().count()).sum::<usize>();
@@ -748,6 +761,36 @@ mod fallback_privacy_tests {
         let authorized=fallback_candidates(&state,&primary,&request,&[],&[]).await;
         assert!(authorized.iter().any(|candidate|candidate.id=="remote-keyed"));
         let _=std::fs::remove_dir_all(dir);
+    }
+    #[tokio::test]
+    async fn device_relay_turn_never_substitutes_a_hosted_model(){
+        let (state,dir)=setup();
+        for (id,url,model) in [
+            ("pc-device","https://dominion-cloud.dominion-hushmind.workers.dev/v1","device/ab12cd34ef56/Qwen4-35B-A3B"),
+            ("cloud-free","https://free.example/v1","free"),
+            ("another-device","https://dominion-cloud.dominion-hushmind.workers.dev/v1","device/99887766/the-other-pc"),
+        ]{
+            state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":id,"name":id,"baseUrl":url,
+                "model":model,"enabled":true,"local":false,"toolMode":"native"})).unwrap();
+        }
+        state.save_secret("provider:pc-device","session");
+        state.save_secret("provider:cloud-free","key");
+        let request=TurnRequest::from_value(&json!({"input":"hello",
+            "providerId":"pc-device","toolsEnabled":false})).unwrap();
+        let primary=select_provider(&state,&request,&json!({"id":"session"})).unwrap();
+        assert!(is_device_relay_model(&primary.model));
+        let candidates=fallback_candidates(&state,&primary,&request,&[],&[]).await;
+        assert!(candidates.is_empty(),
+            "a device relay miss must surface its own error, not a hosted model");
+        let _=std::fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn only_device_prefixed_models_count_as_relays(){
+        assert!(is_device_relay_model("device/ab12cd34ef56/qwen"));
+        assert!(is_device_relay_model(" DEVICE/ab12cd34ef56/qwen "));
+        assert!(!is_device_relay_model("@cf/meta/llama-3.1-8b-instruct-fast"));
+        assert!(!is_device_relay_model("devicelike/model"));
+        assert!(!is_device_relay_model(""));
     }
 }
 

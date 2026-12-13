@@ -3,7 +3,7 @@ import {CloudEmailLogin} from './CloudEmailLogin'
 import {CloudAppConnections} from './CloudAppConnections'
 import {CloudLinkPanel} from './CloudLinkPanel'
 import {decodeNativeGoogleFlight,encodeNativeGoogleFlight} from '../utils/cloudAuthFlight'
-import {get,post} from '../api'
+import {del,get,post} from '../api'
 
 type GoogleResponse={credential:string}
 type IdentityStatus={verified:boolean;verified_at:number|null;provider:string|null}
@@ -20,9 +20,24 @@ type RemoteModel={id:string;name?:string;context?:number|null;reasoning?:boolean
 const catalogProviderKind=(provider:CatalogProvider):'anthropic'|'openai'=>/anthropic/i.test(provider.id+' '+provider.api)?'anthropic':'openai'
 const cloudUrl=(import.meta.env.VITE_DOMINION_CLOUD_URL||'').replace(/\/$/,'')
 const clientId=import.meta.env.VITE_DOMINION_GOOGLE_CLIENT_ID||''
+// The Cloud session lives in localStorage: closing or reopening the window must
+// not sign the user out. sessionStorage is still read once to migrate a session
+// left by an older build, and cleared on sign-out with the rest.
+const SESSION_KEY='dominion_cloud_session'
+const readSession=()=>{
+ try{return localStorage.getItem(SESSION_KEY)||sessionStorage.getItem(SESSION_KEY)||''}catch{return ''}
+}
+const writeSession=(value:string)=>{
+ try{localStorage.setItem(SESSION_KEY,value)}catch{}
+ try{sessionStorage.removeItem(SESSION_KEY)}catch{}
+}
+const clearSession=()=>{
+ try{localStorage.removeItem(SESSION_KEY)}catch{}
+ try{sessionStorage.removeItem(SESSION_KEY)}catch{}
+}
 export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initialProviderId,hideManagementNavigation=false}:{onProviderAdded:()=>Promise<unknown>;initialTab?:'cloud'|'providers';initialProviderId?:string;hideManagementNavigation?:boolean}) {
  const button=useRef<HTMLDivElement>(null)
- const [token,setToken]=useState(()=>sessionStorage.getItem('dominion_cloud_session')||'')
+ const [token,setToken]=useState(()=>readSession())
  const [showLoginOptions,setShowLoginOptions]=useState(false)
  const [googleClientId,setGoogleClientId]=useState(clientId)
  const [desktopClientId,setDesktopClientId]=useState('')
@@ -66,9 +81,15 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
  // All sign-in methods share one session persistence and hydration path.
  // Keep this callback stable: email polling must not restart on parent rerenders.
  const completeLogin=useCallback(async(session:string,method:'google'|'email')=>{
-  sessionStorage.setItem('dominion_cloud_session',session)
+  writeSession(session)
   setToken(session);setShowLoginOptions(false)
-  setMessage(method==='google'?'Google 계정으로 로그인했습니다.':'이메일 확인으로 로그인했습니다.')
+  // Hand the session to the local engine first: it rewrites the bearer token
+  // of every already-registered DOMINION Cloud model, so models added by an
+  // earlier sign-in stop failing with HTTP 401.
+  let rotated=0
+  try{const handoff=await post<{updated_providers?:number}>('/api/cloud-link/session',{token:session});rotated=handoff.updated_providers||0}catch{}
+  setMessage((method==='google'?'Google 계정으로 로그인했습니다.':'이메일 확인으로 로그인했습니다.')
+   +(rotated?' 기존 Cloud 모델 '+rotated+'개의 세션 토큰도 갱신했습니다.':''))
   try{await Promise.all([fetchModels(session),loadBilling(session)])}
   catch(error){setMessage('로그인은 완료됐지만 Cloud 정보 조회에 실패했습니다: '+(error as Error).message)}
  },[])
@@ -177,7 +198,19 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   }catch(e){setBillingMessage((e as Error).message)}finally{setBillingBusy(false)}
  }
  useEffect(()=>{
-  const saved=sessionStorage.getItem('dominion_cloud_session')
+  // A new window or a restart: restore the session the engine already holds
+  // before showing the signed-out login panel.
+  if(!cloudUrl||readSession())return
+  let active=true
+  void get<{token?:string|null}>('/api/cloud-link/session').then(data=>{
+   if(!active||!data.token)return
+   writeSession(data.token);setToken(data.token)
+   void Promise.all([fetchModels(data.token),loadBilling(data.token)]).catch(()=>{})
+  }).catch(()=>{})
+  return()=>{active=false}
+ },[])
+ useEffect(()=>{
+  const saved=readSession()
   if(!saved||!cloudUrl)return
   const params=new URLSearchParams(window.location.search)
   const outcome=params.get('dominionPayment')
@@ -191,7 +224,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
      .catch(e=>setBillingMessage((e as Error).message))
    }else setBillingMessage('결제가 취소되었거나 실패했습니다.')
   }
-  void Promise.all([fetchModels(saved),loadBilling(saved)]).catch(()=>{sessionStorage.removeItem('dominion_cloud_session');setToken('')})
+  void Promise.all([fetchModels(saved),loadBilling(saved)]).catch(()=>{clearSession();setToken('')})
  },[])
   async function fetchModels(session:string){
   const response=await fetch(cloudUrl+'/v1/models',{headers:{Authorization:'Bearer '+session}})
@@ -231,7 +264,8 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   return()=>{active=false;script.remove()}
  },[showLoginOptions,googleClientId,desktopGoogleReady,completeLogin])
  function logout(){
-  sessionStorage.removeItem('dominion_cloud_session');setIdentity(null);setBilling(null);setToken('');setModels([]);setSelected('');setModelSearch('');setMessage('DOMINION Cloud에서 로그아웃했습니다.');
+  clearSession();setIdentity(null);setBilling(null);setToken('');setModels([]);setSelected('');setModelSearch('');setMessage('DOMINION Cloud에서 로그아웃했습니다.');
+  void del('/api/cloud-link/session').catch(()=>{})
   window.google?.accounts.id.disableAutoSelect?.()
  }
  async function loadCatalog(){
