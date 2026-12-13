@@ -50,4 +50,52 @@
 .plugin-state-dot.needs-setup {background:var(--color-status-warning)}
 .plugin-state-dot.has-error {background:var(--color-status-danger)}
 
+/* Standard Claude Code / OpenAI Codex marketplaces, read inside this tab. */
+.plugin-source {margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:14px}
+.plugin-source__bar {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.plugin-source__label {display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;color:var(--color-ink-soft);font-size:var(--text-ui-xs);font-weight:650;white-space:nowrap}
+.plugin-source__input {flex:1 1 260px;min-width:0;min-height:32px;padding-block:4px;font-size:var(--text-ui-xs)}
+.plugin-source__count {flex:0 0 auto;color:var(--muted);font-size:var(--text-ui-tiny)}
+.plugin-source__result {margin-top:10px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--color-surface-raised)}
+.plugin-source__head {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--border);font-size:var(--text-ui-xs)}
+.plugin-source__head strong {min-width:0;overflow-wrap:anywhere}
+.plugin-source__kind {border-radius:4px;background:var(--color-brand-subtle);padding:1px 6px;color:var(--color-brand-hover);font-size:var(--text-ui-tiny);font-weight:650}
+.plugin-source__meta {color:var(--muted);font-size:var(--text-ui-tiny)}
+.plugin-source__link {display:inline-flex;align-items:center;gap:3px;color:var(--color-brand-hover);font-size:var(--text-ui-tiny);font-weight:600}
+.plugin-source__summary {margin:0;padding:8px 12px 0;color:var(--muted);font-size:var(--text-ui-tiny);line-height:1.5}
+.plugin-source__table {width:100%;border-collapse:collapse;font-size:var(--text-ui-xs)}
+.plugin-source__table th {padding:6px 12px;border-bottom:1px solid var(--color-divider-soft);color:var(--muted);font-size:var(--text-ui-micro);font-weight:650;letter-spacing:.04em;text-align:left;text-transform:uppercase}
+.plugin-source__table th:last-child,.plugin-source__table td:last-child {text-align:right}
+.plugin-source__table td {padding:7px 12px;border-bottom:1px solid var(--color-divider-soft);vertical-align:top}
+.plugin-source__table tr:last-child td {border-bottom:0}
+.plugin-source__name-cell strong {display:block;font-weight:650}
+.plugin-source__name-cell small {display:block;margin-top:2px;color:var(--muted);font-size:var(--text-ui-tiny);line-height:1.45}
+.plugin-source__name-cell .plugin-source__meta {margin-left:5px;font-weight:400}
+.plugin-source__kinds {display:flex;flex-wrap:wrap;gap:4px;max-width:220px}
+.plugin-source__kinds span {border-radius:4px;background:var(--color-surface-warm);padding:1px 5px;color:var(--color-ink-warm);font-size:var(--text-ui-micro)}
+.plugin-source__action-cell {white-space:nowrap}
+.plugin-source__action-cell small {display:block;margin-top:3px;text-align:right}
+.plugin-source__error {color:var(--color-status-danger)}
+.plugin-source__done {color:var(--color-status-success)}
+
+/* dominionai.kr trend feed rows, also inside this tab. */
+.plugin-trend {margin-top:24px;border-top:1px solid var(--border);padding-top:14px}
+.plugin-trend__bar {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.plugin-trend__label {display:inline-flex;align-items:center;gap:6px;color:var(--color-ink-soft);font-size:var(--text-ui-xs);font-weight:650}
+.plugin-trend__meta {color:var(--muted);font-size:var(--text-ui-tiny)}
+.plugin-trend__empty {margin:0;color:var(--muted);font-size:var(--text-ui-tiny)}
+.plugin-trend__table {width:100%;border-collapse:collapse;font-size:var(--text-ui-xs)}
+.plugin-trend__table td {padding:6px 0;border-bottom:1px solid var(--color-divider-soft);vertical-align:top}
+.plugin-trend__table tr:last-child td {border-bottom:0}
+.plugin-trend__cat {width:96px;padding-right:10px;color:var(--color-brand-hover);font-size:var(--text-ui-tiny);font-weight:650;white-space:nowrap}
+.plugin-trend__text {min-width:0}
+.plugin-trend__title {display:block;color:var(--color-ink-soft);font-weight:600;overflow-wrap:anywhere}
+.plugin-trend__title:hover {color:var(--color-brand-hover);text-decoration:underline}
+.plugin-trend__text small {display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;margin-top:1px;color:var(--muted);font-size:var(--text-ui-tiny);line-height:1.5}
+.plugin-trend__date {width:78px;padding:0 10px;color:var(--muted);font-size:var(--text-ui-tiny);white-space:nowrap}
+.plugin-trend__action {width:150px;text-align:right;white-space:nowrap}
+.plugin-trend__action small {display:block;margin-top:2px;overflow-wrap:anywhere}
+.plugin-trend__link {display:inline-flex;align-items:center;gap:3px;color:var(--color-brand-hover);font-size:var(--text-ui-tiny);font-weight:600}
+@media(max-width:860px){.plugin-source__table th:nth-child(2),.plugin-source__table td:nth-child(2){display:none}.plugin-trend__date{display:none}}
+
 }

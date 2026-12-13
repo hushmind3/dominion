@@ -18,6 +18,8 @@ import {usePluginDirectory,type Category,type Plugin} from './catalog/usePluginD
 import {loadArtwork} from './catalog/artwork'
 import {usePluginInstall,type Installation} from './catalog/usePluginInstall'
 import {registryCategoryIcon} from '../../vendor/openclaw/RegistryCategoryIcon'
+import {StandardMarket} from './StandardMarket'
+import {TrendFeed} from './TrendFeed'
 import './plugin-workspace.css'
 
 type Detail={readme?:string|null;version?:{pluginManifestSummary?:{bundledSkills?:Surface[];channels?:Surface[];mcpServers?:Surface[];contracts?:Record<string,Surface[]>}}}
@@ -48,6 +50,7 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
   <Notice message={mcpError}/>
   {current?<PluginDetails item={current} en={en} onBack={()=>setSelected(undefined)} onChanged={()=>void catalog.reload()} onInstall={()=>void install(current)} operation={operations.entries.get(current.name)} onProgress={()=>setProgress(current.name)}/>:<div className="plugin-directory-scroll">
    <div className="mb-6 flex items-center gap-4"><label className="plugin-search"><Search size={23}/><TextInput aria-label={en?'Search plugins':'플러그인 검색'} placeholder={en?'Search plugins':'플러그인 검색'} value={query} onChange={e=>setQuery(e.target.value)} className="!border-0 !bg-transparent !text-base !shadow-none focus:!ring-0"/>{query&&<Button variant="ghost" size="icon" aria-label={en?'Clear search':'검색 지우기'} onClick={()=>setQuery('')}><X size={16}/></Button>}</label><Button variant="secondary" size="icon" aria-label={en?'Plugin administration':'플러그인 관리 설정'} onClick={()=>setAdministration(true)}><Settings size={21}/></Button></div>
+   {!installedOnly&&<StandardMarket onInstalled={()=>void catalog.reload()}/>}
    <PluginFilters categories={catalog.categories} selected={filter} onSelect={setFilter} en={en}/>
    <label className="mb-6 flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={installedOnly} onChange={e=>setInstalledOnly(e.target.checked)}/>{en?'Installed only':'설치된 항목만'}</label>
    <Notice message={catalog.error||operations.error} onRetry={()=>void catalog.reload()} retrying={catalog.loading}/>
@@ -55,6 +58,7 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
    {shelves.filter(shelf=>shelf.items.length).map(shelf=><section key={shelf.id} aria-label={shelf.label} className="mb-9"><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold">{shelf.label}</h2>{overview&&<Button variant="ghost" size="sm" onClick={()=>setFilter(shelf.id)}>{en?'View all':'모두 보기'}<ArrowRight size={14}/></Button>}</div><div className="plugin-catalog-grid">{shelf.items.map(item=><PluginCard key={item.name} item={item} en={en} operation={operations.entries.get(item.name)} onOpen={()=>setSelected(item)} onInstall={()=>void install(item)} onProgress={()=>setProgress(item.name)}/>)}</div></section>)}
    {!catalog.loading&&!catalog.items.length&&<p role="status" className="p-10 text-center text-muted">{en?'No matching plugins. Try another search or category.':'일치하는 플러그인이 없어요. 검색어나 분야를 바꿔 보세요.'}</p>}
    {catalog.hasMore&&<div className="my-5 text-center"><Button variant="secondary" disabled={catalog.moreBusy} onClick={()=>void catalog.loadMore()}>{catalog.moreBusy?<LoaderCircle size={16} className="animate-spin"/>:null}{en?'Show more':'더 보기'}</Button></div>}
+   {!installedOnly&&<TrendFeed/>}
    <p className="mt-8 text-xs text-muted">ClawHub · MCP Registry <a href="https://clawhub.ai" target="_blank" rel="noreferrer" className="underline">ClawHub</a></p>
   </div>}
   {progress&&operations.entries.get(progress)&&<InstallProgress operation={operations.entries.get(progress)!} en={en} onClose={()=>setProgress(undefined)}/>}
