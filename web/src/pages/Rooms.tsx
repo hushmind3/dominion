@@ -16,7 +16,8 @@ import {ExecutionInsights,ToolActivity} from '../components/ExecutionInsights'
 import {RoomConflictSummary} from '../components/RoomConflictSummary'
 import {useOwnerProfile} from '../components/OwnerProfile'
 import {useTranscriptScroll} from '../hooks/useTranscriptScroll'
-import {useCallback,useEffect,useMemo,useRef,useState,type ChangeEvent,type FormEvent} from 'react'
+import {clipboardImageFiles} from '../utils/clipboardImages'
+import {useCallback,useEffect,useMemo,useRef,useState,type ChangeEvent,type ClipboardEvent,type FormEvent} from 'react'
 import {Activity,ArrowDown,ArrowRight,ArrowUp,AtSign,BookOpenText,Bot,Check,ChevronDown,ChevronLeft,ChevronRight,Clock3,Copy,FileText,Hash,LoaderCircle,MessageCircle,MoreHorizontal,Menu,PanelLeft,Paperclip,Settings,Plus,RefreshCw,RotateCcw,Settings2,ShieldCheck,Square,TerminalSquare,Trash2,UserRound,UsersRound,X} from 'lucide-react'
 import {get,post,del,resolveApproval,uploadAttachment,type Agent,type Attachment,type ChatMessage,type ModelOption,type Provider} from '../api'
 import {Button,TextArea,TextInput,SelectInput} from '../components/Primitives'
@@ -101,12 +102,21 @@ export function RoomsPage({openSession,openSettings,switchMode,active:visibleVie
 function RoomSettings({value,onChange,agents,providers,disabled=false}:{value:RoomDraft;onChange:(value:RoomDraft)=>void;agents:Agent[];providers:Provider[];disabled?:boolean}){
  useLocale()
  const toggle=(id:string)=>onChange({...value,agentIds:value.agentIds.includes(id)?value.agentIds.filter(item=>item!==id):[...value.agentIds,id]})
+ // Speakers sharing one route hit that provider's rate limit together, which
+ // looks like "the group stopped answering". Name it before the first message.
+ const routes=new Set(
+  (value.models.length
+   ?value.models
+   :agents.filter(agent=>value.agentIds.includes(agent.id)).map(agent=>({providerId:agent.providerId,model:agent.model}))
+  ).filter(entry=>entry.providerId&&entry.model).map(entry=>entry.providerId+'|'+entry.model)
+ )
+ const sharesOneRoute=value.agentIds.length>1&&routes.size===1
  return <div className="room-settings-form">
   <FormField label={t('rooms.name')}><TextInput value={value.name} onChange={e=>onChange({...value,name:e.target.value})} placeholder={t('rooms.namePlaceholder')} disabled={disabled}/></FormField>
   <FormField label={t('rooms.topic')}><TextArea rows={2} value={value.topic} onChange={e=>onChange({...value,topic:e.target.value})} placeholder={t('rooms.topicPlaceholder')} disabled={disabled}/></FormField>
   <FormField label={t('rooms.ownerName')}><TextInput value={value.ownerName} onChange={e=>onChange({...value,ownerName:e.target.value})} placeholder={t('rooms.me')} disabled={disabled}/></FormField>
   <div className="room-roster-heading"><strong>{t('rooms.roster')}</strong><span>{t('rooms.rosterCount',{count:value.agentIds.length,max:MAX_ROOM_PARTICIPANTS})}</span></div>
-  <div className="room-roster-options">{agents.map((agent,index)=>{const checked=value.agentIds.includes(agent.id);const unavailable=disabled||(!checked&&value.agentIds.length>=MAX_ROOM_PARTICIPANTS);return <label key={agent.id} className={'room-roster-option '+(checked?'checked':'')}><input type="checkbox" checked={checked} disabled={unavailable} onChange={()=>toggle(agent.id)}/><Avatar agent={agent} size="small" index={index}/><span><strong>{agent.name}</strong><small>{agent.model||t('rooms.defaultModel')}</small></span>{checked&&<Check size={14}/>}</label>})}{!agents.length&&<p className="room-note">{t('rooms.noAgents')}</p>}</div>
+  <div className="room-roster-options">{agents.map((agent,index)=>{const checked=value.agentIds.includes(agent.id);const unavailable=disabled||(!checked&&value.agentIds.length>=MAX_ROOM_PARTICIPANTS);return <label key={agent.id} className={'room-roster-option '+(checked?'checked':'')}><input type="checkbox" checked={checked} disabled={unavailable} onChange={()=>toggle(agent.id)}/><Avatar agent={agent} size="small" index={index}/><span><strong>{agent.name}</strong><small>{[providers.find(provider=>provider.id===agent.providerId)?.name||agent.providerId,agent.model].filter(Boolean).join(' · ')||t('rooms.defaultModel')}</small></span>{checked&&<Check size={14}/>}</label>})}{!agents.length&&<p className="room-note">{t('rooms.noAgents')}</p>}</div>
   <FormField label={t('rooms.mode')}><SelectInput value={value.routingMode} onChange={e=>onChange({...value,routingMode:e.target.value as RoutingMode})} disabled={disabled}>{Object.entries(modes).map(([key,item])=><option key={key} value={key}>{t(item.label)}</option>)}</SelectInput><small className="room-note">{t(modes[value.routingMode].description)}</small></FormField>
   <div className="room-settings-numbers"><FormField label={t('rooms.rounds')} hint={t('rooms.roundsHint')}><TextInput type="number" min={1} max={100000} value={value.rounds} onChange={e=>onChange({...value,rounds:Math.min(100000,Math.max(1,Number(e.target.value)||1))})} disabled={disabled||value.routingMode==='round_robin'}/></FormField><FormField label={t('rooms.maxTurns')} hint={t('rooms.maxTurnsHint')}><TextInput type="number" min={0} max={100000} value={value.maxTurns} onChange={e=>onChange({...value,maxTurns:Math.min(100000,Math.max(0,Number(e.target.value)||0))})} disabled={disabled}/></FormField></div>
   <FormField label={t('rooms.tokenBudget')} hint={t('rooms.tokenBudgetHint')}><TextInput type="number" min={0} max={10000000} value={value.tokenBudget} onChange={e=>onChange({...value,tokenBudget:Math.min(10000000,Math.max(0,Number(e.target.value)||0))})} disabled={disabled}/></FormField>
@@ -114,7 +124,8 @@ function RoomSettings({value,onChange,agents,providers,disabled=false}:{value:Ro
   <FormField label={t('rooms.reasoning')} hint={t('rooms.reasoningHint')}><ReasoningSelect value={value.reasoningEffort} onChange={reasoningEffort=>onChange({...value,reasoningEffort})} defaultLabel={t('rooms.reasoningDefault')} disabled={disabled}/></FormField>
   <label className="room-setting-check"><input type="checkbox" checked={value.autoLearning} onChange={e=>onChange({...value,autoLearning:e.target.checked})} disabled={disabled}/><span><strong>{t('rooms.autoLearn')}</strong><small>{t('rooms.autoLearnDesc')}</small></span></label>
   <RoomModelPicker value={value.models} onChange={models=>onChange({...value,models})} providers={providers} disabled={disabled}/>
-  <label className="room-setting-check"><input type="checkbox" checked={value.autoModels} onChange={e=>onChange({...value,autoModels:e.target.checked})} disabled={disabled}/><span><strong>{t('rooms.autoModels')}</strong><small>{t('rooms.autoModelsDesc')}</small></span></label>
+  <label className="room-setting-check"><input type="checkbox" checked={value.autoModels} onChange={e=>onChange({...value,autoModels:e.target.checked})} disabled={disabled}/><span><strong>{t('rooms.autoModels')}</strong><small>{value.models.length?t('rooms.autoModelsOverridden'):t('rooms.autoModelsDesc')}</small></span></label>
+  {sharesOneRoute&&<p className="room-model-share-warning">{t('rooms.modelsShareOne',{count:value.agentIds.length})}</p>}
   <label className="room-setting-check"><input type="checkbox" checked={value.toolsEnabled} onChange={e=>onChange({...value,toolsEnabled:e.target.checked})} disabled={disabled}/><span><strong>{t('rooms.tools')}</strong><small>{t('rooms.toolsDesc')}</small></span></label>
  </div>
 }
@@ -123,36 +134,75 @@ function RoomSettings({value,onChange,agents,providers,disabled=false}:{value:Ro
 function RoomModelPicker({value,onChange,providers,disabled=false}:{value:RoomModel[];onChange:(models:RoomModel[])=>void;providers:Provider[];disabled?:boolean}){
  useLocale()
  const available=providers.filter(provider=>provider.enabled!==false)
- const [providerId,setProviderId]=useState(()=>available[0]?.id||'')
+ // Open on the provider the room already uses, so an old selection is visible
+ // instead of an unrelated provider's unchecked list.
+ const [providerId,setProviderId]=useState(()=>value[0]?.providerId||available[0]?.id||'')
  const [catalog,setCatalog]=useState<Record<string,ModelOption[]>>({})
- const [loading,setLoading]=useState(false),[error,setError]=useState('')
- useEffect(()=>{
-  if(!providerId||catalog[providerId])return
-  let alive=true
-  setLoading(true);setError('')
-  get<ModelOption[]>('/api/providers/'+providerId+'/models')
-   .then(models=>{if(alive)setCatalog(previous=>({...previous,[providerId]:models}))})
-   .catch(reason=>{if(alive)setError((reason as Error).message)})
-   .finally(()=>{if(alive)setLoading(false)})
-  return()=>{alive=false}
- },[providerId,catalog])
+ const [loading,setLoading]=useState<Record<string,boolean>>({})
+ const [offerError,setOfferError]=useState<Record<string,string>>({})
+ const requested=useRef(new Set<string>())
+ const loadCatalog=useCallback((id:string)=>{
+  if(!id||requested.current.has(id))return
+  requested.current.add(id)
+  setLoading(previous=>({...previous,[id]:true}))
+  setOfferError(previous=>({...previous,[id]:''}))
+  get<ModelOption[]>('/api/providers/'+encodeURIComponent(id)+'/models')
+   .then(models=>setCatalog(previous=>({...previous,[id]:models})))
+   .catch(reason=>{
+    // A failed read must stay retryable.
+    requested.current.delete(id)
+    setOfferError(previous=>({...previous,[id]:(reason as Error).message}))
+   })
+   .finally(()=>setLoading(previous=>({...previous,[id]:false})))
+ },[])
+ // Selected models keep their provider name even when another provider is open.
+ const needed=useMemo(()=>Array.from(new Set([providerId,...value.map(item=>item.providerId)].filter(Boolean))),[providerId,value])
+ useEffect(()=>{needed.forEach(loadCatalog)},[needed,loadCatalog])
+ const providerName=(id:string)=>providers.find(provider=>provider.id===id)?.name||id
+ const modelName=(provider:string,model:string)=>catalog[provider]?.find(item=>item.id===model)?.name||model
  const has=(provider:string,model:string)=>value.some(item=>item.providerId===provider&&item.model===model)
  const effortOf=(model:string)=>value.find(item=>item.providerId===providerId&&item.model===model)?.reasoningEffort||''
  const setEffort=(model:string,effort:string)=>onChange(value.map(item=>item.providerId===providerId&&item.model===model?{...item,reasoningEffort:effort||undefined}:item))
  const toggle=(model:string)=>onChange(has(providerId,model)?value.filter(item=>!(item.providerId===providerId&&item.model===model)):[...value,{providerId,model}])
+ const remove=(provider:string,model:string)=>onChange(value.filter(item=>!(item.providerId===provider&&item.model===model)))
  const models=(catalog[providerId]||[]).filter(item=>item.id)
  const picked=value.filter(item=>item.providerId===providerId).length
+ const currentProvider=available.find(provider=>provider.id===providerId)
  return <div className="room-model-picker">
   <div className="room-roster-heading"><strong>{t('rooms.models')}</strong><span>{t('rooms.modelsSelected',{count:value.length})}</span></div>
   <small className="room-note">{t('rooms.modelsDesc')}</small>
+  {value.length
+   ? <div className="room-model-chips" role="list" aria-label={t('rooms.modelsActive')}>
+     {value.map(item=>{
+      const known=catalog[item.providerId]?.find(model=>model.id===item.model)
+      // A check whose provider no longer offers the model must still be visible
+      // and removable; otherwise the room keeps routing to a dead route.
+      const stale=Array.isArray(catalog[item.providerId])&&!known
+      const label=known?.name||item.model
+      const provider=providerName(item.providerId)
+      return <span key={item.providerId+'|'+item.model} role="listitem" className={'room-model-chip '+(stale?'is-stale':'')} title={stale?t('rooms.modelsStale'):provider+' · '+label}>
+       <small>{provider}</small><strong>{label}</strong>
+       <button type="button" disabled={disabled} aria-label={t('rooms.modelsRemove',{name:label})} title={t('rooms.modelsRemove',{name:label})} onClick={()=>remove(item.providerId,item.model)}><X size={11}/></button>
+      </span>
+     })}
+    </div>
+   : <p className="room-model-fallback"><Check size={12}/> {t('rooms.modelsFromAgents')}</p>}
   <div className="room-model-picker-controls">
-   <SelectInput value={providerId} onChange={e=>setProviderId(e.target.value)} disabled={disabled||!available.length}>{available.map(provider=><option key={provider.id} value={provider.id}>{provider.name}</option>)}</SelectInput>
+   <SelectInput aria-label={t('rooms.modelsProvider')} value={providerId} onChange={e=>setProviderId(e.target.value)} disabled={disabled||!available.length}>{available.map(provider=><option key={provider.id} value={provider.id}>{provider.name}</option>)}</SelectInput>
    <Button size="sm" variant="ghost" onClick={()=>onChange([...value,...models.filter(item=>!has(providerId,item.id)).map(item=>({providerId,model:item.id}))])} disabled={disabled||!models.length}>{t('rooms.modelsAll')}</Button>
    <Button size="sm" variant="ghost" onClick={()=>onChange(value.filter(item=>item.providerId!==providerId))} disabled={disabled||!picked}>{t('rooms.modelsNone')}</Button>
   </div>
-  {loading&&<p className="room-note">{t('rooms.modelsLoading')}</p>}
-  {error&&<p className="room-message-error">{translateError(error)}</p>}
-  {!loading&&!error&&<div className="room-model-list">{models.map(item=>{const checked=has(providerId,item.id);return <div key={item.id} className={'room-model-option '+(checked?'checked':'')}><label className="room-model-check"><input type="checkbox" checked={checked} onChange={()=>toggle(item.id)} disabled={disabled}/><span>{item.name||item.id}</span></label>{checked&&<ReasoningSelect className="room-model-effort" value={effortOf(item.id)} onChange={effort=>setEffort(item.id,effort)} model={item} requireCatalog={available.find(provider=>provider.id===providerId)?.kind==='codex'} defaultLabel={t('rooms.models.effortDefault')} disabled={disabled}/>}{checked&&<Check size={13}/>}</div>})}{!models.length&&<p className="room-note">{t('rooms.modelsEmpty')}</p>}</div>}
+  {loading[providerId]&&<p className="room-note">{t('rooms.modelsLoading')}</p>}
+  {!loading[providerId]&&offerError[providerId]&&<p className="room-message-error">{translateError(offerError[providerId])}</p>}
+  {!loading[providerId]&&!offerError[providerId]&&<div className="room-model-list">
+   {models.map(item=>{const checked=has(providerId,item.id);return <div key={item.id} className={'room-model-option '+(checked?'checked':'')}>
+    <label className="room-model-check"><input type="checkbox" checked={checked} onChange={()=>toggle(item.id)} disabled={disabled}/><span title={item.id}>{item.name||item.id}</span></label>
+    {checked&&<ReasoningSelect className="room-model-effort" value={effortOf(item.id)} onChange={effort=>setEffort(item.id,effort)} model={item} requireCatalog={currentProvider?.kind==='codex'} defaultLabel={t('rooms.models.effortDefault')} disabled={disabled}/>}
+    {checked&&<Check size={13}/>}
+   </div>})}
+   {!models.length&&<p className="room-note">{t('rooms.modelsEmpty')}</p>}
+  </div>}
+  {value.length>0&&<Button size="sm" variant="ghost" className="room-model-clear" onClick={()=>onChange([])} disabled={disabled}>{t('rooms.modelsClear')}</Button>}
   <small className="room-note">{t('rooms.modelsHint')}</small>
  </div>
 }
@@ -189,9 +239,7 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
  const [uploading,setUploading]=useState(false)
  pendingImagesRef.current=pendingImages
  useEffect(()=>()=>{pendingImagesRef.current.forEach(item=>URL.revokeObjectURL(item.preview))},[])
- const onPickImages=(event:ChangeEvent<HTMLInputElement>)=>{
-  const files=Array.from(event.target.files??[])
-  event.target.value=''
+ const addImages=(files:File[])=>{
   if(!files.length)return
   if(files.some(file=>!ROOM_ATTACH_ALLOWED.includes(file.type))){setError(t('chat.attachOnlyImages'));return}
   if(pendingImages.length+files.length>ROOM_ATTACH_LIMIT){setError(t('chat.attachLimit'));return}
@@ -199,6 +247,18 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
    key:`${file.name}:${file.lastModified}:${Math.random().toString(36).slice(2)}`,
    file,preview:URL.createObjectURL(file),
   }))])
+ }
+ const onPickImages=(event:ChangeEvent<HTMLInputElement>)=>{
+  const files=Array.from(event.target.files??[])
+  event.target.value=''
+  addImages(files)
+ }
+ // A screenshot on the clipboard is an attachment, not text to paste.
+ const onPasteImages=(event:ClipboardEvent<HTMLTextAreaElement>)=>{
+  const files=clipboardImageFiles(event.clipboardData)
+  if(!files.length)return
+  event.preventDefault()
+  addImages(files)
  }
  const removeImage=(key:string)=>{
   setPendingImages(previous=>{
@@ -408,7 +468,7 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
     {pendingApprovals.length>0&&<div className="room-approvals-stack" ref={approvalRef} tabIndex={-1}>{pendingApprovals.map(approval=><div key={approval.id} className="room-approval" data-room-approval><div><ShieldCheck size={15}/><strong>{toolLabel(approval.tool)}</strong><span>{t('rooms.approvalRequest')}</span></div><details><summary>{t('rooms.approvalShow')}</summary><pre>{formatRunEventDetail(approval.args)}</pre></details><div className="room-approval-actions"><Button size="sm" variant="ghost" disabled={Boolean(approvalBusy)} onClick={()=>void approve(approval.id,false)}>{t('rooms.deny')}</Button><Button size="sm" variant="primary" disabled={Boolean(approvalBusy)} onClick={()=>void approve(approval.id,true)}>{approvalBusy===approval.id?t('rooms.processing'):t('rooms.approveOnce')}</Button></div></div>)}</div>}
     {error&&<Notice message={error}/>}
     <form className="conversation-composer" onSubmit={send}>
-     <TextArea ref={inputRef} className="conversation-composer-input" aria-label={t('rooms.messageAria')} placeholder={mode==='mentioned'?t('rooms.mentionPlaceholder'):t('chat.inputPlaceholder')} value={input} onChange={e=>{setInput(e.target.value);e.currentTarget.style.height='auto';e.currentTarget.style.height=Math.min(e.currentTarget.scrollHeight,180)+'px'}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}} rows={1} disabled={sending}/>
+     <TextArea ref={inputRef} className="conversation-composer-input" aria-label={t('rooms.messageAria')} placeholder={mode==='mentioned'?t('rooms.mentionPlaceholder'):t('chat.inputPlaceholder')} value={input} onChange={e=>{setInput(e.target.value);e.currentTarget.style.height='auto';e.currentTarget.style.height=Math.min(e.currentTarget.scrollHeight,180)+'px'}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}} onPaste={onPasteImages} rows={1} disabled={sending}/>
      <div className="chat-composer-controls conversation-composer-controls">
       <div className="chat-composer-options conversation-composer-options">
        <Button type="button" variant="ghost" size="icon" className="!h-7 !w-7 !border-0 !bg-transparent !text-ink-muted" title={t('chat.attach')} aria-label={t('chat.attach')} onClick={()=>imageInputRef.current?.click()} disabled={sending||uploading}>{uploading?<LoaderCircle size={16} className="animate-spin"/>:<Paperclip size={16}/>}</Button>

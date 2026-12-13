@@ -12,7 +12,7 @@ import {ConversationSwitch} from '../components/WorkspaceShell'
 import {VoiceButton} from '../components/VoiceButton'
 import {createPortal} from 'react-dom'
 import {Button,TextInput,TextArea,SelectInput} from '../components/Primitives'
-import {FormEvent,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type KeyboardEvent} from 'react'
+import {FormEvent,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type ClipboardEvent,type KeyboardEvent} from 'react'
 import {ArrowDown,ArrowRight,ArrowUp,BrainCircuit,Check,ChevronDown,ChevronRight,CircleHelp,Clock3,Code2,Command,Compass,Copy,Cpu,CornerDownLeft,HardDrive,Menu,Settings,List,LoaderCircle,MessageCircle,MoreHorizontal,Paperclip,Plus,Power,RefreshCw,ShieldAlert,ShieldCheck,Sparkles,Square,TerminalSquare,Trash2,X} from 'lucide-react'
 import {Agent,Approval,ChatMessage,ChatSession,Provider,get,post,resolveApproval,streamChat,uploadAttachment} from '../api'
 import {Action,Empty,Notice,StateTag,refresh,useRemote} from '../components/UI'
@@ -21,6 +21,7 @@ import {ModelPicker} from '../components/ModelPicker'
 import {ReasoningSelect,reasoningOptions} from '../components/ReasoningSelect'
 import {useProviderModels} from '../hooks/useProviderModels'
 import {declaredImageSupport} from '../utils/modelVision'
+import {clipboardImageFiles} from '../utils/clipboardImages'
 import {formatRunEventDetail} from '../runEventPresentation'
 import {useTranscriptScroll} from '../hooks/useTranscriptScroll'
 import {useChatDraft} from '../hooks/useChatDraft'
@@ -137,9 +138,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const pendingImagesRef=useRef<PendingImage[]>([]);
  pendingImagesRef.current=pendingImages;
  useEffect(()=>()=>{pendingImagesRef.current.forEach(item=>URL.revokeObjectURL(item.preview))},[]);
- const onPickImages=(event:ChangeEvent<HTMLInputElement>)=>{
-  const files=Array.from(event.target.files??[]);
-  event.target.value='';
+ const addImages=(files:File[])=>{
   if(!files.length)return;
   if(files.some(file=>!ATTACH_ALLOWED.includes(file.type))){setError(t('chat.attachOnlyImages'));return}
   if(pendingImages.length+files.length>ATTACH_LIMIT){setError(t('chat.attachLimit'));return}
@@ -147,6 +146,18 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    key:`${file.name}:${file.lastModified}:${Math.random().toString(36).slice(2)}`,
    file,preview:URL.createObjectURL(file),
   }))]);
+ };
+ const onPickImages=(event:ChangeEvent<HTMLInputElement>)=>{
+  const files=Array.from(event.target.files??[]);
+  event.target.value='';
+  addImages(files);
+ };
+ // A screenshot on the clipboard is an attachment, not text to paste.
+ const onPasteImages=(event:ClipboardEvent<HTMLTextAreaElement>)=>{
+  const files=clipboardImageFiles(event.clipboardData);
+  if(!files.length)return;
+  event.preventDefault();
+  addImages(files);
  };
  const discardPendingImages=()=>setPendingImages(previous=>{
   previous.forEach(item=>URL.revokeObjectURL(item.preview));
@@ -687,7 +698,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     </div>}
     {slashOpen&&<SlashMenu items={slashItems} active={slashActive} onChoose={chooseSlash}/>}
     <form onSubmit={send} className="conversation-composer">
-     <TextArea ref={inputRef} rows={1} placeholder={t("chat.inputPlaceholder")} value={input} onChange={e=>{const next=e.target.value;setInput(next);setSlashOpen(next.startsWith('/')&&!next.includes('\n'));setSlashActive(0);const el=e.currentTarget;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,180)+'px'}} onKeyDown={appendKey} aria-controls="dominion-slash-menu" aria-expanded={slashOpen} className="conversation-composer-input"/>
+     <TextArea ref={inputRef} rows={1} placeholder={t("chat.inputPlaceholder")} value={input} onChange={e=>{const next=e.target.value;setInput(next);setSlashOpen(next.startsWith('/')&&!next.includes('\n'));setSlashActive(0);const el=e.currentTarget;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,180)+'px'}} onKeyDown={appendKey} onPaste={onPasteImages} aria-controls="dominion-slash-menu" aria-expanded={slashOpen} className="conversation-composer-input"/>
      <div className="chat-composer-controls conversation-composer-controls">
       <div className="chat-composer-options conversation-composer-options">
        <Button type="button" variant="ghost" size="icon" className="!border-0 !bg-transparent !text-ink-muted max-md:min-h-11 max-md:min-w-11" title={t('chat.attach')} aria-label={t('chat.attach')} onClick={()=>imageInputRef.current?.click()} disabled={busy||uploading||Boolean(selectedSession?.roomId)}>{uploading?<LoaderCircle size={16} className="animate-spin"/>:<Paperclip size={16}/>}</Button>

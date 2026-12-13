@@ -288,6 +288,15 @@ fn model_pool(state: &crate::state::AppState, room: &Value) -> Vec<(String, Stri
         if provider.is_empty() || model.is_empty() {
             continue;
         }
+        // A provider disabled or removed after the owner picked it must not
+        // keep every turn on a dead route; participants' routes take over.
+        if !state
+            .store
+            .get(crate::kinds::provider::PROVIDER, provider)
+            .is_some_and(|record| record["enabled"].as_bool() != Some(false))
+        {
+            continue;
+        }
         let key = format!("{provider}|{model}");
         if seen.insert(key) {
             pool.push((provider.to_string(), model.to_string(), effort));
@@ -415,6 +424,14 @@ async fn run_locked(
     let source = owner_message(context, input, session_id, room_id)?;
     let source_id = source["id"].as_str().ok_or("주인 메시지 ID가 없습니다.")?;
     let owner_text = source["content"].as_str().unwrap_or("");
+    // The owner's images belong to every speaker's turn, and the vision gate
+    // must see them before a text-only route is chosen.
+    let attachment_ids = match input.get("attachmentIds") {
+        Some(value) if !value.is_null() => {
+            crate::engine::attachments::ids(value).unwrap_or_default()
+        }
+        _ => Vec::new(),
+    };
     // One root task per owner utterance. Every speaker below is an attempt on
     // this root, and peers' replies are observations, not new owner requests.
     let task_id = format!("room-task-{source_id}");
@@ -674,7 +691,7 @@ async fn run_locked(
             .or_else(||effort_choice.as_deref().map(|effort| effort != "none"))
             .or_else(||(!codex_route).then_some(false));
         let mut request=TurnRequest {
-            session_id:Some(session_id.to_string()),client_turn_id:None,input:owner_text.to_string(),agent_id:Some(agent_id.clone()),provider_id,model,attachment_ids: Vec::new(),tools_enabled:room["toolsEnabled"].as_bool().unwrap_or(false),tools_execution_enabled:true,direct_chat:false, auto_mode: false,thinking,auto_learning:room["autoLearning"].as_bool().unwrap_or(false),reasoning_effort,reasoning_language: (input["reasoningLanguage"].as_str().unwrap_or("ko") == "ko").then(|| "ko".into()),
+            session_id:Some(session_id.to_string()),client_turn_id:None,input:owner_text.to_string(),agent_id:Some(agent_id.clone()),provider_id,model,attachment_ids: attachment_ids.clone(),tools_enabled:room["toolsEnabled"].as_bool().unwrap_or(false),tools_execution_enabled:true,direct_chat:false, auto_mode: false,thinking,auto_learning:room["autoLearning"].as_bool().unwrap_or(false),reasoning_effort,reasoning_language: (input["reasoningLanguage"].as_str().unwrap_or("ko") == "ko").then(|| "ko".into()),
             task_id:Some(task_id.clone()),parent_task_id:None,task_revision:task_revision.clone(),verification_owner:Some("self".into()),
             // The invariant room identity, participants, topic, and authority
             // are supplied by room_context::core. The current owner message,
@@ -1397,6 +1414,36 @@ mod pool_tests {
                 ("local".into(), "picked-local".into(), None)
             ]
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_disabled_room_provider_falls_back_to_participant_models() {
+        let dir = std::env::temp_dir().join(format!("dominion-pool-off-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = crate::config::Config {
+            port: 0,
+            data_dir: dir.clone(),
+            web_dir: dir.join("web"),
+            workspace: dir.clone(),
+        };
+        let state = crate::state::AppState::new(
+            config,
+            crate::db::Store::open(&dir.join("db.sqlite")).unwrap(),
+            crate::vault::Vault::open(&dir.join("keys.json")),
+        );
+        state.store.put(crate::kinds::provider::PROVIDER, &json!({"id":"cloud","kind":"openai","baseUrl":"https://api.example.com/v1"}));
+        state.store.put(crate::kinds::provider::PROVIDER, &json!({"id":"off","kind":"openai","baseUrl":"https://off.example.com/v1","enabled":false}));
+        state.store.put(crate::kinds::agent::AGENT, &json!({"id":"a","providerId":"cloud","model":"agent-model"}));
+        let room = json!({
+            "agentIds":["a"],
+            "models":[
+                {"providerId":"off","model":"dead-route"},
+                {"providerId":"cloud","model":"picked"}
+            ]
+        });
+        let pool = model_pool(&state, &room);
+        assert_eq!(pool, vec![("cloud".into(), "picked".into(), None)]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

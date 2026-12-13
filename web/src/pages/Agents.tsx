@@ -65,7 +65,8 @@ export function AgentsPage() {
     [bulkModel, setBulkModel] = useState(""),
     [bulkEffort, setBulkEffort] = useState(""),
     [bulkBusy, setBulkBusy] = useState(false),
-    [bulkNotice, setBulkNotice] = useState("");
+    [bulkNotice, setBulkNotice] = useState(""),
+    [bulkWarning, setBulkWarning] = useState("");
   const enabledProviders = providers.value.filter(p => p.enabled !== false);
   const editProvider = enabledProviders.find(p => p.id === edit?.providerId);
   const editModels = useProviderModels(edit?.providerId || "");
@@ -101,17 +102,50 @@ export function AgentsPage() {
       return;
     setBulkBusy(true);
     setError("");
+    setBulkWarning("");
+    const chosen = bulkModel.trim();
+    const modelLabel =
+      bulkModels.value.find(model => model.id === chosen)?.name || chosen;
     try {
-      const r = await post<{ count: number }>("/api/agents/bulk-model", {
-        agentIds: selected,
-        providerId: bulkProvider,
-        model: bulkModel.trim(),
-        reasoningEffort: bulkEffort,
-      });
-      setBulkNotice(t('agents.bulkDone', { count: r.count }));
+      const r = await post<{ count: number; skipped?: number }>(
+        "/api/agents/bulk-model",
+        {
+          agentIds: selected,
+          providerId: bulkProvider,
+          model: chosen,
+          reasoningEffort: bulkEffort,
+        },
+      );
+      const notice = [
+        t('agents.bulkDone', { count: r.count, model: modelLabel }),
+        r.skipped ? t('agents.bulkSkipped', { count: r.skipped }) : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      setBulkNotice(notice);
       setBulk(false);
       await agents.reload();
       refresh();
+      // A room that picked its own models ignores participant models, so the
+      // owner must see which rooms their change did not reach.
+      const rooms = await get<Room[]>("/api/rooms").catch(() => []);
+      const overridden = rooms.filter(
+        (room) =>
+          Array.isArray((room as { models?: unknown[] }).models) &&
+          ((room as { models?: unknown[] }).models?.length || 0) > 0 &&
+          room.agentIds.some((id) => selected.includes(id)),
+      );
+      if (overridden.length) {
+        setBulkWarning(
+          t('agents.bulkRooms', {
+            count: overridden.length,
+            rooms: overridden
+              .slice(0, 3)
+              .map((room) => room.name)
+              .join(', ') + (overridden.length > 3 ? ' …' : ''),
+          }),
+        );
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -134,6 +168,7 @@ export function AgentsPage() {
                 setSelected([]);
                 setError("");
                 setBulkNotice("");
+                setBulkWarning("");
               }}
             >
               <Settings2 size={16} /> {t('agents.bulk')}
@@ -173,6 +208,15 @@ export function AgentsPage() {
         <div className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
           <Check size={16} />
           {bulkNotice}
+        </div>
+      )}
+      {bulkWarning && (
+        <div
+          role="status"
+          className="my-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900"
+        >
+          <UsersRound size={16} className="mt-0.5 shrink-0" />
+          <span>{bulkWarning}</span>
         </div>
       )}
       {bulk && (
