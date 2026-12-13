@@ -157,9 +157,18 @@ fn web_search_test_endpoint()->Option<String>{
 }
 
 fn search_client()->Result<reqwest::Client,String>{
+    // The keyless search endpoints answer requests shaped like a browser and
+    // reject a bare product client with HTTP 403. http_fetch keeps DOMINION's
+    // own identity for the pages it reads.
+    let mut headers=reqwest::header::HeaderMap::new();
+    headers.insert(reqwest::header::ACCEPT,
+        reqwest::header::HeaderValue::from_static("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"));
+    headers.insert(reqwest::header::ACCEPT_LANGUAGE,
+        reqwest::header::HeaderValue::from_static("ko-KR,ko;q=0.9,en;q=0.8"));
     reqwest::Client::builder()
         .timeout(SEARCH_PROVIDER_TIMEOUT)
-        .user_agent("Mozilla/5.0 (DOMINION search)")
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+        .default_headers(headers)
         .build()
         .map_err(|error|format!("검색 HTTP 클라이언트를 만들지 못했습니다: {error}"))
 }
@@ -370,6 +379,45 @@ pub(super) fn parse_ddg_html(html: &str) -> Vec<Value> {
     hits
 }
 
+/// Parse the DuckDuckGo "lite" result page. The host is separate from the
+/// HTML endpoint, so a block on one does not hide the other; the markup pairs
+/// each `result-link` anchor with the `result-snippet` cell below it.
+pub(super) fn parse_ddg_lite(html: &str) -> Vec<Value> {
+    let Ok(dom) = tl::parse(html, tl::ParserOptions::default()) else {
+        return Vec::new();
+    };
+    let parser = dom.parser();
+    let mut rows: Vec<(String, String, Option<String>)> = Vec::new();
+    for node in dom.nodes() {
+        let Some(tag) = node.as_tag() else { continue };
+        let attributes = tag.attributes();
+        let is_anchor = attributes.is_class_member("result-link");
+        let is_snippet = attributes.is_class_member("result-snippet");
+        if !(is_anchor || is_snippet) {
+            continue;
+        }
+        let text = normalize_space(&decode_entities(&tag.inner_text(parser)));
+        if is_anchor {
+            let Some(href) = attributes.get("href").flatten() else { continue };
+            let Some(url) = resolve_result_url(href.as_utf8_str().as_ref()) else { continue };
+            if text.is_empty() {
+                continue;
+            }
+            rows.push((text, url, None));
+        } else if let Some(last) = rows.last_mut() {
+            if last.2.is_none() && !text.is_empty() {
+                last.2 = Some(text);
+            }
+        }
+    }
+    let mut hits: Vec<Value> = rows.into_iter()
+        .map(|(title, url, snippet)| search_hit(&title, &url, snippet, None, "duckduckgo_lite"))
+        .collect();
+    hits = dedupe_hits(hits);
+    hits.truncate(SEARCH_RESULT_LIMIT);
+    hits
+}
+
 fn dedupe_hits(hits: Vec<Value>) -> Vec<Value> {
     let mut seen = std::collections::HashSet::new();
     hits.into_iter()
@@ -516,6 +564,27 @@ async fn duckduckgo_html_reply(client: &reqwest::Client, query: &str) -> Provide
     ProviderReply { provider: PROVIDER, hits, error: None }
 }
 
+async fn duckduckgo_lite_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
+    const PROVIDER: &str = "duckduckgo_lite";
+    let response = client
+        .post("https://lite.duckduckgo.com/lite/")
+        .form(&[("q", query)])
+        .send()
+        .await;
+    let text = match response {
+        Ok(response) => match read_search_body(response).await {
+            Ok(text) => text,
+            Err(error) => return ProviderReply::failed(PROVIDER, error),
+        },
+        Err(error) => return ProviderReply::failed(PROVIDER, error.to_string()),
+    };
+    let hits = parse_ddg_lite(&text);
+    if hits.is_empty() {
+        return ProviderReply::failed(PROVIDER, "응답에 결과 링크가 없습니다.".to_string());
+    }
+    ProviderReply { provider: PROVIDER, hits, error: None }
+}
+
 async fn bing_rss_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
     const PROVIDER: &str = "bing_rss";
     let response = client
@@ -594,16 +663,10 @@ fn search_payload(query: &str, used: &[ProviderReply]) -> Value {
             }
         }
     }
-    let providers = used
-        .iter()
-        .filter(|reply| !reply.hits.is_empty())
-        .map(|reply| reply.provider)
-        .collect::<Vec<_>>()
-        .join("+");
     json!({
         "query": query,
         "source": "public_web_search",
-        "provider": providers,
+        "provider": payload_providers(&Value::Array(merged.clone())),
         "results": merged,
         "count": merged.len(),
         "attempts": used.iter().map(ProviderReply::report).collect::<Vec<_>>(),
@@ -634,15 +697,19 @@ pub(super) async fn web_search(query: &str) -> Result<Value, String> {
         let used = vec![ProviderReply { provider: "test_endpoint", hits, error: None }];
         return Ok(search_payload(query, &used));
     }
-    let (mut duck, mut bing) = futures_util::future::join(
+    let (mut html, mut lite, mut bing) = futures_util::future::join3(
         duckduckgo_html_reply(&client, query),
+        duckduckgo_lite_reply(&client, query),
         bing_rss_reply(&client, query),
     )
     .await;
-    if duck.hits.is_empty() && bing.hits.is_empty() {
+    for reply in [&mut html, &mut lite, &mut bing] {
+        reply.hits.retain(|hit| hit["url"].as_str().is_some());
+    }
+    if html.hits.is_empty() && lite.hits.is_empty() && bing.hits.is_empty() {
         let instant = duckduckgo_instant_reply(&client, query).await;
         if instant.hits.is_empty() {
-            let reasons = [duck.report(), bing.report(), instant.report()]
+            let reasons = [html.report(), lite.report(), bing.report(), instant.report()]
                 .iter()
                 .map(|report| format!(
                     "{}: {}",
@@ -656,13 +723,34 @@ pub(super) async fn web_search(query: &str) -> Result<Value, String> {
         let used = vec![instant];
         return Ok(search_payload(query, &used));
     }
-    // Keep provider order (DuckDuckGo first for local-language coverage) but
-    // let the RSS reply contribute snippets and dates for the same pages.
-    for reply in [&mut bing, &mut duck] {
-        reply.hits.retain(|hit| hit["url"].as_str().is_some());
+    // DuckDuckGo answers both endpoints in the user's language and stays first;
+    // Bing RSS is the structured fallback (publication dates) used only when
+    // DuckDuckGo returns nothing, because its feed can answer a Korean query
+    // with unrelated pages. Its duplicates still enrich snippets and dates.
+    let duck_found = !html.hits.is_empty() || !lite.hits.is_empty();
+    let used = vec![html, lite, bing];
+    let mut payload = search_payload(query, &used);
+    if duck_found {
+        if let Some(results) = payload["results"].as_array_mut() {
+            results.retain(|hit| hit["provider"] != "bing_rss");
+        }
+        let count = payload["results"].as_array().map(Vec::len).unwrap_or(0);
+        payload["provider"] = json!(payload_providers(&payload["results"]));
+        payload["count"] = json!(count);
     }
-    let used = vec![duck, bing];
-    Ok(search_payload(query, &used))
+    Ok(payload)
+}
+
+fn payload_providers(results: &Value) -> String {
+    let mut seen: Vec<&str> = Vec::new();
+    for hit in results.as_array().into_iter().flatten() {
+        if let Some(provider) = hit["provider"].as_str() {
+            if !seen.contains(&provider) {
+                seen.push(provider);
+            }
+        }
+    }
+    seen.join("+")
 }
 
 #[cfg(test)]
@@ -693,6 +781,27 @@ mod web_search_tests {
         assert_eq!(parsed[0]["provider"], "duckduckgo_html");
         assert_eq!(parsed[1]["snippet"], "한국어 & entities");
         assert!(parse_ddg_html("<html>blocked</html>").is_empty());
+    }
+
+    #[test]
+    fn duckduckgo_lite_pairs_each_link_with_the_snippet_below_it() {
+        let html = r#"<html><body><table><tr><td>1.&nbsp;</td><td>
+            <a rel="nofollow" href="https://alphasquare.co.kr/home/stock-summary?code=005930" class='result-link'>삼성전자 주가 - 실시간 차트</a>
+            </td></tr>
+            <tr><td>&nbsp;&nbsp;&nbsp;</td><td class='result-snippet'>
+              실시간 삼성전자(005930) 주가를 확인해보세요.</td></tr>
+            <tr><td>&nbsp;</td><td><span class='link-text'>alphasquare.co.kr</span></td></tr>
+            <tr><td>2.&nbsp;</td><td>
+            <a rel="nofollow" href="https://finance.naver.com/item/main.nhn?code=005930" class='result-link'>네이버 금융</a>
+            </td></tr></table></body></html>"#;
+        let parsed = parse_ddg_lite(html);
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0]["url"], "https://alphasquare.co.kr/home/stock-summary?code=005930");
+        assert_eq!(parsed[0]["snippet"], "실시간 삼성전자(005930) 주가를 확인해보세요.");
+        assert_eq!(parsed[0]["provider"], "duckduckgo_lite");
+        assert_eq!(parsed[1]["title"], "네이버 금융");
+        assert_eq!(parsed[1]["snippet"], Value::Null, "a link without a snippet stays null");
+        assert!(parse_ddg_lite("<html><body>no results</body></html>").is_empty());
     }
 
     #[test]

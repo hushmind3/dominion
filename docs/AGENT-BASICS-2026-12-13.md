@@ -7,11 +7,24 @@
 
 `web_search`는 마커 문자열을 쪼개는 대신 실제 HTML/XML 리더로 응답을 읽는다.
 
-| 경로 | 형식 | 얻는 필드 |
-| --- | --- | --- |
-| DuckDuckGo HTML (`html.duckduckgo.com/html/`) | HTML, `tl` 파서 | 제목·URL·스니펫 |
-| Bing RSS (`www.bing.com/search?format=rss`) | RSS, `roxmltree` | 제목·URL·설명·게시일(RFC2822→RFC3339) |
-| DuckDuckGo Instant Answer (`api.duckduckgo.com/?format=json`) | JSON | 요약·관련 주제 (앞 두 경로가 비었을 때) |
+| 경로 | 형식 | 얻는 필드 | 쓰임 |
+| --- | --- | --- | --- |
+| DuckDuckGo HTML (`html.duckduckgo.com/html/`) | HTML, `tl` 파서 | 제목·URL·스니펫 | 1순위 |
+| DuckDuckGo Lite (`lite.duckduckgo.com/lite/`) | HTML, `tl` 파서 | 제목·URL·스니펫 | 1순위(다른 호스트) |
+| Bing RSS (`www.bing.com/search?format=rss`) | RSS, `roxmltree` | 제목·URL·설명·게시일(RFC2822→RFC3339) | 2순위(DDG가 0건일 때만 결과에 포함) |
+| DuckDuckGo Instant Answer (`api.duckduckgo.com/?format=json`) | JSON | 요약·관련 주제 | 3순위(위 경로가 모두 0건일 때) |
+
+DuckDuckGo 두 엔드포인트는 서로 다른 호스트라 한쪽이 막혀도 다른 쪽이 답한다.
+Bing RSS는 DuckDuckGo가 0건일 때만 결과에 들어가고, DuckDuckGo가 결과를 냈을 때는
+같은 URL의 빈 스니펫·게시일을 채우는 역할만 한다. 한국어 질의에 무관한 페이지를
+돌려주는 RSS가 실제 출처를 밀어내지 않게 하기 위해서다.
+
+실측(2026-12-13, 이 개발 환경): `html.duckduckgo.com`과 `lite.duckduckgo.com` 모두
+reqwest(rustls) 요청에 HTTP 403을 돌려주고, 같은 주소가 `curl`로는 200이었다.
+TLS 지문 기반 차단으로 보이며 브라우저 UA·헤더·HTTP/1.1 강제로도 바뀌지 않았다.
+그래서 이 환경에서는 Bing RSS가 실제로 결과를 낸다(시도 내역에 403 사유가 남는다).
+한국어 질의에서 Bing RSS는 결과 품질이 고르지 않다(`부산 날씨` → 무관한 중국어 페이지).
+사용자 네트워크에서 DDG가 열려 있으면 이 문제는 드러나지 않는다.
 
 - 도구 결과: `{query, source, provider, results:[{title,url,snippet,publishedAt,provider}],
   count, attempts:[{provider,ok,count,error}]}`.
