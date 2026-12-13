@@ -681,9 +681,15 @@ mod tests {
         for raw in ["http://github.com/a/b", "https://127.0.0.1/a/b", "https://user:pw@github.com/a/b"] {
             assert!(parse_source(raw).is_err(), "{raw}");
         }
-        for raw in ["https://github.com/a/b/tree/main/../secret", "a/b?x=1"] {
-            assert!(parse_source(raw).is_err(), "{raw}");
-        }
+        assert!(parse_source("a/b?x=1").is_err());
+        // A manifest may not point a plugin outside its repository.
+        let manifest = source("owner/marketplace");
+        assert!(!plugin_source(&manifest, Some(&json!("../../etc"))).resolved);
+        assert!(!plugin_source(&manifest, Some(&json!("./plugins/../../secret"))).resolved);
+        let inside = plugin_source(&manifest, Some(&json!("./plugins/review")));
+        assert!(inside.resolved);
+        assert_eq!(inside.repo.as_deref(), Some("owner/marketplace"));
+        assert_eq!(inside.path, "plugins/review");
     }
 
     #[test]
