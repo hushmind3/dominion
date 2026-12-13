@@ -20,11 +20,25 @@ use super::response::error;
 const TREND_FEED: &str = "https://dominionai.kr/data/ai-trends.json";
 const TREND_TTL: Duration = Duration::from_secs(600);
 const MAX_MANIFEST: usize = 1024 * 1024;
-const MANIFEST_CANDIDATES: [&str; 4] = [
+/// Marketplace and plugin manifests from both published standards, in the
+/// order a repository usually publishes them: Claude Code, then OpenAI Codex,
+/// then a root document shared by either.
+const MANIFEST_CANDIDATES: [&str; 6] = [
     ".claude-plugin/marketplace.json",
+    ".agents/plugins/marketplace.json",
     "marketplace.json",
+    ".codex-plugin/plugin.json",
     ".claude-plugin/plugin.json",
     "plugin.json",
+];
+/// A plugin may bundle MCP servers in any of these documents; the first one
+/// that declares `mcpServers` is registered with the engine.
+const MCP_CANDIDATES: [&str; 5] = [
+    "mcp.json",
+    ".mcp.json",
+    ".claude-plugin/mcp.json",
+    ".codex-plugin/mcp.json",
+    ".agents/plugins/mcp.json",
 ];
 
 struct Cached {
@@ -75,6 +89,10 @@ fn allowed(url: &reqwest::Url) -> bool {
 /// manifest source cannot reach loopback, a private network or a metadata
 /// endpoint.
 async fn fetch_json(url: reqwest::Url) -> Result<Value, String> {
+    fetch_json_with(url, Duration::from_secs(20)).await
+}
+
+async fn fetch_json_with(url: reqwest::Url, timeout: Duration) -> Result<Value, String> {
     let mut url = url;
     for _ in 0..3 {
         let host = url.host_str().ok_or("주소에 호스트가 없습니다.")?.to_string();
@@ -95,7 +113,7 @@ async fn fetch_json(url: reqwest::Url) -> Result<Value, String> {
         let client = reqwest::Client::builder()
             .no_proxy()
             .resolve_to_addrs(&host, &addresses)
-            .timeout(Duration::from_secs(20))
+            .timeout(timeout)
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| "마켓 요청을 준비하지 못했습니다.".to_string())?;
@@ -435,6 +453,20 @@ fn declares(value: &Value, key: &str) -> bool {
             .is_some_and(|items| !items.is_empty())
 }
 
+/// Text declared by a plugin manifest, including the nested `interface` block
+/// both standards use for the name and one-line description a person reads.
+fn interface_text(value: &Value, key: &str) -> String {
+    value
+        .get("interface")
+        .and_then(|interface| interface.get(key))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(2000)
+        .collect()
+}
+
 fn normalize_plugin(manifest: &Source, value: &Value) -> Option<Value> {
     let name = text(value, "name");
     if name.is_empty() || name.len() > 120 {
@@ -444,12 +476,34 @@ fn normalize_plugin(manifest: &Source, value: &Value) -> Option<Value> {
     let target = plugin_source(manifest, raw_source);
     let display = {
         let display = text(value, "displayName");
-        if display.is_empty() { name.clone() } else { display }
+        let display = if display.is_empty() {
+            interface_text(value, "displayName")
+        } else {
+            display
+        };
+        if display.is_empty() {
+            name.clone()
+        } else {
+            display
+        }
+    };
+    let description = {
+        let description = text(value, "description");
+        if !description.is_empty() {
+            description
+        } else {
+            let short = interface_text(value, "shortDescription");
+            if short.is_empty() {
+                interface_text(value, "longDescription")
+            } else {
+                short
+            }
+        }
     };
     Some(json!({
         "name": name,
         "displayName": display,
-        "description": text(value, "description"),
+        "description": description,
         "version": text(value, "version"),
         "author": author(value),
         "category": text(value, "category"),
@@ -464,6 +518,11 @@ fn normalize_plugin(manifest: &Source, value: &Value) -> Option<Value> {
         "commands": declares(value, "commands"),
         "agents": declares(value, "agents"),
         "mcpServers": value.get("mcpServers").cloned().unwrap_or(Value::Null),
+        // Codex marketplaces carry an installation policy and a display block;
+        // pass them through so a person sees the publisher's own terms before
+        // installing anything.
+        "policy": value.get("policy").cloned().unwrap_or(Value::Null),
+        "interface": value.get("interface").cloned().unwrap_or(Value::Null),
     }))
 }
 
@@ -485,13 +544,23 @@ fn normalize(manifest: &Source, value: &Value) -> Result<Value, String> {
                 _ => String::new(),
             })
             .unwrap_or_default();
+        let name = {
+            let declared = text(value, "name");
+            if declared.is_empty() { interface_text(value, "displayName") } else { declared }
+        };
+        let description = value
+            .get("metadata")
+            .and_then(|meta| meta.get("description"))
+            .and_then(Value::as_str)
+            .or_else(|| value.get("description").and_then(Value::as_str))
+            .map(|text| text.trim().chars().take(2000).collect::<String>())
+            .filter(|text| !text.is_empty())
+            .unwrap_or_else(|| interface_text(value, "shortDescription"));
         return Ok(json!({
             "kind": "marketplace",
-            "name": text(value, "name"),
+            "name": name,
             "owner": owner.chars().take(120).collect::<String>(),
-            "description": value.get("metadata").and_then(|meta| meta.get("description")).and_then(Value::as_str)
-                .or_else(|| value.get("description").and_then(Value::as_str))
-                .unwrap_or("").trim().chars().take(2000).collect::<String>(),
+            "description": description,
             "repo": manifest.repo.clone(),
             "repoUrl": manifest.repo_url.clone(),
             "path": manifest.path.clone(),
@@ -566,7 +635,7 @@ pub async fn manifests(Query(query): Query<HashMap<String, String>>) -> Response
     let reason = failures
         .into_iter()
         .find(|message| !message.contains("HTTP 404"))
-        .unwrap_or_else(|| "저장소에 .claude-plugin/marketplace.json, marketplace.json, .claude-plugin/plugin.json 또는 plugin.json이 없습니다.".into());
+        .unwrap_or_else(|| "저장소에 .claude-plugin/marketplace.json, .agents/plugins/marketplace.json, marketplace.json, .codex-plugin/plugin.json, .claude-plugin/plugin.json 또는 plugin.json이 없습니다.".into());
     error(StatusCode::NOT_FOUND, &format!("표준 마켓 파일을 읽지 못했습니다: {reason}"))
 }
 
@@ -578,6 +647,141 @@ pub struct Install {
     path: Option<String>,
     #[serde(default, rename = "ref")]
     reference: Option<String>,
+}
+
+/// A plugin can bundle MCP servers next to its skills. `mcp.json` (and the
+/// `.mcp.json` spelling Claude Code uses) declares `mcpServers`; every server a
+/// plugin ships is registered so the engine can call its tools right away.
+/// Servers whose environment still holds a `${PLACEHOLDER}` stay registered but
+/// disabled until the owner fills the value in, instead of failing on first use.
+async fn register_bundled_servers(
+    state: &AppState,
+    repo_url: &str,
+    path: &str,
+    reference: &str,
+) -> Vec<Value> {
+    let Some(repo) = github_target(repo_url, "").repo else {
+        return Vec::new();
+    };
+    let reference = if reference.is_empty() { "HEAD" } else { reference };
+    let prefix = path.trim_matches('/');
+    let base = if prefix.is_empty() {
+        format!("https://raw.githubusercontent.com/{repo}/{reference}/")
+    } else {
+        format!("https://raw.githubusercontent.com/{repo}/{reference}/{prefix}/")
+    };
+    let mut declared: Vec<(String, Value)> = Vec::new();
+    for candidate in MCP_CANDIDATES {
+        let Ok(url) = reqwest::Url::parse(&format!("{base}{candidate}")) else { continue };
+        if !allowed(&url) {
+            continue;
+        }
+        let Ok(document) = fetch_json_with(url, Duration::from_secs(8)).await else { continue };
+        let Some(servers) = document.get("mcpServers").and_then(Value::as_object) else { continue };
+        for (name, spec) in servers.iter().take(32) {
+            let name = name.trim();
+            if name.is_empty() || name.len() > 120 || !spec.is_object() {
+                continue;
+            }
+            declared.push((name.to_string(), spec.clone()));
+        }
+        if !declared.is_empty() {
+            break;
+        }
+    }
+    let mut registered = Vec::new();
+    for (name, spec) in declared {
+        let url = spec
+            .get("url")
+            .or_else(|| spec.get("serverUrl"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| value.starts_with("https://"))
+            .map(str::to_string);
+        let command = spec
+            .get("command")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty() && !value.contains(char::is_whitespace))
+            .map(str::to_string);
+        if url.is_none() && command.is_none() {
+            continue;
+        }
+        let env = spec.get("env").and_then(Value::as_object).cloned().unwrap_or_default();
+        let mut missing = Vec::new();
+        for (key, value) in &env {
+            let placeholder = value.as_str().is_some_and(|text| text.contains("${"));
+            if placeholder {
+                missing.push(key.clone());
+            }
+        }
+        let transport = if url.is_some() { "http" } else { "stdio" };
+        let existing = state
+            .store
+            .all(crate::kinds::plugin::MCP)
+            .into_iter()
+            .find(|record| record["name"].as_str() == Some(name.as_str()));
+        let id = existing
+            .as_ref()
+            .and_then(|record| record["id"].as_str())
+            .map(str::to_string)
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let mut record = json!({
+            "id": id,
+            "name": name,
+            "transport": transport,
+            "enabled": missing.is_empty(),
+            "source": "market",
+            "sourceRepo": repo,
+            "sourcePath": path,
+        });
+        if let Some(url) = &url {
+            record["url"] = json!(url);
+        }
+        if let Some(command) = &command {
+            record["command"] = json!(command);
+            let args = spec
+                .get("args")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .take(32)
+                        .map(|arg| json!(arg))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            record["args"] = json!(args);
+        }
+        if !env.is_empty() {
+            record["env"] = json!(env);
+        }
+        if let Some(description) = spec.get("description").and_then(Value::as_str) {
+            record["description"] = json!(description.chars().take(500).collect::<String>());
+        }
+        if !missing.is_empty() {
+            record["setupRequired"] = json!(missing);
+        }
+        let saved = state.store.put(crate::kinds::plugin::MCP, &record);
+        if let Some(saved) = saved {
+            state.bus.record(crate::kinds::plugin::MCP, &saved);
+            registered.push(json!({
+                "name": saved["name"],
+                "transport": saved["transport"],
+                "enabled": saved["enabled"],
+                "setupRequired": saved.get("setupRequired").cloned().unwrap_or(Value::Null),
+            }));
+        }
+    }
+    if !registered.is_empty() {
+        crate::engine::mcp::invalidate();
+        state.store.audit(
+            "market.mcp_registered",
+            json!({"repo": repo_url, "path": path, "servers": registered}),
+        );
+    }
+    registered
 }
 
 pub async fn install(State(state): State<AppState>, Json(input): Json<Install>) -> Response {
@@ -605,11 +809,18 @@ pub async fn install(State(state): State<AppState>, Json(input): Json<Install>) 
     let clone_url = if reference.is_empty() { repo.clone() } else { format!("{repo}/tree/{reference}") };
     match crate::engine::skills::import_prefix(&state, &clone_url, &path).await {
         Ok(result) => {
+            let servers = register_bundled_servers(&state, &repo, &path, &reference).await;
             state.store.audit(
                 "market.installed",
-                json!({"repo": repo, "path": path, "skills": result["installed"]}),
+                json!({"repo": repo, "path": path, "skills": result["installed"], "mcp": servers}),
             );
-            Json(json!({"repo": repo, "path": path, "installed": result["installed"].clone()})).into_response()
+            Json(json!({
+                "repo": repo,
+                "path": path,
+                "installed": result["installed"].clone(),
+                "mcp": servers,
+            }))
+            .into_response()
         }
         Err(message) => error(
             StatusCode::BAD_REQUEST,
@@ -733,5 +944,49 @@ mod tests {
     fn unrelated_json_is_not_treated_as_a_marketplace() {
         assert!(normalize(&source("owner/repo"), &json!({"hello": "world"})).is_err());
         assert!(normalize(&source("owner/repo"), &json!({"plugins": []})).is_err());
+    }
+
+    #[test]
+    fn every_published_manifest_location_is_probed() {
+        let candidates = candidate_urls(&source("owner/repo"))
+            .iter()
+            .map(|url| url.as_str().to_string())
+            .collect::<Vec<_>>();
+        for expected in [
+            "https://raw.githubusercontent.com/owner/repo/HEAD/.claude-plugin/marketplace.json",
+            "https://raw.githubusercontent.com/owner/repo/HEAD/.agents/plugins/marketplace.json",
+            "https://raw.githubusercontent.com/owner/repo/HEAD/marketplace.json",
+            "https://raw.githubusercontent.com/owner/repo/HEAD/.codex-plugin/plugin.json",
+            "https://raw.githubusercontent.com/owner/repo/HEAD/.claude-plugin/plugin.json",
+            "https://raw.githubusercontent.com/owner/repo/HEAD/plugin.json",
+        ] {
+            assert!(candidates.iter().any(|url| url == expected), "missing {expected}");
+        }
+        // The renderer's own MCP documents are read from the installed folder.
+        assert!(MCP_CANDIDATES.contains(&"mcp.json"));
+        assert!(MCP_CANDIDATES.contains(&".mcp.json"));
+    }
+
+    #[test]
+    fn codex_marketplace_interface_and_policy_survive_normalization() {
+        let manifest = source("owner/codex-market");
+        let value = json!({
+            "interface": {"displayName": "Codex Market", "shortDescription": "Official plugins"},
+            "plugins": [{
+                "name": "reviewer",
+                "source": {"source": "local", "path": "./plugins/reviewer"},
+                "policy": {"installation": "ask"},
+                "interface": {"displayName": "Reviewer", "shortDescription": "Reviews diffs"}
+            }]
+        });
+        let normalized = normalize(&manifest, &value).expect("codex marketplace");
+        assert_eq!(normalized["name"], "Codex Market");
+        assert_eq!(normalized["description"], "Official plugins");
+        let plugin = &normalized["plugins"][0];
+        assert_eq!(plugin["displayName"], "Reviewer");
+        assert_eq!(plugin["description"], "Reviews diffs");
+        assert_eq!(plugin["path"], "plugins/reviewer");
+        assert_eq!(plugin["repo"], "owner/codex-market");
+        assert_eq!(plugin["policy"]["installation"], "ask");
     }
 }

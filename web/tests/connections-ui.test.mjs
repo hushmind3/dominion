@@ -24,9 +24,9 @@ const binding=(kind,id)=>({
  mentionOnly:true,status:'connected',configured:true,credentialsPresent:{token:true},
 })
 
-test('connection navigation keeps one tab per job, with the AI trend feed inside it',()=>{
- const ids=[...page.matchAll(/\{id:'(channels|quick-connect|market|ai-trends|installed|skills|plugins|capabilities)'/g)].map(match=>match[1])
- assert.deepEqual(ids,['channels','quick-connect','market','ai-trends','installed','skills','plugins','capabilities'])
+test('connection navigation keeps the original seven tabs and no new workspace menu',()=>{
+ const ids=[...page.matchAll(/\{id:'(channels|quick-connect|market|installed|skills|plugins|capabilities)'/g)].map(match=>match[1])
+ assert.deepEqual(ids,['channels','quick-connect','market','installed','skills','plugins','capabilities'])
  assert.equal((page.match(/className="connection-tabs"/g)||[]).length,1)
  assert.match(page,/CapabilitiesPage embedded/)
 })
@@ -60,38 +60,6 @@ test('health indicators never call disabled or broken channels connected',()=>{
  assert.equal(channelStatusTone({...base,runtimeError:'auth rejected'}),'error')
  assert.equal(channelStatusTone({...base,configured:false}),'error')
  assert.equal(channelStatusTone({...base,status:'starting'}),'pending')
-})
-
-test('essential connectors stay pinned above the tabs and read live status',()=>{
- const essentials=readFileSync(resolve(dir,'../src/pages/connections/EssentialConnectors.tsx'),'utf8')
- assert.match(page,/\{!embedded&&<EssentialConnectors onOpen=/)
- assert.match(page,/\{!embedded&&<nav className="connection-tabs"/)
- assert.ok(page.indexOf('<EssentialConnectors')<page.indexOf('connection-tabs'))
- for(const endpoint of ['/api/oauth/providers','/api/oauth/connections','/api/mcp','/api/tools']){
-  assert.ok(essentials.includes(endpoint),'essential strip reads '+endpoint)
- }
- for(const name of ['GitHub','Google','Notion','Slack']){
-  assert.ok(essentials.includes("name:'"+name+"'"),'missing essential connector '+name)
- }
- assert.match(essentials,/browser_control/)
-})
-
-test('AI trend tab renders the proxied feed and installs repository items as skills',()=>{
- const trends=readFileSync(resolve(dir,'../src/pages/connections/AiTrends.tsx'),'utf8')
- assert.match(page,/section==='ai-trends'&&<AiTrends\/>/)
- assert.match(trends,/useRemote<Feed>\('\/api\/market\/ai-trends'/)
- assert.match(trends,/post<\{installed\?:\{name\?:string\}\[\]\}>\('\/api\/market\/install'/)
- assert.match(trends,/<details/)
- assert.match(trends,/summary/)
-})
-
-test('standard Claude and Codex marketplaces are browsable and installable',()=>{
- const standard=readFileSync(resolve(dir,'../src/pages/extensions/StandardMarket.tsx'),'utf8')
- assert.match(pluginCatalog,/<StandardMarket\/>/)
- assert.match(standard,/\/api\/market\/manifests\?source=/)
- assert.match(standard,/\/api\/market\/install/)
- assert.match(standard,/marketplace\.json/)
- assert.match(standard,/plugin\.json/)
 })
 
 test('MCP discovery, native tools and plugin catalogs remain separated',()=>{

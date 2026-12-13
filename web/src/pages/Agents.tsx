@@ -32,7 +32,6 @@ import { Agent, Provider, Room, del, get, post } from "../api";
 import { ModelPicker } from "../components/ModelPicker";
 import { ReasoningSelect } from "../components/ReasoningSelect";
 import { useProviderModels } from "../hooks/useProviderModels";
-import { modelCardLabel } from "../utils/modelLabel";
 import {
   Action,
   Empty,
@@ -69,16 +68,6 @@ export function AgentsPage() {
     [bulkNotice, setBulkNotice] = useState(""),
     [bulkWarning, setBulkWarning] = useState("");
   const enabledProviders = providers.value.filter(p => p.enabled !== false);
-  // The "you can choose a model later" banner is only advice while some agent
-  // still has none; once every agent is assigned it is dead space above them.
-  const agentsMissingModel = agents.value.some(
-    (agent) =>
-      !agent.providerId ||
-      !(
-        agent.model ||
-        providers.value.find((provider) => provider.id === agent.providerId)?.model
-      ),
-  );
   const editProvider = enabledProviders.find(p => p.id === edit?.providerId);
   const editModels = useProviderModels(edit?.providerId || "");
   const bulkModels = useProviderModels(bulk ? bulkProvider : "");
@@ -204,19 +193,17 @@ export function AgentsPage() {
           </>
         }
       />
-      {agentsMissingModel && (
-        <div className="mb-5 flex items-center gap-4 rounded-xl border border-brand-wash bg-brand-subtle p-5">
-          <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand-wash text-brand">
-            <BrainCircuit size={22} />
-          </div>
-          <div>
-            <strong>{t('agents.modelLater')}</strong>
-            <p>
-              {t('agents.modelLater.desc')}
-            </p>
-          </div>
+      <div className="mb-5 flex items-center gap-4 rounded-xl border border-brand-wash bg-brand-subtle p-5">
+        <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand-wash text-brand">
+          <BrainCircuit size={22} />
         </div>
-      )}
+        <div>
+          <strong>{t('agents.modelLater')}</strong>
+          <p>
+            {t('agents.modelLater.desc')}
+          </p>
+        </div>
+      </div>
       {bulkNotice && (
         <div className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
           <Check size={16} />
@@ -371,28 +358,15 @@ export function AgentsPage() {
             {a.role&&<span className="text-ui-tiny font-semibold text-feature-gold-ink">{String(a.role)}</span>}
             <p className="line-clamp-2" title={a.description || ""}>{a.description || t('agents.noDescription')}</p>
             <div className="my-2 h-px bg-surface-warm" />
-            {(() => {
-              const providerName =
-                providers.value.find((p) => p.id === a.providerId)?.name ||
-                (a.providerId ? t('agents.providerMissing') : t('agents.modelInChat'));
-              const modelId =
-                a.model || enabledProviders.find((p) => p.id === a.providerId)?.model || "";
-              const shown = modelCardLabel(providerName, modelId);
-              return (
-                <div className="mt-auto flex flex-col gap-1 border-t border-divider-soft pt-3 text-xs text-muted">
-                  <span className="break-words">
-                    <Sparkles size={15} />{" "}
-                    {shown.provider}
-                  </span>
-                  {a.providerId && (
-                    <span className="break-words" title={modelId || undefined}>
-                      {shown.model || t('agents.modelNeeded')}
-                    </span>
-                  )}
-                  <a href={"#/chat?agent="+encodeURIComponent(a.id)} className="mt-1 inline-flex items-center gap-1 font-semibold text-brand hover:underline">{t('agents.chatWith')} <ArrowRight size={13}/></a>
-                </div>
-              );
-            })()}
+            <div className="mt-auto flex flex-col gap-1 border-t border-divider-soft pt-3 text-xs text-muted">
+              <span>
+                <Sparkles size={15} />{" "}
+                {providers.value.find((p) => p.id === a.providerId)?.name ||
+                  (a.providerId ? t('agents.providerMissing') : t('agents.modelInChat'))}
+              </span>
+              {a.providerId&&<span>{a.model || enabledProviders.find(p=>p.id===a.providerId)?.model || t('agents.modelNeeded')}</span>}
+              <a href={"#/chat?agent="+encodeURIComponent(a.id)} className="mt-1 inline-flex items-center gap-1 font-semibold text-brand hover:underline">{t('agents.chatWith')} <ArrowRight size={13}/></a>
+            </div>
           </Panel>
         ))}
       </div>
