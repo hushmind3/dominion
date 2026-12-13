@@ -27,7 +27,8 @@ const binding=(kind,id)=>({
 test('connection navigation keeps the original seven tabs and no new workspace menu',()=>{
  const ids=[...page.matchAll(/\{id:'(channels|quick-connect|market|installed|skills|plugins|capabilities)'/g)].map(match=>match[1])
  assert.deepEqual(ids,['channels','quick-connect','market','installed','skills','plugins','capabilities'])
- assert.equal((page.match(/className="connection-tabs"/g)||[]).length,1)
+ assert.equal((page.match(/aria-label=\{english\?'Connections and extensions':'연결 및 확장 기능'\}/g)||[]).length,1)
+ assert.match(page,/\[&>\[aria-current\]\]:bg-brand-subtle/)
  assert.match(page,/CapabilitiesPage embedded/)
 })
 

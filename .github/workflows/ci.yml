@@ -11,6 +11,8 @@ on:
       - 'crates/dominion-algorithms/**'
       - 'crates/dominion-harness/**'
       - 'crates/dominion-agent-sdk/**'
+      - 'crates/dominion-foundation/**'
+      - 'rust-toolchain.toml'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/ci.yml'
@@ -27,6 +29,8 @@ on:
       - 'crates/dominion-algorithms/**'
       - 'crates/dominion-harness/**'
       - 'crates/dominion-agent-sdk/**'
+      - 'crates/dominion-foundation/**'
+      - 'rust-toolchain.toml'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/ci.yml'
@@ -54,6 +58,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Native infrastructure contracts (dev profile)
         run: cargo test --locked -p dominion-core --lib
+      - name: Foundation crate (identity proof, vocabulary, config)
+        run: cargo test --locked -p dominion-foundation --lib
       - name: Concurrent experience usage and revoked scope isolation
         run: cargo test --locked --bin dominion concurrent_experience_uses_are_atomic_and_scope_scoped
       - name: Evidence-derived per-agent growth is exactly once across crashes
@@ -298,7 +304,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '24.22.1'
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: SQLite, native runtime and Windows toolchain validation
@@ -326,7 +332,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '24.22.1'
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install frontend dependencies
@@ -356,7 +362,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '24.22.1'
       - name: Shared Run/Event SDK typecheck and reconnect contracts
         run: |
           npm install --prefix packages/sdk-typescript --no-audit --no-fund
@@ -384,7 +390,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '24.22.1'
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Build real backend and production frontend

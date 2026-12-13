@@ -14,7 +14,7 @@
 #[allow(dead_code)]
 #[path = "../addons/strategies/plan_quality.rs"]
 mod plan_quality;
-#[path = "../fields.rs"]
+#[path = "../../crates/dominion-foundation/src/fields.rs"]
 mod fields;
 
 use futures_util::StreamExt;

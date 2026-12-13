@@ -34,6 +34,9 @@ pub struct AppState {
     pub policy_settlement: Arc<Mutex<()>>,
     /// Identity of this engine process, used to own durable run leases.
     pub instance_id: String,
+    /// Secret proving this process is the user's engine (never sent over
+    /// HTTP; see dominion_foundation::identity).
+    pub identity_token: std::sync::Arc<String>,
     /// Explicit maintenance flag. While true, non-GET writes are rejected.
     pub maintenance: Arc<std::sync::atomic::AtomicBool>,
     /// Serializes backup restore transactions even if multiple HTTP requests race.
@@ -52,6 +55,8 @@ impl AppState {
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let identity_token =
+            std::sync::Arc::new(crate::identity::load_or_create_token(&config.data_dir));
         Self {
             config,
             store,
@@ -66,6 +71,7 @@ impl AppState {
             principle_learning: Arc::new(Mutex::new(())),
             policy_settlement: Arc::new(Mutex::new(())),
             instance_id,
+            identity_token,
             maintenance: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             restore_guard: Arc::new(tokio::sync::Mutex::new(())),
             plugin_host: Arc::new(tokio::sync::Mutex::new(crate::plugin_host::Host::default())),

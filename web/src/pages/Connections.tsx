@@ -326,7 +326,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  </div>
  return <div className={embedded?'w-full min-w-0':'mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6'}>
   {!embedded&&header}
-  {!embedded&&<nav className="connection-tabs" aria-label={english?'Connections and extensions':'연결 및 확장 기능'}>
+  {!embedded&&<nav className="mb-[18px] flex gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap border-b border-divider pb-2.5 [scroll-snap-type:x_proximity] [scrollbar-width:thin] [&>button]:flex [&>button]:min-h-10 [&>button]:shrink-0 [&>button]:items-center [&>button]:justify-center [&>button]:gap-1.5 [&>button]:rounded-[9px] [&>button]:px-[11px] [&>button]:py-2 [&>button]:text-ui-xs [&>button]:text-muted [&>button]:[scroll-snap-align:start] [&>button:hover]:bg-divider-soft [&>[aria-current]]:bg-brand-subtle [&>[aria-current]]:font-[650] [&>[aria-current]]:text-brand-hover min-[1150px]:grid min-[1150px]:grid-cols-7 min-[1150px]:overflow-x-visible min-[1150px]:[&>button]:min-w-0 min-[1150px]:[&>button]:text-center min-[1150px]:[&>button]:whitespace-normal" aria-label={english?'Connections and extensions':'연결 및 확장 기능'}>
    {tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare"
     aria-current={section===id?'page':undefined} onClick={()=>{setSection(id);setInfo('');setError('')}}>
     <Icon size={15}/>{label}

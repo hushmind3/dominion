@@ -173,7 +173,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
      {visibleFailureClass&&<p className="mt-1 text-rose-700">{visibleFailureClass}</p>}
      {record.reason&&<p className="mt-1 break-words text-rose-700">{record.reason}</p>}
     </div>}
-    <p className="mt-2 text-ui-micro leading-4 text-muted">{en
+    <p className="mt-2 text-ui-micro !leading-4 text-muted">{en
       ?'Breakdown values are pre-send estimates. Per-call values use provider reports when available; cache misses are never inferred from missing data.'
       :'구성별 숫자는 전송 전 추정치입니다. 호출별 수치는 가능한 경우 공급자 실측값을 사용하며, 캐시 정보가 없으면 0으로 표시하지 않습니다.'}</p>
     {ctx?.requiredOverBudget&&<p className="mt-2 text-ui-micro text-amber-800">{en?'Pre-send compiler estimated a capacity overflow; the provider wire is checked separately.':'컨텍스트 컴파일 단계에서 한도 초과가 추정됐습니다. 실제 전송 요청은 별도로 검사합니다.'}</p>}

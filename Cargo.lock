@@ -444,6 +444,7 @@ dependencies = [
  "dominion-algorithms",
  "dominion-core",
  "dominion-extensions",
+ "dominion-foundation",
  "enigo",
  "futures-util",
  "hmac",
@@ -502,6 +503,15 @@ name = "dominion-extensions"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "dominion-foundation"
+version = "0.1.0"
+dependencies = [
+ "hmac",
+ "sha2",
+ "uuid",
 ]
 
 [[package]]

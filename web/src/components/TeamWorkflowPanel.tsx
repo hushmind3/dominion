@@ -151,14 +151,14 @@ function TeamCard({team,summary,onCreated,initiallyOpen=false,agentNames}:{team:
     <h4 className="text-ui-base font-bold text-ink-soft">{en?'What the agents found':'AI 작업 결과'}</h4>
     <span className="text-ui-xs text-muted">{reports.length}{en?' reports':'개 결과'}</span>
    </div>
-   <p className="mt-1 text-ui-xs leading-5 text-muted">{en
+   <p className="mt-1 text-ui-xs !leading-5 text-muted">{en
     ?'These are saved worker answers; the code changes may still require your approval.'
     :'저장된 AI 답변입니다. 코드 수정 사항은 별도 승인·통합이 필요할 수 있습니다.'}</p>
    <div className="mt-3 space-y-3">
     {(showAllReports?reports:reports.slice(0,2)).map((report,index)=><article key={String(report.jobId||index)} className="rounded-lg border border-divider-quiet bg-surface-muted p-3">
      <strong className="block text-ui-xs text-muted-strong">{agentNames?.[String(report.agentId||'')]||String(report.agentId|| (en?'Agent':'AI'))}
       {report.stepId?' · '+String(report.stepId):''}</strong>
-     <p className="mt-2 whitespace-pre-wrap break-words text-ui-sm leading-6 text-ink-stone">{String(report.answer)}</p>
+     <p className="mt-2 whitespace-pre-wrap break-words text-ui-sm !leading-6 text-ink-stone">{String(report.answer)}</p>
     </article>)}
    </div>
    {reports.length>2&&<button type="button" onClick={()=>setShowAllReports(v=>!v)}
@@ -246,14 +246,14 @@ export function TeamWorkflowPanel({jobs,filterSessionId,agentNames}:{jobs?:Job[]
    {jobs===undefined&&<button type="button" onClick={refresh} className="text-ui-tiny text-muted underline">{en?'Refresh native jobs':'작업 기록 새로고침'}</button>}
    {parentTeams.map((team,index)=><TeamCard key={team.id} team={team} summary={jobMap} onCreated={refresh} agentNames={agentNames} initiallyOpen={Boolean(filterSessionId)&&index===0}/>)}
    {dependentJobs.length>0&&<section className="rounded-xl border border-divider bg-surface-muted p-3">
-    <h3 className="mb-2 flex items-center gap-2 text-ui-xs font-bold"><GitBranch size={14}/>{en?'Dependent delegated jobs':'의존성 있는 개별 위임 작업'}</h3>
+    <h3 className="mb-2 flex items-center gap-2 !text-ui-xs font-bold"><GitBranch size={14}/>{en?'Dependent delegated jobs':'의존성 있는 개별 위임 작업'}</h3>
     <p className="mb-2 text-ui-micro text-muted">{en?'The arrows below represent durable sibling job dependencies, not inferred order.':'개별 위임 작업의 저장된 선행 작업 ID를 그대로 표시합니다. 화면 순서로 의존성을 추정하지 않습니다.'}</p>
     <div className="space-y-2">{dependentJobs.map(job=><WorkerStep key={job.id} job={job} ids={independentStates} onCreated={refresh}
       step={{id:job.input?.teamStepId||job.id.slice(0,8),jobId:job.id,agentId:job.input?.agentId,
        profile:job.input?.delegationProfile,dependsOn:job.input?.dependsOnJobIds}}/>)}</div>
    </section>}
    {standaloneExternal.length>0&&<section className="rounded-xl border border-divider bg-surface-muted p-3">
-    <h3 className="mb-2 flex items-center gap-2 text-ui-xs font-bold"><Layers3 size={14}/>{en?'Standalone external inspections':'독립 외부 조사 기록'}</h3>
+    <h3 className="mb-2 flex items-center gap-2 !text-ui-xs font-bold"><Layers3 size={14}/>{en?'Standalone external inspections':'독립 외부 조사 기록'}</h3>
     <div className="space-y-2">{standaloneExternal.map(job=><div key={job.id} className="rounded-lg border border-divider-soft bg-white p-3">
      <div className="flex flex-wrap justify-between gap-2 text-ui-tiny"><strong className="min-w-0 break-words">{job.input?.prompt||job.id}</strong>
       <span className={'shrink-0 rounded border px-2 py-0.5 '+stateClass(job.status)}>{job.status}</span></div>

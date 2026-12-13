@@ -55,7 +55,15 @@ impl EngineConnection {
             .build()
             .map_err(|e| e.to_string())?;
         let standalone = std::env::var("DOMINION_DESKTOP_STANDALONE").ok().as_deref() == Some("1");
-        if !standalone && health(&client, "http://127.0.0.1:4317", None) {
+        // Borrowing an existing engine on the well-known port requires it to
+        // prove it holds the identity token from this app's data directory.
+        // Constant health strings alone would let any local process squat
+        // the port and become the trusted origin. When proof is missing we
+        // simply spawn our own engine below, as in the normal flow.
+        if !standalone
+            && identity_token(app_data)
+                .is_some_and(|token| health_verified(&client, "http://127.0.0.1:4317", &token))
+        {
             return Ok(Self {
                 origin: "http://127.0.0.1:4317".into(),
                 child: None,
@@ -164,6 +172,67 @@ fn preferred_listener(port: Option<u16>) -> Result<TcpListener, String> {
     }
     TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())
 }
+/// Read the engine identity token from the locations the engine writes it
+/// to. The token is only used locally to verify an HMAC proof; it is never
+/// sent over HTTP.
+fn identity_token(app_data: &Path) -> Option<String> {
+    let usable = |value: String| {
+        let trimmed = value.trim().to_string();
+        (trimmed.len() >= 32).then_some(trimmed)
+    };
+    if let Some(token) = std::env::var("DOMINION_ENGINE_TOKEN").ok().and_then(usable) {
+        return Some(token);
+    }
+    let mut candidates = Vec::new();
+    if let Some(path) = std::env::var_os("DOMINION_IDENTITY_FILE") {
+        candidates.push(PathBuf::from(path));
+    }
+    if let Some(data) = std::env::var_os("DOMINION_DATA") {
+        candidates.push(PathBuf::from(data).join("engine-identity.token"));
+    }
+    candidates.push(app_data.join("runtime").join("engine-identity.token"));
+    candidates
+        .iter()
+        .find_map(|path| fs::read_to_string(path).ok().and_then(usable))
+}
+fn identity_proof(token: &str, nonce: &str) -> String {
+    use hmac::{Hmac, Mac};
+    let mut mac =
+        Hmac::<sha2::Sha256>::new_from_slice(token.as_bytes()).expect("HMAC accepts any key length");
+    mac.update(b"dominion-engine-identity-v1:");
+    mac.update(nonce.as_bytes());
+    mac.finalize()
+        .into_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+fn is_verified_borrowed(value: &Value, token: &str, nonce: &str) -> bool {
+    if !is_dominion(value, None) {
+        return false;
+    }
+    let expected = identity_proof(token, nonce);
+    let Some(candidate) = value["identityProof"].as_str() else {
+        return false;
+    };
+    candidate.len() == expected.len()
+        && candidate
+            .bytes()
+            .zip(expected.bytes())
+            .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+            == 0
+}
+fn health_verified(client: &Client, origin: &str, token: &str) -> bool {
+    let nonce = uuid::Uuid::new_v4().to_string();
+    client
+        .get(format!("{origin}/api/health"))
+        .header("x-dominion-challenge", &nonce)
+        .send()
+        .ok()
+        .filter(|response| response.status().is_success())
+        .and_then(|response| response.json::<Value>().ok())
+        .is_some_and(|health| is_verified_borrowed(&health, token, &nonce))
+}
 fn health(client: &Client, origin: &str, instance: Option<&str>) -> bool {
     client
         .get(format!("{origin}/api/health"))
@@ -221,13 +290,29 @@ mod tests {
     #[test]
     fn existing_server_must_be_dominion_and_owned_server_must_match_instance() {
         let healthy = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust","instanceId":"ours"});
-        assert!(is_dominion(&healthy, None));
         assert!(is_dominion(&healthy, Some("ours")));
         assert!(!is_dominion(&healthy, Some("other")));
         assert!(!is_dominion(
             &json!({"ok":true,"service":"other","runtime":"rust","engine":"rust"}),
             None
         ));
+    }
+    #[test]
+    fn borrowed_server_must_prove_the_identity_token() {
+        let token = "a".repeat(64);
+        let nonce = "fresh-nonce";
+        // A squatter can copy every constant health field but not the proof.
+        let squatter = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust","instanceId":"ours"});
+        assert!(!is_verified_borrowed(&squatter, &token, nonce));
+        let forged = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust",
+            "identityProof": identity_proof(&"b".repeat(64), nonce)});
+        assert!(!is_verified_borrowed(&forged, &token, nonce));
+        let replayed = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust",
+            "identityProof": identity_proof(&token, "old-nonce")});
+        assert!(!is_verified_borrowed(&replayed, &token, nonce));
+        let genuine = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust",
+            "identityProof": identity_proof(&token, nonce)});
+        assert!(is_verified_borrowed(&genuine, &token, nonce));
     }
     #[test]
     fn occupied_remembered_port_uses_another_available_port() {

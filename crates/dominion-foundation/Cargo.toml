@@ -1,0 +1,11 @@
+[package]
+name = "dominion-foundation"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "DOMINION foundation vocabulary, runtime config, and local engine identity proof"
+
+[dependencies]
+hmac = "0.12"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }

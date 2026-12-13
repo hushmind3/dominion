@@ -217,8 +217,8 @@ export default function App(){
  },[navigate])
  return <OwnerProfileProvider><div className="h-dvh overflow-hidden bg-surface font-sans text-ink">
   <ContextMenu/>
-  <main inert={settingsOpen} className="h-dvh min-w-0">
-   {visited.chat&&<div hidden={mode!=='chat'} className="h-full page-chat"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}>
+  <main inert={settingsOpen} className="h-dvh min-w-0 [&_:where(h1)]:text-ui-heading [&_:where(h1)]:leading-[1.25] [&_:where(h1)]:tracking-[-.03em] [&_:where(h2)]:text-ui-xl [&_:where(h2)]:leading-[1.35] [&_:where(h2)]:tracking-[-.02em] [&_:where(h3)]:text-ui-body [&_:where(h3)]:leading-[1.45] [&_:where(p)]:leading-[1.65]">
+   {visited.chat&&<div hidden={mode!=='chat'} className="h-full"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}>
     <ChatPage key={chatDraft} active={mode==='chat'&&!settingsOpen} sessionId={chatRoute.session} initialAgent={chatRoute.agent} initialProvider={chatRoute.provider} initialModel={chatRoute.model} onSession={id=>{
      setChatRoute(previous=>({...previous,session:id}))
      if(locationState().page==='chat')navigate('chat',id)
@@ -227,11 +227,11 @@ export default function App(){
    {visited.rooms&&<div hidden={mode!=='rooms'} className="h-full page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}><RoomsPage active={mode==='rooms'&&!settingsOpen} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/></Suspense></PageLoadBoundary></div>}
 
   </main>
-  {settingsOpen&&<DialogBackdrop onDismiss={closeSettings}><div role="dialog" aria-modal="true" aria-label="설정" tabIndex={-1} className="workspace-settings fixed inset-0 h-dvh w-full max-w-[1440px] overflow-hidden border-divider bg-canvas shadow-2xl md:relative md:inset-auto md:h-[calc(100dvh-40px)] md:rounded-2xl md:border">
+  {settingsOpen&&<DialogBackdrop onDismiss={closeSettings}><div role="dialog" aria-modal="true" aria-label="설정" tabIndex={-1} className="fixed inset-0 h-dvh w-full max-w-[1440px] overflow-hidden border-divider bg-canvas shadow-2xl md:relative md:inset-auto md:h-[calc(100dvh-40px)] md:rounded-2xl md:border">
    <WorkspaceSidebar settingsOnly page={page} open collapsed={false} online={online} running={running} pending={pending} onNavigate={navigate} onNewChat={()=>navigate('chat')} onClose={closeSettings} navOpen={settingsNav} onToggleNav={toggleSettingsNav}/>
-   <div className={'workspace-settings-main ml-0 flex h-full min-w-0 flex-col '+(settingsNav?'md:ml-[216px]':'md:ml-14')}>
+   <div className={'ml-0 flex h-full min-w-0 flex-col '+(settingsNav?'md:ml-[216px]':'md:ml-14')}>
     <SettingsHeader page={page} online={online} build={engineBuild} onClose={closeSettings}/>
-    <div className="workspace-settings-content min-h-0 flex-1 overflow-y-auto pt-14 md:pt-0" data-page={page}>
+    <div className={'min-h-0 flex-1 overflow-y-auto pt-14 md:pt-0 '+(page==='extensions'?'flex flex-col':'')} data-page={page}>
      <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">화면 불러오는 중…</div>}>
       {page==='home'&&<HomePage navigate={navigate} pendingApprovals={pending}/>} 
       {page==='capabilities'&&<CapabilitiesPage navigate={navigate}/>}

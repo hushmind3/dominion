@@ -12,7 +12,15 @@ use std::time::Duration;
 use std::convert::Infallible;
 use futures_util::Stream;
 
-pub async fn health() -> Json<Value> {
+pub async fn health(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
+    // A verifier that can read the identity token file sends a fresh nonce;
+    // only the real engine can answer with the matching HMAC proof. The
+    // token itself never travels over HTTP.
+    let identity_proof = headers
+        .get(crate::identity::CHALLENGE_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .filter(|nonce| !nonce.is_empty() && nonce.len() <= 128)
+        .map(|nonce| crate::identity::proof(&state.identity_token, nonce));
     Json(json!({
         "ok": true,
         "service": "dominion",
@@ -22,6 +30,7 @@ pub async fn health() -> Json<Value> {
         "executionKernel": "dominion-core",
         "executionKernelOrigin": "branch1",
         "instanceId":std::env::var("DOMINION_ENGINE_INSTANCE").ok(),
+        "identityProof": identity_proof,
         "commit": crate::build_identity::running().commit,
         "branch": crate::build_identity::running().branch,
         "dirty": crate::build_identity::running().dirty,

@@ -116,5 +116,5 @@ function renderBlocks(text:string):ReactNode[]{
 
 export function ChatRichText({text}:{text:string}){
  const blocks=useMemo(()=>renderBlocks(text),[text])
- return <div className="chat-rich-text">{blocks}</div>
+ return <div>{blocks}</div>
 }

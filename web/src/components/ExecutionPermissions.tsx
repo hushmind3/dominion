@@ -52,7 +52,7 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
  const activePermission=permissionCopy[permissionMode]
  return <div className="relative">
   <Button type="button" variant="ghost" ref={permissionPanel.trigger} onClick={()=>onOpenChange(!open)}
-   className={'chat-permission inline-flex !min-h-9 items-center gap-2 !rounded-lg !border-0 !px-3 !text-ui-xs font-semibold '+(permissionMode==='full'?'!bg-amber-50 text-amber-700 hover:!bg-amber-100':'!bg-surface-soft text-ink-muted hover:!bg-surface-warm')}
+   className={'inline-flex !min-h-9 items-center gap-2 !rounded-lg !border-0 !px-3 !text-ui-xs font-semibold [&>svg]:shrink-0 max-[767px]:max-w-[108px] '+(permissionMode==='full'?'!bg-amber-50 text-amber-700 hover:!bg-amber-100':'!bg-surface-soft text-ink-muted hover:!bg-surface-warm')}
    title={t(activePermission.detail)} aria-label={t('chat.permissions')+': '+t(activePermission.label)} aria-expanded={open} aria-haspopup="dialog">
    {permissionMode==='full'?<ShieldAlert size={16}/>:<ShieldCheck size={16}/>}
    <span className="truncate">{t(activePermission.label)}</span><ChevronDown size={14}/>
