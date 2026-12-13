@@ -1,9 +1,8 @@
 // A screenshot or a copied image file becomes an ordinary attachment. Pasted
 // text keeps the browser's own behaviour; only image payloads are intercepted.
-export const CLIPBOARD_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
-
+/** Any image payload, including formats the composer will refuse by name. */
 export function isClipboardImage(type: string) {
-  return CLIPBOARD_IMAGE_TYPES.includes((type || '').toLowerCase())
+  return (type || '').toLowerCase().startsWith('image/')
 }
 
 function extension(type: string) {

@@ -8,8 +8,15 @@ const text = (value, type = 'text/plain') => new File([value], '', {type})
 test('only image payloads are treated as pasted images', () => {
   assert.equal(isClipboardImage('image/png'), true)
   assert.equal(isClipboardImage('IMAGE/JPEG'), true)
+  assert.equal(isClipboardImage('image/tiff'), true)
   assert.equal(isClipboardImage('text/plain'), false)
   assert.equal(isClipboardImage(''), false)
+})
+
+test('an unsupported image format still reaches the composer so it can explain', () => {
+  const files = clipboardImageFiles({files: [new File(['x'], '', {type: 'image/tiff'})], items: []})
+  assert.equal(files.length, 1)
+  assert.match(files[0].name, /^pasted-image-\d{8}-\d{6}\.tiff$/)
 })
 
 test('a screenshot on the clipboard becomes a named png attachment', () => {
