@@ -399,11 +399,8 @@ fn private_model_endpoint(base_url:&str,kind:&str)->bool {
         Err(_)=>false,
     }
 }
-/// `device/...` is another of the owner's own machines, reached only through
-/// the Cloud relay. A relay timeout or error has no equivalent hosted model:
-/// substituting one answers the turn with a different engine than the PC model
-/// the user picked (and, in a room, changes who speaks), which is exactly the
-/// silent swap to avoid. The relay's own error is shown as it is.
+/// A `device/...` model is another of the owner's machines behind the relay,
+/// so a miss or timeout there shows its own error instead of a hosted model.
 fn is_device_relay_model(model:&str)->bool {
     model.trim().to_ascii_lowercase().starts_with("device/")
 }
@@ -431,11 +428,8 @@ async fn fallback_candidates(
     messages: &[Value],
     tools: &[Value],
 ) -> Vec<ProviderRef> {
-    // A device relay is bound to one machine and one model. Never let a slow
-    // or failed relay hand the turn to a cloud model silently.
-    if is_device_relay_model(&primary.model) {
-        return Vec::new();
-    }
+    // A device relay is bound to one machine and one model.
+    if is_device_relay_model(&primary.model) { return Vec::new(); }
     let fixed_chars = fixed_prompt_chars(messages);
     let native_schema_chars = tools.iter()
         .map(|tool| tool.to_string().chars().count()).sum::<usize>();
@@ -553,13 +547,9 @@ fn fill_estimated_usage(messages:&[Value],tools:&[Value],completion:&mut Complet
 /// and a cold local GPU (prompt prefill + KV build) is legitimately slow
 /// without being unhealthy. Local routes are therefore never marked slow.
 fn should_mark_slow(candidate: &ProviderRef, elapsed: std::time::Duration) -> bool {
-    // A device relay is the owner's own machine behind a slow link: its model
-    // load plus prefill can legitimately pass the cloud threshold, and the
-    // relay deadline is 100 s, so parking it would drop the user's own PC from
-    // the next rounds.
-    if candidate.local || is_device_relay_model(&candidate.model) {
-        return false;
-    }
+    // A device relay is the owner's own machine behind a slow link, and the
+    // relay deadline is 100 s, so do not park it as an unhealthy cloud route.
+    if candidate.local || is_device_relay_model(&candidate.model) { return false; }
     elapsed >= std::time::Duration::from_secs(60)
 }
 
