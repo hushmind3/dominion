@@ -61,16 +61,6 @@ pub(super) fn room_persona_identity(state:&AppState,request:&TurnRequest)->(Stri
     persona_identity(state,request)
 }
 
-#[allow(dead_code)] // compatibility wrapper for tests and old callers
-pub(super) fn system_prompt(
-    state: &AppState,
-    request: &TurnRequest,
-    session_id: &str,
-    query: &str,
-) -> String {
-    system_prompt_with_snapshot(state, request, session_id, query, None)
-}
-
 /// Prompt text plus the exact context records that produced it.
 pub(crate) struct PromptContext {
     pub prompt: String,
@@ -82,27 +72,8 @@ pub(crate) struct PromptContext {
 }
 
 /// Builds the prompt from the execution's frozen strategy snapshot instead of
-/// re-querying the improvement table mid-turn.
-pub(super) fn system_prompt_with_snapshot(
-    state: &AppState,
-    request: &TurnRequest,
-    session_id: &str,
-    query: &str,
-    improvements: Option<&[Value]>,
-) -> String {
-    system_prompt_with_manifest(state, request, session_id, query, improvements).prompt
-}
-
-pub(super) fn system_prompt_with_manifest(
-    state: &AppState,
-    request: &TurnRequest,
-    session_id: &str,
-    query: &str,
-    improvements: Option<&[Value]>,
-) -> PromptContext {
-    system_prompt_with_manifest_at(state, request, session_id, query, improvements, None)
-}
-
+/// re-querying the improvement table mid-turn. One entry point: the older
+/// snapshot/manifest wrappers only forwarded here and doubled this path.
 pub(super) fn system_prompt_with_manifest_at(
     state: &AppState,
     request: &TurnRequest,
@@ -261,7 +232,14 @@ pub(super) fn system_prompt_with_manifest_at(
         prompt.push_str(extra);
     }
     if custom_prompt.is_none() && request.effective_reasoning_language() == Some("ko") {
+        // The no-tool path already fits inside one message: a chat turn cannot
+        // run code, so the full work-turn language contract (tool reasoning,
+        // verbatim commands) is boilerplate here. Work turns keep it.
+        let no_tool_turn=!request.tools_enabled || !request.tools_execution_enabled;
         if social { prompt.push_str("\n한국어로 답하십시오."); }
+        else if request.direct_chat && no_tool_turn {
+            prompt.push_str("\n\n언어 지침: 최종 답변과 필요한 추론은 한국어로 작성하십시오.");
+        }
         else {
             prompt.push_str("\n\n언어 지침: 추론·생각의 설명과 최종 답변은 한국어로 작성하십시오. 도구 실행 뒤 이어지는 추론도 한국어로 유지하십시오. 코드·명령어·파일명·고유명사는 원문을 유지하고, 사용자가 다른 언어를 명시하면 그 요청을 따르십시오.");
         }

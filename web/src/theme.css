@@ -41,6 +41,8 @@
 .connection-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;flex-shrink:0;min-height:40px;padding:8px 11px;scroll-snap-align:start;border-radius:9px;font-size:var(--text-ui-xs);color:var(--color-muted)}
 .connection-tabs button:hover{background:var(--color-divider-soft)}
 .connection-tabs [aria-current]{background:var(--color-brand-subtle);color:var(--color-brand-hover);font-weight:650}
+/* One line per tab: each surface states what it owns instead of repeating a neighbour. */
+.connection-tab-hint{margin:-10px 0 16px;font-size:var(--text-ui-tiny);line-height:1.5;color:var(--color-muted);overflow-wrap:anywhere}
 @media(min-width:1150px){
  .connection-tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));overflow-x:visible}
  .connection-tabs button{min-width:0;white-space:normal;text-align:center}

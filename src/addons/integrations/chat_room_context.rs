@@ -926,7 +926,8 @@ mod tests {
             assert!(prompt.find(persona).unwrap()>=common.len(),
                 "the individual persona must follow the reusable common prefix");
             assert_eq!(prompt.matches(persona).count(),1);
-            let private=context::system_prompt(&state,&request,"private-chat","");
+            let private=context::system_prompt_with_manifest_at(
+                &state,&request,"private-chat","",None,None).prompt;
             assert!(private.starts_with(&context::identity_prefix(&state,&request).0));
             let mut changed_room=room.clone();changed_room["topic"]=json!("different topic");
             changed_room["agentIds"]=json!([id]);

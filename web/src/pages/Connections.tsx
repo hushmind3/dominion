@@ -12,6 +12,7 @@ import {Action,FormField,Notice,Panel,useRemote} from '../components/UI'
 import {t,useLocale,type LocaleKey} from '../i18n'
 import {ExtensionsPage,type ExtensionTab} from './Extensions'
 import {SdkIntegrationPanel} from './extensions/SdkIntegrationPanel'
+import {InstalledInventory} from './extensions/InstalledInventory'
 import {CapabilitiesPage} from './Capabilities'
 import {ConnectedAccounts} from '../components/ConnectedAccounts'
 import {
@@ -20,6 +21,23 @@ import {
 } from '../utils/connectionState'
 
 type Section='channels'|'quick-connect'|'capabilities'|ExtensionTab
+/** Tab ids a hash route may open; anything else falls back to channels. */
+const sectionIds=['channels','quick-connect','market','installed','skills','plugins','capabilities'] as const
+/** One line per tab so a duplicated-looking label cannot be mistaken for
+ *  another surface. Each entry says what the tab owns and where the
+ *  neighbouring feature lives instead. */
+const tabHints:Record<string,{ko:string;en:string}>={
+ channels:{ko:'디스코드·텔레그램 같은 대화 채널을 회의실이나 에이전트에 연결합니다. 모델 연결은 모델 설정에서 합니다.',en:'Connects chat channels such as Discord or Telegram to a room or agent. Model connections live in Models.'},
+ 'quick-connect':{ko:'GitHub 같은 서비스 계정의 OAuth 인증만 다룹니다. 모델 로그인은 모델 설정 > 계정 인증에 있습니다.',en:'OAuth service accounts such as GitHub only. Model sign-in lives in Models > Account sign-in.'},
+ market:{ko:'레지스트리에서 플러그인·MCP 서버를 검색하고 설치합니다. 설치는 여기서 한 번만 합니다.',en:'Searches and installs plugins and MCP servers from the registry. Installation happens here once.'},
+ installed:{ko:'설치·등록된 스킬·MCP 서버·플러그인을 위에서 한눈에 보고 바로 끄거나 삭제합니다. 검색·설치는 MCP 마켓에서 합니다.',en:'Every installed or registered skill, MCP server and plugin, with turn-off and remove in place. Search and install stay in the marketplace.'},
+ skills:{ko:'작업 지침을 저장·활성화하는 스킬입니다. 도구나 연결이 아니라 모델이 읽는 지침입니다.',en:'Skills store and enable instructions for the model, not tools or connections.'},
+ plugins:{ko:'SDK 앱 등록과 실행 기록을 봅니다. 플러그인 설치는 MCP 마켓에서 합니다.',en:'Registers SDK apps and shows their runs. Plugin installation stays in the marketplace.'},
+ capabilities:{ko:'모델이 쓸 수 있는 내장 도구 목록입니다. 여기서는 연결하지 않으며, 채널 연결은 첫 탭에서 합니다.',en:'Lists the built-in tools a model may use. Nothing is connected here; channels connect in the first tab.'},
+}
+function initialSection(value:string):Section{
+ return (sectionIds as readonly string[]).includes(value)?value as Section:'channels'
+}
 type Editor={entry:ChannelEntry;record:ChannelDraft}
 const groups=[
  {id:'all',name:'conn.group.all'},
@@ -237,7 +255,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
  </DialogBackdrop>
 }
 
-export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:boolean}={}){
+export function ConnectionsPage({kind,embedded=false,initialSection:requestedSection=''}:{kind?:string;embedded?:boolean;initialSection?:string}={}){
  const locale=useLocale()
  const english=locale==='en'
  const registry=useRemote<ChannelEntry[]>('/api/channels/catalog',[])
@@ -245,7 +263,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  const agents=useRemote<any[]>('/api/agents',[])
  const rooms=useRemote<any[]>('/api/rooms',[])
  const providers=useRemote<any[]>('/api/providers',[])
- const [section,setSection]=useState<Section>('channels')
+ const [section,setSection]=useState<Section>(()=>initialSection(requestedSection))
  const [query,setQuery]=useState('')
  const [category,setCategory]=useState('all')
  const [onlyConfigured,setOnlyConfigured]=useState(false)
@@ -328,13 +346,16 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
   {!embedded&&header}
   {!embedded&&<nav className="connection-tabs" aria-label={english?'Connections and extensions':'연결 및 확장 기능'}>
    {tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare"
+    title={english?tabHints[id]?.en:tabHints[id]?.ko}
     aria-current={section===id?'page':undefined} onClick={()=>{setSection(id);setInfo('');setError('')}}>
     <Icon size={15}/>{label}
    </Button>)}
   </nav>}
+  {!embedded&&<p role="note" className="connection-tab-hint">{english?tabHints[section]?.en:tabHints[section]?.ko}</p>}
   {section==='quick-connect'&&<ConnectedAccounts/>}
   {section==='capabilities'&&<CapabilitiesPage embedded navigate={page=>setSection(page==='extensions'?'market':'channels')}/>}
   {!embedded&&section==='plugins'&&<SdkIntegrationPanel/>}
+  {section==='installed'&&!embedded&&<InstalledInventory/>}
   {section!=='channels'&&section!=='quick-connect'&&section!=='capabilities'&&<ExtensionsPage key={section} section={section} embedded/>}
   {section==='channels'&&<>
    <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">

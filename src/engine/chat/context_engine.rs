@@ -74,6 +74,27 @@ pub(super) struct CompiledPrivate {
     pub accounting: Value,
 }
 
+/// Recent-exchange allowance for a turn that cannot act. Korean text is about
+/// one character per token here, so this is roughly the last 6k characters.
+const CONVERSATIONAL_HISTORY_TOKENS: usize = 6_000;
+
+/// A bare "continue" is not a chat message: it resumes whatever task the last
+/// turns were doing, so it keeps the full model-window history. Tool verbs and
+/// Korean continuations are already in `private_tool_request`; these are the
+/// words it deliberately leaves to the model.
+fn resumes_previous_task(query: &str) -> bool {
+    let compact = query
+        .to_lowercase()
+        .chars()
+        .filter(|ch| ch.is_alphanumeric())
+        .collect::<String>();
+    matches!(
+        compact.as_str(),
+        "continue" | "goon" | "proceed" | "next" | "yes" | "ok" | "okay"
+            | "계속" | "계속해" | "계속하자" | "이어서" | "이어" | "다음" | "응" | "네" | "넵"
+    )
+}
+
 /// Context capacity is an upper limit, not a request to fill the model.
 pub(super) fn compile_private(
     state: &AppState,
@@ -114,11 +135,24 @@ pub(super) fn compile_private(
     // Compaction owns the boundary; never silently drop unrepresented turns,
     // the latest owner message, or half of an assistant/tool exchange.
     let summary_tokens=state.store.get(crate::kinds::session::SESSION_COMPACTION,session_id).and_then(|row|row["summary"].as_str().map(room_context::estimate)).unwrap_or(0);
-    let history_target_tokens=crate::engine::compact::history_budget(
+    let window_target_tokens=crate::engine::compact::history_budget(
         provider_context_tokens,provider_max_output_tokens,fixed_tokens.saturating_add(summary_tokens));
+    // A turn with no action request cannot use a tool, so it does not need the
+    // transcript of an older task. A 100-turn coding session used to be resent
+    // in full for a single "오늘 좀 피곤하네", which is the 2k-20k tokens the
+    // owner saw per casual reply. Conversational turns keep the recent
+    // exchange only; the durable transcript, compaction and owner profile are
+    // untouched and every work turn still receives the model-window budget.
+    let conversational=!dominion_algorithms::tool_selection::private_tool_request(query)
+        && !resumes_previous_task(query);
+    let history_target_tokens=if conversational {
+        window_target_tokens.min(CONVERSATIONAL_HISTORY_TOKENS)
+    } else { window_target_tokens };
+    // The byte budget is the same 4-bytes-per-token convention the accounting
+    // reports; the selector keeps the newest owner message regardless.
     let history_byte_budget=history_target_tokens.saturating_mul(4);
     let selected=context::history(state,session_id,request.agent_id.as_deref(),
-        Some(usize::MAX))?;
+        Some(history_byte_budget))?;
     let history=if is_social_turn(query) || is_generic_capabilities_turn(query) {
         // "Hello" after a 100-turn coding task must not rebill the whole
         // coding transcript. This is an explicit fresh context epoch; the
@@ -144,6 +178,8 @@ pub(super) fn compile_private(
         "fixedTokens":fixed_tokens,
         "historyTokenBudget":history_target_tokens,
         "historyByteBudget":history_byte_budget,
+        "historyPolicy":if conversational {"recent-conversation"}else{"model-window"},
+        "modelWindowHistoryTokens":window_target_tokens,
         "historyItems":history.len(),
         "totalInputTokens":accounted_input,
         "requiredOverBudget":(accounted_input as u64).saturating_add(reserve)>capacity,
@@ -271,6 +307,50 @@ mod tests {
         assert_eq!(capabilities.history.len(),1,
             "a standalone capability question must not replay old task receipts");
         assert!(greeting.history[0]["content"].as_str().unwrap().contains("owner-39:"));
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn casual_chat_keeps_the_recent_exchange_instead_of_the_whole_transcript() {
+        use crate::{config::Config,db::Store,vault::Vault};
+        let dir=std::env::temp_dir().join(format!(
+            "dominion-casual-history-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(config.clone(),
+            Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private:casual"})).unwrap();
+        for i in 0..30 {
+            state.store.write_message(&json!({"session_id":"private:casual",
+                "role":"user","content":format!("owner-{i}:{}", "A".repeat(1_400)),
+                "metadata":{"authorKind":"owner"}})).unwrap();
+            state.store.write_message(&json!({"session_id":"private:casual",
+                "role":"assistant","content":format!("answer-{i}:{}", "B".repeat(1_400))})).unwrap();
+        }
+        let request=TurnRequest::from_value(&json!({"input":"오늘 좀 피곤하네",
+            "toolsEnabled":false,"toolsExecutionEnabled":false})).unwrap();
+        let casual=compile_private(&state,&request,"private:casual","오늘 좀 피곤하네",
+            None,None,None,None,&[]).unwrap();
+        let budget=casual.accounting["historyByteBudget"].as_u64().unwrap() as usize;
+        let total=casual.history.iter()
+            .map(|message|message["content"].as_str().unwrap_or("").len()).sum::<usize>();
+        assert_eq!(casual.accounting["historyPolicy"],"recent-conversation");
+        assert_eq!(budget,CONVERSATIONAL_HISTORY_TOKENS*4);
+        assert!(total<=budget+4_000,
+            "casual history {total} bytes must stay inside its {budget}-byte budget");
+        assert!(casual.history.len()<60,"casual chat must not resend the whole transcript");
+        assert!(casual.history.last().unwrap()["content"].as_str().unwrap().contains("answer-29:"),
+            "the newest exchange is always kept");
+        // Work turns and bare continuations keep the model-window budget.
+        let work=compile_private(&state,&request,"private:casual","이 파일 고쳐줘",
+            None,None,None,None,&[]).unwrap();
+        assert_eq!(work.accounting["historyPolicy"],"model-window");
+        assert!(work.accounting["historyByteBudget"].as_u64().unwrap()>budget as u64);
+        let follow=compile_private(&state,&request,"private:casual","continue",
+            None,None,None,None,&[]).unwrap();
+        assert_eq!(follow.accounting["historyPolicy"],"model-window",
+            "a bare continuation resumes the previous task, not a new chat epoch");
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }

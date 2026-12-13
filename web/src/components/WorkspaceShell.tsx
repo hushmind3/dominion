@@ -13,6 +13,11 @@ export const navigation:{title:LocaleKey;items:NavItem[];collapsible?:boolean}[]
 const items=navigation.flatMap(g=>g.items)
 export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onNavigate,onNewChat,onClose,settingsOnly=false,navOpen=true,onToggleNav}:{settingsOnly?:boolean;page:PageId;open:boolean;collapsed:boolean;online:boolean;running:number;pending:number;onNavigate:(id:PageId)=>void;onNewChat:()=>void;onClose:()=>void;navOpen?:boolean;onToggleNav?:()=>void}){
  useLocale()
+ // The 56px rail keeps only the mark and the menu button. The status row is
+ // rendered as its dot alone, because a wrapped "Rust 엔진 연결됨" label
+ // stacked one syllable per line in the rail.
+ const rail=settingsOnly&&!navOpen
+ const status=online?t('shell.engineConnected'):t('shell.engineDisconnected')
  return <>
   {!settingsOnly&&open&&<Button variant="bare" type="button" className="fixed inset-0 z-40 bg-slate-900/40 min-[520px]:hidden" aria-label={t('shell.menuClose')} onClick={onClose}/>}
   <aside aria-label={t('shell.mainNav')} className={(settingsOnly?'absolute inset-y-0 left-0 z-10 flex max-md:bottom-auto max-md:top-13 max-md:h-14 max-md:w-full max-md:flex-row max-md:border-r-0 max-md:border-b max-md:translate-x-0 max-md:[&>div]:hidden':'fixed inset-y-0 left-0 z-50 flex')+' w-[216px] flex-col border-r border-divider-warm bg-divider-soft text-ink-warm transition-[width,transform] duration-200 '+(settingsOnly&&!navOpen?'settings-nav-collapsed ':'')+(!settingsOnly?'max-[519px]:-translate-x-full ':'')+(collapsed?'min-[520px]:-translate-x-full ':'')+(open?'max-[519px]:translate-x-0':'')}>
@@ -32,9 +37,11 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onN
     </section>)}
    </nav>
    <OwnerProfileEditor/>
-   <div className="flex h-14 shrink-0 items-center gap-2.5 border-t border-divider-warm px-5">
-    <span className={'size-2 rounded-full '+(online?'bg-emerald-500':'bg-rose-400')}/>
-    <span className="text-ui-tiny text-muted-strong">{online?t('shell.engineConnected'):t('shell.engineDisconnected')}</span>
+   <div className={(rail?'justify-center px-0 ':'px-5 ')+'flex h-14 shrink-0 items-center gap-2.5 border-t border-divider-warm'} title={rail?status:undefined}>
+    <span aria-hidden className={'size-2 shrink-0 rounded-full '+(online?'bg-emerald-500':'bg-rose-400')}/>
+    {rail
+      ? <span className="sr-only">{status}</span>
+      : <span className="truncate whitespace-nowrap text-ui-tiny text-muted-strong">{status}</span>}
    </div>
   </aside>
  </>

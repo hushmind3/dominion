@@ -408,7 +408,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     setCommandInfo(t('chat.cmd.tools',{count:found.filter(x=>x.name).length,list:found.filter(x=>x.name).map(x=>x.name).join(' · ')}));return;
    }
    if(name==='mcp'){
-    if(!arg){window.location.hash='#/extensions';return}
+    if(!arg){window.location.hash='#/connections?section=market';return}
     if(arg==='list'){
      const servers=await get<{name?:string;transport?:string;enabled?:boolean}[]>('/api/mcp');
      setCommandInfo(servers.length?servers.map(server=>'• '+(server.name||'MCP')+' · '+(server.enabled===false?'비활성':'활성')+' · '+(server.transport||'stdio')).join('\n'):'등록된 MCP 서버가 없습니다.');
@@ -422,7 +422,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     return;
    }
    if(['skills','memory','agents','settings'].includes(name)){
-    window.location.hash='#/'+(name==='skills'?'extensions':name);return;
+    // Skills are one tab of the settings connection surface, not a second page.
+    window.location.hash=name==='skills'?'#/connections?section=skills':'#/'+name;return;
    }
    if(!current)throw Error(t('chat.cmd.noSession'));
    if(name==='name'){
