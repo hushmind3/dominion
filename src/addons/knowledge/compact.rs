@@ -5,6 +5,11 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 const KEEP_RECENT: usize = 6;
+/// Compaction runs before the route window is exhausted, so a large-context
+/// model never accumulates 100K+ tokens before its first checkpoint. The
+/// latest working share is proportional to each route's own declared history
+/// budget: no fixed token cap, so a 256K engine keeps its full headroom.
+const COMPACT_SHARE: (usize, usize) = (4, 5);
 const RETRY_COOLDOWN: Duration = Duration::from_secs(60);
 const SUMMARY_OUTPUT: u64 = 2048;
 
@@ -21,6 +26,15 @@ pub fn history_budget(context: Option<u64>, output: Option<u64>, fixed: usize) -
     let capacity = usize::try_from(context_capacity(context)).unwrap_or(usize::MAX);
     let reserve = usize::try_from(output_reserve(context,output)).unwrap_or(usize::MAX);
     capacity.saturating_sub(reserve.saturating_add(fixed))
+}
+
+/// Old rows are summarized once the unsummarized history reaches this share of
+/// the route's own history budget. The share is the only rule: a declared
+/// 256K route keeps its proportional headroom for tool exchanges and skills,
+/// and only a route that actually reports a smaller window compacts sooner.
+pub fn compaction_threshold(context: Option<u64>, output: Option<u64>, fixed: usize) -> usize {
+    let (numerator, denominator) = COMPACT_SHARE;
+    history_budget(context, output, fixed).saturating_mul(numerator) / denominator
 }
 
 /// Missing metadata retains the legacy operating estimate, not a model claim.
@@ -217,8 +231,7 @@ pub async fn before_turn<F>(
     }
     for _ in 0..4 {
         let summary_tokens=state.store.get(crate::kinds::session::SESSION_COMPACTION,session).and_then(|row|row["summary"].as_str().map(crate::engine::chat::estimate_context)).unwrap_or(0);
-        let threshold = history_budget(context, output, fixed_tokens.saturating_add(summary_tokens))
-            .saturating_mul(9) / 10;
+        let threshold = compaction_threshold(context, output, fixed_tokens.saturating_add(summary_tokens));
         let rows = unsummarized(state, session)?;
         if tail_tokens(&rows) < threshold || cut_before_recent_turns(&rows) == 0 {
             return Ok(());
@@ -237,8 +250,7 @@ pub async fn before_turn<F>(
     let summary_tokens=state.store.get(crate::kinds::session::SESSION_COMPACTION,session)
         .and_then(|row|row["summary"].as_str().map(crate::engine::chat::estimate_context)).unwrap_or(0);
     let rows=unsummarized(state,session)?;
-    let threshold=history_budget(context,output,fixed_tokens.saturating_add(summary_tokens))
-        .saturating_mul(9)/10;
+    let threshold=compaction_threshold(context,output,fixed_tokens.saturating_add(summary_tokens));
     if tail_tokens(&rows)<threshold || cut_before_recent_turns(&rows)==0 {return Ok(());}
     Err("이전 대화가 길어 일부 압축을 완료했습니다. 같은 세션에서 다시 이어가십시오.".into())
 }
@@ -289,6 +301,28 @@ mod tests {
             crate::engine::chat::estimate_context("[user] 안녕하세요") + 8
         );
     }
+    #[test]
+    fn compaction_starts_at_eighty_percent_of_each_routes_own_budget() {
+        // A 256K route compacts near 200K, not at a fixed small cap.
+        assert_eq!(compaction_threshold(Some(262144), Some(8192), 1024), 202342);
+        // An unreported route still uses the conservative fallback window.
+        assert_eq!(compaction_threshold(None, None, 1024), 27648 * 4 / 5);
+        // A small route compacts at its own share.
+        assert_eq!(compaction_threshold(Some(4096), Some(2048), 1024), 819);
+        // No fixed cap: larger declared windows keep proportionally more room.
+        let mut previous = 0;
+        for context in [8192u64, 32768, 65536, 131_072, 262_144, 1_048_576] {
+            let threshold = compaction_threshold(Some(context), None, 2048);
+            assert_eq!(
+                threshold,
+                history_budget(Some(context), None, 2048) * 4 / 5,
+                "{context} must use its own budget share"
+            );
+            assert!(threshold > previous, "{context} must not be capped at a fixed value");
+            previous = threshold;
+        }
+    }
+
     #[test]
     fn protected_rows_stop_compaction_and_never_enter_the_summary() {
         // An ordinary conversation with a protected row at index 2. The
