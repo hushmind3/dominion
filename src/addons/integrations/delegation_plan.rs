@@ -6,14 +6,28 @@
 //! job's own task folder under the data directory, never in the source
 //! worktree, so it cannot leak into a frozen patch or a user's repository.
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 pub(crate) const PLAN_FILE: &str = "plan.md";
 const MAX_PLAN_CHARS: usize = 20_000;
 
-/// The job's task folder: `<data_dir>/delegation-plans/<jobId>/`.
+/// Team children use ids such as `team:<uuid>:worker:0`, and Windows rejects
+/// ':' in a file name. Keep only portable characters and append a short
+/// digest of the raw id, so two different jobs never share a folder.
+fn folder_name(job_id: &str) -> String {
+    let safe = job_id.chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') { ch } else { '-' })
+        .collect::<String>();
+    let safe = safe.trim_matches(|ch| ch == '-' || ch == '.').chars().take(60).collect::<String>();
+    let digest = Sha256::digest(job_id.as_bytes());
+    let short = digest.iter().take(4).map(|byte| format!("{byte:02x}")).collect::<String>();
+    if safe.is_empty() { format!("job-{short}") } else { format!("{safe}-{short}") }
+}
+
+/// The job's task folder: `<data_dir>/delegation-plans/<portable job id>/`.
 pub(crate) fn plan_path(data_dir: &Path, job_id: &str) -> PathBuf {
-    data_dir.join("delegation-plans").join(job_id).join(PLAN_FILE)
+    data_dir.join("delegation-plans").join(folder_name(job_id)).join(PLAN_FILE)
 }
 
 fn serialize(path: &Path) -> String {
@@ -127,7 +141,11 @@ mod tests {
         let seeded = seed(&dir, "job-1", "결제 화면의 재시도 로직을 고친다", "implementation",
             Some("/tmp/worktree"), "parent-session").unwrap();
         let path = seeded["path"].as_str().unwrap();
-        assert!(path.ends_with("delegation-plans/job-1/plan.md"), "{path}");
+        let path = Path::new(path);
+        assert_eq!(path.file_name().and_then(|name| name.to_str()), Some(PLAN_FILE));
+        let folder = path.parent().and_then(|dir| dir.file_name()).and_then(|name| name.to_str())
+            .unwrap_or_default();
+        assert!(folder.starts_with("job-1-"), "{path:?}");
         assert_eq!(seeded["created"], true);
         let body = std::fs::read_to_string(path).unwrap();
         assert!(body.starts_with("# 위임 작업 계획"));
@@ -135,6 +153,25 @@ mod tests {
         assert!(body.contains("## 수용 기준") && body.contains("## 요구사항 변경 기록"));
         let read_back = read(Path::new(path)).unwrap();
         assert_eq!(read_back["content"].as_str().unwrap(), body);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn team_job_ids_become_portable_and_distinct_folder_names() {
+        let dir = temp_dir();
+        // Team child job ids contain ':' which Windows rejects in a file name.
+        let first = plan_path(&dir, "team:abc:worker:0");
+        let second = plan_path(&dir, "team:abc:worker:1");
+        for path in [&first, &second] {
+            for part in path.iter().filter_map(|part| part.to_str()) {
+                assert!(!part.contains(':') && !part.contains('\\'), "portable segment: {part}");
+            }
+            assert_eq!(path.file_name().and_then(|name| name.to_str()), Some(PLAN_FILE));
+        }
+        assert_ne!(first, second, "different jobs never share a task folder");
+        let seeded = seed(&dir, "team:abc:worker:0", "보고서를 작성한다", "inspection",
+            None, "parent").unwrap();
+        assert!(std::fs::read_to_string(seeded["path"].as_str().unwrap()).is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
