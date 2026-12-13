@@ -899,11 +899,12 @@ mod tests {
         set_auto_sync_at(&state, synced_at);
         // The relay loop saves a LinkState it read before its long poll, still
         // carrying the previous day's last_sync_at.
-        let saved = json!({
-            "device_id": "dev-relay-0001",
-            "sync_enabled": true,
-            "last_sync_at": synced_at - AUTO_SYNC_INTERVAL_SECS * 3
-        });
+        let saved = LinkState {
+            device_id: "dev-relay-0001".into(),
+            sync_enabled: true,
+            last_sync_at: synced_at - AUTO_SYNC_INTERVAL_SECS * 3,
+            ..Default::default()
+        };
         std::fs::write(state_path(&state), serde_json::to_vec(&saved).unwrap()).unwrap();
         let reread: LinkState = serde_json::from_slice(&std::fs::read(state_path(&state)).unwrap()).unwrap();
         assert_eq!(reread.last_sync_at, synced_at - AUTO_SYNC_INTERVAL_SECS * 3);
