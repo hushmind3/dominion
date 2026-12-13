@@ -27,9 +27,11 @@ pub(super) async fn import_repository(
         .unwrap_or_default();
     let mut selected = selection.map(str::to_string);
     let mut branch = None;
-    if url.host_str() == Some("github.com") && parts.len() > 4 && parts[2] == "tree" {
+    // `/tree/<ref>` alone pins the branch; `/tree/<ref>/<path>` also selects
+    // that folder. Marketplace installs pass the ref and a separate prefix.
+    if url.host_str() == Some("github.com") && parts.len() >= 4 && parts[2] == "tree" {
         branch = Some(parts[3].clone());
-        if selected.is_none() {
+        if selected.is_none() && parts.len() > 4 {
             selected = Some(parts[4..].join("/"));
         }
         url.set_path(&format!("/{}/{}", parts[0], parts[1]));
@@ -77,12 +79,26 @@ pub(super) async fn import_repository(
             {
                 return Err("스킬 경로는 저장소 안의 상대 경로여야 합니다.".into());
             }
+            // A trailing slash selects a folder prefix: marketplace plugins
+            // nest their skills under `skills/<name>/SKILL.md`, while an exact
+            // selection still matches one folder or one folder name.
+            let prefix = selection.strip_suffix('/');
             found.retain(|file| {
                 file.parent().is_some_and(|dir| {
-                    dir.strip_prefix(&temp)
+                    let relative = dir
+                        .strip_prefix(&temp)
                         .ok()
-                        .is_some_and(|path| path.to_string_lossy().replace('\\', "/") == selection)
-                        || dir.file_name().is_some_and(|name| name == selection)
+                        .map(|path| path.to_string_lossy().replace('\\', "/"));
+                    match (&prefix, relative) {
+                        (Some(prefix), Some(relative)) => {
+                            relative == *prefix || relative.starts_with(selection)
+                        }
+                        (None, Some(relative)) => {
+                            relative == selection
+                                || dir.file_name().is_some_and(|name| name == selection)
+                        }
+                        (_, None) => false,
+                    }
                 })
             });
         }

@@ -1,3 +1,4 @@
+pub mod market;
 pub mod plugin_catalog;
 pub mod plugin_host;
 mod response;
@@ -337,6 +338,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/capabilities", get(system::capabilities))
         .route("/api/commands", get(system::commands))
         // compatibility surface
+        .route("/api/market/ai-trends", get(market::ai_trends))
+        .route("/api/market/manifests", get(market::manifests))
+        .route("/api/market/install", post(market::install))
         .route("/api/plugins/catalog", get(plugin_catalog::catalog))
         .route("/api/plugins/artwork", get(plugin_catalog::artwork))
         .route("/api/plugins/host", get(plugin_host::status))

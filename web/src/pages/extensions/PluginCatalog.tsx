@@ -14,6 +14,7 @@ import {SdkExtensionsPanel} from './SdkExtensionsPanel'
 import {McpPluginSettings} from './McpPluginSettings'
 import {PluginConfiguration} from './PluginConfiguration'
 import {PluginAssistant} from './PluginAssistant'
+import {StandardMarket} from './StandardMarket'
 import {usePluginDirectory,type Category,type Plugin} from './catalog/usePluginDirectory'
 import {loadArtwork} from './catalog/artwork'
 import {usePluginInstall,type Installation} from './catalog/usePluginInstall'
@@ -22,10 +23,13 @@ import './plugin-workspace.css'
 
 type Detail={readme?:string|null;version?:{pluginManifestSummary?:{bundledSkills?:Surface[];channels?:Surface[];mcpServers?:Surface[];contracts?:Record<string,Surface[]>}}}
 type Surface=string|{name?:string;id?:string;description?:string}
-export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,embedded=false,kind}:{initialCategory?:string;initialInstalledOnly?:boolean;embedded?:boolean;kind?:string}={}){
+export function PluginCatalog({initialCategory='all',initialSearch='',initialInstalledOnly=false,embedded=false,kind}:{initialCategory?:string;initialSearch?:string;initialInstalledOnly?:boolean;embedded?:boolean;kind?:string}={}){
  const en=useLocale()==='en'
- const [query,setQuery]=useState(''),[search,setSearch]=useState(''),[filter,setFilter]=useState(kind||initialCategory),[installedOnly,setInstalledOnly]=useState(initialInstalledOnly),[selected,setSelected]=useState<Plugin>(),[progress,setProgress]=useState<string>(),[administration,setAdministration]=useState(false),[mcpError,setMcpError]=useState('')
+ const [query,setQuery]=useState(initialSearch),[search,setSearch]=useState(initialSearch),[filter,setFilter]=useState(kind||initialCategory),[installedOnly,setInstalledOnly]=useState(initialInstalledOnly),[selected,setSelected]=useState<Plugin>(),[progress,setProgress]=useState<string>(),[administration,setAdministration]=useState(false),[mcpError,setMcpError]=useState('')
  useEffect(()=>{const timer=setTimeout(()=>setSearch(query.trim()),300);return()=>clearTimeout(timer)},[query])
+ // An essential connector or trend card can open this surface with its own
+ // query already filled; the contract catalog row stays the same.
+ useEffect(()=>{if(initialSearch!==undefined){setQuery(initialSearch);setSearch(initialSearch)}},[initialSearch])
  const catalog=usePluginDirectory(filter,search,installedOnly),operations=usePluginInstall(()=>void catalog.reload())
  const current=selected&&(catalog.items.find(item=>item.name===selected.name)||selected)
  const overview=filter==='all'&&!search&&!installedOnly
@@ -48,6 +52,7 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
   <Notice message={mcpError}/>
   {current?<PluginDetails item={current} en={en} onBack={()=>setSelected(undefined)} onChanged={()=>void catalog.reload()} onInstall={()=>void install(current)} operation={operations.entries.get(current.name)} onProgress={()=>setProgress(current.name)}/>:<div className="plugin-directory-scroll">
    <div className="mb-6 flex items-center gap-4"><label className="plugin-search"><Search size={23}/><TextInput aria-label={en?'Search plugins':'플러그인 검색'} placeholder={en?'Search plugins':'플러그인 검색'} value={query} onChange={e=>setQuery(e.target.value)} className="!border-0 !bg-transparent !text-base !shadow-none focus:!ring-0"/>{query&&<Button variant="ghost" size="icon" aria-label={en?'Clear search':'검색 지우기'} onClick={()=>setQuery('')}><X size={16}/></Button>}</label><Button variant="secondary" size="icon" aria-label={en?'Plugin administration':'플러그인 관리 설정'} onClick={()=>setAdministration(true)}><Settings size={21}/></Button></div>
+   <StandardMarket/>
    <PluginFilters categories={catalog.categories} selected={filter} onSelect={setFilter} en={en}/>
    <label className="mb-6 flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={installedOnly} onChange={e=>setInstalledOnly(e.target.checked)}/>{en?'Installed only':'설치된 항목만'}</label>
    <Notice message={catalog.error||operations.error} onRetry={()=>void catalog.reload()} retrying={catalog.loading}/>

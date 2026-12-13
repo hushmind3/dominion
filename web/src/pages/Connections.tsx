@@ -1,7 +1,7 @@
 import {useMemo,useState} from 'react'
 import {
  Activity,Blocks,BookOpenText,Check,ExternalLink,Filter,Globe2,
- Link2,LoaderCircle,MessageCircle,PackagePlus,Plus,RadioTower,
+ Link2,LoaderCircle,MessageCircle,PackagePlus,Plus,RadioTower,TrendingUp,
  Search,Send,Server,Settings2,ShieldCheck,Sparkles,Trash2,UsersRound,X,
 } from 'lucide-react'
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
@@ -15,14 +15,16 @@ import {SdkIntegrationPanel} from './extensions/SdkIntegrationPanel'
 import {InstalledInventory} from './extensions/InstalledInventory'
 import {CapabilitiesPage} from './Capabilities'
 import {ConnectedAccounts} from '../components/ConnectedAccounts'
+import {EssentialConnectors} from './connections/EssentialConnectors'
+import {AiTrends} from './connections/AiTrends'
 import {
  type ChannelEntry,type ChannelBinding,type ChannelDraft,channelsByKind,
  visibleChannelCatalog,channelDraftMissing,channelStatusTone,
 } from '../utils/connectionState'
 
-type Section='channels'|'quick-connect'|'capabilities'|ExtensionTab
+type Section='channels'|'quick-connect'|'capabilities'|'ai-trends'|ExtensionTab
 /** Tab ids a hash route may open; anything else falls back to channels. */
-const sectionIds=['channels','quick-connect','market','installed','skills','plugins','capabilities'] as const
+const sectionIds=['channels','quick-connect','market','ai-trends','installed','skills','plugins','capabilities'] as const
 /** One line per tab so a duplicated-looking label cannot be mistaken for
  *  another surface. Each entry says what the tab owns and where the
  *  neighbouring feature lives instead. */
@@ -30,6 +32,7 @@ const tabHints:Record<string,{ko:string;en:string}>={
  channels:{ko:'디스코드·텔레그램 같은 대화 채널을 회의실이나 에이전트에 연결합니다. 모델 연결은 모델 설정에서 합니다.',en:'Connects chat channels such as Discord or Telegram to a room or agent. Model connections live in Models.'},
  'quick-connect':{ko:'GitHub 같은 서비스 계정의 OAuth 인증만 다룹니다. 모델 로그인은 모델 설정 > 계정 인증에 있습니다.',en:'OAuth service accounts such as GitHub only. Model sign-in lives in Models > Account sign-in.'},
  market:{ko:'레지스트리에서 플러그인·MCP 서버를 검색하고 설치합니다. 설치는 여기서 한 번만 합니다.',en:'Searches and installs plugins and MCP servers from the registry. Installation happens here once.'},
+ 'ai-trends':{ko:'dominionai.kr의 신모델·오픈웨이트·GitHub 급상승 한국어 피드를 읽습니다. GitHub 저장소 항목은 스킬로 추가할 수 있습니다.',en:'Reads the Korean new-model, open-weight and GitHub trending feed from dominionai.kr. Repository items can be added as skills.'},
  installed:{ko:'설치·등록된 스킬·MCP 서버·플러그인을 위에서 한눈에 보고 바로 끄거나 삭제합니다. 검색·설치는 MCP 마켓에서 합니다.',en:'Every installed or registered skill, MCP server and plugin, with turn-off and remove in place. Search and install stay in the marketplace.'},
  skills:{ko:'작업 지침을 저장·활성화하는 스킬입니다. 도구나 연결이 아니라 모델이 읽는 지침입니다.',en:'Skills store and enable instructions for the model, not tools or connections.'},
  plugins:{ko:'SDK 앱 등록과 실행 기록을 봅니다. 플러그인 설치는 MCP 마켓에서 합니다.',en:'Registers SDK apps and shows their runs. Plugin installation stays in the marketplace.'},
@@ -264,6 +267,7 @@ export function ConnectionsPage({kind,embedded=false,initialSection:requestedSec
  const rooms=useRemote<any[]>('/api/rooms',[])
  const providers=useRemote<any[]>('/api/providers',[])
  const [section,setSection]=useState<Section>(()=>initialSection(requestedSection))
+ const [marketSearch,setMarketSearch]=useState('')
  const [query,setQuery]=useState('')
  const [category,setCategory]=useState('all')
  const [onlyConfigured,setOnlyConfigured]=useState(false)
@@ -285,6 +289,7 @@ export function ConnectionsPage({kind,embedded=false,initialSection:requestedSec
   {id:'channels',label:t('conn.tab.channels'),icon:RadioTower},
   {id:'quick-connect',label:t('conn.tab.quickConnect'),icon:Link2},
   {id:'market',label:'MCP 마켓',icon:Blocks},
+  {id:'ai-trends',label:english?'AI trends':'AI 트렌드',icon:TrendingUp},
   {id:'installed',label:t('ext.tab.installed'),icon:Server},
   {id:'skills',label:t('ext.tab.skills'),icon:BookOpenText},
   {id:'plugins',label:t('ext.tab.plugins'),icon:PackagePlus},
@@ -344,6 +349,7 @@ export function ConnectionsPage({kind,embedded=false,initialSection:requestedSec
  </div>
  return <div className={embedded?'w-full min-w-0':'mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6'}>
   {!embedded&&header}
+  {!embedded&&<EssentialConnectors onOpen={(target,search)=>{if(search!==undefined)setMarketSearch(search);setSection(target);setInfo('');setError('')}}/>}
   {!embedded&&<nav className="connection-tabs" aria-label={english?'Connections and extensions':'연결 및 확장 기능'}>
    {tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare"
     title={english?tabHints[id]?.en:tabHints[id]?.ko}
@@ -353,10 +359,11 @@ export function ConnectionsPage({kind,embedded=false,initialSection:requestedSec
   </nav>}
   {!embedded&&<p role="note" className="connection-tab-hint">{english?tabHints[section]?.en:tabHints[section]?.ko}</p>}
   {section==='quick-connect'&&<ConnectedAccounts/>}
+  {section==='ai-trends'&&<AiTrends/>}
   {section==='capabilities'&&<CapabilitiesPage embedded navigate={page=>setSection(page==='extensions'?'market':'channels')}/>}
   {!embedded&&section==='plugins'&&<SdkIntegrationPanel/>}
   {section==='installed'&&!embedded&&<InstalledInventory/>}
-  {section!=='channels'&&section!=='quick-connect'&&section!=='capabilities'&&<ExtensionsPage key={section} section={section} embedded/>}
+  {section!=='channels'&&section!=='quick-connect'&&section!=='capabilities'&&section!=='ai-trends'&&<ExtensionsPage key={section} section={section} initialSearch={section==='market'?marketSearch:''} embedded/>}
   {section==='channels'&&<>
    <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
     {[

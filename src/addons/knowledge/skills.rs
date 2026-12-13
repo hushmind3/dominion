@@ -218,6 +218,15 @@ pub async fn import_repo(state: &AppState, repo: &str) -> Result<Value,String> {
     management::import_repository(state,repo,None,true).await
 }
 
+/// Installs every SKILL.md found under one folder of a repository. A Claude
+/// Code / Codex marketplace plugin keeps its skills in nested directories
+/// (`skills/<name>/SKILL.md`), so an exact folder match would find none.
+pub async fn import_prefix(state: &AppState, repo: &str, prefix: &str) -> Result<Value,String> {
+    let prefix = prefix.trim().trim_matches('/');
+    let selection = if prefix.is_empty() { None } else { Some(format!("{prefix}/")) };
+    management::import_repository(state,repo,selection.as_deref(),true).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -15,8 +15,8 @@ const shell=source('src/components/WorkspaceShell.tsx')
 const inventory=source('src/pages/extensions/InstalledInventory.tsx')
 
 test('every connection tab states its own job in one line',()=>{
- const ids=[...connections.matchAll(/\{id:'(channels|quick-connect|market|installed|skills|plugins|capabilities)'/g)].map(match=>match[1])
- assert.deepEqual(ids,['channels','quick-connect','market','installed','skills','plugins','capabilities'])
+ const ids=[...connections.matchAll(/\{id:'(channels|quick-connect|market|ai-trends|installed|skills|plugins|capabilities)'/g)].map(match=>match[1])
+ assert.deepEqual(ids,['channels','quick-connect','market','ai-trends','installed','skills','plugins','capabilities'])
  for(const id of ids){
   const key=id.includes('-')?`'${id}'`:id
   assert.match(connections,new RegExp(key.replace(/'/g,"'")+':\\{ko:'),`missing hint for ${id}`)
