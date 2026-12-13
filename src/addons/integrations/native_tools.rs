@@ -35,6 +35,7 @@ pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<
         "task_integrate" => crate::engine::delegation_worktree::integrate(ctx,args).await,
         "task_status" => super::delegation::task_status(ctx,args).await.map(|result|super::delegation::model_job_result(result,"observed")),
         "task_result" => task_payload(ctx, args, true),
+        "task_plan" => task_plan(ctx, args).await,
         "goal_start"|"goal_status"|"goal_finish" =>
             crate::addons::goal_loop::execute_tool(ctx.state,ctx.session_id,name,args),
         "account_status" => Ok(json!({

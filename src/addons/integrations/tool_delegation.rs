@@ -2,6 +2,7 @@
 //! Reuses the one native execution driver, budget tree, approvals and journal.
 #[path = "delegation_scan.rs"]
 mod delegation_scan;
+use crate::addons::delegation_plan;
 use super::*;
 
 const MAX_DELEGATION_DEPTH: usize = 4;
@@ -138,6 +139,12 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
         };
         session["shellSandbox"]=json!("required");
     }
+    // The worker starts with a written brief in its own task folder and keeps
+    // it current, so a mid-task requirement change has a durable home.
+    let plan=delegation_plan::seed(
+        &ctx.state.config.data_dir,&job_id,&prompt,profile,
+        session["delegationWorkspace"]["path"].as_str(),ctx.session_id)?;
+    session["delegationPlan"]=json!(plan["path"]);
     let job=json!({"id":job_id,"kind":"prompt","status":"queued","queuedAt":chrono::Utc::now().to_rfc3339(),
         "attempts":0,"stepIndex":0,"stepTotal":0,"events":[],"input":{
             "prompt":prompt,"agentId":agent_id,"providerId":agent[crate::fields::identity::PROVIDER_ID],"model":agent["model"],
@@ -146,6 +153,7 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
             "parentAgentId":ctx.agent_id,"delegation":true,
             "parentGeneration":ctx.state.cancellation_generation(ctx.session_id),
             "dependsOnJobIds":deps,"delegationProfile":profile,
+            "planPath":plan["path"],
             "externalRuntime":external,"resumeFromJobId":resume_from}});
     let prepared=session["delegationWorkspace"].clone();
     if let Err(error)=crate::engine::execution_budget::enqueue_child(ctx.state,ctx.session_id,session,job,args["budget"].as_u64()){
@@ -287,6 +295,7 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
         "dependsOnJobIds":job["input"]["dependsOnJobIds"],
         "externalRuntime":job["input"]["externalRuntime"],
         "externalRunId":job["result"]["externalRunId"],
+        "planPath":job["input"]["planPath"],
     });
     // The child may inspect its own job receipt; only the Lead session may
     // enumerate sibling workers and their failure metadata.
@@ -364,6 +373,25 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
     Ok(payload)
 }
 
+/// Read or rewrite this worker's own task memo. The path is taken from the
+/// trusted session record, never from model arguments, so a worker cannot
+/// point the tool at another job or at an arbitrary file.
+pub(super) async fn task_plan(ctx: &ToolContext<'_>, args: &Value) -> Result<Value, String> {
+    let session = ctx.store
+        .get(crate::kinds::session::SESSION, ctx.session_id)
+        .ok_or("세션 기록을 찾을 수 없습니다.")?;
+    let path = session["delegationPlan"].as_str().filter(|path| !path.is_empty())
+        .ok_or("이 세션에는 위임 작업 계획(plan.md)이 없습니다. 위임된 작업에서만 사용할 수 있습니다.")?;
+    match args["action"].as_str().unwrap_or("read") {
+        "read" => delegation_plan::read(std::path::Path::new(path)),
+        "write" => {
+            let content = required_arg(args, "content")?;
+            delegation_plan::write(std::path::Path::new(path), &content)
+        }
+        other => Err(format!("지원하지 않는 task_plan 동작입니다: {other}")),
+    }
+}
+
 /// Record the scan verdict on the payload once per delegation result.
 fn mark_scan_audit(payload: &mut Value, audit: &mut Vec<String>) {
     if !audit.is_empty() {
@@ -380,6 +408,11 @@ fn mark_scan_audit(payload: &mut Value, audit: &mut Vec<String>) {
 /// existing tool set. Verification can run a narrowly specified Cargo test
 /// command inside the mandatory isolated worktree and sandbox.
 pub(crate) fn profile_tool_visible(session: &Value, name: &str) -> bool {
+    // The task memo exists only for a delegated job and is addressed through
+    // that job's session state, so it never appears in a normal chat catalog.
+    if name == "task_plan" {
+        return session["delegationPlan"].as_str().is_some_and(|path| !path.is_empty());
+    }
     if matches!(session["delegationProfile"].as_str(),
         Some("inspection" | "implementation" | "verification"))
         && !session["delegationWorkspace"].is_object()
@@ -535,5 +568,22 @@ mod profile_tests {
         assert!(!profile_tool_allowed(&verify, "terminal_exec",
             &json!({"command":"/tmp/cargo","args":["test"]})));
         assert!(profile_tool_visible(&json!({}), "workspace_write"));
+    }
+
+    #[test]
+    fn task_memo_exists_only_for_a_delegated_job() {
+        // A normal chat never sees the memo tool, even with the same name in
+        // its arguments: the session record decides.
+        assert!(!profile_tool_visible(&json!({"id":"chat"}), "task_plan"));
+        let delegated=json!({"delegated":true,"delegationProfile":"general",
+            "delegationPlan":"/data/delegation-plans/job/plan.md"});
+        assert!(profile_tool_visible(&delegated, "task_plan"));
+        // A read-only inspector still maintains its own memo.
+        let inspect=json!({"delegated":true,"delegationProfile":"inspection","readOnly":true,
+            "delegationWorkspace":{"path":"/tmp"},
+            "delegationPlan":"/data/delegation-plans/job/plan.md"});
+        assert!(profile_tool_visible(&inspect, "task_plan"));
+        assert!(profile_tool_allowed(&inspect, "task_plan",
+            &json!({"action":"write","content":"# 계획"})));
     }
 }

@@ -353,6 +353,67 @@ mod contract_tests {
     }
 
     #[test]
+    fn browser_snapshots_and_github_payloads_compact_without_losing_identifiers() {
+        let elements=(0..60).map(|index|json!({
+            "index":index,
+            "tag":"button",
+            "role":"button",
+            "label":format!("결제 진행 {index}"),
+            "text":"버튼 설명 문장".repeat(40),
+            "href":format!("https://shop.example.com/checkout/step/{index}"),
+            "disabled":index%7==0,
+        })).collect::<Vec<_>>();
+        let snapshot=json!({
+            "title":"Checkout",
+            "url":"https://shop.example.com/checkout",
+            "text":"본문 텍스트".repeat(3_000),
+            "elements":elements,
+            "elementCount":60,
+            "truncated":false,
+        }).to_string();
+        let issues=(0..30).map(|number|json!({
+            "number":1_000+number,
+            "sha":format!("{:040x}",number),
+            "path":format!("src/module_{number}.rs"),
+            "body":"본문 설명".repeat(200),
+        })).collect::<Vec<_>>();
+        let github=json!({"status":200,"body":json!(issues).to_string()}).to_string();
+        let mut messages=vec![json!({"role":"system","content":"task"})];
+        for (id,name,content) in [
+            ("snap","browser_control",snapshot),
+            ("gh","github_api",github),
+            ("n1","workspace_read","new".repeat(400)),
+            ("n2","workspace_read","new".repeat(400)),
+            ("n3","workspace_read","new".repeat(400)),
+        ] {
+            messages.push(json!({"role":"assistant","content":"","tool_calls":[{
+                "id":id,"type":"function","function":{"name":name,"arguments":"{}"}
+            }]}));
+            messages.push(json!({"role":"tool","tool_call_id":id,"content":content}));
+        }
+        let original=messages.clone();
+        let saved=edit_stale_read_context(&mut messages,30_000,0);
+        assert!(saved>8_000,"browser and GitHub reads must take part in the budget, saved={saved}");
+        let snapshot_digest=messages[2]["content"].as_str().unwrap();
+        assert!(snapshot_digest.contains("compacted"));
+        assert!(snapshot_digest.contains("\"index\":0")&&snapshot_digest.contains("\"index\":59"),
+            "every observed element index must survive compaction");
+        assert!(snapshot_digest.contains("https://shop.example.com/checkout/step/42"));
+        assert!(snapshot_digest.chars().count()<original[2]["content"].as_str().unwrap().chars().count());
+        let github_digest=messages[4]["content"].as_str().unwrap();
+        assert!(github_digest.contains("compacted"));
+        assert!(github_digest.contains("\"number\":1005"),"issue numbers stay readable");
+        assert!(github_digest.contains("src/module_7.rs"),"paths stay readable");
+        for at in [6,8,10] {
+            assert_eq!(messages[at],original[at],"the newest observations stay exact");
+        }
+        assert!(original[2]["content"].as_str().unwrap().chars().count()>30_000,
+            "the untouched copy still holds the whole snapshot");
+        assert!(!original[2]["content"].as_str().unwrap().contains("compacted"),
+            "the durable copy of the snapshot is never edited");
+    }
+
+    #[test]
     fn json_escaped_tool_output_respects_provider_budget() {
         let original = "\"\n\\세션".repeat(120);
         let clipped = clip_tool_for_provider(&original, 160);

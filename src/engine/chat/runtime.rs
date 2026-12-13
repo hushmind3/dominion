@@ -679,7 +679,7 @@ async fn run_turn_body(
     // requests all use the same schemas. Previously pruning happened AFTER
     // context compilation and falsely pushed tool-heavy rooms over budget.
     if session["delegationWorkspace"].is_object(){tool_definitions.retain(|tool|!tool_name(tool).starts_with("mcp__")&&!matches!(tool_name(tool),"github_api"|"github_repositories"|"github_file_read"|"github_file_update"|"github_file_replace"|"browser_control"));}
-    if session["readOnly"]==true {tool_definitions.retain(|tool|tools::observational(tool_name(tool)));}
+    if session["readOnly"]==true {tool_definitions.retain(|tool|tools::observational(tool_name(tool))||tool_name(tool)=="task_plan");}
     tool_definitions.retain(|tool|tools::profile_tool_visible(&session,tool_name(tool)));
     if !is_room && request.tools_enabled && request.tools_execution_enabled
         && simple_creation_target.is_none() && !tool_definitions.is_empty()
@@ -689,7 +689,7 @@ async fn run_turn_body(
         );
         // Progressive disclosure adds discovery adapters; apply the original
         // session restrictions to those newly inserted definitions as well.
-        if session["readOnly"]==true {tool_definitions.retain(|tool|tools::observational(tool_name(tool)));}
+        if session["readOnly"]==true {tool_definitions.retain(|tool|tools::observational(tool_name(tool))||tool_name(tool)=="task_plan");}
         tool_definitions.retain(|tool|tools::profile_tool_visible(&session,tool_name(tool)));
     }
     // A skill index without a usable lookup would silently remove existing
@@ -710,6 +710,15 @@ async fn run_turn_body(
     if request.auto_mode && !request.direct_chat && !is_room && !social_private
         && request.tools_enabled && request.tools_execution_enabled && simple_creation_target.is_none(){
         tool_definitions=tool_catalog::pinned_automatic_tools(state,session_id,request.agent_id.as_deref(),tool_definitions);
+    }
+    // A delegated worker's memo is part of its minimum catalog: shortlists
+    // and lazy discovery must not hide the tool its brief refers to.
+    if session["delegationPlan"].is_string()
+        && !tool_definitions.iter().any(|def|tool_name(def)=="task_plan") {
+        if let Some(definition) = crate::engine::tools::definitions().into_iter()
+            .find(|def|tool_name(def)=="task_plan") {
+            tool_definitions.push(definition);
+        }
     }
     // A tool-heavy room may need the full native tool/procedure prompt.
     // Its *conversation* must still use the shared, provenance-scoped room
@@ -880,6 +889,17 @@ async fn run_turn_body(
                 "isolated":session["delegationWorkspace"].is_object(),
             }));
         }
+    }
+    // Every delegated worker owns a task memo. A requirement that changes
+    // after the start is written there, not lost between turns.
+    if let Some(plan) = session["delegationPlan"].as_str().filter(|path| !path.is_empty()) {
+        messages.push(json!({"role":"system","content":format!(
+            "작업 메모(plan.md): {plan}\n\
+             착수 전 task_plan(write)으로 위 요청을 수용 기준과 단계로 다듬으십시오. \
+             작업 중 요구사항이 바뀌면 즉시 갱신하고, 남은 항목은 남은 항목대로 두십시오. \
+             최종 답변에는 계획 대비 완료·미완 항목과 실제로 확인한 결과를 구분해 적고 이 메모 경로를 밝히십시오."
+        )}));
+        context_items.push(json!({"kind":"delegation_plan","path":plan}));
     }
     let retrieved_experience_ids = context_items
         .iter()

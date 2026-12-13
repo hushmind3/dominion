@@ -10,14 +10,14 @@ use native_github::github_file_url;
 use native_web::http_fetch_range;
 use native_web::web_search;
 #[cfg(test)]
-use native_web::{public_http_url,parse_ddg_search_results,parse_bing_rss_search_results,append_http_chunk};
+use native_web::{public_http_url,append_http_chunk};
 #[path = "../addons/integrations/tool_github_repositories.rs"]
 mod github_repositories;
 #[path = "../addons/integrations/tool_github_replace.rs"]
 mod github_replace;
 #[path = "../addons/integrations/tool_delegation.rs"]
 mod delegation;
-use delegation::{delegate, task_payload};
+use delegation::{delegate, task_payload, task_plan};
 #[cfg(test)]
 use delegation::delegation_depth;
 pub(crate) use delegation::{profile_tool_allowed, profile_tool_visible};
@@ -116,6 +116,10 @@ pub fn definitions() -> Vec<Value> {
         }),vec!["goal"])),
         tool("team_integrate","Integrate all verified isolated implementation patches of a completed team in deterministic order, after the normal mutation approval (approval required)",object(json!({"jobId":text("Completed Lead team job ID")}),vec![crate::fields::identity::JOB_ID])),
         tool("task_integrate","Integrate a completed isolated child patch into this parent workspace (approval required)",object(json!({"jobId":text("Completed child job id")}),vec![crate::fields::identity::JOB_ID])),
+        tool("task_plan","Read or rewrite this delegated job's own task memo (plan.md). Refine the request, acceptance criteria and steps before starting; record every requirement change while you work.",object(json!({
+            "action":{"type":"string","enum":["read","write"]},
+            "content":text("Full markdown content for action=write")
+        }),vec!["action"])),
         tool("goal_start","Register a long-running objective as a durable goal. The goal loop continues it round after round until goal_finish closes it or an owner approval blocks it. Re-registering the same open goal returns the existing one.",object(json!({"goal":text("Objective statement, 1-4000 characters")}),vec!["goal"])),
         tool("goal_status","List this session's goals with status (open/done/blocked), round counters, and the last round summary",object(json!({}),vec![])),
         tool("goal_finish","Close one of this session's goals: \"done\" when the objective is fully met, \"blocked\" when owner input is required to proceed",object(json!({"goalId":text("Goal id from goal_start or goal_status"),"status":json!({"type":"string","enum":["done","blocked"]}),"note":text("Optional closing summary, max 2000 characters")}),vec!["goalId","status"])),
@@ -333,7 +337,9 @@ pub async fn execute(
         ctx.state,ctx.session_id,ctx.agent_id,name) {
         return Err("이 세션에서 해당 부가기능이 비활성화되어 있습니다.".into());
     }
-    if session["readOnly"]==true && !observational(name) {
+    // Read-only workers still maintain their own task memo: it is their
+    // harness scratch file, not the inspected workspace.
+    if session["readOnly"]==true && !observational(name) && name!="task_plan" {
         return Err("읽기 전용 위임 작업에는 이 도구를 실행할 권한이 없습니다.".into());
     }
     let parent_isolated=ctx.store.get(crate::kinds::session::SESSION,ctx.session_id).is_some_and(|s|s["delegationWorkspace"].is_object());
@@ -1205,18 +1211,11 @@ mod tests {
 
     #[test]
     fn web_search_parsers_produce_real_source_urls_not_empty_success() {
-        let html=r#"<html><a class="result__a" href="https://example.org/source-one">Official docs</a>
-            <a class="result__a" href="https://example.org/source-one">Duplicate</a></html>"#;
-        let parsed=parse_ddg_search_results(html);
-        assert_eq!(parsed.len(),1);
-        assert_eq!(parsed[0]["title"],"Official docs");
-        assert_eq!(parsed[0]["url"],"https://example.org/source-one");
-        assert!(parse_ddg_search_results("<html>blocked</html>").is_empty());
-        let rss="<rss><item><title>Another official source</title><link>https://example.net/docs</link></item></rss>";
-        let parsed=parse_bing_rss_search_results(rss);
-        assert_eq!(parsed.len(),1);
-        assert_eq!(parsed[0]["url"],"https://example.net/docs");
-        assert!(parse_bing_rss_search_results("<rss></rss>").is_empty());
+        // The provider parsers carry their own contract tests next to the
+        // implementation; this keeps the tool-level guarantee that an
+        // unparsable page is never returned as a successful empty search.
+        assert!(native_web::parse_ddg_html("<html>blocked</html>").is_empty());
+        assert!(native_web::parse_bing_rss("<rss></rss>").is_empty());
     }
 
     #[test]

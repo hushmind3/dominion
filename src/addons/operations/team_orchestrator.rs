@@ -126,7 +126,7 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
             }
             let depends=step.depends.iter().map(|id|job_ids.get(id).cloned()
                 .ok_or("선행 Worker를 찾지 못했습니다.")).collect::<Result<Vec<_>,_>>()?;
-            let child=json!({"id":child_job,"kind":"prompt","status":"queued",
+            let mut child=json!({"id":child_job,"kind":"prompt","status":"queued",
                 "queuedAt":chrono::Utc::now().to_rfc3339(),"attempts":0,
                 "stepIndex":0,"stepTotal":0,"events":[],
                 "input":{"prompt":format!("Lead goal: {goal}\nTask {}: {}\n\
@@ -141,6 +141,17 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
                     "teamStepId":step.id,"teamMaxParallel":max_parallel,
                     "toolsEnabled":ctx.tools_enabled,
                     "toolsExecutionEnabled":ctx.tools_execution_enabled}});
+            // A team worker keeps the same task memo as a single delegated
+            // worker, so a requirement change mid-run has a durable home.
+            if !step.remote {
+                let seeded=crate::addons::delegation_plan::seed(
+                    &ctx.state.config.data_dir,&child_job,
+                    child["input"]["prompt"].as_str().unwrap_or(&goal),
+                    &step.profile,
+                    session["delegationWorkspace"]["path"].as_str(),ctx.session_id)?;
+                session["delegationPlan"]=json!(seeded["path"]);
+                child["input"]["planPath"]=json!(seeded["path"]);
+            }
             children.push((session,child));
         }
         Ok::<(),String>(())

@@ -9,6 +9,8 @@ pub mod team_dag;
 pub mod team_orchestrator;
 #[path = "integrations/room_board.rs"]
 pub mod room_board;
+#[path = "integrations/delegation_plan.rs"]
+pub mod delegation_plan;
 #[path = "strategies/turn_policy.rs"]
 pub mod turn_policy;
 

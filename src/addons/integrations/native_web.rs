@@ -129,6 +129,25 @@ pub(crate) async fn http_fetch_inner(url: &str, start: usize, maximum: usize) ->
 
 /// The test-only override is constrained to a loopback HTTP endpoint, so
 /// a test cannot accidentally query public providers or arbitrary LAN hosts.
+
+// ---------------------------------------------------------------------------
+// Public web search
+//
+// Providers return *structured* hits (title, url, snippet, publication date)
+// and every failure is reported with its reason. Results are parsed with a
+// real HTML/XML reader instead of splitting the response on marker strings.
+// No provider needs an account or an API key; key-gated services stay optional
+// (see docs/AGENT-BASICS-2026-12-13.md).
+// ---------------------------------------------------------------------------
+
+const SEARCH_RESULT_LIMIT: usize = 10;
+const SEARCH_TITLE_CHARS: usize = 180;
+const SEARCH_SNIPPET_CHARS: usize = 400;
+const SEARCH_BODY_LIMIT: usize = 512 * 1024;
+const SEARCH_PROVIDER_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// The test-only override is constrained to a loopback HTTP endpoint, so
+/// a test cannot accidentally query public providers or arbitrary LAN hosts.
 fn web_search_test_endpoint()->Option<String>{
     let raw=std::env::var("DOMINION_WEB_SEARCH_TEST_ENDPOINT").ok()?;
     let endpoint=reqwest::Url::parse(&raw).ok()?;
@@ -137,104 +156,81 @@ fn web_search_test_endpoint()->Option<String>{
     ).then_some(raw)
 }
 
-pub(super) fn parse_ddg_search_results(html:&str)->Vec<Value>{
-    let mut results=Vec::new();
-    for chunk in html.split("result__a").skip(1).take(12) {
-        let Some(href_start)=chunk.find("href=") else{continue;};
-        let raw=&chunk[href_start+5..];
-        if !raw.starts_with('"') {continue;}
-        let rest=&raw[1..];
-        let Some(href_end)=rest.find('"') else{continue;};
-        let href=decode_ddg(&rest[..href_end]);
-        let title=rest[href_end..].find('>').map(|start|{
-            let tail=&rest[href_end+start+1..];
-            let end=tail.find("</a>").unwrap_or(tail.len().min(200));
-            strip_html(&tail[..end])
-        }).unwrap_or_default();
-        if (href.starts_with("https://")||href.starts_with("http://"))
-            && !title.trim().is_empty()
-            && !results.iter().any(|r:&Value|r["url"]==href)
-        {
-            results.push(json!({"title":title,"url":href}));
-        }
-    }
-    results.truncate(10);
-    results
+fn search_client()->Result<reqwest::Client,String>{
+    reqwest::Client::builder()
+        .timeout(SEARCH_PROVIDER_TIMEOUT)
+        .user_agent("Mozilla/5.0 (DOMINION search)")
+        .build()
+        .map_err(|error|format!("검색 HTTP 클라이언트를 만들지 못했습니다: {error}"))
 }
 
-pub(super) fn parse_bing_rss_search_results(rss:&str)->Vec<Value>{
-    let mut results=Vec::new();
-    for part in rss.split("<item>").skip(1).take(12) {
-        let segment=part.split("</item>").next().unwrap_or("");
-        let value=|tag:&str|->Option<String>{
-            let start=format!("<{tag}>");
-            let end=format!("</{tag}>");
-            let part=segment.split_once(&start)?.1.split_once(&end)?.0;
-            let cleaned=strip_html(part);
-            (!cleaned.is_empty()).then_some(cleaned)
+fn clamp_chars(text:&str,limit:usize)->String{
+    let trimmed=text.trim();
+    if trimmed.chars().count()<=limit{return trimmed.to_string();}
+    let mut out:String=trimmed.chars().take(limit.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}
+
+/// One provider-neutral hit. `snippet` and `publishedAt` stay null when the
+/// provider does not publish them: a missing field is never invented.
+fn search_hit(
+    title:&str,url:&str,snippet:Option<String>,published:Option<String>,provider:&str,
+)->Value{
+    json!({
+        "title":clamp_chars(title,SEARCH_TITLE_CHARS),
+        "url":url,
+        "snippet":snippet.map(|text|clamp_chars(&normalize_space(&text),SEARCH_SNIPPET_CHARS)),
+        "publishedAt":published,
+        "provider":provider,
+    })
+}
+
+fn normalize_space(text:&str)->String{
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn decode_entities(text:&str)->String{
+    if !text.contains('&'){return text.to_string();}
+    let mut out=String::with_capacity(text.len());
+    let mut rest=text;
+    while let Some(start)=rest.find('&'){
+        out.push_str(&rest[..start]);
+        let tail=&rest[start..];
+        // Longest named entity we decode is "&hellip;" (8 bytes incl. '&').
+        // The window is cut at a character boundary: entity names are ASCII,
+        // but the text after them is not.
+        let mut window_end=tail.len().min(12);
+        while !tail.is_char_boundary(window_end) { window_end-=1; }
+        let window=&tail[..window_end];
+        let Some(end)=window.find(';') else{
+            out.push('&');
+            rest=&tail[1..];
+            continue;
         };
-        let (Some(title),Some(url))=(value("title"),value("link")) else {continue};
-        if (url.starts_with("https://")||url.starts_with("http://"))
-            && !results.iter().any(|r:&Value|r["url"]==url) {
-            results.push(json!({"title":title,"url":url}));
-        }
-    }
-    results.truncate(10);
-    results
-}
-
-pub(super) async fn web_search(query: &str) -> Result<Value,String> {
-    if query.trim().is_empty() || query.chars().count()>512{return Err("검색어는 1~512자로 입력하십시오.".into());}
-    let client=reqwest::Client::builder().timeout(Duration::from_secs(8)).build().map_err(|e|e.to_string())?;
-    let first=async {
-        let response=client.post(web_search_test_endpoint().as_deref().unwrap_or("https://html.duckduckgo.com/html/"))
-            .form(&[("q",query)]).header("User-Agent","Mozilla/5.0").send().await.map_err(|e|e.to_string())?;
-        search_response(response,false).await
-    };
-    let results=if web_search_test_endpoint().is_some(){first.await?}else{
-        let second=async {
-            let response=client.get("https://www.bing.com/search").query(&[("format","rss"),("q",query)])
-                .header("User-Agent","Mozilla/5.0").send().await.map_err(|e|e.to_string())?;
-            search_response(response,true).await
+        let entity=&window[1..end];
+        let replacement=match entity{
+            "amp"=>Some('&'),"lt"=>Some('<'),"gt"=>Some('>'),"quot"=>Some('"'),
+            "apos"=>Some('\''),"nbsp"=>Some(' '),"hellip"=>Some('…'),
+            "mdash"=>Some('—'),"ndash"=>Some('–'),"middot"=>Some('·'),
+            "rsquo"=>Some('’'),"lsquo"=>Some('‘'),"ldquo"=>Some('“'),"rdquo"=>Some('”'),
+            _ => None,
         };
-        use futures_util::future::{select,Either};
-        match select(Box::pin(first),Box::pin(second)).await {
-            Either::Left((Ok(found),_))|Either::Right((Ok(found),_))=>found,
-            Either::Left((Err(_),remaining))=>remaining.await?,
-            Either::Right((Err(_),remaining))=>remaining.await?,
+        let numeric=replacement.is_none().then(||{
+            if let Some(hex)=entity.strip_prefix("#x").or_else(||entity.strip_prefix("#X")){
+                u32::from_str_radix(hex,16).ok().and_then(char::from_u32)
+            }else{
+                entity.strip_prefix('#').and_then(|dec|dec.parse::<u32>().ok())
+                    .and_then(char::from_u32)
+            }
+        }).flatten();
+        match replacement.or(numeric){
+            Some(ch)=>{out.push(ch);rest=&tail[end+1..];}
+            None=>{out.push('&');rest=&tail[1..];}
         }
-    };
-    Ok(json!({"query":query,"results":results,"count":results.len(),"source":"public_web_search"}))
-}
-
-async fn search_response(mut response:reqwest::Response,rss:bool)->Result<Vec<Value>,String>{
-    if !response.status().is_success(){return Err(format!("검색 공급자 응답 오류: HTTP {}",response.status()));}
-    let mut bytes=Vec::new();
-    while let Some(chunk)=response.chunk().await.map_err(|e|e.to_string())? {
-        let remaining=(512*1024usize).saturating_sub(bytes.len());
-        bytes.extend_from_slice(&chunk[..remaining.min(chunk.len())]);
-        if bytes.len()>=512*1024{break;}
     }
-    let text=String::from_utf8_lossy(&bytes);
-    let mut results=if rss{parse_bing_rss_search_results(&text)}else{parse_ddg_search_results(&text)};
-    for result in &mut results {
-        if let Some(title)=result["title"].as_str(){result["title"]=json!(title.chars().take(180).collect::<String>());}
-    }
-    if results.is_empty(){return Err("검색 공급자가 확인 가능한 결과를 반환하지 않았습니다.".into());}
-    Ok(results)
-}
-
-fn decode_ddg(raw: &str) -> String {
-    let href = raw
-        .strip_prefix("//")
-        .map(|rest| format!("https://{rest}"))
-        .unwrap_or_else(|| raw.to_string());
-    if let Some(index) = href.find("uddg=") {
-        let value = &href[index + 5..];
-        let value = value.split('&').next().unwrap_or(value);
-        return percent_decode(value);
-    }
-    href
+    out.push_str(rest);
+    out
 }
 
 fn percent_decode(value: &str) -> String {
@@ -249,11 +245,7 @@ fn percent_decode(value: &str) -> String {
                 continue;
             }
         }
-        out.push(if bytes[index] == b'+' {
-            b' '
-        } else {
-            bytes[index]
-        });
+        out.push(if bytes[index] == b'+' { b' ' } else { bytes[index] });
         index += 1;
     }
     String::from_utf8_lossy(&out).to_string()
@@ -273,13 +265,480 @@ fn strip_html(html: &str) -> String {
             _ => {}
         }
     }
-    out.replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&nbsp;", " ")
-        .split_whitespace()
+    normalize_space(&decode_entities(&out))
+}
+
+/// DuckDuckGo link targets are wrapped in a redirect (`/l/?uddg=<url>`).
+/// Return only a real public destination, so the model never cites the
+/// search engine's own redirect as the source.
+fn resolve_result_url(raw: &str) -> Option<String> {
+    let href = raw.trim();
+    let absolute = if let Some(rest) = href.strip_prefix("//") {
+        format!("https://{rest}")
+    } else {
+        href.to_string()
+    };
+    let decoded = if let Some(index) = absolute.find("uddg=") {
+        let value = &absolute[index + 5..];
+        let value = value.split('&').next().unwrap_or(value);
+        percent_decode(value)
+    } else {
+        absolute
+    };
+    let url = reqwest::Url::parse(decoded.trim()).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    let host = url.host_str()?.to_ascii_lowercase();
+    // Sponsored placements and internal engine pages are not search sources.
+    if host.ends_with("duckduckgo.com")
+        && (url.path().starts_with("/y.js") || url.path().starts_with("/l/"))
+    {
+        return None;
+    }
+    Some(url.to_string())
+}
+
+/// Parse the DuckDuckGo HTML result page into ordered hits. Each result block
+/// (`div.result`) carries the link and its snippet; a page without blocks
+/// still yields its anchors (used by the loopback test endpoint).
+pub(super) fn parse_ddg_html(html: &str) -> Vec<Value> {
+    let Ok(dom) = tl::parse(html, tl::ParserOptions::default()) else {
+        return Vec::new();
+    };
+    let parser = dom.parser();
+    // Blocks are kept in document order; a new block simply starts a new entry.
+    struct Block {
+        anchor: Option<(String, String)>,
+        snippet: Option<String>,
+        sponsored: bool,
+    }
+    let mut blocks: Vec<Block> = Vec::new();
+    let mut loose: Vec<(String, String)> = Vec::new();
+    for node in dom.nodes() {
+        let Some(tag) = node.as_tag() else { continue };
+        let attributes = tag.attributes();
+        let is_block = attributes.is_class_member("result");
+        let is_anchor = attributes.is_class_member("result__a");
+        let is_snippet = attributes.is_class_member("result__snippet");
+        if !(is_block || is_anchor || is_snippet) {
+            continue;
+        }
+        let text = decode_entities(&tag.inner_text(parser));
+        if is_block {
+            blocks.push(Block {
+                anchor: None,
+                snippet: None,
+                sponsored: attributes.is_class_member("result--ad"),
+            });
+        }
+        if is_anchor {
+            let Some(href) = attributes.get("href").flatten() else { continue };
+            let Some(url) = resolve_result_url(href.as_utf8_str().as_ref()) else { continue };
+            let title = normalize_space(&text);
+            if title.is_empty() {
+                continue;
+            }
+            match blocks.last_mut() {
+                Some(block) => {
+                    if block.anchor.is_none() {
+                        block.anchor = Some((title, url));
+                    }
+                }
+                None => loose.push((title, url)),
+            }
+        }
+        if is_snippet {
+            let snippet = normalize_space(&text);
+            if let Some(block) = blocks.last_mut() {
+                if block.snippet.is_none() && !snippet.is_empty() {
+                    block.snippet = Some(snippet);
+                }
+            }
+        }
+    }
+    let mut hits: Vec<Value> = Vec::new();
+    for block in blocks.into_iter().filter(|block| !block.sponsored) {
+        let Some((title, url)) = block.anchor else { continue };
+        hits.push(search_hit(&title, &url, block.snippet, None, "duckduckgo_html"));
+    }
+    for (title, url) in loose {
+        hits.push(search_hit(&title, &url, None, None, "duckduckgo_html"));
+    }
+    let mut hits=dedupe_hits(hits);
+    hits.truncate(SEARCH_RESULT_LIMIT);
+    hits
+}
+
+fn dedupe_hits(hits: Vec<Value>) -> Vec<Value> {
+    let mut seen = std::collections::HashSet::new();
+    hits.into_iter()
+        .filter(|hit| {
+            let key = hit["url"]
+                .as_str()
+                .unwrap_or_default()
+                .trim_end_matches('/')
+                .to_ascii_lowercase();
+            seen.insert(key)
+        })
+        .collect()
+}
+
+fn rss_child_text(node: &roxmltree::Node<'_, '_>, name: &str) -> Option<String> {
+    node.children()
+        .find(|child| child.is_element() && child.tag_name().name() == name)
+        .and_then(|child| child.text())
+        // RSS descriptions often carry HTML from the source page; a snippet is
+        // plain text, so tags are removed and entities decoded here.
+        .map(strip_html)
+        .filter(|text| !text.is_empty())
+}
+
+/// Parse a Bing RSS feed. The feed itself is the structured, documented
+/// endpoint (`format=rss`), so the response is read as XML: CDATA, entity
+/// escapes and element order are the parser's job, not ours.
+pub(super) fn parse_bing_rss(xml: &str) -> Vec<Value> {
+    let Ok(document) = roxmltree::Document::parse(xml) else {
+        return Vec::new();
+    };
+    let mut hits: Vec<Value> = Vec::new();
+    for item in document.descendants().filter(|node| node.is_element() && node.tag_name().name() == "item") {
+        let Some(title) = rss_child_text(&item, "title") else { continue };
+        let Some(link) = rss_child_text(&item, "link") else { continue };
+        let Some(url) = resolve_result_url(&link) else { continue };
+        let snippet = rss_child_text(&item, "description");
+        let published = rss_child_text(&item, "pubDate")
+            .and_then(|raw| chrono::DateTime::parse_from_rfc2822(&raw).ok()
+                .map(|at| at.to_rfc3339()));
+        hits.push(search_hit(&title, &url, snippet, published, "bing_rss"));
+    }
+    hits.truncate(SEARCH_RESULT_LIMIT);
+    dedupe_hits(hits)
+}
+
+/// The DuckDuckGo Instant Answer API is keyless and returns JSON. It answers
+/// entity questions with one summary and a list of related topics; general
+/// queries that it does not cover return nothing, which is reported as such.
+pub(super) fn parse_ddg_instant(value: &Value) -> Vec<Value> {
+    let mut hits: Vec<Value> = Vec::new();
+    let abstract_text = value["AbstractText"].as_str().unwrap_or("").trim().to_string();
+    let heading = value["Heading"].as_str().unwrap_or("").trim().to_string();
+    if let Some(url) = value["AbstractURL"].as_str().and_then(resolve_result_url) {
+        let title = if heading.is_empty() { url.clone() } else { heading };
+        hits.push(search_hit(
+            &title,
+            &url,
+            (!abstract_text.is_empty()).then(|| abstract_text.clone()),
+            None,
+            "duckduckgo_instant",
+        ));
+    }
+    fn topic_hits(topics: &Value, hits: &mut Vec<Value>) {
+        for topic in topics.as_array().into_iter().flatten() {
+            if topic["Topics"].is_array() {
+                topic_hits(&topic["Topics"], hits);
+                continue;
+            }
+            let Some(url) = topic["FirstURL"].as_str().and_then(resolve_result_url) else { continue };
+            let text = topic["Text"].as_str().unwrap_or("").trim();
+            let title = text.split_whitespace().next().unwrap_or("").to_string();
+            if title.is_empty() { continue; }
+            hits.push(search_hit(&title, &url, Some(text.to_string()), None, "duckduckgo_instant"));
+        }
+    }
+    topic_hits(&value["RelatedTopics"], &mut hits);
+    hits.truncate(SEARCH_RESULT_LIMIT);
+    dedupe_hits(hits)
+}
+
+async fn read_search_body(mut response: reqwest::Response) -> Result<String, String> {
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
+        let room = SEARCH_BODY_LIMIT.saturating_sub(bytes.len());
+        bytes.extend_from_slice(&chunk[..chunk.len().min(room)]);
+        if bytes.len() >= SEARCH_BODY_LIMIT { break; }
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// A provider answer: its hits, or the concrete reason it produced none.
+struct ProviderReply {
+    provider: &'static str,
+    hits: Vec<Value>,
+    error: Option<String>,
+}
+
+impl ProviderReply {
+    fn failed(provider: &'static str, error: String) -> Self {
+        Self { provider, hits: Vec::new(), error: Some(error) }
+    }
+    fn report(&self) -> Value {
+        json!({
+            "provider":self.provider,
+            "ok":self.error.is_none() && !self.hits.is_empty(),
+            "count":self.hits.len(),
+            "error":self.error,
+        })
+    }
+}
+
+async fn duckduckgo_html_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
+    const PROVIDER: &str = "duckduckgo_html";
+    let response = client
+        .post("https://html.duckduckgo.com/html/")
+        .form(&[("q", query)])
+        .send()
+        .await;
+    let envelope = match response {
+        Ok(response) => read_search_body(response).await,
+        Err(error) => Err(error.to_string()),
+    };
+    let text = match envelope {
+        Ok(text) => text,
+        Err(error) => return ProviderReply::failed(PROVIDER, error),
+    };
+    let hits = parse_ddg_html(&text);
+    if hits.is_empty() {
+        let blocked = text.to_ascii_lowercase().contains("anomaly")
+            || text.to_ascii_lowercase().contains("captcha");
+        return ProviderReply::failed(
+            PROVIDER,
+            if blocked {
+                "DuckDuckGo가 자동화 요청을 차단했습니다(캡차/이상 트래픽 응답).".to_string()
+            } else {
+                "응답에 결과 블록이 없습니다.".to_string()
+            },
+        );
+    }
+    ProviderReply { provider: PROVIDER, hits, error: None }
+}
+
+async fn bing_rss_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
+    const PROVIDER: &str = "bing_rss";
+    let response = client
+        .get("https://www.bing.com/search")
+        .query(&[("format", "rss"), ("q", query)])
+        .send()
+        .await;
+    let envelope = match response {
+        Ok(response) => read_search_body(response).await,
+        Err(error) => Err(error.to_string()),
+    };
+    let text = match envelope {
+        Ok(text) => text,
+        Err(error) => return ProviderReply::failed(PROVIDER, error),
+    };
+    let hits = parse_bing_rss(&text);
+    if hits.is_empty() {
+        return ProviderReply::failed(PROVIDER, "RSS 피드에 item 항목이 없습니다.".to_string());
+    }
+    ProviderReply { provider: PROVIDER, hits, error: None }
+}
+
+async fn duckduckgo_instant_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
+    const PROVIDER: &str = "duckduckgo_instant";
+    let response = client
+        .get("https://api.duckduckgo.com/")
+        .query(&[
+            ("q", query),
+            ("format", "json"),
+            ("no_html", "1"),
+            ("skip_disambig", "1"),
+        ])
+        .send()
+        .await;
+    let text = match response {
+        Ok(response) => match read_search_body(response).await {
+            Ok(text) => text,
+            Err(error) => return ProviderReply::failed(PROVIDER, error),
+        },
+        Err(error) => return ProviderReply::failed(PROVIDER, error.to_string()),
+    };
+    let Ok(value) = serde_json::from_str::<Value>(text.as_str()) else {
+        return ProviderReply::failed(PROVIDER, "Instant Answer 응답이 JSON이 아닙니다.".to_string());
+    };
+    let hits = parse_ddg_instant(&value);
+    if hits.is_empty() {
+        return ProviderReply::failed(
+            PROVIDER,
+            "이 검색어에 대한 즉답/관련 주제가 없습니다.".to_string(),
+        );
+    }
+    ProviderReply { provider: PROVIDER, hits, error: None }
+}
+
+fn search_payload(query: &str, used: &[ProviderReply]) -> Value {
+    let mut merged: Vec<Value> = Vec::new();
+    for reply in used {
+        merged.extend(reply.hits.iter().cloned());
+    }
+    let merged = dedupe_hits(merged);
+    let providers = used
+        .iter()
+        .filter(|reply| !reply.hits.is_empty())
+        .map(|reply| reply.provider)
         .collect::<Vec<_>>()
-        .join(" ")
+        .join("+");
+    json!({
+        "query": query,
+        "source": "public_web_search",
+        "provider": providers,
+        "results": merged,
+        "count": merged.len(),
+        "attempts": used.iter().map(ProviderReply::report).collect::<Vec<_>>(),
+    })
+}
+
+/// Search the public web without an API key or account. Live providers run
+/// together: DuckDuckGo HTML (broad coverage, with snippets) and the Bing RSS
+/// feed (structured items with publication dates). A failed provider is never
+/// reported as an empty success: when nothing is confirmed the tool returns an
+/// error that names each provider and its reason.
+pub(super) async fn web_search(query: &str) -> Result<Value, String> {
+    if query.trim().is_empty() || query.chars().count() > 512 {
+        return Err("검색어는 1~512자로 입력하십시오.".into());
+    }
+    let client = search_client()?;
+    // Tests must not reach public providers: one loopback request, one parser.
+    if let Some(endpoint) = web_search_test_endpoint() {
+        let reply = match client.post(&endpoint).form(&[("q", query)]).send().await {
+            Ok(response) => read_search_body(response).await,
+            Err(error) => Err(error.to_string()),
+        };
+        let text = reply.map_err(|error| format!("검색 공급자 응답 오류: {error}"))?;
+        let hits = parse_ddg_html(&text);
+        if hits.is_empty() {
+            return Err("검색 공급자가 확인 가능한 결과를 반환하지 않았습니다.".into());
+        }
+        let used = vec![ProviderReply { provider: "test_endpoint", hits, error: None }];
+        return Ok(search_payload(query, &used));
+    }
+    let (mut duck, mut bing) = futures_util::future::join(
+        duckduckgo_html_reply(&client, query),
+        bing_rss_reply(&client, query),
+    )
+    .await;
+    if duck.hits.is_empty() && bing.hits.is_empty() {
+        let instant = duckduckgo_instant_reply(&client, query).await;
+        if instant.hits.is_empty() {
+            let reasons = [duck.report(), bing.report(), instant.report()]
+                .iter()
+                .map(|report| format!(
+                    "{}: {}",
+                    report["provider"].as_str().unwrap_or("?"),
+                    report["error"].as_str().unwrap_or("결과 없음"),
+                ))
+                .collect::<Vec<_>>()
+                .join(" / ");
+            return Err(format!("공개 웹 검색 결과를 확보하지 못했습니다. {reasons}"));
+        }
+        let used = vec![instant];
+        return Ok(search_payload(query, &used));
+    }
+    // Keep provider order (DuckDuckGo first for local-language coverage) but
+    // let the RSS reply contribute snippets and dates for the same pages.
+    for reply in [&mut bing, &mut duck] {
+        reply.hits.retain(|hit| hit["url"].as_str().is_some());
+    }
+    let used = vec![duck, bing];
+    Ok(search_payload(query, &used))
+}
+
+#[cfg(test)]
+mod web_search_tests {
+    use super::*;
+
+    #[test]
+    fn duckduckgo_html_yields_title_url_and_snippet_per_result() {
+        let html = r#"<html><body>
+            <div class="result results_links">
+              <h2><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.apple.com%2Fkr%2Fairpods-pro%2F&rut=x">AirPods Pro 3 - Apple (KR)</a></h2>
+              <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.apple.com%2Fkr%2Fairpods-pro%2F">에어팟 프로 3의 가격과 기능을 확인하세요.</a>
+            </div>
+            <div class="result results_links result--ad">
+              <a class="result__a" href="https://example.com/ad">Sponsored place</a>
+            </div>
+            <div class="result results_links">
+              <a class="result__a" href="https://example.org/source-two">Second official source</a>
+              <a class="result__snippet">&#54620;&#44397;&#50612; &amp; entities</a>
+            </div>
+        </body></html>"#;
+        let parsed = parse_ddg_html(html);
+        assert_eq!(parsed.len(), 2, "sponsored placements are not sources: {parsed:?}");
+        assert_eq!(parsed[0]["title"], "AirPods Pro 3 - Apple (KR)");
+        assert_eq!(parsed[0]["url"], "https://www.apple.com/kr/airpods-pro/");
+        assert_eq!(parsed[0]["snippet"], "에어팟 프로 3의 가격과 기능을 확인하세요.");
+        assert_eq!(parsed[0]["publishedAt"], Value::Null);
+        assert_eq!(parsed[0]["provider"], "duckduckgo_html");
+        assert_eq!(parsed[1]["snippet"], "한국어 & entities");
+        assert!(parse_ddg_html("<html>blocked</html>").is_empty());
+    }
+
+    #[test]
+    fn bare_anchor_page_still_reports_a_real_source_url() {
+        // The loopback test endpoint serves one anchor without result blocks.
+        let html = r#"<html><a class="result__a" href="https://example.org/source-one">Official docs</a>
+            <a class="result__a" href="https://example.org/source-one">Duplicate</a></html>"#;
+        let parsed = parse_ddg_html(html);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0]["title"], "Official docs");
+        assert_eq!(parsed[0]["url"], "https://example.org/source-one");
+    }
+
+    #[test]
+    fn bing_rss_reads_items_dates_and_cdata_without_string_splitting() {
+        let rss = r#"<?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0"><channel><title>Bing</title>
+          <item><title>Another official source</title><link>https://example.net/docs</link>
+            <description><![CDATA[<b>설명</b> &amp; 요약]]></description>
+            <pubDate>Sat, 12 Dec 2026 15:18:00 GMT</pubDate></item>
+          <item><title>No link here</title><description>ignored</description></item>
+        </channel></rss>"#;
+        let parsed = parse_bing_rss(rss);
+        assert_eq!(parsed.len(), 1, "an item without a link is not a source");
+        assert_eq!(parsed[0]["url"], "https://example.net/docs");
+        assert_eq!(parsed[0]["snippet"], "설명 & 요약");
+        assert_eq!(parsed[0]["publishedAt"], "2026-12-12T15:18:00+00:00");
+        assert_eq!(parsed[0]["provider"], "bing_rss");
+        assert!(parse_bing_rss("<rss></rss>").is_empty());
+    }
+
+    #[test]
+    fn instant_answer_json_becomes_structured_hits() {
+        let value = json!({
+            "Heading":"Rust (programming language)",
+            "AbstractText":"Rust is a general-purpose programming language.",
+            "AbstractURL":"https://en.wikipedia.org/wiki/Rust_(programming_language)",
+            "RelatedTopics":[
+                {"Text":"Rust Foundation - stewardship","FirstURL":"https://foundation.rust-lang.org/"},
+                {"Name":"See also","Topics":[
+                    {"Text":"Cargo - package manager","FirstURL":"https://doc.rust-lang.org/cargo/"}
+                ]}
+            ]
+        });
+        let parsed = parse_ddg_instant(&value);
+        assert_eq!(parsed.len(), 3);
+        assert_eq!(parsed[0]["title"], "Rust (programming language)");
+        assert!(parsed[0]["snippet"].as_str().unwrap().contains("general-purpose"));
+        assert_eq!(parsed[1]["url"], "https://foundation.rust-lang.org/");
+        assert_eq!(parsed[2]["provider"], "duckduckgo_instant");
+    }
+
+    #[test]
+    fn merged_payload_keeps_every_provider_attempt_and_reason() {
+        let duck = ProviderReply {
+            provider: "duckduckgo_html",
+            hits: vec![search_hit("A", "https://a.example/", Some("s".into()), None, "duckduckgo_html")],
+            error: None,
+        };
+        let bing = ProviderReply::failed("bing_rss", "HTTP 503".into());
+        let payload = search_payload("q", &[duck, bing]);
+        assert_eq!(payload["count"], 1);
+        assert_eq!(payload["provider"], "duckduckgo_html");
+        assert_eq!(payload["attempts"][1]["ok"], false);
+        assert_eq!(payload["attempts"][1]["error"], "HTTP 503");
+    }
 }
