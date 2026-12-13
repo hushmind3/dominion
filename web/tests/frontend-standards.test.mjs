@@ -8,21 +8,20 @@ const source=path=>readFileSync(fileURLToPath(new URL('../'+path,import.meta.url
 const connections=source('src/pages/Connections.tsx')
 const extensions=source('src/pages/Extensions.tsx')
 const app=source('src/App.tsx')
-const style=source('src/pages/extensions/plugin-workspace.css')
 const primitives=source('src/components/Primitives.tsx')
 const theme=source('src/theme.css')
 const locale=source('src/i18n/index.ts')
 const dialog=source('src/components/Dialog.tsx')
 const tokens=source('src/design-system/tokens.css')
 
-test('connection tabs mount the requested view and preserve plugin CSS scope',()=>{
+test('connection tabs mount the requested view without vendored plugin CSS',()=>{
  assert.match(connections,/<ExtensionsPage key=\{section\} section=\{section\} embedded\/>/)
  assert.match(connections,/section==='plugins'&&<SdkIntegrationPanel\/>/)
- assert.match(extensions,/if\(embedded\)return <div className="dominion-plugin-workspace/)
+ assert.match(extensions,/if\(embedded\)return <div className="flex min-h-\[32rem\]/)
  assert.match(extensions,/initialInstalledOnly=\{section==='installed'\}/)
- assert.match(style,/\.dominion-plugin-workspace \.plugin-catalog-grid/)
- assert.match(style,/\.workspace-settings-content\[data-page="extensions"\]/)
- assert.match(app,/className="workspace-settings-content[^"]*" data-page=\{page\}/)
+ assert.doesNotMatch(extensions,/dominion-plugin-workspace|plugin-workspace\.css/)
+ assert.match(app,/page==='extensions'\?'flex flex-col':''/)
+ assert.match(app,/data-page=\{page\}/)
 })
 
 test('locale sets the document language on startup and on user changes',()=>{

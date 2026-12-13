@@ -14,7 +14,7 @@ function files(directory){
   return entry.isDirectory()?files(path):[path]
  })
 }
-const ownFiles=files(root).map(path=>relative(root,path).split('\\').join('/')).filter(path=>!path.startsWith('vendor/'))
+const ownFiles=files(root).map(path=>relative(root,path).split('\\').join('/'))
 const components=ownFiles.filter(path=>/\.tsx?$/.test(path))
 const css=ownFiles.filter(path=>path.endsWith('.css')&&path!=='design-system/tokens.css')
 const theme=read('design-system/tokens.css')
@@ -26,11 +26,13 @@ test('Tailwind 4 owns the palette and app CSS uses component layering',()=>{
  assert.match(appCss,/@import "tailwindcss"/)
  assert.match(appCss,/@import "\.\/design-system\/tokens\.css"/)
  assert.match(appCss,/@layer components/)
- assert.match(read('pages/Rooms.css'),/@layer components/)
- assert.match(read('pages/extensions/plugin-workspace.css'),/@layer components/)
- assert.ok(read('pages/extensions/plugin-workspace.css').includes('--accent: var(--color-brand);'))
- assert.ok(read('pages/extensions/plugin-workspace.css').includes('@import "../../vendor/openclaw/plugins.css" layer(openclaw);'))
- assert.match(appCss,/@layer theme, base, openclaw, components, utilities/)
+ // Raw CSS is limited to the Tailwind entry and the token source; feature
+ // screens are React + Tailwind components, external code is not vendored.
+ assert.deepEqual(ownFiles.filter(path=>path.endsWith('.css')).sort(),
+  ['design-system/tokens.css','theme.css'])
+ assert.ok(!ownFiles.some(path=>path.includes('/vendor/')||path.startsWith('vendor/')),
+  'vendored third-party code must not return; use its API instead')
+ assert.match(appCss,/@layer theme, base, components, utilities/)
  assert.ok(theme.includes('--text-ui-xs: 12px;'))
  assert.ok(theme.includes('--text-ui-body: 15px;'))
 })

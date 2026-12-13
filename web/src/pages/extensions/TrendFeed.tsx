@@ -4,13 +4,15 @@
 import {useMemo,useState} from 'react'
 import {Check,ExternalLink,LoaderCircle,Plus,RefreshCcw,Sparkles} from 'lucide-react'
 import {post} from '../../api'
-import {Button} from '../../components/Primitives'
+import {Button,DataTable} from '../../components/Primitives'
+import {installStatusClass,marketLabelClass,marketLinkClass,marketMetaClass} from './catalog/uiClasses'
 import {useRemote} from '../../components/UI'
 import {useLocale} from '../../i18n'
 
 type Item={id:string;cat:string;catLabel:string;date:string;title:string;summary:string;meta?:string;stars?:number|null;url:string;urlLabel?:string;source?:string}
 type Feed={generatedAt?:string;checkedWindow?:string;stale?:boolean;items?:Item[]}
 type Install={status:'running'|'done'|'error';message:string}
+const cellClass='py-1.5 align-top'
 
 function githubRepo(url:string){
  try{
@@ -41,11 +43,11 @@ export function TrendFeed(){
    setInstalls(current=>({...current,[item.id]:{status:'error',message:(e as Error).message}}))
   }
  }
- return <section aria-label={en?'AI trends':'AI 트렌드'} className="plugin-trend">
-  <div className="plugin-trend__bar">
-   <span className="plugin-trend__label"><Sparkles size={15}/>{en?'AI trends':'AI 트렌드'} · dominionai.kr</span>
-   {feed.value.generatedAt&&<span className="plugin-trend__meta">{en?'updated':'갱신'} {feed.value.generatedAt.slice(5,16).replace('T',' ')}</span>}
-   {feed.value.stale&&<span className="plugin-trend__meta">{en?'cached copy':'캐시된 사본'}</span>}
+ return <section aria-label={en?'AI trends':'AI 트렌드'} className="mt-6 border-t border-divider pt-3.5">
+  <div className="mb-2 flex flex-wrap items-center gap-2">
+   <span className={marketLabelClass}><Sparkles size={15}/>{en?'AI trends':'AI 트렌드'} · dominionai.kr</span>
+   {feed.value.generatedAt&&<span className={marketMetaClass}>{en?'updated':'갱신'} {feed.value.generatedAt.slice(5,16).replace('T',' ')}</span>}
+   {feed.value.stale&&<span className={marketMetaClass}>{en?'cached copy':'캐시된 사본'}</span>}
    {feed.loading&&<LoaderCircle size={14} className="animate-spin"/>}
    <Button size="sm" variant="ghost" className="ml-auto" disabled={feed.loading} onClick={()=>void feed.reload()} aria-label={en?'Refresh trends':'트렌드 새로고침'}>
     <RefreshCcw size={13}/>{en?'Refresh':'새로고침'}
@@ -54,29 +56,29 @@ export function TrendFeed(){
     {expanded?(en?'Show less':'접기'):(en?'Show all':'전체 ')+items.length}
    </Button>}
   </div>
-  {feed.error&&!items.length&&<p className="plugin-trend__empty">{en?'The trend feed is not reachable right now.':'트렌드 피드를 불러오지 못했습니다.'}</p>}
-  {visible.length>0&&<table className="plugin-trend__table">
-   <tbody>
+  {feed.error&&!items.length&&<p className="text-ui-tiny text-muted">{en?'The trend feed is not reachable right now.':'트렌드 피드를 불러오지 못했습니다.'}</p>}
+  {visible.length>0&&<DataTable className="text-ui-xs">
+   <tbody className="divide-y divide-divider-soft">
     {visible.map(item=>{
      const repo=githubRepo(item.url)
      const state=installs[item.id]
      return <tr key={item.id}>
-      <td className="plugin-trend__cat">{item.catLabel}</td>
-      <td className="plugin-trend__text">
-       <a href={item.url} target="_blank" rel="noopener noreferrer" className="plugin-trend__title">{item.title}</a>
-       <small>{item.summary}</small>
+      <td className={cellClass+' w-24 pr-2.5 text-ui-tiny font-[650] whitespace-nowrap text-brand-hover'}>{item.catLabel}</td>
+      <td className={cellClass+' min-w-0'}>
+       <a href={item.url} target="_blank" rel="noopener noreferrer" className="block font-semibold [overflow-wrap:anywhere] text-ink-soft hover:text-brand-hover hover:underline">{item.title}</a>
+       <small className="mt-px line-clamp-1 text-ui-tiny leading-normal text-muted">{item.summary}</small>
       </td>
-      <td className="plugin-trend__date">{item.date}</td>
-      <td className="plugin-trend__action">
+      <td className={cellClass+' w-[78px] px-2.5 text-ui-tiny whitespace-nowrap text-muted max-[860px]:hidden'}>{item.date}</td>
+      <td className={cellClass+' w-[150px] text-right whitespace-nowrap'}>
        {repo?<Button size="sm" variant="ghost" disabled={state?.status==='running'||state?.status==='done'} onClick={()=>void install(item)}>
         {state?.status==='running'?<LoaderCircle size={12} className="animate-spin"/>:state?.status==='done'?<Check size={12}/>:<Plus size={12}/>}
         {state?.status==='done'?(en?'Added':'추가됨'):(en?'Add as skill':'스킬로 추가')}
-       </Button>:<a href={item.url} target="_blank" rel="noopener noreferrer" className="plugin-trend__link">{item.urlLabel||item.source||'원문'}<ExternalLink size={11}/></a>}
-       {state&&state.status!=='running'&&<small role={state.status==='error'?'alert':'status'} className={state.status==='error'?'plugin-source__error':'plugin-source__done'}>{state.message}</small>}
+       </Button>:<a href={item.url} target="_blank" rel="noopener noreferrer" className={marketLinkClass}>{item.urlLabel||item.source||'원문'}<ExternalLink size={11}/></a>}
+       {state&&state.status!=='running'&&<small role={state.status==='error'?'alert':'status'} className={'mt-0.5 block [overflow-wrap:anywhere] '+installStatusClass(state.status==='error')}>{state.message}</small>}
       </td>
      </tr>
     })}
    </tbody>
-  </table>}
+  </DataTable>}
  </section>
 }

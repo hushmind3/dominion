@@ -138,17 +138,17 @@ test('nine-agent group exposes a real Team launch, permission gate, and persiste
  assert.match(launcher,/localStorage\.removeItem\(pendingKey\(roomId\)\)/)
  assert.match(roomApi,/Duration::minutes\(15\)/)
  assert.match(launcher,/status==='uncertain'/)
- assert.match(rooms,/className="room-team-trigger/)
+ assert.match(rooms,/aria-label="Team 작업"/)
+ assert.match(rooms,/aria-expanded=\{teamOpen\}/)
  assert.match(jobs,/initiallyOpen=\{Boolean\(filterSessionId\)&&index===0\}/)
  assert.match(roomApi,/StatusCode::FORBIDDEN/)
 })
 
 test('group collaboration uses readable modal workflow instead of shrinking chat',()=>{
  const launcher=source('src/components/RoomTeamLauncher.tsx')
- const style=source('src/pages/Rooms.css')
  const workflow=source('src/components/TeamWorkflowPanel.tsx')
  assert.match(rooms,/<DialogBackdrop onDismiss=\{\(\)=>setTeamOpen\(false\)\}>/)
- assert.match(rooms,/<DialogPanel size="wide" className="room-team-dialog"/)
+ assert.match(rooms,/<DialogPanel size="wide" className="!max-w-\[860px\]/)
  assert.doesNotMatch(rooms,/max-h-\[min\(70vh,760px\)\]/)
  assert.match(rooms,/<RoomTeamLauncher roomId=\{room\.id\}/)
  assert.match(launcher,/autoFocus/)
@@ -163,9 +163,8 @@ test('group collaboration uses readable modal workflow instead of shrinking chat
  assert.match(workflow,/<progress /)
  assert.match(workflow,/agentNames\?\.\[step\.agentId/)
  assert.match(workflow,/setInterval\(/)
- assert.match(style,/\.room-team-dialog-header/)
- assert.match(style,/\.room-team-agent-chip/)
- assert.match(style,/\.room-team-trigger:focus-visible/)
+ assert.doesNotMatch(rooms,/import '\.\/Rooms\.css'|className="room-team-/)
+ assert.match(rooms,/focus-visible:outline-brand-warm/)
 })
 
 test('shared chat settings and permissions keep visible labels and true controls',()=>{
@@ -208,14 +207,13 @@ test('team outcomes prioritize saved agent answers over raw receipts',()=>{
 })
 
 test('room configuration keeps recognizable icons and usable roster hit targets',()=>{
- const style=source('src/pages/Rooms.css')
- assert.match(rooms,/group-settings-trigger !min-h-9/)
+ assert.match(rooms,/className="shrink-0 !min-h-9 !gap-2/)
+ assert.match(rooms,/aria-expanded=\{inspector\}/)
  assert.match(rooms,/<Settings2 size=\{16\}\/><span className="hidden sm:inline">/)
  assert.doesNotMatch(rooms,/<Network size=\{14\}\/><span className="hidden sm:inline">/)
- assert.match(style,/\.room-inspector\{width:332px/)
- assert.match(style,/\.room-roster-option input\{width:16px;height:16px\}/)
- assert.match(style,/\.room-roster-option strong\{font-size:var\(--text-ui-xs\)\}/)
- assert.match(style,/\.room-settings-form input:not\(\[type=checkbox\]\)/)
+ assert.match(rooms,/w-\[332px\] shrink-0 basis-\[332px\]/)
+ assert.match(rooms,/type="checkbox" className="size-4 shrink-0 accent-feature-gold"/)
+ assert.match(rooms,/<strong className="text-ui-xs font-semibold text-muted-strong">/)
 })
 
 test('private chat separates owner and assistant sides and exposes usable scroll recovery',()=>{

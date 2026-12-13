@@ -1,4 +1,4 @@
-@layer theme, base, openclaw, components, utilities;
+@layer theme, base, components, utilities;
 @import "tailwindcss";
 @import "./design-system/tokens.css";
 @layer base {
@@ -19,9 +19,9 @@
  ::-webkit-scrollbar-track{background:transparent}
 }
 @layer components {
-#root main h1{font-size:var(--text-ui-heading)!important;line-height:1.25;letter-spacing:-.03em}
-#root main h2{font-size:var(--text-ui-xl)!important;line-height:1.35;letter-spacing:-.02em}
-#root main h3{font-size:var(--text-ui-body)!important;line-height:1.45}
+#root main h1{font-size:var(--text-ui-heading);line-height:1.25;letter-spacing:-.03em}
+#root main h2{font-size:var(--text-ui-xl);line-height:1.35;letter-spacing:-.02em}
+#root main h3{font-size:var(--text-ui-body);line-height:1.45}
 #root main p{line-height:1.65}
 .page-chat > div{height:100dvh;min-height:0}
 

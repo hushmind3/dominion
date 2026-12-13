@@ -8,6 +8,7 @@ import {useLocale} from '../i18n'
 
 type Launch={id:string;roomId:string;sessionId:string;status:'planning'|'queued'|'failed'|'uncertain';goal:string;maxParallel:number;jobId?:string|null;error?:string|null}
 type PendingLaunch={goal:string;maxParallel:number;requestId:string}
+const sectionNumberCls='inline-grid size-9 shrink-0 place-items-center rounded-xl bg-divider-quiet text-ui-body font-[750] text-brand-warm'
 const storageKey=(roomId:string)=>'dominion.room.team.launch.'+roomId
 const pendingKey=(roomId:string)=>'dominion.room.team.pending.'+roomId
 function readPending(roomId:string):PendingLaunch|null{
@@ -79,8 +80,8 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
   setRequestId(null);setRecovered(false)
  }
  const lastLaunchReady=Boolean(launchId&&!launch.loading&&!launch.error)
- return <div className="room-team-workspace">
-  <section className="room-team-members" aria-label={en?'Room team members':'그룹 참여 AI'}>
+ return <div className="flex min-w-0 flex-col gap-6 text-ink-soft max-[640px]:gap-5">
+  <section className="rounded-2xl border border-divider-strong bg-surface-hover px-[19px] py-[17px] max-[640px]:p-[15px]" aria-label={en?'Room team members':'그룹 참여 AI'}>
    <div className="flex items-center justify-between gap-3">
     <div className="flex items-center gap-2"><UsersRound size={18} className="text-brand-warm"/>
      <strong className="text-ui-base">{en?'Available room agents':'함께 일할 AI'}</strong>
@@ -92,18 +93,18 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
    <p className="mt-1 text-ui-xs leading-5 text-muted">{en
     ?'The lead picks suitable agents from your existing room. Not all members are automatically assigned.'
     :'현재 그룹의 AI 중 작업에 맞는 멤버가 배정됩니다. 9명 모두가 반드시 실행되는 것은 아닙니다.'}</p>
-   <div className="room-team-agent-list">
-    {agents.map(agent=><span className="room-team-agent-chip" key={agent.id} title={agent.name}>{agent.name}</span>)}
+   <div className="mt-3.5 flex flex-wrap gap-[7px]">
+    {agents.map(agent=><span className="inline-flex min-h-[31px] max-w-full items-center truncate rounded-full border border-divider-strong bg-surface px-[11px] py-[5px] text-ui-xs font-semibold text-ink-muted" key={agent.id} title={agent.name}>{agent.name}</span>)}
    </div>
   </section>
   <section className="space-y-4" aria-label={en?'Assign work':'협업 작업 만들기'}>
    <div className="flex items-center gap-3">
-    <span className="room-team-section-number">1</span>
+    <span className={sectionNumberCls}>1</span>
     <div><h3 className="text-ui-body font-bold">{en?'Describe the result you want':'어떤 일을 맡길까요?'}</h3>
      <p className="text-ui-xs text-muted">{en?'Say what should be done and what a successful result looks like.':'해야 할 일과 원하는 최종 결과를 적어주세요.'}</p>
     </div>
    </div>
-   {!toolsEnabled&&<div className="room-team-permission" role="status">
+   {!toolsEnabled&&<div className="flex flex-wrap items-center gap-[13px] rounded-[13px] border border-brand-wash bg-surface-soft p-3.5 text-brand-deep max-[640px]:items-start" role="status">
     <ShieldCheck size={20} className="shrink-0 text-amber-700"/>
     <div className="min-w-0 flex-1">
      <strong className="text-ui-sm">{en?'Tool access is off':'그룹의 도구 사용이 꺼져 있습니다'}</strong>
@@ -124,8 +125,8 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
      onChange={e=>{setGoal(e.target.value);clearPending()}} disabled={busy}
      placeholder={en?'Example: Find the cause of these bugs, prepare fixes, verify them, and report the results.':'예: 현재 프로젝트의 오류 원인을 찾아 수정하고 테스트 결과까지 정리해 주세요.'}
      className="!min-h-28 !rounded-xl !bg-white !px-4 !py-3 !text-ui-base !leading-6"/>
-    <details className="room-team-advanced">
-     <summary className="flex cursor-pointer items-center gap-2 text-ui-sm font-semibold text-muted-strong focus-visible:outline-2 focus-visible:outline-offset-2">
+    <details className="group rounded-xl border border-divider-strong bg-surface-soft px-[15px] py-3">
+     <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-ui-sm font-semibold text-muted-strong after:ml-1.5 after:text-ui-emphasis after:leading-none after:transition-transform after:duration-150 after:content-['⌄'] group-open:after:rotate-180 motion-reduce:after:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
       <Settings2 size={16}/>{en?'Execution settings':'실행 설정'}
       <span className="ml-auto text-ui-xs font-normal">{en?parallel+' concurrent tasks':'동시에 '+parallel+'개 작업'}</span>
      </summary>
@@ -154,10 +155,10 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
     </div>
    </form>
   </section>
-  <section className="room-team-results" aria-label={en?'Tasks and outcomes':'작업 진행 및 결과'}>
+  <section className="border-t border-divider pt-6" aria-label={en?'Tasks and outcomes':'작업 진행 및 결과'}>
    <header className="flex flex-wrap items-center justify-between gap-3">
     <div className="flex items-center gap-3">
-     <span className="room-team-section-number">2</span>
+     <span className={sectionNumberCls}>2</span>
      <div><h3 className="text-ui-body font-bold">{en?'Progress and results':'진행 상황과 결과'}</h3>
       <p className="text-ui-xs text-muted">{en?'Each agent’s work appears below as it is recorded.':'AI별 진행 단계와 실제 결과를 여기서 확인합니다.'}</p>
      </div>
@@ -167,7 +168,7 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
     </Button>}
    </header>
    <Notice message={error||launch.error}/>
-   {lastLaunchReady&&<div role="status" className={'room-team-launch-status '+(failed?'room-team-launch-status-error':'')}>
+   {lastLaunchReady&&<div role="status" className={'mt-4 flex items-start gap-3 rounded-xl border p-3.5 '+(failed?'border-brand-wash bg-surface-muted text-brand-deep':'border-divider-strong bg-surface-soft text-brand-warm')}>
     {launch.value.status==='planning'?<LoaderCircle size={19} className="shrink-0 animate-spin"/>:
      failed?<AlertCircle size={19} className="shrink-0"/>:<Clock3 size={19} className="shrink-0"/>}
     <div className="min-w-0">
