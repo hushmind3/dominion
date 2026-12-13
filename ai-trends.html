@@ -4,11 +4,11 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>오늘의 AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승 | DOMINION</title>
-<meta name="description" content="오늘의 AI 트렌드 레이더. 최근 2주 프론티어·오픈웨이트 신모델과 AI 툴, GitHub 급상승 프로젝트를 오늘의 픽과 분야별 보드로 한눈에. 최신 15건 롤링, 12시간 주기 갱신." />
+<meta name="description" content="오늘의 AI 트렌드 레이더. 프론티어·오픈웨이트 신모델과 AI 툴, GitHub 급상승 프로젝트를 오늘의 픽과 분야별 보드로 한눈에. 12시간마다 새 소식을 누적 반영하며, 기존 항목은 지워지지 않고 전체 목록으로 이어집니다." />
 <meta name="theme-color" content="#0b0c10" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="오늘의 AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승" />
-<meta property="og:description" content="최근 2주 AI 신모델과 툴·레포를 오늘의 픽과 분야별 보드로 한눈에." />
+<meta property="og:description" content="누적된 AI 신모델과 툴·레포를 오늘의 픽과 분야별 보드로 한눈에." />
 <meta property="og:url" content="https://dominionai.kr/ai-trends.html" />
 <meta property="og:site_name" content="DOMINION" />
 <meta property="og:locale" content="ko_KR" />
@@ -131,7 +131,7 @@
   <section class="wrap radar">
     <div class="eyebrow">
       <span class="live">LIVE</span>
-      <span>최근 2주 · 확인 구간 <strong id="checked" style="color:var(--muted);font-weight:600">불러오는 중…</strong></span>
+      <span>누적 전체 · 확인 구간 <strong id="checked" style="color:var(--muted);font-weight:600">불러오는 중…</strong></span>
     </div>
     <h1>오늘의 AI 트렌드</h1>
     <p class="tagline">
@@ -179,7 +179,7 @@
         <div class="panel-head">
           <h3>급상승 레포 · 툴</h3>
           <span class="pn" id="tools-head-n"></span>
-          <span class="pd">스타·최신순</span>
+          <span class="pd">최신순</span>
         </div>
         <ul id="tools"></ul>
       </div>
@@ -191,7 +191,7 @@
     <ul id="sources"></ul>
     <p style="margin-top:14px" id="disclaimer"></p>
     <p style="margin-top:10px;color:var(--dim)">
-      갱신 주기: 12시간마다 확인 후 반영. 최신 15건만 남기고, 새 항목이 들어오면 오래된 항목은 자동으로 내립니다.
+      갱신 주기: 12시간마다 새 소식을 누적 반영합니다. 기존 항목은 지워지지 않고 전체 목록으로 이어집니다.
     </p>
   </section>
 </main>
@@ -218,7 +218,6 @@
 
 <script>
 (function () {
-  var MAX = 15;
   var MODEL_CATS = ['frontier', 'open-weight'];
   var DATA = null;
   var kpiEl = document.getElementById('kpis');
@@ -331,13 +330,11 @@
   }
 
   function renderBoards() {
+    // 누적된 전체 항목을 최신순으로 모두 렌더 (자르지 않음)
     var models = DATA.items.filter(function (it) { return MODEL_CATS.indexOf(it.cat) !== -1; })
-      .sort(byDate).slice(0, MAX);
+      .sort(byDate);
     var tools = DATA.items.filter(function (it) { return !(MODEL_CATS.indexOf(it.cat) !== -1); })
-      .sort(function (a, b) {
-        if ((b.stars || 0) !== (a.stars || 0)) return (b.stars || 0) - (a.stars || 0);
-        return byDate(a, b);
-      }).slice(0, MAX);
+      .sort(function (a, b) { return byDate(a, b) || (b.stars || 0) - (a.stars || 0); });
 
     modelsEl.innerHTML = models.length ? models.map(feedCard).join('') :
       '<li><p class="empty">최근 확인된 신모델이 없습니다.</p></li>';
