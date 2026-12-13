@@ -46,18 +46,18 @@ cd dominion
 ./start-dominion.command
 ```
 
-Configuration examples are available in [`dominion.toml.example`](./dominion.toml.example).
+Setup and configuration details are available in [`docs/GETTING-STARTED.md`](./docs/GETTING-STARTED.md).
 
 ---
 
 ## Under the Hood
 
-DOMINION pairs a **Rust** execution core (`crates/`) with a **TypeScript / React** desktop interface (`apps/`), backed by SQLite state persistence and bounded context engineering (`packages/sdk-typescript`).
+DOMINION pairs a **Rust** execution core (`crates/`) with a **TypeScript / React** desktop interface (`web/`), backed by SQLite state persistence and bounded context engineering (`packages/sdk-typescript`).
 
 - Designed for long-running sessions with bounded working views and stable prefixes (measured up to ~83% lower wire traffic over 100-turn mock runs compared to unbounded replay).
 - Crash-safe turn idempotency, explicit permission gates, and honest telemetry (unknown provider metrics stay `unknown`, never fabricated).
 
-For deeper technical details and architecture notes, check [`docs/`](./docs) and [`CHANGELOG.md`](./CHANGELOG.md).
+For deeper technical details and architecture notes, check [`docs/`](./docs) and [Releases](https://github.com/hushmind3/dominion/releases).
 
 ---
 
