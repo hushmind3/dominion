@@ -5,6 +5,11 @@ Chat naturally without forced coding clutter, run multi-persona rooms with 9+ mo
 
 [Website](https://dominionai.kr) · [Releases](https://github.com/hushmind3/dominion/releases) · [한국어 README](./README.ko.md)
 
+<p align="center">
+  <img src="docs/01-multi-agent-room.webp" alt="Multi-agent room" width="48%" />
+  <img src="docs/02-chat-workspace.webp" alt="Workspace chat" width="48%" />
+</p>
+
 ---
 
 ## Why DOMINION?
