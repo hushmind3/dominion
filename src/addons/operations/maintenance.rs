@@ -105,11 +105,11 @@ pub fn prune_backups_within(directory: &Path, keep: usize, max_bytes: u64) -> Ve
         .collect::<Vec<_>>();
     // Stamp-prefixed names sort oldest first.
     files.sort();
+    let mut doomed = Vec::new();
     let keep = keep.max(1);
     if files.len() > keep {
-        files.drain(..files.len() - keep);
+        doomed.extend(files.drain(..files.len() - keep));
     }
-    let mut doomed = Vec::new();
     if max_bytes > 0 {
         let sizes = files
             .iter()
