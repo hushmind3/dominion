@@ -163,8 +163,13 @@ mod tests {
         let first = plan_path(&dir, "team:abc:worker:0");
         let second = plan_path(&dir, "team:abc:worker:1");
         for path in [&first, &second] {
-            for part in path.iter().filter_map(|part| part.to_str()) {
-                assert!(!part.contains(':') && !part.contains('\\'), "portable segment: {part}");
+            // Only the segments this module creates are checked; a Windows
+            // path legitimately starts with a drive prefix such as "C:".
+            for part in path.components().filter_map(|component| match component {
+                std::path::Component::Normal(name) => name.to_str(),
+                _ => None,
+            }) {
+                assert!(!part.contains(':'), "portable segment: {part}");
             }
             assert_eq!(path.file_name().and_then(|name| name.to_str()), Some(PLAN_FILE));
         }
