@@ -1563,12 +1563,6 @@ pub fn unload(state: &AppState) -> Value {
 }
 
 /// Hugging Face search, mapped to the shape the model explorer expects.
-
-#[allow(dead_code)]
-pub async fn catalog(query: &str, limit: usize, format: &str) -> Result<Vec<Value>, String> {
-    catalog_with_filters(query, limit, format, "downloads", None, false).await
-}
-
 pub async fn catalog_with_filters(
     query: &str, limit: usize, format: &str, sort: &str,
     max_params: Option<usize>, chat_only: bool,

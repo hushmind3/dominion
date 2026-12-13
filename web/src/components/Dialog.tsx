@@ -63,12 +63,3 @@ export function DialogPanel({children,size='default',className='',...props}:HTML
   className={['relative max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-2xl border border-divider bg-white shadow-2xl',
    size==='wide'?'max-w-3xl':'max-w-xl',className].join(' ')}>{children}</div>
 }
-export function DialogHeader({children}: {children:ReactNode}){
- return <header className="flex items-center justify-between gap-3 border-b border-divider-soft p-5">{children}</header>
-}
-export function DialogBody({children}: {children:ReactNode}){
- return <div className="grid gap-4 p-5">{children}</div>
-}
-export function DialogActions({children}: {children:ReactNode}){
- return <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-divider-soft p-5">{children}</footer>
-}

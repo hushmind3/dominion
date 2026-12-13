@@ -38,7 +38,6 @@ export function slashCommandLabel(item:SlashChoice,locale:'ko'|'en'):SlashChoice
  return english?{...item,...english}:item
 }
 export const slashCommands=defs
-export const normalizeSlashName=(text:string)=>text.trim().split(/\s+/)[0]?.slice(1).toLowerCase()||''
 export function slashCandidates(text:string,agents:Selectable[],models:Model[]):SlashChoice[]{
  if(!text.startsWith('/')||text.includes('\n'))return [];
  if(/^\/model\s/i.test(text)){

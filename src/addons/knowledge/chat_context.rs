@@ -279,18 +279,6 @@ pub(super) fn system_prompt_with_manifest_at(
     }
 }
 
-#[allow(dead_code)] // compatibility wrapper for old callers
-fn context_block(
-    state: &AppState,
-    session_id: &str,
-    agent_id: Option<&str>,
-    query: &str,
-    improvements: Option<&[Value]>,
-) -> Option<String> {
-    context_block_with_manifest(state, session_id, agent_id, query, improvements, None, false)
-        .map(|(block, _, _)| block)
-}
-
 fn context_block_with_manifest(
     state: &AppState,
     session_id: &str,

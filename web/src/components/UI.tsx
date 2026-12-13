@@ -1,6 +1,6 @@
 import {t} from '../i18n'
 import React,{useCallback,useEffect,useRef,useState} from 'react'
-import {ArrowUpRight,LoaderCircle,Plus} from 'lucide-react'
+import {LoaderCircle,Plus} from 'lucide-react'
 import {get} from '../api'
 import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
 import {Button} from './Primitives'
@@ -95,6 +95,4 @@ export const refresh=(...targets:string[])=>{
  }))
 }
 export function Notice({message,onRetry,retrying=false}:{message:string;onRetry?:()=>void;retrying?:boolean}){return message?<div role="alert" className="my-3 flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-ui-xs text-rose-700"><span>{message}</span>{onRetry&&<Button variant="ghost" size="sm" disabled={retrying} onClick={onRetry}>{retrying?'…':'다시 시도'}</Button>}</div>:null}
-export function InfoRow({label,value}:{label:string;value:React.ReactNode}){return <div className="flex flex-wrap items-center justify-between gap-3 border-b border-divider-soft py-2 text-ui-xs"><span className="text-muted">{label}</span><strong className="font-semibold">{value}</strong></div>}
 export function Loading(){return <span className="inline-flex items-center gap-2 text-ui-xs text-muted"><LoaderCircle size={14} className="animate-spin"/> {t('common.processing')}</span>}
-export function ArrowLink({children,onClick}:{children:React.ReactNode;onClick:()=>void}){return <Button variant="ghost" onClick={onClick}>{children}<ArrowUpRight size={14}/></Button>}
