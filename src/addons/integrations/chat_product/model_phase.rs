@@ -396,38 +396,64 @@ pub(super) fn observe_model<'a>(
             if has_dsml_call && turn.model_round.round_tools.is_empty() {
                 return Err("모델이 이번 턴에 제공되지 않은 도구를 호출하려 했습니다.".into());
             }
-            if completion.tool_calls.is_empty()
-                && turn.request.tools_enabled
-                && (turn.provider.tool_mode != "native" || has_dsml_call)
-                && !turn.force_final
-            {
-                let known = turn.model_round
-                    .round_tools
-                    .iter()
-                    .map(tool_name)
-                    .filter(|name| !name.is_empty())
-                    .map(str::to_string)
-                    .collect::<std::collections::HashSet<_>>();
-                let (parsed, cleaned) = crate::engine::chat::protocol::parse_text_tool_calls_known(
-                    &completion.content,
-                    &known,
-                );
-                if !parsed.is_empty() {
-                    completion.content = cleaned;
-                    completion.tool_calls = parsed
-                        .into_iter()
-                        .map(|(name, arguments)| ToolCall {
-                            id: uuid::Uuid::new_v4().to_string(),
-                            name,
-                            arguments,
-                        })
-                        .collect();
-                } else if has_dsml_call {
-                    // A malformed/unknown DSML call must not be shown as a final
-                    // answer. Remove the protocol block and fail the turn.
-                    completion.content = cleaned;
-                    return Err("모델이 지원되지 않는 도구 호출 형식을 출력했습니다.".into());
+            // A text-protocol request (`<tool_call>…`, DSML, fenced JSON) is
+            // protocol, not answer text. Remove the block from the visible
+            // content in every tool mode, so a call that cannot be executed is
+            // never shown to the owner as raw JSON while it is visible in the
+            // transcript. Native-mode relays (for example a `device/` model)
+            // still emit this form, so the cleanup cannot depend on tool mode.
+            let known = turn.model_round
+                .round_tools
+                .iter()
+                .map(tool_name)
+                .filter(|name| !name.is_empty())
+                .map(str::to_string)
+                .collect::<std::collections::HashSet<_>>();
+            let text_calls = crate::engine::chat::protocol::split_text_tool_calls(
+                &completion.content,
+                &known,
+                turn.provider.tool_mode == "native",
+            );
+            let had_text_block = text_calls.cleaned != completion.content.trim();
+            if had_text_block {
+                completion.content = text_calls.cleaned;
+            }
+            let requested_tool = !text_calls.executable.is_empty()
+                || !text_calls.unoffered.is_empty();
+            if requested_tool && completion.tool_calls.is_empty() && !turn.force_final {
+                if !turn.request.tools_enabled || !turn.request.tools_execution_enabled {
+                    return Err("도구가 비활성인 대화에서 모델이 도구 실행을 요청했습니다.".into());
                 }
+                if !text_calls.unoffered.is_empty() {
+                    // The model asked for a tool this round did not offer. The
+                    // same refusal applies to native calls, never a silent
+                    // drop: the owner must see why nothing ran.
+                    let names = text_calls.unoffered.join(", ");
+                    turn.state.store.audit(
+                        "chat.text_tool_call_unoffered",
+                        json!({"sessionId":turn.session_id,"executionId":turn.execution_id,
+                            "tools":text_calls.unoffered}),
+                    );
+                    return Err(format!(
+                        "모델이 이번 턴에 제공되지 않은 도구를 호출하려 했습니다: {names}"
+                    ));
+                }
+                completion.tool_calls = text_calls.executable
+                    .into_iter()
+                    .map(|(name, arguments)| ToolCall {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        name,
+                        arguments,
+                    })
+                    .collect();
+            } else if had_text_block {
+                // A late, malformed or otherwise unusable block: it is dropped
+                // from the answer and recorded instead of being displayed.
+                turn.state.store.audit(
+                    "chat.text_tool_call_stripped",
+                    json!({"sessionId":turn.session_id,"executionId":turn.execution_id,
+                        "forceFinal":turn.force_final}),
+                );
             }
 
             let decision = if completion.tool_calls.is_empty() {

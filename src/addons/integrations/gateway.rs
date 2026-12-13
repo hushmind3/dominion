@@ -135,12 +135,21 @@ fn default_reasoning_protocol(provider: &Value, kind: &str, model: &str, id: &st
             } else if model.to_ascii_lowercase().contains("deepseek") {
                 "deepseek".into()
             } else if kind == "ollama" || id == "dominion-native"
+                || is_device_relay_model(model)
                 || (is_local_provider(provider) && model.to_ascii_lowercase().contains("qwen")) {
                 "chat_template".into()
             } else {
                 "openai".into()
             }
         })
+}
+
+/// A `device/...` model is the owner's other machine behind the Cloud relay,
+/// so it runs a local llama.cpp/Ollama style server. Those servers ignore
+/// OpenAI's `reasoning_effort` and turn thinking off through the chat template
+/// (`enable_thinking`) instead, exactly like a direct local route.
+fn is_device_relay_model(model: &str) -> bool {
+    model.trim().to_ascii_lowercase().starts_with("device/")
 }
 
 /// Resolves placeholders in a provider URL. Cloudflare (and similar APIs)
@@ -756,6 +765,26 @@ mod tests {
             Usage { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 }
         );
         assert_eq!(usage_from(&json!({})), Usage::default());
+    }
+
+    #[test]
+    fn device_relay_routes_control_thinking_through_the_chat_template() {
+        let state = state();
+        let provider = json!({
+            "id":"cloud-device","name":"DOMINION Cloud · 뫼비우스",
+            "baseUrl":"https://dominion-cloud.example.workers.dev/v1",
+            "kind":"openai","local":false,"enabled":true,
+            "toolMode":"compat",
+            "model":"device/20f557d124784ee98a4fdaf2dcbcad0d/qwen4-35b-a3b-ud-iq2_xxs"
+        });
+        let route = route_from_provider(&state, &provider, None).unwrap();
+        // OpenAI's reasoning_effort is ignored by the PC's llama.cpp server;
+        // the off switch travels as enable_thinking instead.
+        assert_eq!(route.reasoning_protocol, "chat_template");
+        let mut hosted = provider.clone();
+        hosted["model"] = json!("dominion/free-auto");
+        let hosted_route = route_from_provider(&state, &hosted, None).unwrap();
+        assert_eq!(hosted_route.reasoning_protocol, "openai");
     }
 
     #[tokio::test]

@@ -253,6 +253,10 @@ pub(super) fn apply_reasoning_options(
             }
             if let Some(thinking)=thinking.or_else(||(effort==Some("none")).then_some(false)) {
                 config.insert("enable_thinking".into(),json!(thinking));
+                // Ollama reads its own `think` flag; llama.cpp and the other
+                // template servers ignore it. Send it only for an explicit
+                // off so a non-thinking model is never asked to think.
+                if !thinking { body["think"] = json!(false); }
             }
             if !config.is_empty(){body["chat_template_kwargs"]=json!(config);}
         }else if let Some(effort)=effort {body["reasoning_effort"]=json!(effort);}

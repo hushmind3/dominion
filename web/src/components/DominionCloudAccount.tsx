@@ -407,17 +407,20 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
  async function register(){
   if(!token||!selected)return
   setBusy(true);setMessage('')
+  // The relay publishes a readable name next to the routing id; keep the id
+  // for requests and use the name only for what the owner sees.
+  const label=models.find(model=>model.id===selected)?.name||selected
   try{
    const existing=await get<Array<{id:string;baseUrl:string;model:string}>>('/api/providers')
    const match=existing.find(p=>p.baseUrl.replace(/\/$/,'')===cloudUrl+'/v1'&&p.model===selected)
    if(match){
-    await post('/api/providers',{id:match.id,name:'DOMINION Cloud · '+selected,baseUrl:cloudUrl+'/v1',kind:'openai',apiKey:token,model:selected,enabled:true,local:false,toolMode:'compat'})
+    await post('/api/providers',{id:match.id,name:'DOMINION Cloud · '+label,baseUrl:cloudUrl+'/v1',kind:'openai',apiKey:token,model:selected,enabled:true,local:false,toolMode:'compat'})
     setRegistered({providerId:match.id,model:selected,source:'cloud'})
     await onProviderAdded()
     setMessage('기존 모델의 로그인 세션을 갱신했습니다.')
     return
    }
-   const saved=await post<{id:string}>('/api/providers',{name:'DOMINION Cloud · '+selected,baseUrl:cloudUrl+'/v1',kind:'openai',apiKey:token,model:selected,enabled:true,local:false,toolMode:'compat'})
+   const saved=await post<{id:string}>('/api/providers',{name:'DOMINION Cloud · '+label,baseUrl:cloudUrl+'/v1',kind:'openai',apiKey:token,model:selected,enabled:true,local:false,toolMode:'compat'})
    setRegistered({providerId:saved.id,model:selected,source:'cloud'})
    await onProviderAdded()
    setMessage('모델이 등록됐습니다. 채팅에서 선택해 사용하세요.')

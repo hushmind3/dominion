@@ -95,8 +95,8 @@ export function ModelPicker({
           className
         }
       >
-        <span className={'truncate ' + (value ? '' : 'text-muted')}>
-          {value || placeholder}
+        <span className={'truncate ' + (value ? '' : 'text-muted')} title={value || undefined}>
+          {value ? (models.find((model) => model.id === value)?.name || value) : placeholder}
         </span>
         <ChevronDown size={13} className="shrink-0 text-muted" />
       </button>
@@ -175,7 +175,9 @@ export function ModelPicker({
                       (index===active||model.id === value ? 'bg-status-danger-surface text-brand-hover' : 'text-ink-soft')
                     }
                   >
-                    <span className="min-w-0 flex-1 truncate">{model.id}</span>
+                    <span className="min-w-0 flex-1 truncate" title={model.id}>
+                      {model.name && model.name !== model.id ? model.name : model.id}
+                    </span>
                     {isFreeModel(model) && (
                       <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-ui-micro font-semibold text-emerald-700">
                         {t('picker.free')}

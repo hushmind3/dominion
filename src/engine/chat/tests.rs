@@ -297,6 +297,69 @@ fn unknown_dsml_tool_is_stripped_not_executed() {
 }
 
 #[test]
+fn text_tool_call_for_an_unoffered_tool_never_survives_in_the_answer() {
+    // A relayed Qwen wrote the call as content instead of a native tool call.
+    // The block is protocol, so the visible answer loses it even when the
+    // requested tool was not offered this round.
+    let content = "도구로 확인하겠습니다.\n<tool_call>{\"name\":\"shell_exec\",\"arguments\":{\"command\":\"hostname\"}}</tool_call>";
+    let known = ["workspace_list".to_string()]
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>();
+    let split = super::protocol::split_text_tool_calls(content, &known, false);
+    assert!(split.executable.is_empty(), "{:?}", split.executable);
+    assert_eq!(split.unoffered, vec!["shell_exec".to_string()]);
+    assert!(!split.cleaned.contains("tool_call"), "{}", split.cleaned);
+    assert!(!split.cleaned.contains("hostname"), "{}", split.cleaned);
+    assert_eq!(split.cleaned, "도구로 확인하겠습니다.");
+}
+
+#[test]
+fn text_tool_call_for_an_offered_tool_is_executable_and_removed() {
+    let content = "<tool_call>{\"name\":\"shell_exec\",\"arguments\":{\"command\":\"hostname\"}}</tool_call>";
+    let known = ["shell_exec".to_string()]
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>();
+    let split = super::protocol::split_text_tool_calls(content, &known, false);
+    assert_eq!(split.executable.len(), 1, "{:?}", split.executable);
+    assert_eq!(split.executable[0].0, "shell_exec");
+    assert!(split.unoffered.is_empty());
+    assert!(split.cleaned.is_empty());
+}
+
+#[test]
+fn malformed_text_tool_block_is_dropped_without_an_executable_call() {
+    let content = "확인했습니다. <tool_call>{not json}</tool_call>";
+    let split = super::protocol::split_text_tool_calls(
+        content,
+        &std::collections::HashSet::new(),
+        false,
+    );
+    assert!(split.executable.is_empty());
+    assert!(split.unoffered.is_empty());
+    assert!(!split.cleaned.contains("tool_call"), "{}", split.cleaned);
+    assert_eq!(split.cleaned, "확인했습니다.");
+}
+
+#[test]
+fn native_routes_keep_ordinary_json_answers_out_of_the_tool_path() {
+    // A native tool-calling model may explain an API with a JSON example; it
+    // must stay an answer unless the model wrote an explicit protocol block.
+    let answer = "예시는 ```json\n{\"name\":\"shell_exec\",\"arguments\":{}}\n``` 입니다.";
+    let known = ["shell_exec".to_string()]
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>();
+    let split = super::protocol::split_text_tool_calls(answer, &known, true);
+    assert!(split.executable.is_empty());
+    assert!(split.unoffered.is_empty());
+    assert_eq!(split.cleaned, answer.trim());
+
+    // The explicit block form is still a request on a native route.
+    let explicit = "<tool_call>{\"name\":\"shell_exec\",\"arguments\":{}}</tool_call>";
+    let split = super::protocol::split_text_tool_calls(explicit, &known, true);
+    assert_eq!(split.executable.len(), 1, "{:?}", split.executable);
+}
+
+#[test]
 fn concurrent_tool_evidence_statistics_do_not_lose_worker_updates() {
     let state = temp_state();
     std::thread::scope(|scope| {

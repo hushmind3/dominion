@@ -2015,9 +2015,18 @@ pub async fn provider_models(State(state): State<AppState>, Path(id): Path<Strin
                     item["id"].as_str()?
                 };
                 let (free, source) = model_free_status(&provider, kind, &base, item, id);
+                // A relay (such as a `device/...` model) publishes the owner's
+                // own display name next to the routing id. Keep the id for
+                // requests and show the name in the picker.
+                let display = ["display_name", "name"]
+                    .iter()
+                    .find_map(|field| item[*field].as_str())
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or(id);
                 Some(json!({
                     "id": id,
-                    "name": item["display_name"].as_str().unwrap_or(id),
+                    "name": display,
                     "free": free,
                     "freeStatus": match free {
                         Some(true) => "free",

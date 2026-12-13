@@ -218,6 +218,28 @@ mod contract_tests {
     }
 
     #[test]
+    fn chat_template_off_switch_reaches_llama_cpp_and_ollama() {
+        // The owner selected 추론 끄기 for a `device/` Qwen relay: the same
+        // request must carry the template flag and Ollama's own think flag.
+        let mut off = json!({"model":"device/20f557d1/qwen4-35b-a3b-ud-iq2_xxs"});
+        apply_reasoning_options(&mut off, "chat_template", Some(false), Some("none"));
+        assert_eq!(off["chat_template_kwargs"]["enable_thinking"], false, "{off}");
+        assert_eq!(off["think"], false, "{off}");
+        assert!(off.get("reasoning_effort").is_none(), "{off}");
+
+        // The off switch also works when only the effort tier says "none".
+        let mut legacy = json!({"model":"qwen4"});
+        apply_reasoning_options(&mut legacy, "qwen", None, Some("none"));
+        assert_eq!(legacy["chat_template_kwargs"]["enable_thinking"], false, "{legacy}");
+
+        // Thinking on never sends the off flag.
+        let mut on = json!({"model":"qwen4"});
+        apply_reasoning_options(&mut on, "chat_template", Some(true), None);
+        assert_eq!(on["chat_template_kwargs"]["enable_thinking"], true, "{on}");
+        assert!(on.get("think").is_none(), "{on}");
+    }
+
+    #[test]
     fn each_provider_receives_its_own_tool_window_from_full_evidence() {
         let base = ProviderRef {
             id:"local".into(), name:"local".into(), base_url:String::new(),
