@@ -66,8 +66,27 @@ fn keep_count() -> usize {
         .max(1)
 }
 
+/// A count alone does not bound the folder: every snapshot is a full copy of
+/// the database (attachments included), so five hourly copies of a large
+/// database reach a gigabyte and keep growing with it. `0` disables the cap.
+fn max_bytes() -> u64 {
+    std::env::var("DOMINION_BACKUP_MAX_BYTES")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .unwrap_or(DEFAULT_MAX_BYTES)
+}
+
+const DEFAULT_MAX_BYTES: u64 = 512 * 1024 * 1024;
+
 /// Removes the oldest snapshots beyond `keep`. Returns the removed paths.
 pub fn prune_backups(directory: &Path, keep: usize) -> Vec<PathBuf> {
+    prune_backups_within(directory, keep, max_bytes())
+}
+
+/// Retention on both axes: at most `keep` snapshots, and at most `max_bytes`
+/// in total. The newest snapshot is always kept even when it alone exceeds the
+/// byte budget, because deleting it would leave nothing to restore.
+pub fn prune_backups_within(directory: &Path, keep: usize, max_bytes: u64) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(directory) else {
         return Vec::new();
     };
@@ -84,16 +103,45 @@ pub fn prune_backups(directory: &Path, keep: usize) -> Vec<PathBuf> {
                 .is_some_and(|name| name.starts_with("dominion-"))
         })
         .collect::<Vec<_>>();
+    // Stamp-prefixed names sort oldest first.
     files.sort();
-    if files.len() <= keep {
-        return Vec::new();
+    let keep = keep.max(1);
+    if files.len() > keep {
+        files.drain(..files.len() - keep);
     }
-    let remove_count = files.len() - keep;
-    files
+    let mut doomed = Vec::new();
+    if max_bytes > 0 {
+        let sizes = files
+            .iter()
+            .map(|path| std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0))
+            .collect::<Vec<_>>();
+        let mut total = sizes.iter().sum::<u64>();
+        let mut drop_count = 0;
+        while total > max_bytes && drop_count + 1 < files.len() {
+            total = total.saturating_sub(sizes[drop_count]);
+            drop_count += 1;
+        }
+        doomed.extend(files.drain(..drop_count));
+    }
+    doomed
         .into_iter()
-        .take(remove_count)
         .filter(|path| std::fs::remove_file(path).is_ok())
         .collect()
+}
+
+fn record_pruned(state: &AppState, kind: &str, pruned: &[PathBuf]) {
+    // Retention must stay observable: the operator can see which snapshots
+    // went away and why the folder stopped growing.
+    if pruned.is_empty() {
+        return;
+    }
+    let names = pruned
+        .iter()
+        .filter_map(|path| path.file_name().and_then(|name| name.to_str()))
+        .collect::<Vec<_>>();
+    state
+        .store
+        .audit(kind, serde_json::json!({"files": names}));
 }
 
 fn offsite_directory() -> Option<PathBuf> {
@@ -135,9 +183,9 @@ pub fn create_snapshot(state: &AppState) -> Result<PathBuf, String> {
     if let Some(offsite) = offsite_directory() {
         std::fs::create_dir_all(&offsite).map_err(|error| error.to_string())?;
         copy_sealed_snapshot(&path, &offsite.join(path.file_name().unwrap_or_default()))?;
-        prune_backups(&offsite, keep_count());
+        record_pruned(state, "backup.pruned", &prune_backups(&offsite, keep_count()));
     }
-    prune_backups(&directory, keep_count());
+    record_pruned(state, "backup.pruned", &prune_backups(&directory, keep_count()));
     state.store.audit(
         "backup.encrypted",
         serde_json::json!({
@@ -183,6 +231,19 @@ pub fn start(state: AppState) {
         return;
     }
     tokio::spawn(async move {
+        // An older version may have left a folder larger than the current
+        // budget. Sweep once at startup rather than waiting for the next tick.
+        if !state.maintenance_mode() {
+            let sweep = state.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                let directory = sweep.config.data_dir.join("backups");
+                record_pruned(&sweep, "backup.pruned", &prune_backups(&directory, keep_count()));
+                if let Some(offsite) = offsite_directory() {
+                    record_pruned(&sweep, "backup.pruned", &prune_backups(&offsite, keep_count()));
+                }
+            })
+            .await;
+        }
         let mut ticker = tokio::time::interval(Duration::from_secs(seconds));
         ticker.tick().await;
         loop {
@@ -298,6 +359,36 @@ mod tests {
             .filter(|entry| entry.path().extension().and_then(|ext| ext.to_str()) == Some("tmp"))
             .count();
         assert_eq!(leftovers, 0, "plaintext backup leaked after an error");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn retention_caps_the_folder_by_size() {
+        let dir = std::env::temp_dir().join(format!("dominion-backup-bytes-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for index in 1..=4 {
+            let path = dir.join(format!("dominion-2026110{index}-000000.sqlite.enc"));
+            std::fs::write(&path, vec![0u8; 40]).unwrap();
+        }
+        // 4 snapshots of 40 bytes stay under a 10-snapshot count, so only the
+        // byte budget may remove anything: 80 bytes keeps the newest two.
+        let removed = prune_backups_within(&dir, 10, 80);
+        assert_eq!(removed.len(), 2);
+        let remaining = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .collect::<Vec<_>>();
+        assert_eq!(remaining.len(), 2);
+        assert!(remaining.iter().any(|name| name.contains("20261103")));
+        assert!(remaining.iter().any(|name| name.contains("20261104")));
+        // The newest snapshot survives even when it alone exceeds the budget.
+        let removed = prune_backups_within(&dir, 10, 1);
+        assert_eq!(removed.len(), 1);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        // Zero disables the byte budget.
+        let removed = prune_backups_within(&dir, 10, 0);
+        assert!(removed.is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 

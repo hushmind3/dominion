@@ -770,4 +770,14 @@ mod slow_mark_tests {
         // Fast answers are never marked, local or not.
         assert!(!should_mark_slow(&route(false), Duration::from_secs(59)));
     }
+
+    #[test]
+    fn device_relay_routes_are_never_parked_as_slow() {
+        // Another of the owner's machines answers through a 100 s relay; a slow
+        // local model there is not an unhealthy cloud endpoint.
+        let mut device = route(false);
+        device.model = "device/ab12cd34ef56/qwen".into();
+        assert!(!should_mark_slow(&device, Duration::from_secs(99)));
+        assert!(!should_mark_slow(&device, Duration::from_secs(5)));
+    }
 }

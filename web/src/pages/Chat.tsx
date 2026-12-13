@@ -163,6 +163,9 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  // Keep the same logical turn key when a disconnected request is retried.
  // The Rust session lease then refuses a duplicate owner write or tool effect.
  const pendingTurn=useRef<{scope?:string;text:string;id:string}|null>(null);
+ // How many persisted messages the transcript held when this turn was sent.
+ // Rows after that index belong to the in-flight turn only.
+ const turnStart=useRef(0);
  const streamBuffer=useRef({text:'',reasoning:'',frame:0});
  const clearStreamBuffer=()=>{
   const pending=streamBuffer.current;
@@ -199,7 +202,14 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  },[current]);
  const view=useRef(current);
  view.current=current;
- const viewingTurn=turnSession===current&&(!savedMessageId||!messages.some(message=>message.id===savedMessageId));
+ // The message bus can deliver the saved assistant row before the SSE
+ // `assistant_saved` event reaches this window, so the in-flight bubble must
+ // stand down as soon as the transcript already owns this turn's answer.
+ // Otherwise the same reply is painted twice until the event arrives.
+ const liveIsPersisted=Boolean(live)&&turnSession===current&&messages
+  .slice(turnStart.current)
+  .some(message=>message.role==='assistant'&&String(message.content||'').trim()===live.trim());
+ const viewingTurn=turnSession===current&&!liveIsPersisted&&(!savedMessageId||!messages.some(message=>message.id===savedMessageId));
  const lastSeenOwnerIndex=optimisticOwner?.lastSeenMessageId
   ?messages.findIndex(message=>message.id===optimisticOwner.lastSeenMessageId):-1;
  const ownerReceived=Boolean(optimisticOwner&&messages.some((message,index)=>
@@ -460,6 +470,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   clearStreamBuffer();
   stream.current=controller;
   activeTurnSession.current=current;
+  turnStart.current=messages.length;
   setTurnSession(current);setSavedMessageId(undefined);
   setOptimisticOwner({sessionId:current,content:text,lastSeenMessageId:messages.at(-1)?.id});
   setBusy(true);setDismissedError(undefined);setError('');setCommandInfo('');setLive('');setThought('');setSlashOpen(false);setToolStatus('');

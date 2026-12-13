@@ -553,7 +553,14 @@ fn fill_estimated_usage(messages:&[Value],tools:&[Value],completion:&mut Complet
 /// and a cold local GPU (prompt prefill + KV build) is legitimately slow
 /// without being unhealthy. Local routes are therefore never marked slow.
 fn should_mark_slow(candidate: &ProviderRef, elapsed: std::time::Duration) -> bool {
-    !candidate.local && elapsed >= std::time::Duration::from_secs(60)
+    // A device relay is the owner's own machine behind a slow link: its model
+    // load plus prefill can legitimately pass the cloud threshold, and the
+    // relay deadline is 100 s, so parking it would drop the user's own PC from
+    // the next rounds.
+    if candidate.local || is_device_relay_model(&candidate.model) {
+        return false;
+    }
+    elapsed >= std::time::Duration::from_secs(60)
 }
 
 pub(super) async fn stream_completion(
