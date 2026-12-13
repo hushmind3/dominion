@@ -177,7 +177,8 @@ function RoomModelPicker({value,onChange,providers,disabled=false}:{value:RoomMo
       const known=catalog[item.providerId]?.find(model=>model.id===item.model)
       // A check whose provider no longer offers the model must still be visible
       // and removable; otherwise the room keeps routing to a dead route.
-      const stale=Array.isArray(catalog[item.providerId])&&!known
+      // A device relay names its own models; only a hosted catalogue proves absence.
+      const stale=Array.isArray(catalog[item.providerId])&&!known&&!item.model.toLowerCase().startsWith('device/')
       const label=known?.name||item.model
       const provider=providerName(item.providerId)
       return <span key={item.providerId+'|'+item.model} role="listitem" className={'room-model-chip '+(stale?'is-stale':'')} title={stale?t('rooms.modelsStale'):provider+' · '+label}>
