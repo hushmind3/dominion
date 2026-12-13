@@ -30,11 +30,9 @@ jobs:
           node-version: '24'
       - name: Check Cloud Worker and email identity syntax
         run: |
-          node --check cloud/src/index.js
-          node --check cloud/src/email_auth.js
-          node --check cloud/src/token_crypto.js
-          node --check cloud/src/app_auth.js
-          node --check cloud/src/connect_page.js
+          for file in cloud/src/*.js; do
+            node --check "$file"
+          done
       - name: Verify gateway routing, paid-budget guards and single model circuit breaker
         run: |
           node --input-type=module <<'EOF'
@@ -44,7 +42,7 @@ jobs:
           for(const marker of ['function paidModels(env)', 'async function routeCompletion(', 'async function availableModels(', 'Operator daily paid budget must be configured', "path === '/v1/models'", "path === '/v1/chat/completions'"]){
             assert.ok(code.includes(marker),'Missing gateway feature: '+marker)
           }
-          assert.equal((code.match(/const modelFailures = new Map\(\)/g)||[]).length,1,'Duplicate model circuit breaker')
+          assert.equal((code.match(/const modelFailures\s*=\s*new Map\(\)/g)||[]).length,1,'Duplicate model circuit breaker')
           EOF
       - name: Verify email magic-link security and D1 claim transactions
         run: node --test cloud/tests/*.test.mjs
