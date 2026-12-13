@@ -86,11 +86,16 @@ E2E로 실제 엔진 프로세스를 사용해 두 시나리오를 실행했다.
 - `DOMINION_BACKUP_INTERVAL_SECS` (기본 3600, 0이면 비활성) 주기로
   `Store::backup_to` 실행.
 - `DOMINION_BACKUP_KEEP` (기본 5) 개만 남기고 오래된 snapshot 삭제.
-- 성공/실패를 `backup.created`/`backup.failed` audit로 기록.
-- 시작 시 `engine::maintenance::start(state)`가 background task를 띄운다.
+- `DOMINION_BACKUP_MAX_BYTES` (기본 512MB, 0이면 용량 제한 없음) 총 용량을
+  넘으면 오래된 snapshot부터 삭제한다. 가장 최근 snapshot은 항상 남긴다.
+  snapshot은 첨부를 포함한 DB 전체 사본이라 개수 제한만으로는 폴더가 계속 커진다.
+- 성공/실패를 `backup.created`/`backup.failed` audit로, 정리된 파일을
+  `backup.pruned` audit로 기록하고, 시작할 때 한 번 기존 폴더를 정리한다.
 
 검증:
 - `retention_keeps_the_newest_snapshots_only` (unit): 5개 중 2개 유지, 다른 파일 보존
+- `retention_caps_the_folder_by_size` (unit): 개수 제한 아래에서도 용량 예산으로 정리,
+  최신 1개는 예산을 넘어도 보존
 - `scheduled_backup_creates_a_snapshot_without_a_request` (E2E): interval=1초로
   엔진을 띄우면 요청 없이 `data/backups/*.sqlite`가 생성됨
 
