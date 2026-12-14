@@ -297,6 +297,14 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/중단됐어요/)
  assert.match(tray,/fresh\('cancelled'\)\?'stopped'/)
  assert.match(tray,/outcome!=='done'&&outcome!=='stopped'/) // stopped self-clears like done
+ // Loop47: parallel work must not mean parallel clicking. Routine
+ // approvals allow as one confirmed group, sequentially, stopping at
+ // the first failure; individual-only ones never join the group, and
+ // approvals past the visible three are counted, not hidden.
+ assert.match(tray,/routineApprovals=approvals\.filter\(item=>item\.card\?\.batchable&&!item\.card\?\.individualOnly\)/)
+ assert.match(tray,/for\(const item of routineApprovals\)await resolveApproval\(item\.id,true\)/)
+ assert.match(tray,/일상 승인 \$\{routineApprovals\.length\}건을 한 번에 허용/)
+ assert.match(tray,/승인 \$\{approvals\.length-3\}건 더 있어요/)
  assert.ok(tray.indexOf('approvals.slice(0,3)')<tray.indexOf('rows.map(job=>'))
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')

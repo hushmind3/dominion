@@ -95,6 +95,22 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
   catch(err){setError((err as Error).message)}
   finally{await loadApprovals();setBusyId('')}
  }
+ // Parallel work must not mean parallel clicking: routine approvals
+ // (batchable, never individual-only) can be allowed as one group.
+ // Sequential and server-authoritative — the first failure stops the
+ // group and the rest stay pending, nothing is optimistically removed.
+ const routineApprovals=approvals.filter(item=>item.card?.batchable&&!item.card?.individualOnly)
+ const decideRoutineGroup=async()=>{
+  if(busyId||routineApprovals.length<2)return
+  if(!window.confirm(en
+   ?`Allow ${routineApprovals.length} routine approvals at once?`
+   :`일상 승인 ${routineApprovals.length}건을 한 번에 허용하시겠습니까?`))return
+  setBusyId('routine-group');setError('')
+  try{
+   for(const item of routineApprovals)await resolveApproval(item.id,true)
+  }catch(err){setError((err as Error).message)}
+  finally{await loadApprovals();setBusyId('')}
+ }
  // Stopping is offered where the work is seen: a quiet long run can be
  // halted from its tray row without hunting through operations. The
  // server only cancels queued/running jobs, so the button follows the
@@ -174,6 +190,13 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
   </Button>
   {open&&<div className={'mx-1 mb-1 divide-y divide-divider-soft border-t border-divider-soft '+(collapsed?'md:hidden':'')}>
    {error&&<p role="alert" className="py-2 text-ui-xs text-rose-700">{error}</p>}
+   {routineApprovals.length>=2&&<div className="py-2">
+    <Button variant="primary" size="sm" type="button" disabled={!!busyId}
+     onClick={()=>void decideRoutineGroup()}>
+     {en?`Allow ${routineApprovals.length} routine approvals`
+        :`일상 승인 ${routineApprovals.length}건 한 번에 허용`}
+    </Button>
+   </div>}
    {approvals.slice(0,3).map(item=>{
     const routine=!!item.card?.batchable&&!item.card?.individualOnly
     const wait=waited(item.requestedAt,en)
@@ -197,6 +220,10 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
        </button>}
     </div>
    })}
+   {approvals.length>3&&<button type="button" onClick={onOpenOperations}
+    className="block w-full py-2 text-left text-ui-xs text-muted hover:text-ink">
+    {en?`${approvals.length-3} more approvals`:`승인 ${approvals.length-3}건 더 있어요`}
+   </button>}
    {rows.map(job=>{
     const session=job.sessionId||job.input?.sessionId
     const title=job.input?.goal||job.input?.prompt||(en?'Agent task':'에이전트 작업')
