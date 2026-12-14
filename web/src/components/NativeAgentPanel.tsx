@@ -214,13 +214,13 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
       <Check size={14}/>{en?'Approve this action only':'이 작업 1회 승인'}
      </button>
      <button type="button" disabled={busy} onClick={()=>void action('deny')}
-      className="ml-2 mt-3 rounded-lg border border-rose-200 px-3 py-2 text-ui-tiny font-semibold text-rose-700 disabled:opacity-50">
+      className="ml-2 mt-3 rounded-lg border border-status-danger/30 px-3 py-2 text-ui-tiny font-semibold text-status-danger disabled:opacity-50">
       {en?'Reject this action':'이 작업 거절'}
      </button>
     </div>}
     {run.answer||run.checkpoint?.answer?<div className="mt-3 whitespace-pre-wrap break-words border-t border-divider pt-3 text-ui-xs">{run.answer||run.checkpoint?.answer}</div>:null}
     {run.error&&<p className="mt-2 text-ui-tiny text-brand-hover">{run.error}</p>}
-    {notice&&<p role="status" className="mt-2 text-ui-tiny text-emerald-700">{notice}</p>}
+    {notice&&<p role="status" className="mt-2 text-ui-tiny text-status-success">{notice}</p>}
     {(['queued','running'].includes(status))&&!run.readOnly&&<form onSubmit={event=>{event.preventDefault();void followUp()}} className="mt-3 flex flex-wrap gap-2">
      <input type="text" maxLength={4000} value={steering} disabled={busy} onChange={e=>setSteering(e.target.value)}
       aria-label={en?'Steer current task':'실행 중 추가 지시'} placeholder={en?'Add a follow-up instruction…':'진행 중인 작업에 추가 지시…'}

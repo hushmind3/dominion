@@ -29,10 +29,10 @@ function workerTask(job:Job|undefined,step:Step){
  const start=raw?.indexOf(marker)??-1
  return start>=0?raw!.slice(start+marker.length).split('\nReturn actual evidence')[0].trim():step.id
 }
-const stateClass=(state?:string)=>state==='completed'?'border-emerald-200 bg-emerald-50 text-emerald-700':
- state==='failed'||state==='cancelled'?'border-rose-200 bg-rose-50 text-rose-700':
+const stateClass=(state?:string)=>state==='completed'?'border-status-success/30 bg-status-success-surface text-status-success':
+ state==='failed'||state==='cancelled'?'border-status-danger/30 bg-status-danger-surface text-status-danger':
  state==='running'?'border-divider-warm bg-brand-subtle text-brand-deep':
- state==='needs_review'?'border-amber-200 bg-amber-50 text-amber-800':
+ state==='needs_review'?'border-status-warning/40 bg-status-warning-surface text-status-warning-ink':
  'border-divider bg-surface-soft text-muted'
 function ExternalContinuation({job,onCreated}:{job:Job;onCreated:()=>void}){
  const en=useLocale()==='en'
@@ -69,8 +69,8 @@ function ExternalContinuation({job,onCreated}:{job:Job;onCreated:()=>void}){
     placeholder={en?'What should the same inspector check next?':'같은 에이전트가 이어서 조사할 내용'}/>
    <button type="submit" disabled={busy||!prompt.trim()} className="rounded-lg border border-divider-warm px-3 py-2 text-ui-tiny font-semibold text-brand-deep disabled:opacity-50">{busy?(en?'Submitting':'전달 중'):(en?'Resume':'재개')}</button>
   </form>}
-  {error&&<p role="alert" className="mt-2 break-words text-ui-tiny text-rose-700">{error}</p>}
-  {result&&<p role="status" className="mt-2 flex flex-wrap items-center gap-1 text-ui-tiny text-emerald-700"><Check size={12}/>{en?'Child inspection queued':'후속 조사 예약 완료'}: {result.jobId}{result.sessionId&&<a href={'#/chat?session='+encodeURIComponent(result.sessionId)} className="underline">{en?'Open session':'대화 열기'}</a>}</p>}
+  {error&&<p role="alert" className="mt-2 break-words text-ui-tiny text-status-danger">{error}</p>}
+  {result&&<p role="status" className="mt-2 flex flex-wrap items-center gap-1 text-ui-tiny text-status-success"><Check size={12}/>{en?'Child inspection queued':'후속 조사 예약 완료'}: {result.jobId}{result.sessionId&&<a href={'#/chat?session='+encodeURIComponent(result.sessionId)} className="underline">{en?'Open session':'대화 열기'}</a>}</p>}
  </div>
 }
 function WorkerStep({step,job,ids,onCreated,index=0,agentNames}:{step:Step;job?:Job;ids:Record<string,string>;onCreated:()=>void;index?:number;agentNames?:Record<string,string>}){
@@ -97,10 +97,10 @@ function WorkerStep({step,job,ids,onCreated,index=0,agentNames}:{step:Step;job?:
   </p>
   <div className="mt-2 flex flex-wrap items-center gap-1.5 text-ui-xs text-muted">
    {deps.length?<>{en?'After':'선행 단계'}: {deps.map((dep,index)=><span key={dep} className="inline-flex items-center gap-1 rounded bg-surface-soft px-1.5 py-1">
-     {index>0?', ':''}{dep}<span className={'size-1.5 rounded-full '+(Object.keys(ids).includes(dep)&&ids[dep]==='completed'?'bg-emerald-500':'bg-amber-400')}/>
+     {index>0?', ':''}{dep}<span className={'size-1.5 rounded-full '+(Object.keys(ids).includes(dep)&&ids[dep]==='completed'?'bg-status-success':'bg-status-warning')}/>
     </span>)}</>:<span>{en?'No prerequisites':'선행 조건 없음'}</span>}
   </div>
-  {job?.error&&<p role="alert" className="mt-2 break-words text-ui-tiny text-rose-700">{job.error}</p>}
+  {job?.error&&<p role="alert" className="mt-2 break-words text-ui-tiny text-status-danger">{job.error}</p>}
   {fileHash&&<p className="mt-2 break-all text-ui-micro text-muted">{en?'Frozen patch SHA256':'고정된 변경 파일 지문'}: {fileHash}</p>}
   {job?.input?.externalRuntime&&<ExternalContinuation job={job} onCreated={onCreated}/>}
   {job?.result&&<button type="button" aria-expanded={showResult} onClick={()=>setShowResult(v=>!v)}
@@ -167,37 +167,37 @@ function TeamCard({team,summary,onCreated,initiallyOpen=false,agentNames}:{team:
     {showAllReports?(en?'Show fewer':'간략히 보기'):(en?'Show all '+reports.length+' reports':'전체 '+reports.length+'개 결과 보기')}
    </button>}
   </section>}
-  {review.kind==='integrated'&&<p role="status" className="mt-2 flex items-center gap-1 text-ui-tiny text-emerald-700">
+  {review.kind==='integrated'&&<p role="status" className="mt-2 flex items-center gap-1 text-ui-tiny text-status-success">
    <Check size={12}/>{en?'Team patches integrated':'팀 패치 통합 완료'}
   </p>}
-  {review.kind==='pending'&&<p role="status" className="mt-2 text-ui-tiny text-amber-800">
+  {review.kind==='pending'&&<p role="status" className="mt-2 text-ui-tiny text-status-warning-ink">
    {en?'Integration still requires owner review for':'검토·통합이 아직 끝나지 않은 패치 대상'} {review.count}{en?' patch jobs':'개'}
    {team.input?.sessionId&&<a href={'#/chat?session='+encodeURIComponent(team.input.sessionId)}
     className="ml-2 underline">{en?'Open owner conversation':'원본 대화 열기'}</a>}
   </p>}
-  {review.kind==='gaps'&&<p role="alert" className="mt-2 text-ui-tiny text-rose-700">
+  {review.kind==='gaps'&&<p role="alert" className="mt-2 text-ui-tiny text-status-danger">
    {en?'Worker verification gaps block integration':'검증 공백으로 통합 불가'}: {review.count}
   </p>}
-  {review.kind==='review'&&<p role="status" className="mt-2 text-ui-tiny text-amber-800">
+  {review.kind==='review'&&<p role="status" className="mt-2 text-ui-tiny text-status-warning-ink">
    {en?'Team needs owner review':'팀 실행 결과 확인 필요'}
    {typeof team.result?.reason==='string'&&<>: {team.result.reason}</>}
   </p>}
   {open&&<div className="mt-3 space-y-2">
    {details.loading&&<p role="status" className="text-ui-tiny text-muted">{en?'Loading durable Worker records…':'저장된 Worker 기록 조회 중…'}</p>}
-   {details.error&&<p role="alert" className="text-ui-tiny text-rose-700">{en?'Detailed Worker status could not be loaded':'Worker 상세 기록 조회 실패'}: {details.error}
+   {details.error&&<p role="alert" className="text-ui-tiny text-status-danger">{en?'Detailed Worker status could not be loaded':'Worker 상세 기록 조회 실패'}: {details.error}
     <button type="button" onClick={()=>void details.reload()} className="ml-2 underline">{en?'Retry':'다시 조회'}</button></p>}
-   {fresh&&details.value.missing.length>0&&<p role="alert" className="text-ui-tiny text-rose-700">{en?'Missing or mismatched Worker records':'누락되거나 소유권이 일치하지 않는 Worker 기록'}: {details.value.missing.length}</p>}
+   {fresh&&details.value.missing.length>0&&<p role="alert" className="text-ui-tiny text-status-danger">{en?'Missing or mismatched Worker records':'누락되거나 소유권이 일치하지 않는 Worker 기록'}: {details.value.missing.length}</p>}
    {plan.length>0&&<section className="rounded-lg border border-divider bg-white p-3 text-xs">
     <strong>{en?'Dependency map':'작업 의존성 흐름'}</strong>
     <div className="mt-2 space-y-2">{graph.levels.map((level,i)=><div key={i}>
      {i>0&&<div className="mb-1 text-center text-muted">↓</div>}
      <div className="flex flex-wrap gap-2">{level.map(step=><div key={step.id} className={'min-w-28 flex-1 rounded-lg border p-2 '+stateClass(statuses[step.id])}>
       <strong className="block break-all">{step.id} · {humanRole(step.profile,en)}</strong><span>{humanStatus(statuses[step.id],en)}</span><p className="break-all text-ui-micro">{(step.dependsOn||[]).join(', ')||'—'}</p></div>)}</div></div>)}</div>
-    {graph.unresolved.length>0&&<p role="alert" className="mt-2 text-amber-800">{en?'Unresolved dependency records':'의존성 기록 확인 필요'}: {graph.unresolved.map(s=>s.id).join(', ')}</p>}
+    {graph.unresolved.length>0&&<p role="alert" className="mt-2 text-status-warning-ink">{en?'Unresolved dependency records':'의존성 기록 확인 필요'}: {graph.unresolved.map(s=>s.id).join(', ')}</p>}
    </section>}
    {plan.map((step,index)=><WorkerStep key={step.id} index={index} agentNames={agentNames} step={step} job={records.get(step.jobId)} ids={statuses} onCreated={onCreated}/>)}
    <p className="mt-2 text-ui-micro text-muted">{en?'States come from persisted Worker jobs; a completed step does not mean its patch was integrated.':'단계 상태는 저장된 Worker 기록 기준입니다. 완료된 단계가 패치 병합까지 뜻하지는 않습니다.'}</p>
-   {team.error&&<p role="alert" className="text-ui-tiny text-rose-700">{team.error}</p>}
+   {team.error&&<p role="alert" className="text-ui-tiny text-status-danger">{team.error}</p>}
    <span className="block break-all font-mono text-ui-micro text-muted">{team.id}</span>
   </div>}
  </div>
@@ -259,7 +259,7 @@ export function TeamWorkflowPanel({jobs,filterSessionId,agentNames}:{jobs?:Job[]
      <div className="flex flex-wrap justify-between gap-2 text-ui-tiny"><strong className="min-w-0 break-words">{job.input?.prompt||job.id}</strong>
       <span className={'shrink-0 rounded border px-2 py-0.5 '+stateClass(job.status)}>{statusLabel(job.status)}</span></div>
      <ExternalContinuation job={job} onCreated={refresh}/>
-     {job.error&&<p className="mt-1 text-ui-tiny text-rose-700">{job.error}</p>}
+     {job.error&&<p className="mt-1 text-ui-tiny text-status-danger">{job.error}</p>}
     </div>)}</div>
    </section>}
   </div>}

@@ -214,12 +214,12 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
  if(!hasMicrophone&&!hasBrowserRecognition)return null
  return <span className="relative inline-flex shrink-0">
   <Button type="button" variant="ghost" size="icon"
-   className={'!h-7 !w-7 !border-0 !bg-transparent '+(error?'!text-rose-600':listening?'!text-brand':'!text-ink-muted')}
+   className={'!h-7 !w-7 !border-0 !bg-transparent '+(error?'!text-status-danger':listening?'!text-brand':'!text-ink-muted')}
    title={error||(!available?unavailableLabel:label)} aria-label={label} aria-pressed={listening}
    disabled={disabled||busy||!available} onClick={toggle}>
    {busy?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={16}/>}
   </Button>
   {interim&&!error&&<span aria-live="polite" className="absolute bottom-full right-0 z-50 mb-2 w-60 rounded-lg border border-ink/10 bg-white p-2 text-ui-tiny text-ink-muted shadow-lg">{interim}</span>}
-  {error&&<span role="alert" className="absolute bottom-full right-0 z-50 mb-2 w-60 rounded-lg border border-rose-200 bg-white p-2 text-ui-tiny text-rose-700 shadow-lg">{error}</span>}
+  {error&&<span role="alert" className="absolute bottom-full right-0 z-50 mb-2 w-60 rounded-lg border border-status-danger/30 bg-white p-2 text-ui-tiny text-status-danger shadow-lg">{error}</span>}
  </span>
 }

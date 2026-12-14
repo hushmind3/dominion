@@ -53,7 +53,7 @@ export function AppUpdatePanel(){
   <Subheading title="업데이트" extra={<Button type="button" size="sm" variant="ghost" disabled={busy} onClick={()=>void version.reload()}><RefreshCw size={14}/> 확인</Button>}/>
   <p className="text-ui-xs leading-5 text-muted-strong">{version.value.available?'새 버전이 있습니다. 설치하면 앱이 다시 시작됩니다.':version.value.supported?'현재 최신 버전입니다.':'이 설치에서는 앱 안에서 업데이트할 수 없습니다.'}</p>
   {message&&<p role="status" className="mt-2 text-ui-tiny text-ink-muted">{message}</p>}
-  {error&&<p role="alert" className="mt-2 text-ui-tiny text-rose-700">{error}</p>}
+  {error&&<p role="alert" className="mt-2 text-ui-tiny text-status-danger">{error}</p>}
   {version.value.supported&&<Button type="button" variant="primary" className="mt-3" disabled={busy||!version.value.available} onClick={()=>void apply()}><Download size={15}/> {busy?'업데이트 중':'업데이트하고 다시 시작'}</Button>}
  </Panel>
 }

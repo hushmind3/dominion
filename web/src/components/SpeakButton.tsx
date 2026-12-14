@@ -178,6 +178,6 @@ export function SpeakButton({text}:SpeakButtonProps){
    aria-label={label} aria-pressed={active}>
    {busy?<LoaderCircle size={14} className="animate-spin"/>:playing?<Square size={14} fill="currentColor"/>:<Volume2 size={14}/>}
   </Button>
-  {error&&<span role="alert" className="absolute bottom-full right-0 z-50 mb-2 w-60 rounded-lg border border-rose-200 bg-white p-2 text-ui-tiny text-rose-700 shadow-lg">{error}</span>}
+  {error&&<span role="alert" className="absolute bottom-full right-0 z-50 mb-2 w-60 rounded-lg border border-status-danger/30 bg-white p-2 text-ui-tiny text-status-danger shadow-lg">{error}</span>}
  </span>
 }

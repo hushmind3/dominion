@@ -77,7 +77,7 @@ export function ConnectedAccounts(){
   {providers.error&&<Notice message={providers.error}/>}
   {accounts.error&&<Notice message={accounts.error}/>}
   {error&&<Notice message={error}/>}
-  {notice&&<p role="status" className="rounded-xl border border-divider bg-surface-soft p-3 text-sm text-emerald-800">{notice}</p>}
+  {notice&&<p role="status" className="rounded-xl border border-divider bg-surface-soft p-3 text-sm text-status-success">{notice}</p>}
   {githubCli&&<Panel className="p-5">
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><h3 className="text-base font-bold text-ink">{t('conn.quick.githubCliTitle')}</h3>
@@ -112,8 +112,8 @@ export function ConnectedAccounts(){
      </div>
      <div><h3 className="text-lg font-bold text-ink">{title}</h3>
       <p className="mt-1 text-ui-sm leading-6 text-muted">{t('conn.quick.githubDescription')}</p></div>
-     {ready&&<p className="flex items-center gap-2 text-sm font-medium text-emerald-700"><CheckCircle2 size={17}/>{account?.displayName||provider.account||title}</p>}
-     {!provider.configured&&<p className="text-xs leading-5 text-amber-800">{t('conn.quick.githubCliFallback')}</p>}
+     {ready&&<p className="flex items-center gap-2 text-sm font-medium text-status-success"><CheckCircle2 size={17}/>{account?.displayName||provider.account||title}</p>}
+     {!provider.configured&&<p className="text-xs leading-5 text-status-warning-ink">{t('conn.quick.githubCliFallback')}</p>}
      {!provider.configured&&<a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-brand underline">{t('conn.quick.githubCliInstall')}</a>}
      <div className="flex flex-wrap gap-2 border-t border-divider-soft pt-4">
       <Action disabled={busy!==null} onClick={()=>{void connect(provider.id)}}><Link2 size={17}/>{busy===provider.id?t('conn.quick.opening'):ready?t('conn.quick.reconnect'):!provider.configured?t('conn.quick.githubCliConnect'):t('conn.quick.connect')}<ExternalLink size={14}/></Action>

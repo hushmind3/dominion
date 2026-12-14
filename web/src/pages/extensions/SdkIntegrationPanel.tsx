@@ -121,7 +121,7 @@ export function SdkIntegrationPanel(){
     <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all text-ui-tiny">{JSON.stringify(current.checkpoint.pendingCall.arguments,null,2)}</pre>
     <Button size="sm" disabled={busy||detail.loading||!!detail.error||!detail.value} onClick={()=>void act('approve',{callId:current.checkpoint?.pendingCall?.id},tr('이 도구와 인자를 확인했고 실행을 승인하시겠습니까?','Approve this exact tool and arguments?'))}>{tr('도구 승인','Approve tool')}</Button>
    </div>}
-   {controls.reconcile&&<div className="mt-2 grid gap-2 rounded-lg border border-amber-200 p-2">
+   {controls.reconcile&&<div className="mt-2 grid gap-2 rounded-lg border border-status-warning/40 p-2">
     <p className="text-xs">{tr('실제 외부 결과를 직접 확인한 경우에만 기록하세요.','Record an observation only after independently inspecting the actual effect.')}</p>
     <SelectInput value={applied} onChange={e=>setApplied(e.target.value)} aria-label={tr('실제 도구 효과','Observed effect')}><option value="">{tr('결과 선택','Select observed result')}</option><option value="yes">{tr('실제로 적용됨','Applied')}</option><option value="no">{tr('적용되지 않음','Not applied')}</option></SelectInput>
     <TextArea value={observation} onChange={e=>setObservation(e.target.value)} maxLength={8192} placeholder={tr('직접 확인한 결과와 근거','Observed result and evidence')} aria-label={tr('확인 근거','Evidence')}/>

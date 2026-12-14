@@ -106,7 +106,7 @@ export function MemoryPage(){
    </button>
   </div>
   <Notice message={error||memories.error||agents.error}/>
-  {notice&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{notice}</div>}
+  {notice&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-status-success/30 bg-status-success-surface p-3 text-sm text-status-success"><Check size={16}/>{notice}</div>}
   {tab==='systemPrompt'?<SystemPromptPanel/>:tab==='learning'?<><LearningReview/><LearningRecords/></>:<>
   <div className="grid grid-cols-1 gap-5">
    {!adding?<Button variant="ghost" className="justify-self-start text-muted" onClick={()=>setAdding(true)}><Plus size={16}/> {t('memory.new')}</Button>:

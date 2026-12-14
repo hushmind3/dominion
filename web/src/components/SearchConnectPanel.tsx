@@ -39,13 +39,13 @@ export function SearchConnectPanel(){
   <p className="mb-2 text-ui-xs text-muted">
    {remote.value.message||'연결 안 해도 무료 검색으로 바로 돼요.'}
   </p>
-  {error&&<p className="mb-2 text-ui-xs text-rose-700">{error}</p>}
+  {error&&<p className="mb-2 text-ui-xs text-status-danger">{error}</p>}
   <ul className="divide-y divide-divider">
    {providers.map(provider=><li key={provider.id}
     className="flex flex-wrap items-center gap-2 py-2 text-ui-xs">
     <strong className="text-ink">{provider.label}</strong>
     <span className={`rounded px-1.5 py-0.5 text-ui-micro font-bold ${
-     provider.connected?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-900'}`}>
+     provider.connected?'bg-status-success-surface text-status-success':'bg-status-warning-surface text-status-warning-ink'}`}>
      {provider.connected?'연결됨':'연결 안 됨'}
     </span>
     <span className="ml-auto flex items-center gap-1.5">

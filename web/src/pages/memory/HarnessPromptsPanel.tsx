@@ -63,7 +63,7 @@ export function HarnessPromptsPanel(){
    <Button variant="secondary" disabled={busy} onClick={()=>void reload()}>새로고침</Button>
   </div>
   <Notice message={error}/>
-  {notice&&<p role="status" className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-ui-xs text-emerald-800"><Check size={15}/>{notice}</p>}
+  {notice&&<p role="status" className="flex items-center gap-2 rounded-xl bg-status-success-surface px-4 py-3 text-ui-xs text-status-success"><Check size={15}/>{notice}</p>}
   <div className="grid gap-4 lg:grid-cols-[minmax(240px,290px)_minmax(0,1fr)]">
    <Panel className="min-w-0 p-3">
     <label className="relative block"><Search size={15} className="absolute left-3 top-3 text-muted"/>
@@ -87,14 +87,14 @@ export function HarnessPromptsPanel(){
       <h3 className="mt-1 text-ui-lg font-bold">{current.title}</h3><p className="mt-1 text-ui-micro text-muted">{current.id} · {current.customized?'사용자 수정본':'기본값'}</p></div>
      <Button variant="ghost" size="sm" onClick={()=>void copy()}><Copy size={14}/> 복사</Button>
     </div>
-    {conflict&&<div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-ui-xs">원본이 다른 곳에서 수정됐습니다. 작성한 내용은 유지했습니다.
+    {conflict&&<div role="alert" className="rounded-xl border border-status-warning/50 bg-status-warning-surface p-3 text-ui-xs">원본이 다른 곳에서 수정됐습니다. 작성한 내용은 유지했습니다.
      <div className="mt-2 flex gap-2"><Button size="sm" variant="secondary" onClick={rebase}>내 편집 계속</Button><Button size="sm" variant="ghost" onClick={discard}>새 원본 사용</Button></div>
     </div>}
     <label className="block space-y-2"><span className="block text-ui-xs font-semibold">실제 모델에 전달되는 지침</span>
      <TextArea rows={14} spellCheck={false} aria-label="실제 모델에 전달되는 지침" value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)} className="font-mono !text-ui-xs !leading-6"/></label>
     {current.required.length>0&&<p className="rounded-lg bg-surface-hover p-3 text-ui-tiny leading-5 text-muted-placeholder">
      실제 실행값: {current.required.map(key=>'{'+key+'}').join(', ')}
-     {missing.length>0&&<span className="block text-rose-700">누락: {missing.join(', ')}</span>}</p>}
+     {missing.length>0&&<span className="block text-status-danger">누락: {missing.join(', ')}</span>}</p>}
     <div className="flex flex-wrap items-center justify-between gap-2">
      <small className="text-muted">{draft.length.toLocaleString()} / 12,000자{dirty?' · 미저장':''}</small>
      <div className="flex flex-wrap gap-2">

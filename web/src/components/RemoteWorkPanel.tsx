@@ -14,9 +14,9 @@ type Registration={worker:Worker;token:string}
 type Manifest={id:string;jobId:string;workerId?:string;baseCommit?:string;patchSha256?:string;
  patchBytes?:number;status:string;nativeVerified?:boolean}
 type PatchResponse={manifest:Manifest;patch:string}
-const statusTone=(status:string)=>status==='needs_review'?'border-amber-200 bg-amber-50 text-amber-800':
- status==='owner_accepted'?'border-emerald-200 bg-emerald-50 text-emerald-800':
- status==='owner_rejected'||status==='cancelled'?'border-rose-200 bg-rose-50 text-rose-700':
+const statusTone=(status:string)=>status==='needs_review'?'border-status-warning/40 bg-status-warning-surface text-status-warning-ink':
+ status==='owner_accepted'?'border-status-success/30 bg-status-success-surface text-status-success':
+ status==='owner_rejected'||status==='cancelled'?'border-status-danger/30 bg-status-danger-surface text-status-danger':
  'border-divider bg-surface-soft text-muted-strong'
 const stamped=(value?:string|null)=>value?new Date(value).toLocaleString():'—'
 function PatchReview({jobId,jobStatus,onChanged}:{jobId:string;jobStatus:string;onChanged:()=>void}){
@@ -57,7 +57,7 @@ function PatchReview({jobId,jobStatus,onChanged}:{jobId:string;jobStatus:string;
   </button>
   {open&&<div className="border-t border-divider p-3">
    {loading&&<p role="status" className="text-ui-tiny">{en?'Loading patch…':'패치 불러오는 중…'}</p>}
-   {error&&<p role="alert" className="mb-2 break-words text-ui-tiny text-rose-700">{error}</p>}
+   {error&&<p role="alert" className="mb-2 break-words text-ui-tiny text-status-danger">{error}</p>}
    {!loading&&patch&&<>
     <div className="mb-2 flex flex-wrap gap-2 text-ui-micro text-muted">
      <span>{statusLabel(patch.manifest.status)}</span>
@@ -66,14 +66,14 @@ function PatchReview({jobId,jobStatus,onChanged}:{jobId:string;jobStatus:string;
      <span>{en?'Base: ':'기준: '}{patch.manifest.baseCommit||'—'}</span>
     </div>
     <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-divider-soft bg-white p-3 font-mono text-ui-tiny leading-5">{patch.patch}</pre>
-    <p className="mt-2 text-ui-micro leading-4 text-amber-800">{en
+    <p className="mt-2 text-ui-micro leading-4 text-status-warning-ink">{en
      ?'Untrusted external patch. Accepting the review does not apply changes, prove correctness or make the native verifier succeed.'
      :'외부 패치는 신뢰되지 않는 자료입니다. 승인해도 파일에 적용·병합되지 않으며 네이티브 검증 완료로 처리되지 않습니다.'}</p>
     {jobStatus==='owner_accepted'&&patch.manifest.status==='quarantined'&&<div className="mt-3 flex flex-wrap gap-2">
      <button type="button" disabled={busy} onClick={()=>void decide(true)}
       className="rounded-lg border border-divider-warm bg-brand-subtle px-3 py-2 text-ui-tiny font-semibold text-brand-deep disabled:opacity-50">{en?'Accept patch for review':'패치 검토 승인'}</button>
      <button type="button" disabled={busy} onClick={()=>void decide(false)}
-      className="rounded-lg border border-rose-200 px-3 py-2 text-ui-tiny text-rose-700 disabled:opacity-50">{en?'Reject patch':'패치 거절'}</button>
+      className="rounded-lg border border-status-danger/30 px-3 py-2 text-ui-tiny text-status-danger disabled:opacity-50">{en?'Reject patch':'패치 거절'}</button>
     </div>}
    </>}
    {!loading&&!patch&&<button type="button" onClick={()=>void inspect()} className="text-ui-tiny underline">{en?'Retry loading':'다시 불러오기'}</button>}
@@ -171,19 +171,19 @@ export function RemoteWorkPanel(){
     <pre className="mt-2 overflow-x-auto rounded-lg bg-white p-3 text-ui-micro leading-5">{'export DOMINION_REMOTE_COORDINATOR="https://your-coordinator.example"\nexport DOMINION_REMOTE_WORKER_ID="registered-worker-id"\nexport DOMINION_REMOTE_WORKER_TOKEN="the-one-time-worker-token"\nexport DOMINION_WORKER_LOCAL_URL="http://127.0.0.1:4317"\ncargo run --locked --bin dominion-worker'}</pre>
     <p className="mt-1 text-ui-micro text-muted">{en?'The remote machine must already be running its own DOMINION Rust server and configured model.':'원격 컴퓨터에는 별도의 도미니언과 사용할 모델이 준비돼 있어야 합니다.'}</p>
    </details>
-   {workers.error&&<p role="alert" className="text-ui-tiny text-rose-700">{en?'Worker records: ':'원격 컴퓨터 기록: '}{workers.error}</p>}
-   {jobs.error&&<p role="alert" className="text-ui-tiny text-rose-700">{en?'Remote jobs: ':'원격 작업: '}{jobs.error}</p>}
-   {error&&<p role="alert" className="break-words text-ui-tiny text-rose-700">{error}</p>}
-   {notice&&<p role="status" className="flex items-center gap-1 text-ui-tiny text-emerald-700"><Check size={13}/>{notice}</p>}
-   {secret&&<div className="rounded-xl border border-amber-300 bg-amber-50 p-3">
-    <div className="flex gap-2 text-ui-xs font-semibold text-amber-900"><KeyRound size={15}/>{en?'One-time worker credential':'원격 컴퓨터 인증키 · 1회 발급'} ({secret.worker.id})</div>
-    <p className="mt-1 text-ui-micro text-amber-800">{en?'Copy now and provision it on the worker. It will not be shown again.':'지금 복사해 원격 컴퓨터에 설정하세요. 이 키는 다시 조회할 수 없습니다.'}</p>
+   {workers.error&&<p role="alert" className="text-ui-tiny text-status-danger">{en?'Worker records: ':'원격 컴퓨터 기록: '}{workers.error}</p>}
+   {jobs.error&&<p role="alert" className="text-ui-tiny text-status-danger">{en?'Remote jobs: ':'원격 작업: '}{jobs.error}</p>}
+   {error&&<p role="alert" className="break-words text-ui-tiny text-status-danger">{error}</p>}
+   {notice&&<p role="status" className="flex items-center gap-1 text-ui-tiny text-status-success"><Check size={13}/>{notice}</p>}
+   {secret&&<div className="rounded-xl border border-status-warning/50 bg-status-warning-surface p-3">
+    <div className="flex gap-2 text-ui-xs font-semibold text-status-warning-ink"><KeyRound size={15}/>{en?'One-time worker credential':'원격 컴퓨터 인증키 · 1회 발급'} ({secret.worker.id})</div>
+    <p className="mt-1 text-ui-micro text-status-warning-ink">{en?'Copy now and provision it on the worker. It will not be shown again.':'지금 복사해 원격 컴퓨터에 설정하세요. 이 키는 다시 조회할 수 없습니다.'}</p>
     <div className="mt-2 flex flex-wrap gap-2">
      <code className="min-w-0 flex-1 select-all break-all rounded-lg bg-white p-2 text-ui-tiny">{secret.token}</code>
      <button type="button" onClick={()=>void navigator.clipboard.writeText(secret.token).catch(e=>setError(String(e)))}
-      className="flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-3 py-2 text-ui-tiny"><Copy size={12}/>{en?'Copy':'복사'}</button>
+      className="flex items-center gap-1 rounded-lg border border-status-warning/50 bg-white px-3 py-2 text-ui-tiny"><Copy size={12}/>{en?'Copy':'복사'}</button>
      <button type="button" onClick={()=>setSecret(null)}
-      className="rounded-lg border border-amber-300 px-3 py-2 text-ui-tiny">{en?'Dismiss':'확인·닫기'}</button>
+      className="rounded-lg border border-status-warning/50 px-3 py-2 text-ui-tiny">{en?'Dismiss':'확인·닫기'}</button>
     </div>
    </div>}
    <section className="rounded-xl border border-divider bg-white p-3">
@@ -264,7 +264,7 @@ export function RemoteWorkPanel(){
      </div>
      <p className="mt-2 whitespace-pre-wrap break-words text-ui-xs">{selectedJob.instruction}</p>
      <div className="mt-2 text-ui-micro text-muted">{en?'Worker':'원격 컴퓨터'}: {selectedJob.workerId||selectedJob.targetWorkerId||'—'} · {en?'Created':'생성'}: {stamped(selectedJob.createdAt)}
-      {selectedJob.reviewReason&&<p className="mt-1 text-amber-800">{selectedJob.reviewReason}</p>}</div>
+      {selectedJob.reviewReason&&<p className="mt-1 text-status-warning-ink">{selectedJob.reviewReason}</p>}</div>
      {selectedJob.workerReport!=null&&<details className="mt-2 rounded-lg border border-divider p-2">
       <summary className="cursor-pointer text-ui-tiny font-semibold">{en?'Worker-reported evidence (not verified)':'원격 컴퓨터 보고 증거 (미검증)'}</summary>
       <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all text-ui-micro">{JSON.stringify(selectedJob.workerReport,null,2)}</pre>
@@ -274,7 +274,7 @@ export function RemoteWorkPanel(){
        <button type="button" disabled={busy||!selectedJob.workerReport} onClick={()=>review(selectedJob,true)}
         className="rounded-lg border border-divider-warm px-3 py-1.5 text-ui-tiny text-brand-deep disabled:opacity-50">{en?'Accept report':'보고서 승인'}</button>
        <button type="button" disabled={busy} onClick={()=>review(selectedJob,false)}
-        className="rounded-lg border border-rose-200 px-3 py-1.5 text-ui-tiny text-rose-700 disabled:opacity-50">{en?'Reject report':'보고서 거절'}</button>
+        className="rounded-lg border border-status-danger/30 px-3 py-1.5 text-ui-tiny text-status-danger disabled:opacity-50">{en?'Reject report':'보고서 거절'}</button>
       </>}
       {['queued','leased','needs_review'].includes(selectedJob.status)&&<button type="button" disabled={busy} onClick={()=>cancel(selectedJob)}
        className="rounded-lg border border-divider px-3 py-1.5 text-ui-tiny disabled:opacity-50">{en?'Cancel':'작업 중단'}</button>}

@@ -16,11 +16,11 @@ type SessionProfile={
 }
 
 const STATE_LABELS:Record<SessionProfile['state'],{label:string;tone:string}>={
- needs_login:{label:'로그인 필요',tone:'bg-amber-50 text-amber-900'},
- active:{label:'사용 중',tone:'bg-emerald-50 text-emerald-700'},
- handoff_waiting:{label:'인증 기다리는 중',tone:'bg-amber-50 text-amber-900'},
- expired:{label:'만료됨',tone:'bg-rose-50 text-rose-700'},
- blocked:{label:'사이트가 막음',tone:'bg-rose-50 text-rose-700'},
+ needs_login:{label:'로그인 필요',tone:'bg-status-warning-surface text-status-warning-ink'},
+ active:{label:'사용 중',tone:'bg-status-success-surface text-status-success'},
+ handoff_waiting:{label:'인증 기다리는 중',tone:'bg-status-warning-surface text-status-warning-ink'},
+ expired:{label:'만료됨',tone:'bg-status-danger-surface text-status-danger'},
+ blocked:{label:'사이트가 막음',tone:'bg-status-danger-surface text-status-danger'},
 }
 
 export function SessionProfilesPanel(){
@@ -63,7 +63,7 @@ export function SessionProfilesPanel(){
      <RefreshCw size={13}/>새로고침</Button>
    </span>
   </div>
-  {error&&<p className="mb-2 text-ui-xs text-rose-700">{error}</p>}
+  {error&&<p className="mb-2 text-ui-xs text-status-danger">{error}</p>}
   <ul className="divide-y divide-divider">
    {profiles.map(profile=>{
     const info=STATE_LABELS[profile.state]
@@ -72,9 +72,9 @@ export function SessionProfilesPanel(){
      <span className="text-muted">{profile.origin}</span>
      <span className={`rounded px-1.5 py-0.5 text-ui-micro font-bold ${info.tone}`}>{info.label}</span>
      {profile.state==='handoff_waiting'&&profile.handoff&&
-      <span className="text-amber-900">{profile.handoff.reason}</span>}
+      <span className="text-status-warning-ink">{profile.handoff.reason}</span>}
      {profile.state==='blocked'&&profile.last_block&&
-      <span className="text-rose-700">{profile.last_block.message_ko}</span>}
+      <span className="text-status-danger">{profile.last_block.message_ko}</span>}
      <span className="ml-auto flex gap-1.5">
       {(profile.state==='needs_login'||profile.state==='expired'||profile.state==='blocked')&&
        <Button variant="ghost" size="sm" type="button" disabled={!!busy}

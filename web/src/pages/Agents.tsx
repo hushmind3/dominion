@@ -160,7 +160,7 @@ export function AgentsPage() {
       </nav>
       {tab === "channels" ? <ChannelsPanel embedded /> : <>
       {bulkNotice && (
-        <div className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+        <div className="my-3 flex items-center gap-2 rounded-xl border border-status-success/30 bg-status-success-surface p-3 text-sm text-status-success">
           <Check size={16} />
           {bulkNotice}
         </div>
@@ -168,7 +168,7 @@ export function AgentsPage() {
       {bulkWarning && (
         <div
           role="status"
-          className="my-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900"
+          className="my-3 flex items-start gap-2 rounded-xl border border-status-warning/40 bg-status-warning-surface p-3 text-sm leading-6 text-status-warning-ink"
         >
           <UsersRound size={16} className="mt-0.5 shrink-0" />
           <span>{bulkWarning}</span>

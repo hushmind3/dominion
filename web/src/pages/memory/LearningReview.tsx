@@ -49,7 +49,7 @@ export function LearningReview(){
  return <Panel className="mt-6 min-w-0 p-5">
   <Subheading title="학습 검토"/>
   <Notice message={error||overview.error}/>
-  {notice&&<p role="status" className="mb-3 text-sm text-emerald-700">{notice}</p>}
+  {notice&&<p role="status" className="mb-3 text-sm text-status-success">{notice}</p>}
   <p className="text-sm text-muted">
    에이전트가 스스로 만든 스킬은 검증 전에는 꺼져 있습니다. 아래에서 몰아서 승인하거나 거절하세요.
    {review&&review.reviewed>0&&<> 지금까지 {review.reviewed}건 검토, 승격률 {percent(review.promotionRate)} — {review.health}</>}

@@ -304,7 +304,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
    <ChevronDown size={14} className={'shrink-0 transition-transform '+(open?'rotate-180 ':'')+(collapsed?'md:hidden':'')}/>
   </Button>
   {open&&<div className={'mx-1 mb-1 divide-y divide-divider-soft border-t border-divider-soft '+(collapsed?'md:hidden':'')}>
-   {error&&<p role="alert" className="py-2 text-ui-xs text-rose-700">{error}</p>}
+   {error&&<p role="alert" className="py-2 text-ui-xs text-status-danger">{error}</p>}
    {routineApprovals.length>=2&&<div className="py-2">
     <Button variant="primary" size="sm" type="button" disabled={!!busyId}
      onClick={()=>void decideRoutineGroup()}>
@@ -350,7 +350,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
       className="min-w-0 flex-1 text-left">
       <span className="block truncate text-ui-xs text-ink-muted">{title}</span>
       <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)+haltedSpan(job,en)+runningSpan(job,en)+finishedSpan(job,en)}</span>
-      {job.status==='failed'&&job.error&&<span className="mt-0.5 block truncate text-ui-micro text-rose-700">
+      {job.status==='failed'&&job.error&&<span className="mt-0.5 block truncate text-ui-micro text-status-danger">
        {redactInlineCredentials(translateError(job.error))}
       </span>}
       {resultGist(job)&&<span className="mt-0.5 block truncate text-ui-micro text-muted">

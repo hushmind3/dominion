@@ -48,6 +48,7 @@
   --color-status-warning-ink: #785114;
   --color-status-warning-surface: #FFF3E8;
   --color-status-danger-surface: #FBF1EC;
+  --color-status-success-surface: #EDF7F1;
 
   /* Readable, named scales; one-off screen sizes do not live in TSX. */
   --text-ui-micro: 11px;

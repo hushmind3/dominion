@@ -61,7 +61,7 @@ export function SdkPluginRegistry({onSelect}:{onSelect:(id:string)=>void}){
    <p className="text-ui-tiny leading-5 text-muted">{tr('동시 작업 1개 · 최근 24시간 20개 · 작업당 최대 8라운드/20,000토큰. 기존 도구 권한과 승인이 적용됩니다.','One active task, 20 per rolling day, up to 8 rounds/20,000 tokens per task. Existing tool permissions and approvals apply.')}</p>
    <Button type="submit" size="sm" variant="primary" disabled={busy||!valid||!name.trim()||!agent}>{tr('등록 및 키 발급','Register and issue key')}</Button>
   </form>}
-  {secret&&<div className="my-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+  {secret&&<div className="my-3 rounded-lg border border-status-warning/40 bg-status-warning-surface p-3">
    <strong className="text-xs">{tr('연결 키 (이번에만 표시)','Connection key (shown once)')}</strong>
    <p className="mt-1 break-all text-xs">ID: {secret.plugin.id}</p>
    <code className="my-2 block break-all text-xs">{secret.token}</code>

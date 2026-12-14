@@ -454,3 +454,24 @@ test('consumer P1 surfaces stay quiet',()=>{
  assert.doesNotMatch(settings,/chat\.koreanReasoning|chat\.useThinking|chat\.useTools|chat\.autoLearn|feature-/)
  assert.match(settings,/chat\.showReasoning/)
 })
+
+// Front stage5: status colors go through semantic tokens only
+// (status-success/danger/warning + surfaces), never raw Tailwind
+// palette classes. Chat.tsx and StageHijPanels.tsx are excluded
+// while parallel work owns them; drop the allowlist once they land.
+test('status colors use semantic tokens, no raw palette classes',()=>{
+ const allow=new Set(['pages/Chat.tsx','components/StageHijPanels.tsx'])
+ const walk=(rel)=>readdirSync(resolve(dir,'../src',rel),{withFileTypes:true})
+  .flatMap(entry=>entry.isDirectory()?walk(`${rel}${entry.name}/`)
+   :/\.(tsx|ts)$/.test(entry.name)?[`${rel}${entry.name}`]:[])
+ for(const file of walk('')){
+  if(allow.has(file))continue
+  assert.doesNotMatch(read(`../src/${file}`),
+   /\b(?:rose|emerald|amber|red|green|yellow|orange|slate|stone|zinc|gray|neutral|blue|sky|teal|lime|pink|purple|violet|indigo|cyan)-\d{2,3}\b/,
+   `${file}: raw palette class`)
+ }
+ const tokens=read('../src/design-system/tokens.css')
+ for(const name of ['status-success','status-danger','status-warning',
+  'status-success-surface','status-danger-surface','status-warning-surface'])
+  assert.match(tokens,new RegExp(`--color-${name}:`),`token ${name}`)
+})

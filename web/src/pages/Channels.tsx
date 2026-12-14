@@ -44,13 +44,13 @@ function statusText(status:string){
 function ChannelHealth({channel}:{channel:ChannelBinding}){
  const tone=channelStatusTone(channel)
  const colors={
-  online:'border-emerald-200 bg-emerald-50 text-emerald-700',
-  pending:'border-amber-200 bg-amber-50 text-amber-800',
-  error:'border-rose-200 bg-rose-50 text-rose-700',
+  online:'border-status-success/30 bg-status-success-surface text-status-success',
+  pending:'border-status-warning/40 bg-status-warning-surface text-status-warning-ink',
+  error:'border-status-danger/30 bg-status-danger-surface text-status-danger',
   disabled:'border-divider bg-surface-warm text-muted-strong',
  }
  return <span role="status" className={'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-ui-tiny font-medium '+colors[tone]}>
-  <span className={'size-1.5 rounded-full '+(tone==='online'?'bg-emerald-500':tone==='error'?'bg-rose-500':tone==='pending'?'bg-amber-500':'bg-stone-400')}/>
+  <span className={'size-1.5 rounded-full '+(tone==='online'?'bg-status-success':tone==='error'?'bg-status-danger':tone==='pending'?'bg-status-warning':'bg-muted-faint')}/>
   {statusText(channel.status)}
  </span>
 }
@@ -87,10 +87,10 @@ function ChannelCard({entry,bindings,rooms,probe,probing,deleting,onEdit,onCreat
     <div className="mt-1 grid gap-1 text-ui-tiny leading-5 text-muted">
      {channel.roomId&&<span className="break-words">{t('conn.room')} · {rooms.find(room=>room.id===channel.roomId)?.name||t('conn.roomDeleted')}</span>}
      {entry.mode==='outbound'&&(channel.chatId||channel.channelId)&&<span className="break-all">{t('conn.target')} · {channel.chatId||channel.channelId}</span>}
-     {!channel.configured&&channel.missing?.length? <span className="break-words text-amber-800">{channel.missing.join(', ')}</span>:null}
-     {channel.runtimeError&&<span className="break-words text-rose-700" role="alert">{channel.runtimeError}</span>}
+     {!channel.configured&&channel.missing?.length? <span className="break-words text-status-warning-ink">{channel.missing.join(', ')}</span>:null}
+     {channel.runtimeError&&<span className="break-words text-status-danger" role="alert">{channel.runtimeError}</span>}
      {entry.mode==='outbound'&&channel.delivery&&<span>{t('conn.delivery',{pending:channel.delivery.pending??0,sending:channel.delivery.sending??0,sent:channel.delivery.sent??0,review:channel.delivery.needsReview??0})}</span>}
-     {entry.mode==='outbound'&&channel.delivery?.lastError&&<span className="break-words text-rose-700">{t('conn.lastError')} · {channel.delivery.lastError}</span>}
+     {entry.mode==='outbound'&&channel.delivery?.lastError&&<span className="break-words text-status-danger">{t('conn.lastError')} · {channel.delivery.lastError}</span>}
      {probe[channel.id]&&<span role="status" className="break-words font-medium text-brand-hover">{probe[channel.id]}</span>}
     </div>
     <div className="mt-2 flex flex-wrap justify-end gap-1 border-t border-divider pt-2">
@@ -101,7 +101,7 @@ function ChannelCard({entry,bindings,rooms,probe,probing,deleting,onEdit,onCreat
       {probing===channel.id?<LoaderCircle size={14} className="animate-spin"/>:<Activity size={14}/>}
       {t('conn.dlg.diagnose')}
      </Button>
-     <Button size="sm" variant="ghost" disabled={deleting===channel.id} className="text-rose-700" onClick={()=>onRemove(channel)} aria-label={t('conn.dlg.delete')+' '+channel.name}>
+     <Button size="sm" variant="ghost" disabled={deleting===channel.id} className="text-status-danger" onClick={()=>onRemove(channel)} aria-label={t('conn.dlg.delete')+' '+channel.name}>
       {deleting===channel.id?<LoaderCircle size={14} className="animate-spin"/>:<Trash2 size={14}/>}
       {t('conn.dlg.delete')}
      </Button>
@@ -114,7 +114,7 @@ function ChannelCard({entry,bindings,rooms,probe,probing,deleting,onEdit,onCreat
    </a>:null}
    {entry.available?<Button size="sm" variant="secondary" onClick={()=>onCreate(entry)}>
     <Plus size={15}/>{bindings.length?t('conn.addAccount'):t('conn.setup')}
-   </Button>:<span className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-ui-tiny text-amber-800">{t('conn.noCode')}</span>}
+   </Button>:<span className="rounded-lg bg-status-warning-surface px-2.5 py-1.5 text-ui-tiny text-status-warning-ink">{t('conn.noCode')}</span>}
   </div>
  </Panel>
 }
@@ -323,7 +323,7 @@ export function ChannelsPanel({kind,embedded=false}:{kind?:string;embedded?:bool
    {registry.error&&<Notice message={t('conn.catalogUnavailable')}/>}
    {channels.error&&<Notice message={channels.error}/>}
    {error&&!editor&&<Notice message={error}/>}
-   {info&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700"><Check size={16}/>{info}</div>}
+   {info&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-status-success/30 bg-status-success-surface p-3 text-xs text-status-success"><Check size={16}/>{info}</div>}
    <div className="mb-4 grid gap-3">
     <div className="flex min-w-0 items-center gap-2 rounded-xl border border-divider bg-white px-3 py-1">
      <Search size={17} className="shrink-0 text-muted"/>

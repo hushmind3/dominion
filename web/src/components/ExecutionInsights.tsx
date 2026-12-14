@@ -119,7 +119,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
   </button>
   {open&&<div className="mt-2 min-w-0 break-words rounded-xl border border-divider bg-surface-muted p-3 text-ui-tiny text-ink-muted">
    {remote.loading?<p role="status" className="flex items-center gap-2"><LoaderCircle className="animate-spin" size={13}/>{en?'Loading execution…':'실행 기록을 불러오는 중…'}</p>:
-   remote.error?<div role="alert"><p className="break-words text-rose-700">{remote.error}</p>
+   remote.error?<div role="alert"><p className="break-words text-status-danger">{remote.error}</p>
      <button type="button" className="mt-2 underline" onClick={()=>void remote.reload()}>{en?'Retry':'다시 시도'}</button></div>:
    !record?<p>{en?'No execution record available.':'연결된 실행 기록이 없습니다.'}</p>:
    <>
@@ -143,7 +143,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
     <div className="mt-3 min-w-0 rounded-lg border border-divider-soft bg-surface-raised p-3">
      <div className="flex flex-wrap items-center justify-between gap-2">
       <strong className="text-ui-tiny text-ink-soft">{en?'Model token accounting':'모델별 사용량'}</strong>
-      <span className={'rounded-md px-2 py-0.5 text-ui-micro '+(exactAggregate?'bg-emerald-50 text-emerald-800':'bg-surface-warm text-muted')}>
+      <span className={'rounded-md px-2 py-0.5 text-ui-micro '+(exactAggregate?'bg-status-success-surface text-status-success':'bg-surface-warm text-muted')}>
        {exactAggregate?(en?'Provider measured':'전부 공급자 실측'):estimatedCalls>0?(en?'Includes estimates':'추정값 포함'):(en?'Measurement unavailable':'실측 여부 미상')}
       </span>
      </div>
@@ -168,16 +168,16 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
     {(record.taskOutcome||record.reason||visibleFailureClass)&&<div className="mt-3 rounded-lg border border-divider-soft bg-surface-raised p-3 text-ui-tiny">
      <strong>{en?'Execution verification':'실행 검증·결과'}</strong>
      <div className="mt-1 flex flex-wrap gap-2">
-      <span className={'rounded border px-2 py-0.5 '+(verified?'border-emerald-200 bg-emerald-50 text-emerald-800':'border-amber-200 bg-amber-50 text-amber-800')}>{verified?(en?'Verified success':'성공 검증'):outcomeText(record.taskOutcome)}</span>
+      <span className={'rounded border px-2 py-0.5 '+(verified?'border-status-success/30 bg-status-success-surface text-status-success':'border-status-warning/40 bg-status-warning-surface text-status-warning-ink')}>{verified?(en?'Verified success':'성공 검증'):outcomeText(record.taskOutcome)}</span>
       {record.acceptancePassed===true&&<span>{en?'Acceptance checks passed':'수락 조건 통과'}</span>}
      </div>
-     {visibleFailureClass&&<p className="mt-1 text-rose-700">{visibleFailureClass}</p>}
-     {record.reason&&<p className="mt-1 break-words text-rose-700">{record.reason}</p>}
+     {visibleFailureClass&&<p className="mt-1 text-status-danger">{visibleFailureClass}</p>}
+     {record.reason&&<p className="mt-1 break-words text-status-danger">{record.reason}</p>}
     </div>}
     <p className="mt-2 text-ui-micro !leading-4 text-muted">{en
       ?'Breakdown values are pre-send estimates. Per-call values use provider reports when available; cache misses are never inferred from missing data.'
       :'구성별 숫자는 전송 전 추정치입니다. 호출별 수치는 가능한 경우 공급자 실측값을 사용하며, 캐시 정보가 없으면 0으로 표시하지 않습니다.'}</p>
-    {ctx?.requiredOverBudget&&<p className="mt-2 text-ui-micro text-amber-800">{en?'Pre-send compiler estimated a capacity overflow; the provider wire is checked separately.':'컨텍스트 컴파일 단계에서 한도 초과가 추정됐습니다. 실제 전송 요청은 별도로 검사합니다.'}</p>}
+    {ctx?.requiredOverBudget&&<p className="mt-2 text-ui-micro text-status-warning-ink">{en?'Pre-send compiler estimated a capacity overflow; the provider wire is checked separately.':'컨텍스트 컴파일 단계에서 한도 초과가 추정됐습니다. 실제 전송 요청은 별도로 검사합니다.'}</p>}
     <div className="mt-3 min-w-0">
      <Button variant="ghost" size="sm" aria-expanded={showDiagnostics} onClick={()=>setShowDiagnostics(value=>!value)}>{en?'Technical diagnostics':'내부 진단 기록'} {showDiagnostics?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</Button>
      {showDiagnostics&&<div className="min-w-0 break-all"><ExecutionDecisionDetails record={record}/></div>}

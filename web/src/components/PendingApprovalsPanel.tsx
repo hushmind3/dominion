@@ -67,8 +67,8 @@ export function PendingApprovalsPanel(){
     onClick={()=>void pending.reload()} disabled={!!busyId}>{t('ops.refresh')}</Button>
   </div>
   {pending.loading&&!pending.value.length&&<p role="status" className="text-ui-xs text-muted">{t('common.processing')}</p>}
-  {pending.error&&<p role="alert" className="mb-2 text-ui-xs text-rose-700">{pending.error}</p>}
-  {error&&<p role="alert" className="mb-2 text-ui-xs text-rose-700">{error}</p>}
+  {pending.error&&<p role="alert" className="mb-2 text-ui-xs text-status-danger">{pending.error}</p>}
+  {error&&<p role="alert" className="mb-2 text-ui-xs text-status-danger">{error}</p>}
   {notice&&<p role="status" className="mb-2 text-ui-xs text-muted">{notice}</p>}
   <div className="space-y-2">
    {pending.value.slice(0,20).map(item=><article key={item.id}

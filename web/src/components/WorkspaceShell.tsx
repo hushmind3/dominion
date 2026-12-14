@@ -58,7 +58,7 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,nee
   </Button>
  }
  return <>
-  {open&&<Button variant="bare" type="button" className="fixed inset-0 z-40 bg-slate-900/40 min-[520px]:hidden" aria-label={t('shell.menuClose')} onClick={onClose}/>}
+  {open&&<Button variant="bare" type="button" className="fixed inset-0 z-40 bg-ink/40 min-[520px]:hidden" aria-label={t('shell.menuClose')} onClick={onClose}/>}
   <aside aria-label={t('shell.mainNav')} className={[
    'fixed inset-y-0 left-0 z-50 flex w-[220px] shrink-0 flex-col bg-surface-soft text-ink transition-[width,transform] duration-200 max-[519px]:-translate-x-full min-[520px]:static',
    collapsed?'md:w-14':'',

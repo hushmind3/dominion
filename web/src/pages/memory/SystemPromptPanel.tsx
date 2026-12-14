@@ -213,7 +213,7 @@ export function SystemPromptPanel(){
          </Button>
         </div>
        </div>
-       {fullNotice&&<p role="status" className="mt-3 text-xs text-emerald-700">{fullNotice}</p>}
+       {fullNotice&&<p role="status" className="mt-3 text-xs text-status-success">{fullNotice}</p>}
        {preview.effectiveOverrideScope==='global'&&agentId!==''&&!preview.ownOverrideActive&&(
         <p className="mt-2 text-xs text-muted">{tr('공통 프롬프트가 현재 적용 중입니다. 여기서 저장하면 이 에이전트에만 별도 적용됩니다.',
          'Shared override is active. Saving here creates an agent-specific override.',en)}</p>
@@ -253,7 +253,7 @@ export function SystemPromptPanel(){
       <Button disabled={loading||busy||!changedOwner||ownerDraft.length>16000}
        onClick={()=>void saveOwner()}><Save size={14}/>{tr('공통 지침 저장','Save shared instructions',en)}</Button>
      </div>
-     {ownerNotice&&<p role="status" className="mt-2 text-xs text-emerald-700">{ownerNotice}</p>}
+     {ownerNotice&&<p role="status" className="mt-2 text-xs text-status-success">{ownerNotice}</p>}
     </Panel>
     <Panel className="min-w-0 p-5">
      <Subheading title={tr('에이전트별 지침','Agent instructions',en)}/>
@@ -265,7 +265,7 @@ export function SystemPromptPanel(){
       <Button disabled={busy||!changedPersona}
        onClick={()=>void savePersona()}><Save size={14}/>{tr('에이전트 지침 저장','Save agent',en)}</Button>
      </div>
-     {personaNotice&&<p role="status" className="mt-2 text-xs text-emerald-700">{personaNotice}</p>}
+     {personaNotice&&<p role="status" className="mt-2 text-xs text-status-success">{personaNotice}</p>}
      <p className="mt-3 text-xs leading-5 text-muted">
       {tr('전체 시스템 프롬프트를 직접 저장한 경우에는 이 지침이 자동으로 덧붙지 않습니다.',
        'An active full-prompt override replaces this generated persona section.',en)}

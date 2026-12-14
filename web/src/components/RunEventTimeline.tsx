@@ -94,7 +94,7 @@ export function RunEventTimeline({executionId}:{executionId:string}){
     <button type="button" disabled={loading} onClick={()=>void load(true)}
      className="inline-flex items-center gap-1 text-ui-micro text-muted disabled:opacity-50"><RefreshCw size={11}/>{en?'Refresh':'새로고침'}</button>
    </div>
-   {truncated&&<p className="my-2 text-ui-tiny text-amber-800">{en?'Old events were truncated by retention; this history is incomplete.':'보관 기간으로 일부 과거 이벤트가 누락됐습니다.'}</p>}
+   {truncated&&<p className="my-2 text-ui-tiny text-status-warning-ink">{en?'Old events were truncated by retention; this history is incomplete.':'보관 기간으로 일부 과거 이벤트가 누락됐습니다.'}</p>}
    <div className="mt-1 max-h-72 space-y-1 overflow-y-auto">
     {rows.map(event=><details key={event.seq} className="rounded-lg border border-divider-soft bg-surface-muted px-2.5 py-2">
      <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-ui-tiny text-ink-stone">
@@ -112,7 +112,7 @@ export function RunEventTimeline({executionId}:{executionId:string}){
     {!rows.length&&!loading&&!error&&<p className="py-4 text-center text-ui-tiny text-muted">{en?'No recorded events.':'기록된 이벤트가 없습니다.'}</p>}
    </div>
    {loading&&<p role="status" className="mt-2 flex items-center gap-1 text-ui-tiny text-muted"><LoaderCircle size={12} className="animate-spin"/>{en?'Loading…':'불러오는 중…'}</p>}
-   {error&&<p role="alert" className="mt-2 text-ui-tiny text-rose-700">{error}</p>}
+   {error&&<p role="alert" className="mt-2 text-ui-tiny text-status-danger">{error}</p>}
    {more&&<button type="button" disabled={loading} onClick={()=>void load()} className="mt-2 rounded-lg border border-divider px-3 py-1.5 text-ui-tiny text-ink-stone disabled:opacity-50">{en?'Load more':'이어서 보기'}</button>}
   </div>}
  </section>

@@ -139,7 +139,7 @@ export function BackupPanel() {
       {t('ops.backup.keepOld')}
     </label>
     {error && <Notice message={error}/>}
-    {message && <div className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{message}</div>}
+    {message && <div className="my-3 flex items-center gap-2 rounded-xl border border-status-success/30 bg-status-success-surface p-3 text-sm text-status-success"><Check size={16}/>{message}</div>}
     <div className="mt-5 border-t border-divider-soft pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-ui-sm text-ink-soft">{t('ops.backup.files')}</strong>

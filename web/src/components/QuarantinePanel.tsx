@@ -24,9 +24,9 @@ const SIGNAL_LABELS:Record<string,string>={
 const signalLabel=(signal:string)=>SIGNAL_LABELS[signal]||signal
 
 const STATUS_LABELS:Record<string,{label:string;tone:string}>={
- pending_review:{label:'검토 대기',tone:'bg-amber-50 text-amber-900'},
- approved:{label:'승인됨',tone:'bg-emerald-50 text-emerald-700'},
- rejected:{label:'거부됨 · 계속 숨김',tone:'bg-rose-50 text-rose-700'},
+ pending_review:{label:'검토 대기',tone:'bg-status-warning-surface text-status-warning-ink'},
+ approved:{label:'승인됨',tone:'bg-status-success-surface text-status-success'},
+ rejected:{label:'거부됨 · 계속 숨김',tone:'bg-status-danger-surface text-status-danger'},
 }
 const statusInfo=(status:string)=>
  STATUS_LABELS[status]||{label:status,tone:'bg-divider-soft text-muted'}
@@ -75,7 +75,7 @@ export function QuarantinePanel(){
   <div className="mb-2 flex flex-wrap items-center gap-2">
    <ShieldAlert size={16} className="text-muted"/>
    <h2 className="text-ui-sm font-bold">격리된 MCP 도구 검토</h2>
-   {pending>0&&<span className="rounded bg-amber-50 px-1.5 py-0.5 text-ui-micro font-bold text-amber-900">
+   {pending>0&&<span className="rounded bg-status-warning-surface px-1.5 py-0.5 text-ui-micro font-bold text-status-warning-ink">
     검토 대기 {pending}건</span>}
    <span className="ml-auto">
     <Button variant="ghost" size="sm" type="button"
@@ -89,7 +89,7 @@ export function QuarantinePanel(){
    설명이 바뀌면 다시 격리됩니다. 거부하면 계속 숨겨집니다.
   </p>
   {(error||queue.error)&&<p role="alert"
-   className="mb-2 text-ui-xs text-rose-700">{error||queue.error}</p>}
+   className="mb-2 text-ui-xs text-status-danger">{error||queue.error}</p>}
   {notice&&<p role="status" className="mb-2 text-ui-xs text-muted">{notice}</p>}
   {queue.loading&&!items.length
    ?<p role="status" className="text-ui-xs text-muted">불러오는 중…</p>

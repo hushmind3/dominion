@@ -18,7 +18,7 @@ export const composerSendClass =
 
 /** Private Chat transcript message body (Rooms keeps its own message layout). */
 export const messageContentClass =
- 'min-w-0 break-words font-sans text-ui-lg leading-[1.75] tracking-[-.012em] text-ink-soft [&_p]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-slate-950 [&_pre]:p-4 [&_pre]:text-slate-100 [&_code]:break-words [&_ul]:list-disc [&_ul]:pl-6 max-[767px]:text-ui-body max-[767px]:leading-[1.72]'
+ 'min-w-0 break-words font-sans text-ui-lg leading-[1.75] tracking-[-.012em] text-ink-soft [&_p]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-ink-deep [&_pre]:p-4 [&_pre]:text-surface [&_code]:break-words [&_ul]:list-disc [&_ul]:pl-6 max-[767px]:text-ui-body max-[767px]:leading-[1.72]'
 export const messageContentUserClass =
  'w-fit max-w-full border border-divider bg-surface-warm px-[17px] py-[11px] whitespace-pre-wrap [border-radius:18px_18px_6px_18px] [word-break:break-word] max-[767px]:px-3.5 max-[767px]:py-2.5'
 export const messageContentAssistantClass = 'w-full whitespace-normal [word-break:break-word]'

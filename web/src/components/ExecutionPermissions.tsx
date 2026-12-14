@@ -59,7 +59,7 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
  const activePermission=permissionCopy[permissionMode]
  return <div className="relative">
   <Button type="button" variant="ghost" ref={permissionPanel.trigger} onClick={()=>onOpenChange(!open)}
-   className={'inline-flex !min-h-9 items-center gap-2 !rounded-lg !border-0 !px-3 !text-ui-xs font-semibold [&>svg]:shrink-0 max-[767px]:max-w-[108px] '+(permissionMode==='full'||permissionMode==='auto'?'!bg-amber-50 text-amber-700 hover:!bg-amber-100':open?'!bg-surface-soft text-ink-muted':'text-muted opacity-50 hover:!bg-surface-soft hover:text-ink-muted hover:opacity-100 focus-visible:opacity-100')}
+   className={'inline-flex !min-h-9 items-center gap-2 !rounded-lg !border-0 !px-3 !text-ui-xs font-semibold [&>svg]:shrink-0 max-[767px]:max-w-[108px] '+(permissionMode==='full'||permissionMode==='auto'?'!bg-status-warning-surface text-status-warning-ink hover:!bg-status-warning-surface':open?'!bg-surface-soft text-ink-muted':'text-muted opacity-50 hover:!bg-surface-soft hover:text-ink-muted hover:opacity-100 focus-visible:opacity-100')}
    title={t(activePermission.detail)} aria-label={t('chat.permissions')+': '+t(activePermission.label)} aria-expanded={open} aria-haspopup="dialog">
    {permissionMode==='full'||permissionMode==='auto'?<ShieldAlert size={16}/>:<ShieldCheck size={16}/>}
    <ChevronDown size={14}/>
@@ -80,7 +80,7 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
         {permissionMode===mode&&<Check size={13}/>}
        </span>
        <span className="min-w-0 flex-1">
-        <strong className={'block text-ui-sm '+(mode==='full'?'text-amber-700':'text-ink-warm')}>
+        <strong className={'block text-ui-sm '+(mode==='full'?'text-status-warning-ink':'text-ink-warm')}>
          {t(permissionCopy[mode].label)}
         </strong>
         <small className="mt-1 block text-ui-xs leading-5 text-muted">

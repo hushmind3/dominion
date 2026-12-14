@@ -105,7 +105,7 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
     </div>
    </div>
    {!toolsEnabled&&<div className="flex flex-wrap items-center gap-[13px] rounded-[13px] border border-brand-wash bg-surface-soft p-3.5 text-brand-deep max-[640px]:items-start" role="status">
-    <ShieldCheck size={20} className="shrink-0 text-amber-700"/>
+    <ShieldCheck size={20} className="shrink-0 text-status-warning-ink"/>
     <div className="min-w-0 flex-1">
      <strong className="text-ui-sm">{en?'Tool access is off':'그룹의 도구 사용이 꺼져 있습니다'}</strong>
      <p className="mt-1 text-ui-xs !leading-5">{en?'Allow this room to use its existing tools before starting a task.':'AI가 실제 조사를 하고 작업을 수행하려면 이 그룹의 도구 사용을 켜야 합니다.'}</p>
@@ -114,7 +114,7 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
      {en?'Enable tools':'도구 사용 켜기'}
     </Button>
    </div>}
-   {recovered&&requestId&&<p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-ui-xs !leading-5 text-amber-900">
+   {recovered&&requestId&&<p role="status" className="rounded-lg bg-status-warning-surface px-3 py-2 text-ui-xs !leading-5 text-status-warning-ink">
     {en?'A previous attempt may have reached the server. Try again without editing to reuse that request.':'이전 요청이 서버에 전달되었을 수 있습니다. 내용을 바꾸지 않고 다시 실행하면 중복 작업 없이 같은 요청을 확인합니다.'}
    </p>}
    <form className="space-y-3" onSubmit={event=>void start(event)}>

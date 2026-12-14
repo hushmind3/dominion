@@ -48,7 +48,7 @@ export function ExtensionRuntimeControls(){
    ?'Enable or disable optional product capabilities. The native Rust engine, conversation records and stored credentials are not removed.'
    :'끄더라도 대화와 연결 정보는 지워지지 않습니다.'}</p>
   {remote.loading&&<p role="status" className="mt-3 text-ui-tiny text-muted">{en?'Loading settings…':'설정 불러오는 중…'}</p>}
-  {remote.error&&<p role="alert" className="mt-2 text-xs text-rose-700">{remote.error}</p>}
+  {remote.error&&<p role="alert" className="mt-2 text-xs text-status-danger">{remote.error}</p>}
   <div className="mt-3 grid gap-2">
    {features.map(feature=><label key={feature.key} className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-divider-soft bg-white px-3 py-2.5">
     <span className="min-w-0"><strong className="block text-ui-xs text-ink-soft">{en?feature.en:feature.ko}</strong>
@@ -61,7 +61,7 @@ export function ExtensionRuntimeControls(){
      className="size-4 shrink-0 accent-brand-warm"/>
    </label>)}
   </div>
-  {saved&&<p role="status" className="mt-3 flex items-center gap-1 text-ui-tiny text-emerald-700"><Check size={13}/>{en?'Feature policy saved':'실행 기능 설정을 저장했습니다.'}</p>}
-  {error&&<p role="alert" className="mt-3 break-words text-ui-tiny text-rose-700">{error}</p>}
+  {saved&&<p role="status" className="mt-3 flex items-center gap-1 text-ui-tiny text-status-success"><Check size={13}/>{en?'Feature policy saved':'실행 기능 설정을 저장했습니다.'}</p>}
+  {error&&<p role="alert" className="mt-3 break-words text-ui-tiny text-status-danger">{error}</p>}
  </Panel>
 }

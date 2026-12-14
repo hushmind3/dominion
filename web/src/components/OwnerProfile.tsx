@@ -73,7 +73,7 @@ export function OwnerProfileEditor({compact=false}:{compact?:boolean}){
    </div>
    <label className="block text-ui-tiny font-semibold text-muted-strong">표시 이름</label>
    <TextInput value={name} maxLength={60} onChange={e=>setName(e.target.value)} className="mt-1 w-full" onKeyDown={e=>{if(e.key==='Enter')void save()}}/>
-   {error&&<p role="alert" className="mt-2 text-ui-tiny text-rose-600">{error}</p>}
+   {error&&<p role="alert" className="mt-2 text-ui-tiny text-status-danger">{error}</p>}
    <Button type="button" variant="primary" onClick={()=>void save()} disabled={working||!name.trim()} className="mt-3 flex w-full items-center justify-center gap-1.5">
     {working?<LoaderCircle size={14} className="animate-spin"/>:<Check size={14}/>} 저장
    </Button>

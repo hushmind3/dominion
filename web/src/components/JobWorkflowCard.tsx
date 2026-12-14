@@ -40,7 +40,7 @@ function NativeJobEvidence({executionId}:{executionId:string}){
   {open&&<>
    <p className="mt-2 text-ui-tiny text-muted">Execution: {executionId}</p>
    {run.loading&&<p role="status" className="mt-2 text-muted">{en?'Loading evidence…':'검증 기록 불러오는 중…'}</p>}
-   {run.error&&<p role="alert" className="mt-2 text-rose-700">{redactInlineCredentials(run.error)}</p>}
+   {run.error&&<p role="alert" className="mt-2 text-status-danger">{redactInlineCredentials(run.error)}</p>}
    {run.value&&<p role="status" className="mt-2 font-semibold text-ink">
     {proof?.label||(en?'Execution status: ':'실행 상태: ')+(run.value.status||'unknown')}
    </p>}
@@ -87,14 +87,14 @@ export function JobWorkflowCard({job,onChanged}:{job:WorkflowJob;onChanged:()=>v
     <p className="mt-1 whitespace-pre-wrap break-words text-ui-xs leading-5 text-ink-muted">{title}</p>
     {job.createdAt&&<time className="mt-1 block text-ui-micro text-muted">{formatDateTime(job.createdAt)}</time>}
     {job.input?.externalRuntime&&<span className="mt-1 inline-block rounded-md bg-surface-warm px-2 py-0.5 text-ui-micro text-ink-muted">{job.input.externalRuntime}</span>}
-    {job.error&&<p role="alert" className="mt-2 break-words text-ui-tiny text-rose-700">{redactInlineCredentials(translateError(job.error))}</p>}
+    {job.error&&<p role="alert" className="mt-2 break-words text-ui-tiny text-status-danger">{redactInlineCredentials(translateError(job.error))}</p>}
     <div className="mt-2 flex flex-wrap items-center gap-2">
      {session&&<a href={'#/chat?session='+encodeURIComponent(session)}
       className="inline-flex items-center gap-1 rounded-lg border border-divider px-2.5 py-1.5 text-ui-tiny font-medium text-ink-muted hover:bg-surface-soft">
       <MessageSquare size={13}/>{en?'Open session':'관련 대화 열기'}
      </a>}
      {active&&isPrompt&&<button type="button" disabled={busy} onClick={()=>void run('cancel')}
-      className="inline-flex items-center gap-1 rounded-lg border border-divider px-2.5 py-1.5 text-ui-tiny text-rose-700 hover:bg-rose-50 disabled:opacity-50">
+      className="inline-flex items-center gap-1 rounded-lg border border-divider px-2.5 py-1.5 text-ui-tiny text-status-danger hover:bg-status-danger-surface disabled:opacity-50">
       <Square size={13}/>{en?'Stop task':'작업 중단'}
      </button>}
     </div>
@@ -118,8 +118,8 @@ export function JobWorkflowCard({job,onChanged}:{job:WorkflowJob;onChanged:()=>v
      <summary className="cursor-pointer font-semibold text-ink-muted">{en?'View completed result':'작업 결과 펼치기'}</summary>
      <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-ui-tiny leading-5 text-ink-muted">{result}</pre>
     </details>}
-    {info&&<p role="status" className="mt-2 flex items-center gap-1 text-ui-tiny text-emerald-700"><Check size={13}/>{info}</p>}
-    {error&&<p role="alert" className="mt-2 break-words text-ui-tiny text-rose-700">{error}</p>}
+    {info&&<p role="status" className="mt-2 flex items-center gap-1 text-ui-tiny text-status-success"><Check size={13}/>{info}</p>}
+    {error&&<p role="alert" className="mt-2 break-words text-ui-tiny text-status-danger">{error}</p>}
    </div>
   </div>
  </Panel>
