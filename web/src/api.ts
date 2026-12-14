@@ -41,15 +41,15 @@ async function readJson(res: Response) {
  const content = await res.text()
  try { return JSON.parse(content) }
  catch {
-  throw new ApiError(res.status, !res.ok && content && !content.trimStart().startsWith('<')
-   ? content : 'Server response is not JSON (' + res.status + ')')
+  // Never surface a raw proxy/server body (HTML, stack text) to the owner.
+  throw new ApiError(res.status, t('common.badResponse'))
  }
 }
 
 export async function request<T = any>(url: string, init?: RequestInit): Promise<T> {
  const res = await apiFetch(url, init)
  const data = await readJson(res)
- if (!res.ok) throw new ApiError(res.status, translateError(data?.error || 'HTTP ' + res.status))
+ if (!res.ok) throw new ApiError(res.status, translateError(data?.error || t('common.requestFailed')))
  return data as T
 }
 

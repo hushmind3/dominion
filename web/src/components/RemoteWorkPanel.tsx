@@ -203,7 +203,7 @@ export function RemoteWorkPanel(){
      </form>
      {workers.value.map(worker=><div key={worker.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-soft px-3 py-2 text-ui-tiny">
       <div className="min-w-0"><strong className="block break-all">{worker.id}</strong>
-       <p className="text-ui-micro text-muted">{worker.status} · {(worker.capabilities||[]).join(', ')||'—'} · {en?'Last seen':'최근 연결'}: {stamped(worker.lastSeenAt)}</p>
+       <p className="text-ui-micro text-muted">{statusLabel(worker.status)} · {(worker.capabilities||[]).join(', ')||'—'} · {en?'Last seen':'최근 연결'}: {stamped(worker.lastSeenAt)}</p>
       </div>
       <div className="flex flex-wrap gap-1.5">
        <button type="button" disabled={busy} onClick={()=>void act(

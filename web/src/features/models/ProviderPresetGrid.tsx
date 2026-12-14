@@ -32,6 +32,6 @@ export function ProviderPresetGrid({presets,providers,onOpen,onRegister,showEndp
     </article>
    })}
   </div>
-  {!presets.length&&<p className="py-8 text-center text-ui-xs text-muted">{label('models.noPreset')}</p>}
+  {!presets.length&&<p className="py-4 text-center text-ui-xs text-muted">{label('models.noPreset')}</p>}
  </>
 }

@@ -94,5 +94,5 @@ export const refresh=(...targets:string[])=>{
   detail:{targets,sessions:[],rooms:[]}
  }))
 }
-export function Notice({message,onRetry,retrying=false}:{message:string;onRetry?:()=>void;retrying?:boolean}){return message?<div role="alert" className="my-3 flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-ui-xs text-rose-700"><span>{message}</span>{onRetry&&<Button variant="ghost" size="sm" disabled={retrying} onClick={onRetry}>{retrying?'…':'다시 시도'}</Button>}</div>:null}
+export function Notice({message,onRetry,retrying=false}:{message:string;onRetry?:()=>void;retrying?:boolean}){return message?<div role="alert" className="my-3 flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-ui-xs text-rose-700"><span>{message}</span>{onRetry&&<Button variant="ghost" size="sm" disabled={retrying} onClick={onRetry}>{retrying?'…':t('common.retry')}</Button>}</div>:null}
 export function Loading(){return <span className="inline-flex items-center gap-2 text-ui-xs text-muted"><LoaderCircle size={14} className="animate-spin"/> {t('common.processing')}</span>}

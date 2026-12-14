@@ -64,8 +64,8 @@
   --color-status-danger-surface: #FBF1EC;
 
   /* Readable, named scales; one-off screen sizes do not live in TSX. */
-  --text-ui-micro: 10px;
-  --text-ui-tiny: 11px;
+  --text-ui-micro: 11px;
+  --text-ui-tiny: 12px;
   --text-ui-caption: 12px;
   --text-ui-xs: 12px;
   --text-ui-sm: 13px;

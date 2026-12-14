@@ -118,7 +118,7 @@ export function ExecutionMonitor(){
        {completionEvidence(r,locale==='en'?'en':'ko')?.label||(labels[r.status]?t(labels[r.status]):r.status)}
       </span>
     </Button>)}
-    {!runs.value.length&&<p className="py-8 text-center text-sm text-muted">{t('em.empty')}</p>}
+    {!runs.value.length&&<p className="py-4 text-center text-sm text-muted">{t('em.empty')}</p>}
    </div>
    <div className="min-w-0 border-t border-divider pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
     {current?<><div className="flex items-center justify-between gap-2"><h3 className="m-0 text-sm font-bold text-ink-soft">{t('em.detail')}</h3>

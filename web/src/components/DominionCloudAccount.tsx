@@ -35,7 +35,7 @@ const clearSession=()=>{
  try{localStorage.removeItem(SESSION_KEY)}catch{}
  try{sessionStorage.removeItem(SESSION_KEY)}catch{}
 }
-export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initialProviderId,hideManagementNavigation=false}:{onProviderAdded:()=>Promise<unknown>;initialTab?:'cloud'|'providers';initialProviderId?:string;hideManagementNavigation?:boolean}) {
+export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initialProviderId}:{onProviderAdded:()=>Promise<unknown>;initialTab?:'cloud'|'providers';initialProviderId?:string}) {
  const button=useRef<HTMLDivElement>(null)
  const [token,setToken]=useState(()=>readSession())
  const [showLoginOptions,setShowLoginOptions]=useState(false)
@@ -54,7 +54,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
  const [modelSearch,setModelSearch]=useState('')
  const [modelFilter,setModelFilter]=useState<'all'|'free'|'paid'>('all')
  const [providerSort,setProviderSort]=useState<'name'|'models'>('name')
- const [managementTab,setManagementTab]=useState<'cloud'|'providers'>(initialTab)
+ const managementTab=initialTab // Models page owns the one tab line; no duplicate nav here
  const [providerPage,setProviderPage]=useState(0)
  const [providerMinModels,setProviderMinModels]=useState(false)
  const [busy,setBusy]=useState(false)
@@ -433,10 +433,6 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
  const filteredRouterModels=routerModels.filter(model=>(model.id+' '+(model.name||'')).toLowerCase().includes(routerSearch.toLowerCase()))
  const goToRegisteredChat=()=>{if(registered)window.location.hash='#/chat?'+new URLSearchParams({provider:registered.providerId,model:registered.model})}
  return <section className="rounded-xl border border-divider bg-surface p-4">
-  {!hideManagementNavigation&&<div className="mb-3 flex flex-nowrap gap-2 overflow-x-auto whitespace-nowrap border-b border-divider pb-3" role="tablist" aria-label="모델 연결 관리">
-   <button type="button" role="tab" aria-selected={managementTab==='cloud'} onClick={()=>setManagementTab('cloud')} className={`rounded-lg px-3 py-2 text-ui-xs ${managementTab==='cloud'?'bg-brand text-white':'border'}`}>DOMINION 클라우드</button>
-   <button type="button" role="tab" aria-selected={managementTab==='providers'} onClick={()=>{setManagementTab('providers');if(!catalog.length)void loadCatalog()}} className={`rounded-lg px-3 py-2 text-ui-xs ${managementTab==='providers'?'bg-brand text-white':'border'}`}>업체·모델 연결</button>
-  </div>}
   {managementTab==='cloud'&&<><strong className="text-ui-sm">{token?'DOMINION 클라우드 · 내 계정':'DOMINION 클라우드 · 간편 로그인'}</strong>
   <p className="mt-1 text-ui-xs text-muted">{token?'로그인 상태입니다. 클라우드 모델과 내 이용권을 관리할 수 있습니다.':'로그인 없이도 이 컴퓨터의 모델과 직접 등록한 연결을 쓸 수 있습니다. 클라우드 모델을 사용하려면 로그인하세요.'}</p>
   {!token&&cloudUrl&&<div className="mt-3">

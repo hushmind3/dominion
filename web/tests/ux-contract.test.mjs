@@ -97,3 +97,45 @@ test('raw english status and jargon do not leak in korean ui',()=>{
  const ko=read('../src/i18n/ko.ts')
  assert.doesNotMatch(ko,/'Client ID'|'Account ID'|OAuth \/ CLI|인박스|엔드포인트|메타데이터/)
 })
+
+// UX audit 2026-12-14 (25 items): fixed 1 api non-JSON raw/English body,
+// 2 api HTTP fallback, 3 chat goal_progress raw event/status, 4 chat
+// compaction raw message, 5 remote worker raw status, 6 algorithm raw
+// status, 7 algorithm dimension kind/recommendation raw, 8 operations raw
+// operation error, 9 rooms whole-operation JSON, 10 persona dialog empty
+// padding + raw error, 11 execution monitor empty py-8, 12 preset grid
+// empty py-8, 13 model explorer mt-auto card padding, 14 channels mt-auto,
+// 15 ko Webhook/README/browser_control chrome, 16 Notice hardcoded retry,
+// 17 micro/tiny font below floor, 18 disabled file picker without reason,
+// 19 cloud duplicate management tab (Models owns the tab line).
+// Audited, not changed: 20 confirm() 39 sites (needs confirm-dialog
+// migration, separate stage), 21 market installed SDK details nested under
+// catalog, 22 home metric cards duplicate sidebar destinations (intentional
+// shortcuts), 23 models tab+segmented two levels (blueprint max 2),
+// 24 vision/local toggles verified wired to provider save payload,
+// 25 conversation toggles verified persisted + sent with the turn.
+test('internal errors and raw status never reach the screen',()=>{
+ assert.doesNotMatch(read('../src/api.ts'),/Server response is not JSON|'HTTP ' \+ res\.status/)
+ assert.doesNotMatch(read('../src/pages/Chat.tsx'),/event:event\.event|String\(event\.message\)/)
+ assert.doesNotMatch(read('../src/components/RemoteWorkPanel.tsx'),/\{worker\.status\}/)
+ assert.doesNotMatch(read('../src/pages/memory/AlgorithmManager.tsx'),/scalar\(r\.status\)|scalar\(d\.kind\)|scalar\(d\.recommendation\)/)
+ assert.doesNotMatch(read('../src/pages/Operations.tsx'),/>\{operation\.error\}</)
+ assert.doesNotMatch(read('../src/pages/Rooms.tsx'),/JSON\.stringify\(operation/)
+ assert.doesNotMatch(read('../src/pages/agents/PersonaImportDialog.tsx'),/>\{profile\.error\}</)
+})
+test('empty states and cards do not pad, fonts stay above floor',()=>{
+ for(const f of ['../src/components/ExecutionMonitor.tsx','../src/features/models/ProviderPresetGrid.tsx','../src/pages/agents/PersonaImportDialog.tsx'])
+  assert.doesNotMatch(read(f),/py-(7|8|10) (text-center|text-muted)/,f)
+ for(const f of ['../src/components/ModelExplorer.tsx','../src/pages/Channels.tsx'])
+  assert.doesNotMatch(read(f),/mt-auto/,f)
+ const tokens=read('../src/design-system/tokens.css')
+ assert.match(tokens,/--text-ui-micro: 11px/)
+ assert.match(tokens,/--text-ui-tiny: 12px/)
+})
+test('no duplicate cloud tab line, disabled picker explains itself',()=>{
+ assert.doesNotMatch(read('../src/components/DominionCloudAccount.tsx'),/hideManagementNavigation|모델 연결 관리/)
+ assert.match(read('../src/components/ModelExplorer.tsx'),/models\.pickUnavailable/)
+ const ko=read('../src/i18n/ko.ts')
+ assert.doesNotMatch(ko,/Webhook 경로|README|browser_control/)
+ assert.doesNotMatch(read('../src/components/UI.tsx'),/'다시 시도'/)
+})

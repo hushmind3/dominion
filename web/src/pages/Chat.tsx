@@ -14,6 +14,7 @@ import {FormEvent,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeE
 import {ArrowDown,ArrowRight,ArrowUp,Check,ChevronDown,CircleHelp,Command,Cpu,HardDrive,Menu,Settings,LoaderCircle,Paperclip,Power,ShieldAlert,Square,TerminalSquare,X} from 'lucide-react'
 import {Agent,Approval,ChatMessage,ChatSession,Provider,get,post,resolveApproval,streamChat,uploadAttachment} from '../api'
 import {Action,Empty,Notice,StateTag,refresh,useRemote} from '../components/UI'
+import {statusLabel} from '../components/StatusPill'
 import {SlashMenu,slashCandidates,slashCommandLabel,slashCommands,type SlashChoice} from '../components/SlashMenu'
 import {ModelPicker} from '../components/ModelPicker'
 import {ReasoningSelect,reasoningOptions} from '../components/ReasoningSelect'
@@ -558,11 +559,11 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     if(event.type==='text')queueStreamDelta('text',event.text);
     if(event.type==='reasoning')queueStreamDelta('reasoning',event.text);
     if(event.type==='approval'){setLiveApproval({id:event.id,tool:event.tool,args:event.args,sessionId:id!,status:'pending'});void approvals.reload();}
-    if(event.type==='context_compaction')setToolStatus(String(event.message||''));
+    if(event.type==='context_compaction')setToolStatus(t('chat.tool.compacting'));
     if(event.type==='tool_start'){flushStreamBuffer();setLive('');setThought('');setLiveApproval(null);setToolStatus(t('chat.tool.running',{name:toolLabel(event.name)}));}
     if(event.type==='tool_end')setToolStatus(t('chat.tool.done',{name:toolLabel(event.name)}));
     if(event.type==='tool_error')setToolStatus(t('chat.tool.error',{error:translateError(event.error)}));
-    if(event.type==='goal_progress')setToolStatus(t('chat.tool.goal',{event:event.event,status:event.status}));
+    if(event.type==='goal_progress')setToolStatus(t('chat.tool.goal',{status:statusLabel(String(event.status||''))}));
     if(event.type==='done')serverTerminal=true;
     if(event.type==='error'){serverTerminal=true;throw Error(event.message);}
    },controller.signal);

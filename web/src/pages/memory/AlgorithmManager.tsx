@@ -3,6 +3,7 @@ import {Button,SelectInput,TextInput,TextArea} from '../../components/Primitives
 import {Notice,useRemote} from '../../components/UI'
 import {get,post} from '../../api'
 import {useLocale} from '../../i18n'
+import {statusLabel} from '../../components/StatusPill'
 import {rows,strings,scalar,observedRate,type EvidenceRow} from '../../utils/intelligenceView'
 export function AlgorithmManager(){
  const en=useLocale()==='en',tr=(ko:string,eng:string)=>en?eng:ko
@@ -55,13 +56,13 @@ export function AlgorithmManager(){
    </div>
   </details>
   {rows(group.algorithms).map(r=><article key={r.id} className="rounded-lg border border-divider-soft p-3 text-xs">
-   <div className="flex flex-wrap justify-between gap-2"><strong>{scalar(r.name||r.implementation)}</strong><span>{r.retired?tr('지원 종료','Retired'):scalar(r.status)}</span></div><p className="mt-1 break-words text-muted">{r.description||r.implementation}</p>
+   <div className="flex flex-wrap justify-between gap-2"><strong>{scalar(r.name||r.implementation)}</strong><span>{r.retired?tr('지원 종료','Retired'):statusLabel(String(r.status||''))}</span></div><p className="mt-1 break-words text-muted">{r.description||r.implementation}</p>
    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">{[[tr('관측 성공률','Observed success'),observedRate(r.stats)],[tr('실패','Failures'),scalar(r.stats?.failures)],[tr('에이전트','Agents'),scalar(r.stats?.agents)],[tr('리비전','Revision'),scalar(r.revision)]].map(([label,value])=><div key={label}><small className="block text-muted">{label}</small><strong className="break-all">{value}</strong></div>)}</div>
    {!r.retired&&<div className="mt-2 flex flex-wrap gap-2">{r.status!=='active'&&<><Button size="sm" disabled={busy||!!data.error} onClick={()=>change(r,'activate')}>{tr('검증 후 활성화','Checked activation')}</Button><Button size="sm" variant="ghost" disabled={busy||!!data.error} onClick={()=>change(r,'activate',true)}>{tr('수동 전환','Manual switch')}</Button></>}{r.status!=='disabled'&&<Button size="sm" variant="danger" disabled={busy||!!data.error} onClick={()=>change(r,'disable')}>{tr('비활성화','Disable')}</Button>}</div>}
    <details className="mt-2"><summary>{tr('파라미터','Parameters')}</summary><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(r.parameters??{},null,2)}</pre></details>
   </article>)}</>:<p>{tr('알고리즘 기록 없음','No algorithm records')}</p>}
   {current&&<section className="grid gap-2 border-t border-divider-soft pt-3"><strong>{tr('최근 평가 결과','Latest evaluation')}</strong><p className="text-xs">{scalar(current.generatedAt)} · {tr('항목','Dimensions')} {scalar(current.totalDimensions)}</p>
-   {rows(current.dimensions).map(d=><div key={d.kind} className="rounded-lg border border-divider-soft p-2 text-xs"><strong>{scalar(d.kind)}</strong><p>{tr('현재','Active')}: {scalar(d.active)} ({scalar(d.activeValue)}) · {tr('최고','Winner')}: {scalar(d.winner)} ({scalar(d.winnerValue)}) · {scalar(d.recommendation)}</p>{rows(d.kernels).map(k=><div key={k.kernel} className="flex justify-between gap-2"><span>{scalar(k.kernel)}</span><strong>{scalar(k.value)}</strong></div>)}</div>)}
+   {rows(current.dimensions).map(d=><div key={d.kind} className="rounded-lg border border-divider-soft p-2 text-xs"><strong>{kinds.find(k=>k.kind===d.kind)?.label||tr('알고리즘 항목','Algorithm dimension')}</strong><p>{tr('현재','Active')}: {scalar(d.active)} ({scalar(d.activeValue)}) · {tr('최고','Winner')}: {scalar(d.winner)} ({scalar(d.winnerValue)}) · {d.recommendation?tr('교체 추천 있음','Switch recommended'):tr('교체 추천 없음','No switch recommended')}</p>{rows(d.kernels).map(k=><div key={k.kernel} className="flex justify-between gap-2"><span>{scalar(k.kernel)}</span><strong>{scalar(k.value)}</strong></div>)}</div>)}
    <details className="text-xs"><summary>{tr('이전 평가 기록','Previous evaluations')}</summary>{rows(history.value.items).map(r=><details key={r.id}><summary>{scalar(r.generatedAt)}</summary><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(r.dimensions,null,2)}</pre></details>)}</details></section>}
  </section>
 }

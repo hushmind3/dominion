@@ -108,7 +108,7 @@ function ChannelCard({entry,bindings,rooms,probe,probing,deleting,onEdit,onCreat
     </div>
    </div>)}
   </div>}
-  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-divider-soft pt-3">
+  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider-soft pt-3">
    {entry.docs?<a href={entry.docs} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-hover">
     {t('conn.docs')}<ExternalLink size={13}/>
    </a>:<span/>}
