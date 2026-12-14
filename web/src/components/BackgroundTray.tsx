@@ -91,9 +91,16 @@ const finishedSpan=(job:TrayJob,en=false)=>{
  if(!['completed','failed','cancelled'].includes(job.status||''))return ''
  const start=Date.parse(job.createdAt||''),end=Date.parse(job.updatedAt||'')
  const min=Math.floor((end-start)/60000)
- if(!Number.isFinite(min)||min<1)return ''
- return ' · '+(min<60?(en?`took ${min}m`:`${min}분 걸렸어요`)
-  :(en?`took ${Math.floor(min/60)}h`:`${Math.floor(min/60)}시간 걸렸어요`))
+ const took=!Number.isFinite(min)||min<1?''
+  :' · '+(min<60?(en?`took ${min}m`:`${min}분 걸렸어요`)
+   :(en?`took ${Math.floor(min/60)}h`:`${Math.floor(min/60)}시간 걸렸어요`))
+ // A failed row also says how long ago it stopped: an hour-old
+ // failure nobody looked at costs more than a fresh one.
+ if(job.status!=='failed')return took
+ const ago=ageMin(job.updatedAt||job.createdAt)
+ if(!(ago>=1))return took
+ return took+' · '+(ago<60?(en?`${ago}m ago`:`${ago}분 전`)
+  :(en?`${Math.floor(ago/60)}h ago`:`${Math.floor(ago/60)}시간 전`))
 }
 
 /**

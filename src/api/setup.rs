@@ -131,6 +131,7 @@ fn work_status_message_at(
     });
     let active = rows.iter().filter(|j| ACTIVE.contains(&status(j))).count();
     let needs_you = rows.iter().filter(|j| NEEDS_YOU.contains(&status(j))).count();
+    let failed = rows.iter().filter(|j| status(j) == "failed").count();
     if rows.is_empty() && approvals.is_empty() {
         return "지금 도는 작업은 없어. 시키면 바로 시작할게.".into();
     }
@@ -166,9 +167,26 @@ fn work_status_message_at(
         } else { String::new() })
     } else if active > 0 {
         format!("작업 {active}개 도는 중이야. 멈추지 않고 계속하고 있어.")
+    } else if failed > 0 {
+        // Failure outranks every row, so the head must name it too:
+        // "no work running, recent records only" buries the one
+        // outcome that needs the user. Oldest failure age past ten
+        // minutes is its cost, same rule as approvals and halts.
+        let oldest_failed = rows.iter()
+            .filter(|j| status(j) == "failed")
+            .filter_map(|j| age_min(j, "updatedAt").or_else(|| age_min(j, "createdAt")))
+            .max().filter(|m| *m >= 10);
+        format!("실패한 작업이 {failed}개 있어.{}", 
+            oldest_failed.map(|m| format!(" 가장 오래된 건 {} 전이야.", span(m).trim_end_matches('째'))).unwrap_or_default())
     } else {
         "지금 도는 작업은 없어. 최근 기록만 보여줄게.".into()
     };
+    // Parallel siblings finishing must not hide a failure either:
+    // when approvals, halts or active work own the head, the failed
+    // count still rides along in one clause.
+    let head = if failed > 0 && (active > 0 || needs_you > 0 || !approvals.is_empty()) {
+        format!("{head} 실패한 작업도 {failed}개 있어.")
+    } else { head };
     // Approval rows first, in plain words (the effect card, never the
     // raw tool name), then job rows; five lines total at a glance.
     // Longest-waiting first, same order as the tray: the store lists
@@ -255,6 +273,15 @@ fn work_status_message_at(
         // Halted rows speak their own wait, like approval rows:
         // the head names only the oldest, so each row carries its
         // cost. Under a minute or unstamped stays silent.
+        // A failed row says how long ago it stopped, not only how
+        // long it ran: an hour-old failure nobody looked at is a
+        // different cost from one a minute old.
+        if status(j) == "failed" {
+            if let Some(min) = age_min(j, "updatedAt").or_else(|| age_min(j, "createdAt"))
+                .filter(|m| *m >= 1) {
+                line.push_str(&format!(" · {} 전", span(min).trim_end_matches('째')));
+            }
+        }
         if NEEDS_YOU.contains(&status(j)) {
             if let Some(min) = age_min(j, "updatedAt").or_else(|| age_min(j, "createdAt"))
                 .filter(|m| *m >= 1) {
@@ -938,6 +965,26 @@ mod tests {
         let msg = work_status_message_at(&finished, &[], now);
         assert!(msg.contains("12분 걸렸어"), "{msg}");
         assert_eq!(msg.matches("걸렸어").count(), 1, "{msg}");
+        // Failure owns the head when nothing else does, and rides
+        // along when parallel work does: never buried as records.
+        let only_failed = vec![json!({"status":"failed",
+            "createdAt":"2026-12-14T08:00:00Z","updatedAt":"2026-12-14T08:30:00Z",
+            "input":{"goal":"예약 확인"},"error":"timeout"})];
+        let msg = work_status_message_at(&only_failed, &[], now);
+        assert!(msg.contains("실패한 작업이 1개 있어"), "{msg}");
+        assert!(msg.contains("가장 오래된 건 1시간 전이야"), "{msg}");
+        assert!(msg.contains("· 1시간 전"), "{msg}");
+        assert!(!msg.contains("최근 기록만"), "{msg}");
+        let sibling = vec![
+            json!({"status":"running","updatedAt":"2026-12-14T09:29:00Z",
+                "input":{"goal":"새 조사"}}),
+            json!({"status":"failed","updatedAt":"2026-12-14T09:20:00Z",
+                "input":{"goal":"예약 확인"},"error":"timeout"}),
+        ];
+        let msg = work_status_message_at(&sibling, &[], now);
+        assert!(msg.contains("작업 1개 도는 중"), "{msg}");
+        assert!(msg.contains("실패한 작업도 1개 있어"), "{msg}");
+        assert!(msg.contains("· 10분 전"), "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {

@@ -378,6 +378,10 @@ test('background tray stays quiet and chat-first',()=>{
  // Loop65: halted rows carry their own wait, like approval rows.
  assert.match(tray,/haltedSpan\(job,en\)/)
  assert.match(tray,/NEEDS_YOU\.has\(job\.status\|\|''\)/)
+ // Loop66: a failed row says how long ago it stopped, not only
+ // how long it ran — stale failures must not look fresh.
+ assert.match(tray,/분 전/)
+ assert.match(tray,/job\.status!=='failed'\)return took/)
 })
 
 // Loop39: ask progress by talking. Status reads job records through
