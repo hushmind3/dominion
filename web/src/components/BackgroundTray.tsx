@@ -1,5 +1,5 @@
-import {useCallback,useEffect,useState} from 'react'
-import {ChevronDown,LoaderCircle} from 'lucide-react'
+import {useCallback,useEffect,useRef,useState} from 'react'
+import {Check,ChevronDown,LoaderCircle} from 'lucide-react'
 import {get} from '../api'
 import {useLocale} from '../i18n'
 import {Button} from './Primitives'
@@ -30,6 +30,11 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
  const en=useLocale()==='en'
  const [open,setOpen]=useState(false)
  const [jobs,setJobs]=useState<TrayJob[]>([])
+ // Completion must not vanish the instant work ends: a quiet done line
+ // lingers briefly so the user sees the outcome without asking, then
+ // the tray returns to rendering nothing. No setting, no numbers.
+ const [done,setDone]=useState(false)
+ const wasRunning=useRef(running)
  const load=useCallback(async()=>{
   try{
    const rows=await get<TrayJob[]>('/api/jobs?overview=1&limit=32')
@@ -38,14 +43,25 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
  },[])
  useEffect(()=>{if(open)void load()},[open,running,pending,load])
  useEffect(()=>{
+  if(wasRunning.current>0&&running===0&&pending===0){setDone(true);void load()}
+  if(running>0||pending>0)setDone(false)
+  wasRunning.current=running
+ },[running,pending,load])
+ useEffect(()=>{
+  if(!done)return
+  const timer=window.setTimeout(()=>setDone(false),60000)
+  return()=>window.clearTimeout(timer)
+ },[done])
+ useEffect(()=>{
   if(!open||running===0)return
   const timer=window.setInterval(()=>void load(),5000)
   return()=>window.clearInterval(timer)
  },[open,running,load])
- if(running===0&&pending===0)return null
+ if(running===0&&pending===0&&!done)return null
  const label=[
   running>0?(en?`Working ${running}`:`작업 중 ${running}`):'',
   pending>0?(en?`Needs approval ${pending}`:`승인 대기 ${pending}`):'',
+  done&&running===0&&pending===0?(en?'Done':'완료됐어요'):'',
  ].filter(Boolean).join(' · ')
  const rows=[...jobs]
   .sort((a,b)=>rank(a)-rank(b)||stamp(b).localeCompare(stamp(a)))
@@ -61,7 +77,9 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
    aria-label={collapsed?label:undefined} title={collapsed?label:undefined}
    onClick={()=>setOpen(value=>!value)}
    className={'flex h-9 w-full items-center gap-2 rounded-xl px-3 text-left text-ui-sm text-muted-strong transition-colors hover:bg-surface-hover hover:text-ink '+(collapsed?'md:justify-center md:gap-0 md:px-0':'')}>
-   <LoaderCircle size={15} className={'shrink-0 '+(running>0?'animate-spin':'')}/>
+   {done&&running===0
+    ?<Check size={15} className="shrink-0"/>
+    :<LoaderCircle size={15} className={'shrink-0 '+(running>0?'animate-spin':'')}/>}
    <span className={'min-w-0 flex-1 truncate '+(collapsed?'md:hidden':'')}>{label}</span>
    <ChevronDown size={14} className={'shrink-0 transition-transform '+(open?'rotate-180 ':'')+(collapsed?'md:hidden':'')}/>
   </Button>
