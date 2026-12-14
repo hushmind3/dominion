@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react'
 import {Check,ChevronDown,Hand,LoaderCircle,Square,TriangleAlert} from 'lucide-react'
 import {get,post,resolveApproval,type Approval} from '../api'
 import {useLocale} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 import {translateError} from '../i18n/errors'
 import {redactInlineCredentials} from '../runEventPresentation'
 import {Button} from './Primitives'
@@ -50,18 +51,18 @@ const rank=(job:TrayJob)=>job.status==='failed'?0:NEEDS_YOU.has(job.status||'')?
 const stamp=(job:TrayJob)=>job.updatedAt||job.createdAt||''
 type TrayApproval=Approval&{requestedAt?:string}
 // Waiting time is the cost of ignoring the tray; say it in plain words.
-const waited=(at?:string,en=false)=>{
+const waited=(at?:string)=>{
  const ms=at?Date.now()-Date.parse(at):NaN
  if(!Number.isFinite(ms)||ms<60000)return ''
  const min=Math.floor(ms/60000)
- if(min<60)return en?`waiting ${min}m`:`${min}분째 기다리는 중`
+ if(min<60)return tx('bgtray.waiting.v0.m.86d092', {v0: min})
  const hr=Math.floor(min/60)
- return en?`waiting ${hr}h`:`${hr}시간째 기다리는 중`
+ return tx('bgtray.waiting.v0.h.e43992', {v0: hr})
 }
 // A long-quiet run does not feel autonomous: active rows say how long
 // they have been going, and ten minutes without a job-record update
 // is said plainly — never a fake stall verdict.
-const runningSpan=(job:TrayJob,en=false)=>{
+const runningSpan=(job:TrayJob)=>{
  if(!ACTIVE.has(job.status||''))return ''
  const parts:string[]=[]
  // Step progress only when the plan size is recorded — state,
@@ -69,39 +70,39 @@ const runningSpan=(job:TrayJob,en=false)=>{
  const total=job.stepTotal||0
  if(total>0){
   const done=Math.min(job.stepIndex||0,total)
-  parts.push(en?`${done} of ${total} steps done`:`${total}단계 중 ${done}단계 끝`)
+  parts.push(tx('bgtray.v0.of.v1.steps.done.f37239', {v0: done, v1: total}))
  }
  const elapsed=ageMin(job.createdAt)
  if(elapsed>=1)parts.push(elapsed<60
-  ?(en?`${elapsed}m in`:`${elapsed}분째`)
-  :(en?`${Math.floor(elapsed/60)}h in`:`${Math.floor(elapsed/60)}시간째`))
- if(job.status==='queued'){if(elapsed>=1)parts.push(en?'waiting to start':'차례 기다리는 중')}
- else if(ageMin(job.updatedAt)>=10)parts.push(en?'no news for a while':'한동안 소식이 없어요')
+  ?(tx('bgtray.v0.m.in.ac321e', {v0: elapsed}))
+  :(tx('bgtray.v0.h.in.0e1a03', {v0: Math.floor(elapsed/60)})))
+ if(job.status==='queued'){if(elapsed>=1)parts.push(tx('bgtray.waiting.to.start.831d63'))}
+ else if(ageMin(job.updatedAt)>=10)parts.push(tx('bgtray.no.news.for.a.while.a480e6'))
  return parts.length?' · '+parts.join(' · '):''
 }
 // Halted-for-a-person rows say their own wait, like approval rows:
 // the head names only the oldest, so each row must carry its cost.
-const haltedSpan=(job:TrayJob,en=false)=>{
+const haltedSpan=(job:TrayJob)=>{
  if(!NEEDS_YOU.has(job.status||''))return ''
- const wait=waited(job.updatedAt||job.createdAt,en)
+ const wait=waited(job.updatedAt||job.createdAt)
  return wait?' · '+wait:''
 }
 // A finished run shows its fixed duration, not a clock still
 // counting: start and end stamps only, under a minute stays silent.
-const finishedSpan=(job:TrayJob,en=false)=>{
+const finishedSpan=(job:TrayJob)=>{
  if(!['completed','failed','cancelled'].includes(job.status||''))return ''
  const start=Date.parse(job.createdAt||''),end=Date.parse(job.updatedAt||'')
  const min=Math.floor((end-start)/60000)
  const took=!Number.isFinite(min)||min<1?''
-  :' · '+(min<60?(en?`took ${min}m`:`${min}분 걸렸어요`)
-   :(en?`took ${Math.floor(min/60)}h`:`${Math.floor(min/60)}시간 걸렸어요`))
+  :' · '+(min<60?(tx('bgtray.took.v0.m.455f5e', {v0: min}))
+   :(tx('bgtray.took.v0.h.b41682', {v0: Math.floor(min/60)})))
  // A failed row also says how long ago it stopped: an hour-old
  // failure nobody looked at costs more than a fresh one.
  if(job.status!=='failed')return took
  const ago=ageMin(job.updatedAt||job.createdAt)
  if(!(ago>=1))return took
- return took+' · '+(ago<60?(en?`${ago}m ago`:`${ago}분 전`)
-  :(en?`${Math.floor(ago/60)}h ago`:`${Math.floor(ago/60)}시간 전`))
+ return took+' · '+(ago<60?(tx('bgtray.v0.m.ago.d9297c', {v0: ago}))
+  :(tx('bgtray.v0.h.ago.b684e3', {v0: Math.floor(ago/60)})))
 }
 
 /**
@@ -115,7 +116,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
  running:number;pending:number;needsYou:number;needsYouOldest:number;recentDone:number;recentFailed:number;queued:number;collapsed:boolean
  onOpenSession:(id:string)=>void;onOpenOperations:()=>void
 }){
- const en=useLocale()==='en'
+ useLocale()
  const [open,setOpen]=useState(false)
  const [jobs,setJobs]=useState<TrayJob[]>([])
  const [approvals,setApprovals]=useState<TrayApproval[]>([])
@@ -170,9 +171,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
  const routineApprovals=sortedApprovals.filter(item=>item.card?.batchable&&!item.card?.individualOnly)
  const decideRoutineGroup=async()=>{
   if(busyId||routineApprovals.length<2)return
-  if(!window.confirm(en
-   ?`Allow ${routineApprovals.length} routine approvals at once?`
-   :`일상 승인 ${routineApprovals.length}건을 한 번에 허용하시겠습니까?`))return
+  if(!window.confirm(tx('bgtray.allow.v0.routine.approvals.at.once.6f6cf2', {v0: routineApprovals.length})))return
   setBusyId('routine-group');setError('')
   try{
    for(const item of routineApprovals)await resolveApproval(item.id,true)
@@ -187,7 +186,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
  // reported as a failure.
  const stop=async(job:TrayJob)=>{
   if(busyId)return
-  if(!window.confirm(en?'Stop this task?':'이 작업을 중단하시겠습니까?'))return
+  if(!window.confirm(tx('jobcard.stop.this.task.80cf4e')))return
   setBusyId(job.id);setError('')
   try{await post('/api/jobs/'+encodeURIComponent(job.id)+'/cancel',{})}
   catch(err){setError((err as Error).message)}
@@ -244,20 +243,20 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
  // must handle, so away-or-reloaded must not erase it either.
  if(running===0&&pending===0&&needsYou===0&&recentDone===0&&recentFailed===0&&!outcome)return null
  const label=[
-  pending>0?(en?`Needs approval ${pending}`:`승인 대기 ${pending}`):'',
+  pending>0?(tx('bgtray.needs.approval.v0.a42ed1', {v0: pending})):'',
   // Oldest wait, not just the count: an hour-old halt is a blocked
   // queue; a fresh one stays quiet about age (ten-minute rule).
-  needsYou>0?(en?`Needs a look ${needsYou}`:`확인 필요 ${needsYou}`)
-   +(needsYouOldest>=10?(en?` · oldest ${needsYouOldest<60?needsYouOldest+'m':Math.floor(needsYouOldest/60)+'h'}`:` · 가장 오래된 건 ${needsYouOldest<60?needsYouOldest+'분째':Math.floor(needsYouOldest/60)+'시간째'}`):''):'',
-  running-queued>0?(en?`Working ${running-queued}`:`작업 중 ${running-queued}`):'',
+  needsYou>0?(tx('bgtray.needs.a.look.v0.ad55b7', {v0: needsYou}))
+   +(needsYouOldest>=10?(needsYouOldest<60?tx('bgtray.oldest.v0.m.3052af', {v0: needsYouOldest}):tx('bgtray.oldest.v0.h.f796c4', {v0: Math.floor(needsYouOldest/60)})):''):'',
+  running-queued>0?(tx('bgtray.working.v0.3e6f5b', {v0: running-queued})):'',
   // Accepted but not started is not working: a queue that never
   // starts must not wear the working label or the spinner.
-  queued>0?(en?`Waiting to start ${queued}`:`차례 대기 ${queued}`):'',
-  recentFailed>0?(en?`${recentFailed} failed · needs a look`:`실패한 작업 ${recentFailed} · 확인이 필요해요`):'',
-  recentDone>0?(en?`${recentDone} done · results ready`:`끝난 작업 ${recentDone} · 결과 준비됐어요`):'',
-  outcome==='done'&&running===0&&pending===0&&recentDone===0?(en?'Done':'완료됐어요'):'',
-  outcome==='stopped'&&running===0&&pending===0?(en?'Stopped':'중단됐어요'):'',
-  outcome==='failed'&&running===0&&pending===0&&recentFailed===0?(en?'Needs a look':'확인이 필요해요'):'',
+  queued>0?(tx('bgtray.waiting.to.start.v0.2f620f', {v0: queued})):'',
+  recentFailed>0?(tx('bgtray.v0.failed.needs.a.look.0ddf93', {v0: recentFailed})):'',
+  recentDone>0?(tx('bgtray.v0.done.results.ready.857551', {v0: recentDone})):'',
+  outcome==='done'&&running===0&&pending===0&&recentDone===0?(tx('bgtray.done.e9b450')):'',
+  outcome==='stopped'&&running===0&&pending===0?(tx('bgtray.stopped.51e911')):'',
+  outcome==='failed'&&running===0&&pending===0&&recentFailed===0?(tx('bgtray.needs.a.look.ddb0e5')):'',
  ].filter(Boolean).join(' · ')
  // Failed, halted and quiet rows are an attention queue, like
  // approvals: longest-waiting / longest-silent first, so the oldest
@@ -274,13 +273,13 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
  // many rows this glance is not showing.
  const hiddenJobs=sortedJobs.length-rows.length
  const statusWord=(status?:string)=>({
-  queued:en?'Waiting':'대기 중',running:en?'Working':'작업 중',
-  planning:en?'Planning':'계획 중',reviewing:en?'Checking':'확인 중',
-  repairing:en?'Fixing':'고치는 중',completed:en?'Done':'완료',
-  failed:en?'Failed':'실패',cancelled:en?'Stopped':'중단됨',
-  needs_review:en?'Needs a look':'확인 필요',interrupted:en?'Resume needed':'재개 필요',
-  in_doubt:en?'Check the result':'결과 확인 필요',awaiting_approval:en?'Needs approval':'승인 대기',
- } as Record<string,string>)[status||'']||(en?'Recorded':'기록됨')
+  queued:tx('teamwf.waiting.33d306'),running:tx('teamwf.working.3b4dfc'),
+  planning:tx('bgtray.planning.000502'),reviewing:tx('teamwf.checking.97876b'),
+  repairing:tx('bgtray.fixing.61853e'),completed:tx('bgtray.done.e9b450x'),
+  failed:tx('teamwf.failed.09fef5'),cancelled:tx('teamwf.stopped.51e911'),
+  needs_review:tx('bgtray.needs.a.look.ddb0e5x'),interrupted:tx('bgtray.resume.needed.b95e00'),
+  in_doubt:tx('bgtray.check.the.result.b28a1c'),awaiting_approval:tx('bgtray.needs.approval.a3b425'),
+ } as Record<string,string>)[status||'']||(tx('bgtray.recorded.d5383e'))
  return <div className={'px-2.5 pb-1 '+(collapsed?'md:px-2':'')}>
   <Button variant="bare" type="button" aria-expanded={open}
    aria-label={collapsed?label:undefined} title={collapsed?label:undefined}
@@ -308,40 +307,39 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
    {routineApprovals.length>=2&&<div className="py-2">
     <Button variant="primary" size="sm" type="button" disabled={!!busyId}
      onClick={()=>void decideRoutineGroup()}>
-     {en?`Allow ${routineApprovals.length} routine approvals`
-        :`일상 승인 ${routineApprovals.length}건 한 번에 허용`}
+     {tx('bgtray.allow.v0.routine.approvals.496b7c', {v0: routineApprovals.length})}
     </Button>
    </div>}
    {sortedApprovals.slice(0,3).map(item=>{
     const routine=!!item.card?.batchable&&!item.card?.individualOnly
-    const wait=waited(item.requestedAt,en)
+    const wait=waited(item.requestedAt)
     return <div key={item.id} className="py-2">
      <span className="block truncate text-ui-xs text-ink-muted">
-      {item.card?.effect||(en?'Please confirm':'확인해 주세요')}
+      {item.card?.effect||(tx('bgtray.please.confirm.3a799c'))}
      </span>
      <span className="mt-0.5 block text-ui-micro text-muted">
-      {(en?'Needs approval':'승인 대기')+(wait?' · '+wait:'')}
+      {(tx('bgtray.needs.approval.a3b425'))+(wait?' · '+wait:'')}
      </span>
      {routine
       ?<span className="mt-1.5 flex gap-1.5">
         <Button variant="secondary" size="sm" type="button" disabled={!!busyId}
-         onClick={()=>void decide(item.id,false)}>{en?'Deny':'거부'}</Button>
+         onClick={()=>void decide(item.id,false)}>{tx('bgtray.deny.53577b')}</Button>
         <Button variant="primary" size="sm" type="button" disabled={!!busyId}
-         onClick={()=>void decide(item.id,true)}>{en?'Allow':'허용'}</Button>
+         onClick={()=>void decide(item.id,true)}>{tx('plugconf.allow.e085ee')}</Button>
        </span>
       :<button type="button" onClick={onOpenOperations}
         className="mt-1 block text-ui-xs font-semibold text-muted-strong hover:text-ink">
-        {en?'Look closely, then decide':'자세히 보고 결정'}
+        {tx('bgtray.look.closely.then.decide.3ce8bf')}
        </button>}
     </div>
    })}
    {approvals.length>3&&<button type="button" onClick={onOpenOperations}
     className="block w-full py-2 text-left text-ui-xs text-muted hover:text-ink">
-    {en?`${approvals.length-3} more approvals`:`승인 ${approvals.length-3}건 더 있어요`}
+    {tx('bgtray.v0.more.approvals.bfadc6', {v0: approvals.length-3})}
    </button>}
    {rows.map(job=>{
     const session=job.sessionId||job.input?.sessionId
-    const title=job.input?.goal||job.input?.prompt||(en?'Agent task':'에이전트 작업')
+    const title=job.input?.goal||job.input?.prompt||(tx('jobcard.agent.task.2481c3'))
     const stoppable=ACTIVE.has(job.status||'')
     const steerable=ACTIVE.has(job.status||'')
     return <div key={job.id} className="py-2"><div className="flex items-start gap-2">
@@ -349,7 +347,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
       onClick={()=>session?onOpenSession(session):onOpenOperations()}
       className="min-w-0 flex-1 text-left">
       <span className="block truncate text-ui-xs text-ink-muted">{title}</span>
-      <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)+haltedSpan(job,en)+runningSpan(job,en)+finishedSpan(job,en)}</span>
+      <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)+haltedSpan(job)+runningSpan(job)+finishedSpan(job)}</span>
       {job.status==='failed'&&job.error&&<span className="mt-0.5 block truncate text-ui-micro text-status-danger">
        {redactInlineCredentials(translateError(job.error))}
       </span>}
@@ -360,32 +358,32 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
      {steerable&&<Button variant="secondary" size="sm" type="button"
        disabled={!!busyId}
        onClick={()=>{setSteerId(steerId===job.id?'':job.id);setSteerText('');setSteeredId('')}}>
-       {en?'Redirect':'방향 바꾸기'}</Button>}
+       {tx('bgtray.redirect.58cfcd')}</Button>}
      {stoppable&&<Button variant="secondary" size="sm" type="button"
        disabled={!!busyId} onClick={()=>void stop(job)}>
-       {en?'Stop':'중단'}</Button>}
+       {tx('bgtray.stop.9e2534')}</Button>}
     </div>
     {steeredId===job.id&&<p className="mt-1 text-ui-micro text-muted">
-     {en?'Sent · applies from the next step':'전달했어요 · 다음 단계부터 반영돼요'}</p>}
+     {tx('bgtray.sent.applies.from.the.next.step.821185')}</p>}
     {steerId===job.id&&<div className="mt-1.5 flex gap-1.5">
      <input type="text" value={steerText} maxLength={4000} autoFocus
-      disabled={!!busyId} aria-label={en?'New direction':'새 방향'}
-      placeholder={en?'e.g. focus on cost only':'예: 비용만 봐줘'}
+      disabled={!!busyId} aria-label={tx('bgtray.new.direction.d9e012')}
+      placeholder={tx('bgtray.e.g.focus.on.cost.only.6c8cae')}
       onChange={event=>setSteerText(event.target.value)}
       onKeyDown={event=>{if(event.key==='Enter')void steer(job)}}
       className="min-w-0 flex-1 rounded-lg border border-divider-soft bg-surface px-2.5 py-1.5 text-ui-xs text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/10"/>
      <Button variant="primary" size="sm" type="button"
       disabled={!!busyId||!steerText.trim()} onClick={()=>void steer(job)}>
-      {en?'Send':'전달'}</Button>
+      {tx('bgtray.send.9bc257')}</Button>
     </div>}
     </div>
    })}
-   {!rows.length&&<p className="py-2 text-ui-xs text-muted">{en?'Loading…':'불러오는 중…'}</p>}
+   {!rows.length&&<p className="py-2 text-ui-xs text-muted">{tx('runevent.loading.f4f838')}</p>}
    <button type="button" onClick={onOpenOperations}
     className="block w-full py-2 text-left text-ui-xs font-semibold text-muted-strong hover:text-ink">
     {hiddenJobs>0
-     ?(en?`${hiddenJobs} more tasks · See all work`:`작업 ${hiddenJobs}건 더 있어요 · 전체 보기`)
-     :(en?'See all work':'작업 전체 보기')}
+     ?(tx('bgtray.v0.more.tasks.see.all.work.ebf2d2', {v0: hiddenJobs}))
+     :(tx('bgtray.see.all.work.ddb6a7'))}
    </button>
   </div>}
  </div>

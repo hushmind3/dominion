@@ -264,37 +264,37 @@ test('catalog is a quiet ranked list, not a stuffed card grid',()=>{
 test('background tray stays quiet and chat-first',()=>{
  const tray=read('../src/components/BackgroundTray.tsx')
  assert.match(tray,/if\(running===0&&pending===0&&needsYou===0&&recentDone===0&&recentFailed===0&&!outcome\)return null/)
- assert.match(tray,/완료됐어요/)
+ assert.match(tray,/bgtray.done.e9b450/)
  assert.match(tray,/outcome!=='done'/) // only done self-clears
  assert.match(tray,/setTimeout\(\(\)=>setOutcome\(null\),60000\)/)
- assert.match(tray,/확인이 필요해요/) // failure never wears the done label
+ assert.match(tray,/bgtray.needs.a.look.ddb0e5/) // failure never wears the done label
  assert.match(tray,/status==='failed'/)
- assert.match(tray,/작업 중/)
- assert.match(tray,/승인 대기/)
+ assert.match(tray,/bgtray.working.v0.3e6f5b/)
+ assert.match(tray,/bgtray.needs.approval.v0.a42ed1/)
  // Needs-you first: failure rows outrank running, approval label leads.
  assert.match(tray,/job\.status==='failed'\?0:NEEDS_YOU\.has\(job\.status\|\|''\)\?1:quiet\(job\)\?2:ACTIVE\.has/)
- assert.ok(tray.indexOf('승인 대기')<tray.indexOf('작업 중 ${running-queued}'))
+ assert.ok(tray.indexOf('bgtray.needs.approval.v0.a42ed1')<tray.indexOf('bgtray.working.v0.3e6f5b'))
  assert.match(tray,/\.slice\(0,5\)/)
  // Loop44: needs-you is decided where it is seen. Routine approvals
  // resolve inline from the tray row; individual-only ones open the
  // full effect card. Waiting time is said in plain words.
  assert.match(tray,/resolveApproval\(id,allow\)/)
  assert.match(tray,/card\?\.batchable&&!item\.card\?\.individualOnly/)
- assert.match(tray,/자세히 보고 결정/)
- assert.match(tray,/분째 기다리는 중/)
+ assert.match(tray,/bgtray.look.closely.then.decide.3ce8bf/)
+ assert.match(tray,/bgtray.waiting.v0.m.86d092/)
  // Loop45: a long-quiet run says so plainly, with elapsed time, and
  // never claims to be stuck without evidence.
- assert.match(tray,/한동안 소식이 없어요/)
+ assert.match(tray,/bgtray.no.news.for.a.while.a480e6/)
  assert.match(tray,/ageMin\(job\.updatedAt\)>=10/)
- assert.match(tray,/runningSpan\(job,en\)/)
+ assert.match(tray,/runningSpan\(job\)/)
  assert.doesNotMatch(tray,/멈췄|stuck/)
  // Loop46: stopping is offered where the work is seen. Only the
  // statuses the server can cancel get a button, confirm comes first,
  // and a user-stopped job is labelled stopped — never done or failed.
  assert.match(tray,/const stoppable=ACTIVE\.has\(job\.status\|\|''\)/)
  assert.match(tray,/post\('\/api\/jobs\/'\+encodeURIComponent\(job\.id\)\+'\/cancel',\{\}\)/)
- assert.match(tray,/이 작업을 중단하시겠습니까/)
- assert.match(tray,/중단됐어요/)
+ assert.match(tray,/jobcard.stop.this.task.80cf4e/)
+ assert.match(tray,/bgtray.stopped.51e911/)
  assert.match(tray,/fresh\('cancelled'\)\?'stopped'/)
  assert.match(tray,/outcome!=='done'&&outcome!=='stopped'/) // stopped self-clears like done
  // Loop47: parallel work must not mean parallel clicking. Routine
@@ -303,8 +303,8 @@ test('background tray stays quiet and chat-first',()=>{
  // approvals past the visible three are counted, not hidden.
  assert.match(tray,/routineApprovals=sortedApprovals\.filter\(item=>item\.card\?\.batchable&&!item\.card\?\.individualOnly\)/)
  assert.match(tray,/for\(const item of routineApprovals\)await resolveApproval\(item\.id,true\)/)
- assert.match(tray,/일상 승인 \$\{routineApprovals\.length\}건을 한 번에 허용/)
- assert.match(tray,/승인 \$\{approvals\.length-3\}건 더 있어요/)
+ assert.match(tray,/bgtray.allow.v0.routine.approvals.at.once.6f6cf2/)
+ assert.match(tray,/bgtray.v0.more.approvals.bfadc6/)
  // Loop48: a failed row says why in one plain, redacted line where
  // it is seen; no blind retry button repeats side effects.
  assert.match(tray,/job\.status==='failed'&&job\.error/)
@@ -313,7 +313,7 @@ test('background tray stays quiet and chat-first',()=>{
  // Loop49: parallel work past the visible five rows is counted in
  // the overflow line, never silently hidden behind the glance.
  assert.match(tray,/hiddenJobs=sortedJobs\.length-rows\.length/)
- assert.match(tray,/작업 \$\{hiddenJobs\}건 더 있어요/)
+ assert.match(tray,/bgtray.v0.more.tasks.see.all.work.ebf2d2/)
  // Loop50: handback, not a silent done — a completed row shows one
  // redacted line of what came out where it is seen.
  assert.match(tray,/resultGist\(job\)/)
@@ -323,10 +323,10 @@ test('background tray stays quiet and chat-first',()=>{
  // redirected from its tray row without stopping it, and the ack
  // honestly says it applies from the next step, not instantly.
  assert.match(tray,/steerable=ACTIVE\.has\(job\.status\|\|''\)/)
- assert.match(tray,/방향 바꾸기/)
+ assert.match(tray,/bgtray.redirect.58cfcd/)
  assert.match(tray,/post\('\/api\/jobs\/'\+encodeURIComponent\(job\.id\)\+'\/steer'/)
  assert.match(tray,/\{instruction,mode:'append'\}/)
- assert.match(tray,/전달했어요 · 다음 단계부터 반영돼요/)
+ assert.match(tray,/bgtray.sent.applies.from.the.next.step.821185/)
  assert.ok(tray.indexOf('sortedApprovals.slice(0,3)')<tray.indexOf('rows.map(job=>'))
  // Loop52: longest-waiting approval first — the visible three are the
  // oldest requests, and a missing timestamp never jumps the queue.
@@ -343,15 +343,15 @@ test('background tray stays quiet and chat-first',()=>{
  // and is never just "recorded".
  assert.match(tray,/NEEDS_YOU=new Set\(\['needs_review','interrupted','in_doubt','awaiting_approval'\]\)/)
  assert.match(tray,/\[\.\.\.NEEDS_YOU\]\.some\(fresh\)/)
- assert.match(tray,/needs_review:en\?'Needs a look':'확인 필요'/)
- assert.match(tray,/interrupted:en\?'Resume needed':'재개 필요'/)
+ assert.match(tray,/needs_review:tx\('bgtray.needs.a.look.ddb0e5x'\)/)
+ assert.match(tray,/interrupted:tx\('bgtray.resume.needed.b95e00'\)/)
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')
  assert.match(shell,/<BackgroundTray running=\{running\} pending=\{pending\} needsYou=\{needsYou\} needsYouOldest=\{needsYouOldest\} recentDone=\{recentDone\}/)
  // Loop59: needs-you names the oldest wait, not just the count —
  // same ten-minute rule as the approval queue; fresh halts stay quiet.
  assert.match(tray,/needsYouOldest>=10/)
- assert.match(tray,/가장 오래된 건/)
+ assert.match(tray,/bgtray.oldest.v0.m.3052af/)
  // Loop60: failed/halted rows are a decision queue — longest-waiting
  // first, so the oldest halt is visible, not buried past five rows.
  // Loop61: quiet rows join that queue longest-silent first, so the
@@ -361,46 +361,46 @@ test('background tray stays quiet and chat-first',()=>{
  // Loop58: halted work persists in the glance until resolved — the
  // server counts it, so it cannot vanish two minutes after stopping
  // while spoken status still names it.
- assert.match(tray,/확인 필요 \$\{needsYou\}/)
+ assert.match(tray,/bgtray.needs.a.look.v0.ad55b7/)
  assert.match(shell,/const count=entry\.id==='settings'\?pending:0/)
  // Loop62: status answers state, step progress and needs-you.
  // Steps show only when the plan size is recorded; no fake %.
  assert.match(tray,/stepTotal\?:number/)
- assert.match(tray,/단계 중 \$\{done\}단계 끝/)
+ assert.match(tray,/bgtray.v0.of.v1.steps.done.f37239/)
  assert.match(tray,/Math\.min\(job\.stepIndex\|\|0,total\)/)
  assert.doesNotMatch(tray,/stepTotal[^\\n]*%|%[^\\n]*stepTotal/)
  // Loop63: finished rows show fixed duration from start/end stamps.
- assert.match(tray,/finishedSpan\(job,en\)/)
- assert.match(tray,/분 걸렸어요/)
+ assert.match(tray,/finishedSpan\(job\)/)
+ assert.match(tray,/bgtray.took.v0.m.455f5e/)
  // Loop64: every active status is stoppable where it is seen —
  // planning/reviewing/repairing included, not just queued/running.
  assert.match(tray,/const stoppable=ACTIVE\.has\(job\.status\|\|''\)/)
  // Loop65: halted rows carry their own wait, like approval rows.
- assert.match(tray,/haltedSpan\(job,en\)/)
+ assert.match(tray,/haltedSpan\(job\)/)
  assert.match(tray,/NEEDS_YOU\.has\(job\.status\|\|''\)/)
  // Loop66: a failed row says how long ago it stopped, not only
  // how long it ran — stale failures must not look fresh.
- assert.match(tray,/분 전/)
+ assert.match(tray,/bgtray.v0.m.ago.d9297c/)
  assert.match(tray,/job\.status!=='failed'\)return took/)
  // Loop67: a completion from the last hour stays in the glance as
  // a handback (server count), even after reload or being away;
  // it rides beside running work, not only after everything ends.
  assert.match(tray,/recentDone>0/)
- assert.match(tray,/끝난 작업 \$\{recentDone\} · 결과 준비됐어요/)
+ assert.match(tray,/bgtray.v0.done.results.ready.857551/)
  const app=read('../src/App.tsx')
  assert.match(app,/recentDone\?:number/)
  assert.match(app,/setRecentDone\(Number\(status\.recentDone\)\|\|0\)/)
  // Loop68: failure follows the same one-hour handback rule —
  // away or reloaded must not erase news the user must handle.
  assert.match(tray,/recentFailed>0/)
- assert.match(tray,/실패한 작업 \$\{recentFailed\} · 확인이 필요해요/)
+ assert.match(tray,/bgtray.v0.failed.needs.a.look.0ddf93/)
  assert.match(app,/recentFailed\?:number/)
  assert.match(app,/setRecentFailed\(Number\(status\.recentFailed\)\|\|0\)/)
  // Loop70: queued is accepted, not started — the glance splits it
  // from working and never spins for a queue alone.
  assert.match(tray,/queued>0/)
- assert.match(tray,/차례 대기 \$\{queued\}/)
- assert.match(tray,/작업 중 \$\{running-queued\}/)
+ assert.match(tray,/bgtray.waiting.to.start.v0.2f620f/)
+ assert.match(tray,/bgtray.working.v0.3e6f5b/)
  assert.match(tray,/running-queued>0\?'animate-spin'/)
  assert.match(app,/queued\?:number/)
  assert.match(app,/setQueued\(Number\(status\.queued\)\|\|0\)/)
@@ -576,4 +576,29 @@ test('stage9 i18n bypass guards',()=>{
   assert.match(src,/i18n\/uiExtra/,`${file}: uses uiExtra pack`)
  }
  assert.match(read('../src/pages/extensions/PluginAssistant.tsx'),/i18n\/uiExtra/,'PluginAssistant uses uiExtra pack')
+})
+
+// Front stage10: largest remaining en-ternary/tr() files moved into
+// the uiExtra split pack. SdkIntegrationPanel keeps en only for
+// toLocaleString date formatting, not UI strings.
+test('stage10 i18n bypass guards',()=>{
+ const pack=read('../src/i18n/uiExtra.ts')
+ const koKeys=[...pack.matchAll(/^  '([\w.]+)':/gm)].map(m=>m[1])
+ assert.ok(koKeys.length>=1600,'uiExtra ko+en keys present')
+ assert.equal(new Set(koKeys).size*2,koKeys.length,'uiExtra ko/en key sets match')
+ for(const file of ['../src/pages/extensions/SdkExtensionsPanel.tsx',
+  '../src/components/TeamWorkflowPanel.tsx',
+  '../src/components/RemoteWorkPanel.tsx',
+  '../src/components/BackgroundTray.tsx',
+  '../src/pages/extensions/PluginCatalog.tsx',
+  '../src/components/ExecutionInsights.tsx',
+  '../src/components/NativeAgentPanel.tsx',
+  '../src/pages/extensions/SdkIntegrationPanel.tsx',
+  '../src/pages/memory/SystemPromptPanel.tsx',
+  '../src/components/RoomTeamLauncher.tsx']){
+  const src=read(file)
+  assert.doesNotMatch(src,/[\uAC00-\uD7A3]/,`${file}: no hardcoded Korean`)
+  assert.doesNotMatch(src,/\btr\(/,`${file}: no inline tr() helper`)
+  assert.match(src,/i18n\/uiExtra/,`${file}: uses uiExtra pack`)
+ }
 })
