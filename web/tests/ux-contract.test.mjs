@@ -272,3 +272,15 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(shell,/<BackgroundTray running=\{running\} pending=\{pending\}/)
  assert.match(shell,/const count=entry\.id==='settings'\?pending:0/)
 })
+
+// Loop39: ask progress by talking. Status reads job records through
+// the setup command; it never starts or interrupts a turn, and works
+// before any model is connected.
+test('work status by talking, without interrupting',()=>{
+ const chat=read('../src/pages/Chat.tsx')
+ assert.match(chat,/어디까지 \(됐\|진행\)/)
+ assert.match(chat,/\/api\/setup\/command/)
+ assert.ok(chat.indexOf('어디까지')<chat.indexOf("if(!providerId)"),'status before model gate')
+ const rooms=read('../src/pages/Rooms.tsx')
+ assert.match(rooms,/어디까지 \(됐\|진행\)/)
+})

@@ -469,6 +469,15 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    if(busy&&text!=='/stop')return;
    await executeCommand(text);return;
   }
+  // Background status by talking: answered from job records, works
+  // while work runs and before any model is connected. Never starts
+  // or interrupts a turn.
+  if(text.length<=40&&/(어디까지 (됐|진행)|뭐 ?하고 있|진행 상황|작업 상황|아직 하고 있|작업 (다 됐|끝났))/.test(text)){
+   try{
+    const setup=await post<{handled:boolean;message?:string}>('/api/setup/command',{text});
+    if(setup.handled&&setup.message){setCommandInfo(setup.message);setInput('');return;}
+   }catch{/* fall through to normal chat */}
+  }
   if(stream.current||stoppingRef.current||selectedSession?.roomId||(current&&sessions.loading))return;
   if(providerId&&!selectedProvider){setError(t('chat.err.agentApi'));return;}
   if(!providerId){setError(t('chat.err.connectApi'));return;}

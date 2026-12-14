@@ -61,6 +61,48 @@ pub enum SetupCommand {
     ConnectService { label: String, origin: Option<String> },
     /// Password typed into chat: refuse, never store, never echo.
     RefuseSecretInChat,
+    /// "어디까지 됐어?" while background work runs: answer from the
+    /// job records without interrupting anything and without a model
+    /// call. Progress is a status read, not a conversational turn.
+    WorkStatus,
+}
+
+/// Plain-language background status from job records. Active first,
+/// then failures, then recent completions; titles truncated. Pure so
+/// the wording is testable without a live store.
+pub fn work_status_message(jobs: &[Value]) -> String {
+    const ACTIVE: [&str; 5] = ["queued", "running", "planning", "reviewing", "repairing"];
+    fn status<'a>(j: &'a Value) -> &'a str { j["status"].as_str().unwrap_or("") }
+    let title = |j: &Value| {
+        let raw = j["input"]["goal"].as_str().or_else(|| j["input"]["prompt"].as_str())
+            .unwrap_or("에이전트 작업").trim();
+        let short: String = raw.chars().take(40).collect();
+        if raw.chars().count() > 40 { format!("{short}…") } else { short }
+    };
+    let word = |s: &str| match s {
+        "queued" => "대기 중", "running" => "작업 중", "planning" => "계획 중",
+        "reviewing" => "확인 중", "repairing" => "고치는 중",
+        "completed" => "완료", "failed" => "실패", "cancelled" => "중단됨",
+        _ => "기록됨",
+    };
+    let mut rows: Vec<&Value> = jobs.iter().collect();
+    rows.sort_by(|a, b| {
+        let rank = |j: &Value| if ACTIVE.contains(&status(j)) { 0 } else if status(j) == "failed" { 1 } else { 2 };
+        let stamp = |j: &Value| j["updatedAt"].as_str().or_else(|| j["createdAt"].as_str()).unwrap_or("").to_string();
+        rank(a).cmp(&rank(b)).then_with(|| stamp(b).cmp(&stamp(a)))
+    });
+    let active = rows.iter().filter(|j| ACTIVE.contains(&status(j))).count();
+    if rows.is_empty() {
+        return "지금 도는 작업은 없어. 시키면 바로 시작할게.".into();
+    }
+    let head = if active > 0 {
+        format!("작업 {active}개 도는 중이야. 멈추지 않고 계속하고 있어.")
+    } else {
+        "지금 도는 작업은 없어. 최근 기록만 보여줄게.".into()
+    };
+    let lines: Vec<String> = rows.iter().take(5)
+        .map(|j| format!("· {} — {}", title(j), word(status(j)))).collect();
+    format!("{head}\n{}", lines.join("\n"))
 }
 
 /// Well-known aliases so talking works without typing an address.
@@ -136,6 +178,16 @@ pub fn parse(text: &str) -> Option<SetupCommand> {
     let t = text.trim();
     if t.is_empty() || t.chars().count() > 2000 { return None; }
     let has = |words: &[&str]| words.iter().any(|w| t.contains(w));
+
+    // Background status by talking: short status questions only, so
+    // ordinary chat about work is never swallowed. Answered from job
+    // records; running work is not interrupted.
+    if t.chars().count() <= 40 && has(&[
+        "어디까지 됐", "어디까지 진행", "뭐 하고 있", "뭐하고 있",
+        "진행 상황", "작업 상황", "아직 하고 있", "작업 다 됐", "작업 끝났",
+    ]) {
+        return Some(SetupCommand::WorkStatus);
+    }
 
     // Avatar from pasted image: "알베도 아이콘 이걸로 해줘"
     if has(&["아이콘", "아바타", "프로필 사진"]) && has(&["이걸로", "이거로", "이 사진으로", "적용"]) {
@@ -328,6 +380,11 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
                     }
                 }
             }
+            SetupCommand::WorkStatus => {
+                let jobs = state.store.all(crate::kinds::job::JOB);
+                Ok(json!({"handled": true, "kind": "work_status",
+                          "message": work_status_message(&jobs)}))
+            }
             SetupCommand::RefuseSecretInChat => {
                 Ok(json!({"handled": true, "kind": "secret_refused",
                     "message": "비밀번호는 채팅에 적지 마. 저장도 안 했어. 연결할 때 뜨는 로그인 창에서 네가 한 번만 로그인하면, 그다음부터 에이전트가 그 세션으로 일해. 비밀은 모델이 못 봐."}))
@@ -503,6 +560,26 @@ mod tests {
         assert_eq!(pick_verified_candidate(&[plain], &[passed.clone()]), None);
         assert_eq!(pick_verified_candidate(&[trend], &[passed]),
             Some(("acme/Qwen-Distilled-4B".into(), "Qwen-Distilled-4B".into())));
+    }
+    #[test]
+    fn work_status_by_talking_without_interrupting() {
+        assert_eq!(parse("어디까지 됐어?"), Some(SetupCommand::WorkStatus));
+        assert_eq!(parse("뭐 하고 있어"), Some(SetupCommand::WorkStatus));
+        assert_eq!(parse("진행 상황 알려줘"), Some(SetupCommand::WorkStatus));
+        // Ordinary chat is not swallowed by the status phrases.
+        assert_eq!(parse("밥 다 됐어?"), None);
+        assert_eq!(parse("어디까지 됐는지 보고서로 정리해서 팀 전체에 공유해줘 그리고 다음 단계도 제안해줘"), None);
+        assert!(work_status_message(&[]).contains("도는 작업은 없어"));
+        let jobs = vec![
+            json!({"status":"completed","updatedAt":"2026-12-14T10:00:00Z","input":{"goal":"옛 작업"}}),
+            json!({"status":"running","updatedAt":"2026-12-14T09:00:00Z","input":{"goal":"검색 조사"}}),
+            json!({"status":"failed","updatedAt":"2026-12-14T11:00:00Z","input":{"prompt":"예약 확인"}}),
+        ];
+        let msg = work_status_message(&jobs);
+        assert!(msg.contains("작업 1개 도는 중"), "{msg}");
+        // Active first, then failure, then completion.
+        assert!(msg.find("검색 조사").unwrap() < msg.find("예약 확인").unwrap());
+        assert!(msg.find("예약 확인").unwrap() < msg.find("옛 작업").unwrap());
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {
