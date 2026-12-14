@@ -229,3 +229,13 @@ test('explore and library interiors stay quiet',()=>{
  assert.doesNotMatch(memory,/xl:grid-cols-2/)
  assert.doesNotMatch(memory,/학습 기록|기본 지시문/)
 })
+
+// Loop34: settings sorted by frequency/risk — general first, management
+// screens last behind a divider, narrow white column, quiet divided rows.
+test('settings general first, management last',()=>{
+ const ops=read('../src/pages/Operations.tsx')
+ assert.match(ops,/max-w-3xl bg-white/)
+ assert.ok(ops.indexOf("key=\"general\"")<ops.indexOf("'nav.home'"),'general before management links')
+ assert.ok(ops.indexOf("key=\"advanced\"")<ops.indexOf("'nav.home'"),'management after advanced')
+ assert.match(ops,/divide-y divide-divider-soft" role="radiogroup"/)
+})
