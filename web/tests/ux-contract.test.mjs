@@ -760,6 +760,22 @@ test('stage16 large file split guards',()=>{
  assert.match(explorer,/<ImportModelsView\b/,'explorer renders import view')
  assert.match(read('../src/components/modelExplorerViews.tsx'),/export function ImportModelsView\b/)
  assert.match(read('../src/components/UI.tsx'),/export function StatCard\b/)
- assert.ok((explorer.match(/<StatCard\b/g)||[]).length>=7,'explorer uses StatCard for stat tiles')
+ assert.ok((read('../src/components/modelExplorerSearch.tsx').match(/<StatCard\b/g)||[]).length>=7,'search view uses StatCard for stat tiles')
  assert.doesNotMatch(explorer,/rounded-xl border border-divider bg-surface p-3"><div className="text-ui-micro/,'copied stat tile gone')
+})
+
+// Front stage17: Models (391) sheds the OAuth/account-auth section and
+// ModelExplorer (335) sheds the search list + detail view. Parents stay
+// under budget and extracted pieces are actually imported/rendered.
+test('stage17 large file split guards',()=>{
+ const models=read('../src/pages/Models.tsx')
+ assert.ok(models.split('\n').length<370,'Models parent under 370 lines')
+ assert.match(models,/from '..\/features\/models\/OAuthSection'/,'Models imports OAuthSection')
+ assert.match(models,/<OAuthSection\b/,'Models renders OAuthSection')
+ assert.match(read('../src/features/models/OAuthSection.tsx'),/export function OAuthSection\b/)
+ const explorer=read('../src/components/ModelExplorer.tsx')
+ assert.ok(explorer.split('\n').length<300,'ModelExplorer parent under 300 lines')
+ assert.match(explorer,/from '.\/modelExplorerSearch'/,'explorer imports search view')
+ assert.match(explorer,/<SearchModelsView\b/,'explorer renders search view')
+ assert.match(read('../src/components/modelExplorerSearch.tsx'),/export function SearchModelsView\b/)
 })
