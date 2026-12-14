@@ -4,6 +4,7 @@ import { Agent, Provider, Room, del, get, post } from "../api";
 import { useProviderModels } from "../hooks/useProviderModels";
 import { Action, Notice, refresh, useRemote } from "../components/UI";
 import { t, useLocale } from "../i18n";
+import { tx } from "../i18n/uiExtra";
 import { agentAccents as accents } from "./agents/accents";
 import { AgentCard } from "./agents/AgentCard";
 import { AgentEditorDialog } from "./agents/AgentEditorDialog";
@@ -13,7 +14,7 @@ import { ChannelsPanel } from "./Channels";
 import { Button } from "../components/Primitives";
 
 export function AgentsPage() {
-  const locale = useLocale();
+  useLocale();
   const [tab, setTab] = useState<"agents" | "channels">("agents");
   const agents = useRemote<Agent[]>("/api/agents", []),
     providers = useRemote<Provider[]>("/api/providers", []);
@@ -115,8 +116,8 @@ export function AgentsPage() {
   };
   return (
     <div className="w-full px-4 py-4 lg:pb-8">
-      <nav className="mb-4 flex flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-divider pb-2" aria-label={locale === "en" ? "Agents" : "에이전트"}>
-        {([["agents", locale === "en" ? "My agents" : "내 에이전트"], ["channels", locale === "en" ? "Channels" : "채널"]] as const).map(([id, label]) => (
+      <nav className="mb-4 flex flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-divider pb-2" aria-label={tx("agents.nav")}>
+        {([["agents", tx("agents.mine")], ["channels", tx("agents.channels")]] as const).map(([id, label]) => (
           <Button key={id} variant="bare" type="button" aria-current={tab === id ? "page" : undefined}
             onClick={() => setTab(id)}
             className={"flex min-h-10 shrink-0 items-center rounded-[9px] px-3 py-2 text-ui-xs " + (tab === id ? "bg-brand-subtle font-[650] text-brand-hover" : "text-muted hover:bg-divider-soft")}>

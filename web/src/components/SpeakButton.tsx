@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react'
 import {LoaderCircle,Square,Volume2} from 'lucide-react'
 import {Button} from './Primitives'
 import {useLocale} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 import {apiFetch} from '../api'
 import {claimExclusivePlayback,splitSpeechText} from './voicePlayback'
 import {useVoiceEngineStatus} from './voiceStatus'
@@ -86,7 +87,7 @@ export function SpeakButton({text}:SpeakButtonProps){
    const cancel=()=>finish()
    pendingFinishRef.current=cancel
    audio.onended=()=>finish()
-   audio.onerror=()=>finish(new Error(en?'Audio playback failed.':'음성 재생에 실패했습니다.'))
+   audio.onerror=()=>finish(new Error(tx('speak.playbackFailed')))
    void audio.play().catch(reason=>finish(reason instanceof Error?reason:new Error(String(reason))))
   })
  },[en])
@@ -109,7 +110,7 @@ export function SpeakButton({text}:SpeakButtonProps){
    const cancel=()=>finish()
    pendingFinishRef.current=cancel
    utterance.onend=()=>finish()
-   utterance.onerror=event=>finish(new Error(String(event.error||'speech error')))
+   utterance.onerror=event=>finish(new Error(String(event.error||tx('speak.error'))))
    window.speechSynthesis.speak(utterance)
   })
  },[en])
@@ -118,7 +119,7 @@ export function SpeakButton({text}:SpeakButtonProps){
   if(phase.current!=='idle'){stop();return}
   const chunks=splitSpeechText(text)
   if(!chunks.length)return
-  if(!available){setError(en?'Speech playback is unavailable.':'음성 재생 기능을 사용할 수 없습니다.');return}
+  if(!available){setError(tx('speak.unavailable'));return}
   const ticket=++epoch.current
   releaseOwnerRef.current=claimExclusivePlayback(stop)
   phase.current='loading'
@@ -154,7 +155,7 @@ export function SpeakButton({text}:SpeakButtonProps){
      setPlaying(true);setBusy(false)
      await playAudio(blob)
     }else{
-     if(!browserReady)throw Error(en?'Speech playback is unavailable.':'음성 재생 기능을 사용할 수 없습니다.')
+     if(!browserReady)throw Error(tx('speak.unavailable'))
      phase.current='playing'
      setPlaying(true);setBusy(false)
      await playBrowser(chunks[index])
@@ -170,11 +171,11 @@ export function SpeakButton({text}:SpeakButtonProps){
  },[available,browserReady,en,playAudio,playBrowser,serverReady,stop,text])
 
  const active=busy||playing
- const label=active?(en?'Stop reading':'읽기 중지'):(en?'Read aloud':'읽어주기')
+ const label=active?tx('speak.stopReading'):tx('speak.readAloud')
  return <span className="relative inline-flex shrink-0">
   <Button className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ui-tiny text-muted hover:bg-surface-warm"
    onClick={()=>void speak()} disabled={(!available&&!active)||(!text.trim()&&!active)}
-   title={error||(!available?(en?'No speech engine is available.':'사용 가능한 음성 엔진이 없습니다.'):label)}
+   title={error||(!available?tx('speak.noEngine'):label)}
    aria-label={label} aria-pressed={active}>
    {busy?<LoaderCircle size={14} className="animate-spin"/>:playing?<Square size={14} fill="currentColor"/>:<Volume2 size={14}/>}
   </Button>

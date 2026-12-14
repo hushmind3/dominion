@@ -6,6 +6,7 @@ import {Button} from './Primitives'
 import {useAnchoredPanel} from '../hooks/useAnchoredPanel'
 import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
 import {t,useLocale,type LocaleKey} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 
 type PermissionMode='plan'|'request'|'workspace'|'auto'|'full'
 const permissionCopy:Record<PermissionMode,{label:LocaleKey;detail:LocaleKey}>={
@@ -17,7 +18,7 @@ const permissionCopy:Record<PermissionMode,{label:LocaleKey;detail:LocaleKey}>={
 }
 /** Shared by direct and group chat; changing modes never changes policy by itself. */
 export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active=true}:{open:boolean;onOpenChange:(open:boolean)=>void;onError:(error:string)=>void;onChanged?:(label:string)=>void;active?:boolean}){
- const locale=useLocale()
+ useLocale()
  const [permissionMode,setPermissionMode]=useState<PermissionMode>('request'),[permissionBusy,setPermissionBusy]=useState(false),[policy,setPolicy]=useState<{autoApprove?:string[];autoApproveMcp?:boolean}>({})
  const permissionPanel=useAnchoredPanel(open,()=>onOpenChange(false),340,'top')
  useEffect(()=>{
@@ -88,7 +89,7 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
         </small>
        </span>
        {permissionMode===mode&&<span className="shrink-0 text-ui-tiny font-bold text-brand-warm">
-        {locale==='ko'?'현재 설정':'Active'}
+        {tx('common.active')}
        </span>}
       </Button>
      )}

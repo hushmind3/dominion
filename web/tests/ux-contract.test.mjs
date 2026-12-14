@@ -527,3 +527,25 @@ test('stage7 lazy loading guards',()=>{
  assert.match(ops,/lazy\(\(\)=>import\('\.\.\/components\/RemoteWorkPanel'\)/)
  assert.match(read('../vite.config.ts'),/vendor-react/,'stable react vendor chunk')
 })
+
+// Front stage8: i18n bypass cleanup. Converted components carry no
+// hardcoded Korean and no locale string ternaries; their strings live
+// in the uiExtra split pack with both locales (ko/en packs untouched
+// while other work owns them).
+test('stage8 i18n bypass guards',()=>{
+ const pack=read('../src/i18n/uiExtra.ts')
+ const koKeys=[...pack.matchAll(/^  '([\w.]+)':/gm)].map(m=>m[1])
+ assert.ok(koKeys.length>=80,'uiExtra ko+en keys present')
+ assert.equal(new Set(koKeys).size*2,koKeys.length,'uiExtra ko/en key sets match')
+ for(const file of ['../src/components/VoiceButton.tsx','../src/components/SpeakButton.tsx',
+  '../src/components/ExecutionPermissions.tsx','../src/components/OAuthConnectionCard.tsx',
+  '../src/pages/Home.tsx','../src/components/PendingApprovalsPanel.tsx',
+  '../src/components/ReasoningSelect.tsx','../src/components/ModelPicker.tsx',
+  '../src/pages/Agents.tsx','../src/components/RoomConflictSummary.tsx',
+  '../src/components/ChatRichText.tsx']){
+  const src=read(file)
+  assert.doesNotMatch(src,/[\uAC00-\uD7A3]/,`${file}: no hardcoded Korean`)
+  assert.doesNotMatch(src,/locale ?=== ?["']en["'] ?\?/,`${file}: no locale string ternary`)
+  assert.match(src,/i18n\/uiExtra/,`${file}: uses uiExtra pack`)
+ }
+})

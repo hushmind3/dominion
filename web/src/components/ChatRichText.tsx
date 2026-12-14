@@ -1,4 +1,6 @@
 import {useMemo,type ReactNode} from 'react'
+import {useLocale} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 
 // Render an intentionally bounded subset of Markdown without HTML injection,
 // external dependencies or a separate renderer for streamed content.
@@ -23,7 +25,7 @@ function inlineParts(text:string):ReactNode[]{
    const href=token.slice(separator+2,-1)
    let host=href
    try{host=new URL(href).host}catch{/* keep raw */}
-   parts.push(<span key={index} className="rounded-md bg-divider-soft px-1.5 py-0.5 text-ui-sm text-ink-muted">[외부 이미지 차단됨{alt?`: ${alt}`:''} · {host}]</span>)
+   parts.push(<span key={index} className="rounded-md bg-divider-soft px-1.5 py-0.5 text-ui-sm text-ink-muted">[{tx('chat.externalImageBlocked')}{alt?`: ${alt}`:''} · {host}]</span>)
   }else{
    const separator=token.indexOf('](')
    const label=token.slice(1,separator)
@@ -128,6 +130,7 @@ function renderBlocks(text:string):ReactNode[]{
 }
 
 export function ChatRichText({text}:{text:string}){
- const blocks=useMemo(()=>renderBlocks(text),[text])
+ const locale=useLocale()
+ const blocks=useMemo(()=>renderBlocks(text),[text,locale])
  return <div>{blocks}</div>
 }

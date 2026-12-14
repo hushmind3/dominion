@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react'
 import {LoaderCircle,Mic} from 'lucide-react'
 import {Button} from './Primitives'
 import {useLocale} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 import {apiFetch} from '../api'
 import {encodePcm16Wav,SilenceEndpoint} from './voiceCapture'
 import {stopExclusivePlayback} from './voicePlayback'
@@ -48,7 +49,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
  const hasBrowserRecognition=typeof window!=='undefined'&&Boolean((window as any).SpeechRecognition||(window as any).webkitSpeechRecognition)
  const serverMatchesLocale=serverReady&&(voiceLanguages===null||voiceLanguages.includes(en?'en':'ko'))
  const available=(serverMatchesLocale&&hasMicrophone)||hasBrowserRecognition
- const unavailableLabel=en?'Voice input needs local Whisper or browser speech recognition.':'음성 입력에는 로컬 Whisper 또는 브라우저 음성인식이 필요합니다.'
+ const unavailableLabel=tx('voice.unavailable')
 
  useEffect(()=>{
   mounted.current=true
@@ -78,7 +79,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
   const length=chunks.reduce((sum,chunk)=>sum+chunk.length,0)
   if(length<Math.floor(rate/10)){
    phase.current='idle'
-   setError(en?'Recording was too short.':'녹음 시간이 너무 짧습니다.')
+   setError(tx('voice.tooShort'))
    return
   }
   const samples=new Float32Array(length)
@@ -96,7 +97,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
    if(!mounted.current||ticket!==generation.current||controller.signal.aborted)return
    const text=String(payload?.text||'').trim()
    if(text)onText(text)
-   else setError(en?'No speech was recognized.':'인식된 말이 없습니다.')
+   else setError(tx('voice.noSpeech'))
   }catch(reason){
    if(mounted.current&&ticket===generation.current&&!controller.signal.aborted)
     setError(reason instanceof Error?reason.message:String(reason))
@@ -165,7 +166,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
    if(finalText.trim()){setInterim('');onText(finalText.trim())}
   }
   recognition.onerror=(event:any)=>{
-   if(mounted.current&&recognitionRef.current===recognition)setError(String(event?.error||'voice error'))
+   if(mounted.current&&recognitionRef.current===recognition)setError(String(event?.error||tx('voice.error')))
   }
   recognition.onend=()=>{
    if(recognitionRef.current!==recognition)return
@@ -210,7 +211,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
   else startBrowserRecognition()
  },[hasMicrophone,serverMatchesLocale,startBrowserRecognition,startRecording,stopRecording])
 
- const label=listening?(en?'Stop listening':'듣기 중지'):(en?'Voice input':'음성 입력')
+ const label=listening?tx('voice.stopListening'):tx('voice.input')
  if(!hasMicrophone&&!hasBrowserRecognition)return null
  return <span className="relative inline-flex shrink-0">
   <Button type="button" variant="ghost" size="icon"

@@ -57,7 +57,7 @@ test('models and agents tabs follow the blueprint order',()=>{
  const order=[...models.matchAll(/\{id:'(account|mine|catalog|connect)',label:'(계정·클라우드|내 모델|모델 찾기|연결처)'/g)].map(m=>m[1])
  assert.deepEqual(order,['account','mine','catalog','connect'])
  const agents=read('../src/pages/Agents.tsx')
- assert.match(agents,/내 에이전트/)
+ assert.match(agents,/tx\("agents\.mine"\)/)
  assert.match(agents,/<ChannelsPanel embedded \/>/)
  const channels=read('../src/pages/Channels.tsx')
  assert.doesNotMatch(channels,/ExtensionsPage|CapabilitiesPage|ConnectedAccounts/)

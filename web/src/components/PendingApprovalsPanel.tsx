@@ -5,6 +5,7 @@ import {Button} from './Primitives'
 import {useRemote} from './UI'
 import {formatRunEventDetail} from '../runEventPresentation'
 import {formatDateTime,t,useLocale} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 
 type Outstanding=Approval&{runId?:string;requestedAt?:string;orphaned?:boolean}
 type Decision={resolved:boolean;resumed?:boolean;error?:string}
@@ -15,7 +16,7 @@ type Decision={resolved:boolean;resumed?:boolean;error?:string}
  * and publishing are always decided one by one. Server status is
  * authoritative; no local optimistic "approved" state. */
 export function PendingApprovalsPanel(){
- const locale=useLocale()
+ useLocale()
  const pending=useRemote<Outstanding[]>('/api/approvals',[])
  const [busyId,setBusyId]=useState('')
  const [error,setError]=useState('')
@@ -45,7 +46,7 @@ export function PendingApprovalsPanel(){
     const response=await post<Decision>('/api/approvals',{id:item.id,allow:true})
     if(response.resolved)done+=1
    }
-   setNotice(locale==='en'?`Approved ${done} routine requests.`:`일반 요청 ${done}건을 승인했습니다.`)
+   setNotice(tx('approval.batchDone',{count:done}))
   }catch(err){setError((err as Error).message)}
   finally{
    await pending.reload()
@@ -61,7 +62,7 @@ export function PendingApprovalsPanel(){
    <span className="text-ui-xs text-muted">{pending.value.length}</span>
    {batchable.length>1&&<Button variant="primary" size="sm" type="button"
     onClick={()=>void decideBatch()} disabled={!!busyId}>
-    {locale==='en'?`Approve ${batchable.length} routine`:`일반 ${batchable.length}건 묶음 승인`}
+    {tx('approval.batchApprove',{count:batchable.length})}
    </Button>}
    <Button variant="ghost" size="sm" type="button"
     onClick={()=>void pending.reload()} disabled={!!busyId}>{t('ops.refresh')}</Button>
@@ -78,8 +79,8 @@ export function PendingApprovalsPanel(){
       <strong className="block text-ui-xs">{item.card?.effect||item.tool||t('ops.tool')}</strong>
       <p className="mt-1 break-all text-ui-tiny text-muted">
        {item.card?.target||item.tool}
-       {item.card?` · ${item.card.reversible?(locale==='en'?'reversible':'되돌릴 수 있음'):(locale==='en'?'not reversible':'되돌리기 어려움')}`:''}
-       {item.card?.individualOnly?` · ${locale==='en'?'individual decision':'개별 확인'}`:''}
+       {item.card?` · ${item.card.reversible?tx('approval.reversible'):tx('approval.notReversible')}`:''}
+       {item.card?.individualOnly?` · ${tx('approval.individualOnly')}`:''}
       </p>
       <p className="mt-1 text-ui-tiny text-muted">
        {item.status==='interrupted'?t('ops.approvals.interrupted'):t('ops.approvals.pending')}
