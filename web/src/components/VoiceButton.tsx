@@ -3,7 +3,7 @@ import {LoaderCircle,Mic} from 'lucide-react'
 import {Button} from './Primitives'
 import {useLocale} from '../i18n'
 import {apiFetch} from '../api'
-import {encodePcm16Wav} from './voiceCapture'
+import {encodePcm16Wav,SilenceEndpoint} from './voiceCapture'
 import {stopExclusivePlayback} from './voicePlayback'
 import {useVoiceEngineStatus} from './voiceStatus'
 
@@ -34,6 +34,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
  const [listening,setListening]=useState(false)
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
+ const [interim,setInterim]=useState('')
  const status=useVoiceEngineStatus()
  const serverReady=Boolean(status?.whisper?.available)
  const voiceLanguages=status?.whisper?.languages||null
@@ -121,7 +122,8 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
    const silent=context.createGain()
    silent.gain.value=0
    const chunks:Float32Array[]=[]
-   node.onaudioprocess=event=>{if(phase.current==='recording')chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)))}
+   const endpoint=new SilenceEndpoint()
+   node.onaudioprocess=event=>{if(phase.current!=='recording')return;const chunk=new Float32Array(event.inputBuffer.getChannelData(0));chunks.push(chunk);if(endpoint.feed(chunk,context!.sampleRate))void stopRecording()}
    source.connect(node)
    node.connect(silent)
    silent.connect(context.destination)
@@ -150,13 +152,17 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
   if(!Recognition){setError(unavailableLabel);return}
   const recognition=new Recognition()
   recognition.lang=en?'en-US':'ko-KR'
-  recognition.interimResults=false
+  recognition.interimResults=true
   recognition.continuous=false
   recognition.onresult=(event:any)=>{
    if(!mounted.current||recognitionRef.current!==recognition)return
-   let text=''
-   for(let i=event.resultIndex;i<event.results.length;i++)text+=event.results[i][0]?.transcript||''
-   if(text.trim())onText(text.trim())
+   let finalText='';let interimText=''
+   for(let i=event.resultIndex;i<event.results.length;i++){
+    const piece=event.results[i][0]?.transcript||''
+    if(event.results[i].isFinal)finalText+=piece;else interimText+=piece
+   }
+   setInterim(interimText.trim())
+   if(finalText.trim()){setInterim('');onText(finalText.trim())}
   }
   recognition.onerror=(event:any)=>{
    if(mounted.current&&recognitionRef.current===recognition)setError(String(event?.error||'voice error'))
@@ -165,7 +171,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
    if(recognitionRef.current!==recognition)return
    recognitionRef.current=null
    phase.current='idle'
-   if(mounted.current)setListening(false)
+   if(mounted.current){setListening(false);setInterim('')}
   }
   recognitionRef.current=recognition
   phase.current='browser'
@@ -213,6 +219,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
    disabled={disabled||busy||!available} onClick={toggle}>
    {busy?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={16}/>}
   </Button>
+  {interim&&!error&&<span aria-live="polite" className="absolute bottom-full right-0 z-50 mb-2 w-60 rounded-lg border border-ink/10 bg-white p-2 text-ui-tiny text-ink-muted shadow-lg">{interim}</span>}
   {error&&<span role="alert" className="absolute bottom-full right-0 z-50 mb-2 w-60 rounded-lg border border-rose-200 bg-white p-2 text-ui-tiny text-rose-700 shadow-lg">{error}</span>}
  </span>
 }

@@ -35,3 +35,24 @@ test('rejects invalid sample rates',()=>{
  assert.throws(()=>encodePcm16Wav(new Float32Array([1]),0),RangeError)
  assert.throws(()=>encodePcm16Wav(new Float32Array([1]),Infinity),RangeError)
 })
+
+import {SilenceEndpoint} from '../src/components/voiceCapture.ts'
+
+test('silence endpoint ends turn after speech plus ~900ms quiet, not before',()=>{
+ const rate=16000
+ const loud=new Float32Array(rate/10).fill(0.2) // 100ms speech
+ const quiet=new Float32Array(rate/10) // 100ms silence
+ const ep=new SilenceEndpoint()
+ // Silence before any speech never ends the turn.
+ for(let i=0;i<20;i++)assert.equal(ep.feed(quiet,rate),false)
+ // 300ms speech is below the minimum; following silence must not end it.
+ for(let i=0;i<3;i++)assert.equal(ep.feed(loud,rate),false)
+ for(let i=0;i<20;i++)assert.equal(ep.feed(quiet,rate),false)
+ // Enough speech, then silence: ends at 900ms, and speech resets the clock.
+ const ep2=new SilenceEndpoint()
+ for(let i=0;i<5;i++)ep2.feed(loud,rate)
+ for(let i=0;i<8;i++)assert.equal(ep2.feed(quiet,rate),false)
+ assert.equal(ep2.feed(loud,rate),false)
+ for(let i=0;i<8;i++)assert.equal(ep2.feed(quiet,rate),false)
+ assert.equal(ep2.feed(quiet,rate),true)
+})
