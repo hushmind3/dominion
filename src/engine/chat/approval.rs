@@ -288,6 +288,18 @@ pub(super) async fn request_approval_directed(
     use crate::engine::permission::{decide, Context, RiskClass, Verdict};
     let mut context = Context::from_records(&policy, &session);
     context.owner_directed = owner_directed;
+    context.now_unix = chrono::Utc::now().timestamp();
+    // Skill permissions are a ceiling on the stage grant (§2.9): every
+    // visible declared skill narrows network/shell/filesystem and its
+    // forbidden tools leave the grant before the verdict.
+    if let Some(grant) = context.stage.as_mut() {
+        let agent_id = session[crate::fields::identity::AGENT_ID].as_str();
+        for skill in crate::engine::extensions::knowledge::visible_skills(
+            state, session_id, agent_id,
+        ) {
+            grant.intersect_skill_ceiling(&skill["manifest"]);
+        }
+    }
     context.workspace = Some(state.config.workspace.clone());
     if context.token_budget > 0 {
         context.spent_tokens =
@@ -300,6 +312,17 @@ pub(super) async fn request_approval_directed(
     let outcome = decide(tool, args, &context);
     match outcome.verdict {
         Verdict::Allow => {
+            // Admission consumes one operation from the stage cap
+            // (round 12: TTL alone does not bound a fast caller).
+            if context.stage.is_some() && tool != crate::engine::capability::SEARCH {
+                if let Some(mut session) =
+                    state.store.get(crate::kinds::session::SESSION, session_id)
+                {
+                    let used = session["stageOperationsUsed"].as_u64().unwrap_or(0) + 1;
+                    session["stageOperationsUsed"] = json!(used);
+                    state.store.put(crate::kinds::session::SESSION, &session);
+                }
+            }
             // Full autonomy: destructive/external/payment work runs without
             // waking the owner. Back up first, leave a report in the audit
             // log the owner reads later, and keep going.
@@ -318,13 +341,15 @@ pub(super) async fn request_approval_directed(
                 "sessionId": session_id, "tool": tool, "reason": outcome.reason,
                 "payloadSha256": outcome.payload_sha256,
             }));
-            let error = match outcome.reason {
+            let error = if outcome.reason.starts_with("stage_") {
+                "이 단계에 허용된 도구 범위를 벗어나 실행을 차단했습니다. 새 단계 권한이 필요합니다."
+            } else { match outcome.reason {
                 "sensitive_path" => "자격증명 파일은 에이전트가 읽거나 쓸 수 없습니다.",
                 "payload_secret" => "보내려는 내용에 비밀 키로 보이는 값이 있어 전송을 차단했습니다.",
                 "token_budget" => "토큰 예산을 초과해 도구 실행을 차단했습니다.",
                 "stopped" => "실행이 중단된 상태라 도구 실행을 차단했습니다. 설정에서 해제하세요.",
                 _ => "권한 정책이 이 도구 실행을 차단했습니다.",
-            };
+            } };
             let _ = tx.send(json!({"type":"approval","id":Value::Null,"tool":tool,
                 "error":error}));
             return false;

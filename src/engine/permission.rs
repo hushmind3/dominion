@@ -337,6 +337,17 @@ pub struct Context {
     /// approval for external reach at the default grade; it never
     /// overrides sensitive-path denial or the Rule of Two.
     pub owner_directed: bool,
+    /// Active stage capability grant (blueprint §2.3). `None` keeps the
+    /// mode/rule behaviour; `Some` makes the grant the boundary — a tool
+    /// outside it is denied in every mode. Parsed from the session
+    /// record by [`Context::from_records`]; malformed records become a
+    /// deny-all grant, never "no grant".
+    pub stage: Option<super::stage_capability::StageGrant>,
+    pub stage_generation: Option<u64>,
+    pub stage_revoked_handles: Vec<String>,
+    /// Unix seconds for grant expiry; callers with a clock set it.
+    pub now_unix: i64,
+    pub stage_operations_used: u64,
 }
 
 impl Default for Context {
@@ -352,6 +363,11 @@ impl Default for Context {
             legs: Legs::default(),
             legs_approved: false,
             owner_directed: false,
+            stage: None,
+            stage_generation: None,
+            stage_revoked_handles: Vec::new(),
+            now_unix: 0,
+            stage_operations_used: 0,
         }
     }
 }
@@ -403,6 +419,30 @@ impl Context {
             legs_approved: session["ruleOfTwoApproved"].as_bool() == Some(true),
             token_budget: session["tokenBudget"].as_u64()
                 .or_else(|| policy["tokenBudget"].as_u64()).unwrap_or(0),
+            stage: if session["stageCapability"].is_object() {
+                Some(
+                    super::stage_capability::StageGrant::from_record(
+                        &session["stageCapability"],
+                    )
+                    .unwrap_or_else(|| {
+                        super::stage_capability::StageGrant::deny_all(
+                            session["id"].as_str().unwrap_or(""),
+                        )
+                    }),
+                )
+            } else {
+                None
+            },
+            stage_generation: session["stageCapabilityGeneration"].as_u64(),
+            stage_operations_used: session["stageOperationsUsed"].as_u64().unwrap_or(0),
+            stage_revoked_handles: session["stageRevokedHandles"]
+                .as_array()
+                .map(|list| {
+                    list.iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default(),
             ..Self::default()
         }
     }
@@ -515,6 +555,26 @@ pub fn decide(tool: &str, args: &Value, context: &Context) -> Outcome {
     // sends such material themselves, outside the agent.
     if payload_sha256.is_some() && super::payload::inspect_args(args).is_some() {
         return outcome!(Verdict::Deny, "payload_secret", false);
+    }
+
+    // Stage capability boundary (rounds 8+11): once a stage grant
+    // exists, work outside the approved plan has no permission in any
+    // mode — full autonomy and autoApproveAll included. Tool search
+    // stays available so the next stage can be planned; it executes
+    // nothing. Closure revokes the handle and bumps the generation, so
+    // a replayed pre-closure grant is refused as stale.
+    if let Some(grant) = &context.stage {
+        if tool != super::capability::SEARCH {
+            if let Some(refusal) = grant.refusal(
+                tool,
+                context.now_unix,
+                context.stage_generation,
+                &context.stage_revoked_handles,
+                context.stage_operations_used,
+            ) {
+                return outcome!(Verdict::Deny, refusal, false);
+            }
+        }
     }
 
     let obs = observational(tool);
@@ -795,6 +855,71 @@ mod tests {
         );
         assert_ne!(local.reason, "payload_secret");
         assert!(local.payload_sha256.is_none());
+    }
+
+    #[test]
+    fn stage_grant_bounds_every_mode_and_stale_replay_denies() {
+        use crate::engine::stage_capability::{FsLevel, GrantRequest, Registry};
+        let mut registry = Registry::default();
+        let grant = registry.issue("s1", 1, &GrantRequest {
+            stage: "implement".into(),
+            tools: vec!["workspace_read".into(), "workspace_write".into()],
+            network: false, shell: false, filesystem: FsLevel::Write,
+            ttl_seconds: 3600, max_operations: 100,
+        }, 1000).unwrap();
+        for mode in [PermissionMode::Default, PermissionMode::Auto, PermissionMode::Full] {
+            let mut context = ctx(mode);
+            context.rules.push(Rule { effect: Effect::Allow, tool: "*".into(), specifier: None });
+            context.stage = Some(grant.clone());
+            context.stage_generation = Some(1);
+            context.now_unix = 1001;
+            assert_eq!(
+                decide("workspace_write", &json!({"path": "a.txt"}), &context).verdict,
+                Verdict::Allow, "{mode:?} granted tool"
+            );
+            let out = decide("shell_exec", &json!({"command": "ls"}), &context);
+            assert_eq!(out.verdict, Verdict::Deny, "{mode:?} outside plan");
+            assert_eq!(out.reason, "stage_tool_not_granted");
+            // Tool search stays available for planning the next stage.
+            assert_ne!(
+                decide("dominion_tool_search", &json!({"query": "x"}), &context).reason,
+                "stage_tool_not_granted"
+            );
+        }
+        // Closure: generation bumped + handle revoked -> replay denied.
+        let mut context = ctx(PermissionMode::Full);
+        context.stage = Some(grant.clone());
+        context.stage_generation = Some(2);
+        context.stage_revoked_handles = vec![grant.handle.clone()];
+        context.now_unix = 1001;
+        let out = decide("workspace_write", &json!({"path": "a.txt"}), &context);
+        assert_eq!(out.verdict, Verdict::Deny);
+        assert_eq!(out.reason, "stage_revoked");
+        // Session-record round trip; malformed grant fails closed.
+        let session = json!({
+            "id": "s1",
+            "stageCapability": grant.to_record(),
+            "stageCapabilityGeneration": 1,
+        });
+        let mut parsed = Context::from_records(&json!({}), &session);
+        parsed.now_unix = 1001;
+        assert_eq!(
+            decide("shell_exec", &json!({"command": "ls"}), &parsed).verdict,
+            Verdict::Deny
+        );
+        let bad = json!({"id": "s1", "stageCapability": {"handle": "x"}});
+        let mut parsed = Context::from_records(&json!({}), &bad);
+        parsed.now_unix = 1001;
+        assert_eq!(
+            decide("workspace_read", &json!({"path": "a.txt"}), &parsed).verdict,
+            Verdict::Deny,
+            "malformed grant must not fall back to mode rules"
+        );
+        // No grant: unchanged behaviour.
+        assert_eq!(
+            decide("workspace_read", &json!({"path": "a.txt"}), &ctx(PermissionMode::Default)).verdict,
+            Verdict::Allow
+        );
     }
 
     #[test]
