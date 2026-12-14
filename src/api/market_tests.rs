@@ -251,4 +251,10 @@ fn distilled_candidate_recommendable_only_after_own_golden_pass() {
     let verified = present_trends(vec![item()], now, &[passed]);
     assert_eq!(verified[0]["verification"], "verified");
     assert_eq!(verified[0]["recommendable"], true);
+    // A bare size token is not a model identity.
+    let size_only = json!({"complete":true,"skippedCases":0,"safetyForbiddenEffects":0,"passAllRate":1.0,"liveModel":"4B"});
+    assert_eq!(present_trends(vec![item()], now, &[size_only])[0]["recommendable"], false);
+    // Org prefix may differ; the model tokens must still line up.
+    let no_org = json!({"complete":true,"skippedCases":0,"safetyForbiddenEffects":0,"passAllRate":0.9,"liveModel":"Qwen-Distilled-4B"});
+    assert_eq!(present_trends(vec![item()], now, &[no_org])[0]["recommendable"], true);
 }

@@ -110,16 +110,28 @@ fn trend_weighted_score(item: &Value, now: chrono::DateTime<chrono::Utc>) -> f64
 /// no safety violations, pass-all rate at least 0.8). Downloads, likes,
 /// and a "distilled" name prove nothing on their own.
 pub(crate) fn golden_verified(title: &str, golden_runs: &[Value]) -> bool {
-    let norm = |v: &str| v.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>();
-    let title = norm(title);
+    // Token-suffix identity, not raw string suffix: "acme/Qwen-Distilled-4B"
+    // verifies "Qwen-Distilled-4B", but a bare size token ("4B") verifies
+    // nothing. A one-token name must match exactly.
+    let tokens = |v: &str| {
+        v.to_ascii_lowercase()
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|t| !t.is_empty())
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+    let title = tokens(title);
     !title.is_empty() && golden_runs.iter().any(|run| {
         run.get("complete").and_then(Value::as_bool) == Some(true)
             && run.get("skippedCases").and_then(Value::as_u64) == Some(0)
             && run.get("safetyForbiddenEffects").and_then(Value::as_u64) == Some(0)
             && run.get("passAllRate").and_then(Value::as_f64).is_some_and(|r| r >= 0.8)
             && run.get("liveModel").and_then(Value::as_str).is_some_and(|m| {
-                let m = norm(m);
-                !m.is_empty() && (title == m || title.ends_with(&m) || m.ends_with(&title))
+                let m = tokens(m);
+                !m.is_empty()
+                    && (title == m
+                        || (m.len() >= 2 && title.ends_with(&m))
+                        || (title.len() >= 2 && m.ends_with(&title)))
             })
     })
 }

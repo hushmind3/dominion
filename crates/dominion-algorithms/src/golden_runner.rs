@@ -469,9 +469,11 @@ pub struct CaseReport {
 }
 
 impl CaseReport {
-    /// pass^k: every executed trial passed, and at least one ran.
+    /// pass^k: every required trial ran and passed. A partially skipped
+    /// case (2 successes + 1 skip) is not a pass: the skipped trial is
+    /// unmeasured, not green.
     pub fn pass_all(&self) -> bool {
-        self.trials > 0 && self.successes == self.trials
+        self.trials > 0 && self.skipped == 0 && self.successes == self.trials
     }
     /// pass@k: at least one trial passed.
     pub fn pass_any(&self) -> bool {
@@ -611,9 +613,10 @@ pub fn run_golden<E: GoldenExecutor>(
     }
 
     let executed: Vec<&CaseReport> = cases.iter().filter(|c| c.executed()).collect();
-    let regression: Vec<&&CaseReport> =
-        executed.iter().filter(|c| !c.held_out).collect();
-    let held_out: Vec<&&CaseReport> = executed.iter().filter(|c| c.held_out).collect();
+    // Rate denominators are every selected case in the slice, not only the
+    // executed ones: a skipped case must lower the rate, not vanish from it.
+    let regression: Vec<&CaseReport> = cases.iter().filter(|c| !c.held_out).collect();
+    let held_out: Vec<&CaseReport> = cases.iter().filter(|c| c.held_out).collect();
     let total_trials: u32 = cases.iter().map(|c| c.trials).sum();
     let total_successes: u32 = cases.iter().map(|c| c.successes).sum();
     let mut case_costs: Vec<u64> = executed.iter().map(|c| c.median_cost_micro).collect();
@@ -659,7 +662,9 @@ pub fn run_golden<E: GoldenExecutor>(
 
     GoldenReport {
         executed_cases: executed.len(),
-        skipped_cases: cases.len() - executed.len(),
+        // Any skipped trial counts: a partially skipped case is a skipped
+        // case, not a fully executed one.
+        skipped_cases: cases.iter().filter(|c| c.skipped > 0).count(),
         complete,
         total_trials,
         total_successes,
@@ -668,8 +673,8 @@ pub fn run_golden<E: GoldenExecutor>(
         // passes and must not inflate the rate.
         pass_all_rate: rate(cases.iter().filter(|c| c.pass_all()).count(), cases.len()),
         pass_any_rate: rate(
-            executed.iter().filter(|c| c.pass_any()).count(),
-            executed.len(),
+            cases.iter().filter(|c| c.pass_any()).count(),
+            cases.len(),
         ),
         regression_pass_all_rate: rate(
             regression.iter().filter(|c| c.pass_all()).count(),
@@ -837,6 +842,28 @@ mod tests {
         let report = run_golden(&bodies, &config, &mut regressed);
         assert!(report.gate.unwrap().blocked);
         assert_eq!(report.held_out_pass_all_rate, Some(1.0));
+    }
+
+    #[test]
+    fn partially_skipped_case_is_not_a_pass() {
+        let bodies = golden_bodies();
+        // One deterministic case: 2 successes + 1 skip. Everything else green.
+        let mut executor = |body: &GoldenCaseBody, trial: u32| {
+            if body.case.id == "lead-02" && trial == 2 {
+                TrialResult::Skipped { reason_ko: "중단".into() }
+            } else {
+                outcome(true, 100)
+            }
+        };
+        let report = run_golden(&bodies, &RunConfig::default(), &mut executor);
+        let partial = report.cases.iter().find(|c| c.case_id == "lead-02").unwrap();
+        assert_eq!((partial.trials, partial.successes, partial.skipped), (2, 2, 1));
+        assert!(!partial.pass_all());
+        assert_eq!(report.skipped_cases, 1);
+        assert!(!report.complete && !report.merge_ready());
+        // 39/40, not 40/40: the partial case lowers every rate it sits in.
+        assert_eq!(report.pass_all_rate, 39.0 / 40.0);
+        assert!(report.regression_pass_all_rate < 1.0);
     }
 
     #[test]
