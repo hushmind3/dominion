@@ -4,6 +4,7 @@
 //! record-kind vocabulary, JSON field names, runtime configuration, and
 //! the local engine identity proof. Nothing here depends on the product
 //! crate, so these modules can be reused or replaced independently.
+pub mod budget_ledger;
 pub mod classifier;
 pub mod config;
 pub mod coverage_store;
