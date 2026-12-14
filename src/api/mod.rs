@@ -55,6 +55,7 @@ pub mod stage_hij;
 pub mod quarantine;
 pub mod relay;
 pub mod accessibility;
+pub mod spare_phone;
 pub mod setup;
 mod guard;
 use guard::{guard_owner_host, guard_writes};
@@ -130,6 +131,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/resident/relay/report", post(relay::enqueue_report))
         .route("/api/resident/outbox", get(relay::outbox_list))
         .route("/api/accessibility/status", get(accessibility::status))
+        .route("/api/spare-phone/status", get(spare_phone::status))
+        .route("/api/spare-phone/tree", post(spare_phone::tree))
+        .route("/api/spare-phone/tap", post(spare_phone::tap))
+        .route("/api/spare-phone/type", post(spare_phone::type_text))
+        .route("/api/spare-phone/notification-reply", post(spare_phone::notification_reply))
         .route("/api/product/doctor", get(stage_hij::doctor))
         .route("/api/product/install/plan", post(stage_hij::install_plan))
         .route("/api/product/install/transition", post(stage_hij::install_transition))
