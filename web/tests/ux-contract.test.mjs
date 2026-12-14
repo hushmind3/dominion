@@ -314,6 +314,11 @@ test('background tray stays quiet and chat-first',()=>{
  // the overflow line, never silently hidden behind the glance.
  assert.match(tray,/hiddenJobs=sortedJobs\.length-rows\.length/)
  assert.match(tray,/작업 \$\{hiddenJobs\}건 더 있어요/)
+ // Loop50: handback, not a silent done — a completed row shows one
+ // redacted line of what came out where it is seen.
+ assert.match(tray,/resultGist\(job\)/)
+ assert.match(tray,/job\.result\?\.summary\|\|job\.result\?\.answer/)
+ assert.match(tray,/redactInlineCredentials\(raw\.split/)
  assert.ok(tray.indexOf('approvals.slice(0,3)')<tray.indexOf('rows.map(job=>'))
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')

@@ -14,6 +14,15 @@ type TrayJob={
  sessionId?:string
  error?:string
  input?:{goal?:string;prompt?:string;sessionId?:string}
+ result?:{summary?:string;answer?:string;synthesis?:string;report?:string}
+}
+// Handback, not a silent done: a completed row carries one plain
+// line of what came out, redacted like the failure reason.
+const resultGist=(job:TrayJob)=>{
+ if(job.status!=='completed')return ''
+ const raw=job.result?.summary||job.result?.answer
+  ||job.result?.synthesis||job.result?.report||''
+ return redactInlineCredentials(raw.split('\n')[0].trim())
 }
 const ACTIVE=new Set(['queued','running','planning','reviewing','repairing'])
 // Needs-you first: failures outrank running work, done comes last.
@@ -247,6 +256,9 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
       <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)+runningSpan(job,en)}</span>
       {job.status==='failed'&&job.error&&<span className="mt-0.5 block truncate text-ui-micro text-rose-700">
        {redactInlineCredentials(translateError(job.error))}
+      </span>}
+      {resultGist(job)&&<span className="mt-0.5 block truncate text-ui-micro text-muted">
+       {resultGist(job)}
       </span>}
      </button>
      {stoppable&&<Button variant="secondary" size="sm" type="button"

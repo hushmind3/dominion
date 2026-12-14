@@ -131,9 +131,26 @@ fn work_status_message_at(
     let span = |min: i64| {
         if min < 60 { format!("{min}분째") } else { format!("{}시간째", min / 60) }
     };
+    // Handback, not a silent done: a completed row carries one plain
+    // line of what came out (summary/answer/synthesis/report), so
+    // asking by talking returns the result gist, not just "완료".
+    // Credential-looking gists are dropped whole, never echoed.
+    let gist = |j: &Value| -> Option<String> {
+        if status(j) != "completed" { return None; }
+        let raw = ["summary", "answer", "synthesis", "report"].iter()
+            .find_map(|k| j["result"][k].as_str()).map(str::trim)
+            .filter(|s| !s.is_empty())?;
+        let first = raw.lines().next().unwrap_or("").trim();
+        let lower = first.to_lowercase();
+        if ["sk-", "api_key", "apikey", "password", "비밀번호", "token="]
+            .iter().any(|m| lower.contains(m)) { return None; }
+        let short: String = first.chars().take(60).collect();
+        Some(if first.chars().count() > 60 { format!("{short}…") } else { short })
+    };
     let job_slots = 5usize.saturating_sub(lines.len());
     lines.extend(rows.iter().take(job_slots).map(|j| {
         let mut line = format!("· {} — {}", title(j), word(status(j)));
+        if let Some(g) = gist(j) { line.push_str(&format!(": {g}")); }
         if ACTIVE.contains(&status(j)) {
             if let Some(min) = age_min(j, "createdAt").filter(|m| *m >= 1) {
                 line.push_str(&format!(" · {}", span(min)));
@@ -658,6 +675,17 @@ mod tests {
         let msg = work_status_message(&many, &[]);
         assert!(msg.contains("작업 8개 도는 중"), "{msg}");
         assert!(msg.contains("3건 더 있어"), "{msg}");
+        // Handback: completed work speaks its result gist; a
+        // credential-looking gist is dropped, never echoed.
+        let done = vec![
+            json!({"status":"completed","updatedAt":"2026-12-14T10:00:00Z",
+                "input":{"goal":"조사"},"result":{"summary":"최신 모델 세 개를 찾았어\n자세한 건 기록에"}}),
+            json!({"status":"completed","updatedAt":"2026-12-14T09:00:00Z",
+                "input":{"goal":"연결"},"result":{"answer":"sk-live-canary 로 연결했어"}}),
+        ];
+        let msg = work_status_message(&done, &[]);
+        assert!(msg.contains("완료: 최신 모델 세 개를 찾았어"), "{msg}");
+        assert!(!msg.contains("sk-live-canary"), "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {
