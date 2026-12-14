@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>팁/정보 — 메타 뮤즈 초대코드·AI 실사용 가이드 | DOMINION</title>
+<meta name="description" content="AI 도구를 실제로 써 보고 확인한 것만 짧게 정리하는 팁/정보 허브입니다. 첫 탭은 메타 뮤즈(Meta Muse) 초대코드 HZIVTM으로 양쪽 10억 토큰 받는 법 — 기존 페북·인스타에서 '일부 사용자에게만 제공됩니다'로 막힐 때 뚫는 법, 가입 후 48시간 안에 코드 넣는 경로." />
+<meta name="keywords" content="AI 팁, 팁정보, 메타 뮤즈 초대코드, 메타뮤즈 초대코드, 뮤즈 초대코드, Meta Muse invite code, Meta Muse invite code HZIVTM, 일부 사용자에게만 제공됩니다, 1B tokens, muse.ai" />
+<meta name="theme-color" content="#0b0c10" />
+<meta property="og:type" content="article" />
+<meta property="og:title" content="팁/정보 — 메타 뮤즈 초대코드 HZIVTM, 10억 토큰 받는 법" />
+<meta property="og:description" content="AI 도구 실사용 팁 모음. 메타 뮤즈 초대코드 HZIVTM — 가입 후 48시간 안에 넣으면 양쪽에 10억 Muse 토큰, 기존 페북·인스타가 막힐 때 새 이메일로 뚫는 법까지." />
+<meta property="og:url" content="https://dominionai.kr/tips.html" />
+<meta property="og:site_name" content="DOMINION" />
+<meta property="og:locale" content="ko_KR" />
+<meta property="og:locale:alternate" content="en_US" />
+<meta name="twitter:card" content="summary" />
+<link rel="canonical" href="https://dominionai.kr/tips.html" />
+<link rel="icon" href="assets/icon.png" />
+<link rel="stylesheet" href="styles.css" />
+<style>
+  .mz { max-width: 780px; padding-top: 52px; }
+  .mz .eyebrow { display: flex; flex-wrap: wrap; gap: 8px 10px; color: var(--dim); font-size: 12px; letter-spacing: .04em; }
+  .mz h1 { font-size: clamp(27px, 5vw, 40px); line-height: 1.2; margin: 12px 0 10px; }
+  .mz h1 span { color: #cfd5ff; }
+  .mz .sub { margin: 0; color: var(--muted); font-size: 15px; }
+
+  /* code */
+  .codebox {
+    margin: 22px 0 0; padding: 16px;
+    border: 1px solid rgba(125,140,255,.34); border-radius: 15px;
+    background: radial-gradient(120% 140% at 0% 0%, rgba(125,140,255,.18), transparent 62%), linear-gradient(180deg, var(--panel), #0d1016);
+  }
+  .codebox .lb { margin: 0 0 9px; color: var(--dim); font-size: 11px; letter-spacing: .14em; font-weight: 700; }
+  .code-row { display: flex; flex-wrap: wrap; gap: 9px; }
+  .code {
+    flex: 1 1 200px; display: flex; align-items: center; justify-content: center;
+    padding: 11px 12px; border: 1px dashed rgba(125,140,255,.4); border-radius: 10px;
+    background: rgba(0,0,0,.28); color: #fff; user-select: all;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: clamp(21px, 5vw, 28px); font-weight: 700; letter-spacing: .22em;
+  }
+  .copy {
+    flex: 0 0 auto; min-height: 44px; padding: 0 18px; border: 1px solid #e9ebf5; border-radius: 10px;
+    background: #e9ebf5; color: #0a0b0e; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, transform .15s ease;
+  }
+  .copy:hover { background: #fff; border-color: #fff; transform: translateY(-1px); }
+  .copy.done { background: #46c882; border-color: #46c882; color: #06110b; }
+  .codebox .hint { margin: 11px 0 0; color: var(--dim); font-size: 12.5px; line-height: 1.65; }
+  .codebox .hint a { color: #cfd5ff; border-bottom: 1px solid var(--line); padding-bottom: 1px; }
+  .codebox .hint a:hover { color: #fff; border-color: var(--muted); }
+
+  /* quick facts */
+  .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+  .facts span { padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12.5px; }
+  .facts b { color: var(--text); font-weight: 700; }
+
+  /* steps */
+  .card2 { margin-top: 22px; padding: 20px 20px 6px; border: 1px solid var(--line-soft); border-radius: 15px; background: linear-gradient(180deg, var(--panel), #0e1116); }
+  .card2 h2 { margin: 0 0 4px; font-size: 18px; font-weight: 750; letter-spacing: -.01em; display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+  .card2 h2 .no { color: var(--accent); font-size: 11.5px; font-weight: 800; letter-spacing: .14em; }
+  .card2 .gl { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; }
+  .steps { list-style: none; margin: 0; padding: 0; counter-reset: st; }
+  .steps > li { position: relative; padding: 0 0 14px 34px; counter-increment: st; color: var(--muted); font-size: 14px; line-height: 1.7; }
+  .steps > li:last-child { padding-bottom: 14px; }
+  .steps > li::before {
+    content: counter(st); position: absolute; left: 0; top: 0; width: 24px; height: 24px;
+    display: flex; align-items: center; justify-content: center; border-radius: 50%;
+    border: 1px solid rgba(125,140,255,.42); background: var(--accent-soft); color: #cfd5ff; font-size: 11.5px; font-weight: 800;
+  }
+  .steps b { color: var(--text); font-weight: 650; }
+  .path { color: #cfd5ff; }
+  code { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255,255,255,.04); color: #dfe3ff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
+
+  .note { margin: 0 0 14px; padding: 11px 14px; border-left: 3px solid #f0b43c; border-radius: 8px; background: var(--bg-soft); color: var(--muted); font-size: 12.8px; line-height: 1.65; }
+  .note b { color: var(--text); }
+  .note.blue { border-left-color: var(--accent); }
+
+  /* english */
+  .en { margin-top: 30px; padding-top: 24px; border-top: 1px solid var(--line-soft); }
+  .en h2 { margin: 0 0 12px; font-size: 20px; font-weight: 750; letter-spacing: -.01em; }
+  .en h2 span { color: #cfd5ff; }
+  .en ol { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13.5px; line-height: 1.75; }
+  .en li { margin: 6px 0; }
+  .en strong { color: var(--text); font-weight: 650; }
+  .en a { color: #cfd5ff; border-bottom: 1px solid var(--line); padding-bottom: 1px; }
+  .en a:hover { color: #fff; border-color: var(--muted); }
+
+  .disc { margin: 26px 0 0; color: var(--dim); font-size: 12.5px; line-height: 1.7; }
+  .disc b { color: var(--muted); }
+
+
+  /* tabs hub */
+  .tips-head { padding-top: 52px; }
+  .tips-head .eyebrow { display: flex; flex-wrap: wrap; gap: 8px 10px; color: var(--dim); font-size: 12px; letter-spacing: .12em; font-weight: 700; }
+  .tips-head h1 { font-size: clamp(30px, 5vw, 42px); line-height: 1.18; margin: 10px 0 8px; }
+  .tips-head .sub { margin: 0; color: var(--muted); font-size: 15px; }
+  .subtabs {
+    display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+    margin: 20px 0 0; padding: 0 0 0; border-bottom: 1px solid var(--line-soft);
+  }
+  .subtabs::-webkit-scrollbar { display: none; }
+  .subtab {
+    flex: 0 0 auto; display: flex; flex-direction: column; gap: 1px;
+    padding: 9px 15px 10px; border: 1px solid transparent; border-bottom: 0;
+    border-radius: 11px 11px 0 0; color: var(--muted); font-size: 14px; font-weight: 650;
+    line-height: 1.35; text-decoration: none; white-space: nowrap; cursor: pointer;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+  }
+  .subtab .st-sub { font-size: 11px; font-weight: 500; color: var(--dim); letter-spacing: 0; }
+  .subtab:hover { color: var(--text); background: rgba(255,255,255,.035); }
+  .subtab[aria-selected="true"] {
+    background: radial-gradient(120% 160% at 50% 0%, rgba(125,140,255,.2), transparent 70%), var(--accent-soft);
+    border-color: var(--line); color: #cfd5ff;
+  }
+  .subtab[aria-selected="true"] .st-sub { color: #aab4e0; }
+  .subtab:focus-visible { outline: 2px solid rgba(125,140,255,.6); outline-offset: -2px; }
+  .tabpanel { display: none; }
+  .tabpanel.is-active { display: block; }
+  .mz .ptitle { font-size: clamp(25px, 4.6vw, 36px); line-height: 1.2; margin: 12px 0 10px; }
+  .mz .ptitle span { color: #cfd5ff; }
+  @media (max-width: 640px) {
+    .tips-head { padding-top: 34px; }
+    .subtab { padding: 8px 12px 9px; font-size: 13.5px; }
+  }
+
+  @media (max-width: 640px) {
+    .mz { padding-top: 34px; }
+    .code { flex-basis: 100%; }
+    .copy { width: 100%; }
+  }
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "HowTo",
+  "name": "메타 뮤즈(Meta Muse) 초대코드로 10억 토큰 받는 법",
+  "description": "Muse 가입 후 48시간 안에 초대코드 HZIVTM을 입력하면 양쪽 모두 10억 Muse 토큰(만료 없음)을 받습니다.",
+  "inLanguage": "ko",
+  "totalTime": "PT5M",
+  "step": [
+    { "@type": "HowToStep", "name": "가입", "text": "muse.ai/join에서 Meta 계정으로 가입합니다. 기존 페북·인스타 계정이 '일부 사용자에게만 제공됩니다'로 막히면 새 이메일로 새 Meta 계정을 만들고 카드로 18세 확인을 1회 통과합니다(결제 없음)." },
+    { "@type": "HowToStep", "name": "48시간 안에 코드 입력", "text": "웹은 설정 → 일반 → 사용량 → 초대 코드 사용(Settings → General → Usage → Redeem invite code), 앱은 Settings → Redeem token에서 HZIVTM을 입력합니다." },
+    { "@type": "HowToStep", "name": "확인", "text": "사용량 화면의 추가 토큰에 10억(만료일 없음)이 표시됩니다. 주간 무료 할당량을 다 쓴 뒤부터 이 예비분에서 차감됩니다." }
+  ]
+}
+</script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="DOMINION 홈">
+      <img src="assets/icon.png" alt="" width="28" height="28" />
+      <span>DOMINION</span>
+    </a>
+    <nav class="nav">
+      <a href="/">홈</a>
+      <a href="/ai-trends.html">AI 트렌드</a>
+      <a href="/prices.html">중고 시세</a>
+      <a href="/tips.html" aria-current="page" style="color:var(--text)">팁/정보</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap tips-head">
+    <div class="eyebrow"><span>TIPS</span><span>·</span><span>실사용 가이드</span></div>
+    <h1>팁/정보</h1>
+    <p class="sub">직접 써 보고 확인한 것만 짧게 정리했습니다. 위 탭에서 주제를 고르세요.</p>
+  </div>
+
+  <div class="wrap">
+    <!-- 주제를 하나 더 붙일 때: 아래 <a class="subtab"> 한 줄과
+         <section class="tabpanel" id="원하는해시" data-panel="원하는해시"> 블록을 같은 이름으로 추가하면 끝. -->
+    <nav class="subtabs" role="tablist" aria-label="팁 주제">
+      <a class="subtab" role="tab" id="tab-muse" href="#muse" data-tab="muse" aria-controls="muse" aria-selected="true">메타 뮤즈<span class="st-sub">초대코드 · 10억 토큰</span></a>
+    </nav>
+  </div>
+
+  <article class="wrap mz">
+
+    <section class="tabpanel is-active" id="muse" role="tabpanel" aria-labelledby="tab-muse" data-panel="muse">
+
+    <div class="eyebrow"><span>Meta Muse</span><span>·</span><span>초대코드 가이드</span></div>
+
+    <h2 class="ptitle">메타 뮤즈 초대코드 <span>HZIVTM</span><br />— 양쪽 10억 토큰</h2>
+    <p class="sub">가입 후 <b style="color:#dfe3ff">48시간 안에</b> 넣으면 나와 코드 주인 모두 <b style="color:#dfe3ff">10억(1B) 토큰</b>이 만료 없이 붙습니다.</p>
+
+    <div class="codebox">
+      <p class="lb">INVITE CODE</p>
+      <div class="code-row">
+        <span class="code" id="code">HZIVTM</span>
+        <button class="copy" id="copyBtn" type="button">코드 복사</button>
+      </div>
+      <p class="hint">
+        가입 <a href="https://muse.ai/join" target="_blank" rel="noopener nofollow">muse.ai/join</a> · 코드 등록 인원이 차면 종료됩니다.<br />
+        이 코드를 입력하면 양쪽 모두 10억 Muse 토큰을 받습니다. (상호 혜택)
+      </p>
+    </div>
+
+    <div class="facts">
+      <span><b>10억 토큰</b> 양쪽 지급</span>
+      <span><b>만료 없음</b></span>
+      <span><b>가입 후 48시간</b> · 1회</span>
+    </div>
+
+    <section class="card2">
+      <h2><span class="no">01</span> 기존 페북·인스타로 막힐 때</h2>
+      <p class="gl">“Muse은(는) 일부 사용자에게만 제공됩니다”(또는 “Muse를 구매할 수 없습니다”) 화면이 뜨면, 기존 계정이 순차 오픈 대상에서 빠졌거나 연결된 프로필의 연령·국가 조건에 걸린 것입니다. 이렇게 뚫립니다.</p>
+      <ol class="steps">
+        <li><b>로그아웃</b> 후 로그인 화면에서 <b>새 계정 만들기</b> — 쓰지 않던 <b>새 이메일</b>로 Meta 계정을 새로 만듭니다. 기존 페북·인스타 계정은 그대로 두면 됩니다.</li>
+        <li>약관 동의 뒤 <b>연령 확인에서 신용·체크카드 인증</b> — 카드번호·유효기간·CVC만 넣으면 되고, 18세 확인용이라 <b>결제는 되지 않습니다</b>. 이메일 인증(6자리)은 먼저 옵니다.</li>
+        <li>인증을 통과하면 <b>대기 없이 바로 열립니다</b>. 이어서 아래 02번으로 코드를 넣으세요.</li>
+      </ol>
+      <p class="note"><b>카드는 해외 결제가 되는 것으로.</b> 국내전용 카드는 거부될 수 있고, 인증에 쓴 카드가 Meta 결제 수단으로 남을 수 있으니 원치 않으면 가입 후 설정에서 삭제하세요.</p>
+    </section>
+
+    <section class="card2">
+      <h2><span class="no">02</span> 48시간 안에 코드 넣기</h2>
+      <p class="gl">48시간은 코드를 <b style="color:#dfe3ff">공유하는</b> 기한이 아니라, <b style="color:#dfe3ff">새로 가입한 사람이 넣을 수 있는</b> 기한입니다. 가입 완료 시점부터 세므로 미루지 마세요.</p>
+      <ol class="steps">
+        <li>
+          <b>웹</b> — 오른쪽 위 프로필 → <span class="path">설정 → 일반 → 사용량</span> → 초대 코드 칸에 <code>HZIVTM</code><br />
+          <span style="color:var(--dim);font-size:12.5px">영문 UI: Settings → General → Usage → Redeem invite code</span>
+        </li>
+        <li><b>앱</b> — <span class="path">Settings → Redeem token</span> 에 같은 코드를 넣습니다.</li>
+        <li><b>확인</b> — 사용량 화면 <span class="path">추가 토큰</span>에 <b>10억 · 만료일 없음</b>이 뜨면 끝. 평소엔 매주 리셋되는 무료 주간 할당량에서 차감되고, 그걸 다 쓴 뒤에 이 10억에서 차감됩니다.</li>
+      </ol>
+      <p class="note blue">가입만 해 두고 48시간을 넘기면 그 계정에서는 코드 입력 칸이 사라집니다. 한 계정에 남의 코드는 1회만 넣을 수 있습니다. 버전에 따라 메뉴 문구가 조금 다를 수 있으니 “사용량” 화면에서 초대 코드·토큰 입력 칸을 찾으면 됩니다.</p>
+    </section>
+
+    <section class="en" lang="en">
+      <h2>Meta Muse invite code <span>HZIVTM</span> — 1B tokens for both of us</h2>
+      <ol>
+        <li>Sign up at <a href="https://muse.ai/join" target="_blank" rel="noopener nofollow">muse.ai/join</a> with a Meta account.</li>
+        <li><strong>Blocked on an old Facebook or Instagram-linked account</strong> (“Muse is only available to some users”)? Sign out, choose <strong>Create new account</strong> with a fresh email, and pass the age check with an internationally accepted credit or debit card — verification only, <strong>no charge</strong>. Muse then opens immediately.</li>
+        <li><strong>Within 48 hours of signing up</strong>, redeem the code: Web <strong>Settings → General → Usage → Redeem invite code</strong>; App <strong>Settings → Redeem token</strong>.</li>
+        <li>Both sides receive <strong>1B tokens with no expiry</strong>, used after the weekly free quota runs out. One redemption per account; the 48-hour limit applies to the new user, not to sharing the code.</li>
+      </ol>
+    </section>
+
+    <p class="disc">
+      <b>안내.</b> Meta·Meta Muse 공식 페이지가 아닌 독립 사용 가이드입니다. 초대코드 <b>HZIVTM</b>을 입력하면 넣은 사람과 코드 주인 <b>양쪽 모두 10억 토큰</b>을 받는 상호 혜택이 있고, 요금제·할당량·초대 정책은 Meta 정책에 따라 바뀔 수 있습니다.
+    </p>
+
+    <div class="doc-nav" style="margin:24px 0 70px">
+      <a href="/">DOMINION 홈</a>
+      <a href="https://muse.ai/join" target="_blank" rel="noopener nofollow">muse.ai 가입 ↗</a>
+    </div>
+
+    </section>
+
+  </article>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-top">
+      <p>© 2026 DOMINION</p>
+      <p class="footer-links">
+        <a href="terms.html">이용약관</a>
+        <span class="dot">·</span>
+        <a href="privacy.html">개인정보처리방침</a>
+        <span class="dot">·</span>
+        <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
+      </p>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var tabs = [].slice.call(document.querySelectorAll('.subtab'));
+  var panels = [].slice.call(document.querySelectorAll('.tabpanel'));
+  if (!tabs.length) return;
+  function activate(name) {
+    var ok = tabs.some(function (t) { return t.dataset.tab === name; }) ? name : tabs[0].dataset.tab;
+    tabs.forEach(function (t) {
+      var on = t.dataset.tab === ok;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+    });
+    panels.forEach(function (p) { p.classList.toggle('is-active', p.dataset.panel === ok); });
+  }
+  function fromHash() { activate((location.hash || '').replace(/^#/, '')); }
+  window.addEventListener('hashchange', fromHash);
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { activate(t.dataset.tab); });
+    t.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      var next = tabs[(i + d + tabs.length) % tabs.length];
+      next.focus();
+      next.click();
+    });
+  });
+  fromHash();
+})();
+</script>
+<script>
+(function () {
+  var btn = document.getElementById('copyBtn');
+  if (!btn) return;
+  var code = 'HZIVTM', idle = '코드 복사';
+  function done() {
+    btn.textContent = '복사됨 ✓';
+    btn.classList.add('done');
+    setTimeout(function () { btn.textContent = idle; btn.classList.remove('done'); }, 1600);
+  }
+  function fallback() {
+    var t = document.createElement('textarea');
+    t.value = code; t.setAttribute('readonly', '');
+    t.style.position = 'fixed'; t.style.left = '-9999px';
+    document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); done(); } catch (e) { alert('코드: ' + code); }
+    document.body.removeChild(t);
+  }
+  btn.addEventListener('click', function () {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, fallback);
+    else fallback();
+  });
+})();
+</script>
+</body>
+</html>
