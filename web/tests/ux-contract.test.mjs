@@ -272,7 +272,7 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/작업 중/)
  assert.match(tray,/승인 대기/)
  // Needs-you first: failure rows outrank running, approval label leads.
- assert.match(tray,/job\.status==='failed'\?0:quiet\(job\)\?1:ACTIVE\.has/)
+ assert.match(tray,/job\.status==='failed'\?0:NEEDS_YOU\.has\(job\.status\|\|''\)\?1:quiet\(job\)\?2:ACTIVE\.has/)
  assert.ok(tray.indexOf('승인 대기')<tray.indexOf('작업 중 ${running}'))
  assert.match(tray,/\.slice\(0,5\)/)
  // Loop44: needs-you is decided where it is seen. Routine approvals
@@ -336,7 +336,15 @@ test('background tray stays quiet and chat-first',()=>{
  // running is a state, not proof of progress, and the job with no
  // news must not hide behind newer rows. Never labelled stalled.
  assert.match(tray,/quiet=\(job:TrayJob\)=>ACTIVE\.has/)
- assert.match(tray,/job\.status==='failed'\?0:quiet\(job\)\?1:ACTIVE\.has/)
+ assert.match(tray,/job\.status==='failed'\?0:NEEDS_YOU\.has\(job\.status\|\|''\)\?1:quiet\(job\)\?2:ACTIVE\.has/)
+ // Loop57: halted-for-a-person work (review, resume, uncertain
+ // outcome, approval) is needs-you in the tray too — it outranks
+ // quiet/fresh rows, keeps the needs-a-look line on transition,
+ // and is never just "recorded".
+ assert.match(tray,/NEEDS_YOU=new Set\(\['needs_review','interrupted','in_doubt','awaiting_approval'\]\)/)
+ assert.match(tray,/\[\.\.\.NEEDS_YOU\]\.some\(fresh\)/)
+ assert.match(tray,/needs_review:en\?'Needs a look':'확인 필요'/)
+ assert.match(tray,/interrupted:en\?'Resume needed':'재개 필요'/)
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')
  assert.match(shell,/<BackgroundTray running=\{running\} pending=\{pending\}/)

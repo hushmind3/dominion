@@ -25,6 +25,10 @@ const resultGist=(job:TrayJob)=>{
  return redactInlineCredentials(raw.split('\n')[0].trim())
 }
 const ACTIVE=new Set(['queued','running','planning','reviewing','repairing'])
+// Halted for a person, not finished: evidence review, resume,
+// uncertain outcome, approval. Needs-you outranks quiet and fresh
+// work, and is never just "recorded" in the glance.
+const NEEDS_YOU=new Set(['needs_review','interrupted','in_doubt','awaiting_approval'])
 const ageMin=(at?:string)=>{
  const ms=at?Date.now()-Date.parse(at):NaN
  return Number.isFinite(ms)?Math.floor(ms/60000):NaN
@@ -40,7 +44,7 @@ const quiet=(job:TrayJob)=>ACTIVE.has(job.status||'')&&ageMin(job.updatedAt)>=10
 // translated, never the raw error — so the user need not open
 // operations just to learn what broke. No blind retry is offered:
 // repeating a step with side effects can do it twice.
-const rank=(job:TrayJob)=>job.status==='failed'?0:quiet(job)?1:ACTIVE.has(job.status||'')?2:3
+const rank=(job:TrayJob)=>job.status==='failed'?0:NEEDS_YOU.has(job.status||'')?1:quiet(job)?2:ACTIVE.has(job.status||'')?3:4
 const stamp=(job:TrayJob)=>job.updatedAt||job.createdAt||''
 type TrayApproval=Approval&{requestedAt?:string}
 // Waiting time is the cost of ignoring the tray; say it in plain words.
@@ -178,7 +182,7 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
     const fresh=(status:string)=>rows.some(job=>job.status===status
      &&Date.parse(stamp(job)||'')>=recent)
     // A job the user just stopped is neither done nor failed.
-    setOutcome(fresh('failed')?'failed':fresh('cancelled')?'stopped':'done')
+    setOutcome(fresh('failed')||[...NEEDS_YOU].some(fresh)?'failed':fresh('cancelled')?'stopped':'done')
    })
   }
   if(running>0||pending>0)setOutcome(null)
@@ -214,6 +218,8 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
   planning:en?'Planning':'계획 중',reviewing:en?'Checking':'확인 중',
   repairing:en?'Fixing':'고치는 중',completed:en?'Done':'완료',
   failed:en?'Failed':'실패',cancelled:en?'Stopped':'중단됨',
+  needs_review:en?'Needs a look':'확인 필요',interrupted:en?'Resume needed':'재개 필요',
+  in_doubt:en?'Check the result':'결과 확인 필요',awaiting_approval:en?'Needs approval':'승인 대기',
  } as Record<string,string>)[status||'']||(en?'Recorded':'기록됨')
  return <div className={'px-2.5 pb-1 '+(collapsed?'md:px-2':'')}>
   <Button variant="bare" type="button" aria-expanded={open}

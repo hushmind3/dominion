@@ -81,6 +81,10 @@ fn work_status_message_at(
     now: chrono::DateTime<chrono::Utc>,
 ) -> String {
     const ACTIVE: [&str; 5] = ["queued", "running", "planning", "reviewing", "repairing"];
+    // Halted for a person, not finished: evidence review, resume,
+    // uncertain outcome, approval. These need the user, so they
+    // outrank quiet and fresh work and are never just "recorded".
+    const NEEDS_YOU: [&str; 4] = ["needs_review", "interrupted", "in_doubt", "awaiting_approval"];
     fn status<'a>(j: &'a Value) -> &'a str { j["status"].as_str().unwrap_or("") }
     let title = |j: &Value| {
         let raw = j["input"]["goal"].as_str().or_else(|| j["input"]["prompt"].as_str())
@@ -92,6 +96,8 @@ fn work_status_message_at(
         "queued" => "대기 중", "running" => "작업 중", "planning" => "계획 중",
         "reviewing" => "확인 중", "repairing" => "고치는 중",
         "completed" => "완료", "failed" => "실패", "cancelled" => "중단됨",
+        "needs_review" => "확인 필요", "interrupted" => "재개 필요",
+        "in_doubt" => "결과 확인 필요", "awaiting_approval" => "승인 대기",
         _ => "기록됨",
     };
     let age_min = |j: &Value, key: &str| {
@@ -106,12 +112,14 @@ fn work_status_message_at(
         && age_min(j, "updatedAt").is_some_and(|m| m >= 10);
     let mut rows: Vec<&Value> = jobs.iter().collect();
     rows.sort_by(|a, b| {
-        let rank = |j: &Value| if status(j) == "failed" { 0 } else if quiet(j) { 1 }
-            else if ACTIVE.contains(&status(j)) { 2 } else { 3 };
+        let rank = |j: &Value| if status(j) == "failed" { 0 }
+            else if NEEDS_YOU.contains(&status(j)) { 1 } else if quiet(j) { 2 }
+            else if ACTIVE.contains(&status(j)) { 3 } else { 4 };
         let stamp = |j: &Value| j["updatedAt"].as_str().or_else(|| j["createdAt"].as_str()).unwrap_or("").to_string();
         rank(a).cmp(&rank(b)).then_with(|| stamp(b).cmp(&stamp(a)))
     });
     let active = rows.iter().filter(|j| ACTIVE.contains(&status(j))).count();
+    let needs_you = rows.iter().filter(|j| NEEDS_YOU.contains(&status(j))).count();
     if rows.is_empty() && approvals.is_empty() {
         return "지금 도는 작업은 없어. 시키면 바로 시작할게.".into();
     }
@@ -133,6 +141,10 @@ fn work_status_message_at(
         format!("네 결정이 필요한 게 {}개 있어.{} 허용할지 말해줘.{}", approvals.len(),
             oldest_wait.map(|m| format!(" 가장 오래 기다린 건 {}야.", span(m))).unwrap_or_default(),
             if active > 0 { format!(" 작업 {active}개는 멈추지 않고 도는 중이야.") } else { String::new() })
+    } else if needs_you > 0 {
+        format!("확인이 필요한 작업이 {needs_you}개 있어.{}", if active > 0 {
+            format!(" 작업 {active}개는 멈추지 않고 도는 중이야.")
+        } else { String::new() })
     } else if active > 0 {
         format!("작업 {active}개 도는 중이야. 멈추지 않고 계속하고 있어.")
     } else {
@@ -793,6 +805,19 @@ mod tests {
         assert!(msg.contains("실패: 로그인이나 권한이 막혀서 멈췄어"), "{msg}");
         assert!(!msg.contains("sk-live-canary"), "{msg}");
         assert!(!msg.contains("401"), "{msg}");
+        // Halted-for-a-person work is needs-you, not "recorded":
+        // it outranks fresh active work and the head says so.
+        let halted = vec![
+            json!({"status":"running","updatedAt":"2026-12-14T11:00:00Z","input":{"goal":"새 조사"}}),
+            json!({"status":"needs_review","updatedAt":"2026-12-14T10:00:00Z","input":{"goal":"예약 결과"}}),
+            json!({"status":"interrupted","updatedAt":"2026-12-14T09:00:00Z","input":{"goal":"메일 정리"}}),
+        ];
+        let msg = work_status_message(&halted, &[]);
+        assert!(msg.contains("확인이 필요한 작업이 2개"), "{msg}");
+        assert!(msg.contains("예약 결과 — 확인 필요"), "{msg}");
+        assert!(msg.contains("메일 정리 — 재개 필요"), "{msg}");
+        assert!(!msg.contains("기록됨"), "{msg}");
+        assert!(msg.find("예약 결과").unwrap() < msg.find("새 조사").unwrap(), "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {
