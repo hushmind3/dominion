@@ -33,6 +33,8 @@ pub mod reflect;
 pub mod room_knowledge;
 #[path = "knowledge/skills.rs"]
 pub mod skills;
+#[path = "knowledge/promotion.rs"]
+pub mod promotion;
 
 #[path = "knowledge/compact.rs"]
 pub mod compact;
@@ -142,3 +144,5 @@ pub mod wake;
 pub mod goal_loop;
 #[path = "operations/job_control.rs"]
 pub mod job_control;
+#[path = "operations/ladder.rs"]
+pub mod ladder;

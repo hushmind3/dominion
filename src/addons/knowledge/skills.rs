@@ -213,6 +213,7 @@ pub fn import(state: &AppState, id: &str) -> Result<Value, String> {
 #[path = "skill_manage.rs"]
 mod management;
 pub use management::manage;
+pub(crate) use management::evaluate_promotion;
 
 pub async fn import_repo(state: &AppState, repo: &str) -> Result<Value,String> {
     management::import_repository(state,repo,None,true).await

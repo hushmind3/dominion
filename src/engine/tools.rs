@@ -74,10 +74,11 @@ pub fn definitions() -> Vec<Value> {
         tool("memory_store", "Save a grounded memory for this agent. Quote the user's exact words; invented facts are rejected. Shared memories are managed by the user.", object(json!({"text": text("Fact to remember, maximum 1600 characters"), "evidenceQuote": text("Exact quote from the current user message supporting the fact"), "sourceMessageId": text("Optional earlier source message ID"), "type": json!({"type":"string","enum":["fact","preference","decision","procedure","lesson"]}), "key": text("Optional stable fact key; a new value replaces the previous value for this key"), "scope": json!({"type":"string","enum":["agent"]})}), vec!["text", "evidenceQuote"])),
         tool("memory_search", "Find saved knowledge relevant to a topic", object(json!({"query": text("Search query")}), vec!["query"])),
         tool("skill_view", "Load an enabled skill's original instructions on demand by exact skill ID or name; page large skills by startLine", object(json!({"id": text("Enabled skill ID or exact name from the skill index"),"startLine":json!({"type":"integer","minimum":1}),"maxLines":json!({"type":"integer","minimum":1,"maximum":160})}), vec!["id"])),
-        tool("skill_manage", "스킬 관리", object(json!({
-            "action":{"type":"string","enum":["list","install","enable","disable"]},
+        tool("skill_manage", "스킬 관리. 자가 작성 스킬 활성화는 promote로만 가능하며 출처 궤적·결정론 검증·held-out 과제 2개 이상·작성자와 다른 판정자가 필요합니다.", object(json!({
+            "action":{"type":"string","enum":["list","install","enable","disable","promote"]},
             "query":text("찾을 이름"),"repository":text("저장소 HTTPS 주소"),
-            "path":text("저장소 안의 스킬 폴더"),"id":text("설정할 스킬 ID")
+            "path":text("저장소 안의 스킬 폴더"),"id":text("설정할 스킬 ID"),
+            "evidence":json!({"type":"object","description":"promote 증거: trajectoryIds, verifierPassed, heldOut[{taskId,usedInAuthoring,successWithSkill,successWithoutSkill}], moduleCount, judgeId","properties":{"trajectoryIds":{"type":"array","items":{"type":"string"}},"verifierPassed":{"type":"boolean"},"heldOut":{"type":"array","items":{"type":"object"}},"moduleCount":{"type":"integer","minimum":1,"maximum":3},"judgeId":{"type":"string"}}})
         }),vec!["action"])),
         tool("delegate_task", "Delegate a self-contained task to another agent and optionally wait for its result", object(json!({
             "agentId": text("Target agent id"),
@@ -154,7 +155,9 @@ pub fn definitions() -> Vec<Value> {
             "submit": json!({"type": "boolean", "description": "type: press Enter after typing (default false)"}),
             "blur": json!({"type": "boolean", "description": "type: blur the field afterwards so change handlers commit (default false)"}),
             "key": text("Key to press: Enter, Escape, Tab, Backspace, Delete, Home, End, PageUp, PageDown, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Space"),
-            "modifiers": json!({"type": "array", "maxItems": 4, "items": {"type": "string", "enum": ["ctrl", "alt", "shift", "meta"]}, "description": "Keys held while pressing, e.g. [\"ctrl\"] for ctrl+a"})
+            "modifiers": json!({"type": "array", "maxItems": 4, "items": {"type": "string", "enum": ["ctrl", "alt", "shift", "meta"]}, "description": "Keys held while pressing, e.g. [\"ctrl\"] for ctrl+a"}),
+            "label": text("Element label from observe (used for takeover detection and script promotion)"),
+            "expect": json!({"type": "object", "description": "Expected state change verified after click/type/press. Default: state_changed. kind none records the action as unverified.", "properties": {"kind": {"type": "string", "enum": ["state_changed", "text_contains", "url_contains", "element_appears", "none"]}, "value": {"type": "string"}}})
         }), vec!["action"])),
         tool("computer", "Operate this computer directly like a person would: observe the whole screen, then move the mouse, click, type and press keys (approval required). Use status first to learn the screen size, and screenshot before acting on unfamiliar screens.", object(json!({
             "action": json!({"type": "string", "enum": ["status", "screenshot", "click", "double_click", "move", "type", "key", "scroll"]}),
@@ -165,6 +168,7 @@ pub fn definitions() -> Vec<Value> {
             "key": text("Key name: Enter, Escape, Tab, ArrowUp/Down/Left/Right, Home, End, PageUp/PageDown, Backspace, Delete, Insert, Space, F1-F20, a-z, 0-9, VolumeUp/Down/Mute, PlayPause"),
             "modifiers": json!({"type": "array", "maxItems": 3, "items": {"type": "string", "enum": ["ctrl", "alt", "shift", "win"]}, "description": "Modifier keys held while pressing key, e.g. [\"ctrl\",\"shift\"] for ctrl+shift+tab"}),
             "delta": json!({"type": "integer", "description": "Scroll notches; positive scrolls down, negative up (scroll action)"}),
+            "label": text("Field or element label the action targets (credential fields hand over to the human)"),
         }), vec!["action"])),
         tool("github_repositories","Discover connected-account repositories before selecting a file and committing edits",object(json!({
             "query":text("Optional owner or repository name fragment, max 100 characters"),

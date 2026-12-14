@@ -895,8 +895,19 @@ pub fn save_grounded(
         .and_then(source_time_rfc3339)
         .unwrap_or_else(|| learned_at.clone())
         .to_string();
+    // Stage-G learning loops: every entry is classified into one of five
+    // loops and enters the promotion ladder. A verbatim user quote is the
+    // highest trust grade; agent-inferred entries start lower. Patterns
+    // carry falsifiable structure (evidence, counterexamples, scope).
+    let learning_loop = dominion_algorithms::learning_loop::LearningLoop::from_type(kind);
+    let user_stated = evidence.iter().any(|message| message["role"] == "user");
+    let stage = dominion_algorithms::learning_loop::entry_stage(learning_loop, user_stated);
     let saved = json!({
                 "id": id, "text": canonical, "type": kind, "importance": importance.clamp(0.0,1.0),
+                "loop": learning_loop.as_str(), "stage": stage.as_str(),
+                "evidenceLinks": source_message_ids, "counterexamples": [],
+                "confidence": importance.clamp(0.0,1.0),
+                "scopeTags": [kind], "lastConfirmedAt": learned_at,
                 "revision": stable_id(&[&id, &canonical, kind, "agent", "active"]),
                 "scope": "agent", "agentId": scope.agent_id, "partitionKey": scope.partition_key,
                 "sessionId": scope.session_id, "source": source, "status": "active",

@@ -159,12 +159,24 @@ pub async fn manage(state: &AppState, args: &Value) -> Result<Value, String> {
         let selection = args["path"].as_str().map(str::to_string);
         return import_repository(state, &repo, selection.as_deref(), false).await;
     }
+    if action == "promote" {
+        return promote(state, args);
+    }
     if matches!(action, "enable" | "disable") {
         let id = args["id"].as_str().ok_or("변경할 스킬 ID가 필요합니다.")?;
         let mut record = state
             .store
             .get(crate::kinds::agent::SKILL, id)
             .ok_or("스킬을 찾지 못했습니다.")?;
+        // Self-written skills measured worse than no skill; they activate
+        // only through the promotion gate, never by a bare enable toggle.
+        // Curated/imported skills (user-chosen) keep the plain toggle.
+        if action == "enable" && is_self_authored(&record) && !is_promoted(&record) {
+            return Err(
+                "자가 작성 스킬은 바로 켤 수 없습니다. 출처 궤적·결정론 검증·held-out 과제 증거로 승격(promote)해야 합니다."
+                    .into(),
+            );
+        }
         record["enabled"] = json!(action == "enable");
         record["status"] = json!(if action == "enable" {
             "active"
@@ -179,4 +191,129 @@ pub async fn manage(state: &AppState, args: &Value) -> Result<Value, String> {
         return Ok(json!({"id":saved["id"],"name":saved["name"],"enabled":saved["enabled"]}));
     }
     Err("지원하지 않는 스킬 관리 작업입니다.".into())
+}
+
+/// A skill the agent wrote or learned itself (vs. one the user imported).
+pub(crate) fn is_self_authored(record: &Value) -> bool {
+    matches!(record["source"].as_str(), Some("agent" | "learn"))
+        || matches!(
+            record["stage"].as_str(),
+            Some("candidate" | "provisional")
+        )
+}
+
+pub(crate) fn is_promoted(record: &Value) -> bool {
+    matches!(record["stage"].as_str(), Some("confirmed" | "core"))
+}
+
+/// Merge stored provenance with the evidence presented at promotion time
+/// and run the stage-G gate (trajectory + deterministic verifier +
+/// held-out tasks + author/judge isolation).
+pub(crate) fn evaluate_promotion(
+    record: &Value,
+    evidence_args: &Value,
+) -> dominion_algorithms::learning_loop::PromotionDecision {
+    use dominion_algorithms::learning_loop::{HeldOutResult, SkillPromotionEvidence};
+    let strings = |value: &Value| -> Vec<String> {
+        value
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| item.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut trajectory_ids = strings(&evidence_args["trajectoryIds"]);
+    if trajectory_ids.is_empty() {
+        trajectory_ids = strings(&record["trajectoryIds"]);
+    }
+    let held_out = evidence_args["heldOut"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| HeldOutResult {
+                    task_id: item["taskId"].as_str().unwrap_or("").to_string(),
+                    used_in_authoring: item["usedInAuthoring"].as_bool().unwrap_or(false),
+                    success_with_skill: item["successWithSkill"].as_bool().unwrap_or(false),
+                    success_without_skill: item["successWithoutSkill"]
+                        .as_bool()
+                        .unwrap_or(false),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let module_count = evidence_args["moduleCount"]
+        .as_u64()
+        .or_else(|| record["moduleCount"].as_u64())
+        .unwrap_or(1) as usize;
+    let author_id = record["authorId"]
+        .as_str()
+        .or_else(|| record["agentId"].as_str())
+        .unwrap_or("agent")
+        .to_string();
+    let evidence = SkillPromotionEvidence {
+        source_trajectory_ids: trajectory_ids,
+        deterministic_verifier_passed: evidence_args["verifierPassed"]
+            .as_bool()
+            .unwrap_or(false),
+        held_out,
+        module_count,
+        author_id,
+        judge_id: evidence_args["judgeId"].as_str().unwrap_or("").to_string(),
+    };
+    dominion_algorithms::learning_loop::evaluate_skill_promotion(&evidence)
+}
+
+fn promote(state: &AppState, args: &Value) -> Result<Value, String> {
+    let id = args["id"].as_str().ok_or("승격할 스킬 ID가 필요합니다.")?;
+    let mut record = state
+        .store
+        .get(crate::kinds::agent::SKILL, id)
+        .ok_or("스킬을 찾지 못했습니다.")?;
+    let decision = evaluate_promotion(&record, &args["evidence"]);
+    let promoted = decision.is_activate();
+    // Every review lands in the learning log so the promotion rate is a
+    // measured number, not an impression.
+    state.store.put(
+        crate::kinds::learning::LEARNING_FEEDBACK,
+        &json!({
+            "kind": "skill_promotion_review",
+            "skillId": id,
+            "promoted": promoted,
+            "reasons": decision.reasons(),
+            "judgeId": args["evidence"]["judgeId"],
+            "reviewedAt": chrono::Utc::now().to_rfc3339(),
+        }),
+    );
+    if !promoted {
+        return Ok(json!({
+            "promoted": false,
+            "id": id,
+            "name": record["name"],
+            "enabled": false,
+            "stage": record["stage"].as_str().unwrap_or("candidate"),
+            "reasons": decision.reasons(),
+        }));
+    }
+    record["enabled"] = json!(true);
+    record["status"] = json!("active");
+    record["stage"] = json!("confirmed");
+    record["loop"] = json!("procedure");
+    record["promotedAt"] = json!(chrono::Utc::now().to_rfc3339());
+    record["promotionEvidence"] = args["evidence"].clone();
+    let saved = state
+        .store
+        .put(crate::kinds::agent::SKILL, &record)
+        .ok_or("스킬 승격 저장 실패")?;
+    state.bus.record(crate::kinds::agent::SKILL, &saved);
+    Ok(json!({
+        "promoted": true,
+        "id": saved["id"],
+        "name": saved["name"],
+        "enabled": true,
+        "stage": "confirmed",
+    }))
 }
