@@ -190,8 +190,13 @@ test('no numeric inputs anywhere in the consumer UI',()=>{
   .flatMap(entry=>entry.isDirectory()?walk(`${path}/${entry.name}`)
    :entry.name.endsWith('.tsx')?[`${path}/${entry.name}`]:[])
  for(const file of walk('../src')){
-  assert.doesNotMatch(read(file),/type="number"|type="range"|inputMode="numeric"/,
+  assert.doesNotMatch(read(file),/type="number"|type="range"|inputMode="numeric"|\?'number'/,
    `${file}: typed number setting`)
  }
  assert.match(read('../src/components/Primitives.tsx'),/export function PresetChoice/)
+ // Loop16: dynamic connection schemas cannot smuggle typed numbers or
+ // raw JSON back in; numbers become presets, booleans become allow/off.
+ const config=read('../src/pages/extensions/PluginConfiguration.tsx')
+ assert.match(config,/PresetChoice/)
+ assert.doesNotMatch(config,/JsonField|JSON\.parse/)
 })
