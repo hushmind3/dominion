@@ -155,3 +155,29 @@ test('market has no developer panel, settings has no triple nesting',()=>{
  assert.doesNotMatch(read('../src/pages/Rooms.tsx'),/rooms\.rounds|rooms\.tokenBudget|대화 문맥 목표/)
  assert.doesNotMatch(read('../src/pages/Home.tsx'),/ExecutionMonitor|dashboard\.subtitle/)
 })
+
+// Loop13: one consumer chat is the center. The first screen introduces
+// the group experience conversationally and jumps to the group tab;
+// settings and technical figures stay off the chat/room headers, and
+// controls that cannot act are not rendered as dead disabled UI.
+test('first screen onboards into groups, headers hide settings and jargon',()=>{
+ const empty=read('../src/pages/chat/EmptyChatState.tsx')
+ assert.match(empty,/onOpenRooms/)
+ assert.match(empty,/chat\.groupTitle/)
+ assert.match(empty,/chat\.groupDesc/)
+ assert.match(read('../src/pages/Chat.tsx'),/onOpenRooms=\{\(\)=>switchMode\('rooms'\)\}/)
+ const ko=read('../src/i18n/ko.ts')
+ assert.match(ko,/'chat\.groupOpen': '그룹으로 가기'/)
+ assert.doesNotMatch(ko,/'chat\.connectApi': 'API/)
+ assert.doesNotMatch(ko,/'chat\.newChatDesc': '[^']*개발 작업/)
+ // Room header: no always-visible token figure, no system-prompt entry;
+ // that entry lives inside group settings instead.
+ const rooms=read('../src/pages/Rooms.tsx')
+ assert.doesNotMatch(rooms,/usage\.sessionTotal/)
+ assert.doesNotMatch(rooms,/rosterToggleCls\} title=\{t\('rooms\.systemPromptHint'\)\}/)
+ assert.match(rooms,/onClick=\{\(\)=>void openPrompt\(\)\}><FileText size=\{14\}\/>\{t\('rooms\.systemPrompt'\)\}/)
+ // Chat header: unload renders only when a local model is loaded.
+ const chat=read('../src/pages/Chat.tsx')
+ assert.match(chat,/\{\(runtime\.status==='ready'\|\|unloading\)&&<Button[^>]*chat\.unload/)
+ assert.doesNotMatch(chat,/disabled=\{unloading\|\|runtime\.status!=='ready'\}/)
+})
