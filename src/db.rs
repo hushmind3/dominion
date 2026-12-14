@@ -360,13 +360,22 @@ impl Store {
                  ON records(kind, json_extract(data,'$.status'), json_extract(data,'$.queuedAt'))
                  WHERE kind='job';
              -- A dashboard must not decode every completed job whenever a
-             -- worker records progress. Keep active work ahead of the recent
-             -- completed history in one deterministic indexed page.
-             CREATE INDEX IF NOT EXISTS idx_job_dashboard_priority
+             -- worker records progress. Attention outranks activity:
+             -- a fresh failure, then work halted for a person, then
+             -- active work, then history — otherwise thirty-two newer
+             -- completions push the one row that needs the user out of
+             -- the bounded page the tray and spoken status read.
+             DROP INDEX IF EXISTS idx_job_dashboard_priority;
+             CREATE INDEX IF NOT EXISTS idx_job_dashboard_priority_v2
                  ON records(
-                    CASE WHEN json_extract(data,'$.status')
-                        IN ('queued','running','planning','reviewing','repairing')
-                        THEN 0 ELSE 1 END,
+                    CASE WHEN json_extract(data,'$.status')='failed' THEN 0
+                         WHEN json_extract(data,'$.status')
+                         IN ('needs_review','interrupted','in_doubt',
+                             'awaiting_approval') THEN 1
+                         WHEN json_extract(data,'$.status')
+                         IN ('queued','running','planning','reviewing',
+                             'repairing') THEN 2
+                         ELSE 3 END,
                     updated_at DESC, id DESC)
                  WHERE kind='job';
              CREATE INDEX IF NOT EXISTS idx_team_parent_jobs
@@ -1458,15 +1467,20 @@ mod tests {
         let conn=store.conn.lock().unwrap();
         let plan=conn.prepare(
             "EXPLAIN QUERY PLAN SELECT data,id,created_at,updated_at
-             FROM records INDEXED BY idx_job_dashboard_priority
+             FROM records INDEXED BY idx_job_dashboard_priority_v2
              WHERE kind='job'
-             ORDER BY CASE WHEN json_extract(data,'$.status')
-                 IN ('queued','running','planning','reviewing','repairing')
-                 THEN 0 ELSE 1 END ASC,
+             ORDER BY CASE WHEN json_extract(data,'$.status')='failed' THEN 0
+                         WHEN json_extract(data,'$.status')
+                         IN ('needs_review','interrupted','in_doubt',
+                             'awaiting_approval') THEN 1
+                         WHEN json_extract(data,'$.status')
+                         IN ('queued','running','planning','reviewing',
+                             'repairing') THEN 2
+                         ELSE 3 END ASC,
                  updated_at DESC,id DESC LIMIT ?1"
         ).unwrap().query_map(params![2i64],|row|row.get::<_,String>(3))
             .unwrap().collect::<Result<Vec<_>,_>>().unwrap();
-        assert!(plan.iter().any(|entry|entry.contains("idx_job_dashboard_priority")),
+        assert!(plan.iter().any(|entry|entry.contains("idx_job_dashboard_priority_v2")),
             "dashboard must use a bounded, active-priority index: {plan:?}");
     }
 

@@ -531,21 +531,67 @@ impl Store {
         rows.collect::<Result<Vec<_>,_>>().map_err(|error|error.to_string())
     }
 
+    /// Bounded page for the tray and spoken status. Attention
+    /// outranks activity — fresh failure, halted-for-a-person,
+    /// active, then history — so newer completions can never push
+    /// the row that needs the user out of the page (the tray rank
+    /// and spoken head both assume those rows are present). Three
+    /// bounded indexed reads merge in priority order: recent
+    /// failures only (an hour-old failure is history and must not
+    /// clog the page forever), halted work, then active/history.
+    /// Recency cannot live in the index expression (SQLite rejects
+    /// nondeterministic index terms at insert), so it is a range
+    /// condition on the index's second key instead.
     pub fn job_dashboard_overview(&self,limit:usize)->Result<Vec<Value>,String>{
+        let limit=limit.clamp(1,256) as i64;
         let conn=self.conn.lock().map_err(|e|e.to_string())?;
-        let mut stmt=conn.prepare(
-            "SELECT data,id,created_at,updated_at
-             FROM records INDEXED BY idx_job_dashboard_priority
-             WHERE kind='job'
-             ORDER BY CASE WHEN json_extract(data,'$.status')
-                 IN ('queued','running','planning','reviewing','repairing')
-                 THEN 0 ELSE 1 END ASC,
-                 updated_at DESC,id DESC
-             LIMIT ?1"
-        ).map_err(|e|e.to_string())?;
-        let rows=stmt.query_map(params![limit.clamp(1,256) as i64],record_from_row)
-            .map_err(|e|e.to_string())?;
-        rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
+        let tier="CASE WHEN json_extract(data,'$.status')='failed' THEN 0
+                         WHEN json_extract(data,'$.status')
+                         IN ('needs_review','interrupted','in_doubt',
+                             'awaiting_approval') THEN 1
+                         WHEN json_extract(data,'$.status')
+                         IN ('queued','running','planning','reviewing',
+                             'repairing') THEN 2
+                         ELSE 3 END";
+        let mut page:Vec<Value>=Vec::new();
+        // Priority groups; the last group is plain history (old
+        // failures interleaved with completions by recency), read
+        // as two bounded index ranges and merged here.
+        let groups:[&[&str];4]=[
+            &["=0 AND updated_at>=datetime('now','-60 minutes')"],
+            &["=1"],
+            &["=2"],
+            &["=3","=0 AND updated_at<datetime('now','-60 minutes')"],
+        ];
+        for group in groups{
+            if page.len()>=limit as usize{break}
+            let mut merged:Vec<Value>=Vec::new();
+            for where_clause in group{
+                let sql=format!(
+                    "SELECT data,id,created_at,updated_at,{tier} AS tier
+                     FROM records INDEXED BY idx_job_dashboard_priority_v2
+                     WHERE kind='job' AND ({tier}){where_clause}
+                     ORDER BY updated_at DESC,id DESC LIMIT ?1");
+                let mut stmt=conn.prepare(&sql).map_err(|e|e.to_string())?;
+                let rows=stmt.query_map(params![limit],record_from_row)
+                    .map_err(|e|e.to_string())?;
+                for row in rows{
+                    merged.push(row.map_err(|e|e.to_string())?);
+                }
+            }
+            if group.len()>1{
+                merged.sort_by(|a,b|b["updatedAt"].as_str()
+                    .cmp(&a["updatedAt"].as_str())
+                    .then_with(||b["id"].as_str().cmp(&a["id"].as_str())));
+            }
+            for row in merged{
+                if !page.iter().any(|seen|seen["id"]==row["id"]){
+                    page.push(row);
+                }
+            }
+        }
+        page.truncate(limit as usize);
+        Ok(page)
     }
 
     /// One atomic version for the experience cases, including a new epoch
@@ -624,5 +670,27 @@ mod recent_failed_tests {
         // hour-old failure is history, not news (loop67 done rule).
         assert_eq!(store.recent_failed_job_count().unwrap(), 1);
         assert_eq!(store.recent_completed_job_count().unwrap(), 1);
+    }
+
+    #[test]
+    fn dashboard_page_keeps_attention_rows_ahead_of_newer_history() {
+        let store = Store::open(std::path::Path::new(":memory:")).unwrap();
+        for id in ["done-1", "done-2", "done-3"] {
+            store.put("job", &json!({"id":id,"status":"completed"})).unwrap();
+        }
+        store.put("job", &json!({"id":"halted","status":"needs_review"})).unwrap();
+        store.put("job", &json!({"id":"broke","status":"failed"})).unwrap();
+        store.put("job", &json!({"id":"working","status":"running"})).unwrap();
+        // An hour-old failure is history, not news: it must not
+        // outrank active work in the bounded page.
+        store.put("job", &json!({"id":"old-broke","status":"failed"})).unwrap();
+        store.conn.lock().unwrap().execute(
+            "UPDATE records SET updated_at=datetime('now','-61 minutes')
+             WHERE kind='job' AND id='old-broke'", [],
+        ).unwrap();
+        let page = store.job_dashboard_overview(3).unwrap();
+        let ids: Vec<&str> = page.iter()
+            .map(|row| row["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["broke", "halted", "working"]);
     }
 }
