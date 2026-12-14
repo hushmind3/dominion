@@ -21,6 +21,10 @@
 <link rel="icon" href="assets/icon.png" />
 <link rel="stylesheet" href="styles.css" />
 <style>
+  /* 짧은 목록 페이지라도 푸터가 화면 아래에 붙도록 */
+  body { min-height: 100vh; display: flex; flex-direction: column; }
+  main { flex: 1 0 auto; }
+
   /* 머리 — 사이트 네비 바로 아래 한 줄 */
   .hub-head { padding-top: 26px; }
   .hub-row {
