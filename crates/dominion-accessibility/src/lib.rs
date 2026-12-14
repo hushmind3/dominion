@@ -6,17 +6,11 @@
 //! [`AccessibilityBackend`] port, plus the Set-of-Marks detector interface
 //! for step 4 ([`som`]).
 //!
-//! Adoption record (2026-12-14 search): vercel-labs/agent-desktop (Rust,
-//! Apache-2.0) proves the shape — one `PlatformAdapter`, a ref per
-//! actionable element, observe→act→verify — but ships as a separate
-//! CLI/FFI process. Vendoring it would put macOS TCC Accessibility
-//! attribution on that helper instead of DOMINION itself and add a
-//! process boundary the ladder does not need, so the pattern is adopted
-//! and the backends are implemented in-process: AT-SPI spoken directly
-//! over D-Bus (zbus), AX through direct FFI, UIA through the `windows`
-//! crate. OmniParser's icon detector is AGPL, so it stays out of the
-//! core; [`som`] accepts detectors by interface and rejects copyleft or
-//! unknown licences at registration.
+//! Adoption record (2026-12-14 search): vercel-labs/agent-desktop
+//! (Rust, Apache-2.0) proves the shape, but vendoring it would put
+//! macOS TCC attribution on a helper process; the pattern is adopted
+//! and backends are in-process (AT-SPI/D-Bus, AX FFI, UIA). OmniParser
+//! is AGPL, so [`som`] takes detectors by interface only.
 //!
 //! Invariants enforced here, not by callers:
 //! - Grounder output is an element id ([`ElementRef`]), never coordinates.
@@ -24,9 +18,8 @@
 //!   it re-snapshots and re-resolves the element *immediately before* the
 //!   action; a vanished, disabled or ambiguous target is refused, never
 //!   clicked at stale coordinates.
-//! - Snapshots handed upward are pruned to interactive elements under a
-//!   token cap and diffed against the previous snapshot. Raw tree dumps
-//!   never leave this crate.
+//! - Snapshots are pruned (interactive + named static text) under a
+//!   token cap and diffed; raw tree dumps never leave this crate.
 
 pub mod som;
 
@@ -454,10 +447,18 @@ impl<B: AccessibilityBackend> AccessibilitySession<B> {
         let mut used_tokens = 0usize;
         let mut current: HashMap<String, String> = HashMap::new();
 
-        // Interactive roles, plus nodes advertising `press` (the X11
-        // window fallback, where the window itself is the element).
+        // Interactive roles, nodes advertising `press` (the X11
+        // window fallback, where the window itself is the element),
+        // and named static text: results/status text is the state
+        // verify-after-act reads, and pruning it left the agent
+        // blind to whether an action worked. The token cap still
+        // bounds the total.
         for node in flat.iter().filter(|n| {
-            n.role.interactive() || n.actions.iter().any(|a| a == "press")
+            n.role.interactive()
+                || n.actions.iter().any(|a| a == "press")
+                || (n.role == Role::StaticText
+                    && (!n.name.trim().is_empty()
+                        || n.value.as_deref().is_some_and(|v| !v.trim().is_empty())))
         }) {
             if seen_native.contains(&node.native_id.as_str()) {
                 continue;

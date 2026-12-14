@@ -28,6 +28,8 @@ pub mod providers;
 pub mod cli_oauth;
 pub mod cloud_auth;
 pub mod cloud_link;
+pub mod cloud_proxy;
+mod page_csp;
 mod cloud_tombstone;
 pub mod benchmark;
 pub mod experiments;
@@ -286,10 +288,23 @@ pub fn router(state: AppState) -> Router {
         .route("/api/cloud-link/status", get(cloud_link::status))
         .route(
             "/api/cloud-link/session",
-            get(cloud_link::get_session)
+            get(cloud_proxy::get_session)
                 .post(cloud_link::set_session)
                 .delete(cloud_link::clear_session),
         )
+        // Account calls (billing, identity, models, app links) go through the
+        // engine so the browser never holds the Cloud session value.
+        .route("/api/cloud/proxy/billing", get(cloud_proxy::proxy_billing))
+        .route("/api/cloud/proxy/identity", get(cloud_proxy::proxy_identity))
+        .route("/api/cloud/proxy/identity/start", post(cloud_proxy::proxy_identity_start))
+        .route("/api/cloud/proxy/identity/confirm", post(cloud_proxy::proxy_identity_confirm))
+        .route("/api/cloud/proxy/billing/checkout", post(cloud_proxy::proxy_billing_checkout))
+        .route("/api/cloud/proxy/billing/confirm", post(cloud_proxy::proxy_billing_confirm))
+        .route("/api/cloud/proxy/models", get(cloud_proxy::proxy_models))
+        .route("/api/cloud/proxy/apps", get(cloud_proxy::proxy_apps))
+        .route("/api/cloud/proxy/apps/inspect", post(cloud_proxy::proxy_apps_inspect))
+        .route("/api/cloud/proxy/apps/approve", post(cloud_proxy::proxy_apps_approve))
+        .route("/api/cloud/proxy/apps/revoke", post(cloud_proxy::proxy_apps_revoke))
         .route("/api/cloud-link/share", post(cloud_link::share))
         .route("/api/cloud-link/sync", post(cloud_link::sync_now))
         .route("/api/providers/catalog", get(providers::provider_catalog))
@@ -522,12 +537,20 @@ async fn api_not_found(OriginalUri(uri): OriginalUri) -> Response {
 /// HTML is served without a long-lived cache so a rebuilt UI is picked up
 /// immediately instead of showing an old bundle after a restart.
 async fn no_stale_ui(request: Request, next: Next) -> Response {
+    let needs_csp = page_csp::page_needs_csp(request.uri().path());
     let mut response = next.run(request).await;
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    if needs_csp && !response.headers().contains_key(header::CONTENT_SECURITY_POLICY) {
+        response.headers_mut().insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(page_csp::PAGE_CSP),
+        );
+    }
     response
 }
+
 
 /// While maintenance mode is on, only reads and `/api/system/*` mutations are
 /// allowed. Restore cannot race with normal writes.

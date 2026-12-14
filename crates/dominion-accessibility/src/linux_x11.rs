@@ -189,7 +189,7 @@ impl X11WindowBackend {
         }
         *budget -= 1;
         let (instance, class) = self.window_class(window);
-        let app = if !class.is_empty() {
+        let mut app = if !class.is_empty() {
             class.clone()
         } else {
             instance.clone()
@@ -201,6 +201,11 @@ impl X11WindowBackend {
             } else {
                 format!("이름 없는 창 ({window:#x})")
             };
+        }
+        if app.is_empty() {
+            // No WM_CLASS: the window title is the only identity
+            // the consent gate can approve or refuse by.
+            app = name.clone();
         }
         let pid = self
             .atom("_NET_WM_PID")

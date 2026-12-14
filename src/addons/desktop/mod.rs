@@ -6,19 +6,22 @@
 //! at exactly one assembly point ([`backend`]), and adding a platform means
 //! implementing the trait, not rewriting call sites.
 //!
-//! Execution order follows the ladder: an action addressed by snapshot
-//! ref or label runs on the OS accessibility backend first
-//! ([`accessibility`], step 3, snapshot + ref grounding with
-//! re-resolution immediately before acting); only when that fails *and*
-//! the caller also supplied the coordinate fallback does the raw
-//! coordinate backend (step 5) run, with the demotion reported in the
-//! result instead of hidden.
+//! Ladder order: ref/label actions run on OS accessibility first
+//! (step 3, re-resolved immediately before acting); only on failure
+//! *with* caller-supplied coordinates does the raw coordinate
+//! backend (step 5) run, demotion reported, never hidden. Mutating
+//! actions additionally pass the per-app consent gate ([`consent`]):
+//! only user-approved apps may be manipulated.
 //!
 //! Design record: docs/DESKTOP-CONTROL-2026-12-12.md
 
 pub mod accessibility;
+pub mod args;
+pub mod consent;
+pub mod mcp_server;
 
 use accessibility::AccessibilityPort;
+pub use args::{validate, Args};
 use dominion_accessibility::ElementAction;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -98,111 +101,6 @@ pub fn backend() -> Result<Arc<dyn DesktopPort>, String> {
 
 // ------------------------------------------------------------------ tool
 
-/// Validate one `computer` action's arguments. Returning the validated tuple
-/// here keeps the backend adapters free of schema concerns.
-pub fn validate(action: &str, args: &Value) -> Result<Args, String> {
-    let element_ref = args["ref"]
-        .as_str()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
-    let label = args["label"]
-        .as_str()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
-    let has_coords = match (args["x"].as_i64(), args["y"].as_i64()) {
-        (Some(x), Some(y)) => {
-            if x < 0 || y < 0 {
-                return Err("좌표는 음수가 될 수 없습니다.".into());
-            }
-            true
-        }
-        (None, None) => false,
-        _ => return Err("x와 y 좌표는 함께 필요합니다.".into()),
-    };
-    match action {
-        "status" | "screenshot" | "scroll" | "snapshot" => {}
-        // A click is addressed by accessibility ref/label first; raw
-        // coordinates alone, or as the demotion fallback, also work.
-        "click" => {
-            if !has_coords && element_ref.is_none() && label.is_none() {
-                return Err(
-                    "click에는 snapshot의 ref, 요소 label, 또는 x/y 좌표 중 하나가 필요합니다."
-                        .into(),
-                );
-            }
-        }
-        "double_click" | "move" => {
-            if !has_coords {
-                return Err("x/y 좌표가 필요합니다.".into());
-            }
-        }
-        "type" => {
-            args["text"]
-                .as_str()
-                .filter(|text| !text.is_empty())
-                .ok_or("text 인자가 필요합니다.")?;
-        }
-        "key" => {
-            args["key"]
-                .as_str()
-                .filter(|key| !key.is_empty())
-                .ok_or("key 인자가 필요합니다.")?;
-        }
-        other => return Err(format!("알 수 없는 동작: {other}")),
-    }
-    Ok(Args {
-        action: action.to_string(),
-        x: args["x"].as_i64().unwrap_or(0) as u32,
-        y: args["y"].as_i64().unwrap_or(0) as u32,
-        has_coords,
-        button: Button::parse(args["button"].as_str().unwrap_or("left"))?,
-        text: args["text"].as_str().unwrap_or("").to_string(),
-        key: args["key"].as_str().unwrap_or("").to_string(),
-        modifiers: args["modifiers"]
-            .as_array()
-            .map(|list| {
-                list.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default(),
-        delta: args["delta"].as_i64().unwrap_or(1) as i32,
-        element_ref,
-        label,
-        app: args["app"]
-            .as_str()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_string),
-    })
-}
-
-/// Validated action arguments, produced by [`validate`].
-pub struct Args {
-    pub action: String,
-    pub x: u32,
-    pub y: u32,
-    /// Whether x/y were actually supplied (the demotion fallback),
-    /// as opposed to defaulting to 0.
-    pub has_coords: bool,
-    pub button: Button,
-    pub text: String,
-    pub key: String,
-    pub modifiers: Vec<String>,
-    pub delta: i32,
-    /// Snapshot element ref (`g<generation>:e<index>`) addressing the
-    /// accessibility path.
-    pub element_ref: Option<String>,
-    /// Element label to ground against a fresh snapshot when no ref
-    /// was supplied.
-    pub label: Option<String>,
-    /// Application name filter for `snapshot`.
-    pub app: Option<String>,
-}
-
 /// Execute one action: accessibility first for ref/label-addressed
 /// actions, coordinate backend as the reported demotion fallback.
 /// All platform calls block (D-Bus, AX, UIA, input injection), so the
@@ -211,7 +109,13 @@ pub async fn execute(action: &str, args: &Value) -> Result<Value, String> {
     let action = action.to_string();
     let args = args.clone();
     tokio::task::spawn_blocking(move || {
-        execute_blocking(&action, &args, &backend, &AccessibilityPort::shared())
+        execute_blocking(
+            &action,
+            &args,
+            &backend,
+            &AccessibilityPort::shared(),
+            consent::ConsentStore::shared(),
+        )
     })
     .await
     .map_err(|_| "데스크톱 작업이 중단되었습니다.".to_string())?
@@ -225,10 +129,33 @@ pub fn execute_blocking(
     args: &Value,
     coordinate: &dyn Fn() -> Result<Arc<dyn DesktopPort>, String>,
     accessibility: &AccessibilityPort,
+    consent_store: &consent::ConsentStore,
 ) -> Result<Value, String> {
     let validated = validate(action, args)?;
     match validated.action.as_str() {
-        "status" => Ok(status(coordinate, accessibility)),
+        "consent_status" => return Ok(consent_store.status()),
+        "consent_decide" | "consent_revoke" => {
+            return consent::handle_consent_action(consent_store, &validated.action, args)
+        }
+        _ => {}
+    }
+    if matches!(
+        validated.action.as_str(),
+        "click" | "double_click" | "move" | "type" | "key" | "scroll"
+    ) {
+        let ref_app = validated
+            .element_ref
+            .as_deref()
+            .and_then(|reference| accessibility.app_for_ref(reference));
+        consent::guard_action(
+            consent_store,
+            &validated.action,
+            validated.app.as_deref(),
+            ref_app,
+        )?;
+    }
+    match validated.action.as_str() {
+        "status" => Ok(status(coordinate, accessibility, consent_store)),
         "snapshot" => accessibility.snapshot(validated.app.as_deref()),
         "click" if validated.element_ref.is_some() || validated.label.is_some() => {
             match accessibility.act(
@@ -309,6 +236,7 @@ pub fn execute_blocking(
 fn status(
     coordinate: &dyn Fn() -> Result<Arc<dyn DesktopPort>, String>,
     accessibility: &AccessibilityPort,
+    consent_store: &consent::ConsentStore,
 ) -> Value {
     let (backend_name, capabilities, screen, coordinate_error) = match coordinate() {
         Ok(port) => {
@@ -331,6 +259,7 @@ fn status(
         "screen": screen,
         "coordinateError": coordinate_error,
         "accessibility": accessibility.status(),
+        "consent": consent_store.status(),
     })
 }
 
@@ -540,7 +469,12 @@ mod tests {
 
     fn ports(
         tree: Vec<ElementNode>,
-    ) -> (FakeA11y, Arc<FakeCoordinate>, AccessibilityPort) {
+    ) -> (
+        FakeA11y,
+        Arc<FakeCoordinate>,
+        AccessibilityPort,
+        consent::ConsentStore,
+    ) {
         let a11y = FakeA11y {
             tree: Arc::new(Mutex::new(tree)),
             performed: Arc::default(),
@@ -550,24 +484,30 @@ mod tests {
             Ok(Box::new(handle.clone())
                 as Box<dyn AccessibilityBackend + Send>)
         }));
-        (a11y, Arc::new(FakeCoordinate::default()), port)
+        let store = consent::ConsentStore::new(
+            std::env::temp_dir().join(format!("dominion-desktop-test-{}.json", std::process::id())),
+        );
+        store
+            .decide("메모", consent::Decision::Allow, false)
+            .unwrap();
+        (a11y, Arc::new(FakeCoordinate::default()), port, store)
     }
 
     #[test]
     fn snapshot_then_click_by_ref_uses_accessibility_not_coordinates() {
-        let (a11y, coordinate, port) = ports(fake_tree());
+        let (a11y, coordinate, port, store) = ports(fake_tree());
         let factory = {
             let coordinate = Arc::clone(&coordinate);
             move || Ok(Arc::clone(&coordinate) as Arc<dyn DesktopPort>)
         };
-        let snapshot = execute_blocking("snapshot", &json!({}), &factory, &port).unwrap();
+        let snapshot = execute_blocking("snapshot", &json!({}), &factory, &port, &store).unwrap();
         assert_eq!(snapshot["via"], "accessibility");
         assert_eq!(snapshot["elements"].as_array().unwrap().len(), 2);
         let reference = snapshot["elements"][0]["ref"].as_str().unwrap().to_string();
         assert_eq!(reference, "g1:e0");
 
         let clicked =
-            execute_blocking("click", &json!({"ref": reference}), &factory, &port).unwrap();
+            execute_blocking("click", &json!({"ref": reference}), &factory, &port, &store).unwrap();
         assert_eq!(clicked["via"], "accessibility");
         assert_eq!(clicked["ladderStep"], "os_accessibility");
         assert_eq!(
@@ -579,13 +519,13 @@ mod tests {
 
     #[test]
     fn click_by_label_grounds_against_a_fresh_snapshot() {
-        let (a11y, coordinate, port) = ports(fake_tree());
+        let (a11y, coordinate, port, store) = ports(fake_tree());
         let factory = {
             let coordinate = Arc::clone(&coordinate);
             move || Ok(Arc::clone(&coordinate) as Arc<dyn DesktopPort>)
         };
         let clicked =
-            execute_blocking("click", &json!({"label": "저장 버튼"}), &factory, &port).unwrap();
+            execute_blocking("click", &json!({"label": "저장 버튼", "app": "메모"}), &factory, &port, &store).unwrap();
         assert_eq!(clicked["via"], "accessibility");
         assert_eq!(a11y.performed.lock().unwrap().len(), 1);
         assert!(coordinate.clicks.lock().unwrap().is_empty());
@@ -593,12 +533,12 @@ mod tests {
 
     #[test]
     fn accessibility_failure_demotes_to_supplied_coordinates() {
-        let (a11y, coordinate, port) = ports(fake_tree());
+        let (a11y, coordinate, port, store) = ports(fake_tree());
         let factory = {
             let coordinate = Arc::clone(&coordinate);
             move || Ok(Arc::clone(&coordinate) as Arc<dyn DesktopPort>)
         };
-        let snapshot = execute_blocking("snapshot", &json!({}), &factory, &port).unwrap();
+        let snapshot = execute_blocking("snapshot", &json!({}), &factory, &port, &store).unwrap();
         let reference = snapshot["elements"][0]["ref"].as_str().unwrap().to_string();
         // Element vanishes before the click: re-resolution refuses,
         // the supplied coordinates are the demotion fallback.
@@ -608,6 +548,7 @@ mod tests {
             &json!({"ref": reference, "x": 50, "y": 35}),
             &factory,
             &port,
+            &store,
         )
         .unwrap();
         assert_eq!(clicked["via"], "coordinates");
@@ -623,34 +564,35 @@ mod tests {
 
     #[test]
     fn accessibility_failure_without_coordinates_is_an_error_not_a_guess() {
-        let (a11y, coordinate, port) = ports(fake_tree());
+        let (a11y, coordinate, port, store) = ports(fake_tree());
         let factory = {
             let coordinate = Arc::clone(&coordinate);
             move || Ok(Arc::clone(&coordinate) as Arc<dyn DesktopPort>)
         };
-        let snapshot = execute_blocking("snapshot", &json!({}), &factory, &port).unwrap();
+        let snapshot = execute_blocking("snapshot", &json!({}), &factory, &port, &store).unwrap();
         let reference = snapshot["elements"][0]["ref"].as_str().unwrap().to_string();
         *a11y.tree.lock().unwrap() = vec![];
         let error =
-            execute_blocking("click", &json!({"ref": reference}), &factory, &port).unwrap_err();
+            execute_blocking("click", &json!({"ref": reference}), &factory, &port, &store).unwrap_err();
         assert!(error.contains("사라졌습니다"), "{error}");
         assert!(coordinate.clicks.lock().unwrap().is_empty());
     }
 
     #[test]
     fn type_by_ref_sets_value_and_failure_demotes_to_coordinate_typing() {
-        let (a11y, coordinate, port) = ports(fake_tree());
+        let (a11y, coordinate, port, store) = ports(fake_tree());
         let factory = {
             let coordinate = Arc::clone(&coordinate);
             move || Ok(Arc::clone(&coordinate) as Arc<dyn DesktopPort>)
         };
-        let snapshot = execute_blocking("snapshot", &json!({}), &factory, &port).unwrap();
+        let snapshot = execute_blocking("snapshot", &json!({}), &factory, &port, &store).unwrap();
         let title_ref = snapshot["elements"][1]["ref"].as_str().unwrap().to_string();
         let typed = execute_blocking(
             "type",
             &json!({"ref": title_ref, "text": "새 제목"}),
             &factory,
             &port,
+            &store,
         )
         .unwrap();
         assert_eq!(typed["via"], "accessibility");
@@ -666,19 +608,70 @@ mod tests {
         // Unknown label without coordinates: refuse, never type blind
         // into whatever happens to be focused.
         let refused = execute_blocking(
-            "type", &json!({"label": "없는 입력", "text": "본문"}), &factory, &port);
+            "type", &json!({"label": "없는 입력", "text": "본문", "app": "메모"}), &factory, &port, &store);
         assert!(refused.is_err());
         assert!(coordinate.typed.lock().unwrap().is_empty());
     }
 
     #[test]
     fn status_reports_accessibility_when_coordinate_backend_is_absent() {
-        let (_a11y, _coordinate, port) = ports(fake_tree());
+        let (_a11y, _coordinate, port, store) = ports(fake_tree());
         let factory = || Err("데스크톱 제어는 현재 Windows만 지원합니다.".to_string());
-        let status = execute_blocking("status", &json!({}), &factory, &port).unwrap();
+        let status = execute_blocking("status", &json!({}), &factory, &port, &store).unwrap();
         assert!(status["backend"].is_null());
         assert!(status["coordinateError"].as_str().is_some());
         assert_eq!(status["accessibility"]["backend"], "fake-a11y");
         assert_eq!(status["accessibility"]["permission"], "granted");
+    }
+    #[test]
+    fn consent_gate_blocks_unapproved_app_and_decide_unblocks_it() {
+        let (_a11y, coordinate, port, store) = ports(fake_tree());
+        let factory = {
+            let coordinate = Arc::clone(&coordinate);
+            move || Ok(Arc::clone(&coordinate) as Arc<dyn DesktopPort>)
+        };
+        // Coordinate click naming an unapproved app: refused, no click.
+        let blocked = execute_blocking(
+            "click",
+            &json!({"x": 10, "y": 10, "app": "브라우저"}),
+            &factory,
+            &port,
+            &store,
+        )
+        .unwrap_err();
+        assert!(blocked.contains("CONSENT_REQUIRED"), "{blocked}");
+        assert!(coordinate.clicks.lock().unwrap().is_empty());
+        // Anonymous coordinate click: refused too.
+        assert!(execute_blocking(
+            "click",
+            &json!({"x": 10, "y": 10}),
+            &factory,
+            &port,
+            &store
+        )
+        .is_err());
+        // Record the user's decision, then the same click runs.
+        let decided = execute_blocking(
+            "consent_decide",
+            &json!({"app": "브라우저", "decision": "allow", "remember": false}),
+            &factory,
+            &port,
+            &store,
+        )
+        .unwrap();
+        assert_eq!(decided["decision"], "allow");
+        assert_eq!(decided["remembered"], false);
+        execute_blocking(
+            "click",
+            &json!({"x": 10, "y": 10, "app": "브라우저"}),
+            &factory,
+            &port,
+            &store,
+        )
+        .unwrap();
+        assert_eq!(coordinate.clicks.lock().unwrap().as_slice(), &[(10, 10)]);
+        let status = execute_blocking("consent_status", &json!({}), &factory, &port, &store)
+            .unwrap();
+        assert_eq!(status["enforcement"], "enforce");
     }
 }

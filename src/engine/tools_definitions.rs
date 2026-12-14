@@ -119,10 +119,10 @@ pub fn definitions() -> Vec<Value> {
             "label": text("Element label from observe (used for takeover detection and script promotion)"),
             "expect": json!({"type": "object", "description": "Expected state change verified after click/type/press. Default: state_changed. kind none records the action as unverified.", "properties": {"kind": {"type": "string", "enum": ["state_changed", "text_contains", "url_contains", "element_appears", "none"]}, "value": {"type": "string"}}})
         }), vec!["action"])),
-        tool("computer", "Operate this computer directly like a person would (approval required). Prefer the accessibility path: snapshot lists interactive elements with refs, then click/type by ref (or label) acts on the element itself. Raw coordinates are the fallback: pass x/y alongside a ref/label to demote to a coordinate click if the element vanished, or use screenshot + coordinates on unfamiliar screens. Use status first to learn which surfaces this machine exposes.", object(json!({
-            "action": json!({"type": "string", "enum": ["status", "snapshot", "screenshot", "click", "double_click", "move", "type", "key", "scroll"]}),
-            "ref": text("Element ref from snapshot, e.g. g1:e0 (click, type). Preferred over coordinates"),
-            "app": text("Application name filter for snapshot; omit for every application"),
+        tool("computer", "Operate this computer directly like a person would (approval required). Only user-approved apps may be manipulated: a mutating action against an unapproved app fails with CONSENT_REQUIRED naming the app — ask the user, then record their decision with consent_decide (remember=true persists it, the 결정 저장 checkbox). Prefer the accessibility path: snapshot lists interactive elements with refs and owning apps, then click/type by ref (or label+app) acts on the element itself. Raw coordinates are the fallback and must name the target app: pass x/y+app alongside a ref/label to demote if the element vanished, or use screenshot + coordinates on unfamiliar screens. Use status first to learn which surfaces this machine exposes.", object(json!({
+            "action": json!({"type": "string", "enum": ["status", "snapshot", "screenshot", "click", "double_click", "move", "type", "key", "scroll", "consent_status", "consent_decide", "consent_revoke"]}),
+            "ref": text("Element ref from snapshot, e.g. g1:e0 (click, type). Preferred over coordinates; its owning app is consent-checked automatically"),
+            "app": text("Target application name: snapshot filter, consent subject, and required declaration for coordinate/key/scroll actions"),
             "x": json!({"type": "integer", "minimum": 0, "description": "Screen x coordinate in physical pixels (click, double_click, move); with ref/label it is the demotion fallback"}),
             "y": json!({"type": "integer", "minimum": 0, "description": "Screen y coordinate in physical pixels (click, double_click, move); with ref/label it is the demotion fallback"}),
             "button": json!({"type": "string", "enum": ["left", "right", "middle"], "description": "Mouse button; defaults to left"}),
@@ -130,7 +130,9 @@ pub fn definitions() -> Vec<Value> {
             "key": text("Key name: Enter, Escape, Tab, ArrowUp/Down/Left/Right, Home, End, PageUp/PageDown, Backspace, Delete, Insert, Space, F1-F20, a-z, 0-9, VolumeUp/Down/Mute, PlayPause"),
             "modifiers": json!({"type": "array", "maxItems": 3, "items": {"type": "string", "enum": ["ctrl", "alt", "shift", "win"]}, "description": "Modifier keys held while pressing key, e.g. [\"ctrl\",\"shift\"] for ctrl+shift+tab"}),
             "delta": json!({"type": "integer", "description": "Scroll notches; positive scrolls down, negative up (scroll action)"}),
-            "label": text("Element label to ground against a fresh snapshot when no ref is known, e.g. 저장 버튼 (click, type). Credential fields hand over to the human"),
+            "label": text("Element label to ground against a fresh snapshot when no ref is known, e.g. 저장 버튼 (click, type; pass app too). Credential fields hand over to the human"),
+            "decision": json!({"type": "string", "enum": ["allow", "deny"], "description": "consent_decide: the user's decision for the app"}),
+            "remember": json!({"type": "boolean", "description": "consent_decide: 결정 저장 — true persists the decision across restarts, false keeps it for this session only"}),
         }), vec!["action"])),
         tool("github_repositories","Discover connected-account repositories before selecting a file and committing edits",object(json!({
             "query":text("Optional owner or repository name fragment, max 100 characters"),

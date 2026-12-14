@@ -332,7 +332,7 @@ impl AxBackend {
             .or_else(|| attribute_string(element, "AXDescription"))
             .or_else(|| attribute_string(element, "AXValue").filter(|_| role == Role::StaticText))
             .unwrap_or_default();
-        let value = if matches!(role, Role::TextField | Role::TextArea) {
+        let value = if matches!(role, Role::TextField | Role::TextArea | Role::StaticText) {
             attribute_string(element, "AXValue")
         } else {
             None

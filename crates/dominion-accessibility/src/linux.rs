@@ -172,7 +172,7 @@ impl AtSpiBackend {
             .unwrap_or_default();
         let action_names: Vec<String> = actions.into_iter().map(|(n, _, _)| n).collect();
 
-        let value = if matches!(role, Role::TextField | Role::TextArea) {
+        let value = if matches!(role, Role::TextField | Role::TextArea | Role::StaticText) {
             let count: i32 = self
                 .properties(dest, path, TEXT)
                 .get("CharacterCount")

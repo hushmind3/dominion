@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from 'react'
+import {useCallback,useEffect,useState} from 'react'
 import {get,post} from '../api'
 import {tx} from '../i18n/uiExtra'
 
@@ -31,33 +31,23 @@ const when=(seconds:number)=>{
 /**
  * Same-account device link: this PC shares its loopback models with the owner's
  * other signed-in devices and keeps conversations/settings in step.
- * The Cloud session is handed to the local engine once per token; the token
- * itself never reaches the cloud from here.
+ * The Cloud session lives in the engine vault; this panel never sees it.
  */
-export function CloudLinkPanel({token}:{token:string}){
+export function CloudLinkPanel({signedIn}:{signedIn:boolean}){
  const [status,setStatus]=useState<LinkStatus|null>(null)
  const [message,setMessage]=useState('')
  const [busy,setBusy]=useState(false)
- const handoff=useRef('')
  const load=useCallback(async()=>{
   try{setStatus(await get<LinkStatus>('/api/cloud-link/status'))}
   catch(error){setMessage((error as Error).message)}
  },[])
  useEffect(()=>{
+  if(!signedIn)return
   let active=true
-  if(!token){
-   if(handoff.current){void fetch('/api/cloud-link/session',{method:'DELETE'}).catch(()=>{});handoff.current=''}
-   return
-  }
-  if(handoff.current!==token){
-   handoff.current=token
-   void post('/api/cloud-link/session',{token})
-    .catch(error=>{if(active)setMessage(tx('cloudlink.could.not.pass.the.cloud.session.1f6a6b', {v0: (error as Error).message}))})
-    .finally(()=>{if(active)void load()})
-  }else{void load()}
+  void load()
   const timer=window.setInterval(()=>{if(active)void load()},10000)
   return()=>{active=false;window.clearInterval(timer)}
- },[token,load])
+ },[signedIn,load])
  async function toggle(kind:'share'|'sync',enabled:boolean){
   if(!status||busy)return
   setBusy(true);setMessage('')
@@ -75,7 +65,7 @@ export function CloudLinkPanel({token}:{token:string}){
    await load()
   }catch(error){setMessage((error as Error).message)}finally{setBusy(false)}
  }
- if(!token)return null
+ if(!signedIn)return null
  return <div className="mt-3 rounded-xl border border-divider bg-white p-3 text-ui-xs">
   <div className="flex flex-wrap items-center justify-between gap-2">
    <strong className="text-ui-sm">{tx('cloudlink.my.devices.cloud.sync.036135')}</strong>

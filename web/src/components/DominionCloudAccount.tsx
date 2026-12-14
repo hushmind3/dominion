@@ -20,24 +20,23 @@ type RemoteModel={id:string;name?:string;context?:number|null;reasoning?:boolean
 const catalogProviderKind=(provider:CatalogProvider):'anthropic'|'openai'=>/anthropic/i.test(provider.id+' '+provider.api)?'anthropic':'openai'
 const cloudUrl=(import.meta.env.VITE_DOMINION_CLOUD_URL||'').replace(/\/$/,'')
 const clientId=import.meta.env.VITE_DOMINION_GOOGLE_CLIENT_ID||''
-// The Cloud session lives in localStorage: closing or reopening the window must
-// not sign the user out. sessionStorage is still read once to migrate a session
-// left by an older build, and cleared on sign-out with the rest.
-const SESSION_KEY='dominion_cloud_session'
-const readSession=()=>{
- try{return localStorage.getItem(SESSION_KEY)||sessionStorage.getItem(SESSION_KEY)||''}catch{return ''}
-}
-const writeSession=(value:string)=>{
- try{localStorage.setItem(SESSION_KEY,value)}catch{}
- try{sessionStorage.removeItem(SESSION_KEY)}catch{}
-}
-const clearSession=()=>{
- try{localStorage.removeItem(SESSION_KEY)}catch{}
- try{sessionStorage.removeItem(SESSION_KEY)}catch{}
+// The Cloud session lives only in the engine vault. The browser keeps no
+// copy: account calls (billing, identity, models) go through the engine
+// proxy, which attaches the session server-side, so external SDK scripts on
+// this page (Google, PortOne, Toss) have no session value to read from
+// localStorage/sessionStorage. A session left in storage by an older build
+// is handed to the engine once on mount and then erased.
+const LEGACY_SESSION_KEY='dominion_cloud_session'
+const takeLegacySession=()=>{
+ let value=''
+ try{value=localStorage.getItem(LEGACY_SESSION_KEY)||sessionStorage.getItem(LEGACY_SESSION_KEY)||''}catch{}
+ try{localStorage.removeItem(LEGACY_SESSION_KEY)}catch{}
+ try{sessionStorage.removeItem(LEGACY_SESSION_KEY)}catch{}
+ return value
 }
 export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initialProviderId}:{onProviderAdded:()=>Promise<unknown>;initialTab?:'cloud'|'providers';initialProviderId?:string}) {
  const button=useRef<HTMLDivElement>(null)
- const [token,setToken]=useState(()=>readSession())
+ const [signedIn,setSignedIn]=useState(false)
  const [showLoginOptions,setShowLoginOptions]=useState(false)
  const [googleClientId,setGoogleClientId]=useState(clientId)
  const [desktopClientId,setDesktopClientId]=useState('')
@@ -80,16 +79,19 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
  // All sign-in methods share one session persistence and hydration path.
  // Keep this callback stable: email polling must not restart on parent rerenders.
  const completeLogin=useCallback(async(session:string,method:'google'|'email')=>{
-  writeSession(session)
-  setToken(session);setShowLoginOptions(false)
-  // Hand the session to the local engine first: it rewrites the bearer token
-  // of every already-registered DOMINION Cloud model, so models added by an
-  // earlier sign-in stop failing with HTTP 401.
+  takeLegacySession()
+  setShowLoginOptions(false)
+  // Hand the session to the local engine, its only home from here on: it
+  // rewrites the bearer token of every already-registered DOMINION Cloud
+  // model, so models added by an earlier sign-in stop failing with HTTP 401,
+  // and the account calls below reach the cloud through its proxy.
   let rotated=0
-  try{const handoff=await post<{updated_providers?:number}>('/api/cloud-link/session',{token:session});rotated=handoff.updated_providers||0}catch{}
+  try{const handoff=await post<{updated_providers?:number}>('/api/cloud-link/session',{token:session});rotated=handoff.updated_providers||0}
+  catch(error){setMessage(tx('cloudacct.signed.in.but.failed.to.load.19517e',{v0:(error as Error).message}));return}
+  setSignedIn(true)
   setMessage((method==='google'?tx('cloudacct.signed.in.with.your.google.account.40eefb'):tx('cloudacct.signed.in.with.email.verification.61519f'))
    +(rotated?tx('cloudacct.also.refreshed.the.session.tokens.of.533f21',{v0:rotated}):''))
-  try{await Promise.all([fetchModels(session),loadBilling(session)])}
+  try{await Promise.all([fetchModels(),loadBilling()])}
   catch(error){setMessage(tx('cloudacct.signed.in.but.failed.to.load.19517e',{v0:(error as Error).message}))}
  },[])
  const emailLoginComplete=useCallback(async(session:string)=>completeLogin(session,'email'),[completeLogin])
@@ -149,20 +151,17 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   void run().catch(error=>{if(active){sessionStorage.removeItem(nativeGoogleFlightKey);setMessage((error as Error).message);setNativeFlow('')}})
   return()=>{active=false}
  },[nativeFlow,completeLogin])
- async function loadBilling(session:string){
-  const response=await fetch(cloudUrl+'/v1/billing',{headers:{Authorization:'Bearer '+session}})
-  if(!response.ok)throw Error(tx('cloudacct.could.not.load.subscription.information.0962af'))
-  setBilling(await response.json())
-  const identityResponse=await fetch(cloudUrl+'/v1/identity',{headers:{Authorization:'Bearer '+session}})
-  if(identityResponse.ok)setIdentity(await identityResponse.json())
+ async function loadBilling(){
+  try{setBilling(await get<Billing>('/api/cloud/proxy/billing'))}
+  catch(error){throw Object.assign(Error(tx('cloudacct.could.not.load.subscription.information.0962af')),{status:(error as {status?:number}).status})}
+  try{setIdentity(await get<IdentityStatus>('/api/cloud/proxy/identity'))}catch{}
  }
  async function verifyIdentity(){
-  if(!token||identityBusy)return
+  if(!signedIn||identityBusy)return
   setIdentityBusy(true);setBillingMessage('')
   try{
-   const start=await fetch(cloudUrl+'/v1/identity/start',{method:'POST',headers:{Authorization:'Bearer '+token}})
-   const config=await start.json() as {identityVerificationId?:string;storeId?:string;channelKey?:string;error?:string}
-   if(!start.ok||!config.identityVerificationId||!config.storeId||!config.channelKey)throw Error(config.error||tx('cloudacct.please.check.the.identity.verification.settings.eb64aa'))
+   const config=await post<{identityVerificationId?:string;storeId?:string;channelKey?:string;error?:string}>('/api/cloud/proxy/identity/start',{}).catch(()=>({} as {identityVerificationId?:string;storeId?:string;channelKey?:string;error?:string}))
+   if(!config.identityVerificationId||!config.storeId||!config.channelKey)throw Error(config.error||tx('cloudacct.please.check.the.identity.verification.settings.eb64aa'))
    if(!window.PortOne){
     const script=document.createElement('script');script.src='https://cdn.portone.io/v2/browser-sdk.js'
     await new Promise<void>((resolve,reject)=>{script.onload=()=>resolve();script.onerror=()=>reject(Error(tx('cloudacct.could.not.load.the.identity.verification.3ae4dc')));document.head.appendChild(script)})
@@ -170,20 +169,19 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
    if(!window.PortOne)throw Error(tx('cloudacct.the.identity.verification.sdk.is.unavailable.5f44cc'))
    const result=await window.PortOne.requestIdentityVerification({storeId:config.storeId,channelKey:config.channelKey,identityVerificationId:config.identityVerificationId})
    if(result.code)throw Error(result.message||tx('cloudacct.identity.verification.was.cancelled.or.failed.90e21a'))
-   const confirm=await fetch(cloudUrl+'/v1/identity/confirm',{method:'POST',headers:{Authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({identityVerificationId:config.identityVerificationId})})
-   if(!confirm.ok)throw Error(tx('cloudacct.could.not.verify.the.identity.verification.a98fe7'))
+   try{await post('/api/cloud/proxy/identity/confirm',{identityVerificationId:config.identityVerificationId})}
+   catch{throw Error(tx('cloudacct.could.not.verify.the.identity.verification.a98fe7'))}
    setIdentity({verified:true,verified_at:Math.floor(Date.now()/1000),provider:'portone'})
    setBillingMessage(tx('cloudacct.identity.verification.complete.fceec0'))
   }catch(e){setBillingMessage((e as Error).message)}finally{setIdentityBusy(false)}
  }
  async function startCheckout(){
-  if(!token||!billing?.checkout_enabled)return
+  if(!signedIn||!billing?.checkout_enabled)return
   if(!identity?.verified){setBillingMessage(tx('cloudacct.please.complete.identity.verification.before.paying.54139d'));return}
   setBillingBusy(true);setBillingMessage('')
   try{
-   const response=await fetch(cloudUrl+'/v1/billing/checkout',{method:'POST',headers:{Authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({plan:'pro'})})
-   if(!response.ok)throw Error(tx('cloudacct.failed.to.create.the.payment.order.e8d226'))
-   const order=await response.json() as {orderId:string;amount:number;orderName:string;customerKey:string;clientKey:string}
+   const order=await post<{orderId:string;amount:number;orderName:string;customerKey:string;clientKey:string}>('/api/cloud/proxy/billing/checkout',{plan:'pro'})
+    .catch(()=>{throw Error(tx('cloudacct.failed.to.create.the.payment.order.e8d226'))})
    if(!document.querySelector('script[data-dominion-toss]')){
     const script=document.createElement('script');script.src='https://js.tosspayments.com/v2/standard';script.dataset.dominionToss='1'
     await new Promise<void>((resolve,reject)=>{script.onload=()=>resolve();script.onerror=()=>reject(Error(tx('cloudacct.failed.to.load.the.payment.sdk.725b75')));document.head.appendChild(script)})
@@ -197,38 +195,39 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   }catch(e){setBillingMessage((e as Error).message)}finally{setBillingBusy(false)}
  }
  useEffect(()=>{
-  // A new window or a restart: restore the session the engine already holds
-  // before showing the signed-out login panel.
-  if(!cloudUrl||readSession())return
+  // A new window or a restart: ask the engine whether it holds a session.
+  // The value itself never comes back to the browser. A copy left in storage
+  // by an older build is handed over once and erased either way.
+  if(!cloudUrl)return
   let active=true
-  void get<{token?:string|null}>('/api/cloud-link/session').then(data=>{
-   if(!active||!data.token)return
-   writeSession(data.token);setToken(data.token)
-   void Promise.all([fetchModels(data.token),loadBilling(data.token)]).catch(()=>{})
-  }).catch(()=>{})
+  void (async()=>{
+   const legacy=takeLegacySession()
+   if(legacy){try{await post('/api/cloud-link/session',{token:legacy})}catch{}}
+   let linked=false
+   try{linked=Boolean((await get<{linked?:boolean}>('/api/cloud-link/session')).linked)}catch{}
+   if(!active||!linked)return
+   setSignedIn(true)
+   const params=new URLSearchParams(window.location.search)
+   const outcome=params.get('dominionPayment')
+   if(outcome){
+    window.history.replaceState(null,'',window.location.pathname+window.location.hash)
+    if(outcome==='success'){
+     const orderId=params.get('orderId'),paymentKey=params.get('paymentKey'),amount=Number(params.get('amount'))
+     if(!orderId||!paymentKey||!Number.isSafeInteger(amount)){setBillingMessage(tx('cloudacct.the.payment.information.is.invalid.b19a01'))}
+     else{
+      try{await post('/api/cloud/proxy/billing/confirm',{orderId,paymentKey,amount});setBillingMessage(tx('cloudacct.payment.confirmed.your.pro.subscription.is.06d885'));await loadBilling()}
+      catch{setBillingMessage(tx('cloudacct.an.error.occurred.while.confirming.the.133ce5',{v0:orderId}))}
+     }
+    }else setBillingMessage(tx('cloudacct.the.payment.was.cancelled.or.failed.e29138'))
+   }
+   try{await Promise.all([fetchModels(),loadBilling()])}
+   catch(error){if(active&&Number((error as {status?:number}).status)===401)setSignedIn(false)}
+  })()
   return()=>{active=false}
  },[])
- useEffect(()=>{
-  const saved=readSession()
-  if(!saved||!cloudUrl)return
-  const params=new URLSearchParams(window.location.search)
-  const outcome=params.get('dominionPayment')
-  if(outcome){
-   window.history.replaceState(null,'',window.location.pathname+window.location.hash)
-   if(outcome==='success'){
-    const orderId=params.get('orderId'),paymentKey=params.get('paymentKey'),amount=Number(params.get('amount'))
-    if(!orderId||!paymentKey||!Number.isSafeInteger(amount)){setBillingMessage(tx('cloudacct.the.payment.information.is.invalid.b19a01'));return}
-    void fetch(cloudUrl+'/v1/billing/confirm',{method:'POST',headers:{Authorization:'Bearer '+saved,'content-type':'application/json'},body:JSON.stringify({orderId,paymentKey,amount})})
-     .then(async response=>{if(!response.ok)throw Error(tx('cloudacct.an.error.occurred.while.confirming.the.133ce5',{v0:orderId}));setBillingMessage(tx('cloudacct.payment.confirmed.your.pro.subscription.is.06d885'));await loadBilling(saved)})
-     .catch(e=>setBillingMessage((e as Error).message))
-   }else setBillingMessage(tx('cloudacct.the.payment.was.cancelled.or.failed.e29138'))
-  }
-  void Promise.all([fetchModels(saved),loadBilling(saved)]).catch(()=>{clearSession();setToken('')})
- },[])
-  async function fetchModels(session:string){
-  const response=await fetch(cloudUrl+'/v1/models',{headers:{Authorization:'Bearer '+session}})
-  if(!response.ok)throw Error(tx('cloudacct.could.not.load.the.model.list.e27878'))
-  const data=await response.json() as {data:Model[]}
+  async function fetchModels(){
+  const data=await get<{data:Model[]}>('/api/cloud/proxy/models')
+   .catch((error:Error)=>{throw Object.assign(Error(tx('cloudacct.could.not.load.the.model.list.e27878')),{status:(error as {status?:number}).status})})
   const unique=[...new Map((data.data||[]).map(m=>[m.id.trim().toLowerCase(),m])).values()]
   setModels(unique)
   setSelected(previous=>unique.some(m=>m.id===previous)?previous:(unique[0]?.id||''))
@@ -263,7 +262,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   return()=>{active=false;script.remove()}
  },[showLoginOptions,googleClientId,desktopGoogleReady,completeLogin])
  function logout(){
-  clearSession();setIdentity(null);setBilling(null);setToken('');setModels([]);setSelected('');setModelSearch('');setMessage(tx('cloudacct.signed.out.of.dominion.cloud.6e8886'));
+  takeLegacySession();setIdentity(null);setBilling(null);setSignedIn(false);setModels([]);setSelected('');setModelSearch('');setMessage(tx('cloudacct.signed.out.of.dominion.cloud.6e8886'));
   void del('/api/cloud-link/session').catch(()=>{})
   window.google?.accounts.id.disableAutoSelect?.()
  }
@@ -404,7 +403,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   }catch(error){setRouterMessage((error as Error).message)}finally{setRouterBusy(false)}
  }
  async function register(){
-  if(!token||!selected)return
+  if(!signedIn||!selected)return
   setBusy(true);setMessage('')
   // The relay publishes a readable name next to the routing id; keep the id
   // for requests and use the name only for what the owner sees.
@@ -413,13 +412,13 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
    const existing=await get<Array<{id:string;baseUrl:string;model:string}>>('/api/providers')
    const match=existing.find(p=>p.baseUrl.replace(/\/$/,'')===cloudUrl+'/v1'&&p.model===selected)
    if(match){
-    await post('/api/providers',{id:match.id,name:'DOMINION Cloud · '+label,baseUrl:cloudUrl+'/v1',kind:'openai',apiKey:token,model:selected,enabled:true,local:false,toolMode:'compat'})
+    await post('/api/providers',{id:match.id,name:'DOMINION Cloud · '+label,baseUrl:cloudUrl+'/v1',kind:'openai',model:selected,enabled:true,local:false,toolMode:'compat'})
     setRegistered({providerId:match.id,model:selected,source:'cloud'})
     await onProviderAdded()
     setMessage(tx('cloudacct.refreshed.the.existing.model.s.sign.fb2369'))
     return
    }
-   const saved=await post<{id:string}>('/api/providers',{name:'DOMINION Cloud · '+label,baseUrl:cloudUrl+'/v1',kind:'openai',apiKey:token,model:selected,enabled:true,local:false,toolMode:'compat'})
+   const saved=await post<{id:string}>('/api/providers',{name:'DOMINION Cloud · '+label,baseUrl:cloudUrl+'/v1',kind:'openai',model:selected,enabled:true,local:false,toolMode:'compat'})
    setRegistered({providerId:saved.id,model:selected,source:'cloud'})
    await onProviderAdded()
    setMessage(tx('cloudacct.the.model.was.registered.select.it.7ff240'))
@@ -433,9 +432,9 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
  const filteredRouterModels=routerModels.filter(model=>(model.id+' '+(model.name||'')).toLowerCase().includes(routerSearch.toLowerCase()))
  const goToRegisteredChat=()=>{if(registered)window.location.hash='#/chat?'+new URLSearchParams({provider:registered.providerId,model:registered.model})}
  return <section className="rounded-xl border border-divider bg-surface p-4">
-  {managementTab==='cloud'&&<><strong className="text-ui-sm">{token?tx('cloudacct.dominion.cloud.my.account.2a84bc'):tx('cloudacct.dominion.cloud.easy.sign.in.ce0d0c')}</strong>
-  <p className="mt-1 text-ui-xs text-muted">{token?tx('cloudacct.you.are.signed.in.manage.cloud.8ba90d'):tx('cloudacct.without.signing.in.you.can.still.9ae5fa')}</p>
-  {!token&&cloudUrl&&<div className="mt-3">
+  {managementTab==='cloud'&&<><strong className="text-ui-sm">{signedIn?tx('cloudacct.dominion.cloud.my.account.2a84bc'):tx('cloudacct.dominion.cloud.easy.sign.in.ce0d0c')}</strong>
+  <p className="mt-1 text-ui-xs text-muted">{signedIn?tx('cloudacct.you.are.signed.in.manage.cloud.8ba90d'):tx('cloudacct.without.signing.in.you.can.still.9ae5fa')}</p>
+  {!signedIn&&cloudUrl&&<div className="mt-3">
    <button type="button" onClick={()=>setShowLoginOptions(true)} className="rounded-lg bg-brand px-4 py-2 text-ui-xs font-semibold text-white">{tx('cloudacct.sign.up.sign.in.c9f21c')}</button>
    {showLoginOptions&&<div role="dialog" aria-modal="true" aria-label={tx('cloudacct.dominion.sign.up.and.sign.in.69981c')} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" onClick={()=>setShowLoginOptions(false)}>
     <div className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl" onClick={event=>event.stopPropagation()}>
@@ -455,7 +454,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
    </div>}
   </div>}
   {!cloudUrl&&<p className="mt-2 text-ui-xs text-muted">{tx('cloudacct.the.dominion.cloud.server.address.is.6bcdb4')}</p>}
-  {token&&<div className="mt-3 flex flex-wrap items-center gap-2">
+  {signedIn&&<div className="mt-3 flex flex-wrap items-center gap-2">
    <input aria-label={tx('cloudacct.search.models.3efaaf')} value={modelSearch} onChange={e=>setModelSearch(e.target.value)} placeholder={tx('cloudacct.search.by.model.name.or.provider.0f1788')} className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-ui-xs"/>
    <select aria-label={tx('cloudacct.model.pricing.filter.995a98')} value={modelFilter} onChange={e=>setModelFilter(e.target.value as 'all'|'free'|'paid')} className="rounded-lg border px-3 py-2 text-ui-xs">
     <option value="all">{tx('cloudacct.all.934dd2')}</option><option value="free">{tx('cloudacct.free.9caae3')}</option><option value="paid">{tx('cloudacct.paid.4b1c98')}</option>
@@ -466,14 +465,14 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
    </select>
    <button type="button" disabled={busy||!selected||!models.some(model=>model.id===selected&&(modelFilter==='all'||(modelFilter==='free'?model.free:!model.free))&&(model.id+' '+(model.name||'')+' '+(model.provider||'')).toLowerCase().includes(modelSearch.toLowerCase()))} onClick={()=>void register()} className="rounded-lg bg-brand px-3 py-2 text-ui-xs font-semibold text-white disabled:opacity-50">{tx('cloudacct.register.model.35a203')}</button>
   </div>}
-  {token&&<div className="mt-3 rounded-xl border border-divider bg-white p-3 text-ui-xs">
+  {signedIn&&<div className="mt-3 rounded-xl border border-divider bg-white p-3 text-ui-xs">
    <div className="flex flex-wrap items-center justify-between gap-2"><span>{tx('cloudacct.my.subscription.607104')}<strong>{billing?.plan==='pro'?'Pro':tx('cloudacct.free.9caae3')}</strong>{billing?.valid_until&&billing.plan==='pro'?tx('cloudacct.expires.v0.8f4def',{v0:new Date(billing.valid_until*1000).toLocaleDateString('ko-KR')}):''}</span>
     <button type="button" className="rounded-lg border px-3 py-2" onClick={()=>setShowCheckout(true)}>{tx('cloudacct.plans.payment.817669')}</button></div>
    <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-muted">{tx('cloudacct.identity.verification.for.paid.use.0813cb')}{identity?.verified?tx('cloudacct.done.8d8680'):tx('cloudacct.not.done.1c20b3')}</span>{!identity?.verified&&<button type="button" disabled={identityBusy} onClick={()=>void verifyIdentity()} className="rounded-lg border px-3 py-2">{identityBusy?tx('cloudacct.verifying.764451'):tx('cloudacct.pass.easy.identity.verification.ba75f6')}</button>}</div>
    {billingMessage&&<p role="status" className="mt-2">{billingMessage}</p>}
   </div>}
-  {token&&billing&&<p className="mt-2 text-ui-xs text-muted" role="status">{tx('cloudacct.dominion.free.ai.v0.v1.used.3b6c19',{v0:billing.free_daily_used ?? 0,v1:billing.free_daily_limit ?? 20,v2:billing.free_daily_remaining ?? 0})}</p>}
-  {token&&showCheckout&&<div role="dialog" aria-modal="true" aria-label={tx('cloudacct.dominion.subscription.payment.2665af')} className="mt-3 rounded-xl border border-divider bg-white p-4">
+  {signedIn&&billing&&<p className="mt-2 text-ui-xs text-muted" role="status">{tx('cloudacct.dominion.free.ai.v0.v1.used.3b6c19',{v0:billing.free_daily_used ?? 0,v1:billing.free_daily_limit ?? 20,v2:billing.free_daily_remaining ?? 0})}</p>}
+  {signedIn&&showCheckout&&<div role="dialog" aria-modal="true" aria-label={tx('cloudacct.dominion.subscription.payment.2665af')} className="mt-3 rounded-xl border border-divider bg-white p-4">
    <div className="flex items-center justify-between"><strong>{tx('cloudacct.dominion.pro.subscription.payment.9ff0a0')}</strong><button type="button" onClick={()=>setShowCheckout(false)}>{tx('cloudacct.close.94b7db')}</button></div>
    <p className="mt-2 text-ui-xs">{tx('cloudacct.the.free.plan.remains.available.pro.75f920')}</p>
    <p className="mt-2 text-ui-base font-semibold">{tx('cloudacct.v0.krw.30.days.c35657',{v0:billing?.pro_price_krw?.toLocaleString('ko-KR')||tx('cloudacct.price.not.set.9109c7')})}</p>
@@ -482,9 +481,9 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
     :<p className="mt-2 text-ui-xs text-muted">{tx('cloudacct.payments.are.not.open.yet.you.33d696')}</p>}
   </div>}
   {registered?.source==='cloud'&&<button type="button" onClick={goToRegisteredChat} className="mt-2 rounded-lg bg-brand px-3 py-2 text-ui-xs font-semibold text-white">{tx('cloudacct.chat.with.the.registered.model.a00b6a')}</button>}
-  {token&&<CloudLinkPanel token={token}/>}
-  {token&&<CloudAppConnections key={token} cloudUrl={cloudUrl} token={token}/>}
-  {token&&<button type="button" className="mt-3 rounded-lg border px-3 py-2 text-ui-xs" onClick={logout}>{tx('cloudacct.sign.out.3879f0')}</button>}
+  {signedIn&&<CloudLinkPanel signedIn={signedIn}/>}
+  {signedIn&&<CloudAppConnections/>}
+  {signedIn&&<button type="button" className="mt-3 rounded-lg border px-3 py-2 text-ui-xs" onClick={logout}>{tx('cloudacct.sign.out.3879f0')}</button>}
   </>}
   {managementTab==='providers'&&<div className="mt-4 border-t border-divider pt-4">
 

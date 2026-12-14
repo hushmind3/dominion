@@ -364,6 +364,16 @@ mod tests {
         eprintln!("computer snapshot: {snapshot}");
         assert_eq!(snapshot["backend"], "linux-x11-windows");
         let reference = snapshot["elements"][0]["ref"].as_str().unwrap().to_string();
+        // Per-app consent: the test window must be approved first,
+        // exactly like a real app (session-only decision).
+        let app = snapshot["elements"][0]["app"].as_str().unwrap().to_string();
+        assert!(!app.is_empty(), "snapshot element must name its app");
+        runtime
+            .block_on(super::super::execute(
+                "consent_decide",
+                &serde_json::json!({"app": app, "decision": "allow", "remember": false}),
+            ))
+            .unwrap();
         assert_eq!(snapshot["elements"][0]["name"], "DOMINION linux desktop e2e");
         let clicked = runtime
             .block_on(super::super::execute(

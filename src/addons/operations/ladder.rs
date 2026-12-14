@@ -30,6 +30,10 @@ pub fn step_for_args(tool: &str, action: &str, args: &Value) -> LadderStep {
         ("browser_control", "screenshot") => LadderStep::ScreenshotZoom,
         ("browser_control", _) => LadderStep::BrowserDom,
         ("computer", "snapshot") => LadderStep::OsAccessibility,
+        // Consent bookkeeping touches no desktop surface.
+        ("computer", "consent_status" | "consent_decide" | "consent_revoke") => {
+            LadderStep::ApiCli
+        }
         ("computer", "click" | "type")
             if args["ref"].as_str().is_some_and(|v| !v.trim().is_empty())
                 || args["label"].as_str().is_some_and(|v| !v.trim().is_empty()) =>

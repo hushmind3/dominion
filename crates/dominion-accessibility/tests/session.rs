@@ -73,14 +73,17 @@ fn snapshot_prunes_non_interactive_and_mints_generation_refs() {
     let (mut s, _h) = session(app_with(vec![
         node("b1", Role::Button, "저장", 0),
         node("t1", Role::StaticText, "설명 문구", 100),
+        node("t2", Role::StaticText, "", 150),
         node("e1", Role::TextField, "제목", 200),
     ]));
     let snap = s.snapshot(None).unwrap();
     assert_eq!(snap.generation, 1);
-    assert_eq!(snap.total_nodes, 5);
-    assert_eq!(snap.elements.len(), 2, "static text pruned");
+    assert_eq!(snap.total_nodes, 6);
+    // Named static text stays: it is the state verify-after-act
+    // reads. Unnamed static text is still pruned.
+    assert_eq!(snap.elements.len(), 3, "named static text kept");
     assert_eq!(snap.elements[0].element_ref.id, "g1:e0");
-    assert_eq!(snap.diff.added.len(), 2);
+    assert_eq!(snap.diff.added.len(), 3);
     assert!(snap.estimated_tokens <= 4_000);
 
     let snap2 = s.snapshot(None).unwrap();

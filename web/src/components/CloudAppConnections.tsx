@@ -1,18 +1,23 @@
 import {useEffect,useState} from 'react'
+import {get,post} from '../api'
 import {Button,TextInput} from './Primitives'
 import {tx} from '../i18n/uiExtra'
 type Link={id:string;app_name:string;status?:string;expires_at:number}
-export function CloudAppConnections({cloudUrl,token}:{cloudUrl:string;token:string}){
+export function CloudAppConnections(){
  const [code,setCode]=useState(''),[preview,setPreview]=useState<Link|null>(null),[items,setItems]=useState<Link[]>([])
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[supported,setSupported]=useState<boolean|null>(null)
+ // Through the engine proxy: the browser holds no Cloud session value.
  const call=async<T,>(path:string,body?:unknown):Promise<T>=>{
-  const r=await fetch(cloudUrl+'/v1/apps'+path,{redirect:'error',headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{method:'POST',body:JSON.stringify(body)})})
-  if(r.status===404&&path===''){setSupported(false);throw Error(tx('cloudapps.app.connections.are.not.deployed.on.c034c9'))}
-  const data=await r.json();if(!r.ok)throw Error(data.error||'Cloud HTTP '+r.status)
-  setSupported(true);return data as T
+  try{
+   const data=body===undefined?await get<T>('/api/cloud/proxy/apps'+path):await post<T>('/api/cloud/proxy/apps'+path,body)
+   setSupported(true);return data
+  }catch(error){
+   if(path===''&&Number((error as {status?:number}).status)===404){setSupported(false);throw Error(tx('cloudapps.app.connections.are.not.deployed.on.c034c9'))}
+   throw error
+  }
  }
  const reload=async()=>{const data=await call<{items:Link[]}>('');setItems(data.items||[])}
- useEffect(()=>{void reload().catch(e=>setMessage(e.message))},[cloudUrl,token])
+ useEffect(()=>{void reload().catch(e=>setMessage(e.message))},[])
  const run=async(action:()=>Promise<void>)=>{if(busy)return;setBusy(true);setMessage('');try{await action()}catch(e){setMessage((e as Error).message)}finally{setBusy(false)}}
  return <section className="mt-3 grid gap-2 rounded-xl border border-divider bg-white p-3 text-xs" aria-label={tx('cloudapps.cloud.external.app.connections.b7c24e')}>
   <strong>{tx('cloudapps.external.app.connections.dominion.assist.4b5eb8')}</strong>

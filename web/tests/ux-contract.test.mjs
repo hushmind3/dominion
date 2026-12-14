@@ -80,6 +80,20 @@ test('disconnected payment and login are not dead buttons',()=>{
  assert.match(cloud,/billing\?\.checkout_enabled/)
 })
 
+test('cloud session is never stored in the browser',()=>{
+ // The session lives in the engine vault; account calls go through its
+ // proxy. Nothing may write the session to web storage or send it as a
+ // bearer token from the page, where external SDK scripts could read it.
+ for(const file of ['../src/components/DominionCloudAccount.tsx','../src/components/CloudAppConnections.tsx','../src/components/CloudLinkPanel.tsx']){
+  const src=read(file)
+  assert.doesNotMatch(src,/localStorage\.setItem|sessionStorage\.setItem\(LEGACY|Authorization:'Bearer '/,file)
+ }
+ const cloud=read('../src/components/DominionCloudAccount.tsx')
+ for(const path of ['billing','identity','identity/start','identity/confirm','billing/checkout','billing/confirm','models'])
+  assert.match(cloud,new RegExp('/api/cloud/proxy/'+path.replace('/','\\/')),path)
+ assert.match(read('../src/components/CloudAppConnections.tsx'),/\/api\/cloud\/proxy\/apps/)
+})
+
 test('cards do not pad empty space to line up',()=>{
  for(const file of [
   '../src/components/OAuthConnectionCard.tsx',

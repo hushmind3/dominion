@@ -126,14 +126,14 @@ fn save(state: &AppState, value: &LinkState) {
     let _ = write();
 }
 
-fn token(state: &AppState) -> Option<String> {
+pub(crate) fn token(state: &AppState) -> Option<String> {
     state
         .read_secret(SESSION_SECRET)
         .map(|value| value.trim().to_string())
         .filter(|value| value.len() >= 32)
 }
 
-fn url(path: &str) -> String {
+pub(crate) fn url(path: &str) -> String {
     format!("{CLOUD}{path}")
 }
 
@@ -676,7 +676,7 @@ pub fn start(state: AppState) {
 
 #[derive(Deserialize)]
 pub struct SessionBody {
-    token: String,
+    pub(crate) token: String,
 }
 
 pub async fn set_session(State(state): State<AppState>, Json(body): Json<SessionBody>) -> Response {
@@ -715,13 +715,6 @@ fn rotate_cloud_provider_keys(state: &AppState, session: &str) -> usize {
         state.store.audit("cloud.session_providers_rotated", json!({"providers": rotated}));
     }
     rotated
-}
-
-/// Hands the stored session back to the local UI so a new window (or a restart
-/// after this browser lost its storage) does not look signed out while the
-/// engine still holds a valid session.
-pub async fn get_session(State(state): State<AppState>) -> Response {
-    Json(json!({"token": token(&state)})).into_response()
 }
 
 pub async fn clear_session(State(state): State<AppState>) -> Response {

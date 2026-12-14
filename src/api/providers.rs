@@ -1332,6 +1332,14 @@ pub async fn save_provider(State(state): State<AppState>, Json(body): Json<Value
         map.remove("credentialSourceId");
     }
     let mut fresh_key: Option<String> = None;
+    // A DOMINION Cloud model registered without a key takes the session the
+    // engine already holds; the browser never carries the session value.
+    if body.get("apiKey").is_none() {
+        if let Some(session) = super::cloud_proxy::provider_session(&state, parsed.as_str()) {
+            state.save_secret(&format!("provider:{id}"), &session);
+            fresh_key = Some(session);
+        }
+    }
     if let Some(api_key) = body.get("apiKey").and_then(|value| value.as_str()) {
         if api_key.starts_with("••") {
             // Masked placeholder sent back by the UI: keep the stored secret.

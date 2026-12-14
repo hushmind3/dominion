@@ -15,6 +15,7 @@ use dominion_accessibility::{
     PermissionStatus,
 };
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 type BoxedBackend = Box<dyn AccessibilityBackend + Send>;
@@ -27,6 +28,11 @@ type Factory = Box<dyn Fn() -> Result<BoxedBackend, String> + Send + Sync>;
 pub struct AccessibilityPort {
     factory: Factory,
     session: Mutex<Option<Session>>,
+    /// ref → owning app, from the latest snapshot. The consent
+    /// gate resolves a ref-addressed action's target app from
+    /// here; a ref the snapshot never minted resolves to `None`
+    /// and the gate refuses it as anonymous.
+    ref_apps: Mutex<HashMap<String, String>>,
 }
 
 impl AccessibilityPort {
@@ -34,6 +40,7 @@ impl AccessibilityPort {
         AccessibilityPort {
             factory,
             session: Mutex::new(None),
+            ref_apps: Mutex::new(HashMap::new()),
         }
     }
 
@@ -100,6 +107,11 @@ impl AccessibilityPort {
             let snapshot = session
                 .snapshot(app_filter)
                 .map_err(|error| error.to_string())?;
+            if let Ok(mut ref_apps) = self.ref_apps.lock() {
+                for element in &snapshot.elements {
+                    ref_apps.insert(element.element_ref.id.clone(), element.app.clone());
+                }
+            }
             Ok(json!({
                 "ok": true,
                 "via": "accessibility",
@@ -129,6 +141,16 @@ impl AccessibilityPort {
                 },
             }))
         })
+    }
+
+    /// Owning app of a snapshot ref, for the consent gate.
+    pub fn app_for_ref(&self, element_ref: &str) -> Option<String> {
+        self.ref_apps
+            .lock()
+            .ok()?
+            .get(element_ref)
+            .cloned()
+            .filter(|app| !app.trim().is_empty())
     }
 
     /// Act on an element addressed by snapshot ref, or by label grounded
