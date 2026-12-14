@@ -508,9 +508,9 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
   // Conversational setup: settings by talking. Deterministic commands
   // (create room/agent, rename, persona, pasted-image avatar) are handled
   // by the engine and never reach the agents as chat.
-  if(/(그룹방|대화방|에이전트).*(만들어|생성)|이름.*(바꿔|변경)|(아이콘|아바타).*(이걸로|적용)|페르소나.*(설정|바꿔)/.test(contents)){
+  if(/(그룹방|대화방|에이전트).*(만들어|생성)|이름.*(바꿔|변경)|(아이콘|아바타).*(이걸로|적용)|페르소나.*(설정|바꿔)|모델 추천|맞는 모델|모델 골라/.test(contents)){
    try{const setup=await post<{handled:boolean;message?:string;error?:string}>('/api/setup/command',{text:contents,attachmentIds})
-    if(setup.handled){setInput('');if(setup.error)setError(setup.error);await load();await onSaved();setSending(false);return}
+    if(setup.handled){setInput('');if(setup.error||setup.message)setError(setup.error||setup.message||'');await load();await onSaved();setSending(false);return}
    }catch{/* fall through to normal chat */}
   }
   if(!sendAttempt.current||sendAttempt.current.input!==contents||JSON.stringify(sendAttempt.current.targets)!==JSON.stringify(recipients)||JSON.stringify(sendAttempt.current.attachmentIds)!==JSON.stringify(attachmentIds)||sendAttempt.current.reasoningEffort!==(reasoningEffort||undefined)||sendAttempt.current.thinking!==conversationThinking(reasoningEffort,thinkingEnabled)||sendAttempt.current.reasoningLanguage!==(reasoningKo?'ko':'default'))sendAttempt.current={input:contents,targets:recipients,attachmentIds,id:crypto.randomUUID(),reasoningLanguage:reasoningKo?'ko':'default',reasoningEffort:reasoningEffort||undefined,thinking:conversationThinking(reasoningEffort,thinkingEnabled)}

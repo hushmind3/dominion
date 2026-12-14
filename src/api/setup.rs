@@ -49,6 +49,27 @@ pub enum SetupCommand {
     SetPersona { agent: String, persona: String },
     SetAvatar { agent: String },
     CreateSessionProfile { id: String, origin: String },
+    RecommendModelPack,
+}
+
+/// Consumer onboarding pack: named presets only, never typed numbers.
+/// Sized from the memory a model may actually plan against (fast
+/// budget), with disk as a hard gate. Unknown hardware stays honest
+/// instead of inventing a recommendation.
+pub fn model_pack(fast_bytes: u64, disk_free_bytes: u64) -> (&'static str, &'static str, &'static str) {
+    const GIB: u64 = 1024 * 1024 * 1024;
+    if fast_bytes == 0 {
+        return ("확인 필요", "이 기계의 메모리를 읽지 못했어", "연결된 모델로 먼저 시작하고, 로컬 모델은 실측 뒤에 고를게");
+    }
+    if disk_free_bytes > 0 && disk_free_bytes < 4 * GIB {
+        return ("가볍게", "저장 공간이 부족해 큰 모델은 받지 않을게", "공간을 비우거나 연결된 모델로 시작해줘");
+    }
+    match fast_bytes / GIB {
+        0..=5 => ("가볍게", "작은 모델이 이 기계에 맞아", "허브에서 최신 소형 모델을 골라 연결할게"),
+        6..=11 => ("보통", "일상 대화와 가벼운 작업에 맞는 크기야", "허브에서 최신 중형 모델을 골라 연결할게"),
+        12..=23 => ("강하게", "긴 작업과 그룹 회의까지 맡길 수 있어", "허브에서 최신 대형 모델을 골라 연결할게"),
+        _ => ("최대로", "큰 모델과 여러 에이전트를 함께 돌릴 수 있어", "허브에서 최신 최대 모델을 골라 연결할게"),
+    }
 }
 
 pub fn parse(text: &str) -> Option<SetupCommand> {
@@ -109,6 +130,10 @@ pub fn parse(text: &str) -> Option<SetupCommand> {
         let name = after(t, &["이름은 ", "이름 ", "이름:"]).unwrap_or_else(|| "새 에이전트".into());
         let role = after(t, &["역할은 ", "역할 ", "역할:"]);
         return Some(SetupCommand::CreateAgent { name, role });
+    }
+    // Conversational onboarding: "내 컴퓨터에 맞는 모델 추천해줘"
+    if has(&["모델 추천", "맞는 모델", "모델 골라", "로컬 모델 시작", "처음 설정"]) {
+        return Some(SetupCommand::RecommendModelPack);
     }
     // Create room: "그룹방 만들어줘 이름은 나자릭" / "나자릭 그룹방 만들어줘"
     if has(&["그룹방", "그룹 방", "대화방"]) && has(&["만들어", "생성", "열어"]) {
@@ -178,6 +203,14 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
                 Ok(json!({"handled": true, "kind": "session_profile", "profile": profile,
                           "message": format!("세션 '{id}' 만들었어. 한 번 로그인하면 그다음부터 에이전트가 그 세션으로 일해.")}))
             }
+            SetupCommand::RecommendModelPack => {
+                let hardware = crate::engine::stage_hij::detect_hardware(&state);
+                let (pack, fit, next) = model_pack(hardware.fast_budget_bytes(), hardware.disk_free_bytes);
+                Ok(json!({"handled": true, "kind": "model_pack",
+                          "pack": pack, "fitKo": fit, "nextKo": next,
+                          "hardware": crate::engine::stage_hij::hardware_json(&hardware),
+                          "message": format!("'{pack}' 팩이 맞아. {fit}. {next}. 숫자 설정은 없어 — 연결할지만 정하면 돼.")}))
+            }
             SetupCommand::SetAvatar { agent: name } => {
                 let agent = find_agent(&state, &name).ok_or_else(|| format!("'{name}' 에이전트를 못 찾았어."))?;
                 let attachment_id = body["attachmentIds"].as_array()
@@ -233,6 +266,17 @@ mod tests {
             Some(SetupCommand::CreateRoom { name: "우리 팀".into() }));
         assert_eq!(parse("에이전트 만들어줘 이름은 참모 역할은 회의 진행"),
             Some(SetupCommand::CreateAgent { name: "참모".into(), role: Some("회의 진행".into()) }));
+    }
+    #[test]
+    fn model_pack_is_preset_only_and_honest() {
+        const GIB: u64 = 1024 * 1024 * 1024;
+        assert_eq!(parse("내 컴퓨터에 맞는 모델 추천해줘"), Some(SetupCommand::RecommendModelPack));
+        assert_eq!(model_pack(0, 100 * GIB).0, "확인 필요");
+        assert_eq!(model_pack(4 * GIB, 100 * GIB).0, "가볍게");
+        assert_eq!(model_pack(8 * GIB, 100 * GIB).0, "보통");
+        assert_eq!(model_pack(16 * GIB, 100 * GIB).0, "강하게");
+        assert_eq!(model_pack(32 * GIB, 100 * GIB).0, "최대로");
+        assert_eq!(model_pack(32 * GIB, 2 * GIB).0, "가볍게");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {
