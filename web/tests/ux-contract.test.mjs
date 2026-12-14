@@ -305,6 +305,11 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/for\(const item of routineApprovals\)await resolveApproval\(item\.id,true\)/)
  assert.match(tray,/일상 승인 \$\{routineApprovals\.length\}건을 한 번에 허용/)
  assert.match(tray,/승인 \$\{approvals\.length-3\}건 더 있어요/)
+ // Loop48: a failed row says why in one plain, redacted line where
+ // it is seen; no blind retry button repeats side effects.
+ assert.match(tray,/job\.status==='failed'&&job\.error/)
+ assert.match(tray,/redactInlineCredentials\(translateError\(job\.error\)\)/)
+ assert.doesNotMatch(tray,/다시 시도|Retry/)
  assert.ok(tray.indexOf('approvals.slice(0,3)')<tray.indexOf('rows.map(job=>'))
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')

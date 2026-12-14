@@ -2,6 +2,8 @@ import {useCallback,useEffect,useRef,useState} from 'react'
 import {Check,ChevronDown,Hand,LoaderCircle,Square,TriangleAlert} from 'lucide-react'
 import {get,post,resolveApproval,type Approval} from '../api'
 import {useLocale} from '../i18n'
+import {translateError} from '../i18n/errors'
+import {redactInlineCredentials} from '../runEventPresentation'
 import {Button} from './Primitives'
 
 type TrayJob={
@@ -10,10 +12,15 @@ type TrayJob={
  createdAt?:string
  updatedAt?:string
  sessionId?:string
+ error?:string
  input?:{goal?:string;prompt?:string;sessionId?:string}
 }
 const ACTIVE=new Set(['queued','running','planning','reviewing','repairing'])
 // Needs-you first: failures outrank running work, done comes last.
+// A failed row also says why in one plain line — redacted and
+// translated, never the raw error — so the user need not open
+// operations just to learn what broke. No blind retry is offered:
+// repeating a step with side effects can do it twice.
 const rank=(job:TrayJob)=>job.status==='failed'?0:ACTIVE.has(job.status||'')?1:2
 const stamp=(job:TrayJob)=>job.updatedAt||job.createdAt||''
 type TrayApproval=Approval&{requestedAt?:string}
@@ -234,6 +241,9 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
       className="min-w-0 flex-1 text-left">
       <span className="block truncate text-ui-xs text-ink-muted">{title}</span>
       <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)+runningSpan(job,en)}</span>
+      {job.status==='failed'&&job.error&&<span className="mt-0.5 block truncate text-ui-micro text-rose-700">
+       {redactInlineCredentials(translateError(job.error))}
+      </span>}
      </button>
      {stoppable&&<Button variant="secondary" size="sm" type="button"
        disabled={!!busyId} onClick={()=>void stop(job)}>
