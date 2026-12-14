@@ -20,7 +20,7 @@
     "test:stream": "node --experimental-strip-types --test tests/refresh-events.test.mjs tests/sse-frames.test.mjs tests/run-event-presentation.test.mjs tests/run-event-pages.test.mjs tests/execution-status.test.mjs tests/model-vision.test.mjs tests/job-evidence.test.mjs tests/clipboard-images.test.mjs",
     "test:frontend-fast": "npm run test:voice && npm run test:stream && npm run test:ia",
     "test": "cargo test --release --manifest-path ../Cargo.toml",
-    "check": "npm run gate:frontend && npm run gate:ratchet && npm run typecheck && npm test && npm run build",
+    "check": "npm run gate:frontend && npm run gate:ratchet && npm run gate:quality && npm run typecheck && npm test && npm run build",
     "gate:engine": "cargo test --release --manifest-path ../Cargo.toml --test e2e",
     "desktop:prepare": "node ../scripts/prepare-desktop.mjs",
     "desktop:dev": "node ../scripts/build-desktop.mjs --dev",
@@ -29,7 +29,8 @@
     "dist:windows": "node ../scripts/build-desktop.mjs --bundles nsis,msi",
     "gate:frontend": "node ../scripts/check-frontend-consistency.mjs",
     "test:ia": "node --experimental-strip-types --test tests/ia-contract.test.mjs tests/connections-ui.test.mjs tests/stage-hij.test.mjs tests/ux-contract.test.mjs",
-    "gate:ratchet": "node ../scripts/check-code-ratchet.mjs"
+    "gate:ratchet": "node ../scripts/check-code-ratchet.mjs",
+    "gate:quality": "node ../scripts/check-code-quality.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",

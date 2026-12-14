@@ -1,0 +1,20 @@
+{
+ "dupWindows": 286,
+ "heavy": {
+  "src/addons/integrations/agent_protocol.rs::run_with_command": 68,
+  "src/addons/integrations/browser.rs::navigate": 197,
+  "src/addons/integrations/chat_product/model_phase.rs::novel_model_input": 105,
+  "src/addons/integrations/chat_room_context.rs::compile": 84,
+  "src/addons/integrations/rooms.rs::run_locked": 109,
+  "src/addons/knowledge/chat_context.rs::context_block_with_manifest": 63,
+  "src/addons/operations/golden_runner.rs::execute": 74,
+  "src/addons/strategies/chat_program.rs::execute_nodes": 104,
+  "src/api/setup_work_status.rs::status": 75,
+  "src/bin/dominion-benchmark.rs::main": 84,
+  "src/engine/chat/runtime/finalization.rs::update_failure_details": 90,
+  "src/engine/chat/runtime/tool_dispatch.rs::record_partial_shortcut": 86,
+  "src/engine/chat/runtime.rs::run_turn_body": 183,
+  "src/engine/tools.rs::execute": 61,
+  "crates/dominion-harness/src/engine.rs::drive": 67
+ }
+}

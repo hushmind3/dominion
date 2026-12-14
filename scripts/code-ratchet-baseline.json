@@ -32,7 +32,6 @@
  "src/api/experiments.rs": 1089,
  "crates/dominion-foundation/src/payload_session.rs": 1083,
  "src/addons/integrations/rooms_tests.rs": 1082,
- "src/api/setup.rs": 1082,
  "src/addons/strategies/chat_program.rs": 1072,
  "web/src/components/StageHijPanels.tsx": 1069,
  "src/addons/integrations/native_web.rs": 1046,
