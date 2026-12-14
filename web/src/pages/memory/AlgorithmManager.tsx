@@ -14,7 +14,7 @@ export function AlgorithmManager(){
  const [report,setReport]=useState<EvidenceRow|null>(null)
  const kinds=rows(data.value.kinds),group=kinds.find(k=>k.kind===kind)||kinds[0]
  const current=report||rows(history.value.items)[0]
- const [name,setName]=useState(''),[kernel,setKernel]=useState(''),[parameters,setParameters]=useState('{}'),[evidence,setEvidence]=useState('')
+ const [name,setName]=useState(''),[kernel,setKernel]=useState(''),[evidence,setEvidence]=useState('')
  const kernels=strings(group?.kernels),implementation=kernels.includes(kernel)?kernel:kernels[0]||''
  const perform=async(action:()=>Promise<void>)=>{
   if(busy)return
@@ -37,12 +37,10 @@ export function AlgorithmManager(){
   <details className="rounded-lg border border-divider-soft p-3 text-xs">
    <summary className="cursor-pointer font-semibold">{tx('algo.register.or.generate.candidates.95bbbe')}</summary>
    <form className="mt-2 grid gap-2" onSubmit={e=>{e.preventDefault();if(!name.trim()||!implementation||busy)return;void perform(async()=>{
-    const parsed=JSON.parse(parameters);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error(tx('algo.parameters.must.be.a.json.51c819'))
-    await post('/api/algorithms',{kind:group.kind,name:name.trim(),implementation,parameters:parsed});setName('')
+    await post('/api/algorithms',{kind:group.kind,name:name.trim(),implementation,parameters:{}});setName('')
    })}}>
     <TextInput aria-label={tx('algo.candidate.name.0dc856')} placeholder={tx('algo.candidate.name.0dc856')} value={name} onChange={e=>setName(e.target.value)} maxLength={120}/>
     <SelectInput aria-label={tx('algo.executable.kernel.21693c')} value={implementation} onChange={e=>setKernel(e.target.value)}>{kernels.map(k=><option key={k}>{k}</option>)}</SelectInput>
-    <TextArea aria-label={tx('algo.parameter.json.29145e')} value={parameters} onChange={e=>setParameters(e.target.value)} maxLength={8000}/>
     <Button type="submit" size="sm" disabled={busy||!!data.error||!name.trim()||!implementation}>{tx('algo.register.candidate.dd1079')}</Button>
    </form>
    <div className="mt-3 grid gap-2 border-t border-divider-soft pt-3">
