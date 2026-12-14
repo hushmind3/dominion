@@ -125,18 +125,33 @@ fn work_status_message_at(
     };
     // Approval rows first, in plain words (the effect card, never the
     // raw tool name), then job rows; five lines total at a glance.
-    let mut lines: Vec<String> = approvals.iter().take(3).map(|a| {
+    // Longest-waiting first, same order as the tray: the store lists
+    // newest first, so speaking the first three as-is would bury the
+    // approval that has waited longest behind fresh ones. A missing
+    // timestamp sorts last but is never dropped from the queue.
+    let mut waiting: Vec<&Value> = approvals.iter().collect();
+    waiting.sort_by_key(|v| v["requestedAt"].as_str()
+        .or_else(|| v["createdAt"].as_str()).unwrap_or("9999").to_string());
+    let span = |min: i64| {
+        if min < 60 { format!("{min}분째") } else { format!("{}시간째", min / 60) }
+    };
+    let mut lines: Vec<String> = waiting.iter().take(3).map(|a| {
         let effect = a["card"]["effect"].as_str().unwrap_or("결정이 필요한 일").trim();
         let short: String = effect.chars().take(40).collect();
-        format!("· {} — 승인 대기", if effect.chars().count() > 40 { format!("{short}…") } else { short })
+        let mut line = format!("· {} — 승인 대기",
+            if effect.chars().count() > 40 { format!("{short}…") } else { short });
+        let waited = a["requestedAt"].as_str().or_else(|| a["createdAt"].as_str())
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|t| (now - t.with_timezone(&chrono::Utc)).num_minutes());
+        if let Some(min) = waited.filter(|m| *m >= 1) {
+            line.push_str(&format!(" · {} 기다리는 중", span(min)));
+        }
+        line
     }).collect();
     // A long-quiet run does not feel autonomous. Active rows say how
     // long they have been going and, past ten minutes without a job
     // record update, that there has been no news — never a fake
     // "stuck" verdict, which only evidence can make.
-    let span = |min: i64| {
-        if min < 60 { format!("{min}분째") } else { format!("{}시간째", min / 60) }
-    };
     // Handback, not a silent done: a completed row carries one plain
     // line of what came out (summary/answer/synthesis/report), so
     // asking by talking returns the result gist, not just "완료".
@@ -702,6 +717,24 @@ mod tests {
         let msg = work_status_message(&done, &[]);
         assert!(msg.contains("완료: 최신 모델 세 개를 찾았어"), "{msg}");
         assert!(!msg.contains("sk-live-canary"), "{msg}");
+        // Spoken approvals are longest-waiting first, like the tray:
+        // the store lists newest first, so the oldest must not be
+        // buried past the three spoken lines. Waited time is said.
+        let queue = vec![
+            json!({"status":"pending","requestedAt":"2026-12-14T09:29:00Z",
+                "card":{"effect":"새 결정"}}),
+            json!({"status":"pending","requestedAt":"2026-12-14T09:28:00Z",
+                "card":{"effect":"중간 결정"}}),
+            json!({"status":"pending","requestedAt":"2026-12-14T09:27:00Z",
+                "card":{"effect":"그다음 결정"}}),
+            json!({"status":"pending","requestedAt":"2026-12-14T08:30:00Z",
+                "card":{"effect":"오래된 결정"}}),
+        ];
+        let msg = work_status_message_at(&[], &queue, now);
+        assert!(msg.find("오래된 결정").unwrap() < msg.find("그다음 결정").unwrap(), "{msg}");
+        assert!(msg.contains("60분째 기다리는 중") || msg.contains("1시간째 기다리는 중"), "{msg}");
+        assert!(!msg.contains("새 결정"), "{msg}");
+        assert!(msg.contains("1건 더 있어"), "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {
