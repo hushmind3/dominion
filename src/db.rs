@@ -12,6 +12,7 @@ fn fresh_cache_epoch()->u64{
     NEXT_CACHE_EPOCH.fetch_add(1,Ordering::Relaxed)
 }
 
+pub use events::{canonical_json, AppendOutcome, EVENT_SCHEMA_VER};
 mod sdk_sources;
 mod room_cursor;
 mod room_events;
@@ -142,9 +143,10 @@ impl Store {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let conn = Connection::open(path)?;
+        let mut conn = Connection::open(path)?;
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
+             PRAGMA synchronous=NORMAL;
              PRAGMA busy_timeout=5000;
              PRAGMA foreign_keys=ON;
              CREATE TABLE IF NOT EXISTS records(
@@ -524,6 +526,9 @@ impl Store {
             )?;
             tx.commit()?;
         }
+        // Typed/versioned event log: additive columns, legacy backfill,
+        // immutability triggers, projection catch-up (stage B).
+        events::migrate_event_log(&mut conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             path: path.to_path_buf(),

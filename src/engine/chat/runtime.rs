@@ -707,7 +707,12 @@ async fn run_turn_body(
             }
         }
     }
-    if request.auto_mode && !request.direct_chat && !is_room && !social_private
+    // Session-stable catalog: tool schemas sit at the front of every
+    // prompt, so swapping the set per query destroys the provider prefix
+    // cache each turn. Pin the union (bounded, permissions re-read every
+    // turn so revocation still applies immediately) for every private
+    // tool turn, not only automatic mode.
+    if !request.direct_chat && !is_room && !social_private
         && request.tools_enabled && request.tools_execution_enabled && simple_creation_target.is_none(){
         tool_definitions=tool_catalog::pinned_automatic_tools(state,session_id,request.agent_id.as_deref(),tool_definitions);
     }
@@ -720,6 +725,9 @@ async fn run_turn_body(
             tool_definitions.push(definition);
         }
     }
+    // Final freeze: name-sorted, canonical key order, duplicates gone.
+    // Same set => same prefix bytes on every turn and every route.
+    tool_definitions=super::prefix::freeze_tool_definitions(tool_definitions);
     // A tool-heavy room may need the full native tool/procedure prompt.
     // Its *conversation* must still use the shared, provenance-scoped room
     // selector: falling through to general chat history resends every peer's

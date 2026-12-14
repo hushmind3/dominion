@@ -718,7 +718,9 @@ pub(crate) async fn compile(
         "sharedStateDigest":shared["digest"],
         "sharedTextDigest":shared_text_digest,
         "historyTokens":estimate(&json!(history).to_string()).saturating_sub(memory_tokens+owner_state_tokens+shared_tokens+board_tokens),
-        "systemTokens":estimate(&prompt).saturating_sub(persona_tokens),"toolSchemaTokens":schema_tokens,"totalInputTokens":input_estimate(&messages,tools),
+        "systemTokens":estimate(&prompt).saturating_sub(persona_tokens),"toolSchemaTokens":schema_tokens,
+        "prefixHash":super::prefix::prefix_digest(tools,&prompt),
+        "toolNames":super::prefix::tool_names(tools),"totalInputTokens":input_estimate(&messages,tools),
         "previousSelfMessageId":previous_self.map(|index|all[index]["id"].clone()),
         "agentReadCursor":agent_cursor.as_ref().map(|cursor|json!({
             "sourceMessageId":cursor["sourceMessageId"],
@@ -836,6 +838,44 @@ mod tests {
         let next=compile(&state,&request,"room:r","next-owner",&[],&[]).await.unwrap();
         assert!(next.history.iter().all(|row|
             row["_dominion_frame"].as_str().is_none_or(|id|!id.starts_with("room-work:"))));
+        let cleanup=state.config.data_dir.clone();
+        drop(state);
+        std::fs::remove_dir_all(cleanup).unwrap();
+    }
+
+    #[tokio::test]
+    async fn shared_summary_excerpt_is_byte_identical_for_every_speaker() {
+        let state=state();
+        state.store.put(crate::kinds::agent::AGENT,&json!({"id":"b","name":"작성자","systemPrompt":"당신은 작성자입니다."})).unwrap();
+        state.store.put(crate::kinds::room::ROOM,&json!({"id":"r","agentIds":["a","b"],"contextBudgetTokens":4000})).unwrap();
+        message(&state,"first","user","계획을 세워라.");
+        let long_reply=format!("핵심 결론은 접두사 고정이다. {}", "상세 근거 ".repeat(200));
+        state.store.write_message(&json!({"id":"b-reply","session_id":"room:r","role":"assistant",
+            "agent_id":"b","content":long_reply,
+            "metadata":{"authorKind":"agent","replyToMessageId":"first"}})).unwrap();
+        message(&state,"current","user","다음 단계는?");
+        let shared_for=|agent:&str|{
+            let request=TurnRequest::from_value(&json!({
+                "input":"다음 단계는?","agentId":agent,"toolsEnabled":false})).unwrap();
+            let state_ref=&state;
+            async move {
+                let compiled=compile(state_ref,&request,"room:r","current",&[],&[]).await.unwrap();
+                compiled.history.iter()
+                    .find(|row|row["_dominion_frame"].as_str()
+                        .is_some_and(|frame|frame.starts_with("room-shared:")))
+                    .map(|row|row["content"].as_str().unwrap_or("").to_string())
+                    .expect("shared frame present")
+            }
+        };
+        let for_a=shared_for("a").await;
+        let for_b=shared_for("b").await;
+        assert_eq!(for_a,for_b,"shared summary bytes must not depend on the speaker");
+        assert!(for_a.contains("동료 최신 발언 발췌"),"{for_a}");
+        assert!(for_a.contains("핵심 결론은 접두사 고정이다"));
+        assert!(for_a.chars().count()<1_900,
+            "excerpt budget bounds the shared frame: {} chars",for_a.chars().count());
+        assert!(!for_a.contains(&"상세 근거 ".repeat(60)),
+            "full peer reply must not be retransmitted in the shared frame");
         let cleanup=state.config.data_dir.clone();
         drop(state);
         std::fs::remove_dir_all(cleanup).unwrap();

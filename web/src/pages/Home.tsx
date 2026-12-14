@@ -15,6 +15,7 @@ export function HomePage({navigate,pendingApprovals=0}:{navigate:(page:Destinati
  const jobs=useRemote<any[]>('/api/jobs?overview=1&limit=256',[])
  const channels=useRemote<any[]>('/api/channels',[])
  const runtime=useRemote<any>('/api/model-library/runtime',{status:'idle'})
+ const usage=useRemote<any>('/api/model-usage',{calls:0})
  const enabledProviders=providers.value.filter(p=>p.enabled!==false)
  const authenticatedProviders=enabledProviders.filter((p:any)=>p.hasKey||p.local).length
  const recentChats=[...sessions.value].filter(s=>!s.roomId)
@@ -34,6 +35,17 @@ export function HomePage({navigate,pendingApprovals=0}:{navigate:(page:Destinati
   </div>}
   {dashboardError&&<div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-ui-xs text-rose-700"><span>{t('dashboard.loadError')}</span><Button type="button" onClick={reloadDashboard} className="rounded-lg border border-rose-200 px-3 py-1.5 text-ui-xs font-semibold hover:bg-white">{t('dashboard.reload')}</Button></div>}
   {dashboardLoading&&!dashboardError&&<p role="status" className="mb-3 text-ui-tiny text-muted">{t('dashboard.loading')}</p>}
+  {usage.value.calls>0&&<section className="mt-5 rounded-xl border border-divider bg-white px-4 py-3" data-cache-hit-rate>
+   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ui-xs">
+    <strong className="text-ui-sm">{t('dashboard.usage')}</strong>
+    <span className="text-muted">{t('dashboard.usage.calls',{count:usage.value.calls.toLocaleString(),tokens:(usage.value.totalTokens||0).toLocaleString()})}</span>
+    {typeof usage.value.cacheHitRate==='number'
+      ?<span className="font-semibold text-ink">{t('usage.cacheHitRate',{rate:Math.round(usage.value.cacheHitRate)})}</span>
+      :typeof usage.value.reportedCacheHitRate==='number'
+        ?<span className="font-semibold text-ink">{t('usage.cacheHitRateReported',{rate:Math.round(usage.value.reportedCacheHitRate)})}</span>
+        :<span className="text-muted">{t('usage.cacheUnknown')}</span>}
+   </div>
+  </section>}
   <div className="mt-5">
    <section className="rounded-xl border border-divider bg-white">
     <div className="border-b border-divider-soft px-4 py-3"><h2 className="text-ui-sm font-bold">{t('dashboard.connections')}</h2></div>

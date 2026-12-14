@@ -224,6 +224,13 @@ pub async fn model_usage(State(state): State<AppState>) -> Json<Value> {
     Json(state.store.usage_summary())
 }
 
+/// Event-log health: projection checkpoint, live vs log-fold hash and
+/// hash-chain verification (stage B). Read-only; rebuild is an operator
+/// action, never a side effect of looking.
+pub async fn event_projection(State(state): State<AppState>) -> Json<Value> {
+    Json(state.store.projection_status())
+}
+
 pub async fn run_wakes(State(state): State<AppState>) -> Json<Value> {
     Json(json!(state.store.all(crate::kinds::task::RUN_WAKE)))
 }

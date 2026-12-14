@@ -104,6 +104,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/voice/speak", post(voice::speak))
         .route("/api/events", get(system::events))
         .route("/api/model-usage", get(system::model_usage))
+        .route("/api/events/projection", get(system::event_projection))
         .route("/api/run-wakes", get(system::run_wakes))
         .route("/api/experiment-requests", get(system::experiment_requests))
         .route("/api/algorithms", get(algorithms::list).post(algorithms::register))

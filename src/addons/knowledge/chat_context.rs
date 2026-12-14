@@ -490,6 +490,21 @@ pub(super) fn history(
             }
         }
     }
+    // Clearing stage (cheapest first): tool results at or before the
+    // cleared checkpoint render as placeholders. Originals stay in
+    // SQLite; only the provider-visible copy shrinks, and the call
+    // record (tool_call_id) survives so exchanges stay well-formed.
+    if let Some(cleared) = state.store.get(crate::kinds::session::SESSION_COMPACTION, session_id)
+        .and_then(|row| row["clearedThroughMessageId"].as_str().map(str::to_string))
+    {
+        if let Some(index) = all.iter().position(|row| row["id"].as_str() == Some(&cleared)) {
+            for row in &mut all[..=index] {
+                if row["role"] == "tool" {
+                    row["content"] = json!("(이전 도구 결과는 지워짐. 필요하면 다시 조회하십시오.)");
+                }
+            }
+        }
+    }
     // A serial room turn only needs the recent exchange. Long transcripts of
     // every participant make each turn slower and more expensive without
     // making the reply better.
@@ -1037,5 +1052,37 @@ mod tests {
         assert!(history.iter().any(|message| message["role"] == "assistant"
             && message["reasoning_content"] == "SECRET-REASONING-TEXT"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn cleared_tool_results_render_as_placeholders_but_originals_survive() {
+        let (state, dir) = state();
+        state.store.put(crate::kinds::session::SESSION,
+            &json!({"id":"private:cleared"})).unwrap();
+        state.store.write_message(&json!({"id":"u1","session_id":"private:cleared",
+            "role":"user","content":"파일 읽어"})).unwrap();
+        state.store.write_message(&json!({"id":"a1","session_id":"private:cleared",
+            "role":"assistant","content":"",
+            "tool_calls":[{"id":"call-1","type":"function",
+                "function":{"name":"workspace_read","arguments":"{}"}}]})).unwrap();
+        state.store.write_message(&json!({"id":"t1","session_id":"private:cleared",
+            "role":"tool","tool_call_id":"call-1",
+            "content":"SECRET_PAYLOAD ".repeat(500)})).unwrap();
+        state.store.write_message(&json!({"id":"u2","session_id":"private:cleared",
+            "role":"user","content":"계속"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION_COMPACTION,
+            &json!({"id":"private:cleared","clearedThroughMessageId":"t1",
+                    "clearedToolRows":1})).unwrap();
+        let rendered = history(&state, "private:cleared", None, None).unwrap();
+        let text = json!(rendered).to_string();
+        assert!(!text.contains("SECRET_PAYLOAD"), "cleared payload must not be resent");
+        assert!(text.contains("지워짐"));
+        assert!(text.contains("call-1"), "tool exchange identity survives clearing");
+        assert!(text.contains("계속"));
+        let stored = state.store.messages("private:cleared");
+        assert!(stored.iter().any(|row| row["content"].as_str()
+            .is_some_and(|c| c.contains("SECRET_PAYLOAD"))),
+            "original tool result stays in SQLite");
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
