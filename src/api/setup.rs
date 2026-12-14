@@ -227,6 +227,14 @@ mod tests {
             Some(SetupCommand::CreateSessionProfile { id: "gmail".into(), origin: "https://mail.google.com".into() }));
     }
     #[test]
+    fn welcome_screen_golden_utterances_parse() {
+        // The exact sentences on the empty group screen must keep working.
+        assert_eq!(parse("그룹방 만들어줘 이름은 우리 팀"),
+            Some(SetupCommand::CreateRoom { name: "우리 팀".into() }));
+        assert_eq!(parse("에이전트 만들어줘 이름은 참모 역할은 회의 진행"),
+            Some(SetupCommand::CreateAgent { name: "참모".into(), role: Some("회의 진행".into()) }));
+    }
+    #[test]
     fn normal_chat_is_not_a_setup_command() {
         assert_eq!(parse("오늘 회의 내용 정리해줘"), None);
         assert_eq!(parse("그룹방에서 뭐 얘기했어?"), None);

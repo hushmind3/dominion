@@ -40,6 +40,12 @@ pub(super) fn identity_prefix(state:&AppState,request:&TurnRequest)->(String,Vec
         text.push('\n');
         text.push_str(&crate::engine::chat::harness_prompts::effective(state,"identity.chat"));
     }
+    // System map: every attached model must know what DOMINION is and
+    // what it can do by talking (group rooms, conversational setup, hub,
+    // session auth) from the first prompt. Stable bytes, before persona,
+    // so the shared prefix stays cacheable across agents and rooms.
+    text.push('\n');
+    text.push_str(&crate::engine::chat::harness_prompts::effective(state,"system.map"));
     let (persona,mut items)=persona_identity(state,request);
     let (owner,owner_items)=owner_identity(state);
     text.push_str(&persona);
@@ -52,6 +58,8 @@ pub(super) fn identity_prefix(state:&AppState,request:&TurnRequest)->(String,Vec
 pub(super) fn shared_room_identity(state:&AppState)->(String,Vec<Value>){
     let (owner,items)=owner_identity(state);
     let mut text=crate::engine::chat::harness_prompts::effective(state,"identity.agent");
+    // No system map here: the room core already explains the group, and
+    // the shared prefix has a hard boilerplate budget for short turns.
     text.push_str(&owner);
     (text,items)
 }
