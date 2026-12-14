@@ -997,3 +997,31 @@ test('stage28 consumer id and number guards',()=>{
  const rooms=read('../src/pages/rooms/RoomSettings.tsx')
  assert.doesNotMatch(rooms,/rooms\.rosterCount|rooms\.modelsSelected|modelsShareOne',\{count/)
 })
+
+// Front stage29: chat reasoning/activity, model hub, standard market, trends,
+// sdk apps, backup, learning, harness, remote patch and team reports show
+// no count numbers, versions, stars/likes, byte sizes or patch hashes.
+test('stage29 consumer id and number guards',()=>{
+ const chat=read('../src/components/chat/ChatMessageView.tsx')
+ assert.doesNotMatch(chat,/reasoningProcess',\{count/)
+ const insights=read('../src/components/ExecutionInsights.tsx')
+ assert.doesNotMatch(insights,/activitySummary',\{count/)
+ const sections=read('../src/features/models/modelHubSections.tsx')
+ assert.doesNotMatch(sections,/freeCheck\.(free|unknown|paid|failed)',\{count|catalog\.modelCount|show\.more\.providers\.v0\.remaining\.268bc1',\{v0/)
+ const market=read('../src/pages/extensions/StandardMarket.tsx')
+ assert.doesNotMatch(market,/visible\.length\} \/ \{manifest\.plugins\.length|v\{entry\.version\}|installed\.plugins\.cbfb64'\)\} \{installed\}/)
+ const trends=read('../src/pages/extensions/TrendFeed.tsx')
+ assert.doesNotMatch(trends,/item\.stars|item\.likes|showing |전체 '\)\+items\.length/)
+ const sdk=read('../src/pages/extensions/SdkExtensionsPanel.tsx')
+ assert.doesNotMatch(sdk,/sdkext\.enabled\.df174a'\)\} \{apps|sdkext\.registered\.a844fc'\)\} \{apps/)
+ const backup=read('../src/pages/operations/Backup.tsx')
+ assert.doesNotMatch(backup,/backup\.activeVersion|backup\.previousKeys|backups\.value\.length\} FILES|keysRotated', \{|secretRotated', \{/)
+ const learning=read('../src/pages/memory/LearningReview.tsx')
+ assert.doesNotMatch(learning,/source\.trajectories/)
+ const harness=read('../src/pages/memory/HarnessPromptsPanel.tsx')
+ assert.doesNotMatch(harness,/12\.000\.characters/)
+ const patch=read('../src/components/remoteWorkPatch.tsx')
+ assert.doesNotMatch(patch,/manifest\.patchBytes|manifest\.patchSha256|manifest\.baseCommit/)
+ const team=read('../src/components/TeamWorkflowPanel.tsx')
+ assert.doesNotMatch(team,/show\.all\.v0\.reports\.df8119', \{v0|\{review\.count\}/)
+})

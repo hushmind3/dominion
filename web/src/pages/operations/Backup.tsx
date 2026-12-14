@@ -88,13 +88,13 @@ export function BackupPanel() {
   const rotateBackupKeys = () => run('backupKeys', async () => {
     const result = await post<{activeVersion: number; retainedVersions: number[]; reencrypted: number}>('/api/system/backup-keys/rotate', {keepOld})
     await reload()
-    setMessage(t('ops.backup.keysRotated', {version: result.activeVersion, count: result.reencrypted}))
+    setMessage(t('ops.backup.keysRotated'))
   })
 
   const rotateSecretKey = () => run('secretKey', async () => {
     const result = await post<{secretsReencrypted: number; legacyBackupsMigrated: number}>('/api/system/secret-key/rotate', {keepOld})
     await reload()
-    setMessage(t('ops.backup.secretRotated', {secrets: result.secretsReencrypted, backups: result.legacyBackupsMigrated}))
+    setMessage(t('ops.backup.secretRotated'))
   })
 
   return <Panel className="min-w-0 p-5 xl:col-span-2">
@@ -116,9 +116,8 @@ export function BackupPanel() {
       <div className="rounded-xl border border-divider-soft bg-surface-soft p-3">
         <div className="flex items-center justify-between gap-2">
           <strong className="text-ui-xs text-ink-soft">{t('ops.backup.keys')}</strong>
-          <span className="text-ui-tiny text-muted">{t('ops.backup.activeVersion', {version: backupKeys.value.activeVersion ?? 1})}</span>
         </div>
-        <p className="mt-1 text-ui-tiny leading-5 text-muted">{t('ops.backup.keys.desc', {count: backupKeys.value.versions?.length ?? 1})}</p>
+        <p className="mt-1 text-ui-tiny leading-5 text-muted">{t('ops.backup.keys.desc')}</p>
         <Button variant="secondary" className="mt-2" onClick={rotateBackupKeys} disabled={!active || Boolean(busy)}>
           <KeyRound size={15}/> {busy === 'backupKeys' ? t('ops.backup.rotating') : t('ops.backup.rotateKeys')}
         </Button>
@@ -126,7 +125,6 @@ export function BackupPanel() {
       <div className="rounded-xl border border-divider-soft bg-surface-soft p-3">
         <div className="flex items-center justify-between gap-2">
           <strong className="text-ui-xs text-ink-soft">{t('ops.backup.secret')}</strong>
-          <span className="text-ui-tiny text-muted">{t('ops.backup.previousKeys', {count: secretKey.value.previousKeys ?? 0})}</span>
         </div>
         <p className="mt-1 text-ui-tiny leading-5 text-muted">{t('ops.backup.secret.desc')}</p>
         <Button variant="secondary" className="mt-2" onClick={rotateSecretKey} disabled={!active || Boolean(busy)}>
@@ -143,7 +141,6 @@ export function BackupPanel() {
     <div className="mt-5 border-t border-divider-soft pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-ui-sm text-ink-soft">{t('ops.backup.files')}</strong>
-        <span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{backups.value.length} FILES</span>
       </div>
       {backups.value.length ? <div className="mt-2 grid gap-2">
         {backups.value.map(backup => <label key={backup.name} className={'flex min-w-0 flex-wrap items-center gap-3 rounded-xl border px-3 py-2 text-ui-tiny ' + (selected === backup.name ? 'border-muted-faint bg-divider-soft' : 'border-divider-soft bg-white')}>

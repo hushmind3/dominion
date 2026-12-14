@@ -51,14 +51,13 @@ export function TrendFeed(){
    <span className={marketLabelClass}><Sparkles size={15}/>{en?'AI trends':'AI 트렌드'} · GitHub · Hugging Face · dominionai.kr</span>
    {feed.value.generatedAt&&<span className={marketMetaClass}>{en?'updated':'갱신'} {feed.value.generatedAt.slice(5,16).replace('T',' ')}</span>}
    {feed.value.stale&&<span className={marketMetaClass}>{en?'saved list':'저장해 둔 목록'}</span>}
-   {items.length>0&&<span className={marketMetaClass}>{en?'showing ':'표시 '}{items.length}</span>}
    {feed.value.sources&&Object.entries(feed.value.sources).filter(([,status])=>!status.ok).map(([name])=><span key={name} className={marketMetaClass}>{sourceLabel(name)} {en?'unreachable':'연결 안 됨'}</span>)}
    {feed.loading&&<LoaderCircle size={14} className="animate-spin"/>}
    <Button size="sm" variant="ghost" className="ml-auto" disabled={feed.loading} onClick={()=>void feed.reload()} aria-label={en?'Refresh trends':'트렌드 새로고침'}>
     <RefreshCcw size={13}/>{en?'Refresh':'새로고침'}
    </Button>
    {items.length>6&&<Button size="sm" variant="ghost" onClick={()=>setExpanded(value=>!value)}>
-    {expanded?(en?'Show less':'접기'):(en?'Show all':'전체 ')+items.length}
+    {expanded?(en?'Show less':'접기'):en?'Show all':'전체 보기'}
    </Button>}
   </div>
   {!feed.loading&&!items.length&&<p className="text-ui-tiny text-muted">{en?'Nothing to show right now.':'지금 보여줄 항목이 없습니다.'}</p>}
@@ -72,7 +71,7 @@ export function TrendFeed(){
        <a href={item.url} target="_blank" rel="noopener noreferrer" className="block font-semibold [overflow-wrap:anywhere] text-ink-soft hover:text-brand-hover hover:underline">{item.title}</a>
        <small className="mt-px line-clamp-1 text-ui-tiny leading-normal text-muted">{item.summary}</small>
       </td>
-      <td className={cellClass+' w-[170px] px-2.5 text-ui-tiny whitespace-nowrap text-muted max-[860px]:hidden'}>{sourceLabel(item.source)}{item.stars?(' · ★ '+item.stars.toLocaleString()):item.likes?(' · ♥ '+item.likes.toLocaleString()):''}{item.date?(' · '+item.date):''}</td>
+      <td className={cellClass+' w-[170px] px-2.5 text-ui-tiny whitespace-nowrap text-muted max-[860px]:hidden'}>{sourceLabel(item.source)}{item.date?(' · '+item.date):''}</td>
       <td className={cellClass+' w-[150px] text-right whitespace-nowrap'}>
        {githubRepo(item.url)&&<Button size="sm" variant="ghost" disabled={state?.status==='running'||state?.status==='done'} onClick={()=>void install(item)}>
         {state?.status==='running'?<LoaderCircle size={12} className="animate-spin"/>:state?.status==='done'?<Check size={12}/>:<Plus size={12}/>}

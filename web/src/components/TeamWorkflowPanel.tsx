@@ -147,19 +147,19 @@ function TeamCard({team,summary,onCreated,initiallyOpen=false,agentNames}:{team:
    </div>
    {reports.length>2&&<button type="button" onClick={()=>setShowAllReports(v=>!v)}
     className="mt-3 inline-flex min-h-9 items-center rounded-lg px-3 text-ui-xs font-semibold text-brand-warm hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-offset-2">
-    {showAllReports?(tx('teamwf.show.fewer.d94dfb')):tx('teamwf.show.all.v0.reports.df8119', {v0: reports.length})}
+    {showAllReports?(tx('teamwf.show.fewer.d94dfb')):tx('teamwf.show.all.v0.reports.df8119')}
    </button>}
   </section>}
   {review.kind==='integrated'&&<p role="status" className="mt-2 flex items-center gap-1 text-ui-tiny text-status-success">
    <Check size={12}/>{tx('teamwf.team.patches.integrated.3b0f06')}
   </p>}
   {review.kind==='pending'&&<p role="status" className="mt-2 text-ui-tiny text-status-warning-ink">
-   {tx('teamwf.integration.still.requires.owner.review.for.2c053c')} {review.count}{tx('teamwf.patch.jobs.ed6578')}
+   {tx('teamwf.integration.still.requires.owner.review.for.2c053c')} {tx('teamwf.patch.jobs.ed6578')}
    {team.input?.sessionId&&<a href={'#/chat?session='+encodeURIComponent(team.input.sessionId)}
     className="ml-2 underline">{tx('teamwf.open.owner.conversation.373e55')}</a>}
   </p>}
   {review.kind==='gaps'&&<p role="alert" className="mt-2 text-ui-tiny text-status-danger">
-   {tx('teamwf.worker.verification.gaps.block.integration.52c4c2')}: {review.count}
+   {tx('teamwf.worker.verification.gaps.block.integration.52c4c2')}
   </p>}
   {review.kind==='review'&&<p role="status" className="mt-2 text-ui-tiny text-status-warning-ink">
    {tx('teamwf.team.needs.owner.review.bb7298')}

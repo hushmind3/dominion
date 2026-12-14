@@ -55,7 +55,7 @@ export function ToolActivity({calls,executionId,actor}:{calls:{id?:string;name?:
  return <details onToggle={event=>{if(event.target===event.currentTarget)setExpanded(event.currentTarget.open)}} data-tool-activity className="group/activity my-1 min-w-0 text-ui-xs text-muted">
   <summary className="inline-flex min-h-11 sm:min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 hover:bg-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
    <ChevronRight size={13} className="transition-transform group-open/activity:rotate-90 motion-reduce:transition-none"/>
-   {actor&&<span className="font-medium">{actor} · </span>}{t('chat.activitySummary',{count:calls.length})}
+   {actor&&<span className="font-medium">{actor} · </span>}{t('chat.activitySummary')}
   </summary>
   {expanded&&<div className="space-y-2 pl-6 pb-2">
    {calls.map((call,index)=><div key={call.id||index}><strong className="font-medium text-ink-soft">{toolLabel(call.function?.name||call.name)}</strong><p className="mt-1">{toolDescription(call.function?.name||call.name)}</p></div>)}

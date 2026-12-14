@@ -109,7 +109,7 @@ export function HarnessPromptsPanel(){
      {tx('harness.runtime.values.v0.c30259',{v0:current.required.map(key=>'{'+key+'}').join(', ')})}
      {missing.length>0&&<span className="block text-status-danger">{tx('harness.missing.v0.b3ee8d',{v0:missing.join(', ')})}</span>}</p>}
     <div className="flex flex-wrap items-center justify-between gap-2">
-     <small className="text-muted">{tx('harness.v0.12.000.characters.7446e4',{v0:draft.length.toLocaleString()})}{dirty?' · '+tx('harness.unsaved.0bcdef'):''}</small>
+     {dirty&&<small className="text-muted">{tx('harness.unsaved.0bcdef')}</small>}
      <div className="flex flex-wrap gap-2">
       <Button variant="ghost" onClick={discard} disabled={busy||(!dirty&&!conflict)}>{tx('harness.cancel.19b2d1')}</Button>
       <Button variant="secondary" onClick={()=>void save(true)} disabled={busy||conflict||!current.customized}><RotateCcw size={14}/> {tx('harness.default.8cf63d')}</Button>

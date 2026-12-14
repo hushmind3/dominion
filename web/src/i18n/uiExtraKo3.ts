@@ -175,7 +175,7 @@ export const uiExtraKo3 = {
   'models.no.models.to.show.fc7bcc': "표시할 모델 없음",
   'models.no.providers.to.show.right.now.e30797': "지금은 보여줄 업체가 없어요.",
   'models.view.models.392b9c': "모델 보기",
-  'models.show.more.providers.v0.remaining.268bc1': "업체 더 보기 ({v0}개 남음)",
+  'models.show.more.providers.v0.remaining.268bc1': "업체 더 보기",
   'models.connected.to.dominion.0362ce': "DOMINION 연결됨",
   'models.login.confirmed.8ba2ef': "로그인 확인됨",
   'models.login.required.1a283d': "로그인 필요",

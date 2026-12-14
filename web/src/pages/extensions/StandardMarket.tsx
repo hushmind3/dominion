@@ -77,7 +77,7 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
    <Button type="submit" variant="secondary" size="sm" disabled={loading||!source.trim()||source.trim().length>500}>
     {loading?<LoaderCircle size={14} className="animate-spin"/>:<Search size={14}/>}{tx('stdmarket.load.b2ad33')}
    </Button>
-   {installed>0&&<span className={marketMetaClass+' shrink-0'}>{tx('stdmarket.installed.plugins.cbfb64')} {installed}</span>}
+   {installed>0&&<span className={marketMetaClass+' shrink-0'}>{tx('stdmarket.installed.plugins.cbfb64')}</span>}
   </form></Folded>
   {error&&<Notice message={error}/>}
   {manifest&&<div className="mt-3">
@@ -85,7 +85,6 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
     <strong className="min-w-0 [overflow-wrap:anywhere]">{manifest.name||manifest.repo||manifest.manifestUrl}</strong>
     <span className="rounded bg-brand-subtle px-1.5 py-px text-ui-tiny font-[650] text-brand-hover">{manifest.kind==='marketplace'?(tx('stdmarket.marketplace.339c47')):(tx('stdmarket.plugin.4e1c2f'))}</span>
     {manifest.owner&&<span className={marketMetaClass}>{manifest.owner}</span>}
-    <span className={marketMetaClass}>{visible.length} / {manifest.plugins.length}{tx('stdmarket.plugins.906cec')}</span>
     {manifest.repoUrl&&<a href={manifest.repoUrl} target="_blank" rel="noopener noreferrer" className={marketLinkClass}>
      {tx('stdmarket.repository.46699f')}<ExternalLink size={11}/>
     </a>}
@@ -103,7 +102,6 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
      return <article key={entry.name} className="flex min-w-0 flex-col gap-2 rounded-xl border border-divider bg-surface-raised p-3.5">
       <div className="flex min-w-0 items-baseline gap-1.5">
        <strong className="min-w-0 break-words text-ui-xs font-[650]">{entry.displayName||entry.name}</strong>
-       {entry.version&&<span className={marketMetaClass+' shrink-0'}>v{entry.version}</span>}
        {entry.author&&<span className={marketMetaClass+' ml-auto shrink-0'}>{entry.author}</span>}
       </div>
       {entry.description&&<p className="line-clamp-3 text-ui-tiny leading-[1.5] text-muted">{entry.description}</p>}

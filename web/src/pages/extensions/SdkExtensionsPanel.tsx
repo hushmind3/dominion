@@ -32,7 +32,7 @@ export function SdkExtensionsPanel({appId,registrationOnly=false,onRegistered}:{
  return <section className="mb-6" aria-label={tx('sdkext.external.sdk.apps.d6cd62')}>
   {!appId&&<Subheading title={tx('sdkext.external.sdk.apps.d6cd62')} extra={<Action onClick={()=>setOpen(v=>!v)} disabled={busy}>{tx('sdkext.register.app.d377a3')}</Action>}/>}
   <p className="mb-3 text-xs leading-5 text-muted">{tx('sdkext.register.trusted.external.applications.that.use.95284a')}</p>
-  {!appId&&!registrationOnly&&<>  {!apps.loading&&!apps.error&&<div className="mb-3 flex flex-wrap gap-2 text-xs"><StateTag online={apps.value.some(app=>app.enabled)}>{tx('sdkext.enabled.df174a')} {apps.value.filter(app=>app.enabled).length}</StateTag><StateTag>{tx('sdkext.registered.a844fc')} {apps.value.length}</StateTag></div>}
+  {!appId&&!registrationOnly&&<>  {!apps.loading&&!apps.error&&<div className="mb-3 flex flex-wrap gap-2 text-xs"><StateTag online={apps.value.some(app=>app.enabled)}>{tx('sdkext.enabled.df174a')}</StateTag><StateTag>{tx('sdkext.registered.a844fc')}</StateTag></div>}
   <div className="mb-3 flex flex-wrap items-center gap-2">
    <TextInput aria-label={tx('sdkext.search.registered.apps.18bf08')} placeholder={tx('sdkext.name.id.or.capability.83ced7')} value={query} onChange={e=>setQuery(e.target.value)} className="min-w-0 flex-1"/>
    <SelectInput aria-label={tx('sdkext.app.status.2e429f')} value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}><option value="all">{tx('sdkext.all.apps.6f3347')}</option><option value="enabled">{tx('sdkext.enabled.df174a')}</option><option value="disabled">{tx('sdkext.disabled.f4f447')}</option></SelectInput>

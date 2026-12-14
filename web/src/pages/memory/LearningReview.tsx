@@ -64,7 +64,6 @@ export function LearningReview(){
        <strong className="block truncate">{item.name}</strong>
        <span className="text-xs text-muted">
         {loopLabel(item.loop??'procedure')??tx('learnrev.procedure.skill.3ec14e')} · {stageLabel(item.stage??'candidate')??tx('learnrev.candidate.4b9481')}
-        {item.trajectoryIds?.length?tx('learnrev.v0.source.trajectories.951470',{v0:item.trajectoryIds.length}):''}
        </span>
        {item.description&&<span className="mt-1 block text-sm text-ink-muted">{item.description}</span>}
        {!!item.blockedReasons?.length&&<span className="mt-1 block text-xs text-muted">{tx('learnrev.evidence.still.missing.v0.ab1119',{v0:item.blockedReasons.join(' ')})}</span>}

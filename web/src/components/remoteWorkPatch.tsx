@@ -47,9 +47,6 @@ export function PatchReview({jobId,jobStatus,onChanged}:{jobId:string;jobStatus:
    {!loading&&patch&&<>
     <div className="mb-2 flex flex-wrap gap-2 text-ui-micro text-muted">
      <span>{statusLabel(patch.manifest.status)}</span>
-     <span>{patch.manifest.patchBytes?.toLocaleString()??'—'}{tx('remotework.bytes.f726fa')}</span>
-     <span>{tx('remotework.file.fingerprint.eea711')}{patch.manifest.patchSha256||'—'}</span>
-     <span>{tx('remotework.base.e1249e')}{patch.manifest.baseCommit||'—'}</span>
     </div>
     <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-divider-soft bg-white p-3 font-mono text-ui-tiny leading-5">{patch.patch}</pre>
     <p className="mt-2 text-ui-micro leading-4 text-status-warning-ink">{tx('remotework.untrusted.external.patch.accepting.the.review.054984')}</p>

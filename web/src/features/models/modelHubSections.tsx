@@ -17,10 +17,10 @@ export function FreeCatalogSections({freeCatalog,freeBusy,onRefresh}:{freeCatalo
  return <>
   <section className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-divider bg-surface px-3 py-2 text-ui-tiny text-muted" title={t('models.freeCheck.note')}>
    <strong className="text-ink-soft">{t('models.freeCheck.title')}</strong>
-   <span className="rounded bg-status-success-surface px-1.5 py-0.5 font-semibold text-status-success">{t('models.freeCheck.free',{count:freeCatalog.counts?.free||0})}</span>
-   <span className="rounded bg-surface-warm px-1.5 py-0.5 font-semibold text-muted">{t('models.freeCheck.unknown',{count:freeCatalog.counts?.unknown||0})}</span>
-   <span className="rounded bg-surface-hover px-1.5 py-0.5 font-semibold text-brand-warm">{t('models.freeCheck.paid',{count:freeCatalog.counts?.paid||0})}</span>
-   {freeCatalog.providers.filter(p=>!p.reachable).length>0&&<span className="font-semibold text-status-danger">{t('models.freeCheck.failed',{count:freeCatalog.providers.filter(p=>!p.reachable).length})}</span>}
+   <span className="rounded bg-status-success-surface px-1.5 py-0.5 font-semibold text-status-success">{t('models.freeCheck.free')}</span>
+   <span className="rounded bg-surface-warm px-1.5 py-0.5 font-semibold text-muted">{t('models.freeCheck.unknown')}</span>
+   <span className="rounded bg-surface-hover px-1.5 py-0.5 font-semibold text-brand-warm">{t('models.freeCheck.paid')}</span>
+   {freeCatalog.providers.filter(p=>!p.reachable).length>0&&<span className="font-semibold text-status-danger">{t('models.freeCheck.failed')}</span>}
    <span className="ml-auto text-ui-micro text-muted">{freeCatalog.updatedAt?t('models.freeCheck.updated',{time:new Date(freeCatalog.updatedAt).toLocaleString()}):t('models.freeCheck.empty')}</span>
    <Button type="button" variant="ghost" size="sm" disabled={freeBusy} onClick={()=>void onRefresh()}>{freeBusy?<RefreshCw size={13} className="animate-spin"/>:<RefreshCw size={13}/>} {freeBusy?t('models.freeCheck.checking'):t('models.freeCheck.refresh')}</Button>
   </section>
@@ -37,8 +37,8 @@ export function BrowseCatalogSection({loading,visible,limit,onReload,onMore,onVi
    <div className="mb-3 flex flex-wrap items-start justify-between gap-2"><div><h2 className="m-0 text-ui-lg font-bold text-ink">{t('models.catalog.title')}</h2><p className="mt-1 text-ui-xs text-muted">{t('models.catalog.desc')}</p></div><Button type="button" variant="ghost" size="sm" disabled={loading} onClick={()=>void onReload()}>{loading?<RefreshCw size={13} className="animate-spin"/>:<RefreshCw size={13}/>} {t('models.catalog.refresh')}</Button></div>
    {!loading&&visible.length===0&&<p className="py-4 text-center text-ui-tiny text-muted">{tx('models.no.providers.to.show.right.now.e30797')}</p>}
    {loading&&<p className="py-4 text-center text-ui-tiny text-muted">{t('models.catalog.loading')}</p>}
-   <div className="grid max-h-[420px] grid-cols-1 gap-2 overflow-auto sm:grid-cols-2 xl:grid-cols-3">{visible.slice(0,limit).map(p=><div key={p.id} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-divider-soft bg-surface-soft px-3 py-2.5"><div className="min-w-0"><strong className="block truncate text-ui-xs text-ink-soft">{p.name}</strong><small className="block truncate text-ui-micro text-muted">{t('models.catalog.modelCount',{count:p.models})}</small></div><Button type="button" size="sm" variant="secondary" onClick={()=>onViewModels(p.id)}>{tx('models.view.models.392b9c')}</Button></div>)}</div>
-   {visible.length>limit&&<div className="mt-3 text-center"><Button type="button" variant="secondary" onClick={()=>onMore()}>{tx('models.show.more.providers.v0.remaining.268bc1',{v0:visible.length-limit})}</Button></div>}
+   <div className="grid max-h-[420px] grid-cols-1 gap-2 overflow-auto sm:grid-cols-2 xl:grid-cols-3">{visible.slice(0,limit).map(p=><div key={p.id} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-divider-soft bg-surface-soft px-3 py-2.5"><div className="min-w-0"><strong className="block truncate text-ui-xs text-ink-soft">{p.name}</strong></div><Button type="button" size="sm" variant="secondary" onClick={()=>onViewModels(p.id)}>{tx('models.view.models.392b9c')}</Button></div>)}</div>
+   {visible.length>limit&&<div className="mt-3 text-center"><Button type="button" variant="secondary" onClick={()=>onMore()}>{tx('models.show.more.providers.v0.remaining.268bc1')}</Button></div>}
   </section>
 }
 

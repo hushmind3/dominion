@@ -175,7 +175,7 @@ export const uiExtraEn3 = {
   'models.no.models.to.show.fc7bcc': "No models to show",
   'models.no.providers.to.show.right.now.e30797': "No providers to show right now.",
   'models.view.models.392b9c': "View models",
-  'models.show.more.providers.v0.remaining.268bc1': "Show more providers ({v0} remaining)",
+  'models.show.more.providers.v0.remaining.268bc1': "Show more providers",
   'models.connected.to.dominion.0362ce': "Connected to DOMINION",
   'models.login.confirmed.8ba2ef': "Login confirmed",
   'models.login.required.1a283d': "Login required",
