@@ -51,8 +51,7 @@ function NativeJobEvidence({executionId}:{executionId:string}){
 }
 
 export function JobWorkflowCard({job,onChanged}:{job:WorkflowJob;onChanged:()=>void}){
- const locale=useLocale()
- const en=locale==='en'
+ useLocale()
  const [steering,setSteering]=useState('')
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')

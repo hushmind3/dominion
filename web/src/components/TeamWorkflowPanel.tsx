@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useState} from 'react'
 import {Check,ChevronDown,ChevronRight,GitBranch,Layers3,MessageSquare,RefreshCw,ShieldCheck} from 'lucide-react'
-import {get,post} from '../api'
+import {post} from '../api'
 import {useLocale} from '../i18n'
 import {tx} from '../i18n/uiExtra'
 import {Panel,useRemote} from './UI'
@@ -80,7 +80,6 @@ function WorkerStep({step,job,ids,onCreated,index=0,agentNames}:{step:Step;job?:
  const done=job?.status==='completed'
  const fileHash=job?.delegationPatchSha256
  const deps=(step.dependsOn||[])
- const receipt=job?.result
  return <div className="relative rounded-xl border border-divider bg-white p-3">
   <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
    <div className="flex min-w-0 items-center gap-2">

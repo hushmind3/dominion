@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {get,post,del} from '../../api'
+import {post,del} from '../../api'
 import {Button,TextInput,TextArea} from '../../components/Primitives'
 import {Notice,useRemote,FormField} from '../../components/UI'
 import {useLocale} from '../../i18n'

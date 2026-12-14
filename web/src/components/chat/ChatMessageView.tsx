@@ -9,7 +9,7 @@ import {t} from '../../i18n'
 import {chatTurnText} from '../../utils/chatTurns'
 import {messageContentAssistantClass,messageContentClass,messageContentUserClass} from './uiClasses'
 
-type ChatMessageViewProps={message:ChatMessage;agentName?:string;showReasoning?:boolean;active?:boolean;steps?:ChatMessage[]}
+type ChatMessageViewProps={message:ChatMessage;agentName?:string;showReasoning?:boolean;steps?:ChatMessage[]}
 export function ChatMessageView({message,agentName,showReasoning,steps}:ChatMessageViewProps){
  const [open,setOpen]=useState(false)
  const human=message.role==='user'

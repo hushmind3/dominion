@@ -6,7 +6,7 @@ import {ExecutionPermissions} from '../components/ExecutionPermissions'
 import {createPortal} from 'react-dom'
 import {useAnchoredPanel} from '../hooks/useAnchoredPanel'
 import {groupChatTurns,chatTurnText} from '../utils/chatTurns'
-import {conversationThinking,resetConversationThinking} from '../conversationPreferences'
+import {conversationThinking} from '../conversationPreferences'
 import {TeamWorkflowPanel} from '../components/TeamWorkflowPanel'
 import {RoomTeamLauncher} from '../components/RoomTeamLauncher'
 import {formatRunEventDetail} from '../runEventPresentation'
@@ -16,7 +16,7 @@ import {useOwnerProfile} from '../components/OwnerProfile'
 import {useTranscriptScroll} from '../hooks/useTranscriptScroll'
 import {clipboardImageFiles} from '../utils/clipboardImages'
 import {useCallback,useEffect,useMemo,useRef,useState,type ChangeEvent,type ClipboardEvent,type FormEvent,type ReactNode} from 'react'
-import {Activity,ArrowDown,ArrowRight,ArrowUp,AtSign,BookOpenText,Bot,Check,ChevronDown,ChevronLeft,ChevronRight,Clock3,Copy,FileText,Hash,LoaderCircle,MessageCircle,MoreHorizontal,Menu,PanelLeft,Paperclip,Settings,Plus,RefreshCw,RotateCcw,Settings2,ShieldCheck,Square,TerminalSquare,Trash2,UserRound,UsersRound,X} from 'lucide-react'
+import {Activity,ArrowDown,ArrowRight,ArrowUp,AtSign,BookOpenText,Check,ChevronDown,Copy,FileText,Hash,LoaderCircle,Menu,Paperclip,Settings,Plus,RefreshCw,RotateCcw,Settings2,ShieldCheck,Square,TerminalSquare,Trash2,UserRound,UsersRound,X} from 'lucide-react'
 import {get,post,del,resolveApproval,uploadAttachment,type Agent,type Attachment,type ChatMessage,type ModelOption,type Provider} from '../api'
 import {Button,TextArea,TextInput,SelectInput} from '../components/Primitives'
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
@@ -61,8 +61,6 @@ const noteCls='text-ui-xs leading-[1.65] text-muted font-normal'
 const dialogBodyCls='px-[27px] py-6'
 const dialogFooterCls='flex items-center justify-between gap-[15px] px-[27px] py-5 border-t border-divider-quiet bg-surface-soft max-[840px]:justify-end'
 const dialogFooterNoteCls='text-ui-micro text-muted max-[840px]:hidden'
-const rosterToggleCls='!text-muted shrink-0 !min-h-[30px] !px-[7px] !py-[5px] @max-[801px]/room:!p-1 @max-[801px]/room:!min-w-6'
-const rosterToggleLabelCls='@max-[1301px]/room:hidden'
 const headerSettingsCls='!w-9 !h-9 shrink-0 !text-ink-muted'
 const avatarStackCls='flex shrink-0 [&>*]:border-2 [&>*]:border-surface [&>*+*]:-ml-1.5'
 const messageAvatarCls='max-[840px]:h-[30px] max-[840px]:w-[30px] max-[840px]:basis-[30px] max-[840px]:rounded-[10px]'
@@ -92,12 +90,12 @@ const settingsFieldCls=[
  '[&_label>span:first-child]:text-muted',
 ].join(' ')
 
-function Avatar({agent,name,owner=false,size='normal',index=0,className=''}:{agent?:Agent;name?:string;owner?:boolean;size?:'small'|'normal';index?:number;className?:string}){
+function Avatar({agent,owner=false,size='normal',index=0,className=''}:{agent?:Agent;owner?:boolean;size?:'small'|'normal';index?:number;className?:string}){
  const {profile}=useOwnerProfile()
  const source=owner?profile.avatar:String(agent?.avatar||agent?.avatarUrl||'')
  const sizeCls=size==='small'?'h-6 w-6 basis-6 rounded-lg text-ui-micro':'h-9 w-9 basis-9 rounded-xl text-ui-sm'
- return <span title={owner?profile.name:agent?.name||name} className={'inline-flex shrink-0 items-center justify-center overflow-hidden font-[650] '+sizeCls+(owner?' !bg-divider text-muted-placeholder':' text-white')+(className?' '+className:'')} style={owner?undefined:{backgroundColor:agentColor(agent,index)}}>
-  {source?<img src={source} alt="" className="h-full w-full object-cover"/>:owner?<UserRound size={size==='small'?14:18}/>:<span>{(agent?.name||name||'?').slice(0,1)}</span>}
+ return <span title={owner?profile.name:agent?.name} className={'inline-flex shrink-0 items-center justify-center overflow-hidden font-[650] '+sizeCls+(owner?' !bg-divider text-muted-placeholder':' text-white')+(className?' '+className:'')} style={owner?undefined:{backgroundColor:agentColor(agent,index)}}>
+  {source?<img src={source} alt="" className="h-full w-full object-cover"/>:owner?<UserRound size={size==='small'?14:18}/>:<span>{(agent?.name||'?').slice(0,1)}</span>}
  </span>
 }
 
@@ -121,7 +119,7 @@ function TypingDots(){
 }
 
 
-export function RoomsPage({openSession,openSettings,switchMode,active:visibleView=true}:{openSession:(id:string)=>void;openSettings:()=>void;switchMode:(mode:'chat'|'rooms')=>void;active?:boolean}){
+export function RoomsPage({openSession,openSettings,active:visibleView=true}:{openSession:(id:string)=>void;openSettings:()=>void;active?:boolean}){
  useLocale()
  const rooms=useRemote<RoomConfig[]>('/api/rooms',[],visibleView)
  const agents=useRemote<Agent[]>('/api/agents',[],visibleView)
@@ -163,7 +161,7 @@ export function RoomsPage({openSession,openSettings,switchMode,active:visibleVie
    </div>
    <div className="flex shrink-0 items-center gap-[9px] border-t border-divider px-2.5 py-1.5 text-ui-micro leading-[1.8] text-muted"><Button variant="ghost" onClick={openSettings} className="w-full !justify-start gap-2 !text-xs" aria-label={t('nav.settings')}><Settings size={17}/>{t('nav.settings')}</Button></div>
   </aside>
-  {current?<RoomConversation key={current.id} room={current} openSettings={openSettings} visibleView={visibleView} switchMode={switchMode} agents={agents.value} providers={providers.value} openList={()=>setShowList(v=>!v)} showList={showList} openSession={openSession} onSaved={async()=>{await rooms.reload();refresh()}} onRemoved={async()=>{setSelected('');await rooms.reload()}}/>:<div className="flex min-w-0 flex-1 flex-col items-center justify-center p-4 text-center"><header className="absolute inset-x-0 top-0 flex h-12 items-center px-3"><Button variant="ghost" size="icon" aria-label={t('rooms.listExpand')} onClick={()=>setShowList(value=>!value)}><Menu size={18}/></Button></header><div className="mb-[27px] grid size-10 -rotate-6 place-items-center rounded-[28px] border border-divider-strong bg-divider text-muted"><UsersRound size={40}/></div><h1 className="mt-2.5 mb-[18px] !text-ui-display text-muted-strong">{t('rooms.welcome.title')}</h1><p className="m-0 mb-6 text-ui-sm text-muted">{t('rooms.welcome.line1')}</p><div className="mb-5 flex flex-wrap items-center justify-center gap-2"><Button variant="primary" className="!rounded-full !text-ui-sm" disabled={saving} onClick={()=>void saySetup(t('rooms.welcome.exampleRoom'))}>“{t('rooms.welcome.exampleRoom')}”</Button><Button variant="ghost" className="!rounded-full !text-ui-sm" disabled={saving} onClick={()=>void saySetup(t('rooms.welcome.exampleAgent'))}>“{t('rooms.welcome.exampleAgent')}”</Button></div><details className="text-center"><summary className="cursor-pointer text-ui-tiny text-muted">{tx('roomspg.more.ways.to.start.67351a')}</summary><Button variant="bare" className="mt-2 !border-0 !bg-transparent !text-ui-tiny !text-muted" onClick={()=>{setCreating(draftOf());setError('')}}>{t('rooms.welcome.orManual')}</Button></details><Button variant="bare" className="mt-4 hidden !border-0 !bg-transparent !text-ui-tiny !text-muted max-[840px]:block" onClick={()=>setShowList(true)}>{t('rooms.viewSaved')}</Button></div>}
+  {current?<RoomConversation key={current.id} room={current} visibleView={visibleView} agents={agents.value} providers={providers.value} openList={()=>setShowList(v=>!v)} showList={showList} openSession={openSession} onSaved={async()=>{await rooms.reload();refresh()}} onRemoved={async()=>{setSelected('');await rooms.reload()}}/>:<div className="flex min-w-0 flex-1 flex-col items-center justify-center p-4 text-center"><header className="absolute inset-x-0 top-0 flex h-12 items-center px-3"><Button variant="ghost" size="icon" aria-label={t('rooms.listExpand')} onClick={()=>setShowList(value=>!value)}><Menu size={18}/></Button></header><div className="mb-[27px] grid size-10 -rotate-6 place-items-center rounded-[28px] border border-divider-strong bg-divider text-muted"><UsersRound size={40}/></div><h1 className="mt-2.5 mb-[18px] !text-ui-display text-muted-strong">{t('rooms.welcome.title')}</h1><p className="m-0 mb-6 text-ui-sm text-muted">{t('rooms.welcome.line1')}</p><div className="mb-5 flex flex-wrap items-center justify-center gap-2"><Button variant="primary" className="!rounded-full !text-ui-sm" disabled={saving} onClick={()=>void saySetup(t('rooms.welcome.exampleRoom'))}>“{t('rooms.welcome.exampleRoom')}”</Button><Button variant="ghost" className="!rounded-full !text-ui-sm" disabled={saving} onClick={()=>void saySetup(t('rooms.welcome.exampleAgent'))}>“{t('rooms.welcome.exampleAgent')}”</Button></div><details className="text-center"><summary className="cursor-pointer text-ui-tiny text-muted">{tx('roomspg.more.ways.to.start.67351a')}</summary><Button variant="bare" className="mt-2 !border-0 !bg-transparent !text-ui-tiny !text-muted" onClick={()=>{setCreating(draftOf());setError('')}}>{t('rooms.welcome.orManual')}</Button></details><Button variant="bare" className="mt-4 hidden !border-0 !bg-transparent !text-ui-tiny !text-muted max-[840px]:block" onClick={()=>setShowList(true)}>{t('rooms.viewSaved')}</Button></div>}
   {(error||rooms.error||agents.error)&&!creating&&<div className="absolute right-5 bottom-2.5 left-[240px] z-40 max-[840px]:right-[15px] max-[840px]:left-[15px]"><Notice message={error||rooms.error||agents.error}/></div>}
   {creating&&<DialogBackdrop onDismiss={()=>{if(!saving)setCreating(null)}}><DialogPanel size="wide" aria-label={t('rooms.newTitle')}><DialogHeader eyebrow={t('ui.label.startConversation')} title={t('rooms.who')} onClose={()=>setCreating(null)} disabled={saving}/><div className={dialogBodyCls}><RoomSettings layout="grid" value={creating} onChange={setCreating} agents={agents.value} providers={providers.value} disabled={saving}/><Notice message={error}/></div><div className={dialogFooterCls}><span className={dialogFooterNoteCls}>{t('rooms.createHint')}</span><Button variant="primary" className="!text-ui-tiny" onClick={()=>void createRoom()} disabled={saving||!creating.name.trim()||!creating.agentIds.length}>{saving?<LoaderCircle size={15} className="animate-spin"/>:<Plus size={15}/>} {t('rooms.create')}</Button></div></DialogPanel></DialogBackdrop>}
  </div>
@@ -226,7 +224,6 @@ function RoomModelPicker({value,onChange,providers,disabled=false}:{value:RoomMo
  const needed=useMemo(()=>Array.from(new Set([providerId,...value.map(item=>item.providerId)].filter(Boolean))),[providerId,value])
  useEffect(()=>{needed.forEach(loadCatalog)},[needed,loadCatalog])
  const providerName=(id:string)=>providers.find(provider=>provider.id===id)?.name||id
- const modelName=(provider:string,model:string)=>catalog[provider]?.find(item=>item.id===model)?.name||model
  const has=(provider:string,model:string)=>value.some(item=>item.providerId===provider&&item.model===model)
  const effortOf=(model:string)=>value.find(item=>item.providerId===providerId&&item.model===model)?.reasoningEffort||''
  const setEffort=(model:string,effort:string)=>onChange(value.map(item=>item.providerId===providerId&&item.model===model?{...item,reasoningEffort:effort||undefined}:item))
@@ -275,15 +272,15 @@ function RoomModelPicker({value,onChange,providers,disabled=false}:{value:RoomMo
  </div>
 }
 
-function RoomConversation({room,agents,providers,openList,showList,openSession,onSaved,onRemoved,switchMode,visibleView,openSettings}:{openSettings:()=>void;switchMode:(mode:'chat'|'rooms')=>void;visibleView:boolean;room:RoomConfig;agents:Agent[];providers:Provider[];openList:()=>void;showList:boolean;openSession:(id:string)=>void;onSaved:()=>Promise<void>;onRemoved:()=>Promise<void>}){
+function RoomConversation({room,agents,providers,openList,showList,openSession,onSaved,onRemoved,visibleView}:{visibleView:boolean;room:RoomConfig;agents:Agent[];providers:Provider[];openList:()=>void;showList:boolean;openSession:(id:string)=>void;onSaved:()=>Promise<void>;onRemoved:()=>Promise<void>}){
  useLocale()
  const [messages,setMessages]=useState<ChatMessage[]>([]),[feed,setFeed]=useState<FeedState>(initialFeed)
  const [loading,setLoading]=useState(true),[loadError,setLoadError]=useState(''),[error,setError]=useState('')
  const [showSettings,setShowSettings]=useState(false),[optionsBusy,setOptionsBusy]=useState(false)
- const [reasoningKo,setReasoningKo]=usePersistentKoreanReasoning()
+ const [reasoningKo]=usePersistentKoreanReasoning()
  const [showReasoning,setShowReasoning]=usePersistentConversationToggle('showReasoning')
- const [thinkingEnabled,setThinkingEnabled]=usePersistentConversationToggle('thinkingEnabled')
- const [reasoningEffort,setReasoningEffort]=usePersistentReasoningEffort()
+ const [thinkingEnabled]=usePersistentConversationToggle('thinkingEnabled')
+ const [reasoningEffort]=usePersistentReasoningEffort()
  const [permissionOpen,setPermissionOpen]=useState(false),[recipientsOpen,setRecipientsOpen]=useState(false)
  const recipientsPanel=useAnchoredPanel(recipientsOpen,()=>setRecipientsOpen(false),280,'top')
  useEffect(()=>{if(!visibleView){setRecipientsOpen(false);setPermissionOpen(false);setShowSettings(false)}},[visibleView])
@@ -340,7 +337,6 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
  const running=runningJobs.length>0||current.status==='running'||feed.status==='running'
  const activeAgentId=live?.agentId||feed.activeAgentId||current.activeAgentId||runningJobs.find(job=>job.roomState?.activeAgentId)?.roomState?.activeAgentId
  const speaker=agents.find(agent=>agent.id===activeAgentId)
- const latestJob=feed.jobs[0]
  const pendingApprovals=feed.approvals.filter(approval=>approval.status==='pending')
  const mode=current.routingMode||'discussion'
  const sessionId=feed.sessionId||current.sessionId

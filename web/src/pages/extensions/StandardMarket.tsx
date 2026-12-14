@@ -100,7 +100,6 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
    <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
     {visible.map(entry=>{
      const state=installs[entry.name]
-     const installable=Boolean(entry.resolved&&(entry.repo||manifest?.repo))
      return <article key={entry.name} className="flex min-w-0 flex-col gap-2 rounded-xl border border-divider bg-surface-raised p-3.5">
       <div className="flex min-w-0 items-baseline gap-1.5">
        <strong className="min-w-0 break-words text-ui-xs font-[650]">{entry.displayName||entry.name}</strong>

@@ -2,7 +2,7 @@ import {StatusPill} from '../components/StatusPill'
 import {Button,TextInput,SelectInput} from '../components/Primitives'
 import {lazy,Suspense,useEffect,useRef,useState} from 'react'
 import {Activity,Check,KeyRound,Lock,RefreshCw,Shield,Sparkles,TerminalSquare,Workflow} from 'lucide-react'
-import {Agent,Provider,get,post,setAuthToken} from '../api'
+import {get,post,setAuthToken} from '../api'
 import {t,useLocale,setLocale,formatDateTime,auditEventLabel} from '../i18n'
 import {translateError} from '../i18n/errors'
 import {tx} from '../i18n/uiExtra'
@@ -34,7 +34,6 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
  const [shotTick,setShotTick]=useState(0)
  const [selectedExecution,setSelectedExecution]=useState(''),[operations,setOperations]=useState<any[]>([])
  useEffect(()=>{if(!selectedExecution){setOperations([]);return}let live=true;get<any[]>('/api/executions/'+selectedExecution+'/operations').then(rows=>{if(live)setOperations(rows)}).catch(()=>{if(live)setOperations([])});return()=>{live=false}},[selectedExecution])
- const agents=useRemote<Agent[]>('/api/agents',[]),providers=useRemote<Provider[]>('/api/providers',[]);
  const policy=useRemote<any>('/api/policy',{id:'default',autoApprove:[],autoApproveMcp:false,autoApproveAll:false});
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[token,setToken]=useState('');
  const [settingsTab,setSettingsTab]=useState<'general'|'features'|'remote'|'backup'|'system'|'advanced'>('general')

@@ -1,7 +1,7 @@
 import {useMemo,useState} from 'react'
 import {
  Activity,Blocks,Check,ExternalLink,Filter,
- Link2,LoaderCircle,MessageCircle,Plus,RadioTower,
+ Link2,LoaderCircle,MessageCircle,Plus,
  Search,Send,Settings2,ShieldCheck,Trash2,UsersRound,X,
 } from 'lucide-react'
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
@@ -236,7 +236,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
  </DialogBackdrop>
 }
 
-export function ChannelsPanel({kind,embedded=false}:{kind?:string;embedded?:boolean}={}){
+export function ChannelsPanel({embedded=false}:{embedded?:boolean}={}){
  useLocale()
  const registry=useRemote<ChannelEntry[]>('/api/channels/catalog',[])
  const channels=useRemote<ChannelBinding[]>('/api/channels',[])
@@ -255,8 +255,8 @@ export function ChannelsPanel({kind,embedded=false}:{kind?:string;embedded?:bool
  const [saving,setSaving]=useState(false)
  const byKind=useMemo(()=>channelsByKind(channels.value),[channels.value])
  const filtered=useMemo(()=>
-  visibleChannelCatalog(registry.value.filter(entry=>!kind||entry.id===kind),byKind,query,category,onlyConfigured),
-  [registry.value,byKind,query,category,onlyConfigured,kind])
+  visibleChannelCatalog(registry.value,byKind,query,category,onlyConfigured),
+  [registry.value,byKind,query,category,onlyConfigured])
  const connected=channels.value.filter(channel=>channel.status==='connected').length
  const outbound=channels.value.filter(channel=>channel.status==='outbound_ready').length
  const ready=registry.value.filter(entry=>entry.available).length

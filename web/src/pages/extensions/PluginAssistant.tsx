@@ -1,4 +1,4 @@
-import {toolLabel,toolDescription} from '../../toolPresentation'
+import {toolLabel} from '../../toolPresentation'
 import {useEffect,useRef,useState} from 'react'
 import {ArrowUp,Square,X} from 'lucide-react'
 import {get,post,resolveApproval,streamChat,type Provider,type Agent,type Approval,type ChatMessage} from '../../api'

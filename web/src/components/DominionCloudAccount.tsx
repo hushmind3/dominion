@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react'
 import {CloudEmailLogin} from './CloudEmailLogin'
 import {CloudAppConnections} from './CloudAppConnections'
 import {CloudLinkPanel} from './CloudLinkPanel'
-import {decodeNativeGoogleFlight,encodeNativeGoogleFlight} from '../utils/cloudAuthFlight'
+import {decodeNativeGoogleFlight,encodeNativeGoogleFlight,nativeGoogleFlightKey} from '../utils/cloudAuthFlight'
 import {del,get,post} from '../api'
 import {tx} from '../i18n/uiExtra'
 type GoogleResponse={credential:string}
@@ -42,7 +42,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
  const [googleClientId,setGoogleClientId]=useState(clientId)
  const [desktopClientId,setDesktopClientId]=useState('')
  const [emailReady,setEmailReady]=useState(false)
- const [nativeFlow,setNativeFlow]=useState(()=>decodeNativeGoogleFlight(sessionStorage.getItem('dominion_cloud_google_native_flight')))
+ const [nativeFlow,setNativeFlow]=useState(()=>decodeNativeGoogleFlight(sessionStorage.getItem(nativeGoogleFlightKey)))
  const [billing,setBilling]=useState<Billing|null>(null)
  const [identity,setIdentity]=useState<IdentityStatus|null>(null)
  const [identityBusy,setIdentityBusy]=useState(false)
@@ -117,7 +117,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   try{
    const started=await post<{id:string;status:string}>('/api/cloud-auth/google/start',{})
    if(!started.id||started.status!=='waiting')throw Error(tx('cloudacct.could.not.start.google.browser.authentication.382ef5'))
-   sessionStorage.setItem('dominion_cloud_google_native_flight',encodeNativeGoogleFlight(started.id))
+   sessionStorage.setItem(nativeGoogleFlightKey,encodeNativeGoogleFlight(started.id))
    setNativeFlow(started.id)
    setMessage(tx('cloudacct.choose.your.google.account.in.the.c70563'))
   }catch(error){setMessage((error as Error).message)}finally{setBusy(false)}
@@ -139,14 +139,14 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
     if(response.status==='waiting'||response.status==='processing')continue
     if(response.status!=='done'||!response.token)throw Error(response.error||tx('cloudacct.could.not.complete.google.authentication.b07f19'))
     await completeLogin(response.token,'google')
-    sessionStorage.removeItem('dominion_cloud_google_native_flight')
+    sessionStorage.removeItem(nativeGoogleFlightKey)
     setNativeFlow('')
     void post('/api/cloud-auth/google/ack',{id:nativeFlow}).catch(()=>{})
     return
    }
    if(active)throw Error(tx('cloudacct.google.authentication.timed.out.please.try.895970'))
   }
-  void run().catch(error=>{if(active){sessionStorage.removeItem('dominion_cloud_google_native_flight');setMessage((error as Error).message);setNativeFlow('')}})
+  void run().catch(error=>{if(active){sessionStorage.removeItem(nativeGoogleFlightKey);setMessage((error as Error).message);setNativeFlow('')}})
   return()=>{active=false}
  },[nativeFlow,completeLogin])
  async function loadBilling(session:string){

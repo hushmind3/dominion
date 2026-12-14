@@ -18,7 +18,7 @@ const friendly=(event:EventRow)=>{
 /** Read-only, cursor-safe native event replay. A run ID is never inferred
  * from a room, SDK or job ID. Each page uses the execution's global cursor. */
 export function RunEventTimeline({executionId}:{executionId:string}){
- const en=useLocale()==='en'
+ useLocale()
  const [open,setOpen]=useState(false)
  const [rows,setRows]=useState<EventRow[]>([])
  const [cursor,setCursor]=useState(0)

@@ -242,7 +242,7 @@ export default function App(){
      if(locationState().page==='chat')navigate('chat',id)
     }} openModels={()=>navigate('models')} openSettings={()=>navigate('settings')} switchMode={switchMode}/>
    </Suspense></PageLoadBoundary></div>}
-   {visited.rooms&&<div hidden={page!=='rooms'} className="min-h-0 flex-1 page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">{tx('appshell.loading.conversation.7f4f5f')}</div>}><RoomsPage active={page==='rooms'} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/></Suspense></PageLoadBoundary></div>}
+   {visited.rooms&&<div hidden={page!=='rooms'} className="min-h-0 flex-1 page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">{tx('appshell.loading.conversation.7f4f5f')}</div>}><RoomsPage active={page==='rooms'} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')}/></Suspense></PageLoadBoundary></div>}
    {page!=='chat'&&page!=='rooms'&&<div className={'min-h-0 flex-1 overflow-y-auto bg-canvas '+(page==='market'?'flex flex-col overflow-hidden':'')} data-page={page}>
     <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">{tx('appshell.loading.screen.95cd17')}</div>}>
      {page==='home'&&<HomePage navigate={navigate} pendingApprovals={pending}/>}

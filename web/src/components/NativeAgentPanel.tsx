@@ -21,7 +21,7 @@ const running = new Set(['queued', 'running', 'awaiting_approval'])
 const stopPolling = new Set(['completed','failed','cancelled','exhausted','denied','awaiting_approval','interrupted','in_doubt'])
 const stateNames=(status:string)=>({ queued:tx('nativeagent.status.queued.6a5998'),running:tx('nativeagent.status.working.3b4dfc'),completed:tx('teamwf.completed.1798b3'),failed:tx('teamwf.failed.09fef5'),cancelled:tx('teamwf.stopped.51e911'),exhausted:tx('nativeagent.status.limit.reached.068bb7'),awaiting_approval:tx('nativeagent.status.needs.approval.a3b425'),in_doubt:tx('nativeagent.status.needs.manual.review.267e3d'),needs_review:tx('nativeagent.status.needs.evidence.review.b00dc1'),interrupted:tx('nativeagent.status.resume.required.0019a0'),denied:tx('nativeagent.status.denied.63b16b') } as Record<string,string>)[status]||status
 export function NativeAgentPanel({providers}:{providers:Provider[]}){
- const locale=useLocale()
+ useLocale()
  const [instruction,setInstruction]=useState('')
  const [providerId,setProviderId]=useState('')
  const [verification,setVerification]=useState('')

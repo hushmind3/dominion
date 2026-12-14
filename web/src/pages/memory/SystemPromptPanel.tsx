@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {BookText,Check,Copy,FileText,RefreshCw,Save,ShieldCheck,RotateCcw} from 'lucide-react'
+import {BookText,Copy,FileText,RefreshCw,Save,RotateCcw} from 'lucide-react'
 import {get,post,type Agent,type ChatSession,koreanReasoningEnabled} from '../../api'
 import {Button,TextArea,TextInput,SelectInput} from '../../components/Primitives'
 import {FormField,Notice,Panel,Subheading,useRemote} from '../../components/UI'

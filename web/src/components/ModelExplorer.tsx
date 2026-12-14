@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
-import {ArrowDownToLine,ArrowRight,Check,ChevronDown,CircleAlert,CloudDownload,Cpu,ExternalLink,FolderOpen,HardDrive,LoaderCircle,Pause,Play,RefreshCw,Search,Square,Trash2,X} from 'lucide-react'
+import {ArrowDownToLine,ArrowRight,Check,CircleAlert,CloudDownload,Cpu,ExternalLink,FolderOpen,HardDrive,LoaderCircle,Pause,Play,RefreshCw,Search,Square,Trash2,X} from 'lucide-react'
 import {Button,SelectInput,TextInput} from './Primitives'
 import {get,post,del} from '../api'
 import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
@@ -175,9 +175,7 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
  const pendingEngineCheck=pendingEngineModel?modelPreflight(pendingEngineModel,runtime.capabilities):null
  const pendingEngineId=pendingEngineModel?engineForModel(pendingEngineModel):null
  const pendingEngineItem=runtimes.find((item:any)=>item.id===pendingEngineId)
- const needEngine=runtime.capabilities?.gguf.available===false;
  const installing=['checking','downloading','extracting','verifying'].includes(runtime.setup?.status||'');
- const recommendedBackend=runtime.capabilities?.memory.platform==='win32'&&runtime.capabilities.memory.arch==='x64'?'cuda':'cpu';
  const installerPercent=Math.round((runtime.setup?.downloaded||0)/Math.max(1,runtime.setup?.total||0)*100);
  const safe=async(key:string,action:()=>Promise<unknown>):Promise<boolean>=>{
   setWorking(key);setError('')

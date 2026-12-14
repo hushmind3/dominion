@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {Check,ChevronDown,ChevronRight,Cloud,Copy,FileDiff,KeyRound,LoaderCircle,RefreshCw,ShieldAlert} from 'lucide-react'
+import {Check,ChevronDown,ChevronRight,Cloud,Copy,FileDiff,KeyRound,RefreshCw} from 'lucide-react'
 import {get,post} from '../api'
 import {useLocale} from '../i18n'
 import {tx} from '../i18n/uiExtra'

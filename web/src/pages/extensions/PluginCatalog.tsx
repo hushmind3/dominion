@@ -1,7 +1,7 @@
 import {lazy,Suspense,useEffect,useState} from 'react'
 import {BadgeCheck,Check,ChevronRight,LoaderCircle,Plus,Settings,X} from 'lucide-react'
 import {get,post} from '../../api'
-import {Button,TextInput} from '../../components/Primitives'
+import {Button} from '../../components/Primitives'
 import {DialogBackdrop,DialogPanel} from '../../components/Dialog'
 import {Notice,useRemote} from '../../components/UI'
 import {ChatRichText} from '../../components/ChatRichText'
@@ -12,7 +12,7 @@ const SdkExtensionsPanel=lazy(()=>import('./SdkExtensionsPanel').then(module=>({
 const McpPluginSettings=lazy(()=>import('./McpPluginSettings').then(module=>({default:module.McpPluginSettings})))
 const PluginConfiguration=lazy(()=>import('./PluginConfiguration').then(module=>({default:module.PluginConfiguration})))
 const PluginAssistant=lazy(()=>import('./PluginAssistant').then(module=>({default:module.PluginAssistant})))
-import {usePluginDirectory,type Category,type Plugin} from './catalog/usePluginDirectory'
+import {usePluginDirectory,type Plugin} from './catalog/usePluginDirectory'
 import {loadArtwork} from './catalog/artwork'
 import {usePluginInstall,type Installation} from './catalog/usePluginInstall'
 
@@ -20,9 +20,9 @@ type Detail={readme?:string|null;version?:{pluginManifestSummary?:{bundledSkills
 type Surface=string|{name?:string;id?:string;description?:string}
 const installable=(item:Plugin)=>item.connection?Boolean(item.connection.packageName||item.connection.url):Boolean(item.latestVersion&&!item.nativeKind&&!item.appId)
 const stateDotClass=(item:Plugin)=>'inline-block size-2.5 shrink-0 rounded-full '+(item.host?.state==='needs-setup'?'bg-status-warning':item.host?.state==='error'?'bg-status-danger':item.enabled?'bg-status-success':'bg-muted-faint')
-export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,embedded=false,kind}:{initialCategory?:string;initialInstalledOnly?:boolean;embedded?:boolean;kind?:string}={}){
+export function PluginCatalog({initialInstalledOnly=false}:{initialInstalledOnly?:boolean}={}){
  useLocale()
- const [filter,setFilter]=useState(kind||initialCategory),[installedOnly]=useState(initialInstalledOnly),[selected,setSelected]=useState<Plugin>(),[progress,setProgress]=useState<string>(),[administration,setAdministration]=useState(false),[mcpError,setMcpError]=useState('')
+ const [filter,setFilter]=useState('all'),[installedOnly]=useState(initialInstalledOnly),[selected,setSelected]=useState<Plugin>(),[progress,setProgress]=useState<string>(),[administration,setAdministration]=useState(false),[mcpError,setMcpError]=useState('')
  const catalog=usePluginDirectory(filter,'',installedOnly),operations=usePluginInstall(()=>void catalog.reload())
  const current=selected&&(catalog.items.find(item=>item.name===selected.name)||selected)
  const overview=filter==='all'&&!installedOnly
@@ -50,7 +50,7 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
  }
  return <section aria-label={tx('plugcat.plugin.catalog.0736c5')} className="flex min-h-0 min-w-0 flex-1 flex-col">
   <Notice message={mcpError}/>
-  {current?<PluginDetails item={current} onBack={()=>setSelected(undefined)} onChanged={()=>void catalog.reload()} onInstall={()=>void install(current)} operation={operations.entries.get(current.name)} onProgress={()=>setProgress(current.name)}/>:<div className={'min-h-0 min-w-0 flex-1 overflow-auto '+(embedded?'px-0 pt-1 pb-6':'px-4 pt-4 pb-6 sm:px-6')}>
+  {current?<PluginDetails item={current} onBack={()=>setSelected(undefined)} onChanged={()=>void catalog.reload()} onInstall={()=>void install(current)} operation={operations.entries.get(current.name)} onProgress={()=>setProgress(current.name)}/>:<div className={'min-h-0 min-w-0 flex-1 overflow-auto '+'px-4 pt-4 pb-6 sm:px-6'}>
    <>
    <Notice message={operations.error}/>
    {catalog.loading&&<p role="status" className="my-4 flex items-center gap-2 text-sm text-muted"><LoaderCircle size={17} className="animate-spin"/>{tx('runevent.loading.f4f838')}</p>}

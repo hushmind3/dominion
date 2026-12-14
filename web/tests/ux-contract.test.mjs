@@ -648,3 +648,23 @@ test('stage11 i18n bypass guards',()=>{
   assert.match(read(file),/i18n\/uiExtra/,`${file}: uses uiExtra pack`)
  }
 })
+
+// Front stage12: dead props/components/exports removed with evidence
+// (tsc --noUnusedLocals --noUnusedParameters + JSX call-site scan).
+// Chat.tsx/StageHijPanels/i18n packs were dirty in parallel work and
+// intentionally untouched, so their unused locals are not guarded here.
+test('stage12 dead code guards',()=>{
+ // Dead props: never passed at any call site, or accepted but ignored.
+ assert.doesNotMatch(read('../src/pages/extensions/PluginCatalog.tsx'),/initialCategory|embedded\?:|kind\?:string/,'PluginCatalog dead props gone')
+ assert.doesNotMatch(read('../src/pages/Channels.tsx'),/ChannelsPanel\(\{kind/,'ChannelsPanel kind prop gone')
+ assert.doesNotMatch(read('../src/components/OwnerProfile.tsx'),/compact/,'OwnerProfileEditor compact prop gone')
+ assert.doesNotMatch(read('../src/components/chat/ChatMessageView.tsx'),/active\?:boolean/,'ChatMessageView active prop gone')
+ assert.doesNotMatch(read('../src/pages/Rooms.tsx'),/rosterToggle|latestJob|const modelName/,'Rooms dead locals gone')
+ assert.doesNotMatch(read('../src/pages/Rooms.tsx'),/RoomConversation[^>]*switchMode/,'RoomConversation dead props not passed')
+ // Dead fetch: Operations fetched agents/providers and never read them.
+ assert.doesNotMatch(read('../src/pages/Operations.tsx'),/useRemote<Agent\[\]>\('\/api\/agents'/,'Operations dead agents fetch gone')
+ // The one unused export is now actually used instead of a copied literal.
+ const cloud=read('../src/components/DominionCloudAccount.tsx')
+ assert.match(cloud,/nativeGoogleFlightKey/,'cloud flight key constant used')
+ assert.doesNotMatch(cloud,/'dominion_cloud_google_native_flight'/,'cloud flight key literal not duplicated')
+})

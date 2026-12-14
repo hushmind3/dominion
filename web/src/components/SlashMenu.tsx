@@ -1,5 +1,5 @@
 import {useLayoutEffect,useRef} from 'react'
-import {Bot,BrainCircuit,ChevronRight,Command,FileDown,History,Layers3,ListTree,MessageSquare,Play,Search,Settings2,Shield,Square,Terminal,Workflow} from 'lucide-react'
+import {Bot,BrainCircuit,ChevronRight,Command,FileDown,History,Layers3,ListTree,MessageSquare,Play,Search,Settings2,Shield,Square,Terminal} from 'lucide-react'
 import {Button} from './Primitives'
 import commandDefinitions from '../../shared/commands.json'
 import {t,useLocale} from '../i18n'

@@ -74,7 +74,7 @@ export function ToolActivity({calls,executionId,actor}:{calls:{id?:string;name?:
 /** Inspect durable, provider-linked evidence on demand. Closed transcript
  * messages do not issue HTTP requests; this is not a second execution path. */
 export function ExecutionInsights({executionId,compact=false}:{executionId:string;compact?:boolean}){
- const locale=useLocale()
+ useLocale()
  const [open,setOpen]=useState(false)
  const [showDiagnostics,setShowDiagnostics]=useState(false)
  const remote=useRemote<ExecutionEvidence|null>(
