@@ -1,5 +1,5 @@
     use super::*;
-    use super::parse::{model_pack, parse, pick_verified_candidate, slug_from_origin, SetupCommand};
+    use super::parse::{choose_engine, installed_match, model_pack, parse, pick_download_option, pick_verified_candidate, slug_from_origin, SetupCommand};
     use super::work_status::{work_status_message, work_status_message_at};
     #[test]
     fn parses_korean_setup_commands() {
@@ -36,6 +36,44 @@
         assert_eq!(model_pack(16 * GIB, 100 * GIB).0, "강하게");
         assert_eq!(model_pack(32 * GIB, 100 * GIB).0, "최대로");
         assert_eq!(model_pack(32 * GIB, 2 * GIB).0, "가볍게");
+        // Unmeasured disk is conservative, never a large pack.
+        assert_eq!(model_pack(32 * GIB, 0).0, "가볍게");
+    }
+    #[test]
+    fn engine_choice_and_download_option_follow_the_machine() {
+        const GIB: u64 = 1024 * 1024 * 1024;
+        use dominion_algorithms::engine_adapter::HardwareProfile;
+        let mac = HardwareProfile {
+            total_ram_bytes: 32 * GIB, available_ram_bytes: 32 * GIB,
+            unified_memory: true, disk_free_bytes: 200 * GIB,
+            ..Default::default()
+        };
+        assert_eq!(choose_engine(&mac, "강하게"), Some("mlx"));
+        let pc = HardwareProfile {
+            total_ram_bytes: 32 * GIB, available_ram_bytes: 24 * GIB,
+            disk_free_bytes: 200 * GIB, ..Default::default()
+        };
+        assert_eq!(choose_engine(&pc, "보통"), Some("llama.cpp"));
+        assert_eq!(choose_engine(&HardwareProfile::default(), "확인 필요"), None);
+
+        let options = vec![
+            json!({"id":"mmproj-F16.gguf","bytes":2*GIB}),
+            json!({"id":"model-Q4_K_M.gguf","bytes":5*GIB}),
+            json!({"id":"model-Q8_0.gguf","bytes":9*GIB}),
+            json!({"id":"model-F16.gguf","bytes":30*GIB}),
+        ];
+        // Largest that fits 16GiB fast memory with KV headroom.
+        let picked = pick_download_option(&options, 16 * GIB, 100 * GIB).unwrap();
+        assert_eq!(picked["id"], "model-Q8_0.gguf");
+        // Disk gate beats memory fit; nothing fits -> honest None,
+        // never the projector and never a silent smallest-file pick.
+        assert_eq!(pick_download_option(&options, 16 * GIB, 4 * GIB), None);
+        assert_eq!(pick_download_option(&options[..1], 16 * GIB, 100 * GIB), None);
+
+        let installed = vec![json!({"id":"acme--Qwen-Distilled-4B/model-q4.gguf",
+            "repo":"acme--Qwen-Distilled-4B/model-q4","label":"model-q4.gguf"})];
+        assert!(installed_match(&installed, "acme/Qwen-Distilled-4B", "Qwen-Distilled-4B").is_some());
+        assert!(installed_match(&installed, "other/Model-9B", "Model-9B").is_none());
     }
     #[test]
     fn connect_any_service_by_talking() {

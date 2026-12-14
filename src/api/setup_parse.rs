@@ -105,7 +105,11 @@ pub fn model_pack(fast_bytes: u64, disk_free_bytes: u64) -> (&'static str, &'sta
     if fast_bytes == 0 {
         return ("확인 필요", "이 기계의 메모리를 읽지 못했어", "연결된 모델로 먼저 시작하고, 로컬 모델은 실측 뒤에 고를게");
     }
-    if disk_free_bytes > 0 && disk_free_bytes < 4 * GIB {
+    if disk_free_bytes == 0 {
+        // Unmeasured disk must not pass the gate into a large pack.
+        return ("가볍게", "저장 공간을 읽지 못해 작은 모델부터 권할게", "공간이 확인되면 더 큰 모델로 바꿀 수 있어");
+    }
+    if disk_free_bytes < 4 * GIB {
         return ("가볍게", "저장 공간이 부족해 큰 모델은 받지 않을게", "공간을 비우거나 연결된 모델로 시작해줘");
     }
     match fast_bytes / GIB {
@@ -114,6 +118,107 @@ pub fn model_pack(fast_bytes: u64, disk_free_bytes: u64) -> (&'static str, &'sta
         12..=23 => ("강하게", "긴 작업과 그룹 회의까지 맡길 수 있어", "허브에서 최신 증류 대형 모델을 먼저 보고, 자체 검증을 통과한 것만 연결할게"),
         _ => ("최대로", "큰 모델과 여러 에이전트를 함께 돌릴 수 있어", "허브에서 최신 모델을 보고, 자체 검증을 통과한 것만 연결할게"),
     }
+}
+
+/// Engine choice for a recommended pack, through the adapter's
+/// residency rule (stock engine when the model fits fast memory,
+/// offload-capable next, experimental never here). This is the
+/// production caller of `select_engine`; without it engine choice
+/// was a tested function nothing invoked.
+pub fn choose_engine(
+    hardware: &dominion_algorithms::engine_adapter::HardwareProfile,
+    pack: &str,
+) -> Option<&'static str> {
+    use dominion_algorithms::engine_adapter::{
+        select_engine, EnginePlacementCaps, ModelPackage,
+    };
+    const GIB: u64 = 1024 * 1024 * 1024;
+    let fast = hardware.fast_budget_bytes();
+    if fast == 0 || pack == "확인 필요" {
+        return None;
+    }
+    // Representative body for the pack, capped so the pack we just
+    // recommended is the pack whose residency we judge.
+    let pack_body = match pack {
+        "가볍게" => 2 * GIB,
+        "보통" => 5 * GIB,
+        "강하게" => 10 * GIB,
+        _ => 20 * GIB,
+    };
+    let model = ModelPackage {
+        id: format!("onboarding-{pack}"),
+        body_bytes: pack_body.min(fast / 5 * 3),
+        layers: 32,
+        kv_heads: 8,
+        head_dim: 128,
+        kv_bytes_per_element: 0.75,
+        quant_bits: 4.0,
+        ..Default::default()
+    };
+    let caps = |engine_id: &str, experts_in_ram: bool| EnginePlacementCaps {
+        engine_id: engine_id.into(),
+        table_on_ssd: true,
+        experts_in_ram,
+        expert_fraction: if experts_in_ram { 0.5 } else { 0.0 },
+        ..Default::default()
+    };
+    // Only engines this product can actually start or reach: MLX on
+    // unified-memory Macs, managed llama.cpp elsewhere, Ollama as the
+    // external fallback. Order encodes preference; select_engine
+    // still rejects anything that cannot hold the model.
+    let candidates: Vec<(&'static str, EnginePlacementCaps)> = if hardware.unified_memory {
+        vec![("mlx", caps("mlx", false)), ("llama.cpp", caps("llama.cpp", true))]
+    } else {
+        vec![("llama.cpp", caps("llama.cpp", true)), ("ollama", caps("ollama", false))]
+    };
+    let caps_only: Vec<EnginePlacementCaps> =
+        candidates.iter().map(|(_, c)| c.clone()).collect();
+    select_engine(hardware, &model, &caps_only, 8192, 1)
+        .map(|index| candidates[index].0)
+}
+
+/// Pick the download option for a verified candidate: the largest
+/// quantization that still fits fast memory (with KV headroom) and
+/// measured disk. Vision projectors (mmproj) are never the model,
+/// and an option that fits nowhere is not silently shrunk to the
+/// smallest file.
+pub fn pick_download_option<'a>(
+    options: &'a [Value],
+    fast_budget_bytes: u64,
+    disk_free_bytes: u64,
+) -> Option<&'a Value> {
+    options
+        .iter()
+        .filter(|option| {
+            let id = option["id"].as_str().unwrap_or("").to_ascii_lowercase();
+            let bytes = option["bytes"].as_u64().unwrap_or(0);
+            bytes > 0
+                && !id.contains("mmproj")
+                && (fast_budget_bytes == 0 || bytes <= fast_budget_bytes / 5 * 4)
+                && (disk_free_bytes == 0 || bytes <= disk_free_bytes)
+        })
+        .max_by_key(|option| option["bytes"].as_u64().unwrap_or(0))
+}
+
+/// Installed model matching a verified candidate, by repo or model
+/// name appearing in the installed id/repo/label.
+pub fn installed_match<'a>(
+    installed: &'a [Value],
+    title: &str,
+    model: &str,
+) -> Option<&'a Value> {
+    let title_slug = title.to_ascii_lowercase().replace('/', "--");
+    let model_key = model.to_ascii_lowercase();
+    installed.iter().find(|item| {
+        ["id", "repo", "label"].iter().any(|field| {
+            item[field].as_str().is_some_and(|value| {
+                let value = value.to_ascii_lowercase();
+                value.contains(&title_slug)
+                    || value.contains(&title.to_ascii_lowercase())
+                    || (!model_key.is_empty() && value.contains(&model_key))
+            })
+        })
+    })
 }
 
 /// First hub distilled candidate our own golden run verified, as

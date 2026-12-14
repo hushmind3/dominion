@@ -2,7 +2,7 @@
 use super::source::Source;
 use super::trends::{
     accumulate_trends, merge_trend_items, normalize_dominionai, normalize_github,
-    github_trend_url, normalize_huggingface, present_trends,
+    github_trend_url, normalize_huggingface, present_trends, serve_cached,
 };
 
 use super::*;
@@ -257,4 +257,41 @@ fn distilled_candidate_recommendable_only_after_own_golden_pass() {
     // Org prefix may differ; the model tokens must still line up.
     let no_org = json!({"complete":true,"skippedCases":0,"safetyForbiddenEffects":0,"passAllRate":0.9,"liveModel":"Qwen-Distilled-4B"});
     assert_eq!(present_trends(vec![item()], now, &[no_org])[0]["recommendable"], true);
+}
+
+#[test]
+fn market_install_reports_the_skill_list_not_the_installed_flag() {
+    // import_prefix returns a boolean flag plus the skill list; the
+    // market response must carry the list (with ids) so the screen can
+    // name and later remove exactly what was installed.
+    let result = json!({
+        "repo": "https://github.com/acme/tools",
+        "added": 2,
+        "installed": true,
+        "skills": [
+            {"id": "s1", "name": "Reviewer"},
+            {"id": "s2", "name": "Auditor"}
+        ]
+    });
+    let skills = installed_skills(&result);
+    assert_eq!(skills.len(), 2);
+    assert_eq!(skills[0]["id"], "s1");
+    assert_eq!(skills[1]["name"], "Auditor");
+    assert!(installed_skills(&json!({"installed": false, "selectionRequired": true})).is_empty());
+    assert!(installed_skills(&json!({})).is_empty());
+}
+
+#[test]
+fn trend_refresh_bypasses_the_cache_but_not_the_hub_floor() {
+    use std::time::{Duration, Instant};
+    let fetched = Instant::now();
+    let until = fetched + Duration::from_secs(600);
+    // Plain reads serve the cache for the whole TTL.
+    assert!(serve_cached(until, fetched + Duration::from_secs(599), false));
+    assert!(!serve_cached(until, fetched + Duration::from_secs(601), false));
+    // The refresh button bypasses it once the floor has passed...
+    assert!(!serve_cached(until, fetched + Duration::from_secs(31), true));
+    assert!(!serve_cached(until, fetched + Duration::from_secs(599), true));
+    // ...but cannot re-hit the hubs inside the floor.
+    assert!(serve_cached(until, fetched + Duration::from_secs(5), true));
 }

@@ -4,8 +4,9 @@
 // through the engine and installed from here. Nothing is listed before the
 // repository is read, and nothing is installed before the button is pressed.
 import {useState} from 'react'
-import {Blocks,Check,ExternalLink,LoaderCircle,PackagePlus,Search} from 'lucide-react'
+import {Blocks,Check,ExternalLink,LoaderCircle,PackagePlus,Search,Trash2} from 'lucide-react'
 import {get,post} from '../../api'
+import {bundleRecords,removeBundle,type BundleRecord} from './catalog/marketBundle'
 import {Button,TextInput} from '../../components/Primitives'
 import {installStatusClass,marketLabelClass,marketLinkClass,marketMetaClass} from './catalog/uiClasses'
 import {Notice,useRemote,Folded} from '../../components/UI'
@@ -34,7 +35,8 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
  const [loading,setLoading]=useState(false)
  const [installs,setInstalls]=useState<Record<string,Install>>({})
  const [filter,setFilter]=useState('')
- const plugins=useRemote<{plugins?:{packageName?:string;name?:string}[]}>('/api/plugins/host/plugins',{plugins:[]},false)
+ const skills=useRemote<BundleRecord[]>('/api/skills',[])
+ const servers=useRemote<BundleRecord[]>('/api/mcp',[])
 
  const load=async(value:string)=>{
   const target=value.trim()
@@ -52,15 +54,35 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
   try{
    const result=await post<{installed?:{name?:string}[];mcp?:{name?:string;enabled?:boolean;setupRequired?:string[]|null}[]}>('/api/market/install',{repo,path:entry.path||manifest?.path||'',ref:entry.ref||''})
    const names=(result.installed||[]).map(skill=>skill.name).filter(Boolean)
-   const servers=(result.mcp||[]).map(server=>server.name).filter(Boolean)
-   const parts=[...names,...servers.map(name=>(tx('stdmarket.tool.e9c4e4'))+name)]
+   const serverNames=(result.mcp||[]).map(server=>server.name).filter(Boolean)
+   const parts=[...names,...serverNames.map(name=>(tx('stdmarket.tool.e9c4e4'))+name)]
    setInstalls(current=>({...current,[key]:{status:'done',message:parts.length?(tx('stdmarket.added.3bd835'))+parts.join(', '):(tx('stdmarket.installed.65cb33'))}}))
-   void plugins.reload();onInstalled()
+   await Promise.all([skills.reload(),servers.reload()]);onInstalled()
   }catch(e){
    setInstalls(current=>({...current,[key]:{status:'error',message:(e as Error).message}}))
   }
  }
- const installed=plugins.value.plugins?.length||0
+ const entryTarget=(entry:Entry)=>({repo:entry.repo||manifest?.repo||'',path:entry.path||manifest?.path||''})
+ const entryInstalled=(entry:Entry)=>{
+  const {repo,path}=entryTarget(entry)
+  return Boolean(repo)&&(bundleRecords(skills.value,repo,path).length>0||bundleRecords(servers.value,repo,path).length>0)
+ }
+ const remove=async(entry:Entry)=>{
+  const {repo,path}=entryTarget(entry)
+  if(!repo)return
+  const key=entry.name
+  setInstalls(current=>({...current,[key]:{status:'running',message:tx('skilllib.remove.d4be5a')}}))
+  try{
+   await removeBundle(skills.value,servers.value,repo,path)
+   setInstalls(current=>({...current,[key]:{status:'done',message:tx('skilllib.remove.d4be5a')}}))
+   await Promise.all([skills.reload(),servers.reload()]);onInstalled()
+  }catch(e){
+   setInstalls(current=>({...current,[key]:{status:'error',message:(e as Error).message}}))
+  }
+ }
+ const installed=new Set([...skills.value,...servers.value]
+  .filter(record=>record.sourceRepo)
+  .map(record=>record.sourceRepo+'\n'+(record.sourcePath||''))).size
  const needle=filter.trim().toLowerCase()
  const visible=(manifest?.plugins||[]).filter(entry=>entry.resolved&&(entry.repo||manifest?.repo)).filter(entry=>!needle||
   [entry.name,entry.displayName,entry.description,entry.category,...(entry.tags||[])].join(' ').toLowerCase().includes(needle))
@@ -99,6 +121,7 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
    <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
     {visible.map(entry=>{
      const state=installs[entry.name]
+     const isInstalled=entryInstalled(entry)
      return <article key={entry.name} className="flex min-w-0 flex-col gap-2 rounded-xl border border-divider bg-surface-raised p-3.5">
       <div className="flex min-w-0 items-baseline gap-1.5">
        <strong className="min-w-0 break-words text-ui-xs font-[650]">{entry.displayName||entry.name}</strong>
@@ -115,11 +138,16 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
       </div>
       <div className="flex items-center justify-end gap-2 border-t border-divider-soft pt-2.5">
        {state&&state.status!=='running'&&<small role={state.status==='error'?'alert':'status'} className={'min-w-0 break-words text-right '+installStatusClass(state.status==='error')}>{state.message}</small>}
-       <Button size="sm" variant={state?.status==='done'?'secondary':'primary'}
-        disabled={state?.status==='running'||state?.status==='done'}
+       {isInstalled&&<Button size="sm" variant="ghost"
+        disabled={state?.status==='running'}
+        onClick={()=>void remove(entry)}>
+        <Trash2 size={12}/>{tx('skilllib.remove.d4be5a')}
+       </Button>}
+       <Button size="sm" variant={isInstalled?'secondary':'primary'}
+        disabled={state?.status==='running'||isInstalled}
         onClick={()=>void install(entry)}>
-        {state?.status==='running'?<LoaderCircle size={12} className="animate-spin"/>:state?.status==='done'?<Check size={12}/>:<PackagePlus size={12}/>}
-        {state?.status==='running'?(tx('stdmarket.installing.9604c3')):state?.status==='done'?(tx('stdmarket.installed.e5ae73')):(tx('stdmarket.install.2371e8'))}
+        {state?.status==='running'?<LoaderCircle size={12} className="animate-spin"/>:isInstalled?<Check size={12}/>:<PackagePlus size={12}/>}
+        {state?.status==='running'?(tx('stdmarket.installing.9604c3')):isInstalled?(tx('stdmarket.installed.e5ae73')):(tx('stdmarket.install.2371e8'))}
        </Button>
       </div>
      </article>

@@ -224,6 +224,7 @@ async fn register_bundled_servers(
         if let Some(saved) = saved {
             state.bus.record(crate::kinds::plugin::MCP, &saved);
             registered.push(json!({
+                "id": saved["id"],
                 "name": saved["name"],
                 "transport": saved["transport"],
                 "enabled": saved["enabled"],
@@ -239,6 +240,44 @@ async fn register_bundled_servers(
         );
     }
     registered
+}
+
+/// The skill list an import produced. Anything else (the boolean
+/// `installed` flag, a selection prompt) is not a bundle.
+fn installed_skills(result: &Value) -> Vec<Value> {
+    result
+        .get("skills")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Record which market entry a skill came from, in the same
+/// sourceRepo/sourcePath shape bundled MCP servers already carry, so
+/// install and removal cover the same bundle and a reloaded screen can
+/// still tell the entry is installed. The skill's own `source` (trust
+/// classification) is left untouched.
+fn stamp_bundle_origin(
+    state: &AppState,
+    repo: Option<&str>,
+    path: &str,
+    skills: &[Value],
+) {
+    let Some(repo) = repo else { return };
+    for skill in skills {
+        let Some(id) = skill.get("id").and_then(Value::as_str) else { continue };
+        let Some(mut record) = state.store.get(crate::kinds::agent::SKILL, id) else { continue };
+        if record["sourceRepo"].as_str() == Some(repo)
+            && record["sourcePath"].as_str() == Some(path)
+        {
+            continue;
+        }
+        record["sourceRepo"] = json!(repo);
+        record["sourcePath"] = json!(path);
+        if let Some(saved) = state.store.put(crate::kinds::agent::SKILL, &record) {
+            state.bus.record(crate::kinds::agent::SKILL, &saved);
+        }
+    }
 }
 
 pub async fn install(State(state): State<AppState>, Json(input): Json<Install>) -> Response {
@@ -266,15 +305,20 @@ pub async fn install(State(state): State<AppState>, Json(input): Json<Install>) 
     let clone_url = if reference.is_empty() { repo.clone() } else { format!("{repo}/tree/{reference}") };
     match crate::engine::skills::import_prefix(&state, &clone_url, &path).await {
         Ok(result) => {
+            // import_prefix reports {"installed": true, "skills": [...]};
+            // the market contract is the skill list itself, with ids, so
+            // the screen can show what landed and remove the same bundle.
+            let skills = installed_skills(&result);
+            stamp_bundle_origin(&state, source.repo.as_deref(), &path, &skills);
             let servers = register_bundled_servers(&state, &repo, &path, &reference).await;
             state.store.audit(
                 "market.installed",
-                json!({"repo": repo, "path": path, "skills": result["installed"], "mcp": servers}),
+                json!({"repo": repo, "path": path, "skills": skills, "mcp": servers}),
             );
             Json(json!({
                 "repo": repo,
                 "path": path,
-                "installed": result["installed"].clone(),
+                "installed": skills,
                 "mcp": servers,
             }))
             .into_response()

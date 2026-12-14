@@ -31,8 +31,8 @@ const MODEL_KIND: &str = "model_job";
 const EXTERNAL_KIND: &str = "external_model";
 pub static RUNTIME_CHANGE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 #[path = "models/download.rs"]
-mod download; #[path = "models/download_caps.rs"] mod download_caps;
-pub use download::{jobs, recover_downloads, start_download_at_revision, pause_job, resume_job, cancel_job};
+mod download; #[path = "models/download_caps.rs"] mod download_caps; #[path = "models/download_jobs.rs"] mod download_jobs;
+pub use download::{jobs, recover_downloads, start_download_at_revision}; pub use download_jobs::{pause_job, resume_job, cancel_job};
 // Test-only helpers live with the download implementation but are exercised
 // from the parent module's test suite; gate them so production builds do not
 // warn about unused re-exports.

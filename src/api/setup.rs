@@ -9,19 +9,94 @@ pub(crate) mod parse;
 pub(crate) mod work_status;
 
 use parse::{
-    default_model, find_agent, known_service, model_pack, pick_verified_candidate, slug_from_origin,
-    SetupCommand,
+    choose_engine, default_model, find_agent, installed_match, known_service, model_pack,
+    pick_download_option, pick_verified_candidate, slug_from_origin, SetupCommand,
 };
 use work_status::work_status_message;
 use crate::state::AppState;
 use axum::{extract::State, response::{IntoResponse, Response}, Json};
 use serde_json::{json, Value};
 
+/// "검증 통과한 모델 연결해줘" end to end: installed candidate is
+/// loaded (health-checked provider registration happens in load),
+/// a missing one is downloaded with autoLoad so completion starts
+/// it. Registering a provider record for a model that is not
+/// running is a fake connect and is never done here.
+async fn connect_verified(state: &AppState) -> Result<Value, String> {
+    let trends = state.store.all(super::market::TREND_HUB_KIND);
+    let runs = state.store.all(crate::kinds::product::GOLDEN_RUN);
+    let Some((title, model)) = pick_verified_candidate(&trends, &runs) else {
+        return Ok(json!({"handled": true, "kind": "connect_verified_model",
+            "connected": false,
+            "message": "아직 자체 검증을 통과한 증류 모델이 없어. 허브에서 최신 증류 모델을 계속 보고, 검증 통과하면 그때 연결할게. 검증 안 된 모델은 추천도 연결도 안 해."}));
+    };
+    let installed = crate::addons::models::installed(state);
+    if let Some(item) = installed_match(&installed, &title, &model) {
+        let id = item["id"].as_str().unwrap_or_default().to_string();
+        let _change = crate::addons::models::RUNTIME_CHANGE.lock().await;
+        crate::addons::models::load(state, &id, None).await?;
+        state.store.audit("model.verified_connected", json!({"title": title}));
+        return Ok(json!({"handled": true, "kind": "connect_verified_model",
+            "connected": true, "ready": true, "model": model,
+            "message": format!("자체 검증 통과한 '{title}' 켰어. 이제 바로 대화하면 돼.")}));
+    }
+    // Not on disk yet: resolve a real downloadable option that fits
+    // this machine, then download with autoLoad. No fitting option
+    // or an unreachable hub is reported, not papered over.
+    let hardware = crate::engine::stage_hij::detect_hardware(state);
+    let details = crate::addons::models::details(&title).await
+        .map_err(|error| format!("검증 통과한 '{title}' 다운로드 정보를 못 가져왔어: {error}"))?;
+    let options = details["options"].as_array().cloned().unwrap_or_default();
+    let Some(option) = pick_download_option(
+        &options, hardware.fast_budget_bytes(), hardware.disk_free_bytes,
+    ) else {
+        return Ok(json!({"handled": true, "kind": "connect_verified_model",
+            "connected": false,
+            "message": format!("자체 검증 통과한 '{title}'가 이 기계 메모리나 저장 공간에 맞는 크기로 없어. 연결한 척하지 않을게 — 더 작은 검증 모델이 나오면 그때 연결할게.")}));
+    };
+    let option_id = option["id"].as_str().unwrap_or_default().to_string();
+    let format = option["format"].as_str().unwrap_or("gguf").to_string();
+    let files: Vec<String> = option["files"].as_array().into_iter().flatten()
+        .filter_map(|file| file.as_str().map(str::to_string)
+            .or_else(|| file["path"].as_str().map(str::to_string)))
+        .collect();
+    let revision = details["revision"].as_str();
+    let job = crate::addons::models::start_download_at_revision(
+        state.clone(), title.clone(), option_id, format, files, revision)?;
+    let job_id = job["id"].as_str().unwrap_or_default().to_string();
+    // Completion starts the model (download worker autoLoad); if the
+    // job already finished before the flag landed, load right here.
+    state.store.patch_records(crate::kinds::job::MODEL_JOB, &[job_id.clone()],
+        &json!({"autoLoad": true}));
+    let current = state.store.get(crate::kinds::job::MODEL_JOB, &job_id)
+        .unwrap_or(job);
+    if current["status"].as_str() == Some("completed") {
+        if let Some(installed_id) = current["installedId"].as_str() {
+            let _change = crate::addons::models::RUNTIME_CHANGE.lock().await;
+            crate::addons::models::load(state, installed_id, None).await?;
+            state.store.audit("model.verified_connected", json!({"title": title}));
+            return Ok(json!({"handled": true, "kind": "connect_verified_model",
+                "connected": true, "ready": true, "model": model,
+                "message": format!("자체 검증 통과한 '{title}' 켰어. 이제 바로 대화하면 돼.")}));
+        }
+    }
+    state.store.audit("model.verified_download_started", json!({"title": title}));
+    Ok(json!({"handled": true, "kind": "connect_verified_model",
+        "connected": false, "downloading": true, "jobId": job_id, "model": model,
+        "message": format!("자체 검증 통과한 '{title}' 다운로드를 시작했어. 다 받으면 자동으로 켜서 바로 대화할 수 있게 할게. 진행 상황은 '작업 상황 알려줘'라고 물어봐.")}))
+}
+
 pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
     let text = body["text"].as_str().unwrap_or("");
     let Some(cmd) = parse::parse(text) else {
         return Json(json!({"handled": false})).into_response();
     };
+    if cmd == SetupCommand::ConnectVerifiedModel {
+        return match connect_verified(&state).await {
+            Ok(v) => Json(v).into_response(),
+            Err(e) => Json(json!({"handled": true, "error": e})).into_response(),
+        };
+    }
     let result: Result<Value, String> = (|| {
         match cmd {
             SetupCommand::CreateRoom { name } => {
@@ -95,33 +170,20 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
             SetupCommand::RecommendModelPack => {
                 let hardware = crate::engine::stage_hij::detect_hardware(&state);
                 let (pack, fit, next) = model_pack(hardware.fast_budget_bytes(), hardware.disk_free_bytes);
+                let engine = choose_engine(&hardware, pack);
+                let engine_ko = engine.map(|e| format!(" 실행기는 {e}로 골랐어."))
+                    .unwrap_or_default();
                 Ok(json!({"handled": true, "kind": "model_pack",
                           "pack": pack, "fitKo": fit, "nextKo": next,
+                          "engine": engine,
+                          "action": {"kind": "connect_verified_model",
+                                     "command": "검증 통과한 모델 연결해줘"},
                           "hardware": crate::engine::stage_hij::hardware_json(&hardware),
-                          "message": format!("'{pack}' 팩이 맞아. {fit}. {next}. 숫자 설정은 없어 — 연결할지만 정하면 돼.")}))
+                          "message": format!("'{pack}' 팩이 맞아. {fit}.{engine_ko} {next}. 숫자 설정은 없어 — '검증 통과한 모델 연결해줘'라고 말하면 다운로드부터 켜기까지 이어서 할게.")}))
             }
+            // Handled asynchronously above (download/load await).
             SetupCommand::ConnectVerifiedModel => {
-                let trends = state.store.all(super::market::TREND_HUB_KIND);
-                let runs = state.store.all(crate::kinds::product::GOLDEN_RUN);
-                match pick_verified_candidate(&trends, &runs) {
-                    None => Ok(json!({"handled": true, "kind": "connect_verified_model",
-                        "connected": false,
-                        "message": "아직 자체 검증을 통과한 증류 모델이 없어. 허브에서 최신 증류 모델을 계속 보고, 검증 통과하면 그때 연결할게. 검증 안 된 모델은 추천도 연결도 안 해."})),
-                    Some((title, model)) => {
-                        let record = json!({
-                            "id": "local-verified", "name": format!("로컬 · {title}"),
-                            "baseUrl": "http://127.0.0.1:11435/v1", "kind": "ollama",
-                            "model": model, "enabled": true, "local": true,
-                        });
-                        let saved = state.store.put(crate::kinds::provider::PROVIDER, &record)
-                            .ok_or("모델 연결을 등록할 수 없습니다.")?;
-                        state.bus.record(crate::kinds::provider::PROVIDER, &saved);
-                        state.store.audit("model.verified_connected", json!({"title": title}));
-                        Ok(json!({"handled": true, "kind": "connect_verified_model",
-                            "connected": true, "model": model,
-                            "message": format!("자체 검증 통과한 '{title}' 연결 등록했어. 로컬 실행기가 켜져 있으면 바로 대화할 수 있어. 안 켜져 있으면 첫 대화에서 그대로 알려줄게.")}))
-                    }
-                }
+                Err("검증 모델 연결을 처리할 수 없습니다.".into())
             }
             SetupCommand::WorkStatus => {
                 // Bounded overview, never a decode of all job history:

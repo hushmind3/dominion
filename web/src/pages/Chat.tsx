@@ -471,7 +471,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   }
   // Background status by talking; works before any model connects.
   // Conversational setup from main chat too (one-chat principle).
-  if(/(그룹방|그룹 방|대화방|에이전트).*(만들어|생성|열어|추가)|이름.*(바꿔|변경)|페르소나.*(설정|바꿔)|모델 추천|맞는 모델|모델 골라/.test(text)
+  if(/(그룹방|그룹 방|대화방|에이전트).*(만들어|생성|열어|추가)|이름.*(바꿔|변경)|페르소나.*(설정|바꿔)|모델 추천|맞는 모델|모델 골라|검증 통과한 모델 연결|로컬 모델 시작|처음 설정/.test(text)
    ||(text.length<=40&&/(어디까지 (됐|진행)|뭐 ?하고 있|진행 상황|작업 상황|아직 하고 있|작업 (다 됐|끝났))/.test(text))){
    try{
     const setup=await post<{handled:boolean;message?:string;error?:string}>('/api/setup/command',{text});

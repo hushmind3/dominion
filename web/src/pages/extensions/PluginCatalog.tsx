@@ -1,6 +1,6 @@
 import {lazy,Suspense,useEffect,useState} from 'react'
-import {BadgeCheck,Check,ChevronRight,LoaderCircle,Plus,Settings,X} from 'lucide-react'
-import {get,post} from '../../api'
+import {BadgeCheck,Check,ChevronRight,LoaderCircle,Plus,Settings,Trash2,X} from 'lucide-react'
+import {del,get,post} from '../../api'
 import {Button,SelectInput} from '../../components/Primitives'
 import {DialogBackdrop,DialogPanel} from '../../components/Dialog'
 import {Notice,useRemote,Folded} from '../../components/UI'
@@ -48,6 +48,19 @@ export function PluginCatalog({initialInstalledOnly=false}:{initialInstalledOnly
   if(!plugin.latestVersion)return
   await operations.install(plugin.name,plugin.latestVersion);setProgress(plugin.name)
  }
+ // Removal from the list, same scope as install: an MCP connection is
+ // deleted as a connection, a host plugin through the host. Detail
+ // screens keep their own remove buttons; this only ends the asymmetry
+ // where the list could install but never remove.
+ const remove=async(plugin:Plugin)=>{
+  setMcpError('')
+  try{
+   if(plugin.connection?.id)await del('/api/mcp/'+encodeURIComponent(plugin.connection.id))
+   else if(plugin.host?.removable)await post('/api/plugins/host/action',{method:'plugins.uninstall',params:{pluginId:plugin.host.id}})
+   else return
+   await catalog.reload()
+  }catch(e){setMcpError((e as Error).message)}
+ }
  return <section aria-label={tx('plugcat.plugin.catalog.0736c5')} className="flex min-h-0 min-w-0 flex-1 flex-col">
   <Notice message={mcpError}/>
   {current?<PluginDetails item={current} onBack={()=>setSelected(undefined)} onChanged={()=>void catalog.reload()} onInstall={()=>void install(current)} operation={operations.entries.get(current.name)} onProgress={()=>setProgress(current.name)}/>:<div className={'min-h-0 min-w-0 flex-1 overflow-auto '+'px-4 pt-4 pb-6 sm:px-6'}>
@@ -56,7 +69,7 @@ export function PluginCatalog({initialInstalledOnly=false}:{initialInstalledOnly
    {catalog.loading&&<p role="status" className="my-4 flex items-center gap-2 text-sm text-muted"><LoaderCircle size={17} className="animate-spin"/>{tx('runevent.loading.f4f838')}</p>}
    {!catalog.loading&&gridItems.length>0&&<section aria-label={gridLabel}>
     <h2 className="mb-1 text-base font-semibold">{gridLabel}</h2>
-    <div className="divide-y divide-divider">{gridItems.map(item=><PluginCard key={item.name} item={item} operation={operations.entries.get(item.name)} onOpen={()=>setSelected(item)} onInstall={()=>void install(item)} onProgress={()=>setProgress(item.name)}/>)}</div>
+    <div className="divide-y divide-divider">{gridItems.map(item=><PluginCard key={item.name} item={item} operation={operations.entries.get(item.name)} onOpen={()=>setSelected(item)} onInstall={()=>void install(item)} onRemove={()=>void remove(item)} onProgress={()=>setProgress(item.name)}/>)}</div>
    </section>}
    {!catalog.loading&&!choosable.length&&<p role="status" className="p-6 text-center text-muted">{catalog.error||catalog.offline?(tx('plugcat.the.market.cannot.be.reached.right.c0b096')):(tx('plugcat.no.plugins.in.this.category.yet.e7e508'))}</p>}
    <Folded className="mt-4" label={tx('plugcat.more.4bab2d')}><div className="mt-3 flex flex-wrap items-center gap-2">
@@ -84,8 +97,9 @@ function PluginArtwork({item,large=false}:{item:Plugin;large?:boolean}){
  useEffect(()=>{let live=true;setData(undefined);if(source)void loadArtwork(source).then(value=>{if(live)setData(value)}).catch(()=>{if(live)setIndex(value=>value+1)});return()=>{live=false}},[source])
  return <span className={'grid shrink-0 place-items-center overflow-hidden bg-transparent '+(large?'size-[120px] rounded-[26px] max-[1050px]:size-20':'size-12 rounded-xl')}>{data?<img src={data} alt="" loading="lazy" onError={()=>setIndex(value=>value+1)} className="h-full w-full object-contain"/>:<span className="grid h-full w-full place-items-center bg-divider-quiet text-ui-emphasis font-[650] text-brand-deep">{(item.displayName||item.name).slice(0,2).toUpperCase()}</span>}</span>
 }
-function PluginCard({item,onOpen,onInstall,operation,onProgress}:{item:Plugin;onOpen:()=>void;onInstall:()=>void;operation?:Installation;onProgress:()=>void}){
- return <article className="relative flex min-w-0 items-center gap-3 py-3.5 text-inherit focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand"><Button variant="bare" className="absolute inset-0 z-[2] cursor-pointer" aria-label={(tx('plugcat.details.a8a9c7'))+(item.displayName||item.name)} onClick={onOpen}/><PluginArtwork item={item}/><div className="grid min-w-0 flex-1 content-center gap-0.5"><div className="flex min-w-0 items-center gap-1.5"><h3 className="truncate text-ui-base font-[650] text-ink">{item.displayName||item.name}</h3>{item.ownerOfficial&&<BadgeCheck className="size-4 shrink-0 text-ink-soft" aria-label={tx('plugcat.verified.publisher.acac8f')}/>}</div><p className="line-clamp-2 text-ui-xs leading-[1.5] text-muted">{item.summary}</p></div><div className="relative z-[3] ml-auto flex shrink-0 items-center">{item.installed?<span className={stateDotClass(item)} role="img" aria-label={item.host?.state==='needs-setup'?(tx('plugcat.setup.required.9fa0e0')):item.host?.state==='error'?(tx('plugcat.needs.attention.a12672')):item.enabled?(tx('plugcat.enabled.df174a')):(tx('plugcat.disabled.f4f447'))}/>:installable(item)?<InstallButton operation={operation} onInstall={onInstall} onProgress={onProgress}/>:null}</div></article>
+function PluginCard({item,onOpen,onInstall,onRemove,operation,onProgress}:{item:Plugin;onOpen:()=>void;onInstall:()=>void;onRemove:()=>void;operation?:Installation;onProgress:()=>void}){
+ const removable=item.installed&&Boolean(item.connection?.id||item.host?.removable)
+ return <article className="relative flex min-w-0 items-center gap-3 py-3.5 text-inherit focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand"><Button variant="bare" className="absolute inset-0 z-[2] cursor-pointer" aria-label={(tx('plugcat.details.a8a9c7'))+(item.displayName||item.name)} onClick={onOpen}/><PluginArtwork item={item}/><div className="grid min-w-0 flex-1 content-center gap-0.5"><div className="flex min-w-0 items-center gap-1.5"><h3 className="truncate text-ui-base font-[650] text-ink">{item.displayName||item.name}</h3>{item.ownerOfficial&&<BadgeCheck className="size-4 shrink-0 text-ink-soft" aria-label={tx('plugcat.verified.publisher.acac8f')}/>}</div><p className="line-clamp-2 text-ui-xs leading-[1.5] text-muted">{item.summary}</p></div><div className="relative z-[3] ml-auto flex shrink-0 items-center gap-2">{item.installed?<><span className={stateDotClass(item)} role="img" aria-label={item.host?.state==='needs-setup'?(tx('plugcat.setup.required.9fa0e0')):item.host?.state==='error'?(tx('plugcat.needs.attention.a12672')):item.enabled?(tx('plugcat.enabled.df174a')):(tx('plugcat.disabled.f4f447'))}/>{removable&&<Button variant="ghost" size="sm" aria-label={(tx('skilllib.remove.d4be5a'))+' '+(item.displayName||item.name)} onClick={onRemove}><Trash2 size={14}/>{tx('skilllib.remove.d4be5a')}</Button>}</>:installable(item)?<InstallButton operation={operation} onInstall={onInstall} onProgress={onProgress}/>:null}</div></article>
 }
 function InstallButton({operation,onInstall,onProgress}:{operation?:Installation;onInstall:()=>void;onProgress:()=>void}){
  return <Button variant="secondary" className="shrink-0" aria-busy={operation?.status==='running'} onClick={operation&&operation.status!=='completed'?onProgress:onInstall}>{operation?.status==='running'?<LoaderCircle size={15} className="animate-spin"/>:null}{operation?.status==='running'?(tx('stdmarket.installing.9604c3')):operation?.status==='failed'?(tx('plugcat.check.status.07adf9')):(tx('stdmarket.install.2371e8'))}</Button>

@@ -8,10 +8,10 @@ use std::time::Duration;
 // child modules may reach them through `super::`.
 use super::{MODEL_KIND, safe_repo, safe_relative, target_root, validated_gguf_files, find_lms_key};
 static DOWNLOAD_COMMIT: Mutex<()> = Mutex::new(());
-use super::download_caps::*; pub(crate) use super::download_caps::{MAX_MODEL_FILE_BYTES, MAX_MODEL_FILES, MAX_MODEL_JOB_BYTES};
+use super::download_caps::*; pub(crate) use super::download_caps::MAX_MODEL_FILES;
 // Register a model-file owner atomically; per-job download guards cannot
 // prevent separate jobs from writing to the same destination.
-static DOWNLOAD_START_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) static DOWNLOAD_START_LOCK: Mutex<()> = Mutex::new(());
 static ACTIVE_DOWNLOADS: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
 pub(crate) fn active_downloads() -> &'static Mutex<std::collections::HashSet<String>> {
     ACTIVE_DOWNLOADS.get_or_init(|| Mutex::new(std::collections::HashSet::new()))
@@ -277,7 +277,7 @@ pub(crate) fn content_range_starts_at(header: Option<&str>, requested: u64) -> b
         && (total == "*" || total.parse::<u64>().is_ok_and(|n| n > end))
 }
 
-async fn download_worker(state: AppState, job_id: String) {
+pub(crate) async fn download_worker(state: AppState, job_id: String) {
     use futures_util::StreamExt;
     if !active_downloads()
         .lock()
@@ -331,9 +331,12 @@ async fn download_worker(state: AppState, job_id: String) {
             let size = std::fs::metadata(&target).map(|meta| meta.len()).unwrap_or(0);
             let (remote_size, remote_sha) = blobs.get(&path).cloned().unwrap_or((0, None));
             let expected = remote_size.max(files[index]["total"].as_u64().unwrap_or(0));
-            let hash_ok = remote_sha.as_deref().is_none_or(|sha| {
-                file_sha256(&target).is_ok_and(|actual| actual == sha)
-            });
+            // Fail closed: a large pre-existing file with no remote
+            // hash to check against is not adopted as verified.
+            let hash_ok = !hash_required(size, remote_sha.is_some())
+                && remote_sha.as_deref().is_none_or(|sha| {
+                    file_sha256(&target).is_ok_and(|actual| actual == sha)
+                });
             if size == 0 || expected == 0 || size != expected || !hash_ok {
                 // Do not erase an installed revision before the replacement
                 // has finished downloading and passed integrity checks.
@@ -369,9 +372,10 @@ async fn download_worker(state: AppState, job_id: String) {
         if response.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && existing > 0 {
             let (remote_size, remote_sha) = blobs.get(&path).cloned().unwrap_or((0, None));
             let expected = remote_size.max(files[index]["total"].as_u64().unwrap_or(0));
-            let hash_ok = remote_sha.as_deref().is_none_or(|sha| {
-                file_sha256(&partial).is_ok_and(|actual| actual == sha)
-            });
+            let hash_ok = !hash_required(existing, remote_sha.is_some())
+                && remote_sha.as_deref().is_none_or(|sha| {
+                    file_sha256(&partial).is_ok_and(|actual| actual == sha)
+                });
             if expected > 0 && existing == expected && hash_ok {
                 if let Err(error) = promote_download_file(&partial, &target) {
                     patch_download(&state, &job_id, json!({
@@ -418,6 +422,22 @@ async fn download_worker(state: AppState, job_id: String) {
         let response_size = response.content_length()
             .unwrap_or(0).saturating_add(if append { existing } else { 0 });
         let declared = if remote_size > 0 { remote_size } else { response_size };
+        // Caps and disk gate run BEFORE opening/truncating the partial
+        // file, so a rejected declaration never destroys resume bytes.
+        let others_declared: u64 = files.iter().enumerate()
+            .filter(|(i, _)| *i != index)
+            .map(|(_, f)| f["total"].as_u64().filter(|v| *v > 0)
+                .unwrap_or_else(|| f["downloaded"].as_u64().unwrap_or(0)))
+            .sum();
+        let job_declared = others_declared.saturating_add(declared);
+        let still_needed = declared.saturating_sub(if append { existing } else { 0 });
+        if declared_over_cap(declared) || job_over_cap(job_declared)
+            || exceeds_disk(still_needed, super::sysinfo::disk_free_bytes(&dir))
+        {
+            patch_download(&state, &job_id, json!({"status": "failed",
+                "error": format!("모델 다운로드가 상한이나 남은 저장 공간을 넘습니다: 파일 {declared} 바이트, 작업 합계 {job_declared} 바이트.")}));
+            return;
+        }
         let mut output = match tokio::fs::OpenOptions::new()
             .create(true)
             .write(true)
@@ -436,8 +456,6 @@ async fn download_worker(state: AppState, job_id: String) {
                 return;
             }
         };
-        if declared_over_cap(declared) { patch_download(&state, &job_id, json!({"status": "failed",
-            "error": format!("모델 파일이 상한을 넘습니다: {declared} 바이트 (상한 {MAX_MODEL_FILE_BYTES}).")})); return; }
         files[index]["total"] = json!(declared);
         let mut downloaded = if append { existing } else { 0 };
         let mut stream = response.bytes_stream();
@@ -463,7 +481,10 @@ async fn download_worker(state: AppState, job_id: String) {
                 return;
             }
             downloaded += chunk.len() as u64;
-            if stream_over_cap(downloaded, declared) { let _ = tokio::fs::remove_file(&partial).await;
+            let job_downloaded = downloaded_total(&files)
+                .saturating_sub(files[index]["downloaded"].as_u64().unwrap_or(0))
+                .saturating_add(downloaded);
+            if stream_over_cap(downloaded, declared) || job_over_cap(job_downloaded) { let _ = tokio::fs::remove_file(&partial).await;
                 patch_download(&state, &job_id, json!({"status": "failed",
                     "error": "다운로드가 선언 크기나 상한을 넘었습니다. 파일을 버렸습니다."})); return; }
             if downloaded % (2 * 1024 * 1024) < chunk.len() as u64 {
@@ -563,94 +584,23 @@ async fn download_worker(state: AppState, job_id: String) {
         "model.downloaded",
         json!({"repo": repo, "format": format, "files": files.len(), "bytes": done}),
     );
+    // Conversational connect sets autoLoad: download completion must
+    // reach a running provider without a frontend sessionStorage hop,
+    // otherwise the first chat after onboarding still has no model.
+    let auto_load = state.store.get(MODEL_KIND, &job_id)
+        .is_some_and(|job| job["autoLoad"].as_bool() == Some(true));
+    if auto_load {
+        let _change = super::RUNTIME_CHANGE.lock().await;
+        if let Err(error) = super::load(&state, &installed_id, None).await {
+            if let Some(saved) = state.store.patch_records(
+                MODEL_KIND,
+                &[job_id.clone()],
+                &json!({"loadError": error}),
+            ).and_then(|mut rows| rows.pop()) {
+                state.bus.record(crate::kinds::job::MODEL_JOB, &saved);
+            }
+        }
+    }
 }
 
 pub use super::download_caps::recover_downloads;
-pub fn pause_job(state: &AppState, id: &str) -> bool {
-    let Some(saved) = state.store.patch_if(
-        MODEL_KIND,
-        id,
-        "status",
-        &json!("downloading"),
-        &json!({"status": "paused", "pausedAt": chrono::Utc::now().to_rfc3339()}),
-    ) else {
-        return false;
-    };
-    state.bus.record(crate::kinds::job::MODEL_JOB, &saved);
-    true
-}
-
-pub fn resume_job(state: &AppState, id: &str) -> Option<Value> {
-    // Serialize resume with new registrations; otherwise a stopped job can
-    // reacquire a destination already assigned to another download.
-    let _registration = DOWNLOAD_START_LOCK.lock().ok()?;
-    let job = state.store.get(MODEL_KIND, id)?;
-    let status = job["status"].as_str().unwrap_or("");
-    if !matches!(status, "paused" | "failed" | "cancelled") {
-        return None;
-    }
-    if active_downloads()
-        .lock()
-        .map(|active| active.contains(id))
-        .unwrap_or(true)
-    {
-        return None;
-    }
-    let target_dir=job["targetDir"].as_str().filter(|root|!root.is_empty())?;
-    let own_paths=job["files"].as_array()?
-        .iter().filter_map(|row|row["path"].as_str())
-        .filter(|path|safe_relative(path))
-        .map(|path|Path::new(target_dir).join(path))
-        .collect::<std::collections::HashSet<_>>();
-    if own_paths.is_empty() {return None;}
-    let others=state.store.all(MODEL_KIND);
-    for other in others.iter().filter(|other|other["id"].as_str()!=Some(id)) {
-        let other_active=matches!(other["status"].as_str(),Some("downloading"|"paused"))
-            || other["id"].as_str().is_some_and(|other_id|
-                active_downloads().lock().map(|active|active.contains(other_id)).unwrap_or(true));
-        if !other_active {continue;}
-        let overlapping=other["targetDir"].as_str().filter(|root|!root.is_empty())
-            .is_some_and(|root|other["files"].as_array().into_iter().flatten()
-                .filter_map(|row|row["path"].as_str())
-                .filter(|path|safe_relative(path))
-                .any(|path|own_paths.contains(&Path::new(root).join(path))));
-        if overlapping {return None;}
-    }
-    let saved = state.store.patch_if(
-        MODEL_KIND,
-        id,
-        "status",
-        &json!(status),
-        &json!({
-            "status": "downloading",
-            "error": "",
-            "resumedAt": chrono::Utc::now().to_rfc3339()
-        }),
-    )?;
-    state.bus.record(crate::kinds::job::MODEL_JOB, &saved);
-    let worker_state = state.clone();
-    let worker_id = id.to_string();
-    tokio::spawn(async move {
-        download_worker(worker_state, worker_id).await;
-    });
-    Some(saved)
-}
-
-pub fn cancel_job(state: &AppState, id: &str) -> bool {
-    for status in ["downloading", "paused"] {
-        if let Some(saved) = state.store.patch_if(
-            MODEL_KIND,
-            id,
-            "status",
-            &json!(status),
-            &json!({
-                "status": "cancelled",
-                "finishedAt": chrono::Utc::now().to_rfc3339()
-            }),
-        ) {
-            state.bus.record(crate::kinds::job::MODEL_JOB, &saved);
-            return true;
-        }
-    }
-    false
-}
