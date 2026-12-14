@@ -118,7 +118,12 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
  // (batchable, never individual-only) can be allowed as one group.
  // Sequential and server-authoritative — the first failure stops the
  // group and the rest stay pending, nothing is optimistically removed.
- const routineApprovals=approvals.filter(item=>item.card?.batchable&&!item.card?.individualOnly)
+ // Longest-waiting first: the visible three must be the approvals
+ // that have waited longest, not whichever the server listed first.
+ // A missing timestamp never jumps the queue.
+ const sortedApprovals=[...approvals].sort((a,b)=>
+  (a.requestedAt||'9999').localeCompare(b.requestedAt||'9999'))
+ const routineApprovals=sortedApprovals.filter(item=>item.card?.batchable&&!item.card?.individualOnly)
  const decideRoutineGroup=async()=>{
   if(busyId||routineApprovals.length<2)return
   if(!window.confirm(en
@@ -235,7 +240,7 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
         :`일상 승인 ${routineApprovals.length}건 한 번에 허용`}
     </Button>
    </div>}
-   {approvals.slice(0,3).map(item=>{
+   {sortedApprovals.slice(0,3).map(item=>{
     const routine=!!item.card?.batchable&&!item.card?.individualOnly
     const wait=waited(item.requestedAt,en)
     return <div key={item.id} className="py-2">

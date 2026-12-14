@@ -301,7 +301,7 @@ test('background tray stays quiet and chat-first',()=>{
  // approvals allow as one confirmed group, sequentially, stopping at
  // the first failure; individual-only ones never join the group, and
  // approvals past the visible three are counted, not hidden.
- assert.match(tray,/routineApprovals=approvals\.filter\(item=>item\.card\?\.batchable&&!item\.card\?\.individualOnly\)/)
+ assert.match(tray,/routineApprovals=sortedApprovals\.filter\(item=>item\.card\?\.batchable&&!item\.card\?\.individualOnly\)/)
  assert.match(tray,/for\(const item of routineApprovals\)await resolveApproval\(item\.id,true\)/)
  assert.match(tray,/일상 승인 \$\{routineApprovals\.length\}건을 한 번에 허용/)
  assert.match(tray,/승인 \$\{approvals\.length-3\}건 더 있어요/)
@@ -327,7 +327,11 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/post\('\/api\/jobs\/'\+encodeURIComponent\(job\.id\)\+'\/steer'/)
  assert.match(tray,/\{instruction,mode:'append'\}/)
  assert.match(tray,/전달했어요 · 다음 단계부터 반영돼요/)
- assert.ok(tray.indexOf('approvals.slice(0,3)')<tray.indexOf('rows.map(job=>'))
+ assert.ok(tray.indexOf('sortedApprovals.slice(0,3)')<tray.indexOf('rows.map(job=>'))
+ // Loop52: longest-waiting approval first — the visible three are the
+ // oldest requests, and a missing timestamp never jumps the queue.
+ assert.match(tray,/sortedApprovals=\[\.\.\.approvals\]\.sort/)
+ assert.match(tray,/a\.requestedAt\|\|'9999'/)
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')
  assert.match(shell,/<BackgroundTray running=\{running\} pending=\{pending\}/)
