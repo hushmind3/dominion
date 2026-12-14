@@ -95,7 +95,7 @@ export function PendingApprovalsPanel(){
     </div>
     <Folded className="mt-2 text-ui-tiny" summaryClassName="cursor-pointer text-muted" label={t('ops.approvals.inspect')}>
      <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-white p-2">
-      {formatRunEventDetail({arguments:item.args,runId:item.runId,sessionId:item.sessionId})}
+      {formatRunEventDetail({arguments:item.args})}
      </pre>
     </Folded>
    </article>)}

@@ -87,7 +87,7 @@ export function RunEventTimeline({executionId}:{executionId:string}){
  return <section className="mt-3 rounded-xl border border-divider bg-white">
   <button type="button" aria-expanded={open} onClick={()=>{if(!open&&!rows.length)void load(true);setOpen(!open)}}
    className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-ui-tiny font-semibold text-ink-stone hover:bg-surface-soft">
-   <span className="inline-flex items-center gap-2"><Activity size={14}/>{tx('runevent.durable.execution.events.d692a5')} {rows.length>0?'('+rows.length+')':''}</span>
+   <span className="inline-flex items-center gap-2"><Activity size={14}/>{tx('runevent.durable.execution.events.d692a5')}</span>
    {open?<ChevronDown size={14}/>:<ChevronRight size={14}/>}
   </button>
   {open&&<div className="border-t border-divider-soft px-3 py-2">
@@ -99,14 +99,9 @@ export function RunEventTimeline({executionId}:{executionId:string}){
    <div className="mt-1 max-h-72 space-y-1 overflow-y-auto">
     {rows.map(event=><details key={event.seq} className="rounded-lg border border-divider-soft bg-surface-muted px-2.5 py-2">
      <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-ui-tiny text-ink-stone">
-      <span className="font-mono text-ui-micro text-muted">#{event.seq}</span>
       <strong>{friendly(event)}</strong>
-      {event.runRef.lifecycle&&<span className="rounded bg-divider-soft px-1.5 py-0.5 text-ui-micro">{event.runRef.lifecycle}</span>}
      </summary>
      <div className="mt-2 text-ui-micro text-muted">
-      {event.runRef.agentId&&<p>Agent: {event.runRef.agentId}</p>}
-      {event.runRef.taskId&&<p>Task: {event.runRef.taskId}</p>}
-      {event.runRef.externalRunId&&<p>External: {event.runRef.externalRunId}</p>}
       <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-white p-2 text-ui-micro">{formatRunEventDetail(event)}</pre>
      </div>
     </details>)}

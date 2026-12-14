@@ -27,7 +27,7 @@ function workerTask(job:Job|undefined,step:Step){
  const raw=job?.input?.prompt
  const marker='\nTask '+step.id+': '
  const start=raw?.indexOf(marker)??-1
- return start>=0?raw!.slice(start+marker.length).split('\nReturn actual evidence')[0].trim():step.id
+ return start>=0?raw!.slice(start+marker.length).split('\nReturn actual evidence')[0].trim():(humanRole(step.profile)||tx('teamwf.general.9239ee'))
 }
 const stateClass=(state?:string)=>state==='completed'?'border-status-success/30 bg-status-success-surface text-status-success':
  state==='failed'||state==='cancelled'?'border-status-danger/30 bg-status-danger-surface text-status-danger':
@@ -238,7 +238,7 @@ export function TeamWorkflowPanel({jobs,filterSessionId,agentNames}:{jobs?:Job[]
    {standaloneExternal.length>0&&<section className="rounded-xl border border-divider bg-surface-muted p-3">
     <h3 className="mb-2 flex items-center gap-2 !text-ui-xs font-bold"><Layers3 size={14}/>{tx('teamwf.standalone.external.inspections.145447')}</h3>
     <div className="space-y-2">{standaloneExternal.map(job=><div key={job.id} className="rounded-lg border border-divider-soft bg-white p-3">
-     <div className="flex flex-wrap justify-between gap-2 text-ui-tiny"><strong className="min-w-0 break-words">{job.input?.prompt||job.id}</strong>
+     <div className="flex flex-wrap justify-between gap-2 text-ui-tiny"><strong className="min-w-0 break-words">{job.input?.prompt||humanStatus(job.status)}</strong>
       <span className={'shrink-0 rounded border px-2 py-0.5 '+stateClass(job.status)}>{statusLabel(job.status)}</span></div>
      <ExternalContinuation job={job} onCreated={refresh}/>
      {job.error&&<p className="mt-1 text-ui-tiny text-status-danger">{job.error}</p>}

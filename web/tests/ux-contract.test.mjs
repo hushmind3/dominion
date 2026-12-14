@@ -943,3 +943,17 @@ test('stage25 consumer id and number guards',()=>{
  const token=read('../src/components/TokenUsage.tsx')
  assert.doesNotMatch(token,/cachedPromptTokens|cacheHit|detail/)
 })
+
+// Front stage26: run timeline, execution insights, approvals and team
+// surfaces show no raw agent/task/external ids, sequence/count numbers or
+// token breakdown grids.
+test('stage26 consumer id and number guards',()=>{
+ const timeline=read('../src/components/RunEventTimeline.tsx')
+ assert.doesNotMatch(timeline,/rows\.length>0\?'\(|#\{event\.seq\}|runRef\.agentId|runRef\.taskId|runRef\.externalRunId|runRef\.lifecycle/)
+ const insights=read('../src/components/ExecutionInsights.tsx')
+ assert.doesNotMatch(insights,/firstPrompt|schemaCount|cachePercent|primaryTokens|auxiliaryObservedTokens|provider\.calls\.measured|completedCallIndex/)
+ const approvals=read('../src/components/PendingApprovalsPanel.tsx')
+ assert.doesNotMatch(approvals,/runId:item\.runId|sessionId:item\.sessionId/)
+ const team=read('../src/components/TeamWorkflowPanel.tsx')
+ assert.doesNotMatch(team,/prompt\|\|job\.id|:step\.id/)
+})
