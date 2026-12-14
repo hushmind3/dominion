@@ -6,6 +6,7 @@ pub mod recovery;
 pub mod lease;
 pub mod llm;
 pub mod payload;
+pub mod skill_manifest;
 pub mod permission;
 pub mod policy;
 pub mod router;

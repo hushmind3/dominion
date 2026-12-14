@@ -32,6 +32,8 @@ pub fn promotion_queue(store: &Store) -> Vec<Value> {
         .take(50)
         .map(|skill| {
             let decision = crate::addons::skills::evaluate_promotion(&skill, &json!({}));
+            let mut blocked = decision.reasons().to_vec();
+            blocked.extend(crate::engine::skill_manifest::record_blockers(&skill, false));
             json!({
                 "id": skill["id"],
                 "name": skill["name"],
@@ -41,7 +43,7 @@ pub fn promotion_queue(store: &Store) -> Vec<Value> {
                 "source": skill["source"],
                 "trajectoryIds": skill["trajectoryIds"],
                 "moduleCount": skill["moduleCount"],
-                "blockedReasons": decision.reasons(),
+                "blockedReasons": blocked,
                 "createdAt": skill["createdAt"],
             })
         })
@@ -83,7 +85,7 @@ pub fn batch_review(store: &Store, ids: &[String], approve: bool, evidence: &Val
         }
         let has_evidence = evidence.is_object()
             && !evidence.as_object().is_some_and(|object| object.is_empty());
-        let (promoted, basis, reasons) = if has_evidence {
+        let (gate_promoted, basis, mut reasons) = if has_evidence {
             let decision = crate::addons::skills::evaluate_promotion(&record, evidence);
             (
                 decision.is_activate(),
@@ -93,8 +95,16 @@ pub fn batch_review(store: &Store, ids: &[String], approve: bool, evidence: &Val
         } else {
             (true, "user_batch_approval", Vec::new())
         };
+        // Precondition declaration is not waivable by batch approval:
+        // undeclared/unmet skills stay drafts with the reasons recorded.
+        // Batch review is owner review, so the hash pin is refreshed
+        // (stamp) rather than enforced against a pre-feature record.
+        let manifest_blockers = crate::engine::skill_manifest::record_blockers(&record, false);
+        let promoted = gate_promoted && manifest_blockers.is_empty();
+        reasons.extend(manifest_blockers);
         record_review(store, id, promoted, basis, &reasons);
         if promoted {
+            crate::engine::skill_manifest::stamp(&mut record);
             record["enabled"] = json!(true);
             record["status"] = json!("active");
             record["stage"] = json!("confirmed");
@@ -309,7 +319,8 @@ mod tests {
             crate::kinds::agent::SKILL,
             &json!({
                 "id": id, "name": "자가 스킬", "description": "설명",
-                "instructions": "절차", "enabled": false, "status": "draft",
+                "instructions": "---\nname: self\ndominion:\n  requires:\n    tools: []\n    bins: []\n    env: []\n    platforms: []\n  permissions:\n    network: false\n    shell: false\n    filesystem: none\n  forbids:\n    tools: []\n  provenance:\n    source: agent-a\n    version: 0.1.0\n---\n절차",
+                "enabled": false, "status": "draft",
                 "source": "agent", "loop": "procedure", "stage": "candidate",
                 "authorId": "agent-a", "moduleCount": 2,
                 "trajectoryIds": ["traj-1"],
@@ -373,6 +384,27 @@ mod tests {
         let rejected = batch_review(&db, &["s2".to_string()], false, &Value::Null);
         assert_eq!(rejected["results"][0]["status"], "rejected");
         assert!(promotion_queue(&db).is_empty());
+    }
+
+    #[test]
+    fn undeclared_skill_cannot_batch_promote() {
+        let db = store();
+        db.put(
+            crate::kinds::agent::SKILL,
+            &json!({
+                "id": "raw", "name": "선언 없음", "instructions": "절차",
+                "enabled": false, "status": "draft", "source": "agent",
+                "stage": "candidate", "authorId": "agent-a",
+            }),
+        );
+        let result = batch_review(&db, &["raw".to_string()], true, &Value::Null);
+        assert_eq!(result["results"][0]["promoted"], false);
+        assert!(result["results"][0]["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|reason| reason == "skill_precondition_undeclared"));
+        assert_eq!(db.get(crate::kinds::agent::SKILL, "raw").unwrap()["enabled"], false);
     }
 
     #[test]

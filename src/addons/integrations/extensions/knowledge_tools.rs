@@ -38,6 +38,7 @@ pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,S
                     ||record["name"].as_str()==Some(id.as_str()))
                     &&record["enabled"]!=false&&record["status"]!="draft"
                     &&memory::visible(record,&scope)
+                    &&crate::engine::skill_manifest::record_blockers(record,true).is_empty()
             }).ok_or("활성화된 스킬을 찾을 수 없거나 접근 권한이 없습니다.")?;
             let instructions=record["instructions"].as_str()
                 .or_else(||record["description"].as_str()).unwrap_or("");
@@ -67,7 +68,7 @@ pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,S
             // measured worse than no skill until trajectory + verifier +
             // held-out evidence promotes them (stage G).
             let module_count=instructions.lines().filter(|line|line.starts_with("## ")).count().max(1);
-            let record=ctx.store.put(crate::kinds::agent::SKILL,&json!({
+            let mut proposed=json!({
                 "name":name,"instructions":instructions,
                 "description":instructions.chars().take(160).collect::<String>(),
                 "enabled":false,"status":"draft","source":"agent",
@@ -78,7 +79,9 @@ pub async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<Value,S
                 "scope":"agent","sessionId":ctx.session_id,"agentId":ctx.agent_id,
                 "partitionKey":scope.partition_key,
                 "createdAt":chrono::Utc::now().to_rfc3339()
-            }));
+            });
+            crate::engine::skill_manifest::stamp(&mut proposed);
+            let record=ctx.store.put(crate::kinds::agent::SKILL,&proposed);
             Ok(json!({"proposed":true,"skill":record}))
         },
         _=>unreachable!(),

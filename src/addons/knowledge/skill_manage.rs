@@ -123,16 +123,26 @@ pub(super) async fn import_repository(
                 if record["instructions"].as_str() != Some(actual.as_str()) {
                     return Err("설치한 스킬 내용 검증에 실패했습니다.".into());
                 }
-                record["enabled"] = json!(true);
-                record["status"] = json!("active");
                 record["source"] = json!(url.as_str());
+                // Agent-initiated install is not owner review. Activate
+                // only when the precondition declaration is present and
+                // met; otherwise the skill stays a quarantined draft
+                // with the blockers on the record.
+                let blockers = crate::engine::skill_manifest::stamp(&mut record);
+                if blockers.is_empty() {
+                    record["enabled"] = json!(true);
+                    record["status"] = json!("active");
+                } else {
+                    record["enabled"] = json!(false);
+                    record["status"] = json!("draft");
+                }
                 record = state
                     .store
                     .put(crate::kinds::agent::SKILL, &record)
                     .ok_or("스킬 사용 설정 저장 실패")?;
                 state.bus.record(crate::kinds::agent::SKILL, &record);
             }
-            installed.push(json!({"id":record["id"],"name":record["name"],"enabled":record["enabled"],"path":record["path"]}));
+            installed.push(json!({"id":record["id"],"name":record["name"],"enabled":record["enabled"],"path":record["path"],"activationBlockers":record["activationBlockers"]}));
         }
         Ok(json!({"repo":url.as_str(),"added":installed.len(),"installed":true,"skills":installed}))
     })();
@@ -176,6 +186,12 @@ pub async fn manage(state: &AppState, args: &Value) -> Result<Value, String> {
                 "자가 작성 스킬은 바로 켤 수 없습니다. 출처 궤적·결정론 검증·held-out 과제 증거로 승격(promote)해야 합니다."
                     .into(),
             );
+        }
+        if action == "enable" {
+            let blockers = crate::engine::skill_manifest::record_blockers(&record, true);
+            if !blockers.is_empty() {
+                return Err(crate::engine::skill_manifest::blocker_message_ko(&blockers));
+            }
         }
         record["enabled"] = json!(action == "enable");
         record["status"] = json!(if action == "enable" {
@@ -274,7 +290,13 @@ fn promote(state: &AppState, args: &Value) -> Result<Value, String> {
         .get(crate::kinds::agent::SKILL, id)
         .ok_or("스킬을 찾지 못했습니다.")?;
     let decision = evaluate_promotion(&record, &args["evidence"]);
-    let promoted = decision.is_activate();
+    // Evidence gate and precondition gate are both necessary: a skill
+    // that proved itself on held-out tasks still may not activate
+    // without a met declaration (or with install instructions in body).
+    let manifest_blockers = crate::engine::skill_manifest::record_blockers(&record, true);
+    let promoted = decision.is_activate() && manifest_blockers.is_empty();
+    let mut reasons = decision.reasons().to_vec();
+    reasons.extend(manifest_blockers.iter().cloned());
     // Every review lands in the learning log so the promotion rate is a
     // measured number, not an impression.
     state.store.put(
@@ -283,7 +305,7 @@ fn promote(state: &AppState, args: &Value) -> Result<Value, String> {
             "kind": "skill_promotion_review",
             "skillId": id,
             "promoted": promoted,
-            "reasons": decision.reasons(),
+            "reasons": reasons,
             "judgeId": args["evidence"]["judgeId"],
             "reviewedAt": chrono::Utc::now().to_rfc3339(),
         }),
@@ -295,7 +317,7 @@ fn promote(state: &AppState, args: &Value) -> Result<Value, String> {
             "name": record["name"],
             "enabled": false,
             "stage": record["stage"].as_str().unwrap_or("candidate"),
-            "reasons": decision.reasons(),
+            "reasons": reasons,
         }));
     }
     record["enabled"] = json!(true);

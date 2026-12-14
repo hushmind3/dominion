@@ -136,14 +136,44 @@ pub async fn save(
         crate::engine::mcp::invalidate();
     }
     if kind == "skill" {
+        // Fill fields a partial toggle omitted from the stored record,
+        // so trust/instructions are judged on the real skill.
+        if let Some(id) = body["id"].as_str().map(str::to_string) {
+            if let Some(existing) = state.store.get(crate::kinds::agent::SKILL, &id) {
+                if let (Some(body_map), Some(existing_map)) =
+                    (body.as_object_mut(), existing.as_object())
+                {
+                    for (key, value) in existing_map {
+                        body_map.entry(key.clone()).or_insert_with(|| value.clone());
+                    }
+                }
+            }
+        }
         // The execution path ignores `draft` even when `enabled` is true.
         // Make the public toggle and the engine contract agree.
         let enabled = body["enabled"].as_bool() == Some(true);
         if enabled {
+            // Owner save is the review surface: hash pin refreshes via
+            // stamp, but an undeclared/unmet external or self-authored
+            // skill still cannot be switched on from here.
+            let blockers = crate::engine::skill_manifest::record_blockers(&body, false);
+            if !blockers.is_empty() {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "error": crate::engine::skill_manifest::blocker_message_ko(&blockers),
+                        "activationBlockers": blockers,
+                    })),
+                )
+                    .into_response();
+            }
             let status = body["status"].as_str().unwrap_or("");
             if status.is_empty() || status == "draft" {
                 body["status"] = json!("active");
             }
+        }
+        if body["instructions"].as_str().is_some() {
+            crate::engine::skill_manifest::stamp(&mut body);
         }
     }
     match state.store.put(&kind, &body) {

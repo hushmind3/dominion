@@ -33,6 +33,10 @@ pub fn visible_skills(state:&AppState,session_id:&str,agent_id:Option<&str>)->Ve
     state.store.all(crate::kinds::agent::SKILL).into_iter().filter(|record|
         record["enabled"]!=false && record["status"]!="draft"
             && memory::visible(record,&scope)
+            // Legacy/external skills enabled before the precondition
+            // gate (or changed since review) stay out of context until
+            // the owner re-reviews; owner-authored skills pass.
+            && crate::engine::skill_manifest::record_blockers(record,true).is_empty()
     ).collect()
 }
 pub fn has_visible_skills(state:&AppState,session_id:&str,agent_id:Option<&str>)->bool{
