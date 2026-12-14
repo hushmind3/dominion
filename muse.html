@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>메타 뮤즈 초대코드 HZIVTM — 10억 토큰 받는 법 · "일부 사용자에게만 제공됩니다" 해결 | DOMINION</title>
+<meta name="description" content="메타 뮤즈(Meta Muse) 초대코드 HZIVTM으로 양쪽 10억 토큰(1B tokens) 받는 법과, 기존 페북·인스타 계정에서 'Muse은(는) 일부 사용자에게만 제공됩니다'로 막힐 때 새 이메일로 뚫는 실전 방법, 주간 무료 할당량과 영구 보존 추가 토큰 구조, 48시간 기산점까지 한 페이지에 정리했습니다." />
+<meta name="keywords" content="메타 뮤즈 초대코드, 메타뮤즈 초대코드, 뮤즈 초대코드, Muse invite code, Meta Muse invite code HZIVTM, 일부 사용자에게만 제공됩니다, 1B tokens, muse.ai" />
+<meta name="theme-color" content="#0b0c10" />
+<meta property="og:type" content="article" />
+<meta property="og:title" content="메타 뮤즈 초대코드 HZIVTM — 10억 토큰 받는 법 (feat. 기존 페북 막힘 해결)" />
+<meta property="og:description" content="가입 후 48시간 안에 HZIVTM을 넣으면 양쪽에 10억 Muse 토큰. 기존 페북·인스타 계정에서 '일부 사용자에게만 제공됩니다'로 막힐 때 새 이메일로 뚫는 법까지 실사용 기준으로 정리." />
+<meta property="og:url" content="https://dominionai.kr/muse.html" />
+<meta property="og:site_name" content="DOMINION" />
+<meta property="og:locale" content="ko_KR" />
+<meta property="og:locale:alternate" content="en_US" />
+<meta name="twitter:card" content="summary" />
+<link rel="canonical" href="https://dominionai.kr/muse.html" />
+<link rel="icon" href="assets/icon.png" />
+<link rel="stylesheet" href="styles.css" />
+<style>
+  /* ── muse guide page ───────────────────────────────────────── */
+  .mz { padding-top: 56px; }
+  .mz .eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--dim); font-size: 12px; letter-spacing: .04em; }
+  .mz .eyebrow b { color: #cfd5ff; font-weight: 650; }
+  .mz h1 { font-size: clamp(28px, 5.2vw, 44px); line-height: 1.18; margin: 14px 0 12px; }
+  .mz .sub { margin: 0; color: var(--muted); font-size: 15.5px; max-width: 720px; }
+  .mz .sub em { font-style: normal; color: #dfe3ff; }
+
+  /* code block */
+  .codebox {
+    margin: 26px 0 0; padding: 18px;
+    border: 1px solid rgba(125,140,255,.34); border-radius: 16px;
+    background: radial-gradient(120% 140% at 0% 0%, rgba(125,140,255,.18), transparent 62%), linear-gradient(180deg, var(--panel), #0d1016);
+  }
+  .codebox .lb { margin: 0 0 10px; color: var(--dim); font-size: 11.5px; letter-spacing: .14em; font-weight: 700; }
+  .code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .code {
+    flex: 1 1 220px; display: flex; align-items: center; justify-content: center;
+    padding: 12px 14px; border: 1px dashed rgba(125,140,255,.4); border-radius: 11px;
+    background: rgba(0,0,0,.28);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: clamp(22px, 5vw, 30px); font-weight: 700; letter-spacing: .22em; color: #fff;
+    user-select: all;
+  }
+  .copy {
+    flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    min-height: 46px; padding: 0 20px; border: 1px solid #e9ebf5; border-radius: 11px;
+    background: #e9ebf5; color: #0a0b0e; font-size: 14px; font-weight: 700; cursor: pointer;
+    font-family: inherit; transition: background .15s ease, border-color .15s ease, transform .15s ease;
+  }
+  .copy:hover { background: #fff; border-color: #fff; transform: translateY(-1px); }
+  .copy.done { background: #46c882; border-color: #46c882; color: #06110b; }
+  .codebox .hint { margin: 12px 0 0; color: var(--dim); font-size: 12.5px; line-height: 1.7; }
+  .codebox .hint a { color: #cfd5ff; border-bottom: 1px solid var(--line); padding-bottom: 1px; }
+  .codebox .hint a:hover { color: #fff; border-color: var(--muted); }
+
+  /* fact strip */
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 28px 0 0; }
+  .fact { padding: 16px 18px; border: 1px solid var(--line-soft); border-radius: 14px; background: var(--bg-soft); }
+  .fact .k { margin: 0; color: var(--dim); font-size: 11.5px; letter-spacing: .06em; }
+  .fact .v { margin: 6px 0 0; font-size: 20px; font-weight: 780; letter-spacing: -.02em; color: var(--text); }
+  .fact .d { margin: 5px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+
+  /* numbered guide blocks */
+  .guide { margin-top: 30px; padding-top: 26px; border-top: 1px solid var(--line-soft); }
+  .guide:first-of-type { border-top: 0; padding-top: 0; }
+  .guide h2 {
+    margin: 0 0 6px; font-size: 20px; font-weight: 750; letter-spacing: -.015em;
+    display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  }
+  .guide h2 .no { color: var(--accent); font-size: 12px; font-weight: 800; letter-spacing: .14em; }
+  .guide .gl { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+
+  .steps { list-style: none; margin: 0; padding: 0; counter-reset: st; }
+  .steps > li {
+    position: relative; padding: 0 0 16px 40px; counter-increment: st;
+    color: var(--muted); font-size: 14.5px; line-height: 1.72;
+  }
+  .steps > li:last-child { padding-bottom: 0; }
+  .steps > li::before {
+    content: counter(st); position: absolute; left: 0; top: -1px;
+    width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
+    border: 1px solid rgba(125,140,255,.42); border-radius: 50%;
+    background: var(--accent-soft); color: #cfd5ff; font-size: 12px; font-weight: 800;
+  }
+  .steps > li b { color: var(--text); font-weight: 650; }
+  .steps > li code, .guide code, .faq code, .en code {
+    padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px;
+    background: rgba(255,255,255,.04); color: #dfe3ff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em;
+  }
+  .path {
+    display: inline-block; margin: 2px 0; color: #cfd5ff; font-size: 13.5px;
+  }
+
+  .callout {
+    margin: 16px 0 0; padding: 14px 16px; border: 1px solid var(--line);
+    border-left: 3px solid #f0b43c; border-radius: 10px; background: var(--bg-soft);
+    color: var(--muted); font-size: 13.5px; line-height: 1.7;
+  }
+  .callout b { color: var(--text); }
+  .callout.blue { border-left-color: var(--accent); }
+  .callout.green { border-left-color: #46c882; }
+
+  /* comparison table */
+  .tblwrap { margin: 16px 0 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+  table.cmp { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 13.5px; }
+  table.cmp th, table.cmp td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  table.cmp thead th { background: var(--panel-2); color: var(--text); font-weight: 650; font-size: 12.5px; letter-spacing: .02em; }
+  table.cmp tbody th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+  table.cmp td { color: var(--muted); }
+  table.cmp tbody tr:last-child th, table.cmp tbody tr:last-child td { border-bottom: 0; }
+  table.cmp strong { color: var(--text); font-weight: 650; }
+
+  /* faq */
+  .faq { margin: 14px 0 0; display: grid; gap: 8px; }
+  .faq details {
+    border: 1px solid var(--line-soft); border-radius: 12px; background: linear-gradient(180deg, var(--panel), #0e1116);
+    padding: 0 16px;
+  }
+  .faq summary {
+    cursor: pointer; padding: 14px 0; color: var(--text); font-size: 14.5px; font-weight: 600;
+    list-style: none; display: flex; align-items: center; gap: 10px;
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "＋"; margin-left: auto; color: var(--dim); font-size: 14px; font-weight: 400; }
+  .faq details[open] summary::after { content: "－"; }
+  .faq details p { margin: 0 0 14px; color: var(--muted); font-size: 13.8px; line-height: 1.75; }
+
+  /* english */
+  .en { border-top: 1px solid var(--line-soft); }
+  .en h2 { margin: 0 0 6px; font-size: 22px; font-weight: 780; letter-spacing: -.01em; }
+  .en .lead2 { margin: 0 0 16px; color: var(--muted); font-size: 14.5px; }
+  .en h3 { margin: 22px 0 8px; font-size: 15.5px; color: var(--text); }
+  .en ul, .en ol { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; line-height: 1.78; }
+  .en li { margin: 5px 0; }
+  .en li::marker { color: var(--dim); }
+  .en strong { color: var(--text); font-weight: 650; }
+  .en a { color: #cfd5ff; border-bottom: 1px solid var(--line); padding-bottom: 1px; }
+  .en a:hover { color: #fff; border-color: var(--muted); }
+  .en .big-code { display: inline-block; margin: 4px 0 0; padding: 6px 14px; border: 1px dashed rgba(125,140,255,.4); border-radius: 9px;
+    background: rgba(0,0,0,.28); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 20px; letter-spacing: .18em; color: #fff; }
+
+  /* disclosure */
+  .disc {
+    margin: 34px 0 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--bg-soft); color: var(--dim); font-size: 12.5px; line-height: 1.75;
+  }
+  .disc b { color: var(--muted); }
+  .disc a { color: var(--muted); border-bottom: 1px solid var(--line); }
+  .disc a:hover { color: var(--text); }
+
+  @media (max-width: 760px) {
+    .facts { grid-template-columns: 1fr; }
+    .mz { padding-top: 38px; }
+    .code { flex-basis: 100%; }
+    .copy { width: 100%; }
+  }
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "HowTo",
+      "name": "메타 뮤즈(Meta Muse) 초대코드로 10억 토큰 받는 법",
+      "description": "Muse 가입 후 48시간 안에 초대코드 HZIVTM을 입력하면 양쪽 모두 10억 Muse 토큰을 받습니다.",
+      "inLanguage": "ko",
+      "totalTime": "PT5M",
+      "step": [
+        { "@type": "HowToStep", "name": "Muse 가입", "text": "muse.ai/join에서 새 이메일로 Meta 계정을 만들고 이메일 인증과 연령 확인을 마칩니다." },
+        { "@type": "HowToStep", "name": "초대코드 입력", "text": "가입 후 48시간 안에 웹 설정 → 일반 → 사용량 → 초대 코드 사용(영문 Settings → General → Usage → Redeem invite code), 앱은 Settings → Redeem token에서 HZIVTM을 입력합니다." },
+        { "@type": "HowToStep", "name": "적립 확인", "text": "사용량 화면의 추가 토큰에 10억(만료일 없음)이 표시되고, 주간 무료 한도를 다 쓴 뒤부터 이 예비분에서 차감됩니다." }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "inLanguage": "ko",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "초대코드는 어디에 입력하나요?",
+          "acceptedAnswer": { "@type": "Answer", "text": "웹은 설정 → 일반 → 사용량 → 초대 코드 사용(영문 인터페이스는 Settings → General → Usage → Redeem invite code), 앱은 Settings → Redeem token입니다. 가입 후 48시간 안에 한 번만 입력할 수 있습니다." }
+        },
+        {
+          "@type": "Question",
+          "name": "48시간이 지나면 어떻게 되나요?",
+          "acceptedAnswer": { "@type": "Answer", "text": "48시간은 새로 가입한 사람이 남의 초대코드를 넣을 수 있는 기한입니다. 지나면 그 계정에서는 코드 입력 칸이 보이지 않거나 거부될 수 있습니다. 반대로 내 코드를 남에게 공유하는 데는 기한이 없습니다." }
+        },
+        {
+          "@type": "Question",
+          "name": "기존 페북 계정에서 '일부 사용자에게만 제공됩니다'가 뜹니다.",
+          "acceptedAnswer": { "@type": "Answer", "text": "기존 페이스북·인스타그램이 연결된 Meta 계정이 순차 오픈 대상에서 빠졌거나 연결 프로필의 연령·국가 조건에 걸린 경우입니다. 로그아웃 후 새 계정 만들기로 새 이메일 계정을 만들고, 해외 결제가 되는 신용·체크카드로 18세 연령 확인을 1회 통과하면 대기 없이 열립니다(확인용이며 결제되지 않습니다)." }
+        },
+        {
+          "@type": "Question",
+          "name": "무료 주간 한도와 10억 토큰은 무엇이 다른가요?",
+          "acceptedAnswer": { "@type": "Answer", "text": "무료 요금제의 주간 할당량은 매주 정해진 날짜에 다시 채워지는 사용 한도이고, 초대코드로 받는 10억 토큰은 만료일이 없는 추가 예비분입니다. 평소에는 주간 할당량에서 차감되고, 그것을 다 쓴 뒤에 추가 토큰에서 차감됩니다." }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="DOMINION 홈">
+      <img src="assets/icon.png" alt="" width="28" height="28" />
+      <span>DOMINION</span>
+    </a>
+    <nav class="nav">
+      <a href="/">홈</a>
+      <a href="/ai-trends.html">AI 트렌드</a>
+      <a href="/prices.html">중고 시세</a>
+      <a href="https://muse.ai/join" target="_blank" rel="noopener nofollow">muse.ai <span class="ext">↗</span></a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <article class="wrap mz" style="max-width:880px">
+
+    <div class="eyebrow">
+      <span>Meta Muse</span><span>·</span><span>초대코드 가이드</span><span>·</span><span>실사용 기준 정리</span>
+    </div>
+
+    <h1>메타 뮤즈 초대코드 <span style="color:#cfd5ff">HZIVTM</span><br />— 양쪽 10억 토큰 받는 법</h1>
+    <p class="sub">
+      메타 뮤즈(Meta Muse)는 가입 후 <em>48시간 안에</em> 남의 초대코드를 한 번 넣으면
+      <em>양쪽 모두 10억(1B) 토큰</em>이 만료 없이 붙습니다. 아래는 코드를 넣는 경로와,
+      기존 페북·인스타 계정에서 <em>“Muse은(는) 일부 사용자에게만 제공됩니다”</em>로 막힐 때
+      실제로 뚫린 방법까지 순서대로 정리한 페이지입니다.
+    </p>
+
+    <div class="codebox">
+      <p class="lb">INVITE CODE · 초대코드</p>
+      <div class="code-row">
+        <span class="code" id="code">HZIVTM</span>
+        <button class="copy" id="copyBtn" type="button" data-code="HZIVTM">코드 복사</button>
+      </div>
+      <p class="hint">
+        가입 링크 <a href="https://muse.ai/join" target="_blank" rel="noopener nofollow">https://muse.ai/join</a>
+        · 코드 등록 인원이 정해져 있어 소진되면 종료됩니다.
+        <br />이 코드를 입력하면 양쪽 모두 10억 Muse 토큰을 받습니다. (상호 혜택)
+      </p>
+    </div>
+
+    <div class="facts">
+      <div class="fact">
+        <p class="k">받는 양</p>
+        <p class="v">10억 토큰</p>
+        <p class="d">코드를 넣은 사람과 코드 주인 모두 1B tokens</p>
+      </div>
+      <div class="fact">
+        <p class="k">만료</p>
+        <p class="v">없음</p>
+        <p class="d">추가 토큰은 만료일 없이 계정에 남습니다</p>
+      </div>
+      <div class="fact">
+        <p class="k">입력 기한</p>
+        <p class="v">가입 후 48시간</p>
+        <p class="d">새 계정을 만든 뒤 48시간 안에 1회</p>
+      </div>
+    </div>
+
+    <!-- 1 -->
+    <section class="guide" style="margin-top:44px">
+      <h2><span class="no">01</span> 초대코드 넣는 경로</h2>
+      <p class="gl">Muse 가입이 끝난 직후에 넣어야 10억이 붙습니다. 계정마다 1회만 가능합니다.</p>
+      <ol class="steps">
+        <li><b>가입</b> — <a href="https://muse.ai/join" target="_blank" rel="noopener nofollow" style="color:#cfd5ff">muse.ai</a>에서 Meta 계정으로 로그인하거나 새 계정을 만듭니다. 이메일 인증(6자리 코드)과 연령 확인을 마치면 앱 화면이 열립니다.</li>
+        <li>
+          <b>웹에서 입력</b> — 오른쪽 위 프로필 → <span class="path">설정 → 일반 → 사용량</span>으로 들어가 초대 코드를 넣는 칸에 <code>HZIVTM</code>을 입력합니다.<br />
+          <span style="color:var(--dim);font-size:13px">영문 UI: Settings → General → Usage → Redeem invite code</span>
+        </li>
+        <li>
+          <b>앱에서 입력</b> — 데스크톱·모바일 앱은 <span class="path">Settings → Redeem token</span>에서 같은 코드를 넣습니다.
+        </li>
+        <li>
+          <b>확인</b> — 같은 사용량 화면의 <span class="path">추가 토큰</span>에 <b>10억(만료일 없음)</b>이 표시되면 완료입니다. 무료 주간 한도는 그대로 남아 있고, 주간 한도를 다 쓴 뒤부터 추가 토큰에서 차감됩니다.
+        </li>
+      </ol>
+      <p class="callout blue">
+        <b>버전에 따라 문구가 조금 다를 수 있습니다.</b> 설정 → 일반 → 사용량 화면에서
+        “초대 코드”, “Redeem”, “토큰”이 붙은 입력 칸을 찾으면 같은 자리입니다.
+      </p>
+    </section>
+
+    <!-- 2 -->
+    <section class="guide">
+      <h2><span class="no">02</span> 기존 페북·인스타 계정에서 막힐 때</h2>
+      <p class="gl">
+        기존 페이스북·인스타그램이 연결된 Meta 계정으로 들어가면
+        <b style="color:#dfe3ff">“Muse은(는) 일부 사용자에게만 제공됩니다”</b>(또는 “Muse를 구매할 수 없습니다”) 화면에서 막히는 경우가 있습니다.
+        기존 계정이 순차 오픈 대상에서 빠졌거나, 연결된 프로필의 연령·국가 조건에 걸린 것으로 보입니다.
+      </p>
+      <ol class="steps">
+        <li><b>로그아웃</b> — 막힌 화면에서 기존 Meta 계정에서 로그아웃합니다.</li>
+        <li><b>새 계정 만들기</b> — 로그인 화면의 <span class="path">새 계정 만들기</span>로, 기존에 쓰지 않던 <b>새 이메일</b>로 Meta 계정을 새로 만듭니다. 기존 페북·인스타 계정은 그대로 두면 됩니다.</li>
+        <li><b>약관 동의 → 연령 확인</b> — 18세 확인 단계에서 <b>신용·체크카드 인증</b>을 선택합니다. 카드번호·유효기간·CVC만 넣으면 되고, 확인용이라 <b>결제는 되지 않습니다</b>.</li>
+        <li><b>바로 열림</b> — 인증을 통과하면 대기 없이 Muse 앱 화면이 열립니다. 이어서 위 01번 순서대로 초대코드를 넣으면 됩니다.</li>
+      </ol>
+      <p class="callout">
+        <b>카드 주의.</b> 연령 확인에는 <b>해외 결제가 되는 카드</b>가 필요합니다(국내전용 카드는 거부될 수 있습니다).
+        또 인증에 쓴 카드가 Meta 계정의 결제 수단으로 남을 수 있으니, 원치 않으시면 가입 후
+        <span class="path">설정 → Meta 계정</span>에서 삭제해 두세요.
+      </p>
+    </section>
+
+    <!-- 3 -->
+    <section class="guide">
+      <h2><span class="no">03</span> 주간 무료 할당량 vs 영구 보존 10억</h2>
+      <p class="gl">Muse 무료 요금제는 “매주 채워지는 사용량”과 “초대코드로 받는 예비 토큰” 두 층으로 되어 있습니다.</p>
+      <div class="tblwrap">
+        <table class="cmp">
+          <thead>
+            <tr><th scope="col">구분</th><th scope="col">성격</th><th scope="col">차감 순서</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">무료 주간 할당량</th>
+              <td>매주 정해진 날에 <strong>다시 채워지는</strong> 기본 사용량. 남은 양은 사용량 화면에 %로 표시됩니다.</td>
+              <td>가장 먼저</td>
+            </tr>
+            <tr>
+              <th scope="row">추가 토큰 10억</th>
+              <td>초대코드 등록 시 지급되고 <strong>만료일이 없는</strong> 예비분. 주간 할당량을 다 쓴 뒤에 쓰입니다.</td>
+              <td>주간 할당량 소진 후</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="callout green">
+        <b>그래서 순서가 중요합니다.</b> 먼저 가입하고, 다음에 코드를 넣고, 그다음에 작업을 돌리세요.
+        코드를 늦게 넣는다고 10억이 줄지는 않지만, 48시간을 넘기면 아예 넣을 수 없습니다.
+      </p>
+    </section>
+
+    <!-- 4 -->
+    <section class="guide">
+      <h2><span class="no">04</span> 48시간 기산점에서 헷갈리는 것</h2>
+      <p class="gl">“48시간”은 코드를 <b>공유하는</b> 기한이 아니라, 새로 가입한 사람이 코드를 <b>넣을 수 있는</b> 기한입니다.</p>
+      <ol class="steps">
+        <li><b>기산점</b> — 초대코드 요청 링크를 받은 시점이 아니라, <b>내 계정 생성과 연령 확인이 끝난 가입 완료 시점</b>부터 48시간입니다.</li>
+        <li><b>미루면 소용없음</b> — 가입만 해 두고 며칠 뒤에 넣으려 하면, 그 계정의 사용량 화면에는 초대 코드 입력 칸이 보이지 않거나 거부됩니다.</li>
+        <li><b>공유는 기한 없음</b> — 반대로 내 코드를 남에게 알려주는 일에는 48시간 제한이 없습니다. 상대가 <b>가입한 뒤 48시간 안에</b> 넣기만 하면 됩니다.</li>
+        <li><b>1회 제한</b> — 한 계정에서 남의 초대코드는 한 번만 넣을 수 있습니다. 이미 한 번 넣었다면 다른 코드는 중복 적용되지 않습니다.</li>
+      </ol>
+    </section>
+
+    <!-- faq -->
+    <section class="guide">
+      <h2><span class="no">05</span> 자주 묻는 질문</h2>
+      <div class="faq">
+        <details open>
+          <summary>초대코드를 넣었는데 10억이 안 보입니다.</summary>
+          <p>사용량 화면에서 <b>추가 토큰</b> 항목을 확인해 보세요. 무료 요금제 표시(% 사용함)와 별도로 “추가 토큰 · 만료일 없음 · 토큰 10억개 남음”처럼 따로 표시됩니다. 화면을 새로 고쳐도 그대로면, 가입 후 48시간이 지났거나 이미 다른 코드를 등록한 계정일 수 있습니다.</p>
+        </details>
+        <details>
+          <summary>기존 페북 계정을 지워야 하나요?</summary>
+          <p>아닙니다. 기존 계정은 그대로 두고 <b>Muse용 새 Meta 계정만 하나 더</b> 만들어 쓰면 됩니다. 기존 페북·인스타 프로필과 친구 목록은 건드릴 필요가 없습니다.</p>
+        </details>
+        <details>
+          <summary>연령 확인 카드로 실제 결제가 되나요?</summary>
+          <p>18세 확인용 인증이라 결제되지 않습니다. 다만 카드 정보가 Meta 계정의 결제 수단으로 등록될 수 있으니, 원치 않으면 가입 후 설정에서 제거해 두세요. 해외 결제가 되는 카드여야 하고 국내전용 카드는 거부될 수 있습니다.</p>
+        </details>
+        <details>
+          <summary>Muse Code(CLI)도 이 토큰으로 쓸 수 있나요?</summary>
+          <p>아닙니다. Muse Code는 muse.ai와 별개 상품·별개 과금입니다. 여기서 받는 10억 토큰은 muse.ai 앱 사용량에 적용됩니다.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- english -->
+    <section class="guide en" id="english" lang="en">
+      <h2>Meta Muse invite code <span style="color:#cfd5ff">HZIVTM</span> — 1B tokens for both of us</h2>
+      <p class="lead2">An independent user guide to Meta Muse: how the invite-code bonus works, and what to do when Muse is not available on your old Facebook or Instagram-linked Meta account.</p>
+
+      <h3>What you get</h3>
+      <ul>
+        <li><strong>1B tokens for you and 1B for the code owner</strong>, credited once you redeem an invite code within <strong>48 hours of signing up</strong>.</li>
+        <li>These extra tokens have <strong>no expiry date</strong>. Muse's free weekly quota is consumed first; the 1B bonus is used after that quota runs out.</li>
+        <li>Redeeming someone's code is allowed <strong>once per account</strong>.</li>
+      </ul>
+
+      <h3>How to redeem</h3>
+      <ol>
+        <li>Sign up at <a href="https://muse.ai/join" target="_blank" rel="noopener nofollow">muse.ai/join</a> with a Meta account, finish email verification and the age check.</li>
+        <li>Web: <strong>Settings → General → Usage → Redeem invite code</strong>. App: <strong>Settings → Redeem token</strong>.</li>
+        <li>Enter the code:</li>
+      </ol>
+      <p><span class="big-code">HZIVTM</span></p>
+      <p style="color:var(--muted);font-size:14px;margin-top:14px">The number of redemptions per code is limited, so the code closes once it is used up.</p>
+
+      <h3>“Muse is only available to some users” on your old account</h3>
+      <p style="color:var(--muted);font-size:14px;margin:0 0 8px">If Muse shows a rollout notice (“Muse is only available to some users” / “You can't buy Muse”) on the Meta account that is already linked to Facebook or Instagram, that account is most likely outside the gradual rollout, or one of its linked profiles fails the age or country check. This worked in practice:</p>
+      <ol>
+        <li>Sign out of the blocked Meta account.</li>
+        <li>Choose <strong>Create new account</strong> and sign up with a <strong>fresh email address</strong>. Your existing Facebook and Instagram profiles stay untouched.</li>
+        <li>Accept the terms, then complete the age check with an <strong>internationally accepted credit or debit card</strong>. Only card number, expiry and CVC are asked; it is a verification, <strong>no charge is made</strong>. Domestic-only cards may be rejected.</li>
+        <li>Muse opens immediately — then redeem the code as above.</li>
+      </ol>
+
+      <h3>The 48 hours, precisely</h3>
+      <p style="color:var(--muted);font-size:14px;margin:0">The 48-hour window is the deadline for <strong>a new user to redeem a code</strong>, counted from the moment sign-up and the age check are completed — not from when the code was sent. There is no deadline for sharing your own code. If you wait too long, the redeem field stops being offered on that account.</p>
+
+      <h3>Disclosure</h3>
+      <p style="color:var(--muted);font-size:14px;margin:0">If you redeem this code, <strong>both of us receive 1B Muse tokens</strong>. This is an independent user guide, not an official Meta page; Muse availability, quota and invite rules follow Meta's own policies and may change.</p>
+    </section>
+
+    <p class="disc">
+      <b>안내.</b> 이 페이지는 Meta 또는 Meta Muse의 공식 페이지가 아닌 독립 사용 가이드입니다.
+      초대코드 <b>HZIVTM</b>을 입력하면 코드를 넣은 사람과 코드 주인 <b>양쪽 모두 10억 Muse 토큰</b>을 받는 상호 혜택이 있습니다.
+      요금제·할당량·초대 정책은 Meta 정책에 따라 바뀔 수 있으며, 화면 문구와 메뉴 이름은 앱 버전에 따라 다를 수 있습니다.
+    </p>
+
+    <div class="doc-nav" style="margin:28px 0 76px">
+      <a href="/">DOMINION 홈</a>
+      <a href="/ai-trends.html">오늘의 AI 트렌드</a>
+      <a href="/prices.html">중고 시세</a>
+      <a href="https://muse.ai/join" target="_blank" rel="noopener nofollow">muse.ai 가입 ↗</a>
+    </div>
+
+  </article>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-top">
+      <p>© 2026 DOMINION</p>
+      <p class="footer-links">
+        <a href="terms.html">이용약관</a>
+        <span class="dot">·</span>
+        <a href="privacy.html">개인정보처리방침</a>
+        <span class="dot">·</span>
+        <a href="mailto:support@dominionai.kr">support@dominionai.kr</a>
+        <span class="dot">·</span>
+        <a href="https://github.com/hushmind3/dominion" target="_blank" rel="noopener">GitHub ↗</a>
+      </p>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var btn = document.getElementById('copyBtn');
+  var code = 'HZIVTM';
+  if (!btn) return;
+  var idle = btn.textContent;
+
+  function done() {
+    btn.textContent = '복사됨 ✓';
+    btn.classList.add('done');
+    setTimeout(function () {
+      btn.textContent = idle;
+      btn.classList.remove('done');
+    }, 1800);
+  }
+
+  function fallback() {
+    var t = document.createElement('textarea');
+    t.value = code;
+    t.setAttribute('readonly', '');
+    t.style.position = 'fixed';
+    t.style.left = '-9999px';
+    document.body.appendChild(t);
+    t.select();
+    try { document.execCommand('copy'); done(); } catch (e) { alert('코드: ' + code); }
+    document.body.removeChild(t);
+  }
+
+  btn.addEventListener('click', function () {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(done, fallback);
+    } else {
+      fallback();
+    }
+  });
+})();
+</script>
+</body>
+</html>
