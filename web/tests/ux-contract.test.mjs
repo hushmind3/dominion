@@ -369,6 +369,9 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/단계 중 \$\{done\}단계 끝/)
  assert.match(tray,/Math\.min\(job\.stepIndex\|\|0,total\)/)
  assert.doesNotMatch(tray,/stepTotal[^\\n]*%|%[^\\n]*stepTotal/)
+ // Loop63: finished rows show fixed duration from start/end stamps.
+ assert.match(tray,/finishedSpan\(job,en\)/)
+ assert.match(tray,/분 걸렸어요/)
 })
 
 // Loop39: ask progress by talking. Status reads job records through

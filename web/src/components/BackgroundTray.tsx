@@ -78,6 +78,16 @@ const runningSpan=(job:TrayJob,en=false)=>{
  if(ageMin(job.updatedAt)>=10)parts.push(en?'no news for a while':'한동안 소식이 없어요')
  return parts.length?' · '+parts.join(' · '):''
 }
+// A finished run shows its fixed duration, not a clock still
+// counting: start and end stamps only, under a minute stays silent.
+const finishedSpan=(job:TrayJob,en=false)=>{
+ if(!['completed','failed','cancelled'].includes(job.status||''))return ''
+ const start=Date.parse(job.createdAt||''),end=Date.parse(job.updatedAt||'')
+ const min=Math.floor((end-start)/60000)
+ if(!Number.isFinite(min)||min<1)return ''
+ return ' · '+(min<60?(en?`took ${min}m`:`${min}분 걸렸어요`)
+  :(en?`took ${Math.floor(min/60)}h`:`${Math.floor(min/60)}시간 걸렸어요`))
+}
 
 /**
  * Quiet background tray: chat stays usable while work runs elsewhere.
@@ -313,7 +323,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,collapse
       onClick={()=>session?onOpenSession(session):onOpenOperations()}
       className="min-w-0 flex-1 text-left">
       <span className="block truncate text-ui-xs text-ink-muted">{title}</span>
-      <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)+runningSpan(job,en)}</span>
+      <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)+runningSpan(job,en)+finishedSpan(job,en)}</span>
       {job.status==='failed'&&job.error&&<span className="mt-0.5 block truncate text-ui-micro text-rose-700">
        {redactInlineCredentials(translateError(job.error))}
       </span>}

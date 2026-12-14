@@ -239,6 +239,19 @@ fn work_status_message_at(
         let mut line = format!("· {} — {}", title(j), word(status(j)));
         if let Some(g) = gist(j) { line.push_str(&format!(": {g}")); }
         if let Some(r) = fail_reason(j) { line.push_str(&format!(": {r}")); }
+        // A finished run speaks its fixed duration from the two
+        // stamps; under a minute or a missing stamp stays silent,
+        // never a clock that keeps counting after the end.
+        if ["completed", "failed", "cancelled"].contains(&status(j)) {
+            let took = match (age_min(j, "createdAt"), age_min(j, "updatedAt")) {
+                (Some(start), Some(end)) if start - end >= 1 => Some(start - end),
+                _ => None,
+            };
+            if let Some(min) = took {
+                line.push_str(&format!(" · {} 걸렸어",
+                    if min < 60 { format!("{min}분") } else { format!("{}시간", min / 60) }));
+            }
+        }
         if ACTIVE.contains(&status(j)) {
             // Status answers state, step progress and whether the
             // user is needed. Steps are spoken only when the plan
@@ -900,6 +913,19 @@ mod tests {
         assert!(msg.contains("4단계 중 4단계 끝"), "{msg}");
         assert!(!msg.contains('%'), "{msg}");
         assert_eq!(msg.matches("단계 끝").count(), 2, "{msg}");
+        // Finished rows speak the fixed duration from their two
+        // stamps; instant or unstamped finishes stay silent.
+        let finished = vec![
+            json!({"status":"completed","createdAt":"2026-12-14T09:00:00Z",
+                "updatedAt":"2026-12-14T09:12:00Z","input":{"goal":"끝난 작업"},
+                "result":{"summary":"정리 끝"}}),
+            json!({"status":"completed","createdAt":"2026-12-14T09:29:30Z",
+                "updatedAt":"2026-12-14T09:30:00Z","input":{"goal":"순식간 작업"}}),
+            json!({"status":"failed","input":{"goal":"시각 없는 실패"}}),
+        ];
+        let msg = work_status_message_at(&finished, &[], now);
+        assert!(msg.contains("12분 걸렸어"), "{msg}");
+        assert_eq!(msg.matches("걸렸어").count(), 1, "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {
