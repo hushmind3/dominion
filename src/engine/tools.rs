@@ -306,6 +306,18 @@ fn args_mention_payment(args: &Value) -> bool {
 /// Classify a tool call. Money/authentication always surfaces; mutations are
 /// sensitive; everything else is routine.
 pub fn risk_class(name: &str, args: &Value) -> RiskClass {
+    // MCP tools are external and dynamically named, so they never match the
+    // builtin arms below. Their effect is unknown to the harness: sensitive
+    // (ask at minimum, auto only under elevated autonomy), payment when the
+    // arguments touch money. Falling through to Routine would silently
+    // auto-approve a call the MCP layer already flagged for approval.
+    if name.starts_with("mcp__") {
+        return if args_mention_payment(args) {
+            RiskClass::Payment
+        } else {
+            RiskClass::Sensitive
+        };
+    }
     match name {
         // Browser/computer/http can reach a checkout or a login wall; the
         // arguments decide.
@@ -1646,6 +1658,16 @@ mod tests {
         assert_eq!(risk_class("web_search", &json!({"query":"weather"})), RiskClass::Sensitive);
         // Mutations are sensitive: auto-approved only under elevated autonomy.
         assert_eq!(risk_class("shell_exec", &json!({"command":"ls"})), RiskClass::Sensitive);
+        // MCP tools are external with unknown effect: never Routine, or the
+        // permission gate auto-approves what the MCP layer flagged to ask.
+        assert_eq!(
+            risk_class("mcp__fake_mcp__search_issues", &json!({"query":"repo:dominion"})),
+            RiskClass::Sensitive
+        );
+        assert_eq!(
+            risk_class("mcp__shop__checkout", &json!({"url":"https://shop.example/checkout"})),
+            RiskClass::Payment
+        );
         assert_eq!(risk_class("file_write", &json!({"path":"a","content":"b"})), RiskClass::Sensitive);
         // A browser visit with no money/identity marker is sensitive, not payment.
         assert_eq!(
