@@ -148,6 +148,8 @@ pub mod job_control;
 pub mod ladder;
 #[path = "operations/stage_hij.rs"]
 pub mod stage_hij;
+#[path = "operations/resident_dispatch.rs"]
+pub mod resident_dispatch;
 #[path = "operations/golden_runner.rs"]
 pub mod golden_runner;
 #[path = "operations/relay_wire.rs"]

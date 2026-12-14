@@ -17,8 +17,8 @@ use dominion_algorithms::productization::{
     DoctorStatus, GoldenRun, InstallPlan, InstallStage, InstallState,
 };
 use dominion_algorithms::resident::{
-    delivery_for, push_payload_ko, validate_relay, wake_gate, CheapCheck, Delivery,
-    InboxEvent, RelayConfig, RelayTier, ReportGrade, Timer, TimerKind, WakeDecision,
+    delivery_for, push_payload_ko, wake_gate, CheapCheck, Delivery, InboxEvent,
+    ReportGrade, Timer, TimerKind, WakeDecision,
 };
 use serde_json::{json, Value};
 
@@ -34,7 +34,7 @@ fn bool_field(value: &Value, key: &str) -> bool {
 fn str_field<'a>(value: &'a Value, key: &str) -> &'a str {
     value[key].as_str().unwrap_or("")
 }
-fn now_seconds() -> i64 {
+pub(crate) fn now_seconds() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
@@ -461,6 +461,8 @@ pub fn ingest_inbox(state: &AppState, body: &Value) -> Result<Value, String> {
         .ok_or_else(|| "인박스에 기록하지 못했습니다.".to_string())
 }
 
+pub use crate::addons::resident_dispatch::{relay_validate, resident_report};
+
 pub fn list_inbox(state: &AppState) -> Value {
     json!(state.store.all(crate::kinds::resident::RESIDENT_INBOX))
 }
@@ -545,11 +547,39 @@ pub fn resident_tick(state: &AppState, body: &Value) -> Value {
     let budget_left = body["dailyBudgetLeftTokens"].as_u64().unwrap_or(u64::MAX / 2);
     let decision = wake_gate(&check, budget_left, grade);
     let business_hours = bool_field(body, "businessHours");
+    // A waking tick actually consumes the queue: text instructions go to
+    // the room job queue instead of sitting at `queued` forever. The
+    // recorded model-call count is the number dispatched, not a claim.
+    let dispatch = if matches!(decision, WakeDecision::Wake { .. }) {
+        let room_id = {
+            let room = str_field(body, "roomId");
+            if room.is_empty() { "assistant" } else { room }
+        };
+        crate::addons::resident_dispatch::dispatch_queued(state, now, room_id, |room, text| {
+            crate::api::rooms::submit_internal(
+                state,
+                room,
+                &json!({"input": text}),
+                None,
+                true,
+            )
+            .map(|_| ())
+            .map_err(|(_, error)| error)
+        })
+    } else {
+        json!({"dispatched": 0, "noted": 0, "expired": 0, "failed": 0})
+    };
+    let queued_after = state
+        .store
+        .all(crate::kinds::resident::RESIDENT_INBOX)
+        .iter()
+        .filter(|record| record["status"] == "queued")
+        .count() as u64;
     let (decision_ko, model_calls, push) = match &decision {
         WakeDecision::SleepSilent => ("변화 없음 · 모델 호출 없이 조용히 기록", 0, false),
         WakeDecision::Wake { .. } => (
             "싼 검사를 통과해 깨움",
-            1,
+            dispatch["dispatched"].as_u64().unwrap_or(0),
             delivery_for(grade, business_hours) == Delivery::PushNow,
         ),
         WakeDecision::ReportSourceError { .. } => ("모니터 소스 실패를 보고", 0, false),
@@ -568,70 +598,13 @@ pub fn resident_tick(state: &AppState, body: &Value) -> Value {
         "decisionKo": decision_ko,
         "modelCalls": model_calls,
         "timersConverted": converted,
-        "queued": queued,
+        "queued": queued_after,
+        "dispatch": dispatch,
         "push": push,
-        "pushPayloadKo": if push { json!(push_payload_ko(queued)) } else { Value::Null },
+        "pushPayloadKo": if push { json!(push_payload_ko(queued_after)) } else { Value::Null },
     });
     let _ = state.store.put(crate::kinds::resident::RESIDENT_REPORT, &report);
     report
-}
-
-pub fn resident_report(state: &AppState) -> Value {
-    let inbox = state.store.all(crate::kinds::resident::RESIDENT_INBOX);
-    let reports = state.store.all(crate::kinds::resident::RESIDENT_REPORT);
-    let silent = reports
-        .iter()
-        .filter(|report| report["modelCalls"].as_u64() == Some(0))
-        .count();
-    let model_calls: u64 = reports
-        .iter()
-        .filter_map(|report| report["modelCalls"].as_u64())
-        .sum();
-    json!({
-        "queued": inbox.iter().filter(|r| r["status"] == "queued").count(),
-        "inboxTotal": inbox.len(),
-        "ticks": reports.len(),
-        "silentTicks": silent,
-        "modelCalls": model_calls,
-        "summaryKo": format!(
-            "대기 {}건 · 점검 {}회(조용한 점검 {}회) · 모델 호출 {}회",
-            inbox.iter().filter(|r| r["status"] == "queued").count(),
-            reports.len(),
-            silent,
-            model_calls
-        ),
-        "recent": reports.into_iter().take(20).collect::<Vec<_>>(),
-    })
-}
-
-pub fn relay_validate(body: &Value) -> Value {
-    let config = RelayConfig {
-        tier: match str_field(body, "tier") {
-            "mesh" => Some(RelayTier::PrivateMeshDirect),
-            "relay" => Some(RelayTier::OwnRelay),
-            _ => None,
-        },
-        gateway_bind: {
-            let bind = str_field(body, "gatewayBind");
-            if bind.is_empty() { "127.0.0.1".to_string() } else { bind.to_string() }
-        },
-        public_funnel: bool_field(body, "publicFunnel"),
-        port_forwarded: bool_field(body, "portForwarded"),
-        instruction_signed: bool_field(body, "instructionSigned"),
-        payload_end_to_end_encrypted: bool_field(body, "payloadEndToEndEncrypted"),
-        relay_stores_plaintext: bool_field(body, "relayStoresPlaintext"),
-        push_contains_content: bool_field(body, "pushContainsContent"),
-        slow_path_derp: bool_field(body, "slowPathDerp"),
-    };
-    match validate_relay(&config) {
-        Ok(notes) => json!({
-            "ok": true,
-            "tierKo": config.tier.map(|tier| tier.label_ko()),
-            "notesKo": notes,
-            "phoneSurfaceKo": "폰은 결정 표면입니다: 승인 대기, 진행 중 임무, 증거 있는 최근 결과, 빠른 지시만 둡니다.",
-        }),
-        Err(errors) => json!({"ok": false, "errorsKo": errors}),
-    }
 }
 
 // ---------------------------------------------------------------------------
