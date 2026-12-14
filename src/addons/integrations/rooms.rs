@@ -19,8 +19,6 @@ mod planning;
 pub use planning::plan_speakers;
 use planning::{auto_reasoning_effort, is_deep_request, model_pool, pool_slot, speaker_window};
 
-
-
 pub const MAX_PARTICIPANTS: usize = 32;
 /// Room turn defaults. One round, a hard token ceiling and a per-speaker
 /// output cap: a single owner message must not multiply into
@@ -403,9 +401,7 @@ async fn run_locked(
             .get(crate::kinds::agent::AGENT, &agent_id)
             .ok_or_else(|| format!("참가 에이전트가 삭제되었습니다: {agent_id}"))?;
         if agent["enabled"].as_bool() == Some(false) {
-            // Not connected yet: silent skip, never impersonated
-            // through another participant's model, never a
-            // whole-turn failure for the connected speakers.
+            // Not connected yet: silent skip, never impersonated, never poisons the turn.
             context.emit(json!({"type":"silence","roomId":room_id,"agentId":agent_id,"reason":"not_connected"}));
             continue;
         }

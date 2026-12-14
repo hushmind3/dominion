@@ -129,14 +129,14 @@ mod pool_tests {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::*;
     use std::{
         path::PathBuf,
         sync::{Arc, Mutex},
     };
 
-    fn test_state() -> (AppState, PathBuf) {
+    pub(crate) fn test_state() -> (AppState, PathBuf) {
         let dir =
             std::env::temp_dir().join(format!("dominion-shared-room-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -157,7 +157,7 @@ mod tests {
         state.store.put(crate::kinds::room::ROOM,&json!({"id":"r","name":"우리 대화방","agentIds":["a","b","c"],"routingMode":"discussion","rounds":1,"maxTurns":6,"toolsEnabled":false,"autoLearning":false}));
         (state, dir)
     }
-    fn room(state: &AppState) -> Value {
+    pub(crate) fn room(state: &AppState) -> Value {
         state.store.get(crate::kinds::room::ROOM, "r").unwrap()
     }
 
@@ -359,28 +359,6 @@ mod tests {
         assert_eq!(everyone, vec!["a", "b", "c", "d", "e"]);
         let mentioned = plan_speakers(&state, &config, "@나루 답해", None).unwrap();
         assert_eq!(mentioned, vec!["b"]);
-        drop(state);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn disconnected_participant_sits_silent_without_poisoning_the_room() {
-        let (state, dir) = test_state();
-        // Summoned external assistant, not connected yet.
-        state.store.put(crate::kinds::agent::AGENT,
-            &json!({"id":"ext","name":"피클","enabled":false,
-                    "externalAssistant":{"id":"pickle","status":"needs_login"}}));
-        state.store.patch_if(crate::kinds::room::ROOM, "r", "id",
-            &json!("r"), &json!({"agentIds":["a","ext"]}));
-        let config = room(&state);
-        // The connected speaker still talks; the disconnected one
-        // is never selected, even when mentioned or explicit.
-        assert_eq!(plan_speakers(&state, &config, "안녕", None).unwrap(),
-            vec!["a"]);
-        assert!(plan_speakers(&state, &config, "@피클 답해", None)
-            .map(|v| !v.contains(&"ext".to_string())).unwrap_or(true));
-        assert!(plan_speakers(&state, &config, "안녕",
-            Some(&json!(["ext"]))).is_err());
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }
