@@ -515,8 +515,8 @@ test('home resumes persisted chats and distinguishes unavailable data from empty
  assert.match(home,/filter\(s=>!s\.roomId\)/)
  assert.match(home,/navigate\('chat',chat\.id\)/)
  assert.match(home,/providers\.value\.filter\(p=>p\.enabled!==false\)/)
- assert.match(home,/dashboard\.providers\.count.*enabledProviders\.length/)
- assert.match(home,/const dashboardError=\[sessions\.error,providers\.error,agents\.error,jobs\.error,channels\.error,runtime\.error\]\.find\(Boolean\)/)
+ assert.match(home,/\$\{authenticatedProviders\}\/\$\{enabledProviders\.length\}/)
+ assert.match(home,/const dashboardError=\[sessions\.error,providers\.error,agents\.error,jobs\.error\]\.find\(Boolean\)/)
  assert.match(home,/const reloadDashboard=\(\)=>void Promise\.all/)
  assert.match(home,/dashboardError&&<div role="alert"/)
  assert.match(home,/t\('dashboard\.recentChats'\)/)
@@ -600,7 +600,7 @@ test('dashboard exposes live pending owner approvals as an actionable operation'
  assert.match(home,/pendingApprovals>0/)
  assert.match(home,/dashboard\.pendingApprovals/)
  assert.match(home,/dashboard\.reviewApprovals/)
- assert.match(home,/navigate\('activity'\)/)
+ assert.match(home,/navigate\('operations'\)/)
 })
 
 test('owner can resolve cross-session approvals from Activity and inspect redacted arguments',()=>{
