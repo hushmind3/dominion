@@ -200,3 +200,17 @@ test('no numeric inputs anywhere in the consumer UI',()=>{
  assert.match(config,/PresetChoice/)
  assert.doesNotMatch(config,/JsonField|JSON\.parse/)
 })
+
+// Loop26: one chat, settings behind. Provider/model/local/reasoning/mode
+// controls live inside conversation settings; the header only offers a
+// connect action when nothing is connected, and the composer stays clean.
+test('chat header and composer hide model and mode pickers',()=>{
+ const chat=read('../src/pages/Chat.tsx')
+ const header=chat.slice(chat.indexOf('<header'),chat.indexOf('</header>'))
+ assert.doesNotMatch(header,/ModelPicker|chat\.selectProvider|chat\.localModel|ReasoningSelect/)
+ assert.match(header,/\{\(!providerId\|\|!model\)&&<Button[^>]*onClick=\{openModels\}/)
+ const composer=chat.slice(chat.indexOf('<form onSubmit={send}'),chat.indexOf('<ConversationSettings'))
+ assert.doesNotMatch(composer,/ReasoningSelect|대화 모드 및 에이전트 선택|ModelPicker/)
+ assert.match(chat,/extraControls=\{<>[\s\S]*대화 모드 및 에이전트 선택[\s\S]*<ModelPicker[\s\S]*<ReasoningSelect[\s\S]*chat\.localModel/)
+ assert.match(read('../src/components/ConversationSettings.tsx'),/extraControls\?:ReactNode/)
+})

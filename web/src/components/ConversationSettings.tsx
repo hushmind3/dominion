@@ -1,4 +1,5 @@
 import {createPortal} from 'react-dom'
+import type {ReactNode} from 'react'
 import {BookOpenCheck,BrainCircuit,Eye,Languages,SlidersHorizontal,Wrench,X} from 'lucide-react'
 import {Button,TextInput} from './Primitives'
 import {useAnchoredPanel} from '../hooks/useAnchoredPanel'
@@ -13,11 +14,11 @@ type Props={
  toolsEnabled:boolean;setToolsEnabled:(value:boolean)=>void
  autoLearn:boolean;setAutoLearn:(value:boolean)=>void
  learning:boolean;learnDisabled:boolean;onLearn:()=>void|Promise<void>
- optionsBusy?:boolean;notice?:string;optionsHint?:string
+ optionsBusy?:boolean;notice?:string;optionsHint?:string;extraControls?:ReactNode
 }
 /** Shared chat controls: readable labels, native checkboxes and unchanged
  * persistence callbacks for both single chat and nine-agent rooms. */
-export function ConversationSettings({open,onOpenChange,showReasoning,setShowReasoning,reasoningKo,setReasoningKo,thinkingEnabled,setThinkingEnabled,canDisableThinking=true,reasoningEffort,setReasoningEffort,toolsEnabled,setToolsEnabled,autoLearn,setAutoLearn,learning,learnDisabled,onLearn,optionsBusy=false,notice,optionsHint}:Props){
+export function ConversationSettings({open,onOpenChange,showReasoning,setShowReasoning,reasoningKo,setReasoningKo,thinkingEnabled,setThinkingEnabled,canDisableThinking=true,reasoningEffort,setReasoningEffort,toolsEnabled,setToolsEnabled,autoLearn,setAutoLearn,learning,learnDisabled,onLearn,optionsBusy=false,notice,optionsHint,extraControls}:Props){
  const locale=useLocale()
  const en=locale==='en'
  const settingsPanel=useAnchoredPanel(open,()=>onOpenChange(false),340,'top')
@@ -67,6 +68,7 @@ export function ConversationSettings({open,onOpenChange,showReasoning,setShowRea
     <div className="mt-2 border-t border-divider pt-1">
      <p className="px-3 pb-1 pt-3 text-ui-tiny font-bold tracking-[.08em] text-feature-gold-ink">{en?'RESPONSE & TOOLS':'응답·도구'}</p>
      {optionsHint&&<p className="px-3 pb-1 text-ui-xs leading-5 text-muted">{optionsHint}</p>}
+     {extraControls&&<div className="grid gap-2 px-3 pb-2">{extraControls}</div>}
     </div>
     <label className={row}>
      <span className="flex min-w-0 items-start gap-2.5"><BrainCircuit size={18} className="mt-0.5 shrink-0 text-muted"/>
