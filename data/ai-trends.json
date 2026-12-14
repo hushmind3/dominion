@@ -1,7 +1,7 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-14T19:45:00+09:00",
+  "generatedAt": "2026-12-15T04:02:55+09:00",
   "checkedWindow": "2026-12-02 ~ 12-14 KST",
   "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일(트렌딩 항목은 확인일), 스타 수는 GitHub API로 확인한 2026-12-14 19:45 KST 기준 값입니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
@@ -13,7 +13,7 @@
     {
       "name": "Hugging Face",
       "url": "https://huggingface.co/models",
-      "note": "Qwen4-35B-A3B · ZAYA1.5-8B-Diffusion · FLUNG 8B 모델 카드"
+      "note": "Qwen4-35B-A3B · ZAYA1.5-8B-Diffusion · FLUNG 8B 모델 카드 · DeepSeek-V4.1-Flash-1214(12-14) 모델 카드"
     },
     {
       "name": "Google Blog / DeepMind",
@@ -27,6 +27,18 @@
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-14-deepseek-v41-flash-1214",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-14",
+      "title": "DeepSeek-V4.1-Flash-1214 (763B MoE)",
+      "summary": "총 763B(552B MoE 백본 + 196B Engram 메모리, 프리필 8B·디코드 16B 활성) MIT 오픈웨이트 모델입니다. 1M 컨텍스트에 병렬 툴 호출을 붙여 툴 왕복과 대기 시간을 크게 줄였고, DeepSeek 체크포인트 중 처음으로 데스크톱 Computer Use(macOS 14+ · Windows 11 x64)를 지원합니다. Terminal-Bench 4.1 61.1, OSWorld V2.1 83.3. OpenCode Go의 deepseek-v4.1-flash도 이 1214 빌드로 연결됩니다.",
+      "meta": "763B MoE(8B/16B 활성) · MIT · 1M 컨텍스트 · Computer Use",
+      "url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "urlLabel": "Hugging Face",
+      "source": "DeepSeek"
+    },
     {
       "id": "ai-2026-12-14-dietrichgebert-ponytail",
       "cat": "github",
