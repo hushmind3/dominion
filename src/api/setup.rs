@@ -132,6 +132,12 @@ fn work_status_message_at(
     let active = rows.iter().filter(|j| ACTIVE.contains(&status(j))).count();
     let needs_you = rows.iter().filter(|j| NEEDS_YOU.contains(&status(j))).count();
     let failed = rows.iter().filter(|j| status(j) == "failed").count();
+    // Finished work is a handback: a completion from the last hour
+    // is named in the head even while parallel siblings still run,
+    // so its result is not buried past the five spoken lines.
+    // Older completions are history and stay silent here.
+    let recent_done = rows.iter().filter(|j| status(j) == "completed"
+        && age_min(j, "updatedAt").is_some_and(|m| (0..=60).contains(&m))).count();
     if rows.is_empty() && approvals.is_empty() {
         return "지금 도는 작업은 없어. 시키면 바로 시작할게.".into();
     }
@@ -167,6 +173,8 @@ fn work_status_message_at(
         } else { String::new() })
     } else if active > 0 {
         format!("작업 {active}개 도는 중이야. 멈추지 않고 계속하고 있어.")
+    } else if recent_done > 0 && failed == 0 {
+        format!("끝난 작업이 {recent_done}개 있어. 결과 준비됐어.")
     } else if failed > 0 {
         // Failure outranks every row, so the head must name it too:
         // "no work running, recent records only" buries the one
@@ -186,6 +194,9 @@ fn work_status_message_at(
     // count still rides along in one clause.
     let head = if failed > 0 && (active > 0 || needs_you > 0 || !approvals.is_empty()) {
         format!("{head} 실패한 작업도 {failed}개 있어.")
+    } else { head };
+    let head = if recent_done > 0 && (active > 0 || needs_you > 0 || !approvals.is_empty() || failed > 0) {
+        format!("{head} 끝난 작업 {recent_done}개 결과도 준비됐어.")
     } else { head };
     // Approval rows first, in plain words (the effect card, never the
     // raw tool name), then job rows; five lines total at a glance.
@@ -985,6 +996,26 @@ mod tests {
         assert!(msg.contains("작업 1개 도는 중"), "{msg}");
         assert!(msg.contains("실패한 작업도 1개 있어"), "{msg}");
         assert!(msg.contains("· 10분 전"), "{msg}");
+        // A fresh completion is a handback named in the head, even
+        // while a parallel sibling still runs; an old completion
+        // is history and never announced as ready.
+        let handback = vec![
+            json!({"status":"running","updatedAt":"2026-12-14T09:29:00Z",
+                "input":{"goal":"새 조사"}}),
+            json!({"status":"completed","updatedAt":"2026-12-14T09:20:00Z",
+                "input":{"goal":"비용 정리"},"result":{"summary":"표 완성"}}),
+        ];
+        let msg = work_status_message_at(&handback, &[], now);
+        assert!(msg.contains("끝난 작업 1개 결과도 준비됐어"), "{msg}");
+        let only_done = vec![json!({"status":"completed",
+            "updatedAt":"2026-12-14T09:20:00Z","input":{"goal":"비용 정리"}})];
+        let msg = work_status_message_at(&only_done, &[], now);
+        assert!(msg.contains("끝난 작업이 1개 있어. 결과 준비됐어"), "{msg}");
+        let old_done = vec![json!({"status":"completed",
+            "updatedAt":"2026-12-14T07:00:00Z","input":{"goal":"옛 정리"}})];
+        let msg = work_status_message_at(&old_done, &[], now);
+        assert!(!msg.contains("결과 준비됐어"), "{msg}");
+        assert!(msg.contains("최근 기록만"), "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {

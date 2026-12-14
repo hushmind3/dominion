@@ -263,7 +263,7 @@ test('catalog is a quiet ranked list, not a stuffed card grid',()=>{
 // while active, and active-first rows only when expanded.
 test('background tray stays quiet and chat-first',()=>{
  const tray=read('../src/components/BackgroundTray.tsx')
- assert.match(tray,/if\(running===0&&pending===0&&needsYou===0&&!outcome\)return null/)
+ assert.match(tray,/if\(running===0&&pending===0&&needsYou===0&&recentDone===0&&!outcome\)return null/)
  assert.match(tray,/완료됐어요/)
  assert.match(tray,/outcome!=='done'/) // only done self-clears
  assert.match(tray,/setTimeout\(\(\)=>setOutcome\(null\),60000\)/)
@@ -347,7 +347,7 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/interrupted:en\?'Resume needed':'재개 필요'/)
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')
- assert.match(shell,/<BackgroundTray running=\{running\} pending=\{pending\} needsYou=\{needsYou\} needsYouOldest=\{needsYouOldest\}/)
+ assert.match(shell,/<BackgroundTray running=\{running\} pending=\{pending\} needsYou=\{needsYou\} needsYouOldest=\{needsYouOldest\} recentDone=\{recentDone\}/)
  // Loop59: needs-you names the oldest wait, not just the count —
  // same ten-minute rule as the approval queue; fresh halts stay quiet.
  assert.match(tray,/needsYouOldest>=10/)
@@ -382,6 +382,14 @@ test('background tray stays quiet and chat-first',()=>{
  // how long it ran — stale failures must not look fresh.
  assert.match(tray,/분 전/)
  assert.match(tray,/job\.status!=='failed'\)return took/)
+ // Loop67: a completion from the last hour stays in the glance as
+ // a handback (server count), even after reload or being away;
+ // it rides beside running work, not only after everything ends.
+ assert.match(tray,/recentDone>0/)
+ assert.match(tray,/끝난 작업 \$\{recentDone\} · 결과 준비됐어요/)
+ const app=read('../src/App.tsx')
+ assert.match(app,/recentDone\?:number/)
+ assert.match(app,/setRecentDone\(Number\(status\.recentDone\)\|\|0\)/)
 })
 
 // Loop39: ask progress by talking. Status reads job records through

@@ -110,8 +110,8 @@ const finishedSpan=(job:TrayJob,en=false)=>{
  * steering stay in operations — this surface only answers "what is
  * happening right now" at a glance.
  */
-export function BackgroundTray({running,pending,needsYou,needsYouOldest,collapsed,onOpenSession,onOpenOperations}:{
- running:number;pending:number;needsYou:number;needsYouOldest:number;collapsed:boolean
+export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDone,collapsed,onOpenSession,onOpenOperations}:{
+ running:number;pending:number;needsYou:number;needsYouOldest:number;recentDone:number;collapsed:boolean
  onOpenSession:(id:string)=>void;onOpenOperations:()=>void
 }){
  const en=useLocale()==='en'
@@ -236,7 +236,10 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,collapse
  // minutes: needsYou comes from the server count, so an old review
  // or uncertain outcome never vanishes from the glance while the
  // spoken status still names it.
- if(running===0&&pending===0&&needsYou===0&&!outcome)return null
+ // A completion from the last hour stays in the glance even if
+ // the user was away or reloaded when it ended (server count);
+ // the sixty-second done line alone would lose the handback.
+ if(running===0&&pending===0&&needsYou===0&&recentDone===0&&!outcome)return null
  const label=[
   pending>0?(en?`Needs approval ${pending}`:`승인 대기 ${pending}`):'',
   // Oldest wait, not just the count: an hour-old halt is a blocked
@@ -244,7 +247,8 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,collapse
   needsYou>0?(en?`Needs a look ${needsYou}`:`확인 필요 ${needsYou}`)
    +(needsYouOldest>=10?(en?` · oldest ${needsYouOldest<60?needsYouOldest+'m':Math.floor(needsYouOldest/60)+'h'}`:` · 가장 오래된 건 ${needsYouOldest<60?needsYouOldest+'분째':Math.floor(needsYouOldest/60)+'시간째'}`):''):'',
   running>0?(en?`Working ${running}`:`작업 중 ${running}`):'',
-  outcome==='done'&&running===0&&pending===0?(en?'Done':'완료됐어요'):'',
+  recentDone>0?(en?`${recentDone} done · results ready`:`끝난 작업 ${recentDone} · 결과 준비됐어요`):'',
+  outcome==='done'&&running===0&&pending===0&&recentDone===0?(en?'Done':'완료됐어요'):'',
   outcome==='stopped'&&running===0&&pending===0?(en?'Stopped':'중단됐어요'):'',
   outcome==='failed'&&running===0&&pending===0?(en?'Needs a look':'확인이 필요해요'):'',
  ].filter(Boolean).join(' · ')

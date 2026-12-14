@@ -1664,6 +1664,14 @@ mod tests {
         assert_eq!(count,1);
         assert!(oldest.is_some_and(|m| (0..=1).contains(&m)),
             "oldest halted age rides with the count: {oldest:?}");
+        // Recent completions stay in the glance for an hour; older
+        // ones are history. Age one completion past the window.
+        assert_eq!(store.recent_completed_job_count().unwrap(),497,
+            "fresh completions are a handback, not a silent done");
+        store.conn.lock().unwrap().execute(
+            "UPDATE records SET updated_at=datetime('now','-2 hours') WHERE kind='job' AND id='j000'",[]).unwrap();
+        assert_eq!(store.recent_completed_job_count().unwrap(),496,
+            "completions older than an hour leave the glance");
         let conn=store.conn.lock().unwrap();
         let plan:String=conn.query_row("EXPLAIN QUERY PLAN SELECT data FROM records WHERE kind='job' AND json_extract(data,'$.status') IN ('queued','running')",[],|r|r.get(3)).unwrap();
         assert!(plan.contains("idx_job_active_status"),"{plan}");

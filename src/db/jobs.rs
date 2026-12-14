@@ -72,6 +72,23 @@ impl Store {
         Ok((count.max(0) as usize, oldest.filter(|m| *m >= 0)))
     }
 
+    /// Finished work is a handback, not a silent done: completions
+    /// from the last hour stay counted in the glance even if the
+    /// user was away (or reloaded) when the work ended, instead of
+    /// vanishing with the tray's sixty-second done line. Older
+    /// completions are history and never counted here.
+    pub fn recent_completed_job_count(&self) -> Result<usize, String> {
+        let conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let count=conn.query_row(
+            "SELECT COUNT(*) FROM records
+             WHERE kind='job'
+               AND json_extract(data,'$.status')='completed'
+               AND (julianday('now')-julianday(updated_at))*1440 BETWEEN 0 AND 60",
+            [],|row|row.get::<_,i64>(0)
+        ).map_err(|error|error.to_string())?;
+        Ok(count.max(0) as usize)
+    }
+
     /// Session cancellation must not materialize the global execution
     /// archive. The existing session index bounds the active-run probe.
     pub fn has_running_execution_for_session(&self, session_id: &str) -> Result<bool, String> {

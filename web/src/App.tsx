@@ -109,6 +109,7 @@ export default function App(){
  const [pending,setPending]=useState(0)
  const [needsYou,setNeedsYou]=useState(0)
  const [needsYouOldest,setNeedsYouOldest]=useState(0)
+ const [recentDone,setRecentDone]=useState(0)
  useEffect(()=>{
   let live=true
   const load=()=>{void get<{branch:string;commit:string}>('/api/health')
@@ -155,8 +156,8 @@ export default function App(){
   let mounted=true
   const check=async()=>{
    try{
-    const status=await get<{jobs?:number;needsYou?:number;needsYouOldestMinutes?:number|null}>('/api/status')
-    if(mounted){setOnline(true);setRunning(Number(status.jobs)||0);setNeedsYou(Number(status.needsYou)||0);setNeedsYouOldest(Number(status.needsYouOldestMinutes)||0)}
+    const status=await get<{jobs?:number;needsYou?:number;needsYouOldestMinutes?:number|null;recentDone?:number}>('/api/status')
+    if(mounted){setOnline(true);setRunning(Number(status.jobs)||0);setNeedsYou(Number(status.needsYou)||0);setNeedsYouOldest(Number(status.needsYouOldestMinutes)||0);setRecentDone(Number(status.recentDone)||0)}
    }catch{if(mounted){setOnline(false);setRunning(0)}}
   }
   const approvals=async()=>{
@@ -218,7 +219,7 @@ export default function App(){
  return <OwnerProfileProvider><div className="flex h-dvh overflow-hidden bg-surface font-sans text-ink">
   <ContextMenu/>
   <WorkspaceSidebar page={page} open={navOpen} collapsed={navCollapsed} online={online}
-   running={running} pending={pending} needsYou={needsYou} needsYouOldest={needsYouOldest} onNavigate={go}
+   running={running} pending={pending} needsYou={needsYou} needsYouOldest={needsYouOldest} recentDone={recentDone} onNavigate={go}
    onNewChat={()=>{setChatDraft(draft=>draft+1);go('chat')}}
    onClose={()=>setNavOpen(false)} onToggleCollapsed={toggleNavCollapsed}
    onOpenSession={id=>navigate('chat',id)}/>
