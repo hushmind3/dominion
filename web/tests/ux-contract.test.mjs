@@ -239,3 +239,15 @@ test('settings general first, management last',()=>{
  assert.ok(ops.indexOf("key=\"advanced\"")<ops.indexOf("'nav.home'"),'management after advanced')
  assert.match(ops,/divide-y divide-divider-soft" role="radiogroup"/)
 })
+
+// Loop35: system tab density — connect/decision panels stay visible,
+// rare panels fold behind specific labels and mount only when opened.
+test('system tab folds rare panels',()=>{
+ const ops=read('../src/pages/Operations.tsx')
+ const system=ops.slice(ops.indexOf("{settingsTab==='system'&&"),ops.indexOf("{settingsTab==='advanced'&&"))
+ assert.match(system,/<QuarantinePanel\/><SessionProfilesPanel\/><SearchConnectPanel\/>/)
+ for(const label of ['업데이트','상태 점검','컴퓨터 조작','설치','검증 기록'])
+  assert.ok(system.includes(`label={loc==='en'`),label)
+ assert.equal((system.match(/<FoldedPanel/g)||[]).length,5)
+ assert.match(ops,/function FoldedPanel[\s\S]*\{open&&/)
+})

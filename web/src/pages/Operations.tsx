@@ -122,7 +122,13 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
     {settingsTab==='features'&&<ExtensionRuntimeControls/>}
     {settingsTab==='remote'&&<><Panel className="min-w-0 p-5"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)} placeholder="DOMINION_ADMIN_TOKEN"/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action><RelayPanel/></Panel><RemoteWorkPanel/></>}
     {settingsTab==='backup'&&<BackupPanel/>}
-    {settingsTab==='system'&&<><QuarantinePanel/><SessionProfilesPanel/><SearchConnectPanel/><AppUpdatePanel/><DoctorPanel/><AccessibilityPanel/><InstallPanel/><GoldenPanel/></>}
+    {settingsTab==='system'&&<><QuarantinePanel/><SessionProfilesPanel/><SearchConnectPanel/>
+     <FoldedPanel label={loc==='en'?'Updates':'업데이트'}><AppUpdatePanel/></FoldedPanel>
+     <FoldedPanel label={loc==='en'?'Health check':'상태 점검'}><DoctorPanel/></FoldedPanel>
+     <FoldedPanel label={loc==='en'?'Computer control':'컴퓨터 조작'}><AccessibilityPanel/></FoldedPanel>
+     <FoldedPanel label={loc==='en'?'Install':'설치'}><InstallPanel/></FoldedPanel>
+     <FoldedPanel label={loc==='en'?'Verification record':'검증 기록'}><GoldenPanel/></FoldedPanel>
+    </>}
     {settingsTab==='advanced'&&<><SdkIntegrationPanel/><HarnessPromptsPanel/><AlgorithmManager/></>}
    </div>
   </div>
@@ -137,4 +143,14 @@ function JobList({jobs,onChanged}:{jobs:any[];onChanged:()=>void}){
   {jobs.slice(0,30).map(job=><JobWorkflowCard key={job.id} job={job} onChanged={onChanged}/>)}
   {!jobs.length&&<Panel><Empty icon={Workflow} title={t('ops.noJobs')} description={t('ops.noJobs.desc')}/></Panel>}
  </div>
+}
+
+// Loop35: rare system panels fold behind a specific label and mount only
+// when opened, so the system tab opens quiet and fetches nothing extra.
+function FoldedPanel({label,children}:{label:string;children:React.ReactNode}){
+ const [open,setOpen]=useState(false)
+ return <details className="rounded-xl border border-divider-soft bg-white" onToggle={e=>setOpen((e.target as HTMLDetailsElement).open)}>
+  <summary className="cursor-pointer px-5 py-3.5 text-ui-xs font-[650]">{label}</summary>
+  {open&&<div className="px-1 pb-1 [&>section]:!mt-0">{children}</div>}
+ </details>
 }
