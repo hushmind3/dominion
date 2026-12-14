@@ -63,7 +63,6 @@ export function SdkPluginRegistry({onSelect}:{onSelect:(id:string)=>void}){
   </form>}
   {secret&&<div className="my-3 rounded-lg border border-status-warning/40 bg-status-warning-surface p-3">
    <strong className="text-xs">{tx('sdkreg.connection.key.shown.once.0602bf')}</strong>
-   <p className="mt-1 break-all text-xs">ID: {secret.plugin.id}</p>
    <code className="my-2 block break-all text-xs">{secret.token}</code>
    <div className="flex flex-wrap gap-2">
     <Button size="sm" onClick={()=>void copy(secret.token)}><Copy size={13}/>{tx('sdkreg.copy.key.3555b7')}</Button>
@@ -78,7 +77,7 @@ export function SdkPluginRegistry({onSelect}:{onSelect:(id:string)=>void}){
     const label=presence==='recent'?tx('sdkreg.recently.authenticated.371b98'):presence==='disabled'?tx('sdkreg.disabled.4b408b'):presence==='never'?tx('sdkreg.not.yet.connected.12e8fc'):presence==='unknown'?tx('sdkreg.unknown.e688e6'):tx('sdkreg.no.recent.activity.4d7fbd')
     return <div key={p.id} className="rounded-lg border border-divider p-3">
      <div className="flex flex-wrap items-center justify-between gap-2"><strong className="break-all text-xs">{p.name}</strong><StateTag online={presence==='recent'}>{label}</StateTag></div>
-     <p className="mt-1 break-all text-ui-tiny text-muted">{p.id} · {agents.value.find(a=>a.id===p.agentId)?.name||p.agentId}</p>
+     {agents.value.find(a=>a.id===p.agentId)?.name&&<p className="mt-1 break-all text-ui-tiny text-muted">{agents.value.find(a=>a.id===p.agentId)?.name}</p>}
      <p className="mt-1 text-ui-tiny text-muted">{tx('sdkreg.last.authenticated.d76ee0')}: {p.lastSeenAt?new Date(p.lastSeenAt).toLocaleString(en?'en-US':'ko-KR'):'—'}</p>
      <div className="mt-2 flex flex-wrap gap-1.5">
       <Button size="sm" onClick={()=>onSelect(p.id)}>{tx('sdkreg.view.runs.fa658d')}</Button>

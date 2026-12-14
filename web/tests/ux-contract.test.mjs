@@ -865,3 +865,26 @@ test('stage21 consumer number guards',()=>{
  assert.doesNotMatch(read('../src/i18n/uiExtraKo2.ts'),/기존 개발자 실행 기록/)
  assert.doesNotMatch(read('../src/i18n/uiExtraEn2.ts'),/Previous SDK runs/)
 })
+
+// Front stage22: MCP developer connection fields fold behind connection
+// details, room prompt/activity show no char/token/tool/turn counts, the
+// system prompt editor shows no token estimates (length only near the
+// limit), and SDK panels show no model/token numbers or raw plugin ids.
+test('stage22 consumer fold and number guards',()=>{
+ const mcp=read('../src/pages/extensions/McpPluginSettings.tsx')
+ assert.match(mcp,/Folded label=\{tx\('plugcat\.connection\.details/)
+ const foldAt=mcp.indexOf("plugcat.connection.details")
+ for(const key of ['mcpplug.connection.method','mcpplug.executable','mcpplug.access.token'])
+  assert.ok(mcp.indexOf(key)>foldAt,`${key} inside fold`)
+ const rooms=read('../src/pages/Rooms.tsx')
+ assert.doesNotMatch(rooms,/systemPromptStats|roomspg\.v0\.chars/)
+ const transcript=read('../src/pages/rooms/RoomTranscript.tsx')
+ assert.doesNotMatch(transcript,/rooms\.turns|rooms\.executionButton|rooms\.learningJobs/)
+ const sys=read('../src/pages/memory/SystemPromptPanel.tsx')
+ assert.doesNotMatch(sys,/preview\.(systemTokensEstimated|contextTokensEstimated|contextChars)/)
+ assert.match(sys,/fullDraft\.length>28800/)
+ const sdk=read('../src/pages/extensions/sdkExtensionsParts.tsx')
+ assert.doesNotMatch(sdk,/tokenBudget\} tokens|\{r\.model\} ·/)
+ const registry=read('../src/pages/extensions/SdkPluginRegistry.tsx')
+ assert.doesNotMatch(registry,/ID: \{secret\.plugin\.id\}|\{p\.id\} ·/)
+})

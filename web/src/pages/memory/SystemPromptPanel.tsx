@@ -196,7 +196,7 @@ export function SystemPromptPanel(){
        </p>
        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-muted">
-         {fullDraft.length.toLocaleString()} / 32,000 · {tx('sysprompt.current.estimate.946622')} {preview.systemTokensEstimated.toLocaleString()} tokens
+         {fullDraft.length>28800?fullDraft.length.toLocaleString()+' / 32,000':''}
         </span>
         <div className="flex flex-wrap gap-2">
          <Button variant="secondary" disabled={busy||!preview.ownOverrideActive}
@@ -217,9 +217,6 @@ export function SystemPromptPanel(){
         <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
          <BookText size={14}/>{tx('sysprompt.separate.retrieved.memory.and.context.497c1c')}
         </summary>
-        <p className="my-2 text-xs text-muted">
-         {preview.contextChars.toLocaleString()}{tx('sysprompt.characters.dc42c8')} · {tx('sysprompt.text.fb3c6e')} {preview.contextTokensEstimated.toLocaleString()} tokens
-        </p>
         <pre className="max-h-[360px] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white p-3 font-mono text-xs">
          {preview.dynamicContext||tx('sysprompt.no.retrieved.context.9861ba')}
         </pre>
