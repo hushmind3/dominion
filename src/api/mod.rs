@@ -46,6 +46,7 @@ pub mod models;
 pub mod oauth;
 pub mod personas;
 pub mod rooms;
+pub mod stage_hij;
 
 use crate::state::AppState;
 use axum::{
@@ -104,6 +105,21 @@ pub fn router(state: AppState) -> Router {
         .route("/api/voice/speak", post(voice::speak))
         .route("/api/events", get(system::events))
         .route("/api/model-usage", get(system::model_usage))
+        // Stages H/I/J: engine adapter, resident operation, productization.
+        .route("/api/engine/hardware", get(stage_hij::hardware))
+        .route("/api/engine/recommend", post(stage_hij::recommend))
+        .route("/api/engine/licenses", get(stage_hij::licenses).post(stage_hij::register_license))
+        .route("/api/engine/promotion", post(stage_hij::promotion))
+        .route("/api/resident/inbox", get(stage_hij::inbox_list).post(stage_hij::inbox_ingest))
+        .route("/api/resident/timers", post(stage_hij::timer_save))
+        .route("/api/resident/tick", post(stage_hij::resident_tick))
+        .route("/api/resident/report", get(stage_hij::resident_report))
+        .route("/api/resident/relay/validate", post(stage_hij::relay_validate))
+        .route("/api/product/doctor", get(stage_hij::doctor))
+        .route("/api/product/install/plan", post(stage_hij::install_plan))
+        .route("/api/product/install/transition", post(stage_hij::install_transition))
+        .route("/api/product/golden", get(stage_hij::golden_registry))
+        .route("/api/product/golden/evaluate", post(stage_hij::golden_evaluate))
         .route("/api/events/projection", get(system::event_projection))
         .route("/api/run-wakes", get(system::run_wakes))
         .route("/api/experiment-requests", get(system::experiment_requests))

@@ -146,3 +146,5 @@ pub mod goal_loop;
 pub mod job_control;
 #[path = "operations/ladder.rs"]
 pub mod ladder;
+#[path = "operations/stage_hij.rs"]
+pub mod stage_hij;
