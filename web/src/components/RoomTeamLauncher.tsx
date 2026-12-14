@@ -25,7 +25,7 @@ function readPending(roomId:string):PendingLaunch|null{
 
 /** Room-native Team composer. Always an explicit user action; not a new agent
  * executor. Server persists the nonce before paid planning and owns the DAG. */
-export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,toolsEnabled,onEnableTools,active}:{
+export function RoomTeamLauncher({roomId,sessionId,agents,toolsEnabled,onEnableTools,active}:{
  roomId:string;sessionId?:string;participantCount:number;agents:{id:string;name:string}[];toolsEnabled:boolean;
  onEnableTools:()=>Promise<void>;active:boolean
 }){
@@ -88,7 +88,7 @@ export function RoomTeamLauncher({roomId,sessionId,participantCount,agents,tools
      <strong className="text-ui-base">{tx('roomteam.available.room.agents.02c774')}</strong>
     </div>
     <span className="rounded-full bg-white px-3 py-1 text-ui-xs font-semibold text-muted-strong">
-     {tx('roomteam.v0.members.e1611e', {v0: participantCount})}
+     {tx('stage31.members')}
     </span>
    </div>
    <p className="mt-1 text-ui-xs !leading-5 text-muted">{tx('roomteam.the.lead.picks.suitable.agents.from.8a792b')}</p>

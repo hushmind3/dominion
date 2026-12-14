@@ -156,7 +156,7 @@ export function ChannelEditor({editor,saving,error,rooms,agents,providers,onClos
       </SelectInput>
      </FormField>
      {record.roomId&&<div className="flex gap-2 rounded-xl border border-divider bg-surface-soft p-3 text-xs leading-5 text-muted">
-      <UsersRound size={16} className="shrink-0"/><div><strong>{t('conn.roomNote')}</strong><p>{entry.maxRoomParticipants?t('conn.dlg.maxParticipants',{count:entry.maxRoomParticipants}):entry.mode==='outbound'?t('conn.dlg.outboundNote'):t('conn.dlg.roomPolicyNote')}</p></div>
+      <UsersRound size={16} className="shrink-0"/><div><strong>{t('conn.roomNote')}</strong><p>{entry.maxRoomParticipants?tx('stage31.room.limit'):entry.mode==='outbound'?t('conn.dlg.outboundNote'):t('conn.dlg.roomPolicyNote')}</p></div>
      </div>}
      {record.roomId&&entry.mode!=='outbound'&&<FormField label={t('conn.policy')}>
       <SelectInput value={record.roomPolicy||'all_or_named'} onChange={e=>set('roomPolicy',e.target.value)}>

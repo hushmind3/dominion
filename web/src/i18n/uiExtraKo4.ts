@@ -280,4 +280,13 @@ export const uiExtraKo4 = {
   'liveturn.interrupted.response.not.saved.28907a': "중단된 응답 · 미저장",
   'liveturn.copy.interrupted.reply.93d83a': "중단된 답변 복사",
   'liveturn.copy.content.36f8a6': "내용 복사",
+  'stage31.batch.done': "일반 요청을 승인했습니다.",
+  'stage31.batch.approve': "일반 요청 묶음 승인",
+  'stage31.more.approvals': "승인 요청이 더 있어요",
+  'stage31.more.tasks': "작업이 더 있어요 · 전체 보기",
+  'stage31.awaiting.approval': "승인 대기 중",
+  'stage31.members': "참여 중",
+  'stage31.instruction.too.long': "지시가 너무 길어요. 줄여서 보내세요.",
+  'stage31.room.limit': "이 채널은 인원이 적은 회의실만 연결할 수 있습니다.",
+  'stage31.batch.confirm': "일상 승인 요청을 한 번에 허용하시겠습니까?",
 } as const

@@ -308,8 +308,8 @@ const tray=read('../src/components/BackgroundTray.tsx')+'\n'+trayJobs
  // approvals past the visible three are counted, not hidden.
  assert.match(tray,/routineApprovals=sortedApprovals\.filter\(item=>item\.card\?\.batchable&&!item\.card\?\.individualOnly\)/)
  assert.match(tray,/for\(const item of routineApprovals\)await resolveApproval\(item\.id,true\)/)
- assert.match(tray,/bgtray.allow.v0.routine.approvals.at.once.6f6cf2/)
- assert.match(tray,/bgtray.v0.more.approvals.bfadc6/)
+ assert.match(tray,/stage31\.batch\.confirm/)
+ assert.match(tray,/stage31\.more\.approvals/)
  // Loop48: a failed row says why in one plain, redacted line where
  // it is seen; no blind retry button repeats side effects.
  assert.match(tray,/job\.status==='failed'&&job\.error/)
@@ -318,7 +318,7 @@ const tray=read('../src/components/BackgroundTray.tsx')+'\n'+trayJobs
  // Loop49: parallel work past the visible five rows is counted in
  // the overflow line, never silently hidden behind the glance.
  assert.match(tray,/hiddenJobs=sortedJobs\.length-rows\.length/)
- assert.match(tray,/bgtray.v0.more.tasks.see.all.work.ebf2d2/)
+ assert.match(tray,/stage31.more.tasks/)
  // Loop50: handback, not a silent done — a completed row shows one
  // redacted line of what came out where it is seen.
  assert.match(tray,/resultGist\(job\)/)
@@ -1036,4 +1036,26 @@ test('stage30 consumer id and number guards',()=>{
  assert.doesNotMatch(records,/JSON\.stringify\(row\.raw|occurrences|evidenceMessageIds|baselineSuccess|successes|str\(rec\.id\)\|\|tx/)
  const panels=read('../src/components/StageHijPanels.tsx')
  assert.doesNotMatch(panels,/stage\.inbox\.(queued|ticks|silent|modelCalls)|stage\.health\.(denyRate|median|window|approvedDenied|expiredCancelled)|record\.version|previousInfo|projection\.pending',\s*\{count/)
+})
+
+// Front stage31: execution decisions show no raw JSON or id fallbacks;
+// approvals, tray, room team, steering, cloud apps and channels show no
+// count numbers, revision/byte tallies, expiry timestamps or room caps.
+test('stage31 consumer id and number guards',()=>{
+ const exec=read('../src/components/ExecutionDecisionDetails.tsx')
+ assert.doesNotMatch(exec,/JSON\.stringify|raw\(|s\.text\|\|s\.title\|\|s\.id|s\.name\|\|s\.id|h\.claim\|\|h\.id|c\.path\|\|c\.tool/)
+ const approvals=read('../src/components/PendingApprovalsPanel.tsx')
+ assert.doesNotMatch(approvals,/approval\.batchDone',\{count|approval\.batchApprove',\{count|ops\.approvals\.more',\{count/)
+ const tray=read('../src/components/BackgroundTray.tsx')
+ assert.doesNotMatch(tray,/allow\.v0\.routine|v0\.more\.approvals|v0\.more\.tasks/)
+ const app=read('../src/App.tsx')
+ assert.doesNotMatch(app,/v0\.awaiting\.approval/)
+ const team=read('../src/components/RoomTeamLauncher.tsx')
+ assert.doesNotMatch(team,/v0\.members/)
+ const steer=read('../src/components/SdkSteering.tsx')
+ assert.doesNotMatch(steer,/#\{d\.revision\}|result\.revision|\{bytes\}\/4000|steering\|\|\[\]\)\.length\}\/8/)
+ const cloud=read('../src/components/CloudAppConnections.tsx')
+ assert.doesNotMatch(cloud,/expires_at\*1000\)\.toLocaleString/)
+ const channels=read('../src/pages/channels/ChannelPanels.tsx')
+ assert.doesNotMatch(channels,/maxParticipants',\{count/)
 })

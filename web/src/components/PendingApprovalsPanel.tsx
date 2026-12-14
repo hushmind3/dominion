@@ -46,7 +46,7 @@ export function PendingApprovalsPanel(){
     const response=await post<Decision>('/api/approvals',{id:item.id,allow:true})
     if(response.resolved)done+=1
    }
-   setNotice(tx('approval.batchDone',{count:done}))
+   setNotice(done?tx('stage31.batch.done'):'')
   }catch(err){setError((err as Error).message)}
   finally{
    await pending.reload()
@@ -61,7 +61,7 @@ export function PendingApprovalsPanel(){
    <h2 className="text-ui-sm font-bold">{t('ops.approvals.title')}</h2>
    {batchable.length>1&&<Button variant="primary" size="sm" type="button"
     onClick={()=>void decideBatch()} disabled={!!busyId}>
-    {tx('approval.batchApprove',{count:batchable.length})}
+    {tx('stage31.batch.approve')}
    </Button>}
    <Button variant="ghost" size="sm" type="button"
     onClick={()=>void pending.reload()} disabled={!!busyId}>{t('ops.refresh')}</Button>
@@ -100,7 +100,7 @@ export function PendingApprovalsPanel(){
     </Folded>
    </article>)}
    {pending.value.length>20&&<p className="inline-flex items-center gap-2 text-ui-tiny text-muted">
-    <ShieldAlert size={13}/>{t('ops.approvals.more',{count:pending.value.length-20})}
+    <ShieldAlert size={13}/>{tx('stage31.more.approvals')}
    </p>}
   </div>
  </section>

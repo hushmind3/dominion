@@ -280,4 +280,13 @@ export const uiExtraEn4 = {
   'liveturn.interrupted.response.not.saved.28907a': "Interrupted response · not saved",
   'liveturn.copy.interrupted.reply.93d83a': "Copy interrupted reply",
   'liveturn.copy.content.36f8a6': "Copy content",
+  'stage31.batch.done': "Approved the routine requests.",
+  'stage31.batch.approve': "Approve routine requests",
+  'stage31.more.approvals': "More approvals waiting",
+  'stage31.more.tasks': "More tasks · See all work",
+  'stage31.awaiting.approval': "Awaiting approval",
+  'stage31.members': "Participating",
+  'stage31.instruction.too.long': "That instruction is too long. Shorten it and send again.",
+  'stage31.room.limit': "This channel can only connect to a small room.",
+  'stage31.batch.confirm': "Allow the routine approval requests at once?",
 } as const

@@ -234,7 +234,7 @@ export default function App(){
    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-divider bg-surface px-3 min-[520px]:hidden">
     <Button variant="ghost" size="icon" className="!size-11" aria-label={tx('appshell.open.menu.195da6')} aria-expanded={navOpen} aria-controls="dominion-sidebar" onClick={()=>setNavOpen(true)}><Menu size={18}/></Button>
     <span className="text-ui-sm font-bold">DOMINION</span>
-    {pending>0&&<span className="ml-auto text-ui-micro font-semibold text-brand">{tx('appshell.v0.awaiting.approval.f5a4aa',{v0:pending})}</span>}
+    {pending>0&&<span className="ml-auto text-ui-micro font-semibold text-brand">{tx('stage31.awaiting.approval')}</span>}
    </div>
    {visited.chat&&<div hidden={page!=='chat'} className="min-h-0 flex-1"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">{tx('appshell.loading.conversation.7f4f5f')}</div>}>
     <ChatPage key={chatDraft} active={page==='chat'} sessionId={chatRoute.session} initialAgent={chatRoute.agent} initialProvider={chatRoute.provider} initialModel={chatRoute.model} onSession={id=>{

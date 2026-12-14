@@ -74,7 +74,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
  const routineApprovals=sortedApprovals.filter(item=>item.card?.batchable&&!item.card?.individualOnly)
  const decideRoutineGroup=async()=>{
   if(busyId||routineApprovals.length<2)return
-  if(!window.confirm(tx('bgtray.allow.v0.routine.approvals.at.once.6f6cf2', {v0: routineApprovals.length})))return
+  if(!window.confirm(tx('stage31.batch.confirm')))return
   setBusyId('routine-group');setError('')
   try{
    for(const item of routineApprovals)await resolveApproval(item.id,true)
@@ -210,7 +210,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
    {routineApprovals.length>=2&&<div className="py-2">
     <Button variant="primary" size="sm" type="button" disabled={!!busyId}
      onClick={()=>void decideRoutineGroup()}>
-     {tx('bgtray.allow.v0.routine.approvals.496b7c', {v0: routineApprovals.length})}
+     {tx('stage31.batch.approve')}
     </Button>
    </div>}
    {sortedApprovals.slice(0,3).map(item=>{
@@ -238,7 +238,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
    })}
    {approvals.length>3&&<button type="button" onClick={onOpenOperations}
     className="block w-full py-2 text-left text-ui-xs text-muted hover:text-ink">
-    {tx('bgtray.v0.more.approvals.bfadc6', {v0: approvals.length-3})}
+    {tx('stage31.more.approvals')}
    </button>}
    {rows.map(job=>{
     const session=job.sessionId||job.input?.sessionId
@@ -285,7 +285,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
    <button type="button" onClick={onOpenOperations}
     className="block w-full py-2 text-left text-ui-xs font-semibold text-muted-strong hover:text-ink">
     {hiddenJobs>0
-     ?(tx('bgtray.v0.more.tasks.see.all.work.ebf2d2', {v0: hiddenJobs}))
+     ?(tx('stage31.more.tasks'))
      :(tx('bgtray.see.all.work.ddb6a7'))}
    </button>
   </div>}
