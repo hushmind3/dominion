@@ -50,6 +50,43 @@ pub enum SetupCommand {
     SetAvatar { agent: String },
     CreateSessionProfile { id: String, origin: String },
     RecommendModelPack,
+    /// Connect any service by talking, catalog or not: "DC 연결해줘",
+    /// "레딧 연동해줘", "https://example.com 연결해줘". Origin is
+    /// None when the name is unknown and no address was given — then
+    /// we ask for the address in chat instead of showing a form.
+    ConnectService { label: String, origin: Option<String> },
+    /// Password typed into chat: refuse, never store, never echo.
+    RefuseSecretInChat,
+}
+
+/// Well-known aliases so talking works without typing an address.
+/// Not a catalog gate: anything else connects by address, and an
+/// unknown name just asks for its address.
+fn known_service(label: &str) -> Option<(&'static str, &'static str)> {
+    let key = label.to_lowercase().replace(' ', "");
+    Some(match key.as_str() {
+        "dc" | "디시" | "디시인사이드" | "dcinside" => ("dcinside", "https://www.dcinside.com"),
+        "레딧" | "reddit" => ("reddit", "https://www.reddit.com"),
+        "야놀자" | "nol" => ("nol", "https://www.yanolja.com"),
+        "코레일" | "ktx" | "korail" => ("korail", "https://www.korail.com"),
+        "지메일" | "gmail" => ("gmail", "https://mail.google.com"),
+        "유튜브" | "youtube" => ("youtube", "https://www.youtube.com"),
+        "인스타" | "인스타그램" | "instagram" => ("instagram", "https://www.instagram.com"),
+        "깃허브" | "github" => ("github", "https://github.com"),
+        "쿠팡" | "coupang" => ("coupang", "https://www.coupang.com"),
+        "네이버" | "naver" => ("naver", "https://www.naver.com"),
+        "카카오" | "카카오톡" | "kakao" => ("kakao", "https://accounts.kakao.com"),
+        _ => return None,
+    })
+}
+
+/// Slug for a profile id from an origin host: "https://www.reddit.com"
+/// -> "reddit-com". Deterministic, no typed numbers needed.
+fn slug_from_origin(origin: &str) -> String {
+    let host = origin.trim_start_matches("https://").trim_start_matches("http://")
+        .split('/').next().unwrap_or("").trim_start_matches("www.");
+    let slug: String = host.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    slug.trim_matches('-').chars().take(48).collect()
 }
 
 /// Consumer onboarding pack: named presets only, never typed numbers.
@@ -135,6 +172,36 @@ pub fn parse(text: &str) -> Option<SetupCommand> {
     if has(&["모델 추천", "맞는 모델", "모델 골라", "로컬 모델 시작", "처음 설정"]) {
         return Some(SetupCommand::RecommendModelPack);
     }
+    // Secret in chat: refuse before anything else can capture it.
+    // "비밀번호는 ..." / "아이디 ... 비밀번호 ..." — never stored.
+    if has(&["비밀번호는", "비밀번호:", "비번은", "패스워드는"]) {
+        return Some(SetupCommand::RefuseSecretInChat);
+    }
+    // Connect any service by talking: "DC 연결해줘" / "레딧 연동해줘"
+    // / "https://example.com 연결해줘" / "내가 쓰는 사이트 연결하고 싶어"
+    if has(&["연결해", "연동해", "연결하고 싶", "연동하고 싶", "연결시켜", "연동시켜"])
+        && !has(&["모델", "그룹방", "에이전트"])
+    {
+        if let Some(url) = t.split_whitespace().find(|w| w.starts_with("https://")) {
+            let origin = clean(url.trim_end_matches(|c| matches!(c, ',' | '.' | '。')));
+            let label = slug_from_origin(&origin);
+            return Some(SetupCommand::ConnectService { label, origin: Some(origin) });
+        }
+        // Label is the word before the connect verb, particles stripped.
+        for verb in ["연결해", "연동해", "연결하고", "연동하고", "연결시켜", "연동시켜"] {
+            if let Some(idx) = t.find(verb) {
+                let head = t[..idx].trim();
+                if let Some(word) = head.split_whitespace().last() {
+                    let label = clean(word.trim_end_matches('에').trim_end_matches('를').trim_end_matches('을'));
+                    if !label.is_empty() && !matches!(label.as_str(), "사이트" | "서비스" | "거" | "것") {
+                        let origin = known_service(&label).map(|(_, o)| o.to_string());
+                        return Some(SetupCommand::ConnectService { label, origin });
+                    }
+                }
+            }
+        }
+        return Some(SetupCommand::ConnectService { label: "새 서비스".into(), origin: None });
+    }
     // Create room: "그룹방 만들어줘 이름은 나자릭" / "나자릭 그룹방 만들어줘"
     if has(&["그룹방", "그룹 방", "대화방"]) && has(&["만들어", "생성", "열어"]) {
         let name = after(t, &["이름은 ", "이름 ", "이름:"])
@@ -211,6 +278,33 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
                           "hardware": crate::engine::stage_hij::hardware_json(&hardware),
                           "message": format!("'{pack}' 팩이 맞아. {fit}. {next}. 숫자 설정은 없어 — 연결할지만 정하면 돼.")}))
             }
+            SetupCommand::RefuseSecretInChat => {
+                Ok(json!({"handled": true, "kind": "secret_refused",
+                    "message": "비밀번호는 채팅에 적지 마. 저장도 안 했어. 연결할 때 뜨는 로그인 창에서 네가 한 번만 로그인하면, 그다음부터 에이전트가 그 세션으로 일해. 비밀은 모델이 못 봐."}))
+            }
+            SetupCommand::ConnectService { label, origin } => {
+                let Some(origin) = origin else {
+                    return Ok(json!({"handled": true, "kind": "connect_ask_address",
+                        "message": format!("'{label}' 주소만 알려줘. 예: https://example.com 연결해줘. 목록에 없어도 돼. 주소 받으면 로그인 창 띄울게 — 인증은 네가 한 번, 그다음은 에이전트가 세션으로 일해.")}));
+                };
+                let id = known_service(&label).map(|(id, _)| id.to_string())
+                    .unwrap_or_else(|| slug_from_origin(&origin));
+                // Already connected: report state honestly, no duplicate.
+                if let Some(existing) = crate::engine::session_profiles::get(&state.config.data_dir, &id) {
+                    let state_ko = match existing.state {
+                        crate::engine::session_profiles::ProfileState::Active => "연결돼 있어. 에이전트가 바로 일할 수 있어",
+                        crate::engine::session_profiles::ProfileState::NeedsLogin => "연결 준비됐어. 로그인 창에서 한 번만 로그인해줘",
+                        crate::engine::session_profiles::ProfileState::HandoffWaiting => "인증 확인을 기다리는 중이야. 창에서 인증만 마쳐줘",
+                        crate::engine::session_profiles::ProfileState::Expired => "세션이 만료됐어. 다시 한 번 로그인해줘",
+                    };
+                    return Ok(json!({"handled": true, "kind": "connect_service",
+                        "profile": existing, "message": format!("'{label}' {state_ko}.")}));
+                }
+                let profile = crate::engine::session_profiles::create(
+                    &state.config.data_dir, &id, &label, &origin)?;
+                Ok(json!({"handled": true, "kind": "connect_service", "profile": profile,
+                    "message": format!("'{label}' 연결 준비됐어. 로그인 창에서 네가 한 번만 로그인하면 돼. 비밀번호는 채팅에 적지 말고 창에 직접 넣어 — 모델은 못 봐. 그다음부터 에이전트가 그 세션으로 일해. 사이트가 자동 접속을 막으면 막힌다고 그대로 알려줄게.")}))
+            }
             SetupCommand::SetAvatar { agent: name } => {
                 let agent = find_agent(&state, &name).ok_or_else(|| format!("'{name}' 에이전트를 못 찾았어."))?;
                 let attachment_id = body["attachmentIds"].as_array()
@@ -277,6 +371,24 @@ mod tests {
         assert_eq!(model_pack(16 * GIB, 100 * GIB).0, "강하게");
         assert_eq!(model_pack(32 * GIB, 100 * GIB).0, "최대로");
         assert_eq!(model_pack(32 * GIB, 2 * GIB).0, "가볍게");
+    }
+    #[test]
+    fn connect_any_service_by_talking() {
+        // Known alias, no address typed.
+        assert_eq!(parse("DC 연결해줘"),
+            Some(SetupCommand::ConnectService { label: "DC".into(), origin: Some("https://www.dcinside.com".into()) }));
+        assert_eq!(parse("레딧에 연동해줘"),
+            Some(SetupCommand::ConnectService { label: "레딧".into(), origin: Some("https://www.reddit.com".into()) }));
+        // Not in any catalog: address is enough.
+        assert_eq!(parse("https://example.com 연결해줘"),
+            Some(SetupCommand::ConnectService { label: "example-com".into(), origin: Some("https://example.com".into()) }));
+        // Unknown name: ask for address in chat, no form.
+        assert_eq!(parse("우리동네카페 연결해줘"),
+            Some(SetupCommand::ConnectService { label: "우리동네카페".into(), origin: None }));
+        // Password in chat is refused, never captured.
+        assert_eq!(parse("DC 연결해줘 비밀번호는 hunter2"),
+            Some(SetupCommand::RefuseSecretInChat));
+        assert_eq!(slug_from_origin("https://www.reddit.com/r/x"), "reddit-com");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {
