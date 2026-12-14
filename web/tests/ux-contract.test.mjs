@@ -251,3 +251,9 @@ test('system tab folds rare panels',()=>{
  assert.equal((system.match(/<FoldedPanel/g)||[]).length,5)
  assert.match(ops,/function FoldedPanel[\s\S]*\{open&&/)
 })
+
+test('catalog is a quiet ranked list, not a stuffed card grid',()=>{
+ const catalog=read('../src/pages/extensions/PluginCatalog.tsx')
+ assert.match(catalog,/divide-y divide-divider/)
+ assert.doesNotMatch(catalog,/auto-fill,minmax\(250px|hover:-translate-y|gridItems\.length\}<\/span>/)
+})
