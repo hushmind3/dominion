@@ -207,6 +207,7 @@ const en: Record<LocaleKey, string> = {
   'ops.noEvents.desc': 'Jobs and tools appear here when they run.',
   'conn.title': 'Every world you can connect.',
   'conn.description': 'Messengers are discovered from the catalog. Installed drivers and real authentication are shown separately.',
+  'conn.catalogUnavailable': 'The list could not be loaded right now. Connected channels still work.',
   'conn.refresh': 'Refresh status',
   'conn.platforms': 'Platforms found',
   'conn.code': 'Driver available',

@@ -362,7 +362,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
     <span>{t('conn.connected')} <strong className="text-ink">{connected}</strong></span>
     <span>{t('conn.outbound')} <strong className="text-ink">{outbound}</strong></span>
    </p>
-   {registry.error&&<Notice message={registry.error}/>}
+   {registry.error&&<Notice message={t('conn.catalogUnavailable')}/>}
    {channels.error&&<Notice message={channels.error}/>}
    {error&&!editor&&<Notice message={error}/>}
    {info&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700"><Check size={16}/>{info}</div>}
