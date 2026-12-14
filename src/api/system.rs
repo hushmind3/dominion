@@ -1,4 +1,3 @@
-use crate::engine;
 use crate::state::AppState;
 use axum::{
     extract::{Query, State},
@@ -256,10 +255,6 @@ pub async fn policy_searches(State(state): State<AppState>) -> Json<Value> {
     Json(json!(state.store.all(crate::kinds::policy::POLICY_SEARCH)))
 }
 
-pub async fn policy_patches(State(state): State<AppState>) -> Json<Value> {
-    Json(json!(crate::engine::policy_patch::list(&state)))
-}
-
 pub async fn scheduler_runs(State(state): State<AppState>) -> Json<Value> {
     let mut runs = state.store.all(crate::kinds::job::SCHEDULER_RUN);
     runs.sort_by(|a, b| {
@@ -300,66 +295,6 @@ pub async fn create_backup(State(state): State<AppState>) -> axum::response::Res
         )
             .into_response(),
     }
-}
-
-// ----------------------------------------------------------------- translate
-
-pub async fn model_route(State(state): State<AppState>) -> Json<Value> {
-    let providers = state.store.all(crate::kinds::provider::PROVIDER);
-    let provider = providers.iter().find(|provider| {
-        provider
-            .get("enabled")
-            .and_then(|value| value.as_bool())
-            .unwrap_or(true)
-    });
-    match provider {
-        Some(provider) => Json(json!({
-            "providerId": provider.get("id"),
-            "model": provider.get("model").cloned().unwrap_or(json!("")),
-            "kind": provider.get("kind"),
-        })),
-        None => Json(json!({ "providerId": "", "model": "" })),
-    }
-}
-
-pub async fn capabilities(State(state): State<AppState>) -> Json<Value> {
-    let tools = engine::tools::definitions()
-        .into_iter()
-        .filter_map(|definition| {
-            let function = definition.get("function")?;
-            Some(json!({
-                "id": function.get("name")?,
-                "namespace": "builtin",
-                "name": function.get("name")?,
-                "description": function.get("description"),
-                "available": true,
-            }))
-        })
-        .chain(
-            state
-                .store
-                .all(crate::kinds::infrastructure::CAPABILITY)
-                .into_iter()
-                .map(|record| record),
-        )
-        .collect::<Vec<_>>();
-    Json(json!({ "items": tools, "updatedAt": chrono::Utc::now().to_rfc3339() }))
-}
-
-pub async fn commands(State(state): State<AppState>) -> Json<Value> {
-    let candidates = [
-        state.config.web_dir.join("shared/commands.json"),
-        state.config.web_dir.join("../shared/commands.json"),
-        state.config.workspace.join("shared/commands.json"),
-    ];
-    for path in candidates {
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            if let Ok(value) = serde_json::from_str::<Value>(&text) {
-                return Json(value);
-            }
-        }
-    }
-    Json(json!([]))
 }
 
 pub async fn list_backups(State(state): State<AppState>) -> Json<Value> {

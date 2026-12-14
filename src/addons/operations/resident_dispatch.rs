@@ -1,15 +1,7 @@
-//! Resident inbox consumer: dispatch, report and relay validation split
+//! Resident inbox consumer: dispatch and report split
 //! out of stage_hij so that file stays under its ratchet ceiling.
 use crate::state::AppState;
-use dominion_algorithms::resident::{validate_relay, RelayConfig, RelayTier};
 use serde_json::{json, Value};
-
-fn bool_field(value: &Value, key: &str) -> bool {
-    value[key].as_bool().unwrap_or(false)
-}
-fn str_field<'a>(value: &'a Value, key: &str) -> &'a str {
-    value[key].as_str().unwrap_or("")
-}
 
 /// Consumer for queued resident instructions. Before this existed a
 /// phone-relay instruction landed as `queued` and nothing ever ran it:
@@ -107,37 +99,6 @@ pub fn resident_report(state: &AppState) -> Value {
         "recent": reports.into_iter().take(20).collect::<Vec<_>>(),
     })
 }
-
-pub fn relay_validate(body: &Value) -> Value {
-    let config = RelayConfig {
-        tier: match str_field(body, "tier") {
-            "mesh" => Some(RelayTier::PrivateMeshDirect),
-            "relay" => Some(RelayTier::OwnRelay),
-            _ => None,
-        },
-        gateway_bind: {
-            let bind = str_field(body, "gatewayBind");
-            if bind.is_empty() { "127.0.0.1".to_string() } else { bind.to_string() }
-        },
-        public_funnel: bool_field(body, "publicFunnel"),
-        port_forwarded: bool_field(body, "portForwarded"),
-        instruction_signed: bool_field(body, "instructionSigned"),
-        payload_end_to_end_encrypted: bool_field(body, "payloadEndToEndEncrypted"),
-        relay_stores_plaintext: bool_field(body, "relayStoresPlaintext"),
-        push_contains_content: bool_field(body, "pushContainsContent"),
-        slow_path_derp: bool_field(body, "slowPathDerp"),
-    };
-    match validate_relay(&config) {
-        Ok(notes) => json!({
-            "ok": true,
-            "tierKo": config.tier.map(|tier| tier.label_ko()),
-            "notesKo": notes,
-            "phoneSurfaceKo": "폰은 결정 표면입니다: 승인 대기, 진행 중 임무, 증거 있는 최근 결과, 빠른 지시만 둡니다.",
-        }),
-        Err(errors) => json!({"ok": false, "errorsKo": errors}),
-    }
-}
-
 
 #[cfg(test)]
 mod tests {

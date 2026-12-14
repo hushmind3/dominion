@@ -60,10 +60,6 @@ pub async fn resident_report(State(state): State<AppState>) -> Json<Value> {
     Json(stage_hij::resident_report(&state))
 }
 
-pub async fn relay_validate(Json(body): Json<Value>) -> Json<Value> {
-    Json(stage_hij::relay_validate(&body))
-}
-
 pub async fn doctor(State(state): State<AppState>) -> Json<Value> {
     Json(stage_hij::doctor_json(&state))
 }
@@ -84,10 +80,6 @@ pub async fn install_transition(State(state): State<AppState>, Json(body): Json<
 
 pub async fn golden_registry() -> Json<Value> {
     Json(stage_hij::golden_registry_json())
-}
-
-pub async fn golden_evaluate(State(state): State<AppState>, Json(body): Json<Value>) -> Json<Value> {
-    Json(stage_hij::golden_evaluate_json(&state, &body))
 }
 
 pub async fn golden_run(State(state): State<AppState>, Json(body): Json<Value>) -> Json<Value> {

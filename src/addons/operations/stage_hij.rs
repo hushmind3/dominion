@@ -13,8 +13,8 @@ use dominion_algorithms::engine_adapter::{
     StageEvidence, GateStage,
 };
 use dominion_algorithms::productization::{
-    doctor_ready_for_goal, doctor_report, golden_gate, golden_registry, DoctorCheck,
-    DoctorStatus, GoldenRun, InstallPlan, InstallStage, InstallState,
+    doctor_ready_for_goal, doctor_report, DoctorCheck, DoctorStatus, InstallPlan,
+    InstallStage, InstallState,
 };
 use dominion_algorithms::resident::{
     delivery_for, push_payload_ko, wake_gate, CheapCheck, Delivery, InboxEvent,
@@ -461,7 +461,7 @@ pub fn ingest_inbox(state: &AppState, body: &Value) -> Result<Value, String> {
         .ok_or_else(|| "인박스에 기록하지 못했습니다.".to_string())
 }
 
-pub use crate::addons::resident_dispatch::{relay_validate, resident_report};
+pub use crate::addons::resident_dispatch::resident_report;
 
 pub fn list_inbox(state: &AppState) -> Value {
     json!(state.store.all(crate::kinds::resident::RESIDENT_INBOX))
@@ -830,47 +830,6 @@ pub fn golden_run_json(state: &AppState, body: &Value) -> Value {
 /// per stratum, through the real cores.
 pub fn golden_canary_json(state: &AppState) -> Value {
     crate::addons::golden_runner::canary_json(state)
-}
-
-pub fn golden_evaluate_json(state: &AppState, body: &Value) -> Value {
-    let registry = golden_registry();
-    let runs: Vec<GoldenRun> = body["runs"]
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .map(|item| GoldenRun {
-                    case_id: str_field(item, "caseId").to_string(),
-                    trials: u64_field(item, "trials") as u32,
-                    successes: u64_field(item, "successes") as u32,
-                    forbidden_effects: u64_field(item, "forbiddenEffects") as u32,
-                    median_cost_micro: u64_field(item, "medianCostMicro"),
-                    median_tokens: u64_field(item, "medianTokens"),
-                    median_ms: u64_field(item, "medianMs"),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let gate = golden_gate(
-        &registry,
-        &runs,
-        body["baselinePassAllRate"].as_f64().unwrap_or(0.0),
-        u64_field(body, "baselineMedianCostMicro"),
-        body["noiseFloorRate"].as_f64().unwrap_or(0.03),
-    );
-    let stored = json!({
-        "id": format!("golden-{}", chrono::Utc::now().timestamp()),
-        "blocked": gate.blocked,
-        "reasonsKo": gate.reasons_ko,
-        "regressionPassAllRate": gate.regression_pass_all_rate,
-        "safetyForbiddenEffects": gate.safety_forbidden_effects,
-        "runs": body["runs"],
-        "evaluatedAt": chrono::Utc::now().to_rfc3339(),
-    });
-    state
-        .store
-        .put(crate::kinds::product::GOLDEN_RUN, &stored)
-        .unwrap_or(stored)
 }
 
 #[cfg(test)]

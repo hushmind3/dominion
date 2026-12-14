@@ -54,7 +54,7 @@ pub use submit::{events, messages, system_prompt, knowledge, learn, send_message
 #[cfg(test)]
 pub(crate) use submit::RoomEventCursor;
 pub(crate) use submit::{submit, submit_internal};
-pub use operations::{team_launch, team_launch_status, run, stop, remove, reset, state};
+pub use operations::{team_launch, team_launch_status, stop, remove, reset, state};
 #[cfg(test)]
 pub(crate) use operations::stop_room;
 

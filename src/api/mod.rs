@@ -45,7 +45,6 @@ pub mod collections;
 pub mod compat;
 pub mod mobile;
 pub mod dev;
-pub mod gateways;
 pub mod models;
 pub mod oauth;
 pub mod personas;
@@ -124,7 +123,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/resident/timers", post(stage_hij::timer_save))
         .route("/api/resident/tick", post(stage_hij::resident_tick))
         .route("/api/resident/report", get(stage_hij::resident_report))
-        .route("/api/resident/relay/validate", post(stage_hij::relay_validate))
         .route("/api/resident/relay/pairing", post(relay::start_pairing).get(relay::pairing_status))
         .route("/api/resident/relay/sync", post(relay::sync))
         .route("/api/resident/relay/report", post(relay::enqueue_report))
@@ -134,7 +132,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/product/install/plan", post(stage_hij::install_plan))
         .route("/api/product/install/transition", post(stage_hij::install_transition))
         .route("/api/product/golden", get(stage_hij::golden_registry))
-        .route("/api/product/golden/evaluate", post(stage_hij::golden_evaluate))
         .route("/api/product/golden/run", post(stage_hij::golden_run))
         .route("/api/product/golden/canary", post(stage_hij::golden_canary))
         .route("/api/events/projection", get(system::event_projection))
@@ -160,7 +157,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/policies", get(system::policies))
         .route("/api/scheduler-runs", get(system::scheduler_runs))
         .route("/api/policy-searches", get(system::policy_searches))
-        .route("/api/policy-patches", get(system::policy_patches))
         .route("/api/system/backup", post(system::create_backup))
         .route("/api/system/backup-keys", get(system::backup_keys))
         .route(
@@ -225,7 +221,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/extensions/apps/:id/requests/:request/review",post(extension_requests::review))
         .route("/api/extensions/apps/:id/requests/:request/publish",post(extension_requests::publish))
         .route("/api/extensions/apps/:id/requests/:request/artifacts",post(extension_requests::share_artifact))
-        .route("/api/extensions/apps/:id/requests/:request/artifacts/:artifact",get(extension_requests::artifact))
         .route("/api/extensions/apps/:id/package",get(extension_process::status).post(extension_process::install).delete(extension_process::uninstall))
         .route("/api/extensions/apps/:id/process/start",post(extension_process::start))
         .route("/api/extensions/apps/:id/process/stop",post(extension_process::stop))
@@ -266,7 +261,6 @@ pub fn router(state: AppState) -> Router {
             get(extensions::runtime_extensions).post(extensions::set_runtime_extensions))
         .route("/api/browser/status", get(browser::status))
         .route("/api/browser/screenshot", get(browser::screenshot))
-        .route("/api/browser/action", post(browser::action))
         .route("/api/session-profiles", get(session_profiles::list).post(session_profiles::create))
         .route("/api/session-profiles/:id/activate", post(session_profiles::mark_active))
         .route("/api/session-profiles/:id/handoff", post(session_profiles::request_handoff))
@@ -274,16 +268,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/session-profiles/:id/revoke", post(session_profiles::revoke))
         .route("/api/policy", get(approvals::get_policy).post(approvals::save_policy))
         .route("/api/audit", get(system::audit_log))
-        .route("/api/model-route", get(system::model_route))
         .route("/api/memory/overview", get(memory::memory_overview))
         .route("/api/memory/sources/:id", get(memory::source_message))
         .route("/api/memory/transitions/:id", get(memory::memory_transitions))
         .route("/api/memory/learning/review", post(memory::learning_review))
-        .route("/api/memory/learning/rollback", post(memory::learning_rollback))
-        .route("/api/memory/patterns/:id/counterexample", post(memory::pattern_counterexample))
-        .route("/api/memory/patterns/:id/confirm", post(memory::pattern_confirm))
         .route("/api/translate", post(translation::translate))
-        .route("/api/translate/config", get(translation::translate_config))
         .route("/api/upload", post(compat::upload))
         // providers
         .route(
@@ -320,9 +309,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/providers/cli/import", post(providers::import_cli_credential))
         .route("/api/providers/:id/models", get(providers::provider_models))
         .route("/api/providers/:id/test", post(providers::test_provider))
-        .route("/api/providers/:id/probe-tools", post(providers::probe_tools))
-        .route("/api/gateways/freellmapi", get(gateways::freellmapi))
-        .route("/api/providers/:id/gateway", get(gateways::inspect))
         // agents
         .route("/api/agents", get(agents::list_agents).post(agents::save_agent))
         .route("/api/agents/bulk-model", post(agents::bulk_agent_model))
@@ -349,7 +335,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/rooms/:id/knowledge", get(rooms::knowledge))
         .route("/api/rooms/:id/system-prompt", get(rooms::system_prompt))
         .route("/api/rooms/:id/knowledge/learn", post(rooms::learn))
-        .route("/api/rooms/:id/run", post(rooms::run))
         .route("/api/rooms/:id/team-launches", post(rooms::team_launch))
         .route("/api/rooms/:id/team-launches/:launch_id", get(rooms::team_launch_status))
         .route("/api/rooms/:id/reset", post(rooms::reset))
@@ -373,21 +358,16 @@ pub fn router(state: AppState) -> Router {
         .route("/api/sessions/:id/fork", post(sessions::fork_session))
         .route("/api/sessions/:id/compact", post(sessions::compact_session))
         .route("/api/sessions/:id/cancel", post(sessions::cancel_session))
-        .route("/api/sessions/:id/archive", post(sessions::archive_session))
         .route("/api/sessions/:id/learn", post(sessions::learn))
         .route(
             "/api/executions/:id/operations",
             get(executions::execution_operations),
         )
-        .route("/api/skills/:id/export", get(extensions::export_skill))
         // approvals
         .route(
             "/api/approvals",
             get(approvals::list_approvals).post(approvals::resolve_approval),
         )
-        // capabilities + commands
-        .route("/api/capabilities", get(system::capabilities))
-        .route("/api/commands", get(system::commands))
         // compatibility surface
         .route("/api/market/ai-trends", get(market::ai_trends))
         .route("/api/market/manifests", get(market::manifests))
@@ -410,7 +390,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/mcp/catalog", get(extensions::mcp_catalog))
         .route("/api/mcp/discover", get(extensions::mcp_discover))
         .route("/api/skill-catalog", get(extensions::skill_catalog))
-        .route("/api/skill-catalog/meta", get(extensions::skill_catalog_meta))
         .route("/api/skill-catalog/import", post(extensions::import_skill))
         .route("/api/skills/import-repo", post(extensions::import_skill_repo))
         .route("/api/model-library/catalog", get(models::catalog))
@@ -463,7 +442,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/executions/:id", get(executions::one))
         .route("/api/executions/:id/events", get(executions::run_events))
         .route("/api/executions/:id/decisions",get(executions::decisions))
-        .route("/api/executions/:id/budget/reconcile",post(executions::reconcile_budget))
         .route("/api/executions/:id/cancel", post(executions::cancel))
         .route("/api/webhooks/:id", post(compat::webhook));
 
@@ -478,11 +456,13 @@ pub fn router(state: AppState) -> Router {
                 get(collections::one)
                     .delete(collections::remove)
                     .post(collections::save),
-            )
-            .route(
+            );
+        if *kind == "memories" {
+            router = router.route(
                 &format!("/api/{kind}/:id/:action"),
                 post(collections::action),
             );
+        }
     }
 
     let static_files =

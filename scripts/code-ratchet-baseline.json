@@ -68,7 +68,6 @@
  "src/addons/desktop/mod.rs": 685,
  "src/addons/integrations/delegation_worktree.rs": 669,
  "src/addons/operations/relay_bridge.rs": 666,
- "src/api/system.rs": 665,
  "src/addons/integrations/models/download.rs": 656,
  "src/addons/operations/wake.rs": 646,
  "src/addons/integrations/personas.rs": 645,

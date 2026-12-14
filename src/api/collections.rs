@@ -14,10 +14,9 @@ pub const COLLECTIONS: &[&str] = &[
     "memories",
     "skills",
     "mcp",
-    "knowledge",
 ];
 
-/// Only the four routes in COLLECTIONS use this mapper. Other domain routes
+/// Only the routes in COLLECTIONS use this mapper. Other domain routes
 /// have dedicated API handlers and should not leak aliases into this layer.
 pub fn store_kind(route_kind: &str) -> &str {
     match route_kind {
@@ -316,14 +315,6 @@ pub async fn action(
                 },
                 Err(message)=>(StatusCode::BAD_REQUEST,Json(json!({"error":message}))).into_response(),
             }
-        },
-        ("skill", "export") => match state.store.get(crate::kinds::agent::SKILL, &id) {
-            Some(skill) => Json(skill).into_response(),
-            None => (
-                StatusCode::NOT_FOUND,
-                Json(json!({ "error": "스킬을 찾을 수 없습니다." })),
-            )
-                .into_response(),
         },
         _ => (
             StatusCode::NOT_FOUND,

@@ -1,17 +1,13 @@
-//! Stage-G promotion adapter: batch review queue, pattern falsification,
-//! rollback, and learning metrics over the record store. Gate decisions
+//! Stage-G promotion adapter: batch review queue and learning metrics
+//! over the record store. Gate decisions
 //! live in `dominion_algorithms::learning_loop`; this module persists them.
 
 use crate::db::Store;
 use dominion_algorithms::learning_loop::{
-    measure_instruction_length, BatchReview, InstructionSample, LearningLoop, PatternItem,
-    PromotionDecision, PromotionStage,
+    measure_instruction_length, BatchReview, InstructionSample, LearningLoop,
+    PromotionDecision,
 };
 use serde_json::{json, Value};
-
-fn today() -> i64 {
-    chrono::Utc::now().timestamp() / 86_400
-}
 
 fn is_self_authored(record: &Value) -> bool {
     matches!(record["source"].as_str(), Some("agent" | "learn"))
@@ -132,116 +128,6 @@ pub fn batch_review(store: &Store, ids: &[String], approve: bool, evidence: &Val
         }));
     }
     json!({"results": results, "review": review_stats(store)})
-}
-
-/// Roll back a promoted skill: deactivate and demote one rung, keeping the
-/// record and its evidence so re-promotion starts from facts, not amnesia.
-pub fn rollback_skill(store: &Store, id: &str) -> Result<Value, String> {
-    let mut record = store
-        .get(crate::kinds::agent::SKILL, id)
-        .ok_or("스킬을 찾지 못했습니다.")?;
-    let stage = PromotionStage::parse(record["stage"].as_str().unwrap_or("candidate"))
-        .unwrap_or(PromotionStage::Candidate);
-    record["enabled"] = json!(false);
-    record["status"] = json!("draft");
-    record["stage"] = json!(stage.demoted().as_str());
-    // A rolled-back skill must not keep the promotion score bonus that
-    // `promotedAt` grants in skill ranking.
-    if let Some(object) = record.as_object_mut() {
-        object.remove("promotedAt");
-        object.remove("promotionBasis");
-    }
-    record["rolledBackAt"] = json!(chrono::Utc::now().to_rfc3339());
-    let saved = store
-        .put(crate::kinds::agent::SKILL, &record)
-        .ok_or("롤백 저장 실패")?;
-    store.put(
-        crate::kinds::learning::LEARNING_FEEDBACK,
-        &json!({
-            "kind": "skill_rollback",
-            "skillId": id,
-            "fromStage": stage.as_str(),
-            "toStage": stage.demoted().as_str(),
-            "reviewedAt": chrono::Utc::now().to_rfc3339(),
-        }),
-    );
-    Ok(json!({
-        "id": saved["id"], "name": saved["name"], "enabled": false,
-        "stage": saved["stage"], "rolledBack": true,
-    }))
-}
-
-fn pattern_from(record: &Value) -> PatternItem {
-    let strings = |key: &str| -> Vec<String> {
-        record[key]
-            .as_array()
-            .map(|items| {
-                items
-                    .iter()
-                    .filter_map(|item| item.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    PatternItem {
-        pattern: record["text"].as_str().unwrap_or("").to_string(),
-        evidence_links: strings("evidenceLinks"),
-        counterexamples: strings("counterexamples"),
-        confidence: record["confidence"].as_f64().unwrap_or(0.5),
-        scope_tags: strings("scopeTags"),
-        last_confirmed_day: today(),
-        stage: PromotionStage::parse(record["stage"].as_str().unwrap_or("provisional"))
-            .unwrap_or(PromotionStage::Provisional),
-    }
-}
-
-/// Record a counterexample against a pattern; enough of them demote it.
-pub fn pattern_counterexample(
-    store: &Store,
-    id: &str,
-    evidence_link: &str,
-) -> Result<Value, String> {
-    let mut record = store
-        .get(crate::kinds::memory::MEMORY, id)
-        .ok_or("기억 항목을 찾지 못했습니다.")?;
-    let mut pattern = pattern_from(&record);
-    let stage = pattern.record_counterexample(evidence_link);
-    record["counterexamples"] = json!(pattern.counterexamples);
-    record["confidence"] = json!(pattern.confidence);
-    record["stage"] = json!(stage.as_str());
-    let saved = store
-        .put(crate::kinds::memory::MEMORY, &record)
-        .ok_or("반례 저장 실패")?;
-    Ok(json!({
-        "id": saved["id"], "stage": saved["stage"],
-        "confidence": saved["confidence"],
-        "counterexamples": saved["counterexamples"],
-    }))
-}
-
-/// Reconfirm a pattern: confidence recovers, freshness resets, and a
-/// provisional pattern with fresh evidence rises to confirmed.
-pub fn pattern_confirm(store: &Store, id: &str, evidence_link: &str) -> Result<Value, String> {
-    let mut record = store
-        .get(crate::kinds::memory::MEMORY, id)
-        .ok_or("기억 항목을 찾지 못했습니다.")?;
-    let mut pattern = pattern_from(&record);
-    pattern.record_confirmation(evidence_link, today());
-    if pattern.stage == PromotionStage::Provisional && pattern.counterexamples.is_empty() {
-        pattern.stage = PromotionStage::Confirmed;
-    }
-    record["evidenceLinks"] = json!(pattern.evidence_links);
-    record["confidence"] = json!(pattern.confidence);
-    record["stage"] = json!(pattern.stage.as_str());
-    record["lastConfirmedAt"] = json!(chrono::Utc::now().to_rfc3339());
-    let saved = store
-        .put(crate::kinds::memory::MEMORY, &record)
-        .ok_or("재확인 저장 실패")?;
-    Ok(json!({
-        "id": saved["id"], "stage": saved["stage"],
-        "confidence": saved["confidence"],
-        "lastConfirmedAt": saved["lastConfirmedAt"],
-    }))
 }
 
 /// Promotion-review accounting against the healthy rate band.
@@ -455,43 +341,6 @@ mod tests {
             .iter()
             .any(|reason| reason == "skill_precondition_undeclared"));
         assert_eq!(db.get(crate::kinds::agent::SKILL, "raw").unwrap()["enabled"], false);
-    }
-
-    #[test]
-    fn rollback_deactivates_and_demotes_a_promoted_skill() {
-        let db = store();
-        draft_skill(&db, "s1");
-        batch_review(&db, &["s1".to_string()], true, &Value::Null);
-        let rolled = rollback_skill(&db, "s1").unwrap();
-        assert_eq!(rolled["enabled"], false);
-        assert_eq!(rolled["stage"], "provisional");
-        let saved = db.get(crate::kinds::agent::SKILL, "s1").unwrap();
-        assert_eq!(saved["status"], "draft");
-        assert!(saved.get("promotedAt").is_none(), "rollback clears promotion bonus");
-        assert!(saved.get("promotionBasis").is_none());
-    }
-
-    #[test]
-    fn pattern_counterexamples_demote_and_confirmation_restores() {
-        let db = store();
-        db.put(
-            crate::kinds::memory::MEMORY,
-            &json!({
-                "id": "p1", "text": "보고는 결론부터", "type": "preference",
-                "loop": "pattern", "stage": "confirmed", "confidence": 0.8,
-                "evidenceLinks": ["e1"], "counterexamples": [],
-                "scopeTags": ["preference"], "status": "active",
-            }),
-        );
-        let first = pattern_counterexample(&db, "p1", "e2").unwrap();
-        assert_eq!(first["stage"], "confirmed");
-        let second = pattern_counterexample(&db, "p1", "e3").unwrap();
-        assert_eq!(second["stage"], "provisional");
-        assert!(second["confidence"].as_f64().unwrap() < 0.8);
-        // With counterexamples on record, confirmation alone does not
-        // silently re-promote.
-        let confirmed = pattern_confirm(&db, "p1", "e4").unwrap();
-        assert_eq!(confirmed["stage"], "provisional");
     }
 
     #[test]

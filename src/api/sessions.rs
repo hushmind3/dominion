@@ -243,36 +243,6 @@ pub async fn compact_session(
     }
 }
 
-pub async fn archive_session(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    Json(body): Json<Value>,
-) -> Response {
-    let Some(archived) = body["archived"].as_bool() else {
-        return error(StatusCode::BAD_REQUEST, "archived:true/false가 필요합니다.");
-    };
-    let Some(session) = state.store.get(crate::kinds::session::SESSION, &id) else {
-        return error(StatusCode::NOT_FOUND, "세션을 찾을 수 없습니다.");
-    };
-    if session[crate::fields::identity::ROOM_ID].is_string() || session["channelContext"].is_object() {
-        return error(
-            StatusCode::BAD_REQUEST,
-            "그룹과 외부 채널은 각 대화 화면에서 관리하세요.",
-        );
-    }
-    let saved=state.store.patch_if(crate::kinds::session::SESSION,&id,"id",&json!(id),&json!({"archived":archived,"archivedAt":if archived{json!(chrono::Utc::now().to_rfc3339())}else{Value::Null}}));
-    match saved {
-        Some(saved) => {
-            state.bus.record(crate::kinds::session::SESSION, &saved);
-            Json(saved).into_response()
-        }
-        None => error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "세션 보관 상태를 저장할 수 없습니다.",
-        ),
-    }
-}
-
 /// Queue a real, immutable evidence extraction job; no request thread claims
 /// learning has completed before the worker persists its result.
 pub async fn learn(State(state):State<AppState>,Path(id):Path<String>,Json(body):Json<Value>)->Response{

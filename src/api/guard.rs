@@ -159,13 +159,11 @@ pub(super) async fn guard_writes(State(state): State<AppState>, request: Request
         "/api/approvals"
         | "/api/mcp/quarantine/decide"
         | "/api/memory/learning/review"
-        | "/api/memory/learning/rollback"
         | "/api/market/install")
-        || (method == Method::POST && path.starts_with("/api/memory/patterns/"))
-        // Generic collection writes (memory/skill/mcp/knowledge) are
+        // Generic collection writes (memory/skill/mcp) are
         // owner surfaces; agents write through gated tools, not HTTP.
         || (matches!(method, Method::POST | Method::DELETE)
-            && ["/api/memories", "/api/skills", "/api/mcp", "/api/knowledge"]
+            && ["/api/memories", "/api/skills", "/api/mcp"]
                 .iter().any(|prefix| path == *prefix
                     || path.starts_with(&format!("{prefix}/"))));
     if owner_action {

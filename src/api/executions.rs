@@ -197,16 +197,6 @@ pub async fn execution_operations(
     }
 }
 
-pub async fn reconcile_budget(State(state):State<AppState>,Path(id):Path<String>,Json(body):Json<Value>)->Response{
-    let Some(execution)=state.store.get(crate::kinds::execution::EXECUTION,&id)else{return (StatusCode::NOT_FOUND,Json(json!({"error":"실행이 없습니다."}))).into_response()};
-    let (Some(call),Some(charged),Some(details))=(body["callId"].as_str(),body["charged"].as_u64(),body["details"].as_str())else{
-        return (StatusCode::BAD_REQUEST,Json(json!({"error":"callId, charged(계정 단위), details가 필요합니다."}))).into_response();
-    };
-    match crate::engine::execution_budget::reconcile(&state,&execution,call,charged,details){
-        Ok(tree)=>Json(tree).into_response(),Err(error)=>(StatusCode::CONFLICT,Json(json!({"error":error}))).into_response()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
