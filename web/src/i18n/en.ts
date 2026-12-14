@@ -690,6 +690,8 @@ const en: Record<LocaleKey, string> = {
   'chat.approvalGone': 'The approval is already resolved or no longer pending. Check the execution state.',
   'chat.streamInterrupted': 'The response stream ended before the completion signal.',
   'oauth.popupBlocked': 'The popup was blocked. Allow popups and try again.',
+  'chat.perm.plan.label': 'Plan only',
+  'chat.perm.plan.detail': 'Read-only. Plans first; execution waits for approval.',
   'chat.perm.request.label': 'Ask first',
   'chat.perm.request.detail': 'Confirm before file edits and command execution.',
   'chat.perm.workspace.label': 'Auto-approve files',

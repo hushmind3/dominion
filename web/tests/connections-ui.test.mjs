@@ -68,7 +68,7 @@ test('MCP discovery, native tools and plugin catalogs remain separated',()=>{
  assert.match(extensions,/PluginCatalog/)
  assert.match(pluginDirectory,/useRemote<Connection\[]>\('\/api\/mcp',\[\]\)/)
  assert.match(pluginDirectory,/useRemote<Connection\[]>\('\/api\/mcp\/catalog'/)
- assert.match(pluginCatalog,/MCP Registry/)
+ assert.doesNotMatch(pluginCatalog,/MCP Registry|레지스트리/)
  assert.match(capabilities,/embedded\?\[\]:catalog\.value/)
 })
 

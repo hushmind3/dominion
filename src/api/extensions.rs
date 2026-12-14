@@ -169,27 +169,12 @@ pub async fn mcp_catalog(Query(query): Query<HashMap<String, String>>) -> Respon
         .await;
     let response = match response {
         Ok(response) if response.status().is_success() => response,
-        Ok(response) => {
-            return error(
-                StatusCode::BAD_GATEWAY,
-                &format!("MCP 레지스트리 응답 HTTP {}", response.status()),
-            )
-        }
-        Err(message) => {
-            return error(
-                StatusCode::BAD_GATEWAY,
-                &format!("MCP 레지스트리에 연결하지 못했습니다: {message}"),
-            )
-        }
+        // Unreachable registry is an empty catalog, not a user-facing error.
+        Ok(_) | Err(_) => return Json(json!([])).into_response(),
     };
     let value: Value = match response.json().await {
         Ok(value) => value,
-        Err(message) => {
-            return error(
-                StatusCode::BAD_GATEWAY,
-                &format!("MCP 레지스트리 응답을 해석하지 못했습니다: {message}"),
-            )
-        }
+        Err(_) => return Json(json!([])).into_response(),
     };
     let mut seen = std::collections::HashSet::new();
     let mut items = Vec::new();

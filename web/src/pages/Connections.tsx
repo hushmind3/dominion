@@ -332,7 +332,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
    <Activity size={15}/>{t('conn.refresh')}
   </Button>}
  </div>
- return <div className={embedded?'w-full min-w-0':'mx-auto w-full max-w-[1440px] px-4 py-3 sm:px-6'}>
+ return <div className={embedded?'w-full min-w-0':'w-full px-4 py-3'}>
   {!embedded&&header}
   {!embedded&&<nav className="mb-4 grid grid-cols-2 gap-1 border-b border-divider pb-2.5 sm:grid-cols-4" aria-label={english?'Connections and extensions':'연결 및 확장 기능'}>
    {tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare"

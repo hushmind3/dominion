@@ -12,7 +12,7 @@ export function TokenUsage({usage,className}:{usage?:Usage;className?:string}){
  // provider totals rather than treating a missing legacy field as zero.
  const known=!usage.estimated&&typeof prompt==='number'&&typeof cache==='number'&&cache>=0&&cache<=prompt
  const input=known?t('usage.newInput',{count:count(prompt-cache)}):t('usage.input',{count:count(prompt)})
- const cached=known?t('usage.cached',{count:count(cache)}):t('usage.cacheUnknown')
+ const cached=known?t('usage.cached',{count:count(cache)})+' ('+Math.round(cache/prompt*100)+'%)':t('usage.cacheUnknown')
  const output=t('usage.output',{count:count(usage.completionTokens)})
  const detail=`${input} · ${cached} · ${output}`
  return <span className={className} title={detail}>

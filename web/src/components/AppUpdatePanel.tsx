@@ -55,9 +55,9 @@ export function AppUpdatePanel(){
   <div className="mt-3 grid gap-1.5 text-ui-tiny text-muted">
    {version.value.running&&<span>실행 엔진 · {version.value.running.slice(0,12)}</span>}
    {version.value.local&&<span>소스 버전 · {version.value.local.slice(0,12)}</span>}
-   {version.value.running&&version.value.local&&version.value.running!==version.value.local&&<strong className="text-brand-warm">업데이트된 소스를 실행하려면 재빌드가 필요합니다.</strong>}
+   {version.value.running&&version.value.local&&version.value.running!==version.value.local&&<strong className="text-muted">업데이트된 소스를 실행하려면 재빌드가 필요합니다.</strong>}
    {version.value.remote&&<span>최신 버전 · {version.value.remote.slice(0,12)}</span>}
-   {version.value.reason&&<span className="text-brand-warm">{version.value.reason}</span>}
+   {version.value.reason&&<span className="text-muted">{version.value.reason}</span>}
    {version.value.available&&<strong className="text-emerald-700">설치할 새 버전이 있습니다.</strong>}
    {!version.value.available&&version.value.supported&&!version.value.reason&&<span>현재 최신 버전입니다.</span>}
    {message&&<span role="status" className="text-ink-muted">{message}</span>}

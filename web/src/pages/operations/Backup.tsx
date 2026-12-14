@@ -160,7 +160,7 @@ export function BackupPanel() {
         <Button variant="danger" className="mt-2" disabled={!active || !selected || !confirm || Boolean(busy)} onClick={restore}>
           {busy === 'restore' ? <RefreshCw size={15} className="animate-spin"/> : <RotateCcw size={15}/>} {busy === 'restore' ? t('ops.backup.restoring') : t('ops.backup.restore')}
         </Button>
-        {!active && <p className="mt-1 text-ui-micro text-brand-warm">{t('ops.backup.needMaintenance')}</p>}
+        {!active && <p className="mt-1 text-ui-micro text-muted">{t('ops.backup.needMaintenance')}</p>}
       </div>
     </div>
   </Panel>

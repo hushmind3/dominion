@@ -42,7 +42,7 @@ export function ModelHub(){
  const [freePreset,setFreePreset]=useState(false)
  const [modal,setModal]=useState(false),[presetMode,setPresetMode]=useState(false)
  const [edit,setEdit]=useState<Provider|null>(null)
- const [tab,setTab]=useState<Tab>('connected'),[catalogView,setCatalogView]=useState<CatalogView>('free'),[accountView,setAccountView]=useState<AccountView>('oauth'),[category,setCategory]=useState<'all'|PresetCategory>('all'),[query,setQuery]=useState('')
+ const [tab,setTab]=useState<Tab>('connected'),[catalogView,setCatalogView]=useState<CatalogView>('free'),[accountView,setAccountView]=useState<AccountView>('cloud'),[category,setCategory]=useState<'all'|PresetCategory>('all'),[query,setQuery]=useState('')
  const [catalogSort,setCatalogSort]=useState<'name'|'models'>('name'),[catalogLimit,setCatalogLimit]=useState(60)
  const [browseProviderId,setBrowseProviderId]=useState('')
  const catalog=useRemote<CatalogResponse>(tab==='catalog'&&catalogView==='browse'?'/api/providers/catalog':null,{providers:[]})
@@ -299,10 +299,10 @@ export function ModelHub(){
  const tabs:Array<{id:Tab;label:string;count?:number}>= [
   {id:'connected',label:'연결된 모델',count:providers.value.filter(p=>!p.local).length},
   {id:'local',label:'로컬',count:providers.value.filter(p=>p.local).length},
-  {id:'catalog',label:'무료·카탈로그',count:freeCatalog.value.counts?.free||0},
-  {id:'account',label:'계정 연결'},
+  {id:'catalog',label:'카탈로그'},
+  {id:'account',label:'계정·클라우드'},
  ]
- return <div className="mx-auto w-full max-w-[1200px] px-4 pt-2 pb-5 sm:px-6 lg:pt-3">
+ return <div className="w-full px-4 pt-2 pb-5 lg:pt-3">
 
   <div className="mb-3 flex flex-wrap items-center gap-2">
    <div role="tablist" aria-label="모델 관리" className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
@@ -313,8 +313,8 @@ export function ModelHub(){
     {tab==='connected'&&<div className="flex flex-wrap gap-1">{(['all','free','cloud'] as const).map(value=><Button variant="bare" key={value} type="button" onClick={()=>setCategory(value)} className={'rounded-lg border px-2.5 py-1.5 text-ui-tiny font-semibold '+(category===value?'border-brand bg-status-danger-surface text-brand-hover':'border-divider bg-white text-muted')}>{t(value==='all'?'models.filter.all':value==='free'?'models.filter.free':'models.filter.cloud')}</Button>)}</div>}</>}
   </div>
 
-  {tab==='catalog'&&<Segmented label="무료·카탈로그" value={catalogView} onChange={setCatalogView} options={[{id:'free',label:'무료 모델'},{id:'browse',label:'업체 탐색'},{id:'huggingface',label:'허깅페이스 모델 탐색'}]}/>}
-  {tab==='account'&&<Segmented label="계정 연결" value={accountView} onChange={view=>{setAccountView(view);if(view!=='connect')setBrowseProviderId('')}} options={[{id:'oauth',label:'계정 인증'},{id:'cloud',label:'DOMINION Cloud'},{id:'connect',label:'업체 연결'}]}/>}
+  {tab==='catalog'&&<Segmented label="카탈로그" value={catalogView} onChange={setCatalogView} options={[{id:'free',label:'무료'},{id:'browse',label:'업체'},{id:'huggingface',label:'허깅페이스'}]}/>}
+  {tab==='account'&&<Segmented label="계정 연결" value={accountView} onChange={view=>{setAccountView(view);if(view!=='connect')setBrowseProviderId('')}} options={[{id:'cloud',label:'클라우드'},{id:'oauth',label:'계정 인증'},{id:'connect',label:'업체 연결'}]}/>}
   {tab==='catalog'&&catalogView==='free'&&<section className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-divider bg-surface px-3 py-2 text-ui-tiny text-muted" title={t('models.freeCheck.note')}>
    <strong className="text-ink-soft">{t('models.freeCheck.title')}</strong>
    <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">{t('models.freeCheck.free',{count:freeCatalog.value.counts?.free||0})}</span>
@@ -325,15 +325,14 @@ export function ModelHub(){
    <Button type="button" variant="ghost" size="sm" disabled={freeBusy} onClick={()=>void refreshFreeCatalog()}>{freeBusy?<RefreshCw size={13} className="animate-spin"/>:<RefreshCw size={13}/>} {freeBusy?t('models.freeCheck.checking'):t('models.freeCheck.refresh')}</Button>
   </section>}
   {tab==='catalog'&&catalogView==='free'&&<section className="mb-4 rounded-2xl border border-divider bg-surface p-4">
-   <h2 className="mb-2 text-ui-base font-semibold text-ink-soft">업체별 무료 모델 조회</h2>
-   <p className="mb-3 text-ui-xs text-muted">무료 여부는 제공 업체의 조회 결과를 기준으로 표시합니다. 실제 사용은 해당 업체 연결 상태에 따라 달라집니다.</p>
-   {freeCatalog.value.providers.length===0?<p className="text-ui-xs text-muted">조회된 모델이 없습니다. 위의 새로고침으로 확인하세요.</p>:<div className="grid gap-2 sm:grid-cols-2">{freeCatalog.value.providers.map(provider=><div key={provider.providerId} className="rounded-xl border border-divider-soft bg-surface-soft p-3"><div className="flex items-center justify-between gap-2"><strong className="text-ui-xs text-ink-soft">{provider.providerName}</strong><span className={'text-ui-micro '+(provider.reachable?'text-emerald-700':'text-rose-600')}>{provider.reachable?'조회됨':'연결 실패'}</span></div>{provider.error&&<p className="mt-1 text-ui-tiny text-rose-600">{provider.error}</p>}<div className="mt-2 max-h-40 space-y-1 overflow-auto">{provider.models.filter(model=>model.free===true).map(model=><p key={model.id} className="break-all text-ui-tiny text-muted-strong">{model.id}</p>)}{!provider.models.some(model=>model.free===true)&&<p className="text-ui-tiny text-muted">무료로 분류된 모델 없음</p>}</div></div>)}</div>}
+   <h2 className="mb-2 text-ui-base font-semibold text-ink-soft">업체별 모델</h2>
+   <p className="mb-3 text-ui-xs text-muted">연결된 업체에서 쓸 수 있는 모델입니다.</p>
+   {freeCatalog.value.providers.length===0?<p className="text-ui-xs text-muted">조회된 모델이 없습니다. 위의 새로고침으로 확인하세요.</p>:<div className="grid gap-2 sm:grid-cols-2">{freeCatalog.value.providers.map(provider=><div key={provider.providerId} className="rounded-xl border border-divider-soft bg-surface-soft p-3"><div className="flex items-center justify-between gap-2"><strong className="text-ui-xs text-ink-soft">{provider.providerName}</strong><span className={'text-ui-micro '+(provider.reachable?'text-emerald-700':'text-rose-600')}>{provider.reachable?'연결됨':'아직 연결 안 됨'}</span></div><div className="mt-2 max-h-40 space-y-1 overflow-auto">{provider.models.filter(model=>model.free===true).map(model=><p key={model.id} className="break-all text-ui-tiny text-muted-strong">{model.id}</p>)}{!provider.models.some(model=>model.free===true)&&<p className="text-ui-tiny text-muted">표시할 모델 없음</p>}</div></div>)}</div>}
   </section>}
   {tab==='account'&&(accountView==='cloud'||accountView==='connect')&&<div className="mb-4"><DominionCloudAccount key={accountView} initialTab={accountView==='connect'?'providers':'cloud'} initialProviderId={accountView==='connect'?browseProviderId:undefined} hideManagementNavigation onProviderAdded={providers.reload}/></div>}
    {tab==='catalog'&&catalogView==='browse'&&<section className="rounded-2xl border border-divider bg-surface p-5 shadow-quiet">
    <div className="mb-3 flex flex-wrap items-start justify-between gap-2"><div><h2 className="m-0 text-ui-lg font-bold text-ink">{t('models.catalog.title')}</h2><p className="mt-1 text-ui-xs text-muted">{t('models.catalog.desc')}</p></div><Button type="button" variant="ghost" size="sm" disabled={catalog.loading} onClick={()=>void catalog.reload()}>{catalog.loading?<RefreshCw size={13} className="animate-spin"/>:<RefreshCw size={13}/>} {t('models.catalog.refresh')}</Button></div>
-   <div className="mb-2 flex flex-wrap items-center gap-2"><TextInput value={query} onChange={e=>{setQuery(e.target.value);setCatalogLimit(60)}} placeholder={t('models.providerSearch')} className="min-w-[180px] flex-1 !text-ui-xs"/><SelectInput aria-label="업체 정렬" value={catalogSort} onChange={e=>setCatalogSort(e.target.value as 'name'|'models')} className="!w-auto !text-ui-xs"><option value="name">업체 이름순</option><option value="models">모델 많은 순</option></SelectInput><span className="text-ui-tiny text-muted">{catalogVisible.length}개 업체 · 중복 주소 제외</span></div>
-   {catalog.error&&<Notice message={catalog.error}/>}
+   {!catalog.loading&&catalogVisible.length===0&&<p className="py-4 text-center text-ui-tiny text-muted">지금은 보여줄 업체가 없어요.</p>}
    {catalog.loading&&<p className="py-4 text-center text-ui-tiny text-muted">{t('models.catalog.loading')}</p>}
    <div className="grid max-h-[420px] grid-cols-1 gap-2 overflow-auto sm:grid-cols-2 xl:grid-cols-3">{catalogVisible.slice(0,catalogLimit).map(p=><div key={p.id} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-divider-soft bg-surface-soft px-3 py-2.5"><div className="min-w-0"><strong className="block truncate text-ui-xs text-ink-soft">{p.name}</strong><small className="block truncate text-ui-micro text-muted">{p.api.replace(/^https?:\/\//,'')} · {t('models.catalog.modelCount',{count:p.models})}</small></div><Button type="button" size="sm" variant="secondary" onClick={()=>{setBrowseProviderId(p.id);setAccountView('connect');setTab('account')}}>모델 보기</Button></div>)}</div>
    {catalogVisible.length>catalogLimit&&<div className="mt-3 text-center"><Button type="button" variant="secondary" onClick={()=>setCatalogLimit(n=>n+60)}>업체 더 보기 ({catalogVisible.length-catalogLimit}개 남음)</Button></div>}

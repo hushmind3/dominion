@@ -65,6 +65,22 @@ fn unsummarized(state: &AppState, session: &str) -> Result<Vec<Value>, String> {
     Ok(rows)
 }
 
+/// Stage 1 of staged compaction: old tool results are the cheapest bytes
+/// to drop. Dialogue and decisions stay; only tool payloads are cleared.
+fn cleared_row_text(row: &Value) -> String {
+    if row["role"] == "tool" {
+        return "[tool] (이전 도구 결과는 압축 단계에서 지워짐)".to_string();
+    }
+    row_text(row)
+}
+
+fn old_tool_result_tokens(rows: &[Value]) -> usize {
+    rows.iter()
+        .filter(|row| row["role"] == "tool")
+        .map(|row| crate::engine::chat::estimate_context(&row_text(row)) + 8)
+        .sum()
+}
+
 fn row_text(row: &Value) -> String {
     let mut text = format!(
         "[{}] {}",
@@ -151,8 +167,13 @@ pub async fn run(
     let mut used = crate::engine::chat::estimate_context(&prior) + 200;
     let mut lines = Vec::new();
     let mut represented = 0;
+    let stage = dominion_foundation::harness::compaction_stage(
+        tail_tokens(&rows),
+        compaction_threshold(route.context_tokens, route.max_output_tokens, 0),
+        old_tool_result_tokens(&rows[..cut]),
+    );
     for row in &rows[..cut] {
-        let line = row_text(row);
+        let line = cleared_row_text(row);
         let tokens = crate::engine::chat::estimate_context(&line) + 8;
         if used.saturating_add(tokens) > input_limit {
             break;
@@ -204,9 +225,9 @@ pub async fn run(
         .ok_or("대화 요약을 저장하지 못했습니다. 원문은 보존했습니다.")?;
     state.store.audit(
         "session.compacted",
-        json!({"sessionId":session,"summarized":cut}),
+        json!({"sessionId":session,"summarized":cut,"stage":format!("{stage:?}")}),
     );
-    Ok(json!({"sessionId":session,"summarized":cut,"remaining":rows.len()-cut,"summary":summary,"usageTokens":usage_tokens}))
+    Ok(json!({"sessionId":session,"summarized":cut,"remaining":rows.len()-cut,"summary":summary,"usageTokens":usage_tokens,"stage":format!("{stage:?}")}))
 }
 
 /// Runs only near the working-context boundary, before old messages could be
@@ -323,6 +344,14 @@ mod tests {
         }
     }
 
+    #[test]
+    fn staged_compaction_clears_old_tool_results_first() {
+        let tool_row = json!({"role":"tool","content":"x".repeat(4000)});
+        assert!(cleared_row_text(&tool_row).chars().count() < 60);
+        let user_row = json!({"role":"user","content":"결정 사항"});
+        assert_eq!(cleared_row_text(&user_row), row_text(&user_row));
+        assert!(old_tool_result_tokens(&[tool_row, user_row]) > 500);
+    }
     #[test]
     fn protected_rows_stop_compaction_and_never_enter_the_summary() {
         // An ordinary conversation with a protected row at index 2. The

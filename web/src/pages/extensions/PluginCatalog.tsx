@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {BadgeCheck,Blocks,Check,ChevronRight,Flame,LoaderCircle,PackagePlus,Plus,Search,Settings,Sparkles,Star,X} from 'lucide-react'
+import {BadgeCheck,Check,ChevronRight,LoaderCircle,Plus,Settings,X} from 'lucide-react'
 import {get,post} from '../../api'
 import {Button,TextInput} from '../../components/Primitives'
 import {DialogBackdrop,DialogPanel} from '../../components/Dialog'
@@ -15,18 +15,16 @@ import {PluginAssistant} from './PluginAssistant'
 import {usePluginDirectory,type Category,type Plugin} from './catalog/usePluginDirectory'
 import {loadArtwork} from './catalog/artwork'
 import {usePluginInstall,type Installation} from './catalog/usePluginInstall'
-import {CategoryIcon} from './catalog/CategoryIcon'
 import {StandardMarket} from './StandardMarket'
 import {TrendFeed} from './TrendFeed'
 
 type Detail={readme?:string|null;version?:{pluginManifestSummary?:{bundledSkills?:Surface[];channels?:Surface[];mcpServers?:Surface[];contracts?:Record<string,Surface[]>}}}
 type Surface=string|{name?:string;id?:string;description?:string}
-const filterButtonClass=(active:boolean)=>'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-ui-xs transition-colors '+(active?'border-divider-warm bg-surface-raised font-[650] text-ink shadow-quiet':'border-divider bg-transparent text-muted hover:bg-surface-hover')
-type MarketView='catalog'|'standard'|'trends'
+export type MarketView='catalog'|'standard'|'trends'
 const stateDotClass=(item:Plugin)=>'inline-block size-2.5 shrink-0 rounded-full '+(item.host?.state==='needs-setup'?'bg-status-warning':item.host?.state==='error'?'bg-status-danger':item.enabled?'bg-status-success':'bg-muted-faint')
-export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,embedded=false,kind}:{initialCategory?:string;initialInstalledOnly?:boolean;embedded?:boolean;kind?:string}={}){
+export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,embedded=false,kind,view='catalog',query:externalQuery=''}:{initialCategory?:string;initialInstalledOnly?:boolean;embedded?:boolean;kind?:string;view?:MarketView;query?:string}={}){
  const en=useLocale()==='en'
- const [query,setQuery]=useState(''),[search,setSearch]=useState(''),[filter,setFilter]=useState(kind||initialCategory),[installedOnly,setInstalledOnly]=useState(initialInstalledOnly),[selected,setSelected]=useState<Plugin>(),[progress,setProgress]=useState<string>(),[administration,setAdministration]=useState(false),[mcpError,setMcpError]=useState(''),[view,setView]=useState<MarketView>('catalog')
+ const query=externalQuery,[search,setSearch]=useState(''),[filter,setFilter]=useState(kind||initialCategory),[installedOnly,setInstalledOnly]=useState(initialInstalledOnly),[selected,setSelected]=useState<Plugin>(),[progress,setProgress]=useState<string>(),[administration,setAdministration]=useState(false),[mcpError,setMcpError]=useState('')
  useEffect(()=>{const timer=setTimeout(()=>setSearch(query.trim()),300);return()=>clearTimeout(timer)},[query])
  const catalog=usePluginDirectory(filter,search,installedOnly),operations=usePluginInstall(()=>void catalog.reload())
  const current=selected&&(catalog.items.find(item=>item.name===selected.name)||selected)
@@ -56,36 +54,32 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
  return <section aria-label={en?'Plugin catalog':'플러그인 둘러보기'} className="flex min-h-0 min-w-0 flex-1 flex-col">
   <Notice message={mcpError}/>
   {current?<PluginDetails item={current} en={en} onBack={()=>setSelected(undefined)} onChanged={()=>void catalog.reload()} onInstall={()=>void install(current)} operation={operations.entries.get(current.name)} onProgress={()=>setProgress(current.name)}/>:<div className={'min-h-0 min-w-0 flex-1 overflow-auto '+(embedded?'px-0 pt-1 pb-6':'px-4 pt-4 pb-10 sm:px-6')}>
-   <div className="mb-3 flex items-center gap-2"><label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-divider bg-surface-raised px-3 py-1.5 text-muted"><Search size={18}/><TextInput aria-label={en?'Search plugins':'플러그인 검색'} placeholder={en?'Search plugins':'플러그인 검색'} value={query} onChange={e=>{setQuery(e.target.value);setView('catalog')}} className="!border-0 !bg-transparent !shadow-none focus:!ring-0"/>{query&&<Button variant="ghost" size="icon" aria-label={en?'Clear search':'검색 지우기'} onClick={()=>setQuery('')}><X size={16}/></Button>}</label><Button variant="secondary" size="icon" aria-label={en?'Plugin administration':'플러그인 관리 설정'} onClick={()=>setAdministration(true)}><Settings size={19}/></Button></div>
-   <div className="mb-3 flex flex-wrap items-center gap-1">
-    {([
-     {id:'catalog',label:en?'Catalog':'카탈로그',icon:Blocks},
-     {id:'standard',label:en?'Standard market':'표준 마켓',icon:PackagePlus},
-     {id:'trends',label:en?'AI trends':'AI 트렌드',icon:Sparkles},
-    ] as const).map(({id,label,icon:Icon})=><Button key={id} size="sm" variant={view===id?'primary':'ghost'} aria-pressed={view===id} onClick={()=>setView(id)}><Icon size={14}/>{label}</Button>)}
-    <label className="ml-auto flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={installedOnly} onChange={e=>{setInstalledOnly(e.target.checked);setView('catalog')}}/>{en?'Installed only':'설치된 항목만'}</label>
-   </div>
    {view==='standard'&&<StandardMarket onInstalled={()=>void catalog.reload()}/>}
    {view==='trends'&&<TrendFeed/>}
    {view==='catalog'&&<>
-   <PluginFilters categories={catalog.categories} selected={filter} onSelect={setFilter} en={en}/>
-   <Notice message={catalog.error||operations.error} onRetry={()=>void catalog.reload()} retrying={catalog.loading}/>
-   {catalog.loading&&<p role="status" className="my-4 flex items-center gap-2 text-sm text-muted"><LoaderCircle size={17} className="animate-spin"/>{en?'Loading registry…':'레지스트리를 불러오는 중…'}</p>}
+   <div className="mb-3 flex flex-wrap items-center gap-2">
+    <select aria-label={en?'Plugin category':'플러그인 분야'} value={filter} onChange={e=>setFilter(e.target.value)} className="min-h-9 rounded-xl border border-divider bg-surface-raised px-2 text-ui-xs text-ink">
+     <option value="all">{en?'All':'전체'}</option>
+     <option value="featured">{en?'Featured':'추천'}</option>
+     <option value="popular">{en?'Popular':'인기'}</option>
+     {catalog.categories.map(category=><option key={category.slug} value={category.slug}>{category.label}</option>)}
+    </select>
+    <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={installedOnly} onChange={e=>setInstalledOnly(e.target.checked)}/>{en?'Installed only':'설치된 항목만'}</label>
+    <Button variant="secondary" size="icon" className="ml-auto" aria-label={en?'Plugin administration':'플러그인 관리 설정'} onClick={()=>setAdministration(true)}><Settings size={17}/></Button>
+   </div>
+   <Notice message={operations.error}/>
+   {catalog.loading&&<p role="status" className="my-4 flex items-center gap-2 text-sm text-muted"><LoaderCircle size={17} className="animate-spin"/>{en?'Loading…':'불러오는 중…'}</p>}
    {!catalog.loading&&gridItems.length>0&&<section aria-label={gridLabel}>
     <div className="mb-3 flex items-baseline gap-2"><h2 className="text-base font-semibold">{gridLabel}</h2><span className="text-ui-tiny text-muted">{gridItems.length}</span></div>
     <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3 max-[760px]:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">{gridItems.map(item=><PluginCard key={item.name} item={item} en={en} operation={operations.entries.get(item.name)} onOpen={()=>setSelected(item)} onInstall={()=>void install(item)} onProgress={()=>setProgress(item.name)}/>)}</div>
    </section>}
-   {!catalog.loading&&!catalog.items.length&&<p role="status" className="p-10 text-center text-muted">{en?'No matching plugins. Try another search or category.':'일치하는 플러그인이 없어요. 검색어나 분야를 바꿔 보세요.'}</p>}
+   {!catalog.loading&&!catalog.items.length&&<p role="status" className="p-10 text-center text-muted">{catalog.error?(en?'Nothing to show right now. Installed plugins still work; try again later.':'지금은 보여줄 항목이 없어요. 설치된 플러그인은 그대로 동작합니다. 잠시 후 다시 열어 보세요.'):(en?'No matching plugins. Try another search or category.':'일치하는 플러그인이 없어요. 검색어나 분야를 바꿔 보세요.')}</p>}
    {catalog.hasMore&&<div className="my-5 text-center"><Button variant="secondary" disabled={catalog.moreBusy} onClick={()=>void catalog.loadMore()}>{catalog.moreBusy?<LoaderCircle size={16} className="animate-spin"/>:null}{en?'Show more':'더 보기'}</Button></div>}
-   <p className="mt-6 text-xs text-muted">ClawHub · MCP Registry <a href="https://clawhub.ai" target="_blank" rel="noreferrer" className="underline">ClawHub</a></p>
    </>}
   </div>}
   {progress&&operations.entries.get(progress)&&<InstallProgress operation={operations.entries.get(progress)!} en={en} onClose={()=>setProgress(undefined)}/>}
   {administration&&<DialogBackdrop onDismiss={()=>setAdministration(false)}><DialogPanel size="wide" aria-label={en?'Plugin administration':'플러그인 관리 설정'} className="p-6"><PluginAdministration onChanged={()=>void catalog.reload()} onClose={()=>setAdministration(false)}/></DialogPanel></DialogBackdrop>}
  </section>
-}
-function PluginFilters({categories,selected,onSelect,en}:{categories:Category[];selected:string;onSelect:(id:string)=>void;en:boolean}){
- return <nav aria-label={en?'Plugin categories':'플러그인 분야'} className="mb-3 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin]">{[{slug:'all',label:en?'All':'전체',icon:<Blocks size={15}/>},{slug:'featured',label:en?'Featured':'추천',icon:<Star size={15}/>},{slug:'popular',label:en?'Popular':'인기',icon:<Flame size={15}/>}].map(item=><Button variant="bare" key={item.slug} className={filterButtonClass(selected===item.slug)} aria-pressed={selected===item.slug} onClick={()=>onSelect(item.slug)}>{item.icon}{item.label}</Button>)}{categories.map(category=><Button variant="bare" key={category.slug} title={category.description} className={filterButtonClass(selected===category.slug)} aria-pressed={selected===category.slug} onClick={()=>onSelect(category.slug)}><CategoryIcon icon={category.icon}/>{category.label}</Button>)}</nav>
 }
 function artwork(value?:string|null){if(!value)return undefined;try{const url=new URL(value,'https://clawhub.ai');return url.protocol==='https:'?'/api/plugins/artwork?src='+encodeURIComponent(url.href):undefined}catch{return undefined}}
 function PluginArtwork({item,large=false}:{item:Plugin;large?:boolean}){

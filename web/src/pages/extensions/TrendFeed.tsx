@@ -29,7 +29,7 @@ export function TrendFeed(){
  const feed=useRemote<Feed>('/api/market/ai-trends',{items:[]},false)
  const [expanded,setExpanded]=useState(false)
  const [installs,setInstalls]=useState<Record<string,Install>>({})
- const items=feed.value.items||[]
+ const items=[...(feed.value.items||[])].sort((a,b)=>(b.stars||0)-(a.stars||0))
  const visible=useMemo(()=>expanded?items:items.slice(0,6),[items,expanded])
  const install=async(item:Item)=>{
   const repo=githubRepo(item.url)
@@ -56,7 +56,7 @@ export function TrendFeed(){
     {expanded?(en?'Show less':'접기'):(en?'Show all':'전체 ')+items.length}
    </Button>}
   </div>
-  {feed.error&&!items.length&&<p className="text-ui-tiny text-muted">{en?'The trend feed is not reachable right now.':'트렌드 피드를 불러오지 못했습니다.'}</p>}
+  {feed.error&&!items.length&&<p className="text-ui-tiny text-muted">{en?'Not connected: the trend list could not be loaded. Check the connection and refresh.':'연결 안 됨: 트렌드 목록을 불러오지 못했습니다. 연결을 확인하고 새로고침하세요.'}</p>}
   {visible.length>0&&<DataTable className="text-ui-xs">
    <tbody className="divide-y divide-divider-soft">
     {visible.map(item=>{
@@ -68,7 +68,7 @@ export function TrendFeed(){
        <a href={item.url} target="_blank" rel="noopener noreferrer" className="block font-semibold [overflow-wrap:anywhere] text-ink-soft hover:text-brand-hover hover:underline">{item.title}</a>
        <small className="mt-px line-clamp-1 text-ui-tiny leading-normal text-muted">{item.summary}</small>
       </td>
-      <td className={cellClass+' w-[78px] px-2.5 text-ui-tiny whitespace-nowrap text-muted max-[860px]:hidden'}>{item.date}</td>
+      <td className={cellClass+' w-[110px] px-2.5 text-ui-tiny whitespace-nowrap text-muted max-[860px]:hidden'}>{item.stars?('★ '+item.stars.toLocaleString()+' · '):''}{item.date}</td>
       <td className={cellClass+' w-[150px] text-right whitespace-nowrap'}>
        {repo?<Button size="sm" variant="ghost" disabled={state?.status==='running'||state?.status==='done'} onClick={()=>void install(item)}>
         {state?.status==='running'?<LoaderCircle size={12} className="animate-spin"/>:state?.status==='done'?<Check size={12}/>:<Plus size={12}/>}

@@ -6,5 +6,6 @@
 //! crate, so these modules can be reused or replaced independently.
 pub mod config;
 pub mod fields;
+pub mod harness;
 pub mod identity;
 pub mod kinds;

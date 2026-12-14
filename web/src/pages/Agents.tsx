@@ -111,7 +111,7 @@ export function AgentsPage() {
     }
   };
   return (
-    <div className="mx-auto w-full max-w-[1320px] px-5 py-4 sm:px-7 lg:px-6 lg:pb-8">
+    <div className="w-full px-4 py-4 lg:pb-8">
       <Headline
         eyebrow={t('ui.eyebrow.agents')}
         title={t('agents.title')}

@@ -7,8 +7,9 @@ import {useAnchoredPanel} from '../hooks/useAnchoredPanel'
 import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
 import {t,useLocale,type LocaleKey} from '../i18n'
 
-type PermissionMode='request'|'workspace'|'full'
+type PermissionMode='plan'|'request'|'workspace'|'full'
 const permissionCopy:Record<PermissionMode,{label:LocaleKey;detail:LocaleKey}>={
+ plan:{label:'chat.perm.plan.label',detail:'chat.perm.plan.detail'},
  request:{label:'chat.perm.request.label',detail:'chat.perm.request.detail'},
  workspace:{label:'chat.perm.workspace.label',detail:'chat.perm.workspace.detail'},
  full:{label:'chat.perm.full.label',detail:'chat.perm.full.detail'}
@@ -24,9 +25,9 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
   let latest=0
   const load=()=>{
    const request=++latest
-   get<{autoApprove?:string[];autoApproveAll?:boolean;autonomyLevel?:string}>('/api/policy',controller.signal).then(p=>{
+   get<{autoApprove?:string[];autoApproveAll?:boolean;autonomyLevel?:string;permissionMode?:string}>('/api/policy',controller.signal).then(p=>{
     if(!controller.signal.aborted&&request===latest)
-     {setPolicy(p);setPermissionMode(p.autoApproveAll||p.autonomyLevel==='maximum'?'full':(p.autoApprove||[]).includes('workspace_write')?'workspace':'request')}
+     {setPolicy(p);setPermissionMode(p.permissionMode==='plan'?'plan':p.autoApproveAll||p.autonomyLevel==='maximum'?'full':(p.autoApprove||[]).includes('workspace_write')?'workspace':'request')}
    }).catch(()=>{})
   }
   const onPolicyChanged=(event:Event)=>{
@@ -45,9 +46,10 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
    // Patch only the mode fields; per-tool approvals set in Operations
    // must survive a chat permission-mode change.
    const kept=policy.autoApprove||[]
-   await post('/api/policy',mode==='full'?{id:'default',autoApproveAll:true,autonomyLevel:'maximum'}
-    :mode==='workspace'?{id:'default',autoApprove:[...new Set([...kept,'workspace_write'])],autoApproveAll:false,autonomyLevel:'minimum'}
-    :{id:'default',autoApprove:kept.filter(name=>name!=='workspace_write'),autoApproveAll:false,autonomyLevel:'minimum'})
+   await post('/api/policy',mode==='full'?{id:'default',autoApproveAll:true,autonomyLevel:'maximum',permissionMode:'auto'}
+    :mode==='workspace'?{id:'default',autoApprove:[...new Set([...kept,'workspace_write'])],autoApproveAll:false,autonomyLevel:'minimum',permissionMode:'acceptEdits'}
+    :mode==='plan'?{id:'default',autoApproveAll:false,autonomyLevel:'minimum',permissionMode:'plan'}
+    :{id:'default',autoApprove:kept.filter(name=>name!=='workspace_write'),autoApproveAll:false,autonomyLevel:'minimum',permissionMode:'default'})
    setPermissionMode(mode);onOpenChange(false)
    onChanged?.(t(permissionCopy[mode].label))
   }catch(e){onError((e as Error).message)}finally{setPermissionBusy(false)}
@@ -68,7 +70,7 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
      <p className="mt-1 text-ui-xs leading-5 text-muted">{t('chat.permissionsDesc')}</p>
     </div>
     <div className="space-y-1 pt-2">
-     {(['request','workspace','full'] as PermissionMode[]).map(mode=>
+     {(['plan','request','workspace','full'] as PermissionMode[]).map(mode=>
       <Button type="button" variant="ghost" key={mode} disabled={permissionBusy}
        aria-pressed={permissionMode===mode} onClick={()=>void changePermission(mode)}
        className={'flex w-full !min-h-16 items-start gap-3 !justify-start rounded-xl !border-0 px-3 py-3 text-left hover:bg-surface-warm focus-visible:outline-2 focus-visible:outline-offset-2 '+(permissionMode===mode?'!bg-surface-active':'')}>

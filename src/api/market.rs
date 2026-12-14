@@ -845,7 +845,30 @@ pub async fn ai_trends(State(_state): State<AppState>) -> Response {
         Ok(url) if allowed(&url) => url,
         _ => return error(StatusCode::INTERNAL_SERVER_ERROR, "AI 트렌드 주소가 올바르지 않습니다."),
     };
-    match fetch_json(url).await {
+    // The trend feed address is a compiled-in constant, not user input,
+    // so it may use the system proxy; user-supplied manifest sources keep
+    // the DNS-pinned public-only path in fetch_json.
+    let fetched = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+    {
+        Ok(client) => match client.get(url).header(header::ACCEPT, "application/json").send().await {
+            Ok(response) if response.status().is_success() => {
+                let bytes = response.bytes().await.map_err(|_| "트렌드 응답이 끊겼습니다.".to_string());
+                bytes.and_then(|body| {
+                    if body.len() > MAX_MANIFEST {
+                        Err("트렌드 파일이 지원 크기를 넘습니다.".into())
+                    } else {
+                        serde_json::from_slice::<Value>(&body).map_err(|_| "트렌드 JSON 형식이 아닙니다.".into())
+                    }
+                })
+            }
+            Ok(response) => Err(format!("트렌드 응답 HTTP {}", response.status())),
+            Err(_) => Err("트렌드 주소에 연결하지 못했습니다.".into()),
+        },
+        Err(_) => Err("트렌드 요청을 준비하지 못했습니다.".into()),
+    };
+    match fetched {
         Ok(mut feed) if feed.get("items").and_then(Value::as_array).is_some_and(|items| !items.is_empty()) => {
             feed["fetchedAt"] = json!(chrono::Utc::now().to_rfc3339());
             feed["stale"] = json!(false);

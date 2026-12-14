@@ -32,14 +32,14 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onN
    settingsOnly
     ?'absolute inset-y-0 left-0 z-10 flex max-md:bottom-auto max-md:top-13 max-md:h-14 max-md:w-full max-md:flex-row max-md:border-r-0 max-md:border-b max-md:translate-x-0'
     :'fixed inset-y-0 left-0 z-50 flex max-[519px]:-translate-x-full',
-   'w-[216px] flex-col border-r border-divider-warm bg-divider-soft text-ink-warm transition-[width,transform] duration-200',
+   'w-[188px] flex-col border-r border-divider-warm bg-divider-soft text-ink-warm transition-[width,transform] duration-200',
    rail?'md:w-14':'',
    collapsed?'min-[520px]:-translate-x-full':'',
    open?'max-[519px]:translate-x-0':'',
   ].join(' ')}>
-   <div className={'flex h-16 shrink-0 items-center gap-3 border-b border-divider-warm '+(settingsOnly?'max-md:hidden ':'')+(rail?'px-5 md:justify-center md:px-2':'px-5')}>
+   <div className={'flex h-16 shrink-0 items-center gap-2 border-b border-divider-warm '+(settingsOnly?'max-md:hidden ':'')+(rail?'px-3 md:justify-center md:px-2':'px-3')}>
     <div className={'grid size-8 shrink-0 place-items-center rounded-xl bg-brand text-ui-emphasis font-black text-white shadow-brand-mark '+(rail?'md:hidden':'')}>D</div>
-    <div className={'min-w-0 flex-1 truncate text-ui-base font-extrabold tracking-[.14em] text-ink '+(rail?'md:hidden':'')}>DOMINION</div>
+    <div className={'min-w-0 flex-1 truncate text-ui-sm font-extrabold tracking-[.08em] text-ink '+(rail?'md:hidden':'')}>DOMINION</div>
     {settingsOnly&&onToggleNav&&<Button variant="ghost" size="icon" title={navOpen?t('shell.hideMenu'):t('shell.showMenu')} aria-label={navOpen?t('shell.hideMenu'):t('shell.showMenu')} aria-expanded={navOpen} onClick={onToggleNav}><Menu size={18}/></Button>}
    </div>
    {!settingsOnly&&<div className="px-3 pt-5"><Button variant="bare" type="button" onClick={onNewChat} className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand text-ui-xs font-semibold text-white shadow-brand-cta transition-colors hover:bg-brand-hover"><Plus size={16}/> {t('shell.newChat')}</Button></div>}

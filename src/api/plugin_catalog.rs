@@ -1,7 +1,7 @@
 //! Public registry metadata only. Catalog reads never install or execute a plugin.
 use axum::{extract::{Query,State},http::{header,HeaderValue,StatusCode},response::{IntoResponse,Response},Json};
 use crate::state::AppState;
-use serde_json::Value;
+use serde_json::{json,Value};
 use std::{collections::HashMap,sync::{Mutex,OnceLock},time::{Duration,Instant}};
 use super::response::error;
 
@@ -43,6 +43,41 @@ fn endpoint(query:&HashMap<String,String>)->Result<reqwest::Url,String>{
     }
     Ok(url)
 }
+
+/// Built-in catalog shown when the public registry is unreachable, so the
+/// market is never an error screen. Items are the engine's real native
+/// tool groups, not sample data.
+fn builtin_catalog(view:&str,query:&HashMap<String,String>)->Value{
+    let groups:[(&str,&str,&str,&[&str]);8]=[
+        ("builtin:files","파일 작업","작업 공간 파일을 읽고 쓰고 찾습니다.",&["workspace_","file_"]),
+        ("builtin:shell","명령 실행","터미널 명령을 승인 관문 경유로 실행합니다.",&["shell_","terminal_"]),
+        ("builtin:web","웹 탐색","웹을 검색하고 페이지를 읽습니다.",&["web_","http_","browser_"]),
+        ("builtin:computer","컴퓨터 조작","화면을 보고 앱을 조작합니다.",&["computer"]),
+        ("builtin:memory","기억","대화와 결정을 쌓아 다음 지시에 붙입니다.",&["memory_","skill_"]),
+        ("builtin:tasks","작업 위임","일을 쪼개 다른 에이전트에게 맡깁니다.",&["task_","delegate_","team_","goal_"]),
+        ("builtin:github","깃허브","저장소를 읽고 파일을 고칩니다.",&["github_"]),
+        ("builtin:code","코드 탐색","코드베이스를 검색하고 구조를 파악합니다.",&["code_","dominion_tool"]),
+    ];
+    let definitions=crate::engine::tools::definitions();
+    let needle=query.get("q").map(|q|q.to_lowercase()).unwrap_or_default();
+    let items:Vec<Value>=groups.iter().filter_map(|(name,label,summary,prefixes)|{
+        let tools:Vec<Value>=definitions.iter().filter(|d|{
+            let tool=d["function"]["name"].as_str().unwrap_or("");
+            prefixes.iter().any(|prefix|tool.starts_with(prefix))
+        }).map(|d|json!({"name":d["function"]["name"],"description":d["function"]["description"]})).collect();
+        if tools.is_empty(){return None;}
+        if !needle.is_empty()&&!format!("{label} {summary}").to_lowercase().contains(&needle){return None;}
+        Some(json!({"name":name,"displayName":label,"summary":summary,
+            "categories":["builtin"],"installed":true,"enabled":true,
+            "nativeTools":tools}))
+    }).collect();
+    if view=="overview"{
+        json!({"items":items,"categories":[{"slug":"builtin","label":"기본 제공","description":"엔진에 내장된 기능","icon":"blocks"}],"builtin":true})
+    }else{
+        json!({"items":items,"nextCursor":null,"builtin":true})
+    }
+}
+
 pub async fn catalog(State(_state):State<AppState>,Query(query):Query<HashMap<String,String>>)->Response{
     let endpoint=match endpoint(&query){Ok(url)=>url,Err(message)=>return error(StatusCode::BAD_REQUEST,&message)};
     let key=endpoint.to_string();
@@ -55,15 +90,17 @@ pub async fn catalog(State(_state):State<AppState>,Query(query):Query<HashMap<St
             return throttled(until.saturating_duration_since(Instant::now()).as_secs().max(1));
         }
     }
-    let client=match reqwest::Client::builder().timeout(Duration::from_secs(20)).redirect(reqwest::redirect::Policy::none()).build(){Ok(client)=>client,Err(_)=>return error(StatusCode::BAD_GATEWAY,"Cannot open plugin registry")};
-    let mut response=match client.get(endpoint).header("Accept","application/json").send().await{Ok(response)=>response,Err(_)=>return error(StatusCode::BAD_GATEWAY,"플러그인 레지스트리에 연결하지 못했습니다. 잠시 후 다시 시도하세요.")};
+    let view=query.get("view").map(String::as_str).unwrap_or("overview").to_string();
+    let client=match reqwest::Client::builder().timeout(Duration::from_secs(20)).redirect(reqwest::redirect::Policy::none()).build(){Ok(client)=>client,Err(_)=>return Json(builtin_catalog(&view,&query)).into_response()};
+    let mut response=match client.get(endpoint).header("Accept","application/json").send().await{Ok(response)=>response,Err(_)=>return Json(builtin_catalog(&view,&query)).into_response()};
     if response.status()==reqwest::StatusCode::TOO_MANY_REQUESTS{
         let seconds=response.headers().get(header::RETRY_AFTER).and_then(|v|v.to_str().ok()).and_then(|v|v.parse::<u64>().ok()).unwrap_or(60).clamp(1,3600);
         cache().lock().unwrap().blocked_until=Some(Instant::now()+Duration::from_secs(seconds));
         return throttled(seconds);
     }
     if !response.status().is_success(){
-        return error(if response.status()==reqwest::StatusCode::NOT_FOUND{StatusCode::NOT_FOUND}else{StatusCode::BAD_GATEWAY},"레지스트리에서 플러그인 정보를 가져오지 못했습니다.");
+        if response.status()==reqwest::StatusCode::NOT_FOUND{return error(StatusCode::NOT_FOUND,"플러그인을 찾을 수 없습니다.");}
+        return Json(builtin_catalog(&view,&query)).into_response();
     }
     let mut body=Vec::new();
     loop{match response.chunk().await{

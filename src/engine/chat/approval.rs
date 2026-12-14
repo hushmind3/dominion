@@ -227,50 +227,97 @@ pub(super) async fn request_approval(
         .store
         .get(crate::kinds::policy::POLICY, "default")
         .unwrap_or_else(|| json!({}));
-    if policy
-        .get("autoApproveAll")
-        .and_then(|value| value.as_bool())
-        == Some(true)
-    {
-        return true;
-    }
-    if let Some(list) = policy.get("autoApprove").and_then(|value| value.as_array()) {
-        if list.iter().any(|entry| entry.as_str() == Some(tool)) {
-            return true;
-        }
-    }
-    // Per-session delegation scope. The owner granted these bounds when the
-    // session or job was created (validated at the API boundary); agents only
-    // ever write messages, never session records, so they cannot escalate
-    // their own permissions mid-turn. A blanket global auto-approve still
-    // wins, and a session grant can never remove the global requirement —
-    // it only adds trust the owner already expressed for this session.
     let session = state
         .store
         .get(crate::kinds::session::SESSION, session_id)
         .unwrap_or_else(|| json!({}));
-    if session["autoApproveAll"].as_bool() == Some(true) {
-        return true;
-    }
-    if let Some(list) = session["autoApprove"].as_array() {
-        if list.iter().any(|entry| entry.as_str() == Some(tool)) {
-            return true;
-        }
-    }
-    // Autonomy level. "maximum" is the owner's "다해라": everything except
-    // money/2FA actions runs unattended. "maximum" is now the DEFAULT so the
-    // owner never has to configure autonomy — agents run autonomously by
-    // default and only surface financial transactions. "middle" and
-    // "minimum" rely on explicit grant lists and confirm more actions.
-    let level = policy["autonomyLevel"]
-        .as_str()
+    // Two-layer permission gate (benchmark): mode sets the baseline,
+    // allow/ask/deny rules sit on top, evaluated deny -> ask -> allow.
+    // Owner grant lists become allow rules; they can never outvote a deny.
+    // The unset default is conservative (ask), never full autonomy.
+    use dominion_foundation::harness::{
+        evaluate, pre_tool_hook, Decision, Effect, HookOutcome, PermissionMode, Risk, Rule,
+    };
+    let mode = policy["permissionMode"].as_str()
+        .or_else(|| session["permissionMode"].as_str())
+        .or_else(|| policy["autonomyLevel"].as_str())
         .or_else(|| session["autonomyLevel"].as_str())
-        .unwrap_or("maximum");
-    if level == "maximum" {
-        let risk = crate::engine::tools::risk_class(tool, args);
-        if risk != crate::engine::tools::RiskClass::Payment {
-            return true;
+        .and_then(PermissionMode::parse)
+        .unwrap_or_else(PermissionMode::fallback);
+    let mut rules: Vec<Rule> = Vec::new();
+    for source in [&policy, &session] {
+        if let Some(list) = source["permissionRules"].as_array() {
+            for entry in list {
+                let effect = match entry["effect"].as_str() {
+                    Some("allow") => Effect::Allow,
+                    Some("ask") => Effect::Ask,
+                    Some("deny") => Effect::Deny,
+                    _ => continue,
+                };
+                if let Some(tool_name) = entry["tool"].as_str() {
+                    rules.push(Rule {
+                        effect,
+                        tool: tool_name.to_string(),
+                        specifier: entry["specifier"].as_str().map(str::to_string),
+                    });
+                }
+            }
         }
+        if source["autoApproveAll"].as_bool() == Some(true) {
+            rules.push(Rule { effect: Effect::Allow, tool: "*".into(), specifier: None });
+        }
+        if let Some(list) = source["autoApprove"].as_array() {
+            for entry in list.iter().filter_map(|v| v.as_str()) {
+                rules.push(Rule { effect: Effect::Allow, tool: entry.to_string(), specifier: None });
+            }
+        }
+    }
+    let specifier = ["command", "path", "url", "action"]
+        .iter()
+        .filter_map(|key| args[*key].as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let risk = match crate::engine::tools::risk_class(tool, args) {
+        crate::engine::tools::RiskClass::Routine => Risk::Routine,
+        crate::engine::tools::RiskClass::Sensitive => Risk::Sensitive,
+        crate::engine::tools::RiskClass::Payment => Risk::Payment,
+    };
+    let edit_tool = matches!(tool,
+        "workspace_write" | "workspace_replace" | "workspace_replace_range"
+        | "file_write" | "github_file_update" | "github_file_replace");
+    let decision = evaluate(mode, &rules, tool, &specifier, risk,
+        crate::engine::tools::observational(tool), edit_tool);
+    // Pre-tool hooks enforce what prompts cannot: destructive commands and
+    // external transmission surface even under allow; budget overrun blocks.
+    let budget = session["tokenBudget"].as_u64()
+        .or_else(|| policy["tokenBudget"].as_u64()).unwrap_or(0);
+    let spent = if budget > 0 {
+        state.store.session_usage(session_id)["totalTokens"].as_u64().unwrap_or(0)
+    } else { 0 };
+    match pre_tool_hook(tool, &specifier, spent, budget) {
+        HookOutcome::Block(reason) => {
+            state.store.audit("approval.hook_blocked", json!({
+                "sessionId": session_id, "tool": tool, "reason": reason,
+            }));
+            let _ = tx.send(json!({"type":"approval","id":Value::Null,"tool":tool,
+                "error":"토큰 예산을 초과해 도구 실행을 차단했습니다."}));
+            return false;
+        }
+        HookOutcome::RequireApproval(_) if decision == Decision::Allow => {
+            // fall through to the interactive approval below
+        }
+        _ => match decision {
+            Decision::Allow => return true,
+            Decision::Deny => {
+                state.store.audit("approval.denied_by_policy", json!({
+                    "sessionId": session_id, "tool": tool, "mode": format!("{mode:?}"),
+                }));
+                let _ = tx.send(json!({"type":"approval","id":Value::Null,"tool":tool,
+                    "error":"권한 정책이 이 도구 실행을 차단했습니다."}));
+                return false;
+            }
+            Decision::Ask => {}
+        },
     }
 
     let digest = args_digest(tool, args);
@@ -787,6 +834,37 @@ mod tests {
             "denied"
         );
 
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn deny_rule_and_plan_mode_beat_auto_approve() {
+        let dir = std::env::temp_dir()
+            .join(format!("dominion-approval-gate-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = crate::config::Config {
+            port: 0, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone(),
+        };
+        let state = AppState::new(config.clone(), crate::db::Store::open(&config.db_path()).unwrap(), Vault::open(&config.key_path()));
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        // Deny rule outvotes a blanket auto-approve.
+        state.store.put(crate::kinds::policy::POLICY, &json!({
+            "id":"default","autoApproveAll":true,
+            "permissionRules":[{"effect":"deny","tool":"shell_exec"}]
+        })).unwrap();
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s1"})).unwrap();
+        assert!(!request_approval(&state, &tx, "s1", "shell_exec",
+            &json!({"command":"ls"}), "e1", "o1", None).await);
+        assert!(state.store.all(crate::kinds::approval::APPROVAL).is_empty());
+        // Plan mode: writes denied, reads allowed, no pending records.
+        state.store.put(crate::kinds::policy::POLICY, &json!({
+            "id":"default","permissionMode":"plan"
+        })).unwrap();
+        assert!(!request_approval(&state, &tx, "s1", "workspace_write",
+            &json!({"path":"a.txt"}), "e2", "o2", None).await);
+        assert!(request_approval(&state, &tx, "s1", "workspace_read",
+            &json!({"path":"a.txt"}), "e3", "o3", None).await);
+        assert!(state.store.all(crate::kinds::approval::APPROVAL).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 

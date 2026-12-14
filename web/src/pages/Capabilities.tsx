@@ -33,7 +33,7 @@ export function CapabilitiesPage({navigate,embedded=false}:{navigate:(page:Page)
   setRefreshing(true)
   try{await Promise.all([data.reload(),catalog.reload()])}finally{setRefreshing(false)}
  }
- return <div className={embedded?"min-w-0":"mx-auto w-full max-w-[1320px] px-5 py-4 sm:px-7 lg:px-6 lg:pb-8"}>
+ return <div className={embedded?"min-w-0":"w-full px-4 py-4 lg:pb-8"}>
   {embedded?<div className="mb-4 flex flex-wrap items-center justify-between gap-3">
    <div>
     <h2 className="text-base font-bold text-ink">{t('cap.builtin')}</h2>

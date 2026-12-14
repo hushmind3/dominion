@@ -408,7 +408,14 @@ fn context_block_with_manifest(
             block.push_str("\n\nEnabled skills (model-only excerpts):");
         }
         for (name, id, detail, _) in &skills {
-            block.push_str(&format!("\n- {name} [id={id}]: {detail}"));
+            // Progressive disclosure: only the description line stays
+            // resident; the body loads on demand via skill_view.
+            if can_fetch_skills {
+                block.push_str(&format!("\n{} [id={id}]",
+                    dominion_foundation::harness::skill_resident_line(name, detail)));
+            } else {
+                block.push_str(&format!("\n- {name} [id={id}]: {detail}"));
+            }
         }
     }
     if !reliability.is_empty() {

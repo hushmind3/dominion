@@ -55,10 +55,11 @@ pub async fn get_policy(State(state): State<AppState>) -> Json<Value> {
             "autoApproveAll": false,
             "autoApproveMcp": false,
             "autoApprove": [],
-            // Effective backend default (approval.rs): unset autonomy runs
-            // at maximum. Report it so every screen shows the truth
-            // instead of looking like approval is required.
-            "autonomyLevel": "maximum"
+            // Conservative default: unset policy asks before sensitive
+            // work. Report it so every screen shows the truth.
+            "autonomyLevel": "minimum",
+            "permissionMode": "default",
+            "permissionRules": []
         })
     }))
 }
@@ -66,6 +67,19 @@ pub async fn get_policy(State(state): State<AppState>) -> Json<Value> {
 pub async fn save_policy(State(state): State<AppState>, Json(record): Json<Value>) -> Response {
     if !record.is_object() {
         return error(StatusCode::BAD_REQUEST, "권한 정책 JSON 객체가 필요합니다.");
+    }
+    if let Some(mode) = record.get("permissionMode") {
+        if !matches!(mode.as_str(), Some("plan" | "default" | "acceptEdits" | "auto" | "dontAsk")) {
+            return error(StatusCode::BAD_REQUEST, "permissionMode은 plan/default/acceptEdits/auto/dontAsk 중 하나입니다.");
+        }
+    }
+    if let Some(rules) = record.get("permissionRules") {
+        let valid = rules.as_array().is_some_and(|list| list.iter().all(|entry|
+            matches!(entry["effect"].as_str(), Some("allow" | "ask" | "deny"))
+                && entry["tool"].as_str().is_some_and(|tool| !tool.is_empty())));
+        if !valid {
+            return error(StatusCode::BAD_REQUEST, "permissionRules는 effect(allow/ask/deny)와 tool을 가진 배열이어야 합니다.");
+        }
     }
     if let Some(level) = record.get("autonomyLevel") {
         if !matches!(level.as_str(), Some("minimum" | "middle" | "maximum")) {
