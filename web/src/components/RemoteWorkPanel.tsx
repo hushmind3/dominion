@@ -3,6 +3,7 @@ import {Check,ChevronDown,ChevronRight,Cloud,Copy,FileDiff,KeyRound,LoaderCircle
 import {get,post} from '../api'
 import {useLocale} from '../i18n'
 import {Panel,useRemote} from './UI'
+import {statusLabel} from './StatusPill'
 
 type Worker={id:string;status:string;capabilities?:string[];lastSeenAt?:string|null;registeredAt?:string}
 type RemoteJob={id:string;status:string;instruction?:string;verifyCommand?:string;createdAt?:string;
@@ -59,10 +60,10 @@ function PatchReview({jobId,jobStatus,onChanged}:{jobId:string;jobStatus:string;
    {error&&<p role="alert" className="mb-2 break-words text-ui-tiny text-rose-700">{error}</p>}
    {!loading&&patch&&<>
     <div className="mb-2 flex flex-wrap gap-2 text-ui-micro text-muted">
-     <span>{patch.manifest.status}</span>
-     <span>{patch.manifest.patchBytes?.toLocaleString()??'—'} bytes</span>
+     <span>{statusLabel(patch.manifest.status)}</span>
+     <span>{patch.manifest.patchBytes?.toLocaleString()??'—'}{en?' bytes':'바이트'}</span>
      <span>SHA256: {patch.manifest.patchSha256||'—'}</span>
-     <span>Base: {patch.manifest.baseCommit||'—'}</span>
+     <span>{en?'Base: ':'기준: '}{patch.manifest.baseCommit||'—'}</span>
     </div>
     <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-divider-soft bg-white p-3 font-mono text-ui-tiny leading-5">{patch.patch}</pre>
     <p className="mt-2 text-ui-micro leading-4 text-amber-800">{en
@@ -252,14 +253,14 @@ export function RemoteWorkPanel(){
      {jobs.value.map(job=><button type="button" key={job.id} aria-pressed={selectedJob?.id===job.id} onClick={()=>setSelected(job.id)}
       className={'flex min-w-0 justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-ui-tiny '+(selectedJob?.id===job.id?'border-feature-gold bg-brand-subtle':'border-divider bg-white hover:bg-surface-soft')}>
       <span className="min-w-0 flex-1 truncate">{job.instruction||job.id}</span>
-      <span className="shrink-0 text-ui-micro">{job.status}</span>
+      <span className="shrink-0 text-ui-micro">{statusLabel(job.status)}</span>
      </button>)}
      {!jobs.value.length&&!jobs.loading&&<p className="py-3 text-ui-tiny text-muted">{en?'No remote tasks.':'원격 작업 기록이 없습니다.'}</p>}
     </div>
     {selectedJob&&<div className="mt-3 border-t border-divider-soft pt-3">
      <div className="flex flex-wrap items-center gap-2">
       <strong className="break-all text-ui-tiny">{selectedJob.id}</strong>
-      <span className={'rounded border px-2 py-0.5 text-ui-micro '+statusTone(selectedJob.status)}>{selectedJob.status}</span>
+      <span className={'rounded border px-2 py-0.5 text-ui-micro '+statusTone(selectedJob.status)}>{statusLabel(selectedJob.status)}</span>
      </div>
      <p className="mt-2 whitespace-pre-wrap break-words text-ui-xs">{selectedJob.instruction}</p>
      <div className="mt-2 text-ui-micro text-muted">{en?'Worker':'워커'}: {selectedJob.workerId||selectedJob.targetWorkerId||'—'} · {en?'Created':'생성'}: {stamped(selectedJob.createdAt)}

@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react'
 import {t,useLocale,type LocaleKey} from '../i18n'
 
-const labels:Record<string,LocaleKey>={queued:'st.queued',planning:'st.planning',running:'st.running',reviewing:'st.reviewing',repairing:'st.repairing',completed:'st.completed',failed:'st.failed',needs_review:'st.needs_review',budget_exceeded:'st.budget_exceeded',cancelled:'st.cancelled',pending:'st.pending',available:'st.available',ready:'st.ready',answered_unverified:'st.answered_unverified',answered_verified:'st.answered_verified'}
+const labels:Record<string,LocaleKey>={queued:'st.queued',planning:'st.planning',running:'st.running',reviewing:'st.reviewing',repairing:'st.repairing',completed:'st.completed',failed:'st.failed',needs_review:'st.needs_review',budget_exceeded:'st.budget_exceeded',cancelled:'st.cancelled',pending:'st.pending',available:'st.available',ready:'st.ready',answered_unverified:'st.answered_unverified',answered_verified:'st.answered_verified',awaiting_approval:'st.awaiting_approval',exhausted:'st.exhausted',denied:'st.denied',interrupted:'st.interrupted',in_doubt:'st.in_doubt',owner_accepted:'st.owner_accepted',owner_rejected:'st.owner_rejected',observed:'st.observed',applied:'st.applied',verified:'st.verified',superseded:'st.superseded',created:'st.created',corrected:'st.corrected',archived:'st.archived'}
 export function StatusPill({status,children}:{status:string;children?:ReactNode}){
  useLocale()
  const tone=['completed','ready','available'].includes(status)?'bg-emerald-50 text-emerald-700 ring-emerald-100':

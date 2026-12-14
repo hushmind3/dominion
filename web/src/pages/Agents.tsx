@@ -115,11 +115,20 @@ export function AgentsPage() {
   };
   return (
     <div className="w-full px-4 py-4 lg:pb-8">
+      <nav className="mb-4 flex flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-divider pb-2" aria-label={locale === "en" ? "Agents" : "에이전트"}>
+        {([["agents", locale === "en" ? "My agents" : "내 에이전트"], ["channels", locale === "en" ? "Channels" : "채널"]] as const).map(([id, label]) => (
+          <Button key={id} variant="bare" type="button" aria-current={tab === id ? "page" : undefined}
+            onClick={() => setTab(id)}
+            className={"flex min-h-10 shrink-0 items-center rounded-[9px] px-3 py-2 text-ui-xs " + (tab === id ? "bg-brand-subtle font-[650] text-brand-hover" : "text-muted hover:bg-divider-soft")}>
+            {label}
+          </Button>
+        ))}
+      </nav>
       <Headline
         eyebrow={t('ui.eyebrow.agents')}
         title={t('agents.title')}
         description={t('agents.description')}
-        actions={
+        actions={tab === "agents" ? (
           <>
             <Action variant="secondary" onClick={()=>setShowPersonaImport(true)}><FolderInput size={16}/> {t('agents.import')}</Action>
             <Action
@@ -152,17 +161,8 @@ export function AgentsPage() {
               <Plus size={17} /> {t('agents.create')}
             </Action>
           </>
-        }
+        ) : undefined}
       />
-      <nav className="mb-5 flex items-center gap-1 border-b border-divider pb-2" aria-label={locale === "en" ? "Agents" : "에이전트"}>
-        {([["agents", locale === "en" ? "My agents" : "내 에이전트"], ["channels", locale === "en" ? "Channels" : "채널"]] as const).map(([id, label]) => (
-          <Button key={id} variant="bare" type="button" aria-current={tab === id ? "page" : undefined}
-            onClick={() => setTab(id)}
-            className={"flex min-h-10 items-center rounded-[9px] px-3 py-2 text-ui-xs " + (tab === id ? "bg-brand-subtle font-[650] text-brand-hover" : "text-muted hover:bg-divider-soft")}>
-            {label}
-          </Button>
-        ))}
-      </nav>
       {tab === "channels" ? <ChannelsPanel embedded /> : <>
       <div className="mb-5 flex items-center gap-4 rounded-xl border border-brand-wash bg-brand-subtle p-5">
         <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand-wash text-brand">

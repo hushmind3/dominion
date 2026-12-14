@@ -306,11 +306,11 @@ export function ModelHub(){
  ]
  return <div className="w-full px-4 pt-2 pb-5 lg:pt-3">
 
-  <div className="mb-3 flex flex-wrap items-center gap-2">
+  <div className="mb-3 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1">
    <div role="tablist" aria-label="모델 관리" className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
     {tabs.map(item=><Button variant="bare" key={item.id} type="button" role="tab" aria-selected={tab===item.id} onClick={()=>{setTab(item.id);setCategory('all');setQuery('');if(item.id==='account')setBrowseProviderId('')}} className={'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(tab===item.id?'bg-brand text-white':'text-muted-strong hover:bg-surface-warm')}>{item.label}{item.count!==undefined&&<span className={'rounded px-1.5 py-0.5 text-ui-micro '+(tab===item.id?'bg-white/20':'bg-divider-soft text-muted')}>{item.count}</span>}</Button>)}
    </div>
-   <Button type="button" onClick={()=>open()} className="ml-auto inline-flex h-8 items-center gap-2 rounded-lg border border-divider-strong bg-white px-3 text-ui-tiny font-semibold text-ink-soft hover:bg-surface-soft"><Plus size={14}/> {t('models.apiAdd')}</Button>
+   <Button type="button" onClick={()=>open()} className="ml-auto inline-flex h-8 shrink-0 items-center gap-2 rounded-lg border border-divider-strong bg-white px-3 text-ui-tiny font-semibold text-ink-soft hover:bg-surface-soft"><Plus size={14}/> {t('models.apiAdd')}</Button>
    {tab==='mine'&&<><div className="relative min-w-[180px] flex-1 sm:max-w-[280px]"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"/><TextInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('models.providerSearch')} className="!pl-8 !text-ui-xs"/></div>
     {<div className="flex flex-wrap gap-1">{(['all','free','cloud','local'] as const).map(value=><Button variant="bare" key={value} type="button" onClick={()=>setCategory(value)} className={'rounded-lg border px-2.5 py-1.5 text-ui-tiny font-semibold '+(category===value?'border-brand bg-status-danger-surface text-brand-hover':'border-divider bg-white text-muted')}>{value==='local'?'로컬':t(value==='all'?'models.filter.all':value==='free'?'models.filter.free':'models.filter.cloud')}</Button>)}</div>}</>}
   </div>

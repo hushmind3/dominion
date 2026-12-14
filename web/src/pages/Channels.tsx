@@ -39,7 +39,7 @@ const statusKeys:Record<string,LocaleKey>={
  not_started:'conn.status.not_started',stopped:'conn.status.stopped',
 }
 function statusText(status:string){
- return statusKeys[status]?t(statusKeys[status]):status
+ return statusKeys[status]?t(statusKeys[status]):t('st.unknown')
 }
 function ChannelHealth({channel}:{channel:ChannelBinding}){
  const tone=channelStatusTone(channel)

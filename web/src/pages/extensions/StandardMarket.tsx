@@ -80,7 +80,7 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
   {manifest&&<div className="mt-3">
    <div className="flex flex-wrap items-center gap-2 text-ui-xs">
     <strong className="min-w-0 [overflow-wrap:anywhere]">{manifest.name||manifest.repo||manifest.manifestUrl}</strong>
-    <span className="rounded bg-brand-subtle px-1.5 py-px text-ui-tiny font-[650] text-brand-hover">{manifest.kind}</span>
+    <span className="rounded bg-brand-subtle px-1.5 py-px text-ui-tiny font-[650] text-brand-hover">{manifest.kind==='marketplace'?(en?'Marketplace':'마켓'):(en?'Plugin':'플러그인')}</span>
     {manifest.owner&&<span className={marketMetaClass}>{manifest.owner}</span>}
     <span className={marketMetaClass}>{visible.length} / {manifest.plugins.length}{en?' plugins':'개 플러그인'}</span>
     {manifest.repoUrl&&<a href={manifest.repoUrl} target="_blank" rel="noopener noreferrer" className={marketLinkClass}>
@@ -104,13 +104,13 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
        {entry.version&&<span className={marketMetaClass+' shrink-0'}>v{entry.version}</span>}
        {entry.author&&<span className={marketMetaClass+' ml-auto shrink-0'}>{entry.author}</span>}
       </div>
-      {entry.description&&<p className="line-clamp-3 min-h-[3.9em] text-ui-tiny leading-[1.5] text-muted">{entry.description}</p>}
+      {entry.description&&<p className="line-clamp-3 text-ui-tiny leading-[1.5] text-muted">{entry.description}</p>}
       <div className="flex flex-wrap gap-1">
        {entry.category&&<span className={kindChipClass}>{entry.category}</span>}
        {(entry.tags||[]).slice(0,3).map(tag=><span key={tag} className={kindChipClass}>{tag}</span>)}
-       {entry.skills&&<span className={kindChipClass}>Skills</span>}
-       {entry.commands&&<span className={kindChipClass}>Commands</span>}
-       {entry.agents&&<span className={kindChipClass}>Agents</span>}
+       {entry.skills&&<span className={kindChipClass}>{en?'Skills':'스킬'}</span>}
+       {entry.commands&&<span className={kindChipClass}>{en?'Commands':'명령'}</span>}
+       {entry.agents&&<span className={kindChipClass}>{en?'Agents':'에이전트'}</span>}
        {Boolean(entry.mcpServers)&&<span className={kindChipClass}>MCP</span>}
       </div>
       <div className="mt-auto flex items-center justify-end gap-2 border-t border-divider-soft pt-2.5">
@@ -125,7 +125,7 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
      </article>
     })}
    </div>
-   {!visible.length&&<p role="status" className="p-6 text-center text-ui-xs text-muted">{en?'No plugins match the filter.':'거르기에 맞는 플러그인이 없습니다.'}</p>}
+   {!visible.length&&<p role="status" className="p-4 text-center text-ui-xs text-muted">{en?'No plugins match the filter.':'거르기에 맞는 플러그인이 없습니다.'}</p>}
   </div>}
  </section>
 }

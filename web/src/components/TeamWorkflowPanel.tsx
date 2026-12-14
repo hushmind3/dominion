@@ -3,6 +3,7 @@ import {Check,ChevronDown,ChevronRight,GitBranch,Layers3,MessageSquare,RefreshCw
 import {get,post} from '../api'
 import {useLocale} from '../i18n'
 import {Panel,useRemote} from './UI'
+import {statusLabel} from './StatusPill'
 import {classifyTeamReview} from './teamOutcome'
 import {dependencyLevels} from '../utils/intelligenceView'
 
@@ -256,7 +257,7 @@ export function TeamWorkflowPanel({jobs,filterSessionId,agentNames}:{jobs?:Job[]
     <h3 className="mb-2 flex items-center gap-2 !text-ui-xs font-bold"><Layers3 size={14}/>{en?'Standalone external inspections':'독립 외부 조사 기록'}</h3>
     <div className="space-y-2">{standaloneExternal.map(job=><div key={job.id} className="rounded-lg border border-divider-soft bg-white p-3">
      <div className="flex flex-wrap justify-between gap-2 text-ui-tiny"><strong className="min-w-0 break-words">{job.input?.prompt||job.id}</strong>
-      <span className={'shrink-0 rounded border px-2 py-0.5 '+stateClass(job.status)}>{job.status}</span></div>
+      <span className={'shrink-0 rounded border px-2 py-0.5 '+stateClass(job.status)}>{statusLabel(job.status)}</span></div>
      <ExternalContinuation job={job} onCreated={refresh}/>
      {job.error&&<p className="mt-1 text-ui-tiny text-rose-700">{job.error}</p>}
     </div>)}</div>

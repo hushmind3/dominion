@@ -3,6 +3,7 @@ import {CheckCircle2,Copy,ExternalLink,Github,Link2,RefreshCcw,Settings2,Unlink}
 import {del,get,openOAuth,post} from '../api'
 import {Action,Notice,Panel,StateTag,useRemote} from './UI'
 import {t} from '../i18n'
+import {statusLabel} from './StatusPill'
 
 type Provider={id:string;name:string;configured:boolean;connected:boolean;account?:string|null;scope?:string;callback?:string;credentialSource?:'application'|'local'|'github-cli'|'missing'}
 type Account={provider:string;displayName:string;hasToken:boolean;scopes:string}
@@ -81,7 +82,7 @@ export function ConnectedAccounts(){
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><h3 className="text-base font-bold text-ink">{t('conn.quick.githubCliTitle')}</h3>
      <p role="status" className="mt-1 text-sm text-muted">{githubCli.message||t('conn.quick.githubCliStarting')}</p></div>
-    <StateTag online={githubCli.status==='completed'}>{githubCli.status}</StateTag>
+    <StateTag online={githubCli.status==='completed'}>{statusLabel(githubCli.status)}</StateTag>
    </div>
    {githubCli.userCode&&<div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-active p-4">
     <div className="min-w-0">

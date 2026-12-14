@@ -10,6 +10,7 @@ import {GrowthDashboard} from './memory/Growth'
 import {SystemPromptPanel} from './memory/SystemPromptPanel'
 import {HarnessPromptsPanel} from './memory/HarnessPromptsPanel'
 import {SourceEvidence} from './memory/SourceEvidence'
+import {statusLabel} from '../components/StatusPill'
 
 type Memory={
  id:string;text:string;scope?:string;agentId?:string;sessionId?:string;partitionKey?:string;
@@ -29,7 +30,7 @@ function MemoryTransitionEvents({id,locale}:{id:string;locale:string}){
  const history=useRemote<{events:MemoryTransition[]}>(`/api/memory/transitions/${encodeURIComponent(id)}`,{events:[]},false)
  if(history.loading&&!history.value.events.length)return <span>{locale==='en'?'Loading revision history…':'변경 이력 불러오는 중…'}</span>
  if(!history.value.events.length)return null
- return <div className="mt-2 grid gap-2">{history.value.events.map(event=><article key={event.id} className="grid gap-1 rounded-lg bg-surface-active p-2 text-xs"><span>{displayTime(event.occurredAt)} · {event.kind}</span><span>{locale==='en'?'Before':'이전'}: {event.before?.text}</span><span>{locale==='en'?'After':'변경 후'}: {event.after?.text}</span>{event.evidenceQuote&&<blockquote>{event.evidenceQuote}</blockquote>}{event.sourceMessageIds?.length>0&&<SourceEvidence ids={event.sourceMessageIds}/>}</article>)}</div>
+ return <div className="mt-2 grid gap-2">{history.value.events.map(event=><article key={event.id} className="grid gap-1 rounded-lg bg-surface-active p-2 text-xs"><span>{displayTime(event.occurredAt)} · {statusLabel(event.kind)}</span><span>{locale==='en'?'Before':'이전'}: {event.before?.text}</span><span>{locale==='en'?'After':'변경 후'}: {event.after?.text}</span>{event.evidenceQuote&&<blockquote>{event.evidenceQuote}</blockquote>}{event.sourceMessageIds?.length>0&&<SourceEvidence ids={event.sourceMessageIds}/>}</article>)}</div>
 }
 type MemoryTransition={id:string;fromMemoryId:string;toMemoryId:string;occurredAt:string;kind:string;sourceMessageIds:string[];evidenceQuote:string;before:Memory;after:Memory}
 const statusLabels:Record<string,LocaleKey>={active:'memory.status.active',archived:'memory.status.archived',superseded:'memory.status.superseded',deleted:'memory.status.deleted',draft:'memory.status.draft',excluded:'memory.status.excluded'}
@@ -93,23 +94,23 @@ export function MemoryPage(){
   try{await del('/api/memories/'+encodeURIComponent(id));await memories.reload()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <div className="w-full px-4 py-4 lg:pb-8">
-  <Headline eyebrow={t('ui.eyebrow.memory')} title={t('memory.title')} description={t('memory.description')}/>
-  <Notice message={error||memories.error||agents.error}/>
-  {notice&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{notice}</div>}
-  <div role="tablist" aria-label={locale==='en'?'Memory settings':'메모리 설정'} className="mb-5 flex flex-wrap gap-2 border-b border-divider pb-3">
+  <div role="tablist" aria-label={locale==='en'?'Memory settings':'메모리 설정'} className="mb-4 flex flex-nowrap gap-1 overflow-x-auto whitespace-nowrap border-b border-divider pb-2">
    <button type="button" role="tab" aria-selected={tab==='memories'} onClick={()=>setTab('memories')}
-    className={'rounded-lg px-4 py-2 text-sm font-semibold '+(tab==='memories'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
+    className={'shrink-0 rounded-lg px-3 py-2 text-ui-xs font-semibold '+(tab==='memories'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
     {locale==='en'?'Memories':'기억'}
    </button>
    <button type="button" role="tab" aria-selected={tab==='systemPrompt'} onClick={()=>setTab('systemPrompt')}
-    className={'rounded-lg px-4 py-2 text-sm font-semibold '+(tab==='systemPrompt'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
+    className={'shrink-0 rounded-lg px-3 py-2 text-ui-xs font-semibold '+(tab==='systemPrompt'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
     {locale==='en'?'System prompt':'시스템 프롬프트'}
    </button>
    <button type="button" role="tab" aria-selected={tab==='harness'} onClick={()=>setTab('harness')}
-    className={'rounded-lg px-4 py-2 text-sm font-semibold '+(tab==='harness'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
+    className={'shrink-0 rounded-lg px-3 py-2 text-ui-xs font-semibold '+(tab==='harness'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
     <SlidersHorizontal size={14} className="mr-1 inline"/>{locale==='en'?'Execution prompts':'실행 지침'}
    </button>
   </div>
+  <Headline eyebrow={t('ui.eyebrow.memory')} title={t('memory.title')} description={t('memory.description')}/>
+  <Notice message={error||memories.error||agents.error}/>
+  {notice&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{notice}</div>}
   {tab==='systemPrompt'?<SystemPromptPanel/>:tab==='harness'?<HarnessPromptsPanel/>:<>
   <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
    <Panel className="min-w-0 p-5">
@@ -133,7 +134,7 @@ export function MemoryPage(){
       <div className="flex flex-wrap gap-2"><Button type="button" variant="primary" disabled={busy||!editText.trim()||editText.trim()===m.text.trim()} onClick={()=>void correct(m.id)}><Check size={14}/> {t('memory.update')}</Button><Button type="button" variant="ghost" disabled={busy} onClick={()=>{setEditingId('');setEditText('')}}>{t('memory.cancel')}</Button></div>
      </div>:<p className="whitespace-pre-wrap">{m.text}</p>}
      <div className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted"><span>{t('memory.source')} {sourceLabels[m.source??'user']?t(sourceLabels[m.source??'user'] as LocaleKey):m.source}</span><span>{t('memory.importance')} {typeof m.importance==='number'?m.importance.toFixed(2):t('memory.time.none')}</span><span>{t('memory.lastUsed')} {displayTime(m.lastUsedAt)}</span></div>
-     <details className="mt-2 text-xs text-ink-muted"><summary className="cursor-pointer">{t('memory.evidence')}</summary><div className="mt-2 grid gap-2 break-all"><span>{t('memory.created')} {displayTime(m.createdAt)}</span>{m.validFrom&&<span>{t('memory.validFrom')} {displayTime(m.validFrom)}</span>}{m.validUntil&&<span>{t('memory.validUntil')} {displayTime(m.validUntil)}</span>}{m.supersededAt&&<span>{t('memory.supersededAt')} {displayTime(m.supersededAt)}</span>}{m.supersededBy&&<span>{t('memory.supersededBy')} <code>{m.supersededBy}</code></span>}{m.changeKind&&<span>{t('memory.changeKind')} {m.changeKind}</span>}<span>{t('memory.verification')} {m.verification==='source_quote'?t('memory.verification.sourceQuote'):m.verification||t('memory.time.none')}</span>{m.partitionKey&&<span>{t('memory.workspace')} {m.partitionKey}</span>}{m.sessionId&&<span>{t('memory.sessionId')} {m.sessionId}</span>}{m.sourceMessageIds?.length?<><span>{t('memory.sourceMessages')}</span><SourceEvidence ids={m.sourceMessageIds}/></>:null}{m.sourceAttachmentIds?.length?<div className="grid gap-1"><span>{t('memory.attachments')}</span>{m.sourceAttachmentIds.map(id=><a key={id} className="text-brand-warm underline" href={'/api/attachments/'+encodeURIComponent(id)+'/content'} target="_blank" rel="noreferrer">{m.attachmentName||id}</a>)}</div>:null}{m.evidenceQuote&&<blockquote>{m.evidenceQuote}</blockquote>}{m.changeSourceMessageIds&&m.changeSourceMessageIds.length>0&&<><span>{t('memory.changeSource')}</span><SourceEvidence ids={m.changeSourceMessageIds}/></>}{m.changeEvidenceQuote&&<blockquote>{m.changeEvidenceQuote}</blockquote>}{m.archiveReason||m.forgetReason?<span>{t('memory.archiveReason')} {m.archiveReason??m.forgetReason}</span>:null}{m.expiresAt&&<span>{t('memory.expires')} {displayTime(m.expiresAt)}</span>}</div></details>
+     <details className="mt-2 text-xs text-ink-muted"><summary className="cursor-pointer">{t('memory.evidence')}</summary><div className="mt-2 grid gap-2 break-all"><span>{t('memory.created')} {displayTime(m.createdAt)}</span>{m.validFrom&&<span>{t('memory.validFrom')} {displayTime(m.validFrom)}</span>}{m.validUntil&&<span>{t('memory.validUntil')} {displayTime(m.validUntil)}</span>}{m.supersededAt&&<span>{t('memory.supersededAt')} {displayTime(m.supersededAt)}</span>}{m.supersededBy&&<span>{t('memory.supersededBy')} <code>{m.supersededBy}</code></span>}{m.changeKind&&<span>{t('memory.changeKind')} {statusLabel(m.changeKind)}</span>}<span>{t('memory.verification')} {m.verification==='source_quote'?t('memory.verification.sourceQuote'):m.verification||t('memory.time.none')}</span>{m.partitionKey&&<span>{t('memory.workspace')} {m.partitionKey}</span>}{m.sessionId&&<span>{t('memory.sessionId')} {m.sessionId}</span>}{m.sourceMessageIds?.length?<><span>{t('memory.sourceMessages')}</span><SourceEvidence ids={m.sourceMessageIds}/></>:null}{m.sourceAttachmentIds?.length?<div className="grid gap-1"><span>{t('memory.attachments')}</span>{m.sourceAttachmentIds.map(id=><a key={id} className="text-brand-warm underline" href={'/api/attachments/'+encodeURIComponent(id)+'/content'} target="_blank" rel="noreferrer">{m.attachmentName||id}</a>)}</div>:null}{m.evidenceQuote&&<blockquote>{m.evidenceQuote}</blockquote>}{m.changeSourceMessageIds&&m.changeSourceMessageIds.length>0&&<><span>{t('memory.changeSource')}</span><SourceEvidence ids={m.changeSourceMessageIds}/></>}{m.changeEvidenceQuote&&<blockquote>{m.changeEvidenceQuote}</blockquote>}{m.archiveReason||m.forgetReason?<span>{t('memory.archiveReason')} {m.archiveReason??m.forgetReason}</span>:null}{m.expiresAt&&<span>{t('memory.expires')} {displayTime(m.expiresAt)}</span>}</div></details>
      <MemoryTransitionHistory id={m.id}/>
     </Panel>)}</div>
     {filtered.length>visibleLimit&&<Button variant="secondary" className="w-full" onClick={()=>setVisibleLimit(value=>value+40)}>{t('memory.showMore',{count:filtered.length-visibleLimit})}</Button>}

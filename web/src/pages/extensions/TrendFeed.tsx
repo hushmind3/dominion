@@ -43,7 +43,7 @@ export function TrendFeed(){
    setInstalls(current=>({...current,[item.id]:{status:'error',message:(e as Error).message}}))
   }
  }
- return <section aria-label={en?'AI trends':'AI 트렌드'} className="mt-6 border-t border-divider pt-3.5">
+ return <section aria-label={en?'AI trends':'AI 트렌드'}>
   <div className="mb-2 flex flex-wrap items-center gap-2">
    <span className={marketLabelClass}><Sparkles size={15}/>{en?'AI trends':'AI 트렌드'} · dominionai.kr</span>
    {feed.value.generatedAt&&<span className={marketMetaClass}>{en?'updated':'갱신'} {feed.value.generatedAt.slice(5,16).replace('T',' ')}</span>}

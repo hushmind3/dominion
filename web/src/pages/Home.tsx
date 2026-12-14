@@ -34,7 +34,7 @@ export function HomePage({navigate,pendingApprovals=0}:{navigate:(page:Destinati
   </div>}
   {dashboardError&&<div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-ui-xs text-rose-700"><span>{t('dashboard.loadError')}</span><Button type="button" onClick={reloadDashboard} className="rounded-lg border border-rose-200 px-3 py-1.5 text-ui-xs font-semibold hover:bg-white">{t('dashboard.reload')}</Button></div>}
   {dashboardLoading&&!dashboardError&&<p role="status" className="mb-3 text-ui-tiny text-muted">{t('dashboard.loading')}</p>}
-  {usage.value.calls>0&&<section className="mt-5 rounded-xl border border-divider bg-white px-4 py-3" data-cache-hit-rate>
+  {usage.value.calls>0&&<section className="rounded-xl border border-divider bg-white px-4 py-3" data-cache-hit-rate>
    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ui-xs">
     <strong className="text-ui-sm">{t('dashboard.usage')}</strong>
     <span className="text-muted">{t('dashboard.usage.calls',{count:usage.value.calls.toLocaleString(),tokens:(usage.value.totalTokens||0).toLocaleString()})}</span>

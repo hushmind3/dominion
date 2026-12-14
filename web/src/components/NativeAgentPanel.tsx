@@ -4,6 +4,7 @@ import {get, post, resolveApproval, type Provider} from '../api'
 import {useLocale} from '../i18n'
 import {ExecutionInsights} from './ExecutionInsights'
 import {RunEventTimeline} from './RunEventTimeline'
+import {statusLabel} from './StatusPill'
 
 type SdkState = {state: string; detail?: {call_id?: string; tool?: string}}
 type SdkRun = {
@@ -152,7 +153,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
       aria-pressed={run?.id===item.id} onClick={()=>void selectHistory(item.id)}
       className={'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-ui-tiny '+(run?.id===item.id?'bg-brand-subtle':'bg-surface-soft hover:bg-surface-warm')}>
       <span className="min-w-0 flex-1 truncate">{item.instruction||item.id}</span>
-      <span className="shrink-0 text-muted">{item.status}</span>
+      <span className="shrink-0 text-muted">{statusLabel(item.status)}</span>
      </button>)}
     {!history.length&&<p className="text-ui-tiny text-muted">{en?'No previous runs':'이전 실행이 없습니다.'}</p>}
    </div>}

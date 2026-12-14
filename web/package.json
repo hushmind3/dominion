@@ -28,7 +28,7 @@
     "dist:mac": "node ../scripts/build-desktop.mjs --bundles app,dmg",
     "dist:windows": "node ../scripts/build-desktop.mjs --bundles nsis,msi",
     "gate:frontend": "node ../scripts/check-frontend-consistency.mjs",
-    "test:ia": "node --experimental-strip-types --test tests/ia-contract.test.mjs tests/connections-ui.test.mjs tests/stage-hij.test.mjs"
+    "test:ia": "node --experimental-strip-types --test tests/ia-contract.test.mjs tests/connections-ui.test.mjs tests/stage-hij.test.mjs tests/ux-contract.test.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",
