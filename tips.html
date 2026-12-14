@@ -160,7 +160,7 @@
 
     <ul class="posts">
       <li>
-        <a class="post-link" href="/muse.html" data-postlink>
+        <a class="post-link" href="/tips/muse.html" data-postlink>
           <div class="post-top">
             <span class="badge">Meta Muse</span>
             <span class="post-date">2026-12-15</span>
@@ -278,7 +278,7 @@
     });
     /* 글 링크에 현재 언어를 실어 보낸다 */
     [].slice.call(document.querySelectorAll('[data-postlink]')).forEach(function (a) {
-      a.setAttribute('href', lang === 'ko' ? '/muse.html' : '/muse.html?lang=' + lang);
+      a.setAttribute('href', lang === 'ko' ? '/tips/muse.html' : '/tips/muse.html?lang=' + lang);
     });
     try { localStorage.setItem('tips-lang', lang); } catch (e) {}
     if (syncUrl) {
