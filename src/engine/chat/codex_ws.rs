@@ -593,7 +593,7 @@ async fn receive_completion(
     let mut completion = Completion::default();
     loop {
         if state.is_cancelled(session_id) {
-            return Err(WsError::Fatal("실행이 중단되었습니다.".into()));
+            return Err(WsError::Fatal(super::provider::CANCELLED_MESSAGE.into()));
         }
         let receive = tokio::time::timeout(IDLE_TIMEOUT, socket.next());
         tokio::pin!(receive);
@@ -603,7 +603,7 @@ async fn receive_completion(
                     .map_err(|_| WsError::Fallback("Codex WebSocket 응답 시간 초과".to_string()))?,
                 _ = tokio::time::sleep(Duration::from_millis(100)) => {
                     if state.is_cancelled(session_id) {
-                        return Err(WsError::Fatal("실행이 중단되었습니다.".into()));
+                        return Err(WsError::Fatal(super::provider::CANCELLED_MESSAGE.into()));
                     }
                 }
             }
@@ -646,38 +646,22 @@ async fn receive_completion(
         };
         match piece["type"].as_str().unwrap_or("") {
             "response.output_text.delta" => {
-                let delta = piece["delta"].as_str().unwrap_or("");
-                if !delta.is_empty() {
-                    if completion.first_delta_ms.is_none() {
-                        completion.first_delta_ms = Some(started.elapsed().as_millis() as u64);
-                    }
-                    completion.content.push_str(delta);
+                if super::provider::push_text_delta(&mut completion, tx, started,
+                    piece["delta"].as_str().unwrap_or("")) {
                     *output_started = true;
-                    let _ = tx.send(json!({"type":"text","text":delta}));
                 }
             }
             "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => {
-                let delta = piece["delta"].as_str().unwrap_or("");
-                if !delta.is_empty() {
-                    if completion.first_delta_ms.is_none() {
-                        completion.first_delta_ms = Some(started.elapsed().as_millis() as u64);
-                    }
-                    completion.reasoning.push_str(delta);
+                if super::provider::push_reasoning_delta(&mut completion, tx, started,
+                    piece["delta"].as_str().unwrap_or("")) {
                     *output_started = true;
-                    let _ = tx.send(json!({"type":"reasoning","text":delta}));
                 }
             }
             "response.output_item.done" => {
                 if let Some(item) = piece.get("item") {
-                    for call in super::provider::codex_tool_calls(std::slice::from_ref(item)) {
+                    if super::provider::merge_codex_tool_calls(
+                        &mut completion, std::slice::from_ref(item)) {
                         *output_started = true;
-                        if !completion
-                            .tool_calls
-                            .iter()
-                            .any(|existing| existing.id == call.id)
-                        {
-                            completion.tool_calls.push(call);
-                        }
                     }
                 }
             }
@@ -687,28 +671,8 @@ async fn receive_completion(
                     .as_array()
                     .cloned()
                     .unwrap_or_default();
-                for call in super::provider::codex_tool_calls(&output) {
-                    if !completion
-                        .tool_calls
-                        .iter()
-                        .any(|existing| existing.id == call.id)
-                    {
-                        completion.tool_calls.push(call);
-                    }
-                }
-                if let Some(usage) = piece["response"]["usage"].as_object() {
-                    completion.cached_prompt_tokens =
-                        super::provider::cached_prompt_tokens(&json!(usage));
-                    completion.prompt_tokens =
-                        usage.get("input_tokens").and_then(Value::as_u64).unwrap_or(0);
-                    completion.completion_tokens =
-                        usage.get("output_tokens").and_then(Value::as_u64).unwrap_or(0);
-                    completion.usage = usage
-                        .get("total_tokens")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(completion.prompt_tokens + completion.completion_tokens);
-                    completion.usage_exact = true;
-                }
+                super::provider::merge_codex_tool_calls(&mut completion, &output);
+                super::provider::apply_codex_usage(&mut completion, &piece["response"]);
                 if response_id.is_empty() {
                     return Err(WsError::Fallback(
                         "Codex WebSocket 응답에 ID가 없습니다.".to_string(),
@@ -749,7 +713,9 @@ async fn receive_completion(
                         "Codex 이전 응답 없음: {message}"
                     )));
                 }
-                return Err(WsError::Fatal(format!("Codex: {message}")));
+                return Err(WsError::Fatal(
+                    super::provider::codex_terminal_error(&piece).unwrap(),
+                ));
             }
             _ => {}
         }

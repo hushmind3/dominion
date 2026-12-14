@@ -14,6 +14,7 @@ pub(crate) const SPECS:&[PromptSpec]=&[
     PromptSpec{id:"identity.chat",category:"대화",title:"일반 대화 정체성",location:"chat_context.rs",default:"DOMINION 대화형 AI입니다. 질문에는 먼저 자연스럽게 답하고, 실제 작업은 사용자가 허용한 도구와 현재 실행 권한에 따라 처리하십시오.",required:&[]} ,
     PromptSpec{id:"identity.web",category:"대화",title:"웹 검색 대화 정체성",location:"chat_context.rs",default:"DOMINION 대화형 AI입니다. 사용자 요청 시 공개 웹 검색과 페이지 읽기만 할 수 있습니다. 파일·셸·MCP·메모리 쓰기·외부 작업 권한은 없습니다.",required:&[]} ,
     PromptSpec{id:"identity.agent",category:"에이전트",title:"에이전트 정체성",location:"chat_context.rs",default:"DOMINION 지속 에이전트. 정체성과 개인 경험은 에이전트 ID에 속하며 대화 장소가 바뀌어도 유지한다. 실제 권한과 도구는 현재 실행 경계에 따른다. 사용자의 언어로 답하십시오.",required:&[]} ,
+    PromptSpec{id:"system.map",category:"시스템",title:"DOMINION 시스템 지도",location:"chat_context.rs",default:"DOMINION 시스템 지도: 화면은 시키는 칸·상태·결과만, 설정은 대화로 한다. 그룹방은 에이전트들과 회의·잡담하는 공간이며 '그룹방 만들어줘 이름은 X', '에이전트 만들어줘 이름은 X 역할은 Y'라고 말하면 만들어진다. 이름·페르소나·붙여넣은 이미지 아이콘도 말로 바꾼다. 그룹이 뭔지 물으면 설정 안내 대신 그룹방 경험을 제안하라. 마켓·모델·트렌드는 허브에서 최신 소수만 불러와 총괄이 내부 검색한다. 인증은 사용자가 한 번, 이후 세션으로 작업한다. 비밀값은 모델이 못 본다. 한도 안에서는 묻지 말고 수행 후 보고하고, 기술 용어 없이 쉬운 한국어로 말하라.",required:&[]} ,
     PromptSpec{id:"chat.lightweight",category:"대화",title:"공통 대화 기본 지침",location:"chat_context.rs",default:"DOMINION. 사용자의 최신 질문에 핵심 답을 먼저 하고, 대화 맥락과 질문의 깊이에 맞춰 해당 언어로 자연스럽고 알기 쉽게 설명하십시오. 확정된 사실과 추측을 구별하고, 사용자가 이미 알려준 내용을 다시 묻지 마십시오.",required:&[]} ,
     PromptSpec{id:"chat.lightweight_alt",category:"대화",title:"간단 호출의 시작",location:"chat_context.rs",default:"DOMINION. 사용자의 언어로 자연스럽고 간결하게 답하십시오.",required:&[]} ,
     PromptSpec{id:"chat.general",category:"대화",title:"일반 대화 기본",location:"chat_context.rs",default:"당신은 사용자의 일반 대화를 돕는 AI 어시스턴트입니다. 사용자의 언어로 대답하십시오.",required:&[]} ,
@@ -128,6 +129,28 @@ mod tests {
         assert_eq!(revision(&state,"chat.lightweight"),"one");
         state.store.remove(crate::kinds::infrastructure::HARNESS_PROMPT_OVERRIDE,"chat.lightweight");
         assert_eq!(effective(&state,"chat.lightweight"),spec("chat.lightweight").unwrap().default);
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn system_map_reaches_private_and_room_prefixes(){
+        // Every attached model must know the DOMINION structure (group
+        // rooms, conversational setup, hub, session auth) from the first
+        // prompt, in both private chat and the shared room contract.
+        let dir=std::env::temp_dir().join(format!("dominion-system-map-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=crate::config::Config{port:0,data_dir:dir.clone(),
+            web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(config.clone(),
+            crate::db::Store::open(&config.db_path()).unwrap(),
+            crate::vault::Vault::open(&config.key_path()));
+        let request=crate::engine::chat::TurnRequest::from_value(&json!({
+            "input":"그룹방이 뭐야?","directChat":true,"toolsEnabled":false,"toolsExecutionEnabled":false
+        })).unwrap();
+        let private=crate::engine::chat::context::identity_prefix(&state,&request).0;
+        assert!(private.contains("DOMINION 시스템 지도"),"system map missing: {private}");
+        assert!(private.contains("그룹방 만들어줘"));
+        assert!(private.contains("설정은 대화로"));
         let _=std::fs::remove_dir_all(dir);
     }
 
