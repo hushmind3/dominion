@@ -240,6 +240,14 @@ fn work_status_message_at(
         if let Some(g) = gist(j) { line.push_str(&format!(": {g}")); }
         if let Some(r) = fail_reason(j) { line.push_str(&format!(": {r}")); }
         if ACTIVE.contains(&status(j)) {
+            // Status answers state, step progress and whether the
+            // user is needed. Steps are spoken only when the plan
+            // size is actually recorded — never a fake percentage.
+            let total = j["stepTotal"].as_u64().unwrap_or(0);
+            if total > 0 {
+                let done = j["stepIndex"].as_u64().unwrap_or(0).min(total);
+                line.push_str(&format!(" · {total}단계 중 {done}단계 끝"));
+            }
             if let Some(min) = age_min(j, "createdAt").filter(|m| *m >= 1) {
                 line.push_str(&format!(" · {}", span(min)));
             }
@@ -876,6 +884,22 @@ mod tests {
             < msg.find("조용한 작업0").unwrap(), "{msg}");
         assert!(msg.contains("2건 더 있어"), "{msg}");
         assert!(!msg.contains("멈췄"), "{msg}");
+        // Step progress is spoken only when the plan size is
+        // recorded; unknown plans get no fake percentage, and an
+        // over-run index is clamped to the recorded total.
+        let stepped = vec![
+            json!({"status":"running","stepIndex":3,"stepTotal":8,
+                "input":{"goal":"단계 작업"}}),
+            json!({"status":"running","stepIndex":0,"stepTotal":0,
+                "input":{"goal":"계획 없는 작업"}}),
+            json!({"status":"running","stepIndex":99,"stepTotal":4,
+                "input":{"goal":"넘친 작업"}}),
+        ];
+        let msg = work_status_message(&stepped, &[]);
+        assert!(msg.contains("8단계 중 3단계 끝"), "{msg}");
+        assert!(msg.contains("4단계 중 4단계 끝"), "{msg}");
+        assert!(!msg.contains('%'), "{msg}");
+        assert_eq!(msg.matches("단계 끝").count(), 2, "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {

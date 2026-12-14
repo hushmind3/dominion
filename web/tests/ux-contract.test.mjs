@@ -363,6 +363,12 @@ test('background tray stays quiet and chat-first',()=>{
  // while spoken status still names it.
  assert.match(tray,/확인 필요 \$\{needsYou\}/)
  assert.match(shell,/const count=entry\.id==='settings'\?pending:0/)
+ // Loop62: status answers state, step progress and needs-you.
+ // Steps show only when the plan size is recorded; no fake %.
+ assert.match(tray,/stepTotal\?:number/)
+ assert.match(tray,/단계 중 \$\{done\}단계 끝/)
+ assert.match(tray,/Math\.min\(job\.stepIndex\|\|0,total\)/)
+ assert.doesNotMatch(tray,/stepTotal[^\\n]*%|%[^\\n]*stepTotal/)
 })
 
 // Loop39: ask progress by talking. Status reads job records through

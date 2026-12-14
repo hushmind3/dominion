@@ -12,6 +12,8 @@ type TrayJob={
  createdAt?:string
  updatedAt?:string
  sessionId?:string
+ stepIndex?:number
+ stepTotal?:number
  error?:string
  input?:{goal?:string;prompt?:string;sessionId?:string}
  result?:{summary?:string;answer?:string;synthesis?:string;report?:string}
@@ -62,6 +64,13 @@ const waited=(at?:string,en=false)=>{
 const runningSpan=(job:TrayJob,en=false)=>{
  if(!ACTIVE.has(job.status||''))return ''
  const parts:string[]=[]
+ // Step progress only when the plan size is recorded — state,
+ // progress and needs-you at a glance, never a fake percentage.
+ const total=job.stepTotal||0
+ if(total>0){
+  const done=Math.min(job.stepIndex||0,total)
+  parts.push(en?`${done} of ${total} steps done`:`${total}단계 중 ${done}단계 끝`)
+ }
  const elapsed=ageMin(job.createdAt)
  if(elapsed>=1)parts.push(elapsed<60
   ?(en?`${elapsed}m in`:`${elapsed}분째`)
