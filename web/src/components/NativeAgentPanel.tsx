@@ -136,7 +136,7 @@ export function NativeAgentPanel(_props:{providers:Provider[]}){
   <div className="border-b border-divider-soft px-4 py-2">
    <button type="button" onClick={()=>setHistoryOpen(v=>!v)} aria-expanded={historyOpen}
     className="flex w-full items-center justify-between text-ui-tiny text-muted-strong">
-    <span>{tx('nativeagent.previous.sdk.runs.8fc2ea')} ({history.length})</span>
+    <span>{tx('nativeagent.previous.sdk.runs.8fc2ea')}</span>
     {historyOpen?'▴':'▾'}
    </button>
    {historyOpen&&<div className="mt-2 max-h-44 space-y-1 overflow-y-auto">
@@ -144,7 +144,7 @@ export function NativeAgentPanel(_props:{providers:Provider[]}){
     {history.map(item=><button type="button" key={item.id}
       aria-pressed={run?.id===item.id} onClick={()=>void selectHistory(item.id)}
       className={'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-ui-tiny '+(run?.id===item.id?'bg-brand-subtle':'bg-surface-soft hover:bg-surface-warm')}>
-      <span className="min-w-0 flex-1 truncate">{item.instruction||item.id}</span>
+      <span className="min-w-0 flex-1 truncate">{item.instruction||tx('nativeagent.previous.sdk.runs.8fc2ea')}</span>
       <span className="shrink-0 text-muted">{statusLabel(item.status)}</span>
      </button>)}
     {!history.length&&<p className="text-ui-tiny text-muted">{tx('nativeagent.no.previous.runs.191383')}</p>}
@@ -188,7 +188,7 @@ export function NativeAgentPanel(_props:{providers:Provider[]}){
       {tx('nativeagent.review.before.allowing.this.action.f020a0')}
      </div>
      <div className="mt-2 text-ui-tiny font-semibold">{call.name}</div>
-     <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-canvas p-3 text-ui-tiny">{JSON.stringify(call.arguments,null,2)}</pre>
+     <Folded className="mt-2 text-ui-tiny text-muted" summaryClassName="cursor-pointer select-none" label={tx('common.more')}><pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-canvas p-3 text-ui-tiny">{JSON.stringify(call.arguments,null,2)}</pre></Folded>
      <button type="button" disabled={busy} onClick={()=>void action('approve')}
       className="mt-3 flex items-center gap-2 rounded-lg bg-brand-warm px-3 py-2 text-ui-tiny font-semibold text-white">
       <Check size={14}/>{tx('nativeagent.approve.this.action.only.40b91e')}

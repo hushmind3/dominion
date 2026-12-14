@@ -217,6 +217,8 @@ export const uiExtraEn3 = {
   'modelexp.model.to.continue.after.runner.installation.06a1f7': "Model to continue after runner installation · {v0}",
   'modelexp.continue.launch.setup.c00691': "Continue launch setup",
   'modelexp.waiting.to.auto.launch.after.download.v0.v1.bec9bd': "Waiting to auto-launch after download · {v0} · {v1}",
+  'modelexp.waiting.auto.launch': "Will start automatically when the download finishes",
+  'modelexp.continue.after.runner': "You can continue after installing the runner",
   'modelexp.cancel.auto.launch.keep.download.61dd01': "Cancel auto-launch (keep download)",
   'modelexp.model.launch.failed.f3c261': "Model launch failed",
   'modelexp.memory.may.be.insufficient.try.selecting.a.s.235d1d': "Memory may be insufficient. Try selecting a smaller quantized model.",

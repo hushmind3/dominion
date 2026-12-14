@@ -927,3 +927,19 @@ test('stage24 consumer id and number guards',()=>{
  const team=read('../src/components/TeamWorkflowPanel.tsx')
  assert.doesNotMatch(team,/frozen\.patch|technical\.receipt|technical\.job\.id|JSON\.stringify\(job\.result|goal\|\|team\.id|report\.stepId|external\.receipt|continued\.from/)
 })
+
+// Front stage25: model explorer, autonomous work, execution decisions and
+// session usage show no raw ids, revision/count numbers or token breakdowns.
+test('stage25 consumer id and number guards',()=>{
+ const explorer=read('../src/components/ModelExplorer.tsx')
+ assert.doesNotMatch(explorer,/installed\.length\}<\/span>|pendingEngineLaunch\.id\}|pendingLaunch\.repo|pendingLaunch\.optionId/)
+ const native=read('../src/components/NativeAgentPanel.tsx')
+ assert.doesNotMatch(native,/history\.length\)\}<\/span>|item\.instruction\|\|item\.id/)
+ assert.match(native,/Folded[^>]*common\.more/)
+ const decisions=read('../src/components/ExecutionDecisionDetails.tsx')
+ assert.doesNotMatch(decisions,/policyRevision|completedOperationIds|pendingOperationIds|recorded\.adaptations|c\.strategyId|dependsOn/)
+ const usage=read('../src/pages/chat/SessionUsage.tsx')
+ assert.doesNotMatch(usage,/sessuse\.v0\.model\.calls|sessuse\.cache\.hit\.rate/)
+ const token=read('../src/components/TokenUsage.tsx')
+ assert.doesNotMatch(token,/cachedPromptTokens|cacheHit|detail/)
+})

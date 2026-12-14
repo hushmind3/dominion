@@ -217,6 +217,8 @@ export const uiExtraKo3 = {
   'modelexp.model.to.continue.after.runner.installation.06a1f7': "실행기 설치 후 이어갈 모델 · {v0}",
   'modelexp.continue.launch.setup.c00691': "실행 준비 이어가기",
   'modelexp.waiting.to.auto.launch.after.download.v0.v1.bec9bd': "다운로드 후 자동 실행 대기 · {v0} · {v1}",
+  'modelexp.waiting.auto.launch': "다운로드가 끝나면 자동으로 실행합니다",
+  'modelexp.continue.after.runner': "실행기 설치 후 이어서 실행할 수 있습니다",
   'modelexp.cancel.auto.launch.keep.download.61dd01': "자동 실행 취소 (다운로드 유지)",
   'modelexp.model.launch.failed.f3c261': "모델 실행 실패",
   'modelexp.memory.may.be.insufficient.try.selecting.a.s.235d1d': "메모리가 부족할 수 있습니다. 더 작은 양자화 모델을 선택해 보세요.",
