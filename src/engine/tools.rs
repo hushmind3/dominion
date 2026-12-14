@@ -174,6 +174,10 @@ pub fn definitions() -> Vec<Value> {
         }),vec!["owner","repo","path","branch","expectedSha","content","message"])),
     ];
     definitions.extend(crate::engine::capability::definitions());
+    // The computer tool is Windows-only; do not advertise a dead tool
+    // to the model on macOS/Linux.
+    #[cfg(not(windows))]
+    definitions.retain(|tool| tool["function"]["name"] != "computer");
     definitions
 }
 

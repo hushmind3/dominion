@@ -58,13 +58,13 @@ pub async fn create_session(State(state): State<AppState>, Json(body): Json<Valu
     // money/authentication runs unattended. Validated here so an agent can
     // never escalate its own trust mid-turn by writing a session record.
     if let Some(level) = body["autonomyLevel"].as_str() {
-        if matches!(level, "minimum" | "middle" | "maximum") {
+        if matches!(level, "minimum" | "middle" | "maximum" | "full") {
             record["autonomyLevel"] = json!(level);
         } else {
-            return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum 중 하나입니다.");
+            return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum/full 중 하나입니다.");
         }
     } else if body.get("autonomyLevel").is_some() {
-        return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum 문자열이어야 합니다.");
+        return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum/full 문자열이어야 합니다.");
     }
     if let Some(policy)=extensions{record["extensions"]=policy;}
     let Some(saved) = state.store.put_if_absent(crate::kinds::session::SESSION, &record) else {

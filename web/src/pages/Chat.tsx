@@ -418,6 +418,12 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     setCommandInfo(items.length?items.slice(0,10).map(item=>'• '+(item.displayName||item.name||'Plugin')+(item.summary?' — '+item.summary:'')).join('\n'):'검색 결과가 없습니다.');
     return;
    }
+   if(name==='goal'){
+    if(!arg)throw Error('/goal 뒤에 실행할 내용을 적어주세요.');
+    const job=await post<{id?:string}>('/api/jobs',{prompt:arg});
+    setCommandInfo('자율 작업을 등록했습니다.'+(job.id?' ('+job.id.slice(0,8)+')':''));return;
+   }
+   if(name==='workflows'){window.location.hash='#/activity';return;}
    if(['skills','memory','agents','settings'].includes(name)){
     window.location.hash='#/'+(name==='skills'?'extensions':name);return;
    }

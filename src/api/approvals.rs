@@ -69,8 +69,8 @@ pub async fn save_policy(State(state): State<AppState>, Json(record): Json<Value
         return error(StatusCode::BAD_REQUEST, "권한 정책 JSON 객체가 필요합니다.");
     }
     if let Some(mode) = record.get("permissionMode") {
-        if !matches!(mode.as_str(), Some("plan" | "default" | "acceptEdits" | "auto" | "dontAsk")) {
-            return error(StatusCode::BAD_REQUEST, "permissionMode은 plan/default/acceptEdits/auto/dontAsk 중 하나입니다.");
+        if !matches!(mode.as_str(), Some("plan" | "default" | "acceptEdits" | "auto" | "dontAsk" | "full")) {
+            return error(StatusCode::BAD_REQUEST, "permissionMode은 plan/default/acceptEdits/auto/dontAsk/full 중 하나입니다.");
         }
     }
     if let Some(rules) = record.get("permissionRules") {
@@ -82,8 +82,8 @@ pub async fn save_policy(State(state): State<AppState>, Json(record): Json<Value
         }
     }
     if let Some(level) = record.get("autonomyLevel") {
-        if !matches!(level.as_str(), Some("minimum" | "middle" | "maximum")) {
-            return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum 중 하나입니다.");
+        if !matches!(level.as_str(), Some("minimum" | "middle" | "maximum" | "full")) {
+            return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum/full 중 하나입니다.");
         }
     }
     // Merge over the stored policy so a partial save (chat permission mode,

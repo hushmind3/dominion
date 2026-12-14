@@ -211,8 +211,9 @@ async fn run_update_job(state: AppState, job_id: String) {
 async fn update_source(state: &AppState) -> Result<(Vec<String>, Value), (Vec<String>, String)> {
     let dir = live_source_root(state).map_err(|e| (vec![], e))?;
     let branch = git(&dir, &["branch", "--show-current"]).await.map_err(|e| (vec![], e))?;
-    if branch.trim() != "branch1" {
-        return Err((vec![], "branch1 브랜치에서만 업데이트할 수 있습니다.".into()));
+    let branch = branch.trim().to_string();
+    if branch.is_empty() {
+        return Err((vec![], "현재 브랜치를 확인할 수 없어 업데이트를 중단했습니다.".into()));
     }
     let dirty = git(&dir, &["status", "--porcelain"]).await.map_err(|e| (vec![], e))?;
     if !dirty.trim().is_empty() {
@@ -221,7 +222,7 @@ async fn update_source(state: &AppState) -> Result<(Vec<String>, Value), (Vec<St
     let old = git(&dir, &["rev-parse", "HEAD"]).await.map_err(|e| (vec![], e))?.trim().to_string();
     let mut logs = vec![format!("현재 버전: {}", old.chars().take(12).collect::<String>())];
     let commands: Vec<(&str, Vec<&str>, u64)> = vec![
-        ("git", vec!["fetch", "origin", "branch1"], 120),
+        ("git", vec!["fetch", "origin", branch.as_str()], 120),
         ("git", vec!["merge", "--ff-only", "FETCH_HEAD"], 30),
         ("npm", vec!["ci", "--prefix", "web"], 300),
         ("cargo", vec!["build", "--locked", "--release"], 900),

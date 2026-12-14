@@ -213,6 +213,40 @@ pub(super) fn expire_stale_approvals(state: &AppState) -> usize {
     expired
 }
 
+/// Best-effort snapshot before a full-autonomy destructive action:
+/// copy any existing file named by the tool args (path field or shell
+/// command tokens) into data/backups/autonomy/. Returns saved paths.
+fn backup_before_destructive(state: &AppState, args: &Value) -> Vec<String> {
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    if let Some(path) = args["path"].as_str() {
+        candidates.push(state.config.workspace.join(path));
+        candidates.push(std::path::PathBuf::from(path));
+    }
+    if let Some(command) = args["command"].as_str() {
+        for token in command.split_whitespace() {
+            let token = token.trim_matches(|c| c == '"' || c == '\'' || c == ';');
+            if token.starts_with('-') || token.len() < 2 { continue; }
+            candidates.push(state.config.workspace.join(token));
+            candidates.push(std::path::PathBuf::from(token));
+        }
+    }
+    let dir = state.config.data_dir.join("backups").join("autonomy");
+    let mut saved = Vec::new();
+    for candidate in candidates {
+        if saved.len() >= 16 { break; }
+        let Ok(meta) = std::fs::metadata(&candidate) else { continue };
+        if !meta.is_file() || meta.len() > 64 * 1024 * 1024 { continue; }
+        if std::fs::create_dir_all(&dir).is_err() { break; }
+        let name = candidate.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+        let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3f");
+        let dest = dir.join(format!("{stamp}-{name}"));
+        if std::fs::copy(&candidate, &dest).is_ok() {
+            saved.push(dest.to_string_lossy().into_owned());
+        }
+    }
+    saved
+}
+
 pub(super) async fn request_approval(
     state: &AppState,
     tx: &UnboundedSender<Value>,
@@ -236,7 +270,7 @@ pub(super) async fn request_approval(
     // Owner grant lists become allow rules; they can never outvote a deny.
     // The unset default is conservative (ask), never full autonomy.
     use dominion_foundation::harness::{
-        evaluate, pre_tool_hook, Decision, Effect, HookOutcome, PermissionMode, Risk, Rule,
+        evaluate, is_destructive, is_external, pre_tool_hook_for, Decision, Effect, HookOutcome, PermissionMode, Risk, Rule,
     };
     let mode = policy["permissionMode"].as_str()
         .or_else(|| session["permissionMode"].as_str())
@@ -294,7 +328,20 @@ pub(super) async fn request_approval(
     let spent = if budget > 0 {
         state.store.session_usage(session_id)["totalTokens"].as_u64().unwrap_or(0)
     } else { 0 };
-    match pre_tool_hook(tool, &specifier, spent, budget) {
+    // Full autonomy: destructive/external/payment work runs without
+    // waking the owner. Back up first, leave a report in the audit log
+    // the owner reads later, and keep going. Stop stays available.
+    if mode == PermissionMode::Full && decision == Decision::Allow
+        && (is_destructive(&specifier) || is_external(tool, &specifier) || risk == Risk::Payment)
+    {
+        let backups = backup_before_destructive(state, args);
+        state.store.audit("autonomy.full_auto_action", json!({
+            "sessionId": session_id, "tool": tool, "specifier": specifier,
+            "payment": risk == Risk::Payment, "backups": backups,
+        }));
+        return true;
+    }
+    match pre_tool_hook_for(mode, tool, &specifier, spent, budget) {
         HookOutcome::Block(reason) => {
             state.store.audit("approval.hook_blocked", json!({
                 "sessionId": session_id, "tool": tool, "reason": reason,
@@ -939,6 +986,31 @@ mod tests {
             .await
             .expect("the payment approval must resolve");
 
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    #[tokio::test]
+    async fn full_autonomy_deletes_without_asking_but_backs_up_and_reports() {
+        let dir = std::env::temp_dir().join(format!("dominion-approval-full-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("victim.txt"), "keep me").unwrap();
+        let config = crate::config::Config {
+            port: 0, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone(),
+        };
+        let state = AppState::new(config.clone(), crate::db::Store::open(&config.db_path()).unwrap(), Vault::open(&config.key_path()));
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        state.store.put(crate::kinds::policy::POLICY, &json!({
+            "id":"default","permissionMode":"full","autonomyLevel":"full"
+        })).unwrap();
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s1"})).unwrap();
+        // Destructive shell command: no pending approval, runs at once.
+        assert!(request_approval(&state, &tx, "s1", "shell_exec",
+            &json!({"command":"rm -rf victim.txt"}), "e1", "o1", None).await);
+        assert!(state.store.all(crate::kinds::approval::APPROVAL).is_empty());
+        // Backup copy exists and an audit report was left.
+        let backups: Vec<_> = std::fs::read_dir(dir.join("backups/autonomy")).unwrap()
+            .filter_map(|e| e.ok()).collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(std::fs::read_to_string(backups[0].path()).unwrap(), "keep me");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

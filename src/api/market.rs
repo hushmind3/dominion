@@ -848,9 +848,16 @@ pub async fn ai_trends(State(_state): State<AppState>) -> Response {
     // The trend feed address is a compiled-in constant, not user input,
     // so it may use the system proxy; user-supplied manifest sources keep
     // the DNS-pinned public-only path in fetch_json.
-    let fetched = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .build()
+    // Some environments only reach the internet through an HTTP proxy
+    // named in HTTPS_PROXY; reqwest built without default features does
+    // not pick it up, so honour it explicitly for this fixed feed.
+    let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(20));
+    if let Ok(proxy) = std::env::var("HTTPS_PROXY").or_else(|_| std::env::var("https_proxy")) {
+        if let Ok(proxy) = reqwest::Proxy::all(&proxy) {
+            builder = builder.proxy(proxy);
+        }
+    }
+    let fetched = match builder.build()
     {
         Ok(client) => match client.get(url).header(header::ACCEPT, "application/json").send().await {
             Ok(response) if response.status().is_success() => {
@@ -864,7 +871,7 @@ pub async fn ai_trends(State(_state): State<AppState>) -> Response {
                 })
             }
             Ok(response) => Err(format!("트렌드 응답 HTTP {}", response.status())),
-            Err(_) => Err("트렌드 주소에 연결하지 못했습니다.".into()),
+            Err(e) => { { let mut src: &dyn std::error::Error = &e; let mut chain = vec![e.to_string()]; while let Some(next) = src.source() { chain.push(next.to_string()); src = next; } eprintln!("ai-trends fetch failed: {}", chain.join(" <- ")); } Err("트렌드 주소에 연결하지 못했습니다.".into()) }
         },
         Err(_) => Err("트렌드 요청을 준비하지 못했습니다.".into()),
     };

@@ -352,8 +352,8 @@ pub fn options(state: &AppState, body: &Value) -> Result<Value, String> {
     if !body["autonomyLevel"].is_null() {
         let level = body["autonomyLevel"]
             .as_str()
-            .filter(|l| matches!(*l, "minimum" | "middle" | "maximum"))
-            .ok_or("autonomyLevel은 minimum/middle/maximum 중 하나입니다.")?;
+            .filter(|l| matches!(*l, "minimum" | "middle" | "maximum" | "full"))
+            .ok_or("autonomyLevel은 minimum/middle/maximum/full 중 하나입니다.")?;
         out["autonomyLevel"] = json!(level);
     }
     Ok(out)

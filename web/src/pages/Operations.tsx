@@ -47,12 +47,14 @@ export function OperationsPage({section}:{section:'activity'|'settings'}){
   }finally{policyWriteInFlight.current=false;setPolicySaving(false)}
  };
  const FILE_TOOLS=['workspace_write','workspace_replace','workspace_replace_range','file_write']
- const permMode=policy.value.autoApproveAll||policy.value.autonomyLevel==='maximum'?'all'
-  :Array.isArray(policy.value.autoApprove)&&policy.value.autoApprove.length?'files':'ask'
+ const permMode=policy.value.permissionMode==='full'||policy.value.autonomyLevel==='full'?'full'
+  :policy.value.permissionMode==='auto'||policy.value.autonomyLevel==='maximum'?'auto'
+  :policy.value.permissionMode==='acceptEdits'||(Array.isArray(policy.value.autoApprove)&&policy.value.autoApprove.length)?'assist':'manual'
  const setPermMode=(mode:string)=>void savePolicy({...policy.value,
-  autoApproveAll:mode==='all',autoApproveMcp:mode==='all',
-  autonomyLevel:mode==='all'?'maximum':'minimum',
-  autoApprove:mode==='files'?FILE_TOOLS:[]})
+  autoApproveAll:false,autoApproveMcp:mode==='auto'||mode==='full',
+  permissionMode:mode==='full'?'full':mode==='auto'?'auto':mode==='assist'?'acceptEdits':'default',
+  autonomyLevel:mode==='full'?'full':mode==='auto'?'maximum':mode==='assist'?'middle':'minimum',
+  autoApprove:mode==='assist'?FILE_TOOLS:[]})
  const iconFor=(e:string)=>e.includes('tool')?TerminalSquare:e.includes('job')?Workflow:e.includes('oauth')?KeyRound:e.includes('channel')?Activity:Sparkles;
  return <div className="w-full px-4 py-4 lg:pb-8">
  
@@ -73,9 +75,10 @@ export function OperationsPage({section}:{section:'activity'|'settings'}){
  <p className="mb-3 text-ui-xs text-muted">{loc==='ko'?'AI가 파일 수정이나 명령 실행을 할 때, 얼마나 맡길지 정합니다.':'How much the AI may do on its own.'}</p>
  <div className="grid gap-2" role="radiogroup" aria-label={loc==='ko'?'실행 권한':'Run permissions'}>
  {[
-  ['ask',loc==='ko'?'매번 확인':'Ask every time',loc==='ko'?'파일 수정·명령 실행 전에 항상 물어봅니다. 가장 안전합니다.':'Always ask before changes or commands.'],
-  ['files',loc==='ko'?'파일 수정만 자동':'File edits only',loc==='ko'?'파일 고치기는 바로 하고, 명령 실행은 물어봅니다.':'Edit files freely; ask before commands.'],
-  ['all',loc==='ko'?'전부 자동':'Everything automatic',loc==='ko'?'묻지 않고 실행합니다. 삭제·외부 전송은 그래도 확인합니다.':'Run without asking. Deletions still ask.'],
+  ['manual',loc==='ko'?'수동':'Manual',loc==='ko'?'파일 수정·명령 실행 전에 항상 물어봅니다.':'Always ask before changes or commands.'],
+  ['assist',loc==='ko'?'보조':'Assist',loc==='ko'?'파일 수정은 바로 하고, 명령 실행·삭제·외부 전송은 물어봅니다.':'Edit files freely; ask before commands, deletion or sending out.'],
+  ['auto',loc==='ko'?'자율':'Autonomous',loc==='ko'?'묻지 않고 실행합니다. 결제·인증처럼 돈과 계정이 걸린 일만 물어봅니다.':'Runs without asking; only payment and account actions ask.'],
+  ['full',loc==='ko'?'완전 자율':'Full autonomy',loc==='ko'?'삭제·외부 전송·결제까지 묻지 않고 실행합니다. 삭제 전에는 자동 백업하고, 한 일은 기록으로 보고합니다. 중단 지시는 언제든 가능합니다.':'Everything runs without asking, including deletion and payment. Backs up before deleting and reports what it did; you can stop it anytime.'],
  ].map(([mode,label,desc])=><label key={mode} className={'flex cursor-pointer items-start gap-3 rounded-xl border p-3 '+(permMode===mode?'border-brand bg-brand-subtle':'border-divider-soft hover:bg-surface-soft')}>
   <input type="radio" name="perm-mode" className="mt-0.5" checked={permMode===mode}
    disabled={policySaving||policy.loading||Boolean(policy.error)} onChange={()=>setPermMode(mode)}/>

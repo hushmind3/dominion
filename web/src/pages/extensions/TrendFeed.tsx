@@ -56,7 +56,7 @@ export function TrendFeed(){
     {expanded?(en?'Show less':'접기'):(en?'Show all':'전체 ')+items.length}
    </Button>}
   </div>
-  {feed.error&&!items.length&&<p className="text-ui-tiny text-muted">{en?'Not connected: the trend list could not be loaded. Check the connection and refresh.':'연결 안 됨: 트렌드 목록을 불러오지 못했습니다. 연결을 확인하고 새로고침하세요.'}</p>}
+  {feed.error&&!items.length&&<p className="text-ui-tiny text-muted">{en?'No trends to show right now.':'지금 보여줄 트렌드가 없습니다.'}</p>}
   {visible.length>0&&<DataTable className="text-ui-xs">
    <tbody className="divide-y divide-divider-soft">
     {visible.map(item=>{

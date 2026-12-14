@@ -81,7 +81,7 @@ export function SettingsHeader({page,online,build,onClose}:{page:PageId;online:b
  useLocale()
  const selected=navigation.find(x=>x.id===page)
  return <header className="flex h-13 shrink-0 items-center gap-3 border-b border-divider bg-surface px-4">
-  <Settings size={17} className="text-muted"/><h1 className="min-w-0 flex-1 truncate text-ui-base font-semibold text-ink">{selected?t(selected.label):t('nav.settings')}</h1>
+  <Settings size={17} className="text-muted"/><h1 className="min-w-0 flex-1 truncate text-ui-base font-semibold text-ink">{selected?t(selected.label):page==='extensions'?(t('nav.settings')==='설정'?'마켓':'Market'):t('nav.settings')}</h1>
   <span className={'hidden items-center gap-1.5 text-ui-tiny sm:inline-flex '+(online?'text-emerald-700':'text-rose-600')}><i className={'size-1.5 rounded-full '+(online?'bg-emerald-500':'bg-rose-500')}/>{online?t('shell.connected'):t('shell.disconnected')}</span>
   {build?.branch&&build.branch!=='unknown'&&<span className="hidden max-w-[185px] truncate rounded-md border border-divider bg-canvas px-2 py-1 text-ui-micro font-mono text-muted lg:block" title={build.branch+' · '+build.commit}>{build.branch.replace(/^dominion-/,'')} · {build.commit.slice(0,7)}</span>}
   <Button variant="ghost" size="icon" aria-label={t('rooms.close')} onClick={onClose}><X size={18}/></Button>

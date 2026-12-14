@@ -21,7 +21,6 @@ export function ExtensionsPage({initialCategory='all',section,embedded=false}:{i
  const tabs=[
   {id:'market',label:en?'Market':'마켓',icon:Blocks},
   {id:'skills',label:en?'Skills':'스킬',icon:BookOpenText},
-  {id:'catalog',label:en?'Catalog':'카탈로그',icon:Blocks},
   {id:'standard',label:en?'Standard market':'표준 마켓',icon:PackagePlus},
   {id:'trends',label:en?'AI trends':'AI 트렌드',icon:Sparkles},
  ] as const
@@ -38,7 +37,7 @@ export function ExtensionsPage({initialCategory='all',section,embedded=false}:{i
    {tab!=='skills'&&<label className="ml-auto flex min-w-40 flex-1 max-w-xs items-center gap-2 rounded-xl border border-divider bg-surface-raised px-3 py-1 text-muted sm:flex-none sm:basis-64">
     <Search size={16}/>
     <TextInput aria-label={en?'Search plugins':'플러그인 검색'} placeholder={en?'Search plugins':'플러그인 검색'} value={query}
-     onChange={e=>{setQuery(e.target.value);if(tab==='standard'||tab==='trends')setTab('catalog')}}
+     onChange={e=>{setQuery(e.target.value);if(tab==='standard'||tab==='trends')setTab('market')}}
      className="!border-0 !bg-transparent !shadow-none focus:!ring-0"/>
     {query&&<Button variant="ghost" size="icon" aria-label={en?'Clear search':'검색 지우기'} onClick={()=>setQuery('')}><X size={14}/></Button>}
    </label>}

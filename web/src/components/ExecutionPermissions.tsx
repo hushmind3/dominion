@@ -7,11 +7,12 @@ import {useAnchoredPanel} from '../hooks/useAnchoredPanel'
 import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
 import {t,useLocale,type LocaleKey} from '../i18n'
 
-type PermissionMode='plan'|'request'|'workspace'|'full'
+type PermissionMode='plan'|'request'|'workspace'|'auto'|'full'
 const permissionCopy:Record<PermissionMode,{label:LocaleKey;detail:LocaleKey}>={
  plan:{label:'chat.perm.plan.label',detail:'chat.perm.plan.detail'},
  request:{label:'chat.perm.request.label',detail:'chat.perm.request.detail'},
  workspace:{label:'chat.perm.workspace.label',detail:'chat.perm.workspace.detail'},
+ auto:{label:'chat.perm.auto.label',detail:'chat.perm.auto.detail'},
  full:{label:'chat.perm.full.label',detail:'chat.perm.full.detail'}
 }
 /** Shared by direct and group chat; changing modes never changes policy by itself. */
@@ -27,7 +28,7 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
    const request=++latest
    get<{autoApprove?:string[];autoApproveAll?:boolean;autonomyLevel?:string;permissionMode?:string}>('/api/policy',controller.signal).then(p=>{
     if(!controller.signal.aborted&&request===latest)
-     {setPolicy(p);setPermissionMode(p.permissionMode==='plan'?'plan':p.autoApproveAll||p.autonomyLevel==='maximum'?'full':(p.autoApprove||[]).includes('workspace_write')?'workspace':'request')}
+     {setPolicy(p);setPermissionMode(p.permissionMode==='plan'?'plan':p.permissionMode==='full'||p.autonomyLevel==='full'?'full':p.permissionMode==='auto'||p.autonomyLevel==='maximum'?'auto':(p.autoApprove||[]).includes('workspace_write')?'workspace':'request')}
    }).catch(()=>{})
   }
   const onPolicyChanged=(event:Event)=>{
@@ -46,7 +47,8 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
    // Patch only the mode fields; per-tool approvals set in Operations
    // must survive a chat permission-mode change.
    const kept=policy.autoApprove||[]
-   await post('/api/policy',mode==='full'?{id:'default',autoApproveAll:true,autonomyLevel:'maximum',permissionMode:'auto'}
+   await post('/api/policy',mode==='full'?{id:'default',autoApproveAll:false,autonomyLevel:'full',permissionMode:'full'}
+    :mode==='auto'?{id:'default',autoApproveAll:false,autonomyLevel:'maximum',permissionMode:'auto'}
     :mode==='workspace'?{id:'default',autoApprove:[...new Set([...kept,'workspace_write'])],autoApproveAll:false,autonomyLevel:'minimum',permissionMode:'acceptEdits'}
     :mode==='plan'?{id:'default',autoApproveAll:false,autonomyLevel:'minimum',permissionMode:'plan'}
     :{id:'default',autoApprove:kept.filter(name=>name!=='workspace_write'),autoApproveAll:false,autonomyLevel:'minimum',permissionMode:'default'})
@@ -57,9 +59,9 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
  const activePermission=permissionCopy[permissionMode]
  return <div className="relative">
   <Button type="button" variant="ghost" ref={permissionPanel.trigger} onClick={()=>onOpenChange(!open)}
-   className={'inline-flex !min-h-9 items-center gap-2 !rounded-lg !border-0 !px-3 !text-ui-xs font-semibold [&>svg]:shrink-0 max-[767px]:max-w-[108px] '+(permissionMode==='full'?'!bg-amber-50 text-amber-700 hover:!bg-amber-100':'!bg-surface-soft text-ink-muted hover:!bg-surface-warm')}
+   className={'inline-flex !min-h-9 items-center gap-2 !rounded-lg !border-0 !px-3 !text-ui-xs font-semibold [&>svg]:shrink-0 max-[767px]:max-w-[108px] '+(permissionMode==='full'||permissionMode==='auto'?'!bg-amber-50 text-amber-700 hover:!bg-amber-100':'!bg-surface-soft text-ink-muted hover:!bg-surface-warm')}
    title={t(activePermission.detail)} aria-label={t('chat.permissions')+': '+t(activePermission.label)} aria-expanded={open} aria-haspopup="dialog">
-   {permissionMode==='full'?<ShieldAlert size={16}/>:<ShieldCheck size={16}/>}
+   {permissionMode==='full'||permissionMode==='auto'?<ShieldAlert size={16}/>:<ShieldCheck size={16}/>}
    <span className="truncate">{t(activePermission.label)}</span><ChevronDown size={14}/>
   </Button>
   {open&&permissionPanel.position&&createPortal(
@@ -70,7 +72,7 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
      <p className="mt-1 text-ui-xs leading-5 text-muted">{t('chat.permissionsDesc')}</p>
     </div>
     <div className="space-y-1 pt-2">
-     {(['plan','request','workspace','full'] as PermissionMode[]).map(mode=>
+     {(['plan','request','workspace','auto','full'] as PermissionMode[]).map(mode=>
       <Button type="button" variant="ghost" key={mode} disabled={permissionBusy}
        aria-pressed={permissionMode===mode} onClick={()=>void changePermission(mode)}
        className={'flex w-full !min-h-16 items-start gap-3 !justify-start rounded-xl !border-0 px-3 py-3 text-left hover:bg-surface-warm focus-visible:outline-2 focus-visible:outline-offset-2 '+(permissionMode===mode?'!bg-surface-active':'')}>

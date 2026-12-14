@@ -38,6 +38,39 @@ pub async fn health(State(state): State<AppState>, headers: HeaderMap) -> Json<V
     }))
 }
 
+/// A2A Agent Card (standard stack: MCP + A2A + SKILL.md + AGENTS.md).
+/// Other agents discover DOMINION's skills, endpoint and autonomy
+/// contract here instead of a proprietary format.
+pub async fn agent_card(State(state): State<AppState>) -> Json<Value> {
+    let agents = state.store.all(crate::kinds::agent::AGENT);
+    let skills: Vec<Value> = agents.iter().take(64).map(|agent| json!({
+        "id": agent["id"],
+        "name": agent["name"],
+        "description": agent["description"].as_str().unwrap_or(""),
+        "tags": ["dominion", "local-first"],
+    })).collect();
+    Json(json!({
+        "protocolVersion": "0.3.0",
+        "name": "DOMINION",
+        "description": "Local-first AI orchestrator: a local model directs many agents under one permission gate.",
+        "version": env!("CARGO_PKG_VERSION"),
+        "url": format!("http://127.0.0.1:{}/api/chat", state.config.port),
+        "capabilities": {"streaming": true, "pushNotifications": false, "stateTransitionHistory": true},
+        "defaultInputModes": ["text/plain"],
+        "defaultOutputModes": ["text/plain"],
+        "skills": if skills.is_empty() { json!([{
+            "id": "orchestrate", "name": "Orchestrate",
+            "description": "Plan, delegate to agents, verify results under a token budget.",
+            "tags": ["orchestration", "local-first"],
+        }]) } else { json!(skills) },
+        "x-dominion": {
+            "autonomyLevels": ["manual", "assist", "autonomous", "full"],
+            "fullAutonomy": "backup-before-delete + audit report, stop anytime",
+            "standards": ["MCP", "A2A", "SKILL.md", "AGENTS.md"],
+        },
+    }))
+}
+
 /// Read-only identity for the isolated benchmark runner. It never exposes
 /// secrets and is only authoritative when the server was started with
 /// DOMINION_BENCHMARK=1.

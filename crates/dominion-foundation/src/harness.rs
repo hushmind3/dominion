@@ -17,6 +17,11 @@ pub enum PermissionMode {
     Auto,
     /// Anything that would ask is denied instead (unattended runs).
     DontAsk,
+    /// Owner-granted full autonomy: everything runs without asking,
+    /// including deletion, external transmission and payment. The
+    /// caller backs up before destructive work and reports after;
+    /// only explicit owner deny/ask rules still surface.
+    Full,
 }
 
 impl PermissionMode {
@@ -27,6 +32,7 @@ impl PermissionMode {
             "acceptEdits" | "workspace" | "middle" => Some(Self::AcceptEdits),
             "auto" | "maximum" => Some(Self::Auto),
             "dontAsk" => Some(Self::DontAsk),
+            "full" | "fullAuto" => Some(Self::Full),
             _ => None,
         }
     }
@@ -136,9 +142,13 @@ pub fn evaluate(
                 Decision::Deny
             }
         }
+        // Full autonomy means full: payment included. The owner set a
+        // budget/limit up front instead of approving each action.
+        PermissionMode::Full => Decision::Allow,
     };
-    // Payment always surfaces to the owner outside an explicit allow rule.
-    if risk == Risk::Payment && baseline == Decision::Allow {
+    // Payment surfaces outside an explicit allow rule — except in Full
+    // mode, where the owner already granted it.
+    if mode != PermissionMode::Full && risk == Risk::Payment && baseline == Decision::Allow {
         return Decision::Ask;
     }
     baseline
@@ -366,7 +376,29 @@ const EXTERNAL_TOOLS: [&str; 6] = [
 
 /// Pre-tool hook enforcement: rules that must hold regardless of model
 /// judgement live here, not in prompts.
+pub fn is_destructive(specifier: &str) -> bool {
+    let lower = specifier.to_lowercase();
+    DELETE_MARKERS.iter().any(|m| lower.contains(m))
+}
+
+pub fn is_external(tool: &str, specifier: &str) -> bool {
+    EXTERNAL_TOOLS.contains(&tool) && specifier.to_lowercase().contains("http")
+}
+
 pub fn pre_tool_hook(
+    tool: &str,
+    specifier: &str,
+    spent_tokens: u64,
+    token_budget: u64,
+) -> HookOutcome {
+    pre_tool_hook_for(PermissionMode::Default, tool, specifier, spent_tokens, token_budget)
+}
+
+/// Mode-aware hook. In Full autonomy destructive/external work proceeds
+/// (caller backs up first and reports after) instead of waking the
+/// owner; the token budget the owner set still blocks.
+pub fn pre_tool_hook_for(
+    mode: PermissionMode,
     tool: &str,
     specifier: &str,
     spent_tokens: u64,
@@ -375,11 +407,13 @@ pub fn pre_tool_hook(
     if token_budget > 0 && spent_tokens >= token_budget {
         return HookOutcome::Block("token budget exceeded");
     }
-    let lower = specifier.to_lowercase();
-    if DELETE_MARKERS.iter().any(|m| lower.contains(m)) {
+    if mode == PermissionMode::Full {
+        return HookOutcome::Proceed;
+    }
+    if is_destructive(specifier) {
         return HookOutcome::RequireApproval("destructive command");
     }
-    if EXTERNAL_TOOLS.contains(&tool) && lower.contains("http") {
+    if is_external(tool, specifier) {
         return HookOutcome::RequireApproval("external transmission");
     }
     HookOutcome::Proceed
@@ -468,5 +502,12 @@ mod tests {
         assert_eq!(pre_tool_hook("workspace_read", "a.txt", 100, 100), HookOutcome::Block("token budget exceeded"));
         assert_eq!(pre_tool_hook("http_fetch", "https://example.com", 0, 0), HookOutcome::RequireApproval("external transmission"));
         assert_eq!(pre_tool_hook("workspace_read", "a.txt", 0, 0), HookOutcome::Proceed);
+        // Full autonomy: deletion/external/payment run without asking;
+        // the owner's token budget still blocks.
+        assert_eq!(evaluate(PermissionMode::Full, &[], "shell_exec", "rm -rf x", Risk::Payment, false, false), Decision::Allow);
+        assert_eq!(pre_tool_hook_for(PermissionMode::Full, "shell_exec", "rm -rf x", 0, 0), HookOutcome::Proceed);
+        assert_eq!(pre_tool_hook_for(PermissionMode::Full, "http_fetch", "https://x", 0, 0), HookOutcome::Proceed);
+        assert_eq!(pre_tool_hook_for(PermissionMode::Full, "shell_exec", "rm -rf x", 100, 100), HookOutcome::Block("token budget exceeded"));
+        assert_eq!(PermissionMode::parse("full"), Some(PermissionMode::Full));
     }
 }

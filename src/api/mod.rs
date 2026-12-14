@@ -63,6 +63,7 @@ pub fn router(state: AppState) -> Router {
     let mut router = Router::new()
         // core
         .route("/api/health", get(system::health))
+        .route("/.well-known/agent-card.json", get(system::agent_card))
         .route("/api/benchmark/strategies", post(benchmark::seed_strategy))
         .route("/api/benchmark/experiments", post(benchmark::record_experiment))
         .route("/api/benchmark/policies", post(benchmark::register_policy))
