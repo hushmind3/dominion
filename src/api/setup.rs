@@ -168,10 +168,34 @@ fn work_status_message_at(
         let short: String = first.chars().take(60).collect();
         Some(if first.chars().count() > 60 { format!("{short}…") } else { short })
     };
+    // Failure says why, spoken too — the tray learned this in
+    // loop48, but asking by talking only heard "실패". The raw
+    // error is never echoed (it can carry addresses or keys);
+    // it is folded into one plain cause the user can act on.
+    let fail_reason = |j: &Value| -> Option<&'static str> {
+        if status(j) != "failed" { return None; }
+        let raw = j["error"].as_str().map(str::trim).filter(|s| !s.is_empty())?;
+        let lower = raw.to_lowercase();
+        let has = |marks: &[&str]| marks.iter().any(|m| lower.contains(m));
+        Some(if has(&["timeout", "timed out", "시간 초과", "응답이 늦"]) {
+            "응답이 너무 늦어서 멈췄어"
+        } else if has(&["401", "403", "unauthorized", "forbidden", "인증", "로그인", "권한이 없"]) {
+            "로그인이나 권한이 막혀서 멈췄어"
+        } else if has(&["429", "rate limit", "한도", "quota"]) {
+            "사용 한도에 걸려서 멈췄어"
+        } else if has(&["connect", "network", "dns", "연결", "네트워크"]) {
+            "연결이 안 돼서 멈췄어"
+        } else if has(&["404", "not found", "찾을 수 없"]) {
+            "찾는 게 없어서 멈췄어"
+        } else {
+            "자세한 이유는 기록에 남겼어"
+        })
+    };
     let job_slots = 5usize.saturating_sub(lines.len());
     lines.extend(rows.iter().take(job_slots).map(|j| {
         let mut line = format!("· {} — {}", title(j), word(status(j)));
         if let Some(g) = gist(j) { line.push_str(&format!(": {g}")); }
+        if let Some(r) = fail_reason(j) { line.push_str(&format!(": {r}")); }
         if ACTIVE.contains(&status(j)) {
             if let Some(min) = age_min(j, "createdAt").filter(|m| *m >= 1) {
                 line.push_str(&format!(" · {}", span(min)));
@@ -735,6 +759,20 @@ mod tests {
         assert!(msg.contains("60분째 기다리는 중") || msg.contains("1시간째 기다리는 중"), "{msg}");
         assert!(!msg.contains("새 결정"), "{msg}");
         assert!(msg.contains("1건 더 있어"), "{msg}");
+        // Spoken failure says why in plain words; the raw error
+        // (which can carry addresses or keys) is never echoed.
+        let failed = vec![
+            json!({"status":"failed","updatedAt":"2026-12-14T10:00:00Z",
+                "input":{"goal":"예약 확인"},
+                "error":"request timeout after 30000ms sk-live-canary"}),
+            json!({"status":"failed","updatedAt":"2026-12-14T09:00:00Z",
+                "input":{"goal":"메일 확인"},"error":"401 unauthorized"}),
+        ];
+        let msg = work_status_message(&failed, &[]);
+        assert!(msg.contains("실패: 응답이 너무 늦어서 멈췄어"), "{msg}");
+        assert!(msg.contains("실패: 로그인이나 권한이 막혀서 멈췄어"), "{msg}");
+        assert!(!msg.contains("sk-live-canary"), "{msg}");
+        assert!(!msg.contains("401"), "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {
