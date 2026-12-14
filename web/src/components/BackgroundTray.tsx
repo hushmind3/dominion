@@ -25,12 +25,22 @@ const resultGist=(job:TrayJob)=>{
  return redactInlineCredentials(raw.split('\n')[0].trim())
 }
 const ACTIVE=new Set(['queued','running','planning','reviewing','repairing'])
-// Needs-you first: failures outrank running work, done comes last.
+const ageMin=(at?:string)=>{
+ const ms=at?Date.now()-Date.parse(at):NaN
+ return Number.isFinite(ms)?Math.floor(ms/60000):NaN
+}
+// A run with no job-record news for ten minutes is the one most
+// likely to need a look, so it outranks fresh active work in the
+// glance — running is a state, not proof of progress. It is never
+// labelled stalled: quiet is all the record proves.
+const quiet=(job:TrayJob)=>ACTIVE.has(job.status||'')&&ageMin(job.updatedAt)>=10
+// Needs-you first: failures, then quiet runs, then running work,
+// done comes last.
 // A failed row also says why in one plain line — redacted and
 // translated, never the raw error — so the user need not open
 // operations just to learn what broke. No blind retry is offered:
 // repeating a step with side effects can do it twice.
-const rank=(job:TrayJob)=>job.status==='failed'?0:ACTIVE.has(job.status||'')?1:2
+const rank=(job:TrayJob)=>job.status==='failed'?0:quiet(job)?1:ACTIVE.has(job.status||'')?2:3
 const stamp=(job:TrayJob)=>job.updatedAt||job.createdAt||''
 type TrayApproval=Approval&{requestedAt?:string}
 // Waiting time is the cost of ignoring the tray; say it in plain words.
@@ -45,10 +55,6 @@ const waited=(at?:string,en=false)=>{
 // A long-quiet run does not feel autonomous: active rows say how long
 // they have been going, and ten minutes without a job-record update
 // is said plainly — never a fake stall verdict.
-const ageMin=(at?:string)=>{
- const ms=at?Date.now()-Date.parse(at):NaN
- return Number.isFinite(ms)?Math.floor(ms/60000):NaN
-}
 const runningSpan=(job:TrayJob,en=false)=>{
  if(!ACTIVE.has(job.status||''))return ''
  const parts:string[]=[]

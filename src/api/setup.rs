@@ -94,9 +94,20 @@ fn work_status_message_at(
         "completed" => "완료", "failed" => "실패", "cancelled" => "중단됨",
         _ => "기록됨",
     };
+    let age_min = |j: &Value, key: &str| {
+        j[key].as_str()
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|t| (now - t.with_timezone(&chrono::Utc)).num_minutes())
+    };
+    // Quiet runs outrank fresh active work: running is a state, not
+    // proof of progress, and the glance must not bury the job with
+    // no news behind newer ones. Never labelled stalled.
+    let quiet = |j: &Value| ACTIVE.contains(&status(j))
+        && age_min(j, "updatedAt").is_some_and(|m| m >= 10);
     let mut rows: Vec<&Value> = jobs.iter().collect();
     rows.sort_by(|a, b| {
-        let rank = |j: &Value| if status(j) == "failed" { 0 } else if ACTIVE.contains(&status(j)) { 1 } else { 2 };
+        let rank = |j: &Value| if status(j) == "failed" { 0 } else if quiet(j) { 1 }
+            else if ACTIVE.contains(&status(j)) { 2 } else { 3 };
         let stamp = |j: &Value| j["updatedAt"].as_str().or_else(|| j["createdAt"].as_str()).unwrap_or("").to_string();
         rank(a).cmp(&rank(b)).then_with(|| stamp(b).cmp(&stamp(a)))
     });
@@ -123,11 +134,6 @@ fn work_status_message_at(
     // long they have been going and, past ten minutes without a job
     // record update, that there has been no news — never a fake
     // "stuck" verdict, which only evidence can make.
-    let age_min = |j: &Value, key: &str| {
-        j[key].as_str()
-            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-            .map(|t| (now - t.with_timezone(&chrono::Utc)).num_minutes())
-    };
     let span = |min: i64| {
         if min < 60 { format!("{min}분째") } else { format!("{}시간째", min / 60) }
     };
@@ -669,6 +675,16 @@ mod tests {
         assert!(msg.contains("30분째"), "{msg}");
         assert!(msg.contains("한동안 소식이 없어"), "{msg}");
         assert!(!msg.contains("멈췄"), "{msg}");
+        // A quiet run is spoken before fresh active work, so the
+        // glance never buries the job with no news.
+        let mixed = vec![
+            json!({"status":"running","createdAt":"2026-12-14T09:29:00Z",
+                "updatedAt":"2026-12-14T09:29:00Z","input":{"goal":"새 작업"}}),
+            json!({"status":"running","createdAt":"2026-12-14T09:00:00Z",
+                "updatedAt":"2026-12-14T09:05:00Z","input":{"goal":"조용한 작업"}}),
+        ];
+        let msg = work_status_message_at(&mixed, &[], now);
+        assert!(msg.find("조용한 작업").unwrap() < msg.find("새 작업").unwrap(), "{msg}");
         // Parallel work past the five spoken lines is counted.
         let many: Vec<Value> = (0..8).map(|i| json!({"status":"running",
             "updatedAt":"2026-12-14T10:00:00Z","input":{"goal":format!("작업{i}")}})).collect();
