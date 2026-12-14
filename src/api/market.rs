@@ -842,6 +842,10 @@ const TREND_HUB_KIND: &str = "trend_hub";
 const GITHUB_MIN_STARS: u64 = 1_000;
 const HF_MIN_LIKES: u64 = 100;
 const TREND_HUB_MAX_ITEMS: usize = 500;
+/// Display is a short quality list, not an archive: newest activity wins,
+/// stale high-star entries are excluded even if famous.
+const TREND_DISPLAY_MAX: usize = 20;
+const TREND_MAX_AGE_DAYS: i64 = 90;
 const TREND_HUB_MAX_BYTES: usize = 4 * 1024 * 1024;
 /// Entries unseen for this long and below the score floor are pruned from
 /// the accumulated hub; established entries are kept indefinitely.
@@ -892,6 +896,31 @@ fn sort_trend_items(items: &mut [Value]) {
                     .cmp(b.get("title").and_then(Value::as_str).unwrap_or(""))
             })
     });
+}
+
+fn trend_age_days(item: &Value, now: chrono::DateTime<chrono::Utc>) -> Option<i64> {
+    let date = item.get("date").and_then(Value::as_str)?.get(..10)?;
+    let parsed = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+    Some((now.date_naive() - parsed).num_days())
+}
+
+/// Recency-weighted score: half-life 30 days, so a fresh 5k-star release
+/// outranks a stale 100k-star incumbent.
+fn trend_weighted_score(item: &Value, now: chrono::DateTime<chrono::Utc>) -> f64 {
+    let age = trend_age_days(item, now).unwrap_or(TREND_MAX_AGE_DAYS).max(0) as f64;
+    trend_score(item) as f64 * 0.5_f64.powf(age / 30.0)
+}
+
+/// What the user sees: at most 20 entries, only activity within 90 days
+/// (unknown dates excluded), sorted by recency-weighted score.
+fn present_trends(items: Vec<Value>, now: chrono::DateTime<chrono::Utc>) -> Vec<Value> {
+    let mut fresh: Vec<Value> = items.into_iter()
+        .filter(|item| trend_age_days(item, now).is_some_and(|age| (0..=TREND_MAX_AGE_DAYS).contains(&age)))
+        .collect();
+    fresh.sort_by(|a, b| trend_weighted_score(b, now).partial_cmp(&trend_weighted_score(a, now))
+        .unwrap_or(std::cmp::Ordering::Equal));
+    fresh.truncate(TREND_DISPLAY_MAX);
+    fresh
 }
 
 /// Merge per-source lists: one entry per identity, the higher-scored copy
@@ -1264,8 +1293,7 @@ pub async fn ai_trends(State(state): State<AppState>) -> Response {
         // accumulated hub, then the in-memory cache, before giving up.
         let accumulated = state.store.all(TREND_HUB_KIND);
         if !accumulated.is_empty() {
-            let mut items = accumulated;
-            sort_trend_items(&mut items);
+            let items = present_trends(accumulated, now);
             return Json(json!({
                 "items": items,
                 "generatedAt": generated_at,
@@ -1304,7 +1332,7 @@ pub async fn ai_trends(State(state): State<AppState>) -> Response {
         state.store.remove(TREND_HUB_KIND, id);
     }
     let feed = json!({
-        "items": accumulated,
+        "items": present_trends(accumulated.clone(), now),
         "generatedAt": if generated_at.is_null() { json!(now_text) } else { generated_at },
         "fetchedAt": now_text,
         "stale": false,
@@ -1529,4 +1557,20 @@ mod tests {
         // Accumulated list stays score-sorted.
         assert_eq!(kept[0]["title"], "acme/old-big");
     }
+    #[test]
+    fn present_trends_caps_at_20_excludes_stale_and_weights_recency() {
+        let now = chrono::DateTime::parse_from_rfc3339("2026-12-14T00:00:00Z").unwrap().with_timezone(&chrono::Utc);
+        let mut items: Vec<Value> = (0..30).map(|i| json!({
+            "title": format!("fresh{i}"), "stars": 2000 + i, "date": "2026-12-10",
+            "url": format!("https://github.com/a/fresh{i}"),
+        })).collect();
+        items.push(json!({"title":"stale-famous","stars":200000,"date":"2025-01-01","url":"https://github.com/a/stale"}));
+        items.push(json!({"title":"no-date","stars":200000,"url":"https://github.com/a/nodate"}));
+        items.push(json!({"title":"fresh-hot","stars":5000,"date":"2026-12-13","url":"https://github.com/a/hot"}));
+        let shown = present_trends(items, now);
+        assert_eq!(shown.len(), 20);
+        assert_eq!(shown[0]["title"], "fresh-hot");
+        assert!(shown.iter().all(|i| i["title"] != "stale-famous" && i["title"] != "no-date"));
+    }
+
 }

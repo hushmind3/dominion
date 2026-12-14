@@ -495,6 +495,14 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
    }
   }catch(e){setError((e as Error).message);setUploading(false);setSending(false);return}
   setUploading(false)
+  // Conversational setup: settings by talking. Deterministic commands
+  // (create room/agent, rename, persona, pasted-image avatar) are handled
+  // by the engine and never reach the agents as chat.
+  if(/(그룹방|대화방|에이전트).*(만들어|생성)|이름.*(바꿔|변경)|(아이콘|아바타).*(이걸로|적용)|페르소나.*(설정|바꿔)/.test(contents)){
+   try{const setup=await post<{handled:boolean;message?:string;error?:string}>('/api/setup/command',{text:contents,attachmentIds})
+    if(setup.handled){setInput('');if(setup.error)setError(setup.error);await load();await onSaved();setSending(false);return}
+   }catch{/* fall through to normal chat */}
+  }
   if(!sendAttempt.current||sendAttempt.current.input!==contents||JSON.stringify(sendAttempt.current.targets)!==JSON.stringify(recipients)||JSON.stringify(sendAttempt.current.attachmentIds)!==JSON.stringify(attachmentIds)||sendAttempt.current.reasoningEffort!==(reasoningEffort||undefined)||sendAttempt.current.thinking!==conversationThinking(reasoningEffort,thinkingEnabled)||sendAttempt.current.reasoningLanguage!==(reasoningKo?'ko':'default'))sendAttempt.current={input:contents,targets:recipients,attachmentIds,id:crypto.randomUUID(),reasoningLanguage:reasoningKo?'ko':'default',reasoningEffort:reasoningEffort||undefined,thinking:conversationThinking(reasoningEffort,thinkingEnabled)}
   try{const result=await post<{room:RoomConfig;message:ChatMessage;job:Job;sessionId:string}>('/api/rooms/'+room.id+'/messages',{input:contents,...(attachmentIds.length?{attachmentIds}:{}),...(recipients.length?{agentIds:recipients}:{}),clientMessageId:sendAttempt.current.id,reasoningLanguage:sendAttempt.current.reasoningLanguage,reasoningEffort:sendAttempt.current.reasoningEffort,thinking:sendAttempt.current.thinking});dataVersion.current+=1;setMessages(previous=>previous.some(message=>message.id===result.message.id)?previous:[...previous,result.message]);setFeed(previous=>({...previous,room:result.room,sessionId:result.sessionId,jobs:[result.job,...previous.jobs.filter(job=>job.id!==result.job.id)]}));setInput('');if(inputRef.current)inputRef.current.style.height='';setTargets([]);setRecipientsOpen(false);sendAttempt.current=null;await load();await onSaved();inputRef.current?.focus({preventScroll:true})}
   catch(e){setError((e as Error).message)}finally{setSending(false)}

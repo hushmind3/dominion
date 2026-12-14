@@ -50,6 +50,7 @@ pub mod stage_hij;
 pub mod quarantine;
 pub mod relay;
 pub mod accessibility;
+pub mod setup;
 
 use crate::state::AppState;
 use axum::{
@@ -317,6 +318,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/agents/:id/avatar", get(personas::avatar))
         .route("/api/agents/:id", axum::routing::delete(agents::delete_agent))
         .route("/api/rooms", get(rooms::list).post(rooms::save))
+        .route("/api/setup/command", post(setup::command))
         .route(
             "/api/rooms/:id",
             get(rooms::one).post(rooms::update).delete(rooms::remove),

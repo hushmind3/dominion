@@ -212,6 +212,7 @@ fn avatar_dir(state: &AppState) -> Result<PathBuf, String> {
     }
     Ok(target)
 }
+pub fn save_avatar_public(state: &AppState, id: &str, bytes: &[u8], ext: &str) -> Result<String, String> { save_avatar(state, id, bytes, ext) }
 fn save_avatar(state: &AppState, id: &str, bytes: &[u8], ext: &str) -> Result<String, String> {
     let directory = avatar_dir(state)?;
     let filename = format!("{id}-{}.{ext}", uuid::Uuid::new_v4());

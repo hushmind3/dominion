@@ -32,7 +32,7 @@ fn endpoint(query:&HashMap<String,String>)->Result<reqwest::Url,String>{
     };
     url.set_path(&format!("/api/v1/{path}"));
     if matches!(view,"list"|"search"){
-        url.query_pairs_mut().append_pair("limit","36");
+        url.query_pairs_mut().append_pair("limit","12");
         for key in ["q","category","cursor","sort","featured"]{
             if let Some(value)=query.get(key){
                 if value.len()>4096{return Err("Catalog query is too long".into());}
