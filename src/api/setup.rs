@@ -7,6 +7,10 @@
 pub(crate) mod parse;
 #[path = "setup_work_status.rs"]
 pub(crate) mod work_status;
+#[path = "setup_assistants.rs"]
+pub(crate) mod assistants;
+#[path = "setup_ranks.rs"]
+pub(crate) mod ranks;
 
 use parse::{
     choose_engine, default_model, find_agent, installed_match, known_service, model_pack,
@@ -91,6 +95,21 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
     let Some(cmd) = parse::parse(text) else {
         return Json(json!({"handled": false})).into_response();
     };
+    if let SetupCommand::RefreshAssistantHub { url } = &cmd {
+        let url = url.clone()
+            .or_else(|| std::env::var("DOMINION_ASSISTANT_HUB_URL").ok())
+            .filter(|u| !u.trim().is_empty());
+        let Some(url) = url else {
+            return Json(json!({"handled": true, "kind": "assistant_hub_refresh",
+                "message": "갱신할 허브 주소가 아직 없어. '비서 목록 갱신해줘 https://…/assistants.json'처럼 주소를 말해주면 그 문서로 목록을 갈아끼울게. 지금 목록은 내장 시드야."})).into_response();
+        };
+        return match assistants::refresh_from_hub(&state, &url).await {
+            Ok((upserted, removed)) => Json(json!({"handled": true,
+                "kind": "assistant_hub_refresh", "upserted": upserted, "removed": removed,
+                "message": format!("비서 목록 갱신했어. {upserted}곳 반영, {removed}곳 제거.")})).into_response(),
+            Err(e) => Json(json!({"handled": true, "error": e})).into_response(),
+        };
+    }
     if cmd == SetupCommand::ConnectVerifiedModel {
         return match connect_verified(&state).await {
             Ok(v) => Json(v).into_response(),
@@ -126,9 +145,10 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
             }
             SetupCommand::CreateAgent { name, role } => {
                 let (provider_id, model) = default_model(&state);
-                let persona = role.as_deref().map(|r| format!("너는 {name}이다. 역할: {r}. 사용자의 지시를 수행하고 결과를 간결하게 보고한다."))
-                    .unwrap_or_else(|| format!("너는 {name}이다. 사용자의 지시를 수행하고 결과를 간결하게 보고한다."));
+                let persona = role.as_deref().map(|r| format!("너는 {name}이다. 역할: {r}.\n{}", ranks::EXECUTOR_PERSONA))
+                    .unwrap_or_else(|| format!("너는 {name}이다.\n{}", ranks::EXECUTOR_PERSONA));
                 let mut record = json!({"name": name, "systemPrompt": persona, "enabled": true});
+                ranks::stamp(&mut record, ranks::EXECUTOR);
                 if let Some(p) = provider_id { record["providerId"] = json!(p); }
                 if let Some(m) = model { record["model"] = json!(m); }
                 let agent = state.store.put(crate::kinds::agent::AGENT, &record)
@@ -221,6 +241,33 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
                     &state.config.data_dir, &id, &label, &origin)?;
                 Ok(json!({"handled": true, "kind": "connect_service", "profile": profile,
                     "message": format!("'{label}' 연결 준비됐어. 로그인 창에서 네가 한 번만 로그인하면 돼. 비밀번호는 채팅에 적지 말고 창에 직접 넣어 — 모델은 못 봐. 그다음부터 에이전트가 그 세션으로 일해. 사이트가 자동 접속을 막으면 막힌다고 그대로 알려줄게.")}))
+            }
+            SetupCommand::SummonAssistants => {
+                let entries = assistants::registry(&state);
+                let mut picked = assistants::mentioned(&entries, text);
+                if picked.is_empty() {
+                    // Unlisted service by address: register it into
+                    // the same registry, then summon it.
+                    if let Some(url) = text.split_whitespace()
+                        .find(|w| w.starts_with("https://"))
+                    {
+                        let origin = url.trim_end_matches(|c| matches!(c, ',' | '.' | '。'));
+                        let label = parse::after(text, &["이름은 ", "이름 "])
+                            .unwrap_or_else(|| parse::slug_from_origin(origin));
+                        picked = vec![assistants::register_unknown(&state, &label, origin)];
+                    }
+                }
+                if picked.is_empty() {
+                    let names: Vec<&str> = entries.iter().take(12)
+                        .map(|e| e.name.as_str()).collect();
+                    return Ok(json!({"handled": true, "kind": "summon_assistants",
+                        "message": format!("부를 비서를 못 찾았어. 지금 목록에 {}곳 있어 — 예: {}. 목록에 없는 서비스는 주소랑 같이 말해줘. 예: https://example.com 그룹방에 넣어줘 이름은 새비서",
+                            entries.len(), names.join(", "))}));
+                }
+                assistants::summon(&state, &picked, "AI 비서 그룹방")
+            }
+            SetupCommand::RefreshAssistantHub { .. } => {
+                Err("비서 목록 갱신을 처리할 수 없습니다.".into())
             }
             SetupCommand::SetAvatar { agent: name } => {
                 let agent = find_agent(&state, &name).ok_or_else(|| format!("'{name}' 에이전트를 못 찾았어."))?;

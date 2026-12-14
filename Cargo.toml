@@ -49,3 +49,10 @@ enigo = { version = "0.6.1", default-features = false }
 [dev-dependencies]
 base64 = "0.22"
 reqwest = { version = "0.12", features = ["blocking", "json", "rustls-tls-native-roots"], default-features = false }
+
+# Gate speed: release rebuilds are incremental, so a one-file
+# change does not recompile the whole binary crate from scratch.
+# (A custom [profile.test] was measured and rejected: it forced a
+# cold recompile of every dependency, ~16min and counting.)
+[profile.release]
+incremental = true

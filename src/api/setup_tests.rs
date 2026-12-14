@@ -381,3 +381,18 @@
         assert_eq!(search_status(&state)["providers"][0]["connected"], false);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn summon_assistants_by_talking() {
+        assert_eq!(parse("전세계 AI 비서들 그룹방에 다 불러줘"),
+            Some(SetupCommand::SummonAssistants));
+        assert_eq!(parse("피클이랑 뮤즈 그룹방에 넣어줘"),
+            Some(SetupCommand::SummonAssistants));
+        assert_eq!(parse("https://example.com 그룹방에 넣어줘 이름은 새비서"),
+            Some(SetupCommand::SummonAssistants));
+        assert!(matches!(parse("비서 목록 갱신해줘 https://hub.example.com/assistants.json"),
+            Some(SetupCommand::RefreshAssistantHub { url: Some(_) })));
+        // Ordinary room creation still parses as before.
+        assert_eq!(parse("그룹방 만들어줘 이름은 나자릭"),
+            Some(SetupCommand::CreateRoom { name: "나자릭".into() }));
+    }

@@ -25,7 +25,8 @@ mod tests;
 
 pub use trends::ai_trends;
 pub(crate) use trends::{golden_verified, TREND_HUB_KIND};
-use fetch::{allowed, fetch_json, fetch_json_with};
+use fetch::{allowed, fetch_json_with};
+pub(crate) use fetch::{allowed as fetch_allowed, fetch_json};
 use source::{candidate_urls, github_target, normalize, parse_source, valid_path, valid_ref};
 #[cfg(test)]
 use source::plugin_source;

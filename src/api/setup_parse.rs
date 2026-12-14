@@ -65,6 +65,15 @@ pub enum SetupCommand {
     /// job records without interrupting anything and without a model
     /// call. Progress is a status read, not a conversational turn.
     WorkStatus,
+    /// Summon external AI assistants into a group room by talking:
+    /// "전세계 AI 비서들 그룹방에 다 불러줘", "피클이랑 뮤즈 그룹방에
+    /// 넣어줘", or an unlisted service by address. Which assistants
+    /// are named is resolved against the refreshable registry in
+    /// the handler, not hardcoded here.
+    SummonAssistants,
+    /// Refresh the assistant registry from a hub document:
+    /// "비서 목록 갱신해줘 https://…/assistants.json".
+    RefreshAssistantHub { url: Option<String> },
 }
 
 /// Not a catalog gate: anything else connects by address, and an
@@ -346,6 +355,19 @@ pub fn parse(text: &str) -> Option<SetupCommand> {
             }
         }
         return Some(SetupCommand::ConnectService { label: "새 서비스".into(), origin: None });
+    }
+    // Summon external assistants into a room. Checked before the
+    // generic connect/room commands so "피클 그룹방에 넣어줘" is a
+    // summon, not a room creation.
+    if has(&["비서 목록 갱신", "비서 목록 업데이트", "어시스턴트 목록 갱신"]) {
+        let url = t.split_whitespace().find(|w| w.starts_with("https://"))
+            .map(|w| clean(w.trim_end_matches(|c| matches!(c, ',' | '.' | '。'))));
+        return Some(SetupCommand::RefreshAssistantHub { url });
+    }
+    if (has(&["비서"]) && has(&["불러", "몰아", "넣어", "그룹방", "소환"]))
+        || (has(&["그룹방에", "그룹 방에"]) && has(&["넣어", "불러", "몰아"]))
+    {
+        return Some(SetupCommand::SummonAssistants);
     }
     // Create room: "그룹방 만들어줘 이름은 나자릭" / "나자릭 그룹방 만들어줘"
     if has(&["그룹방", "그룹 방", "대화방"]) && has(&["만들어", "생성", "열어"]) {
