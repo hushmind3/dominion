@@ -41,7 +41,8 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
+use std::path::Path as FsPath;
 use std::sync::{Arc, Mutex};
 
 pub const PAIRING_TTL_SECONDS: i64 = 600;
@@ -706,7 +707,21 @@ impl PairedEndpoint {
 }
 
 // ---------------------------------------------------------------------------
-// Relay server: blind mailbox. Stores ciphertext only, in memory, bounded.
+// Relay server: blind mailbox. Stores ciphertext only, in SQLite, bounded.
+//
+// Pairings, mailbox envelopes, per-pairing sequence counters and the
+// wake outbox all live in one SQLite database, so a relay restart loses
+// nothing: claimed pairings stay claimed, unclaimed offers stay claimable
+// until expiry, and undelivered envelopes stay deliverable with their
+// original seq (never reused, so client cursors stay valid).
+//
+// Push is a wake signal, never content: posting an envelope writes a
+// `wake_outbox` record (recipient + pending count + latest seq) in the
+// same transaction as the envelope, then wakes long-pollers. A phone or
+// desktop either long-polls `/wake` (count only, no ciphertext) and then
+// fetches envelopes, or long-polls the envelopes endpoint directly; both
+// wait on the same notify instead of busy-polling. A real APNs/FCM push,
+// when added, carries exactly the wake payload: a count, nothing else.
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Default)]
@@ -719,43 +734,149 @@ struct PairingRecord {
     phone_id: Option<String>,
     phone_public_key: Option<String>,
     phone_token_hash: Option<String>,
+    next_seq: u64,
 }
 
-#[derive(Default)]
-struct RelayStore {
-    pairings: HashMap<String, PairingRecord>,
-    /// pairing_id -> envelopes in seq order (both directions).
-    mailboxes: HashMap<String, Vec<Envelope>>,
-    next_seq: HashMap<String, u64>,
-}
+const RELAY_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS relay_pairings (
+    pairing_id TEXT PRIMARY KEY,
+    desktop_id TEXT NOT NULL,
+    desktop_public_key TEXT NOT NULL,
+    desktop_token_hash TEXT NOT NULL,
+    pairing_token_hash TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    phone_id TEXT,
+    phone_public_key TEXT,
+    phone_token_hash TEXT,
+    next_seq INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS relay_envelopes (
+    pairing_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    id TEXT NOT NULL,
+    from_device TEXT NOT NULL,
+    to_device TEXT NOT NULL,
+    ephemeral_public_key TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    ciphertext TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    PRIMARY KEY (pairing_id, seq),
+    UNIQUE (pairing_id, id)
+);
+CREATE TABLE IF NOT EXISTS relay_wake_outbox (
+    pairing_id TEXT NOT NULL,
+    to_device TEXT NOT NULL,
+    pending_count INTEGER NOT NULL DEFAULT 0,
+    latest_seq INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pairing_id, to_device)
+);
+";
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct RelayServerState {
-    store: Arc<Mutex<RelayStore>>,
+    db: Arc<Mutex<rusqlite::Connection>>,
+    /// Woken whenever an envelope lands; long-pollers wait on this
+    /// instead of sleep-polling the mailbox.
+    wake: Arc<tokio::sync::Notify>,
+}
+
+impl Default for RelayServerState {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl RelayServerState {
+    /// Ephemeral relay (tests, throwaway local runs): same SQLite schema
+    /// in memory, nothing survives the process.
     pub fn new() -> Self {
-        Self::default()
+        let conn = rusqlite::Connection::open_in_memory().expect("중계 메모리 저장소 열기 실패");
+        Self::from_connection(conn).expect("중계 메모리 저장소 초기화 실패")
+    }
+
+    /// Persistent relay: pairings and mailbox survive restarts in the
+    /// SQLite file at `path` (parent directories are created).
+    pub fn open(path: impl AsRef<FsPath>) -> Result<Self, String> {
+        let path = path.as_ref();
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("중계 저장 폴더를 만들지 못했습니다: {e}"))?;
+            }
+        }
+        let conn = rusqlite::Connection::open(path)
+            .map_err(|e| format!("중계 저장소를 열지 못했습니다({}): {e}", path.display()))?;
+        Self::from_connection(conn)
+    }
+
+    fn from_connection(conn: rusqlite::Connection) -> Result<Self, String> {
+        // WAL + FULL sync: a committed envelope/pairing survives a crash,
+        // not just a clean shutdown. (:memory: ignores journal_mode.)
+        conn.execute_batch(&format!(
+            "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; {RELAY_SCHEMA}"
+        ))
+        .map_err(|e| format!("중계 저장소 초기화 실패: {e}"))?;
+        prune(&conn, now_seconds()).map_err(|_| "중계 저장소 정리 실패".to_string())?;
+        Ok(Self {
+            db: Arc::new(Mutex::new(conn)),
+            wake: Arc::new(tokio::sync::Notify::new()),
+        })
     }
 
     /// Test/ops introspection: everything the relay holds, serialized.
     /// Used to prove no plaintext is at rest.
     pub fn dump_json(&self) -> String {
-        let store = self.store.lock().unwrap();
-        let mailboxes: HashMap<&String, &Vec<Envelope>> = store.mailboxes.iter().collect();
+        let conn = self.db.lock().unwrap();
+        let mut mailboxes: BTreeMap<String, Vec<Envelope>> = BTreeMap::new();
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT pairing_id, seq, id, from_device, to_device, ephemeral_public_key,
+                    nonce, ciphertext, created_at, expires_at
+             FROM relay_envelopes ORDER BY pairing_id, seq",
+        ) {
+            if let Ok(rows) = stmt.query_map([], envelope_from_row) {
+                for envelope in rows.flatten() {
+                    mailboxes
+                        .entry(envelope.pairing_id.clone())
+                        .or_default()
+                        .push(envelope);
+                }
+            }
+        }
         serde_json::to_string(&mailboxes).unwrap_or_default()
     }
 
     pub fn envelope_count(&self) -> usize {
-        self.store
-            .lock()
-            .unwrap()
-            .mailboxes
-            .values()
-            .map(|v| v.len())
-            .sum()
+        let conn = self.db.lock().unwrap();
+        conn.query_row("SELECT COUNT(*) FROM relay_envelopes", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .map(|count| count.max(0) as usize)
+        .unwrap_or(0)
     }
+}
+
+fn envelope_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Envelope> {
+    Ok(Envelope {
+        pairing_id: row.get(0)?,
+        seq: row.get::<_, i64>(1)?.max(0) as u64,
+        id: row.get(2)?,
+        from_device: row.get(3)?,
+        to_device: row.get(4)?,
+        ephemeral_public_key: row.get(5)?,
+        nonce: row.get(6)?,
+        ciphertext: row.get(7)?,
+        created_at: row.get(8)?,
+        expires_at: row.get(9)?,
+    })
+}
+
+fn db_error() -> Response {
+    error(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "중계 저장소 오류입니다. 잠시 뒤 다시 시도하십시오.",
+    )
 }
 
 fn error(status: StatusCode, message: &str) -> Response {
@@ -778,15 +899,40 @@ enum Side {
     Phone,
 }
 
+fn load_pairing(
+    conn: &rusqlite::Connection,
+    pairing_id: &str,
+) -> Result<Option<PairingRecord>, Response> {
+    use rusqlite::OptionalExtension;
+    conn.query_row(
+        "SELECT desktop_id, desktop_public_key, desktop_token_hash, pairing_token_hash,
+                expires_at, phone_id, phone_public_key, phone_token_hash, next_seq
+         FROM relay_pairings WHERE pairing_id = ?1",
+        rusqlite::params![pairing_id],
+        |row| {
+            Ok(PairingRecord {
+                desktop_id: row.get(0)?,
+                desktop_public_key: row.get(1)?,
+                desktop_token_hash: row.get(2)?,
+                pairing_token_hash: row.get(3)?,
+                expires_at: row.get(4)?,
+                phone_id: row.get(5)?,
+                phone_public_key: row.get(6)?,
+                phone_token_hash: row.get(7)?,
+                next_seq: row.get::<_, i64>(8)?.max(0) as u64,
+            })
+        },
+    )
+    .optional()
+    .map_err(|_| db_error())
+}
+
 fn authenticate(
-    store: &RelayStore,
+    conn: &rusqlite::Connection,
     pairing_id: &str,
     headers: &HeaderMap,
 ) -> Result<(Side, PairingRecord), Response> {
-    let record = store
-        .pairings
-        .get(pairing_id)
-        .cloned()
+    let record = load_pairing(conn, pairing_id)?
         .ok_or_else(|| error(StatusCode::NOT_FOUND, "페어링을 찾을 수 없습니다."))?;
     let token = bearer(headers)
         .ok_or_else(|| error(StatusCode::UNAUTHORIZED, "중계 토큰이 필요합니다."))?;
@@ -802,13 +948,48 @@ fn authenticate(
     Err(error(StatusCode::UNAUTHORIZED, "중계 토큰이 맞지 않습니다."))
 }
 
-fn prune(store: &mut RelayStore, now: i64) {
-    store.pairings.retain(|_, record| {
-        // Unclaimed pairings die at expiry; claimed ones live on.
-        record.phone_id.is_some() || record.expires_at >= now
-    });
-    for envelopes in store.mailboxes.values_mut() {
-        envelopes.retain(|envelope| envelope.expires_at >= now);
+fn prune(conn: &rusqlite::Connection, now: i64) -> Result<(), Response> {
+    // Expired envelopes go; unclaimed pairings die at expiry, claimed
+    // ones live on. Wake counts are recomputed from what remains.
+    conn.execute(
+        "DELETE FROM relay_envelopes WHERE expires_at < ?1",
+        rusqlite::params![now],
+    )
+    .map_err(|_| db_error())?;
+    conn.execute(
+        "DELETE FROM relay_envelopes WHERE pairing_id IN
+            (SELECT pairing_id FROM relay_pairings
+             WHERE phone_id IS NULL AND expires_at < ?1)",
+        rusqlite::params![now],
+    )
+    .map_err(|_| db_error())?;
+    conn.execute(
+        "DELETE FROM relay_wake_outbox WHERE pairing_id IN
+            (SELECT pairing_id FROM relay_pairings
+             WHERE phone_id IS NULL AND expires_at < ?1)",
+        rusqlite::params![now],
+    )
+    .map_err(|_| db_error())?;
+    conn.execute(
+        "DELETE FROM relay_pairings WHERE phone_id IS NULL AND expires_at < ?1",
+        rusqlite::params![now],
+    )
+    .map_err(|_| db_error())?;
+    conn.execute(
+        "UPDATE relay_wake_outbox SET pending_count = (
+            SELECT COUNT(*) FROM relay_envelopes
+            WHERE relay_envelopes.pairing_id = relay_wake_outbox.pairing_id
+              AND relay_envelopes.to_device = relay_wake_outbox.to_device)",
+        [],
+    )
+    .map_err(|_| db_error())?;
+    Ok(())
+}
+
+fn me_of(side: Side, record: &PairingRecord) -> String {
+    match side {
+        Side::Desktop => record.desktop_id.clone(),
+        Side::Phone => record.phone_id.clone().unwrap_or_default(),
     }
 }
 
@@ -834,24 +1015,34 @@ async fn create_pairing(
         return error(StatusCode::BAD_REQUEST, "페어링 등록 내용이 맞지 않습니다.");
     }
     let relay_token = b64(&random_bytes::<32>());
-    let mut store = state.store.lock().unwrap();
-    prune(&mut store, now);
-    if store.pairings.contains_key(pairing_id) {
-        return error(StatusCode::CONFLICT, "이미 있는 페어링 번호입니다.");
+    let conn = state.db.lock().unwrap();
+    if let Err(response) = prune(&conn, now) {
+        return response;
     }
-    store.pairings.insert(
-        pairing_id.to_string(),
-        PairingRecord {
-            desktop_id: desktop_id.to_string(),
-            desktop_public_key: desktop_public_key.to_string(),
-            desktop_token_hash: sha256_hex(relay_token.as_bytes()),
-            pairing_token_hash: pairing_token_hash.to_string(),
-            expires_at,
-            phone_id: None,
-            phone_public_key: None,
-            phone_token_hash: None,
-        },
-    );
+    match load_pairing(&conn, pairing_id) {
+        Ok(Some(_)) => return error(StatusCode::CONFLICT, "이미 있는 페어링 번호입니다."),
+        Ok(None) => {}
+        Err(response) => return response,
+    }
+    if conn
+        .execute(
+            "INSERT INTO relay_pairings
+                (pairing_id, desktop_id, desktop_public_key, desktop_token_hash,
+                 pairing_token_hash, expires_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            rusqlite::params![
+                pairing_id,
+                desktop_id,
+                desktop_public_key,
+                sha256_hex(relay_token.as_bytes()),
+                pairing_token_hash,
+                expires_at,
+            ],
+        )
+        .is_err()
+    {
+        return db_error();
+    }
     Json(json!({ "ok": true, "relayToken": relay_token })).into_response()
 }
 
@@ -865,11 +1056,19 @@ async fn claim_pairing(State(state): State<RelayServerState>, Json(body): Json<V
     if phone_id.is_empty() || unb64(phone_public_key).map(|v| v.len()) != Ok(32) {
         return error(StatusCode::BAD_REQUEST, "폰 정보가 맞지 않습니다.");
     }
-    let mut store = state.store.lock().unwrap();
-    let now = now_seconds();
-    prune(&mut store, now);
-    let Some(record) = store.pairings.get_mut(pairing_id) else {
-        return error(StatusCode::NOT_FOUND, "페어링을 찾을 수 없거나 만료됐습니다.");
+    let conn = state.db.lock().unwrap();
+    if let Err(response) = prune(&conn, now_seconds()) {
+        return response;
+    }
+    let record = match load_pairing(&conn, pairing_id) {
+        Ok(Some(record)) => record,
+        Ok(None) => {
+            return error(
+                StatusCode::NOT_FOUND,
+                "페어링을 찾을 수 없거나 만료됐습니다.",
+            )
+        }
+        Err(response) => return response,
     };
     if record.phone_id.is_some() {
         return error(StatusCode::CONFLICT, "이미 사용된 페어링입니다. 새 QR이 필요합니다.");
@@ -878,12 +1077,25 @@ async fn claim_pairing(State(state): State<RelayServerState>, Json(body): Json<V
         return error(StatusCode::UNAUTHORIZED, "페어링 토큰이 맞지 않습니다.");
     }
     let relay_token = b64(&random_bytes::<32>());
-    record.phone_id = Some(phone_id.to_string());
-    record.phone_public_key = Some(phone_public_key.to_string());
-    record.phone_token_hash = Some(sha256_hex(relay_token.as_bytes()));
     // The pairing token has done its job; forget even its hash so a relay
     // compromise later cannot be used to derive message keys.
-    record.pairing_token_hash = String::new();
+    if conn
+        .execute(
+            "UPDATE relay_pairings
+             SET phone_id = ?1, phone_public_key = ?2, phone_token_hash = ?3,
+                 pairing_token_hash = ''
+             WHERE pairing_id = ?4 AND phone_id IS NULL",
+            rusqlite::params![
+                phone_id,
+                phone_public_key,
+                sha256_hex(relay_token.as_bytes()),
+                pairing_id,
+            ],
+        )
+        .is_err()
+    {
+        return db_error();
+    }
     Json(json!({
         "ok": true,
         "relayToken": relay_token,
@@ -900,8 +1112,8 @@ async fn pairing_status(
     Path(pairing_id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let store = state.store.lock().unwrap();
-    let (side, record) = match authenticate(&store, &pairing_id, &headers) {
+    let conn = state.db.lock().unwrap();
+    let (side, record) = match authenticate(&conn, &pairing_id, &headers) {
         Ok(pair) => pair,
         Err(response) => return response,
     };
@@ -944,46 +1156,113 @@ async fn post_envelope(
     {
         return error(StatusCode::BAD_REQUEST, "봉투 내용이 허용 범위를 벗어났습니다.");
     }
-    let mut store = state.store.lock().unwrap();
-    let (side, record) = match authenticate(&store, &pairing_id, &headers) {
-        Ok(pair) => pair,
-        Err(response) => return response,
-    };
-    let (expected_from, expected_to) = match side {
-        Side::Desktop => (record.desktop_id.clone(), record.phone_id.clone()),
-        Side::Phone => (
-            record.phone_id.clone().unwrap_or_default(),
-            Some(record.desktop_id.clone()),
-        ),
-    };
-    if record.phone_id.is_none() {
-        return error(StatusCode::CONFLICT, "아직 폰이 페어링되지 않았습니다.");
-    }
-    if envelope.from_device != expected_from
-        || Some(envelope.to_device.clone()) != expected_to
-    {
-        return error(StatusCode::FORBIDDEN, "보내는 쪽과 받는 쪽이 페어링과 다릅니다.");
-    }
-    if let Some(held) = store
-        .mailboxes
-        .get(&pairing_id)
-        .and_then(|mailbox| mailbox.iter().find(|held| held.id == envelope.id))
-    {
-        // Idempotent re-send: same envelope id is stored once.
-        let seq = held.seq;
-        return Json(json!({ "ok": true, "duplicate": true, "seq": seq })).into_response();
-    }
-    if store.mailboxes.get(&pairing_id).map(|m| m.len()).unwrap_or(0) >= MAX_MAILBOX_ENVELOPES {
-        return error(StatusCode::TOO_MANY_REQUESTS, "우체통이 가득 찼습니다.");
-    }
     let seq = {
-        let next = store.next_seq.entry(pairing_id.clone()).or_insert(0);
-        *next += 1;
-        *next
+        let mut conn = state.db.lock().unwrap();
+        // Envelope + seq counter + wake outbox commit together or not at
+        // all: a crash mid-post can neither lose a delivered envelope
+        // nor reuse its seq after restart.
+        let tx = match conn.transaction() {
+            Ok(tx) => tx,
+            Err(_) => return db_error(),
+        };
+        let (side, record) = match authenticate(&tx, &pairing_id, &headers) {
+            Ok(pair) => pair,
+            Err(response) => return response,
+        };
+        let (expected_from, expected_to) = match side {
+            Side::Desktop => (record.desktop_id.clone(), record.phone_id.clone()),
+            Side::Phone => (
+                record.phone_id.clone().unwrap_or_default(),
+                Some(record.desktop_id.clone()),
+            ),
+        };
+        if record.phone_id.is_none() {
+            return error(StatusCode::CONFLICT, "아직 폰이 페어링되지 않았습니다.");
+        }
+        if envelope.from_device != expected_from
+            || Some(envelope.to_device.clone()) != expected_to
+        {
+            return error(StatusCode::FORBIDDEN, "보내는 쪽과 받는 쪽이 페어링과 다릅니다.");
+        }
+        use rusqlite::OptionalExtension;
+        let held = tx.query_row(
+            "SELECT seq FROM relay_envelopes WHERE pairing_id = ?1 AND id = ?2",
+            rusqlite::params![pairing_id, envelope.id],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional();
+        match held {
+            Ok(Some(seq)) => {
+                // Idempotent re-send: same envelope id is stored once.
+                return Json(json!({ "ok": true, "duplicate": true, "seq": seq.max(0) }))
+                    .into_response();
+            }
+            Ok(None) => {}
+            Err(_) => return db_error(),
+        }
+        let held_count: i64 = match tx.query_row(
+            "SELECT COUNT(*) FROM relay_envelopes WHERE pairing_id = ?1",
+            rusqlite::params![pairing_id],
+            |row| row.get(0),
+        ) {
+            Ok(count) => count,
+            Err(_) => return db_error(),
+        };
+        if held_count >= MAX_MAILBOX_ENVELOPES as i64 {
+            return error(StatusCode::TOO_MANY_REQUESTS, "우체통이 가득 찼습니다.");
+        }
+        let seq = record.next_seq + 1;
+        let stored = tx.execute(
+            "INSERT INTO relay_envelopes
+                (pairing_id, seq, id, from_device, to_device, ephemeral_public_key,
+                 nonce, ciphertext, created_at, expires_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            rusqlite::params![
+                pairing_id,
+                seq as i64,
+                envelope.id,
+                envelope.from_device,
+                envelope.to_device,
+                envelope.ephemeral_public_key,
+                envelope.nonce,
+                envelope.ciphertext,
+                envelope.created_at,
+                envelope.expires_at,
+            ],
+        );
+        if stored.is_err()
+            || tx
+                .execute(
+                    "UPDATE relay_pairings SET next_seq = ?1 WHERE pairing_id = ?2",
+                    rusqlite::params![seq as i64, pairing_id],
+                )
+                .is_err()
+            || tx
+                .execute(
+                    "INSERT INTO relay_wake_outbox
+                        (pairing_id, to_device, pending_count, latest_seq, updated_at)
+                     VALUES (?1, ?2, 1, ?3, ?4)
+                     ON CONFLICT(pairing_id, to_device) DO UPDATE SET
+                        pending_count = pending_count + 1,
+                        latest_seq = excluded.latest_seq,
+                        updated_at = excluded.updated_at",
+                    rusqlite::params![
+                        pairing_id,
+                        envelope.to_device,
+                        seq as i64,
+                        now_seconds(),
+                    ],
+                )
+                .is_err()
+            || tx.commit().is_err()
+        {
+            return db_error();
+        }
+        seq
     };
-    let mut stored = envelope;
-    stored.seq = seq;
-    store.mailboxes.entry(pairing_id).or_default().push(stored);
+    // Wake signal only: long-pollers re-read the mailbox/outbox; the
+    // signal itself carries no content.
+    state.wake.notify_waiters();
     Json(json!({ "ok": true, "duplicate": false, "seq": seq })).into_response()
 }
 
@@ -995,8 +1274,54 @@ struct PollQuery {
     wait: u64,
 }
 
+fn pending_envelopes(
+    conn: &rusqlite::Connection,
+    pairing_id: &str,
+    me: &str,
+    after: u64,
+) -> Result<Vec<Envelope>, Response> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT pairing_id, seq, id, from_device, to_device, ephemeral_public_key,
+                    nonce, ciphertext, created_at, expires_at
+             FROM relay_envelopes
+             WHERE pairing_id = ?1 AND to_device = ?2 AND seq > ?3
+             ORDER BY seq",
+        )
+        .map_err(|_| db_error())?;
+    let rows = stmt
+        .query_map(
+            rusqlite::params![pairing_id, me, after as i64],
+            envelope_from_row,
+        )
+        .map_err(|_| db_error())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|_| db_error())
+}
+
+/// (wake?, pending count, latest seq) from the wake outbox record.
+fn wake_status(
+    conn: &rusqlite::Connection,
+    pairing_id: &str,
+    me: &str,
+    after: u64,
+) -> Result<(bool, i64, i64), Response> {
+    use rusqlite::OptionalExtension;
+    let row = conn
+        .query_row(
+            "SELECT pending_count, latest_seq FROM relay_wake_outbox
+             WHERE pairing_id = ?1 AND to_device = ?2",
+            rusqlite::params![pairing_id, me],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        )
+        .optional()
+        .map_err(|_| db_error())?;
+    let (pending, latest) = row.unwrap_or((0, 0));
+    Ok((pending > 0 && latest > after as i64, pending, latest))
+}
+
 /// Long-poll the mailbox for envelopes addressed to the caller.
-/// Outbound-only: the desktop/phone initiate every connection.
+/// Outbound-only: the desktop/phone initiate every connection. Waits on
+/// the wake notify, so a posted envelope is delivered immediately.
 async fn poll_envelopes(
     State(state): State<RelayServerState>,
     Path(pairing_id): Path<String>,
@@ -1006,28 +1331,25 @@ async fn poll_envelopes(
     let wait = query.wait.min(25);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(wait);
     loop {
+        // Register for the wake signal before checking, so an envelope
+        // landing between check and wait cannot be missed.
+        let notified = state.wake.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
         {
-            let mut store = state.store.lock().unwrap();
-            prune(&mut store, now_seconds());
-            let (side, record) = match authenticate(&store, &pairing_id, &headers) {
+            let conn = state.db.lock().unwrap();
+            if let Err(response) = prune(&conn, now_seconds()) {
+                return response;
+            }
+            let (side, record) = match authenticate(&conn, &pairing_id, &headers) {
                 Ok(pair) => pair,
                 Err(response) => return response,
             };
-            let me = match side {
-                Side::Desktop => record.desktop_id.clone(),
-                Side::Phone => record.phone_id.clone().unwrap_or_default(),
+            let me = me_of(side, &record);
+            let envelopes = match pending_envelopes(&conn, &pairing_id, &me, query.after) {
+                Ok(envelopes) => envelopes,
+                Err(response) => return response,
             };
-            let envelopes: Vec<Envelope> = store
-                .mailboxes
-                .get(&pairing_id)
-                .map(|mailbox| {
-                    mailbox
-                        .iter()
-                        .filter(|envelope| envelope.seq > query.after && envelope.to_device == me)
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
             if !envelopes.is_empty() || wait == 0 {
                 let next_after = envelopes.last().map(|e| e.seq).unwrap_or(query.after);
                 return Json(json!({
@@ -1038,16 +1360,72 @@ async fn poll_envelopes(
                 .into_response();
             }
         }
-        if std::time::Instant::now() >= deadline {
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
             return Json(json!({ "ok": true, "envelopes": [], "nextAfter": query.after }))
                 .into_response();
         }
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let _ = tokio::time::timeout(remaining, notified).await;
+    }
+}
+
+/// Long-poll the wake outbox: returns as soon as something is pending
+/// for the caller past `after`. Count and latest seq only — this is the
+/// payload a future APNs/FCM push would carry, never message content.
+/// The caller then fetches the envelopes themselves.
+async fn wait_wake(
+    State(state): State<RelayServerState>,
+    Path(pairing_id): Path<String>,
+    Query(query): Query<PollQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let wait = query.wait.min(25);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(wait);
+    loop {
+        let notified = state.wake.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        {
+            let conn = state.db.lock().unwrap();
+            if let Err(response) = prune(&conn, now_seconds()) {
+                return response;
+            }
+            let (side, record) = match authenticate(&conn, &pairing_id, &headers) {
+                Ok(pair) => pair,
+                Err(response) => return response,
+            };
+            let me = me_of(side, &record);
+            let (wake, pending, latest) =
+                match wake_status(&conn, &pairing_id, &me, query.after) {
+                    Ok(status) => status,
+                    Err(response) => return response,
+                };
+            if wake || wait == 0 {
+                return Json(json!({
+                    "ok": true,
+                    "wake": wake,
+                    "pending": pending,
+                    "latestSeq": latest,
+                }))
+                .into_response();
+            }
+        }
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
+            return Json(json!({
+                "ok": true,
+                "wake": false,
+                "pending": 0,
+                "latestSeq": query.after,
+            }))
+            .into_response();
+        }
+        let _ = tokio::time::timeout(remaining, notified).await;
     }
 }
 
 /// Acknowledge handled envelopes; the relay drops them (it keeps nothing
-/// it does not have to).
+/// it does not have to) and settles the wake outbox record.
 async fn ack_envelopes(
     State(state): State<RelayServerState>,
     Path(pairing_id): Path<String>,
@@ -1055,20 +1433,38 @@ async fn ack_envelopes(
     Json(body): Json<Value>,
 ) -> Response {
     let through = body["throughSeq"].as_u64().unwrap_or(0);
-    let mut store = state.store.lock().unwrap();
-    let (side, record) = match authenticate(&store, &pairing_id, &headers) {
+    let mut conn = state.db.lock().unwrap();
+    let tx = match conn.transaction() {
+        Ok(tx) => tx,
+        Err(_) => return db_error(),
+    };
+    let (side, record) = match authenticate(&tx, &pairing_id, &headers) {
         Ok(pair) => pair,
         Err(response) => return response,
     };
-    let me = match side {
-        Side::Desktop => record.desktop_id.clone(),
-        Side::Phone => record.phone_id.clone().unwrap_or_default(),
+    let me = me_of(side, &record);
+    let removed = match tx.execute(
+        "DELETE FROM relay_envelopes
+         WHERE pairing_id = ?1 AND to_device = ?2 AND seq <= ?3",
+        rusqlite::params![pairing_id, me, through as i64],
+    ) {
+        Ok(removed) => removed,
+        Err(_) => return db_error(),
     };
-    let mut removed = 0usize;
-    if let Some(mailbox) = store.mailboxes.get_mut(&pairing_id) {
-        let before = mailbox.len();
-        mailbox.retain(|envelope| !(envelope.to_device == me && envelope.seq <= through));
-        removed = before - mailbox.len();
+    if tx
+        .execute(
+            "UPDATE relay_wake_outbox SET
+                pending_count = (
+                    SELECT COUNT(*) FROM relay_envelopes
+                    WHERE pairing_id = ?1 AND to_device = ?2),
+                updated_at = ?3
+             WHERE pairing_id = ?1 AND to_device = ?2",
+            rusqlite::params![pairing_id, me, now_seconds()],
+        )
+        .is_err()
+        || tx.commit().is_err()
+    {
+        return db_error();
     }
     Json(json!({ "ok": true, "removed": removed })).into_response()
 }
@@ -1086,6 +1482,7 @@ pub fn relay_server_router(state: RelayServerState) -> Router {
             "/relay/v1/pairings/:pairing_id/envelopes",
             post(post_envelope).get(poll_envelopes),
         )
+        .route("/relay/v1/pairings/:pairing_id/wake", get(wait_wake))
         .route("/relay/v1/pairings/:pairing_id/ack", post(ack_envelopes))
         .with_state(state)
 }
@@ -1231,6 +1628,17 @@ impl RelayClient {
         let envelopes: Vec<Envelope> =
             serde_json::from_value(body["envelopes"].clone()).map_err(|e| e.to_string())?;
         Ok((envelopes, body["nextAfter"].as_u64().unwrap_or(after)))
+    }
+
+    /// Long-poll the wake outbox (push-as-wake-signal): resolves when
+    /// envelopes past `after` are pending for this device. The reply is
+    /// a count + latest seq only; fetch content with `poll` afterwards.
+    pub async fn wait_for_wake(&self, after: u64, wait_seconds: u64) -> Result<Value, String> {
+        self.get_json(&format!(
+            "/relay/v1/pairings/{}/wake?after={after}&wait={wait_seconds}",
+            self.pairing_id
+        ))
+        .await
     }
 
     pub async fn ack(&self, through_seq: u64) -> Result<(), String> {

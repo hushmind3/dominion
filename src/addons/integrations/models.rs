@@ -21,7 +21,11 @@ use install::{install_progress, runnable_voice_binary};
 // Public API surface: the web API reaches these through crate::engine::models.
 pub use install::{runtimes, voice_bin};
 
-const RUNTIME_PORT: u16 = 4319;
+// Local model server (llama.cpp / MLX) port. Must never collide with the
+// DOMINION gateway ports: 4317 (live) and 4319 (preview) serve the app
+// itself, and 4318 is reserved by the owner. 11435 sits next to Ollama's
+// 11434 without sharing it.
+const RUNTIME_PORT: u16 = 11435;
 const PROVIDER_ID: &str = "dominion-native";
 const MODEL_KIND: &str = "model_job";
 const EXTERNAL_KIND: &str = "external_model";
@@ -1751,6 +1755,13 @@ pub async fn details(repo: &str) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn runtime_port_never_collides_with_gateway_ports() {
+        // 4317 live gateway, 4319 preview gateway, 4318 owner-reserved.
+        assert_eq!(RUNTIME_PORT, 11435);
+        assert!(![4317, 4318, 4319].contains(&RUNTIME_PORT));
+    }
 
     #[test]
     fn llama_context_observation_uses_the_loaded_slot_not_the_training_maximum() {

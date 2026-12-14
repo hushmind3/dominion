@@ -444,6 +444,161 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    async fn spawn_relay_at(
+        db_path: &std::path::Path,
+    ) -> (String, RelayServerState, tokio::task::JoinHandle<()>) {
+        let relay_state = RelayServerState::open(db_path).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let router = relay_server_router(relay_state.clone());
+        let handle = tokio::spawn(async move {
+            let _ = axum::serve(listener, router).await;
+        });
+        (format!("http://{addr}"), relay_state, handle)
+    }
+
+    /// Restart survival: claimed pairing, unclaimed offer, undelivered
+    /// envelope, wake outbox and seq counter all live in SQLite, so a
+    /// relay restart (new process state, new port, same DB file) loses
+    /// nothing and never reuses a seq.
+    #[tokio::test]
+    async fn relay_restart_keeps_pairing_mailbox_wake_and_seq() {
+        let dir = std::env::temp_dir().join(format!("dominion-relay-db-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("relay.sqlite3");
+        let now = now_seconds();
+
+        // --- First relay lifetime: pair, claim, one undelivered mail.
+        let (relay_url, relay_state, handle) = spawn_relay_at(&db_path).await;
+        let desktop = DeviceIdentity::generate("desktop-1");
+        let (offer, desktop_client) =
+            RelayClient::desktop_create_pairing(&relay_url, &desktop).await.unwrap();
+        let phone = DeviceIdentity::generate("phone-1");
+        let phone_client = RelayClient::phone_claim_pairing(&offer, &phone).await.unwrap();
+        let phone_endpoint = PairedEndpoint::new(
+            phone.clone(),
+            offer.desktop_id.clone(),
+            &offer.desktop_public_key,
+            offer.pairing_id.clone(),
+            &offer.pairing_token,
+        )
+        .unwrap();
+        let desktop_endpoint = PairedEndpoint::new(
+            desktop.clone(),
+            "phone-1".into(),
+            &phone.public_key_b64(),
+            offer.pairing_id.clone(),
+            &offer.pairing_token,
+        )
+        .unwrap();
+
+        // Wake long-poll resolves when mail lands, count only.
+        let wake_client =
+            RelayClient::restore(&relay_url, offer.pairing_id.clone(), desktop_client.relay_token().to_string())
+                .unwrap();
+        let wake_task = tokio::spawn(async move { wake_client.wait_for_wake(0, 10).await });
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        let secret = "재시작 뒤에도 살아야 하는 지시";
+        let instruction = RelayMessage {
+            id: "instr-restart-1".into(),
+            kind: "instruction".into(),
+            grade: "p1".into(),
+            risky: false,
+            text: secret.into(),
+            created_at: now,
+            expires_at: now + 3600,
+        };
+        let sent = phone_client
+            .send(&phone_endpoint.seal(&instruction).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(sent["seq"], 1);
+        let wake = wake_task.await.unwrap().unwrap();
+        assert_eq!(wake["wake"], true);
+        assert_eq!(wake["pending"], 1);
+        assert_eq!(wake["latestSeq"], 1);
+        assert!(!wake.to_string().contains(secret));
+
+        // A second, still-unclaimed offer registered before the restart.
+        let (offer2, _desktop_client2) =
+            RelayClient::desktop_create_pairing(&relay_url, &desktop).await.unwrap();
+        assert_eq!(relay_state.envelope_count(), 1);
+        assert!(!relay_state.dump_json().contains(secret));
+
+        // --- Restart: kill the server, reopen the same DB file.
+        handle.abort();
+        drop(relay_state);
+        let (relay_url2, relay_state2, handle2) = spawn_relay_at(&db_path).await;
+        assert_eq!(relay_state2.envelope_count(), 1);
+
+        // Claimed pairing still authenticates; peer is still pinned.
+        let desktop_client2 = RelayClient::restore(
+            &relay_url2,
+            offer.pairing_id.clone(),
+            desktop_client.relay_token().to_string(),
+        )
+        .unwrap();
+        let peer = desktop_client2.peer().await.unwrap().unwrap();
+        assert_eq!(peer.0, "phone-1");
+
+        // Wake outbox survived: pending mail is still signalled.
+        let wake = desktop_client2.wait_for_wake(0, 0).await.unwrap();
+        assert_eq!(wake["wake"], true);
+        assert_eq!(wake["pending"], 1);
+
+        // Undelivered envelope is still there and still opens.
+        let (envelopes, next_after) = desktop_client2.poll(0, 0).await.unwrap();
+        assert_eq!(envelopes.len(), 1);
+        assert_eq!(next_after, 1);
+        assert_eq!(desktop_endpoint.open(&envelopes[0]).unwrap().text, secret);
+
+        // Unclaimed offer from before the restart is still claimable
+        // (its relay URL is stale after the port change; claim against
+        // the new address with the same pairing id + token).
+        let mut offer2_moved = offer2.clone();
+        offer2_moved.relay_url = relay_url2.clone();
+        let phone2 = DeviceIdentity::generate("phone-2");
+        RelayClient::phone_claim_pairing(&offer2_moved, &phone2).await.unwrap();
+
+        // Ack settles the wake outbox; next mail continues the seq.
+        desktop_client2.ack(1).await.unwrap();
+        let wake = desktop_client2.wait_for_wake(1, 0).await.unwrap();
+        assert_eq!(wake["wake"], false);
+        assert_eq!(wake["pending"], 0);
+        let phone_client2 = RelayClient::restore(
+            &relay_url2,
+            offer.pairing_id.clone(),
+            phone_client.relay_token().to_string(),
+        )
+        .unwrap();
+        let instruction2 = RelayMessage {
+            id: "instr-restart-2".into(),
+            ..instruction.clone()
+        };
+        let sent2 = phone_client2
+            .send(&phone_endpoint.seal(&instruction2).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(sent2["seq"], 2, "seq must not be reused after restart");
+
+        // --- Second restart: acked mail stays gone, unacked stays.
+        handle2.abort();
+        drop(relay_state2);
+        let (relay_url3, relay_state3, handle3) = spawn_relay_at(&db_path).await;
+        assert_eq!(relay_state3.envelope_count(), 1);
+        let desktop_client3 = RelayClient::restore(
+            &relay_url3,
+            offer.pairing_id.clone(),
+            desktop_client.relay_token().to_string(),
+        )
+        .unwrap();
+        let (envelopes, _) = desktop_client3.poll(1, 0).await.unwrap();
+        assert_eq!(envelopes.len(), 1);
+        assert_eq!(envelopes[0].seq, 2);
+        handle3.abort();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[tokio::test]
     async fn relay_refuses_plaintext_and_wrong_token_and_public_url() {
         let (relay_url, _relay_state) = spawn_relay().await;
