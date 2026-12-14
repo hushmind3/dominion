@@ -1,32 +1,95 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-15T04:02:55+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-14 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일(트렌딩 항목은 확인일), 스타 수는 GitHub API로 확인한 2026-12-14 19:45 KST 기준 값입니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-15T07:46:50+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-15 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일(트렌딩 항목은 확인일), 스타 수는 GitHub API로 확인한 2026-12-15 07:46 KST 기준 값입니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
+      "name": "과학기술정보통신부",
+      "url": "https://www.msit.go.kr/bbs/view.do?sCode=user&bbsSeqNo=94&nttSeqNo=3188092",
+      "note": "모두의 AI 출시 보도자료(12-14, 12-15 10시 서비스 개시)"
+    },
+    {
       "name": "OpenAI",
-      "url": "https://openai.com/index/introducing-gpt-6-3-astra",
-      "note": "GPT-6.3 Astra 공식 발표(12-11)"
+      "url": "https://openai.com/index/meet-skydive/",
+      "note": "GPT-6.3 Astra(12-11) · Skydive(12-14) 공식 발표"
+    },
+    {
+      "name": "Google Blog",
+      "url": "https://blog.google/innovation-and-ai/products/gemini-app/new-gemini-agent/",
+      "note": "새 Gemini 에이전트(12-14) · Gemini 4 Live(12-02)"
+    },
+    {
+      "name": "ByteDance Seed",
+      "url": "https://seed.bytedance.com/en/seed3d_3_0",
+      "note": "Seed3D 3.0 공식 발표(12-14)"
+    },
+    {
+      "name": "Google DeepMind",
+      "url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/",
+      "note": "Nano Banana 3(12-08) · Gemini Transcribe 1/Live 1(12-10)"
     },
     {
       "name": "Hugging Face",
       "url": "https://huggingface.co/models",
-      "note": "Qwen4-35B-A3B · ZAYA1.5-8B-Diffusion · FLUNG 8B 모델 카드 · DeepSeek-V4.1-Flash-1214(12-14) 모델 카드"
-    },
-    {
-      "name": "Google Blog / DeepMind",
-      "url": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/",
-      "note": "Gemini 4 Live(12-02) · Nano Banana 3(12-08) · Gemini Transcribe 1/Live 1(12-10)"
+      "note": "Qwen4-35B-A3B · ZAYA1.5-8B-Diffusion · DeepSeek-V4.1-Flash-1214(12-14) 모델 카드"
     },
     {
       "name": "GitHub Trending · GitHub API",
       "url": "https://github.com/trending?since=daily",
-      "note": "일간·주간 트렌딩 목록과 저장소별 스타 수를 2026-12-13 00:18 KST에 조회"
+      "note": "일간 트렌딩 목록과 저장소별 스타 수를 2026-12-15 07:46 KST에 조회"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-15-moduui-ai",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-15",
+      "title": "모두의 AI (에이닷올 · 톡톡박사 · 이음큐브)",
+      "summary": "정부와 SKT·KT·카카오가 함께 만든 대국민 AI 에이전트 서비스로, 12월 15일 오전 10시부터 전 국민이 기본 기능을 무료·무제한으로 쓸 수 있습니다. 전화·문자(SKT 1532-1000, KT 100번), 카카오톡, IPTV 같은 익숙한 채널에서 KTX 예매, 공공 증명서 79종 발급, 공공시설 예약, 한글 문서 편집까지 대신 처리합니다. 정부 지원은 최소 2030년까지 이어지고, 내년 예산은 2,500억 원입니다.",
+      "meta": "국산 모델 기반 · 전화/문자/카톡/TV · 무료·무제한",
+      "url": "https://www.msit.go.kr/bbs/view.do?sCode=user&bbsSeqNo=94&nttSeqNo=3188092",
+      "urlLabel": "과학기술정보통신부",
+      "source": "과학기술정보통신부"
+    },
+    {
+      "id": "ai-2026-12-14-openai-skydive",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-14",
+      "title": "OpenAI Skydive (macOS 음성 컴퓨터 제어)",
+      "summary": "ChatGPT 데스크톱 앱(macOS)에서 말하거나 타이핑하면, 화면을 스크린샷 대신 실시간 영상으로 계속 보면서 클릭·입력·앱 이동을 대신하는 새 인터페이스입니다. 기존 컴퓨터 유즈보다 반응이 17배(최고 속도 티어 26배) 빠르고, OSWorld 2.1 과제를 11분에서 약 2분으로 줄였습니다. 화면·마이크 영상은 저장하지 않으며, Pro(EEA·영국·스위스 제외)와 Business Premium부터 제공하고 Windows는 추후 지원합니다.",
+      "meta": "GPT-6 계열 · 실시간 화면·음성 · 약 5배 빠른 과제 완료",
+      "url": "https://openai.com/index/meet-skydive/",
+      "urlLabel": "OpenAI",
+      "source": "OpenAI"
+    },
+    {
+      "id": "ai-2026-12-14-gemini-agent",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-14",
+      "title": "Google 새 Gemini 에이전트 (Agent 탭)",
+      "summary": "Gemini 앱에 'Agent' 탭이 생겨, 하나의 이어지는 대화에서 일정 정리·메일 답장·가격 비교·업체 전화 같은 일을 백그라운드로 처리합니다. 매일 아침 우선순위와 일정 충돌을 먼저 알려주는 선제형이고, Gemini Live도 70개 이상 언어에서 화면·카메라 공유와 핸즈프리 작업 지시를 지원합니다. 한국이 미국·캐나다·호주와 함께 첫 출시 4개국에 들어 무료로 쓸 수 있습니다.",
+      "meta": "선제형 에이전트 · 한국 포함 4개국 우선 · 무료",
+      "url": "https://blog.google/innovation-and-ai/products/gemini-app/new-gemini-agent/",
+      "urlLabel": "Google Blog",
+      "source": "Google"
+    },
+    {
+      "id": "ai-2026-12-14-seed3d-3-0",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-14",
+      "title": "ByteDance Seed3D 3.0",
+      "summary": "사진 1~6장으로 3D 오브젝트를 만드는 3D 생성 모델로, 최대 4K 기하 해상도와 8K 텍스처, PBR 재질을 지원합니다. 부품 단위 분리와 선택 부품만 정밀 수정이 가능해 로봇 학습용 물리 시뮬레이션 자산 제작에 쓰이고, 지금은 Jimeng(即梦)에서 체험할 수 있으며 Volcengine API는 예정입니다. 다만 얼굴·손가락·얇은 구조와 저폴리곤 모델은 아직 약하고, 우열 비교 수치(승률)는 공개하지 않았습니다.",
+      "meta": "3D 생성 · 4K 기하/8K 텍스처 · 부품 분리·정밀 수정",
+      "url": "https://seed.bytedance.com/en/seed3d_3_0",
+      "urlLabel": "ByteDance Seed",
+      "source": "ByteDance Seed"
+    },
     {
       "id": "ai-2026-12-14-deepseek-v41-flash-1214",
       "cat": "open-weight",
