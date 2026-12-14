@@ -160,7 +160,7 @@ import {stagePromoKo} from './stagePromo';const ko = {
   'ops.language': '언어 / Language',
   'ops.language.desc': '인터페이스 언어를 선택합니다. 번역 파일만 추가하면 언어를 늘릴 수 있습니다.',
   'ops.backup': '백업과 복원',
-  'ops.backup.desc': '데이터베이스를 암호화해 저장하고, 필요한 시점의 백업으로 되돌립니다. 복원과 키 회전은 유지보수 모드에서만 실행됩니다.',
+  'ops.backup.desc': '대화·기억 데이터베이스와 첨부, 비밀 금고 키를 암호화해 저장합니다. 작업 폴더 파일, 브라우저 로그인 세션, 모델 파일, 백업 키링은 포함되지 않습니다. 복원과 키 회전은 유지보수 모드에서만 실행됩니다.',
   'ops.backup.create': '백업 만들기',
   'ops.backup.creating': '백업 만드는 중',
   'ops.backup.created': '백업을 만들었습니다 · {size}',

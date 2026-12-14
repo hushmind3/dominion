@@ -161,7 +161,7 @@ const en: Record<LocaleKey, string> = {
   'ops.language': 'Language',
   'ops.language.desc': 'Choose the interface language. Add a translation file to add more languages.',
   'ops.backup': 'Backup and restore',
-  'ops.backup.desc': 'Encrypt and store the database, then return to a known-good snapshot when needed. Restore and key rotation run only in maintenance mode.',
+  'ops.backup.desc': 'Encrypts the conversation and memory database, attachments, and vault key. Workspace files, browser login sessions, model files, and the backup keyring are not included. Restore and key rotation run only in maintenance mode.',
   'ops.backup.create': 'Create backup',
   'ops.backup.creating': 'Creating backup',
   'ops.backup.created': 'Backup created · {size}',

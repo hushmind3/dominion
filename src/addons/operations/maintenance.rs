@@ -209,6 +209,36 @@ async fn create_snapshot_off_thread(state: &AppState) -> Result<PathBuf, String>
         .map_err(|error| format!("backup worker failed: {error}"))?
 }
 
+
+/// Restore drill: decrypt the sealed snapshot and run SQLite quick_check
+/// without touching the live database. A backup that cannot be opened is
+/// reported at creation time, not at restore time.
+pub fn verify_backup_drill(state: &AppState, path: &Path) -> Result<(), String> {
+    let sealed = std::fs::read(path).map_err(|error| error.to_string())?;
+    let plain = crate::engine::backup_keys::decrypt_backup(state, &sealed)
+        .ok_or_else(|| "backup drill: decrypt failed".to_string())?;
+    let temp = path.with_file_name(format!(".dominion-drill-{}.tmp", uuid::Uuid::new_v4()));
+    let _cleanup = TemporarySnapshot(temp.clone());
+    let database: &[u8] = if plain.len() > 41 && plain.starts_with(b"DOMVAULT1") {
+        &plain[41..]
+    } else {
+        &plain
+    };
+    std::fs::write(&temp, database).map_err(|error| error.to_string())?;
+    let candidate = rusqlite::Connection::open_with_flags(
+        &temp,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .map_err(|error| error.to_string())?;
+    let integrity: String = candidate
+        .query_row("PRAGMA quick_check", [], |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+    if integrity != "ok" {
+        return Err(format!("backup drill integrity: {integrity}"));
+    }
+    Ok(())
+}
+
 pub async fn backup_now(state: &AppState) -> Result<PathBuf, String> {
     let path = create_snapshot_off_thread(state).await?;
     let _ = crate::engine::remote_backup::upload_if_configured(state, &path).await;
@@ -253,10 +283,32 @@ pub fn start(state: AppState) {
                 continue;
             }
             match backup_now(&state).await {
-                Ok(path) => state.store.audit(
-                    "backup.created",
-                    serde_json::json!({"path": path.to_string_lossy()}),
-                ),
+                Ok(path) => {
+                    state.store.audit(
+                        "backup.created",
+                        serde_json::json!({"path": path.to_string_lossy()}),
+                    );
+                    let drill_state = state.clone();
+                    let drill_path = path.clone();
+                    let drill = tokio::task::spawn_blocking(move || {
+                        verify_backup_drill(&drill_state, &drill_path)
+                    })
+                    .await;
+                    match drill {
+                        Ok(Ok(())) => state.store.audit(
+                            "backup.verified",
+                            serde_json::json!({"path": path.to_string_lossy()}),
+                        ),
+                        Ok(Err(error)) => state.store.audit(
+                            "backup.verify_failed",
+                            serde_json::json!({"path": path.to_string_lossy(), "error": error}),
+                        ),
+                        Err(error) => state.store.audit(
+                            "backup.verify_failed",
+                            serde_json::json!({"path": path.to_string_lossy(), "error": error.to_string()}),
+                        ),
+                    }
+                }
                 Err(error) => state.store.audit(
                     "backup.failed",
                     serde_json::json!({"error": error}),
@@ -331,6 +383,18 @@ mod tests {
             })
             .count();
         assert_eq!(leftovers, 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+
+    #[test]
+    fn restore_drill_verifies_sealed_snapshot_and_rejects_garbage() {
+        let (state, dir) = state();
+        let path = create_snapshot(&state).unwrap();
+        verify_backup_drill(&state, &path).unwrap();
+        let garbage = dir.join("backups").join("garbage.enc");
+        std::fs::write(&garbage, b"not a backup").unwrap();
+        assert!(verify_backup_drill(&state, &garbage).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 
