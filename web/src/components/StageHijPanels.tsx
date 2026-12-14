@@ -7,7 +7,7 @@ import {Button,PresetChoice,SelectInput,TextInput} from './Primitives'
 import {FormField,useRemote} from './UI'
 import {
  accessibilityBackendKo,accessibilityPermissionKo,approvalHealth,
- formatBytesKo,formatDurationKo,goldenByStratum,goldenHeadline,
+ formatBytesKo,goldenByStratum,goldenHeadline,
  inboxGradeKo,inboxKindKo,inboxStatusKo,installStageKo,licenseGradeKo,
  nextInstallStage,outboxStatusKo,projectionLineKo,recommendCandidates,
  sortInbox,type AccessibilityStatus,type ApprovalHealth,
@@ -177,16 +177,6 @@ export function ControlInboxPanel(){
   </>}>
   <ErrorLine message={error||inbox.error||report.error||projection.error}/>
   <NoticeLine message={notice}/>
-  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-   <Stat label={t('stage.inbox.queued')}
-    value={t('stage.count',{count:report.value.queued??queued.length})}/>
-   <Stat label={t('stage.inbox.ticks')}
-    value={t('stage.times',{count:report.value.ticks??0})}/>
-   <Stat label={t('stage.inbox.silent')}
-    value={t('stage.times',{count:report.value.silentTicks??0})}/>
-   <Stat label={t('stage.inbox.modelCalls')}
-    value={t('stage.times',{count:report.value.modelCalls??0})}/>
-  </div>
   {report.value.summaryKo&&<p className="mt-2 text-ui-tiny text-muted">
    {report.value.summaryKo}</p>}
   {items.length
@@ -240,23 +230,10 @@ export function ControlInboxPanel(){
    <div className="mb-2 flex items-center gap-2">
     <HeartPulse size={15} className="text-muted"/>
     <h3 className="text-ui-xs font-bold">{t('stage.health.title')}</h3>
-    <span className="text-ui-tiny text-muted">
-     {t('stage.health.window',{count:HEALTH_WINDOW.toLocaleString()})}</span>
    </div>
    <ErrorLine message={health.error}/>
-   {stats&&stats.decided>0
-    ?<div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-      <Stat label={t('stage.health.denyRate')}
-       value={stats.denyRate===null?t('stage.unknown')
-        :`${Math.round(stats.denyRate*100)}%`}/>
-      <Stat label={t('stage.health.median')}
-       value={formatDurationKo(stats.medianDecisionMs,locale)}/>
-      <Stat label={t('stage.health.approvedDenied')}
-       value={t('stage.pair',{a:stats.approved,b:stats.denied})}/>
-      <Stat label={t('stage.health.expiredCancelled')}
-       value={t('stage.pair',{a:stats.expired,b:stats.cancelled})}/>
-     </div>
-    :stats&&<p className="text-ui-xs text-muted">{t('stage.health.empty')}</p>}
+   {stats&&<p className="text-ui-xs text-muted">
+    {stats.decided>0?t('stage.health.hasRecords'):t('stage.health.empty')}</p>}
   </div>
   <p className={'mt-3 flex items-center gap-2 text-ui-tiny '
    +(projectionInfo.ok?'text-muted':'font-semibold text-rose-700')}>
@@ -264,8 +241,7 @@ export function ControlInboxPanel(){
    {projection.value.checkpointSeq!==undefined
     &&projection.value.lastSeq!==undefined
     &&projection.value.checkpointSeq<projection.value.lastSeq
-    ?' · '+t('stage.projection.pending',
-      {count:projection.value.lastSeq-projection.value.checkpointSeq}):''}
+?' · '+t('stage.projection.pending'):''}
   </p>
  </Shell>
 }
@@ -701,12 +677,10 @@ export function InstallPanel(){
    disabled={busy} onClick={plan}>{t('stage.install.plan')}</Button>
   {record&&<div className="mt-3 rounded-lg border border-divider-soft bg-surface-soft px-3 py-2">
    <p className="text-ui-xs">
-    <strong className="break-all">{record.artifactId} {record.version}</strong>
+    <strong className="break-all">{record.artifactId}</strong>
     <span className="text-muted">
      {t('stage.install.current',
       {stage:installStageKo(record.stage,record.stageKo,locale)})}
-     {record.previousVersion
-      ?t('stage.install.previousInfo',{version:record.previousVersion}):''}
      {record.rolledBackAt?t('stage.install.rolledBack'):''}</span></p>
    {record.failureKo&&<p className="mt-1 text-ui-tiny text-rose-700">
     {t('stage.install.failure',{reason:record.failureKo})}</p>}

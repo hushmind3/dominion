@@ -9,21 +9,19 @@ type QueueItem={
  id:string;name:string;description?:string;loop?:string;stage?:string;
  blockedReasons?:string[];trajectoryIds?:string[];moduleCount?:number
 }
-type LadderStep={step:string;label:string;attempts:number;successRate:number|null;takeovers:number;unverified:number}
+type LadderStep={step:string;label:string;attempts:number}
 type Overview={
  executionLadder?:LadderStep[]
  learning?:{
   byLoop?:Record<string,number>;byStage?:Record<string,number>
-  review?:{reviewed:number;approved:number;promotionRate:number|null;health:string}
   promotionQueue?:QueueItem[]
-  instructionMetrics?:{samples:number;lengthReductionRatio:number;correctionsBefore:number;correctionsAfter:number}
+  instructionMetrics?:{samples:number}
   residentTokens?:number
  }
 }
 
 const loopLabel=(loop:string)=>({fact:tx('learnrev.fact.ad65a3'),pattern:tx('learnrev.pattern.f4329b'),procedure:tx('learnrev.procedure.skill.3ec14e'),failure_reflection:tx('learnrev.failure.reflection.259b58'),self_improvement:tx('learnrev.self.improvement.dca9b7')} as Record<string,string>)[loop]
 const stageLabel=(stage:string)=>({candidate:tx('learnrev.candidate.4b9481'),provisional:tx('learnrev.provisional.e1e51c'),confirmed:tx('learnrev.confirmed.555361'),core:tx('learnrev.core.f5cc9c')} as Record<string,string>)[stage]
-const percent=(value:number|null|undefined)=>value===null||value===undefined?tx('learnrev.no.record.2de280'):`${Math.round(value*100)}%`
 
 export function LearningReview(){
  const overview=useRemote<Overview>('/api/memory/overview',{})
@@ -33,16 +31,14 @@ export function LearningReview(){
  const [notice,setNotice]=useState('')
  const queue=overview.value.learning?.promotionQueue??[]
  const ladder=overview.value.executionLadder??[]
- const review=overview.value.learning?.review
  const metrics=overview.value.learning?.instructionMetrics
  const toggle=(id:string)=>setSelected(current=>current.includes(id)?current.filter(item=>item!==id):[...current,id])
  const decide=async(decision:'approve'|'reject')=>{
   if(!selected.length||busy)return
   setBusy(true);setError('');setNotice('')
   try{
-   const result=await post<{results:{promoted:boolean}[]}>('/api/memory/learning/review',{ids:selected,decision})
-   const promoted=result.results.filter(item=>item.promoted).length
-   setNotice(decision==='approve'?tx('learnrev.activated.v0.c1bc15',{v0:promoted}):tx('learnrev.rejected.v0.ac1e9e',{v0:selected.length}))
+   await post<{results:{promoted:boolean}[]}>('/api/memory/learning/review',{ids:selected,decision})
+   setNotice(decision==='approve'?tx('learnrev.activated.done'):tx('learnrev.rejected.done'))
    setSelected([])
    await overview.reload()
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
@@ -53,7 +49,6 @@ export function LearningReview(){
   {notice&&<p role="status" className="mb-3 text-sm text-status-success">{notice}</p>}
   <p className="text-sm text-muted">
    {tx('learnrev.skills.the.agent.created.on.its.own.stay.off.a74256')}
-   {review&&review.reviewed>0&&<>{tx('learnrev.reviewed.v0.so.far.promotion.rate.v1.v2.eadf6c',{v0:review.reviewed,v1:percent(review.promotionRate),v2:review.health})}</>}
   </p>
   {queue.length===0
    ?<p className="mt-3 text-sm text-muted">{tx('learnrev.no.learning.candidates.are.waiting.for.revie.a87d82')}</p>
@@ -70,7 +65,7 @@ export function LearningReview(){
       </span>
      </label>)}
      <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="primary" disabled={busy||!selected.length} onClick={()=>void decide('approve')}><Check size={14}/> {tx('learnrev.approve.v0.selected.42576c',{v0:selected.length})}</Button>
+      <Button type="button" variant="primary" disabled={busy||!selected.length} onClick={()=>void decide('approve')}><Check size={14}/> {tx('learnrev.approve.selected')}</Button>
       <Button type="button" variant="ghost" disabled={busy||!selected.length} onClick={()=>void decide('reject')}><X size={14}/> {tx('learnrev.reject.09797e')}</Button>
      </div>
     </div>}
@@ -80,7 +75,7 @@ export function LearningReview(){
     <ul className="mt-2 grid gap-1 text-sm text-ink-muted">
      {ladder.map(step=><li key={step.step} className="flex justify-between gap-2">
       <span>{step.label}</span>
-      <span>{step.attempts?tx('learnrev.v0.v1.attempts.v2.v3.654882',{v0:percent(step.successRate),v1:step.attempts,v2:step.takeovers?tx('learnrev.v0.human.takeovers.eb8a61',{v0:step.takeovers}):'',v3:step.unverified?tx('learnrev.v0.unverified.3cbf4f',{v0:step.unverified}):''}):tx('learnrev.no.record.2de280')}</span>
+      <span>{step.attempts?tx('learnrev.has.record'):tx('learnrev.no.record.2de280')}</span>
      </li>)}
     </ul>
    </div>
@@ -88,11 +83,11 @@ export function LearningReview(){
     <strong className="text-sm">{tx('learnrev.learning.outcomes.2d369d')}</strong>
     <p className="mt-2 text-sm text-ink-muted">
      {metrics&&metrics.samples>0
-      ?<>{tx('learnrev.the.length.needed.for.the.same.instruction.s.6f35c4',{v0:percent(metrics.lengthReductionRatio),v1:metrics.correctionsBefore,v2:metrics.correctionsAfter})}</>
+      ?<>{tx('learnrev.outcomes.measured')}</>
       :tx('learnrev.no.instruction.length.measurements.yet.bf198e')}
     </p>
     {!!overview.value.learning?.byLoop&&<p className="mt-2 text-sm text-ink-muted">
-     {Object.entries(overview.value.learning.byLoop).map(([loop,count])=>`${loopLabel(loop)??loop} ${count}`).join(' · ')}
+     {Object.keys(overview.value.learning.byLoop).map(loop=>loopLabel(loop)??loop).join(' · ')}
     </p>}
    </div>
   </div>

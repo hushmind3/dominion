@@ -1025,3 +1025,15 @@ test('stage29 consumer id and number guards',()=>{
  const team=read('../src/components/TeamWorkflowPanel.tsx')
  assert.doesNotMatch(team,/show\.all\.v0\.reports\.df8119', \{v0|\{review\.count\}/)
 })
+
+// Front stage30: learning review/records and stage panels show no
+// promotion/success rates, attempt counts, raw record JSON, inbox or
+// approval-health stat grids, pending counts, or install versions.
+test('stage30 consumer id and number guards',()=>{
+ const review=read('../src/pages/memory/LearningReview.tsx')
+ assert.doesNotMatch(review,/promotionRate|percent\(|approve\.v0\.selected|activated\.v0|rejected\.v0|lengthReductionRatio.*v0|loop\} \$\{count\}/)
+ const records=read('../src/pages/memory/LearningRecords.tsx')
+ assert.doesNotMatch(records,/JSON\.stringify\(row\.raw|occurrences|evidenceMessageIds|baselineSuccess|successes|str\(rec\.id\)\|\|tx/)
+ const panels=read('../src/components/StageHijPanels.tsx')
+ assert.doesNotMatch(panels,/stage\.inbox\.(queued|ticks|silent|modelCalls)|stage\.health\.(denyRate|median|window|approvedDenied|expiredCancelled)|record\.version|previousInfo|projection\.pending',\s*\{count/)
+})

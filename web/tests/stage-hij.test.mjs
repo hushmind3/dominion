@@ -138,10 +138,9 @@ test('every H/I/J endpoint and the projection are wired to a screen',()=>{
   '/api/product/golden/run','/api/product/golden/canary',
   '/api/events/projection','/api/events?after=',
  ])assert.ok(panels.includes(endpoint),`missing screen wiring: ${endpoint}`)
- // Approval health numbers are labelled with their sample window.
- assert.match(panels,/stage\.health\.denyRate/)
- assert.match(panels,/stage\.health\.median/)
- assert.match(panels,/stage\.health\.window/)
+ // Approval health is qualitative only: no rates, medians or counts.
+ assert.match(panels,/stage\.health\.hasRecords/)
+ assert.doesNotMatch(panels,/stage\.health\.(denyRate|median|window)/)
  // No pasted-JSON golden results and no self-reported relay safety form:
  // the server runner and the real pairing/sync APIs are the only paths.
  assert.doesNotMatch(panels,/parseGoldenRuns|golden\/evaluate|TextArea/)
