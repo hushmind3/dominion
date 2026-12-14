@@ -13,6 +13,8 @@ mod compat;
 mod anthropic;
 #[path = "provider/codex.rs"]
 mod codex;
+#[path = "provider/stream_common.rs"]
+mod stream_common;
 
 use context_budget::{input_char_capacity, fixed_prompt_chars, normalize_assistant_reasoning, order_tool_exchanges, preserve_reflection_history, validate_wire_context, escaped_content_chars, fit_tool_context};
 #[cfg(test)]
@@ -25,7 +27,12 @@ use anthropic::{anthropic_message_text, stream_anthropic_once};
 use codex::stream_codex_once;
 #[cfg(test)]
 use codex::{codex_tools, codex_input, codex_ws_persistent_input};
-pub(super) use codex::{codex_function_call_item, codex_tool_calls, codex_terminal_error};
+pub(super) use codex::{apply_codex_usage, codex_function_call_item, codex_tool_calls,
+    codex_terminal_error, merge_codex_tool_calls};
+pub(super) use stream_common::{audit_context_edit, drive_sse_stream, ensure_not_cancelled,
+    ensure_response_within_limit, flush_pending_text, http_call_error, mark_first_delta,
+    push_reasoning_delta, push_text_delta, record_chat_usage, record_chat_usage_tokens,
+    tool_schema_chars, SseFlow, SseStep, CANCELLED_MESSAGE};
 
 const TEXT_TOOL_OPEN: &str = "<tool_call>";
 const TEXT_TOOL_CLOSE: &str = "</tool_call>";
@@ -438,8 +445,7 @@ async fn fallback_candidates(
     // A device relay is bound to one machine and one model.
     if is_device_relay_model(&primary.model) { return Vec::new(); }
     let fixed_chars = fixed_prompt_chars(messages);
-    let native_schema_chars = tools.iter()
-        .map(|tool| tool.to_string().chars().count()).sum::<usize>();
+    let native_schema_chars = tool_schema_chars(tools);
     let compat_schema_chars = if tools.is_empty() {
         0
     } else {
@@ -586,9 +592,7 @@ pub(super) async fn stream_completion(
     let mut failed = Vec::new();
 
     for candidate in candidates {
-        if state.is_cancelled(session_id) {
-            return Err("실행이 중단되었습니다.".into());
-        }
+        ensure_not_cancelled(state, session_id)?;
         let (relay, mut relay_rx) = tokio::sync::mpsc::unbounded_channel();
         let candidate_started = std::time::Instant::now();
         let (result, exposed) = {
