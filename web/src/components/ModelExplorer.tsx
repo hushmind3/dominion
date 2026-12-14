@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {ArrowDownToLine,ArrowRight,Check,CircleAlert,CloudDownload,Cpu,ExternalLink,FolderOpen,HardDrive,LoaderCircle,Pause,Play,RefreshCw,Search,Square,X} from 'lucide-react'
-import {Button,SelectInput,TextInput} from './Primitives'
+import {Button,SelectInput} from './Primitives'
 import {get,post,del} from '../api'
 import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
 import {t,useLocale} from '../i18n'
@@ -8,7 +8,8 @@ import {tx} from '../i18n/uiExtra'
 import {translateError} from '../i18n/errors'
 import {statusLabel} from './StatusPill'
 import {cleanMarkdown,compactNumber,engineLaunchKey,fmt,launchKey,readPendingEngineLaunch,readPendingLaunch,shorten,updatedLabel,type Catalog,type Detail,type Installed,type Job,type Option,type PendingEngineLaunch,type PendingLaunch,type Runtime} from './modelExplorerShared'
-import {InstalledModelsView} from './modelExplorerViews'
+import {ImportModelsView,InstalledModelsView} from './modelExplorerViews'
+import {StatCard} from './UI'
 import {classifyRuntimeFailure,engineForModel,memoryFit as getMemoryFit,modelPreflight,planDownloadLaunch,preferredServerModelFormat,requiredMemory,selectRecommended,selectSmaller} from '../utils/modelHardware'
 const viewTabs=[{id:'installed',label:'models.tab.installed',icon:HardDrive},{id:'search',label:'models.tab.search',icon:Search},{id:'import',label:'models.tab.import',icon:FolderOpen}] as const
 export function ModelExplorer({initialView='installed',hideNavigation=false}:{initialView?:'installed'|'search'|'import';hideNavigation?:boolean}={}){
@@ -258,53 +259,7 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
    <div className="flex gap-2"><Button variant="bare" type="button" className={btn} disabled={!runtime.model} onClick={()=>{if(runtime.model)window.location.hash='#/chat?'+new URLSearchParams({provider:'dominion-native',model:runtime.model})}}><ArrowRight size={14}/> {t('models.chat')}</Button><Button variant="bare" type="button" className={btn} onClick={()=>void unload()} disabled={Boolean(working)}><Square size={13}/> {t('models.stop')}</Button></div>
   </div>}
   {view==='installed'&&<InstalledModelsView installed={installed} runtime={runtime} working={working} unsupported={unsupported} btn={btn} onView={setView} onLoad={load} onRemove={remove}/>}
-  {view==='import'&&<div className="max-w-3xl p-4">
-   {pendingEngineLaunch&&<div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider-warm bg-surface-soft p-3">
-    <div className="min-w-0 flex-1"><strong className="text-ui-xs text-ink-soft">{tx('modelexp.continue.launch.v0.d4fe06',{v0:pendingEngineModel?.label||pendingEngineLaunch.id})}</strong>
-     <p className="mt-1 text-ui-tiny leading-5 text-muted-strong">{!pendingEngineModel?tx('modelexp.the.model.was.not.found.in.the.installed.lis.71bfcc'):pendingEngineCheck?.status==='blocked'?tx('modelexp.the.v0.runner.is.required.once.installed.you.34f613',{v0:(pendingEngineItem?.name as string)||pendingEngineCheck.engine}):pendingEngineCheck?.status==='warning'?tx('modelexp.the.runner.is.ready.free.memory.may.be.low.s.45b44f'):tx('modelexp.after.rechecking.the.runner.status.you.can.r.f72f6e')}</p>
-     {installing&&<p className="mt-1 text-ui-tiny text-brand-warm">{tx('modelexp.runner.installation.in.progress.status.updat.48d933')}</p>}
-    </div>
-    <div className="flex flex-wrap items-center gap-2">
-     {pendingEngineModel&&pendingEngineCheck?.status==='blocked'&&pendingEngineItem?.installable&&!installing&&<Button variant="bare" type="button" className={btn} disabled={Boolean(working)} onClick={()=>void safe('install-'+pendingEngineId,()=>post('/api/model-library/runtime/install',{engine:pendingEngineId}))}><ArrowDownToLine size={13}/>{tx('modelexp.install.required.runner.1ca5ff')}</Button>}
-     {pendingEngineModel&&pendingEngineCheck?.status==='blocked'&&pendingEngineItem?.url&&!pendingEngineItem?.installable&&<a className={btn} href={pendingEngineItem.url} target="_blank" rel="noreferrer">{tx('modelexp.get.the.runner.551bb8')} <ExternalLink size={12}/></a>}
-     {pendingEngineModel&&pendingEngineCheck?.status!=='blocked'&&<Button variant="bare" type="button" className={btn+' !border-brand !bg-brand !text-white'} disabled={Boolean(working)||installing||runtime.status==='loading'} onClick={()=>void continueEngineLaunch()}><Play size={13}/>{tx('modelexp.run.original.model.1a07c7')}</Button>}
-     <Button variant="bare" type="button" className={btn} onClick={()=>setPendingEngineLaunch(null)}><X size={13}/>{tx('modelexp.cancel.waiting.afcbc1')}</Button>
-    </div>
-   </div>}
-   <h3 className="text-ui-sm font-bold">{t('models.importTitle')}</h3>
-   <p className="mt-1 text-ui-tiny text-muted">{t('models.importDesc')}</p>
-   <label className="mt-4 block text-ui-tiny font-medium text-ink-muted">{t('models.path')}</label>
-   <div className="mt-1.5 flex flex-col gap-2 sm:flex-row"><TextInput className="!flex-1" value={localPath} onChange={e=>setLocalPath(e.target.value)} placeholder="/models/model.gguf · /models/mlx-model"/><Button variant="bare" type="button" className={btn} disabled={!localPicker||picking} title={localPicker?undefined:t('models.pickUnavailable')} onClick={()=>void chooseLocal()}><FolderOpen size={14}/> {t('models.pickFile')}</Button><Button variant="bare" type="button" className={btn} disabled={!localPicker||picking} title={localPicker?undefined:t('models.pickUnavailable')} onClick={()=>void chooseFolder()}><FolderOpen size={14}/> {t('models.pickFolder')}</Button></div>
-   <p className="mt-2 text-ui-tiny text-muted">{localPicker?t('models.pickHintLocal'):t('models.pickHintRemote')}</p>
-   <Button variant="bare" type="button" disabled={!localPath.trim()||Boolean(working)} onClick={()=>void importLocal()} className="mt-5 flex h-9 items-center gap-2 rounded-lg bg-brand px-4 text-ui-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-40">{working==='import'?<LoaderCircle className="animate-spin" size={15}/>:<Check size={15}/>}{t('models.file.register')}</Button>
-   <div className="mt-7 border-t border-divider-soft pt-5">
-    <div className="mb-3"><strong className="text-ui-sm text-ink">{t('models.runtimes')}</strong><p className="mt-1 text-ui-tiny text-muted">{t('models.runtimesDesc')}</p></div>
-    <div className="grid gap-3 lg:grid-cols-2">{runtimes.map((item:any)=>{
-    const setup=runtime.setup
-    const active=Boolean(item.installing)
-    const percent=Math.round((setup?.downloaded||0)/Math.max(1,setup?.total||0)*100)
-    return <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-divider bg-surface p-4" key={item.id}>
-     <div className="flex items-start justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
-       <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-subtle text-brand"><Cpu size={20}/></span>
-       <div className="min-w-0"><strong className="block text-ui-sm text-ink">{item.name}</strong><small className="text-ui-micro text-muted">{(item.formats||[]).join(' · ')} · {item.installMethod}</small></div>
-      </div>
-      <span className={'shrink-0 rounded px-2 py-0.5 text-ui-micro font-semibold '+(item.installed?'bg-status-success-surface text-status-success':'bg-surface-warm text-muted')}>{item.installed?t('models.runtime.installed'):t('models.runtime.missing')}</span>
-     </div>
-     <p className="text-ui-tiny leading-5 text-muted">{t(('models.runtime.desc.'+item.id) as any)||item.description||''}</p>
-     {item.path&&<code className="block max-w-full truncate rounded bg-surface-hover px-2 py-1 text-ui-micro text-muted" title={item.path}>{item.path}</code>}
-     {item.version&&<small className="text-ui-micro text-muted">{t('models.runtime.version',{version:item.version})}</small>}
-     {active?<div><div className="flex items-center justify-between text-ui-micro text-muted"><span>{item.name} · {t('models.runtime.installing')}</span><span>{setup?.total?percent+'%':''}</span></div><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-divider"><div className="h-full bg-brand" style={{width:Math.max(4,percent)+'%'}}/></div></div>:
-      <div className="flex items-center justify-between gap-2 border-t border-divider-soft pt-3">
-       <small className="text-ui-micro text-muted">{!item.installed&&!item.installable?t('models.runtime.external'):''}</small>
-       {!item.installed&&(item.installable
-        ?<Button variant="bare" type="button" className={btn+' !border-brand !bg-brand !text-white hover:!bg-brand-hover'} disabled={Boolean(working)||installing} onClick={()=>void safe('install-'+item.id,()=>post('/api/model-library/runtime/install',{engine:item.id}))}>{t('models.runtime.install')}</Button>
-        :item.url?<a className={btn} href={item.url} target="_blank" rel="noreferrer">{t('models.runtime.download')} <ExternalLink size={12}/></a>:null)}
-      </div>}
-    </div>
-   })}</div>
-   </div>
-  </div>}
+  {view==='import'&&<ImportModelsView pendingEngineLaunch={pendingEngineLaunch} pendingEngineModel={pendingEngineModel} pendingEngineCheck={pendingEngineCheck} pendingEngineItem={pendingEngineItem} pendingEngineId={pendingEngineId} installing={installing} working={working} runtime={runtime} runtimes={runtimes} localPath={localPath} localPicker={localPicker} picking={picking} btn={btn} onLocalPath={setLocalPath} onChooseLocal={()=>void chooseLocal()} onChooseFolder={()=>void chooseFolder()} onImport={()=>void importLocal()} onInstall={engine=>void safe('install-'+engine,()=>post('/api/model-library/runtime/install',{engine}))} onContinueLaunch={()=>void continueEngineLaunch()} onCancelPending={()=>setPendingEngineLaunch(null)}/>}
   {view==='search'&&<div className="grid grid-cols-1 lg:grid-cols-[400px_minmax(0,1fr)]">
    <div className="min-w-0 border-b border-divider lg:border-b-0 lg:border-r">
     <div className="border-b border-divider-soft p-4">
@@ -327,16 +282,16 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
     {!selected?<div className="flex flex-col items-center justify-center gap-3 px-4 py-5 text-ui-xs text-muted"><CloudDownload size={23}/>{t('models.selectModel')}</div>:!detail?<div className="flex h-44 items-center justify-center text-ui-xs text-muted"><LoaderCircle size={17} className="mr-2 animate-spin"/>{t('models.loadingDetail')}</div>:<>
      <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="break-all text-ui-title font-bold tracking-[-.02em] text-ink">{detail.name||detail.id}</h3><div className="mt-1 break-all text-ui-tiny text-muted">{detail.id}</div><div className="mt-2 flex flex-wrap items-center gap-2 text-ui-tiny text-muted"><span>↓ {compactNumber(detail.downloads)}</span><span>♡ {compactNumber(detail.likes)}</span><span>{detail.architecture||t('models.ui.languageModel')}</span>{detail.license&&<span>{detail.license}</span>}<span>{t('models.ui.formats',{count:detail.options.length})}</span></div></div><a href={'https://huggingface.co/'+detail.id} target="_blank" rel="noreferrer" aria-label={t('models.ui.viewHf')} className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-ui-tiny font-semibold text-brand hover:bg-brand-subtle">Hugging Face <ExternalLink size={14}/></a></div>
      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-      <div className="rounded-xl border border-divider bg-surface p-3"><div className="text-ui-micro text-muted">{t('models.ui.formatsAvailable')}</div><strong className="mt-1 block text-ui-sm text-ink">{[...new Set(detail.options.map(o=>o.format.toUpperCase()))].join(' · ')||'—'}</strong></div>
-      <div className="rounded-xl border border-divider bg-surface p-3"><div className="text-ui-micro text-muted">{t('models.ui.quantOptions')}</div><strong className="mt-1 block text-ui-sm text-ink">{t('models.ui.quantCount',{count:new Set(detail.options.map(o=>o.quantization).filter(Boolean)).size})}</strong></div>
-      <div className="rounded-xl border border-divider bg-surface p-3"><div className="text-ui-micro text-muted">{t('models.ui.smallestFile')}</div><strong className="mt-1 block text-ui-sm text-ink">{detail.options.some(o=>o.bytes>0)?fmt(Math.min(...detail.options.filter(o=>o.bytes>0).map(o=>o.bytes))):'—'}</strong></div>
-      <div className="rounded-xl border border-divider bg-surface p-3"><div className="text-ui-micro text-muted">{t('models.ui.selectedFile')}</div><strong className="mt-1 block text-ui-sm text-ink">{option?fmt(option.bytes):'—'}</strong></div>
+      <StatCard label={t('models.ui.formatsAvailable')} value={[...new Set(detail.options.map(o=>o.format.toUpperCase()))].join(' · ')||'—'}/>
+      <StatCard label={t('models.ui.quantOptions')} value={t('models.ui.quantCount',{count:new Set(detail.options.map(o=>o.quantization).filter(Boolean)).size})}/>
+      <StatCard label={t('models.ui.smallestFile')} value={detail.options.some(o=>o.bytes>0)?fmt(Math.min(...detail.options.filter(o=>o.bytes>0).map(o=>o.bytes))):'—'}/>
+      <StatCard label={t('models.ui.selectedFile')} value={option?fmt(option.bytes):'—'}/>
      </div>
      <div className="mt-5 text-ui-sm font-semibold text-ink-soft">{t('models.downloadFiles')} <span className="ml-2 text-ui-tiny font-normal text-muted">{t('models.ui.pickQuant')}</span></div>
      {detail.options.length>0&&<div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-      <div className="rounded-lg bg-surface-soft p-2.5"><div className="text-ui-micro text-muted">{t('models.ui.minDownload')}</div><strong className="text-ui-sm text-ink-soft">{detail.options.some(o=>(format==='all'||o.format===format)&&o.bytes>0)?fmt(Math.min(...detail.options.filter(o=>(format==='all'||o.format===format)&&o.bytes>0).map(o=>o.bytes))):tx('modelexp.no.information.534fb5')}</strong></div>
-      <div className="rounded-lg bg-surface-soft p-2.5"><div className="text-ui-micro text-muted">{t('models.ui.selectedQuant')}</div><strong className="text-ui-sm text-ink-soft">{option?.quantization||option?.format.toUpperCase()||t('models.ui.notSelected')}</strong></div>
-      <div className="col-span-2 rounded-lg bg-surface-soft p-2.5 sm:col-span-1"><div className="text-ui-micro text-muted">{t('models.ui.selectedSize')}</div><strong className="text-ui-sm text-ink-soft">{option?fmt(option.bytes):t('models.ui.notSelected')}</strong></div>
+      <StatCard mini label={t('models.ui.minDownload')} value={detail.options.some(o=>(format==='all'||o.format===format)&&o.bytes>0)?fmt(Math.min(...detail.options.filter(o=>(format==='all'||o.format===format)&&o.bytes>0).map(o=>o.bytes))):tx('modelexp.no.information.534fb5')}/>
+      <StatCard mini label={t('models.ui.selectedQuant')} value={option?.quantization||option?.format.toUpperCase()||t('models.ui.notSelected')}/>
+      <StatCard mini className="col-span-2 sm:col-span-1" label={t('models.ui.selectedSize')} value={option?fmt(option.bytes):t('models.ui.notSelected')}/>
      </div>}
      {recommendedOption&&<div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider bg-surface-soft p-3">
       <div className="min-w-0"><div className="text-ui-tiny font-semibold text-status-success">{t('models.ui.recommendedQuant')}</div><div className="mt-1 truncate text-ui-xs font-semibold text-ink-soft">{recommendedOption.label} · {fmt(recommendedOption.bytes)}</div><p className="mt-1 text-ui-micro text-muted">{t('models.ui.recommendedBasis',{basis:recommendationBasis})}</p></div>

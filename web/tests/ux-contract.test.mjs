@@ -138,7 +138,7 @@ test('empty states and cards do not pad, fonts stay above floor',()=>{
 })
 test('no duplicate cloud tab line, disabled picker explains itself',()=>{
  assert.doesNotMatch(read('../src/components/DominionCloudAccount.tsx'),/hideManagementNavigation|모델 연결 관리/)
- assert.match(read('../src/components/ModelExplorer.tsx'),/models\.pickUnavailable/)
+ assert.match(read('../src/components/modelExplorerViews.tsx'),/models\.pickUnavailable/)
  const ko=read('../src/i18n/ko.ts')
  assert.doesNotMatch(ko,/Webhook 경로|README|browser_control/)
  assert.doesNotMatch(read('../src/components/UI.tsx'),/'다시 시도'/)
@@ -440,7 +440,7 @@ test('consumer P0 surfaces stay quiet',()=>{
  assert.doesNotMatch(ops,/key="features"|DOMINION_ADMIN_TOKEN/)
  assert.match(ops,/settingsTab==='advanced'&&<><FoldedPanel/)
  const models=read('../src/pages/Models.tsx')
- assert.match(models,/models\.default\.model\.speed/)
+ assert.match(read('../src/features/models/ProviderConnectionModal.tsx'),/models\.default\.model\.speed/)
  assert.doesNotMatch(models,/api\.replace\(\/\^https/)
 })
 
@@ -678,7 +678,7 @@ test('stage13 shared UI pattern guards',()=>{
  const ui=read('../src/components/UI.tsx')
  for(const name of ['Folded','SuccessNotice','ErrorText','SectionCard'])
   assert.match(ui,new RegExp(`export function ${name}\\b`),`UI exports ${name}`)
- for(const file of ['../src/pages/Rooms.tsx','../src/pages/Models.tsx',
+ for(const file of ['../src/pages/Rooms.tsx','../src/features/models/ProviderConnectionModal.tsx',
   '../src/pages/Operations.tsx','../src/pages/extensions/PluginCatalog.tsx',
   '../src/pages/extensions/SkillLibrary.tsx','../src/pages/extensions/StandardMarket.tsx']){
   const src=read(file)
@@ -745,4 +745,21 @@ test('stage15 large file split guards',()=>{
  assert.match(read('../src/components/modelExplorerViews.tsx'),/export function InstalledModelsView\b/)
  assert.match(read('../src/components/modelExplorerShared.ts'),/export type Runtime\b/)
  assert.match(read('../src/components/modelExplorerShared.ts'),/export const readPendingLaunch\b/)
+})
+
+// Front stage16: Models (445) sheds the provider connection modal and
+// ModelExplorer (380) sheds the import view; copied stat tiles merge into
+// the shared StatCard. Parents stay under budget, pieces actually imported.
+test('stage16 large file split guards',()=>{
+ const models=read('../src/pages/Models.tsx')
+ assert.ok(models.split('\n').length<410,'Models parent under 410 lines')
+ assert.match(models,/from '..\/features\/models\/ProviderConnectionModal'/,'Models imports modal')
+ assert.match(read('../src/features/models/ProviderConnectionModal.tsx'),/export function ProviderConnectionModal\b/)
+ const explorer=read('../src/components/ModelExplorer.tsx')
+ assert.ok(explorer.split('\n').length<350,'ModelExplorer parent under 350 lines')
+ assert.match(explorer,/<ImportModelsView\b/,'explorer renders import view')
+ assert.match(read('../src/components/modelExplorerViews.tsx'),/export function ImportModelsView\b/)
+ assert.match(read('../src/components/UI.tsx'),/export function StatCard\b/)
+ assert.ok((explorer.match(/<StatCard\b/g)||[]).length>=7,'explorer uses StatCard for stat tiles')
+ assert.doesNotMatch(explorer,/rounded-xl border border-divider bg-surface p-3"><div className="text-ui-micro/,'copied stat tile gone')
 })

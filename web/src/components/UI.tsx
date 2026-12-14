@@ -116,3 +116,10 @@ export function ErrorText({children}:{children:React.ReactNode}){
 export function SectionCard({children,className='mt-4 rounded-xl border border-divider bg-white px-4 py-3'}:{children:React.ReactNode;className?:string}){
  return <section className={className}>{children}</section>
 }
+
+/** Label/value stat tile; `mini` is the compact soft variant. */
+export function StatCard({label,value,mini=false,className=''}:{label:React.ReactNode;value:React.ReactNode;mini?:boolean;className?:string}){
+ return mini
+  ?<div className={'rounded-lg bg-surface-soft p-2.5 '+className}><div className="text-ui-micro text-muted">{label}</div><strong className="text-ui-sm text-ink-soft">{value}</strong></div>
+  :<div className={'rounded-xl border border-divider bg-surface p-3 '+className}><div className="text-ui-micro text-muted">{label}</div><strong className="mt-1 block text-ui-sm text-ink">{value}</strong></div>
+}
