@@ -165,10 +165,11 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,collapse
   finally{await loadApprovals();setBusyId('')}
  }
  // Stopping is offered where the work is seen: a quiet long run can be
- // halted from its tray row without hunting through operations. The
- // server only cancels queued/running jobs, so the button follows the
- // same rule; confirm first, server is authoritative, no optimistic
- // removal, and a stopped job is never reported as a failure.
+ // halted from its tray row without hunting through operations. Every
+ // active status (queued, running, planning, reviewing, repairing) is
+ // stoppable — the server follows the same rule; confirm first, server
+ // is authoritative, no optimistic removal, and a stopped job is never
+ // reported as a failure.
  const stop=async(job:TrayJob)=>{
   if(busyId)return
   if(!window.confirm(en?'Stop this task?':'이 작업을 중단하시겠습니까?'))return
@@ -316,7 +317,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,collapse
    {rows.map(job=>{
     const session=job.sessionId||job.input?.sessionId
     const title=job.input?.goal||job.input?.prompt||(en?'Agent task':'에이전트 작업')
-    const stoppable=job.status==='queued'||job.status==='running'
+    const stoppable=ACTIVE.has(job.status||'')
     const steerable=ACTIVE.has(job.status||'')
     return <div key={job.id} className="py-2"><div className="flex items-start gap-2">
      <button type="button"

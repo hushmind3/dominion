@@ -291,7 +291,7 @@ test('background tray stays quiet and chat-first',()=>{
  // Loop46: stopping is offered where the work is seen. Only the
  // statuses the server can cancel get a button, confirm comes first,
  // and a user-stopped job is labelled stopped — never done or failed.
- assert.match(tray,/job\.status==='queued'\|\|job\.status==='running'/)
+ assert.match(tray,/const stoppable=ACTIVE\.has\(job\.status\|\|''\)/)
  assert.match(tray,/post\('\/api\/jobs\/'\+encodeURIComponent\(job\.id\)\+'\/cancel',\{\}\)/)
  assert.match(tray,/이 작업을 중단하시겠습니까/)
  assert.match(tray,/중단됐어요/)
@@ -372,6 +372,9 @@ test('background tray stays quiet and chat-first',()=>{
  // Loop63: finished rows show fixed duration from start/end stamps.
  assert.match(tray,/finishedSpan\(job,en\)/)
  assert.match(tray,/분 걸렸어요/)
+ // Loop64: every active status is stoppable where it is seen —
+ // planning/reviewing/repairing included, not just queued/running.
+ assert.match(tray,/const stoppable=ACTIVE\.has\(job\.status\|\|''\)/)
 })
 
 // Loop39: ask progress by talking. Status reads job records through
