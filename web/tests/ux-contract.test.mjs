@@ -354,7 +354,9 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/가장 오래된 건/)
  // Loop60: failed/halted rows are a decision queue — longest-waiting
  // first, so the oldest halt is visible, not buried past five rows.
- assert.match(tray,/rank\(a\)<=1/)
+ // Loop61: quiet rows join that queue longest-silent first, so the
+ // stalest run is not buried behind fresher quiet rows.
+ assert.match(tray,/rank\(a\)<=2/)
  assert.match(tray,/stamp\(a\)\|\|'9999'\)\.localeCompare\(stamp\(b\)\|\|'9999'\)/)
  // Loop58: halted work persists in the glance until resolved — the
  // server counts it, so it cannot vanish two minutes after stopping

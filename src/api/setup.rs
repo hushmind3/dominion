@@ -116,12 +116,13 @@ fn work_status_message_at(
             else if NEEDS_YOU.contains(&status(j)) { 1 } else if quiet(j) { 2 }
             else if ACTIVE.contains(&status(j)) { 3 } else { 4 };
         let stamp = |j: &Value| j["updatedAt"].as_str().or_else(|| j["createdAt"].as_str()).unwrap_or("").to_string();
-        // Failed and halted rows are a decision queue, like
-        // approvals: longest-waiting first, so the oldest halt is
-        // spoken, not buried past the five lines behind fresh ones.
-        // A missing timestamp sorts last but is never dropped.
-        // Active and done rows stay newest first.
-        rank(a).cmp(&rank(b)).then_with(|| if rank(a) <= 1 {
+        // Failed, halted and quiet rows are an attention queue,
+        // like approvals: longest-waiting / longest-silent first,
+        // so the oldest halt or the run with the stalest news is
+        // spoken, not buried past the five lines behind fresh
+        // ones. A missing timestamp sorts last but is never
+        // dropped. Fresh active and done rows stay newest first.
+        rank(a).cmp(&rank(b)).then_with(|| if rank(a) <= 2 {
             let key = |j: &Value| { let s = stamp(j); if s.is_empty() { "9999".into() } else { s } };
             key(a).cmp(&key(b))
         } else {
@@ -859,6 +860,22 @@ mod tests {
         assert!(msg.find("오래된 멈춤").unwrap() < msg.find("새 멈춤0").unwrap(), "{msg}");
         assert!(!msg.contains("시각 없는 멈춤"), "{msg}");
         assert!(msg.contains("3건 더 있어"), "{msg}");
+        // Quiet rows are spoken longest-silent first: six runs
+        // quiet for eleven minutes must not bury the run silent
+        // for an hour past the five spoken lines. Silence is
+        // never called a stall.
+        let mut quiet_queue: Vec<Value> = (0..6).map(|i| json!({"status":"running",
+            "createdAt":"2026-12-14T09:00:00Z",
+            "updatedAt":format!("2026-12-14T09:1{i}:00Z"),
+            "input":{"goal":format!("조용한 작업{i}")}})).collect();
+        quiet_queue.push(json!({"status":"running",
+            "createdAt":"2026-12-14T08:00:00Z","updatedAt":"2026-12-14T08:30:00Z",
+            "input":{"goal":"가장 오래 조용한 작업"}}));
+        let msg = work_status_message_at(&quiet_queue, &[], now);
+        assert!(msg.find("가장 오래 조용한 작업").unwrap()
+            < msg.find("조용한 작업0").unwrap(), "{msg}");
+        assert!(msg.contains("2건 더 있어"), "{msg}");
+        assert!(!msg.contains("멈췄"), "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {

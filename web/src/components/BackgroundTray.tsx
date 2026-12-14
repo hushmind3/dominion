@@ -214,12 +214,13 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,collapse
   outcome==='stopped'&&running===0&&pending===0?(en?'Stopped':'중단됐어요'):'',
   outcome==='failed'&&running===0&&pending===0?(en?'Needs a look':'확인이 필요해요'):'',
  ].filter(Boolean).join(' · ')
- // Failed and halted rows are a decision queue, like approvals:
- // longest-waiting first, so the oldest halt is visible, not buried
+ // Failed, halted and quiet rows are an attention queue, like
+ // approvals: longest-waiting / longest-silent first, so the oldest
+ // halt or the run with the stalest news is visible, not buried
  // past the five rows behind fresh ones. A missing timestamp sorts
- // last but is never dropped. Active and done stay newest first.
+ // last but is never dropped. Fresh active and done stay newest.
  const sortedJobs=[...jobs]
-  .sort((a,b)=>rank(a)-rank(b)||(rank(a)<=1
+  .sort((a,b)=>rank(a)-rank(b)||(rank(a)<=2
    ?(stamp(a)||'9999').localeCompare(stamp(b)||'9999')
    :stamp(b).localeCompare(stamp(a))))
  const rows=sortedJobs.slice(0,5)
