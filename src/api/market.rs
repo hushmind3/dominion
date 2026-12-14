@@ -1062,7 +1062,15 @@ fn normalize_huggingface(payload: &Value) -> Vec<Value> {
                     let pipeline = model.get("pipeline_tag").and_then(Value::as_str).unwrap_or("").trim();
                     let downloads = model.get("downloads").and_then(Value::as_u64).unwrap_or(0);
                     let modified = model.get("lastModified").and_then(Value::as_str).unwrap_or("");
-                    let summary = if pipeline.is_empty() {
+                    // Distilled students are the local trend (same-harness
+                    // agent distillation lifts a 4B student while cutting
+                    // tool calls), but a distilled upload with no public
+                    // benchmark is unproven: tag it so recommendation can
+                    // require our own golden pass before suggesting it.
+                    let distilled = id.to_ascii_lowercase().contains("distill");
+                    let summary = if distilled {
+                        format!("증류 모델 · 자체 검증 통과 전에는 추천하지 않음 · 다운로드 {downloads}회")
+                    } else if pipeline.is_empty() {
                         format!("다운로드 {downloads}회")
                     } else {
                         format!("{pipeline} · 다운로드 {downloads}회")
@@ -1076,6 +1084,7 @@ fn normalize_huggingface(payload: &Value) -> Vec<Value> {
                         "summary": summary,
                         "likes": likes,
                         "downloads": downloads,
+                        "distilled": distilled,
                         "url": format!("https://huggingface.co/{id}"),
                         "source": "huggingface",
                     }))
@@ -1493,10 +1502,14 @@ mod tests {
         let payload = json!([
             {"id": "acme/model-x", "likes": 3200, "downloads": 900000, "pipeline_tag": "text-generation", "lastModified": "2026-12-10T00:00:00.000Z"},
             {"id": "acme/unproven", "likes": 99, "downloads": 5000, "pipeline_tag": "text-generation"},
-            {"id": "acme/hidden", "likes": 5000, "private": true}
+            {"id": "acme/hidden", "likes": 5000, "private": true},
+            {"id": "acme/Qwen4-4B-Agent-Distilled", "likes": 800, "downloads": 50000, "pipeline_tag": "text-generation", "lastModified": "2026-12-12T00:00:00.000Z"}
         ]);
         let items = normalize_huggingface(&payload);
-        assert_eq!(items.len(), 1);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0]["distilled"], false);
+        assert_eq!(items[1]["distilled"], true);
+        assert!(items[1]["summary"].as_str().unwrap().contains("자체 검증"));
         assert_eq!(items[0]["source"], "huggingface");
         assert_eq!(items[0]["likes"], 3200);
         assert_eq!(items[0]["url"], "https://huggingface.co/acme/model-x");
