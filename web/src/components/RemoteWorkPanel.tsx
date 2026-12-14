@@ -62,7 +62,7 @@ function PatchReview({jobId,jobStatus,onChanged}:{jobId:string;jobStatus:string;
     <div className="mb-2 flex flex-wrap gap-2 text-ui-micro text-muted">
      <span>{statusLabel(patch.manifest.status)}</span>
      <span>{patch.manifest.patchBytes?.toLocaleString()??'—'}{en?' bytes':'바이트'}</span>
-     <span>SHA256: {patch.manifest.patchSha256||'—'}</span>
+     <span>파일 지문: {patch.manifest.patchSha256||'—'}</span>
      <span>{en?'Base: ':'기준: '}{patch.manifest.baseCommit||'—'}</span>
     </div>
     <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-divider-soft bg-white p-3 font-mono text-ui-tiny leading-5">{patch.patch}</pre>
@@ -119,10 +119,10 @@ export function RemoteWorkPanel(){
   void act(async()=>{
    const record=await post<Registration>('/api/remote/workers',{workerId:workerName.trim(),capabilities:caps})
    setSecret(record);setWorkerName('')
-  },en?'Worker registered; copy the one-time credential.':'워커 등록 완료. 1회 발급된 인증키를 복사하세요.')
+  },en?'Worker registered; copy the one-time credential.':'원격 컴퓨터 등록 완료. 1회 발급된 인증키를 복사하세요.')
  }
  const rotate=(worker:Worker)=>{
-  if(!window.confirm(en?'Rotate this worker credential? Its previous token will stop working.':'이 워커의 인증키를 재발급하시겠습니까? 기존 키는 즉시 무효화됩니다.'))return
+  if(!window.confirm(en?'Rotate this worker credential? Its previous token will stop working.':'이 원격 컴퓨터의 인증키를 재발급하시겠습니까? 기존 키는 즉시 무효화됩니다.'))return
   void act(async()=>{
    const response=await post<Registration>('/api/remote/workers/'+encodeURIComponent(worker.id)+'/rotate',{})
    setSecret(response)
@@ -139,7 +139,7 @@ export function RemoteWorkPanel(){
   },en?'Remote task queued.':'원격 작업을 대기열에 등록했습니다.')
  }
  const review=(job:RemoteJob,accept:boolean)=>{
-  if(accept&&!window.confirm(en?'Accept this remote worker report as owner-reviewed? It is NOT native-verified.':'원격 워커 보고서를 소유자 검토로 승인하시겠습니까? 네이티브 검증으로 인정되지는 않습니다.'))return
+  if(accept&&!window.confirm(en?'Accept this remote worker report as owner-reviewed? It is NOT native-verified.':'원격 컴퓨터 보고서를 소유자 검토로 승인하시겠습니까? 네이티브 검증으로 인정되지는 않습니다.'))return
   void act(()=>post('/api/remote/jobs/'+encodeURIComponent(job.id)+'/review',{accept}),
    en?'Review recorded.':'검토 결과를 기록했습니다.')
  }
@@ -152,14 +152,14 @@ export function RemoteWorkPanel(){
   <button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}
    className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-surface-soft">
    <span className="flex items-center gap-3"><Cloud size={18} className="text-brand-warm"/>
-    <span><strong className="block text-ui-sm">{en?'Remote workers & evidence':'원격 워커·작업·결과물'}</strong>
+    <span><strong className="block text-ui-sm">{en?'Remote workers & evidence':'원격 컴퓨터·작업·결과물'}</strong>
      <small className="mt-1 block text-ui-tiny text-muted">{en?'Review off-device execution from the existing activity screen.':'기존 작업 화면에서 외부 장치의 실행과 결과물을 관리합니다.'}</small></span>
    </span>
    {open?<ChevronDown size={16}/>:<ChevronRight size={16}/>}
   </button>
   {open&&<div className="space-y-4 border-t border-divider p-4">
    <div className="flex flex-wrap items-center justify-between gap-2">
-    <p className="text-ui-tiny text-muted">{en?'Owner-only access. Workers cannot grant themselves native verification.':'소유자 권한이 필요합니다. 워커 보고가 네이티브 검증을 대신하지 않습니다.'}</p>
+    <p className="text-ui-tiny text-muted">{en?'Owner-only access. Workers cannot grant themselves native verification.':'소유자 권한이 필요합니다. 원격 컴퓨터 보고가 자체 검증을 대신하지 않습니다.'}</p>
     <button type="button" onClick={refreshAll} disabled={busy}
      className="inline-flex items-center gap-1 rounded-lg border border-divider px-2.5 py-1.5 text-ui-tiny"><RefreshCw size={13}/>{en?'Refresh':'새로고침'}</button>
    </div>
@@ -167,17 +167,17 @@ export function RemoteWorkPanel(){
     <summary className="cursor-pointer text-ui-tiny font-semibold text-ink-muted">{en?'How to connect a remote machine':'원격 장치 연결 방법'}</summary>
     <p className="mt-2 text-ui-tiny leading-5 text-muted">{en
      ?'Set DOMINION_ADMIN_TOKEN on the coordinator and enter the same owner token in Settings → Advanced → Admin token. Register a worker here, then configure its one-time worker credential only on that remote machine. Use HTTPS for a network coordinator.'
-     :'코디네이터에 DOMINION_ADMIN_TOKEN을 설정하고, 설정 화면의 관리자 토큰에 같은 값을 입력하세요. 여기서 워커를 등록한 다음, 1회 발급된 워커 키는 원격 장치에만 설정합니다. 외부 네트워크 연결은 HTTPS를 사용합니다.'}</p>
+     :'이 컴퓨터에 DOMINION_ADMIN_TOKEN을 설정하고, 설정 화면의 관리자 토큰에 같은 값을 입력하세요. 여기서 원격 컴퓨터를 등록한 다음, 1회 발급된 인증키는 원격 컴퓨터에만 설정합니다. 외부 네트워크 연결은 HTTPS를 사용합니다.'}</p>
     <pre className="mt-2 overflow-x-auto rounded-lg bg-white p-3 text-ui-micro leading-5">{'export DOMINION_REMOTE_COORDINATOR="https://your-coordinator.example"\nexport DOMINION_REMOTE_WORKER_ID="registered-worker-id"\nexport DOMINION_REMOTE_WORKER_TOKEN="the-one-time-worker-token"\nexport DOMINION_WORKER_LOCAL_URL="http://127.0.0.1:4317"\ncargo run --locked --bin dominion-worker'}</pre>
-    <p className="mt-1 text-ui-micro text-muted">{en?'The remote machine must already be running its own DOMINION Rust server and configured model.':'원격 장치에는 별도의 도미니언 Rust 서버와 사용할 모델이 준비돼 있어야 합니다.'}</p>
+    <p className="mt-1 text-ui-micro text-muted">{en?'The remote machine must already be running its own DOMINION Rust server and configured model.':'원격 컴퓨터에는 별도의 도미니언과 사용할 모델이 준비돼 있어야 합니다.'}</p>
    </details>
-   {workers.error&&<p role="alert" className="text-ui-tiny text-rose-700">{en?'Worker records: ':'워커 기록: '}{workers.error}</p>}
+   {workers.error&&<p role="alert" className="text-ui-tiny text-rose-700">{en?'Worker records: ':'원격 컴퓨터 기록: '}{workers.error}</p>}
    {jobs.error&&<p role="alert" className="text-ui-tiny text-rose-700">{en?'Remote jobs: ':'원격 작업: '}{jobs.error}</p>}
    {error&&<p role="alert" className="break-words text-ui-tiny text-rose-700">{error}</p>}
    {notice&&<p role="status" className="flex items-center gap-1 text-ui-tiny text-emerald-700"><Check size={13}/>{notice}</p>}
    {secret&&<div className="rounded-xl border border-amber-300 bg-amber-50 p-3">
-    <div className="flex gap-2 text-ui-xs font-semibold text-amber-900"><KeyRound size={15}/>{en?'One-time worker credential':'워커 인증키 · 1회 발급'} ({secret.worker.id})</div>
-    <p className="mt-1 text-ui-micro text-amber-800">{en?'Copy now and provision it on the worker. It will not be shown again.':'지금 복사해 워커 장치에 설정하세요. 이 키는 다시 조회할 수 없습니다.'}</p>
+    <div className="flex gap-2 text-ui-xs font-semibold text-amber-900"><KeyRound size={15}/>{en?'One-time worker credential':'원격 컴퓨터 인증키 · 1회 발급'} ({secret.worker.id})</div>
+    <p className="mt-1 text-ui-micro text-amber-800">{en?'Copy now and provision it on the worker. It will not be shown again.':'지금 복사해 원격 컴퓨터에 설정하세요. 이 키는 다시 조회할 수 없습니다.'}</p>
     <div className="mt-2 flex flex-wrap gap-2">
      <code className="min-w-0 flex-1 select-all break-all rounded-lg bg-white p-2 text-ui-tiny">{secret.token}</code>
      <button type="button" onClick={()=>void navigator.clipboard.writeText(secret.token).catch(e=>setError(String(e)))}
@@ -188,18 +188,18 @@ export function RemoteWorkPanel(){
    </div>}
    <section className="rounded-xl border border-divider bg-white p-3">
     <button type="button" className="flex w-full justify-between text-left text-ui-xs font-bold" aria-expanded={showWorkers} onClick={()=>setShowWorkers(v=>!v)}>
-     {en?'Registered workers':'등록된 워커'} ({workers.value.length}) {showWorkers?'▴':'▾'}
+     {en?'Registered workers':'등록된 원격 컴퓨터'} ({workers.value.length}) {showWorkers?'▴':'▾'}
     </button>
     {showWorkers&&<div className="mt-3 space-y-2">
      <form onSubmit={event=>{event.preventDefault();register()}} className="flex flex-wrap gap-2">
       <input value={workerName} maxLength={96} onChange={e=>setWorkerName(e.target.value)}
-       placeholder={en?'Worker ID (unique)':'워커 ID (고유)'} aria-label={en?'Worker ID':'워커 ID'}
+       placeholder={en?'Worker ID (unique)':'원격 컴퓨터 이름 (겹치지 않게)'} aria-label={en?'Worker ID':'원격 컴퓨터 이름'}
        className="min-w-40 flex-1 rounded-lg border border-divider p-2 text-ui-tiny"/>
       <input value={workerCaps} onChange={e=>setWorkerCaps(e.target.value)}
-       placeholder="sdk,gpu" aria-label={en?'Worker capabilities':'워커 기능 태그'}
+       placeholder="sdk,gpu" aria-label={en?'Worker capabilities':'원격 컴퓨터 기능 표시'}
        className="min-w-28 flex-1 rounded-lg border border-divider p-2 text-ui-tiny"/>
       <button type="submit" disabled={!workerName.trim()||busy}
-       className="rounded-lg bg-brand-warm px-3 py-2 text-ui-tiny font-semibold text-white disabled:opacity-50">{en?'Register':'워커 등록'}</button>
+       className="rounded-lg bg-brand-warm px-3 py-2 text-ui-tiny font-semibold text-white disabled:opacity-50">{en?'Register':'원격 컴퓨터 등록'}</button>
      </form>
      {workers.value.map(worker=><div key={worker.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-soft px-3 py-2 text-ui-tiny">
       <div className="min-w-0"><strong className="block break-all">{worker.id}</strong>
@@ -208,13 +208,13 @@ export function RemoteWorkPanel(){
       <div className="flex flex-wrap gap-1.5">
        <button type="button" disabled={busy} onClick={()=>void act(
         ()=>post('/api/remote/workers/'+encodeURIComponent(worker.id)+'/state',{enabled:worker.status!=='enabled'}),
-        en?'Worker state updated.':'워커 상태를 변경했습니다.')}
+        en?'Worker state updated.':'원격 컴퓨터 상태를 변경했습니다.')}
         className="rounded-lg border border-divider px-2 py-1.5 disabled:opacity-50">{worker.status==='enabled'?(en?'Disable':'비활성화'):(en?'Enable':'활성화')}</button>
        <button type="button" disabled={busy} onClick={()=>rotate(worker)}
         className="rounded-lg border border-divider px-2 py-1.5 disabled:opacity-50">{en?'Rotate key':'키 재발급'}</button>
       </div>
      </div>)}
-     {!workers.value.length&&!workers.loading&&<p className="text-ui-tiny text-muted">{en?'No workers registered.':'등록된 워커가 없습니다.'}</p>}
+     {!workers.value.length&&!workers.loading&&<p className="text-ui-tiny text-muted">{en?'No workers registered.':'등록된 원격 컴퓨터가 없습니다.'}</p>}
     </div>}
    </section>
    <section className="rounded-xl border border-divider bg-white p-3">
@@ -223,12 +223,12 @@ export function RemoteWorkPanel(){
     </button>
     {showCreate&&<form onSubmit={e=>{e.preventDefault();submit()}} className="mt-3 grid gap-2">
      <textarea rows={3} maxLength={16000} value={instruction} onChange={e=>setInstruction(e.target.value)}
-      aria-label={en?'Remote instruction':'원격 작업 지시'} placeholder={en?'Describe a read-only remote task…':'원격 워커에 맡길 작업을 입력하세요.'}
+      aria-label={en?'Remote instruction':'원격 작업 지시'} placeholder={en?'Describe a read-only remote task…':'원격 컴퓨터에 맡길 작업을 입력하세요.'}
       className="w-full rounded-lg border border-divider p-3 text-ui-tiny"/>
      <div className="grid gap-2 sm:grid-cols-2">
-      <label className="text-ui-tiny">{en?'Target worker':'대상 워커'}
+      <label className="text-ui-tiny">{en?'Target worker':'맡길 원격 컴퓨터'}
        <select value={target} onChange={e=>setTarget(e.target.value)} className="mt-1 block w-full rounded-lg border border-divider p-2">
-        <option value="">{en?'Any eligible worker':'조건에 맞는 워커 자동 선택'}</option>
+        <option value="">{en?'Any eligible worker':'조건에 맞는 원격 컴퓨터 자동 선택'}</option>
         {workers.value.filter(w=>w.status==='enabled').map(w=><option key={w.id} value={w.id}>{w.id}</option>)}
        </select>
       </label>
@@ -263,10 +263,10 @@ export function RemoteWorkPanel(){
       <span className={'rounded border px-2 py-0.5 text-ui-micro '+statusTone(selectedJob.status)}>{statusLabel(selectedJob.status)}</span>
      </div>
      <p className="mt-2 whitespace-pre-wrap break-words text-ui-xs">{selectedJob.instruction}</p>
-     <div className="mt-2 text-ui-micro text-muted">{en?'Worker':'워커'}: {selectedJob.workerId||selectedJob.targetWorkerId||'—'} · {en?'Created':'생성'}: {stamped(selectedJob.createdAt)}
+     <div className="mt-2 text-ui-micro text-muted">{en?'Worker':'원격 컴퓨터'}: {selectedJob.workerId||selectedJob.targetWorkerId||'—'} · {en?'Created':'생성'}: {stamped(selectedJob.createdAt)}
       {selectedJob.reviewReason&&<p className="mt-1 text-amber-800">{selectedJob.reviewReason}</p>}</div>
      {selectedJob.workerReport!=null&&<details className="mt-2 rounded-lg border border-divider p-2">
-      <summary className="cursor-pointer text-ui-tiny font-semibold">{en?'Worker-reported evidence (not verified)':'워커 보고 증거 (미검증)'}</summary>
+      <summary className="cursor-pointer text-ui-tiny font-semibold">{en?'Worker-reported evidence (not verified)':'원격 컴퓨터 보고 증거 (미검증)'}</summary>
       <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all text-ui-micro">{JSON.stringify(selectedJob.workerReport,null,2)}</pre>
      </details>}
      <div className="mt-2 flex flex-wrap gap-2">

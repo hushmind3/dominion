@@ -41,9 +41,9 @@ export function SdkPluginRegistry({onSelect}:{onSelect:(id:string)=>void}){
  }
  const apiBase=window.location.origin
  const valid=/^[A-Za-z0-9_.-]{1,96}$/.test(id.trim())&&id.trim()!=='.'&&id.trim()!=='..'
- return <section className="mt-3 rounded-xl border border-divider bg-white p-3" aria-label={tr('등록된 SDK 플러그인','Registered SDK plugins')}>
+ return <section className="mt-3 rounded-xl border border-divider bg-white p-3" aria-label={tr('등록된 개발자 플러그인','Registered SDK plugins')}>
   <div className="flex flex-wrap items-center justify-between gap-2">
-   <strong className="flex items-center gap-1.5 text-sm"><Link2 size={15}/>{tr('등록된 외부 SDK 플러그인','Registered external SDK plugins')}</strong>
+   <strong className="flex items-center gap-1.5 text-sm"><Link2 size={15}/>{tr('등록된 외부 개발자 플러그인','Registered external SDK plugins')}</strong>
    <div className="flex gap-1.5">
     <Button size="sm" onClick={()=>void plugins.reload()}><RefreshCw size={13}/>{tr('새로고침','Refresh')}</Button>
     <Button size="sm" variant="primary" disabled={busy} onClick={()=>{setShow(!show);setSecret(null)}}><Plus size={13}/>{tr('플러그인 등록','Register plugin')}</Button>

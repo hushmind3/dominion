@@ -1,6 +1,5 @@
 import {Activity,ArrowRight,MessageSquare,Workflow} from 'lucide-react'
 import {Button,PageContainer} from '../components/Primitives'
-import {ExecutionMonitor} from '../components/ExecutionMonitor'
 import {NativeAgentPanel} from '../components/NativeAgentPanel'
 import {ControlInboxPanel} from '../components/StageHijPanels'
 import {useRemote} from '../components/UI'
@@ -25,7 +24,7 @@ export function HomePage({navigate,pendingApprovals=0}:{navigate:(page:Destinati
  const recent=[...jobs.value].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,6)
  const busy=jobs.value.filter(j=>['queued','running','planning','reviewing','repairing'].includes(j.status)).length
  return <PageContainer className="!max-w-[1200px] !py-5">
-  <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><h1 className="m-0 text-ui-subtitle font-bold tracking-tight">{t('dashboard.title')}</h1><p className="mt-1 text-ui-xs text-muted">{t('dashboard.subtitle')}</p></div><Button type="button" variant="primary" onClick={()=>navigate('chat')} className="flex h-8 items-center gap-2 rounded-lg px-3 text-ui-tiny font-semibold"><MessageSquare size={14}/> {t('dashboard.openChat')} <ArrowRight size={13}/></Button></div>
+  <div className="mb-4 flex flex-nowrap items-center justify-between gap-3"><h1 className="m-0 text-ui-subtitle font-bold tracking-tight">{t('dashboard.title')}</h1><Button type="button" variant="primary" onClick={()=>navigate('chat')} className="flex h-8 items-center gap-2 rounded-lg px-3 text-ui-tiny font-semibold"><MessageSquare size={14}/> {t('dashboard.openChat')} <ArrowRight size={13}/></Button></div>
   {pendingApprovals>0&&<div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider-warm bg-surface px-4 py-3 text-ui-xs">
    <span className="inline-flex items-center gap-2 font-semibold text-ink"><Activity size={16} aria-hidden="true"/>{t('dashboard.pendingApprovals',{count:pendingApprovals})}</span>
    <Button type="button" onClick={()=>navigate('operations')} className="inline-flex items-center gap-1 text-ui-xs font-semibold text-brand">
@@ -63,6 +62,5 @@ export function HomePage({navigate,pendingApprovals=0}:{navigate:(page:Destinati
    <div className="flex items-center justify-between border-b border-divider-soft px-4 py-3"><h2 className="text-ui-sm font-bold">{t('dashboard.recent')}</h2><Button type="button" onClick={()=>navigate('operations')} className="flex items-center gap-1 text-ui-tiny font-medium text-brand">{t('dashboard.recent.all')} <ArrowRight size={13}/></Button></div>
    {recent.length?<div className="divide-y divide-divider-soft">{recent.map(job=><div key={job.id} className="flex items-center gap-3 px-4 py-3"><Workflow size={15} className="text-muted"/><div className="min-w-0 flex-1"><div className="truncate text-ui-xs font-semibold">{job.input?.goal||job.input?.prompt||t('dashboard.jobFallback')}</div><div className="mt-1 text-ui-micro text-muted">{jobKindLabel(job.kind)} · {job.createdAt?formatDateTime(job.createdAt):''}</div></div><StatusPill status={job.status} /></div>)}</div>:<div className="flex items-center justify-center px-4 py-4 text-ui-xs text-muted">{t('dashboard.recent.empty')}</div>}
   </section>
-  <div className="mt-4"><ExecutionMonitor/></div>
  </PageContainer>
 }

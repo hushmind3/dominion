@@ -18,6 +18,9 @@ import {formatRunEventDetail} from '../runEventPresentation'
 import {TeamWorkflowPanel} from '../components/TeamWorkflowPanel'
 import {PendingApprovalsPanel} from '../components/PendingApprovalsPanel'
 import {AccessibilityPanel,DoctorPanel,GoldenPanel,InstallPanel,RelayPanel} from '../components/StageHijPanels'
+import {SdkIntegrationPanel} from './extensions/SdkIntegrationPanel'
+import {HarnessPromptsPanel} from './memory/HarnessPromptsPanel'
+import {AlgorithmManager} from './memory/AlgorithmManager'
 export function OperationsPage({section}:{section:'operations'|'settings'}){
  const loc=useLocale()
  const jobs=useRemote<any[]>(section==='operations'?'/api/jobs?overview=1&limit=128':null,[]),audit=useRemote<any[]>(section==='operations'?'/api/audit':null,[]);
@@ -29,6 +32,7 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
  const agents=useRemote<Agent[]>('/api/agents',[]),providers=useRemote<Provider[]>('/api/providers',[]);
  const policy=useRemote<any>('/api/policy',{id:'default',autoApprove:[],autoApproveMcp:false,autoApproveAll:false});
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[token,setToken]=useState('');
+ const [settingsTab,setSettingsTab]=useState<'general'|'features'|'remote'|'backup'|'system'|'advanced'>('general')
  const [policySaving,setPolicySaving]=useState(false);
  const policyWriteInFlight=useRef(false);
  // The policy endpoint replaces the whole object, so parallel checkbox
@@ -48,19 +52,22 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
   }finally{policyWriteInFlight.current=false;setPolicySaving(false)}
  };
  const FILE_TOOLS=['workspace_write','workspace_replace','workspace_replace_range','file_write']
- const permMode=policy.value.permissionMode==='full'||policy.value.autonomyLevel==='full'?'full'
+ // Same five modes and same labels as the chat permission picker, so one
+ // policy never shows as two different choices on two screens.
+ const permMode=policy.value.permissionMode==='plan'?'plan'
+  :policy.value.permissionMode==='full'||policy.value.autonomyLevel==='full'?'full'
   :policy.value.permissionMode==='auto'||policy.value.autonomyLevel==='maximum'?'auto'
-  :policy.value.permissionMode==='acceptEdits'||(Array.isArray(policy.value.autoApprove)&&policy.value.autoApprove.length)?'assist':'manual'
+  :policy.value.permissionMode==='acceptEdits'||(Array.isArray(policy.value.autoApprove)&&policy.value.autoApprove.includes('workspace_write'))?'workspace':'request'
  const setPermMode=(mode:string)=>void savePolicy({...policy.value,
   autoApproveAll:false,autoApproveMcp:mode==='auto'||mode==='full',
-  permissionMode:mode==='full'?'full':mode==='auto'?'auto':mode==='assist'?'acceptEdits':'default',
-  autonomyLevel:mode==='full'?'full':mode==='auto'?'maximum':mode==='assist'?'middle':'minimum',
-  autoApprove:mode==='assist'?FILE_TOOLS:[]})
+  permissionMode:mode==='full'?'full':mode==='auto'?'auto':mode==='workspace'?'acceptEdits':mode==='plan'?'plan':'default',
+  autonomyLevel:mode==='full'?'full':mode==='auto'?'maximum':'minimum',
+  autoApprove:mode==='workspace'?FILE_TOOLS:mode==='request'?(Array.isArray(policy.value.autoApprove)?policy.value.autoApprove.filter((name:string)=>name!=='workspace_write'):[]):policy.value.autoApprove})
  const iconFor=(e:string)=>e.includes('tool')?TerminalSquare:e.includes('job')?Workflow:e.includes('oauth')?KeyRound:e.includes('channel')?Activity:Sparkles;
  return <div className="w-full px-4 py-4 lg:pb-8">
  
- {section==='operations'&&<><Headline eyebrow={t('ui.eyebrow.activity')} title={t('ops.activity.title')} description={t('ops.activity.description')} actions={<Action variant="secondary" onClick={()=>{jobs.reload();audit.reload();executions.reload()}}><RefreshCw size={16}/> {t('ops.refresh')}</Action>}/><PendingApprovalsPanel/><Subheading title={t('ops.agentJobs')}/><JobList jobs={jobs.value} onChanged={()=>void jobs.reload()}/><TeamWorkflowPanel jobs={jobs.value}/><div className="mt-6"><Subheading title={t('ops.timeline')} extra={<span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{t('ops.executionCount',{count:executions.value.length})}</span>}/></div><Panel className="min-w-0 p-5">{executions.value.length?<div className="grid gap-2">{executions.value.slice(0,20).map(execution=><Button variant="bare" type="button" key={execution.id} onClick={()=>setSelectedExecution(selectedExecution===execution.id?'':execution.id)} className={'flex min-w-0 flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-left text-ui-tiny '+(selectedExecution===execution.id?'border-muted-faint bg-divider-soft':'border-divider-soft bg-white hover:bg-surface-soft')}><StatusPill status={execution.status||execution.taskOutcome||'unknown'}>{execution.taskOutcome?statusLabel(execution.taskOutcome):execution.status?statusLabel(execution.status):t('ops.record')}</StatusPill><span className="text-muted">{execution.agentId||t('ops.noAgent')}</span><strong className="min-w-0 flex-1 truncate">{execution.request||t('ops.recordFallback')}</strong><span className="text-muted">{t('ops.toolTokens',{tools:execution.toolCalls||0,tokens:execution.tokens||0})}</span><time className="text-muted">{execution.startedAt?formatDateTime(execution.startedAt):''}</time></Button>)}</div>:<Empty icon={Activity} title={t('ops.noTimeline')} description={t('ops.noTimeline.desc')}/>}{selectedExecution&&<ExecutionInsights executionId={selectedExecution}/>} {selectedExecution&&<RunEventTimeline executionId={selectedExecution}/>}
-{selectedExecution&&<div className="mt-4 border-t border-divider-soft pt-3">{operations.length?operations.map(operation=><details className="border-b border-surface-warm py-2 text-ui-tiny" key={operation.id}><summary className="flex cursor-pointer flex-wrap items-center gap-2"><TerminalSquare size={13}/><strong>{operation.tool||t('ops.tool')}</strong><span className="text-muted">{operation.status?statusLabel(operation.status):t('ops.record')}</span>{operation.effectState&&<span className="rounded bg-brand-subtle px-1.5 py-0.5 text-ui-micro text-brand-hover">{statusLabel(operation.effectState)}</span>}{operation.error&&<span className="text-rose-600">{translateError(operation.error)}</span>}</summary><pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-soft p-2 text-ui-micro">{formatRunEventDetail({arguments:operation.arguments,result:operation.result,error:operation.error})}</pre></details>):<p className="text-sm text-muted">{t('ops.noOperations')}</p>}</div>}</Panel><div className="mt-6"><Subheading title={t('ops.browser')} extra={<span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{browserStatus.value.status?.running?t('ops.browser.running'):t('ops.browser.idle')}</span>}/></div>
+ {section==='operations'&&<><Headline title={t('ops.activity.title')} actions={<Action variant="secondary" onClick={()=>{jobs.reload();audit.reload();executions.reload()}}><RefreshCw size={16}/> {t('ops.refresh')}</Action>}/><PendingApprovalsPanel/><Subheading title={t('ops.agentJobs')}/><JobList jobs={jobs.value} onChanged={()=>void jobs.reload()}/><TeamWorkflowPanel jobs={jobs.value}/><div className="mt-6"><Subheading title={t('ops.timeline')} extra={<span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{t('ops.executionCount',{count:executions.value.length})}</span>}/></div><Panel className="min-w-0 p-5">{executions.value.length?<div className="grid gap-2">{executions.value.slice(0,20).map(execution=><Button variant="bare" type="button" key={execution.id} onClick={()=>setSelectedExecution(selectedExecution===execution.id?'':execution.id)} className={'flex min-w-0 flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-left text-ui-tiny '+(selectedExecution===execution.id?'border-muted-faint bg-divider-soft':'border-divider-soft bg-white hover:bg-surface-soft')}><StatusPill status={execution.status||execution.taskOutcome||'unknown'}>{execution.taskOutcome?statusLabel(execution.taskOutcome):execution.status?statusLabel(execution.status):t('ops.record')}</StatusPill><span className="text-muted">{execution.agentId||t('ops.noAgent')}</span><strong className="min-w-0 flex-1 truncate">{execution.request||t('ops.recordFallback')}</strong><span className="text-muted">{t('ops.toolTokens',{tools:execution.toolCalls||0,tokens:execution.tokens||0})}</span><time className="text-muted">{execution.startedAt?formatDateTime(execution.startedAt):''}</time></Button>)}</div>:<Empty icon={Activity} title={t('ops.noTimeline')} description={t('ops.noTimeline.desc')}/>}{selectedExecution&&<ExecutionInsights executionId={selectedExecution}/>} {selectedExecution&&<RunEventTimeline executionId={selectedExecution}/>}
+{selectedExecution&&<div className="mt-4 border-t border-divider-soft pt-3">{operations.length?operations.map(operation=><details className="border-b border-surface-warm py-2 text-ui-tiny" key={operation.id}><summary className="flex cursor-pointer flex-wrap items-center gap-2"><TerminalSquare size={13}/><strong>{operation.tool||t('ops.tool')}</strong><span className="text-muted">{operation.status?statusLabel(operation.status):t('ops.record')}</span>{operation.effectState&&<span className="rounded bg-brand-subtle px-1.5 py-0.5 text-ui-micro text-brand-hover">{statusLabel(operation.effectState)}</span>}{operation.error&&<span className="text-rose-600">{translateError(operation.error)}</span>}</summary><pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-soft p-2 text-ui-micro">{formatRunEventDetail({arguments:operation.arguments,result:operation.result,error:operation.error})}</pre></details>):<p className="text-sm text-muted">{t('ops.noOperations')}</p>}</div>}</Panel>{(browserStatus.value.status?.running||browserStatus.value.screenshot)&&<><div className="mt-6"><Subheading title={t('ops.browser')} extra={<span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{browserStatus.value.status?.running?t('ops.browser.running'):t('ops.browser.idle')}</span>}/></div>
 <Panel className="min-w-0 p-5">
  <div className="flex flex-wrap items-center gap-3 text-ui-tiny text-muted">
   <StatusPill status={browserStatus.value.status?.available?'available':'unavailable'}>{browserStatus.value.status?.available?t('ops.browser.available'):t('ops.browser.unavailable')}</StatusPill>
@@ -69,18 +76,29 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
  </div>
  {browserStatus.value.screenshot?<figure className="mt-3"><figcaption className="text-ui-micro font-bold uppercase tracking-widest text-muted">{t('ops.browser.latest')}</figcaption><img key={shotTick} src={'/api/browser/screenshot?v='+shotTick} alt={t('ops.browser.latest')} className="mt-2 max-h-[360px] w-full rounded-lg border border-divider-soft bg-surface-soft object-contain"/></figure>:<p className="mt-3 text-ui-tiny text-muted">{t('ops.browser.empty')}</p>}
 </Panel>
-<RemoteWorkPanel/><GoldenPanel/><div className="mt-6"><Subheading title={t('ops.events')} extra={<span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{t('ui.label.recentActivity')}</span>}/></div><Panel className="min-w-0 p-5">{audit.value.length?audit.value.map(a=>{const Icon=iconFor(a.event);return <div className="flex min-w-0 items-start gap-3 border-b border-divider-soft py-3 last:border-0" key={a.id}><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-warm text-muted"><Icon size={16}/></span><div className="min-w-0 flex-1"><strong>{auditEventLabel(a.event)}</strong></div><time>{formatDateTime(a.created_at||a.createdAt)}</time></div>}):<Empty icon={Activity} title={t('ops.noEvents')} description={t('ops.noEvents.desc')}/>}</Panel></>}
- {section==='settings'&&<><div className="mb-4"><h2 className="text-ui-body font-semibold text-ink">{t('ops.settings.title')}</h2><p className="mt-1 text-ui-xs text-muted">{t('ops.settings.desc')}</p></div><div className="grid items-start gap-4 xl:grid-cols-2 [&>section]:!mt-0">
- <Panel className="min-w-0 p-5"><Subheading title={t('ops.language')} extra={<span className="text-ui-tiny text-muted">{t('ops.settings.languageName')}</span>}/><p>{t('ops.language.desc')}</p><SelectInput value={loc} onChange={e=>setLocale(e.target.value as 'ko'|'en')}><option value="ko">한국어</option><option value="en">English</option></SelectInput></Panel>
- <Panel className="min-w-0 p-5"><Subheading title={t('ops.perm.title')} extra={<Shield size={19}/>}/>
+</>}<div className="mt-6"><Subheading title={t('ops.events')} extra={<span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{t('ui.label.recentActivity')}</span>}/></div><Panel className="min-w-0 p-5">{audit.value.length?audit.value.map(a=>{const Icon=iconFor(a.event);return <div className="flex min-w-0 items-start gap-3 border-b border-divider-soft py-3 last:border-0" key={a.id}><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-warm text-muted"><Icon size={16}/></span><div className="min-w-0 flex-1"><strong>{auditEventLabel(a.event)}</strong></div><time>{formatDateTime(a.created_at||a.createdAt)}</time></div>}):<Empty icon={Activity} title={t('ops.noEvents')} description={t('ops.noEvents.desc')}/>}</Panel></>}
+ {section==='settings'&&<>
+  <div className="mb-4 flex min-h-10 flex-nowrap items-center"><h2 className="m-0 text-ui-subtitle font-bold tracking-tight text-ink">{t('ops.settings.title')}</h2></div>
+  <div className="flex min-w-0 flex-col gap-4 md:flex-row">
+   <nav aria-label={t('ops.settings.title')} className="flex shrink-0 flex-nowrap gap-1 overflow-x-auto whitespace-nowrap md:w-36 md:flex-col md:overflow-visible">
+    <Button key="general" variant="bare" type="button" aria-current={settingsTab==='general'?'page':undefined} onClick={()=>setSettingsTab('general')} className={'shrink-0 rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='general'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'General':'일반'}</Button>
+    <Button key="features" variant="bare" type="button" aria-current={settingsTab==='features'?'page':undefined} onClick={()=>setSettingsTab('features')} className={'shrink-0 rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='features'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'Features':'기능'}</Button>
+    <Button key="remote" variant="bare" type="button" aria-current={settingsTab==='remote'?'page':undefined} onClick={()=>setSettingsTab('remote')} className={'shrink-0 rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='remote'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'Remote':'원격'}</Button>
+    <Button key="backup" variant="bare" type="button" aria-current={settingsTab==='backup'?'page':undefined} onClick={()=>setSettingsTab('backup')} className={'shrink-0 rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='backup'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'Backup':'백업'}</Button>
+    <Button key="system" variant="bare" type="button" aria-current={settingsTab==='system'?'page':undefined} onClick={()=>setSettingsTab('system')} className={'shrink-0 rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='system'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'System':'시스템'}</Button>
+    <Button key="advanced" variant="bare" type="button" aria-current={settingsTab==='advanced'?'page':undefined} onClick={()=>setSettingsTab('advanced')} className={'shrink-0 rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='advanced'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'Advanced':'고급'}</Button>
+   </nav>
+   <div className="grid min-w-0 flex-1 content-start gap-4 [&>section]:!mt-0">
+    {settingsTab==='general'&&<><Panel className="min-w-0 p-5"><Subheading title={t('ops.language')} extra={<span className="text-ui-tiny text-muted">{t('ops.settings.languageName')}</span>}/><p>{t('ops.language.desc')}</p><SelectInput value={loc} onChange={e=>setLocale(e.target.value as 'ko'|'en')}><option value="ko">한국어</option><option value="en">English</option></SelectInput></Panel><Panel className="min-w-0 p-5"><Subheading title={t('ops.perm.title')} extra={<Shield size={19}/>}/>
  <p className="mb-3 text-ui-xs text-muted">{t('ops.perm.desc')}</p>
  <div className="grid gap-2" role="radiogroup" aria-label={t('ops.perm.title')}>
- {[
-  ['manual',t('ops.perm.manual'),t('ops.perm.manualDesc')],
-  ['assist',t('ops.perm.assist'),t('ops.perm.assistDesc')],
-  ['auto',t('ops.perm.auto'),t('ops.perm.autoDesc')],
-  ['full',t('ops.perm.full'),t('ops.perm.fullDesc')],
- ].map(([mode,label,desc])=><label key={mode} className={'flex cursor-pointer items-start gap-3 rounded-xl border p-3 '+(permMode===mode?'border-brand bg-brand-subtle':'border-divider-soft hover:bg-surface-soft')}>
+ {([
+  ['plan',t('chat.perm.plan.label'),t('chat.perm.plan.detail')],
+  ['request',t('chat.perm.request.label'),t('chat.perm.request.detail')],
+  ['workspace',t('chat.perm.workspace.label'),t('chat.perm.workspace.detail')],
+  ['auto',t('chat.perm.auto.label'),t('chat.perm.auto.detail')],
+  ['full',t('chat.perm.full.label'),t('chat.perm.full.detail')],
+ ] as const).map(([mode,label,desc])=><label key={mode} className={'flex cursor-pointer items-start gap-3 rounded-xl border p-3 '+(permMode===mode?'border-brand bg-brand-subtle':'border-divider-soft hover:bg-surface-soft')}>
   <input type="radio" name="perm-mode" className="mt-0.5" checked={permMode===mode}
    disabled={policySaving||policy.loading||Boolean(policy.error)} onChange={()=>setPermMode(mode)}/>
   <span className="min-w-0"><strong className="block text-ui-xs">{label}</strong>
@@ -95,7 +113,15 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
    <span className="min-w-0"><strong className="block text-ui-xs">{t('ops.perm.killTitle')}</strong>
    <small className="mt-0.5 block text-ui-tiny text-muted">{t('ops.perm.killDesc')}</small></span>
   </label>
- </details></Panel><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">{t('ops.settings.remoteSummary')}</summary><div className="mt-3"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)} placeholder="DOMINION_ADMIN_TOKEN"/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action><RelayPanel/></div></details><AppUpdatePanel/><DoctorPanel/><AccessibilityPanel/><InstallPanel/><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">{t('ops.settings.backupSummary')}</summary><div className="mt-3"><BackupPanel/></div></details><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">{t('ops.settings.featuresSummary')}</summary><div className="mt-3"><ExtensionRuntimeControls/></div></details></div></>}
+ </details></Panel></>}
+    {settingsTab==='features'&&<ExtensionRuntimeControls/>}
+    {settingsTab==='remote'&&<><Panel className="min-w-0 p-5"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)} placeholder="DOMINION_ADMIN_TOKEN"/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action><RelayPanel/></Panel><RemoteWorkPanel/></>}
+    {settingsTab==='backup'&&<BackupPanel/>}
+    {settingsTab==='system'&&<><AppUpdatePanel/><DoctorPanel/><AccessibilityPanel/><InstallPanel/><GoldenPanel/></>}
+    {settingsTab==='advanced'&&<><SdkIntegrationPanel/><HarnessPromptsPanel/><AlgorithmManager/></>}
+   </div>
+  </div>
+ </>}
  {(error||policy.error)&&<Notice message={error||policy.error}/>}
  {message&&<div className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{message}</div>}
  

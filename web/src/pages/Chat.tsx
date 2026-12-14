@@ -11,7 +11,7 @@ import {ConversationSwitch} from '../components/WorkspaceShell'
 import {VoiceButton} from '../components/VoiceButton'
 import {Button,TextArea,SelectInput} from '../components/Primitives'
 import {FormEvent,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type ClipboardEvent,type KeyboardEvent} from 'react'
-import {ArrowDown,ArrowRight,ArrowUp,Check,ChevronDown,CircleHelp,Command,Cpu,HardDrive,Menu,Settings,LoaderCircle,Paperclip,Power,ShieldAlert,Square,TerminalSquare,X} from 'lucide-react'
+import {ArrowDown,ArrowRight,ArrowUp,Check,ChevronDown,CircleHelp,Command,HardDrive,Menu,Settings,LoaderCircle,Paperclip,Power,ShieldAlert,Square,TerminalSquare,X} from 'lucide-react'
 import {Agent,Approval,ChatMessage,ChatSession,Provider,get,post,resolveApproval,streamChat,uploadAttachment} from '../api'
 import {Action,Empty,Notice,StateTag,refresh,useRemote} from '../components/UI'
 import {statusLabel} from '../components/StatusPill'
@@ -653,10 +653,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     </div>
     <div className="flex shrink-0 items-center gap-1">
      <SessionUsage serverUsage={serverUsage} messageUsage={messageUsage}/>
-
-     
-     <Button size="icon" variant="ghost" title={t('chat.modelManage')} aria-label={t('chat.modelManage')} onClick={openModels}><Cpu size={18}/></Button>
-     <Button size="icon" variant="ghost" className="conversation-settings" title={t('nav.settings')} aria-label={t('nav.settings')} onClick={openSettings}><Settings size={18}/></Button>
+     <Button size="icon" variant="ghost" className="conversation-settings" title={t('chat.settings')} aria-label={t('chat.settings')} onClick={openSettings}><Settings size={18}/></Button>
     </div>
    </header>
    <div ref={scrollRef} onScroll={onScroll} data-chat-scroll aria-label={t('ui.label.conversations')} className="min-h-0 flex-1 overflow-y-auto overscroll-contain motion-reduce:scroll-auto">{!messages.length&&!showOptimisticOwner&&!(busy&&viewingTurn)?<div className="mx-auto flex min-h-full max-w-xl flex-col justify-center px-5 py-8">

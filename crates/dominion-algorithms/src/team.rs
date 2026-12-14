@@ -75,7 +75,29 @@ fn tags_of(item:&Value,step_id:&str,profile:&str,depends:&[String])->Result<Step
             writes
         }
     };
-    Ok(StepTags{id:step_id.into(),independent,sequential,verifiable,tool_count,writes})
+    // Shared-interface declaration (round 13 ParallACT gate): steps
+    // coupled through an interface must name it and the agreed contract.
+    let shared_interfaces=match item.get("sharedInterfaces"){
+        None|Some(Value::Null)=>Vec::new(),
+        Some(value)=>{
+            let rows=value.as_array()
+                .ok_or_else(||format!("단계 {step_id}의 sharedInterfaces는 문자열 배열이어야 합니다."))?;
+            let mut names=Vec::new();
+            for row in rows{
+                let name=row.as_str().filter(|name|!name.trim().is_empty()&&name.len()<=200)
+                    .ok_or_else(||format!("단계 {step_id}의 sharedInterfaces 항목이 비었거나 너무 깁니다."))?;
+                names.push(name.to_string());
+            }
+            names
+        }
+    };
+    let interface_contract=match item.get("interfaceContract"){
+        None|Some(Value::Null)=>String::new(),
+        Some(value)=>value.as_str().filter(|text|text.len()<=200)
+            .ok_or_else(||format!("단계 {step_id}의 interfaceContract는 문자열이어야 합니다."))?
+            .to_string(),
+    };
+    Ok(StepTags{id:step_id.into(),independent,sequential,verifiable,tool_count,writes,shared_interfaces,interface_contract})
 }
 
 pub fn validate(plan:&Value,roster:&[Value])->Result<Vec<Step>,String>{

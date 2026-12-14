@@ -33,7 +33,8 @@ test('model menu renders only one Hugging Face browser and unique tab id',()=>{
  const source=readFileSync(new URL('../src/pages/Models.tsx',import.meta.url),'utf8')
  assert.equal([...source.matchAll(/id:'huggingface'/g)].length,1)
  assert.equal([...source.matchAll(/<ModelExplorer[^>]*initialView="search"/g)].length,1)
- assert.match(source,/hideManagementNavigation/)
+ assert.doesNotMatch(source,/hideManagementNavigation/)
+ assert.match(source,/hideNavigation/)
 })
 
 test('queued model launch resumes interrupted downloads instead of leaving them paused',()=>{

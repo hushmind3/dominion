@@ -40,7 +40,7 @@ export function AlgorithmManager(){
     await post('/api/algorithms',{kind:group.kind,name:name.trim(),implementation,parameters:parsed});setName('')
    })}}>
     <TextInput aria-label={tr('후보 이름','Candidate name')} placeholder={tr('후보 이름','Candidate name')} value={name} onChange={e=>setName(e.target.value)} maxLength={120}/>
-    <SelectInput aria-label={tr('실행 커널','Executable kernel')} value={implementation} onChange={e=>setKernel(e.target.value)}>{kernels.map(k=><option key={k}>{k}</option>)}</SelectInput>
+    <SelectInput aria-label={tr('실행 방식','Executable kernel')} value={implementation} onChange={e=>setKernel(e.target.value)}>{kernels.map(k=><option key={k}>{k}</option>)}</SelectInput>
     <TextArea aria-label={tr('파라미터 JSON','Parameter JSON')} value={parameters} onChange={e=>setParameters(e.target.value)} maxLength={8000}/>
     <Button type="submit" size="sm" disabled={busy||!!data.error||!name.trim()||!implementation}>{tr('후보 등록','Register candidate')}</Button>
    </form>
@@ -51,7 +51,7 @@ export function AlgorithmManager(){
       if(result.error)throw new Error(String(result.error))
       if(!rows(result.created).length)throw new Error(tr('생성된 후보가 없습니다.','No candidates returned.'))
       setEvidence('')
-    })}>{tr('기존 커널 기반 후보 생성','Generate kernel candidates')}</Button>
+    })}>{tr('기존 방식 기반 후보 생성','Generate kernel candidates')}</Button>
     <p className="text-muted">{tr('새 후보는 등록 상태로만 저장되며 자동 활성화하지 않습니다.','Candidates are registered, not automatically activated.')}</p>
    </div>
   </details>

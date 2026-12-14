@@ -10,14 +10,15 @@ const read=(path)=>readFileSync(resolve(dir,path),'utf8')
 // UX contract: tabs sit on one line at the very top of their page,
 // no toggle duplicates a tab, status values are never rendered raw in
 // English, and cards do not pad empty space just to line up.
-test('agents and memory tabs are one line above the headline',()=>{
+test('agents and memory tabs are the single top line, no headline stack',()=>{
  for(const file of ['../src/pages/Agents.tsx','../src/pages/Memory.tsx']){
   const page=read(file)
   const tab=page.search(/<nav[^>]*aria-label|role="tablist"/)
-  const headline=page.indexOf('<Headline')
-  assert.ok(tab>=0&&headline>tab,`${file}: tab line must precede the headline`)
-  assert.doesNotMatch(page.slice(tab,headline),/flex-wrap/,`${file}: tab line must not wrap`)
+  assert.ok(tab>=0,`${file}: tab line exists`)
+  assert.doesNotMatch(page,/<Headline/,`${file}: no title stack under the tabs`)
  }
+ // Headline itself is one line everywhere it remains.
+ assert.doesNotMatch(read('../src/components/UI.tsx').match(/export function Headline[^\n]*/)[0],/eyebrow|description/)
 })
 
 test('market has no installed-only toggle duplicating the installed tab',()=>{
@@ -108,12 +109,11 @@ test('raw english status and jargon do not leak in korean ui',()=>{
 // 15 ko Webhook/README/browser_control chrome, 16 Notice hardcoded retry,
 // 17 micro/tiny font below floor, 18 disabled file picker without reason,
 // 19 cloud duplicate management tab (Models owns the tab line).
-// Audited, not changed: 20 confirm() 39 sites (needs confirm-dialog
-// migration, separate stage), 21 market installed SDK details nested under
-// catalog, 22 home metric cards duplicate sidebar destinations (intentional
-// shortcuts), 23 models tab+segmented two levels (blueprint max 2),
-// 24 vision/local toggles verified wired to provider save payload,
-// 25 conversation toggles verified persisted + sent with the turn.
+// Loop8 round6 remainder: market developer panel moved to settings 고급,
+// settings triple-nesting replaced by a section list, tab-top headline
+// stacks removed, permission modes unified with chat, room numeric inputs
+// and the 기본 연결 master switch removed. confirm() migration stays a
+// separate stage.
 test('internal errors and raw status never reach the screen',()=>{
  assert.doesNotMatch(read('../src/api.ts'),/Server response is not JSON|'HTTP ' \+ res\.status/)
  assert.doesNotMatch(read('../src/pages/Chat.tsx'),/event:event\.event|String\(event\.message\)/)
@@ -124,7 +124,7 @@ test('internal errors and raw status never reach the screen',()=>{
  assert.doesNotMatch(read('../src/pages/agents/PersonaImportDialog.tsx'),/>\{profile\.error\}</)
 })
 test('empty states and cards do not pad, fonts stay above floor',()=>{
- for(const f of ['../src/components/ExecutionMonitor.tsx','../src/features/models/ProviderPresetGrid.tsx','../src/pages/agents/PersonaImportDialog.tsx'])
+ for(const f of ['../src/features/models/ProviderPresetGrid.tsx','../src/pages/agents/PersonaImportDialog.tsx'])
   assert.doesNotMatch(read(f),/py-(7|8|10) (text-center|text-muted)/,f)
  for(const f of ['../src/components/ModelExplorer.tsx','../src/pages/Channels.tsx'])
   assert.doesNotMatch(read(f),/mt-auto/,f)
@@ -138,4 +138,18 @@ test('no duplicate cloud tab line, disabled picker explains itself',()=>{
  const ko=read('../src/i18n/ko.ts')
  assert.doesNotMatch(ko,/Webhook 경로|README|browser_control/)
  assert.doesNotMatch(read('../src/components/UI.tsx'),/'다시 시도'/)
+})
+
+test('market has no developer panel, settings has no triple nesting',()=>{
+ assert.doesNotMatch(read('../src/pages/Market.tsx'),/SdkIntegrationPanel|개발자 플러그인/)
+ const ops=read('../src/pages/Operations.tsx')
+ assert.match(ops,/settingsTab==='advanced'&&<><SdkIntegrationPanel\/>/)
+ assert.doesNotMatch(ops,/ops\.settings\.(remoteSummary|backupSummary|featuresSummary)/)
+ assert.match(ops,/settingsTab==='remote'/)
+ // one permission vocabulary on both screens
+ for(const mode of ['plan','request','workspace','auto','full'])
+  assert.match(ops,new RegExp(`chat\\.perm\\.${mode}\\.label`))
+ assert.doesNotMatch(read('../src/components/ExtensionRuntimeControls.tsx'),/connectors|기본 연결/)
+ assert.doesNotMatch(read('../src/pages/Rooms.tsx'),/rooms\.rounds|rooms\.tokenBudget|대화 문맥 목표/)
+ assert.doesNotMatch(read('../src/pages/Home.tsx'),/ExecutionMonitor|dashboard\.subtitle/)
 })

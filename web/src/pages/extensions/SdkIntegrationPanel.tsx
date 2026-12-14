@@ -59,14 +59,14 @@ export function SdkIntegrationPanel(){
  }
  const base=window.location.origin
  const sample=JSON.stringify({instruction:tr('확인할 작업을 입력하세요','Enter a task'),source:{kind:'plugin',id:'my-plugin'},idempotencyKey:'replace-with-unique-task-id'},null,2)
- return <Panel className="mb-4 p-4" aria-label={tr('SDK 연결 및 실행 기록','SDK connections and run history')}>
+ return <Panel className="mb-4 p-4" aria-label={tr('개발자 연결 및 실행 기록','SDK connections and run history')}>
   <div className="flex flex-wrap items-start justify-between gap-3">
    <div className="min-w-0">
-    <h3 className="m-0 flex items-center gap-2 text-ui-body font-bold text-ink"><Code2 size={18}/>{tr('SDK 연동 관리','SDK integrations')}</h3>
+    <h3 className="m-0 flex items-center gap-2 text-ui-body font-bold text-ink"><Code2 size={18}/>{tr('개발자 연결 관리','SDK integrations')}</h3>
     <p className="mt-1 text-ui-tiny leading-5 text-muted">{tr('외부 프로그램이 이 도미니온 서버에 제출한 실제 작업을 확인하고 관리합니다.','Inspect and manage real tasks submitted to this DOMINION server by external programs.')}</p>
    </div>
    <div className="flex flex-wrap items-center gap-2">
-    <StateTag online={!runs.loading&&!runs.error}>{runs.loading?tr('조회 중','Checking'):runs.error?tr('조회 실패','Unavailable'):tr('SDK API 응답 확인','SDK API responding')}</StateTag>
+    <StateTag online={!runs.loading&&!runs.error}>{runs.loading?tr('조회 중','Checking'):runs.error?tr('조회 실패','Unavailable'):tr('연결 응답 확인','SDK API responding')}</StateTag>
     <Button size="sm" onClick={()=>{void runs.reload();void detail.reload()}}><RefreshCw size={14}/>{tr('새로고침','Refresh')}</Button>
    </div>
   </div>

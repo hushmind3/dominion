@@ -58,8 +58,8 @@ export function HarnessPromptsPanel(){
  if(loading)return <Panel className="p-6 text-sm text-muted">실행 지침을 불러오는 중입니다.</Panel>
  return <div className="space-y-4">
   <div className="flex flex-wrap items-start justify-between gap-3">
-   <div><h2 className="text-lg font-bold">하네스 실행 지침</h2>
-    <p className="mt-1 max-w-2xl text-ui-xs leading-6 text-muted">하네스의 실제 모델 지침을 단계별로 수정합니다. 중복 기본 지침은 통합했으며 이전에 수정한 문구는 보존합니다. 도구 권한과 실행 승인·검증 판정은 Rust에서 그대로 관리합니다.</p></div>
+   <div><h2 className="text-lg font-bold">실행 지침</h2>
+    <p className="mt-1 max-w-2xl text-ui-xs leading-6 text-muted">실제 모델 지침을 단계별로 수정합니다. 중복 기본 지침은 통합했으며 이전에 수정한 문구는 보존합니다. 도구 권한과 실행 승인·검증 판정은 Rust에서 그대로 관리합니다.</p></div>
    <Button variant="secondary" disabled={busy} onClick={()=>void reload()}>새로고침</Button>
   </div>
   <Notice message={error}/>
@@ -67,8 +67,8 @@ export function HarnessPromptsPanel(){
   <div className="grid gap-4 lg:grid-cols-[minmax(240px,290px)_minmax(0,1fr)]">
    <Panel className="min-w-0 p-3">
     <label className="relative block"><Search size={15} className="absolute left-3 top-3 text-muted"/>
-     <input aria-label="하네스 지침 검색" placeholder="지침 이름·적용 파일 검색" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-xl border border-divider px-3 py-2.5 pl-9 text-ui-xs outline-none focus:border-muted-faint"/></label>
-    <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="하네스 분류">
+     <input aria-label="지침 검색" placeholder="지침 이름·적용 파일 검색" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-xl border border-divider px-3 py-2.5 pl-9 text-ui-xs outline-none focus:border-muted-faint"/></label>
+    <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="지침 분류">
      {categories.map(category=><button type="button" key={category} aria-pressed={filter===category} onClick={()=>setFilter(category)}
       className={'rounded-lg px-2.5 py-1.5 text-ui-tiny '+(filter===category?'bg-ink-soft text-white':'bg-canvas text-muted-placeholder')}>{category}</button>)}
     </div>
@@ -104,7 +104,7 @@ export function HarnessPromptsPanel(){
      </div>
     </div>
     <details className="rounded-xl border border-divider bg-surface-soft p-3">
-     <summary className="cursor-pointer text-ui-xs font-semibold">Rust 원본 지침 보기</summary>
+     <summary className="cursor-pointer text-ui-xs font-semibold">기본 지침 보기</summary>
      <pre className="mt-3 max-h-60 overflow-auto whitespace-pre-wrap break-words text-ui-tiny leading-6 text-muted-strong">{current.default}</pre>
     </details>
     <p className="text-ui-tiny text-muted">저장한 지침은 다음 모델 호출부터 적용됩니다. 현재 진행 중인 작업에는 소급 적용하지 않습니다.</p>

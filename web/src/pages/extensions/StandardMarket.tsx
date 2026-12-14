@@ -66,10 +66,10 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
 
  return <section aria-label={en?'Standard marketplaces':'외부 마켓'} className="rounded-2xl border border-divider bg-white p-3 sm:p-4">
   <form className="flex flex-wrap items-center gap-2" onSubmit={event=>{event.preventDefault();void load(source)}}>
-   <span className={marketLabelClass+' shrink-0 whitespace-nowrap'}><Blocks size={15}/>{en?'Claude · Codex marketplace':'Claude · Codex 마켓'}</span>
+   <span className={marketLabelClass+' shrink-0 whitespace-nowrap'}><Blocks size={15}/>{en?'External marketplace':'외부 마켓'}</span>
    <TextInput aria-label={en?'Marketplace repository or manifest URL':'마켓 저장소 또는 마켓 파일 주소'}
     value={source} onChange={event=>setSource(event.target.value)}
-    placeholder={en?'owner/repo · https://github.com/owner/repo · https://…/marketplace.json':'owner/repo · https://github.com/owner/repo · https://…/marketplace.json'}
+    placeholder={en?'Paste a marketplace repository address':'마켓 저장소 주소를 붙여넣으세요'}
     spellCheck={false} autoComplete="off" className="min-h-8 min-w-0 flex-[1_1_260px]"/>
    <Button type="submit" variant="secondary" size="sm" disabled={loading||!source.trim()||source.trim().length>500}>
     {loading?<LoaderCircle size={14} className="animate-spin"/>:<Search size={14}/>}{en?'Load':'불러오기'}

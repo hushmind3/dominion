@@ -258,6 +258,11 @@ pub fn recommend_json(state: &AppState, body: &Value) -> Value {
                             &item["caps"],
                             "requiresDedicatedFork",
                         ),
+                        // Experimental grade + memory floor (round 13):
+                        // Splash-class engines declare both; below the
+                        // floor they are never the default.
+                        experimental: bool_field(&item["caps"], "experimental"),
+                        min_memory_bytes: u64_field(&item["caps"], "minMemoryBytes"),
                     },
                     license: parse_license(&item["license"]),
                     seat: match str_field(item, "seat") {
@@ -328,8 +333,11 @@ pub fn promotion_json(state: &AppState, body: &Value) -> Value {
         speculative_depth_measured: bool_field(decl_value, "speculativeDepthMeasured"),
         constrained_decoding: bool_field(decl_value, "constrainedDecoding"),
         context_window: u64_field(decl_value, "contextWindow"),
-        effort_levels: decl_value["effortLevels"]
+        // reasoning_effort allowed values are required (round 13):
+        // accept the explicit name, fall back to the older field name.
+        effort_levels: decl_value["reasoningEffortLevels"]
             .as_array()
+            .or_else(|| decl_value["effortLevels"].as_array())
             .map(|items| {
                 items
                     .iter()
@@ -337,6 +345,9 @@ pub fn promotion_json(state: &AppState, body: &Value) -> Value {
                     .collect()
             })
             .unwrap_or_default(),
+        mtp_head_hash: str_field(decl_value, "mtpHeadHash").to_string(),
+        engine_build: str_field(decl_value, "engineBuild").to_string(),
+        engine_min_build: str_field(decl_value, "engineMinBuild").to_string(),
     };
     let license = parse_license(&body["license"]);
     let evidence: Vec<StageEvidence> = body["evidence"]
@@ -363,6 +374,7 @@ pub fn promotion_json(state: &AppState, body: &Value) -> Value {
                     manifest_recorded: bool_field(item, "manifestRecorded"),
                     trajectory_preserved: bool_field(item, "trajectoryPreserved"),
                     regression_found: bool_field(item, "regressionFound"),
+                    script_leak_rate: item["scriptLeakRate"].as_f64(),
                 })
                 .collect()
         })

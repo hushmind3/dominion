@@ -1,14 +1,12 @@
 import {useEffect,useState} from 'react'
-import {BookOpenText, Check, Pencil, Plus, SlidersHorizontal, Trash2} from 'lucide-react'
+import {BookOpenText, Check, Pencil, Plus, Trash2} from 'lucide-react'
 import {del, post, type Agent} from '../api'
 import {Button, TextInput, TextArea, SelectInput} from '../components/Primitives'
-import {Action, FormField, Headline, Notice, Panel, Subheading, useRemote} from '../components/UI'
+import {Action, FormField, Notice, Panel, Subheading, useRemote} from '../components/UI'
 import {LearningRecords} from './memory/LearningRecords'
 import {LearningReview} from './memory/LearningReview'
 import {t,useLocale,type LocaleKey} from '../i18n'
-import {GrowthDashboard} from './memory/Growth'
 import {SystemPromptPanel} from './memory/SystemPromptPanel'
-import {HarnessPromptsPanel} from './memory/HarnessPromptsPanel'
 import {SourceEvidence} from './memory/SourceEvidence'
 import {statusLabel} from '../components/StatusPill'
 
@@ -40,15 +38,14 @@ const statusOf=(memory:Memory)=>memory.retrievalEligible?'active':memory.status&
 
 export function MemoryPage(){
  const locale=useLocale()
- const [tab,setTab]=useState<'memories'|'systemPrompt'|'harness'>('memories')
+ const [tab,setTab]=useState<'memories'|'learning'|'systemPrompt'>('memories')
  const memories=useRemote<Memory[]>('/api/memories',[])
  const agents=useRemote<Agent[]>('/api/agents',[])
  const [query,setQuery]=useState(''),[text,setText]=useState(''),[scope,setScope]=useState('shared')
  const [status,setStatus]=useState('active'),[owner,setOwner]=useState('all')
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false)
  const [editingId,setEditingId]=useState(''),[editText,setEditText]=useState('')
- const [showRecords,setShowRecords]=useState(false)
- const [visibleLimit,setVisibleLimit]=useState(40)
+  const [visibleLimit,setVisibleLimit]=useState(40)
  useEffect(()=>setVisibleLimit(40),[query,status,owner])
  const agentNames=new Map(agents.value.map(agent=>[agent.id,agent.name]))
  const sessionScoped=(m:Memory)=>m.scope==='session'||(m.scope!=='global'&&!m.partitionKey&&['learn','agent'].includes(m.source??''))
@@ -94,28 +91,27 @@ export function MemoryPage(){
   try{await del('/api/memories/'+encodeURIComponent(id));await memories.reload()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <div className="w-full px-4 py-4 lg:pb-8">
-  <div role="tablist" aria-label={locale==='en'?'Memory settings':'메모리 설정'} className="mb-4 flex flex-nowrap gap-1 overflow-x-auto whitespace-nowrap border-b border-divider pb-2">
+  <div role="tablist" aria-label={locale==='en'?'Memory':'기억'} className="mb-4 flex flex-nowrap gap-1 overflow-x-auto whitespace-nowrap border-b border-divider pb-2">
    <button type="button" role="tab" aria-selected={tab==='memories'} onClick={()=>setTab('memories')}
     className={'shrink-0 rounded-lg px-3 py-2 text-ui-xs font-semibold '+(tab==='memories'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
     {locale==='en'?'Memories':'기억'}
    </button>
+   <button type="button" role="tab" aria-selected={tab==='learning'} onClick={()=>setTab('learning')}
+    className={'shrink-0 rounded-lg px-3 py-2 text-ui-xs font-semibold '+(tab==='learning'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
+    {locale==='en'?'Learning records':'학습 기록'}
+   </button>
    <button type="button" role="tab" aria-selected={tab==='systemPrompt'} onClick={()=>setTab('systemPrompt')}
     className={'shrink-0 rounded-lg px-3 py-2 text-ui-xs font-semibold '+(tab==='systemPrompt'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
-    {locale==='en'?'System prompt':'시스템 프롬프트'}
-   </button>
-   <button type="button" role="tab" aria-selected={tab==='harness'} onClick={()=>setTab('harness')}
-    className={'shrink-0 rounded-lg px-3 py-2 text-ui-xs font-semibold '+(tab==='harness'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
-    <SlidersHorizontal size={14} className="mr-1 inline"/>{locale==='en'?'Execution prompts':'실행 지침'}
+    {locale==='en'?'Default instructions':'기본 지시문'}
    </button>
   </div>
-  <Headline eyebrow={t('ui.eyebrow.memory')} title={t('memory.title')} description={t('memory.description')}/>
   <Notice message={error||memories.error||agents.error}/>
   {notice&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{notice}</div>}
-  {tab==='systemPrompt'?<SystemPromptPanel/>:tab==='harness'?<HarnessPromptsPanel/>:<>
-  <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+  {tab==='systemPrompt'?<SystemPromptPanel/>:tab==='learning'?<><LearningReview/><LearningRecords/></>:<>
+  <div className="grid grid-cols-1 gap-5">
    <Panel className="min-w-0 p-5">
     <Subheading title={t('memory.new')} extra={<Action disabled={busy||!text.trim()} onClick={save}><Plus size={16}/> {t('memory.save')}</Action>}/>
-    <FormField label={t('memory.content')}><TextArea rows={6} value={text} onChange={e=>setText(e.target.value)}/></FormField>
+    <FormField label={t('memory.content')}><TextArea rows={3} value={text} onChange={e=>setText(e.target.value)}/></FormField>
     <FormField label={t('memory.scope')}><SelectInput value={scope} onChange={e=>setScope(e.target.value)}><option value="shared">{t('memory.scope.shared')}</option>{agents.value.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</SelectInput></FormField>
     <p className="mt-4 text-sm text-muted">{t('memory.note')}</p>
    </Panel>
@@ -126,7 +122,7 @@ export function MemoryPage(){
      <SelectInput aria-label={t('memory.statusAria')} value={status} onChange={e=>setStatus(e.target.value)}><option value="all">{t('memory.status.all')}</option>{Object.entries(statusLabels).map(([key,label])=><option key={key} value={key}>{t(label)}</option>)}</SelectInput>
      <SelectInput aria-label={t('memory.scopeAria')} value={owner} onChange={e=>setOwner(e.target.value)}><option value="all">{t('memory.owner.all')}</option><option value="shared">{t('memory.owner.shared')}</option><option value="session">{t('memory.owner.session')}</option>{owners.map(id=><option key={id} value={id}>{agentNames.get(id)??id}</option>)}</SelectInput>
     </div>
-    <div className="flex flex-col gap-3">{filtered.slice(0,visibleLimit).map(m=><Panel key={m.id} className="min-w-0 p-4">
+    <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">{filtered.slice(0,visibleLimit).map(m=><Panel key={m.id} className="min-w-0 p-4">
      <div className="mb-2 flex flex-wrap items-center gap-2"><BookOpenText size={18}/><strong>{ownerName(m)}</strong><span className="text-xs text-muted">{t(statusLabels[statusOf(m)] ?? 'memory.status.excluded')}</span>{statusOf(m)==='active'&&<Button type="button" size="icon" variant="ghost" className="ml-auto" disabled={busy} onClick={()=>{setEditingId(m.id);setEditText(m.text);setError('')}} aria-label={t('memory.edit')}><Pencil size={16}/></Button>}<Button size="icon" variant="ghost" className={statusOf(m)==='active'?'':'ml-auto'} disabled={busy} onClick={()=>void drop(m.id)} aria-label={t('memory.delete')}><Trash2 size={16}/></Button></div>
      {editingId===m.id?<div className="grid gap-2">
       <TextArea rows={4} aria-label={t('memory.edit')} value={editText} onChange={event=>setEditText(event.target.value)}/>
@@ -141,15 +137,6 @@ export function MemoryPage(){
     {!filtered.length&&<Panel className="p-6 text-center text-sm text-muted">{memories.loading?t('memory.loading'):t('memory.empty')}</Panel>}
    </div>
   </div>
-  <LearningReview/>
-  <details className="mt-6 rounded-xl border border-divider bg-surface p-4" onToggle={event=>setShowRecords(event.currentTarget.open)}>
-   <summary className="cursor-pointer font-semibold">{t('memory.records')}</summary>
-   {showRecords&&<LearningRecords/>}
-  </details>
-  <details className="mt-3 rounded-xl border border-divider bg-surface p-4">
-   <summary className="cursor-pointer font-semibold">{t('memory.growth')}</summary>
-   <GrowthDashboard/>
-  </details>
   </>}
  </div>
 }

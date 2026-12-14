@@ -111,7 +111,7 @@ function ChannelCard({entry,bindings,rooms,probe,probing,deleting,onEdit,onCreat
   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider-soft pt-3">
    {entry.docs?<a href={entry.docs} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-hover">
     {t('conn.docs')}<ExternalLink size={13}/>
-   </a>:<span/>}
+   </a>:null}
    {entry.available?<Button size="sm" variant="secondary" onClick={()=>onCreate(entry)}>
     <Plus size={15}/>{bindings.length?t('conn.addAccount'):t('conn.setup')}
    </Button>:<span className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-ui-tiny text-amber-800">{t('conn.noCode')}</span>}

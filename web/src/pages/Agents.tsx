@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { BrainCircuit, Check, FolderInput, Plus, Settings2, UsersRound } from "lucide-react";
+import { Check, FolderInput, Plus, Settings2, UsersRound } from "lucide-react";
 import { Agent, Provider, Room, del, get, post } from "../api";
 import { useProviderModels } from "../hooks/useProviderModels";
-import { Action, Headline, Notice, refresh, useRemote } from "../components/UI";
+import { Action, Notice, refresh, useRemote } from "../components/UI";
 import { t, useLocale } from "../i18n";
 import { agentAccents as accents } from "./agents/accents";
 import { AgentCard } from "./agents/AgentCard";
@@ -123,12 +123,7 @@ export function AgentsPage() {
             {label}
           </Button>
         ))}
-      </nav>
-      <Headline
-        eyebrow={t('ui.eyebrow.agents')}
-        title={t('agents.title')}
-        description={t('agents.description')}
-        actions={tab === "agents" ? (
+        {tab === "agents" && <div className="ml-auto flex shrink-0 flex-nowrap gap-2">
           <>
             <Action variant="secondary" onClick={()=>setShowPersonaImport(true)}><FolderInput size={16}/> {t('agents.import')}</Action>
             <Action
@@ -161,20 +156,9 @@ export function AgentsPage() {
               <Plus size={17} /> {t('agents.create')}
             </Action>
           </>
-        ) : undefined}
-      />
+        </div>}
+      </nav>
       {tab === "channels" ? <ChannelsPanel embedded /> : <>
-      <div className="mb-5 flex items-center gap-4 rounded-xl border border-brand-wash bg-brand-subtle p-5">
-        <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand-wash text-brand">
-          <BrainCircuit size={22} />
-        </div>
-        <div>
-          <strong>{t('agents.modelLater')}</strong>
-          <p>
-            {t('agents.modelLater.desc')}
-          </p>
-        </div>
-      </div>
       {bulkNotice && (
         <div className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
           <Check size={16} />

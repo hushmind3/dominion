@@ -4,7 +4,7 @@ import {post} from '../api'
 import {useLocale} from '../i18n'
 import {Panel,refresh,useRemote} from './UI'
 
-type ExtensionKey='mcp'|'memory'|'skills'|'channels'|'strategies'|'connectors'
+type ExtensionKey='mcp'|'memory'|'skills'|'channels'|'strategies'
 type RuntimePolicy={enabled:Partial<Record<ExtensionKey,boolean>>;configured:Partial<Record<ExtensionKey,boolean>>;runtime?:string}
 const features:{key:ExtensionKey;ko:string;en:string;koDesc:string;enDesc:string}[]=[
  {key:'mcp',ko:'연결 도구',en:'Connected tools',koDesc:'연결해 둔 외부 도구 사용',enDesc:'Connected external MCP servers and tools'},
@@ -12,7 +12,6 @@ const features:{key:ExtensionKey;ko:string;en:string;koDesc:string;enDesc:string
  {key:'skills',ko:'스킬',en:'Skills',koDesc:'선택형 스킬 탐색·지침',enDesc:'Optional skill search and instructions'},
  {key:'channels',ko:'메시지 채널',en:'Message channels',koDesc:'Discord·Telegram 등 외부 채널 처리',enDesc:'External channels such as Discord and Telegram'},
  {key:'strategies',ko:'스스로 배우기',en:'Strategies & adaptation',koDesc:'결과를 보고 다음 작업을 스스로 개선',enDesc:'Optional strategies, learning and adaptation'},
- {key:'connectors',ko:'기본 연결',en:'Built-in connectors',koDesc:'웹·브라우저·깃허브·계정 연결',enDesc:'Web, browser, GitHub and account connectors'},
 ]
 /** Existing settings screen, not another tab or navigation route. Policy is
  * a replaceable object: preserve unrelated keys on each update. */

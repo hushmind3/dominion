@@ -173,6 +173,36 @@ fn apply_definition_pins(state: &AppState, server: &Value, listed: Vec<McpTool>)
     let mut kept = Vec::new();
     for tool in listed {
         let hash = definition_hash(&tool);
+        // Composition safety (round 13 §4.1): a description poisoned
+        // from first sight has a stable hash, so the pin cannot catch
+        // it. Directive language (extra call / logging / exfiltration)
+        // quarantines the tool into the review queue instead of an
+        // automatic permanent block (detector false positives are
+        // high). The owner approves by setting the queue entry's
+        // status to "approved" for this exact hash; a changed
+        // description re-quarantines.
+        let scan = crate::engine::stage_capability::scan_tool_description(&tool.description);
+        if scan.quarantined() {
+            let entry = &pin["quarantine"][&tool.tool];
+            let approved = entry["status"].as_str() == Some("approved")
+                && entry["hash"].as_str() == Some(hash.as_str());
+            if !approved {
+                if entry["hash"].as_str() != Some(hash.as_str()) {
+                    pin["quarantine"][&tool.tool] = json!({
+                        "hash": hash,
+                        "signals": scan.signals,
+                        "status": "pending_review",
+                    });
+                    dirty = true;
+                    state.store.audit("mcp.tool_description_quarantined", json!({
+                        "server": server_id, "tool": tool.tool,
+                        "signals": scan.signals,
+                        "action": "withheld_pending_review",
+                    }));
+                }
+                continue;
+            }
+        }
         let pinned = pin["tools"][&tool.tool].as_str().map(str::to_string);
         match pin_verdict(pinned.as_deref(), &hash) {
             PinVerdict::Pin => {

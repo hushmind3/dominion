@@ -28,7 +28,7 @@ const updatedProviderEndpoint=(p:Provider):string|undefined=>{
 }
 
 function Segmented<T extends string>({options,value,onChange,label}:{options:Array<{id:T;label:string}>;value:T;onChange:(id:T)=>void;label:string}){
- return <div role="tablist" aria-label={label} className="mb-4 flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
+ return <div role="tablist" aria-label={label} className="flex shrink-0 flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
   {options.map(item=><Button variant="bare" key={item.id} type="button" role="tab" aria-selected={value===item.id} onClick={()=>onChange(item.id)} className={'shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(value===item.id?'bg-brand-subtle text-brand-hover':'text-muted-strong hover:bg-surface-warm')}>{item.label}</Button>)}
  </div>
 }
@@ -310,13 +310,13 @@ export function ModelHub(){
    <div role="tablist" aria-label="모델 관리" className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
     {tabs.map(item=><Button variant="bare" key={item.id} type="button" role="tab" aria-selected={tab===item.id} onClick={()=>{setTab(item.id);setCategory('all');setQuery('');if(item.id==='account')setBrowseProviderId('')}} className={'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(tab===item.id?'bg-brand text-white':'text-muted-strong hover:bg-surface-warm')}>{item.label}{item.count!==undefined&&<span className={'rounded px-1.5 py-0.5 text-ui-micro '+(tab===item.id?'bg-white/20':'bg-divider-soft text-muted')}>{item.count}</span>}</Button>)}
    </div>
+{tab==='catalog'&&<Segmented label="카탈로그" value={catalogView} onChange={setCatalogView} options={[{id:'free',label:'무료'},{id:'browse',label:'업체'},{id:'huggingface',label:'허깅페이스'}]}/>}
+  {tab==='account'&&<Segmented label="계정 연결" value={accountView} onChange={view=>{setAccountView(view);if(view!=='connect')setBrowseProviderId('')}} options={[{id:'cloud',label:'클라우드'},{id:'oauth',label:'계정 인증'},{id:'connect',label:'업체 연결'}]}/>}
    <Button type="button" onClick={()=>open()} className="ml-auto inline-flex h-8 shrink-0 items-center gap-2 rounded-lg border border-divider-strong bg-white px-3 text-ui-tiny font-semibold text-ink-soft hover:bg-surface-soft"><Plus size={14}/> {t('models.apiAdd')}</Button>
    {tab==='mine'&&<><div className="relative min-w-[180px] flex-1 sm:max-w-[280px]"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"/><TextInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('models.providerSearch')} className="!pl-8 !text-ui-xs"/></div>
     {<div className="flex flex-nowrap gap-1">{(['all','free','cloud','local'] as const).map(value=><Button variant="bare" key={value} type="button" onClick={()=>setCategory(value)} className={'rounded-lg border px-2.5 py-1.5 text-ui-tiny font-semibold '+(category===value?'border-brand bg-status-danger-surface text-brand-hover':'border-divider bg-white text-muted')}>{value==='local'?'로컬':t(value==='all'?'models.filter.all':value==='free'?'models.filter.free':'models.filter.cloud')}</Button>)}</div>}</>}
   </div>
 
-  {tab==='catalog'&&<Segmented label="카탈로그" value={catalogView} onChange={setCatalogView} options={[{id:'free',label:'무료'},{id:'browse',label:'업체'},{id:'huggingface',label:'허깅페이스'}]}/>}
-  {tab==='account'&&<Segmented label="계정 연결" value={accountView} onChange={view=>{setAccountView(view);if(view!=='connect')setBrowseProviderId('')}} options={[{id:'cloud',label:'클라우드'},{id:'oauth',label:'계정 인증'},{id:'connect',label:'업체 연결'}]}/>}
   {tab==='catalog'&&catalogView==='free'&&<section className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-divider bg-surface px-3 py-2 text-ui-tiny text-muted" title={t('models.freeCheck.note')}>
    <strong className="text-ink-soft">{t('models.freeCheck.title')}</strong>
    <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">{t('models.freeCheck.free',{count:freeCatalog.value.counts?.free||0})}</span>

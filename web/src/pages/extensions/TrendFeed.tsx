@@ -47,7 +47,7 @@ export function TrendFeed(){
   <div className="mb-2 flex flex-wrap items-center gap-2">
    <span className={marketLabelClass}><Sparkles size={15}/>{en?'AI trends':'AI 트렌드'} · dominionai.kr</span>
    {feed.value.generatedAt&&<span className={marketMetaClass}>{en?'updated':'갱신'} {feed.value.generatedAt.slice(5,16).replace('T',' ')}</span>}
-   {feed.value.stale&&<span className={marketMetaClass}>{en?'cached copy':'캐시된 사본'}</span>}
+   {feed.value.stale&&<span className={marketMetaClass}>{en?'saved list':'저장해 둔 목록'}</span>}
    {feed.loading&&<LoaderCircle size={14} className="animate-spin"/>}
    <Button size="sm" variant="ghost" className="ml-auto" disabled={feed.loading} onClick={()=>void feed.reload()} aria-label={en?'Refresh trends':'트렌드 새로고침'}>
     <RefreshCcw size={13}/>{en?'Refresh':'새로고침'}

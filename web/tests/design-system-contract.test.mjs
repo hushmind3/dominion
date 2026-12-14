@@ -63,7 +63,7 @@ test('shared components consume semantic roles rather than fixed palette literal
  const shell=read('components/WorkspaceShell.tsx')
  assert.match(primitives,/bg-brand/)
  assert.match(primitives,/text-ink-/)
- assert.match(primitives,/shadow-panel/)
+ assert.match(read('components/UI.tsx'),/shadow-panel/)
  assert.match(shell,/bg-brand/)
  assert.match(shell,/shadow-nav-active/)
  assert.doesNotMatch(primitives,/\[#[\da-fA-F]+\]/)

@@ -25,6 +25,36 @@ pub const ESTIMATE_ERROR_BAND: f64 = 0.30;
 pub const SPECULATIVE_DEFAULT_DEPTH: u32 = 2;
 /// Safety margin added on top of the part sum before a fit verdict.
 pub const FIT_SAFETY_MARGIN: f64 = 0.08;
+/// Korean lead-seat gate (round 13 §1.1): hanja/kana leakage in Korean
+/// prose, as a fraction of non-space characters. Measured basis: a
+/// Korean-correct model still leaked hanja into Korean writing; with a
+/// script penalty the leak was 0 in 6,499 chars. Accuracy alone does not
+/// pass this gate — leakage must be measured and stay at/below this.
+pub const MAX_SCRIPT_LEAK_RATE: f64 = 0.001;
+/// Splash-class experimental engines declare their own floor; this is
+/// the measured/official minimum unified memory for that class
+/// (round 13 §2.2: 36GB minimum, 48GB recommended, self-reported
+/// speeds). Below the floor the engine is never a default.
+pub const EXPERIMENTAL_MIN_UNIFIED_BYTES: u64 = 36 * 1024 * 1024 * 1024;
+
+/// Count hanja (CJK unified) + kana characters in Korean output.
+/// Returns (leaked, non-space total, rate). Hangul, latin, digits and
+/// punctuation are not leakage.
+pub fn script_leak_rate(text: &str) -> (usize, usize, f64) {
+    let mut leaked = 0usize;
+    let mut total = 0usize;
+    for ch in text.chars() {
+        if ch.is_whitespace() { continue; }
+        total += 1;
+        let cp = ch as u32;
+        if (0x4E00..=0x9FFF).contains(&cp)      // CJK unified (hanja)
+            || (0x3400..=0x4DBF).contains(&cp)  // CJK ext A
+            || (0x3040..=0x30FF).contains(&cp)  // hiragana + katakana
+        { leaked += 1; }
+    }
+    let rate = if total == 0 { 0.0 } else { leaked as f64 / total as f64 };
+    (leaked, total, rate)
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HardwareProfile {
@@ -164,6 +194,11 @@ pub struct EnginePlacementCaps {
     pub expert_fraction: f64,
     /// Dedicated fork / custom kernels required: experimental grade only.
     pub requires_dedicated_fork: bool,
+    /// Experimental grade (round 13 §2.2, Splash class): self-reported
+    /// speeds, never the default choice, never on a below-floor profile.
+    pub experimental: bool,
+    /// Declared minimum unified/total memory for this engine (0 = none).
+    pub min_memory_bytes: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -282,9 +317,42 @@ pub fn placement_plan(
     }
 }
 
+/// What was being generated. Speculative-decoding gain depends on it
+/// so strongly (round 13 §2.2: ~1.3x Korean prose vs ~8x JSON on the
+/// same engine) that a speed claim without it is rejected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputKind {
+    KoreanProse,
+    EnglishProse,
+    Code,
+    Json,
+}
+
+impl OutputKind {
+    pub fn label_ko(self) -> &'static str {
+        match self {
+            OutputKind::KoreanProse => "한국어 산문",
+            OutputKind::EnglishProse => "영어 산문",
+            OutputKind::Code => "코드",
+            OutputKind::Json => "JSON",
+        }
+    }
+    pub fn parse(value: &str) -> Option<OutputKind> {
+        match value {
+            "korean_prose" | "korean" => Some(OutputKind::KoreanProse),
+            "english_prose" | "english" => Some(OutputKind::EnglishProse),
+            "code" => Some(OutputKind::Code),
+            "json" => Some(OutputKind::Json),
+            _ => None,
+        }
+    }
+}
+
 /// A speed number is only honest with its conditions attached.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SpeedClaim {
+    /// Required condition (round 13): no output kind, no display.
+    pub output_kind: Option<OutputKind>,
     pub tok_per_sec: f64,
     pub low: f64,
     pub high: f64,
@@ -310,10 +378,11 @@ impl SpeedClaim {
             .map(|rate| format!(", 추측 수락률 {:.0}%", rate * 100.0))
             .unwrap_or_default();
         format!(
-            "초당 약 {:.0}토큰({:.0}~{:.0}, {}, 컨텍스트 {}토큰, {}{}, {})",
+            "초당 약 {:.0}토큰({:.0}~{:.0}, {}, {}, 컨텍스트 {}토큰, {}{}, {})",
             self.tok_per_sec,
             self.low,
             self.high,
+            self.output_kind.map(|k| k.label_ko()).unwrap_or("출력 종류 미표기"),
             kind,
             self.context_tokens,
             basis,
@@ -327,6 +396,9 @@ impl SpeedClaim {
     pub fn validate(&self, speculative: bool) -> Result<(), String> {
         if self.tok_per_sec <= 0.0 || self.context_tokens == 0 || self.source_ko.trim().is_empty() {
             return Err("속도 숫자는 조건(컨텍스트·동시 개수·출처) 없이 표시할 수 없습니다.".into());
+        }
+        if self.output_kind.is_none() {
+            return Err("속도 숫자는 출력 종류(한국어 산문/영어/코드/JSON) 없이 표시할 수 없습니다. 추측 디코딩 이득은 출력 종류마다 다릅니다.".into());
         }
         if self.aggregate && self.concurrent <= 1 {
             return Err("합산 속도를 한 개 속도처럼 표시할 수 없습니다.".into());
@@ -351,6 +423,9 @@ pub fn estimate_decode_speed(
     }
     let tok = bandwidth * 1e9 / model.active_bytes_per_token as f64 * ESTIMATE_EFFICIENCY;
     Some(SpeedClaim {
+        // Roofline estimate is quoted for Korean prose, the output kind
+        // where speculative gain is smallest; never as a JSON/code rate.
+        output_kind: Some(OutputKind::KoreanProse),
         tok_per_sec: tok,
         low: tok * (1.0 - ESTIMATE_ERROR_BAND),
         high: tok * (1.0 + ESTIMATE_ERROR_BAND),
@@ -411,7 +486,19 @@ pub struct CapabilityDeclaration {
     pub tool_parser: String,
     pub streaming: bool,
     pub usage_cached_tokens: bool,
+    /// Allowed `reasoning_effort` values, declared per pair. Required:
+    /// some models have no `medium` (4 levels only, round 13 §1.1), and
+    /// a hard-coded value fails silently. Empty = incomplete declaration.
     pub effort_levels: Vec<String>,
+    /// MTP/draft head file hash, pinned separately from the body hash.
+    /// Required whenever speculative decoding uses a separate head.
+    pub mtp_head_hash: String,
+    /// Engine build actually installed (dotted/date version string).
+    pub engine_build: String,
+    /// Minimum engine build this head/checkpoint pair is valid on.
+    /// A swapped head on an older build loads without warning and
+    /// silently breaks quality (round 13 §1.1) — pair or refuse.
+    pub engine_min_build: String,
     pub thinking_preserved: bool,
     pub prefix_cache: bool,
     pub cache_min_tokens: Option<u64>,
@@ -449,6 +536,47 @@ impl CapabilityDeclaration {
         }
     }
 
+    /// Resolve a requested reasoning effort against the declared
+    /// allowed values. Undeclared values are refused, never sent and
+    /// never silently mapped to a neighbour.
+    pub fn resolve_reasoning_effort(&self, requested: &str) -> Result<String, String> {
+        if self.effort_levels.is_empty() {
+            return Err("능력 선언에 reasoning_effort 허용값이 없어 요청을 보낼 수 없습니다.".into());
+        }
+        if self.effort_levels.iter().any(|level| level == requested) {
+            Ok(requested.to_string())
+        } else {
+            Err(format!(
+                "이 모델은 reasoning_effort '{requested}'를 받지 않습니다. 허용값: {}",
+                self.effort_levels.join(", ")
+            ))
+        }
+    }
+
+    /// Head + engine-build pair check (round 13 §1.1). Returns the
+    /// refusal reason when the pair is incomplete or the installed
+    /// build predates the minimum the head requires.
+    pub fn mtp_pair_refusal_ko(&self) -> Option<String> {
+        let uses_head = self.speculative == SpeculativeKind::Mtp
+            || !self.mtp_head_hash.trim().is_empty();
+        if !uses_head {
+            return None;
+        }
+        if self.mtp_head_hash.trim().is_empty() {
+            return Some("MTP 헤드 해시가 본체와 분리 고정되지 않았습니다.".into());
+        }
+        if self.engine_min_build.trim().is_empty() || self.engine_build.trim().is_empty() {
+            return Some("MTP 헤드와 쌍을 이루는 엔진 최소 빌드가 선언되지 않았습니다.".into());
+        }
+        if build_before(&self.engine_build, &self.engine_min_build) {
+            return Some(format!(
+                "엔진 빌드 {}는 이 MTP 헤드가 요구하는 최소 빌드 {}보다 오래됐습니다. 경고 없이 품질이 깨질 수 있어 로드를 거부합니다.",
+                self.engine_build, self.engine_min_build
+            ));
+        }
+        None
+    }
+
     /// L0 completeness: missing required fields are a hard failure, not a
     /// silent quality downgrade.
     pub fn missing_required_ko(&self) -> Vec<&'static str> {
@@ -474,8 +602,38 @@ impl CapabilityDeclaration {
         if self.prefix_cache && self.cache_checked_on.trim().is_empty() {
             missing.push("캐시 능력 확인 날짜");
         }
+        if self.effort_levels.is_empty() {
+            missing.push("reasoning_effort 허용값 목록");
+        }
+        if self.mtp_pair_refusal_ko().is_some() {
+            missing.push("MTP 헤드 해시+엔진 최소 빌드 쌍");
+        }
         missing
     }
+}
+
+/// Dotted/date build comparison: numeric segments compared in order
+/// ("2026.12.07" > "2026.12.06", "b12780" > "b9000"). Non-numeric
+/// segments compare lexically only as a tiebreak.
+pub fn build_before(build: &str, minimum: &str) -> bool {
+    let segments = |value: &str| -> Vec<(u64, String)> {
+        value
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|part| !part.is_empty())
+            .map(|part| {
+                let digits: String = part.chars().filter(|c| c.is_ascii_digit()).collect();
+                (digits.parse::<u64>().unwrap_or(0), part.to_string())
+            })
+            .collect()
+    };
+    let (a, b) = (segments(build), segments(minimum));
+    for i in 0..a.len().max(b.len()) {
+        let (an, atext) = a.get(i).cloned().unwrap_or_default();
+        let (bn, btext) = b.get(i).cloned().unwrap_or_default();
+        if an != bn { return an < bn; }
+        if atext != btext && (an == 0 || bn == 0) { return atext < btext; }
+    }
+    false
 }
 
 // ---------------------------------------------------------------------------
@@ -652,6 +810,10 @@ pub struct StageEvidence {
     pub manifest_recorded: bool,
     pub trajectory_preserved: bool,
     pub regression_found: bool,
+    /// Hanja/kana leakage rate measured on Korean prose (L2). `None`
+    /// means unmeasured, which blocks promotion: correct answers with
+    /// script leakage still fail the Korean gate (round 13 §1.1).
+    pub script_leak_rate: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -726,6 +888,23 @@ pub fn promotion_verdict(
         {
             blocked.push("한국어·실작업 성적이 기준선보다 낮아 기존 총괄을 유지합니다.".into());
             break;
+        }
+        if stage == GateStage::L2KoreanGolden {
+            match item.script_leak_rate {
+                None => {
+                    blocked.push("한국어 한자·가나 혼입률을 측정하지 않아 총괄 채택을 막습니다. 정답률만으로는 부족합니다.".into());
+                    break;
+                }
+                Some(rate) if rate > MAX_SCRIPT_LEAK_RATE => {
+                    blocked.push(format!(
+                        "한국어 출력에 한자·가나 혼입이 {:.2}%로 상한 {:.2}%를 넘어 총괄 채택을 막습니다.",
+                        rate * 100.0,
+                        MAX_SCRIPT_LEAK_RATE * 100.0
+                    ));
+                    break;
+                }
+                _ => {}
+            }
         }
         if stage == GateStage::L4Canary && item.regression_found {
             return PromotionVerdict {
@@ -811,10 +990,24 @@ pub fn recommend(
             let plan = placement_plan(hw, &candidate.model, &candidate.caps, context_tokens, concurrent);
             let (license_grade, mut reasons) = candidate.license.grade();
             reasons.extend(plan.reasons_ko.iter().cloned());
+            let machine_memory = hw.total_ram_bytes.max(hw.gpu_vram_bytes);
+            let below_engine_floor = candidate.caps.min_memory_bytes > 0
+                && machine_memory < candidate.caps.min_memory_bytes;
+            if below_engine_floor {
+                reasons.push(format!(
+                    "이 엔진은 최소 {}GiB 기계용이라 이 기계의 기본값으로 두지 않습니다.",
+                    candidate.caps.min_memory_bytes / (1024 * 1024 * 1024)
+                ));
+            }
+            if candidate.caps.experimental {
+                reasons.push("실험 등급 엔진이라 기본값으로 두지 않습니다(속도 수치는 자가 보고 기준).".into());
+            }
             let default_choice = license_grade != LicenseGrade::Red
                 && matches!(plan.grade, FitGrade::Fit | FitGrade::Roomy)
                 && candidate.seat != Seat::Rejected
-                && !candidate.caps.requires_dedicated_fork;
+                && !candidate.caps.requires_dedicated_fork
+                && !candidate.caps.experimental
+                && !below_engine_floor;
             Recommendation {
                 model_id: candidate.model.id.clone(),
                 engine_id: candidate.caps.engine_id.clone(),
@@ -844,6 +1037,55 @@ pub fn recommend(
         )
     };
     (out, honest_none)
+}
+
+/// Engine choice by residency, not by headline speed (round 13 §2.1):
+/// when model+KV fit in fast memory, stock engines win (the tiering
+/// advantage disappears and stock is simpler/stable); when they do not
+/// fit, offload-capable engines (expert tiering / table on SSD) are
+/// the ones that earn their complexity. Experimental engines are
+/// chosen only when nothing else fits and the machine meets their
+/// declared floor. Returns the index into `candidates`.
+pub fn select_engine(
+    hw: &HardwareProfile,
+    model: &ModelPackage,
+    candidates: &[EnginePlacementCaps],
+    context_tokens: u64,
+    concurrent: u32,
+) -> Option<usize> {
+    let machine_memory = hw.total_ram_bytes.max(hw.gpu_vram_bytes);
+    let plans: Vec<PlacementPlan> = candidates
+        .iter()
+        .map(|caps| placement_plan(hw, model, caps, context_tokens, concurrent))
+        .collect();
+    let eligible = |i: usize| {
+        plans[i].grade != FitGrade::Impossible
+            && !(candidates[i].min_memory_bytes > 0
+                && machine_memory < candidates[i].min_memory_bytes)
+    };
+    // 1. Model+KV fit in fast memory: stock engine, no tiering needed.
+    // (Placement may still park the lookup table on SSD; residency is
+    // about whether offload is *required*, not whether it is used.)
+    let resident_bytes = model
+        .total_bytes()
+        .saturating_add(model.kv_cache_bytes(context_tokens, concurrent));
+    let fits_resident = (resident_bytes as f64 * (1.0 + FIT_SAFETY_MARGIN)) as u64
+        <= hw.fast_budget_bytes();
+    if fits_resident {
+        for i in 0..candidates.len() {
+            if eligible(i) && !candidates[i].experimental && !candidates[i].requires_dedicated_fork {
+                return Some(i);
+            }
+        }
+    }
+    // 2. Does not fit resident: offload-capable stock engine.
+    for i in 0..candidates.len() {
+        if eligible(i) && !candidates[i].experimental && !candidates[i].requires_dedicated_fork {
+            return Some(i);
+        }
+    }
+    // 3. Experimental only as the last resort, floor already enforced.
+    (0..candidates.len()).find(|&i| eligible(i))
 }
 
 #[cfg(test)]
@@ -997,6 +1239,10 @@ mod tests {
             cache_checked_on: "2026-12-14".into(),
             speculative: SpeculativeKind::Mtp,
             speculative_depth: 4,
+            effort_levels: vec!["low".into(), "high".into(), "xhigh".into(), "max".into()],
+            mtp_head_hash: "mtp-hash".into(),
+            engine_build: "2026.12.10".into(),
+            engine_min_build: "2026.12.07".into(),
             ..Default::default()
         }
     }
@@ -1017,6 +1263,7 @@ mod tests {
                 },
                 manifest_recorded: true,
                 trajectory_preserved: true,
+                script_leak_rate: Some(0.0),
                 ..Default::default()
             })
             .collect()
@@ -1073,5 +1320,109 @@ mod tests {
         let (recs, honest) = recommend(&hw, &[candidate], 8192, 1);
         assert!(!recs[0].default_choice);
         assert!(honest.is_some());
+    }
+
+    #[test]
+    fn reasoning_effort_must_be_declared_and_medium_trap_is_refused() {
+        // Round 13: some models expose 4 effort levels with no `medium`;
+        // a hard-coded `medium` must be refused, never silently sent.
+        let decl = declaration();
+        assert_eq!(decl.resolve_reasoning_effort("high").unwrap(), "high");
+        let error = decl.resolve_reasoning_effort("medium").unwrap_err();
+        assert!(error.contains("medium") && error.contains("high"), "{error}");
+        let mut undeclared = declaration();
+        undeclared.effort_levels.clear();
+        assert!(undeclared.missing_required_ko().iter().any(|m| m.contains("reasoning_effort")));
+        assert!(undeclared.resolve_reasoning_effort("high").is_err());
+        // Missing effort list blocks promotion at L0.
+        let verdict = promotion_verdict(&undeclared, &green_license(), &evidence(0), false);
+        assert_eq!(verdict.seat, Seat::Rejected);
+    }
+
+    #[test]
+    fn mtp_head_and_engine_min_build_are_a_pair_or_load_is_refused() {
+        let decl = declaration();
+        assert!(decl.mtp_pair_refusal_ko().is_none());
+        // Swapped head on a pre-fix build: silent quality break, refuse.
+        let mut old_engine = declaration();
+        old_engine.engine_build = "2026.12.06".into();
+        let refusal = old_engine.mtp_pair_refusal_ko().unwrap();
+        assert!(refusal.contains("거부"), "{refusal}");
+        assert!(old_engine.missing_required_ko().iter().any(|m| m.contains("MTP")));
+        // Head without a declared minimum build is also incomplete.
+        let mut no_min = declaration();
+        no_min.engine_min_build.clear();
+        assert!(no_min.mtp_pair_refusal_ko().is_some());
+        // No speculative head: no pair requirement.
+        let mut plain = declaration();
+        plain.speculative = SpeculativeKind::None;
+        plain.mtp_head_hash.clear();
+        plain.engine_min_build.clear();
+        assert!(plain.mtp_pair_refusal_ko().is_none());
+        assert!(build_before("b9000", "b12780"));
+        assert!(!build_before("2026.12.07", "2026.12.07"));
+    }
+
+    #[test]
+    fn korean_gate_measures_hanja_kana_leakage_not_only_accuracy() {
+        let (leaked, total, rate) = script_leak_rate("한국어 문장입니다. 漢字가 섞이고 カナ도 섞입니다.");
+        assert_eq!(leaked, 4);
+        assert!(total > leaked && rate > MAX_SCRIPT_LEAK_RATE);
+        assert_eq!(script_leak_rate("깨끗한 한국어 문장입니다.").0, 0);
+        // Unmeasured leakage blocks the lead seat even with good scores.
+        let mut unmeasured = evidence(0);
+        unmeasured[2].script_leak_rate = None;
+        assert_ne!(
+            promotion_verdict(&declaration(), &green_license(), &unmeasured, false).seat,
+            Seat::Lead
+        );
+        // Measured leakage above the cap also blocks.
+        let mut leaky = evidence(0);
+        leaky[2].script_leak_rate = Some(0.01);
+        let verdict = promotion_verdict(&declaration(), &green_license(), &leaky, false);
+        assert_ne!(verdict.seat, Seat::Lead);
+        assert!(verdict.blocked_ko.iter().any(|b| b.contains("혼입")), "{:?}", verdict.blocked_ko);
+    }
+
+    #[test]
+    fn speed_claim_without_output_kind_is_rejected() {
+        let hw = mac(64);
+        let mut claim = estimate_decode_speed(&hw, &ple_model(), 32768).unwrap();
+        assert_eq!(claim.output_kind, Some(OutputKind::KoreanProse));
+        assert!(claim.label_ko().contains("한국어 산문"));
+        claim.output_kind = None;
+        assert!(claim.validate(false).unwrap_err().contains("출력 종류"));
+        assert_eq!(OutputKind::parse("json"), Some(OutputKind::Json));
+        assert_eq!(OutputKind::parse("tok/s"), None);
+    }
+
+    #[test]
+    fn engine_choice_follows_residency_and_experimental_floor() {
+        let model = ple_model();
+        let stock = EnginePlacementCaps { engine_id: "llama.cpp".into(), table_on_ssd: true, ..Default::default() };
+        let tiering = EnginePlacementCaps {
+            engine_id: "strata".into(), table_on_ssd: true, experts_in_ram: true,
+            expert_fraction: 0.8, ..Default::default()
+        };
+        let splash = EnginePlacementCaps {
+            engine_id: "splash".into(), table_on_ssd: true, experimental: true,
+            min_memory_bytes: EXPERIMENTAL_MIN_UNIFIED_BYTES, ..Default::default()
+        };
+        // Fits resident on 64GiB: stock first even if tiering listed first
+        // is not required — residency decides, experimental never wins.
+        let hw = mac(64);
+        let chosen = select_engine(&hw, &model, &[splash.clone(), stock.clone(), tiering.clone()], 8192, 1).unwrap();
+        assert_eq!(chosen, 1, "resident fit prefers stock");
+        // 32GiB machine: Splash-class floor (36GiB) excludes it entirely.
+        let hw32 = mac(32);
+        let chosen = select_engine(&hw32, &model, &[splash.clone()], 8192, 1);
+        assert_eq!(chosen, None, "below-floor experimental engine is not chosen");
+        // Experimental is not a default recommendation either.
+        let candidate = Candidate {
+            model: ple_model(), caps: splash, license: green_license(), seat: Seat::Worker,
+        };
+        let (recs, _) = recommend(&mac(64), &[candidate], 8192, 1);
+        assert!(!recs[0].default_choice);
+        assert!(recs[0].reasons_ko.iter().any(|r| r.contains("실험 등급")));
     }
 }

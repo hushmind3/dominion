@@ -136,7 +136,7 @@ export function SystemPromptPanel(){
      <Subheading title={tr('전체 시스템 프롬프트','Full system prompt',en)}/>
      <p className="mb-3 text-xs leading-5 text-muted">
       {tr('매번 모델로 전송하는 실제 지침입니다. 텍스트를 직접 수정하거나 비워서 저장하면 다음 일반 채팅부터 적용됩니다. 실행 권한과 도구 제한은 Rust가 별도로 관리합니다.',
-      'Edit or clear the real system text sent to the model each private-chat turn. Rust separately enforces permissions and tool limits.',en)}
+      'Edit or clear the real system text sent to the model each private-chat turn. The app separately enforces permissions and tool limits.',en)}
      </p>
      <FormField label={tr('적용할 에이전트','Agent scope',en)}>
       <SelectInput value={agentId} disabled={busy}

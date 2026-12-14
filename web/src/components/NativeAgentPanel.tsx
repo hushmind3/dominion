@@ -138,13 +138,13 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
   <div className="flex items-center gap-2 border-b border-divider-soft px-4 py-3">
    <Sparkles size={17} className="text-brand"/>
    <div><h2 className="text-ui-sm font-bold">{en?'Autonomous work':'자동 작업'}</h2>
-    <p className="mt-0.5 text-ui-tiny text-muted">{en?'Describe what you need. Dominion’s own Rust engine handles the steps.':'할 일을 말씀하시면 도미니언 Rust 엔진이 작업을 실행합니다.'}</p>
+    <p className="mt-0.5 text-ui-tiny text-muted">{en?'Describe what you need. Dominion’s own Rust engine handles the steps.':'할 일을 말씀하시면 도미니언이 작업을 실행합니다.'}</p>
    </div>
   </div>
   <div className="border-b border-divider-soft px-4 py-2">
    <button type="button" onClick={()=>setHistoryOpen(v=>!v)} aria-expanded={historyOpen}
     className="flex w-full items-center justify-between text-ui-tiny text-muted-strong">
-    <span>{en?'Previous SDK runs':'기존 SDK 실행 기록'} ({history.length})</span>
+    <span>{en?'Previous SDK runs':'기존 개발자 실행 기록'} ({history.length})</span>
     {historyOpen?'▴':'▾'}
    </button>
    {historyOpen&&<div className="mt-2 max-h-44 space-y-1 overflow-y-auto">

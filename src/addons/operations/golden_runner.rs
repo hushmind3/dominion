@@ -253,6 +253,8 @@ fn step(id: &str) -> StepTags {
         verifiable: true,
         tool_count: 3,
         writes: vec![],
+        shared_interfaces: vec![],
+        interface_contract: String::new(),
     }
 }
 

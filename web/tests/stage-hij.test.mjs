@@ -161,9 +161,11 @@ test('panels are placed on home, models, operations and settings',()=>{
  assert.match(operations,/<InstallPanel\/>/)
  assert.match(operations,/<RelayPanel\/>/)
  assert.match(operations,/<AccessibilityPanel\/>/)
- // Settings use a grid, not CSS-column masonry with blank gaps.
+ // Settings are a section list with one group shown at a time, not a
+ // grid of nested folded boxes.
  assert.doesNotMatch(operations,/columns-/)
- assert.match(operations,/xl:grid-cols-2/)
+ assert.match(operations,/settingsTab==='general'/)
+ assert.match(operations,/settingsTab==='advanced'/)
  // Home empty state and model search carry no forced blank height.
  assert.doesNotMatch(read('../src/pages/Home.tsx'),/h-32/)
  assert.doesNotMatch(read('../src/components/ModelExplorer.tsx'),

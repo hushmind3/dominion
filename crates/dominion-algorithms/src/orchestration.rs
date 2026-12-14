@@ -3,7 +3,14 @@
 //!
 //! Measured basis: decomposable work gains from central coordination, but
 //! sequential reasoning degrades 39–70% under every multi-agent variant, and
-//! independent agents amplify errors 17.2x versus 4.4x centralized. So the
+//! independent agents amplify errors 17.2x versus 4.4x centralized.
+//! ParallACT (round 13 §5): two independent agents on a shared codebase
+//! fell from 62% to 16% on contradictory tasks and 86% to 57% even on
+//! complementary ones; telling them about each other did not help and a
+//! communication channel only partly recovered it at higher token cost.
+//! Direct agent-to-agent communication is therefore a rejected remedy —
+//! coordination stays with the lead, and shared-interface work needs a
+//! declared contract before it may run in parallel. So the
 //! runtime forces attribute tags on every subtask and decides here:
 //! sequential work runs single-threaded, independent + verifiable work may
 //! fan out (hard cap 3), independent but unverifiable work fans out only
@@ -35,6 +42,14 @@ pub struct StepTags {
     /// Declared write targets (file paths or external-state keys). Empty
     /// means read-only.
     pub writes: Vec<String>,
+    /// Shared interfaces this step defines or depends on (API shapes,
+    /// schemas, shared types). Two steps naming the same interface are
+    /// coupled even when their files are disjoint (ParallACT:
+    /// complementary tasks still fell 86%→57%).
+    pub shared_interfaces: Vec<String>,
+    /// Id/hash of the interface contract agreed at plan time covering
+    /// `shared_interfaces`. Empty means no contract was agreed.
+    pub interface_contract: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,6 +146,49 @@ pub fn check_write_ownership(steps: &[StepTags]) -> Result<(), String> {
     Ok(())
 }
 
+/// Interface-contract check (round 13 §5): when two or more steps touch
+/// the same shared interface, every involved step must declare the same
+/// agreed contract. Ownership separation alone is not enough — the
+/// contradiction lives in the interface, not the file list. Returns the
+/// Korean reason parallel execution is refused, or `None` when the
+/// contract situation is clean.
+pub fn interface_contract_refusal(steps: &[StepTags]) -> Option<String> {
+    let writers = steps.iter().filter(|step| !step.writes.is_empty()).count();
+    if writers < 2 {
+        return None;
+    }
+    let mut by_interface: Vec<(&str, Vec<&StepTags>)> = Vec::new();
+    for step in steps {
+        for interface in &step.shared_interfaces {
+            let name = interface.trim();
+            if name.is_empty() {
+                continue;
+            }
+            if let Some((_, group)) = by_interface.iter_mut().find(|(n, _)| *n == name) {
+                group.push(step);
+            } else {
+                by_interface.push((name, vec![step]));
+            }
+        }
+    }
+    for (name, group) in by_interface {
+        if group.len() < 2 {
+            continue;
+        }
+        let contract = group[0].interface_contract.trim();
+        let agreed = !contract.is_empty()
+            && group.iter().all(|step| step.interface_contract.trim() == contract);
+        if !agreed {
+            let ids: Vec<&str> = group.iter().map(|step| step.id.as_str()).collect();
+            return Some(format!(
+                "공유 인터페이스 {name}를 단계 {}가 함께 만지는데 합의된 인터페이스 계약이 없어 병렬 실행을 거부합니다. 소유권 분리만으로는 모순을 막지 못합니다(ParallACT 실측).",
+                ids.join(", ")
+            ));
+        }
+    }
+    None
+}
+
 /// The parallel verdict. `requested_parallel` is what the planner asked for,
 /// `has_reviewer` says a clean-context verification step exists in the plan.
 pub fn decide(
@@ -147,6 +205,7 @@ pub fn decide(
     let all_verifiable = !steps.is_empty() && steps.iter().all(|step| step.verifiable);
     let tool_heavy = steps.iter().any(|step| step.tool_count > 15);
 
+    let contract_refusal = interface_contract_refusal(steps);
     let mode = if steps.len() <= 1 {
         reasons.push("단계가 하나라 병렬화할 것이 없습니다.".into());
         FanOutMode::SingleThread
@@ -154,6 +213,11 @@ pub fn decide(
         reasons.push(
             "순차 의존이 있는 작업은 단일 스레드로 실행합니다(병렬 시 품질 열화 실측).".into(),
         );
+        FanOutMode::SingleThread
+    } else if let Some(refusal) = &contract_refusal {
+        // Contradiction risk on a shared interface refuses parallel
+        // itself; the work still runs, sequentially under the lead.
+        reasons.push(refusal.clone());
         FanOutMode::SingleThread
     } else if all_verifiable {
         reasons.push("독립적이고 검증 가능한 단계만 병렬 실행합니다.".into());
@@ -326,6 +390,8 @@ mod tests {
             verifiable: true,
             tool_count: 5,
             writes: vec![],
+            shared_interfaces: vec![],
+            interface_contract: String::new(),
         }
     }
 
@@ -427,5 +493,51 @@ mod tests {
         assert_eq!(rework_action(2), ReworkAction::EscalateTier);
         assert!(is_step_repetition(&[7, 7, 7], 3));
         assert!(!is_step_repetition(&[7, 8, 7], 3));
+    }
+
+    #[test]
+    fn shared_interface_without_contract_refuses_parallel() {
+        // ParallACT (round 13): disjoint files are not enough. Two
+        // writers coupled through a shared interface with no agreed
+        // contract run sequentially, however independent they look.
+        let mut steps = vec![step("a"), step("b")];
+        steps[0].writes = vec!["src/api.rs".into()];
+        steps[1].writes = vec!["src/client.rs".into()];
+        steps[0].shared_interfaces = vec!["ReportApi".into()];
+        steps[1].shared_interfaces = vec!["ReportApi".into()];
+        let decision = decide(&steps, 2, true, TaskScope::Compare).unwrap();
+        assert_eq!(decision.mode, FanOutMode::SingleThread);
+        assert_eq!(decision.max_parallel, 1);
+        assert!(decision.reasons.iter().any(|r| r.contains("ReportApi")), "{:?}", decision.reasons);
+        // Mismatched contracts are the same refusal.
+        steps[0].interface_contract = "contract-v1".into();
+        steps[1].interface_contract = "contract-v2".into();
+        assert_eq!(
+            decide(&steps, 2, true, TaskScope::Compare).unwrap().mode,
+            FanOutMode::SingleThread
+        );
+        // Same agreed contract: parallel is allowed again.
+        steps[1].interface_contract = "contract-v1".into();
+        let decision = decide(&steps, 2, true, TaskScope::Compare).unwrap();
+        assert_eq!(decision.mode, FanOutMode::FanOut);
+        assert_eq!(decision.max_parallel, 2);
+    }
+
+    #[test]
+    fn interface_contract_only_gates_multi_writer_plans() {
+        // One writer + readers on a shared interface: no refusal.
+        let mut steps = vec![step("a"), step("b")];
+        steps[0].writes = vec!["src/api.rs".into()];
+        steps[0].shared_interfaces = vec!["ReportApi".into()];
+        steps[1].shared_interfaces = vec!["ReportApi".into()];
+        assert!(interface_contract_refusal(&steps).is_none());
+        assert_eq!(
+            decide(&steps, 2, true, TaskScope::Compare).unwrap().mode,
+            FanOutMode::FanOut
+        );
+        // Two writers, disjoint interfaces: no refusal.
+        steps[1].writes = vec!["src/other.rs".into()];
+        steps[1].shared_interfaces = vec!["OtherApi".into()];
+        assert!(interface_contract_refusal(&steps).is_none());
     }
 }

@@ -101,7 +101,7 @@ function WorkerStep({step,job,ids,onCreated,index=0,agentNames}:{step:Step;job?:
     </span>)}</>:<span>{en?'No prerequisites':'선행 조건 없음'}</span>}
   </div>
   {job?.error&&<p role="alert" className="mt-2 break-words text-ui-tiny text-rose-700">{job.error}</p>}
-  {fileHash&&<p className="mt-2 break-all text-ui-micro text-muted">{en?'Frozen patch SHA256':'고정된 패치 SHA256'}: {fileHash}</p>}
+  {fileHash&&<p className="mt-2 break-all text-ui-micro text-muted">{en?'Frozen patch SHA256':'고정된 변경 파일 지문'}: {fileHash}</p>}
   {job?.input?.externalRuntime&&<ExternalContinuation job={job} onCreated={onCreated}/>}
   {job?.result&&<button type="button" aria-expanded={showResult} onClick={()=>setShowResult(v=>!v)}
    className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-ui-xs font-semibold text-brand-warm hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-offset-2">

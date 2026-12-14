@@ -31,8 +31,8 @@ export function SdkExtensionsPanel({appId,registrationOnly=false,onRegistered}:{
   if(app.enabled||!confirm(en?'Unregister this app? Its prior runs are retained.':'등록을 해제할까요? 기존 작업 기록은 유지됩니다.'))return
   void change(()=>del(endpoint+'/'+encodeURIComponent(app.id)))
  }
- return <section className="mb-6" aria-label={en?'External SDK apps':'외부 SDK 앱'}>
-  {!appId&&<Subheading title={en?'External SDK apps':'외부 SDK 앱'} extra={<Action onClick={()=>setOpen(v=>!v)} disabled={busy}>{en?'Register app':'앱 등록'}</Action>}/>}
+ return <section className="mb-6" aria-label={en?'External SDK apps':'연결한 내 앱'}>
+  {!appId&&<Subheading title={en?'External SDK apps':'연결한 내 앱'} extra={<Action onClick={()=>setOpen(v=>!v)} disabled={busy}>{en?'Register app':'앱 등록'}</Action>}/>}
   <p className="mb-3 text-xs leading-5 text-muted">{en?'Register trusted external applications that use the Dominion SDK. Registration never downloads, launches or grants access to code. Disabling blocks new managed requests; existing work stays recoverable.':'별도로 설치한 외부 프로그램을 SDK에 연결합니다. 등록만으로 코드를 다운로드하거나 실행하지 않습니다. 비활성화하면 새 SDK 작업 요청을 차단하며 기존 기록은 유지합니다.'}</p>
   {!appId&&!registrationOnly&&<>  {!apps.loading&&!apps.error&&<div className="mb-3 flex flex-wrap gap-2 text-xs"><StateTag online={apps.value.some(app=>app.enabled)}>{en?'Enabled':'활성 앱'} {apps.value.filter(app=>app.enabled).length}</StateTag><StateTag>{en?'Registered':'등록 앱'} {apps.value.length}</StateTag></div>}
   <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -94,7 +94,7 @@ function GrantPanel({appId,enabled,onRun}:{appId:string;enabled:boolean;onRun:(i
    <FormField label={en?'Provider':'허용 제공자'}><SelectInput aria-label={en?'Allowed provider':'허용 제공자'} value={providerId} disabled={busy} onChange={e=>{setProviderId(e.target.value);setModel('')}}><option value="">{en?'Select provider':'제공자 선택'}</option>{available.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</SelectInput></FormField>
    <FormField label={en?'Model':'허용 모델'}><SelectInput aria-label={en?'Allowed model':'허용 모델'} value={model} disabled={busy||!provider||catalogue.loading} onChange={e=>setModel(e.target.value)}><option value="">{en?'Select model':'모델 선택'}</option>{models.map(m=><option key={m} value={m}>{m}</option>)}</SelectInput></FormField>
    <Notice message={catalogue.error}/>
-   <div className="grid grid-cols-2 gap-2"><FormField label={en?'Tokens per request':'요청당 토큰 예산'}><TextInput type="number" min={1024} max={32768} value={budget} disabled={busy} onChange={e=>setBudget(e.target.value)}/></FormField>
+   <div className="grid grid-cols-2 gap-2"><FormField label={en?'Tokens per request':'요청당 사용량 한도'}><TextInput type="number" min={1024} max={32768} value={budget} disabled={busy} onChange={e=>setBudget(e.target.value)}/></FormField>
    <FormField label={en?'Request allowance':'허용 요청 횟수'}><TextInput aria-label={en?'Request allowance':'허용 요청 횟수'} type="number" min={1} max={100} value={maxRuns} disabled={busy} onChange={e=>setMaxRuns(e.target.value)}/></FormField></div>
    <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={allowTasks} disabled={busy} onChange={e=>setAllowTasks(e.target.checked)}/>{en?'Allow task proposals (owner review required)':'에이전트 작업 제안 허용 (사용자 승인 필요)'}</label>
    {grant.value?.allowTaskRequests&&<p className="text-xs text-muted">{en?'Current key permits task proposals.':'현재 인증키는 작업 제안을 허용합니다.'}</p>}
