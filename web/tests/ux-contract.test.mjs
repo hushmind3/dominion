@@ -257,3 +257,18 @@ test('catalog is a quiet ranked list, not a stuffed card grid',()=>{
  assert.match(catalog,/divide-y divide-divider/)
  assert.doesNotMatch(catalog,/auto-fill,minmax\(250px|hover:-translate-y|gridItems\.length\}<\/span>/)
 })
+
+// Loop38: background work is a quiet tray, not a dashboard. Chat stays
+// usable while jobs run; the tray renders nothing when idle, one line
+// while active, and active-first rows only when expanded.
+test('background tray stays quiet and chat-first',()=>{
+ const tray=read('../src/components/BackgroundTray.tsx')
+ assert.match(tray,/if\(running===0&&pending===0\)return null/)
+ assert.match(tray,/작업 중/)
+ assert.match(tray,/승인 대기/)
+ assert.match(tray,/\.slice\(0,5\)/)
+ assert.doesNotMatch(tray,/type="number"|토큰|token/i)
+ const shell=read('../src/components/WorkspaceShell.tsx')
+ assert.match(shell,/<BackgroundTray running=\{running\} pending=\{pending\}/)
+ assert.match(shell,/const count=entry\.id==='settings'\?pending:0/)
+})

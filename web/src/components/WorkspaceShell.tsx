@@ -3,6 +3,7 @@ import {Compass,LibraryBig,MessageSquare,Settings2,UsersRound,Plus,Menu} from 'l
 import {Button} from './Primitives'
 import {t,type LocaleKey,useLocale} from '../i18n'
 import {conversationSwitchClass} from './chat/uiClasses'
+import {BackgroundTray} from './BackgroundTray'
 
 export type PageId='home'|'chat'|'rooms'|'agents'|'models'|'market'|'memory'|'operations'|'settings'
 type NavItem={id:PageId;label:LocaleKey;icon:typeof MessageSquare}
@@ -29,15 +30,17 @@ export const legacyRoutes:Record<string,PageId>={
  connections:'models',
  activity:'operations',
 }
-export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onNavigate,onNewChat,onClose,onToggleCollapsed}:{
+export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onNavigate,onNewChat,onClose,onToggleCollapsed,onOpenSession}:{
  page:PageId;open:boolean;collapsed:boolean;online:boolean;running:number;pending:number;
- onNavigate:(id:PageId)=>void;onNewChat:()=>void;onClose:()=>void;onToggleCollapsed:()=>void}){
+ onNavigate:(id:PageId)=>void;onNewChat:()=>void;onClose:()=>void;onToggleCollapsed:()=>void;
+ onOpenSession:(id:string)=>void}){
  useLocale()
  void online
  const item=(entry:NavItem)=>{
   const Icon=entry.icon
-  // Approval badge lives on 실행 기록, where the queue actually is.
-  const count=entry.id==='settings'?pending+running:0
+  // Running work lives in the background tray; settings only badges
+  // approvals waiting on the owner, so counts never double up.
+  const count=entry.id==='settings'?pending:0
   const label=t(entry.label)
   return <Button variant="bare" key={entry.id} type="button"
    title={collapsed?label:undefined}
@@ -70,6 +73,9 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,onN
    <nav className={'mt-4 min-h-0 flex-1 overflow-y-auto px-2.5 pb-4 '+(collapsed?'md:px-2':'')}>
     <div className="space-y-0.5">{navigation.map(item)}</div>
    </nav>
+   <BackgroundTray running={running} pending={pending} collapsed={collapsed}
+    onOpenSession={id=>{onClose();onOpenSession(id)}}
+    onOpenOperations={()=>onNavigate('operations')}/>
    <nav aria-label={t('nav.settings')} className={'shrink-0 px-2.5 py-2 '+(collapsed?'md:px-2':'')}>
     <div className="space-y-0.5">{bottomNavigation.map(item)}</div>
    </nav>

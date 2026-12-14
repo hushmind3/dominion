@@ -218,7 +218,8 @@ export default function App(){
   <WorkspaceSidebar page={page} open={navOpen} collapsed={navCollapsed} online={online}
    running={running} pending={pending} onNavigate={go}
    onNewChat={()=>{setChatDraft(draft=>draft+1);go('chat')}}
-   onClose={()=>setNavOpen(false)} onToggleCollapsed={toggleNavCollapsed}/>
+   onClose={()=>setNavOpen(false)} onToggleCollapsed={toggleNavCollapsed}
+   onOpenSession={id=>navigate('chat',id)}/>
   <main className="flex h-dvh min-w-0 flex-1 flex-col [&_:where(h1)]:text-ui-heading [&_:where(h1)]:leading-[1.25] [&_:where(h1)]:tracking-[-.03em] [&_:where(h2)]:text-ui-xl [&_:where(h2)]:leading-[1.35] [&_:where(h2)]:tracking-[-.02em] [&_:where(h3)]:text-ui-body [&_:where(h3)]:leading-[1.45] [&_:where(p)]:leading-[1.65]">
    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-divider bg-surface px-3 min-[520px]:hidden">
     <Button variant="ghost" size="icon" aria-label="메뉴 열기" onClick={()=>setNavOpen(true)}><Menu size={18}/></Button>
