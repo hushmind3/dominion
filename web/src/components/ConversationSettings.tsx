@@ -8,12 +8,15 @@ import {t,useLocale} from '../i18n'
 type Props={
  open:boolean;onOpenChange:(open:boolean)=>void
  showReasoning:boolean;setShowReasoning:(value:boolean)=>void
- reasoningKo:boolean;setReasoningKo:(value:boolean)=>void
- thinkingEnabled:boolean;setThinkingEnabled:(value:boolean)=>void;canDisableThinking?:boolean
- reasoningEffort:string;setReasoningEffort:(value:string)=>void
- toolsEnabled:boolean;setToolsEnabled:(value:boolean)=>void
- autoLearn:boolean;setAutoLearn:(value:boolean)=>void
- learning:boolean;learnDisabled:boolean;onLearn:()=>void|Promise<void>
+ /** Consumer diet: response/tool defaults are fixed or live in
+  * extraControls/inspector. These legacy props are accepted for caller
+  * compatibility and intentionally not rendered as toggles. */
+ reasoningKo?:boolean;setReasoningKo?:(value:boolean)=>void
+ thinkingEnabled?:boolean;setThinkingEnabled?:(value:boolean)=>void;canDisableThinking?:boolean
+ reasoningEffort?:string;setReasoningEffort?:(value:string)=>void
+ toolsEnabled?:boolean;setToolsEnabled?:(value:boolean)=>void
+ autoLearn?:boolean;setAutoLearn?:(value:boolean)=>void
+ learning?:boolean;learnDisabled?:boolean;onLearn?:()=>void|Promise<void>
  optionsBusy?:boolean;notice?:string;optionsHint?:string;extraControls?:ReactNode
 }
 /** Shared chat controls: readable labels, native checkboxes and unchanged

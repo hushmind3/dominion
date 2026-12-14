@@ -164,7 +164,7 @@ test('group collaboration uses readable modal workflow instead of shrinking chat
  assert.match(workflow,/agentNames\?\.\[step\.agentId/)
  assert.match(workflow,/setInterval\(/)
  assert.doesNotMatch(rooms,/import '\.\/Rooms\.css'|className="room-team-/)
- assert.match(rooms,/focus-visible:outline-brand-warm/)
+ assert.match(rooms,/focus-visible\]:outline-brand-warm/)
 })
 
 test('shared chat settings and permissions keep visible labels and true controls',()=>{
@@ -173,9 +173,11 @@ test('shared chat settings and permissions keep visible labels and true controls
  assert.match(settings,/useAnchoredPanel\(open,\(\)=>onOpenChange\(false\),340/)
  assert.match(settings,/min-h-12 cursor-pointer/)
  assert.match(settings,/size-5 shrink-0 cursor-pointer/)
- assert.match(settings,/disabled=\{!canDisableThinking\}/)
- assert.match(settings,/setReasoningEffort\(on\?'':'none'\)/)
- assert.match(settings,/disabled=\{optionsBusy\}/)
+ // Consumer diet: thinking/tool/learn toggles are not rendered here;
+ // defaults are fixed or live in extraControls/inspector (ux-contract).
+ assert.doesNotMatch(settings,/chat\.useThinking|chat\.useTools|chat\.autoLearn/)
+ assert.match(settings,/chat\.showReasoning/)
+ assert.match(settings,/extraControls/)
  assert.match(permissions,/useAnchoredPanel\(open,\(\)=>onOpenChange\(false\),340/)
  assert.match(permissions,/aria-pressed=\{permissionMode===mode\}/)
  assert.match(permissions,/mode==='full'&&!window\.confirm/)
@@ -207,12 +209,12 @@ test('team outcomes prioritize saved agent answers over raw receipts',()=>{
 })
 
 test('room configuration keeps recognizable icons and usable roster hit targets',()=>{
- assert.match(rooms,/className="shrink-0 !min-h-9 !gap-2/)
+ assert.match(rooms,/headerSettingsCls='!w-9 !h-9 shrink-0/)
  assert.match(rooms,/aria-expanded=\{inspector\}/)
- assert.match(rooms,/<Settings2 size=\{16\}\/><span className="hidden sm:inline">/)
+ assert.match(rooms,/<Settings2 size=\{18\}\/>/)
  assert.doesNotMatch(rooms,/<Network size=\{14\}\/><span className="hidden sm:inline">/)
  assert.match(rooms,/w-\[332px\] shrink-0 basis-\[332px\]/)
- assert.match(rooms,/type="checkbox" className="size-4 shrink-0 accent-muted"/)
+ assert.match(rooms,/type="checkbox" className="size-4 shrink-0 accent-brand"/)
  assert.match(rooms,/<strong className="text-ui-xs font-semibold text-muted-strong">/)
 })
 
@@ -514,8 +516,9 @@ test('home resumes persisted chats and distinguishes unavailable data from empty
  assert.match(home,/navigate:\(page:Destination,sessionId\?:string\)=>void/)
  assert.match(home,/filter\(s=>!s\.roomId\)/)
  assert.match(home,/navigate\('chat',chat\.id\)/)
- assert.match(home,/providers\.value\.filter\(p=>p\.enabled!==false\)/)
- assert.match(home,/\$\{authenticatedProviders\}\/\$\{enabledProviders\.length\}/)
+ // Consumer diet: no provider stat cards on home (ux-contract P1).
+ assert.doesNotMatch(home,/home\.card\.|authenticatedProviders|enabledProviders/)
+ assert.match(home,/<NativeAgentPanel providers=\{providers\.value\}\/>/)
  assert.match(home,/const dashboardError=\[sessions\.error,providers\.error,agents\.error,jobs\.error\]\.find\(Boolean\)/)
  assert.match(home,/const reloadDashboard=\(\)=>void Promise\.all/)
  assert.match(home,/dashboardError&&<div role="alert"/)
