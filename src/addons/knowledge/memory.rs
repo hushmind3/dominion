@@ -767,6 +767,21 @@ fn source_time_rfc3339(value: &str) -> Option<String> {
         .map(|timestamp| timestamp.and_utc().to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
 }
 
+
+/// Write-time speculation gate (AgentMemGate pattern): an unresolved plan
+/// ("이사 갈까 생각 중", "maybe moving") is not a current fact. It is kept
+/// as a draft outside retrieval and must never supersede the active value
+/// until a later confirmed statement promotes the same key.
+fn speculation_gate(quote: &str) -> bool {
+    let q = quote.to_lowercase();
+    let confirmed = ["결정했", "확정했", "이미 ", "완료했", "옮겼", "이사했", "바꿨", "decided", "already ", "moved to"]
+        .iter().any(|m| q.contains(m));
+    if confirmed { return false; }
+    ["생각 중", "생각중", "고민 중", "고민중", "할까", "갈까", "될까", "아마도", "어쩌면",
+     "계획 중", "계획중", "예정인데", "maybe", "might ", "thinking about", "considering", "planning to"]
+        .iter().any(|m| q.contains(m))
+}
+
 pub fn save_grounded(
     store: &Store,
     scope: &MemoryScope,
@@ -902,6 +917,7 @@ pub fn save_grounded(
     let learning_loop = dominion_algorithms::learning_loop::LearningLoop::from_type(kind);
     let user_stated = evidence.iter().any(|message| message["role"] == "user");
     let stage = dominion_algorithms::learning_loop::entry_stage(learning_loop, user_stated);
+    let speculative = user_stated && speculation_gate(canonical);
     let saved = json!({
                 "id": id, "text": canonical, "type": kind, "importance": importance.clamp(0.0,1.0),
                 "loop": learning_loop.as_str(), "stage": stage.as_str(),
@@ -910,7 +926,9 @@ pub fn save_grounded(
                 "scopeTags": [kind], "lastConfirmedAt": learned_at,
                 "revision": stable_id(&[&id, &canonical, kind, "agent", "active"]),
                 "scope": "agent", "agentId": scope.agent_id, "partitionKey": scope.partition_key,
-                "sessionId": scope.session_id, "source": source, "status": "active",
+                "sessionId": scope.session_id, "source": source,
+                "status": if speculative { "draft" } else { "active" },
+                "writeGate": if speculative { "speculation_quarantine" } else { "admitted" },
                 "key": normalized_key, "sourceMessageIds": source_message_ids,
                 "evidenceQuote": evidence_quote, "createdAt": learned_at,
                 "learnedAt": learned_at, "validFrom": valid_from,
@@ -921,7 +939,7 @@ pub fn save_grounded(
             });
     let mut superseded = Vec::new();
     let mut transitions = Vec::new();
-    if let Some(key) = normalized_key {
+    if let Some(key) = normalized_key.filter(|_| !speculative) {
         for mut previous in existing {
             if previous["key"].as_str() == Some(&key) && previous["id"] != saved["id"] {
                 let before = previous.clone();
@@ -1277,6 +1295,25 @@ mod tests {
         )
         .unwrap();
         assert_eq!(db.count(crate::kinds::memory::MEMORY), 2);
+    }
+
+    #[test]
+    fn speculation_never_supersedes_or_retrieves_until_confirmed() {
+        let db = store(); let scope = scope(&db, "s", "a");
+        for (id, content) in [("u1","지금은 서울에 산다"),("u2","부산으로 이사 갈까 생각 중이다"),("u3","부산으로 이사하기로 결정했다")] {
+            db.write_message(&json!({"id":id,"session_id":"s","role":"user","content":content}));
+        }
+        let active = save_grounded(&db,&scope,"서울","fact",0.9,Some("city"),"learn",&["u1".into()],"지금은 서울에 산다").unwrap();
+        let draft = save_grounded(&db,&scope,"부산","fact",0.9,Some("city"),"learn",&["u2".into()],"부산으로 이사 갈까 생각 중이다").unwrap();
+        assert_eq!(draft["status"], "draft");
+        assert_eq!(draft["writeGate"], "speculation_quarantine");
+        assert_eq!(db.get(crate::kinds::memory::MEMORY, active["id"].as_str().unwrap()).unwrap()["status"], "active");
+        let found = retrieve(&db,&scope,"부산 이사",10);
+        assert!(!found.iter().any(|r| r["id"]==draft["id"]), "speculation must stay out of retrieval");
+        let confirmed = save_grounded(&db,&scope,"부산","fact",0.9,Some("city"),"learn",&["u3".into()],"부산으로 이사하기로 결정했다").unwrap();
+        assert_eq!(confirmed["status"], "active");
+        assert_eq!(db.get(crate::kinds::memory::MEMORY, active["id"].as_str().unwrap()).unwrap()["status"], "superseded");
+        assert_eq!(db.get(crate::kinds::memory::MEMORY, draft["id"].as_str().unwrap()).unwrap()["status"], "superseded");
     }
     #[test]
     fn old_automatic_memories_do_not_gain_global_access() {
