@@ -308,6 +308,7 @@ pub(super) async fn request_approval_directed(
                 state.store.audit("autonomy.full_auto_action", json!({
                     "sessionId": session_id, "tool": tool,
                     "payment": outcome.risk == RiskClass::Payment, "backups": backups,
+                    "payloadSha256": outcome.payload_sha256,
                 }));
             }
             return true;
@@ -315,9 +316,11 @@ pub(super) async fn request_approval_directed(
         Verdict::Deny => {
             state.store.audit("approval.denied_by_policy", json!({
                 "sessionId": session_id, "tool": tool, "reason": outcome.reason,
+                "payloadSha256": outcome.payload_sha256,
             }));
             let error = match outcome.reason {
                 "sensitive_path" => "자격증명 파일은 에이전트가 읽거나 쓸 수 없습니다.",
+                "payload_secret" => "보내려는 내용에 비밀 키로 보이는 값이 있어 전송을 차단했습니다.",
                 "token_budget" => "토큰 예산을 초과해 도구 실행을 차단했습니다.",
                 "stopped" => "실행이 중단된 상태라 도구 실행을 차단했습니다. 설정에서 해제하세요.",
                 _ => "권한 정책이 이 도구 실행을 차단했습니다.",
