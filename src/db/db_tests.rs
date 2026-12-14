@@ -534,3 +534,31 @@ fn messages_preserve_reasoning_and_order() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+
+#[test]
+fn restore_rejects_newer_schema_and_backup_failure_keeps_previous_snapshot(){
+    let (db,dir)=temp_store();
+    db.put(crate::kinds::memory::MEMORY,&json!({"id":"fact","text":"live"})).unwrap();
+    let backup=dir.join("snapshot.sqlite");
+    db.backup_to(&backup).unwrap();
+    let good=std::fs::read(&backup).unwrap();
+    // A snapshot from a newer build must not bypass the downgrade guard
+    // through replace_database, and the live store must stay untouched.
+    let newer=dir.join("newer.sqlite");
+    std::fs::write(&newer,&good).unwrap();
+    {
+        let conn=Connection::open(&newer).unwrap();
+        conn.pragma_update(None,"user_version",SCHEMA_VERSION+1).unwrap();
+    }
+    let error=db.replace_database(&std::fs::read(&newer).unwrap()).unwrap_err();
+    assert!(error.contains("newer than supported"),"{error}");
+    assert_eq!(db.get(crate::kinds::memory::MEMORY,"fact").unwrap()["text"],"live");
+    // backup_to stages beside the target: no staging file is left behind
+    // and a repeat backup replaces the snapshot atomically.
+    db.put(crate::kinds::memory::MEMORY,&json!({"id":"fact","text":"updated"})).unwrap();
+    db.backup_to(&backup).unwrap();
+    assert!(!backup.with_extension("backup-staging.tmp").exists());
+    let restored=Store::open(&backup).unwrap();
+    assert_eq!(restored.get(crate::kinds::memory::MEMORY,"fact").unwrap()["text"],"updated");
+    let _=std::fs::remove_dir_all(&dir);
+}

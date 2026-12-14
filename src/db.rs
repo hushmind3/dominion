@@ -19,6 +19,8 @@ mod team_dag;
 mod messages; mod tombstone; mod memory_erasure;
 mod sessions;
 mod backup;
+/// Single schema version shared by open, restore and backup paths.
+pub(super) const SCHEMA_VERSION: i64 = 1;
 mod events;
 mod secrets;
 mod usage;
@@ -145,7 +147,6 @@ impl Store {
         // Single schema version + downgrade guard + pre-migration copy.
         // An older binary must not silently open a newer database, and a
         // migration must not run without a snapshot to fall back to.
-        const SCHEMA_VERSION: i64 = 1;
         let existed = path.is_file()
             && std::fs::metadata(path).map(|meta| meta.len() > 0).unwrap_or(false);
         let mut conn = Connection::open(path)?;
@@ -159,7 +160,21 @@ impl Store {
         }
         if existed && found_version < SCHEMA_VERSION {
             let backup = path.with_extension("pre-migration.bak");
-            let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+            // The copy is only a fallback if the WAL is fully checkpointed
+            // into the main file first; a busy checkpoint would silently
+            // drop committed WAL pages from the snapshot.
+            let busy: i64 = conn
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+                .map_err(|error| {
+                    rusqlite::Error::InvalidParameterName(format!(
+                        "pre-migration checkpoint failed: {error}"
+                    ))
+                })?;
+            if busy != 0 {
+                return Err(rusqlite::Error::InvalidParameterName(
+                    "pre-migration checkpoint is busy; refusing to migrate without a complete snapshot".into(),
+                ));
+            }
             std::fs::copy(path, &backup).map_err(|error| {
                 rusqlite::Error::InvalidParameterName(format!(
                     "pre-migration backup failed: {error}"
