@@ -1,7 +1,7 @@
 import {lazy,Suspense,useEffect,useState} from 'react'
 import {BadgeCheck,Check,ChevronRight,LoaderCircle,Plus,Settings,X} from 'lucide-react'
 import {get,post} from '../../api'
-import {Button} from '../../components/Primitives'
+import {Button,SelectInput} from '../../components/Primitives'
 import {DialogBackdrop,DialogPanel} from '../../components/Dialog'
 import {Notice,useRemote,Folded} from '../../components/UI'
 import {ChatRichText} from '../../components/ChatRichText'
@@ -60,12 +60,12 @@ export function PluginCatalog({initialInstalledOnly=false}:{initialInstalledOnly
    </section>}
    {!catalog.loading&&!choosable.length&&<p role="status" className="p-6 text-center text-muted">{catalog.error||catalog.offline?(tx('plugcat.the.market.cannot.be.reached.right.c0b096')):(tx('plugcat.no.plugins.in.this.category.yet.e7e508'))}</p>}
    <Folded className="mt-4" label={tx('plugcat.more.4bab2d')}><div className="mt-3 flex flex-wrap items-center gap-2">
-    <select aria-label={tx('plugcat.plugin.category.330e42')} value={filter} onChange={e=>setFilter(e.target.value)} className="min-h-9 rounded-xl border border-divider bg-surface-raised px-2 text-ui-xs text-ink">
+    <SelectInput aria-label={tx('plugcat.plugin.category.330e42')} value={filter} onChange={e=>setFilter(e.target.value)} className="min-h-9 w-auto text-ui-xs">
      <option value="all">{tx('plugcat.all.6a7208')}</option>
      <option value="featured">{tx('plugcat.featured.ae31ad')}</option>
      <option value="popular">{tx('plugcat.popular.9bc2c5')}</option>
      {catalog.categories.map(category=><option key={category.slug} value={category.slug}>{category.label}</option>)}
-    </select>
+    </SelectInput>
     <Button variant="ghost" size="sm" aria-label={tx('plugcat.plugin.administration.c1e06f')} onClick={()=>setAdministration(true)}><Settings size={15}/>{tx('plugcat.manage.bf58d1')}</Button>
    </div></Folded>
    {catalog.hasMore&&<div className="my-5 text-center"><Button variant="secondary" disabled={catalog.moreBusy} onClick={()=>void catalog.loadMore()}>{catalog.moreBusy?<LoaderCircle size={16} className="animate-spin"/>:null}{tx('plugcat.show.more.25911d')}</Button></div>}

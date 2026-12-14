@@ -21,10 +21,11 @@ const fmtTokens=(value?:number|null)=>typeof value==='number'&&Number.isFinite(v
 const running = new Set(['queued', 'running', 'awaiting_approval'])
 const stopPolling = new Set(['completed','failed','cancelled','exhausted','denied','awaiting_approval','interrupted','in_doubt'])
 const stateNames=(status:string)=>({ queued:tx('nativeagent.status.queued.6a5998'),running:tx('nativeagent.status.working.3b4dfc'),completed:tx('teamwf.completed.1798b3'),failed:tx('teamwf.failed.09fef5'),cancelled:tx('teamwf.stopped.51e911'),exhausted:tx('nativeagent.status.limit.reached.068bb7'),awaiting_approval:tx('nativeagent.status.needs.approval.a3b425'),in_doubt:tx('nativeagent.status.needs.manual.review.267e3d'),needs_review:tx('nativeagent.status.needs.evidence.review.b00dc1'),interrupted:tx('nativeagent.status.resume.required.0019a0'),denied:tx('nativeagent.status.denied.63b16b') } as Record<string,string>)[status]||status
-export function NativeAgentPanel({providers}:{providers:Provider[]}){
+// Model choice is automatic (consumer rule): no picker, the orchestrator
+// picks the connected model. The providers prop stays for callers.
+export function NativeAgentPanel(_props:{providers:Provider[]}){
  useLocale()
  const [instruction,setInstruction]=useState('')
- const [providerId,setProviderId]=useState('')
  const [verification,setVerification]=useState('')
  const [observation,setObservation]=useState('')
  const [run,setRun]=useState<SdkRun|null>(null)
@@ -74,7 +75,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
   setBusy(true);setError('')
   try{
    const created=await post<SdkRun>('/api/sdk/runs',{
-    instruction:instruction.trim(),providerId:providerId||undefined,
+    instruction:instruction.trim(),
     verifyCommand:verification.trim()||undefined
    })
    ++selectionGeneration.current
@@ -157,14 +158,6 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
     placeholder={tx('nativeagent.describe.a.task.such.as.inspecting.6961f2')}
     className="w-full resize-y rounded-xl border border-divider bg-surface-muted p-3 text-ui-xs outline-none focus:border-brand-warm focus:ring-4 focus:ring-brand/10"/>
    <div className="flex flex-wrap items-end gap-3">
-    <label className="flex min-w-44 flex-1 flex-col gap-1 text-ui-tiny text-muted-placeholder">
-     {tx('nativeagent.ai.model.6572e8')}
-     <select value={providerId} onChange={e=>setProviderId(e.target.value)}
-      className="h-9 rounded-lg border border-divider bg-white px-3 text-ui-xs">
-      <option value="">{tx('nativeagent.automatic.selection.ef442c')}</option>
-      {providers.filter(p=>p.enabled).map(p=><option key={p.id} value={p.id}>{p.name}{p.model?` · ${p.model}`:''}</option>)}
-     </select>
-    </label>
     <button type="button" onClick={()=>void start()} disabled={busy||!instruction.trim()}
      className="flex h-9 items-center gap-2 rounded-lg bg-brand-hover px-4 text-ui-xs font-semibold text-white disabled:opacity-40">
      <Play size={14}/>{busy?(tx('nativeagent.please.wait.5afeca')):(tx('nativeagent.start.task.348ae0'))}

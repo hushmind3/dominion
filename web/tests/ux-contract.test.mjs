@@ -242,15 +242,17 @@ test('settings general first, management last',()=>{
  assert.match(ops,/divide-y divide-divider-soft" role="radiogroup"/)
 })
 
-// Loop35: system tab density — connect/decision panels stay visible,
-// rare panels fold behind specific labels and mount only when opened.
+// Loop35 + stage20: system tab density — every panel folds behind a
+// specific label and mounts only when opened (consumer: settings quiet).
 test('system tab folds rare panels',()=>{
  const ops=read('../src/pages/Operations.tsx')
  const system=ops.slice(ops.indexOf("{settingsTab==='system'&&"),ops.indexOf("{settingsTab==='advanced'&&"))
- assert.match(system,/<QuarantinePanel\/><SessionProfilesPanel\/><SearchConnectPanel\/>/)
+ assert.match(system,/<QuarantinePanel\/>/)
+ assert.match(system,/<SessionProfilesPanel\/>/)
+ assert.match(system,/<SearchConnectPanel\/>/)
  for(const label of ['업데이트','상태 점검','컴퓨터 조작','설치','검증 기록'])
   assert.ok(system.includes(`label={tx('ops.`),label)
- assert.equal((system.match(/<FoldedPanel/g)||[]).length,5)
+ assert.equal((system.match(/<FoldedPanel/g)||[]).length,8)
  assert.match(ops,/function FoldedPanel[\s\S]*\{open&&/)
 })
 
@@ -822,4 +824,25 @@ test('stage19 large file split guards',()=>{
   assert.match(models,new RegExp(`<${name}\\b`),`Models renders ${name}`)
   assert.match(read('../src/features/models/modelHubHeader.tsx'),new RegExp(`export function ${name}\\b`),`hub header exports ${name}`)
  }
+})
+
+// Front stage20: consumer violations folded away — system-tab panels and
+// the admin token sit behind folds, the execution list shows no agent ids
+// or token counts, the native panel has no model picker (automatic), and
+// remote-task developer inputs (worker/capability/verify) are folded.
+test('stage20 consumer fold guards',()=>{
+ const ops=read('../src/pages/Operations.tsx')
+ assert.match(ops,/FoldedPanel label=\{tx\('srchconn\.connect\.fast\.search/)
+ assert.match(ops,/FoldedPanel label=\{tx\('sessprof\.authentication\.sessions/)
+ assert.match(ops,/FoldedPanel label=\{tx\('quarantine\.review\.quarantined/)
+ assert.doesNotMatch(ops,/<QuarantinePanel\/><SessionProfilesPanel\/>/)
+ assert.match(ops,/Folded className="mt-3" label=\{t\('ops\.adminToken'\)\}/)
+ assert.doesNotMatch(ops,/execution\.agentId|ops\.toolTokens/)
+ const native=read('../src/components/NativeAgentPanel.tsx')
+ assert.doesNotMatch(native,/nativeagent\.ai\.model|setProviderId/)
+ const remote=read('../src/components/RemoteWorkPanel.tsx')
+ assert.match(remote,/Folded label=\{tx\('common\.more'\)\}/)
+ const catalog=read('../src/pages/extensions/PluginCatalog.tsx')
+ assert.doesNotMatch(catalog,/<select/)
+ assert.match(catalog,/<SelectInput aria-label=\{tx\('plugcat\.plugin\.category/)
 })

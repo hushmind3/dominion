@@ -160,7 +160,7 @@ export function RemoteWorkPanel(){
      <textarea rows={3} maxLength={16000} value={instruction} onChange={e=>setInstruction(e.target.value)}
       aria-label={tx('remotework.remote.instruction.e266e5')} placeholder={tx('remotework.describe.a.read.only.remote.task.c55ece')}
       className="w-full rounded-lg border border-divider p-3 text-ui-tiny"/>
-     <div className="grid gap-2 sm:grid-cols-2">
+     <Folded label={tx('common.more')}><div className="mt-2 grid gap-2 sm:grid-cols-2">
       <label className="text-ui-tiny">{tx('remotework.target.worker.2241de')}
        <select value={target} onChange={e=>setTarget(e.target.value)} className="mt-1 block w-full rounded-lg border border-divider p-2">
         <option value="">{tx('remotework.any.eligible.worker.c1bc4f')}</option>
@@ -173,7 +173,7 @@ export function RemoteWorkPanel(){
      </div>
      <input value={verifyCommand} maxLength={2048} onChange={e=>setVerifyCommand(e.target.value)}
       placeholder={tx('remotework.optional.verification.command.088a10')} aria-label={tx('remotework.verification.command.165dc3')}
-      className="rounded-lg border border-divider p-2 text-ui-tiny"/>
+      className="mt-2 w-full rounded-lg border border-divider p-2 text-ui-tiny"/></Folded>
      <button type="submit" disabled={busy||!instruction.trim()}
       className="justify-self-start rounded-lg bg-brand-warm px-4 py-2 text-ui-tiny font-semibold text-white disabled:opacity-50">{tx('remotework.queue.remote.task.99f7a7')}</button>
     </form>}
