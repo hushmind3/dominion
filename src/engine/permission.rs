@@ -11,7 +11,7 @@ use dominion_foundation::harness::{
     evaluate, is_destructive, is_external, pre_tool_hook_for, Decision, Effect, HookOutcome,
     PermissionMode, Risk, Rule,
 };
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
 
 /// Action risk classes used by autonomy levels. `Routine` never needs a
@@ -425,6 +425,55 @@ fn specifier(args: &Value) -> String {
         .join(" ")
 }
 
+/// Approval effect card (blueprint §3.2): every approval request carries
+/// what happens, the exact human-scale target, whether it can be undone,
+/// and which scopes may be granted. Deletion, external sending, payment
+/// and publishing are never batchable and never scope-extendable; the
+/// backend refuses to create a bare yes/no approval.
+pub fn approval_card(tool: &str, args: &Value) -> Value {
+    let spec = specifier(args);
+    let risk = risk_class(tool, args);
+    let destructive = is_destructive(&spec) || tool.contains("delete") || tool.contains("remove");
+    let external = is_external(tool, &spec)
+        || matches!(tool, "browser_control" | "computer")
+        || tool.starts_with("mcp__");
+    let payment = risk == RiskClass::Payment;
+    let publish = spec.to_lowercase().contains("publish")
+        || args["method"].as_str().is_some_and(|method| method.eq_ignore_ascii_case("post"))
+            && tool == "github_api";
+    let individual_only = destructive || external || payment || publish;
+    let target = ["path", "url", "command", "jobId"]
+        .iter()
+        .find_map(|key| args[*key].as_str())
+        .map(|value| value.chars().take(160).collect::<String>())
+        .unwrap_or_else(|| tool.to_string());
+    let effect = if payment {
+        "결제·인증이 걸린 행동을 실행합니다"
+    } else if destructive {
+        "삭제하거나 되돌리기 어려운 변경을 실행합니다"
+    } else if external {
+        "이 컴퓨터 밖으로 나가거나 외부 서비스를 바꿉니다"
+    } else {
+        "파일이나 작업 상태를 바꿉니다"
+    };
+    let reversible = !destructive && !payment && !external;
+    json!({
+        "effect": effect,
+        "target": target,
+        "reversible": reversible,
+        "risk": match risk {
+            RiskClass::Routine => "routine",
+            RiskClass::Sensitive => "sensitive",
+            RiskClass::Payment => "payment",
+        },
+        "individualOnly": individual_only,
+        "batchable": !individual_only,
+        // Scope widening is offered only where a mistake stays local.
+        "scopes": if individual_only { json!(["once"]) }
+            else { json!(["once", "task", "folder", "always"]) },
+    })
+}
+
 /// The one decision. Order is fixed and security-first:
 /// sensitive path (hard deny) -> quiet stop -> budget -> mode+rules
 /// (deny -> ask -> allow) -> destructive/external hook -> MCP tightening.
@@ -657,6 +706,22 @@ mod tests {
             decide("http_fetch", &json!({"url": "https://example.com/upload"}), &owner_flow).verdict,
             Verdict::Ask // http_fetch itself adds A, completing the trifecta
         );
+    }
+
+    #[test]
+    fn approval_card_forbids_batching_and_scope_widening_for_risky_effects() {
+        let write = approval_card("workspace_write", &json!({"path": "src/main.rs"}));
+        assert_eq!(write["target"], "src/main.rs");
+        assert_eq!(write["batchable"], true);
+        assert_eq!(write["reversible"], true);
+        assert!(write["scopes"].as_array().unwrap().len() > 1);
+        let delete = approval_card("shell_exec", &json!({"command": "rm -rf build"}));
+        assert_eq!(delete["individualOnly"], true);
+        assert_eq!(delete["batchable"], false);
+        assert_eq!(delete["scopes"], json!(["once"]));
+        let pay = approval_card("browser_control", &json!({"action": "click", "url": "https://shop.example/checkout"}));
+        assert_eq!(pay["risk"], "payment");
+        assert_eq!(pay["batchable"], false);
     }
 
     #[test]

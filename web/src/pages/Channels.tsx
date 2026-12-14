@@ -1,8 +1,8 @@
 import {useMemo,useState} from 'react'
 import {
- Activity,Blocks,BookOpenText,Check,ExternalLink,Filter,
- Link2,LoaderCircle,MessageCircle,PackagePlus,Plus,RadioTower,
- Search,Send,Server,Settings2,ShieldCheck,Sparkles,Trash2,UsersRound,X,
+ Activity,Blocks,Check,ExternalLink,Filter,
+ Link2,LoaderCircle,MessageCircle,Plus,RadioTower,
+ Search,Send,Settings2,ShieldCheck,Trash2,UsersRound,X,
 } from 'lucide-react'
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
 import {StatusPill} from '../components/StatusPill'
@@ -10,20 +10,13 @@ import {Button,TextInput,SelectInput} from '../components/Primitives'
 import {del,post} from '../api'
 import {Action,FormField,Notice,Panel,useRemote} from '../components/UI'
 import {t,useLocale,type LocaleKey} from '../i18n'
-import {ExtensionsPage} from './Extensions'
-import {SdkIntegrationPanel} from './extensions/SdkIntegrationPanel'
-import {CapabilitiesPage} from './Capabilities'
-import {ConnectedAccounts} from '../components/ConnectedAccounts'
 import {
  type ChannelEntry,type ChannelBinding,type ChannelDraft,channelsByKind,
  visibleChannelCatalog,channelDraftMissing,channelStatusTone,
 } from '../utils/connectionState'
 
-// Four top-level tabs only. Installed plugins, SDK plugins and built-in
-// tools live as horizontal sub-tabs inside Market instead of competing
-// with channels/skills at the top level.
-type Section='channels'|'quick-connect'|'market'|'skills'
-type MarketSub='browse'|'installed'|'sdk'|'tools'
+// Channels live under 에이전트 (blueprint §3.2): only channels that are
+// actually available are listed, never planned ones.
 type Editor={entry:ChannelEntry;record:ChannelDraft}
 const groups=[
  {id:'all',name:'conn.group.all'},
@@ -241,7 +234,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
  </DialogBackdrop>
 }
 
-export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:boolean}={}){
+export function ChannelsPanel({kind,embedded=false}:{kind?:string;embedded?:boolean}={}){
  const locale=useLocale()
  const english=locale==='en'
  const registry=useRemote<ChannelEntry[]>('/api/channels/catalog',[])
@@ -249,8 +242,6 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  const agents=useRemote<any[]>('/api/agents',[])
  const rooms=useRemote<any[]>('/api/rooms',[])
  const providers=useRemote<any[]>('/api/providers',[])
- const [section,setSection]=useState<Section>('channels')
- const [marketSub,setMarketSub]=useState<MarketSub>('browse')
  const [query,setQuery]=useState('')
  const [category,setCategory]=useState('all')
  const [onlyConfigured,setOnlyConfigured]=useState(false)
@@ -268,18 +259,6 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  const connected=channels.value.filter(channel=>channel.status==='connected').length
  const outbound=channels.value.filter(channel=>channel.status==='outbound_ready').length
  const ready=registry.value.filter(entry=>entry.available).length
- const tabs=[
-  {id:'channels',label:t('conn.tab.channels'),icon:RadioTower},
-  {id:'quick-connect',label:english?'Quick connect':'빠른 연결',icon:Link2},
-  {id:'market',label:english?'Market':'마켓',icon:Blocks},
-  {id:'skills',label:t('ext.tab.skills'),icon:BookOpenText},
- ] as const
- const marketSubs=[
-  {id:'browse',label:english?'Browse':'둘러보기',icon:Blocks},
-  {id:'installed',label:t('ext.tab.installed'),icon:Server},
-  {id:'sdk',label:english?'Plugins · SDK':'플러그인 · SDK',icon:PackagePlus},
-  {id:'tools',label:english?'Built-in tools':'기본 도구',icon:Sparkles},
- ] as const
  const openEditor=(entry:ChannelEntry,existing?:ChannelBinding)=>{
   if(!entry.available)return
   const record:ChannelDraft=existing?{...existing}:{
@@ -327,35 +306,14 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
    <h1 className="m-0 text-ui-subtitle font-bold text-ink">{t('conn.title')}</h1>
    <p className="mt-1 text-ui-xs text-muted">{t('conn.description')}</p>
   </div>
-  {section==='channels'&&<Button variant="secondary" disabled={registry.loading||channels.loading}
+  {<Button variant="secondary" disabled={registry.loading||channels.loading}
     onClick={()=>{void registry.reload();void channels.reload();setInfo('');setError('')}}>
    <Activity size={15}/>{t('conn.refresh')}
   </Button>}
  </div>
  return <div className={embedded?'w-full min-w-0':'w-full px-4 py-3'}>
   {!embedded&&header}
-  {!embedded&&<nav className="mb-4 grid grid-cols-2 gap-1 border-b border-divider pb-2.5 sm:grid-cols-4" aria-label={english?'Connections and extensions':'연결 및 확장 기능'}>
-   {tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare"
-    className={'flex min-h-10 items-center justify-center gap-1.5 rounded-[9px] px-3 py-2 text-ui-xs '+(section===id?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}
-    aria-current={section===id?'page':undefined} onClick={()=>{setSection(id);setInfo('');setError('')}}>
-    <Icon size={15}/>{label}
-   </Button>)}
-  </nav>}
-  {section==='quick-connect'&&<ConnectedAccounts/>}
-  {section==='skills'&&<ExtensionsPage section="skills" embedded/>}
-  {section==='market'&&<>
-   <nav className="mb-4 flex gap-1 overflow-x-auto whitespace-nowrap" aria-label={english?'Market sections':'마켓 구분'}>
-    {marketSubs.map(({id,label,icon:Icon})=><Button key={id} size="sm" variant={marketSub===id?'primary':'ghost'}
-     aria-pressed={marketSub===id} onClick={()=>setMarketSub(id)}>
-     <Icon size={14}/>{label}
-    </Button>)}
-   </nav>
-   {marketSub==='browse'&&<ExtensionsPage section="market" embedded/>}
-   {marketSub==='installed'&&<ExtensionsPage section="installed" embedded/>}
-   {marketSub==='sdk'&&<SdkIntegrationPanel/>}
-   {marketSub==='tools'&&<CapabilitiesPage embedded navigate={page=>{if(page==='extensions')setMarketSub('browse');else setSection('channels')}}/>}
-  </>}
-  {section==='channels'&&<>
+  <>
    <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-ui-xs text-muted" role="status">
     <span>{t('conn.platforms')} <strong className="text-ink">{registry.value.length}</strong></span>
     <span>{t('conn.code')} <strong className="text-ink">{ready}</strong></span>
@@ -406,7 +364,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
     <ShieldCheck size={20} className="shrink-0 text-brand-hover"/>
     <div><strong>{t('conn.noteTitle')}</strong><p className="mt-1">{t('conn.note')}</p></div>
    </Panel>
-  </>}
+  </>
   {editor&&<ChannelEditor editor={editor} saving={saving} error={error}
    rooms={rooms.value} agents={agents.value} providers={providers.value} english={english}
    onClose={()=>{if(!saving){setEditor(null);setError('')}}}

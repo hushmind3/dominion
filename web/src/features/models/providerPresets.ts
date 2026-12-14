@@ -6,7 +6,7 @@ export type CatalogResponse={providers:CatalogProvider[];cached?:boolean;error?:
 export type FreeCatalogModel={id:string;free?:boolean|null;freeStatus?:string;freeSource?:string}
 export type FreeCatalogProvider={providerId:string;providerName:string;reachable:boolean;error?:string;models:FreeCatalogModel[]}
 export type FreeCatalog={status?:string;updatedAt?:string;providers:FreeCatalogProvider[];counts?:{free:number;paid:number;unknown:number}}
-export type Tab='connected'|'local'|'catalog'|'account'
+export type Tab='account'|'mine'|'catalog'|'connect'
 export type CatalogView='free'|'browse'|'huggingface'
 export type AccountView='oauth'|'cloud'|'connect'
 

@@ -7,7 +7,7 @@ import {Notice,useRemote} from '../../components/UI'
 import {ChatRichText} from '../../components/ChatRichText'
 import {ConnectedAccounts} from '../../components/ConnectedAccounts'
 import {useLocale} from '../../i18n'
-import {ConnectionsPage} from '../Connections'
+import {ChannelsPanel} from '../Channels'
 import {SdkExtensionsPanel} from './SdkExtensionsPanel'
 import {McpPluginSettings} from './McpPluginSettings'
 import {PluginConfiguration} from './PluginConfiguration'
@@ -15,14 +15,11 @@ import {PluginAssistant} from './PluginAssistant'
 import {usePluginDirectory,type Category,type Plugin} from './catalog/usePluginDirectory'
 import {loadArtwork} from './catalog/artwork'
 import {usePluginInstall,type Installation} from './catalog/usePluginInstall'
-import {StandardMarket} from './StandardMarket'
-import {TrendFeed} from './TrendFeed'
 
 type Detail={readme?:string|null;version?:{pluginManifestSummary?:{bundledSkills?:Surface[];channels?:Surface[];mcpServers?:Surface[];contracts?:Record<string,Surface[]>}}}
 type Surface=string|{name?:string;id?:string;description?:string}
-export type MarketView='catalog'|'standard'|'trends'
 const stateDotClass=(item:Plugin)=>'inline-block size-2.5 shrink-0 rounded-full '+(item.host?.state==='needs-setup'?'bg-status-warning':item.host?.state==='error'?'bg-status-danger':item.enabled?'bg-status-success':'bg-muted-faint')
-export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,embedded=false,kind,view='catalog',query:externalQuery=''}:{initialCategory?:string;initialInstalledOnly?:boolean;embedded?:boolean;kind?:string;view?:MarketView;query?:string}={}){
+export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,embedded=false,kind,query:externalQuery=''}:{initialCategory?:string;initialInstalledOnly?:boolean;embedded?:boolean;kind?:string;query?:string}={}){
  const en=useLocale()==='en'
  const query=externalQuery,[search,setSearch]=useState(''),[filter,setFilter]=useState(kind||initialCategory),[installedOnly,setInstalledOnly]=useState(initialInstalledOnly),[selected,setSelected]=useState<Plugin>(),[progress,setProgress]=useState<string>(),[administration,setAdministration]=useState(false),[mcpError,setMcpError]=useState('')
  useEffect(()=>{const timer=setTimeout(()=>setSearch(query.trim()),300);return()=>clearTimeout(timer)},[query])
@@ -54,9 +51,7 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
  return <section aria-label={en?'Plugin catalog':'플러그인 둘러보기'} className="flex min-h-0 min-w-0 flex-1 flex-col">
   <Notice message={mcpError}/>
   {current?<PluginDetails item={current} en={en} onBack={()=>setSelected(undefined)} onChanged={()=>void catalog.reload()} onInstall={()=>void install(current)} operation={operations.entries.get(current.name)} onProgress={()=>setProgress(current.name)}/>:<div className={'min-h-0 min-w-0 flex-1 overflow-auto '+(embedded?'px-0 pt-1 pb-6':'px-4 pt-4 pb-10 sm:px-6')}>
-   {view==='standard'&&<StandardMarket onInstalled={()=>void catalog.reload()}/>}
-   {view==='trends'&&<TrendFeed/>}
-   {view==='catalog'&&<>
+   <>
    <div className="mb-3 flex flex-wrap items-center gap-2">
     <select aria-label={en?'Plugin category':'플러그인 분야'} value={filter} onChange={e=>setFilter(e.target.value)} className="min-h-9 rounded-xl border border-divider bg-surface-raised px-2 text-ui-xs text-ink">
      <option value="all">{en?'All':'전체'}</option>
@@ -75,7 +70,7 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
    </section>}
    {!catalog.loading&&!catalog.items.length&&<p role="status" className="p-10 text-center text-muted">{catalog.error||catalog.offline?(en?'The market cannot be reached right now. Installed plugins still work; try again later.':'지금은 마켓에 연결할 수 없어요. 설치된 플러그인은 그대로 동작합니다. 잠시 후 다시 열어 보세요.'):(en?'No matching plugins. Try another search or category.':'일치하는 플러그인이 없어요. 검색어나 분야를 바꿔 보세요.')}</p>}
    {catalog.hasMore&&<div className="my-5 text-center"><Button variant="secondary" disabled={catalog.moreBusy} onClick={()=>void catalog.loadMore()}>{catalog.moreBusy?<LoaderCircle size={16} className="animate-spin"/>:null}{en?'Show more':'더 보기'}</Button></div>}
-   </>}
+   </>
   </div>}
   {progress&&operations.entries.get(progress)&&<InstallProgress operation={operations.entries.get(progress)!} en={en} onClose={()=>setProgress(undefined)}/>}
   {administration&&<DialogBackdrop onDismiss={()=>setAdministration(false)}><DialogPanel size="wide" aria-label={en?'Plugin administration':'플러그인 관리 설정'} className="p-6"><PluginAdministration onChanged={()=>void catalog.reload()} onClose={()=>setAdministration(false)}/></DialogPanel></DialogBackdrop>}
@@ -112,7 +107,7 @@ function PluginDetails({item,en,onBack,onChanged,onInstall,operation,onProgress}
   <Notice message={error||detail.error} onRetry={()=>void detail.reload()}/>{detail.loading&&<p role="status" className="my-4 text-muted">{en?'Loading plugin contents…':'플러그인 구성을 불러오는 중…'}</p>}
   {settings&&item.host&&<PluginConfiguration id={item.host.id} onChanged={onChanged}/>}{settings&&item.nativeTools&&<ConnectedAccounts/>}
   {item.connection&&(item.installed?<McpPluginSettings connection={item.connection} onChanged={onChanged} onRemoved={onBack}/>:<p className="my-5 text-sm text-muted">{item.connection.packageName||item.connection.url}</p>)}
-  {item.appId&&<SdkExtensionsPanel appId={item.appId}/>}{item.nativeKind&&<ConnectionsPage kind={item.nativeKind} embedded/>}
+  {item.appId&&<SdkExtensionsPanel appId={item.appId}/>}{item.nativeKind&&<ChannelsPanel kind={item.nativeKind} embedded/>}
   {contents.length>0&&<section className="min-w-0"><h2 className="mb-5 border-b border-divider pb-4 text-xl font-semibold">{en?'Included features':'이 플러그인에 포함된 기능'}</h2>{contents.map(group=><div key={group.name} className="mb-6"><h3 className="mb-3 text-sm text-muted">{group.name} · {group.items.length}</h3><ul className="divide-y divide-divider">{group.items.map((surface,index)=><li key={index} className="py-4"><strong className="text-sm">{typeof surface==='string'?surface:surface.name||('id' in surface?surface.id:undefined)}</strong>{typeof surface!=='string'&&surface.description&&<p className="mt-2 text-sm leading-6 text-muted">{surface.description}</p>}</li>)}</ul></div>)}</section>}
   {detail.value.readme&&<section className="mt-[35px] min-w-0"><h2 className="mb-5 border-b border-divider pb-4 text-xl font-semibold">README</h2><ChatRichText text={detail.value.readme}/></section>}
  </section></div>{asking&&<PluginAssistant key={item.name} plugin={item} onClose={()=>setAsking(false)} onChanged={onChanged}/>}</div>

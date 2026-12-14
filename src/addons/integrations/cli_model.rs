@@ -70,6 +70,10 @@ fn output_text(source:&str,output:&str)->Result<String,String>{
 
 pub async fn generate(source:&str,model:&str,messages:&[Value])->Result<String,String>{
  let exe=binary(source)?;
+ generate_with(source,exe,model,messages).await
+}
+
+async fn generate_with(source:&str,exe:PathBuf,model:&str,messages:&[Value])->Result<String,String>{
  let prompt=prompt(messages)?;
  let mut command=crate::platform::process::command(exe);
  match source {
@@ -137,5 +141,21 @@ mod tests{
  #[test] fn reject_unknown_models_and_empty_prompts(){
   assert!(binary("sh").is_err());
   assert!(prompt(&[]).is_err());
+ }
+ #[cfg(unix)]
+ #[tokio::test]
+ async fn cli_adapter_round_trips_against_a_real_process(){
+  // Adapter kind 2 of 2 (stage E): logged-in CLI transport. A real child
+  // process receives the claude-style flags and answers claude-style JSON.
+  use std::os::unix::fs::PermissionsExt;
+  let dir=std::env::temp_dir().join(format!("dominion-cli-adapter-{}",uuid::Uuid::new_v4()));
+  std::fs::create_dir_all(&dir).unwrap();
+  let exe=dir.join("claude");
+  std::fs::write(&exe,"#!/bin/sh\ncase \"$*\" in *\"--output-format json\"*) ;; *) exit 3;; esac\nprintf '%s' '{\"result\":\"cli-adapter-ok\",\"is_error\":false}'\n").unwrap();
+  std::fs::set_permissions(&exe,std::fs::Permissions::from_mode(0o755)).unwrap();
+  let text=generate_with("claude",exe,"default",
+   &[json!({"role":"user","content":"hi"})]).await.unwrap();
+  assert_eq!(text,"cli-adapter-ok");
+  let _=std::fs::remove_dir_all(&dir);
  }
 }

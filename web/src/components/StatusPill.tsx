@@ -9,11 +9,11 @@ export function StatusPill({status,children}:{status:string;children?:ReactNode}
   ['needs_review','repairing'].includes(status)?'bg-amber-50 text-amber-800 ring-amber-100':
   ['running','reviewing','planning'].includes(status)?'bg-brand-subtle text-brand-hover ring-brand-wash':'bg-surface-warm text-ink-muted ring-divider-warm';
  return <span className={'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-ui-tiny font-semibold ring-1 ring-inset '+tone}>
-  {children??(labels[status]?t(labels[status]):status)}
+  {children??(labels[status]?t(labels[status]):t('st.unknown'))}
  </span>
 }
 
 export function statusLabel(status?: string): string {
   if (!status) return ''
-  return labels[status] ? t(labels[status]) : status
+  return labels[status] ? t(labels[status]) : t('st.unknown')
 }

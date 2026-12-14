@@ -59,7 +59,9 @@ export const post = <T = any>(url: string, data: unknown) =>
 export const del = (url: string) => request(url, {method: 'DELETE'})
 
 export type ModelOption = {id: string; name?: string; free?: boolean|null; freeStatus?: 'free'|'paid'|'unknown'; freeSource?: string; reasoningEfforts?: string[]; defaultReasoningEffort?: string|null; catalogStale?: boolean}
-export type Approval = {id: string; tool: string; args: unknown; status: string; sessionId: string}
+export type ApprovalCard = {effect: string; target: string; reversible: boolean;
+ risk: 'routine'|'sensitive'|'payment'; individualOnly: boolean; batchable: boolean; scopes: string[]}
+export type Approval = {id: string; tool: string; args: unknown; status: string; sessionId: string; card?: ApprovalCard}
 export async function resolveApproval(id: string, allow: boolean) {
  const result = await post<{resolved: boolean; error?: string}>('/api/approvals', {id, allow})
  if (!result.resolved) throw Error(result.error ? translateError(result.error) : t('chat.approvalGone'))

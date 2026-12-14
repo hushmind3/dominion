@@ -18,7 +18,7 @@
     "test:refresh": "node --experimental-strip-types --test tests/refresh-events.test.mjs",
     "test:voice": "node --experimental-strip-types --test tests/voice-capture.test.mjs tests/voice-playback.test.mjs tests/voice-status-cache.test.mjs",
     "test:stream": "node --experimental-strip-types --test tests/refresh-events.test.mjs tests/sse-frames.test.mjs tests/run-event-presentation.test.mjs tests/run-event-pages.test.mjs tests/execution-status.test.mjs tests/model-vision.test.mjs tests/job-evidence.test.mjs tests/clipboard-images.test.mjs",
-    "test:frontend-fast": "npm run test:voice && npm run test:stream",
+    "test:frontend-fast": "npm run test:voice && npm run test:stream && npm run test:ia",
     "test": "cargo test --release --manifest-path ../Cargo.toml",
     "check": "npm run gate:frontend && npm run typecheck && npm test && npm run build",
     "gate:engine": "cargo test --release --manifest-path ../Cargo.toml --test e2e",
@@ -27,7 +27,8 @@
     "dist:desktop": "node ../scripts/build-desktop.mjs",
     "dist:mac": "node ../scripts/build-desktop.mjs --bundles app,dmg",
     "dist:windows": "node ../scripts/build-desktop.mjs --bundles nsis,msi",
-    "gate:frontend": "node ../scripts/check-frontend-consistency.mjs"
+    "gate:frontend": "node ../scripts/check-frontend-consistency.mjs",
+    "test:ia": "node --experimental-strip-types --test tests/ia-contract.test.mjs tests/connections-ui.test.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",

@@ -17,6 +17,7 @@ pub mod diagnostics;
 pub mod debate;
 pub mod team;
 pub mod team_dag;
+pub mod orchestration;
 pub mod program_revision;
 pub mod tool_selection;
 pub mod episode;

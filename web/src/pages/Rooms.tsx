@@ -143,7 +143,7 @@ export function RoomsPage({openSession,openSettings,switchMode,active:visibleVie
   catch(e){setError((e as Error).message)}finally{setSaving(false)}
  }
  const filtered=rooms.value.filter(room=>(room.name+' '+(room.topic||'')).toLowerCase().includes(query.toLowerCase()))
- return <div className="relative flex h-dvh min-h-0 overflow-hidden bg-surface-soft">
+ return <div className="relative flex h-full min-h-0 overflow-hidden bg-surface-soft">
   {showList&&<Button variant="bare" className="absolute inset-0 z-[34] hidden border-0 bg-[color-mix(in_srgb,var(--color-ink-soft)_13.3%,transparent)] max-[840px]:block" aria-label={t('rooms.listClose')} onClick={()=>setShowList(false)}/>}
   <aside className={'z-20 min-h-0 w-[228px] shrink-0 basis-[228px] flex-col border-r border-divider bg-surface-warm max-[1041px]:w-[205px] max-[1041px]:basis-[205px] max-[840px]:absolute max-[840px]:inset-y-0 max-[840px]:left-0 max-[840px]:z-[35] max-[840px]:w-[245px] max-[840px]:shadow-[10px_0_30px_color-mix(in_srgb,var(--color-feature-gold-ink)_7.1%,transparent)] '+(showList?'flex':'hidden')} aria-label={t('rooms.listAria')}>
    <div className="flex items-center justify-between px-[18px] pt-[26px] pb-5 max-[1041px]:pr-3 max-[1041px]:pl-[15px]"><div><span className={eyebrowCls}>{t('ui.label.yourCircle')}</span><h2 className="m-0 !text-ui-emphasis font-[750] max-[1041px]:!text-ui-body">{t('rooms.listTitle')}</h2></div><Button size="icon" variant="ghost" className="!text-muted" title={t('rooms.new')} aria-label={t('rooms.newAria')} onClick={()=>{setCreating(draftOf());setError('')}}><Plus size={19}/></Button></div>

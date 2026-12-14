@@ -292,7 +292,10 @@ mod tests {
         let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr=listener.local_addr().unwrap();
         let plan=json!({"steps":[{"id":"inspect","agentId":"a0","profile":"general",
-            "prompt":"Summarize the issue and show evidence.","dependsOn":[]}]}).to_string();
+            "prompt":"Summarize the issue and show evidence.","dependsOn":[],
+            "brief":{"outputFormat":"summary with evidence","toolGuidance":"read tools",
+            "boundaries":"read-only","termination":"issue summarized with evidence",
+            "budget":{"tokens":20000,"seconds":600,"toolCalls":30}}}]}).to_string();
         let fake=Router::new().route("/v1/chat/completions",post(move||{
             let plan=plan.clone();
             async move{Json(json!({"choices":[{"message":{"content":plan},

@@ -405,7 +405,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     setCommandInfo(t('chat.cmd.tools',{count:found.filter(x=>x.name).length,list:found.filter(x=>x.name).map(x=>x.name).join(' · ')}));return;
    }
    if(name==='mcp'){
-    if(!arg){window.location.hash='#/extensions';return}
+    if(!arg){window.location.hash='#/market';return}
     if(arg==='list'){
      const servers=await get<{name?:string;transport?:string;enabled?:boolean}[]>('/api/mcp');
      setCommandInfo(servers.length?servers.map(server=>'• '+(server.name||'MCP')+' · '+(server.enabled===false?'비활성':'활성')+' · '+(server.transport||'stdio')).join('\n'):'등록된 MCP 서버가 없습니다.');
@@ -423,9 +423,9 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     const job=await post<{id?:string}>('/api/jobs',{prompt:arg});
     setCommandInfo('자율 작업을 등록했습니다.'+(job.id?' ('+job.id.slice(0,8)+')':''));return;
    }
-   if(name==='workflows'){window.location.hash='#/activity';return;}
+   if(name==='workflows'){window.location.hash='#/operations';return;}
    if(['skills','memory','agents','settings'].includes(name)){
-    window.location.hash='#/'+(name==='skills'?'extensions':name);return;
+    window.location.hash='#/'+(name==='skills'?'market':name);return;
    }
    if(!current)throw Error(t('chat.cmd.noSession'));
    if(name==='name'){
@@ -633,7 +633,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void send();}
  };
  useEffect(()=>{if(!active){setModelMenu(false);setPermissionOpen(false);setShowSettings(false);setSlashOpen(false)}},[active]);
- return <div className={'relative grid h-dvh min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] bg-surface '+(showHistory?'md:grid-cols-[232px_minmax(0,1fr)]':'')}>
+ return <div className={'relative grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] bg-surface '+(showHistory?'md:grid-cols-[232px_minmax(0,1fr)]':'')}>
   {showHistory&&<Button type="button" aria-label={t('chat.listCollapse')} className="absolute inset-0 z-20 !h-auto !w-auto cursor-default !rounded-none !border-0 !bg-slate-900/30 md:hidden" onClick={()=>setShowHistory(false)}/>}
   <HistorySidebar showHistory={showHistory} history={history} historyLimit={historyLimit} historyQuery={historyQuery} current={current} onNewChat={resetLocal} onQueryChange={query=>{setHistoryQuery(query);setHistoryLimit(20)}} onMore={()=>setHistoryLimit(limit=>limit+20)} onPick={pickSession} onOpenSettings={openSettings}/>
   <div className="relative flex min-h-0 min-w-0 flex-col">

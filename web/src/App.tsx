@@ -1,20 +1,19 @@
-import {DialogBackdrop} from './components/Dialog'
 import { ContextMenu } from './components/ContextMenu'
 import {OwnerProfileProvider} from './components/OwnerProfile'
 import {Component,lazy,Suspense,useCallback,useEffect,useLayoutEffect,useState,type ReactNode} from 'react'
 import {get} from './api'
 import {classifyRefreshEvent,emptyRefreshScope,mergeRefreshScopes} from './refreshEvents'
 import {subscribeDominionEvents} from './eventStream'
-import {WorkspaceSidebar,SettingsHeader,navigation,type PageId} from './components/WorkspaceShell'
+import {WorkspaceSidebar,allPages,legacyRoutes,type PageId} from './components/WorkspaceShell'
+import {Menu} from 'lucide-react'
+import {Button} from './components/Primitives'
 const HomePage=lazy(()=>import('./pages/Home').then(module=>({default:module.HomePage})))
-const CapabilitiesPage=lazy(()=>import('./pages/Capabilities').then(module=>({default:module.CapabilitiesPage})))
 const MemoryPage=lazy(()=>import('./pages/Memory').then(module=>({default:module.MemoryPage})))
 const ChatPage=lazy(()=>import('./pages/Chat').then(module=>({default:module.ChatPage})))
 const ModelHub=lazy(()=>import('./pages/Models').then(module=>({default:module.ModelHub})))
 const AgentsPage=lazy(()=>import('./pages/Agents').then(module=>({default:module.AgentsPage})))
 const RoomsPage=lazy(()=>import('./pages/Rooms').then(module=>({default:module.RoomsPage})))
-const ExtensionsPage=lazy(()=>import('./pages/Extensions').then(module=>({default:module.ExtensionsPage})))
-const ConnectionsPage=lazy(()=>import('./pages/Connections').then(module=>({default:module.ConnectionsPage})))
+const MarketPage=lazy(()=>import('./pages/Market').then(module=>({default:module.MarketPage})))
 const OperationsPage=lazy(()=>import('./pages/Operations').then(module=>({default:module.OperationsPage})))
 
 
@@ -91,9 +90,10 @@ class PageLoadBoundary extends Component<{children:ReactNode},{failed:boolean}>{
 function locationState(){
  const raw=window.location.hash.replace(/^#\/?/,'')
  const [name,query]=raw.split('?')
- const valid=['extensions','capabilities'].includes(name)||navigation.some(item=>item.id===name)
  const params=new URLSearchParams(query)
- return {page:(valid?name:'chat') as PageId,session:params.get('session')||undefined,
+ // Retired screens redirect to the menu that absorbed them (no hidden pages).
+ const page=(allPages.includes(name as PageId)?name:legacyRoutes[name]||'chat') as PageId
+ return {page,session:params.get('session')||undefined,
   agent:params.get('agent')||undefined,provider:params.get('provider')||undefined,model:params.get('model')||undefined}
 }
 export default function App(){
@@ -102,17 +102,16 @@ export default function App(){
  const [mode,setMode]=useState<'chat'|'rooms'>(()=>locationState().page==='rooms'?'rooms':'chat')
  const [visited,setVisited]=useState(()=>({chat:locationState().page!=='rooms',rooms:locationState().page==='rooms'}))
  const [chatDraft,setChatDraft]=useState(0)
- const [settingsNav,setSettingsNav]=useState(()=>{try{return localStorage.getItem('dominion.settings.nav')!=='0'}catch{return true}})
- const toggleSettingsNav=useCallback(()=>setSettingsNav(open=>{const next=!open;try{localStorage.setItem('dominion.settings.nav',next?'1':'0')}catch{}return next}),[])
- const settingsOpen=page!=='chat'&&page!=='rooms'
+ const [navCollapsed,setNavCollapsed]=useState(()=>{try{return localStorage.getItem('dominion.nav.collapsed')==='1'}catch{return false}})
+ const toggleNavCollapsed=useCallback(()=>setNavCollapsed(open=>{const next=!open;try{localStorage.setItem('dominion.nav.collapsed',next?'1':'0')}catch{}return next}),[])
+ const [navOpen,setNavOpen]=useState(false)
  const [online,setOnline]=useState(false)
  const [running,setRunning]=useState(0)
  const [pending,setPending]=useState(0)
- const [engineBuild,setEngineBuild]=useState<{branch:string;commit:string}|null>(null)
  useEffect(()=>{
   let live=true
   const load=()=>{void get<{branch:string;commit:string}>('/api/health')
-   .then(info=>{if(live)setEngineBuild(info)}).catch(()=>{if(live)setEngineBuild(null)})}
+   .then(()=>{if(live)setOnline(true)}).catch(()=>{})}
   load()
   const focus=()=>{if(document.visibilityState==='visible')load()}
   window.addEventListener('focus',focus)
@@ -145,7 +144,6 @@ export default function App(){
   void checkForUpdatedUi()
  },[chatRoute])
  const switchMode=useCallback((next:'chat'|'rooms')=>{if(next==='chat')returnToChat();else navigate('rooms')},[returnToChat,navigate])
- const closeSettings=useCallback(()=>switchMode(mode),[switchMode,mode])
  useEffect(()=>{
   const check=()=>{if(document.visibilityState==='visible')void checkForUpdatedUi()}
   window.addEventListener('focus',check)
@@ -215,35 +213,36 @@ export default function App(){
   window.addEventListener('keydown',shortcuts)
   return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stopStream();window.removeEventListener('keydown',shortcuts)}
  },[navigate])
- return <OwnerProfileProvider><div className="h-dvh overflow-hidden bg-surface font-sans text-ink">
+ const go=useCallback((target:PageId,sessionId?:string)=>{setNavOpen(false);navigate(target,sessionId)},[navigate])
+ return <OwnerProfileProvider><div className="flex h-dvh overflow-hidden bg-surface font-sans text-ink">
   <ContextMenu/>
-  <main inert={settingsOpen} className="h-dvh min-w-0 [&_:where(h1)]:text-ui-heading [&_:where(h1)]:leading-[1.25] [&_:where(h1)]:tracking-[-.03em] [&_:where(h2)]:text-ui-xl [&_:where(h2)]:leading-[1.35] [&_:where(h2)]:tracking-[-.02em] [&_:where(h3)]:text-ui-body [&_:where(h3)]:leading-[1.45] [&_:where(p)]:leading-[1.65]">
-   {visited.chat&&<div hidden={mode!=='chat'} className="h-full"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}>
-    <ChatPage key={chatDraft} active={mode==='chat'&&!settingsOpen} sessionId={chatRoute.session} initialAgent={chatRoute.agent} initialProvider={chatRoute.provider} initialModel={chatRoute.model} onSession={id=>{
+  <WorkspaceSidebar page={page} open={navOpen} collapsed={navCollapsed} online={online}
+   running={running} pending={pending} onNavigate={go}
+   onNewChat={()=>{setChatDraft(draft=>draft+1);go('chat')}}
+   onClose={()=>setNavOpen(false)} onToggleCollapsed={toggleNavCollapsed}/>
+  <main className="flex h-dvh min-w-0 flex-1 flex-col [&_:where(h1)]:text-ui-heading [&_:where(h1)]:leading-[1.25] [&_:where(h1)]:tracking-[-.03em] [&_:where(h2)]:text-ui-xl [&_:where(h2)]:leading-[1.35] [&_:where(h2)]:tracking-[-.02em] [&_:where(h3)]:text-ui-body [&_:where(h3)]:leading-[1.45] [&_:where(p)]:leading-[1.65]">
+   <div className="flex h-12 shrink-0 items-center gap-2 border-b border-divider bg-surface px-3 min-[520px]:hidden">
+    <Button variant="ghost" size="icon" aria-label="메뉴 열기" onClick={()=>setNavOpen(true)}><Menu size={18}/></Button>
+    <span className="text-ui-sm font-bold">DOMINION</span>
+    {pending>0&&<span className="ml-auto text-ui-micro font-semibold text-brand">승인 대기 {pending}</span>}
+   </div>
+   {visited.chat&&<div hidden={page!=='chat'} className="min-h-0 flex-1"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}>
+    <ChatPage key={chatDraft} active={page==='chat'} sessionId={chatRoute.session} initialAgent={chatRoute.agent} initialProvider={chatRoute.provider} initialModel={chatRoute.model} onSession={id=>{
      setChatRoute(previous=>({...previous,session:id}))
      if(locationState().page==='chat')navigate('chat',id)
     }} openModels={()=>navigate('models')} openSettings={()=>navigate('settings')} switchMode={switchMode}/>
    </Suspense></PageLoadBoundary></div>}
-   {visited.rooms&&<div hidden={mode!=='rooms'} className="h-full page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}><RoomsPage active={mode==='rooms'&&!settingsOpen} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/></Suspense></PageLoadBoundary></div>}
-
+   {visited.rooms&&<div hidden={page!=='rooms'} className="min-h-0 flex-1 page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}><RoomsPage active={page==='rooms'} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/></Suspense></PageLoadBoundary></div>}
+   {page!=='chat'&&page!=='rooms'&&<div className={'min-h-0 flex-1 overflow-y-auto bg-canvas '+(page==='market'?'flex flex-col overflow-hidden':'')} data-page={page}>
+    <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">화면 불러오는 중…</div>}>
+     {page==='home'&&<HomePage navigate={navigate} pendingApprovals={pending}/>}
+     {page==='memory'&&<MemoryPage/>}
+     {page==='models'&&<ModelHub/>}
+     {page==='agents'&&<AgentsPage/>}
+     {page==='market'&&<MarketPage/>}
+     {(page==='operations'||page==='settings')&&<OperationsPage section={page}/>}
+    </Suspense></PageLoadBoundary>
+   </div>}
   </main>
-  {settingsOpen&&<DialogBackdrop onDismiss={closeSettings}><div role="dialog" aria-modal="true" aria-label="설정" tabIndex={-1} className="fixed inset-0 h-dvh w-full overflow-hidden bg-canvas">
-   <WorkspaceSidebar settingsOnly page={page} open collapsed={false} online={online} running={running} pending={pending} onNavigate={navigate} onNewChat={()=>navigate('chat')} onClose={closeSettings} navOpen={settingsNav} onToggleNav={toggleSettingsNav}/>
-   <div className={'ml-0 flex h-full min-w-0 flex-col transition-[margin] duration-200 '+(settingsNav?'md:ml-[188px]':'md:ml-14')}>
-    <SettingsHeader page={page} online={online} build={engineBuild} onClose={closeSettings}/>
-    <div className={'min-h-0 flex-1 overflow-y-auto pt-14 md:pt-0 '+(page==='extensions'?'flex flex-col':'')} data-page={page}>
-     <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">화면 불러오는 중…</div>}>
-      {page==='home'&&<HomePage navigate={navigate} pendingApprovals={pending}/>} 
-      {page==='capabilities'&&<CapabilitiesPage navigate={navigate}/>}
-      {page==='memory'&&<MemoryPage/>}
-      {page==='models'&&<ModelHub/>}
-      {page==='agents'&&<AgentsPage/>}
-      {page==='extensions'&&<ExtensionsPage/>}
-      {page==='connections'&&<ConnectionsPage/>}
-      {(page==='activity'||page==='settings')&&<OperationsPage section={page}/>}
-     </Suspense></PageLoadBoundary>
-    </div>
-   </div>
-  </div></DialogBackdrop>}
  </div></OwnerProfileProvider>
 }

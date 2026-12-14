@@ -391,6 +391,8 @@ pub(super) async fn request_approval_directed(
             "tool": tool,
             "args": args,
             "argsDigest": digest,
+            // Effect card: no bare yes/no approvals leave the backend.
+            "card": crate::engine::permission::approval_card(tool, args),
             "status": "pending",
             "requestedAt": chrono::Utc::now().to_rfc3339(),
         }),

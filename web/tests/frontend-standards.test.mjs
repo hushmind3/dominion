@@ -5,8 +5,8 @@ import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 
 const source=path=>readFileSync(fileURLToPath(new URL('../'+path,import.meta.url)),'utf8')
-const connections=source('src/pages/Connections.tsx')
-const extensions=source('src/pages/Extensions.tsx')
+const connections=source('src/pages/Channels.tsx')
+const extensions=source('src/pages/Market.tsx')
 const app=source('src/App.tsx')
 const primitives=source('src/components/Primitives.tsx')
 const theme=source('src/theme.css')
@@ -15,13 +15,12 @@ const locale=source('src/i18n/index.ts')
 const dialog=source('src/components/Dialog.tsx')
 const tokens=source('src/design-system/tokens.css')
 
-test('connection tabs mount the requested view without vendored plugin CSS',()=>{
- assert.match(connections,/section==='skills'&&<ExtensionsPage section=\"skills\" embedded\/>/)
- assert.match(connections,/marketSub==='sdk'&&<SdkIntegrationPanel\/>/)
- assert.match(extensions,/type Tab='market'\|'skills'\|'catalog'\|'standard'\|'trends'/)
- assert.match(extensions,/initialInstalledOnly=\{section==='installed'\}/)
+test('market tabs mount the requested view without vendored plugin CSS',()=>{
+ assert.doesNotMatch(connections,/ExtensionsPage|SdkIntegrationPanel/)
+ assert.match(extensions,/type Tab='browse'\|'skills'\|'tools'\|'trends'\|'installed'/)
+ assert.match(extensions,/initialInstalledOnly/)
  assert.doesNotMatch(extensions,/dominion-plugin-workspace|plugin-workspace\.css/)
- assert.match(app,/page==='extensions'\?'flex flex-col':''/)
+ assert.match(app,/page==='market'/)
  assert.match(app,/data-page=\{page\}/)
 })
 

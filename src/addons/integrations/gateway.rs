@@ -754,6 +754,40 @@ mod tests {
         server.abort();
     }
 
+    #[tokio::test]
+    async fn openai_compatible_adapter_round_trips_against_a_live_endpoint() {
+        // Adapter kind 1 of 2 (stage E): OpenAI-compatible HTTP. A real
+        // socket, real auth header, real JSON both ways.
+        use axum::{routing::post, Json, Router};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = Router::new().route("/v1/chat/completions", post(
+            |headers: axum::http::HeaderMap, Json(body): Json<Value>| async move {
+                assert_eq!(headers.get("authorization").unwrap(), "Bearer test-key");
+                assert_eq!(body["model"], "fake-model");
+                Json(json!({"choices":[{"message":{"content":"adapter-ok"},
+                    "finish_reason":"stop"}],
+                    "usage":{"prompt_tokens":11,"completion_tokens":3,"total_tokens":14}}))
+            }));
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let state = state();
+        state.store.put(crate::kinds::provider::PROVIDER,
+            &json!({"id":"mock","name":"Mock","kind":"openai",
+                "baseUrl":format!("http://{addr}/v1"),"model":"fake-model",
+                "apiKey":"test-key","enabled":true})).unwrap();
+        let route = resolve(&state, "mock", None).unwrap();
+        assert_eq!(route.kind, "openai");
+        let client = reqwest::Client::new();
+        let sent = send(&route, &client,
+            &json!({"model":"fake-model","messages":[{"role":"user","content":"hi"}]}),
+            Duration::from_secs(10)).await.unwrap();
+        assert!(sent.response.status().is_success());
+        let value: Value = sent.response.json().await.unwrap();
+        assert_eq!(value["choices"][0]["message"]["content"], "adapter-ok");
+        assert_eq!(usage_from(&value).total_tokens, 14);
+        server.abort();
+    }
+
     #[test]
     fn usage_parses_snake_and_camel_case() {
         assert_eq!(
