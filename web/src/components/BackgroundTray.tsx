@@ -78,6 +78,13 @@ const runningSpan=(job:TrayJob,en=false)=>{
  if(ageMin(job.updatedAt)>=10)parts.push(en?'no news for a while':'한동안 소식이 없어요')
  return parts.length?' · '+parts.join(' · '):''
 }
+// Halted-for-a-person rows say their own wait, like approval rows:
+// the head names only the oldest, so each row must carry its cost.
+const haltedSpan=(job:TrayJob,en=false)=>{
+ if(!NEEDS_YOU.has(job.status||''))return ''
+ const wait=waited(job.updatedAt||job.createdAt,en)
+ return wait?' · '+wait:''
+}
 // A finished run shows its fixed duration, not a clock still
 // counting: start and end stamps only, under a minute stays silent.
 const finishedSpan=(job:TrayJob,en=false)=>{
@@ -324,7 +331,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,collapse
       onClick={()=>session?onOpenSession(session):onOpenOperations()}
       className="min-w-0 flex-1 text-left">
       <span className="block truncate text-ui-xs text-ink-muted">{title}</span>
-      <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)+runningSpan(job,en)+finishedSpan(job,en)}</span>
+      <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)+haltedSpan(job,en)+runningSpan(job,en)+finishedSpan(job,en)}</span>
       {job.status==='failed'&&job.error&&<span className="mt-0.5 block truncate text-ui-micro text-rose-700">
        {redactInlineCredentials(translateError(job.error))}
       </span>}

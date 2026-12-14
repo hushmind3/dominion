@@ -375,6 +375,9 @@ test('background tray stays quiet and chat-first',()=>{
  // Loop64: every active status is stoppable where it is seen —
  // planning/reviewing/repairing included, not just queued/running.
  assert.match(tray,/const stoppable=ACTIVE\.has\(job\.status\|\|''\)/)
+ // Loop65: halted rows carry their own wait, like approval rows.
+ assert.match(tray,/haltedSpan\(job,en\)/)
+ assert.match(tray,/NEEDS_YOU\.has\(job\.status\|\|''\)/)
 })
 
 // Loop39: ask progress by talking. Status reads job records through

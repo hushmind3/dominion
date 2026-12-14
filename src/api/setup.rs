@@ -252,6 +252,15 @@ fn work_status_message_at(
                     if min < 60 { format!("{min}분") } else { format!("{}시간", min / 60) }));
             }
         }
+        // Halted rows speak their own wait, like approval rows:
+        // the head names only the oldest, so each row carries its
+        // cost. Under a minute or unstamped stays silent.
+        if NEEDS_YOU.contains(&status(j)) {
+            if let Some(min) = age_min(j, "updatedAt").or_else(|| age_min(j, "createdAt"))
+                .filter(|m| *m >= 1) {
+                line.push_str(&format!(" · {} 기다리는 중", span(min)));
+            }
+        }
         if ACTIVE.contains(&status(j)) {
             // Status answers state, step progress and whether the
             // user is needed. Steps are spoken only when the plan
@@ -864,10 +873,13 @@ mod tests {
             "updatedAt":"2026-12-14T08:30:00Z","input":{"goal":"예약 결과"}})];
         let msg = work_status_message_at(&old_halt, &[], now);
         assert!(msg.contains("가장 오래 기다린 건 1시간째야"), "{msg}");
+        // Each halted row speaks its own wait, like approval rows.
+        assert!(msg.contains("예약 결과 — 결과 확인 필요 · 1시간째 기다리는 중"), "{msg}");
         let fresh_halt = vec![json!({"status":"in_doubt",
             "updatedAt":"2026-12-14T09:29:00Z","input":{"goal":"예약 결과"}})];
         let msg = work_status_message_at(&fresh_halt, &[], now);
         assert!(!msg.contains("가장 오래 기다린"), "{msg}");
+        assert!(msg.contains("1분째 기다리는 중"), "{msg}");
         // Halted rows are spoken longest-waiting first, like
         // approvals: six fresh halts must not bury the oldest one
         // past the five spoken lines. No timestamp sorts last.
