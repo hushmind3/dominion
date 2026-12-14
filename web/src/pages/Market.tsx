@@ -9,7 +9,7 @@ import {useLocale} from '../i18n'
 
 type Tab='browse'|'skills'|'tools'|'trends'|'installed'
 /**
- * Market (blueprint §3.2): one tab line — 둘러보기/스킬/도구/AI 트렌드/설치됨.
+ * Market (blueprint §3.2): one tab line — 둘러보기/스킬/도구/트렌드/설치됨.
  * The catalog is hub-fed and quality-sorted from the start, so there is no
  * manual search box to configure: the orchestrator searches internally and
  * the owner only chooses what to install or remove. Built-in and developer
@@ -24,21 +24,21 @@ export function MarketPage(){
   {id:'browse',label:en?'Browse':'둘러보기',icon:Blocks},
   {id:'skills',label:en?'Skills':'스킬',icon:BookOpenText},
   {id:'tools',label:en?'Tools':'도구',icon:Wrench},
-  {id:'trends',label:en?'AI trends':'AI 트렌드',icon:Sparkles},
+  {id:'trends',label:en?'Trends':'트렌드',icon:Sparkles},
   {id:'installed',label:en?'Installed':'설치됨',icon:PackageCheck},
  ] as const
- return <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-  <nav className="flex shrink-0 items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-divider bg-surface px-4 py-2 sm:px-6" aria-label={en?'Market':'마켓'}>
+ return <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
+  <nav className="mx-auto flex w-full max-w-3xl shrink-0 items-center gap-1 overflow-x-auto whitespace-nowrap px-4 pb-1 pt-5 sm:px-6" aria-label={en?'Market':'마켓'}>
    {tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare"
-    className={'flex min-h-10 shrink-0 items-center gap-1.5 rounded-[9px] px-3 py-2 text-ui-xs '+(tab===id?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}
+    className={'flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-ui-sm '+(tab===id?'bg-ink font-semibold text-white':'text-muted hover:bg-surface-hover hover:text-ink')}
     aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>
     <Icon size={15}/>{label}
    </Button>)}
   </nav>
-  {tab==='browse'&&<PluginCatalog/>}
-  {tab==='skills'&&<div className="min-h-0 flex-1 overflow-y-auto"><SkillLibrary/></div>}
-  {tab==='tools'&&<div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6"><StandardMarket onInstalled={()=>setTab('installed')}/></div>}
-  {tab==='trends'&&<div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6"><TrendFeed/></div>}
-  {tab==='installed'&&<PluginCatalog key="installed" initialInstalledOnly/>}
+  {tab==='browse'&&<div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col"><PluginCatalog/></div>}
+  {tab==='skills'&&<div className="mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto"><SkillLibrary/></div>}
+  {tab==='tools'&&<div className="mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto px-4 py-4 sm:px-6"><StandardMarket onInstalled={()=>setTab('installed')}/></div>}
+  {tab==='trends'&&<div className="mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto px-4 py-4 sm:px-6"><TrendFeed/></div>}
+  {tab==='installed'&&<div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col"><PluginCatalog key="installed" initialInstalledOnly/></div>}
  </div>
 }

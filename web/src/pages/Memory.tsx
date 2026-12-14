@@ -44,7 +44,7 @@ export function MemoryPage(){
  const [query,setQuery]=useState(''),[text,setText]=useState(''),[scope,setScope]=useState('shared')
  const [status,setStatus]=useState('active'),[owner,setOwner]=useState('all')
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false)
- const [editingId,setEditingId]=useState(''),[editText,setEditText]=useState('')
+ const [editingId,setEditingId]=useState(''),[editText,setEditText]=useState(''),[adding,setAdding]=useState(false)
   const [visibleLimit,setVisibleLimit]=useState(40)
  useEffect(()=>setVisibleLimit(40),[query,status,owner])
  const agentNames=new Map(agents.value.map(agent=>[agent.id,agent.name]))
@@ -72,7 +72,7 @@ export function MemoryPage(){
   setBusy(true);setError('');setNotice('')
   try{
    await post('/api/memories',{text:text.trim(),status:'active',source:'user',...(scope==='shared'?{scope}:{scope:'agent',agentId:scope})})
-   setText('');setNotice(t('memory.saved'));setStatus('active');setOwner('all');await memories.reload()
+   setText('');setAdding(false);setNotice(t('memory.saved'));setStatus('active');setOwner('all');await memories.reload()
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  const correct=async(id:string)=>{
@@ -90,49 +90,54 @@ export function MemoryPage(){
   setBusy(true);setError('');setNotice('')
   try{await del('/api/memories/'+encodeURIComponent(id));await memories.reload()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
- return <div className="w-full px-4 py-4 lg:pb-8">
-  <div role="tablist" aria-label={locale==='en'?'Memory':'기억'} className="mb-4 flex flex-nowrap gap-1 overflow-x-auto whitespace-nowrap border-b border-divider pb-2">
+ return <div className="mx-auto w-full max-w-3xl bg-white px-4 py-5 lg:pb-10">
+  <div role="tablist" aria-label={locale==='en'?'Memory':'기억'} className="mb-5 flex flex-nowrap gap-1 overflow-x-auto whitespace-nowrap">
    <button type="button" role="tab" aria-selected={tab==='memories'} onClick={()=>setTab('memories')}
-    className={'shrink-0 rounded-lg px-3 py-2 text-ui-xs font-semibold '+(tab==='memories'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
+    className={'shrink-0 rounded-full px-3.5 py-2 text-ui-sm '+(tab==='memories'?'bg-ink font-semibold text-white':'text-muted hover:bg-surface-hover hover:text-ink')}>
     {locale==='en'?'Memories':'기억'}
    </button>
    <button type="button" role="tab" aria-selected={tab==='learning'} onClick={()=>setTab('learning')}
-    className={'shrink-0 rounded-lg px-3 py-2 text-ui-xs font-semibold '+(tab==='learning'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
-    {locale==='en'?'Learning records':'학습 기록'}
+    className={'shrink-0 rounded-full px-3.5 py-2 text-ui-sm '+(tab==='learning'?'bg-ink font-semibold text-white':'text-muted hover:bg-surface-hover hover:text-ink')}>
+    {locale==='en'?'Learning':'학습'}
    </button>
    <button type="button" role="tab" aria-selected={tab==='systemPrompt'} onClick={()=>setTab('systemPrompt')}
-    className={'shrink-0 rounded-lg px-3 py-2 text-ui-xs font-semibold '+(tab==='systemPrompt'?'bg-brand-warm text-white':'bg-surface-active text-ink-muted hover:bg-divider-quiet')}>
-    {locale==='en'?'Default instructions':'기본 지시문'}
+    className={'shrink-0 rounded-full px-3.5 py-2 text-ui-sm '+(tab==='systemPrompt'?'bg-ink font-semibold text-white':'text-muted hover:bg-surface-hover hover:text-ink')}>
+    {locale==='en'?'Instructions':'지시문'}
    </button>
   </div>
   <Notice message={error||memories.error||agents.error}/>
   {notice&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{notice}</div>}
   {tab==='systemPrompt'?<SystemPromptPanel/>:tab==='learning'?<><LearningReview/><LearningRecords/></>:<>
   <div className="grid grid-cols-1 gap-5">
+   {!adding?<Button variant="ghost" className="justify-self-start text-muted" onClick={()=>setAdding(true)}><Plus size={16}/> {t('memory.new')}</Button>:
    <Panel className="min-w-0 p-5">
     <Subheading title={t('memory.new')} extra={<Action disabled={busy||!text.trim()} onClick={save}><Plus size={16}/> {t('memory.save')}</Action>}/>
     <FormField label={t('memory.content')}><TextArea rows={3} value={text} onChange={e=>setText(e.target.value)}/></FormField>
     <FormField label={t('memory.scope')}><SelectInput value={scope} onChange={e=>setScope(e.target.value)}><option value="shared">{t('memory.scope.shared')}</option>{agents.value.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</SelectInput></FormField>
     <p className="mt-4 text-sm text-muted">{t('memory.note')}</p>
-   </Panel>
+   </Panel>}
    <div>
     <Subheading title={t('memory.count',{count:filtered.length})}/>
-    <div className="mb-4 grid gap-2 sm:grid-cols-2">
-     <TextInput className="sm:col-span-2" aria-label={t('memory.searchAria')} value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('memory.search')}/>
+    <div className="mb-4 grid gap-2">
+     <TextInput aria-label={t('memory.searchAria')} value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('memory.search')}/>
+     <details><summary className="cursor-pointer text-ui-xs text-muted">{locale==='en'?'More':'자세히'}</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">
      <SelectInput aria-label={t('memory.statusAria')} value={status} onChange={e=>setStatus(e.target.value)}><option value="all">{t('memory.status.all')}</option>{Object.entries(statusLabels).map(([key,label])=><option key={key} value={key}>{t(label)}</option>)}</SelectInput>
      <SelectInput aria-label={t('memory.scopeAria')} value={owner} onChange={e=>setOwner(e.target.value)}><option value="all">{t('memory.owner.all')}</option><option value="shared">{t('memory.owner.shared')}</option><option value="session">{t('memory.owner.session')}</option>{owners.map(id=><option key={id} value={id}>{agentNames.get(id)??id}</option>)}</SelectInput>
+     </div></details>
     </div>
-    <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">{filtered.slice(0,visibleLimit).map(m=><Panel key={m.id} className="min-w-0 p-4">
+    <div className="divide-y divide-divider">{filtered.slice(0,visibleLimit).map(m=><article key={m.id} className="min-w-0 py-4">
      <div className="mb-2 flex flex-wrap items-center gap-2"><BookOpenText size={18}/><strong>{ownerName(m)}</strong><span className="text-xs text-muted">{t(statusLabels[statusOf(m)] ?? 'memory.status.excluded')}</span>{statusOf(m)==='active'&&<Button type="button" size="icon" variant="ghost" className="ml-auto" disabled={busy} onClick={()=>{setEditingId(m.id);setEditText(m.text);setError('')}} aria-label={t('memory.edit')}><Pencil size={16}/></Button>}<Button size="icon" variant="ghost" className={statusOf(m)==='active'?'':'ml-auto'} disabled={busy} onClick={()=>void drop(m.id)} aria-label={t('memory.delete')}><Trash2 size={16}/></Button></div>
      {editingId===m.id?<div className="grid gap-2">
       <TextArea rows={4} aria-label={t('memory.edit')} value={editText} onChange={event=>setEditText(event.target.value)}/>
       <p className="text-ui-tiny text-muted">{t('memory.editNote')}</p>
       <div className="flex flex-wrap gap-2"><Button type="button" variant="primary" disabled={busy||!editText.trim()||editText.trim()===m.text.trim()} onClick={()=>void correct(m.id)}><Check size={14}/> {t('memory.update')}</Button><Button type="button" variant="ghost" disabled={busy} onClick={()=>{setEditingId('');setEditText('')}}>{t('memory.cancel')}</Button></div>
      </div>:<p className="whitespace-pre-wrap">{m.text}</p>}
-     <div className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted"><span>{t('memory.source')} {sourceLabels[m.source??'user']?t(sourceLabels[m.source??'user'] as LocaleKey):t('memory.time.none')}</span><span>{t('memory.importance')} {typeof m.importance==='number'?m.importance.toFixed(2):t('memory.time.none')}</span><span>{t('memory.lastUsed')} {displayTime(m.lastUsedAt)}</span></div>
+     <details className="mt-2 text-xs text-muted"><summary className="cursor-pointer">{locale==='en'?'More':'자세히'}</summary>
+     <div className="mt-2 flex flex-wrap gap-x-3"><span>{t('memory.source')} {sourceLabels[m.source??'user']?t(sourceLabels[m.source??'user'] as LocaleKey):t('memory.time.none')}</span><span>{t('memory.importance')} {typeof m.importance==='number'?m.importance.toFixed(2):t('memory.time.none')}</span><span>{t('memory.lastUsed')} {displayTime(m.lastUsedAt)}</span></div>
      <details className="mt-2 text-xs text-ink-muted"><summary className="cursor-pointer">{t('memory.evidence')}</summary><div className="mt-2 grid gap-2 break-all"><span>{t('memory.created')} {displayTime(m.createdAt)}</span>{m.validFrom&&<span>{t('memory.validFrom')} {displayTime(m.validFrom)}</span>}{m.validUntil&&<span>{t('memory.validUntil')} {displayTime(m.validUntil)}</span>}{m.supersededAt&&<span>{t('memory.supersededAt')} {displayTime(m.supersededAt)}</span>}{m.supersededBy&&<span>{t('memory.supersededBy')} <code>{m.supersededBy}</code></span>}{m.changeKind&&<span>{t('memory.changeKind')} {statusLabel(m.changeKind)}</span>}<span>{t('memory.verification')} {m.verification==='source_quote'?t('memory.verification.sourceQuote'):t('memory.time.none')}</span>{m.partitionKey&&<span>{t('memory.workspace')} {m.partitionKey}</span>}{m.sessionId&&<span>{t('memory.sessionId')} {m.sessionId}</span>}{m.sourceMessageIds?.length?<><span>{t('memory.sourceMessages')}</span><SourceEvidence ids={m.sourceMessageIds}/></>:null}{m.sourceAttachmentIds?.length?<div className="grid gap-1"><span>{t('memory.attachments')}</span>{m.sourceAttachmentIds.map(id=><a key={id} className="text-brand-warm underline" href={'/api/attachments/'+encodeURIComponent(id)+'/content'} target="_blank" rel="noreferrer">{m.attachmentName||id}</a>)}</div>:null}{m.evidenceQuote&&<blockquote>{m.evidenceQuote}</blockquote>}{m.changeSourceMessageIds&&m.changeSourceMessageIds.length>0&&<><span>{t('memory.changeSource')}</span><SourceEvidence ids={m.changeSourceMessageIds}/></>}{m.changeEvidenceQuote&&<blockquote>{m.changeEvidenceQuote}</blockquote>}{m.archiveReason||m.forgetReason?<span>{t('memory.archiveReason')} {m.archiveReason??m.forgetReason}</span>:null}{m.expiresAt&&<span>{t('memory.expires')} {displayTime(m.expiresAt)}</span>}</div></details>
      <MemoryTransitionHistory id={m.id}/>
-    </Panel>)}</div>
+     </details>
+    </article>)}</div>
     {filtered.length>visibleLimit&&<Button variant="secondary" className="w-full" onClick={()=>setVisibleLimit(value=>value+40)}>{t('memory.showMore',{count:filtered.length-visibleLimit})}</Button>}
     {!filtered.length&&<Panel className="p-6 text-center text-sm text-muted">{memories.loading?t('memory.loading'):t('memory.empty')}</Panel>}
    </div>

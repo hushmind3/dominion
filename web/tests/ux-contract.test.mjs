@@ -214,3 +214,18 @@ test('chat header and composer hide model and mode pickers',()=>{
  assert.match(chat,/extraControls=\{<>[\s\S]*대화 모드 및 에이전트 선택[\s\S]*<ModelPicker[\s\S]*<ReasoningSelect[\s\S]*chat\.localModel/)
  assert.match(read('../src/components/ConversationSettings.tsx'),/extraControls\?:ReactNode/)
 })
+
+// Front loop2: explore + library interiors stay consumer-quiet — white,
+// narrow column, short tab words, creation form and filters/meta folded.
+test('explore and library interiors stay quiet',()=>{
+ const market=read('../src/pages/Market.tsx')
+ assert.match(market,/bg-white/)
+ assert.match(market,/max-w-3xl/)
+ assert.doesNotMatch(market,/AI 트렌드/)
+ const memory=read('../src/pages/Memory.tsx')
+ assert.match(memory,/max-w-3xl/)
+ assert.match(memory,/adding/)
+ assert.match(memory,/divide-y/)
+ assert.doesNotMatch(memory,/xl:grid-cols-2/)
+ assert.doesNotMatch(memory,/학습 기록|기본 지시문/)
+})
