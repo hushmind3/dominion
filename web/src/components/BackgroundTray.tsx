@@ -214,8 +214,14 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,collapse
   outcome==='stopped'&&running===0&&pending===0?(en?'Stopped':'중단됐어요'):'',
   outcome==='failed'&&running===0&&pending===0?(en?'Needs a look':'확인이 필요해요'):'',
  ].filter(Boolean).join(' · ')
+ // Failed and halted rows are a decision queue, like approvals:
+ // longest-waiting first, so the oldest halt is visible, not buried
+ // past the five rows behind fresh ones. A missing timestamp sorts
+ // last but is never dropped. Active and done stay newest first.
  const sortedJobs=[...jobs]
-  .sort((a,b)=>rank(a)-rank(b)||stamp(b).localeCompare(stamp(a)))
+  .sort((a,b)=>rank(a)-rank(b)||(rank(a)<=1
+   ?(stamp(a)||'9999').localeCompare(stamp(b)||'9999')
+   :stamp(b).localeCompare(stamp(a))))
  const rows=sortedJobs.slice(0,5)
  // Parallel work past the visible five is counted, not hidden: the
  // label already says how many run, and the overflow line says how
