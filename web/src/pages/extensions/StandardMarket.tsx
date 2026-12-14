@@ -8,7 +8,7 @@ import {Blocks,Check,ExternalLink,LoaderCircle,PackagePlus,Search} from 'lucide-
 import {get,post} from '../../api'
 import {Button,TextInput} from '../../components/Primitives'
 import {installStatusClass,marketLabelClass,marketLinkClass,marketMetaClass} from './catalog/uiClasses'
-import {Notice,useRemote} from '../../components/UI'
+import {Notice,useRemote,Folded} from '../../components/UI'
 import {useLocale} from '../../i18n'
 import {tx} from '../../i18n/uiExtra'
 
@@ -67,7 +67,7 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
 
  return <section aria-label={tx('stdmarket.standard.marketplaces.5ca757')} className="rounded-2xl border border-divider bg-white p-3 sm:p-4">
   {!manifest&&<p className="m-0 text-ui-xs text-muted">{tx('stdmarket.ask.in.chat.to.connect.4b18a1')}</p>}
-  <details className="mt-2"><summary className="cursor-pointer text-ui-tiny text-muted">{tx('stdmarket.add.by.address.d83903')}</summary>
+  <Folded className="mt-2" label={tx('stdmarket.add.by.address.d83903')}>
   <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={event=>{event.preventDefault();void load(source)}}>
    <span className={marketLabelClass+' shrink-0 whitespace-nowrap'}><Blocks size={15}/>{tx('stdmarket.external.marketplace.f702d3')}</span>
    <TextInput aria-label={tx('stdmarket.marketplace.repository.or.manifest.url.192aa8')}
@@ -78,7 +78,7 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
     {loading?<LoaderCircle size={14} className="animate-spin"/>:<Search size={14}/>}{tx('stdmarket.load.b2ad33')}
    </Button>
    {installed>0&&<span className={marketMetaClass+' shrink-0'}>{tx('stdmarket.installed.plugins.cbfb64')} {installed}</span>}
-  </form></details>
+  </form></Folded>
   {error&&<Notice message={error}/>}
   {manifest&&<div className="mt-3">
    <div className="flex flex-wrap items-center gap-2 text-ui-xs">

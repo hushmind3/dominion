@@ -3,7 +3,7 @@ import {BadgeCheck,Check,ChevronRight,LoaderCircle,Plus,Settings,X} from 'lucide
 import {get,post} from '../../api'
 import {Button} from '../../components/Primitives'
 import {DialogBackdrop,DialogPanel} from '../../components/Dialog'
-import {Notice,useRemote} from '../../components/UI'
+import {Notice,useRemote,Folded} from '../../components/UI'
 import {ChatRichText} from '../../components/ChatRichText'
 import {useLocale} from '../../i18n'
 import {tx} from '../../i18n/uiExtra'
@@ -59,7 +59,7 @@ export function PluginCatalog({initialInstalledOnly=false}:{initialInstalledOnly
     <div className="divide-y divide-divider">{gridItems.map(item=><PluginCard key={item.name} item={item} operation={operations.entries.get(item.name)} onOpen={()=>setSelected(item)} onInstall={()=>void install(item)} onProgress={()=>setProgress(item.name)}/>)}</div>
    </section>}
    {!catalog.loading&&!choosable.length&&<p role="status" className="p-6 text-center text-muted">{catalog.error||catalog.offline?(tx('plugcat.the.market.cannot.be.reached.right.c0b096')):(tx('plugcat.no.plugins.in.this.category.yet.e7e508'))}</p>}
-   <details className="mt-4"><summary className="cursor-pointer text-ui-tiny text-muted">{tx('plugcat.more.4bab2d')}</summary><div className="mt-3 flex flex-wrap items-center gap-2">
+   <Folded className="mt-4" label={tx('plugcat.more.4bab2d')}><div className="mt-3 flex flex-wrap items-center gap-2">
     <select aria-label={tx('plugcat.plugin.category.330e42')} value={filter} onChange={e=>setFilter(e.target.value)} className="min-h-9 rounded-xl border border-divider bg-surface-raised px-2 text-ui-xs text-ink">
      <option value="all">{tx('plugcat.all.6a7208')}</option>
      <option value="featured">{tx('plugcat.featured.ae31ad')}</option>
@@ -67,7 +67,7 @@ export function PluginCatalog({initialInstalledOnly=false}:{initialInstalledOnly
      {catalog.categories.map(category=><option key={category.slug} value={category.slug}>{category.label}</option>)}
     </select>
     <Button variant="ghost" size="sm" aria-label={tx('plugcat.plugin.administration.c1e06f')} onClick={()=>setAdministration(true)}><Settings size={15}/>{tx('plugcat.manage.bf58d1')}</Button>
-   </div></details>
+   </div></Folded>
    {catalog.hasMore&&<div className="my-5 text-center"><Button variant="secondary" disabled={catalog.moreBusy} onClick={()=>void catalog.loadMore()}>{catalog.moreBusy?<LoaderCircle size={16} className="animate-spin"/>:null}{tx('plugcat.show.more.25911d')}</Button></div>}
    </>
   </div>}
@@ -105,9 +105,9 @@ function PluginDetails({item,onBack,onChanged,onInstall,operation,onProgress}:{i
  return <div className={'grid min-h-0 flex-1 overflow-hidden '+(asking?'grid-cols-[minmax(0,1fr)_clamp(360px,31vw,640px)] max-[1050px]:grid-cols-[minmax(0,1fr)_360px] max-[760px]:grid-cols-[minmax(0,1fr)]':'grid-cols-[minmax(0,1fr)]')}><div className={'min-w-0 overflow-auto px-4 pt-4 pb-6 sm:px-6 '+(asking?'max-[760px]:hidden':'')}><nav className="mb-4 flex items-center gap-3 text-ui-base text-muted" aria-label={tx('plugcat.plugin.navigation.bf467f')}><Button variant="bare" className="shrink-0 hover:text-ink-soft" onClick={onBack}>{tx('plugcat.plugins.ab2e26')}</Button><ChevronRight size={16} className="shrink-0"/><span className="min-w-0 truncate">{item.displayName||item.name}</span></nav><section className="w-full min-w-0"><div className="mb-5 flex flex-wrap items-start gap-5"><PluginArtwork item={item} large/><div className="min-w-0"><h1 className="text-ui-heading font-[720] leading-[1.25] tracking-[-0.03em]">{item.displayName||item.name}</h1><p className="mt-[15px] text-ui-emphasis text-muted">{item.ownerHandle?'@'+item.ownerHandle:item.host?.packageName||'Dominion'} {item.ownerOfficial&&<BadgeCheck className="inline size-5 text-ink-soft"/>}</p><p className="mt-3 max-w-[720px] text-ui-emphasis leading-[1.75] text-muted">{item.summary}</p><div className="mt-4 flex flex-wrap items-center gap-2.5">{!item.installed&&installable(item)&&<InstallButton operation={operation} onInstall={onInstall} onProgress={onProgress}/>}<Button onClick={()=>setAsking(true)}>{tx('plugcat.ask.about.this.plugin.9a9956')}</Button>{item.host&&<><Button variant="secondary" disabled={busy} onClick={()=>void action('plugins.setEnabled',{pluginId:item.host!.id,enabled:!item.enabled})}>{item.enabled?(tx('algo.disable.9b81f6')):(tx('skilllib.enable.f0c476'))}</Button>{item.host.removable&&<Button variant="secondary" disabled={busy} onClick={()=>void action('plugins.uninstall',{pluginId:item.host!.id})}>{tx('skilllib.remove.d4be5a')}</Button>}<Button variant="secondary" size="icon" aria-label={tx('plugcat.plugin.settings.d7eea8')} onClick={()=>setSettings(value=>!value)}><Settings size={20}/></Button></>}</div></div></div>
   <Notice message={error||detail.error} onRetry={()=>void detail.reload()}/>{detail.loading&&<p role="status" className="my-4 text-muted">{tx('plugcat.loading.plugin.contents.ca335a')}</p>}
   {settings&&item.host&&<Suspense fallback={null}><PluginConfiguration id={item.host.id} onChanged={onChanged}/></Suspense>}
-  {item.connection&&item.installed&&<details className="my-4"><summary className="cursor-pointer text-ui-tiny text-muted">{tx('plugcat.connection.details.ab30a5')}</summary><Suspense fallback={null}><McpPluginSettings connection={item.connection} onChanged={onChanged} onRemoved={onBack}/></Suspense></details>}
+  {item.connection&&item.installed&&<Folded className="my-4" label={tx('plugcat.connection.details.ab30a5')}><Suspense fallback={null}><McpPluginSettings connection={item.connection} onChanged={onChanged} onRemoved={onBack}/></Suspense></Folded>}
   {item.connection&&!item.installed&&installable(item)&&<p className="my-4 text-sm text-muted">{tx('plugcat.install.it.to.connect.and.use.d9fc1c')}</p>}
-  {item.appId&&item.installed&&<details className="my-4"><summary className="cursor-pointer text-ui-tiny text-muted">{tx('plugcat.more.4bab2d')}</summary><Suspense fallback={null}><SdkExtensionsPanel appId={item.appId}/></Suspense></details>}
+  {item.appId&&item.installed&&<Folded className="my-4" label={tx('plugcat.more.4bab2d')}><Suspense fallback={null}><SdkExtensionsPanel appId={item.appId}/></Suspense></Folded>}
   {item.nativeKind&&<p className="my-4 text-sm text-muted">{tx('plugcat.built.in.feature.manage.it.in.e9a53a')}</p>}
   {contents.length>0&&<section className="min-w-0"><h2 className="mb-3 border-b border-divider pb-2 text-ui-lg font-semibold">{tx('plugcat.included.features.b87fa8')}</h2>{contents.map(group=><div key={group.name} className="mb-6"><h3 className="mb-3 text-sm text-muted">{group.name} · {group.items.length}</h3><ul className="divide-y divide-divider">{group.items.map((surface,index)=><li key={index} className="py-4"><strong className="text-sm">{typeof surface==='string'?surface:surface.name||('id' in surface?surface.id:undefined)}</strong>{typeof surface!=='string'&&surface.description&&<p className="mt-2 text-sm leading-6 text-muted">{surface.description}</p>}</li>)}</ul></div>)}</section>}
   {detail.value.readme&&<section className="mt-5 min-w-0"><h2 className="mb-3 border-b border-divider pb-2 text-ui-lg font-semibold">{tx('plugcat.readme.0446cd')}</h2><ChatRichText text={detail.value.readme}/></section>}

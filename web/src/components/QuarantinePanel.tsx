@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {RefreshCw,ShieldAlert} from 'lucide-react'
 import {post} from '../api'
 import {Button} from './Primitives'
-import {useRemote} from './UI'
+import {useRemote,ErrorText,SectionCard} from './UI'
 import {tx} from '../i18n/uiExtra'
 
 // Review queue for quarantined MCP tool descriptions. Tools whose
@@ -71,7 +71,7 @@ export function QuarantinePanel(){
   </section>
  }
 
- return <section className="mt-4 rounded-xl border border-divider bg-white px-4 py-3">
+ return <SectionCard>
   <div className="mb-2 flex flex-wrap items-center gap-2">
    <ShieldAlert size={16} className="text-muted"/>
    <h2 className="text-ui-sm font-bold">{tx('quarantine.review.quarantined.mcp.tools.d31f8f')}</h2>
@@ -86,8 +86,7 @@ export function QuarantinePanel(){
   <p className="mb-2 text-ui-tiny text-muted">
    {tx('quarantine.these.tools.are.hidden.from.the.model.becaus.05d0c0')}
   </p>
-  {(error||queue.error)&&<p role="alert"
-   className="mb-2 text-ui-xs text-status-danger">{error||queue.error}</p>}
+  <ErrorText>{error||queue.error}</ErrorText>
   {notice&&<p role="status" className="mb-2 text-ui-xs text-muted">{notice}</p>}
   {queue.loading&&!items.length
    ?<p role="status" className="text-ui-xs text-muted">{tx('quarantine.loading.c78656')}</p>
@@ -119,5 +118,5 @@ export function QuarantinePanel(){
       </div>
      })}
     </div>}
- </section>
+ </SectionCard>
 }

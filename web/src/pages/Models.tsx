@@ -2,7 +2,7 @@ import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react'
 import {Check,Cloud,HardDrive,KeyRound,LogIn,Plus,RefreshCw,Search,Settings2,ShieldCheck,Sparkles,X} from 'lucide-react'
 import {Provider,del,get,post} from '../api'
 import {Button,PresetChoice,TextInput,SelectInput} from '../components/Primitives'
-import {FormField,Notice,refresh,useRemote} from '../components/UI'
+import {FormField,Notice,refresh,useRemote,Folded} from '../components/UI'
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
 import {DominionCloudAccount} from '../components/DominionCloudAccount'
 import {ModelPicker} from '../components/ModelPicker'
@@ -424,13 +424,13 @@ export function ModelHub(){
      <FormField label={t('models.dlg.connectionName')} hint={t('models.dlg.connectionNameHint')}><TextInput value={name} onChange={e=>setName(e.target.value)} placeholder={t('models.dlg.connectionNamePlaceholder')}/></FormField>
      <FormField label={t('models.dlg.serverUrl')}><TextInput value={baseUrl} onChange={e=>setBaseUrl(e.target.value)} placeholder="http://127.0.0.1:1234/v1"/></FormField>
      {baseUrl.includes('ACCOUNT_ID')&&<FormField label={t('models.dlg.accountId')} hint={t('models.dlg.accountIdHint')}><TextInput value={accountId} onChange={e=>setAccountId(e.target.value)} placeholder="a1b2c3d4e5f6..."/></FormField>}
-     <details><summary className="cursor-pointer text-ui-tiny text-muted">{tx('models.details.744c6c')}</summary><div className="mt-3 grid gap-3">
+     <Folded label={tx('models.details.744c6c')}><div className="mt-3 grid gap-3">
      <FormField label={t('models.dlg.apiMode')}><SelectInput value={kind} onChange={e=>setKind(e.target.value)}><option value="openai">{t('models.dlg.openaiCompat')}</option><option value="anthropic">Anthropic</option><option value="codex">{tx('models.codex.account.login.17e44c')}</option><option value="ollama">Ollama</option></SelectInput></FormField>
      {kind==='codex'&&edit&&<FormField label={tx('models.codex.default.model.f15e60')} hint={tx('models.choose.from.your.account.model.list.if.no.mo.c37878')}><ModelPicker providerId={edit.id} catalogue={editModels} value={defaultModel} onChange={model=>{setDefaultModel(model);setDefaultEffort('')}} className="w-full"/></FormField>}
      <FormField label={t('chat.reasoningEffort')} hint={tx('models.the.default.used.when.an.agent.or.conversati.f02c0c')}><ReasoningSelect value={defaultEffort} onChange={setDefaultEffort} model={editModels.value.find(item=>item.id===(defaultModel||edit?.model))} requireCatalog={kind==='codex'}/></FormField>
-     </div></details>
+     </div></Folded>
      {kind!=='codex'&&<FormField label={t('models.dlg.apiKey')}><TextInput type="password" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder={edit?.hasKey?t('models.dlg.keepKey'):t('models.dlg.keyIfNeeded')}/></FormField>}
-     <details><summary className="cursor-pointer text-ui-tiny text-muted">{tx('models.show.more.dcd42d')}</summary><div className="mt-3 grid gap-3">
+     <Folded label={tx('models.show.more.dcd42d')}><div className="mt-3 grid gap-3">
      <label className="flex items-center gap-2 text-ui-xs"><TextInput type="checkbox" checked={local} onChange={e=>setLocal(e.target.checked)}/> {t('models.dlg.localServer')}</label>
      <label className="flex items-center gap-2 text-ui-xs"><TextInput type="checkbox" checked={vision} onChange={e=>setVision(e.target.checked)}/> {t('models.dlg.vision')}</label>
      <p className="-mt-2 text-ui-tiny leading-5 text-muted">{t('models.dlg.visionHint')}</p>
@@ -449,9 +449,9 @@ export function ModelHub(){
         :<TextInput value={modelId} onChange={e=>setModelId(e.target.value)} placeholder={t('models.dlg.modelIdPlaceholder')}/>}
       </FormField>}
      </div>}
-     </div></details>
+     </div></Folded>
     </>}
-    <details><summary className="cursor-pointer text-ui-tiny text-muted">{tx('models.default.model.speed.d049af')}</summary><div className="mt-3 grid gap-3">
+    <Folded label={tx('models.default.model.speed.d049af')}><div className="mt-3 grid gap-3">
     {kind!=='codex'&&<FormField label={tx('models.default.model.4e1425')} hint={tx('models.after.registering.a.key.choose.from.the.mode.46ef80')}>
      <div className="grid gap-2">
       {edit?.hasKey&&baseUrl.trim()===edit.baseUrl&&kind===edit.kind&&<ModelPicker providerId={edit.id} value={defaultModel} onChange={setDefaultModel} className="w-full"/>}
@@ -459,7 +459,7 @@ export function ModelHub(){
      </div>
     </FormField>}
     <FormField label={t('models.dlg.rpm')} hint={t('models.dlg.rpmHint')}><PresetChoice ariaLabel={t('models.dlg.rpm')} value={rpm||'0'} onChange={setRpm} options={[{value:'2',label:t('preset.freeTier')},{value:'30',label:t('preset.normal')},{value:'0',label:t('preset.unlimited')}]}/></FormField>
-    </div></details>
+    </div></Folded>
     {error&&<Notice message={error}/>}
     {testResult&&<div className={'rounded-xl border px-3 py-2 text-ui-xs '+(testResult.ok?'border-divider bg-surface-soft text-status-success':'border-divider-strong bg-surface-soft text-brand-warm')}>{testResult.message}</div>}
    </div>

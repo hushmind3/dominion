@@ -668,3 +668,37 @@ test('stage12 dead code guards',()=>{
  assert.match(cloud,/nativeGoogleFlightKey/,'cloud flight key constant used')
  assert.doesNotMatch(cloud,/'dominion_cloud_google_native_flight'/,'cloud flight key literal not duplicated')
 })
+
+// Front stage13: copied UI patterns merged into shared components
+// (Folded/SuccessNotice/ErrorText/SectionCard in components/UI.tsx).
+// Dirty parallel files (Chat/StageHijPanels/TrendFeed) still carry
+// their own copies and are intentionally not guarded here.
+test('stage13 shared UI pattern guards',()=>{
+ const ui=read('../src/components/UI.tsx')
+ for(const name of ['Folded','SuccessNotice','ErrorText','SectionCard'])
+  assert.match(ui,new RegExp(`export function ${name}\\b`),`UI exports ${name}`)
+ for(const file of ['../src/pages/Rooms.tsx','../src/pages/Models.tsx',
+  '../src/pages/Operations.tsx','../src/pages/extensions/PluginCatalog.tsx',
+  '../src/pages/extensions/SkillLibrary.tsx','../src/pages/extensions/StandardMarket.tsx']){
+  const src=read(file)
+  assert.match(src,/<Folded[ >]/,`${file}: uses Folded`)
+  assert.doesNotMatch(src,/<summary className="cursor-pointer text-ui-tiny text-muted">/,`${file}: no copied folded summary`)
+ }
+ for(const file of ['../src/pages/Agents.tsx','../src/pages/Memory.tsx',
+  '../src/pages/Channels.tsx','../src/pages/Operations.tsx','../src/pages/operations/Backup.tsx']){
+  const src=read(file)
+  assert.match(src,/<SuccessNotice>/,`${file}: uses SuccessNotice`)
+  assert.doesNotMatch(src,/bg-status-success-surface p-3/,`${file}: no copied success banner`)
+ }
+ for(const file of ['../src/components/PendingApprovalsPanel.tsx',
+  '../src/components/QuarantinePanel.tsx','../src/components/SearchConnectPanel.tsx',
+  '../src/components/SessionProfilesPanel.tsx']){
+  const src=read(file)
+  assert.match(src,/<ErrorText>/,`${file}: uses ErrorText`)
+  assert.doesNotMatch(src,/className="mb-2 text-ui-xs text-status-danger"/,`${file}: no copied error line`)
+ }
+ for(const file of ['../src/components/QuarantinePanel.tsx',
+  '../src/components/SearchConnectPanel.tsx','../src/components/SessionProfilesPanel.tsx']){
+  assert.match(read(file),/<SectionCard>/,`${file}: uses SectionCard`)
+ }
+})

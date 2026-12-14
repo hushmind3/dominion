@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react'
 import {BookOpenText, Check, Pencil, Plus, Trash2} from 'lucide-react'
 import {del, post, type Agent} from '../api'
 import {Button, TextInput, TextArea, SelectInput} from '../components/Primitives'
-import {Action, FormField, Notice, Panel, Subheading, useRemote} from '../components/UI'
+import {Action, FormField, Notice, Panel, Subheading, useRemote,SuccessNotice} from '../components/UI'
 import {LearningRecords} from './memory/LearningRecords'
 import {LearningReview} from './memory/LearningReview'
 import {t,useLocale,type LocaleKey} from '../i18n'
@@ -108,7 +108,7 @@ export function MemoryPage(){
    </button>
   </nav>
   <Notice message={error||memories.error||agents.error}/>
-  {notice&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-status-success/30 bg-status-success-surface p-3 text-sm text-status-success"><Check size={16}/>{notice}</div>}
+  <SuccessNotice>{notice}</SuccessNotice>
   {tab==='systemPrompt'?<SystemPromptPanel/>:tab==='learning'?<><LearningReview/><LearningRecords/></>:<>
   <div className="grid grid-cols-1 gap-5">
    {!adding?<Button variant="ghost" className="justify-self-start text-muted" onClick={()=>setAdding(true)}><Plus size={16}/> {t('memory.new')}</Button>:

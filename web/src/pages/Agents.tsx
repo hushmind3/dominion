@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Check, FolderInput, Plus, Settings2, UsersRound } from "lucide-react";
+import { FolderInput, Plus, Settings2, UsersRound } from "lucide-react";
 import { Agent, Provider, Room, del, get, post } from "../api";
 import { useProviderModels } from "../hooks/useProviderModels";
-import { Action, Notice, refresh, useRemote } from "../components/UI";
+import { Action, Notice, refresh, useRemote, SuccessNotice} from "../components/UI";
 import { t, useLocale } from "../i18n";
 import { tx } from "../i18n/uiExtra";
 import { agentAccents as accents } from "./agents/accents";
@@ -160,12 +160,7 @@ export function AgentsPage() {
         </div>}
       </nav>
       {tab === "channels" ? <ChannelsPanel embedded /> : <>
-      {bulkNotice && (
-        <div className="my-3 flex items-center gap-2 rounded-xl border border-status-success/30 bg-status-success-surface p-3 text-sm text-status-success">
-          <Check size={16} />
-          {bulkNotice}
-        </div>
-      )}
+      <SuccessNotice>{bulkNotice}</SuccessNotice>
       {bulkWarning && (
         <div
           role="status"

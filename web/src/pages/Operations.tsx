@@ -1,13 +1,13 @@
 import {StatusPill} from '../components/StatusPill'
 import {Button,TextInput,SelectInput} from '../components/Primitives'
 import {lazy,Suspense,useEffect,useRef,useState} from 'react'
-import {Activity,Check,KeyRound,Lock,RefreshCw,Shield,Sparkles,TerminalSquare,Workflow} from 'lucide-react'
+import {Activity,KeyRound,Lock,RefreshCw,Shield,Sparkles,TerminalSquare,Workflow} from 'lucide-react'
 import {get,post,setAuthToken} from '../api'
 import {t,useLocale,setLocale,formatDateTime,auditEventLabel} from '../i18n'
 import {translateError} from '../i18n/errors'
 import {tx} from '../i18n/uiExtra'
 import {statusLabel} from '../components/StatusPill'
-import {Action,Empty,FormField,Headline,Notice,Panel,Subheading,refresh,useRemote} from '../components/UI'
+import {Action,Empty,FormField,Headline,Notice,Panel,Subheading,refresh,useRemote,Folded,SuccessNotice} from '../components/UI'
 import {JobWorkflowCard} from '../components/JobWorkflowCard'
 import {formatRunEventDetail} from '../runEventPresentation'
 import {PendingApprovalsPanel} from '../components/PendingApprovalsPanel'
@@ -109,8 +109,7 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
   <span className="min-w-0"><strong className="block text-ui-xs">{label}</strong>
   <small className="mt-0.5 block text-ui-tiny text-muted">{desc}</small></span></label>)}
  </div>
- <details className="mt-4">
-  <summary className="cursor-pointer text-ui-tiny text-muted">{t('ops.perm.killSummary')}</summary>
+ <Folded className="mt-4" label={t('ops.perm.killSummary')}>
   <label className="mt-2 flex cursor-pointer items-start gap-3 rounded-xl border border-divider-soft p-3">
    <input type="checkbox" className="mt-0.5" checked={Boolean(policy.value.killSwitch)}
     disabled={policySaving||policy.loading||Boolean(policy.error)}
@@ -118,7 +117,7 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
    <span className="min-w-0"><strong className="block text-ui-xs">{t('ops.perm.killTitle')}</strong>
    <small className="mt-0.5 block text-ui-tiny text-muted">{t('ops.perm.killDesc')}</small></span>
   </label>
- </details></Panel></>}
+ </Folded></Panel></>}
     
     {settingsTab==='remote'&&<><Panel className="min-w-0 p-5"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)}/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action><RelayPanel/></Panel><Suspense fallback={null}><RemoteWorkPanel/></Suspense></>}
     {settingsTab==='backup'&&<Suspense fallback={null}><BackupPanel/></Suspense>}
@@ -134,7 +133,7 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
   </div>
  </>}
  {(error||policy.error)&&<Notice message={error||policy.error}/>}
- {message&&<div className="my-3 flex items-center gap-2 rounded-xl border border-status-success/30 bg-status-success-surface p-3 text-sm text-status-success"><Check size={16}/>{message}</div>}
+ <SuccessNotice>{message}</SuccessNotice>
  
  </div>
 }

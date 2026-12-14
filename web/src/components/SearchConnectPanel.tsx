@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {Search} from 'lucide-react'
 import {post} from '../api'
 import {Button} from './Primitives'
-import {useRemote} from './UI'
+import {useRemote,ErrorText,SectionCard} from './UI'
 import {useLocale} from '../i18n'
 import {tx} from '../i18n/uiExtra'
 
@@ -35,7 +35,7 @@ export function SearchConnectPanel(){
   }finally{setBusy('')}
  }
 
- return <section className="mt-4 rounded-xl border border-divider bg-white px-4 py-3">
+ return <SectionCard>
   <div className="mb-1 flex flex-wrap items-center gap-2">
    <Search size={16} className="text-muted"/>
    <h2 className="text-ui-sm font-bold">{tx('srchconn.connect.fast.search.acaabe')}</h2>
@@ -43,7 +43,7 @@ export function SearchConnectPanel(){
   <p className="mb-2 text-ui-xs text-muted">
    {remote.value.message||tx('srchconn.free.search.works.right.away.even.withou.1af281')}
   </p>
-  {error&&<p className="mb-2 text-ui-xs text-status-danger">{error}</p>}
+  <ErrorText>{error}</ErrorText>
   <ul className="divide-y divide-divider">
    {providers.map(provider=><li key={provider.id}
     className="flex flex-wrap items-center gap-2 py-2 text-ui-xs">
@@ -66,5 +66,5 @@ export function SearchConnectPanel(){
     </span>
    </li>)}
   </ul>
- </section>
+ </SectionCard>
 }

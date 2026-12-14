@@ -1,6 +1,6 @@
 import {t} from '../i18n'
 import React,{useCallback,useEffect,useRef,useState} from 'react'
-import {Plus} from 'lucide-react'
+import {Check,Plus} from 'lucide-react'
 import {get} from '../api'
 import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
 import {Button} from './Primitives'
@@ -97,3 +97,22 @@ export const refresh=(...targets:string[])=>{
  }))
 }
 export function Notice({message,onRetry,retrying=false}:{message:string;onRetry?:()=>void;retrying?:boolean}){return message?<div role="alert" className="my-3 flex items-center justify-between gap-3 rounded-lg border border-status-danger/30 bg-status-danger-surface px-3 py-2 text-ui-xs text-status-danger"><span>{message}</span>{onRetry&&<Button variant="ghost" size="sm" disabled={retrying} onClick={onRetry}>{retrying?'…':t('common.retry')}</Button>}</div>:null}
+
+/** Folded detail block: one quiet summary line, content behind it.
+ * Consumer screens hide secondary controls here instead of stacking
+ * them on the default surface. */
+export function Folded({label,children,className='',summaryClassName='cursor-pointer text-ui-tiny text-muted'}:{label:React.ReactNode;children:React.ReactNode;className?:string;summaryClassName?:string}){
+ return <details className={className||undefined}><summary className={summaryClassName}>{label}</summary>{children}</details>
+}
+/** Success banner shared by pages that report a finished action. */
+export function SuccessNotice({children}:{children:React.ReactNode}){
+ return children?<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-status-success/30 bg-status-success-surface p-3 text-sm text-status-success"><Check size={16}/>{children}</div>:null
+}
+/** Inline error line under a panel heading. */
+export function ErrorText({children}:{children:React.ReactNode}){
+ return children?<p role="alert" className="mb-2 text-ui-xs text-status-danger">{children}</p>:null
+}
+/** White section card used by settings-side panels. */
+export function SectionCard({children,className='mt-4 rounded-xl border border-divider bg-white px-4 py-3'}:{children:React.ReactNode;className?:string}){
+ return <section className={className}>{children}</section>
+}

@@ -8,7 +8,7 @@ import {DialogBackdrop,DialogPanel} from '../components/Dialog'
 import {StatusPill} from '../components/StatusPill'
 import {Button,TextInput,SelectInput} from '../components/Primitives'
 import {del,post} from '../api'
-import {Action,FormField,Notice,Panel,useRemote} from '../components/UI'
+import {Action,FormField,Notice,Panel,useRemote,SuccessNotice} from '../components/UI'
 import {t,useLocale,type LocaleKey} from '../i18n'
 import {tx} from '../i18n/uiExtra'
 import {
@@ -324,7 +324,7 @@ export function ChannelsPanel({embedded=false}:{embedded?:boolean}={}){
    {registry.error&&<Notice message={t('conn.catalogUnavailable')}/>}
    {channels.error&&<Notice message={channels.error}/>}
    {error&&!editor&&<Notice message={error}/>}
-   {info&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-status-success/30 bg-status-success-surface p-3 text-xs text-status-success"><Check size={16}/>{info}</div>}
+   <SuccessNotice>{info}</SuccessNotice>
    <div className="mb-4 grid gap-3">
     <div className="flex min-w-0 items-center gap-2 rounded-xl border border-divider bg-white px-3 py-1">
      <Search size={17} className="shrink-0 text-muted"/>

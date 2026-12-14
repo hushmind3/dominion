@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {ShieldCheck,ShieldAlert} from 'lucide-react'
 import {post,type Approval} from '../api'
 import {Button} from './Primitives'
-import {useRemote} from './UI'
+import {useRemote,ErrorText} from './UI'
 import {formatRunEventDetail} from '../runEventPresentation'
 import {formatDateTime,t,useLocale} from '../i18n'
 import {tx} from '../i18n/uiExtra'
@@ -68,8 +68,8 @@ export function PendingApprovalsPanel(){
     onClick={()=>void pending.reload()} disabled={!!busyId}>{t('ops.refresh')}</Button>
   </div>
   {pending.loading&&!pending.value.length&&<p role="status" className="text-ui-xs text-muted">{t('common.processing')}</p>}
-  {pending.error&&<p role="alert" className="mb-2 text-ui-xs text-status-danger">{pending.error}</p>}
-  {error&&<p role="alert" className="mb-2 text-ui-xs text-status-danger">{error}</p>}
+  <ErrorText>{pending.error}</ErrorText>
+  <ErrorText>{error}</ErrorText>
   {notice&&<p role="status" className="mb-2 text-ui-xs text-muted">{notice}</p>}
   <div className="space-y-2">
    {pending.value.slice(0,20).map(item=><article key={item.id}

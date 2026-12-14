@@ -1,8 +1,8 @@
 import {useRef,useState} from 'react'
-import {Archive, Check, KeyRound, RefreshCw, RotateCcw, ShieldAlert, TriangleAlert} from 'lucide-react'
+import {Archive, KeyRound, RefreshCw, RotateCcw, ShieldAlert, TriangleAlert} from 'lucide-react'
 import {post} from '../../api'
 import {Button, TextInput} from '../../components/Primitives'
-import {Action, Notice, Panel, StateTag, Subheading, useRemote} from '../../components/UI'
+import {Action, Notice, Panel, StateTag, Subheading, useRemote,SuccessNotice} from '../../components/UI'
 import {formatDateTime, t} from '../../i18n'
 type Backup = {name: string; path: string; bytes: number; encrypted: boolean; modifiedAt?: string}
 type KeyStatus = {activeVersion?: number; versions?: number[]; error?: string}
@@ -139,7 +139,7 @@ export function BackupPanel() {
       {t('ops.backup.keepOld')}
     </label>
     {error && <Notice message={error}/>}
-    {message && <div className="my-3 flex items-center gap-2 rounded-xl border border-status-success/30 bg-status-success-surface p-3 text-sm text-status-success"><Check size={16}/>{message}</div>}
+    <SuccessNotice>{message}</SuccessNotice>
     <div className="mt-5 border-t border-divider-soft pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-ui-sm text-ink-soft">{t('ops.backup.files')}</strong>

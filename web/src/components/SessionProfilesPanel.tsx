@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {KeyRound,RefreshCw} from 'lucide-react'
 import {post} from '../api'
 import {Button} from './Primitives'
-import {useRemote} from './UI'
+import {useRemote,ErrorText,SectionCard} from './UI'
 import {tx,type UiExtraKey} from '../i18n/uiExtra'
 
 // Auth session profiles. Once a person signs in (including 2FA), the agent
@@ -55,7 +55,7 @@ export function SessionProfilesPanel(){
   </section>
  }
 
- return <section className="mt-4 rounded-xl border border-divider bg-white px-4 py-3">
+ return <SectionCard>
   <div className="mb-2 flex flex-wrap items-center gap-2">
    <KeyRound size={16} className="text-muted"/>
    <h2 className="text-ui-sm font-bold">{tx('sessprof.authentication.sessions.d66dde')}</h2>
@@ -65,7 +65,7 @@ export function SessionProfilesPanel(){
      <RefreshCw size={13}/>{tx('sessprof.refresh.deb94a')}</Button>
    </span>
   </div>
-  {error&&<p className="mb-2 text-ui-xs text-status-danger">{error}</p>}
+  <ErrorText>{error}</ErrorText>
   <ul className="divide-y divide-divider">
    {profiles.map(profile=>{
     const info=STATE_LABELS[profile.state]
@@ -91,5 +91,5 @@ export function SessionProfilesPanel(){
     </li>
    })}
   </ul>
- </section>
+ </SectionCard>
 }
