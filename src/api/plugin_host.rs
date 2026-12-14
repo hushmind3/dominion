@@ -39,10 +39,10 @@ pub async fn install(State(state):State<AppState>,Json(input):Json<Install>)->Re
     if !state.begin_session(&key){return error(StatusCode::CONFLICT,"이 플러그인의 설치가 이미 진행 중입니다.")}
     let guard=state.session_guard(&key);
     let id=uuid::Uuid::new_v4().to_string();
-    let row=json!({"id":id,"packageName":input.package_name,"version":input.version,"status":"running","startedAt":chrono::Utc::now().timestamp_millis(),"activities":[],"instanceId":state.instance_id});
+    let row=json!({"id":id,"packageName":input.package_name,"version":input.version,"status":"running","enabledAfterInstall":false,"startedAt":chrono::Utc::now().timestamp_millis(),"activities":[],"instanceId":state.instance_id});
     let Some(saved)=state.store.put(crate::kinds::plugin::PLUGIN_INSTALL,&row)else{return error(StatusCode::INTERNAL_SERVER_ERROR,"설치 상태를 저장하지 못했습니다.")};
     let task_state=state.clone();let task_id=id.clone();
-    tokio::spawn(async move{let _guard=guard;host::install(task_state,task_id,json!({"source":"clawhub","packageName":input.package_name,"version":input.version,"enable":true})).await;});
+    tokio::spawn(async move{let _guard=guard;host::install(task_state,task_id,host::install_request(&input.package_name,&input.version)).await;});
     (StatusCode::ACCEPTED,Json(saved)).into_response()
 }
 pub async fn operation(State(state):State<AppState>,Path(id):Path<String>)->Response{
@@ -78,7 +78,8 @@ pub async fn configuration(State(state):State<AppState>,Path(id):Path<String>,Js
         Ok(_)=>Json(json!({"saved":true})).into_response(),Err(e)=>error(StatusCode::BAD_GATEWAY,&e)
     }
 }
-#[cfg(test)]mod tests{use super::*;#[test]fn package_identity_cannot_be_a_shell_or_path(){for name in ["../x","x; touch /tmp/x","https://host/x","x/../y","x\n"]{assert!(!valid_name(name));}assert!(valid_name("@openclaw/browser"));}}
+#[cfg(test)]mod tests{use super::*;#[test]fn package_identity_cannot_be_a_shell_or_path(){for name in ["../x","x; touch /tmp/x","https://host/x","x/../y","x\n"]{assert!(!valid_name(name));}assert!(valid_name("@openclaw/browser"));}
+#[test]fn market_install_lands_disabled(){let request=host::install_request("@openclaw/browser","1.2.3");assert_eq!(request["enable"],false);assert_eq!(request["packageName"],"@openclaw/browser");assert_eq!(request["version"],"1.2.3");}}
 
 pub async fn read_configuration(State(state):State<AppState>,Path(id):Path<String>)->Response{
     if !valid_name(&id){return error(StatusCode::BAD_REQUEST,"Invalid plugin identity")}

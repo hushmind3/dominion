@@ -10,6 +10,14 @@ pub mod provision;
 pub const VERSION:&str="2026.11.10";
 pub const MANAGE_TOOL:&str="mcp__dominion_plugin_host__manage";
 pub const TOOL:&str="mcp__dominion_plugin_host__invoke";
+/// The one place a market install request is built. A plugin lands
+/// disabled: installing external code and running it are two separate
+/// owner decisions, and enabling is the existing explicit toggle
+/// (plugins.setEnabled). Never flip this to enable:true — install must
+/// not equal execution (blueprint 2.13.9-12).
+pub fn install_request(package:&str,version:&str)->Value{
+    json!({"source":"clawhub","packageName":package,"version":version,"enable":false})
+}
 #[derive(Default)]
 pub struct Host { child:Option<tokio::process::Child>,port:u16,token:String }
 fn root(state:&AppState)->PathBuf{state.config.data_dir.join("plugin-host")}
@@ -231,7 +239,7 @@ pub async fn manage(state:&AppState,args:&Value)->Result<Value,String>{
         let package=args["packageName"].as_str().filter(|v|!v.is_empty()).ok_or("An exact package is required")?;
         let version=args["version"].as_str().filter(|v|!v.is_empty()).ok_or("An exact version is required")?;
         start(state,"").await?;
-        return rpc(state,"plugins.install",json!({"source":"clawhub","packageName":package,"version":version,"enable":true}),None,Duration::from_secs(300)).await;
+        return rpc(state,"plugins.install",install_request(package,version),None,Duration::from_secs(300)).await;
     }
     let id=args["pluginId"].as_str().filter(|v|!v.is_empty()).ok_or("Missing installed plugin identity")?;
     start(state,"").await?;
