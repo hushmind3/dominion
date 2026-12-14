@@ -593,6 +593,28 @@ pub(crate) fn prepare(
     let key = agent_key;
     let previous = state.store.get(crate::kinds::infrastructure::MODEL_CONVERSATION, &id);
     let same_prefix = previous.as_ref().is_some_and(|record|record["prefixDigest"] == prefix);
+    // Silent cache breaks bill at full price: compare this turn's
+    // prefix fingerprints (settings/tools first, then instructions)
+    // with the previous turn's and audit an alert naming the segment
+    // that changed. Fingerprints only — prompt text is never stored.
+    let settings_bytes = reasoning.to_string();
+    let prefix_material = format!("{settings_bytes}\u{0}{instructions}");
+    let segments = super::prefix::segment_hashes(&prefix_material);
+    let previous_segments: Vec<String> = previous.as_ref()
+        .and_then(|record|record["prefixSegmentHashes"].as_array())
+        .map(|items|items.iter().filter_map(|item|item.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    let previous_len = previous.as_ref()
+        .and_then(|record|record["prefixBytes"].as_u64()).unwrap_or(0) as usize;
+    let regression = super::prefix::prefix_regression(
+        &previous_segments, &segments, previous_len, prefix_material.len(), settings_bytes.len());
+    if regression.alert {
+        state.store.audit("prefix.cache_regression", json!({
+            "sessionId":session_id,"agentId":request.agent_id,
+            "providerId":provider.id,"model":provider.model,
+            "cause":regression.cause,"firstDiffOffset":regression.first_diff_offset,
+            "reusableShare":regression.reusable_share}));
+    }
     let mut record = previous.unwrap_or_else(||json!({
         "id":id,"sessionId":session_id,"agentId":request.agent_id,
         "providerId":provider.id,"model":provider.model,
@@ -603,6 +625,8 @@ pub(crate) fn prepare(
     record["cacheRoutingAffinityId"] = json!(cache_routing_affinity);
     record["cacheKey"] = json!(key);
     record["prefixDigest"] = json!(prefix);
+    record["prefixSegmentHashes"] = json!(segments);
+    record["prefixBytes"] = json!(prefix_material.len());
     record["lastRequestedAt"] = json!(chrono::Utc::now().to_rfc3339());
     state.store.put(crate::kinds::infrastructure::MODEL_CONVERSATION, &record)
         .ok_or("봇의 지속 대화 상태를 저장할 수 없습니다.")?;
@@ -612,6 +636,9 @@ pub(crate) fn prepare(
         "cacheRoutingAffinityId":cache_routing_affinity,
         "cacheKey":key,"prefixDigest":prefix,
         "samePrefixAsPreviousRequest":same_prefix,
+        "prefixRegression":{"alert":regression.alert,"cause":regression.cause,
+            "firstDiffOffset":regression.first_diff_offset,
+            "reusableShare":regression.reusable_share},
         "previousReplyMessageId":participant.get("lastReplyMessageId").unwrap_or(&record["lastReplyMessageId"]),
         "participantBaseReplyMessageId":participant["lastReplyMessageId"],
         "previousRouteReplyMessageId":record["lastReplyMessageId"],
@@ -875,6 +902,8 @@ mod tests {
         let second=prepare(&state,&provider,&next,"room:one","full persona",&json!({"effort":"low"})).unwrap();
         assert_eq!(first["cacheKey"],second["cacheKey"]);
         assert_eq!(second["samePrefixAsPreviousRequest"],true);
+        assert_eq!(first["prefixRegression"]["alert"],false);
+        assert_eq!(second["prefixRegression"]["alert"],false);
         commit(&state,&first,&json!({"id":"not-persisted"}));
         let id=first["id"].as_str().unwrap();
         assert!(state.store.get(crate::kinds::infrastructure::MODEL_CONVERSATION,id).unwrap()["lastReplyMessageId"].is_null());
@@ -900,6 +929,7 @@ mod tests {
         let changed_contract=other(&provider,&request,"room:one","edited room contract");
         assert_eq!(first["cacheKey"],changed_contract["cacheKey"]);
         assert_eq!(changed_contract["samePrefixAsPreviousRequest"],false);
+        assert_eq!(changed_contract["prefixRegression"]["alert"],true);
         state.store.put(crate::kinds::agent::AGENT,&json!({"id":"a","systemPrompt":"edited persona"}));
         assert_ne!(first["cacheKey"],other(&provider,&request,"room:one","full persona")["cacheKey"]);
         state.store.remove(crate::kinds::agent::AGENT,"a");

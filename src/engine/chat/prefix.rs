@@ -112,11 +112,71 @@ pub(crate) fn diff_prefix_bytes(previous: &str, current: &str) -> PrefixDiff {
 pub(crate) const PREFIX_SEGMENT_BYTES: usize = 512;
 
 pub(crate) fn prefix_segment_hashes(tools: &[Value], system_prompt: &str) -> Vec<String> {
-    prefix_bytes(tools, system_prompt)
+    segment_hashes(&prefix_bytes(tools, system_prompt))
+}
+
+/// Segment fingerprints for an already-assembled prefix byte string
+/// (tools/settings first, then instructions), same block scheme.
+pub(crate) fn segment_hashes(bytes: &str) -> Vec<String> {
+    bytes
         .as_bytes()
         .chunks(PREFIX_SEGMENT_BYTES)
         .map(|chunk| format!("{:x}", Sha256::digest(chunk))[..16].to_string())
         .collect()
+}
+
+/// Regression verdict between consecutive turns' stored fingerprints.
+/// Cache breaks are silent and billed at full price, so a changed
+/// early segment is an alert naming the segment (tools/settings vs
+/// system), not just a flipped digest. Pure appends and identical
+/// prefixes never alert; a first turn has nothing to regress from.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PrefixRegression {
+    pub alert: bool,
+    pub cause: &'static str,
+    pub first_diff_offset: Option<usize>,
+    /// Lower bound on the reusable share: whole matching blocks only.
+    pub reusable_share: f64,
+}
+
+pub(crate) fn prefix_regression(
+    previous: &[String],
+    current: &[String],
+    previous_len: usize,
+    current_len: usize,
+    tools_len: usize,
+) -> PrefixRegression {
+    if previous.is_empty() {
+        return PrefixRegression { alert: false, cause: "first", first_diff_offset: None, reusable_share: 0.0 };
+    }
+    match first_diff_segment_offset(previous, current) {
+        None => PrefixRegression {
+            alert: false,
+            cause: if previous.len() == current.len() { "identical" } else { "appended" },
+            first_diff_offset: None,
+            reusable_share: 1.0,
+        },
+        // Appending into the final partial block changes its hash
+        // exactly like editing it; hashes alone cannot tell them
+        // apart, and the reusable loss is under one block, so a
+        // longer current prefix differing only there never alerts.
+        Some(offset) if offset > 0 && current_len > previous_len
+            && offset + PREFIX_SEGMENT_BYTES >= previous_len => PrefixRegression {
+            alert: false, cause: "appended", first_diff_offset: Some(offset),
+            reusable_share: if current_len == 0 { 1.0 }
+                else { (offset as f64 / current_len as f64).min(1.0) },
+        },
+        Some(offset) => PrefixRegression {
+            alert: true,
+            cause: if offset <= tools_len { "tools" } else { "system" },
+            first_diff_offset: Some(offset),
+            reusable_share: if current_len == 0 {
+                1.0
+            } else {
+                (offset as f64 / current_len as f64).min(1.0)
+            },
+        },
+    }
 }
 
 /// First differing segment between two stored fingerprint lists, as a
@@ -227,6 +287,27 @@ mod tests {
         // Appending past the end changes only the final partial block.
         let offset = first_diff_segment_offset(&before, &after).unwrap();
         assert!(offset >= PREFIX_SEGMENT_BYTES * 2, "offset {offset}");
+    }
+
+    #[test]
+    fn regression_alert_names_tools_vs_system_and_spares_appends() {
+        let tools = "t".repeat(PREFIX_SEGMENT_BYTES * 2);
+        let system = "s".repeat(PREFIX_SEGMENT_BYTES * 2);
+        let base = format!("{tools}\u{0}{system}");
+        let before = segment_hashes(&base);
+        // First turn and identical/appended prefixes never alert.
+        assert!(!prefix_regression(&[], &before, 0, base.len(), tools.len()).alert);
+        assert_eq!(prefix_regression(&before, &before, base.len(), base.len(), tools.len()).cause, "identical");
+        let appended = segment_hashes(&format!("{base}{}", "x".repeat(PREFIX_SEGMENT_BYTES)));
+        assert!(!prefix_regression(&before, &appended, base.len(), base.len() + PREFIX_SEGMENT_BYTES, tools.len()).alert);
+        // A tool-list change breaks reuse from the first block: alert, tools.
+        let tool_change = segment_hashes(&format!("u{}\u{0}{system}", &tools[1..]));
+        let verdict = prefix_regression(&before, &tool_change, base.len(), base.len(), tools.len());
+        assert!(verdict.alert && verdict.cause == "tools" && verdict.reusable_share < 0.1);
+        // A late system edit alerts as system with most of the span reusable.
+        let system_change = segment_hashes(&format!("{tools}\u{0}{}z", &system[..system.len() - 1]));
+        let verdict = prefix_regression(&before, &system_change, base.len(), base.len(), tools.len());
+        assert!(verdict.alert && verdict.cause == "system" && verdict.reusable_share > 0.5);
     }
 
     #[test]
