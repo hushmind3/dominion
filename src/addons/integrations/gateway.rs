@@ -10,6 +10,9 @@ use crate::state::AppState;
 #[path = "model_capabilities.rs"]
 mod model_capabilities;
 pub use model_capabilities::{ModelCapabilities,negotiate_tool_mode,require_streaming,require_vision};
+#[path = "provider_preset.rs"]
+mod provider_preset;
+pub use provider_preset::{fallback_eligible,preset_for,require_preset_floor,Preset};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -215,6 +218,9 @@ pub fn route_from_provider(
     if route_caps.text==Some(false){
         return Err("선택 모델·엔드포인트가 텍스트 생성을 지원하지 않습니다.".into());
     }
+    // A declared role tier is a contract, not a label: the route opens only
+    // with a fresh capability exam above the tier floor (round21).
+    require_preset_floor(&preset_for(provider,&model,chrono::Utc::now()))?;
     let kind = provider["kind"]
         .as_str()
         .unwrap_or("openai")
@@ -300,6 +306,31 @@ pub fn probe_score_adjust(provider: &Value, model: &str) -> f64 {
 }
 
 pub fn ordered_alternatives(state: &AppState, exclude_id: &str) -> Vec<Route> {
+    ordered_alternatives_for(state, exclude_id, "")
+}
+
+/// Fallback candidates for a concrete primary route. When the primary
+/// declares a preset (tier/data class/quota), candidates must re-clear
+/// that contract: same tier, no weaker data class, compatible quota, and
+/// their own passing capability exam. A quota or outage never silently
+/// downgrades a tiered route (rounds 14 and 21).
+pub fn ordered_alternatives_for(
+    state: &AppState,
+    primary_id: &str,
+    primary_model: &str,
+) -> Vec<Route> {
+    let now = chrono::Utc::now();
+    let primary_preset = state
+        .store
+        .get(crate::kinds::provider::PROVIDER, primary_id)
+        .map(|provider| {
+            let model = if primary_model.is_empty() {
+                provider["model"].as_str().unwrap_or_default().to_string()
+            } else {
+                primary_model.to_string()
+            };
+            preset_for(&provider, &model, now)
+        });
     let mut candidates = state
         .store
         .all(crate::kinds::provider::PROVIDER)
@@ -307,9 +338,15 @@ pub fn ordered_alternatives(state: &AppState, exclude_id: &str) -> Vec<Route> {
         .filter(provider_eligible)
         // A dead CLI binary is not a fallback; skip it before it costs a turn.
         .filter(cli_transport_available)
-        .filter(|provider| provider["id"].as_str() != Some(exclude_id))
+        .filter(|provider| provider["id"].as_str() != Some(primary_id))
         .filter_map(|provider| {
             let route = route_from_provider(state, &provider, None).ok()?;
+            if let Some(primary) = &primary_preset {
+                let candidate = preset_for(&provider, &route.model, now);
+                if !fallback_eligible(primary, &candidate) {
+                    return None;
+                }
+            }
             let learning = provider["learning"].as_bool() == Some(true);
             let score = capability_score(&provider) + probe_score_adjust(&provider, &route.model);
             Some((route, score, learning))
@@ -1007,6 +1044,38 @@ mod tests {
         let ordered = ordered_alternatives(&state, "missing");
         let ids: Vec<&str> = ordered.iter().map(|route| route.id.as_str()).collect();
         assert_eq!(ids, ["probed", "unprobed", "negative"]);
+    }
+
+    #[test]
+    fn tiered_primary_fallback_never_downgrades() {
+        let state = state();
+        let exam = |passed: u64| json!({
+            "examinedAt": chrono::Utc::now().to_rfc3339(),
+            "toolSelection": {"passed": passed, "total": 400},
+            "abstention": {"passed": passed, "total": 400},
+            "schemaValidity": {"passed": 400, "total": 400},
+            "longContextRecall": {"passed": passed, "total": 400}
+        });
+        let record = |id: &str, tier: &str, data: &str, passed: u64| json!({
+            "id": id, "name": id, "baseUrl": format!("https://{id}.example/v1"),
+            "model": "m", "enabled": true, "presetTier": tier, "dataClass": data,
+            "requestsPerMinute": 10, "dailyBudgetUsd": 5.0, "maxConcurrency": 2,
+            "observedModelCapabilities": {"m": {"capabilityExam": exam(passed)}}
+        });
+        state.store.put(crate::kinds::provider::PROVIDER,
+            &record("primary", "lead", "zdr", 380)).unwrap();
+        state.store.put(crate::kinds::provider::PROVIDER,
+            &record("twin", "lead", "zdr", 390)).unwrap();
+        state.store.put(crate::kinds::provider::PROVIDER,
+            &record("worker", "worker", "zdr", 390)).unwrap();
+        state.store.put(crate::kinds::provider::PROVIDER,
+            &record("leaky", "lead", "any", 390)).unwrap();
+        state.store.put(crate::kinds::provider::PROVIDER,
+            &record("unproven", "lead", "zdr", 40)).unwrap();
+        let ordered = ordered_alternatives_for(&state, "primary", "m");
+        let ids: Vec<&str> = ordered.iter().map(|route| route.id.as_str()).collect();
+        assert_eq!(ids, ["twin"],
+            "same tier + data class + quota + passing exam only");
     }
 
     #[tokio::test]

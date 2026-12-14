@@ -1,5 +1,5 @@
 export type PresetCategory='free'|'cloud'|'local'
-export type ProviderPreset={name:string;baseUrl:string;kind:string;local:boolean;integration?:'freellmapi'|'opencode-go';free?:boolean;requestsPerMinute?:number;category:PresetCategory;auth?:'key'|'none';note?:string}
+export type ProviderPreset={name:string;baseUrl:string;kind:string;local:boolean;integration?:'freellmapi'|'opencode-go';free?:boolean;requestsPerMinute?:number;category:PresetCategory;auth?:'key'|'none';note?:string;dataClass?:'local-only'|'zdr'|'no-train'|'any'}
 export type CliCredential={id:string;name:string;available:boolean;supported:boolean;connected?:boolean;importAvailable?:boolean;accountId?:string;model?:string;hint?:string;loginSupported?:boolean;loginMethod?:'browser'|'browser-cli'|'api-key'}
 export type CatalogProvider={id:string;name:string;api:string;models:number;env?:string[];doc?:string}
 export type CatalogResponse={providers:CatalogProvider[];cached?:boolean;error?:string}
@@ -14,16 +14,16 @@ export const opencodeGoPreset:ProviderPreset={name:'OpenCode Go',baseUrl:'https:
 
 export const providerPresets:ProviderPreset[]=[
  // Free tiers and local gateways. Keys are still required where the provider asks for one.
- {name:'FreeLLMAPI',baseUrl:'http://127.0.0.1:31415/v1',kind:'openai',local:false,integration:'freellmapi',free:true,category:'free',auth:'none'},
- {name:'OVHcloud (무료)',baseUrl:'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',kind:'openai',local:false,free:true,requestsPerMinute:2,category:'free'},
- {name:'Groq',baseUrl:'https://api.groq.com/openai/v1',kind:'openai',local:false,free:true,category:'free'},
- {name:'z.ai',baseUrl:'https://api.z.ai/api/paas/v4',kind:'openai',local:false,free:true,category:'free'},
- {name:'Cloudflare Workers AI',baseUrl:'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1',kind:'openai',local:false,free:true,category:'free'},
- {name:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1',kind:'openai',local:false,free:true,category:'free'},
- {name:'Vercel AI Gateway',baseUrl:'https://ai-gateway.vercel.sh/v1',kind:'openai',local:false,free:true,category:'free'},
+ {name:'FreeLLMAPI',baseUrl:'http://127.0.0.1:31415/v1',kind:'openai',local:false,integration:'freellmapi',free:true,category:'free',dataClass:'any',auth:'none'},
+ {name:'OVHcloud (무료)',baseUrl:'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',kind:'openai',local:false,free:true,requestsPerMinute:2,category:'free',dataClass:'any'},
+ {name:'Groq',baseUrl:'https://api.groq.com/openai/v1',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
+ {name:'z.ai',baseUrl:'https://api.z.ai/api/paas/v4',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
+ {name:'Cloudflare Workers AI',baseUrl:'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
+ {name:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
+ {name:'Vercel AI Gateway',baseUrl:'https://ai-gateway.vercel.sh/v1',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
  {name:'Chutes',baseUrl:'https://llm.chutes.ai/v1',kind:'openai',local:false,category:'cloud'},
  {name:'Cerebras',baseUrl:'https://api.cerebras.ai/v1',kind:'openai',local:false,category:'cloud'},
- {name:'SambaNova',baseUrl:'https://api.sambanova.ai/v1',kind:'openai',local:false,free:true,category:'free'},
+ {name:'SambaNova',baseUrl:'https://api.sambanova.ai/v1',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
  {name:'Hyperbolic',baseUrl:'https://api.hyperbolic.ai/inference/v1',kind:'openai',local:false,category:'cloud'},
  {name:'Nebius',baseUrl:'https://api.tokenfactory.nebius.com/v1',kind:'openai',local:false,category:'cloud'},
  {name:'Novita',baseUrl:'https://api.novita.ai/v3/openai',kind:'openai',local:false,category:'cloud'},
@@ -45,11 +45,11 @@ export const providerPresets:ProviderPreset[]=[
  {name:'Requesty',baseUrl:'https://router.requesty.ai/v1',kind:'openai',local:false,category:'cloud'},
  {name:'Reflection',baseUrl:'https://api.reflection.ai/openai/v1',kind:'openai',local:false,category:'cloud'},
  // Local runtimes and localhost proxies.
- {name:'Ollama',baseUrl:'http://127.0.0.1:11434/v1',kind:'ollama',local:true,category:'local',auth:'none'},
- {name:'LM Studio',baseUrl:'http://127.0.0.1:1234/v1',kind:'openai',local:true,category:'local',auth:'none'},
- {name:'llama.cpp',baseUrl:'http://127.0.0.1:8080/v1',kind:'openai',local:true,category:'local',auth:'none'},
- {name:'vLLM',baseUrl:'http://127.0.0.1:8000/v1',kind:'openai',local:true,category:'local',auth:'none'},
- {name:'MLX',baseUrl:'http://127.0.0.1:8081/v1',kind:'openai',local:true,category:'local',auth:'none'},
+ {name:'Ollama',baseUrl:'http://127.0.0.1:11434/v1',kind:'ollama',local:true,category:'local',auth:'none',dataClass:'local-only'},
+ {name:'LM Studio',baseUrl:'http://127.0.0.1:1234/v1',kind:'openai',local:true,category:'local',auth:'none',dataClass:'local-only'},
+ {name:'llama.cpp',baseUrl:'http://127.0.0.1:8080/v1',kind:'openai',local:true,category:'local',auth:'none',dataClass:'local-only'},
+ {name:'vLLM',baseUrl:'http://127.0.0.1:8000/v1',kind:'openai',local:true,category:'local',auth:'none',dataClass:'local-only'},
+ {name:'MLX',baseUrl:'http://127.0.0.1:8081/v1',kind:'openai',local:true,category:'local',auth:'none',dataClass:'local-only'},
  {name:'LiteLLM',baseUrl:'http://127.0.0.1:4000/v1',kind:'openai',local:true,category:'local',auth:'none'},
  opencodeGoPreset
 ]

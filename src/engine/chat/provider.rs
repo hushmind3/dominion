@@ -456,7 +456,7 @@ async fn fallback_candidates(
         .session_id
         .as_deref()
         .and_then(|session_id| room_route_keys(state, session_id));
-    crate::engine::gateway::ordered_alternatives(state, &primary.id)
+    crate::engine::gateway::ordered_alternatives_for(state, &primary.id, &primary.model)
         .into_iter()
         .filter_map(|mut route| {
             let record=state.store.get(crate::kinds::provider::PROVIDER,&route.id)?;
