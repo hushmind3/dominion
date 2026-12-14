@@ -178,6 +178,12 @@ pub fn definitions() -> Vec<Value> {
     // to the model on macOS/Linux.
     #[cfg(not(windows))]
     definitions.retain(|tool| tool["function"]["name"] != "computer");
+    // Prefix-cache discipline: tool schemas sit at the front of every
+    // prompt, so their order must be byte-stable across sessions.
+    definitions.sort_by(|a, b| {
+        a["function"]["name"].as_str().unwrap_or("")
+            .cmp(b["function"]["name"].as_str().unwrap_or(""))
+    });
     definitions
 }
 

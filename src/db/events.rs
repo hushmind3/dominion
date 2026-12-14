@@ -14,8 +14,13 @@ impl Store {
             "INSERT INTO event_log(seq, data) VALUES(?1, ?2)",
             params![seq, value.to_string()],
         ).map_err(|e|e.to_string())?;
-        if seq % 256 == 0 {
-            let cutoff = seq.saturating_sub(2_000) as i64;
+        // The event log is the single source of truth (recovery, fork,
+        // audit, memory evidence derive from it), so retention is large
+        // and owner-tunable instead of a small ring buffer.
+        let retention: i64 = std::env::var("DOMINION_EVENT_RETENTION")
+            .ok().and_then(|v| v.parse().ok()).unwrap_or(100_000);
+        if retention > 0 && seq % 256 == 0 {
+            let cutoff = seq.saturating_sub(retention) as i64;
             if cutoff > 0 {
                 let _ = conn.execute(
                     "DELETE FROM event_log WHERE seq <= ?1",

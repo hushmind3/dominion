@@ -323,6 +323,18 @@ pub(super) async fn request_approval(
         crate::engine::tools::observational(tool), edit_tool);
     // Pre-tool hooks enforce what prompts cannot: destructive commands and
     // external transmission surface even under allow; budget overrun blocks.
+    // Kill switch: owner-set hard stop. No model judgement overrides
+    // it; observational tools still run so status can be inspected.
+    if policy["killSwitch"].as_bool() == Some(true)
+        && !crate::engine::tools::observational(tool)
+    {
+        state.store.audit("approval.kill_switch_blocked", json!({
+            "sessionId": session_id, "tool": tool,
+        }));
+        let _ = tx.send(json!({"type":"approval","id":Value::Null,"tool":tool,
+            "error":"킬스위치가 켜져 있어 도구 실행을 차단했습니다. 설정에서 해제하세요."}));
+        return false;
+    }
     let budget = session["tokenBudget"].as_u64()
         .or_else(|| policy["tokenBudget"].as_u64()).unwrap_or(0);
     let spent = if budget > 0 {
@@ -1011,6 +1023,25 @@ mod tests {
             .filter_map(|e| e.ok()).collect();
         assert_eq!(backups.len(), 1);
         assert_eq!(std::fs::read_to_string(backups[0].path()).unwrap(), "keep me");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    #[tokio::test]
+    async fn kill_switch_blocks_even_full_autonomy_but_not_reads() {
+        let dir = std::env::temp_dir().join(format!("dominion-approval-kill-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = crate::config::Config {
+            port: 0, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone(),
+        };
+        let state = AppState::new(config.clone(), crate::db::Store::open(&config.db_path()).unwrap(), Vault::open(&config.key_path()));
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        state.store.put(crate::kinds::policy::POLICY, &json!({
+            "id":"default","permissionMode":"full","autonomyLevel":"full","killSwitch":true
+        })).unwrap();
+        state.store.put(crate::kinds::session::SESSION, &json!({"id":"s1"})).unwrap();
+        assert!(!request_approval(&state, &tx, "s1", "shell_exec",
+            &json!({"command":"ls"}), "e1", "o1", None).await);
+        assert!(request_approval(&state, &tx, "s1", "workspace_read",
+            &json!({"path":"a.txt"}), "e2", "o2", None).await);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
