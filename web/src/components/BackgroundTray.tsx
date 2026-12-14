@@ -164,9 +164,13 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
   outcome==='stopped'&&running===0&&pending===0?(en?'Stopped':'중단됐어요'):'',
   outcome==='failed'&&running===0&&pending===0?(en?'Needs a look':'확인이 필요해요'):'',
  ].filter(Boolean).join(' · ')
- const rows=[...jobs]
+ const sortedJobs=[...jobs]
   .sort((a,b)=>rank(a)-rank(b)||stamp(b).localeCompare(stamp(a)))
-  .slice(0,5)
+ const rows=sortedJobs.slice(0,5)
+ // Parallel work past the visible five is counted, not hidden: the
+ // label already says how many run, and the overflow line says how
+ // many rows this glance is not showing.
+ const hiddenJobs=sortedJobs.length-rows.length
  const statusWord=(status?:string)=>({
   queued:en?'Waiting':'대기 중',running:en?'Working':'작업 중',
   planning:en?'Planning':'계획 중',reviewing:en?'Checking':'확인 중',
@@ -253,7 +257,9 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
    {!rows.length&&<p className="py-2 text-ui-xs text-muted">{en?'Loading…':'불러오는 중…'}</p>}
    <button type="button" onClick={onOpenOperations}
     className="block w-full py-2 text-left text-ui-xs font-semibold text-muted-strong hover:text-ink">
-    {en?'See all work':'작업 전체 보기'}
+    {hiddenJobs>0
+     ?(en?`${hiddenJobs} more tasks · See all work`:`작업 ${hiddenJobs}건 더 있어요 · 전체 보기`)
+     :(en?'See all work':'작업 전체 보기')}
    </button>
   </div>}
  </div>

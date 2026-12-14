@@ -131,7 +131,8 @@ fn work_status_message_at(
     let span = |min: i64| {
         if min < 60 { format!("{min}분째") } else { format!("{}시간째", min / 60) }
     };
-    lines.extend(rows.iter().take(5usize.saturating_sub(lines.len())).map(|j| {
+    let job_slots = 5usize.saturating_sub(lines.len());
+    lines.extend(rows.iter().take(job_slots).map(|j| {
         let mut line = format!("· {} — {}", title(j), word(status(j)));
         if ACTIVE.contains(&status(j)) {
             if let Some(min) = age_min(j, "createdAt").filter(|m| *m >= 1) {
@@ -143,6 +144,13 @@ fn work_status_message_at(
         }
         line
     }));
+    // Parallel work past the five spoken lines is counted, not
+    // hidden: the glance stays short, but nothing silently vanishes.
+    let hidden = approvals.len().saturating_sub(3)
+        + rows.len().saturating_sub(job_slots);
+    if hidden > 0 {
+        lines.push(format!("· {hidden}건 더 있어"));
+    }
     format!("{head}\n{}", lines.join("\n"))
 }
 
@@ -644,6 +652,12 @@ mod tests {
         assert!(msg.contains("30분째"), "{msg}");
         assert!(msg.contains("한동안 소식이 없어"), "{msg}");
         assert!(!msg.contains("멈췄"), "{msg}");
+        // Parallel work past the five spoken lines is counted.
+        let many: Vec<Value> = (0..8).map(|i| json!({"status":"running",
+            "updatedAt":"2026-12-14T10:00:00Z","input":{"goal":format!("작업{i}")}})).collect();
+        let msg = work_status_message(&many, &[]);
+        assert!(msg.contains("작업 8개 도는 중"), "{msg}");
+        assert!(msg.contains("3건 더 있어"), "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {

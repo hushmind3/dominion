@@ -310,6 +310,10 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/job\.status==='failed'&&job\.error/)
  assert.match(tray,/redactInlineCredentials\(translateError\(job\.error\)\)/)
  assert.doesNotMatch(tray,/다시 시도|Retry/)
+ // Loop49: parallel work past the visible five rows is counted in
+ // the overflow line, never silently hidden behind the glance.
+ assert.match(tray,/hiddenJobs=sortedJobs\.length-rows\.length/)
+ assert.match(tray,/작업 \$\{hiddenJobs\}건 더 있어요/)
  assert.ok(tray.indexOf('approvals.slice(0,3)')<tray.indexOf('rows.map(job=>'))
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')
