@@ -212,7 +212,10 @@ pub(crate) fn select_provider(
         reasoning_protocol: route.reasoning_protocol,
         local: route.local,
         context_tokens: route.context_tokens,
-        max_output_tokens: route.max_output_tokens,
+        max_output_tokens: match (route.max_output_tokens, request.max_output_tokens) {
+            (Some(route_cap), Some(turn_cap)) => Some(route_cap.min(turn_cap)),
+            (route_cap, turn_cap) => turn_cap.or(route_cap),
+        },
         requests_per_minute: route.requests_per_minute,
         kind: route.kind,
         account_id: route.account_id,

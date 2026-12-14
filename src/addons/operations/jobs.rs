@@ -741,7 +741,7 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
         reasoning_effort: input["reasoningEffort"].as_str().map(str::to_string),
         reasoning_language: None, system_override: None,
         task_id: None, parent_task_id: None, task_revision: None,
-        verification_owner: team_worker_verification_owner(&input),
+        verification_owner: team_worker_verification_owner(&input), max_output_tokens: None,
     };
     let mut scoped = context.state.clone();
     if let Some(session)=context.state.store.get(crate::kinds::session::SESSION,&session_id) {
@@ -844,7 +844,7 @@ async fn run_resume(context: &JobContext, job: &Value) -> Result<Value, String> 
         task_id: input["taskId"].as_str().map(str::to_string),
         parent_task_id: None,
         task_revision: input["taskRevision"].as_str().map(str::to_string),
-        verification_owner: None,
+        verification_owner: None, max_output_tokens: None,
     };
     let message = crate::engine::run_quiet_resume(&context.state, &request).await?;
     let result = json!({

@@ -83,6 +83,24 @@ pub async fn save(
             .map(str::to_string)
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         body["id"] = json!(id);
+        // Merge over the stored record so a partial save (enable/disable)
+        // cannot wipe approval/env/cwd set elsewhere.
+        if let Some(existing) = state.store.get("mcp", &id) {
+            if let (Some(base), Some(patch)) = (existing.as_object(), body.as_object()) {
+                let mut merged = base.clone();
+                for (key, value) in patch {
+                    merged.insert(key.clone(), value.clone());
+                }
+                body = Value::Object(merged);
+            }
+        }
+        // The settings form sends the credential as `token`; route it to
+        // the secret store exactly like `apiKey`, never persist it plain.
+        if body.get("apiKey").is_none() {
+            if let Some(token) = body.get("token").cloned() {
+                body["apiKey"] = token;
+            }
+        }
         if let Some(key) = body
             .get("apiKey")
             .and_then(|value| value.as_str())
@@ -93,6 +111,7 @@ pub async fn save(
         }
         if let Value::Object(ref mut map) = body {
             map.remove("apiKey");
+            map.remove("token");
         }
         crate::engine::mcp::invalidate();
     }

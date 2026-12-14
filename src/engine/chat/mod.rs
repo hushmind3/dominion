@@ -185,6 +185,8 @@ pub struct TurnRequest {
     /// reviewer). The child still runs deterministic checks and records
     /// evidence, but does not call a second semantic reviewer.
     pub verification_owner: Option<String>,
+    /// Per-turn output ceiling (room speakers). None = provider default.
+    pub max_output_tokens: Option<u64>,
 }
 
 impl TurnRequest {
@@ -287,6 +289,7 @@ impl TurnRequest {
             parent_task_id: string("parentTaskId"),
             task_revision: string("taskRevision"),
             verification_owner: string("verificationOwner"),
+            max_output_tokens: value.get("maxOutputTokens").and_then(|item| item.as_u64()).filter(|value| *value > 0),
         })
     }
 }

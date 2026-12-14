@@ -81,7 +81,7 @@ test('both screens bind persisted display/thinking controls and chat wire uses e
  assert.match(chat,/usePersistentReasoningEffort\(\)/)
  assert.match(rooms,/usePersistentReasoningEffort\(\)/)
  assert.match(chat,/reasoningEffort:effectiveReasoningEffort\|\|undefined/)
- assert.match(chat,/toolsEnabled:routeWithTools\(interactionMode,toolsEnabled\),toolsExecutionEnabled:routeWithTools\(interactionMode,toolsEnabled\),autoLearning:agentMode&&autoLearn/)
+ assert.match(chat,/toolsEnabled:routeWithTools\(interactionMode,toolsEnabled\),toolsExecutionEnabled:routeWithTools\(interactionMode,toolsEnabled\),autoLearning:\(agentMode\|\|autoMode\)&&autoLearn/)
  assert.ok(chat.includes("directChat:interactionMode==='chat',interactionMode"))
  assert.match(chat,/effectiveThinkingEnabled=!canDisableThinking\|\|thinkingEnabled/)
  assert.match(rooms,/changeRoomOption\('toolsEnabled',value\)/)

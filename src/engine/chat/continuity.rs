@@ -574,7 +574,7 @@ pub(crate) fn prepare(
         provider.account_id.as_deref().unwrap_or(""), &provider.kind,
         &provider.reasoning_protocol, &identity,
     ]);
-    let key = format!("dominion_{affinity}");
+    let agent_key = format!("dominion_{affinity}");
     // Cloudflare's affinity is a routing hint, not a conversation cursor.
     // Use the room session for identical provider/model routes so all nine
     // speakers can land on the same prefix-cache instance. Durable history
@@ -586,6 +586,17 @@ pub(crate) fn prepare(
             &provider.base_url,&provider.model,
             provider.account_id.as_deref().unwrap_or(""),&provider.kind])
     } else { affinity.clone() };
+    // Room speakers share one cache key per room+route: their system
+    // prompts share the common contract prefix, so routing them to the
+    // same cache instance lets later speakers hit the shared prefix
+    // instead of each warming a private copy. Participant and transport
+    // scopes above stay per-agent, so histories never mix.
+    let is_room = cache_routing_affinity != affinity;
+    let key = if is_room {
+        format!("dominion_room_{cache_routing_affinity}")
+    } else {
+        agent_key
+    };
     let previous = state.store.get(crate::kinds::infrastructure::MODEL_CONVERSATION, &id);
     let same_prefix = previous.as_ref().is_some_and(|record|record["prefixDigest"] == prefix);
     let mut record = previous.unwrap_or_else(||json!({
@@ -915,6 +926,30 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    #[test]
+    fn room_speakers_share_cache_key_but_not_history_scope() {
+        let root=std::env::temp_dir().join(format!("dominion-room-cache-{}",uuid::Uuid::new_v4()));
+        let state=state(&root);
+        state.store.put(crate::kinds::session::SESSION,
+            &json!({"id":"room-session","roomId":"room-one"})).unwrap();
+        let provider=route();
+        let mut plans=Vec::new();
+        for agent in ["a","b","c"] {
+            let request=TurnRequest::from_value(&json!({"input":"hi","agentId":agent})).unwrap();
+            plans.push(prepare(&state,&provider,&request,"room-session",
+                &format!("common contract\npersona {agent}"),&json!({"effort":"low"})).unwrap());
+        }
+        // One shared cache key per room+route: later speakers reuse the
+        // common contract prefix instead of warming private copies.
+        assert_eq!(plans[0]["cacheKey"],plans[1]["cacheKey"]);
+        assert_eq!(plans[1]["cacheKey"],plans[2]["cacheKey"]);
+        assert!(plans[0]["cacheKey"].as_str().unwrap().starts_with("dominion_room_"));
+        // History scopes stay per-agent.
+        assert_ne!(plans[0]["participantId"],plans[1]["participantId"]);
+        assert_ne!(plans[0]["transportSessionId"],plans[1]["transportSessionId"]);
+        assert_ne!(plans[0]["cacheAffinityId"],plans[1]["cacheAffinityId"]);
+        let _=std::fs::remove_dir_all(root);
+    }
     #[test]
     fn first_party_new_models_mark_only_stable_cache_prefix(){
         let mut provider=route();

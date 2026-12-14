@@ -391,8 +391,8 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     chooseAgent(found.id);setCommandInfo(t('chat.cmd.agentSwitched',{agent:found.name}));return;
    }
    if(name==='think'){
-    const enabled=arg==='on'?true:arg==='off'?false:!thinking;
-    setThinking(enabled);setCommandInfo(t('chat.cmd.thinking',{state:enabled?t('chat.cmd.on'):t('chat.cmd.off')}));return;
+    const enabled=arg==='on'?true:arg==='off'?false:!showReasoning;
+    setShowReasoning(enabled);setCommandInfo(t('chat.cmd.thinking',{state:enabled?t('chat.cmd.on'):t('chat.cmd.off')}));return;
    }
    if(name==='help'){setCommandInfo(slashCommands.map(x=>x.command+' · '+slashCommandLabel(x,loc).name).join('\n'));return;}
    if(name==='stop'){await stopChat();return;}
@@ -535,7 +535,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    await streamChat({
     sessionId:id,clientTurnId,agentId:agentMode?agentId:undefined,directChat:interactionMode==='chat',interactionMode,
     providerId:agentMode?manual?.providerId:providerId,model:agentMode?manual?.model:model,input:text,
-    toolsEnabled:routeWithTools(interactionMode,toolsEnabled),toolsExecutionEnabled:routeWithTools(interactionMode,toolsEnabled),autoLearning:agentMode&&autoLearn,attachmentIds,
+    toolsEnabled:routeWithTools(interactionMode,toolsEnabled),toolsExecutionEnabled:routeWithTools(interactionMode,toolsEnabled),autoLearning:(agentMode||autoMode)&&autoLearn,attachmentIds,
     reasoningLanguage:reasoningKo?'ko':'original',reasoningEffort:effectiveReasoningEffort||undefined,thinking:conversationThinking(effectiveReasoningEffort,effectiveThinkingEnabled,canDisableThinking),
    },event=>{
     if(controller.signal.aborted||stoppingRef.current||stream.current!==controller)return;
@@ -685,7 +685,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
 
        <ReasoningSelect value={effectiveReasoningEffort} onChange={effort=>{setReasoningEffort(effort);if(effort)setThinkingEnabled(effort!=='none');else resetConversationThinking()}} model={selectedModel} requireCatalog={selectedProvider?.kind==='codex'} defaultLabel={activeAgent?.reasoningEffort?`에이전트 설정 (${activeAgent.reasoningEffort})`:t('chat.reasoningAuto')} className="!h-7 !w-auto !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-ui-tiny !font-semibold !text-ink-muted max-[767px]:!max-w-20"/>
        <SelectInput aria-label="대화 모드 및 에이전트 선택" value={agentMode?agentId:autoMode?'__auto__':''} onChange={e=>{if(e.target.value&&e.target.value!=='__auto__')chooseAgent(e.target.value);else{setChatModeOverride({scope:current,mode:e.target.value==='__auto__'?'auto':'chat'});setPermissionOpen(false)}}} className="!h-7 !w-auto !max-w-[140px] !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-ui-tiny !font-semibold !text-ink-muted max-[767px]:!max-w-[76px]"><option value="__auto__">대화 · 작업 자동</option><option value="">대화만</option>{agents.value.map(a=><option key={a.id} value={a.id}>{'에이전트 · '+a.name}</option>)}</SelectInput>
-       <ConversationSettings open={showSettings} onOpenChange={open=>{setShowSettings(open);if(open){setPermissionOpen(false);setModelMenu(false)}}} showReasoning={showReasoning} setShowReasoning={setShowReasoning} reasoningKo={reasoningKo} setReasoningKo={setReasoningKo} thinkingEnabled={effectiveThinkingEnabled} setThinkingEnabled={setThinkingEnabled} canDisableThinking={canDisableThinking} reasoningEffort={effectiveReasoningEffort} setReasoningEffort={setReasoningEffort} toolsEnabled={(agentMode||autoMode)&&toolsEnabled} setToolsEnabled={setToolsEnabled} autoLearn={agentMode&&autoLearn} setAutoLearn={setAutoLearn} optionsBusy={!agentMode&&!autoMode} learning={learning} learnDisabled={!agentMode||!current||Boolean(selectedSession?.roomId)||busy} onLearn={learnSession}/>
+       <ConversationSettings open={showSettings} onOpenChange={open=>{setShowSettings(open);if(open){setPermissionOpen(false);setModelMenu(false)}}} showReasoning={showReasoning} setShowReasoning={setShowReasoning} reasoningKo={reasoningKo} setReasoningKo={setReasoningKo} thinkingEnabled={effectiveThinkingEnabled} setThinkingEnabled={setThinkingEnabled} canDisableThinking={canDisableThinking} reasoningEffort={effectiveReasoningEffort} setReasoningEffort={setReasoningEffort} toolsEnabled={(agentMode||autoMode)&&toolsEnabled} setToolsEnabled={setToolsEnabled} autoLearn={(agentMode||autoMode)&&autoLearn} setAutoLearn={setAutoLearn} optionsBusy={!agentMode&&!autoMode} learning={learning} learnDisabled={!agentMode||!current||Boolean(selectedSession?.roomId)||busy} onLearn={learnSession}/>
       </div>
       <div className="ml-auto flex items-center gap-2">
        <span className="hidden text-ui-micro text-muted sm:inline">{t('chat.enterHint')}</span>

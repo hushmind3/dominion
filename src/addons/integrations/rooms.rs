@@ -5,6 +5,12 @@ use serde_json::{json, Value};
 use std::collections::{HashSet, VecDeque};
 
 pub const MAX_PARTICIPANTS: usize = 32;
+/// Room turn defaults. One round, a hard token ceiling and a per-speaker
+/// output cap: a single owner message must not multiply into
+/// speakers x rounds full-price turns by default.
+pub const DEFAULT_ROUNDS: u64 = 1;
+pub const DEFAULT_TOKEN_BUDGET: u64 = 50_000;
+pub const DEFAULT_MAX_OUTPUT_TOKENS: u64 = 1_024;
 /// Safety ceiling only. The room's own rounds/maxTurns decide the budget;
 /// operators can raise this without a code change.
 fn max_turns_ceiling() -> usize {
@@ -493,7 +499,7 @@ async fn run_locked(
     if initial.iter().any(|id| !roster.contains(id)) {
         return Err("실행 체크포인트의 응답자가 대화방 참가자가 아닙니다.".into());
     }
-    let rounds = room["rounds"].as_i64().unwrap_or(3).clamp(1, max_turns_ceiling() as i64) as usize;
+    let rounds = room["rounds"].as_i64().unwrap_or(DEFAULT_ROUNDS as i64).clamp(1, max_turns_ceiling() as i64) as usize;
     // rounds is the primary control: one round means every participant
     // speaks once. maxTurns > 0 is an explicit total cap; 0 means automatic.
     let budget = existing["turnBudget"]
@@ -507,7 +513,12 @@ async fn run_locked(
                 .unwrap_or(roster.len() * rounds)
         })
         .clamp(1, max_turns_ceiling());
-    let token_budget = room["tokenBudget"].as_u64().unwrap_or(0);
+    // 0/unset used to mean unlimited; a room turn now always has a ceiling
+    // so one owner message cannot multiply into an unbounded bill.
+    let token_budget = match room["tokenBudget"].as_u64() {
+        Some(value) if value > 0 => value,
+        _ => DEFAULT_TOKEN_BUDGET,
+    };
     let usage_baseline = state.store.session_usage(session_id)["totalTokens"]
         .as_u64()
         .unwrap_or(0);
@@ -621,6 +632,18 @@ async fn run_locked(
                 continue;
             }
         }
+        // Pre-call budget gate: stop before paying for another speaker,
+        // not after the money is already spent.
+        {
+            let used = state.store.session_usage(session_id)["totalTokens"]
+                .as_u64().unwrap_or(0).saturating_sub(usage_baseline);
+            if used >= token_budget {
+                checkpoint(context, session_id, generation, source_id, &mode, &roster,
+                    &initial, &pending, &outputs, budget, false, None)?;
+                return Ok(finish(context, room_id, session_id, "completed",
+                    &outputs, "token_budget", None));
+            }
+        }
         let name = agent["name"].as_str().unwrap_or(&agent_id);
         context.emit(json!({"type":"speaker","roomId":room_id,"agentId":agent_id,"name":name,"step":outputs.len()+1,"stepTotal":budget}));
         patch_room(
@@ -697,6 +720,7 @@ async fn run_locked(
             // are supplied by room_context::core. The current owner message,
             // source ID, and external speaker attribution stay in history.
             system_override:None,
+            max_output_tokens:Some(room["maxOutputTokens"].as_u64().filter(|value| *value > 0).unwrap_or(DEFAULT_MAX_OUTPUT_TOKENS)),
         };
         if let Some(note) = crate::engine::debate::guidance(&conflict_resolution) {
             request.system_override = Some(note.to_string());
@@ -855,7 +879,7 @@ async fn run_locked(
                 None
             },
         );
-        if token_budget > 0 {
+        {
             let used = state.store.session_usage(session_id)["totalTokens"]
                 .as_u64()
                 .unwrap_or(0)
@@ -1096,7 +1120,7 @@ fn finish(
             .state
             .store
             .get(crate::kinds::room::ROOM, room_id)
-            .is_some_and(|room| room["autoLearning"].as_bool() != Some(false));
+            .is_some_and(|room| room["autoLearning"].as_bool() == Some(true));
         if learning_enabled {
             // Snapshot the exchange this job actually completed. Re-reading the
             // session tail could pick up a newer owner message that arrived
@@ -2352,6 +2376,18 @@ mod tests {
 
 #[cfg(test)]
 mod explicit_cohort_tests {
+    #[test]fn room_defaults_cap_the_speaker_round_multiplier(){
+        // 9 speakers, everyone called: old default 9x3=27 model calls per
+        // owner message, new default 9x1=9. That is a 67% call reduction
+        // before any caching, and the token/output ceilings bound the rest.
+        let speakers=9usize;
+        let old_calls=speakers*3;
+        let new_calls=speakers*(super::DEFAULT_ROUNDS as usize);
+        assert_eq!((old_calls,new_calls),(27,9));
+        assert_eq!(super::DEFAULT_TOKEN_BUDGET,50_000);
+        assert_eq!(super::DEFAULT_MAX_OUTPUT_TOKENS,1_024);
+        assert!(super::DEFAULT_MAX_OUTPUT_TOKENS*8<=8_192);
+    }
     #[test]fn selected_roster_survives_peer_mentions(){
         let initial=vec!["a".to_string(),"b".to_string()];
         assert_eq!(super::selected_discussion_cohort(true,&initial,vec!["b".into()]),initial);

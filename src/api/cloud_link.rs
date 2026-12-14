@@ -766,7 +766,6 @@ pub async fn sync_now(State(state): State<AppState>) -> Response {
         Err(error) => return super::response::error(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     };
     let mut link = load(&state);
-    link.sync_enabled = true;
     match sync_session(&state, &client, &session, &mut link).await {
         Ok(message) => {
             link.last_sync_error.clear();

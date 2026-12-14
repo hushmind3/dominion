@@ -16,7 +16,7 @@ const permissionCopy:Record<PermissionMode,{label:LocaleKey;detail:LocaleKey}>={
 /** Shared by direct and group chat; changing modes never changes policy by itself. */
 export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active=true}:{open:boolean;onOpenChange:(open:boolean)=>void;onError:(error:string)=>void;onChanged?:(label:string)=>void;active?:boolean}){
  const locale=useLocale()
- const [permissionMode,setPermissionMode]=useState<PermissionMode>('request'),[permissionBusy,setPermissionBusy]=useState(false)
+ const [permissionMode,setPermissionMode]=useState<PermissionMode>('request'),[permissionBusy,setPermissionBusy]=useState(false),[policy,setPolicy]=useState<{autoApprove?:string[];autoApproveMcp?:boolean}>({})
  const permissionPanel=useAnchoredPanel(open,()=>onOpenChange(false),340,'top')
  useEffect(()=>{
   if(!active)return
@@ -24,9 +24,9 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
   let latest=0
   const load=()=>{
    const request=++latest
-   get<{autoApprove?:string[];autoApproveAll?:boolean}>('/api/policy',controller.signal).then(p=>{
+   get<{autoApprove?:string[];autoApproveAll?:boolean;autonomyLevel?:string}>('/api/policy',controller.signal).then(p=>{
     if(!controller.signal.aborted&&request===latest)
-     setPermissionMode(p.autoApproveAll?'full':(p.autoApprove||[]).includes('workspace_write')?'workspace':'request')
+     {setPolicy(p);setPermissionMode(p.autoApproveAll||p.autonomyLevel==='maximum'?'full':(p.autoApprove||[]).includes('workspace_write')?'workspace':'request')}
    }).catch(()=>{})
   }
   const onPolicyChanged=(event:Event)=>{
@@ -42,9 +42,12 @@ export function ExecutionPermissions({open,onOpenChange,onError,onChanged,active
   if(mode==='full'&&!window.confirm(t('chat.perm.fullConfirm')))return
   setPermissionBusy(true);onError('')
   try{
-   await post('/api/policy',mode==='full'?{id:'default',autoApprove:[],autoApproveAll:true,autoApproveMcp:true}
-    :mode==='workspace'?{id:'default',autoApprove:['workspace_write'],autoApproveAll:false,autoApproveMcp:false}
-    :{id:'default',autoApprove:[],autoApproveAll:false,autoApproveMcp:false})
+   // Patch only the mode fields; per-tool approvals set in Operations
+   // must survive a chat permission-mode change.
+   const kept=policy.autoApprove||[]
+   await post('/api/policy',mode==='full'?{id:'default',autoApproveAll:true,autonomyLevel:'maximum'}
+    :mode==='workspace'?{id:'default',autoApprove:[...new Set([...kept,'workspace_write'])],autoApproveAll:false,autonomyLevel:'minimum'}
+    :{id:'default',autoApprove:kept.filter(name=>name!=='workspace_write'),autoApproveAll:false,autonomyLevel:'minimum'})
    setPermissionMode(mode);onOpenChange(false)
    onChanged?.(t(permissionCopy[mode].label))
   }catch(e){onError((e as Error).message)}finally{setPermissionBusy(false)}

@@ -1,3 +1,4 @@
+use dominion_foundation::identity;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -176,57 +177,26 @@ fn preferred_listener(port: Option<u16>) -> Result<TcpListener, String> {
 /// to. The token is only used locally to verify an HMAC proof; it is never
 /// sent over HTTP.
 fn identity_token(app_data: &Path) -> Option<String> {
-    let usable = |value: String| {
-        let trimmed = value.trim().to_string();
-        (trimmed.len() >= 32).then_some(trimmed)
-    };
-    if let Some(token) = std::env::var("DOMINION_ENGINE_TOKEN").ok().and_then(usable) {
-        return Some(token);
-    }
-    let mut candidates = Vec::new();
-    if let Some(path) = std::env::var_os("DOMINION_IDENTITY_FILE") {
-        candidates.push(PathBuf::from(path));
-    }
     if let Some(data) = std::env::var_os("DOMINION_DATA") {
-        candidates.push(PathBuf::from(data).join("engine-identity.token"));
+        if let Some(token) = identity::load_token(Path::new(&data)) {
+            return Some(token);
+        }
     }
-    candidates.push(app_data.join("runtime").join("engine-identity.token"));
-    candidates
-        .iter()
-        .find_map(|path| fs::read_to_string(path).ok().and_then(usable))
-}
-fn identity_proof(token: &str, nonce: &str) -> String {
-    use hmac::{Hmac, Mac};
-    let mut mac =
-        Hmac::<sha2::Sha256>::new_from_slice(token.as_bytes()).expect("HMAC accepts any key length");
-    mac.update(b"dominion-engine-identity-v1:");
-    mac.update(nonce.as_bytes());
-    mac.finalize()
-        .into_bytes()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    identity::load_token(&app_data.join("runtime"))
 }
 fn is_verified_borrowed(value: &Value, token: &str, nonce: &str) -> bool {
     if !is_dominion(value, None) {
         return false;
     }
-    let expected = identity_proof(token, nonce);
-    let Some(candidate) = value["identityProof"].as_str() else {
-        return false;
-    };
-    candidate.len() == expected.len()
-        && candidate
-            .bytes()
-            .zip(expected.bytes())
-            .fold(0u8, |acc, (a, b)| acc | (a ^ b))
-            == 0
+    value["identityProof"]
+        .as_str()
+        .is_some_and(|candidate| identity::verify_proof(token, nonce, candidate))
 }
 fn health_verified(client: &Client, origin: &str, token: &str) -> bool {
     let nonce = uuid::Uuid::new_v4().to_string();
     client
         .get(format!("{origin}/api/health"))
-        .header("x-dominion-challenge", &nonce)
+        .header(identity::CHALLENGE_HEADER, &nonce)
         .send()
         .ok()
         .filter(|response| response.status().is_success())
@@ -305,13 +275,13 @@ mod tests {
         let squatter = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust","instanceId":"ours"});
         assert!(!is_verified_borrowed(&squatter, &token, nonce));
         let forged = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust",
-            "identityProof": identity_proof(&"b".repeat(64), nonce)});
+            "identityProof": identity::proof(&"b".repeat(64), nonce)});
         assert!(!is_verified_borrowed(&forged, &token, nonce));
         let replayed = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust",
-            "identityProof": identity_proof(&token, "old-nonce")});
+            "identityProof": identity::proof(&token, "old-nonce")});
         assert!(!is_verified_borrowed(&replayed, &token, nonce));
         let genuine = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust",
-            "identityProof": identity_proof(&token, nonce)});
+            "identityProof": identity::proof(&token, nonce)});
         assert!(is_verified_borrowed(&genuine, &token, nonce));
     }
     #[test]

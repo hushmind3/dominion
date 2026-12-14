@@ -54,17 +54,39 @@ pub async fn get_policy(State(state): State<AppState>) -> Json<Value> {
         json!({
             "autoApproveAll": false,
             "autoApproveMcp": false,
-            "autoApprove": []
+            "autoApprove": [],
+            // Effective backend default (approval.rs): unset autonomy runs
+            // at maximum. Report it so every screen shows the truth
+            // instead of looking like approval is required.
+            "autonomyLevel": "maximum"
         })
     }))
 }
 
-pub async fn save_policy(State(state): State<AppState>, Json(mut record): Json<Value>) -> Response {
+pub async fn save_policy(State(state): State<AppState>, Json(record): Json<Value>) -> Response {
     if !record.is_object() {
         return error(StatusCode::BAD_REQUEST, "권한 정책 JSON 객체가 필요합니다.");
     }
-    record["id"] = json!("default");
-    let Some(saved) = state.store.put(crate::kinds::policy::POLICY, &record) else {
+    if let Some(level) = record.get("autonomyLevel") {
+        if !matches!(level.as_str(), Some("minimum" | "middle" | "maximum")) {
+            return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum 중 하나입니다.");
+        }
+    }
+    // Merge over the stored policy so a partial save (chat permission mode,
+    // settings toggles) cannot silently wipe fields another screen set.
+    let mut merged = state
+        .store
+        .get(crate::kinds::policy::POLICY, "default")
+        .unwrap_or_else(|| json!({}));
+    if let (Some(base), Some(patch)) = (merged.as_object_mut(), record.as_object()) {
+        for (key, value) in patch {
+            base.insert(key.clone(), value.clone());
+        }
+    } else {
+        merged = record;
+    }
+    merged["id"] = json!("default");
+    let Some(saved) = state.store.put(crate::kinds::policy::POLICY, &merged) else {
         return error(StatusCode::INTERNAL_SERVER_ERROR, "권한 정책을 저장하지 못했습니다.");
     };
     state.bus.record(crate::kinds::policy::POLICY, &saved);
