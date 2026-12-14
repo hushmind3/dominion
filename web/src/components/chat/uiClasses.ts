@@ -6,7 +6,7 @@
 export const composerWrapClass =
  'shrink-0 bg-surface px-4 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] max-[767px]:px-2.5 max-[767px]:pt-1.5'
 export const composerClass =
- 'mx-auto w-full max-w-[860px] overflow-visible rounded-2xl border border-divider-strong bg-surface shadow-[0_8px_30px_color-mix(in_srgb,var(--color-ink)_8%,transparent)] focus-within:border-brand focus-within:shadow-[0_0_0_4px_color-mix(in_srgb,var(--color-brand)_10.2%,transparent),0_8px_30px_color-mix(in_srgb,var(--color-ink)_7.8%,transparent)]'
+ 'mx-auto w-full max-w-[760px] overflow-visible rounded-[26px] border border-divider-strong bg-surface shadow-[0_8px_30px_color-mix(in_srgb,var(--color-ink)_8%,transparent)] focus-within:border-brand focus-within:shadow-[0_0_0_4px_color-mix(in_srgb,var(--color-brand)_10.2%,transparent),0_8px_30px_color-mix(in_srgb,var(--color-ink)_7.8%,transparent)]'
 export const composerInputClass =
  'block max-h-[180px] !min-h-12 !resize-none !rounded-2xl !border-0 !bg-surface !px-5 !pt-3 !pb-0 !text-ui-body !leading-7 !shadow-none !outline-none placeholder:text-muted-placeholder'
 export const composerControlsClass =

@@ -28,7 +28,7 @@ export function ConversationSettings({open,onOpenChange,showReasoning,setShowRea
   <Button type="button" variant="ghost" ref={settingsPanel.trigger} onClick={()=>onOpenChange(!open)}
    className="inline-flex !min-h-9 items-center gap-1.5 !rounded-lg !border-0 !px-2.5 !text-ui-xs !font-semibold text-muted-strong hover:bg-surface-warm"
    title={t('chat.settings')} aria-label={t('chat.settings')} aria-expanded={open} aria-haspopup="dialog">
-   <SlidersHorizontal size={16}/><span className="hidden sm:inline">{t('chat.settings')}</span>
+   <SlidersHorizontal size={16}/>
   </Button>
   {open&&settingsPanel.position&&createPortal(
    <div ref={settingsPanel.panel} style={settingsPanel.position} role="dialog" aria-label={t('chat.settings')}

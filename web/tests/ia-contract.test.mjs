@@ -13,13 +13,17 @@ const ko=read('../src/i18n/ko.ts')
 // Blueprint §3.2 / stage D contract: menu 7+2, no hidden screens,
 // no settings overlay, one market catalog, slash commands all handled,
 // status values never rendered raw.
-test('navigation is exactly seven menus plus two pinned at the bottom',()=>{
+test('consumer navigation is chat, group, explore, library plus settings',()=>{
  const main=[...shell.matchAll(/\{id:'(\w+)',label:'nav\./g)].map(m=>m[1])
- assert.deepEqual(main,['home','chat','rooms','agents','models','market','memory','operations','settings'])
+ assert.deepEqual(main,['chat','rooms','market','memory','settings'])
  assert.match(shell,/export const bottomNavigation/)
- for(const label of ['관제','채팅','그룹','에이전트','모델·연결','마켓','기억','실행 기록','설정']){
+ assert.match(shell,/managementPages.*home.*agents.*models.*operations/)
+ for(const label of ['채팅','그룹','둘러보기','보관함','설정']){
   assert.ok(ko.includes(`'${label}'`),`missing menu label ${label}`)
  }
+ // management screens stay reachable from inside settings
+ const ops=read('../src/pages/Operations.tsx')
+ for(const id of ['home','agents','models','operations']) assert.ok(ops.includes(`'${id}'`),id)
 })
 
 test('retired screens are redirects, not hidden pages',()=>{

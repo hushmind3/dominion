@@ -7,11 +7,10 @@ import {usePersistentConversationToggle,usePersistentReasoningEffort,usePersiste
 import {compatibleConversationEffort,conversationThinking,resetConversationThinking} from '../conversationPreferences'
 import {groupChatTurns} from '../utils/chatTurns'
 import {ExecutionPermissions} from '../components/ExecutionPermissions'
-import {ConversationSwitch} from '../components/WorkspaceShell'
 import {VoiceButton} from '../components/VoiceButton'
 import {Button,TextArea,SelectInput} from '../components/Primitives'
 import {FormEvent,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type ClipboardEvent,type KeyboardEvent} from 'react'
-import {ArrowDown,ArrowRight,ArrowUp,Check,ChevronDown,CircleHelp,Command,HardDrive,Menu,Settings,LoaderCircle,Paperclip,Power,ShieldAlert,Square,TerminalSquare,X} from 'lucide-react'
+import {ArrowDown,ArrowRight,ArrowUp,Check,ChevronDown,CircleHelp,Command,HardDrive,History,LoaderCircle,Paperclip,Power,ShieldAlert,Square,TerminalSquare,X} from 'lucide-react'
 import {Agent,Approval,ChatMessage,ChatSession,Provider,get,post,resolveApproval,streamChat,uploadAttachment} from '../api'
 import {Action,Empty,Notice,StateTag,refresh,useRemote} from '../components/UI'
 import {statusLabel} from '../components/StatusPill'
@@ -29,7 +28,7 @@ import {useJob,jobFinished,type JobState} from '../hooks/useJob'
 import {t,useLocale,type LocaleKey} from '../i18n'
 import {HistorySidebar} from './chat/HistorySidebar'
 import {LocalModelPanel,type InstalledModel,type LocalRuntime} from './chat/LocalModelPanel'
-import {SessionUsage,type SessionUsageData} from './chat/SessionUsage'
+import {type SessionUsageData} from './chat/SessionUsage'
 import {EmptyChatState} from './chat/EmptyChatState'
 import {LiveTurn} from './chat/LiveTurn'
 import {translateError} from '../i18n/errors'
@@ -105,7 +104,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const approval=(liveApproval?.sessionId===current?liveApproval:null)||
   approvals.value.find(item=>item.sessionId===current&&item.status==='pending');
  const [dismissedError,setDismissedError]=useState<{session?:string;message:string}>();
- const [error,setError]=useState(''),[busy,setBusy]=useState(false),[live,setLive]=useState(''),[thought,setThought]=useState(''),[thinking,setThinking]=useState(false),[showSettings,setShowSettings]=useState(false),[showHistory,setShowHistory]=useState(()=>{try{if(window.innerWidth<768)return false;return localStorage.getItem('dominion.chat.sidebar')!=='0'}catch{return true}}),[toolStatus,setToolStatus]=useState('');
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false),[live,setLive]=useState(''),[thought,setThought]=useState(''),[thinking,setThinking]=useState(false),[showSettings,setShowSettings]=useState(false),[showHistory,setShowHistory]=useState(false),[toolStatus,setToolStatus]=useState('');
  const [reasoningKo,setReasoningKo]=usePersistentKoreanReasoning();
  const [showReasoning,setShowReasoning]=usePersistentConversationToggle('showReasoning');
  const [toolsEnabled,setToolsEnabled]=usePersistentConversationToggle('toolsEnabled');
@@ -236,7 +235,6 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const {scrollRef,onScroll,jumpDown}=useTranscriptScroll(current,transcriptRevision,setMoreBelow);
  const modelPanel=useAnchoredPanel(modelMenu,()=>setModelMenu(false),380);
  useEffect(()=>()=>{stream.current?.abort();clearStreamBuffer()},[]);
- useEffect(()=>{if(window.innerWidth<768)return;try{localStorage.setItem('dominion.chat.sidebar',showHistory?'1':'0')}catch{}},[showHistory]);
  useEffect(()=>{
   if(!active)return;
   const controller=new AbortController();
@@ -634,26 +632,18 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void send();}
  };
  useEffect(()=>{if(!active){setModelMenu(false);setPermissionOpen(false);setShowSettings(false);setSlashOpen(false)}},[active]);
- return <div className={'relative grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] bg-surface '+(showHistory?'md:grid-cols-[232px_minmax(0,1fr)]':'')}>
-  {showHistory&&<Button type="button" aria-label={t('chat.listCollapse')} className="absolute inset-0 z-20 !h-auto !w-auto cursor-default !rounded-none !border-0 !bg-slate-900/30 md:hidden" onClick={()=>setShowHistory(false)}/>}
+ return <div className="relative grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] bg-surface">
+  {showHistory&&<Button type="button" aria-label={t('chat.listCollapse')} className="absolute inset-0 z-20 !h-auto !w-auto cursor-default !rounded-none !border-0 !bg-slate-900/20" onClick={()=>setShowHistory(false)}/>}
   <HistorySidebar showHistory={showHistory} history={history} historyLimit={historyLimit} historyQuery={historyQuery} current={current} onNewChat={resetLocal} onQueryChange={query=>{setHistoryQuery(query);setHistoryLimit(20)}} onMore={()=>setHistoryLimit(limit=>limit+20)} onPick={pickSession} onOpenSettings={openSettings}/>
   <div className="relative flex min-h-0 min-w-0 flex-col">
-   <header className="relative flex h-14 min-h-14 shrink-0 items-center justify-between gap-2 border-b border-divider bg-surface px-4">
-    <Button size="icon" variant="ghost" onClick={()=>setShowHistory(x=>!x)} title={showHistory?t('chat.listCollapse'):t('chat.listExpand')} aria-label={showHistory?t('chat.listCollapse'):t('chat.listExpand')}><Menu size={18}/></Button>
-    <ConversationSwitch mode="chat" onChange={switchMode}/>
-    <div className="flex min-w-0 flex-1 items-center">
-     {(!providerId||!model)&&<Button variant="secondary" size="sm" onClick={openModels}>{t('chat.connectApi')}</Button>}
-    </div>
-    <div className="flex shrink-0 items-center gap-1">
-     <SessionUsage serverUsage={serverUsage} messageUsage={messageUsage}/>
-     <Button size="icon" variant="ghost" className="conversation-settings" title={t('chat.settings')} aria-label={t('chat.settings')} onClick={openSettings}><Settings size={18}/></Button>
-    </div>
+   <header className="relative flex h-12 min-h-12 shrink-0 items-center px-3">
+    <Button size="icon" variant="ghost" onClick={()=>setShowHistory(x=>!x)} title={showHistory?t('chat.listCollapse'):t('chat.listExpand')} aria-label={showHistory?t('chat.listCollapse'):t('chat.listExpand')}><History size={18}/></Button>
    </header>
    <div ref={scrollRef} onScroll={onScroll} data-chat-scroll aria-label={t('ui.label.conversations')} className="min-h-0 flex-1 overflow-y-auto overscroll-contain motion-reduce:scroll-auto">{!messages.length&&!showOptimisticOwner&&!(busy&&viewingTurn)?<div className="mx-auto flex min-h-full max-w-xl flex-col justify-center px-5 py-8">
     <EmptyChatState model={model} onExample={example=>{setInput(example);inputRef.current?.focus({preventScroll:true})}} onOpenModels={openModels} onOpenRooms={()=>switchMode('rooms')}/>
-   </div>:<div className={'mx-auto flex min-h-full w-full max-w-[860px] flex-col gap-7 px-4 py-7 sm:px-7 '+(busy&&viewingTurn?"after:block after:min-h-[min(38vh,280px)] after:shrink-0 after:content-['']":'')}>{turns.map(({id:turnId,message:m,steps})=><ChatMessageView key={turnId} message={m} steps={steps} agentName={agents.value.find(a=>a.id===m.agent_id)?.name} showReasoning={showReasoning} />)}{showOptimisticOwner&&<ChatMessageView key="optimistic-owner" message={{id:'optimistic-owner',session_id:current||'',role:'user',content:optimisticOwner!.content,created_at:''}}/>}{viewingTurn&&(live||thought||busy)&&<LiveTurn busy={busy} live={live} thought={thought} showReasoning={showReasoning} thinking={thinking} savedMessageId={savedMessageId} onToggleThinking={()=>setThinking(x=>!x)}/>}{viewingTurn&&toolStatus&&<div className="inline-flex items-center gap-2 rounded-lg bg-surface-soft px-3 py-1.5 text-xs text-muted"><TerminalSquare size={15}/>{toolStatus}</div>}</div>}</div>
+   </div>:<div className={'mx-auto flex min-h-full w-full max-w-[760px] flex-col gap-7 px-4 py-7 sm:px-7 '+(busy&&viewingTurn?"after:block after:min-h-[min(38vh,280px)] after:shrink-0 after:content-['']":'')}>{turns.map(({id:turnId,message:m,steps})=><ChatMessageView key={turnId} message={m} steps={steps} agentName={agents.value.find(a=>a.id===m.agent_id)?.name} showReasoning={showReasoning} />)}{showOptimisticOwner&&<ChatMessageView key="optimistic-owner" message={{id:'optimistic-owner',session_id:current||'',role:'user',content:optimisticOwner!.content,created_at:''}}/>}{viewingTurn&&(live||thought||busy)&&<LiveTurn busy={busy} live={live} thought={thought} showReasoning={showReasoning} thinking={thinking} savedMessageId={savedMessageId} onToggleThinking={()=>setThinking(x=>!x)}/>}{viewingTurn&&toolStatus&&<div className="inline-flex items-center gap-2 rounded-lg bg-surface-soft px-3 py-1.5 text-xs text-muted"><TerminalSquare size={15}/>{toolStatus}</div>}</div>}</div>
    {moreBelow&&<Button type="button" variant="ghost" onClick={jumpDown} aria-label="최신 메시지로 이동" className="chat-scroll-to-bottom absolute bottom-[132px] left-1/2 z-20 -translate-x-1/2 inline-flex items-center gap-2 rounded-full border border-divider bg-white px-3 py-2 text-ui-xs font-semibold text-ink-muted shadow-md hover:bg-surface-active"><ArrowDown size={16}/>최신 메시지</Button>}
-   <div className={composerWrapClass+' sticky bottom-0 z-10'}><div className="mx-auto w-full max-w-[860px]">{approval&&<div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><div><ShieldAlert size={20}/><span><strong>{t('chat.approval')}</strong><small title={toolDescription(approval.tool)}>{toolLabel(approval.tool)} · {formatRunEventDetail(approval.args??{}).slice(0,150)}</small></span></div><div><Action variant="secondary" disabled={approvalBusy} onClick={()=>approve(false)}>{t('chat.deny')}</Action><Action disabled={approvalBusy} onClick={()=>approve(true)}><Check size={15}/> {t('chat.approve')}</Action></div></div>}
+   <div className={composerWrapClass+' sticky bottom-0 z-10'}><div className="mx-auto w-full max-w-[760px]">{approval&&<div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><div><ShieldAlert size={20}/><span><strong>{t('chat.approval')}</strong><small title={toolDescription(approval.tool)}>{toolLabel(approval.tool)} · {formatRunEventDetail(approval.args??{}).slice(0,150)}</small></span></div><div><Action variant="secondary" disabled={approvalBusy} onClick={()=>approve(false)}>{t('chat.deny')}</Action><Action disabled={approvalBusy} onClick={()=>approve(true)}><Check size={15}/> {t('chat.approve')}</Action></div></div>}
     {visibleAlert&&<div role="alert" className="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"><CircleHelp size={16}/>{visibleAlert}<Button type="button" aria-label="오류 닫기" onClick={()=>setDismissedError({session:current,message:visibleAlert})}><X size={14}/></Button></div>}
     {modelError&&!model&&<div className="mb-3 text-xs text-muted">{t('chat.connectionUnavailable')} <Button onClick={openModels}>{t('chat.manage')} <ArrowRight size={13}/></Button></div>}
     {commandInfo&&<div role="status" className="mb-3 max-h-36 overflow-auto whitespace-pre-wrap rounded-xl border border-brand-wash bg-brand-subtle p-3 text-xs leading-6 text-ink-warm">{commandInfo}</div>}
@@ -695,7 +685,6 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
        </>} open={showSettings} onOpenChange={open=>{setShowSettings(open);if(open){setPermissionOpen(false);setModelMenu(false)}}} showReasoning={showReasoning} setShowReasoning={setShowReasoning} reasoningKo={reasoningKo} setReasoningKo={setReasoningKo} thinkingEnabled={effectiveThinkingEnabled} setThinkingEnabled={setThinkingEnabled} canDisableThinking={canDisableThinking} reasoningEffort={effectiveReasoningEffort} setReasoningEffort={setReasoningEffort} toolsEnabled={(agentMode||autoMode)&&toolsEnabled} setToolsEnabled={setToolsEnabled} autoLearn={(agentMode||autoMode)&&autoLearn} setAutoLearn={setAutoLearn} optionsBusy={!agentMode&&!autoMode} optionsHint={!agentMode&&!autoMode?'대화만 모드에서는 도구와 자동 학습이 꺼져 있습니다. 아래에서 에이전트나 자동 모드를 고르면 켤 수 있습니다.':undefined} learning={learning} learnDisabled={!agentMode||!current||Boolean(selectedSession?.roomId)||busy} onLearn={learnSession}/>
       </div>
       <div className="ml-auto flex items-center gap-2">
-       <span className="hidden text-ui-micro text-muted sm:inline">{t('chat.enterHint')}</span>
        <VoiceButton key={selectedSession?.id||'new-session'} disabled={busy||Boolean(selectedSession?.roomId)} onText={text=>setInput(previous=>(previous?previous+' ':'')+text)}/>
        {busy?<Button className={composerSendClass} data-composer-send type="button" onClick={()=>void stopChat()} disabled={stopping} title={stopping?t('chat.stopping'):t('chat.stop')} aria-label={stopping?t('chat.stopping'):t('chat.stop')}>{stopping?<LoaderCircle size={18} className="animate-spin"/>:<Square size={18} fill="currentColor"/>}</Button>
        :<Button className={composerSendClass} data-composer-send disabled={stopping||uploading||Boolean(selectedSession?.roomId)||(Boolean(current)&&sessions.loading)||(!input.trim()&&!pendingImages.length)||(pendingImages.length>0&&!supportsImages)} type="submit" title={t('chat.send')}><ArrowUp size={19}/></Button>}
