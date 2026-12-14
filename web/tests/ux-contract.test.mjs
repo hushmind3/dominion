@@ -762,7 +762,7 @@ test('stage16 large file split guards',()=>{
  assert.match(explorer,/<ImportModelsView\b/,'explorer renders import view')
  assert.match(read('../src/components/modelExplorerViews.tsx'),/export function ImportModelsView\b/)
  assert.match(read('../src/components/UI.tsx'),/export function StatCard\b/)
- assert.ok((read('../src/components/modelExplorerSearch.tsx').match(/<StatCard\b/g)||[]).length>=3,'search view uses StatCard for stat tiles')
+ assert.ok((read('../src/components/modelExplorerSearch.tsx').match(/<StatCard\b/g)||[]).length>=1,'search view uses StatCard for stat tiles')
  assert.doesNotMatch(explorer,/rounded-xl border border-divider bg-surface p-3"><div className="text-ui-micro/,'copied stat tile gone')
 })
 
@@ -1147,4 +1147,14 @@ test('stage36 consumer id and number guards',()=>{
  assert.doesNotMatch(memory,/displayTime|attachmentName\|\|id/)
  const transcript=read('../src/pages/rooms/RoomTranscript.tsx')
  assert.doesNotMatch(transcript,/stamp\(job\.createdAt\)/)
+})
+
+// Front stage37: model search shows no file-format chips/badges, updated
+// dates, architecture/license lines or GPU labels; plugin admin shows no
+// host version. Consumers pick a model, not a file format.
+test('stage37 consumer id and number guards',()=>{
+ const search=read('../src/components/modelExplorerSearch.tsx')
+ assert.doesNotMatch(search,/updatedLabel\(|'GGUF'|'MLX'|detail\.architecture|detail\.license|formatsAvailable|quantOptions|GPU: \{gpuKind|o\.format\.toUpperCase\(\)<\/span>/)
+ const catalog=read('../src/pages/extensions/PluginCatalog.tsx')
+ assert.doesNotMatch(catalog,/\{host\.value\.version\}/)
 })
