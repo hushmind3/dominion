@@ -289,4 +289,12 @@ export const uiExtraKo4 = {
   'stage31.instruction.too.long': "지시가 너무 길어요. 줄여서 보내세요.",
   'stage31.room.limit': "이 채널은 인원이 적은 회의실만 연결할 수 있습니다.",
   'stage31.batch.confirm': "일상 승인 요청을 한 번에 허용하시겠습니까?",
+  'stage32.outbox': "보낼 보고서",
+  'stage32.golden.summary': "검증 결과",
+  'stage32.connected': "연결됐어요",
+  'stage32.not.connected': "아직 연결되지 않았어요",
+  'stage32.responders': "답할 사람 선택됨",
+  'stage32.learning': "배우는 중",
+  'stage32.memory': "기억 저장됨",
+  'stage32.with.agents': "에이전트와 함께",
 } as const

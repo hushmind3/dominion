@@ -120,7 +120,6 @@ export function ChannelsPanel({embedded=false}:{embedded?:boolean}={}){
       onClick={()=>setOnlyConfigured(current=>!current)} aria-pressed={onlyConfigured}>
       {tx('chanpg.configured.only.ce3c93')}
      </Button>
-     <span aria-live="polite" className="ml-auto text-ui-tiny text-muted">{filtered.length} / {registry.value.length}</span>
     </div>
    </div>
    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">

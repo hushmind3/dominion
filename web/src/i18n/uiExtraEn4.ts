@@ -289,4 +289,12 @@ export const uiExtraEn4 = {
   'stage31.instruction.too.long': "That instruction is too long. Shorten it and send again.",
   'stage31.room.limit': "This channel can only connect to a small room.",
   'stage31.batch.confirm': "Allow the routine approval requests at once?",
+  'stage32.outbox': "Reports to send",
+  'stage32.golden.summary': "Verification result",
+  'stage32.connected': "Connected",
+  'stage32.not.connected': "Not connected yet",
+  'stage32.responders': "Responders selected",
+  'stage32.learning': "Learning",
+  'stage32.memory': "Memories saved",
+  'stage32.with.agents': "With agents",
 } as const

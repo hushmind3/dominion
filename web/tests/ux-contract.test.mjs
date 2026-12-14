@@ -1059,3 +1059,21 @@ test('stage31 consumer id and number guards',()=>{
  const channels=read('../src/pages/channels/ChannelPanels.tsx')
  assert.doesNotMatch(channels,/maxParticipants',\{count/)
 })
+
+// Front stage32: team, relay/golden panels, channels, MCP settings and
+// rooms show no missing/outbox/golden/filter/tool/member/activity/
+// learning/memory count numbers.
+test('stage32 consumer id and number guards',()=>{
+ const team=read('../src/components/TeamWorkflowPanel.tsx')
+ assert.doesNotMatch(team,/missing\.length\}/)
+ const panels=read('../src/components/StageHijPanels.tsx')
+ assert.doesNotMatch(panels,/stage\.relay\.outbox',\{count|stage\.golden\.summary|stage\.golden\.summaryDetail/)
+ const channels=read('../src/pages/Channels.tsx')
+ assert.doesNotMatch(channels,/\{filtered\.length\} \/ \{registry\.value\.length\}/)
+ const mcp=read('../src/pages/extensions/McpPluginSettings.tsx')
+ assert.doesNotMatch(mcp,/connected\.tools.*\.length/)
+ const rooms=read('../src/pages/Rooms.tsx')
+ assert.doesNotMatch(rooms,/rooms\.responders',\{count|feed\.jobs\.length>0&&' '\+|rooms\.learning\} \$\{learningActive\}|rooms\.memory',\{count/)
+ const list=read('../src/pages/rooms/RoomList.tsx')
+ assert.doesNotMatch(list,/agentIds\?\.\ length|agentIds\?\.length/)
+})

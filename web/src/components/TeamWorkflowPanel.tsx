@@ -169,7 +169,7 @@ function TeamCard({team,summary,onCreated,initiallyOpen=false,agentNames}:{team:
    {details.loading&&<p role="status" className="text-ui-tiny text-muted">{tx('teamwf.loading.durable.worker.records.1a782d')}</p>}
    {details.error&&<p role="alert" className="text-ui-tiny text-status-danger">{tx('teamwf.detailed.worker.status.could.not.be.143e12')}: {details.error}
     <button type="button" onClick={()=>void details.reload()} className="ml-2 underline">{tx('teamwf.retry.9f5cd8')}</button></p>}
-   {fresh&&details.value.missing.length>0&&<p role="alert" className="text-ui-tiny text-status-danger">{tx('teamwf.missing.or.mismatched.worker.records.bbd8fb')}: {details.value.missing.length}</p>}
+   {fresh&&details.value.missing.length>0&&<p role="alert" className="text-ui-tiny text-status-danger">{tx('teamwf.missing.or.mismatched.worker.records.bbd8fb')}</p>}
    {plan.length>0&&<section className="rounded-lg border border-divider bg-white p-3 text-xs">
     <strong>{tx('teamwf.dependency.map.306199')}</strong>
     <div className="mt-2 space-y-2">{graph.levels.map((level,i)=><div key={i}>

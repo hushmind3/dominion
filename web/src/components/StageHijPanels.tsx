@@ -3,6 +3,7 @@ import {Accessibility,Activity,Copy,HeartPulse,Inbox,Play,RefreshCw,ShieldCheck,
 import {apiFetch,get,post} from '../api'
 import {SseFrameDecoder} from '../sseFrames'
 import {formatDateTime,t,useLocale} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 import {Button,PresetChoice,SelectInput,TextInput} from './Primitives'
 import {FormField,useRemote} from './UI'
 import {
@@ -841,7 +842,7 @@ export function RelayPanel(){
     onClick={queueReport}>{t('stage.relay.sendReport')}</Button>
   </div>
   <h4 className="mt-3 text-ui-tiny font-bold text-muted">
-   {t('stage.relay.outbox',{count:outbox.length})}</h4>
+   {tx('stage32.outbox')}</h4>
   {outbox.length
    ?<div className="divide-y divide-divider-soft">
      {outbox.slice(0,10).map(item=><div key={item.id}
@@ -935,14 +936,7 @@ export function GoldenPanel(){
   action={<RefreshButton onClick={()=>void golden.reload()}/>}>
   <ErrorLine message={error||golden.error}/>
   <p className="text-ui-xs">
-   <strong>{t('stage.golden.summary',
-    {total:golden.value.total??cases.length})}</strong>
-   <span className="text-muted">
-    {t('stage.golden.summaryDetail',{
-     heldOut:golden.value.heldOut??0,
-     deterministic:golden.value.deterministic??0,
-     live:golden.value.liveModel??0,
-     canary:golden.value.canary??0})}</span></p>
+   <strong>{tx('stage32.golden.summary')}</strong></p>
   {golden.value.gateKo&&<p className="mt-1 text-ui-tiny text-muted">
    {golden.value.gateKo}</p>}
   <div className="mt-2 flex flex-wrap gap-1.5">
