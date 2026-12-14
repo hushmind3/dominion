@@ -13,7 +13,8 @@ type TrayJob={
  input?:{goal?:string;prompt?:string;sessionId?:string}
 }
 const ACTIVE=new Set(['queued','running','planning','reviewing','repairing'])
-const rank=(job:TrayJob)=>ACTIVE.has(job.status||'')?0:job.status==='failed'?1:2
+// Needs-you first: failures outrank running work, done comes last.
+const rank=(job:TrayJob)=>job.status==='failed'?0:ACTIVE.has(job.status||'')?1:2
 const stamp=(job:TrayJob)=>job.updatedAt||job.createdAt||''
 
 /**
@@ -72,8 +73,8 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
  },[open,running,load])
  if(running===0&&pending===0&&!outcome)return null
  const label=[
-  running>0?(en?`Working ${running}`:`작업 중 ${running}`):'',
   pending>0?(en?`Needs approval ${pending}`:`승인 대기 ${pending}`):'',
+  running>0?(en?`Working ${running}`:`작업 중 ${running}`):'',
   outcome==='done'&&running===0&&pending===0?(en?'Done':'완료됐어요'):'',
   outcome==='failed'&&running===0&&pending===0?(en?'Needs a look':'확인이 필요해요'):'',
  ].filter(Boolean).join(' · ')
@@ -100,7 +101,7 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
     ?<TriangleAlert size={15} className="shrink-0"/>
     :outcome==='done'&&running===0
     ?<Check size={15} className="shrink-0"/>
-    :pending>0&&running===0
+    :pending>0
     ?<Hand size={15} className="shrink-0"/>
     :<LoaderCircle size={15} className={'shrink-0 '+(running>0?'animate-spin':'')}/>}
    <span className={'min-w-0 flex-1 truncate '+(collapsed?'md:hidden':'')}>{label}</span>

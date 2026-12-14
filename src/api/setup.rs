@@ -67,10 +67,11 @@ pub enum SetupCommand {
     WorkStatus,
 }
 
-/// Plain-language background status from job records. Active first,
-/// then failures, then recent completions; titles truncated. Pure so
-/// the wording is testable without a live store.
-pub fn work_status_message(jobs: &[Value]) -> String {
+/// Plain-language background status from job records. What needs the
+/// user comes first — pending approvals, then failures — then active
+/// work and recent completions; titles truncated. Pure so the wording
+/// is testable without a live store.
+pub fn work_status_message(jobs: &[Value], approvals: &[Value]) -> String {
     const ACTIVE: [&str; 5] = ["queued", "running", "planning", "reviewing", "repairing"];
     fn status<'a>(j: &'a Value) -> &'a str { j["status"].as_str().unwrap_or("") }
     let title = |j: &Value| {
@@ -87,21 +88,31 @@ pub fn work_status_message(jobs: &[Value]) -> String {
     };
     let mut rows: Vec<&Value> = jobs.iter().collect();
     rows.sort_by(|a, b| {
-        let rank = |j: &Value| if ACTIVE.contains(&status(j)) { 0 } else if status(j) == "failed" { 1 } else { 2 };
+        let rank = |j: &Value| if status(j) == "failed" { 0 } else if ACTIVE.contains(&status(j)) { 1 } else { 2 };
         let stamp = |j: &Value| j["updatedAt"].as_str().or_else(|| j["createdAt"].as_str()).unwrap_or("").to_string();
         rank(a).cmp(&rank(b)).then_with(|| stamp(b).cmp(&stamp(a)))
     });
     let active = rows.iter().filter(|j| ACTIVE.contains(&status(j))).count();
-    if rows.is_empty() {
+    if rows.is_empty() && approvals.is_empty() {
         return "지금 도는 작업은 없어. 시키면 바로 시작할게.".into();
     }
-    let head = if active > 0 {
+    let head = if !approvals.is_empty() {
+        format!("네 결정이 필요한 게 {}개 있어. 허용할지 말해줘.{}", approvals.len(),
+            if active > 0 { format!(" 작업 {active}개는 멈추지 않고 도는 중이야.") } else { String::new() })
+    } else if active > 0 {
         format!("작업 {active}개 도는 중이야. 멈추지 않고 계속하고 있어.")
     } else {
         "지금 도는 작업은 없어. 최근 기록만 보여줄게.".into()
     };
-    let lines: Vec<String> = rows.iter().take(5)
-        .map(|j| format!("· {} — {}", title(j), word(status(j)))).collect();
+    // Approval rows first, in plain words (the effect card, never the
+    // raw tool name), then job rows; five lines total at a glance.
+    let mut lines: Vec<String> = approvals.iter().take(3).map(|a| {
+        let effect = a["card"]["effect"].as_str().unwrap_or("결정이 필요한 일").trim();
+        let short: String = effect.chars().take(40).collect();
+        format!("· {} — 승인 대기", if effect.chars().count() > 40 { format!("{short}…") } else { short })
+    }).collect();
+    lines.extend(rows.iter().take(5usize.saturating_sub(lines.len()))
+        .map(|j| format!("· {} — {}", title(j), word(status(j)))));
     format!("{head}\n{}", lines.join("\n"))
 }
 
@@ -381,9 +392,13 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
                 }
             }
             SetupCommand::WorkStatus => {
-                let jobs = state.store.all(crate::kinds::job::JOB);
+                // Bounded overview, never a decode of all job history:
+                // asking must stay instant however long the user has
+                // been running this. Approvals ride the status index.
+                let jobs = state.store.job_dashboard_overview(32).unwrap_or_default();
+                let approvals = state.store.outstanding_approvals().unwrap_or_default();
                 Ok(json!({"handled": true, "kind": "work_status",
-                          "message": work_status_message(&jobs)}))
+                          "message": work_status_message(&jobs, &approvals)}))
             }
             SetupCommand::RefuseSecretInChat => {
                 Ok(json!({"handled": true, "kind": "secret_refused",
@@ -569,17 +584,25 @@ mod tests {
         // Ordinary chat is not swallowed by the status phrases.
         assert_eq!(parse("밥 다 됐어?"), None);
         assert_eq!(parse("어디까지 됐는지 보고서로 정리해서 팀 전체에 공유해줘 그리고 다음 단계도 제안해줘"), None);
-        assert!(work_status_message(&[]).contains("도는 작업은 없어"));
+        assert!(work_status_message(&[], &[]).contains("도는 작업은 없어"));
         let jobs = vec![
             json!({"status":"completed","updatedAt":"2026-12-14T10:00:00Z","input":{"goal":"옛 작업"}}),
             json!({"status":"running","updatedAt":"2026-12-14T09:00:00Z","input":{"goal":"검색 조사"}}),
             json!({"status":"failed","updatedAt":"2026-12-14T11:00:00Z","input":{"prompt":"예약 확인"}}),
         ];
-        let msg = work_status_message(&jobs);
+        let msg = work_status_message(&jobs, &[]);
         assert!(msg.contains("작업 1개 도는 중"), "{msg}");
-        // Active first, then failure, then completion.
-        assert!(msg.find("검색 조사").unwrap() < msg.find("예약 확인").unwrap());
-        assert!(msg.find("예약 확인").unwrap() < msg.find("옛 작업").unwrap());
+        // What needs the user first: failure, then active, then done.
+        assert!(msg.find("예약 확인").unwrap() < msg.find("검색 조사").unwrap());
+        assert!(msg.find("검색 조사").unwrap() < msg.find("옛 작업").unwrap());
+        // A pending approval outranks everything and speaks in plain
+        // words, never the raw tool name.
+        let approvals = vec![json!({"status":"pending","tool":"workspace_write",
+            "card":{"effect":"파일을 새로 만듭니다"}})];
+        let msg = work_status_message(&jobs, &approvals);
+        assert!(msg.contains("결정이 필요한 게 1개"), "{msg}");
+        assert!(msg.find("승인 대기").unwrap() < msg.find("예약 확인").unwrap());
+        assert!(!msg.contains("workspace_write"), "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {

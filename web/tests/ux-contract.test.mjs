@@ -271,6 +271,9 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/status==='failed'/)
  assert.match(tray,/작업 중/)
  assert.match(tray,/승인 대기/)
+ // Needs-you first: failure rows outrank running, approval label leads.
+ assert.match(tray,/job\.status==='failed'\?0:ACTIVE\.has/)
+ assert.ok(tray.indexOf('승인 대기')<tray.indexOf('작업 중 ${running}'))
  assert.match(tray,/\.slice\(0,5\)/)
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')
