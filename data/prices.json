@@ -1,8 +1,8 @@
 {
  "site": "dominionai.kr",
  "title": "중고 시세 — Mac Studio · Mac mini · MacBook · GPU · RAM · CPU · 미니PC",
- "generatedAt": "2026-12-13T21:07:00+09:00",
- "checkedWindow": "2026-12-13 21:04~21:07 KST",
+ "generatedAt": "2026-12-14T10:10:00+09:00",
+ "checkedWindow": "2026-12-14 10:04~10:10 KST",
  "disclaimer": "표시 가격은 판매자가 올린 호가(또는 부품 시세 집계의 중앙값)이며 실제 체결가와 다릅니다. 맥·미니PC·RTX 3090·램 매물은 네이버 중고나라 카페(cafe.naver.com/joonggonara)와 번개장터에서 '판매완료·예약중·삽니다' 글을 빼고 확인한 판매중 글만 실었습니다. GPU·CPU·맥북은 피씨시세 등록 호가, 램은 이컴얼마 실거래 시세표를 함께 봤습니다. 확인 시점 이후 판매완료·가격 변경될 수 있으니 거래 전 원문 링크에서 상태를 다시 확인하세요.",
  "sources": [
   {
@@ -416,14 +416,6 @@
      "source": "중고나라 카페",
      "date": "12-11 13:26",
      "note": "36GB, 26/9 구매·보증 27/9 · 동백2동 · 직거래 · 중고"
-    },
-    {
-     "title": "(새제품) 맥스튜디오 m5 max 36g/512g",
-     "price": 3700000,
-     "url": "https://cafe.naver.com/joonggonara/1139404307",
-     "source": "중고나라 카페",
-     "date": "12-10 10:09",
-     "note": "36GB 새제품 미개봉(110V 프리볼트) · 여의동 · 직거래 · 새상품"
     }
    ],
    "stat": {
@@ -585,20 +577,20 @@
    "mem": 16,
    "listings": [
     {
+     "title": "맥미니 m2pro 16gb팝니당",
+     "price": 700000,
+     "url": "https://cafe.naver.com/joonggonara/1139565264",
+     "source": "중고나라 카페",
+     "date": "2026-12-14",
+     "note": "케이블 분실"
+    },
+    {
      "title": "m2pro 512gb 16ram 맥미니 기본형",
      "price": 770000,
      "url": "https://cafe.naver.com/joonggonara/1139464280",
      "source": "중고나라 카페",
      "date": "12-11 17:04",
      "note": "16/512, 구리 동구릉역 · 동구동 · 직거래 · 중고"
-    },
-    {
-     "title": "맥미니 M2pro 16램 / 512GB + 애플 트랙패드(라이트닝)",
-     "price": 890000,
-     "url": "https://cafe.naver.com/joonggonara/1139408617",
-     "source": "중고나라 카페",
-     "date": "12-10 11:45",
-     "note": "16/512 + 매직 트랙패드 · 운정5동 · 직거래, 택배거래 · 중고"
     }
    ],
    "stat": {
@@ -666,12 +658,12 @@
    "mem": 24,
    "listings": [
     {
-     "title": "맥미니 m4 24/256",
-     "price": 1300000,
-     "url": "https://cafe.naver.com/joonggonara/1139459663",
+     "title": "맥미니 M4 24GB 256GB",
+     "price": 1200000,
+     "url": "https://cafe.naver.com/joonggonara/1139561649",
      "source": "중고나라 카페",
-     "date": "12-11 15:14",
-     "note": "뱅뱅사거리 직거래 125만/택배 130만 · 서초2동 · 직거래 · 중고"
+     "date": "2026-12-13",
+     "note": "직거래·택배"
     },
     {
      "title": "맥미니 M4 24GB 256GB",
@@ -755,6 +747,14 @@
    "spec": "32GB / 256GB",
    "mem": 32,
    "listings": [
+    {
+     "title": "애플 신형 맥 미니 M6/32GB/256GB 개봉/미사용",
+     "price": 2050000,
+     "url": "https://cafe.naver.com/joonggonara/1139550843",
+     "source": "중고나라 카페",
+     "date": "2026-12-13",
+     "note": "택배거래 가능"
+    },
     {
      "title": "맥미니 M6 32gb/256gb",
      "price": 1900000,
@@ -1738,10 +1738,10 @@
     {
      "title": "초저전력 미니pc n100 n150 16gb 512ssd",
      "price": 270000,
-     "url": "https://cafe.naver.com/joonggonara/1139433825",
+     "url": "https://cafe.naver.com/joonggonara/1139557477",
      "source": "중고나라 카페",
-     "date": "12-10 21:51",
-     "note": "N100·N150 16GB/512GB · 택배거래 · 중고"
+     "date": "2026-12-13",
+     "note": "택배거래 가능"
     },
     {
      "title": "12세대 N150 미니 PC 싸게 팔아요",
@@ -1895,14 +1895,6 @@
      "source": "중고나라 카페",
      "date": "12-11 08:54",
      "note": "J4125 저전력 미사용 · 택배거래 · 중고"
-    },
-    {
-     "title": "HP ProDesk 400 G6 미니 PC 및 LG 모니터 세트",
-     "price": 300000,
-     "url": "https://cafe.naver.com/joonggonara/1139466371",
-     "source": "중고나라 카페",
-     "date": "12-11 17:53",
-     "note": "HP ProDesk 400 G6 + LG 모니터 · 청천1동 · 직거래 · 중고"
     },
     {
      "title": "델 11세대 초 미니 PC",
