@@ -231,117 +231,12 @@ fn tool(name: &str, description: &str, parameters: Value) -> Value {
     })
 }
 
-pub fn requires_approval(name: &str) -> bool {
-    matches!(
-        name,
-        "skill_manage"
-            | "workspace_write"
-            | "workspace_replace"
-            | "workspace_replace_range"
-            | "file_write"
-            | "shell_exec"
-            | "terminal_exec"
-            | "task_integrate"
-            | "team_integrate"
-            | "github_api"
-            | "github_file_update"
-            | "github_file_replace"
-            | "browser_control"
-            | "computer"
-    )
-}
-
-pub fn requires_approval_for(name:&str,args:&Value)->bool{
-    requires_approval(name) && !(name=="skill_manage" && args["action"]=="list")
-}
-
-/// Action risk classes used by autonomy levels. `Routine` never needs a
-/// confirmation; `Sensitive` mutates the machine or an external account and is
-/// auto-approved only under an elevated autonomy level; `Payment` moves money
-/// or completes an authentication and is ALWAYS surfaced to the owner, even at
-/// maximum autonomy. Classification is argument-aware so a read of a billing
-/// page is Routine while filling a checkout form is Payment.
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub enum RiskClass {
-    Routine,
-    Sensitive,
-    Payment,
-}
-
-/// URL/path/argument fragments that mark a browser or http action as moving
-/// money. Only actual financial transactions require owner confirmation at
-/// maximum autonomy. Account login/signin/authorize are routine account
-/// operations the agent performs autonomously (e.g. Cloudflare API key
-/// retrieval). Only 2FA/OTP (which the agent cannot complete alone) and
-/// money movement remain gated.
-const PAYMENT_MARKERS: &[&str] = &[
-    // Money movement.
-    "checkout", "payment", "pay", "billing", "subscription", "card",
-    "credit", "purchase", "order", "wallet", "paypal", "stripe",
-    "alipay", "wechat", "payco", "toss", "kakaopay", "bank", "iban",
-    "sepa", "routing", "cvv", "cvc", "expiry", "expiration",
-    // Two-factor authentication — agent cannot complete these alone.
-    "2fa", "two-factor", "otp",
-];
-
-fn args_mention_payment(args: &Value) -> bool {
-    let mut hit = false;
-    fn walk(value: &Value, hit: &mut bool) {
-        match value {
-            Value::String(text) => {
-                let lowered = text.to_lowercase();
-                if PAYMENT_MARKERS.iter().any(|marker| lowered.contains(marker)) {
-                    *hit = true;
-                }
-            }
-            Value::Array(items) => items.iter().for_each(|item| walk(item, hit)),
-            Value::Object(map) => map.values().for_each(|item| walk(item, hit)),
-            _ => {}
-        }
-    }
-    walk(args, &mut hit);
-    hit
-}
-
-/// Classify a tool call. Money/authentication always surfaces; mutations are
-/// sensitive; everything else is routine.
-pub fn risk_class(name: &str, args: &Value) -> RiskClass {
-    // MCP tools are external and dynamically named, so they never match the
-    // builtin arms below. Their effect is unknown to the harness: sensitive
-    // (ask at minimum, auto only under elevated autonomy), payment when the
-    // arguments touch money. Falling through to Routine would silently
-    // auto-approve a call the MCP layer already flagged for approval.
-    if name.starts_with("mcp__") {
-        return if args_mention_payment(args) {
-            RiskClass::Payment
-        } else {
-            RiskClass::Sensitive
-        };
-    }
-    match name {
-        // Browser/computer/http can reach a checkout or a login wall; the
-        // arguments decide.
-        "browser_control" | "computer" | "http_fetch" | "web_search" => {
-            if args_mention_payment(args) {
-                RiskClass::Payment
-            } else {
-                RiskClass::Sensitive
-            }
-        }
-        // Anything that spends, deletes, integrates, or runs a shell mutates
-        // the machine or an account: sensitive, auto-approved only when the
-        // owner has elevated autonomy.
-        "shell_exec" | "terminal_exec" | "file_write" | "workspace_write"
-        | "workspace_replace" | "workspace_replace_range" | "github_api"
-        | "github_file_update" | "github_file_replace" | "task_integrate"
-        | "team_integrate" | "skill_manage" => RiskClass::Sensitive,
-        _ => RiskClass::Routine,
-    }
-}
-
-pub fn observational(name:&str)->bool{
-    matches!(name,"dominion_tool_search" | "dominion_tool_call" | "workspace_git_status"|"workspace_git_diff"|"workspace_list"|"workspace_read"|"workspace_read_range"|"code_search"|"file_list"|"file_read"|"memory_search"|"skill_view"|"web_search"|"http_fetch"|"task_status"|"task_result"|"account_status"|"github_file_read"|"github_repositories"|"goal_status")
-}
+/// Permission classification and verdicts live in `engine::permission`, the
+/// single decision point. These re-exports keep existing call sites stable.
+#[allow(unused_imports)]
+pub use crate::engine::permission::{
+    observational, requires_approval, risk_class, RiskClass,
+};
 
 pub async fn execute(
     ctx: &ToolContext<'_>,
@@ -349,6 +244,15 @@ pub async fn execute(
     args: &Value,
     run_id: &str,
 ) -> Result<Value, String> {
+    // Defense in depth at the execution boundary: credential paths are
+    // denied even if a caller skipped the permission verdict.
+    if matches!(name, "file_read" | "file_list" | "file_write" | "workspace_read"
+        | "workspace_read_range" | "workspace_list" | "workspace_write"
+        | "workspace_replace" | "workspace_replace_range")
+        && args["path"].as_str().is_some_and(crate::engine::permission::sensitive_path_text)
+    {
+        return Err("자격증명 파일은 에이전트가 읽거나 쓸 수 없습니다.".into());
+    }
     let session = ctx.store.get(crate::kinds::session::SESSION,ctx.session_id).unwrap_or(Value::Null);
     if !profile_tool_allowed(&session,name,args) {
         return Err("위임 역할에 허용되지 않는 도구 또는 명령입니다.".into());

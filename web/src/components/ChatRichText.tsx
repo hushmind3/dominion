@@ -3,7 +3,10 @@ import {useMemo,type ReactNode} from 'react'
 // Render an intentionally bounded subset of Markdown without HTML injection,
 // external dependencies or a separate renderer for streamed content.
 function inlineParts(text:string):ReactNode[]{
- const pattern=/(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g
+ // Images are matched explicitly so they can be refused: an auto-loaded
+ // external image is an exfiltration channel (the URL itself carries data
+ // to whoever hosts it), so model output never loads one.
+ const pattern=/(\*\*[^*\n]+\*\*|`[^`\n]+`|!\[[^\]\n]*\]\(https?:\/\/[^\s)]+\)|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g
  const parts:ReactNode[]=[]
  let last=0
  for(const match of text.matchAll(pattern)){
@@ -14,11 +17,21 @@ function inlineParts(text:string):ReactNode[]{
    parts.push(<strong key={index} className="font-semibold text-ink-deep">{token.slice(2,-2)}</strong>)
   }else if(token.startsWith('`')){
    parts.push(<code key={index} className="rounded-md bg-divider-soft px-1.5 py-0.5 font-mono text-[.9em]">{token.slice(1,-1)}</code>)
+  }else if(token.startsWith('![')){
+   const separator=token.indexOf('](')
+   const alt=token.slice(2,separator)
+   const href=token.slice(separator+2,-1)
+   let host=href
+   try{host=new URL(href).host}catch{/* keep raw */}
+   parts.push(<span key={index} className="rounded-md bg-divider-soft px-1.5 py-0.5 text-ui-sm text-ink-muted">[외부 이미지 차단됨{alt?`: ${alt}`:''} · {host}]</span>)
   }else{
    const separator=token.indexOf('](')
    const label=token.slice(1,separator)
    const href=token.slice(separator+2,-1)
-   parts.push(<a key={index} href={href} target="_blank" rel="noopener noreferrer" className="underline decoration-feature-gold underline-offset-2 hover:text-brand-hover">{label}</a>)
+   let host=''
+   try{host=new URL(href).host}catch{/* keep empty */}
+   const showHost=host&&!label.includes(host)
+   parts.push(<a key={index} href={href} title={href} target="_blank" rel="noopener noreferrer" className="underline decoration-feature-gold underline-offset-2 hover:text-brand-hover">{label}{showHost&&<span className="text-ink-muted"> ({host})</span>}</a>)
   }
   last=index+token.length
  }

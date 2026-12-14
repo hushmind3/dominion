@@ -135,6 +135,7 @@ pub mod plugin {
     pub const PLUGIN_INVENTORY: &str = "plugin_inventory";
     pub const PLUGIN_CHANGED: &str = "plugin_changed";
     pub const MCP: &str = "mcp";
+    pub const MCP_TOOL_PIN: &str = "mcp_tool_pin";
 }
 
 pub mod auth {
@@ -205,7 +206,7 @@ pub const ALL: &[&str] = &[
     learning::LEARNING_REVIEW_STATE, learning::DISTILL_CHECKPOINT,
     learning::SUCCESS_EXPERIENCE_MARKER, learning::SEARCH_EPISODE,
     plugin::PLUGIN_INSTALL, plugin::PLUGIN_INVENTORY, plugin::PLUGIN_CHANGED,
-    plugin::MCP,
+    plugin::MCP, plugin::MCP_TOOL_PIN,
     auth::OAUTH_CONFIG, auth::OAUTH_STATE, auth::CODEX_LOGIN,
     task::TASK_EPISODE, task::GOAL, task::RUN_LEASE, task::RUN_WAKE,
     infrastructure::MIGRATION, infrastructure::CODEX_INDEX,

@@ -692,6 +692,7 @@ fn backup_key_rotation_reencrypts_and_restores() {
     let early = app
         .client
         .post(format!("{}/api/system/backup-keys/rotate", app.base))
+        .header("x-dominion-token", app.owner_token())
         .json(&json!({"keepOld":false}))
         .send()
         .unwrap();
@@ -882,6 +883,7 @@ fn secret_key_rotation_preserves_provider_secrets_and_restores() {
     let early = app
         .client
         .post(format!("{}/api/system/secret-key/rotate", app.base))
+        .header("x-dominion-token", app.owner_token())
         .json(&json!({"keepOld":false}))
         .send()
         .unwrap();
@@ -893,6 +895,7 @@ fn secret_key_rotation_preserves_provider_secrets_and_restores() {
     let response = app
         .client
         .post(format!("{}/api/system/secret-key/rotate", app.base))
+        .header("x-dominion-token", app.owner_token())
         .json(&json!({"keepOld":false}))
         .send()
         .unwrap();

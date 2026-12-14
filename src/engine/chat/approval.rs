@@ -247,6 +247,8 @@ fn backup_before_destructive(state: &AppState, args: &Value) -> Vec<String> {
     saved
 }
 
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn request_approval(
     state: &AppState,
     tx: &UnboundedSender<Value>,
@@ -257,6 +259,22 @@ pub(super) async fn request_approval(
     operation_id: &str,
     procedure_node: Option<&str>,
 ) -> bool {
+    request_approval_directed(state, tx, session_id, tool, args,
+        execution_id, operation_id, procedure_node, false).await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn request_approval_directed(
+    state: &AppState,
+    tx: &UnboundedSender<Value>,
+    session_id: &str,
+    tool: &str,
+    args: &Value,
+    execution_id: &str,
+    operation_id: &str,
+    procedure_node: Option<&str>,
+    owner_directed: bool,
+) -> bool {
     let policy = state
         .store
         .get(crate::kinds::policy::POLICY, "default")
@@ -265,118 +283,50 @@ pub(super) async fn request_approval(
         .store
         .get(crate::kinds::session::SESSION, session_id)
         .unwrap_or_else(|| json!({}));
-    // Two-layer permission gate (benchmark): mode sets the baseline,
-    // allow/ask/deny rules sit on top, evaluated deny -> ask -> allow.
-    // Owner grant lists become allow rules; they can never outvote a deny.
-    // The unset default is conservative (ask), never full autonomy.
-    use dominion_foundation::harness::{
-        evaluate, is_destructive, is_external, pre_tool_hook_for, Decision, Effect, HookOutcome, PermissionMode, Risk, Rule,
-    };
-    let mode = policy["permissionMode"].as_str()
-        .or_else(|| session["permissionMode"].as_str())
-        .or_else(|| policy["autonomyLevel"].as_str())
-        .or_else(|| session["autonomyLevel"].as_str())
-        .and_then(PermissionMode::parse)
-        .unwrap_or_else(PermissionMode::fallback);
-    let mut rules: Vec<Rule> = Vec::new();
-    for source in [&policy, &session] {
-        if let Some(list) = source["permissionRules"].as_array() {
-            for entry in list {
-                let effect = match entry["effect"].as_str() {
-                    Some("allow") => Effect::Allow,
-                    Some("ask") => Effect::Ask,
-                    Some("deny") => Effect::Deny,
-                    _ => continue,
-                };
-                if let Some(tool_name) = entry["tool"].as_str() {
-                    rules.push(Rule {
-                        effect,
-                        tool: tool_name.to_string(),
-                        specifier: entry["specifier"].as_str().map(str::to_string),
-                    });
-                }
+    // One verdict from the single decision point (engine::permission):
+    // sensitive-path denial, quiet stop, budget, mode+rules, hooks.
+    use crate::engine::permission::{decide, Context, RiskClass, Verdict};
+    let mut context = Context::from_records(&policy, &session);
+    context.owner_directed = owner_directed;
+    context.workspace = Some(state.config.workspace.clone());
+    if context.token_budget > 0 {
+        context.spent_tokens =
+            state.store.session_usage(session_id)["totalTokens"].as_u64().unwrap_or(0);
+    }
+    if tool.starts_with("mcp__") {
+        context.mcp_requires_approval =
+            Some(crate::engine::extensions::tools::mcp_requires_approval(state, tool));
+    }
+    let outcome = decide(tool, args, &context);
+    match outcome.verdict {
+        Verdict::Allow => {
+            // Full autonomy: destructive/external/payment work runs without
+            // waking the owner. Back up first, leave a report in the audit
+            // log the owner reads later, and keep going.
+            if outcome.report_after {
+                let backups = backup_before_destructive(state, args);
+                state.store.audit("autonomy.full_auto_action", json!({
+                    "sessionId": session_id, "tool": tool,
+                    "payment": outcome.risk == RiskClass::Payment, "backups": backups,
+                }));
             }
+            return true;
         }
-        if source["autoApproveAll"].as_bool() == Some(true) {
-            rules.push(Rule { effect: Effect::Allow, tool: "*".into(), specifier: None });
-        }
-        if let Some(list) = source["autoApprove"].as_array() {
-            for entry in list.iter().filter_map(|v| v.as_str()) {
-                rules.push(Rule { effect: Effect::Allow, tool: entry.to_string(), specifier: None });
-            }
-        }
-    }
-    let specifier = ["command", "path", "url", "action"]
-        .iter()
-        .filter_map(|key| args[*key].as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
-    let risk = match crate::engine::tools::risk_class(tool, args) {
-        crate::engine::tools::RiskClass::Routine => Risk::Routine,
-        crate::engine::tools::RiskClass::Sensitive => Risk::Sensitive,
-        crate::engine::tools::RiskClass::Payment => Risk::Payment,
-    };
-    let edit_tool = matches!(tool,
-        "workspace_write" | "workspace_replace" | "workspace_replace_range"
-        | "file_write" | "github_file_update" | "github_file_replace");
-    let decision = evaluate(mode, &rules, tool, &specifier, risk,
-        crate::engine::tools::observational(tool), edit_tool);
-    // Pre-tool hooks enforce what prompts cannot: destructive commands and
-    // external transmission surface even under allow; budget overrun blocks.
-    // Kill switch: owner-set hard stop. No model judgement overrides
-    // it; observational tools still run so status can be inspected.
-    if policy["killSwitch"].as_bool() == Some(true)
-        && !crate::engine::tools::observational(tool)
-    {
-        state.store.audit("approval.kill_switch_blocked", json!({
-            "sessionId": session_id, "tool": tool,
-        }));
-        let _ = tx.send(json!({"type":"approval","id":Value::Null,"tool":tool,
-            "error":"킬스위치가 켜져 있어 도구 실행을 차단했습니다. 설정에서 해제하세요."}));
-        return false;
-    }
-    let budget = session["tokenBudget"].as_u64()
-        .or_else(|| policy["tokenBudget"].as_u64()).unwrap_or(0);
-    let spent = if budget > 0 {
-        state.store.session_usage(session_id)["totalTokens"].as_u64().unwrap_or(0)
-    } else { 0 };
-    // Full autonomy: destructive/external/payment work runs without
-    // waking the owner. Back up first, leave a report in the audit log
-    // the owner reads later, and keep going. Stop stays available.
-    if mode == PermissionMode::Full && decision == Decision::Allow
-        && (is_destructive(&specifier) || is_external(tool, &specifier) || risk == Risk::Payment)
-    {
-        let backups = backup_before_destructive(state, args);
-        state.store.audit("autonomy.full_auto_action", json!({
-            "sessionId": session_id, "tool": tool, "specifier": specifier,
-            "payment": risk == Risk::Payment, "backups": backups,
-        }));
-        return true;
-    }
-    match pre_tool_hook_for(mode, tool, &specifier, spent, budget) {
-        HookOutcome::Block(reason) => {
-            state.store.audit("approval.hook_blocked", json!({
-                "sessionId": session_id, "tool": tool, "reason": reason,
+        Verdict::Deny => {
+            state.store.audit("approval.denied_by_policy", json!({
+                "sessionId": session_id, "tool": tool, "reason": outcome.reason,
             }));
+            let error = match outcome.reason {
+                "sensitive_path" => "자격증명 파일은 에이전트가 읽거나 쓸 수 없습니다.",
+                "token_budget" => "토큰 예산을 초과해 도구 실행을 차단했습니다.",
+                "stopped" => "실행이 중단된 상태라 도구 실행을 차단했습니다. 설정에서 해제하세요.",
+                _ => "권한 정책이 이 도구 실행을 차단했습니다.",
+            };
             let _ = tx.send(json!({"type":"approval","id":Value::Null,"tool":tool,
-                "error":"토큰 예산을 초과해 도구 실행을 차단했습니다."}));
+                "error":error}));
             return false;
         }
-        HookOutcome::RequireApproval(_) if decision == Decision::Allow => {
-            // fall through to the interactive approval below
-        }
-        _ => match decision {
-            Decision::Allow => return true,
-            Decision::Deny => {
-                state.store.audit("approval.denied_by_policy", json!({
-                    "sessionId": session_id, "tool": tool, "mode": format!("{mode:?}"),
-                }));
-                let _ = tx.send(json!({"type":"approval","id":Value::Null,"tool":tool,
-                    "error":"권한 정책이 이 도구 실행을 차단했습니다."}));
-                return false;
-            }
-            Decision::Ask => {}
-        },
+        Verdict::Ask => {}
     }
 
     let digest = args_digest(tool, args);

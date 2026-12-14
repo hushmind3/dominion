@@ -693,9 +693,15 @@ async fn get(client: &reqwest::Client, url: &str) -> Result<Value, String> {
 }
 
 async fn post(client: &reqwest::Client, url: &str, body: Value) -> Result<Value, String> {
-    let response = client
-        .post(url)
-        .json(&body)
+    // The isolated engine this runner spawns requires the owner token for
+    // policy escalation; the runner generated it, so it presents it.
+    let mut request = client.post(url).json(&body);
+    if let Ok(token) = std::env::var("DOMINION_BENCH_OWNER_TOKEN") {
+        if !token.is_empty() {
+            request = request.header("x-dominion-token", token);
+        }
+    }
+    let response = request
         .timeout(Duration::from_secs(10))
         .send()
         .await
@@ -1029,6 +1035,11 @@ async fn main() -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     let child = child;
     let identity = wait_ready(&client, &base, &instance, &root, &child).await?;
+    // Present the isolated engine's own owner token for sensitive writes
+    // (the scoped autoApprove policy below is an escalation by design).
+    if let Ok(token) = std::fs::read_to_string(root.join("data/owner.token")) {
+        std::env::set_var("DOMINION_BENCH_OWNER_TOKEN", token.trim());
+    }
     let _guard = ChildGuard(child);
 
     // Scoped fixture approval only; never enable global auto-approval.

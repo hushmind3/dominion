@@ -37,6 +37,12 @@ pub struct AppState {
     /// Secret proving this process is the user's engine (never sent over
     /// HTTP; see dominion_foundation::identity).
     pub identity_token: std::sync::Arc<String>,
+    /// Token required for sensitive writes (policy escalation, backup
+    /// restore, key rotation). DOMINION_ADMIN_TOKEN when set, otherwise a
+    /// generated owner-only file (`owner.token`) the owner pastes once
+    /// into Settings. Localhost alone is not proof of ownership: any
+    /// local process can reach the port.
+    pub owner_token: std::sync::Arc<String>,
     /// Explicit maintenance flag. While true, non-GET writes are rejected.
     pub maintenance: Arc<std::sync::atomic::AtomicBool>,
     /// Serializes backup restore transactions even if multiple HTTP requests race.
@@ -57,6 +63,14 @@ impl AppState {
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         let identity_token =
             std::sync::Arc::new(crate::identity::load_or_create_token(&config.data_dir));
+        let owner_token = std::sync::Arc::new(
+            std::env::var("DOMINION_ADMIN_TOKEN")
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or_else(|| {
+                    crate::identity::load_or_create_named_token(&config.data_dir, "owner.token")
+                }),
+        );
         Self {
             config,
             store,
@@ -72,6 +86,7 @@ impl AppState {
             policy_settlement: Arc::new(Mutex::new(())),
             instance_id,
             identity_token,
+            owner_token,
             maintenance: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             restore_guard: Arc::new(tokio::sync::Mutex::new(())),
             plugin_host: Arc::new(tokio::sync::Mutex::new(crate::plugin_host::Host::default())),

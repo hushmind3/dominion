@@ -397,16 +397,15 @@ pub(super) async fn dispatch_tool_call(
     let tool_started = std::time::Instant::now();
     let _ = tx.send(json!({ "type": "tool_start", "name": call.name, "id": call.id }));
 
-    let needs_approval = if call.name.starts_with("mcp__") {
-        crate::engine::extensions::tools::mcp_requires_approval(state, &call.name)
-    } else {
-        tools::requires_approval_for(&call.name,&arguments)
-    };
+    // Every call goes through the single permission verdict
+    // (engine::permission via request_approval): routine work returns
+    // Allow immediately, sensitive work asks, credential paths deny.
+    // There is no second, weaker gate for "observational" tools.
     let operation_id = format!("{execution_id}:{round}:{call_index}:{}", call.id);
     let mut allowed = if !role_admitted || effect_block.is_some() {
         false
-    } else if needs_approval {
-        request_approval(
+    } else {
+        crate::engine::chat::approval::request_approval_directed(
             state,
             tx,
             session_id,
@@ -415,10 +414,9 @@ pub(super) async fn dispatch_tool_call(
             execution_id,
             &operation_id,
             procedure_node,
+            origin == "deterministic_shortcut" && call.name == "web_search",
         )
         .await
-    } else {
-        true
     };
 
     if let Some(control)=state.store.get(crate::kinds::execution::EXECUTION,execution_id).and_then(|e|e.get("ownerControl").cloned()){
@@ -578,6 +576,29 @@ pub(super) async fn dispatch_tool_call(
         counters.tool_elapsed_ms += tool_started.elapsed().as_millis() as u64;
     }
     record_tool_stat(state, session_id, request.agent_id.as_deref(), &call.name, ok);
+    // Rule-of-Two session tags: accumulate the legs of tools that actually
+    // ran, so the next verdict sees the session's true capability shape.
+    // A completed trifecta that ran was owner-approved (or explicitly
+    // rule-allowed); remember that so it asks once per session, not per call.
+    if ok {
+        let outside = crate::engine::permission::is_outside_read(
+            &call.name, &arguments, Some(&state.config.workspace));
+        let added = crate::engine::permission::tool_legs(&call.name, outside);
+        if added.count() > 0 {
+            if let Some(current) = state.store.get(crate::kinds::session::SESSION, session_id) {
+                let combined = crate::engine::permission::Legs::from_record(&current).union(added);
+                let mut patch = json!({"ruleOfTwo": combined.to_record()});
+                if combined.count() >= 3 {
+                    patch["ruleOfTwoApproved"] = json!(true);
+                }
+                state.store.patch_records(
+                    crate::kinds::session::SESSION,
+                    &[session_id.to_string()],
+                    &patch,
+                );
+            }
+        }
+    }
     state.store.audit(
         "tool.call",
         json!({

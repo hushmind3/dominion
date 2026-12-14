@@ -143,9 +143,18 @@ impl TestApp {
         }
         app
     }
+    fn owner_token(&self) -> String {
+        std::fs::read_to_string(self._root.join("runtime/owner.token"))
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    }
     fn post(&self, path: &str, body: &Value) -> Value {
+        // Sensitive writes (policy escalation etc.) require the owner
+        // token; the test harness acts as the owner who read owner.token.
         self.client
             .post(format!("{}{path}", self.base))
+            .header("x-dominion-token", self.owner_token())
             .json(body)
             .send()
             .unwrap()
@@ -672,3 +681,6 @@ mod codex_and_sdk;
 
 #[path = "e2e/attachments.rs"]
 mod attachments;
+
+#[path = "e2e/security_gate.rs"]
+mod security_gate;

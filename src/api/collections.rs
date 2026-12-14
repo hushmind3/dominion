@@ -113,6 +113,26 @@ pub async fn save(
             map.remove("apiKey");
             map.remove("token");
         }
+        // Seal every declared env value into the secret store; the record
+        // keeps only a marker. Env is where MCP credentials actually live,
+        // so plaintext here was the real leak surface. A marker sent back
+        // by the settings form means "unchanged".
+        if let Some(env) = body.get_mut("env").and_then(|v| v.as_object_mut()) {
+            for (name, value) in env.iter_mut() {
+                let Some(text) = value.as_str().map(str::to_string) else { continue };
+                if text.is_empty() || text == crate::engine::mcp::SEALED_ENV_MARKER {
+                    if !text.is_empty() {
+                        *value = json!(crate::engine::mcp::SEALED_ENV_MARKER);
+                    }
+                    continue;
+                }
+                state.save_secret(&crate::engine::mcp::env_secret_name(&id, name), &text);
+                *value = json!(crate::engine::mcp::SEALED_ENV_MARKER);
+            }
+        }
+        // Re-saving a server is the owner's re-approval: clear pinned tool
+        // definitions so the next listing pins what the owner just reviewed.
+        state.store.remove(crate::kinds::plugin::MCP_TOOL_PIN, &id);
         crate::engine::mcp::invalidate();
     }
     if kind == "skill" {
@@ -163,6 +183,14 @@ pub async fn remove(State(state): State<AppState>, OriginalUri(uri): OriginalUri
     if let Some(id) = id_from_uri(&uri) {
         if kind == "mcp" {
             state.store.remove_secret(&format!("mcp:{id}"));
+            if let Some(record) = state.store.get("mcp", &id) {
+                if let Some(env) = record["env"].as_object() {
+                    for name in env.keys() {
+                        state.store.remove_secret(&crate::engine::mcp::env_secret_name(&id, name));
+                    }
+                }
+            }
+            state.store.remove(crate::kinds::plugin::MCP_TOOL_PIN, &id);
             crate::engine::mcp::invalidate();
         }
         state.store.remove(&kind, &id);

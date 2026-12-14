@@ -33,7 +33,7 @@ use program::run_program;
 use program::execute_program_tool;
 use outcome::{compliance_detail, compliance_summary, determine_task_outcome, finalization_payload_hash};
 use super::{
-    approval::{close_pending_approvals, request_approval},
+    approval::close_pending_approvals,
     context::history,
     provider::{select_provider, stream_completion},
 };

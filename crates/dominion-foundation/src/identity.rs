@@ -110,6 +110,36 @@ fn write_owner_only(path: &Path, token: &str) -> std::io::Result<()> {
     }
 }
 
+/// Load or create a named owner-only token file in the data directory.
+/// Used for the sensitive-write owner token, separate from the engine
+/// identity token so presenting one never compromises the other.
+pub fn load_or_create_named_token(data_dir: &Path, file_name: &str) -> String {
+    let path = data_dir.join(file_name);
+    if let Some(token) = read_token_file(&path) {
+        return token;
+    }
+    let token = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    if data_dir.is_dir() && write_owner_only(&path, &token).is_ok() {
+        if let Some(stored) = read_token_file(&path) {
+            return stored;
+        }
+    }
+    token
+}
+
+/// Constant-time equality for token comparison.
+pub fn tokens_equal(expected: &str, presented: &str) -> bool {
+    let (expected, presented) = (expected.as_bytes(), presented.as_bytes());
+    if expected.len() != presented.len() {
+        return false;
+    }
+    expected.iter().zip(presented).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+}
+
 /// HMAC-SHA256 proof that the responder holds `token`, bound to `nonce`.
 pub fn proof(token: &str, nonce: &str) -> String {
     let mut mac =

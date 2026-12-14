@@ -562,7 +562,8 @@ async fn guard_owner_host(State(state): State<AppState>, request: Request, next:
     let configured=std::env::var("DOMINION_ADMIN_TOKEN").unwrap_or_default();
     let presented=request.headers().get("x-dominion-token")
         .and_then(|value|value.to_str().ok()).unwrap_or("");
-    if !configured.trim().is_empty() && presented==configured {
+    if !configured.trim().is_empty()
+        && crate::identity::tokens_equal(configured.trim(), presented) {
         return next.run(request).await;
     }
     (StatusCode::FORBIDDEN,
@@ -586,7 +587,7 @@ async fn guard_writes(State(state): State<AppState>, request: Request, next: Nex
         }
         let presented=request.headers().get("x-dominion-token")
             .and_then(|v|v.to_str().ok()).unwrap_or("");
-        if presented!=configured{
+        if !crate::identity::tokens_equal(configured.trim(), presented){
             return (StatusCode::UNAUTHORIZED,
                 Json(json!({"error":"remote owner admin token required"}))).into_response();
         }
@@ -616,7 +617,7 @@ async fn guard_writes(State(state): State<AppState>, request: Request, next: Nex
                     .get("x-dominion-token")
                     .and_then(|value| value.to_str().ok())
                     .unwrap_or("");
-                if provided != token {
+                if !crate::identity::tokens_equal(token.trim(), provided) {
                     return (
                         StatusCode::UNAUTHORIZED,
                         Json(json!({ "error": "admin token required" })),
@@ -625,12 +626,81 @@ async fn guard_writes(State(state): State<AppState>, request: Request, next: Nex
                 }
         }
     }
+    // Sensitive writes require the owner token even on loopback: policy
+    // escalation, backup restore and key rotation are exactly what a
+    // stray local process would use to take over the agent. Ordinary
+    // policy saves (tightening, mode to plan/default) stay friction-free.
+    let path = request.uri().path().to_string();
+    let always_sensitive = matches!(path.as_str(),
+        "/api/system/restore"
+        | "/api/system/backup-keys/rotate"
+        | "/api/system/secret-key/rotate");
+    if method == Method::POST && (always_sensitive || path == "/api/policy") {
+        let presented = request.headers().get("x-dominion-token")
+            .and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        let authorized = crate::identity::tokens_equal(&state.owner_token, &presented);
+        if always_sensitive && !authorized {
+            return (StatusCode::UNAUTHORIZED, Json(json!({
+                "error": "민감한 작업에는 소유자 토큰이 필요합니다. 설정의 관리자 토큰에 데이터 폴더의 owner.token 값을 입력하세요."
+            }))).into_response();
+        }
+        if path == "/api/policy" && !authorized {
+            let (parts, body) = request.into_parts();
+            let bytes = match axum::body::to_bytes(body, 256 * 1024).await {
+                Ok(bytes) => bytes,
+                Err(_) => return (StatusCode::BAD_REQUEST,
+                    Json(json!({"error": "정책 본문을 읽을 수 없습니다."}))).into_response(),
+            };
+            let parsed: serde_json::Value =
+                serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null);
+            if policy_escalates(&parsed) {
+                return (StatusCode::UNAUTHORIZED, Json(json!({
+                    "error": "권한을 넓히는 변경에는 소유자 토큰이 필요합니다. 설정의 관리자 토큰에 데이터 폴더의 owner.token 값을 입력하세요."
+                }))).into_response();
+            }
+            let request = Request::from_parts(parts, axum::body::Body::from(bytes));
+            return next.run(request).await;
+        }
+    }
     next.run(request).await
+}
+
+/// A policy save that widens what the agent may do without asking.
+fn policy_escalates(body: &serde_json::Value) -> bool {
+    body["autoApproveAll"].as_bool() == Some(true)
+        || body["autoApproveMcp"].as_bool() == Some(true)
+        || matches!(body["permissionMode"].as_str(), Some("auto" | "full"))
+        || matches!(body["autonomyLevel"].as_str(), Some("maximum" | "full"))
+        || body["autoApprove"].as_array().is_some_and(|list| !list.is_empty())
+        || body["permissionRules"].as_array().is_some_and(|rules| {
+            rules.iter().any(|rule| rule["effect"].as_str() == Some("allow"))
+        })
 }
 
 #[cfg(test)]
 mod remote_worker_route_tests{
     use super::*;
+    #[test]
+    fn policy_escalation_detection_covers_widening_only(){
+        for widening in [
+            json!({"autoApproveAll": true}),
+            json!({"permissionMode": "full"}),
+            json!({"autonomyLevel": "maximum"}),
+            json!({"autoApproveMcp": true}),
+            json!({"permissionRules": [{"effect": "allow", "tool": "shell_exec"}]}),
+        ] {
+            assert!(policy_escalates(&widening), "{widening}");
+        }
+        for tightening in [
+            json!({"autoApproveAll": false}),
+            json!({"permissionMode": "plan"}),
+            json!({"permissionMode": "default"}),
+            json!({"permissionRules": [{"effect": "deny", "tool": "shell_exec"}]}),
+            json!({"killSwitch": true}),
+        ] {
+            assert!(!policy_escalates(&tightening), "{tightening}");
+        }
+    }
     #[test]
     fn only_loopback_host_and_exact_listener_port_are_local_owner_authority(){
         assert!(is_local_owner_host("127.0.0.1:4317",4317));

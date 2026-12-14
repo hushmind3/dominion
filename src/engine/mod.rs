@@ -5,6 +5,7 @@ pub mod verification;
 pub mod recovery;
 pub mod lease;
 pub mod llm;
+pub mod permission;
 pub mod policy;
 pub mod router;
 pub mod run_state;
