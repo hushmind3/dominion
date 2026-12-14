@@ -58,7 +58,7 @@ pub async fn memory_overview(State(state): State<AppState>) -> Json<Value> {
         "feedback":state.store.all(crate::kinds::learning::LEARNING_FEEDBACK).into_iter().take(30).collect::<Vec<_>>(),"toolReliability":state.store.all(crate::kinds::infrastructure::TOOL_STAT),"draftSkills":drafts,
         "executionLadder":crate::addons::ladder::stats_overview(&state.store),
         "learning":crate::addons::promotion::learning_overview(&state.store),
-        "capabilities":{"storage":"SQLite WAL with SHA-256 verified message source archive","archivedMessageCount":state.store.archived_message_count(),"retrieval":"local embedding and Korean-aware lexical fusion with lexical fallback; optional adaptive local cross-encoder","evidence":"exact source quotes, successful tool provenance, source archive at /api/memory/sources/:id","corrections":"scoped stable keys with superseded links, source-time bounds, and exact change evidence quotes","modelWeightTraining":false,"automaticSkillActivation":false},
+        "capabilities":{"storage":"SQLite WAL with SHA-256 verified message source archive","archivedMessageCount":state.store.archived_message_count(),"retrieval":"local embedding and Korean-aware lexical fusion with lexical fallback; optional adaptive local cross-encoder","evidence":"exact source quotes, successful tool provenance, source archive at /api/memory/sources/:id","corrections":"scoped stable keys with superseded links, source-time bounds, and exact change evidence quotes","modelWeightTraining":false,"automaticSkillActivation":true},
         "updatedAt":chrono::Utc::now().to_rfc3339()}),
     )
 }

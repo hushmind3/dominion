@@ -282,17 +282,37 @@ pub fn resolve(
 
 /// Capability-ordered alternatives for helper calls. The current provider is
 /// tried first by the caller; this list deliberately excludes it.
+/// Probe evidence steers the fallback chain (loop13): a route observed
+/// emitting native tool calls ranks above an unprobed twin, a route
+/// observed not emitting (or answering very slowly) ranks below. The
+/// adjustment is small — declared quality still dominates.
+pub fn probe_score_adjust(provider: &Value, model: &str) -> f64 {
+    let observed = &provider["observedModelCapabilities"][model];
+    let mut adjust = match observed["probedToolCalls"].as_bool() {
+        Some(true) => 0.05,
+        Some(false) => -0.05,
+        None => 0.0,
+    };
+    if observed["probedLatencyMs"].as_u64().is_some_and(|ms| ms > 30_000) {
+        adjust -= 0.05;
+    }
+    adjust
+}
+
 pub fn ordered_alternatives(state: &AppState, exclude_id: &str) -> Vec<Route> {
     let mut candidates = state
         .store
         .all(crate::kinds::provider::PROVIDER)
         .into_iter()
         .filter(provider_eligible)
+        // A dead CLI binary is not a fallback; skip it before it costs a turn.
+        .filter(cli_transport_available)
         .filter(|provider| provider["id"].as_str() != Some(exclude_id))
         .filter_map(|provider| {
             let route = route_from_provider(state, &provider, None).ok()?;
             let learning = provider["learning"].as_bool() == Some(true);
-            Some((route, capability_score(&provider), learning))
+            let score = capability_score(&provider) + probe_score_adjust(&provider, &route.model);
+            Some((route, score, learning))
         })
         .collect::<Vec<_>>();
     let tight_cap = |route: &Route| {
@@ -311,6 +331,168 @@ pub fn ordered_alternatives(state: &AppState, exclude_id: &str) -> Vec<Route> {
             .then_with(|| a.0.id.cmp(&b.0.id))
     });
     candidates.into_iter().map(|(route, _, _)| route).collect()
+}
+
+// ------------------------------------------------------------------ probe
+
+/// Single-shot native tool-calling probe (loop13): send one minimal tool
+/// schema with a forced choice and observe whether the route actually
+/// emits a `tool_calls` block. A 200 without a tool call is a negative
+/// result, not a pass. Returns (emitted, latency_ms).
+pub async fn probe_native_tool_call(
+    base: &str,
+    key: &str,
+    model: &str,
+) -> Result<(bool, u64), String> {
+    let body = json!({
+        "model": model,
+        "messages": [
+            {"role": "system", "content": "You are a capability probe. When asked, call the provided tool exactly once."},
+            {"role": "user", "content": "What is the current server time? Call the get_server_time tool now."}
+        ],
+        "tools": [{
+            "type": "function",
+            "function": {
+                "name": "get_server_time",
+                "description": "Returns the current server time as an ISO-8601 string.",
+                "parameters": { "type": "object", "properties": {}, "additionalProperties": false }
+            }
+        }],
+        "tool_choice": "required",
+        "max_tokens": 256,
+        "stream": false
+    });
+    let client = reqwest::Client::new();
+    let mut request = client
+        .post(format!("{}/chat/completions", base.trim_end_matches('/')))
+        .header("Content-Type", "application/json");
+    if !key.is_empty() {
+        request = request.header("Authorization", format!("Bearer {key}"));
+    }
+    let started = std::time::Instant::now();
+    let response = request
+        .json(&body)
+        .timeout(Duration::from_secs(60))
+        .send()
+        .await
+        .map_err(|e| format!("probe 연결 실패: {e}"))?;
+    let latency_ms = started.elapsed().as_millis() as u64;
+    let status = response.status();
+    let text = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(format!("probe 실패 (HTTP {}): {}", status.as_u16(), text.chars().take(200).collect::<String>()));
+    }
+    let parsed: Value = serde_json::from_str(&text)
+        .map_err(|_| "probe 응답을 JSON으로 해석할 수 없습니다.".to_string())?;
+    let emitted = parsed["choices"][0]["message"]["tool_calls"]
+        .as_array()
+        .is_some_and(|calls| !calls.is_empty())
+        || parsed["choices"][0]["message"]["function_call"].is_object();
+    Ok((emitted, latency_ms))
+}
+
+/// Record a probe verdict into observed capabilities (lowest-trust layer).
+pub fn record_probe_verdict(
+    state: &AppState,
+    provider_id: &str,
+    model: &str,
+    probed: bool,
+    latency_ms: u64,
+) {
+    let stamp = chrono::Utc::now().to_rfc3339();
+    let _ = state.store.mutate_record(crate::kinds::provider::PROVIDER, provider_id, Value::Null, |row| {
+        let root = row.as_object_mut().ok_or("프로바이더 레코드 형식 오류")?;
+        let observed = root
+            .entry("observedModelCapabilities".to_string())
+            .or_insert_with(|| json!({}));
+        let entry = observed
+            .as_object_mut()
+            .ok_or("observedModelCapabilities 형식 오류")?
+            .entry(model.to_string())
+            .or_insert_with(|| json!({}));
+        if let Some(obj) = entry.as_object_mut() {
+            obj.insert("probedToolCalls".to_string(), json!(probed));
+            obj.insert("probedLatencyMs".to_string(), json!(latency_ms));
+            obj.insert("probedAt".to_string(), json!(stamp));
+        }
+        Ok(Vec::new())
+    });
+}
+
+fn probe_interval_seconds() -> u64 {
+    std::env::var("DOMINION_ENGINE_PROBE_SECS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(21_600)
+}
+
+/// A route needs (re-)probing when it was never probed or the verdict is
+/// older than a week. Declared capabilities do not need a probe.
+pub fn probe_due(provider: &Value, model: &str, now: chrono::DateTime<chrono::Utc>) -> bool {
+    if provider["kind"].as_str() == Some("cli") || !provider_eligible(provider) {
+        return false;
+    }
+    match provider["observedModelCapabilities"][model]["probedAt"].as_str()
+        .and_then(|stamp| chrono::DateTime::parse_from_rfc3339(stamp).ok())
+    {
+        None => true,
+        Some(at) => now.signed_duration_since(at.with_timezone(&chrono::Utc)).num_days() >= 7,
+    }
+}
+
+/// Probe loop (loop13): stale engine routes re-probe themselves, bounded
+/// to 4 routes per cycle so a large provider list never bursts. Results
+/// feed tool-mode negotiation and fallback ordering automatically.
+pub fn start_probe_loop(state: AppState) {
+    let seconds = probe_interval_seconds();
+    if seconds == 0 {
+        return;
+    }
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(120)).await;
+        loop {
+            probe_stale_routes(&state).await;
+            tokio::time::sleep(Duration::from_secs(seconds)).await;
+        }
+    });
+}
+
+async fn probe_stale_routes(state: &AppState) {
+    let now = chrono::Utc::now();
+    let mut probed = 0usize;
+    for provider in state.store.all(crate::kinds::provider::PROVIDER) {
+        if probed >= 4 {
+            break;
+        }
+        let Some(id) = provider["id"].as_str().map(str::to_string) else { continue };
+        let Some(model) = provider["model"].as_str().filter(|m| !m.is_empty()).map(str::to_string)
+        else { continue };
+        if !probe_due(&provider, &model, now) {
+            continue;
+        }
+        let base = resolved_base_url(&provider);
+        if base.is_empty() {
+            continue;
+        }
+        let key = state.read_secret(&format!("provider:{id}"))
+            .or_else(|| provider["apiKey"].as_str().map(str::to_string))
+            .unwrap_or_default();
+        probed += 1;
+        match probe_native_tool_call(&base, key.trim(), &model).await {
+            Ok((emitted, latency_ms)) => {
+                record_probe_verdict(state, &id, &model, emitted, latency_ms);
+                state.store.audit("model.tool_probe", json!({
+                    "providerId": id, "model": model, "probed": emitted,
+                    "latencyMs": latency_ms, "automatic": true,
+                }));
+            }
+            Err(error) => {
+                state.store.audit("model.tool_probe_failed", json!({
+                    "providerId": id, "model": model, "error": error, "automatic": true,
+                }));
+            }
+        }
+    }
 }
 
 // ------------------------------------------------------------------ admission
@@ -785,6 +967,72 @@ mod tests {
         let value: Value = sent.response.json().await.unwrap();
         assert_eq!(value["choices"][0]["message"]["content"], "adapter-ok");
         assert_eq!(usage_from(&value).total_tokens, 14);
+        server.abort();
+    }
+
+    #[test]
+    fn probe_due_only_for_stale_or_never_probed_routes() {
+        let now = chrono::Utc::now();
+        let fresh = json!({"kind":"openai","observedModelCapabilities":{"m":{
+            "probedAt": now.to_rfc3339()}}});
+        assert!(!probe_due(&fresh, "m", now));
+        let stale = json!({"kind":"openai","observedModelCapabilities":{"m":{
+            "probedAt": (now - chrono::Duration::days(8)).to_rfc3339()}}});
+        assert!(probe_due(&stale, "m", now));
+        assert!(probe_due(&json!({"kind":"openai"}), "m", now));
+        assert!(!probe_due(&json!({"kind":"cli"}), "m", now));
+        assert!(!probe_due(&json!({"kind":"openai","enabled":false}), "m", now));
+    }
+
+    #[test]
+    fn fallback_order_uses_probe_evidence_and_skips_dead_cli() {
+        let state = state();
+        for (id, observed) in [
+            ("unprobed", Value::Null),
+            ("probed", json!({"m":{"probedToolCalls":true,"probedLatencyMs":500}})),
+            ("negative", json!({"m":{"probedToolCalls":false,"probedLatencyMs":500}})),
+        ] {
+            let mut provider = json!({"id":id,"name":id,
+                "baseUrl":format!("http://{id}/v1"),"model":"m",
+                "capabilities":{"quality":0.5}});
+            if !observed.is_null() {
+                provider["observedModelCapabilities"] = observed;
+            }
+            state.store.put(crate::kinds::provider::PROVIDER, &provider);
+        }
+        state.store.put(crate::kinds::provider::PROVIDER, &json!({
+            "id":"dead-cli","name":"dead","kind":"cli",
+            "baseUrl":"cli://dominion-cli-absent-7f3a9c","model":"m",
+            "capabilities":{"quality":1.0}}));
+        let ordered = ordered_alternatives(&state, "missing");
+        let ids: Vec<&str> = ordered.iter().map(|route| route.id.as_str()).collect();
+        assert_eq!(ids, ["probed", "unprobed", "negative"]);
+    }
+
+    #[tokio::test]
+    async fn probe_observes_native_tool_call_and_records_verdict() {
+        use axum::{routing::post, Json, Router};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = Router::new().route("/v1/chat/completions", post(
+            |Json(body): Json<Value>| async move {
+                assert_eq!(body["tool_choice"], "required");
+                Json(json!({"choices":[{"message":{"tool_calls":[
+                    {"id":"1","type":"function","function":{"name":"get_server_time","arguments":"{}"}}
+                ]}}]}))
+            }));
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let (emitted, _latency) = probe_native_tool_call(
+            &format!("http://{addr}/v1"), "", "m").await.unwrap();
+        assert!(emitted);
+        let state = state();
+        state.store.put(crate::kinds::provider::PROVIDER,
+            &json!({"id":"p","name":"p","baseUrl":"http://x/v1","model":"m"})).unwrap();
+        record_probe_verdict(&state, "p", "m", true, 42);
+        let record = state.store.get(crate::kinds::provider::PROVIDER, "p").unwrap();
+        assert_eq!(record["observedModelCapabilities"]["m"]["probedToolCalls"], true);
+        assert_eq!(record["observedModelCapabilities"]["m"]["probedLatencyMs"], 42);
+        assert!(!probe_due(&record, "m", chrono::Utc::now()));
         server.abort();
     }
 

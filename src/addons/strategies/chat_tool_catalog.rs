@@ -167,27 +167,51 @@ pub(super) fn progressive_tools(definitions: Vec<Value>, query: &str, _pending_a
         .iter().any(|ext|q.contains(ext))
         && !["전체","전부","저장소","프로젝트","병렬","팀","위임"]
             .iter().any(|word|q.contains(word));
+    // Loop13 best built-ins by default: the strongest native tool for each
+    // job rides in the first catalog — no tool-search hunt for browser,
+    // computer, GitHub or memory work. Bounded at 10 ordinary + the 2
+    // discovery gateway tools.
+    let browser=["브라우저","웹사이트","사이트에서","로그인해서","browser"].iter().any(|term|q.contains(term));
+    let computer=["화면에서","화면을 보고","클릭","앱을 열어","앱 열어","컴퓨터 조작","마우스","키보드 입력"].iter().any(|term|q.contains(term));
+    let github=q.contains("깃허브")||q.contains("github");
+    let memory=["기억","메모","지난번","예전에","memory"].iter().any(|term|q.contains(term));
     let names: &[&str]=if skill {&["web_search","http_fetch","skill_manage","skill_view"]}
-        else if web&&!code {&["web_search","http_fetch"]}
-        else if named_file {&["workspace_read","workspace_replace","workspace_write","terminal_exec"]}
-        else {&["workspace_list","workspace_read","code_search","workspace_write","workspace_replace","terminal_exec","delegate_task","team_execute","task_status"]};
+        else if web&&!code&&!browser {&["web_search","http_fetch"]}
+        else if named_file {&["workspace_read","workspace_read_range","workspace_replace","workspace_write","terminal_exec"]}
+        else {&["workspace_list","workspace_read","code_search","workspace_git_status","workspace_write","workspace_replace","terminal_exec","delegate_task","team_execute","task_status"]};
     let mut selected=Vec::new();
     let mut seen=std::collections::HashSet::new();
-    for name in names {
-        if let Some(item)=definitions.iter().find(|item|tool_name(item)==*name){
-            if seen.insert(*name){selected.push(item.clone());}
+    // Intent extras take the first slots; generic best tools fill the rest.
+    // The cap is never exceeded: extras displace the weakest generic tools.
+    let mut extras: Vec<String> = Vec::new();
+    // A tool named explicitly in the request outranks every generic slot;
+    // otherwise the bounded catalog merge silently drops it.
+    for item in &definitions {
+        let name = tool_name(item);
+        if !name.is_empty() && q.contains(name) {
+            extras.push(name.to_string());
+        }
+    }
+    if browser { extras.extend(["browser_control","http_fetch"].map(str::to_string)); }
+    if computer { extras.extend(["computer","browser_control"].map(str::to_string)); }
+    if github { extras.extend(["github_repositories","github_file_read","github_file_replace"].map(str::to_string)); }
+    if memory { extras.extend(["memory_search","memory_store"].map(str::to_string)); }
+    for name in extras.into_iter().chain(names.iter().map(|name|name.to_string())) {
+        if selected.len()>=10 { break; }
+        if let Some(item)=definitions.iter().find(|item|tool_name(item)==name){
+            if seen.insert(name){selected.push(item.clone());}
         }
     }
     for name in ["web_search","http_fetch","team_execute"] {
         let needed=if name=="team_execute" {code&&["전체","전부","병렬","팀","동시에"].iter().any(|term|q.contains(term))}
             else {code&&web&&!named_file};
-        if needed&&seen.insert(name){
+        if needed&&seen.insert(name.to_string()){
             if let Some(item)=definitions.iter().find(|item|tool_name(item)==name){selected.push(item.clone());}
         }
     }
     for item in &definitions {
         let name=tool_name(item);
-        if !name.is_empty()&&q.contains(name)&&seen.insert(name){selected.push(item.clone());}
+        if !name.is_empty()&&q.contains(name)&&seen.insert(name.to_string()){selected.push(item.clone());}
     }
     if code || (!web&&!skill) || q.contains("mcp") || q.contains("깃허브") || q.contains("github") {
         selected.extend(crate::engine::capability::definitions());
@@ -215,7 +239,25 @@ mod bounded_catalog_tests {
         assert!(names.contains(&"terminal_exec"));
         assert!(names.contains(&crate::engine::capability::SEARCH));
         assert!(!names.contains(&"workspace_list"));
-        assert!(names.len()<=6);
+        assert!(names.contains(&"workspace_read_range"));
+        assert!(names.len()<=7);
+    }
+    #[test]
+    fn best_builtins_ride_by_default_for_browser_github_memory_and_code(){
+        let browser=progressive_tools(tools::definitions(),"브라우저에서 로그인해서 주문 내역 확인해줘",true);
+        assert!(browser.iter().any(|tool|tool_name(tool)=="browser_control"));
+        assert!(browser.len()<=12);
+        let computer=progressive_tools(tools::definitions(),"화면에서 저장 버튼 클릭해줘",true);
+        assert!(computer.iter().any(|tool|tool_name(tool)=="computer"));
+        let github=progressive_tools(tools::definitions(),"깃허브 저장소에서 파일 고쳐줘",true);
+        assert!(github.iter().any(|tool|tool_name(tool)=="github_file_read"));
+        assert!(github.iter().any(|tool|tool_name(tool)=="github_file_replace"));
+        let memory=progressive_tools(tools::definitions(),"지난번에 말한 선호 기억해줘",true);
+        assert!(memory.iter().any(|tool|tool_name(tool)=="memory_search"));
+        let code=progressive_tools(tools::definitions(),"프로젝트 코드 고치고 테스트해줘",true);
+        assert!(code.iter().any(|tool|tool_name(tool)=="workspace_git_status"));
+        assert!(code.iter().any(|tool|tool_name(tool)=="code_search"));
+        assert!(code.len()<=12);
     }
     #[test]
     fn colloquial_skill_installation_and_coding_keep_their_real_executors(){

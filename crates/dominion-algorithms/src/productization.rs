@@ -307,10 +307,24 @@ pub enum UpdateChannel {
 pub struct UpdatePlan {
     pub channel: UpdateChannel,
     pub user_approved: bool,
+    /// Owner explicitly opted into automatic updates. Without this (or a
+    /// one-time approval) a verified update still waits — blueprint §2.8:
+    /// updates apply after approval, never by silent replacement.
+    pub auto_update_opt_in: bool,
     pub snapshot_taken: bool,
+    /// Signed release verified, or (source installs) the candidate is the
+    /// exact fast-forward head fetched from the owner-configured origin.
     pub signature_verified: bool,
     pub staged_rollout_percent: u32,
     pub regression_in_early_cohort: bool,
+    /// Candidate is a fast-forward from the running version. A diverged
+    /// or rewritten history is never auto-merged.
+    pub fast_forward: bool,
+    /// Working tree has no local modifications to lose.
+    pub clean_tree: bool,
+    /// Candidate passed verification (build + tests) in isolation BEFORE
+    /// it touches the live tree. Unverified candidates never apply.
+    pub verification_passed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -319,9 +333,30 @@ pub enum UpdateDecision {
     WaitApproval,
     RefuseUnsigned,
     RefuseNoSnapshot,
+    RefuseNotFastForward,
+    RefuseDirtyTree,
+    RefuseVerification,
     HaltRollout,
 }
 
+impl UpdateDecision {
+    pub fn label_ko(self) -> &'static str {
+        match self {
+            UpdateDecision::Apply => "검증 통과, 적용 가능",
+            UpdateDecision::WaitApproval => "검증 통과, 사용자 승인 대기",
+            UpdateDecision::RefuseUnsigned => "서명·출처 확인 실패로 거부",
+            UpdateDecision::RefuseNoSnapshot => "업데이트 전 스냅샷이 없어 거부",
+            UpdateDecision::RefuseNotFastForward => "빠른 전진(ff)이 아니라 거부",
+            UpdateDecision::RefuseDirtyTree => "로컬 수정 사항이 있어 거부",
+            UpdateDecision::RefuseVerification => "후보 검증(빌드·테스트) 실패로 거부",
+            UpdateDecision::HaltRollout => "초기 집단 회귀 발견, 배포 중단",
+        }
+    }
+}
+
+/// Periodic auto-update verification gate (loop13). Order matters:
+/// authenticity and safety refusals outrank approval, and verification
+/// outranks convenience — an approved but unverified update still refuses.
 pub fn update_decision(plan: &UpdatePlan) -> UpdateDecision {
     if !plan.signature_verified {
         return UpdateDecision::RefuseUnsigned;
@@ -329,11 +364,20 @@ pub fn update_decision(plan: &UpdatePlan) -> UpdateDecision {
     if plan.regression_in_early_cohort {
         return UpdateDecision::HaltRollout;
     }
-    if !plan.user_approved {
-        return UpdateDecision::WaitApproval;
+    if !plan.fast_forward {
+        return UpdateDecision::RefuseNotFastForward;
+    }
+    if !plan.clean_tree {
+        return UpdateDecision::RefuseDirtyTree;
+    }
+    if !plan.verification_passed {
+        return UpdateDecision::RefuseVerification;
     }
     if !plan.snapshot_taken {
         return UpdateDecision::RefuseNoSnapshot;
+    }
+    if !plan.user_approved && !plan.auto_update_opt_in {
+        return UpdateDecision::WaitApproval;
     }
     UpdateDecision::Apply
 }
@@ -731,14 +775,35 @@ mod tests {
         let mut update = UpdatePlan {
             channel: UpdateChannel::Stable,
             user_approved: false,
+            auto_update_opt_in: false,
             snapshot_taken: true,
             signature_verified: true,
             staged_rollout_percent: 5,
             regression_in_early_cohort: false,
+            fast_forward: true,
+            clean_tree: true,
+            verification_passed: true,
         };
         assert_eq!(update_decision(&update), UpdateDecision::WaitApproval);
         update.user_approved = true;
         assert_eq!(update_decision(&update), UpdateDecision::Apply);
+        // Owner opt-in replaces the one-time approval, nothing else does.
+        update.user_approved = false;
+        update.auto_update_opt_in = true;
+        assert_eq!(update_decision(&update), UpdateDecision::Apply);
+        // Verification outranks approval and opt-in alike.
+        update.verification_passed = false;
+        assert_eq!(update_decision(&update), UpdateDecision::RefuseVerification);
+        update.verification_passed = true;
+        update.fast_forward = false;
+        assert_eq!(update_decision(&update), UpdateDecision::RefuseNotFastForward);
+        update.fast_forward = true;
+        update.clean_tree = false;
+        assert_eq!(update_decision(&update), UpdateDecision::RefuseDirtyTree);
+        update.clean_tree = true;
+        update.snapshot_taken = false;
+        assert_eq!(update_decision(&update), UpdateDecision::RefuseNoSnapshot);
+        update.snapshot_taken = true;
         update.regression_in_early_cohort = true;
         assert_eq!(update_decision(&update), UpdateDecision::HaltRollout);
         update.signature_verified = false;

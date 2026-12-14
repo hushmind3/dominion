@@ -90,6 +90,10 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     api::cloud_link::start(state.clone());
     engine::jobs::start(state.clone());
     engine::maintenance::start(state.clone());
+    // Periodic update check behind the verification gate (loop13).
+    engine::dev::start_periodic_update_check(state.clone());
+    // Engine capability probe loop: stale routes re-probe themselves.
+    engine::gateway::start_probe_loop(state.clone());
     // The outer autonomy loop: keeps every open goal working round after
     // round. Started after the job dispatcher so enqueued continuations are
     // immediately claimable.

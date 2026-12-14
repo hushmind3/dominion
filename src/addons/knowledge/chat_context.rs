@@ -279,32 +279,22 @@ fn context_block_with_manifest(
         crate::engine::extensions::knowledge::memory_context(
             state,session_id,agent_id,query,execution_id);
 
-    // Private chat used to preload twelve enabled skills on *every* message,
-    // including "hello". Advertise relevant skills only. A direct request
-    // for the skill catalog still lists the catalog, and skill_view remains
-    // available to load instructions on demand.
+    // Loop13: a strongly matching good skill is applied by the harness
+    // itself — its instructions ride in this context, so the model never
+    // has to hunt with skill_view first. Weak matches stay index-only,
+    // a catalog request lists metadata only, and unrelated skills (the
+    // old preload-everything failure) never enter the prompt.
     let lower_query = query.to_lowercase();
     let skill_catalog_requested = lower_query.contains("스킬") || lower_query.contains("skill");
-    let query_terms = lower_query.split(|ch: char| !ch.is_alphanumeric())
-        .filter(|term|term.chars().count()>=2)
-        .collect::<Vec<_>>();
     let mut skills = crate::engine::extensions::knowledge::visible_skills(
         state,session_id,agent_id).into_iter()
         .filter_map(|skill| {
             let id = skill.get("id").and_then(|v| v.as_str())?.to_string();
             let name = skill.get("name").and_then(|v| v.as_str())?.to_string();
-            let searchable=format!("{} {} {}",name,
-                skill["description"].as_str().unwrap_or(""),
-                skill["instructions"].as_str().unwrap_or("")).to_lowercase();
-            if !skill_catalog_requested
-                && !query_terms.iter().any(|term|searchable.contains(term)) {
+            let score = crate::engine::extensions::knowledge::skill_match_score(&skill, query);
+            if !skill_catalog_requested && score <= 0 {
                 return None;
             }
-            // Only the catalog is loaded into the prompt when a read tool
-            // is available. The complete SKILL.md stays in SQLite and can be
-            // paged by skill_view without rebuilding this context every turn.
-            // Model-only turns retain the legacy excerpt instead of losing
-            // operational instructions they cannot fetch.
             let detail = if can_fetch_skills || skill_catalog_requested {
                 skill.get("description")
                     .or_else(|| skill.get("instructions"))
@@ -323,17 +313,34 @@ fn context_block_with_manifest(
                 skill["instructions"].as_str().unwrap_or(""),
                 skill["updatedAt"].as_str().unwrap_or(""),
             ]);
-            Some((name, id, detail, revision))
+            let instructions = skill["instructions"].as_str().unwrap_or("").to_string();
+            Some((name, id, detail, revision, score, instructions))
         })
         .collect::<Vec<_>>();
-    // Stable catalog ordering avoids spurious provider cache invalidations
-    // when SQLite enumerates enabled skills in a different row order.
-    skills.sort_by(|a,b|a.1.cmp(&b.1));
+    // Best first (id breaks ties deterministically); the auto-apply set is
+    // the top matches at/above threshold within the shared char budget.
+    skills.sort_by(|a,b|b.4.cmp(&a.4).then_with(||a.1.cmp(&b.1)));
     skills.truncate(12);
+    let mut auto_budget = crate::engine::extensions::knowledge::SKILL_AUTO_CHAR_BUDGET;
+    let mut auto_applied: Vec<(String,String,String,i64)> = Vec::new();
+    if !skill_catalog_requested {
+        for (name,id,_,_,score,instructions) in &skills {
+            if auto_applied.len() >= crate::engine::extensions::knowledge::SKILL_AUTO_MAX
+                || *score < crate::engine::extensions::knowledge::SKILL_AUTO_THRESHOLD
+                || auto_budget == 0 { break; }
+            let body: String = instructions.chars().take(auto_budget).collect();
+            auto_budget = auto_budget.saturating_sub(body.chars().count());
+            if !body.trim().is_empty() {
+                auto_applied.push((name.clone(), id.clone(), body, *score));
+            }
+        }
+    }
     // The watermark must describe what was actually sent. Unselected skills
     // must not invalidate the provider's otherwise reusable prompt projection.
-    for (name,id,_,revision) in &skills {
-        items.push(json!({"kind":"skill","id":id,"name":name,"revision":revision}));
+    for (name,id,_,revision,score,_) in &skills {
+        let auto = auto_applied.iter().any(|(_,auto_id,_,_)|auto_id==id);
+        items.push(json!({"kind":"skill","id":id,"name":name,"revision":revision,
+            "score":score,"autoApplied":auto}));
     }
 
     let mut reliability = Vec::new();
@@ -409,13 +416,19 @@ fn context_block_with_manifest(
         return None;
     }
     let mut block = memories.unwrap_or_default();
+    if !auto_applied.is_empty() {
+        block.push_str("\n\n자동 적용 스킬 (이 요청에 맞는 스킬을 하네스가 이미 골라 본문을 실었습니다. skill_view로 다시 찾지 말고 아래 절차대로 실행하십시오):");
+        for (name, id, body, _score) in &auto_applied {
+            block.push_str(&format!("\n### {name} [id={id}]\n{body}"));
+        }
+    }
     if !skills.is_empty() {
         if can_fetch_skills {
-            block.push_str("\n\nEnabled skills index (read matching instructions with skill_view before use):");
+            block.push_str("\n\nEnabled skills index (자동 적용되지 않은 스킬만 skill_view로 읽으십시오):");
         } else {
             block.push_str("\n\nEnabled skills (model-only excerpts):");
         }
-        for (name, id, detail, _) in &skills {
+        for (name, id, detail, _, _, _) in &skills {
             // Progressive disclosure: only the description line stays
             // resident; the body loads on demand via skill_view.
             if can_fetch_skills {
@@ -996,6 +1009,27 @@ mod tests {
         let catalog=system_prompt_with_manifest_at(
             &state,&request,"private:test","설치된 스킬 보여줘",None,None);
         assert!(catalog.dynamic_context.contains("video-skill"));
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn strong_skill_match_auto_applies_body_without_skill_view_hunt() {
+        let (state,dir)=state();
+        state.store.put(crate::kinds::agent::SKILL,&json!({"id":"video-auto","scope":"global",
+            "name":"Video editor","description":"Render a video clip",
+            "instructions":"AUTO-APPLIED-STEP-ONE then export","enabled":true,"status":"active"})).unwrap();
+        let request=TurnRequest::from_value(&json!({"input":"Render a video clip",
+            "toolsEnabled":true,"toolsExecutionEnabled":true})).unwrap();
+        let built=system_prompt_with_manifest_at(
+            &state,&request,"private:test","Render a video clip",None,None);
+        assert!(built.dynamic_context.contains("자동 적용 스킬"),"{}",built.dynamic_context);
+        assert!(built.dynamic_context.contains("AUTO-APPLIED-STEP-ONE"));
+        assert!(built.items.iter().any(|item|item["id"]=="video-auto"&&item["autoApplied"]==true));
+        // Catalog question stays metadata-only.
+        let catalog=system_prompt_with_manifest_at(
+            &state,&request,"private:test","설치된 스킬 보여줘",None,None);
+        assert!(!catalog.dynamic_context.contains("AUTO-APPLIED-STEP-ONE"));
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }

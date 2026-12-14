@@ -2085,93 +2085,6 @@ pub async fn provider_models(State(state): State<AppState>, Path(id): Path<Strin
     }
 }
 
-/// A single-shot native tool-calling probe: send one minimal tool schema with
-/// a forced choice and observe whether the provider actually emits a
-/// `tool_calls` block. A 200 without a tool_call is a negative result, not a
-/// pass — promotion to `probed` happens only on observable success
-/// (OpenClaw-style verified onboarding).
-async fn probe_native_tool_call(
-    base: &str,
-    key: &str,
-    model: &str,
-) -> Result<bool, String> {
-    let schema = json!({
-        "type": "function",
-        "function": {
-            "name": "get_server_time",
-            "description": "Returns the current server time as an ISO-8601 string.",
-            "parameters": { "type": "object", "properties": {}, "additionalProperties": false }
-        }
-    });
-    let body = json!({
-        "model": model,
-        "messages": [
-            {"role": "system", "content": "You are a capability probe. When asked, call the provided tool exactly once."},
-            {"role": "user", "content": "What is the current server time? Call the get_server_time tool now."}
-        ],
-        "tools": [schema],
-        "tool_choice": "required",
-        "max_tokens": 256,
-        "stream": false
-    });
-    let client = reqwest::Client::new();
-    let mut request = client
-        .post(format!("{}/chat/completions", base.trim_end_matches('/')))
-        .header("Content-Type", "application/json");
-    if !key.is_empty() {
-        request = request.header("Authorization", format!("Bearer {key}"));
-    }
-    let response = request
-        .json(&body)
-        .timeout(Duration::from_secs(60))
-        .send()
-        .await
-        .map_err(|e| format!("probe 연결 실패: {e}"))?;
-    let status = response.status();
-    let text = response.text().await.unwrap_or_default();
-    if !status.is_success() {
-        return Err(format!("probe 실패 (HTTP {}): {}", status.as_u16(), text.chars().take(200).collect::<String>()));
-    }
-    let parsed: Value = serde_json::from_str(&text)
-        .map_err(|_| "probe 응답을 JSON으로 해석할 수 없습니다.".to_string())?;
-    // Native OpenAI shape: choices[0].message.tool_calls must be a non-empty
-    // array. Legacy function-call format is a single object; treat either as
-    // an emitted call.
-    let emitted = parsed["choices"][0]["message"]["tool_calls"]
-        .as_array()
-        .is_some_and(|calls| !calls.is_empty())
-        || parsed["choices"][0]["message"]["function_call"].is_object();
-    Ok(emitted)
-}
-
-/// Record a probe verdict into the provider record's observed capabilities.
-/// `probedToolCalls` is the lowest-trust layer, so it never overrides an
-/// explicit declaration; it only fills gaps and surfaces what was measured.
-fn record_probe_verdict(
-    state: &AppState,
-    provider_id: &str,
-    model: &str,
-    probed: bool,
-) {
-    let stamp = chrono::Utc::now().to_rfc3339();
-    let _ = state.store.mutate_record("provider", provider_id, Value::Null, |row| {
-        let root = row.as_object_mut().ok_or("프로바이더 레코드 형식 오류")?;
-        let observed = root
-            .entry("observedModelCapabilities".to_string())
-            .or_insert_with(|| json!({}));
-        let entry = observed
-            .as_object_mut()
-            .ok_or("observedModelCapabilities 형식 오류")?
-            .entry(model.to_string())
-            .or_insert_with(|| json!({}));
-        if let Some(obj) = entry.as_object_mut() {
-            obj.insert("probedToolCalls".to_string(), json!(probed));
-            obj.insert("probedAt".to_string(), json!(stamp));
-        }
-        Ok(Vec::new())
-    });
-}
-
 pub async fn probe_tools(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -2201,9 +2114,9 @@ pub async fn probe_tools(
     if model.is_empty() {
         return error(StatusCode::BAD_REQUEST, "probe에 모델 ID가 필요합니다.");
     }
-    match probe_native_tool_call(&base, key.trim(), &model).await {
-        Ok(true) => {
-            record_probe_verdict(&state, &id, &model, true);
+    match crate::engine::gateway::probe_native_tool_call(&base, key.trim(), &model).await {
+        Ok((true, latency_ms)) => {
+            crate::engine::gateway::record_probe_verdict(&state, &id, &model, true, latency_ms);
             state.store.audit("model.tool_probe_succeeded",
                 json!({"providerId": id, "model": model}));
             Json(json!({
@@ -2213,8 +2126,8 @@ pub async fn probe_tools(
                 "message": "도구 호출이 실제로 관찰되었습니다. 이 모델은 probed 수준으로 승격됩니다."
             })).into_response()
         }
-        Ok(false) => {
-            record_probe_verdict(&state, &id, &model, false);
+        Ok((false, latency_ms)) => {
+            crate::engine::gateway::record_probe_verdict(&state, &id, &model, false, latency_ms);
             state.store.audit("model.tool_probe_negative",
                 json!({"providerId": id, "model": model}));
             Json(json!({

@@ -192,11 +192,34 @@ fn evidence(
             standing,
         );
     }
-    for record in crate::engine::extensions::knowledge::visible_skills(
-        state,session_id,request.agent_id.as_deref()) {
-        // Keep a small, provenance-bound index in the room context. The full
-        // enabled skill stays in SQLite until skill_view(id) is invoked.
-        // Model-only rooms cannot call tools and retain the legacy excerpt.
+    // Loop13: the room harness auto-applies the best matching skill (full
+    // body in context, no skill_view hunt); other relevant skills stay a
+    // small index and unrelated skills stay out of the room entirely.
+    let room_skills = crate::engine::extensions::knowledge::visible_skills(
+        state,session_id,request.agent_id.as_deref());
+    let auto_ids: std::collections::HashSet<String> =
+        crate::engine::extensions::knowledge::auto_skills(room_skills.clone(), query)
+            .into_iter()
+            .filter_map(|(record,_)|record["id"].as_str().map(str::to_string))
+            .collect();
+    let mut auto_budget = crate::engine::extensions::knowledge::SKILL_AUTO_CHAR_BUDGET;
+    for record in room_skills {
+        let score = crate::engine::extensions::knowledge::skill_match_score(&record, query);
+        if score <= 0 { continue; }
+        let id = record["id"].as_str().unwrap_or("");
+        if auto_ids.contains(id) && auto_budget > 0 {
+            let body: String = record["instructions"].as_str().unwrap_or("")
+                .chars().take(auto_budget).collect();
+            auto_budget = auto_budget.saturating_sub(body.chars().count());
+            add_evidence(
+                candidates,
+                json!({"kind":"skill","id":record["id"],"autoApplied":true,"score":score,
+                    "text":format!("자동 적용 스킬 {} [id={id}] — skill_view로 다시 찾지 말고 아래 절차대로 실행:\n{body}",
+                        record["name"].as_str().unwrap_or(""))}),
+                true,
+            );
+            continue;
+        }
         let text = if request.tools_enabled && request.tools_execution_enabled {
             record["description"].as_str()
                 .or_else(|| record["instructions"].as_str())
@@ -208,7 +231,7 @@ fn evidence(
         };
         add_evidence(
             candidates,
-            json!({"kind":"skill","id":record["id"],"text":format!("{} [skill_view id={}]\n{}",record["name"].as_str().unwrap_or(""),record["id"].as_str().unwrap_or(""),text)}),
+            json!({"kind":"skill","id":record["id"],"score":score,"text":format!("{} [skill_view id={}]\n{}",record["name"].as_str().unwrap_or(""),record["id"].as_str().unwrap_or(""),text)}),
             false,
         );
     }
