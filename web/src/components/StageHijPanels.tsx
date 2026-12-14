@@ -840,8 +840,6 @@ export function RelayPanel(){
       <span className="rounded bg-divider-soft px-1.5 py-0.5 text-ui-micro text-muted">
        {inboxGradeKo(item,locale)}</span>
       <span className="text-muted">{outboxStatusKo(item.status,locale)}</span>
-      <span className="text-ui-tiny text-muted">
-       {epochText(item.createdAt)}</span>
      </div>)}
     </div>
    :<p className="mt-1 text-ui-xs text-muted">{t('stage.relay.outboxEmpty')}</p>}
@@ -983,15 +981,7 @@ export function GoldenPanel(){
    +(headlineOk?'border-emerald-200 bg-emerald-50 text-emerald-800'
     :'border-rose-200 bg-rose-50 text-rose-700')}>
    <strong>{headlineText}</strong>
-   <span>
-    {' · '}{t('stage.golden.reportLine',{
-     executed:report.executedCases??0,skipped:report.skippedCases??0,
-     successes:report.totalSuccesses??0,trials:report.totalTrials??0,
-     rate:Math.round((report.regressionPassAllRate
-      ??report.passAllRate??0)*100),
-     forbidden:report.safetyForbiddenEffects??0})}</span>
-   {report.ranAt&&<span className="block text-ui-tiny opacity-80">
-    {t('stage.golden.ranAt',{time:formatDateTime(report.ranAt)})}</span>}
+   <span>{' · '}{tx('stage35.golden.done')}</span>
    {!!report.gate?.reasonsKo?.length
     &&<ul className="mt-1 list-disc pl-4">
      {report.gate.reasonsKo.map(reason=><li key={reason}>{reason}</li>)}</ul>}

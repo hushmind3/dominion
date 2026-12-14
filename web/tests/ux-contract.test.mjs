@@ -1106,3 +1106,25 @@ test('stage34 consumer id and number guards',()=>{
  const hub=read('../src/features/models/modelHubSections.tsx')
  assert.doesNotMatch(hub,/freeCheck\.updated|p\.baseUrl/)
 })
+
+// Front stage35: persona import, backup, SDK, algorithm, remote and
+// stage panels show no counts, sizes, timestamps, raw JSON dumps or
+// golden trial numbers; approval arguments sit behind a fold.
+test('stage35 consumer id and number guards',()=>{
+ const persona=read('../src/pages/agents/PersonaImportDialog.tsx')
+ assert.doesNotMatch(persona,/persona\.found|persona\.apply', \{|sourceProfile\+': '/)
+ const backup=read('../src/pages/operations/Backup.tsx')
+ assert.doesNotMatch(backup,/formatBytes|backup\.modifiedAt|ops\.backup\.created/)
+ const registry=read('../src/pages/extensions/SdkPluginRegistry.tsx')
+ assert.doesNotMatch(registry,/last\.authenticated|lastSeenAt\?new Date/)
+ const parts=read('../src/pages/extensions/sdkExtensionsParts.tsx')
+ assert.doesNotMatch(parts,/latest\.40\.requests|row\.createdAt/)
+ const integration=read('../src/pages/extensions/SdkIntegrationPanel.tsx')
+ assert.doesNotMatch(integration,/recorded\.runs|item\.source\?\.kind|time\(item\./)
+ const algo=read('../src/pages/memory/AlgorithmManager.tsx')
+ assert.doesNotMatch(algo,/current\.generatedAt|totalDimensions|activeValue|winnerValue|previous\.evaluations|JSON\.stringify\(r\.dimensions/)
+ const remote=read('../src/components/RemoteWorkPanel.tsx')
+ assert.doesNotMatch(remote,/last\.seen|remotework\.created|JSON\.stringify\(selectedJob\.workerReport/)
+ const stage=read('../src/components/StageHijPanels.tsx')
+ assert.doesNotMatch(stage,/golden\.reportLine|golden\.ranAt|epochText\(item\.createdAt\)/)
+})

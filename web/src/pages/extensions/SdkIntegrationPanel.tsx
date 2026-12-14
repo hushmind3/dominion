@@ -8,7 +8,7 @@ import {tx} from '../../i18n/uiExtra'
 import {SdkPluginRegistry} from './SdkPluginRegistry'
 import {SdkSteering} from '../../components/SdkSteering'
 import {ExecutionRecord} from '../../components/ExecutionInsights'
-import {type SdkRun,sdkActive,sdkNeedsReview,sdkVerified,sdkSources,sdkControls,sdkSourceKey} from '../../utils/sdkIntegration'
+import {type SdkRun,sdkVerified,sdkSources,sdkControls,sdkSourceKey} from '../../utils/sdkIntegration'
 
 const endpoint='/api/sdk/runs'
 const labels=(status:string)=>({ queued:tx('sdkext.status.queued.6a5998'),running:tx('sdkext.running.73989d'),awaiting_approval:tx('sdkext.status.awaiting.approval.d0a0d8'),in_doubt:tx('sdkinteg.status.effect.unknown.46430a'),interrupted:tx('teamwf.interrupted.50be3a'),needs_review:tx('sdkinteg.status.needs.review.33a506'),completed:tx('sdkext.status.completed.1798b3'),failed:tx('teamwf.failed.09fef5'),cancelled:tx('sdkinteg.status.cancelled.a1bf92'),exhausted:tx('sdkinteg.status.exhausted.64566a'),denied:tx('sdkinteg.status.denied.63b16b') } as Record<string,string>)[status]||status
@@ -16,7 +16,7 @@ const labels=(status:string)=>({ queued:tx('sdkext.status.queued.6a5998'),runnin
 /** This is the owner view of the actual SDK API, not a fabricated plugin
  * presence registry. Embedded SDKs in another process are not observable. */
 export function SdkIntegrationPanel(){
- const en=useLocale()==='en'
+ useLocale()
  const runs=useRemote<SdkRun[]>(endpoint,[])
  const [source,setSource]=useState('')
  const [selected,setSelected]=useState('')
@@ -34,7 +34,6 @@ export function SdkIntegrationPanel(){
  const current=detail.value?.id===run?.id?detail.value:run
  const controls=current?sdkControls(current):null
  const state=(item:SdkRun)=>sdkVerified(item)?tx('sdkext.verified.aed3b8'):(labels(item.status)||tx('sdkinteg.check.status.07adf9'))
- const time=(value?:string)=>value?new Date(value).toLocaleString(en?'en-US':'ko-KR'):'—'
  const act=async(action:string,body:unknown={},confirmation?:string)=>{
   if(!current||busy||detail.error||detail.loading||!detail.value)return
   if(confirmation&&!window.confirm(confirmation))return
@@ -68,11 +67,6 @@ export function SdkIntegrationPanel(){
   {runs.error&&<Notice message={runs.error}/>}
   {error&&<Notice message={error}/>}
   {notice&&<p role="status" className="mt-2 text-xs text-ink-muted">{notice}</p>}
-  {!runs.loading&&!runs.error&&<div className="my-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-   {[[tx('sdkinteg.recorded.runs.44ae63'),runs.value.length],[tx('sdkinteg.active.a733b8'),runs.value.filter(sdkActive).length],
-     [tx('plugcat.needs.attention.a12672'),runs.value.filter(sdkNeedsReview).length],[tx('sdkinteg.verified.aed3b8'),runs.value.filter(sdkVerified).length]].map(([label,value])=>
-    <div key={label} className="rounded-xl border border-divider p-3"><span className="block text-ui-tiny text-muted">{label}</span><strong className="text-lg">{value}</strong></div>)}
-  </div>}
   <Folded className="my-3 rounded-xl border border-divider p-3" summaryClassName="cursor-pointer text-ui-xs font-semibold" label={<><Link2 size={14} className="mr-1 inline"/>{tx('sdkinteg.connect.an.external.program.82f36b')}</>}>
    <p className="mt-2 text-xs leading-5">{tx('sdkinteg.connect.through.the.typescript.sdk.or.067555')}</p>
    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><code className="break-all">{base+endpoint}</code><Button size="sm" onClick={()=>void copy(base+endpoint)}><Copy size={13}/>{tx('sdkinteg.copy.url.1ad646')}</Button></div>
@@ -95,7 +89,6 @@ export function SdkIntegrationPanel(){
    <div className="grid gap-1.5">
     {filtered.slice(0,limit).map(item=><button type="button" key={item.id} aria-pressed={selected===item.id} onClick={()=>{setSelected(selected===item.id?'':item.id);setObservation('');setApplied('');setError('');setNotice('')}} className={'min-w-0 rounded-lg border p-2.5 text-left '+(selected===item.id?'border-brand bg-brand-subtle':'border-divider hover:bg-surface-warm')}>
      <div className="flex flex-wrap items-center justify-between gap-2"><strong className="min-w-0 break-words text-xs">{item.instruction?.slice(0,160)||tx('sdkinteg.run.details.e6487c')}</strong><StateTag online={sdkVerified(item)}>{state(item)}</StateTag></div>
-     <p className="mt-1 break-all text-ui-tiny text-muted">{item.source?.kind||tx('sdkinteg.unspecified.source.5edcd7')} · {time(item.updatedAt||item.createdAt)}</p>
     </button>)}
    </div>
    {filtered.length>limit&&<Button className="mt-2" size="sm" onClick={()=>setLimit(n=>n+15)}>{tx('plugcat.show.more.25911d')}</Button>}
@@ -110,7 +103,7 @@ export function SdkIntegrationPanel(){
    {current.answer&&<pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-surface-warm p-2 text-xs">{current.answer}</pre>}
    {controls.approve&&current.checkpoint?.pendingCall&&<div className="mt-2 rounded-lg border border-divider p-2">
     <p className="text-xs font-semibold">{tx('sdkinteg.tool.awaiting.approval.27c612')}: {current.checkpoint.pendingCall.name}</p>
-    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all text-ui-tiny">{JSON.stringify(current.checkpoint.pendingCall.arguments,null,2)}</pre>
+    <Folded className="text-xs" summaryClassName="cursor-pointer" label={tx('stage35.details')}><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all text-ui-tiny">{JSON.stringify(current.checkpoint.pendingCall.arguments,null,2)}</pre></Folded>
     <Button size="sm" disabled={busy||detail.loading||!!detail.error||!detail.value} onClick={()=>void act('approve',{callId:current.checkpoint?.pendingCall?.id},tx('sdkinteg.approve.this.exact.tool.and.arguments.f08661'))}>{tx('sdkinteg.approve.tool.33a848')}</Button>
    </div>}
    {controls.reconcile&&<div className="mt-2 grid gap-2 rounded-lg border border-status-warning/40 p-2">

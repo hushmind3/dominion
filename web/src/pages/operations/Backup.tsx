@@ -3,23 +3,12 @@ import {Archive, KeyRound, RefreshCw, RotateCcw, ShieldAlert, TriangleAlert} fro
 import {post} from '../../api'
 import {Button, TextInput} from '../../components/Primitives'
 import {Action, Notice, Panel, StateTag, Subheading, useRemote,SuccessNotice} from '../../components/UI'
-import {formatDateTime, t} from '../../i18n'
+import {t} from '../../i18n'
+import {tx} from '../../i18n/uiExtra'
 type Backup = {name: string; path: string; bytes: number; encrypted: boolean; modifiedAt?: string}
 type KeyStatus = {activeVersion?: number; versions?: number[]; error?: string}
 type SecretStatus = {previousKeys?: number; oldKeyFiles?: string[]; error?: string}
 type MaintenanceState = {maintenance: boolean}
-
-function formatBytes(bytes?: number) {
-  if (!bytes) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB']
-  let value = bytes
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit += 1
-  }
-  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`
-}
 
 export function BackupPanel() {
   const backups = useRemote<Backup[]>('/api/system/backups', [])
@@ -63,11 +52,10 @@ export function BackupPanel() {
     const remote = result.remote
     setMessage(
       remote?.attempted
-        ? t('ops.backup.createdRemote', {
-            size: formatBytes(result.bytes),
+        ? tx('stage35.backup.createdRemote', {
             state: remote.uploaded && remote.verified ? t('ops.backup.remoteVerified') : t('ops.backup.remotePending'),
           })
-        : t('ops.backup.created', {size: formatBytes(result.bytes)}),
+        : tx('stage35.backup.created'),
     )
   })
 
@@ -145,7 +133,7 @@ export function BackupPanel() {
       {backups.value.length ? <div className="mt-2 grid gap-2">
         {backups.value.map(backup => <label key={backup.name} className={'flex min-w-0 flex-wrap items-center gap-3 rounded-xl border px-3 py-2 text-ui-tiny ' + (selected === backup.name ? 'border-muted-faint bg-divider-soft' : 'border-divider-soft bg-white')}>
           <TextInput type="radio" name="backup" disabled={!backup.encrypted} checked={selected === backup.name} onChange={() => { setSelected(backup.name); setConfirm(false) }}/>
-          <span className="min-w-0 flex-1"><strong className="block break-all text-ui-tiny text-ink-soft">{backup.name}</strong><small className="text-ui-micro text-muted">{formatBytes(backup.bytes)} · {backup.modifiedAt ? formatDateTime(backup.modifiedAt) : ''} · {backup.encrypted ? t('ops.backup.encrypted') : t('ops.backup.plain')}</small></span>
+          <span className="min-w-0 flex-1"><strong className="block break-all text-ui-tiny text-ink-soft">{backup.name}</strong><small className="text-ui-micro text-muted">{backup.encrypted ? t('ops.backup.encrypted') : t('ops.backup.plain')}</small></span>
         </label>)}
       </div> : <p className="mt-2 text-ui-tiny text-muted">{t('ops.backup.noFiles')}</p>}
       <div className="mt-3 rounded-xl border border-brand-wash bg-brand-subtle p-3">

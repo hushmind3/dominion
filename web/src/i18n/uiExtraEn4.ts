@@ -313,4 +313,13 @@ export const uiExtraEn4 = {
   'stage34.runner.ready': "Can run on this computer",
   'stage34.downloading': "Downloading",
   'stage34.checked': "Checked",
+  'stage35.persona.choose': "Choose who to import",
+  'stage35.persona.apply': "Import selected",
+  'stage35.backup.created': "Backup created.",
+  'stage35.backup.createdRemote': "Backup created. Remote storage: {state}",
+  'stage35.report.recorded': "The report is recorded.",
+  'stage35.runs.recent': "Recent run history",
+  'stage35.algo.latest': "Latest evaluation checked",
+  'stage35.golden.done': "Check finished",
+  'stage35.details': "View details",
 } as const

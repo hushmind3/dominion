@@ -85,11 +85,11 @@ export function AppRunHistory({appId,selected,onSelect}:{appId:string;selected:s
   {opened&&<Button variant="ghost" disabled={history.loading||detail.loading} onClick={()=>void Promise.all([history.reload(),detail.reload()])}>{tx('sdkext.refresh.56e3ba')}</Button>}</div>
   {opened&&<div className="mt-2 grid gap-3">
    <Notice message={error||history.error||detail.error}/>
-   <p className="text-xs text-muted">{tx('sdkext.latest.40.requests.for.this.app.544616')}</p>
+   <p className="text-xs text-muted">{tx('stage35.runs.recent')}</p>
    {history.loading?<p role="status" className="text-xs text-muted">{tx('sdkext.loading.33ce41')}</p>:!history.error&&!history.value.length?<p className="text-xs text-muted">{tx('sdkext.no.runs.yet.7a8b1c')}</p>:null}
    <div className="grid max-h-72 gap-1 overflow-y-auto">{history.value.map(row=><button type="button" key={row.id} aria-pressed={selected===row.id} className={'min-w-0 rounded-lg border p-2 text-left '+(selected===row.id?'border-current bg-surface':'border-divider')} onClick={()=>{setError('');onSelect(row.id)}}>
     <div className="flex flex-wrap items-center gap-2"><StateTag online={row.status==='completed'}>{status(row.status)}</StateTag><span className="text-xs text-muted">{row.scoped?(tx('sdkext.restricted.app.0467e3')):(tx('sdkext.owner.sdk.15c62e'))} · {row.model||'—'}</span></div>
-    <p className="mt-1 truncate text-sm">{row.instruction||tx('sdkext.run.result.f1760e')}</p><p className="text-xs text-muted">{row.createdAt||''}</p>
+    <p className="mt-1 truncate text-sm">{row.instruction||tx('sdkext.run.result.f1760e')}</p>
    </button>)}</div>
    {selected&&detail.loading&&<p role="status" className="text-xs text-muted">{tx('sdkext.loading.result.7fe276')}</p>}
    {detail.value&&<div className="grid gap-2 rounded-lg border border-divider p-3">
@@ -97,7 +97,7 @@ export function AppRunHistory({appId,selected,onSelect}:{appId:string;selected:s
     {detail.value.answer&&<pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-sm">{detail.value.answer}</pre>}
     <Notice message={detail.value.error||''}/>
     {pending&&(detail.value.actions?.approve||detail.value.actions?.deny)&&<div className="grid gap-2 rounded-lg border border-divider p-3">
-     <strong>{tx('sdkext.tool.approval.required.d63a9e')}</strong><p className="text-xs">{pending.name}</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(pending.arguments,null,2)}</pre>
+     <strong>{tx('sdkext.tool.approval.required.d63a9e')}</strong><p className="text-xs">{pending.name}</p><Folded className="text-xs" summaryClassName="cursor-pointer" label={tx('stage35.details')}><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(pending.arguments,null,2)}</pre></Folded>
      <div className="flex gap-2"><Action disabled={busy||!detail.value.actions?.approve} onClick={()=>void decide(true)}>{tx('sdkext.approve.tool.once.d004d4')}</Action><Button disabled={busy||!detail.value.actions?.deny} onClick={()=>void decide(false)}>{tx('sdkext.deny.tool.0ec46f')}</Button></div>
     </div>}
     {detail.value.actions?.cancel&&<Button disabled={busy} onClick={()=>void cancel()}>{tx('sdkext.cancel.run.83dc24')}</Button>}

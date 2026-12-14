@@ -3,7 +3,6 @@ import {Link2,Plus,Copy,RefreshCw,KeyRound} from 'lucide-react'
 import {Button,SelectInput,TextInput} from '../../components/Primitives'
 import {Notice,StateTag,useRemote} from '../../components/UI'
 import {post} from '../../api'
-import {useLocale} from '../../i18n'
 import {sdkPluginPresence} from '../../utils/sdkPluginPresence'
 import {tx} from '../../i18n/uiExtra'
 
@@ -11,7 +10,6 @@ type Plugin={id:string;name:string;agentId:string;status:'enabled'|'disabled';la
 type Receipt={plugin:Plugin;token:string}
 const endpoint='/api/sdk/plugins'
 export function SdkPluginRegistry({onSelect}:{onSelect:(id:string)=>void}){
- const en=useLocale()==='en'
  const plugins=useRemote<Plugin[]>(endpoint,[])
  const agents=useRemote<{id:string;name:string}[]>('/api/agents',[])
  const [now,setNow]=useState(Date.now())
@@ -78,7 +76,6 @@ export function SdkPluginRegistry({onSelect}:{onSelect:(id:string)=>void}){
     return <div key={p.id} className="rounded-lg border border-divider p-3">
      <div className="flex flex-wrap items-center justify-between gap-2"><strong className="break-all text-xs">{p.name}</strong><StateTag online={presence==='recent'}>{label}</StateTag></div>
      {agents.value.find(a=>a.id===p.agentId)?.name&&<p className="mt-1 break-all text-ui-tiny text-muted">{agents.value.find(a=>a.id===p.agentId)?.name}</p>}
-     <p className="mt-1 text-ui-tiny text-muted">{tx('sdkreg.last.authenticated.d76ee0')}: {p.lastSeenAt?new Date(p.lastSeenAt).toLocaleString(en?'en-US':'ko-KR'):'—'}</p>
      <div className="mt-2 flex flex-wrap gap-1.5">
       <Button size="sm" onClick={()=>onSelect(p.id)}>{tx('sdkreg.view.runs.fa658d')}</Button>
       <Button size="sm" disabled={busy} onClick={()=>void copy(apiBase+endpoint+'/'+encodeURIComponent(p.id)+'/heartbeat')}><Copy size={13}/>{tx('sdkreg.copy.heartbeat.url.05b0f0')}</Button>

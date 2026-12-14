@@ -17,7 +17,6 @@ const statusTone=(status:string)=>status==='needs_review'?'border-status-warning
  status==='owner_accepted'?'border-status-success/30 bg-status-success-surface text-status-success':
  status==='owner_rejected'||status==='cancelled'?'border-status-danger/30 bg-status-danger-surface text-status-danger':
  'border-divider bg-surface-soft text-muted-strong'
-const stamped=(value?:string|null)=>value?new Date(value).toLocaleString():'—'
 /** Owner-only remote control surface. All sensitive worker token receipts
  * exist in React memory only, are not logged, and are not written to storage. */
 export function RemoteWorkPanel(){
@@ -138,7 +137,7 @@ export function RemoteWorkPanel(){
      </form>
      {workers.value.map(worker=><div key={worker.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-soft px-3 py-2 text-ui-tiny">
       <div className="min-w-0"><strong className="block break-all">{worker.id}</strong>
-       <p className="text-ui-micro text-muted">{statusLabel(worker.status)} · {(worker.capabilities||[]).join(', ')||'—'} · {tx('remotework.last.seen.56462f')}: {stamped(worker.lastSeenAt)}</p>
+       <p className="text-ui-micro text-muted">{statusLabel(worker.status)}</p>
       </div>
       <div className="flex flex-wrap gap-1.5">
        <button type="button" disabled={busy} onClick={()=>void act(
@@ -197,10 +196,9 @@ export function RemoteWorkPanel(){
       <strong className="break-all text-ui-tiny">{selectedJob.instruction||tx('remotework.remote.job.ledger.6b1b27')}</strong>
       <span className={'rounded border px-2 py-0.5 text-ui-micro '+statusTone(selectedJob.status)}>{statusLabel(selectedJob.status)}</span>
      </div>
-     <div className="mt-2 text-ui-micro text-muted">{tx('remotework.created.accf40')}: {stamped(selectedJob.createdAt)}
-      {selectedJob.reviewReason&&<p className="mt-1 text-status-warning-ink">{selectedJob.reviewReason}</p>}</div>
+     {selectedJob.reviewReason&&<p className="mt-2 text-ui-micro text-status-warning-ink">{selectedJob.reviewReason}</p>}
      {selectedJob.workerReport!=null&&<Folded className="mt-2 rounded-lg border border-divider p-2" summaryClassName="cursor-pointer text-ui-tiny font-semibold" label={tx('remotework.worker.reported.evidence.not.verified.fc4262')}>
-      <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all text-ui-micro">{JSON.stringify(selectedJob.workerReport,null,2)}</pre>
+      <p className="mt-2 text-ui-micro text-muted">{tx('stage35.report.recorded')}</p>
      </Folded>}
      <div className="mt-2 flex flex-wrap gap-2">
       {selectedJob.status==='needs_review'&&<>

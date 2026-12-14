@@ -313,4 +313,13 @@ export const uiExtraKo4 = {
   'stage34.runner.ready': "이 컴퓨터에서 실행할 수 있어요",
   'stage34.downloading': "내려받는 중",
   'stage34.checked': "확인했어요",
+  'stage35.persona.choose': "가져올 사람을 골라주세요",
+  'stage35.persona.apply': "선택한 사람 가져오기",
+  'stage35.backup.created': "백업을 만들었어요.",
+  'stage35.backup.createdRemote': "백업을 만들었어요. 원격 저장: {state}",
+  'stage35.report.recorded': "보고 내용이 기록돼 있어요.",
+  'stage35.runs.recent': "최근 실행 기록이에요",
+  'stage35.algo.latest': "최근 평가를 확인했어요",
+  'stage35.golden.done': "검사를 마쳤어요",
+  'stage35.details': "자세히 보기",
 } as const
