@@ -120,6 +120,11 @@ pub(crate) fn private_system_prompt_preview(
 pub(crate) fn expire_stale_approvals(state: &crate::state::AppState) -> usize {
     approval::expire_stale_approvals(state)
 }
+
+/// Surface due reconciliation probes for unknown-outcome admissions.
+pub(crate) fn claim_due_probes(state: &crate::state::AppState) -> usize {
+    approval::claim_due_probes(state)
+}
 use serde_json::Value;
 
 pub(crate) use provider::summarize_context;

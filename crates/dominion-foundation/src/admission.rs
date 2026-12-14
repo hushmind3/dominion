@@ -102,7 +102,27 @@ struct Entry {
     digest: [u8; 32],
     state: AdmissionState,
     expires_at_ms: u64,
+    unknown_since_ms: Option<u64>,
+    probe_attempts: u32,
+    next_probe_at_ms: Option<u64>,
+    review_required: bool,
 }
+
+/// A due reconciliation probe for an Unknown entry. Claiming advances
+/// the schedule so a periodic tick cannot re-fire the same probe in a
+/// storm; only `resolve_unknown` records what the probe found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProbeDue {
+    pub id: AdmissionId,
+    pub tool: String,
+    pub attempts: u32,
+    pub unknown_since_ms: u64,
+}
+
+/// Backoff between reconciliation probes: fast first check (most
+/// timeouts settle in seconds), then widening, capped. After the last
+/// step the entry parks for a person instead of probing forever.
+pub const PROBE_BACKOFF_MS: [u64; 5] = [5_000, 15_000, 45_000, 135_000, 300_000];
 
 /// What `commit` hands the executor: exactly the admitted bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -176,6 +196,10 @@ impl AdmissionStore {
                 digest,
                 state: AdmissionState::Admitted,
                 expires_at_ms: now_ms.saturating_add(ttl_ms),
+                unknown_since_ms: None,
+                probe_attempts: 0,
+                next_probe_at_ms: None,
+                review_required: false,
             },
         );
         self.by_key.insert(idempotency_key.to_string(), id);
@@ -249,7 +273,7 @@ impl AdmissionStore {
     }
 
     /// Crash/timeout after commit: outcome unknown, not failed.
-    pub fn mark_unknown(&mut self, id: AdmissionId) -> Result<(), AdmissionError> {
+    pub fn mark_unknown(&mut self, id: AdmissionId, now_ms: u64) -> Result<(), AdmissionError> {
         let e = self
             .entries
             .get_mut(&id)
@@ -258,6 +282,8 @@ impl AdmissionStore {
             return Err(AdmissionError::InvalidTransition { state: e.state });
         }
         e.state = AdmissionState::Unknown;
+        e.unknown_since_ms = Some(now_ms);
+        e.next_probe_at_ms = Some(now_ms.saturating_add(PROBE_BACKOFF_MS[0]));
         Ok(())
     }
 
@@ -267,6 +293,7 @@ impl AdmissionStore {
         &mut self,
         id: AdmissionId,
         outcome: ProbeOutcome,
+        now_ms: u64,
     ) -> Result<AdmissionState, AdmissionError> {
         let e = self
             .entries
@@ -275,12 +302,68 @@ impl AdmissionStore {
         if e.state != AdmissionState::Unknown {
             return Err(AdmissionError::InvalidTransition { state: e.state });
         }
-        e.state = match outcome {
-            ProbeOutcome::Applied => AdmissionState::Succeeded,
-            ProbeOutcome::NotApplied => AdmissionState::Failed,
-            ProbeOutcome::StillUnknown => AdmissionState::Unknown,
-        };
+        match outcome {
+            ProbeOutcome::Applied => {
+                e.state = AdmissionState::Succeeded;
+                e.next_probe_at_ms = None;
+            }
+            ProbeOutcome::NotApplied => {
+                e.state = AdmissionState::Failed;
+                e.next_probe_at_ms = None;
+            }
+            ProbeOutcome::StillUnknown => {
+                e.probe_attempts += 1;
+                if (e.probe_attempts as usize) >= PROBE_BACKOFF_MS.len() {
+                    // Evidence never arrived: park for a person. The
+                    // entry stays Unknown — never guessed, never retried.
+                    e.review_required = true;
+                    e.next_probe_at_ms = None;
+                } else {
+                    e.next_probe_at_ms = Some(
+                        now_ms.saturating_add(PROBE_BACKOFF_MS[e.probe_attempts as usize]),
+                    );
+                }
+            }
+        }
         Ok(e.state)
+    }
+
+    /// Claim probes due at `now_ms`. Each claim pushes that entry's
+    /// next probe out by its current backoff step, so the 30s
+    /// maintenance tick surfaces each due probe exactly once per
+    /// window instead of storming. Review-parked entries never claim.
+    pub fn claim_due_probes(&mut self, now_ms: u64) -> Vec<ProbeDue> {
+        let mut due = Vec::new();
+        for (&id, e) in self.entries.iter_mut() {
+            if e.state != AdmissionState::Unknown || e.review_required {
+                continue;
+            }
+            if e.next_probe_at_ms.is_some_and(|at| at <= now_ms) {
+                let step = PROBE_BACKOFF_MS
+                    [(e.probe_attempts as usize).min(PROBE_BACKOFF_MS.len() - 1)];
+                e.next_probe_at_ms = Some(now_ms.saturating_add(step));
+                due.push(ProbeDue {
+                    id,
+                    tool: e.tool.clone(),
+                    attempts: e.probe_attempts,
+                    unknown_since_ms: e.unknown_since_ms.unwrap_or(now_ms),
+                });
+            }
+        }
+        due.sort_by_key(|d| d.id);
+        due
+    }
+
+    /// Unknown entries parked for a person after probe backoff ran out.
+    pub fn review_required_ids(&self) -> Vec<AdmissionId> {
+        let mut ids: Vec<_> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| e.state == AdmissionState::Unknown && e.review_required)
+            .map(|(&id, _)| id)
+            .collect();
+        ids.sort_unstable();
+        ids
     }
 
     /// Expire entries still Admitted past their deadline. Committed and
@@ -362,7 +445,7 @@ mod tests {
         let mut s = store();
         let id = s.admit("k", "pay", vec![9], 0, 60_000).unwrap();
         s.commit(id).unwrap();
-        s.mark_unknown(id).unwrap();
+        s.mark_unknown(id, 0).unwrap();
         assert_eq!(s.unknown_ids(), vec![id]);
         // No auto re-execution path.
         assert_eq!(
@@ -378,11 +461,11 @@ mod tests {
             })
         );
         assert_eq!(
-            s.resolve_unknown(id, ProbeOutcome::StillUnknown).unwrap(),
+            s.resolve_unknown(id, ProbeOutcome::StillUnknown, 0).unwrap(),
             AdmissionState::Unknown
         );
         assert_eq!(
-            s.resolve_unknown(id, ProbeOutcome::Applied).unwrap(),
+            s.resolve_unknown(id, ProbeOutcome::Applied, 0).unwrap(),
             AdmissionState::Succeeded
         );
         assert!(s.unknown_ids().is_empty());
@@ -412,7 +495,7 @@ mod tests {
         let c = s.admit("c", "t", vec![3], 0, 100).unwrap();
         s.commit(b).unwrap();
         s.commit(c).unwrap();
-        s.mark_unknown(c).unwrap();
+        s.mark_unknown(c, 0).unwrap();
         assert_eq!(s.sweep_expired(100), 1);
         assert_eq!(s.state(a), Some(AdmissionState::Expired));
         assert_eq!(s.state(b), Some(AdmissionState::Committed));
@@ -442,5 +525,34 @@ mod tests {
             s.commit(999),
             Err(AdmissionError::UnknownAdmission(999))
         );
+    }
+    #[test]
+    fn probe_schedule_backs_off_then_parks_for_a_person() {
+        let mut s = store();
+        let id = s.admit("k", "pay", vec![9], 0, 60_000).unwrap();
+        s.commit(id).unwrap();
+        s.mark_unknown(id, 1_000).unwrap();
+        // Not due before the first backoff step; due exactly at it.
+        assert!(s.claim_due_probes(5_999).is_empty());
+        let due = s.claim_due_probes(6_000);
+        assert_eq!(due.len(), 1);
+        assert_eq!(due[0].tool, "pay");
+        // Claiming advances the schedule: same tick cannot re-fire.
+        assert!(s.claim_due_probes(6_000).is_empty());
+        // Still-unknown probes widen the backoff, then park for review.
+        let mut now = 6_000;
+        for _ in 0..PROBE_BACKOFF_MS.len() {
+            s.resolve_unknown(id, ProbeOutcome::StillUnknown, now).unwrap();
+            now += 400_000;
+        }
+        assert_eq!(s.state(id), Some(AdmissionState::Unknown));
+        assert_eq!(s.review_required_ids(), vec![id]);
+        assert!(s.claim_due_probes(now + 10_000_000).is_empty());
+        // A person with evidence can still resolve a parked entry.
+        assert_eq!(
+            s.resolve_unknown(id, ProbeOutcome::NotApplied, now).unwrap(),
+            AdmissionState::Failed
+        );
+        assert!(s.review_required_ids().is_empty());
     }
 }

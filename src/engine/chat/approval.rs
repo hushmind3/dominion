@@ -163,13 +163,36 @@ pub(super) fn admission_commit(
     Ok((id, parsed))
 }
 
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 pub(super) fn admission_finish(state: &AppState, id: u64, ok: bool, unknown: bool) {
     let mut store = state.admission.lock().unwrap();
     if unknown {
-        let _ = store.mark_unknown(id);
+        let _ = store.mark_unknown(id, now_ms());
     } else {
         let _ = store.finish(id, ok);
     }
+}
+
+/// Reconciliation probes due for Unknown admissions. Claiming advances
+/// each schedule, so the maintenance tick audits each due probe once
+/// per backoff window. The audit record is the surface a person (or a
+/// tool-specific prober) resolves from; nothing auto-retries.
+pub(super) fn claim_due_probes(state: &AppState) -> usize {
+    let due = state.admission.lock().unwrap().claim_due_probes(now_ms());
+    for probe in &due {
+        state.store.audit("admission.probe_due", json!({
+            "admissionId": probe.id, "tool": probe.tool,
+            "attempts": probe.attempts,
+            "unknownSinceMs": probe.unknown_since_ms,
+        }));
+    }
+    due.len()
 }
 
 pub(super) fn close_pending_approvals(state: &AppState, session_id: &str) {

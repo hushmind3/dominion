@@ -396,6 +396,8 @@ pub fn start(state: AppState) {
             tokio::time::sleep(Duration::from_secs(30)).await;
             // Approval expiration must run whether the UI is connected or not.
             crate::engine::chat::expire_stale_approvals(&state);
+            // Unknown-outcome probes surface on their backoff schedule.
+            crate::engine::chat::claim_due_probes(&state);
         }
     });
 
