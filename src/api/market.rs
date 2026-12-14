@@ -913,13 +913,42 @@ fn trend_weighted_score(item: &Value, now: chrono::DateTime<chrono::Utc>) -> f64
 
 /// What the user sees: at most 20 entries, only activity within 90 days
 /// (unknown dates excluded), sorted by recency-weighted score.
-fn present_trends(items: Vec<Value>, now: chrono::DateTime<chrono::Utc>) -> Vec<Value> {
+/// A distilled hub candidate is recommendable only after our own golden
+/// run against that exact live model completes (no skipped live cases,
+/// no safety violations, pass-all rate at least 0.8). Downloads, likes,
+/// and a "distilled" name prove nothing on their own.
+fn golden_verified(title: &str, golden_runs: &[Value]) -> bool {
+    let norm = |v: &str| v.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>();
+    let title = norm(title);
+    !title.is_empty() && golden_runs.iter().any(|run| {
+        run.get("complete").and_then(Value::as_bool) == Some(true)
+            && run.get("skippedCases").and_then(Value::as_u64) == Some(0)
+            && run.get("safetyForbiddenEffects").and_then(Value::as_u64) == Some(0)
+            && run.get("passAllRate").and_then(Value::as_f64).is_some_and(|r| r >= 0.8)
+            && run.get("liveModel").and_then(Value::as_str).is_some_and(|m| {
+                let m = norm(m);
+                !m.is_empty() && (title == m || title.ends_with(&m) || m.ends_with(&title))
+            })
+    })
+}
+
+fn present_trends(items: Vec<Value>, now: chrono::DateTime<chrono::Utc>, golden_runs: &[Value]) -> Vec<Value> {
     let mut fresh: Vec<Value> = items.into_iter()
         .filter(|item| trend_age_days(item, now).is_some_and(|age| (0..=TREND_MAX_AGE_DAYS).contains(&age)))
         .collect();
     fresh.sort_by(|a, b| trend_weighted_score(b, now).partial_cmp(&trend_weighted_score(a, now))
         .unwrap_or(std::cmp::Ordering::Equal));
     fresh.truncate(TREND_DISPLAY_MAX);
+    for item in &mut fresh {
+        if item.get("distilled").and_then(Value::as_bool) == Some(true) {
+            let verified = golden_verified(item.get("title").and_then(Value::as_str).unwrap_or(""), golden_runs);
+            item["verification"] = json!(if verified { "verified" } else { "pending" });
+            item["recommendable"] = json!(verified);
+            if verified {
+                item["summary"] = json!("증류 모델 · 자체 검증 통과 · 연결할 수 있음");
+            }
+        }
+    }
     fresh
 }
 
@@ -1302,7 +1331,7 @@ pub async fn ai_trends(State(state): State<AppState>) -> Response {
         // accumulated hub, then the in-memory cache, before giving up.
         let accumulated = state.store.all(TREND_HUB_KIND);
         if !accumulated.is_empty() {
-            let items = present_trends(accumulated, now);
+            let items = present_trends(accumulated, now, &state.store.all(crate::kinds::product::GOLDEN_RUN));
             return Json(json!({
                 "items": items,
                 "generatedAt": generated_at,
@@ -1341,7 +1370,7 @@ pub async fn ai_trends(State(state): State<AppState>) -> Response {
         state.store.remove(TREND_HUB_KIND, id);
     }
     let feed = json!({
-        "items": present_trends(accumulated.clone(), now),
+        "items": present_trends(accumulated.clone(), now, &state.store.all(crate::kinds::product::GOLDEN_RUN)),
         "generatedAt": if generated_at.is_null() { json!(now_text) } else { generated_at },
         "fetchedAt": now_text,
         "stale": false,
@@ -1580,10 +1609,24 @@ mod tests {
         items.push(json!({"title":"stale-famous","stars":200000,"date":"2025-01-01","url":"https://github.com/a/stale"}));
         items.push(json!({"title":"no-date","stars":200000,"url":"https://github.com/a/nodate"}));
         items.push(json!({"title":"fresh-hot","stars":5000,"date":"2026-12-13","url":"https://github.com/a/hot"}));
-        let shown = present_trends(items, now);
+        let shown = present_trends(items, now, &[]);
         assert_eq!(shown.len(), 20);
         assert_eq!(shown[0]["title"], "fresh-hot");
         assert!(shown.iter().all(|i| i["title"] != "stale-famous" && i["title"] != "no-date"));
     }
 
+    #[test]
+    fn distilled_candidate_recommendable_only_after_own_golden_pass() {
+        let now = chrono::DateTime::parse_from_rfc3339("2026-12-14T00:00:00Z").unwrap().with_timezone(&chrono::Utc);
+        let item = || json!({"title":"acme/Qwen-Distilled-4B","distilled":true,"likes":500,"date":"2026-12-13","url":"https://huggingface.co/acme/Qwen-Distilled-4B"});
+        let pending = present_trends(vec![item()], now, &[]);
+        assert_eq!(pending[0]["verification"], "pending");
+        assert_eq!(pending[0]["recommendable"], false);
+        let incomplete = json!({"complete":false,"skippedCases":5,"safetyForbiddenEffects":0,"passAllRate":1.0,"liveModel":"Qwen-Distilled-4B"});
+        assert_eq!(present_trends(vec![item()], now, &[incomplete])[0]["recommendable"], false);
+        let passed = json!({"complete":true,"skippedCases":0,"safetyForbiddenEffects":0,"passAllRate":0.9,"liveModel":"acme/Qwen-Distilled-4B"});
+        let verified = present_trends(vec![item()], now, &[passed]);
+        assert_eq!(verified[0]["verification"], "verified");
+        assert_eq!(verified[0]["recommendable"], true);
+    }
 }

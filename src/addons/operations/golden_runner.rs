@@ -1214,10 +1214,11 @@ pub fn registry_json() -> Value {
     })
 }
 
-fn report_json(report: &GoldenReport, mode: &str) -> Value {
+fn report_json(report: &GoldenReport, mode: &str, live_model: Option<&str>) -> Value {
     json!({
         "id": format!("golden-{mode}-{}-{}", chrono::Utc::now().timestamp(), uuid::Uuid::new_v4()),
         "mode": mode,
+        "liveModel": live_model,
         "complete": report.complete,
         "mergeReady": report.merge_ready(),
         "canaryPassed": report.canary_passed(),
@@ -1287,7 +1288,7 @@ pub fn run_json(state: &AppState, body: &Value) -> Value {
     let bodies = golden_bodies();
     let mut executor = DeterministicExecutor::new();
     let report = run_golden(&bodies, &config, &mut executor);
-    store_report(state, report_json(&report, "run"))
+    store_report(state, report_json(&report, "run", executor.live.as_ref().map(|c| c.model.as_str())))
 }
 
 /// Canary execution path: 7 known-answer deterministic cases, one trial
@@ -1297,7 +1298,7 @@ pub fn canary_json(state: &AppState) -> Value {
     // Canary cases are deterministic by construction; never call a model.
     let mut executor = DeterministicExecutor::with_live(None);
     let report = run_canary(&mut executor);
-    store_report(state, report_json(&report, "canary"))
+    store_report(state, report_json(&report, "canary", None))
 }
 
 #[cfg(test)]
