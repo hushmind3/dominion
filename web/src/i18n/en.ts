@@ -1,8 +1,5 @@
 import type {LocaleKey} from './ko'
 const en: Record<LocaleKey, string> = {
-  'nav.group.workspace': 'Workspace',
-  'nav.group.extensions': 'Extensions',
-  'nav.group.operations': 'Operations',
   'nav.home': 'Dashboard',
   'shell.conversationSwitch': 'Conversation mode',
   'nav.chat': 'Chat',

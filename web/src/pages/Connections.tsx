@@ -1,6 +1,6 @@
 import {useMemo,useState} from 'react'
 import {
- Activity,Blocks,BookOpenText,Check,ExternalLink,Filter,Globe2,
+ Activity,Blocks,BookOpenText,Check,ExternalLink,Filter,
  Link2,LoaderCircle,MessageCircle,PackagePlus,Plus,RadioTower,
  Search,Send,Server,Settings2,ShieldCheck,Sparkles,Trash2,UsersRound,X,
 } from 'lucide-react'
@@ -10,7 +10,7 @@ import {Button,TextInput,SelectInput} from '../components/Primitives'
 import {del,post} from '../api'
 import {Action,FormField,Notice,Panel,useRemote} from '../components/UI'
 import {t,useLocale,type LocaleKey} from '../i18n'
-import {ExtensionsPage,type ExtensionTab} from './Extensions'
+import {ExtensionsPage} from './Extensions'
 import {SdkIntegrationPanel} from './extensions/SdkIntegrationPanel'
 import {CapabilitiesPage} from './Capabilities'
 import {ConnectedAccounts} from '../components/ConnectedAccounts'
@@ -19,7 +19,11 @@ import {
  visibleChannelCatalog,channelDraftMissing,channelStatusTone,
 } from '../utils/connectionState'
 
-type Section='channels'|'quick-connect'|'capabilities'|ExtensionTab
+// Four top-level tabs only. Installed plugins, SDK plugins and built-in
+// tools live as horizontal sub-tabs inside Market instead of competing
+// with channels/skills at the top level.
+type Section='channels'|'quick-connect'|'market'|'skills'
+type MarketSub='browse'|'installed'|'sdk'|'tools'
 type Editor={entry:ChannelEntry;record:ChannelDraft}
 const groups=[
  {id:'all',name:'conn.group.all'},
@@ -246,6 +250,7 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  const rooms=useRemote<any[]>('/api/rooms',[])
  const providers=useRemote<any[]>('/api/providers',[])
  const [section,setSection]=useState<Section>('channels')
+ const [marketSub,setMarketSub]=useState<MarketSub>('browse')
  const [query,setQuery]=useState('')
  const [category,setCategory]=useState('all')
  const [onlyConfigured,setOnlyConfigured]=useState(false)
@@ -265,12 +270,15 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
  const ready=registry.value.filter(entry=>entry.available).length
  const tabs=[
   {id:'channels',label:t('conn.tab.channels'),icon:RadioTower},
-  {id:'quick-connect',label:t('conn.tab.quickConnect'),icon:Link2},
-  {id:'market',label:'MCP 마켓',icon:Blocks},
-  {id:'installed',label:t('ext.tab.installed'),icon:Server},
+  {id:'quick-connect',label:english?'Quick connect':'빠른 연결',icon:Link2},
+  {id:'market',label:english?'Market':'마켓',icon:Blocks},
   {id:'skills',label:t('ext.tab.skills'),icon:BookOpenText},
-  {id:'plugins',label:t('ext.tab.plugins'),icon:PackagePlus},
-  {id:'capabilities',label:english?'Built-in tools':'기본 도구',icon:Sparkles},
+ ] as const
+ const marketSubs=[
+  {id:'browse',label:english?'Browse':'둘러보기',icon:Blocks},
+  {id:'installed',label:t('ext.tab.installed'),icon:Server},
+  {id:'sdk',label:english?'Plugins · SDK':'플러그인 · SDK',icon:PackagePlus},
+  {id:'tools',label:english?'Built-in tools':'기본 도구',icon:Sparkles},
  ] as const
  const openEditor=(entry:ChannelEntry,existing?:ChannelBinding)=>{
   if(!entry.available)return
@@ -324,30 +332,36 @@ export function ConnectionsPage({kind,embedded=false}:{kind?:string;embedded?:bo
    <Activity size={15}/>{t('conn.refresh')}
   </Button>}
  </div>
- return <div className={embedded?'w-full min-w-0':'mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6'}>
+ return <div className={embedded?'w-full min-w-0':'mx-auto w-full max-w-[1440px] px-4 py-3 sm:px-6'}>
   {!embedded&&header}
-  {!embedded&&<nav className="mb-[18px] flex gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap border-b border-divider pb-2.5 [scroll-snap-type:x_proximity] [scrollbar-width:thin] [&>button]:flex [&>button]:min-h-10 [&>button]:shrink-0 [&>button]:items-center [&>button]:justify-center [&>button]:gap-1.5 [&>button]:rounded-[9px] [&>button]:px-[11px] [&>button]:py-2 [&>button]:text-ui-xs [&>button]:text-muted [&>button]:[scroll-snap-align:start] [&>button:hover]:bg-divider-soft [&>[aria-current]]:bg-brand-subtle [&>[aria-current]]:font-[650] [&>[aria-current]]:text-brand-hover min-[1150px]:grid min-[1150px]:grid-cols-7 min-[1150px]:overflow-x-visible min-[1150px]:[&>button]:min-w-0 min-[1150px]:[&>button]:text-center min-[1150px]:[&>button]:whitespace-normal" aria-label={english?'Connections and extensions':'연결 및 확장 기능'}>
+  {!embedded&&<nav className="mb-4 grid grid-cols-2 gap-1 border-b border-divider pb-2.5 sm:grid-cols-4" aria-label={english?'Connections and extensions':'연결 및 확장 기능'}>
    {tabs.map(({id,label,icon:Icon})=><Button key={id} variant="bare"
+    className={'flex min-h-10 items-center justify-center gap-1.5 rounded-[9px] px-3 py-2 text-ui-xs '+(section===id?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}
     aria-current={section===id?'page':undefined} onClick={()=>{setSection(id);setInfo('');setError('')}}>
     <Icon size={15}/>{label}
    </Button>)}
   </nav>}
   {section==='quick-connect'&&<ConnectedAccounts/>}
-  {section==='capabilities'&&<CapabilitiesPage embedded navigate={page=>setSection(page==='extensions'?'market':'channels')}/>}
-  {!embedded&&section==='plugins'&&<SdkIntegrationPanel/>}
-  {section!=='channels'&&section!=='quick-connect'&&section!=='capabilities'&&<ExtensionsPage key={section} section={section} embedded/>}
+  {section==='skills'&&<ExtensionsPage section="skills" embedded/>}
+  {section==='market'&&<>
+   <nav className="mb-4 flex gap-1 overflow-x-auto whitespace-nowrap" aria-label={english?'Market sections':'마켓 구분'}>
+    {marketSubs.map(({id,label,icon:Icon})=><Button key={id} size="sm" variant={marketSub===id?'primary':'ghost'}
+     aria-pressed={marketSub===id} onClick={()=>setMarketSub(id)}>
+     <Icon size={14}/>{label}
+    </Button>)}
+   </nav>
+   {marketSub==='browse'&&<ExtensionsPage section="market" embedded/>}
+   {marketSub==='installed'&&<ExtensionsPage section="installed" embedded/>}
+   {marketSub==='sdk'&&<SdkIntegrationPanel/>}
+   {marketSub==='tools'&&<CapabilitiesPage embedded navigate={page=>{if(page==='extensions')setMarketSub('browse');else setSection('channels')}}/>}
+  </>}
   {section==='channels'&&<>
-   <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
-    {[
-     {label:t('conn.platforms'),value:registry.value.length,icon:Globe2},
-     {label:t('conn.code'),value:ready,icon:RadioTower},
-     {label:t('conn.connected'),value:connected,icon:Check},
-     {label:t('conn.outbound'),value:outbound,icon:Send},
-    ].map(({label,value,icon:Icon})=><div key={label} className="flex min-w-0 items-center gap-3 rounded-xl border border-divider bg-white p-3 sm:p-4">
-     <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-subtle text-brand"><Icon size={17}/></span>
-     <div className="min-w-0"><small className="block text-ui-tiny text-muted">{label}</small><strong className="block text-lg font-bold text-ink">{value}</strong></div>
-    </div>)}
-   </div>
+   <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-ui-xs text-muted" role="status">
+    <span>{t('conn.platforms')} <strong className="text-ink">{registry.value.length}</strong></span>
+    <span>{t('conn.code')} <strong className="text-ink">{ready}</strong></span>
+    <span>{t('conn.connected')} <strong className="text-ink">{connected}</strong></span>
+    <span>{t('conn.outbound')} <strong className="text-ink">{outbound}</strong></span>
+   </p>
    {registry.error&&<Notice message={registry.error}/>}
    {channels.error&&<Notice message={channels.error}/>}
    {error&&!editor&&<Notice message={error}/>}

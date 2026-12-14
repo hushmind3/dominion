@@ -134,8 +134,8 @@ test('OpenRouter free model lookup remains separate from authenticated registrat
 test('public catalog opens the provider model list without entering an API key',()=>{
  const models=readFileSync(new URL('../src/pages/Models.tsx',import.meta.url),'utf8')
  const account=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')
- assert.match(models,/setBrowseProviderId\(p\.id\);setTab\('connect'\)/)
- assert.match(models,/initialProviderId=\{tab==='connect'\?browseProviderId:undefined\}/)
+ assert.match(models,/setBrowseProviderId\(p\.id\);setAccountView\('connect'\);setTab\('account'\)/)
+ assert.match(models,/initialProviderId=\{accountView==='connect'\?browseProviderId:undefined\}/)
  assert.match(account,/initialCatalogApplied\.current=initialProviderId/)
  assert.match(account,/void loadCatalogModels\(initialProviderId\)/)
  assert.match(account,/setProviderPage\(Math\.floor\(index\/40\)\)/)

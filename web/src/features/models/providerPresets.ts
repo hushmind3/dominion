@@ -6,7 +6,9 @@ export type CatalogResponse={providers:CatalogProvider[];cached?:boolean;error?:
 export type FreeCatalogModel={id:string;free?:boolean|null;freeStatus?:string;freeSource?:string}
 export type FreeCatalogProvider={providerId:string;providerName:string;reachable:boolean;error?:string;models:FreeCatalogModel[]}
 export type FreeCatalog={status?:string;updatedAt?:string;providers:FreeCatalogProvider[];counts?:{free:number;paid:number;unknown:number}}
-export type Tab='providers'|'cloud'|'connect'|'free'|'catalog'|'local'|'huggingface'|'oauth'
+export type Tab='connected'|'local'|'catalog'|'account'
+export type CatalogView='free'|'browse'|'huggingface'
+export type AccountView='oauth'|'cloud'|'connect'
 
 export const opencodeGoPreset:ProviderPreset={name:'OpenCode Go',baseUrl:'https://opencode.ai/inference/go/openai/v1',kind:'openai',local:false,category:'cloud',integration:'opencode-go'}
 

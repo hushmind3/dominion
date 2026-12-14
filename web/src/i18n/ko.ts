@@ -1,7 +1,4 @@
 const ko = {
-  'nav.group.workspace': '작업 공간',
-  'nav.group.extensions': '확장',
-  'nav.group.operations': '운영',
   'nav.home': '대시보드',
   'shell.conversationSwitch': '대화 전환',
   'nav.chat': '채팅',

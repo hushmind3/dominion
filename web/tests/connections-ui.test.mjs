@@ -24,11 +24,11 @@ const binding=(kind,id)=>({
  mentionOnly:true,status:'connected',configured:true,credentialsPresent:{token:true},
 })
 
-test('connection navigation keeps the original seven tabs and no new workspace menu',()=>{
- const ids=[...page.matchAll(/\{id:'(channels|quick-connect|market|installed|skills|plugins|capabilities)'/g)].map(match=>match[1])
- assert.deepEqual(ids,['channels','quick-connect','market','installed','skills','plugins','capabilities'])
+test('connection navigation keeps four horizontal tabs and no new workspace menu',()=>{
+ const ids=[...page.matchAll(/\{id:'(channels|quick-connect|market|skills)'/g)].map(match=>match[1])
+ assert.deepEqual(ids,['channels','quick-connect','market','skills'])
  assert.equal((page.match(/aria-label=\{english\?'Connections and extensions':'연결 및 확장 기능'\}/g)||[]).length,1)
- assert.match(page,/\[&>\[aria-current\]\]:bg-brand-subtle/)
+ assert.match(page,/aria-current=\{section===id\?'page':undefined\}/)
  assert.match(page,/CapabilitiesPage embedded/)
 })
 

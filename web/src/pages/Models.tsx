@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {ArrowRight,Check,Cloud,HardDrive,KeyRound,LogIn,Plus,RefreshCw,Search,Settings2,ShieldCheck,Sparkles,UserRound,X} from 'lucide-react'
+import {Check,Cloud,HardDrive,KeyRound,LogIn,Plus,RefreshCw,Search,Settings2,ShieldCheck,Sparkles,X} from 'lucide-react'
 import {Provider,del,get,post} from '../api'
 import {Button,TextInput,SelectInput} from '../components/Primitives'
 import {FormField,Notice,refresh,useRemote} from '../components/UI'
@@ -12,7 +12,7 @@ import {CliAuthProgress, type CliAuthStatus} from '../components/CliAuthProgress
 import {ReasoningSelect} from '../components/ReasoningSelect'
 import {useProviderModels} from '../hooks/useProviderModels'
 import {ProviderPresetGrid} from '../features/models/ProviderPresetGrid'
-import {opencodeGoPreset,providerPresets,type CatalogProvider,type CatalogResponse,type CliCredential,type FreeCatalog,type Tab,type PresetCategory,type ProviderPreset} from '../features/models/providerPresets'
+import {opencodeGoPreset,providerPresets,type CatalogProvider,type CatalogResponse,type CliCredential,type FreeCatalog,type Tab,type CatalogView,type AccountView,type PresetCategory,type ProviderPreset} from '../features/models/providerPresets'
 import {t,useLocale} from '../i18n'
 
 
@@ -25,6 +25,12 @@ const updatedProviderEndpoint=(p:Provider):string|undefined=>{
  return undefined
 }
 
+function Segmented<T extends string>({options,value,onChange,label}:{options:Array<{id:T;label:string}>;value:T;onChange:(id:T)=>void;label:string}){
+ return <div role="tablist" aria-label={label} className="mb-4 flex flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
+  {options.map(item=><Button variant="bare" key={item.id} type="button" role="tab" aria-selected={value===item.id} onClick={()=>onChange(item.id)} className={'shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(value===item.id?'bg-brand-subtle text-brand-hover':'text-muted-strong hover:bg-surface-warm')}>{item.label}</Button>)}
+ </div>
+}
+
 export function ModelHub(){
  useLocale()
  const providers=useRemote<Provider[]>('/api/providers',[])
@@ -34,13 +40,12 @@ export function ModelHub(){
  const [savedId,setSavedId]=useState(''),[removedName,setRemovedName]=useState('')
  const [integration,setIntegration]=useState<ProviderPreset['integration']>()
  const [freePreset,setFreePreset]=useState(false)
- const providerList=useRef<HTMLDetailsElement>(null)
  const [modal,setModal]=useState(false),[presetMode,setPresetMode]=useState(false)
  const [edit,setEdit]=useState<Provider|null>(null)
- const [tab,setTab]=useState<Tab>('providers'),[category,setCategory]=useState<'all'|PresetCategory>('all'),[query,setQuery]=useState('')
+ const [tab,setTab]=useState<Tab>('connected'),[catalogView,setCatalogView]=useState<CatalogView>('free'),[accountView,setAccountView]=useState<AccountView>('oauth'),[category,setCategory]=useState<'all'|PresetCategory>('all'),[query,setQuery]=useState('')
  const [catalogSort,setCatalogSort]=useState<'name'|'models'>('name'),[catalogLimit,setCatalogLimit]=useState(60)
  const [browseProviderId,setBrowseProviderId]=useState('')
- const catalog=useRemote<CatalogResponse>(tab==='catalog'?'/api/providers/catalog':null,{providers:[]})
+ const catalog=useRemote<CatalogResponse>(tab==='catalog'&&catalogView==='browse'?'/api/providers/catalog':null,{providers:[]})
  const [loginPending,setLoginPending]=useState(false),[loginUrl,setLoginUrl]=useState(''),[loginMessage,setLoginMessage]=useState(''),[deviceCode,setDeviceCode]=useState<{userCode:string;verificationUrl:string}|null>(null)
  const freeCatalog=useRemote<FreeCatalog>('/api/providers/free-catalog',{providers:[]})
  const [freeBusy,setFreeBusy]=useState(false)
@@ -67,13 +72,13 @@ export function ModelHub(){
   finally{setCliModelBusy('')}
  }
  useEffect(()=>{
-  if(tab!=='oauth')return
+  if(tab!=='account'||accountView!=='oauth')return
   for(const item of cli.value){
    if(!item.connected||!['claude','gemini','opencode'].includes(item.id)||cliModelRequested.current.has(item.id))continue
    cliModelRequested.current.add(item.id)
    void fetchCliModels(item.id)
   }
- },[tab,cli.value])
+ },[tab,accountView,cli.value])
  const saveCliModel=async(source:string)=>{
   const model=cliModelSelection[source]
   if(!model)return
@@ -129,7 +134,7 @@ export function ModelHub(){
    providers.setValue(rows=>rows.some(p=>p.id===saved.id)?rows.map(p=>p.id===saved.id?saved:p):[...rows,saved])
    setCounts(rows=>{const next={...rows};delete next[saved.id];return next})
    setSavedId(saved.id);setRemovedName('');setApiKey('');setModal(false);refresh()
-   requestAnimationFrame(()=>{if(providerList.current)providerList.current.open=true})
+   setTab(local?'local':'connected')
   }catch(e){setError((e as Error).message)}finally{setSaving(false)}
  }
  const disconnect=async()=>{
@@ -168,7 +173,7 @@ export function ModelHub(){
   }catch(e){loginWindow?.close();setOauthBusy('');setError((e as Error).message)}
  }
  useEffect(()=>{
-  if(tab!=='oauth')return
+  if(tab!=='account'||accountView!=='oauth')return
   let alive=true
   get<{status:string;userCode?:string;verificationUrl?:string}>('/api/providers/codex/login/status').then(status=>{
    if(!alive||status.status!=='device_pending'||!status.userCode||!status.verificationUrl)return
@@ -176,7 +181,7 @@ export function ModelHub(){
    setLoginPending(true);setOauthBusy('codex-device')
   }).catch(()=>{})
   return()=>{alive=false}
- },[tab])
+ },[tab,accountView])
  useEffect(()=>{
   if(!loginPending)return
   let alive=true
@@ -278,41 +283,39 @@ export function ModelHub(){
  }
  const visiblePresets=useMemo(()=>providerPresets.filter(preset=>{
   if(tab==='local'&&preset.category!=='local')return false
-  if(tab==='providers'&&preset.category==='local')return false
-  if(tab==='catalog'||tab==='huggingface'||tab==='oauth')return false
-  if(tab==='providers'&&category!=='all'&&preset.category!==category)return false
+  if(tab==='connected'&&preset.category==='local')return false
+  if(tab!=='local'&&tab!=='connected')return false
+  if(tab==='connected'&&category!=='all'&&preset.category!==category)return false
   const term=query.trim().toLowerCase()
   return !term||(preset.name+' '+preset.baseUrl).toLowerCase().includes(term)
  }),[tab,category,query])
  const visibleProviders=useMemo(()=>providers.value.filter(p=>{
   if(tab==='local'&&!p.local)return false
-  if(tab==='providers'&&p.local)return false
+  if(tab==='connected'&&p.local)return false
   const term=query.trim().toLowerCase()
   return !term||(p.name+' '+p.baseUrl).toLowerCase().includes(term)
  }),[providers.value,query,tab])
  const catalogVisible=useMemo(()=>{const term=query.trim().toLowerCase();const unique=new Map<string,CatalogProvider>();for(const p of catalog.value.providers){const key=p.api.replace(/\/$/,'').toLowerCase();const old=unique.get(key);if(!old||p.models>old.models)unique.set(key,p)}return [...unique.values()].filter(p=>!term||(p.name+' '+p.id+' '+p.api).toLowerCase().includes(term)).sort((a,b)=>catalogSort==='models'?b.models-a.models||a.name.localeCompare(b.name):a.name.localeCompare(b.name))},[catalog.value.providers,query,catalogSort])
  const tabs:Array<{id:Tab;label:string;count?:number}>= [
-  {id:'providers',label:'내 모델',count:providers.value.filter(p=>!p.local).length},
-  {id:'cloud',label:'DOMINION Cloud'},
-  {id:'connect',label:'업체 연결'},
-  {id:'free',label:'무료 모델',count:freeCatalog.value.counts?.free||0},
-  {id:'catalog',label:'업체 탐색'},
-  {id:'huggingface',label:'허깅페이스 모델 탐색'},
+  {id:'connected',label:'연결된 모델',count:providers.value.filter(p=>!p.local).length},
   {id:'local',label:'로컬',count:providers.value.filter(p=>p.local).length},
-  {id:'oauth',label:'계정 인증'},
+  {id:'catalog',label:'무료·카탈로그',count:freeCatalog.value.counts?.free||0},
+  {id:'account',label:'계정 연결'},
  ]
  return <div className="mx-auto w-full max-w-[1200px] px-4 pt-2 pb-5 sm:px-6 lg:pt-3">
 
   <div className="mb-3 flex flex-wrap items-center gap-2">
-   <div className="flex flex-wrap gap-1 rounded-xl border border-divider bg-surface p-1">
-    {tabs.map(item=><Button variant="bare" key={item.id} type="button" onClick={()=>{setTab(item.id);setCategory('all');if(item.id==='connect')setBrowseProviderId('')}} className={'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(tab===item.id?'bg-brand text-white':'text-muted-strong hover:bg-surface-warm')}>{item.label}{item.count!==undefined&&<span className={'rounded px-1.5 py-0.5 text-ui-micro '+(tab===item.id?'bg-white/20':'bg-divider-soft text-muted')}>{item.count}</span>}</Button>)}
+   <div role="tablist" aria-label="모델 관리" className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
+    {tabs.map(item=><Button variant="bare" key={item.id} type="button" role="tab" aria-selected={tab===item.id} onClick={()=>{setTab(item.id);setCategory('all');setQuery('');if(item.id==='account')setBrowseProviderId('')}} className={'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(tab===item.id?'bg-brand text-white':'text-muted-strong hover:bg-surface-warm')}>{item.label}{item.count!==undefined&&<span className={'rounded px-1.5 py-0.5 text-ui-micro '+(tab===item.id?'bg-white/20':'bg-divider-soft text-muted')}>{item.count}</span>}</Button>)}
    </div>
    <Button type="button" onClick={()=>open()} className="ml-auto inline-flex h-8 items-center gap-2 rounded-lg border border-divider-strong bg-white px-3 text-ui-tiny font-semibold text-ink-soft hover:bg-surface-soft"><Plus size={14}/> {t('models.apiAdd')}</Button>
-   {(tab==='providers'||tab==='local')&&<><div className="relative min-w-[180px] flex-1 sm:max-w-[280px]"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"/><TextInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('models.providerSearch')} className="!pl-8 !text-ui-xs"/></div>
-    {tab==='providers'&&<div className="flex flex-wrap gap-1">{(['all','free','cloud'] as const).map(value=><Button variant="bare" key={value} type="button" onClick={()=>setCategory(value)} className={'rounded-lg border px-2.5 py-1.5 text-ui-tiny font-semibold '+(category===value?'border-brand bg-status-danger-surface text-brand-hover':'border-divider bg-white text-muted')}>{t(value==='all'?'models.filter.all':value==='free'?'models.filter.free':'models.filter.cloud')}</Button>)}</div>}</>}
+   {(tab==='connected'||tab==='local')&&<><div className="relative min-w-[180px] flex-1 sm:max-w-[280px]"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"/><TextInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('models.providerSearch')} className="!pl-8 !text-ui-xs"/></div>
+    {tab==='connected'&&<div className="flex flex-wrap gap-1">{(['all','free','cloud'] as const).map(value=><Button variant="bare" key={value} type="button" onClick={()=>setCategory(value)} className={'rounded-lg border px-2.5 py-1.5 text-ui-tiny font-semibold '+(category===value?'border-brand bg-status-danger-surface text-brand-hover':'border-divider bg-white text-muted')}>{t(value==='all'?'models.filter.all':value==='free'?'models.filter.free':'models.filter.cloud')}</Button>)}</div>}</>}
   </div>
 
-  {tab==='free'&&<section className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-divider bg-surface px-3 py-2 text-ui-tiny text-muted" title={t('models.freeCheck.note')}>
+  {tab==='catalog'&&<Segmented label="무료·카탈로그" value={catalogView} onChange={setCatalogView} options={[{id:'free',label:'무료 모델'},{id:'browse',label:'업체 탐색'},{id:'huggingface',label:'허깅페이스 모델 탐색'}]}/>}
+  {tab==='account'&&<Segmented label="계정 연결" value={accountView} onChange={view=>{setAccountView(view);if(view!=='connect')setBrowseProviderId('')}} options={[{id:'oauth',label:'계정 인증'},{id:'cloud',label:'DOMINION Cloud'},{id:'connect',label:'업체 연결'}]}/>}
+  {tab==='catalog'&&catalogView==='free'&&<section className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-divider bg-surface px-3 py-2 text-ui-tiny text-muted" title={t('models.freeCheck.note')}>
    <strong className="text-ink-soft">{t('models.freeCheck.title')}</strong>
    <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">{t('models.freeCheck.free',{count:freeCatalog.value.counts?.free||0})}</span>
    <span className="rounded bg-surface-warm px-1.5 py-0.5 font-semibold text-muted">{t('models.freeCheck.unknown',{count:freeCatalog.value.counts?.unknown||0})}</span>
@@ -321,22 +324,22 @@ export function ModelHub(){
    <span className="ml-auto text-ui-micro text-muted">{freeCatalog.value.updatedAt?t('models.freeCheck.updated',{time:new Date(freeCatalog.value.updatedAt).toLocaleString()}):t('models.freeCheck.empty')}</span>
    <Button type="button" variant="ghost" size="sm" disabled={freeBusy} onClick={()=>void refreshFreeCatalog()}>{freeBusy?<RefreshCw size={13} className="animate-spin"/>:<RefreshCw size={13}/>} {freeBusy?t('models.freeCheck.checking'):t('models.freeCheck.refresh')}</Button>
   </section>}
-  {tab==='free'&&<section className="mb-4 rounded-2xl border border-divider bg-surface p-4">
+  {tab==='catalog'&&catalogView==='free'&&<section className="mb-4 rounded-2xl border border-divider bg-surface p-4">
    <h2 className="mb-2 text-ui-base font-semibold text-ink-soft">업체별 무료 모델 조회</h2>
    <p className="mb-3 text-ui-xs text-muted">무료 여부는 제공 업체의 조회 결과를 기준으로 표시합니다. 실제 사용은 해당 업체 연결 상태에 따라 달라집니다.</p>
    {freeCatalog.value.providers.length===0?<p className="text-ui-xs text-muted">조회된 모델이 없습니다. 위의 새로고침으로 확인하세요.</p>:<div className="grid gap-2 sm:grid-cols-2">{freeCatalog.value.providers.map(provider=><div key={provider.providerId} className="rounded-xl border border-divider-soft bg-surface-soft p-3"><div className="flex items-center justify-between gap-2"><strong className="text-ui-xs text-ink-soft">{provider.providerName}</strong><span className={'text-ui-micro '+(provider.reachable?'text-emerald-700':'text-rose-600')}>{provider.reachable?'조회됨':'연결 실패'}</span></div>{provider.error&&<p className="mt-1 text-ui-tiny text-rose-600">{provider.error}</p>}<div className="mt-2 max-h-40 space-y-1 overflow-auto">{provider.models.filter(model=>model.free===true).map(model=><p key={model.id} className="break-all text-ui-tiny text-muted-strong">{model.id}</p>)}{!provider.models.some(model=>model.free===true)&&<p className="text-ui-tiny text-muted">무료로 분류된 모델 없음</p>}</div></div>)}</div>}
   </section>}
-  {(tab==='cloud'||tab==='connect')&&<div className="mb-4"><DominionCloudAccount key={tab} initialTab={tab==='connect'?'providers':'cloud'} initialProviderId={tab==='connect'?browseProviderId:undefined} hideManagementNavigation onProviderAdded={providers.reload}/></div>}
-   {tab==='catalog'&&<section className="rounded-2xl border border-divider bg-surface p-5 shadow-quiet">
+  {tab==='account'&&(accountView==='cloud'||accountView==='connect')&&<div className="mb-4"><DominionCloudAccount key={accountView} initialTab={accountView==='connect'?'providers':'cloud'} initialProviderId={accountView==='connect'?browseProviderId:undefined} hideManagementNavigation onProviderAdded={providers.reload}/></div>}
+   {tab==='catalog'&&catalogView==='browse'&&<section className="rounded-2xl border border-divider bg-surface p-5 shadow-quiet">
    <div className="mb-3 flex flex-wrap items-start justify-between gap-2"><div><h2 className="m-0 text-ui-lg font-bold text-ink">{t('models.catalog.title')}</h2><p className="mt-1 text-ui-xs text-muted">{t('models.catalog.desc')}</p></div><Button type="button" variant="ghost" size="sm" disabled={catalog.loading} onClick={()=>void catalog.reload()}>{catalog.loading?<RefreshCw size={13} className="animate-spin"/>:<RefreshCw size={13}/>} {t('models.catalog.refresh')}</Button></div>
    <div className="mb-2 flex flex-wrap items-center gap-2"><TextInput value={query} onChange={e=>{setQuery(e.target.value);setCatalogLimit(60)}} placeholder={t('models.providerSearch')} className="min-w-[180px] flex-1 !text-ui-xs"/><SelectInput aria-label="업체 정렬" value={catalogSort} onChange={e=>setCatalogSort(e.target.value as 'name'|'models')} className="!w-auto !text-ui-xs"><option value="name">업체 이름순</option><option value="models">모델 많은 순</option></SelectInput><span className="text-ui-tiny text-muted">{catalogVisible.length}개 업체 · 중복 주소 제외</span></div>
    {catalog.error&&<Notice message={catalog.error}/>}
    {catalog.loading&&<p className="py-4 text-center text-ui-tiny text-muted">{t('models.catalog.loading')}</p>}
-   <div className="grid max-h-[420px] grid-cols-1 gap-2 overflow-auto sm:grid-cols-2 xl:grid-cols-3">{catalogVisible.slice(0,catalogLimit).map(p=><div key={p.id} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-divider-soft bg-surface-soft px-3 py-2.5"><div className="min-w-0"><strong className="block truncate text-ui-xs text-ink-soft">{p.name}</strong><small className="block truncate text-ui-micro text-muted">{p.api.replace(/^https?:\/\//,'')} · {t('models.catalog.modelCount',{count:p.models})}</small></div><Button type="button" size="sm" variant="secondary" onClick={()=>{setBrowseProviderId(p.id);setTab('connect')}}>모델 보기</Button></div>)}</div>
+   <div className="grid max-h-[420px] grid-cols-1 gap-2 overflow-auto sm:grid-cols-2 xl:grid-cols-3">{catalogVisible.slice(0,catalogLimit).map(p=><div key={p.id} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-divider-soft bg-surface-soft px-3 py-2.5"><div className="min-w-0"><strong className="block truncate text-ui-xs text-ink-soft">{p.name}</strong><small className="block truncate text-ui-micro text-muted">{p.api.replace(/^https?:\/\//,'')} · {t('models.catalog.modelCount',{count:p.models})}</small></div><Button type="button" size="sm" variant="secondary" onClick={()=>{setBrowseProviderId(p.id);setAccountView('connect');setTab('account')}}>모델 보기</Button></div>)}</div>
    {catalogVisible.length>catalogLimit&&<div className="mt-3 text-center"><Button type="button" variant="secondary" onClick={()=>setCatalogLimit(n=>n+60)}>업체 더 보기 ({catalogVisible.length-catalogLimit}개 남음)</Button></div>}
   </section>}
 
-  {tab==='oauth'&&<section className="rounded-2xl border border-divider bg-surface p-5 shadow-quiet">
+  {tab==='account'&&accountView==='oauth'&&<section className="rounded-2xl border border-divider bg-surface p-5 shadow-quiet">
    <div className="mb-4"><h2 className="m-0 text-ui-lg font-bold text-ink">{t('models.oauth.title')}</h2><p className="mt-1 text-ui-xs text-muted">{t('models.oauth.desc')}</p></div>
    <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-2">
     {cli.value.map(item=><OAuthConnectionCard
@@ -370,7 +373,7 @@ export function ModelHub(){
       <Button size="sm" type="button" variant="secondary" disabled={Boolean(cliModelBusy)} onClick={()=>void saveCliModel(item.id)}>모델 적용</Button>
       <a className="rounded-lg bg-brand px-3 py-2 text-ui-xs font-semibold text-white" href={'#/chat?provider=cli-'+item.id+'&model='+encodeURIComponent(cliModelSelection[item.id]||item.model||'default')}>채팅 시작</a>
      </div>}
-     {item.id==='codex'&&item.connected&&<Button type="button" variant="ghost" size="sm" onClick={()=>{setTab('providers');const p=providers.value.find(p=>p.id==='codex-oauth');if(p)void probe(p)}}><RefreshCw size={13}/> 모델 확인</Button>}
+     {item.id==='codex'&&item.connected&&<Button type="button" variant="ghost" size="sm" onClick={()=>{setTab('connected');const p=providers.value.find(p=>p.id==='codex-oauth');if(p)void probe(p)}}><RefreshCw size={13}/> 모델 확인</Button>}
      {item.id==='opencode-go'&&goProvider?.hasKey&&<Button type="button" variant="ghost" size="sm" disabled={counts[goProvider.id]?.busy} onClick={()=>void probe(goProvider)}><RefreshCw size={13}/> 모델 확인</Button>}
      <Button type="button" variant="ghost" size="sm" disabled={Boolean(oauthBusy)} onClick={()=>void cli.reload()}><RefreshCw size={13}/> 상태 새로고침</Button>
     </OAuthConnectionCard>)}
@@ -381,18 +384,18 @@ export function ModelHub(){
    {loginMessage&&<p className="mt-3 rounded-xl border border-feature-positive-border bg-feature-positive-surface px-3 py-2 text-ui-tiny text-feature-positive">{loginMessage}</p>}
   </section>}
 
-  {(tab==='providers'||tab==='local')&&<section className="rounded-2xl border border-divider bg-surface p-5 shadow-quiet">
-   {tab==='providers'&&<div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="m-0 text-ui-base font-semibold text-ink-soft">등록된 API 연결</h2><span className="text-ui-tiny text-muted">{visibleProviders.length}개 연결</span></div>}
+  {(tab==='connected'||tab==='local')&&<section className="rounded-2xl border border-divider bg-surface p-5 shadow-quiet">
+   <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="m-0 text-ui-base font-semibold text-ink-soft">{tab==='local'?'등록된 로컬 연결':'등록된 API 연결'}</h2><span className="text-ui-tiny text-muted">{visibleProviders.length}개 연결</span></div>
 
-   {visibleProviders.length>0&&<details ref={providerList} className="mb-4 rounded-xl border border-divider-soft bg-surface-soft p-3" open><summary className="cursor-pointer text-ui-xs font-semibold text-ink-soft">{t('models.registeredList',{count:visibleProviders.length})}</summary><div className="mt-2 max-h-[320px] divide-y divide-divider-soft overflow-auto">{visibleProviders.map(p=><div key={p.id} className="flex flex-wrap items-center gap-3 py-2.5"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-warm text-brand">{p.local?<HardDrive size={15}/>:p.kind==='codex'?<Sparkles size={15}/>:<Cloud size={15}/>}</span><div className="min-w-0 flex-1"><div className="text-ui-xs font-semibold text-ink-soft">{p.name}{p.kind==='codex'&&<span className="ml-2 rounded bg-feature-violet-surface px-1.5 py-0.5 text-ui-micro font-bold text-feature-violet">OAuth</span>}{(p.reflection ?? p.learning)&&<span className="ml-2 rounded bg-brand-subtle px-1.5 py-0.5 text-ui-micro font-bold text-brand-hover">{t('models.review')}</span>}{p.kind!=='cli'&&(!p.local||p.integration==='freellmapi')&&p.hasKey===false&&<span className="ml-2 rounded bg-divider-quiet px-1.5 py-0.5 text-ui-micro text-muted">{t('models.needKey')}</span>}{p.capabilities?.vision===true&&<span className="ml-2 rounded bg-divider-soft px-1.5 py-0.5 text-ui-micro font-bold text-feature-positive">{t('models.visionBadge')}</span>}{!p.enabled&&<span className="ml-2 text-ui-micro text-muted">{t('models.disabled')}</span>}</div><div className="mt-0.5 break-all text-ui-tiny text-muted">{p.baseUrl}</div>{p.model&&<div className="mt-0.5 text-ui-micro text-muted">{t('models.defaultModel')} · {p.model}</div>}{p.requestsPerMinute?<div className="mt-0.5 text-ui-micro text-muted">{t('models.perMinute',{count:p.requestsPerMinute})}</div>:null}{counts[p.id]?.error&&<div className="mt-1 text-ui-tiny text-rose-600">{counts[p.id].error}</div>}{counts[p.id]?.info&&<div className="mt-1 text-ui-tiny text-muted">{counts[p.id].info}</div>}{counts[p.id]&&!counts[p.id].busy&&!counts[p.id].error&&!counts[p.id].list.length&&<div className="mt-1 text-ui-tiny text-muted">{t('models.emptyList')}</div>}{(counts[p.id]?.list.length??0)>0&&<div className="mt-1 text-ui-micro text-emerald-700">{t('models.recognized',{count:counts[p.id].list.length})} · {counts[p.id].list.slice(0,2).join(', ')}</div>}</div><Button className="rounded-md px-2 py-1 text-ui-tiny text-brand hover:bg-status-danger-surface" type="button" disabled={counts[p.id]?.busy} onClick={()=>void probe(p)}>{counts[p.id]?.busy?t('models.checking'):t('models.checkModels')}</Button>{savedId===p.id&&<span role="status" className="text-ui-tiny text-emerald-700">{t('models.saved')}</span>}{p.enabled!==false&&<a className="text-ui-tiny font-semibold text-brand hover:underline" href={'#/chat?provider='+encodeURIComponent(p.id)}>{t('models.chatSelect')}</a>}<Button className="rounded-md p-2 text-muted hover:bg-surface-warm" type="button" onClick={()=>p.kind==='cli'?setTab('oauth'):open(p)} aria-label={t('models.dlg.settingsAria',{name:p.name})}><Settings2 size={15}/></Button></div>)}</div></details>}
+   {visibleProviders.length>0&&<div className="mb-4 rounded-xl border border-divider-soft bg-surface-soft p-3"><h3 className="m-0 text-ui-xs font-semibold text-ink-soft">{t('models.registeredList',{count:visibleProviders.length})}</h3><div className="mt-2 max-h-[320px] divide-y divide-divider-soft overflow-auto">{visibleProviders.map(p=><div key={p.id} className="flex flex-wrap items-center gap-3 py-2.5"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-warm text-brand">{p.local?<HardDrive size={15}/>:p.kind==='codex'?<Sparkles size={15}/>:<Cloud size={15}/>}</span><div className="min-w-0 flex-1"><div className="text-ui-xs font-semibold text-ink-soft">{p.name}{p.kind==='codex'&&<span className="ml-2 rounded bg-feature-violet-surface px-1.5 py-0.5 text-ui-micro font-bold text-feature-violet">OAuth</span>}{(p.reflection ?? p.learning)&&<span className="ml-2 rounded bg-brand-subtle px-1.5 py-0.5 text-ui-micro font-bold text-brand-hover">{t('models.review')}</span>}{p.kind!=='cli'&&(!p.local||p.integration==='freellmapi')&&p.hasKey===false&&<span className="ml-2 rounded bg-divider-quiet px-1.5 py-0.5 text-ui-micro text-muted">{t('models.needKey')}</span>}{p.capabilities?.vision===true&&<span className="ml-2 rounded bg-divider-soft px-1.5 py-0.5 text-ui-micro font-bold text-feature-positive">{t('models.visionBadge')}</span>}{!p.enabled&&<span className="ml-2 text-ui-micro text-muted">{t('models.disabled')}</span>}</div><div className="mt-0.5 break-all text-ui-tiny text-muted">{p.baseUrl}</div>{p.model&&<div className="mt-0.5 text-ui-micro text-muted">{t('models.defaultModel')} · {p.model}</div>}{p.requestsPerMinute?<div className="mt-0.5 text-ui-micro text-muted">{t('models.perMinute',{count:p.requestsPerMinute})}</div>:null}{counts[p.id]?.error&&<div className="mt-1 text-ui-tiny text-rose-600">{counts[p.id].error}</div>}{counts[p.id]?.info&&<div className="mt-1 text-ui-tiny text-muted">{counts[p.id].info}</div>}{counts[p.id]&&!counts[p.id].busy&&!counts[p.id].error&&!counts[p.id].list.length&&<div className="mt-1 text-ui-tiny text-muted">{t('models.emptyList')}</div>}{(counts[p.id]?.list.length??0)>0&&<div className="mt-1 text-ui-micro text-emerald-700">{t('models.recognized',{count:counts[p.id].list.length})} · {counts[p.id].list.slice(0,2).join(', ')}</div>}</div><Button className="rounded-md px-2 py-1 text-ui-tiny text-brand hover:bg-status-danger-surface" type="button" disabled={counts[p.id]?.busy} onClick={()=>void probe(p)}>{counts[p.id]?.busy?t('models.checking'):t('models.checkModels')}</Button>{savedId===p.id&&<span role="status" className="text-ui-tiny text-emerald-700">{t('models.saved')}</span>}{p.enabled!==false&&<a className="text-ui-tiny font-semibold text-brand hover:underline" href={'#/chat?provider='+encodeURIComponent(p.id)}>{t('models.chatSelect')}</a>}<Button className="rounded-md p-2 text-muted hover:bg-surface-warm" type="button" onClick={()=>{if(p.kind==='cli'){setAccountView('oauth');setTab('account')}else open(p)}} aria-label={t('models.dlg.settingsAria',{name:p.name})}><Settings2 size={15}/></Button></div>)}</div></div>}
 
-   <details open={tab==='local'||visibleProviders.length===0}><summary className="min-h-9 cursor-pointer text-ui-xs font-medium text-muted">{tab==='local'?'로컬 실행기 연결':'다른 업체 연결'} · {visiblePresets.length}개</summary>
+   <div><h3 className="m-0 flex min-h-9 items-center text-ui-xs font-medium text-muted">{tab==='local'?'로컬 실행기 연결':'다른 업체 연결'} · {visiblePresets.length}개</h3>
    <ProviderPresetGrid presets={visiblePresets} providers={providers.value} onOpen={open} onRegister={preset=>openPreset(preset as ProviderPreset)} showEndpoint endpointOutdated={provider=>Boolean(updatedProviderEndpoint(provider))} endpointOutdatedText={t('models.endpointOutdated')}/>
-   </details>
+   </div>
 
   </section>}
   {tab==='local'&&<div className="mt-5"><ModelExplorer initialView="installed"/></div>}
-  {tab==='huggingface'&&<div className="mt-2"><ModelExplorer key="huggingface-browser" initialView="search" hideNavigation/></div>}
+  {tab==='catalog'&&catalogView==='huggingface'&&<div className="mt-2"><ModelExplorer key="huggingface-browser" initialView="search" hideNavigation/></div>}
 
   {removedName&&<p role="status" className="mb-4 mt-4 text-ui-xs text-emerald-700">{t('models.dlg.disconnected',{name:removedName})}</p>}
   {!modal&&<div className="mt-4"><Notice message={error||providers.error}/></div>}
@@ -426,15 +429,15 @@ export function ModelHub(){
       <label className="mt-2 flex items-start gap-2 text-ui-xs"><TextInput type="checkbox" checked={allowCredentialedFallback} onChange={e=>setAllowCredentialedFallback(e.target.checked)}/>{t('models.dlg.allowCredentialedFallback')}</label>
       <p className="mt-2 text-ui-tiny leading-5 text-muted">{t('models.dlg.fallbackPrivacyHint')}</p>
      </div>
-     {edit&&<details open={reflection||undefined} className="rounded-xl border border-brand-wash bg-surface-muted p-3">
-      <summary className="cursor-pointer text-ui-xs">{t('models.dlg.reflection')}</summary>
+     {edit&&<div className="rounded-xl border border-brand-wash bg-surface-muted p-3">
+      <p className="m-0 text-ui-xs font-semibold">{t('models.dlg.reflection')}</p>
       <label className="my-2 flex items-center gap-2 text-ui-xs"><TextInput type="checkbox" checked={reflection} onChange={e=>setReflection(e.target.checked)}/> {t('models.dlg.useReflection')}</label>
       {reflection&&<FormField label={t('models.dlg.reflectionModel')} hint={t('models.dlg.reflectionHint')}>
        {baseUrl.trim()===edit.baseUrl&&kind===edit.kind&&!apiKey.trim()
         ?<ModelPicker providerId={edit.id} value={modelId} onChange={setModelId} className="w-full"/>
         :<TextInput value={modelId} onChange={e=>setModelId(e.target.value)} placeholder={t('models.dlg.modelIdPlaceholder')}/>}
       </FormField>}
-     </details>}
+     </div>}
     </>}
     {kind!=='codex'&&<FormField label="기본 모델 ID" hint="키를 등록한 후 제공자 모델 목록에서 선택하거나 ID를 직접 입력하세요.">
      <div className="grid gap-2">

@@ -91,7 +91,7 @@ class PageLoadBoundary extends Component<{children:ReactNode},{failed:boolean}>{
 function locationState(){
  const raw=window.location.hash.replace(/^#\/?/,'')
  const [name,query]=raw.split('?')
- const valid=['extensions','capabilities'].includes(name)||navigation.some(group=>group.items.some(item=>item.id===name))
+ const valid=['extensions','capabilities'].includes(name)||navigation.some(item=>item.id===name)
  const params=new URLSearchParams(query)
  return {page:(valid?name:'chat') as PageId,session:params.get('session')||undefined,
   agent:params.get('agent')||undefined,provider:params.get('provider')||undefined,model:params.get('model')||undefined}
@@ -229,7 +229,7 @@ export default function App(){
   </main>
   {settingsOpen&&<DialogBackdrop onDismiss={closeSettings}><div role="dialog" aria-modal="true" aria-label="설정" tabIndex={-1} className="fixed inset-0 h-dvh w-full max-w-[1440px] overflow-hidden border-divider bg-canvas shadow-2xl md:relative md:inset-auto md:h-[calc(100dvh-40px)] md:rounded-2xl md:border">
    <WorkspaceSidebar settingsOnly page={page} open collapsed={false} online={online} running={running} pending={pending} onNavigate={navigate} onNewChat={()=>navigate('chat')} onClose={closeSettings} navOpen={settingsNav} onToggleNav={toggleSettingsNav}/>
-   <div className={'ml-0 flex h-full min-w-0 flex-col '+(settingsNav?'md:ml-[216px]':'md:ml-14')}>
+   <div className={'ml-0 flex h-full min-w-0 flex-col transition-[margin] duration-200 '+(settingsNav?'md:ml-[216px]':'md:ml-14')}>
     <SettingsHeader page={page} online={online} build={engineBuild} onClose={closeSettings}/>
     <div className={'min-h-0 flex-1 overflow-y-auto pt-14 md:pt-0 '+(page==='extensions'?'flex flex-col':'')} data-page={page}>
      <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">화면 불러오는 중…</div>}>

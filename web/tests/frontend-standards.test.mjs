@@ -16,9 +16,9 @@ const dialog=source('src/components/Dialog.tsx')
 const tokens=source('src/design-system/tokens.css')
 
 test('connection tabs mount the requested view without vendored plugin CSS',()=>{
- assert.match(connections,/<ExtensionsPage key=\{section\} section=\{section\} embedded\/>/)
- assert.match(connections,/section==='plugins'&&<SdkIntegrationPanel\/>/)
- assert.match(extensions,/if\(embedded\)return <div className="flex min-h-\[32rem\]/)
+ assert.match(connections,/section==='skills'&&<ExtensionsPage section=\"skills\" embedded\/>/)
+ assert.match(connections,/marketSub==='sdk'&&<SdkIntegrationPanel\/>/)
+ assert.match(extensions,/if\(embedded\)return <div className="flex min-w-0/)
  assert.match(extensions,/initialInstalledOnly=\{section==='installed'\}/)
  assert.doesNotMatch(extensions,/dominion-plugin-workspace|plugin-workspace\.css/)
  assert.match(app,/page==='extensions'\?'flex flex-col':''/)
