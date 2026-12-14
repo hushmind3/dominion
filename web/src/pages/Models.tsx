@@ -1,7 +1,5 @@
 import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react'
-import {Plus,Search} from 'lucide-react'
 import {Provider,del,get,post} from '../api'
-import {Button,TextInput} from '../components/Primitives'
 import {Notice,refresh,useRemote} from '../components/UI'
 import {DominionCloudAccount} from '../components/DominionCloudAccount'
 import {OAuthSection} from '../features/models/OAuthSection'
@@ -11,9 +9,9 @@ const EnginePanel=lazy(()=>import('../components/StageHijPanels').then(module=>(
 const ConnectedAccounts=lazy(()=>import('../components/ConnectedAccounts').then(module=>({default:module.ConnectedAccounts})))
 import {type CliAuthStatus} from '../components/CliAuthProgress'
 import {useProviderModels} from '../hooks/useProviderModels'
-import {ProviderPresetGrid} from '../features/models/ProviderPresetGrid'
 import {ProviderConnectionModal} from '../features/models/ProviderConnectionModal'
-import {BrowseCatalogSection,FreeCatalogSections,RegisteredProviders,Segmented} from '../features/models/modelHubSections'
+import {BrowseCatalogSection,FreeCatalogSections} from '../features/models/modelHubSections'
+import {MineSection,ModelHubHeader} from '../features/models/modelHubHeader'
 import {opencodeGoPreset,providerPresets,type CatalogProvider,type CatalogResponse,type CliCredential,type FreeCatalog,type Tab,type CatalogView,type AccountView,type PresetCategory,type ProviderPreset} from '../features/models/providerPresets'
 import {t,useLocale} from '../i18n'
 import {tx} from '../i18n/uiExtra'
@@ -304,31 +302,16 @@ export function ModelHub(){
  ]
  return <div className="w-full px-4 pt-2 pb-5 lg:pt-3">
 
-  <div className="mb-3 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1">
-   <nav aria-label={tx('models.model.management.01baf3')} className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
-    {tabs.map(item=><Button variant="bare" key={item.id} type="button" aria-current={tab===item.id?'page':undefined} onClick={()=>{setTab(item.id);setCategory('all');setQuery('');if(item.id==='account')setBrowseProviderId('')}} className={'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(tab===item.id?'bg-brand text-white':'text-muted-strong hover:bg-surface-warm')}>{item.label}{item.count!==undefined&&<span className={'rounded px-1.5 py-0.5 text-ui-micro '+(tab===item.id?'bg-white/20':'bg-divider-soft text-muted')}>{item.count}</span>}</Button>)}
-   </nav>
-{tab==='catalog'&&<Segmented label={tx('models.catalog.da140d')} value={catalogView} onChange={setCatalogView} options={[{id:'free',label:tx('models.free.9caae3')},{id:'browse',label:tx('models.providers.a83764')},{id:'huggingface',label:tx('models.hugging.face.f48071')}]}/>}
-  {tab==='account'&&<Segmented label={tx('models.account.connection.61fc1c')} value={accountView} onChange={view=>{setAccountView(view);if(view!=='connect')setBrowseProviderId('')}} options={[{id:'cloud',label:tx('models.cloud.66455e')},{id:'oauth',label:tx('models.account.authentication.9d784e')},{id:'connect',label:tx('models.provider.connection.1673a2')}]}/>}
-   <Button type="button" onClick={()=>open()} className="ml-auto inline-flex h-8 shrink-0 items-center gap-2 rounded-lg border border-divider-strong bg-white px-3 text-ui-tiny font-semibold text-ink-soft hover:bg-surface-soft"><Plus size={14}/> {t('models.apiAdd')}</Button>
-   {tab==='mine'&&<><div className="relative min-w-[180px] flex-1 sm:max-w-[280px]"><Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"/><TextInput value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('models.providerSearch')} className="!pl-8 !text-ui-xs"/></div>
-    {<div className="flex flex-nowrap gap-1">{(['all','free','cloud','local'] as const).map(value=><Button variant="bare" key={value} type="button" onClick={()=>setCategory(value)} className={'rounded-lg border px-2.5 py-1.5 text-ui-tiny font-semibold '+(category===value?'border-brand bg-status-danger-surface text-brand-hover':'border-divider bg-white text-muted')}>{value==='local'?tx('models.local.1ccfa5'):t(value==='all'?'models.filter.all':value==='free'?'models.filter.free':'models.filter.cloud')}</Button>)}</div>}</>}
-  </div>
+  <ModelHubHeader tabs={tabs} tab={tab} catalogView={catalogView} accountView={accountView} query={query} category={category}
+   onTab={item=>{setTab(item);setCategory('all');setQuery('');if(item==='account')setBrowseProviderId('')}}
+   onCatalogView={setCatalogView} onAccountView={view=>{setAccountView(view);if(view!=='connect')setBrowseProviderId('')}}
+   onAdd={()=>open()} onQuery={setQuery} onCategory={setCategory}/>
 
   {tab==='catalog'&&catalogView==='free'&&<FreeCatalogSections freeCatalog={freeCatalog.value} freeBusy={freeBusy} onRefresh={refreshFreeCatalog}/>}
   {tab==='account'&&(accountView==='cloud'||accountView==='connect')&&<div className="mb-4"><DominionCloudAccount key={accountView} initialTab={accountView==='connect'?'providers':'cloud'} initialProviderId={accountView==='connect'?browseProviderId:undefined} onProviderAdded={providers.reload}/></div>}
    {tab==='catalog'&&catalogView==='browse'&&<BrowseCatalogSection loading={catalog.loading} visible={catalogVisible} limit={catalogLimit} onReload={catalog.reload} onMore={()=>setCatalogLimit(n=>n+60)} onViewModels={id=>{setBrowseProviderId(id);setAccountView('connect');setTab('account')}}/>}
   {tab==='account'&&accountView==='oauth'&&<OAuthSection cliItems={cli.value} oauthBusy={oauthBusy} openCodeAuthProvider={openCodeAuthProvider} setOpenCodeAuthProvider={setOpenCodeAuthProvider} cliAuth={cliAuth} goProvider={goProvider} providers={providers.value} counts={counts} cliModelCatalog={cliModelCatalog} cliModelSelection={cliModelSelection} setCliModelSelection={setCliModelSelection} cliModelBusy={cliModelBusy} deviceCode={deviceCode} loginPending={loginPending} loginUrl={loginUrl} loginMessage={loginMessage} startCodexLogin={startCodexLogin} startCodexDevice={startCodexDevice} startCliLogin={startCliLogin} connectOpencodeGo={connectOpencodeGo} importCli={importCli} openPreset={openPreset} fetchCliModels={fetchCliModels} saveCliModel={saveCliModel} probe={probe} onRefreshCli={()=>void cli.reload()} onShowMine={()=>setTab('mine')} sendCliInput={sendCliInput} cancelCliAuth={cancelCliAuth}/>}
-  {tab==='mine'&&<section className="rounded-2xl border border-divider bg-surface p-5 shadow-quiet">
-   <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="m-0 text-ui-base font-semibold text-ink-soft">{tx('models.registered.connections.d18c2b')}</h2><span className="text-ui-tiny text-muted">{tx('models.v0.connections.5ce993',{v0:visibleProviders.length})}</span></div>
-
-   <RegisteredProviders providers={visibleProviders} counts={counts} savedId={savedId} onProbe={probe} onSettings={p=>{if(p.kind==='cli'){setAccountView('oauth');setTab('account')}else open(p)}}/>
-
-   <div><h3 className="m-0 flex min-h-9 items-center text-ui-xs font-medium text-muted">{tx('models.providers.and.runners.you.can.connect.v0.d92c9d',{v0:visiblePresets.length})}</h3>
-   <ProviderPresetGrid presets={visiblePresets} providers={providers.value} onOpen={open} onRegister={preset=>openPreset(preset as ProviderPreset)} showEndpoint endpointOutdated={provider=>Boolean(updatedProviderEndpoint(provider))} endpointOutdatedText={t('models.endpointOutdated')}/>
-   </div>
-
-  </section>}
+  {tab==='mine'&&<MineSection providers={visibleProviders} presets={visiblePresets} allProviders={providers.value} counts={counts} savedId={savedId} onProbe={probe} onSettings={p=>{if(p.kind==='cli'){setAccountView('oauth');setTab('account')}else open(p)}} onOpen={open} onRegister={preset=>openPreset(preset as ProviderPreset)} endpointOutdated={provider=>Boolean(updatedProviderEndpoint(provider))}/>}
   <Suspense fallback={<div role="status" className="p-4 text-sm text-muted">{tx('models.loading.c78656')}</div>}>
   {tab==='mine'&&category==='local'&&<div className="mt-5"><ModelExplorer initialView="installed"/></div>}
   {tab==='mine'&&<EnginePanel/>}

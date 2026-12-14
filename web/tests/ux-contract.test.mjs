@@ -803,3 +803,23 @@ test('stage18 large file split guards',()=>{
   assert.match(src,/<Folded\b/,`${file} uses Folded`)
  }
 })
+
+// Front stage19: Rooms (387) sheds sidebar + welcome screen and Models
+// (347) sheds hub header + mine section. Parents stay under budget and
+// extracted pieces are actually imported/rendered.
+test('stage19 large file split guards',()=>{
+ const rooms=read('../src/pages/Rooms.tsx')
+ assert.ok(rooms.split('\n').length<395,'Rooms parent under 395 lines')
+ assert.match(rooms,/from '.\/rooms\/RoomList'/,'Rooms imports RoomList')
+ for(const name of ['RoomSidebar','RoomWelcome']){
+  assert.match(rooms,new RegExp(`<${name}\\b`),`Rooms renders ${name}`)
+  assert.match(read('../src/pages/rooms/RoomList.tsx'),new RegExp(`export function ${name}\\b`),`RoomList exports ${name}`)
+ }
+ const models=read('../src/pages/Models.tsx')
+ assert.ok(models.split('\n').length<345,'Models parent under 345 lines')
+ assert.match(models,/from '..\/features\/models\/modelHubHeader'/,'Models imports hub header')
+ for(const name of ['ModelHubHeader','MineSection']){
+  assert.match(models,new RegExp(`<${name}\\b`),`Models renders ${name}`)
+  assert.match(read('../src/features/models/modelHubHeader.tsx'),new RegExp(`export function ${name}\\b`),`hub header exports ${name}`)
+ }
+})
