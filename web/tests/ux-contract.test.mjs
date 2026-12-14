@@ -779,3 +779,27 @@ test('stage17 large file split guards',()=>{
  assert.match(explorer,/<SearchModelsView\b/,'explorer renders search view')
  assert.match(read('../src/components/modelExplorerSearch.tsx'),/export function SearchModelsView\b/)
 })
+
+// Front stage18: SdkExtensionsPanel (310) sheds its grant/history/package/
+// task subpanels and RemoteWorkPanel (282) sheds PatchReview; copied
+// details/summary blocks merge into the shared Folded. Parents stay under
+// budget and extracted pieces are actually imported/rendered.
+test('stage18 large file split guards',()=>{
+ const sdk=read('../src/pages/extensions/SdkExtensionsPanel.tsx')
+ assert.ok(sdk.split('\n').length<90,'SdkExtensionsPanel parent under 90 lines')
+ assert.match(sdk,/from '.\/sdkExtensionsParts'/,'sdk imports parts')
+ for(const name of ['GrantPanel','AppRunHistory','ManagedPackage','TaskRequests']){
+  assert.match(sdk,new RegExp(`<${name}\\b`),`sdk renders ${name}`)
+  assert.match(read('../src/pages/extensions/sdkExtensionsParts.tsx'),new RegExp(`export function ${name}\\b`),`parts export ${name}`)
+ }
+ const remote=read('../src/components/RemoteWorkPanel.tsx')
+ assert.ok(remote.split('\n').length<240,'RemoteWorkPanel parent under 240 lines')
+ assert.match(remote,/from '.\/remoteWorkPatch'/,'remote imports patch review')
+ assert.match(remote,/<PatchReview\b/,'remote renders PatchReview')
+ assert.match(read('../src/components/remoteWorkPatch.tsx'),/export function PatchReview\b/)
+ for(const file of ['../src/pages/Home.tsx','../src/components/NativeAgentPanel.tsx','../src/components/PendingApprovalsPanel.tsx','../src/pages/extensions/SdkIntegrationPanel.tsx','../src/pages/memory/HarnessPromptsPanel.tsx','../src/pages/agents/AgentEditorDialog.tsx','../src/pages/Memory.tsx','../src/components/RemoteWorkPanel.tsx']){
+  const src=read(file)
+  assert.doesNotMatch(src,/<details\b/,`${file} copied details gone`)
+  assert.match(src,/<Folded\b/,`${file} uses Folded`)
+ }
+})

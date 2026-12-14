@@ -1,9 +1,10 @@
 import {useEffect,useState} from 'react'
-import {Check,ChevronDown,ChevronRight,Cloud,Copy,FileDiff,KeyRound,RefreshCw} from 'lucide-react'
+import {Check,ChevronDown,ChevronRight,Cloud,Copy,KeyRound,RefreshCw} from 'lucide-react'
 import {get,post} from '../api'
 import {useLocale} from '../i18n'
 import {tx} from '../i18n/uiExtra'
-import {Panel,useRemote} from './UI'
+import {Folded,Panel,useRemote} from './UI'
+import {PatchReview} from './remoteWorkPatch'
 import {statusLabel} from './StatusPill'
 
 type Worker={id:string;status:string;capabilities?:string[];lastSeenAt?:string|null;registeredAt?:string}
@@ -12,71 +13,11 @@ type RemoteJob={id:string;status:string;instruction?:string;verifyCommand?:strin
  workerReport?:unknown;artifactId?:string|null;artifactSha256?:string|null;nativeVerified?:boolean;
  attempts?:number;finishedAt?:string|null}
 type Registration={worker:Worker;token:string}
-type Manifest={id:string;jobId:string;workerId?:string;baseCommit?:string;patchSha256?:string;
- patchBytes?:number;status:string;nativeVerified?:boolean}
-type PatchResponse={manifest:Manifest;patch:string}
 const statusTone=(status:string)=>status==='needs_review'?'border-status-warning/40 bg-status-warning-surface text-status-warning-ink':
  status==='owner_accepted'?'border-status-success/30 bg-status-success-surface text-status-success':
  status==='owner_rejected'||status==='cancelled'?'border-status-danger/30 bg-status-danger-surface text-status-danger':
  'border-divider bg-surface-soft text-muted-strong'
 const stamped=(value?:string|null)=>value?new Date(value).toLocaleString():'—'
-function PatchReview({jobId,jobStatus,onChanged}:{jobId:string;jobStatus:string;onChanged:()=>void}){
- useLocale()
- const [open,setOpen]=useState(false)
- const [patch,setPatch]=useState<PatchResponse|null>(null)
- const [loading,setLoading]=useState(false)
- const [busy,setBusy]=useState(false)
- const [error,setError]=useState('')
- const inspect=async()=>{
-  setLoading(true);setError('')
-  try{
-   const evidence=await get<PatchResponse>('/api/remote/jobs/'+encodeURIComponent(jobId)+'/artifact')
-   if(evidence.manifest.jobId!==jobId)throw Error(tx('remotework.patch.belongs.to.another.job.2c9463'))
-   setPatch(evidence)
-  }
-  catch(e){setError((e as Error).message)}
-  finally{setLoading(false)}
- }
- const decide=async(accept:boolean)=>{
-  if(!patch||busy)return
-  if(accept&&!window.confirm(tx('remotework.accept.this.patch.for.owner.review.b0248e')))return
-  setBusy(true);setError('')
-  try{
-   const updated=await post<Manifest>('/api/remote/jobs/'+encodeURIComponent(jobId)+'/artifact/review',{accept})
-   setPatch({...patch,manifest:updated})
-   onChanged()
-  }catch(e){setError((e as Error).message)}
-  finally{setBusy(false)}
- }
- return <div className="mt-2 rounded-lg border border-divider bg-surface-muted">
-  <button type="button" aria-expanded={open} onClick={()=>{setOpen(v=>!v);if(!open&&!patch)void inspect()}}
-   className="flex w-full items-center justify-between gap-2 px-3 py-2 text-ui-tiny font-semibold text-ink-muted">
-   <span className="flex items-center gap-1.5"><FileDiff size={13}/>{tx('remotework.remote.patch.evidence.cbe606')}</span>
-   {open?<ChevronDown size={13}/>:<ChevronRight size={13}/>}
-  </button>
-  {open&&<div className="border-t border-divider p-3">
-   {loading&&<p role="status" className="text-ui-tiny">{tx('remotework.loading.patch.1f51ad')}</p>}
-   {error&&<p role="alert" className="mb-2 break-words text-ui-tiny text-status-danger">{error}</p>}
-   {!loading&&patch&&<>
-    <div className="mb-2 flex flex-wrap gap-2 text-ui-micro text-muted">
-     <span>{statusLabel(patch.manifest.status)}</span>
-     <span>{patch.manifest.patchBytes?.toLocaleString()??'—'}{tx('remotework.bytes.f726fa')}</span>
-     <span>{tx('remotework.file.fingerprint.eea711')}{patch.manifest.patchSha256||'—'}</span>
-     <span>{tx('remotework.base.e1249e')}{patch.manifest.baseCommit||'—'}</span>
-    </div>
-    <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-divider-soft bg-white p-3 font-mono text-ui-tiny leading-5">{patch.patch}</pre>
-    <p className="mt-2 text-ui-micro leading-4 text-status-warning-ink">{tx('remotework.untrusted.external.patch.accepting.the.review.054984')}</p>
-    {jobStatus==='owner_accepted'&&patch.manifest.status==='quarantined'&&<div className="mt-3 flex flex-wrap gap-2">
-     <button type="button" disabled={busy} onClick={()=>void decide(true)}
-      className="rounded-lg border border-divider-warm bg-brand-subtle px-3 py-2 text-ui-tiny font-semibold text-brand-deep disabled:opacity-50">{tx('remotework.accept.patch.for.review.a3ebc0')}</button>
-     <button type="button" disabled={busy} onClick={()=>void decide(false)}
-      className="rounded-lg border border-status-danger/30 px-3 py-2 text-ui-tiny text-status-danger disabled:opacity-50">{tx('remotework.reject.patch.bf2217')}</button>
-    </div>}
-   </>}
-   {!loading&&!patch&&<button type="button" onClick={()=>void inspect()} className="text-ui-tiny underline">{tx('remotework.retry.loading.54b15f')}</button>}
-  </div>}
- </div>
-}
 /** Owner-only remote control surface. All sensitive worker token receipts
  * exist in React memory only, are not logged, and are not written to storage. */
 export function RemoteWorkPanel(){
@@ -160,12 +101,11 @@ export function RemoteWorkPanel(){
     <button type="button" onClick={refreshAll} disabled={busy}
      className="inline-flex items-center gap-1 rounded-lg border border-divider px-2.5 py-1.5 text-ui-tiny"><RefreshCw size={13}/>{tx('sdkreg.refresh.0aca6b')}</button>
    </div>
-   <details className="rounded-xl border border-divider-soft bg-surface-muted p-3">
-    <summary className="cursor-pointer text-ui-tiny font-semibold text-ink-muted">{tx('remotework.how.to.connect.a.remote.machine.5075d3')}</summary>
+   <Folded className="rounded-xl border border-divider-soft bg-surface-muted p-3" summaryClassName="cursor-pointer text-ui-tiny font-semibold text-ink-muted" label={tx('remotework.how.to.connect.a.remote.machine.5075d3')}>
     <p className="mt-2 text-ui-tiny leading-5 text-muted">{tx('remotework.set.dominion.admin.token.on.the.d10228')}</p>
     <pre className="mt-2 overflow-x-auto rounded-lg bg-white p-3 text-ui-micro leading-5">{'export DOMINION_REMOTE_COORDINATOR="https://your-coordinator.example"\nexport DOMINION_REMOTE_WORKER_ID="registered-worker-id"\nexport DOMINION_REMOTE_WORKER_TOKEN="the-one-time-worker-token"\nexport DOMINION_WORKER_LOCAL_URL="http://127.0.0.1:4317"\ncargo run --locked --bin dominion-worker'}</pre>
     <p className="mt-1 text-ui-micro text-muted">{tx('remotework.the.remote.machine.must.already.be.d5bfe8')}</p>
-   </details>
+   </Folded>
    {workers.error&&<p role="alert" className="text-ui-tiny text-status-danger">{tx('remotework.worker.records.0a0e8e')}{workers.error}</p>}
    {jobs.error&&<p role="alert" className="text-ui-tiny text-status-danger">{tx('remotework.remote.jobs.0cc65d')}{jobs.error}</p>}
    {error&&<p role="alert" className="break-words text-ui-tiny text-status-danger">{error}</p>}
@@ -260,10 +200,9 @@ export function RemoteWorkPanel(){
      <p className="mt-2 whitespace-pre-wrap break-words text-ui-xs">{selectedJob.instruction}</p>
      <div className="mt-2 text-ui-micro text-muted">{tx('remotework.worker.99edd8')}: {selectedJob.workerId||selectedJob.targetWorkerId||'—'} · {tx('remotework.created.accf40')}: {stamped(selectedJob.createdAt)}
       {selectedJob.reviewReason&&<p className="mt-1 text-status-warning-ink">{selectedJob.reviewReason}</p>}</div>
-     {selectedJob.workerReport!=null&&<details className="mt-2 rounded-lg border border-divider p-2">
-      <summary className="cursor-pointer text-ui-tiny font-semibold">{tx('remotework.worker.reported.evidence.not.verified.fc4262')}</summary>
+     {selectedJob.workerReport!=null&&<Folded className="mt-2 rounded-lg border border-divider p-2" summaryClassName="cursor-pointer text-ui-tiny font-semibold" label={tx('remotework.worker.reported.evidence.not.verified.fc4262')}>
       <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all text-ui-micro">{JSON.stringify(selectedJob.workerReport,null,2)}</pre>
-     </details>}
+     </Folded>}
      <div className="mt-2 flex flex-wrap gap-2">
       {selectedJob.status==='needs_review'&&<>
        <button type="button" disabled={busy||!selectedJob.workerReport} onClick={()=>review(selectedJob,true)}

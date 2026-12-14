@@ -5,6 +5,7 @@ import {useLocale} from '../i18n'
 import {tx} from '../i18n/uiExtra'
 import {ExecutionRecord} from './ExecutionInsights'
 import {statusLabel} from './StatusPill'
+import {Folded} from './UI'
 
 type SdkState = {state: string; detail?: {call_id?: string; tool?: string}}
 type SdkRun = {
@@ -169,15 +170,14 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
      <Play size={14}/>{busy?(tx('nativeagent.please.wait.5afeca')):(tx('nativeagent.start.task.348ae0'))}
     </button>
    </div>
-   <details className="text-ui-tiny text-muted-placeholder">
-    <summary className="cursor-pointer select-none">{tx('nativeagent.optional.verify.the.result.with.a.dd5f4d')}</summary>
+   <Folded className="text-ui-tiny text-muted-placeholder" summaryClassName="cursor-pointer select-none" label={tx('nativeagent.optional.verify.the.result.with.a.dd5f4d')}>
     <label className="mt-2 block" htmlFor="sdk-verify">
      {tx('nativeagent.verification.command.runs.after.the.agent.6224b5')}
     </label>
     <input id="sdk-verify" value={verification} onChange={e=>setVerification(e.target.value)}
      maxLength={2048} placeholder="cargo test"
      className="mt-1 h-9 w-full rounded-lg border border-divider px-3 text-ui-xs"/>
-   </details>
+   </Folded>
    {error&&<p role="alert" className="rounded-lg bg-status-danger-surface p-3 text-ui-tiny text-brand-hover">{error}</p>}
    {run&&<div className="rounded-xl border border-divider bg-surface-muted p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">

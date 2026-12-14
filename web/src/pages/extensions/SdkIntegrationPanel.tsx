@@ -1,7 +1,7 @@
 import {useMemo,useState} from 'react'
 import {Code2,RefreshCw,Link2,Copy,ShieldCheck} from 'lucide-react'
 import {Button,SelectInput,TextArea} from '../../components/Primitives'
-import {Panel,Notice,StateTag,useRemote} from '../../components/UI'
+import {Folded,Panel,Notice,StateTag,useRemote} from '../../components/UI'
 import {post} from '../../api'
 import {useLocale} from '../../i18n'
 import {tx} from '../../i18n/uiExtra'
@@ -73,14 +73,13 @@ export function SdkIntegrationPanel(){
      [tx('plugcat.needs.attention.a12672'),runs.value.filter(sdkNeedsReview).length],[tx('sdkinteg.verified.aed3b8'),runs.value.filter(sdkVerified).length]].map(([label,value])=>
     <div key={label} className="rounded-xl border border-divider p-3"><span className="block text-ui-tiny text-muted">{label}</span><strong className="text-lg">{value}</strong></div>)}
   </div>}
-  <details className="my-3 rounded-xl border border-divider p-3">
-   <summary className="cursor-pointer text-ui-xs font-semibold"><Link2 size={14} className="mr-1 inline"/>{tx('sdkinteg.connect.an.external.program.82f36b')}</summary>
+  <Folded className="my-3 rounded-xl border border-divider p-3" summaryClassName="cursor-pointer text-ui-xs font-semibold" label={<><Link2 size={14} className="mr-1 inline"/>{tx('sdkinteg.connect.an.external.program.82f36b')}</>}>
    <p className="mt-2 text-xs leading-5">{tx('sdkinteg.connect.through.the.typescript.sdk.or.067555')}</p>
    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><code className="break-all">{base+endpoint}</code><Button size="sm" onClick={()=>void copy(base+endpoint)}><Copy size={13}/>{tx('sdkinteg.copy.url.1ad646')}</Button></div>
    <p className="mt-2 text-ui-tiny text-muted">{tx('sdkinteg.post.body.example.configured.servers.require.314a21')}</p>
    <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-surface-warm p-3 text-ui-tiny">{sample}</pre>
    <Button size="sm" onClick={()=>void copy(sample)}><Copy size={13}/>{tx('sdkinteg.copy.request.12380a')}</Button>
-  </details>
+  </Folded>
   <p className="mb-2 flex items-start gap-1.5 text-ui-tiny leading-5 text-muted"><ShieldCheck size={15} className="mt-0.5 shrink-0"/>
    {tx('sdkinteg.source.labels.are.supplied.by.callers.d8b8c8')}</p>
   {!runs.loading&&!runs.error&&<>

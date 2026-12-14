@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {ShieldCheck,ShieldAlert} from 'lucide-react'
 import {post,type Approval} from '../api'
 import {Button} from './Primitives'
-import {useRemote,ErrorText} from './UI'
+import {useRemote,ErrorText,Folded} from './UI'
 import {formatRunEventDetail} from '../runEventPresentation'
 import {formatDateTime,t,useLocale} from '../i18n'
 import {tx} from '../i18n/uiExtra'
@@ -94,12 +94,11 @@ export function PendingApprovalsPanel(){
        onClick={()=>void decide(item.id,true)}>{t('chat.approve')}</Button>
      </div>
     </div>
-    <details className="mt-2 text-ui-tiny">
-     <summary className="cursor-pointer text-muted">{t('ops.approvals.inspect')}</summary>
+    <Folded className="mt-2 text-ui-tiny" summaryClassName="cursor-pointer text-muted" label={t('ops.approvals.inspect')}>
      <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-white p-2">
       {formatRunEventDetail({arguments:item.args,runId:item.runId,sessionId:item.sessionId})}
      </pre>
-    </details>
+    </Folded>
    </article>)}
    {pending.value.length>20&&<p className="inline-flex items-center gap-2 text-ui-tiny text-muted">
     <ShieldAlert size={13}/>{t('ops.approvals.more',{count:pending.value.length-20})}

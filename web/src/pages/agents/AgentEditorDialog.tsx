@@ -4,7 +4,7 @@ import { DialogBackdrop, DialogPanel } from "../../components/Dialog";
 import { ModelPicker } from "../../components/ModelPicker";
 import { Button, PresetChoice, SelectInput, TextArea, TextInput } from "../../components/Primitives";
 import { ReasoningSelect } from "../../components/ReasoningSelect";
-import { Action, FormField, Notice } from "../../components/UI";
+import { Action, Folded, FormField, Notice } from "../../components/UI";
 import { useProviderModels } from "../../hooks/useProviderModels";
 import { t, useLocale } from "../../i18n";
 import { tx } from "../../i18n/uiExtra";
@@ -79,10 +79,7 @@ export function AgentEditorDialog({ edit, setEdit, error, setError, saving, enab
             />
           </FormField>
         </div>
-        <details className="rounded-xl border border-divider-soft px-4 py-3">
-          <summary className="cursor-pointer text-ui-xs font-semibold text-muted">
-            {tx('agedit.more.you.can.also.just.ask.in.chat.0eab3a')}
-          </summary>
+        <Folded className="rounded-xl border border-divider-soft px-4 py-3" summaryClassName="cursor-pointer text-ui-xs font-semibold text-muted" label={tx('agedit.more.you.can.also.just.ask.in.chat.0eab3a')}>
           <div className="mt-4 grid gap-4">
           <FormField label={t('agents.color')}>
             <TextInput
@@ -176,7 +173,7 @@ export function AgentEditorDialog({ edit, setEdit, error, setError, saving, enab
           />
         </FormField>
           </div>
-        </details>
+        </Folded>
         <Notice message={error}/>
       </div>
       <div className="flex flex-wrap justify-end gap-2 border-t border-divider-soft p-5">

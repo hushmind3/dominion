@@ -12,7 +12,7 @@ const page=readFileSync(resolve(dir,'../src/pages/Channels.tsx'),'utf8')
 const extensions=readFileSync(resolve(dir,'../src/pages/Market.tsx'),'utf8')
 const pluginCatalog=readFileSync(resolve(dir,'../src/pages/extensions/PluginCatalog.tsx'),'utf8')
 const pluginDirectory=readFileSync(resolve(dir,'../src/pages/extensions/catalog/usePluginDirectory.ts'),'utf8')
-const sdkPanel=readFileSync(resolve(dir,'../src/pages/extensions/SdkExtensionsPanel.tsx'),'utf8')
+const sdkPanel=readFileSync(resolve(dir,'../src/pages/extensions/SdkExtensionsPanel.tsx'),'utf8')+readFileSync(resolve(dir,'../src/pages/extensions/sdkExtensionsParts.tsx'),'utf8')
 const accounts=readFileSync(resolve(dir,'../src/components/ConnectedAccounts.tsx'),'utf8')
 const entry=(id,name=id,fields=[])=>({
  id,name,category:'community',mode:'webhook',description:'Channel',docs:'',available:true,

@@ -2,7 +2,7 @@ import {useEffect,useMemo,useState} from 'react'
 import {Check,Copy,RotateCcw,Save,Search} from 'lucide-react'
 import {get,post,ApiError} from '../../api'
 import {Button,TextArea} from '../../components/Primitives'
-import {Notice,Panel} from '../../components/UI'
+import {Folded,Notice,Panel} from '../../components/UI'
 import {tx} from '../../i18n/uiExtra'
 
 type Template={id:string;title:string;category:string;location:string;default:string;text:string;revision:string;customized:boolean;legacy?:boolean;required:string[]}
@@ -116,10 +116,9 @@ export function HarnessPromptsPanel(){
       <Button variant="primary" onClick={()=>void save()} disabled={busy||conflict||!dirty||draft.length>12000||missing.length>0}><Save size={14}/> {tx('harness.save.1f1712')}</Button>
      </div>
     </div>
-    <details className="rounded-xl border border-divider bg-surface-soft p-3">
-     <summary className="cursor-pointer text-ui-xs font-semibold">{tx('harness.view.default.instructions.ec6809')}</summary>
+    <Folded className="rounded-xl border border-divider bg-surface-soft p-3" summaryClassName="cursor-pointer text-ui-xs font-semibold" label={tx('harness.view.default.instructions.ec6809')}>
      <pre className="mt-3 max-h-60 overflow-auto whitespace-pre-wrap break-words text-ui-tiny leading-6 text-muted-strong">{current.default}</pre>
-    </details>
+    </Folded>
     <p className="text-ui-tiny text-muted">{tx('harness.saved.instructions.apply.from.the.next.model.58d5ab')}</p>
    </Panel>:<Panel className="p-6 text-ui-xs text-muted">{tx('harness.select.an.instruction.a40848')}</Panel>}
   </div>
