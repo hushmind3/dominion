@@ -99,7 +99,6 @@ function locationState(){
 export default function App(){
  const [{page,session,agent,provider,model},setRoute]=useState(locationState)
  const [chatRoute,setChatRoute]=useState(()=>{const route=locationState();return route.page==='chat'?route:{page:'chat' as PageId,session:undefined,agent:undefined,provider:undefined,model:undefined}})
- const [mode,setMode]=useState<'chat'|'rooms'>(()=>locationState().page==='rooms'?'rooms':'chat')
  const [visited,setVisited]=useState(()=>({chat:locationState().page!=='rooms',rooms:locationState().page==='rooms'}))
  const [chatDraft,setChatDraft]=useState(0)
  const [navCollapsed,setNavCollapsed]=useState(()=>{try{return localStorage.getItem('dominion.nav.collapsed')==='1'}catch{return false}})
@@ -132,8 +131,8 @@ export default function App(){
   return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync)}
  },[])
  useLayoutEffect(()=>{
-  if(page==='chat'){setChatRoute({page,session,agent,provider,model});setMode('chat');setVisited(previous=>previous.chat?previous:{...previous,chat:true})}
-  if(page==='rooms'){setMode('rooms');setVisited(previous=>previous.rooms?previous:{...previous,rooms:true})}
+  if(page==='chat'){setChatRoute({page,session,agent,provider,model});setVisited(previous=>previous.chat?previous:{...previous,chat:true})}
+  if(page==='rooms'){setVisited(previous=>previous.rooms?previous:{...previous,rooms:true})}
  },[page,session,agent,provider,model])
  const returnToChat=useCallback(()=>{
   const params=new URLSearchParams()

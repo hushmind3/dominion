@@ -403,6 +403,38 @@ pub(super) async fn request_approval_directed(
         Verdict::Ask => {}
     }
 
+    // Classifier escalation (blueprint §2.3): a configured local model may
+    // escalate Ask -> Deny on a strong harm signal. It can never allow;
+    // no model / no signal leaves the human approval path untouched.
+    if let Some(config) = crate::engine::classifier_model::ClassifierConfig::from_env() {
+        let risk = match outcome.risk {
+            RiskClass::Routine => "routine",
+            RiskClass::Sensitive => "sensitive",
+            RiskClass::Payment => "payment",
+        };
+        let fingerprint = {
+            use std::collections::hash_map::DefaultHasher;
+            use std::hash::{Hash, Hasher};
+            let mut hasher = DefaultHasher::new();
+            tool.hash(&mut hasher);
+            risk.hash(&mut hasher);
+            hasher.finish()
+        };
+        if crate::engine::classifier_model::escalates_to_deny(
+            &config, tool, risk, fingerprint,
+        )
+        .await
+            == Some(true)
+        {
+            state.store.audit("approval.denied_by_classifier", json!({
+                "sessionId": session_id, "tool": tool, "risk": risk,
+            }));
+            let _ = tx.send(json!({"type":"approval","id":Value::Null,"tool":tool,
+                "error": dominion_foundation::classifier::denial_message()}));
+            return false;
+        }
+    }
+
     let digest = args_digest(tool, args);
     let execution = state.store.get(crate::kinds::execution::EXECUTION, execution_id).unwrap_or(Value::Null);
     let task_id = execution["taskId"].as_str().unwrap_or("").to_string();

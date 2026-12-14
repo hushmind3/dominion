@@ -66,7 +66,6 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
  const [catalogModel,setCatalogModel]=useState('')
  const [catalogModelSearch,setCatalogModelSearch]=useState('')
  const [catalogModels,setCatalogModels]=useState<RemoteModel[]>([])
- const [catalogProviderId,setCatalogProviderId]=useState('')
  const [catalogBusy,setCatalogBusy]=useState(false)
  const catalogBrowseSeq=useRef(0)
  const initialCatalogApplied=useRef('')
@@ -324,7 +323,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
    }
    const blank=!key?providers.find(p=>p.baseUrl.replace(/\/$/,'')===baseUrl&&!p.model&&p.hasKey):undefined
    const saved=await post<{id:string}>('/api/providers',{id:blank?.id,name:entry.name+' · '+catalogModel,baseUrl,kind:catalogProviderKind(entry),apiKey:key||undefined,credentialSourceId:key?undefined:linked?.id,model:catalogModel,enabled:true,local:false,toolMode:'auto'})
-   setCatalogProviderId(saved.id)
+   
    setRegistered({providerId:saved.id,model:catalogModel,source:'catalog'})
    await onProviderAdded()
    setCatalogMessage('모델이 채팅에 등록됐습니다.')
@@ -504,11 +503,11 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
     <label className="flex items-center gap-1"><input type="checkbox" checked={providerMinModels} onChange={e=>{setProviderMinModels(e.target.checked);setProviderPage(0)}}/>모델 있는 업체만</label>
    </div>}
    {catalog.length>0&&<div className="mt-2 flex flex-wrap gap-2"><select aria-label="업체 정렬" value={providerSort} onChange={e=>{setProviderSort(e.target.value as 'name'|'models');setProviderPage(0)}} className="rounded-lg border px-3 py-2 text-ui-xs"><option value="name">이름순</option><option value="models">모델 많은 순</option></select>
-    <select aria-label="AI 업체 선택" value={catalogId} onChange={e=>{const id=e.target.value;setRegistered(null);setCatalogId(id);setCatalogModels([]);setCatalogModel('');setCatalogModelSearch('');setCatalogKey('');setCatalogProviderId('');setCatalogMessage('');void loadCatalogModels(id)}} className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-ui-xs">
+    <select aria-label="AI 업체 선택" value={catalogId} onChange={e=>{const id=e.target.value;setRegistered(null);setCatalogId(id);setCatalogModels([]);setCatalogModel('');setCatalogModelSearch('');setCatalogKey('');setCatalogMessage('');void loadCatalogModels(id)}} className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-ui-xs">
      <option value="">업체를 선택하세요</option>
      {visibleCatalog.map(p=><option key={p.id} value={p.id}>{p.name} ({p.models})</option>)}
     </select>
-    <div className="flex items-center gap-2 text-ui-xs"><button type="button" className="rounded border px-2 py-1" disabled={providerPage===0} onClick={()=>{catalogBrowseSeq.current++;setCatalogBusy(false);setProviderPage(p=>Math.max(0,p-1));setCatalogId('');setCatalogModels([]);setCatalogKey('');setCatalogModel('');setCatalogProviderId('')}}>이전</button><span>{providerPage+1} / {providerPageCount}</span><button type="button" className="rounded border px-2 py-1" disabled={providerPage+1>=providerPageCount} onClick={()=>{catalogBrowseSeq.current++;setCatalogBusy(false);setProviderPage(p=>p+1);setCatalogId('');setCatalogModels([]);setCatalogKey('');setCatalogModel('');setCatalogProviderId('')}}>다음</button></div>
+    <div className="flex items-center gap-2 text-ui-xs"><button type="button" className="rounded border px-2 py-1" disabled={providerPage===0} onClick={()=>{catalogBrowseSeq.current++;setCatalogBusy(false);setProviderPage(p=>Math.max(0,p-1));setCatalogId('');setCatalogModels([]);setCatalogKey('');setCatalogModel('');}}>이전</button><span>{providerPage+1} / {providerPageCount}</span><button type="button" className="rounded border px-2 py-1" disabled={providerPage+1>=providerPageCount} onClick={()=>{catalogBrowseSeq.current++;setCatalogBusy(false);setProviderPage(p=>p+1);setCatalogId('');setCatalogModels([]);setCatalogKey('');setCatalogModel('');}}>다음</button></div>
     <button type="button" disabled={catalogBusy||!catalogId} onClick={()=>void loadCatalogModels()} className="rounded-lg bg-brand px-3 py-2 text-ui-xs font-semibold text-white disabled:opacity-50">{catalogBusy?'조회 중…':'모델 조회 (키 불필요)'}</button>
    </div>}
    {catalogModels.length>0&&<div className="mt-3 rounded-xl border border-divider bg-white p-3">
