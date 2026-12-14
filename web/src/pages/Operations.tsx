@@ -19,7 +19,6 @@ const BackupPanel=lazy(()=>import('./operations/Backup').then(module=>({default:
 const ExecutionRecord=lazy(()=>import('../components/ExecutionInsights').then(module=>({default:module.ExecutionRecord})))
 const ExtensionRuntimeControls=lazy(()=>import('../components/ExtensionRuntimeControls').then(module=>({default:module.ExtensionRuntimeControls})))
 const RemoteWorkPanel=lazy(()=>import('../components/RemoteWorkPanel').then(module=>({default:module.RemoteWorkPanel})))
-const SparePhonePanel=lazy(()=>import('../components/SparePhonePanel').then(module=>({default:module.SparePhonePanel})))
 const TeamWorkflowPanel=lazy(()=>import('../components/TeamWorkflowPanel').then(module=>({default:module.TeamWorkflowPanel})))
 const QuarantinePanel=lazy(()=>import('../components/QuarantinePanel').then(module=>({default:module.QuarantinePanel})))
 const SessionProfilesPanel=lazy(()=>import('../components/SessionProfilesPanel').then(module=>({default:module.SessionProfilesPanel})))
@@ -120,7 +119,7 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
   </label>
  </Folded></Panel></>}
     
-    {settingsTab==='remote'&&<><Panel className="min-w-0 p-5"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><Folded className="mt-3" label={t('ops.adminToken')}><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)}/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action></Folded><RelayPanel/></Panel><Suspense fallback={null}><SparePhonePanel/></Suspense><Suspense fallback={null}><RemoteWorkPanel/></Suspense></>}
+    {settingsTab==='remote'&&<><Panel className="min-w-0 p-5"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><Folded className="mt-3" label={t('ops.adminToken')}><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)}/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action></Folded><RelayPanel/></Panel><Suspense fallback={null}><RemoteWorkPanel/></Suspense></>}
     {settingsTab==='backup'&&<Suspense fallback={null}><BackupPanel/></Suspense>}
     {settingsTab==='system'&&<><FoldedPanel label={tx('srchconn.connect.fast.search.acaabe')}><Suspense fallback={null}><SearchConnectPanel/></Suspense></FoldedPanel><FoldedPanel label={tx('sessprof.authentication.sessions.d66dde')}><Suspense fallback={null}><SessionProfilesPanel/></Suspense></FoldedPanel><FoldedPanel label={tx('quarantine.review.quarantined.mcp.tools.d31f8f')}><Suspense fallback={null}><QuarantinePanel/></Suspense></FoldedPanel>
      <FoldedPanel label={tx('ops.updates.4f72dd')}><Suspense fallback={null}><AppUpdatePanel/></Suspense></FoldedPanel>
