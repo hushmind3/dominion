@@ -309,4 +309,8 @@ export const uiExtraKo4 = {
   'stage33.usage': "사용량이 기록됐어요",
   'stage33.usage.estimated': "사용량이 대략 기록됐어요",
   'stage33.awaiting.review': "검토 대기 중",
+  'stage34.keys.imported': "연결 키를 가져왔어요.",
+  'stage34.runner.ready': "이 컴퓨터에서 실행할 수 있어요",
+  'stage34.downloading': "내려받는 중",
+  'stage34.checked': "확인했어요",
 } as const

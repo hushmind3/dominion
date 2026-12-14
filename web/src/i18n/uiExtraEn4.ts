@@ -309,4 +309,8 @@ export const uiExtraEn4 = {
   'stage33.usage': "Usage recorded",
   'stage33.usage.estimated': "Usage roughly recorded",
   'stage33.awaiting.review': "Awaiting review",
+  'stage34.keys.imported': "Imported the connection keys.",
+  'stage34.runner.ready': "Can run on this computer",
+  'stage34.downloading': "Downloading",
+  'stage34.checked': "Checked",
 } as const

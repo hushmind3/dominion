@@ -275,7 +275,7 @@ export function ModelHub(){
    const saved=await post<Provider&{importedCount?:number;skipped?:string[]}>('/api/providers/cli/import',{source})
    setSavedId(saved.id);await Promise.all([providers.reload(),cli.reload()]);refresh()
    if(source==='opencode-go')setLoginMessage(tx('models.saved.the.opencode.go.key.in.dominion.select.158be3'))
-   else if(saved.importedCount&&saved.importedCount>1)setLoginMessage(tx('models.imported.v0.api.keys.85ffda',{v0:saved.importedCount}))
+   else if(saved.importedCount&&saved.importedCount>1)setLoginMessage(tx('stage34.keys.imported'))
   }catch(e){setError((e as Error).message)}
   finally{setOauthBusy('')}
  }

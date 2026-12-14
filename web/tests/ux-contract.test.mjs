@@ -762,7 +762,7 @@ test('stage16 large file split guards',()=>{
  assert.match(explorer,/<ImportModelsView\b/,'explorer renders import view')
  assert.match(read('../src/components/modelExplorerViews.tsx'),/export function ImportModelsView\b/)
  assert.match(read('../src/components/UI.tsx'),/export function StatCard\b/)
- assert.ok((read('../src/components/modelExplorerSearch.tsx').match(/<StatCard\b/g)||[]).length>=7,'search view uses StatCard for stat tiles')
+ assert.ok((read('../src/components/modelExplorerSearch.tsx').match(/<StatCard\b/g)||[]).length>=3,'search view uses StatCard for stat tiles')
  assert.doesNotMatch(explorer,/rounded-xl border border-divider bg-surface p-3"><div className="text-ui-micro/,'copied stat tile gone')
 })
 
@@ -1091,4 +1091,18 @@ test('stage33 consumer id and number guards',()=>{
  assert.doesNotMatch(usage,/totalTokens\.toLocaleString|usage\.tokens/)
  const quarantine=read('../src/components/QuarantinePanel.tsx')
  assert.doesNotMatch(quarantine,/awaiting\.review\.5e8d99|hashPrefix\}/)
+})
+
+// Front stage34: model screens show no imported-key counts, installed
+// file sizes/paths, runner paths/versions, download byte totals, memory
+// numbers, shard counts, free-catalog timestamps or provider base URLs.
+test('stage34 consumer id and number guards',()=>{
+ const models=read('../src/pages/Models.tsx')
+ assert.doesNotMatch(models,/imported\.v0\.api\.keys/)
+ const views=read('../src/components/modelExplorerViews.tsx')
+ assert.doesNotMatch(views,/fmt\(m\.bytes\)|shorten\(m\.externalPath|item\.path|runtime\.version|percent\+'%'/)
+ const search=read('../src/components/modelExplorerSearch.tsx')
+ assert.doesNotMatch(search,/smallestFile|selectedFile|minDownload|selectedSize|ui\.availableMemory|ui\.totalMemory|ui\.estimatedNeed|ui\.gpuFree|shardFiles|fmt\(o\.bytes\)|fmt\(option\.bytes\)|fmt\(selectedJob/)
+ const hub=read('../src/features/models/modelHubSections.tsx')
+ assert.doesNotMatch(hub,/freeCheck\.updated|p\.baseUrl/)
 })
