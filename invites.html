@@ -591,6 +591,7 @@
       'card.anon': '익명', 'card.dead': '만료 처리됨',
       'toast.copied': '복사했습니다', 'toast.used': '사용 표시를 남겼습니다', 'toast.reported': '만료 신고를 접수했습니다', 'toast.posted': '등록했습니다',
       'err.code': '코드를 입력하세요.', 'err.svc': '서비스를 입력하세요.',
+      'err.load': '목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'err.retry': '다시 시도',
       'err.generic': '실패했습니다. 잠시 후 다시 시도하세요.',
       'err.dupe': '이미 등록된 코드입니다.', 'err.rate': '잠시 후 다시 시도하세요.',
       'ago.now': '방금 전', 'ago.min': '{n}분 전', 'ago.hour': '{n}시간 전', 'ago.day': '{n}일 전',
@@ -652,6 +653,7 @@
       'card.anon': 'anonymous', 'card.dead': 'marked expired',
       'toast.copied': 'Copied', 'toast.used': 'Marked as used', 'toast.reported': 'Report received', 'toast.posted': 'Posted',
       'err.code': 'Enter a code.', 'err.svc': 'Enter a service.',
+      'err.load': 'Could not load the list. Please try again in a moment.', 'err.retry': 'Try again',
       'err.generic': 'Something went wrong. Try again in a moment.',
       'err.dupe': 'That code is already posted.', 'err.rate': 'Please try again in a moment.',
       'ago.now': 'just now', 'ago.min': '{n}m ago', 'ago.hour': '{n}h ago', 'ago.day': '{n}d ago',
@@ -713,6 +715,7 @@
       'card.anon': '匿名', 'card.dead': '期限切れ扱い',
       'toast.copied': 'コピーしました', 'toast.used': '使用済みにしました', 'toast.reported': '報告を受け付けました', 'toast.posted': '投稿しました',
       'err.code': 'コードを入力してください。', 'err.svc': 'サービスを入力してください。',
+      'err.load': '一覧を読み込めませんでした。しばらくしてからもう一度お試しください。', 'err.retry': '再試行',
       'err.generic': '失敗しました。しばらくしてからもう一度お試しください。',
       'err.dupe': 'すでに登録されているコードです。', 'err.rate': 'しばらくしてからお試しください。',
       'ago.now': 'たった今', 'ago.min': '{n}分前', 'ago.hour': '{n}時間前', 'ago.day': '{n}日前',
@@ -774,6 +777,7 @@
       'card.anon': '匿名', 'card.dead': '標記為過期',
       'toast.copied': '已複製', 'toast.used': '已標記為使用', 'toast.reported': '已收到回報', 'toast.posted': '已張貼',
       'err.code': '請輸入邀請碼。', 'err.svc': '請輸入服務名稱。',
+      'err.load': '無法載入列表，請稍後再試一次。', 'err.retry': '重新載入',
       'err.generic': '失敗了，請稍後再試一次。',
       'err.dupe': '這個邀請碼已經有人張貼。', 'err.rate': '請稍後再試。',
       'ago.now': '剛剛', 'ago.min': '{n} 分鐘前', 'ago.hour': '{n} 小時前', 'ago.day': '{n} 天前',
@@ -973,6 +977,17 @@
       : '';
 
     if (!rows.length) {
+      if (state.err) {
+        var errBox = el('div', 'empty');
+        errBox.appendChild(el('p', 't', t('err.load')));
+        var retry = el('button', 'cp', t('err.retry'));
+        retry.type = 'button';
+        retry.style.marginTop = '12px';
+        retry.addEventListener('click', function () { load(); });
+        errBox.appendChild(retry);
+        listBox.appendChild(errBox);
+        return;
+      }
       var searching = !!q;
       var empty = el('div', 'empty');
       empty.appendChild(el('p', 't', searching ? t('empty.srch') : (state.items.length ? t('empty.t.filter') : t('empty.t'))));
