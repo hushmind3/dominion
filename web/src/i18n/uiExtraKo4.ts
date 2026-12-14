@@ -322,4 +322,6 @@ export const uiExtraKo4 = {
   'stage35.algo.latest': "최근 평가를 확인했어요",
   'stage35.golden.done': "검사를 마쳤어요",
   'stage35.details': "자세히 보기",
+  'stage36.pending': "확인할 승인이 있어요",
+  'stage36.attachment': "첨부 파일",
 } as const

@@ -1128,3 +1128,23 @@ test('stage35 consumer id and number guards',()=>{
  const stage=read('../src/components/StageHijPanels.tsx')
  assert.doesNotMatch(stage,/golden\.reportLine|golden\.ranAt|epochText\(item\.createdAt\)/)
 })
+
+// Front stage36: home, operations, job cards, plugin assistant, learning
+// records, memory evidence and room activity show no approval counts,
+// timestamps or raw attachment IDs; approval args sit behind a fold.
+test('stage36 consumer id and number guards',()=>{
+ const home=read('../src/pages/Home.tsx')
+ assert.doesNotMatch(home,/dashboard\.pendingApprovals|formatDateTime\(job\.createdAt\)/)
+ const ops=read('../src/pages/Operations.tsx')
+ assert.doesNotMatch(ops,/formatDateTime\(execution\.startedAt\)|formatDateTime\(a\.created/)
+ const card=read('../src/components/JobWorkflowCard.tsx')
+ assert.doesNotMatch(card,/formatDateTime\(job\.createdAt\)/)
+ const assistant=read('../src/pages/extensions/PluginAssistant.tsx')
+ assert.match(assistant,/Folded[^>]*stage35\.details/)
+ const records=read('../src/pages/memory/LearningRecords.tsx')
+ assert.doesNotMatch(records,/last\.seen|recorded\.at|last\.observed|rolled\.back\.at/)
+ const memory=read('../src/pages/Memory.tsx')
+ assert.doesNotMatch(memory,/displayTime|attachmentName\|\|id/)
+ const transcript=read('../src/pages/rooms/RoomTranscript.tsx')
+ assert.doesNotMatch(transcript,/stamp\(job\.createdAt\)/)
+})

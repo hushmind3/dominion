@@ -1,4 +1,3 @@
-import {formatDateTime} from '../../i18n'
 import {useState} from 'react'
 import {post} from '../../api'
 import {Button} from '../../components/Primitives'
@@ -15,10 +14,6 @@ const sources=[
 const str=(value:any)=>typeof value==='string'?value:typeof value==='number'?String(value):''
 const list=(value:any)=>Array.isArray(value)?value.map(str).filter(Boolean):[]
 const facts=(items:[string,string][])=>items.filter(([,value])=>!!value) as [string,string][]
-const when=(value:any)=>{
- const text=str(value)
- return text&&Number.isFinite(Date.parse(text))?formatDateTime(text):text
-}
 const fallback=(rec:Rec,index:number):Row=>({
  key:str(rec.id)||String(index),
  title:str(rec.name)||str(rec.title)||str(rec.text)||str(rec.lesson)||tx('learnrec.record.d84b6f'),
@@ -34,8 +29,6 @@ const experience=(rec:Rec,index:number):Row=>({
  facts:facts([
   [tx('learnrec.avoid.8ef4da'),str(rec.avoid)],
   [tx('learnrec.tools.b80ec2'),list(rec.tools).join(', ')],
-  [tx('learnrec.last.seen.ae9ecf'),when(rec.lastSeenAt)],
-  [tx('learnrec.recorded.at.8c400c'),when(rec.createdAt)],
  ]),
  raw:rec,
 })
@@ -45,8 +38,6 @@ const improvement=(rec:Rec,index:number):Row=>({
  tags:[str(rec.kind),str(rec.status),str(rec.evidenceGrade),str(rec.rollout)].filter(Boolean),
  facts:facts([
   [tx('learnrec.rationale.5d00ad'),str(rec.rationale)],
-  [tx('learnrec.last.observed.9c3d48'),when(rec.lastObservedAt)],
-  [tx('learnrec.rolled.back.at.5b4885'),when(rec.rolledBackAt)],
   [tx('learnrec.reason.63c279'),str(rec.reason)],
  ]),
  raw:rec,

@@ -322,4 +322,6 @@ export const uiExtraEn4 = {
   'stage35.algo.latest': "Latest evaluation checked",
   'stage35.golden.done': "Check finished",
   'stage35.details': "View details",
+  'stage36.pending': "Approvals are waiting for review",
+  'stage36.attachment': "Attachment",
 } as const

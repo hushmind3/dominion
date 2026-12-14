@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {Check,MessageSquare,Square,Send,Workflow} from 'lucide-react'
 import {post} from '../api'
-import {useLocale,t,formatDateTime} from '../i18n'
+import {useLocale,t} from '../i18n'
 import {translateError} from '../i18n/errors'
 import {StatusPill} from './StatusPill'
 import {Panel,useRemote} from './UI'
@@ -84,7 +84,6 @@ export function JobWorkflowCard({job,onChanged}:{job:WorkflowJob;onChanged:()=>v
      <StatusPill status={job.status||'unknown'}/>
     </div>
     <p className="mt-1 whitespace-pre-wrap break-words text-ui-xs leading-5 text-ink-muted">{title}</p>
-    {job.createdAt&&<time className="mt-1 block text-ui-micro text-muted">{formatDateTime(job.createdAt)}</time>}
     {job.input?.externalRuntime&&<span className="mt-1 inline-block rounded-md bg-surface-warm px-2 py-0.5 text-ui-micro text-ink-muted">{job.input.externalRuntime}</span>}
     {job.error&&<p role="alert" className="mt-2 break-words text-ui-tiny text-status-danger">{redactInlineCredentials(translateError(job.error))}</p>}
     <div className="mt-2 flex flex-wrap items-center gap-2">
