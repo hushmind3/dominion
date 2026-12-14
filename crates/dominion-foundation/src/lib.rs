@@ -5,6 +5,7 @@
 //! the local engine identity proof. Nothing here depends on the product
 //! crate, so these modules can be reused or replaced independently.
 pub mod admission;
+pub mod arg_lattice;
 pub mod budget_ledger;
 pub mod classifier;
 pub mod config;
