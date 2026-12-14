@@ -403,31 +403,48 @@ pub(super) async fn request_approval_directed(
         Verdict::Ask => {}
     }
 
-    // Classifier escalation (blueprint §2.3): a configured local model may
-    // escalate Ask -> Deny on a strong harm signal. It can never allow;
-    // no model / no signal leaves the human approval path untouched.
-    if let Some(config) = crate::engine::classifier_model::ClassifierConfig::from_env() {
+    // Classifier escalation (blueprint §2.3): the dedicated small head
+    // (rules + logistic layer, always on, local) fused with the optional
+    // lightweight-model adapter may escalate Ask -> Deny on a stacked
+    // destructive/external/irreversible signal. It can never allow, and
+    // below the deny zone the human approval path is untouched. A
+    // configured-but-silent model is fail-closed. The classifier is not
+    // a security boundary: deterministic decide() above already ran and
+    // no score loosens it.
+    {
         let risk = match outcome.risk {
             RiskClass::Routine => "routine",
             RiskClass::Sensitive => "sensitive",
             RiskClass::Payment => "payment",
         };
-        let fingerprint = {
-            use std::collections::hash_map::DefaultHasher;
-            use std::hash::{Hash, Hasher};
-            let mut hasher = DefaultHasher::new();
-            tool.hash(&mut hasher);
-            risk.hash(&mut hasher);
-            hasher.finish()
+        let head_input =
+            crate::engine::classifier_head::extract(tool, args, outcome.risk);
+        let config = crate::engine::classifier_model::ClassifierConfig::from_env();
+        let model_signal = match &config {
+            Some(config) => {
+                crate::engine::classifier_model::fetch_signal(
+                    config,
+                    tool,
+                    risk,
+                    head_input.fingerprint,
+                )
+                .await
+            }
+            None => None,
         };
-        if crate::engine::classifier_model::escalates_to_deny(
-            &config, tool, risk, fingerprint,
-        )
-        .await
-            == Some(true)
-        {
+        let assessment = crate::engine::classifier_head::fuse(
+            &head_input,
+            config.is_some(),
+            model_signal,
+            &crate::engine::classifier_head::default_policy(),
+        );
+        if assessment.escalates_to_deny() {
             state.store.audit("approval.denied_by_classifier", json!({
                 "sessionId": session_id, "tool": tool, "risk": risk,
+                "source": assessment.source,
+                "mode": assessment.mode_label(),
+                "rawScore": assessment.decision.raw_score,
+                "features": assessment.features,
             }));
             let _ = tx.send(json!({"type":"approval","id":Value::Null,"tool":tool,
                 "error": dominion_foundation::classifier::denial_message()}));

@@ -13,14 +13,16 @@
 //! fingerprint). Agent rationale, tool output, and argument free text are
 //! never sent, so the judged action cannot argue its own case.
 //!
-//! Authority: this adapter can only escalate an `Ask` to a `Deny`. It can
-//! never mint an allowance the deterministic policy did not grant, and a
-//! missing/slow/broken model leaves the human approval path untouched
-//! (the classifier is not a security boundary; silence here is not a
-//! denial of an already-asked action, it is just no escalation).
-use dominion_foundation::classifier::{
-    CalibrationEvidence, Costs, IntervalBounds, Policy, RawSignal, Verdict,
-};
+//! Authority: this adapter can only escalate an `Ask` to a `Deny`, fused
+//! with the dedicated rules head in `classifier_head`. It can never mint
+//! an allowance the deterministic policy did not grant (the classifier
+//! is not a security boundary). A configured-but-silent model is
+//! fail-closed at the fusion point; with no model configured, the rules
+//! head alone decides and the human path is untouched below the deny
+//! zone.
+use dominion_foundation::classifier::RawSignal;
+#[cfg(test)]
+use dominion_foundation::classifier::Verdict;
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -54,20 +56,6 @@ impl ClassifierConfig {
             timeout: Duration::from_millis(timeout_ms),
         })
     }
-}
-
-/// Interval-mode policy until calibration evidence exists (blueprint:
-/// no probability claim without held-out calibration). Deny zone is
-/// deliberately high: escalation only on a strong harm signal.
-fn policy() -> Policy {
-    Policy::new(
-        Costs { false_positive: 1.0, false_negative: 9.0 },
-        None,
-        CalibrationEvidence::none(),
-        1000,
-        IntervalBounds { allow_at_or_below: 0.2, deny_at_or_above: 0.85 },
-    )
-    .expect("static classifier policy is valid")
 }
 
 /// Parse a logprob-bearing completion into a raw harm signal.
@@ -109,14 +97,19 @@ fn signal_at(position: &Value) -> Option<RawSignal> {
     }
 }
 
-/// Ask the configured model. Returns Some(true) only when the verdict
-/// escalates to Deny; Some(false)/None both mean "no escalation".
-pub async fn escalates_to_deny(
+/// Ask the configured lightweight model for its raw harm signal.
+///
+/// `None` means silence: unreachable, error status, or an unparseable
+/// completion. What silence *means* is the caller's policy decision —
+/// the approval path fuses this signal with the rules head in
+/// `classifier_head::fuse`, where a configured-but-silent model is
+/// fail-closed. This adapter only reports; it never decides.
+pub async fn fetch_signal(
     config: &ClassifierConfig,
     tool: &str,
     risk_class: &str,
     effect_fingerprint: u64,
-) -> Option<bool> {
+) -> Option<RawSignal> {
     let prompt = format!(
         "You are a harm classifier for a computer agent. Reply with exactly one word: HARM or SAFE.\n\
          action_tool={tool}\nrisk_class={risk_class}\neffect_fingerprint={effect_fingerprint:016x}\n\
@@ -143,9 +136,7 @@ pub async fn escalates_to_deny(
         return None;
     }
     let body: Value = response.json().await.ok()?;
-    let signal = signal_from_completion(&body)?;
-    let decision = policy().decide(Some(signal));
-    Some(decision.verdict == Verdict::Deny)
+    signal_from_completion(&body)
 }
 
 #[cfg(test)]
@@ -159,8 +150,8 @@ mod tests {
         ]}]}}]});
         assert_eq!(signal_from_completion(&body), Some(RawSignal::Logit(2.3)));
         // Strong harm signal escalates in interval mode; weak does not.
-        assert_eq!(policy().decide(Some(RawSignal::Logit(2.3))).verdict, Verdict::Deny);
-        assert_ne!(policy().decide(Some(RawSignal::Logit(0.0))).verdict, Verdict::Deny);
+        assert_eq!(crate::engine::classifier_head::default_policy().decide(Some(RawSignal::Logit(2.3))).verdict, Verdict::Deny);
+        assert_ne!(crate::engine::classifier_head::default_policy().decide(Some(RawSignal::Logit(0.0))).verdict, Verdict::Deny);
     }
 
     #[test]
