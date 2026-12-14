@@ -288,6 +288,15 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/ageMin\(job\.updatedAt\)>=10/)
  assert.match(tray,/runningSpan\(job,en\)/)
  assert.doesNotMatch(tray,/멈췄|stuck/)
+ // Loop46: stopping is offered where the work is seen. Only the
+ // statuses the server can cancel get a button, confirm comes first,
+ // and a user-stopped job is labelled stopped — never done or failed.
+ assert.match(tray,/job\.status==='queued'\|\|job\.status==='running'/)
+ assert.match(tray,/post\('\/api\/jobs\/'\+encodeURIComponent\(job\.id\)\+'\/cancel',\{\}\)/)
+ assert.match(tray,/이 작업을 중단하시겠습니까/)
+ assert.match(tray,/중단됐어요/)
+ assert.match(tray,/fresh\('cancelled'\)\?'stopped'/)
+ assert.match(tray,/outcome!=='done'&&outcome!=='stopped'/) // stopped self-clears like done
  assert.ok(tray.indexOf('approvals.slice(0,3)')<tray.indexOf('rows.map(job=>'))
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')

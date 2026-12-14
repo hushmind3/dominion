@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
-import {Check,ChevronDown,Hand,LoaderCircle,TriangleAlert} from 'lucide-react'
-import {get,resolveApproval,type Approval} from '../api'
+import {Check,ChevronDown,Hand,LoaderCircle,Square,TriangleAlert} from 'lucide-react'
+import {get,post,resolveApproval,type Approval} from '../api'
 import {useLocale} from '../i18n'
 import {Button} from './Primitives'
 
@@ -66,7 +66,7 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
  // the tray returns to rendering nothing. Failure is different: it
  // needs the user, so it stays until they look, and never wears the
  // done label. No setting, no numbers to type.
- const [outcome,setOutcome]=useState<'done'|'failed'|null>(null)
+ const [outcome,setOutcome]=useState<'done'|'failed'|'stopped'|null>(null)
  const wasRunning=useRef(running)
  const load=useCallback(async():Promise<TrayJob[]>=>{
   try{
@@ -95,22 +95,36 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
   catch(err){setError((err as Error).message)}
   finally{await loadApprovals();setBusyId('')}
  }
+ // Stopping is offered where the work is seen: a quiet long run can be
+ // halted from its tray row without hunting through operations. The
+ // server only cancels queued/running jobs, so the button follows the
+ // same rule; confirm first, server is authoritative, no optimistic
+ // removal, and a stopped job is never reported as a failure.
+ const stop=async(job:TrayJob)=>{
+  if(busyId)return
+  if(!window.confirm(en?'Stop this task?':'이 작업을 중단하시겠습니까?'))return
+  setBusyId(job.id);setError('')
+  try{await post('/api/jobs/'+encodeURIComponent(job.id)+'/cancel',{})}
+  catch(err){setError((err as Error).message)}
+  finally{await load();setBusyId('')}
+ }
  useEffect(()=>{
   if(wasRunning.current>0&&running===0&&pending===0){
    // A parallel sibling may have failed while another finished last;
    // any failure stamped in the last two minutes wins the label.
    void load().then(rows=>{
     const recent=Date.now()-120000
-    const failed=rows.some(job=>job.status==='failed'
+    const fresh=(status:string)=>rows.some(job=>job.status===status
      &&Date.parse(stamp(job)||'')>=recent)
-    setOutcome(failed?'failed':'done')
+    // A job the user just stopped is neither done nor failed.
+    setOutcome(fresh('failed')?'failed':fresh('cancelled')?'stopped':'done')
    })
   }
   if(running>0||pending>0)setOutcome(null)
   wasRunning.current=running
  },[running,pending,load])
  useEffect(()=>{
-  if(outcome!=='done')return
+  if(outcome!=='done'&&outcome!=='stopped')return
   const timer=window.setTimeout(()=>setOutcome(null),60000)
   return()=>window.clearTimeout(timer)
  },[outcome])
@@ -124,6 +138,7 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
   pending>0?(en?`Needs approval ${pending}`:`승인 대기 ${pending}`):'',
   running>0?(en?`Working ${running}`:`작업 중 ${running}`):'',
   outcome==='done'&&running===0&&pending===0?(en?'Done':'완료됐어요'):'',
+  outcome==='stopped'&&running===0&&pending===0?(en?'Stopped':'중단됐어요'):'',
   outcome==='failed'&&running===0&&pending===0?(en?'Needs a look':'확인이 필요해요'):'',
  ].filter(Boolean).join(' · ')
  const rows=[...jobs]
@@ -149,6 +164,8 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
     ?<TriangleAlert size={15} className="shrink-0"/>
     :outcome==='done'&&running===0
     ?<Check size={15} className="shrink-0"/>
+    :outcome==='stopped'&&running===0
+    ?<Square size={15} className="shrink-0"/>
     :pending>0
     ?<Hand size={15} className="shrink-0"/>
     :<LoaderCircle size={15} className={'shrink-0 '+(running>0?'animate-spin':'')}/>}
@@ -183,12 +200,18 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
    {rows.map(job=>{
     const session=job.sessionId||job.input?.sessionId
     const title=job.input?.goal||job.input?.prompt||(en?'Agent task':'에이전트 작업')
-    return <button key={job.id} type="button"
-     onClick={()=>session?onOpenSession(session):onOpenOperations()}
-     className="block w-full py-2 text-left">
-     <span className="block truncate text-ui-xs text-ink-muted">{title}</span>
-     <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)+runningSpan(job,en)}</span>
-    </button>
+    const stoppable=job.status==='queued'||job.status==='running'
+    return <div key={job.id} className="flex items-start gap-2 py-2">
+     <button type="button"
+      onClick={()=>session?onOpenSession(session):onOpenOperations()}
+      className="min-w-0 flex-1 text-left">
+      <span className="block truncate text-ui-xs text-ink-muted">{title}</span>
+      <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)+runningSpan(job,en)}</span>
+     </button>
+     {stoppable&&<Button variant="secondary" size="sm" type="button"
+       disabled={!!busyId} onClick={()=>void stop(job)}>
+       {en?'Stop':'중단'}</Button>}
+    </div>
    })}
    {!rows.length&&<p className="py-2 text-ui-xs text-muted">{en?'Loading…':'불러오는 중…'}</p>}
    <button type="button" onClick={onOpenOperations}
