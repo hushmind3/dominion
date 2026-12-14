@@ -115,8 +115,23 @@ fn work_status_message_at(
     if rows.is_empty() && approvals.is_empty() {
         return "지금 도는 작업은 없어. 시키면 바로 시작할게.".into();
     }
+    let span = |min: i64| {
+        if min < 60 { format!("{min}분째") } else { format!("{}시간째", min / 60) }
+    };
+    // The age of the oldest pending approval, not the count, is
+    // what says whether the human side is keeping up: four items
+    // waiting an hour is a stuck queue, twenty fresh ones is not.
+    // The head names it once the wait is real (ten minutes, the
+    // same quiet threshold as active rows), so asking by talking
+    // hears the cost of ignoring the queue without opening it.
+    let oldest_wait = approvals.iter()
+        .filter_map(|a| a["requestedAt"].as_str().or_else(|| a["createdAt"].as_str())
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|t| (now - t.with_timezone(&chrono::Utc)).num_minutes()))
+        .max().filter(|m| *m >= 10);
     let head = if !approvals.is_empty() {
-        format!("네 결정이 필요한 게 {}개 있어. 허용할지 말해줘.{}", approvals.len(),
+        format!("네 결정이 필요한 게 {}개 있어.{} 허용할지 말해줘.{}", approvals.len(),
+            oldest_wait.map(|m| format!(" 가장 오래 기다린 건 {}야.", span(m))).unwrap_or_default(),
             if active > 0 { format!(" 작업 {active}개는 멈추지 않고 도는 중이야.") } else { String::new() })
     } else if active > 0 {
         format!("작업 {active}개 도는 중이야. 멈추지 않고 계속하고 있어.")
@@ -132,9 +147,6 @@ fn work_status_message_at(
     let mut waiting: Vec<&Value> = approvals.iter().collect();
     waiting.sort_by_key(|v| v["requestedAt"].as_str()
         .or_else(|| v["createdAt"].as_str()).unwrap_or("9999").to_string());
-    let span = |min: i64| {
-        if min < 60 { format!("{min}분째") } else { format!("{}시간째", min / 60) }
-    };
     let mut lines: Vec<String> = waiting.iter().take(3).map(|a| {
         let effect = a["card"]["effect"].as_str().unwrap_or("결정이 필요한 일").trim();
         let short: String = effect.chars().take(40).collect();
@@ -759,6 +771,14 @@ mod tests {
         assert!(msg.contains("60분째 기다리는 중") || msg.contains("1시간째 기다리는 중"), "{msg}");
         assert!(!msg.contains("새 결정"), "{msg}");
         assert!(msg.contains("1건 더 있어"), "{msg}");
+        // The head names the oldest wait, not just the count: an
+        // hour-old approval is a stuck queue even at four items.
+        // A fresh queue stays quiet about age.
+        assert!(msg.contains("가장 오래 기다린 건 1시간째야"), "{msg}");
+        let fresh = vec![json!({"status":"pending","requestedAt":"2026-12-14T09:29:00Z",
+            "card":{"effect":"방금 결정"}})];
+        let msg = work_status_message_at(&[], &fresh, now);
+        assert!(!msg.contains("가장 오래 기다린"), "{msg}");
         // Spoken failure says why in plain words; the raw error
         // (which can carry addresses or keys) is never echoed.
         let failed = vec![
