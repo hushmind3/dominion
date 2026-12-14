@@ -1654,10 +1654,16 @@ mod tests {
         assert_eq!(active.iter().map(|v|v["id"].as_str().unwrap()).collect::<Vec<_>>(),["j010","j020","j030"]);
         assert_eq!(store.active_job_count().unwrap(),3,
             "status polling must exclude historical completed jobs");
+        store.put(crate::kinds::job::JOB,&json!({"id":"j-plan","status":"planning"})).unwrap();
+        store.put(crate::kinds::job::JOB,&json!({"id":"j-review","status":"needs_review"})).unwrap();
+        assert_eq!(store.active_job_count().unwrap(),4,
+            "planning work is still work in progress, not idle");
+        assert_eq!(store.needs_you_job_count().unwrap(),1,
+            "halted-for-a-person work stays counted until resolved");
         let conn=store.conn.lock().unwrap();
         let plan:String=conn.query_row("EXPLAIN QUERY PLAN SELECT data FROM records WHERE kind='job' AND json_extract(data,'$.status') IN ('queued','running')",[],|r|r.get(3)).unwrap();
         assert!(plan.contains("idx_job_active_status"),"{plan}");
-        assert_eq!(conn.query_row("SELECT COUNT(*) FROM records WHERE kind='job'",[],|r|r.get::<_,u64>(0)).unwrap(),500);
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM records WHERE kind='job'",[],|r|r.get::<_,u64>(0)).unwrap(),502);
     }
 
     #[test]

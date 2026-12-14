@@ -97,6 +97,7 @@ pub async fn benchmark_identity(State(state): State<AppState>) -> Json<Value> {
 
 pub async fn status(State(state): State<AppState>) -> Json<Value> {
     let running=state.store.active_job_count().unwrap_or(0);
+    let needs_you=state.store.needs_you_job_count().unwrap_or(0);
     Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "runtime": "rust",
@@ -111,6 +112,7 @@ pub async fn status(State(state): State<AppState>) -> Json<Value> {
         "skills": state.store.count(crate::kinds::agent::SKILL),
         "memories": state.store.count(crate::kinds::memory::MEMORY),
         "jobs": running,
+        "needsYou": needs_you,
         "executions": state.store.count(crate::kinds::execution::EXECUTION),
         "workspace": state.config.workspace.to_string_lossy(),
         "data": state.config.data_dir.to_string_lossy(),

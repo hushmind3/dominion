@@ -77,8 +77,8 @@ const runningSpan=(job:TrayJob,en=false)=>{
  * steering stay in operations — this surface only answers "what is
  * happening right now" at a glance.
  */
-export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOperations}:{
- running:number;pending:number;collapsed:boolean
+export function BackgroundTray({running,pending,needsYou,collapsed,onOpenSession,onOpenOperations}:{
+ running:number;pending:number;needsYou:number;collapsed:boolean
  onOpenSession:(id:string)=>void;onOpenOperations:()=>void
 }){
  const en=useLocale()==='en'
@@ -198,9 +198,14 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
   const timer=window.setInterval(()=>{void load();void loadApprovals()},5000)
   return()=>window.clearInterval(timer)
  },[open,running,load,loadApprovals])
- if(running===0&&pending===0&&!outcome)return null
+ // Halted-for-a-person work persists until resolved, not for two
+ // minutes: needsYou comes from the server count, so an old review
+ // or uncertain outcome never vanishes from the glance while the
+ // spoken status still names it.
+ if(running===0&&pending===0&&needsYou===0&&!outcome)return null
  const label=[
   pending>0?(en?`Needs approval ${pending}`:`승인 대기 ${pending}`):'',
+  needsYou>0?(en?`Needs a look ${needsYou}`:`확인 필요 ${needsYou}`):'',
   running>0?(en?`Working ${running}`:`작업 중 ${running}`):'',
   outcome==='done'&&running===0&&pending===0?(en?'Done':'완료됐어요'):'',
   outcome==='stopped'&&running===0&&pending===0?(en?'Stopped':'중단됐어요'):'',
@@ -231,7 +236,7 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
     setOpen(!open)
    }}
    className={'flex h-9 w-full items-center gap-2 rounded-xl px-3 text-left text-ui-sm text-muted-strong transition-colors hover:bg-surface-hover hover:text-ink '+(collapsed?'md:justify-center md:gap-0 md:px-0':'')}>
-   {outcome==='failed'&&running===0&&pending===0
+   {(outcome==='failed'||needsYou>0)&&running===0&&pending===0
     ?<TriangleAlert size={15} className="shrink-0"/>
     :outcome==='done'&&running===0
     ?<Check size={15} className="shrink-0"/>

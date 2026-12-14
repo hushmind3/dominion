@@ -263,7 +263,7 @@ test('catalog is a quiet ranked list, not a stuffed card grid',()=>{
 // while active, and active-first rows only when expanded.
 test('background tray stays quiet and chat-first',()=>{
  const tray=read('../src/components/BackgroundTray.tsx')
- assert.match(tray,/if\(running===0&&pending===0&&!outcome\)return null/)
+ assert.match(tray,/if\(running===0&&pending===0&&needsYou===0&&!outcome\)return null/)
  assert.match(tray,/완료됐어요/)
  assert.match(tray,/outcome!=='done'/) // only done self-clears
  assert.match(tray,/setTimeout\(\(\)=>setOutcome\(null\),60000\)/)
@@ -347,7 +347,11 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/interrupted:en\?'Resume needed':'재개 필요'/)
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')
- assert.match(shell,/<BackgroundTray running=\{running\} pending=\{pending\}/)
+ assert.match(shell,/<BackgroundTray running=\{running\} pending=\{pending\} needsYou=\{needsYou\}/)
+ // Loop58: halted work persists in the glance until resolved — the
+ // server counts it, so it cannot vanish two minutes after stopping
+ // while spoken status still names it.
+ assert.match(tray,/확인 필요 \$\{needsYou\}/)
  assert.match(shell,/const count=entry\.id==='settings'\?pending:0/)
 })
 

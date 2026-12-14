@@ -39,7 +39,24 @@ impl Store {
         let count=conn.query_row(
             "SELECT COUNT(*) FROM records
              WHERE kind='job'
-               AND json_extract(data,'$.status') IN ('queued','running')",
+               AND json_extract(data,'$.status')
+                   IN ('queued','running','planning','reviewing','repairing')",
+            [],|row|row.get::<_,i64>(0)
+        ).map_err(|error|error.to_string())?;
+        Ok(count.max(0) as usize)
+    }
+
+    /// Halted-for-a-person jobs (evidence review, resume, uncertain
+    /// outcome, approval) stay visible in the tray until resolved;
+    /// they are not running, so the active count alone would hide
+    /// them the moment parallel work ends.
+    pub fn needs_you_job_count(&self) -> Result<usize, String> {
+        let conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let count=conn.query_row(
+            "SELECT COUNT(*) FROM records
+             WHERE kind='job'
+               AND json_extract(data,'$.status')
+                   IN ('needs_review','interrupted','in_doubt','awaiting_approval')",
             [],|row|row.get::<_,i64>(0)
         ).map_err(|error|error.to_string())?;
         Ok(count.max(0) as usize)
