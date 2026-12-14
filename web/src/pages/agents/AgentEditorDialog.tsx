@@ -2,7 +2,7 @@ import { Bot, Save, X } from "lucide-react";
 import { Agent, Provider } from "../../api";
 import { DialogBackdrop, DialogPanel } from "../../components/Dialog";
 import { ModelPicker } from "../../components/ModelPicker";
-import { Button, SelectInput, TextArea, TextInput } from "../../components/Primitives";
+import { Button, PresetChoice, SelectInput, TextArea, TextInput } from "../../components/Primitives";
 import { ReasoningSelect } from "../../components/ReasoningSelect";
 import { Action, FormField, Notice } from "../../components/UI";
 import { useProviderModels } from "../../hooks/useProviderModels";
@@ -93,15 +93,19 @@ export function AgentEditorDialog({ edit, setEdit, error, setError, saving, enab
           <ReasoningSelect value={edit.reasoningEffort||""} onChange={reasoningEffort=>setEdit({...edit,reasoningEffort,thinking:undefined})} model={editModels.value.find(item=>item.id===(edit.model||editProvider?.model))} requireCatalog={editProvider?.kind==='codex'} disabled={saving}/>
         </FormField>
         <FormField label={t('agents.maxUtterances')} hint={t('agents.maxUtterancesHint')}>
-          <TextInput
-            type="number"
-            min={0}
-            max={1000}
-            value={edit.maxUtterances ?? 0}
-            onChange={(e) => {
-              const value = Math.min(1000, Math.max(0, Number(e.target.value) || 0));
-              setEdit({ ...edit, maxUtterances: value > 0 ? value : undefined });
+          <PresetChoice
+            ariaLabel={t('agents.maxUtterances')}
+            value={String(edit.maxUtterances ?? 0)}
+            disabled={saving}
+            onChange={(value) => {
+              const count = Number(value) || 0;
+              setEdit({ ...edit, maxUtterances: count > 0 ? count : undefined });
             }}
+            options={[
+              { value: "1", label: t('preset.one') },
+              { value: "3", label: t('preset.three') },
+              { value: "0", label: t('preset.unlimited') },
+            ]}
           />
         </FormField>
         <FormField

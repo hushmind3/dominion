@@ -11,5 +11,17 @@ export const Button=forwardRef<HTMLButtonElement,ButtonProps>(function Button({c
 export const TextInput=forwardRef<HTMLInputElement,React.InputHTMLAttributes<HTMLInputElement>>(function TextInput({className='',type='text',...props},ref){const special=['checkbox','radio','range','color','file','hidden'].includes(type);return <input ref={ref} type={type} className={[!special&&field,className].filter(Boolean).join(' ')} {...props}/>})
 export const TextArea=forwardRef<HTMLTextAreaElement,React.TextareaHTMLAttributes<HTMLTextAreaElement>>(function TextArea({className='',...props},ref){return <textarea ref={ref} className={[field,'min-h-20 resize-y',className].join(' ')} {...props}/>})
 export const SelectInput=forwardRef<HTMLSelectElement,React.SelectHTMLAttributes<HTMLSelectElement>>(function SelectInput({className='',...props},ref){return <select ref={ref} className={[field,'cursor-pointer',className].join(' ')} {...props}/>})
+// Consumer settings never ask for typed numbers (loop14): the operator
+// picks a named preset and the system maps it to a value.
+export function PresetChoice({options,value,onChange,ariaLabel,disabled}:{
+ options:Array<{value:string;label:string}>;value:string;
+ onChange:(value:string)=>void;ariaLabel?:string;disabled?:boolean}){
+ return <div role="group" aria-label={ariaLabel} className="flex flex-wrap gap-1.5">
+  {options.map(option=><Button key={option.value} size="sm" type="button"
+   variant={value===option.value?'primary':'secondary'} disabled={disabled}
+   aria-pressed={value===option.value}
+   onClick={()=>onChange(option.value)}>{option.label}</Button>)}
+ </div>
+}
 export const DataTable=forwardRef<HTMLTableElement,React.TableHTMLAttributes<HTMLTableElement>>(function DataTable({className='',...props},ref){return <table ref={ref} className={['w-full border-collapse text-left text-ui-xs text-ink-soft',className].join(' ')} {...props}/>})
 export function PageContainer({children,className=''}:{children:React.ReactNode;className?:string}){return <div className={['w-full min-w-0 px-4 py-5 lg:py-6',className].join(' ')}>{children}</div>}

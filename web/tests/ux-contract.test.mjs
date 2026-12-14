@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {readFileSync,readdirSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {resolve,dirname} from 'node:path'
 
@@ -180,4 +180,18 @@ test('first screen onboards into groups, headers hide settings and jargon',()=>{
  const chat=read('../src/pages/Chat.tsx')
  assert.match(chat,/\{\(runtime\.status==='ready'\|\|unloading\)&&<Button[^>]*chat\.unload/)
  assert.doesNotMatch(chat,/disabled=\{unloading\|\|runtime\.status!=='ready'\}/)
+})
+
+// Loop14 consumer contract: settings never ask the user to type a
+// number. Limits are named presets (connect/allow style buttons);
+// the system maps the preset to a value.
+test('no numeric inputs anywhere in the consumer UI',()=>{
+ const walk=(path)=>readdirSync(resolve(dir,path),{withFileTypes:true})
+  .flatMap(entry=>entry.isDirectory()?walk(`${path}/${entry.name}`)
+   :entry.name.endsWith('.tsx')?[`${path}/${entry.name}`]:[])
+ for(const file of walk('../src')){
+  assert.doesNotMatch(read(file),/type="number"|type="range"|inputMode="numeric"/,
+   `${file}: typed number setting`)
+ }
+ assert.match(read('../src/components/Primitives.tsx'),/export function PresetChoice/)
 })

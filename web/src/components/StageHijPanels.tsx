@@ -3,7 +3,7 @@ import {Accessibility,Activity,Copy,HeartPulse,Inbox,Play,RefreshCw,ShieldCheck,
 import {apiFetch,get,post} from '../api'
 import {SseFrameDecoder} from '../sseFrames'
 import {formatDateTime,t,useLocale} from '../i18n'
-import {Button,SelectInput,TextInput} from './Primitives'
+import {Button,PresetChoice,SelectInput,TextInput} from './Primitives'
 import {FormField,useRemote} from './UI'
 import {
  accessibilityBackendKo,accessibilityPermissionKo,approvalHealth,
@@ -506,10 +506,19 @@ export function EnginePanel(){
     <FormField label={t('stage.promo.cacheCheckedOn')}>
      <TextInput type="date" {...promoText('cacheCheckedOn')}/></FormField>
     <FormField label={t('stage.promo.speculativeDepth')}>
-     <TextInput type="number" min={0} max={8}
-      {...promoText('speculativeDepth')}/></FormField>
+     <PresetChoice ariaLabel={t('stage.promo.speculativeDepth')}
+      value={String(promo.speculativeDepth)}
+      onChange={value=>setPromo({...promo,speculativeDepth:value})}
+      options={[{value:'0',label:t('preset.off')},
+       {value:'2',label:t('preset.normal')},
+       {value:'4',label:t('preset.more')}]}/></FormField>
     <FormField label={t('stage.promo.destructive')}>
-     <TextInput type="number" min={0} {...promoText('destructive')}/></FormField>
+     <PresetChoice ariaLabel={t('stage.promo.destructive')}
+      value={String(promo.destructive)}
+      onChange={value=>setPromo({...promo,destructive:value})}
+      options={[{value:'0',label:t('preset.none')},
+       {value:'1',label:t('preset.one')},
+       {value:'3',label:t('preset.more')}]}/></FormField>
     <FormField label={t('stage.license.kind')}>
      <SelectInput value={promo.spdx}
       onChange={e=>setPromo({...promo,spdx:e.target.value})}>
@@ -544,12 +553,16 @@ export function EnginePanel(){
       checked={item.passed}
       onChange={value=>setStages(stages.map((row,rowIndex)=>
        rowIndex===index?{...row,passed:value}:row))}/>
-     <label className="flex items-center gap-1 text-ui-tiny text-muted">
+     <span className="flex items-center gap-1 text-ui-tiny text-muted">
       {t('stage.promo.runs')}
-      <TextInput type="number" min={0} className="!w-20 !py-1" value={item.runs}
-       onChange={e=>setStages(stages.map((row,rowIndex)=>
-        rowIndex===index?{...row,runs:e.target.value}:row))}/>
-     </label>
+      <PresetChoice ariaLabel={t('stage.promo.runs')} value={String(item.runs)}
+       onChange={value=>setStages(stages.map((row,rowIndex)=>
+        rowIndex===index?{...row,runs:value}:row))}
+       options={[{value:'0',label:t('preset.none')},
+        {value:'1',label:t('preset.one')},
+        {value:'3',label:t('preset.three')},
+        {value:'5',label:t('preset.five')}]}/>
+     </span>
     </div>)}
    </div>
    <Button variant="primary" size="sm" type="button" className="mt-2"
@@ -663,7 +676,12 @@ export function InstallPanel(){
    <FormField label={t('stage.install.previous')}>
     <TextInput {...text('previousVersion')}/></FormField>
    <FormField label={t('stage.install.size')}>
-    <TextInput type="number" min={0} {...text('sizeMb')}/></FormField>
+    <PresetChoice ariaLabel={t('stage.install.size')} value={form.sizeMb}
+     onChange={value=>setForm({...form,sizeMb:value})}
+     options={[{value:'',label:t('preset.unknown')},
+      {value:'1024',label:t('preset.small')},
+      {value:'8192',label:t('preset.normal')},
+      {value:'32768',label:t('preset.large')}]}/></FormField>
    <FormField label={t('stage.install.fit')}>
     <SelectInput value={form.fit} onChange={e=>setForm({...form,fit:e.target.value})}>
      <option value="roomy">{t('stage.install.fitRoomy')}</option>
@@ -992,11 +1010,19 @@ export function GoldenPanel(){
   </details>
   <div className="mt-3 grid gap-2 sm:grid-cols-2">
    <FormField label={t('stage.golden.baselineRate')}>
-    <TextInput type="number" min={0} max={100} value={baselineRate}
-     onChange={e=>setBaselineRate(e.target.value)}/></FormField>
+    <PresetChoice ariaLabel={t('stage.golden.baselineRate')} value={baselineRate}
+     onChange={setBaselineRate}
+     options={[{value:'',label:t('preset.none')},
+      {value:'50',label:t('preset.half')},
+      {value:'80',label:t('preset.most')},
+      {value:'100',label:t('preset.all')}]}/></FormField>
    <FormField label={t('stage.golden.baselineCost')}>
-    <TextInput type="number" min={0} value={baselineCost}
-     onChange={e=>setBaselineCost(e.target.value)}/></FormField>
+    <PresetChoice ariaLabel={t('stage.golden.baselineCost')} value={baselineCost}
+     onChange={setBaselineCost}
+     options={[{value:'',label:t('preset.none')},
+      {value:'1000',label:t('preset.small')},
+      {value:'10000',label:t('preset.normal')},
+      {value:'100000',label:t('preset.large')}]}/></FormField>
   </div>
   <div className="mt-2">
    <CheckRow label={t('stage.golden.includeHeldOut')}

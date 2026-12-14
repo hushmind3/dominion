@@ -3,7 +3,7 @@ import {del,get,post} from '../../api'
 import {useProviderModels} from '../../hooks/useProviderModels'
 import {useLocale} from '../../i18n'
 import {Action,FormField,Notice,Panel,StateTag,Subheading,useRemote,refresh} from '../../components/UI'
-import {Button,TextInput,TextArea,SelectInput} from '../../components/Primitives'
+import {Button,PresetChoice,TextInput,TextArea,SelectInput} from '../../components/Primitives'
 type Manifest={schemaVersion:1;id:string;name:string;version:string;description?:string}
 type App={id:string;manifest:Manifest;enabled:boolean}
 const endpoint='/api/extensions/apps'
@@ -94,8 +94,8 @@ function GrantPanel({appId,enabled,onRun}:{appId:string;enabled:boolean;onRun:(i
    <FormField label={en?'Provider':'허용 제공자'}><SelectInput aria-label={en?'Allowed provider':'허용 제공자'} value={providerId} disabled={busy} onChange={e=>{setProviderId(e.target.value);setModel('')}}><option value="">{en?'Select provider':'제공자 선택'}</option>{available.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</SelectInput></FormField>
    <FormField label={en?'Model':'허용 모델'}><SelectInput aria-label={en?'Allowed model':'허용 모델'} value={model} disabled={busy||!provider||catalogue.loading} onChange={e=>setModel(e.target.value)}><option value="">{en?'Select model':'모델 선택'}</option>{models.map(m=><option key={m} value={m}>{m}</option>)}</SelectInput></FormField>
    <Notice message={catalogue.error}/>
-   <div className="grid grid-cols-2 gap-2"><FormField label={en?'Tokens per request':'요청당 사용량 한도'}><TextInput type="number" min={1024} max={32768} value={budget} disabled={busy} onChange={e=>setBudget(e.target.value)}/></FormField>
-   <FormField label={en?'Request allowance':'허용 요청 횟수'}><TextInput aria-label={en?'Request allowance':'허용 요청 횟수'} type="number" min={1} max={100} value={maxRuns} disabled={busy} onChange={e=>setMaxRuns(e.target.value)}/></FormField></div>
+   <div className="grid grid-cols-2 gap-2"><FormField label={en?'Usage per request':'요청당 사용량'}><PresetChoice ariaLabel={en?'Usage per request':'요청당 사용량'} value={budget} disabled={busy} onChange={setBudget} options={[{value:'4096',label:en?'Small':'적게'},{value:'8192',label:en?'Normal':'보통'},{value:'32768',label:en?'Large':'많이'}]}/></FormField>
+   <FormField label={en?'Request allowance':'허용 요청'}><PresetChoice ariaLabel={en?'Request allowance':'허용 요청'} value={maxRuns} disabled={busy} onChange={setMaxRuns} options={[{value:'1',label:en?'Once':'한 번'},{value:'10',label:en?'Normal':'보통'},{value:'100',label:en?'Many':'많이'}]}/></FormField></div>
    <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={allowTasks} disabled={busy} onChange={e=>setAllowTasks(e.target.checked)}/>{en?'Allow task proposals (owner review required)':'에이전트 작업 제안 허용 (사용자 승인 필요)'}</label>
    {grant.value?.allowTaskRequests&&<p className="text-xs text-muted">{en?'Current key permits task proposals.':'현재 인증키는 작업 제안을 허용합니다.'}</p>}
    <div className="flex gap-2"><Action disabled={busy||!valid||grant.loading||Boolean(grant.error)} onClick={()=>{if(grant.value&&!confirm(en?'Rotate credential and reset request allowance?':'기존 인증키를 폐기하고 새 요청 한도를 발급할까요?'))return;void run(async()=>{const response=await post<{grant:Grant;token:string}>(path,{providerId,model,tokenBudget:Number(budget),maxRuns:Number(maxRuns),allowTaskRequests:allowTasks});setToken(response.token)})}}>{grant.value?(en?'Rotate key':'키 재발급'):(en?'Issue key':'키 발급')}</Action>
@@ -254,7 +254,7 @@ type SharedArtifact={id:string;name:string;sha256:string;bytes:number}
 type TaskRequest={id:string;instruction:string;status:string;model:string;tokenBudget:number;runId?:string;runStatus?:string;canApprove:boolean;canPublish:boolean;publishedMessage?:string;parentRequestId?:string;parentMessage?:string;canShareArtifact?:boolean;artifacts?:SharedArtifact[]}
 function TaskRequests({appId,enabled,onRun}:{appId:string;enabled:boolean;onRun:(id:string)=>void}){
  const en=useLocale()==='en',path=endpoint+'/'+encodeURIComponent(appId)+'/requests'
- const [open,setOpen]=useState(false),[selected,setSelected]=useState(''),[workspace,setWorkspace]=useState(''),[rounds,setRounds]=useState('8'),[message,setMessage]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+ const [open,setOpen]=useState(false),[selected,setSelected]=useState(''),[workspace,setWorkspace]=useState(''),[rounds,setRounds]=useState('12'),[message,setMessage]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const requests=useRemote<TaskRequest[]>(path,[])
  const pendingCount=requests.value.filter(r=>r.status==='pending'&&r.canApprove).length
  const row=requests.value.find(r=>r.id===selected)
@@ -293,7 +293,7 @@ function TaskRequests({appId,enabled,onRun}:{appId:string;enabled:boolean;onRun:
     {row.parentRequestId&&<div className="grid gap-1 rounded-lg border border-divider p-2"><span className="text-xs text-muted">{en?'Follow-up to a prior completed task':'이전 완료 작업의 후속 요청'}</span><p className="whitespace-pre-wrap break-words text-xs">{row.parentMessage}</p></div>}
     <strong>{en?'Requested instruction':'제안 원문'}</strong><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-sm">{row.instruction}</pre>
     {row.status==='pending'&&<><FormField label={en?'Owner workspace':'승인 작업 공간'} hint={en?'Absolute path':'절대 경로'}><TextInput aria-label={en?'Owner workspace':'승인 작업 공간'} value={workspace} onChange={e=>setWorkspace(e.target.value)} disabled={busy}/></FormField>
-    <FormField label={en?'Maximum model rounds':'최대 모델 호출 횟수'}><TextInput type="number" min={1} max={24} value={rounds} onChange={e=>setRounds(e.target.value)} disabled={busy}/></FormField>
+    <FormField label={en?'Work depth':'작업 깊이'}><PresetChoice ariaLabel={en?'Work depth':'작업 깊이'} value={rounds} onChange={setRounds} disabled={busy} options={[{value:'4',label:en?'Short':'짧게'},{value:'12',label:en?'Normal':'보통'},{value:'24',label:en?'Deep':'깊게'}]}/></FormField>
     {!row.canApprove&&<p className="text-xs text-muted">{en?'Permission changed or app disabled. Reject and request a fresh proposal.':'인증 권한이 변경되었거나 앱이 비활성화되어 승인할 수 없습니다.'}</p>}
     <div className="flex gap-2"><Action disabled={busy||!enabled||!row.canApprove||!workspace.trim()||!Number.isInteger(Number(rounds))||Number(rounds)<1||Number(rounds)>24} onClick={()=>{if(confirm(en?'Run the displayed instruction using native agent tools in this workspace?':'표시된 지시를 이 작업 공간에서 에이전트로 실행할까요?'))void act('review',{approve:true,workspaceDir:workspace.trim(),maxRounds:Number(rounds)})}}>{en?'Approve and run':'승인 및 실행'}</Action><Button disabled={busy} onClick={()=>void act('review',{approve:false})}>{en?'Reject':'거절'}</Button></div></>}
     {row.runId&&<div className="flex items-center gap-2"><StateTag>{en?(row.runStatus||'queued'):(labels[row.runStatus||'queued']||row.runStatus)}</StateTag><Button onClick={()=>onRun(row.runId!)}>{en?'Inspect native run':'실행 결과 확인'}</Button></div>}
