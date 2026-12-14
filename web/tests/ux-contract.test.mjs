@@ -282,6 +282,12 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/card\?\.batchable&&!item\.card\?\.individualOnly/)
  assert.match(tray,/자세히 보고 결정/)
  assert.match(tray,/분째 기다리는 중/)
+ // Loop45: a long-quiet run says so plainly, with elapsed time, and
+ // never claims to be stuck without evidence.
+ assert.match(tray,/한동안 소식이 없어요/)
+ assert.match(tray,/ageMin\(job\.updatedAt\)>=10/)
+ assert.match(tray,/runningSpan\(job,en\)/)
+ assert.doesNotMatch(tray,/멈췄|stuck/)
  assert.ok(tray.indexOf('approvals.slice(0,3)')<tray.indexOf('rows.map(job=>'))
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')

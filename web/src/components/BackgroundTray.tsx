@@ -26,6 +26,23 @@ const waited=(at?:string,en=false)=>{
  const hr=Math.floor(min/60)
  return en?`waiting ${hr}h`:`${hr}시간째 기다리는 중`
 }
+// A long-quiet run does not feel autonomous: active rows say how long
+// they have been going, and ten minutes without a job-record update
+// is said plainly — never a fake stall verdict.
+const ageMin=(at?:string)=>{
+ const ms=at?Date.now()-Date.parse(at):NaN
+ return Number.isFinite(ms)?Math.floor(ms/60000):NaN
+}
+const runningSpan=(job:TrayJob,en=false)=>{
+ if(!ACTIVE.has(job.status||''))return ''
+ const parts:string[]=[]
+ const elapsed=ageMin(job.createdAt)
+ if(elapsed>=1)parts.push(elapsed<60
+  ?(en?`${elapsed}m in`:`${elapsed}분째`)
+  :(en?`${Math.floor(elapsed/60)}h in`:`${Math.floor(elapsed/60)}시간째`))
+ if(ageMin(job.updatedAt)>=10)parts.push(en?'no news for a while':'한동안 소식이 없어요')
+ return parts.length?' · '+parts.join(' · '):''
+}
 
 /**
  * Quiet background tray: chat stays usable while work runs elsewhere.
@@ -170,7 +187,7 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
      onClick={()=>session?onOpenSession(session):onOpenOperations()}
      className="block w-full py-2 text-left">
      <span className="block truncate text-ui-xs text-ink-muted">{title}</span>
-     <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)}</span>
+     <span className="mt-0.5 block text-ui-micro text-muted">{statusWord(job.status)+runningSpan(job,en)}</span>
     </button>
    })}
    {!rows.length&&<p className="py-2 text-ui-xs text-muted">{en?'Loading…':'불러오는 중…'}</p>}

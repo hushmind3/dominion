@@ -72,6 +72,14 @@ pub enum SetupCommand {
 /// work and recent completions; titles truncated. Pure so the wording
 /// is testable without a live store.
 pub fn work_status_message(jobs: &[Value], approvals: &[Value]) -> String {
+    work_status_message_at(jobs, approvals, chrono::Utc::now())
+}
+
+fn work_status_message_at(
+    jobs: &[Value],
+    approvals: &[Value],
+    now: chrono::DateTime<chrono::Utc>,
+) -> String {
     const ACTIVE: [&str; 5] = ["queued", "running", "planning", "reviewing", "repairing"];
     fn status<'a>(j: &'a Value) -> &'a str { j["status"].as_str().unwrap_or("") }
     let title = |j: &Value| {
@@ -111,8 +119,30 @@ pub fn work_status_message(jobs: &[Value], approvals: &[Value]) -> String {
         let short: String = effect.chars().take(40).collect();
         format!("· {} — 승인 대기", if effect.chars().count() > 40 { format!("{short}…") } else { short })
     }).collect();
-    lines.extend(rows.iter().take(5usize.saturating_sub(lines.len()))
-        .map(|j| format!("· {} — {}", title(j), word(status(j)))));
+    // A long-quiet run does not feel autonomous. Active rows say how
+    // long they have been going and, past ten minutes without a job
+    // record update, that there has been no news — never a fake
+    // "stuck" verdict, which only evidence can make.
+    let age_min = |j: &Value, key: &str| {
+        j[key].as_str()
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|t| (now - t.with_timezone(&chrono::Utc)).num_minutes())
+    };
+    let span = |min: i64| {
+        if min < 60 { format!("{min}분째") } else { format!("{}시간째", min / 60) }
+    };
+    lines.extend(rows.iter().take(5usize.saturating_sub(lines.len())).map(|j| {
+        let mut line = format!("· {} — {}", title(j), word(status(j)));
+        if ACTIVE.contains(&status(j)) {
+            if let Some(min) = age_min(j, "createdAt").filter(|m| *m >= 1) {
+                line.push_str(&format!(" · {}", span(min)));
+            }
+            if age_min(j, "updatedAt").is_some_and(|m| m >= 10) {
+                line.push_str(" · 한동안 소식이 없어");
+            }
+        }
+        line
+    }));
     format!("{head}\n{}", lines.join("\n"))
 }
 
@@ -603,6 +633,17 @@ mod tests {
         assert!(msg.contains("결정이 필요한 게 1개"), "{msg}");
         assert!(msg.find("승인 대기").unwrap() < msg.find("예약 확인").unwrap());
         assert!(!msg.contains("workspace_write"), "{msg}");
+        // Active rows carry elapsed time; ten quiet minutes is said
+        // plainly, without claiming the run is stuck.
+        let quiet = vec![json!({"status":"running",
+            "createdAt":"2026-12-14T09:00:00Z","updatedAt":"2026-12-14T09:05:00Z",
+            "input":{"goal":"긴 조사"}})];
+        let now = chrono::DateTime::parse_from_rfc3339("2026-12-14T09:30:00Z")
+            .unwrap().with_timezone(&chrono::Utc);
+        let msg = work_status_message_at(&quiet, &[], now);
+        assert!(msg.contains("30분째"), "{msg}");
+        assert!(msg.contains("한동안 소식이 없어"), "{msg}");
+        assert!(!msg.contains("멈췄"), "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {
