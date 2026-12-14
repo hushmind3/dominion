@@ -16,7 +16,7 @@ mod sdk_sources;
 mod room_cursor;
 mod room_events;
 mod team_dag;
-mod messages; mod tombstone;
+mod messages; mod tombstone; mod memory_erasure;
 mod sessions;
 mod backup;
 mod events;
@@ -148,6 +148,7 @@ impl Store {
              PRAGMA synchronous=NORMAL;
              PRAGMA busy_timeout=5000;
              PRAGMA foreign_keys=ON;
+             PRAGMA secure_delete=ON;
              CREATE TABLE IF NOT EXISTS records(
                  kind TEXT NOT NULL,
                  id TEXT NOT NULL,
@@ -1249,7 +1250,13 @@ impl Store {
     }
 
     pub fn remove(&self, kind: &str, id: &str) -> bool {
-        let deleted = self.remove_without_tombstone(kind, id);
+        // Memory deletion is body erasure (record + ledger snapshots),
+        // never a bare row delete that leaves the text in the ledger.
+        let deleted = if kind == "memory" {
+            self.erase_memory(id)
+        } else {
+            self.remove_without_tombstone(kind, id)
+        };
         if deleted { self.record_tombstone(kind, id); }
         deleted
     }

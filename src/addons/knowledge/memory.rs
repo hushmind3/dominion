@@ -55,6 +55,89 @@ impl MemoryScope {
     }
 }
 
+/// Pattern gate: a candidate/provisional pattern, or one whose confidence
+/// has decayed away, must not steer behaviour. Builds the falsifiable
+/// PatternItem from the stored record and asks its own injection gate
+/// (`applies_in`: active stage + in-scope + decayed confidence >= 0.3).
+/// Non-pattern records are not gated here. Legacy pattern records written
+/// before stages existed keep working; a legacy provisional entered from
+/// the owner's verbatim quote with no counterexamples is grandfathered,
+/// while a demoted provisional (counterexamples recorded) stops injecting.
+fn pattern_gate(record: &Value) -> bool {
+    use dominion_algorithms::learning_loop::{PatternItem, PromotionStage};
+    let is_pattern = record["loop"].as_str() == Some("pattern")
+        || matches!(record["type"].as_str(), Some("pattern" | "preference"));
+    if !is_pattern {
+        return true;
+    }
+    let strings = |key: &str| -> Vec<String> {
+        record[key]
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| item.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let counterexamples = strings("counterexamples");
+    let stage = match record["stage"].as_str() {
+        // Pre-stage legacy record: owner-managed, treat as confirmed.
+        None => PromotionStage::Confirmed,
+        Some(raw) => match PromotionStage::parse(raw) {
+            Some(stage) => stage,
+            None => return false,
+        },
+    };
+    let owner_verbatim = record["sourceRole"].as_str() == Some("user")
+        || record["verification"].as_str() == Some("owner_correction");
+    let stage = if stage == PromotionStage::Provisional
+        && counterexamples.is_empty()
+        && owner_verbatim
+    {
+        PromotionStage::Confirmed
+    } else {
+        stage
+    };
+    let today = chrono::Utc::now().timestamp() / 86_400;
+    let last_confirmed_day = ["lastConfirmedAt", "learnedAt", "createdAt"]
+        .iter()
+        .find_map(|key| record[*key].as_str())
+        .and_then(|raw| chrono::DateTime::parse_from_rfc3339(raw).ok())
+        .map(|at| at.timestamp() / 86_400)
+        .unwrap_or(today);
+    let mut scope_tags = strings("scopeTags");
+    if scope_tags.is_empty() && record.get("scopeTags").is_none() {
+        // Legacy records predate scope tags; their type is the scope.
+        scope_tags.push(record["type"].as_str().unwrap_or("preference").to_string());
+    }
+    let item = PatternItem {
+        pattern: record["text"].as_str().unwrap_or("").to_string(),
+        evidence_links: strings("evidenceLinks"),
+        counterexamples,
+        confidence: record["confidence"]
+            .as_f64()
+            .or_else(|| record["importance"].as_f64())
+            .unwrap_or(0.5),
+        scope_tags: scope_tags.clone(),
+        last_confirmed_day,
+        stage,
+    };
+    // Retrieval has no separate context-tag channel yet; the record's own
+    // scope (plus its type/loop) is the context, so stage and decayed
+    // confidence are the deciding checks. An explicitly empty scopeTags
+    // list still blocks injection via applies_in.
+    let mut context_tags = scope_tags;
+    for tag in [record["type"].as_str(), record["loop"].as_str()]
+        .into_iter()
+        .flatten()
+    {
+        context_tags.push(tag.to_string());
+    }
+    item.applies_in(&context_tags, today)
+}
+
 /// Checks lifecycle and expiry before matching an execution scope.
 pub fn retrieval_eligible(record: &Value) -> bool {
     if matches!(
@@ -70,7 +153,7 @@ pub fn retrieval_eligible(record: &Value) -> bool {
             _ => return false,
         }
     }
-    true
+    pattern_gate(record)
 }
 
 /// Legacy learned records stay in their original local session. Explicit
@@ -916,7 +999,17 @@ pub fn save_grounded(
     // carry falsifiable structure (evidence, counterexamples, scope).
     let learning_loop = dominion_algorithms::learning_loop::LearningLoop::from_type(kind);
     let user_stated = evidence.iter().any(|message| message["role"] == "user");
-    let stage = dominion_algorithms::learning_loop::entry_stage(learning_loop, user_stated);
+    // A pattern the owner stated verbatim (the only evidence a preference
+    // can enter on) carries the same trust as a verbatim fact: confirmed.
+    // Inferred patterns still start as candidates and stay out of recall
+    // until promoted; demotion back to provisional stops injection.
+    let stage = if user_stated
+        && learning_loop == dominion_algorithms::learning_loop::LearningLoop::Pattern
+    {
+        dominion_algorithms::learning_loop::PromotionStage::Confirmed
+    } else {
+        dominion_algorithms::learning_loop::entry_stage(learning_loop, user_stated)
+    };
     let speculative = user_stated && speculation_gate(canonical);
     let saved = json!({
                 "id": id, "text": canonical, "type": kind, "importance": importance.clamp(0.0,1.0),
@@ -1315,6 +1408,64 @@ mod tests {
         assert_eq!(db.get(crate::kinds::memory::MEMORY, active["id"].as_str().unwrap()).unwrap()["status"], "superseded");
         assert_eq!(db.get(crate::kinds::memory::MEMORY, draft["id"].as_str().unwrap()).unwrap()["status"], "superseded");
     }
+    #[test]
+    fn pattern_gate_blocks_candidate_demoted_and_decayed_patterns() {
+        let base = json!({"id":"p","text":"보고는 결론부터","type":"preference",
+            "loop":"pattern","status":"active","scope":"agent","agentId":"a",
+            "partitionKey":"local","confidence":0.8,"scopeTags":["preference"],
+            "evidenceLinks":["u1"],"counterexamples":[],"sourceRole":"user"});
+        let with = |patch: Value| {
+            let mut record = base.clone();
+            for (key, value) in patch.as_object().unwrap() {
+                record[key] = value.clone();
+            }
+            record
+        };
+        assert!(retrieval_eligible(&with(json!({"stage":"confirmed"}))));
+        assert!(retrieval_eligible(&with(json!({"stage":"core"}))));
+        assert!(!retrieval_eligible(&with(json!({"stage":"candidate"}))),
+            "candidate pattern must not inject");
+        assert!(!retrieval_eligible(&with(json!({"stage":"provisional",
+            "counterexamples":["c1","c2"]}))),
+            "demoted pattern must stop injecting");
+        assert!(!retrieval_eligible(&with(json!({"stage":"confirmed","confidence":0.2}))),
+            "confidence below the applies_in floor must not inject");
+        let stale = (chrono::Utc::now() - chrono::Duration::days(365)).to_rfc3339();
+        assert!(!retrieval_eligible(&with(json!({"stage":"confirmed",
+            "lastConfirmedAt":stale}))), "decayed confidence must not inject");
+        assert!(!retrieval_eligible(&with(json!({"stage":"confirmed","scopeTags":[]}))),
+            "explicitly scopeless pattern must not inject");
+        assert!(!retrieval_eligible(&with(json!({"stage":"bogus"}))));
+        // Legacy records: no stage, and owner-verbatim provisional with no
+        // counterexamples, keep recalling as before the gate existed.
+        assert!(retrieval_eligible(&base));
+        assert!(retrieval_eligible(&with(json!({"stage":"provisional"}))));
+        // Non-pattern records are untouched by the gate.
+        assert!(retrieval_eligible(&json!({"id":"f","text":"사실","type":"fact",
+            "loop":"fact","stage":"candidate","status":"active"})));
+    }
+
+    #[test]
+    fn demotion_stops_pattern_retrieval_and_owner_preference_enters_confirmed() {
+        let db = store();
+        let scope = scope(&db, "s", "a");
+        db.write_message(&json!({"id":"u1","session_id":"s","role":"user",
+            "content":"보고는 결론부터 써줘"}));
+        let saved = save_grounded(&db, &scope, "보고는 결론부터 써줘", "preference",
+            0.8, None, "learn", &["u1".into()], "보고는 결론부터 써줘").unwrap();
+        assert_eq!(saved["stage"], "confirmed");
+        assert_eq!(retrieve(&db, &scope, "보고 결론", 10).len(), 1);
+        // Counterexample demotion (what promotion.rs writes) ends injection.
+        let mut demoted = db.get(crate::kinds::memory::MEMORY, saved["id"].as_str().unwrap()).unwrap();
+        demoted["stage"] = json!("provisional");
+        demoted["counterexamples"] = json!(["c1", "c2"]);
+        demoted["confidence"] = json!(0.5);
+        db.put(crate::kinds::memory::MEMORY, &demoted).unwrap();
+        assert!(retrieve(&db, &scope, "보고 결론", 10).is_empty(),
+            "demoted pattern must leave retrieval");
+        assert!(context_block(&db, &scope, "보고 결론").is_none_or(|block| !block.contains("결론부터")));
+    }
+
     #[test]
     fn old_automatic_memories_do_not_gain_global_access() {
         let db = store();
