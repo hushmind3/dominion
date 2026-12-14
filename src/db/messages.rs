@@ -213,4 +213,11 @@ impl Store {
         let conn = self.conn.lock().unwrap();
         let _ = conn.execute("DELETE FROM messages WHERE session_id=?1", [session_id]);
     }
+    /// Session deletion (not chat clear): purge the raw archive too, or
+    /// the deleted conversation survives in the DB and every backup.
+    pub fn purge_messages(&self, session_id: &str) {
+        self.clear_messages(session_id);
+        let conn = self.conn.lock().unwrap();
+        let _ = conn.execute("DELETE FROM message_archive WHERE session_id=?1", [session_id]);
+    }
 }

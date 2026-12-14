@@ -40,7 +40,9 @@ pub fn visible_skills(state:&AppState,session_id:&str,agent_id:Option<&str>)->Ve
     ).collect()
 }
 pub fn has_visible_skills(state:&AppState,session_id:&str,agent_id:Option<&str>)->bool{
-    !visible_skills(state,session_id,agent_id).is_empty()
+    // Operator builtins auto-load by score; they alone must not force a
+    // skill_view schema into every tool turn.
+    visible_skills(state,session_id,agent_id).iter().any(|s| s["source"] != "operator")
 }
 
 /// Loop13 skill auto-execution: the harness, not the model, picks the good

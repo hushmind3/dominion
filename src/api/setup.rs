@@ -25,8 +25,22 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
     let result: Result<Value, String> = (|| {
         match cmd {
             SetupCommand::CreateRoom { name } => {
+                // Same validation as the manual room form: active
+                // agents only, 1..=32 participants, no duplicate room.
+                if state.store.all(crate::kinds::room::ROOM).iter()
+                    .any(|room| room["name"].as_str() == Some(name.as_str()))
+                {
+                    return Err(format!("'{name}' 그룹방이 이미 있어."));
+                }
                 let agent_ids: Vec<Value> = state.store.all(crate::kinds::agent::AGENT)
-                    .iter().filter_map(|a| a["id"].as_str().map(|id| json!(id))).collect();
+                    .iter()
+                    .filter(|a| a["enabled"] != false)
+                    .filter_map(|a| a["id"].as_str().map(|id| json!(id)))
+                    .take(32)
+                    .collect();
+                if agent_ids.is_empty() {
+                    return Err("그룹방에 넣을 에이전트가 없어. 먼저 에이전트부터 만들어줘.".into());
+                }
                 let room = state.store.put(crate::kinds::room::ROOM, &json!({
                     "name": name, "agentIds": agent_ids, "routingMode": "discussion",
                     "rounds": 1, "maxTurns": 6, "toolsEnabled": true, "autoLearning": true,
@@ -45,8 +59,13 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
                 let agent = state.store.put(crate::kinds::agent::AGENT, &record)
                     .ok_or("에이전트를 만들 수 없습니다.")?;
                 state.bus.record(crate::kinds::agent::AGENT, &agent);
+                let message = match (&record["providerId"], &record["model"]) {
+                    (Value::String(_), Value::String(model)) =>
+                        format!("에이전트 '{name}' 만들었어. 모델 {model} 붙였어, 바로 일할 수 있어."),
+                    _ => format!("에이전트 '{name}' 만들었어. 아직 모델이 안 붙었어 — 모델·연결에서 하나 연결하면 바로 일해."),
+                };
                 Ok(json!({"handled": true, "kind": "agent", "agent": agent,
-                          "message": format!("에이전트 '{name}' 만들었어. 모델만 붙으면 바로 일해.")}))
+                          "message": message}))
             }
             SetupCommand::RenameAgent { from, to } => {
                 let agent = find_agent(&state, &from).ok_or_else(|| format!("'{from}' 에이전트를 못 찾았어."))?;
@@ -155,7 +174,7 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
                 let id = agent["id"].as_str().unwrap_or("").to_string();
                 let filename = crate::engine::personas::save_avatar_public(&state, &id, &bytes, ext)?;
                 let saved = state.store.patch_records(crate::kinds::agent::AGENT, &[id.clone()],
-                    &json!({"avatarUrl": format!("/api/agents/{id}/avatar?v={filename}"), "avatarFile": filename}))
+                    &json!({"avatarUrl": format!("/api/agents/{id}/avatar?v={filename}"), "avatarFile": filename, "avatar": Value::Null}))
                     .and_then(|mut v| v.pop()).ok_or("아바타를 적용할 수 없습니다.")?;
                 state.bus.record(crate::kinds::agent::AGENT, &saved);
                 Ok(json!({"handled": true, "kind": "avatar", "agent": saved,

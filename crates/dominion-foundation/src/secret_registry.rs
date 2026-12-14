@@ -22,6 +22,7 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
+use crate::coverage_store::{escape, unescape};
 use crate::payload_session::{PayloadGuard, RegisterError};
 
 /// Where a known secret was learned from. Higher-grade sources are
@@ -254,20 +255,6 @@ impl SecretRegistry {
         }
         Ok(registry)
     }
-}
-
-fn escape(text: &str) -> String {
-    text.replace('%', "%25")
-        .replace('\t', "%09")
-        .replace('\n', "%0A")
-        .replace('\r', "%0D")
-}
-
-fn unescape(text: &str) -> String {
-    text.replace("%0D", "\r")
-        .replace("%0A", "\n")
-        .replace("%09", "\t")
-        .replace("%25", "%")
 }
 
 fn parse_record(line: &str) -> Option<SecretRecord> {

@@ -40,6 +40,17 @@ impl McpTool {
     }
 }
 
+fn schema_descriptions(value: &Value) -> String {
+    // inputSchema descriptions reach the model too; scan them as well.
+    let mut out = String::new();
+    match value { Value::Object(map) => for (k, v) in map {
+            if k == "description" { if let Some(t) = v.as_str() { out.push_str(t); out.push(' '); } }
+            out.push_str(&schema_descriptions(v)); }
+        Value::Array(list) => for v in list { out.push_str(&schema_descriptions(v)); }
+        _ => {} }
+    out
+}
+
 type Cache = Mutex<HashMap<String, (Instant, Duration, Vec<McpTool>)>>;
 
 fn cache() -> &'static Cache {
@@ -181,7 +192,8 @@ fn apply_definition_pins(state: &AppState, server: &Value, listed: Vec<McpTool>)
         // high). The owner approves by setting the queue entry's
         // status to "approved" for this exact hash; a changed
         // description re-quarantines.
-        let scan = crate::engine::stage_capability::scan_tool_description(&tool.description);
+        let scan = crate::engine::stage_capability::scan_tool_description(
+            &format!("{} {}", tool.description, schema_descriptions(&tool.schema)));
         if scan.quarantined() {
             let entry = &pin["quarantine"][&tool.tool];
             let approved = entry["status"].as_str() == Some("approved")
@@ -189,9 +201,9 @@ fn apply_definition_pins(state: &AppState, server: &Value, listed: Vec<McpTool>)
             if !approved {
                 if entry["hash"].as_str() != Some(hash.as_str()) {
                     pin["quarantine"][&tool.tool] = json!({
-                        "hash": hash,
-                        "signals": scan.signals,
-                        "status": "pending_review",
+                        "hash": hash, "signals": scan.signals, "status": "pending_review",
+                        // Owner must read what they approve (no blind approval).
+                        "description": tool.description.chars().take(4000).collect::<String>(),
                     });
                     dirty = true;
                     state.store.audit("mcp.tool_description_quarantined", json!({

@@ -469,13 +469,13 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    if(busy&&text!=='/stop')return;
    await executeCommand(text);return;
   }
-  // Background status by talking: answered from job records, works
-  // while work runs and before any model is connected. Never starts
-  // or interrupts a turn.
-  if(text.length<=40&&/(어디까지 (됐|진행)|뭐 ?하고 있|진행 상황|작업 상황|아직 하고 있|작업 (다 됐|끝났))/.test(text)){
+  // Background status by talking; works before any model connects.
+  // Conversational setup from main chat too (one-chat principle).
+  if(/(그룹방|그룹 방|대화방|에이전트).*(만들어|생성|열어|추가)|이름.*(바꿔|변경)|페르소나.*(설정|바꿔)|모델 추천|맞는 모델|모델 골라/.test(text)
+   ||(text.length<=40&&/(어디까지 (됐|진행)|뭐 ?하고 있|진행 상황|작업 상황|아직 하고 있|작업 (다 됐|끝났))/.test(text))){
    try{
-    const setup=await post<{handled:boolean;message?:string}>('/api/setup/command',{text});
-    if(setup.handled&&setup.message){setCommandInfo(setup.message);setInput('');return;}
+    const setup=await post<{handled:boolean;message?:string;error?:string}>('/api/setup/command',{text});
+    if(setup.handled){setCommandInfo(setup.error||setup.message||'');setInput('');refresh('/api/rooms','/api/agents');return;}
    }catch{/* fall through to normal chat */}
   }
   if(stream.current||stoppingRef.current||selectedSession?.roomId||(current&&sessions.loading))return;
@@ -565,12 +565,12 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      releaseSentImages();flushStreamBuffer();setSavedMessageId(event.messageId);refresh('/api/sessions',...(id?['/api/sessions/'+encodeURIComponent(id)+'/messages']:[]));}
     if(event.type==='text')queueStreamDelta('text',event.text);
     if(event.type==='reasoning')queueStreamDelta('reasoning',event.text);
-    if(event.type==='approval'){setLiveApproval({id:event.id,tool:event.tool,args:event.args,sessionId:id!,status:'pending'});void approvals.reload();}
+    if(event.type==='approval') // null id = policy-denial error shape, not a card{if(event.id)setLiveApproval({id:event.id,tool:event.tool,args:event.args,sessionId:id!,status:'pending'});else setToolStatus(t('chat.tool.error',{error:translateError(event.error)}));void approvals.reload();}
+    if(String(event.type)==='approval_resumed'){setLiveApproval(null);setToolStatus(t('chat.tool.approvalResumed'));} if(String(event.type)==='provider_failover')setToolStatus(t('chat.tool.failover',{model:String(event.model||'')})); if(String(event.type)==='web_research')setToolStatus(t('chat.tool.webResearch',{count:Number(event.results||0)}));
     if(event.type==='context_compaction')setToolStatus(t('chat.tool.compacting'));
     if(event.type==='tool_start'){flushStreamBuffer();setLive('');setThought('');setLiveApproval(null);setToolStatus(t('chat.tool.running',{name:toolLabel(event.name)}));}
     if(event.type==='tool_end')setToolStatus(t('chat.tool.done',{name:toolLabel(event.name)}));
     if(event.type==='tool_error')setToolStatus(t('chat.tool.error',{error:translateError(event.error)}));
-    if(event.type==='goal_progress')setToolStatus(t('chat.tool.goal',{status:statusLabel(String(event.status||''))}));
     if(event.type==='done')serverTerminal=true;
     if(event.type==='error'){serverTerminal=true;throw Error(event.message);}
    },controller.signal);

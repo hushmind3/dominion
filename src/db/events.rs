@@ -18,7 +18,7 @@
 //!   whitespace); tampering with any stored byte breaks verification.
 use super::Store;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 pub const EVENT_SCHEMA_VER: i64 = 1;
@@ -978,11 +978,6 @@ impl Store {
         );
     }
 }
-
-// Keep `Map` referenced for canonical ordering documentation parity with
-// serde_json's preserve_order builds.
-#[allow(dead_code)]
-fn _canonical_map_marker(_: &Map<String, Value>) {}
 
 #[cfg(test)]
 mod tests {

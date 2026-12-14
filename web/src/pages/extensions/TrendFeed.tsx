@@ -14,7 +14,6 @@ type Item={id:string;cat:string;catLabel:string;date:string;title:string;summary
 type SourceStatus={ok:boolean;count:number;error?:string}
 type Feed={generatedAt?:string;checkedWindow?:string;stale?:boolean;items?:Item[];sources?:Record<string,SourceStatus>}
 const sourceLabel=(source?:string)=>source==='github'?'GitHub':source==='huggingface'?'Hugging Face':'dominionai.kr'
-const score=(item:Item)=>Math.max(item.stars||0,item.likes||0)
 type Install={status:'running'|'done'|'error';message:string}
 const cellClass='py-1.5 align-top'
 
@@ -33,7 +32,7 @@ export function TrendFeed(){
  const feed=useRemote<Feed>('/api/market/ai-trends',{items:[]},false)
  const [expanded,setExpanded]=useState(false)
  const [installs,setInstalls]=useState<Record<string,Install>>({})
- const items=[...(feed.value.items||[])].sort((a,b)=>score(b)-score(a))
+ const items=feed.value.items||[] // backend order is recency-weighted; raw-score resort would revive stale items
  const visible=useMemo(()=>expanded?items:items.slice(0,6),[items,expanded])
  const install=async(item:Item)=>{
   const repo=githubRepo(item.url)
@@ -52,7 +51,7 @@ export function TrendFeed(){
    <span className={marketLabelClass}><Sparkles size={15}/>{en?'AI trends':'AI 트렌드'} · GitHub · Hugging Face · dominionai.kr</span>
    {feed.value.generatedAt&&<span className={marketMetaClass}>{en?'updated':'갱신'} {feed.value.generatedAt.slice(5,16).replace('T',' ')}</span>}
    {feed.value.stale&&<span className={marketMetaClass}>{en?'saved list':'저장해 둔 목록'}</span>}
-   {items.length>0&&<span className={marketMetaClass}>{en?'accumulated ':'누적 '}{items.length}</span>}
+   {items.length>0&&<span className={marketMetaClass}>{en?'showing ':'표시 '}{items.length}</span>}
    {feed.value.sources&&Object.entries(feed.value.sources).filter(([,status])=>!status.ok).map(([name])=><span key={name} className={marketMetaClass}>{sourceLabel(name)} {en?'unreachable':'연결 안 됨'}</span>)}
    {feed.loading&&<LoaderCircle size={14} className="animate-spin"/>}
    <Button size="sm" variant="ghost" className="ml-auto" disabled={feed.loading} onClick={()=>void feed.reload()} aria-label={en?'Refresh trends':'트렌드 새로고침'}>

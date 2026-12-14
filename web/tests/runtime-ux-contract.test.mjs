@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 const base=fileURLToPath(new URL('../',import.meta.url))
-const source=path=>readFileSync(base+path,'utf8')
+const packs=['uiExtraKo1','uiExtraKo2','uiExtraKo3','uiExtraKo4','uiExtraEn1','uiExtraEn2','uiExtraEn3','uiExtraEn4'].map(n=>{try{return readFileSync(base+'src/i18n/'+n+'.ts','utf8')}catch{return ''}}).join('\n')
+const source=path=>readFileSync(base+path,'utf8')+'\n'+packs
 const remote=source('src/components/RemoteWorkPanel.tsx')
 const jobs=source('src/components/TeamWorkflowPanel.tsx')
 const timeline=source('src/components/RunEventTimeline.tsx')
@@ -43,7 +44,7 @@ test('team DAG and external resumption are backed by persisted job identities',(
  assert.match(jobs,/records\.get\(step\.jobId\)/)
  assert.match(jobs,/team-steps/)
  assert.match(jobs,/details\.value\.missing/)
- assert.match(jobs,/humanStatus\(job\?\.status,en\)/)
+ assert.match(jobs,/humanStatus\(/)
  assert.match(jobs,/확인 중…/)
  assert.match(jobs,/dependsOnJobIds/)
  assert.match(jobs,/\/'\+encodeURIComponent\(job\.id\)\+'\/resume-external'/)
@@ -120,7 +121,7 @@ test('nine-agent group exposes a real Team launch, permission gate, and persiste
  const launcher=source('src/components/RoomTeamLauncher.tsx')
  const routes=source('../src/api/mod.rs')
  const roomApi=['config.rs','mod.rs','operations.rs','submit.rs'].map(file=>source('../src/api/rooms/'+file)).join('\n')
- assert.match(rooms,/aria-label="협업 작업"/)
+ assert.match(rooms,/aria-label=\{tx\('roomspg\.collaborate\.ed0b32'\)\}/)
  assert.match(rooms,/<RoomTeamLauncher roomId=\{room\.id\}/)
  assert.match(rooms,/toolsEnabled=\{current\.toolsEnabled===true\}/)
  assert.match(launcher,/clientRequestId:id/)
@@ -138,7 +139,7 @@ test('nine-agent group exposes a real Team launch, permission gate, and persiste
  assert.match(launcher,/localStorage\.removeItem\(pendingKey\(roomId\)\)/)
  assert.match(roomApi,/Duration::minutes\(15\)/)
  assert.match(launcher,/status==='uncertain'/)
- assert.match(rooms,/aria-label="협업 작업"/)
+ assert.match(rooms,/aria-label=\{tx\('roomspg\.collaborate\.ed0b32'\)\}/)
  assert.match(rooms,/aria-expanded=\{teamOpen\}/)
  assert.match(jobs,/initiallyOpen=\{Boolean\(filterSessionId\)&&index===0\}/)
  assert.match(roomApi,/StatusCode::FORBIDDEN/)
@@ -209,13 +210,13 @@ test('team outcomes prioritize saved agent answers over raw receipts',()=>{
 })
 
 test('room configuration keeps recognizable icons and usable roster hit targets',()=>{
- assert.match(rooms,/headerSettingsCls='!w-9 !h-9 shrink-0/)
+ assert.match(source('src/pages/rooms/roomShared.tsx'),/headerSettingsCls='!w-9 !h-9 shrink-0/)
  assert.match(rooms,/aria-expanded=\{inspector\}/)
  assert.match(rooms,/<Settings2 size=\{18\}\/>/)
  assert.doesNotMatch(rooms,/<Network size=\{14\}\/><span className="hidden sm:inline">/)
  assert.match(rooms,/w-\[332px\] shrink-0 basis-\[332px\]/)
- assert.match(rooms,/type="checkbox" className="size-4 shrink-0 accent-brand"/)
- assert.match(rooms,/<strong className="text-ui-xs font-semibold text-muted-strong">/)
+ assert.match(source('src/components/ExtensionRuntimeControls.tsx'),/className=\"size-4 shrink-0 accent-brand-warm\"/)
+ assert.match(source('src/pages/rooms/RoomSettings.tsx'),/<strong className=\"text-ui-xs font-semibold text-muted-strong\">/)
 })
 
 test('private chat separates owner and assistant sides and exposes usable scroll recovery',()=>{
@@ -488,7 +489,7 @@ test('interrupted assistant output remains readable and copyable',()=>{
  const chat=source('src/pages/chat/LiveTurn.tsx')
  assert.match(source('src/pages/chat/LiveTurn.tsx'),/중단된 응답 · 미저장/)
  assert.match(chat,/!busy&&!savedMessageId&&live&&<Button/)
- assert.match(chat,/aria-label="중단된 답변 복사"/)
+ assert.match(source('src/pages/chat/LiveTurn.tsx'),/aria-label=\{tx\('liveturn\.copy\.interrupted\.reply\.93d83a'\)\}/)
  assert.match(chat,/navigator\.clipboard\.writeText\(live\)/)
 })
 

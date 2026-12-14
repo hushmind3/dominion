@@ -657,19 +657,6 @@ fn read_jsonl(path: &Path) -> Vec<Value> {
         .collect()
 }
 
-#[allow(dead_code)] // retained for immutable result replay/deduplication
-fn trial_signature(trial: &Value) -> String {
-    let mut value = trial.clone();
-    if let Some(object) = value.as_object_mut() {
-        object.remove("finishedAt");
-        object.remove("elapsedMs");
-        object.remove("streamChars");
-        object.remove("artifacts");
-        object.remove("operations");
-    }
-    sha256(value.to_string().as_bytes())
-}
-
 fn existing_trial(trials: &[Value], id: &str) -> Option<Value> {
     trials
         .iter()

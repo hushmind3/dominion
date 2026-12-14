@@ -10,6 +10,28 @@
 //! execution boundary (approvals, receipts, sandbox); this scan is an extra
 //! layer placed in front of it.
 
+use serde_json::{json, Value};
+
+/// Bounded operation evidence for the parent: arguments/result are
+/// truncated under one shared budget, never full tool payloads, so a
+/// chatty child cannot flood the parent context via its journal.
+pub fn capped_operations(operations: Vec<Value>) -> Vec<Value> {
+    let mut budget = 4_000usize;
+    operations
+        .into_iter()
+        .map(|operation| {
+            let mut capped = |value: &Value| {
+                let text = value.to_string();
+                let take = budget.min(500);
+                budget = budget.saturating_sub(take.min(text.len()));
+                text.chars().take(take).collect::<String>()
+            };
+            json!({"operationId":operation["id"],"tool":operation["tool"],"status":operation["status"],
+                "arguments":capped(&operation["arguments"]),"result":capped(&operation["result"])})
+        })
+        .collect()
+}
+
 /// Imperative-phrase patterns — a conservative Korean/English set.
 /// False positives only add notation; content is never deleted or altered.
 const INJECTION_PATTERNS: &[&str] = &[

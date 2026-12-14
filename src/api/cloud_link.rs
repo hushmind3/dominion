@@ -16,7 +16,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
-
 const CLOUD: &str = "https://dominion-cloud.dominion-hushmind.workers.dev";
 const SESSION_SECRET: &str = "cloud_link_session";
 const STATE_FILE: &str = "cloud-link.json";
@@ -42,7 +41,6 @@ const AUTO_SYNC_RETRY_SECS: i64 = 900;
 /// before its 25 s long poll, so a timestamp stored there would be rolled back
 /// and the daily sync would repeat.
 const AUTO_SYNC_FILE: &str = "cloud-auto-sync";
-
 #[derive(Clone, Serialize, Deserialize, Default)]
 struct LinkState {
     device_id: String,
@@ -435,7 +433,7 @@ fn snapshot(state: &AppState, link: &LinkState) -> (Value, bool) {
         "records": records,
         "messages": messages,
         "truncated": truncated,
-        "deleted_sync": false,
+        "deleted_sync": true, "tombstones": state.store.all("sync_tombstone"),
     });
     let mut size = document.to_string().len();
     // Trim the oldest messages first; a snapshot must stay inside the D1 route limit.
@@ -465,6 +463,7 @@ fn digest(document: &Value) -> String {
 fn apply_remote(state: &AppState, payload: &Value) -> (usize, usize) {
     let mut records = 0;
     let mut messages = 0;
+    super::cloud_tombstone::apply_tombstones(state, payload, &SYNC_KINDS);
     if let Some(kinds) = payload["records"].as_object() {
         for kind in SYNC_KINDS {
             let Some(list) = kinds.get(kind).and_then(Value::as_array) else { continue };
@@ -472,6 +471,7 @@ fn apply_remote(state: &AppState, payload: &Value) -> (usize, usize) {
                 let Some(id) = record["id"].as_str() else { continue };
                 let updated = record["updatedAt"].as_str().unwrap_or("");
                 let local = state.store.get(kind, id);
+                if state.store.tombstone_deleted_at(kind, id).is_some_and(|d| d.as_str() >= updated) { continue }
                 let newer = match local.as_ref().and_then(|value| value["updatedAt"].as_str()) {
                     Some(current) => updated > current,
                     None => true,

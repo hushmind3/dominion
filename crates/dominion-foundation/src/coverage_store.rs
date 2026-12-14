@@ -33,14 +33,14 @@ pub struct CoverageStore {
     path: PathBuf,
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.replace('%', "%25")
         .replace('\t', "%09")
         .replace('\n', "%0A")
         .replace('\r', "%0D")
 }
 
-fn unescape(text: &str) -> String {
+pub(crate) fn unescape(text: &str) -> String {
     text.replace("%0D", "\r")
         .replace("%0A", "\n")
         .replace("%09", "\t")

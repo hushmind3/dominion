@@ -4,7 +4,6 @@ use crate::engine::memory;
 use crate::state::AppState;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-
 const MAX_PERSONA: u64 = 96 * 1024;
 const MAX_AVATAR: u64 = 4 * 1024 * 1024;
 const SOURCE: &str = "local-user-profiles";
@@ -214,6 +213,7 @@ fn avatar_dir(state: &AppState) -> Result<PathBuf, String> {
 }
 pub fn save_avatar_public(state: &AppState, id: &str, bytes: &[u8], ext: &str) -> Result<String, String> { save_avatar(state, id, bytes, ext) }
 fn save_avatar(state: &AppState, id: &str, bytes: &[u8], ext: &str) -> Result<String, String> {
+    if bytes.len() as u64 > MAX_AVATAR { return Err("아바타 이미지는 4MB 이하만 쓸 수 있어. 더 작은 이미지로 다시 붙여넣어줘.".into()); }
     let directory = avatar_dir(state)?;
     let filename = format!("{id}-{}.{ext}", uuid::Uuid::new_v4());
     let temporary = directory.join(format!(".avatar-{}.tmp", uuid::Uuid::new_v4()));

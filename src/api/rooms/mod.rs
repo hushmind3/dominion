@@ -6,7 +6,7 @@
 //! - `submit`     — message submission, event cursor and knowledge reads
 //! - `operations` — team launch, stop/remove/reset and room state snapshot
 mod config;
-mod submit;
+pub(crate) mod submit;
 mod operations;
 
 use axum::{

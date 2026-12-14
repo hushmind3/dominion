@@ -17,13 +17,12 @@
 //! combined with the static-static shared secret, run through HKDF-SHA256
 //! salted with the pairing-token hash, then ChaCha20-Poly1305 with the
 //! envelope header as AAD. Consequences:
-//! - the relay cannot read or forge messages (no plaintext at rest, and
-//!   plaintext-shaped envelopes are refused at the door);
-//! - a relay that substitutes a public key during pairing still cannot
-//!   derive message keys, because it never learns the QR token;
-//! - tampering, replay (message id + expiry inside the sealed payload)
-//!   and cross-pairing injection all fail authentication.
-
+//! - door check rejects plaintext-named fields only; it cannot prove a
+//!   ciphertext field is really ciphertext.
+//! - KNOWN GAP: claiming presents the pairing token itself, so a malicious
+//!   relay could register its own phone key. Phone->desktop stays safe;
+//!   desktop->phone does not until claim uses a hash-proof presentation.
+//! - Replay is NOT stopped here: relay UNIQUE + ack deletion + inbox dedupe.
 use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
@@ -44,7 +43,6 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::Path as FsPath;
 use std::sync::{Arc, Mutex};
-
 pub const PAIRING_TTL_SECONDS: i64 = 600;
 pub const ENVELOPE_TTL_SECONDS: i64 = 7 * 24 * 3600;
 pub const MAX_ENVELOPE_BYTES: usize = 64 * 1024;
@@ -61,10 +59,8 @@ pub const QR_PREFIX: &str = "dominion-pair:v1:";
 // ---------------------------------------------------------------------------
 
 const MASK51: u64 = (1u64 << 51) - 1;
-
 #[derive(Clone, Copy)]
 struct Fe([u64; 5]);
-
 impl Fe {
     fn zero() -> Self { Fe([0; 5]) }
     fn one() -> Self { Fe([1, 0, 0, 0, 0]) }
@@ -278,7 +274,6 @@ fn x25519(scalar: &[u8; 32], u_bytes: &[u8; 32]) -> [u8; 32] {
 
 #[derive(Clone)]
 struct StaticSecret([u8; 32]);
-
 impl StaticSecret {
     fn random() -> Self {
         StaticSecret(random_bytes::<32>())
@@ -299,7 +294,6 @@ impl From<[u8; 32]> for StaticSecret {
 
 #[derive(Clone, Copy)]
 struct PublicKey([u8; 32]);
-
 impl PublicKey {
     fn as_bytes(&self) -> &[u8; 32] {
         &self.0
@@ -321,7 +315,6 @@ impl From<[u8; 32]> for PublicKey {
 }
 
 struct SharedSecret([u8; 32]);
-
 impl SharedSecret {
     fn as_bytes(&self) -> &[u8; 32] {
         &self.0
@@ -330,7 +323,13 @@ impl SharedSecret {
 
 #[cfg(test)]
 mod x25519_tests {
-    use super::x25519;
+    use super::{validate_relay_url, x25519};
+    #[test]
+    fn relay_url_loopback_must_be_exact_host() {
+        for ok in ["https://relay.example.com", "http://127.0.0.1:4319", "http://localhost:4319"] {
+            assert!(validate_relay_url(ok).is_ok(), "{ok}"); }
+        for bad in ["http://localhost.evil.com", "http://127.0.0.1.evil.com", "http://evil.com"] {
+            assert!(validate_relay_url(bad).is_err(), "{bad}"); } }
 
     fn hex32(text: &str) -> [u8; 32] {
         let mut out = [0u8; 32];
@@ -482,8 +481,10 @@ pub fn validate_relay_url(url: &str) -> Result<(), String> {
     if url.starts_with("https://") && url.len() > "https://".len() {
         return Ok(());
     }
-    if url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost") {
-        return Ok(());
+    if let Some(rest) = url.strip_prefix("http://") { // exact host, no prefix tricks
+        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let host = host.rsplit('@').next().unwrap_or(host).split(':').next().unwrap_or(host);
+        if matches!(host, "127.0.0.1" | "localhost" | "[::1]") { return Ok(()); }
     }
     Err("중계 주소는 HTTPS여야 합니다(로컬 테스트만 127.0.0.1 HTTP 허용). 평문 중계는 거부합니다.".into())
 }
@@ -773,7 +774,6 @@ CREATE TABLE IF NOT EXISTS relay_wake_outbox (
     PRIMARY KEY (pairing_id, to_device)
 );
 ";
-
 #[derive(Clone)]
 pub struct RelayServerState {
     db: Arc<Mutex<rusqlite::Connection>>,
@@ -1508,11 +1508,6 @@ impl RelayClient {
             pairing_id,
             relay_token,
         })
-    }
-
-    #[allow(dead_code)]
-    pub fn pairing_id(&self) -> &str {
-        &self.pairing_id
     }
 
     pub fn relay_token(&self) -> &str {

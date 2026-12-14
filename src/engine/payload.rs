@@ -165,30 +165,6 @@ pub fn inspect_text(text: &str) -> Option<&'static str> {
     None
 }
 
-/// Percent-decode `%XX` sequences so `AKIA%49...` cannot walk past.
-fn percent_decoded(text: &str) -> Option<String> {
-    if !text.contains('%') {
-        return None;
-    }
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    let mut changed = false;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(byte) = u8::from_str_radix(&text[i + 1..i + 3], 16) {
-                out.push(byte);
-                i += 3;
-                changed = true;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    changed.then(|| String::from_utf8_lossy(&out).into_owned())
-}
-
 /// Long opaque tokens that decode (base64 or hex) to credential material.
 /// Only the decoded content is judged, so ordinary encoded blobs (images,
 /// hashes, ids) pass unless they literally contain a secret pattern.
@@ -243,7 +219,7 @@ pub fn inspect_string(text: &str) -> Option<&'static str> {
     if let Some(kind) = inspect_text(text) {
         return Some(kind);
     }
-    if let Some(decoded) = percent_decoded(text) {
+    if let Some(decoded) = dominion_foundation::payload_session::percent_decoded(text) {
         if let Some(kind) = inspect_text(&decoded) {
             return Some(kind);
         }

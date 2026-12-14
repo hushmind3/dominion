@@ -5,7 +5,8 @@ import {fileURLToPath} from 'node:url'
 import {dirname,resolve} from 'node:path'
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..')
-const rich=readFileSync(resolve(root,'src/components/ChatRichText.tsx'),'utf8')
+const packs=['uiExtraKo1','uiExtraKo2','uiExtraKo3','uiExtraKo4','uiExtraEn1','uiExtraEn2','uiExtraEn3','uiExtraEn4'].map(n=>{try{return readFileSync(resolve(root,'src/i18n/'+n+'.ts'),'utf8')}catch{return ''}}).join('\n')
+const rich=readFileSync(resolve(root,'src/components/ChatRichText.tsx'),'utf8')+'\n'+packs
 
 test('model markdown never auto-loads external images',()=>{
  // Image syntax is matched explicitly and rendered as a blocked placeholder,

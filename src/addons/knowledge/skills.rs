@@ -222,6 +222,9 @@ pub fn import(state: &AppState, id: &str) -> Result<Value, String> {
     install(state, Path::new(dir))
 }
 
+#[path = "operator_skills.rs"]
+mod operator;
+pub use operator::seed_operator_skills;
 #[path = "skill_manage.rs"]
 mod management;
 pub use management::manage;

@@ -9,7 +9,7 @@ import {
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const chat=readFileSync(root+'src/pages/Chat.tsx','utf8')
-const rooms=readFileSync(root+'src/pages/Rooms.tsx','utf8')
+const rooms=readFileSync(root+'src/pages/Rooms.tsx','utf8')+readFileSync(root+'src/pages/rooms/RoomSettings.tsx','utf8')
 const shared=readFileSync(root+'src/components/ConversationSettings.tsx','utf8')
 const hook=readFileSync(root+'src/hooks/usePersistentConversationPreference.ts','utf8')
 const app=readFileSync(root+'src/App.tsx','utf8')
@@ -84,10 +84,10 @@ test('both screens bind persisted display/thinking controls and chat wire uses e
  assert.match(chat,/toolsEnabled:routeWithTools\(interactionMode,toolsEnabled\),toolsExecutionEnabled:routeWithTools\(interactionMode,toolsEnabled\),autoLearning:\(agentMode\|\|autoMode\)&&autoLearn/)
  assert.ok(chat.includes("directChat:interactionMode==='chat',interactionMode"))
  assert.match(chat,/effectiveThinkingEnabled=!canDisableThinking\|\|thinkingEnabled/)
- assert.match(rooms,/changeRoomOption\('toolsEnabled',value\)/)
- assert.match(rooms,/changeRoomOption\('autoLearning',value\)/)
+ assert.match(rooms,/toolsEnabled=>onChange\(\{\.\.\.value,toolsEnabled\}\)/)
+ assert.match(rooms,/autoLearning=>onChange\(\{\.\.\.value,autoLearning\}\)|changeRoomOption\('autoLearning'/)
  assert.match(hook,/localStorage\.setItem\(koreanReasoningKey/)
- assert.match(shared,/onChange=\{e=>setReasoningKo\(e\.target\.checked\)\}/)
+ assert.match(chat,/reasoningLanguage:reasoningKo\?'ko':'original'/)
  assert.match(chat,/usePersistentKoreanReasoning\(\)/)
  assert.match(rooms,/usePersistentKoreanReasoning\(\)/)
  assert.match(app,/reloadUpdatedUi\(\)/)
@@ -108,9 +108,9 @@ test('model changes suppress unsupported tiers on wire without erasing stored ch
 })
 
 test('automatic reasoning never forces thinking on and preserves explicit choices',()=>{
- storageFixture();assert.equal(conversationThinking('',true),undefined)
+ storageFixture();assert.equal(conversationThinking('',true),true) // UI default on, wire must match
  writeConversationToggle('thinkingEnabled',true);assert.equal(conversationThinking('',true),true)
- resetConversationThinking();assert.equal(conversationThinking('',true),undefined)
+ resetConversationThinking();assert.equal(conversationThinking('',true),true)
  assert.equal(conversationThinking('high',true),true)
  assert.equal(conversationThinking('none',true),false)
  assert.equal(conversationThinking('',false),false)

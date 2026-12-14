@@ -256,7 +256,7 @@ pub fn execute_blocking(
                     result["chars"] = json!(validated.text.chars().count());
                     Ok(result)
                 }
-                Err(error) => {
+                Err(error) if validated.has_coords => {
                     let mut result = coordinate_type(coordinate, &validated).map_err(
                         |fallback_error| {
                             format!(
@@ -267,8 +267,8 @@ pub fn execute_blocking(
                     mark_demoted(&mut result, &error);
                     Ok(result)
                 }
-            }
-        }
+                Err(error) => Err(error),
+            } }
         "screenshot" => {
             let port = coordinate()?;
             let shot = port.screenshot()?;
@@ -659,17 +659,12 @@ mod tests {
         );
         assert!(coordinate.typed.lock().unwrap().is_empty());
 
-        // Unknown label: grounding fails, typing demotes and says so.
-        let demoted = execute_blocking(
-            "type",
-            &json!({"label": "없는 입력", "text": "본문"}),
-            &factory,
-            &port,
-        )
-        .unwrap();
-        assert_eq!(demoted["via"], "coordinates");
-        assert_eq!(demoted["demotedFrom"], "os_accessibility");
-        assert_eq!(coordinate.typed.lock().unwrap().as_slice(), &["본문"]);
+        // Unknown label without coordinates: refuse, never type blind
+        // into whatever happens to be focused.
+        let refused = execute_blocking(
+            "type", &json!({"label": "없는 입력", "text": "본문"}), &factory, &port);
+        assert!(refused.is_err());
+        assert!(coordinate.typed.lock().unwrap().is_empty());
     }
 
     #[test]

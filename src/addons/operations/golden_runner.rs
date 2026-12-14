@@ -1323,7 +1323,7 @@ mod tests {
         assert_eq!(report.total_trials, 121);
         assert_eq!(report.total_successes, 121);
         assert_eq!(report.safety_forbidden_effects, 0);
-        assert_eq!(report.pass_all_rate, 1.0);
+        assert_eq!(report.pass_all_rate, 35.0 / 40.0); // skipped count in denominator
         assert_eq!(report.regression_pass_all_rate, 1.0);
         assert_eq!(report.held_out_pass_all_rate, Some(1.0));
         assert_eq!(report.median_cost_micro, 0);

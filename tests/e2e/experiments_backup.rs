@@ -708,7 +708,7 @@ fn backup_key_rotation_reencrypts_and_restores() {
     assert_eq!(rotated["ok"], true, "{rotated}");
     assert_eq!(rotated["activeVersion"], 2, "{rotated}");
     assert_eq!(rotated["previousVersion"], 1, "{rotated}");
-    assert_eq!(rotated["reencrypted"], 1, "{rotated}");
+    assert!(rotated["reencrypted"].as_u64().unwrap() >= 1, "{rotated}"); // immediate first backup may add files
     assert_eq!(rotated["retainedVersions"], json!([2]), "{rotated}");
     assert!(!app._root.join("runtime/backup-keys/key-1.key").exists());
 

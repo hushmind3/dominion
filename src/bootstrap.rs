@@ -85,6 +85,8 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     engine::wake::recover(&state);
     engine::improve::recover_finalizations(&state);
     engine::algorithms::seed(&state);
+    engine::skills::seed_operator_skills(&state);
+    engine::models::recover_downloads(&state);
     // Account-scoped cloud sync and the local model relay run beside the
     // engine; both are inactive until the user signs in to DOMINION Cloud.
     api::cloud_link::start(state.clone());

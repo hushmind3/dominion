@@ -587,7 +587,7 @@ pub fn reserve_generation(
         window.stamps.pop_front();
     }
     if window.stamps.len() as u64 >= limit {
-        return Err("무료 제공자 호출 한도(분당 2회)에 도달했습니다. 잠시 후 다시 시도하거나 다른 모델을 사용하세요.".into());
+        return Err(format!("무료 제공자 호출 한도(분당 {limit}회)에 도달했습니다. 잠시 후 다시 시도하거나 다른 모델을 사용하세요."));
     }
     window.stamps.push_back(now);
     Ok(())

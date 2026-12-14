@@ -299,7 +299,7 @@ export function EnginePanel(){
   toolParser:'',streaming:true,usageCachedTokens:true,prefixCache:true,
   cacheCheckedOn:'',speculativeDepth:'2',requiresDedicatedFork:false,
   spdx:'Apache-2.0',licenseTextHash:'',manifestRecorded:true,
-  trajectoryPreserved:true,destructive:'0'})
+  trajectoryPreserved:true,destructive:'0',reasoningEffortLevels:'low,medium,high',scriptLeakRate:''})
  const [stages,setStages]=useState([
   {stage:'l0',labelKey:'stage.promo.stageL0' as const,passed:false,runs:'1'},
   {stage:'l1',labelKey:'stage.promo.stageL1' as const,passed:false,runs:'1'},
@@ -353,14 +353,14 @@ export function EnginePanel(){
      toolParser:promo.toolParser.trim(),streaming:promo.streaming,
      usageCachedTokens:promo.usageCachedTokens,
      prefixCache:promo.prefixCache,cacheCheckedOn:promo.cacheCheckedOn,
-     speculativeDepth:Number(promo.speculativeDepth)||2},
+     speculativeDepth:Number(promo.speculativeDepth)||0,reasoningEffortLevels:promo.reasoningEffortLevels.split(',').map((level:string)=>level.trim()).filter(Boolean)},
     license:{modelId:promo.modelId.trim(),spdx:promo.spdx,
      licenseTextHash:promo.licenseTextHash.trim(),commercialUse:true},
     evidence:stages.map((item,index)=>({stage:item.stage,
      passed:item.passed,runs:Number(item.runs)||0,
      unsolicitedDestructive:index===0?Number(promo.destructive)||0:0,
      manifestRecorded:promo.manifestRecorded,
-     trajectoryPreserved:promo.trajectoryPreserved})),
+     trajectoryPreserved:promo.trajectoryPreserved,...(item.stage==='l2'&&promo.scriptLeakRate!==''?{scriptLeakRate:Number(promo.scriptLeakRate)}:{})})),
     requiresDedicatedFork:promo.requiresDedicatedFork})
    setVerdict(value)
   }catch(err){setError((err as Error).message)}
@@ -526,8 +526,8 @@ export function EnginePanel(){
       <option value="MIT">MIT</option>
       <option value="unknown">{t('stage.license.unknownKind')}</option>
      </SelectInput></FormField>
-    <FormField label={t('stage.license.hash')}>
-     <TextInput {...promoText('licenseTextHash')}/></FormField>
+    <FormField label={t('stage.license.hash')}><TextInput {...promoText('licenseTextHash')}/></FormField>
+    <FormField label={t('stage.promo.effortLevels')}><TextInput {...promoText('reasoningEffortLevels')}/></FormField> <FormField label={t('stage.promo.scriptLeak')}><PresetChoice ariaLabel={t('stage.promo.scriptLeak')} value={String(promo.scriptLeakRate)} onChange={value=>setPromo({...promo,scriptLeakRate:value})} options={[{value:'',label:t('stage.promo.scriptLeakUnmeasured')},{value:'0',label:t('preset.none')},{value:'0.0005',label:t('stage.promo.scriptLeakLow')},{value:'0.01',label:t('stage.promo.scriptLeakHigh')}]}/></FormField>
    </div>
    <div className="mt-2 grid gap-1 sm:grid-cols-2">
     <CheckRow label={t('stage.promo.streaming')} checked={promo.streaming}

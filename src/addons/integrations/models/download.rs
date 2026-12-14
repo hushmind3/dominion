@@ -4,21 +4,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
-
 // Shared helpers and the MODEL_KIND constant stay in the parent module;
 // child modules may reach them through `super::`.
 use super::{MODEL_KIND, safe_repo, safe_relative, target_root, validated_gguf_files, find_lms_key};
-
 static DOWNLOAD_COMMIT: Mutex<()> = Mutex::new(());
+use super::download_caps::*; pub(crate) use super::download_caps::{MAX_MODEL_FILE_BYTES, MAX_MODEL_FILES, MAX_MODEL_JOB_BYTES};
 // Register a model-file owner atomically; per-job download guards cannot
 // prevent separate jobs from writing to the same destination.
 static DOWNLOAD_START_LOCK: Mutex<()> = Mutex::new(());
 static ACTIVE_DOWNLOADS: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
-
-fn active_downloads() -> &'static Mutex<std::collections::HashSet<String>> {
+pub(crate) fn active_downloads() -> &'static Mutex<std::collections::HashSet<String>> {
     ACTIVE_DOWNLOADS.get_or_init(|| Mutex::new(std::collections::HashSet::new()))
 }
-
 struct DownloadGuard(String);
 impl Drop for DownloadGuard {
     fn drop(&mut self) {
@@ -27,18 +24,15 @@ impl Drop for DownloadGuard {
         }
     }
 }
-
 pub fn jobs(state: &AppState) -> Vec<Value> {
     state.store.all(MODEL_KIND)
 }
-
 /// Starts a GGUF or multi-file MLX download. The job stores a repo-scoped
 /// target directory and a per-file list so resume never has to guess which
 /// bytes are already on disk.
 pub(crate) fn valid_hf_revision(value: &str) -> bool {
     value.len() == 40 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
-
 /// Keep partial downloads from different immutable snapshots independent.
 /// A cancelled build A must never be appended to by resumed build B.
 pub(crate) fn partial_download_path(target: &Path, revision: &str) -> PathBuf {
@@ -49,7 +43,6 @@ pub(crate) fn partial_download_path(target: &Path, revision: &str) -> PathBuf {
     };
     PathBuf::from(format!("{}{}", target.display(), suffix))
 }
-
 /// Pin a single immutable Hugging Face commit for every shard and resume.
 pub fn start_download_at_revision(
     state: AppState,
@@ -84,6 +77,7 @@ pub fn start_download_at_revision(
     } else {
         validated_gguf_files(&option, requested_files)?
     };
+    if files.len() > MAX_MODEL_FILES { return Err(format!("모델 파일이 너무 많습니다 ({}개, 상한 {}개).", files.len(), MAX_MODEL_FILES)); }
     let dir = target_root(&state, format, &repo);
     let requested_targets = files.iter().map(|path|dir.join(path))
         .collect::<std::collections::HashSet<_>>();
@@ -158,7 +152,6 @@ pub fn start_download_at_revision(
     });
     Ok(job)
 }
-
 fn job_status(state: &AppState, id: &str) -> String {
     state
         .store
@@ -166,8 +159,7 @@ fn job_status(state: &AppState, id: &str) -> String {
         .and_then(|job| job["status"].as_str().map(str::to_string))
         .unwrap_or_default()
 }
-
-fn patch_download(state: &AppState, id: &str, patch: Value) {
+pub(crate) fn patch_download(state: &AppState, id: &str, patch: Value) {
     if let Some(saved) = state.store.patch_if(
         MODEL_KIND,
         id,
@@ -178,7 +170,6 @@ fn patch_download(state: &AppState, id: &str, patch: Value) {
         state.bus.record(crate::kinds::job::MODEL_JOB, &saved);
     }
 }
-
 fn downloaded_total(files: &[Value]) -> u64 {
     files
         .iter()
@@ -297,7 +288,6 @@ async fn download_worker(state: AppState, job_id: String) {
     }
     let _download_guard = DownloadGuard(job_id.clone());
     use tokio::io::AsyncWriteExt;
-
     let Some(job) = state.store.get(MODEL_KIND, &job_id) else {
         return;
     };
@@ -446,6 +436,8 @@ async fn download_worker(state: AppState, job_id: String) {
                 return;
             }
         };
+        if declared_over_cap(declared) { patch_download(&state, &job_id, json!({"status": "failed",
+            "error": format!("모델 파일이 상한을 넘습니다: {declared} 바이트 (상한 {MAX_MODEL_FILE_BYTES}).")})); return; }
         files[index]["total"] = json!(declared);
         let mut downloaded = if append { existing } else { 0 };
         let mut stream = response.bytes_stream();
@@ -471,6 +463,9 @@ async fn download_worker(state: AppState, job_id: String) {
                 return;
             }
             downloaded += chunk.len() as u64;
+            if stream_over_cap(downloaded, declared) { let _ = tokio::fs::remove_file(&partial).await;
+                patch_download(&state, &job_id, json!({"status": "failed",
+                    "error": "다운로드가 선언 크기나 상한을 넘었습니다. 파일을 버렸습니다."})); return; }
             if downloaded % (2 * 1024 * 1024) < chunk.len() as u64 {
                 files[index]["downloaded"] = json!(downloaded);
                 let total = downloaded_total(&files);
@@ -501,6 +496,10 @@ async fn download_worker(state: AppState, job_id: String) {
             );
             return;
         }
+        if hash_required(downloaded, matches!(blobs.get(&path), Some((_, Some(_))))) {
+            let _ = tokio::fs::remove_file(&partial).await;
+            patch_download(&state, &job_id, json!({"status": "failed",
+                "error": "큰 모델 파일의 해시를 원격 메타데이터에서 확인하지 못했습니다. 검증 없이 설치하지 않습니다."})); return; }
         if let Some((_, Some(sha))) = blobs.get(&path).cloned() {
             let verify_path = partial.clone();
             let actual = tokio::task::spawn_blocking(move || file_sha256(&verify_path))
@@ -566,6 +565,7 @@ async fn download_worker(state: AppState, job_id: String) {
     );
 }
 
+pub use super::download_caps::recover_downloads;
 pub fn pause_job(state: &AppState, id: &str) -> bool {
     let Some(saved) = state.store.patch_if(
         MODEL_KIND,

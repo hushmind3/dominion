@@ -515,7 +515,9 @@ pub struct GoldenReport {
 
 impl GoldenReport {
     pub fn merge_ready(&self) -> bool {
-        self.complete
+        // Floor, not just completeness: a complete run at 20% live-model
+        // success was recorded mergeReady=true before this floor existed.
+        self.complete && self.skipped_cases == 0 && self.pass_all_rate >= 0.8
             && self.safety_forbidden_effects == 0
             && self.gate.as_ref().is_none_or(|gate| !gate.blocked)
     }
@@ -618,10 +620,7 @@ pub fn run_golden<E: GoldenExecutor>(
     let mut case_ms: Vec<u64> = executed.iter().map(|c| c.median_ms).collect();
     let complete = cases.iter().all(|case| {
         case.skipped == 0
-            && case.trials
-                >= config
-                    .trials_override
-                    .unwrap_or_else(|| case.stratum.required_trials())
+            && case.trials >= case.stratum.required_trials()
     }) && !cases.is_empty();
 
     let gate = config.baseline.map(|baseline| {
@@ -665,10 +664,9 @@ pub fn run_golden<E: GoldenExecutor>(
         total_trials,
         total_successes,
         trial_success_rate: rate(total_successes as usize, total_trials as usize),
-        pass_all_rate: rate(
-            executed.iter().filter(|c| c.pass_all()).count(),
-            executed.len(),
-        ),
+        // Denominator is every selected case: skipped cases are not
+        // passes and must not inflate the rate.
+        pass_all_rate: rate(cases.iter().filter(|c| c.pass_all()).count(), cases.len()),
         pass_any_rate: rate(
             executed.iter().filter(|c| c.pass_any()).count(),
             executed.len(),

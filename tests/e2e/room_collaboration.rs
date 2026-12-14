@@ -441,7 +441,7 @@ fn draft_skills_are_activated_before_execution() {
 fn persistent_room_http_flow_keeps_owner_once_and_shares_peer_context() {
     let _serial = serial();
     let (port, requests) = scripted_provider(|request| {
-        let system = request["messages"][0]["content"].as_str().unwrap();
+        let system = request["messages"].as_array().unwrap().iter().filter_map(|m| m["content"].as_str()).collect::<Vec<_>>().join("\n");
         let reply = if system.contains("활성 에이전트: Alice (id: a)") {
             "Alice의 실제 의견"
         } else {

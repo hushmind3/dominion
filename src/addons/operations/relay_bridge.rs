@@ -21,10 +21,8 @@ use dominion_algorithms::resident::{
     delivery_for, push_payload_ko, validate_relay, Delivery, RelayConfig, RelayTier, ReportGrade,
 };
 use serde_json::{json, Value};
-
 const DEVICE_RECORD_ID: &str = "desktop";
 const PAIRING_RECORD_ID: &str = "current";
-
 fn now_seconds() -> i64 {
     chrono::Utc::now().timestamp()
 }
@@ -129,7 +127,7 @@ pub async fn start_pairing(state: &AppState, relay_url: &str) -> Result<Value, S
         "qrPayload": offer.to_qr_payload(),
         "pairingId": offer.pairing_id,
         "expiresAt": offer.expires_at,
-        "noteKo": "폰으로 QR을 찍으면 연결됩니다. QR은 10분 뒤 만료되고 한 번만 쓸 수 있습니다.",
+        "noteKo": "아래 연결 코드를 폰 앱에 입력하면 연결됩니다. 코드는 10분 뒤 만료되고 한 번만 쓸 수 있습니다. (QR 이미지와 폰 앱은 아직 없습니다.)",
     }))
 }
 
@@ -158,6 +156,8 @@ pub async fn pairing_status(state: &AppState) -> Result<Value, String> {
     let mut record = pairing_record(state)?;
     let client = restore_client(state, &record)?;
     if let Some((peer_id, peer_key)) = client.peer().await? {
+        if let Some(pinned) = record["peerPublicKey"].as_str().filter(|key| !key.is_empty()) {
+            if pinned != peer_key { return Err("중계가 처음 연결된 폰과 다른 키를 제시했습니다. 연결을 거부합니다. 다시 페어링하십시오.".into()); } } // pinning
         record["claimed"] = json!(true);
         record["peerId"] = json!(peer_id);
         record["peerPublicKey"] = json!(peer_key);
@@ -176,10 +176,10 @@ pub async fn pairing_status(state: &AppState) -> Result<Value, String> {
 fn paired_endpoint(state: &AppState, record: &Value) -> Result<PairedEndpoint, String> {
     let peer_id = record["peerId"]
         .as_str()
-        .ok_or("아직 폰이 QR을 찍지 않았습니다.")?;
+        .ok_or("아직 폰이 연결 코드를 입력하지 않았습니다.")?;
     let peer_key = record["peerPublicKey"]
         .as_str()
-        .ok_or("아직 폰이 QR을 찍지 않았습니다.")?;
+        .ok_or("아직 폰이 연결 코드를 입력하지 않았습니다.")?;
     let pairing_token = state
         .vault
         .open_secret(str_field(record, "pairingTokenSealed"))

@@ -7,24 +7,20 @@ use super::{
 use crate::{engine::memory, state::AppState};
 use serde_json::{json, Value};
 use std::collections::HashSet;
-
 pub(crate) struct Compiled {
     pub system: PromptContext,
     pub history: Vec<Value>,
     pub accounting: Value,
 }
-
 /// An estimate, not a provider tokenizer. ASCII and non-ASCII are accounted
 /// separately so Korean text is not treated as four characters per token.
 pub(super) fn estimate(text: &str) -> usize {
     let ascii = text.chars().filter(char::is_ascii).count();
     ascii.div_ceil(4) + text.chars().count() - ascii
 }
-
 pub(super) fn input_estimate(messages: &[Value], tools: &[Value]) -> usize {
     estimate(&json!({"messages":messages,"tools":tools}).to_string())
 }
-
 struct Candidate {
     history: Vec<Value>,
     evidence: Option<Value>,
@@ -33,7 +29,6 @@ struct Candidate {
     priority: bool,
     order: usize,
 }
-
 impl Candidate {
     fn text(&self) -> String {
         match &self.evidence {
@@ -47,7 +42,6 @@ impl Candidate {
         }
     }
 }
-
 /// Render the fixed identity and owner instructions verbatim. Operational
 /// counters belong to the engine, not to every model's conversational input.
 #[cfg(test)]
@@ -55,7 +49,6 @@ fn core(state: &AppState, request: &TurnRequest, room: &Value, query: &str) -> (
     let (prompt, persona_tokens, items, _) = core_parts(state, request, room, query);
     (prompt, persona_tokens, items)
 }
-
 /// The fourth value is the byte length of the exact prefix every speaker
 /// in this room shares. Participant, turn and language state starts only
 /// after that boundary, so changing any of them cannot invalidate the
@@ -104,7 +97,6 @@ fn core_parts(state: &AppState, request: &TurnRequest, room: &Value, _query: &st
     }
     (prompt, persona_tokens, items, common_prefix_bytes)
 }
-
 /// Returns the exact static system prompt the room would send for an agent.
 /// Dynamic history, memory and tool results are not part of this preview.
 pub(crate) fn preview(
@@ -339,6 +331,10 @@ fn evidence(
     }
     }
 }
+
+fn push_participant_suffix(history: &mut Vec<Value>, suffix: &str) {
+    if !suffix.trim().is_empty() { history.push(json!({"role":"system","_dominion_frame":"participant-suffix",
+        "content":format!("[참가자 지시: 위 기록을 읽은 뒤 이 역할로 답하십시오]{suffix}")})); } }
 
 pub(crate) async fn compile(
     state: &AppState,
@@ -737,7 +733,10 @@ pub(crate) async fn compile(
         "[Runtime metadata, not a participant message or new request] Current date: {}",
         chrono::Local::now().format("%Y-%m-%d")
     )}));
-    let mut messages = vec![json!({"role":"system","content":prompt})];
+    // Append-only layout (measured): common -> record -> persona last.
+    let common_prompt = prompt[..common_prefix_bytes].to_string();
+    push_participant_suffix(&mut history, &prompt[common_prefix_bytes..]);
+    let mut messages = vec![json!({"role":"system","content":common_prompt})];
     messages.extend(history.clone());
     let accounting = json!({"estimated":true,"estimator":"ascii-four-unicode-one-v1","contextModelCalls":0,
         "targetInputTokens":target,"requiredInputTokens":required_tokens,"requiredOverBudget":required_tokens>target,
@@ -772,7 +771,7 @@ pub(crate) async fn compile(
     let watermark = memory::stable_id(&[&json!(items).to_string()]);
     Ok(Compiled {
         system: PromptContext {
-            prompt,
+            prompt: common_prompt,
             dynamic_context: String::new(),
             items,
             memory_watermark: watermark,
@@ -801,7 +800,6 @@ pub(super) fn evidence_frames(records: &[Value]) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
     fn state() -> AppState {
         let dir =
             std::env::temp_dir().join(format!("dominion-room-context-{}", uuid::Uuid::new_v4()));
@@ -975,7 +973,8 @@ mod tests {
         .unwrap();
         let compiled = compile(&state, &request, "room:r", "current", &[], &[]).await.unwrap();
         assert_eq!(compiled.accounting["requiredOverBudget"], true);
-        assert!(compiled.system.prompt.contains("PERSONA_MUST_SURVIVE"));
+        assert!(!compiled.system.prompt.contains("PERSONA_MUST_SURVIVE"));
+        assert!(json!(compiled.history).to_string().contains("PERSONA_MUST_SURVIVE"));
         let text = json!(compiled.history).to_string();
         assert!(text.contains("현재 원문은 반드시 남아야 한다."));
         assert!(!text.contains("FUTURE_OWNER_MUST_NOT_LEAK"));
@@ -1046,7 +1045,7 @@ mod tests {
         let (prompt_b,_,_,common_b)=core_parts(&state,&second,&room,"회의");
         assert_eq!(common_a,common_b);
         assert_eq!(&prompt_a[..common_a],&prompt_b[..common_b],
-            "speakers must share the exact leading cache span");
+            "speakers must share the exact leading cache span"); assert!(common_a * 2 >= prompt_a.len(), "common prefix must dominate (cache_n: common-front 95.95% reuse, persona-front 0.95%): {common_a}/{}", prompt_a.len());
         for volatile in ["PRIVATE_PERSONA_a","DEBATE_NOTE_A","작업 공간","추론과 답변은 한국어로"] {
             assert!(prompt_a[common_a..].contains(volatile),
                 "{volatile} belongs after the common prefix");
@@ -1256,7 +1255,8 @@ mod tests {
         let own=compiled.history.iter().find(|row|row["content"].as_str().is_some_and(|text|text.contains("MY_COMMITTED_CHOICE_42"))).unwrap();
         assert_eq!(own["role"],"assistant");
         assert!(json!(compiled.history).to_string().contains("각자 선택한 식별자"));
-        assert!(compiled.system.prompt.contains("PERSONA_MUST_SURVIVE"));
+        assert!(!compiled.system.prompt.contains("PERSONA_MUST_SURVIVE"));
+        assert!(json!(compiled.history).to_string().contains("PERSONA_MUST_SURVIVE"));
         assert!(!compiled.system.prompt.contains("날짜:"));
         let cleanup_dir = state.config.data_dir.clone();
         drop(state);

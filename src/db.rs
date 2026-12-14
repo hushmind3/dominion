@@ -4,7 +4,6 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
-
 /// Every live or restored database incarnation receives its own in-process
 /// cache epoch; two independent SQLite stores must never share recall scores.
 static NEXT_CACHE_EPOCH:AtomicU64=AtomicU64::new(1);
@@ -17,7 +16,7 @@ mod sdk_sources;
 mod room_cursor;
 mod room_events;
 mod team_dag;
-mod messages;
+mod messages; mod tombstone;
 mod sessions;
 mod backup;
 mod events;
@@ -1250,14 +1249,15 @@ impl Store {
     }
 
     pub fn remove(&self, kind: &str, id: &str) -> bool {
-        let conn = self.conn.lock().unwrap();
-        conn.execute(
-            "DELETE FROM records WHERE kind=?1 AND id=?2",
-            params![kind, id],
-        )
-        .map(|changed| changed > 0)
-        .unwrap_or(false)
+        let deleted = self.remove_without_tombstone(kind, id);
+        if deleted { self.record_tombstone(kind, id); }
+        deleted
     }
+
+    pub fn remove_without_tombstone(&self, kind: &str, id: &str) -> bool {
+        self.conn.lock().unwrap().execute("DELETE FROM records WHERE kind=?1 AND id=?2", params![kind, id])
+            .map(|changed| changed > 0).unwrap_or(false) }
+
 
 }
 

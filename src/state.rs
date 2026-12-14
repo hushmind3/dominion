@@ -66,6 +66,11 @@ pub struct AppState {
 }
 
 impl AppState {
+    #[cfg(test)]
+    pub fn test_at(root: std::path::PathBuf) -> Self {
+        let config = Config { port: 0, data_dir: root.clone(), web_dir: root.join("web"), workspace: root };
+        Self::new(config.clone(), Store::open(&config.db_path()).unwrap(), Vault::open(&config.key_path()))
+    }
     pub fn new(config: Config, store: Store, vault: Vault) -> Self {
         let bus = Bus::new(store.clone());
         let instance_id = std::env::var("DOMINION_ENGINE_INSTANCE")

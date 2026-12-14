@@ -73,6 +73,7 @@ fn list_items(store: &Store) -> Vec<Value> {
                 "hashPrefix": hash_prefix(hash),
                 "signals": signals,
                 "status": entry["status"].as_str().unwrap_or("pending_review"),
+                "description": entry["description"].as_str().unwrap_or(""),
             }));
         }
     }

@@ -13,7 +13,7 @@ use dominion_foundation::harness::{
 };
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
-
+#[path = "permission_inherit.rs"] mod inherit; pub use inherit::inherit_permission_scope;
 /// Action risk classes used by autonomy levels. `Routine` never needs a
 /// confirmation; `Sensitive` mutates the machine or an external account and is
 /// auto-approved only under an elevated autonomy level; `Payment` moves money

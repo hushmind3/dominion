@@ -20,12 +20,12 @@ test('market has no manual search box or dead search state',()=>{
  assert.match(catalog,/usePluginDirectory\(filter,'',installedOnly\)/)
 })
 
-test('trend feed shows hub source, stars/likes and accumulated count',()=>{
+test('trend feed shows hub source, stars/likes and shown count',()=>{
  assert.match(trends,/GitHub · Hugging Face · dominionai\.kr/)
  assert.match(trends,/sourceLabel\(item\.source\)/)
  assert.match(trends,/item\.stars/)
  assert.match(trends,/item\.likes/)
- assert.match(trends,/누적/)
+ assert.match(trends,/표시/)
  // Only GitHub repositories are installable as skills; other hubs link out.
  assert.match(trends,/githubRepo\(item\.url\)&&<Button/)
  assert.doesNotMatch(trends,/filter\(item=>githubRepo/)

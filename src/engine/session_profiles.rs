@@ -323,6 +323,24 @@ pub fn get(data_dir: &Path, id: &str) -> Option<SessionProfile> {
     list(data_dir).into_iter().find(|p| p.id == id)
 }
 
+/// A named profile is bound to its origin: the agent may open the
+/// profile's own host (or a subdomain of it), never an arbitrary site
+/// with the human's logged-in cookies.
+pub fn origin_allowed(profile_origin: &str, url: &str) -> bool {
+    fn host(value: &str) -> Option<String> {
+        let rest = value.split("://").nth(1).unwrap_or(value);
+        let host = rest.split(['/', '?', '#']).next()?.split('@').last()?;
+        let host = host.split(':').next()?.trim().to_ascii_lowercase();
+        (!host.is_empty()).then_some(host)
+    }
+    match (host(profile_origin), host(url)) {
+        (Some(origin), Some(target)) => {
+            target == origin || target.ends_with(&format!(".{origin}"))
+        }
+        _ => false,
+    }
+}
+
 /// Agent may only drive a profile that a human has authenticated.
 pub fn agent_may_use(data_dir: &Path, id: &str) -> Result<PathBuf, String> {
     match get(data_dir, id) {
@@ -421,5 +439,14 @@ mod tests {
         profiles[0].handoff.as_mut().unwrap().deadline = now() - 1;
         save(&dir, &profiles).unwrap();
         assert_eq!(list(&dir)[0].state, ProfileState::Expired);
+    }
+
+    #[test]
+    fn profile_origin_binds_navigation_to_its_own_host() {
+        assert!(origin_allowed("https://mail.google.com", "https://mail.google.com/inbox"));
+        assert!(origin_allowed("https://google.com", "https://mail.google.com/inbox"));
+        assert!(!origin_allowed("https://mail.google.com", "https://evil.example/"));
+        assert!(!origin_allowed("https://mail.google.com", "https://mail.google.com.evil.example/"));
+        assert!(!origin_allowed("", "https://mail.google.com/"));
     }
 }

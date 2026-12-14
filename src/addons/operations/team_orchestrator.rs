@@ -153,7 +153,7 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
                 "parentSessionId":ctx.session_id,"delegated":true,
                 "delegationProfile":step.profile,
                 "readOnly":step.profile!="implementation",
-                "teamChildJobId":child_job,"teamJobId":team_id});
+                "teamChildJobId":child_job,"teamJobId":team_id});             if let Some(parent)=ctx.state.store.get(crate::kinds::session::SESSION,ctx.session_id){crate::engine::permission::inherit_permission_scope(&parent,&mut session);}
             if step.profile!="general"&&!step.remote{
                 let owned=crate::engine::delegation_worktree::prepare(
                     ctx.state,&workspace,&child_job).await?;

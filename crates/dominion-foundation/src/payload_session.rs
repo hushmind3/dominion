@@ -780,7 +780,7 @@ fn decode_once(text: &str) -> Vec<String> {
     out
 }
 
-fn percent_decoded(text: &str) -> Option<String> {
+pub fn percent_decoded(text: &str) -> Option<String> {
     if !text.contains('%') {
         return None;
     }

@@ -1,11 +1,11 @@
 {
- "dupWindows": 286,
+ "dupWindows": 247,
  "heavy": {
   "src/addons/integrations/agent_protocol.rs::run_with_command": 68,
   "src/addons/integrations/browser.rs::navigate": 197,
   "src/addons/integrations/chat_product/model_phase.rs::novel_model_input": 105,
   "src/addons/integrations/chat_room_context.rs::compile": 84,
-  "src/addons/integrations/rooms.rs::run_locked": 109,
+  "src/addons/integrations/rooms.rs::run_locked": 108,
   "src/addons/knowledge/chat_context.rs::context_block_with_manifest": 63,
   "src/addons/operations/golden_runner.rs::execute": 74,
   "src/addons/strategies/chat_program.rs::execute_nodes": 104,

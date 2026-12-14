@@ -77,7 +77,12 @@ pub async fn learning_review(State(state): State<AppState>, Json(body): Json<Val
     if ids.is_empty() {
         return (StatusCode::BAD_REQUEST, Json(json!({"error":"검토할 항목 ID가 필요합니다."}))).into_response();
     }
-    let approve = body["decision"].as_str() != Some("reject");
+    // Missing/unknown decision is never an approval.
+    let approve = match body["decision"].as_str() {
+        Some("approve") => true,
+        Some("reject") => false,
+        _ => return (StatusCode::BAD_REQUEST, Json(json!({"error":"decision은 approve 또는 reject여야 합니다."}))).into_response(),
+    };
     Json(crate::addons::promotion::batch_review(
         &state.store,
         &ids,

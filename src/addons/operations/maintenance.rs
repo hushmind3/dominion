@@ -155,6 +155,7 @@ fn offsite_directory() -> Option<PathBuf> {
 /// Creates an encrypted snapshot. The plaintext SQLite file exists only as a
 /// short-lived temp during VACUUM INTO and is removed before returning.
 pub fn create_snapshot(state: &AppState) -> Result<PathBuf, String> {
+    let _guard = crate::engine::backup_keys::BACKUP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let directory = state.config.data_dir.join("backups");
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S-%6f");
@@ -245,9 +246,9 @@ pub fn start(state: AppState) {
             .await;
         }
         let mut ticker = tokio::time::interval(Duration::from_secs(seconds));
-        ticker.tick().await;
+        // First snapshot immediately: a fresh install or restore must not
+        // wait a full interval (default 1h) with zero backups.
         loop {
-            ticker.tick().await;
             if state.maintenance_mode() {
                 continue;
             }
@@ -261,6 +262,7 @@ pub fn start(state: AppState) {
                     serde_json::json!({"error": error}),
                 ),
             }
+            ticker.tick().await;
         }
     });
 }

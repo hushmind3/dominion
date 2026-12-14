@@ -4,7 +4,6 @@
 //! enabled and drives it over CDP. Every call opens a short-lived websocket to
 //! the current page target, sends one command and closes it, so the engine
 //! never holds a socket open between tool calls.
-
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -13,6 +12,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
+#[path = "browser_discovery.rs"] mod discovery; use discovery::{chrome_bin, running_as_root};
 
 struct Session {
     /// `None` means the session is attached to an externally launched browser
@@ -38,56 +38,6 @@ fn session() -> &'static Mutex<Option<Session>> {
     SESSION.get_or_init(|| Mutex::new(None))
 }
 
-fn chrome_bin() -> Option<PathBuf> {
-    if let Ok(path) = std::env::var("DOMINION_CHROME") {
-        let path = PathBuf::from(path);
-        if path.is_file() {
-            return Some(path);
-        }
-    }
-    let mac_apps: [&str; 4] = [
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        "/Applications/Chromium.app/Contents/MacOS/Chromium",
-        "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-    ];
-    if cfg!(target_os = "macos") {
-        if let Some(path) = mac_apps.iter().map(PathBuf::from).find(|path| path.is_file()) {
-            return Some(path);
-        }
-    }
-    let names = [
-        "google-chrome",
-        "google-chrome-stable",
-        "chromium",
-        "chromium-browser",
-        "brave-browser",
-        "microsoft-edge",
-    ];
-    let found = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
-        .find(|path| path.is_file());
-    if found.is_some() {
-        return found;
-    }
-    // Windows: Chrome and Edge live under Program Files, not on PATH.
-    #[cfg(target_os = "windows")]
-    {
-        let candidates: [PathBuf; 5] = [
-            PathBuf::from(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
-            PathBuf::from(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
-            std::env::var("LOCALAPPDATA")
-                .map(|local| PathBuf::from(local).join(r"Google\Chrome\Application\chrome.exe"))
-                .unwrap_or_default(),
-            PathBuf::from(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
-            PathBuf::from(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
-        ];
-        if let Some(path) = candidates.iter().map(PathBuf::as_path).find(|path| path.is_file()) {
-            return Some(path.to_path_buf());
-        }
-    }
-    None
-}
 
 fn chrome_available() -> bool {
     chrome_bin().is_some()
@@ -296,6 +246,7 @@ async fn ensure_session(data_dir: &Path, user_profile: bool, named_profile: Opti
         .arg("--no-first-run")
         .arg("--no-default-browser-check")
         .arg("--disable-dev-shm-usage");
+    if running_as_root() { command.arg("--no-sandbox"); } // root: no sandbox
     if user_profile || named_profile.is_some() {
         // Headed: the user asked for their own browser (or must sign in /
         // complete MFA in a named session profile); hiding it defeats the
@@ -1503,6 +1454,9 @@ pub async fn execute_for_owner(
             // Login actions may open a not-yet-active profile so the human
             // can sign in; every other action requires an active session.
             if action == "login" {
+                if !crate::engine::session_profiles::valid_id(name) {
+                    return Err("세션 프로필 이름이 올바르지 않습니다.".into());
+                }
                 Some(crate::engine::session_profiles::profile_dir(data_dir, name))
             } else {
                 Some(crate::engine::session_profiles::agent_may_use(data_dir, name)?)
@@ -1578,6 +1532,16 @@ pub async fn execute_for_owner(
                 .as_str()
                 .filter(|value| !value.trim().is_empty())
                 .ok_or("url 인자가 필요합니다.")?;
+            if let Some(name) = profile_name.as_deref() {
+                if let Some(profile) = crate::engine::session_profiles::get(data_dir, name) {
+                    if !crate::engine::session_profiles::origin_allowed(&profile.origin, url) {
+                        return Err(format!(
+                            "이 프로필은 {} 전용입니다. 다른 사이트는 열 수 없습니다.",
+                            profile.origin
+                        ));
+                    }
+                }
+            }
             let mut result = navigate(ws_url, url).await?;
             result["targetId"] = target["id"].clone();
             result["awaitingHumanLogin"] = json!(true);
@@ -1588,6 +1552,16 @@ pub async fn execute_for_owner(
                 .as_str()
                 .filter(|value| !value.trim().is_empty())
                 .ok_or("url 인자가 필요합니다.")?;
+            if let Some(name) = profile_name.as_deref() {
+                if let Some(profile) = crate::engine::session_profiles::get(data_dir, name) {
+                    if !crate::engine::session_profiles::origin_allowed(&profile.origin, url) {
+                        return Err(format!(
+                            "이 프로필은 {} 전용입니다. 다른 사이트는 열 수 없습니다.",
+                            profile.origin
+                        ));
+                    }
+                }
+            }
             let mut result = navigate(ws_url, url).await?;
             result["targetId"] = target["id"].clone();
             if let Ok(snippet) = evaluate(

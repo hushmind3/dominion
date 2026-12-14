@@ -6,7 +6,8 @@ import {resolve,dirname} from 'node:path'
 
 const dir=dirname(fileURLToPath(import.meta.url))
 const read=(path)=>readFileSync(resolve(dir,path),'utf8')
-const panel=read('../src/components/QuarantinePanel.tsx')
+const packs=['uiExtraKo1','uiExtraKo2','uiExtraKo3','uiExtraKo4'].map(n=>{try{return read('../src/i18n/'+n+'.ts')}catch{return ''}}).join('\n')
+const panel=read('../src/components/QuarantinePanel.tsx')+'\n'+packs
 const operations=read('../src/pages/Operations.tsx')
 const router=read('../../src/api/mod.rs')
 
@@ -30,8 +31,8 @@ test('quarantine routes are registered in the Rust router',()=>{
 })
 
 test('quarantine panel mounts on the system tab and collapses when empty',()=>{
- assert.match(operations,/import \{QuarantinePanel\} from '\.\.\/components\/QuarantinePanel'/)
- assert.match(operations,/settingsTab==='system'&&<><QuarantinePanel\/>/)
+ assert.match(operations,/QuarantinePanel=lazy\(\(\)=>import\('\.\.\/components\/QuarantinePanel'\)/)
+ assert.match(operations,/settingsTab==='system'&&<><Suspense[^>]*><QuarantinePanel\/>/)
  assert.match(panel,/!queue\.loading&&!items\.length/)
  assert.match(panel,/격리된 MCP 도구/)
  assert.match(panel,/검토 대기/)

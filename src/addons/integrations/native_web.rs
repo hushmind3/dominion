@@ -1,5 +1,7 @@
 //! Optional web/HTTP implementation.
 use super::*;
+#[path = "native_search_cache.rs"] mod search_cache_mod;
+use search_cache_mod::{grace_for, search_cache, search_cache_key, search_client, ProviderReply, SEARCH_CACHE_TTL};
 
 fn public_http_ip(ip: std::net::IpAddr) -> bool {
     use std::net::{IpAddr, Ipv4Addr};
@@ -156,22 +158,6 @@ fn web_search_test_endpoint()->Option<String>{
     ).then_some(raw)
 }
 
-fn search_client()->Result<reqwest::Client,String>{
-    // The keyless search endpoints answer requests shaped like a browser and
-    // reject a bare product client with HTTP 403. http_fetch keeps DOMINION's
-    // own identity for the pages it reads.
-    let mut headers=reqwest::header::HeaderMap::new();
-    headers.insert(reqwest::header::ACCEPT,
-        reqwest::header::HeaderValue::from_static("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"));
-    headers.insert(reqwest::header::ACCEPT_LANGUAGE,
-        reqwest::header::HeaderValue::from_static("ko-KR,ko;q=0.9,en;q=0.8"));
-    reqwest::Client::builder()
-        .timeout(SEARCH_PROVIDER_TIMEOUT)
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-        .default_headers(headers)
-        .build()
-        .map_err(|error|format!("검색 HTTP 클라이언트를 만들지 못했습니다: {error}"))
-}
 
 fn clamp_chars(text:&str,limit:usize)->String{
     let trimmed=text.trim();
@@ -513,25 +499,6 @@ async fn read_search_body(mut response: reqwest::Response) -> Result<String, Str
 }
 
 /// A provider answer: its hits, or the concrete reason it produced none.
-struct ProviderReply {
-    provider: &'static str,
-    hits: Vec<Value>,
-    error: Option<String>,
-}
-
-impl ProviderReply {
-    fn failed(provider: &'static str, error: String) -> Self {
-        Self { provider, hits: Vec::new(), error: Some(error) }
-    }
-    fn report(&self) -> Value {
-        json!({
-            "provider":self.provider,
-            "ok":self.error.is_none() && !self.hits.is_empty(),
-            "count":self.hits.len(),
-            "error":self.error,
-        })
-    }
-}
 
 async fn duckduckgo_html_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
     const PROVIDER: &str = "duckduckgo_html";
@@ -561,7 +528,7 @@ async fn duckduckgo_html_reply(client: &reqwest::Client, query: &str) -> Provide
             },
         );
     }
-    ProviderReply { provider: PROVIDER, hits, error: None }
+    ProviderReply { provider: PROVIDER, hits, error: None, elapsed_ms: 0 }
 }
 
 async fn duckduckgo_lite_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
@@ -582,7 +549,7 @@ async fn duckduckgo_lite_reply(client: &reqwest::Client, query: &str) -> Provide
     if hits.is_empty() {
         return ProviderReply::failed(PROVIDER, "응답에 결과 링크가 없습니다.".to_string());
     }
-    ProviderReply { provider: PROVIDER, hits, error: None }
+    ProviderReply { provider: PROVIDER, hits, error: None, elapsed_ms: 0 }
 }
 
 async fn bing_rss_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
@@ -604,7 +571,7 @@ async fn bing_rss_reply(client: &reqwest::Client, query: &str) -> ProviderReply 
     if hits.is_empty() {
         return ProviderReply::failed(PROVIDER, "RSS 피드에 item 항목이 없습니다.".to_string());
     }
-    ProviderReply { provider: PROVIDER, hits, error: None }
+    ProviderReply { provider: PROVIDER, hits, error: None, elapsed_ms: 0 }
 }
 
 async fn duckduckgo_instant_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
@@ -636,7 +603,7 @@ async fn duckduckgo_instant_reply(client: &reqwest::Client, query: &str) -> Prov
             "이 검색어에 대한 즉답/관련 주제가 없습니다.".to_string(),
         );
     }
-    ProviderReply { provider: PROVIDER, hits, error: None }
+    ProviderReply { provider: PROVIDER, hits, error: None, elapsed_ms: 0 }
 }
 
 
@@ -714,7 +681,7 @@ async fn keyed_json_reply(
     if hits.is_empty() {
         return ProviderReply::failed(provider, "응답에 결과가 없습니다.".to_string());
     }
-    ProviderReply { provider, hits, error: None }
+    ProviderReply { provider, hits, error: None, elapsed_ms: 0 }
 }
 
 async fn exa_reply(client: &reqwest::Client, query: &str, key: String) -> ProviderReply {
@@ -777,9 +744,25 @@ fn search_payload(query: &str, used: &[ProviderReply]) -> Value {
 /// feed (structured items with publication dates). A failed provider is never
 /// reported as an empty success: when nothing is confirmed the tool returns an
 /// error that names each provider and its reason.
+
+
 pub(super) async fn web_search(query: &str, keys: &SearchKeys) -> Result<Value, String> {
     if query.trim().is_empty() || query.chars().count() > 512 {
         return Err("검색어는 1~512자로 입력하십시오.".into());
+    }
+    let started = std::time::Instant::now();
+    let cache_key = search_cache_key(query, keys);
+    if web_search_test_endpoint().is_none() {
+        if let Ok(cache) = search_cache().lock() {
+            if let Some((at, payload)) = cache.get(&cache_key) {
+                if at.elapsed() < SEARCH_CACHE_TTL {
+                    let mut payload = payload.clone();
+                    payload["cached"] = json!(true);
+                    payload["elapsedMs"] = json!(started.elapsed().as_millis() as u64);
+                    return Ok(payload);
+                }
+            }
+        }
     }
     let client = search_client()?;
     // Tests must not reach public providers: one loopback request, one parser.
@@ -793,7 +776,7 @@ pub(super) async fn web_search(query: &str, keys: &SearchKeys) -> Result<Value, 
         if hits.is_empty() {
             return Err("검색 공급자가 확인 가능한 결과를 반환하지 않았습니다.".into());
         }
-        let used = vec![ProviderReply { provider: "test_endpoint", hits, error: None }];
+        let used = vec![ProviderReply { provider: "test_endpoint", hits, error: None, elapsed_ms: 0 }];
         return Ok(search_payload(query, &used));
     }
     // Race every provider instead of waiting for the slowest: keyed
@@ -807,23 +790,23 @@ pub(super) async fn web_search(query: &str, keys: &SearchKeys) -> Result<Value, 
         FuturesUnordered::new();
     if let Some(key) = SearchKeys::pick(&keys.perplexity, &["PERPLEXITY_API_KEY"]) {
         let (client, query) = (client.clone(), query_owned.clone());
-        pending.push(Box::pin(async move { perplexity_reply(&client, &query, key).await }));
+        pending.push(Box::pin(async move { let t = std::time::Instant::now(); let mut reply = perplexity_reply(&client, &query, key).await; reply.elapsed_ms = t.elapsed().as_millis() as u64; reply }));
     }
     if let Some(key) = SearchKeys::pick(&keys.exa, &["EXA_API_KEY"]) {
         let (client, query) = (client.clone(), query_owned.clone());
-        pending.push(Box::pin(async move { exa_reply(&client, &query, key).await }));
+        pending.push(Box::pin(async move { let t = std::time::Instant::now(); let mut reply = exa_reply(&client, &query, key).await; reply.elapsed_ms = t.elapsed().as_millis() as u64; reply }));
     }
     if let Some(key) = SearchKeys::pick(&keys.brave, &["BRAVE_API_KEY", "BRAVE_SEARCH_API_KEY"]) {
         let (client, query) = (client.clone(), query_owned.clone());
-        pending.push(Box::pin(async move { brave_reply(&client, &query, key).await }));
+        pending.push(Box::pin(async move { let t = std::time::Instant::now(); let mut reply = brave_reply(&client, &query, key).await; reply.elapsed_ms = t.elapsed().as_millis() as u64; reply }));
     }
     {
         let (c, q) = (client.clone(), query_owned.clone());
-        pending.push(Box::pin(async move { duckduckgo_html_reply(&c, &q).await }));
+        pending.push(Box::pin(async move { let t = std::time::Instant::now(); let mut reply = duckduckgo_html_reply(&c, &q).await; reply.elapsed_ms = t.elapsed().as_millis() as u64; reply }));
         let (c, q) = (client.clone(), query_owned.clone());
-        pending.push(Box::pin(async move { duckduckgo_lite_reply(&c, &q).await }));
+        pending.push(Box::pin(async move { let t = std::time::Instant::now(); let mut reply = duckduckgo_lite_reply(&c, &q).await; reply.elapsed_ms = t.elapsed().as_millis() as u64; reply }));
         let (c, q) = (client.clone(), query_owned.clone());
-        pending.push(Box::pin(async move { bing_rss_reply(&c, &q).await }));
+        pending.push(Box::pin(async move { let t = std::time::Instant::now(); let mut reply = bing_rss_reply(&c, &q).await; reply.elapsed_ms = t.elapsed().as_millis() as u64; reply }));
     }
     let mut used: Vec<ProviderReply> = Vec::new();
     let mut grace_deadline: Option<tokio::time::Instant> = None;
@@ -836,11 +819,12 @@ pub(super) async fn web_search(query: &str, keys: &SearchKeys) -> Result<Value, 
         };
         let Some(mut reply) = next else { break };
         reply.hits.retain(|hit| hit["url"].as_str().is_some());
-        let good = reply.hits.len() >= 3;
+        let grace = grace_for(reply.hits.len());
         used.push(reply);
-        if good && grace_deadline.is_none() {
-            grace_deadline = Some(tokio::time::Instant::now()
-                + Duration::from_millis(400));
+        if grace_deadline.is_none() {
+            if let Some(grace) = grace {
+                grace_deadline = Some(tokio::time::Instant::now() + grace);
+            }
         }
     }
     if used.iter().all(|reply| reply.hits.is_empty()) {
@@ -872,6 +856,12 @@ pub(super) async fn web_search(query: &str, keys: &SearchKeys) -> Result<Value, 
         payload["provider"] = json!(payload_providers(&payload["results"]));
         payload["count"] = json!(count);
     }
+    payload["cached"] = json!(false);
+    payload["elapsedMs"] = json!(started.elapsed().as_millis() as u64);
+    if let Ok(mut cache) = search_cache().lock() {
+        cache.retain(|_, (at, _)| at.elapsed() < SEARCH_CACHE_TTL);
+        cache.insert(cache_key, (std::time::Instant::now(), payload.clone()));
+    }
     Ok(payload)
 }
 
@@ -890,6 +880,7 @@ fn payload_providers(results: &Value) -> String {
 #[cfg(test)]
 mod web_search_tests {
     use super::*;
+
 
     #[test]
     fn duckduckgo_html_yields_title_url_and_snippet_per_result() {
@@ -1015,12 +1006,14 @@ mod web_search_tests {
             provider: "duckduckgo_html",
             hits: vec![search_hit("Same page", "https://same.example/doc", None, None, "duckduckgo_html")],
             error: None,
+            elapsed_ms: 0,
         };
         let bing = ProviderReply {
             provider: "bing_rss",
             hits: vec![search_hit("Same page", "https://same.example/doc/", Some("요약".into()),
                 Some("2026-12-12T15:18:00+00:00".into()), "bing_rss")],
             error: None,
+            elapsed_ms: 0,
         };
         let payload = search_payload("q", &[duck, bing]);
         assert_eq!(payload["count"], 1, "one page is one source");
@@ -1035,6 +1028,7 @@ mod web_search_tests {
             provider: "duckduckgo_html",
             hits: vec![search_hit("A", "https://a.example/", Some("s".into()), None, "duckduckgo_html")],
             error: None,
+            elapsed_ms: 0,
         };
         let bing = ProviderReply::failed("bing_rss", "HTTP 503".into());
         let payload = search_payload("q", &[duck, bing]);
