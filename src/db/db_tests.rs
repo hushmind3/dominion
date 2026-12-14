@@ -587,3 +587,17 @@ fn attachment_blob_digest_detects_corrupt_database_bytes() {
     assert!(store.attachment_source("file-source").is_none());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn schema_version_is_stamped_and_newer_database_is_refused() {
+    let (store, dir) = temp_store();
+    let path = dir.join("dominion.sqlite");
+    let version: i64 = store.conn.lock().unwrap()
+        .query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+    assert_eq!(version, 1);
+    store.conn.lock().unwrap()
+        .pragma_update(None, "user_version", 99).unwrap();
+    drop(store);
+    assert!(Store::open(&path).is_err());
+    let _ = std::fs::remove_dir_all(dir);
+}

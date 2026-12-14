@@ -142,7 +142,30 @@ impl Store {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
+        // Single schema version + downgrade guard + pre-migration copy.
+        // An older binary must not silently open a newer database, and a
+        // migration must not run without a snapshot to fall back to.
+        const SCHEMA_VERSION: i64 = 1;
+        let existed = path.is_file()
+            && std::fs::metadata(path).map(|meta| meta.len() > 0).unwrap_or(false);
         let mut conn = Connection::open(path)?;
+        let found_version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap_or(0);
+        if found_version > SCHEMA_VERSION {
+            return Err(rusqlite::Error::InvalidParameterName(format!(
+                "database schema version {found_version} is newer than supported {SCHEMA_VERSION}; upgrade DOMINION instead of opening it with an older build"
+            )));
+        }
+        if existed && found_version < SCHEMA_VERSION {
+            let backup = path.with_extension("pre-migration.bak");
+            let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+            std::fs::copy(path, &backup).map_err(|error| {
+                rusqlite::Error::InvalidParameterName(format!(
+                    "pre-migration backup failed: {error}"
+                ))
+            })?;
+        }
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
              PRAGMA synchronous=NORMAL;
@@ -538,6 +561,7 @@ impl Store {
         // Typed/versioned event log: additive columns, legacy backfill,
         // immutability triggers, projection catch-up (stage B).
         events::migrate_event_log(&mut conn)?;
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             path: path.to_path_buf(),
