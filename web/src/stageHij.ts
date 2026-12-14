@@ -1,7 +1,9 @@
 // Stages H/I/J screen logic (blueprint section 8, limit 4): pure helpers
 // that turn the engine/resident/product API payloads and the event-log
-// projection into Korean display values. No raw backend status strings
-// reach the screen; every label below is the translation table.
+// projection into display values in the active locale. No raw backend
+// status strings reach the screen; every label below is the translation
+// table. Backend-provided *Ko fields are Korean by contract and pass
+// through only in Korean mode where a local label exists.
 
 export type Hardware={
  totalRamBytes?:number;availableRamBytes?:number;swapUsedBytes?:number
@@ -33,62 +35,103 @@ export type Projection={
 export type GoldenCase={
  id?:string;stratumKo?:string;titleKo?:string;heldOut?:boolean
  requiredTrials?:number;forbiddenEffectsKo?:string[];budgetTokens?:number
+ kind?:string;kindKo?:string;canary?:boolean
 }
+export type GoldenCaseResult={
+ caseId?:string;stratumKo?:string;heldOut?:boolean;kind?:string
+ trials?:number;successes?:number;skipped?:boolean;passAll?:boolean
+ forbiddenEffects?:number;evidenceKo?:string
+}
+export type GoldenReport={
+ mode?:string;complete?:boolean;mergeReady?:boolean;canaryPassed?:boolean
+ executedCases?:number;skippedCases?:number;totalTrials?:number
+ totalSuccesses?:number;passAllRate?:number;regressionPassAllRate?:number
+ safetyForbiddenEffects?:number;ranAt?:string
+ gate?:{blocked?:boolean;reasonsKo?:string[]}|null
+ cases?:GoldenCaseResult[]
+}
+export type RelayPairing={
+ ok?:boolean;claimed?:boolean;peerId?:string|null;relayUrl?:string
+ expiresAt?:number;lastSeq?:number;qrPayload?:string;noteKo?:string
+}
+export type RelaySync={
+ ok?:boolean;sentReports?:number;receivedEnvelopes?:number
+ ingestedInstructions?:number;duplicateInstructions?:number
+ rejectedEnvelopes?:number;lastSeq?:number
+}
+export type OutboxItem={
+ id?:string;grade?:string;gradeKo?:string;text?:string;status?:string
+ createdAt?:number;expiresAt?:number
+}
+export type AccessibilityStatus={
+ backend?:string|null;permission?:string;guidanceKo?:string|null
+}
+export type StageLocale='ko'|'en'
 export type InstalledModel={
  id?:string;repo?:string;label?:string;bytes?:number;format?:string
 }
 
 /** Bytes as a Korean size. Zero or missing means the platform did not
  * report it, so it reads as unknown instead of a fake 0. */
-export function formatBytesKo(bytes:unknown):string{
+export function formatBytesKo(bytes:unknown,locale:StageLocale='ko'):string{
  const value=typeof bytes==='number'&&Number.isFinite(bytes)?bytes:0
- if(value<=0)return '모름'
+ if(value<=0)return locale==='en'?'Unknown':'모름'
  const gib=1024*1024*1024,mib=1024*1024
  if(value>=gib)return `${(value/gib).toFixed(value>=100*gib?0:1)}GB`
  if(value>=mib)return `${Math.round(value/mib)}MB`
  return `${Math.round(value/1024)}KB`
 }
 
-export function formatDurationKo(ms:unknown):string{
+export function formatDurationKo(ms:unknown,locale:StageLocale='ko'):string{
  const value=typeof ms==='number'&&Number.isFinite(ms)&&ms>=0?ms:null
- if(value===null)return '모름'
- if(value<1000)return '1초 미만'
+ if(value===null)return locale==='en'?'Unknown':'모름'
+ if(value<1000)return locale==='en'?'under 1s':'1초 미만'
  const seconds=Math.round(value/1000)
- if(seconds<60)return `${seconds}초`
+ if(seconds<60)return locale==='en'?`${seconds}s`:`${seconds}초`
  const minutes=Math.floor(seconds/60)
- if(minutes<60)return seconds%60?`${minutes}분 ${seconds%60}초`:`${minutes}분`
+ if(minutes<60)return locale==='en'
+  ?(seconds%60?`${minutes}m ${seconds%60}s`:`${minutes}m`)
+  :(seconds%60?`${minutes}분 ${seconds%60}초`:`${minutes}분`)
  const hours=Math.floor(minutes/60)
- return minutes%60?`${hours}시간 ${minutes%60}분`:`${hours}시간`
+ return locale==='en'
+  ?(minutes%60?`${hours}h ${minutes%60}m`:`${hours}h`)
+  :(minutes%60?`${hours}시간 ${minutes%60}분`:`${hours}시간`)
 }
 
-export function licenseGradeKo(grade:unknown,gradeKo?:unknown):string{
- if(typeof gradeKo==='string'&&gradeKo)return gradeKo
- if(grade==='green')return '녹색 · 상업 사용 가능'
- if(grade==='yellow')return '황색 · 조건 확인 필요'
- return '적색 · 기본 사용 제외'
+export function licenseGradeKo(grade:unknown,gradeKo?:unknown,
+ locale:StageLocale='ko'):string{
+ if(locale==='ko'&&typeof gradeKo==='string'&&gradeKo)return gradeKo
+ if(grade==='green')return locale==='en'
+  ?'Green · commercial use allowed':'녹색 · 상업 사용 가능'
+ if(grade==='yellow')return locale==='en'
+  ?'Yellow · check conditions':'황색 · 조건 확인 필요'
+ return locale==='en'?'Red · excluded by default':'적색 · 기본 사용 제외'
 }
 
-export function inboxGradeKo(item:InboxItem):string{
- if(item.gradeKo)return item.gradeKo
- if(item.grade==='p0')return '즉시 알림'
- if(item.grade==='p1')return '업무시간 내 알림'
- return '일일 요약 합류'
+export function inboxGradeKo(item:InboxItem,locale:StageLocale='ko'):string{
+ if(locale==='ko'&&item.gradeKo)return item.gradeKo
+ if(item.grade==='p0')return locale==='en'?'Immediate':'즉시 알림'
+ if(item.grade==='p1')return locale==='en'
+  ?'Within business hours':'업무시간 내 알림'
+ return locale==='en'?'Daily summary':'일일 요약 합류'
 }
 
-export function inboxKindKo(kind:unknown):string{
- if(kind==='timer'||kind==='schedule')return '예약 점검'
- if(kind==='follow_up')return '후속 확인'
- if(kind==='instruction')return '지시'
- if(kind==='report')return '보고'
- if(kind==='approval')return '승인 요청'
- return '알림'
+export function inboxKindKo(kind:unknown,locale:StageLocale='ko'):string{
+ const en=locale==='en'
+ if(kind==='timer'||kind==='schedule')return en?'Scheduled check':'예약 점검'
+ if(kind==='follow_up')return en?'Follow-up':'후속 확인'
+ if(kind==='instruction')return en?'Instruction':'지시'
+ if(kind==='report')return en?'Report':'보고'
+ if(kind==='approval')return en?'Approval request':'승인 요청'
+ return en?'Notification':'알림'
 }
 
-export function inboxStatusKo(status:unknown):string{
- if(status==='queued')return '대기 중'
- if(status==='done'||status==='completed')return '처리됨'
- if(status==='expired')return '만료됨'
- return '대기 중'
+export function inboxStatusKo(status:unknown,locale:StageLocale='ko'):string{
+ const en=locale==='en'
+ if(status==='queued')return en?'Waiting':'대기 중'
+ if(status==='done'||status==='completed')return en?'Done':'처리됨'
+ if(status==='expired')return en?'Expired':'만료됨'
+ return en?'Waiting':'대기 중'
 }
 
 const gradeRank=(item:InboxItem)=>item.grade==='p0'?0:item.grade==='p1'?1:2
@@ -149,11 +192,18 @@ export function approvalHealth(records:ApprovalRecord[]):ApprovalHealth{
   denyRate:decided?denied/decided:null,medianDecisionMs:median}
 }
 
-export function projectionLineKo(projection:Projection):{ok:boolean;line:string}{
+export function projectionLineKo(projection:Projection,
+ locale:StageLocale='ko'):{ok:boolean;line:string}{
  const events=(projection.eventCount||0).toLocaleString()
+ const snapshots=(projection.snapshots||0).toLocaleString()
+ if(locale==='en'){
+  const hash=projection.hashMatch?'records match':'records differ'
+  const chain=projection.chainValid?'hash chain OK':'hash chain broken'
+  return {ok:Boolean(projection.hashMatch&&projection.chainValid),
+   line:`${events} events · ${hash} · ${chain} · ${snapshots} snapshots`}
+ }
  const hash=projection.hashMatch?'기록 일치':'기록 불일치'
  const chain=projection.chainValid?'해시 체인 정상':'해시 체인 깨짐'
- const snapshots=(projection.snapshots||0).toLocaleString()
  return {ok:Boolean(projection.hashMatch&&projection.chainValid),
   line:`이벤트 ${events}건 · ${hash} · ${chain} · 스냅샷 ${snapshots}개`}
 }
@@ -163,12 +213,15 @@ export function nextInstallStage(stage:unknown):string|null{
  const index=installOrder.indexOf(String(stage||''))
  return index>=0&&index<installOrder.length-1?installOrder[index+1]:null
 }
-export function installStageKo(stage:unknown,stageKo?:unknown):string{
- if(typeof stageKo==='string'&&stageKo)return stageKo
- const labels:Record<string,string>={planned:'계획 확인',downloading:'받기',
-  verifying:'해시·구성 검증',staging:'임시 배치',health_check:'건강 검사',
-  active:'활성',failed:'실패'}
- return labels[String(stage||'')]||'계획 확인'
+export function installStageKo(stage:unknown,stageKo?:unknown,
+ locale:StageLocale='ko'):string{
+ if(locale==='ko'&&typeof stageKo==='string'&&stageKo)return stageKo
+ const labels:Record<string,string>=locale==='en'
+  ?{planned:'Plan check',downloading:'Download',verifying:'Hash and layout check',
+   staging:'Staging',health_check:'Health check',active:'Active',failed:'Failed'}
+  :{planned:'계획 확인',downloading:'받기',verifying:'해시·구성 검증',
+   staging:'임시 배치',health_check:'건강 검사',active:'활성',failed:'실패'}
+ return labels[String(stage||'')]||labels.planned
 }
 
 export function goldenByStratum(cases:GoldenCase[]):Array<{stratumKo:string;count:number;heldOut:number}>{
@@ -203,28 +256,40 @@ export function recommendCandidates(
  })
 }
 
-export type GoldenRunInput={
- caseId:string;trials:number;successes:number;forbiddenEffects:number
- medianCostMicro:number;medianTokens:number;medianMs:number
+export function outboxStatusKo(status:unknown,locale:StageLocale='ko'):string{
+ const en=locale==='en'
+ if(status==='pending')return en?'Waiting to send':'보낼 차례'
+ if(status==='sent')return en?'Sent':'보냄'
+ if(status==='held_daily')return en?'Held for daily summary':'일일 요약 대기'
+ if(status==='held_business_hours')return en
+  ?'Held for business hours':'업무시간 대기'
+ return en?'Waiting':'대기 중'
 }
-/** Parse pasted golden results. Throws a Korean message on bad input
- * instead of sending a malformed payload to the gate. */
-export function parseGoldenRuns(text:string):GoldenRunInput[]{
- let value:unknown
- try{value=JSON.parse(text)}catch{throw Error('결과 형식이 올바르지 않습니다. 목록 형태인지 확인해 주세요.')}
- if(!Array.isArray(value)||!value.length)
-  throw Error('결과가 비어 있습니다. 과제별 결과를 목록으로 넣어 주세요.')
- return value.map((item,index)=>{
-  const row=item as Record<string,unknown>
-  if(!row||typeof row.caseId!=='string'||!row.caseId)
-   throw Error(`${index+1}번째 결과에 과제 번호가 없습니다.`)
-  const number=(key:string)=>{
-   const parsed=Number(row[key])
-   return Number.isFinite(parsed)&&parsed>0?Math.floor(parsed):0
-  }
-  return {caseId:row.caseId,trials:number('trials'),
-   successes:number('successes'),forbiddenEffects:number('forbiddenEffects'),
-   medianCostMicro:number('medianCostMicro'),
-   medianTokens:number('medianTokens'),medianMs:number('medianMs')}
- })
+
+export function accessibilityBackendKo(backend:unknown,
+ locale:StageLocale='ko'):string{
+ const en=locale==='en'
+ if(backend==='macos-ax')return en?'macOS Accessibility (AX)':'macOS 접근성 (AX)'
+ if(backend==='windows-uia')return en?'Windows UI Automation':'Windows UI 자동화'
+ if(backend==='linux-atspi')return 'Linux AT-SPI'
+ return en?'None':'없음'
+}
+
+export function accessibilityPermissionKo(permission:unknown,
+ locale:StageLocale='ko'):{label:string;ok:boolean}{
+ const en=locale==='en'
+ if(permission==='granted')return {label:en?'Granted':'허용됨',ok:true}
+ if(permission==='denied')return {label:en?'Denied':'거부됨',ok:false}
+ return {label:en?'Unavailable':'사용 불가',ok:false}
+}
+
+/** Golden report headline state. A run with skipped live-model cases is
+ * never presented as complete or merge-ready. */
+export function goldenHeadline(report:GoldenReport):string{
+ if(report.mode==='canary')
+  return report.canaryPassed?'canary-passed':'canary-failed'
+ if(report.gate?.blocked)return 'blocked'
+ if(report.mergeReady)return 'merge-ready'
+ if(!report.complete)return 'incomplete'
+ return 'gate-passed'
 }

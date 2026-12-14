@@ -45,12 +45,12 @@ export function HomePage({navigate,pendingApprovals=0}:{navigate:(page:Destinati
         :<span className="text-muted">{t('usage.cacheUnknown')}</span>}
    </div>
   </section>}
-  <section className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="작업 현황">
+  <section className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={t('home.card.aria')}>
    {[
-    {label:'실행 중',value:String(busy),go:()=>navigate('operations')},
-    {label:'승인 대기',value:String(pendingApprovals),go:()=>navigate('operations')},
-    {label:'연결된 모델',value:`${authenticatedProviders}/${enabledProviders.length}`,go:()=>navigate('models')},
-    {label:'에이전트',value:String(agents.value.length),go:()=>navigate('agents')},
+    {label:t('home.card.running'),value:String(busy),go:()=>navigate('operations')},
+    {label:t('home.card.pending'),value:String(pendingApprovals),go:()=>navigate('operations')},
+    {label:t('home.card.models'),value:`${authenticatedProviders}/${enabledProviders.length}`,go:()=>navigate('models')},
+    {label:t('home.card.agents'),value:String(agents.value.length),go:()=>navigate('agents')},
    ].map(card=><Button key={card.label} type="button" onClick={card.go} className="rounded-xl border border-divider bg-white px-4 py-3 text-left">
     <span className="block text-ui-tiny text-muted">{card.label}</span>
     <strong className="mt-1 block text-ui-subtitle font-bold text-ink">{card.value}</strong>
@@ -61,7 +61,7 @@ export function HomePage({navigate,pendingApprovals=0}:{navigate:(page:Destinati
   <NativeAgentPanel providers={providers.value}/>
   <section className="mt-4 rounded-xl border border-divider bg-white">
    <div className="flex items-center justify-between border-b border-divider-soft px-4 py-3"><h2 className="text-ui-sm font-bold">{t('dashboard.recent')}</h2><Button type="button" onClick={()=>navigate('operations')} className="flex items-center gap-1 text-ui-tiny font-medium text-brand">{t('dashboard.recent.all')} <ArrowRight size={13}/></Button></div>
-   {recent.length?<div className="divide-y divide-divider-soft">{recent.map(job=><div key={job.id} className="flex items-center gap-3 px-4 py-3"><Workflow size={15} className="text-muted"/><div className="min-w-0 flex-1"><div className="truncate text-ui-xs font-semibold">{job.input?.goal||job.input?.prompt||job.kind||t('dashboard.jobFallback')}</div><div className="mt-1 text-ui-micro text-muted">{jobKindLabel(job.kind)} · {job.createdAt?formatDateTime(job.createdAt):''}</div></div><StatusPill status={job.status} /></div>)}</div>:<div className="flex h-32 items-center justify-center text-ui-xs text-muted">{t('dashboard.recent.empty')}</div>}
+   {recent.length?<div className="divide-y divide-divider-soft">{recent.map(job=><div key={job.id} className="flex items-center gap-3 px-4 py-3"><Workflow size={15} className="text-muted"/><div className="min-w-0 flex-1"><div className="truncate text-ui-xs font-semibold">{job.input?.goal||job.input?.prompt||job.kind||t('dashboard.jobFallback')}</div><div className="mt-1 text-ui-micro text-muted">{jobKindLabel(job.kind)} · {job.createdAt?formatDateTime(job.createdAt):''}</div></div><StatusPill status={job.status} /></div>)}</div>:<div className="flex items-center justify-center px-4 py-4 text-ui-xs text-muted">{t('dashboard.recent.empty')}</div>}
   </section>
   <div className="mt-4"><ExecutionMonitor/></div>
  </PageContainer>

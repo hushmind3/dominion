@@ -84,5 +84,6 @@ test('approval queue renders effect cards and batches only routine work',()=>{
 test('emergency stop is quiet, inside settings details',()=>{
  const ops=read('../src/pages/Operations.tsx')
  assert.doesNotMatch(ops,/킬스위치|Kill switch/)
- assert.match(ops,/긴급 정지 \(필요할 때만\)/)
+ assert.match(ops,/ops\.perm\.killSummary/)
+ assert.match(read('../src/i18n/ko.ts'),/긴급 정지 \(필요할 때만\)/)
 })

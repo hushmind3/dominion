@@ -17,7 +17,7 @@ import {RunEventTimeline} from '../components/RunEventTimeline'
 import {formatRunEventDetail} from '../runEventPresentation'
 import {TeamWorkflowPanel} from '../components/TeamWorkflowPanel'
 import {PendingApprovalsPanel} from '../components/PendingApprovalsPanel'
-import {DoctorPanel,GoldenPanel,InstallPanel,RelayPanel} from '../components/StageHijPanels'
+import {AccessibilityPanel,DoctorPanel,GoldenPanel,InstallPanel,RelayPanel} from '../components/StageHijPanels'
 export function OperationsPage({section}:{section:'operations'|'settings'}){
  const loc=useLocale()
  const jobs=useRemote<any[]>(section==='operations'?'/api/jobs?overview=1&limit=128':null,[]),audit=useRemote<any[]>(section==='operations'?'/api/audit':null,[]);
@@ -70,16 +70,16 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
  {browserStatus.value.screenshot?<figure className="mt-3"><figcaption className="text-ui-micro font-bold uppercase tracking-widest text-muted">{t('ops.browser.latest')}</figcaption><img key={shotTick} src={'/api/browser/screenshot?v='+shotTick} alt={t('ops.browser.latest')} className="mt-2 max-h-[360px] w-full rounded-lg border border-divider-soft bg-surface-soft object-contain"/></figure>:<p className="mt-3 text-ui-tiny text-muted">{t('ops.browser.empty')}</p>}
 </Panel>
 <RemoteWorkPanel/><GoldenPanel/><div className="mt-10"><Subheading title={t('ops.events')} extra={<span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{t('ui.label.recentActivity')}</span>}/></div><Panel className="min-w-0 p-5">{audit.value.length?audit.value.map(a=>{const Icon=iconFor(a.event);return <div className="flex min-w-0 items-start gap-3 border-b border-divider-soft py-3 last:border-0" key={a.id}><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-warm text-muted"><Icon size={16}/></span><div><strong>{auditEventLabel(a.event)}</strong><p>{JSON.stringify(a.detail).slice(0,320)}</p></div><time>{formatDateTime(a.created_at||a.createdAt)}</time></div>}):<Empty icon={Activity} title={t('ops.noEvents')} description={t('ops.noEvents.desc')}/>}</Panel></>}
- {section==='settings'&&<><div className="mb-4"><h2 className="text-ui-body font-semibold text-ink">{loc==='ko'?'일반 설정':'General settings'}</h2><p className="mt-1 text-ui-xs text-muted">{loc==='ko'?'모든 설정을 한 화면에서 바로 바꿀 수 있습니다.':'All settings are shown here, ready to change.'}</p></div><div className="columns-1 gap-4 xl:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid">
- <Panel className="min-w-0 p-5"><Subheading title={t('ops.language')} extra={<span className="text-ui-tiny text-muted">{loc==='ko'?'한국어':'English'}</span>}/><p>{t('ops.language.desc')}</p><SelectInput value={loc} onChange={e=>setLocale(e.target.value as 'ko'|'en')}><option value="ko">한국어</option><option value="en">English</option></SelectInput></Panel>
- <Panel className="min-w-0 p-5"><Subheading title={loc==='ko'?'실행 권한':'Run permissions'} extra={<Shield size={19}/>}/>
- <p className="mb-3 text-ui-xs text-muted">{loc==='ko'?'AI가 파일 수정이나 명령 실행을 할 때, 얼마나 맡길지 정합니다.':'How much the AI may do on its own.'}</p>
- <div className="grid gap-2" role="radiogroup" aria-label={loc==='ko'?'실행 권한':'Run permissions'}>
+ {section==='settings'&&<><div className="mb-4"><h2 className="text-ui-body font-semibold text-ink">{t('ops.settings.title')}</h2><p className="mt-1 text-ui-xs text-muted">{t('ops.settings.desc')}</p></div><div className="grid items-start gap-4 xl:grid-cols-2 [&>section]:!mt-0">
+ <Panel className="min-w-0 p-5"><Subheading title={t('ops.language')} extra={<span className="text-ui-tiny text-muted">{t('ops.settings.languageName')}</span>}/><p>{t('ops.language.desc')}</p><SelectInput value={loc} onChange={e=>setLocale(e.target.value as 'ko'|'en')}><option value="ko">한국어</option><option value="en">English</option></SelectInput></Panel>
+ <Panel className="min-w-0 p-5"><Subheading title={t('ops.perm.title')} extra={<Shield size={19}/>}/>
+ <p className="mb-3 text-ui-xs text-muted">{t('ops.perm.desc')}</p>
+ <div className="grid gap-2" role="radiogroup" aria-label={t('ops.perm.title')}>
  {[
-  ['manual',loc==='ko'?'수동':'Manual',loc==='ko'?'파일 수정·명령 실행 전에 항상 물어봅니다.':'Always ask before changes or commands.'],
-  ['assist',loc==='ko'?'보조':'Assist',loc==='ko'?'파일 수정은 바로 하고, 명령 실행·삭제·외부 전송은 물어봅니다.':'Edit files freely; ask before commands, deletion or sending out.'],
-  ['auto',loc==='ko'?'자율':'Autonomous',loc==='ko'?'묻지 않고 실행합니다. 결제·인증처럼 돈과 계정이 걸린 일만 물어봅니다.':'Runs without asking; only payment and account actions ask.'],
-  ['full',loc==='ko'?'완전 자율':'Full autonomy',loc==='ko'?'삭제·외부 전송·결제까지 묻지 않고 실행합니다. 삭제 전에는 자동 백업하고, 한 일은 기록으로 보고합니다. 중단 지시는 언제든 가능합니다.':'Everything runs without asking, including deletion and payment. Backs up before deleting and reports what it did; you can stop it anytime.'],
+  ['manual',t('ops.perm.manual'),t('ops.perm.manualDesc')],
+  ['assist',t('ops.perm.assist'),t('ops.perm.assistDesc')],
+  ['auto',t('ops.perm.auto'),t('ops.perm.autoDesc')],
+  ['full',t('ops.perm.full'),t('ops.perm.fullDesc')],
  ].map(([mode,label,desc])=><label key={mode} className={'flex cursor-pointer items-start gap-3 rounded-xl border p-3 '+(permMode===mode?'border-brand bg-brand-subtle':'border-divider-soft hover:bg-surface-soft')}>
   <input type="radio" name="perm-mode" className="mt-0.5" checked={permMode===mode}
    disabled={policySaving||policy.loading||Boolean(policy.error)} onChange={()=>setPermMode(mode)}/>
@@ -87,15 +87,15 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
   <small className="mt-0.5 block text-ui-tiny text-muted">{desc}</small></span></label>)}
  </div>
  <details className="mt-4">
-  <summary className="cursor-pointer text-ui-tiny text-muted">{loc==='ko'?'긴급 정지 (필요할 때만)':'Emergency stop'}</summary>
+  <summary className="cursor-pointer text-ui-tiny text-muted">{t('ops.perm.killSummary')}</summary>
   <label className="mt-2 flex cursor-pointer items-start gap-3 rounded-xl border border-divider-soft p-3">
    <input type="checkbox" className="mt-0.5" checked={Boolean(policy.value.killSwitch)}
     disabled={policySaving||policy.loading||Boolean(policy.error)}
     onChange={e=>void savePolicy({...policy.value,killSwitch:e.target.checked})}/>
-   <span className="min-w-0"><strong className="block text-ui-xs">{loc==='ko'?'모든 도구 실행 차단':'Block all tool execution'}</strong>
-   <small className="mt-0.5 block text-ui-tiny text-muted">{loc==='ko'?'켜면 읽기 도구를 빼고 모든 도구 실행을 즉시 차단합니다. 자율 등급과 무관합니다.':'Blocks every tool except read-only ones, regardless of autonomy level.'}</small></span>
+   <span className="min-w-0"><strong className="block text-ui-xs">{t('ops.perm.killTitle')}</strong>
+   <small className="mt-0.5 block text-ui-tiny text-muted">{t('ops.perm.killDesc')}</small></span>
   </label>
- </details></Panel><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">{loc==='ko'?'원격 접속 (필요할 때만)':'Remote access'}</summary><div className="mt-3"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)} placeholder="DOMINION_ADMIN_TOKEN"/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action><RelayPanel/></div></details><AppUpdatePanel/><DoctorPanel/><InstallPanel/><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">백업 (필요할 때만)</summary><div className="mt-3"><BackupPanel/></div></details><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">{loc==='ko'?'기능 켜고 끄기 (필요할 때만)':'Feature switches'}</summary><div className="mt-3"><ExtensionRuntimeControls/></div></details></div></>}
+ </details></Panel><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">{t('ops.settings.remoteSummary')}</summary><div className="mt-3"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)} placeholder="DOMINION_ADMIN_TOKEN"/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action><RelayPanel/></div></details><AppUpdatePanel/><DoctorPanel/><AccessibilityPanel/><InstallPanel/><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">{t('ops.settings.backupSummary')}</summary><div className="mt-3"><BackupPanel/></div></details><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">{t('ops.settings.featuresSummary')}</summary><div className="mt-3"><ExtensionRuntimeControls/></div></details></div></>}
  {(error||policy.error)&&<Notice message={error||policy.error}/>}
  {message&&<div className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{message}</div>}
  

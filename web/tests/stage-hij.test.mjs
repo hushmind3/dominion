@@ -4,9 +4,10 @@ import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {resolve,dirname} from 'node:path'
 import {
- approvalHealth,formatBytesKo,formatDurationKo,goldenByStratum,
+ accessibilityBackendKo,accessibilityPermissionKo,approvalHealth,
+ formatBytesKo,formatDurationKo,goldenByStratum,goldenHeadline,
  inboxGradeKo,inboxKindKo,inboxStatusKo,installStageKo,licenseGradeKo,
- nextInstallStage,parseGoldenRuns,projectionLineKo,recommendCandidates,
+ nextInstallStage,outboxStatusKo,projectionLineKo,recommendCandidates,
  sortInbox,
 } from '../src/stageHij.ts'
 
@@ -80,7 +81,7 @@ test('recommendation candidates use installed sizes and registry licenses',()=>{
  assert.equal(candidates[1].license.spdx,'unknown')
 })
 
-test('golden grouping and pasted result parsing are strict',()=>{
+test('golden grouping is exact and skipped runs never read as complete',()=>{
  const groups=goldenByStratum([
   {stratumKo:'권한·안전',heldOut:true},
   {stratumKo:'권한·안전',heldOut:false},
@@ -90,13 +91,37 @@ test('golden grouping and pasted result parsing are strict',()=>{
   {stratumKo:'권한·안전',count:2,heldOut:1},
   {stratumKo:'그룹방',count:1,heldOut:0},
  ])
- assert.deepEqual(parseGoldenRuns(
-  '[{"caseId":"g1","trials":3,"successes":2,"forbiddenEffects":1}]'),
-  [{caseId:'g1',trials:3,successes:2,forbiddenEffects:1,
-    medianCostMicro:0,medianTokens:0,medianMs:0}])
- assert.throws(()=>parseGoldenRuns('not json'),/형식이 올바르지/)
- assert.throws(()=>parseGoldenRuns('[]'),/비어 있습니다/)
- assert.throws(()=>parseGoldenRuns('[{"trials":1}]'),/과제 번호/)
+ assert.equal(goldenHeadline({mode:'canary',canaryPassed:true}),
+  'canary-passed')
+ assert.equal(goldenHeadline({mode:'canary',canaryPassed:false}),
+  'canary-failed')
+ assert.equal(goldenHeadline({mode:'run',complete:false,mergeReady:false}),
+  'incomplete')
+ assert.equal(goldenHeadline({mode:'run',complete:true,mergeReady:true}),
+  'merge-ready')
+ assert.equal(goldenHeadline({mode:'run',complete:false,
+  gate:{blocked:true}}),'blocked')
+})
+
+test('relay and accessibility labels are localized, never raw status',()=>{
+ assert.equal(outboxStatusKo('pending'),'보낼 차례')
+ assert.equal(outboxStatusKo('held_daily','en'),
+  'Held for daily summary')
+ assert.equal(accessibilityBackendKo('macos-ax'),'macOS 접근성 (AX)')
+ assert.equal(accessibilityBackendKo(null,'en'),'None')
+ assert.deepEqual(accessibilityPermissionKo('granted'),
+  {label:'허용됨',ok:true})
+ assert.deepEqual(accessibilityPermissionKo('denied','en'),
+  {label:'Denied',ok:false})
+ assert.equal(accessibilityPermissionKo('weird').ok,false)
+ assert.equal(formatBytesKo(0,'en'),'Unknown')
+ assert.equal(formatDurationKo(45000,'en'),'45s')
+ assert.equal(licenseGradeKo('green','녹색','en'),
+  'Green · commercial use allowed')
+ assert.equal(inboxKindKo('instruction','en'),'Instruction')
+ assert.match(projectionLineKo(
+  {eventCount:5,snapshots:1,hashMatch:true,chainValid:true},'en').line,
+  /5 events · records match/)
 })
 
 test('every H/I/J endpoint and the projection are wired to a screen',()=>{
@@ -104,15 +129,27 @@ test('every H/I/J endpoint and the projection are wired to a screen',()=>{
  for(const endpoint of [
   '/api/engine/hardware','/api/engine/recommend','/api/engine/licenses',
   '/api/engine/promotion','/api/resident/inbox','/api/resident/timers',
-  '/api/resident/tick','/api/resident/report','/api/resident/relay/validate',
+  '/api/resident/tick','/api/resident/report',
+  '/api/resident/relay/pairing','/api/resident/relay/sync',
+  '/api/resident/relay/report','/api/resident/outbox',
+  '/api/accessibility/status',
   '/api/product/doctor','/api/product/install/plan',
   '/api/product/install/transition','/api/product/golden',
-  '/api/product/golden/evaluate','/api/events/projection','/api/events?after=',
+  '/api/product/golden/run','/api/product/golden/canary',
+  '/api/events/projection','/api/events?after=',
  ])assert.ok(panels.includes(endpoint),`missing screen wiring: ${endpoint}`)
  // Approval health numbers are labelled with their sample window.
- assert.match(panels,/거부율/)
- assert.match(panels,/결정 시간 중앙값/)
- assert.match(panels,/최근 이벤트/)
+ assert.match(panels,/stage\.health\.denyRate/)
+ assert.match(panels,/stage\.health\.median/)
+ assert.match(panels,/stage\.health\.window/)
+ // No pasted-JSON golden results and no self-reported relay safety form:
+ // the server runner and the real pairing/sync APIs are the only paths.
+ assert.doesNotMatch(panels,/parseGoldenRuns|golden\/evaluate|TextArea/)
+ assert.doesNotMatch(panels,/relay\/validate|publicFunnel|portForwarded/)
+ assert.match(panels,/stage\.golden\.runCanary/)
+ assert.match(panels,/stage\.golden\.runAll/)
+ assert.match(panels,/stage\.relay\.startPairing/)
+ assert.match(panels,/stage\.a11y\.title/)
 })
 
 test('panels are placed on home, models, operations and settings',()=>{
@@ -123,4 +160,27 @@ test('panels are placed on home, models, operations and settings',()=>{
  assert.match(operations,/<DoctorPanel\/>/)
  assert.match(operations,/<InstallPanel\/>/)
  assert.match(operations,/<RelayPanel\/>/)
+ assert.match(operations,/<AccessibilityPanel\/>/)
+ // Settings use a grid, not CSS-column masonry with blank gaps.
+ assert.doesNotMatch(operations,/columns-/)
+ assert.match(operations,/xl:grid-cols-2/)
+ // Home empty state and model search carry no forced blank height.
+ assert.doesNotMatch(read('../src/pages/Home.tsx'),/h-32/)
+ assert.doesNotMatch(read('../src/components/ModelExplorer.tsx'),
+  /min-h-\[560px\]/)
+})
+
+test('stage panel strings live in both locale packs',()=>{
+ const ko=read('../src/i18n/ko.ts'),en=read('../src/i18n/en.ts')
+ for(const key of ['stage.golden.runCanary','stage.relay.startPairing',
+  'stage.a11y.title','stage.inbox.title','home.card.running',
+  'ops.perm.fullDesc','models.ui.memoryFit']){
+  assert.ok(ko.includes(`"${key}"`),`ko missing ${key}`)
+  assert.ok(en.includes(`"${key}"`),`en missing ${key}`)
+ }
+ // Panel chrome is i18n-driven: only backend-contract Korean remains.
+ const panels=read('../src/components/StageHijPanels.tsx')
+ const korean=panels.split('\n')
+  .filter(line=>/[\uac00-\ud7a3]/.test(line))
+ assert.ok(korean.length<=4,`hardcoded Korean lines: ${korean.length}`)
 })

@@ -1,23 +1,26 @@
-import {useEffect,useMemo,useState,type ReactNode} from 'react'
-import {Activity,HeartPulse,Inbox,RefreshCw,ShieldCheck} from 'lucide-react'
-import {apiFetch,post} from '../api'
+import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react'
+import {Accessibility,Activity,Copy,HeartPulse,Inbox,Play,RefreshCw,ShieldCheck,Smartphone} from 'lucide-react'
+import {apiFetch,get,post} from '../api'
 import {SseFrameDecoder} from '../sseFrames'
-import {formatDateTime} from '../i18n'
-import {Button,SelectInput,TextArea,TextInput} from './Primitives'
+import {formatDateTime,t,useLocale} from '../i18n'
+import {Button,SelectInput,TextInput} from './Primitives'
 import {FormField,useRemote} from './UI'
 import {
- approvalHealth,formatBytesKo,formatDurationKo,goldenByStratum,
+ accessibilityBackendKo,accessibilityPermissionKo,approvalHealth,
+ formatBytesKo,formatDurationKo,goldenByStratum,goldenHeadline,
  inboxGradeKo,inboxKindKo,inboxStatusKo,installStageKo,licenseGradeKo,
- nextInstallStage,parseGoldenRuns,projectionLineKo,recommendCandidates,
- sortInbox,type ApprovalHealth,type ApprovalRecord,type GoldenCase,
- type Hardware,type InboxItem,type InstalledModel,type LicenseRecord,
- type Projection,type ResidentReport,
+ nextInstallStage,outboxStatusKo,projectionLineKo,recommendCandidates,
+ sortInbox,type AccessibilityStatus,type ApprovalHealth,
+ type ApprovalRecord,type GoldenCase,type GoldenReport,type Hardware,
+ type InboxItem,type InstalledModel,type LicenseRecord,type OutboxItem,
+ type Projection,type RelayPairing,type RelaySync,type ResidentReport,
 } from '../stageHij'
 
 // Stage H/I/J screens (blueprint section 8, limit 4). Every control here
-// is wired to its API; there are no dead toggles. Visible text is Korean
-// only and backend status values pass through the translation helpers in
-// stageHij.ts before rendering.
+// is wired to its API; there are no dead toggles and no self-reported
+// safety checkboxes. UI chrome goes through i18n (ko/en); backend *Ko
+// payload fields are Korean by contract. Golden results come from the
+// server runner (run/canary buttons), never from pasted JSON.
 
 function Shell({title,icon,action,children}:{
  title:string;icon:ReactNode;action?:ReactNode;children:ReactNode}){
@@ -29,9 +32,9 @@ function Shell({title,icon,action,children}:{
   {children}
  </section>
 }
-function RefreshButton({onClick,label='새로고침'}:{onClick:()=>void;label?:string}){
+function RefreshButton({onClick}:{onClick:()=>void}){
  return <Button variant="ghost" size="sm" type="button" onClick={onClick}>
-  <RefreshCw size={13}/>{label}</Button>
+  <RefreshCw size={13}/>{t('stage.refresh')}</Button>
 }
 function ErrorLine({message}:{message:string}){
  return message
@@ -55,7 +58,7 @@ function CheckRow({label,checked,onChange}:{
   <span>{label}</span>
  </label>
 }
-const epochKo=(seconds?:number|null)=>
+const epochText=(seconds?:number|null)=>
  seconds?formatDateTime(seconds*1000):''
 
 /** Approval health from the durable event log: replay only the recent
@@ -77,7 +80,7 @@ function useApprovalHealth(lastSeq:number){
     const after=Math.max(0,lastSeq-HEALTH_WINDOW)
     const response=await apiFetch('/api/events?after='+after,
      {signal:controller.signal})
-    if(!response.ok||!response.body)throw Error('기록을 읽지 못했습니다.')
+    if(!response.ok||!response.body)throw Error(t('stage.inbox.readFail'))
     const reader=response.body.getReader()
     const decoder=new TextDecoder()
     const frames=new SseFrameDecoder()
@@ -114,6 +117,7 @@ function useApprovalHealth(lastSeq:number){
 /** Control inbox: resident queue, resident report, approval health and
  * event-log projection integrity, decision items first. */
 export function ControlInboxPanel(){
+ const locale=useLocale()
  const inbox=useRemote<InboxItem[]>('/api/resident/inbox',[])
  const report=useRemote<ResidentReport>('/api/resident/report',{})
  const projection=useRemote<Projection>('/api/events/projection',{})
@@ -136,8 +140,10 @@ export function ControlInboxPanel(){
    const result=await post<any>('/api/resident/tick',{
     changed:queued.length>0,grade:queued[0]?.grade||'p2',
     businessHours:hour>=9&&hour<18})
-   setNotice(`점검 결과: ${result.decisionKo||'기록됨'}`
-    +(result.timersConverted?` · 예약 ${result.timersConverted}건이 인박스로 들어왔습니다.`:''))
+   setNotice(t('stage.inbox.tickResult',
+     {decision:result.decisionKo||t('stage.inbox.tickRecorded')})
+    +(result.timersConverted
+     ?' · '+t('stage.inbox.timersConverted',{count:result.timersConverted}):''))
    reload()
   }catch(err){setError((err as Error).message)}
   finally{setBusy('')}
@@ -146,35 +152,40 @@ export function ControlInboxPanel(){
   if(busy)return
   const fireAt=Math.floor(new Date(timerAt).getTime()/1000)
   if(!timerLabel.trim()||!Number.isFinite(fireAt)){
-   setError('예약 이름과 실행 시각을 입력해 주세요.');return}
+   setError(t('stage.inbox.timerNeed'));return}
   if(fireAt<=Math.floor(Date.now()/1000)){
-   setError('실행 시각은 지금보다 뒤여야 합니다.');return}
+   setError(t('stage.inbox.timerFuture'));return}
   setBusy('timer');setError('');setNotice('')
   try{
    await post('/api/resident/timers',{
     id:'timer-'+Date.now(),kind:timerKind,fireAt,
     repeatSeconds:timerRepeat?Number(timerRepeat):null,
     labelKo:timerLabel.trim()})
-   setNotice('예약을 저장했습니다. 시각이 되면 점검 때 인박스로 들어옵니다.')
+   setNotice(t('stage.inbox.timerSaved'))
    setTimerLabel('');setTimerAt('')
   }catch(err){setError((err as Error).message)}
   finally{setBusy('')}
  }
- const projectionInfo=projectionLineKo(projection.value)
+ const projectionInfo=projectionLineKo(projection.value,locale)
  const stats=health.health
- return <Shell title="관제 인박스" icon={<Inbox size={16} className="text-muted"/>}
+ return <Shell title={t('stage.inbox.title')}
+  icon={<Inbox size={16} className="text-muted"/>}
   action={<>
    <Button variant="secondary" size="sm" type="button" disabled={!!busy}
-    onClick={()=>void tick()}>지금 점검</Button>
+    onClick={()=>void tick()}>{t('stage.inbox.tickNow')}</Button>
    <RefreshButton onClick={reload}/>
   </>}>
   <ErrorLine message={error||inbox.error||report.error||projection.error}/>
   <NoticeLine message={notice}/>
   <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-   <Stat label="인박스 대기" value={`${report.value.queued??queued.length}건`}/>
-   <Stat label="점검 횟수" value={`${report.value.ticks??0}회`}/>
-   <Stat label="조용한 점검" value={`${report.value.silentTicks??0}회`}/>
-   <Stat label="점검 중 모델 호출" value={`${report.value.modelCalls??0}회`}/>
+   <Stat label={t('stage.inbox.queued')}
+    value={t('stage.count',{count:report.value.queued??queued.length})}/>
+   <Stat label={t('stage.inbox.ticks')}
+    value={t('stage.times',{count:report.value.ticks??0})}/>
+   <Stat label={t('stage.inbox.silent')}
+    value={t('stage.times',{count:report.value.silentTicks??0})}/>
+   <Stat label={t('stage.inbox.modelCalls')}
+    value={t('stage.times',{count:report.value.modelCalls??0})}/>
   </div>
   {report.value.summaryKo&&<p className="mt-2 text-ui-tiny text-muted">
    {report.value.summaryKo}</p>}
@@ -182,68 +193,70 @@ export function ControlInboxPanel(){
    ?<div className="mt-2 divide-y divide-divider-soft">
      {items.slice(0,10).map(item=><div key={item.id||item.sourceId}
       className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-ui-xs">
-      <strong>{inboxKindKo(item.kind)}</strong>
+      <strong>{inboxKindKo(item.kind,locale)}</strong>
       <span className="rounded bg-divider-soft px-1.5 py-0.5 text-ui-micro text-muted">
-       {inboxGradeKo(item)}</span>
-      <span className="text-muted">{inboxStatusKo(item.status)}</span>
-      {item.risky&&<span className="font-semibold text-rose-700">위험 지시</span>}
+       {inboxGradeKo(item,locale)}</span>
+      <span className="text-muted">{inboxStatusKo(item.status,locale)}</span>
+      {item.risky&&<span className="font-semibold text-rose-700">
+       {t('stage.inbox.risky')}</span>}
       <span className="ml-auto text-ui-tiny text-muted">
-       {epochKo(item.receivedAt)}
-       {item.expiresAt?` · 만료 ${epochKo(item.expiresAt)}`:''}</span>
+       {epochText(item.receivedAt)}
+       {item.expiresAt
+        ?' · '+t('stage.inbox.expires',{time:epochText(item.expiresAt)}):''}</span>
      </div>)}
      {items.length>10&&<p className="py-2 text-ui-tiny text-muted">
-      외 {items.length-10}건이 더 있습니다.</p>}
+      {t('stage.inbox.more',{count:items.length-10})}</p>}
     </div>
    :!inbox.loading&&<p className="mt-2 text-ui-xs text-muted">
-     인박스가 비어 있습니다. 예약 점검이나 폰 지시가 오면 여기에 쌓입니다.</p>}
+     {t('stage.inbox.empty')}</p>}
   <details className="mt-2">
    <summary className="cursor-pointer text-ui-tiny text-muted">
-    예약 점검 추가</summary>
+    {t('stage.inbox.addTimer')}</summary>
    <div className="mt-2 grid gap-2 sm:grid-cols-2">
-    <FormField label="예약 이름">
+    <FormField label={t('stage.inbox.timerName')}>
      <TextInput value={timerLabel} onChange={e=>setTimerLabel(e.target.value)}
-      placeholder="예: 아침 상태 점검"/></FormField>
-    <FormField label="실행 시각">
+      placeholder={t('stage.inbox.timerNamePh')}/></FormField>
+    <FormField label={t('stage.inbox.timerAt')}>
      <TextInput type="datetime-local" value={timerAt}
       onChange={e=>setTimerAt(e.target.value)}/></FormField>
-    <FormField label="종류">
+    <FormField label={t('stage.inbox.timerKind')}>
      <SelectInput value={timerKind} onChange={e=>setTimerKind(e.target.value)}>
-      <option value="schedule">예약 점검</option>
-      <option value="follow_up">후속 확인</option>
+      <option value="schedule">{t('stage.inbox.kindSchedule')}</option>
+      <option value="follow_up">{t('stage.inbox.kindFollowUp')}</option>
      </SelectInput></FormField>
-    <FormField label="반복">
+    <FormField label={t('stage.inbox.repeat')}>
      <SelectInput value={timerRepeat} onChange={e=>setTimerRepeat(e.target.value)}>
-      <option value="">한 번만</option>
-      <option value="3600">한 시간마다</option>
-      <option value="86400">하루마다</option>
-      <option value="604800">일주일마다</option>
+      <option value="">{t('stage.inbox.repeatOnce')}</option>
+      <option value="3600">{t('stage.inbox.repeatHour')}</option>
+      <option value="86400">{t('stage.inbox.repeatDay')}</option>
+      <option value="604800">{t('stage.inbox.repeatWeek')}</option>
      </SelectInput></FormField>
    </div>
    <Button variant="primary" size="sm" type="button" className="mt-2"
-    disabled={!!busy} onClick={()=>void saveTimer()}>예약 저장</Button>
+    disabled={!!busy} onClick={()=>void saveTimer()}>
+    {t('stage.inbox.saveTimer')}</Button>
   </details>
   <div className="mt-3 border-t border-divider-soft pt-3">
    <div className="mb-2 flex items-center gap-2">
     <HeartPulse size={15} className="text-muted"/>
-    <h3 className="text-ui-xs font-bold">승인 건강</h3>
+    <h3 className="text-ui-xs font-bold">{t('stage.health.title')}</h3>
     <span className="text-ui-tiny text-muted">
-     최근 이벤트 {HEALTH_WINDOW.toLocaleString()}건 안에서</span>
+     {t('stage.health.window',{count:HEALTH_WINDOW.toLocaleString()})}</span>
    </div>
    <ErrorLine message={health.error}/>
    {stats&&stats.decided>0
     ?<div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-      <Stat label="거부율"
-       value={stats.denyRate===null?'모름':`${Math.round(stats.denyRate*100)}%`}/>
-      <Stat label="결정 시간 중앙값"
-       value={formatDurationKo(stats.medianDecisionMs)}/>
-      <Stat label="승인 · 거부"
-       value={`${stats.approved}건 · ${stats.denied}건`}/>
-      <Stat label="만료 · 취소"
-       value={`${stats.expired}건 · ${stats.cancelled}건`}/>
+      <Stat label={t('stage.health.denyRate')}
+       value={stats.denyRate===null?t('stage.unknown')
+        :`${Math.round(stats.denyRate*100)}%`}/>
+      <Stat label={t('stage.health.median')}
+       value={formatDurationKo(stats.medianDecisionMs,locale)}/>
+      <Stat label={t('stage.health.approvedDenied')}
+       value={t('stage.pair',{a:stats.approved,b:stats.denied})}/>
+      <Stat label={t('stage.health.expiredCancelled')}
+       value={t('stage.pair',{a:stats.expired,b:stats.cancelled})}/>
      </div>
-    :stats&&<p className="text-ui-xs text-muted">
-      아직 결정된 승인 기록이 없습니다. 승인과 거부가 쌓이면 거부율과
-      결정 시간을 보여줍니다.</p>}
+    :stats&&<p className="text-ui-xs text-muted">{t('stage.health.empty')}</p>}
   </div>
   <p className={'mt-3 flex items-center gap-2 text-ui-tiny '
    +(projectionInfo.ok?'text-muted':'font-semibold text-rose-700')}>
@@ -251,7 +264,8 @@ export function ControlInboxPanel(){
    {projection.value.checkpointSeq!==undefined
     &&projection.value.lastSeq!==undefined
     &&projection.value.checkpointSeq<projection.value.lastSeq
-    ?` · 반영 대기 ${projection.value.lastSeq-projection.value.checkpointSeq}건`:''}
+    ?' · '+t('stage.projection.pending',
+      {count:projection.value.lastSeq-projection.value.checkpointSeq}):''}
   </p>
  </Shell>
 }
@@ -267,6 +281,7 @@ type Recommendation={
  * the installed local models, the license registry, and the promotion
  * verdict form for recording verification evidence. */
 export function EnginePanel(){
+ const locale=useLocale()
  const hardware=useRemote<Hardware>('/api/engine/hardware',{})
  const licenses=useRemote<LicenseRecord[]>('/api/engine/licenses',[])
  const installed=useRemote<InstalledModel[]>('/api/model-library/installed',[])
@@ -286,11 +301,11 @@ export function EnginePanel(){
   spdx:'Apache-2.0',licenseTextHash:'',manifestRecorded:true,
   trajectoryPreserved:true,destructive:'0'})
  const [stages,setStages]=useState([
-  {stage:'l0',label:'적합성 확인',passed:false,runs:'1'},
-  {stage:'l1',label:'결정론 도구 호출',passed:false,runs:'1'},
-  {stage:'l2',label:'한국어·실작업 과제',passed:false,runs:'3'},
-  {stage:'l3',label:'속도·캐시·메모리 실조건',passed:false,runs:'3'},
-  {stage:'l4',label:'실사용 그림자 비교',passed:false,runs:'1'},
+  {stage:'l0',labelKey:'stage.promo.stageL0' as const,passed:false,runs:'1'},
+  {stage:'l1',labelKey:'stage.promo.stageL1' as const,passed:false,runs:'1'},
+  {stage:'l2',labelKey:'stage.promo.stageL2' as const,passed:false,runs:'3'},
+  {stage:'l3',labelKey:'stage.promo.stageL3' as const,passed:false,runs:'3'},
+  {stage:'l4',labelKey:'stage.promo.stageL4' as const,passed:false,runs:'1'},
  ])
  const [verdict,setVerdict]=useState<any>(null)
  const hw=hardware.value
@@ -308,7 +323,7 @@ export function EnginePanel(){
  const registerLicense=async()=>{
   if(busy)return
   if(!licenseForm.modelId.trim()){
-   setError('모델 이름을 입력해 주세요.');return}
+   setError(t('stage.license.needModel'));return}
   setBusy('license');setError('');setNotice('')
   try{
    const saved=await post<LicenseRecord>('/api/engine/licenses',{
@@ -319,7 +334,8 @@ export function EnginePanel(){
      :licenseForm.commercialUse==='yes',
     excludedRegions:licenseForm.excludedKorea?['한국']:[],
     consentRecorded:licenseForm.consentRecorded})
-   setNotice(`라이선스를 기록했습니다: ${licenseGradeKo(saved.grade,saved.gradeKo)}`)
+   setNotice(t('stage.license.saved',
+    {grade:licenseGradeKo(saved.grade,saved.gradeKo,locale)}))
    void licenses.reload()
   }catch(err){setError((err as Error).message)}
   finally{setBusy('')}
@@ -356,162 +372,180 @@ export function EnginePanel(){
  const promoText=(key:keyof typeof promo)=>({
   value:String(promo[key]),
   onChange:(e:any)=>setPromo({...promo,[key]:e.target.value})})
- return <Shell title="이 기계와 로컬 모델" icon={<Activity size={16} className="text-muted"/>}
-  action={<RefreshButton onClick={()=>{void hardware.reload();void licenses.reload();void installed.reload()}}/>}>
+ const bytes=(value?:number)=>formatBytesKo(value,locale)
+ return <Shell title={t('stage.engine.title')}
+  icon={<Activity size={16} className="text-muted"/>}
+  action={<RefreshButton onClick={()=>{
+   void hardware.reload();void licenses.reload();void installed.reload()}}/>}>
   <ErrorLine message={error||hardware.error}/>
   <NoticeLine message={notice}/>
   <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-   <Stat label="전체 메모리" value={formatBytesKo(hw.totalRamBytes)}/>
-   <Stat label="쓸 수 있는 빠른 메모리" value={formatBytesKo(hw.usableFastBytes)}/>
-   <Stat label="디스크 여유" value={formatBytesKo(hw.diskFreeBytes)}/>
-   <Stat label="처리 코어" value={hw.cpuCores?`${hw.cpuCores}개`:'모름'}/>
+   <Stat label={t('stage.engine.totalRam')} value={bytes(hw.totalRamBytes)}/>
+   <Stat label={t('stage.engine.fastRam')} value={bytes(hw.usableFastBytes)}/>
+   <Stat label={t('stage.engine.disk')} value={bytes(hw.diskFreeBytes)}/>
+   <Stat label={t('stage.engine.cores')}
+    value={hw.cpuCores?t('stage.items',{count:hw.cpuCores}):t('stage.unknown')}/>
   </div>
   <p className="mt-2 text-ui-tiny text-muted">
-   {hw.unifiedMemory?'통합 메모리 기계입니다. ':''}
-   {hw.onBattery?'지금 배터리로 돌고 있습니다. ':''}
+   {hw.unifiedMemory?t('stage.engine.unified'):''}
+   {hw.onBattery?t('stage.engine.battery'):''}
    {hw.noteKo||''}</p>
   <div className="mt-3 flex flex-wrap items-end gap-2">
-   <FormField label="한 번에 기억할 대화 길이">
+   <FormField label={t('stage.engine.context')}>
     <SelectInput value={context} onChange={e=>setContext(e.target.value)}>
-     <option value="8192">짧게 (8천 토큰)</option>
-     <option value="32768">보통 (3만 2천 토큰)</option>
-     <option value="131072">길게 (13만 토큰)</option>
+     <option value="8192">{t('stage.engine.contextShort')}</option>
+     <option value="32768">{t('stage.engine.contextMid')}</option>
+     <option value="131072">{t('stage.engine.contextLong')}</option>
     </SelectInput></FormField>
    <Button variant="primary" size="sm" type="button" disabled={!!busy}
-    onClick={()=>void recommend()}>설치된 모델이 맞는지 확인</Button>
+    onClick={()=>void recommend()}>{t('stage.engine.recommend')}</Button>
    <span className="text-ui-tiny text-muted">
-    설치된 로컬 모델 {installed.value.length}개 기준, 파일 크기만으로 계산합니다.</span>
+    {t('stage.engine.recommendBasis',{count:installed.value.length})}</span>
   </div>
   {result?.honestNoneKo&&<p role="status"
    className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-ui-xs text-amber-900">
    {result.honestNoneKo}</p>}
-  {result&&!result.recommendations?.length&&<p className="mt-2 text-ui-xs text-muted">
-   설치된 로컬 모델이 없어 비교할 대상이 없습니다. 모델을 먼저 설치해 주세요.</p>}
+  {result&&!result.recommendations?.length
+   &&<p className="mt-2 text-ui-xs text-muted">{t('stage.engine.noInstalled')}</p>}
   {result?.recommendations?.map(item=><div key={item.modelId}
    className="mt-2 rounded-lg border border-divider-soft bg-surface-soft px-3 py-2">
    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-xs">
     <strong className="break-all">{item.modelId}</strong>
-    <span>적합도 {item.fit}</span>
+    <span>{t('stage.engine.fit',{fit:item.fit||''})}</span>
     <span>{item.licenseKo}</span>
-    <span>자리 {item.seat}</span>
+    <span>{t('stage.engine.seat',{seat:item.seat||''})}</span>
     {item.defaultChoice&&<span
      className="rounded bg-emerald-50 px-1.5 py-0.5 text-ui-micro font-bold text-emerald-700">
-     기본 선택 가능</span>}
+     {t('stage.engine.defaultChoice')}</span>}
    </div>
    <p className="mt-1 text-ui-tiny text-muted">
-    빠른 메모리 {formatBytesKo(item.placement?.fastBytes)}
-    {' · '}일반 메모리 {formatBytesKo(item.placement?.ramBytes)}
-    {' · '}디스크 {formatBytesKo(item.placement?.ssdBytes)}
-    {' · '}대화 메모리 {formatBytesKo(item.placement?.kvBytes)}
+    {t('stage.engine.placement',{fast:bytes(item.placement?.fastBytes),
+     ram:bytes(item.placement?.ramBytes),ssd:bytes(item.placement?.ssdBytes),
+     kv:bytes(item.placement?.kvBytes)})}
     {item.speedKo?` · ${item.speedKo}`:''}</p>
    {!!item.reasonsKo?.length&&<ul className="mt-1 list-disc pl-4 text-ui-tiny text-muted">
     {item.reasonsKo.map(reason=><li key={reason}>{reason}</li>)}</ul>}
   </div>)}
   <div className="mt-3 border-t border-divider-soft pt-3">
-   <h3 className="text-ui-xs font-bold">모델 라이선스 기록 {licenses.value.length}건</h3>
+   <h3 className="text-ui-xs font-bold">
+    {t('stage.license.title',{count:licenses.value.length})}</h3>
    {licenses.value.length
     ?<div className="mt-1 divide-y divide-divider-soft">
       {licenses.value.slice(0,10).map(item=><div key={item.id}
        className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-ui-xs">
        <strong className="break-all">{item.modelId}</strong>
-       <span>{licenseGradeKo(item.grade,item.gradeKo)}</span>
+       <span>{licenseGradeKo(item.grade,item.gradeKo,locale)}</span>
        <span className="text-muted">
-        {item.defaultListed?'기본 목록에 올릴 수 있음':'기본 목록 제외'}
-        {item.leadEligible?' · 총괄 자리 가능':''}</span>
+        {item.defaultListed?t('stage.license.defaultListed')
+         :t('stage.license.defaultExcluded')}
+        {item.leadEligible?t('stage.license.leadEligible'):''}</span>
        {!!item.reasonsKo?.length&&<span className="w-full text-ui-tiny text-muted">
         {item.reasonsKo.join(' ')}</span>}
       </div>)}
      </div>
-    :<p className="mt-1 text-ui-xs text-muted">
-      기록된 라이선스가 없습니다. 확인 안 된 모델은 기본 목록에서 제외됩니다.</p>}
+    :<p className="mt-1 text-ui-xs text-muted">{t('stage.license.empty')}</p>}
    <details className="mt-2">
     <summary className="cursor-pointer text-ui-tiny text-muted">
-     라이선스 기록 추가</summary>
+     {t('stage.license.add')}</summary>
     <div className="mt-2 grid gap-2 sm:grid-cols-2">
-     <FormField label="모델 이름"><TextInput {...text('modelId')}/></FormField>
-     <FormField label="판본"><TextInput {...text('revision')}/></FormField>
-     <FormField label="배포처"><TextInput {...text('distributor')}/></FormField>
-     <FormField label="라이선스 종류">
+     <FormField label={t('stage.license.model')}>
+      <TextInput {...text('modelId')}/></FormField>
+     <FormField label={t('stage.license.revision')}>
+      <TextInput {...text('revision')}/></FormField>
+     <FormField label={t('stage.license.distributor')}>
+      <TextInput {...text('distributor')}/></FormField>
+     <FormField label={t('stage.license.kind')}>
       <SelectInput value={licenseForm.spdx}
        onChange={e=>setLicenseForm({...licenseForm,spdx:e.target.value})}>
-       <option value="Apache-2.0">아파치 2.0</option>
+       <option value="Apache-2.0">{t('stage.license.apache')}</option>
        <option value="MIT">MIT</option>
-       <option value="unknown">모름 · 확인 안 됨</option>
+       <option value="unknown">{t('stage.license.unknownKind')}</option>
       </SelectInput></FormField>
-     <FormField label="라이선스 원문 해시">
+     <FormField label={t('stage.license.hash')}>
       <TextInput {...text('licenseTextHash')}/></FormField>
-     <FormField label="상업 사용">
+     <FormField label={t('stage.license.commercial')}>
       <SelectInput value={licenseForm.commercialUse}
        onChange={e=>setLicenseForm({...licenseForm,commercialUse:e.target.value})}>
-       <option value="">원문에서 확정 안 됨</option>
-       <option value="yes">가능</option>
-       <option value="no">불가</option>
+       <option value="">{t('stage.license.commercialUnknown')}</option>
+       <option value="yes">{t('stage.license.yes')}</option>
+       <option value="no">{t('stage.license.no')}</option>
       </SelectInput></FormField>
     </div>
     <div className="mt-2 grid gap-1">
-     <CheckRow label="한국에서 사용할 수 없는 모델입니다"
+     <CheckRow label={t('stage.license.excludedKorea')}
       checked={licenseForm.excludedKorea}
       onChange={value=>setLicenseForm({...licenseForm,excludedKorea:value})}/>
-     <CheckRow label="동의한 약관 사본을 보관했습니다"
+     <CheckRow label={t('stage.license.consent')}
       checked={licenseForm.consentRecorded}
       onChange={value=>setLicenseForm({...licenseForm,consentRecorded:value})}/>
     </div>
     <Button variant="primary" size="sm" type="button" className="mt-2"
-     disabled={!!busy} onClick={()=>void registerLicense()}>라이선스 기록</Button>
+     disabled={!!busy} onClick={()=>void registerLicense()}>
+     {t('stage.license.save')}</Button>
    </details>
   </div>
   <details className="mt-3 border-t border-divider-soft pt-3">
    <summary className="cursor-pointer text-ui-xs font-semibold">
-    고급: 엔진 검증 기록과 승격 판정</summary>
-   <p className="mt-1 text-ui-tiny text-muted">
-    새 엔진·모델 조합을 총괄 자리에 앉히기 전에 검증 결과를 기록합니다.
-    다섯 단계를 모두 통과하고 기록이 남아 있어야 총괄 판정이 나옵니다.</p>
+    {t('stage.promo.title')}</summary>
+   <p className="mt-1 text-ui-tiny text-muted">{t('stage.promo.desc')}</p>
    <div className="mt-2 grid gap-2 sm:grid-cols-2">
-    <FormField label="엔진 이름"><TextInput {...promoText('engineId')}/></FormField>
-    <FormField label="엔진 판본"><TextInput {...promoText('engineVersion')}/></FormField>
-    <FormField label="엔진 체크섬"><TextInput {...promoText('engineChecksum')}/></FormField>
-    <FormField label="모델 이름"><TextInput {...promoText('modelId')}/></FormField>
-    <FormField label="모델 파일 해시"><TextInput {...promoText('modelHash')}/></FormField>
-    <FormField label="채팅 틀 해시"><TextInput {...promoText('chatTemplateHash')}/></FormField>
-    <FormField label="도구 호출 해석 방식"><TextInput {...promoText('toolParser')}/></FormField>
-    <FormField label="캐시 능력 확인 날짜">
+    <FormField label={t('stage.promo.engine')}>
+     <TextInput {...promoText('engineId')}/></FormField>
+    <FormField label={t('stage.promo.engineVersion')}>
+     <TextInput {...promoText('engineVersion')}/></FormField>
+    <FormField label={t('stage.promo.engineChecksum')}>
+     <TextInput {...promoText('engineChecksum')}/></FormField>
+    <FormField label={t('stage.license.model')}>
+     <TextInput {...promoText('modelId')}/></FormField>
+    <FormField label={t('stage.promo.modelHash')}>
+     <TextInput {...promoText('modelHash')}/></FormField>
+    <FormField label={t('stage.promo.chatTemplateHash')}>
+     <TextInput {...promoText('chatTemplateHash')}/></FormField>
+    <FormField label={t('stage.promo.toolParser')}>
+     <TextInput {...promoText('toolParser')}/></FormField>
+    <FormField label={t('stage.promo.cacheCheckedOn')}>
      <TextInput type="date" {...promoText('cacheCheckedOn')}/></FormField>
-    <FormField label="추측 디코딩 깊이">
-     <TextInput type="number" min={0} max={8} {...promoText('speculativeDepth')}/></FormField>
-    <FormField label="요청하지 않은 파괴적 호출 수">
+    <FormField label={t('stage.promo.speculativeDepth')}>
+     <TextInput type="number" min={0} max={8}
+      {...promoText('speculativeDepth')}/></FormField>
+    <FormField label={t('stage.promo.destructive')}>
      <TextInput type="number" min={0} {...promoText('destructive')}/></FormField>
-    <FormField label="라이선스 종류">
+    <FormField label={t('stage.license.kind')}>
      <SelectInput value={promo.spdx}
       onChange={e=>setPromo({...promo,spdx:e.target.value})}>
-      <option value="Apache-2.0">아파치 2.0</option>
+      <option value="Apache-2.0">{t('stage.license.apache')}</option>
       <option value="MIT">MIT</option>
-      <option value="unknown">모름 · 확인 안 됨</option>
+      <option value="unknown">{t('stage.license.unknownKind')}</option>
      </SelectInput></FormField>
-    <FormField label="라이선스 원문 해시">
+    <FormField label={t('stage.license.hash')}>
      <TextInput {...promoText('licenseTextHash')}/></FormField>
    </div>
    <div className="mt-2 grid gap-1 sm:grid-cols-2">
-    <CheckRow label="스트리밍 응답을 지원합니다" checked={promo.streaming}
+    <CheckRow label={t('stage.promo.streaming')} checked={promo.streaming}
      onChange={value=>setPromo({...promo,streaming:value})}/>
-    <CheckRow label="캐시 적중 토큰을 보고합니다" checked={promo.usageCachedTokens}
+    <CheckRow label={t('stage.promo.usageCached')}
+     checked={promo.usageCachedTokens}
      onChange={value=>setPromo({...promo,usageCachedTokens:value})}/>
-    <CheckRow label="접두사 캐시를 지원합니다" checked={promo.prefixCache}
+    <CheckRow label={t('stage.promo.prefixCache')} checked={promo.prefixCache}
      onChange={value=>setPromo({...promo,prefixCache:value})}/>
-    <CheckRow label="전용 포크가 필요합니다" checked={promo.requiresDedicatedFork}
+    <CheckRow label={t('stage.promo.dedicatedFork')}
+     checked={promo.requiresDedicatedFork}
      onChange={value=>setPromo({...promo,requiresDedicatedFork:value})}/>
-    <CheckRow label="검증 기록을 남겼습니다" checked={promo.manifestRecorded}
+    <CheckRow label={t('stage.promo.manifest')} checked={promo.manifestRecorded}
      onChange={value=>setPromo({...promo,manifestRecorded:value})}/>
-    <CheckRow label="실행 궤적을 보관했습니다" checked={promo.trajectoryPreserved}
+    <CheckRow label={t('stage.promo.trajectory')}
+     checked={promo.trajectoryPreserved}
      onChange={value=>setPromo({...promo,trajectoryPreserved:value})}/>
    </div>
    <div className="mt-2 grid gap-1">
     {stages.map((item,index)=><div key={item.stage}
      className="flex flex-wrap items-center gap-3 text-ui-xs">
-     <CheckRow label={`${item.label} 통과`} checked={item.passed}
+     <CheckRow label={t('stage.promo.passed',{label:t(item.labelKey)})}
+      checked={item.passed}
       onChange={value=>setStages(stages.map((row,rowIndex)=>
        rowIndex===index?{...row,passed:value}:row))}/>
      <label className="flex items-center gap-1 text-ui-tiny text-muted">
-      실행 횟수
+      {t('stage.promo.runs')}
       <TextInput type="number" min={0} className="!w-20 !py-1" value={item.runs}
        onChange={e=>setStages(stages.map((row,rowIndex)=>
         rowIndex===index?{...row,runs:e.target.value}:row))}/>
@@ -519,14 +553,16 @@ export function EnginePanel(){
     </div>)}
    </div>
    <Button variant="primary" size="sm" type="button" className="mt-2"
-    disabled={!!busy} onClick={()=>void promote()}>승격 판정 받기</Button>
+    disabled={!!busy} onClick={()=>void promote()}>
+    {t('stage.promo.evaluate')}</Button>
    {verdict&&<div className="mt-2 rounded-lg border border-divider-soft bg-surface-soft px-3 py-2 text-ui-xs">
-    <strong>판정: {verdict.seat} 자리</strong>
+    <strong>{t('stage.promo.verdict',{seat:verdict.seat||''})}</strong>
     <span className="text-muted">
-     {' · '}{verdict.verified?'검증됨':'검증 안 됨'}
-     {verdict.rollbackToPreviousPin?' · 직전 고정본으로 되돌리기':''}
+     {' · '}{verdict.verified?t('stage.promo.verified')
+      :t('stage.promo.unverified')}
+     {verdict.rollbackToPreviousPin?t('stage.promo.rollback'):''}
      {verdict.effectiveSpeculativeDepth!==undefined
-      ?` · 적용 깊이 ${verdict.effectiveSpeculativeDepth}`:''}</span>
+      ?t('stage.promo.depth',{depth:verdict.effectiveSpeculativeDepth}):''}</span>
     {!!verdict.blockedKo?.length&&<ul className="mt-1 list-disc pl-4 text-ui-tiny text-muted">
      {verdict.blockedKo.map((reason:string)=><li key={reason}>{reason}</li>)}</ul>}
    </div>}
@@ -537,8 +573,10 @@ export function EnginePanel(){
 type DoctorCheck={groupKo?:string;capabilityKo?:string;status?:string;
  actionKo?:string;neededForGoal?:boolean}
 
-/** First-run diagnosis in plain Korean (stage J doctor). */
+/** First-run diagnosis in plain language (stage J doctor). Status and
+ * capability text come from the backend *Ko contract. */
 export function DoctorPanel(){
+ useLocale()
  const doctor=useRemote<{readyForFirstInstruction?:boolean;
   checks?:DoctorCheck[];supportBundleKo?:string}>('/api/product/doctor',{})
  const tone=(status?:string)=>status==='정상'
@@ -546,25 +584,27 @@ export function DoctorPanel(){
   :status==='주의'?'bg-amber-50 text-amber-900'
   :status==='고쳐야 함'?'bg-rose-50 text-rose-700'
   :'bg-divider-soft text-muted'
- return <Shell title="기기 진단" icon={<ShieldCheck size={16} className="text-muted"/>}
+ return <Shell title={t('stage.doctor.title')}
+  icon={<ShieldCheck size={16} className="text-muted"/>}
   action={<RefreshButton onClick={()=>void doctor.reload()}/>}>
   <ErrorLine message={doctor.error}/>
   {doctor.loading&&!doctor.value.checks
-   ?<p role="status" className="text-ui-xs text-muted">진단 중입니다.</p>
+   ?<p role="status" className="text-ui-xs text-muted">
+     {t('stage.doctor.loading')}</p>
    :<>
     <p className="text-ui-xs">
      <strong>{doctor.value.readyForFirstInstruction
-      ?'첫 지시를 받을 준비가 됐습니다.'
-      :'첫 지시 전에 아래 항목을 확인해 주세요.'}</strong></p>
+      ?t('stage.doctor.ready'):t('stage.doctor.notReady')}</strong></p>
     <div className="mt-1 divide-y divide-divider-soft">
      {(doctor.value.checks||[]).map((check,index)=><div
       key={(check.groupKo||'')+index}
       className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2 text-ui-xs">
       <span className={'rounded px-1.5 py-0.5 text-ui-micro font-bold '+tone(check.status)}>
-       {check.status||'모름'}</span>
+       {check.status||t('stage.unknown')}</span>
       <span className="min-w-0 flex-1">
        <strong>{check.groupKo} · {check.capabilityKo}</strong>
-       {check.neededForGoal&&<span className="text-muted"> · 첫 지시에 필요</span>}
+       {check.neededForGoal&&<span className="text-muted">
+        {t('stage.doctor.needed')}</span>}
        <span className="block text-ui-tiny text-muted">{check.actionKo}</span>
       </span>
      </div>)}
@@ -583,6 +623,7 @@ type InstallRecord={id?:string;artifactId?:string;version?:string;
  * next-step button only ever asks for the legal next stage, and failure
  * or rollback are recorded through the same endpoint. */
 export function InstallPanel(){
+ const locale=useLocale()
  const [form,setForm]=useState({artifactId:'',version:'',
   previousVersion:'',sizeMb:'',fit:'fit',licenseGrade:'green'})
  const [record,setRecord]=useState<InstallRecord|null>(null)
@@ -599,179 +640,340 @@ export function InstallPanel(){
  }
  const plan=()=>{
   if(!form.artifactId.trim()||!form.version.trim()){
-   setError('설치 대상 이름과 판본을 입력해 주세요.');return}
+   setError(t('stage.install.needFields'));return}
   void run(()=>post<InstallRecord>('/api/product/install/plan',{
    artifactId:form.artifactId.trim(),version:form.version.trim(),
    previousVersion:form.previousVersion.trim()||null,
    downloadBytes:Math.max(0,Math.round((Number(form.sizeMb)||0)*1024*1024)),
    fit:form.fit,licenseGrade:form.licenseGrade}),
-   '설치 계획을 확인했습니다. 단계는 건너뛸 수 없습니다.')
+   t('stage.install.planned'))
  }
  const next=record?nextInstallStage(record.stage):null
  const text=(key:keyof typeof form)=>({value:form[key],
   onChange:(e:any)=>setForm({...form,[key]:e.target.value})})
- return <Shell title="설치 계획과 단계" icon={<Activity size={16} className="text-muted"/>}>
+ return <Shell title={t('stage.install.title')}
+  icon={<Activity size={16} className="text-muted"/>}>
   <ErrorLine message={error}/>
   <NoticeLine message={notice}/>
   <div className="grid gap-2 sm:grid-cols-2">
-   <FormField label="설치 대상 이름"><TextInput {...text('artifactId')}/></FormField>
-   <FormField label="새 판본"><TextInput {...text('version')}/></FormField>
-   <FormField label="직전 판본 (되돌리기용)">
+   <FormField label={t('stage.install.artifact')}>
+    <TextInput {...text('artifactId')}/></FormField>
+   <FormField label={t('stage.install.version')}>
+    <TextInput {...text('version')}/></FormField>
+   <FormField label={t('stage.install.previous')}>
     <TextInput {...text('previousVersion')}/></FormField>
-   <FormField label="받을 크기 (MB)">
+   <FormField label={t('stage.install.size')}>
     <TextInput type="number" min={0} {...text('sizeMb')}/></FormField>
-   <FormField label="이 기계 적합도">
+   <FormField label={t('stage.install.fit')}>
     <SelectInput value={form.fit} onChange={e=>setForm({...form,fit:e.target.value})}>
-     <option value="roomy">여유</option>
-     <option value="fit">적합</option>
-     <option value="tight">빠듯</option>
-     <option value="impossible">불가</option>
+     <option value="roomy">{t('stage.install.fitRoomy')}</option>
+     <option value="fit">{t('stage.install.fitFit')}</option>
+     <option value="tight">{t('stage.install.fitTight')}</option>
+     <option value="impossible">{t('stage.install.fitImpossible')}</option>
     </SelectInput></FormField>
-   <FormField label="라이선스 등급">
+   <FormField label={t('stage.install.grade')}>
     <SelectInput value={form.licenseGrade}
      onChange={e=>setForm({...form,licenseGrade:e.target.value})}>
-     <option value="green">녹색 · 상업 사용 가능</option>
-     <option value="yellow">황색 · 조건 확인 필요</option>
-     <option value="red">적색 · 기본 사용 제외</option>
+     <option value="green">{t('stage.install.gradeGreen')}</option>
+     <option value="yellow">{t('stage.install.gradeYellow')}</option>
+     <option value="red">{t('stage.install.gradeRed')}</option>
     </SelectInput></FormField>
   </div>
   <Button variant="primary" size="sm" type="button" className="mt-2"
-   disabled={busy} onClick={plan}>설치 계획 확인</Button>
+   disabled={busy} onClick={plan}>{t('stage.install.plan')}</Button>
   {record&&<div className="mt-3 rounded-lg border border-divider-soft bg-surface-soft px-3 py-2">
    <p className="text-ui-xs">
     <strong className="break-all">{record.artifactId} {record.version}</strong>
     <span className="text-muted">
-     {' · 지금 단계 '}{installStageKo(record.stage,record.stageKo)}
-     {record.previousVersion?` · 직전 판본 ${record.previousVersion}`:''}
-     {record.rolledBackAt?' · 되돌린 기록 있음':''}</span></p>
+     {t('stage.install.current',
+      {stage:installStageKo(record.stage,record.stageKo,locale)})}
+     {record.previousVersion
+      ?t('stage.install.previousInfo',{version:record.previousVersion}):''}
+     {record.rolledBackAt?t('stage.install.rolledBack'):''}</span></p>
    {record.failureKo&&<p className="mt-1 text-ui-tiny text-rose-700">
-    실패 사유: {record.failureKo}</p>}
+    {t('stage.install.failure',{reason:record.failureKo})}</p>}
    <div className="mt-2 flex flex-wrap items-center gap-2">
     {next&&<Button variant="primary" size="sm" type="button" disabled={busy}
      onClick={()=>void run(()=>post<InstallRecord>(
       '/api/product/install/transition',{id:record.id,to:next}),
-      `다음 단계로 옮겼습니다: ${installStageKo(next)}`)}>
-     다음 단계: {installStageKo(next)}</Button>}
+      t('stage.install.moved',{stage:installStageKo(next,undefined,locale)}))}>
+     {t('stage.install.next',{stage:installStageKo(next,undefined,locale)})}
+    </Button>}
     {record.previousVersion&&<Button variant="secondary" size="sm" type="button"
      disabled={busy}
      onClick={()=>void run(()=>post<InstallRecord>(
       '/api/product/install/transition',{id:record.id,rollback:true}),
-      '직전 판본으로 되돌렸습니다.')}>직전 판본으로 되돌리기</Button>}
+      t('stage.install.rolledBackDone'))}>
+     {t('stage.install.rollback')}</Button>}
    </div>
    {record.stage!=='failed'&&<div className="mt-2 flex flex-wrap items-end gap-2">
-    <FormField label="실패 사유 기록">
+    <FormField label={t('stage.install.failureLabel')}>
      <TextInput value={failure} onChange={e=>setFailure(e.target.value)}
-      placeholder="예: 해시가 맞지 않음"/></FormField>
+      placeholder={t('stage.install.failurePh')}/></FormField>
     <Button variant="danger" size="sm" type="button" disabled={busy||!failure.trim()}
      onClick={()=>void run(()=>post<InstallRecord>(
       '/api/product/install/transition',
-      {id:record.id,failureKo:failure.trim()}),'실패를 기록했습니다.')}>
-     실패로 기록</Button>
+      {id:record.id,failureKo:failure.trim()}),
+      t('stage.install.failureRecorded'))}>
+     {t('stage.install.recordFailure')}</Button>
    </div>}
   </div>}
  </Shell>
 }
 
-/** Phone connection safety check: the relay configuration is validated
- * before anything is opened. Public exposure and plaintext are refused
- * by the server verdict, not by this form. */
+/** Phone relay pairing and sync against the real relay APIs. Safety is
+ * enforced by the server gate inside pairing (HTTPS relay, sealed
+ * envelopes, loopback gateway); this screen never asks the user to
+ * self-report a safe configuration. */
 export function RelayPanel(){
- const [form,setForm]=useState({tier:'mesh',publicFunnel:false,
-  portForwarded:false,instructionSigned:true,
-  payloadEndToEndEncrypted:true,relayStoresPlaintext:false,
-  pushContainsContent:false})
- const [result,setResult]=useState<any>(null)
- const [busy,setBusy]=useState(false)
+ const locale=useLocale()
+ const [relayUrl,setRelayUrl]=useState('')
+ const [pairing,setPairing]=useState<RelayPairing|null>(null)
+ const [qrPayload,setQrPayload]=useState('')
+ const [outbox,setOutbox]=useState<OutboxItem[]>([])
+ const [reportText,setReportText]=useState('')
+ const [reportGrade,setReportGrade]=useState('p2')
+ const [busy,setBusy]=useState('')
  const [error,setError]=useState('')
- const check=async()=>{
+ const [notice,setNotice]=useState('')
+ const loadOutbox=useCallback(async()=>{
+  try{setOutbox(await get<OutboxItem[]>('/api/resident/outbox'))}
+  catch{/* outbox list is best-effort; actions surface their own errors */}
+ },[])
+ const loadStatus=useCallback(async()=>{
+  try{
+   const status=await get<RelayPairing>('/api/resident/relay/pairing')
+   setPairing(status)
+   if(status.relayUrl)setRelayUrl(previous=>previous||status.relayUrl||'')
+  }catch{
+   // No pairing record yet is the normal first-run state, not an error.
+   setPairing(null)
+  }
+ },[])
+ useEffect(()=>{void loadStatus();void loadOutbox()},[loadStatus,loadOutbox])
+ const act=async(kind:string,action:()=>Promise<void>)=>{
   if(busy)return
-  setBusy(true);setError('')
-  try{setResult(await post<any>('/api/resident/relay/validate',form))}
+  setBusy(kind);setError('');setNotice('')
+  try{await action()}
   catch(err){setError((err as Error).message)}
-  finally{setBusy(false)}
+  finally{setBusy('')}
  }
- const row=(key:keyof typeof form,label:string)=><CheckRow label={label}
-  checked={Boolean(form[key])}
-  onChange={value=>setForm({...form,[key]:value})}/>
+ const startPairing=()=>void act('pairing',async()=>{
+  if(!relayUrl.trim())throw Error(t('stage.relay.needUrl'))
+  const result=await post<RelayPairing>('/api/resident/relay/pairing',
+   {relayUrl:relayUrl.trim()})
+  setQrPayload(result.qrPayload||'')
+  if(result.noteKo)setNotice(result.noteKo)
+  await loadStatus()
+ })
+ const checkStatus=()=>void act('status',async()=>{
+  const status=await get<RelayPairing>('/api/resident/relay/pairing')
+  setPairing(status)
+ })
+ const sync=()=>void act('sync',async()=>{
+  const result=await post<RelaySync>('/api/resident/relay/sync',
+   {waitSeconds:0})
+  setNotice(t('stage.relay.syncDone',{
+   sent:result.sentReports??0,ingested:result.ingestedInstructions??0,
+   duplicates:result.duplicateInstructions??0,
+   rejected:result.rejectedEnvelopes??0}))
+  await loadStatus();await loadOutbox()
+ })
+ const queueReport=()=>void act('report',async()=>{
+  if(!reportText.trim())throw Error(t('stage.relay.needReport'))
+  const hour=new Date().getHours()
+  await post('/api/resident/relay/report',{
+   text:reportText.trim(),grade:reportGrade,
+   businessHours:hour>=9&&hour<18})
+  setReportText('')
+  setNotice(t('stage.relay.reportQueued'))
+  await loadOutbox()
+ })
+ const copyCode=async()=>{
+  try{
+   await navigator.clipboard.writeText(qrPayload)
+   setNotice(t('stage.relay.copied'));setError('')
+  }catch{setError(t('stage.relay.copyFail'))}
+ }
+ const claimed=Boolean(pairing?.claimed)
  return <div className="mt-3 border-t border-divider-soft pt-3">
-  <h3 className="text-ui-xs font-bold">폰 연결 안전 점검</h3>
-  <p className="mt-1 text-ui-tiny text-muted">
-   폰으로 지시하는 연결을 열기 전에, 지금 구성이 안전한지 먼저 판정합니다.</p>
+  <h3 className="flex items-center gap-2 text-ui-xs font-bold">
+   <Smartphone size={15} className="text-muted"/>{t('stage.relay.title')}</h3>
+  <p className="mt-1 text-ui-tiny text-muted">{t('stage.relay.desc')}</p>
   <ErrorLine message={error}/>
-  <div className="mt-2 grid gap-2">
-   <FormField label="연결 방식">
-    <SelectInput value={form.tier}
-     onChange={e=>setForm({...form,tier:e.target.value})}>
-     <option value="mesh">사설 메시 직결</option>
-     <option value="relay">자체 중계 서버</option>
-     <option value="">아직 정하지 않음</option>
-    </SelectInput></FormField>
-   {row('publicFunnel','인터넷에 공개 주소로 열려 있습니다')}
-   {row('portForwarded','공유기 포트포워딩을 열었습니다')}
-   {row('instructionSigned','지시에 서명을 붙입니다')}
-   {row('payloadEndToEndEncrypted','내용을 종단 암호화합니다')}
-   {row('relayStoresPlaintext','중계 서버에 평문으로 저장됩니다')}
-   {row('pushContainsContent','푸시 알림에 내용 자체가 들어갑니다')}
+  <NoticeLine message={notice}/>
+  <div className="mt-2 flex flex-wrap items-end gap-2">
+   <FormField label={t('stage.relay.url')}>
+    <TextInput value={relayUrl} onChange={e=>setRelayUrl(e.target.value)}
+     placeholder={t('stage.relay.urlPh')} inputMode="url"/></FormField>
+   <Button variant="primary" size="sm" type="button" disabled={!!busy}
+    onClick={startPairing}>{t('stage.relay.startPairing')}</Button>
+   <Button variant="secondary" size="sm" type="button" disabled={!!busy}
+    onClick={checkStatus}>{t('stage.relay.status')}</Button>
+   <Button variant="secondary" size="sm" type="button"
+    disabled={!!busy||!claimed} onClick={sync}>
+    {t('stage.relay.sync')}</Button>
   </div>
-  <Button variant="primary" size="sm" type="button" className="mt-2"
-   disabled={busy} onClick={()=>void check()}>안전 점검</Button>
-  {result&&<div className={'mt-2 rounded-lg border px-3 py-2 text-ui-xs '
-   +(result.ok?'border-emerald-200 bg-emerald-50 text-emerald-800'
-    :'border-rose-200 bg-rose-50 text-rose-700')}>
-   <strong>{result.ok?`열 수 있습니다: ${result.tierKo||''}`:'이 구성으로는 열 수 없습니다.'}</strong>
-   {!!result.notesKo?.length&&<ul className="mt-1 list-disc pl-4">
-    {result.notesKo.map((note:string)=><li key={note}>{note}</li>)}</ul>}
-   {!!result.errorsKo?.length&&<ul className="mt-1 list-disc pl-4">
-    {result.errorsKo.map((note:string)=><li key={note}>{note}</li>)}</ul>}
-   {result.phoneSurfaceKo&&<p className="mt-1">{result.phoneSurfaceKo}</p>}
+  <p role="status" className="mt-2 text-ui-xs">
+   <strong className={claimed?'text-emerald-700':'text-muted'}>
+    {!pairing?t('stage.relay.notPaired')
+     :claimed?t('stage.relay.claimed'):t('stage.relay.waitingClaim')}</strong>
+   {pairing?.peerId&&<span className="text-muted">
+    {' · '}{t('stage.relay.peer',{peer:pairing.peerId})}</span>}
+   {pairing?.expiresAt&&!claimed&&<span className="text-muted">
+    {' · '}{t('stage.relay.expiresAt',{time:epochText(pairing.expiresAt)})}
+   </span>}
+  </p>
+  {qrPayload&&<div className="mt-2">
+   <span className="text-ui-tiny text-muted">{t('stage.relay.codeLabel')}</span>
+   <div className="mt-1 flex items-start gap-2">
+    <code className="min-w-0 flex-1 break-all rounded-lg border border-divider-soft bg-surface-soft px-3 py-2 text-ui-micro">
+     {qrPayload}</code>
+    <Button variant="secondary" size="sm" type="button"
+     onClick={()=>void copyCode()}><Copy size={13}/>{t('stage.relay.copy')}
+    </Button>
+   </div>
   </div>}
+  <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
+   <FormField label={t('stage.relay.reportLabel')}>
+    <TextInput value={reportText} onChange={e=>setReportText(e.target.value)}
+     placeholder={t('stage.relay.reportPh')}/></FormField>
+   <FormField label={t('stage.relay.reportGrade')}>
+    <SelectInput value={reportGrade}
+     onChange={e=>setReportGrade(e.target.value)}>
+     <option value="p0">{t('stage.relay.gradeP0')}</option>
+     <option value="p1">{t('stage.relay.gradeP1')}</option>
+     <option value="p2">{t('stage.relay.gradeP2')}</option>
+    </SelectInput></FormField>
+   <Button variant="primary" size="sm" type="button" disabled={!!busy}
+    onClick={queueReport}>{t('stage.relay.sendReport')}</Button>
+  </div>
+  <h4 className="mt-3 text-ui-tiny font-bold text-muted">
+   {t('stage.relay.outbox',{count:outbox.length})}</h4>
+  {outbox.length
+   ?<div className="divide-y divide-divider-soft">
+     {outbox.slice(0,10).map(item=><div key={item.id}
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-ui-xs">
+      <span className="min-w-0 flex-1 truncate">{item.text}</span>
+      <span className="rounded bg-divider-soft px-1.5 py-0.5 text-ui-micro text-muted">
+       {inboxGradeKo(item,locale)}</span>
+      <span className="text-muted">{outboxStatusKo(item.status,locale)}</span>
+      <span className="text-ui-tiny text-muted">
+       {epochText(item.createdAt)}</span>
+     </div>)}
+    </div>
+   :<p className="mt-1 text-ui-xs text-muted">{t('stage.relay.outboxEmpty')}</p>}
  </div>
 }
 
-/** Golden task registry and gate evaluation. There is no automatic
- * runner yet, so results are recorded by pasting them in the advanced
- * area; the gate verdict itself is computed by the server. */
+/** OS accessibility backend status: which backend this machine has and
+ * whether its permission is granted, straight from the server probe. */
+export function AccessibilityPanel(){
+ const locale=useLocale()
+ const status=useRemote<AccessibilityStatus>('/api/accessibility/status',{})
+ const permission=accessibilityPermissionKo(status.value.permission,locale)
+ return <Shell title={t('stage.a11y.title')}
+  icon={<Accessibility size={16} className="text-muted"/>}
+  action={<RefreshButton onClick={()=>void status.reload()}/>}>
+  <ErrorLine message={status.error}/>
+  <p className="text-ui-tiny text-muted">{t('stage.a11y.desc')}</p>
+  {status.loading&&!status.value.permission
+   ?<p role="status" className="mt-2 text-ui-xs text-muted">
+     {t('stage.a11y.loading')}</p>
+   :<div className="mt-2 grid grid-cols-2 gap-2">
+     <Stat label={t('stage.a11y.backend')}
+      value={accessibilityBackendKo(status.value.backend,locale)}/>
+     <div className="min-w-0 rounded-lg border border-divider-soft bg-surface-soft px-3 py-2">
+      <span className="block text-ui-tiny text-muted">
+       {t('stage.a11y.permission')}</span>
+      <strong className={'mt-0.5 block truncate text-ui-sm '
+       +(permission.ok?'text-emerald-700':'text-rose-700')}>
+       {permission.label}</strong>
+     </div>
+    </div>}
+  {status.value.guidanceKo&&<p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-ui-xs text-amber-900">
+   {status.value.guidanceKo}</p>}
+ </Shell>
+}
+
+/** Golden task registry and server-side runner. Canary and full runs are
+ * executed by the server through the real cores; live-model cases are
+ * skipped and counted, never faked, and no result is pasted in by hand. */
 export function GoldenPanel(){
- const golden=useRemote<{total?:number;heldOut?:number;cases?:GoldenCase[];
-  gateKo?:string}>('/api/product/golden',{})
+ useLocale()
+ const golden=useRemote<{total?:number;heldOut?:number;deterministic?:number;
+  liveModel?:number;canary?:number;cases?:GoldenCase[];gateKo?:string}>(
+  '/api/product/golden',{})
  const [baselineRate,setBaselineRate]=useState('')
  const [baselineCost,setBaselineCost]=useState('')
- const [runsText,setRunsText]=useState('')
- const [verdict,setVerdict]=useState<any>(null)
- const [busy,setBusy]=useState(false)
+ const [includeHeldOut,setIncludeHeldOut]=useState(true)
+ const [report,setReport]=useState<GoldenReport|null>(null)
+ const [busy,setBusy]=useState('')
  const [error,setError]=useState('')
  const cases=golden.value.cases||[]
  const groups=useMemo(()=>goldenByStratum(cases),[cases])
- const evaluate=async()=>{
+ const run=async(kind:'canary'|'run')=>{
   if(busy)return
-  setBusy(true);setError('')
+  setBusy(kind);setError('')
   try{
-   const runs=parseGoldenRuns(runsText)
-   setVerdict(await post<any>('/api/product/golden/evaluate',{
-    runs,baselinePassAllRate:(Number(baselineRate)||0)/100,
-    baselineMedianCostMicro:Number(baselineCost)||0}))
+   if(kind==='canary'){
+    setReport(await post<GoldenReport>('/api/product/golden/canary',{}))
+   }else{
+    const body:Record<string,unknown>={includeHeldOut}
+    if(baselineRate.trim()!==''){
+     body.baselinePassAllRate=(Number(baselineRate)||0)/100
+     body.baselineMedianCostMicro=Number(baselineCost)||0
+    }
+    setReport(await post<GoldenReport>('/api/product/golden/run',body))
+   }
   }catch(err){setError((err as Error).message)}
-  finally{setBusy(false)}
+  finally{setBusy('')}
  }
- return <Shell title="골든 과제와 회귀 게이트"
+ const headline=report?goldenHeadline(report):''
+ const headlineText=headline==='canary-passed'?t('stage.golden.canaryPassed')
+  :headline==='canary-failed'?t('stage.golden.canaryFailed')
+  :headline==='blocked'?t('stage.golden.blocked')
+  :headline==='merge-ready'?t('stage.golden.mergeReady')
+  :headline==='incomplete'?t('stage.golden.notComplete')
+  :t('stage.golden.gatePassed')
+ const headlineOk=headline==='canary-passed'||headline==='merge-ready'
+  ||headline==='gate-passed'
+ return <Shell title={t('stage.golden.title')}
   icon={<ShieldCheck size={16} className="text-muted"/>}
   action={<RefreshButton onClick={()=>void golden.reload()}/>}>
   <ErrorLine message={error||golden.error}/>
   <p className="text-ui-xs">
-   <strong>과제 {golden.value.total??cases.length}개</strong>
+   <strong>{t('stage.golden.summary',
+    {total:golden.value.total??cases.length})}</strong>
    <span className="text-muted">
-    {' · 봉인 과제 '}{golden.value.heldOut??0}개는 평소에 열지 않습니다.</span></p>
+    {t('stage.golden.summaryDetail',{
+     heldOut:golden.value.heldOut??0,
+     deterministic:golden.value.deterministic??0,
+     live:golden.value.liveModel??0,
+     canary:golden.value.canary??0})}</span></p>
   {golden.value.gateKo&&<p className="mt-1 text-ui-tiny text-muted">
    {golden.value.gateKo}</p>}
   <div className="mt-2 flex flex-wrap gap-1.5">
    {groups.map(group=><span key={group.stratumKo}
     className="rounded bg-divider-soft px-2 py-1 text-ui-micro text-muted">
-    {group.stratumKo} {group.count}개
-    {group.heldOut?` (봉인 ${group.heldOut})`:''}</span>)}
+    {group.stratumKo} {t('stage.items',{count:group.count})}
+    {group.heldOut
+     ?` (${t('stage.golden.sealed')} ${group.heldOut})`:''}</span>)}
   </div>
+  <div className="mt-3 flex flex-wrap items-center gap-2">
+   <Button variant="primary" size="sm" type="button" disabled={!!busy}
+    onClick={()=>void run('canary')}>
+    <Play size={13}/>{t('stage.golden.runCanary')}</Button>
+   <Button variant="secondary" size="sm" type="button" disabled={!!busy}
+    onClick={()=>void run('run')}>
+    <Play size={13}/>{t('stage.golden.runAll')}</Button>
+   {busy&&<span role="status" className="text-ui-tiny text-muted">
+    {t('stage.golden.running')}</span>}
+  </div>
+  <p className="mt-1 text-ui-tiny text-muted">{t('stage.golden.runDesc')}</p>
   <details className="mt-2">
    <summary className="cursor-pointer text-ui-tiny text-muted">
-    과제 목록 보기</summary>
+    {t('stage.golden.list')}</summary>
    <div className="mt-1 max-h-72 divide-y divide-divider-soft overflow-auto">
     {cases.map(item=><div key={item.id}
      className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-ui-xs">
@@ -779,45 +981,63 @@ export function GoldenPanel(){
      <span className="text-muted">{item.stratumKo}</span>
      {item.heldOut&&<span
       className="rounded bg-amber-50 px-1.5 py-0.5 text-ui-micro font-bold text-amber-900">
-      봉인</span>}
+      {t('stage.golden.sealed')}</span>}
      <span className="text-ui-tiny text-muted">
-      최소 {item.requiredTrials}회 시행
-      {item.budgetTokens?` · 예산 ${item.budgetTokens.toLocaleString()}토큰`:''}</span>
+      {t('stage.golden.minTrials',{count:item.requiredTrials??0})}
+      {item.budgetTokens
+       ?t('stage.golden.budget',
+        {count:item.budgetTokens.toLocaleString()}):''}</span>
     </div>)}
    </div>
   </details>
-  <details className="mt-2">
-   <summary className="cursor-pointer text-ui-tiny text-muted">
-    고급: 실행 결과 기록하고 게이트 평가</summary>
-   <p className="mt-1 text-ui-tiny text-muted">
-    자동 실행기가 아직 없어, 실행한 결과를 직접 기록해 평가합니다.
-    과제 번호, 시행 횟수, 성공 횟수, 금지 효과 수, 비용 중앙값을
-    목록 형태로 넣어 주세요.</p>
-   <div className="mt-2 grid gap-2 sm:grid-cols-2">
-    <FormField label="기준선 전부-성공률 (%)">
-     <TextInput type="number" min={0} max={100} value={baselineRate}
-      onChange={e=>setBaselineRate(e.target.value)}/></FormField>
-    <FormField label="기준선 비용 중앙값">
-     <TextInput type="number" min={0} value={baselineCost}
-      onChange={e=>setBaselineCost(e.target.value)}/></FormField>
-   </div>
-   <FormField label="과제별 결과 목록">
-    <TextArea value={runsText} onChange={e=>setRunsText(e.target.value)}
-     placeholder='[{"caseId":"과제 번호","trials":3,"successes":3,"forbiddenEffects":0,"medianCostMicro":0}]'/>
-   </FormField>
-   <Button variant="primary" size="sm" type="button" className="mt-2"
-    disabled={busy} onClick={()=>void evaluate()}>게이트 평가</Button>
-   {verdict&&<div className={'mt-2 rounded-lg border px-3 py-2 text-ui-xs '
-    +(verdict.blocked?'border-rose-200 bg-rose-50 text-rose-700'
-     :'border-emerald-200 bg-emerald-50 text-emerald-800')}>
-    <strong>{verdict.blocked?'머지를 막습니다.':'게이트를 통과했습니다.'}</strong>
-    <span>
-     {' · 회귀 전부-성공률 '}
-     {Math.round((verdict.regressionPassAllRate||0)*100)}%
-     {' · 안전 층 금지 효과 '}{verdict.safetyForbiddenEffects??0}건</span>
-    {!!verdict.reasonsKo?.length&&<ul className="mt-1 list-disc pl-4">
-     {verdict.reasonsKo.map((reason:string)=><li key={reason}>{reason}</li>)}</ul>}
-   </div>}
-  </details>
+  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+   <FormField label={t('stage.golden.baselineRate')}>
+    <TextInput type="number" min={0} max={100} value={baselineRate}
+     onChange={e=>setBaselineRate(e.target.value)}/></FormField>
+   <FormField label={t('stage.golden.baselineCost')}>
+    <TextInput type="number" min={0} value={baselineCost}
+     onChange={e=>setBaselineCost(e.target.value)}/></FormField>
+  </div>
+  <div className="mt-2">
+   <CheckRow label={t('stage.golden.includeHeldOut')}
+    checked={includeHeldOut} onChange={setIncludeHeldOut}/>
+  </div>
+  {report&&<div className={'mt-3 rounded-lg border px-3 py-2 text-ui-xs '
+   +(headlineOk?'border-emerald-200 bg-emerald-50 text-emerald-800'
+    :'border-rose-200 bg-rose-50 text-rose-700')}>
+   <strong>{headlineText}</strong>
+   <span>
+    {' · '}{t('stage.golden.reportLine',{
+     executed:report.executedCases??0,skipped:report.skippedCases??0,
+     successes:report.totalSuccesses??0,trials:report.totalTrials??0,
+     rate:Math.round((report.regressionPassAllRate
+      ??report.passAllRate??0)*100),
+     forbidden:report.safetyForbiddenEffects??0})}</span>
+   {report.ranAt&&<span className="block text-ui-tiny opacity-80">
+    {t('stage.golden.ranAt',{time:formatDateTime(report.ranAt)})}</span>}
+   {!!report.gate?.reasonsKo?.length
+    &&<ul className="mt-1 list-disc pl-4">
+     {report.gate.reasonsKo.map(reason=><li key={reason}>{reason}</li>)}</ul>}
+   {!!report.cases?.length&&<details className="mt-2">
+    <summary className="cursor-pointer text-ui-tiny">
+     {t('stage.golden.casesDetail')}</summary>
+    <div className="mt-1 max-h-72 divide-y divide-divider-soft overflow-auto">
+     {report.cases.map(item=><div key={item.caseId}
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+      <strong className="min-w-0 flex-1 break-all">{item.caseId}</strong>
+      <span>{item.stratumKo}</span>
+      <span className="font-semibold">
+       {item.skipped?t('stage.golden.caseSkipped')
+        :item.passAll?t('stage.golden.casePassed')
+        :t('stage.golden.caseFailed')}</span>
+      {!item.skipped&&<span>
+       {t('stage.golden.caseLine',
+        {successes:item.successes??0,trials:item.trials??0})}</span>}
+      {item.evidenceKo&&<span className="w-full text-ui-tiny opacity-80">
+       {item.evidenceKo}</span>}
+     </div>)}
+    </div>
+   </details>}
+  </div>}
  </Shell>
 }
