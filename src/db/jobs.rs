@@ -51,15 +51,25 @@ impl Store {
     /// they are not running, so the active count alone would hide
     /// them the moment parallel work ends.
     pub fn needs_you_job_count(&self) -> Result<usize, String> {
+        Ok(self.needs_you_job_summary()?.0)
+    }
+
+    /// Count plus the age of the oldest halted job: four items
+    /// waiting an hour is a stuck queue, twenty fresh ones is not,
+    /// so the glance and the spoken status name the oldest wait,
+    /// not just the count (same rule as the approval queue).
+    pub fn needs_you_job_summary(&self) -> Result<(usize, Option<i64>), String> {
         let conn=self.conn.lock().map_err(|error|error.to_string())?;
-        let count=conn.query_row(
-            "SELECT COUNT(*) FROM records
+        let (count, oldest)=conn.query_row(
+            "SELECT COUNT(*),
+                    CAST((julianday('now')-julianday(MIN(updated_at)))*1440 AS INTEGER)
+             FROM records
              WHERE kind='job'
                AND json_extract(data,'$.status')
                    IN ('needs_review','interrupted','in_doubt','awaiting_approval')",
-            [],|row|row.get::<_,i64>(0)
+            [],|row|Ok((row.get::<_,i64>(0)?, row.get::<_,Option<i64>>(1)?))
         ).map_err(|error|error.to_string())?;
-        Ok(count.max(0) as usize)
+        Ok((count.max(0) as usize, oldest.filter(|m| *m >= 0)))
     }
 
     /// Session cancellation must not materialize the global execution

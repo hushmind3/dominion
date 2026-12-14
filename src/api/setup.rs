@@ -142,7 +142,15 @@ fn work_status_message_at(
             oldest_wait.map(|m| format!(" 가장 오래 기다린 건 {}야.", span(m))).unwrap_or_default(),
             if active > 0 { format!(" 작업 {active}개는 멈추지 않고 도는 중이야.") } else { String::new() })
     } else if needs_you > 0 {
-        format!("확인이 필요한 작업이 {needs_you}개 있어.{}", if active > 0 {
+        // Same rule as approvals: the oldest halted job's wait is
+        // the cost of ignoring it; fresh halts stay quiet about age.
+        let oldest_halted = rows.iter()
+            .filter(|j| NEEDS_YOU.contains(&status(j)))
+            .filter_map(|j| age_min(j, "updatedAt").or_else(|| age_min(j, "createdAt")))
+            .max().filter(|m| *m >= 10);
+        format!("확인이 필요한 작업이 {needs_you}개 있어.{}{}", 
+            oldest_halted.map(|m| format!(" 가장 오래 기다린 건 {}야.", span(m))).unwrap_or_default(),
+            if active > 0 {
             format!(" 작업 {active}개는 멈추지 않고 도는 중이야.")
         } else { String::new() })
     } else if active > 0 {
@@ -818,6 +826,16 @@ mod tests {
         assert!(msg.contains("메일 정리 — 재개 필요"), "{msg}");
         assert!(!msg.contains("기록됨"), "{msg}");
         assert!(msg.find("예약 결과").unwrap() < msg.find("새 조사").unwrap(), "{msg}");
+        // The head names the oldest halted wait past ten minutes;
+        // a fresh halt stays quiet about age.
+        let old_halt = vec![json!({"status":"in_doubt",
+            "updatedAt":"2026-12-14T08:30:00Z","input":{"goal":"예약 결과"}})];
+        let msg = work_status_message_at(&old_halt, &[], now);
+        assert!(msg.contains("가장 오래 기다린 건 1시간째야"), "{msg}");
+        let fresh_halt = vec![json!({"status":"in_doubt",
+            "updatedAt":"2026-12-14T09:29:00Z","input":{"goal":"예약 결과"}})];
+        let msg = work_status_message_at(&fresh_halt, &[], now);
+        assert!(!msg.contains("가장 오래 기다린"), "{msg}");
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {

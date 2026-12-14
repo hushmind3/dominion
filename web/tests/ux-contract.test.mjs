@@ -347,7 +347,11 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/interrupted:en\?'Resume needed':'재개 필요'/)
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')
- assert.match(shell,/<BackgroundTray running=\{running\} pending=\{pending\} needsYou=\{needsYou\}/)
+ assert.match(shell,/<BackgroundTray running=\{running\} pending=\{pending\} needsYou=\{needsYou\} needsYouOldest=\{needsYouOldest\}/)
+ // Loop59: needs-you names the oldest wait, not just the count —
+ // same ten-minute rule as the approval queue; fresh halts stay quiet.
+ assert.match(tray,/needsYouOldest>=10/)
+ assert.match(tray,/가장 오래된 건/)
  // Loop58: halted work persists in the glance until resolved — the
  // server counts it, so it cannot vanish two minutes after stopping
  // while spoken status still names it.

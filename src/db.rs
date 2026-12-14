@@ -1660,6 +1660,10 @@ mod tests {
             "planning work is still work in progress, not idle");
         assert_eq!(store.needs_you_job_count().unwrap(),1,
             "halted-for-a-person work stays counted until resolved");
+        let (count,oldest)=store.needs_you_job_summary().unwrap();
+        assert_eq!(count,1);
+        assert!(oldest.is_some_and(|m| (0..=1).contains(&m)),
+            "oldest halted age rides with the count: {oldest:?}");
         let conn=store.conn.lock().unwrap();
         let plan:String=conn.query_row("EXPLAIN QUERY PLAN SELECT data FROM records WHERE kind='job' AND json_extract(data,'$.status') IN ('queued','running')",[],|r|r.get(3)).unwrap();
         assert!(plan.contains("idx_job_active_status"),"{plan}");
