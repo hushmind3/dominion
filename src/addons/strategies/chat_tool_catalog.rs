@@ -23,7 +23,8 @@ pub(super) fn tool_is_read_only(name: &str) -> bool {
     matches!(
         name,
         "workspace_list" | "workspace_read" | "workspace_read_range" | "file_list" | "file_read"
-            | "web_search" | "http_fetch" | "memory_search"
+            | "web_search" | "http_fetch" | "memory_search" | "code_search"
+            | "workspace_git_status" | "workspace_git_diff" | "skill_view" | "goal_status"
             | "task_status" | "task_result" | "account_status" | "github_file_read"
             | "github_repositories"
     )
