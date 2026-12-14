@@ -586,17 +586,11 @@ pub(crate) fn prepare(
             &provider.base_url,&provider.model,
             provider.account_id.as_deref().unwrap_or(""),&provider.kind])
     } else { affinity.clone() };
-    // Room speakers share one cache key per room+route: their system
-    // prompts share the common contract prefix, so routing them to the
-    // same cache instance lets later speakers hit the shared prefix
-    // instead of each warming a private copy. Participant and transport
-    // scopes above stay per-agent, so histories never mix.
-    let is_room = cache_routing_affinity != affinity;
-    let key = if is_room {
-        format!("dominion_room_{cache_routing_affinity}")
-    } else {
-        agent_key
-    };
+    // The prompt cache key belongs to the bot: instructions differ per
+    // persona, so a shared room key cannot hit another speaker's prefix
+    // and only breaks per-bot continuity identity. Shared routing
+    // affinity above still lands speakers on one cache instance.
+    let key = agent_key;
     let previous = state.store.get(crate::kinds::infrastructure::MODEL_CONVERSATION, &id);
     let same_prefix = previous.as_ref().is_some_and(|record|record["prefixDigest"] == prefix);
     let mut record = previous.unwrap_or_else(||json!({
@@ -927,7 +921,7 @@ mod tests {
     }
 
     #[test]
-    fn room_speakers_share_cache_key_but_not_history_scope() {
+    fn room_speakers_share_routing_affinity_but_not_cache_key_or_history() {
         let root=std::env::temp_dir().join(format!("dominion-room-cache-{}",uuid::Uuid::new_v4()));
         let state=state(&root);
         state.store.put(crate::kinds::session::SESSION,
@@ -939,11 +933,10 @@ mod tests {
             plans.push(prepare(&state,&provider,&request,"room-session",
                 &format!("common contract\npersona {agent}"),&json!({"effort":"low"})).unwrap());
         }
-        // One shared cache key per room+route: later speakers reuse the
-        // common contract prefix instead of warming private copies.
-        assert_eq!(plans[0]["cacheKey"],plans[1]["cacheKey"]);
-        assert_eq!(plans[1]["cacheKey"],plans[2]["cacheKey"]);
-        assert!(plans[0]["cacheKey"].as_str().unwrap().starts_with("dominion_room_"));
+        // Shared routing affinity, distinct per-bot cache keys.
+        assert_eq!(plans[0]["cacheRoutingAffinityId"],plans[1]["cacheRoutingAffinityId"]);
+        assert_ne!(plans[0]["cacheKey"],plans[1]["cacheKey"]);
+        assert_ne!(plans[1]["cacheKey"],plans[2]["cacheKey"]);
         // History scopes stay per-agent.
         assert_ne!(plans[0]["participantId"],plans[1]["participantId"]);
         assert_ne!(plans[0]["transportSessionId"],plans[1]["transportSessionId"]);
