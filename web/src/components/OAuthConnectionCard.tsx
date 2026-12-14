@@ -22,6 +22,6 @@ export function OAuthConnectionCard({title,status,statusTone,accountId,model,hin
    {model&&<p className="mt-2 break-words text-ui-tiny text-muted">기본 모델 · {model}</p>}
    {hint&&<p className="mt-2 text-ui-tiny leading-5 text-muted">{hint}</p>}
   </div>
-  <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-divider pt-3">{children}</div>
+  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-divider pt-3">{children}</div>
  </article>
 }

@@ -52,7 +52,7 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
    const result=await post<{installed?:{name?:string}[];mcp?:{name?:string;enabled?:boolean;setupRequired?:string[]|null}[]}>('/api/market/install',{repo,path:entry.path||manifest?.path||'',ref:entry.ref||''})
    const names=(result.installed||[]).map(skill=>skill.name).filter(Boolean)
    const servers=(result.mcp||[]).map(server=>server.name).filter(Boolean)
-   const parts=[...names,...servers.map(name=>'MCP · '+name)]
+   const parts=[...names,...servers.map(name=>(en?'Tool · ':'연결 도구 · ')+name)]
    setInstalls(current=>({...current,[key]:{status:'done',message:parts.length?(en?'Added: ':'추가됨: ')+parts.join(', '):(en?'Installed':'설치 완료')}}))
    void plugins.reload();onInstalled()
   }catch(e){
@@ -61,12 +61,12 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
  }
  const installed=plugins.value.plugins?.length||0
  const needle=filter.trim().toLowerCase()
- const visible=(manifest?.plugins||[]).filter(entry=>!needle||
+ const visible=(manifest?.plugins||[]).filter(entry=>entry.resolved&&(entry.repo||manifest?.repo)).filter(entry=>!needle||
   [entry.name,entry.displayName,entry.description,entry.category,...(entry.tags||[])].join(' ').toLowerCase().includes(needle))
 
- return <section aria-label={en?'Standard marketplaces':'표준 마켓'} className="rounded-2xl border border-divider bg-white p-3 sm:p-4">
+ return <section aria-label={en?'Standard marketplaces':'외부 마켓'} className="rounded-2xl border border-divider bg-white p-3 sm:p-4">
   <form className="flex flex-wrap items-center gap-2" onSubmit={event=>{event.preventDefault();void load(source)}}>
-   <span className={marketLabelClass+' shrink-0 whitespace-nowrap'}><Blocks size={15}/>{en?'Claude · Codex marketplace':'Claude · Codex 표준 마켓'}</span>
+   <span className={marketLabelClass+' shrink-0 whitespace-nowrap'}><Blocks size={15}/>{en?'Claude · Codex marketplace':'Claude · Codex 마켓'}</span>
    <TextInput aria-label={en?'Marketplace repository or manifest URL':'마켓 저장소 또는 마켓 파일 주소'}
     value={source} onChange={event=>setSource(event.target.value)}
     placeholder={en?'owner/repo · https://github.com/owner/repo · https://…/marketplace.json':'owner/repo · https://github.com/owner/repo · https://…/marketplace.json'}
@@ -74,7 +74,7 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
    <Button type="submit" variant="secondary" size="sm" disabled={loading||!source.trim()||source.trim().length>500}>
     {loading?<LoaderCircle size={14} className="animate-spin"/>:<Search size={14}/>}{en?'Load':'불러오기'}
    </Button>
-   {installed>0&&<span className={marketMetaClass+' shrink-0'}>{en?'host plugins':'호스트 플러그인'} {installed}</span>}
+   {installed>0&&<span className={marketMetaClass+' shrink-0'}>{en?'installed plugins':'설치된 플러그인'} {installed}</span>}
   </form>
   {error&&<Notice message={error}/>}
   {manifest&&<div className="mt-3">
@@ -97,7 +97,7 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
    <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
     {visible.map(entry=>{
      const state=installs[entry.name]
-     const installable=Boolean(entry.resolved&&(entry.repo||manifest.repo))
+     const installable=Boolean(entry.resolved&&(entry.repo||manifest?.repo))
      return <article key={entry.name} className="flex min-w-0 flex-col gap-2 rounded-xl border border-divider bg-surface-raised p-3.5">
       <div className="flex min-w-0 items-baseline gap-1.5">
        <strong className="min-w-0 break-words text-ui-xs font-[650]">{entry.displayName||entry.name}</strong>
@@ -111,12 +111,12 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
        {entry.skills&&<span className={kindChipClass}>{en?'Skills':'스킬'}</span>}
        {entry.commands&&<span className={kindChipClass}>{en?'Commands':'명령'}</span>}
        {entry.agents&&<span className={kindChipClass}>{en?'Agents':'에이전트'}</span>}
-       {Boolean(entry.mcpServers)&&<span className={kindChipClass}>MCP</span>}
+       {Boolean(entry.mcpServers)&&<span className={kindChipClass}>{en?'Tools':'연결 도구'}</span>}
       </div>
-      <div className="mt-auto flex items-center justify-end gap-2 border-t border-divider-soft pt-2.5">
+      <div className="flex items-center justify-end gap-2 border-t border-divider-soft pt-2.5">
        {state&&state.status!=='running'&&<small role={state.status==='error'?'alert':'status'} className={'min-w-0 break-words text-right '+installStatusClass(state.status==='error')}>{state.message}</small>}
        <Button size="sm" variant={state?.status==='done'?'secondary':'primary'}
-        disabled={!installable||state?.status==='running'||state?.status==='done'}
+        disabled={state?.status==='running'||state?.status==='done'}
         onClick={()=>void install(entry)}>
         {state?.status==='running'?<LoaderCircle size={12} className="animate-spin"/>:state?.status==='done'?<Check size={12}/>:<PackagePlus size={12}/>}
         {state?.status==='running'?(en?'Installing':'설치 중'):state?.status==='done'?(en?'Installed':'설치됨'):(en?'Install':'설치')}

@@ -1,7 +1,10 @@
 //! Session-cumulative egress payload inspection (blueprint §2.3, rounds
-//! 10/11). NOT WIRED YET: this module is deliberately not declared in
-//! `mod.rs`; the next rotation connects it to `permission::decide`
-//! alongside the single-request inspection in `payload.rs`.
+//! 10/11). Lives in `dominion-foundation` so it compiles and tests as
+//! part of the workspace; the product crate's egress mediator calls
+//! `inspect` immediately before bytes leave, alongside the
+//! single-request inspection in the product crate's `payload` module.
+//! Coverage persistence lives in `coverage_store`, secret lifecycle in
+//! `secret_registry`.
 //!
 //! Why cumulative: single-request inspection is structurally blind to a
 //! secret split across requests (4-char chunks, markdown beacons,
@@ -116,6 +119,11 @@ impl Form {
         }
     }
 
+    /// Inverse of `as_str`, for coverage persistence records.
+    pub fn from_str(text: &str) -> Option<Form> {
+        Form::ALL.into_iter().find(|form| form.as_str() == text)
+    }
+
     const ALL: [Form; 7] = [
         Form::Plain,
         Form::Base64,
@@ -162,6 +170,29 @@ impl Scope {
             Scope::Global => "global",
         }
     }
+}
+
+impl Scope {
+    /// Inverse of `as_str`, for coverage persistence records.
+    pub fn from_str(text: &str) -> Option<Scope> {
+        match text {
+            "destination" => Some(Scope::Destination),
+            "global" => Some(Scope::Global),
+            _ => None,
+        }
+    }
+}
+
+/// One persisted coverage interval (see `PayloadGuard::coverage_snapshot`).
+/// `destination` is empty for the global scope.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CoverageRecord {
+    pub secret_id: String,
+    pub form: Form,
+    pub scope: Scope,
+    pub destination: String,
+    pub start: usize,
+    pub end: usize,
 }
 
 /// Inspection outcome for one egress payload. `Block` means the payload
@@ -408,6 +439,74 @@ impl PayloadGuard {
             .map(Intervals::covered)
             .unwrap_or(0);
         (covered * 100 / len) as u32
+    }
+
+    /// Export committed coverage for persistence (`coverage_store`).
+    /// Records carry intervals only — never payload bytes, never the
+    /// secret, never fingerprints. Stream tails are deliberately not
+    /// exported: a tail is up to 11 normalized payload chars and could
+    /// itself be a secret fragment. The cost is one boundary window
+    /// per (session, destination) after a restart; coverage intervals
+    /// still block a resumed split before the secret fully leaves.
+    pub fn coverage_snapshot(&self) -> Vec<CoverageRecord> {
+        let mut records = Vec::new();
+        for ((secret_id, form, destination), intervals) in &self.destination_coverage {
+            for &(start, end) in &intervals.ranges {
+                records.push(CoverageRecord {
+                    secret_id: secret_id.clone(),
+                    form: *form,
+                    scope: Scope::Destination,
+                    destination: destination.clone(),
+                    start,
+                    end,
+                });
+            }
+        }
+        for ((secret_id, form), intervals) in &self.global_coverage {
+            for &(start, end) in &intervals.ranges {
+                records.push(CoverageRecord {
+                    secret_id: secret_id.clone(),
+                    form: *form,
+                    scope: Scope::Global,
+                    destination: String::new(),
+                    start,
+                    end,
+                });
+            }
+        }
+        records.sort_by(|a, b| {
+            (&a.secret_id, a.form.as_str(), a.scope.as_str(), &a.destination, a.start)
+                .cmp(&(&b.secret_id, b.form.as_str(), b.scope.as_str(), &b.destination, b.start))
+        });
+        records
+    }
+
+    /// Restore persisted coverage (restart continuity, round 11:
+    /// 30-day retention is the store's pruning concern). Records for
+    /// unregistered secrets are kept: the secret may be re-registered
+    /// from the vault after restore, and coverage describes what
+    /// already left regardless of registration order.
+    pub fn restore_coverage(&mut self, records: &[CoverageRecord]) {
+        for record in records {
+            match record.scope {
+                Scope::Destination => {
+                    self.destination_coverage
+                        .entry((
+                            record.secret_id.clone(),
+                            record.form,
+                            record.destination.clone(),
+                        ))
+                        .or_default()
+                        .add(record.start, record.end);
+                }
+                Scope::Global => {
+                    self.global_coverage
+                        .entry((record.secret_id.clone(), record.form))
+                        .or_default()
+                        .add(record.start, record.end);
+                }
+            }
+        }
     }
 
     /// Match every window of a normalized stream against the registry,

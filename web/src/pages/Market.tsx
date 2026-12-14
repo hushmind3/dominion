@@ -49,7 +49,7 @@ export function MarketPage(){
   {tab==='installed'&&<>
    <PluginCatalog key="installed" initialInstalledOnly/>
    <details className="shrink-0 border-t border-divider bg-surface px-4 py-3 sm:px-6">
-    <summary className="cursor-pointer text-ui-xs font-semibold text-ink-soft">{en?'SDK plugins':'SDK 플러그인'}</summary>
+    <summary className="cursor-pointer text-ui-xs font-semibold text-ink-soft">{en?'SDK plugins':'개발자 플러그인'}</summary>
     <div className="max-h-[40vh] overflow-y-auto pt-3"><SdkIntegrationPanel/></div>
    </details>
   </>}

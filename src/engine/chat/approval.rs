@@ -309,6 +309,52 @@ pub(super) async fn request_approval_directed(
         context.mcp_requires_approval =
             Some(crate::engine::extensions::tools::mcp_requires_approval(state, tool));
     }
+    // Session-cumulative payload inspection (blueprint §2.3 rounds
+    // 10/11): known-secret fingerprint coverage across requests. Runs
+    // before the verdict so a split exfiltration is denied in every
+    // mode, like the single-request payload denial inside decide().
+    // Coverage is persisted after each egress inspection (intervals
+    // only, never payload bytes).
+    if crate::engine::payload::egress_tool(tool) {
+        use dominion_foundation::payload_session::Verdict as PayloadVerdict;
+        let destination = ["url", "endpoint", "host", "destination", "target"]
+            .iter()
+            .find_map(|key| args.get(key).and_then(Value::as_str))
+            .unwrap_or(tool)
+            .to_string();
+        let verdict = {
+            let mut guard = state.payload_guard.lock().unwrap();
+            guard.inspect(session_id, &destination, &args.to_string())
+        };
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .unwrap_or(0);
+        if let Ok(guard) = state.payload_guard.lock() {
+            let _ = state.coverage_store.append_snapshot(&guard, now_secs);
+        }
+        match verdict {
+            PayloadVerdict::Block { .. } | PayloadVerdict::BlockOversize { .. } => {
+                state.store.audit("approval.denied_by_policy", json!({
+                    "sessionId": session_id, "tool": tool,
+                    "reason": "payload_cumulative_secret",
+                    "payloadSha256": crate::engine::payload::payload_sha256(args),
+                }));
+                let _ = tx.send(json!({"type":"approval","id":Value::Null,"tool":tool,
+                    "error":"보내려는 내용에 등록된 비밀의 일부가 누적되어 전송을 차단했습니다."}));
+                return false;
+            }
+            PayloadVerdict::Warn { coverage_pct, .. } => {
+                state.store.audit("payload.cumulative_warn", json!({
+                    "sessionId": session_id, "tool": tool,
+                    "coveragePct": coverage_pct,
+                    "registeredSecrets": state.secret_registry.lock()
+                        .map(|registry| registry.active_count()).unwrap_or(0),
+                }));
+            }
+            PayloadVerdict::Allow => {}
+        }
+    }
     let outcome = decide(tool, args, &context);
     match outcome.verdict {
         Verdict::Allow => {

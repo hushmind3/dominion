@@ -22,6 +22,6 @@ test('/mcp opens the catalog and exposes search/list commands',()=>{
 test('installing a registry MCP server enables it and verifies its tools',()=>{
  assert.match(plugins,/enabled:true/)
  assert.match(plugins,/\/api\/mcp\/discover/)
- assert.match(plugins,/no supported npm package or HTTPS endpoint/)
+ assert.match(plugins,/cannot be connected here yet/)
  assert.match(plugins,/no tools were returned/)
 })

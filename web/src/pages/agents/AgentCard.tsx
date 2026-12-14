@@ -46,6 +46,7 @@ export function AgentCard({ agent, index, providers, enabledProviders, bulk, sel
           <Button
             size="icon"
             variant="ghost"
+            aria-label={agent.name + ' ' + t('agents.remove')}
             onClick={onDelete}
           >
             <Trash2 size={16} />
@@ -57,7 +58,7 @@ export function AgentCard({ agent, index, providers, enabledProviders, bulk, sel
     {agent.role&&<span className="text-ui-tiny font-semibold text-feature-gold-ink">{String(agent.role)}</span>}
     <p className="line-clamp-2" title={agent.description || ""}>{agent.description || t('agents.noDescription')}</p>
     <div className="my-2 h-px bg-surface-warm" />
-    <div className="mt-auto flex flex-col gap-1 border-t border-divider-soft pt-3 text-xs text-muted">
+    <div className="flex flex-col gap-1 border-t border-divider-soft pt-3 text-xs text-muted">
       <span>
         <Sparkles size={15} />{" "}
         {providers.find((p) => p.id === agent.providerId)?.name ||

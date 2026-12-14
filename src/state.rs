@@ -51,6 +51,15 @@ pub struct AppState {
     pub plugin_host_operation: Arc<tokio::sync::Mutex<()>>,
     /// Child processes managed for registered SDK extensions.
     pub managed_apps: Arc<tokio::sync::Mutex<HashMap<String, tokio::process::Child>>>,
+    /// Session-cumulative egress payload guard (blueprint §2.3 rounds
+    /// 10/11): known-secret fingerprint coverage across requests, so a
+    /// secret split into chunks is blocked before it fully leaves.
+    /// Fingerprints are HMACs under the vault key; plaintext is never
+    /// retained. Coverage persists in `coverage_store` (intervals
+    /// only) and is restored at startup.
+    pub payload_guard: Arc<Mutex<dominion_foundation::payload_session::PayloadGuard>>,
+    pub secret_registry: Arc<Mutex<dominion_foundation::secret_registry::SecretRegistry>>,
+    pub coverage_store: Arc<dominion_foundation::coverage_store::CoverageStore>,
 }
 
 impl AppState {
@@ -71,6 +80,45 @@ impl AppState {
                     crate::identity::load_or_create_named_token(&config.data_dir, "owner.token")
                 }),
         );
+        // Payload guard wiring: HMAC key is the vault primary key (never
+        // stored next to fingerprints), coverage restored from disk,
+        // every vault secret fingerprint-registered. Plaintext exists
+        // only inside this block. Failures degrade to an empty guard
+        // rather than blocking engine startup; single-request payload
+        // inspection in permission::decide still applies.
+        let coverage_store = Arc::new(dominion_foundation::coverage_store::CoverageStore::new(
+            config.data_dir.join("payload-coverage.tsv"),
+        ));
+        let mut guard =
+            dominion_foundation::payload_session::PayloadGuard::new(vault.primary_key());
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs())
+            .unwrap_or(0);
+        let _ = coverage_store.load_into(
+            &mut guard,
+            now_secs,
+            dominion_foundation::coverage_store::RETENTION_SECS,
+        );
+        let mut registry = dominion_foundation::secret_registry::SecretRegistry::load_metadata(
+            &config.data_dir.join("secret-registry.tsv"),
+        )
+        .unwrap_or_default();
+        for (name, sealed) in store.all_secrets() {
+            if let Some(plain) = vault.open_secret(&sealed) {
+                let _ = registry.register(
+                    &mut guard,
+                    &name,
+                    &plain,
+                    dominion_foundation::secret_registry::SecretSource::Vault,
+                    "",
+                    now_secs,
+                );
+            }
+        }
+        let _ = registry.save_metadata(&config.data_dir.join("secret-registry.tsv"));
+        let payload_guard = Arc::new(Mutex::new(guard));
+        let secret_registry = Arc::new(Mutex::new(registry));
         Self {
             config,
             store,
@@ -92,6 +140,9 @@ impl AppState {
             plugin_host: Arc::new(tokio::sync::Mutex::new(crate::plugin_host::Host::default())),
             plugin_host_operation: Arc::new(tokio::sync::Mutex::new(())),
             managed_apps: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+            payload_guard,
+            secret_registry,
+            coverage_store,
         }
     }
 

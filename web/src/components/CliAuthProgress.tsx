@@ -23,7 +23,7 @@ export function CliAuthProgress({session,onInput,onCancel}:Props){
  return <section className="mt-4 min-w-0 rounded-xl border border-feature-violet-surface bg-surface-muted p-4" aria-live="polite">
   <div className="flex flex-wrap items-start justify-between gap-2">
    <div className="min-w-0">
-    <strong className="block text-ui-sm text-ink-warm">{title[session.source]||session.source} · 인증 진행</strong>
+    <strong className="block text-ui-sm text-ink-warm">{title[session.source]||'계정'} · 인증 진행</strong>
     <p className="mt-1 text-ui-xs leading-5 text-muted-strong">{session.message}</p>
    </div>
    {active&&<Button size="sm" variant="ghost" onClick={()=>void onCancel()}><X size={13}/> 취소</Button>}

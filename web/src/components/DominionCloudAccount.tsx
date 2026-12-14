@@ -439,19 +439,19 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
    <button type="button" role="tab" aria-selected={managementTab==='providers'} onClick={()=>{setManagementTab('providers');if(!catalog.length)void loadCatalog()}} className={`rounded-lg px-3 py-2 text-ui-xs ${managementTab==='providers'?'bg-brand text-white':'border'}`}>업체·모델 연결</button>
   </div>}
   {managementTab==='cloud'&&<><strong className="text-ui-sm">{token?'DOMINION 클라우드 · 내 계정':'DOMINION 클라우드 · 간편 로그인'}</strong>
-  <p className="mt-1 text-ui-xs text-muted">{token?'로그인 상태입니다. 클라우드 모델과 내 이용권을 관리할 수 있습니다.':'로그인 없이도 로컬 모델과 직접 등록한 API를 사용할 수 있습니다. 클라우드 모델을 사용하려면 로그인하세요.'}</p>
+  <p className="mt-1 text-ui-xs text-muted">{token?'로그인 상태입니다. 클라우드 모델과 내 이용권을 관리할 수 있습니다.':'로그인 없이도 이 컴퓨터의 모델과 직접 등록한 연결을 쓸 수 있습니다. 클라우드 모델을 사용하려면 로그인하세요.'}</p>
   {!token&&cloudUrl&&<div className="mt-3">
    <button type="button" onClick={()=>setShowLoginOptions(true)} className="rounded-lg bg-brand px-4 py-2 text-ui-xs font-semibold text-white">가입 · 로그인</button>
    {showLoginOptions&&<div role="dialog" aria-modal="true" aria-label="DOMINION 가입 및 로그인" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" onClick={()=>setShowLoginOptions(false)}>
     <div className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl" onClick={event=>event.stopPropagation()}>
      <div className="flex items-center justify-between gap-3"><strong className="text-base">DOMINION 가입 · 로그인</strong><button type="button" onClick={()=>setShowLoginOptions(false)} aria-label="닫기" className="rounded-lg border px-3 py-1">닫기</button></div>
-     <p className="my-3 text-ui-xs text-muted">처음 인증하면 자동 가입됩니다. 로그인 없이도 로컬 모델과 개인 API를 사용할 수 있습니다.</p>
+     <p className="my-3 text-ui-xs text-muted">처음 인증하면 자동 가입됩니다. 로그인 없이도 이 컴퓨터의 모델을 쓸 수 있습니다.</p>
      <div className="flex flex-col items-start gap-3">
       {desktopGoogleReady?
        <button type="button" onClick={()=>void startNativeGoogle()} disabled={busy||Boolean(nativeFlow)} className="w-full rounded-lg border border-divider bg-white px-4 py-3 text-ui-sm font-semibold text-ink disabled:opacity-60">
         {nativeFlow?'Google 인증 완료를 기다리는 중…':'Google로 계속하기'}
        </button>
-       :googleClientId?<div ref={button} aria-label="Google 계정으로 계속하기"/>:<button type="button" disabled className="w-full rounded-lg border px-4 py-2 text-ui-xs opacity-60">Google로 계속하기 · 설정 확인 중</button>}
+       :googleClientId?<div ref={button} aria-label="Google 계정으로 계속하기"/>:null}
       <p className="text-ui-tiny text-muted">Google 계정으로 가입하고 로그인합니다. 비밀번호는 DOMINION에 입력하지 않습니다.</p>
       {emailReady&&<CloudEmailLogin cloudUrl={cloudUrl} onSuccess={emailLoginComplete}/>}
       {message&&<p role="status" className="text-ui-xs text-brand-hover">{message}</p>}
@@ -474,7 +474,7 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   {token&&<div className="mt-3 rounded-xl border border-divider bg-white p-3 text-ui-xs">
    <div className="flex flex-wrap items-center justify-between gap-2"><span>내 구독: <strong>{billing?.plan==='pro'?'Pro':'무료'}</strong>{billing?.valid_until&&billing.plan==='pro'?' · 만료 '+new Date(billing.valid_until*1000).toLocaleDateString('ko-KR'):''}</span>
     <button type="button" className="rounded-lg border px-3 py-2" onClick={()=>setShowCheckout(true)}>요금제 · 결제</button></div>
-   <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-muted">유료 API 본인확인: {identity?.verified?'완료':'미완료'}</span>{!identity?.verified&&<button type="button" disabled={identityBusy} onClick={()=>void verifyIdentity()} className="rounded-lg border px-3 py-2">{identityBusy?'인증 진행 중…':'PASS · 간편 본인확인'}</button>}</div>
+   <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-muted">유료 이용 본인확인: {identity?.verified?'완료':'미완료'}</span>{!identity?.verified&&<button type="button" disabled={identityBusy} onClick={()=>void verifyIdentity()} className="rounded-lg border px-3 py-2">{identityBusy?'인증 진행 중…':'PASS · 간편 본인확인'}</button>}</div>
    {billingMessage&&<p role="status" className="mt-2">{billingMessage}</p>}
   </div>}
   {token&&billing&&<p className="mt-2 text-ui-xs text-muted" role="status">DOMINION 무료 AI: 오늘 {billing.free_daily_used ?? 0} / {billing.free_daily_limit ?? 20}회 사용 · 남은 {billing.free_daily_remaining ?? 0}회 (매일 오전 9시 KST 초기화)</p>}
@@ -482,8 +482,9 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
    <div className="flex items-center justify-between"><strong>DOMINION Pro · 구독 결제</strong><button type="button" onClick={()=>setShowCheckout(false)}>닫기</button></div>
    <p className="mt-2 text-ui-xs">무료 플랜은 계속 이용할 수 있습니다. Pro는 결제일부터 30일 이용권이며 자동 갱신되지 않습니다.</p>
    <p className="mt-2 text-ui-base font-semibold">{billing?.pro_price_krw?.toLocaleString('ko-KR')||'가격 미설정'}원 / 30일</p>
-   <button type="button" disabled={!billing?.checkout_enabled||billingBusy} onClick={()=>void startCheckout()} className="mt-3 rounded-lg bg-brand px-4 py-2 text-white disabled:opacity-50">{billingBusy?'결제창 여는 중…':billing?.checkout_enabled?'토스페이먼츠 결제하기':'결제 준비 중'}</button>
-   {!billing?.checkout_enabled&&<p className="mt-2 text-ui-xs">운영자 결제 키와 요금 설정 후 테스트 결제를 시작할 수 있습니다.</p>}
+   {billing?.checkout_enabled
+    ?<button type="button" disabled={billingBusy} onClick={()=>void startCheckout()} className="mt-3 rounded-lg bg-brand px-4 py-2 text-white disabled:opacity-50">{billingBusy?'결제창 여는 중…':'토스페이먼츠 결제하기'}</button>
+    :<p className="mt-2 text-ui-xs text-muted">아직 결제를 열지 않았어요. 무료로 계속 쓸 수 있습니다.</p>}
   </div>}
   {registered?.source==='cloud'&&<button type="button" onClick={goToRegisteredChat} className="mt-2 rounded-lg bg-brand px-3 py-2 text-ui-xs font-semibold text-white">등록한 모델로 채팅하기</button>}
   {token&&<CloudLinkPanel token={token}/>}
@@ -492,8 +493,8 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
   </>}
   {managementTab==='providers'&&<div className="mt-4 border-t border-divider pt-4">
 
-   <div className="mt-3"><strong className="text-ui-sm">AI 업체 통합 연결 · models.dev</strong>
-   <p className="mt-1 text-ui-xs text-muted">업체 선택 → 공개 모델 조회·검색 (API 키 불필요) → 채팅 등록 시 인증 연결 · 공개 모델 목록과 실제 사용 권한은 다를 수 있습니다.</p>
+   <div className="mt-3"><strong className="text-ui-sm">AI 업체 연결</strong>
+   <p className="mt-1 text-ui-xs text-muted">업체를 고르면 모델을 볼 수 있어요. 채팅에 등록할 때만 인증이 필요합니다.</p>
    <div className="mt-2 flex flex-wrap gap-2">
     <button type="button" disabled={catalogBusy} onClick={()=>void loadCatalog()} className="rounded-lg border px-3 py-2 text-ui-xs">업체 목록 불러오기</button>
     <input aria-label="AI 업체 검색" value={catalogSearch} onChange={e=>{setCatalogSearch(e.target.value);setProviderPage(0)}} placeholder="업체 이름 검색" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-ui-xs"/>
@@ -512,22 +513,22 @@ export function DominionCloudAccount({onProviderAdded,initialTab='cloud',initial
    </div>}
    {catalogModels.length>0&&<div className="mt-3 rounded-xl border border-divider bg-white p-3">
     <div className="flex flex-wrap items-center justify-between gap-2 text-ui-xs"><strong>공개 모델 목록 · {filteredModels.length} / {catalogModels.length}개</strong><span className="text-muted">API 키 없이 검색 가능</span></div>
-    <input aria-label="업체 모델 검색" value={catalogModelSearch} onChange={e=>setCatalogModelSearch(e.target.value)} placeholder="모델 이름 또는 ID 검색" className="mt-2 w-full rounded-lg border px-3 py-2 text-ui-xs"/>
+    <input aria-label="업체 모델 검색" value={catalogModelSearch} onChange={e=>setCatalogModelSearch(e.target.value)} placeholder="모델 이름 검색" className="mt-2 w-full rounded-lg border px-3 py-2 text-ui-xs"/>
     {visibleModels.length>0?<select aria-label="공개 업체 모델 선택" value={visibleModels.some(m=>m.id===catalogModel)?catalogModel:''} onChange={e=>setCatalogModel(e.target.value)} className="mt-2 w-full rounded-lg border px-3 py-2 text-ui-xs">
      <option value="">모델을 선택하세요</option>
      {visibleModels.map(m=><option key={m.id} value={m.id}>{m.name||m.id} · {m.id}</option>)}
     </select>:<p className="mt-2 text-ui-tiny text-muted">검색된 모델이 없습니다.</p>}
     {filteredModels.length>100&&<p className="mt-1 text-ui-tiny text-muted">처음 100개만 표시합니다. 검색어로 모델을 좁혀 주세요.</p>}
-    {catalogModels.find(m=>m.id===catalogModel)&&<p className="mt-2 break-all text-ui-tiny leading-5 text-ink-muted">모델 ID: {catalogModel}{catalogModels.find(m=>m.id===catalogModel)?.context?' · 컨텍스트 '+catalogModels.find(m=>m.id===catalogModel)?.context?.toLocaleString()+' 토큰':''}{catalogModels.find(m=>m.id===catalogModel)?.reasoning===true?' · 추론 지원':''}{catalogModels.find(m=>m.id===catalogModel)?.toolCall===true?' · 도구 호출 지원':''}</p>}
+    {catalogModels.find(m=>m.id===catalogModel)&&<p className="mt-2 break-all text-ui-tiny leading-5 text-ink-muted">모델 이름: {catalogModel}{catalogModels.find(m=>m.id===catalogModel)?.context?' · 대화 기억 '+catalogModels.find(m=>m.id===catalogModel)?.context?.toLocaleString()+' 토큰':''}{catalogModels.find(m=>m.id===catalogModel)?.reasoning===true?' · 추론 지원':''}{catalogModels.find(m=>m.id===catalogModel)?.toolCall===true?' · 도구 호출 지원':''}</p>}
     <div className="mt-3 flex flex-wrap gap-2 border-t border-divider-soft pt-3">
      <input type="password" autoComplete="off" aria-label="업체 API 키 (등록 시에만 필요)" value={catalogKey} onChange={e=>setCatalogKey(e.target.value)} placeholder="채팅 등록용 API 키 (조회에는 불필요)" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-ui-xs"/>
      <button type="button" disabled={catalogBusy||!visibleModels.some(m=>m.id===catalogModel)} onClick={()=>void saveCatalogModel()} className="rounded-lg bg-brand px-3 py-2 text-ui-xs font-semibold text-white disabled:opacity-50">선택 모델 채팅 등록</button>
      <button type="button" disabled={catalogBusy} onClick={()=>void importCatalogModels()} className="rounded-lg border px-3 py-2 text-ui-xs disabled:opacity-50">전체 등록</button>
     </div>
-    <p className="mt-2 text-ui-tiny text-muted">조회는 무료 공개 메타데이터입니다. 실제 모델 호출에는 해당 업체의 인증 및 사용 권한이 필요할 수 있습니다.</p>
+    <p className="mt-2 text-ui-tiny text-muted">목록 보기는 무료예요. 실제로 쓰려면 해당 업체 인증이 필요할 수 있습니다.</p>
    </div>}
-   {catalog.length>0&&<p className="mt-2 text-ui-xs text-muted">검색 결과 {filteredCatalog.length}개 / 전체 {catalog.length}개 업체 · 중복 ID 제외</p>}
-   <p className="mt-2 text-ui-xs text-muted">공개 모델 목록은 API 키 없이 조회할 수 있습니다. 채팅 등록·호출에는 API 키 또는 기존 인증이 필요할 수 있습니다.</p>
+   {catalog.length>0&&<p className="mt-2 text-ui-xs text-muted">검색 결과 {filteredCatalog.length}개 / 전체 {catalog.length}개 업체 · 중복 제외</p>}
+   <p className="mt-2 text-ui-xs text-muted">목록은 키 없이 볼 수 있어요. 채팅에 등록해 쓰려면 키나 기존 인증이 필요할 수 있습니다.</p>
    {catalogMessage&&<p role="status" className="mt-2 text-ui-xs text-muted">{catalogMessage}</p>}
    {registered?.source==='catalog'&&<button type="button" onClick={goToRegisteredChat} className="mt-2 rounded-lg bg-brand px-3 py-2 text-ui-xs font-semibold text-white">등록한 모델로 채팅하기</button>}
    </div>

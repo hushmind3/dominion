@@ -39,7 +39,7 @@ export function SdkIntegrationPanel(){
  const detail=useRemote<SdkRun|null>(run?endpoint+'/'+encodeURIComponent(run.id):null,null)
  const current=detail.value?.id===run?.id?detail.value:run
  const controls=current?sdkControls(current):null
- const state=(item:SdkRun)=>sdkVerified(item)?tr('검증 완료','Verified'):(labels[item.status]?.[en?1:0]||item.status)
+ const state=(item:SdkRun)=>sdkVerified(item)?tr('검증 완료','Verified'):(labels[item.status]?.[en?1:0]||tr('상태 확인 필요','Check status'))
  const time=(value?:string)=>value?new Date(value).toLocaleString(en?'en-US':'ko-KR'):'—'
  const act=async(action:string,body:unknown={},confirmation?:string)=>{
   if(!current||busy||detail.error||detail.loading||!detail.value)return

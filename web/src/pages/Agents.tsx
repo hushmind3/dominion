@@ -200,7 +200,7 @@ export function AgentsPage() {
           bulkBusy={bulkBusy} bulkModels={bulkModels} onApply={applyBulk}
         />
       )}
-      <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
         {agents.value.map((a, i) => (
           <AgentCard key={a.id} agent={a} index={i} providers={providers.value} enabledProviders={enabledProviders}
             bulk={bulk} selected={selected.includes(a.id)}

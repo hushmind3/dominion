@@ -353,7 +353,7 @@ export function ChannelsPanel({kind,embedded=false}:{kind?:string;embedded?:bool
      onEdit={openEditor} onCreate={openEditor} onDiagnose={id=>{void diagnose(id)}}
      onRemove={channel=>{void remove(channel)}}/>)}
    </div>
-   {!filtered.length&&<Panel><div className="flex min-h-40 flex-col items-center justify-center gap-3 p-6 text-center">
+   {!filtered.length&&<Panel><div className="flex flex-col items-center justify-center gap-3 p-5 text-center">
     <Search size={23} className="text-muted"/>
     <strong className="text-sm text-ink-soft">{t('conn.noResults')}</strong>
     <Button size="sm" variant="secondary" onClick={()=>{setQuery('');setCategory('all');setOnlyConfigured(false)}}>

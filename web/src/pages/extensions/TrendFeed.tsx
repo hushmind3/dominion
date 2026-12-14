@@ -2,10 +2,10 @@
 // cached proxy. Rows stay compact so the marketplace grid above keeps the room;
 // a repository item can still be added as a skill from its row.
 import {useMemo,useState} from 'react'
-import {Check,ExternalLink,LoaderCircle,Plus,RefreshCcw,Sparkles} from 'lucide-react'
+import {Check,LoaderCircle,Plus,RefreshCcw,Sparkles} from 'lucide-react'
 import {post} from '../../api'
 import {Button,DataTable} from '../../components/Primitives'
-import {installStatusClass,marketLabelClass,marketLinkClass,marketMetaClass} from './catalog/uiClasses'
+import {installStatusClass,marketLabelClass,marketMetaClass} from './catalog/uiClasses'
 import {useRemote} from '../../components/UI'
 import {useLocale} from '../../i18n'
 
@@ -29,7 +29,7 @@ export function TrendFeed(){
  const feed=useRemote<Feed>('/api/market/ai-trends',{items:[]},false)
  const [expanded,setExpanded]=useState(false)
  const [installs,setInstalls]=useState<Record<string,Install>>({})
- const items=[...(feed.value.items||[])].sort((a,b)=>(b.stars||0)-(a.stars||0))
+ const items=[...(feed.value.items||[])].filter(item=>githubRepo(item.url)).sort((a,b)=>(b.stars||0)-(a.stars||0))
  const visible=useMemo(()=>expanded?items:items.slice(0,6),[items,expanded])
  const install=async(item:Item)=>{
   const repo=githubRepo(item.url)
@@ -56,11 +56,10 @@ export function TrendFeed(){
     {expanded?(en?'Show less':'접기'):(en?'Show all':'전체 ')+items.length}
    </Button>}
   </div>
-  {feed.error&&!items.length&&<p className="text-ui-tiny text-muted">{en?'No trends to show right now.':'지금 보여줄 트렌드가 없습니다.'}</p>}
+  {!feed.loading&&!items.length&&<p className="text-ui-tiny text-muted">{en?'Nothing installable to show right now.':'지금 설치할 수 있는 항목이 없습니다.'}</p>}
   {visible.length>0&&<DataTable className="text-ui-xs">
    <tbody className="divide-y divide-divider-soft">
     {visible.map(item=>{
-     const repo=githubRepo(item.url)
      const state=installs[item.id]
      return <tr key={item.id}>
       <td className={cellClass+' w-24 pr-2.5 text-ui-tiny font-[650] whitespace-nowrap text-brand-hover'}>{item.catLabel}</td>
@@ -70,10 +69,10 @@ export function TrendFeed(){
       </td>
       <td className={cellClass+' w-[110px] px-2.5 text-ui-tiny whitespace-nowrap text-muted max-[860px]:hidden'}>{item.stars?('★ '+item.stars.toLocaleString()+' · '):''}{item.date}</td>
       <td className={cellClass+' w-[150px] text-right whitespace-nowrap'}>
-       {repo?<Button size="sm" variant="ghost" disabled={state?.status==='running'||state?.status==='done'} onClick={()=>void install(item)}>
+       <Button size="sm" variant="ghost" disabled={state?.status==='running'||state?.status==='done'} onClick={()=>void install(item)}>
         {state?.status==='running'?<LoaderCircle size={12} className="animate-spin"/>:state?.status==='done'?<Check size={12}/>:<Plus size={12}/>}
         {state?.status==='done'?(en?'Added':'추가됨'):(en?'Add as skill':'스킬로 추가')}
-       </Button>:<a href={item.url} target="_blank" rel="noopener noreferrer" className={marketLinkClass}>{item.urlLabel||item.source||'원문'}<ExternalLink size={11}/></a>}
+       </Button>
        {state&&state.status!=='running'&&<small role={state.status==='error'?'alert':'status'} className={'mt-0.5 block [overflow-wrap:anywhere] '+installStatusClass(state.status==='error')}>{state.message}</small>}
       </td>
      </tr>

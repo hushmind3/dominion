@@ -120,7 +120,7 @@ test('public provider model discovery does not ask for or create credentials',()
  assert.match(source,/setCatalogKey\(''\)/)
  const auth=source.slice(source.indexOf('async function ensureCatalogCredential('),source.indexOf('async function saveCatalogModel('))
  assert.match(auth,/!key&&!linked/)
- assert.match(source,/조회는 무료 공개 메타데이터/)
+ assert.match(source,/목록 보기는 무료/)
 })
 test('OpenRouter free model lookup remains separate from authenticated registration',()=>{
  const source=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')

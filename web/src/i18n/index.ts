@@ -50,11 +50,11 @@ export type {LocaleKey}
 const jobKinds = new Set(['learn','room','goal','workflow','reflect','resume','build','setup','test','commit','package','connect','upload'])
 export function jobKindLabel(kind?: string): string {
   if (!kind) return ''
-  return jobKinds.has(kind) ? t(('jobk.' + kind) as LocaleKey) : kind
+  return jobKinds.has(kind) ? t(('jobk.' + kind) as LocaleKey) : t('dashboard.jobFallback')
 }
 
 const auditEvents = new Set(['model.usage','job.completed','job.queued','job.failed','learning.completed','reflection.history_trimmed','provider.saved','room.owner_message','room.exchange_finished','room.knowledge_learned','model.downloaded','algorithm.activated','algorithm.statistics_rebuilt','mcp.list_failed','migration.algorithm_stat_rebuild','backup.created','backup.encrypted','workflow.completed','goal.finished','execution.started','execution.finished'])
 export function auditEventLabel(event?: string): string {
   if (!event) return ''
-  return auditEvents.has(event) ? t(('evt.' + event) as LocaleKey) : event
+  return auditEvents.has(event) ? t(('evt.' + event) as LocaleKey) : t('ops.record')
 }
