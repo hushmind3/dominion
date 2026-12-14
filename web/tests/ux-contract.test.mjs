@@ -263,9 +263,12 @@ test('catalog is a quiet ranked list, not a stuffed card grid',()=>{
 // while active, and active-first rows only when expanded.
 test('background tray stays quiet and chat-first',()=>{
  const tray=read('../src/components/BackgroundTray.tsx')
- assert.match(tray,/if\(running===0&&pending===0&&!done\)return null/)
+ assert.match(tray,/if\(running===0&&pending===0&&!outcome\)return null/)
  assert.match(tray,/완료됐어요/)
- assert.match(tray,/setTimeout\(\(\)=>setDone\(false\),60000\)/)
+ assert.match(tray,/outcome!=='done'/) // only done self-clears
+ assert.match(tray,/setTimeout\(\(\)=>setOutcome\(null\),60000\)/)
+ assert.match(tray,/확인이 필요해요/) // failure never wears the done label
+ assert.match(tray,/status==='failed'/)
  assert.match(tray,/작업 중/)
  assert.match(tray,/승인 대기/)
  assert.match(tray,/\.slice\(0,5\)/)
