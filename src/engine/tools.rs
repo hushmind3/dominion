@@ -8,7 +8,7 @@ use native_github::{github_api,github_file_read,github_file_update};
 #[cfg(test)]
 use native_github::github_file_url;
 use native_web::http_fetch_range;
-use native_web::web_search;
+use native_web::{web_search, SearchKeys};
 #[cfg(test)]
 use native_web::{public_http_url,append_http_chunk};
 #[path = "../addons/integrations/tool_github_repositories.rs"]

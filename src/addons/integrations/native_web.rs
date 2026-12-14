@@ -652,6 +652,26 @@ fn search_key(names: &[&str]) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
+/// Keys the user connected through the connect button, unsealed from the
+/// vault by the caller at call time. The model only ever passes the
+/// query; key values never enter its context, logs, or tool results.
+/// Environment keys remain an operator fallback.
+#[derive(Default)]
+pub(super) struct SearchKeys {
+    pub perplexity: Option<String>,
+    pub exa: Option<String>,
+    pub brave: Option<String>,
+}
+
+impl SearchKeys {
+    fn pick(connected: &Option<String>, env_names: &[&str]) -> Option<String> {
+        connected.clone()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .or_else(|| search_key(env_names))
+    }
+}
+
 fn parse_keyed_results(value: &Value, provider: &'static str) -> Vec<Value> {
     let rows = match provider {
         "brave" => value.pointer("/web/results").and_then(Value::as_array),
@@ -757,7 +777,7 @@ fn search_payload(query: &str, used: &[ProviderReply]) -> Value {
 /// feed (structured items with publication dates). A failed provider is never
 /// reported as an empty success: when nothing is confirmed the tool returns an
 /// error that names each provider and its reason.
-pub(super) async fn web_search(query: &str) -> Result<Value, String> {
+pub(super) async fn web_search(query: &str, keys: &SearchKeys) -> Result<Value, String> {
     if query.trim().is_empty() || query.chars().count() > 512 {
         return Err("검색어는 1~512자로 입력하십시오.".into());
     }
@@ -785,15 +805,15 @@ pub(super) async fn web_search(query: &str) -> Result<Value, String> {
     let query_owned = query.to_string();
     let mut pending: FuturesUnordered<std::pin::Pin<Box<dyn std::future::Future<Output = ProviderReply> + Send>>> =
         FuturesUnordered::new();
-    if let Some(key) = search_key(&["PERPLEXITY_API_KEY"]) {
+    if let Some(key) = SearchKeys::pick(&keys.perplexity, &["PERPLEXITY_API_KEY"]) {
         let (client, query) = (client.clone(), query_owned.clone());
         pending.push(Box::pin(async move { perplexity_reply(&client, &query, key).await }));
     }
-    if let Some(key) = search_key(&["EXA_API_KEY"]) {
+    if let Some(key) = SearchKeys::pick(&keys.exa, &["EXA_API_KEY"]) {
         let (client, query) = (client.clone(), query_owned.clone());
         pending.push(Box::pin(async move { exa_reply(&client, &query, key).await }));
     }
-    if let Some(key) = search_key(&["BRAVE_API_KEY", "BRAVE_SEARCH_API_KEY"]) {
+    if let Some(key) = SearchKeys::pick(&keys.brave, &["BRAVE_API_KEY", "BRAVE_SEARCH_API_KEY"]) {
         let (client, query) = (client.clone(), query_owned.clone());
         pending.push(Box::pin(async move { brave_reply(&client, &query, key).await }));
     }

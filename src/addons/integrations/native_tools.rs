@@ -250,7 +250,15 @@ pub(super) async fn execute(ctx:&ToolContext<'_>,name:&str,args:&Value)->Result<
         "browser_control" => execute_browser(ctx, args).await,
         "web_search" => {
             let query = required_arg(args, "query")?;
-            web_search(&query).await
+            // Connected search keys are unsealed here, at the tool layer,
+            // and injected into provider requests only. The model passes
+            // just the query and never sees a key value.
+            let keys = SearchKeys {
+                perplexity: ctx.state.read_secret("search:perplexity"),
+                exa: ctx.state.read_secret("search:exa"),
+                brave: ctx.state.read_secret("search:brave"),
+            };
+            web_search(&query, &keys).await
         }
         "http_fetch" => {
             let url = required_arg(args, "url")?;

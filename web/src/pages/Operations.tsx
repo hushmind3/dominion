@@ -20,6 +20,7 @@ import {PendingApprovalsPanel} from '../components/PendingApprovalsPanel'
 import {AccessibilityPanel,DoctorPanel,GoldenPanel,InstallPanel,RelayPanel} from '../components/StageHijPanels'
 import {QuarantinePanel} from '../components/QuarantinePanel'
 import {SessionProfilesPanel} from '../components/SessionProfilesPanel'
+import {SearchConnectPanel} from '../components/SearchConnectPanel'
 import {SdkIntegrationPanel} from './extensions/SdkIntegrationPanel'
 import {HarnessPromptsPanel} from './memory/HarnessPromptsPanel'
 import {AlgorithmManager} from './memory/AlgorithmManager'
@@ -119,7 +120,7 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
     {settingsTab==='features'&&<ExtensionRuntimeControls/>}
     {settingsTab==='remote'&&<><Panel className="min-w-0 p-5"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)} placeholder="DOMINION_ADMIN_TOKEN"/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action><RelayPanel/></Panel><RemoteWorkPanel/></>}
     {settingsTab==='backup'&&<BackupPanel/>}
-    {settingsTab==='system'&&<><QuarantinePanel/><SessionProfilesPanel/><AppUpdatePanel/><DoctorPanel/><AccessibilityPanel/><InstallPanel/><GoldenPanel/></>}
+    {settingsTab==='system'&&<><QuarantinePanel/><SessionProfilesPanel/><SearchConnectPanel/><AppUpdatePanel/><DoctorPanel/><AccessibilityPanel/><InstallPanel/><GoldenPanel/></>}
     {settingsTab==='advanced'&&<><SdkIntegrationPanel/><HarnessPromptsPanel/><AlgorithmManager/></>}
    </div>
   </div>

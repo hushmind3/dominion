@@ -325,6 +325,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/agents/:id", axum::routing::delete(agents::delete_agent))
         .route("/api/rooms", get(rooms::list).post(rooms::save))
         .route("/api/setup/command", post(setup::command))
+        .route("/api/search-connect", get(setup::search_connect_status).post(setup::search_connect))
+        .route("/api/search-connect/disconnect", post(setup::search_disconnect))
         .route(
             "/api/rooms/:id",
             get(rooms::one).post(rooms::update).delete(rooms::remove),

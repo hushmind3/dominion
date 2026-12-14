@@ -334,6 +334,54 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
     }
 }
 
+/// Fast-search providers the user can connect with one button. Keys are
+/// write-only: sealed into the vault on connect, never returned by any
+/// read (status is a boolean), never shown to the model. The tool layer
+/// unseals at call time and injects into the provider request only.
+const SEARCH_PROVIDERS: [(&str, &str); 3] = [
+    ("perplexity", "Perplexity"),
+    ("exa", "Exa"),
+    ("brave", "Brave"),
+];
+
+fn search_status(state: &AppState) -> Value {
+    json!({
+        "providers": SEARCH_PROVIDERS.iter().map(|(id, label)| json!({
+            "id": id, "label": label,
+            "connected": state.store.has_secret(&format!("search:{id}")),
+        })).collect::<Vec<_>>(),
+        "message": "연결 안 해도 무료 검색으로 바로 돼요. 연결하면 더 빠른 검색을 같이 써요.",
+    })
+}
+
+pub async fn search_connect_status(State(state): State<AppState>) -> Response {
+    Json(search_status(&state)).into_response()
+}
+
+pub async fn search_connect(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
+    let provider = body["provider"].as_str().unwrap_or("");
+    let key = body["key"].as_str().unwrap_or("").trim();
+    if !SEARCH_PROVIDERS.iter().any(|(id, _)| *id == provider) {
+        return Json(json!({"error": "지원하지 않는 검색 연결입니다."})).into_response();
+    }
+    if key.is_empty() || key.chars().count() > 512 {
+        return Json(json!({"error": "연결 키를 확인해 주세요."})).into_response();
+    }
+    state.save_secret(&format!("search:{provider}"), key);
+    state.store.audit("search.connected", json!({"provider": provider}));
+    Json(search_status(&state)).into_response()
+}
+
+pub async fn search_disconnect(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
+    let provider = body["provider"].as_str().unwrap_or("");
+    if !SEARCH_PROVIDERS.iter().any(|(id, _)| *id == provider) {
+        return Json(json!({"error": "지원하지 않는 검색 연결입니다."})).into_response();
+    }
+    state.store.remove_secret(&format!("search:{provider}"));
+    state.store.audit("search.disconnected", json!({"provider": provider}));
+    Json(search_status(&state)).into_response()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -396,5 +444,24 @@ mod tests {
         assert_eq!(parse("오늘 회의 내용 정리해줘"), None);
         assert_eq!(parse("그룹방에서 뭐 얘기했어?"), None);
         assert_eq!(parse(""), None);
+    }
+
+    #[test]
+    fn search_connect_is_write_only() {
+        use crate::{config::Config, db::Store, vault::Vault};
+        let dir = std::env::temp_dir().join(format!("dominion-search-connect-{}", uuid::Uuid::new_v4()));
+        let cfg = Config { port: 0, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone() };
+        let state = AppState::new(cfg.clone(), Store::open(&cfg.db_path()).unwrap(), Vault::open(&cfg.key_path()));
+        assert_eq!(search_status(&state)["providers"][0]["connected"], false);
+        state.save_secret("search:perplexity", "canary-key-value");
+        let status = search_status(&state);
+        assert_eq!(status["providers"][0]["connected"], true);
+        // Status is a boolean only: the key value appears nowhere.
+        assert!(!status.to_string().contains("canary-key-value"));
+        // Tool layer can unseal at call time; disconnect removes it.
+        assert_eq!(state.read_secret("search:perplexity").as_deref(), Some("canary-key-value"));
+        state.store.remove_secret("search:perplexity");
+        assert_eq!(search_status(&state)["providers"][0]["connected"], false);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
