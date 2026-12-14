@@ -503,6 +503,10 @@ h1 {
 @media (max-width: 900px) {
   .grid { grid-template-columns: repeat(2, 1fr); }
 }
+@media (max-width: 780px) and (min-width: 641px) {
+  /* 상단 내비 7개 항목이 한 줄에 들어가도록 간격만 좁힌다 */
+  .nav { gap: 15px; }
+}
 @media (max-width: 640px) {
   .hero { padding: 64px 0 24px; }
   .section { padding-top: 64px; }

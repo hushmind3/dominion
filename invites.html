@@ -268,7 +268,8 @@
     font-size: 14.5px; font-weight: 750; color: var(--text); padding: 2px 0;
   }
   .reg-card > summary::-webkit-details-marker { display: none; }
-  .reg-card > summary .plus { margin-left: auto; color: var(--dim); font-weight: 500; font-size: 12px; }
+  .reg-card > summary .plus { margin-left: auto; color: var(--dim); font-weight: 500; font-size: 12px; transition: transform .15s ease; }
+  .reg-card[open] > summary .plus { transform: rotate(45deg); }
   .reg-form { margin-top: 13px; }
   .f { margin: 0 0 10px; }
   .f label { display: block; margin: 0 0 5px; color: var(--muted); font-size: 12px; font-weight: 600; }
@@ -310,6 +311,7 @@
 
   @media (max-width: 900px) {
     .ib-grid { grid-template-columns: 1fr; }
+    .ib-grid > aside { order: -1; }
     .reg { position: static; }
     .count { margin-left: 0; }
   }
@@ -533,6 +535,9 @@
       'empty.t.filter': '이 서비스에는 아직 코드가 없습니다.',
       'empty.s': '첫 번째 코드를 등록해 보세요. 로그인은 필요 없습니다.',
       'empty.s2': '아래에서 서비스를 골라 바로 등록할 수 있습니다.',
+      'empty.srch': '검색 결과가 없습니다.',
+      'empty.srch.s': '다른 검색어로 찾아보세요.',
+      'count.one': '등록된 코드 1개',
       'reg.t': '코드 등록',
       'reg.service': '서비스',
       'reg.custom': '직접 입력',
@@ -582,6 +587,9 @@
       'empty.t.filter': 'No codes for this service yet.',
       'empty.s': 'Be the first to post one. No login needed.',
       'empty.s2': 'Pick a service below to post right away.',
+      'empty.srch': 'No results for that search.',
+      'empty.srch.s': 'Try a different word.',
+      'count.one': '1 code posted',
       'reg.t': 'Post a code',
       'reg.service': 'Service',
       'reg.custom': 'Enter manually',
@@ -631,6 +639,9 @@
       'empty.t.filter': 'このサービスのコードはまだありません。',
       'empty.s': '最初のコードを投稿してみてください。ログインは不要です。',
       'empty.s2': '下のサービスを選べばそのまま投稿できます。',
+      'empty.srch': '検索結果がありません。',
+      'empty.srch.s': '別の言葉で探してみてください。',
+      'count.one': '登録コード 1 件',
       'reg.t': 'コードを投稿',
       'reg.service': 'サービス',
       'reg.custom': '直接入力',
@@ -680,6 +691,9 @@
       'empty.t.filter': '這個服務還沒有邀請碼。',
       'empty.s': '成為第一個張貼的人，免登入。',
       'empty.s2': '從下方選擇服務即可馬上張貼。',
+      'empty.srch': '沒有搜尋結果。',
+      'empty.srch.s': '換個關鍵詞試試看。',
+      'count.one': '已張貼 1 個邀請碼',
       'reg.t': '張貼邀請碼',
       'reg.service': '服務',
       'reg.custom': '自行輸入',
@@ -887,14 +901,17 @@
       return a.t < b.t ? 1 : (a.t > b.t ? -1 : 0);
     });
 
-    countBox.textContent = state.items.length ? fmt(t('count'), state.items.length) : '';
+    countBox.textContent = state.items.length
+      ? (state.items.length === 1 ? t('count.one') : fmt(t('count'), state.items.length))
+      : '';
 
     if (!rows.length) {
+      var searching = !!q;
       var empty = el('div', 'empty');
-      empty.appendChild(el('p', 't', state.items.length ? t('empty.t.filter') : t('empty.t')));
-      empty.appendChild(el('p', 's', state.items.length ? t('empty.s2') : t('empty.s') + ' ' + t('empty.s2')));
+      empty.appendChild(el('p', 't', searching ? t('empty.srch') : (state.items.length ? t('empty.t.filter') : t('empty.t'))));
+      empty.appendChild(el('p', 's', searching ? t('empty.srch.s') : (state.items.length ? t('empty.s2') : t('empty.s') + ' ' + t('empty.s2'))));
       var svcs = el('div', 'svcs');
-      KNOWN.slice(0, 6).forEach(function (name) {
+      if (!searching) KNOWN.slice(0, 6).forEach(function (name) {
         var b = el('button', null, name);
         b.type = 'button';
         b.addEventListener('click', function () {
