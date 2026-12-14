@@ -85,7 +85,6 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
   <div className="flex min-w-0 flex-col gap-4 md:flex-row">
    <nav aria-label={t('ops.settings.title')} className="flex shrink-0 flex-nowrap gap-1 overflow-x-auto whitespace-nowrap md:w-36 md:flex-col md:overflow-visible">
     <Button key="general" variant="bare" type="button" aria-current={settingsTab==='general'?'page':undefined} onClick={()=>setSettingsTab('general')} className={'shrink-0 rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='general'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'General':'일반'}</Button>
-    <Button key="features" variant="bare" type="button" aria-current={settingsTab==='features'?'page':undefined} onClick={()=>setSettingsTab('features')} className={'shrink-0 rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='features'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'Features':'기능'}</Button>
     <Button key="remote" variant="bare" type="button" aria-current={settingsTab==='remote'?'page':undefined} onClick={()=>setSettingsTab('remote')} className={'shrink-0 rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='remote'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'Remote':'원격'}</Button>
     <Button key="backup" variant="bare" type="button" aria-current={settingsTab==='backup'?'page':undefined} onClick={()=>setSettingsTab('backup')} className={'shrink-0 rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='backup'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'Backup':'백업'}</Button>
     <Button key="system" variant="bare" type="button" aria-current={settingsTab==='system'?'page':undefined} onClick={()=>setSettingsTab('system')} className={'shrink-0 rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='system'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'System':'시스템'}</Button>
@@ -119,8 +118,8 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
    <small className="mt-0.5 block text-ui-tiny text-muted">{t('ops.perm.killDesc')}</small></span>
   </label>
  </details></Panel></>}
-    {settingsTab==='features'&&<ExtensionRuntimeControls/>}
-    {settingsTab==='remote'&&<><Panel className="min-w-0 p-5"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)} placeholder="DOMINION_ADMIN_TOKEN"/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action><RelayPanel/></Panel><RemoteWorkPanel/></>}
+    
+    {settingsTab==='remote'&&<><Panel className="min-w-0 p-5"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)}/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action><RelayPanel/></Panel><RemoteWorkPanel/></>}
     {settingsTab==='backup'&&<BackupPanel/>}
     {settingsTab==='system'&&<><QuarantinePanel/><SessionProfilesPanel/><SearchConnectPanel/>
      <FoldedPanel label={loc==='en'?'Updates':'업데이트'}><AppUpdatePanel/></FoldedPanel>
@@ -129,7 +128,7 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
      <FoldedPanel label={loc==='en'?'Install':'설치'}><InstallPanel/></FoldedPanel>
      <FoldedPanel label={loc==='en'?'Verification record':'검증 기록'}><GoldenPanel/></FoldedPanel>
     </>}
-    {settingsTab==='advanced'&&<><SdkIntegrationPanel/><HarnessPromptsPanel/><AlgorithmManager/></>}
+    {settingsTab==='advanced'&&<><FoldedPanel label={loc==='en'?'Built-in features':'내장 기능'}><ExtensionRuntimeControls/></FoldedPanel><FoldedPanel label={loc==='en'?'Developer connection':'개발자 연결'}><SdkIntegrationPanel/></FoldedPanel><FoldedPanel label={loc==='en'?'Instructions':'지시문'}><HarnessPromptsPanel/></FoldedPanel><FoldedPanel label={loc==='en'?'Learning settings':'학습 설정'}><AlgorithmManager/></FoldedPanel></>}
    </div>
   </div>
  </>}

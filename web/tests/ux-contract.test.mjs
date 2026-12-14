@@ -145,7 +145,7 @@ test('no duplicate cloud tab line, disabled picker explains itself',()=>{
 test('market has no developer panel, settings has no triple nesting',()=>{
  assert.doesNotMatch(read('../src/pages/Market.tsx'),/SdkIntegrationPanel|개발자 플러그인/)
  const ops=read('../src/pages/Operations.tsx')
- assert.match(ops,/settingsTab==='advanced'&&<><SdkIntegrationPanel\/>/)
+ assert.match(ops,/settingsTab==='advanced'&&<><FoldedPanel[\s\S]*<SdkIntegrationPanel\/>/)
  assert.doesNotMatch(ops,/ops\.settings\.(remoteSummary|backupSummary|featuresSummary)/)
  assert.match(ops,/settingsTab==='remote'/)
  // one permission vocabulary on both screens
@@ -416,4 +416,27 @@ test('work status by talking, without interrupting',()=>{
  assert.ok(chat.indexOf('어디까지')<chat.indexOf("if(!providerId)"),'status before model gate')
  const rooms=read('../src/pages/Rooms.tsx')
  assert.match(rooms,/어디까지 \(됐\|진행\)/)
+})
+
+// Consumer P0: group header/composer quiet, market choosable-only,
+// settings built-ins and model developer fields folded behind details.
+test('consumer P0 surfaces stay quiet',()=>{
+ const rooms=read('../src/pages/Rooms.tsx')
+ const header=rooms.slice(rooms.indexOf('<header className="flex h-14'),rooms.indexOf('</header>'))
+ assert.doesNotMatch(header,/ConversationSwitch|overflow-x-auto|sharedKnowledge|rooms\.reset|nav\.settings/)
+ const composer=rooms.slice(rooms.indexOf('<form className={composerClass}'),rooms.indexOf('</form>'))
+ assert.doesNotMatch(composer,/ReasoningSelect/)
+ const catalog=read('../src/pages/extensions/PluginCatalog.tsx')
+ assert.match(catalog,/choosable=catalog\.items\.filter\(item=>item\.installed\|\|installable\(item\)\)/)
+ assert.doesNotMatch(catalog,/여기서 설치 불가|Not installable here/)
+ const skills=read('../src/pages/extensions/SkillLibrary.tsx')
+ assert.ok(skills.indexOf('<details')<skills.indexOf('스킬 만들기'),'skill create folded')
+ const standard=read('../src/pages/extensions/StandardMarket.tsx')
+ assert.ok(standard.indexOf('<details')<standard.indexOf('마켓 저장소 주소를 붙여넣으세요'),'address form folded')
+ const ops=read('../src/pages/Operations.tsx')
+ assert.doesNotMatch(ops,/key="features"|DOMINION_ADMIN_TOKEN/)
+ assert.match(ops,/settingsTab==='advanced'&&<><FoldedPanel/)
+ const models=read('../src/pages/Models.tsx')
+ assert.match(models,/기본 모델·속도/)
+ assert.doesNotMatch(models,/api\.replace\(\/\^https/)
 })

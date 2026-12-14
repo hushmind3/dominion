@@ -65,7 +65,9 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
   [entry.name,entry.displayName,entry.description,entry.category,...(entry.tags||[])].join(' ').toLowerCase().includes(needle))
 
  return <section aria-label={en?'Standard marketplaces':'외부 마켓'} className="rounded-2xl border border-divider bg-white p-3 sm:p-4">
-  <form className="flex flex-wrap items-center gap-2" onSubmit={event=>{event.preventDefault();void load(source)}}>
+  {!manifest&&<p className="m-0 text-ui-xs text-muted">{en?'Ask in chat to connect a service, or add one by address below.':'연결하고 싶은 서비스를 채팅으로 말해 주세요.'}</p>}
+  <details className="mt-2"><summary className="cursor-pointer text-ui-tiny text-muted">{en?'Add by address':'주소로 직접 연결하기'}</summary>
+  <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={event=>{event.preventDefault();void load(source)}}>
    <span className={marketLabelClass+' shrink-0 whitespace-nowrap'}><Blocks size={15}/>{en?'External marketplace':'외부 마켓'}</span>
    <TextInput aria-label={en?'Marketplace repository or manifest URL':'마켓 저장소 또는 마켓 파일 주소'}
     value={source} onChange={event=>setSource(event.target.value)}
@@ -75,7 +77,7 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
     {loading?<LoaderCircle size={14} className="animate-spin"/>:<Search size={14}/>}{en?'Load':'불러오기'}
    </Button>
    {installed>0&&<span className={marketMetaClass+' shrink-0'}>{en?'installed plugins':'설치된 플러그인'} {installed}</span>}
-  </form>
+  </form></details>
   {error&&<Notice message={error}/>}
   {manifest&&<div className="mt-3">
    <div className="flex flex-wrap items-center gap-2 text-ui-xs">

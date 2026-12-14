@@ -27,9 +27,10 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
  // One wide grid instead of stacked featured/popular/category shelves
  // repeating the same cards down a long scroll. Categories are the
  // horizontal filter row; overview just floats featured/popular first.
- const gridItems=overview?[...catalog.items].sort((a,b)=>
+ const choosable=catalog.items.filter(item=>item.installed||installable(item))
+ const gridItems=overview?[...choosable].sort((a,b)=>
   Number(b.featured??false)-Number(a.featured??false)||(a.featuredRank??0)-(b.featuredRank??0)||
-  Number(b.trending??false)-Number(a.trending??false)||(a.trendingRank??0)-(b.trendingRank??0)):catalog.items
+  Number(b.trending??false)-Number(a.trending??false)||(a.trendingRank??0)-(b.trendingRank??0)):choosable
  const gridLabel=installedOnly?(en?'Installed plugins':'설치된 플러그인')
   :filter==='all'?(en?'All plugins':'전체 플러그인')
   :filter==='featured'?(en?'Featured':'추천')
@@ -49,22 +50,22 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
   <Notice message={mcpError}/>
   {current?<PluginDetails item={current} en={en} onBack={()=>setSelected(undefined)} onChanged={()=>void catalog.reload()} onInstall={()=>void install(current)} operation={operations.entries.get(current.name)} onProgress={()=>setProgress(current.name)}/>:<div className={'min-h-0 min-w-0 flex-1 overflow-auto '+(embedded?'px-0 pt-1 pb-6':'px-4 pt-4 pb-6 sm:px-6')}>
    <>
-   <div className="mb-3 flex flex-wrap items-center gap-2">
-    <select aria-label={en?'Plugin category':'플러그인 분야'} value={filter} onChange={e=>setFilter(e.target.value)} className="min-h-9 rounded-xl border border-divider bg-surface-raised px-2 text-ui-xs text-ink">
-     <option value="all">{en?'All':'전체'}</option>
-     <option value="featured">{en?'Featured':'추천'}</option>
-     <option value="popular">{en?'Popular':'인기'}</option>
-     {catalog.categories.map(category=><option key={category.slug} value={category.slug}>{category.label}</option>)}
-    </select>
-    <Button variant="secondary" size="icon" className="ml-auto" aria-label={en?'Plugin administration':'플러그인 관리 설정'} onClick={()=>setAdministration(true)}><Settings size={17}/></Button>
-   </div>
    <Notice message={operations.error}/>
    {catalog.loading&&<p role="status" className="my-4 flex items-center gap-2 text-sm text-muted"><LoaderCircle size={17} className="animate-spin"/>{en?'Loading…':'불러오는 중…'}</p>}
    {!catalog.loading&&gridItems.length>0&&<section aria-label={gridLabel}>
     <h2 className="mb-1 text-base font-semibold">{gridLabel}</h2>
     <div className="divide-y divide-divider">{gridItems.map(item=><PluginCard key={item.name} item={item} en={en} operation={operations.entries.get(item.name)} onOpen={()=>setSelected(item)} onInstall={()=>void install(item)} onProgress={()=>setProgress(item.name)}/>)}</div>
    </section>}
-   {!catalog.loading&&!catalog.items.length&&<p role="status" className="p-6 text-center text-muted">{catalog.error||catalog.offline?(en?'The market cannot be reached right now. Installed plugins still work; try again later.':'지금은 마켓에 연결할 수 없어요. 설치된 플러그인은 그대로 동작합니다. 잠시 후 다시 열어 보세요.'):(en?'No plugins in this category yet.':'이 분야에는 아직 플러그인이 없어요.')}</p>}
+   {!catalog.loading&&!choosable.length&&<p role="status" className="p-6 text-center text-muted">{catalog.error||catalog.offline?(en?'The market cannot be reached right now. Installed plugins still work; try again later.':'지금은 마켓에 연결할 수 없어요. 설치된 플러그인은 그대로 동작합니다. 잠시 후 다시 열어 보세요.'):(en?'No plugins in this category yet.':'이 분야에는 아직 플러그인이 없어요.')}</p>}
+   <details className="mt-4"><summary className="cursor-pointer text-ui-tiny text-muted">{en?'More':'더 보기'}</summary><div className="mt-3 flex flex-wrap items-center gap-2">
+    <select aria-label={en?'Plugin category':'플러그인 분야'} value={filter} onChange={e=>setFilter(e.target.value)} className="min-h-9 rounded-xl border border-divider bg-surface-raised px-2 text-ui-xs text-ink">
+     <option value="all">{en?'All':'전체'}</option>
+     <option value="featured">{en?'Featured':'추천'}</option>
+     <option value="popular">{en?'Popular':'인기'}</option>
+     {catalog.categories.map(category=><option key={category.slug} value={category.slug}>{category.label}</option>)}
+    </select>
+    <Button variant="ghost" size="sm" aria-label={en?'Plugin administration':'플러그인 관리 설정'} onClick={()=>setAdministration(true)}><Settings size={15}/>{en?'Manage':'관리'}</Button>
+   </div></details>
    {catalog.hasMore&&<div className="my-5 text-center"><Button variant="secondary" disabled={catalog.moreBusy} onClick={()=>void catalog.loadMore()}>{catalog.moreBusy?<LoaderCircle size={16} className="animate-spin"/>:null}{en?'Show more':'더 보기'}</Button></div>}
    </>
   </div>}
@@ -82,7 +83,7 @@ function PluginArtwork({item,large=false}:{item:Plugin;large?:boolean}){
  return <span className={'grid shrink-0 place-items-center overflow-hidden bg-transparent '+(large?'size-[120px] rounded-[26px] max-[1050px]:size-20':'size-12 rounded-xl')}>{data?<img src={data} alt="" loading="lazy" onError={()=>setIndex(value=>value+1)} className="h-full w-full object-contain"/>:<span className="grid h-full w-full place-items-center bg-divider-quiet text-ui-emphasis font-[650] text-brand-deep">{(item.displayName||item.name).slice(0,2).toUpperCase()}</span>}</span>
 }
 function PluginCard({item,en,onOpen,onInstall,operation,onProgress}:{item:Plugin;en:boolean;onOpen:()=>void;onInstall:()=>void;operation?:Installation;onProgress:()=>void}){
- return <article className="relative flex min-w-0 items-center gap-3 py-3.5 text-inherit focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand"><Button variant="bare" className="absolute inset-0 z-[2] cursor-pointer" aria-label={(en?'Details: ':'상세 보기: ')+(item.displayName||item.name)} onClick={onOpen}/><PluginArtwork item={item}/><div className="grid min-w-0 flex-1 content-center gap-0.5"><div className="flex min-w-0 items-center gap-1.5"><h3 className="truncate text-ui-base font-[650] text-ink">{item.displayName||item.name}</h3>{item.ownerOfficial&&<BadgeCheck className="size-4 shrink-0 text-feature-info-ink" aria-label={en?'Verified publisher':'확인된 게시자'}/>}</div><p className="line-clamp-2 text-ui-xs leading-[1.5] text-muted">{item.summary}</p></div><div className="relative z-[3] ml-auto flex shrink-0 items-center">{item.installed?<span className={stateDotClass(item)} role="img" aria-label={item.host?.state==='needs-setup'?(en?'Setup required':'추가 설정 필요'):item.host?.state==='error'?(en?'Needs attention':'확인 필요'):item.enabled?(en?'Enabled':'활성화됨'):(en?'Disabled':'비활성화됨')}/>:installable(item)?<InstallButton en={en} operation={operation} onInstall={onInstall} onProgress={onProgress}/>:<span className="text-ui-tiny text-muted">{en?'Not installable here':'여기서 설치 불가'}</span>}</div></article>
+ return <article className="relative flex min-w-0 items-center gap-3 py-3.5 text-inherit focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand"><Button variant="bare" className="absolute inset-0 z-[2] cursor-pointer" aria-label={(en?'Details: ':'상세 보기: ')+(item.displayName||item.name)} onClick={onOpen}/><PluginArtwork item={item}/><div className="grid min-w-0 flex-1 content-center gap-0.5"><div className="flex min-w-0 items-center gap-1.5"><h3 className="truncate text-ui-base font-[650] text-ink">{item.displayName||item.name}</h3>{item.ownerOfficial&&<BadgeCheck className="size-4 shrink-0 text-feature-info-ink" aria-label={en?'Verified publisher':'확인된 게시자'}/>}</div><p className="line-clamp-2 text-ui-xs leading-[1.5] text-muted">{item.summary}</p></div><div className="relative z-[3] ml-auto flex shrink-0 items-center">{item.installed?<span className={stateDotClass(item)} role="img" aria-label={item.host?.state==='needs-setup'?(en?'Setup required':'추가 설정 필요'):item.host?.state==='error'?(en?'Needs attention':'확인 필요'):item.enabled?(en?'Enabled':'활성화됨'):(en?'Disabled':'비활성화됨')}/>:installable(item)?<InstallButton en={en} operation={operation} onInstall={onInstall} onProgress={onProgress}/>:null}</div></article>
 }
 function InstallButton({en,operation,onInstall,onProgress}:{en:boolean;operation?:Installation;onInstall:()=>void;onProgress:()=>void}){
  return <Button variant="secondary" className="shrink-0" aria-busy={operation?.status==='running'} onClick={operation&&operation.status!=='completed'?onProgress:onInstall}>{operation?.status==='running'?<LoaderCircle size={15} className="animate-spin"/>:null}{operation?.status==='running'?(en?'Installing':'설치 중'):operation?.status==='failed'?(en?'Check status':'상태 확인'):(en?'Install':'설치')}</Button>
@@ -102,10 +103,9 @@ function PluginDetails({item,en,onBack,onChanged,onInstall,operation,onProgress}
  return <div className={'grid min-h-0 flex-1 overflow-hidden '+(asking?'grid-cols-[minmax(0,1fr)_clamp(360px,31vw,640px)] max-[1050px]:grid-cols-[minmax(0,1fr)_360px] max-[760px]:grid-cols-[minmax(0,1fr)]':'grid-cols-[minmax(0,1fr)]')}><div className={'min-w-0 overflow-auto px-4 pt-4 pb-6 sm:px-6 '+(asking?'max-[760px]:hidden':'')}><nav className="mb-4 flex items-center gap-3 text-ui-base text-muted" aria-label={en?'Plugin navigation':'플러그인 경로'}><Button variant="bare" className="shrink-0 hover:text-ink-soft" onClick={onBack}>{en?'Plugins':'플러그인'}</Button><ChevronRight size={16} className="shrink-0"/><span className="min-w-0 truncate">{item.displayName||item.name}</span></nav><section className="w-full min-w-0"><div className="mb-5 flex flex-wrap items-start gap-5"><PluginArtwork item={item} large/><div className="min-w-0"><h1 className="text-ui-heading font-[720] leading-[1.25] tracking-[-0.03em]">{item.displayName||item.name}</h1><p className="mt-[15px] text-ui-emphasis text-muted">{item.ownerHandle?'@'+item.ownerHandle:item.host?.packageName||'Dominion'} {item.ownerOfficial&&<BadgeCheck className="inline size-5 text-feature-info-ink"/>}</p><p className="mt-3 max-w-[720px] text-ui-emphasis leading-[1.75] text-muted">{item.summary}</p><div className="mt-4 flex flex-wrap items-center gap-2.5">{!item.installed&&installable(item)&&<InstallButton en={en} operation={operation} onInstall={onInstall} onProgress={onProgress}/>}<Button onClick={()=>setAsking(true)}>{en?'Ask about this plugin':'이 플러그인에 대해 질문하기'}</Button>{item.host&&<><Button variant="secondary" disabled={busy} onClick={()=>void action('plugins.setEnabled',{pluginId:item.host!.id,enabled:!item.enabled})}>{item.enabled?(en?'Disable':'비활성화'):(en?'Enable':'활성화')}</Button>{item.host.removable&&<Button variant="secondary" disabled={busy} onClick={()=>void action('plugins.uninstall',{pluginId:item.host!.id})}>{en?'Remove':'제거'}</Button>}<Button variant="secondary" size="icon" aria-label={en?'Plugin settings':'플러그인 설정'} onClick={()=>setSettings(value=>!value)}><Settings size={20}/></Button></>}</div></div></div>
   <Notice message={error||detail.error} onRetry={()=>void detail.reload()}/>{detail.loading&&<p role="status" className="my-4 text-muted">{en?'Loading plugin contents…':'플러그인 구성을 불러오는 중…'}</p>}
   {settings&&item.host&&<PluginConfiguration id={item.host.id} onChanged={onChanged}/>}
-  {!item.installed&&!installable(item)&&<p role="status" className="my-4 text-sm text-muted">{en?'This item cannot be installed here.':'이 항목은 여기서 설치할 수 없어요.'}</p>}
-  {item.connection&&item.installed&&<McpPluginSettings connection={item.connection} onChanged={onChanged} onRemoved={onBack}/>}
+  {item.connection&&item.installed&&<details className="my-4"><summary className="cursor-pointer text-ui-tiny text-muted">{en?'Connection details':'연결 자세히'}</summary><McpPluginSettings connection={item.connection} onChanged={onChanged} onRemoved={onBack}/></details>}
   {item.connection&&!item.installed&&installable(item)&&<p className="my-4 text-sm text-muted">{en?'Install it to connect and use it.':'설치하면 연결해서 쓸 수 있어요.'}</p>}
-  {item.appId&&item.installed&&<SdkExtensionsPanel appId={item.appId}/>}
+  {item.appId&&item.installed&&<details className="my-4"><summary className="cursor-pointer text-ui-tiny text-muted">{en?'More':'더 보기'}</summary><SdkExtensionsPanel appId={item.appId}/></details>}
   {item.nativeKind&&<p className="my-4 text-sm text-muted">{en?'Built-in feature. Manage it in Agents > Channels.':'기본으로 들어 있는 기능이에요. 에이전트 > 채널에서 관리하세요.'}</p>}
   {contents.length>0&&<section className="min-w-0"><h2 className="mb-3 border-b border-divider pb-2 text-ui-lg font-semibold">{en?'Included features':'이 플러그인에 포함된 기능'}</h2>{contents.map(group=><div key={group.name} className="mb-6"><h3 className="mb-3 text-sm text-muted">{group.name} · {group.items.length}</h3><ul className="divide-y divide-divider">{group.items.map((surface,index)=><li key={index} className="py-4"><strong className="text-sm">{typeof surface==='string'?surface:surface.name||('id' in surface?surface.id:undefined)}</strong>{typeof surface!=='string'&&surface.description&&<p className="mt-2 text-sm leading-6 text-muted">{surface.description}</p>}</li>)}</ul></div>)}</section>}
   {detail.value.readme&&<section className="mt-5 min-w-0"><h2 className="mb-3 border-b border-divider pb-2 text-ui-lg font-semibold">{en?'Readme':'소개'}</h2><ChatRichText text={detail.value.readme}/></section>}
