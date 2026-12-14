@@ -400,7 +400,7 @@ export function EnginePanel(){
    <Button variant="primary" size="sm" type="button" disabled={!!busy}
     onClick={()=>void recommend()}>{t('stage.engine.recommend')}</Button>
    <span className="text-ui-tiny text-muted">
-    {t('stage.engine.recommendBasis',{count:installed.value.length})}</span>
+    {t('stage.engine.recommendBasis')}</span>
   </div>
   {result?.honestNoneKo&&<p role="status"
    className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-ui-xs text-amber-900">
@@ -428,7 +428,7 @@ export function EnginePanel(){
   </div>)}
   <div className="mt-3 border-t border-divider-soft pt-3">
    <h3 className="text-ui-xs font-bold">
-    {t('stage.license.title',{count:licenses.value.length})}</h3>
+    {t('stage.license.title')}</h3>
    {licenses.value.length
     ?<div className="mt-1 divide-y divide-divider-soft">
       {licenses.value.slice(0,10).map(item=><div key={item.id}
@@ -1050,15 +1050,11 @@ export function GoldenPanel(){
     <div className="mt-1 max-h-72 divide-y divide-divider-soft overflow-auto">
      {report.cases.map(item=><div key={item.caseId}
       className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
-      <strong className="min-w-0 flex-1 break-all">{item.caseId}</strong>
-      <span>{item.stratumKo}</span>
+      <strong className="min-w-0 flex-1">{item.stratumKo}</strong>
       <span className="font-semibold">
        {item.skipped?t('stage.golden.caseSkipped')
         :item.passAll?t('stage.golden.casePassed')
         :t('stage.golden.caseFailed')}</span>
-      {!item.skipped&&<span>
-       {t('stage.golden.caseLine',
-        {successes:item.successes??0,trials:item.trials??0})}</span>}
       {item.evidenceKo&&<span className="w-full text-ui-tiny opacity-80">
        {item.evidenceKo}</span>}
      </div>)}

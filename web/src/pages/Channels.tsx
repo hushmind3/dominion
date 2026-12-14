@@ -42,9 +42,6 @@ export function ChannelsPanel({embedded=false}:{embedded?:boolean}={}){
  const filtered=useMemo(()=>
   visibleChannelCatalog(registry.value,byKind,query,category,onlyConfigured),
   [registry.value,byKind,query,category,onlyConfigured])
- const connected=channels.value.filter(channel=>channel.status==='connected').length
- const outbound=channels.value.filter(channel=>channel.status==='outbound_ready').length
- const ready=registry.value.filter(entry=>entry.available).length
  const openEditor=(entry:ChannelEntry,existing?:ChannelBinding)=>{
   if(!entry.available)return
   const record:ChannelDraft=existing?{...existing}:{
@@ -100,12 +97,6 @@ export function ChannelsPanel({embedded=false}:{embedded?:boolean}={}){
  return <div className={embedded?'w-full min-w-0':'w-full px-4 py-3'}>
   {!embedded&&header}
   <>
-   <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-ui-xs text-muted" role="status">
-    <span>{t('conn.platforms')} <strong className="text-ink">{registry.value.length}</strong></span>
-    <span>{t('conn.code')} <strong className="text-ink">{ready}</strong></span>
-    <span>{t('conn.connected')} <strong className="text-ink">{connected}</strong></span>
-    <span>{t('conn.outbound')} <strong className="text-ink">{outbound}</strong></span>
-   </p>
    {registry.error&&<Notice message={t('conn.catalogUnavailable')}/>}
    {channels.error&&<Notice message={channels.error}/>}
    {error&&!editor&&<Notice message={error}/>}

@@ -7,12 +7,12 @@ import {ProviderPresetGrid,type PresetGridItem} from './ProviderPresetGrid'
 import {RegisteredProviders,Segmented} from './modelHubSections'
 import {type AccountView,type CatalogView,type PresetCategory,type ProviderPreset,type Tab} from './providerPresets'
 
-export function ModelHubHeader({tabs,tab,catalogView,accountView,query,category,onTab,onCatalogView,onAccountView,onAdd,onQuery,onCategory}:{tabs:Array<{id:Tab;label:string;count?:number}>;tab:Tab;catalogView:CatalogView;accountView:AccountView;query:string;category:'all'|PresetCategory;onTab:(tab:Tab)=>void;onCatalogView:(view:CatalogView)=>void;onAccountView:(view:AccountView)=>void;onAdd:()=>void;onQuery:(value:string)=>void;onCategory:(value:'all'|PresetCategory)=>void}){
+export function ModelHubHeader({tabs,tab,catalogView,accountView,query,category,onTab,onCatalogView,onAccountView,onAdd,onQuery,onCategory}:{tabs:Array<{id:Tab;label:string}>;tab:Tab;catalogView:CatalogView;accountView:AccountView;query:string;category:'all'|PresetCategory;onTab:(tab:Tab)=>void;onCatalogView:(view:CatalogView)=>void;onAccountView:(view:AccountView)=>void;onAdd:()=>void;onQuery:(value:string)=>void;onCategory:(value:'all'|PresetCategory)=>void}){
  useLocale()
  return <>
   <div className="mb-3 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1">
    <nav aria-label={tx('models.model.management.01baf3')} className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
-    {tabs.map(item=><Button variant="bare" key={item.id} type="button" aria-current={tab===item.id?'page':undefined} onClick={()=>onTab(item.id)} className={'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(tab===item.id?'bg-brand text-white':'text-muted-strong hover:bg-surface-warm')}>{item.label}{item.count!==undefined&&<span className={'rounded px-1.5 py-0.5 text-ui-micro '+(tab===item.id?'bg-white/20':'bg-divider-soft text-muted')}>{item.count}</span>}</Button>)}
+    {tabs.map(item=><Button variant="bare" key={item.id} type="button" aria-current={tab===item.id?'page':undefined} onClick={()=>onTab(item.id)} className={'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(tab===item.id?'bg-brand text-white':'text-muted-strong hover:bg-surface-warm')}>{item.label}</Button>)}
    </nav>
 {tab==='catalog'&&<Segmented label={tx('models.catalog.da140d')} value={catalogView} onChange={onCatalogView} options={[{id:'free',label:tx('models.free.9caae3')},{id:'browse',label:tx('models.providers.a83764')},{id:'huggingface',label:tx('models.hugging.face.f48071')}]}/>}
   {tab==='account'&&<Segmented label={tx('models.account.connection.61fc1c')} value={accountView} onChange={onAccountView} options={[{id:'cloud',label:tx('models.cloud.66455e')},{id:'oauth',label:tx('models.account.authentication.9d784e')},{id:'connect',label:tx('models.provider.connection.1673a2')}]}/>}
@@ -27,11 +27,11 @@ export function MineSection({providers,presets,allProviders,counts,savedId,onPro
  useLocale()
  const visibleProviders=providers,visiblePresets=presets
  return <section className="rounded-2xl border border-divider bg-surface p-5 shadow-quiet">
-   <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="m-0 text-ui-base font-semibold text-ink-soft">{tx('models.registered.connections.d18c2b')}</h2><span className="text-ui-tiny text-muted">{tx('models.v0.connections.5ce993',{v0:visibleProviders.length})}</span></div>
+   <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="m-0 text-ui-base font-semibold text-ink-soft">{tx('models.registered.connections.d18c2b')}</h2></div>
 
    <RegisteredProviders providers={visibleProviders} counts={counts} savedId={savedId} onProbe={onProbe} onSettings={onSettings}/>
 
-   <div><h3 className="m-0 flex min-h-9 items-center text-ui-xs font-medium text-muted">{tx('models.providers.and.runners.you.can.connect.v0.d92c9d',{v0:visiblePresets.length})}</h3>
+   <div><h3 className="m-0 flex min-h-9 items-center text-ui-xs font-medium text-muted">{tx('models.providers.and.runners.you.can.connect.v0.d92c9d')}</h3>
    <ProviderPresetGrid presets={visiblePresets} providers={allProviders} onOpen={onOpen} onRegister={onRegister} showEndpoint endpointOutdated={endpointOutdated} endpointOutdatedText={t('models.endpointOutdated')}/>
    </div>
 

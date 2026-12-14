@@ -957,3 +957,23 @@ test('stage26 consumer id and number guards',()=>{
  const team=read('../src/components/TeamWorkflowPanel.tsx')
  assert.doesNotMatch(team,/prompt\|\|job\.id|:step\.id/)
 })
+
+// Front stage27: channels, plugin contents, live reasoning, remote workers,
+// engine/license/golden panels and model hub show no count numbers, raw
+// surface/case ids or per-minute/recognized tallies.
+test('stage27 consumer id and number guards',()=>{
+ const channels=read('../src/pages/Channels.tsx')
+ assert.doesNotMatch(channels,/conn\.platforms|registry\.value\.length\}<\/strong>/)
+ const catalog=read('../src/pages/extensions/PluginCatalog.tsx')
+ assert.doesNotMatch(catalog,/group\.items\.length\}<\/h3>|surface\.id/)
+ const live=read('../src/pages/chat/LiveTurn.tsx')
+ assert.doesNotMatch(live,/thought\.length\.toLocaleString/)
+ const remote=read('../src/components/RemoteWorkPanel.tsx')
+ assert.doesNotMatch(remote,/registered\.workers\.4fd1ab'\} \(\{workers\.value\.length\}\)/)
+ const stage=read('../src/components/StageHijPanels.tsx')
+ assert.doesNotMatch(stage,/recommendBasis',\{count|license\.title',\{count|item\.caseId\}<\/strong>|stage\.golden\.caseLine/)
+ const header=read('../src/features/models/modelHubHeader.tsx')
+ assert.doesNotMatch(header,/item\.count|visibleProviders\.length|visiblePresets\.length/)
+ const sections=read('../src/features/models/modelHubSections.tsx')
+ assert.doesNotMatch(sections,/registeredList',\{count|models\.perMinute|recognized',\{count/)
+})

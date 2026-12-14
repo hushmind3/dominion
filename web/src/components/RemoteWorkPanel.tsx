@@ -123,7 +123,7 @@ export function RemoteWorkPanel(){
    </div>}
    <section className="rounded-xl border border-divider bg-white p-3">
     <button type="button" className="flex w-full justify-between text-left text-ui-xs font-bold" aria-expanded={showWorkers} onClick={()=>setShowWorkers(v=>!v)}>
-     {tx('remotework.registered.workers.4fd1ab')} ({workers.value.length}) {showWorkers?'▴':'▾'}
+     {tx('remotework.registered.workers.4fd1ab')} {showWorkers?'▴':'▾'}
     </button>
     {showWorkers&&<div className="mt-3 space-y-2">
      <form onSubmit={event=>{event.preventDefault();register()}} className="flex flex-wrap gap-2">

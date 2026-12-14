@@ -296,7 +296,7 @@ export function ModelHub(){
  // surface is never buried, then my models, discovery, connections.
  const tabs:Array<{id:Tab;label:string;count?:number}>= [
   {id:'account',label:tx('models.account.cloud.c1a6f9')},
-  {id:'mine',label:tx('models.my.models.8cc49e'),count:providers.value.length},
+  {id:'mine',label:tx('models.my.models.8cc49e')},
   {id:'catalog',label:tx('models.find.models.f8c704')},
   {id:'connect',label:tx('models.connections.901e3a')},
  ]
