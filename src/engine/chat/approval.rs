@@ -179,17 +179,61 @@ pub(super) fn admission_finish(state: &AppState, id: u64, ok: bool, unknown: boo
     }
 }
 
+/// Loop30 tool-specific probe: read back the intended effect.
+/// Only an exact content match proves Applied; a missing or different
+/// file is StillUnknown, never NotApplied — an empty readback is not
+/// proof nothing happened, and a later edit must not be guessed away.
+fn probe_outcome(
+    state: &AppState,
+    probe: &dominion_foundation::admission::ProbeDue,
+) -> dominion_foundation::admission::ProbeOutcome {
+    use dominion_foundation::admission::ProbeOutcome;
+    if !matches!(probe.tool.as_str(), "workspace_write" | "file_write") {
+        return ProbeOutcome::StillUnknown;
+    }
+    let Ok(args) = serde_json::from_slice::<Value>(&probe.args) else {
+        return ProbeOutcome::StillUnknown;
+    };
+    let (Some(path), Some(content)) = (args["path"].as_str(), args["content"].as_str()) else {
+        return ProbeOutcome::StillUnknown;
+    };
+    let rel = std::path::Path::new(path);
+    if rel.is_absolute()
+        || rel
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return ProbeOutcome::StillUnknown;
+    }
+    match std::fs::read(state.config.workspace.join(rel)) {
+        Ok(bytes) if bytes == content.as_bytes() => ProbeOutcome::Applied,
+        _ => ProbeOutcome::StillUnknown,
+    }
+}
+
 /// Reconciliation probes due for Unknown admissions. Claiming advances
-/// each schedule, so the maintenance tick audits each due probe once
-/// per backoff window. The audit record is the surface a person (or a
-/// tool-specific prober) resolves from; nothing auto-retries.
+/// each schedule, so the maintenance tick probes each due entry once
+/// per backoff window and records the outcome; nothing auto-retries.
 pub(super) fn claim_due_probes(state: &AppState) -> usize {
+    use dominion_foundation::admission::ProbeOutcome;
     let due = state.admission.lock().unwrap().claim_due_probes(now_ms());
     for probe in &due {
+        let outcome = probe_outcome(state, probe);
+        let label = match outcome {
+            ProbeOutcome::Applied => "applied",
+            ProbeOutcome::NotApplied => "not_applied",
+            ProbeOutcome::StillUnknown => "still_unknown",
+        };
+        let _ = state
+            .admission
+            .lock()
+            .unwrap()
+            .resolve_unknown(probe.id, outcome, now_ms());
         state.store.audit("admission.probe_due", json!({
             "admissionId": probe.id, "tool": probe.tool,
             "attempts": probe.attempts,
             "unknownSinceMs": probe.unknown_since_ms,
+            "outcome": label,
         }));
     }
     due.len()
@@ -823,6 +867,31 @@ mod tests {
             state.admission.lock().unwrap().state(id),
             Some(dominion_foundation::admission::AdmissionState::Succeeded)
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn probe_readback_resolves_only_on_exact_match() {
+        use dominion_foundation::admission::AdmissionState;
+        let dir = std::env::temp_dir().join(format!("dominion-probe-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = crate::config::Config {
+            port: 0, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone(),
+        };
+        let state = AppState::new(config.clone(), crate::db::Store::open(&config.db_path()).unwrap(), Vault::open(&config.key_path()));
+        // Applied: file already holds exactly the admitted content.
+        std::fs::write(dir.join("a.txt"), "done").unwrap();
+        let (id, _) = admission_commit(&state, "op-a", "workspace_write",
+            &json!({"path": "a.txt", "content": "done"})).unwrap();
+        state.admission.lock().unwrap().mark_unknown(id, 0).unwrap();
+        assert_eq!(claim_due_probes(&state), 1);
+        assert_eq!(state.admission.lock().unwrap().state(id), Some(AdmissionState::Succeeded));
+        // Missing file is not proof of non-application: stays Unknown.
+        let (id2, _) = admission_commit(&state, "op-b", "workspace_write",
+            &json!({"path": "missing.txt", "content": "x"})).unwrap();
+        state.admission.lock().unwrap().mark_unknown(id2, 0).unwrap();
+        assert_eq!(claim_due_probes(&state), 1);
+        assert_eq!(state.admission.lock().unwrap().state(id2), Some(AdmissionState::Unknown));
         let _ = std::fs::remove_dir_all(dir);
     }
 

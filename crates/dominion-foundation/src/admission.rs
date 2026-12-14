@@ -115,6 +115,9 @@ struct Entry {
 pub struct ProbeDue {
     pub id: AdmissionId,
     pub tool: String,
+    /// Exact admitted argument bytes, so a tool-specific prober can
+    /// read back the intended effect without asking the model again.
+    pub args: Vec<u8>,
     pub attempts: u32,
     pub unknown_since_ms: u64,
 }
@@ -345,6 +348,7 @@ impl AdmissionStore {
                 due.push(ProbeDue {
                     id,
                     tool: e.tool.clone(),
+                    args: e.args.clone(),
                     attempts: e.probe_attempts,
                     unknown_since_ms: e.unknown_since_ms.unwrap_or(now_ms),
                 });
