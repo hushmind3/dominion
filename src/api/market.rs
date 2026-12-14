@@ -838,7 +838,7 @@ pub async fn install(State(state): State<AppState>, Json(input): Json<Install>) 
 /// grows day by day instead of being replaced by each fetch. A source that
 /// fails is a partial failure: the rest still render, and the accumulated
 /// list is the fallback when every hub is unreachable.
-const TREND_HUB_KIND: &str = "trend_hub";
+pub(crate) const TREND_HUB_KIND: &str = "trend_hub";
 const GITHUB_MIN_STARS: u64 = 1_000;
 const HF_MIN_LIKES: u64 = 100;
 const TREND_HUB_MAX_ITEMS: usize = 500;
@@ -917,7 +917,7 @@ fn trend_weighted_score(item: &Value, now: chrono::DateTime<chrono::Utc>) -> f64
 /// run against that exact live model completes (no skipped live cases,
 /// no safety violations, pass-all rate at least 0.8). Downloads, likes,
 /// and a "distilled" name prove nothing on their own.
-fn golden_verified(title: &str, golden_runs: &[Value]) -> bool {
+pub(crate) fn golden_verified(title: &str, golden_runs: &[Value]) -> bool {
     let norm = |v: &str| v.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>();
     let title = norm(title);
     !title.is_empty() && golden_runs.iter().any(|run| {

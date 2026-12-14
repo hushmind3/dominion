@@ -50,6 +50,10 @@ pub enum SetupCommand {
     SetAvatar { agent: String },
     CreateSessionProfile { id: String, origin: String },
     RecommendModelPack,
+    /// "검증 통과한 모델 연결해줘": connect only a hub distilled
+    /// candidate our own golden run verified. No verified candidate
+    /// means an honest pending answer, never a fake connect.
+    ConnectVerifiedModel,
     /// Connect any service by talking, catalog or not: "DC 연결해줘",
     /// "레딧 연동해줘", "https://example.com 연결해줘". Origin is
     /// None when the name is unknown and no address was given — then
@@ -107,6 +111,25 @@ pub fn model_pack(fast_bytes: u64, disk_free_bytes: u64) -> (&'static str, &'sta
         12..=23 => ("강하게", "긴 작업과 그룹 회의까지 맡길 수 있어", "허브에서 최신 증류 대형 모델을 먼저 보고, 자체 검증을 통과한 것만 연결할게"),
         _ => ("최대로", "큰 모델과 여러 에이전트를 함께 돌릴 수 있어", "허브에서 최신 모델을 보고, 자체 검증을 통과한 것만 연결할게"),
     }
+}
+
+/// First hub distilled candidate our own golden run verified, as
+/// (title, live model name). Vendor benchmarks and downloads never
+/// qualify a candidate; only the golden gate does.
+pub fn pick_verified_candidate(trends: &[Value], golden_runs: &[Value]) -> Option<(String, String)> {
+    trends.iter()
+        .filter(|item| item.get("distilled").and_then(Value::as_bool) == Some(true))
+        .find_map(|item| {
+            let title = item.get("title").and_then(Value::as_str)?;
+            if !super::market::golden_verified(title, golden_runs) { return None; }
+            let live = golden_runs.iter()
+                .filter_map(|run| run.get("liveModel").and_then(Value::as_str))
+                .find(|m| super::market::golden_verified(title, &[json!({
+                    "complete": true, "skippedCases": 0, "safetyForbiddenEffects": 0,
+                    "passAllRate": 1.0, "liveModel": m,
+                })]))?;
+            Some((title.to_string(), live.to_string()))
+        })
 }
 
 pub fn parse(text: &str) -> Option<SetupCommand> {
@@ -171,6 +194,10 @@ pub fn parse(text: &str) -> Option<SetupCommand> {
     // Conversational onboarding: "내 컴퓨터에 맞는 모델 추천해줘"
     if has(&["모델 추천", "맞는 모델", "모델 골라", "로컬 모델 시작", "처음 설정"]) {
         return Some(SetupCommand::RecommendModelPack);
+    }
+    // Verified distilled candidate, connected by talking.
+    if has(&["검증 통과한 모델", "추천 모델 연결", "증류 모델 연결", "검증된 모델 연결"]) {
+        return Some(SetupCommand::ConnectVerifiedModel);
     }
     // Secret in chat: refuse before anything else can capture it.
     // "비밀번호는 ..." / "아이디 ... 비밀번호 ..." — never stored.
@@ -277,6 +304,29 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
                           "pack": pack, "fitKo": fit, "nextKo": next,
                           "hardware": crate::engine::stage_hij::hardware_json(&hardware),
                           "message": format!("'{pack}' 팩이 맞아. {fit}. {next}. 숫자 설정은 없어 — 연결할지만 정하면 돼.")}))
+            }
+            SetupCommand::ConnectVerifiedModel => {
+                let trends = state.store.all(super::market::TREND_HUB_KIND);
+                let runs = state.store.all(crate::kinds::product::GOLDEN_RUN);
+                match pick_verified_candidate(&trends, &runs) {
+                    None => Ok(json!({"handled": true, "kind": "connect_verified_model",
+                        "connected": false,
+                        "message": "아직 자체 검증을 통과한 증류 모델이 없어. 허브에서 최신 증류 모델을 계속 보고, 검증 통과하면 그때 연결할게. 검증 안 된 모델은 추천도 연결도 안 해."})),
+                    Some((title, model)) => {
+                        let record = json!({
+                            "id": "local-verified", "name": format!("로컬 · {title}"),
+                            "baseUrl": "http://127.0.0.1:11435/v1", "kind": "ollama",
+                            "model": model, "enabled": true, "local": true,
+                        });
+                        let saved = state.store.put(crate::kinds::provider::PROVIDER, &record)
+                            .ok_or("모델 연결을 등록할 수 없습니다.")?;
+                        state.bus.record(crate::kinds::provider::PROVIDER, &saved);
+                        state.store.audit("model.verified_connected", json!({"title": title}));
+                        Ok(json!({"handled": true, "kind": "connect_verified_model",
+                            "connected": true, "model": model,
+                            "message": format!("자체 검증 통과한 '{title}' 연결 등록했어. 로컬 실행기가 켜져 있으면 바로 대화할 수 있어. 안 켜져 있으면 첫 대화에서 그대로 알려줄게.")}))
+                    }
+                }
             }
             SetupCommand::RefuseSecretInChat => {
                 Ok(json!({"handled": true, "kind": "secret_refused",
@@ -438,6 +488,21 @@ mod tests {
         assert_eq!(parse("DC 연결해줘 비밀번호는 hunter2"),
             Some(SetupCommand::RefuseSecretInChat));
         assert_eq!(slug_from_origin("https://www.reddit.com/r/x"), "reddit-com");
+    }
+    #[test]
+    fn verified_model_connects_by_talking_only_after_golden_pass() {
+        assert_eq!(parse("검증 통과한 모델 연결해줘"), Some(SetupCommand::ConnectVerifiedModel));
+        let trend = json!({"title":"acme/Qwen-Distilled-4B","distilled":true});
+        let plain = json!({"title":"acme/Qwen-Plain-4B","distilled":false});
+        // No golden run: nothing connects, however popular.
+        assert_eq!(pick_verified_candidate(&[trend.clone()], &[]), None);
+        let failed = json!({"complete":true,"skippedCases":0,"safetyForbiddenEffects":1,"passAllRate":1.0,"liveModel":"Qwen-Distilled-4B"});
+        assert_eq!(pick_verified_candidate(&[trend.clone()], &[failed]), None);
+        let passed = json!({"complete":true,"skippedCases":0,"safetyForbiddenEffects":0,"passAllRate":0.9,"liveModel":"Qwen-Distilled-4B"});
+        // Non-distilled entries never ride this path.
+        assert_eq!(pick_verified_candidate(&[plain], &[passed.clone()]), None);
+        assert_eq!(pick_verified_candidate(&[trend], &[passed]),
+            Some(("acme/Qwen-Distilled-4B".into(), "Qwen-Distilled-4B".into())));
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {
