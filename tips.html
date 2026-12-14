@@ -94,6 +94,7 @@
 
   /* tabs hub */
   .tips-head { padding-top: 52px; }
+  .tips-head, .tips-tabs { max-width: 780px; }
   .tips-head .eyebrow { display: flex; flex-wrap: wrap; gap: 8px 10px; color: var(--dim); font-size: 12px; letter-spacing: .12em; font-weight: 700; }
   .tips-head h1 { font-size: clamp(30px, 5vw, 42px); line-height: 1.18; margin: 10px 0 8px; }
   .tips-head .sub { margin: 0; color: var(--muted); font-size: 15px; }
@@ -172,7 +173,7 @@
     <p class="sub">직접 써 보고 확인한 것만 짧게 정리했습니다. 위 탭에서 주제를 고르세요.</p>
   </div>
 
-  <div class="wrap">
+  <div class="wrap tips-tabs">
     <!-- 주제를 하나 더 붙일 때: 아래 <a class="subtab"> 한 줄과
          <section class="tabpanel" id="원하는해시" data-panel="원하는해시"> 블록을 같은 이름으로 추가하면 끝. -->
     <nav class="subtabs" role="tablist" aria-label="팁 주제">
