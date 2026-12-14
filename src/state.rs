@@ -60,6 +60,9 @@ pub struct AppState {
     pub payload_guard: Arc<Mutex<dominion_foundation::payload_session::PayloadGuard>>,
     pub secret_registry: Arc<Mutex<dominion_foundation::secret_registry::SecretRegistry>>,
     pub coverage_store: Arc<dominion_foundation::coverage_store::CoverageStore>,
+    /// Tool-call admission store (loop27): approved argument bytes are
+    /// held server-side and committed exactly once at execution.
+    pub admission: Arc<Mutex<dominion_foundation::admission::AdmissionStore>>,
 }
 
 impl AppState {
@@ -143,6 +146,9 @@ impl AppState {
             payload_guard,
             secret_registry,
             coverage_store,
+            admission: Arc::new(Mutex::new(
+                dominion_foundation::admission::AdmissionStore::new(1024 * 1024),
+            )),
         }
     }
 

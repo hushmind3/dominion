@@ -133,6 +133,45 @@ fn consume_decision(state: &AppState, id: &str, execution_id: &str, operation_id
         .is_some()
 }
 
+
+/// Loop27 admission live wiring: after permission allows a call, the
+/// exact canonical argument bytes are admitted and committed once.
+/// The executor runs the committed bytes, never a re-supplied copy, so
+/// what was approved is what runs. A replay of the same operation id
+/// fails closed instead of double-applying a side effect.
+pub(super) fn admission_commit(
+    state: &AppState,
+    operation_id: &str,
+    tool: &str,
+    args: &Value,
+) -> Result<(u64, Value), String> {
+    let bytes = canonical_json(args).into_bytes();
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let mut store = state.admission.lock().unwrap();
+    store.sweep_expired(now_ms);
+    let id = store
+        .admit(operation_id, tool, bytes, now_ms, 600_000)
+        .map_err(|e| format!("admission refused: {e:?}"))?;
+    let committed = store
+        .commit(id)
+        .map_err(|e| format!("admission commit refused: {e:?}"))?;
+    let parsed: Value = serde_json::from_slice(&committed.args)
+        .map_err(|e| format!("admitted args unreadable: {e}"))?;
+    Ok((id, parsed))
+}
+
+pub(super) fn admission_finish(state: &AppState, id: u64, ok: bool, unknown: bool) {
+    let mut store = state.admission.lock().unwrap();
+    if unknown {
+        let _ = store.mark_unknown(id);
+    } else {
+        let _ = store.finish(id, ok);
+    }
+}
+
 pub(super) fn close_pending_approvals(state: &AppState, session_id: &str) {
     let pending = match state.store.pending_approvals() {
         Ok(rows) => rows,
@@ -741,6 +780,27 @@ mod tests {
         ).unwrap().is_empty());
         drop(state);
         let _=std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn admission_commit_runs_exact_bytes_once() {
+        let dir = std::env::temp_dir().join(format!("dominion-admission-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = crate::config::Config {
+            port: 0, data_dir: dir.clone(), web_dir: dir.join("web"), workspace: dir.clone(),
+        };
+        let state = AppState::new(config.clone(), crate::db::Store::open(&config.db_path()).unwrap(), Vault::open(&config.key_path()));
+        let args = json!({"b":2,"a":1});
+        let (id, committed) = admission_commit(&state, "op-1", "workspace_write", &args).unwrap();
+        assert_eq!(committed, args);
+        // Replay of the same operation cannot commit twice.
+        assert!(admission_commit(&state, "op-1", "workspace_write", &args).is_err());
+        admission_finish(&state, id, true, false);
+        assert_eq!(
+            state.admission.lock().unwrap().state(id),
+            Some(dominion_foundation::admission::AdmissionState::Succeeded)
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

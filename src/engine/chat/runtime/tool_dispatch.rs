@@ -463,6 +463,7 @@ pub(super) async fn dispatch_tool_call(
         )
         .ok_or("도구 실행 시작을 저장할 수 없습니다.")?;
     let mut file_observation = None;
+    let mut admission_id: Option<u64> = None;
     let (result, ok) = if !role_admitted {
         let error="위임 역할에 허용되지 않는 도구 또는 명령입니다.";
         let _=tx.send(json!({"type":"tool_error","name":call.name,
@@ -492,6 +493,15 @@ pub(super) async fn dispatch_tool_call(
         }));
         (value, false)
     } else if allowed {
+        // Loop27: commit the admitted argument bytes exactly once and
+        // execute those bytes. Replay/conflict fails closed.
+        let admitted = crate::engine::chat::approval::admission_commit(
+            state, &operation_id, &call.name, &arguments,
+        );
+        let arguments = match &admitted {
+            Ok((id, parsed)) => { admission_id = Some(*id); parsed.clone() }
+            Err(_) => arguments.clone(),
+        };
         let context = ToolContext {
             workspace: &state.config.workspace,
             store: &state.store,
@@ -501,7 +511,9 @@ pub(super) async fn dispatch_tool_call(
             tools_enabled: request.tools_enabled,
             tools_execution_enabled: request.tools_execution_enabled,
         };
-        let outcome = if let Some(error) = bridge_error.as_ref() {
+        let outcome = if let Err(error) = &admitted {
+            Err(error.clone())
+        } else if let Some(error) = bridge_error.as_ref() {
             Err(error.clone())
         } else if session["delegationWorkspace"].is_object()&&(call.name.starts_with("mcp__")||matches!(call.name.as_str(),"github_api"|"github_file_read"|"github_file_update"|"browser_control")){
             Err("격리 위임 작업에서는 외부 변경 도구를 실행할 수 없습니다.".into())
@@ -570,6 +582,10 @@ pub(super) async fn dispatch_tool_call(
         (json!({ "error": "Denied by the user" }), false)
     };
 
+    if let Some(id) = admission_id {
+        let unknown = result.get("outcomeUnknown").and_then(Value::as_bool) == Some(true);
+        crate::engine::chat::approval::admission_finish(state, id, ok, unknown);
+    }
     {
         let mut counters = metrics.lock().unwrap();
         counters.tool_calls += 1;
