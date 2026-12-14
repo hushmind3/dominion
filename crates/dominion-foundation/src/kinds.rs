@@ -181,6 +181,9 @@ pub mod resident {
     pub const RESIDENT_INBOX: &str = "resident_inbox";
     pub const RESIDENT_TIMER: &str = "resident_timer";
     pub const RESIDENT_REPORT: &str = "resident_report";
+    pub const RESIDENT_OUTBOX: &str = "resident_outbox";
+    pub const RELAY_DEVICE: &str = "relay_device";
+    pub const RELAY_PAIRING: &str = "relay_pairing";
 }
 
 pub mod product {
@@ -236,6 +239,7 @@ pub const ALL: &[&str] = &[
     infrastructure::CAPABILITY, infrastructure::WEBHOOK,
     engine_adapter::ENGINE_LICENSE, engine_adapter::ENGINE_PROMOTION,
     resident::RESIDENT_INBOX, resident::RESIDENT_TIMER, resident::RESIDENT_REPORT,
+    resident::RESIDENT_OUTBOX, resident::RELAY_DEVICE, resident::RELAY_PAIRING,
     product::INSTALL_STATE, product::GOLDEN_RUN,
 ];
 

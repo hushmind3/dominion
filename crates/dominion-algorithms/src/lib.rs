@@ -27,3 +27,4 @@ pub mod learning_loop;
 pub mod engine_adapter;
 pub mod resident;
 pub mod productization;
+pub mod golden_runner;

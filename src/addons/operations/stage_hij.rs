@@ -437,6 +437,9 @@ pub fn ingest_inbox(state: &AppState, body: &Value) -> Result<Value, String> {
         "receivedAt": now,
         "expiresAt": event.expires_at,
         "risky": risky,
+        // Instruction text when the source carried one (phone relay);
+        // absent for timer/monitor events, which are hash-only.
+        "text": body["text"].as_str(),
         "status": "queued",
     });
     state
@@ -540,8 +543,15 @@ pub fn resident_tick(state: &AppState, body: &Value) -> Value {
         WakeDecision::ReportSourceError { .. } => ("모니터 소스 실패를 보고", 0, false),
         WakeDecision::BudgetExhausted => ("상주 예산 소진 · 긴급 감시만 유지", 0, false),
     };
+    let canary = if bool_field(body, "canary") {
+        Some(golden_canary_json(state))
+    } else {
+        None
+    };
     let report = json!({
         "id": format!("tick-{now}-{}", uuid::Uuid::new_v4()),
+        "canaryPassed": canary.as_ref().map(|value| value["canaryPassed"].clone()),
+        "canary": canary,
         "at": now,
         "decisionKo": decision_ko,
         "modelCalls": model_calls,
@@ -822,22 +832,19 @@ pub fn install_transition_json(state: &AppState, body: &Value) -> Result<Value, 
 }
 
 pub fn golden_registry_json() -> Value {
-    let registry = golden_registry();
-    json!({
-        "total": registry.len(),
-        "heldOut": registry.iter().filter(|case| case.held_out).count(),
-        "cases": registry.iter().map(|case| json!({
-            "id": case.id,
-            "stratumKo": case.stratum.label_ko(),
-            "titleKo": case.title_ko,
-            "heldOut": case.held_out,
-            "source": case.source,
-            "requiredTrials": case.stratum.required_trials(),
-            "forbiddenEffectsKo": case.forbidden_effects_ko,
-            "budgetTokens": case.budget_tokens,
-        })).collect::<Vec<_>>(),
-        "gateKo": "회귀 전부-성공률 하락, 안전 층 금지 효과 1건, 비용 중앙값 20% 상승 중 하나라도 있으면 머지를 막습니다.",
-    })
+    crate::addons::golden_runner::registry_json()
+}
+
+/// Execute the golden cases (deterministic cores; live-model cases are
+/// skipped and counted, never faked). See operations::golden_runner.
+pub fn golden_run_json(state: &AppState, body: &Value) -> Value {
+    crate::addons::golden_runner::run_json(state, body)
+}
+
+/// Canary execution path: known-answer deterministic subset, one trial
+/// per stratum, through the real cores.
+pub fn golden_canary_json(state: &AppState) -> Value {
+    crate::addons::golden_runner::canary_json(state)
 }
 
 pub fn golden_evaluate_json(state: &AppState, body: &Value) -> Value {

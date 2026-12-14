@@ -89,3 +89,11 @@ pub async fn golden_registry() -> Json<Value> {
 pub async fn golden_evaluate(State(state): State<AppState>, Json(body): Json<Value>) -> Json<Value> {
     Json(stage_hij::golden_evaluate_json(&state, &body))
 }
+
+pub async fn golden_run(State(state): State<AppState>, Json(body): Json<Value>) -> Json<Value> {
+    Json(stage_hij::golden_run_json(&state, &body))
+}
+
+pub async fn golden_canary(State(state): State<AppState>) -> Json<Value> {
+    Json(stage_hij::golden_canary_json(&state))
+}

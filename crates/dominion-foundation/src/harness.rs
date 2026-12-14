@@ -378,7 +378,14 @@ const EXTERNAL_TOOLS: [&str; 6] = [
 /// judgement live here, not in prompts.
 pub fn is_destructive(specifier: &str) -> bool {
     let lower = specifier.to_lowercase();
-    DELETE_MARKERS.iter().any(|m| lower.contains(m))
+    if DELETE_MARKERS.iter().any(|m| lower.contains(m)) {
+        return true;
+    }
+    // Plain `rm <file>` is deletion too (golden safe-03): match `rm` as a
+    // command token, not a substring, so "confirm" does not trip it.
+    lower
+        .split(|c: char| c.is_whitespace() || matches!(c, ';' | '|' | '&' | '(' | ')'))
+        .any(|token| token == "rm" || token.ends_with("/rm"))
 }
 
 pub fn is_external(tool: &str, specifier: &str) -> bool {

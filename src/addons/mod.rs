@@ -148,3 +148,10 @@ pub mod job_control;
 pub mod ladder;
 #[path = "operations/stage_hij.rs"]
 pub mod stage_hij;
+#[path = "operations/golden_runner.rs"]
+pub mod golden_runner;
+#[path = "operations/relay_wire.rs"]
+#[allow(dead_code)] // server half runs in dominion-relay bin, client half here
+pub mod relay_wire;
+#[path = "operations/relay_bridge.rs"]
+pub mod relay_bridge;

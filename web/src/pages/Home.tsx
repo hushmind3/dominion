@@ -2,6 +2,7 @@ import {Activity,ArrowRight,MessageSquare,Workflow} from 'lucide-react'
 import {Button,PageContainer} from '../components/Primitives'
 import {ExecutionMonitor} from '../components/ExecutionMonitor'
 import {NativeAgentPanel} from '../components/NativeAgentPanel'
+import {ControlInboxPanel} from '../components/StageHijPanels'
 import {useRemote} from '../components/UI'
 import {StatusPill} from '../components/StatusPill'
 import {t,useLocale,formatDateTime,jobKindLabel} from '../i18n'
@@ -56,6 +57,7 @@ export function HomePage({navigate,pendingApprovals=0}:{navigate:(page:Destinati
    </Button>)}
   </section>
   {recentChats.length>0&&<section className="mt-4 rounded-xl border border-divider bg-white"><div className="border-b border-divider-soft px-4 py-3"><h2 className="text-ui-sm font-bold">{t('dashboard.recentChats')}</h2><p className="mt-1 text-ui-tiny text-muted">{t('dashboard.recentChats.desc')}</p></div><div className="grid gap-1 p-2 sm:grid-cols-2">{recentChats.map(chat=><Button key={chat.id} type="button" onClick={()=>navigate('chat',chat.id)} className="flex min-w-0 items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-surface-soft"><MessageSquare size={16} className="shrink-0 text-brand-hover"/><span className="min-w-0 flex-1 truncate text-ui-xs font-semibold">{chat.title||t('chat.sessionTitle')}</span><ArrowRight size={14} className="shrink-0 text-muted"/></Button>)}</div></section>}
+  <ControlInboxPanel/>
   <NativeAgentPanel providers={providers.value}/>
   <section className="mt-4 rounded-xl border border-divider bg-white">
    <div className="flex items-center justify-between border-b border-divider-soft px-4 py-3"><h2 className="text-ui-sm font-bold">{t('dashboard.recent')}</h2><Button type="button" onClick={()=>navigate('operations')} className="flex items-center gap-1 text-ui-tiny font-medium text-brand">{t('dashboard.recent.all')} <ArrowRight size={13}/></Button></div>

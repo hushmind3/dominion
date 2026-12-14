@@ -5,6 +5,7 @@ import {Button,TextInput,SelectInput} from '../components/Primitives'
 import {FormField,Notice,refresh,useRemote} from '../components/UI'
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
 import {ModelExplorer} from '../components/ModelExplorer'
+import {EnginePanel} from '../components/StageHijPanels'
 import {DominionCloudAccount} from '../components/DominionCloudAccount'
 import {ModelPicker} from '../components/ModelPicker'
 import {OAuthConnectionCard} from '../components/OAuthConnectionCard'
@@ -395,6 +396,7 @@ export function ModelHub(){
 
   </section>}
   {tab==='mine'&&category==='local'&&<div className="mt-5"><ModelExplorer initialView="installed"/></div>}
+  {tab==='mine'&&<EnginePanel/>}
   {tab==='connect'&&<ConnectedAccounts/>}
   {tab==='catalog'&&catalogView==='huggingface'&&<div className="mt-2"><ModelExplorer key="huggingface-browser" initialView="search" hideNavigation/></div>}
 

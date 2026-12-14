@@ -47,6 +47,8 @@ pub mod oauth;
 pub mod personas;
 pub mod rooms;
 pub mod stage_hij;
+pub mod relay;
+pub mod accessibility;
 
 use crate::state::AppState;
 use axum::{
@@ -115,11 +117,18 @@ pub fn router(state: AppState) -> Router {
         .route("/api/resident/tick", post(stage_hij::resident_tick))
         .route("/api/resident/report", get(stage_hij::resident_report))
         .route("/api/resident/relay/validate", post(stage_hij::relay_validate))
+        .route("/api/resident/relay/pairing", post(relay::start_pairing).get(relay::pairing_status))
+        .route("/api/resident/relay/sync", post(relay::sync))
+        .route("/api/resident/relay/report", post(relay::enqueue_report))
+        .route("/api/resident/outbox", get(relay::outbox_list))
+        .route("/api/accessibility/status", get(accessibility::status))
         .route("/api/product/doctor", get(stage_hij::doctor))
         .route("/api/product/install/plan", post(stage_hij::install_plan))
         .route("/api/product/install/transition", post(stage_hij::install_transition))
         .route("/api/product/golden", get(stage_hij::golden_registry))
         .route("/api/product/golden/evaluate", post(stage_hij::golden_evaluate))
+        .route("/api/product/golden/run", post(stage_hij::golden_run))
+        .route("/api/product/golden/canary", post(stage_hij::golden_canary))
         .route("/api/events/projection", get(system::event_projection))
         .route("/api/run-wakes", get(system::run_wakes))
         .route("/api/experiment-requests", get(system::experiment_requests))
