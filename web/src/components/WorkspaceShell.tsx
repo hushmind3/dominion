@@ -30,8 +30,8 @@ export const legacyRoutes:Record<string,PageId>={
  connections:'models',
  activity:'operations',
 }
-export function WorkspaceSidebar({page,open,collapsed,online,running,pending,needsYou,needsYouOldest,recentDone,recentFailed,onNavigate,onNewChat,onClose,onToggleCollapsed,onOpenSession}:{
- page:PageId;open:boolean;collapsed:boolean;online:boolean;running:number;pending:number;needsYou:number;needsYouOldest:number;recentDone:number;recentFailed:number;
+export function WorkspaceSidebar({page,open,collapsed,online,running,pending,needsYou,needsYouOldest,recentDone,recentFailed,queued,onNavigate,onNewChat,onClose,onToggleCollapsed,onOpenSession}:{
+ page:PageId;open:boolean;collapsed:boolean;online:boolean;running:number;pending:number;needsYou:number;needsYouOldest:number;recentDone:number;recentFailed:number;queued:number;
  onNavigate:(id:PageId)=>void;onNewChat:()=>void;onClose:()=>void;onToggleCollapsed:()=>void;
  onOpenSession:(id:string)=>void}){
  useLocale()
@@ -73,7 +73,7 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,nee
    <nav className={'mt-4 min-h-0 flex-1 overflow-y-auto px-2.5 pb-4 '+(collapsed?'md:px-2':'')}>
     <div className="space-y-0.5">{navigation.map(item)}</div>
    </nav>
-   <BackgroundTray running={running} pending={pending} needsYou={needsYou} needsYouOldest={needsYouOldest} recentDone={recentDone} recentFailed={recentFailed} collapsed={collapsed}
+   <BackgroundTray running={running} pending={pending} needsYou={needsYou} needsYouOldest={needsYouOldest} recentDone={recentDone} recentFailed={recentFailed} queued={queued} collapsed={collapsed}
     onOpenSession={id=>{onClose();onOpenSession(id)}}
     onOpenOperations={()=>onNavigate('operations')}/>
    <nav aria-label={t('nav.settings')} className={'shrink-0 px-2.5 py-2 '+(collapsed?'md:px-2':'')}>

@@ -75,7 +75,8 @@ const runningSpan=(job:TrayJob,en=false)=>{
  if(elapsed>=1)parts.push(elapsed<60
   ?(en?`${elapsed}m in`:`${elapsed}분째`)
   :(en?`${Math.floor(elapsed/60)}h in`:`${Math.floor(elapsed/60)}시간째`))
- if(ageMin(job.updatedAt)>=10)parts.push(en?'no news for a while':'한동안 소식이 없어요')
+ if(job.status==='queued'){if(elapsed>=1)parts.push(en?'waiting to start':'차례 기다리는 중')}
+ else if(ageMin(job.updatedAt)>=10)parts.push(en?'no news for a while':'한동안 소식이 없어요')
  return parts.length?' · '+parts.join(' · '):''
 }
 // Halted-for-a-person rows say their own wait, like approval rows:
@@ -110,8 +111,8 @@ const finishedSpan=(job:TrayJob,en=false)=>{
  * steering stay in operations — this surface only answers "what is
  * happening right now" at a glance.
  */
-export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDone,recentFailed,collapsed,onOpenSession,onOpenOperations}:{
- running:number;pending:number;needsYou:number;needsYouOldest:number;recentDone:number;recentFailed:number;collapsed:boolean
+export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDone,recentFailed,queued,collapsed,onOpenSession,onOpenOperations}:{
+ running:number;pending:number;needsYou:number;needsYouOldest:number;recentDone:number;recentFailed:number;queued:number;collapsed:boolean
  onOpenSession:(id:string)=>void;onOpenOperations:()=>void
 }){
  const en=useLocale()==='en'
@@ -248,7 +249,10 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
   // queue; a fresh one stays quiet about age (ten-minute rule).
   needsYou>0?(en?`Needs a look ${needsYou}`:`확인 필요 ${needsYou}`)
    +(needsYouOldest>=10?(en?` · oldest ${needsYouOldest<60?needsYouOldest+'m':Math.floor(needsYouOldest/60)+'h'}`:` · 가장 오래된 건 ${needsYouOldest<60?needsYouOldest+'분째':Math.floor(needsYouOldest/60)+'시간째'}`):''):'',
-  running>0?(en?`Working ${running}`:`작업 중 ${running}`):'',
+  running-queued>0?(en?`Working ${running-queued}`:`작업 중 ${running-queued}`):'',
+  // Accepted but not started is not working: a queue that never
+  // starts must not wear the working label or the spinner.
+  queued>0?(en?`Waiting to start ${queued}`:`차례 대기 ${queued}`):'',
   recentFailed>0?(en?`${recentFailed} failed · needs a look`:`실패한 작업 ${recentFailed} · 확인이 필요해요`):'',
   recentDone>0?(en?`${recentDone} done · results ready`:`끝난 작업 ${recentDone} · 결과 준비됐어요`):'',
   outcome==='done'&&running===0&&pending===0&&recentDone===0?(en?'Done':'완료됐어요'):'',
@@ -295,7 +299,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
     ?<Square size={15} className="shrink-0"/>
     :pending>0
     ?<Hand size={15} className="shrink-0"/>
-    :<LoaderCircle size={15} className={'shrink-0 '+(running>0?'animate-spin':'')}/>}
+    :<LoaderCircle size={15} className={'shrink-0 '+(running-queued>0?'animate-spin':'')}/>}
    <span className={'min-w-0 flex-1 truncate '+(collapsed?'md:hidden':'')}>{label}</span>
    <ChevronDown size={14} className={'shrink-0 transition-transform '+(open?'rotate-180 ':'')+(collapsed?'md:hidden':'')}/>
   </Button>

@@ -273,7 +273,7 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/승인 대기/)
  // Needs-you first: failure rows outrank running, approval label leads.
  assert.match(tray,/job\.status==='failed'\?0:NEEDS_YOU\.has\(job\.status\|\|''\)\?1:quiet\(job\)\?2:ACTIVE\.has/)
- assert.ok(tray.indexOf('승인 대기')<tray.indexOf('작업 중 ${running}'))
+ assert.ok(tray.indexOf('승인 대기')<tray.indexOf('작업 중 ${running-queued}'))
  assert.match(tray,/\.slice\(0,5\)/)
  // Loop44: needs-you is decided where it is seen. Routine approvals
  // resolve inline from the tray row; individual-only ones open the
@@ -396,6 +396,14 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/실패한 작업 \$\{recentFailed\} · 확인이 필요해요/)
  assert.match(app,/recentFailed\?:number/)
  assert.match(app,/setRecentFailed\(Number\(status\.recentFailed\)\|\|0\)/)
+ // Loop70: queued is accepted, not started — the glance splits it
+ // from working and never spins for a queue alone.
+ assert.match(tray,/queued>0/)
+ assert.match(tray,/차례 대기 \$\{queued\}/)
+ assert.match(tray,/작업 중 \$\{running-queued\}/)
+ assert.match(tray,/running-queued>0\?'animate-spin'/)
+ assert.match(app,/queued\?:number/)
+ assert.match(app,/setQueued\(Number\(status\.queued\)\|\|0\)/)
 })
 
 // Loop39: ask progress by talking. Status reads job records through

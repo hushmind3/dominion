@@ -46,6 +46,20 @@ impl Store {
         Ok(count.max(0) as usize)
     }
 
+    /// Accepted but not started is not running: the glance and the
+    /// spoken status split queued work from work actually under way,
+    /// so a stuck queue never wears the working label.
+    pub fn queued_job_count(&self) -> Result<usize, String> {
+        let conn=self.conn.lock().map_err(|error|error.to_string())?;
+        let count=conn.query_row(
+            "SELECT COUNT(*) FROM records
+             WHERE kind='job'
+               AND json_extract(data,'$.status')='queued'",
+            [],|row|row.get::<_,i64>(0)
+        ).map_err(|error|error.to_string())?;
+        Ok(count.max(0) as usize)
+    }
+
     /// Halted-for-a-person jobs (evidence review, resume, uncertain
     /// outcome, approval) stay visible in the tray until resolved;
     /// they are not running, so the active count alone would hide
@@ -669,6 +683,12 @@ mod recent_failed_tests {
         // Away-or-reloaded must not erase a fresh failure, and an
         // hour-old failure is history, not news (loop67 done rule).
         assert_eq!(store.recent_failed_job_count().unwrap(), 1);
+        // Queued is accepted, not started: counted apart from the
+        // active total so the glance never calls a queue working.
+        store.put("job", &json!({"id":"waiting","status":"queued"})).unwrap();
+        store.put("job", &json!({"id":"going","status":"running"})).unwrap();
+        assert_eq!(store.queued_job_count().unwrap(), 1);
+        assert_eq!(store.active_job_count().unwrap(), 2);
         assert_eq!(store.recent_completed_job_count().unwrap(), 1);
     }
 

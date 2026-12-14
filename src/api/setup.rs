@@ -130,6 +130,17 @@ fn work_status_message_at(
         })
     });
     let active = rows.iter().filter(|j| ACTIVE.contains(&status(j))).count();
+    // Queued is accepted, not started: the head must not call a
+    // waiting queue "running", or a queue that never starts looks
+    // like work under way. Split the two wherever active is spoken.
+    let queued = rows.iter().filter(|j| status(j) == "queued").count();
+    let working = active - queued;
+    let active_clause = |verb: &str| {
+        let mut parts: Vec<String> = Vec::new();
+        if working > 0 { parts.push(format!("작업 {working}개{verb}")); }
+        if queued > 0 { parts.push(format!("차례 기다리는 작업이 {queued}개 있어")); }
+        parts.join(". ")
+    };
     let needs_you = rows.iter().filter(|j| NEEDS_YOU.contains(&status(j))).count();
     let failed = rows.iter().filter(|j| status(j) == "failed").count();
     // Finished work is a handback: a completion from the last hour
@@ -158,7 +169,7 @@ fn work_status_message_at(
     let head = if !approvals.is_empty() {
         format!("네 결정이 필요한 게 {}개 있어.{} 허용할지 말해줘.{}", approvals.len(),
             oldest_wait.map(|m| format!(" 가장 오래 기다린 건 {}야.", span(m))).unwrap_or_default(),
-            if active > 0 { format!(" 작업 {active}개는 멈추지 않고 도는 중이야.") } else { String::new() })
+            if active > 0 { format!(" {}.", active_clause("는 멈추지 않고 도는 중이야")) } else { String::new() })
     } else if needs_you > 0 {
         // Same rule as approvals: the oldest halted job's wait is
         // the cost of ignoring it; fresh halts stay quiet about age.
@@ -169,10 +180,14 @@ fn work_status_message_at(
         format!("확인이 필요한 작업이 {needs_you}개 있어.{}{}", 
             oldest_halted.map(|m| format!(" 가장 오래 기다린 건 {}야.", span(m))).unwrap_or_default(),
             if active > 0 {
-            format!(" 작업 {active}개는 멈추지 않고 도는 중이야.")
+            format!(" {}.", active_clause("는 멈추지 않고 도는 중이야"))
         } else { String::new() })
     } else if active > 0 {
-        format!("작업 {active}개 도는 중이야. 멈추지 않고 계속하고 있어.")
+        if working > 0 {
+            format!("{}. 멈추지 않고 계속하고 있어.", active_clause(" 도는 중이야"))
+        } else {
+            format!("차례 기다리는 작업이 {queued}개 있어. 아직 시작은 안 했어.")
+        }
     } else if recent_done > 0 && failed == 0 {
         format!("끝난 작업이 {recent_done}개 있어. 결과 준비됐어.")
     } else if failed > 0 {
@@ -311,7 +326,11 @@ fn work_status_message_at(
             if let Some(min) = age_min(j, "createdAt").filter(|m| *m >= 1) {
                 line.push_str(&format!(" · {}", span(min)));
             }
-            if age_min(j, "updatedAt").is_some_and(|m| m >= 10) {
+            if status(j) == "queued" {
+                if age_min(j, "createdAt").is_some_and(|m| m >= 1) {
+                    line.push_str(" 차례 기다리는 중");
+                }
+            } else if age_min(j, "updatedAt").is_some_and(|m| m >= 10) {
                 line.push_str(" · 한동안 소식이 없어");
             }
         }
@@ -841,6 +860,24 @@ mod tests {
         let msg = work_status_message(&many, &[]);
         assert!(msg.contains("작업 8개 도는 중"), "{msg}");
         assert!(msg.contains("3건 더 있어"), "{msg}");
+        // Queued is accepted, not started: the head splits it from
+        // work under way, and a queue alone never says "running".
+        let queue_only = vec![json!({"status":"queued",
+            "createdAt":"2026-12-14T09:00:00Z","updatedAt":"2026-12-14T09:00:00Z",
+            "input":{"goal":"차례 작업"}})];
+        let msg = work_status_message_at(&queue_only, &[], now);
+        assert!(msg.contains("차례 기다리는 작업이 1개 있어. 아직 시작은 안 했어"), "{msg}");
+        assert!(msg.contains("30분째 차례 기다리는 중"), "{msg}");
+        assert!(!msg.contains("도는 중"), "{msg}");
+        assert!(!msg.contains("소식이 없어"), "{msg}");
+        let split = vec![
+            json!({"status":"running","createdAt":"2026-12-14T09:29:00Z",
+                "updatedAt":"2026-12-14T09:29:00Z","input":{"goal":"도는 작업"}}),
+            json!({"status":"queued","createdAt":"2026-12-14T09:28:00Z",
+                "updatedAt":"2026-12-14T09:28:00Z","input":{"goal":"기다리는 작업"}}),
+        ];
+        let msg = work_status_message_at(&split, &[], now);
+        assert!(msg.contains("작업 1개 도는 중이야. 차례 기다리는 작업이 1개 있어"), "{msg}");
         // Handback: completed work speaks its result gist; a
         // credential-looking gist is dropped, never echoed.
         let done = vec![
