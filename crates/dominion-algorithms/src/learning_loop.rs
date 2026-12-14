@@ -196,17 +196,36 @@ impl PromotionDecision {
 /// and verifier output, not the author's self-assessment.
 pub fn evaluate_skill_promotion(evidence: &SkillPromotionEvidence) -> PromotionDecision {
     let mut reasons = Vec::new();
-    if evidence.source_trajectory_ids.iter().all(|id| id.trim().is_empty()) {
+    // Blank or duplicated identifiers are forged evidence, not evidence:
+    // the same trajectory/task presented twice must not count twice.
+    let mut trajectory_ids: Vec<&str> = Vec::new();
+    for id in &evidence.source_trajectory_ids {
+        let id = id.trim();
+        if id.is_empty() {
+            reasons.push("출처 궤적 링크가 비어 있습니다.".into());
+        } else if trajectory_ids.contains(&id) {
+            reasons.push(format!("출처 궤적 {id}가 중복 제출됐습니다."));
+        } else {
+            trajectory_ids.push(id);
+        }
+    }
+    if trajectory_ids.is_empty() {
         reasons.push("출처 궤적 링크가 없어 승격할 수 없습니다.".into());
     }
     if !evidence.deterministic_verifier_passed {
         reasons.push("결정론 검증기를 통과하지 못했습니다.".into());
     }
-    let held_out: Vec<&HeldOutResult> = evidence
-        .held_out
-        .iter()
-        .filter(|result| !result.used_in_authoring)
-        .collect();
+    let mut held_out: Vec<&HeldOutResult> = Vec::new();
+    for result in evidence.held_out.iter().filter(|r| !r.used_in_authoring) {
+        let task_id = result.task_id.trim();
+        if task_id.is_empty() {
+            reasons.push("held-out 과제 ID가 비어 있습니다.".into());
+        } else if held_out.iter().any(|seen| seen.task_id.trim() == task_id) {
+            reasons.push(format!("held-out 과제 {task_id}가 중복 제출됐습니다."));
+        } else {
+            held_out.push(result);
+        }
+    }
     if held_out.len() < HELD_OUT_MIN_TASKS {
         reasons.push(format!(
             "작성에 쓰지 않은 held-out 과제가 {}개 이상 필요합니다(현재 {}개).",
@@ -215,10 +234,10 @@ pub fn evaluate_skill_promotion(evidence: &SkillPromotionEvidence) -> PromotionD
         ));
     }
     for result in &held_out {
-        if result.success_without_skill && !result.success_with_skill {
+        if !result.success_with_skill {
             reasons.push(format!(
-                "held-out 과제 {}에서 스킬 적용 후 오히려 실패했습니다.",
-                result.task_id
+                "held-out 과제 {}에서 스킬 적용 후 성공하지 못했습니다.",
+                result.task_id.trim()
             ));
         }
     }
@@ -230,7 +249,7 @@ pub fn evaluate_skill_promotion(evidence: &SkillPromotionEvidence) -> PromotionD
     }
     if evidence.author_id.trim().is_empty() || evidence.judge_id.trim().is_empty() {
         reasons.push("작성자와 판정자를 모두 기록해야 합니다.".into());
-    } else if evidence.author_id == evidence.judge_id {
+    } else if evidence.author_id.trim() == evidence.judge_id.trim() {
         reasons.push("작성자는 자기 스킬을 승격 판정할 수 없습니다.".into());
     }
     if reasons.is_empty() {
@@ -591,6 +610,36 @@ mod tests {
         let decision = evaluate_skill_promotion(&self_approved);
         assert!(!decision.is_activate());
         assert!(decision.reasons().iter().any(|r| r.contains("자기 스킬")));
+    }
+
+    #[test]
+    fn skill_promotion_rejects_forged_minimal_evidence() {
+        // Same held-out task twice is one task, not two.
+        let mut duplicate = passing_evidence();
+        duplicate.held_out[1].task_id = "h1".into();
+        assert!(!evaluate_skill_promotion(&duplicate).is_activate());
+
+        // Blank task/trajectory ids never count.
+        let mut blank = passing_evidence();
+        blank.held_out[0].task_id = "  ".into();
+        blank.held_out[1].task_id = "".into();
+        assert!(!evaluate_skill_promotion(&blank).is_activate());
+        let mut blank_trajectory = passing_evidence();
+        blank_trajectory.source_trajectory_ids = vec![" ".into(), "".into()];
+        assert!(!evaluate_skill_promotion(&blank_trajectory).is_activate());
+
+        // Failing with and without the skill is not held-out success.
+        let mut both_fail = passing_evidence();
+        for result in &mut both_fail.held_out {
+            result.success_with_skill = false;
+            result.success_without_skill = false;
+        }
+        assert!(!evaluate_skill_promotion(&both_fail).is_activate());
+
+        // Whitespace does not turn the author into a different judge.
+        let mut padded = passing_evidence();
+        padded.judge_id = " agent-a ".into();
+        assert!(!evaluate_skill_promotion(&padded).is_activate());
     }
 
     #[test]

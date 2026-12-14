@@ -85,7 +85,20 @@ pub fn batch_review(store: &Store, ids: &[String], approve: bool, evidence: &Val
         }
         let has_evidence = evidence.is_object()
             && !evidence.as_object().is_some_and(|object| object.is_empty());
-        let (gate_promoted, basis, mut reasons) = if has_evidence {
+        // Evidence is bound to one skill: the same bundle must not promote
+        // a whole batch, and a bundle naming another skill never applies.
+        let evidence_bound = !has_evidence
+            || (ids.len() == 1
+                && evidence["skillId"]
+                    .as_str()
+                    .is_none_or(|skill_id| skill_id == id.as_str()));
+        let (gate_promoted, basis, mut reasons) = if has_evidence && !evidence_bound {
+            (
+                false,
+                "evidence_gate",
+                vec!["증거가 이 스킬에 묶여 있지 않아 승격할 수 없습니다.".to_string()],
+            )
+        } else if has_evidence {
             let decision = crate::addons::skills::evaluate_promotion(&record, evidence);
             (
                 decision.is_activate(),
@@ -132,6 +145,12 @@ pub fn rollback_skill(store: &Store, id: &str) -> Result<Value, String> {
     record["enabled"] = json!(false);
     record["status"] = json!("draft");
     record["stage"] = json!(stage.demoted().as_str());
+    // A rolled-back skill must not keep the promotion score bonus that
+    // `promotedAt` grants in skill ranking.
+    if let Some(object) = record.as_object_mut() {
+        object.remove("promotedAt");
+        object.remove("promotionBasis");
+    }
     record["rolledBackAt"] = json!(chrono::Utc::now().to_rfc3339());
     let saved = store
         .put(crate::kinds::agent::SKILL, &record)
@@ -375,6 +394,37 @@ mod tests {
     }
 
     #[test]
+    fn evidence_bundle_cannot_promote_a_whole_batch_or_another_skill() {
+        let db = store();
+        draft_skill(&db, "s1");
+        draft_skill(&db, "s2");
+        let strong = json!({
+            "verifierPassed": true,
+            "judgeId": "agent-b",
+            "heldOut": [
+                {"taskId": "h1", "usedInAuthoring": false,
+                 "successWithSkill": true, "successWithoutSkill": false},
+                {"taskId": "h2", "usedInAuthoring": false,
+                 "successWithSkill": true, "successWithoutSkill": true}
+            ]
+        });
+        let batch = batch_review(&db, &["s1".to_string(), "s2".to_string()], true, &strong);
+        assert_eq!(batch["results"][0]["promoted"], false);
+        assert_eq!(batch["results"][1]["promoted"], false);
+
+        let mut foreign = strong.clone();
+        foreign["skillId"] = json!("someone-else");
+        let result = batch_review(&db, &["s1".to_string()], true, &foreign);
+        assert_eq!(result["results"][0]["promoted"], false);
+        assert_eq!(db.get(crate::kinds::agent::SKILL, "s1").unwrap()["enabled"], false);
+
+        let mut bound = strong;
+        bound["skillId"] = json!("s1");
+        let result = batch_review(&db, &["s1".to_string()], true, &bound);
+        assert_eq!(result["results"][0]["promoted"], true);
+    }
+
+    #[test]
     fn user_batch_approval_is_recorded_and_reject_closes_the_candidate() {
         let db = store();
         draft_skill(&db, "s1");
@@ -415,7 +465,10 @@ mod tests {
         let rolled = rollback_skill(&db, "s1").unwrap();
         assert_eq!(rolled["enabled"], false);
         assert_eq!(rolled["stage"], "provisional");
-        assert_eq!(db.get(crate::kinds::agent::SKILL, "s1").unwrap()["status"], "draft");
+        let saved = db.get(crate::kinds::agent::SKILL, "s1").unwrap();
+        assert_eq!(saved["status"], "draft");
+        assert!(saved.get("promotedAt").is_none(), "rollback clears promotion bonus");
+        assert!(saved.get("promotionBasis").is_none());
     }
 
     #[test]
