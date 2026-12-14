@@ -28,9 +28,9 @@ const updatedProviderEndpoint=(p:Provider):string|undefined=>{
 }
 
 function Segmented<T extends string>({options,value,onChange,label}:{options:Array<{id:T;label:string}>;value:T;onChange:(id:T)=>void;label:string}){
- return <div role="tablist" aria-label={label} className="flex shrink-0 flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
-  {options.map(item=><Button variant="bare" key={item.id} type="button" role="tab" aria-selected={value===item.id} onClick={()=>onChange(item.id)} className={'shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(value===item.id?'bg-brand-subtle text-brand-hover':'text-muted-strong hover:bg-surface-warm')}>{item.label}</Button>)}
- </div>
+ return <nav aria-label={label} className="flex shrink-0 flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
+  {options.map(item=><Button variant="bare" key={item.id} type="button" aria-current={value===item.id?'page':undefined} onClick={()=>onChange(item.id)} className={'inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(value===item.id?'bg-brand-subtle text-brand-hover':'text-muted-strong hover:bg-surface-warm')}>{item.label}</Button>)}
+ </nav>
 }
 
 export function ModelHub(){
@@ -308,9 +308,9 @@ export function ModelHub(){
  return <div className="w-full px-4 pt-2 pb-5 lg:pt-3">
 
   <div className="mb-3 flex flex-nowrap items-center gap-2 overflow-x-auto pb-1">
-   <div role="tablist" aria-label="모델 관리" className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
-    {tabs.map(item=><Button variant="bare" key={item.id} type="button" role="tab" aria-selected={tab===item.id} onClick={()=>{setTab(item.id);setCategory('all');setQuery('');if(item.id==='account')setBrowseProviderId('')}} className={'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(tab===item.id?'bg-brand text-white':'text-muted-strong hover:bg-surface-warm')}>{item.label}{item.count!==undefined&&<span className={'rounded px-1.5 py-0.5 text-ui-micro '+(tab===item.id?'bg-white/20':'bg-divider-soft text-muted')}>{item.count}</span>}</Button>)}
-   </div>
+   <nav aria-label="모델 관리" className="flex max-w-full flex-nowrap gap-1 overflow-x-auto rounded-xl border border-divider bg-surface p-1">
+    {tabs.map(item=><Button variant="bare" key={item.id} type="button" aria-current={tab===item.id?'page':undefined} onClick={()=>{setTab(item.id);setCategory('all');setQuery('');if(item.id==='account')setBrowseProviderId('')}} className={'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-ui-xs font-semibold transition-colors '+(tab===item.id?'bg-brand text-white':'text-muted-strong hover:bg-surface-warm')}>{item.label}{item.count!==undefined&&<span className={'rounded px-1.5 py-0.5 text-ui-micro '+(tab===item.id?'bg-white/20':'bg-divider-soft text-muted')}>{item.count}</span>}</Button>)}
+   </nav>
 {tab==='catalog'&&<Segmented label="카탈로그" value={catalogView} onChange={setCatalogView} options={[{id:'free',label:'무료'},{id:'browse',label:'업체'},{id:'huggingface',label:'허깅페이스'}]}/>}
   {tab==='account'&&<Segmented label="계정 연결" value={accountView} onChange={view=>{setAccountView(view);if(view!=='connect')setBrowseProviderId('')}} options={[{id:'cloud',label:'클라우드'},{id:'oauth',label:'계정 인증'},{id:'connect',label:'업체 연결'}]}/>}
    <Button type="button" onClick={()=>open()} className="ml-auto inline-flex h-8 shrink-0 items-center gap-2 rounded-lg border border-divider-strong bg-white px-3 text-ui-tiny font-semibold text-ink-soft hover:bg-surface-soft"><Plus size={14}/> {t('models.apiAdd')}</Button>

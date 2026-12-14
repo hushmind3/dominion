@@ -53,7 +53,7 @@ export function DialogBackdrop({children,onDismiss,...props}:HTMLAttributes<HTML
    if (top && origin instanceof HTMLElement && origin.isConnected) origin.focus({preventScroll: true})
   }
  }, [])
- return <div {...props} ref={container} tabIndex={-1} className="fixed inset-0 z-[60] flex items-center justify-center bg-ink-deep/50 p-4 backdrop-blur-[2px]"
+ return <div {...props} ref={container} tabIndex={-1} className="fixed inset-0 z-[60] flex items-center justify-center bg-ink-deep/50 p-3 backdrop-blur-[2px] sm:p-4"
   onMouseDown={event=>{if(event.target===event.currentTarget)onDismiss()}}>{children}</div>
 }
 export function DialogPanel({children,size='default',className='',...props}:HTMLAttributes<HTMLDivElement>&{

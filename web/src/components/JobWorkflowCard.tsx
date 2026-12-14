@@ -103,7 +103,7 @@ export function JobWorkflowCard({job,onChanged}:{job:WorkflowJob;onChanged:()=>v
       onChange={event=>setSteering(event.target.value)}
       aria-label={en?'Additional instruction':'작업 추가 지시'}
       placeholder={en?'Add a follow-up instruction…':'진행 중인 작업에 추가 지시…'}
-      className="min-w-40 flex-1 rounded-lg border border-divider bg-white px-3 py-2 text-ui-tiny outline-none focus:border-brand-warm"/>
+      className="min-w-40 flex-1 rounded-lg border border-divider bg-white px-3 py-2 text-ui-tiny outline-none focus:border-brand-warm focus:ring-4 focus:ring-brand/10"/>
      <button type="submit" disabled={!steering.trim()||busy}
       className="inline-flex items-center gap-1 rounded-lg border border-divider-warm px-3 py-2 text-ui-tiny font-semibold text-brand-deep hover:bg-brand-subtle disabled:opacity-50">
       <Send size={13}/>{en?'Send':'추가 지시'}

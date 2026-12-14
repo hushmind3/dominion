@@ -162,7 +162,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
    <textarea id="sdk-goal" value={instruction} onChange={e=>setInstruction(e.target.value)}
     rows={3} maxLength={64000}
     placeholder={en?'Describe a task, such as inspecting a project or fixing an issue.':'프로젝트를 분석하거나 문제를 해결하는 등 필요한 작업을 적어주세요.'}
-    className="w-full resize-y rounded-xl border border-divider bg-surface-muted p-3 text-ui-xs outline-none focus:border-brand-warm"/>
+    className="w-full resize-y rounded-xl border border-divider bg-surface-muted p-3 text-ui-xs outline-none focus:border-brand-warm focus:ring-4 focus:ring-brand/10"/>
    <div className="flex flex-wrap items-end gap-3">
     <label className="flex min-w-44 flex-1 flex-col gap-1 text-ui-tiny text-muted-placeholder">
      {en?'AI model':'사용할 AI 모델'}

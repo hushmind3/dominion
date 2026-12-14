@@ -24,6 +24,8 @@ export function ContextMenu() {
   const [ctx, setCtx] = useState<Ctx | null>(null);
   const [translation, setTranslation] = useState<{pending:boolean;text?:string;error?:string} | null>(null);
   const translateRequest = useRef<AbortController | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const originRef = useRef<HTMLElement | null>(null);
   const closeTranslation = () => {
     translateRequest.current?.abort();
     setTranslation(null);
@@ -56,6 +58,7 @@ export function ContextMenu() {
       if (field instanceof HTMLInputElement && field.type === 'password') return;
       if (!selection && !isDesktopHost()) return;
       event.preventDefault();
+      originRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       const editable = Boolean(target.closest("input, textarea, [contenteditable='true']"));
       const anchor = target.closest("a") as HTMLAnchorElement | null;
       const pre = target.closest("pre") as HTMLElement | null;
@@ -75,15 +78,31 @@ export function ContextMenu() {
     window.addEventListener("click", close);
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
-    window.addEventListener("keydown", close);
     return () => {
       window.removeEventListener("contextmenu", onContext);
       window.removeEventListener("click", close);
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
-      window.removeEventListener("keydown", close);
     };
   }, []);
+
+  useEffect(() => {
+    if (!ctx) return;
+    const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') || []);
+    items()[0]?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      const list = items(); if (!list.length) return;
+      const at = list.indexOf(document.activeElement as HTMLButtonElement);
+      if (event.key === 'Escape') { event.preventDefault(); setCtx(null); originRef.current?.focus(); }
+      else if (event.key === 'ArrowDown') { event.preventDefault(); list[(at + 1) % list.length].focus(); }
+      else if (event.key === 'ArrowUp') { event.preventDefault(); list[(at - 1 + list.length) % list.length].focus(); }
+      else if (event.key === 'Home') { event.preventDefault(); list[0].focus(); }
+      else if (event.key === 'End') { event.preventDefault(); list[list.length - 1].focus(); }
+      else if (event.key === 'Tab') setCtx(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ctx]);
 
   if (translation) return <DialogBackdrop onDismiss={closeTranslation}><DialogPanel aria-label={t('ctx.translateTitle')} className="p-4">
     <header className="mb-3 flex items-center justify-between gap-3"><strong>{t('ctx.translate')}</strong><Button onClick={closeTranslation}>{t('ctx.close')}</Button></header>
@@ -172,12 +191,14 @@ export function ContextMenu() {
   rows.push({ label: t('ctx.print'), run: () => { window.print(); setCtx(null); } });
 
   const item =
-    "block w-full whitespace-nowrap rounded-md px-3 py-1.5 text-left text-ui-xs text-ink-soft hover:bg-surface-hover";
-  const height = rows.reduce((sum, row) => sum + (row === "sep" ? 9 : 28), 0) + 10;
+    "flex min-h-9 w-full items-center whitespace-nowrap rounded-md px-3 py-1.5 text-left text-ui-xs text-ink-soft hover:bg-surface-hover focus-visible:bg-surface-hover";
+  const height = rows.reduce((sum, row) => sum + (row === "sep" ? 9 : 36), 0) + 10;
 
   return (
     <div
-      className="fixed z-[9999] min-w-[190px] rounded-xl border border-divider bg-white p-1 text-ink-soft shadow-xl"
+      ref={menuRef}
+      role="menu"
+      className="fixed z-[9999] max-w-[calc(100vw-16px)] min-w-[190px] overflow-hidden rounded-xl border border-divider bg-white p-1 text-ink-soft shadow-xl"
       style={{
         left: Math.max(0, Math.min(ctx.x, window.innerWidth - 210)),
         top: Math.max(0, Math.min(ctx.y, window.innerHeight - height - 8)),
@@ -188,9 +209,9 @@ export function ContextMenu() {
     >
       {rows.map((row, index) =>
         row === "sep" ? (
-          <div key={"sep" + index} className="my-1 h-px bg-divider-soft" />
+          <div key={"sep" + index} role="separator" className="my-1 h-px bg-divider-soft" />
         ) : (
-          <button key={row.label + index} type="button" className={item} onClick={row.run}>
+          <button key={row.label + index} type="button" role="menuitem" className={item} onClick={row.run}>
             {row.label}
           </button>
         ),

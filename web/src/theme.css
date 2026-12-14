@@ -9,7 +9,7 @@
  button,input,select,textarea{font:inherit}
  button{cursor:pointer}
  button:disabled{cursor:not-allowed}
- button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--color-brand);outline-offset:2px}
+ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--color-brand);outline-offset:2px}
  a{color:inherit;text-decoration:none}
  p,small,strong,span{overflow-wrap:break-word}
  pre,code{tab-size:2}
@@ -17,4 +17,14 @@
  ::-webkit-scrollbar{width:9px;height:9px}
  ::-webkit-scrollbar-thumb{background:var(--color-divider-warm);border-radius:10px;border:2px solid var(--color-canvas)}
  ::-webkit-scrollbar-track{background:transparent}
+}
+
+/* Unlayered on purpose: these must beat Tailwind utilities.
+   Coarse pointers get 1rem fields so iOS Safari does not auto-zoom
+   on focus (every ui text token below ui-lg is under 1rem). */
+@media (pointer:coarse){
+ input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{font-size:1rem}
+}
+@media (prefers-reduced-motion:reduce){
+ *,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }

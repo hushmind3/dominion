@@ -373,7 +373,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
       placeholder={en?'e.g. focus on cost only':'예: 비용만 봐줘'}
       onChange={event=>setSteerText(event.target.value)}
       onKeyDown={event=>{if(event.key==='Enter')void steer(job)}}
-      className="min-w-0 flex-1 rounded-lg border border-divider-soft bg-surface px-2.5 py-1.5 text-ui-xs text-ink outline-none"/>
+      className="min-w-0 flex-1 rounded-lg border border-divider-soft bg-surface px-2.5 py-1.5 text-ui-xs text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/10"/>
      <Button variant="primary" size="sm" type="button"
       disabled={!!busyId||!steerText.trim()} onClick={()=>void steer(job)}>
       {en?'Send':'전달'}</Button>

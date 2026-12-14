@@ -91,20 +91,20 @@ export function MemoryPage(){
   try{await del('/api/memories/'+encodeURIComponent(id));await memories.reload()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <div className="mx-auto w-full max-w-3xl bg-white px-4 py-5 lg:pb-10">
-  <div role="tablist" aria-label={locale==='en'?'Memory':'기억'} className="mb-5 flex flex-nowrap gap-1 overflow-x-auto whitespace-nowrap">
-   <button type="button" role="tab" aria-selected={tab==='memories'} onClick={()=>setTab('memories')}
+  <nav aria-label={locale==='en'?'Memory':'기억'} className="mb-5 flex flex-nowrap gap-1 overflow-x-auto whitespace-nowrap">
+   <button type="button" aria-current={tab==='memories'?'page':undefined} onClick={()=>setTab('memories')}
     className={'shrink-0 rounded-full px-3.5 py-2 text-ui-sm '+(tab==='memories'?'bg-ink font-semibold text-white':'text-muted hover:bg-surface-hover hover:text-ink')}>
     {locale==='en'?'Memories':'기억'}
    </button>
-   <button type="button" role="tab" aria-selected={tab==='learning'} onClick={()=>setTab('learning')}
+   <button type="button" aria-current={tab==='learning'?'page':undefined} onClick={()=>setTab('learning')}
     className={'shrink-0 rounded-full px-3.5 py-2 text-ui-sm '+(tab==='learning'?'bg-ink font-semibold text-white':'text-muted hover:bg-surface-hover hover:text-ink')}>
     {locale==='en'?'Learning':'학습'}
    </button>
-   <button type="button" role="tab" aria-selected={tab==='systemPrompt'} onClick={()=>setTab('systemPrompt')}
+   <button type="button" aria-current={tab==='systemPrompt'?'page':undefined} onClick={()=>setTab('systemPrompt')}
     className={'shrink-0 rounded-full px-3.5 py-2 text-ui-sm '+(tab==='systemPrompt'?'bg-ink font-semibold text-white':'text-muted hover:bg-surface-hover hover:text-ink')}>
     {locale==='en'?'Instructions':'지시문'}
    </button>
-  </div>
+  </nav>
   <Notice message={error||memories.error||agents.error}/>
   {notice&&<div role="status" className="my-3 flex items-center gap-2 rounded-xl border border-status-success/30 bg-status-success-surface p-3 text-sm text-status-success"><Check size={16}/>{notice}</div>}
   {tab==='systemPrompt'?<SystemPromptPanel/>:tab==='learning'?<><LearningReview/><LearningRecords/></>:<>

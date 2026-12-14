@@ -213,6 +213,7 @@ export default function App(){
   })
   const shortcuts=(e:KeyboardEvent)=>{
    if((e.metaKey||e.ctrlKey)&&e.key===','){e.preventDefault();navigate('settings')}
+   if(e.key==='Escape')setNavOpen(false)
   }
   window.addEventListener('keydown',shortcuts)
   return()=>{mounted=false;clearInterval(poll);clearTimeout(refreshTimer);clearTimeout(statusTimer);clearTimeout(approvalsTimer);stopStream();window.removeEventListener('keydown',shortcuts)}
@@ -227,7 +228,7 @@ export default function App(){
    onOpenSession={id=>navigate('chat',id)}/>
   <main className="flex h-dvh min-w-0 flex-1 flex-col [&_:where(h1)]:text-ui-heading [&_:where(h1)]:leading-[1.25] [&_:where(h1)]:tracking-[-.03em] [&_:where(h2)]:text-ui-xl [&_:where(h2)]:leading-[1.35] [&_:where(h2)]:tracking-[-.02em] [&_:where(h3)]:text-ui-body [&_:where(h3)]:leading-[1.45] [&_:where(p)]:leading-[1.65]">
    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-divider bg-surface px-3 min-[520px]:hidden">
-    <Button variant="ghost" size="icon" aria-label="메뉴 열기" onClick={()=>setNavOpen(true)}><Menu size={18}/></Button>
+    <Button variant="ghost" size="icon" className="!size-11" aria-label="메뉴 열기" aria-expanded={navOpen} aria-controls="dominion-sidebar" onClick={()=>setNavOpen(true)}><Menu size={18}/></Button>
     <span className="text-ui-sm font-bold">DOMINION</span>
     {pending>0&&<span className="ml-auto text-ui-micro font-semibold text-brand">승인 대기 {pending}</span>}
    </div>

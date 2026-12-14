@@ -214,7 +214,7 @@ export function VoiceButton({onText,disabled}:VoiceButtonProps){
  if(!hasMicrophone&&!hasBrowserRecognition)return null
  return <span className="relative inline-flex shrink-0">
   <Button type="button" variant="ghost" size="icon"
-   className={'!h-7 !w-7 !border-0 !bg-transparent '+(error?'!text-status-danger':listening?'!text-brand':'!text-ink-muted')}
+   className={'!h-9 !w-9 !border-0 !bg-transparent '+(error?'!text-status-danger':listening?'!text-brand':'!text-ink-muted')}
    title={error||(!available?unavailableLabel:label)} aria-label={label} aria-pressed={listening}
    disabled={disabled||busy||!available} onClick={toggle}>
    {busy?<LoaderCircle size={16} className="animate-spin"/>:<Mic size={16}/>}

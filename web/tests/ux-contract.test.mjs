@@ -475,3 +475,26 @@ test('status colors use semantic tokens, no raw palette classes',()=>{
   'status-success-surface','status-danger-surface','status-warning-surface'])
   assert.match(tokens,new RegExp(`--color-${name}:`),`token ${name}`)
 })
+
+// Front stage6: accessibility + small screens. The mobile sidebar is
+// translated off-canvas, so it must also leave the tab order; fake
+// tabs (role=tab with no tabpanel or arrow-key contract) are nav with
+// aria-current; coarse pointers get 16px fields (no iOS focus zoom)
+// and reduced motion is honored globally.
+test('stage6 a11y and responsive guards',()=>{
+ const shell=read('../src/components/WorkspaceShell.tsx')
+ assert.match(shell,/max-\[519px\]:invisible/,'closed mobile sidebar out of tab order')
+ assert.match(shell,/id="dominion-sidebar"/)
+ const app=read('../src/App.tsx')
+ assert.match(app,/aria-expanded=\{navOpen\} aria-controls="dominion-sidebar"/)
+ const theme=read('../src/theme.css')
+ assert.match(theme,/@media \(pointer:coarse\)/)
+ assert.match(theme,/prefers-reduced-motion:reduce/)
+ assert.match(theme,/summary:focus-visible/)
+ for(const file of ['../src/pages/Memory.tsx','../src/pages/Models.tsx'])
+  assert.doesNotMatch(read(file),/role="tab/,`${file}: no fake tabs`)
+ const menu=read('../src/components/ContextMenu.tsx')
+ assert.match(menu,/role="menu"/);assert.match(menu,/ArrowDown/);assert.match(menu,/Escape/)
+ assert.match(read('../src/components/Primitives.tsx'),/size==='sm'\?'inline-flex min-h-9/)
+ assert.doesNotMatch(read('../src/pages/Rooms.tsx'),/!h-7 !w-7|!h-7 !min-h-0/,'rooms composer targets >=36px')
+})

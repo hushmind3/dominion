@@ -67,7 +67,7 @@ export function HarnessPromptsPanel(){
   <div className="grid gap-4 lg:grid-cols-[minmax(240px,290px)_minmax(0,1fr)]">
    <Panel className="min-w-0 p-3">
     <label className="relative block"><Search size={15} className="absolute left-3 top-3 text-muted"/>
-     <input aria-label="지침 검색" placeholder="지침 이름·적용 파일 검색" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-xl border border-divider px-3 py-2.5 pl-9 text-ui-xs outline-none focus:border-muted-faint"/></label>
+     <input aria-label="지침 검색" placeholder="지침 이름·적용 파일 검색" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-xl border border-divider px-3 py-2.5 pl-9 text-ui-xs outline-none focus:border-muted-faint focus:ring-4 focus:ring-brand/10"/></label>
     <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="지침 분류">
      {categories.map(category=><button type="button" key={category} aria-pressed={filter===category} onClick={()=>setFilter(category)}
       className={'rounded-lg px-2.5 py-1.5 text-ui-tiny '+(filter===category?'bg-ink-soft text-white':'bg-canvas text-muted-placeholder')}>{category}</button>)}

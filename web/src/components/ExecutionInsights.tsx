@@ -112,7 +112,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
  return <div data-execution-insights className={'min-w-0 max-w-full '+(open?'basis-full w-full ':'')+(compact?'mt-1':'mt-3')}>
   <button type="button" aria-expanded={open}
    onClick={()=>setOpen(v=>!v)}
-   className="inline-flex min-h-7 items-center gap-1.5 rounded-lg px-2 py-1 text-ui-tiny font-medium text-muted hover:bg-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-warm">
+   className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1 text-ui-tiny font-medium text-muted hover:bg-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-warm">
    <Activity size={13}/>
    {en?'Usage & activity':'사용량·작업 내역'}
    {open?<ChevronDown size={13}/>:<ChevronRight size={13}/>}
@@ -129,7 +129,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
      <strong className="text-ui-xs text-ink-soft">{en?'Request footprint':'요청 구성'}</strong>
      <span className="text-ui-micro text-muted">{statusLabel(record.status)||'—'}</span>
     </div>
-    <div className="mt-3 grid grid-cols-3 gap-2">
+    <div className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
      <div className="rounded-lg border border-divider-soft bg-surface-raised p-2"><span className="block text-muted">{en?'First input':'첫 입력'}</span><strong className="mt-1 block text-ui-base">{fmt(firstPrompt)}</strong><small>{first?.usageExact?(en?'Provider-reported':'공급자 실측'):(en?'Estimated':'추정')}</small></div>
      <div className="rounded-lg border border-divider-soft bg-surface-raised p-2"><span className="block text-muted">{en?'Model calls':'모델 호출'}</span><strong className="mt-1 block text-ui-base">{fmt(record.modelCalls)}</strong><small>{en?'This execution':'현재 실행'}</small></div>
      <div className="rounded-lg border border-divider-soft bg-surface-raised p-2"><span className="block text-muted">{en?'Exposed tools':'노출된 도구'}</span><strong className="mt-1 block text-ui-base">{fmt(schemaCount)}</strong><small>{en?'Available schemas':'모델 공개 스키마'}</small></div>
@@ -208,7 +208,7 @@ export function ExecutionRecord({executionId,compact=false}:{executionId:string;
  const [open,setOpen]=useState(false)
  return <div data-execution-record className={compact?'mt-1':'mt-3'}>
   <button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}
-   className="inline-flex min-h-7 items-center gap-1.5 rounded-lg px-2 py-1 text-ui-tiny font-medium text-muted hover:bg-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-warm">
+   className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1 text-ui-tiny font-medium text-muted hover:bg-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-warm">
    <Activity size={13}/>{en?'Run record':'실행 기록'}
    {open?<ChevronDown size={13}/>:<ChevronRight size={13}/>}
   </button>

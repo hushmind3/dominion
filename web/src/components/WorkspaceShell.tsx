@@ -48,7 +48,7 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,nee
    aria-current={page===entry.id?'page':undefined}
    onClick={()=>onNavigate(entry.id)}
    className={[
-    'group relative flex h-9 w-full items-center gap-3 rounded-xl px-3 text-left text-ui-sm transition-colors',
+    'group relative flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-ui-sm transition-colors min-[520px]:h-9',
     collapsed?'md:justify-center md:gap-0 md:px-0':'',
     page===entry.id?'bg-surface-active font-semibold text-ink shadow-nav-active':'text-muted-strong hover:bg-surface-hover hover:text-ink',
    ].join(' ')}>
@@ -59,17 +59,17 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,nee
  }
  return <>
   {open&&<Button variant="bare" type="button" className="fixed inset-0 z-40 bg-ink/40 min-[520px]:hidden" aria-label={t('shell.menuClose')} onClick={onClose}/>}
-  <aside aria-label={t('shell.mainNav')} className={[
+  <aside id="dominion-sidebar" aria-label={t('shell.mainNav')} className={[
    'fixed inset-y-0 left-0 z-50 flex w-[220px] shrink-0 flex-col bg-surface-soft text-ink transition-[width,transform] duration-200 max-[519px]:-translate-x-full min-[520px]:static',
    collapsed?'md:w-14':'',
-   open?'max-[519px]:translate-x-0':'',
+   open?'max-[519px]:translate-x-0':'max-[519px]:invisible',
   ].join(' ')}>
    <div className={'flex h-14 shrink-0 items-center gap-2 '+(collapsed?'px-3 md:justify-center md:px-2':'px-4')}>
     <div className={'grid size-7 shrink-0 place-items-center rounded-full bg-brand text-ui-sm font-black text-white '+(collapsed?'md:hidden':'')}>D</div>
     <div className={'min-w-0 flex-1 truncate text-ui-sm font-extrabold tracking-[.08em] text-ink '+(collapsed?'md:hidden':'')}>DOMINION</div>
     <Button variant="ghost" size="icon" title={collapsed?t('shell.showMenu'):t('shell.hideMenu')} aria-label={collapsed?t('shell.showMenu'):t('shell.hideMenu')} aria-expanded={!collapsed} onClick={onToggleCollapsed}><Menu size={18}/></Button>
    </div>
-   <div className="px-2.5 pt-1"><Button variant="bare" type="button" onClick={onNewChat} className="flex h-9 w-full items-center gap-3 rounded-xl px-3 text-left text-ui-sm font-semibold text-ink transition-colors hover:bg-surface-active"><Plus size={16}/> <span className={collapsed?'md:hidden':''}>{t('shell.newChat')}</span></Button></div>
+   <div className="px-2.5 pt-1"><Button variant="bare" type="button" onClick={onNewChat} className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-ui-sm font-semibold text-ink transition-colors hover:bg-surface-active min-[520px]:h-9"><Plus size={16}/> <span className={collapsed?'md:hidden':''}>{t('shell.newChat')}</span></Button></div>
    <nav className={'mt-4 min-h-0 flex-1 overflow-y-auto px-2.5 pb-4 '+(collapsed?'md:px-2':'')}>
     <div className="space-y-0.5">{navigation.map(item)}</div>
    </nav>

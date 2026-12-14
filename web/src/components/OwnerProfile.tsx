@@ -63,7 +63,7 @@ export function OwnerProfileEditor({compact=false}:{compact?:boolean}){
    <Pencil size={13} className="text-muted group-hover:text-brand-hover"/></>}
   </Button>
   {open&&<div role="dialog" aria-label="내 프로필" className={'absolute z-[70] w-[min(304px,calc(100vw-24px))] rounded-2xl border border-divider-strong bg-surface p-4 shadow-popover '+(compact?'right-0 top-full mt-2':'bottom-full left-3')}>
-   <div className="mb-3 flex items-center justify-between"><strong className="text-ui-sm text-ink-soft">내 프로필</strong><Button type="button" variant="bare" aria-label="닫기" onClick={close} className="rounded-lg p-1 hover:bg-surface-warm"><X size={16}/></Button></div>
+   <div className="mb-3 flex items-center justify-between"><strong className="text-ui-sm text-ink-soft">내 프로필</strong><Button type="button" variant="bare" aria-label="닫기" onClick={close} className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-surface-warm"><X size={16}/></Button></div>
    <div className="mb-3 flex items-center gap-3">
     <OwnerAvatar profile={{name,avatar}} className="!size-14"/>
     <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-divider bg-white px-2.5 py-2 text-ui-tiny font-semibold hover:bg-surface-soft"><ImagePlus size={14}/> 이미지 변경
