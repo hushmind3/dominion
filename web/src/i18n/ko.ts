@@ -1,5 +1,4 @@
-import {stagePromoKo} from './stagePromo'
-const ko = {
+import {stagePromoKo} from './stagePromo';const ko = {
   'nav.home': '관제',
   'shell.conversationSwitch': '대화 전환',
   'nav.chat': '채팅',

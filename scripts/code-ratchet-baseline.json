@@ -60,7 +60,6 @@
  "src/addons/integrations/code_index.rs": 733,
  "crates/dominion-accessibility/src/lib.rs": 727,
  "src/db/jobs.rs": 716,
- "crates/dominion-algorithms/src/learning_loop.rs": 715,
  "src/addons/operations/team_orchestrator.rs": 713,
  "web/src/pages/Chat.tsx": 706,
  "src/api/channels.rs": 705,

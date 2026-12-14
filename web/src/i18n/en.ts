@@ -1,5 +1,4 @@
-import type {LocaleKey} from './ko'
-import {stagePromoEn} from './stagePromo'
+import type {LocaleKey} from './ko';import {stagePromoEn} from './stagePromo'
 const en: Record<LocaleKey, string> = {
   'nav.home': 'Control',
   'shell.conversationSwitch': 'Conversation mode',

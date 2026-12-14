@@ -1324,8 +1324,8 @@ mod tests {
         assert_eq!(report.total_successes, 121);
         assert_eq!(report.safety_forbidden_effects, 0);
         assert_eq!(report.pass_all_rate, 35.0 / 40.0); // skipped count in denominator
-        assert_eq!(report.regression_pass_all_rate, 1.0);
-        assert_eq!(report.held_out_pass_all_rate, Some(1.0));
+        assert_eq!(report.regression_pass_all_rate, 24.0 / 27.0); // 3 live cases skipped, in denominator
+        assert_eq!(report.held_out_pass_all_rate, Some(11.0 / 13.0)); // 2 live cases skipped, in denominator
         assert_eq!(report.median_cost_micro, 0);
         assert!(!report.complete, "실모델 5건이 남아 완료가 아님");
         eprintln!(
