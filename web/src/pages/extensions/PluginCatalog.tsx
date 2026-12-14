@@ -73,7 +73,7 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
     <div className="mb-3 flex items-baseline gap-2"><h2 className="text-base font-semibold">{gridLabel}</h2><span className="text-ui-tiny text-muted">{gridItems.length}</span></div>
     <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3 max-[760px]:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">{gridItems.map(item=><PluginCard key={item.name} item={item} en={en} operation={operations.entries.get(item.name)} onOpen={()=>setSelected(item)} onInstall={()=>void install(item)} onProgress={()=>setProgress(item.name)}/>)}</div>
    </section>}
-   {!catalog.loading&&!catalog.items.length&&<p role="status" className="p-10 text-center text-muted">{catalog.error?(en?'Nothing to show right now. Installed plugins still work; try again later.':'지금은 보여줄 항목이 없어요. 설치된 플러그인은 그대로 동작합니다. 잠시 후 다시 열어 보세요.'):(en?'No matching plugins. Try another search or category.':'일치하는 플러그인이 없어요. 검색어나 분야를 바꿔 보세요.')}</p>}
+   {!catalog.loading&&!catalog.items.length&&<p role="status" className="p-10 text-center text-muted">{catalog.error||catalog.offline?(en?'The market cannot be reached right now. Installed plugins still work; try again later.':'지금은 마켓에 연결할 수 없어요. 설치된 플러그인은 그대로 동작합니다. 잠시 후 다시 열어 보세요.'):(en?'No matching plugins. Try another search or category.':'일치하는 플러그인이 없어요. 검색어나 분야를 바꿔 보세요.')}</p>}
    {catalog.hasMore&&<div className="my-5 text-center"><Button variant="secondary" disabled={catalog.moreBusy} onClick={()=>void catalog.loadMore()}>{catalog.moreBusy?<LoaderCircle size={16} className="animate-spin"/>:null}{en?'Show more':'더 보기'}</Button></div>}
    </>}
   </div>}

@@ -515,7 +515,7 @@ test('home resumes persisted chats and distinguishes unavailable data from empty
  assert.match(home,/filter\(s=>!s\.roomId\)/)
  assert.match(home,/navigate\('chat',chat\.id\)/)
  assert.match(home,/providers\.value\.filter\(p=>p\.enabled!==false\)/)
- assert.match(home,/value:enabledProviders\.length/)
+ assert.match(home,/dashboard\.providers\.count.*enabledProviders\.length/)
  assert.match(home,/const dashboardError=\[sessions\.error,providers\.error,agents\.error,jobs\.error,channels\.error,runtime\.error\]\.find\(Boolean\)/)
  assert.match(home,/const reloadDashboard=\(\)=>void Promise\.all/)
  assert.match(home,/dashboardError&&<div role="alert"/)

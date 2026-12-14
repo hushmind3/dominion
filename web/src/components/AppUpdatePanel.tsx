@@ -51,18 +51,9 @@ export function AppUpdatePanel(){
  }
  return <Panel className="min-w-0 p-5">
   <Subheading title="업데이트" extra={<Button type="button" size="sm" variant="ghost" disabled={busy} onClick={()=>void version.reload()}><RefreshCw size={14}/> 확인</Button>}/>
-  <p className="text-ui-xs leading-5 text-muted-strong">가능한 설치 환경에서는 최신 버전 확인부터 설치와 재시작까지 앱 안에서 처리합니다.</p>
-  <div className="mt-3 grid gap-1.5 text-ui-tiny text-muted">
-   {version.value.running&&<span>실행 엔진 · {version.value.running.slice(0,12)}</span>}
-   {version.value.local&&<span>소스 버전 · {version.value.local.slice(0,12)}</span>}
-   {version.value.running&&version.value.local&&version.value.running!==version.value.local&&<strong className="text-muted">업데이트된 소스를 실행하려면 재빌드가 필요합니다.</strong>}
-   {version.value.remote&&<span>최신 버전 · {version.value.remote.slice(0,12)}</span>}
-   {version.value.reason&&<span className="text-muted">{version.value.reason}</span>}
-   {version.value.available&&<strong className="text-emerald-700">설치할 새 버전이 있습니다.</strong>}
-   {!version.value.available&&version.value.supported&&!version.value.reason&&<span>현재 최신 버전입니다.</span>}
-   {message&&<span role="status" className="text-ink-muted">{message}</span>}
-   {error&&<span role="alert" className="text-rose-700">{error}</span>}
-  </div>
-  <Button type="button" variant="primary" className="mt-3" disabled={!version.value.supported||busy} onClick={()=>void apply()}><Download size={15}/> {busy?'업데이트 처리 중':version.value.available?'업데이트 및 재시작':'재빌드 및 재시작'}</Button>
+  <p className="text-ui-xs leading-5 text-muted-strong">{version.value.available?'새 버전이 있습니다. 설치하면 앱이 다시 시작됩니다.':version.value.supported?'현재 최신 버전입니다.':'이 설치에서는 앱 안에서 업데이트할 수 없습니다.'}</p>
+  {message&&<p role="status" className="mt-2 text-ui-tiny text-ink-muted">{message}</p>}
+  {error&&<p role="alert" className="mt-2 text-ui-tiny text-rose-700">{error}</p>}
+  {version.value.supported&&<Button type="button" variant="primary" className="mt-3" disabled={busy||!version.value.available} onClick={()=>void apply()}><Download size={15}/> {busy?'업데이트 중':'업데이트하고 다시 시작'}</Button>}
  </Panel>
 }

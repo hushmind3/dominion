@@ -17,8 +17,6 @@ import {RunEventTimeline} from '../components/RunEventTimeline'
 import {formatRunEventDetail} from '../runEventPresentation'
 import {TeamWorkflowPanel} from '../components/TeamWorkflowPanel'
 import {PendingApprovalsPanel} from '../components/PendingApprovalsPanel'
-const TOOL_LABELS:Record<string,string>={shell_exec:'명령 실행',terminal_exec:'터미널 실행',workspace_write:'파일 쓰기',workspace_replace:'파일 고치기',workspace_replace_range:'파일 부분 고치기',file_write:'파일 쓰기',browser_control:'브라우저 조작',computer:'컴퓨터 조작',github_api:'깃허브 작업',github_file_update:'깃허브 파일 고치기',github_file_replace:'깃허브 파일 고치기',task_integrate:'작업 합치기',team_integrate:'팀 작업 합치기',skill_manage:'스킬 관리',http_fetch:'웹 페이지 가져오기',web_search:'웹 검색'}
-function toolLabel(name:string){return TOOL_LABELS[name]||name}
 export function OperationsPage({section}:{section:'activity'|'settings'}){
  const loc=useLocale()
  const jobs=useRemote<any[]>(section==='activity'?'/api/jobs?overview=1&limit=128':null,[]),audit=useRemote<any[]>(section==='activity'?'/api/audit':null,[]);
@@ -27,7 +25,7 @@ export function OperationsPage({section}:{section:'activity'|'settings'}){
  const [shotTick,setShotTick]=useState(0)
  const [selectedExecution,setSelectedExecution]=useState(''),[operations,setOperations]=useState<any[]>([])
  useEffect(()=>{if(!selectedExecution){setOperations([]);return}let live=true;get<any[]>('/api/executions/'+selectedExecution+'/operations').then(rows=>{if(live)setOperations(rows)}).catch(()=>{if(live)setOperations([])});return()=>{live=false}},[selectedExecution])
- const agents=useRemote<Agent[]>('/api/agents',[]),providers=useRemote<Provider[]>('/api/providers',[]),tools=useRemote<any[]>('/api/tools',[]);
+ const agents=useRemote<Agent[]>('/api/agents',[]),providers=useRemote<Provider[]>('/api/providers',[]);
  const policy=useRemote<any>('/api/policy',{id:'default',autoApprove:[],autoApproveMcp:false,autoApproveAll:false});
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[token,setToken]=useState('');
  const [policySaving,setPolicySaving]=useState(false);
@@ -48,12 +46,13 @@ export function OperationsPage({section}:{section:'activity'|'settings'}){
    await policy.reload();
   }finally{policyWriteInFlight.current=false;setPolicySaving(false)}
  };
- const setToolApproval=(name:string,on:boolean)=>{
-  if(policyWriteInFlight.current)return;
-  const current=new Set<string>(Array.isArray(policy.value.autoApprove)?policy.value.autoApprove:[]);
-  if(on)current.add(name);else current.delete(name);
-  void savePolicy({...policy.value,autoApprove:[...current]});
- };
+ const FILE_TOOLS=['workspace_write','workspace_replace','workspace_replace_range','file_write']
+ const permMode=policy.value.autoApproveAll||policy.value.autonomyLevel==='maximum'?'all'
+  :Array.isArray(policy.value.autoApprove)&&policy.value.autoApprove.length?'files':'ask'
+ const setPermMode=(mode:string)=>void savePolicy({...policy.value,
+  autoApproveAll:mode==='all',autoApproveMcp:mode==='all',
+  autonomyLevel:mode==='all'?'maximum':'minimum',
+  autoApprove:mode==='files'?FILE_TOOLS:[]})
  const iconFor=(e:string)=>e.includes('tool')?TerminalSquare:e.includes('job')?Workflow:e.includes('oauth')?KeyRound:e.includes('channel')?Activity:Sparkles;
  return <div className="w-full px-4 py-4 lg:pb-8">
  
@@ -68,9 +67,21 @@ export function OperationsPage({section}:{section:'activity'|'settings'}){
  {browserStatus.value.screenshot?<figure className="mt-3"><figcaption className="text-ui-micro font-bold uppercase tracking-widest text-muted">{t('ops.browser.latest')}</figcaption><img key={shotTick} src={'/api/browser/screenshot?v='+shotTick} alt={t('ops.browser.latest')} className="mt-2 max-h-[360px] w-full rounded-lg border border-divider-soft bg-surface-soft object-contain"/></figure>:<p className="mt-3 text-ui-tiny text-muted">{t('ops.browser.empty')}</p>}
 </Panel>
 <RemoteWorkPanel/><div className="mt-10"><Subheading title={t('ops.events')} extra={<span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{t('ui.label.recentActivity')}</span>}/></div><Panel className="min-w-0 p-5">{audit.value.length?audit.value.map(a=>{const Icon=iconFor(a.event);return <div className="flex min-w-0 items-start gap-3 border-b border-divider-soft py-3 last:border-0" key={a.id}><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-warm text-muted"><Icon size={16}/></span><div><strong>{auditEventLabel(a.event)}</strong><p>{JSON.stringify(a.detail).slice(0,320)}</p></div><time>{formatDateTime(a.created_at||a.createdAt)}</time></div>}):<Empty icon={Activity} title={t('ops.noEvents')} description={t('ops.noEvents.desc')}/>}</Panel></>}
- {section==='settings'&&<><div className="mb-4"><h2 className="text-ui-body font-semibold text-ink">{loc==='ko'?'일반 설정':'General settings'}</h2><p className="mt-1 text-ui-xs text-muted">{loc==='ko'?'모든 설정을 한 화면에서 바로 바꿀 수 있습니다.':'All settings are shown here, ready to change.'}</p></div><div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+ {section==='settings'&&<><div className="mb-4"><h2 className="text-ui-body font-semibold text-ink">{loc==='ko'?'일반 설정':'General settings'}</h2><p className="mt-1 text-ui-xs text-muted">{loc==='ko'?'모든 설정을 한 화면에서 바로 바꿀 수 있습니다.':'All settings are shown here, ready to change.'}</p></div><div className="columns-1 gap-4 xl:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid">
  <Panel className="min-w-0 p-5"><Subheading title={t('ops.language')} extra={<span className="text-ui-tiny text-muted">{loc==='ko'?'한국어':'English'}</span>}/><p>{t('ops.language.desc')}</p><SelectInput value={loc} onChange={e=>setLocale(e.target.value as 'ko'|'en')}><option value="ko">한국어</option><option value="en">English</option></SelectInput></Panel>
- <Panel className="min-w-0 p-5"><Subheading title={t('ops.permissions')} extra={<Shield size={19}/>}/><p>{t('ops.permissions.desc')}</p><label className="flex flex-wrap items-center justify-between gap-4"><div><strong>{t('ops.approveAll')}</strong><small>{t('ops.approveAll.desc')}</small></div><TextInput type="checkbox" checked={Boolean(policy.value.autoApproveAll)||policy.value.autonomyLevel==='maximum'} disabled={policySaving||policy.loading||Boolean(policy.error)} onChange={e=>void savePolicy({...policy.value,autoApproveAll:e.target.checked,autonomyLevel:e.target.checked?'maximum':'minimum'})}/></label><label className="flex flex-wrap items-center justify-between gap-4"><div><strong>{t('ops.approveMcp')}</strong><small>{t('ops.approveMcp.desc')}</small></div><TextInput type="checkbox" checked={Boolean(policy.value.autoApproveMcp)} disabled={policySaving||policy.loading||Boolean(policy.error)} onChange={e=>void savePolicy({...policy.value,autoApproveMcp:e.target.checked})}/></label><div className="mt-3 border-t border-divider-soft pt-3"><div className="flex items-center justify-between"><strong className="text-sm">{t('ops.perTool')}</strong><small className="text-ui-micro text-muted">{t('ops.perTool.count',{count:Array.isArray(policy.value.autoApprove)?policy.value.autoApprove.length:0})}</small></div><p className="mt-1 text-ui-tiny text-muted">{policy.value.autoApproveAll?t('ops.perTool.allOn'):t('ops.perTool.hint')}</p><div className="mt-2 grid max-h-56 gap-1 overflow-auto">{tools.value.filter((tool:any)=>tool.approval).slice(0,24).map((tool:any)=>{const checked=Array.isArray(policy.value.autoApprove)&&policy.value.autoApprove.includes(tool.name);return <label className="flex items-center gap-2 rounded-lg border border-divider-soft px-2.5 py-2 text-ui-tiny text-ink-muted" key={tool.name}><TextInput type="checkbox" checked={checked} disabled={policySaving||policy.loading||Boolean(policy.error)||Boolean(policy.value.autoApproveAll)||policy.value.autonomyLevel==='maximum'} onChange={e=>setToolApproval(tool.name,e.target.checked)}/><span className="min-w-0 flex-1"><strong className="block text-ui-tiny">{toolLabel(tool.name)}</strong><small className="block truncate text-ui-micro text-muted">{tool.description||t('ops.toolFallback')}</small></span><span className="rounded bg-brand-subtle px-1.5 py-0.5 text-ui-micro text-brand-hover">{tool.source==='builtin'?'기본 도구':tool.source==='mcp'?'연결 도구':'외부 도구'}</span></label>})}{!tools.value.some((tool:any)=>tool.approval)&&<p className="text-ui-tiny text-muted">{t('ops.perTool.none')}</p>}</div></div></Panel><Panel className="min-w-0 p-5"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)} placeholder="DOMINION_ADMIN_TOKEN"/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action></Panel><AppUpdatePanel/><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">백업 (필요할 때만)</summary><div className="mt-3"><BackupPanel/></div></details><ExtensionRuntimeControls/></div></>}
+ <Panel className="min-w-0 p-5"><Subheading title={loc==='ko'?'실행 권한':'Run permissions'} extra={<Shield size={19}/>}/>
+ <p className="mb-3 text-ui-xs text-muted">{loc==='ko'?'AI가 파일 수정이나 명령 실행을 할 때, 얼마나 맡길지 정합니다.':'How much the AI may do on its own.'}</p>
+ <div className="grid gap-2" role="radiogroup" aria-label={loc==='ko'?'실행 권한':'Run permissions'}>
+ {[
+  ['ask',loc==='ko'?'매번 확인':'Ask every time',loc==='ko'?'파일 수정·명령 실행 전에 항상 물어봅니다. 가장 안전합니다.':'Always ask before changes or commands.'],
+  ['files',loc==='ko'?'파일 수정만 자동':'File edits only',loc==='ko'?'파일 고치기는 바로 하고, 명령 실행은 물어봅니다.':'Edit files freely; ask before commands.'],
+  ['all',loc==='ko'?'전부 자동':'Everything automatic',loc==='ko'?'묻지 않고 실행합니다. 삭제·외부 전송은 그래도 확인합니다.':'Run without asking. Deletions still ask.'],
+ ].map(([mode,label,desc])=><label key={mode} className={'flex cursor-pointer items-start gap-3 rounded-xl border p-3 '+(permMode===mode?'border-brand bg-brand-subtle':'border-divider-soft hover:bg-surface-soft')}>
+  <input type="radio" name="perm-mode" className="mt-0.5" checked={permMode===mode}
+   disabled={policySaving||policy.loading||Boolean(policy.error)} onChange={()=>setPermMode(mode)}/>
+  <span className="min-w-0"><strong className="block text-ui-xs">{label}</strong>
+  <small className="mt-0.5 block text-ui-tiny text-muted">{desc}</small></span></label>)}
+ </div></Panel><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">{loc==='ko'?'원격 접속 (필요할 때만)':'Remote access'}</summary><div className="mt-3"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)} placeholder="DOMINION_ADMIN_TOKEN"/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action></div></details><AppUpdatePanel/><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">백업 (필요할 때만)</summary><div className="mt-3"><BackupPanel/></div></details><details className="min-w-0 rounded-2xl border border-divider bg-surface p-5"><summary className="cursor-pointer text-sm font-semibold text-ink-soft">{loc==='ko'?'기능 켜고 끄기 (필요할 때만)':'Feature switches'}</summary><div className="mt-3"><ExtensionRuntimeControls/></div></details></div></>}
  {(error||policy.error)&&<Notice message={error||policy.error}/>}
  {message&&<div className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{message}</div>}
  

@@ -7,12 +7,12 @@ import {Panel,refresh,useRemote} from './UI'
 type ExtensionKey='mcp'|'memory'|'skills'|'channels'|'strategies'|'connectors'
 type RuntimePolicy={enabled:Partial<Record<ExtensionKey,boolean>>;configured:Partial<Record<ExtensionKey,boolean>>;runtime?:string}
 const features:{key:ExtensionKey;ko:string;en:string;koDesc:string;enDesc:string}[]=[
- {key:'mcp',ko:'외부 MCP',en:'External MCP',koDesc:'연결된 외부 MCP 서버·도구 사용',enDesc:'Connected external MCP servers and tools'},
+ {key:'mcp',ko:'연결 도구',en:'Connected tools',koDesc:'연결해 둔 외부 도구 사용',enDesc:'Connected external MCP servers and tools'},
  {key:'memory',ko:'장기 기억',en:'Long-term memory',koDesc:'대화 외의 기억 검색·학습 (대화 기록은 유지)',enDesc:'Recall and learning (chat history remains)'},
  {key:'skills',ko:'스킬',en:'Skills',koDesc:'선택형 스킬 탐색·지침',enDesc:'Optional skill search and instructions'},
  {key:'channels',ko:'메시지 채널',en:'Message channels',koDesc:'Discord·Telegram 등 외부 채널 처리',enDesc:'External channels such as Discord and Telegram'},
- {key:'strategies',ko:'전략·적응',en:'Strategies & adaptation',koDesc:'선택형 전략·학습·개선 단계',enDesc:'Optional strategies, learning and adaptation'},
- {key:'connectors',ko:'내장 연결 도구',en:'Built-in connectors',koDesc:'웹·브라우저·GitHub·계정 연결 도구',enDesc:'Web, browser, GitHub and account connectors'},
+ {key:'strategies',ko:'스스로 배우기',en:'Strategies & adaptation',koDesc:'결과를 보고 다음 작업을 스스로 개선',enDesc:'Optional strategies, learning and adaptation'},
+ {key:'connectors',ko:'기본 연결',en:'Built-in connectors',koDesc:'웹·브라우저·깃허브·계정 연결',enDesc:'Web, browser, GitHub and account connectors'},
 ]
 /** Existing settings screen, not another tab or navigation route. Policy is
  * a replaceable object: preserve unrelated keys on each update. */
@@ -37,7 +37,7 @@ export function ExtensionRuntimeControls(){
  return <Panel className="min-w-0 p-5">
   <div className="flex flex-wrap items-center justify-between gap-3">
    <div className="flex items-center gap-2"><SlidersHorizontal size={18} className="text-brand-warm"/>
-    <h3 className="m-0 text-sm font-bold">{en?'Runtime features':'실행 기능 제어'}</h3>
+    <h3 className="m-0 text-sm font-bold">{en?'Feature switches':'기능 켜고 끄기'}</h3>
    </div>
    <button type="button" disabled={Boolean(saving)||remote.loading}
     onClick={()=>void save({},'reset')}
@@ -47,7 +47,7 @@ export function ExtensionRuntimeControls(){
   </div>
   <p className="mt-2 text-ui-tiny leading-5 text-muted">{en
    ?'Enable or disable optional product capabilities. The native Rust engine, conversation records and stored credentials are not removed.'
-   :'부가기능만 켜고 끕니다. Rust 실행 엔진·기존 대화·저장된 연결 정보는 삭제되지 않습니다.'}</p>
+   :'끄더라도 대화와 연결 정보는 지워지지 않습니다.'}</p>
   {remote.loading&&<p role="status" className="mt-3 text-ui-tiny text-muted">{en?'Loading settings…':'설정 불러오는 중…'}</p>}
   {remote.error&&<p role="alert" className="mt-2 text-xs text-rose-700">{remote.error}</p>}
   <div className="mt-3 grid gap-2">
