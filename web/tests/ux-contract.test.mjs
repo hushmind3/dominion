@@ -319,6 +319,14 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/resultGist\(job\)/)
  assert.match(tray,/job\.result\?\.summary\|\|job\.result\?\.answer/)
  assert.match(tray,/redactInlineCredentials\(raw\.split/)
+ // Loop51: steering where the work is seen — a running job is
+ // redirected from its tray row without stopping it, and the ack
+ // honestly says it applies from the next step, not instantly.
+ assert.match(tray,/steerable=ACTIVE\.has\(job\.status\|\|''\)/)
+ assert.match(tray,/방향 바꾸기/)
+ assert.match(tray,/post\('\/api\/jobs\/'\+encodeURIComponent\(job\.id\)\+'\/steer'/)
+ assert.match(tray,/\{instruction,mode:'append'\}/)
+ assert.match(tray,/전달했어요 · 다음 단계부터 반영돼요/)
  assert.ok(tray.indexOf('approvals.slice(0,3)')<tray.indexOf('rows.map(job=>'))
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')

@@ -77,6 +77,9 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
  const [approvals,setApprovals]=useState<TrayApproval[]>([])
  const [busyId,setBusyId]=useState('')
  const [error,setError]=useState('')
+ const [steerId,setSteerId]=useState('')
+ const [steerText,setSteerText]=useState('')
+ const [steeredId,setSteeredId]=useState('')
  // Completion must not vanish the instant work ends: a quiet done line
  // lingers briefly so the user sees the outcome without asking, then
  // the tray returns to rendering nothing. Failure is different: it
@@ -139,6 +142,21 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
   try{await post('/api/jobs/'+encodeURIComponent(job.id)+'/cancel',{})}
   catch(err){setError((err as Error).message)}
   finally{await load();setBusyId('')}
+ }
+ // Steering where the work is seen: a running job can be redirected
+ // from its tray row without stopping it or discarding its context.
+ // The note is queued for the next step boundary, so the ack says
+ // exactly that — never that the current step already changed.
+ const steer=async(job:TrayJob)=>{
+  const instruction=steerText.trim()
+  if(busyId||!instruction)return
+  setBusyId(job.id);setError('')
+  try{
+   await post('/api/jobs/'+encodeURIComponent(job.id)+'/steer',
+    {instruction,mode:'append'})
+   setSteerId('');setSteerText('');setSteeredId(job.id)
+  }catch(err){setError((err as Error).message)}
+  finally{setBusyId('')}
  }
  useEffect(()=>{
   if(wasRunning.current>0&&running===0&&pending===0){
@@ -248,7 +266,8 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
     const session=job.sessionId||job.input?.sessionId
     const title=job.input?.goal||job.input?.prompt||(en?'Agent task':'에이전트 작업')
     const stoppable=job.status==='queued'||job.status==='running'
-    return <div key={job.id} className="flex items-start gap-2 py-2">
+    const steerable=ACTIVE.has(job.status||'')
+    return <div key={job.id} className="py-2"><div className="flex items-start gap-2">
      <button type="button"
       onClick={()=>session?onOpenSession(session):onOpenOperations()}
       className="min-w-0 flex-1 text-left">
@@ -261,9 +280,27 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
        {resultGist(job)}
       </span>}
      </button>
+     {steerable&&<Button variant="secondary" size="sm" type="button"
+       disabled={!!busyId}
+       onClick={()=>{setSteerId(steerId===job.id?'':job.id);setSteerText('');setSteeredId('')}}>
+       {en?'Redirect':'방향 바꾸기'}</Button>}
      {stoppable&&<Button variant="secondary" size="sm" type="button"
        disabled={!!busyId} onClick={()=>void stop(job)}>
        {en?'Stop':'중단'}</Button>}
+    </div>
+    {steeredId===job.id&&<p className="mt-1 text-ui-micro text-muted">
+     {en?'Sent · applies from the next step':'전달했어요 · 다음 단계부터 반영돼요'}</p>}
+    {steerId===job.id&&<div className="mt-1.5 flex gap-1.5">
+     <input type="text" value={steerText} maxLength={4000} autoFocus
+      disabled={!!busyId} aria-label={en?'New direction':'새 방향'}
+      placeholder={en?'e.g. focus on cost only':'예: 비용만 봐줘'}
+      onChange={event=>setSteerText(event.target.value)}
+      onKeyDown={event=>{if(event.key==='Enter')void steer(job)}}
+      className="min-w-0 flex-1 rounded-lg border border-divider-soft bg-surface px-2.5 py-1.5 text-ui-xs text-ink outline-none"/>
+     <Button variant="primary" size="sm" type="button"
+      disabled={!!busyId||!steerText.trim()} onClick={()=>void steer(job)}>
+      {en?'Send':'전달'}</Button>
+    </div>}
     </div>
    })}
    {!rows.length&&<p className="py-2 text-ui-xs text-muted">{en?'Loading…':'불러오는 중…'}</p>}
