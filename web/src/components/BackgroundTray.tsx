@@ -110,8 +110,8 @@ const finishedSpan=(job:TrayJob,en=false)=>{
  * steering stay in operations — this surface only answers "what is
  * happening right now" at a glance.
  */
-export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDone,collapsed,onOpenSession,onOpenOperations}:{
- running:number;pending:number;needsYou:number;needsYouOldest:number;recentDone:number;collapsed:boolean
+export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDone,recentFailed,collapsed,onOpenSession,onOpenOperations}:{
+ running:number;pending:number;needsYou:number;needsYouOldest:number;recentDone:number;recentFailed:number;collapsed:boolean
  onOpenSession:(id:string)=>void;onOpenOperations:()=>void
 }){
  const en=useLocale()==='en'
@@ -239,7 +239,9 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
  // A completion from the last hour stays in the glance even if
  // the user was away or reloaded when it ended (server count);
  // the sixty-second done line alone would lose the handback.
- if(running===0&&pending===0&&needsYou===0&&recentDone===0&&!outcome)return null
+ // Failure follows the same one-hour rule: it is news the user
+ // must handle, so away-or-reloaded must not erase it either.
+ if(running===0&&pending===0&&needsYou===0&&recentDone===0&&recentFailed===0&&!outcome)return null
  const label=[
   pending>0?(en?`Needs approval ${pending}`:`승인 대기 ${pending}`):'',
   // Oldest wait, not just the count: an hour-old halt is a blocked
@@ -247,10 +249,11 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
   needsYou>0?(en?`Needs a look ${needsYou}`:`확인 필요 ${needsYou}`)
    +(needsYouOldest>=10?(en?` · oldest ${needsYouOldest<60?needsYouOldest+'m':Math.floor(needsYouOldest/60)+'h'}`:` · 가장 오래된 건 ${needsYouOldest<60?needsYouOldest+'분째':Math.floor(needsYouOldest/60)+'시간째'}`):''):'',
   running>0?(en?`Working ${running}`:`작업 중 ${running}`):'',
+  recentFailed>0?(en?`${recentFailed} failed · needs a look`:`실패한 작업 ${recentFailed} · 확인이 필요해요`):'',
   recentDone>0?(en?`${recentDone} done · results ready`:`끝난 작업 ${recentDone} · 결과 준비됐어요`):'',
   outcome==='done'&&running===0&&pending===0&&recentDone===0?(en?'Done':'완료됐어요'):'',
   outcome==='stopped'&&running===0&&pending===0?(en?'Stopped':'중단됐어요'):'',
-  outcome==='failed'&&running===0&&pending===0?(en?'Needs a look':'확인이 필요해요'):'',
+  outcome==='failed'&&running===0&&pending===0&&recentFailed===0?(en?'Needs a look':'확인이 필요해요'):'',
  ].filter(Boolean).join(' · ')
  // Failed, halted and quiet rows are an attention queue, like
  // approvals: longest-waiting / longest-silent first, so the oldest
@@ -284,7 +287,7 @@ export function BackgroundTray({running,pending,needsYou,needsYouOldest,recentDo
     setOpen(!open)
    }}
    className={'flex h-9 w-full items-center gap-2 rounded-xl px-3 text-left text-ui-sm text-muted-strong transition-colors hover:bg-surface-hover hover:text-ink '+(collapsed?'md:justify-center md:gap-0 md:px-0':'')}>
-   {(outcome==='failed'||needsYou>0)&&running===0&&pending===0
+   {(outcome==='failed'||needsYou>0||recentFailed>0)&&running===0&&pending===0
     ?<TriangleAlert size={15} className="shrink-0"/>
     :outcome==='done'&&running===0
     ?<Check size={15} className="shrink-0"/>

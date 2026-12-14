@@ -263,7 +263,7 @@ test('catalog is a quiet ranked list, not a stuffed card grid',()=>{
 // while active, and active-first rows only when expanded.
 test('background tray stays quiet and chat-first',()=>{
  const tray=read('../src/components/BackgroundTray.tsx')
- assert.match(tray,/if\(running===0&&pending===0&&needsYou===0&&recentDone===0&&!outcome\)return null/)
+ assert.match(tray,/if\(running===0&&pending===0&&needsYou===0&&recentDone===0&&recentFailed===0&&!outcome\)return null/)
  assert.match(tray,/완료됐어요/)
  assert.match(tray,/outcome!=='done'/) // only done self-clears
  assert.match(tray,/setTimeout\(\(\)=>setOutcome\(null\),60000\)/)
@@ -390,6 +390,12 @@ test('background tray stays quiet and chat-first',()=>{
  const app=read('../src/App.tsx')
  assert.match(app,/recentDone\?:number/)
  assert.match(app,/setRecentDone\(Number\(status\.recentDone\)\|\|0\)/)
+ // Loop68: failure follows the same one-hour handback rule —
+ // away or reloaded must not erase news the user must handle.
+ assert.match(tray,/recentFailed>0/)
+ assert.match(tray,/실패한 작업 \$\{recentFailed\} · 확인이 필요해요/)
+ assert.match(app,/recentFailed\?:number/)
+ assert.match(app,/setRecentFailed\(Number\(status\.recentFailed\)\|\|0\)/)
 })
 
 // Loop39: ask progress by talking. Status reads job records through

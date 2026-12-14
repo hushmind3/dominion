@@ -78,13 +78,26 @@ impl Store {
     /// vanishing with the tray's sixty-second done line. Older
     /// completions are history and never counted here.
     pub fn recent_completed_job_count(&self) -> Result<usize, String> {
+        self.recent_job_count("completed")
+    }
+
+    /// Failure is news the user must handle, not a two-minute toast:
+    /// a job that failed in the last hour stays counted in the
+    /// glance even if the user was away or reloaded when it broke,
+    /// under the same one-hour rule as the completion handback.
+    /// Older failures are history and never counted here.
+    pub fn recent_failed_job_count(&self) -> Result<usize, String> {
+        self.recent_job_count("failed")
+    }
+
+    fn recent_job_count(&self, status: &str) -> Result<usize, String> {
         let conn=self.conn.lock().map_err(|error|error.to_string())?;
         let count=conn.query_row(
             "SELECT COUNT(*) FROM records
              WHERE kind='job'
-               AND json_extract(data,'$.status')='completed'
+               AND json_extract(data,'$.status')=?1
                AND (julianday('now')-julianday(updated_at))*1440 BETWEEN 0 AND 60",
-            [],|row|row.get::<_,i64>(0)
+            [status],|row|row.get::<_,i64>(0)
         ).map_err(|error|error.to_string())?;
         Ok(count.max(0) as usize)
     }
@@ -591,5 +604,25 @@ impl Store {
         ).map_err(|error| error.to_string())?;
         let rows = statement.query_map([run_id], record_from_row).map_err(|error| error.to_string())?;
         rows.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
+    }
+}
+#[cfg(test)]
+mod recent_failed_tests {
+    use super::*;
+
+    #[test]
+    fn recent_failure_stays_counted_for_one_hour_only() {
+        let store = Store::open(std::path::Path::new(":memory:")).unwrap();
+        store.put("job", &json!({"id":"fresh-failed","status":"failed"})).unwrap();
+        store.put("job", &json!({"id":"old-failed","status":"failed"})).unwrap();
+        store.put("job", &json!({"id":"fresh-done","status":"completed"})).unwrap();
+        store.conn.lock().unwrap().execute(
+            "UPDATE records SET updated_at=datetime('now','-61 minutes')
+             WHERE kind='job' AND id='old-failed'", [],
+        ).unwrap();
+        // Away-or-reloaded must not erase a fresh failure, and an
+        // hour-old failure is history, not news (loop67 done rule).
+        assert_eq!(store.recent_failed_job_count().unwrap(), 1);
+        assert_eq!(store.recent_completed_job_count().unwrap(), 1);
     }
 }
