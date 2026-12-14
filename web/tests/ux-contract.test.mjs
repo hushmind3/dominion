@@ -440,3 +440,17 @@ test('consumer P0 surfaces stay quiet',()=>{
  assert.match(models,/기본 모델·속도/)
  assert.doesNotMatch(models,/api\.replace\(\/\^https/)
 })
+
+// Consumer P1/P2: home without stat cards or cache metrics, memory
+// without importance numbers or internal ids, chat settings checkboxes
+// reduced to the display toggle (defaults fixed, orchestrator decides).
+test('consumer P1 surfaces stay quiet',()=>{
+ const home=read('../src/pages/Home.tsx')
+ assert.doesNotMatch(home,/home\.card\.|cacheHitRate|model-usage|max-w-\[1200px\]/)
+ assert.ok(home.indexOf('<details')<home.indexOf('<NativeAgentPanel'),'native panel folded')
+ const memory=read('../src/pages/Memory.tsx')
+ assert.doesNotMatch(memory,/importance\.toFixed|memory\.partitionKey|memory\.sessionId|supersededBy\}</)
+ const settings=read('../src/components/ConversationSettings.tsx')
+ assert.doesNotMatch(settings,/chat\.koreanReasoning|chat\.useThinking|chat\.useTools|chat\.autoLearn|feature-gold/)
+ assert.match(settings,/chat\.showReasoning/)
+})
