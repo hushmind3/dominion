@@ -1,3 +1,4 @@
+import {tx} from '../../i18n/uiExtra'
 export type PresetCategory='free'|'cloud'|'local'
 export type ProviderPreset={name:string;baseUrl:string;kind:string;local:boolean;integration?:'freellmapi'|'opencode-go';free?:boolean;requestsPerMinute?:number;category:PresetCategory;auth?:'key'|'none';note?:string;dataClass?:'local-only'|'zdr'|'no-train'|'any'}
 export type CliCredential={id:string;name:string;available:boolean;supported:boolean;connected?:boolean;importAvailable?:boolean;accountId?:string;model?:string;hint?:string;loginSupported?:boolean;loginMethod?:'browser'|'browser-cli'|'api-key'}
@@ -15,7 +16,7 @@ export const opencodeGoPreset:ProviderPreset={name:'OpenCode Go',baseUrl:'https:
 export const providerPresets:ProviderPreset[]=[
  // Free tiers and local gateways. Keys are still required where the provider asks for one.
  {name:'FreeLLMAPI',baseUrl:'http://127.0.0.1:31415/v1',kind:'openai',local:false,integration:'freellmapi',free:true,category:'free',dataClass:'any',auth:'none'},
- {name:'OVHcloud (무료)',baseUrl:'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',kind:'openai',local:false,free:true,requestsPerMinute:2,category:'free',dataClass:'any'},
+ {get name(){return tx('preset.ovhcloud.free.a76ec1')},baseUrl:'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',kind:'openai',local:false,free:true,requestsPerMinute:2,category:'free',dataClass:'any'},
  {name:'Groq',baseUrl:'https://api.groq.com/openai/v1',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
  {name:'z.ai',baseUrl:'https://api.z.ai/api/paas/v4',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
  {name:'Cloudflare Workers AI',baseUrl:'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},

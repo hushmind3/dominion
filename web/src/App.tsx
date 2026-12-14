@@ -6,6 +6,8 @@ import {subscribeDominionEvents} from './eventStream'
 import {WorkspaceSidebar,allPages,legacyRoutes,type PageId} from './components/WorkspaceShell'
 import {Menu} from 'lucide-react'
 import {Button} from './components/Primitives'
+import {useLocale} from './i18n'
+import {tx} from './i18n/uiExtra'
 const HomePage=lazy(()=>import('./pages/Home').then(module=>({default:module.HomePage})))
 const MemoryPage=lazy(()=>import('./pages/Memory').then(module=>({default:module.MemoryPage})))
 const ChatPage=lazy(()=>import('./pages/Chat').then(module=>({default:module.ChatPage})))
@@ -82,8 +84,8 @@ class PageLoadBoundary extends Component<{children:ReactNode},{failed:boolean}>{
  render(){
   if (!this.state.failed) return this.props.children
   return <div role="alert" className="m-6 max-w-lg rounded-xl border border-divider-strong bg-white p-6 text-sm text-ink-muted">
-   <p className="mb-3 font-semibold">화면을 불러오지 못했습니다. 업데이트 중이었을 수 있습니다.</p>
-   <button type="button" className="rounded-lg bg-brand px-4 py-2 font-semibold text-white" onClick={()=>window.location.reload()}>최신 화면으로 다시 열기</button>
+   <p className="mb-3 font-semibold">{tx('appshell.could.not.load.the.screen.an.update.may.91b35b')}</p>
+   <button type="button" className="rounded-lg bg-brand px-4 py-2 font-semibold text-white" onClick={()=>window.location.reload()}>{tx('appshell.reopen.with.the.latest.screen.b1d90d')}</button>
   </div>
  }
 }
@@ -98,6 +100,7 @@ function locationState(){
   agent:params.get('agent')||undefined,provider:params.get('provider')||undefined,model:params.get('model')||undefined}
 }
 export default function App(){
+ useLocale()
  const [{page,session,agent,provider,model},setRoute]=useState(locationState)
  const [chatRoute,setChatRoute]=useState(()=>{const route=locationState();return route.page==='chat'?route:{page:'chat' as PageId,session:undefined,agent:undefined,provider:undefined,model:undefined}})
  const [visited,setVisited]=useState(()=>({chat:locationState().page!=='rooms',rooms:locationState().page==='rooms'}))
@@ -229,19 +232,19 @@ export default function App(){
    onOpenSession={id=>navigate('chat',id)}/>
   <main className="flex h-dvh min-w-0 flex-1 flex-col [&_:where(h1)]:text-ui-heading [&_:where(h1)]:leading-[1.25] [&_:where(h1)]:tracking-[-.03em] [&_:where(h2)]:text-ui-xl [&_:where(h2)]:leading-[1.35] [&_:where(h2)]:tracking-[-.02em] [&_:where(h3)]:text-ui-body [&_:where(h3)]:leading-[1.45] [&_:where(p)]:leading-[1.65]">
    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-divider bg-surface px-3 min-[520px]:hidden">
-    <Button variant="ghost" size="icon" className="!size-11" aria-label="메뉴 열기" aria-expanded={navOpen} aria-controls="dominion-sidebar" onClick={()=>setNavOpen(true)}><Menu size={18}/></Button>
+    <Button variant="ghost" size="icon" className="!size-11" aria-label={tx('appshell.open.menu.195da6')} aria-expanded={navOpen} aria-controls="dominion-sidebar" onClick={()=>setNavOpen(true)}><Menu size={18}/></Button>
     <span className="text-ui-sm font-bold">DOMINION</span>
-    {pending>0&&<span className="ml-auto text-ui-micro font-semibold text-brand">승인 대기 {pending}</span>}
+    {pending>0&&<span className="ml-auto text-ui-micro font-semibold text-brand">{tx('appshell.v0.awaiting.approval.f5a4aa',{v0:pending})}</span>}
    </div>
-   {visited.chat&&<div hidden={page!=='chat'} className="min-h-0 flex-1"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}>
+   {visited.chat&&<div hidden={page!=='chat'} className="min-h-0 flex-1"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">{tx('appshell.loading.conversation.7f4f5f')}</div>}>
     <ChatPage key={chatDraft} active={page==='chat'} sessionId={chatRoute.session} initialAgent={chatRoute.agent} initialProvider={chatRoute.provider} initialModel={chatRoute.model} onSession={id=>{
      setChatRoute(previous=>({...previous,session:id}))
      if(locationState().page==='chat')navigate('chat',id)
     }} openModels={()=>navigate('models')} openSettings={()=>navigate('settings')} switchMode={switchMode}/>
    </Suspense></PageLoadBoundary></div>}
-   {visited.rooms&&<div hidden={page!=='rooms'} className="min-h-0 flex-1 page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">대화 불러오는 중…</div>}><RoomsPage active={page==='rooms'} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/></Suspense></PageLoadBoundary></div>}
+   {visited.rooms&&<div hidden={page!=='rooms'} className="min-h-0 flex-1 page-rooms"><PageLoadBoundary><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">{tx('appshell.loading.conversation.7f4f5f')}</div>}><RoomsPage active={page==='rooms'} openSession={id=>navigate('chat',id)} openSettings={()=>navigate('settings')} switchMode={switchMode}/></Suspense></PageLoadBoundary></div>}
    {page!=='chat'&&page!=='rooms'&&<div className={'min-h-0 flex-1 overflow-y-auto bg-canvas '+(page==='market'?'flex flex-col overflow-hidden':'')} data-page={page}>
-    <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">화면 불러오는 중…</div>}>
+    <PageLoadBoundary key={page}><Suspense fallback={<div role="status" className="p-8 text-sm text-muted">{tx('appshell.loading.screen.95cd17')}</div>}>
      {page==='home'&&<HomePage navigate={navigate} pendingApprovals={pending}/>}
      {page==='memory'&&<MemoryPage/>}
      {page==='models'&&<ModelHub/>}

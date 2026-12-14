@@ -5,6 +5,7 @@ import {Activity,Check,KeyRound,Lock,RefreshCw,Shield,Sparkles,TerminalSquare,Wo
 import {Agent,Provider,get,post,setAuthToken} from '../api'
 import {t,useLocale,setLocale,formatDateTime,auditEventLabel} from '../i18n'
 import {translateError} from '../i18n/errors'
+import {tx} from '../i18n/uiExtra'
 import {statusLabel} from '../components/StatusPill'
 import {Action,Empty,FormField,Headline,Notice,Panel,Subheading,refresh,useRemote} from '../components/UI'
 import {JobWorkflowCard} from '../components/JobWorkflowCard'
@@ -85,11 +86,11 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
   <div className="mb-4 flex min-h-10 flex-nowrap items-center"><h2 className="m-0 text-ui-subtitle font-bold tracking-tight text-ink">{t('ops.settings.title')}</h2></div>
   <div className="flex min-w-0 flex-col gap-4 md:flex-row">
    <nav aria-label={t('ops.settings.title')} className="flex shrink-0 flex-nowrap gap-1 overflow-x-auto whitespace-nowrap md:w-36 md:flex-col md:overflow-visible">
-    <Button key="general" variant="bare" type="button" aria-current={settingsTab==='general'?'page':undefined} onClick={()=>setSettingsTab('general')} className={'inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='general'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'General':'일반'}</Button>
-    <Button key="remote" variant="bare" type="button" aria-current={settingsTab==='remote'?'page':undefined} onClick={()=>setSettingsTab('remote')} className={'inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='remote'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'Remote':'원격'}</Button>
-    <Button key="backup" variant="bare" type="button" aria-current={settingsTab==='backup'?'page':undefined} onClick={()=>setSettingsTab('backup')} className={'inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='backup'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'Backup':'백업'}</Button>
-    <Button key="system" variant="bare" type="button" aria-current={settingsTab==='system'?'page':undefined} onClick={()=>setSettingsTab('system')} className={'inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='system'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'System':'시스템'}</Button>
-    <Button key="advanced" variant="bare" type="button" aria-current={settingsTab==='advanced'?'page':undefined} onClick={()=>setSettingsTab('advanced')} className={'inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='advanced'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{loc==='en'?'Advanced':'고급'}</Button>
+    <Button key="general" variant="bare" type="button" aria-current={settingsTab==='general'?'page':undefined} onClick={()=>setSettingsTab('general')} className={'inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='general'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{tx('ops.general.aef1a1')}</Button>
+    <Button key="remote" variant="bare" type="button" aria-current={settingsTab==='remote'?'page':undefined} onClick={()=>setSettingsTab('remote')} className={'inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='remote'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{tx('ops.remote.347c7d')}</Button>
+    <Button key="backup" variant="bare" type="button" aria-current={settingsTab==='backup'?'page':undefined} onClick={()=>setSettingsTab('backup')} className={'inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='backup'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{tx('ops.backup.16d88a')}</Button>
+    <Button key="system" variant="bare" type="button" aria-current={settingsTab==='system'?'page':undefined} onClick={()=>setSettingsTab('system')} className={'inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='system'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{tx('ops.system.155e2c')}</Button>
+    <Button key="advanced" variant="bare" type="button" aria-current={settingsTab==='advanced'?'page':undefined} onClick={()=>setSettingsTab('advanced')} className={'inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 py-2 text-left text-ui-xs '+(settingsTab==='advanced'?'bg-brand-subtle font-[650] text-brand-hover':'text-muted hover:bg-divider-soft')}>{tx('ops.advanced.1c2088')}</Button>
     <div className="my-2 border-t border-divider-soft" aria-hidden="true"/>
     {([['home','nav.home'],['agents','nav.agents'],['models','nav.models'],['operations','nav.operations']] as const).map(([id,label])=><Button key={id} variant="bare" type="button" onClick={()=>{window.location.hash='#/'+id}} className="shrink-0 rounded-lg px-3 py-2 text-left text-ui-tiny text-muted hover:bg-divider-soft">{t(label)}</Button>)}
    </nav>
@@ -123,13 +124,13 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
     {settingsTab==='remote'&&<><Panel className="min-w-0 p-5"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)}/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action><RelayPanel/></Panel><Suspense fallback={null}><RemoteWorkPanel/></Suspense></>}
     {settingsTab==='backup'&&<Suspense fallback={null}><BackupPanel/></Suspense>}
     {settingsTab==='system'&&<><Suspense fallback={null}><QuarantinePanel/><SessionProfilesPanel/><SearchConnectPanel/></Suspense>
-     <FoldedPanel label={loc==='en'?'Updates':'업데이트'}><Suspense fallback={null}><AppUpdatePanel/></Suspense></FoldedPanel>
-     <FoldedPanel label={loc==='en'?'Health check':'상태 점검'}><DoctorPanel/></FoldedPanel>
-     <FoldedPanel label={loc==='en'?'Computer control':'컴퓨터 조작'}><AccessibilityPanel/></FoldedPanel>
-     <FoldedPanel label={loc==='en'?'Install':'설치'}><InstallPanel/></FoldedPanel>
-     <FoldedPanel label={loc==='en'?'Verification record':'검증 기록'}><GoldenPanel/></FoldedPanel>
+     <FoldedPanel label={tx('ops.updates.4f72dd')}><Suspense fallback={null}><AppUpdatePanel/></Suspense></FoldedPanel>
+     <FoldedPanel label={tx('ops.health.check.15af5d')}><DoctorPanel/></FoldedPanel>
+     <FoldedPanel label={tx('ops.computer.control.40325f')}><AccessibilityPanel/></FoldedPanel>
+     <FoldedPanel label={tx('ops.install.d563c2')}><InstallPanel/></FoldedPanel>
+     <FoldedPanel label={tx('ops.verification.record.7ad183')}><GoldenPanel/></FoldedPanel>
     </>}
-    {settingsTab==='advanced'&&<><FoldedPanel label={loc==='en'?'Built-in features':'내장 기능'}><Suspense fallback={null}><ExtensionRuntimeControls/></Suspense></FoldedPanel><FoldedPanel label={loc==='en'?'Developer connection':'개발자 연결'}><Suspense fallback={null}><SdkIntegrationPanel/></Suspense></FoldedPanel><FoldedPanel label={loc==='en'?'Instructions':'지시문'}><Suspense fallback={null}><HarnessPromptsPanel/></Suspense></FoldedPanel><FoldedPanel label={loc==='en'?'Learning settings':'학습 설정'}><Suspense fallback={null}><AlgorithmManager/></Suspense></FoldedPanel></>}
+    {settingsTab==='advanced'&&<><FoldedPanel label={tx('ops.built.in.features.09451c')}><Suspense fallback={null}><ExtensionRuntimeControls/></Suspense></FoldedPanel><FoldedPanel label={tx('ops.developer.connection.bb0ae8')}><Suspense fallback={null}><SdkIntegrationPanel/></Suspense></FoldedPanel><FoldedPanel label={tx('ops.instructions.9bd838')}><Suspense fallback={null}><HarnessPromptsPanel/></Suspense></FoldedPanel><FoldedPanel label={tx('ops.learning.settings.2cee55')}><Suspense fallback={null}><AlgorithmManager/></Suspense></FoldedPanel></>}
    </div>
   </div>
  </>}

@@ -6,6 +6,8 @@ import {resolve,dirname} from 'node:path'
 
 const dir=dirname(fileURLToPath(import.meta.url))
 const read=(path)=>readFileSync(resolve(dir,path),'utf8')
+// uiExtra pack is split into uiExtraKo1..N/uiExtraEn1..N chunks (ratchet line limit).
+const readUiExtraPack=()=>readdirSync(resolve(dir,'../src/i18n')).filter(f=>/^uiExtra(Ko|En)\d+\.ts$/.test(f)).sort().map(f=>read('../src/i18n/'+f)).join('\n')
 
 // UX contract: tabs sit on one line at the very top of their page,
 // no toggle duplicates a tab, status values are never rendered raw in
@@ -247,7 +249,7 @@ test('system tab folds rare panels',()=>{
  const system=ops.slice(ops.indexOf("{settingsTab==='system'&&"),ops.indexOf("{settingsTab==='advanced'&&"))
  assert.match(system,/<QuarantinePanel\/><SessionProfilesPanel\/><SearchConnectPanel\/>/)
  for(const label of ['업데이트','상태 점검','컴퓨터 조작','설치','검증 기록'])
-  assert.ok(system.includes(`label={loc==='en'`),label)
+  assert.ok(system.includes(`label={tx('ops.`),label)
  assert.equal((system.match(/<FoldedPanel/g)||[]).length,5)
  assert.match(ops,/function FoldedPanel[\s\S]*\{open&&/)
 })
@@ -437,7 +439,7 @@ test('consumer P0 surfaces stay quiet',()=>{
  assert.doesNotMatch(ops,/key="features"|DOMINION_ADMIN_TOKEN/)
  assert.match(ops,/settingsTab==='advanced'&&<><FoldedPanel/)
  const models=read('../src/pages/Models.tsx')
- assert.match(models,/기본 모델·속도/)
+ assert.match(models,/models\.default\.model\.speed/)
  assert.doesNotMatch(models,/api\.replace\(\/\^https/)
 })
 
@@ -533,7 +535,7 @@ test('stage7 lazy loading guards',()=>{
 // in the uiExtra split pack with both locales (ko/en packs untouched
 // while other work owns them).
 test('stage8 i18n bypass guards',()=>{
- const pack=read('../src/i18n/uiExtra.ts')
+ const pack=readUiExtraPack()
  const koKeys=[...pack.matchAll(/^  '([\w.]+)':/gm)].map(m=>m[1])
  assert.ok(koKeys.length>=80,'uiExtra ko+en keys present')
  assert.equal(new Set(koKeys).size*2,koKeys.length,'uiExtra ko/en key sets match')
@@ -555,7 +557,7 @@ test('stage8 i18n bypass guards',()=>{
 // PluginAssistant keeps one Korean split marker that must match stored
 // message text in both locales, so it is not in the hangul-free list.
 test('stage9 i18n bypass guards',()=>{
- const pack=read('../src/i18n/uiExtra.ts')
+ const pack=readUiExtraPack()
  const koKeys=[...pack.matchAll(/^  '([\w.]+)':/gm)].map(m=>m[1])
  assert.ok(koKeys.length>=500,'uiExtra ko+en keys present')
  assert.equal(new Set(koKeys).size*2,koKeys.length,'uiExtra ko/en key sets match')
@@ -582,7 +584,7 @@ test('stage9 i18n bypass guards',()=>{
 // the uiExtra split pack. SdkIntegrationPanel keeps en only for
 // toLocaleString date formatting, not UI strings.
 test('stage10 i18n bypass guards',()=>{
- const pack=read('../src/i18n/uiExtra.ts')
+ const pack=readUiExtraPack()
  const koKeys=[...pack.matchAll(/^  '([\w.]+)':/gm)].map(m=>m[1])
  assert.ok(koKeys.length>=1600,'uiExtra ko+en keys present')
  assert.equal(new Set(koKeys).size*2,koKeys.length,'uiExtra ko/en key sets match')
@@ -600,5 +602,49 @@ test('stage10 i18n bypass guards',()=>{
   assert.doesNotMatch(src,/[\uAC00-\uD7A3]/,`${file}: no hardcoded Korean`)
   assert.doesNotMatch(src,/\btr\(/,`${file}: no inline tr() helper`)
   assert.match(src,/i18n\/uiExtra/,`${file}: uses uiExtra pack`)
+ }
+})
+
+// Front stage11: remaining plain-Korean files moved into the uiExtra
+// split pack with newly written English. HarnessPromptsPanel keeps
+// server category values, Rooms keeps a user-intent matching regex,
+// and Operations keeps the Korean language option label, so those
+// three are only checked for pack usage.
+test('stage11 i18n bypass guards',()=>{
+ const pack=readUiExtraPack()
+ const koKeys=[...pack.matchAll(/^  '([\w.]+)':/gm)].map(m=>m[1])
+ assert.ok(koKeys.length>=2700,'uiExtra ko+en keys present')
+ assert.equal(new Set(koKeys).size*2,koKeys.length,'uiExtra ko/en key sets match')
+ for(const file of ['../src/components/DominionCloudAccount.tsx',
+  '../src/pages/Models.tsx','../src/components/ModelExplorer.tsx',
+  '../src/components/QuarantinePanel.tsx',
+  '../src/pages/memory/LearningRecords.tsx',
+  '../src/pages/memory/LearningReview.tsx',
+  '../src/components/SessionProfilesPanel.tsx',
+  '../src/components/CloudLinkPanel.tsx',
+  '../src/components/OwnerProfile.tsx',
+  '../src/components/CloudEmailLogin.tsx',
+  '../src/pages/Market.tsx',
+  '../src/components/ExtensionRuntimeControls.tsx',
+  '../src/components/CloudAppConnections.tsx',
+  '../src/pages/Memory.tsx',
+  '../src/components/SearchConnectPanel.tsx',
+  '../src/components/AppUpdatePanel.tsx',
+  '../src/pages/Channels.tsx',
+  '../src/components/CliAuthProgress.tsx',
+  '../src/App.tsx',
+  '../src/pages/agents/AgentEditorDialog.tsx',
+  '../src/pages/chat/SessionUsage.tsx',
+  '../src/pages/chat/LiveTurn.tsx',
+  '../src/executionStatus.ts',
+  '../src/toolPresentation.ts',
+  '../src/features/models/providerPresets.ts']){
+  const src=read(file)
+  assert.doesNotMatch(src,/[\uAC00-\uD7A3]/,`${file}: no hardcoded Korean`)
+  assert.match(src,/i18n\/uiExtra/,`${file}: uses uiExtra pack`)
+ }
+ for(const file of ['../src/pages/memory/HarnessPromptsPanel.tsx',
+  '../src/pages/Operations.tsx','../src/pages/Rooms.tsx']){
+  assert.match(read(file),/i18n\/uiExtra/,`${file}: uses uiExtra pack`)
  }
 })

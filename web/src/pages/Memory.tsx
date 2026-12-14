@@ -6,6 +6,7 @@ import {Action, FormField, Notice, Panel, Subheading, useRemote} from '../compon
 import {LearningRecords} from './memory/LearningRecords'
 import {LearningReview} from './memory/LearningReview'
 import {t,useLocale,type LocaleKey} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 import {SystemPromptPanel} from './memory/SystemPromptPanel'
 import {SourceEvidence} from './memory/SourceEvidence'
 import {statusLabel} from '../components/StatusPill'
@@ -19,16 +20,17 @@ type Memory={
 }
 
 function MemoryTransitionHistory({id}:{id:string}){
- const locale=useLocale(),[open,setOpen]=useState(false)
- return <section className="mt-2 border-t border-divider pt-2"><button type="button" aria-expanded={open} className="text-left font-semibold" onClick={()=>setOpen(value=>!value)}>{locale==='en'?'Revision history':'변경 이력'}</button>
-  {open&&<MemoryTransitionEvents id={id} locale={locale}/>}
+ useLocale();const [open,setOpen]=useState(false)
+ return <section className="mt-2 border-t border-divider pt-2"><button type="button" aria-expanded={open} className="text-left font-semibold" onClick={()=>setOpen(value=>!value)}>{tx('mempg.revision.history.14bf3e')}</button>
+  {open&&<MemoryTransitionEvents id={id}/>}
  </section>
 }
-function MemoryTransitionEvents({id,locale}:{id:string;locale:string}){
+function MemoryTransitionEvents({id}:{id:string}){
+ useLocale()
  const history=useRemote<{events:MemoryTransition[]}>(`/api/memory/transitions/${encodeURIComponent(id)}`,{events:[]},false)
- if(history.loading&&!history.value.events.length)return <span>{locale==='en'?'Loading revision history…':'변경 이력 불러오는 중…'}</span>
+ if(history.loading&&!history.value.events.length)return <span>{tx('mempg.loading.revision.history.370714')}</span>
  if(!history.value.events.length)return null
- return <div className="mt-2 grid gap-2">{history.value.events.map(event=><article key={event.id} className="grid gap-1 rounded-lg bg-surface-active p-2 text-xs"><span>{displayTime(event.occurredAt)} · {statusLabel(event.kind)}</span><span>{locale==='en'?'Before':'이전'}: {event.before?.text}</span><span>{locale==='en'?'After':'변경 후'}: {event.after?.text}</span>{event.evidenceQuote&&<blockquote>{event.evidenceQuote}</blockquote>}{event.sourceMessageIds?.length>0&&<SourceEvidence ids={event.sourceMessageIds}/>}</article>)}</div>
+ return <div className="mt-2 grid gap-2">{history.value.events.map(event=><article key={event.id} className="grid gap-1 rounded-lg bg-surface-active p-2 text-xs"><span>{displayTime(event.occurredAt)} · {statusLabel(event.kind)}</span><span>{tx('mempg.before.dc0345')}: {event.before?.text}</span><span>{tx('mempg.after.f97298')}: {event.after?.text}</span>{event.evidenceQuote&&<blockquote>{event.evidenceQuote}</blockquote>}{event.sourceMessageIds?.length>0&&<SourceEvidence ids={event.sourceMessageIds}/>}</article>)}</div>
 }
 type MemoryTransition={id:string;fromMemoryId:string;toMemoryId:string;occurredAt:string;kind:string;sourceMessageIds:string[];evidenceQuote:string;before:Memory;after:Memory}
 const statusLabels:Record<string,LocaleKey>={active:'memory.status.active',archived:'memory.status.archived',superseded:'memory.status.superseded',deleted:'memory.status.deleted',draft:'memory.status.draft',excluded:'memory.status.excluded'}
@@ -37,7 +39,7 @@ const displayTime=(time?:string)=>time&&Number.isFinite(Date.parse(time))?new Da
 const statusOf=(memory:Memory)=>memory.retrievalEligible?'active':memory.status&&memory.status!=='active'?memory.status:'excluded'
 
 export function MemoryPage(){
- const locale=useLocale()
+ useLocale()
  const [tab,setTab]=useState<'memories'|'learning'|'systemPrompt'>('memories')
  const memories=useRemote<Memory[]>('/api/memories',[])
  const agents=useRemote<Agent[]>('/api/agents',[])
@@ -91,18 +93,18 @@ export function MemoryPage(){
   try{await del('/api/memories/'+encodeURIComponent(id));await memories.reload()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <div className="mx-auto w-full max-w-3xl bg-white px-4 py-5 lg:pb-10">
-  <nav aria-label={locale==='en'?'Memory':'기억'} className="mb-5 flex flex-nowrap gap-1 overflow-x-auto whitespace-nowrap">
+  <nav aria-label={tx('mempg.memory.30fda6')} className="mb-5 flex flex-nowrap gap-1 overflow-x-auto whitespace-nowrap">
    <button type="button" aria-current={tab==='memories'?'page':undefined} onClick={()=>setTab('memories')}
     className={'shrink-0 rounded-full px-3.5 py-2 text-ui-sm '+(tab==='memories'?'bg-ink font-semibold text-white':'text-muted hover:bg-surface-hover hover:text-ink')}>
-    {locale==='en'?'Memories':'기억'}
+    {tx('mempg.memories.30fda6')}
    </button>
    <button type="button" aria-current={tab==='learning'?'page':undefined} onClick={()=>setTab('learning')}
     className={'shrink-0 rounded-full px-3.5 py-2 text-ui-sm '+(tab==='learning'?'bg-ink font-semibold text-white':'text-muted hover:bg-surface-hover hover:text-ink')}>
-    {locale==='en'?'Learning':'학습'}
+    {tx('mempg.learning.4429fe')}
    </button>
    <button type="button" aria-current={tab==='systemPrompt'?'page':undefined} onClick={()=>setTab('systemPrompt')}
     className={'shrink-0 rounded-full px-3.5 py-2 text-ui-sm '+(tab==='systemPrompt'?'bg-ink font-semibold text-white':'text-muted hover:bg-surface-hover hover:text-ink')}>
-    {locale==='en'?'Instructions':'지시문'}
+    {tx('mempg.instructions.9bd838')}
    </button>
   </nav>
   <Notice message={error||memories.error||agents.error}/>
@@ -120,7 +122,7 @@ export function MemoryPage(){
     <Subheading title={t('memory.count',{count:filtered.length})}/>
     <div className="mb-4 grid gap-2">
      <TextInput aria-label={t('memory.searchAria')} value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('memory.search')}/>
-     <details><summary className="cursor-pointer text-ui-xs text-muted">{locale==='en'?'More':'자세히'}</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">
+     <details><summary className="cursor-pointer text-ui-xs text-muted">{tx('mempg.more.744c6c')}</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">
      <SelectInput aria-label={t('memory.statusAria')} value={status} onChange={e=>setStatus(e.target.value)}><option value="all">{t('memory.status.all')}</option>{Object.entries(statusLabels).map(([key,label])=><option key={key} value={key}>{t(label)}</option>)}</SelectInput>
      <SelectInput aria-label={t('memory.scopeAria')} value={owner} onChange={e=>setOwner(e.target.value)}><option value="all">{t('memory.owner.all')}</option><option value="shared">{t('memory.owner.shared')}</option><option value="session">{t('memory.owner.session')}</option>{owners.map(id=><option key={id} value={id}>{agentNames.get(id)??id}</option>)}</SelectInput>
      </div></details>
@@ -132,7 +134,7 @@ export function MemoryPage(){
       <p className="text-ui-tiny text-muted">{t('memory.editNote')}</p>
       <div className="flex flex-wrap gap-2"><Button type="button" variant="primary" disabled={busy||!editText.trim()||editText.trim()===m.text.trim()} onClick={()=>void correct(m.id)}><Check size={14}/> {t('memory.update')}</Button><Button type="button" variant="ghost" disabled={busy} onClick={()=>{setEditingId('');setEditText('')}}>{t('memory.cancel')}</Button></div>
      </div>:<p className="whitespace-pre-wrap">{m.text}</p>}
-     <details className="mt-2 text-xs text-muted"><summary className="cursor-pointer">{locale==='en'?'More':'자세히'}</summary>
+     <details className="mt-2 text-xs text-muted"><summary className="cursor-pointer">{tx('mempg.more.744c6c')}</summary>
      <div className="mt-2 flex flex-wrap gap-x-3"><span>{t('memory.source')} {sourceLabels[m.source??'user']?t(sourceLabels[m.source??'user'] as LocaleKey):t('memory.time.none')}</span><span>{t('memory.lastUsed')} {displayTime(m.lastUsedAt)}</span></div>
      <details className="mt-2 text-xs text-ink-muted"><summary className="cursor-pointer">{t('memory.evidence')}</summary><div className="mt-2 grid gap-2 break-all"><span>{t('memory.created')} {displayTime(m.createdAt)}</span>{m.validFrom&&<span>{t('memory.validFrom')} {displayTime(m.validFrom)}</span>}{m.validUntil&&<span>{t('memory.validUntil')} {displayTime(m.validUntil)}</span>}{m.supersededAt&&<span>{t('memory.supersededAt')} {displayTime(m.supersededAt)}</span>}{m.supersededBy&&<span>{t('memory.supersededBy')} </span>}{m.changeKind&&<span>{t('memory.changeKind')} {statusLabel(m.changeKind)}</span>}<span>{t('memory.verification')} {m.verification==='source_quote'?t('memory.verification.sourceQuote'):t('memory.time.none')}</span>{m.sourceMessageIds?.length?<><span>{t('memory.sourceMessages')}</span><SourceEvidence ids={m.sourceMessageIds}/></>:null}{m.sourceAttachmentIds?.length?<div className="grid gap-1"><span>{t('memory.attachments')}</span>{m.sourceAttachmentIds.map(id=><a key={id} className="text-brand-warm underline" href={'/api/attachments/'+encodeURIComponent(id)+'/content'} target="_blank" rel="noreferrer">{m.attachmentName||id}</a>)}</div>:null}{m.evidenceQuote&&<blockquote>{m.evidenceQuote}</blockquote>}{m.changeSourceMessageIds&&m.changeSourceMessageIds.length>0&&<><span>{t('memory.changeSource')}</span><SourceEvidence ids={m.changeSourceMessageIds}/></>}{m.changeEvidenceQuote&&<blockquote>{m.changeEvidenceQuote}</blockquote>}{m.archiveReason||m.forgetReason?<span>{t('memory.archiveReason')} {m.archiveReason??m.forgetReason}</span>:null}{m.expiresAt&&<span>{t('memory.expires')} {displayTime(m.expiresAt)}</span>}</div></details>
      <MemoryTransitionHistory id={m.id}/>

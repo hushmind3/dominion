@@ -10,12 +10,13 @@ import {Button,TextInput,SelectInput} from '../components/Primitives'
 import {del,post} from '../api'
 import {Action,FormField,Notice,Panel,useRemote} from '../components/UI'
 import {t,useLocale,type LocaleKey} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 import {
  type ChannelEntry,type ChannelBinding,type ChannelDraft,channelsByKind,
  visibleChannelCatalog,channelDraftMissing,channelStatusTone,
 } from '../utils/connectionState'
 
-// Channels live under 에이전트 (blueprint §3.2): only channels that are
+// Channels live under Agents (blueprint §3.2): only channels that are
 // actually available are listed, never planned ones.
 type Editor={entry:ChannelEntry;record:ChannelDraft}
 const groups=[
@@ -121,9 +122,10 @@ function ChannelCard({entry,bindings,rooms,probe,probing,deleting,onEdit,onCreat
 
 type EditorProps={
  editor:Editor;saving:boolean;error:string;rooms:any[];agents:any[];providers:any[];
- onClose:()=>void;onSave:()=>void;onUpdate:(record:ChannelDraft)=>void;english:boolean;
+ onClose:()=>void;onSave:()=>void;onUpdate:(record:ChannelDraft)=>void;
 }
-function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSave,onUpdate,english}:EditorProps){
+function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSave,onUpdate}:EditorProps){
+ useLocale()
  const {entry,record}=editor
  const set=(key:string,value:unknown)=>onUpdate({...record,[key]:value})
  const missing=channelDraftMissing(entry,record)
@@ -142,7 +144,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
    </div>
    <div className="grid max-h-[65vh] gap-5 overflow-y-auto p-5">
     <div className="grid gap-3">
-     <h3 className="text-ui-sm font-bold text-ink-soft">{english?'Connection details':'연결 정보'}</h3>
+     <h3 className="text-ui-sm font-bold text-ink-soft">{tx('chanpg.connection.details.d65947')}</h3>
      <FormField label={t('conn.name')}><TextInput autoFocus value={String(record.name||'')} onChange={e=>set('name',e.target.value)}/></FormField>
      {entry.fields.map(field=><FormField key={field.key}
        label={field.label+(field.required?' *':'')}
@@ -155,7 +157,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
      </FormField>)}
     </div>
     <div className="grid gap-3 border-t border-divider-soft pt-4">
-     <h3 className="text-ui-sm font-bold text-ink-soft">{english?'Destination and routing':'전송 대상과 라우팅'}</h3>
+     <h3 className="text-ui-sm font-bold text-ink-soft">{tx('chanpg.destination.and.routing.fb4533')}</h3>
      <FormField label={entry.requiresRoom?t('conn.roomOrAgent'):t('conn.replyMode')}>
       <SelectInput value={record.roomId||''} onChange={e=>set('roomId',e.target.value)}>
        <option value="">{entry.requiresRoom?t('conn.pickRoom'):t('conn.singleAgent')}</option>
@@ -191,7 +193,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
      </>}
     </div>
     <div className="grid gap-3 border-t border-divider-soft pt-4">
-     <h3 className="text-ui-sm font-bold text-ink-soft">{english?'Delivery options':'전송 옵션'}</h3>
+     <h3 className="text-ui-sm font-bold text-ink-soft">{tx('chanpg.delivery.options.9d5d9c')}</h3>
      {entry.id==='discord'&&<>
       <label className="flex items-center gap-2 text-ui-xs text-ink-warm">
        <TextInput type="checkbox" checked={Boolean(record.replyMentionBots)} onChange={e=>set('replyMentionBots',e.target.checked)}/>{t('conn.dlg.discordMention')}
@@ -220,7 +222,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
    {error&&<div className="px-5"><Notice message={error}/></div>}
    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider-soft px-5 py-4">
     <span role="status" className="text-ui-tiny text-muted">
-     {missing.length?(english?'Required fields missing':'필수 항목을 입력하세요'):invalidRoom?(english?'Room capacity exceeded':'회의실 참여 인원 초과'):''}
+     {missing.length?tx('chanpg.required.fields.missing.d5a84d'):invalidRoom?tx('chanpg.room.capacity.exceeded.0e906c'):''}
     </span>
     <div className="flex gap-2">
      <Action variant="secondary" onClick={onClose} disabled={saving}>{t('conn.cancel')}</Action>
@@ -235,8 +237,7 @@ function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSav
 }
 
 export function ChannelsPanel({kind,embedded=false}:{kind?:string;embedded?:boolean}={}){
- const locale=useLocale()
- const english=locale==='en'
+ useLocale()
  const registry=useRemote<ChannelEntry[]>('/api/channels/catalog',[])
  const channels=useRemote<ChannelBinding[]>('/api/channels',[])
  const agents=useRemote<any[]>('/api/agents',[])
@@ -330,7 +331,7 @@ export function ChannelsPanel({kind,embedded=false}:{kind?:string;embedded?:bool
      <TextInput aria-label={t('conn.search')} className="!border-0 !bg-transparent !shadow-none focus:!ring-0"
       value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('conn.search')}
       onKeyDown={e=>{if(e.key==='Escape')setQuery('')}}/>
-     {query&&<Button size="icon" variant="ghost" aria-label={english?'Clear search':'검색 지우기'} onClick={()=>setQuery('')}><X size={15}/></Button>}
+     {query&&<Button size="icon" variant="ghost" aria-label={tx('chanpg.clear.search.b6660b')} onClick={()=>setQuery('')}><X size={15}/></Button>}
     </div>
     <div className="flex flex-wrap items-center gap-1.5">
      <Filter size={15} className="mr-1 text-muted"/>
@@ -341,7 +342,7 @@ export function ChannelsPanel({kind,embedded=false}:{kind?:string;embedded?:bool
      <span className="mx-1 h-5 border-l border-divider"/>
      <Button size="sm" variant={onlyConfigured?'primary':'secondary'}
       onClick={()=>setOnlyConfigured(current=>!current)} aria-pressed={onlyConfigured}>
-      {english?'Configured only':'설정된 채널만'}
+      {tx('chanpg.configured.only.ce3c93')}
      </Button>
      <span aria-live="polite" className="ml-auto text-ui-tiny text-muted">{filtered.length} / {registry.value.length}</span>
     </div>
@@ -357,7 +358,7 @@ export function ChannelsPanel({kind,embedded=false}:{kind?:string;embedded?:bool
     <Search size={23} className="text-muted"/>
     <strong className="text-sm text-ink-soft">{t('conn.noResults')}</strong>
     <Button size="sm" variant="secondary" onClick={()=>{setQuery('');setCategory('all');setOnlyConfigured(false)}}>
-     {english?'Reset filters':'필터 초기화'}
+     {tx('chanpg.reset.filters.5f9c87')}
     </Button>
    </div></Panel>}
    <Panel className="mt-4 flex items-start gap-3 rounded-xl border border-brand-wash bg-brand-subtle p-4 text-xs leading-5">
@@ -366,7 +367,7 @@ export function ChannelsPanel({kind,embedded=false}:{kind?:string;embedded?:bool
    </Panel>
   </>
   {editor&&<ChannelEditor editor={editor} saving={saving} error={error}
-   rooms={rooms.value} agents={agents.value} providers={providers.value} english={english}
+   rooms={rooms.value} agents={agents.value} providers={providers.value}
    onClose={()=>{if(!saving){setEditor(null);setError('')}}}
    onSave={()=>{void save()}}
    onUpdate={record=>setEditor(current=>current?{...current,record}:current)}/>}

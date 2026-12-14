@@ -3,11 +3,14 @@ import {RefreshCw,Download} from 'lucide-react'
 import {Button} from './Primitives'
 import {Panel,Subheading,useRemote} from './UI'
 import {get,post} from '../api'
+import {useLocale} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 
 type VersionInfo={supported:boolean;available:boolean;local?:string;remote?:string;running?:string;reason?:string}
 type Job={id:string;kind:string;status:string;error?:string;logs?:string[]}
 
 export function AppUpdatePanel(){
+ useLocale()
  const version=useRemote<VersionInfo>('/api/dev/update',{supported:false,available:false})
  const [jobId,setJobId]=useState('')
  const [busy,setBusy]=useState(false)
@@ -23,37 +26,37 @@ export function AppUpdatePanel(){
     if(job.status==='completed'){
      clearInterval(handle)
      setBusy(false)
-     setMessage('업데이트가 빌드되었습니다. 엔진이 자동으로 재시작됩니다.')
+     setMessage(tx('appupd.the.update.has.been.built.the.engine.wil.ffc8ce'))
      void version.reload()
     }else if(job.status==='failed'){
      clearInterval(handle)
      setBusy(false)
-     setError(job.error||'업데이트를 완료하지 못했습니다.')
+     setError(job.error||tx('appupd.could.not.complete.the.update.f42ef7'))
     }
    }).catch(()=>{
     if(closed)return
     if(++attempts>90){
      clearInterval(handle);setBusy(false)
-     setError('업데이트 상태를 확인하지 못했습니다. 서버 연결을 다시 확인하세요.')
-    }else setMessage('업데이트 또는 엔진 재시작 진행 중입니다.')
+     setError(tx('appupd.could.not.check.the.update.status.please.42e312'))
+    }else setMessage(tx('appupd.an.update.or.engine.restart.is.in.progre.9accf7'))
    })
   },1500)
   return()=>{closed=true;clearInterval(handle)}
  },[jobId])
  const apply=async()=>{
   if(busy||!version.value.supported)return
-  if(!window.confirm('DOMINION을 업데이트하고 엔진을 재시작합니다. 실행 중인 작업을 마친 뒤 진행하시겠습니까?'))return
-  setBusy(true);setError('');setMessage('새 버전을 준비하는 중입니다.')
+  if(!window.confirm(tx('appupd.this.will.update.dominion.and.restart.th.7f9275')))return
+  setBusy(true);setError('');setMessage(tx('appupd.preparing.the.new.version.22ed18'))
   try{
    const result=await post<{id:string}>('/api/dev/update',{})
    setJobId(result.id)
   }catch(e){setBusy(false);setMessage('');setError((e as Error).message)}
  }
  return <Panel className="min-w-0 p-5">
-  <Subheading title="업데이트" extra={<Button type="button" size="sm" variant="ghost" disabled={busy} onClick={()=>void version.reload()}><RefreshCw size={14}/> 확인</Button>}/>
-  <p className="text-ui-xs leading-5 text-muted-strong">{version.value.available?'새 버전이 있습니다. 설치하면 앱이 다시 시작됩니다.':version.value.supported?'현재 최신 버전입니다.':'이 설치에서는 앱 안에서 업데이트할 수 없습니다.'}</p>
+  <Subheading title={tx('appupd.update.4f72dd')} extra={<Button type="button" size="sm" variant="ghost" disabled={busy} onClick={()=>void version.reload()}><RefreshCw size={14}/> {tx('appupd.check.468266')}</Button>}/>
+  <p className="text-ui-xs leading-5 text-muted-strong">{version.value.available?tx('appupd.a.new.version.is.available.installing.it.061cb2'):version.value.supported?tx('appupd.you.are.on.the.latest.version.e3a372'):tx('appupd.this.installation.cannot.be.updated.from.105bdb')}</p>
   {message&&<p role="status" className="mt-2 text-ui-tiny text-ink-muted">{message}</p>}
   {error&&<p role="alert" className="mt-2 text-ui-tiny text-status-danger">{error}</p>}
-  {version.value.supported&&<Button type="button" variant="primary" className="mt-3" disabled={busy||!version.value.available} onClick={()=>void apply()}><Download size={15}/> {busy?'업데이트 중':'업데이트하고 다시 시작'}</Button>}
+  {version.value.supported&&<Button type="button" variant="primary" className="mt-3" disabled={busy||!version.value.available} onClick={()=>void apply()}><Download size={15}/> {busy?tx('appupd.updating.a33bd4'):tx('appupd.update.and.restart.79c231')}</Button>}
  </Panel>
 }

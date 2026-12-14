@@ -7,6 +7,7 @@ import { ReasoningSelect } from "../../components/ReasoningSelect";
 import { Action, FormField, Notice } from "../../components/UI";
 import { useProviderModels } from "../../hooks/useProviderModels";
 import { t, useLocale } from "../../i18n";
+import { tx } from "../../i18n/uiExtra";
 
 export function AgentEditorDialog({ edit, setEdit, error, setError, saving, enabledProviders, editProvider, editModels, onClose, onSave }: {
   edit: Partial<Agent>; setEdit: (edit: Partial<Agent>) => void;
@@ -15,7 +16,7 @@ export function AgentEditorDialog({ edit, setEdit, error, setError, saving, enab
   editModels: ReturnType<typeof useProviderModels>;
   onClose: () => void; onSave: () => void;
 }) {
-  const en = useLocale() === "en";
+  useLocale();
   return (
   <DialogBackdrop onDismiss={onClose}>
     <DialogPanel size="wide">
@@ -80,7 +81,7 @@ export function AgentEditorDialog({ edit, setEdit, error, setError, saving, enab
         </div>
         <details className="rounded-xl border border-divider-soft px-4 py-3">
           <summary className="cursor-pointer text-ui-xs font-semibold text-muted">
-            {en ? "More · you can also just ask in chat" : "자세히 · 채팅으로 말해도 바꿀 수 있어요"}
+            {tx('agedit.more.you.can.also.just.ask.in.chat.0eab3a')}
           </summary>
           <div className="mt-4 grid gap-4">
           <FormField label={t('agents.color')}>
@@ -93,7 +94,7 @@ export function AgentEditorDialog({ edit, setEdit, error, setError, saving, enab
               }
             />
           </FormField>
-        <FormField label={t('chat.reasoningEffort')} hint="이 에이전트의 기본 추론 강도입니다. 대화나 회의실에서 지정한 값이 있으면 해당 값이 우선합니다.">
+        <FormField label={t('chat.reasoningEffort')} hint={tx('agedit.this.agent.s.default.reasoning.effort.a.d15909')}>
           <ReasoningSelect value={edit.reasoningEffort||""} onChange={reasoningEffort=>setEdit({...edit,reasoningEffort,thinking:undefined})} model={editModels.value.find(item=>item.id===(edit.model||editProvider?.model))} requireCatalog={editProvider?.kind==='codex'} disabled={saving}/>
         </FormField>
         <FormField label={t('agents.maxUtterances')} hint={t('agents.maxUtterancesHint')}>

@@ -54,7 +54,7 @@ test('market has five tabs and exactly one catalog',()=>{
 
 test('models and agents tabs follow the blueprint order',()=>{
  const models=read('../src/pages/Models.tsx')
- const order=[...models.matchAll(/\{id:'(account|mine|catalog|connect)',label:'(계정·클라우드|내 모델|모델 찾기|연결처)'/g)].map(m=>m[1])
+ const order=[...models.matchAll(/\{id:'(account|mine|catalog|connect)',label:tx\('models\.(account\.cloud|my\.models|find\.models|connections)\./g)].map(m=>m[1])
  assert.deepEqual(order,['account','mine','catalog','connect'])
  const agents=read('../src/pages/Agents.tsx')
  assert.match(agents,/tx\("agents\.mine"\)/)
