@@ -48,6 +48,7 @@ pub enum SetupCommand {
     RenameAgent { from: String, to: String },
     SetPersona { agent: String, persona: String },
     SetAvatar { agent: String },
+    CreateSessionProfile { id: String, origin: String },
 }
 
 pub fn parse(text: &str) -> Option<SetupCommand> {
@@ -91,6 +92,16 @@ pub fn parse(text: &str) -> Option<SetupCommand> {
             if !agent.is_empty() && !persona.is_empty() {
                 return Some(SetupCommand::SetPersona { agent, persona });
             }
+        }
+    }
+    // Create session profile: "세션 만들어줘 이름은 gmail 주소는 https://mail.google.com"
+    if has(&["세션", "로그인 프로필"]) && has(&["만들어", "생성", "추가해"]) {
+        if let (Some(id), Some(origin)) = (
+            after(t, &["이름은 ", "이름 ", "이름:"])
+                .and_then(|v| v.split_whitespace().next().map(|w| w.to_string())),
+            t.split_whitespace().find(|w| w.starts_with("https://")).map(|w| clean(w)),
+        ) {
+            return Some(SetupCommand::CreateSessionProfile { id, origin });
         }
     }
     // Create agent: "에이전트 만들어줘 이름은 알베도 역할은 참모"
@@ -161,6 +172,12 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
                 Ok(json!({"handled": true, "kind": "persona", "agent": saved,
                           "message": format!("'{name}' 페르소나 바꿨어.")}))
             }
+            SetupCommand::CreateSessionProfile { id, origin } => {
+                let profile = crate::engine::session_profiles::create(
+                    &state.config.data_dir, &id, &id, &origin)?;
+                Ok(json!({"handled": true, "kind": "session_profile", "profile": profile,
+                          "message": format!("세션 '{id}' 만들었어. 한 번 로그인하면 그다음부터 에이전트가 그 세션으로 일해.")}))
+            }
             SetupCommand::SetAvatar { agent: name } => {
                 let agent = find_agent(&state, &name).ok_or_else(|| format!("'{name}' 에이전트를 못 찾았어."))?;
                 let attachment_id = body["attachmentIds"].as_array()
@@ -206,6 +223,8 @@ mod tests {
             Some(SetupCommand::SetAvatar { agent: "알베도".into() }));
         assert!(matches!(parse("알베도 페르소나 냉정한 참모로 설정해줘"),
             Some(SetupCommand::SetPersona { .. })));
+        assert_eq!(parse("세션 만들어줘 이름은 gmail 주소는 https://mail.google.com"),
+            Some(SetupCommand::CreateSessionProfile { id: "gmail".into(), origin: "https://mail.google.com".into() }));
     }
     #[test]
     fn normal_chat_is_not_a_setup_command() {

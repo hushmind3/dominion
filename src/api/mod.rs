@@ -13,6 +13,7 @@ pub mod tasks;
 pub mod experience;
 pub mod memory;
 pub mod browser;
+pub mod session_profiles;
 pub mod extensions;
 pub mod extension_registry;
 pub mod extension_process;
@@ -257,6 +258,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/browser/status", get(browser::status))
         .route("/api/browser/screenshot", get(browser::screenshot))
         .route("/api/browser/action", post(browser::action))
+        .route("/api/session-profiles", get(session_profiles::list).post(session_profiles::create))
+        .route("/api/session-profiles/:id/activate", post(session_profiles::mark_active))
+        .route("/api/session-profiles/:id/handoff", post(session_profiles::request_handoff))
+        .route("/api/session-profiles/:id/handoff/complete", post(session_profiles::complete_handoff))
+        .route("/api/session-profiles/:id/revoke", post(session_profiles::revoke))
         .route("/api/policy", get(approvals::get_policy).post(approvals::save_policy))
         .route("/api/audit", get(system::audit_log))
         .route("/api/model-route", get(system::model_route))

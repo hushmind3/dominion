@@ -11,6 +11,7 @@ pub mod classifier_model;
 pub mod skill_manifest;
 pub mod permission;
 pub mod stage_capability;
+pub mod session_profiles;
 pub mod policy;
 pub mod router;
 pub mod run_state;

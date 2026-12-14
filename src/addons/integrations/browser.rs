@@ -196,7 +196,7 @@ async fn port_is_ready(port: u16) -> bool {
 /// profile so existing logins carry over; `false` keeps the isolated managed
 /// profile. The user profile is never deleted, never killed on close, and
 /// only ever touched by an explicit request.
-async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, String> {
+async fn ensure_session(data_dir: &Path, user_profile: bool, named_profile: Option<PathBuf>) -> Result<u16, String> {
     if let Ok(mut guard) = session().lock() {
         if let Some(existing) = guard.as_mut() {
             let alive = match &mut existing.child {
@@ -206,9 +206,32 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
                 Some(child) => child.try_wait().ok().flatten().is_none(),
             };
             if alive {
-                return Ok(existing.port);
+                let wanted = if user_profile {
+                    chrome_user_profile().ok().flatten()
+                } else if let Some(named) = &named_profile {
+                    Some(named.clone())
+                } else {
+                    Some(data_dir.join("browser-profile"))
+                };
+                if wanted.as_deref() == Some(existing.profile.as_path()) {
+                    return Ok(existing.port);
+                }
+                if existing.child.is_none() {
+                    return Err("사용자 브라우저에 연결된 상태에서는 다른 프로필로 바꿀 수 없습니다.".into());
+                }
+                // Managed browser for another profile: close it and relaunch
+                // with the requested profile. Cookies stay in each profile dir.
+                let mut old = guard.take().unwrap();
+                if let Some(child) = old.child.as_mut() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+                if old.managed {
+                    let _ = std::fs::remove_file(old.profile.join("DevToolsActivePort"));
+                }
+            } else {
+                *guard = None;
             }
-            *guard = None;
         }
     }
     let bin = chrome_bin().ok_or(
@@ -224,6 +247,8 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
             }
             Ok(Some(path)) => path,
         }
+    } else if let Some(named) = &named_profile {
+        named.clone()
     } else {
         data_dir.join("browser-profile")
     };
@@ -271,8 +296,9 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
         .arg("--no-first-run")
         .arg("--no-default-browser-check")
         .arg("--disable-dev-shm-usage");
-    if user_profile {
-        // Headed: the user asked for their own browser; hiding it defeats the
+    if user_profile || named_profile.is_some() {
+        // Headed: the user asked for their own browser (or must sign in /
+        // complete MFA in a named session profile); hiding it defeats the
         // point and they may want to intervene.
         command.arg("--window-size=1280,900");
     } else {
@@ -1442,6 +1468,18 @@ pub async fn execute_for_owner(
 ) -> Result<Value, String> {
     let _action_guard=BROWSER_ACTION_LOCK.lock().await;
     let user_profile = args["profile"] == "user";
+    let named_profile = match args["profile"].as_str() {
+        Some(name) if name != "user" && name != "managed" && !name.is_empty() => {
+            // Login actions may open a not-yet-active profile so the human
+            // can sign in; every other action requires an active session.
+            if action == "login" {
+                Some(crate::engine::session_profiles::profile_dir(data_dir, name))
+            } else {
+                Some(crate::engine::session_profiles::agent_may_use(data_dir, name)?)
+            }
+        }
+        _ => None,
+    };
     match action {
         "status" => {
             let mut running = false;
@@ -1499,12 +1537,22 @@ pub async fn execute_for_owner(
         "close" => return Ok(close_owner(owner_id).await),
         _ => {}
     }
-    let port = ensure_session(data_dir, user_profile).await?;
+    let port = ensure_session(data_dir, user_profile, named_profile).await?;
     let target = page_target(port,owner_id).await?;
     let ws_url = target["webSocketDebuggerUrl"]
         .as_str()
         .ok_or("브라우저 페이지 WebSocket 주소가 없습니다.")?;
     match action {
+        "login" => {
+            let url = args["url"]
+                .as_str()
+                .filter(|value| !value.trim().is_empty())
+                .ok_or("url 인자가 필요합니다.")?;
+            let mut result = navigate(ws_url, url).await?;
+            result["targetId"] = target["id"].clone();
+            result["awaitingHumanLogin"] = json!(true);
+            Ok(result)
+        }
         "open" => {
             let url = args["url"]
                 .as_str()
