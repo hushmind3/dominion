@@ -10,6 +10,7 @@ import {Button,TextInput} from '../../components/Primitives'
 import {installStatusClass,marketLabelClass,marketLinkClass,marketMetaClass} from './catalog/uiClasses'
 import {Notice,useRemote} from '../../components/UI'
 import {useLocale} from '../../i18n'
+import {tx} from '../../i18n/uiExtra'
 
 type Entry={
  name:string;displayName?:string;description?:string;version?:string;author?:string;
@@ -26,7 +27,7 @@ type Install={status:'running'|'done'|'error';message:string}
 const kindChipClass='rounded bg-surface-warm px-[5px] py-px text-ui-micro text-ink-warm'
 
 export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
- const en=useLocale()==='en'
+ useLocale()
  const [source,setSource]=useState('')
  const [manifest,setManifest]=useState<Manifest|null>(null)
  const [error,setError]=useState('')
@@ -47,13 +48,13 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
   const repo=entry.repo||manifest?.repo||''
   if(!repo)return
   const key=entry.name
-  setInstalls(current=>({...current,[key]:{status:'running',message:en?'Reading the plugin…':'플러그인을 읽는 중…'}}))
+  setInstalls(current=>({...current,[key]:{status:'running',message:tx('stdmarket.reading.the.plugin.7a2f9b')}}))
   try{
    const result=await post<{installed?:{name?:string}[];mcp?:{name?:string;enabled?:boolean;setupRequired?:string[]|null}[]}>('/api/market/install',{repo,path:entry.path||manifest?.path||'',ref:entry.ref||''})
    const names=(result.installed||[]).map(skill=>skill.name).filter(Boolean)
    const servers=(result.mcp||[]).map(server=>server.name).filter(Boolean)
-   const parts=[...names,...servers.map(name=>(en?'Tool · ':'연결 도구 · ')+name)]
-   setInstalls(current=>({...current,[key]:{status:'done',message:parts.length?(en?'Added: ':'추가됨: ')+parts.join(', '):(en?'Installed':'설치 완료')}}))
+   const parts=[...names,...servers.map(name=>(tx('stdmarket.tool.e9c4e4'))+name)]
+   setInstalls(current=>({...current,[key]:{status:'done',message:parts.length?(tx('stdmarket.added.3bd835'))+parts.join(', '):(tx('stdmarket.installed.65cb33'))}}))
    void plugins.reload();onInstalled()
   }catch(e){
    setInstalls(current=>({...current,[key]:{status:'error',message:(e as Error).message}}))
@@ -64,35 +65,35 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
  const visible=(manifest?.plugins||[]).filter(entry=>entry.resolved&&(entry.repo||manifest?.repo)).filter(entry=>!needle||
   [entry.name,entry.displayName,entry.description,entry.category,...(entry.tags||[])].join(' ').toLowerCase().includes(needle))
 
- return <section aria-label={en?'Standard marketplaces':'외부 마켓'} className="rounded-2xl border border-divider bg-white p-3 sm:p-4">
-  {!manifest&&<p className="m-0 text-ui-xs text-muted">{en?'Ask in chat to connect a service, or add one by address below.':'연결하고 싶은 서비스를 채팅으로 말해 주세요.'}</p>}
-  <details className="mt-2"><summary className="cursor-pointer text-ui-tiny text-muted">{en?'Add by address':'주소로 직접 연결하기'}</summary>
+ return <section aria-label={tx('stdmarket.standard.marketplaces.5ca757')} className="rounded-2xl border border-divider bg-white p-3 sm:p-4">
+  {!manifest&&<p className="m-0 text-ui-xs text-muted">{tx('stdmarket.ask.in.chat.to.connect.4b18a1')}</p>}
+  <details className="mt-2"><summary className="cursor-pointer text-ui-tiny text-muted">{tx('stdmarket.add.by.address.d83903')}</summary>
   <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={event=>{event.preventDefault();void load(source)}}>
-   <span className={marketLabelClass+' shrink-0 whitespace-nowrap'}><Blocks size={15}/>{en?'External marketplace':'외부 마켓'}</span>
-   <TextInput aria-label={en?'Marketplace repository or manifest URL':'마켓 저장소 또는 마켓 파일 주소'}
+   <span className={marketLabelClass+' shrink-0 whitespace-nowrap'}><Blocks size={15}/>{tx('stdmarket.external.marketplace.f702d3')}</span>
+   <TextInput aria-label={tx('stdmarket.marketplace.repository.or.manifest.url.192aa8')}
     value={source} onChange={event=>setSource(event.target.value)}
-    placeholder={en?'Paste a marketplace repository address':'마켓 저장소 주소를 붙여넣으세요'}
+    placeholder={tx('stdmarket.paste.a.marketplace.repository.address.e85de9')}
     spellCheck={false} autoComplete="off" className="min-h-8 min-w-0 flex-[1_1_260px]"/>
    <Button type="submit" variant="secondary" size="sm" disabled={loading||!source.trim()||source.trim().length>500}>
-    {loading?<LoaderCircle size={14} className="animate-spin"/>:<Search size={14}/>}{en?'Load':'불러오기'}
+    {loading?<LoaderCircle size={14} className="animate-spin"/>:<Search size={14}/>}{tx('stdmarket.load.b2ad33')}
    </Button>
-   {installed>0&&<span className={marketMetaClass+' shrink-0'}>{en?'installed plugins':'설치된 플러그인'} {installed}</span>}
+   {installed>0&&<span className={marketMetaClass+' shrink-0'}>{tx('stdmarket.installed.plugins.cbfb64')} {installed}</span>}
   </form></details>
   {error&&<Notice message={error}/>}
   {manifest&&<div className="mt-3">
    <div className="flex flex-wrap items-center gap-2 text-ui-xs">
     <strong className="min-w-0 [overflow-wrap:anywhere]">{manifest.name||manifest.repo||manifest.manifestUrl}</strong>
-    <span className="rounded bg-brand-subtle px-1.5 py-px text-ui-tiny font-[650] text-brand-hover">{manifest.kind==='marketplace'?(en?'Marketplace':'마켓'):(en?'Plugin':'플러그인')}</span>
+    <span className="rounded bg-brand-subtle px-1.5 py-px text-ui-tiny font-[650] text-brand-hover">{manifest.kind==='marketplace'?(tx('stdmarket.marketplace.339c47')):(tx('stdmarket.plugin.4e1c2f'))}</span>
     {manifest.owner&&<span className={marketMetaClass}>{manifest.owner}</span>}
-    <span className={marketMetaClass}>{visible.length} / {manifest.plugins.length}{en?' plugins':'개 플러그인'}</span>
+    <span className={marketMetaClass}>{visible.length} / {manifest.plugins.length}{tx('stdmarket.plugins.906cec')}</span>
     {manifest.repoUrl&&<a href={manifest.repoUrl} target="_blank" rel="noopener noreferrer" className={marketLinkClass}>
-     {en?'Repository':'저장소'}<ExternalLink size={11}/>
+     {tx('stdmarket.repository.46699f')}<ExternalLink size={11}/>
     </a>}
     <span className="ml-auto flex items-center gap-2">
-     <TextInput aria-label={en?'Filter plugins in this market':'이 마켓에서 플러그인 거르기'}
+     <TextInput aria-label={tx('stdmarket.filter.plugins.in.this.market.09ff12')}
       value={filter} onChange={event=>setFilter(event.target.value)}
-      placeholder={en?'Filter':'거르기'} className="min-h-8 w-36"/>
-     <Button size="sm" variant="ghost" onClick={()=>setManifest(null)}>{en?'Close':'닫기'}</Button>
+      placeholder={tx('stdmarket.filter.38047c')} className="min-h-8 w-36"/>
+     <Button size="sm" variant="ghost" onClick={()=>setManifest(null)}>{tx('sdkreg.close.3ea43d')}</Button>
     </span>
    </div>
    {manifest.description&&<p className="mt-1.5 line-clamp-2 text-ui-tiny leading-normal text-muted">{manifest.description}</p>}
@@ -110,10 +111,10 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
       <div className="flex flex-wrap gap-1">
        {entry.category&&<span className={kindChipClass}>{entry.category}</span>}
        {(entry.tags||[]).slice(0,3).map(tag=><span key={tag} className={kindChipClass}>{tag}</span>)}
-       {entry.skills&&<span className={kindChipClass}>{en?'Skills':'스킬'}</span>}
-       {entry.commands&&<span className={kindChipClass}>{en?'Commands':'명령'}</span>}
-       {entry.agents&&<span className={kindChipClass}>{en?'Agents':'에이전트'}</span>}
-       {Boolean(entry.mcpServers)&&<span className={kindChipClass}>{en?'Tools':'연결 도구'}</span>}
+       {entry.skills&&<span className={kindChipClass}>{tx('stdmarket.skills.a691e4')}</span>}
+       {entry.commands&&<span className={kindChipClass}>{tx('stdmarket.commands.4cb13f')}</span>}
+       {entry.agents&&<span className={kindChipClass}>{tx('agents.nav')}</span>}
+       {Boolean(entry.mcpServers)&&<span className={kindChipClass}>{tx('stdmarket.tools.465eb4')}</span>}
       </div>
       <div className="flex items-center justify-end gap-2 border-t border-divider-soft pt-2.5">
        {state&&state.status!=='running'&&<small role={state.status==='error'?'alert':'status'} className={'min-w-0 break-words text-right '+installStatusClass(state.status==='error')}>{state.message}</small>}
@@ -121,13 +122,13 @@ export function StandardMarket({onInstalled}:{onInstalled:()=>void}){
         disabled={state?.status==='running'||state?.status==='done'}
         onClick={()=>void install(entry)}>
         {state?.status==='running'?<LoaderCircle size={12} className="animate-spin"/>:state?.status==='done'?<Check size={12}/>:<PackagePlus size={12}/>}
-        {state?.status==='running'?(en?'Installing':'설치 중'):state?.status==='done'?(en?'Installed':'설치됨'):(en?'Install':'설치')}
+        {state?.status==='running'?(tx('stdmarket.installing.9604c3')):state?.status==='done'?(tx('stdmarket.installed.e5ae73')):(tx('stdmarket.install.2371e8'))}
        </Button>
       </div>
      </article>
     })}
    </div>
-   {!visible.length&&<p role="status" className="p-4 text-center text-ui-xs text-muted">{en?'No plugins match the filter.':'거르기에 맞는 플러그인이 없습니다.'}</p>}
+   {!visible.length&&<p role="status" className="p-4 text-center text-ui-xs text-muted">{tx('stdmarket.no.plugins.match.the.filter.43d126')}</p>}
   </div>}
  </section>
 }

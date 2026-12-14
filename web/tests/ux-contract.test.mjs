@@ -430,9 +430,9 @@ test('consumer P0 surfaces stay quiet',()=>{
  assert.match(catalog,/choosable=catalog\.items\.filter\(item=>item\.installed\|\|installable\(item\)\)/)
  assert.doesNotMatch(catalog,/여기서 설치 불가|Not installable here/)
  const skills=read('../src/pages/extensions/SkillLibrary.tsx')
- assert.ok(skills.indexOf('<details')<skills.indexOf('스킬 만들기'),'skill create folded')
+ assert.ok(skills.indexOf('<details')<skills.indexOf('skilllib.create.skill'),'skill create folded')
  const standard=read('../src/pages/extensions/StandardMarket.tsx')
- assert.ok(standard.indexOf('<details')<standard.indexOf('마켓 저장소 주소를 붙여넣으세요'),'address form folded')
+ assert.ok(standard.indexOf('<details')<standard.indexOf('stdmarket.paste.a.marketplace.repository'),'address form folded')
  const ops=read('../src/pages/Operations.tsx')
  assert.doesNotMatch(ops,/key="features"|DOMINION_ADMIN_TOKEN/)
  assert.match(ops,/settingsTab==='advanced'&&<><FoldedPanel/)
@@ -548,4 +548,32 @@ test('stage8 i18n bypass guards',()=>{
   assert.doesNotMatch(src,/locale ?=== ?["']en["'] ?\?/,`${file}: no locale string ternary`)
   assert.match(src,/i18n\/uiExtra/,`${file}: uses uiExtra pack`)
  }
+})
+
+// Front stage9: next i18n bypass batch. Inline tr(ko,en) helpers and
+// en?'...':'...' string ternaries moved into the uiExtra split pack.
+// PluginAssistant keeps one Korean split marker that must match stored
+// message text in both locales, so it is not in the hangul-free list.
+test('stage9 i18n bypass guards',()=>{
+ const pack=read('../src/i18n/uiExtra.ts')
+ const koKeys=[...pack.matchAll(/^  '([\w.]+)':/gm)].map(m=>m[1])
+ assert.ok(koKeys.length>=500,'uiExtra ko+en keys present')
+ assert.equal(new Set(koKeys).size*2,koKeys.length,'uiExtra ko/en key sets match')
+ for(const file of ['../src/pages/memory/AlgorithmManager.tsx',
+  '../src/pages/extensions/SdkPluginRegistry.tsx',
+  '../src/components/ExecutionDecisionDetails.tsx',
+  '../src/components/SdkSteering.tsx',
+  '../src/pages/extensions/StandardMarket.tsx',
+  '../src/components/JobWorkflowCard.tsx',
+  '../src/pages/extensions/SkillLibrary.tsx',
+  '../src/pages/extensions/McpPluginSettings.tsx',
+  '../src/pages/extensions/PluginConfiguration.tsx',
+  '../src/components/RunEventTimeline.tsx',
+  '../src/components/ConversationSettings.tsx']){
+  const src=read(file)
+  assert.doesNotMatch(src,/[\uAC00-\uD7A3]/,`${file}: no hardcoded Korean`)
+  assert.doesNotMatch(src,/\btr\(/,`${file}: no inline tr() helper`)
+  assert.match(src,/i18n\/uiExtra/,`${file}: uses uiExtra pack`)
+ }
+ assert.match(read('../src/pages/extensions/PluginAssistant.tsx'),/i18n\/uiExtra/,'PluginAssistant uses uiExtra pack')
 })
