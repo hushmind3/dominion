@@ -146,6 +146,8 @@ pub(super) fn compile_private(
         "retrievalTokens":room_context::estimate(&system.dynamic_context),
         "toolSchemaTokens":schema_tokens,
         "prefixHash":super::prefix::prefix_digest(tools,&system.prompt),
+        "prefixBytes":super::prefix::prefix_bytes(tools,&system.prompt).len(),
+        "prefixSegmentHashes":super::prefix::prefix_segment_hashes(tools,&system.prompt),
         "toolNames":super::prefix::tool_names(tools),
         "historyTokens":history_tokens,
         "fixedTokens":fixed_tokens,

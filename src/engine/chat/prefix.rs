@@ -64,6 +64,72 @@ pub(crate) fn prefix_digest(tools: &[Value], system_prompt: &str) -> String {
     format!("{:x}", Sha256::digest(prefix_bytes(tools, system_prompt).as_bytes()))
 }
 
+/// Where a prefix stopped matching its predecessor. Providers report how
+/// many tokens missed the cache, never why; the first differing byte is
+/// the why. `cause` names the segment that changed so a regression points
+/// at tools vs system prompt instead of a bare hash flip.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PrefixDiff {
+    /// Byte offset of the first difference; `None` when identical.
+    pub first_diff_offset: Option<usize>,
+    /// Bytes shared with the predecessor — the reusable cache span.
+    pub common_prefix_bytes: usize,
+    /// "identical" | "appended" | "tools" | "system"
+    pub cause: &'static str,
+}
+
+impl PrefixDiff {
+    /// Share of the current prefix a provider could reuse, 0.0..=1.0.
+    pub fn reusable_share(&self, current_len: usize) -> f64 {
+        if current_len == 0 {
+            return 1.0;
+        }
+        (self.common_prefix_bytes as f64 / current_len as f64).min(1.0)
+    }
+}
+
+/// Compare two prefix byte strings. `tools_len` is the byte length of the
+/// canonical tool array inside each (the `\0` separator sits right after
+/// it), used only to name the changed segment.
+pub(crate) fn diff_prefix_bytes(previous: &str, current: &str) -> PrefixDiff {
+    let (a, b) = (previous.as_bytes(), current.as_bytes());
+    let common = a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count();
+    if common == a.len() && common == b.len() {
+        return PrefixDiff { first_diff_offset: None, common_prefix_bytes: common, cause: "identical" };
+    }
+    if common == a.len() {
+        // Pure append: everything before still hits.
+        return PrefixDiff { first_diff_offset: Some(common), common_prefix_bytes: common, cause: "appended" };
+    }
+    let separator = a.iter().position(|&byte| byte == 0).unwrap_or(a.len());
+    let cause = if common <= separator { "tools" } else { "system" };
+    PrefixDiff { first_diff_offset: Some(common), common_prefix_bytes: common, cause }
+}
+
+/// Block fingerprints of the prefix for stored accounting: consecutive
+/// turns' segment lists locate the first changed block without storing
+/// prompt text. 512-byte blocks, 16 hex chars of SHA-256 each.
+pub(crate) const PREFIX_SEGMENT_BYTES: usize = 512;
+
+pub(crate) fn prefix_segment_hashes(tools: &[Value], system_prompt: &str) -> Vec<String> {
+    prefix_bytes(tools, system_prompt)
+        .as_bytes()
+        .chunks(PREFIX_SEGMENT_BYTES)
+        .map(|chunk| format!("{:x}", Sha256::digest(chunk))[..16].to_string())
+        .collect()
+}
+
+/// First differing segment between two stored fingerprint lists, as a
+/// byte offset (block start). `None` when one is a prefix of the other
+/// and lengths match, or when the shorter is fully shared (append).
+pub(crate) fn first_diff_segment_offset(previous: &[String], current: &[String]) -> Option<usize> {
+    previous
+        .iter()
+        .zip(current.iter())
+        .position(|(a, b)| a != b)
+        .map(|index| index * PREFIX_SEGMENT_BYTES)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,6 +188,45 @@ mod tests {
             prefix_digest(&freeze_tool_definitions(vec![tool("workspace_write", "read")]),
                 "stable system")
         );
+    }
+
+    #[test]
+    fn first_diff_names_the_segment_that_broke_the_cache() {
+        let tools = freeze_tool_definitions(vec![tool("workspace_read", "read")]);
+        let base = prefix_bytes(&tools, "stable system prompt");
+        // Identical and pure-append keep the whole span reusable.
+        let same = diff_prefix_bytes(&base, &base);
+        assert_eq!(same.cause, "identical");
+        assert_eq!(same.first_diff_offset, None);
+        assert_eq!(same.reusable_share(base.len()), 1.0);
+        let appended = diff_prefix_bytes(&base, &format!("{base} more"));
+        assert_eq!(appended.cause, "appended");
+        assert_eq!(appended.common_prefix_bytes, base.len());
+        // A volatile value inside the system prompt (timestamp) breaks
+        // reuse from that byte on and is named "system".
+        let stamped = prefix_bytes(&tools, "2026-12-14 stable system prompt");
+        let diff = diff_prefix_bytes(&base, &stamped);
+        assert_eq!(diff.cause, "system");
+        assert!(diff.first_diff_offset.unwrap() < base.len());
+        // A reworded tool description breaks reuse inside the tool array.
+        let reworded = prefix_bytes(
+            &freeze_tool_definitions(vec![tool("workspace_read", "read a file")]),
+            "stable system prompt",
+        );
+        let diff = diff_prefix_bytes(&base, &reworded);
+        assert_eq!(diff.cause, "tools");
+        assert!(diff.reusable_share(reworded.len()) < 1.0);
+        // Stored segment fingerprints locate the changed block without
+        // keeping prompt text; identical prefixes share every segment.
+        let segments = prefix_segment_hashes(&tools, "stable system prompt");
+        assert_eq!(segments, prefix_segment_hashes(&tools, "stable system prompt"));
+        assert_eq!(first_diff_segment_offset(&segments, &segments), None);
+        let long_system = "x".repeat(PREFIX_SEGMENT_BYTES * 3);
+        let before = prefix_segment_hashes(&tools, &long_system);
+        let after = prefix_segment_hashes(&tools, &format!("{long_system}y"));
+        // Appending past the end changes only the final partial block.
+        let offset = first_diff_segment_offset(&before, &after).unwrap();
+        assert!(offset >= PREFIX_SEGMENT_BYTES * 2, "offset {offset}");
     }
 
     #[test]

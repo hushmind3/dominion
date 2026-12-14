@@ -743,6 +743,8 @@ pub(crate) async fn compile(
         "historyTokens":estimate(&json!(history).to_string()).saturating_sub(memory_tokens+owner_state_tokens+shared_tokens+board_tokens),
         "systemTokens":estimate(&prompt).saturating_sub(persona_tokens),"toolSchemaTokens":schema_tokens,
         "prefixHash":super::prefix::prefix_digest(tools,&prompt),
+        "prefixBytes":super::prefix::prefix_bytes(tools,&prompt).len(),
+        "prefixSegmentHashes":super::prefix::prefix_segment_hashes(tools,&prompt),
         "toolNames":super::prefix::tool_names(tools),"totalInputTokens":input_estimate(&messages,tools),
         "previousSelfMessageId":previous_self.map(|index|all[index]["id"].clone()),
         "agentReadCursor":agent_cursor.as_ref().map(|cursor|json!({
