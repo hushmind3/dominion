@@ -8,7 +8,7 @@ import {Button,PresetChoice,SelectInput,TextInput} from './Primitives'
 import {FormField,useRemote} from './UI'
 import {
  accessibilityBackendKo,accessibilityPermissionKo,approvalHealth,
- formatBytesKo,goldenByStratum,goldenHeadline,
+ goldenByStratum,goldenHeadline,
  inboxGradeKo,inboxKindKo,inboxStatusKo,installStageKo,licenseGradeKo,
  nextInstallStage,outboxStatusKo,projectionLineKo,recommendCandidates,
  sortInbox,type AccessibilityStatus,type ApprovalHealth,
@@ -144,7 +144,7 @@ export function ControlInboxPanel(){
    setNotice(t('stage.inbox.tickResult',
      {decision:result.decisionKo||t('stage.inbox.tickRecorded')})
     +(result.timersConverted
-     ?' · '+t('stage.inbox.timersConverted',{count:result.timersConverted}):''))
+     ?' · '+tx('stage33.timers.entered'):''))
    reload()
   }catch(err){setError((err as Error).message)}
   finally{setBusy('')}
@@ -196,7 +196,7 @@ export function ControlInboxPanel(){
         ?' · '+t('stage.inbox.expires',{time:epochText(item.expiresAt)}):''}</span>
      </div>)}
      {items.length>10&&<p className="py-2 text-ui-tiny text-muted">
-      {t('stage.inbox.more',{count:items.length-10})}</p>}
+      {tx('stage33.more.items')}</p>}
     </div>
    :!inbox.loading&&<p className="mt-2 text-ui-xs text-muted">
      {t('stage.inbox.empty')}</p>}
@@ -349,20 +349,12 @@ export function EnginePanel(){
  const promoText=(key:keyof typeof promo)=>({
   value:String(promo[key]),
   onChange:(e:any)=>setPromo({...promo,[key]:e.target.value})})
- const bytes=(value?:number)=>formatBytesKo(value,locale)
  return <Shell title={t('stage.engine.title')}
   icon={<Activity size={16} className="text-muted"/>}
   action={<RefreshButton onClick={()=>{
    void hardware.reload();void licenses.reload();void installed.reload()}}/>}>
   <ErrorLine message={error||hardware.error}/>
   <NoticeLine message={notice}/>
-  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-   <Stat label={t('stage.engine.totalRam')} value={bytes(hw.totalRamBytes)}/>
-   <Stat label={t('stage.engine.fastRam')} value={bytes(hw.usableFastBytes)}/>
-   <Stat label={t('stage.engine.disk')} value={bytes(hw.diskFreeBytes)}/>
-   <Stat label={t('stage.engine.cores')}
-    value={hw.cpuCores?t('stage.items',{count:hw.cpuCores}):t('stage.unknown')}/>
-  </div>
   <p className="mt-2 text-ui-tiny text-muted">
    {hw.unifiedMemory?t('stage.engine.unified'):''}
    {hw.onBattery?t('stage.engine.battery'):''}
@@ -395,11 +387,8 @@ export function EnginePanel(){
      className="rounded bg-emerald-50 px-1.5 py-0.5 text-ui-micro font-bold text-emerald-700">
      {t('stage.engine.defaultChoice')}</span>}
    </div>
-   <p className="mt-1 text-ui-tiny text-muted">
-    {t('stage.engine.placement',{fast:bytes(item.placement?.fastBytes),
-     ram:bytes(item.placement?.ramBytes),ssd:bytes(item.placement?.ssdBytes),
-     kv:bytes(item.placement?.kvBytes)})}
-    {item.speedKo?` · ${item.speedKo}`:''}</p>
+   {item.speedKo&&<p className="mt-1 text-ui-tiny text-muted">
+    {item.speedKo}</p>}
    {!!item.reasonsKo?.length&&<ul className="mt-1 list-disc pl-4 text-ui-tiny text-muted">
     {item.reasonsKo.map(reason=><li key={reason}>{reason}</li>)}</ul>}
   </div>)}
@@ -942,9 +931,8 @@ export function GoldenPanel(){
   <div className="mt-2 flex flex-wrap gap-1.5">
    {groups.map(group=><span key={group.stratumKo}
     className="rounded bg-divider-soft px-2 py-1 text-ui-micro text-muted">
-    {group.stratumKo} {t('stage.items',{count:group.count})}
-    {group.heldOut
-     ?` (${t('stage.golden.sealed')} ${group.heldOut})`:''}</span>)}
+    {group.stratumKo}
+    {group.heldOut?` · ${tx('stage33.sealed')}`:''}</span>)}
   </div>
   <div className="mt-3 flex flex-wrap items-center gap-2">
    <Button variant="primary" size="sm" type="button" disabled={!!busy}
@@ -968,11 +956,6 @@ export function GoldenPanel(){
      {item.heldOut&&<span
       className="rounded bg-amber-50 px-1.5 py-0.5 text-ui-micro font-bold text-amber-900">
       {t('stage.golden.sealed')}</span>}
-     <span className="text-ui-tiny text-muted">
-      {t('stage.golden.minTrials',{count:item.requiredTrials??0})}
-      {item.budgetTokens
-       ?t('stage.golden.budget',
-        {count:item.budgetTokens.toLocaleString()}):''}</span>
     </div>)}
    </div>
   </details>

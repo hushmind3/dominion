@@ -1077,3 +1077,18 @@ test('stage32 consumer id and number guards',()=>{
  const list=read('../src/pages/rooms/RoomList.tsx')
  assert.doesNotMatch(list,/agentIds\?\.\ length|agentIds\?\.length/)
 })
+
+// Front stage33: inbox/engine/golden panels, agents bulk notices, chat
+// commands, token usage and quarantine show no count/byte/hash numbers.
+test('stage33 consumer id and number guards',()=>{
+ const panels=read('../src/components/StageHijPanels.tsx')
+ assert.doesNotMatch(panels,/timersConverted',\{count|inbox\.more',\{count|engine\.totalRam|engine\.placement|golden\.minTrials|golden\.budget|stage\.items',\{count:group\.count/)
+ const agents=read('../src/pages/Agents.tsx')
+ assert.doesNotMatch(agents,/agents\.bulkDone|agents\.bulkSkipped|agents\.bulkRooms/)
+ const chat=read('../src/pages/Chat.tsx')
+ assert.doesNotMatch(chat,/chat\.cmd\.status|chat\.cmd\.tools|chat\.tool\.webResearch/)
+ const usage=read('../src/components/TokenUsage.tsx')
+ assert.doesNotMatch(usage,/totalTokens\.toLocaleString|usage\.tokens/)
+ const quarantine=read('../src/components/QuarantinePanel.tsx')
+ assert.doesNotMatch(quarantine,/awaiting\.review\.5e8d99|hashPrefix\}/)
+})

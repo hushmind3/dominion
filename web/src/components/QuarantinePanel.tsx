@@ -76,7 +76,7 @@ export function QuarantinePanel(){
    <ShieldAlert size={16} className="text-muted"/>
    <h2 className="text-ui-sm font-bold">{tx('quarantine.review.quarantined.mcp.tools.d31f8f')}</h2>
    {pending>0&&<span className="rounded bg-status-warning-surface px-1.5 py-0.5 text-ui-micro font-bold text-status-warning-ink">
-    {tx('quarantine.v0.awaiting.review.5e8d99',{v0:pending})}</span>}
+    {tx('stage33.awaiting.review')}</span>}
    <span className="ml-auto">
     <Button variant="ghost" size="sm" type="button"
      onClick={()=>void queue.reload()}>
@@ -102,7 +102,6 @@ export function QuarantinePanel(){
          {item.signals.length
           ?item.signals.map(signalLabel).join(' · ')
           :tx('quarantine.no.signals.3eddf2')}
-         {tx('quarantine.description.hash.3d04eb')}<code>{item.hashPrefix}</code>
         </span>
        </span>
        <span className={'rounded px-1.5 py-0.5 text-ui-micro font-bold '+status.tone}>

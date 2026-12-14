@@ -1,11 +1,11 @@
 import type {ChatMessage} from '../api'
-import {t} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 
 type Usage=NonNullable<NonNullable<ChatMessage['metadata']>['usage']>
 
 export function TokenUsage({usage,className}:{usage?:Usage;className?:string}){
  if(!usage?.totalTokens)return null
  return <span className={className}>
-  {t(usage.estimated?'usage.tokensEstimated':'usage.tokens',{count:usage.totalTokens.toLocaleString()})}
+  {tx(usage.estimated?'stage33.usage.estimated':'stage33.usage')}
  </span>
 }

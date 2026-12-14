@@ -26,6 +26,7 @@ import {useChatDraft} from '../hooks/useChatDraft'
 import {useAnchoredPanel} from '../hooks/useAnchoredPanel'
 import {useJob,jobFinished,type JobState} from '../hooks/useJob'
 import {t,useLocale,type LocaleKey} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 import {HistorySidebar} from './chat/HistorySidebar'
 import {LocalModelPanel,type InstalledModel,type LocalRuntime} from './chat/LocalModelPanel'
 import {type SessionUsageData} from './chat/SessionUsage'
@@ -397,11 +398,11 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    if(name==='stop'){await stopChat();return;}
    if(name==='status'){
     const state=await get<{agents:number;providers:number;jobs:number;executions:number}>('/api/status');
-    setCommandInfo(t('chat.cmd.status',{agents:state.agents,providers:state.providers,executions:state.executions,jobs:state.jobs}));return;
+    void state;setCommandInfo(tx('stage33.chat.status'));return;
    }
    if(name==='tools'){
     const found=await get<{name:string}[]>('/api/tools');
-    setCommandInfo(t('chat.cmd.tools',{count:found.filter(x=>x.name).length,list:found.filter(x=>x.name).map(x=>x.name).join(' · ')}));return;
+    setCommandInfo(tx('stage33.chat.tools',{list:found.filter(x=>x.name).map(x=>x.name).join(' · ')}));return;
    }
    if(name==='mcp'){
     if(!arg){window.location.hash='#/market';return}
@@ -566,7 +567,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     if(event.type==='text')queueStreamDelta('text',event.text);
     if(event.type==='reasoning')queueStreamDelta('reasoning',event.text);
     if(event.type==='approval') // null id = policy-denial error shape, not a card{if(event.id)setLiveApproval({id:event.id,tool:event.tool,args:event.args,sessionId:id!,status:'pending'});else setToolStatus(t('chat.tool.error',{error:translateError(event.error)}));void approvals.reload();}
-    if(String(event.type)==='approval_resumed'){setLiveApproval(null);setToolStatus(t('chat.tool.approvalResumed'));} if(String(event.type)==='provider_failover')setToolStatus(t('chat.tool.failover',{model:String(event.model||'')})); if(String(event.type)==='web_research')setToolStatus(t('chat.tool.webResearch',{count:Number(event.results||0)}));
+    if(String(event.type)==='approval_resumed'){setLiveApproval(null);setToolStatus(t('chat.tool.approvalResumed'));} if(String(event.type)==='provider_failover')setToolStatus(t('chat.tool.failover',{model:String(event.model||'')})); if(String(event.type)==='web_research')setToolStatus(tx('stage33.web.research'));
     if(event.type==='context_compaction')setToolStatus(t('chat.tool.compacting'));
     if(event.type==='tool_start'){flushStreamBuffer();setLive('');setThought('');setLiveApproval(null);setToolStatus(t('chat.tool.running',{name:toolLabel(event.name)}));}
     if(event.type==='tool_end')setToolStatus(t('chat.tool.done',{name:toolLabel(event.name)}));

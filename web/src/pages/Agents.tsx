@@ -79,8 +79,8 @@ export function AgentsPage() {
         },
       );
       const notice = [
-        t('agents.bulkDone', { count: r.count, model: modelLabel }),
-        r.skipped ? t('agents.bulkSkipped', { count: r.skipped }) : '',
+        tx('stage33.bulk.done', { model: modelLabel }),
+        r.skipped ? tx('stage33.bulk.skipped') : '',
       ]
         .filter(Boolean)
         .join(' ');
@@ -99,8 +99,7 @@ export function AgentsPage() {
       );
       if (overridden.length) {
         setBulkWarning(
-          t('agents.bulkRooms', {
-            count: overridden.length,
+          tx('stage33.bulk.rooms', {
             rooms: overridden
               .slice(0, 3)
               .map((room) => room.name)
