@@ -38,6 +38,7 @@ pub mod remote_registry;
 pub mod remote_artifacts;
 pub mod system;
 pub mod attachments;
+pub mod backup_destination;
 pub mod channels;
 pub mod voice;
 pub mod collections;
@@ -172,6 +173,10 @@ pub fn router(state: AppState) -> Router {
             post(system::rotate_secret_key),
         )
         .route("/api/system/backups", get(system::list_backups))
+        .route(
+            "/api/system/backup-destination",
+            get(backup_destination::backup_destination).post(backup_destination::save_backup_destination),
+        )
         .route(
             "/api/system/maintenance",
             get(system::maintenance_status).post(system::maintenance),

@@ -108,6 +108,7 @@ pub async fn get_session(State(state): State<AppState>, Path(id): Path<String>) 
 pub async fn delete_session(State(state): State<AppState>, Path(id): Path<String>) -> Json<Value> {
     state.store.remove(crate::kinds::session::SESSION, &id);
     state.store.purge_messages(&id);
+    state.store.purge_session_derivatives(&id);
     state
         .bus
         .emit(json!({ "type": "record", "kind": "session", "removed": id }));

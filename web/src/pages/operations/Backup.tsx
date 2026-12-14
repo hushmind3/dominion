@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {Archive, KeyRound, RefreshCw, RotateCcw, ShieldAlert, TriangleAlert} from 'lucide-react'
 import {post} from '../../api'
 import {Button, TextInput} from '../../components/Primitives'
@@ -9,12 +9,23 @@ type Backup = {name: string; path: string; bytes: number; encrypted: boolean; mo
 type KeyStatus = {activeVersion?: number; versions?: number[]; error?: string}
 type SecretStatus = {previousKeys?: number; oldKeyFiles?: string[]; error?: string}
 type MaintenanceState = {maintenance: boolean}
+type Destination = {offsiteDir?: string | null; remoteUrl?: string | null; tokenConnected?: boolean}
 
 export function BackupPanel() {
   const backups = useRemote<Backup[]>('/api/system/backups', [])
   const backupKeys = useRemote<KeyStatus>('/api/system/backup-keys', {})
   const secretKey = useRemote<SecretStatus>('/api/system/secret-key', {})
   const maintenance = useRemote<MaintenanceState>('/api/system/maintenance', {maintenance: false})
+  const destination = useRemote<Destination>('/api/system/backup-destination', {})
+  const [folder, setFolder] = useState('')
+  const [remoteUrl, setRemoteUrl] = useState('')
+  const [token, setToken] = useState('')
+  useEffect(() => {
+    if (destination.value && destination.value.offsiteDir !== undefined) {
+      setFolder(destination.value.offsiteDir ?? '')
+      setRemoteUrl(destination.value.remoteUrl ?? '')
+    }
+  }, [destination.value])
   const [busy, setBusy] = useState('')
   const operationInFlight = useRef(false)
   const [error, setError] = useState('')
@@ -57,6 +68,13 @@ export function BackupPanel() {
           })
         : tx('stage35.backup.created'),
     )
+  })
+
+  const saveDestination = () => run('destination', async () => {
+    await post('/api/system/backup-destination', {offsiteDir: folder, remoteUrl, token})
+    setToken('')
+    await destination.reload()
+    setMessage(tx('stage38.backup.saved'))
   })
 
   const toggleMaintenance = () => run('maintenance', async () => {
@@ -119,6 +137,21 @@ export function BackupPanel() {
           <KeyRound size={15}/> {busy === 'secretKey' ? t('ops.backup.rotating') : t('ops.backup.rotateSecret')}
         </Button>
       </div>
+    </div>
+    <div className="mt-4 rounded-xl border border-divider-soft bg-surface-soft p-3">
+      <div className="flex items-center justify-between gap-2">
+        <strong className="text-ui-xs text-ink-soft">{tx('stage38.backup.destination')}</strong>
+        <StateTag online={Boolean(folder || remoteUrl)}>{folder || remoteUrl ? tx('stage38.backup.connected') : tx('stage38.backup.notConnected')}</StateTag>
+      </div>
+      <p className="mt-1 text-ui-tiny leading-5 text-muted">{tx('stage38.backup.destinationDesc')}</p>
+      <div className="mt-2 grid gap-2">
+        <TextInput value={folder} onChange={event => setFolder(event.target.value)} placeholder={tx('stage38.backup.folder')} aria-label={tx('stage38.backup.folder')}/>
+        <TextInput value={remoteUrl} onChange={event => setRemoteUrl(event.target.value)} placeholder={tx('stage38.backup.url')} aria-label={tx('stage38.backup.url')}/>
+        <TextInput type="password" value={token} onChange={event => setToken(event.target.value)} placeholder={tx('stage38.backup.token')} aria-label={tx('stage38.backup.token')}/>
+      </div>
+      <Button variant="secondary" className="mt-2" onClick={saveDestination} disabled={Boolean(busy)}>
+        {tx('stage38.backup.save')}
+      </Button>
     </div>
     <label className="mt-3 flex items-center gap-2 text-ui-tiny text-ink-muted">
       <TextInput type="checkbox" checked={keepOld} onChange={event => setKeepOld(event.target.checked)}/>

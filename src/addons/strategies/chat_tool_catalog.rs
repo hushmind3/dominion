@@ -109,11 +109,20 @@ pub(super) fn pinned_automatic_tools(state:&AppState,session_id:&str,agent:Optio
     allowed.retain(|tool|extensions::tool_allowed(state,session_id,agent,tool_name(tool))
         &&tools::profile_tool_visible(&session,tool_name(tool))
         &&(session["readOnly"]!=true||tools::observational(tool_name(tool))));
-    let previous=session["automaticToolNames"].as_array().cloned().unwrap_or_default();
+    // Pin per speaker: a room session is shared, and one speaker's
+    // revoked or newly selected tools must not rewrite another
+    // speaker's frozen prefix. Legacy single list seeds the default.
+    let agent_key=agent.unwrap_or("_");
+    let previous=session["automaticToolNamesByAgent"][agent_key].as_array().cloned()
+        .unwrap_or_else(||session["automaticToolNames"].as_array().cloned().unwrap_or_default());
     let merged=merge_automatic_catalog(&previous,&selected,&allowed);
     let names=json!(merged.iter().map(tool_name).collect::<Vec<_>>());
-    if session["automaticToolNames"]!=names {
-        session["automaticToolNames"]=names;state.store.put(crate::kinds::session::SESSION,&session);
+    if session["automaticToolNamesByAgent"][agent_key]!=names {
+        if !session["automaticToolNamesByAgent"].is_object(){
+            session["automaticToolNamesByAgent"]=json!({});
+        }
+        session["automaticToolNamesByAgent"][agent_key]=names;
+        state.store.put(crate::kinds::session::SESSION,&session);
     }
     merged
 }

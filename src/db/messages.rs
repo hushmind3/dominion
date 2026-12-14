@@ -220,4 +220,96 @@ impl Store {
         let conn = self.conn.lock().unwrap();
         let _ = conn.execute("DELETE FROM message_archive WHERE session_id=?1", [session_id]);
     }
+
+    /// Session deletion must reach derivatives: attachment originals and
+    /// blobs, extracted text, and indexed document chunks. Without this
+    /// a deleted conversation's PDF stays recallable through memory
+    /// search and survives in every backup. Returns rows removed.
+    pub fn purge_session_derivatives(&self, session_id: &str) -> usize {
+        let Ok(mut conn) = self.conn.lock() else { return 0 };
+        let Ok(tx) = conn.transaction() else { return 0 };
+        let attachment_ids: Vec<String> = tx
+            .prepare(
+                "SELECT id FROM records WHERE kind='attachment' \
+                 AND json_extract(data,'$.sessionId')=?1",
+            )
+            .and_then(|mut stmt| {
+                stmt.query_map([session_id], |row| row.get::<_, String>(0))
+                    .map(|rows| rows.filter_map(Result::ok).collect())
+            })
+            .unwrap_or_default();
+        let mut removed = 0usize;
+        // Chunks carry the session id directly; extractions and blobs
+        // key off the attachment id.
+        removed += tx
+            .execute(
+                "DELETE FROM records WHERE kind='memory_document_chunk' \
+                 AND json_extract(data,'$.sessionId')=?1",
+                [session_id],
+            )
+            .unwrap_or(0);
+        for attachment_id in &attachment_ids {
+            removed += tx
+                .execute(
+                    "DELETE FROM records WHERE kind='memory_document_chunk' \
+                     AND EXISTS (SELECT 1 FROM json_each(records.data,'$.sourceAttachmentIds') \
+                                 WHERE value=?1)",
+                    [attachment_id],
+                )
+                .unwrap_or(0);
+            removed += tx
+                .execute(
+                    "DELETE FROM records WHERE kind='attachment_extraction' \
+                     AND json_extract(data,'$.attachmentId')=?1",
+                    [attachment_id],
+                )
+                .unwrap_or(0);
+            removed += tx
+                .execute("DELETE FROM attachment_blobs WHERE id=?1", [attachment_id])
+                .unwrap_or(0);
+            removed += tx
+                .execute(
+                    "DELETE FROM records WHERE kind='attachment' AND id=?1",
+                    [attachment_id],
+                )
+                .unwrap_or(0);
+        }
+        if tx.commit().is_err() { return 0 }
+        removed
+    }
+}
+
+#[cfg(test)]
+mod derivative_tests {
+    use super::super::Store;
+    use serde_json::json;
+    use std::path::Path;
+
+    #[test]
+    fn session_purge_reaches_chunks_extractions_and_blobs() {
+        let db = Store::open(Path::new(":memory:")).unwrap();
+        let bytes = b"secret pdf bytes";
+        let digest = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(bytes));
+        let record = json!({"id":"att-1","name":"a.pdf","size":bytes.len(),
+            "sourceSha256":format!("sha256:{digest}"),"sessionId":"s1"});
+        assert!(db.put_attachment_source(&record, bytes).is_some());
+        db.put(crate::kinds::infrastructure::ATTACHMENT_EXTRACTION,
+            &json!({"id":"attachment-extract-att-1","attachmentId":"att-1","text":"비밀 추출문"}))
+            .unwrap();
+        db.put(crate::kinds::memory::MEMORY_DOCUMENT_CHUNK,
+            &json!({"id":"chunk-1","sessionId":"s1","sourceAttachmentIds":["att-1"],"text":"비밀 청크"}))
+            .unwrap();
+        // Another session's chunk must survive.
+        db.put(crate::kinds::memory::MEMORY_DOCUMENT_CHUNK,
+            &json!({"id":"chunk-2","sessionId":"s2","sourceAttachmentIds":["att-2"],"text":"남의 청크"}))
+            .unwrap();
+
+        assert!(db.purge_session_derivatives("s1") >= 4);
+        assert!(db.get(crate::kinds::infrastructure::ATTACHMENT, "att-1").is_none());
+        assert!(db.attachment_source("att-1").is_none());
+        assert!(db.all(crate::kinds::infrastructure::ATTACHMENT_EXTRACTION).is_empty());
+        let chunks = db.all(crate::kinds::memory::MEMORY_DOCUMENT_CHUNK);
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(chunks[0]["id"], "chunk-2");
+    }
 }

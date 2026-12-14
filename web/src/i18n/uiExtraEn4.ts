@@ -324,4 +324,13 @@ export const uiExtraEn4 = {
   'stage35.details': "View details",
   'stage36.pending': "Approvals are waiting for review",
   'stage36.attachment': "Attachment",
+  'stage38.backup.destination': "Also copy backups elsewhere",
+  'stage38.backup.destinationDesc': "Connect a folder or remote address and every backup is copied there too. Leave empty to keep backups only on this computer.",
+  'stage38.backup.folder': "Copy folder (full path)",
+  'stage38.backup.url': "Remote address",
+  'stage38.backup.token': "Access key (only when changing)",
+  'stage38.backup.save': "Save connection",
+  'stage38.backup.saved': "Connection saved.",
+  'stage38.backup.connected': "Connected",
+  'stage38.backup.notConnected': "Not connected",
 } as const

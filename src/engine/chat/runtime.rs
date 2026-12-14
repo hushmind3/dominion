@@ -712,7 +712,7 @@ async fn run_turn_body(
     // cache each turn. Pin the union (bounded, permissions re-read every
     // turn so revocation still applies immediately) for every private
     // tool turn, not only automatic mode.
-    if !request.direct_chat && !is_room && !social_private
+    if !request.direct_chat && !social_private
         && request.tools_enabled && request.tools_execution_enabled && simple_creation_target.is_none(){
         tool_definitions=tool_catalog::pinned_automatic_tools(state,session_id,request.agent_id.as_deref(),tool_definitions);
     }

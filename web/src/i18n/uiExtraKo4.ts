@@ -324,4 +324,13 @@ export const uiExtraKo4 = {
   'stage35.details': "자세히 보기",
   'stage36.pending': "확인할 승인이 있어요",
   'stage36.attachment': "첨부 파일",
+  'stage38.backup.destination': "다른 곳에도 복사해 두기",
+  'stage38.backup.destinationDesc': "폴더나 원격 주소를 연결하면 백업할 때마다 그곳에도 복사해요. 비워 두면 이 컴퓨터에만 저장해요.",
+  'stage38.backup.folder': "복사할 폴더 (전체 경로)",
+  'stage38.backup.url': "원격 주소",
+  'stage38.backup.token': "접속 열쇠 (바꿀 때만 입력)",
+  'stage38.backup.save': "연결 저장",
+  'stage38.backup.saved': "연결을 저장했어요.",
+  'stage38.backup.connected': "연결됨",
+  'stage38.backup.notConnected': "연결 안 됨",
 } as const

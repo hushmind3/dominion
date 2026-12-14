@@ -144,12 +144,28 @@ fn record_pruned(state: &AppState, kind: &str, pruned: &[PathBuf]) {
         .audit(kind, serde_json::json!({"files": names}));
 }
 
-fn offsite_directory() -> Option<PathBuf> {
-    std::env::var("DOMINION_BACKUP_OFFSITE_DIR")
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
+/// Backup destination set from the screen (assistant settings), with the
+/// environment as fallback for headless installs. Returns
+/// (offsite directory, remote URL); empty means not connected.
+pub fn backup_destination(state: &AppState) -> (Option<PathBuf>, Option<String>) {
+    let settings = state
+        .store
+        .get(crate::kinds::infrastructure::ASSISTANT_SETTINGS, "global")
+        .unwrap_or_else(|| serde_json::json!({}));
+    let saved = &settings["backupDestination"];
+    let dir = saved["offsiteDir"].as_str().map(str::trim).filter(|v| !v.is_empty())
         .map(PathBuf::from)
+        .or_else(|| std::env::var("DOMINION_BACKUP_OFFSITE_DIR").ok()
+            .map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).map(PathBuf::from));
+    let url = saved["remoteUrl"].as_str().map(str::trim).filter(|v| !v.is_empty())
+        .map(str::to_string)
+        .or_else(|| std::env::var("DOMINION_BACKUP_REMOTE_URL").ok()
+            .map(|v| v.trim().to_string()).filter(|v| !v.is_empty()));
+    (dir, url)
+}
+
+fn offsite_directory(state: &AppState) -> Option<PathBuf> {
+    backup_destination(state).0
 }
 
 /// Creates an encrypted snapshot. The plaintext SQLite file exists only as a
@@ -181,7 +197,7 @@ pub fn create_snapshot(state: &AppState) -> Result<PathBuf, String> {
         uuid::Uuid::new_v4()
     ));
     write_sealed_snapshot(&path, &sealed)?;
-    if let Some(offsite) = offsite_directory() {
+    if let Some(offsite) = offsite_directory(state) {
         std::fs::create_dir_all(&offsite).map_err(|error| error.to_string())?;
         copy_sealed_snapshot(&path, &offsite.join(path.file_name().unwrap_or_default()))?;
         record_pruned(state, "backup.pruned", &prune_backups(&offsite, keep_count()));
@@ -192,7 +208,7 @@ pub fn create_snapshot(state: &AppState) -> Result<PathBuf, String> {
         serde_json::json!({
             "path": path.to_string_lossy(),
             "bytes": sealed.len(),
-            "offsite": offsite_directory().map(|dir| dir.to_string_lossy().to_string()),
+            "offsite": offsite_directory(state).map(|dir| dir.to_string_lossy().to_string()),
         }),
     );
     Ok(path)
@@ -269,7 +285,7 @@ pub fn start(state: AppState) {
             let _ = tokio::task::spawn_blocking(move || {
                 let directory = sweep.config.data_dir.join("backups");
                 record_pruned(&sweep, "backup.pruned", &prune_backups(&directory, keep_count()));
-                if let Some(offsite) = offsite_directory() {
+                if let Some(offsite) = offsite_directory(&sweep) {
                     record_pruned(&sweep, "backup.pruned", &prune_backups(&offsite, keep_count()));
                 }
             })

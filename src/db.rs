@@ -1380,3 +1380,6 @@ mod tests;
 #[cfg(test)]
 #[path = "db/db_tests2.rs"]
 mod tests2;
+#[cfg(test)]
+#[path = "db/db_tests3.rs"]
+mod tests3;
