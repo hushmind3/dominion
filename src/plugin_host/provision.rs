@@ -50,7 +50,10 @@ pub async fn sdk(root:&Path,node:&Path,version:&str)->Result<(),String>{
         .env_clear().env("NPM_CONFIG_USERCONFIG",&user_config).env("NPM_CONFIG_GLOBALCONFIG",&global_config)
         .env("NPM_CONFIG_CACHE",root.join("npm-cache")).env("NPM_CONFIG_REGISTRY","https://registry.npmjs.org/")
         .current_dir(&prefix).stdin(Stdio::null()).kill_on_drop(true);
-    for key in ["PATH","HOME","USERPROFILE","SystemRoot","SYSTEMROOT","TEMP","TMP","TMPDIR"]{if let Some(value)=std::env::var_os(key){command.env(key,value);}}
+    // Install scripts are plugin-adjacent code: same fake home as the host,
+    // never the owner's real HOME/USERPROFILE.
+    tokio::fs::create_dir_all(super::fake_home(root)).await.map_err(|e|e.to_string())?;
+    for (key,value) in super::child_env(root){command.env(key,value);}
     let output=tokio::time::timeout(Duration::from_secs(600),command.output()).await.map_err(|_|"플러그인 실행 환경 설치 시간이 초과됐습니다.")?.map_err(|e|e.to_string())?;
     if !output.status.success(){return Err(format!("플러그인 실행 환경 설치 실패: {}",String::from_utf8_lossy(&output.stderr).chars().rev().take(2000).collect::<String>().chars().rev().collect::<String>()))}
     Ok(())

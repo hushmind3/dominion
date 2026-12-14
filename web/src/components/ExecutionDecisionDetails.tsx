@@ -1,31 +1,31 @@
 import type {ReactNode} from 'react'
 import {useLocale} from '../i18n'
 import {Notice,useRemote} from './UI'
-import {rows,obj,scalar,strings,type EvidenceRow} from '../utils/intelligenceView'
+import {rows,obj,scalar,type EvidenceRow} from '../utils/intelligenceView'
+import {tx} from '../i18n/uiExtra'
 export function ExecutionDecisionDetails({record}:{record:EvidenceRow}){
- const en=useLocale()==='en',tr=(ko:string,eng:string)=>en?eng:ko
+ useLocale()
  const trace=useRemote<{executionId:string;strategyDecision?:EvidenceRow|null;algorithmUsages?:EvidenceRow[]}|null>(record.id?'/api/executions/'+encodeURIComponent(record.id)+'/decisions':null,null)
  const actual=trace.value?.executionId===record.id?trace.value:null
  const usages=rows(actual?.algorithmUsages),chosen=actual?.strategyDecision
  const subtasks=rows(obj(record.decomposition).subtasks),program=obj(record.programCheckpoint)
- const adaptations=rows(record.adaptations),diagnostics=rows(record.adaptationDiagnosticHistory),strategies=rows(record.strategyCandidates),compliance=rows(record.strategyCompliance),checks=rows(record.acceptanceChecks)
+ const adaptations=rows(record.adaptations),strategies=rows(record.strategyCandidates),compliance=rows(record.strategyCompliance),checks=rows(record.acceptanceChecks)
  const gaps=Array.isArray(record.acceptanceFinalGaps)?record.acceptanceFinalGaps:[]
- const raw=(v:unknown)=><pre className="mt-1 max-h-52 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-warm p-2 text-ui-micro">{JSON.stringify(v,null,2)}</pre>
  const section=(label:string,children:ReactNode)=><section className="rounded-lg border border-divider-soft bg-white p-3"><strong className="text-xs">{label}</strong>{children}</section>
  return <div className="mt-3 grid gap-2">
-  <h4 className="text-xs font-bold">{tr('하네스 판단과 복구 기록','Harness decisions and recovery')}</h4>
+  <h4 className="text-xs font-bold">{tx('execdec.harness.decisions.and.recovery.4a86ea')}</h4>
   <Notice message={trace.error}/>
-  {trace.loading&&<p role="status">{tr('판단 기록 조회 중','Loading decisions')}</p>}
-  {(usages.length>0||chosen)&&section(tr('실제 사용 알고리즘과 선택 근거','Recorded algorithms & strategy selection'),<>
-   {chosen&&<><p className="mt-1">{tr('선택된 정책','Selected policy')}: {scalar(chosen.selected)} · {tr('리비전','Revision')}: {scalar(chosen.policyRevision)}</p><details><summary>{tr('선택 후보 및 근거','Decision candidates')}</summary>{raw(chosen)}</details></>}
-   {usages.map((u,i)=><article key={u.id||i} className="mt-2 rounded border border-divider-soft p-2"><strong>{scalar(u.kind)}</strong><p>{tr('리비전','Revision')}: {scalar(u.revision)} · {tr('평가 상태','Rating status')}: {scalar(u.status)}</p><details><summary>{tr('실제 사용 영수증','Usage receipt')}</summary>{raw(u)}</details></article>)}
+  {trace.loading&&<p role="status">{tx('execdec.loading.decisions.2168ae')}</p>}
+  {(usages.length>0||chosen)&&section(tx('execdec.recorded.algorithms.strategy.selection.9480ff'),<>
+   {chosen&&<p className="mt-1">{tx('execdec.selected.policy.3cf5d6')}: {scalar(chosen.selected)}</p>}
+   {usages.map((u,i)=><article key={i} className="mt-2 rounded border border-divider-soft p-2"><strong>{scalar(u.kind)}</strong><p>{tx('execdec.rating.status.3ad981')}: {scalar(u.status)}</p></article>)}
   </>)}
-  {!record.plan&&!subtasks.length&&!adaptations.length&&!diagnostics.length&&!strategies.length&&!compliance.length&&!checks.length&&!Object.keys(program).length&&!usages.length&&!chosen&&!trace.loading&&!trace.error&&<p>{tr('저장된 상세 판단 기록이 없습니다.','No detailed decisions recorded.')}</p>}
-  {record.plan&&section(tr('실행 계획','Execution plan'),<><p className="mt-1 whitespace-pre-wrap break-words">{scalar(record.plan)}</p>{record.planQuality!=null&&<details><summary>{tr('계획 품질','Plan quality')}</summary>{raw(record.planQuality)}</details>}</>)}
-  {subtasks.length>0&&section(tr('작업 분해와 의존성','Task decomposition & dependencies'),<div className="mt-2 grid gap-1">{subtasks.map((s,i)=><article key={s.id||i} className="rounded border border-divider-soft p-2"><strong>{i+1}. {scalar(s.text||s.title||s.id)}</strong><p>{tr('상태','Status')}: {scalar(s.status)} · {tr('선행 작업','Depends on')}: {strings(s.dependsOn).join(', ')||'—'}</p>{s.obligation&&<details><summary>{tr('완료 조건','Obligation')}</summary>{raw(s.obligation)}</details>}</article>)}</div>)}
-  {(strategies.length>0||compliance.length>0)&&section(tr('선택된 전략과 절차 검증','Selected strategies & procedure verification'),<>{strategies.map((s,i)=><article key={s.id||i} className="mt-2 border-t border-divider-soft pt-2"><strong>{scalar(s.name||s.id)}</strong><p className="whitespace-pre-wrap break-words">{scalar(s.text)}</p><p>{tr('리비전','Revision')}: {scalar(s.revision)} · {tr('권한','Authority')}: {scalar(s.authority)}</p></article>)}{compliance.map((c,i)=><details key={i}><summary>{tr('절차 평가','Procedure evaluation')} · {scalar(c.strategyId)} · {scalar(c.status||c.verification?.status)}</summary>{raw(c)}</details>)}</>)}
-  {Object.keys(program).length>0&&section(tr('프로그램 재구성 및 복구 지점','Program revision & checkpoint'),<><p>{tr('리비전','Revision')}: {scalar(program.programRevision)} · {tr('상태','Status')}: {scalar(program.status)} · {tr('수정 횟수','Revisions')}: {scalar(program.adaptationRevision)}</p><p>{tr('완료 작업','Completed operations')}: {strings(program.completedOperationIds).join(', ')||'—'}</p><p>{tr('대기 작업','Pending operations')}: {strings(program.pendingOperationIds).join(', ')||'—'}</p>{program.programFailure&&<details><summary>{tr('중단 원인','Failure')}</summary>{raw(program.programFailure)}</details>}<details><summary>{tr('복구 지점 상세','Saved checkpoint')}</summary>{raw(program)}</details></>)}
-  {(adaptations.length>0||diagnostics.length>0)&&section(tr('실패 원인 분석과 대체 전략','Failure diagnostics & alternate strategies'),<><p>{tr('복구 시도','Recorded adaptations')}: {adaptations.length}</p>{adaptations.map((a,i)=><details key={a.id||i} className="mt-2 rounded border border-divider-soft p-2"><summary>{scalar(a.observation?.tool)} · {scalar(a.observation?.actual||a.failureSignature)}</summary>{rows(a.hypotheses).map((h,j)=><p key={j}>{tr('가설','Hypothesis')}: {scalar(h.claim||h.id)} · {scalar(rows(a.hypothesisResults).find(r=>r.id===h.id)?.status)}</p>)}{a.selected&&<p>{tr('선택한 대체 도구','Selected intervention')}: {scalar(a.selected.tool)} · {scalar(a.selected.evaluation?.selectionPolicy)}</p>}{a.acceptanceDecision&&<details><summary>{tr('복구 수락 판단','Repair acceptance')}</summary>{raw(a.acceptanceDecision)}</details>}<details><summary>{tr('진단·실행 증거','Diagnostic and execution evidence')}</summary>{raw({diagnosticEvidence:a.diagnosticEvidence,result:a.result,selected:a.selected})}</details></details>)}{diagnostics.length>0&&<details><summary>{tr('누적 진단 기록','Diagnostic history')} ({diagnostics.length})</summary>{raw(diagnostics)}</details>}</>)}
-  {(checks.length>0||gaps.length>0)&&section(tr('최종 완료 조건','Final acceptance checks'),<><p>{record.acceptancePassed===true?tr('통과','Passed'):record.acceptancePassed===false?tr('미충족','Not passed'):tr('검증 기록 없음','Not recorded')}</p>{checks.map((c,i)=><details key={i}><summary>{scalar(c.type)} · {scalar(c.path||c.tool)}</summary>{raw(c)}</details>)}{gaps.map((g,i)=><p key={i} className="text-rose-700">{scalar(g)}</p>)}</>)}
+  {!record.plan&&!subtasks.length&&!adaptations.length&&!strategies.length&&!compliance.length&&!checks.length&&!Object.keys(program).length&&!usages.length&&!chosen&&!trace.loading&&!trace.error&&<p>{tx('execdec.no.detailed.decisions.recorded.c325e8')}</p>}
+  {record.plan&&section(tx('execdec.execution.plan.4044d8'),<p className="mt-1 whitespace-pre-wrap break-words">{scalar(record.plan)}</p>)}
+  {subtasks.length>0&&section(tx('execdec.task.decomposition.dependencies.e747f4'),<div className="mt-2 grid gap-1">{subtasks.map((s,i)=><article key={i} className="rounded border border-divider-soft p-2"><strong>{scalar(s.text||s.title)}</strong><p>{tx('execdec.status.d7c713')}: {scalar(s.status)}</p></article>)}</div>)}
+  {(strategies.length>0||compliance.length>0)&&section(tx('execdec.selected.strategies.procedure.verificati.205d1d'),<>{strategies.map((s,i)=><article key={i} className="mt-2 border-t border-divider-soft pt-2"><strong>{scalar(s.name)}</strong><p className="whitespace-pre-wrap break-words">{scalar(s.text)}</p></article>)}{compliance.map((c,i)=><p key={i}>{tx('execdec.procedure.evaluation.202859')} · {scalar(c.status||c.verification?.status)}</p>)}</>)}
+  {Object.keys(program).length>0&&section(tx('execdec.program.revision.checkpoint.a9bbc2'),<p>{tx('execdec.status.d7c713')}: {scalar(program.status)}</p>)}
+  {adaptations.length>0&&section(tx('execdec.failure.diagnostics.alternate.strategies.a8983c'),<>{adaptations.map((a,i)=><article key={i} className="mt-2 rounded border border-divider-soft p-2"><strong>{scalar(a.observation?.actual||a.failureSignature)}</strong>{rows(a.hypotheses).map((h,j)=><p key={j}>{tx('execdec.hypothesis.8d00a1')}: {scalar(h.claim)} · {scalar(rows(a.hypothesisResults).find(r=>r.id===h.id)?.status)}</p>)}{a.selected&&<p>{tx('execdec.selected.intervention.c8cd99')}: {scalar(a.selected.tool)}</p>}</article>)}</>)}
+  {(checks.length>0||gaps.length>0)&&section(tx('execdec.final.acceptance.checks.bface8'),<><p>{record.acceptancePassed===true?tx('execdec.passed.127437'):record.acceptancePassed===false?tx('execdec.not.passed.b3c068'):tx('execdec.not.recorded.d992fe')}</p>{checks.map((c,i)=><p key={i}>{scalar(c.type)} · {scalar(c.status)}</p>)}{gaps.map((g,i)=><p key={i} className="text-status-danger">{scalar(g)}</p>)}</>)}
  </div>
 }
