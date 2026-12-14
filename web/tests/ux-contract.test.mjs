@@ -498,3 +498,32 @@ test('stage6 a11y and responsive guards',()=>{
  assert.match(read('../src/components/Primitives.tsx'),/size==='sm'\?'inline-flex min-h-9/)
  assert.doesNotMatch(read('../src/pages/Rooms.tsx'),/!h-7 !w-7|!h-7 !min-h-0/,'rooms composer targets >=36px')
 })
+
+// Front stage7: bundle/loading. The English pack, right-click menu and
+// background tray stay out of the entry chunk; non-default tab panels in
+// Models/Market/Operations load on first open; React is a stable vendor
+// chunk so app rebuilds do not bust its cache.
+test('stage7 lazy loading guards',()=>{
+ const i18n=read('../src/i18n/index.ts')
+ assert.doesNotMatch(i18n,/^import en from/m,'en pack not in entry')
+ assert.match(i18n,/import\('\.\/en'\)/,'en pack lazy')
+ const app=read('../src/App.tsx')
+ assert.doesNotMatch(app,/^import \{ ?ContextMenu/m,'context menu not in entry')
+ assert.match(app,/lazy\(\(\)=>import\('\.\/components\/ContextMenu'\)/)
+ const shell=read('../src/components/WorkspaceShell.tsx')
+ assert.doesNotMatch(shell,/^import \{BackgroundTray\}/m,'tray not in entry')
+ assert.match(shell,/lazy\(\(\)=>import\('\.\/BackgroundTray'\)/)
+ const models=read('../src/pages/Models.tsx')
+ assert.doesNotMatch(models,/^import \{ModelExplorer\}/m)
+ assert.match(models,/lazy\(\(\)=>import\('\.\.\/components\/ModelExplorer'\)/)
+ const market=read('../src/pages/Market.tsx')
+ assert.doesNotMatch(market,/^import \{SkillLibrary\}/m)
+ assert.match(market,/lazy\(\(\)=>import\('\.\/extensions\/TrendFeed'\)/)
+ const catalog=read('../src/pages/extensions/PluginCatalog.tsx')
+ assert.doesNotMatch(catalog,/^import \{SdkExtensionsPanel\}/m)
+ assert.match(catalog,/lazy\(\(\)=>import\('\.\/SdkExtensionsPanel'\)/)
+ const ops=read('../src/pages/Operations.tsx')
+ assert.doesNotMatch(ops,/^import \{RemoteWorkPanel\}/m)
+ assert.match(ops,/lazy\(\(\)=>import\('\.\.\/components\/RemoteWorkPanel'\)/)
+ assert.match(read('../vite.config.ts'),/vendor-react/,'stable react vendor chunk')
+})

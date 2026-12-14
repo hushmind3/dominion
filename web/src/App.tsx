@@ -1,4 +1,3 @@
-import { ContextMenu } from './components/ContextMenu'
 import {OwnerProfileProvider} from './components/OwnerProfile'
 import {Component,lazy,Suspense,useCallback,useEffect,useLayoutEffect,useState,type ReactNode} from 'react'
 import {get} from './api'
@@ -15,6 +14,8 @@ const AgentsPage=lazy(()=>import('./pages/Agents').then(module=>({default:module
 const RoomsPage=lazy(()=>import('./pages/Rooms').then(module=>({default:module.RoomsPage})))
 const MarketPage=lazy(()=>import('./pages/Market').then(module=>({default:module.MarketPage})))
 const OperationsPage=lazy(()=>import('./pages/Operations').then(module=>({default:module.OperationsPage})))
+// Right-click menu is invisible until invoked; keep it out of the entry chunk.
+const ContextMenu=lazy(()=>import('./components/ContextMenu').then(module=>({default:module.ContextMenu})))
 
 
 // A running tab retains the entry bundle from the moment it was opened.
@@ -220,7 +221,7 @@ export default function App(){
  },[navigate])
  const go=useCallback((target:PageId,sessionId?:string)=>{setNavOpen(false);navigate(target,sessionId)},[navigate])
  return <OwnerProfileProvider><div className="flex h-dvh overflow-hidden bg-surface font-sans text-ink">
-  <ContextMenu/>
+  <Suspense fallback={null}><ContextMenu/></Suspense>
   <WorkspaceSidebar page={page} open={navOpen} collapsed={navCollapsed} online={online}
    running={running} pending={pending} needsYou={needsYou} needsYouOldest={needsYouOldest} recentDone={recentDone} recentFailed={recentFailed} queued={queued} onNavigate={go}
    onNewChat={()=>{setChatDraft(draft=>draft+1);go('chat')}}

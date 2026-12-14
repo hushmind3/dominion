@@ -1,9 +1,20 @@
 import {useSyncExternalStore} from 'react'
 import ko, {type LocaleKey} from './ko'
-import en from './en'
 
 export type Locale = 'ko' | 'en'
-const packs: Record<Locale, Record<LocaleKey, string>> = {ko, en}
+// The English pack is ~70KB of strings. Korean is the default locale, so the
+// pack loads as its own chunk only when English is actually selected (or was
+// saved from a previous visit); until it arrives t() falls back to Korean
+// and listeners re-render once it lands.
+let enPack: Record<LocaleKey, string> | undefined
+let enLoading: Promise<void> | undefined
+function loadEnglishPack() {
+  enLoading ??= import('./en').then(module => {
+    enPack = module.default
+    for (const fn of listeners) fn()
+  }).catch(() => { enLoading = undefined })
+  return enLoading
+}
 const KEY = 'dominion.locale'
 
 let locale: Locale = (() => {
@@ -19,6 +30,7 @@ function applyDocumentLanguage(next: Locale) {
   if (typeof document !== 'undefined') document.documentElement.lang = next
 }
 applyDocumentLanguage(locale)
+if (locale === 'en') void loadEnglishPack()
 
 const listeners = new Set<() => void>()
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
@@ -26,6 +38,7 @@ const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listen
 export function getLocale() { return locale }
 export function setLocale(next: Locale) {
   locale = next
+  if (next === 'en' && !enPack) void loadEnglishPack()
   try { localStorage.setItem(KEY, next) } catch {}
   applyDocumentLanguage(next)
   for (const fn of listeners) fn()
@@ -40,7 +53,7 @@ export function formatDateTime(value?: string | number | Date | null, options?: 
   return date.toLocaleString(locale === 'en' ? 'en-US' : 'ko-KR', options)
 }
 export function t(key: LocaleKey, vars?: Record<string, string | number>): string {
-  const pack = packs[locale] || ko
+  const pack = (locale === 'en' ? enPack : undefined) || ko
   let text = pack[key] ?? ko[key] ?? key
   if (vars) for (const [name, value] of Object.entries(vars)) text = text.replaceAll('{' + name + '}', String(value))
   return text

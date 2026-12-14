@@ -1,11 +1,12 @@
-import {useState} from 'react'
+import {lazy,Suspense,useState} from 'react'
 import {Blocks,BookOpenText,PackageCheck,Sparkles,Wrench} from 'lucide-react'
 import {Button} from '../components/Primitives'
 import {PluginCatalog} from './extensions/PluginCatalog'
-import {SkillLibrary} from './extensions/SkillLibrary'
-import {StandardMarket} from './extensions/StandardMarket'
-import {TrendFeed} from './extensions/TrendFeed'
 import {useLocale} from '../i18n'
+// Non-default tabs load on first open; browse/installed share the catalog.
+const SkillLibrary=lazy(()=>import('./extensions/SkillLibrary').then(module=>({default:module.SkillLibrary})))
+const StandardMarket=lazy(()=>import('./extensions/StandardMarket').then(module=>({default:module.StandardMarket})))
+const TrendFeed=lazy(()=>import('./extensions/TrendFeed').then(module=>({default:module.TrendFeed})))
 
 type Tab='browse'|'skills'|'tools'|'trends'|'installed'
 /**
@@ -36,9 +37,11 @@ export function MarketPage(){
    </Button>)}
   </nav>
   {tab==='browse'&&<div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col"><PluginCatalog/></div>}
+  <Suspense fallback={<div role="status" className="p-8 text-sm text-muted">불러오는 중…</div>}>
   {tab==='skills'&&<div className="mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto"><SkillLibrary/></div>}
   {tab==='tools'&&<div className="mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto px-4 py-4 sm:px-6"><StandardMarket onInstalled={()=>setTab('installed')}/></div>}
   {tab==='trends'&&<div className="mx-auto min-h-0 w-full max-w-3xl flex-1 overflow-y-auto px-4 py-4 sm:px-6"><TrendFeed/></div>}
+  </Suspense>
   {tab==='installed'&&<div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col"><PluginCatalog key="installed" initialInstalledOnly/></div>}
  </div>
 }

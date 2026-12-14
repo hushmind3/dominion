@@ -3,7 +3,10 @@ import {Compass,LibraryBig,MessageSquare,Settings2,UsersRound,Plus,Menu} from 'l
 import {Button} from './Primitives'
 import {t,type LocaleKey,useLocale} from '../i18n'
 import {conversationSwitchClass} from './chat/uiClasses'
-import {BackgroundTray} from './BackgroundTray'
+import {lazy,Suspense} from 'react'
+// The tray is status chrome below the nav; load it after first paint so the
+// chat surface is not blocked on its code.
+const BackgroundTray=lazy(()=>import('./BackgroundTray').then(module=>({default:module.BackgroundTray})))
 
 export type PageId='home'|'chat'|'rooms'|'agents'|'models'|'market'|'memory'|'operations'|'settings'
 type NavItem={id:PageId;label:LocaleKey;icon:typeof MessageSquare}
@@ -73,9 +76,9 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,nee
    <nav className={'mt-4 min-h-0 flex-1 overflow-y-auto px-2.5 pb-4 '+(collapsed?'md:px-2':'')}>
     <div className="space-y-0.5">{navigation.map(item)}</div>
    </nav>
-   <BackgroundTray running={running} pending={pending} needsYou={needsYou} needsYouOldest={needsYouOldest} recentDone={recentDone} recentFailed={recentFailed} queued={queued} collapsed={collapsed}
+   <Suspense fallback={null}><BackgroundTray running={running} pending={pending} needsYou={needsYou} needsYouOldest={needsYouOldest} recentDone={recentDone} recentFailed={recentFailed} queued={queued} collapsed={collapsed}
     onOpenSession={id=>{onClose();onOpenSession(id)}}
-    onOpenOperations={()=>onNavigate('operations')}/>
+    onOpenOperations={()=>onNavigate('operations')}/></Suspense>
    <nav aria-label={t('nav.settings')} className={'shrink-0 px-2.5 py-2 '+(collapsed?'md:px-2':'')}>
     <div className="space-y-0.5">{bottomNavigation.map(item)}</div>
    </nav>

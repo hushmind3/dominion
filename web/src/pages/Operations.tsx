@@ -1,28 +1,30 @@
-import {AppUpdatePanel} from '../components/AppUpdatePanel'
 import {StatusPill} from '../components/StatusPill'
 import {Button,TextInput,SelectInput} from '../components/Primitives'
-import {useEffect,useRef,useState} from 'react'
+import {lazy,Suspense,useEffect,useRef,useState} from 'react'
 import {Activity,Check,KeyRound,Lock,RefreshCw,Shield,Sparkles,TerminalSquare,Workflow} from 'lucide-react'
 import {Agent,Provider,get,post,setAuthToken} from '../api'
 import {t,useLocale,setLocale,formatDateTime,auditEventLabel} from '../i18n'
 import {translateError} from '../i18n/errors'
 import {statusLabel} from '../components/StatusPill'
 import {Action,Empty,FormField,Headline,Notice,Panel,Subheading,refresh,useRemote} from '../components/UI'
-import {BackupPanel} from './operations/Backup'
-import {ExecutionRecord} from '../components/ExecutionInsights'
-import {ExtensionRuntimeControls} from '../components/ExtensionRuntimeControls'
 import {JobWorkflowCard} from '../components/JobWorkflowCard'
-import {RemoteWorkPanel} from '../components/RemoteWorkPanel'
 import {formatRunEventDetail} from '../runEventPresentation'
-import {TeamWorkflowPanel} from '../components/TeamWorkflowPanel'
 import {PendingApprovalsPanel} from '../components/PendingApprovalsPanel'
 import {AccessibilityPanel,DoctorPanel,GoldenPanel,InstallPanel,RelayPanel} from '../components/StageHijPanels'
-import {QuarantinePanel} from '../components/QuarantinePanel'
-import {SessionProfilesPanel} from '../components/SessionProfilesPanel'
-import {SearchConnectPanel} from '../components/SearchConnectPanel'
-import {SdkIntegrationPanel} from './extensions/SdkIntegrationPanel'
-import {HarnessPromptsPanel} from './memory/HarnessPromptsPanel'
-import {AlgorithmManager} from './memory/AlgorithmManager'
+// Settings opens on the general tab and operations on the job list; every
+// other panel loads when its tab/fold is first opened.
+const AppUpdatePanel=lazy(()=>import('../components/AppUpdatePanel').then(module=>({default:module.AppUpdatePanel})))
+const BackupPanel=lazy(()=>import('./operations/Backup').then(module=>({default:module.BackupPanel})))
+const ExecutionRecord=lazy(()=>import('../components/ExecutionInsights').then(module=>({default:module.ExecutionRecord})))
+const ExtensionRuntimeControls=lazy(()=>import('../components/ExtensionRuntimeControls').then(module=>({default:module.ExtensionRuntimeControls})))
+const RemoteWorkPanel=lazy(()=>import('../components/RemoteWorkPanel').then(module=>({default:module.RemoteWorkPanel})))
+const TeamWorkflowPanel=lazy(()=>import('../components/TeamWorkflowPanel').then(module=>({default:module.TeamWorkflowPanel})))
+const QuarantinePanel=lazy(()=>import('../components/QuarantinePanel').then(module=>({default:module.QuarantinePanel})))
+const SessionProfilesPanel=lazy(()=>import('../components/SessionProfilesPanel').then(module=>({default:module.SessionProfilesPanel})))
+const SearchConnectPanel=lazy(()=>import('../components/SearchConnectPanel').then(module=>({default:module.SearchConnectPanel})))
+const SdkIntegrationPanel=lazy(()=>import('./extensions/SdkIntegrationPanel').then(module=>({default:module.SdkIntegrationPanel})))
+const HarnessPromptsPanel=lazy(()=>import('./memory/HarnessPromptsPanel').then(module=>({default:module.HarnessPromptsPanel})))
+const AlgorithmManager=lazy(()=>import('./memory/AlgorithmManager').then(module=>({default:module.AlgorithmManager})))
 export function OperationsPage({section}:{section:'operations'|'settings'}){
  const loc=useLocale()
  const jobs=useRemote<any[]>(section==='operations'?'/api/jobs?overview=1&limit=128':null,[]),audit=useRemote<any[]>(section==='operations'?'/api/audit':null,[]);
@@ -68,7 +70,7 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
  const iconFor=(e:string)=>e.includes('tool')?TerminalSquare:e.includes('job')?Workflow:e.includes('oauth')?KeyRound:e.includes('channel')?Activity:Sparkles;
  return <div className={section==='settings'?'mx-auto w-full max-w-3xl bg-white px-4 py-4 lg:pb-8':'w-full px-4 py-4 lg:pb-8'}>
  
- {section==='operations'&&<><Headline title={t('ops.activity.title')} actions={<Action variant="secondary" onClick={()=>{jobs.reload();audit.reload();executions.reload()}}><RefreshCw size={16}/> {t('ops.refresh')}</Action>}/><PendingApprovalsPanel/><Subheading title={t('ops.agentJobs')}/><JobList jobs={jobs.value} onChanged={()=>void jobs.reload()}/><TeamWorkflowPanel jobs={jobs.value}/><div className="mt-6"><Subheading title={t('ops.timeline')} extra={<span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{t('ops.executionCount',{count:executions.value.length})}</span>}/></div><Panel className="min-w-0 p-5">{executions.value.length?<div className="grid gap-2">{executions.value.slice(0,20).map(execution=><Button variant="bare" type="button" key={execution.id} onClick={()=>setSelectedExecution(selectedExecution===execution.id?'':execution.id)} className={'flex min-w-0 flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-left text-ui-tiny '+(selectedExecution===execution.id?'border-muted-faint bg-divider-soft':'border-divider-soft bg-white hover:bg-surface-soft')}><StatusPill status={execution.status||execution.taskOutcome||'unknown'}>{execution.taskOutcome?statusLabel(execution.taskOutcome):execution.status?statusLabel(execution.status):t('ops.record')}</StatusPill><span className="text-muted">{execution.agentId||t('ops.noAgent')}</span><strong className="min-w-0 flex-1 truncate">{execution.request||t('ops.recordFallback')}</strong><span className="text-muted">{t('ops.toolTokens',{tools:execution.toolCalls||0,tokens:execution.tokens||0})}</span><time className="text-muted">{execution.startedAt?formatDateTime(execution.startedAt):''}</time></Button>)}</div>:<Empty icon={Activity} title={t('ops.noTimeline')} description={t('ops.noTimeline.desc')}/>}{selectedExecution&&<ExecutionRecord executionId={selectedExecution}/>}
+ {section==='operations'&&<><Headline title={t('ops.activity.title')} actions={<Action variant="secondary" onClick={()=>{jobs.reload();audit.reload();executions.reload()}}><RefreshCw size={16}/> {t('ops.refresh')}</Action>}/><PendingApprovalsPanel/><Subheading title={t('ops.agentJobs')}/><JobList jobs={jobs.value} onChanged={()=>void jobs.reload()}/><Suspense fallback={null}><TeamWorkflowPanel jobs={jobs.value}/></Suspense><div className="mt-6"><Subheading title={t('ops.timeline')} extra={<span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{t('ops.executionCount',{count:executions.value.length})}</span>}/></div><Panel className="min-w-0 p-5">{executions.value.length?<div className="grid gap-2">{executions.value.slice(0,20).map(execution=><Button variant="bare" type="button" key={execution.id} onClick={()=>setSelectedExecution(selectedExecution===execution.id?'':execution.id)} className={'flex min-w-0 flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-left text-ui-tiny '+(selectedExecution===execution.id?'border-muted-faint bg-divider-soft':'border-divider-soft bg-white hover:bg-surface-soft')}><StatusPill status={execution.status||execution.taskOutcome||'unknown'}>{execution.taskOutcome?statusLabel(execution.taskOutcome):execution.status?statusLabel(execution.status):t('ops.record')}</StatusPill><span className="text-muted">{execution.agentId||t('ops.noAgent')}</span><strong className="min-w-0 flex-1 truncate">{execution.request||t('ops.recordFallback')}</strong><span className="text-muted">{t('ops.toolTokens',{tools:execution.toolCalls||0,tokens:execution.tokens||0})}</span><time className="text-muted">{execution.startedAt?formatDateTime(execution.startedAt):''}</time></Button>)}</div>:<Empty icon={Activity} title={t('ops.noTimeline')} description={t('ops.noTimeline.desc')}/>}{selectedExecution&&<Suspense fallback={null}><ExecutionRecord executionId={selectedExecution}/></Suspense>}
 {selectedExecution&&<div className="mt-4 border-t border-divider-soft pt-3">{operations.length?operations.map(operation=><details className="border-b border-surface-warm py-2 text-ui-tiny" key={operation.id}><summary className="flex cursor-pointer flex-wrap items-center gap-2"><TerminalSquare size={13}/><strong>{operation.tool||t('ops.tool')}</strong><span className="text-muted">{operation.status?statusLabel(operation.status):t('ops.record')}</span>{operation.effectState&&<span className="rounded bg-brand-subtle px-1.5 py-0.5 text-ui-micro text-brand-hover">{statusLabel(operation.effectState)}</span>}{operation.error&&<span className="text-status-danger">{translateError(operation.error)}</span>}</summary><pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-soft p-2 text-ui-micro">{formatRunEventDetail({arguments:operation.arguments,result:operation.result,error:operation.error})}</pre></details>):<p className="text-sm text-muted">{t('ops.noOperations')}</p>}</div>}</Panel>{(browserStatus.value.status?.running||browserStatus.value.screenshot)&&<><div className="mt-6"><Subheading title={t('ops.browser')} extra={<span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{browserStatus.value.status?.running?t('ops.browser.running'):t('ops.browser.idle')}</span>}/></div>
 <Panel className="min-w-0 p-5">
  <div className="flex flex-wrap items-center gap-3 text-ui-tiny text-muted">
@@ -118,16 +120,16 @@ export function OperationsPage({section}:{section:'operations'|'settings'}){
   </label>
  </details></Panel></>}
     
-    {settingsTab==='remote'&&<><Panel className="min-w-0 p-5"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)}/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action><RelayPanel/></Panel><RemoteWorkPanel/></>}
-    {settingsTab==='backup'&&<BackupPanel/>}
-    {settingsTab==='system'&&<><QuarantinePanel/><SessionProfilesPanel/><SearchConnectPanel/>
-     <FoldedPanel label={loc==='en'?'Updates':'업데이트'}><AppUpdatePanel/></FoldedPanel>
+    {settingsTab==='remote'&&<><Panel className="min-w-0 p-5"><Subheading title={t('ops.gateway')} extra={<Lock size={19}/>}/><p>{t('ops.gateway.desc')}</p><FormField label={t('ops.adminToken')}><TextInput type="password"  value={token} onChange={e=>setToken(e.target.value)}/></FormField><Action variant="secondary" onClick={()=>{setAuthToken(token);setMessage(t('ops.tokenApplied'))}}><KeyRound size={16}/> {t('ops.applyToken')}</Action><RelayPanel/></Panel><Suspense fallback={null}><RemoteWorkPanel/></Suspense></>}
+    {settingsTab==='backup'&&<Suspense fallback={null}><BackupPanel/></Suspense>}
+    {settingsTab==='system'&&<><Suspense fallback={null}><QuarantinePanel/><SessionProfilesPanel/><SearchConnectPanel/></Suspense>
+     <FoldedPanel label={loc==='en'?'Updates':'업데이트'}><Suspense fallback={null}><AppUpdatePanel/></Suspense></FoldedPanel>
      <FoldedPanel label={loc==='en'?'Health check':'상태 점검'}><DoctorPanel/></FoldedPanel>
      <FoldedPanel label={loc==='en'?'Computer control':'컴퓨터 조작'}><AccessibilityPanel/></FoldedPanel>
      <FoldedPanel label={loc==='en'?'Install':'설치'}><InstallPanel/></FoldedPanel>
      <FoldedPanel label={loc==='en'?'Verification record':'검증 기록'}><GoldenPanel/></FoldedPanel>
     </>}
-    {settingsTab==='advanced'&&<><FoldedPanel label={loc==='en'?'Built-in features':'내장 기능'}><ExtensionRuntimeControls/></FoldedPanel><FoldedPanel label={loc==='en'?'Developer connection':'개발자 연결'}><SdkIntegrationPanel/></FoldedPanel><FoldedPanel label={loc==='en'?'Instructions':'지시문'}><HarnessPromptsPanel/></FoldedPanel><FoldedPanel label={loc==='en'?'Learning settings':'학습 설정'}><AlgorithmManager/></FoldedPanel></>}
+    {settingsTab==='advanced'&&<><FoldedPanel label={loc==='en'?'Built-in features':'내장 기능'}><Suspense fallback={null}><ExtensionRuntimeControls/></Suspense></FoldedPanel><FoldedPanel label={loc==='en'?'Developer connection':'개발자 연결'}><Suspense fallback={null}><SdkIntegrationPanel/></Suspense></FoldedPanel><FoldedPanel label={loc==='en'?'Instructions':'지시문'}><Suspense fallback={null}><HarnessPromptsPanel/></Suspense></FoldedPanel><FoldedPanel label={loc==='en'?'Learning settings':'학습 설정'}><Suspense fallback={null}><AlgorithmManager/></Suspense></FoldedPanel></>}
    </div>
   </div>
  </>}

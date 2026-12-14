@@ -1,15 +1,16 @@
-import {useEffect,useMemo,useRef,useState} from 'react'
+import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react'
 import {Check,Cloud,HardDrive,KeyRound,LogIn,Plus,RefreshCw,Search,Settings2,ShieldCheck,Sparkles,X} from 'lucide-react'
 import {Provider,del,get,post} from '../api'
 import {Button,PresetChoice,TextInput,SelectInput} from '../components/Primitives'
 import {FormField,Notice,refresh,useRemote} from '../components/UI'
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
-import {ModelExplorer} from '../components/ModelExplorer'
-import {EnginePanel} from '../components/StageHijPanels'
 import {DominionCloudAccount} from '../components/DominionCloudAccount'
 import {ModelPicker} from '../components/ModelPicker'
 import {OAuthConnectionCard} from '../components/OAuthConnectionCard'
-import {ConnectedAccounts} from '../components/ConnectedAccounts'
+// Non-default tab panels load on first open, not with the account tab.
+const ModelExplorer=lazy(()=>import('../components/ModelExplorer').then(module=>({default:module.ModelExplorer})))
+const EnginePanel=lazy(()=>import('../components/StageHijPanels').then(module=>({default:module.EnginePanel})))
+const ConnectedAccounts=lazy(()=>import('../components/ConnectedAccounts').then(module=>({default:module.ConnectedAccounts})))
 import {CliAuthProgress, type CliAuthStatus} from '../components/CliAuthProgress'
 import {ReasoningSelect} from '../components/ReasoningSelect'
 import {useProviderModels} from '../hooks/useProviderModels'
@@ -396,10 +397,12 @@ export function ModelHub(){
    </div>
 
   </section>}
+  <Suspense fallback={<div role="status" className="p-4 text-sm text-muted">불러오는 중…</div>}>
   {tab==='mine'&&category==='local'&&<div className="mt-5"><ModelExplorer initialView="installed"/></div>}
   {tab==='mine'&&<EnginePanel/>}
   {tab==='connect'&&<ConnectedAccounts/>}
   {tab==='catalog'&&catalogView==='huggingface'&&<div className="mt-2"><ModelExplorer key="huggingface-browser" initialView="search" hideNavigation/></div>}
+  </Suspense>
 
   {removedName&&<p role="status" className="mb-4 mt-4 text-ui-xs text-status-success">{t('models.dlg.disconnected',{name:removedName})}</p>}
   {!modal&&<div className="mt-4"><Notice message={error||providers.error}/></div>}
