@@ -272,6 +272,21 @@ pub(crate) fn summon(state: &AppState, entries: &[Entry], room_name: &str) -> Re
                 &state.config.data_dir, &entry.id, &entry.name, &entry.origin);
         }
         let live = status(state, entry);
+        // Connection is not transport. An external assistant may
+        // speak only through a real provider record wired to it;
+        // otherwise it would silently answer through another
+        // participant's model under its own name. No provider
+        // record = disabled + silent, however "connected" it is.
+        let transport = state.store.all(crate::kinds::provider::PROVIDER)
+            .into_iter().find(|provider| {
+                provider["enabled"].as_bool() != Some(false)
+                    && provider["model"].as_str().is_some_and(|m| !m.trim().is_empty())
+                    && (provider["id"].as_str() == Some(entry.id.as_str())
+                        || provider["name"].as_str()
+                            .is_some_and(|n| n.eq_ignore_ascii_case(&entry.name)))
+                    && state.store.has_secret(&format!(
+                        "provider:{}", provider["id"].as_str().unwrap_or("")))
+            });
         let existing = state.store.all(crate::kinds::agent::AGENT).into_iter()
             .find(|a| a["externalAssistant"]["id"].as_str() == Some(entry.id.as_str()));
         let record = json!({
@@ -280,12 +295,19 @@ pub(crate) fn summon(state: &AppState, entries: &[Entry], room_name: &str) -> Re
                 "너는 외부 AI 비서 {}이다. DOMINION 그룹방의 부하 에이전트이며, 연결 방식은 {}이다. \
                  연결 상태가 active가 아니면 발언을 지어내지 말고 연결이 필요하다고만 말하라.\n{}",
                 entry.name, entry.method, super::ranks::DEPUTY_PERSONA),
-            "enabled": live == "active",
+            "enabled": transport.is_some(),
             "externalAssistant": {"id": entry.id, "method": entry.method,
                 "origin": entry.origin, "region": entry.region,
                 "status": live, "statusKo": status_ko(live)},
         });
         let mut record = record;
+        if let Some(provider) = &transport {
+            record["providerId"] = provider["id"].clone();
+            record["model"] = provider["model"].clone();
+            record["externalAssistant"]["transport"] = json!("provider");
+        } else {
+            record["externalAssistant"]["transport"] = json!("none");
+        }
         super::ranks::stamp(&mut record, super::ranks::DEPUTY);
         let agent = match existing {
             Some(old) => {
@@ -298,7 +320,8 @@ pub(crate) fn summon(state: &AppState, entries: &[Entry], room_name: &str) -> Re
         state.bus.record(crate::kinds::agent::AGENT, &agent);
         if let Some(id) = agent["id"].as_str() { agent_ids.push(id.to_string()); }
         roster.push(json!({"name": entry.name, "method": entry.method,
-            "status": live, "statusKo": status_ko(live)}));
+            "status": if transport.is_some() { "active" } else { live },
+            "statusKo": if transport.is_some() { "연결됨" } else { status_ko(live) }}));
     }
     let room = match state.store.all(crate::kinds::room::ROOM).into_iter()
         .find(|room| room["name"].as_str() == Some(room_name))

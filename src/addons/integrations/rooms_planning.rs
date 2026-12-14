@@ -144,23 +144,34 @@ pub fn plan_speakers(
     input: &str,
     explicit: Option<&Value>,
 ) -> Result<Vec<String>, String> {
-    let roster = participants(room)?;
-    for id in &roster {
+    let full_roster = participants(room)?;
+    // Disabled participants (e.g. a summoned external assistant
+    // still waiting for login/key/install) sit in the room
+    // silently. They never speak through someone else's model,
+    // and they never poison the whole turn for everyone else.
+    let mut roster = Vec::new();
+    for id in &full_roster {
         let agent = state
             .store
             .get(crate::kinds::agent::AGENT, id)
             .ok_or_else(|| format!("참가 에이전트를 찾을 수 없습니다: {id}"))?;
-        if agent["enabled"].as_bool() == Some(false) {
-            return Err(format!(
-                "비활성 에이전트가 참가자로 지정되어 있습니다: {id}"
-            ));
+        if agent["enabled"].as_bool() != Some(false) {
+            roster.push(id.clone());
         }
+    }
+    if roster.is_empty() {
+        return Err("연결된 참가자가 없어. 로그인·키·설치가 끝나면 그때부터 말해.".into());
     }
     let mode = routing_mode(state, room)?;
     if let Some(value) = explicit {
         let selected = id_list(value)?;
-        if selected.iter().any(|id| !roster.contains(id)) {
+        if selected.iter().any(|id| !full_roster.contains(id)) {
             return Err("응답자는 대화방 참가자 중에서 선택하세요.".into());
+        }
+        let selected: Vec<String> = selected.into_iter()
+            .filter(|id| roster.contains(id)).collect();
+        if selected.is_empty() {
+            return Err("지정한 참가자가 아직 연결 안 됐어. 로그인·키·설치가 끝나면 그때부터 말해.".into());
         }
         return Ok(selected);
     }

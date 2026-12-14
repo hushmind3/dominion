@@ -364,6 +364,28 @@ mod tests {
     }
 
     #[test]
+    fn disconnected_participant_sits_silent_without_poisoning_the_room() {
+        let (state, dir) = test_state();
+        // Summoned external assistant, not connected yet.
+        state.store.put(crate::kinds::agent::AGENT,
+            &json!({"id":"ext","name":"피클","enabled":false,
+                    "externalAssistant":{"id":"pickle","status":"needs_login"}}));
+        state.store.patch_if(crate::kinds::room::ROOM, "r", "id",
+            &json!("r"), &json!({"agentIds":["a","ext"]}));
+        let config = room(&state);
+        // The connected speaker still talks; the disconnected one
+        // is never selected, even when mentioned or explicit.
+        assert_eq!(plan_speakers(&state, &config, "안녕", None).unwrap(),
+            vec!["a"]);
+        assert!(plan_speakers(&state, &config, "@피클 답해", None)
+            .map(|v| !v.contains(&"ext".to_string())).unwrap_or(true));
+        assert!(plan_speakers(&state, &config, "안녕",
+            Some(&json!(["ext"]))).is_err());
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn pool_slots_are_stable_and_distinct_for_participants() {
         let roster = vec!["a".to_string(), "b".to_string()];
         assert_eq!(pool_slot(&roster, "a", 2), 0);

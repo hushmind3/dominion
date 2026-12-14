@@ -403,7 +403,11 @@ async fn run_locked(
             .get(crate::kinds::agent::AGENT, &agent_id)
             .ok_or_else(|| format!("참가 에이전트가 삭제되었습니다: {agent_id}"))?;
         if agent["enabled"].as_bool() == Some(false) {
-            return Err(format!("참가 에이전트가 비활성 상태입니다: {agent_id}"));
+            // Not connected yet: silent skip, never impersonated
+            // through another participant's model, never a
+            // whole-turn failure for the connected speakers.
+            context.emit(json!({"type":"silence","roomId":room_id,"agentId":agent_id,"reason":"not_connected"}));
+            continue;
         }
         // Per-agent utterance dial: the owner can cap how many times one
         // participant speaks inside a single room turn. Unset/0 stays unlimited
