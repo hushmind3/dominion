@@ -275,6 +275,14 @@ test('background tray stays quiet and chat-first',()=>{
  assert.match(tray,/job\.status==='failed'\?0:ACTIVE\.has/)
  assert.ok(tray.indexOf('승인 대기')<tray.indexOf('작업 중 ${running}'))
  assert.match(tray,/\.slice\(0,5\)/)
+ // Loop44: needs-you is decided where it is seen. Routine approvals
+ // resolve inline from the tray row; individual-only ones open the
+ // full effect card. Waiting time is said in plain words.
+ assert.match(tray,/resolveApproval\(id,allow\)/)
+ assert.match(tray,/card\?\.batchable&&!item\.card\?\.individualOnly/)
+ assert.match(tray,/자세히 보고 결정/)
+ assert.match(tray,/분째 기다리는 중/)
+ assert.ok(tray.indexOf('approvals.slice(0,3)')<tray.indexOf('rows.map(job=>'))
  assert.doesNotMatch(tray,/type="number"|토큰|token/i)
  const shell=read('../src/components/WorkspaceShell.tsx')
  assert.match(shell,/<BackgroundTray running=\{running\} pending=\{pending\}/)

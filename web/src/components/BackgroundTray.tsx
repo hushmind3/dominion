@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {Check,ChevronDown,Hand,LoaderCircle,TriangleAlert} from 'lucide-react'
-import {get} from '../api'
+import {get,resolveApproval,type Approval} from '../api'
 import {useLocale} from '../i18n'
 import {Button} from './Primitives'
 
@@ -16,6 +16,16 @@ const ACTIVE=new Set(['queued','running','planning','reviewing','repairing'])
 // Needs-you first: failures outrank running work, done comes last.
 const rank=(job:TrayJob)=>job.status==='failed'?0:ACTIVE.has(job.status||'')?1:2
 const stamp=(job:TrayJob)=>job.updatedAt||job.createdAt||''
+type TrayApproval=Approval&{requestedAt?:string}
+// Waiting time is the cost of ignoring the tray; say it in plain words.
+const waited=(at?:string,en=false)=>{
+ const ms=at?Date.now()-Date.parse(at):NaN
+ if(!Number.isFinite(ms)||ms<60000)return ''
+ const min=Math.floor(ms/60000)
+ if(min<60)return en?`waiting ${min}m`:`${min}분째 기다리는 중`
+ const hr=Math.floor(min/60)
+ return en?`waiting ${hr}h`:`${hr}시간째 기다리는 중`
+}
 
 /**
  * Quiet background tray: chat stays usable while work runs elsewhere.
@@ -31,6 +41,9 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
  const en=useLocale()==='en'
  const [open,setOpen]=useState(false)
  const [jobs,setJobs]=useState<TrayJob[]>([])
+ const [approvals,setApprovals]=useState<TrayApproval[]>([])
+ const [busyId,setBusyId]=useState('')
+ const [error,setError]=useState('')
  // Completion must not vanish the instant work ends: a quiet done line
  // lingers briefly so the user sees the outcome without asking, then
  // the tray returns to rendering nothing. Failure is different: it
@@ -46,7 +59,25 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
    return list
   }catch{/* status line already covers liveness; keep last rows */ return []}
  },[])
- useEffect(()=>{if(open)void load()},[open,running,pending,load])
+ const loadApprovals=useCallback(async()=>{
+  try{
+   const rows=await get<TrayApproval[]>('/api/approvals')
+   setApprovals(Array.isArray(rows)?rows.filter(row=>row.status==='pending'):[]
+   )
+  }catch{/* count line already says approvals wait; keep last rows */}
+ },[])
+ useEffect(()=>{if(open){void load();if(pending>0)void loadApprovals()}},[open,running,pending,load,loadApprovals])
+ // Needs-you is decided where it is seen: routine approvals resolve
+ // inline from the tray row; individual-only ones (deletion, sending,
+ // payment) open the full effect card instead. Server is authoritative,
+ // no optimistic removal.
+ const decide=async(id:string,allow:boolean)=>{
+  if(busyId)return
+  setBusyId(id);setError('')
+  try{await resolveApproval(id,allow)}
+  catch(err){setError((err as Error).message)}
+  finally{await loadApprovals();setBusyId('')}
+ }
  useEffect(()=>{
   if(wasRunning.current>0&&running===0&&pending===0){
    // A parallel sibling may have failed while another finished last;
@@ -68,9 +99,9 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
  },[outcome])
  useEffect(()=>{
   if(!open||running===0)return
-  const timer=window.setInterval(()=>void load(),5000)
+  const timer=window.setInterval(()=>{void load();void loadApprovals()},5000)
   return()=>window.clearInterval(timer)
- },[open,running,load])
+ },[open,running,load,loadApprovals])
  if(running===0&&pending===0&&!outcome)return null
  const label=[
   pending>0?(en?`Needs approval ${pending}`:`승인 대기 ${pending}`):'',
@@ -108,6 +139,30 @@ export function BackgroundTray({running,pending,collapsed,onOpenSession,onOpenOp
    <ChevronDown size={14} className={'shrink-0 transition-transform '+(open?'rotate-180 ':'')+(collapsed?'md:hidden':'')}/>
   </Button>
   {open&&<div className={'mx-1 mb-1 divide-y divide-divider-soft border-t border-divider-soft '+(collapsed?'md:hidden':'')}>
+   {error&&<p role="alert" className="py-2 text-ui-xs text-rose-700">{error}</p>}
+   {approvals.slice(0,3).map(item=>{
+    const routine=!!item.card?.batchable&&!item.card?.individualOnly
+    const wait=waited(item.requestedAt,en)
+    return <div key={item.id} className="py-2">
+     <span className="block truncate text-ui-xs text-ink-muted">
+      {item.card?.effect||(en?'Please confirm':'확인해 주세요')}
+     </span>
+     <span className="mt-0.5 block text-ui-micro text-muted">
+      {(en?'Needs approval':'승인 대기')+(wait?' · '+wait:'')}
+     </span>
+     {routine
+      ?<span className="mt-1.5 flex gap-1.5">
+        <Button variant="secondary" size="sm" type="button" disabled={!!busyId}
+         onClick={()=>void decide(item.id,false)}>{en?'Deny':'거부'}</Button>
+        <Button variant="primary" size="sm" type="button" disabled={!!busyId}
+         onClick={()=>void decide(item.id,true)}>{en?'Allow':'허용'}</Button>
+       </span>
+      :<button type="button" onClick={onOpenOperations}
+        className="mt-1 block text-ui-xs font-semibold text-muted-strong hover:text-ink">
+        {en?'Look closely, then decide':'자세히 보고 결정'}
+       </button>}
+    </div>
+   })}
    {rows.map(job=>{
     const session=job.sessionId||job.input?.sessionId
     const title=job.input?.goal||job.input?.prompt||(en?'Agent task':'에이전트 작업')
