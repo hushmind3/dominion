@@ -1445,6 +1445,30 @@ async fn close_owner(owner_id: &str) -> Value {
     json!({"closed":tab.is_some()})
 }
 
+/// Loop21: classify what the page actually was before the agent acts on
+/// it (DOM pre-check, not model screenshot guessing). For a named session
+/// profile a non-Ok verdict is recorded honestly — login wall/challenge
+/// park for the human, hard block stops the agent — and surfaced in the
+/// tool result so the model stops instead of hunting elements.
+fn annotate_access(data_dir: &Path, profile: Option<&str>, result: &mut Value) {
+    let url = result["url"].as_str().unwrap_or_default().to_string();
+    let text = result["text"]
+        .as_str()
+        .or_else(|| result["title"].as_str())
+        .unwrap_or_default()
+        .to_string();
+    // CDP navigation does not expose the HTTP status; 200 + markers is
+    // exactly the interstitial case classify_access was built for.
+    let verdict = crate::engine::session_profiles::classify_access(200, &url, &text);
+    result["access"] = json!(verdict);
+    if verdict != crate::engine::session_profiles::AccessVerdict::Ok {
+        result["accessMessage"] = json!(verdict.message_ko());
+        if let Some(name) = profile {
+            let _ = crate::engine::session_profiles::record_access(data_dir, name, verdict);
+        }
+    }
+}
+
 /// Backwards-compatible default for trusted direct calls. Agent tools use
 /// execute_for_owner with their agent and session identity.
 pub async fn execute(
@@ -1468,6 +1492,12 @@ pub async fn execute_for_owner(
 ) -> Result<Value, String> {
     let _action_guard=BROWSER_ACTION_LOCK.lock().await;
     let user_profile = args["profile"] == "user";
+    let profile_name: Option<String> = match args["profile"].as_str() {
+        Some(name) if name != "user" && name != "managed" && !name.is_empty() => {
+            Some(name.to_string())
+        }
+        _ => None,
+    };
     let named_profile = match args["profile"].as_str() {
         Some(name) if name != "user" && name != "managed" && !name.is_empty() => {
             // Login actions may open a not-yet-active profile so the human
@@ -1560,11 +1590,21 @@ pub async fn execute_for_owner(
                 .ok_or("url 인자가 필요합니다.")?;
             let mut result = navigate(ws_url, url).await?;
             result["targetId"] = target["id"].clone();
+            if let Ok(snippet) = evaluate(
+                ws_url,
+                "(document.body ? document.body.innerText : '').slice(0, 4000)",
+            )
+            .await
+            {
+                result["text"] = snippet;
+            }
+            annotate_access(data_dir, profile_name.as_deref(), &mut result);
             Ok(result)
         }
         "observe" => {
             let mut snapshot = observe(ws_url).await?;
             snapshot["targetId"] = target["id"].clone();
+            annotate_access(data_dir, profile_name.as_deref(), &mut snapshot);
             Ok(snapshot)
         }
         "click" => click(ws_url, element_index(args)?).await,
@@ -1591,6 +1631,40 @@ pub async fn execute_for_owner(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn annotate_access_parks_named_profile_on_challenge() {
+        // Loop21: the live browser path must classify before acting and
+        // record the verdict, not leave classify_access as dead code.
+        let dir = std::env::temp_dir().join(format!(
+            "dominion-browser-annotate-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        crate::engine::session_profiles::create(
+            &dir,
+            "dc",
+            "DC",
+            "https://gall.dcinside.com",
+        )
+        .unwrap();
+        crate::engine::session_profiles::mark_active(&dir, "dc").unwrap();
+        let mut ok = json!({"url": "https://gall.dcinside.com/board", "text": "글 목록"});
+        annotate_access(&dir, Some("dc"), &mut ok);
+        assert_eq!(ok["access"], json!("ok"));
+        assert!(ok.get("accessMessage").is_none());
+        let mut wall = json!({"url": "https://gall.dcinside.com/", "text": "보안문자를 입력하세요"});
+        annotate_access(&dir, Some("dc"), &mut wall);
+        assert_eq!(wall["access"], json!("challenge"));
+        assert!(wall["accessMessage"].as_str().unwrap().contains("사람 확인"));
+        let profile = crate::engine::session_profiles::get(&dir, "dc").unwrap();
+        assert_eq!(
+            profile.state,
+            crate::engine::session_profiles::ProfileState::HandoffWaiting
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn element_script_resolves_the_observed_index() {
