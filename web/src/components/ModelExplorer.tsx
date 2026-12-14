@@ -271,14 +271,14 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
   if(!window.confirm(m.source==='external'?t('models.ui.removeExternal'):t('models.ui.removeDownloaded')))return
   await safe('remove'+m.id,()=>del('/api/model-library/installed/'+encodeURIComponent(m.id)))
  }
- const btn='inline-flex h-8 items-center justify-center gap-2 rounded-lg border border-divider bg-white px-3 text-ui-tiny font-semibold text-ink-soft hover:bg-feature-positive-surface disabled:opacity-40'
+ const btn='inline-flex h-8 items-center justify-center gap-2 rounded-lg border border-divider bg-white px-3 text-ui-tiny font-semibold text-ink-soft hover:bg-surface-soft disabled:opacity-40'
  return <section className="overflow-hidden rounded-xl border border-divider bg-white">
   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-divider-soft px-4 py-3">
    <div className="flex flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap">{(!hideNavigation||view!=='search')&&viewTabs.map(tab=>{const Icon=tab.icon;return <Button variant="bare" key={tab.id} type="button" onClick={()=>{setView(tab.id);setError('')}} className={'flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-ui-xs font-semibold '+(view===tab.id?'bg-brand-subtle text-brand-hover':'text-muted hover:bg-surface-warm')}><Icon size={14}/>{t(tab.label)}{tab.id==='installed'&&<span className="ml-1 rounded bg-white/75 px-1.5 text-ui-micro">{installed.length}</span>}</Button>})}</div>
    <div className="flex items-center gap-2 text-ui-tiny text-muted"><span className={'size-1.5 rounded-full '+(runtime.status==='ready'?'bg-emerald-500':runtime.status==='loading'?'bg-amber-500':'bg-slate-300')}/>{runtime.status==='ready'?t('models.status.ready'):runtime.status==='loading'?t('models.status.loading'):runtime.status==='installing'?t('models.status.installing'):t('models.status.idle')}<Button variant="bare" type="button" aria-label={t('models.refresh')} onClick={()=>void refresh()} className="ml-2 text-muted hover:text-ink-warm"><RefreshCw size={14}/></Button></div>
   </div>
   {error&&<div role="alert" className="mx-4 mt-3 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-ui-xs text-rose-700"><CircleAlert size={15}/><span className="flex-1">{error}</span><Button variant="bare" aria-label={t('models.ui.close')} onClick={()=>setError('')}><X size={14}/></Button></div>}
-  {pendingEngineLaunch&&view!=='import'&&<div role="status" className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider-warm bg-feature-positive-surface px-3 py-2 text-ui-tiny text-ink-muted">
+  {pendingEngineLaunch&&view!=='import'&&<div role="status" className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider-warm bg-surface-soft px-3 py-2 text-ui-tiny text-ink-muted">
    <span className="min-w-0 break-all">실행기 설치 후 이어갈 모델 · {pendingEngineLaunch.id}</span>
    <Button variant="bare" type="button" className={btn} onClick={()=>setView('import')}><ArrowRight size={13}/>실행 준비 이어가기</Button>
   </div>}
@@ -291,7 +291,7 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
  if(ready)void load(ready.id)
  else void requestDownload(true,smallerOption)
 }}>작은 양자화 {smaller.fits?'다운로드·실행':'선택'} · {fmt(smallerOption.bytes)}{smaller.fits?'':' (메모리 확인 필요)'}</Button>}{runtimeFailure==='memory'&&(!smallerOption||(runtime.id!==existing?.id&&runtime.id!==selectedJob?.installedId))&&<Button variant="bare" type="button" className={btn} onClick={()=>{setView('search');setError('')}}>작은 모델 찾기</Button>}{runtimeFailure==='file'&&<Button variant="bare" type="button" className={btn} onClick={()=>{setView('installed');setError('')}}>설치 목록 확인</Button>}{runtimeFailure==='engine'&&<Button variant="bare" type="button" className={btn} onClick={()=>{queueEngineSetup(installed.find(m=>m.id===runtime.id));setError('')}}>실행 엔진 확인</Button>}<Button variant="bare" type="button" className={btn} onClick={()=>void refresh()}><RefreshCw size={13}/>상태 확인</Button>{activeModel&&<Button variant="bare" type="button" className={btn} disabled={Boolean(working)} onClick={()=>void load(activeModel.id)}><Play size={13}/>다시 실행</Button>}</div></div>}
-  {runtime.status==='ready'&&<div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 bg-feature-positive-surface px-4 py-3">
+  {runtime.status==='ready'&&<div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 bg-surface-soft px-4 py-3">
    <span className="flex min-w-0 items-center gap-2 text-ui-xs"><Check size={16} className="text-emerald-600"/><strong className="truncate">{runtime.name||runtime.repo}</strong><span className="text-emerald-700">{t('models.ui.running')}</span></span>
    <div className="flex gap-2"><Button variant="bare" type="button" className={btn} disabled={!runtime.model} onClick={()=>{if(runtime.model)window.location.hash='#/chat?'+new URLSearchParams({provider:'dominion-native',model:runtime.model})}}><ArrowRight size={14}/> {t('models.chat')}</Button><Button variant="bare" type="button" className={btn} onClick={()=>void unload()} disabled={Boolean(working)}><Square size={13}/> {t('models.stop')}</Button></div>
   </div>}
@@ -306,7 +306,7 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
    </div>)}</div>:<div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-divider bg-surface-soft px-4 py-5 text-center"><HardDrive size={25} className="text-muted"/><strong className="text-ui-sm">{t('models.emptyTitle')}</strong><p className="text-ui-tiny text-muted">{t('models.emptyDesc')}</p><div className="flex flex-wrap gap-2"><Button variant="bare" type="button" className={btn} onClick={()=>setView('import')}>{t('models.connectExisting')}</Button><Button variant="bare" type="button" className={btn} onClick={()=>setView('search')}>{t('models.downloadModels')}</Button></div></div>}
   </div>}
   {view==='import'&&<div className="max-w-3xl p-4">
-   {pendingEngineLaunch&&<div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider-warm bg-feature-positive-surface p-3">
+   {pendingEngineLaunch&&<div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider-warm bg-surface-soft p-3">
     <div className="min-w-0 flex-1"><strong className="text-ui-xs text-ink-soft">실행 이어가기 · {pendingEngineModel?.label||pendingEngineLaunch.id}</strong>
      <p className="mt-1 text-ui-tiny leading-5 text-muted-strong">{!pendingEngineModel?'모델을 설치 목록에서 찾지 못했습니다. 목록을 새로고침한 후 확인하세요.':pendingEngineCheck?.status==='blocked'?((pendingEngineItem?.name as string)||pendingEngineCheck.engine)+' 실행기가 필요합니다. 설치가 끝나면 바로 실행할 수 있습니다.':pendingEngineCheck?.status==='warning'?'실행기는 준비됐습니다. 메모리 여유가 적을 수 있으니 실행 시 확인하세요.':'실행기 상태를 다시 확인한 후 원래 모델을 실행할 수 있습니다.'}</p>
      {installing&&<p className="mt-1 text-ui-tiny text-brand-warm">실행기 설치 진행 중 · 완료 후 상태가 자동 갱신됩니다.</p>}
@@ -385,7 +385,7 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
       <div className="rounded-lg bg-surface-soft p-2.5"><div className="text-ui-micro text-muted">{t('models.ui.selectedQuant')}</div><strong className="text-ui-sm text-ink-soft">{option?.quantization||option?.format.toUpperCase()||t('models.ui.notSelected')}</strong></div>
       <div className="col-span-2 rounded-lg bg-surface-soft p-2.5 sm:col-span-1"><div className="text-ui-micro text-muted">{t('models.ui.selectedSize')}</div><strong className="text-ui-sm text-ink-soft">{option?fmt(option.bytes):t('models.ui.notSelected')}</strong></div>
      </div>}
-     {recommendedOption&&<div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-feature-positive-border bg-feature-positive-surface p-3">
+     {recommendedOption&&<div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider bg-surface-soft p-3">
       <div className="min-w-0"><div className="text-ui-tiny font-semibold text-emerald-700">{t('models.ui.recommendedQuant')}</div><div className="mt-1 truncate text-ui-xs font-semibold text-ink-soft">{recommendedOption.label} · {fmt(recommendedOption.bytes)}</div><p className="mt-1 text-ui-micro text-muted">{t('models.ui.recommendedBasis',{basis:recommendationBasis})}</p></div>
       <Button variant="bare" type="button" onClick={()=>setVariant(recommendedOption.id)} className="shrink-0 rounded-lg bg-emerald-700 px-3 py-2 text-ui-tiny font-semibold text-white">{t('models.ui.pickThis')}</Button>
      </div>}

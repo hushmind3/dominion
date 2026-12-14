@@ -77,7 +77,7 @@ export function ConnectedAccounts(){
   {providers.error&&<Notice message={providers.error}/>}
   {accounts.error&&<Notice message={accounts.error}/>}
   {error&&<Notice message={error}/>}
-  {notice&&<p role="status" className="rounded-xl border border-feature-positive-border bg-feature-positive-surface p-3 text-sm text-emerald-800">{notice}</p>}
+  {notice&&<p role="status" className="rounded-xl border border-divider bg-surface-soft p-3 text-sm text-emerald-800">{notice}</p>}
   {githubCli&&<Panel className="p-5">
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><h3 className="text-base font-bold text-ink">{t('conn.quick.githubCliTitle')}</h3>

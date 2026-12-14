@@ -31,7 +31,7 @@ function inlineParts(text:string):ReactNode[]{
    let host=''
    try{host=new URL(href).host}catch{/* keep empty */}
    const showHost=host&&!label.includes(host)
-   parts.push(<a key={index} href={href} title={href} target="_blank" rel="noopener noreferrer" className="underline decoration-feature-gold underline-offset-2 hover:text-brand-hover">{label}{showHost&&<span className="text-ink-muted"> ({host})</span>}</a>)
+   parts.push(<a key={index} href={href} title={href} target="_blank" rel="noopener noreferrer" className="underline decoration-muted underline-offset-2 hover:text-brand-hover">{label}{showHost&&<span className="text-ink-muted"> ({host})</span>}</a>)
   }
   last=index+token.length
  }
@@ -66,8 +66,8 @@ function renderBlocks(text:string):ReactNode[]{
    while(i<lines.length&&!/^\s*```\s*$/.test(lines[i]))body.push(lines[i++])
    if(i<lines.length)i++
    blocks.push(<div key={blocks.length} className="my-3 overflow-hidden rounded-xl border border-ink-warm bg-ink-deep">
-    {code[1]&&<div className="border-b border-white/10 px-4 py-1.5 text-ui-tiny font-medium text-feature-positive-border">{code[1]}</div>}
-    <pre className="max-w-full overflow-x-auto p-4 text-ui-sm leading-6 text-feature-positive-surface"><code className="font-mono whitespace-pre">{body.join('\n')}</code></pre>
+    {code[1]&&<div className="border-b border-white/10 px-4 py-1.5 text-ui-tiny font-medium text-divider">{code[1]}</div>}
+    <pre className="max-w-full overflow-x-auto p-4 text-ui-sm leading-6 text-surface-soft"><code className="font-mono whitespace-pre">{body.join('\n')}</code></pre>
    </div>)
    continue
   }

@@ -20,7 +20,7 @@ export function CliAuthProgress({session,onInput,onCancel}:Props){
  const [code,setCode]=useState('')
  const active=!['completed','failed','cancelled'].includes(session.status)
  const title:Record<string,string>={claude:'Claude Code',gemini:'Gemini CLI',opencode:'OpenCode'}
- return <section className="mt-4 min-w-0 rounded-xl border border-feature-violet-surface bg-surface-muted p-4" aria-live="polite">
+ return <section className="mt-4 min-w-0 rounded-xl border border-surface-warm bg-surface-muted p-4" aria-live="polite">
   <div className="flex flex-wrap items-start justify-between gap-2">
    <div className="min-w-0">
     <strong className="block text-ui-sm text-ink-warm">{title[session.source]||'계정'} · 인증 진행</strong>
@@ -30,7 +30,7 @@ export function CliAuthProgress({session,onInput,onCancel}:Props){
   </div>
   {session.url&&<a href={session.url} target="_blank" rel="noopener noreferrer"
     className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-lg bg-brand px-3 text-ui-xs font-semibold text-white hover:bg-brand-hover"><LogIn size={14}/> 공식 로그인 페이지 열기</a>}
-  {active&&<div className="mt-3 flex flex-wrap items-center gap-2 border-t border-feature-violet-surface pt-3">
+  {active&&<div className="mt-3 flex flex-wrap items-center gap-2 border-t border-surface-warm pt-3">
    <Button size="sm" variant="secondary" onClick={()=>void onInput('enter')}><RotateCcw size={13}/> 선택 / 계속</Button>
    <Button size="sm" variant="ghost" onClick={()=>void onInput('down')}>다음 항목</Button>
    <div className="flex min-w-[180px] flex-1 items-center gap-2">

@@ -251,7 +251,7 @@ export function RemoteWorkPanel(){
     </div>
     <div className="mt-2 grid max-h-44 gap-1 overflow-y-auto">
      {jobs.value.map(job=><button type="button" key={job.id} aria-pressed={selectedJob?.id===job.id} onClick={()=>setSelected(job.id)}
-      className={'flex min-w-0 justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-ui-tiny '+(selectedJob?.id===job.id?'border-feature-gold bg-brand-subtle':'border-divider bg-white hover:bg-surface-soft')}>
+      className={'flex min-w-0 justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-ui-tiny '+(selectedJob?.id===job.id?'border-muted bg-brand-subtle':'border-divider bg-white hover:bg-surface-soft')}>
       <span className="min-w-0 flex-1 truncate">{job.instruction||job.id}</span>
       <span className="shrink-0 text-ui-micro">{statusLabel(job.status)}</span>
      </button>)}

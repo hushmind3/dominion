@@ -6,7 +6,7 @@ import { Button, PresetChoice, SelectInput, TextArea, TextInput } from "../../co
 import { ReasoningSelect } from "../../components/ReasoningSelect";
 import { Action, FormField, Notice } from "../../components/UI";
 import { useProviderModels } from "../../hooks/useProviderModels";
-import { t } from "../../i18n";
+import { t, useLocale } from "../../i18n";
 
 export function AgentEditorDialog({ edit, setEdit, error, setError, saving, enabledProviders, editProvider, editModels, onClose, onSave }: {
   edit: Partial<Agent>; setEdit: (edit: Partial<Agent>) => void;
@@ -15,6 +15,7 @@ export function AgentEditorDialog({ edit, setEdit, error, setError, saving, enab
   editModels: ReturnType<typeof useProviderModels>;
   onClose: () => void; onSave: () => void;
 }) {
+  const en = useLocale() === "en";
   return (
   <DialogBackdrop onDismiss={onClose}>
     <DialogPanel size="wide">
@@ -28,24 +29,12 @@ export function AgentEditorDialog({ edit, setEdit, error, setError, saving, enab
         </Button>
       </div>
       <div className="grid gap-4 p-5">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormField label={t('agents.name')}>
-            <TextInput
-              value={edit.name || ""}
-              onChange={(e) => setEdit({ ...edit, name: e.target.value })}
-            />
-          </FormField>
-          <FormField label={t('agents.color')}>
-            <TextInput
-              type="color"
-              className="h-10 w-full cursor-pointer rounded-xl border border-divider bg-white p-1"
-              value={edit.color || "var(--color-feature-info)"}
-              onChange={(e) =>
-                setEdit({ ...edit, color: e.target.value })
-              }
-            />
-          </FormField>
-        </div>
+        <FormField label={t('agents.name')}>
+          <TextInput
+            value={edit.name || ""}
+            onChange={(e) => setEdit({ ...edit, name: e.target.value })}
+          />
+        </FormField>
         <FormField label={t('agents.role')}>
           <TextInput
             value={edit.description || ""}
@@ -89,6 +78,21 @@ export function AgentEditorDialog({ edit, setEdit, error, setError, saving, enab
             />
           </FormField>
         </div>
+        <details className="rounded-xl border border-divider-soft px-4 py-3">
+          <summary className="cursor-pointer text-ui-xs font-semibold text-muted">
+            {en ? "More · you can also just ask in chat" : "자세히 · 채팅으로 말해도 바꿀 수 있어요"}
+          </summary>
+          <div className="mt-4 grid gap-4">
+          <FormField label={t('agents.color')}>
+            <TextInput
+              type="color"
+              className="h-10 w-full cursor-pointer rounded-xl border border-divider bg-white p-1"
+              value={edit.color || "var(--color-ink)"}
+              onChange={(e) =>
+                setEdit({ ...edit, color: e.target.value })
+              }
+            />
+          </FormField>
         <FormField label={t('chat.reasoningEffort')} hint="이 에이전트의 기본 추론 강도입니다. 대화나 회의실에서 지정한 값이 있으면 해당 값이 우선합니다.">
           <ReasoningSelect value={edit.reasoningEffort||""} onChange={reasoningEffort=>setEdit({...edit,reasoningEffort,thinking:undefined})} model={editModels.value.find(item=>item.id===(edit.model||editProvider?.model))} requireCatalog={editProvider?.kind==='codex'} disabled={saving}/>
         </FormField>
@@ -170,6 +174,8 @@ export function AgentEditorDialog({ edit, setEdit, error, setError, saving, enab
             }
           />
         </FormField>
+          </div>
+        </details>
         <Notice message={error}/>
       </div>
       <div className="flex flex-wrap justify-end gap-2 border-t border-divider-soft p-5">

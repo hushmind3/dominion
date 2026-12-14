@@ -6,6 +6,7 @@ import {Activity,ChevronDown,ChevronRight,LoaderCircle} from 'lucide-react'
 import {useLocale,t} from '../i18n'
 import {useRemote} from './UI'
 import {Button} from './Primitives'
+import {RunEventTimeline} from './RunEventTimeline'
 
 type ModelCallUsage = {
  completedCallIndex?:number;
@@ -196,6 +197,24 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
      </div>
     </div>}
    </>}
+  </div>}
+ </div>
+}
+
+/** One closed record row: usage evidence and event replay live behind a
+ * single toggle instead of stacking two panels on every surface. */
+export function ExecutionRecord({executionId,compact=false}:{executionId:string;compact?:boolean}){
+ const en=useLocale()==='en'
+ const [open,setOpen]=useState(false)
+ return <div data-execution-record className={compact?'mt-1':'mt-3'}>
+  <button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}
+   className="inline-flex min-h-7 items-center gap-1.5 rounded-lg px-2 py-1 text-ui-tiny font-medium text-muted hover:bg-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-warm">
+   <Activity size={13}/>{en?'Run record':'실행 기록'}
+   {open?<ChevronDown size={13}/>:<ChevronRight size={13}/>}
+  </button>
+  {open&&<div className="min-w-0">
+   <ExecutionInsights executionId={executionId} compact/>
+   <RunEventTimeline executionId={executionId}/>
   </div>}
  </div>
 }

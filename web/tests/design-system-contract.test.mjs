@@ -22,7 +22,7 @@ const appCss=read('theme.css')
 const tokens=new Map([...theme.matchAll(/--color-([\w-]+):\s*(#[\da-fA-F]{6})\s*;/g)].map(m=>[m[1],m[2]]))
 
 test('Tailwind 4 owns the palette and app CSS stays at entry/base level',()=>{
- assert.ok(tokens.size>=40,'semantic palette is missing')
+ assert.ok(tokens.size>=35,'semantic palette is missing')
  assert.match(appCss,/@import "tailwindcss"/)
  assert.match(appCss,/@import "\.\/design-system\/tokens\.css"/)
  assert.doesNotMatch(appCss,/@layer components\s*\{/)
@@ -52,7 +52,7 @@ test('semantic action and readable foreground tokens meet minimum contrast',()=>
  const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)
  const luminance=hex=>rgb(hex).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0)
  const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
- for(const name of ['brand','brand-hover','ink','ink-soft','ink-muted','muted','muted-strong','muted-placeholder','feature-info-ink','feature-teal-ink','feature-gold-ink','status-warning-ink','status-danger']){
+ for(const name of ['brand','brand-hover','ink','ink-soft','ink-muted','muted','muted-strong','muted-placeholder','status-warning-ink','status-danger']){
   assert.ok(tokens.has(name),'missing design role '+name)
   assert.ok(contrast(tokens.get(name),tokens.get('surface'))>=4.5,name+' lacks 4.5:1 contrast on the app surface')
  }

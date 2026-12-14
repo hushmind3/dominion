@@ -451,6 +451,6 @@ test('consumer P1 surfaces stay quiet',()=>{
  const memory=read('../src/pages/Memory.tsx')
  assert.doesNotMatch(memory,/importance\.toFixed|memory\.partitionKey|memory\.sessionId|supersededBy\}</)
  const settings=read('../src/components/ConversationSettings.tsx')
- assert.doesNotMatch(settings,/chat\.koreanReasoning|chat\.useThinking|chat\.useTools|chat\.autoLearn|feature-gold/)
+ assert.doesNotMatch(settings,/chat\.koreanReasoning|chat\.useThinking|chat\.useTools|chat\.autoLearn|feature-/)
  assert.match(settings,/chat\.showReasoning/)
 })

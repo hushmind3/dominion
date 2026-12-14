@@ -5,8 +5,7 @@ import {useLocale,t,formatDateTime} from '../i18n'
 import {translateError} from '../i18n/errors'
 import {StatusPill} from './StatusPill'
 import {Panel,useRemote} from './UI'
-import {ExecutionInsights} from './ExecutionInsights'
-import {RunEventTimeline} from './RunEventTimeline'
+import {ExecutionRecord} from './ExecutionInsights'
 import {completionEvidence} from '../executionStatus'
 import {nativeExecutionIdFromJob,safeJobResult,jobStatusIsNotProof} from '../jobEvidence'
 import {redactInlineCredentials} from '../runEventPresentation'
@@ -45,8 +44,7 @@ function NativeJobEvidence({executionId}:{executionId:string}){
    {run.value&&<p role="status" className="mt-2 font-semibold text-ink">
     {proof?.label||(en?'Execution status: ':'실행 상태: ')+(run.value.status||'unknown')}
    </p>}
-   <RunEventTimeline key={executionId} executionId={executionId}/>
-   <ExecutionInsights key={executionId} executionId={executionId} compact/>
+   <ExecutionRecord key={executionId} executionId={executionId} compact/>
   </>}
  </section>
 }

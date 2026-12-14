@@ -55,7 +55,7 @@ export function AgentCard({ agent, index, providers, enabledProviders, bulk, sel
       </div>
     </div>
     <h3>{agent.name}</h3>
-    {agent.role&&<span className="text-ui-tiny font-semibold text-feature-gold-ink">{String(agent.role)}</span>}
+    {agent.role&&<span className="text-ui-tiny font-semibold text-ink-muted">{String(agent.role)}</span>}
     <p className="line-clamp-2" title={agent.description || ""}>{agent.description || t('agents.noDescription')}</p>
     <div className="my-2 h-px bg-surface-warm" />
     <div className="flex flex-col gap-1 border-t border-divider-soft pt-3 text-xs text-muted">

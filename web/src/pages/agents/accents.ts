@@ -1,8 +1,8 @@
 export const agentAccents = [
-  "var(--color-feature-info)",
-  "var(--color-feature-info)",
-  "var(--color-feature-teal)",
-  "var(--color-feature-amber)",
-  "var(--color-feature-rose)",
-  "var(--color-feature-sky)",
+  "var(--color-ink)",
+  "var(--color-ink-muted)",
+  "var(--color-muted)",
+  "var(--color-muted-medium)",
+  "var(--color-ink-warm)",
+  "var(--color-muted-faint)",
 ];

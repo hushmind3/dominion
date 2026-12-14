@@ -152,7 +152,7 @@ export function BackupPanel() {
         </label>)}
       </div> : <p className="mt-2 text-ui-tiny text-muted">{t('ops.backup.noFiles')}</p>}
       <div className="mt-3 rounded-xl border border-brand-wash bg-brand-subtle p-3">
-        <div className="flex items-start gap-2 text-ui-tiny leading-5 text-feature-gold-ink"><TriangleAlert size={15} className="mt-0.5 shrink-0"/><span>{t('ops.backup.restoreWarning')}</span></div>
+        <div className="flex items-start gap-2 text-ui-tiny leading-5 text-ink-muted"><TriangleAlert size={15} className="mt-0.5 shrink-0"/><span>{t('ops.backup.restoreWarning')}</span></div>
         <label className="mt-2 flex items-center gap-2 text-ui-tiny text-ink-muted">
           <TextInput type="checkbox" checked={confirm} disabled={!selected || !active} onChange={event => setConfirm(event.target.checked)}/>
           {t('ops.backup.restoreConfirm')}

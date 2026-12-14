@@ -2,8 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import {Check, Play, RefreshCw, ShieldAlert, Square, Sparkles} from 'lucide-react'
 import {get, post, resolveApproval, type Provider} from '../api'
 import {useLocale} from '../i18n'
-import {ExecutionInsights} from './ExecutionInsights'
-import {RunEventTimeline} from './RunEventTimeline'
+import {ExecutionRecord} from './ExecutionInsights'
 import {statusLabel} from './StatusPill'
 
 type SdkState = {state: string; detail?: {call_id?: string; tool?: string}}
@@ -229,8 +228,7 @@ export function NativeAgentPanel({providers}:{providers:Provider[]}){
      <button type="submit" disabled={busy||!steering.trim()} className="rounded-lg border border-divider-warm px-3 py-2 text-ui-tiny text-brand-warm disabled:opacity-40">{en?'Submit':'전달'}</button>
     </form>}
     {(run.runRef?.executionId||run.checkpoint?.executionId)&&<>
-      <ExecutionInsights executionId={(run.runRef?.executionId||run.checkpoint?.executionId)!} compact/>
-      <RunEventTimeline executionId={(run.runRef?.executionId||run.checkpoint?.executionId)!}/>
+      <ExecutionRecord executionId={(run.runRef?.executionId||run.checkpoint?.executionId)!} compact/>
     </>}
     <div className="mt-3 flex gap-2">
      {running.has(status)&&<button type="button" disabled={busy} onClick={()=>void action('cancel')} className="flex items-center gap-1 rounded-lg border border-divider px-3 py-2 text-ui-tiny">
