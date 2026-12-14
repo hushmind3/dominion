@@ -298,6 +298,18 @@
   .guide-box a { color: #cfd5ff; }
   .guide-box code { color: #dfe3ff; font-size: 12px; }
 
+  /* 자주 묻는 질문 */
+  .faq { padding: 6px 0 54px; }
+  .faq h2 { margin: 0 0 10px; font-size: 15px; font-weight: 750; letter-spacing: -.01em; color: var(--text); }
+  .faq details {
+    border: 1px solid var(--line-soft); border-radius: 12px; background: var(--bg-soft);
+    padding: 12px 14px; margin: 0 0 8px;
+  }
+  .faq summary { cursor: pointer; color: #cfd4e0; font-size: 13.5px; font-weight: 650; }
+  .faq details[open] summary { color: var(--text); }
+  .faq p { margin: 9px 0 0; color: var(--muted); font-size: 13px; line-height: 1.72; }
+  .faq a { color: #cfd5ff; }
+
   /* 토스트 */
   .toast {
     position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 14px);
@@ -481,6 +493,25 @@
       </aside>
     </div>
   </section>
+  <section class="wrap faq" id="faq" aria-labelledby="faq-h">
+    <h2 id="faq-h" data-i18n="faq.h">자주 묻는 질문</h2>
+    <details>
+      <summary data-i18n="faq.q1">AI 초대코드는 어디서 찾나요?</summary>
+      <p data-i18n="faq.a1">대부분의 AI 서비스는 설정(Settings) 안에 Invite / Invite friends / Referral / 초대 메뉴가 있고 그 화면에 내 초대코드나 초대 링크가 표시됩니다. 메뉴 이름은 서비스와 앱 버전마다 다릅니다.</p>
+    </details>
+    <details>
+      <summary data-i18n="faq.q2">로그인 없이 등록할 수 있나요?</summary>
+      <p data-i18n="faq.a2">네. 계정이나 로그인 없이 서비스 이름과 초대코드(또는 초대 링크)만 입력하면 바로 공개 보드에 올라갑니다. 닉네임은 선택이고 비워 두면 익명으로 표시됩니다.</p>
+    </details>
+    <details>
+      <summary data-i18n="faq.q3">초대코드와 초대링크 중 무엇을 올려도 되나요?</summary>
+      <p data-i18n="faq.a3">둘 다 됩니다. 링크를 올리면 카드에 ‘링크 열기’가 함께 나옵니다. 개인정보(전화번호·이메일)는 올리지 마세요.</p>
+    </details>
+    <details>
+      <summary data-i18n="faq.q4">만료된 코드는 어떻게 내리나요?</summary>
+      <p data-i18n="faq.a4">카드의 ‘만료 신고’가 3번 쌓이면 자동으로 만료 처리되어 흐리게 내려갑니다. ‘사용함’을 누르면 잔여 횟수가 하나 줄어듭니다. 잘못 올린 코드는 support@dominionai.kr로 알려 주시면 정리합니다.</p>
+    </details>
+  </section>
 </main>
 
 <footer class="site-footer">
@@ -562,7 +593,16 @@
       'err.code': '코드를 입력하세요.', 'err.svc': '서비스를 입력하세요.',
       'err.generic': '실패했습니다. 잠시 후 다시 시도하세요.',
       'err.dupe': '이미 등록된 코드입니다.', 'err.rate': '잠시 후 다시 시도하세요.',
-      'ago.now': '방금 전', 'ago.min': '{n}분 전', 'ago.hour': '{n}시간 전', 'ago.day': '{n}일 전'
+      'ago.now': '방금 전', 'ago.min': '{n}분 전', 'ago.hour': '{n}시간 전', 'ago.day': '{n}일 전',
+      'faq.h': '자주 묻는 질문',
+      'faq.q1': 'AI 초대코드는 어디서 찾나요?',
+      'faq.a1': '대부분의 AI 서비스는 설정(Settings) 안에 Invite / Invite friends / Referral / 초대 메뉴가 있고 그 화면에 내 초대코드나 초대 링크가 표시됩니다. 메뉴 이름은 서비스와 앱 버전마다 다릅니다.',
+      'faq.q2': '로그인 없이 등록할 수 있나요?',
+      'faq.a2': '네. 계정이나 로그인 없이 서비스 이름과 초대코드(또는 초대 링크)만 입력하면 바로 공개 보드에 올라갑니다. 닉네임은 선택이고 비워 두면 익명으로 표시됩니다.',
+      'faq.q3': '초대코드와 초대링크 중 무엇을 올려도 되나요?',
+      'faq.a3': '둘 다 됩니다. 링크를 올리면 카드에 ‘링크 열기’가 함께 나옵니다. 개인정보(전화번호·이메일)는 올리지 마세요.',
+      'faq.q4': '만료된 코드는 어떻게 내리나요?',
+      'faq.a4': '카드의 ‘만료 신고’가 3번 쌓이면 자동으로 만료 처리되어 흐리게 내려갑니다. ‘사용함’을 누르면 잔여 횟수가 하나 줄어듭니다. 잘못 올린 코드는 support@dominionai.kr로 알려 주시면 정리합니다.'
     },
     en: {
       'h1': 'AI invite codes · referral board',
@@ -614,7 +654,16 @@
       'err.code': 'Enter a code.', 'err.svc': 'Enter a service.',
       'err.generic': 'Something went wrong. Try again in a moment.',
       'err.dupe': 'That code is already posted.', 'err.rate': 'Please try again in a moment.',
-      'ago.now': 'just now', 'ago.min': '{n}m ago', 'ago.hour': '{n}h ago', 'ago.day': '{n}d ago'
+      'ago.now': 'just now', 'ago.min': '{n}m ago', 'ago.hour': '{n}h ago', 'ago.day': '{n}d ago',
+      'faq.h': 'FAQ',
+      'faq.q1': 'Where do I find an invite code?',
+      'faq.a1': 'Most AI services have an Invite / Invite friends / Referral menu under Settings, and that screen shows your code or invite link. Menu names differ by service and app version.',
+      'faq.q2': 'Can I post without signing in?',
+      'faq.a2': 'Yes. Enter a service name and the code (or invite link) and it goes straight onto the public board. The nickname is optional; left empty, it shows as anonymous.',
+      'faq.q3': 'Should I post a code or an invite link?',
+      'faq.a3': 'Either works. A link card also gets an “Open link” button. Please do not post personal details such as a phone number or email.',
+      'faq.q4': 'How does an expired code get removed?',
+      'faq.a4': 'Three “Report expired” marks push a card down as expired. “Used it” lowers the remaining count by one. For a code posted by mistake, mail support@dominionai.kr and it will be cleaned up.'
     },
     ja: {
       'h1': 'AI 招待コード・リファラルボード',
@@ -666,7 +715,16 @@
       'err.code': 'コードを入力してください。', 'err.svc': 'サービスを入力してください。',
       'err.generic': '失敗しました。しばらくしてからもう一度お試しください。',
       'err.dupe': 'すでに登録されているコードです。', 'err.rate': 'しばらくしてからお試しください。',
-      'ago.now': 'たった今', 'ago.min': '{n}分前', 'ago.hour': '{n}時間前', 'ago.day': '{n}日前'
+      'ago.now': 'たった今', 'ago.min': '{n}分前', 'ago.hour': '{n}時間前', 'ago.day': '{n}日前',
+      'faq.h': 'よくある質問',
+      'faq.q1': '招待コードはどこで見つけますか？',
+      'faq.a1': 'ほとんどの AI サービスは設定（Settings）の中に Invite / Invite friends / Referral メニューがあり、そこに自分の招待コードや招待リンクが表示されます。メニュー名はサービスとアプリの版によって違います。',
+      'faq.q2': 'ログインなしで投稿できますか？',
+      'faq.a2': 'はい。アカウントもログインも不要で、サービス名とコード（または招待リンク）を入れるとそのまま公開ボードに載ります。ニックネームは任意で、空欄なら匿名になります。',
+      'faq.q3': 'コードと招待リンクのどちらを投稿してもいいですか？',
+      'faq.a3': 'どちらでも構いません。リンクを投稿すると「リンクを開く」も表示されます。電話番号やメールなどの個人情報は投稿しないでください。',
+      'faq.q4': '期限切れのコードはどう下がりますか？',
+      'faq.a4': '「期限切れ報告」が 3 回集まると期限切れとして薄く下がります。「使用した」を押すと残り回数が 1 減ります。誤って投稿したコードは support@dominionai.kr までご連絡ください。'
     },
     zh: {
       'h1': 'AI 邀請碼・推薦碼看板',
@@ -718,7 +776,16 @@
       'err.code': '請輸入邀請碼。', 'err.svc': '請輸入服務名稱。',
       'err.generic': '失敗了，請稍後再試一次。',
       'err.dupe': '這個邀請碼已經有人張貼。', 'err.rate': '請稍後再試。',
-      'ago.now': '剛剛', 'ago.min': '{n} 分鐘前', 'ago.hour': '{n} 小時前', 'ago.day': '{n} 天前'
+      'ago.now': '剛剛', 'ago.min': '{n} 分鐘前', 'ago.hour': '{n} 小時前', 'ago.day': '{n} 天前',
+      'faq.h': '常見問題',
+      'faq.q1': '邀請碼在哪裡找？',
+      'faq.a1': '多數 AI 服務在設定（Settings）裡有 Invite / Invite friends / Referral 選單，該畫面會顯示自己的邀請碼或邀請連結。選單名稱依服務與 App 版本而異。',
+      'faq.q2': '可以免登入張貼嗎？',
+      'faq.a2': '可以。不需要帳號或登入，只要填服務名稱與邀請碼（或邀請連結）就會直接上到公開看板。暱稱可留空，留空顯示為匿名。',
+      'faq.q3': '邀請碼和邀請連結都可以張貼嗎？',
+      'faq.a3': '兩者都可以。張貼連結的卡片會多出「開啟連結」按鈕。請勿張貼電話、電子郵件等個人資料。',
+      'faq.q4': '過期的邀請碼怎麼下架？',
+      'faq.a4': '「回報過期」累積 3 次會自動標記為過期並變淡下移；按「已使用」會讓剩餘次數減一。張貼錯誤的邀請碼請寄信到 support@dominionai.kr，會協助清理。'
     }
   };
   var TDESC = {
