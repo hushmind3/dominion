@@ -411,6 +411,19 @@ impl ArgConstraints {
     pub fn field_names(&self) -> impl Iterator<Item = &str> {
         self.fields.keys().map(String::as_str)
     }
+
+    /// Declared kind for one field, so the gateway can parse the
+    /// concrete JSON argument into the right ArgValue kind.
+    pub fn kind_of(&self, field: &str) -> Option<&'static str> {
+        self.fields.get(field).map(|c| match c {
+            FieldConstraint::Values(_) => "values",
+            FieldConstraint::Int(_) => "int",
+            FieldConstraint::Path(_) => "path",
+            FieldConstraint::Domain(_) => "domain",
+            FieldConstraint::Url(_) => "url",
+            FieldConstraint::Argv(_) => "argv",
+        })
+    }
 }
 
 #[cfg(test)]

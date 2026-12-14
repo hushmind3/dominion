@@ -574,6 +574,9 @@ pub fn decide(tool: &str, args: &Value, context: &Context) -> Outcome {
             ) {
                 return outcome!(Verdict::Deny, refusal, false);
             }
+            if let Some(refusal) = grant.refusal_args(args) {
+                return outcome!(Verdict::Deny, refusal, false);
+            }
         }
     }
 
@@ -865,7 +868,7 @@ mod tests {
             stage: "implement".into(),
             tools: vec!["workspace_read".into(), "workspace_write".into()],
             network: false, shell: false, filesystem: FsLevel::Write,
-            ttl_seconds: 3600, max_operations: 100,
+            ttl_seconds: 3600, max_operations: 100, arg_constraints: None,
         }, 1000).unwrap();
         for mode in [PermissionMode::Default, PermissionMode::Auto, PermissionMode::Full] {
             let mut context = ctx(mode);

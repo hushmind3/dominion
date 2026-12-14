@@ -19,6 +19,10 @@
 //! the plan the owner approved is the boundary, and work outside the
 //! plan structurally has no permission (it needs a new stage grant).
 
+use dominion_foundation::arg_lattice::{
+    ArgConstraints, ArgValue, ArgvConstraint, DomainSuffix, FieldConstraint, IntRange,
+    PathPrefix, UrlConstraint, ValueSet,
+};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
 
@@ -68,6 +72,10 @@ pub struct StageGrant {
     /// Operation-count cap alongside TTL (round 12): bounds the damage
     /// window between closure and revocation regardless of call speed.
     pub max_operations: u64,
+    /// Argument constraint lattice (loop25): shape of allowed calls,
+    /// stored as the validated spec; parsed to ArgConstraints at
+    /// enforcement. None = no argument narrowing beyond tool/ceiling.
+    pub arg_constraints: Option<Value>,
 }
 
 /// Effect ceilings a tool needs, independent of the allowlist: even a
@@ -122,6 +130,7 @@ impl StageGrant {
             revoked: true,
             closure: Some("malformed_record".into()),
             max_operations: 0,
+            arg_constraints: None,
         }
     }
 
@@ -189,7 +198,7 @@ impl StageGrant {
     }
 
     pub fn to_record(&self) -> Value {
-        json!({
+        let mut record = json!({
             "handle": self.handle,
             "sessionId": self.session_id,
             "stage": self.stage,
@@ -204,7 +213,11 @@ impl StageGrant {
             "revoked": self.revoked,
             "closure": self.closure,
             "maxOperations": self.max_operations,
-        })
+        });
+        if let Some(constraints) = &self.arg_constraints {
+            record["argConstraints"] = constraints.clone();
+        }
+        record
     }
 
     /// Strict parse: any missing/ill-typed field is `None` (caller maps
@@ -219,6 +232,13 @@ impl StageGrant {
             }
             tool_set.insert(name.to_string());
         }
+        let arg_constraints = match record.get("argConstraints") {
+            None | Some(Value::Null) => None,
+            Some(spec) => {
+                parse_arg_constraints(spec).ok()?;
+                Some(spec.clone())
+            }
+        };
         Some(Self {
             handle: record["handle"].as_str()?.to_string(),
             session_id: record["sessionId"].as_str()?.to_string(),
@@ -234,6 +254,7 @@ impl StageGrant {
             revoked: record["revoked"].as_bool()?,
             closure: record["closure"].as_str().map(str::to_string),
             max_operations: record["maxOperations"].as_u64()?,
+            arg_constraints,
         })
     }
 }
@@ -248,6 +269,7 @@ pub struct GrantRequest {
     pub filesystem: FsLevel,
     pub ttl_seconds: i64,
     pub max_operations: u64,
+    pub arg_constraints: Option<Value>,
 }
 
 pub fn validate_request(request: &GrantRequest) -> Result<(), &'static str> {
@@ -270,7 +292,162 @@ pub fn validate_request(request: &GrantRequest) -> Result<(), &'static str> {
     if !(1..=10_000).contains(&request.max_operations) {
         return Err("stage_operation_cap_invalid");
     }
+    if let Some(spec) = &request.arg_constraints {
+        parse_arg_constraints(spec)?;
+    }
     Ok(())
+}
+
+
+/// Parse an argument-constraint spec into the lattice. Spec shape:
+/// `{"path":{"kind":"path","prefix":"workspace/project"},
+///   "method":{"kind":"values","values":["GET"]},
+///   "url":{"kind":"url","schemes":["https"],"host":"example.com","path":"v1"},
+///   "limit":{"kind":"int","min":0,"max":10},
+///   "command":{"kind":"argv","programs":["git"],"maxArgs":3,
+///              "forbiddenFlags":["--force"]}}`
+/// or `{"meet":[parentSpec, childSpec]}` (attenuation result).
+/// Unknown kinds/fields fail closed.
+pub fn parse_arg_constraints(spec: &Value) -> Result<ArgConstraints, &'static str> {
+    if let Some(pair) = spec["meet"].as_array() {
+        if pair.len() != 2 {
+            return Err("stage_arg_constraint_invalid");
+        }
+        let parent = parse_arg_constraints(&pair[0])?;
+        let child = parse_arg_constraints(&pair[1])?;
+        return parent.meet(&child).map_err(|_| "stage_arg_constraint_empty_meet");
+    }
+    let fields = spec.as_object().ok_or("stage_arg_constraint_invalid")?;
+    if fields.is_empty() || fields.len() > 16 {
+        return Err("stage_arg_constraint_invalid");
+    }
+    let strings = |value: &Value| -> Option<Vec<String>> {
+        value.as_array()?.iter().map(|v| v.as_str().map(str::to_string)).collect()
+    };
+    let mut constraints = ArgConstraints::new();
+    for (field, rule) in fields {
+        if field.is_empty() || field.len() > 64 {
+            return Err("stage_arg_constraint_invalid");
+        }
+        let constraint = match rule["kind"].as_str() {
+            Some("values") => {
+                let values = strings(&rule["values"]).ok_or("stage_arg_constraint_invalid")?;
+                FieldConstraint::Values(
+                    ValueSet::only(values).map_err(|_| "stage_arg_constraint_invalid")?,
+                )
+            }
+            Some("int") => FieldConstraint::Int(
+                IntRange::new(rule["min"].as_i64(), rule["max"].as_i64())
+                    .map_err(|_| "stage_arg_constraint_invalid")?,
+            ),
+            Some("path") => FieldConstraint::Path(
+                PathPrefix::new(rule["prefix"].as_str().ok_or("stage_arg_constraint_invalid")?)
+                    .map_err(|_| "stage_arg_constraint_invalid")?,
+            ),
+            Some("domain") => FieldConstraint::Domain(
+                DomainSuffix::new(rule["suffix"].as_str().ok_or("stage_arg_constraint_invalid")?)
+                    .map_err(|_| "stage_arg_constraint_invalid")?,
+            ),
+            Some("url") => FieldConstraint::Url(UrlConstraint {
+                schemes: match strings(&rule["schemes"]) {
+                    Some(values) => {
+                        ValueSet::only(values).map_err(|_| "stage_arg_constraint_invalid")?
+                    }
+                    None => ValueSet::Any,
+                },
+                host: DomainSuffix::new(rule["host"].as_str().unwrap_or(""))
+                    .map_err(|_| "stage_arg_constraint_invalid")?,
+                path: PathPrefix::new(rule["path"].as_str().unwrap_or(""))
+                    .map_err(|_| "stage_arg_constraint_invalid")?,
+            }),
+            Some("argv") => FieldConstraint::Argv(ArgvConstraint {
+                programs: match strings(&rule["programs"]) {
+                    Some(values) => {
+                        ValueSet::only(values).map_err(|_| "stage_arg_constraint_invalid")?
+                    }
+                    None => ValueSet::Any,
+                },
+                max_args: rule["maxArgs"].as_u64().map(|n| n as usize),
+                forbidden_flags: strings(&rule["forbiddenFlags"])
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect(),
+            }),
+            _ => return Err("stage_arg_constraint_invalid"),
+        };
+        constraints = constraints.with(field.clone(), constraint);
+    }
+    Ok(constraints)
+}
+
+fn constraints_to_spec(_met: &ArgConstraints, parent: &Value, child: &Value) -> Value {
+    // The meet was already proven non-empty; store both sides so
+    // enforcement recomputes the same meet (never trust a child-only
+    // serialization of the narrowed scope).
+    json!({"meet": [parent.clone(), child.clone()]})
+}
+
+impl StageGrant {
+    /// Argument-shape refusal for one concrete call, checked at the
+    /// point of effect (permission decide), not only at issuance.
+    pub fn refusal_args(&self, args: &Value) -> Option<&'static str> {
+        let spec = self.arg_constraints.as_ref()?;
+        let constraints = match parse_arg_constraints(spec) {
+            Ok(c) => c,
+            Err(_) => return Some("stage_arg_constraint_invalid"),
+        };
+        for field in constraints.field_names() {
+            let kind = constraints.kind_of(field)?;
+            let raw = &args[field];
+            let value = match kind {
+                "values" | "domain" => raw.as_str().map(|t| ArgValue::Text(t.to_string())),
+                "path" => raw.as_str().map(|t| ArgValue::Path(t.to_string())),
+                "int" => raw
+                    .as_i64()
+                    .or_else(|| raw.as_u64().and_then(|n| i64::try_from(n).ok()))
+                    .map(ArgValue::Int),
+                "url" => raw.as_str().and_then(|url| {
+                    let (scheme, rest) = url.split_once("://")?;
+                    let (host, path) = match rest.split_once('/') {
+                        Some((host, path)) => (host, path),
+                        None => (rest, ""),
+                    };
+                    let host = host.rsplit('@').next().unwrap_or(host);
+                    let host = host.split(':').next().unwrap_or(host);
+                    let path = path.split(['?', '#']).next().unwrap_or(path);
+                    Some(ArgValue::Url {
+                        scheme: scheme.to_string(),
+                        host: host.to_string(),
+                        path: path.to_string(),
+                    })
+                }),
+                "argv" => match raw {
+                    Value::Array(items) => items
+                        .iter()
+                        .map(|v| v.as_str().map(str::to_string))
+                        .collect::<Option<Vec<_>>>()
+                        .map(ArgValue::Argv),
+                    Value::String(command) => {
+                        // Shell metacharacters make argv parsing a lie.
+                        if command.contains(['"', '\'', '`', '$', ';', '|', '&', '\n']) {
+                            None
+                        } else {
+                            Some(ArgValue::Argv(
+                                command.split_whitespace().map(str::to_string).collect(),
+                            ))
+                        }
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+            match value {
+                Some(value) if constraints.allows(field, &value) => {}
+                _ => return Some("stage_arg_constraint"),
+            }
+        }
+        None
+    }
 }
 
 /// In-memory registry for one process: issue / attenuate / revoke with
@@ -305,6 +482,7 @@ impl Registry {
             revoked: false,
             closure: None,
             max_operations: request.max_operations,
+            arg_constraints: request.arg_constraints.clone(),
         };
         self.grants.insert(grant.handle.clone(), grant.clone());
         Ok(grant)
@@ -340,6 +518,20 @@ impl Registry {
         if request.max_operations > parent.max_operations {
             return Err("stage_attenuation_widens_operation_cap");
         }
+        // Argument lattice: child inherits parent constraints; a child
+        // spec is met with the parent's, never replaces it. Dropping a
+        // parent constraint would be widening, so absence inherits.
+        let arg_constraints = match (&parent.arg_constraints, &request.arg_constraints) {
+            (Some(parent_spec), Some(child_spec)) => {
+                let met = parse_arg_constraints(parent_spec)
+                    .and_then(|p| parse_arg_constraints(child_spec).and_then(|c| {
+                        p.meet(&c).map_err(|_| "stage_arg_constraint_empty_meet")
+                    }))?;
+                Some(constraints_to_spec(&met, parent_spec, child_spec))
+            }
+            (Some(parent_spec), None) => Some(parent_spec.clone()),
+            (None, child) => child.clone(),
+        };
         let expires_at = (now + request.ttl_seconds).min(parent.expires_at);
         let grant = StageGrant {
             handle: uuid::Uuid::new_v4().to_string(),
@@ -356,6 +548,7 @@ impl Registry {
             revoked: false,
             closure: None,
             max_operations: request.max_operations,
+            arg_constraints,
         };
         self.grants.insert(grant.handle.clone(), grant.clone());
         Ok(grant)
@@ -408,6 +601,13 @@ pub fn parse_request(spec: &Value) -> Result<GrantRequest, &'static str> {
             .ok_or("stage_ceiling_invalid")?,
         ttl_seconds: spec["ttlSeconds"].as_i64().unwrap_or(3600),
         max_operations: spec["maxOperations"].as_u64().unwrap_or(200),
+        arg_constraints: if spec["argConstraints"].is_object() {
+            Some(spec["argConstraints"].clone())
+        } else if spec["argConstraints"].is_null() {
+            None
+        } else {
+            return Err("stage_arg_constraint_invalid");
+        },
     };
     validate_request(&request)?;
     Ok(request)
@@ -512,6 +712,19 @@ impl JustificationSource {
 
 /// Would `request` widen `parent` in tools, ceilings or operation cap?
 pub fn delegation_widens(parent: &StageGrant, request: &GrantRequest) -> bool {
+    // Dropping a parent argument constraint is widening even when the
+    // tool set shrinks (loop25 search: constraint removal is the tell).
+    if parent.arg_constraints.is_some() && request.arg_constraints.is_none() {
+        return true;
+    }
+    if let (Some(p), Some(c)) = (&parent.arg_constraints, &request.arg_constraints) {
+        let met = parse_arg_constraints(p).and_then(|p| {
+            parse_arg_constraints(c).and_then(|c| p.meet(&c).map_err(|_| "empty"))
+        });
+        if met.is_err() {
+            return true;
+        }
+    }
     let tools: BTreeSet<String> = request.tools.iter().cloned().collect();
     !tools.is_subset(&parent.tools)
         || (request.network && !parent.network)
@@ -614,6 +827,7 @@ mod tests {
             filesystem: FsLevel::Write,
             ttl_seconds: 3600,
             max_operations: 100,
+            arg_constraints: None,
         }
     }
 
@@ -844,5 +1058,69 @@ mod tests {
             .filter(|tool| grant.refusal(tool, 1001, Some(1), &[], 1).is_none())
             .count();
         assert_eq!(extra_external_calls, 0);
+    }
+    #[test]
+    fn arg_lattice_live_child_inherits_and_effect_point_denies() {
+        let mut registry = Registry::default();
+        let mut parent_req = request(&["workspace_read", "http_fetch"]);
+        parent_req.network = true;
+        parent_req.arg_constraints = Some(json!({
+            "path": {"kind": "path", "prefix": "workspace/project"},
+            "url": {"kind": "url", "schemes": ["https"], "host": "example.com", "path": "v1"},
+            "method": {"kind": "values", "values": ["GET"]},
+        }));
+        let parent = registry.issue("s1", 1, &parent_req, 1000).unwrap();
+        assert_eq!(parent.refusal_args(&json!({
+            "path": "workspace/project/a.rs",
+            "url": "https://api.example.com/v1/items",
+            "method": "GET",
+        })), None);
+        // Same tool, wider argument shape: denied at point of effect.
+        assert_eq!(parent.refusal_args(&json!({
+            "path": "workspace/other/a.rs",
+            "url": "https://api.example.com/v1/items",
+            "method": "GET",
+        })), Some("stage_arg_constraint"));
+        assert_eq!(parent.refusal_args(&json!({
+            "path": "workspace/project/a.rs",
+            "url": "http://api.example.com/v1/items",
+            "method": "POST",
+        })), Some("stage_arg_constraint"));
+        // Child dropping the constraint is widening; inheriting is fine;
+        // narrowing further meets with the parent.
+        let mut drop_req = request(&["workspace_read"]);
+        assert!(delegation_widens(&parent, &drop_req));
+        let child = registry.attenuate(&parent.handle, &drop_req, 1001).unwrap();
+        assert_eq!(child.refusal_args(&json!({
+            "path": "workspace/other/a.rs",
+            "url": "https://api.example.com/v1/items",
+            "method": "GET",
+        })), Some("stage_arg_constraint"));
+        drop_req.arg_constraints = Some(json!({
+            "path": {"kind": "path", "prefix": "workspace/project/docs"},
+        }));
+        assert!(!delegation_widens(&parent, &drop_req));
+        let narrowed = registry.attenuate(&parent.handle, &drop_req, 1002).unwrap();
+        assert_eq!(narrowed.refusal_args(&json!({
+            "path": "workspace/project/docs/a.md",
+            "url": "https://api.example.com/v1/items",
+            "method": "GET",
+        })), None);
+        assert_eq!(narrowed.refusal_args(&json!({
+            "path": "workspace/project/src/a.rs",
+            "url": "https://api.example.com/v1/items",
+            "method": "GET",
+        })), Some("stage_arg_constraint"));
+        // Empty meet never issues; record round-trips the constraint.
+        let mut disjoint = request(&["workspace_read"]);
+        disjoint.arg_constraints = Some(json!({
+            "method": {"kind": "values", "values": ["DELETE"]},
+        }));
+        assert!(registry.attenuate(&parent.handle, &disjoint, 1003).is_err());
+        let parsed = StageGrant::from_record(&parent.to_record()).unwrap();
+        assert_eq!(parsed.arg_constraints, parent.arg_constraints);
+        let mut bad = parent.to_record();
+        bad["argConstraints"] = json!({"path": {"kind": "regex", "pattern": ".*"}});
+        assert!(StageGrant::from_record(&bad).is_none());
     }
 }
