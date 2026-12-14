@@ -25,7 +25,7 @@ export function SpeakButton({text}:SpeakButtonProps){
  const phase=useRef<Phase>('idle')
  const audioRef=useRef<HTMLAudioElement|null>(null)
  const objectUrlRef=useRef('')
- const requestRef=useRef<AbortController|null>(null)
+ const requestRef=useRef<Set<AbortController>>(new Set())
  const utteranceRef=useRef<SpeechSynthesisUtterance|null>(null)
  const pendingFinishRef=useRef<(()=>void)|null>(null)
  const releaseOwnerRef=useRef<(()=>void)|null>(null)
@@ -37,8 +37,8 @@ export function SpeakButton({text}:SpeakButtonProps){
   const release=releaseOwnerRef.current
   releaseOwnerRef.current=null
   release?.()
-  requestRef.current?.abort()
-  requestRef.current=null
+  requestRef.current.forEach(controller=>controller.abort())
+  requestRef.current.clear()
   const finish=pendingFinishRef.current
   pendingFinishRef.current=null
   finish?.()
@@ -123,23 +123,33 @@ export function SpeakButton({text}:SpeakButtonProps){
   releaseOwnerRef.current=claimExclusivePlayback(stop)
   phase.current='loading'
   setError('');setBusy(true);setPlaying(false)
+  const fetchChunk=async(chunk:string):Promise<Blob>=>{
+   const controller=new AbortController()
+   requestRef.current.add(controller)
+   try{
+    const response=await apiFetch('/api/voice/speak',{
+     method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({text:chunk,language:en?'en':'ko'}),signal:controller.signal
+    })
+    if(!response.ok){
+     const payload=await response.json().catch(()=>({}))
+     throw Error(String(payload?.error||response.status))
+    }
+    return await response.blob()
+   }finally{requestRef.current.delete(controller)}
+  }
   try{
-   for(const chunk of chunks){
+   // Prefetch: synthesis of the next chunk overlaps playback of the
+   // current one, so gaps between sentences are not synthesis time.
+   let pending:Promise<Blob>|null=serverReady?fetchChunk(chunks[0]):null
+   pending?.catch(()=>{/* surfaced when awaited below */})
+   for(let index=0;index<chunks.length;index++){
     if(!mounted.current||ticket!==epoch.current)return
     if(serverReady){
-     const controller=new AbortController()
-     requestRef.current=controller
-     const response=await apiFetch('/api/voice/speak',{
-      method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text:chunk,language:en?'en':'ko'}),signal:controller.signal
-     })
-     if(!response.ok){
-      const payload=await response.json().catch(()=>({}))
-      throw Error(String(payload?.error||response.status))
-     }
-     const blob=await response.blob()
-     if(requestRef.current===controller)requestRef.current=null
-     if(!mounted.current||ticket!==epoch.current||controller.signal.aborted)return
+     const blob=await pending!
+     if(!mounted.current||ticket!==epoch.current)return
+     pending=index+1<chunks.length?fetchChunk(chunks[index+1]):null
+     pending?.catch(()=>{/* surfaced when awaited below */})
      phase.current='playing'
      setPlaying(true);setBusy(false)
      await playAudio(blob)
@@ -147,7 +157,7 @@ export function SpeakButton({text}:SpeakButtonProps){
      if(!browserReady)throw Error(en?'Speech playback is unavailable.':'음성 재생 기능을 사용할 수 없습니다.')
      phase.current='playing'
      setPlaying(true);setBusy(false)
-     await playBrowser(chunk)
+     await playBrowser(chunks[index])
     }
    }
    if(mounted.current&&ticket===epoch.current)stop()
