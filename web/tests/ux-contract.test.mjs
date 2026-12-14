@@ -888,3 +888,26 @@ test('stage22 consumer fold and number guards',()=>{
  const registry=read('../src/pages/extensions/SdkPluginRegistry.tsx')
  assert.doesNotMatch(registry,/ID: \{secret\.plugin\.id\}|\{p\.id\} ·/)
 })
+
+
+// Front stage23: SDK run/app lists and detail show no raw ids, execution
+// ids, model/tool call counts or remaining-count numbers; shared files show
+// no byte size or SHA-256; harness instruction list/detail show no raw id
+// or location; algorithm cards show no stat numbers or raw parameter JSON;
+// operations timeline header shows no execution count.
+test('stage23 consumer id and number guards',()=>{
+ const integ=read('../src/pages/extensions/SdkIntegrationPanel.tsx')
+ assert.doesNotMatch(integ,/ID: \{current\.id\}|checkpoint\?\.rounds|checkpoint\?\.toolCalls|group\.runs\.length|filtered\.length-limit/)
+ assert.doesNotMatch(integ,/group\.kind\+' \/ '\+group\.id|item\.source\.id/)
+ const parts=read('../src/pages/extensions/sdkExtensionsParts.tsx')
+ assert.doesNotMatch(parts,/SHA-256: \{pkg|a\.bytes|' · exit '|MiB/)
+ assert.match(parts,/Folded label=\{tx\('common\.more'\)\}/)
+ const panel=read('../src/pages/extensions/SdkExtensionsPanel.tsx')
+ assert.doesNotMatch(panel,/\{app\.id\} · \{app\.manifest\.version\}/)
+ const harness=read('../src/pages/memory/HarnessPromptsPanel.tsx')
+ assert.doesNotMatch(harness,/\{item\.id\}<\/small>|\{current\.id\} ·|current\.location/)
+ const algo=read('../src/pages/memory/AlgorithmManager.tsx')
+ assert.doesNotMatch(algo,/observedRate|algo\.parameters\.10b1fd|JSON\.stringify\(r\.parameters/)
+ const ops=read('../src/pages/Operations.tsx')
+ assert.doesNotMatch(ops,/ops\.executionCount/)
+})

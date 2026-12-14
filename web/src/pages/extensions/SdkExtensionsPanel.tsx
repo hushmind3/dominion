@@ -49,7 +49,7 @@ export function SdkExtensionsPanel({appId,registrationOnly=false,onRegistered}:{
   </Panel>}
   {apps.loading?<p role="status" className="text-xs text-muted">{tx('runevent.loading.f4f838')}</p>:!apps.error&&!apps.value.length?<p className="text-xs text-muted">{tx('sdkext.no.registered.apps.eb14fc')}</p>:null}
   <div className="grid gap-2">{visibleApps.map(app=><Panel key={app.id} className="flex flex-wrap items-center gap-3 p-4">
-    <div className="min-w-0 flex-1"><strong>{app.manifest.name}</strong><p className="break-all text-xs text-muted">{app.id} · {app.manifest.version}</p><p className="text-xs text-muted">{app.manifest.description}</p><p className="text-xs">{app.enabled?(tx('sdkext.enabled.for.new.sdk.requests.2dae84')):(tx('sdkext.disabled.f4f447x'))}</p></div>
+    <div className="min-w-0 flex-1"><strong>{app.manifest.name}</strong><p className="text-xs text-muted">{app.manifest.description}</p><p className="text-xs">{app.enabled?(tx('sdkext.enabled.for.new.sdk.requests.2dae84')):(tx('sdkext.disabled.f4f447x'))}</p></div>
     <Button disabled={busy||Boolean(apps.error)} onClick={()=>void change(()=>post(endpoint+'/'+encodeURIComponent(app.id)+'/state',{enabled:!app.enabled}))}>{app.enabled?(tx('algo.disable.9b81f6')):(tx('skilllib.enable.f0c476'))}</Button>
     <Button variant="ghost" disabled={busy||app.enabled||Boolean(apps.error)} onClick={()=>remove(app)}>{tx('sdkext.unregister.11b7c8')}</Button>
     <ManagedPackage app={app}/>

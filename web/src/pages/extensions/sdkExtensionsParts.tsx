@@ -3,7 +3,7 @@ import {del,get,post} from '../../api'
 import {useProviderModels} from '../../hooks/useProviderModels'
 import {useLocale} from '../../i18n'
 import {tx} from '../../i18n/uiExtra'
-import {Action,FormField,Notice,Panel,StateTag,useRemote,refresh} from '../../components/UI'
+import {Action,Folded,FormField,Notice,Panel,StateTag,useRemote,refresh} from '../../components/UI'
 import {Button,PresetChoice,TextInput,TextArea,SelectInput} from '../../components/Primitives'
 export type Manifest={schemaVersion:1;id:string;name:string;version:string;description?:string}
 export type App={id:string;manifest:Manifest;enabled:boolean}
@@ -89,12 +89,11 @@ export function AppRunHistory({appId,selected,onSelect}:{appId:string;selected:s
    {history.loading?<p role="status" className="text-xs text-muted">{tx('sdkext.loading.33ce41')}</p>:!history.error&&!history.value.length?<p className="text-xs text-muted">{tx('sdkext.no.runs.yet.7a8b1c')}</p>:null}
    <div className="grid max-h-72 gap-1 overflow-y-auto">{history.value.map(row=><button type="button" key={row.id} aria-pressed={selected===row.id} className={'min-w-0 rounded-lg border p-2 text-left '+(selected===row.id?'border-current bg-surface':'border-divider')} onClick={()=>{setError('');onSelect(row.id)}}>
     <div className="flex flex-wrap items-center gap-2"><StateTag online={row.status==='completed'}>{status(row.status)}</StateTag><span className="text-xs text-muted">{row.scoped?(tx('sdkext.restricted.app.0467e3')):(tx('sdkext.owner.sdk.15c62e'))} · {row.model||'—'}</span></div>
-    <p className="mt-1 truncate text-sm">{row.instruction||row.id}</p><p className="text-xs text-muted">{row.createdAt||''}</p>
+    <p className="mt-1 truncate text-sm">{row.instruction||tx('sdkext.run.result.f1760e')}</p><p className="text-xs text-muted">{row.createdAt||''}</p>
    </button>)}</div>
    {selected&&detail.loading&&<p role="status" className="text-xs text-muted">{tx('sdkext.loading.result.7fe276')}</p>}
    {detail.value&&<div className="grid gap-2 rounded-lg border border-divider p-3">
     <div className="flex flex-wrap items-center gap-2"><strong>{tx('sdkext.run.result.f1760e')}</strong><StateTag online={detail.value.status==='completed'}>{status(detail.value.status)}</StateTag><span className="text-xs text-muted">{detail.value.verified===true?(tx('sdkext.verified.aed3b8')):(tx('sdkext.not.verified.fbc0fa'))}</span></div>
-    <p className="break-all text-xs text-muted">{detail.value.id}</p>
     {detail.value.answer&&<pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-sm">{detail.value.answer}</pre>}
     <Notice message={detail.value.error||''}/>
     {pending&&(detail.value.actions?.approve||detail.value.actions?.deny)&&<div className="grid gap-2 rounded-lg border border-divider p-3">
@@ -170,19 +169,18 @@ export function ManagedPackage({app}:{app:App}){
   <Button variant="ghost" disabled={busy} onClick={()=>{setOpened(!opened);setToken('');setTrust(false)}}>{opened?(tx('sdkext.close.installation.135ee8')):(tx('sdkext.installation.and.process.f09160'))}</Button>
   {opened&&<div className="mt-2 grid gap-3">
    <Notice message={error||pkg.error||grant.error}/>
-   {pkg.loading?<p role="status" className="text-xs text-muted">{tx('sdkext.checking.installation.869337')}</p>:pkg.value&&<div className="flex flex-wrap items-center gap-2"><StateTag online={installed&&pkg.value.filePresent}>{installed?(tx('stdmarket.installed.e5ae73')):(tx('sdkext.not.installed.1aab9f'))}</StateTag><StateTag online={running}>{running?(tx('sdkext.running.73989d')):(tx('sdkext.stopped.51e911'))}</StateTag><span className="text-xs text-muted">{pkg.value.platform}/{pkg.value.arch} {pkg.value.version||''} {pkg.value.exitCode!=null?' · exit '+pkg.value.exitCode:''}</span></div>}
+   {pkg.loading?<p role="status" className="text-xs text-muted">{tx('sdkext.checking.installation.869337')}</p>:pkg.value&&<div className="flex flex-wrap items-center gap-2"><StateTag online={installed&&pkg.value.filePresent}>{installed?(tx('stdmarket.installed.e5ae73')):(tx('sdkext.not.installed.1aab9f'))}</StateTag><StateTag online={running}>{running?(tx('sdkext.running.73989d')):(tx('sdkext.stopped.51e911'))}</StateTag></div>}
    {installed&&!pkg.value?.filePresent&&<Notice message={tx('sdkext.executable.missing.reinstall.the.package.4a71e2')}/>}
-   {installed&&<p className="break-all text-xs text-muted">SHA-256: {pkg.value?.sha256}</p>}
    <p className="text-xs text-muted">{tx('sdkext.install.a.trusted.standalone.executable.up.fc000e')}</p>
    <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={trust} onChange={e=>setTrust(e.target.checked)} disabled={busy}/>{tx('sdkext.i.trust.this.executable.and.its.d3d790')}</label>
    {!app.enabled&&<div className="grid gap-2">
     <FormField label={tx('sdkext.github.repository.c66519')} hint="owner/repository"><TextInput aria-label={tx('sdkext.github.repository.c66519')} value={repo} disabled={lookup||busy} onChange={e=>{setRepo(e.target.value);setCatalog([]);setCatalogNote('')}}/></FormField>
     <Button disabled={lookup||busy||!repo.trim()} onClick={()=>void findRelease()}>{lookup?(tx('sdkext.checking.release.6bb5af')):(tx('sdkext.find.latest.release.01dc32'))}</Button>
     {catalogNote&&<p role="status" className="text-xs text-muted">{catalogNote}</p>}
-    {catalog.length>0&&<div className="grid gap-1 max-h-48 overflow-y-auto">{catalog.map(asset=><Button key={asset.source} variant="ghost" disabled={busy} className="justify-start whitespace-normal break-all text-left" onClick={()=>{setSource(asset.source);setVersion(asset.version);setSha(asset.sha256);setTrust(false)}}>{asset.name} · v{asset.version} · {(asset.bytes/1024/1024).toFixed(1)} MiB{pkg.value?.sha256===asset.sha256?(tx('sdkext.installed.d73d01')):''}</Button>)}</div>}
-    <FormField label={tx('sdkext.executable.source.690760')} hint={tx('sdkext.absolute.local.path.or.pinned.github.f9343a')}><TextInput aria-label={tx('sdkext.executable.source.690760')} value={source} onChange={e=>setSource(e.target.value)} disabled={busy}/></FormField>
+    {catalog.length>0&&<div className="grid gap-1 max-h-48 overflow-y-auto">{catalog.map(asset=><Button key={asset.source} variant="ghost" disabled={busy} className="justify-start whitespace-normal break-all text-left" onClick={()=>{setSource(asset.source);setVersion(asset.version);setSha(asset.sha256);setTrust(false)}}>{asset.name}{pkg.value?.sha256===asset.sha256?(tx('sdkext.installed.d73d01')):''}</Button>)}</div>}
+    <Folded label={tx('common.more')}><div className="grid gap-2"><FormField label={tx('sdkext.executable.source.690760')} hint={tx('sdkext.absolute.local.path.or.pinned.github.f9343a')}><TextInput aria-label={tx('sdkext.executable.source.690760')} value={source} onChange={e=>setSource(e.target.value)} disabled={busy}/></FormField>
     <FormField label={tx('sdkext.package.version.dafbcd')}><TextInput aria-label={tx('sdkext.package.version.dafbcd')} value={version} onChange={e=>setVersion(e.target.value)} disabled={busy}/></FormField>
-    <FormField label="SHA-256"><TextInput aria-label="SHA-256" value={sha} onChange={e=>setSha(e.target.value)} disabled={busy}/></FormField>
+    <FormField label="SHA-256"><TextInput aria-label="SHA-256" value={sha} onChange={e=>setSha(e.target.value)} disabled={busy}/></FormField></div></Folded>
     <div className="flex flex-wrap gap-2"><Action disabled={!ready||busy||!trust||!source.trim()||!version.trim()||!/^[a-f0-9]{64}$/i.test(sha)} onClick={()=>void act(()=>post(path,{source:source.trim(),version:version.trim(),sha256:sha,trustExecutable:true}))}>{installed?(tx('sdkext.update.package.84a18a')):(tx('sdkext.install.package.cb1fe3'))}</Action>
     {installed&&<Button disabled={busy||!ready} variant="ghost" onClick={()=>{if(confirm(tx('sdkext.uninstall.the.executable.app.registration.and.91e17d')))void act(()=>del(path))}}>{tx('sdkext.uninstall.a735da')}</Button>}</div>
    </div>}
@@ -246,7 +244,7 @@ export function TaskRequests({appId,enabled,onRun}:{appId:string;enabled:boolean
     {row.publishedMessage!=null?<><strong>{tx('sdkext.published.message.c4b5b6')}</strong><p className="whitespace-pre-wrap break-words text-sm">{row.publishedMessage}</p></>:row.canPublish&&<><FormField label={tx('sdkext.message.to.share.d0d14b')}><TextArea aria-label={tx('sdkext.message.to.share.d0d14b')} value={message} onChange={e=>setMessage(e.target.value)} disabled={busy}/></FormField><Action disabled={busy||!message.trim()} onClick={()=>{if(confirm(tx('sdkext.publish.this.exact.message.to.the.57aa15')))void act('publish',{message})}}>{tx('sdkext.share.message.c1c0e6')}</Action></>}
     {(row.canShareArtifact||Boolean(row.artifacts?.length))&&<div className="grid gap-2 border-t border-divider pt-2">
      <strong>{tx('sdkext.shared.files.cfe54b')}</strong>
-     {(row.artifacts||[]).map(a=><div key={a.id} className="rounded-lg border border-divider p-2"><p className="break-all text-sm">{a.name} · {a.bytes} B</p><p className="break-all text-xs text-muted">SHA-256: {a.sha256}</p></div>)}
+     {(row.artifacts||[]).map(a=><div key={a.id} className="rounded-lg border border-divider p-2"><p className="break-all text-sm">{a.name}</p></div>)}
      {row.canShareArtifact&&<><p className="text-xs text-muted">{tx('sdkext.select.a.file.you.intend.to.25141e')}</p><input ref={fileInput} type="file" aria-label={tx('sdkext.file.to.share.045522')} disabled={busy} onChange={e=>setFile(e.target.files?.[0]||null)}/><Action disabled={busy||!file||file.size>2*1024*1024} onClick={()=>void shareFile()}>{tx('sdkext.share.file.e1822d')}</Action></>}
     </div>}
    </Panel>}

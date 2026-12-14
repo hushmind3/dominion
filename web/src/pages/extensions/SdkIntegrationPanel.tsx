@@ -88,22 +88,20 @@ export function SdkIntegrationPanel(){
     <SelectInput className="!w-auto max-w-full !py-1.5" aria-label={tx('sdkinteg.filter.run.source.cba79d')} value={source} onChange={e=>{setSource(e.target.value);setSelected('');setLimit(15);setObservation('');setApplied('')}}>
      <option value="">{tx('sdkinteg.all.sources.c0e8e5')}</option>
      {source&&!groups.some(group=>group.key===source)&&<option value={source}>{tx('sdkinteg.selected.plugin.no.runs.70ac19')}</option>}
-     {groups.map(group=><option key={group.key} value={group.key}>{group.kind?group.kind+' / '+group.id:tx('sdkinteg.unspecified.source.5edcd7')}{group.runs.some(r=>!!r.sdkPluginId)?tx('sdkinteg.enrolled.007632'):''} ({group.runs.length})</option>)}
+     {groups.map(group=><option key={group.key} value={group.key}>{group.kind||tx('sdkinteg.unspecified.source.5edcd7')}{group.runs.some(r=>!!r.sdkPluginId)?tx('sdkinteg.enrolled.007632'):''}</option>)}
     </SelectInput>
    </div>
    {!filtered.length&&<p className="rounded-xl border border-dashed border-divider p-4 text-center text-xs text-muted">{tx('sdkinteg.no.sdk.runs.recorded.submitted.external.f1e103')}</p>}
    <div className="grid gap-1.5">
     {filtered.slice(0,limit).map(item=><button type="button" key={item.id} aria-pressed={selected===item.id} onClick={()=>{setSelected(selected===item.id?'':item.id);setObservation('');setApplied('');setError('');setNotice('')}} className={'min-w-0 rounded-lg border p-2.5 text-left '+(selected===item.id?'border-brand bg-brand-subtle':'border-divider hover:bg-surface-warm')}>
-     <div className="flex flex-wrap items-center justify-between gap-2"><strong className="min-w-0 break-words text-xs">{item.instruction?.slice(0,160)||item.id}</strong><StateTag online={sdkVerified(item)}>{state(item)}</StateTag></div>
-     <p className="mt-1 break-all text-ui-tiny text-muted">{item.source?.kind?item.source.kind+' / '+item.source.id:tx('sdkinteg.unspecified.source.5edcd7')} · {item.model||'—'} · {time(item.updatedAt||item.createdAt)}</p>
+     <div className="flex flex-wrap items-center justify-between gap-2"><strong className="min-w-0 break-words text-xs">{item.instruction?.slice(0,160)||tx('sdkinteg.run.details.e6487c')}</strong><StateTag online={sdkVerified(item)}>{state(item)}</StateTag></div>
+     <p className="mt-1 break-all text-ui-tiny text-muted">{item.source?.kind||tx('sdkinteg.unspecified.source.5edcd7')} · {time(item.updatedAt||item.createdAt)}</p>
     </button>)}
    </div>
-   {filtered.length>limit&&<Button className="mt-2" size="sm" onClick={()=>setLimit(n=>n+15)}>{tx('plugcat.show.more.25911d')} ({filtered.length-limit})</Button>}
+   {filtered.length>limit&&<Button className="mt-2" size="sm" onClick={()=>setLimit(n=>n+15)}>{tx('plugcat.show.more.25911d')}</Button>}
   </>}
   {current&&controls&&<div className="mt-3 rounded-xl border border-divider bg-white p-3">
    <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">{tx('sdkinteg.run.details.e6487c')}</strong><StateTag online={sdkVerified(current)}>{state(current)}</StateTag></div>
-   <p className="mt-2 break-all text-ui-tiny text-muted">ID: {current.id}{current.runRef?.executionId&&' · '+current.runRef.executionId}</p>
-   <p className="mt-1 text-xs">{tx('execinsight.model.calls.88e409')}: {current.checkpoint?.rounds??'—'} · {tx('sdkinteg.tool.calls.46de02')}: {current.checkpoint?.toolCalls??'—'}</p>
    <SdkSteering key={current.id} run={current} disabled={busy||detail.loading||!!detail.error||detail.value?.id!==current.id} onChanged={()=>Promise.all([runs.reload(),detail.reload()])}/>
    {current.runRef?.executionId&&<ExecutionRecord key={current.runRef.executionId} executionId={current.runRef.executionId}/>}
    {current.error&&<Notice message={current.error}/>}

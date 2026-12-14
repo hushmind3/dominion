@@ -4,7 +4,7 @@ import {Notice,useRemote} from '../../components/UI'
 import {get,post} from '../../api'
 import {useLocale} from '../../i18n'
 import {statusLabel} from '../../components/StatusPill'
-import {rows,strings,scalar,observedRate,type EvidenceRow} from '../../utils/intelligenceView'
+import {rows,strings,scalar,type EvidenceRow} from '../../utils/intelligenceView'
 import {tx} from '../../i18n/uiExtra'
 export function AlgorithmManager(){
  useLocale()
@@ -58,9 +58,7 @@ export function AlgorithmManager(){
   </details>
   {rows(group.algorithms).map(r=><article key={r.id} className="rounded-lg border border-divider-soft p-3 text-xs">
    <div className="flex flex-wrap justify-between gap-2"><strong>{scalar(r.name||r.implementation)}</strong><span>{r.retired?tx('algo.retired.c25162'):statusLabel(String(r.status||''))}</span></div><p className="mt-1 break-words text-muted">{r.description||r.implementation}</p>
-   <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">{[[tx('algo.observed.success.a159be'),observedRate(r.stats)],[tx('algo.failures.12eac7'),scalar(r.stats?.failures)],[tx('agents.nav'),scalar(r.stats?.agents)],[tx('algo.revision.cf3b30'),scalar(r.revision)]].map(([label,value])=><div key={label}><small className="block text-muted">{label}</small><strong className="break-all">{value}</strong></div>)}</div>
    {!r.retired&&<div className="mt-2 flex flex-wrap gap-2">{r.status!=='active'&&<><Button size="sm" disabled={busy||!!data.error} onClick={()=>change(r,'activate')}>{tx('algo.checked.activation.8968cc')}</Button><Button size="sm" variant="ghost" disabled={busy||!!data.error} onClick={()=>change(r,'activate',true)}>{tx('algo.manual.switch.a84b61')}</Button></>}{r.status!=='disabled'&&<Button size="sm" variant="danger" disabled={busy||!!data.error} onClick={()=>change(r,'disable')}>{tx('algo.disable.9b81f6')}</Button>}</div>}
-   <details className="mt-2"><summary>{tx('algo.parameters.10b1fd')}</summary><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(r.parameters??{},null,2)}</pre></details>
   </article>)}</>:<p>{tx('algo.no.algorithm.records.8c4152')}</p>}
   {current&&<section className="grid gap-2 border-t border-divider-soft pt-3"><strong>{tx('algo.latest.evaluation.63fa1f')}</strong><p className="text-xs">{scalar(current.generatedAt)} · {tx('algo.dimensions.6d4a2d')} {scalar(current.totalDimensions)}</p>
    {rows(current.dimensions).map(d=><div key={d.kind} className="rounded-lg border border-divider-soft p-2 text-xs"><strong>{kinds.find(k=>k.kind===d.kind)?.label||tx('algo.algorithm.dimension.0fff39')}</strong><p>{tx('algo.active.520a5a')}: {scalar(d.active)} ({scalar(d.activeValue)}) · {tx('algo.winner.be4d9c')}: {scalar(d.winner)} ({scalar(d.winnerValue)}) · {d.recommendation?tx('algo.switch.recommended.1548e9'):tx('algo.no.switch.recommended.da1088')}</p>{rows(d.kernels).map(k=><div key={k.kernel} className="flex justify-between gap-2"><span>{scalar(k.kernel)}</span><strong>{scalar(k.value)}</strong></div>)}</div>)}

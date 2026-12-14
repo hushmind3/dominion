@@ -88,7 +88,7 @@ export function HarnessPromptsPanel(){
     <div className="mt-3 max-h-[560px] space-y-1 overflow-y-auto" role="list" aria-label={tx('harness.execution.instruction.list.2571da')}>
      {visible.map(item=><button key={item.id} type="button" role="listitem" aria-current={selected===item.id?'true':undefined}
       onClick={()=>choose(item)} className={'flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left '+(selected===item.id?'bg-divider-soft':'hover:bg-canvas')}>
-      <span className="min-w-0"><span className="block text-ui-xs font-semibold">{item.title}</span><small className="block truncate text-ui-micro text-muted">{item.id}</small></span>
+      <span className="min-w-0"><span className="block text-ui-xs font-semibold">{item.title}</span></span>
       {item.customized&&<span className="rounded bg-divider px-1.5 py-0.5 text-ui-micro font-semibold">{item.legacy?tx('harness.previous.edit.99312c'):tx('harness.edited.e1407b')}</span>}
      </button>)}
      {visible.length===0&&<p className="p-4 text-ui-xs text-muted">{tx('harness.no.matching.instructions.adab3b')}</p>}
@@ -96,8 +96,8 @@ export function HarnessPromptsPanel(){
    </Panel>
    {current?<Panel className="min-w-0 space-y-4 p-5">
     <div className="flex flex-wrap items-start justify-between gap-2">
-     <div><p className="text-ui-tiny text-muted">{categoryLabel(current.category)} · {current.location}</p>
-      <h3 className="mt-1 text-ui-lg font-bold">{current.title}</h3><p className="mt-1 text-ui-micro text-muted">{current.id} · {current.customized?tx('harness.customized.by.user.a4e520'):tx('harness.default.8cf63d')}</p></div>
+     <div><p className="text-ui-tiny text-muted">{categoryLabel(current.category)}</p>
+      <h3 className="mt-1 text-ui-lg font-bold">{current.title}</h3><p className="mt-1 text-ui-micro text-muted">{current.customized?tx('harness.customized.by.user.a4e520'):tx('harness.default.8cf63d')}</p></div>
      <Button variant="ghost" size="sm" onClick={()=>void copy()}><Copy size={14}/> {tx('harness.copy.a55b1e')}</Button>
     </div>
     {conflict&&<div role="alert" className="rounded-xl border border-status-warning/50 bg-status-warning-surface p-3 text-ui-xs">{tx('harness.the.original.was.changed.elsewhere.your.edit.6cc625')}
