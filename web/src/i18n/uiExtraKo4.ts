@@ -333,4 +333,10 @@ export const uiExtraKo4 = {
   'stage38.backup.saved': "연결을 저장했어요.",
   'stage38.backup.connected': "연결됨",
   'stage38.backup.notConnected': "연결 안 됨",
+  'sparephone.title': "공기계",
+  'sparephone.desc': "안 쓰는 안드로이드 폰을 연결하면 카톡처럼 연결 통로가 없는 앱도 총괄이 직접 읽고 답할 수 있어요. 메인 폰은 연결하지 마세요.",
+  'sparephone.connected': "연결됨",
+  'sparephone.notConnected': "연결 안 됨",
+  'sparephone.unreachable': "닿지 않음",
+  'sparephone.refresh': "다시 확인",
 } as const

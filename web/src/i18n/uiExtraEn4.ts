@@ -333,4 +333,10 @@ export const uiExtraEn4 = {
   'stage38.backup.saved': "Connection saved.",
   'stage38.backup.connected': "Connected",
   'stage38.backup.notConnected': "Not connected",
+  'sparephone.title': "Spare phone",
+  'sparephone.desc': "Connect a spare Android phone so the orchestrator can read and reply in apps with no connection path, like KakaoTalk. Do not connect your main phone.",
+  'sparephone.connected': "Connected",
+  'sparephone.notConnected': "Not connected",
+  'sparephone.unreachable': "Unreachable",
+  'sparephone.refresh': "Check again",
 } as const
