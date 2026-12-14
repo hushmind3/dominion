@@ -846,3 +846,22 @@ test('stage20 consumer fold guards',()=>{
  assert.doesNotMatch(catalog,/<select/)
  assert.match(catalog,/<SelectInput aria-label=\{tx\('plugcat\.plugin\.category/)
 })
+
+// Front stage21: token accounting and the per-call ledger fold behind
+// details in the execution record, the native run card shows no round or
+// token numbers and no SDK wording, and the provider dialog keeps the
+// server address inside its details fold with no localhost placeholder.
+test('stage21 consumer number guards',()=>{
+ const exec=read('../src/components/ExecutionInsights.tsx')
+ assert.match(exec,/Folded className="mt-3 min-w-0 rounded-lg[^>]*label=\{tx\('execinsight\.model\.token\.accounting/)
+ assert.match(exec,/Folded className="mt-3 border-t[^>]*label=\{tx\('execinsight\.model\.call\.ledger/)
+ const native=read('../src/components/NativeAgentPanel.tsx')
+ assert.doesNotMatch(native,/checkpoint\?\.rounds|token\.usage\.545c3d|cargo test/)
+ const modal=read('../src/features/models/ProviderConnectionModal.tsx')
+ assert.doesNotMatch(modal,/127\.0\.0\.1/)
+ const foldAt=modal.indexOf("tx('models.details.744c6c')")
+ const urlAt=modal.indexOf("t('models.dlg.serverUrl')")
+ assert.ok(foldAt>=0&&urlAt>foldAt,'server address sits inside the details fold')
+ assert.doesNotMatch(read('../src/i18n/uiExtraKo2.ts'),/기존 개발자 실행 기록/)
+ assert.doesNotMatch(read('../src/i18n/uiExtraEn2.ts'),/Previous SDK runs/)
+})

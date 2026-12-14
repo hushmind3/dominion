@@ -5,7 +5,7 @@ import {ExecutionDecisionDetails} from './ExecutionDecisionDetails'
 import {Activity,ChevronDown,ChevronRight,LoaderCircle} from 'lucide-react'
 import {useLocale,t} from '../i18n'
 import {tx} from '../i18n/uiExtra'
-import {useRemote} from './UI'
+import {Folded,useRemote} from './UI'
 import {Button} from './Primitives'
 import {RunEventTimeline} from './RunEventTimeline'
 
@@ -140,9 +140,8 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
      </div>)}
     </div>
     </details>
-    <div className="mt-3 min-w-0 rounded-lg border border-divider-soft bg-surface-raised p-3">
-     <div className="flex flex-wrap items-center justify-between gap-2">
-      <strong className="text-ui-tiny text-ink-soft">{tx('execinsight.model.token.accounting.ddc3e3')}</strong>
+    <Folded className="mt-3 min-w-0 rounded-lg border border-divider-soft bg-surface-raised p-3" summaryClassName="cursor-pointer text-ui-tiny font-medium" label={tx('execinsight.model.token.accounting.ddc3e3')}>
+     <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
       <span className={'rounded-md px-2 py-0.5 text-ui-micro '+(exactAggregate?'bg-status-success-surface text-status-success':'bg-surface-warm text-muted')}>
        {exactAggregate?(tx('execinsight.provider.measured.0dbcd6')):estimatedCalls>0?(tx('execinsight.includes.estimates.40daf5')):(tx('execinsight.measurement.unavailable.3cd89f'))}
       </span>
@@ -162,7 +161,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
       <span>{accounting.usageComplete?(tx('execinsight.complete.receipt.coverage.2fbe41')):(tx('execinsight.partial.receipt.coverage.7dd76b'))}</span>
      </div>}
      <p className="mt-2 text-ui-micro text-muted">{tx('execinsight.krw.cost.unavailable.without.an.attributable.f2651e')}</p>
-    </div>
+    </Folded>
     {(record.taskOutcome||record.reason||visibleFailureClass)&&<div className="mt-3 rounded-lg border border-divider-soft bg-surface-raised p-3 text-ui-tiny">
      <strong>{tx('execinsight.execution.verification.1ad252')}</strong>
      <div className="mt-1 flex flex-wrap gap-2">
@@ -178,8 +177,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
      <Button variant="ghost" size="sm" aria-expanded={showDiagnostics} onClick={()=>setShowDiagnostics(value=>!value)}>{tx('execinsight.technical.diagnostics.9e155c')} {showDiagnostics?<ChevronDown size={13}/>:<ChevronRight size={13}/>}</Button>
      {showDiagnostics&&<div className="min-w-0 break-all"><ExecutionDecisionDetails record={record}/></div>}
     </div>
-    {calls.length>0&&<div className="mt-3 border-t border-divider pt-2">
-     <strong>{tx('execinsight.model.call.ledger.78a47b')}</strong>
+    {calls.length>0&&<Folded className="mt-3 border-t border-divider pt-2" summaryClassName="cursor-pointer font-medium" label={tx('execinsight.model.call.ledger.78a47b')}>
      <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
       {calls.map((call,index)=>{
        const providerInput=call.usageExact?call.promptTokens:call.estimatedPromptTokens
@@ -191,7 +189,7 @@ export function ExecutionInsights({executionId,compact=false}:{executionId:strin
        </div>
       })}
      </div>
-    </div>}
+    </Folded>}
    </>}
   </div>}
  </div>

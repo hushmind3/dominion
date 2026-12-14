@@ -229,7 +229,7 @@ export const uiExtraEn2 = {
   'nativeagent.instruction.queued.for.the.current.run.52f400': "Instruction queued for the current run.",
   'nativeagent.autonomous.work.6357cb': "Autonomous work",
   'nativeagent.describe.what.you.need.dominion.s.44bb2d': "Describe what you need. Dominion’s own Rust engine handles the steps.",
-  'nativeagent.previous.sdk.runs.8fc2ea': "Previous SDK runs",
+  'nativeagent.previous.sdk.runs.8fc2ea': "Previous tasks",
   'nativeagent.refresh.history.ebbc55': "Refresh history",
   'nativeagent.no.previous.runs.191383': "No previous runs",
   'nativeagent.what.would.you.like.done.161187': "What would you like done?",

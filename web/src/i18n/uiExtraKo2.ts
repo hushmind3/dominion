@@ -229,7 +229,7 @@ export const uiExtraKo2 = {
   'nativeagent.instruction.queued.for.the.current.run.52f400': "현재 작업에 추가 지시를 전달했습니다.",
   'nativeagent.autonomous.work.6357cb': "자동 작업",
   'nativeagent.describe.what.you.need.dominion.s.44bb2d': "할 일을 말씀하시면 도미니언이 작업을 실행합니다.",
-  'nativeagent.previous.sdk.runs.8fc2ea': "기존 개발자 실행 기록",
+  'nativeagent.previous.sdk.runs.8fc2ea': "이전 작업 기록",
   'nativeagent.refresh.history.ebbc55': "목록 새로고침",
   'nativeagent.no.previous.runs.191383': "이전 실행이 없습니다.",
   'nativeagent.what.would.you.like.done.161187': "무엇을 해드릴까요?",

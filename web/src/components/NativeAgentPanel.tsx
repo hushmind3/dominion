@@ -17,7 +17,6 @@ type SdkRun = {
   events?: {kind:string; detail:unknown}[];
  } | null
 }
-const fmtTokens=(value?:number|null)=>typeof value==='number'&&Number.isFinite(value)?value.toLocaleString():'—'
 const running = new Set(['queued', 'running', 'awaiting_approval'])
 const stopPolling = new Set(['completed','failed','cancelled','exhausted','denied','awaiting_approval','interrupted','in_doubt'])
 const stateNames=(status:string)=>({ queued:tx('nativeagent.status.queued.6a5998'),running:tx('nativeagent.status.working.3b4dfc'),completed:tx('teamwf.completed.1798b3'),failed:tx('teamwf.failed.09fef5'),cancelled:tx('teamwf.stopped.51e911'),exhausted:tx('nativeagent.status.limit.reached.068bb7'),awaiting_approval:tx('nativeagent.status.needs.approval.a3b425'),in_doubt:tx('nativeagent.status.needs.manual.review.267e3d'),needs_review:tx('nativeagent.status.needs.evidence.review.b00dc1'),interrupted:tx('nativeagent.status.resume.required.0019a0'),denied:tx('nativeagent.status.denied.63b16b') } as Record<string,string>)[status]||status
@@ -168,17 +167,13 @@ export function NativeAgentPanel(_props:{providers:Provider[]}){
      {tx('nativeagent.verification.command.runs.after.the.agent.6224b5')}
     </label>
     <input id="sdk-verify" value={verification} onChange={e=>setVerification(e.target.value)}
-     maxLength={2048} placeholder="cargo test"
+     maxLength={2048}
      className="mt-1 h-9 w-full rounded-lg border border-divider px-3 text-ui-xs"/>
    </Folded>
    {error&&<p role="alert" className="rounded-lg bg-status-danger-surface p-3 text-ui-tiny text-brand-hover">{error}</p>}
    {run&&<div className="rounded-xl border border-divider bg-surface-muted p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
      <strong className="text-ui-xs">{stateNames(status)}</strong>
-     <span className="text-ui-tiny text-muted">{run.checkpoint?.rounds??0} {tx('nativeagent.rounds.75a7b3')} · {run.checkpoint?.toolCalls??0} {tx('nativeagent.actions.326b42')}</span>
-    {run.checkpoint?.usage&&<p className="mt-2 text-ui-tiny text-muted">
-     {run.checkpoint.usage.estimated?(tx('nativeagent.estimated.tokens.206b15')):(tx('nativeagent.token.usage.545c3d'))}: {fmtTokens(run.checkpoint.usage.prompt_tokens)} {tx('nativeagent.input.140f86')} · {fmtTokens(run.checkpoint.usage.completion_tokens)} {tx('nativeagent.output.1029d6')} · {fmtTokens(run.checkpoint.usage.cached_prompt_tokens)} {tx('nativeagent.cached.input.9ae075')}
-    </p>}
     </div>
     <p className="mt-2 line-clamp-2 text-ui-tiny text-muted">{run.instruction}</p>
     {events.length>0&&<div className="mt-3 space-y-1 border-t border-divider pt-2">
