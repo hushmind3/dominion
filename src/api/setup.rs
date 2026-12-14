@@ -296,6 +296,7 @@ pub async fn command(State(state): State<AppState>, Json(body): Json<Value>) -> 
                         crate::engine::session_profiles::ProfileState::NeedsLogin => "연결 준비됐어. 로그인 창에서 한 번만 로그인해줘",
                         crate::engine::session_profiles::ProfileState::HandoffWaiting => "인증 확인을 기다리는 중이야. 창에서 인증만 마쳐줘",
                         crate::engine::session_profiles::ProfileState::Expired => "세션이 만료됐어. 다시 한 번 로그인해줘",
+                        crate::engine::session_profiles::ProfileState::Blocked => "사이트가 자동 접속을 막았어. 같은 방식으로는 안 돼서 멈춘 상태야",
                     };
                     return Ok(json!({"handled": true, "kind": "connect_service",
                         "profile": existing, "message": format!("'{label}' {state_ko}.")}));

@@ -10,7 +10,8 @@ import {useRemote} from './UI'
 
 type SessionProfile={
  id:string;label:string;origin:string
- state:'needs_login'|'active'|'handoff_waiting'|'expired'
+ state:'needs_login'|'active'|'handoff_waiting'|'expired'|'blocked'
+ last_block:{message_ko:string}|null
  handoff:{reason:string;deadline:number}|null
 }
 
@@ -19,6 +20,7 @@ const STATE_LABELS:Record<SessionProfile['state'],{label:string;tone:string}>={
  active:{label:'사용 중',tone:'bg-emerald-50 text-emerald-700'},
  handoff_waiting:{label:'인증 기다리는 중',tone:'bg-amber-50 text-amber-900'},
  expired:{label:'만료됨',tone:'bg-rose-50 text-rose-700'},
+ blocked:{label:'사이트가 막음',tone:'bg-rose-50 text-rose-700'},
 }
 
 export function SessionProfilesPanel(){
@@ -71,8 +73,10 @@ export function SessionProfilesPanel(){
      <span className={`rounded px-1.5 py-0.5 text-ui-micro font-bold ${info.tone}`}>{info.label}</span>
      {profile.state==='handoff_waiting'&&profile.handoff&&
       <span className="text-amber-900">{profile.handoff.reason}</span>}
+     {profile.state==='blocked'&&profile.last_block&&
+      <span className="text-rose-700">{profile.last_block.message_ko}</span>}
      <span className="ml-auto flex gap-1.5">
-      {(profile.state==='needs_login'||profile.state==='expired')&&
+      {(profile.state==='needs_login'||profile.state==='expired'||profile.state==='blocked')&&
        <Button variant="ghost" size="sm" type="button" disabled={!!busy}
         onClick={()=>void act(profile,'activate')}>로그인 완료</Button>}
       {profile.state==='handoff_waiting'&&
