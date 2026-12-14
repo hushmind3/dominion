@@ -23,6 +23,7 @@ pub mod sessions;
 pub mod agents;
 pub mod sdk;
 mod sdk_plugins;
+pub mod provider_registry;
 pub mod providers;
 pub mod cli_oauth;
 pub mod cloud_auth;

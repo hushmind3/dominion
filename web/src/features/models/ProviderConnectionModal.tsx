@@ -6,7 +6,7 @@ import {DialogBackdrop,DialogPanel} from '../../components/Dialog'
 import {ModelPicker} from '../../components/ModelPicker'
 import {ReasoningSelect} from '../../components/ReasoningSelect'
 import type {useProviderModels} from '../../hooks/useProviderModels'
-import type {ProviderPreset} from './providerPresets'
+import {freeTierRequestsPerMinute,type ProviderPreset} from './providerPresets'
 import {t} from '../../i18n'
 import {tx} from '../../i18n/uiExtra'
 
@@ -80,7 +80,7 @@ export function ProviderConnectionModal({edit,presetMode,integration,freePreset,
       <TextInput value={defaultModel} onChange={e=>setDefaultModel(e.target.value)} placeholder={integration==='opencode-go'?tx('models.e.g.deepseek.v4.1.flash.f085a7'):t('models.dlg.modelIdPlaceholder')}/>
      </div>
     </FormField>}
-    <FormField label={t('models.dlg.rpm')} hint={t('models.dlg.rpmHint')}><PresetChoice ariaLabel={t('models.dlg.rpm')} value={rpm||'0'} onChange={setRpm} options={[{value:'2',label:t('preset.freeTier')},{value:'30',label:t('preset.normal')},{value:'0',label:t('preset.unlimited')}]}/></FormField>
+    <FormField label={t('models.dlg.rpm')} hint={t('models.dlg.rpmHint')}><PresetChoice ariaLabel={t('models.dlg.rpm')} value={rpm||'0'} onChange={setRpm} options={[{value:String(freeTierRequestsPerMinute),label:t('preset.freeTier')},{value:'30',label:t('preset.normal')},{value:'0',label:t('preset.unlimited')}]}/></FormField>
     </div></Folded>
     {error&&<Notice message={error}/>}
     {testResult&&<div className={'rounded-xl border px-3 py-2 text-ui-xs '+(testResult.ok?'border-divider bg-surface-soft text-status-success':'border-divider-strong bg-surface-soft text-brand-warm')}>{testResult.message}</div>}

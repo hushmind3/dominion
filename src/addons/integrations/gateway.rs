@@ -352,10 +352,16 @@ pub fn ordered_alternatives_for(
             Some((route, score, learning))
         })
         .collect::<Vec<_>>();
+    // "Tight" means at or below the tightest documented anonymous
+    // free-tier limit in the provider registry (OVHcloud), not a
+    // hardcoded copy of that number.
+    let tight_rpm = crate::api::provider_registry::registry()
+        .tight_free_requests_per_minute()
+        .unwrap_or(0);
     let tight_cap = |route: &Route| {
         route
             .requests_per_minute
-            .is_some_and(|limit| limit > 0 && limit <= 2)
+            .is_some_and(|limit| limit > 0 && limit <= tight_rpm)
     };
     candidates.sort_by(|a, b| {
         b.2.cmp(&a.2)
@@ -556,9 +562,11 @@ fn rate_limits() -> &'static Mutex<HashMap<String, LimitWindow>> {
     LIMITS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Reserve one generation slot for routes with a documented anonymous limit.
-/// OVHcloud allows two requests per minute per model and IP. A 429 from any
-/// provider also sets a short cooldown so a retry loop cannot hammer it.
+/// Reserve one generation slot for routes with a documented anonymous limit
+/// (the limit itself lives in the provider registry, e.g. OVHcloud's
+/// per-model anonymous cap, and reaches here via the provider record; the
+/// error message reports that same value). A 429 from any provider also
+/// sets a short cooldown so a retry loop cannot hammer it.
 pub fn reserve_generation(
     base_url: &str,
     model: &str,
@@ -903,9 +911,22 @@ mod tests {
     fn ovh_anonymous_limit_is_two_per_model_and_cooldowns_on_429() {
         let base = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1";
         let model = "Qwen3.8-27B-test";
-        assert!(reserve_generation(base, model, Some(2)).is_ok());
-        assert!(reserve_generation(base, model, Some(2)).is_ok());
-        assert!(reserve_generation(base, model, Some(2)).is_err());
+        let limit = crate::api::provider_registry::registry()
+            .tight_free_requests_per_minute()
+            .expect("registry documents the OVH anonymous limit");
+        assert_eq!(limit, 2);
+        for _ in 0..limit {
+            assert!(reserve_generation(base, model, Some(limit)).is_ok());
+        }
+        let err = reserve_generation(base, model, Some(limit)).unwrap_err();
+        assert!(err.contains(&format!("분당 {limit}회")), "{err}");
+        // A roomier limit must be reported as itself, never as the OVH cap.
+        let roomy = "https://api.example.test/v1";
+        for _ in 0..30 {
+            assert!(reserve_generation(roomy, model, Some(30)).is_ok());
+        }
+        let err = reserve_generation(roomy, model, Some(30)).unwrap_err();
+        assert!(err.contains("분당 30회"), "{err}");
         assert!(reserve_generation(base, "Qwen3.6-27B-test", Some(2)).is_ok());
         mark_rate_limited(base, "Qwen3.6-27B-test");
         assert!(reserve_generation(base, "Qwen3.6-27B-test", Some(2)).is_err());

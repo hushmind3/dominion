@@ -143,36 +143,18 @@ fn opencode_api_entries(auth: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
-fn opencode_target(id: &str) -> Option<(&'static str, &'static str, &'static str)> {
-    match id {
-        "openai" => Some(("OpenAI", "https://api.openai.com/v1", "openai")),
-        "anthropic" => Some(("Anthropic", "https://api.anthropic.com/v1", "anthropic")),
-        "google" | "gemini" => Some((
-            "Google Gemini",
-            "https://generativelanguage.googleapis.com/v1beta/openai",
-            "openai",
-        )),
-        "openrouter" => Some(("OpenRouter", "https://openrouter.ai/api/v1", "openai")),
-        "deepseek" => Some(("DeepSeek", "https://api.deepseek.com/v1", "openai")),
-        "groq" => Some(("Groq", "https://api.groq.com/openai/v1", "openai")),
-        "xai" => Some(("xAI", "https://api.x.ai/v1", "openai")),
-        "mistral" => Some(("Mistral", "https://api.mistral.ai/v1", "openai")),
-        "together" => Some(("Together", "https://api.together.xyz/v1", "openai")),
-        "cerebras" => Some(("Cerebras", "https://api.cerebras.ai/v1", "openai")),
-        "fireworks" => Some((
-            "Fireworks",
-            "https://api.fireworks.ai/inference/v1",
-            "openai",
-        )),
-        "zai" | "z-ai" => Some(("z.ai", "https://api.z.ai/api/paas/v4", "openai")),
-        "moonshotai" => Some(("Moonshot", "https://api.moonshot.cn/v1", "openai")),
-        "alibaba" => Some((
-            "Alibaba DashScope",
-            "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-            "openai",
-        )),
-        _ => None,
-    }
+fn opencode_target(id: &str) -> Option<(String, String, String)> {
+    // Import targets live in the single provider registry
+    // (assets/provider-registry.json), shared with the preset picker.
+    super::provider_registry::registry()
+        .opencode_target(id)
+        .map(|provider| {
+            (
+                provider.name.clone(),
+                provider.base_url.clone(),
+                provider.kind.clone(),
+            )
+        })
 }
 
 fn provider_slug(value: &str) -> String {
@@ -1421,76 +1403,21 @@ fn model_free_status(
     base: &str,
     item: &Value,
     id: &str,
-) -> (Option<bool>, &'static str) {
-    // Local runtimes on their standard ports are free. Any other localhost
-    // proxy may front a paid provider, so it is not automatically free.
-    if kind == "ollama" || base.contains(":11434") || base.contains(":1234") {
-        return (Some(true), "local-runtime");
+) -> (Option<bool>, String) {
+    let registry = super::provider_registry::registry();
+    if registry.is_local_free_runtime(kind, base) {
+        return (Some(true), "local-runtime".into());
     }
-    if base.contains("z.ai") {
-        return (
-            Some(matches!(id, "glm-4.7-flash" | "glm-4.5-flash" | "glm-4.6v-flash")),
-            "z.ai-free-list",
-        );
-    }
-    if base.contains("oai.endpoints.kepler.ai.cloud.ovh.net") {
-        return (Some(true), "ovh-free-endpoint");
-    }
-    // Groq's Free Plan has per-model rate limits. /models lists the models
-    // accessible to the key, not a "free-only" catalog.
-    // Source: https://console.groq.com/docs/rate-limits
-    if base.contains("api.groq.com") {
-        return (
-            if matches!(
-                id,
-                "openai/gpt-oss-120b"
-                    | "openai/gpt-oss-20b"
-                    | "openai/gpt-oss-safeguard-20b"
-                    | "qwen/qwen3.8-27b"
-            ) {
-                Some(true)
-            } else {
-                None
-            },
-            "groq-free-list",
-        );
-    }
-    // Cloudflare Workers Free includes 10,000 Neurons per day shared across
-    // supported models. The catalogue does not publish per-model free status,
-    // so only models confirmed by the official pricing page are FREE; the
-    // rest are "unknown", never a guessed FREE.
-    if base.contains("api.cloudflare.com") && base.contains("/ai/") {
-        if !id.starts_with("@cf/") {
-            return (Some(false), "not-workers-ai");
-        }
-        if matches!(
-            id,
-            "@cf/moonshotai/kimi-k2.6"
-                | "@cf/moonshotai/kimi-k2.7-code"
-                | "@cf/zai-org/glm-5.2"
-                | "@cf/zai-org/glm-5.3"
-                | "@cf/zai-org/glm-5.3-flash"
-                | "@cf/deepseek-ai/deepseek-v4-flash-0731"
-                | "@cf/deepseek-ai/deepseek-v4-pro-0813"
-        ) {
-            return (Some(false), "cloudflare-paid-only");
-        }
-        if matches!(
-            id,
-            "@cf/zai-org/glm-4.7-flash"
-                | "@cf/google/gemma-4-26b-a4b-it"
-                | "@cf/nvidia/nemotron-3-120b-a12b"
-                | "@cf/deepseek-ai/deepseek-v4.1-flash-1017"
-        ) {
-            return (Some(true), "cloudflare-confirmed-free");
-        }
-        return (None, "cloudflare-no-free-metadata");
-    }
-    if base.contains("127.0.0.1:31415") || base.contains("127.0.0.1:3001") {
-        return (Some(true), "freellmapi-hub");
+    // Host free lists (z.ai/Groq/Cloudflare/OVH/FreeLLMAPI) live in the
+    // single provider registry with source + expiry; an expired rule
+    // degrades to unknown instead of a stale FREE.
+    if let Some(verdict) =
+        registry.free_verdict(base, id, &super::provider_registry::today())
+    {
+        return verdict;
     }
     if item["free"].as_bool() == Some(true) || item["is_free"].as_bool() == Some(true) {
-        return (Some(true), "provider-metadata");
+        return (Some(true), "provider-metadata".into());
     }
     // Price metadata wins over a suffix. Do not label a billable endpoint free
     // just because its model ID contains a historical promotional name.
@@ -1506,19 +1433,19 @@ fn model_free_status(
                 })
                 .is_some_and(|value| value == 0.0)
         };
-        return (Some(zero("prompt") && zero("completion")), "provider-pricing");
+        return (Some(zero("prompt") && zero("completion")), "provider-pricing".into());
     }
     if id.to_ascii_lowercase().ends_with(":free") {
-        return (Some(true), "openrouter-free-suffix");
+        return (Some(true), "openrouter-free-suffix".into());
     }
     // OpenCode Go publishes free variants with the `-free` suffix, not `:free`.
     // Scope this fallback to OpenCode's API rather than unrelated providers.
     if (base.contains("opencode.ai/inference/") || base.contains("opencode.ai/zen/"))
         && id.to_ascii_lowercase().ends_with("-free")
     {
-        return (Some(true), "opencode-free-suffix");
+        return (Some(true), "opencode-free-suffix".into());
     }
-    (None, "no-pricing-metadata")
+    (None, "no-pricing-metadata".into())
 }
 
 #[cfg(test)]
@@ -2036,20 +1963,21 @@ pub async fn provider_models(State(state): State<AppState>, Path(id): Path<Strin
                     "freeSource": source,
                 }))
             }).collect();
-            // Z.ai's model endpoint omits the free flash models even though
-            // they are callable. Add them so the picker can show free options.
-            if base.contains("z.ai") {
-                for id in ["glm-4.7-flash", "glm-4.5-flash", "glm-4.6v-flash"] {
-                    if let Some(row) = models.iter_mut().find(|row| row["id"] == id) {
-                        row["free"] = json!(true);
-                        row["freeStatus"] = json!("free");
-                        row["freeSource"] = json!("z.ai-free-list");
-                    } else {
-                        models.push(json!({
-                            "id":id,"name":id,"free":true,
-                            "freeStatus":"free","freeSource":"z.ai-free-list"
-                        }));
-                    }
+            // Some hosts omit their free models from /models even though
+            // they are callable (z.ai flash). The registry marks those
+            // rules injectMissing so the picker can show free options.
+            for (id, source) in super::provider_registry::registry()
+                .inject_missing_models(&base, &super::provider_registry::today())
+            {
+                if let Some(row) = models.iter_mut().find(|row| row["id"] == id.as_str()) {
+                    row["free"] = json!(true);
+                    row["freeStatus"] = json!("free");
+                    row["freeSource"] = json!(source);
+                } else {
+                    models.push(json!({
+                        "id":id,"name":id,"free":true,
+                        "freeStatus":"free","freeSource":source
+                    }));
                 }
             }
             Json(json!(models)).into_response()

@@ -1,4 +1,5 @@
 import {tx} from '../../i18n/uiExtra'
+import registry from '../../../../assets/provider-registry.json' with {type:'json'}
 export type PresetCategory='free'|'cloud'|'local'
 export type ProviderPreset={name:string;baseUrl:string;kind:string;local:boolean;integration?:'freellmapi'|'opencode-go';free?:boolean;requestsPerMinute?:number;category:PresetCategory;auth?:'key'|'none';note?:string;dataClass?:'local-only'|'zdr'|'no-train'|'any'}
 export type CliCredential={id:string;name:string;available:boolean;supported:boolean;connected?:boolean;importAvailable?:boolean;accountId?:string;model?:string;hint?:string;loginSupported?:boolean;loginMethod?:'browser'|'browser-cli'|'api-key'}
@@ -11,46 +12,30 @@ export type Tab='account'|'mine'|'catalog'|'connect'
 export type CatalogView='free'|'browse'|'huggingface'
 export type AccountView='oauth'|'cloud'|'connect'
 
-export const opencodeGoPreset:ProviderPreset={name:'OpenCode Go',baseUrl:'https://opencode.ai/inference/go/openai/v1',kind:'openai',local:false,category:'cloud',integration:'opencode-go'}
+// Provider presets, OpenCode import targets and free-model rules live in
+// one registry (assets/provider-registry.json) shared with the Rust
+// backend; every entry carries source + expiresAt. Do not re-add a
+// hand-maintained copy here.
+type RegistryProvider={id:string;name:string;nameKey?:string;baseUrl:string;kind:string;local:boolean;category:PresetCategory;free?:boolean;integration?:'freellmapi'|'opencode-go';auth?:'key'|'none';dataClass?:'local-only'|'zdr'|'no-train'|'any';preset?:boolean}
+type RegistryFreeRule={id:string;hostContains:string[];requestsPerMinute?:number}
+const registryProviders=(registry as {providers:RegistryProvider[]}).providers
+const registryFreeRules=(registry as {freeRules:RegistryFreeRule[]}).freeRules
 
-export const providerPresets:ProviderPreset[]=[
- // Free tiers and local gateways. Keys are still required where the provider asks for one.
- {name:'FreeLLMAPI',baseUrl:'http://127.0.0.1:31415/v1',kind:'openai',local:false,integration:'freellmapi',free:true,category:'free',dataClass:'any',auth:'none'},
- {get name(){return tx('preset.ovhcloud.free.a76ec1')},baseUrl:'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',kind:'openai',local:false,free:true,requestsPerMinute:2,category:'free',dataClass:'any'},
- {name:'Groq',baseUrl:'https://api.groq.com/openai/v1',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
- {name:'z.ai',baseUrl:'https://api.z.ai/api/paas/v4',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
- {name:'Cloudflare Workers AI',baseUrl:'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
- {name:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
- {name:'Vercel AI Gateway',baseUrl:'https://ai-gateway.vercel.sh/v1',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
- {name:'Chutes',baseUrl:'https://llm.chutes.ai/v1',kind:'openai',local:false,category:'cloud'},
- {name:'Cerebras',baseUrl:'https://api.cerebras.ai/v1',kind:'openai',local:false,category:'cloud'},
- {name:'SambaNova',baseUrl:'https://api.sambanova.ai/v1',kind:'openai',local:false,free:true,category:'free',dataClass:'any'},
- {name:'Hyperbolic',baseUrl:'https://api.hyperbolic.ai/inference/v1',kind:'openai',local:false,category:'cloud'},
- {name:'Nebius',baseUrl:'https://api.tokenfactory.nebius.com/v1',kind:'openai',local:false,category:'cloud'},
- {name:'Novita',baseUrl:'https://api.novita.ai/v3/openai',kind:'openai',local:false,category:'cloud'},
- // Updated against official provider billing/API docs in November 2026.
- // Chutes ended its free plan; Cerebras/Nebius have limited trial credits;
- // Hyperbolic Flux uses a new paid endpoint and requires new sk_live_ keys;
- // Novita's credits are conditional, not a recurring no-cost quota.
- // Metered cloud APIs.
- {name:'Google Gemini',baseUrl:'https://generativelanguage.googleapis.com/v1beta/openai',kind:'openai',local:false,category:'cloud'},
- {name:'Anthropic',baseUrl:'https://api.anthropic.com/v1',kind:'anthropic',local:false,category:'cloud'},
- {name:'OpenAI',baseUrl:'https://api.openai.com/v1',kind:'openai',local:false,category:'cloud'},
- {name:'DeepSeek',baseUrl:'https://api.deepseek.com/v1',kind:'openai',local:false,category:'cloud'},
- {name:'Mistral',baseUrl:'https://api.mistral.ai/v1',kind:'openai',local:false,category:'cloud'},
- {name:'xAI',baseUrl:'https://api.x.ai/v1',kind:'openai',local:false,category:'cloud'},
- {name:'Together',baseUrl:'https://api.together.xyz/v1',kind:'openai',local:false,category:'cloud'},
- {name:'Fireworks',baseUrl:'https://api.fireworks.ai/inference/v1',kind:'openai',local:false,category:'cloud'},
- {name:'Perplexity',baseUrl:'https://api.perplexity.ai',kind:'openai',local:false,category:'cloud'},
- {name:'GitHub Models',baseUrl:'https://models.github.ai/inference',kind:'openai',local:false,category:'cloud'},
- {name:'Requesty',baseUrl:'https://router.requesty.ai/v1',kind:'openai',local:false,category:'cloud'},
- {name:'Reflection',baseUrl:'https://api.reflection.ai/openai/v1',kind:'openai',local:false,category:'cloud'},
- // Local runtimes and localhost proxies.
- {name:'Ollama',baseUrl:'http://127.0.0.1:11434/v1',kind:'ollama',local:true,category:'local',auth:'none',dataClass:'local-only'},
- {name:'LM Studio',baseUrl:'http://127.0.0.1:1234/v1',kind:'openai',local:true,category:'local',auth:'none',dataClass:'local-only'},
- {name:'llama.cpp',baseUrl:'http://127.0.0.1:8080/v1',kind:'openai',local:true,category:'local',auth:'none',dataClass:'local-only'},
- {name:'vLLM',baseUrl:'http://127.0.0.1:8000/v1',kind:'openai',local:true,category:'local',auth:'none',dataClass:'local-only'},
- {name:'MLX',baseUrl:'http://127.0.0.1:8081/v1',kind:'openai',local:true,category:'local',auth:'none',dataClass:'local-only'},
- {name:'LiteLLM',baseUrl:'http://127.0.0.1:4000/v1',kind:'openai',local:true,category:'local',auth:'none'},
- opencodeGoPreset
-]
+// The documented anonymous free-tier limit (OVHcloud) is defined once in
+// the registry; the preset and the RPM picker both read it from there.
+export const freeTierRequestsPerMinute=Math.min(...registryFreeRules.map(rule=>rule.requestsPerMinute).filter((rpm):rpm is number=>typeof rpm==='number'&&rpm>0))
+
+const toPreset=(entry:RegistryProvider):ProviderPreset=>{
+ const rule=registryFreeRules.find(candidate=>candidate.requestsPerMinute&&candidate.hostContains.some(host=>entry.baseUrl.includes(host)))
+ const preset:ProviderPreset={name:entry.name,baseUrl:entry.baseUrl,kind:entry.kind,local:entry.local,category:entry.category}
+ if(entry.integration)preset.integration=entry.integration
+ if(entry.free)preset.free=true
+ if(rule?.requestsPerMinute)preset.requestsPerMinute=rule.requestsPerMinute
+ if(entry.auth)preset.auth=entry.auth
+ if(entry.dataClass)preset.dataClass=entry.dataClass
+ if(entry.nameKey){const nameKey=entry.nameKey;Object.defineProperty(preset,'name',{get:()=>tx(nameKey as Parameters<typeof tx>[0])})}
+ return preset
+}
+
+export const providerPresets:ProviderPreset[]=registryProviders.filter(entry=>entry.preset!==false).map(toPreset)
+export const opencodeGoPreset:ProviderPreset=providerPresets.find(preset=>preset.integration==='opencode-go')!

@@ -534,11 +534,17 @@ test('2026 provider presets do not mislabel paid or trial-only APIs as renewable
  const presetGrid=source('src/features/models/ProviderPresetGrid.tsx')
  const ko=source('src/i18n/ko.ts')
  const en=source('src/i18n/en.ts')
- assert.match(models,/\{name:'Chutes',baseUrl:'https:\/\/llm\.chutes\.ai\/v1',kind:'openai',local:false,category:'cloud'\}/)
- assert.match(models,/\{name:'Cerebras',baseUrl:'https:\/\/api\.cerebras\.ai\/v1',kind:'openai',local:false,category:'cloud'\}/)
- assert.match(models,/\{name:'Novita',baseUrl:'https:\/\/api\.novita\.ai\/v3\/openai',kind:'openai',local:false,category:'cloud'\}/)
- assert.match(models,/\{name:'Hyperbolic',baseUrl:'https:\/\/api\.hyperbolic\.ai\/inference\/v1',kind:'openai',local:false,category:'cloud'\}/)
- assert.match(models,/\{name:'Nebius',baseUrl:'https:\/\/api\.tokenfactory\.nebius\.com\/v1',kind:'openai',local:false,category:'cloud'\}/)
+ // Presets live in the single provider registry shared with the backend.
+ assert.match(models,/assets\/provider-registry\.json/)
+ const registry=JSON.parse(readFileSync(base+'../assets/provider-registry.json','utf8'))
+ const preset=id=>registry.providers.find(entry=>entry.id===id)
+ for(const [id,baseUrl] of [['chutes','https://llm.chutes.ai/v1'],['cerebras','https://api.cerebras.ai/v1'],['novita','https://api.novita.ai/v3/openai'],['hyperbolic','https://api.hyperbolic.ai/inference/v1'],['nebius','https://api.tokenfactory.nebius.com/v1']]){
+  assert.equal(preset(id).baseUrl,baseUrl,id)
+  assert.equal(preset(id).category,'cloud',id)
+  assert.notEqual(preset(id).free,true,id)
+ }
+ assert.ok(registry.providers.every(entry=>entry.source&&entry.expiresAt))
+ assert.ok(registry.freeRules.every(rule=>rule.source&&rule.expiresAt))
  assert.match(models,/const updatedProviderEndpoint=\(p:Provider\):string\|undefined=>/)
  assert.match(models,/if\(p\.name==='Hyperbolic'&&url==='https:\/\/api\.hyperbolic\.xyz\/v1'\)/)
  assert.match(models,/if\(p\.name==='Nebius'&&url==='https:\/\/api\.studio\.nebius\.ai\/v1'\)/)
