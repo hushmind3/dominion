@@ -29,7 +29,6 @@ export function OAuthSection({cliItems,oauthBusy,openCodeAuthProvider,setOpenCod
      title={item.name}
      status={item.connected?tx('models.connected.to.dominion.0362ce'):item.available?tx('models.login.confirmed.8ba2ef'):tx('models.login.required.1a283d')}
      statusTone={item.connected?'connected':item.available?'available':'disconnected'}
-     accountId={item.accountId}
      model={item.model}
      hint={item.hint}
     >

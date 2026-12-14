@@ -180,25 +180,24 @@ export function RemoteWorkPanel(){
    </section>
    <section className="rounded-xl border border-divider bg-white p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-     <strong className="text-ui-xs">{tx('remotework.remote.job.ledger.6b1b27')} ({jobs.value.length})</strong>
+     <strong className="text-ui-xs">{tx('remotework.remote.job.ledger.6b1b27')}</strong>
      <button type="button" disabled={busy} onClick={()=>void act(()=>post('/api/remote/reconcile',{}),tx('remotework.expired.leases.reconciled.3f9a7a'))}
       className="rounded-lg border border-divider px-2 py-1.5 text-ui-micro disabled:opacity-50">{tx('remotework.check.expired.leases.61e710')}</button>
     </div>
     <div className="mt-2 grid max-h-44 gap-1 overflow-y-auto">
      {jobs.value.map(job=><button type="button" key={job.id} aria-pressed={selectedJob?.id===job.id} onClick={()=>setSelected(job.id)}
       className={'flex min-w-0 justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-ui-tiny '+(selectedJob?.id===job.id?'border-muted bg-brand-subtle':'border-divider bg-white hover:bg-surface-soft')}>
-      <span className="min-w-0 flex-1 truncate">{job.instruction||job.id}</span>
+      <span className="min-w-0 flex-1 truncate">{job.instruction||tx('remotework.remote.job.ledger.6b1b27')}</span>
       <span className="shrink-0 text-ui-micro">{statusLabel(job.status)}</span>
      </button>)}
      {!jobs.value.length&&!jobs.loading&&<p className="py-3 text-ui-tiny text-muted">{tx('remotework.no.remote.tasks.3d6be0')}</p>}
     </div>
     {selectedJob&&<div className="mt-3 border-t border-divider-soft pt-3">
      <div className="flex flex-wrap items-center gap-2">
-      <strong className="break-all text-ui-tiny">{selectedJob.id}</strong>
+      <strong className="break-all text-ui-tiny">{selectedJob.instruction||tx('remotework.remote.job.ledger.6b1b27')}</strong>
       <span className={'rounded border px-2 py-0.5 text-ui-micro '+statusTone(selectedJob.status)}>{statusLabel(selectedJob.status)}</span>
      </div>
-     <p className="mt-2 whitespace-pre-wrap break-words text-ui-xs">{selectedJob.instruction}</p>
-     <div className="mt-2 text-ui-micro text-muted">{tx('remotework.worker.99edd8')}: {selectedJob.workerId||selectedJob.targetWorkerId||'—'} · {tx('remotework.created.accf40')}: {stamped(selectedJob.createdAt)}
+     <div className="mt-2 text-ui-micro text-muted">{tx('remotework.created.accf40')}: {stamped(selectedJob.createdAt)}
       {selectedJob.reviewReason&&<p className="mt-1 text-status-warning-ink">{selectedJob.reviewReason}</p>}</div>
      {selectedJob.workerReport!=null&&<Folded className="mt-2 rounded-lg border border-divider p-2" summaryClassName="cursor-pointer text-ui-tiny font-semibold" label={tx('remotework.worker.reported.evidence.not.verified.fc4262')}>
       <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all text-ui-micro">{JSON.stringify(selectedJob.workerReport,null,2)}</pre>

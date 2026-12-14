@@ -59,7 +59,6 @@ export function PendingApprovalsPanel(){
   <div className="mb-3 flex flex-wrap items-center gap-2">
    <ShieldCheck size={18} className="text-muted"/>
    <h2 className="text-ui-sm font-bold">{t('ops.approvals.title')}</h2>
-   <span className="text-ui-xs text-muted">{pending.value.length}</span>
    {batchable.length>1&&<Button variant="primary" size="sm" type="button"
     onClick={()=>void decideBatch()} disabled={!!busyId}>
     {tx('approval.batchApprove',{count:batchable.length})}

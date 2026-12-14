@@ -39,7 +39,6 @@ function NativeJobEvidence({executionId}:{executionId:string}){
    {tx('jobcard.native.execution.proof.d7bcdf')}
   </button>
   {open&&<>
-   <p className="mt-2 text-ui-tiny text-muted">Execution: {executionId}</p>
    {run.loading&&<p role="status" className="mt-2 text-muted">{tx('jobcard.loading.evidence.0ab84b')}</p>}
    {run.error&&<p role="alert" className="mt-2 text-status-danger">{redactInlineCredentials(run.error)}</p>}
    {run.value&&<p role="status" className="mt-2 font-semibold text-ink">

@@ -911,3 +911,19 @@ test('stage23 consumer id and number guards',()=>{
  const ops=read('../src/pages/Operations.tsx')
  assert.doesNotMatch(ops,/ops\.executionCount/)
 })
+
+// Front stage24: job/team/remote/approval surfaces show no raw execution,
+// account, job, worker or agent ids, no patch hash, no raw receipt JSON and
+// no count numbers in headers.
+test('stage24 consumer id and number guards',()=>{
+ const job=read('../src/components/JobWorkflowCard.tsx')
+ assert.doesNotMatch(job,/Execution: \{executionId\}/)
+ const oauth=read('../src/components/OAuthConnectionCard.tsx')
+ assert.doesNotMatch(oauth,/accountId/)
+ const approvals=read('../src/components/PendingApprovalsPanel.tsx')
+ assert.doesNotMatch(approvals,/<span className="text-ui-xs text-muted">\{pending\.value\.length\}<\/span>/)
+ const remote=read('../src/components/RemoteWorkPanel.tsx')
+ assert.doesNotMatch(remote,/jobs\.value\.length\)\}<\/strong>|job\.instruction\|\|job\.id|\{selectedJob\.id\}<\/strong>|selectedJob\.workerId/)
+ const team=read('../src/components/TeamWorkflowPanel.tsx')
+ assert.doesNotMatch(team,/frozen\.patch|technical\.receipt|technical\.job\.id|JSON\.stringify\(job\.result|goal\|\|team\.id|report\.stepId|external\.receipt|continued\.from/)
+})

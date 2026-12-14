@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from 'react'
-import {Check,ChevronDown,ChevronRight,GitBranch,Layers3,MessageSquare,RefreshCw,ShieldCheck} from 'lucide-react'
+import {Check,ChevronDown,ChevronRight,GitBranch,Layers3,MessageSquare,RefreshCw} from 'lucide-react'
 import {post} from '../api'
 import {useLocale} from '../i18n'
 import {tx} from '../i18n/uiExtra'
@@ -21,7 +21,6 @@ type Job={
 }
 type Step={id:string;jobId:string;agentId?:string;profile?:string;dependsOn?:string[];remoteWorker?:boolean}
 type TeamSteps={teamId:string;jobs:Job[];missing:string[]}
-const compact=(value:unknown)=>typeof value==='string'?value:'—'
 const humanStatus=(status:string|undefined)=>({queued:tx('teamwf.waiting.33d306'),running:tx('teamwf.working.3b4dfc'),completed:tx('teamwf.finished.355bcc'),failed:tx('teamwf.failed.09fef5'),cancelled:tx('teamwf.stopped.51e911'),needs_review:tx('teamwf.review.needed.8a9370'),interrupted:tx('teamwf.interrupted.50be3a')} as Record<string,string>)[status||'']||(tx('teamwf.checking.820d60'))
 const humanRole=(role:string|undefined)=>({general:tx('teamwf.general.9239ee'),inspection:tx('teamwf.research.be601d'),implementation:tx('teamwf.code.changes.b396b1'),verification:tx('teamwf.verification.03128b')} as Record<string,string>)[role||'']||role||''
 function workerTask(job:Job|undefined,step:Step){
@@ -48,8 +47,6 @@ function ExternalContinuation({job,onCreated}:{job:Job;onCreated:()=>void}){
  return <div className="mt-2 min-w-0">
   <div className="flex flex-wrap items-center gap-2 text-ui-micro text-muted">
    <span className="rounded-md bg-surface-warm px-2 py-0.5">{runtime}</span>
-   <span>{tx('teamwf.external.receipt.218ce8')}: {compact(job.result?.externalRunId)}</span>
-   {job.input?.resumeFromJobId&&<span>{tx('teamwf.continued.from.f350e0')}: {job.input.resumeFromJobId}</span>}
    {parent&&<a href={'#/chat?session='+encodeURIComponent(parent)} className="underline">{tx('teamwf.parent.conversation.c56123')}</a>}
   </div>
   {finished&&<button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}
@@ -71,14 +68,12 @@ function ExternalContinuation({job,onCreated}:{job:Job;onCreated:()=>void}){
    <button type="submit" disabled={busy||!prompt.trim()} className="rounded-lg border border-divider-warm px-3 py-2 text-ui-tiny font-semibold text-brand-deep disabled:opacity-50">{busy?(tx('teamwf.submitting.25170d')):(tx('teamwf.resume.b3bd0b'))}</button>
   </form>}
   {error&&<p role="alert" className="mt-2 break-words text-ui-tiny text-status-danger">{error}</p>}
-  {result&&<p role="status" className="mt-2 flex flex-wrap items-center gap-1 text-ui-tiny text-status-success"><Check size={12}/>{tx('teamwf.child.inspection.queued.463cf7')}: {result.jobId}{result.sessionId&&<a href={'#/chat?session='+encodeURIComponent(result.sessionId)} className="underline">{tx('teamwf.open.session.777092')}</a>}</p>}
+  {result&&<p role="status" className="mt-2 flex flex-wrap items-center gap-1 text-ui-tiny text-status-success"><Check size={12}/>{tx('teamwf.child.inspection.queued.463cf7')}{result.sessionId&&<a href={'#/chat?session='+encodeURIComponent(result.sessionId)} className="underline">{tx('teamwf.open.session.777092')}</a>}</p>}
  </div>
 }
 function WorkerStep({step,job,ids,onCreated,index=0,agentNames}:{step:Step;job?:Job;ids:Record<string,string>;onCreated:()=>void;index?:number;agentNames?:Record<string,string>}){
  useLocale()
- const [showResult,setShowResult]=useState(false)
  const done=job?.status==='completed'
- const fileHash=job?.delegationPatchSha256
  const deps=(step.dependsOn||[])
  return <div className="relative rounded-xl border border-divider bg-white p-3">
   <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
@@ -92,27 +87,20 @@ function WorkerStep({step,job,ids,onCreated,index=0,agentNames}:{step:Step;job?:
    <span className={'shrink-0 rounded-md border px-2.5 py-1 text-ui-xs font-semibold '+stateClass(job?.status)}>{humanStatus(job?.status)}</span>
   </div>
   <p className="mt-2 break-words text-ui-sm font-medium text-ink-stone">
-   {tx('teamwf.assigned.ai.5f8d31')}: {agentNames?.[step.agentId||'']||step.agentId||job?.input?.agentId||'—'}
+   {tx('teamwf.assigned.ai.5f8d31')}: {agentNames?.[step.agentId||'']||'—'}
    {step.remoteWorker&&<span className="ml-2 rounded bg-surface-warm px-2 py-0.5 text-ui-tiny font-normal">{tx('teamwf.remote.c93f65')}</span>}
   </p>
   <div className="mt-2 flex flex-wrap items-center gap-1.5 text-ui-xs text-muted">
    {deps.length?<>{tx('teamwf.after.79ba5e')}: {deps.map((dep,index)=><span key={dep} className="inline-flex items-center gap-1 rounded bg-surface-soft px-1.5 py-1">
-     {index>0?', ':''}{dep}<span className={'size-1.5 rounded-full '+(Object.keys(ids).includes(dep)&&ids[dep]==='completed'?'bg-status-success':'bg-status-warning')}/>
+     {index>0?', ':''}<span className={'size-1.5 rounded-full '+(Object.keys(ids).includes(dep)&&ids[dep]==='completed'?'bg-status-success':'bg-status-warning')}/>
     </span>)}</>:<span>{tx('teamwf.no.prerequisites.f5d5aa')}</span>}
   </div>
   {job?.error&&<p role="alert" className="mt-2 break-words text-ui-tiny text-status-danger">{job.error}</p>}
-  {fileHash&&<p className="mt-2 break-all text-ui-micro text-muted">{tx('teamwf.frozen.patch.sha256.bc4015')}: {fileHash}</p>}
   {job?.input?.externalRuntime&&<ExternalContinuation job={job} onCreated={onCreated}/>}
-  {job?.result&&<button type="button" aria-expanded={showResult} onClick={()=>setShowResult(v=>!v)}
-   className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-ui-xs font-semibold text-brand-warm hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-offset-2">
-   <ShieldCheck size={16}/>{tx('teamwf.technical.receipt.d39eb0')} {showResult?'▴':'▾'}
-  </button>}
   {job?.input?.sessionId&&<a href={'#/chat?session='+encodeURIComponent(job.input.sessionId)}
    className="ml-2 mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-divider px-3 py-1 text-ui-xs font-medium text-ink-muted hover:bg-surface-soft focus-visible:outline-2 focus-visible:outline-offset-2">
    <MessageSquare size={16}/>{tx('teamwf.open.agent.conversation.70daec')}
   </a>}
-  {showResult&&job?.result&&<pre aria-label={tx('teamwf.raw.native.job.receipt.7a2980')} className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-surface-soft p-3 text-ui-xs leading-5">{JSON.stringify(job.result,null,2)}</pre>}
-  {job&&<details className="mt-2 text-ui-tiny text-muted"><summary className="cursor-pointer py-1 focus-visible:outline-2">{tx('teamwf.technical.job.id.67a187')}</summary><code className="break-all text-ui-tiny">{job.id}</code></details>}
   {done&&<span className="sr-only">{tx('teamwf.completed.1798b3')}</span>}
  </div>
 }
@@ -128,7 +116,6 @@ function TeamCard({team,summary,onCreated,initiallyOpen=false,agentNames}:{team:
  const records=fresh?new Map(details.value.jobs.map(j=>[j.id,j])):summary
  const statuses=Object.fromEntries(plan.map(step=>[step.id,records.get(step.jobId)?.status||'unknown']))
  const complete=plan.filter(step=>records.get(step.jobId)?.status==='completed').length
- const unknown=plan.filter(step=>!records.has(step.jobId)).length
  const review=classifyTeamReview(team)
  const reports=Array.isArray(team.result?.nodes)?team.result.nodes.filter(
   (node):node is Record<string,unknown>=>Boolean(node)&&typeof node==='object'&&!Array.isArray(node)
@@ -140,9 +127,8 @@ function TeamCard({team,summary,onCreated,initiallyOpen=false,agentNames}:{team:
  },[open,team.status,details.reload])
  return <div className="rounded-xl border border-divider bg-surface-muted p-4">
   <button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)} className="flex w-full min-w-0 justify-between gap-2 text-left">
-   <span className="min-w-0"><strong className="block break-words text-ui-base leading-6">{team.input?.goal||team.id}</strong>
-    <span className="mt-1 block text-ui-xs text-muted">{tx('teamwf.steps.finished.16afe9')} {complete}/{plan.length}
-     {unknown>0&&<> · {tx('teamwf.checking.97876b')} {unknown}</>}</span></span>
+   <span className="min-w-0"><strong className="block break-words text-ui-base leading-6">{team.input?.goal||tx('teamwf.what.the.agents.found.019898')}</strong>
+</span>
    <span className={'shrink-0 self-start rounded-lg border px-3 py-1.5 text-ui-xs font-semibold '+stateClass(team.status)}>{humanStatus(team.status)}</span>
   </button>
   <progress className="mt-3 block h-2 w-full accent-brand-warm" value={complete} max={Math.max(1,plan.length)}
@@ -150,13 +136,12 @@ function TeamCard({team,summary,onCreated,initiallyOpen=false,agentNames}:{team:
   {reports.length>0&&<section className="mt-4 rounded-xl border border-divider-warm bg-white p-4" aria-label={tx('teamwf.verified.worker.answers.c0a4d5')}>
    <div className="flex flex-wrap items-center justify-between gap-2">
     <h4 className="text-ui-base font-bold text-ink-soft">{tx('teamwf.what.the.agents.found.019898')}</h4>
-    <span className="text-ui-xs text-muted">{reports.length}{tx('teamwf.reports.81844a')}</span>
    </div>
    <p className="mt-1 text-ui-xs !leading-5 text-muted">{tx('teamwf.these.are.saved.worker.answers.the.0b925b')}</p>
    <div className="mt-3 space-y-3">
     {(showAllReports?reports:reports.slice(0,2)).map((report,index)=><article key={String(report.jobId||index)} className="rounded-lg border border-divider-quiet bg-surface-muted p-3">
-     <strong className="block text-ui-xs text-muted-strong">{agentNames?.[String(report.agentId||'')]||String(report.agentId|| (tx('teamwf.agent.5ce2e6')))}
-      {report.stepId?' · '+String(report.stepId):''}</strong>
+     <strong className="block text-ui-xs text-muted-strong">{agentNames?.[String(report.agentId||'')]||tx('teamwf.agent.5ce2e6')}
+ </strong>
      <p className="mt-2 whitespace-pre-wrap break-words text-ui-sm !leading-6 text-ink-stone">{String(report.answer)}</p>
     </article>)}
    </div>
@@ -190,13 +175,12 @@ function TeamCard({team,summary,onCreated,initiallyOpen=false,agentNames}:{team:
     <div className="mt-2 space-y-2">{graph.levels.map((level,i)=><div key={i}>
      {i>0&&<div className="mb-1 text-center text-muted">↓</div>}
      <div className="flex flex-wrap gap-2">{level.map(step=><div key={step.id} className={'min-w-28 flex-1 rounded-lg border p-2 '+stateClass(statuses[step.id])}>
-      <strong className="block break-all">{step.id} · {humanRole(step.profile)}</strong><span>{humanStatus(statuses[step.id])}</span><p className="break-all text-ui-micro">{(step.dependsOn||[]).join(', ')||'—'}</p></div>)}</div></div>)}</div>
-    {graph.unresolved.length>0&&<p role="alert" className="mt-2 text-status-warning-ink">{tx('teamwf.unresolved.dependency.records.1559bf')}: {graph.unresolved.map(s=>s.id).join(', ')}</p>}
+      <strong className="block break-all">{humanRole(step.profile)}</strong><span>{humanStatus(statuses[step.id])}</span></div>)}</div></div>)}</div>
+    {graph.unresolved.length>0&&<p role="alert" className="mt-2 text-status-warning-ink">{tx('teamwf.unresolved.dependency.records.1559bf')}</p>}
    </section>}
    {plan.map((step,index)=><WorkerStep key={step.id} index={index} agentNames={agentNames} step={step} job={records.get(step.jobId)} ids={statuses} onCreated={onCreated}/>)}
    <p className="mt-2 text-ui-micro text-muted">{tx('teamwf.states.come.from.persisted.worker.jobs.488071')}</p>
    {team.error&&<p role="alert" className="text-ui-tiny text-status-danger">{team.error}</p>}
-   <span className="block break-all font-mono text-ui-micro text-muted">{team.id}</span>
   </div>}
  </div>
 }
