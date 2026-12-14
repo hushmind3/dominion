@@ -71,7 +71,7 @@ export function CloudLinkPanel({token}:{token:string}){
   setBusy(true);setMessage('')
   try{
    const result=await post<{message?:string;version?:number}>('/api/cloud-link/sync',{})
-   setMessage((result.message||tx('cloudlink.synced.105e84'))+(result.version?' · v'+result.version:''))
+   setMessage(result.message||tx('cloudlink.synced.105e84'))
    await load()
   }catch(error){setMessage((error as Error).message)}finally{setBusy(false)}
  }
@@ -90,20 +90,20 @@ export function CloudLinkPanel({token}:{token:string}){
     </label>
     <label className="flex items-start gap-2">
      <input type="checkbox" className="mt-0.5" disabled={busy} checked={status.sync_enabled} onChange={event=>void toggle('sync',event.target.checked)}/>
-     <span><strong>{tx('cloudlink.sync.conversations.and.settings.dc56ca')}</strong><br/><span className="text-muted">{tx('cloudlink.current.v.v0.last.v1.0751a2', {v0: status.last_version, v1: when(status.last_sync_at)})}{status.sync_enabled?'':tx('cloudlink.auto.sync.off.d00cf7')}</span></span>
+     <span><strong>{tx('cloudlink.sync.conversations.and.settings.dc56ca')}</strong><br/><span className="text-muted">{tx('cloudlink.current.v.v0.last.v1.0751a2', {v1: when(status.last_sync_at)})}{status.sync_enabled?'':tx('cloudlink.auto.sync.off.d00cf7')}</span></span>
     </label>
    </div>
    <div className="mt-2 flex flex-wrap items-center gap-2">
     <button type="button" disabled={busy} onClick={()=>void syncNow()} className="rounded-lg border px-3 py-2 disabled:opacity-50">{busy?tx('cloudlink.working.24cd06'):tx('cloudlink.sync.now.c20efc')}</button>
-    <span className="text-muted">{tx('cloudlink.device.id.v0.v1.d75f91', {v0: status.device_id.slice(0,10), v1: status.device_name})}</span>
+    <span className="text-muted">{tx('cloudlink.device.id.v0.v1.d75f91', {v1: status.device_name})}</span>
    </div>
    {status.devices.length>0&&<div className="mt-2 rounded-lg border border-divider-soft p-2">
-    <strong>{tx('cloudlink.devices.on.this.account.v0.v1.5892ce', {v0: status.devices.filter(device=>device.online).length, v1: status.devices.length})}</strong>
+    <strong>{tx('cloudlink.devices.on.this.account.v0.v1.5892ce')}</strong>
     <ul className="mt-1 space-y-1">
      {status.devices.map(device=><li key={device.device_id} className="flex flex-wrap items-center gap-2">
       <span className={device.online?'text-brand-hover':'text-muted'}>●</span>
       <span className="font-semibold">{device.name||device.platform}</span>
-      <span className="text-muted">{device.device_id.slice(0,8)} · {device.online?tx('cloudlink.online.70716b'):tx('cloudlink.offline.7e422c')} {tx('cloudlink.v0.models.63d9f7', {v0: device.models.length})}</span>
+      <span className="text-muted">{device.online?tx('cloudlink.online.70716b'):tx('cloudlink.offline.7e422c')}</span>
      </li>)}
     </ul>
    </div>}

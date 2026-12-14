@@ -222,9 +222,6 @@ export function ModelPicker({
                 {t('picker.freeOnly')}
               </label>
               <button type="button" aria-label={tx('model.refreshList')} title={tx('model.refreshList')} disabled={loading} onClick={()=>void (catalogue??ownCatalogue).reload()} className="rounded p-1 hover:bg-surface-warm disabled:opacity-50"><RefreshCw size={12} className={loading?'animate-spin':''}/></button>
-              <span>
-                {t('picker.count', { shown: filtered.length, total: models.length })}
-              </span>
             </div>
           </div>,
           document.body,

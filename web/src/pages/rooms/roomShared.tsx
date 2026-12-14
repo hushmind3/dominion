@@ -81,8 +81,8 @@ export function Avatar({agent,owner=false,size='normal',index=0,className=''}:{a
 export function DialogHeader({eyebrow,title,onClose,disabled=false}:{eyebrow:string;title:string;onClose:()=>void;disabled?:boolean}){
  return <div className="flex items-center justify-between border-b border-divider-quiet px-[27px] py-6"><div><span className={eyebrowCls}>{eyebrow}</span><h2 className="m-0 text-muted-placeholder">{title}</h2></div><Button size="icon" variant="ghost" aria-label={t('rooms.close')} onClick={onClose} disabled={disabled}><X size={18}/></Button></div>
 }
-export function RosterHeading({title,meta,className=''}:{title:string;meta:string;className?:string}){
- return <div className={'flex items-center justify-between pt-1 text-ui-sm text-muted'+(className?' '+className:'')}><strong>{title}</strong><span className="text-ui-xs text-muted">{meta}</span></div>
+export function RosterHeading({title,meta,className=''}:{title:string;meta?:string;className?:string}){
+ return <div className={'flex items-center justify-between pt-1 text-ui-sm text-muted'+(className?' '+className:'')}><strong>{title}</strong>{meta&&<span className="text-ui-xs text-muted">{meta}</span>}</div>
 }
 export function SettingCheck({checked,onChange,disabled,title,description}:{checked:boolean;onChange:(checked:boolean)=>void;disabled?:boolean;title:string;description:string}){
  return <label className="flex items-start gap-2"><input type="checkbox" className="mt-[3px] accent-brand" checked={checked} onChange={e=>onChange(e.target.checked)} disabled={disabled}/><span className="flex flex-col gap-1"><strong className="text-ui-micro font-semibold text-muted">{title}</strong><small className="text-ui-micro leading-[1.7] text-muted">{description}</small></span></label>

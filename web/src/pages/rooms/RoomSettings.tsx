@@ -24,14 +24,14 @@ export function RoomSettings({value,onChange,agents,providers,disabled=false,lay
   <FormField label={t('rooms.name')}><TextInput value={value.name} onChange={e=>onChange({...value,name:e.target.value})} placeholder={t('rooms.namePlaceholder')} disabled={disabled}/></FormField>
   <FormField label={t('rooms.topic')}><TextArea rows={2} value={value.topic} onChange={e=>onChange({...value,topic:e.target.value})} placeholder={t('rooms.topicPlaceholder')} disabled={disabled}/></FormField>
   <FormField label={t('rooms.ownerName')}><TextInput value={value.ownerName} onChange={e=>onChange({...value,ownerName:e.target.value})} placeholder={t('rooms.me')} disabled={disabled}/></FormField>
-  <RosterHeading title={t('rooms.roster')} meta={t('rooms.rosterCount',{count:value.agentIds.length,max:MAX_ROOM_PARTICIPANTS})} className={layout==='grid'?'col-span-full':''}/>
+  <RosterHeading title={t('rooms.roster')} className={layout==='grid'?'col-span-full':''}/>
   <div className={'-mt-2 grid gap-[5px] overflow-auto '+(layout==='grid'?'col-span-full max-h-[220px] grid-cols-3 max-[840px]:grid-cols-2':'max-h-[255px]')}>{agents.map((agent,index)=>{const checked=value.agentIds.includes(agent.id);const unavailable=disabled||(!checked&&value.agentIds.length>=MAX_ROOM_PARTICIPANTS);return <label key={agent.id} className={'flex min-h-11 cursor-pointer flex-row items-center gap-[9px] rounded-[9px] border px-2.5 py-2 '+(checked?'border-divider-warm bg-surface-active':'border-divider bg-surface')}><input type="checkbox" className="size-4 shrink-0 accent-brand" checked={checked} disabled={unavailable} onChange={()=>toggle(agent.id)}/><Avatar agent={agent} size="small" index={index}/><span className="flex min-w-0 flex-1 flex-col gap-px"><strong className="text-ui-xs font-semibold text-muted-strong">{agent.name}</strong><small className={'truncate text-ui-tiny text-muted '+(layout==='grid'?'max-w-[170px]':'max-w-[185px]')}>{[providers.find(provider=>provider.id===agent.providerId)?.name||agent.providerId,agent.model].filter(Boolean).join(' · ')||t('rooms.defaultModel')}</small></span>{checked&&<Check size={14} className="text-muted"/>}</label>})}{!agents.length&&<p className={noteCls}>{t('rooms.noAgents')}</p>}</div>
   <FormField label={t('rooms.mode')}><SelectInput value={value.routingMode} onChange={e=>onChange({...value,routingMode:e.target.value as RoutingMode})} disabled={disabled}>{Object.entries(modes).map(([key,item])=><option key={key} value={key}>{t(item.label)}</option>)}</SelectInput><small className={noteCls}>{t(modes[value.routingMode].description)}</small></FormField>
   <FormField label={t('rooms.reasoning')} hint={t('rooms.reasoningHint')}><ReasoningSelect value={value.reasoningEffort} onChange={reasoningEffort=>onChange({...value,reasoningEffort})} defaultLabel={t('rooms.reasoningDefault')} disabled={disabled}/></FormField>
   <SettingCheck checked={value.autoLearning} onChange={autoLearning=>onChange({...value,autoLearning})} disabled={disabled} title={t('rooms.autoLearn')} description={t('rooms.autoLearnDesc')}/>
   <RoomModelPicker value={value.models} onChange={models=>onChange({...value,models})} providers={providers} disabled={disabled}/>
   <SettingCheck checked={value.autoModels} onChange={autoModels=>onChange({...value,autoModels})} disabled={disabled} title={t('rooms.autoModels')} description={value.models.length?t('rooms.autoModelsOverridden'):t('rooms.autoModelsDesc')}/>
-  {sharesOneRoute&&<p className="-mt-1.5 mb-0 text-ui-micro leading-[1.65] text-brand-warm">{t('rooms.modelsShareOne',{count:value.agentIds.length})}</p>}
+  {sharesOneRoute&&<p className="-mt-1.5 mb-0 text-ui-micro leading-[1.65] text-brand-warm">{t('rooms.modelsShareOne')}</p>}
   <SettingCheck checked={value.toolsEnabled} onChange={toolsEnabled=>onChange({...value,toolsEnabled})} disabled={disabled} title={t('rooms.tools')} description={t('rooms.toolsDesc')}/>
  </div>
 }
@@ -74,7 +74,7 @@ export function RoomModelPicker({value,onChange,providers,disabled=false}:{value
  const picked=value.filter(item=>item.providerId===providerId).length
  const currentProvider=available.find(provider=>provider.id===providerId)
  return <div className="col-span-full flex flex-col gap-2">
-  <RosterHeading title={t('rooms.models')} meta={t('rooms.modelsSelected',{count:value.length})}/>
+  <RosterHeading title={t('rooms.models')}/>
   <small className={noteCls}>{t('rooms.modelsDesc')}</small>
   {value.length
    ? <div className="flex max-h-[132px] flex-wrap gap-1 overflow-auto p-px" role="list" aria-label={t('rooms.modelsActive')}>

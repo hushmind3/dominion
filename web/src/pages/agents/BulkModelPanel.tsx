@@ -21,11 +21,6 @@ export function BulkModelPanel({ agents, enabledProviders, selected, setSelected
   <Panel className="mb-6 grid gap-4 p-5">
     <Subheading
       title={t('agents.bulk.title')}
-      extra={
-        <span className="text-ui-micro font-bold uppercase tracking-widest text-muted">
-          {t('agents.selectedCount', { total: agents.length, selected: selected.length })}
-        </span>
-      }
     />
     <p>
       {t('agents.bulk.desc')}

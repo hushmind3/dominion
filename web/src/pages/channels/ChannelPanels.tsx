@@ -151,7 +151,7 @@ export function ChannelEditor({editor,saving,error,rooms,agents,providers,onClos
        <option value="">{entry.requiresRoom?t('conn.pickRoom'):t('conn.singleAgent')}</option>
        {rooms.map(room=><option value={room.id} key={room.id}
         disabled={!!entry.maxRoomParticipants&&(room.agentIds?.length||0)>entry.maxRoomParticipants}>
-        {t('conn.dlg.roomOption',{name:room.name,count:room.agentIds?.length||0})}
+        {t('conn.dlg.roomOption',{name:room.name})}
        </option>)}
       </SelectInput>
      </FormField>

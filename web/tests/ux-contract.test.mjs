@@ -977,3 +977,23 @@ test('stage27 consumer id and number guards',()=>{
  const sections=read('../src/features/models/modelHubSections.tsx')
  assert.doesNotMatch(sections,/registeredList',\{count|models\.perMinute|recognized',\{count/)
 })
+
+// Front stage28: cloud devices, model picker/explorer, memory, bulk agents,
+// channel routing and room settings show no device ids, sync versions or
+// count numbers (downloads, likes, selected, roster, remaining).
+test('stage28 consumer id and number guards',()=>{
+ const cloud=read('../src/components/CloudLinkPanel.tsx')
+ assert.doesNotMatch(cloud,/device_id\.slice|status\.last_version|result\.version|devices\.filter\(device=>device\.online\)\.length|device\.models\.length/)
+ const picker=read('../src/components/ModelPicker.tsx')
+ assert.doesNotMatch(picker,/picker\.count/)
+ const explorer=read('../src/components/modelExplorerSearch.tsx')
+ assert.doesNotMatch(explorer,/compactNumber|resultCount',\{count|ui\.browse',\{count|models\.more',\{count|ui\.formats',\{count|quantCount|\{detail\.id\}<\/div>/)
+ const memory=read('../src/pages/Memory.tsx')
+ assert.doesNotMatch(memory,/memory\.count',\{count|memory\.showMore',\{count/)
+ const bulk=read('../src/pages/agents/BulkModelPanel.tsx')
+ assert.doesNotMatch(bulk,/agents\.selectedCount/)
+ const channels=read('../src/pages/channels/ChannelPanels.tsx')
+ assert.doesNotMatch(channels,/conn\.dlg\.roomOption',\{name:room\.name,count/)
+ const rooms=read('../src/pages/rooms/RoomSettings.tsx')
+ assert.doesNotMatch(rooms,/rooms\.rosterCount|rooms\.modelsSelected|modelsShareOne',\{count/)
+})

@@ -119,7 +119,7 @@ export function MemoryPage(){
     <p className="mt-4 text-sm text-muted">{t('memory.note')}</p>
    </Panel>}
    <div>
-    <Subheading title={t('memory.count',{count:filtered.length})}/>
+    <Subheading title={t('memory.count')}/>
     <div className="mb-4 grid gap-2">
      <TextInput aria-label={t('memory.searchAria')} value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('memory.search')}/>
      <Folded summaryClassName="cursor-pointer text-ui-xs text-muted" label={tx('mempg.more.744c6c')}><div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -140,7 +140,7 @@ export function MemoryPage(){
      <MemoryTransitionHistory id={m.id}/>
      </Folded>
     </article>)}</div>
-    {filtered.length>visibleLimit&&<Button variant="secondary" className="w-full" onClick={()=>setVisibleLimit(value=>value+40)}>{t('memory.showMore',{count:filtered.length-visibleLimit})}</Button>}
+    {filtered.length>visibleLimit&&<Button variant="secondary" className="w-full" onClick={()=>setVisibleLimit(value=>value+40)}>{t('memory.showMore')}</Button>}
     {!filtered.length&&<Panel className="p-6 text-center text-sm text-muted">{memories.loading?t('memory.loading'):t('memory.empty')}</Panel>}
    </div>
   </div>
