@@ -264,7 +264,8 @@ test('catalog is a quiet ranked list, not a stuffed card grid',()=>{
 // usable while jobs run; the tray renders nothing when idle, one line
 // while active, and active-first rows only when expanded.
 test('background tray stays quiet and chat-first',()=>{
- const tray=read('../src/components/BackgroundTray.tsx')
+ const trayJobs=readFileSync(new URL('../src/components/backgroundTrayJobs.ts',import.meta.url),'utf8')
+const tray=read('../src/components/BackgroundTray.tsx')+'\n'+trayJobs
  assert.match(tray,/if\(running===0&&pending===0&&needsYou===0&&recentDone===0&&recentFailed===0&&!outcome\)return null/)
  assert.match(tray,/bgtray.done.e9b450/)
  assert.match(tray,/outcome!=='done'/) // only done self-clears
@@ -701,4 +702,28 @@ test('stage13 shared UI pattern guards',()=>{
   '../src/components/SearchConnectPanel.tsx','../src/components/SessionProfilesPanel.tsx']){
   assert.match(read(file),/<SectionCard>/,`${file}: uses SectionCard`)
  }
+})
+
+// Front stage14: large files split into components. Rooms (611),
+// Channels (375) and BackgroundTray (390) shed their sub-components /
+// job helpers; the parents stay under the ratchet line budget and the
+// extracted pieces are the ones actually imported.
+test('stage14 large file split guards',()=>{
+ const rooms=read('../src/pages/Rooms.tsx')
+ assert.ok(rooms.split('\n').length<450,'Rooms parent under 450 lines')
+ assert.match(rooms,/from '\.\/rooms\/RoomSettings'/,'Rooms imports RoomSettings')
+ assert.match(rooms,/from '\.\/rooms\/RoomTranscript'/,'Rooms imports RoomTranscript')
+ assert.match(read('../src/pages/rooms/RoomSettings.tsx'),/export function RoomSettings\b/)
+ assert.match(read('../src/pages/rooms/RoomSettings.tsx'),/export function RoomModelPicker\b/)
+ assert.match(read('../src/pages/rooms/RoomTranscript.tsx'),/export function TranscriptMessage\b/)
+ assert.match(read('../src/pages/rooms/RoomTranscript.tsx'),/export function RoomActivity\b/)
+ const channels=read('../src/pages/Channels.tsx')
+ assert.ok(channels.split('\n').length<220,'Channels parent under 220 lines')
+ assert.match(channels,/from '\.\/channels\/ChannelPanels'/,'Channels imports ChannelPanels')
+ assert.match(read('../src/pages/channels/ChannelPanels.tsx'),/export function ChannelCard\b/)
+ assert.match(read('../src/pages/channels/ChannelPanels.tsx'),/export function ChannelEditor\b/)
+ const tray=read('../src/components/BackgroundTray.tsx')
+ assert.ok(tray.split('\n').length<330,'BackgroundTray parent under 330 lines')
+ assert.match(tray,/from '\.\/backgroundTrayJobs'/,'tray imports job helpers')
+ assert.match(read('../src/components/backgroundTrayJobs.ts'),/export const rank\b/)
 })

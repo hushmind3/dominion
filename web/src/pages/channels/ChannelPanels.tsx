@@ -1,0 +1,226 @@
+import {
+ Activity,Blocks,Check,ExternalLink,
+ Link2,LoaderCircle,MessageCircle,Plus,
+ Send,Settings2,ShieldCheck,Trash2,UsersRound,X,
+} from 'lucide-react'
+import {DialogBackdrop,DialogPanel} from '../../components/Dialog'
+import {StatusPill} from '../../components/StatusPill'
+import {Button,TextInput,SelectInput} from '../../components/Primitives'
+import {Action,FormField,Notice,Panel} from '../../components/UI'
+import {t,useLocale,type LocaleKey} from '../../i18n'
+import {tx} from '../../i18n/uiExtra'
+import {
+ type ChannelEntry,type ChannelBinding,type ChannelDraft,
+ channelDraftMissing,channelStatusTone,
+} from '../../utils/connectionState'
+
+export type Editor={entry:ChannelEntry;record:ChannelDraft}
+export const channelIcons:Record<string,typeof MessageCircle>={
+ discord:MessageCircle,telegram:Send,slack:Blocks,whatsapp:MessageCircle,
+ signal:ShieldCheck,teams:UsersRound,matrix:Blocks,webhook:Link2,
+}
+
+export const statusKeys:Record<string,LocaleKey>={
+ connected:'conn.status.connected',outbound_ready:'conn.status.outbound_ready',
+ sync_disabled:'conn.status.sync_disabled',webhook_ready:'conn.status.webhook_ready',
+ starting:'conn.status.starting',reconnecting:'conn.status.reconnecting',
+ error:'conn.status.error',disabled:'conn.status.disabled',
+ not_started:'conn.status.not_started',stopped:'conn.status.stopped',
+}
+export function statusText(status:string){
+ return statusKeys[status]?t(statusKeys[status]):t('st.unknown')
+}
+export function ChannelHealth({channel}:{channel:ChannelBinding}){
+ const tone=channelStatusTone(channel)
+ const colors={
+  online:'border-status-success/30 bg-status-success-surface text-status-success',
+  pending:'border-status-warning/40 bg-status-warning-surface text-status-warning-ink',
+  error:'border-status-danger/30 bg-status-danger-surface text-status-danger',
+  disabled:'border-divider bg-surface-warm text-muted-strong',
+ }
+ return <span role="status" className={'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-ui-tiny font-medium '+colors[tone]}>
+  <span className={'size-1.5 rounded-full '+(tone==='online'?'bg-status-success':tone==='error'?'bg-status-danger':tone==='pending'?'bg-status-warning':'bg-muted-faint')}/>
+  {statusText(channel.status)}
+ </span>
+}
+export type CardProps={
+ entry:ChannelEntry;bindings:ChannelBinding[];rooms:any[];
+ probe:Record<string,string>;probing:string|null;deleting:string|null;
+ onEdit:(entry:ChannelEntry,channel?:ChannelBinding)=>void;
+ onCreate:(entry:ChannelEntry)=>void;
+ onDiagnose:(id:string)=>void;onRemove:(channel:ChannelBinding)=>void;
+}
+export function ChannelCard({entry,bindings,rooms,probe,probing,deleting,onEdit,onCreate,onDiagnose,onRemove}:CardProps){
+ const Icon=channelIcons[entry.id.toLowerCase()]||MessageCircle
+ return <Panel className="flex min-w-0 flex-col gap-3 rounded-2xl border border-divider bg-white p-4 sm:p-5">
+  <div className="flex min-w-0 items-start gap-3">
+   <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-subtle text-brand"><Icon size={22}/></div>
+   <div className="min-w-0 flex-1">
+    <h3 className="m-0 break-words text-ui-body font-bold text-ink">{entry.name}</h3>
+    <p className="mt-1 break-words text-xs leading-5 text-muted">{entry.description}</p>
+   </div>
+   <StatusPill status={entry.available?'available':'planned'}>
+    {entry.available?t('conn.available'):t('conn.unavailable')}
+   </StatusPill>
+  </div>
+  <div className="flex min-h-6 flex-wrap gap-1.5">
+   {entry.features.map(feature=><span key={feature} className="rounded-md bg-surface-soft px-2 py-1 text-ui-micro text-muted-placeholder">{feature}</span>)}
+   <span className="rounded-md bg-surface-soft px-2 py-1 text-ui-micro text-muted-placeholder">{entry.mode==='outbound'?t('conn.outboundOnly'):entry.mode}</span>
+  </div>
+  {bindings.length>0&&<div className="grid gap-2 border-t border-divider-soft pt-3">
+   {bindings.map(channel=><div key={channel.id} className="min-w-0 rounded-xl border border-divider bg-surface-soft p-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+     <strong className="min-w-0 break-words text-ui-xs font-semibold text-ink-soft">{channel.name}</strong>
+     <ChannelHealth channel={channel}/>
+    </div>
+    <div className="mt-1 grid gap-1 text-ui-tiny leading-5 text-muted">
+     {channel.roomId&&<span className="break-words">{t('conn.room')} · {rooms.find(room=>room.id===channel.roomId)?.name||t('conn.roomDeleted')}</span>}
+     {entry.mode==='outbound'&&(channel.chatId||channel.channelId)&&<span className="break-all">{t('conn.target')} · {channel.chatId||channel.channelId}</span>}
+     {!channel.configured&&channel.missing?.length? <span className="break-words text-status-warning-ink">{channel.missing.join(', ')}</span>:null}
+     {channel.runtimeError&&<span className="break-words text-status-danger" role="alert">{channel.runtimeError}</span>}
+     {entry.mode==='outbound'&&channel.delivery&&<span>{t('conn.delivery',{pending:channel.delivery.pending??0,sending:channel.delivery.sending??0,sent:channel.delivery.sent??0,review:channel.delivery.needsReview??0})}</span>}
+     {entry.mode==='outbound'&&channel.delivery?.lastError&&<span className="break-words text-status-danger">{t('conn.lastError')} · {channel.delivery.lastError}</span>}
+     {probe[channel.id]&&<span role="status" className="break-words font-medium text-brand-hover">{probe[channel.id]}</span>}
+    </div>
+    <div className="mt-2 flex flex-wrap justify-end gap-1 border-t border-divider pt-2">
+     <Button size="sm" variant="ghost" onClick={()=>onEdit(entry,channel)} aria-label={t('conn.dlg.settings')+' '+channel.name}>
+      <Settings2 size={14}/>{t('conn.dlg.settings')}
+     </Button>
+     <Button size="sm" variant="ghost" disabled={probing===channel.id} onClick={()=>onDiagnose(channel.id)} aria-label={t('conn.dlg.diagnose')+' '+channel.name}>
+      {probing===channel.id?<LoaderCircle size={14} className="animate-spin"/>:<Activity size={14}/>}
+      {t('conn.dlg.diagnose')}
+     </Button>
+     <Button size="sm" variant="ghost" disabled={deleting===channel.id} className="text-status-danger" onClick={()=>onRemove(channel)} aria-label={t('conn.dlg.delete')+' '+channel.name}>
+      {deleting===channel.id?<LoaderCircle size={14} className="animate-spin"/>:<Trash2 size={14}/>}
+      {t('conn.dlg.delete')}
+     </Button>
+    </div>
+   </div>)}
+  </div>}
+  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider-soft pt-3">
+   {entry.docs?<a href={entry.docs} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-hover">
+    {t('conn.docs')}<ExternalLink size={13}/>
+   </a>:null}
+   {entry.available?<Button size="sm" variant="secondary" onClick={()=>onCreate(entry)}>
+    <Plus size={15}/>{bindings.length?t('conn.addAccount'):t('conn.setup')}
+   </Button>:<span className="rounded-lg bg-status-warning-surface px-2.5 py-1.5 text-ui-tiny text-status-warning-ink">{t('conn.noCode')}</span>}
+  </div>
+ </Panel>
+}
+
+export type EditorProps={
+ editor:Editor;saving:boolean;error:string;rooms:any[];agents:any[];providers:any[];
+ onClose:()=>void;onSave:()=>void;onUpdate:(record:ChannelDraft)=>void;
+}
+export function ChannelEditor({editor,saving,error,rooms,agents,providers,onClose,onSave,onUpdate}:EditorProps){
+ useLocale()
+ const {entry,record}=editor
+ const set=(key:string,value:unknown)=>onUpdate({...record,[key]:value})
+ const missing=channelDraftMissing(entry,record)
+ const invalidRoom=Boolean(entry.maxRoomParticipants&&record.roomId&&rooms.some(room=>
+  room.id===record.roomId&&(room.agentIds?.length||0)>entry.maxRoomParticipants!))
+ const valid=!missing.length&&!invalidRoom
+ return <DialogBackdrop onDismiss={()=>{if(!saving)onClose()}}>
+  <DialogPanel size="wide">
+   <div className="flex items-start justify-between gap-3 border-b border-divider-soft p-5">
+    <div className="min-w-0">
+     <small className="text-ui-micro font-semibold tracking-widest text-muted">{entry.name.toUpperCase()} · CHANNEL</small>
+     <h2 className="mt-1 text-lg font-bold text-ink">{record.id?t('conn.edit'):t('conn.new')}</h2>
+     <p className="mt-1 text-xs leading-5 text-muted">{entry.description}</p>
+    </div>
+    <Button size="icon" variant="ghost" disabled={saving} onClick={onClose} aria-label={t('conn.cancel')}><X size={18}/></Button>
+   </div>
+   <div className="grid max-h-[65vh] gap-5 overflow-y-auto p-5">
+    <div className="grid gap-3">
+     <h3 className="text-ui-sm font-bold text-ink-soft">{tx('chanpg.connection.details.d65947')}</h3>
+     <FormField label={t('conn.name')}><TextInput autoFocus value={String(record.name||'')} onChange={e=>set('name',e.target.value)}/></FormField>
+     {entry.fields.map(field=><FormField key={field.key}
+       label={field.label+(field.required?' *':'')}
+       hint={field.type==='secret'&&record.id&&record.credentialsPresent?.[field.key]?t('conn.dlg.secretHint'):undefined}>
+      <TextInput type={field.type==='secret'?'password':field.type==='url'?'url':'text'}
+       autoComplete={field.type==='secret'?'new-password':undefined}
+       value={String(record[field.key]||'')}
+       placeholder={field.placeholder||''}
+       onChange={e=>set(field.key,e.target.value)}/>
+     </FormField>)}
+    </div>
+    <div className="grid gap-3 border-t border-divider-soft pt-4">
+     <h3 className="text-ui-sm font-bold text-ink-soft">{tx('chanpg.destination.and.routing.fb4533')}</h3>
+     <FormField label={entry.requiresRoom?t('conn.roomOrAgent'):t('conn.replyMode')}>
+      <SelectInput value={record.roomId||''} onChange={e=>set('roomId',e.target.value)}>
+       <option value="">{entry.requiresRoom?t('conn.pickRoom'):t('conn.singleAgent')}</option>
+       {rooms.map(room=><option value={room.id} key={room.id}
+        disabled={!!entry.maxRoomParticipants&&(room.agentIds?.length||0)>entry.maxRoomParticipants}>
+        {t('conn.dlg.roomOption',{name:room.name,count:room.agentIds?.length||0})}
+       </option>)}
+      </SelectInput>
+     </FormField>
+     {record.roomId&&<div className="flex gap-2 rounded-xl border border-divider bg-surface-soft p-3 text-xs leading-5 text-muted">
+      <UsersRound size={16} className="shrink-0"/><div><strong>{t('conn.roomNote')}</strong><p>{entry.maxRoomParticipants?t('conn.dlg.maxParticipants',{count:entry.maxRoomParticipants}):entry.mode==='outbound'?t('conn.dlg.outboundNote'):t('conn.dlg.roomPolicyNote')}</p></div>
+     </div>}
+     {record.roomId&&entry.mode!=='outbound'&&<FormField label={t('conn.policy')}>
+      <SelectInput value={record.roomPolicy||'all_or_named'} onChange={e=>set('roomPolicy',e.target.value)}>
+       <option value="all_or_named">{t('conn.dlg.policyAll')}</option>
+       <option value="named_only">{t('conn.dlg.policyNamed')}</option>
+       <option value="round_robin">{t('conn.dlg.policyRound')}</option>
+      </SelectInput>
+     </FormField>}
+     {entry.mode!=='outbound'&&<>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+       <FormField label={t('conn.agent')}><SelectInput value={record.agentId||''} onChange={e=>set('agentId',e.target.value)}>
+        <option value="">{t('conn.dlg.pickAgent')}</option>{agents.map(agent=><option value={agent.id} key={agent.id}>{agent.name}</option>)}
+       </SelectInput></FormField>
+       <FormField label={t('conn.provider')}><SelectInput value={record.providerId||''} onChange={e=>set('providerId',e.target.value)}>
+        <option value="">{t('conn.dlg.agentDefault')}</option>{providers.map(provider=><option value={provider.id} key={provider.id}>{provider.name}</option>)}
+       </SelectInput></FormField>
+      </div>
+      <FormField label={t('conn.model')}><TextInput value={record.model||''} placeholder={t('conn.dlg.agentDefaultModel')} onChange={e=>set('model',e.target.value)}/></FormField>
+      <label className="flex items-center gap-2 text-ui-xs text-ink-warm">
+       <TextInput type="checkbox" checked={record.mentionOnly!==false} onChange={e=>set('mentionOnly',e.target.checked)}/>{t('conn.mentionOnly')}
+      </label>
+     </>}
+    </div>
+    <div className="grid gap-3 border-t border-divider-soft pt-4">
+     <h3 className="text-ui-sm font-bold text-ink-soft">{tx('chanpg.delivery.options.9d5d9c')}</h3>
+     {entry.id==='discord'&&<>
+      <label className="flex items-center gap-2 text-ui-xs text-ink-warm">
+       <TextInput type="checkbox" checked={Boolean(record.replyMentionBots)} onChange={e=>set('replyMentionBots',e.target.checked)}/>{t('conn.dlg.discordMention')}
+      </label>
+      <label className="flex items-center gap-2 text-ui-xs text-ink-warm">
+       <TextInput type="checkbox" checked={Boolean(record.toolsEnabled)} onChange={e=>set('toolsEnabled',e.target.checked)}/>{t('conn.dlg.discordTools')}
+      </label>
+     </>}
+     {record.roomId&&<label className="flex items-center gap-2 text-ui-xs text-ink-warm">
+      <TextInput type="checkbox" checked={Boolean(record.syncRoomMessages)} onChange={e=>set('syncRoomMessages',e.target.checked)}/>{t('conn.dlg.syncRoom')}
+     </label>}
+     <label className="flex items-center gap-2 rounded-xl border border-divider bg-surface-soft p-3 text-ui-xs font-semibold text-ink-soft">
+      <TextInput type="checkbox" checked={Boolean(record.enabled)} onChange={e=>set('enabled',e.target.checked)}/>{t('conn.enable')}
+     </label>
+    </div>
+    {record.webhookPath&&<div className="rounded-xl bg-surface-soft p-3 text-xs text-ink-warm">
+     <strong className="block">{t('conn.webhook')}</strong><code className="block break-all">{record.webhookPath}</code>
+     <small>{t('conn.dlg.webhookNote')}</small>
+    </div>}
+    {entry.instructions?.length?<details className="rounded-xl border border-divider p-4 text-xs leading-6">
+     <summary className="cursor-pointer font-bold">{t('conn.instructions')}</summary>
+     <ol className="mt-2 list-decimal space-y-1 pl-5">{entry.instructions.map((line,index)=><li key={index}>{line}</li>)}</ol>
+     {entry.docs&&<a href={entry.docs} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 font-semibold text-brand-hover">{t('conn.openDocs')}<ExternalLink size={13}/></a>}
+    </details>:null}
+   </div>
+   {error&&<div className="px-5"><Notice message={error}/></div>}
+   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider-soft px-5 py-4">
+    <span role="status" className="text-ui-tiny text-muted">
+     {missing.length?tx('chanpg.required.fields.missing.d5a84d'):invalidRoom?tx('chanpg.room.capacity.exceeded.0e906c'):''}
+    </span>
+    <div className="flex gap-2">
+     <Action variant="secondary" onClick={onClose} disabled={saving}>{t('conn.cancel')}</Action>
+     <Action onClick={onSave} disabled={saving||!valid}>
+      {saving?<LoaderCircle size={16} className="animate-spin"/>:<Check size={16}/>}
+      {t('conn.save')}
+     </Action>
+    </div>
+   </div>
+  </DialogPanel>
+ </DialogBackdrop>
+}
+

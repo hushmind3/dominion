@@ -5,119 +5,25 @@ import {matchesRoomRefresh,type RefreshScope} from '../refreshEvents'
 import {ExecutionPermissions} from '../components/ExecutionPermissions'
 import {createPortal} from 'react-dom'
 import {useAnchoredPanel} from '../hooks/useAnchoredPanel'
-import {groupChatTurns,chatTurnText} from '../utils/chatTurns'
+import {groupChatTurns} from '../utils/chatTurns'
 import {conversationThinking} from '../conversationPreferences'
-import {TeamWorkflowPanel} from '../components/TeamWorkflowPanel'
 import {RoomTeamLauncher} from '../components/RoomTeamLauncher'
 import {formatRunEventDetail} from '../runEventPresentation'
-import {ExecutionInsights,ExecutionRecord,ToolActivity} from '../components/ExecutionInsights'
-import {RoomConflictSummary} from '../components/RoomConflictSummary'
-import {useOwnerProfile} from '../components/OwnerProfile'
 import {useTranscriptScroll} from '../hooks/useTranscriptScroll'
 import {clipboardImageFiles} from '../utils/clipboardImages'
-import {useCallback,useEffect,useMemo,useRef,useState,type ChangeEvent,type ClipboardEvent,type FormEvent,type ReactNode} from 'react'
-import {Activity,ArrowDown,ArrowRight,ArrowUp,AtSign,BookOpenText,Check,ChevronDown,Copy,FileText,Hash,LoaderCircle,Menu,Paperclip,Settings,Plus,RefreshCw,RotateCcw,Settings2,ShieldCheck,Square,TerminalSquare,Trash2,UserRound,UsersRound,X} from 'lucide-react'
-import {get,post,del,resolveApproval,uploadAttachment,type Agent,type Attachment,type ChatMessage,type ModelOption,type Provider} from '../api'
+import {useCallback,useEffect,useMemo,useRef,useState,type ChangeEvent,type ClipboardEvent,type FormEvent} from 'react'
+import {Activity,ArrowDown,ArrowUp,AtSign,BookOpenText,Check,ChevronDown,FileText,Hash,LoaderCircle,Menu,Paperclip,Settings,Plus,RefreshCw,RotateCcw,Settings2,ShieldCheck,Square,TerminalSquare,Trash2,UsersRound,X} from 'lucide-react'
+import {get,post,del,resolveApproval,uploadAttachment,type Agent,type ChatMessage,type Provider} from '../api'
 import {Button,TextArea,TextInput,SelectInput} from '../components/Primitives'
 import {DialogBackdrop,DialogPanel} from '../components/Dialog'
 import {FormField,Notice,refresh,useRemote,Folded} from '../components/UI'
-import {ReasoningSelect} from '../components/ReasoningSelect'
 import {composerClass,composerControlsClass,composerInputClass,composerOptionsClass,composerSendClass,composerWrapClass} from '../components/chat/uiClasses'
-import {t,useLocale,getLocale,type LocaleKey} from '../i18n'
+import {t,useLocale} from '../i18n'
 import {translateError} from '../i18n/errors'
 import {tx} from '../i18n/uiExtra'
-const MAX_ROOM_PARTICIPANTS=32
-
-type RoutingMode='discussion'|'round_robin'|'mentioned'
-type RoomModel={providerId:string;model:string;reasoningEffort?:string}
-type RoomConfig={id:string;name:string;topic?:string;description?:string;ownerName?:string;agentIds:string[];routingMode?:RoutingMode;rounds?:number;maxTurns?:number;tokenBudget?:number;contextBudgetTokens?:number;toolsEnabled?:boolean;autoLearning?:boolean;autoModels?:boolean;models?:RoomModel[];reasoningEffort?:string;sessionId?:string;status?:string;activeAgentId?:string;pauseReason?:string;updatedAt?:string}
-type RoomDraft={id?:string;name:string;topic:string;ownerName:string;agentIds:string[];routingMode:RoutingMode;rounds:number;maxTurns:number;tokenBudget:number;contextBudgetTokens:number;autoModels:boolean;toolsEnabled:boolean;autoLearning:boolean;models:RoomModel[];reasoningEffort:string}
-type Job={id:string;kind:string;status:string;stepIndex?:number;stepTotal?:number;error?:string;createdAt?:string;input?:{roomId?:string;sessionId?:string};result?:{memories?:number;status?:string};roomState?:{activeAgentId?:string;inFlight?:boolean;conflictResolution?:Record<string,any>}}
-type Execution={id:string;status:string;agentId?:string;sessionId?:string;toolCalls?:number;tokens?:number;reason?:string}
-type Operation={id:string;runId?:string;tool?:string;toolName?:string;name?:string;status?:string;result?:unknown;error?:string;arguments?:unknown}
-type Approval={id:string;tool:string;args?:unknown;status:string}
-type TokenUsage={promptTokens?:number;completionTokens?:number;totalTokens?:number;calls?:number;estimatedCalls?:number}
-type FeedState={room?:RoomConfig;sessionId?:string;jobs:Job[];executions:Execution[];learningJobs:Job[];operations:Operation[];approvals:Approval[];activeAgentId?:string;status?:string;queueDepth?:number;usage?:TokenUsage}
-type LiveDraft={turnId:string;agentId:string;text:string;reasoning:string;tool:string;error:string;done:boolean;messageId?:string}
-type RoomEvent={roomId:string;agentId:string;turnId?:string;event:{type:string;text?:string;name?:string;message?:string;messageId?:string;terminal?:boolean;memories?:number;skill?:boolean;inserted?:number;updated?:number;promoted?:number}}
-type PendingRoomImage={key:string;file:File;preview:string}
-const ROOM_ATTACH_ALLOWED=['image/png','image/jpeg','image/webp','image/gif']
-const ROOM_ATTACH_LIMIT=8
-const emptyLive=(turnId:string,agentId:string):LiveDraft=>({turnId,agentId,text:'',reasoning:'',tool:'',error:'',done:false})
-const initialFeed=():FeedState=>({jobs:[],executions:[],learningJobs:[],operations:[],approvals:[]})
-const labels:Record<string,LocaleKey>={queued:'rooms.st.waiting',running:'rooms.st.running',completed:'rooms.st.completed',idle:'rooms.st.idle',paused:'rooms.st.stopped',stopped:'rooms.st.stopped',cancelled:'rooms.st.stopped',failed:'rooms.st.failed',needs_review:'rooms.st.needsReview',interrupted:'rooms.st.interrupted'}
-const modes:Record<RoutingMode,{label:LocaleKey;description:LocaleKey}>={discussion:{label:'rooms.mode.discussion.label',description:'rooms.mode.discussion.desc'},round_robin:{label:'rooms.mode.round_robin.label',description:'rooms.mode.round_robin.desc'},mentioned:{label:'rooms.mode.mentioned.label',description:'rooms.mode.mentioned.desc'}}
-const palette=['var(--color-muted)','var(--color-caption)','var(--color-muted-faint)','var(--color-muted-faint)','var(--color-muted)','var(--color-muted-faint)','var(--color-muted-medium)','var(--color-muted)','var(--color-caption)']
-const active=(status?:string)=>status==='queued'||status==='running'
-const stamp=(value?:string)=>{if(!value)return '';const normalized=value.includes('T')?value:value.replace(' ','T')+'Z';const date=new Date(normalized);return Number.isNaN(date.getTime())?'':date.toLocaleTimeString(getLocale()==='en'?'en-US':'ko-KR',{hour:'2-digit',minute:'2-digit'})}
-const draftOf=(room?:RoomConfig):RoomDraft=>({id:room?.id,name:room?.name||'',topic:room?.topic||room?.description||'',ownerName:room?.ownerName||t('rooms.me'),agentIds:room?.agentIds||[],routingMode:room?.routingMode||'discussion',rounds:room?.rounds||1,maxTurns:room?.maxTurns??0,tokenBudget:room?.tokenBudget??50000,contextBudgetTokens:room?.contextBudgetTokens??2000,toolsEnabled:room?.toolsEnabled===true,autoLearning:room?.autoLearning===true,autoModels:room?.autoModels!==false,models:room?.models||[],reasoningEffort:room?.reasoningEffort||''})
-const agentColor=(agent?:Agent,index=0)=>/^#[0-9a-f]{3,8}$/i.test(agent?.color||'')?agent!.color!:palette[index%palette.length]
-
-/* Shared Rooms class strings (formerly Rooms.css). Tailwind max-* variants are
- * exclusive (width < N), so each breakpoint is the old max-width value + 1px:
- * 840/1041/1450 for the viewport, 801/1101/1301 for the room container. */
-const eyebrowCls='block text-ui-micro font-bold tracking-[0.16em] text-muted mb-1.5'
-const noteCls='text-ui-xs leading-[1.65] text-muted font-normal'
-const dialogBodyCls='px-[27px] py-6'
-const dialogFooterCls='flex items-center justify-between gap-[15px] px-[27px] py-5 border-t border-divider-quiet bg-surface-soft max-[840px]:justify-end'
-const dialogFooterNoteCls='text-ui-micro text-muted max-[840px]:hidden'
-const headerSettingsCls='!w-9 !h-9 shrink-0 !text-ink-muted'
-const avatarStackCls='flex shrink-0 [&>*]:border-2 [&>*]:border-surface [&>*+*]:-ml-1.5'
-const messageAvatarCls='max-[840px]:h-[30px] max-[840px]:w-[30px] max-[840px]:basis-[30px] max-[840px]:rounded-[10px]'
-const messageCls='group flex gap-[13px] mb-[27px] relative max-[840px]:gap-2.5 max-[840px]:mb-[25px]'
-const messageMainCls='min-w-0 flex-1'
-const bylineCls='flex items-center gap-[7px] min-h-[22px] mb-[5px]'
-const bylineNameCls='text-ui-xs text-ink-muted font-[750] max-[840px]:text-ui-tiny'
-const tagCls='text-ui-micro rounded px-1 font-semibold'
-const liveLabelCls='inline-flex items-center gap-[5px] text-muted text-ui-micro'
-const pulseDotCls='size-1 rounded-full animate-pulse motion-reduce:animate-none'
-const savedCls='flex items-center gap-[5px] text-ui-micro text-muted mt-3.5'
-const systemPromptCls='whitespace-pre-wrap break-words max-h-[55vh] overflow-auto bg-surface border border-divider-strong !rounded-lg !p-3 !text-ui-tiny leading-[1.65] text-ink-muted mt-2 mb-0'
-const promptPartCls='mt-2.5'
-const promptSummaryCls='cursor-pointer text-ui-tiny text-muted-strong font-semibold py-1'
-/* Settings fields keep their compact sizing wherever the form is mounted
- * (inspector stack or create-dialog grid); labels come from FormField. */
-const settingsFieldCls=[
- '[&_:is(input:not([type=checkbox]),textarea,select)]:!min-h-[38px]',
- '[&_:is(input:not([type=checkbox]),textarea,select)]:px-3',
- '[&_:is(input:not([type=checkbox]),textarea,select)]:py-2.5',
- '[&_:is(input:not([type=checkbox]),textarea,select)]:!text-ui-sm',
- '[&_:is(input:not([type=checkbox]),textarea,select)]:leading-[1.45]',
- '[&_:is(input:not([type=checkbox]),textarea,select)]:border-divider-strong',
- '[&_:is(input:not([type=checkbox]),textarea,select)]:bg-surface',
- '[&_textarea]:!min-h-[65px]',
- '[&_label>span:first-child]:text-ui-sm',
- '[&_label>span:first-child]:text-muted',
-].join(' ')
-
-function Avatar({agent,owner=false,size='normal',index=0,className=''}:{agent?:Agent;owner?:boolean;size?:'small'|'normal';index?:number;className?:string}){
- const {profile}=useOwnerProfile()
- const source=owner?profile.avatar:String(agent?.avatar||agent?.avatarUrl||'')
- const sizeCls=size==='small'?'h-6 w-6 basis-6 rounded-lg text-ui-micro':'h-9 w-9 basis-9 rounded-xl text-ui-sm'
- return <span title={owner?profile.name:agent?.name} className={'inline-flex shrink-0 items-center justify-center overflow-hidden font-[650] '+sizeCls+(owner?' !bg-divider text-muted-placeholder':' text-white')+(className?' '+className:'')} style={owner?undefined:{backgroundColor:agentColor(agent,index)}}>
-  {source?<img src={source} alt="" className="h-full w-full object-cover"/>:owner?<UserRound size={size==='small'?14:18}/>:<span>{(agent?.name||'?').slice(0,1)}</span>}
- </span>
-}
-
-function DialogHeader({eyebrow,title,onClose,disabled=false}:{eyebrow:string;title:string;onClose:()=>void;disabled?:boolean}){
- return <div className="flex items-center justify-between border-b border-divider-quiet px-[27px] py-6"><div><span className={eyebrowCls}>{eyebrow}</span><h2 className="m-0 text-muted-placeholder">{title}</h2></div><Button size="icon" variant="ghost" aria-label={t('rooms.close')} onClick={onClose} disabled={disabled}><X size={18}/></Button></div>
-}
-function RosterHeading({title,meta,className=''}:{title:string;meta:string;className?:string}){
- return <div className={'flex items-center justify-between pt-1 text-ui-sm text-muted'+(className?' '+className:'')}><strong>{title}</strong><span className="text-ui-xs text-muted">{meta}</span></div>
-}
-function SettingCheck({checked,onChange,disabled,title,description}:{checked:boolean;onChange:(checked:boolean)=>void;disabled?:boolean;title:string;description:string}){
- return <label className="flex items-start gap-2"><input type="checkbox" className="mt-[3px] accent-brand" checked={checked} onChange={e=>onChange(e.target.checked)} disabled={disabled}/><span className="flex flex-col gap-1"><strong className="text-ui-micro font-semibold text-muted">{title}</strong><small className="text-ui-micro leading-[1.7] text-muted">{description}</small></span></label>
-}
-function SavedMessage({children,role}:{children:ReactNode;role?:'status'}){
- return <p role={role} className={savedCls}><Check size={13}/>{children}</p>
-}
-function ReasoningBlock({text}:{text:string}){
- return <details className="mt-1.5 mb-2.5 text-ui-micro text-muted"><summary className="cursor-pointer">{t('rooms.live.showReasoning')}</summary><pre className="max-h-[220px] overflow-auto whitespace-pre-wrap border-l-2 border-divider-strong pl-[13px] text-ui-tiny leading-[1.8] text-muted [font-family:inherit]">{text}</pre></details>
-}
-function TypingDots(){
- return <span className="inline-flex h-6 items-center gap-1"><i className={pulseDotCls+' bg-muted-faint'}/><i className={pulseDotCls+' bg-muted-faint [animation-delay:.2s]'}/><i className={pulseDotCls+' bg-muted-faint [animation-delay:.4s]'}/></span>
-}
-
+import {ROOM_ATTACH_ALLOWED,ROOM_ATTACH_LIMIT,emptyLive,initialFeed,labels,active,draftOf,eyebrowCls,noteCls,dialogBodyCls,dialogFooterCls,dialogFooterNoteCls,headerSettingsCls,avatarStackCls,liveLabelCls,pulseDotCls,systemPromptCls,promptPartCls,promptSummaryCls,Avatar,DialogHeader,SavedMessage,TypingDots,ReasoningBlock,messageAvatarCls,messageCls,messageMainCls,bylineCls,bylineNameCls,type RoomConfig,type RoomDraft,type FeedState,type LiveDraft,type RoomEvent,type PendingRoomImage,type Job} from './rooms/roomShared'
+import {RoomSettings} from './rooms/RoomSettings'
+import {TranscriptMessage,RoomActivity,MessageBody} from './rooms/RoomTranscript'
 
 export function RoomsPage({openSession,openSettings,active:visibleView=true}:{openSession:(id:string)=>void;openSettings:()=>void;active?:boolean}){
  useLocale()
@@ -164,111 +70,6 @@ export function RoomsPage({openSession,openSettings,active:visibleView=true}:{op
   {current?<RoomConversation key={current.id} room={current} visibleView={visibleView} agents={agents.value} providers={providers.value} openList={()=>setShowList(v=>!v)} showList={showList} openSession={openSession} onSaved={async()=>{await rooms.reload();refresh()}} onRemoved={async()=>{setSelected('');await rooms.reload()}}/>:<div className="flex min-w-0 flex-1 flex-col items-center justify-center p-4 text-center"><header className="absolute inset-x-0 top-0 flex h-12 items-center px-3"><Button variant="ghost" size="icon" aria-label={t('rooms.listExpand')} onClick={()=>setShowList(value=>!value)}><Menu size={18}/></Button></header><div className="mb-[27px] grid size-10 -rotate-6 place-items-center rounded-[28px] border border-divider-strong bg-divider text-muted"><UsersRound size={40}/></div><h1 className="mt-2.5 mb-[18px] !text-ui-display text-muted-strong">{t('rooms.welcome.title')}</h1><p className="m-0 mb-6 text-ui-sm text-muted">{t('rooms.welcome.line1')}</p><div className="mb-5 flex flex-wrap items-center justify-center gap-2"><Button variant="primary" className="!rounded-full !text-ui-sm" disabled={saving} onClick={()=>void saySetup(t('rooms.welcome.exampleRoom'))}>“{t('rooms.welcome.exampleRoom')}”</Button><Button variant="ghost" className="!rounded-full !text-ui-sm" disabled={saving} onClick={()=>void saySetup(t('rooms.welcome.exampleAgent'))}>“{t('rooms.welcome.exampleAgent')}”</Button></div><Folded className="text-center" label={tx('roomspg.more.ways.to.start.67351a')}><Button variant="bare" className="mt-2 !border-0 !bg-transparent !text-ui-tiny !text-muted" onClick={()=>{setCreating(draftOf());setError('')}}>{t('rooms.welcome.orManual')}</Button></Folded><Button variant="bare" className="mt-4 hidden !border-0 !bg-transparent !text-ui-tiny !text-muted max-[840px]:block" onClick={()=>setShowList(true)}>{t('rooms.viewSaved')}</Button></div>}
   {(error||rooms.error||agents.error)&&!creating&&<div className="absolute right-5 bottom-2.5 left-[240px] z-40 max-[840px]:right-[15px] max-[840px]:left-[15px]"><Notice message={error||rooms.error||agents.error}/></div>}
   {creating&&<DialogBackdrop onDismiss={()=>{if(!saving)setCreating(null)}}><DialogPanel size="wide" aria-label={t('rooms.newTitle')}><DialogHeader eyebrow={t('ui.label.startConversation')} title={t('rooms.who')} onClose={()=>setCreating(null)} disabled={saving}/><div className={dialogBodyCls}><RoomSettings layout="grid" value={creating} onChange={setCreating} agents={agents.value} providers={providers.value} disabled={saving}/><Notice message={error}/></div><div className={dialogFooterCls}><span className={dialogFooterNoteCls}>{t('rooms.createHint')}</span><Button variant="primary" className="!text-ui-tiny" onClick={()=>void createRoom()} disabled={saving||!creating.name.trim()||!creating.agentIds.length}>{saving?<LoaderCircle size={15} className="animate-spin"/>:<Plus size={15}/>} {t('rooms.create')}</Button></div></DialogPanel></DialogBackdrop>}
- </div>
-}
-
-function RoomSettings({value,onChange,agents,providers,disabled=false,layout='stack'}:{value:RoomDraft;onChange:(value:RoomDraft)=>void;agents:Agent[];providers:Provider[];disabled?:boolean;layout?:'stack'|'grid'}){
- useLocale()
- const toggle=(id:string)=>onChange({...value,agentIds:value.agentIds.includes(id)?value.agentIds.filter(item=>item!==id):[...value.agentIds,id]})
- // Speakers sharing one route hit that provider's rate limit together, which
- // looks like "the group stopped answering". Name it before the first message.
- const routes=new Set(
-  (value.models.length
-   ?value.models
-   :agents.filter(agent=>value.agentIds.includes(agent.id)).map(agent=>({providerId:agent.providerId,model:agent.model}))
-  ).filter(entry=>entry.providerId&&entry.model).map(entry=>entry.providerId+'|'+entry.model)
- )
- const sharesOneRoute=value.agentIds.length>1&&routes.size===1
- return <div className={(layout==='grid'?'grid grid-cols-2 gap-5 max-[840px]:grid-cols-1':'flex flex-col gap-[15px]')+' '+settingsFieldCls}>
-  <FormField label={t('rooms.name')}><TextInput value={value.name} onChange={e=>onChange({...value,name:e.target.value})} placeholder={t('rooms.namePlaceholder')} disabled={disabled}/></FormField>
-  <FormField label={t('rooms.topic')}><TextArea rows={2} value={value.topic} onChange={e=>onChange({...value,topic:e.target.value})} placeholder={t('rooms.topicPlaceholder')} disabled={disabled}/></FormField>
-  <FormField label={t('rooms.ownerName')}><TextInput value={value.ownerName} onChange={e=>onChange({...value,ownerName:e.target.value})} placeholder={t('rooms.me')} disabled={disabled}/></FormField>
-  <RosterHeading title={t('rooms.roster')} meta={t('rooms.rosterCount',{count:value.agentIds.length,max:MAX_ROOM_PARTICIPANTS})} className={layout==='grid'?'col-span-full':''}/>
-  <div className={'-mt-2 grid gap-[5px] overflow-auto '+(layout==='grid'?'col-span-full max-h-[220px] grid-cols-3 max-[840px]:grid-cols-2':'max-h-[255px]')}>{agents.map((agent,index)=>{const checked=value.agentIds.includes(agent.id);const unavailable=disabled||(!checked&&value.agentIds.length>=MAX_ROOM_PARTICIPANTS);return <label key={agent.id} className={'flex min-h-11 cursor-pointer flex-row items-center gap-[9px] rounded-[9px] border px-2.5 py-2 '+(checked?'border-divider-warm bg-surface-active':'border-divider bg-surface')}><input type="checkbox" className="size-4 shrink-0 accent-brand" checked={checked} disabled={unavailable} onChange={()=>toggle(agent.id)}/><Avatar agent={agent} size="small" index={index}/><span className="flex min-w-0 flex-1 flex-col gap-px"><strong className="text-ui-xs font-semibold text-muted-strong">{agent.name}</strong><small className={'truncate text-ui-tiny text-muted '+(layout==='grid'?'max-w-[170px]':'max-w-[185px]')}>{[providers.find(provider=>provider.id===agent.providerId)?.name||agent.providerId,agent.model].filter(Boolean).join(' · ')||t('rooms.defaultModel')}</small></span>{checked&&<Check size={14} className="text-muted"/>}</label>})}{!agents.length&&<p className={noteCls}>{t('rooms.noAgents')}</p>}</div>
-  <FormField label={t('rooms.mode')}><SelectInput value={value.routingMode} onChange={e=>onChange({...value,routingMode:e.target.value as RoutingMode})} disabled={disabled}>{Object.entries(modes).map(([key,item])=><option key={key} value={key}>{t(item.label)}</option>)}</SelectInput><small className={noteCls}>{t(modes[value.routingMode].description)}</small></FormField>
-  <FormField label={t('rooms.reasoning')} hint={t('rooms.reasoningHint')}><ReasoningSelect value={value.reasoningEffort} onChange={reasoningEffort=>onChange({...value,reasoningEffort})} defaultLabel={t('rooms.reasoningDefault')} disabled={disabled}/></FormField>
-  <SettingCheck checked={value.autoLearning} onChange={autoLearning=>onChange({...value,autoLearning})} disabled={disabled} title={t('rooms.autoLearn')} description={t('rooms.autoLearnDesc')}/>
-  <RoomModelPicker value={value.models} onChange={models=>onChange({...value,models})} providers={providers} disabled={disabled}/>
-  <SettingCheck checked={value.autoModels} onChange={autoModels=>onChange({...value,autoModels})} disabled={disabled} title={t('rooms.autoModels')} description={value.models.length?t('rooms.autoModelsOverridden'):t('rooms.autoModelsDesc')}/>
-  {sharesOneRoute&&<p className="-mt-1.5 mb-0 text-ui-micro leading-[1.65] text-brand-warm">{t('rooms.modelsShareOne',{count:value.agentIds.length})}</p>}
-  <SettingCheck checked={value.toolsEnabled} onChange={toolsEnabled=>onChange({...value,toolsEnabled})} disabled={disabled} title={t('rooms.tools')} description={t('rooms.toolsDesc')}/>
- </div>
-}
-
-
-function RoomModelPicker({value,onChange,providers,disabled=false}:{value:RoomModel[];onChange:(models:RoomModel[])=>void;providers:Provider[];disabled?:boolean}){
- useLocale()
- const available=providers.filter(provider=>provider.enabled!==false)
- // Open on the provider the room already uses, so an old selection is visible
- // instead of an unrelated provider's unchecked list.
- const [providerId,setProviderId]=useState(()=>value[0]?.providerId||available[0]?.id||'')
- const [catalog,setCatalog]=useState<Record<string,ModelOption[]>>({})
- const [loading,setLoading]=useState<Record<string,boolean>>({})
- const [offerError,setOfferError]=useState<Record<string,string>>({})
- const requested=useRef(new Set<string>())
- const loadCatalog=useCallback((id:string)=>{
-  if(!id||requested.current.has(id))return
-  requested.current.add(id)
-  setLoading(previous=>({...previous,[id]:true}))
-  setOfferError(previous=>({...previous,[id]:''}))
-  get<ModelOption[]>('/api/providers/'+encodeURIComponent(id)+'/models')
-   .then(models=>setCatalog(previous=>({...previous,[id]:models})))
-   .catch(reason=>{
-    // A failed read must stay retryable.
-    requested.current.delete(id)
-    setOfferError(previous=>({...previous,[id]:(reason as Error).message}))
-   })
-   .finally(()=>setLoading(previous=>({...previous,[id]:false})))
- },[])
- // Selected models keep their provider name even when another provider is open.
- const needed=useMemo(()=>Array.from(new Set([providerId,...value.map(item=>item.providerId)].filter(Boolean))),[providerId,value])
- useEffect(()=>{needed.forEach(loadCatalog)},[needed,loadCatalog])
- const providerName=(id:string)=>providers.find(provider=>provider.id===id)?.name||id
- const has=(provider:string,model:string)=>value.some(item=>item.providerId===provider&&item.model===model)
- const effortOf=(model:string)=>value.find(item=>item.providerId===providerId&&item.model===model)?.reasoningEffort||''
- const setEffort=(model:string,effort:string)=>onChange(value.map(item=>item.providerId===providerId&&item.model===model?{...item,reasoningEffort:effort||undefined}:item))
- const toggle=(model:string)=>onChange(has(providerId,model)?value.filter(item=>!(item.providerId===providerId&&item.model===model)):[...value,{providerId,model}])
- const remove=(provider:string,model:string)=>onChange(value.filter(item=>!(item.providerId===provider&&item.model===model)))
- const models=(catalog[providerId]||[]).filter(item=>item.id)
- const picked=value.filter(item=>item.providerId===providerId).length
- const currentProvider=available.find(provider=>provider.id===providerId)
- return <div className="col-span-full flex flex-col gap-2">
-  <RosterHeading title={t('rooms.models')} meta={t('rooms.modelsSelected',{count:value.length})}/>
-  <small className={noteCls}>{t('rooms.modelsDesc')}</small>
-  {value.length
-   ? <div className="flex max-h-[132px] flex-wrap gap-1 overflow-auto p-px" role="list" aria-label={t('rooms.modelsActive')}>
-     {value.map(item=>{
-      const known=catalog[item.providerId]?.find(model=>model.id===item.model)
-      // A check whose provider no longer offers the model must still be visible
-      // and removable; otherwise the room keeps routing to a dead route.
-      // A device relay names its own models; only a hosted catalogue proves absence.
-      const stale=Array.isArray(catalog[item.providerId])&&!known&&!item.model.toLowerCase().startsWith('device/')
-      const label=known?.name||item.model
-      const provider=providerName(item.providerId)
-      return <span key={item.providerId+'|'+item.model} role="listitem" className={'inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border bg-surface py-[3px] pr-1 pl-2 '+(stale?'border-dashed border-brand-warm':'border-divider-strong')} title={stale?t('rooms.modelsStale'):provider+' · '+label}>
-       <small className={'max-w-24 truncate text-ui-micro '+(stale?'text-brand-warm':'text-muted')}>{provider}</small><strong className={'max-w-[150px] truncate text-ui-micro font-semibold '+(stale?'text-brand-warm':'text-muted-strong')}>{label}</strong>
-       <button type="button" className="relative grid size-[18px] shrink-0 place-items-center rounded-full border-0 bg-divider-quiet text-muted after:absolute after:-inset-2 after:content-[''] hover:bg-surface-warm hover:text-ink-muted disabled:opacity-40" disabled={disabled} aria-label={t('rooms.modelsRemove',{name:label})} title={t('rooms.modelsRemove',{name:label})} onClick={()=>remove(item.providerId,item.model)}><X size={11}/></button>
-      </span>
-     })}
-    </div>
-   : <p className="m-0 flex items-center gap-[5px] text-ui-micro !leading-[1.6] text-muted"><Check size={12} className="shrink-0 text-status-success"/> {t('rooms.modelsFromAgents')}</p>}
-  <div className="flex items-center gap-1.5">
-   <SelectInput className="min-w-0 flex-1" aria-label={t('rooms.modelsProvider')} value={providerId} onChange={e=>setProviderId(e.target.value)} disabled={disabled||!available.length}>{available.map(provider=><option key={provider.id} value={provider.id}>{provider.name}</option>)}</SelectInput>
-   <Button size="sm" variant="ghost" onClick={()=>onChange([...value,...models.filter(item=>!has(providerId,item.id)).map(item=>({providerId,model:item.id}))])} disabled={disabled||!models.length}>{t('rooms.modelsAll')}</Button>
-   <Button size="sm" variant="ghost" onClick={()=>onChange(value.filter(item=>item.providerId!==providerId))} disabled={disabled||!picked}>{t('rooms.modelsNone')}</Button>
-  </div>
-  {loading[providerId]&&<p className={noteCls}>{t('rooms.modelsLoading')}</p>}
-  {!loading[providerId]&&offerError[providerId]&&<p className="text-ui-tiny text-brand-warm">{translateError(offerError[providerId])}</p>}
-  {!loading[providerId]&&!offerError[providerId]&&<div className="grid max-h-[260px] grid-cols-1 gap-1 overflow-auto p-0.5">
-   {models.map(item=>{const checked=has(providerId,item.id);return <div key={item.id} className={'flex min-w-0 flex-row items-center gap-1.5 rounded-lg border px-2 py-1.5 '+(checked?'border-divider-warm bg-surface-active':'border-divider bg-surface')}>
-    <label className="flex min-w-0 flex-1 cursor-pointer flex-row items-center gap-1.5"><input type="checkbox" className="size-[11px] shrink-0 accent-brand" checked={checked} onChange={()=>toggle(item.id)} disabled={disabled}/><span className="min-w-0 flex-1 truncate text-ui-micro text-muted-strong" title={item.id}>{item.name||item.id}</span></label>
-    {checked&&<ReasoningSelect className="shrink-0 !w-auto !rounded-md border border-divider-strong bg-surface !px-1 !py-0.5 !text-ui-micro text-muted-strong" value={effortOf(item.id)} onChange={effort=>setEffort(item.id,effort)} model={item} requireCatalog={currentProvider?.kind==='codex'} defaultLabel={t('rooms.models.effortDefault')} disabled={disabled}/>}
-    {checked&&<Check size={13} className="shrink-0 text-muted"/>}
-   </div>})}
-   {!models.length&&<p className={noteCls}>{t('rooms.modelsEmpty')}</p>}
-  </div>}
-  {value.length>0&&<Button size="sm" variant="ghost" className="!justify-start !p-0 !text-ui-micro !text-muted" onClick={()=>onChange([])} disabled={disabled}>{t('rooms.modelsClear')}</Button>}
-  <small className={noteCls}>{t('rooms.modelsHint')}</small>
  </div>
 }
 
@@ -584,28 +385,3 @@ function RoomConversation({room,agents,providers,openList,showList,openSession,o
  </div>
 }
 
-function TranscriptMessage({message,agent,name,owner,index,showReasoning=true,steps}:{steps?:ChatMessage[];showReasoning?:boolean;message:ChatMessage;agent?:Agent;name:string;owner:boolean;index:number}){
- useLocale()
- const [copied,setCopied]=useState(false)
- const calls=steps?.flatMap(step=>step.tool_calls||[])||message.tool_calls||[]
- const content=chatTurnText(message,steps)
- const reasoning=showReasoning?chatTurnText(message,steps,'reasoning'):''
- const attachments=Array.isArray(message.metadata?.attachments)?message.metadata.attachments as Attachment[]:[]
- if(!owner&&!content&&message.tool_calls?.length&&steps){
-  return <div className="my-1 px-4 pl-12"><ToolActivity actor={name} calls={calls} executionId={typeof message.metadata?.executionId==='string'?message.metadata.executionId:undefined}/></div>
- }
- const review=message.metadata?.kind==='learning_report'
- return <article className={messageCls+(review?' -mx-1.5 rounded-xl bg-surface-soft px-1.5 py-1':'')}><Avatar agent={agent} owner={owner} index={index} className={messageAvatarCls}/><div className={messageMainCls}><div className={bylineCls}><strong className={bylineNameCls}>{name}</strong>{review?<span className={tagCls+' bg-surface-hover text-muted max-[840px]:hidden'}>{t(message.metadata?.learningScope==='room'||message.metadata?.source==='knowledge'?'rooms.sharedLearning':'rooms.selfReview')}</span>:owner?<span className={tagCls+' bg-divider-soft text-muted'}>{t('rooms.authorMe')}</span>:<span className={tagCls+' bg-surface-hover text-muted max-[840px]:hidden'}>{t('rooms.authorAgent')}</span>}<time className="ml-0.5 text-ui-micro text-muted">{stamp(message.created_at)}</time><Button variant="bare" className="ml-auto hidden size-9 shrink-0 items-center justify-center border-0 bg-transparent text-muted group-hover:flex focus-visible:flex max-[840px]:flex" aria-label={t('rooms.copyAria')} title={t('rooms.copyAria')} onClick={()=>{void navigator.clipboard.writeText(content).then(()=>{setCopied(true);setTimeout(()=>setCopied(false),1600)})}}>{copied?<Check size={12}/>:<Copy size={12}/>}</Button></div>{showReasoning&&reasoning&&<ReasoningBlock text={reasoning}/>}<MessageBody text={content} tone={review?'review':owner?'owner':'default'}/>{owner&&attachments.length>0&&<div className="mt-2 flex flex-wrap gap-2">{attachments.map(item=>item.isImage?<a key={item.id} href={item.url} target="_blank" rel="noreferrer" title={item.name} className="block overflow-hidden rounded-lg border border-divider"><img src={item.url} alt={item.name} className="h-24 w-24 object-cover"/></a>:<a key={item.id} href={item.url} target="_blank" rel="noreferrer" className="rounded-lg border border-divider bg-white px-2 py-1 text-ui-tiny text-ink-muted">{item.name}</a>)}</div>}{calls.length>0?<ToolActivity actor={name} calls={calls}/>:null}{!owner&&typeof message.metadata?.executionId==='string'&&<ExecutionInsights executionId={message.metadata.executionId} compact/>}</div></article>
-}
-function MessageBody({text,tone='default'}:{text:string;tone?:'default'|'owner'|'review'}){
- const blocks=text.split(/```(?:[^\n]*)\n([\s\S]*?)```/g)
- const toneCls=tone==='owner'?' inline-block min-w-20 rounded-[3px_14px_14px_14px] border border-divider bg-surface-warm px-4 py-[11px] text-ink-muted':tone==='review'?' text-status-success':' text-ink-muted'
- return <div className={'text-ui-sm leading-[1.95] whitespace-pre-wrap [overflow-wrap:anywhere] max-[840px]:text-ui-xs'+toneCls}>{blocks.map((block,index)=>index%2===1?<pre key={index} className="my-3 overflow-auto rounded-[10px] border border-divider bg-canvas px-[15px] py-[13px] text-ui-tiny leading-[1.8] whitespace-pre"><code>{block}</code></pre>:<span key={index}>{block}</span>)}</div>
-}
-
-function RoomActivity({jobs,executions,learningJobs,recordedOperations,sessionId,openSession,onClose}:{jobs:Job[];executions:Execution[];learningJobs:Job[];recordedOperations:Operation[];sessionId?:string;openSession:(id:string)=>void;onClose:()=>void}){
- useLocale()
- const [selected,setSelected]=useState(''),[operations,setOperations]=useState<Operation[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(false)
- useEffect(()=>{let valid=true;setOperations([]);setError('');if(!selected)return;setLoading(true);get<Operation[]>('/api/executions/'+selected+'/operations').then(rows=>{if(valid)setOperations(rows)}).catch(e=>{if(valid)setError(e.message)}).finally(()=>{if(valid)setLoading(false)});return()=>{valid=false}},[selected])
- return <div className="absolute right-4 bottom-3 left-4 z-[15] flex max-h-[min(420px,65%)] flex-col overflow-hidden rounded-[15px] border border-divider-warm bg-surface shadow-[0_10px_55px_color-mix(in_srgb,var(--color-ink-muted)_14.5%,transparent)]"><div className="flex items-center justify-between border-b border-divider bg-surface-hover px-[15px] py-3"><span className="flex items-center gap-[7px] text-ui-xs font-semibold text-muted"><Activity size={15}/> {t('rooms.activityTitle')}</span><div className="flex gap-[5px]">{sessionId&&<Button size="sm" variant="ghost" className="!text-ui-micro" onClick={()=>openSession(sessionId)}>{t('rooms.originalSession')} <ArrowRight size={12}/></Button>}<Button size="icon" variant="ghost" aria-label={t('rooms.activityClose')} onClick={onClose}><X size={15}/></Button></div></div><div className="min-h-0 overflow-auto px-[15px] py-3">{!jobs.length&&!executions.length&&<p className={noteCls}>{t('rooms.noActivity')}</p>}{jobs.slice(0,8).map(job=><div key={job.id} className="flex flex-wrap items-center gap-2.5 border-b border-divider-quiet py-[9px] text-ui-micro text-muted"><span className={'rounded-[5px] px-1.5 py-0.5 text-ui-micro text-muted '+(active(job.status)?'bg-surface-warm':'bg-divider-soft')}>{labels[job.status]?t(labels[job.status]):t('st.unknown')}</span><span>{t('rooms.turns',{current:job.stepIndex||0,total:job.stepTotal||0})}</span><time className="ml-auto text-ui-micro text-muted">{stamp(job.createdAt)}</time>{job.error&&<p className="m-0 w-full text-ui-micro text-muted">{translateError(job.error)}</p>}</div>)}{executions.length>0&&<div className="mt-[11px] flex flex-wrap gap-1.5">{executions.slice(0,12).map(execution=><Button variant="bare" key={execution.id} className={'flex items-center gap-[5px] rounded-[7px] border px-[7px] py-[5px] text-ui-micro '+(selected===execution.id?'border-muted-faint bg-divider-quiet text-brand-warm':'border-divider bg-surface-soft text-muted')} onClick={()=>setSelected(selected===execution.id?'':execution.id)}><TerminalSquare size={12}/>{t('rooms.executionButton',{status:labels[execution.status]?t(labels[execution.status]):t('st.unknown'),tools:execution.toolCalls||0,tokens:execution.tokens||0})}</Button>)}</div>}{loading&&<span className={noteCls}>{t('rooms.loadingEvidence')}</span>}{selected&&!loading&&!operations.length&&!error&&<p className={noteCls}>{t('rooms.noToolCalls')}</p>}{(selected?operations:recordedOperations.slice(0,10)).map(operation=><details className="border-b border-divider-quiet py-2.5 text-ui-micro text-muted" key={operation.id}><summary className="flex cursor-pointer items-center gap-1.5"><TerminalSquare size={12}/>{operation.tool||operation.toolName||operation.name||t('rooms.toolFallback')}<span className="ml-auto text-ui-micro">{operation.status?t(labels[operation.status]||'rooms.recordFallback'):t('rooms.recordFallback')}</span></summary><pre className="max-h-[190px] overflow-auto rounded-[7px] bg-surface-active p-2.5 text-ui-micro whitespace-pre-wrap">{formatRunEventDetail({arguments:operation.arguments,result:operation.result,error:operation.error})}</pre></details>)}{learningJobs.length>0&&<div className="mt-3.5 flex items-center gap-1.5 text-ui-micro text-muted"><BookOpenText size={13}/><span>{t('rooms.learningJobs',{total:learningJobs.length,done:learningJobs.filter(job=>job.status==='completed').length})}</span></div>}{selected&&<ExecutionRecord key={selected} executionId={selected}/>}{jobs.map(job=>job.roomState?.conflictResolution?.conflict===true?<RoomConflictSummary key={job.id} resolution={job.roomState.conflictResolution}/>:null)}<TeamWorkflowPanel filterSessionId={sessionId}/><Notice message={error}/></div></div>
-}
