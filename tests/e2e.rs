@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use futures_util::{SinkExt, StreamExt};
@@ -99,7 +99,7 @@ fn scripted_provider(
 
 struct TestApp {
     _child: ChildGuard,
-    _root: PathBuf,
+    _root: TempRoot,
     base: String,
     client: reqwest::blocking::Client,
 }
@@ -114,7 +114,7 @@ impl TestApp {
     fn from_root(
         provider_port: u16,
         tool_mode: &str,
-        root: PathBuf,
+        root: TempRoot,
         extra: &[(&str, &str)],
     ) -> Self {
         let port = free_port();
@@ -123,7 +123,7 @@ impl TestApp {
             .env("DOMINION_PORT", port.to_string())
             .env("DOMINION_DATA", root.join("runtime"))
             .env("DOMINION_WEB", root.join("web"))
-            .env("DOMINION_WORKSPACE", &root)
+            .env("DOMINION_WORKSPACE", &*root)
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         for (key, value) in extra {
@@ -475,7 +475,52 @@ impl Drop for ChildGuard {
     }
 }
 
-fn temp_root() -> PathBuf {
+/// Shared-ownership temp root: clones (restart tests hold one
+/// while the app drops) keep the directory alive, and the last
+/// owner deletes it. Without this every e2e test leaked its whole
+/// runtime/workspace tree into the system temp dir until a small
+/// tmpfs filled and the whole gate failed for an unrelated reason.
+#[derive(Clone)]
+struct TempRoot(Arc<TempRootInner>);
+
+struct TempRootInner(PathBuf);
+
+impl Drop for TempRootInner {
+    fn drop(&mut self) {
+        // The server child is killed before this runs (field order
+        // in TestApp, declaration order in direct-spawn tests), but
+        // a grandchild may still be flushing; retry briefly, then
+        // give up rather than failing the test in Drop.
+        for _ in 0..20 {
+            match std::fs::remove_dir_all(&self.0) {
+                Ok(()) => return,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+                Err(_) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    }
+}
+
+impl std::ops::Deref for TempRoot {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0.0
+    }
+}
+
+impl AsRef<Path> for TempRoot {
+    fn as_ref(&self) -> &Path {
+        &self.0.0
+    }
+}
+
+impl AsRef<std::ffi::OsStr> for TempRoot {
+    fn as_ref(&self) -> &std::ffi::OsStr {
+        self.0.0.as_os_str()
+    }
+}
+
+fn temp_root() -> TempRoot {
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|value| value.as_nanos())
@@ -484,7 +529,18 @@ fn temp_root() -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("web")).expect("web dir");
     std::fs::write(dir.join("web/index.html"), "<html>ok</html>").expect("index");
-    dir
+    TempRoot(Arc::new(TempRootInner(dir)))
+}
+
+#[test]
+fn temp_root_is_deleted_by_its_last_owner() {
+    let root = temp_root();
+    let path = root.to_path_buf();
+    let clone = root.clone();
+    drop(root);
+    assert!(path.exists(), "clone must keep the root alive for restart tests");
+    drop(clone);
+    assert!(!path.exists(), "last owner must delete the temp root");
 }
 
 

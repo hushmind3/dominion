@@ -51,13 +51,18 @@ function contrast(a,b){
 test('shared form and composer placeholders meet WCAG AA normal-text contrast',()=>{
  assert.match(primitives,/placeholder:text-muted-placeholder/)
  assert.match(chatClasses,/placeholder:text-muted-placeholder/)
- assert.ok(contrast('#746B5F','#FFFDF9')>=4.5,'light-surface placeholder contrast')
- assert.ok(contrast('#746B5F','#F3EEE5')>=4.5,'muted-surface placeholder contrast')
+ // Token value itself, not a remembered palette: placeholder grey
+ // must stay readable on white and on the soft surface alike.
+ assert.match(tokens,/--color-muted-placeholder:\s*#6B6B6B;/)
+ assert.ok(contrast('#6B6B6B','#FFFFFF')>=4.5,'light-surface placeholder contrast')
+ assert.ok(contrast('#6B6B6B','#F7F7F6')>=4.5,'muted-surface placeholder contrast')
 })
 
 test('CSS-first brand and readable caption tokens are explicitly defined',()=>{
  assert.match(theme,/@import "\.\/design-system\/tokens\.css"/)
- assert.match(tokens,/--color-brand:\s*#B75B3A;/)
- assert.match(tokens,/--color-muted:\s*#7C7469;/)
- assert.ok(contrast('#B75B3A','#FFFFFF')>=4.5,'white labels on brand buttons')
+ // White/black consumer palette is canonical (front loop 865a85d
+ // replaced the beige/brown one); explicit tokens + contrast stay.
+ assert.match(tokens,/--color-brand:\s*#171717;/)
+ assert.match(tokens,/--color-muted:\s*#737373;/)
+ assert.ok(contrast('#171717','#FFFFFF')>=4.5,'white labels on brand buttons')
 })

@@ -175,11 +175,13 @@ pub(super) async fn stream_completion_once_body(
         provider.requests_per_minute,
     ).map_err(|e|format!("[model_not_started] {e}"))?;
     let _permit = crate::engine::gateway::acquire(&provider.base_url, provider.local).await;
-    let builder = crate::engine::gateway::benchmark_request(
-        client.post(format!("{}/chat/completions", provider.base_url)),
-    )
-        .header("Content-Type", "application/json")
-        .header("Authorization", format!("Bearer {}", provider.api_key));
+    let builder = crate::engine::gateway::apply_bearer(
+        crate::engine::gateway::benchmark_request(
+            client.post(format!("{}/chat/completions", provider.base_url)),
+        )
+        .header("Content-Type", "application/json"),
+        &provider.api_key,
+    );
     let response=super::super::continuity::send(state,provider,builder,&body,continuity,super::super::continuity::CacheWire::Key).await?;
 
     crate::engine::gateway::verify_benchmark_route(&response)?;

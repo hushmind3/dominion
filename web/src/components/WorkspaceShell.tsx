@@ -50,7 +50,7 @@ export function WorkspaceSidebar({page,open,collapsed,online,running,pending,nee
    className={[
     'group relative flex h-9 w-full items-center gap-3 rounded-xl px-3 text-left text-ui-sm transition-colors',
     collapsed?'md:justify-center md:gap-0 md:px-0':'',
-    page===entry.id?'bg-surface-active font-semibold text-ink':'text-muted-strong hover:bg-surface-hover hover:text-ink',
+    page===entry.id?'bg-surface-active font-semibold text-ink shadow-nav-active':'text-muted-strong hover:bg-surface-hover hover:text-ink',
    ].join(' ')}>
    <Icon size={15} strokeWidth={1.8} className="shrink-0"/>
    <span className={'min-w-0 flex-1 '+(collapsed?'md:hidden':'')}>{label}</span>

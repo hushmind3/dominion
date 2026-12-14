@@ -635,6 +635,22 @@ pub struct GatewayResponse {
     pub _permit: OwnedSemaphorePermit,
 }
 
+/// Keyless providers must not receive an empty `Authorization:
+/// Bearer ` header: some gateways (Kilo, live-verified 2026-12-14)
+/// reject it with 401 while the same call without the header
+/// succeeds. Empty or whitespace-only keys omit the header.
+pub fn apply_bearer(
+    request: reqwest::RequestBuilder,
+    api_key: &str,
+) -> reqwest::RequestBuilder {
+    let key = api_key.trim();
+    if key.is_empty() {
+        request
+    } else {
+        request.header("Authorization", format!("Bearer {key}"))
+    }
+}
+
 pub fn benchmark_request(request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
     if benchmark_expected_route().is_some() {
         request.header("X-FreeLLM-Cache", "off").header("X-FreeLLM-Compress", "off")
@@ -700,9 +716,11 @@ pub async fn send_with_affinity(
     let permit = acquire(&route.base_url, route.local).await;
     let mut last_error = String::new();
     for attempt in 0..2 {
-        let mut request=benchmark_request(client.post(route.endpoint("/chat/completions")))
-            .header("Content-Type", "application/json")
-            .header("Authorization", format!("Bearer {}", route.api_key));
+        let mut request=apply_bearer(
+            benchmark_request(client.post(route.endpoint("/chat/completions")))
+                .header("Content-Type", "application/json"),
+            &route.api_key,
+        );
         if let Some(session)=opencode_session.filter(|session| !session.is_empty()) {
             request=request.header("x-opencode-session",session);
         }
@@ -851,6 +869,26 @@ mod tests {
         let store = Store::open(&config.db_path()).unwrap();
         let vault = Vault::open(&config.key_path());
         AppState::new(config, store, vault)
+    }
+
+    #[test]
+    fn empty_key_omits_authorization_header() {
+        // Live-verified: Kilo Gateway 401s an empty Bearer header
+        // but answers the identical keyless call without it.
+        let client = reqwest::Client::new();
+        for key in ["", "   "] {
+            let request = apply_bearer(client.post("http://127.0.0.1/v1/chat/completions"), key)
+                .build()
+                .unwrap();
+            assert!(request.headers().get("Authorization").is_none(), "key={key:?}");
+        }
+        let request = apply_bearer(client.post("http://127.0.0.1/v1/chat/completions"), "secret")
+            .build()
+            .unwrap();
+        assert_eq!(
+            request.headers().get("Authorization").unwrap(),
+            "Bearer secret"
+        );
     }
 
     #[test]
