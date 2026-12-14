@@ -18,9 +18,24 @@ use serde_json::{json, Value};
 /// DOM/accessibility (step 2); raw desktop coordinates are the last resort
 /// (step 5) and are labelled as such instead of pretending otherwise.
 pub fn step_for(tool: &str, action: &str) -> LadderStep {
+    step_for_args(tool, action, &Value::Null)
+}
+
+/// Args-aware step: a `computer` action addressed by accessibility
+/// snapshot/ref/label runs on OS accessibility (step 3) and only
+/// demotes to coordinates (step 5) on failure — the result's own
+/// `ladderStep` records which one actually ran.
+pub fn step_for_args(tool: &str, action: &str, args: &Value) -> LadderStep {
     match (tool, action) {
         ("browser_control", "screenshot") => LadderStep::ScreenshotZoom,
         ("browser_control", _) => LadderStep::BrowserDom,
+        ("computer", "snapshot") => LadderStep::OsAccessibility,
+        ("computer", "click" | "type")
+            if args["ref"].as_str().is_some_and(|v| !v.trim().is_empty())
+                || args["label"].as_str().is_some_and(|v| !v.trim().is_empty()) =>
+        {
+            LadderStep::OsAccessibility
+        }
         ("computer", _) => LadderStep::ScreenshotZoom,
         ("shell_exec" | "terminal_exec" | "github_api", _) => LadderStep::ApiCli,
         _ => LadderStep::ApiCli,
@@ -296,6 +311,22 @@ mod tests {
             LadderStep::ScreenshotZoom
         );
         assert_eq!(step_for("computer", "click"), LadderStep::ScreenshotZoom);
+        assert_eq!(
+            step_for_args("computer", "snapshot", &json!({})),
+            LadderStep::OsAccessibility
+        );
+        assert_eq!(
+            step_for_args("computer", "click", &json!({"ref": "g1:e0"})),
+            LadderStep::OsAccessibility
+        );
+        assert_eq!(
+            step_for_args("computer", "type", &json!({"label": "제목", "text": "x"})),
+            LadderStep::OsAccessibility
+        );
+        assert_eq!(
+            step_for_args("computer", "click", &json!({"x": 1, "y": 2})),
+            LadderStep::ScreenshotZoom
+        );
         assert_eq!(step_for("shell_exec", ""), LadderStep::ApiCli);
     }
 

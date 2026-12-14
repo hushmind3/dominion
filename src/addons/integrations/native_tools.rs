@@ -30,11 +30,13 @@ fn takeover_result(
     result
 }
 
-/// Desktop coordinates are the ladder's last resort; credential typing is a
-/// human takeover point even there. Outcomes are recorded per step.
+/// Ref/label-addressed desktop actions run on OS accessibility first
+/// and demote to coordinates only on failure; credential typing is a
+/// human takeover point on either path. Outcomes are recorded per
+/// step actually run, read back from the result.
 async fn execute_computer(ctx: &ToolContext<'_>, args: &Value) -> Result<Value, String> {
     let action = required_arg(args, "action")?;
-    let step = crate::addons::ladder::step_for("computer", &action);
+    let step = crate::addons::ladder::step_for_args("computer", &action, args);
     let started = std::time::Instant::now();
     if action == "type" {
         let text = args["text"].as_str().unwrap_or("");
@@ -46,20 +48,28 @@ async fn execute_computer(ctx: &ToolContext<'_>, args: &Value) -> Result<Value, 
     let outcome = crate::addons::desktop::execute(action.as_str(), args).await;
     match outcome {
         Ok(mut result) => {
-            // No cheap cross-platform state probe exists for raw desktop
+            // No cheap cross-platform state probe exists for desktop
             // input yet, so the action is recorded as unverified — counted,
             // not hidden (blueprint: 검증 없는 행동은 숫자로 드러난다).
+            // Accessibility acts re-resolve the element immediately
+            // before acting, but the post-state is still unchecked.
             let mutating = matches!(
                 action.as_str(),
                 "click" | "double_click" | "type" | "key" | "scroll"
             );
+            // The result names the step that actually ran (a demoted
+            // accessibility attempt records as coordinates).
+            let ran_step = result["ladderStep"]
+                .as_str()
+                .and_then(LadderStep::parse)
+                .unwrap_or(step);
             if mutating {
-                result["ladderStep"] = json!(step.as_str());
-                result["verification"] = json!({"verified": false, "reason": "데스크톱 좌표 조작은 사후 상태 검사가 없어 미검증으로 기록됩니다."});
+                result["ladderStep"] = json!(ran_step.as_str());
+                result["verification"] = json!({"verified": false, "reason": "데스크톱 조작은 사후 상태 검사가 없어 미검증으로 기록됩니다."});
             }
             crate::addons::ladder::record_outcome(
                 ctx.store,
-                step,
+                ran_step,
                 if mutating {
                     ActionOutcome::UnverifiedSuccess
                 } else {

@@ -292,6 +292,38 @@ pub struct ElementRef {
     pub id: String,
 }
 
+impl ElementRef {
+    /// Parse a model-supplied ref id (`g{generation}:e{index}`) back into
+    /// a ref. Anything else is refused here so a malformed handle never
+    /// reaches re-resolution.
+    pub fn parse(id: &str) -> Option<ElementRef> {
+        let (generation, index) = id.strip_prefix('g')?.split_once(":e")?;
+        let generation: u64 = generation.parse().ok()?;
+        let _: usize = index.parse().ok()?;
+        Some(ElementRef {
+            generation,
+            id: id.to_string(),
+        })
+    }
+}
+
+/// Type erasure so callers can hold whichever platform backend
+/// [`platform_backend`] assembled behind one session type.
+impl AccessibilityBackend for Box<dyn AccessibilityBackend + Send> {
+    fn name(&self) -> &'static str {
+        (**self).name()
+    }
+    fn permission(&mut self) -> PermissionStatus {
+        (**self).permission()
+    }
+    fn tree(&mut self, app_filter: Option<&str>) -> Result<Vec<ElementNode>> {
+        (**self).tree(app_filter)
+    }
+    fn perform(&mut self, native_id: &str, action: &ElementAction) -> Result<()> {
+        (**self).perform(native_id, action)
+    }
+}
+
 /// One pruned, model-facing element of a snapshot.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SnapshotElement {

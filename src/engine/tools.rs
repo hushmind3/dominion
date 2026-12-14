@@ -159,16 +159,18 @@ pub fn definitions() -> Vec<Value> {
             "label": text("Element label from observe (used for takeover detection and script promotion)"),
             "expect": json!({"type": "object", "description": "Expected state change verified after click/type/press. Default: state_changed. kind none records the action as unverified.", "properties": {"kind": {"type": "string", "enum": ["state_changed", "text_contains", "url_contains", "element_appears", "none"]}, "value": {"type": "string"}}})
         }), vec!["action"])),
-        tool("computer", "Operate this computer directly like a person would: observe the whole screen, then move the mouse, click, type and press keys (approval required). Use status first to learn the screen size, and screenshot before acting on unfamiliar screens.", object(json!({
-            "action": json!({"type": "string", "enum": ["status", "screenshot", "click", "double_click", "move", "type", "key", "scroll"]}),
-            "x": json!({"type": "integer", "minimum": 0, "description": "Screen x coordinate in physical pixels (click, double_click, move)"}),
-            "y": json!({"type": "integer", "minimum": 0, "description": "Screen y coordinate in physical pixels (click, double_click, move)"}),
+        tool("computer", "Operate this computer directly like a person would (approval required). Prefer the accessibility path: snapshot lists interactive elements with refs, then click/type by ref (or label) acts on the element itself. Raw coordinates are the fallback: pass x/y alongside a ref/label to demote to a coordinate click if the element vanished, or use screenshot + coordinates on unfamiliar screens. Use status first to learn which surfaces this machine exposes.", object(json!({
+            "action": json!({"type": "string", "enum": ["status", "snapshot", "screenshot", "click", "double_click", "move", "type", "key", "scroll"]}),
+            "ref": text("Element ref from snapshot, e.g. g1:e0 (click, type). Preferred over coordinates"),
+            "app": text("Application name filter for snapshot; omit for every application"),
+            "x": json!({"type": "integer", "minimum": 0, "description": "Screen x coordinate in physical pixels (click, double_click, move); with ref/label it is the demotion fallback"}),
+            "y": json!({"type": "integer", "minimum": 0, "description": "Screen y coordinate in physical pixels (click, double_click, move); with ref/label it is the demotion fallback"}),
             "button": json!({"type": "string", "enum": ["left", "right", "middle"], "description": "Mouse button; defaults to left"}),
-            "text": text("Text to type (type action)"),
+            "text": text("Text to type (type action); with ref/label it sets the element value"),
             "key": text("Key name: Enter, Escape, Tab, ArrowUp/Down/Left/Right, Home, End, PageUp/PageDown, Backspace, Delete, Insert, Space, F1-F20, a-z, 0-9, VolumeUp/Down/Mute, PlayPause"),
             "modifiers": json!({"type": "array", "maxItems": 3, "items": {"type": "string", "enum": ["ctrl", "alt", "shift", "win"]}, "description": "Modifier keys held while pressing key, e.g. [\"ctrl\",\"shift\"] for ctrl+shift+tab"}),
             "delta": json!({"type": "integer", "description": "Scroll notches; positive scrolls down, negative up (scroll action)"}),
-            "label": text("Field or element label the action targets (credential fields hand over to the human)"),
+            "label": text("Element label to ground against a fresh snapshot when no ref is known, e.g. 저장 버튼 (click, type). Credential fields hand over to the human"),
         }), vec!["action"])),
         tool("github_repositories","Discover connected-account repositories before selecting a file and committing edits",object(json!({
             "query":text("Optional owner or repository name fragment, max 100 characters"),
@@ -197,10 +199,10 @@ pub fn definitions() -> Vec<Value> {
         }),vec!["owner","repo","path","branch","expectedSha","content","message"])),
     ];
     definitions.extend(crate::engine::capability::definitions());
-    // The computer tool is Windows-only; do not advertise a dead tool
-    // to the model on macOS/Linux.
-    #[cfg(not(windows))]
-    definitions.retain(|tool| tool["function"]["name"] != "computer");
+    // The computer tool runs on every desktop OS now: accessibility
+    // snapshot/ref actions are cross-platform, raw coordinates demote
+    // where a coordinate backend exists (Windows today). Status
+    // reports which surfaces the machine actually exposes.
     // Prefix-cache discipline: tool schemas sit at the front of every
     // prompt, so their order must be byte-stable across sessions.
     definitions.sort_by(|a, b| {
