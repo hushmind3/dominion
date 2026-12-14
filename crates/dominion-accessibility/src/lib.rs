@@ -32,6 +32,10 @@ pub mod som;
 
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(target_os = "linux")]
+pub mod linux_x11;
+#[cfg(target_os = "linux")]
+pub mod x11;
 #[cfg(target_os = "macos")]
 pub mod macos;
 #[cfg(target_os = "windows")]
@@ -146,18 +150,9 @@ impl Role {
     pub fn interactive(&self) -> bool {
         matches!(
             self,
-            Role::Button
-                | Role::TextField
-                | Role::TextArea
-                | Role::Checkbox
-                | Role::RadioButton
-                | Role::Switch
-                | Role::Link
-                | Role::MenuItem
-                | Role::Tab
-                | Role::Slider
-                | Role::ComboBox
-                | Role::ListItem
+            Role::Button | Role::TextField | Role::TextArea | Role::Checkbox
+                | Role::RadioButton | Role::Switch | Role::Link | Role::MenuItem
+                | Role::Tab | Role::Slider | Role::ComboBox | Role::ListItem
                 | Role::TreeItem
         )
     }
@@ -459,7 +454,11 @@ impl<B: AccessibilityBackend> AccessibilitySession<B> {
         let mut used_tokens = 0usize;
         let mut current: HashMap<String, String> = HashMap::new();
 
-        for node in flat.iter().filter(|n| n.role.interactive()) {
+        // Interactive roles, plus nodes advertising `press` (the X11
+        // window fallback, where the window itself is the element).
+        for node in flat.iter().filter(|n| {
+            n.role.interactive() || n.actions.iter().any(|a| a == "press")
+        }) {
             if seen_native.contains(&node.native_id.as_str()) {
                 continue;
             }
@@ -683,25 +682,23 @@ fn role_word_ko(role: &Role) -> &'static str {
     }
 }
 
-/// The backend for this OS, assembled at exactly one point. Other
-/// platforms get an honest refusal instead of a fake success.
+/// The backend for this OS, assembled at exactly one point. Linux:
+/// AT-SPI first, X11 window tree when the bus is absent.
 #[cfg(target_os = "linux")]
-pub fn platform_backend() -> Result<linux::AtSpiBackend> {
-    linux::AtSpiBackend::connect()
+pub fn platform_backend() -> Result<Box<dyn AccessibilityBackend + Send>> {
+    linux_x11::platform_backend()
 }
 #[cfg(target_os = "macos")]
-pub fn platform_backend() -> Result<macos::AxBackend> {
-    Ok(macos::AxBackend::new())
+pub fn platform_backend() -> Result<Box<dyn AccessibilityBackend + Send>> {
+    Ok(Box::new(macos::AxBackend::new()))
 }
 #[cfg(target_os = "windows")]
-pub fn platform_backend() -> Result<windows::UiaBackend> {
-    windows::UiaBackend::new()
+pub fn platform_backend() -> Result<Box<dyn AccessibilityBackend + Send>> {
+    Ok(Box::new(windows::UiaBackend::new()?))
 }
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-pub fn platform_backend() -> Result<UnavailableBackend> {
-    Err(A11yError::Unavailable(
-        "이 운영체제에는 접근성 백엔드가 없습니다.".into(),
-    ))
+pub fn platform_backend() -> Result<Box<dyn AccessibilityBackend + Send>> {
+    Err(A11yError::Unavailable("이 운영체제에는 접근성 백엔드가 없습니다.".into()))
 }
 
 /// Placeholder type for unsupported platforms so `platform_backend`
@@ -714,9 +711,8 @@ impl AccessibilityBackend for UnavailableBackend {
         "unavailable"
     }
     fn permission(&mut self) -> PermissionStatus {
-        PermissionStatus::Unavailable {
-            guidance_ko: "이 운영체제에는 접근성 백엔드가 없습니다.".into(),
-        }
+        let guidance_ko = "이 운영체제에는 접근성 백엔드가 없습니다.".into();
+        PermissionStatus::Unavailable { guidance_ko }
     }
     fn tree(&mut self, _app_filter: Option<&str>) -> Result<Vec<ElementNode>> {
         Err(A11yError::Unavailable("지원하지 않는 운영체제입니다.".into()))

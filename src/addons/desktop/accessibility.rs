@@ -40,9 +40,7 @@ impl AccessibilityPort {
     /// Production port over this OS's backend.
     pub fn platform() -> Self {
         AccessibilityPort::new(Box::new(|| {
-            platform_backend()
-                .map(|backend| Box::new(backend) as BoxedBackend)
-                .map_err(|error| error.to_string())
+            platform_backend().map_err(|error| error.to_string())
         }))
     }
 

@@ -81,16 +81,18 @@ pub trait DesktopPort: Send + Sync {
     fn scroll(&self, delta: i32) -> Result<(), String>;
 }
 
-/// The single assembly point. Today only Windows is implemented; other
-/// platforms return an honest refusal instead of a fake success.
+/// The single assembly point: Windows (SendInput/GDI), Linux
+/// (X11/XTest); other platforms get an honest refusal.
 pub fn backend() -> Result<Arc<dyn DesktopPort>, String> {
     #[cfg(target_os = "windows")]
     {
         Ok(Arc::new(crate::addons::desktop::windows::WindowsDesktop::new()?))
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
+    { Ok(Arc::new(crate::addons::desktop::linux::LinuxDesktop::new()?)) }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
-        Err("데스크톱 제어는 현재 Windows만 지원합니다.".to_string())
+        Err("데스크톱 제어는 현재 Windows와 Linux(X11)만 지원합니다.".to_string())
     }
 }
 
@@ -390,6 +392,8 @@ fn mark_demoted(result: &mut Value, accessibility_error: &str) {
     result["accessibilityError"] = json!(accessibility_error);
 }
 
+#[cfg(target_os = "linux")]
+pub mod linux;
 #[cfg(target_os = "windows")]
 pub mod windows;
 #[cfg(target_os = "windows")]
