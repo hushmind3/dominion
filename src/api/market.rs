@@ -831,9 +831,393 @@ pub async fn install(State(state): State<AppState>, Json(input): Json<Install>) 
     }
 }
 
-/// The curated Korean feed is cached so a slow or unreachable origin never
-/// blocks the tab and a stale copy still renders with an explicit marker.
-pub async fn ai_trends(State(_state): State<AppState>) -> Response {
+/// Trend hub: the curated dominionai.kr feed merged with two free public
+/// hubs — GitHub repository search (unauthenticated) and the Hugging Face
+/// model hub — quality-gated so only well-starred / well-liked entries are
+/// listed, then accumulated in the store (`trend_hub` records) so the list
+/// grows day by day instead of being replaced by each fetch. A source that
+/// fails is a partial failure: the rest still render, and the accumulated
+/// list is the fallback when every hub is unreachable.
+const TREND_HUB_KIND: &str = "trend_hub";
+const GITHUB_MIN_STARS: u64 = 1_000;
+const HF_MIN_LIKES: u64 = 100;
+const TREND_HUB_MAX_ITEMS: usize = 500;
+const TREND_HUB_MAX_BYTES: usize = 4 * 1024 * 1024;
+/// Entries unseen for this long and below the score floor are pruned from
+/// the accumulated hub; established entries are kept indefinitely.
+const TREND_HUB_RETENTION_DAYS: i64 = 180;
+const TREND_HUB_RETENTION_MIN_SCORE: u64 = 5_000;
+
+fn trend_score(item: &Value) -> u64 {
+    let stars = item.get("stars").and_then(Value::as_u64).unwrap_or(0);
+    let likes = item.get("likes").and_then(Value::as_u64).unwrap_or(0);
+    stars.max(likes)
+}
+
+/// Identity of a trend entry across hubs: a GitHub repository is the same
+/// entry whether dominionai or GitHub search surfaced it.
+fn trend_key(item: &Value) -> String {
+    let url = item.get("url").and_then(Value::as_str).unwrap_or("").trim();
+    if let Ok(parsed) = reqwest::Url::parse(url) {
+        let host = parsed.host_str().unwrap_or("");
+        let segments = parsed
+            .path_segments()
+            .map(|parts| parts.filter(|part| !part.is_empty()).collect::<Vec<_>>())
+            .unwrap_or_default();
+        if matches!(host, "github.com" | "www.github.com") && segments.len() >= 2 {
+            return format!(
+                "github:{}/{}",
+                segments[0].to_lowercase(),
+                segments[1].trim_end_matches(".git").to_lowercase()
+            );
+        }
+        if host == "huggingface.co" && segments.len() >= 2 {
+            return format!("huggingface:{}/{}", segments[0].to_lowercase(), segments[1].to_lowercase());
+        }
+    }
+    let normalized = url.trim_end_matches('/').trim_end_matches(".git").to_lowercase();
+    if normalized.is_empty() {
+        format!("title:{}", item.get("title").and_then(Value::as_str).unwrap_or("").trim().to_lowercase())
+    } else {
+        normalized
+    }
+}
+
+fn sort_trend_items(items: &mut [Value]) {
+    items.sort_by(|a, b| {
+        trend_score(b)
+            .cmp(&trend_score(a))
+            .then_with(|| {
+                a.get("title").and_then(Value::as_str).unwrap_or("")
+                    .cmp(b.get("title").and_then(Value::as_str).unwrap_or(""))
+            })
+    });
+}
+
+/// Merge per-source lists: one entry per identity, the higher-scored copy
+/// wins (its summary is backfilled from the loser when empty), sorted by
+/// stars/likes descending.
+fn merge_trend_items(sources: Vec<Vec<Value>>) -> Vec<Value> {
+    let mut by_key: HashMap<String, Value> = HashMap::new();
+    for item in sources.into_iter().flatten() {
+        let key = trend_key(&item);
+        match by_key.get_mut(&key) {
+            None => {
+                by_key.insert(key, item);
+            }
+            Some(existing) => {
+                if trend_score(&item) > trend_score(existing) {
+                    let mut winner = item;
+                    if winner.get("summary").and_then(Value::as_str).is_none_or(|s| s.trim().is_empty()) {
+                        if let Some(summary) = existing.get("summary").cloned() {
+                            winner["summary"] = summary;
+                        }
+                    }
+                    *existing = winner;
+                } else if existing.get("summary").and_then(Value::as_str).is_none_or(|s| s.trim().is_empty()) {
+                    if let Some(summary) = item.get("summary").cloned() {
+                        existing["summary"] = summary;
+                    }
+                }
+            }
+        }
+    }
+    let mut items = by_key.into_values().collect::<Vec<_>>();
+    sort_trend_items(&mut items);
+    items
+}
+
+fn normalize_dominionai(feed: &Value) -> Vec<Value> {
+    feed.get("items")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter(|item| {
+                    item.get("title").and_then(Value::as_str).is_some_and(|t| !t.trim().is_empty())
+                        && item.get("url").and_then(Value::as_str).is_some_and(|u| u.starts_with("https://"))
+                })
+                .take(200)
+                .map(|item| {
+                    let mut item = item.clone();
+                    if let Some(publisher) = item.get("source").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+                        item["publisher"] = json!(publisher);
+                    }
+                    item["source"] = json!("dominionai");
+                    item
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// GitHub search payload → trend entries. Forks and archived repositories
+/// are noise even when starred; the star floor is enforced here as well as
+/// in the query so a changed query can never lower the bar.
+fn normalize_github(payload: &Value) -> Vec<Value> {
+    payload
+        .get("items")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|repo| {
+                    let stars = repo.get("stargazers_count").and_then(Value::as_u64).unwrap_or(0);
+                    if stars < GITHUB_MIN_STARS
+                        || repo.get("fork").and_then(Value::as_bool).unwrap_or(false)
+                        || repo.get("archived").and_then(Value::as_bool).unwrap_or(false)
+                    {
+                        return None;
+                    }
+                    let full_name = repo.get("full_name").and_then(Value::as_str)?.trim().to_string();
+                    let url = repo.get("html_url").and_then(Value::as_str)?.trim().to_string();
+                    if full_name.is_empty() || !url.starts_with("https://github.com/") {
+                        return None;
+                    }
+                    let topics = strings(repo.get("topics"));
+                    let language = repo.get("language").and_then(Value::as_str).unwrap_or("").trim();
+                    // Empty stays empty so a curated summary from another
+                    // hub can backfill it during the merge.
+                    let summary = repo
+                        .get("description")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim()
+                        .chars()
+                        .take(400)
+                        .collect::<String>();
+                    let pushed = repo.get("pushed_at").and_then(Value::as_str).unwrap_or("");
+                    Some(json!({
+                        "id": format!("github:{full_name}"),
+                        "cat": if topics.iter().any(|t| t == "ai-agent") { "agent" } else { "llm" },
+                        "catLabel": if topics.iter().any(|t| t == "ai-agent") { "AI 에이전트" } else { "LLM" },
+                        "date": pushed.get(..10).unwrap_or(""),
+                        "title": full_name,
+                        "summary": summary,
+                        "meta": if language.is_empty() { topics.join(" · ") } else { language.to_string() },
+                        "stars": stars,
+                        "url": url,
+                        "source": "github",
+                    }))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Hugging Face model list → trend entries, gated on likes so a trending
+/// but unproven upload never displaces an established model.
+fn normalize_huggingface(payload: &Value) -> Vec<Value> {
+    payload
+        .as_array()
+        .map(|models| {
+            models
+                .iter()
+                .filter_map(|model| {
+                    let likes = model.get("likes").and_then(Value::as_u64).unwrap_or(0);
+                    if likes < HF_MIN_LIKES
+                        || model.get("private").and_then(Value::as_bool).unwrap_or(false)
+                        || model.get("disabled").and_then(Value::as_bool).unwrap_or(false)
+                    {
+                        return None;
+                    }
+                    let id = model
+                        .get("id")
+                        .or_else(|| model.get("modelId"))
+                        .and_then(Value::as_str)?
+                        .trim()
+                        .to_string();
+                    if id.is_empty() || !id.contains('/') {
+                        return None;
+                    }
+                    let pipeline = model.get("pipeline_tag").and_then(Value::as_str).unwrap_or("").trim();
+                    let downloads = model.get("downloads").and_then(Value::as_u64).unwrap_or(0);
+                    let modified = model.get("lastModified").and_then(Value::as_str).unwrap_or("");
+                    let summary = if pipeline.is_empty() {
+                        format!("다운로드 {downloads}회")
+                    } else {
+                        format!("{pipeline} · 다운로드 {downloads}회")
+                    };
+                    Some(json!({
+                        "id": format!("huggingface:{id}"),
+                        "cat": if pipeline.is_empty() { "model" } else { pipeline },
+                        "catLabel": "모델",
+                        "date": modified.get(..10).unwrap_or(""),
+                        "title": id,
+                        "summary": summary,
+                        "likes": likes,
+                        "downloads": downloads,
+                        "url": format!("https://huggingface.co/{id}"),
+                        "source": "huggingface",
+                    }))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Fold a fresh merged list into the accumulated hub records: known entries
+/// keep their firstSeen and get lastSeen/score refreshed, new entries start
+/// accumulating, and stale low-score entries are returned for pruning.
+fn accumulate_trends(
+    existing: Vec<Value>,
+    fresh: Vec<Value>,
+    now: chrono::DateTime<chrono::Utc>,
+) -> (Vec<Value>, Vec<String>) {
+    let now_text = now.to_rfc3339();
+    let mut by_key: HashMap<String, Value> = HashMap::new();
+    for record in existing {
+        by_key.insert(trend_key(&record), record);
+    }
+    for mut item in fresh {
+        let key = trend_key(&item);
+        let first_seen = by_key
+            .get(&key)
+            .and_then(|record| record.get("firstSeen"))
+            .and_then(Value::as_str)
+            .filter(|seen| !seen.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| now_text.clone());
+        item["id"] = json!(key.clone());
+        item["firstSeen"] = json!(first_seen);
+        item["lastSeen"] = json!(now_text);
+        by_key.insert(key, item);
+    }
+    let cutoff = now - chrono::Duration::days(TREND_HUB_RETENTION_DAYS);
+    let mut kept = Vec::new();
+    let mut pruned = Vec::new();
+    for (key, record) in by_key {
+        let last_seen = record
+            .get("lastSeen")
+            .and_then(Value::as_str)
+            .and_then(|seen| chrono::DateTime::parse_from_rfc3339(seen).ok())
+            .map(|seen| seen.with_timezone(&chrono::Utc));
+        let stale = last_seen.is_none_or(|seen| seen < cutoff);
+        if stale && trend_score(&record) < TREND_HUB_RETENTION_MIN_SCORE {
+            pruned.push(record.get("id").and_then(Value::as_str).unwrap_or(&key).to_string());
+        } else {
+            kept.push(record);
+        }
+    }
+    sort_trend_items(&mut kept);
+    if kept.len() > TREND_HUB_MAX_ITEMS {
+        for record in kept.drain(TREND_HUB_MAX_ITEMS..) {
+            if let Some(id) = record.get("id").and_then(Value::as_str) {
+                pruned.push(id.to_string());
+            }
+        }
+    }
+    (kept, pruned)
+}
+
+/// One JSON document from a fixed public hub. The hub addresses are
+/// compiled-in constants, not user input, so they may use the system proxy
+/// (some environments only reach the internet through HTTPS_PROXY, which
+/// reqwest built without default features does not pick up); user-supplied
+/// manifest sources keep the DNS-pinned public-only path in fetch_json.
+async fn fetch_hub_json(url: reqwest::Url, accept: &str) -> Result<Value, String> {
+    let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(20));
+    if let Ok(proxy) = std::env::var("HTTPS_PROXY").or_else(|_| std::env::var("https_proxy")) {
+        if let Ok(proxy) = reqwest::Proxy::all(&proxy) {
+            builder = builder.proxy(proxy);
+        }
+    }
+    let client = builder.build().map_err(|_| "허브 요청을 준비하지 못했습니다.".to_string())?;
+    let response = client
+        .get(url)
+        .header(header::ACCEPT, accept)
+        .header(header::USER_AGENT, "dominion-trend-hub")
+        .send()
+        .await
+        .map_err(|_| "허브 주소에 연결하지 못했습니다.".to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("허브 응답 HTTP {}", response.status()));
+    }
+    let mut body = Vec::new();
+    let mut response = response;
+    loop {
+        match response.chunk().await {
+            Ok(Some(chunk)) => {
+                if body.len() + chunk.len() > TREND_HUB_MAX_BYTES {
+                    return Err("허브 응답이 지원 크기를 넘습니다.".into());
+                }
+                body.extend_from_slice(&chunk);
+            }
+            Ok(None) => break,
+            Err(_) => return Err("허브 응답이 중간에 끊겼습니다.".into()),
+        }
+    }
+    serde_json::from_slice(&body).map_err(|_| "허브 JSON 형식이 아닙니다.".into())
+}
+
+fn github_trend_url(topic: &str, now: chrono::DateTime<chrono::Utc>) -> Option<reqwest::Url> {
+    let since = (now - chrono::Duration::days(90)).format("%Y-%m-%d");
+    let query = format!("topic:{topic} stars:>{GITHUB_MIN_STARS} pushed:>{since}");
+    reqwest::Url::parse_with_params(
+        "https://api.github.com/search/repositories",
+        [("q", query.as_str()), ("sort", "stars"), ("order", "desc"), ("per_page", "30")],
+    )
+    .ok()
+}
+
+/// topic:ai-agent OR topic:llm, as two searches merged by the caller: the
+/// grouped OR query is not honoured by the GitHub search API (zero rows in
+/// live checks), while each single-topic query returns the starred set.
+async fn fetch_github_trends(now: chrono::DateTime<chrono::Utc>) -> Result<Vec<Value>, String> {
+    let (agents, llms) = tokio::join!(
+        async {
+            match github_trend_url("ai-agent", now) {
+                Some(url) => fetch_hub_json(url, "application/vnd.github+json")
+                    .await
+                    .map(|payload| normalize_github(&payload)),
+                None => Err("GitHub 허브 주소가 올바르지 않습니다.".to_string()),
+            }
+        },
+        async {
+            match github_trend_url("llm", now) {
+                Some(url) => fetch_hub_json(url, "application/vnd.github+json")
+                    .await
+                    .map(|payload| normalize_github(&payload)),
+                None => Err("GitHub 허브 주소가 올바르지 않습니다.".to_string()),
+            }
+        },
+    );
+    match (agents, llms) {
+        (Ok(mut a), Ok(b)) => {
+            a.extend(b);
+            Ok(a)
+        }
+        (Ok(a), Err(_)) => Ok(a),
+        (Err(_), Ok(b)) => Ok(b),
+        (Err(message), Err(_)) => Err(message),
+    }
+}
+
+fn huggingface_trend_url() -> Option<reqwest::Url> {
+    reqwest::Url::parse_with_params(
+        "https://huggingface.co/api/models",
+        [
+            ("sort", "trendingScore"),
+            ("direction", "-1"),
+            ("limit", "50"),
+            ("expand[]", "likes"),
+            ("expand[]", "downloads"),
+            ("expand[]", "pipeline_tag"),
+            ("expand[]", "lastModified"),
+            ("expand[]", "trendingScore"),
+        ],
+    )
+    .ok()
+}
+
+fn source_status(result: &Result<Vec<Value>, String>) -> Value {
+    match result {
+        Ok(items) => json!({"ok": true, "count": items.len()}),
+        Err(message) => json!({"ok": false, "count": 0, "error": message}),
+    }
+}
+
+pub async fn ai_trends(State(state): State<AppState>) -> Response {
     {
         let locked = trend_cache().lock().unwrap();
         if let Some(entry) = locked.as_ref().filter(|entry| entry.until > Instant::now()) {
@@ -841,59 +1225,93 @@ pub async fn ai_trends(State(_state): State<AppState>) -> Response {
         }
     }
     let previous = trend_cache().lock().unwrap().as_ref().map(|entry| entry.value.clone());
-    let url = match reqwest::Url::parse(TREND_FEED) {
-        Ok(url) if allowed(&url) => url,
-        _ => return error(StatusCode::INTERNAL_SERVER_ERROR, "AI 트렌드 주소가 올바르지 않습니다."),
+    let now = chrono::Utc::now();
+    let dominionai_url = reqwest::Url::parse(TREND_FEED).ok().filter(allowed);
+    let (dominionai, github, huggingface) = tokio::join!(
+        async {
+            match dominionai_url {
+                Some(url) => fetch_hub_json(url, "application/json").await.map(|feed| {
+                    let generated = feed.get("generatedAt").cloned().unwrap_or(Value::Null);
+                    (normalize_dominionai(&feed), generated)
+                }),
+                None => Err("AI 트렌드 주소가 올바르지 않습니다.".to_string()),
+            }
+        },
+        fetch_github_trends(now),
+        async {
+            match huggingface_trend_url() {
+                Some(url) => fetch_hub_json(url, "application/json")
+                    .await
+                    .map(|payload| normalize_huggingface(&payload)),
+                None => Err("Hugging Face 허브 주소가 올바르지 않습니다.".to_string()),
+            }
+        },
+    );
+    let (dominionai_items, generated_at) = match &dominionai {
+        Ok((items, generated)) => (Ok(items.clone()), generated.clone()),
+        Err(message) => (Err(message.clone()), Value::Null),
     };
-    // The trend feed address is a compiled-in constant, not user input,
-    // so it may use the system proxy; user-supplied manifest sources keep
-    // the DNS-pinned public-only path in fetch_json.
-    // Some environments only reach the internet through an HTTP proxy
-    // named in HTTPS_PROXY; reqwest built without default features does
-    // not pick it up, so honour it explicitly for this fixed feed.
-    let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(20));
-    if let Ok(proxy) = std::env::var("HTTPS_PROXY").or_else(|_| std::env::var("https_proxy")) {
-        if let Ok(proxy) = reqwest::Proxy::all(&proxy) {
-            builder = builder.proxy(proxy);
+    let sources = json!({
+        "dominionai": source_status(&dominionai_items),
+        "github": source_status(&github),
+        "huggingface": source_status(&huggingface),
+    });
+    let any_ok = [&dominionai_items, &github, &huggingface]
+        .iter()
+        .any(|result| result.as_ref().is_ok_and(|items| !items.is_empty()));
+    if !any_ok {
+        // Every hub failed (or returned nothing usable): serve the
+        // accumulated hub, then the in-memory cache, before giving up.
+        let accumulated = state.store.all(TREND_HUB_KIND);
+        if !accumulated.is_empty() {
+            let mut items = accumulated;
+            sort_trend_items(&mut items);
+            return Json(json!({
+                "items": items,
+                "generatedAt": generated_at,
+                "fetchedAt": now.to_rfc3339(),
+                "stale": true,
+                "sources": sources,
+            }))
+            .into_response();
+        }
+        if let Some(mut stale) = previous {
+            stale["stale"] = json!(true);
+            stale["sources"] = sources;
+            return Json(stale).into_response();
+        }
+        return error(
+            StatusCode::BAD_GATEWAY,
+            "AI 트렌드 허브에 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
+        );
+    }
+    let fresh = merge_trend_items(vec![
+        dominionai_items.unwrap_or_default(),
+        github.unwrap_or_default(),
+        huggingface.unwrap_or_default(),
+    ]);
+    let existing = state.store.all(TREND_HUB_KIND);
+    let (accumulated, pruned) = accumulate_trends(existing, fresh, now);
+    let now_text = now.to_rfc3339();
+    for item in &accumulated {
+        // Only entries seen in this fetch changed; the rest already sit in
+        // the store untouched.
+        if item.get("lastSeen").and_then(Value::as_str) == Some(now_text.as_str()) {
+            state.store.put(TREND_HUB_KIND, item);
         }
     }
-    let fetched = match builder.build()
-    {
-        Ok(client) => match client.get(url).header(header::ACCEPT, "application/json").send().await {
-            Ok(response) if response.status().is_success() => {
-                let bytes = response.bytes().await.map_err(|_| "트렌드 응답이 끊겼습니다.".to_string());
-                bytes.and_then(|body| {
-                    if body.len() > MAX_MANIFEST {
-                        Err("트렌드 파일이 지원 크기를 넘습니다.".into())
-                    } else {
-                        serde_json::from_slice::<Value>(&body).map_err(|_| "트렌드 JSON 형식이 아닙니다.".into())
-                    }
-                })
-            }
-            Ok(response) => Err(format!("트렌드 응답 HTTP {}", response.status())),
-            Err(e) => { { let mut src: &dyn std::error::Error = &e; let mut chain = vec![e.to_string()]; while let Some(next) = src.source() { chain.push(next.to_string()); src = next; } eprintln!("ai-trends fetch failed: {}", chain.join(" <- ")); } Err("트렌드 주소에 연결하지 못했습니다.".into()) }
-        },
-        Err(_) => Err("트렌드 요청을 준비하지 못했습니다.".into()),
-    };
-    match fetched {
-        Ok(mut feed) if feed.get("items").and_then(Value::as_array).is_some_and(|items| !items.is_empty()) => {
-            feed["fetchedAt"] = json!(chrono::Utc::now().to_rfc3339());
-            feed["stale"] = json!(false);
-            *trend_cache().lock().unwrap() = Some(Cached { until: Instant::now() + TREND_TTL, value: feed.clone() });
-            Json(feed).into_response()
-        }
-        Ok(_) => error(StatusCode::BAD_GATEWAY, "AI 트렌드 피드에 항목이 없습니다."),
-        Err(message) => match previous {
-            Some(mut stale) => {
-                stale["stale"] = json!(true);
-                Json(stale).into_response()
-            }
-            None => error(
-                StatusCode::BAD_GATEWAY,
-                &format!("AI 트렌드를 불러오지 못했습니다: {message} 잠시 후 다시 시도하세요."),
-            ),
-        },
+    for id in &pruned {
+        state.store.remove(TREND_HUB_KIND, id);
     }
+    let feed = json!({
+        "items": accumulated,
+        "generatedAt": if generated_at.is_null() { json!(now_text) } else { generated_at },
+        "fetchedAt": now_text,
+        "stale": false,
+        "sources": sources,
+    });
+    *trend_cache().lock().unwrap() = Some(Cached { until: Instant::now() + TREND_TTL, value: feed.clone() });
+    Json(feed).into_response()
 }
 
 #[cfg(test)]
@@ -1018,5 +1436,97 @@ mod tests {
         assert_eq!(plugin["path"], "plugins/reviewer");
         assert_eq!(plugin["repo"], "owner/codex-market");
         assert_eq!(plugin["policy"]["installation"], "ask");
+    }
+
+    #[test]
+    fn github_trends_are_quality_gated_and_normalized() {
+        let payload = json!({"items": [
+            {"full_name": "acme/agent", "html_url": "https://github.com/acme/agent", "description": "Agent runtime", "stargazers_count": 42000, "pushed_at": "2026-12-01T00:00:00Z", "topics": ["ai-agent"], "language": "Rust"},
+            {"full_name": "acme/small", "html_url": "https://github.com/acme/small", "description": "Too small", "stargazers_count": 999, "pushed_at": "2026-12-01T00:00:00Z", "topics": ["llm"]},
+            {"full_name": "acme/fork", "html_url": "https://github.com/acme/fork", "description": "Fork", "stargazers_count": 9000, "fork": true, "topics": ["llm"]},
+            {"full_name": "acme/dead", "html_url": "https://github.com/acme/dead", "description": "Archived", "stargazers_count": 9000, "archived": true, "topics": ["llm"]}
+        ]});
+        let items = normalize_github(&payload);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["source"], "github");
+        assert_eq!(items[0]["stars"], 42000);
+        assert_eq!(items[0]["cat"], "agent");
+        assert_eq!(items[0]["date"], "2026-12-01");
+        // The search query itself carries the quality bar.
+        let url = github_trend_url("ai-agent", chrono::Utc::now()).unwrap();
+        let query = url.query_pairs().find(|(key, _)| key == "q").unwrap().1.into_owned();
+        assert!(query.contains("topic:ai-agent"), "{query}");
+        assert!(query.contains("stars:>1000"), "{query}");
+        assert!(query.contains("pushed:>"), "{query}");
+    }
+
+    #[test]
+    fn huggingface_trends_are_likes_gated_and_normalized() {
+        let payload = json!([
+            {"id": "acme/model-x", "likes": 3200, "downloads": 900000, "pipeline_tag": "text-generation", "lastModified": "2026-12-10T00:00:00.000Z"},
+            {"id": "acme/unproven", "likes": 99, "downloads": 5000, "pipeline_tag": "text-generation"},
+            {"id": "acme/hidden", "likes": 5000, "private": true}
+        ]);
+        let items = normalize_huggingface(&payload);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["source"], "huggingface");
+        assert_eq!(items[0]["likes"], 3200);
+        assert_eq!(items[0]["url"], "https://huggingface.co/acme/model-x");
+        assert_eq!(items[0]["cat"], "text-generation");
+    }
+
+    #[test]
+    fn trend_merge_dedupes_across_hubs_and_sorts_by_score() {
+        let dominionai = normalize_dominionai(&json!({"items": [
+            {"id": "a", "title": "acme/agent", "summary": "큐레이션 요약", "stars": 40000, "url": "https://github.com/Acme/Agent", "catLabel": "에이전트", "date": "2026-12-01"},
+            {"id": "b", "title": "기사", "summary": "", "url": "https://example.com/post", "catLabel": "뉴스", "date": "2026-12-02"}
+        ]}));
+        let github = normalize_github(&json!({"items": [
+            {"full_name": "acme/agent", "html_url": "https://github.com/acme/agent", "description": "", "stargazers_count": 42000, "topics": ["ai-agent"]},
+            {"full_name": "acme/big", "html_url": "https://github.com/acme/big", "description": "Big", "stargazers_count": 90000, "topics": ["llm"]}
+        ]}));
+        let hf = normalize_huggingface(&json!([
+            {"id": "acme/model-x", "likes": 3200, "downloads": 10, "pipeline_tag": "text-generation"}
+        ]));
+        let merged = merge_trend_items(vec![dominionai, github, hf]);
+        // The same repository from two hubs is one entry, freshest stars win,
+        // and the curated summary backfills the empty GitHub description.
+        assert_eq!(merged.len(), 4);
+        assert_eq!(merged[0]["title"], "acme/big");
+        assert_eq!(merged[1]["title"], "acme/agent");
+        assert_eq!(merged[1]["stars"], 42000);
+        assert_eq!(merged[1]["summary"], "큐레이션 요약");
+        assert_eq!(merged[1]["source"], "github");
+        assert_eq!(merged[2]["source"], "huggingface");
+        assert_eq!(merged[3]["source"], "dominionai");
+    }
+
+    #[test]
+    fn trend_accumulation_keeps_first_seen_refreshes_and_prunes_stale_low() {
+        let now = chrono::DateTime::parse_from_rfc3339("2026-12-14T00:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let existing = vec![
+            json!({"id": "github:acme/agent", "title": "acme/agent", "url": "https://github.com/acme/agent", "stars": 40000, "source": "github", "firstSeen": "2026-11-01T00:00:00+00:00", "lastSeen": "2026-12-13T00:00:00+00:00"}),
+            json!({"id": "github:acme/old-small", "title": "acme/old-small", "url": "https://github.com/acme/old-small", "stars": 1200, "source": "github", "firstSeen": "2025-01-01T00:00:00+00:00", "lastSeen": "2025-06-01T00:00:00+00:00"}),
+            json!({"id": "github:acme/old-big", "title": "acme/old-big", "url": "https://github.com/acme/old-big", "stars": 80000, "source": "github", "firstSeen": "2025-01-01T00:00:00+00:00", "lastSeen": "2025-06-01T00:00:00+00:00"}),
+        ];
+        let fresh = vec![
+            json!({"id": "github:acme/agent", "title": "acme/agent", "url": "https://github.com/acme/agent", "stars": 42000, "source": "github"}),
+            json!({"id": "huggingface:acme/model-x", "title": "acme/model-x", "url": "https://huggingface.co/acme/model-x", "likes": 3200, "source": "huggingface"}),
+        ];
+        let (kept, pruned) = accumulate_trends(existing, fresh, now);
+        // Old + low-score is pruned; old but established stays accumulated.
+        assert_eq!(pruned, vec!["github:acme/old-small".to_string()]);
+        assert_eq!(kept.len(), 3);
+        let agent = kept.iter().find(|item| item["title"] == "acme/agent").unwrap();
+        assert_eq!(agent["firstSeen"], "2026-11-01T00:00:00+00:00");
+        assert_eq!(agent["lastSeen"], now.to_rfc3339());
+        assert_eq!(agent["stars"], 42000);
+        let model = kept.iter().find(|item| item["title"] == "acme/model-x").unwrap();
+        assert_eq!(model["firstSeen"], now.to_rfc3339());
+        assert_eq!(model["lastSeen"], now.to_rfc3339());
+        // Accumulated list stays score-sorted.
+        assert_eq!(kept[0]["title"], "acme/old-big");
     }
 }

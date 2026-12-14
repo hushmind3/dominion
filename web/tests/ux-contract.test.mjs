@@ -66,7 +66,9 @@ test('market only shows installable items, no dead install buttons',()=>{
  assert.match(standard,/filter\(entry=>entry\.resolved/)
  assert.doesNotMatch(standard,/disabled=\{!installable/)
  const trends=read('../src/pages/extensions/TrendFeed.tsx')
- assert.match(trends,/filter\(item=>githubRepo\(item\.url\)\)/)
+ // Trend hub rows link out to their hub; only GitHub repos get an install button.
+ assert.match(trends,/githubRepo\(item\.url\)&&<Button/)
+ assert.match(trends,/sourceLabel\(item\.source\)/)
  assert.doesNotMatch(read('../src/pages/Market.tsx'),/SDK 플러그인/)
 })
 

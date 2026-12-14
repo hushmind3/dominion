@@ -1,6 +1,7 @@
-// The curated Korean AI trend feed from dominionai.kr, read through the engine's
-// cached proxy. Rows stay compact so the marketplace grid above keeps the room;
-// a repository item can still be added as a skill from its row.
+// The AI trend hub: dominionai.kr curation merged with GitHub search and
+// Hugging Face models by the engine, quality-gated and accumulated over
+// time. Rows stay compact; a repository item can still be added as a skill
+// from its row, other hubs just link out.
 import {useMemo,useState} from 'react'
 import {Check,LoaderCircle,Plus,RefreshCcw,Sparkles} from 'lucide-react'
 import {post} from '../../api'
@@ -9,8 +10,11 @@ import {installStatusClass,marketLabelClass,marketMetaClass} from './catalog/uiC
 import {useRemote} from '../../components/UI'
 import {useLocale} from '../../i18n'
 
-type Item={id:string;cat:string;catLabel:string;date:string;title:string;summary:string;meta?:string;stars?:number|null;url:string;urlLabel?:string;source?:string}
-type Feed={generatedAt?:string;checkedWindow?:string;stale?:boolean;items?:Item[]}
+type Item={id:string;cat:string;catLabel:string;date:string;title:string;summary:string;meta?:string;stars?:number|null;likes?:number|null;url:string;urlLabel?:string;source?:string;firstSeen?:string;lastSeen?:string}
+type SourceStatus={ok:boolean;count:number;error?:string}
+type Feed={generatedAt?:string;checkedWindow?:string;stale?:boolean;items?:Item[];sources?:Record<string,SourceStatus>}
+const sourceLabel=(source?:string)=>source==='github'?'GitHub':source==='huggingface'?'Hugging Face':'dominionai.kr'
+const score=(item:Item)=>Math.max(item.stars||0,item.likes||0)
 type Install={status:'running'|'done'|'error';message:string}
 const cellClass='py-1.5 align-top'
 
@@ -29,7 +33,7 @@ export function TrendFeed(){
  const feed=useRemote<Feed>('/api/market/ai-trends',{items:[]},false)
  const [expanded,setExpanded]=useState(false)
  const [installs,setInstalls]=useState<Record<string,Install>>({})
- const items=[...(feed.value.items||[])].filter(item=>githubRepo(item.url)).sort((a,b)=>(b.stars||0)-(a.stars||0))
+ const items=[...(feed.value.items||[])].sort((a,b)=>score(b)-score(a))
  const visible=useMemo(()=>expanded?items:items.slice(0,6),[items,expanded])
  const install=async(item:Item)=>{
   const repo=githubRepo(item.url)
@@ -45,9 +49,11 @@ export function TrendFeed(){
  }
  return <section aria-label={en?'AI trends':'AI 트렌드'}>
   <div className="mb-2 flex flex-wrap items-center gap-2">
-   <span className={marketLabelClass}><Sparkles size={15}/>{en?'AI trends':'AI 트렌드'} · dominionai.kr</span>
+   <span className={marketLabelClass}><Sparkles size={15}/>{en?'AI trends':'AI 트렌드'} · GitHub · Hugging Face · dominionai.kr</span>
    {feed.value.generatedAt&&<span className={marketMetaClass}>{en?'updated':'갱신'} {feed.value.generatedAt.slice(5,16).replace('T',' ')}</span>}
    {feed.value.stale&&<span className={marketMetaClass}>{en?'saved list':'저장해 둔 목록'}</span>}
+   {items.length>0&&<span className={marketMetaClass}>{en?'accumulated ':'누적 '}{items.length}</span>}
+   {feed.value.sources&&Object.entries(feed.value.sources).filter(([,status])=>!status.ok).map(([name])=><span key={name} className={marketMetaClass}>{sourceLabel(name)} {en?'unreachable':'연결 안 됨'}</span>)}
    {feed.loading&&<LoaderCircle size={14} className="animate-spin"/>}
    <Button size="sm" variant="ghost" className="ml-auto" disabled={feed.loading} onClick={()=>void feed.reload()} aria-label={en?'Refresh trends':'트렌드 새로고침'}>
     <RefreshCcw size={13}/>{en?'Refresh':'새로고침'}
@@ -56,7 +62,7 @@ export function TrendFeed(){
     {expanded?(en?'Show less':'접기'):(en?'Show all':'전체 ')+items.length}
    </Button>}
   </div>
-  {!feed.loading&&!items.length&&<p className="text-ui-tiny text-muted">{en?'Nothing installable to show right now.':'지금 설치할 수 있는 항목이 없습니다.'}</p>}
+  {!feed.loading&&!items.length&&<p className="text-ui-tiny text-muted">{en?'Nothing to show right now.':'지금 보여줄 항목이 없습니다.'}</p>}
   {visible.length>0&&<DataTable className="text-ui-xs">
    <tbody className="divide-y divide-divider-soft">
     {visible.map(item=>{
@@ -67,12 +73,12 @@ export function TrendFeed(){
        <a href={item.url} target="_blank" rel="noopener noreferrer" className="block font-semibold [overflow-wrap:anywhere] text-ink-soft hover:text-brand-hover hover:underline">{item.title}</a>
        <small className="mt-px line-clamp-1 text-ui-tiny leading-normal text-muted">{item.summary}</small>
       </td>
-      <td className={cellClass+' w-[110px] px-2.5 text-ui-tiny whitespace-nowrap text-muted max-[860px]:hidden'}>{item.stars?('★ '+item.stars.toLocaleString()+' · '):''}{item.date}</td>
+      <td className={cellClass+' w-[170px] px-2.5 text-ui-tiny whitespace-nowrap text-muted max-[860px]:hidden'}>{sourceLabel(item.source)}{item.stars?(' · ★ '+item.stars.toLocaleString()):item.likes?(' · ♥ '+item.likes.toLocaleString()):''}{item.date?(' · '+item.date):''}</td>
       <td className={cellClass+' w-[150px] text-right whitespace-nowrap'}>
-       <Button size="sm" variant="ghost" disabled={state?.status==='running'||state?.status==='done'} onClick={()=>void install(item)}>
+       {githubRepo(item.url)&&<Button size="sm" variant="ghost" disabled={state?.status==='running'||state?.status==='done'} onClick={()=>void install(item)}>
         {state?.status==='running'?<LoaderCircle size={12} className="animate-spin"/>:state?.status==='done'?<Check size={12}/>:<Plus size={12}/>}
         {state?.status==='done'?(en?'Added':'추가됨'):(en?'Add as skill':'스킬로 추가')}
-       </Button>
+       </Button>}
        {state&&state.status!=='running'&&<small role={state.status==='error'?'alert':'status'} className={'mt-0.5 block [overflow-wrap:anywhere] '+installStatusClass(state.status==='error')}>{state.message}</small>}
       </td>
      </tr>

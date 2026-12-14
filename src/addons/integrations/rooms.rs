@@ -21,6 +21,93 @@ fn max_turns_ceiling() -> usize {
         .unwrap_or(100_000)
 }
 
+/// Live budget ledger for one room turn. Speakers run sequentially on this
+/// task, so the ledger is turn-local and needs no lock. Each speaker call is
+/// admitted by a hold (output cap + input estimate, capped at what remains)
+/// and settled with the actual session-usage delta afterwards; the older
+/// post-hoc `used >= token_budget` checks stay as a safety net for usage the
+/// ledger cannot see. A failed hold means the budget is exhausted and the
+/// caller ends the turn on the same `token_budget` path as those checks.
+struct RoomTurnBudget {
+    ledger: dominion_foundation::budget_ledger::BudgetLedger,
+    account: dominion_foundation::budget_ledger::AccountId,
+    /// Idempotency key -> (hold, estimate). The capped hold amount depends
+    /// on the balance at reserve time, so a retry cannot recompute it from
+    /// the estimate alone; remember it here instead.
+    holds: std::collections::HashMap<
+        String,
+        (dominion_foundation::budget_ledger::HoldId, u64),
+    >,
+}
+
+impl RoomTurnBudget {
+    fn open(token_budget: u64) -> Option<Self> {
+        let mut ledger = dominion_foundation::budget_ledger::BudgetLedger::new();
+        let account = ledger.open_root(token_budget).ok()?;
+        Some(Self { ledger, account, holds: Default::default() })
+    }
+
+    /// Reserve the expected upper bound for one speaker call. The amount is
+    /// capped at the remaining balance so a small leftover still admits one
+    /// last speaker (matching the pre-ledger gate); it only fails when
+    /// nothing remains. `step` must be unique per attempt within the turn:
+    /// it is part of the idempotency key.
+    fn reserve(
+        &mut self,
+        session_id: &str,
+        agent_id: &str,
+        step: u64,
+        output_cap: u64,
+        input_estimate: u64,
+    ) -> Result<
+        dominion_foundation::budget_ledger::HoldId,
+        dominion_foundation::budget_ledger::LedgerError,
+    > {
+        let estimate = output_cap.saturating_add(input_estimate);
+        let key = format!("{session_id}:{agent_id}:{step}");
+        if let Some((hold, previous)) = self.holds.get(&key) {
+            return if *previous == estimate {
+                Ok(*hold)
+            } else {
+                Err(dominion_foundation::budget_ledger::LedgerError::IdempotencyConflict)
+            };
+        }
+        let available = self.ledger.available(self.account)?;
+        let amount = estimate.min(available);
+        // Expiry only matters to `sweep_expired`, which a turn-local ledger
+        // never runs; the deadline just bounds a leaked hold's lifetime if
+        // this ever moves to shared ownership.
+        let expires_at_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis() as u64)
+            .unwrap_or(0)
+            .saturating_add(60 * 60 * 1_000);
+        let hold = self.ledger.hold(self.account, amount, expires_at_ms, &key)?;
+        self.holds.insert(key, (hold, estimate));
+        Ok(hold)
+    }
+
+    /// Record the actual usage delta. An overrun past the whole remaining
+    /// budget cannot be represented in the ledger, so it settles at the
+    /// budget ceiling: available drops to zero, the next reserve fails, and
+    /// the turn ends. The true total stays in session usage, which the
+    /// post-hoc safety-net checks read.
+    fn settle(
+        &mut self,
+        hold: dominion_foundation::budget_ledger::HoldId,
+        actual: u64,
+    ) -> Result<(), dominion_foundation::budget_ledger::LedgerError> {
+        use dominion_foundation::budget_ledger::LedgerError;
+        match self.ledger.settle(hold, actual) {
+            Err(LedgerError::SettleExceedsHold { held, .. }) => {
+                let ceiling = held.saturating_add(self.ledger.available(self.account)?);
+                self.ledger.settle(hold, ceiling)
+            }
+            result => result,
+        }
+    }
+}
+
 /// One durable transcript belongs to each room. It is shared by the owner and
 /// every participant; changing the selected speaker never changes this binding.
 pub fn ensure_room_session(state: &AppState, room_id: &str) -> Result<Value, String> {
@@ -519,6 +606,16 @@ async fn run_locked(
         Some(value) if value > 0 => value,
         _ => DEFAULT_TOKEN_BUDGET,
     };
+    // Per-speaker output cap, shared by the request and the budget hold so
+    // the reservation matches what the call may actually generate.
+    let output_cap = room["maxOutputTokens"]
+        .as_u64()
+        .filter(|value| *value > 0)
+        .unwrap_or(DEFAULT_MAX_OUTPUT_TOKENS);
+    // token_budget is always > 0 above, so the root account always opens.
+    let mut room_budget = RoomTurnBudget::open(token_budget)
+        .ok_or("대화방 토큰 예산 원장을 열 수 없습니다.")?;
+    let mut speaker_attempt = 0u64;
     let usage_baseline = state.store.session_usage(session_id)["totalTokens"]
         .as_u64()
         .unwrap_or(0);
@@ -633,17 +730,41 @@ async fn run_locked(
             }
         }
         // Pre-call budget gate: stop before paying for another speaker,
-        // not after the money is already spent.
-        {
+        // not after the money is already spent. The session-usage check is
+        // the safety net; the ledger hold is the admission decision and
+        // reserves this speaker's expected upper bound before the call.
+        let budget_hold = {
             let used = state.store.session_usage(session_id)["totalTokens"]
                 .as_u64().unwrap_or(0).saturating_sub(usage_baseline);
-            if used >= token_budget {
-                checkpoint(context, session_id, generation, source_id, &mode, &roster,
-                    &initial, &pending, &outputs, budget, false, None)?;
-                return Ok(finish(context, room_id, session_id, "completed",
-                    &outputs, "token_budget", None));
+            // Visible input estimate: the owner message plus what earlier
+            // speakers already put in front of this one. System/history
+            // tokens are not visible here; settle draws any excess from the
+            // free balance, so underestimating only weakens the reservation,
+            // never the ceiling.
+            let input_estimate = crate::engine::chat::estimate_text_tokens(owner_text)
+                + outputs
+                    .iter()
+                    .filter_map(|output| output["content"].as_str())
+                    .map(crate::engine::chat::estimate_text_tokens)
+                    .sum::<u64>();
+            speaker_attempt += 1;
+            let hold = if used >= token_budget {
+                None
+            } else {
+                room_budget
+                    .reserve(session_id, &agent_id, speaker_attempt, output_cap, input_estimate)
+                    .ok()
+            };
+            match hold {
+                Some(hold) => hold,
+                None => {
+                    checkpoint(context, session_id, generation, source_id, &mode, &roster,
+                        &initial, &pending, &outputs, budget, false, None)?;
+                    return Ok(finish(context, room_id, session_id, "completed",
+                        &outputs, "token_budget", None));
+                }
             }
-        }
+        };
         let name = agent["name"].as_str().unwrap_or(&agent_id);
         context.emit(json!({"type":"speaker","roomId":room_id,"agentId":agent_id,"name":name,"step":outputs.len()+1,"stepTotal":budget}));
         patch_room(
@@ -720,7 +841,7 @@ async fn run_locked(
             // are supplied by room_context::core. The current owner message,
             // source ID, and external speaker attribution stay in history.
             system_override:None,
-            max_output_tokens:Some(room["maxOutputTokens"].as_u64().filter(|value| *value > 0).unwrap_or(DEFAULT_MAX_OUTPUT_TOKENS)),
+            max_output_tokens:Some(output_cap),
         };
         if let Some(note) = crate::engine::debate::guidance(&conflict_resolution) {
             request.system_override = Some(note.to_string());
@@ -728,7 +849,20 @@ async fn run_locked(
         // Durable per-speaker latency allows room stalls to be diagnosed
         // without assuming every speaker has the same generation time.
         let speaker_started=std::time::Instant::now();
-        let message = match run_room_quiet(state, &request, source_id).await {
+        let usage_before_call = state.store.session_usage(session_id)["totalTokens"]
+            .as_u64()
+            .unwrap_or(0);
+        let call_result = run_room_quiet(state, &request, source_id).await;
+        // Settle whatever the call actually spent (including empty, silent
+        // and failed calls) before any branch can skip past the accounting.
+        // A settle error leaves the hold open, which only shrinks the
+        // remaining budget: fail-closed, never a second admission.
+        let actual = state.store.session_usage(session_id)["totalTokens"]
+            .as_u64()
+            .unwrap_or(0)
+            .saturating_sub(usage_before_call);
+        let _ = room_budget.settle(budget_hold, actual);
+        let message = match call_result {
             Ok(Some(message)) => message,
             Ok(None) => return Err(format!("{name}의 응답이 비어 있습니다.")),
             Err(_) if stopped(context, session_id, generation) => {
@@ -2396,4 +2530,64 @@ mod explicit_cohort_tests {
 }
 fn selected_discussion_cohort(explicit:bool,initial:&[String],inferred:Vec<String>)->Vec<String>{
     if explicit { initial.to_vec() } else { inferred }
+}
+
+#[cfg(test)]
+mod room_budget_tests {
+    use super::RoomTurnBudget;
+
+    fn available(budget: &RoomTurnBudget) -> u64 {
+        budget.ledger.available(budget.account).unwrap()
+    }
+    fn settled(budget: &RoomTurnBudget) -> u64 {
+        budget.ledger.settled(budget.account).unwrap()
+    }
+
+    #[test]
+    fn reserve_caps_at_remaining_and_settle_releases_the_rest() {
+        let mut budget = RoomTurnBudget::open(1_000).unwrap();
+        // Estimate 1024 + 500 exceeds the whole budget: the hold caps at
+        // what remains instead of refusing the only speaker outright.
+        let hold = budget.reserve("room:r", "a", 1, 1_024, 500).unwrap();
+        assert_eq!(available(&budget), 0);
+        budget.settle(hold, 300).unwrap();
+        assert_eq!(settled(&budget), 300);
+        assert_eq!(available(&budget), 700);
+        // Next speaker reserves only its estimate, not the whole remainder.
+        let hold = budget.reserve("room:r", "b", 2, 400, 100).unwrap();
+        assert_eq!(available(&budget), 200);
+        budget.settle(hold, 500).unwrap();
+        assert_eq!(available(&budget), 200);
+    }
+
+    #[test]
+    fn exhausted_budget_refuses_the_next_speaker() {
+        let mut budget = RoomTurnBudget::open(100).unwrap();
+        let hold = budget.reserve("room:r", "a", 1, 60, 10).unwrap();
+        budget.settle(hold, 100).unwrap();
+        assert_eq!(available(&budget), 0);
+        // This Err is what ends the turn on the token_budget path.
+        assert!(budget.reserve("room:r", "b", 2, 60, 10).is_err());
+    }
+
+    #[test]
+    fn settle_overrun_truncates_at_the_budget_ceiling() {
+        let mut budget = RoomTurnBudget::open(100).unwrap();
+        let hold = budget.reserve("room:r", "a", 1, 40, 10).unwrap();
+        // Actual spend blows past the whole budget: the ledger records the
+        // ceiling, nothing remains, and no further speaker is admitted.
+        budget.settle(hold, 150).unwrap();
+        assert_eq!(settled(&budget), 100);
+        assert_eq!(available(&budget), 0);
+        assert!(budget.reserve("room:r", "b", 2, 40, 10).is_err());
+    }
+
+    #[test]
+    fn reserve_retry_with_same_step_is_idempotent() {
+        let mut budget = RoomTurnBudget::open(1_000).unwrap();
+        let hold = budget.reserve("room:r", "a", 1, 1_024, 0).unwrap();
+        let retry = budget.reserve("room:r", "a", 1, 1_024, 0).unwrap();
+        assert_eq!(hold, retry);
+        assert_eq!(available(&budget), 0); // capped hold, not double-reserved
+    }
 }

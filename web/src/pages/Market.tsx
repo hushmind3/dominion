@@ -1,6 +1,6 @@
 import {useState} from 'react'
-import {Blocks,BookOpenText,PackageCheck,Search,Sparkles,Wrench,X} from 'lucide-react'
-import {Button,TextInput} from '../components/Primitives'
+import {Blocks,BookOpenText,PackageCheck,Sparkles,Wrench} from 'lucide-react'
+import {Button} from '../components/Primitives'
 import {PluginCatalog} from './extensions/PluginCatalog'
 import {SkillLibrary} from './extensions/SkillLibrary'
 import {StandardMarket} from './extensions/StandardMarket'
@@ -9,17 +9,17 @@ import {useLocale} from '../i18n'
 
 type Tab='browse'|'skills'|'tools'|'trends'|'installed'
 /**
- * Market (blueprint §3.2): one tab line — 둘러보기/스킬/도구/AI 트렌드/설치됨 —
- * with search on the same line. Only things the owner can choose to
- * install or remove live here; built-in and developer features are not
- * market items (developer connection lives in settings > 고급),
- * and there is exactly one catalog (no duplicate standard-market tab:
- * standard MCP tools are the 도구 tab).
+ * Market (blueprint §3.2): one tab line — 둘러보기/스킬/도구/AI 트렌드/설치됨.
+ * The catalog is hub-fed and quality-sorted from the start, so there is no
+ * manual search box to configure: the orchestrator searches internally and
+ * the owner only chooses what to install or remove. Built-in and developer
+ * features are not market items (developer connection lives in
+ * settings > 고급), and there is exactly one catalog (no duplicate
+ * standard-market tab: standard MCP tools are the 도구 tab).
  */
 export function MarketPage(){
  const en=useLocale()==='en'
  const [tab,setTab]=useState<Tab>('browse')
- const [query,setQuery]=useState('')
  const tabs=[
   {id:'browse',label:en?'Browse':'둘러보기',icon:Blocks},
   {id:'skills',label:en?'Skills':'스킬',icon:BookOpenText},
@@ -34,16 +34,9 @@ export function MarketPage(){
     aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>
     <Icon size={15}/>{label}
    </Button>)}
-   {(tab==='browse'||tab==='skills')&&<label className="ml-auto flex min-w-40 flex-1 max-w-xs items-center gap-2 rounded-xl border border-divider bg-surface-raised px-3 py-1 text-muted sm:flex-none sm:basis-64">
-    <Search size={16}/>
-    <TextInput aria-label={en?'Search':'검색'} placeholder={en?'Search':'검색'} value={query}
-     onChange={e=>setQuery(e.target.value)}
-     className="!border-0 !bg-transparent !shadow-none focus:!ring-0"/>
-    {query&&<Button variant="ghost" size="icon" aria-label={en?'Clear search':'검색 지우기'} onClick={()=>setQuery('')}><X size={14}/></Button>}
-   </label>}
   </nav>
-  {tab==='browse'&&<PluginCatalog query={query}/>}
-  {tab==='skills'&&<div className="min-h-0 flex-1 overflow-y-auto"><SkillLibrary query={query}/></div>}
+  {tab==='browse'&&<PluginCatalog/>}
+  {tab==='skills'&&<div className="min-h-0 flex-1 overflow-y-auto"><SkillLibrary/></div>}
   {tab==='tools'&&<div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6"><StandardMarket onInstalled={()=>setTab('installed')}/></div>}
   {tab==='trends'&&<div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6"><TrendFeed/></div>}
   {tab==='installed'&&<PluginCatalog key="installed" initialInstalledOnly/>}

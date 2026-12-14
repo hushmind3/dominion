@@ -18,13 +18,12 @@ type Detail={readme?:string|null;version?:{pluginManifestSummary?:{bundledSkills
 type Surface=string|{name?:string;id?:string;description?:string}
 const installable=(item:Plugin)=>item.connection?Boolean(item.connection.packageName||item.connection.url):Boolean(item.latestVersion&&!item.nativeKind&&!item.appId)
 const stateDotClass=(item:Plugin)=>'inline-block size-2.5 shrink-0 rounded-full '+(item.host?.state==='needs-setup'?'bg-status-warning':item.host?.state==='error'?'bg-status-danger':item.enabled?'bg-status-success':'bg-muted-faint')
-export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,embedded=false,kind,query:externalQuery=''}:{initialCategory?:string;initialInstalledOnly?:boolean;embedded?:boolean;kind?:string;query?:string}={}){
+export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,embedded=false,kind}:{initialCategory?:string;initialInstalledOnly?:boolean;embedded?:boolean;kind?:string}={}){
  const en=useLocale()==='en'
- const query=externalQuery,[search,setSearch]=useState(''),[filter,setFilter]=useState(kind||initialCategory),[installedOnly]=useState(initialInstalledOnly),[selected,setSelected]=useState<Plugin>(),[progress,setProgress]=useState<string>(),[administration,setAdministration]=useState(false),[mcpError,setMcpError]=useState('')
- useEffect(()=>{const timer=setTimeout(()=>setSearch(query.trim()),300);return()=>clearTimeout(timer)},[query])
- const catalog=usePluginDirectory(filter,search,installedOnly),operations=usePluginInstall(()=>void catalog.reload())
+ const [filter,setFilter]=useState(kind||initialCategory),[installedOnly]=useState(initialInstalledOnly),[selected,setSelected]=useState<Plugin>(),[progress,setProgress]=useState<string>(),[administration,setAdministration]=useState(false),[mcpError,setMcpError]=useState('')
+ const catalog=usePluginDirectory(filter,'',installedOnly),operations=usePluginInstall(()=>void catalog.reload())
  const current=selected&&(catalog.items.find(item=>item.name===selected.name)||selected)
- const overview=filter==='all'&&!search&&!installedOnly
+ const overview=filter==='all'&&!installedOnly
  // One wide grid instead of stacked featured/popular/category shelves
  // repeating the same cards down a long scroll. Categories are the
  // horizontal filter row; overview just floats featured/popular first.
@@ -32,7 +31,6 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
   Number(b.featured??false)-Number(a.featured??false)||(a.featuredRank??0)-(b.featuredRank??0)||
   Number(b.trending??false)-Number(a.trending??false)||(a.trendingRank??0)-(b.trendingRank??0)):catalog.items
  const gridLabel=installedOnly?(en?'Installed plugins':'설치된 플러그인')
-  :search?(en?'Search results':'검색 결과')
   :filter==='all'?(en?'All plugins':'전체 플러그인')
   :filter==='featured'?(en?'Featured':'추천')
   :filter==='popular'?(en?'Popular':'인기')
@@ -66,7 +64,7 @@ export function PluginCatalog({initialCategory='all',initialInstalledOnly=false,
     <div className="mb-3 flex items-baseline gap-2"><h2 className="text-base font-semibold">{gridLabel}</h2><span className="text-ui-tiny text-muted">{gridItems.length}</span></div>
     <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3 max-[760px]:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">{gridItems.map(item=><PluginCard key={item.name} item={item} en={en} operation={operations.entries.get(item.name)} onOpen={()=>setSelected(item)} onInstall={()=>void install(item)} onProgress={()=>setProgress(item.name)}/>)}</div>
    </section>}
-   {!catalog.loading&&!catalog.items.length&&<p role="status" className="p-6 text-center text-muted">{catalog.error||catalog.offline?(en?'The market cannot be reached right now. Installed plugins still work; try again later.':'지금은 마켓에 연결할 수 없어요. 설치된 플러그인은 그대로 동작합니다. 잠시 후 다시 열어 보세요.'):(en?'No matching plugins. Try another search or category.':'일치하는 플러그인이 없어요. 검색어나 분야를 바꿔 보세요.')}</p>}
+   {!catalog.loading&&!catalog.items.length&&<p role="status" className="p-6 text-center text-muted">{catalog.error||catalog.offline?(en?'The market cannot be reached right now. Installed plugins still work; try again later.':'지금은 마켓에 연결할 수 없어요. 설치된 플러그인은 그대로 동작합니다. 잠시 후 다시 열어 보세요.'):(en?'No plugins in this category yet.':'이 분야에는 아직 플러그인이 없어요.')}</p>}
    {catalog.hasMore&&<div className="my-5 text-center"><Button variant="secondary" disabled={catalog.moreBusy} onClick={()=>void catalog.loadMore()}>{catalog.moreBusy?<LoaderCircle size={16} className="animate-spin"/>:null}{en?'Show more':'더 보기'}</Button></div>}
    </>
   </div>}

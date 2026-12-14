@@ -47,6 +47,7 @@ pub mod oauth;
 pub mod personas;
 pub mod rooms;
 pub mod stage_hij;
+pub mod quarantine;
 pub mod relay;
 pub mod accessibility;
 
@@ -384,6 +385,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/plugins/install", post(plugin_host::install))
         .route("/api/plugins/operations", get(plugin_host::operations))
         .route("/api/plugins/operations/:id", get(plugin_host::operation))
+        .route("/api/mcp/quarantine", get(quarantine::list))
+        .route("/api/mcp/quarantine/decide", post(quarantine::decide_handler))
         .route("/api/mcp/presets", get(extensions::mcp_presets))
         .route("/api/mcp/catalog", get(extensions::mcp_catalog))
         .route("/api/mcp/discover", get(extensions::mcp_discover))
