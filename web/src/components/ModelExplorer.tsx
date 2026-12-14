@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react'
-import {ArrowDownToLine,ArrowRight,Check,CircleAlert,CloudDownload,Cpu,ExternalLink,FolderOpen,HardDrive,LoaderCircle,Pause,Play,RefreshCw,Search,Square,Trash2,X} from 'lucide-react'
+import {ArrowDownToLine,ArrowRight,Check,CircleAlert,CloudDownload,Cpu,ExternalLink,FolderOpen,HardDrive,LoaderCircle,Pause,Play,RefreshCw,Search,Square,X} from 'lucide-react'
 import {Button,SelectInput,TextInput} from './Primitives'
 import {get,post,del} from '../api'
 import {matchesRefreshTarget,type RefreshScope} from '../refreshEvents'
@@ -7,47 +7,10 @@ import {t,useLocale} from '../i18n'
 import {tx} from '../i18n/uiExtra'
 import {translateError} from '../i18n/errors'
 import {statusLabel} from './StatusPill'
+import {cleanMarkdown,compactNumber,engineLaunchKey,fmt,launchKey,readPendingEngineLaunch,readPendingLaunch,shorten,updatedLabel,type Catalog,type Detail,type Installed,type Job,type Option,type PendingEngineLaunch,type PendingLaunch,type Runtime} from './modelExplorerShared'
+import {InstalledModelsView} from './modelExplorerViews'
 import {classifyRuntimeFailure,engineForModel,memoryFit as getMemoryFit,modelPreflight,planDownloadLaunch,preferredServerModelFormat,requiredMemory,selectRecommended,selectSmaller} from '../utils/modelHardware'
-type Catalog={id:string;author:string;name:string;library:string;createdAt?:string;downloads:number;likes:number;gated:boolean;updatedAt:string;description:string;task:string;tags:string[]}
-type Option={id:string;format:'gguf'|'mlx';label:string;quantization:string;bytes:number;files:string[];shards:number}
-type Detail=Catalog&{revision:string;license:string;architecture:string;options:Option[];readme:string}
-type Installed={id:string;repo:string;optionId?:string;source?:string;externalPath?:string;format:'gguf'|'mlx';label:string;bytes:number;installedAt:string}
-type Job={id:string;repo:string;optionId:string;revision?:string;status:string;downloaded:number;total:number;current:string;error:string;installedId?:string;startedAt?:string}
-type Runtime={status:string;id?:string;repo?:string;engine?:string;name?:string;model?:string;error?:string;setup?:{status:string;engine?:string;backend:string;downloaded:number;total:number;tag:string;file?:string;error:string};capabilities?:{gguf:{available:boolean;backend?:string;installable?:boolean;path?:string|null;installMethod?:string};mlx:{available:boolean;backend?:string;installable?:boolean;standalone?:boolean;path?:string|null;installMethod?:string};lmstudio?:{available:boolean};memory:{total:number;free:number;platform?:string;arch?:string};gpu?:{kind:string;free:number}|null}}
-const fmt=(v=0)=>v>=1073741824?(v/1073741824).toFixed(1)+' GB':v>=1048576?(v/1048576).toFixed(0)+' MB':v>=1024?(v/1024).toFixed(0)+' KB':String(v)+' B'
-const shorten=(v:string,n=45)=>v.length>n?v.slice(0,n-3)+'…':v
-const compactNumber=(v=0)=>v>=1e6?(v/1e6).toFixed(1)+'M':v>=1e3?(v/1e3).toFixed(1)+'K':String(v)
-const cleanMarkdown=(value='')=>String(value).replace(/^---[\s\S]*?---/,'').replace(/```[\s\S]*?```/g,' ').replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g,' ').replace(/!\[[^\]]*\]\([^)]*\)/g,' ').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/^\s*\|.*$/gm,' ').replace(/^\s*[-:]{3,}\s*$/gm,' ').replace(/<[^>]+>/g,' ').replace(/^#{1,6}\s*/gm,'').replace(/[*_`>]/g,'').replace(/\n{3,}/g,'\n\n').trim()
-const updatedLabel=(value:string)=>value?new Date(value).toLocaleDateString():''
 const viewTabs=[{id:'installed',label:'models.tab.installed',icon:HardDrive},{id:'search',label:'models.tab.search',icon:Search},{id:'import',label:'models.tab.import',icon:FolderOpen}] as const
-type PendingLaunch={jobId:string;repo:string;optionId:string;revision:string;createdAt:number}
-const launchKey='dominion-model-pending-launch'
-const readPendingLaunch=():PendingLaunch|null=>{
- try{
-  const raw=window.sessionStorage.getItem(launchKey)
-  if(!raw)return null
-  const value=JSON.parse(raw) as Partial<PendingLaunch>
-  if(typeof value.jobId==='string'&&value.jobId&&typeof value.repo==='string'&&typeof value.optionId==='string'
-   &&typeof value.revision==='string'&&typeof value.createdAt==='number'
-   &&Date.now()-value.createdAt>=0&&Date.now()-value.createdAt<24*60*60*1000)return value as PendingLaunch
-  window.sessionStorage.removeItem(launchKey)
- }catch{/* The browser may block session storage; launching still works in memory. */}
- return null
-}
-type PendingEngineLaunch={id:string;from:'installed'|'search';createdAt:number}
-const engineLaunchKey='dominion-model-engine-retry'
-const readPendingEngineLaunch=():PendingEngineLaunch|null=>{
- try{
-  const raw=window.sessionStorage.getItem(engineLaunchKey)
-  if(!raw)return null
-  const value=JSON.parse(raw) as Partial<PendingEngineLaunch>
-  if(typeof value.id==='string'&&value.id&&['installed','search'].includes(value.from||'')
-    &&typeof value.createdAt==='number'&&Date.now()-value.createdAt>=0
-    &&Date.now()-value.createdAt<24*60*60*1000)return value as PendingEngineLaunch
-  window.sessionStorage.removeItem(engineLaunchKey)
- }catch{/* Session storage can be disabled; in-memory navigation still works. */}
- return null
-}
 export function ModelExplorer({initialView='installed',hideNavigation=false}:{initialView?:'installed'|'search'|'import';hideNavigation?:boolean}={}){
  useLocale()
  const [view,setView]=useState<'installed'|'search'|'import'>(initialView)
@@ -294,16 +257,7 @@ export function ModelExplorer({initialView='installed',hideNavigation=false}:{in
    <span className="flex min-w-0 items-center gap-2 text-ui-xs"><Check size={16} className="text-status-success"/><strong className="truncate">{runtime.name||runtime.repo}</strong><span className="text-status-success">{t('models.ui.running')}</span></span>
    <div className="flex gap-2"><Button variant="bare" type="button" className={btn} disabled={!runtime.model} onClick={()=>{if(runtime.model)window.location.hash='#/chat?'+new URLSearchParams({provider:'dominion-native',model:runtime.model})}}><ArrowRight size={14}/> {t('models.chat')}</Button><Button variant="bare" type="button" className={btn} onClick={()=>void unload()} disabled={Boolean(working)}><Square size={13}/> {t('models.stop')}</Button></div>
   </div>}
-  {view==='installed'&&<div className="p-4">
-   <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="text-ui-sm font-bold">{t('models.installedTitle')}</h3><Button variant="bare" type="button" className={btn} onClick={()=>setView('import')}><FolderOpen size={14}/> {t('models.importFile')}</Button></div>
-   {installed.length?<div className="divide-y divide-divider-soft rounded-lg border border-divider-soft">{installed.map(m=><div key={m.id} className="flex flex-wrap items-center gap-3 p-3">
-    <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-warm text-brand-hover"><Cpu size={17}/></div>
-    <div className="min-w-0 flex-1"><div className="break-all text-ui-xs font-semibold text-ink">{m.repo}</div><div className="mt-1 text-ui-tiny text-muted">{m.format.toUpperCase()} · {fmt(m.bytes)} · {m.source==='external'?t('models.source.external'):m.source==='lmstudio'?t('models.source.lmstudio'):t('models.source.downloaded')}{m.externalPath?' · '+shorten(m.externalPath,65):''}</div>{modelPreflight(m,runtime.capabilities).status==='blocked'&&<div className="mt-1 text-ui-tiny font-semibold text-status-danger">{tx('modelexp.runner.required.v0.a5c590',{v0:modelPreflight(m,runtime.capabilities).engine})}</div>}{modelPreflight(m,runtime.capabilities).status==='warning'&&<div className="mt-1 text-ui-tiny font-semibold text-status-warning-ink">{tx('modelexp.free.memory.may.be.low.check.before.running.081cd2')}</div>}</div>
-    <div className="flex items-center gap-1.5">{runtime.status==='ready'&&runtime.id===m.id?<span className="mr-1 rounded bg-status-success-surface px-2 py-1 text-ui-micro font-semibold text-status-success">{t('models.inUse')}</span>:<Button variant="bare" type="button" className={btn+' !border-brand !bg-brand !text-white hover:!bg-brand-hover'} disabled={Boolean(working)||runtime.status==='loading'} onClick={()=>void load(m.id)}><Play size={13}/>{working==='load'+m.id?t('models.loadingModel'):t('models.run')}</Button>}
-     <Button variant="bare" type="button" className="rounded-md p-2 text-muted hover:bg-status-danger-surface hover:text-status-danger" aria-label={t('models.delete')+' '+m.repo} disabled={Boolean(working)||m.source==='lmstudio'||(runtime.id===m.id&&runtime.status==='ready')} title={m.source==='lmstudio'?unsupported:undefined} onClick={()=>void remove(m)}><Trash2 size={14}/></Button>
-    </div>
-   </div>)}</div>:<div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-divider bg-surface-soft px-4 py-5 text-center"><HardDrive size={25} className="text-muted"/><strong className="text-ui-sm">{t('models.emptyTitle')}</strong><p className="text-ui-tiny text-muted">{t('models.emptyDesc')}</p><div className="flex flex-wrap gap-2"><Button variant="bare" type="button" className={btn} onClick={()=>setView('import')}>{t('models.connectExisting')}</Button><Button variant="bare" type="button" className={btn} onClick={()=>setView('search')}>{t('models.downloadModels')}</Button></div></div>}
-  </div>}
+  {view==='installed'&&<InstalledModelsView installed={installed} runtime={runtime} working={working} unsupported={unsupported} btn={btn} onView={setView} onLoad={load} onRemove={remove}/>}
   {view==='import'&&<div className="max-w-3xl p-4">
    {pendingEngineLaunch&&<div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-divider-warm bg-surface-soft p-3">
     <div className="min-w-0 flex-1"><strong className="text-ui-xs text-ink-soft">{tx('modelexp.continue.launch.v0.d4fe06',{v0:pendingEngineModel?.label||pendingEngineLaunch.id})}</strong>

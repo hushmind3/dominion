@@ -727,3 +727,22 @@ test('stage14 large file split guards',()=>{
  assert.match(tray,/from '\.\/backgroundTrayJobs'/,'tray imports job helpers')
  assert.match(read('../src/components/backgroundTrayJobs.ts'),/export const rank\b/)
 })
+
+// Front stage15: Models (469) and ModelExplorer (426) shed their catalog
+// sections / registered list and shared types / installed view; parents
+// stay under budget and extracted pieces are actually imported.
+test('stage15 large file split guards',()=>{
+ const models=read('../src/pages/Models.tsx')
+ assert.ok(models.split('\n').length<460,'Models parent under 460 lines')
+ assert.match(models,/from '..\/features\/models\/modelHubSections'/,'Models imports hub sections')
+ const sections=read('../src/features/models/modelHubSections.tsx')
+ for(const name of ['Segmented','FreeCatalogSections','BrowseCatalogSection','RegisteredProviders'])
+  assert.match(sections,new RegExp(`export function ${name}\\b`),`sections export ${name}`)
+ const explorer=read('../src/components/ModelExplorer.tsx')
+ assert.ok(explorer.split('\n').length<400,'ModelExplorer parent under 400 lines')
+ assert.match(explorer,/from '.\/modelExplorerShared'/,'explorer imports shared')
+ assert.match(explorer,/from '.\/modelExplorerViews'/,'explorer imports views')
+ assert.match(read('../src/components/modelExplorerViews.tsx'),/export function InstalledModelsView\b/)
+ assert.match(read('../src/components/modelExplorerShared.ts'),/export type Runtime\b/)
+ assert.match(read('../src/components/modelExplorerShared.ts'),/export const readPendingLaunch\b/)
+})
