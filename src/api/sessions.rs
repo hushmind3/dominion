@@ -58,13 +58,13 @@ pub async fn create_session(State(state): State<AppState>, Json(body): Json<Valu
     // money/authentication runs unattended. Validated here so an agent can
     // never escalate its own trust mid-turn by writing a session record.
     if let Some(level) = body["autonomyLevel"].as_str() {
-        if matches!(level, "minimum" | "middle" | "maximum") {
+        if matches!(level, "minimum" | "middle" | "maximum" | "full") {
             record["autonomyLevel"] = json!(level);
         } else {
-            return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum 중 하나입니다.");
+            return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum/full 중 하나입니다.");
         }
     } else if body.get("autonomyLevel").is_some() {
-        return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum 문자열이어야 합니다.");
+        return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum/full 문자열이어야 합니다.");
     }
     if let Some(policy)=extensions{record["extensions"]=policy;}
     let Some(saved) = state.store.put_if_absent(crate::kinds::session::SESSION, &record) else {
@@ -107,7 +107,8 @@ pub async fn get_session(State(state): State<AppState>, Path(id): Path<String>) 
 
 pub async fn delete_session(State(state): State<AppState>, Path(id): Path<String>) -> Json<Value> {
     state.store.remove(crate::kinds::session::SESSION, &id);
-    state.store.clear_messages(&id);
+    state.store.purge_messages(&id);
+    state.store.purge_session_derivatives(&id);
     state
         .bus
         .emit(json!({ "type": "record", "kind": "session", "removed": id }));
@@ -152,7 +153,7 @@ pub async fn rename_session(
 }
 
 pub async fn clear_session(State(state): State<AppState>, Path(id): Path<String>) -> Json<Value> {
-    state.store.clear_messages(&id);
+    state.store.purge_messages(&id);
     state
         .bus
         .emit(json!({ "type": "record", "kind": "session", "id": id }));
@@ -239,36 +240,6 @@ pub async fn compact_session(
     match engine::compact::run(&state, &id, provider_id, model).await {
         Ok(result) => Json(result).into_response(),
         Err(message) => error(StatusCode::BAD_REQUEST, &message),
-    }
-}
-
-pub async fn archive_session(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    Json(body): Json<Value>,
-) -> Response {
-    let Some(archived) = body["archived"].as_bool() else {
-        return error(StatusCode::BAD_REQUEST, "archived:true/false가 필요합니다.");
-    };
-    let Some(session) = state.store.get(crate::kinds::session::SESSION, &id) else {
-        return error(StatusCode::NOT_FOUND, "세션을 찾을 수 없습니다.");
-    };
-    if session[crate::fields::identity::ROOM_ID].is_string() || session["channelContext"].is_object() {
-        return error(
-            StatusCode::BAD_REQUEST,
-            "그룹과 외부 채널은 각 대화 화면에서 관리하세요.",
-        );
-    }
-    let saved=state.store.patch_if(crate::kinds::session::SESSION,&id,"id",&json!(id),&json!({"archived":archived,"archivedAt":if archived{json!(chrono::Utc::now().to_rfc3339())}else{Value::Null}}));
-    match saved {
-        Some(saved) => {
-            state.bus.record(crate::kinds::session::SESSION, &saved);
-            Json(saved).into_response()
-        }
-        None => error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "세션 보관 상태를 저장할 수 없습니다.",
-        ),
     }
 }
 

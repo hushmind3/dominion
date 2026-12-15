@@ -76,7 +76,3 @@ pub async fn translate(Json(body): Json<Value>) -> Response {
         Ok(_) | Err(_) => error(StatusCode::BAD_GATEWAY, "번역 서버에 연결할 수 없습니다."),
     }
 }
-
-pub async fn translate_config() -> Json<Value> {
-    Json(json!({ "target": "ko", "provider": "google" }))
-}

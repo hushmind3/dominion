@@ -21,9 +21,20 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     let listener = match tokio::net::TcpListener::bind(("127.0.0.1", config.port)).await {
         Ok(listener) => listener,
         Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
-            println!("DOMINION already running on port {}", config.port);
-            if open_browser {
-                platform::open_url(config.port);
+            // Something owns the port, but constant health strings do not
+            // prove it is the user's engine. Only open the browser on it
+            // after it answers the identity-token challenge; otherwise a
+            // squatting local process would become the trusted origin.
+            if existing_engine_verified(&config).await {
+                println!("DOMINION already running on port {}", config.port);
+                if open_browser {
+                    platform::open_url(config.port);
+                }
+            } else {
+                eprintln!(
+                    "Port {} is occupied by a process that could not prove it is                      the DOMINION engine for this data directory; not opening it.",
+                    config.port
+                );
             }
             return Ok(());
         }
@@ -74,11 +85,17 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     engine::wake::recover(&state);
     engine::improve::recover_finalizations(&state);
     engine::algorithms::seed(&state);
+    engine::skills::seed_operator_skills(&state);
+    engine::models::recover_downloads(&state);
     // Account-scoped cloud sync and the local model relay run beside the
     // engine; both are inactive until the user signs in to DOMINION Cloud.
     api::cloud_link::start(state.clone());
     engine::jobs::start(state.clone());
     engine::maintenance::start(state.clone());
+    // Periodic update check behind the verification gate (loop13).
+    engine::dev::start_periodic_update_check(state.clone());
+    // Engine capability probe loop: stale routes re-probe themselves.
+    engine::gateway::start_probe_loop(state.clone());
     // The outer autonomy loop: keeps every open goal working round after
     // round. Started after the job dispatcher so enqueued continuations are
     // immediately claimable.
@@ -109,6 +126,41 @@ async fn serve(mut config: Config, open_browser: bool, parent_bound: bool) -> Re
     api::extension_process::stop_all(&state).await;
     let _ = plugin_host::stop(&state).await;
     result
+}
+/// Challenge the process on the configured port to prove it holds the
+/// identity token stored in this data directory. Verification only reads
+/// the token; it never creates one.
+async fn existing_engine_verified(config: &Config) -> bool {
+    let Some(token) = crate::identity::load_token(&config.data_dir) else {
+        return false;
+    };
+    let nonce = uuid::Uuid::new_v4().to_string();
+    let client = match reqwest::Client::builder()
+        .timeout(std::time::Duration::from_millis(400))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => return false,
+    };
+    let health = client
+        .get(format!("http://127.0.0.1:{}/api/health", config.port))
+        .header(crate::identity::CHALLENGE_HEADER, &nonce)
+        .send()
+        .await
+        .ok()
+        .filter(|response| response.status().is_success());
+    let Some(health) = health else { return false };
+    let Ok(value) = health.json::<serde_json::Value>().await else {
+        return false;
+    };
+    value["ok"] == true
+        && value["service"] == "dominion"
+        && value["runtime"] == "rust"
+        && value["engine"] == "rust"
+        && value["identityProof"]
+            .as_str()
+            .is_some_and(|proof| crate::identity::verify_proof(&token, &nonce, proof))
 }
 async fn serve_until_parent_disconnect(
     input_listener: tokio::net::TcpListener,

@@ -26,33 +26,6 @@ pub enum Compliance {
     NotApplicable,
 }
 
-#[allow(dead_code)] // contract enum; consumed by the S2 verification adapter
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CheckVerdict {
-    Pass,
-    Fail,
-    Unknown,
-    NotApplicable,
-}
-
-#[allow(dead_code)] // contract enum; consumed by the S2/S3 failure classifier
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FailureClass {
-    InvalidArguments,
-    MissingPrerequisite,
-    ToolFailure,
-    WrongArtifact,
-    MissingEvidence,
-    ModelNoncompliance,
-    SemanticUncertain,
-    PermissionDenied,
-    EnvironmentUnavailable,
-    OutcomeUnknown,
-    BudgetExhausted,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ObservationRegime {
