@@ -246,7 +246,7 @@
   .loading { padding: 18px 4px; color: var(--dim); font-size: 13px; }
 
   /* 등록 폼 */
-  .reg { position: sticky; top: 74px; }
+  .reg { position: static; }
   .reg-card {
     border: 1px solid var(--line); border-radius: 16px; background: var(--bg-soft);
     padding: 16px 16px 14px;
@@ -278,6 +278,20 @@
   .submit:disabled { opacity: .6; cursor: default; }
   .reg-note { margin: 10px 0 0; color: var(--dim); font-size: 11.5px; line-height: 1.55; }
   .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+
+  /* 한 줄 수다(댓글) */
+  .cmt-card { margin-top: 12px; }
+  .cmt-form { margin-top: 12px; }
+  .cmt-list {
+    list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line-soft);
+    display: grid; gap: 10px; max-height: 320px; overflow-y: auto;
+  }
+  .cmt-item { margin: 0; padding: 0; }
+  .cmt-meta { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .cmt-nick { color: #cfd5ff; font-size: 11.5px; font-weight: 700; }
+  .cmt-when { color: var(--dim); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .cmt-text { margin: 2px 0 0; color: var(--muted); font-size: 12.8px; line-height: 1.55; word-break: break-word; white-space: pre-wrap; }
+  .cmt-empty { color: var(--dim); font-size: 12px; line-height: 1.6; }
 
   /* 가이드 */
   .guide-box { margin: 20px 0 0; border: 1px solid var(--line-soft); border-radius: 14px; background: var(--bg-soft); padding: 14px 16px; }
@@ -312,7 +326,6 @@
   @media (max-width: 900px) {
     .ib-grid { grid-template-columns: 1fr; }
     .ib-grid > aside { order: -1; }
-    .reg { position: static; }
   }
   @media (max-width: 560px) {
     .ib-head { padding-top: 18px; }
@@ -459,6 +472,24 @@
           </form>
         </details>
 
+        <details class="reg-card cmt-card" id="cmtBox" open>
+          <summary><span data-i18n="cmt.t">💬 한 줄 수다 · 팁/질문</span><span class="plus" aria-hidden="true">＋</span></summary>
+          <form class="cmt-form" id="cmtForm" novalidate>
+            <div class="f">
+              <label for="cmtNick" data-i18n="cmt.nick">닉네임 (선택)</label>
+              <input type="text" id="cmtNick" maxlength="20" autocomplete="off" placeholder="익명" data-i18n-ph="cmt.nick.ph" />
+            </div>
+            <div class="f">
+              <label for="cmtText" data-i18n="cmt.text">한 줄 남기기</label>
+              <input type="text" id="cmtText" maxlength="240" autocomplete="off" placeholder="예: 피클 코드 남았어요 / 뮤즈 코드가 안 되네요" data-i18n-ph="cmt.text.ph" />
+            </div>
+            <input class="hp" type="text" id="cmtHp" tabindex="-1" autocomplete="off" aria-hidden="true" />
+            <button class="submit" type="submit" id="cmtBtn" data-i18n="cmt.submit">남기기</button>
+            <p class="reg-note" data-i18n="cmt.note">짧은 인사·팁·질문만 남겨 주세요. 전화번호·이메일 같은 개인정보는 쓰지 마세요. 최근 40개만 보관합니다.</p>
+          </form>
+          <ul class="cmt-list" id="cmtList" aria-live="polite"><li class="cmt-empty" data-i18n="cmt.loading">불러오는 중…</li></ul>
+        </details>
+
         <details class="guide-box">
           <summary data-i18n="guide.t">초대코드는 어디서 찾나요?</summary>
           <p data-i18n="guide.s">대부분의 AI 서비스는 설정(Settings) 안에 Invite / Invite friends / Referral / 초대 메뉴가 있고 그 화면에 내 초대코드나 초대 링크가 나옵니다. 메뉴 이름은 서비스와 앱 버전마다 다릅니다. Meta Muse는 설정 → 일반 → 사용량(Settings → General → Usage)의 초대 코드 칸에 받은 코드를 넣는 방식이고, 가입 후 48시간 안에 넣어야 상호 혜택이 붙습니다.</p>
@@ -512,6 +543,7 @@
 <script>
 (function () {
   var API = '/api/invites';
+  var CMT = '/api/comments';
   /* 서비스 목록: k = 저장 데이터와 호환되는 영문 키 겸 표시 이름, a = 검색·정규화용 별칭(한국어), l = 언어별 표시 이름 */
   var SERVICES = [
     { k: 'Meta Muse', a: ['메타 뮤즈', '메타무즈', '뮤즈', 'Meta Muse', 'Muse'], l: { ko: 'Muse', en: 'Muse', ja: 'Muse', zh: 'Muse' } },
@@ -585,6 +617,21 @@
       'reg.nick.ph': '익명',
       'reg.submit': '등록하기',
       'reg.note': '등록한 코드는 누구나 볼 수 있습니다. 전화번호·이메일 같은 개인정보는 넣지 마세요.',
+      'cmt.t': '💬 한 줄 수다 · 팁/질문',
+      'cmt.nick': '닉네임 (선택)',
+      'cmt.nick.ph': '익명',
+      'cmt.text': '한 줄 남기기',
+      'cmt.text.ph': '예: 피클 코드 남았어요 / 뮤즈 코드가 안 되네요',
+      'cmt.submit': '남기기',
+      'cmt.note': '짧은 인사·팁·질문만 남겨 주세요. 전화번호·이메일 같은 개인정보는 쓰지 마세요. 최근 40개만 보관합니다.',
+      'cmt.loading': '불러오는 중…',
+      'cmt.empty': '아직 한 줄이 없습니다. 먼저 남겨 보세요.',
+      'cmt.fail': '남기지 못했습니다. 잠시 후 다시 시도하세요.',
+      'cmt.short': '두 글자 이상 써 주세요.',
+      'cmt.dupe': '방금 같은 내용을 남기셨어요.',
+      'cmt.rate': '잠시 후 다시 남겨 주세요.',
+      'cmt.done': '한 줄 남겼습니다',
+      'cmt.anon': '익명',
       'foot.note': '등록된 코드는 누구나 볼 수 있습니다. 유효하지 않은 코드는 ‘사용함·만료 신고’로 내려갑니다.',
       'guide.t': '초대코드는 어디서 찾나요?',
       'guide.s': '대부분의 AI 서비스는 설정(Settings) 안에 Invite / Invite friends / Referral / 초대 메뉴가 있고 그 화면에 내 초대코드나 초대 링크가 나옵니다. 메뉴 이름은 서비스와 앱 버전마다 다릅니다. 메타 뮤즈는 설정 → 일반 → 사용량(Settings → General → Usage)의 초대 코드 칸에 받은 코드를 넣는 방식이고, 가입 후 48시간 안에 넣어야 상호 혜택이 붙습니다.',
@@ -642,6 +689,21 @@
       'reg.nick.ph': 'anonymous',
       'reg.submit': 'Post',
       'reg.note': 'Posted codes are public. Do not include personal details such as a phone number or email.',
+      'cmt.t': '💬 One-line chat · tips & questions',
+      'cmt.nick': 'Nickname (optional)',
+      'cmt.nick.ph': 'anonymous',
+      'cmt.text': 'Leave a line',
+      'cmt.text.ph': 'e.g. Pickle codes left / the Muse code is not working',
+      'cmt.submit': 'Post it',
+      'cmt.note': 'Short hellos, tips and questions only. No personal details such as a phone number or email. The latest 40 lines are kept.',
+      'cmt.loading': 'Loading…',
+      'cmt.empty': 'No lines yet. Be the first.',
+      'cmt.fail': 'Could not post that. Try again in a moment.',
+      'cmt.short': 'Use at least two characters.',
+      'cmt.dupe': 'You just posted the same line.',
+      'cmt.rate': 'Please wait a moment before posting again.',
+      'cmt.done': 'Posted',
+      'cmt.anon': 'anonymous',
       'foot.note': 'Posted codes are public. Codes that stop working get pushed down by “used” and “expired” marks.',
       'guide.t': 'Where do I find an invite code?',
       'guide.s': 'Most AI services have an Invite / Invite friends / Referral menu in Settings, and your code or invite link is shown there. Menu names differ by service and app version. On Meta Muse you enter a received code under Settings → General → Usage, and it has to be within 48 hours of signing up for both sides to get the bonus.',
@@ -699,6 +761,21 @@
       'reg.nick.ph': '匿名',
       'reg.submit': '投稿する',
       'reg.note': '投稿したコードは誰でも見られます。電話番号やメールなどの個人情報は入れないでください。',
+      'cmt.t': '💬 ひとこと掲示板 · コツ・質問',
+      'cmt.nick': 'ニックネーム（任意）',
+      'cmt.nick.ph': '匿名',
+      'cmt.text': 'ひとこと書く',
+      'cmt.text.ph': '例：Pickle のコードまだあります / Muse のコードが使えません',
+      'cmt.submit': '投稿',
+      'cmt.note': '短い挨拶・コツ・質問のみ。電話番号やメールなどの個人情報は書かないでください。最新 40 件のみ保存します。',
+      'cmt.loading': '読み込み中…',
+      'cmt.empty': 'まだ書き込みはありません。最初のひとことをどうぞ。',
+      'cmt.fail': '投稿できませんでした。しばらくしてからもう一度お試しください。',
+      'cmt.short': '2 文字以上で書いてください。',
+      'cmt.dupe': 'たった今と同じ内容を投稿しています。',
+      'cmt.rate': 'しばらく待ってからもう一度どうぞ。',
+      'cmt.done': '投稿しました',
+      'cmt.anon': '匿名',
       'foot.note': '投稿したコードは誰でも見られます。使えなくなったコードは「使用した・期限切れ報告」で下がります。',
       'guide.t': '招待コードはどこで見つけますか？',
       'guide.s': 'ほとんどの AI サービスは設定（Settings）の中に Invite / Invite friends / Referral メニューがあり、そこに自分の招待コードや招待リンクが表示されます。メニュー名はサービスとアプリの版によって違います。Meta Muse は設定 → 一般 → 使用量（Settings → General → Usage）の招待コード欄に受け取ったコードを入れる方式で、登録から48時間以内でないと双方の特典が付きません。',
@@ -756,6 +833,21 @@
       'reg.nick.ph': '匿名',
       'reg.submit': '張貼',
       'reg.note': '張貼的邀請碼任何人都看得到。請勿填寫電話、電子郵件等個人資料。',
+      'cmt.t': '💬 一行留言板 · 技巧／問題',
+      'cmt.nick': '暱稱（選填）',
+      'cmt.nick.ph': '匿名',
+      'cmt.text': '留一行話',
+      'cmt.text.ph': '例如：Pickle 邀請碼還有 / Muse 邀請碼不能用',
+      'cmt.submit': '送出',
+      'cmt.note': '只留簡短問候、技巧與問題。請勿填寫電話、電子郵件等個人資料。僅保留最近 40 則。',
+      'cmt.loading': '載入中等…',
+      'cmt.empty': '還沒有人留言，歡迎留下第一行。',
+      'cmt.fail': '留言失敗，請稍後再試一次。',
+      'cmt.short': '請至少寫兩個字。',
+      'cmt.dupe': '您剛剛已留下相同內容。',
+      'cmt.rate': '請稍候再留言。',
+      'cmt.done': '已送出留言',
+      'cmt.anon': '匿名',
       'foot.note': '張貼的邀請碼任何人都看得到。失效的邀請碼會被「已使用・回報過期」往下推。',
       'guide.t': '邀請碼在哪裡找？',
       'guide.s': '多數 AI 服務在設定（Settings）裡有 Invite / Invite friends / Referral 選單，該畫面會顯示自己的邀請碼或邀請連結，選單名稱依服務與 App 版本而異。Meta Muse 是在設定 → 一般 → 用量（Settings → General → Usage）的邀請碼欄輸入收到的碼，且必須在註冊後 48 小時內輸入，雙方才有優惠。',
@@ -787,7 +879,7 @@
     zh: '邀請制（invite-only）AI 代理的邀請碼、邀請連結看板，免登入即可張貼與複製。可在同一頁查看 Meta Muse（HZIVTM，雙方 10 億代幣）、Pickle、Manus、Instinct、Keyring、vooy、Click、Kydanet、Pine Computer、Hyv 的邀請碼。'
   };
 
-  var state = { lang: 'ko', items: [], service: 'all', q: '', sort: 'new', loading: true, err: false };
+  var state = { lang: 'ko', items: [], service: 'all', q: '', sort: 'new', loading: true, err: false, comments: [], cmtLoading: true };
 
   function t(k) { var d = D[state.lang] || D.ko; return (k in d) ? d[k] : (D.ko[k] || k); }
   function fmt(s, n) { return String(s).replace('{n}', n); }
@@ -1037,6 +1129,73 @@
     rows.forEach(function (it) { listBox.appendChild(card(it)); });
   }
 
+  /* --- 한 줄 수다(댓글) --- */
+  function renderComments() {
+    var box = document.getElementById('cmtList');
+    if (!box) return;
+    box.replaceChildren();
+    if (state.cmtLoading) { box.appendChild(el('li', 'cmt-empty', t('cmt.loading'))); return; }
+    if (!state.comments.length) { box.appendChild(el('li', 'cmt-empty', t('cmt.empty'))); return; }
+    state.comments.forEach(function (c) {
+      var li = el('li', 'cmt-item');
+      var meta = el('div', 'cmt-meta');
+      meta.appendChild(el('span', 'cmt-nick', c.n || t('cmt.anon')));
+      meta.appendChild(el('span', 'cmt-when', ago(c.t)));
+      li.appendChild(meta);
+      li.appendChild(el('p', 'cmt-text', c.x));
+      box.appendChild(li);
+    });
+  }
+
+  function loadComments() {
+    state.cmtLoading = true;
+    renderComments();
+    fetch(CMT, { headers: { 'accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        state.cmtLoading = false;
+        state.comments = (data && data.ok && Array.isArray(data.comments)) ? data.comments : [];
+        renderComments();
+      })
+      .catch(function () { state.cmtLoading = false; state.comments = []; renderComments(); });
+  }
+
+  function initComments() {
+    var form = document.getElementById('cmtForm');
+    if (!form) return;
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var textEl = document.getElementById('cmtText');
+      var text = textEl.value.trim();
+      var nick = document.getElementById('cmtNick').value.trim();
+      if (text.length < 2) { toast(t('cmt.short')); return; }
+      var btn = document.getElementById('cmtBtn');
+      btn.disabled = true;
+      fetch(CMT, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nick: nick, text: text, hp: document.getElementById('cmtHp').value, t0: T0 })
+      }).then(function (r) { return r.json().then(function (d) { return { status: r.status, d: d }; }); })
+        .then(function (res) {
+          btn.disabled = false;
+          if (!res.d || !res.d.ok) {
+            var e = res.d && res.d.error;
+            toast(e === 'dupe' ? t('cmt.dupe') : (e === 'rate' ? t('cmt.rate') : (e === 'short' ? t('cmt.short') : t('cmt.fail'))));
+            return;
+          }
+          if (res.d.comment) {
+            state.comments.unshift(res.d.comment);
+            if (state.comments.length > 40) state.comments.length = 40;
+            state.cmtLoading = false;
+            renderComments();
+          }
+          form.reset();
+          toast(t('cmt.done'));
+        })
+        .catch(function () { btn.disabled = false; toast(t('cmt.fail')); });
+    });
+  }
+
   /* --- i18n --- */
   function applyLang(lang) {
     state.lang = lang;
@@ -1082,6 +1241,7 @@
     });
     buildTabs();
     render();
+    renderComments();
     try {
       var u = new URL(location.href);
       if (lang === 'ko') u.searchParams.delete('lang'); else u.searchParams.set('lang', lang);
@@ -1206,10 +1366,14 @@
     });
     if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches) {
       document.getElementById('regBox').removeAttribute('open');
+      var cmtBox = document.getElementById('cmtBox');
+      if (cmtBox) cmtBox.removeAttribute('open');
     }
     initForm();
+    initComments();
     applyLang(picked);
     load();
+    loadComments();
   })();
 })();
 </script>
