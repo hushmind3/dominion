@@ -7,28 +7,28 @@
 
   var T = {
     ko: {
-      btn: '앱 설치',
+      btn: '폰에 추가',
       ios: '공유 버튼(□↑) → "홈 화면에 추가"를 누르면 앱처럼 설치됩니다.',
       android: '브라우저 메뉴(⋮) → "앱 설치"(또는 "홈 화면에 추가")를 누르면 앱처럼 설치됩니다.',
       desktop: '주소창 오른쪽의 설치 아이콘을 누르면 앱처럼 설치됩니다.',
       close: '닫기'
     },
     en: {
-      btn: 'Install app',
+      btn: 'Add to Phone',
       ios: 'Tap Share (□↑), then "Add to Home Screen" to install the app.',
       android: 'Open the browser menu (⋮) and tap "Install app" (or "Add to Home screen").',
       desktop: 'Click the install icon at the right of the address bar.',
       close: 'Close'
     },
     ja: {
-      btn: 'アプリを追加',
+      btn: 'スマホに追加',
       ios: '共有ボタン(□↑) →「ホーム画面に追加」でアプリのように使えます。',
       android: 'ブラウザのメニュー(⋮) →「アプリをインストール」(または「ホーム画面に追加」)。',
       desktop: 'アドレスバー右側のインストールアイコンを押してください。',
       close: '閉じる'
     },
     zh: {
-      btn: '安裝應用',
+      btn: '加到手機',
       ios: '點擊分享按鈕(□↑) →「加入主畫面」即可像應用一樣使用。',
       android: '開啟瀏覽器選單(⋮) →「安裝應用」(或「加入主畫面」)。',
       desktop: '點擊網址列右側的安裝圖示即可。',
