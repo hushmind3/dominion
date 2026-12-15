@@ -22,7 +22,7 @@ export function SourceEvidence({ids}:{ids:string[]}){
   {ids.map(id=><details key={id} className="rounded-lg border border-divider p-2" onToggle={event=>{if(event.currentTarget.open)void load(id)}}>
    <summary className="cursor-pointer break-all font-medium">{t('memory.openSource')} · {id}</summary>
    {loading[id]&&<p className="mt-2">{t('memory.loading')}</p>}
-   {errors[id]&&<p role="alert" className="mt-2 text-red-700">{errors[id]}</p>}
+   {errors[id]&&<p role="alert" className="mt-2 text-status-danger">{errors[id]}</p>}
    {loaded[id]&&<div className="mt-2 grid gap-2">
     <p>{loaded[id].role||'source'}{loaded[id].created_at?' · '+loaded[id].created_at:''}</p>
     <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-surface-active p-2">{typeof loaded[id].content==='string'?loaded[id].content:JSON.stringify(loaded[id].content??'',null,2)}</pre>

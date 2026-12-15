@@ -1,7 +1,7 @@
 //! Standalone remote DOMINION worker. Requires a *separate* local DOMINION
 //! Rust server on the worker machine. It never runs shell commands provided
 //! by the coordinator; all work enters that machine's native Agent SDK.
-#[path = "../fields.rs"]
+#[path = "../../crates/dominion-foundation/src/fields.rs"]
 mod fields;
 use reqwest::{Client,Response,StatusCode};
 use serde_json::{json,Value};

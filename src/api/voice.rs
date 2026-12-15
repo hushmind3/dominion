@@ -169,6 +169,7 @@ fn transcription_language(language: Option<&str>) -> Option<&'static str> {
 }
 
 pub async fn transcribe(State(state): State<AppState>, Query(query): Query<VoiceQuery>, body: Bytes) -> Response {
+    let started = std::time::Instant::now();
     let Some(language) = transcription_language(query.lang.as_deref()) else {
         return (StatusCode::BAD_REQUEST, Json(json!({"error": "Unsupported voice language"}))).into_response();
     };
@@ -228,10 +229,13 @@ pub async fn transcribe(State(state): State<AppState>, Query(query): Query<Voice
             return (StatusCode::GATEWAY_TIMEOUT, Json(json!({"error": "음성인식 시간 초과"}))).into_response();
         }
     };
-    Json(json!({"text": text})).into_response()
+    let elapsed_ms = started.elapsed().as_millis() as u64;
+    state.store.audit("voice.transcribe", json!({"elapsedMs": elapsed_ms, "audioBytes": body.len()}));
+    Json(json!({"text": text, "elapsedMs": elapsed_ms})).into_response()
 }
 
 pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
+    let started = std::time::Instant::now();
     let text = body.get("text").and_then(|value| value.as_str()).unwrap_or("").trim();
     if text.is_empty() {
         return (StatusCode::BAD_REQUEST, Json(json!({"error": "읽을 문장이 없습니다."}))).into_response();
@@ -289,12 +293,15 @@ pub async fn speak(State(state): State<AppState>, Json(body): Json<Value>) -> Re
             return (StatusCode::GATEWAY_TIMEOUT, Json(json!({"error": "음성합성 시간 초과"}))).into_response();
         }
     }
+    state.store.audit("voice.speak", json!({"elapsedMs": started.elapsed().as_millis() as u64, "chars": text.chars().count()}));
     match std::fs::read(&out) {
         Ok(bytes) => {
             (
                 [
                     (header::CONTENT_TYPE, "audio/wav".to_string()),
                     (header::CACHE_CONTROL, "no-store".to_string()),
+                    (header::HeaderName::from_static("x-dominion-elapsed-ms"),
+                     started.elapsed().as_millis().to_string()),
                 ],
                 bytes,
             )

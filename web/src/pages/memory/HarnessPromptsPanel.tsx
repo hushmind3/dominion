@@ -2,12 +2,25 @@ import {useEffect,useMemo,useState} from 'react'
 import {Check,Copy,RotateCcw,Save,Search} from 'lucide-react'
 import {get,post,ApiError} from '../../api'
 import {Button,TextArea} from '../../components/Primitives'
-import {Notice,Panel} from '../../components/UI'
+import {Folded,Notice,Panel} from '../../components/UI'
+import {tx} from '../../i18n/uiExtra'
 
 type Template={id:string;title:string;category:string;location:string;default:string;text:string;revision:string;customized:boolean;legacy?:boolean;required:string[]}
 type Catalog={items:Template[];scope:string;runtimeGuardsEditable:boolean}
 const api='/api/settings/harness-prompts'
 const categories=['전체','대화','에이전트','실행','판단','검증','복구','학습','로컬 모델']
+const categoryLabel=(category:string)=>{
+ if(category==='전체')return tx('harness.all.934dd2')
+ if(category==='대화')return tx('harness.conversation.c65f61')
+ if(category==='에이전트')return tx('harness.agent.475d33')
+ if(category==='실행')return tx('harness.execution.74a23f')
+ if(category==='판단')return tx('harness.judgment.9526b2')
+ if(category==='검증')return tx('harness.verification.d2a74d')
+ if(category==='복구')return tx('harness.recovery.278e35')
+ if(category==='학습')return tx('harness.learning.4429fe')
+ if(category==='로컬 모델')return tx('harness.local.model.18fc3c')
+ return category
+}
 
 export function HarnessPromptsPanel(){
  const [items,setItems]=useState<Template[]>([])
@@ -32,12 +45,12 @@ export function HarnessPromptsPanel(){
  }
  useEffect(()=>{void reload(true)},[])
  const choose=(item:Template)=>{
-  if(dirty&&!window.confirm('저장하지 않은 변경 내용이 있습니다. 이동하시겠습니까?'))return
+  if(dirty&&!window.confirm(tx('harness.you.have.unsaved.changes.move.anyway.f1ba61')))return
   adopt(item);setNotice('')
  }
  const save=async(reset=false)=>{
   if(!current||busy||conflict)return
-  if(reset&&(!current.customized||!window.confirm('기본 지침으로 복원하시겠습니까?')))return
+  if(reset&&(!current.customized||!window.confirm(tx('harness.restore.the.default.instructions.8f8cea'))))return
   if(!reset&&(!dirty||missing.length>0||draft.length>12000))return
   setBusy(true);setError('');setNotice('')
   try{
@@ -46,7 +59,7 @@ export function HarnessPromptsPanel(){
    const saved=response.items.find(item=>item.id===selected)
    if(saved)adopt(saved)
    else if(response.items.length)adopt(response.items.find(item=>item.id==='chat.lightweight')||response.items[0])
-   setNotice(reset?'기본 지침으로 복원했습니다.':'저장했습니다. 다음 모델 호출부터 반영됩니다.')
+   setNotice(reset?tx('harness.restored.the.default.instructions.4b615a'):tx('harness.saved.it.will.apply.from.the.next.model.call.1a6ade'))
   }catch(e){
    setError((e as Error).message)
    if(e instanceof ApiError&&e.status===409){setConflict(true);await reload()}
@@ -54,61 +67,60 @@ export function HarnessPromptsPanel(){
  }
  const discard=()=>{if(current)adopt(current)}
  const rebase=()=>{if(current){setBaseline(current.text);setBaseRevision(current.revision);setConflict(false);setError('')}}
- const copy=async()=>{try{await navigator.clipboard.writeText(draft);setNotice('수정 중인 내용을 복사했습니다.')}catch(e){setError((e as Error).message)}}
- if(loading)return <Panel className="p-6 text-sm text-muted">실행 지침을 불러오는 중입니다.</Panel>
+ const copy=async()=>{try{await navigator.clipboard.writeText(draft);setNotice(tx('harness.copied.the.text.you.are.editing.3dd93b'))}catch(e){setError((e as Error).message)}}
+ if(loading)return <Panel className="p-6 text-sm text-muted">{tx('harness.loading.execution.instructions.172e1f')}</Panel>
  return <div className="space-y-4">
   <div className="flex flex-wrap items-start justify-between gap-3">
-   <div><h2 className="text-lg font-bold">하네스 실행 지침</h2>
-    <p className="mt-1 max-w-2xl text-ui-xs leading-6 text-muted">하네스의 실제 모델 지침을 단계별로 수정합니다. 중복 기본 지침은 통합했으며 이전에 수정한 문구는 보존합니다. 도구 권한과 실행 승인·검증 판정은 Rust에서 그대로 관리합니다.</p></div>
-   <Button variant="secondary" disabled={busy} onClick={()=>void reload()}>새로고침</Button>
+   <div><h2 className="text-lg font-bold">{tx('harness.execution.instructions.b61e67')}</h2>
+    <p className="mt-1 max-w-2xl text-ui-xs leading-6 text-muted">{tx('harness.edit.the.actual.model.instructions.for.each.f881fb')}</p></div>
+   <Button variant="secondary" disabled={busy} onClick={()=>void reload()}>{tx('harness.refresh.deb94a')}</Button>
   </div>
   <Notice message={error}/>
-  {notice&&<p role="status" className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-ui-xs text-emerald-800"><Check size={15}/>{notice}</p>}
+  {notice&&<p role="status" className="flex items-center gap-2 rounded-xl bg-status-success-surface px-4 py-3 text-ui-xs text-status-success"><Check size={15}/>{notice}</p>}
   <div className="grid gap-4 lg:grid-cols-[minmax(240px,290px)_minmax(0,1fr)]">
    <Panel className="min-w-0 p-3">
     <label className="relative block"><Search size={15} className="absolute left-3 top-3 text-muted"/>
-     <input aria-label="하네스 지침 검색" placeholder="지침 이름·적용 파일 검색" value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-xl border border-divider px-3 py-2.5 pl-9 text-ui-xs outline-none focus:border-muted-faint"/></label>
-    <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="하네스 분류">
+     <input aria-label={tx('harness.search.instructions.89df1d')} placeholder={tx('harness.search.instruction.name.or.file.f85351')} value={query} onChange={e=>setQuery(e.target.value)} className="w-full rounded-xl border border-divider px-3 py-2.5 pl-9 text-ui-xs outline-none focus:border-muted-faint focus:ring-4 focus:ring-brand/10"/></label>
+    <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={tx('harness.instruction.categories.3ec929')}>
      {categories.map(category=><button type="button" key={category} aria-pressed={filter===category} onClick={()=>setFilter(category)}
-      className={'rounded-lg px-2.5 py-1.5 text-ui-tiny '+(filter===category?'bg-ink-soft text-white':'bg-canvas text-muted-placeholder')}>{category}</button>)}
+      className={'rounded-lg px-2.5 py-1.5 text-ui-tiny '+(filter===category?'bg-ink-soft text-white':'bg-canvas text-muted-placeholder')}>{categoryLabel(category)}</button>)}
     </div>
-    <div className="mt-3 max-h-[560px] space-y-1 overflow-y-auto" role="list" aria-label="실행 지침 목록">
+    <div className="mt-3 max-h-[560px] space-y-1 overflow-y-auto" role="list" aria-label={tx('harness.execution.instruction.list.2571da')}>
      {visible.map(item=><button key={item.id} type="button" role="listitem" aria-current={selected===item.id?'true':undefined}
       onClick={()=>choose(item)} className={'flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left '+(selected===item.id?'bg-divider-soft':'hover:bg-canvas')}>
-      <span className="min-w-0"><span className="block text-ui-xs font-semibold">{item.title}</span><small className="block truncate text-ui-micro text-muted">{item.id}</small></span>
-      {item.customized&&<span className="rounded bg-divider px-1.5 py-0.5 text-ui-micro font-semibold">{item.legacy?'이전 수정본':'수정'}</span>}
+      <span className="min-w-0"><span className="block text-ui-xs font-semibold">{item.title}</span></span>
+      {item.customized&&<span className="rounded bg-divider px-1.5 py-0.5 text-ui-micro font-semibold">{item.legacy?tx('harness.previous.edit.99312c'):tx('harness.edited.e1407b')}</span>}
      </button>)}
-     {visible.length===0&&<p className="p-4 text-ui-xs text-muted">해당 지침이 없습니다.</p>}
+     {visible.length===0&&<p className="p-4 text-ui-xs text-muted">{tx('harness.no.matching.instructions.adab3b')}</p>}
     </div>
    </Panel>
    {current?<Panel className="min-w-0 space-y-4 p-5">
     <div className="flex flex-wrap items-start justify-between gap-2">
-     <div><p className="text-ui-tiny text-muted">{current.category} · {current.location}</p>
-      <h3 className="mt-1 text-ui-lg font-bold">{current.title}</h3><p className="mt-1 text-ui-micro text-muted">{current.id} · {current.customized?'사용자 수정본':'기본값'}</p></div>
-     <Button variant="ghost" size="sm" onClick={()=>void copy()}><Copy size={14}/> 복사</Button>
+     <div><p className="text-ui-tiny text-muted">{categoryLabel(current.category)}</p>
+      <h3 className="mt-1 text-ui-lg font-bold">{current.title}</h3><p className="mt-1 text-ui-micro text-muted">{current.customized?tx('harness.customized.by.user.a4e520'):tx('harness.default.8cf63d')}</p></div>
+     <Button variant="ghost" size="sm" onClick={()=>void copy()}><Copy size={14}/> {tx('harness.copy.a55b1e')}</Button>
     </div>
-    {conflict&&<div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-ui-xs">원본이 다른 곳에서 수정됐습니다. 작성한 내용은 유지했습니다.
-     <div className="mt-2 flex gap-2"><Button size="sm" variant="secondary" onClick={rebase}>내 편집 계속</Button><Button size="sm" variant="ghost" onClick={discard}>새 원본 사용</Button></div>
+    {conflict&&<div role="alert" className="rounded-xl border border-status-warning/50 bg-status-warning-surface p-3 text-ui-xs">{tx('harness.the.original.was.changed.elsewhere.your.edit.6cc625')}
+     <div className="mt-2 flex gap-2"><Button size="sm" variant="secondary" onClick={rebase}>{tx('harness.keep.my.edits.edb52b')}</Button><Button size="sm" variant="ghost" onClick={discard}>{tx('harness.use.new.original.1ee7d0')}</Button></div>
     </div>}
-    <label className="block space-y-2"><span className="block text-ui-xs font-semibold">실제 모델에 전달되는 지침</span>
-     <TextArea rows={14} spellCheck={false} aria-label="실제 모델에 전달되는 지침" value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)} className="font-mono !text-ui-xs !leading-6"/></label>
+    <label className="block space-y-2"><span className="block text-ui-xs font-semibold">{tx('harness.instructions.sent.to.the.model.292281')}</span>
+     <TextArea rows={14} spellCheck={false} aria-label={tx('harness.instructions.sent.to.the.model.292281')} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)} className="font-mono !text-ui-xs !leading-6"/></label>
     {current.required.length>0&&<p className="rounded-lg bg-surface-hover p-3 text-ui-tiny leading-5 text-muted-placeholder">
-     실제 실행값: {current.required.map(key=>'{'+key+'}').join(', ')}
-     {missing.length>0&&<span className="block text-rose-700">누락: {missing.join(', ')}</span>}</p>}
+     {tx('harness.runtime.values.v0.c30259',{v0:current.required.map(key=>'{'+key+'}').join(', ')})}
+     {missing.length>0&&<span className="block text-status-danger">{tx('harness.missing.v0.b3ee8d',{v0:missing.join(', ')})}</span>}</p>}
     <div className="flex flex-wrap items-center justify-between gap-2">
-     <small className="text-muted">{draft.length.toLocaleString()} / 12,000자{dirty?' · 미저장':''}</small>
+     {dirty&&<small className="text-muted">{tx('harness.unsaved.0bcdef')}</small>}
      <div className="flex flex-wrap gap-2">
-      <Button variant="ghost" onClick={discard} disabled={busy||(!dirty&&!conflict)}>취소</Button>
-      <Button variant="secondary" onClick={()=>void save(true)} disabled={busy||conflict||!current.customized}><RotateCcw size={14}/> 기본값</Button>
-      <Button variant="primary" onClick={()=>void save()} disabled={busy||conflict||!dirty||draft.length>12000||missing.length>0}><Save size={14}/> 저장</Button>
+      <Button variant="ghost" onClick={discard} disabled={busy||(!dirty&&!conflict)}>{tx('harness.cancel.19b2d1')}</Button>
+      <Button variant="secondary" onClick={()=>void save(true)} disabled={busy||conflict||!current.customized}><RotateCcw size={14}/> {tx('harness.default.8cf63d')}</Button>
+      <Button variant="primary" onClick={()=>void save()} disabled={busy||conflict||!dirty||draft.length>12000||missing.length>0}><Save size={14}/> {tx('harness.save.1f1712')}</Button>
      </div>
     </div>
-    <details className="rounded-xl border border-divider bg-surface-soft p-3">
-     <summary className="cursor-pointer text-ui-xs font-semibold">Rust 원본 지침 보기</summary>
+    <Folded className="rounded-xl border border-divider bg-surface-soft p-3" summaryClassName="cursor-pointer text-ui-xs font-semibold" label={tx('harness.view.default.instructions.ec6809')}>
      <pre className="mt-3 max-h-60 overflow-auto whitespace-pre-wrap break-words text-ui-tiny leading-6 text-muted-strong">{current.default}</pre>
-    </details>
-    <p className="text-ui-tiny text-muted">저장한 지침은 다음 모델 호출부터 적용됩니다. 현재 진행 중인 작업에는 소급 적용하지 않습니다.</p>
-   </Panel>:<Panel className="p-6 text-ui-xs text-muted">지침을 선택하세요.</Panel>}
+    </Folded>
+    <p className="text-ui-tiny text-muted">{tx('harness.saved.instructions.apply.from.the.next.model.58d5ab')}</p>
+   </Panel>:<Panel className="p-6 text-ui-xs text-muted">{tx('harness.select.an.instruction.a40848')}</Panel>}
   </div>
  </div>
 }

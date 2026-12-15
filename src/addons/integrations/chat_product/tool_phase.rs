@@ -394,10 +394,12 @@ pub(super) fn dispatch_tool<'a>(
                     }
                     let mut end = call_index + 1;
                     if turn.tool_round.parallel_reads && tool_is_read_only(&call.name) {
+                        // Loop24: match the journal's 8-wide read wave so a
+                        // round of independent searches is one wait, not two.
                         let candidate_end = dominion_core::hosted::read_batch_end(
                             &turn.tool_round.round_calls,
                             call_index,
-                            4,
+                            8,
                             |call| {
                                 tool_is_read_only(&call.name)
                                     && dominion_core::journal::parallel_safe(&call.name)

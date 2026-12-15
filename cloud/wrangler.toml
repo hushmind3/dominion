@@ -10,6 +10,7 @@ workers_dev = true
 [[d1_databases]]
 binding = "DB"
 database_id = "edc9c387-310e-4660-aac7-db53f9da5d17"
+migrations_dir = "migrations"
 
 [[kv_namespaces]]
 binding = "A4_ASSETS"
