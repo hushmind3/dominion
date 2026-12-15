@@ -99,6 +99,7 @@ pub(super) async fn delegate(ctx: &ToolContext<'_>, args: &Value) -> Result<Valu
         "agentId":agent_id,"providerId":agent[crate::fields::identity::PROVIDER_ID],"model":agent["model"],
         "parentSessionId":ctx.session_id,"delegated":true,"delegationProfile":profile,
         "readOnly":args["readOnly"]==true || profile=="inspection"});
+    if let Some(parent)=ctx.store.get(crate::kinds::session::SESSION,ctx.session_id){crate::engine::permission::inherit_permission_scope(&parent,&mut session);}
     if crate::engine::sandbox::required(ctx.state,ctx.session_id){session["shellSandbox"]=json!("required");}
     if args["isolatedWorktree"]==true {
         session["delegationWorkspace"]=if let Some(previous_id)=resume_from{
@@ -228,7 +229,19 @@ async fn wait_for_child_signal(
 /// Tool completion and worker completion are different facts. Only native
 /// handlers call this after a durable, owner-checked job operation succeeds.
 /// Remote/MCP pending effects keep their existing unknown-effect handling.
+/// Subagent return contract: the parent receives a capped summary plus
+/// evidence references, never the child's whole exploration transcript.
+fn cap_result_summary(result:&mut Value){
+    for key in ["answer","summary","synthesis"] {
+        if let Some(text)=result["result"][key].as_str() {
+            result["result"][key]=json!(dominion_foundation::harness::cap_summary(
+                text, dominion_foundation::harness::DEFAULT_SUMMARY_TOKEN_CAP));
+        }
+    }
+}
+
 pub(super) fn model_job_result(mut result:Value,operation:&str)->Value{
+    cap_result_summary(&mut result);
     if result[crate::fields::identity::JOB_ID].is_string(){
         let job_status=result["status"].take();
         result["jobStatus"]=job_status;
@@ -297,6 +310,7 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
         "externalRunId":job["result"]["externalRunId"],
         "planPath":job["input"]["planPath"],
     });
+    cap_result_summary(&mut payload);
     // The child may inspect its own job receipt; only the Lead session may
     // enumerate sibling workers and their failure metadata.
     if args["includeTeam"]==true
@@ -351,14 +365,7 @@ pub(super) fn task_payload(ctx: &ToolContext<'_>, args: &Value, with_result: boo
         .chars()
         .take(8000)
         .collect::<String>();
-    let operations = ctx
-        .store
-        .recent_completed_session_operations(session_id, 20)?
-        .into_iter()
-        .map(|operation| {
-            json!({"operationId":operation["id"],"tool":operation["tool"],"status":operation["status"],"arguments":operation["arguments"],"result":operation["result"]})
-        })
-        .collect::<Vec<_>>();
+    let operations = delegation_scan::capped_operations(ctx.store.recent_completed_session_operations(session_id, 20)?);
     payload[crate::fields::identity::SESSION_ID] = json!(session_id);
     payload["content"] = json!(answer);
     payload["operations"] = json!(operations);

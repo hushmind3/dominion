@@ -54,7 +54,7 @@ pub(super) async fn stream_completion_once_body(
             projected.insert(0,json!({"role":"system","content":manual}));
         }
         let content=crate::engine::cli_model::generate(source,&provider.model,&projected).await?;
-        if state.is_cancelled(session_id){return Err("실행이 중단되었습니다.".into());}
+        ensure_not_cancelled(state,session_id)?;
         let (calls,visible)=super::super::protocol::parse_text_tool_calls(&content);
         let mut completed=Completion::default();
         completed.content=visible;
@@ -65,8 +65,8 @@ pub(super) async fn stream_completion_once_body(
         completed.completion_tokens=completion_tokens;
         completed.usage=prompt_tokens+completion_tokens;
         completed.first_delta_ms=Some(started.elapsed().as_millis() as u64);
-        crate::engine::gateway::record_usage_tokens(state,&provider.id,&provider.model,false,"chat",Some(session_id),
-            prompt_tokens,completion_tokens,completed.usage,true);
+        record_chat_usage_tokens(state,provider,session_id,false,
+            prompt_tokens,completion_tokens,completed.usage,None,None,true);
         return Ok(completed);
     }
     if provider.kind == "codex" {
@@ -91,18 +91,12 @@ pub(super) async fn stream_completion_once_body(
     let schema_chars = if let Some(text) = manual.as_deref() {
         escaped_content_chars(text)
     } else {
-        tools.iter().map(|tool| tool.to_string().chars().count()).sum::<usize>()
+        tool_schema_chars(tools)
     };
     let mut provider_messages = messages.to_vec();
     let reclaimed = fit_tool_context(provider, &mut provider_messages, schema_chars);
-    if reclaimed > 0 {
-        state.store.audit("chat.context_edit_prepared", json!({
-            "sessionId":session_id,"providerId":provider.id,"model":provider.model,
-            "wire":if compatible {"openai-compat"} else {"openai-native"},
-            "removedJsonCharsEstimate":reclaimed,
-            "billedTokenSavings":Value::Null
-        }));
-    }
+    audit_context_edit(state, session_id, provider,
+        if compatible {"openai-compat"} else {"openai-native"}, reclaimed);
     if convert_native_history {
         provider_messages = compat_messages(&provider_messages);
     }
@@ -175,11 +169,13 @@ pub(super) async fn stream_completion_once_body(
         provider.requests_per_minute,
     ).map_err(|e|format!("[model_not_started] {e}"))?;
     let _permit = crate::engine::gateway::acquire(&provider.base_url, provider.local).await;
-    let builder = crate::engine::gateway::benchmark_request(
-        client.post(format!("{}/chat/completions", provider.base_url)),
-    )
-        .header("Content-Type", "application/json")
-        .header("Authorization", format!("Bearer {}", provider.api_key));
+    let builder = crate::engine::gateway::apply_bearer(
+        crate::engine::gateway::benchmark_request(
+            client.post(format!("{}/chat/completions", provider.base_url)),
+        )
+        .header("Content-Type", "application/json"),
+        &provider.api_key,
+    );
     let response=super::super::continuity::send(state,provider,builder,&body,continuity,super::super::continuity::CacheWire::Key).await?;
 
     crate::engine::gateway::verify_benchmark_route(&response)?;
@@ -203,45 +199,35 @@ pub(super) async fn stream_completion_once_body(
                 provider.name
             ));
         }
-        return Err(format!(
-            "{} 호출 실패 (HTTP {status}): {}",
-            provider.name,
-            text.chars().take(600).collect::<String>()
-        ));
+        return Err(http_call_error(&provider.name, status, &text));
     }
 
     let mut completion = Completion::default();
     let mut calls: Vec<ToolCall> = Vec::new();
-    let mut buffer = SseBuffer::default();
-    let mut stream = response.bytes_stream();
     let mut terminated = false;
     let mut text_pending = String::new();
     let mut in_text_tool_call = false;
     let mut final_message: Option<Value> = None;
     let mut final_message_ms: Option<u64> = None;
 
-    'stream: while let Some(chunk) = stream.next().await {
-        if state.is_cancelled(session_id) {
-            return Err("실행이 중단되었습니다.".into());
-        }
-        let chunk = chunk.map_err(|error| format!("스트림 오류: {error}"))?;
-        buffer.push(&chunk)?;
-
-        while let Some(block) = buffer.pop()? {
-            let payload = block
-                .lines()
-                .filter(|line| line.starts_with("data:"))
-                .map(|line| line[5..].trim_start())
-                .collect::<Vec<_>>()
-                .join("\n");
+    drive_sse_stream(state, session_id, response, |step| {
+        let payload = match step {
+            SseStep::ChunkEnd => {
+                ensure_response_within_limit(&completion,
+                    calls.iter().map(|call| call.arguments.len()).sum())?;
+                return Ok(SseFlow::Continue);
+            }
+            SseStep::Payload(payload) => payload,
+        };
+        {
             if payload == "[DONE]" {
                 terminated = true;
-                break 'stream;
+                return Ok(SseFlow::Break);
             }
             if payload.is_empty() {
-                continue;
+                return Ok(SseFlow::Continue);
             }
-            let piece: Value = serde_json::from_str(&payload)
+            let piece: Value = serde_json::from_str(payload)
                 .map_err(|_| "모델 스트림 JSON이 올바르지 않습니다.")?;
             if let Some(error) = piece.get("error") {
                 return Err(format!("모델 오류: {error}"));
@@ -280,7 +266,7 @@ pub(super) async fn stream_completion_once_body(
                 .and_then(|choices| choices.get(0))
                 .and_then(|choice| choice.get("delta"))
             else {
-                continue;
+                return Ok(SseFlow::Continue);
             };
             if completion.first_delta_ms.is_none()
                 && (delta["content"]
@@ -294,7 +280,7 @@ pub(super) async fn stream_completion_once_body(
                         .as_array()
                         .is_some_and(|calls| !calls.is_empty()))
             {
-                completion.first_delta_ms = Some(started.elapsed().as_millis() as u64);
+                mark_first_delta(&mut completion, started);
             }
 
             if let Some(content) = delta.get("content").and_then(|value| value.as_str()) {
@@ -304,15 +290,11 @@ pub(super) async fn stream_completion_once_body(
                 }
             }
 
-            let reasoning = delta
+            push_reasoning_delta(&mut completion, tx, started, delta
                 .get("reasoning_content")
                 .or_else(|| delta.get("reasoning"))
                 .and_then(|value| value.as_str())
-                .unwrap_or("");
-            if !reasoning.is_empty() {
-                completion.reasoning.push_str(reasoning);
-                let _ = tx.send(json!({ "type": "reasoning", "text": reasoning }));
-            }
+                .unwrap_or(""));
 
             if let Some(tool_calls) = delta.get("tool_calls").and_then(|value| value.as_array()) {
                 for call in tool_calls {
@@ -349,14 +331,8 @@ pub(super) async fn stream_completion_once_body(
                 }
             }
         }
-        if completion.content.len()
-            + completion.reasoning.len()
-            + calls.iter().map(|call| call.arguments.len()).sum::<usize>()
-            > 2_000_000
-        {
-            return Err("모델 응답 크기 제한을 초과했습니다.".into());
-        }
-    }
+        Ok(SseFlow::Continue)
+    }).await?;
     if let Some(message) = final_message.as_ref() {
         let (text, reasoning) = merge_final_chat_message(&mut completion, &mut calls, message)?;
         if !text.is_empty() {
@@ -371,18 +347,9 @@ pub(super) async fn stream_completion_once_body(
             completion.first_delta_ms = final_message_ms;
         }
     }
-    if completion.content.len() + completion.reasoning.len()
-        + calls.iter().map(|call|call.arguments.len()).sum::<usize>() > 2_000_000
-    {
-        return Err("모델 응답 크기 제한을 초과했습니다.".into());
-    }
-    // Flush text held for a possible tag, unless it is a dangling prefix.
-    if !in_text_tool_call
-        && !text_pending.is_empty()
-        && !TEXT_TOOL_OPEN.starts_with(&text_pending)
-    {
-        let _ = tx.send(json!({ "type": "text", "text": text_pending }));
-    }
+    ensure_response_within_limit(&completion,
+        calls.iter().map(|call|call.arguments.len()).sum())?;
+    flush_pending_text(tx, &text_pending, in_text_tool_call);
     // On an EOF without a terminal marker, settle any reported paid usage
     // before rejecting the incomplete completion.
     // An indexed gap (e.g. only index 1 arrived) must not become a
@@ -396,20 +363,9 @@ pub(super) async fn stream_completion_once_body(
         estimate_usage(&provider_messages, if compatible { &[] } else { tools }, &completion)
     };
     let total_tokens=finalize_usage_estimate(&mut completion,prompt_tokens,completion_tokens);
-    crate::engine::gateway::record_usage_tokens_with_cache(
-        state,
-        &provider.id,
-        &provider.model,
-        provider.local,
-        "chat",
-        Some(session_id),
-        prompt_tokens,
-        completion_tokens,
-        total_tokens,
-        completion.cached_prompt_tokens,
-        None,
-        !completion.usage_exact,
-    );
+    record_chat_usage_tokens(state, provider, session_id, provider.local,
+        prompt_tokens, completion_tokens, total_tokens,
+        completion.cached_prompt_tokens, None, !completion.usage_exact);
     if !terminated {
         state.store.audit("chat.provider_stream_interrupted",json!({
             "sessionId":session_id,"providerId":provider.id,"model":provider.model,

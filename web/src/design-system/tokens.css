@@ -6,66 +6,53 @@
   --font-sans: "Pretendard Variable", Pretendard, Inter, SUIT, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
 
   /* Primary action colors meet 4.5:1 with white body-sized button labels. */
-  --color-brand: #B75B3A;
-  --color-brand-hover: #A94E30;
-  --color-brand-deep: #9D5039;
-  --color-brand-warm: #A4583E;
-  --color-brand-subtle: #F7E8E1;
-  --color-brand-wash: #F1DCCF;
+  --color-brand: #171717;
+  --color-brand-hover: #2E2E2E;
+  --color-brand-deep: #171717;
+  --color-brand-warm: #3F3F3F;
+  --color-brand-subtle: #F0F0EF;
+  --color-brand-wash: #E7E7E5;
 
-  --color-canvas: #F6F3EC;
-  --color-surface: #FFFDF9;
+  --color-canvas: #FFFFFF;
+  --color-surface: #FFFFFF;
   --color-surface-raised: #FFFFFF;
-  --color-surface-soft: #FAF7F1;
-  --color-surface-warm: #F3EEE5;
-  --color-surface-hover: #F7F2EA;
-  --color-surface-muted: #FCFAF6;
-  --color-surface-active: #F7F1E6;
-  --color-surface-cool: #F0F2F5;
+  --color-surface-soft: #F7F7F6;
+  --color-surface-warm: #F1F1F0;
+  --color-surface-hover: #F4F4F3;
+  --color-surface-muted: #FAFAF9;
+  --color-surface-active: #ECECEB;
+  --color-surface-cool: #F4F5F7;
 
-  --color-ink: #24211D;
-  --color-ink-deep: #292622;
-  --color-ink-soft: #3A342D;
-  --color-ink-muted: #5C544A;
-  --color-ink-warm: #4A443C;
-  --color-ink-stone: #514940;
-  --color-muted: #7C7469;
-  --color-muted-strong: #6F675D;
-  --color-muted-medium: #8A8176;
-  --color-muted-faint: #9C9388;
-  --color-muted-placeholder: #746B5F;
-  --color-caption: #81766A;
+  --color-ink: #171717;
+  --color-ink-deep: #0A0A0A;
+  --color-ink-soft: #262626;
+  --color-ink-muted: #525252;
+  --color-ink-warm: #404040;
+  --color-ink-stone: #444444;
+  --color-muted: #737373;
+  --color-muted-strong: #525252;
+  --color-muted-medium: #8A8A8A;
+  --color-muted-faint: #A3A3A3;
+  --color-muted-placeholder: #6B6B6B;
+  --color-caption: #737373;
 
-  --color-divider: #E7E0D5;
-  --color-divider-strong: #E1D9CC;
-  --color-divider-soft: #EFE9DF;
-  --color-divider-warm: #E0D8CC;
-  --color-divider-quiet: #EEE8DE;
+  --color-divider: #E8E8E6;
+  --color-divider-strong: #DCDCDC;
+  --color-divider-soft: #EFEFEF;
+  --color-divider-warm: #E5E5E3;
+  --color-divider-quiet: #EFEFEF;
 
-  --color-feature-positive: #4F6F52;
-  --color-feature-positive-surface: #F4FAF3;
-  --color-feature-positive-border: #CFE0CF;
-  --color-feature-info: #5979E8;
-  --color-feature-info-ink: #3156C2;
-  --color-feature-violet: #6B4FA0;
-  --color-feature-violet-surface: #E9E1F5;
-  --color-feature-teal: #15AAA1;
-  --color-feature-teal-ink: #006963;
-  --color-feature-amber: #F2934E;
-  --color-feature-rose: #E86E86;
-  --color-feature-sky: #6D8B9F;
-  --color-feature-gold: #AA8B63;
-  --color-feature-gold-ink: #765733;
   --color-status-success: #17804B;
   --color-status-danger: #BE3B30;
   --color-status-warning: #B77C14;
   --color-status-warning-ink: #785114;
   --color-status-warning-surface: #FFF3E8;
   --color-status-danger-surface: #FBF1EC;
+  --color-status-success-surface: #EDF7F1;
 
   /* Readable, named scales; one-off screen sizes do not live in TSX. */
-  --text-ui-micro: 10px;
-  --text-ui-tiny: 11px;
+  --text-ui-micro: 11px;
+  --text-ui-tiny: 12px;
   --text-ui-caption: 12px;
   --text-ui-xs: 12px;
   --text-ui-sm: 13px;
@@ -88,13 +75,13 @@
 
   --radius-panel: 1rem;
   --radius-control: .65rem;
-  --shadow-panel: 0 1px 2px rgb(36 33 29 / .04), 0 10px 30px rgb(36 33 29 / .04);
-  --shadow-action: 0 4px 12px rgb(183 91 58 / .16);
-  --shadow-brand-mark: 0 4px 12px rgb(183 91 58 / .28);
-  --shadow-brand-cta: 0 6px 16px rgb(183 91 58 / .22);
-  --shadow-nav-active: 0 2px 8px rgb(70 58 42 / .07);
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / .04), 0 10px 30px rgb(0 0 0 / .04);
+  --shadow-action: 0 4px 12px rgb(0 0 0 / .14);
+  --shadow-brand-mark: 0 4px 12px rgb(0 0 0 / .18);
+  --shadow-brand-cta: 0 6px 16px rgb(0 0 0 / .16);
+  --shadow-nav-active: 0 2px 8px rgb(0 0 0 / .07);
   --shadow-popover: 0 18px 56px rgb(43 36 29 / .20);
   --shadow-menu: 0 16px 60px rgb(15 23 42 / .20);
-  --shadow-quiet: 0 1px 2px rgb(36 33 29 / .04);
-  --shadow-chat-composer: 0 18px 50px rgb(36 33 29 / .14);
+  --shadow-quiet: 0 1px 2px rgb(0 0 0 / .04);
+  --shadow-chat-composer: 0 18px 50px rgb(0 0 0 / .14);
 }

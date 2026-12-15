@@ -53,7 +53,9 @@ export function conversationThinking(effort:string,enabled:boolean,canDisable=tr
  if(!canDisable)return undefined
  if(!enabled||effort==='none')return false
  if(effort)return true
- try{const saved=localStorage.getItem(conversationToggleKey('thinkingEnabled'));return saved==='1'?true:saved==='0'?false:undefined}catch{return undefined}
+ // Screen default is on; sending undefined let the provider decide
+ // and the toggle looked dead until explicitly flipped (audit P0).
+ return enabled
 }
 export function resetConversationThinking():void{
  try{localStorage.removeItem(conversationToggleKey('thinkingEnabled'));changed()}catch{}

@@ -132,7 +132,15 @@ pub fn validate_new_calls(run:&Run,calls:&[ToolCall])->Result<(),String>{
 /// bounded pool. Writers, shell, MCP, memory changes and delegates are always
 /// an exclusive barrier, regardless of the model's claims.
 pub fn parallel_safe(name:&str)->bool{
-    matches!(name,"workspace_list"|"workspace_read"|"workspace_read_range"|"file_list"|"file_read"|"list_files"|"read_file"|"search_files"|"git_status"|"git_diff")
+    // Loop24 tool-delay: search/web/memory reads are the slow calls the
+    // user actually waits on, and they are pure observations (http_fetch
+    // is GET-only on public URLs). Keeping them out of the parallel pool
+    // made a round of independent searches run one after another.
+    matches!(name,"workspace_list"|"workspace_read"|"workspace_read_range"|"file_list"|"file_read"|"list_files"|"read_file"|"search_files"|"git_status"|"git_diff"
+        |"web_search"|"http_fetch"|"memory_search"|"code_search"
+        |"workspace_git_status"|"workspace_git_diff"|"skill_view"|"goal_status"
+        |"task_status"|"task_result"|"account_status"
+        |"github_file_read"|"github_repositories")
 }
 
 /// The complete read batch is recorded before dispatch. It is safe to replay
@@ -451,6 +459,14 @@ mod tests{
         assert!(run.read_batch_in_flight.is_empty());
         assert!(!parallel_safe("memory_store"));
         assert!(!parallel_safe("mcp__other__search"));
+        // Loop24: slow pure reads batch in parallel; effects never do.
+        for name in ["web_search","http_fetch","memory_search","code_search",
+            "workspace_git_status","github_file_read","task_status"] {
+            assert!(parallel_safe(name),"{name}");
+        }
+        for name in ["workspace_write","shell_exec","browser_control","delegate_task"] {
+            assert!(!parallel_safe(name),"{name}");
+        }
     }
     #[test]
     fn interrupted_parallel_reads_recover_without_manual_approval(){

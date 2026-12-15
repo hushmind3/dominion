@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {tx} from '../i18n/uiExtra'
 
 type Flight={id:string;pollToken:string;expiresAt:number}
 type StartReply={id?:string;poll_token?:string;expires_in?:number;error?:string}
@@ -21,7 +22,7 @@ export function CloudEmailLogin({cloudUrl,onSuccess}:{cloudUrl:string;onSuccess:
  const [email,setEmail]=useState('')
  const [flight,setFlight]=useState<Flight|null>(savedFlight)
  const [busy,setBusy]=useState(false)
- const [message,setMessage]=useState(flight?'인증 메일에서 확인을 마치면 자동 로그인됩니다.':'')
+ const [message,setMessage]=useState(flight?tx('cloudemail.finish.confirming.in.the.verification.email.8277ab') :'')
  const claiming=useRef(false)
  async function requestEmail(){
   if(busy||flight)return
@@ -31,11 +32,11 @@ export function CloudEmailLogin({cloudUrl,onSuccess}:{cloudUrl:string;onSuccess:
     method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:email.trim()})
    })
    const data=await response.json().catch(()=>({})) as StartReply
-   if(!response.ok)throw Error(data.error||'인증 메일을 발송하지 못했습니다.')
-   if(!safeToken(data.id)||!safeToken(data.poll_token))throw Error('로그인 서버 응답이 올바르지 않습니다.')
+   if(!response.ok)throw Error(data.error||tx('cloudemail.could.not.send.the.verification.email.1fcce5'))
+   if(!safeToken(data.id)||!safeToken(data.poll_token))throw Error(tx('cloudemail.the.sign.in.server.response.was.f2bce9'))
    const next={id:data.id,pollToken:data.poll_token,expiresAt:Date.now()+Math.min(Math.max(Number(data.expires_in)||600,30),600)*1000}
    sessionStorage.setItem(storageKey,JSON.stringify(next))
-   setFlight(next);setMessage('인증 메일을 보냈습니다. 받은편지함에서 확인 링크를 누르고 돌아오세요.')
+   setFlight(next);setMessage(tx('cloudemail.verification.email.sent.click.the.confirmation.45e8a8'))
   }catch(e){setMessage((e as Error).message)}finally{setBusy(false)}
  }
  function reset(){
@@ -48,12 +49,12 @@ export function CloudEmailLogin({cloudUrl,onSuccess}:{cloudUrl:string;onSuccess:
   let timer:ReturnType<typeof setTimeout>|undefined
   const poll=async()=>{
    if(!active||claiming.current)return
-   if(Date.now()>flight.expiresAt){reset();setMessage('인증 시간이 만료됐습니다. 메일을 다시 요청하세요.');return}
+   if(Date.now()>flight.expiresAt){reset();setMessage(tx('cloudemail.the.verification.window.expired.request.a.489bae'));return}
    try{
     const response=await fetch(cloudUrl+'/v1/auth/email/status',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:flight.id,poll_token:flight.pollToken})})
     const data=await response.json().catch(()=>({})) as PollReply
     if(!active)return
-    if(!response.ok)throw Error(data.error||'인증 진행 상태를 가져오지 못했습니다.')
+    if(!response.ok)throw Error(data.error||tx('cloudemail.could.not.fetch.the.verification.status.abcb00'))
     if(data.status==='done'&&data.token){
      claiming.current=true
      // The parent persists the session before clearing the login flight.
@@ -65,7 +66,7 @@ export function CloudEmailLogin({cloudUrl,onSuccess}:{cloudUrl:string;onSuccess:
     if(!active)return
     // A temporary network error may occur while the user is switching tabs.
     // Retain the secret poll credential and retry until the expiry deadline.
-    setMessage('인증 상태를 확인 중입니다. '+(error as Error).message)
+    setMessage(tx('cloudemail.checking.verification.status.v0.453677', {v0: (error as Error).message}))
    }
    if(active)timer=setTimeout(()=>void poll(),2500)
   }
@@ -73,17 +74,17 @@ export function CloudEmailLogin({cloudUrl,onSuccess}:{cloudUrl:string;onSuccess:
   return()=>{active=false;if(timer)clearTimeout(timer)}
  },[flight,cloudUrl,onSuccess])
  return <div className="w-full space-y-2 border-t border-divider pt-3">
-  <label htmlFor="dominion-email-login" className="block text-ui-xs font-semibold">이메일로 로그인</label>
+  <label htmlFor="dominion-email-login" className="block text-ui-xs font-semibold">{tx('cloudemail.sign.in.with.email.951cb0')}</label>
   <form onSubmit={event=>{event.preventDefault();void requestEmail()}} className="flex gap-2">
    <input id="dominion-email-login" type="email" autoComplete="email" required disabled={busy||Boolean(flight)}
-    value={email} onChange={event=>setEmail(event.target.value)} placeholder="이메일 주소"
+    value={email} onChange={event=>setEmail(event.target.value)} placeholder={tx('cloudemail.email.address.e5ea27')}
     className="min-w-0 flex-1 rounded-lg border border-divider px-3 py-2 text-ui-xs"/>
    <button type="submit" disabled={busy||Boolean(flight)} className="rounded-lg bg-brand px-3 py-2 text-ui-xs font-semibold text-white disabled:opacity-60">
-    {busy?'발송 중…':flight?'확인 대기 중':'인증 메일 보내기'}
+    {busy?tx('cloudemail.sending.8321f5'):flight?tx('cloudemail.waiting.for.confirmation.2f832e'):tx('cloudemail.send.verification.email.7a6a0d')}
    </button>
   </form>
-  {flight&&<button type="button" className="text-ui-xs underline" onClick={reset}>다른 이메일로 다시 시도</button>}
+  {flight&&<button type="button" className="text-ui-xs underline" onClick={reset}>{tx('cloudemail.try.a.different.email.930773')}</button>}
   {message&&<p role="status" className="text-ui-xs text-muted">{message}</p>}
-  <p className="text-ui-tiny text-muted">이메일의 확인 버튼을 누르면 이 화면에서 자동 로그인됩니다. 링크는 10분간 유효합니다.</p>
+  <p className="text-ui-tiny text-muted">{tx('cloudemail.clicking.the.confirmation.button.in.the.1f3d76')}</p>
  </div>
 }

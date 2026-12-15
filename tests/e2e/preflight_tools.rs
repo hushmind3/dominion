@@ -473,7 +473,7 @@ fn normalize_paths_arguments_run_through_the_common_dispatch() {
 fn room_conflict_resolution_prefers_evidence_backed_claim() {
     let _serial = serial();
     let (port, _) = scripted_provider(|request| {
-        let system = request["messages"][0]["content"].as_str().unwrap_or("");
+        let system = request["messages"].as_array().map(|a| a.iter().filter_map(|m| m["content"].as_str()).collect::<Vec<_>>().join("\n")).unwrap_or_default();
         let reply = if system.contains("활성 에이전트: Alice (id: a)") {
             "workspace_read 결과를 확인하고 작업을 완료했습니다"
         } else {
