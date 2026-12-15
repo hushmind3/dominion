@@ -59,6 +59,7 @@
   var ua = navigator.userAgent || '';
   var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var isMobile = /Android|iPhone|iPad|iPod|Mobile|SamsungBrowser/.test(ua);
+  var isChromium = /Chrome\/|Chromium\/|Edg\/|OPR\//.test(ua);   // 데스크톱 크로미움 계열은 설치 아이콘 안내가 맞다
   var standalone = false;
   try {
     standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
@@ -74,7 +75,9 @@
   }
 
   function paint() {
-    if (btn) btn.textContent = label();
+    if (!btn) return;
+    var span = btn.querySelector('span');
+    if (span) span.textContent = label(); else btn.textContent = label();
   }
 
   function showBtn() {
@@ -118,19 +121,32 @@
     banner(isIOS ? t.ios : (isMobile ? t.android : t.desktop));
   }
 
+  var SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2v7.4"/><path d="M5 6.9 8 9.9l3-3"/><path d="M2.8 12.6h10.4"/></svg>';
+
   function mount() {
-    var header = document.querySelector('.site-header .header-inner');
-    if (!header) return;
     if (document.getElementById('installBtn')) { btn = document.getElementById('installBtn'); return; }
     btn = document.createElement('button');
     btn.id = 'installBtn';
     btn.type = 'button';
     btn.className = 'install-btn';
     btn.hidden = true;
-    btn.textContent = label();
+    btn.innerHTML = SVG + '<span>' + label() + '</span>';
     btn.addEventListener('click', onClick);
-    var nav = header.querySelector('.nav');
-    if (nav) header.insertBefore(btn, nav); else header.appendChild(btn);
+
+    // 초대코드 보드: 제목·설명과 언어 버튼 사이(한국어 버튼 바로 왼쪽)
+    var langbar = document.querySelector('.ib-row .langbar');
+    if (langbar && langbar.parentNode) {
+      langbar.parentNode.insertBefore(btn, langbar);
+      return;
+    }
+
+    // 그 외 페이지: 푸터 위 조용한 보조 버튼
+    var row = document.createElement('div');
+    row.className = 'install-row';
+    row.appendChild(btn);
+    var footer = document.querySelector('.site-footer');
+    if (footer && footer.parentNode) footer.parentNode.insertBefore(row, footer);
+    else document.body.appendChild(row);
   }
 
   function registerSW() {
@@ -155,7 +171,7 @@
     mount();
     paint();
     if (standalone) { if (btn) btn.hidden = true; }
-    else if (isIOS || isMobile) showBtn();          // 프롬프트가 없는 환경에서도 버튼은 보여 주고 안내로 잇는다
+    else if (isIOS || isMobile || isChromium) showBtn();   // 프롬프트 전에도 버튼은 보여 주고, 없으면 안내로 잇는다
     // 언어 버튼을 누르면 설치 버튼 라벨도 같이 바뀐다
     document.addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-lang]') : null;

@@ -538,30 +538,49 @@ h1 {
   .btn:hover { transform: none; }
 }
 
-/* ── PWA 설치 버튼 (모든 페이지 공통, /install.js 가 삽입) ───────────── */
+/* ── PWA 설치 버튼 ─────────────────────────────────────────────────
+   보드: 제목·설명과 언어 버튼 사이 (흰 버튼)
+   그 외 페이지: 푸터 위 조용한 보조 버튼 */
 .install-btn {
   appearance: none;
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 8px 14px;
-  border: 1px solid rgba(125, 140, 255, 0.5);
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: #cfd5ff;
+  min-height: 34px;
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: #0b0f1a;
   font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, transform 0.15s ease;
 }
-.install-btn::before { content: "⤓"; font-size: 13px; opacity: 0.9; }
-.install-btn:hover { background: rgba(125, 140, 255, 0.22); color: #fff; border-color: rgba(125, 140, 255, 0.7); }
+.install-btn svg { display: block; flex: 0 0 auto; }
+.install-btn:hover { background: #eef0f6; }
+.install-btn:active { transform: translateY(1px); }
 .install-btn[hidden] { display: none !important; }
+
+.ib-row .install-btn { margin-left: auto; margin-right: 10px; align-self: flex-end; }
+
+.install-row {
+  display: flex;
+  justify-content: center;
+  padding: 6px 16px 18px;
+}
+.install-row .install-btn {
+  min-height: 32px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+}
+.install-row .install-btn:hover { color: var(--text); border-color: #3a4152; background: rgba(255, 255, 255, 0.03); }
 
 .install-hint {
   position: fixed;
@@ -610,7 +629,10 @@ h1 {
   .site-header .nav::-webkit-scrollbar { display: none; }
   .brand { font-size: 13px; letter-spacing: 0.1em; }
   .nav a { min-height: 40px; display: inline-flex; align-items: center; }
-  .install-btn { min-height: 38px; padding: 8px 12px; font-size: 12.5px; }
+  .install-btn { min-height: 36px; padding: 8px 14px; font-size: 12.5px; }
+  .install-row { padding: 4px 16px 14px; }
+  .ib-row .install-btn { margin: 0 0 2px; align-self: flex-start; order: 2; }
+  .ib-row .langbar { order: 3; }
   h1 { font-size: clamp(30px, 8.4vw, 40px); }
   .doc h1 { font-size: clamp(26px, 6.4vw, 32px); }
   .tagline { font-size: clamp(17px, 3.6vw, 20px); }
