@@ -65,6 +65,8 @@ a:hover { color: #fff; }
 .brand img { border-radius: 7px; }
 .nav {
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 6px;
   gap: 26px;
   font-size: 14px;
   color: var(--muted);
