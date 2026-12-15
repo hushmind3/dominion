@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "DOMINION AI 초대코드",
+  "short_name": "DOMINION",
+  "description": "메타 뮤즈·피클·키링·부이·인스팅트까지, 초대제 AI 에이전트의 초대코드를 로그인 없이 올리고 바로 복사해 쓰는 보드.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#0b0f1a",
+  "theme_color": "#0b0f1a",
+  "lang": "ko",
+  "dir": "ltr",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-192-maskable.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "중고 시세", "url": "/prices.html", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "AI 트렌드", "url": "/ai-trends.html", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

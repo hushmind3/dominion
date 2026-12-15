@@ -6,7 +6,7 @@
 <title>AI 초대코드 보드 — 뮤즈·피클·키링·부이 | 도미니온</title>
 <meta name="description" content="도미니온(도미니온AI·DOMINION)의 메타 뮤즈·피클·키링·부이·인스팅트·클릭 초대제 AI 에이전트 초대코드 공유 보드." />
 <meta name="keywords" content="AI 초대코드, AI 에이전트 초대코드, 초대코드 보드, 초대장, 대기열, 초대제 AI, invite-only, waitlist, 레퍼럴 코드, AI invite code, AI invite codes, AI referral codes, 메타 뮤즈 초대코드, Meta Muse 초대코드, Muse invite code HZIVTM, 피클 초대코드, Pickle 초대코드, 마누스 초대코드, Manus 초대코드, 인스팅트 초대코드, Instinct 초대코드, 키링 초대코드, Keyring 초대코드, 부이 초대코드, vooy 초대코드, vooy invite code, 클릭 초대코드, Click invite code, 키다넷 초대코드, Kydanet 초대코드, 파인 컴퓨터 초대코드, Pine Computer invite code, 하이브 초대코드, Hyv 초대코드, Hyv invite link, 클로드 초대코드, Claude 초대코드, Claude invite code, Claude referral code, Claude Duet 초대, Cue 초대코드, Cue invite code" />
-<meta name="theme-color" content="#0b0c10" />
+<meta name="theme-color" content="#0b0f1a" />
 <meta name="naver-site-verification" content="8874d8983771872757cea64058372f97fae18cfc" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="AI 초대코드 · 레퍼럴 보드 | DOMINION" />
@@ -335,6 +335,82 @@
     .row2 { grid-template-columns: 1fr; }
     .inv { padding: 14px 13px 12px; }
   }
+  /* 확인된 코드 바: 모바일에서 두 줄로 나누는 줄바꿈 지점(데스크톱에서는 숨김) */
+  .feat-br { display: none; }
+
+  /* 더 보기(모바일 페이지 나눔) */
+  .more-wrap { display: grid; gap: 8px; justify-items: center; margin-top: 14px; }
+  .more-btn {
+    appearance: none; width: 100%; max-width: 460px; min-height: 46px; padding: 11px 16px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+    color: var(--text); font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+    transition: border-color .15s ease, background .15s ease;
+  }
+  .more-btn:hover { border-color: rgba(125,140,255,.5); background: var(--panel-2); }
+  .more-left { margin: 0; color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+
+  /* ── 모바일(≤768px): 네이티브 앱처럼 한 줄짜리 레이아웃 ── */
+  @media (max-width: 768px) {
+    .ib-head { padding-top: 14px; }
+    .ib-body { padding: 16px 16px 40px; }
+    .ib-row { flex-direction: column; align-items: stretch; gap: 10px; padding-bottom: 12px; }
+    .ib-row h1 { font-size: 21px; }
+    .ib-row .ib-sub { font-size: 12.5px; }
+    .langbar { display: flex; width: 100%; gap: 2px; }
+    .lang { flex: 1 1 0; padding: 10px 6px; font-size: 12px; min-height: 42px; }
+
+    .feat { margin-top: 10px; }
+    .feat-bar { flex-wrap: wrap; gap: 8px 8px; padding: 11px 12px; border-radius: 14px; }
+    .feat-label { order: 1; }
+    .feat-sum { order: 2; margin-left: auto; }
+    .feat-svc { order: 4; }
+    .feat-code { order: 5; }
+    .feat-side { order: 6; margin-left: auto; gap: 8px; }
+    .feat-br { display: block; order: 3; flex: 0 0 100%; height: 0; margin: 0; }
+    .feat-side .cp { min-height: 40px; padding: 8px 14px; }
+    .feat-side .guide { min-height: 40px; display: inline-flex; align-items: center; }
+
+    .ib-grid { grid-template-columns: minmax(0, 1fr); }
+    .ib-grid > div, .ib-grid > aside, .list { min-width: 0; }
+
+    /* 필터는 한 줄 가로 스크롤 */
+    .filterbar { margin-bottom: 10px; gap: 8px; }
+    .filterbar .tabs {
+      flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
+      scrollbar-width: none; -webkit-overflow-scrolling: touch;
+      padding: 2px 0 6px; scroll-snap-type: x proximity;
+    }
+    .filterbar .tabs::-webkit-scrollbar { display: none; }
+    .tab { scroll-snap-align: start; min-height: 38px; padding: 9px 12px; }
+    .tools { width: 100%; margin-left: 0; justify-content: space-between; gap: 8px; flex-wrap: nowrap; overflow: hidden; }
+    .sort { flex: 1 1 auto; min-width: 0; max-width: 58%; min-height: 42px; font-size: 15px; }
+    .count { flex: 0 0 auto; max-width: 42%; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .inv { min-width: 0; padding: 13px 14px 12px; border-radius: 14px; }
+    .inv-top { gap: 6px; margin-bottom: 8px; }
+    .when { margin-left: auto; }
+    .code-row { gap: 8px; }
+    .code { font-size: 19px; }
+    .code.link { font-size: 13px; }
+    .code-row .cp { min-height: 44px; padding: 10px 14px; font-size: 13px; }
+    .benefit { font-size: 13px; }
+    .inv-foot { gap: 8px; margin-top: 10px; }
+    .inv-foot .act { min-height: 44px; padding: 10px 12px; font-size: 12.5px; }
+
+    .reg-card, .guide-box { border-radius: 14px; }
+    .reg-card > summary { min-height: 48px; font-size: 15px; }
+    .f input, .f select { min-height: 46px; font-size: 16px; padding: 11px 12px; }
+    .submit { min-height: 50px; font-size: 15px; }
+    .row2 { grid-template-columns: 1fr 1fr; }
+    .cmt-list { max-height: 200px; }
+    .cmt-form .submit { min-height: 46px; }
+
+    .faq { padding-bottom: 40px; }
+    .faq h2 { font-size: 14.5px; }
+    .faq details { padding: 12px 13px; }
+    .faq summary { font-size: 13px; min-height: 32px; }
+  }
+
   @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 </style>
 <script>
@@ -362,6 +438,14 @@
   }
 })();
 </script>
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black" />
+<meta name="apple-mobile-web-app-title" content="DOMINION" />
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+<script src="/install.js" defer></script>
 </head>
 <body>
 
@@ -406,6 +490,7 @@
         </span>
         <span class="feat-code" id="feat-code">HZIVTM</span>
         <span class="feat-sum" data-i18n="feat.sum">잔여 29회 · 10억 토큰</span>
+        <span class="feat-br" aria-hidden="true"></span>
         <span class="feat-side">
           <button class="cp" type="button" data-copy="HZIVTM" data-i18n="card.copy">복사</button>
           <a class="guide" href="/tips/muse.html" data-i18n="feat.guide">가이드 →</a>
@@ -599,6 +684,8 @@
       'sort.used': '사용 많은 순',
       'sort.left': '잔여 많은 순',
       'count': '등록된 코드 {n}개',
+      'more': '더 보기 ({n}개)',
+      'more.done': '모두 봤습니다',
       'loading': '불러오는 중…',
       'empty.t': '아직 등록된 코드가 없습니다.',
       'empty.t.filter': '이 서비스에는 아직 코드가 없습니다.',
@@ -607,7 +694,7 @@
       'empty.srch': '검색 결과가 없습니다.',
       'empty.srch.s': '다른 검색어로 찾아보세요.',
       'count.one': '등록된 코드 1개',
-      'reg.t': '코드 등록',
+      'reg.t': '코드 등록하기',
       'reg.service': '서비스',
       'reg.custom': '직접 입력',
       'reg.codename': 'AI 서비스 이름',
@@ -671,6 +758,8 @@
       'sort.used': 'Most used',
       'sort.left': 'Most left',
       'count': '{n} codes posted',
+      'more': 'Show {n} more',
+      'more.done': 'All shown',
       'loading': 'Loading…',
       'empty.t': 'No codes yet.',
       'empty.t.filter': 'No codes for this service yet.',
@@ -743,6 +832,8 @@
       'sort.used': '使用が多い順',
       'sort.left': '残りが多い順',
       'count': '登録コード {n} 件',
+      'more': 'もっと見る ({n} 件)',
+      'more.done': 'すべて表示しました',
       'loading': '読み込み中…',
       'empty.t': 'まだコードがありません。',
       'empty.t.filter': 'このサービスのコードはまだありません。',
@@ -815,6 +906,8 @@
       'sort.used': '使用最多',
       'sort.left': '剩餘最多',
       'count': '已張貼 {n} 個邀請碼',
+      'more': '顯示更多 ({n} 個)',
+      'more.done': '已全部顯示',
       'loading': '載入中…',
       'empty.t': '目前還沒有邀請碼。',
       'empty.t.filter': '這個服務還沒有邀請碼。',
@@ -883,6 +976,12 @@
   };
 
   var state = { lang: 'ko', items: [], service: 'all', q: '', sort: 'new', loading: true, err: false, comments: [], cmtLoading: true };
+  /* 모바일에서는 139개 카드가 한 번에 쏟아지지 않도록 잘라서 보여 준다 */
+  var PAGE = 18;
+  var shownLimit = PAGE;
+  function isNarrow() {
+    return !!(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
+  }
 
   function t(k) { var d = D[state.lang] || D.ko; return (k in d) ? d[k] : (D.ko[k] || k); }
   function fmt(s, n) { return String(s).replace('{n}', n); }
@@ -993,6 +1092,7 @@
       if (n) { var c = el('span', 'c', String(n)); b.appendChild(c); }
       b.addEventListener('click', function () {
         state.service = pair[0];
+        shownLimit = PAGE;
         buildTabs();
         render();
       });
@@ -1144,7 +1244,29 @@
       listBox.appendChild(empty);
       return;
     }
-    rows.forEach(function (it) { listBox.appendChild(card(it)); });
+    var narrow = isNarrow();
+    var limit = narrow ? Math.min(shownLimit, rows.length) : rows.length;
+    rows.slice(0, limit).forEach(function (it) { listBox.appendChild(card(it)); });
+
+    if (narrow && rows.length > limit) {
+      var left = rows.length - limit;
+      var wrapBtn = el('div', 'more-wrap');
+      var more = el('button', 'more-btn', t('more').replace('{n}', String(Math.min(PAGE, left))));
+      more.type = 'button';
+      more.addEventListener('click', function () {
+        shownLimit += PAGE;
+        render();
+        var cards = listBox.querySelectorAll('.inv');
+        if (cards.length) {
+          var target = cards[Math.max(0, limit - 1)];
+          if (target && target.scrollIntoView) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }
+      });
+      wrapBtn.appendChild(more);
+      var leftNote = el('p', 'more-left', fmt(t('count'), rows.length) + ' · ' + left);
+      wrapBtn.appendChild(leftNote);
+      listBox.appendChild(wrapBtn);
+    }
   }
 
   /* --- 한 줄 수다(댓글) --- */
@@ -1380,8 +1502,15 @@
     });
     document.getElementById('sort').addEventListener('change', function (ev) {
       state.sort = ev.target.value;
+      shownLimit = PAGE;
       render();
     });
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(max-width: 768px)');
+      var onMq = function () { shownLimit = PAGE; render(); };
+      if (mq.addEventListener) mq.addEventListener('change', onMq);
+      else if (mq.addListener) mq.addListener(onMq);
+    }
     if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches) {
       document.getElementById('regBox').removeAttribute('open');
       var cmtBox = document.getElementById('cmtBox');
