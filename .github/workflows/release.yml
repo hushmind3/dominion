@@ -71,7 +71,7 @@ jobs:
         env:
           CI: 'true'
       - name: Store platform installers for release gate
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dominion-${{ matrix.target }}
           if-no-files-found: error

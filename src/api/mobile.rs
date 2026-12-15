@@ -31,11 +31,13 @@ fn livekit_key() -> String {
     env_or("DOMINION_LIVEKIT_KEY", "dominion")
 }
 
-fn livekit_secret() -> String {
-    env_or(
-        "DOMINION_LIVEKIT_SECRET",
-        "dominion-local-dev-secret-0123456789",
-    )
+/// No default secret: a hardcoded fallback is public knowledge, so anyone
+/// who read the source could forge call tokens against a LiveKit server
+/// running the same default. Unset means calls are disabled, honestly.
+fn livekit_secret() -> Option<String> {
+    std::env::var("DOMINION_LIVEKIT_SECRET")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
 }
 
 fn livekit_url(headers: &HeaderMap) -> String {
@@ -299,7 +301,12 @@ pub async fn start_call(
     State(_state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Json<Value> {
+) -> Response {
+    let Some(secret) = livekit_secret() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({
+            "error": "통화 기능이 설정되지 않았습니다. DOMINION_LIVEKIT_SECRET을 설정하세요."
+        }))).into_response();
+    };
     let room = format!(
         "call-{}",
         id.chars()
@@ -307,13 +314,13 @@ pub async fn start_call(
             .collect::<String>()
     );
     let identity = format!("owner-{}", uuid::Uuid::new_v4());
-    let token = sign_token(&livekit_key(), &livekit_secret(), &room, &identity, 3600);
+    let token = sign_token(&livekit_key(), &secret, &room, &identity, 3600);
     Json(json!({"data": {
         "room": room,
         "token": token,
         "url": livekit_url(&headers),
         "expires_at": (chrono::Utc::now().timestamp() + 3600) * 1000,
-    }}))
+    }})).into_response()
 }
 
 // ---------------------------------------------------------------- tasks / schedules / memories
@@ -374,39 +381,30 @@ pub async fn notifications() -> Json<Value> {
     Json(json!({"data": []}))
 }
 
-// ---------------------------------------------------------------- auth (single-user local)
+// ---------------------------------------------------------------- auth
+//
+// There is no mobile account system. These endpoints used to fake one
+// (fixed code "000000", fixed token "dominion-local"), which is worse than
+// absent: a client that believes it authenticated will trust the surface.
+// Answer 501 until real authentication exists. The local owner API's
+// Host/Origin guard is the actual boundary for the endpoints above.
 
-pub async fn sign_in(
-    Path(_provider): Path<String>,
-    Json(_body): Json<Value>,
-) -> Json<Value> {
-    Json(json!({"token": "dominion-local", "account": {
-        "id": "owner",
-        "name": "주인",
-        "plan": "free",
-        "energy": 10,
-        "energy_max": 10,
-        "level": 1,
-        "xp": 0,
-        "xp_goal": 100,
-    }}))
+fn auth_not_implemented() -> Response {
+    (StatusCode::NOT_IMPLEMENTED, Json(json!({
+        "error": "모바일 로그인은 아직 구현되지 않았습니다."
+    }))).into_response()
 }
 
-pub async fn start_phone_sign_in(Json(_body): Json<Value>) -> Json<Value> {
-    Json(json!({"data": "000000"}))
+pub async fn sign_in(Path(_provider): Path<String>, Json(_body): Json<Value>) -> Response {
+    auth_not_implemented()
 }
 
-pub async fn verify_phone_sign_in(Json(_body): Json<Value>) -> Json<Value> {
-    Json(json!({"token": "dominion-local", "account": {
-        "id": "owner",
-        "name": "주인",
-        "plan": "free",
-        "energy": 10,
-        "energy_max": 10,
-        "level": 1,
-        "xp": 0,
-        "xp_goal": 100,
-    }}))
+pub async fn start_phone_sign_in(Json(_body): Json<Value>) -> Response {
+    auth_not_implemented()
+}
+
+pub async fn verify_phone_sign_in(Json(_body): Json<Value>) -> Response {
+    auth_not_implemented()
 }
 
 #[cfg(test)]

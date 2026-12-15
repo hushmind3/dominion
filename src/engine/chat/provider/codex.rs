@@ -65,6 +65,43 @@ pub(in crate::engine::chat) fn codex_tool_calls(output: &[Value]) -> Vec<super::
     calls
 }
 
+/// Merges tool calls from a completed output item or the final response
+/// output into the completion, deduplicated by call id: the same call can
+/// arrive on both. Returns whether any candidate call was present, even a
+/// duplicate, so the WebSocket transport can latch output-started exactly
+/// where it did when this loop was inlined there.
+pub(in crate::engine::chat) fn merge_codex_tool_calls(
+    completion: &mut Completion,
+    output: &[Value],
+) -> bool {
+    let calls = codex_tool_calls(output);
+    let any = !calls.is_empty();
+    for call in calls {
+        if !completion.tool_calls.iter().any(|existing| existing.id == call.id) {
+            completion.tool_calls.push(call);
+        }
+    }
+    any
+}
+
+/// Applies a Responses `usage` object (the `response` value of a completed
+/// event) to the completion. Absent usage leaves every field untouched:
+/// unknown cache telemetry must stay `None`, never a fabricated zero.
+pub(in crate::engine::chat) fn apply_codex_usage(completion: &mut Completion, response: &Value) {
+    if let Some(usage) = response["usage"].as_object() {
+        completion.cached_prompt_tokens = cached_prompt_tokens(&json!(usage));
+        completion.prompt_tokens =
+            usage.get("input_tokens").and_then(Value::as_u64).unwrap_or(0);
+        completion.completion_tokens =
+            usage.get("output_tokens").and_then(Value::as_u64).unwrap_or(0);
+        completion.usage = usage
+            .get("total_tokens")
+            .and_then(Value::as_u64)
+            .unwrap_or(completion.prompt_tokens + completion.completion_tokens);
+        completion.usage_exact = true;
+    }
+}
+
 /// Converts chat messages into the Responses API shape used by the Codex
 /// backend. System text becomes `instructions`; assistant tool calls and tool
 /// observations stay structured so the model can continue a real tool loop.
@@ -276,20 +313,7 @@ pub(super) async fn stream_codex_once(
             let mut completion = outcome.completion;
             fill_estimated_usage(messages,tools,&mut completion);
             continuity["incrementalTransport"] = outcome.transport;
-            crate::engine::gateway::record_usage_tokens_with_cache(
-                state,
-                &provider.id,
-                &provider.model,
-                provider.local,
-                "chat",
-                Some(session_id),
-                completion.prompt_tokens,
-                completion.completion_tokens,
-                completion.usage,
-                completion.cached_prompt_tokens,
-                None,
-                !completion.usage_exact,
-            );
+            record_chat_usage(state, provider, session_id, &completion, None);
             return Ok(completion);
         }
         Err(super::super::codex_ws::WsError::Fatal(message)) => return Err(message),
@@ -330,133 +354,64 @@ pub(super) async fn stream_codex_once(
         if matches!(status.as_u16(), 401 | 403) {
             return Err("Codex OAuth 토큰이 만료되었거나 거부되었습니다. Codex 앱에서 다시 로그인한 뒤 모델 관리에서 다시 가져오세요.".into());
         }
-        return Err(format!(
-            "{} 호출 실패 (HTTP {status}): {}",
-            provider.name,
-            text.chars().take(600).collect::<String>()
-        ));
+        return Err(http_call_error(&provider.name, status, &text));
     }
 
     let mut completion = Completion::default();
-    let mut buffer = SseBuffer::default();
-    let mut stream = response.bytes_stream();
     let mut terminated = false;
-    'stream: while let Some(chunk) = stream.next().await {
-        if state.is_cancelled(session_id) {
-            return Err("실행이 중단되었습니다.".into());
-        }
-        let chunk = chunk.map_err(|error| format!("스트림 오류: {error}"))?;
-        buffer.push(&chunk)?;
-        while let Some(block) = buffer.pop()? {
-            let payload = block
-                .lines()
-                .filter(|line| line.starts_with("data:"))
-                .map(|line| line[5..].trim_start())
-                .collect::<Vec<_>>()
-                .join("\n");
+    drive_sse_stream(state, session_id, response, |step| {
+        let payload = match step {
+            SseStep::ChunkEnd => return Ok(SseFlow::Continue),
+            SseStep::Payload(payload) => payload,
+        };
+        {
             if payload == "[DONE]" {
-                break 'stream;
+                return Ok(SseFlow::Break);
             }
             if payload.is_empty() {
-                continue;
+                return Ok(SseFlow::Continue);
             }
-            let piece: Value = match serde_json::from_str(&payload) {
+            let piece: Value = match serde_json::from_str(payload) {
                 Ok(value) => value,
-                Err(_) => continue,
+                Err(_) => return Ok(SseFlow::Continue),
             };
             match piece["type"].as_str().unwrap_or("") {
                 "response.output_text.delta" => {
-                    let delta = piece["delta"].as_str().unwrap_or("");
-                    if delta.is_empty() {
-                        continue;
-                    }
-                    if completion.first_delta_ms.is_none() {
-                        completion.first_delta_ms = Some(started.elapsed().as_millis() as u64);
-                    }
-                    completion.content.push_str(delta);
-                    let _ = tx.send(json!({"type":"text","text":delta}));
+                    push_text_delta(&mut completion, tx, started,
+                        piece["delta"].as_str().unwrap_or(""));
                 }
                 "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => {
-                    let delta = piece["delta"].as_str().unwrap_or("");
-                    if !delta.is_empty() {
-                        if completion.first_delta_ms.is_none() {
-                            completion.first_delta_ms = Some(started.elapsed().as_millis() as u64);
-                        }
-                        completion.reasoning.push_str(delta);
-                        let _ = tx.send(json!({"type":"reasoning","text":delta}));
-                    }
+                    push_reasoning_delta(&mut completion, tx, started,
+                        piece["delta"].as_str().unwrap_or(""));
                 }
                 "response.output_item.done" => {
                     if let Some(item) = piece.get("item") {
-                        for call in codex_tool_calls(std::slice::from_ref(item)) {
-                            if !completion
-                                .tool_calls
-                                .iter()
-                                .any(|existing| existing.id == call.id)
-                            {
-                                completion.tool_calls.push(call);
-                            }
-                        }
+                        merge_codex_tool_calls(&mut completion, std::slice::from_ref(item));
                     }
                 }
                 "response.completed" => {
-                    if let Some(usage) = piece["response"]["usage"].as_object() {
-                        completion.cached_prompt_tokens = cached_prompt_tokens(&json!(usage));
-                        completion.prompt_tokens =
-                            usage.get("input_tokens").and_then(Value::as_u64).unwrap_or(0);
-                        completion.completion_tokens =
-                            usage.get("output_tokens").and_then(Value::as_u64).unwrap_or(0);
-                        completion.usage = usage
-                            .get("total_tokens")
-                            .and_then(Value::as_u64)
-                            .unwrap_or(completion.prompt_tokens + completion.completion_tokens);
-                        completion.usage_exact = true;
-                    }
+                    apply_codex_usage(&mut completion, &piece["response"]);
                     let output = piece["response"]["output"]
                         .as_array()
                         .cloned()
                         .unwrap_or_default();
-                    for call in codex_tool_calls(&output) {
-                        if !completion
-                            .tool_calls
-                            .iter()
-                            .any(|existing| existing.id == call.id)
-                        {
-                            completion.tool_calls.push(call);
-                        }
-                    }
+                    merge_codex_tool_calls(&mut completion, &output);
                     terminated = true;
-                    break 'stream;
+                    return Ok(SseFlow::Break);
                 }
-                "response.failed" | "response.incomplete" => {
+                "response.failed" | "response.incomplete" | "error" => {
                     return Err(codex_terminal_error(&piece).unwrap());
-                }
-                "error" => {
-                    let message = piece["error"]["message"].as_str().unwrap_or("알 수 없는 오류");
-                    return Err(format!("Codex: {message}"));
                 }
                 _ => {}
             }
         }
-    }
+        Ok(SseFlow::Continue)
+    }).await?;
     if !terminated {
         return Err("Codex 스트림이 완료 신호 없이 종료되었습니다.".into());
     }
     fill_estimated_usage(messages,tools,&mut completion);
-    crate::engine::gateway::record_usage_tokens_with_cache(
-        state,
-        &provider.id,
-        &provider.model,
-        provider.local,
-        "chat",
-        Some(session_id),
-        completion.prompt_tokens,
-        completion.completion_tokens,
-        completion.usage,
-        completion.cached_prompt_tokens,
-        None,
-        !completion.usage_exact,
-    );
+    record_chat_usage(state, provider, session_id, &completion, None);
     Ok(completion)
 }
 

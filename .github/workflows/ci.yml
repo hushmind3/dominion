@@ -398,7 +398,7 @@ jobs:
         run: node web/tests/native-ux.browser.mjs
       - name: Collect browser evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: native-ux-browser-evidence
           path: web/test-results/native-ux/

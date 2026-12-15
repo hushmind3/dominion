@@ -3,6 +3,7 @@ import {CheckCircle2,Copy,ExternalLink,Github,Link2,RefreshCcw,Settings2,Unlink}
 import {del,get,openOAuth,post} from '../api'
 import {Action,Notice,Panel,StateTag,useRemote} from './UI'
 import {t} from '../i18n'
+import {statusLabel} from './StatusPill'
 
 type Provider={id:string;name:string;configured:boolean;connected:boolean;account?:string|null;scope?:string;callback?:string;credentialSource?:'application'|'local'|'github-cli'|'missing'}
 type Account={provider:string;displayName:string;hasToken:boolean;scopes:string}
@@ -76,12 +77,12 @@ export function ConnectedAccounts(){
   {providers.error&&<Notice message={providers.error}/>}
   {accounts.error&&<Notice message={accounts.error}/>}
   {error&&<Notice message={error}/>}
-  {notice&&<p role="status" className="rounded-xl border border-feature-positive-border bg-feature-positive-surface p-3 text-sm text-emerald-800">{notice}</p>}
+  {notice&&<p role="status" className="rounded-xl border border-divider bg-surface-soft p-3 text-sm text-status-success">{notice}</p>}
   {githubCli&&<Panel className="p-5">
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><h3 className="text-base font-bold text-ink">{t('conn.quick.githubCliTitle')}</h3>
      <p role="status" className="mt-1 text-sm text-muted">{githubCli.message||t('conn.quick.githubCliStarting')}</p></div>
-    <StateTag online={githubCli.status==='completed'}>{githubCli.status}</StateTag>
+    <StateTag online={githubCli.status==='completed'}>{statusLabel(githubCli.status)}</StateTag>
    </div>
    {githubCli.userCode&&<div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-surface-active p-4">
     <div className="min-w-0">
@@ -111,10 +112,10 @@ export function ConnectedAccounts(){
      </div>
      <div><h3 className="text-lg font-bold text-ink">{title}</h3>
       <p className="mt-1 text-ui-sm leading-6 text-muted">{t('conn.quick.githubDescription')}</p></div>
-     {ready&&<p className="flex items-center gap-2 text-sm font-medium text-emerald-700"><CheckCircle2 size={17}/>{account?.displayName||provider.account||title}</p>}
-     {!provider.configured&&<p className="text-xs leading-5 text-amber-800">{t('conn.quick.githubCliFallback')}</p>}
+     {ready&&<p className="flex items-center gap-2 text-sm font-medium text-status-success"><CheckCircle2 size={17}/>{account?.displayName||provider.account||title}</p>}
+     {!provider.configured&&<p className="text-xs leading-5 text-status-warning-ink">{t('conn.quick.githubCliFallback')}</p>}
      {!provider.configured&&<a href="https://cli.github.com/" target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-brand underline">{t('conn.quick.githubCliInstall')}</a>}
-     <div className="mt-auto flex flex-wrap gap-2 border-t border-divider-soft pt-4">
+     <div className="flex flex-wrap gap-2 border-t border-divider-soft pt-4">
       <Action disabled={busy!==null} onClick={()=>{void connect(provider.id)}}><Link2 size={17}/>{busy===provider.id?t('conn.quick.opening'):ready?t('conn.quick.reconnect'):!provider.configured?t('conn.quick.githubCliConnect'):t('conn.quick.connect')}<ExternalLink size={14}/></Action>
       {ready&&<Action variant="secondary" disabled={busy!==null} onClick={()=>{void disconnect(provider.id)}}><Unlink size={15}/>{t('conn.quick.disconnect')}</Action>}
      </div>

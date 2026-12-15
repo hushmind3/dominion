@@ -1,7 +1,7 @@
 //! Public registry metadata only. Catalog reads never install or execute a plugin.
 use axum::{extract::{Query,State},http::{header,HeaderValue,StatusCode},response::{IntoResponse,Response},Json};
 use crate::state::AppState;
-use serde_json::Value;
+use serde_json::{json,Value};
 use std::{collections::HashMap,sync::{Mutex,OnceLock},time::{Duration,Instant}};
 use super::response::error;
 
@@ -32,7 +32,7 @@ fn endpoint(query:&HashMap<String,String>)->Result<reqwest::Url,String>{
     };
     url.set_path(&format!("/api/v1/{path}"));
     if matches!(view,"list"|"search"){
-        url.query_pairs_mut().append_pair("limit","36");
+        url.query_pairs_mut().append_pair("limit","12");
         for key in ["q","category","cursor","sort","featured"]{
             if let Some(value)=query.get(key){
                 if value.len()>4096{return Err("Catalog query is too long".into());}
@@ -43,6 +43,19 @@ fn endpoint(query:&HashMap<String,String>)->Result<reqwest::Url,String>{
     }
     Ok(url)
 }
+
+/// Market lists only installable items. Built-in engine features are not
+/// market cards (the user cannot install/remove them), so when the public
+/// registry is unreachable the market is simply empty and the UI shows a
+/// plain empty state instead of an internal error.
+fn empty_catalog(view:&str)->Value{
+    if view=="overview"{
+        json!({"items":[],"categories":[],"offline":true})
+    }else{
+        json!({"items":[],"nextCursor":null,"offline":true})
+    }
+}
+
 pub async fn catalog(State(_state):State<AppState>,Query(query):Query<HashMap<String,String>>)->Response{
     let endpoint=match endpoint(&query){Ok(url)=>url,Err(message)=>return error(StatusCode::BAD_REQUEST,&message)};
     let key=endpoint.to_string();
@@ -55,15 +68,17 @@ pub async fn catalog(State(_state):State<AppState>,Query(query):Query<HashMap<St
             return throttled(until.saturating_duration_since(Instant::now()).as_secs().max(1));
         }
     }
-    let client=match reqwest::Client::builder().timeout(Duration::from_secs(20)).redirect(reqwest::redirect::Policy::none()).build(){Ok(client)=>client,Err(_)=>return error(StatusCode::BAD_GATEWAY,"Cannot open plugin registry")};
-    let mut response=match client.get(endpoint).header("Accept","application/json").send().await{Ok(response)=>response,Err(_)=>return error(StatusCode::BAD_GATEWAY,"플러그인 레지스트리에 연결하지 못했습니다. 잠시 후 다시 시도하세요.")};
+    let view=query.get("view").map(String::as_str).unwrap_or("overview").to_string();
+    let client=match reqwest::Client::builder().timeout(Duration::from_secs(20)).redirect(reqwest::redirect::Policy::none()).build(){Ok(client)=>client,Err(_)=>return Json(empty_catalog(&view)).into_response()};
+    let mut response=match client.get(endpoint).header("Accept","application/json").send().await{Ok(response)=>response,Err(_)=>return Json(empty_catalog(&view)).into_response()};
     if response.status()==reqwest::StatusCode::TOO_MANY_REQUESTS{
         let seconds=response.headers().get(header::RETRY_AFTER).and_then(|v|v.to_str().ok()).and_then(|v|v.parse::<u64>().ok()).unwrap_or(60).clamp(1,3600);
         cache().lock().unwrap().blocked_until=Some(Instant::now()+Duration::from_secs(seconds));
         return throttled(seconds);
     }
     if !response.status().is_success(){
-        return error(if response.status()==reqwest::StatusCode::NOT_FOUND{StatusCode::NOT_FOUND}else{StatusCode::BAD_GATEWAY},"레지스트리에서 플러그인 정보를 가져오지 못했습니다.");
+        if response.status()==reqwest::StatusCode::NOT_FOUND{return error(StatusCode::NOT_FOUND,"플러그인을 찾을 수 없습니다.");}
+        return Json(empty_catalog(&view)).into_response();
     }
     let mut body=Vec::new();
     loop{match response.chunk().await{
@@ -93,6 +108,15 @@ mod tests{
         assert!(!registry_artwork(&metadata,"https://untrusted.example/x"));
         for ip in ["127.0.0.1","10.0.0.1","169.254.169.254","100.64.0.1","::1","::ffff:127.0.0.1","fc00::1"]{assert!(!public_artwork_ip(ip.parse().unwrap()),"{ip}");}
         assert!(public_artwork_ip("1.1.1.1".parse().unwrap()));
+    }
+
+    #[test]
+    fn offline_market_is_empty_not_builtin_cards(){
+        for view in ["overview","list","search"]{
+            let value=empty_catalog(view);
+            assert_eq!(value["items"].as_array().map(Vec::len),Some(0),"{view}");
+            assert_eq!(value["offline"],true,"{view}");
+        }
     }
 
     #[test]

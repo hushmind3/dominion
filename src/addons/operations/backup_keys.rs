@@ -16,6 +16,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const MAGIC: &[u8; 7] = b"DOMBAK2";
+/// Serializes snapshot sealing against key rotation: a backup sealed with
+/// the old ring must not land after rotation deleted that key.
+pub static BACKUP_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 const KEY_LEN: usize = 32;
 
 #[derive(Clone)]
@@ -151,6 +154,7 @@ fn backup_files(directory: &Path) -> Vec<PathBuf> {
 
 /// Re-encrypts every backup under a newly generated key version.
 pub fn rotate(state: &AppState, keep_old: bool) -> Result<RotationReport, String> {
+    let _guard = BACKUP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut ring = KeyRing::load_or_create(&state.config.data_dir)?;
     let previous_version = ring.active_version();
     let directory = state.config.data_dir.join("backups");

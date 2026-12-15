@@ -246,7 +246,7 @@ async fn complete_with_fallback_inner(
     prompt: &str,
     session_id: Option<&str>,
 ) -> Result<(String, String, String), String> {
-    let alternatives = gateway::ordered_alternatives(state, provider_id);
+    let alternatives = gateway::ordered_alternatives_for(state, provider_id, model);
     let mut last_error = String::new();
     for route in std::iter::once(None)
         .chain(alternatives.into_iter().take(2).map(Some))

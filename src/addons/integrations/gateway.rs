@@ -10,6 +10,9 @@ use crate::state::AppState;
 #[path = "model_capabilities.rs"]
 mod model_capabilities;
 pub use model_capabilities::{ModelCapabilities,negotiate_tool_mode,require_streaming,require_vision};
+#[path = "provider_preset.rs"]
+mod provider_preset;
+pub use provider_preset::{fallback_eligible,preset_for,require_preset_floor,Preset};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -215,6 +218,9 @@ pub fn route_from_provider(
     if route_caps.text==Some(false){
         return Err("선택 모델·엔드포인트가 텍스트 생성을 지원하지 않습니다.".into());
     }
+    // A declared role tier is a contract, not a label: the route opens only
+    // with a fresh capability exam above the tier floor (round21).
+    require_preset_floor(&preset_for(provider,&model,chrono::Utc::now()))?;
     let kind = provider["kind"]
         .as_str()
         .unwrap_or("openai")
@@ -282,23 +288,80 @@ pub fn resolve(
 
 /// Capability-ordered alternatives for helper calls. The current provider is
 /// tried first by the caller; this list deliberately excludes it.
+/// Probe evidence steers the fallback chain (loop13): a route observed
+/// emitting native tool calls ranks above an unprobed twin, a route
+/// observed not emitting (or answering very slowly) ranks below. The
+/// adjustment is small — declared quality still dominates.
+pub fn probe_score_adjust(provider: &Value, model: &str) -> f64 {
+    let observed = &provider["observedModelCapabilities"][model];
+    let mut adjust = match observed["probedToolCalls"].as_bool() {
+        Some(true) => 0.05,
+        Some(false) => -0.05,
+        None => 0.0,
+    };
+    if observed["probedLatencyMs"].as_u64().is_some_and(|ms| ms > 30_000) {
+        adjust -= 0.05;
+    }
+    adjust
+}
+
 pub fn ordered_alternatives(state: &AppState, exclude_id: &str) -> Vec<Route> {
+    ordered_alternatives_for(state, exclude_id, "")
+}
+
+/// Fallback candidates for a concrete primary route. When the primary
+/// declares a preset (tier/data class/quota), candidates must re-clear
+/// that contract: same tier, no weaker data class, compatible quota, and
+/// their own passing capability exam. A quota or outage never silently
+/// downgrades a tiered route (rounds 14 and 21).
+pub fn ordered_alternatives_for(
+    state: &AppState,
+    primary_id: &str,
+    primary_model: &str,
+) -> Vec<Route> {
+    let now = chrono::Utc::now();
+    let primary_preset = state
+        .store
+        .get(crate::kinds::provider::PROVIDER, primary_id)
+        .map(|provider| {
+            let model = if primary_model.is_empty() {
+                provider["model"].as_str().unwrap_or_default().to_string()
+            } else {
+                primary_model.to_string()
+            };
+            preset_for(&provider, &model, now)
+        });
     let mut candidates = state
         .store
         .all(crate::kinds::provider::PROVIDER)
         .into_iter()
         .filter(provider_eligible)
-        .filter(|provider| provider["id"].as_str() != Some(exclude_id))
+        // A dead CLI binary is not a fallback; skip it before it costs a turn.
+        .filter(cli_transport_available)
+        .filter(|provider| provider["id"].as_str() != Some(primary_id))
         .filter_map(|provider| {
             let route = route_from_provider(state, &provider, None).ok()?;
+            if let Some(primary) = &primary_preset {
+                let candidate = preset_for(&provider, &route.model, now);
+                if !fallback_eligible(primary, &candidate) {
+                    return None;
+                }
+            }
             let learning = provider["learning"].as_bool() == Some(true);
-            Some((route, capability_score(&provider), learning))
+            let score = capability_score(&provider) + probe_score_adjust(&provider, &route.model);
+            Some((route, score, learning))
         })
         .collect::<Vec<_>>();
+    // "Tight" means at or below the tightest documented anonymous
+    // free-tier limit in the provider registry (OVHcloud), not a
+    // hardcoded copy of that number.
+    let tight_rpm = crate::api::provider_registry::registry()
+        .tight_free_requests_per_minute()
+        .unwrap_or(0);
     let tight_cap = |route: &Route| {
         route
             .requests_per_minute
-            .is_some_and(|limit| limit > 0 && limit <= 2)
+            .is_some_and(|limit| limit > 0 && limit <= tight_rpm)
     };
     candidates.sort_by(|a, b| {
         b.2.cmp(&a.2)
@@ -311,6 +374,168 @@ pub fn ordered_alternatives(state: &AppState, exclude_id: &str) -> Vec<Route> {
             .then_with(|| a.0.id.cmp(&b.0.id))
     });
     candidates.into_iter().map(|(route, _, _)| route).collect()
+}
+
+// ------------------------------------------------------------------ probe
+
+/// Single-shot native tool-calling probe (loop13): send one minimal tool
+/// schema with a forced choice and observe whether the route actually
+/// emits a `tool_calls` block. A 200 without a tool call is a negative
+/// result, not a pass. Returns (emitted, latency_ms).
+pub async fn probe_native_tool_call(
+    base: &str,
+    key: &str,
+    model: &str,
+) -> Result<(bool, u64), String> {
+    let body = json!({
+        "model": model,
+        "messages": [
+            {"role": "system", "content": "You are a capability probe. When asked, call the provided tool exactly once."},
+            {"role": "user", "content": "What is the current server time? Call the get_server_time tool now."}
+        ],
+        "tools": [{
+            "type": "function",
+            "function": {
+                "name": "get_server_time",
+                "description": "Returns the current server time as an ISO-8601 string.",
+                "parameters": { "type": "object", "properties": {}, "additionalProperties": false }
+            }
+        }],
+        "tool_choice": "required",
+        "max_tokens": 256,
+        "stream": false
+    });
+    let client = reqwest::Client::new();
+    let mut request = client
+        .post(format!("{}/chat/completions", base.trim_end_matches('/')))
+        .header("Content-Type", "application/json");
+    if !key.is_empty() {
+        request = request.header("Authorization", format!("Bearer {key}"));
+    }
+    let started = std::time::Instant::now();
+    let response = request
+        .json(&body)
+        .timeout(Duration::from_secs(60))
+        .send()
+        .await
+        .map_err(|e| format!("probe 연결 실패: {e}"))?;
+    let latency_ms = started.elapsed().as_millis() as u64;
+    let status = response.status();
+    let text = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(format!("probe 실패 (HTTP {}): {}", status.as_u16(), text.chars().take(200).collect::<String>()));
+    }
+    let parsed: Value = serde_json::from_str(&text)
+        .map_err(|_| "probe 응답을 JSON으로 해석할 수 없습니다.".to_string())?;
+    let emitted = parsed["choices"][0]["message"]["tool_calls"]
+        .as_array()
+        .is_some_and(|calls| !calls.is_empty())
+        || parsed["choices"][0]["message"]["function_call"].is_object();
+    Ok((emitted, latency_ms))
+}
+
+/// Record a probe verdict into observed capabilities (lowest-trust layer).
+pub fn record_probe_verdict(
+    state: &AppState,
+    provider_id: &str,
+    model: &str,
+    probed: bool,
+    latency_ms: u64,
+) {
+    let stamp = chrono::Utc::now().to_rfc3339();
+    let _ = state.store.mutate_record(crate::kinds::provider::PROVIDER, provider_id, Value::Null, |row| {
+        let root = row.as_object_mut().ok_or("프로바이더 레코드 형식 오류")?;
+        let observed = root
+            .entry("observedModelCapabilities".to_string())
+            .or_insert_with(|| json!({}));
+        let entry = observed
+            .as_object_mut()
+            .ok_or("observedModelCapabilities 형식 오류")?
+            .entry(model.to_string())
+            .or_insert_with(|| json!({}));
+        if let Some(obj) = entry.as_object_mut() {
+            obj.insert("probedToolCalls".to_string(), json!(probed));
+            obj.insert("probedLatencyMs".to_string(), json!(latency_ms));
+            obj.insert("probedAt".to_string(), json!(stamp));
+        }
+        Ok(Vec::new())
+    });
+}
+
+fn probe_interval_seconds() -> u64 {
+    std::env::var("DOMINION_ENGINE_PROBE_SECS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(21_600)
+}
+
+/// A route needs (re-)probing when it was never probed or the verdict is
+/// older than a week. Declared capabilities do not need a probe.
+pub fn probe_due(provider: &Value, model: &str, now: chrono::DateTime<chrono::Utc>) -> bool {
+    if provider["kind"].as_str() == Some("cli") || !provider_eligible(provider) {
+        return false;
+    }
+    match provider["observedModelCapabilities"][model]["probedAt"].as_str()
+        .and_then(|stamp| chrono::DateTime::parse_from_rfc3339(stamp).ok())
+    {
+        None => true,
+        Some(at) => now.signed_duration_since(at.with_timezone(&chrono::Utc)).num_days() >= 7,
+    }
+}
+
+/// Probe loop (loop13): stale engine routes re-probe themselves, bounded
+/// to 4 routes per cycle so a large provider list never bursts. Results
+/// feed tool-mode negotiation and fallback ordering automatically.
+pub fn start_probe_loop(state: AppState) {
+    let seconds = probe_interval_seconds();
+    if seconds == 0 {
+        return;
+    }
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(120)).await;
+        loop {
+            probe_stale_routes(&state).await;
+            tokio::time::sleep(Duration::from_secs(seconds)).await;
+        }
+    });
+}
+
+async fn probe_stale_routes(state: &AppState) {
+    let now = chrono::Utc::now();
+    let mut probed = 0usize;
+    for provider in state.store.all(crate::kinds::provider::PROVIDER) {
+        if probed >= 4 {
+            break;
+        }
+        let Some(id) = provider["id"].as_str().map(str::to_string) else { continue };
+        let Some(model) = provider["model"].as_str().filter(|m| !m.is_empty()).map(str::to_string)
+        else { continue };
+        if !probe_due(&provider, &model, now) {
+            continue;
+        }
+        let base = resolved_base_url(&provider);
+        if base.is_empty() {
+            continue;
+        }
+        let key = state.read_secret(&format!("provider:{id}"))
+            .or_else(|| provider["apiKey"].as_str().map(str::to_string))
+            .unwrap_or_default();
+        probed += 1;
+        match probe_native_tool_call(&base, key.trim(), &model).await {
+            Ok((emitted, latency_ms)) => {
+                record_probe_verdict(state, &id, &model, emitted, latency_ms);
+                state.store.audit("model.tool_probe", json!({
+                    "providerId": id, "model": model, "probed": emitted,
+                    "latencyMs": latency_ms, "automatic": true,
+                }));
+            }
+            Err(error) => {
+                state.store.audit("model.tool_probe_failed", json!({
+                    "providerId": id, "model": model, "error": error, "automatic": true,
+                }));
+            }
+        }
+    }
 }
 
 // ------------------------------------------------------------------ admission
@@ -337,9 +562,11 @@ fn rate_limits() -> &'static Mutex<HashMap<String, LimitWindow>> {
     LIMITS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Reserve one generation slot for routes with a documented anonymous limit.
-/// OVHcloud allows two requests per minute per model and IP. A 429 from any
-/// provider also sets a short cooldown so a retry loop cannot hammer it.
+/// Reserve one generation slot for routes with a documented anonymous limit
+/// (the limit itself lives in the provider registry, e.g. OVHcloud's
+/// per-model anonymous cap, and reaches here via the provider record; the
+/// error message reports that same value). A 429 from any provider also
+/// sets a short cooldown so a retry loop cannot hammer it.
 pub fn reserve_generation(
     base_url: &str,
     model: &str,
@@ -368,7 +595,7 @@ pub fn reserve_generation(
         window.stamps.pop_front();
     }
     if window.stamps.len() as u64 >= limit {
-        return Err("무료 제공자 호출 한도(분당 2회)에 도달했습니다. 잠시 후 다시 시도하거나 다른 모델을 사용하세요.".into());
+        return Err(format!("무료 제공자 호출 한도(분당 {limit}회)에 도달했습니다. 잠시 후 다시 시도하거나 다른 모델을 사용하세요."));
     }
     window.stamps.push_back(now);
     Ok(())
@@ -414,6 +641,22 @@ pub struct GatewayResponse {
     pub response: reqwest::Response,
     /// Held until the body is consumed; the name marks it as a guard.
     pub _permit: OwnedSemaphorePermit,
+}
+
+/// Keyless providers must not receive an empty `Authorization:
+/// Bearer ` header: some gateways (Kilo, live-verified 2026-12-14)
+/// reject it with 401 while the same call without the header
+/// succeeds. Empty or whitespace-only keys omit the header.
+pub fn apply_bearer(
+    request: reqwest::RequestBuilder,
+    api_key: &str,
+) -> reqwest::RequestBuilder {
+    let key = api_key.trim();
+    if key.is_empty() {
+        request
+    } else {
+        request.header("Authorization", format!("Bearer {key}"))
+    }
 }
 
 pub fn benchmark_request(request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
@@ -481,9 +724,11 @@ pub async fn send_with_affinity(
     let permit = acquire(&route.base_url, route.local).await;
     let mut last_error = String::new();
     for attempt in 0..2 {
-        let mut request=benchmark_request(client.post(route.endpoint("/chat/completions")))
-            .header("Content-Type", "application/json")
-            .header("Authorization", format!("Bearer {}", route.api_key));
+        let mut request=apply_bearer(
+            benchmark_request(client.post(route.endpoint("/chat/completions")))
+                .header("Content-Type", "application/json"),
+            &route.api_key,
+        );
         if let Some(session)=opencode_session.filter(|session| !session.is_empty()) {
             request=request.header("x-opencode-session",session);
         }
@@ -614,190 +859,5 @@ pub fn record_usage_tokens_with_cache(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::config::Config;
-    use crate::db::Store;
-    use crate::vault::Vault;
-
-    fn state() -> AppState {
-        let dir = std::env::temp_dir().join(format!("dominion-gateway-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let config = Config {
-            port: 0,
-            data_dir: dir.clone(),
-            web_dir: dir.join("web"),
-            workspace: dir.clone(),
-        };
-        let store = Store::open(&config.db_path()).unwrap();
-        let vault = Vault::open(&config.key_path());
-        AppState::new(config, store, vault)
-    }
-
-    #[test]
-    fn a_route_marked_slow_is_skipped_without_waiting() {
-        mark_slow("http://slow.invalid/v1", "slow-model");
-        let error = reserve_generation("http://slow.invalid/v1", "slow-model", None).unwrap_err();
-        assert!(error.contains("느렸던"));
-        assert!(reserve_generation("http://fast.invalid/v1", "fast-model", None).is_ok());
-    }
-
-    #[test]
-    fn ovh_anonymous_limit_is_two_per_model_and_cooldowns_on_429() {
-        let base = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1";
-        let model = "Qwen3.8-27B-test";
-        assert!(reserve_generation(base, model, Some(2)).is_ok());
-        assert!(reserve_generation(base, model, Some(2)).is_ok());
-        assert!(reserve_generation(base, model, Some(2)).is_err());
-        assert!(reserve_generation(base, "Qwen3.6-27B-test", Some(2)).is_ok());
-        mark_rate_limited(base, "Qwen3.6-27B-test");
-        assert!(reserve_generation(base, "Qwen3.6-27B-test", Some(2)).is_err());
-        // Keyed routes are not subject to the anonymous limit.
-        assert!(reserve_generation(base, "Qwen3.8-27B-test", None).is_ok());
-    }
-
-    #[test]
-    fn cli_transport_requires_a_live_binary_but_never_touches_other_kinds() {
-        // Non-CLI providers (http/strata/local) are always routable candidates.
-        assert!(cli_transport_available(
-            &json!({"kind":"strata","baseUrl":"http://127.0.0.1:8080/v1"})));
-        // A CLI record whose executable is missing from PATH is not routable.
-        assert!(!cli_transport_available(
-            &json!({"kind":"cli","baseUrl":"cli://dominion-cli-absent-7f3a9c"})));
-        // Malformed CLI records without a source are not routable either.
-        assert!(!cli_transport_available(&json!({"kind":"cli","baseUrl":"http://x"})));
-        // A CLI record pointing at a real absolute-path executable is routable.
-        let dir = std::env::temp_dir()
-            .join(format!("dominion-cli-probe-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let exe = dir.join("probe.exe");
-        std::fs::write(&exe, b"").unwrap();
-        assert!(cli_transport_available(&json!({
-            "kind":"cli","baseUrl":format!("cli://{}",exe.display())})));
-        let _ = std::fs::remove_file(&exe);
-        let _ = std::fs::remove_dir(&dir);
-    }
-
-    #[test]
-    fn disabled_or_text_incapable_providers_are_not_resolved() {
-        let state = state();
-        state.store.put(crate::kinds::provider::PROVIDER,
-            &json!({"id":"off","name":"off","baseUrl":"http://x/v1","model":"m","enabled":false}),
-        );
-        assert!(resolve(&state, "off", None).is_err());
-        state.store.put(crate::kinds::provider::PROVIDER,
-            &json!({"id":"no-text","name":"x","baseUrl":"http://x/v1","model":"m","capabilities":{"text":false}}),
-        );
-        assert!(resolve(&state, "no-text", None).is_err());
-    }
-
-    #[test]
-    fn gateway_refuses_model_specific_text_denial_and_reserves_endpoint_limits(){
-        let state=state();
-        let record=json!({"id":"route","name":"Endpoint","baseUrl":"http://localhost:5555/v1",
-            "model":"shared","endpointId":"local","capabilities":{
-                "text":true,"contextTokens":32768,"maxOutputTokens":8192},
-            "modelCapabilities":{"shared":{"text":false}},
-            "endpointCapabilities":{"local":{"contextTokens":4096,
-                "maxOutputTokens":1024}}});
-        assert!(route_from_provider(&state,&record,None).is_err());
-        let mut usable=record.clone();
-        usable["modelCapabilities"]["shared"]["text"]=json!(true);
-        let route=route_from_provider(&state,&usable,None).unwrap();
-        assert_eq!(route.context_tokens,Some(4096));
-        assert_eq!(route.max_output_tokens,Some(1024));
-        let mut disabled=usable;
-        disabled["endpointModelCapabilities"]=json!({"local":{"shared":{"text":false}}});
-        assert!(route_from_provider(&state,&disabled,None).is_err());
-    }
-    #[test]
-    fn capability_order_is_deterministic_and_declared_wins() {
-        let state = state();
-        for (id, model, quality) in [
-            ("a", "gpt-4o", Value::Null),
-            ("b", "tiny", json!(0.9)),
-            ("c", "tiny", json!(0.9)),
-        ] {
-            let mut provider = json!({"id":id,"name":id,"baseUrl":format!("http://{id}/v1"),"model":model});
-            if !quality.is_null() {
-                provider["capabilities"] = json!({"quality":quality});
-            }
-            state.store.put(crate::kinds::provider::PROVIDER, &provider);
-        }
-        let ordered = ordered_alternatives(&state, "missing");
-        assert_eq!(ordered[0].id, "b");
-        assert_eq!(ordered[1].id, "c");
-        assert_eq!(ordered[2].id, "a");
-        assert_eq!(ordered[0].model, "tiny");
-    }
-
-    #[tokio::test]
-    async fn accepted_http_timeout_is_not_retried_or_labelled_unbilled() {
-        use std::sync::atomic::{AtomicUsize,Ordering};
-        let calls=Arc::new(AtomicUsize::new(0));let captured=calls.clone();
-        let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address=listener.local_addr().unwrap();
-        let app=axum::Router::new().route("/v1/chat/completions",axum::routing::post(move || {
-            let captured=captured.clone();async move {
-                captured.fetch_add(1,Ordering::SeqCst);
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                axum::Json(json!({"choices":[]}))
-            }
-        }));
-        let server=tokio::spawn(async move { axum::serve(listener,app).await.unwrap(); });
-        let state=state();
-        state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":"timeout","name":"timeout","enabled":true,"baseUrl":format!("http://{address}/v1"),"model":"m"}));
-        let route=resolve(&state,"timeout",None).unwrap();
-        let error=send(&route,&reqwest::Client::new(),&json!({}),Duration::from_millis(100)).await.err().unwrap();
-        assert!(!error.contains("[model_not_started]"),"{error}");
-        assert_eq!(calls.load(Ordering::SeqCst),1,"an accepted request may already be billed");
-        server.abort();
-    }
-
-    #[test]
-    fn usage_parses_snake_and_camel_case() {
-        assert_eq!(
-            usage_from(&json!({"usage":{"prompt_tokens":3,"completion_tokens":5,"total_tokens":8}})),
-            Usage { prompt_tokens: 3, completion_tokens: 5, total_tokens: 8 }
-        );
-        assert_eq!(
-            usage_from(&json!({"usage":{"promptTokens":1,"completionTokens":2,"totalTokens":3}})),
-            Usage { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 }
-        );
-        assert_eq!(usage_from(&json!({})), Usage::default());
-    }
-
-    #[test]
-    fn device_relay_routes_control_thinking_through_the_chat_template() {
-        let state = state();
-        let provider = json!({
-            "id":"cloud-device","name":"DOMINION Cloud · 뫼비우스",
-            "baseUrl":"https://dominion-cloud.example.workers.dev/v1",
-            "kind":"openai","local":false,"enabled":true,
-            "toolMode":"compat",
-            "model":"device/20f557d124784ee98a4fdaf2dcbcad0d/qwen4-35b-a3b-ud-iq2_xxs"
-        });
-        let route = route_from_provider(&state, &provider, None).unwrap();
-        // OpenAI's reasoning_effort is ignored by the PC's llama.cpp server;
-        // the off switch travels as enable_thinking instead.
-        assert_eq!(route.reasoning_protocol, "chat_template");
-        let mut hosted = provider.clone();
-        hosted["model"] = json!("dominion/free-auto");
-        let hosted_route = route_from_provider(&state, &hosted, None).unwrap();
-        assert_eq!(hosted_route.reasoning_protocol, "openai");
-    }
-
-    #[tokio::test]
-    async fn local_admission_serializes_generations() {
-        let first = acquire("http://127.0.0.1:9999/v1", true).await;
-        let started = std::time::Instant::now();
-        let waiter = tokio::spawn(async move {
-            let _second = acquire("http://127.0.0.1:9999/v1", true).await;
-            started.elapsed()
-        });
-        tokio::time::sleep(Duration::from_millis(80)).await;
-        drop(first);
-        let waited = waiter.await.unwrap();
-        assert!(waited >= Duration::from_millis(70), "local calls overlapped");
-    }
-}
+#[path = "gateway_tests.rs"]
+mod tests;

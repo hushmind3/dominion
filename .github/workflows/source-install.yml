@@ -39,7 +39,7 @@ jobs:
         run: node web/tests/source-install.browser.mjs
       - name: Native regressions including Windows executable and home handling
         run: cargo test --locked --workspace
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: source-install-${{ matrix.os }}

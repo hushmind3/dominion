@@ -1,0 +1,26 @@
+import {Hash,Menu,Plus,Settings,UsersRound} from 'lucide-react'
+import {Button,TextInput} from '../../components/Primitives'
+import {Folded} from '../../components/UI'
+import {t,useLocale} from '../../i18n'
+import {tx} from '../../i18n/uiExtra'
+import {eyebrowCls,type RoomConfig} from './roomShared'
+
+export function RoomSidebar({showList,rooms,loading,selected,query,onQuery,onSelect,onNew,onSettings}:{showList:boolean;rooms:RoomConfig[];loading:boolean;selected:string;query:string;onQuery:(value:string)=>void;onSelect:(id:string)=>void;onNew:()=>void;onSettings:()=>void}){
+ useLocale()
+ const filtered=rooms
+ return <>
+  <aside className={'z-20 min-h-0 w-[228px] shrink-0 basis-[228px] flex-col border-r border-divider bg-surface-warm max-[1041px]:w-[205px] max-[1041px]:basis-[205px] max-[840px]:absolute max-[840px]:inset-y-0 max-[840px]:left-0 max-[840px]:z-[35] max-[840px]:w-[245px] max-[840px]:max-w-[85vw] max-[840px]:shadow-[10px_0_30px_color-mix(in_srgb,var(--color-ink-muted)_7.1%,transparent)] '+(showList?'flex':'hidden')} aria-label={t('rooms.listAria')}>
+   <div className="flex items-center justify-between px-[18px] pt-[26px] pb-5 max-[1041px]:pr-3 max-[1041px]:pl-[15px]"><div><span className={eyebrowCls}>{t('ui.label.yourCircle')}</span><h2 className="m-0 !text-ui-emphasis font-[750] max-[1041px]:!text-ui-body">{t('rooms.listTitle')}</h2></div><Button size="icon" variant="ghost" className="!text-muted" title={t('rooms.new')} aria-label={t('rooms.newAria')} onClick={onNew}><Plus size={19}/></Button></div>
+   <div className="px-3.5 pb-[15px]"><TextInput className="!border-divider !bg-surface-soft !px-[11px] !py-[9px] !text-ui-xs" aria-label={t('rooms.searchAria')} placeholder={t('rooms.search')} value={query} onChange={e=>onQuery(e.target.value)}/></div>
+   <div className="min-h-0 flex-1 overflow-y-auto px-[9px]">{filtered.map(room=><Button variant="bare" key={room.id} className={'group mb-[5px] flex w-full items-start gap-2.5 rounded-xl border px-2.5 py-3.5 text-left text-muted transition duration-150 '+(selected===room.id?'border-divider-strong bg-surface shadow-[0_3px_12px_color-mix(in_srgb,var(--color-ink-muted)_3.1%,transparent)] hover:bg-surface':'border-transparent bg-transparent hover:bg-divider-quiet')} onClick={()=>onSelect(room.id)} aria-current={selected===room.id?'true':undefined}><span className="grid h-[34px] w-[31px] shrink-0 basis-[31px] place-items-center rounded-[10px] bg-divider text-muted group-aria-[current=true]:bg-brand-subtle group-aria-[current=true]:text-brand"><Hash size={18}/></span><span className="flex min-w-0 flex-col gap-1"><strong className="truncate text-ui-sm text-ink-stone">{room.name}</strong><small className="line-clamp-1 text-ui-tiny text-muted">{room.topic||t('rooms.space')}</small><span className="mt-[3px] flex items-center gap-1.5 text-ui-micro text-muted">{t('rooms.me')} · {tx('stage32.with.agents')}{room.status==='running'&&<i className="size-[5px] rounded-full bg-muted-medium" title={t('rooms.st.running')}/>}</span></span></Button>)}
+    {!loading&&!filtered.length&&<div className="px-2.5 py-3 text-center text-ui-xs text-muted">{query?t('rooms.noSearch'):t('rooms.empty')}</div>}
+   </div>
+   <div className="flex shrink-0 items-center gap-[9px] border-t border-divider px-2.5 py-1.5 text-ui-micro leading-[1.8] text-muted"><Button variant="ghost" onClick={onSettings} className="w-full !justify-start gap-2 !text-xs" aria-label={t('nav.settings')}><Settings size={17}/>{t('nav.settings')}</Button></div>
+  </aside>
+ </>
+}
+
+export function RoomWelcome({saving,onSay,onManual,onShowList,onToggleList}:{saving:boolean;onSay:(text:string)=>void;onManual:()=>void;onShowList:()=>void;onToggleList:()=>void}){
+ useLocale()
+ return <div className="flex min-w-0 flex-1 flex-col items-center justify-center p-4 text-center"><header className="absolute inset-x-0 top-0 flex h-12 items-center px-3"><Button variant="ghost" size="icon" aria-label={t('rooms.listExpand')} onClick={onToggleList}><Menu size={18}/></Button></header><div className="mb-[27px] grid size-10 -rotate-6 place-items-center rounded-[28px] border border-divider-strong bg-divider text-muted"><UsersRound size={40}/></div><h1 className="mt-2.5 mb-[18px] !text-ui-display text-muted-strong">{t('rooms.welcome.title')}</h1><p className="m-0 mb-6 text-ui-sm text-muted">{t('rooms.welcome.line1')}</p><div className="mb-5 flex flex-wrap items-center justify-center gap-2"><Button variant="primary" className="!rounded-full !text-ui-sm" disabled={saving} onClick={()=>onSay(t('rooms.welcome.exampleRoom'))}>“{t('rooms.welcome.exampleRoom')}”</Button><Button variant="ghost" className="!rounded-full !text-ui-sm" disabled={saving} onClick={()=>onSay(t('rooms.welcome.exampleAgent'))}>“{t('rooms.welcome.exampleAgent')}”</Button></div><Folded className="text-center" label={tx('roomspg.more.ways.to.start.67351a')}><Button variant="bare" className="mt-2 !border-0 !bg-transparent !text-ui-tiny !text-muted" onClick={onManual}>{t('rooms.welcome.orManual')}</Button></Folded><Button variant="bare" className="mt-4 hidden !border-0 !bg-transparent !text-ui-tiny !text-muted max-[840px]:block" onClick={onShowList}>{t('rooms.viewSaved')}</Button></div>
+}

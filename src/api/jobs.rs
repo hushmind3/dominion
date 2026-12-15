@@ -90,7 +90,10 @@ pub async fn create(State(state):State<AppState>,Json(body):Json<Value>)->Respon
 }
 pub async fn cancel(State(state):State<AppState>,Path(id):Path<String>)->Response{
     let Some(job)=state.store.get(crate::kinds::job::JOB,&id)else{return error(StatusCode::NOT_FOUND,"작업이 없습니다.")};
-    if !matches!(job["status"].as_str(),Some("queued"|"running")){return error(StatusCode::CONFLICT,"진행 중인 작업만 중단할 수 있습니다.");}
+    // Every status the tray calls active must be stoppable where it
+    // is seen. Planning/reviewing/repairing are background work too;
+    // leaving them uncancellable made the status board a spectator.
+    if !matches!(job["status"].as_str(),Some("queued"|"running"|"planning"|"reviewing"|"repairing")){return error(StatusCode::CONFLICT,"진행 중인 작업만 중단할 수 있습니다.");}
     // Enqueued prompt jobs carry their session under input.sessionId. Once
     // admitted, the worker mirrors it at the root. Both shapes must cancel
     // the live session epoch, not merely set a UI-facing job flag.
@@ -290,6 +293,26 @@ mod scoped_listing_tests {
         assert_eq!(response.status(),StatusCode::OK);
         assert!(state.is_cancelled("live-session"));
         assert_eq!(state.store.get(crate::kinds::job::JOB,"live-job").unwrap()["status"],"cancelled");
+    }
+
+    #[tokio::test]
+    async fn cancelling_planning_reviewing_repairing_work_is_allowed(){
+        // Every status the tray calls active is stoppable where it is
+        // seen; planning/reviewing/repairing used to 409 while the
+        // status board showed them as background work.
+        let state=fixture_state_for_dashboard_test();
+        for status in ["planning","reviewing","repairing"] {
+            let id=format!("{status}-job");
+            state.store.put(crate::kinds::job::JOB,&json!({
+                "id":id,"kind":"prompt","status":status,
+                "input":{"prompt":"background work"}
+            })).unwrap();
+            let response=cancel(State(state.clone()),Path(id.clone())).await;
+            assert_eq!(response.status(),StatusCode::OK,"{status}");
+            let saved=state.store.get(crate::kinds::job::JOB,&id).unwrap();
+            assert_eq!(saved["status"],"cancelled","{status}");
+            assert_eq!(saved["cancelRequested"],true,"{status}");
+        }
     }
 
     #[tokio::test]

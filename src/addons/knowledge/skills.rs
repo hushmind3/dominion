@@ -88,6 +88,13 @@ fn item(path: &Path, source: &str) -> Option<Value> {
             .map(|value| value.to_string_lossy().to_string())
             .unwrap_or_else(|| "Skill".into());
     }
+    let assessment = crate::engine::skill_manifest::assess(&text);
+    let host = crate::engine::skill_manifest::HostContext::current(&assessment.manifest);
+    let blockers = crate::engine::skill_manifest::activation_blockers(
+        &assessment,
+        crate::engine::skill_manifest::Trust::External,
+        &host,
+    );
     Some(json!({
         "id": id_for(path),
         "name": name,
@@ -95,6 +102,8 @@ fn item(path: &Path, source: &str) -> Option<Value> {
         "source": source,
         "path": path.to_string_lossy(),
         "dir": path.parent().map(|parent| parent.to_string_lossy().to_string()),
+        "manifestDeclared": assessment.declared,
+        "activationBlockers": blockers,
     }))
 }
 
@@ -175,17 +184,20 @@ fn install(state: &AppState, source_dir: &Path) -> Result<Value, String> {
         copy_dir(source_dir, &target).map_err(|error| format!("스킬 복사 실패: {error}"))?;
     }
 
-    let record = state.store.put(crate::kinds::agent::SKILL,
-        &json!({
-            "name": name,
-            "description": description,
-            "instructions": text,
-            "enabled": false,
-            "status": "draft",
-            "source": "catalog",
-            "path": target.to_string_lossy(),
-        }),
-    );
+    // Import is quarantine: always a disabled draft, with the
+    // precondition assessment and content hash pinned for review.
+    // Activation paths refuse while blockers remain (skill_manifest).
+    let mut draft = json!({
+        "name": name,
+        "description": description,
+        "instructions": text,
+        "enabled": false,
+        "status": "draft",
+        "source": "catalog",
+        "path": target.to_string_lossy(),
+    });
+    crate::engine::skill_manifest::stamp(&mut draft);
+    let record = state.store.put(crate::kinds::agent::SKILL, &draft);
     if let Some(record) = &record {
         state.bus.record(crate::kinds::agent::SKILL, record);
     }
@@ -210,9 +222,13 @@ pub fn import(state: &AppState, id: &str) -> Result<Value, String> {
     install(state, Path::new(dir))
 }
 
+#[path = "operator_skills.rs"]
+mod operator;
+pub use operator::seed_operator_skills;
 #[path = "skill_manage.rs"]
 mod management;
 pub use management::manage;
+pub(crate) use management::evaluate_promotion;
 
 pub async fn import_repo(state: &AppState, repo: &str) -> Result<Value,String> {
     management::import_repository(state,repo,None,true).await
