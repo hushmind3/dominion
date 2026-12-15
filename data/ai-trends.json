@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-15T19:47:36+09:00",
-  "checkedWindow": "2026-12-02 ~ 12-15 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일(트렌딩 항목은 확인일), 스타 수는 GitHub API로 확인한 2026-12-15 19:47 KST 기준 값입니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "generatedAt": "2026-12-16T07:58:00+09:00",
+  "checkedWindow": "2026-12-02 ~ 12-16 KST",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일 (트렌딩 항목은 확인일)이며 한국 시간 기준입니다. 스타 수는 GitHub API로 확인한 값으로, 이번에 추가한 항목은 2026-12-16 07:58 KST, 이전 항목은 2026-12-15 19:47 KST 기준입니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -54,9 +54,150 @@
       "name": "MiniMax API Docs",
       "url": "https://platform.minimax.io/docs/guides/pricing",
       "note": "MiniMax-M4-Highspeed 가격표 확인(12-15)"
+    },
+    {
+      "name": "Google DeepMind",
+      "url": "https://deepmind.google/blog/lyria-4-evolving-music-generation-into-co-production/",
+      "note": "Lyria 4 공식 발표(12-15 현지, 12-16 KST)"
+    },
+    {
+      "name": "NVIDIA Developer",
+      "url": "https://developer.nvidia.com/blog/nvidia-nemotron-3-5-decision-brings-fast-accurate-decisions-to-ai-agents/",
+      "note": "Nemotron 3.5 Decision 8B 공개(12-15)"
+    },
+    {
+      "name": "Genmo",
+      "url": "https://www.genmo.ai/blog/mochi2",
+      "note": "Mochi 2 기술 리포트(12-14 현지, 12-15 보도)"
+    },
+    {
+      "name": "Claude Changelog",
+      "url": "https://claude.com/changelog/home-screen-widgets-from-claude",
+      "note": "홈 화면 위젯·Auto 라우터 베타(12-14 현지)"
+    },
+    {
+      "name": "Hugging Face Blog",
+      "url": "https://huggingface.co/blog/diffusersjs",
+      "note": "Diffusers.js 공개(12-15)"
+    },
+    {
+      "name": "Google Blog (Labs)",
+      "url": "https://blog.google/innovation-and-ai/models-and-research/google-labs/google-flow-agent-preview/",
+      "note": "Flow 크리에이티브 에이전트 프리뷰(12-16)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-16-lyria-4",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-16",
+      "title": "Lyria 4 (곡 구성 먼저 짜고 구간만 고치는 음악 모델)",
+      "summary": "구글 딥마인드가 곡을 만들기 전에 BPM·악기·전환·가사를 담은 타임스탬프 구성안을 먼저 세우고 45초~5분 트랙을 생성하는 음악 모델 Lyria 4를 공개했습니다(12-15 현지 발표). 내 녹음(스템·허밍·5~20초 스타일 클립)을 기준으로 반주를 쌓거나 구간·스템만 다시 쓰고, 보컬을 유지한 커버와 곡 전체 장르 변경도 되며 모든 결과물에 SynthID 워터마크가 들어갑니다. Flow Music·Gemini API·AI Studio·Gemini 앱(AI Ultra)에서 순차 개시.",
+      "meta": "45초~5분 · 구간/스템 편집 · SynthID 워터마크",
+      "url": "https://deepmind.google/blog/lyria-4-evolving-music-generation-into-co-production/",
+      "urlLabel": "Google DeepMind",
+      "source": "Google DeepMind"
+    },
+    {
+      "id": "ai-2026-12-16-google-flow-agent",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-16",
+      "title": "Google Flow 크리에이티브 에이전트 (채팅으로 60초 멀티샷 영상)",
+      "summary": "한 채팅 스레드 안에서 샷 리스트 구성부터 보이스오버·모션 그래픽·Lyria 배경음악 컷 동기화까지 처리해 최대 60초 멀티샷 영상을 만드는 실험판 에이전트입니다. 타이틀 문구 변경·샷 교체·보이스오버 타이밍 같은 부분 수정이 되고 16:9·9:16·1:1로 변환되며, 데스크톱 flow.google.com에서 AI Ultra 구독자 대상 프리뷰로 열렸습니다.",
+      "meta": "최대 60초 · 부분 수정 · AI Ultra 프리뷰",
+      "url": "https://blog.google/innovation-and-ai/models-and-research/google-labs/google-flow-agent-preview/",
+      "urlLabel": "Google Blog",
+      "source": "Google Blog"
+    },
+    {
+      "id": "ai-2026-12-16-bittersecurity-decepticon",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-16",
+      "title": "BitterSecurity/Decepticon (자율 레드팀 해킹 에이전트)",
+      "summary": "정찰부터 익스플로잇·권한 상승·보고까지 스스로 굴리는 파이썬 기반 자율 레드팀 에이전트입니다. 터미널·브라우저·Ghidra·BloodHound를 한 화면에 묶은 웹 워크스페이스를 셀프호스트 도커로 무료 공개했고 Rust 포팅과 데스크톱 앱을 준비 중입니다(Apache 2.0). 오늘 하루 스타 1,689개가 붙었습니다.",
+      "meta": "Apache-2.0 · Python · 오늘 +1,689 스타",
+      "stars": 15879,
+      "url": "https://github.com/BitterSecurity/Decepticon",
+      "urlLabel": "GitHub",
+      "source": "GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-16-openai-plugins",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-16",
+      "title": "openai/plugins (Codex 플러그인 예제 모음)",
+      "summary": "Figma·Notion·Netlify·Expo·Remotion 등 Codex용 플러그인 예제를 플러그인 매니페스트와 스킬·MCP 구성까지 갖춰 공개한 OpenAI 공식 저장소입니다. 기본 마켓플레이스 경로(.agents/plugins/marketplace.json)까지 들어 있어 Codex에 툴을 붙이는 흐름을 그대로 따라 만들 수 있습니다. 오늘 +232 스타.",
+      "meta": "OpenAI 공식 · Codex 플러그인/마켓플레이스 예제 · 오늘 +232 스타",
+      "stars": 9149,
+      "url": "https://github.com/openai/plugins",
+      "urlLabel": "GitHub",
+      "source": "GitHub Trending"
+    },
+    {
+      "id": "ai-2026-12-15-genmo-mochi-2",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-15",
+      "title": "Genmo Mochi 2 (45B 로봇 세계 모델)",
+      "summary": "휴먼·로봇 영상 70여 종으로 다음 프레임 예측을 학습한 450억 파라미터 MoE 세계 모델로, 목표 과제 시연 없이 두 팔 로봇 YAM과 휴머노이드 Unitree G1을 제로샷으로 제어합니다. 자체 WorldJudge 비교에서 프론티어 영상 모델 9종 중 1위, MolmoSpaces 제로샷 성공률 59.6%를 기록했고 B200 1장에서 실시간 파이프라인 제어가 됩니다(수치는 Genmo 자체 측정, 실행 영상 상당수는 2~3배속).",
+      "meta": "45B MoE · 제로샷 YAM/G1 제어 · B200 1장 실시간",
+      "url": "https://www.genmo.ai/blog/mochi2",
+      "urlLabel": "Genmo",
+      "source": "Genmo"
+    },
+    {
+      "id": "ai-2026-12-15-nvidia-nemotron-3-5-decision",
+      "cat": "open-weight",
+      "catLabel": "오픈웨이트",
+      "date": "2026-12-15",
+      "title": "NVIDIA Nemotron 3.5 Decision 8B (에이전트용 결정 모델)",
+      "summary": "문장을 쓰는 대신 주어진 선택지마다 확률을 한 번의 포워드 패스로 내놓는 84.9억 파라미터 결정 모델입니다. 모델·툴 라우팅, 실행 전 보안 정책 검사, 티켓 분류, 상위 모델·사람으로 넘길지 판단에 쓰고 자체 데이터로 후학습할 수 있습니다(OpenMDW 1.1, HF에 BF16·NVFP4). 128K 입력, RTX PRO 6000에서 결정당 중앙값 약 18ms.",
+      "meta": "8.49B · OpenMDW 1.1 · 128K 입력 · 약 18ms/결정",
+      "url": "https://developer.nvidia.com/blog/nvidia-nemotron-3-5-decision-brings-fast-accurate-decisions-to-ai-agents/",
+      "urlLabel": "NVIDIA Developer",
+      "source": "NVIDIA"
+    },
+    {
+      "id": "ai-2026-12-15-diffusers-js",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-15",
+      "title": "Hugging Face Diffusers.js (브라우저에서 확산 모델 실행)",
+      "summary": "서버도 API 키도 없이 브라우저 GPU에서 이미지·영상·음악 생성을 돌리는 JavaScript 라이브러리입니다. Qwen-Image 2.1·FLUX.3 Klein·Ideogram 4.6·DreamLite·Bonsai Image·Kandinsky ImageSR 2.0·Wan 2.1·ACE-Step 1.5 등 8개 모델 계열을 변환 없이 HF 허브 배포 형식 그대로 불러오고, 257개 WebGPU 커널(@huggingface/kernels)로 실행합니다(프리뷰, Chrome/Edge 권장, 첫 실행 시 수 GB 다운로드).",
+      "meta": "8개 모델 계열 · 257 WebGPU 커널 · npm @huggingface/diffusers",
+      "url": "https://huggingface.co/blog/diffusersjs",
+      "urlLabel": "Hugging Face",
+      "source": "Hugging Face"
+    },
+    {
+      "id": "ai-2026-12-15-claude-widgets-auto-router",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-15",
+      "title": "Claude 홈 화면 위젯 + Auto 모델 라우터 (베타)",
+      "summary": "클로드 앱에서 대화로 요청하면 아이폰·아이패드·안드로이드 홈 화면 위젯을 만들어 주는 베타가 열렸습니다(Pro·Max·Ultra, 15~60분 자동 갱신, 앱을 닫아도 클로드에 질의). 같은 날 Claude Enterprise 관리자는 첫 메시지를 읽어 Haiku 5.5·Sonnet 5.5·Opus 5.5와 노력 수준을 자동 배정하는 Auto 라우터를 조직 기본값으로 켤 수 있게 됐습니다.",
+      "meta": "위젯 베타(iOS 26.4+ / Android 12+) · Auto 라우터 Enterprise 베타",
+      "url": "https://claude.com/changelog/home-screen-widgets-from-claude",
+      "urlLabel": "Claude Changelog",
+      "source": "Anthropic"
+    },
+    {
+      "id": "ai-2026-12-15-ace-music-v1-flash",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-15",
+      "title": "ACE-Music/ACE-Music-V1-Flash (내 컴퓨터에서 곡 전체 생성)",
+      "summary": "2B 루프 언어 모델 + DiT + 오디오 디코더로 텍스트에서 통곡을 로컬 생성하고 재생 속도보다 빠르게 스트리밍하는 오픈소스 음악 스택입니다. MLX·PyTorch/vLLM·C++ 백엔드를 함께 제공해 맥과 GPU 어디서든 돌릴 수 있습니다(Apache 2.0). 나온 지 나흘 만에 스타 2,600개를 넘겼습니다.",
+      "meta": "Apache-2.0 · MLX/vLLM/C++ · 누적 2,690 스타",
+      "stars": 2690,
+      "url": "https://github.com/ACE-Music/ACE-Music-V1-Flash",
+      "urlLabel": "GitHub",
+      "source": "GitHub Trending"
+    },
     {
       "id": "ai-2026-12-15-kling-4-5-preview",
       "cat": "frontier",
@@ -246,7 +387,7 @@
     },
     {
       "id": "ai-2026-12-14-slm4all-v1",
-      "cat": "open",
+      "cat": "open-weight",
       "catLabel": "오픈웨이트",
       "date": "2026-12-14",
       "title": "SLM4ALL-v1 (135M)",
@@ -284,7 +425,7 @@
     },
     {
       "id": "ai-2026-12-13-amazon-ergo",
-      "cat": "open",
+      "cat": "open-weight",
       "catLabel": "오픈웨이트",
       "date": "2026-12-13",
       "title": "Amazon Ergo (1.1T / 활성 55B MoE)",
@@ -296,7 +437,7 @@
     },
     {
       "id": "ai-2026-12-13-inkling-2-small",
-      "cat": "open",
+      "cat": "open-weight",
       "catLabel": "오픈웨이트",
       "date": "2026-12-13",
       "title": "Thinking Machines Lab Inkling 2 Small",
@@ -308,7 +449,7 @@
     },
     {
       "id": "ai-2026-12-12-cloudflare-clef-2",
-      "cat": "open",
+      "cat": "open-weight",
       "catLabel": "오픈웨이트",
       "date": "2026-12-12",
       "title": "Cloudflare Clef 2",
