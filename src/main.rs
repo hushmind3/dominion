@@ -2,12 +2,12 @@ mod addons;
 mod api;
 mod bootstrap;
 mod build_identity;
-mod config;
+// Foundation modules live in their own crate; re-exported so existing
+// crate::config / crate::kinds / crate::fields paths keep working.
+pub use dominion_foundation::{config, fields, identity, kinds};
 mod db;
 mod engine;
 mod events;
-mod fields;
-mod kinds;
 mod migrations;
 mod platform;
 mod plugin_host;

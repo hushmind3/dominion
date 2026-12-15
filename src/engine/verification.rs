@@ -20,38 +20,11 @@ pub fn check_acceptance(state:&AppState,input:&str,checks:&Value,evidence:&[Valu
     acceptance_gaps(state,input,checks,evidence)
 }
 pub(crate) fn looks_actionable(goal: &str) -> bool {
-    [
-        "만들",
-        "생성",
-        "저장",
-        "작성",
-        "수정",
-        "편집",
-        "삭제",
-        "제거",
-        "실행",
-        "설치",
-        "복사",
-        "이동",
-        "다운로드",
-        "빌드",
-        "커밋",
-        "배포",
-        "create",
-        "write",
-        "save",
-        "edit",
-        "delete",
-        "remove",
-        "run",
-        "install",
-        "build",
-        "update",
-        "deploy",
-        "commit",
-    ]
-    .iter()
-    .any(|v| goal.to_lowercase().contains(v))
+    // Action verbs (ko+en). Command actions like 테스트/복사/다운로드
+    // must count, or empty-check acceptance passes with no evidence.
+    const VERBS: &str = "만들 생성 저장 작성 수정 편집 삭제 제거 실행 설치 복사 이동 다운로드 빌드 커밋 배포 테스트 고쳐 생성해 create write save edit delete remove run install build update deploy commit test copy move download";
+    let lower = goal.to_lowercase();
+    VERBS.split_whitespace().any(|verb| lower.contains(verb))
 }
 pub(crate) fn infer_criteria(goal: &str) -> Vec<Value> {
     if !looks_actionable(goal) {

@@ -23,6 +23,10 @@ impl Store {
         let mut completion = 0u64;
         let mut total = 0u64;
         let mut estimated = 0u64;
+        let mut cached = 0u64;
+        let mut cache_reported = 0u64;
+        let mut cache_unknown = 0u64;
+        let mut reported_prompt = 0u64;
         for row in rows.flatten() {
             let Ok(detail) = serde_json::from_str::<Value>(&row) else {
                 continue;
@@ -41,6 +45,10 @@ impl Store {
                     "completionTokens": 0,
                     "totalTokens": 0,
                     "estimatedCalls": 0,
+                    "cachedPromptTokens": 0,
+                    "cacheReportedCalls": 0,
+                    "cacheUnknownCalls": 0,
+                    "reportedPromptTokens": 0,
                 })
             });
             calls += 1;
@@ -57,6 +65,29 @@ impl Store {
                 json!(entry["completionTokens"].as_u64().unwrap_or(0) + completion_tokens);
             entry["totalTokens"] =
                 json!(entry["totalTokens"].as_u64().unwrap_or(0) + total_tokens);
+            // Cache hit rate is an SLO, split by route (provider/model/
+            // purpose): the same model through a different path can hit
+            // at a third of the rate. Unknown reporting stays unknown —
+            // never folded into a fake 0% or a partial denominator.
+            match detail["cachedPromptTokens"].as_u64() {
+                Some(hit) => {
+                    cached += hit;
+                    cache_reported += 1;
+                    reported_prompt += prompt_tokens;
+                    entry["cachedPromptTokens"] =
+                        json!(entry["cachedPromptTokens"].as_u64().unwrap_or(0) + hit);
+                    entry["cacheReportedCalls"] =
+                        json!(entry["cacheReportedCalls"].as_u64().unwrap_or(0) + 1);
+                    entry["reportedPromptTokens"] =
+                        json!(entry["reportedPromptTokens"].as_u64().unwrap_or(0) + prompt_tokens);
+                }
+                None if prompt_tokens > 0 => {
+                    cache_unknown += 1;
+                    entry["cacheUnknownCalls"] =
+                        json!(entry["cacheUnknownCalls"].as_u64().unwrap_or(0) + 1);
+                }
+                None => {}
+            }
             if detail["estimated"].as_bool() == Some(true) {
                 estimated += 1;
                 entry["estimatedCalls"] =
@@ -64,6 +95,21 @@ impl Store {
             }
         }
         let mut groups = groups.into_values().collect::<Vec<_>>();
+        for group in &mut groups {
+            let known = group["cacheReportedCalls"].as_u64().unwrap_or(0) > 0
+                && group["cacheUnknownCalls"].as_u64().unwrap_or(0) == 0;
+            group["cacheHitRate"] = json!(dominion_foundation::harness::cache_hit_rate(
+                known.then(|| group["cachedPromptTokens"].as_u64().unwrap_or(0)),
+                group["promptTokens"].as_u64().unwrap_or(0),
+            ));
+            group["reportedCacheHitRate"] = json!(
+                dominion_foundation::harness::cache_hit_rate(
+                    (group["cacheReportedCalls"].as_u64().unwrap_or(0) > 0)
+                        .then(|| group["cachedPromptTokens"].as_u64().unwrap_or(0)),
+                    group["reportedPromptTokens"].as_u64().unwrap_or(0),
+                )
+            );
+        }
         groups.sort_by(|a, b| {
             b["totalTokens"]
                 .as_u64()
@@ -77,6 +123,14 @@ impl Store {
             "completionTokens": completion,
             "totalTokens": total,
             "estimatedCalls": estimated,
+            "cachedPromptTokens": cached,
+            "cacheReportedCalls": cache_reported,
+            "cacheUnknownCalls": cache_unknown,
+            "reportedPromptTokens": reported_prompt,
+            "cacheHitRate": dominion_foundation::harness::cache_hit_rate(
+                (cache_reported > 0 && cache_unknown == 0).then_some(cached), prompt),
+            "reportedCacheHitRate": dominion_foundation::harness::cache_hit_rate(
+                (cache_reported > 0).then_some(cached), reported_prompt),
             "groups": groups,
         })
     }
@@ -129,13 +183,15 @@ impl Store {
                     "cachedPromptTokens":known.then_some(cached.max(0)),
                     "uncachedPromptTokens":known.then_some(prompt.max(0).saturating_sub(cached.max(0))),
                     "cacheCreationTokens":(write_reported>0).then_some(cache_writes.max(0)),
+                    "cacheHitRate":dominion_foundation::harness::cache_hit_rate(
+                        known.then_some(cached.max(0) as u64), prompt.max(0) as u64),
                 })
             },
             Err(_) => json!({
                 "calls":0,"promptTokens":0,"completionTokens":0,"totalTokens":0,
                 "estimatedCalls":0,"cacheReportedCalls":0,"cacheUnknownCalls":0,
                 "reportedCachedPromptTokens":0,"reportedCacheCreationTokens":0,
-                "cachedPromptTokens":null,"uncachedPromptTokens":null,
+                "cachedPromptTokens":null,"uncachedPromptTokens":null,"cacheHitRate":null,
                 "cacheCreationTokens":null,
             }),
         }
@@ -162,5 +218,39 @@ impl Store {
             Err(_) => return Vec::new(),
         };
         rows.filter_map(|row| row.ok()).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn usage_summary_reports_hit_rate_overall_and_per_route() {
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        // Route A hits 75%, route B does not report cache at all.
+        store.audit("model.usage", json!({"providerId":"a","model":"m1","purpose":"chat",
+            "promptTokens":1000,"completionTokens":100,"totalTokens":1100,
+            "cachedPromptTokens":750}));
+        store.audit("model.usage", json!({"providerId":"a","model":"m1","purpose":"chat",
+            "promptTokens":1000,"completionTokens":100,"totalTokens":1100,
+            "cachedPromptTokens":750}));
+        store.audit("model.usage", json!({"providerId":"b","model":"m2","purpose":"chat",
+            "promptTokens":500,"completionTokens":50,"totalTokens":550}));
+        let summary = store.usage_summary();
+        assert_eq!(summary["cachedPromptTokens"], 1500);
+        assert_eq!(summary["cacheReportedCalls"], 2);
+        assert_eq!(summary["cacheUnknownCalls"], 1);
+        // Partial reporting: headline rate stays unknown, the reported
+        // subset rate is shown separately instead of diluting to 60%.
+        assert_eq!(summary["cacheHitRate"], Value::Null);
+        assert_eq!(summary["reportedCacheHitRate"], 75.0);
+        let groups = summary["groups"].as_array().unwrap();
+        let route_a = groups.iter().find(|g| g["providerId"] == "a").unwrap();
+        assert_eq!(route_a["cacheHitRate"], 75.0);
+        let route_b = groups.iter().find(|g| g["providerId"] == "b").unwrap();
+        assert_eq!(route_b["cacheHitRate"], Value::Null);
+        assert_eq!(route_b["cacheUnknownCalls"], 1);
     }
 }

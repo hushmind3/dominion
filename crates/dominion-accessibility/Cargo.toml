@@ -1,0 +1,33 @@
+[package]
+name = "dominion-accessibility"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "OS accessibility backend for the execution ladder step 3 (macOS AX, Windows UIA, Linux AT-SPI) with generation-bound element refs and Set-of-Marks grounding"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# AT-SPI is a D-Bus protocol (org.a11y.atspi.*); zbus is the transport.
+# No atspi crate: the wire interface is small and stable, and speaking it
+# directly keeps the replaceable-module boundary at the protocol, not a
+# wrapper's release cadence.
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+# Pure-Rust X11 protocol for the window-tree fallback and real XTest
+# input injection when there is no AT-SPI bus. No libX11 linkage.
+x11rb = { version = "0.14", default-features = false, features = ["xtest"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_UI_Accessibility",
+] }
+# macOS needs no crate: AXUIElement/CoreFoundation are called through
+# direct FFI so TCC attribution stays with the host process.
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+x11rb = { version = "0.14", default-features = false, features = ["xtest"] }

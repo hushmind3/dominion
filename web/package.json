@@ -18,15 +18,19 @@
     "test:refresh": "node --experimental-strip-types --test tests/refresh-events.test.mjs",
     "test:voice": "node --experimental-strip-types --test tests/voice-capture.test.mjs tests/voice-playback.test.mjs tests/voice-status-cache.test.mjs",
     "test:stream": "node --experimental-strip-types --test tests/refresh-events.test.mjs tests/sse-frames.test.mjs tests/run-event-presentation.test.mjs tests/run-event-pages.test.mjs tests/execution-status.test.mjs tests/model-vision.test.mjs tests/job-evidence.test.mjs tests/clipboard-images.test.mjs",
-    "test:frontend-fast": "npm run test:voice && npm run test:stream",
-    "test": "cargo test --release --manifest-path ../Cargo.toml",
-    "check": "npm run typecheck && npm test && npm run build",
+    "test:frontend-fast": "npm run test:voice && npm run test:stream && npm run test:ia",
+    "test": "cargo test --locked --manifest-path ../Cargo.toml",
+    "check": "node ../scripts/check-all.mjs",
     "gate:engine": "cargo test --release --manifest-path ../Cargo.toml --test e2e",
     "desktop:prepare": "node ../scripts/prepare-desktop.mjs",
     "desktop:dev": "node ../scripts/build-desktop.mjs --dev",
     "dist:desktop": "node ../scripts/build-desktop.mjs",
     "dist:mac": "node ../scripts/build-desktop.mjs --bundles app,dmg",
-    "dist:windows": "node ../scripts/build-desktop.mjs --bundles nsis,msi"
+    "dist:windows": "node ../scripts/build-desktop.mjs --bundles nsis,msi",
+    "gate:frontend": "node ../scripts/check-frontend-consistency.mjs",
+    "test:ia": "node --experimental-strip-types --test tests/ia-contract.test.mjs tests/connections-ui.test.mjs tests/stage-hij.test.mjs tests/ux-contract.test.mjs",
+    "gate:ratchet": "node ../scripts/check-code-ratchet.mjs",
+    "gate:quality": "node ../scripts/check-code-quality.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.0",
@@ -43,6 +47,6 @@
     "@vitejs/plugin-react": "^5.1.0",
     "playwright": "^1.58.0",
     "typescript": "^5.9.0",
-    "vite": "^7.1.0"
+    "vite": "^8.4.2"
   }
 }

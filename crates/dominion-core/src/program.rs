@@ -175,6 +175,16 @@ pub use crate::predicate::{PredicateVerdict,predicate_verdict,predicate_holds};
 
 /// Extracts the first brace-balanced JSON object from model prose.
 pub fn parse_json_object(raw: &str) -> Option<Value> {
+    extract_json_object(raw, |value| value.is_object())
+}
+
+/// Shared brace-balanced JSON extractor: scans each `{` start, tracks
+/// string/escape state, and returns the first balanced candidate that
+/// parses and satisfies `accept`. A rejected or unparsable candidate does
+/// not stop the scan; later (including nested) starts are still tried.
+/// This is the single source for model-prose JSON extraction; callers
+/// differ only in their acceptance condition.
+pub fn extract_json_object(raw: &str, accept: impl Fn(&Value) -> bool) -> Option<Value> {
     let bytes = raw.as_bytes();
     for (start, _) in raw.match_indices('{') {
         let mut depth = 0i32;
@@ -199,7 +209,7 @@ pub fn parse_json_object(raw: &str) -> Option<Value> {
                     depth -= 1;
                     if depth == 0 {
                         if let Ok(value) = serde_json::from_str::<Value>(&raw[start..=index]) {
-                            if value.is_object() {
+                            if accept(&value) {
                                 return Some(value);
                             }
                         }
@@ -330,5 +340,22 @@ mod tests {
         assert_eq!(round_trip["programRevision"], "p1");
         assert_eq!(round_trip["nextIndex"], 1);
         assert_eq!(round_trip["pendingOperationIds"], json!(["fallback"]));
+    }
+
+    #[test]
+    fn json_extractor_skips_prose_strings_and_rejected_candidates() {
+        // Prose + braces/escaped quote inside a string value.
+        let raw = r#"note {not json} then {"a":"} \" {","b":1} tail"#;
+        assert_eq!(parse_json_object(raw), Some(json!({"a": "} \" {", "b": 1})));
+        // Acceptance callback: first balanced object rejected, nested/later one taken.
+        let raw = r#"{"outer":{"hypotheses":[],"interventions":[]}}"#;
+        let found = extract_json_object(raw, |v| {
+            v["hypotheses"].is_array() && v["interventions"].is_array()
+        });
+        assert_eq!(found, Some(json!({"hypotheses": [], "interventions": []})));
+        // Unbalanced / absent / never-accepted all yield None.
+        assert_eq!(parse_json_object("no braces"), None);
+        assert_eq!(parse_json_object("{\"a\":1"), None);
+        assert_eq!(extract_json_object("{\"a\":1}", |_| false), None);
     }
 }
