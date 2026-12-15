@@ -143,36 +143,18 @@ fn opencode_api_entries(auth: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
-fn opencode_target(id: &str) -> Option<(&'static str, &'static str, &'static str)> {
-    match id {
-        "openai" => Some(("OpenAI", "https://api.openai.com/v1", "openai")),
-        "anthropic" => Some(("Anthropic", "https://api.anthropic.com/v1", "anthropic")),
-        "google" | "gemini" => Some((
-            "Google Gemini",
-            "https://generativelanguage.googleapis.com/v1beta/openai",
-            "openai",
-        )),
-        "openrouter" => Some(("OpenRouter", "https://openrouter.ai/api/v1", "openai")),
-        "deepseek" => Some(("DeepSeek", "https://api.deepseek.com/v1", "openai")),
-        "groq" => Some(("Groq", "https://api.groq.com/openai/v1", "openai")),
-        "xai" => Some(("xAI", "https://api.x.ai/v1", "openai")),
-        "mistral" => Some(("Mistral", "https://api.mistral.ai/v1", "openai")),
-        "together" => Some(("Together", "https://api.together.xyz/v1", "openai")),
-        "cerebras" => Some(("Cerebras", "https://api.cerebras.ai/v1", "openai")),
-        "fireworks" => Some((
-            "Fireworks",
-            "https://api.fireworks.ai/inference/v1",
-            "openai",
-        )),
-        "zai" | "z-ai" => Some(("z.ai", "https://api.z.ai/api/paas/v4", "openai")),
-        "moonshotai" => Some(("Moonshot", "https://api.moonshot.cn/v1", "openai")),
-        "alibaba" => Some((
-            "Alibaba DashScope",
-            "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-            "openai",
-        )),
-        _ => None,
-    }
+fn opencode_target(id: &str) -> Option<(String, String, String)> {
+    // Import targets live in the single provider registry
+    // (assets/provider-registry.json), shared with the preset picker.
+    super::provider_registry::registry()
+        .opencode_target(id)
+        .map(|provider| {
+            (
+                provider.name.clone(),
+                provider.base_url.clone(),
+                provider.kind.clone(),
+            )
+        })
 }
 
 fn provider_slug(value: &str) -> String {
@@ -1350,6 +1332,14 @@ pub async fn save_provider(State(state): State<AppState>, Json(body): Json<Value
         map.remove("credentialSourceId");
     }
     let mut fresh_key: Option<String> = None;
+    // A DOMINION Cloud model registered without a key takes the session the
+    // engine already holds; the browser never carries the session value.
+    if body.get("apiKey").is_none() {
+        if let Some(session) = super::cloud_proxy::provider_session(&state, parsed.as_str()) {
+            state.save_secret(&format!("provider:{id}"), &session);
+            fresh_key = Some(session);
+        }
+    }
     if let Some(api_key) = body.get("apiKey").and_then(|value| value.as_str()) {
         if api_key.starts_with("••") {
             // Masked placeholder sent back by the UI: keep the stored secret.
@@ -1421,76 +1411,21 @@ fn model_free_status(
     base: &str,
     item: &Value,
     id: &str,
-) -> (Option<bool>, &'static str) {
-    // Local runtimes on their standard ports are free. Any other localhost
-    // proxy may front a paid provider, so it is not automatically free.
-    if kind == "ollama" || base.contains(":11434") || base.contains(":1234") {
-        return (Some(true), "local-runtime");
+) -> (Option<bool>, String) {
+    let registry = super::provider_registry::registry();
+    if registry.is_local_free_runtime(kind, base) {
+        return (Some(true), "local-runtime".into());
     }
-    if base.contains("z.ai") {
-        return (
-            Some(matches!(id, "glm-4.7-flash" | "glm-4.5-flash" | "glm-4.6v-flash")),
-            "z.ai-free-list",
-        );
-    }
-    if base.contains("oai.endpoints.kepler.ai.cloud.ovh.net") {
-        return (Some(true), "ovh-free-endpoint");
-    }
-    // Groq's Free Plan has per-model rate limits. /models lists the models
-    // accessible to the key, not a "free-only" catalog.
-    // Source: https://console.groq.com/docs/rate-limits
-    if base.contains("api.groq.com") {
-        return (
-            if matches!(
-                id,
-                "openai/gpt-oss-120b"
-                    | "openai/gpt-oss-20b"
-                    | "openai/gpt-oss-safeguard-20b"
-                    | "qwen/qwen3.8-27b"
-            ) {
-                Some(true)
-            } else {
-                None
-            },
-            "groq-free-list",
-        );
-    }
-    // Cloudflare Workers Free includes 10,000 Neurons per day shared across
-    // supported models. The catalogue does not publish per-model free status,
-    // so only models confirmed by the official pricing page are FREE; the
-    // rest are "unknown", never a guessed FREE.
-    if base.contains("api.cloudflare.com") && base.contains("/ai/") {
-        if !id.starts_with("@cf/") {
-            return (Some(false), "not-workers-ai");
-        }
-        if matches!(
-            id,
-            "@cf/moonshotai/kimi-k2.6"
-                | "@cf/moonshotai/kimi-k2.7-code"
-                | "@cf/zai-org/glm-5.2"
-                | "@cf/zai-org/glm-5.3"
-                | "@cf/zai-org/glm-5.3-flash"
-                | "@cf/deepseek-ai/deepseek-v4-flash-0731"
-                | "@cf/deepseek-ai/deepseek-v4-pro-0813"
-        ) {
-            return (Some(false), "cloudflare-paid-only");
-        }
-        if matches!(
-            id,
-            "@cf/zai-org/glm-4.7-flash"
-                | "@cf/google/gemma-4-26b-a4b-it"
-                | "@cf/nvidia/nemotron-3-120b-a12b"
-                | "@cf/deepseek-ai/deepseek-v4.1-flash-1017"
-        ) {
-            return (Some(true), "cloudflare-confirmed-free");
-        }
-        return (None, "cloudflare-no-free-metadata");
-    }
-    if base.contains("127.0.0.1:31415") || base.contains("127.0.0.1:3001") {
-        return (Some(true), "freellmapi-hub");
+    // Host free lists (z.ai/Groq/Cloudflare/OVH/FreeLLMAPI) live in the
+    // single provider registry with source + expiry; an expired rule
+    // degrades to unknown instead of a stale FREE.
+    if let Some(verdict) =
+        registry.free_verdict(base, id, &super::provider_registry::today())
+    {
+        return verdict;
     }
     if item["free"].as_bool() == Some(true) || item["is_free"].as_bool() == Some(true) {
-        return (Some(true), "provider-metadata");
+        return (Some(true), "provider-metadata".into());
     }
     // Price metadata wins over a suffix. Do not label a billable endpoint free
     // just because its model ID contains a historical promotional name.
@@ -1506,19 +1441,19 @@ fn model_free_status(
                 })
                 .is_some_and(|value| value == 0.0)
         };
-        return (Some(zero("prompt") && zero("completion")), "provider-pricing");
+        return (Some(zero("prompt") && zero("completion")), "provider-pricing".into());
     }
     if id.to_ascii_lowercase().ends_with(":free") {
-        return (Some(true), "openrouter-free-suffix");
+        return (Some(true), "openrouter-free-suffix".into());
     }
     // OpenCode Go publishes free variants with the `-free` suffix, not `:free`.
     // Scope this fallback to OpenCode's API rather than unrelated providers.
     if (base.contains("opencode.ai/inference/") || base.contains("opencode.ai/zen/"))
         && id.to_ascii_lowercase().ends_with("-free")
     {
-        return (Some(true), "opencode-free-suffix");
+        return (Some(true), "opencode-free-suffix".into());
     }
-    (None, "no-pricing-metadata")
+    (None, "no-pricing-metadata".into())
 }
 
 #[cfg(test)]
@@ -2015,9 +1950,18 @@ pub async fn provider_models(State(state): State<AppState>, Path(id): Path<Strin
                     item["id"].as_str()?
                 };
                 let (free, source) = model_free_status(&provider, kind, &base, item, id);
+                // A relay (such as a `device/...` model) publishes the owner's
+                // own display name next to the routing id. Keep the id for
+                // requests and show the name in the picker.
+                let display = ["display_name", "name"]
+                    .iter()
+                    .find_map(|field| item[*field].as_str())
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or(id);
                 Some(json!({
                     "id": id,
-                    "name": item["display_name"].as_str().unwrap_or(id),
+                    "name": display,
                     "free": free,
                     "freeStatus": match free {
                         Some(true) => "free",
@@ -2027,20 +1971,21 @@ pub async fn provider_models(State(state): State<AppState>, Path(id): Path<Strin
                     "freeSource": source,
                 }))
             }).collect();
-            // Z.ai's model endpoint omits the free flash models even though
-            // they are callable. Add them so the picker can show free options.
-            if base.contains("z.ai") {
-                for id in ["glm-4.7-flash", "glm-4.5-flash", "glm-4.6v-flash"] {
-                    if let Some(row) = models.iter_mut().find(|row| row["id"] == id) {
-                        row["free"] = json!(true);
-                        row["freeStatus"] = json!("free");
-                        row["freeSource"] = json!("z.ai-free-list");
-                    } else {
-                        models.push(json!({
-                            "id":id,"name":id,"free":true,
-                            "freeStatus":"free","freeSource":"z.ai-free-list"
-                        }));
-                    }
+            // Some hosts omit their free models from /models even though
+            // they are callable (z.ai flash). The registry marks those
+            // rules injectMissing so the picker can show free options.
+            for (id, source) in super::provider_registry::registry()
+                .inject_missing_models(&base, &super::provider_registry::today())
+            {
+                if let Some(row) = models.iter_mut().find(|row| row["id"] == id.as_str()) {
+                    row["free"] = json!(true);
+                    row["freeStatus"] = json!("free");
+                    row["freeSource"] = json!(source);
+                } else {
+                    models.push(json!({
+                        "id":id,"name":id,"free":true,
+                        "freeStatus":"free","freeSource":source
+                    }));
                 }
             }
             Json(json!(models)).into_response()
@@ -2073,158 +2018,6 @@ pub async fn provider_models(State(state): State<AppState>, Path(id): Path<Strin
             }
             error(StatusCode::BAD_GATEWAY, &err.to_string())
         },
-    }
-}
-
-/// A single-shot native tool-calling probe: send one minimal tool schema with
-/// a forced choice and observe whether the provider actually emits a
-/// `tool_calls` block. A 200 without a tool_call is a negative result, not a
-/// pass — promotion to `probed` happens only on observable success
-/// (OpenClaw-style verified onboarding).
-async fn probe_native_tool_call(
-    base: &str,
-    key: &str,
-    model: &str,
-) -> Result<bool, String> {
-    let schema = json!({
-        "type": "function",
-        "function": {
-            "name": "get_server_time",
-            "description": "Returns the current server time as an ISO-8601 string.",
-            "parameters": { "type": "object", "properties": {}, "additionalProperties": false }
-        }
-    });
-    let body = json!({
-        "model": model,
-        "messages": [
-            {"role": "system", "content": "You are a capability probe. When asked, call the provided tool exactly once."},
-            {"role": "user", "content": "What is the current server time? Call the get_server_time tool now."}
-        ],
-        "tools": [schema],
-        "tool_choice": "required",
-        "max_tokens": 256,
-        "stream": false
-    });
-    let client = reqwest::Client::new();
-    let mut request = client
-        .post(format!("{}/chat/completions", base.trim_end_matches('/')))
-        .header("Content-Type", "application/json");
-    if !key.is_empty() {
-        request = request.header("Authorization", format!("Bearer {key}"));
-    }
-    let response = request
-        .json(&body)
-        .timeout(Duration::from_secs(60))
-        .send()
-        .await
-        .map_err(|e| format!("probe 연결 실패: {e}"))?;
-    let status = response.status();
-    let text = response.text().await.unwrap_or_default();
-    if !status.is_success() {
-        return Err(format!("probe 실패 (HTTP {}): {}", status.as_u16(), text.chars().take(200).collect::<String>()));
-    }
-    let parsed: Value = serde_json::from_str(&text)
-        .map_err(|_| "probe 응답을 JSON으로 해석할 수 없습니다.".to_string())?;
-    // Native OpenAI shape: choices[0].message.tool_calls must be a non-empty
-    // array. Legacy function-call format is a single object; treat either as
-    // an emitted call.
-    let emitted = parsed["choices"][0]["message"]["tool_calls"]
-        .as_array()
-        .is_some_and(|calls| !calls.is_empty())
-        || parsed["choices"][0]["message"]["function_call"].is_object();
-    Ok(emitted)
-}
-
-/// Record a probe verdict into the provider record's observed capabilities.
-/// `probedToolCalls` is the lowest-trust layer, so it never overrides an
-/// explicit declaration; it only fills gaps and surfaces what was measured.
-fn record_probe_verdict(
-    state: &AppState,
-    provider_id: &str,
-    model: &str,
-    probed: bool,
-) {
-    let stamp = chrono::Utc::now().to_rfc3339();
-    let _ = state.store.mutate_record("provider", provider_id, Value::Null, |row| {
-        let root = row.as_object_mut().ok_or("프로바이더 레코드 형식 오류")?;
-        let observed = root
-            .entry("observedModelCapabilities".to_string())
-            .or_insert_with(|| json!({}));
-        let entry = observed
-            .as_object_mut()
-            .ok_or("observedModelCapabilities 형식 오류")?
-            .entry(model.to_string())
-            .or_insert_with(|| json!({}));
-        if let Some(obj) = entry.as_object_mut() {
-            obj.insert("probedToolCalls".to_string(), json!(probed));
-            obj.insert("probedAt".to_string(), json!(stamp));
-        }
-        Ok(Vec::new())
-    });
-}
-
-pub async fn probe_tools(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    Json(body): Json<Value>,
-) -> Response {
-    let provider = match state.store.get(crate::kinds::provider::PROVIDER, &id) {
-        Some(record) => record,
-        None => return error(StatusCode::NOT_FOUND, "프로바이더를 찾을 수 없습니다."),
-    };
-    if provider["kind"].as_str() == Some("cli") {
-        return error(StatusCode::BAD_REQUEST, "CLI 프로바이더는 도구 스키마 probe를 지원하지 않습니다.");
-    }
-    let key = body
-        .get("apiKey")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty() && !value.starts_with("••"))
-        .map(str::to_string)
-        .or_else(|| state.read_secret(&format!("provider:{id}")))
-        .unwrap_or_default();
-    let base = crate::engine::gateway::resolved_base_url(&provider);
-    let model = body["model"]
-        .as_str()
-        .filter(|value| !value.is_empty())
-        .or_else(|| provider["model"].as_str())
-        .unwrap_or("")
-        .to_string();
-    if model.is_empty() {
-        return error(StatusCode::BAD_REQUEST, "probe에 모델 ID가 필요합니다.");
-    }
-    match probe_native_tool_call(&base, key.trim(), &model).await {
-        Ok(true) => {
-            record_probe_verdict(&state, &id, &model, true);
-            state.store.audit("model.tool_probe_succeeded",
-                json!({"providerId": id, "model": model}));
-            Json(json!({
-                "ok": true,
-                "probed": true,
-                "model": model,
-                "message": "도구 호출이 실제로 관찰되었습니다. 이 모델은 probed 수준으로 승격됩니다."
-            })).into_response()
-        }
-        Ok(false) => {
-            record_probe_verdict(&state, &id, &model, false);
-            state.store.audit("model.tool_probe_negative",
-                json!({"providerId": id, "model": model}));
-            Json(json!({
-                "ok": false,
-                "probed": false,
-                "model": model,
-                "message": "연결은 정상이지만 도구가 호출되지 않았습니다. 네이티브 도구 호출이 지원되지 않을 수 있습니다."
-            })).into_response()
-        }
-        Err(message) => {
-            state.store.audit("model.tool_probe_failed",
-                json!({"providerId": id, "model": model, "error": message}));
-            Json(json!({
-                "ok": false,
-                "probed": false,
-                "model": model,
-                "message": format!("도구 probe 실패: {message}")
-            })).into_response()
-        }
     }
 }
 

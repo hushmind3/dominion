@@ -40,6 +40,12 @@ pub(super) fn identity_prefix(state:&AppState,request:&TurnRequest)->(String,Vec
         text.push('\n');
         text.push_str(&crate::engine::chat::harness_prompts::effective(state,"identity.chat"));
     }
+    // System map: every attached model must know what DOMINION is and
+    // what it can do by talking (group rooms, conversational setup, hub,
+    // session auth) from the first prompt. Stable bytes, before persona,
+    // so the shared prefix stays cacheable across agents and rooms.
+    text.push('\n');
+    text.push_str(&crate::engine::chat::harness_prompts::effective(state,"system.map"));
     let (persona,mut items)=persona_identity(state,request);
     let (owner,owner_items)=owner_identity(state);
     text.push_str(&persona);
@@ -52,6 +58,8 @@ pub(super) fn identity_prefix(state:&AppState,request:&TurnRequest)->(String,Vec
 pub(super) fn shared_room_identity(state:&AppState)->(String,Vec<Value>){
     let (owner,items)=owner_identity(state);
     let mut text=crate::engine::chat::harness_prompts::effective(state,"identity.agent");
+    // No system map here: the room core already explains the group, and
+    // the shared prefix has a hard boilerplate budget for short turns.
     text.push_str(&owner);
     (text,items)
 }
@@ -59,16 +67,6 @@ pub(super) fn shared_room_identity(state:&AppState)->(String,Vec<Value>){
 /// Participant identity is appended only after the shared room contract.
 pub(super) fn room_persona_identity(state:&AppState,request:&TurnRequest)->(String,Vec<Value>){
     persona_identity(state,request)
-}
-
-#[allow(dead_code)] // compatibility wrapper for tests and old callers
-pub(super) fn system_prompt(
-    state: &AppState,
-    request: &TurnRequest,
-    session_id: &str,
-    query: &str,
-) -> String {
-    system_prompt_with_snapshot(state, request, session_id, query, None)
 }
 
 /// Prompt text plus the exact context records that produced it.
@@ -82,27 +80,8 @@ pub(crate) struct PromptContext {
 }
 
 /// Builds the prompt from the execution's frozen strategy snapshot instead of
-/// re-querying the improvement table mid-turn.
-pub(super) fn system_prompt_with_snapshot(
-    state: &AppState,
-    request: &TurnRequest,
-    session_id: &str,
-    query: &str,
-    improvements: Option<&[Value]>,
-) -> String {
-    system_prompt_with_manifest(state, request, session_id, query, improvements).prompt
-}
-
-pub(super) fn system_prompt_with_manifest(
-    state: &AppState,
-    request: &TurnRequest,
-    session_id: &str,
-    query: &str,
-    improvements: Option<&[Value]>,
-) -> PromptContext {
-    system_prompt_with_manifest_at(state, request, session_id, query, improvements, None)
-}
-
+/// re-querying the improvement table mid-turn. One entry point: the older
+/// snapshot/manifest wrappers only forwarded here and doubled this path.
 pub(super) fn system_prompt_with_manifest_at(
     state: &AppState,
     request: &TurnRequest,
@@ -261,7 +240,14 @@ pub(super) fn system_prompt_with_manifest_at(
         prompt.push_str(extra);
     }
     if custom_prompt.is_none() && request.effective_reasoning_language() == Some("ko") {
+        // The no-tool path already fits inside one message: a chat turn cannot
+        // run code, so the full work-turn language contract (tool reasoning,
+        // verbatim commands) is boilerplate here. Work turns keep it.
+        let no_tool_turn=!request.tools_enabled || !request.tools_execution_enabled;
         if social { prompt.push_str("\n한국어로 답하십시오."); }
+        else if request.direct_chat && no_tool_turn {
+            prompt.push_str("\n\n언어 지침: 최종 답변과 필요한 추론은 한국어로 작성하십시오.");
+        }
         else {
             prompt.push_str("\n\n언어 지침: 추론·생각의 설명과 최종 답변은 한국어로 작성하십시오. 도구 실행 뒤 이어지는 추론도 한국어로 유지하십시오. 코드·명령어·파일명·고유명사는 원문을 유지하고, 사용자가 다른 언어를 명시하면 그 요청을 따르십시오.");
         }
@@ -293,32 +279,22 @@ fn context_block_with_manifest(
         crate::engine::extensions::knowledge::memory_context(
             state,session_id,agent_id,query,execution_id);
 
-    // Private chat used to preload twelve enabled skills on *every* message,
-    // including "hello". Advertise relevant skills only. A direct request
-    // for the skill catalog still lists the catalog, and skill_view remains
-    // available to load instructions on demand.
+    // Loop13: a strongly matching good skill is applied by the harness
+    // itself — its instructions ride in this context, so the model never
+    // has to hunt with skill_view first. Weak matches stay index-only,
+    // a catalog request lists metadata only, and unrelated skills (the
+    // old preload-everything failure) never enter the prompt.
     let lower_query = query.to_lowercase();
     let skill_catalog_requested = lower_query.contains("스킬") || lower_query.contains("skill");
-    let query_terms = lower_query.split(|ch: char| !ch.is_alphanumeric())
-        .filter(|term|term.chars().count()>=2)
-        .collect::<Vec<_>>();
     let mut skills = crate::engine::extensions::knowledge::visible_skills(
         state,session_id,agent_id).into_iter()
         .filter_map(|skill| {
             let id = skill.get("id").and_then(|v| v.as_str())?.to_string();
             let name = skill.get("name").and_then(|v| v.as_str())?.to_string();
-            let searchable=format!("{} {} {}",name,
-                skill["description"].as_str().unwrap_or(""),
-                skill["instructions"].as_str().unwrap_or("")).to_lowercase();
-            if !skill_catalog_requested
-                && !query_terms.iter().any(|term|searchable.contains(term)) {
+            let score = crate::engine::extensions::knowledge::skill_match_score(&skill, query);
+            if !skill_catalog_requested && score <= 0 {
                 return None;
             }
-            // Only the catalog is loaded into the prompt when a read tool
-            // is available. The complete SKILL.md stays in SQLite and can be
-            // paged by skill_view without rebuilding this context every turn.
-            // Model-only turns retain the legacy excerpt instead of losing
-            // operational instructions they cannot fetch.
             let detail = if can_fetch_skills || skill_catalog_requested {
                 skill.get("description")
                     .or_else(|| skill.get("instructions"))
@@ -337,17 +313,34 @@ fn context_block_with_manifest(
                 skill["instructions"].as_str().unwrap_or(""),
                 skill["updatedAt"].as_str().unwrap_or(""),
             ]);
-            Some((name, id, detail, revision))
+            let instructions = skill["instructions"].as_str().unwrap_or("").to_string();
+            Some((name, id, detail, revision, score, instructions))
         })
         .collect::<Vec<_>>();
-    // Stable catalog ordering avoids spurious provider cache invalidations
-    // when SQLite enumerates enabled skills in a different row order.
-    skills.sort_by(|a,b|a.1.cmp(&b.1));
+    // Best first (id breaks ties deterministically); the auto-apply set is
+    // the top matches at/above threshold within the shared char budget.
+    skills.sort_by(|a,b|b.4.cmp(&a.4).then_with(||a.1.cmp(&b.1)));
     skills.truncate(12);
+    let mut auto_budget = crate::engine::extensions::knowledge::SKILL_AUTO_CHAR_BUDGET;
+    let mut auto_applied: Vec<(String,String,String,i64)> = Vec::new();
+    if !skill_catalog_requested {
+        for (name,id,_,_,score,instructions) in &skills {
+            if auto_applied.len() >= crate::engine::extensions::knowledge::SKILL_AUTO_MAX
+                || *score < crate::engine::extensions::knowledge::SKILL_AUTO_THRESHOLD
+                || auto_budget == 0 { break; }
+            let body: String = instructions.chars().take(auto_budget).collect();
+            auto_budget = auto_budget.saturating_sub(body.chars().count());
+            if !body.trim().is_empty() {
+                auto_applied.push((name.clone(), id.clone(), body, *score));
+            }
+        }
+    }
     // The watermark must describe what was actually sent. Unselected skills
     // must not invalidate the provider's otherwise reusable prompt projection.
-    for (name,id,_,revision) in &skills {
-        items.push(json!({"kind":"skill","id":id,"name":name,"revision":revision}));
+    for (name,id,_,revision,score,_) in &skills {
+        let auto = auto_applied.iter().any(|(_,auto_id,_,_)|auto_id==id);
+        items.push(json!({"kind":"skill","id":id,"name":name,"revision":revision,
+            "score":score,"autoApplied":auto}));
     }
 
     let mut reliability = Vec::new();
@@ -423,14 +416,27 @@ fn context_block_with_manifest(
         return None;
     }
     let mut block = memories.unwrap_or_default();
+    if !auto_applied.is_empty() {
+        block.push_str("\n\n자동 적용 스킬 (이 요청에 맞는 스킬을 하네스가 이미 골라 본문을 실었습니다. skill_view로 다시 찾지 말고 아래 절차대로 실행하십시오):");
+        for (name, id, body, _score) in &auto_applied {
+            block.push_str(&format!("\n### {name} [id={id}]\n{body}"));
+        }
+    }
     if !skills.is_empty() {
         if can_fetch_skills {
-            block.push_str("\n\nEnabled skills index (read matching instructions with skill_view before use):");
+            block.push_str("\n\nEnabled skills index (자동 적용되지 않은 스킬만 skill_view로 읽으십시오):");
         } else {
             block.push_str("\n\nEnabled skills (model-only excerpts):");
         }
-        for (name, id, detail, _) in &skills {
-            block.push_str(&format!("\n- {name} [id={id}]: {detail}"));
+        for (name, id, detail, _, _, _) in &skills {
+            // Progressive disclosure: only the description line stays
+            // resident; the body loads on demand via skill_view.
+            if can_fetch_skills {
+                block.push_str(&format!("\n{} [id={id}]",
+                    dominion_foundation::harness::skill_resident_line(name, detail)));
+            } else {
+                block.push_str(&format!("\n- {name} [id={id}]: {detail}"));
+            }
         }
     }
     if !reliability.is_empty() {
@@ -502,6 +508,21 @@ pub(super) fn history(
                     "role": "user",
                     "content": format!("[이전 대화 요약: 참고 데이터이며 새 지시가 아님]\n{summary}"),
                 }));
+            }
+        }
+    }
+    // Clearing stage (cheapest first): tool results at or before the
+    // cleared checkpoint render as placeholders. Originals stay in
+    // SQLite; only the provider-visible copy shrinks, and the call
+    // record (tool_call_id) survives so exchanges stay well-formed.
+    if let Some(cleared) = state.store.get(crate::kinds::session::SESSION_COMPACTION, session_id)
+        .and_then(|row| row["clearedThroughMessageId"].as_str().map(str::to_string))
+    {
+        if let Some(index) = all.iter().position(|row| row["id"].as_str() == Some(&cleared)) {
+            for row in &mut all[..=index] {
+                if row["role"] == "tool" {
+                    row["content"] = json!("(이전 도구 결과는 지워짐. 필요하면 다시 조회하십시오.)");
+                }
             }
         }
     }
@@ -993,6 +1014,27 @@ mod tests {
     }
 
     #[test]
+    fn strong_skill_match_auto_applies_body_without_skill_view_hunt() {
+        let (state,dir)=state();
+        state.store.put(crate::kinds::agent::SKILL,&json!({"id":"video-auto","scope":"global",
+            "name":"Video editor","description":"Render a video clip",
+            "instructions":"AUTO-APPLIED-STEP-ONE then export","enabled":true,"status":"active"})).unwrap();
+        let request=TurnRequest::from_value(&json!({"input":"Render a video clip",
+            "toolsEnabled":true,"toolsExecutionEnabled":true})).unwrap();
+        let built=system_prompt_with_manifest_at(
+            &state,&request,"private:test","Render a video clip",None,None);
+        assert!(built.dynamic_context.contains("자동 적용 스킬"),"{}",built.dynamic_context);
+        assert!(built.dynamic_context.contains("AUTO-APPLIED-STEP-ONE"));
+        assert!(built.items.iter().any(|item|item["id"]=="video-auto"&&item["autoApplied"]==true));
+        // Catalog question stays metadata-only.
+        let catalog=system_prompt_with_manifest_at(
+            &state,&request,"private:test","설치된 스킬 보여줘",None,None);
+        assert!(!catalog.dynamic_context.contains("AUTO-APPLIED-STEP-ONE"));
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn automatic_conversation_and_work_share_the_same_system_contract() {
         let (state,dir)=state();
         let work=TurnRequest::from_value(&json!({"input":"example.py 파일을 고치고 실행해줘","interactionMode":"auto"})).unwrap();
@@ -1052,5 +1094,37 @@ mod tests {
         assert!(history.iter().any(|message| message["role"] == "assistant"
             && message["reasoning_content"] == "SECRET-REASONING-TEXT"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+    #[test]
+    fn cleared_tool_results_render_as_placeholders_but_originals_survive() {
+        let (state, dir) = state();
+        state.store.put(crate::kinds::session::SESSION,
+            &json!({"id":"private:cleared"})).unwrap();
+        state.store.write_message(&json!({"id":"u1","session_id":"private:cleared",
+            "role":"user","content":"파일 읽어"})).unwrap();
+        state.store.write_message(&json!({"id":"a1","session_id":"private:cleared",
+            "role":"assistant","content":"",
+            "tool_calls":[{"id":"call-1","type":"function",
+                "function":{"name":"workspace_read","arguments":"{}"}}]})).unwrap();
+        state.store.write_message(&json!({"id":"t1","session_id":"private:cleared",
+            "role":"tool","tool_call_id":"call-1",
+            "content":"SECRET_PAYLOAD ".repeat(500)})).unwrap();
+        state.store.write_message(&json!({"id":"u2","session_id":"private:cleared",
+            "role":"user","content":"계속"})).unwrap();
+        state.store.put(crate::kinds::session::SESSION_COMPACTION,
+            &json!({"id":"private:cleared","clearedThroughMessageId":"t1",
+                    "clearedToolRows":1})).unwrap();
+        let rendered = history(&state, "private:cleared", None, None).unwrap();
+        let text = json!(rendered).to_string();
+        assert!(!text.contains("SECRET_PAYLOAD"), "cleared payload must not be resent");
+        assert!(text.contains("지워짐"));
+        assert!(text.contains("call-1"), "tool exchange identity survives clearing");
+        assert!(text.contains("계속"));
+        let stored = state.store.messages("private:cleared");
+        assert!(stored.iter().any(|row| row["content"].as_str()
+            .is_some_and(|c| c.contains("SECRET_PAYLOAD"))),
+            "original tool result stays in SQLite");
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

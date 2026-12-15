@@ -1,5 +1,5 @@
 //! Database replacement, restore durability and online snapshots.
-use super::{Store, fresh_cache_epoch};
+use super::{Store, fresh_cache_epoch, SCHEMA_VERSION};
 use rusqlite::{params, Connection};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -27,6 +27,16 @@ impl Store {
             let integrity:String=candidate.query_row("PRAGMA quick_check",[],|row|row.get(0))
                 .map_err(|error|error.to_string())?;
             if integrity!="ok" {return Err(format!("restore SQLite integrity: {integrity}"));}
+            // Replacement must not bypass the downgrade guard that open()
+            // enforces: a newer snapshot restored into an older build would
+            // be silently misread.
+            let version:i64=candidate.query_row("PRAGMA user_version",[],|row|row.get(0))
+                .map_err(|error|error.to_string())?;
+            if version>SCHEMA_VERSION {
+                return Err(format!(
+                    "restore schema version {version} is newer than supported {SCHEMA_VERSION}; upgrade DOMINION instead of restoring it with an older build"
+                ));
+            }
         }
         let mut guard=self.conn.lock().map_err(|error|error.to_string())?;
         let busy:i64=guard.query_row("PRAGMA wal_checkpoint(TRUNCATE)",[],|row|row.get(0))
@@ -77,12 +87,23 @@ impl Store {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
-        let _ = std::fs::remove_file(path);
-        let target = path.to_string_lossy().to_string();
+        // Never delete the previous backup before the new one exists:
+        // stage beside the target and rename only after VACUUM succeeds,
+        // so a failed backup leaves the last good snapshot intact.
+        let staging = path.with_extension("backup-staging.tmp");
+        let _ = std::fs::remove_file(&staging);
+        let target = staging.to_string_lossy().to_string();
         let conn = self.conn.lock().unwrap();
-        conn.execute("VACUUM INTO ?1", params![target])
-            .map_err(|error| format!("backup failed: {error}"))?;
+        let vacuum = conn.execute("VACUUM INTO ?1", params![target]);
         drop(conn);
+        if let Err(error) = vacuum {
+            let _ = std::fs::remove_file(&staging);
+            return Err(format!("backup failed: {error}"));
+        }
+        std::fs::OpenOptions::new().read(true).write(true).open(&staging)
+            .and_then(|file| file.sync_all())
+            .map_err(|error| error.to_string())?;
+        std::fs::rename(&staging, path).map_err(|error| error.to_string())?;
         std::fs::metadata(path)
             .map(|meta| meta.len())
             .map_err(|error| error.to_string())

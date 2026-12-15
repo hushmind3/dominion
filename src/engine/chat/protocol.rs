@@ -68,6 +68,43 @@ pub(super) async fn tool_manual(state: &crate::state::AppState, native: &[Value]
 
 // Parses text-based tool calls used by small models and `toolMode: compat`.
 
+/// A text-protocol tool request separated from the answer it arrived in.
+/// `cleaned` never contains a protocol block, so a request that cannot be
+/// executed is never shown to the owner as raw JSON.
+#[derive(Debug, Default)]
+pub struct TextToolCalls {
+    pub cleaned: String,
+    /// Calls whose tool was offered for this round and may be executed.
+    pub executable: Vec<(String, String)>,
+    /// Tools the model asked for but this round did not offer (deduplicated).
+    pub unoffered: Vec<String>,
+}
+
+/// Splits text-protocol calls into executable and refused requests while
+/// removing every protocol block from the visible answer. Native tool modes
+/// are covered too: a relayed or smaller model can emit the text form even
+/// when native calls are configured, and its JSON must not reach the screen.
+/// `explicit_only` keeps an ordinary answer's fenced or bare JSON out of the
+/// tool path while still honoring an explicit `<tool_call>`/DSML block.
+pub fn split_text_tool_calls(
+    content: &str,
+    known: &std::collections::HashSet<String>,
+    explicit_only: bool,
+) -> TextToolCalls {
+    if explicit_only && !content.contains("<tool_call>") && !content.contains("invoke name=\"") {
+        return TextToolCalls { cleaned: content.trim().to_string(), ..TextToolCalls::default() };
+    }
+    let (requested, _) = parse_text_tool_calls(content);
+    let (executable, cleaned) = parse_text_tool_calls_known(content, known);
+    let mut unoffered: Vec<String> = Vec::new();
+    for (name, _) in requested {
+        if !known.contains(&name) && !unoffered.contains(&name) {
+            unoffered.push(name);
+        }
+    }
+    TextToolCalls { cleaned, executable, unoffered }
+}
+
 pub fn parse_text_tool_calls(content: &str) -> (Vec<(String, String)>, String) {
     parse_text_tool_calls_known(content, &std::collections::HashSet::new())
 }

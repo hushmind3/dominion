@@ -34,7 +34,7 @@ const collections=collectionSource.match(/pub const COLLECTIONS:[^=]+=\s*&\[([\s
 if(collections) for(const [,kind] of collections[1].matchAll(/"([^"]+)"/g)){
  for(const method of ['GET','POST'])routes.push({path:'/api/'+kind,method})
  for(const method of ['GET','POST','DELETE'])routes.push({path:'/api/'+kind+'/:id',method})
- routes.push({path:'/api/'+kind+'/:id/:action',method:'POST'})
+ if(kind==='memories')routes.push({path:'/api/'+kind+'/:id/:action',method:'POST'})
 }
 const DYNAMIC='__DYNAMIC__'
 function resolve(node,bindings,seen=new Set()){
@@ -76,6 +76,8 @@ test('frontend API calls resolve against Rust router and collection methods',t=>
   'web/src/components/UI.tsx get','web/src/hooks/useRemote.ts get',
   'web/src/pages/extensions/SdkExtensionsPanel.tsx useRemote',
   'web/src/pages/extensions/SdkExtensionsPanel.tsx post','web/src/pages/extensions/SdkExtensionsPanel.tsx del',
+  'web/src/pages/extensions/sdkExtensionsParts.tsx useRemote',
+  'web/src/pages/extensions/sdkExtensionsParts.tsx post','web/src/pages/extensions/sdkExtensionsParts.tsx del',
   'web/src/pages/memory/LearningRecords.tsx useRemote',
   'web/src/pages/extensions/catalog/artwork.ts apiFetch',
   'web/src/components/TeamActivity.tsx get',
@@ -138,6 +140,8 @@ test('frontend API calls resolve against Rust router and collection methods',t=>
   ['/api/extensions/apps/:id/requests/:request/review','POST'],
   ['/api/extensions/apps/:id/requests/:request/publish','POST'],
   ['/api/extensions/apps/:id/requests/:request/artifacts','POST'],
+  ['/api/extensions/apps/:id/package','GET'],['/api/extensions/apps/:id/package','POST'],
+  ['/api/extensions/apps/:id/package','DELETE'],
   ['/api/experience','GET'],['/api/improvements','GET'],['/api/improvements/:id/:action','POST'],
  ]
  if(existsSync(join(root,'web/src/components/TeamActivity.tsx'))){

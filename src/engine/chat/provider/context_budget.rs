@@ -179,6 +179,105 @@ pub(super) fn clip_tool_for_provider(text: &str, allowed_encoded_chars: usize) -
 /// Keep recent observations and all writes/errors intact. Older large reads
 /// are reduced only near a declared context limit AND when the reduction is
 /// large enough to justify losing a prompt-cache prefix.
+/// Which older tool observations may be reduced when a route fills up, and how.
+/// Only reads are listed: a write receipt, an approval and an error stay exact.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReadCompaction {
+    /// Free text/log output: keep the head and the tail.
+    Plain,
+    /// JSON observations (browser snapshots, GitHub payloads): keep every
+    /// identifier and shorten long prose instead of cutting the document.
+    Structured,
+}
+
+fn compactable_read(tool: &str) -> Option<ReadCompaction> {
+    match tool {
+        "workspace_read" | "workspace_read_range" | "workspace_list" | "file_read"
+        | "file_list" | "web_search" | "http_fetch" => Some(ReadCompaction::Plain),
+        // A browser snapshot's element indices and a GitHub payload's paths,
+        // SHAs and numbers are what a later action needs: they survive.
+        "browser_control" | "github_api" | "github_file_read" | "github_repositories" => {
+            Some(ReadCompaction::Structured)
+        }
+        _ => None,
+    }
+}
+
+/// Per-tool length a single JSON string may keep before it is shortened.
+fn structured_string_limit(tool: &str) -> usize {
+    match tool {
+        "browser_control" => 160,
+        _ => 400,
+    }
+}
+
+fn truncate_chars(text: &str, limit: usize) -> String {
+    let total = text.chars().count();
+    if total <= limit { return text.to_owned(); }
+    let kept: String = text.chars().take(limit).collect();
+    format!("{kept}…[{total} chars]")
+}
+
+/// Shorten long string values while keeping every key, number, boolean and
+/// array element. A string that itself holds JSON (`github_api.body`) becomes
+/// that structure, so identifiers in a nested GitHub payload stay readable
+/// instead of being escaped behind a blind cut.
+fn shrink_json_strings(value: &mut Value, limit: usize, depth: usize) {
+    let taken = std::mem::take(value);
+    *value = shrink_json_value(taken, limit, depth);
+}
+
+fn shrink_json_value(value: Value, limit: usize, depth: usize) -> Value {
+    match value {
+        Value::String(text) => {
+            if text.chars().count() <= limit { return Value::String(text); }
+            if depth < 3 {
+                if let Ok(nested) = serde_json::from_str::<Value>(&text) {
+                    if nested.is_object() || nested.is_array() {
+                        return shrink_json_value(nested, limit, depth + 1);
+                    }
+                }
+            }
+            Value::String(truncate_chars(&text, limit))
+        }
+        Value::Array(items) => Value::Array(
+            items.into_iter().map(|item| shrink_json_value(item, limit, depth)).collect(),
+        ),
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .map(|(key, item)| (key, shrink_json_value(item, limit, depth)))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
+fn structured_compaction(
+    tool: &str, call_id: &str, content: &str,
+) -> Option<String> {
+    let mut value: Value = serde_json::from_str(content).ok()?;
+    shrink_json_strings(&mut value, structured_string_limit(tool), 0);
+    Some(format!(
+        "[Older {tool} result compacted, call={call_id}, original_chars={}. \
+         Element indices, paths, SHAs and other identifiers are preserved; \
+         long text values are shortened. The full observation remains in \
+         durable execution history.]\n{value}",
+        content.chars().count(),
+    ))
+}
+
+fn plain_compaction(tool: &str, call_id: &str, content: &str) -> String {
+    let begin: String = content.chars().take(240).collect();
+    let end: String = content.chars().rev().take(120).collect::<Vec<_>>()
+        .into_iter().rev().collect();
+    format!(
+        "[Older {tool} result compacted, call={call_id}, original_chars={}. \
+         Original observation remains in durable execution history; \
+         re-read if exact bytes are needed.]\n{begin}\n…\n{end}",
+        content.chars().count(),
+    )
+}
+
 pub(super) fn edit_stale_read_context(messages: &mut [Value], capacity: usize, schema_chars: usize) -> usize {
     if capacity < 4096 { return 0; }
     let mut total = fixed_prompt_chars(messages)
@@ -224,10 +323,7 @@ pub(super) fn edit_stale_read_context(messages: &mut [Value], capacity: usize, s
         if recent <= 3 { continue; }
         let Some(id) = message["tool_call_id"].as_str() else { continue; };
         let Some(tool) = names_by_result.get(&index) else { continue; };
-        if !matches!(tool.as_str(), "workspace_read" | "workspace_read_range"
-            | "workspace_list" | "file_read" | "file_list" | "web_search" | "http_fetch") {
-            continue;
-        }
+        let Some(compaction) = compactable_read(tool) else { continue; };
         let Some(content) = message["content"].as_str() else { continue; };
         let size = escaped_content_chars(content);
         if size < 2400 || content.starts_with("Error:")
@@ -235,15 +331,11 @@ pub(super) fn edit_stale_read_context(messages: &mut [Value], capacity: usize, s
                 value.get("error").is_some() || value.get("ok") == Some(&json!(false))) {
             continue;
         }
-        let begin: String = content.chars().take(240).collect();
-        let end: String = content.chars().rev().take(120).collect::<Vec<_>>()
-            .into_iter().rev().collect();
-        let compact = format!(
-            "[Older {tool} result compacted, call={id}, original_chars={}. \
-             Original observation remains in durable execution history; \
-             re-read if exact bytes are needed.]\n{begin}\n…\n{end}",
-            content.chars().count(),
-        );
+        let compact = match compaction {
+            ReadCompaction::Structured => structured_compaction(tool, id, content)
+                .unwrap_or_else(|| plain_compaction(tool, id, content)),
+            ReadCompaction::Plain => plain_compaction(tool, id, content),
+        };
         let saving = size.saturating_sub(escaped_content_chars(&compact));
         if saving > 1000 { candidates.push((index, compact, saving)); }
     }

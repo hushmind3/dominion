@@ -5,6 +5,7 @@ import {useProviderModels} from '../hooks/useProviderModels'
 import {isFreeModel} from '../utils/modelFree'
 import {useAnchoredPanel} from '../hooks/useAnchoredPanel'
 import {t,useLocale} from '../i18n'
+import {tx} from '../i18n/uiExtra'
 
 type Catalogue = ReturnType<typeof useProviderModels>
 
@@ -95,8 +96,8 @@ export function ModelPicker({
           className
         }
       >
-        <span className={'truncate ' + (value ? '' : 'text-muted')}>
-          {value || placeholder}
+        <span className={'truncate ' + (value ? '' : 'text-muted')} title={value || undefined}>
+          {value ? (models.find((model) => model.id === value)?.name || value) : placeholder}
         </span>
         <ChevronDown size={13} className="shrink-0 text-muted" />
       </button>
@@ -149,7 +150,7 @@ export function ModelPicker({
               )}
             </div>
 
-            {models.some(model=>model.catalogStale)&&<p role="status" className="px-3 py-2 text-ui-tiny text-amber-700">최근 저장된 모델 목록입니다. 새로고침으로 현재 계정 목록을 확인하세요.</p>}
+            {models.some(model=>model.catalogStale)&&<p role="status" className="px-3 py-2 text-ui-tiny text-status-warning-ink">{tx('model.staleList')}</p>}
             <div ref={list} id={listId} role="listbox" aria-label={ariaLabel} className="min-h-0 max-h-[min(58vh,320px)] overflow-y-auto overscroll-contain p-1">
               {loading && (
                 <div className="flex items-center gap-2 px-3 py-4 text-ui-xs text-muted">
@@ -157,7 +158,7 @@ export function ModelPicker({
                 </div>
               )}
               {!loading && error && (
-                <div className="px-3 py-4 text-ui-xs text-rose-600">{error}<button type="button" className="ml-2 underline" onClick={()=>void (catalogue??ownCatalogue).reload()}>{t('picker.retry')}</button></div>
+                <div className="px-3 py-4 text-ui-xs text-status-danger">{error}<button type="button" className="ml-2 underline" onClick={()=>void (catalogue??ownCatalogue).reload()}>{t('picker.retry')}</button></div>
               )}
               {!loading &&
                 !error &&
@@ -175,9 +176,11 @@ export function ModelPicker({
                       (index===active||model.id === value ? 'bg-status-danger-surface text-brand-hover' : 'text-ink-soft')
                     }
                   >
-                    <span className="min-w-0 flex-1 truncate">{model.id}</span>
+                    <span className="min-w-0 flex-1 truncate" title={model.id}>
+                      {model.name && model.name !== model.id ? model.name : model.id}
+                    </span>
                     {isFreeModel(model) && (
-                      <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-ui-micro font-semibold text-emerald-700">
+                      <span className="shrink-0 rounded bg-status-success-surface px-1.5 py-0.5 text-ui-micro font-semibold text-status-success">
                         {t('picker.free')}
                       </span>
                     )}
@@ -218,10 +221,7 @@ export function ModelPicker({
                 />
                 {t('picker.freeOnly')}
               </label>
-              <button type="button" aria-label="모델 목록 새로고침" title="모델 목록 새로고침" disabled={loading} onClick={()=>void (catalogue??ownCatalogue).reload()} className="rounded p-1 hover:bg-surface-warm disabled:opacity-50"><RefreshCw size={12} className={loading?'animate-spin':''}/></button>
-              <span>
-                {t('picker.count', { shown: filtered.length, total: models.length })}
-              </span>
+              <button type="button" aria-label={tx('model.refreshList')} title={tx('model.refreshList')} disabled={loading} onClick={()=>void (catalogue??ownCatalogue).reload()} className="rounded p-1 hover:bg-surface-warm disabled:opacity-50"><RefreshCw size={12} className={loading?'animate-spin':''}/></button>
             </div>
           </div>,
           document.body,

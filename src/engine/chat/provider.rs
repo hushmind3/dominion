@@ -13,6 +13,8 @@ mod compat;
 mod anthropic;
 #[path = "provider/codex.rs"]
 mod codex;
+#[path = "provider/stream_common.rs"]
+mod stream_common;
 
 use context_budget::{input_char_capacity, fixed_prompt_chars, normalize_assistant_reasoning, order_tool_exchanges, preserve_reflection_history, validate_wire_context, escaped_content_chars, fit_tool_context};
 #[cfg(test)]
@@ -25,7 +27,12 @@ use anthropic::{anthropic_message_text, stream_anthropic_once};
 use codex::stream_codex_once;
 #[cfg(test)]
 use codex::{codex_tools, codex_input, codex_ws_persistent_input};
-pub(super) use codex::{codex_function_call_item, codex_tool_calls, codex_terminal_error};
+pub(super) use codex::{apply_codex_usage, codex_function_call_item, codex_tool_calls,
+    codex_terminal_error, merge_codex_tool_calls};
+pub(super) use stream_common::{audit_context_edit, drive_sse_stream, ensure_not_cancelled,
+    ensure_response_within_limit, flush_pending_text, http_call_error, mark_first_delta,
+    push_reasoning_delta, push_text_delta, record_chat_usage, record_chat_usage_tokens,
+    tool_schema_chars, SseFlow, SseStep, CANCELLED_MESSAGE};
 
 const TEXT_TOOL_OPEN: &str = "<tool_call>";
 const TEXT_TOOL_CLOSE: &str = "</tool_call>";
@@ -212,7 +219,10 @@ pub(crate) fn select_provider(
         reasoning_protocol: route.reasoning_protocol,
         local: route.local,
         context_tokens: route.context_tokens,
-        max_output_tokens: route.max_output_tokens,
+        max_output_tokens: match (route.max_output_tokens, request.max_output_tokens) {
+            (Some(route_cap), Some(turn_cap)) => Some(route_cap.min(turn_cap)),
+            (route_cap, turn_cap) => turn_cap.or(route_cap),
+        },
         requests_per_minute: route.requests_per_minute,
         kind: route.kind,
         account_id: route.account_id,
@@ -253,6 +263,10 @@ pub(super) fn apply_reasoning_options(
             }
             if let Some(thinking)=thinking.or_else(||(effort==Some("none")).then_some(false)) {
                 config.insert("enable_thinking".into(),json!(thinking));
+                // Ollama reads its own `think` flag; llama.cpp and the other
+                // template servers ignore it. Send it only for an explicit
+                // off so a non-thinking model is never asked to think.
+                if !thinking { body["think"] = json!(false); }
             }
             if !config.is_empty(){body["chat_template_kwargs"]=json!(config);}
         }else if let Some(effort)=effort {body["reasoning_effort"]=json!(effort);}
@@ -431,8 +445,7 @@ async fn fallback_candidates(
     // A device relay is bound to one machine and one model.
     if is_device_relay_model(&primary.model) { return Vec::new(); }
     let fixed_chars = fixed_prompt_chars(messages);
-    let native_schema_chars = tools.iter()
-        .map(|tool| tool.to_string().chars().count()).sum::<usize>();
+    let native_schema_chars = tool_schema_chars(tools);
     let compat_schema_chars = if tools.is_empty() {
         0
     } else {
@@ -449,7 +462,7 @@ async fn fallback_candidates(
         .session_id
         .as_deref()
         .and_then(|session_id| room_route_keys(state, session_id));
-    crate::engine::gateway::ordered_alternatives(state, &primary.id)
+    crate::engine::gateway::ordered_alternatives_for(state, &primary.id, &primary.model)
         .into_iter()
         .filter_map(|mut route| {
             let record=state.store.get(crate::kinds::provider::PROVIDER,&route.id)?;
@@ -579,9 +592,7 @@ pub(super) async fn stream_completion(
     let mut failed = Vec::new();
 
     for candidate in candidates {
-        if state.is_cancelled(session_id) {
-            return Err("실행이 중단되었습니다.".into());
-        }
+        ensure_not_cancelled(state, session_id)?;
         let (relay, mut relay_rx) = tokio::sync::mpsc::unbounded_channel();
         let candidate_started = std::time::Instant::now();
         let (result, exposed) = {
@@ -714,82 +725,8 @@ mod tests;
 #[path = "provider/final_chat_message_tests.rs"]
 mod final_chat_message_tests;
 #[cfg(test)]
-mod fallback_privacy_tests {
-    use super::*;
-    use crate::{config::Config,db::Store,vault::Vault};
-    fn setup()->(AppState,std::path::PathBuf){
-        let dir=std::env::temp_dir().join(format!("dominion-fallback-boundary-{}",uuid::Uuid::new_v4()));
-        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
-        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),Vault::open(&cfg.key_path()));
-        (state,dir)
-    }
-    #[tokio::test]
-    async fn keyless_local_failure_does_not_export_to_remote_or_credentialed_api(){
-        let (state,dir)=setup();
-        for (id,url,model) in [
-            ("local","http://127.0.0.1:1234/v1","offline"),
-            ("another-local","http://127.0.0.1:4321/v1","local"),
-            ("remote-free","https://free.example/v1","free"),
-            ("remote-keyed","https://paid.example/v1","paid"),
-        ]{
-            state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":id,"name":id,"baseUrl":url,
-                "model":model,"enabled":true,"toolMode":"native"})).unwrap();
-        }
-        state.save_secret("provider:remote-keyed","secret");
-        // The UI can mark a public URL as local for GPU concurrency, but this
-        // cannot bypass the actual destination boundary.
-        let mut disguised=state.store.get(crate::kinds::provider::PROVIDER,"remote-free").unwrap();
-        disguised["local"]=json!(true);
-        state.store.put(crate::kinds::provider::PROVIDER,&disguised).unwrap();
-        let request=TurnRequest::from_value(&json!({"input":"private note",
-            "providerId":"local","toolsEnabled":false})).unwrap();
-        let primary=select_provider(&state,&request,&json!({"id":"session"})).unwrap();
-        let candidates=fallback_candidates(&state,&primary,&request,&[],&[]).await;
-        assert_eq!(candidates.iter().map(|candidate|candidate.id.as_str())
-            .collect::<Vec<_>>(),vec!["another-local"]);
-        let mut origin=state.store.get(crate::kinds::provider::PROVIDER,"local").unwrap();
-        origin["allowRemoteFallback"]=json!(true);
-        state.store.put(crate::kinds::provider::PROVIDER,&origin).unwrap();
-        let remote=fallback_candidates(&state,&primary,&request,&[],&[]).await;
-        assert!(remote.iter().any(|candidate|candidate.id=="remote-free"));
-        assert!(!remote.iter().any(|candidate|candidate.id=="remote-keyed"));
-        origin["allowCredentialedFallback"]=json!(true);
-        state.store.put(crate::kinds::provider::PROVIDER,&origin).unwrap();
-        let authorized=fallback_candidates(&state,&primary,&request,&[],&[]).await;
-        assert!(authorized.iter().any(|candidate|candidate.id=="remote-keyed"));
-        let _=std::fs::remove_dir_all(dir);
-    }
-    #[tokio::test]
-    async fn device_relay_turn_never_substitutes_a_hosted_model(){
-        let (state,dir)=setup();
-        for (id,url,model) in [
-            ("pc-device","https://dominion-cloud.dominion-hushmind.workers.dev/v1","device/ab12cd34ef56/Qwen4-35B-A3B"),
-            ("cloud-free","https://free.example/v1","free"),
-            ("another-device","https://dominion-cloud.dominion-hushmind.workers.dev/v1","device/99887766/the-other-pc"),
-        ]{
-            state.store.put(crate::kinds::provider::PROVIDER,&json!({"id":id,"name":id,"baseUrl":url,
-                "model":model,"enabled":true,"local":false,"toolMode":"native"})).unwrap();
-        }
-        state.save_secret("provider:pc-device","session");
-        state.save_secret("provider:cloud-free","key");
-        let request=TurnRequest::from_value(&json!({"input":"hello",
-            "providerId":"pc-device","toolsEnabled":false})).unwrap();
-        let primary=select_provider(&state,&request,&json!({"id":"session"})).unwrap();
-        assert!(is_device_relay_model(&primary.model));
-        let candidates=fallback_candidates(&state,&primary,&request,&[],&[]).await;
-        assert!(candidates.is_empty(),
-            "a device relay miss must surface its own error, not a hosted model");
-        let _=std::fs::remove_dir_all(dir);
-    }
-    #[test]
-    fn only_device_prefixed_models_count_as_relays(){
-        assert!(is_device_relay_model("device/ab12cd34ef56/qwen"));
-        assert!(is_device_relay_model(" DEVICE/ab12cd34ef56/qwen "));
-        assert!(!is_device_relay_model("@cf/meta/llama-3.1-8b-instruct-fast"));
-        assert!(!is_device_relay_model("devicelike/model"));
-        assert!(!is_device_relay_model(""));
-    }
-}
+#[path = "provider/fallback_privacy_tests.rs"]
+mod fallback_privacy_tests;
 
 #[cfg(test)]
 mod indexed_routing_tests {

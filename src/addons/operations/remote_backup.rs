@@ -49,6 +49,24 @@ pub fn from_env() -> Option<RemoteConfig> {
     })
 }
 
+/// Screen-connected destination first, environment fallback. The token
+/// lives sealed in the vault; it is never returned by any API.
+pub fn config(state: &AppState) -> Option<RemoteConfig> {
+    let (_, url) = crate::engine::maintenance::backup_destination(state);
+    let base_url = url?;
+    let mut config = from_env().unwrap_or(RemoteConfig {
+        base_url: base_url.clone(),
+        token: String::new(),
+        retries: 2,
+        timeout_secs: 30,
+    });
+    config.base_url = base_url;
+    if let Some(token) = state.read_secret("backup_remote_token") {
+        if !token.is_empty() { config.token = token; }
+    }
+    Some(config)
+}
+
 fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
@@ -157,7 +175,7 @@ pub async fn upload_if_configured(
     state: &AppState,
     path: &Path,
 ) -> Option<RemoteReport> {
-    let config = from_env()?;
+    let config = config(state)?;
     let report = upload(path, &config).await;
     if report.uploaded && report.verified {
         state.store.audit(

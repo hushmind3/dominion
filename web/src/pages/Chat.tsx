@@ -1,47 +1,45 @@
 import {routeWithTools,type ConversationMode} from '../conversationRouting'
 import {toolLabel,toolDescription} from '../toolPresentation'
 import {ChatMessageView} from '../components/chat/ChatMessageView'
+import {composerClass,composerControlsClass,composerInputClass,composerOptionsClass,composerSendClass,composerWrapClass,} from '../components/chat/uiClasses'
 import {ConversationSettings} from '../components/ConversationSettings'
-import {ChatRichText} from '../components/ChatRichText'
 import {usePersistentConversationToggle,usePersistentReasoningEffort,usePersistentKoreanReasoning} from '../hooks/usePersistentConversationPreference'
 import {compatibleConversationEffort,conversationThinking,resetConversationThinking} from '../conversationPreferences'
 import {groupChatTurns} from '../utils/chatTurns'
-import {TokenUsage} from '../components/TokenUsage'
 import {ExecutionPermissions} from '../components/ExecutionPermissions'
-import {ConversationSwitch} from '../components/WorkspaceShell'
 import {VoiceButton} from '../components/VoiceButton'
-import {createPortal} from 'react-dom'
-import {Button,TextInput,TextArea,SelectInput} from '../components/Primitives'
-import {FormEvent,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type KeyboardEvent} from 'react'
-import {ArrowDown,ArrowRight,ArrowUp,BrainCircuit,Check,ChevronDown,ChevronRight,CircleHelp,Clock3,Code2,Command,Compass,Copy,Cpu,CornerDownLeft,HardDrive,Menu,Settings,List,LoaderCircle,MessageCircle,MoreHorizontal,Paperclip,Plus,Power,RefreshCw,ShieldAlert,ShieldCheck,Sparkles,Square,TerminalSquare,Trash2,X} from 'lucide-react'
+import {Button,TextArea,SelectInput} from '../components/Primitives'
+import {FormEvent,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type ClipboardEvent,type KeyboardEvent} from 'react'
+import {ArrowDown,ArrowRight,ArrowUp,Check,ChevronDown,CircleHelp,Command,HardDrive,History,LoaderCircle,Paperclip,Power,ShieldAlert,Square,TerminalSquare,X} from 'lucide-react'
 import {Agent,Approval,ChatMessage,ChatSession,Provider,get,post,resolveApproval,streamChat,uploadAttachment} from '../api'
 import {Action,Empty,Notice,StateTag,refresh,useRemote} from '../components/UI'
+import {statusLabel} from '../components/StatusPill'
 import {SlashMenu,slashCandidates,slashCommandLabel,slashCommands,type SlashChoice} from '../components/SlashMenu'
 import {ModelPicker} from '../components/ModelPicker'
 import {ReasoningSelect,reasoningOptions} from '../components/ReasoningSelect'
 import {useProviderModels} from '../hooks/useProviderModels'
 import {declaredImageSupport} from '../utils/modelVision'
+import {clipboardImageFiles} from '../utils/clipboardImages'
 import {formatRunEventDetail} from '../runEventPresentation'
 import {useTranscriptScroll} from '../hooks/useTranscriptScroll'
 import {useChatDraft} from '../hooks/useChatDraft'
 import {useAnchoredPanel} from '../hooks/useAnchoredPanel'
 import {useJob,jobFinished,type JobState} from '../hooks/useJob'
-import {t,useLocale,type LocaleKey} from '../i18n'
+import {t,useLocale,type LocaleKey} from '../i18n';import {tx} from '../i18n/uiExtra'
+import {HistorySidebar} from './chat/HistorySidebar'
+import {LocalModelPanel,type InstalledModel,type LocalRuntime} from './chat/LocalModelPanel'
+import {type SessionUsageData} from './chat/SessionUsage'
+import {EmptyChatState} from './chat/EmptyChatState'
+import {LiveTurn} from './chat/LiveTurn'
 import {translateError} from '../i18n/errors'
 
 type LearningResult={memories:number;skill:boolean}
 type LearningJob=JobState & {result?:LearningResult}
 type ModelOverride={scope?:string;providerId:string;model:string}
-type InstalledModel={id:string;repo:string;label:string;format:string;bytes:number;source?:string}
-type Runtime={status:string;id?:string;name?:string;model?:string;error?:string}
 type PendingImage={key:string;file:File;preview:string}
 type OptimisticOwner={sessionId:string|undefined;content:string;lastSeenMessageId:string|undefined;persistedId?:string}
 const ATTACH_ALLOWED=['image/png','image/jpeg','image/webp','image/gif']
 const ATTACH_LIMIT=8
-const formatBytes=(bytes:number)=>{
- const gb=Number(bytes||0)/1024/1024/1024
- return gb>=1?gb.toFixed(1)+' GB':Math.max(0,Math.round(Number(bytes||0)/1024/1024))+' MB'
-}
 export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,onSession,openModels,openSettings,switchMode,active=true}:{sessionId?:string;initialAgent?:string;initialProvider?:string;initialModel?:string;onSession:(x:string|undefined)=>void;openModels:()=>void;openSettings:()=>void;switchMode:(mode:'chat'|'rooms')=>void;active?:boolean}){
  const loc=useLocale()
  const sessions=useRemote<ChatSession[]>('/api/sessions',[],active);
@@ -58,7 +56,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const messages=transcript.value
  const turns=useMemo(()=>groupChatTurns(messages),[messages])
  const messageUsage=useMemo(()=>messages.reduce((sum,message)=>sum+(Number(message.metadata?.usage?.totalTokens)||0),0),[messages])
- const [serverUsage,setServerUsage]=useState<{totalTokens?:number;promptTokens?:number;cachedPromptTokens?:number|null;completionTokens?:number;calls?:number;estimatedCalls?:number}>({});
+ const [serverUsage,setServerUsage]=useState<SessionUsageData>({});
  const approvals=useRemote<Approval[]>('/api/approvals',[],active);
  const [input,setInput,adoptNewSession]=useChatDraft(current);
  const [agentChoice,setAgentChoice]=useState<{scope?:string;id:string}>();
@@ -106,7 +104,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const approval=(liveApproval?.sessionId===current?liveApproval:null)||
   approvals.value.find(item=>item.sessionId===current&&item.status==='pending');
  const [dismissedError,setDismissedError]=useState<{session?:string;message:string}>();
- const [error,setError]=useState(''),[busy,setBusy]=useState(false),[live,setLive]=useState(''),[thought,setThought]=useState(''),[thinking,setThinking]=useState(false),[showSettings,setShowSettings]=useState(false),[showHistory,setShowHistory]=useState(()=>{try{if(window.innerWidth<768)return false;return localStorage.getItem('dominion.chat.sidebar')!=='0'}catch{return true}}),[toolStatus,setToolStatus]=useState('');
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false),[live,setLive]=useState(''),[thought,setThought]=useState(''),[thinking,setThinking]=useState(false),[showSettings,setShowSettings]=useState(false),[showHistory,setShowHistory]=useState(false),[toolStatus,setToolStatus]=useState('');
  const [reasoningKo,setReasoningKo]=usePersistentKoreanReasoning();
  const [showReasoning,setShowReasoning]=usePersistentConversationToggle('showReasoning');
  const [toolsEnabled,setToolsEnabled]=usePersistentConversationToggle('toolsEnabled');
@@ -120,7 +118,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  );
  const effectiveThinkingEnabled=!canDisableThinking||thinkingEnabled;
  const [permissionOpen,setPermissionOpen]=useState(false);
- const [modelMenu,setModelMenu]=useState(false),[installed,setInstalled]=useState<InstalledModel[]>([]),[modelsLoading,setModelsLoading]=useState(false),[runtime,setRuntime]=useState<Runtime>({status:'idle'}),[modelBusy,setModelBusy]=useState(''),[unloading,setUnloading]=useState(false),[learning,setLearning]=useState(false),[menuError,setMenuError]=useState('');
+ const [modelMenu,setModelMenu]=useState(false),[installed,setInstalled]=useState<InstalledModel[]>([]),[modelsLoading,setModelsLoading]=useState(false),[runtime,setRuntime]=useState<LocalRuntime>({status:'idle'}),[modelBusy,setModelBusy]=useState(''),[unloading,setUnloading]=useState(false),[learning,setLearning]=useState(false),[menuError,setMenuError]=useState('');
  const [slashOpen,setSlashOpen]=useState(false),[slashActive,setSlashActive]=useState(0),[commandInfo,setCommandInfo]=useState('');
  const inputRef=useRef<HTMLTextAreaElement>(null);
  // Refit restored and newly typed drafts; a session switch does not emit an
@@ -137,9 +135,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const pendingImagesRef=useRef<PendingImage[]>([]);
  pendingImagesRef.current=pendingImages;
  useEffect(()=>()=>{pendingImagesRef.current.forEach(item=>URL.revokeObjectURL(item.preview))},[]);
- const onPickImages=(event:ChangeEvent<HTMLInputElement>)=>{
-  const files=Array.from(event.target.files??[]);
-  event.target.value='';
+ const addImages=(files:File[])=>{
   if(!files.length)return;
   if(files.some(file=>!ATTACH_ALLOWED.includes(file.type))){setError(t('chat.attachOnlyImages'));return}
   if(pendingImages.length+files.length>ATTACH_LIMIT){setError(t('chat.attachLimit'));return}
@@ -147,6 +143,18 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    key:`${file.name}:${file.lastModified}:${Math.random().toString(36).slice(2)}`,
    file,preview:URL.createObjectURL(file),
   }))]);
+ };
+ const onPickImages=(event:ChangeEvent<HTMLInputElement>)=>{
+  const files=Array.from(event.target.files??[]);
+  event.target.value='';
+  addImages(files);
+ };
+ // A screenshot on the clipboard is an attachment, not text to paste.
+ const onPasteImages=(event:ClipboardEvent<HTMLTextAreaElement>)=>{
+  const files=clipboardImageFiles(event.clipboardData);
+  if(!files.length)return;
+  event.preventDefault();
+  addImages(files);
  };
  const discardPendingImages=()=>setPendingImages(previous=>{
   previous.forEach(item=>URL.revokeObjectURL(item.preview));
@@ -227,13 +235,12 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const {scrollRef,onScroll,jumpDown}=useTranscriptScroll(current,transcriptRevision,setMoreBelow);
  const modelPanel=useAnchoredPanel(modelMenu,()=>setModelMenu(false),380);
  useEffect(()=>()=>{stream.current?.abort();clearStreamBuffer()},[]);
- useEffect(()=>{if(window.innerWidth<768)return;try{localStorage.setItem('dominion.chat.sidebar',showHistory?'1':'0')}catch{}},[showHistory]);
  useEffect(()=>{
   if(!active)return;
   const controller=new AbortController();
   let timer:ReturnType<typeof setTimeout>;
   const check=async()=>{
-   try{const state=await get<Runtime>('/api/model-library/runtime',controller.signal);if(!controller.signal.aborted)setRuntime(state)}
+   try{const state=await get<LocalRuntime>('/api/model-library/runtime',controller.signal);if(!controller.signal.aborted)setRuntime(state)}
    catch{if(!controller.signal.aborted)setRuntime({status:'unknown'})}
    if(!controller.signal.aborted&&providerId==='dominion-native')timer=setTimeout(check,4000)
   };
@@ -243,7 +250,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
  const loadModelMenu=async()=>{
   setMenuError('');setModelsLoading(true)
   try{
-   const [list,state]=await Promise.all([get<InstalledModel[]>('/api/model-library/installed'),get<Runtime>('/api/model-library/runtime')])
+   const [list,state]=await Promise.all([get<InstalledModel[]>('/api/model-library/installed'),get<LocalRuntime>('/api/model-library/runtime')])
    setInstalled(list);setRuntime(state)
   }catch(e){setMenuError((e as Error).message)}finally{setModelsLoading(false)}
  }
@@ -255,9 +262,9 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   if(modelBusy)return
   setModelBusy(m.id);setMenuError('')
   try{
-   const state=await get<Runtime>('/api/model-library/runtime');
+   const state=await get<LocalRuntime>('/api/model-library/runtime');
    const ready=state.status==='ready'&&state.id===m.id?state:
-    await post<Runtime>('/api/model-library/runtime/load',{id:m.id});
+    await post<LocalRuntime>('/api/model-library/runtime/load',{id:m.id});
    setRuntime(ready);
    if(ready.status!=='ready'||ready.id!==m.id||!ready.model)throw Error(ready.error||t('chat.model.loadFailed'));
    await providers.reload();
@@ -383,21 +390,21 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     chooseAgent(found.id);setCommandInfo(t('chat.cmd.agentSwitched',{agent:found.name}));return;
    }
    if(name==='think'){
-    const enabled=arg==='on'?true:arg==='off'?false:!thinking;
-    setThinking(enabled);setCommandInfo(t('chat.cmd.thinking',{state:enabled?t('chat.cmd.on'):t('chat.cmd.off')}));return;
+    const enabled=arg==='on'?true:arg==='off'?false:!showReasoning;
+    setShowReasoning(enabled);setCommandInfo(t('chat.cmd.thinking',{state:enabled?t('chat.cmd.on'):t('chat.cmd.off')}));return;
    }
    if(name==='help'){setCommandInfo(slashCommands.map(x=>x.command+' · '+slashCommandLabel(x,loc).name).join('\n'));return;}
    if(name==='stop'){await stopChat();return;}
    if(name==='status'){
     const state=await get<{agents:number;providers:number;jobs:number;executions:number}>('/api/status');
-    setCommandInfo(t('chat.cmd.status',{agents:state.agents,providers:state.providers,executions:state.executions,jobs:state.jobs}));return;
+    void state;setCommandInfo(tx('stage33.chat.status'));return;
    }
    if(name==='tools'){
     const found=await get<{name:string}[]>('/api/tools');
-    setCommandInfo(t('chat.cmd.tools',{count:found.filter(x=>x.name).length,list:found.filter(x=>x.name).map(x=>x.name).join(' · ')}));return;
+    setCommandInfo(tx('stage33.chat.tools',{list:found.filter(x=>x.name).map(x=>x.name).join(' · ')}));return;
    }
    if(name==='mcp'){
-    if(!arg){window.location.hash='#/extensions';return}
+    if(!arg){window.location.hash='#/market';return}
     if(arg==='list'){
      const servers=await get<{name?:string;transport?:string;enabled?:boolean}[]>('/api/mcp');
      setCommandInfo(servers.length?servers.map(server=>'• '+(server.name||'MCP')+' · '+(server.enabled===false?'비활성':'활성')+' · '+(server.transport||'stdio')).join('\n'):'등록된 MCP 서버가 없습니다.');
@@ -410,8 +417,14 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
     setCommandInfo(items.length?items.slice(0,10).map(item=>'• '+(item.displayName||item.name||'Plugin')+(item.summary?' — '+item.summary:'')).join('\n'):'검색 결과가 없습니다.');
     return;
    }
+   if(name==='goal'){
+    if(!arg)throw Error('/goal 뒤에 실행할 내용을 적어주세요.');
+    const job=await post<{id?:string}>('/api/jobs',{prompt:arg});
+    setCommandInfo('자율 작업을 등록했습니다.'+(job.id?' ('+job.id.slice(0,8)+')':''));return;
+   }
+   if(name==='workflows'){window.location.hash='#/operations';return;}
    if(['skills','memory','agents','settings'].includes(name)){
-    window.location.hash='#/'+(name==='skills'?'extensions':name);return;
+    window.location.hash='#/'+(name==='skills'?'market':name);return;
    }
    if(!current)throw Error(t('chat.cmd.noSession'));
    if(name==='name'){
@@ -455,6 +468,15 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   if(text.startsWith('/')){
    if(busy&&text!=='/stop')return;
    await executeCommand(text);return;
+  }
+  // Background status by talking; works before any model connects.
+  // Conversational setup from main chat too (one-chat principle).
+  if(/(그룹방|그룹 방|대화방|에이전트).*(만들어|생성|열어|추가)|이름.*(바꿔|변경)|페르소나.*(설정|바꿔)|모델 추천|맞는 모델|모델 골라|검증 통과한 모델 연결|로컬 모델 시작|처음 설정/.test(text)
+   ||(text.length<=40&&/(어디까지 (됐|진행)|뭐 ?하고 있|진행 상황|작업 상황|아직 하고 있|작업 (다 됐|끝났))/.test(text))){
+   try{
+    const setup=await post<{handled:boolean;message?:string;error?:string}>('/api/setup/command',{text});
+    if(setup.handled){setCommandInfo(setup.error||setup.message||'');setInput('');refresh('/api/rooms','/api/agents');return;}
+   }catch{/* fall through to normal chat */}
   }
   if(stream.current||stoppingRef.current||selectedSession?.roomId||(current&&sessions.loading))return;
   if(providerId&&!selectedProvider){setError(t('chat.err.agentApi'));return;}
@@ -527,7 +549,7 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
    await streamChat({
     sessionId:id,clientTurnId,agentId:agentMode?agentId:undefined,directChat:interactionMode==='chat',interactionMode,
     providerId:agentMode?manual?.providerId:providerId,model:agentMode?manual?.model:model,input:text,
-    toolsEnabled:routeWithTools(interactionMode,toolsEnabled),toolsExecutionEnabled:routeWithTools(interactionMode,toolsEnabled),autoLearning:agentMode&&autoLearn,attachmentIds,
+    toolsEnabled:routeWithTools(interactionMode,toolsEnabled),toolsExecutionEnabled:routeWithTools(interactionMode,toolsEnabled),autoLearning:(agentMode||autoMode)&&autoLearn,attachmentIds,
     reasoningLanguage:reasoningKo?'ko':'original',reasoningEffort:effectiveReasoningEffort||undefined,thinking:conversationThinking(effectiveReasoningEffort,effectiveThinkingEnabled,canDisableThinking),
    },event=>{
     if(controller.signal.aborted||stoppingRef.current||stream.current!==controller)return;
@@ -543,12 +565,12 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      releaseSentImages();flushStreamBuffer();setSavedMessageId(event.messageId);refresh('/api/sessions',...(id?['/api/sessions/'+encodeURIComponent(id)+'/messages']:[]));}
     if(event.type==='text')queueStreamDelta('text',event.text);
     if(event.type==='reasoning')queueStreamDelta('reasoning',event.text);
-    if(event.type==='approval'){setLiveApproval({id:event.id,tool:event.tool,args:event.args,sessionId:id!,status:'pending'});void approvals.reload();}
-    if(event.type==='context_compaction')setToolStatus(String(event.message||''));
+    if(event.type==='approval') // null id = policy-denial error shape, not a card{if(event.id)setLiveApproval({id:event.id,tool:event.tool,args:event.args,sessionId:id!,status:'pending'});else setToolStatus(t('chat.tool.error',{error:translateError(event.error)}));void approvals.reload();}
+    if(String(event.type)==='approval_resumed'){setLiveApproval(null);setToolStatus(t('chat.tool.approvalResumed'));} if(String(event.type)==='provider_failover')setToolStatus(t('chat.tool.failover',{model:String(event.model||'')})); if(String(event.type)==='web_research')setToolStatus(tx('stage33.web.research'));
+    if(event.type==='context_compaction')setToolStatus(t('chat.tool.compacting'));
     if(event.type==='tool_start'){flushStreamBuffer();setLive('');setThought('');setLiveApproval(null);setToolStatus(t('chat.tool.running',{name:toolLabel(event.name)}));}
     if(event.type==='tool_end')setToolStatus(t('chat.tool.done',{name:toolLabel(event.name)}));
     if(event.type==='tool_error')setToolStatus(t('chat.tool.error',{error:translateError(event.error)}));
-    if(event.type==='goal_progress')setToolStatus(t('chat.tool.goal',{event:event.event,status:event.status}));
     if(event.type==='done')serverTerminal=true;
     if(event.type==='error'){serverTerminal=true;throw Error(event.message);}
    },controller.signal);
@@ -619,55 +641,18 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
   if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void send();}
  };
  useEffect(()=>{if(!active){setModelMenu(false);setPermissionOpen(false);setShowSettings(false);setSlashOpen(false)}},[active]);
- return <div className={'relative grid h-dvh min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] bg-surface '+(showHistory?'md:grid-cols-[232px_minmax(0,1fr)]':'')}>
-  {showHistory&&<Button type="button" aria-label={t('chat.listCollapse')} className="absolute inset-0 z-20 !h-auto !w-auto cursor-default !rounded-none !border-0 !bg-slate-900/30 md:hidden" onClick={()=>setShowHistory(false)}/>}
-  <aside className={'flex min-h-0 flex-col overflow-hidden border-r border-divider bg-surface-soft '+(showHistory?'max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:w-[232px] max-md:shadow-2xl':'hidden')}>
-   <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-2"><div className="min-w-0"><span className="block text-ui-micro font-extrabold uppercase tracking-widest text-brand">{t('ui.label.conversations')}</span><strong className="mt-1 block text-sm text-ink-soft">{t('chat.recent')}</strong></div></div>
-   <Button className="mx-3 mb-4 inline-flex items-center justify-center gap-2 rounded-xl border border-brand-wash bg-brand-subtle px-4 py-2.5 text-xs font-bold text-brand-hover hover:bg-brand-wash" onClick={resetLocal}><Plus size={17}/> {t('chat.newChat')}</Button>
-   <div className="px-3 pb-3"><TextInput type="search" aria-label={t('chat.searchHistory')} placeholder={t('chat.searchHistory')} value={historyQuery} onChange={event=>{setHistoryQuery(event.target.value);setHistoryLimit(20)}}/></div>
-   <div className="min-h-0 flex-1 overflow-y-auto px-2">{history.slice(0,historyLimit).map(s=><Button variant="bare" onClick={()=>pickSession(s)} key={s.id} title={s.title} className={'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs text-muted hover:bg-brand-subtle '+(current===s.id?'bg-brand-subtle font-bold text-brand-hover':'')}><MessageCircle size={15} className="shrink-0"/><span className="truncate">{s.title}</span></Button>)}{history.length>historyLimit&&<Button variant="ghost" className="my-2 w-full" onClick={()=>setHistoryLimit(limit=>limit+20)}>{t('chat.moreHistory')}</Button>}{!history.length&&<div className="p-5 text-center text-xs text-muted">{t('chat.first')}</div>}</div>
-   <div className="shrink-0 border-t border-divider p-2"><Button variant="ghost" onClick={openSettings} className="w-full !justify-start gap-2 !text-xs" aria-label={t('nav.settings')}><Settings size={17}/>{t('nav.settings')}</Button></div>
-  </aside>
+ return <div className="relative grid h-full min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] bg-surface">
+  {showHistory&&<Button type="button" aria-label={t('chat.listCollapse')} className="absolute inset-0 z-20 !h-auto !w-auto cursor-default !rounded-none !border-0 !bg-slate-900/20" onClick={()=>setShowHistory(false)}/>}
+  <HistorySidebar showHistory={showHistory} history={history} historyLimit={historyLimit} historyQuery={historyQuery} current={current} onNewChat={resetLocal} onQueryChange={query=>{setHistoryQuery(query);setHistoryLimit(20)}} onMore={()=>setHistoryLimit(limit=>limit+20)} onPick={pickSession} onOpenSettings={openSettings}/>
   <div className="relative flex min-h-0 min-w-0 flex-col">
-   <header className="chat-header relative flex h-13 shrink-0 items-center justify-between gap-2 border-b border-divider bg-surface px-4">
-    <Button size="icon" variant="ghost" onClick={()=>setShowHistory(x=>!x)} title={showHistory?t('chat.listCollapse'):t('chat.listExpand')} aria-label={showHistory?t('chat.listCollapse'):t('chat.listExpand')}><Menu size={18}/></Button>
-    <ConversationSwitch mode="chat" onChange={switchMode}/>
-    <div className="flex min-w-0 flex-1 items-center gap-1.5">
-     <div className="chat-model-controls relative flex min-w-0 items-center gap-1">
-      <SelectInput aria-label={t('chat.selectProvider')} title={selectedProvider?.name||t('chat.autoProvider')} value={providerId} onChange={e=>{if(e.target.value)setRoute(e.target.value,'');else{setOverride(undefined);if(initialProvider)onSession(undefined)}}} className="!w-[124px] !pl-1.5 !border-0 !bg-transparent !py-1 !pr-6 !text-ui-xs"><option value="" disabled>{t('chat.selectProvider')}</option>{providers.value.filter(p=>p.enabled).map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</SelectInput>
-      <span className="text-muted">/</span>
-      <ModelPicker providerId={providerId} value={model} catalogue={catalogue} onChange={value=>setRoute(providerId,value)} placeholder={providerId?t('chat.modelPick'):t('chat.connectApi')} className="!h-7 !w-[220px] !border-0 !bg-transparent !py-1 !pl-1.5 !pr-2 !text-ui-tiny !font-semibold" ariaLabel={t('chat.modelPick')}/>
-      <Button variant="ghost" size="sm" ref={modelPanel.trigger} onClick={openModelMenu} title={t('chat.localModel')} className="ml-auto !border !border-divider !bg-white !text-ink-muted hover:!bg-surface-soft" aria-label={t('chat.localModel')} aria-expanded={modelMenu}><HardDrive size={14}/><span className="hidden lg:inline">{t('chat.localModel')}</span><ChevronDown size={12}/></Button>
-      <Button variant="ghost" size="sm" title={t('chat.unload')} aria-label={t('chat.unload')} onClick={()=>void unloadModel()} disabled={unloading||runtime.status!=='ready'} className="!border !border-divider !bg-white !text-ink-muted hover:!bg-surface-soft disabled:opacity-40"><Power size={14}/><span className="hidden xl:inline">{unloading?t('chat.unloading'):t('chat.unload')}</span></Button>
-      {modelMenu&&modelPanel.position&&createPortal(
-       <div ref={modelPanel.panel} style={modelPanel.position} className="z-[80] overflow-y-auto overscroll-contain rounded-2xl border border-divider bg-surface shadow-chat-composer">
-        <div className="flex items-center justify-between gap-2 border-b border-divider-soft px-3 py-2.5"><div className="min-w-0"><strong className="text-ui-xs text-ink-soft">{t('chat.localModel')}</strong><p className="truncate text-ui-micro text-muted">{runtime.status==='ready'?t('chat.running')+' · '+(runtime.name||''):runtime.status==='loading'?t('chat.loadingModel'):t('chat.noLocal')}</p></div><Button size="icon" variant="ghost" title={t('models.refresh')} onClick={()=>void loadModelMenu()}><RefreshCw size={15}/></Button></div>
-        {menuError&&<div className="border-b border-rose-100 bg-rose-50 px-3 py-2 text-ui-tiny text-rose-700">{menuError}</div>}
-        <div className="max-h-[320px] overflow-y-auto p-1.5">{modelsLoading&&<div className="flex items-center justify-center gap-2 p-5 text-ui-tiny text-muted"><LoaderCircle size={14} className="animate-spin"/> {t('chat.loadingModel')}</div>}{!modelsLoading&&installed.map(m=><Button type="button" variant="ghost" key={m.id} disabled={Boolean(modelBusy)} onClick={()=>void switchLocalModel(m)} className={'flex w-full items-center gap-3 !justify-start !border-0 rounded-lg px-2.5 py-2.5 text-left hover:bg-surface-soft disabled:opacity-60 '+(runtime.status==='ready'&&runtime.id===m.id?'bg-emerald-50/60':'')}>
-         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-warm text-muted"><HardDrive size={15}/></span>
-         <span className="min-w-0 flex-1"><strong className="block truncate text-ui-xs text-ink-soft">{m.repo}</strong><small className="text-ui-micro text-muted">{m.label} · {m.format.toUpperCase()} · {formatBytes(m.bytes)}</small></span>
-         {runtime.status==='ready'&&runtime.id===m.id?<span className="shrink-0 rounded bg-emerald-100 px-2 py-1 text-ui-micro font-semibold text-emerald-700">{t('chat.inUse')}</span>:modelBusy===m.id?<span className="shrink-0 text-ui-micro font-semibold text-brand">{t('chat.loadingShort')}</span>:<span className="shrink-0 text-ui-micro font-semibold text-brand">{t('chat.runShort')}</span>}
-        </Button>)}{!modelsLoading&&!installed.length&&<div className="p-5 text-center text-ui-tiny text-muted">{t('chat.noInstalled')}</div>}</div>
-        <Button type="button" variant="ghost" onClick={()=>{setModelMenu(false);openModels()}} className="flex w-full items-center justify-between !rounded-none border-t border-divider-soft px-3 py-2.5 text-ui-tiny font-semibold text-ink-muted hover:bg-surface-soft">{t('chat.openModels')} <ArrowRight size={13}/></Button>
-       </div>
-      ,document.body)}
-     </div>
-    </div>
-    <div className="flex shrink-0 items-center gap-1">
-     {(serverUsage.totalTokens||messageUsage)>0&&<details className="relative hidden text-ui-xs text-muted sm:block" data-session-usage><summary className="cursor-pointer list-none rounded-lg px-2 py-2 hover:bg-surface-warm focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">사용량</summary><div className="absolute right-0 top-full z-40 mt-2 w-72 rounded-xl border border-divider bg-surface-raised p-4 shadow-panel"><strong className="block text-ink-soft">현재 대화 사용량</strong><TokenUsage usage={{...serverUsage,totalTokens:serverUsage.totalTokens||messageUsage,estimated:Boolean(serverUsage.estimatedCalls)}} className="mt-2 block leading-6"/>{typeof serverUsage.calls==='number'&&<p className="mt-2">모델 호출 {serverUsage.calls.toLocaleString()}회</p>}<p className="mt-2 leading-5">답변 아래 사용량·작업 내역에서 모델별 입력·캐시·출력을 확인할 수 있습니다.</p></div></details>}
-
-     
-     <Button size="icon" variant="ghost" title={t('chat.modelManage')} aria-label={t('chat.modelManage')} onClick={openModels}><Cpu size={18}/></Button>
-     <Button size="icon" variant="ghost" className="conversation-settings" title={t('nav.settings')} aria-label={t('nav.settings')} onClick={openSettings}><Settings size={18}/></Button>
-    </div>
+   <header className="relative flex h-12 min-h-12 shrink-0 items-center px-3">
+    <Button size="icon" variant="ghost" onClick={()=>setShowHistory(x=>!x)} title={showHistory?t('chat.listCollapse'):t('chat.listExpand')} aria-label={showHistory?t('chat.listCollapse'):t('chat.listExpand')}><History size={18}/></Button>
    </header>
-   <div ref={scrollRef} onScroll={onScroll} data-chat-scroll aria-label={t('ui.label.conversations')} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{!messages.length&&!showOptimisticOwner&&!(busy&&viewingTurn)?<div className="mx-auto flex min-h-full max-w-xl flex-col justify-center px-5 py-8">
-    <div className="mb-8 text-center"><div><h1 className="text-ui-2xl font-bold tracking-[-.03em] text-ink">{t('chat.newChatHeading')}</h1><p className="mt-1 text-ui-sm text-muted">{t('chat.newChatDesc')}</p></div></div>
-    <div className="grid gap-3">{[t('chat.example1'),t('chat.example2'),t('chat.example3')].map(example=><Button type="button" key={example} onClick={()=>{setInput(example);inputRef.current?.focus({preventScroll:true})}} variant="secondary" className="!justify-between !px-4 !py-3 !text-left !text-ui-sm !font-normal">{example}<ArrowRight size={14} className="shrink-0 text-muted"/></Button>)}</div>
-    {!model&&<Button type="button" onClick={openModels} className="mt-4 inline-flex items-center gap-2 self-start text-ui-xs font-semibold text-brand"><Compass size={15}/> {t('chat.connectFirst')} <ArrowRight size={14}/></Button>}
-   </div>:<div className={'chat-transcript mx-auto flex min-h-full w-full max-w-[860px] flex-col gap-7 px-4 py-7 sm:px-7 '+(busy&&viewingTurn?'chat-transcript--responding':'')}>{turns.map(({id:turnId,message:m,steps})=><ChatMessageView key={turnId} message={m} steps={steps} agentName={agents.value.find(a=>a.id===m.agent_id)?.name} showReasoning={showReasoning} />)}{showOptimisticOwner&&<ChatMessageView key="optimistic-owner" message={{id:'optimistic-owner',session_id:current||'',role:'user',content:optimisticOwner!.content,created_at:''}}/>}{viewingTurn&&(live||thought||busy)&&<div className="chat-message chat-message--assistant flex min-w-0 items-start gap-3 justify-start assistant" data-message data-message-role="assistant"><div className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-warm text-ink-warm ai"><Sparkles size={17}/></div><div className="chat-message-body relative min-w-0 flex-1"><div className="mb-2 flex items-center gap-2 text-xs font-bold text-ink-warm">DOMINION <span>{busy?t('ui.label.live'):savedMessageId?'대화 내역 동기화 중':'중단된 응답 · 미저장'}</span>{busy&&thought&&!showReasoning&&<span className="inline-flex items-center gap-1 rounded bg-surface-warm px-1.5 py-0.5 text-ui-micro font-medium text-muted"><BrainCircuit size={11}/> {t('chat.thinkingNow')}</span>}</div>{showReasoning&&thought&&<details className="mb-3 max-h-56 overflow-y-auto rounded-xl border border-divider bg-surface-soft p-3 text-ui-tiny leading-5 text-muted" open={thinking}><summary className="cursor-pointer select-none" onClick={e=>{e.preventDefault();setThinking(x=>!x)}}><BrainCircuit size={14} className="inline"/> {t('chat.reasoningProcess',{count:thought.length.toLocaleString()} )} <ChevronRight size={13} className="inline"/></summary><div className="mt-2 whitespace-pre-wrap">{thought}</div></details>}{live&&<div className="chat-message-content chat-message-content--assistant min-w-0 break-words text-ink-soft [&_p]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-slate-950 [&_pre]:p-4 [&_pre]:text-slate-100 [&_code]:break-words [&_ul]:list-disc [&_ul]:pl-6"><ChatRichText text={live}/></div>}{!busy&&!savedMessageId&&live&&<Button type="button" variant="ghost" aria-label="중단된 답변 복사" onClick={()=>void navigator.clipboard.writeText(live)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-ui-tiny text-muted hover:bg-surface-warm"><Copy size={14}/>내용 복사</Button>}{busy&&!live&&<div className="flex items-center gap-2 text-xs text-muted"><i/><i/><i/></div>}</div></div>}{viewingTurn&&toolStatus&&<div className="inline-flex items-center gap-2 rounded-lg bg-surface-soft px-3 py-1.5 text-xs text-muted"><TerminalSquare size={15}/>{toolStatus}</div>}</div>}</div>
+   <div ref={scrollRef} onScroll={onScroll} data-chat-scroll aria-label={t('ui.label.conversations')} className="min-h-0 flex-1 overflow-y-auto overscroll-contain motion-reduce:scroll-auto">{!messages.length&&!showOptimisticOwner&&!(busy&&viewingTurn)?<div className="mx-auto flex min-h-full max-w-xl flex-col justify-center px-5 py-8">
+    <EmptyChatState model={model} onExample={example=>{setInput(example);inputRef.current?.focus({preventScroll:true})}} onOpenModels={openModels} onOpenRooms={()=>switchMode('rooms')}/>
+   </div>:<div className={'mx-auto flex min-h-full w-full max-w-[760px] flex-col gap-7 px-4 py-7 sm:px-7 '+(busy&&viewingTurn?"after:block after:min-h-[min(38vh,280px)] after:shrink-0 after:content-['']":'')}>{turns.map(({id:turnId,message:m,steps})=><ChatMessageView key={turnId} message={m} steps={steps} agentName={agents.value.find(a=>a.id===m.agent_id)?.name} showReasoning={showReasoning} />)}{showOptimisticOwner&&<ChatMessageView key="optimistic-owner" message={{id:'optimistic-owner',session_id:current||'',role:'user',content:optimisticOwner!.content,created_at:''}}/>}{viewingTurn&&(live||thought||busy)&&<LiveTurn busy={busy} live={live} thought={thought} showReasoning={showReasoning} thinking={thinking} savedMessageId={savedMessageId} onToggleThinking={()=>setThinking(x=>!x)}/>}{viewingTurn&&toolStatus&&<div className="inline-flex items-center gap-2 rounded-lg bg-surface-soft px-3 py-1.5 text-xs text-muted"><TerminalSquare size={15}/>{toolStatus}</div>}</div>}</div>
    {moreBelow&&<Button type="button" variant="ghost" onClick={jumpDown} aria-label="최신 메시지로 이동" className="chat-scroll-to-bottom absolute bottom-[132px] left-1/2 z-20 -translate-x-1/2 inline-flex items-center gap-2 rounded-full border border-divider bg-white px-3 py-2 text-ui-xs font-semibold text-ink-muted shadow-md hover:bg-surface-active"><ArrowDown size={16}/>최신 메시지</Button>}
-   <div className="conversation-composer-wrap sticky bottom-0 z-10"><div className="mx-auto w-full max-w-[860px]">{approval&&<div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><div><ShieldAlert size={20}/><span><strong>{t('chat.approval')}</strong><small title={toolDescription(approval.tool)}>{toolLabel(approval.tool)} · {formatRunEventDetail(approval.args??{}).slice(0,150)}</small></span></div><div><Action variant="secondary" disabled={approvalBusy} onClick={()=>approve(false)}>{t('chat.deny')}</Action><Action disabled={approvalBusy} onClick={()=>approve(true)}><Check size={15}/> {t('chat.approve')}</Action></div></div>}
+   <div className={composerWrapClass+' sticky bottom-0 z-10'}><div className="mx-auto w-full max-w-[760px]">{approval&&<div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><div><ShieldAlert size={20}/><span><strong>{t('chat.approval')}</strong><small title={toolDescription(approval.tool)}>{toolLabel(approval.tool)}<details><summary className="cursor-pointer">{t('rooms.approvalShow')}</summary><pre className="max-h-[150px] overflow-auto whitespace-pre-wrap">{formatRunEventDetail(approval.args??{})}</pre></details></small></span></div><div><Action variant="secondary" disabled={approvalBusy} onClick={()=>approve(false)}>{t('chat.deny')}</Action><Action disabled={approvalBusy} onClick={()=>approve(true)}><Check size={15}/> {t('chat.approve')}</Action></div></div>}
     {visibleAlert&&<div role="alert" className="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"><CircleHelp size={16}/>{visibleAlert}<Button type="button" aria-label="오류 닫기" onClick={()=>setDismissedError({session:current,message:visibleAlert})}><X size={14}/></Button></div>}
     {modelError&&!model&&<div className="mb-3 text-xs text-muted">{t('chat.connectionUnavailable')} <Button onClick={openModels}>{t('chat.manage')} <ArrowRight size={13}/></Button></div>}
     {commandInfo&&<div role="status" className="mb-3 max-h-36 overflow-auto whitespace-pre-wrap rounded-xl border border-brand-wash bg-brand-subtle p-3 text-xs leading-6 text-ink-warm">{commandInfo}</div>}
@@ -686,23 +671,32 @@ export function ChatPage({sessionId,initialAgent,initialProvider,initialModel,on
      </Button>
     </div>}
     {slashOpen&&<SlashMenu items={slashItems} active={slashActive} onChoose={chooseSlash}/>}
-    <form onSubmit={send} className="conversation-composer">
-     <TextArea ref={inputRef} rows={1} placeholder={t("chat.inputPlaceholder")} value={input} onChange={e=>{const next=e.target.value;setInput(next);setSlashOpen(next.startsWith('/')&&!next.includes('\n'));setSlashActive(0);const el=e.currentTarget;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,180)+'px'}} onKeyDown={appendKey} aria-controls="dominion-slash-menu" aria-expanded={slashOpen} className="conversation-composer-input"/>
-     <div className="chat-composer-controls conversation-composer-controls">
-      <div className="chat-composer-options conversation-composer-options">
+    <form onSubmit={send} className={composerClass}>
+     <TextArea ref={inputRef} rows={1} placeholder={t("chat.inputPlaceholder")} value={input} onChange={e=>{const next=e.target.value;setInput(next);setSlashOpen(next.startsWith('/')&&!next.includes('\n'));setSlashActive(0);const el=e.currentTarget;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,180)+'px'}} onKeyDown={appendKey} onPaste={onPasteImages} aria-controls="dominion-slash-menu" aria-expanded={slashOpen} data-composer-input className={composerInputClass}/>
+     <div className={composerControlsClass}>
+      <div className={composerOptionsClass}>
        <Button type="button" variant="ghost" size="icon" className="!border-0 !bg-transparent !text-ink-muted max-md:min-h-11 max-md:min-w-11" title={t('chat.attach')} aria-label={t('chat.attach')} onClick={()=>imageInputRef.current?.click()} disabled={busy||uploading||Boolean(selectedSession?.roomId)}>{uploading?<LoaderCircle size={16} className="animate-spin"/>:<Paperclip size={16}/>}</Button>
        <input ref={imageInputRef} type="file" accept={ATTACH_ALLOWED.join(',')} multiple className="sr-only" aria-label={t('chat.attach')} onChange={onPickImages}/>
        {(agentMode||autoMode)&&<ExecutionPermissions active={active} open={permissionOpen} onOpenChange={open=>{setPermissionOpen(open);if(open){setShowSettings(false);setModelMenu(false)}}} onError={setError} onChanged={label=>setCommandInfo(t('chat.perm.changed',{label}))}/>}
 
-       <ReasoningSelect value={effectiveReasoningEffort} onChange={effort=>{setReasoningEffort(effort);if(effort)setThinkingEnabled(effort!=='none');else resetConversationThinking()}} model={selectedModel} requireCatalog={selectedProvider?.kind==='codex'} defaultLabel={activeAgent?.reasoningEffort?`에이전트 설정 (${activeAgent.reasoningEffort})`:t('chat.reasoningAuto')} className="chat-reasoning !h-7 !w-auto !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-ui-tiny !font-semibold !text-ink-muted"/>
-       <SelectInput aria-label="대화 모드 및 에이전트 선택" value={agentMode?agentId:autoMode?'__auto__':''} onChange={e=>{if(e.target.value&&e.target.value!=='__auto__')chooseAgent(e.target.value);else{setChatModeOverride({scope:current,mode:e.target.value==='__auto__'?'auto':'chat'});setPermissionOpen(false)}}} className="chat-agent !h-7 !w-auto !max-w-[140px] !border-0 !bg-transparent !py-1 !pl-1.5 !pr-6 !text-ui-tiny !font-semibold !text-ink-muted"><option value="__auto__">대화 · 작업 자동</option><option value="">대화만</option>{agents.value.map(a=><option key={a.id} value={a.id}>{'에이전트 · '+a.name}</option>)}</SelectInput>
-       <ConversationSettings open={showSettings} onOpenChange={open=>{setShowSettings(open);if(open){setPermissionOpen(false);setModelMenu(false)}}} showReasoning={showReasoning} setShowReasoning={setShowReasoning} reasoningKo={reasoningKo} setReasoningKo={setReasoningKo} thinkingEnabled={effectiveThinkingEnabled} setThinkingEnabled={setThinkingEnabled} canDisableThinking={canDisableThinking} reasoningEffort={effectiveReasoningEffort} setReasoningEffort={setReasoningEffort} toolsEnabled={(agentMode||autoMode)&&toolsEnabled} setToolsEnabled={setToolsEnabled} autoLearn={agentMode&&autoLearn} setAutoLearn={setAutoLearn} optionsBusy={!agentMode&&!autoMode} learning={learning} learnDisabled={!agentMode||!current||Boolean(selectedSession?.roomId)||busy} onLearn={learnSession}/>
+       <ConversationSettings extraControls={<>
+        <SelectInput aria-label="대화 모드 및 에이전트 선택" value={agentMode?agentId:autoMode?'__auto__':''} onChange={e=>{if(e.target.value&&e.target.value!=='__auto__')chooseAgent(e.target.value);else{setChatModeOverride({scope:current,mode:e.target.value==='__auto__'?'auto':'chat'});setPermissionOpen(false)}}} className="w-full"><option value="__auto__">대화 · 작업 자동</option><option value="">대화만</option>{agents.value.map(a=><option key={a.id} value={a.id}>{'에이전트 · '+a.name}</option>)}</SelectInput>
+        <div className="flex items-center gap-2">
+         <SelectInput aria-label={t('chat.selectProvider')} title={selectedProvider?.name||t('chat.autoProvider')} value={providerId} onChange={e=>{if(e.target.value)setRoute(e.target.value,'');else{setOverride(undefined);if(initialProvider)onSession(undefined)}}} className="min-w-0 flex-1"><option value="" disabled>{t('chat.selectProvider')}</option>{providers.value.filter(p=>p.enabled).map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</SelectInput>
+         <ModelPicker providerId={providerId} value={model} catalogue={catalogue} onChange={value=>setRoute(providerId,value)} placeholder={providerId?t('chat.modelPick'):t('chat.connectApi')} className="min-w-0 flex-1" ariaLabel={t('chat.modelPick')}/>
+        </div>
+        <ReasoningSelect value={effectiveReasoningEffort} onChange={effort=>{setReasoningEffort(effort);if(effort)setThinkingEnabled(effort!=='none');else resetConversationThinking()}} model={selectedModel} requireCatalog={selectedProvider?.kind==='codex'} defaultLabel={activeAgent?.reasoningEffort?`에이전트 설정 (${activeAgent.reasoningEffort})`:t('chat.reasoningAuto')} className="w-full"/>
+        <div className="relative flex gap-2">
+         <Button variant="secondary" size="sm" ref={modelPanel.trigger} onClick={openModelMenu} title={t('chat.localModel')} aria-label={t('chat.localModel')} aria-expanded={modelMenu}><HardDrive size={14}/>{t('chat.localModel')}<ChevronDown size={12}/></Button>
+         {(runtime.status==='ready'||unloading)&&<Button variant="secondary" size="sm" title={t('chat.unload')} aria-label={t('chat.unload')} onClick={()=>void unloadModel()} disabled={unloading}><Power size={14}/>{unloading?t('chat.unloading'):t('chat.unload')}</Button>}
+         {modelMenu&&<LocalModelPanel position={modelPanel.position} panelRef={modelPanel.panel} runtime={runtime} menuError={menuError} modelsLoading={modelsLoading} installed={installed} modelBusy={modelBusy} onRefresh={loadModelMenu} onSwitch={switchLocalModel} onOpenModels={()=>{setModelMenu(false);openModels()}}/>}
+        </div>
+       </>} open={showSettings} onOpenChange={open=>{setShowSettings(open);if(open){setPermissionOpen(false);setModelMenu(false)}}} showReasoning={showReasoning} setShowReasoning={setShowReasoning} reasoningKo={reasoningKo} setReasoningKo={setReasoningKo} thinkingEnabled={effectiveThinkingEnabled} setThinkingEnabled={setThinkingEnabled} canDisableThinking={canDisableThinking} reasoningEffort={effectiveReasoningEffort} setReasoningEffort={setReasoningEffort} toolsEnabled={(agentMode||autoMode)&&toolsEnabled} setToolsEnabled={setToolsEnabled} autoLearn={(agentMode||autoMode)&&autoLearn} setAutoLearn={setAutoLearn} optionsBusy={!agentMode&&!autoMode} optionsHint={!agentMode&&!autoMode?'대화만 모드에서는 도구와 자동 학습이 꺼져 있습니다. 아래에서 에이전트나 자동 모드를 고르면 켤 수 있습니다.':undefined} learning={learning} learnDisabled={!agentMode||!current||Boolean(selectedSession?.roomId)||busy} onLearn={learnSession}/>
       </div>
       <div className="ml-auto flex items-center gap-2">
-       <span className="hidden text-ui-micro text-muted sm:inline">{t('chat.enterHint')}</span>
        <VoiceButton key={selectedSession?.id||'new-session'} disabled={busy||Boolean(selectedSession?.roomId)} onText={text=>setInput(previous=>(previous?previous+' ':'')+text)}/>
-       {busy?<Button className="conversation-composer-send !bg-rose-600 hover:!bg-rose-700" type="button" onClick={()=>void stopChat()} disabled={stopping} title={stopping?t('chat.stopping'):t('chat.stop')} aria-label={stopping?t('chat.stopping'):t('chat.stop')}>{stopping?<LoaderCircle size={18} className="animate-spin"/>:<Square size={18} fill="currentColor"/>}</Button>
-       :<Button className="conversation-composer-send" disabled={stopping||uploading||Boolean(selectedSession?.roomId)||(Boolean(current)&&sessions.loading)||(!input.trim()&&!pendingImages.length)||(pendingImages.length>0&&!supportsImages)} type="submit" title={t('chat.send')}><ArrowUp size={19}/></Button>}
+       {busy?<Button className={composerSendClass} data-composer-send type="button" onClick={()=>void stopChat()} disabled={stopping} title={stopping?t('chat.stopping'):t('chat.stop')} aria-label={stopping?t('chat.stopping'):t('chat.stop')}>{stopping?<LoaderCircle size={18} className="animate-spin"/>:<Square size={18} fill="currentColor"/>}</Button>
+       :<Button className={composerSendClass} data-composer-send disabled={stopping||uploading||Boolean(selectedSession?.roomId)||(Boolean(current)&&sessions.loading)||(!input.trim()&&!pendingImages.length)||(pendingImages.length>0&&!supportsImages)} type="submit" title={t('chat.send')}><ArrowUp size={19}/></Button>}
       </div>
      </div>
     </form></div>

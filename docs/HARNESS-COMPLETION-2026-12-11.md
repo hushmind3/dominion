@@ -12,7 +12,7 @@
 |---|---|---|
 | 단일 강제 루프 (Engine::drive) | ✅ | crates/dominion-harness/src/engine.rs:16-127 |
 | 효과 경계 (승인·영수증·취소·needs_review) | ✅ | src/engine/chat/runtime/tool_dispatch.rs |
-| 압축 (90% 임계, 원문 보존, 빈 요약 오류) | ✅ | src/addons/knowledge/compact.rs:88-221 |
+| 압축 (80% 임계·고정 상한 없음, 원문 보존, 빈 요약 오류) | ✅ | src/addons/knowledge/compact.rs:88-221 |
 | 위임 3형식 (단일/팀/외부 CLI) | ✅ | tool_delegation.rs, team_orchestrator.rs |
 | 게이트웨이 추상화 (4어댑터) | ✅ | src/addons/integrations/gateway.rs |
 | 스킬 점진 공개 | ✅ | chat_context.rs:301-334, skills.rs |

@@ -11,6 +11,7 @@
 
 ## Design records
 - [Harness research: common contract + gaps (2026-12-11)](HARNESS-RESEARCH-2026-12-11.md)
+- [Agent basics: structured web search, output compaction, worker plan memo (2026-12-13)](AGENT-BASICS-2026-12-13.md)
 - [Harness completion design: D1-D6 + step plan (2026-12-11)](HARNESS-COMPLETION-2026-12-11.md)
 - [Desktop control layer: computer tool + user-profile browser (2026-12-12)](DESKTOP-CONTROL-2026-12-12.md)
 - [Browser control rewrite: SPA forms, hit testing, native typing (2026-12-12)](BROWSER-SPA-CONTROL-2026-12-12.md)

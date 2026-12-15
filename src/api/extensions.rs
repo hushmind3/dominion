@@ -1,6 +1,6 @@
 use crate::engine;
 use crate::state::AppState;
-use axum::{extract::{Path,Query,State},http::StatusCode,response::{IntoResponse,Response},Json};
+use axum::{extract::{Query,State},http::StatusCode,response::{IntoResponse,Response},Json};
 use serde_json::{json,Value};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -101,24 +101,8 @@ pub async fn mcp_discover(State(state): State<AppState>) -> Json<Value> {
     Json(json!(items))
 }
 
-pub async fn export_skill(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    match state.store.get(crate::kinds::agent::SKILL, &id) {
-        Some(skill) => Json(skill).into_response(),
-        None => error(StatusCode::NOT_FOUND, "스킬을 찾을 수 없습니다."),
-    }
-}
-
 pub async fn skill_catalog(State(state): State<AppState>) -> Json<Value> {
     Json(engine::skills::catalog(&state))
-}
-
-pub async fn skill_catalog_meta(State(state): State<AppState>) -> Json<Value> {
-    Json(json!({
-        "roots": engine::skills::roots(&state).into_iter().map(|(source, path)| json!({
-            "source": source,
-            "path": path.to_string_lossy(),
-        })).collect::<Vec<_>>(),
-    }))
 }
 
 pub async fn import_skill(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
@@ -144,95 +128,165 @@ pub async fn import_skill_repo(State(state): State<AppState>, Json(body): Json<V
 }
 
 pub async fn mcp_catalog(Query(query): Query<HashMap<String, String>>) -> Response {
-    const SUPER_MCP_PACKAGE: &str = "super-mcp-router";
-    let super_mcp = json!({"name":"Super MCP Router","description":"Mindstone Super MCP: aggregates configured MCP servers and loads tool schemas on demand.","packageName":SUPER_MCP_PACKAGE,"packageVersion":"2.9.4","publisher":"mindstone","official":true});
-    let requested=query.get("q").map(|q|q.to_lowercase().replace(['-','_']," ")).unwrap_or_default();let wants_super=requested.is_empty()||["super","mcp","router","mindstone"].iter().any(|word|requested.contains(word));
-    let mut endpoint =
-        match reqwest::Url::parse("https://registry.modelcontextprotocol.io/v0.1/servers") {
-            Ok(url) => url,
-            Err(message) => return error(StatusCode::INTERNAL_SERVER_ERROR, &message.to_string()),
-        };
+    // The official public registry, read live: `version=latest` so a renamed or
+    // newly published server appears without shipping a list with the app.
+    let mut endpoint = match reqwest::Url::parse(
+        "https://registry.modelcontextprotocol.io/v0.1/servers",
+    ) {
+        Ok(url) => url,
+        Err(message) => return error(StatusCode::INTERNAL_SERVER_ERROR, &message.to_string()),
+    };
     let search = query.get("q").cloned().unwrap_or_default();
-    if search.len() >= 3 {
-        endpoint.query_pairs_mut().append_pair("search", &search);
+    {
+        let mut pairs = endpoint.query_pairs_mut();
+        pairs.append_pair("version", "latest").append_pair("limit", "60");
+        if search.trim().chars().count() >= 2 {
+            pairs.append_pair("search", search.trim());
+        }
     }
-    endpoint
-        .query_pairs_mut()
-        .append_pair("version", "latest")
-        .append_pair("limit", "60");
-
     let response = reqwest::Client::new()
         .get(endpoint)
+        .header(reqwest::header::USER_AGENT, "DOMINION")
+        .header(reqwest::header::ACCEPT, "application/json")
         .timeout(Duration::from_secs(15))
         .send()
         .await;
     let response = match response {
         Ok(response) if response.status().is_success() => response,
-        Ok(response) => {
-            if wants_super { return Json(json!([super_mcp])).into_response(); }
-            return error(
-                StatusCode::BAD_GATEWAY,
-                &format!("MCP registry HTTP {}", response.status()),
-            )
-        }
-        Err(message) => {if wants_super{return Json(json!([super_mcp])).into_response()}else{return error(StatusCode::BAD_GATEWAY,&message.to_string())}},
+        // Unreachable registry is an empty catalog, not a user-facing error.
+        Ok(_) | Err(_) => return Json(json!([])).into_response(),
     };
     let value: Value = match response.json().await {
         Ok(value) => value,
-        Err(message) => {if wants_super{return Json(json!([super_mcp])).into_response()}else{return error(StatusCode::BAD_GATEWAY,&message.to_string())}},
+        Err(_) => return Json(json!([])).into_response(),
     };
     let mut seen = std::collections::HashSet::new();
-    let items = value
+    let mut items = Vec::new();
+    for entry in value
         .get("servers")
-        .and_then(|value| value.as_array())
-        .map(|servers| {
-            servers
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+    {
+        let server = entry.get("server").unwrap_or(entry);
+        let Some(name) = server.get("name").and_then(Value::as_str) else { continue };
+        // Only servers the publisher marked active are installable; withdrawn
+        // or deprecated entries stay out of the catalog.
+        let status = registry_status(entry).or_else(|| registry_status(server));
+        if status.as_deref().is_some_and(|status| status != "active") {
+            continue;
+        }
+        if !seen.insert(name.to_string()) {
+            continue;
+        }
+        let packages = server
+            .get("packages")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(registry_package).collect::<Vec<_>>())
+            .unwrap_or_default();
+        let remotes = server
+            .get("remotes")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(registry_remote).collect::<Vec<_>>())
+            .unwrap_or_default();
+        // A hosted endpoint is the shortest connection; otherwise the first npm
+        // or PyPI package runs locally through the engine's stdio host.
+        let remote = remotes.iter().find(|remote| remote["url"].as_str().is_some());
+        let package = packages
+            .iter()
+            .find(|package| matches!(package["registryType"].as_str(), Some("npm") | Some("pypi")))
+            .or_else(|| packages.first());
+        items.push(json!({
+            "name": name,
+            "title": server.get("title"),
+            "description": server.get("description"),
+            "version": server.get("version"),
+            "websiteUrl": server.get("websiteUrl"),
+            "repository": server.pointer("/repository/url").cloned().unwrap_or(Value::Null),
+            "official": status.is_some(),
+            "registry": "modelcontextprotocol.io",
+            "transport": if remote.is_some() { "http" } else if package.is_some() { "stdio" } else { "" },
+            "url": remote.map(|remote| remote["url"].clone()).unwrap_or(Value::Null),
+            "packageName": package.map(|package| package["identifier"].clone()).unwrap_or(Value::Null),
+            "packageVersion": package.map(|package| package["version"].clone()).unwrap_or(Value::Null),
+            "packageRegistry": package.map(|package| package["registryType"].clone()).unwrap_or(Value::Null),
+            "remotes": remotes,
+            "packages": packages,
+        }));
+    }
+    Json(json!(items)).into_response()
+}
+
+/// `_meta["io.modelcontextprotocol.registry/official"].status` in a JSON pointer.
+fn registry_status(entry: &Value) -> Option<String> {
+    entry
+        .pointer("/_meta/io.modelcontextprotocol.registry~1official/status")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+fn registry_remote(remote: &Value) -> Option<Value> {
+    let url = remote.get("url").and_then(Value::as_str)?.trim();
+    if !url.starts_with("https://") {
+        return None;
+    }
+    let kind = remote.get("type").and_then(Value::as_str).unwrap_or("streamable-http");
+    Some(json!({ "type": kind, "url": url }))
+}
+
+fn registry_package(package: &Value) -> Option<Value> {
+    let identifier = package
+        .get("identifier")
+        .or_else(|| package.get("name"))
+        .and_then(Value::as_str)?
+        .trim();
+    if identifier.is_empty() {
+        return None;
+    }
+    let registry_type = package
+        .get("registryType")
+        .or_else(|| package.get("registry_type"))
+        .and_then(Value::as_str)
+        .unwrap_or("npm");
+    let transport = package
+        .get("transport")
+        .and_then(|transport| transport.as_str().map(str::to_string)
+            .or_else(|| transport.get("type").and_then(Value::as_str).map(str::to_string)))
+        .unwrap_or_else(|| "stdio".to_string());
+    // The registry names the variables a server needs; the connect dialog can
+    // ask for exactly those instead of guessing per service.
+    let environment = package
+        .get("environmentVariables")
+        .or_else(|| package.get("environment_variables"))
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
                 .iter()
-                .filter_map(|entry| {
-                    let server = entry.get("server").unwrap_or(entry);
-                    let name = server.get("name").and_then(|value| value.as_str())?;
-                    if !seen.insert(name.to_string()) {
+                .filter_map(|item| {
+                    let name = item
+                        .get("name")
+                        .or_else(|| item.as_str().map(|_| item))
+                        .and_then(Value::as_str)?
+                        .trim();
+                    if name.is_empty() {
                         return None;
                     }
-                    let packages = server
-                        .get("packages")
-                        .and_then(|value| value.as_array())
-                        .map(|items| {
-                            items.iter().find(|package| {
-                                package
-                                    .get("registryType")
-                                    .or_else(|| package.get("registry_type"))
-                                    .and_then(|value| value.as_str())
-                                    == Some("npm")
-                            })
-                        })
-                        .flatten();
-                    let remote = server
-                        .get("remotes")
-                        .and_then(|value| value.as_array())
-                        .and_then(|items| {
-                            items.iter().find(|remote| {
-                                remote
-                                    .get("url")
-                                    .and_then(|value| value.as_str())
-                                    .map(|url| url.starts_with("https://"))
-                                    .unwrap_or(false)
-                            })
-                        });
                     Some(json!({
                         "name": name,
-                        "description": server.get("description"),
-                        "packageName": packages.and_then(|package| package.get("identifier")),
-                        "url": remote.and_then(|remote| remote.get("url")),
+                        "required": item.get("isRequired").or_else(|| item.get("required"))
+                            .and_then(Value::as_bool).unwrap_or(false),
+                        "description": item.get("description").cloned().unwrap_or(Value::Null),
                     }))
                 })
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    let mut items=items;
-    if wants_super {
-        items.retain(|item|item["packageName"]!=SUPER_MCP_PACKAGE);
-        items.insert(0,super_mcp);
-    }
-    Json(json!(items)).into_response()
+    Some(json!({
+        "registryType": registry_type,
+        "identifier": identifier,
+        "version": package.get("version").cloned().unwrap_or(Value::Null),
+        "transport": transport,
+        "runtimeHint": package.get("runtimeHint").cloned().unwrap_or(Value::Null),
+        "environmentVariables": environment,
+    }))
 }

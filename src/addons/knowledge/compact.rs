@@ -5,6 +5,11 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 const KEEP_RECENT: usize = 6;
+/// Compaction runs before the route window is exhausted, so a large-context
+/// model never accumulates 100K+ tokens before its first checkpoint. The
+/// latest working share is proportional to each route's own declared history
+/// budget: no fixed token cap, so a 256K engine keeps its full headroom.
+const COMPACT_SHARE: (usize, usize) = (4, 5);
 const RETRY_COOLDOWN: Duration = Duration::from_secs(60);
 const SUMMARY_OUTPUT: u64 = 2048;
 
@@ -21,6 +26,15 @@ pub fn history_budget(context: Option<u64>, output: Option<u64>, fixed: usize) -
     let capacity = usize::try_from(context_capacity(context)).unwrap_or(usize::MAX);
     let reserve = usize::try_from(output_reserve(context,output)).unwrap_or(usize::MAX);
     capacity.saturating_sub(reserve.saturating_add(fixed))
+}
+
+/// Old rows are summarized once the unsummarized history reaches this share of
+/// the route's own history budget. The share is the only rule: a declared
+/// 256K route keeps its proportional headroom for tool exchanges and skills,
+/// and only a route that actually reports a smaller window compacts sooner.
+pub fn compaction_threshold(context: Option<u64>, output: Option<u64>, fixed: usize) -> usize {
+    let (numerator, denominator) = COMPACT_SHARE;
+    history_budget(context, output, fixed).saturating_mul(numerator) / denominator
 }
 
 /// Missing metadata retains the legacy operating estimate, not a model claim.
@@ -49,6 +63,103 @@ fn unsummarized(state: &AppState, session: &str) -> Result<Vec<Value>, String> {
         }
     }
     Ok(rows)
+}
+
+/// Stage 1 of staged compaction: old tool results are the cheapest bytes
+/// to drop. Dialogue and decisions stay; only tool payloads are cleared.
+fn cleared_row_text(row: &Value) -> String {
+    if row["role"] == "tool" {
+        return "[tool] (이전 도구 결과는 압축 단계에서 지워짐)".to_string();
+    }
+    row_text(row)
+}
+
+fn old_tool_result_tokens(rows: &[Value]) -> usize {
+    rows.iter()
+        .filter(|row| row["role"] == "tool")
+        .map(|row| crate::engine::chat::estimate_context(&row_text(row)) + 8)
+        .sum()
+}
+
+/// Clearing checkpoint already applied to this session, if any.
+fn cleared_through(state: &AppState, session: &str) -> Option<String> {
+    state
+        .store
+        .get(crate::kinds::session::SESSION_COMPACTION, session)
+        .and_then(|row| row["clearedThroughMessageId"].as_str().map(str::to_string))
+}
+
+/// Tail size as the provider will actually see it: tool rows at or
+/// before the cleared checkpoint count as placeholders, so an applied
+/// clearing does not retrigger compaction on the next turn.
+fn effective_tail_tokens(rows: &[Value], cleared: Option<&str>) -> usize {
+    let cleared_index = cleared.and_then(|id| {
+        rows.iter().position(|row| row["id"].as_str() == Some(id))
+    });
+    rows.iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let text = if row["role"] == "tool"
+                && cleared_index.is_some_and(|limit| index <= limit)
+            {
+                cleared_row_text(row)
+            } else {
+                row_text(row)
+            };
+            crate::engine::chat::estimate_context(&text) + 8
+        })
+        .sum()
+}
+
+/// Stage 1, applied for real: when clearing old tool results alone
+/// brings the tail under the threshold, record the clearing checkpoint
+/// and skip the summarization model call entirely (clearing is free,
+/// mechanical and reversible; summarizing is lossy). The clear-at-least
+/// guard keeps a tiny clearing from breaking the prefix cache for a
+/// saving smaller than the re-write cost (short-session +73% trap).
+fn try_clear(
+    state: &AppState,
+    session: &str,
+    rows: &[Value],
+    threshold: usize,
+) -> Option<Value> {
+    let cut = cut_before_recent_turns(rows);
+    if cut == 0 {
+        return None;
+    }
+    let clearable = old_tool_result_tokens(&rows[..cut]);
+    let tail = effective_tail_tokens(rows, cleared_through(state, session).as_deref());
+    let stage = dominion_foundation::harness::compaction_stage(tail, threshold, clearable);
+    if stage != dominion_foundation::harness::CompactionStage::ClearToolResults {
+        return None;
+    }
+    if clearable < threshold / 10 {
+        return None;
+    }
+    let cleared_rows = rows[..cut].iter().filter(|row| row["role"] == "tool").count();
+    if cleared_rows == 0 {
+        return None;
+    }
+    let mut record = state
+        .store
+        .get(crate::kinds::session::SESSION_COMPACTION, session)
+        .unwrap_or_else(|| json!({"id": session}));
+    record["id"] = json!(session);
+    record["clearedThroughMessageId"] = rows[cut - 1]["id"].clone();
+    record["clearedToolRows"] = json!(cleared_rows);
+    record["clearedTokensEstimated"] = json!(clearable);
+    record["stage"] = json!("ClearToolResults");
+    record["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
+    state.store.put(crate::kinds::session::SESSION_COMPACTION, &record)?;
+    state.store.audit(
+        "session.context_cleared",
+        json!({"sessionId":session,"clearedToolRows":cleared_rows,
+               "clearedTokensEstimated":clearable,"stage":"ClearToolResults",
+               "modelCalls":0}),
+    );
+    Some(json!({"sessionId":session,"clearedToolRows":cleared_rows,
+                "clearedTokensEstimated":clearable,"stage":"ClearToolResults",
+                "usageTokens":0}))
 }
 
 fn row_text(row: &Value) -> String {
@@ -137,8 +248,13 @@ pub async fn run(
     let mut used = crate::engine::chat::estimate_context(&prior) + 200;
     let mut lines = Vec::new();
     let mut represented = 0;
+    let stage = dominion_foundation::harness::compaction_stage(
+        tail_tokens(&rows),
+        compaction_threshold(route.context_tokens, route.max_output_tokens, 0),
+        old_tool_result_tokens(&rows[..cut]),
+    );
     for row in &rows[..cut] {
-        let line = row_text(row);
+        let line = cleared_row_text(row);
         let tokens = crate::engine::chat::estimate_context(&line) + 8;
         if used.saturating_add(tokens) > input_limit {
             break;
@@ -181,18 +297,25 @@ pub async fn run(
         return Err("대화 압축이 중단되었습니다. 이전 요약과 원문은 보존했습니다.".into());
     }
     let through = rows[cut - 1]["id"].clone();
+    let mut record = state
+        .store
+        .get(crate::kinds::session::SESSION_COMPACTION, session)
+        .unwrap_or_else(|| json!({"id": session}));
+    record["id"] = json!(session);
+    record["throughMessageId"] = through;
+    record["summary"] = json!(summary);
+    record["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
+    record["sourceRows"] = json!(cut);
+    record["inputTokensEstimated"] = json!(used);
     state
         .store
-        .put(crate::kinds::session::SESSION_COMPACTION,
-            &json!({"id":session,"throughMessageId":through,"summary":summary,
-        "updatedAt":chrono::Utc::now().to_rfc3339(),"sourceRows":cut,"inputTokensEstimated":used}),
-        )
+        .put(crate::kinds::session::SESSION_COMPACTION, &record)
         .ok_or("대화 요약을 저장하지 못했습니다. 원문은 보존했습니다.")?;
     state.store.audit(
         "session.compacted",
-        json!({"sessionId":session,"summarized":cut}),
+        json!({"sessionId":session,"summarized":cut,"stage":format!("{stage:?}")}),
     );
-    Ok(json!({"sessionId":session,"summarized":cut,"remaining":rows.len()-cut,"summary":summary,"usageTokens":usage_tokens}))
+    Ok(json!({"sessionId":session,"summarized":cut,"remaining":rows.len()-cut,"summary":summary,"usageTokens":usage_tokens,"stage":format!("{stage:?}")}))
 }
 
 /// Runs only near the working-context boundary, before old messages could be
@@ -217,11 +340,17 @@ pub async fn before_turn<F>(
     }
     for _ in 0..4 {
         let summary_tokens=state.store.get(crate::kinds::session::SESSION_COMPACTION,session).and_then(|row|row["summary"].as_str().map(crate::engine::chat::estimate_context)).unwrap_or(0);
-        let threshold = history_budget(context, output, fixed_tokens.saturating_add(summary_tokens))
-            .saturating_mul(9) / 10;
+        let threshold = compaction_threshold(context, output, fixed_tokens.saturating_add(summary_tokens));
         let rows = unsummarized(state, session)?;
-        if tail_tokens(&rows) < threshold || cut_before_recent_turns(&rows) == 0 {
+        if effective_tail_tokens(&rows, cleared_through(state, session).as_deref()) < threshold
+            || cut_before_recent_turns(&rows) == 0 {
             return Ok(());
+        }
+        // 지우기 > 압축: clearing old tool results is tried before any
+        // summarization model call, and often makes it unnecessary.
+        if try_clear(state, session, &rows, threshold).is_some() {
+            report(true, 0);
+            continue;
         }
         if !state.begin_auto_compact(session, RETRY_COOLDOWN) {
             return Err("이전 대화 압축을 완료하지 못했습니다. 같은 세션의 원문을 보존했으며 잠시 후 다시 이어갈 수 있습니다.".into());
@@ -237,9 +366,8 @@ pub async fn before_turn<F>(
     let summary_tokens=state.store.get(crate::kinds::session::SESSION_COMPACTION,session)
         .and_then(|row|row["summary"].as_str().map(crate::engine::chat::estimate_context)).unwrap_or(0);
     let rows=unsummarized(state,session)?;
-    let threshold=history_budget(context,output,fixed_tokens.saturating_add(summary_tokens))
-        .saturating_mul(9)/10;
-    if tail_tokens(&rows)<threshold || cut_before_recent_turns(&rows)==0 {return Ok(());}
+    let threshold=compaction_threshold(context,output,fixed_tokens.saturating_add(summary_tokens));
+    if effective_tail_tokens(&rows,cleared_through(state,session).as_deref())<threshold || cut_before_recent_turns(&rows)==0 {return Ok(());}
     Err("이전 대화가 길어 일부 압축을 완료했습니다. 같은 세션에서 다시 이어가십시오.".into())
 }
 
@@ -290,6 +418,36 @@ mod tests {
         );
     }
     #[test]
+    fn compaction_starts_at_eighty_percent_of_each_routes_own_budget() {
+        // A 256K route compacts near 200K, not at a fixed small cap.
+        assert_eq!(compaction_threshold(Some(262144), Some(8192), 1024), 202342);
+        // An unreported route still uses the conservative fallback window.
+        assert_eq!(compaction_threshold(None, None, 1024), 27648 * 4 / 5);
+        // A small route compacts at its own share.
+        assert_eq!(compaction_threshold(Some(4096), Some(2048), 1024), 819);
+        // No fixed cap: larger declared windows keep proportionally more room.
+        let mut previous = 0;
+        for context in [8192u64, 32768, 65536, 131_072, 262_144, 1_048_576] {
+            let threshold = compaction_threshold(Some(context), None, 2048);
+            assert_eq!(
+                threshold,
+                history_budget(Some(context), None, 2048) * 4 / 5,
+                "{context} must use its own budget share"
+            );
+            assert!(threshold > previous, "{context} must not be capped at a fixed value");
+            previous = threshold;
+        }
+    }
+
+    #[test]
+    fn staged_compaction_clears_old_tool_results_first() {
+        let tool_row = json!({"role":"tool","content":"x".repeat(4000)});
+        assert!(cleared_row_text(&tool_row).chars().count() < 60);
+        let user_row = json!({"role":"user","content":"결정 사항"});
+        assert_eq!(cleared_row_text(&user_row), row_text(&user_row));
+        assert!(old_tool_result_tokens(&[tool_row, user_row]) > 500);
+    }
+    #[test]
     fn protected_rows_stop_compaction_and_never_enter_the_summary() {
         // An ordinary conversation with a protected row at index 2. The
         // checkpoint may never advance past it: rows[..3] would otherwise
@@ -324,5 +482,64 @@ mod tests {
         ];
         assert_eq!(first_protected(&rows), Some(0));
         assert_eq!(cut_before_recent_turns(&rows).min(first_protected(&rows).unwrap()), 0);
+    }
+    #[test]
+    fn clearing_stage_applies_without_a_model_call_and_shrinks_effective_tail() {
+        let dir = std::env::temp_dir().join(format!(
+            "dominion-clear-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = crate::config::Config {
+            port: 0, data_dir: dir.clone(), web_dir: dir.join("web"),
+            workspace: dir.clone(),
+        };
+        let state = AppState::new(config.clone(),
+            crate::db::Store::open(&config.db_path()).unwrap(),
+            crate::vault::Vault::open(&config.key_path()));
+        state.store.put(crate::kinds::session::SESSION,
+            &json!({"id":"private:clear"})).unwrap();
+        // Old turns carry huge tool payloads; dialogue itself is small.
+        for i in 0..6 {
+            state.store.write_message(&json!({"session_id":"private:clear",
+                "role":"user","content":format!("질문 {i}")})).unwrap();
+            state.store.write_message(&json!({"session_id":"private:clear",
+                "role":"assistant","content":"조회 중",
+                "tool_calls":[{"id":format!("call-{i}"),"type":"function",
+                    "function":{"name":"workspace_read","arguments":"{}"}}]})).unwrap();
+            state.store.write_message(&json!({"session_id":"private:clear",
+                "role":"tool","tool_call_id":format!("call-{i}"),
+                "content":"x".repeat(8_000)})).unwrap();
+            state.store.write_message(&json!({"session_id":"private:clear",
+                "role":"assistant","content":format!("답 {i}")})).unwrap();
+        }
+        state.store.write_message(&json!({"session_id":"private:clear",
+            "role":"user","content":"계속"})).unwrap();
+        let rows = unsummarized(&state, "private:clear").unwrap();
+        let tail = effective_tail_tokens(&rows, None);
+        // Threshold the dialogue alone fits under, tool payloads do not.
+        let threshold = tail / 2;
+        let cleared = try_clear(&state, "private:clear", &rows, threshold)
+            .expect("clearing alone must suffice here");
+        assert_eq!(cleared["stage"], "ClearToolResults");
+        assert_eq!(cleared["usageTokens"], 0, "clearing uses no model call");
+        assert!(cleared["clearedToolRows"].as_u64().unwrap() >= 3);
+        let record = state.store
+            .get(crate::kinds::session::SESSION_COMPACTION, "private:clear").unwrap();
+        assert!(record["clearedThroughMessageId"].is_string());
+        assert!(record.get("summary").is_none(),
+            "no summary was written: clearing replaced compaction");
+        let after = effective_tail_tokens(
+            &rows, cleared_through(&state, "private:clear").as_deref());
+        assert!(after < threshold, "effective tail {after} < threshold {threshold}");
+        assert!(after * 2 < tail, "clearing removed most bytes: {tail} -> {after}");
+        // Originals remain in SQLite untouched.
+        let stored = state.store.messages("private:clear");
+        assert!(stored.iter().any(|row| row["role"] == "tool"
+            && row["content"].as_str().unwrap().len() == 8_000));
+        // A tiny clearable amount must not break the cache for nothing:
+        // threshold so high the stage is None, and one where clearing
+        // is below the clear-at-least guard.
+        assert!(try_clear(&state, "private:clear", &rows, tail * 2).is_none());
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

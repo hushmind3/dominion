@@ -25,6 +25,20 @@ test('room chat uploads by room and forwards attachment ids',()=>{
  assert.match(rooms,/accept=\{ROOM_ATTACH_ALLOWED\.join\(','\)\}/)
 })
 
+test('clipboard images paste into both composers as attachments',()=>{
+ assert.match(chat,/onPaste=\{onPasteImages\}/)
+ assert.match(chat,/clipboardImageFiles\(event\.clipboardData\)/)
+ assert.match(chat,/event\.preventDefault\(\)/)
+ assert.match(rooms,/onPaste=\{onPasteImages\}/)
+ assert.match(rooms,/clipboardImageFiles\(event\.clipboardData\)/)
+})
+
+test('room turns carry the owner images into every speaker',()=>{
+ const rooms_gate=readFileSync(resolve(dir,'../../src/addons/integrations/rooms.rs'),'utf8')
+ assert.match(rooms_gate,/attachment_ids: attachment_ids\.clone\(\)/)
+ assert.match(rooms_gate,/crate::engine::attachments::ids\(value\)/)
+})
+
 test('the provider dialog persists the image declaration',()=>{
  assert.match(models,/'models\.dlg\.vision'/)
  assert.match(models,/capabilities:\{\.\.\.\(\(edit\?\.capabilities/)

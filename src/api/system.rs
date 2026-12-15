@@ -1,4 +1,3 @@
-use crate::engine;
 use crate::state::AppState;
 use axum::{
     extract::{Query, State},
@@ -12,7 +11,15 @@ use std::time::Duration;
 use std::convert::Infallible;
 use futures_util::Stream;
 
-pub async fn health() -> Json<Value> {
+pub async fn health(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
+    // A verifier that can read the identity token file sends a fresh nonce;
+    // only the real engine can answer with the matching HMAC proof. The
+    // token itself never travels over HTTP.
+    let identity_proof = headers
+        .get(crate::identity::CHALLENGE_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .filter(|nonce| !nonce.is_empty() && nonce.len() <= 128)
+        .map(|nonce| crate::identity::proof(&state.identity_token, nonce));
     Json(json!({
         "ok": true,
         "service": "dominion",
@@ -22,10 +29,44 @@ pub async fn health() -> Json<Value> {
         "executionKernel": "dominion-core",
         "executionKernelOrigin": "branch1",
         "instanceId":std::env::var("DOMINION_ENGINE_INSTANCE").ok(),
+        "identityProof": identity_proof,
         "commit": crate::build_identity::running().commit,
         "branch": crate::build_identity::running().branch,
         "dirty": crate::build_identity::running().dirty,
         "identitySource": crate::build_identity::running().source,
+    }))
+}
+
+/// A2A Agent Card (standard stack: MCP + A2A + SKILL.md + AGENTS.md).
+/// Other agents discover DOMINION's skills, endpoint and autonomy
+/// contract here instead of a proprietary format.
+pub async fn agent_card(State(state): State<AppState>) -> Json<Value> {
+    let agents = state.store.all(crate::kinds::agent::AGENT);
+    let skills: Vec<Value> = agents.iter().take(64).map(|agent| json!({
+        "id": agent["id"],
+        "name": agent["name"],
+        "description": agent["description"].as_str().unwrap_or(""),
+        "tags": ["dominion", "local-first"],
+    })).collect();
+    Json(json!({
+        "protocolVersion": "0.3.0",
+        "name": "DOMINION",
+        "description": "Local-first AI orchestrator: a local model directs many agents under one permission gate.",
+        "version": env!("CARGO_PKG_VERSION"),
+        "url": format!("http://127.0.0.1:{}/api/chat", state.config.port),
+        "capabilities": {"streaming": true, "pushNotifications": false, "stateTransitionHistory": true},
+        "defaultInputModes": ["text/plain"],
+        "defaultOutputModes": ["text/plain"],
+        "skills": if skills.is_empty() { json!([{
+            "id": "orchestrate", "name": "Orchestrate",
+            "description": "Plan, delegate to agents, verify results under a token budget.",
+            "tags": ["orchestration", "local-first"],
+        }]) } else { json!(skills) },
+        "x-dominion": {
+            "autonomyLevels": ["manual", "assist", "autonomous", "full"],
+            "fullAutonomy": "backup-before-delete + audit report, stop anytime",
+            "standards": ["MCP", "A2A", "SKILL.md", "AGENTS.md"],
+        },
     }))
 }
 
@@ -55,6 +96,10 @@ pub async fn benchmark_identity(State(state): State<AppState>) -> Json<Value> {
 
 pub async fn status(State(state): State<AppState>) -> Json<Value> {
     let running=state.store.active_job_count().unwrap_or(0);
+    let queued=state.store.queued_job_count().unwrap_or(0);
+    let (needs_you,needs_you_oldest)=state.store.needs_you_job_summary().unwrap_or((0,None));
+    let recent_done=state.store.recent_completed_job_count().unwrap_or(0);
+    let recent_failed=state.store.recent_failed_job_count().unwrap_or(0);
     Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "runtime": "rust",
@@ -69,6 +114,11 @@ pub async fn status(State(state): State<AppState>) -> Json<Value> {
         "skills": state.store.count(crate::kinds::agent::SKILL),
         "memories": state.store.count(crate::kinds::memory::MEMORY),
         "jobs": running,
+        "queued": queued,
+        "needsYou": needs_you,
+        "needsYouOldestMinutes": needs_you_oldest,
+        "recentDone": recent_done,
+        "recentFailed": recent_failed,
         "executions": state.store.count(crate::kinds::execution::EXECUTION),
         "workspace": state.config.workspace.to_string_lossy(),
         "data": state.config.data_dir.to_string_lossy(),
@@ -182,6 +232,13 @@ pub async fn model_usage(State(state): State<AppState>) -> Json<Value> {
     Json(state.store.usage_summary())
 }
 
+/// Event-log health: projection checkpoint, live vs log-fold hash and
+/// hash-chain verification (stage B). Read-only; rebuild is an operator
+/// action, never a side effect of looking.
+pub async fn event_projection(State(state): State<AppState>) -> Json<Value> {
+    Json(state.store.projection_status())
+}
+
 pub async fn run_wakes(State(state): State<AppState>) -> Json<Value> {
     Json(json!(state.store.all(crate::kinds::task::RUN_WAKE)))
 }
@@ -196,10 +253,6 @@ pub async fn policies(State(state): State<AppState>) -> Json<Value> {
 
 pub async fn policy_searches(State(state): State<AppState>) -> Json<Value> {
     Json(json!(state.store.all(crate::kinds::policy::POLICY_SEARCH)))
-}
-
-pub async fn policy_patches(State(state): State<AppState>) -> Json<Value> {
-    Json(json!(crate::engine::policy_patch::list(&state)))
 }
 
 pub async fn scheduler_runs(State(state): State<AppState>) -> Json<Value> {
@@ -242,66 +295,6 @@ pub async fn create_backup(State(state): State<AppState>) -> axum::response::Res
         )
             .into_response(),
     }
-}
-
-// ----------------------------------------------------------------- translate
-
-pub async fn model_route(State(state): State<AppState>) -> Json<Value> {
-    let providers = state.store.all(crate::kinds::provider::PROVIDER);
-    let provider = providers.iter().find(|provider| {
-        provider
-            .get("enabled")
-            .and_then(|value| value.as_bool())
-            .unwrap_or(true)
-    });
-    match provider {
-        Some(provider) => Json(json!({
-            "providerId": provider.get("id"),
-            "model": provider.get("model").cloned().unwrap_or(json!("")),
-            "kind": provider.get("kind"),
-        })),
-        None => Json(json!({ "providerId": "", "model": "" })),
-    }
-}
-
-pub async fn capabilities(State(state): State<AppState>) -> Json<Value> {
-    let tools = engine::tools::definitions()
-        .into_iter()
-        .filter_map(|definition| {
-            let function = definition.get("function")?;
-            Some(json!({
-                "id": function.get("name")?,
-                "namespace": "builtin",
-                "name": function.get("name")?,
-                "description": function.get("description"),
-                "available": true,
-            }))
-        })
-        .chain(
-            state
-                .store
-                .all(crate::kinds::infrastructure::CAPABILITY)
-                .into_iter()
-                .map(|record| record),
-        )
-        .collect::<Vec<_>>();
-    Json(json!({ "items": tools, "updatedAt": chrono::Utc::now().to_rfc3339() }))
-}
-
-pub async fn commands(State(state): State<AppState>) -> Json<Value> {
-    let candidates = [
-        state.config.web_dir.join("shared/commands.json"),
-        state.config.web_dir.join("../shared/commands.json"),
-        state.config.workspace.join("shared/commands.json"),
-    ];
-    for path in candidates {
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            if let Ok(value) = serde_json::from_str::<Value>(&text) {
-                return Json(value);
-            }
-        }
-    }
-    Json(json!([]))
 }
 
 pub async fn list_backups(State(state): State<AppState>) -> Json<Value> {

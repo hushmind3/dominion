@@ -116,9 +116,14 @@ pub(super) fn compile_private(
     let summary_tokens=state.store.get(crate::kinds::session::SESSION_COMPACTION,session_id).and_then(|row|row["summary"].as_str().map(room_context::estimate)).unwrap_or(0);
     let history_target_tokens=crate::engine::compact::history_budget(
         provider_context_tokens,provider_max_output_tokens,fixed_tokens.saturating_add(summary_tokens));
+    // Send what the route can actually take. This budget used to be reported
+    // and then bypassed with usize::MAX, so a long session was replayed whole
+    // until the provider refused it. History that fits the window still goes
+    // intact; only rows that cannot fit are the oldest ones dropped, and
+    // compaction (not this selector) owns representing them.
     let history_byte_budget=history_target_tokens.saturating_mul(4);
     let selected=context::history(state,session_id,request.agent_id.as_deref(),
-        Some(usize::MAX))?;
+        Some(history_byte_budget))?;
     let history=if is_social_turn(query) || is_generic_capabilities_turn(query) {
         // "Hello" after a 100-turn coding task must not rebill the whole
         // coding transcript. This is an explicit fresh context epoch; the
@@ -140,6 +145,10 @@ pub(super) fn compile_private(
         "systemTokens":room_context::estimate(&system.prompt),
         "retrievalTokens":room_context::estimate(&system.dynamic_context),
         "toolSchemaTokens":schema_tokens,
+        "prefixHash":super::prefix::prefix_digest(tools,&system.prompt),
+        "prefixBytes":super::prefix::prefix_bytes(tools,&system.prompt).len(),
+        "prefixSegmentHashes":super::prefix::prefix_segment_hashes(tools,&system.prompt),
+        "toolNames":super::prefix::tool_names(tools),
         "historyTokens":history_tokens,
         "fixedTokens":fixed_tokens,
         "historyTokenBudget":history_target_tokens,
@@ -271,6 +280,47 @@ mod tests {
         assert_eq!(capabilities.history.len(),1,
             "a standalone capability question must not replay old task receipts");
         assert!(greeting.history[0]["content"].as_str().unwrap().contains("owner-39:"));
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn private_turn_sends_the_history_the_route_window_allows_and_no_more() {
+        use crate::{config::Config,db::Store,vault::Vault};
+        let dir=std::env::temp_dir().join(format!(
+            "dominion-window-history-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(config.clone(),
+            Store::open(&config.db_path()).unwrap(),Vault::open(&config.key_path()));
+        state.store.put(crate::kinds::session::SESSION,&json!({"id":"private:window"})).unwrap();
+        for i in 0..40 {
+            state.store.write_message(&json!({"session_id":"private:window",
+                "role":"user","content":format!("owner-{i}:{}", "A".repeat(2_000)),
+                "metadata":{"authorKind":"owner"}})).unwrap();
+        }
+        let request=TurnRequest::from_value(&json!({"input":"오늘 좀 피곤하네",
+            "toolsEnabled":false,"toolsExecutionEnabled":false})).unwrap();
+        let bytes=|compiled:&CompiledPrivate|compiled.history.iter()
+            .map(|message|message["content"].as_str().unwrap_or("").len()).sum::<usize>();
+        // An unreported route uses the conservative 32K operating estimate.
+        let fallback=compile_private(&state,&request,"private:window","오늘 좀 피곤하네",
+            None,None,None,None,&[]).unwrap();
+        let budget=fallback.accounting["historyByteBudget"].as_u64().unwrap() as usize;
+        assert!(bytes(&fallback)<=budget,
+            "{} bytes of history exceeded the {} byte route budget",bytes(&fallback),budget);
+        assert!(fallback.history.last().unwrap()["content"].as_str().unwrap().contains("owner-39:"),
+            "the newest owner message is always kept");
+        // A tiny route cannot send a long transcript, a declared 256K route must.
+        let small=compile_private(&state,&request,"private:window","오늘 좀 피곤하네",
+            None,None,Some(8_192),Some(2_048),&[]).unwrap();
+        assert!(small.history.len()<40,"a small route must not receive the whole transcript");
+        assert!(bytes(&small)<bytes(&fallback));
+        let large=compile_private(&state,&request,"private:window","오늘 좀 피곤하네",
+            None,None,Some(262_144),Some(8_192),&[]).unwrap();
+        assert_eq!(large.history.len(),40,
+            "history that fits the effective window stays intact");
+        assert!(large.history.first().unwrap()["content"].as_str().unwrap().contains("owner-0:"));
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }

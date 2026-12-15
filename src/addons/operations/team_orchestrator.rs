@@ -4,6 +4,10 @@ use crate::{engine::{jobs::JobContext,tools::ToolContext},state::AppState};
 use serde_json::{json,Value};
 use std::{collections::{HashMap,HashSet},time::{Duration,Instant}};
 
+use dominion_algorithms::orchestration::{
+    decide as gate_decide, grade_evidence, rework_action, EvidenceGrade, ReworkAction,
+    ReviewerVerdict, TaskScope, MULTI_AGENT_TOKEN_MULTIPLIER,
+};
 use dominion_algorithms::team::validate;
 
 fn agents(state:&AppState,session:&str)->Vec<Value>{
@@ -42,7 +46,7 @@ fn remote_plan_rule(allowed:bool)->&'static str{
 }
 async fn model_plan(
     ctx:&ToolContext<'_>,goal:&str,roster:&[Value],execution_id:&str,
-    remote_allowed:bool,
+    remote_allowed:bool,feedback:Option<&str>,
 )->Result<Value,String>{
     let session=ctx.store.get(crate::kinds::session::SESSION,ctx.session_id).ok_or("Lead 세션이 없습니다.")?;
     let lead=ctx.agent_id.and_then(|id|ctx.store.get(crate::kinds::agent::AGENT,id));
@@ -58,12 +62,22 @@ async fn model_plan(
         Schema: {\"steps\":[{\"id\":\"unique-id\",\"agentId\":\"exact-listed-agent-id\",\
         \"profile\":\"general|inspection|implementation|verification\",\
         \"prompt\":\"concrete scoped deliverable and acceptance condition\",\
-        \"dependsOn\":[\"earlier-step-id\"]}]}. Make 1-8 useful steps. Dependencies only \
-        reference earlier IDs. For every implementation step add a later verification \
-        step directly depending on it. Use general for read-only research outside git; \
-        implementation and verification require clean git worktrees. No invented agents.";
-    let text=format!("GOAL:\n{goal}\nREMOTE WORKER POLICY:\n{}\nAVAILABLE AGENTS:\n{}",
-        remote_plan_rule(remote_allowed),json!(pool));
+        \"dependsOn\":[\"earlier-step-id\"],\"sequential\":false,\"verifiable\":true,\
+        \"toolCount\":10,\"writes\":[\"path/only-this-step-writes\"],\
+        \"brief\":{\"goal\":\"..\",\"outputFormat\":\"..\",\"toolGuidance\":\"..\",\
+        \"boundaries\":\"..\",\"termination\":\"observable done condition\",\
+        \"budget\":{\"tokens\":20000,\"seconds\":600,\"toolCalls\":30}}}]}. \
+        Make 1-8 useful steps. Dependencies only reference earlier IDs. Every step \
+        needs a complete brief; empty fields refuse launch. Mark sequential:true when \
+        a step's reasoning depends on the previous step's result (such work runs \
+        single-threaded). Declare writes for every file a step may modify; two steps \
+        must never declare the same path. For every implementation step add a later \
+        verification step by a DIFFERENT agent directly depending on it. Use general \
+        for read-only research outside git; implementation and verification require \
+        clean git worktrees. No invented agents.";
+    let text=format!("GOAL:\n{goal}\nREMOTE WORKER POLICY:\n{}\nAVAILABLE AGENTS:\n{}{}",
+        remote_plan_rule(remote_allowed),json!(pool),
+        feedback.map(|error|format!("\nPREVIOUS PLAN WAS REJECTED: {error}\nFix exactly that and output the full corrected JSON.")).unwrap_or_default());
     let answer=crate::engine::llm::complete_for_execution(
         ctx.state,provider,model,system,&text,Some(ctx.session_id),
         execution_id,"team_planning").await?;
@@ -81,11 +95,23 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
         .ok_or("1~4000바이트의 실제 팀 목표가 필요합니다.")?;
     let pool=agents(ctx.state,ctx.session_id);
     if pool.is_empty(){return Err("모델을 연결한 Worker 에이전트가 없습니다.".into());}
-    let proposed=if args["steps"].is_array(){json!({"steps":args["steps"]})}
-        else if args["steps"].is_null(){model_plan(ctx,goal,&pool,execution_id,
-            args["allowRemoteWorkers"]==true).await?}
-        else{return Err("steps는 배열이어야 합니다.".into())};
-    let plan=validate(&proposed,&pool)?;
+    let plan=if args["steps"].is_array(){
+        validate(&json!({"steps":args["steps"]}),&pool)?
+    }else if args["steps"].is_null(){
+        // A rejected plan gets one correction round with the exact refusal
+        // reason, never a silent fix-up by the runtime.
+        let proposed=model_plan(ctx,goal,&pool,execution_id,
+            args["allowRemoteWorkers"]==true,None).await?;
+        match validate(&proposed,&pool){
+            Ok(plan)=>plan,
+            Err(error)=>{
+                let corrected=model_plan(ctx,goal,&pool,execution_id,
+                    args["allowRemoteWorkers"]==true,Some(&error)).await?;
+                validate(&corrected,&pool)
+                    .map_err(|second|format!("팀 계획이 두 번 거부됐습니다: {second}"))?
+            }
+        }
+    }else{return Err("steps는 배열이어야 합니다.".into())};
     if plan.iter().any(|s|s.remote){
         if args["allowRemoteWorkers"]!=true{
             return Err("remote worker dispatch requires allowRemoteWorkers=true".into());
@@ -96,7 +122,18 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
     }
     let team_id=format!("team:{}",uuid::Uuid::new_v4());
     let generations=ctx.state.cancellation_generation(ctx.session_id);
-    let max_parallel=args["maxParallel"].as_u64().unwrap_or(3).clamp(1,4);
+    // Parallelism is decided by the runtime gate from forced step tags,
+    // not by the planner's request (blueprint §2.6).
+    let scope=args["scope"].as_str().and_then(TaskScope::parse)
+        .unwrap_or_else(||TaskScope::infer(plan.len()));
+    let tags=plan.iter().map(|step|step.tags.clone()).collect::<Vec<_>>();
+    let has_reviewer=plan.iter().any(|step|step.profile=="verification");
+    let gate=gate_decide(&tags,
+        args["maxParallel"].as_u64().unwrap_or(3) as usize,has_reviewer,scope)?;
+    let max_parallel=gate.max_parallel as u64;
+    let gate_record=json!({"mode":gate.mode.as_str(),"maxParallel":max_parallel,
+        "capped":gate.capped,"reasons":gate.reasons,
+        "tokenMultiplier":MULTI_AGENT_TOKEN_MULTIPLIER});
     let budget=if args["workerBudget"].is_null(){None}
         else{Some(args["workerBudget"].as_u64().filter(|v|*v>0)
             .ok_or("Worker 예산은 양의 정수여야 합니다.")?)};
@@ -116,7 +153,7 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
                 "parentSessionId":ctx.session_id,"delegated":true,
                 "delegationProfile":step.profile,
                 "readOnly":step.profile!="implementation",
-                "teamChildJobId":child_job,"teamJobId":team_id});
+                "teamChildJobId":child_job,"teamJobId":team_id});             if let Some(parent)=ctx.state.store.get(crate::kinds::session::SESSION,ctx.session_id){crate::engine::permission::inherit_permission_scope(&parent,&mut session);}
             if step.profile!="general"&&!step.remote{
                 let owned=crate::engine::delegation_worktree::prepare(
                     ctx.state,&workspace,&child_job).await?;
@@ -126,12 +163,16 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
             }
             let depends=step.depends.iter().map(|id|job_ids.get(id).cloned()
                 .ok_or("선행 Worker를 찾지 못했습니다.")).collect::<Result<Vec<_>,_>>()?;
-            let child=json!({"id":child_job,"kind":"prompt","status":"queued",
+            let mut child=json!({"id":child_job,"kind":"prompt","status":"queued",
                 "queuedAt":chrono::Utc::now().to_rfc3339(),"attempts":0,
                 "stepIndex":0,"stepTotal":0,"events":[],
                 "input":{"prompt":format!("Lead goal: {goal}\nTask {}: {}\n\
+                    Output format: {}\nTool guidance: {}\nBoundaries: {}\n\
+                    Termination condition: {}\nBudget: {} tokens, {} seconds, {} tool calls.\n\
                     Return actual evidence and results, not an unsupported completion claim.",
-                    step.id,step.prompt),
+                    step.id,step.prompt,step.brief.output_format,step.brief.tool_guidance,
+                    step.brief.boundaries,step.brief.termination,step.brief.budget_tokens,
+                    step.brief.budget_seconds,step.brief.budget_tool_calls),
                     "agentId":step.agent,"providerId":agent[crate::fields::identity::PROVIDER_ID],"model":agent["model"],
                     "sessionId":session_id,"parentSessionId":ctx.session_id,
                     "parentGeneration":generations,"delegation":true,
@@ -141,6 +182,17 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
                     "teamStepId":step.id,"teamMaxParallel":max_parallel,
                     "toolsEnabled":ctx.tools_enabled,
                     "toolsExecutionEnabled":ctx.tools_execution_enabled}});
+            // A team worker keeps the same task memo as a single delegated
+            // worker, so a requirement change mid-run has a durable home.
+            if !step.remote {
+                let seeded=crate::addons::delegation_plan::seed(
+                    &ctx.state.config.data_dir,&child_job,
+                    child["input"]["prompt"].as_str().unwrap_or(&goal),
+                    &step.profile,
+                    session["delegationWorkspace"]["path"].as_str(),ctx.session_id)?;
+                session["delegationPlan"]=json!(seeded["path"]);
+                child["input"]["planPath"]=json!(seeded["path"]);
+            }
             children.push((session,child));
         }
         Ok::<(),String>(())
@@ -153,7 +205,8 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
     }
     let steps=plan.iter().map(|s|json!({"id":s.id,"agentId":s.agent,
         "profile":s.profile,"dependsOn":s.depends,"remoteWorker":s.remote,
-        "jobId":job_ids.get(&s.id)})).collect::<Vec<_>>();
+        "sequential":s.tags.sequential,"verifiable":s.tags.verifiable,
+        "writes":s.tags.writes,"jobId":job_ids.get(&s.id)})).collect::<Vec<_>>();
     let ids=plan.iter().filter_map(|s|job_ids.get(&s.id)).cloned()
         .collect::<Vec<_>>();
     let team=json!({"id":team_id,"kind":"team","status":"queued",
@@ -163,7 +216,7 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
         "input":{"sessionId":ctx.session_id,"parentSessionId":ctx.session_id,
             "parentGeneration":generations,"goal":goal,"plan":steps,
             "leadAgentId":ctx.agent_id,"sourceExecutionId":execution_id,
-            "maxParallel":max_parallel,"childJobIds":ids}});
+            "maxParallel":max_parallel,"gate":gate_record,"childJobIds":ids}});
     if let Err(err)=crate::engine::execution_budget::enqueue_team(
         ctx.state,ctx.session_id,team,children,budget){
         for worktree in prepared.iter().rev(){
@@ -173,7 +226,7 @@ pub async fn start(ctx:&ToolContext<'_>,args:&Value,execution_id:&str)->Result<V
     }
     crate::engine::jobs::start_now(ctx.state.clone(),team_id.clone());
     Ok(json!({"jobId":team_id,"status":"queued","steps":steps,
-        "workerJobIds":ids,"maxParallel":max_parallel,
+        "workerJobIds":ids,"maxParallel":max_parallel,"gate":gate_record,
         "hint":"실제 작업 상태가 completed가 될 때까지 task_status(waitSeconds:60)로 확인하세요. 코드 변경은 기존 승인 절차에 따라 team_integrate로 반영해야 합니다."}))
 }
 /// A verifier's successful tool receipt proves only that a command ran.
@@ -270,7 +323,16 @@ fn verified_result(state:&AppState,job:&Value)->Result<Value,String>{
     }
     let output=msg["content"].as_str().unwrap_or("").trim();
     if output.is_empty(){return Err("Worker가 빈 응답을 제출했습니다.".into());}
+    // Three-layer review folded into an evidence grade: deterministic
+    // receipts (layer 1), the clean-context verification step (layer 2),
+    // lead integration (layer 3, still pending for staged patches).
+    let grade=grade_evidence(
+        if evidence=="verified_tool"{Some(true)}else{None},
+        if job["input"]["delegationProfile"]=="verification"
+            {ReviewerVerdict::Confirmed}else{ReviewerVerdict::NotRun},
+        true);
     Ok(json!({"stepId":step,"jobId":job["id"],"agentId":job["input"][crate::fields::identity::AGENT_ID],
+        "evidenceGrade":grade.as_str(),
         "profile":job["input"]["delegationProfile"],
         "executionId":if matches!(evidence,
             "remote_owner_reviewed"|"external_report"){Value::Null}else{json!(execution)},
@@ -374,9 +436,22 @@ pub async fn run(ctx:&JobContext,job:&Value)->Result<Value,String>{
             // A staged code patch is not an integrated deliverable. The
             // explicitly approved team_integrate step closes that gap.
             let pending_review=!pending.is_empty();
+            let overall_grade=if !gaps.is_empty(){EvidenceGrade::Refuted}
+                else if pending_review
+                    ||nodes.iter().any(|node|node["evidenceGrade"]!="VERIFIED")
+                    {EvidenceGrade::Partial}
+                else{EvidenceGrade::Verified};
+            let attempts=job["attempts"].as_u64().unwrap_or(0) as u32;
             return Ok(json!({"status":if gaps.is_empty()&&!pending_review
                     {"completed"}else{"needs_review"},
                 "teamId":job["id"],"goal":job["input"]["goal"],
+                "evidenceGrade":overall_grade.as_str(),
+                "gate":job["input"]["gate"],
+                "rework":if gaps.is_empty(){Value::Null}else{json!({
+                    "action":match rework_action(attempts+1){
+                        ReworkAction::Rework=>"rework_once_with_reason",
+                        ReworkAction::EscalateTier=>"escalate_model_tier"},
+                    "failedAttempts":attempts+1})},
                 "nodes":nodes,"gaps":gaps,"synthesis":summary,
                 "pendingIntegrationJobs":pending,"integrationRequiresApproval":!pending.is_empty()}));
         }
@@ -614,10 +689,13 @@ mod tests{
         assert!(remote_plan_rule(true).contains("remoteWorker:true"));
         assert!(remote_plan_rule(false).contains("not authorized"));
         let roster=vec![json!({"id":"a"}),json!({"id":"b"})];
+        let brief=json!({"outputFormat":"evidence","toolGuidance":"read tools",
+            "boundaries":"scope only","termination":"acceptance met",
+            "budget":{"tokens":20000,"seconds":600,"toolCalls":30}});
         let plan=json!({"steps":[
-            {"id":"read","profile":"general","prompt":"Inspect source","agentId":"a"},
-            {"id":"change","profile":"implementation","prompt":"Write code","agentId":"b","dependsOn":["read"]},
-            {"id":"test","profile":"verification","prompt":"Run cargo test","agentId":"a","dependsOn":["change"]}
+            {"id":"read","profile":"general","prompt":"Inspect source","agentId":"a","brief":brief},
+            {"id":"change","profile":"implementation","prompt":"Write code","agentId":"b","dependsOn":["read"],"writes":["src/x.rs"],"brief":brief},
+            {"id":"test","profile":"verification","prompt":"Run cargo test","agentId":"a","dependsOn":["change"],"brief":brief}
         ]});
         assert_eq!(validate(&plan,&roster).unwrap().len(),3);
         let mut remote=plan.clone();

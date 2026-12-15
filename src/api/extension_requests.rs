@@ -206,15 +206,6 @@ pub async fn share_artifact(State(state):State<AppState>,Path((app,id)):Path<(St
     notify(&state,&app);
     (StatusCode::CREATED,Json(metadata)).into_response()
 }
-pub async fn artifact(State(state):State<AppState>,Path((app,id,artifact_id)):Path<(String,String,String)>,headers:HeaderMap)->Response{
-    let (_guard,_,grant)=match registry::authenticated(&state,&headers,&app){Ok(r)=>r,Err(r)=>return r};
-    let row=match load(&state,&app,&id){Ok(r) if r["credentialGeneration"]==grant["generation"]=>r,_=>return error(StatusCode::NOT_FOUND,"Artifact not found")};
-    let Some(meta)=row["artifacts"].as_array().and_then(|a|a.iter().find(|m|m["id"]==artifact_id))else{return error(StatusCode::NOT_FOUND,"Artifact not found")};
-    let Some(blob)=state.store.get(ARTIFACT_KIND,&artifact_id).filter(|b|b["appId"]==app&&b["requestId"]==id&&b["credentialGeneration"]==grant["generation"]&&&b["metadata"]==meta)else{return error(StatusCode::NOT_FOUND,"Artifact not found")};
-    let Some(bytes)=blob["contentBase64"].as_str().and_then(|s|STANDARD.decode(s).ok())else{return error(StatusCode::CONFLICT,"Artifact damaged")};
-    if meta["sha256"]!=format!("{:x}",Sha256::digest(&bytes))||meta["bytes"]!=bytes.len(){return error(StatusCode::CONFLICT,"Artifact damaged")}
-    Json(json!({"artifact":meta,"contentBase64":blob["contentBase64"]})).into_response()
-}
 
 #[cfg(test)]
 mod tests{

@@ -2,7 +2,7 @@
 
 [package]
 name = "dominion-desktop"
-version = "0.4.5"
+version = "0.4.7"
 edition = "2021"
 description = "DOMINION native desktop host for its independent Rust engine"
 authors = ["hushmind3"]
@@ -17,3 +17,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 uuid = { version = "1", features = ["v4"] }
+dominion-foundation = { path = "../crates/dominion-foundation" }

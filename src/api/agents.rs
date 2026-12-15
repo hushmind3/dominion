@@ -70,13 +70,24 @@ pub async fn bulk_agent_model(State(state): State<AppState>, Json(body): Json<Va
         return error(StatusCode::BAD_REQUEST, "유효한 모델 ID가 필요합니다.");
     };
     let mut ids = Vec::new();
+    let mut skipped = 0usize;
+    let mut seen = std::collections::HashSet::new();
     for item in items {
         let Some(id) = item.as_str() else {
             return error(StatusCode::BAD_REQUEST, "에이전트 ID가 올바르지 않습니다.");
         };
-        if !ids.iter().any(|known| known == id) {
-            ids.push(id.to_string());
+        if !seen.insert(id.to_string()) {
+            continue;
         }
+        // A stale selection from another tab must not discard the whole batch.
+        if state.store.get(crate::kinds::agent::AGENT, id).is_none() {
+            skipped += 1;
+            continue;
+        }
+        ids.push(id.to_string());
+    }
+    if ids.is_empty() {
+        return error(StatusCode::BAD_REQUEST, "선택한 에이전트를 찾을 수 없습니다.");
     }
     let mut patch = json!({"providerId":provider_id,"model":model});
     if let Some(effort) = body.get("reasoningEffort") {
@@ -95,7 +106,7 @@ pub async fn bulk_agent_model(State(state): State<AppState>, Json(body): Json<Va
     for record in &records {
         state.bus.record(crate::kinds::agent::AGENT, record);
     }
-    Json(json!({"count":records.len(),"agents":records})).into_response()
+    Json(json!({"count":records.len(),"skipped":skipped,"agents":records})).into_response()
 }
 
 pub async fn delete_agent(State(state): State<AppState>, Path(id): Path<String>) -> Json<Value> {
