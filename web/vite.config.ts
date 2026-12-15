@@ -18,5 +18,17 @@ export default defineConfig({
       },
     } },
   },
-  build: { outDir: 'dist' }
+  build: {
+    outDir: 'dist',
+    rollupOptions: {
+      output: {
+        // React changes far less often than app code. A stable vendor chunk
+        // keeps its hash (and the browser cache) across app rebuilds, so a
+        // returning tab only re-downloads the small entry chunk.
+        manualChunks(id) {
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react'
+        },
+      },
+    },
+  }
 })

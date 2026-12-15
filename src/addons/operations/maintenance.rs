@@ -144,17 +144,34 @@ fn record_pruned(state: &AppState, kind: &str, pruned: &[PathBuf]) {
         .audit(kind, serde_json::json!({"files": names}));
 }
 
-fn offsite_directory() -> Option<PathBuf> {
-    std::env::var("DOMINION_BACKUP_OFFSITE_DIR")
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
+/// Backup destination set from the screen (assistant settings), with the
+/// environment as fallback for headless installs. Returns
+/// (offsite directory, remote URL); empty means not connected.
+pub fn backup_destination(state: &AppState) -> (Option<PathBuf>, Option<String>) {
+    let settings = state
+        .store
+        .get(crate::kinds::infrastructure::ASSISTANT_SETTINGS, "global")
+        .unwrap_or_else(|| serde_json::json!({}));
+    let saved = &settings["backupDestination"];
+    let dir = saved["offsiteDir"].as_str().map(str::trim).filter(|v| !v.is_empty())
         .map(PathBuf::from)
+        .or_else(|| std::env::var("DOMINION_BACKUP_OFFSITE_DIR").ok()
+            .map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).map(PathBuf::from));
+    let url = saved["remoteUrl"].as_str().map(str::trim).filter(|v| !v.is_empty())
+        .map(str::to_string)
+        .or_else(|| std::env::var("DOMINION_BACKUP_REMOTE_URL").ok()
+            .map(|v| v.trim().to_string()).filter(|v| !v.is_empty()));
+    (dir, url)
+}
+
+fn offsite_directory(state: &AppState) -> Option<PathBuf> {
+    backup_destination(state).0
 }
 
 /// Creates an encrypted snapshot. The plaintext SQLite file exists only as a
 /// short-lived temp during VACUUM INTO and is removed before returning.
 pub fn create_snapshot(state: &AppState) -> Result<PathBuf, String> {
+    let _guard = crate::engine::backup_keys::BACKUP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let directory = state.config.data_dir.join("backups");
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S-%6f");
@@ -180,7 +197,7 @@ pub fn create_snapshot(state: &AppState) -> Result<PathBuf, String> {
         uuid::Uuid::new_v4()
     ));
     write_sealed_snapshot(&path, &sealed)?;
-    if let Some(offsite) = offsite_directory() {
+    if let Some(offsite) = offsite_directory(state) {
         std::fs::create_dir_all(&offsite).map_err(|error| error.to_string())?;
         copy_sealed_snapshot(&path, &offsite.join(path.file_name().unwrap_or_default()))?;
         record_pruned(state, "backup.pruned", &prune_backups(&offsite, keep_count()));
@@ -191,7 +208,7 @@ pub fn create_snapshot(state: &AppState) -> Result<PathBuf, String> {
         serde_json::json!({
             "path": path.to_string_lossy(),
             "bytes": sealed.len(),
-            "offsite": offsite_directory().map(|dir| dir.to_string_lossy().to_string()),
+            "offsite": offsite_directory(state).map(|dir| dir.to_string_lossy().to_string()),
         }),
     );
     Ok(path)
@@ -206,6 +223,36 @@ async fn create_snapshot_off_thread(state: &AppState) -> Result<PathBuf, String>
     tokio::task::spawn_blocking(move || create_snapshot(&snapshot_state))
         .await
         .map_err(|error| format!("backup worker failed: {error}"))?
+}
+
+
+/// Restore drill: decrypt the sealed snapshot and run SQLite quick_check
+/// without touching the live database. A backup that cannot be opened is
+/// reported at creation time, not at restore time.
+pub fn verify_backup_drill(state: &AppState, path: &Path) -> Result<(), String> {
+    let sealed = std::fs::read(path).map_err(|error| error.to_string())?;
+    let plain = crate::engine::backup_keys::decrypt_backup(state, &sealed)
+        .ok_or_else(|| "backup drill: decrypt failed".to_string())?;
+    let temp = path.with_file_name(format!(".dominion-drill-{}.tmp", uuid::Uuid::new_v4()));
+    let _cleanup = TemporarySnapshot(temp.clone());
+    let database: &[u8] = if plain.len() > 41 && plain.starts_with(b"DOMVAULT1") {
+        &plain[41..]
+    } else {
+        &plain
+    };
+    std::fs::write(&temp, database).map_err(|error| error.to_string())?;
+    let candidate = rusqlite::Connection::open_with_flags(
+        &temp,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .map_err(|error| error.to_string())?;
+    let integrity: String = candidate
+        .query_row("PRAGMA quick_check", [], |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+    if integrity != "ok" {
+        return Err(format!("backup drill integrity: {integrity}"));
+    }
+    Ok(())
 }
 
 pub async fn backup_now(state: &AppState) -> Result<PathBuf, String> {
@@ -238,29 +285,52 @@ pub fn start(state: AppState) {
             let _ = tokio::task::spawn_blocking(move || {
                 let directory = sweep.config.data_dir.join("backups");
                 record_pruned(&sweep, "backup.pruned", &prune_backups(&directory, keep_count()));
-                if let Some(offsite) = offsite_directory() {
+                if let Some(offsite) = offsite_directory(&sweep) {
                     record_pruned(&sweep, "backup.pruned", &prune_backups(&offsite, keep_count()));
                 }
             })
             .await;
         }
         let mut ticker = tokio::time::interval(Duration::from_secs(seconds));
-        ticker.tick().await;
+        // First snapshot immediately: a fresh install or restore must not
+        // wait a full interval (default 1h) with zero backups.
         loop {
-            ticker.tick().await;
             if state.maintenance_mode() {
                 continue;
             }
             match backup_now(&state).await {
-                Ok(path) => state.store.audit(
-                    "backup.created",
-                    serde_json::json!({"path": path.to_string_lossy()}),
-                ),
+                Ok(path) => {
+                    state.store.audit(
+                        "backup.created",
+                        serde_json::json!({"path": path.to_string_lossy()}),
+                    );
+                    let drill_state = state.clone();
+                    let drill_path = path.clone();
+                    let drill = tokio::task::spawn_blocking(move || {
+                        verify_backup_drill(&drill_state, &drill_path)
+                    })
+                    .await;
+                    match drill {
+                        Ok(Ok(())) => state.store.audit(
+                            "backup.verified",
+                            serde_json::json!({"path": path.to_string_lossy()}),
+                        ),
+                        Ok(Err(error)) => state.store.audit(
+                            "backup.verify_failed",
+                            serde_json::json!({"path": path.to_string_lossy(), "error": error}),
+                        ),
+                        Err(error) => state.store.audit(
+                            "backup.verify_failed",
+                            serde_json::json!({"path": path.to_string_lossy(), "error": error.to_string()}),
+                        ),
+                    }
+                }
                 Err(error) => state.store.audit(
                     "backup.failed",
                     serde_json::json!({"error": error}),
                 ),
             }
+            ticker.tick().await;
         }
     });
 }
@@ -329,6 +399,18 @@ mod tests {
             })
             .count();
         assert_eq!(leftovers, 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+
+    #[test]
+    fn restore_drill_verifies_sealed_snapshot_and_rejects_garbage() {
+        let (state, dir) = state();
+        let path = create_snapshot(&state).unwrap();
+        verify_backup_drill(&state, &path).unwrap();
+        let garbage = dir.join("backups").join("garbage.enc");
+        std::fs::write(&garbage, b"not a backup").unwrap();
+        assert!(verify_backup_drill(&state, &garbage).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -4,7 +4,6 @@
 //! enabled and drives it over CDP. Every call opens a short-lived websocket to
 //! the current page target, sends one command and closes it, so the engine
 //! never holds a socket open between tool calls.
-
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -13,6 +12,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
+#[path = "browser_discovery.rs"] mod discovery; use discovery::{chrome_bin, running_as_root};
 
 struct Session {
     /// `None` means the session is attached to an externally launched browser
@@ -38,56 +38,6 @@ fn session() -> &'static Mutex<Option<Session>> {
     SESSION.get_or_init(|| Mutex::new(None))
 }
 
-fn chrome_bin() -> Option<PathBuf> {
-    if let Ok(path) = std::env::var("DOMINION_CHROME") {
-        let path = PathBuf::from(path);
-        if path.is_file() {
-            return Some(path);
-        }
-    }
-    let mac_apps: [&str; 4] = [
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        "/Applications/Chromium.app/Contents/MacOS/Chromium",
-        "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-    ];
-    if cfg!(target_os = "macos") {
-        if let Some(path) = mac_apps.iter().map(PathBuf::from).find(|path| path.is_file()) {
-            return Some(path);
-        }
-    }
-    let names = [
-        "google-chrome",
-        "google-chrome-stable",
-        "chromium",
-        "chromium-browser",
-        "brave-browser",
-        "microsoft-edge",
-    ];
-    let found = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
-        .find(|path| path.is_file());
-    if found.is_some() {
-        return found;
-    }
-    // Windows: Chrome and Edge live under Program Files, not on PATH.
-    #[cfg(target_os = "windows")]
-    {
-        let candidates: [PathBuf; 5] = [
-            PathBuf::from(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
-            PathBuf::from(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
-            std::env::var("LOCALAPPDATA")
-                .map(|local| PathBuf::from(local).join(r"Google\Chrome\Application\chrome.exe"))
-                .unwrap_or_default(),
-            PathBuf::from(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
-            PathBuf::from(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
-        ];
-        if let Some(path) = candidates.iter().map(PathBuf::as_path).find(|path| path.is_file()) {
-            return Some(path.to_path_buf());
-        }
-    }
-    None
-}
 
 fn chrome_available() -> bool {
     chrome_bin().is_some()
@@ -196,7 +146,7 @@ async fn port_is_ready(port: u16) -> bool {
 /// profile so existing logins carry over; `false` keeps the isolated managed
 /// profile. The user profile is never deleted, never killed on close, and
 /// only ever touched by an explicit request.
-async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, String> {
+async fn ensure_session(data_dir: &Path, user_profile: bool, named_profile: Option<PathBuf>) -> Result<u16, String> {
     if let Ok(mut guard) = session().lock() {
         if let Some(existing) = guard.as_mut() {
             let alive = match &mut existing.child {
@@ -206,9 +156,32 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
                 Some(child) => child.try_wait().ok().flatten().is_none(),
             };
             if alive {
-                return Ok(existing.port);
+                let wanted = if user_profile {
+                    chrome_user_profile().ok().flatten()
+                } else if let Some(named) = &named_profile {
+                    Some(named.clone())
+                } else {
+                    Some(data_dir.join("browser-profile"))
+                };
+                if wanted.as_deref() == Some(existing.profile.as_path()) {
+                    return Ok(existing.port);
+                }
+                if existing.child.is_none() {
+                    return Err("사용자 브라우저에 연결된 상태에서는 다른 프로필로 바꿀 수 없습니다.".into());
+                }
+                // Managed browser for another profile: close it and relaunch
+                // with the requested profile. Cookies stay in each profile dir.
+                let mut old = guard.take().unwrap();
+                if let Some(child) = old.child.as_mut() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+                if old.managed {
+                    let _ = std::fs::remove_file(old.profile.join("DevToolsActivePort"));
+                }
+            } else {
+                *guard = None;
             }
-            *guard = None;
         }
     }
     let bin = chrome_bin().ok_or(
@@ -224,6 +197,8 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
             }
             Ok(Some(path)) => path,
         }
+    } else if let Some(named) = &named_profile {
+        named.clone()
     } else {
         data_dir.join("browser-profile")
     };
@@ -271,8 +246,10 @@ async fn ensure_session(data_dir: &Path, user_profile: bool) -> Result<u16, Stri
         .arg("--no-first-run")
         .arg("--no-default-browser-check")
         .arg("--disable-dev-shm-usage");
-    if user_profile {
-        // Headed: the user asked for their own browser; hiding it defeats the
+    if running_as_root() { command.arg("--no-sandbox"); } // root: no sandbox
+    if user_profile || named_profile.is_some() {
+        // Headed: the user asked for their own browser (or must sign in /
+        // complete MFA in a named session profile); hiding it defeats the
         // point and they may want to intervene.
         command.arg("--window-size=1280,900");
     } else {
@@ -1419,6 +1396,30 @@ async fn close_owner(owner_id: &str) -> Value {
     json!({"closed":tab.is_some()})
 }
 
+/// Loop21: classify what the page actually was before the agent acts on
+/// it (DOM pre-check, not model screenshot guessing). For a named session
+/// profile a non-Ok verdict is recorded honestly — login wall/challenge
+/// park for the human, hard block stops the agent — and surfaced in the
+/// tool result so the model stops instead of hunting elements.
+fn annotate_access(data_dir: &Path, profile: Option<&str>, result: &mut Value) {
+    let url = result["url"].as_str().unwrap_or_default().to_string();
+    let text = result["text"]
+        .as_str()
+        .or_else(|| result["title"].as_str())
+        .unwrap_or_default()
+        .to_string();
+    // CDP navigation does not expose the HTTP status; 200 + markers is
+    // exactly the interstitial case classify_access was built for.
+    let verdict = crate::engine::session_profiles::classify_access(200, &url, &text);
+    result["access"] = json!(verdict);
+    if verdict != crate::engine::session_profiles::AccessVerdict::Ok {
+        result["accessMessage"] = json!(verdict.message_ko());
+        if let Some(name) = profile {
+            let _ = crate::engine::session_profiles::record_access(data_dir, name, verdict);
+        }
+    }
+}
+
 /// Backwards-compatible default for trusted direct calls. Agent tools use
 /// execute_for_owner with their agent and session identity.
 pub async fn execute(
@@ -1442,6 +1443,27 @@ pub async fn execute_for_owner(
 ) -> Result<Value, String> {
     let _action_guard=BROWSER_ACTION_LOCK.lock().await;
     let user_profile = args["profile"] == "user";
+    let profile_name: Option<String> = match args["profile"].as_str() {
+        Some(name) if name != "user" && name != "managed" && !name.is_empty() => {
+            Some(name.to_string())
+        }
+        _ => None,
+    };
+    let named_profile = match args["profile"].as_str() {
+        Some(name) if name != "user" && name != "managed" && !name.is_empty() => {
+            // Login actions may open a not-yet-active profile so the human
+            // can sign in; every other action requires an active session.
+            if action == "login" {
+                if !crate::engine::session_profiles::valid_id(name) {
+                    return Err("세션 프로필 이름이 올바르지 않습니다.".into());
+                }
+                Some(crate::engine::session_profiles::profile_dir(data_dir, name))
+            } else {
+                Some(crate::engine::session_profiles::agent_may_use(data_dir, name)?)
+            }
+        }
+        _ => None,
+    };
     match action {
         "status" => {
             let mut running = false;
@@ -1499,24 +1521,64 @@ pub async fn execute_for_owner(
         "close" => return Ok(close_owner(owner_id).await),
         _ => {}
     }
-    let port = ensure_session(data_dir, user_profile).await?;
+    let port = ensure_session(data_dir, user_profile, named_profile).await?;
     let target = page_target(port,owner_id).await?;
     let ws_url = target["webSocketDebuggerUrl"]
         .as_str()
         .ok_or("브라우저 페이지 WebSocket 주소가 없습니다.")?;
     match action {
+        "login" => {
+            let url = args["url"]
+                .as_str()
+                .filter(|value| !value.trim().is_empty())
+                .ok_or("url 인자가 필요합니다.")?;
+            if let Some(name) = profile_name.as_deref() {
+                if let Some(profile) = crate::engine::session_profiles::get(data_dir, name) {
+                    if !crate::engine::session_profiles::origin_allowed(&profile.origin, url) {
+                        return Err(format!(
+                            "이 프로필은 {} 전용입니다. 다른 사이트는 열 수 없습니다.",
+                            profile.origin
+                        ));
+                    }
+                }
+            }
+            let mut result = navigate(ws_url, url).await?;
+            result["targetId"] = target["id"].clone();
+            result["awaitingHumanLogin"] = json!(true);
+            Ok(result)
+        }
         "open" => {
             let url = args["url"]
                 .as_str()
                 .filter(|value| !value.trim().is_empty())
                 .ok_or("url 인자가 필요합니다.")?;
+            if let Some(name) = profile_name.as_deref() {
+                if let Some(profile) = crate::engine::session_profiles::get(data_dir, name) {
+                    if !crate::engine::session_profiles::origin_allowed(&profile.origin, url) {
+                        return Err(format!(
+                            "이 프로필은 {} 전용입니다. 다른 사이트는 열 수 없습니다.",
+                            profile.origin
+                        ));
+                    }
+                }
+            }
             let mut result = navigate(ws_url, url).await?;
             result["targetId"] = target["id"].clone();
+            if let Ok(snippet) = evaluate(
+                ws_url,
+                "(document.body ? document.body.innerText : '').slice(0, 4000)",
+            )
+            .await
+            {
+                result["text"] = snippet;
+            }
+            annotate_access(data_dir, profile_name.as_deref(), &mut result);
             Ok(result)
         }
         "observe" => {
             let mut snapshot = observe(ws_url).await?;
             snapshot["targetId"] = target["id"].clone();
+            annotate_access(data_dir, profile_name.as_deref(), &mut snapshot);
             Ok(snapshot)
         }
         "click" => click(ws_url, element_index(args)?).await,
@@ -1543,6 +1605,40 @@ pub async fn execute_for_owner(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn annotate_access_parks_named_profile_on_challenge() {
+        // Loop21: the live browser path must classify before acting and
+        // record the verdict, not leave classify_access as dead code.
+        let dir = std::env::temp_dir().join(format!(
+            "dominion-browser-annotate-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        crate::engine::session_profiles::create(
+            &dir,
+            "dc",
+            "DC",
+            "https://gall.dcinside.com",
+        )
+        .unwrap();
+        crate::engine::session_profiles::mark_active(&dir, "dc").unwrap();
+        let mut ok = json!({"url": "https://gall.dcinside.com/board", "text": "글 목록"});
+        annotate_access(&dir, Some("dc"), &mut ok);
+        assert_eq!(ok["access"], json!("ok"));
+        assert!(ok.get("accessMessage").is_none());
+        let mut wall = json!({"url": "https://gall.dcinside.com/", "text": "보안문자를 입력하세요"});
+        annotate_access(&dir, Some("dc"), &mut wall);
+        assert_eq!(wall["access"], json!("challenge"));
+        assert!(wall["accessMessage"].as_str().unwrap().contains("사람 확인"));
+        let profile = crate::engine::session_profiles::get(&dir, "dc").unwrap();
+        assert_eq!(
+            profile.state,
+            crate::engine::session_profiles::ProfileState::HandoffWaiting
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn element_script_resolves_the_observed_index() {

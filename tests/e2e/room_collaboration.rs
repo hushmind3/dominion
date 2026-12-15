@@ -441,7 +441,7 @@ fn draft_skills_are_activated_before_execution() {
 fn persistent_room_http_flow_keeps_owner_once_and_shares_peer_context() {
     let _serial = serial();
     let (port, requests) = scripted_provider(|request| {
-        let system = request["messages"][0]["content"].as_str().unwrap();
+        let system = request["messages"].as_array().unwrap().iter().filter_map(|m| m["content"].as_str()).collect::<Vec<_>>().join("\n");
         let reply = if system.contains("활성 에이전트: Alice (id: a)") {
             "Alice의 실제 의견"
         } else {
@@ -872,3 +872,46 @@ fn reused_model_call_ids_do_not_overwrite_prior_tool_evidence() {
         .all(|operation| operation["status"] == "completed"));
 }
 
+
+#[test]
+fn room_speakers_run_sequentially_so_no_cache_warming_gate_is_needed() {
+    // Cache warming gates exist for parallel dispatch of one shared prefix:
+    // simultaneous calls all miss and all pay the write. Room speakers are
+    // dispatched one at a time (pending queue, awaited per speaker), so the
+    // first speaker's response has already started before the next request
+    // is sent. This test pins that invariant: if room dispatch ever becomes
+    // parallel, max concurrency rises above 1 and a warming gate becomes
+    // mandatory before that change may ship.
+    let _serial = serial();
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let in_flight = Arc::new(AtomicUsize::new(0));
+    let max_in_flight = Arc::new(AtomicUsize::new(0));
+    let current = in_flight.clone();
+    let peak = max_in_flight.clone();
+    let (port, requests) = scripted_provider(move |_| {
+        let now = current.fetch_add(1, Ordering::SeqCst) + 1;
+        peak.fetch_max(now, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(150));
+        current.fetch_sub(1, Ordering::SeqCst);
+        vec![json!({"choices":[{"delta":{"content":"순차 발언"},"finish_reason":"stop"}],
+            "usage":{"prompt_tokens":20,"completion_tokens":5,"total_tokens":25}})]
+    });
+    let app = TestApp::new(port, "native");
+    for id in ["a", "b", "c"] {
+        app.post("/api/agents", &json!({"id":id,"name":id,"systemPrompt":"독립 참가자","enabled":true}));
+    }
+    let room = app.post("/api/rooms", &json!({"name":"순차 방","agentIds":["a","b","c"],
+        "routingMode":"discussion","rounds":1,"maxTurns":3,"toolsEnabled":false,"autoLearning":false}));
+    let id = room["id"].as_str().unwrap();
+    app.post(&format!("/api/rooms/{id}/messages"), &json!({"input":"각자 한마디씩 해줘","thinking":false}));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        let state = app.get(&format!("/api/rooms/{id}/state"));
+        if state["jobs"][0]["status"] == "completed" { break; }
+        assert!(Instant::now() < deadline, "{state}");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert_eq!(requests.lock().unwrap().len(), 3);
+    assert_eq!(max_in_flight.load(Ordering::SeqCst), 1,
+        "room speakers must never be in flight together; parallel dispatch requires a prefix warming gate first");
+}

@@ -13,6 +13,7 @@ mod web_research;
 
 pub(crate) fn estimate_text_tokens(text:&str)->u64 {room_context::estimate(text) as u64}
 mod evidence;
+pub(crate) mod prefix;
 pub(crate) mod harness_prompts;
 pub(crate) use evidence::prepare_owner_action;
 mod protocol;
@@ -119,6 +120,11 @@ pub(crate) fn private_system_prompt_preview(
 pub(crate) fn expire_stale_approvals(state: &crate::state::AppState) -> usize {
     approval::expire_stale_approvals(state)
 }
+
+/// Surface due reconciliation probes for unknown-outcome admissions.
+pub(crate) fn claim_due_probes(state: &crate::state::AppState) -> usize {
+    approval::claim_due_probes(state)
+}
 use serde_json::Value;
 
 pub(crate) use provider::summarize_context;
@@ -185,6 +191,8 @@ pub struct TurnRequest {
     /// reviewer). The child still runs deterministic checks and records
     /// evidence, but does not call a second semantic reviewer.
     pub verification_owner: Option<String>,
+    /// Per-turn output ceiling (room speakers). None = provider default.
+    pub max_output_tokens: Option<u64>,
 }
 
 impl TurnRequest {
@@ -287,6 +295,7 @@ impl TurnRequest {
             parent_task_id: string("parentTaskId"),
             task_revision: string("taskRevision"),
             verification_owner: string("verificationOwner"),
+            max_output_tokens: value.get("maxOutputTokens").and_then(|item| item.as_u64()).filter(|value| *value > 0),
         })
     }
 }

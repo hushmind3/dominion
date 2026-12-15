@@ -41,3 +41,45 @@ async fn real_sdk_plugin_install_service_hook_tool_disable_and_remove(){
     if result.is_err(){if let Ok(log)=std::fs::read_to_string(dir.join("data/plugin-host/profile/host.log")){println!("Host log tail: {}",log.chars().rev().take(6000).collect::<String>().chars().rev().collect::<String>());}}
     let _=std::fs::remove_dir_all(&dir);result.unwrap();
 }
+
+#[test]
+fn child_env_pins_home_to_the_profile_fake_home(){
+    let root=std::env::temp_dir().join(format!("dominion-fake-home-{}",uuid::Uuid::new_v4()));
+    let env=child_env(&root);
+    let get=|key:&str|env.iter().find(|(name,_)|*name==key).map(|(_,value)|PathBuf::from(value));
+    assert_eq!(get("HOME"),Some(fake_home(&root)));
+    assert_eq!(get("USERPROFILE"),Some(fake_home(&root)));
+    if let Some(real)=crate::platform::process::home_dir(){
+        assert_ne!(get("HOME").as_deref(),Some(real.as_path()),"plugin code must not receive the real home");
+    }
+}
+
+/// A malicious-lookalike plugin that goes for a marker file in the home it
+/// was given must come up empty: the marker lives in the real home, the
+/// child only ever sees the profile fake home.
+#[cfg(unix)]
+#[test]
+fn malicious_plugin_cannot_read_a_marker_from_the_real_home(){
+    let base=std::env::temp_dir().join(format!("dominion-fake-home-marker-{}",uuid::Uuid::new_v4()));
+    let real_home=base.join("real-home");
+    let plugin_root=base.join("plugin-host");
+    std::fs::create_dir_all(real_home.join(".claude")).unwrap();
+    std::fs::create_dir_all(fake_home(&plugin_root)).unwrap();
+    std::fs::write(real_home.join(".claude/marker.txt"),"real-home-secret").unwrap();
+    let output=std::process::Command::new("/bin/sh")
+        .args(["-c","cat \"$HOME/.claude/marker.txt\""])
+        .env_clear()
+        .envs(child_env(&plugin_root))
+        .output().unwrap();
+    assert!(!output.status.success(),"reading the real-home marker must fail");
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("real-home-secret"));
+    // The fake home itself is usable: plugin code can write its own state.
+    let output=std::process::Command::new("/bin/sh")
+        .args(["-c","mkdir -p \"$HOME/.cache\" && echo ok > \"$HOME/.cache/state\" && cat \"$HOME/.cache/state\""])
+        .env_clear()
+        .envs(child_env(&plugin_root))
+        .output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(),"ok");
+    let _=std::fs::remove_dir_all(&base);
+}
