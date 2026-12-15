@@ -405,7 +405,7 @@
     .cmt-list { max-height: 200px; }
     .cmt-form .submit { min-height: 46px; }
 
-    .faq { padding-bottom: 40px; }
+    .faq { padding: 6px 16px 40px; }
     .faq h2 { font-size: 14.5px; }
     .faq details { padding: 12px 13px; }
     .faq summary { font-size: 13px; min-height: 32px; }
@@ -685,6 +685,7 @@
       'sort.left': '잔여 많은 순',
       'count': '등록된 코드 {n}개',
       'more': '더 보기 ({n}개)',
+      'more.left': '남은 {n}개',
       'more.done': '모두 봤습니다',
       'loading': '불러오는 중…',
       'empty.t': '아직 등록된 코드가 없습니다.',
@@ -759,6 +760,7 @@
       'sort.left': 'Most left',
       'count': '{n} codes posted',
       'more': 'Show {n} more',
+      'more.left': '{n} more',
       'more.done': 'All shown',
       'loading': 'Loading…',
       'empty.t': 'No codes yet.',
@@ -833,6 +835,7 @@
       'sort.left': '残りが多い順',
       'count': '登録コード {n} 件',
       'more': 'もっと見る ({n} 件)',
+      'more.left': '残り {n} 件',
       'more.done': 'すべて表示しました',
       'loading': '読み込み中…',
       'empty.t': 'まだコードがありません。',
@@ -907,6 +910,7 @@
       'sort.left': '剩餘最多',
       'count': '已張貼 {n} 個邀請碼',
       'more': '顯示更多 ({n} 個)',
+      'more.left': '剩 {n} 個',
       'more.done': '已全部顯示',
       'loading': '載入中…',
       'empty.t': '目前還沒有邀請碼。',
@@ -1263,7 +1267,7 @@
         }
       });
       wrapBtn.appendChild(more);
-      var leftNote = el('p', 'more-left', fmt(t('count'), rows.length) + ' · ' + left);
+      var leftNote = el('p', 'more-left', t('more.left').replace('{n}', String(left)));
       wrapBtn.appendChild(leftNote);
       listBox.appendChild(wrapBtn);
     }

@@ -335,6 +335,9 @@
     .row2 { grid-template-columns: 1fr; }
     .inv { padding: 14px 13px 12px; }
   }
+  /* 확인된 코드 바: 모바일에서 두 줄로 나누는 줄바꿈 지점(데스크톱에서는 숨김) */
+  .feat-br { display: none; }
+
   /* 더 보기(모바일 페이지 나눔) */
   .more-wrap { display: grid; gap: 8px; justify-items: center; margin-top: 14px; }
   .more-btn {
@@ -360,9 +363,10 @@
     .feat-bar { flex-wrap: wrap; gap: 8px 8px; padding: 11px 12px; border-radius: 14px; }
     .feat-label { order: 1; }
     .feat-sum { order: 2; margin-left: auto; }
-    .feat-svc { order: 3; }
-    .feat-code { order: 4; }
-    .feat-side { order: 5; margin-left: auto; gap: 8px; }
+    .feat-svc { order: 4; }
+    .feat-code { order: 5; }
+    .feat-side { order: 6; margin-left: auto; gap: 8px; }
+    .feat-br { display: block; order: 3; flex: 0 0 100%; height: 0; margin: 0; }
     .feat-side .cp { min-height: 40px; padding: 8px 14px; }
     .feat-side .guide { min-height: 40px; display: inline-flex; align-items: center; }
 
@@ -378,9 +382,9 @@
     }
     .filterbar .tabs::-webkit-scrollbar { display: none; }
     .tab { scroll-snap-align: start; min-height: 38px; padding: 9px 12px; }
-    .tools { width: 100%; margin-left: 0; justify-content: space-between; gap: 8px; flex-wrap: nowrap; }
-    .sort { flex: 0 1 auto; min-width: 0; max-width: 62%; min-height: 42px; font-size: 15px; }
-    .count { flex: 0 0 auto; font-size: 12px; }
+    .tools { width: 100%; margin-left: 0; justify-content: space-between; gap: 8px; flex-wrap: nowrap; overflow: hidden; }
+    .sort { flex: 1 1 auto; min-width: 0; max-width: 58%; min-height: 42px; font-size: 15px; }
+    .count { flex: 0 0 auto; max-width: 42%; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .inv { min-width: 0; padding: 13px 14px 12px; border-radius: 14px; }
     .inv-top { gap: 6px; margin-bottom: 8px; }
@@ -401,7 +405,7 @@
     .cmt-list { max-height: 200px; }
     .cmt-form .submit { min-height: 46px; }
 
-    .faq { padding-bottom: 40px; }
+    .faq { padding: 6px 16px 40px; }
     .faq h2 { font-size: 14.5px; }
     .faq details { padding: 12px 13px; }
     .faq summary { font-size: 13px; min-height: 32px; }
@@ -486,6 +490,7 @@
         </span>
         <span class="feat-code" id="feat-code">HZIVTM</span>
         <span class="feat-sum" data-i18n="feat.sum">잔여 29회 · 10억 토큰</span>
+        <span class="feat-br" aria-hidden="true"></span>
         <span class="feat-side">
           <button class="cp" type="button" data-copy="HZIVTM" data-i18n="card.copy">복사</button>
           <a class="guide" href="/tips/muse.html" data-i18n="feat.guide">가이드 →</a>
@@ -680,6 +685,7 @@
       'sort.left': '잔여 많은 순',
       'count': '등록된 코드 {n}개',
       'more': '더 보기 ({n}개)',
+      'more.left': '남은 {n}개',
       'more.done': '모두 봤습니다',
       'loading': '불러오는 중…',
       'empty.t': '아직 등록된 코드가 없습니다.',
@@ -754,6 +760,7 @@
       'sort.left': 'Most left',
       'count': '{n} codes posted',
       'more': 'Show {n} more',
+      'more.left': '{n} more',
       'more.done': 'All shown',
       'loading': 'Loading…',
       'empty.t': 'No codes yet.',
@@ -828,6 +835,7 @@
       'sort.left': '残りが多い順',
       'count': '登録コード {n} 件',
       'more': 'もっと見る ({n} 件)',
+      'more.left': '残り {n} 件',
       'more.done': 'すべて表示しました',
       'loading': '読み込み中…',
       'empty.t': 'まだコードがありません。',
@@ -902,6 +910,7 @@
       'sort.left': '剩餘最多',
       'count': '已張貼 {n} 個邀請碼',
       'more': '顯示更多 ({n} 個)',
+      'more.left': '剩 {n} 個',
       'more.done': '已全部顯示',
       'loading': '載入中…',
       'empty.t': '目前還沒有邀請碼。',
@@ -1258,7 +1267,7 @@
         }
       });
       wrapBtn.appendChild(more);
-      var leftNote = el('p', 'more-left', fmt(t('count'), rows.length) + ' · ' + left);
+      var leftNote = el('p', 'more-left', t('more.left').replace('{n}', String(left)));
       wrapBtn.appendChild(leftNote);
       listBox.appendChild(wrapBtn);
     }
