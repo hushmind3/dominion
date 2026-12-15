@@ -177,11 +177,17 @@
     appearance: none; flex: 0 0 auto; border: 1px solid var(--line); background: var(--panel);
     color: var(--muted); font-family: inherit; font-size: 12.8px; font-weight: 650; line-height: 1;
     padding: 9px 13px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 6px;
     transition: border-color .15s ease, color .15s ease, background .15s ease;
   }
   .tab:hover { color: var(--text); border-color: #3a4152; }
   .tab[aria-pressed="true"] { background: var(--accent-soft); border-color: rgba(125,140,255,.5); color: #cfd5ff; }
-  .tab .c { color: var(--dim); font-weight: 600; margin-left: 5px; font-variant-numeric: tabular-nums; }
+  .tab .c { color: var(--dim); font-weight: 600; margin-left: 0; font-variant-numeric: tabular-nums; }
+
+  /* 서비스 아이콘 (공식 favicon 을 data URI 로 내장) */
+  .sico { display: block; width: 16px; height: 16px; border-radius: 4px; object-fit: contain; flex: 0 0 auto; }
+  .tab .sico { width: 15px; height: 15px; }
+  .feat-svc .sico { width: 18px; height: 18px; }
 
   .tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 14px; }
   .search {
@@ -210,9 +216,11 @@
   .inv.dead { opacity: .62; }
   .inv-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 9px; }
   .svc {
+    display: inline-flex; align-items: center; gap: 5px;
     padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(125,140,255,.45);
     background: var(--accent-soft); color: #cfd5ff; font-size: 11px; font-weight: 750; letter-spacing: .01em;
   }
+  .svc .sico { width: 13px; height: 13px; border-radius: 3px; }
   .svc.custom { border-color: var(--line); background: rgba(255,255,255,.04); color: var(--muted); }
   .chip2 {
     padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim);
@@ -416,6 +424,7 @@
       <div class="feat-card">
         <div class="feat-main">
           <p class="feat-svc">
+            <img class="sico" data-ico="Meta Muse" alt="" aria-hidden="true" width="18" height="18" />
             <span class="name" data-i18n="feat.svc">Meta Muse</span>
             <span class="chip2" data-i18n="feat.left">잔여 29회 · 2026-12-15 기준</span>
             <span class="chip2" data-i18n="feat.48">48시간 내 입력</span>
@@ -558,6 +567,28 @@
     { k: 'Hyv', a: ['하이브'], l: { ko: 'Hyv', en: 'Hyv', ja: 'Hyv', zh: 'Hyv' } }
   ];
   var KNOWN = SERVICES.map(function (s) { return s.k; });
+  /* 서비스별 앱 아이콘: 공식 사이트 favicon(32px PNG 압축 / 원본 SVG)을 data URI 로 내장 */
+  var ICONS = {
+    "Meta Muse": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEUAAAAAaOcAdfQAffsAWOgAVfwAAP8AVd0AdfAAauMAZ+QAaOMAc+wAdvEAgv4AaeYA//8AXdwAZtMAa/QAaeQAaeUAVaoAWNwAV90AdO0Ad/AAU90AYt4Af38Adu8AP78ATtsAW9wAWt0AWuUAf78Aqv8AAH8AWt0AVeEAY94AZd8AYt4AP/8ATNsATt8AX+AAWuAAUuMAYt4AgPkAmf8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1Cas/AAAAQHRSTlMA+/wF/QQB+NAu0JRQk/1PAQgJDHKvAyuzMa3L9gJyBIxUcCYEAwKRs1Ni1ARXaEOVxp7JBQAAAAAAAAAAAAAAE6h3aQAAAa5JREFUeNq9k+mSmzAQhHtmJHEbMDZgHDtZH9krd/L+z5YZwaY25VR+rsqUp9QfPYcE8FbLB/n4Pz38icSHf8iCL98fzhDYD7fEe3xwzo3wqg/1+oYwPUnc3qI7orwNfxMen1U3oA9nondUm5Wgf6kKg4vAiDVG1ekRvnll0Pu9AqNz34CvZkCZktk2rWPFurQAdxodnbB+Nl0BLzkzdYhGg+p7SRzd4ZHiyoCC9X83W+wVGHzi3PDpmWirgiZQnUlmwCV0b90l/knF2trUBAqwpvDiMbqH9nDS/U71Tc2UY8P6PvPi0J4PAfdEPzbmvmHetirmxOm6QZke51HkRIU92DIXCqWlPj12zAw751a7y2P9CmzVoDSg+ZUaABwwxPa4QGflqTsq5gnHFa+O8TCyZQChi9VxaUAlGqVW5wVPi4GSBkzApMCkBuVcYzEbNDYhfW0HWHbm1RQ79RFQA0Ft25UGEVilIk0EbMAk0s2AyALwchqio2O9Jr3Exkv4KyrNrwVclyvdbqrM4AbHqtQghK76Oe3U+9WSl+Bwu4VwuSw30I4v7lyDl7f6an8DVj8VD1JLlAcAAAAASUVORK5CYII=",
+    "Pickle": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEX+/v4CAgLl5eUAAAD///////8YGBgkJCTJycnY2Nj///9aWlr///+EhISZmZm8vLxJSUkxMTF3d3ekpKRnZ2f///8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC6NkCNAAAAQHRSTlP+//8ACtX/////fP9C//////////8/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIHeQLgAAAMZJREFUeNrNk8kWwyAIRcERo9GM//+rRe3CDDXdtawI94XBAyCVVIOGG9MDIwlKhltcJEEqkAE6tnOGHgetYOgKGOu+4AH/woQjcuIDpHGyWMxMS7rgda7MWlOcOR65Z+YjuVKHomeVb/mIOB5Kixxpvi3Gc82IttEjXlo/xgy+285jVi+haeQbWgKx+jKn9asAmnFr83HXdT5T34J9c6jqpvzrkjgo0pJFkzs3RU3EkfirFXhc2se1V/0UfHp7j4dvjvfh/F+xSQU3VyIYNgAAAABJRU5ErkJggg==",
+    "Manus": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEX+/v4aGBI2NC+XlpMsKiW3trTn5+fY19aKiYZaWFTHx8WpqKUkIhxMSkUAAABraWb///////96eXb///////9APjkKCAIhHxlgXlqCgX7AwL7g4N9FQz5hYFyhoJ7Av77g398AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uScRAAAAQHRSTlP+/////////////////wD/U8v/A37///////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAqZ6NEAAAAQ9JREFUeNqFU9mOhDAMy9m7FJhhzr3+/yu3g/ZlNQHygJBsJa4Tw2kYJ9ioaRxOMJxhp84DjLBbI0z7hH+wn/vnx22zvy4KTmYbTLl3KDMwZpvQLtEDVaiy0d4FJFCFOWwqUP6TqsnEvzmvQCh4ZQMP2OuDXcaYK73jvsSkgZCInnCTdy8SruI0CoOjaIyo2B5eM/fxTm4G4fmJQl2GNAcN1fRyEU7asPUW1oyuc5XRrh7q4tnSeV919mVEJDQcjcUDp9e2HFMxCHf0rsukV/OlGEtVrKoh+P6bRR6GTBakxsmBr0LmYXmO3QuqJPZD17tIIQpR4b1L7gPI7RG0IO+HQXUrGVZwDqN3GN6j+P8C3AoJMA0//f4AAAAASUVORK5CYII=",
+    "Instinct": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEX+/v7p6empqahqaWiWlZW2tbXIx8fa2tkFBAN5eHeJiYg3NTQsKypJSEdYV1YTEhBBQD9gX15hYF+BgH/AwL8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABD3xHnAAAAQHRSTlP///////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZKcOoAAAAJtJREFUeNq9U0kSBCEIC6KIa8/2/7eO0302c2urPCVAEgrg7ichUdz88C6E0FRkPAmhf4AxCCG12ZyqkFi4SozKcfWDmUDwXiIjzPiQmPd4DnhBiIoi0AwLW7ytb0C0XUxL31wDhKgQV56D9UhzQK2JRzkzlO9qpclmWOIeYL/qQHbVTqH7Fm8/89q3KJeDvY9wNdfy73zs3mv9AtYnAvNw9p+zAAAAAElFTkSuQmCC",
+    "Keyring": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEXlX1DeKyTr5eiqn5/Zq2DmpoYzHhm1aE5eRDpbSkenhV/JRTz514q4sa/xyHTqJy794pf956b0yoe1rav40nvuNTTMyc/wuWz3SE/4VlI7KSNNNi/zOUL8uKz8eG/teEru1qHoRzTulFXrplb2qG36qI/oVDT8Z2fodz7tilL9w67mZDj6t4v8lYfqu1xCLiiIZU3YqU/ZtHTZwZL7hm71mmloSDmPclrJpHF1Uz1xWU2QRjeGd3OkdGOwgWDcKhyb6wPTAAAAQHRSTlP/////////////////////////////////////////////////////////////////////////////////////73leyQAAAg5JREFUeNqFk4l22jAQRUWApIvQEFmKJK94xcZmDVuWJv//VxnZJO2h7uk7gG296xktD3KPmv4h+iXBrMj9FfE/gPYC06n90isJS3By8XHgLwQBzrsWzTKcz8Oc9sgCdDnXgPLnvAdY5k2oQdZRVACYT4I3zeWWaG00lIpzzioJUTuYh3Y4bFpASg0R7/AKpMLLnvi2I+iDBUBC0dq702mErOJ7DXGVJpEEP6OclD4kbddvk4eNAWOMrUixYxaDZpRkEmxZevJubo7E98GHQr39sAhae4EA9sXH4/r5u2fg/R3g8DwcbrAmI2AYURKyRbAYe97aPeJ6SojvsJi3w6oJSEOEgXARBLnneS4uKasg3rivr+4ZgYMESezallhic+u+mEHJEoifXNddn7EvAkAEK0AvgwV/I3OcHldSvrje2msWnEcgB0QIFeMphPvQQGw3tICfrnv7KwiCzECZIiBULe3GDWrFu5ndPVk/D32ZKgsIlpZ1HaWs3VFcnB/meT7GI04wUUJcssU6H5df48lrjQmoVqqNHL71ZbdEFQ8AZJEy2mbSRg2B3xlhTKVJklKbNZuo6SXAdjbicq/UirZpRcAWmPE2EbNWtgs+dj4l+DN7+IdmFsCajw5qMsHPp5xOj2h2wKRPCOAW4VmwsdNrO46yfz3GVjvH6fWd3UqtiBptz5NropvCcLvdjj4AsmxRGhbP51cAAAAASUVORK5CYII=",
+    "vooy": "data:image/svg+xml,%3Csvg%20fill=%22none%22%20height=%221024%22%20viewBox=%220%200%201024%201024%22%20width=%221024%22%20xmlns=%22http://www.w3.org/2000/svg%22%20%3E%20%3Ctitle%3Evooy%3C/title%3E%20%3Crect%20fill=%22%2330E4BC%22%20height=%221024%22%20rx=%22200%22%20width=%221024%22%20/%3E%20%3Cpath%20d=%22M841.899%20376.863C808.598%20313.978%20769.029%20301.745%20733.726%20295.134C677.979%20284.692%20637.991%20306.111%20617.432%20346.24C600.23%20379.83%20604.023%20418.881%20604.771%20425.02C608.591%20456.177%20615.669%20512.54%20617.076%20529.486C618.243%20543.599%20615.162%20557.498%20601.566%20560.073C584.025%20563.396%20572.637%20555.885%20567.054%20536.275C546.593%20464.436%20537.449%20406.835%20521.565%20355.239C465.871%20174.283%20183.102%20187.086%20166.132%20344.663C156.765%20431.666%20177.021%20535.946%20251.813%20630.798C391.64%20808.137%20597.007%20800.786%20597.007%20800.786C597.007%20800.786%20727.315%20811.594%20810.797%20679.508C882.055%20566.755%20862.662%20416.075%20841.907%20376.881V376.863H841.899Z%22%20fill=%22black%22%20/%3E%20%3C/svg%3E",
+    "Click": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEUAAADt7e3U1NT4+PjKysoUFBSFhYUoKChoaGinp6dFRUV2dnZZWVm5ubk3NzednZ0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACVgomGAAAAQHRSTlP/////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA++n6ggAAAONJREFUeNrFkluyhCAMBfMAlJfuf7djCErQmevnPVUKVppGUgC+BP4HYHmY2/gEjoJUXXb8zaBljAnAR/mYAXVTWKAl3IDuXj2cqTwA476y4AXc3D3ZbjG7Ne4CrNuHtc/S2YfZHZg3ne0KMNfTnWVtYY6qIm3UnsY/sRDE3Hxr7yRYObUCtzUV74A/2lQEzNoECZE9Vjy3Vx+1wNy5MpqATwD8OG3qdYIf2V8AT/Q3sOILUF8MGw2gbF+AgO4CkFzMab4K3hmDzBHDBJQhIJCXozoBkWgGjtjbuNATwGIvq9mBPqdZBjgbO1+ZAAAAAElFTkSuQmCC",
+    "Kydanet": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEUJDSH9/f0BAxUNEiVkZnLZ2dx1d4Gwsbe+vsOUlZ3Gx8uJi5Soqa9CRFGYmaFUV2QCJJcUZvMlKDnm5ugFF04MR9IxNEMOEB4KJXMCMbUGO8IPRqgEHXACKqwLTOZwcn0AH4kdIDIRIkQSN3sOOYI0Mjw+QE9OUV6/wMXd3eAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACzjIlQAAAAQHRSTlP///////////////////////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAA4mF9dgAAAS5JREFUeNp1k1dyxSAMRUFyiQH37tfSy/43GARMBjvy/WKkw0USIEQkDBK8ECFIsIhNd0lhcpOVAMjlJyODVM2YQCYjGXvOYb+m+I/RulK0yuGQT2wwrX2ZJSF6Vwd0dDKCbxSAqpkiwh3QY4iQifWodhaplA8XsNuzqoMvtyHq0Fq+gM9bewVod5R/Fgi1C9JK5FStICyJgIT6QrtA16MdZSFl9g8I+f4DkAegS8m/G155B5h6N41L275BxQHf7hKW+3gfeQcqoIJlW9dVsMCndETTNNeTIksiChjwrAtPaJhPgPcLBoIHbHutCAQDGDFu27jQtdCsuTk0t+Y2zI6oWQCvzwPQ1SotTi4LZ//ifJGPPSDTnfq9Qy0ZJfGj1OrpIFVh/DWAE/fxY/nML1kkDxlCfwRZAAAAAElFTkSuQmCC",
+    "Pine Computer": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEXu7un08+/h4t0UGRa3uLQu15EuMy9Z3aXL69oe1oqFh4Ta7OAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABzwWXCAAAAQHRSTlP///////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAyD0KzQAAAH9JREFUeNrdktEOgCAIRUVAKP//fzNq1SLD17oPjM2D4JWUfiVY5dKL8iqXnvW5IGJJrRCSpRluAM5EtAEtmdEDdJ2BHoHt0OIDUMiuV7U2dJ9hx6owS4WODy3IxDzJ0ckxyiaFnpmvwEiLtyHDZw4YFVsdfVbw3eHCDKzcp7UAE3oC8R40SHcAAAAASUVORK5CYII=",
+    "Hyv": "data:image/svg+xml,%3Csvg%20width=%2248%22%20height=%2248%22%20viewBox=%220%200%2048%2048%22%20fill=%22none%22%20xmlns=%22http://www.w3.org/2000/svg%22%3E%20%3Ccircle%20cx=%2224%22%20cy=%2224%22%20r=%2224%22%20fill=%22%23FFFFFF%22/%3E%20%3Cg%20transform=%22translate(11.75%2011.51)%20scale(0.01710)%22%3E%3Cg%20transform=%22translate(-92.0%201443.0)%20scale(1%20-1)%22%3E%3Cpath%20transform=%22translate(0.0%200)%22%20fill=%22%2311110F%22%20d=%22M92%200L92%201443L443%201443L443%20893L450%20893Q491%20999%20575%201055Q659%201111%20782%201111Q901%201111%20985%201060.5Q1069%201010%201114%20916Q1159%20822%201159%20691L1159%200L808%200L808%20616Q808%20714%20761.5%20769.5Q715%20825%20627%20825Q571%20825%20529.5%20798.5Q488%20772%20465.5%20725Q443%20678%20443%20617L443%200Z%22/%3E%3Cpath%20transform=%22translate(1078.9%200)%22%20fill=%22%23B84339%22%20d=%22M260%20-18Q182%20-18%20128%2036Q74%2090%2074%20168Q74%20246%20128%20300Q182%20354%20260%20354Q338%20354%20392%20300Q446%20246%20446%20168Q446%2090%20392%2036Q338%20-18%20260%20-18Z%22/%3E%3C/g%3E%3C/g%3E%20%3C/svg%3E"
+  };
+  function iconImg(k, size) {
+    var im = document.createElement('img');
+    im.className = 'sico';
+    im.src = ICONS[k];
+    im.alt = '';
+    im.setAttribute('aria-hidden', 'true');
+    im.width = size; im.height = size;
+    return im;
+  }
   var T0 = Date.now();
 
   var D = {
@@ -890,6 +921,13 @@
   }
   function isCustom(svc) { return KNOWN.indexOf(canonSvc(svc)) < 0; }
 
+  /* HTML 에 미리 그려 둔 아이콘 슬롯 채우기 */
+  var slotIcons = document.querySelectorAll('img[data-ico]');
+  for (var si = 0; si < slotIcons.length; si++) {
+    var slotUrl = ICONS[slotIcons[si].getAttribute('data-ico')];
+    if (slotUrl) slotIcons[si].src = slotUrl;
+  }
+
   /* --- tabs --- */
   function buildTabs() {
     var box = document.getElementById('tabs');
@@ -900,6 +938,7 @@
       b.type = 'button';
       b.setAttribute('aria-pressed', state.service === pair[0] ? 'true' : 'false');
       b.dataset.service = pair[0];
+      if (ICONS[pair[0]]) b.appendChild(iconImg(pair[0], 15));
       var label = el('span', null, pair[1]);
       if (pair[0] === '__custom') {
         label.textContent = state.lang === 'ko' ? '기타' : (state.lang === 'ja' ? 'その他' : (state.lang === 'zh' ? '其他' : 'Other'));
@@ -925,7 +964,11 @@
   function card(it) {
     var art = el('article', 'inv' + (it.x ? ' dead' : ''));
     var top = el('div', 'inv-top');
-    top.appendChild(el('span', 'svc' + (isCustom(it.s) ? ' custom' : ''), svcLabel(it.s)));
+    var svcKey = canonSvc(it.s);
+    var svcBadge = el('span', 'svc' + (isCustom(it.s) ? ' custom' : ''));
+    if (ICONS[svcKey]) svcBadge.appendChild(iconImg(svcKey, 13));
+    svcBadge.appendChild(document.createTextNode(svcLabel(it.s)));
+    top.appendChild(svcBadge);
     if (it.x) top.appendChild(el('span', 'chip2 gone', t('card.dead')));
     else if (typeof it.r === 'number') top.appendChild(el('span', 'chip2' + (it.r > 0 ? '' : ' gone'), it.r > 0 ? fmt(t('card.left'), it.r) : t('card.gone')));
     else top.appendChild(el('span', 'chip2', t('card.unknown')));
