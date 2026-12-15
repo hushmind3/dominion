@@ -171,8 +171,8 @@
 
   /* 보드 */
   .ib-body { padding: 22px 0 52px; }
-  .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
-  .tabs::-webkit-scrollbar { display: none; }
+  /* 필터 탭: 오른쪽 끝이 잘리지 않도록 폭이 모자라면 다음 줄로 내려간다 */
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; row-gap: 7px; padding-bottom: 2px; }
   .tab {
     appearance: none; flex: 0 0 auto; border: 1px solid var(--line); background: var(--panel);
     color: var(--muted); font-family: inherit; font-size: 12.8px; font-weight: 650; line-height: 1;
@@ -182,7 +182,12 @@
   }
   .tab:hover { color: var(--text); border-color: #3a4152; }
   .tab[aria-pressed="true"] { background: var(--accent-soft); border-color: rgba(125,140,255,.5); color: #cfd5ff; }
-  .tab .c { color: var(--dim); font-weight: 600; margin-left: 0; font-variant-numeric: tabular-nums; }
+  .tab .c {
+    margin-left: 1px; padding: 1px 5px; min-width: 17px; border-radius: 999px; text-align: center;
+    background: rgba(255,255,255,.10); color: var(--muted); font-size: 10.5px; font-weight: 700;
+    line-height: 1.3; font-variant-numeric: tabular-nums;
+  }
+  .tab[aria-pressed="true"] .c { background: rgba(125,140,255,.30); color: #fff; }
 
   /* 서비스 아이콘 (공식 favicon 을 data URI 로 내장) */
   .sico { display: block; width: 16px; height: 16px; border-radius: 4px; object-fit: contain; flex: 0 0 auto; }
@@ -425,7 +430,7 @@
         <div class="feat-main">
           <p class="feat-svc">
             <img class="sico" data-ico="Meta Muse" alt="" aria-hidden="true" width="18" height="18" />
-            <span class="name" data-i18n="feat.svc">Meta Muse</span>
+            <span class="name" data-i18n="feat.svc">Muse</span>
             <span class="chip2" data-i18n="feat.left">잔여 29회 · 2026-12-15 기준</span>
             <span class="chip2" data-i18n="feat.48">48시간 내 입력</span>
           </p>
@@ -555,7 +560,7 @@
   var API = '/api/invites';
   /* 서비스 목록: k = 저장 데이터와 호환되는 영문 키 겸 표시 이름, a = 검색·정규화용 별칭(한국어), l = 언어별 표시 이름 */
   var SERVICES = [
-    { k: 'Meta Muse', a: ['메타 뮤즈', '메타무즈'], l: { ko: 'Meta Muse', en: 'Meta Muse', ja: 'Meta Muse', zh: 'Meta Muse' } },
+    { k: 'Meta Muse', a: ['메타 뮤즈', '메타무즈', '뮤즈', 'Meta Muse', 'Muse'], l: { ko: 'Muse', en: 'Muse', ja: 'Muse', zh: 'Muse' } },
     { k: 'Pickle', a: ['피클'], l: { ko: 'Pickle', en: 'Pickle', ja: 'Pickle', zh: 'Pickle' } },
     { k: 'Manus', a: ['마누스'], l: { ko: 'Manus', en: 'Manus', ja: 'Manus', zh: 'Manus' } },
     { k: 'Instinct', a: ['인스팅트'], l: { ko: 'Instinct', en: 'Instinct', ja: 'Instinct', zh: 'Instinct' } },
@@ -569,8 +574,8 @@
   var KNOWN = SERVICES.map(function (s) { return s.k; });
   /* 서비스별 앱 아이콘: 공식 사이트 favicon(32px PNG 압축 / 원본 SVG)을 data URI 로 내장 */
   var ICONS = {
-    "Meta Muse": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEUAAAAAaOcAdfQAffsAWOgAVfwAAP8AVd0AdfAAauMAZ+QAaOMAc+wAdvEAgv4AaeYA//8AXdwAZtMAa/QAaeQAaeUAVaoAWNwAV90AdO0Ad/AAU90AYt4Af38Adu8AP78ATtsAW9wAWt0AWuUAf78Aqv8AAH8AWt0AVeEAY94AZd8AYt4AP/8ATNsATt8AX+AAWuAAUuMAYt4AgPkAmf8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1Cas/AAAAQHRSTlMA+/wF/QQB+NAu0JRQk/1PAQgJDHKvAyuzMa3L9gJyBIxUcCYEAwKRs1Ni1ARXaEOVxp7JBQAAAAAAAAAAAAAAE6h3aQAAAa5JREFUeNq9k+mSmzAQhHtmJHEbMDZgHDtZH9krd/L+z5YZwaY25VR+rsqUp9QfPYcE8FbLB/n4Pz38icSHf8iCL98fzhDYD7fEe3xwzo3wqg/1+oYwPUnc3qI7orwNfxMen1U3oA9nondUm5Wgf6kKg4vAiDVG1ekRvnll0Pu9AqNz34CvZkCZktk2rWPFurQAdxodnbB+Nl0BLzkzdYhGg+p7SRzd4ZHiyoCC9X83W+wVGHzi3PDpmWirgiZQnUlmwCV0b90l/knF2trUBAqwpvDiMbqH9nDS/U71Tc2UY8P6PvPi0J4PAfdEPzbmvmHetirmxOm6QZke51HkRIU92DIXCqWlPj12zAw751a7y2P9CmzVoDSg+ZUaABwwxPa4QGflqTsq5gnHFa+O8TCyZQChi9VxaUAlGqVW5wVPi4GSBkzApMCkBuVcYzEbNDYhfW0HWHbm1RQ79RFQA0Ft25UGEVilIk0EbMAk0s2AyALwchqio2O9Jr3Exkv4KyrNrwVclyvdbqrM4AbHqtQghK76Oe3U+9WSl+Bwu4VwuSw30I4v7lyDl7f6an8DVj8VD1JLlAcAAAAASUVORK5CYII=",
-    "Pickle": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEX+/v4CAgLl5eUAAAD///////8YGBgkJCTJycnY2Nj///9aWlr///+EhISZmZm8vLxJSUkxMTF3d3ekpKRnZ2f///8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC6NkCNAAAAQHRSTlP+//8ACtX/////fP9C//////////8/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIHeQLgAAAMZJREFUeNrNk8kWwyAIRcERo9GM//+rRe3CDDXdtawI94XBAyCVVIOGG9MDIwlKhltcJEEqkAE6tnOGHgetYOgKGOu+4AH/woQjcuIDpHGyWMxMS7rgda7MWlOcOR65Z+YjuVKHomeVb/mIOB5Kixxpvi3Gc82IttEjXlo/xgy+285jVi+haeQbWgKx+jKn9asAmnFr83HXdT5T34J9c6jqpvzrkjgo0pJFkzs3RU3EkfirFXhc2se1V/0UfHp7j4dvjvfh/F+xSQU3VyIYNgAAAABJRU5ErkJggg==",
+    "Meta Muse": "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2032%2032%22%20width=%2232%22%20height=%2232%22%3E%3Cdefs%3E%3CradialGradient%20id=%22mg%22%20cx=%22.38%22%20cy=%22.3%22%20r=%22.85%22%3E%3Cstop%20offset=%220%22%20stop-color=%22%23FFFDF7%22/%3E%3Cstop%20offset=%22.62%22%20stop-color=%22%23F8F1E3%22/%3E%3Cstop%20offset=%221%22%20stop-color=%22%23E9DCC5%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle%20cx=%2216%22%20cy=%2216%22%20r=%2215%22%20fill=%22url(%23mg)%22/%3E%3Ccircle%20cx=%2216%22%20cy=%2216%22%20r=%2214.4%22%20fill=%22none%22%20stroke=%22%23D9C9AE%22%20stroke-width=%22.7%22%20opacity=%22.65%22/%3E%3Cellipse%20cx=%2211.3%22%20cy=%2214.3%22%20rx=%222%22%20ry=%222.45%22%20fill=%22%233B2F23%22/%3E%3Cellipse%20cx=%2220.7%22%20cy=%2214.3%22%20rx=%222%22%20ry=%222.45%22%20fill=%22%233B2F23%22/%3E%3Ccircle%20cx=%2210.6%22%20cy=%2213.4%22%20r=%22.62%22%20fill=%22%23FFFFFF%22%20opacity=%22.9%22/%3E%3Ccircle%20cx=%2220%22%20cy=%2213.4%22%20r=%22.62%22%20fill=%22%23FFFFFF%22%20opacity=%22.9%22/%3E%3Cpath%20d=%22M12.9%2019.4Q16%2022.3%2019.1%2019.4%22%20fill=%22none%22%20stroke=%22%233B2F23%22%20stroke-width=%221.8%22%20stroke-linecap=%22round%22/%3E%3Ccircle%20cx=%227.6%22%20cy=%2218.2%22%20r=%221.85%22%20fill=%22%23F5C0A8%22%20opacity=%22.8%22/%3E%3Ccircle%20cx=%2224.4%22%20cy=%2218.2%22%20r=%221.85%22%20fill=%22%23F5C0A8%22%20opacity=%22.8%22/%3E%3C/svg%3E",
+    "Pickle": "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2032%2032%22%20width=%2232%22%20height=%2232%22%3E%3Cdefs%3E%3ClinearGradient%20id=%22pg%22%20x1=%220%22%20y1=%220%22%20x2=%220%22%20y2=%221%22%3E%3Cstop%20offset=%220%22%20stop-color=%22%2335D765%22/%3E%3Cstop%20offset=%22.55%22%20stop-color=%22%2322C55E%22/%3E%3Cstop%20offset=%221%22%20stop-color=%22%232A8D39%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width=%2232%22%20height=%2232%22%20rx=%229%22%20fill=%22url(%23pg)%22/%3E%3Cellipse%20cx=%2211.2%22%20cy=%2213.9%22%20rx=%223.15%22%20ry=%224.5%22%20fill=%22%2310240F%22/%3E%3Cellipse%20cx=%2220.8%22%20cy=%2213.9%22%20rx=%223.15%22%20ry=%224.5%22%20fill=%22%2310240F%22/%3E%3Ccircle%20cx=%2210.1%22%20cy=%2212.1%22%20r=%221.2%22%20fill=%22%23FFFFFF%22%20opacity=%22.9%22/%3E%3Ccircle%20cx=%2219.7%22%20cy=%2212.1%22%20r=%221.2%22%20fill=%22%23FFFFFF%22%20opacity=%22.9%22/%3E%3Cpath%20d=%22M13.1%2021.9Q16%2024.5%2018.9%2021.9%22%20fill=%22none%22%20stroke=%22%230A2A10%22%20stroke-width=%221.75%22%20stroke-linecap=%22round%22/%3E%3C/svg%3E",
     "Manus": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEX+/v4aGBI2NC+XlpMsKiW3trTn5+fY19aKiYZaWFTHx8WpqKUkIhxMSkUAAABraWb///////96eXb///////9APjkKCAIhHxlgXlqCgX7AwL7g4N9FQz5hYFyhoJ7Av77g398AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/uScRAAAAQHRSTlP+/////////////////wD/U8v/A37///////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAqZ6NEAAAAQ9JREFUeNqFU9mOhDAMy9m7FJhhzr3+/yu3g/ZlNQHygJBsJa4Tw2kYJ9ioaRxOMJxhp84DjLBbI0z7hH+wn/vnx22zvy4KTmYbTLl3KDMwZpvQLtEDVaiy0d4FJFCFOWwqUP6TqsnEvzmvQCh4ZQMP2OuDXcaYK73jvsSkgZCInnCTdy8SruI0CoOjaIyo2B5eM/fxTm4G4fmJQl2GNAcN1fRyEU7asPUW1oyuc5XRrh7q4tnSeV919mVEJDQcjcUDp9e2HFMxCHf0rsukV/OlGEtVrKoh+P6bRR6GTBakxsmBr0LmYXmO3QuqJPZD17tIIQpR4b1L7gPI7RG0IO+HQXUrGVZwDqN3GN6j+P8C3AoJMA0//f4AAAAASUVORK5CYII=",
     "Instinct": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEX+/v7p6empqahqaWiWlZW2tbXIx8fa2tkFBAN5eHeJiYg3NTQsKypJSEdYV1YTEhBBQD9gX15hYF+BgH/AwL8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABD3xHnAAAAQHRSTlP///////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZKcOoAAAAJtJREFUeNq9U0kSBCEIC6KIa8/2/7eO0302c2urPCVAEgrg7ichUdz88C6E0FRkPAmhf4AxCCG12ZyqkFi4SozKcfWDmUDwXiIjzPiQmPd4DnhBiIoi0AwLW7ytb0C0XUxL31wDhKgQV56D9UhzQK2JRzkzlO9qpclmWOIeYL/qQHbVTqH7Fm8/89q3KJeDvY9wNdfy73zs3mv9AtYnAvNw9p+zAAAAAElFTkSuQmCC",
     "Keyring": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAwFBMVEXlX1DeKyTr5eiqn5/Zq2DmpoYzHhm1aE5eRDpbSkenhV/JRTz514q4sa/xyHTqJy794pf956b0yoe1rav40nvuNTTMyc/wuWz3SE/4VlI7KSNNNi/zOUL8uKz8eG/teEru1qHoRzTulFXrplb2qG36qI/oVDT8Z2fodz7tilL9w67mZDj6t4v8lYfqu1xCLiiIZU3YqU/ZtHTZwZL7hm71mmloSDmPclrJpHF1Uz1xWU2QRjeGd3OkdGOwgWDcKhyb6wPTAAAAQHRSTlP/////////////////////////////////////////////////////////////////////////////////////73leyQAAAg5JREFUeNqFk4l22jAQRUWApIvQEFmKJK94xcZmDVuWJv//VxnZJO2h7uk7gG296xktD3KPmv4h+iXBrMj9FfE/gPYC06n90isJS3By8XHgLwQBzrsWzTKcz8Oc9sgCdDnXgPLnvAdY5k2oQdZRVACYT4I3zeWWaG00lIpzzioJUTuYh3Y4bFpASg0R7/AKpMLLnvi2I+iDBUBC0dq702mErOJ7DXGVJpEEP6OclD4kbddvk4eNAWOMrUixYxaDZpRkEmxZevJubo7E98GHQr39sAhae4EA9sXH4/r5u2fg/R3g8DwcbrAmI2AYURKyRbAYe97aPeJ6SojvsJi3w6oJSEOEgXARBLnneS4uKasg3rivr+4ZgYMESezallhic+u+mEHJEoifXNddn7EvAkAEK0AvgwV/I3OcHldSvrje2msWnEcgB0QIFeMphPvQQGw3tICfrnv7KwiCzECZIiBULe3GDWrFu5ndPVk/D32ZKgsIlpZ1HaWs3VFcnB/meT7GI04wUUJcssU6H5df48lrjQmoVqqNHL71ZbdEFQ8AZJEy2mbSRg2B3xlhTKVJklKbNZuo6SXAdjbicq/UirZpRcAWmPE2EbNWtgs+dj4l+DN7+IdmFsCajw5qMsHPp5xOj2h2wKRPCOAW4VmwsdNrO46yfz3GVjvH6fWd3UqtiBptz5NropvCcLvdjj4AsmxRGhbP51cAAAAASUVORK5CYII=",
@@ -599,7 +604,7 @@
       'bait.s': '내 PC에서 모델을 돌리고, 내가 고른 API로 에이전트를 실행하는 오픈소스 워크스페이스. Windows·macOS.',
       'bait.btn': '무료 다운로드 ↓',
       'feat.eyebrow': '확인된 코드',
-      'feat.svc': 'Meta Muse',
+      'feat.svc': 'Muse',
       'feat.left': '잔여 29회 · 2026-12-15 기준',
       'feat.48': '48시간 내 입력',
       'feat.benefit': '가입 후 48시간 안에 입력하면 나와 코드 주인 모두 10억(1B) Muse 토큰을 받습니다.',
@@ -662,7 +667,7 @@
       'bait.s': 'Open-source workspace that runs local models and your own API keys on your PC. Windows & macOS.',
       'bait.btn': 'Free download ↓',
       'feat.eyebrow': 'VERIFIED CODE',
-      'feat.svc': 'Meta Muse',
+      'feat.svc': 'Muse',
       'feat.left': '29 uses left · as of 2026-12-15',
       'feat.48': 'redeem within 48h',
       'feat.benefit': 'Redeem within 48 hours of signing up and both you and the code owner get 1B Muse tokens.',
@@ -725,7 +730,7 @@
       'bait.s': '自分の PC でモデルを動かし、選んだ API でエージェントを動かすオープンソースのワークスペース。Windows・macOS。',
       'bait.btn': '無料ダウンロード ↓',
       'feat.eyebrow': '確認済みコード',
-      'feat.svc': 'Meta Muse',
+      'feat.svc': 'Muse',
       'feat.left': '残り 29 回・2026-12-15 時点',
       'feat.48': '48時間以内に入力',
       'feat.benefit': '登録後48時間以内に入力すると、自分とコードの持ち主の双方に 10 億（1B）Muse トークンが付きます。',
@@ -788,7 +793,7 @@
       'bait.s': '在自己的電腦跑模型、用自選 API 執行代理的開源工作區。Windows・macOS。',
       'bait.btn': '免費下載 ↓',
       'feat.eyebrow': '已確認的邀請碼',
-      'feat.svc': 'Meta Muse',
+      'feat.svc': 'Muse',
       'feat.left': '剩 29 次・2026-12-15 為準',
       'feat.48': '48 小時內輸入',
       'feat.benefit': '註冊後 48 小時內輸入，自己與邀請碼主人都可獲得 10 億（1B）Muse 代幣。',
