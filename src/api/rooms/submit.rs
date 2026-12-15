@@ -143,7 +143,7 @@ pub(crate) fn submit_internal(
         return Err(bad("모델 이름이 너무 깁니다."));
     }
     if !body["reasoningLanguage"].is_null()
-        && !matches!(body["reasoningLanguage"].as_str(), Some("ko" | "default"))
+        && !matches!(body["reasoningLanguage"].as_str(), Some("ko" | "default" | "original"))
     {
         return Err(bad("추론 언어는 ko 또는 default여야 합니다."));
     }
@@ -220,4 +220,13 @@ pub async fn send_message(
     Json(body): Json<Value>,
 ) -> Response {
     response(submit(&state, &id, &body))
+}
+
+/// Explicit off survives as "original"; None would be re-promoted to
+/// Korean for Korean input downstream (toggle audit P0).
+pub(crate) fn reasoning_language_of(value: Option<&str>) -> String {
+    match value {
+        Some("default" | "original") => "original".into(),
+        _ => "ko".into(),
+    }
 }

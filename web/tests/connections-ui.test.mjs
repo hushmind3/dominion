@@ -8,12 +8,11 @@ import {
 } from '../src/utils/connectionState.ts'
 
 const dir=dirname(fileURLToPath(import.meta.url))
-const page=readFileSync(resolve(dir,'../src/pages/Connections.tsx'),'utf8')
-const extensions=readFileSync(resolve(dir,'../src/pages/Extensions.tsx'),'utf8')
+const page=readFileSync(resolve(dir,'../src/pages/Channels.tsx'),'utf8')
+const extensions=readFileSync(resolve(dir,'../src/pages/Market.tsx'),'utf8')
 const pluginCatalog=readFileSync(resolve(dir,'../src/pages/extensions/PluginCatalog.tsx'),'utf8')
 const pluginDirectory=readFileSync(resolve(dir,'../src/pages/extensions/catalog/usePluginDirectory.ts'),'utf8')
-const sdkPanel=readFileSync(resolve(dir,'../src/pages/extensions/SdkExtensionsPanel.tsx'),'utf8')
-const capabilities=readFileSync(resolve(dir,'../src/pages/Capabilities.tsx'),'utf8')
+const sdkPanel=readFileSync(resolve(dir,'../src/pages/extensions/SdkExtensionsPanel.tsx'),'utf8')+readFileSync(resolve(dir,'../src/pages/extensions/sdkExtensionsParts.tsx'),'utf8')
 const accounts=readFileSync(resolve(dir,'../src/components/ConnectedAccounts.tsx'),'utf8')
 const entry=(id,name=id,fields=[])=>({
  id,name,category:'community',mode:'webhook',description:'Channel',docs:'',available:true,
@@ -24,11 +23,11 @@ const binding=(kind,id)=>({
  mentionOnly:true,status:'connected',configured:true,credentialsPresent:{token:true},
 })
 
-test('connection navigation keeps the original seven tabs and no new workspace menu',()=>{
- const ids=[...page.matchAll(/\{id:'(channels|quick-connect|market|installed|skills|plugins|capabilities)'/g)].map(match=>match[1])
- assert.deepEqual(ids,['channels','quick-connect','market','installed','skills','plugins','capabilities'])
- assert.equal((page.match(/className="connection-tabs"/g)||[]).length,1)
- assert.match(page,/CapabilitiesPage embedded/)
+test('channels panel has no market/skills duplication (IA stage D)',()=>{
+ assert.doesNotMatch(page,/ExtensionsPage|CapabilitiesPage|ConnectedAccounts/)
+ assert.match(page,/export function ChannelsPanel/)
+ const agents=readFileSync(resolve(dir,'../src/pages/Agents.tsx'),'utf8')
+ assert.match(agents,/ChannelsPanel/)
 })
 
 test('filters deduplicate catalog and prioritize saved connections',()=>{
@@ -38,6 +37,8 @@ test('filters deduplicate catalog and prioritize saved connections',()=>{
  assert.deepEqual(visibleChannelCatalog(list,bound,'','all',true).map(x=>x.id),['telegram'])
  assert.deepEqual(visibleChannelCatalog(list,bound,'b1','all',false).map(x=>x.id),['telegram'])
  assert.deepEqual(visibleChannelCatalog(list,bound,'discord','workplace',false).map(x=>x.id),[])
+ const planned={...entry('kakao','Kakao'),available:false}
+ assert.deepEqual(visibleChannelCatalog([...list,planned],bound,'','all',false).map(x=>x.id),['telegram','discord'])
 })
 
 test('channel draft keeps stored secret but rejects blank required credentials',()=>{
@@ -67,8 +68,7 @@ test('MCP discovery, native tools and plugin catalogs remain separated',()=>{
  assert.match(extensions,/PluginCatalog/)
  assert.match(pluginDirectory,/useRemote<Connection\[]>\('\/api\/mcp',\[\]\)/)
  assert.match(pluginDirectory,/useRemote<Connection\[]>\('\/api\/mcp\/catalog'/)
- assert.match(pluginCatalog,/MCP Registry/)
- assert.match(capabilities,/embedded\?\[\]:catalog\.value/)
+ assert.doesNotMatch(pluginCatalog,/MCP Registry|레지스트리/)
 })
 
 test('opening GitHub device URL does not submit CLI confirmation prematurely',()=>{

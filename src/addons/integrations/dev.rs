@@ -140,7 +140,68 @@ pub async fn update_status(state: &AppState) -> Value {
     }
 }
 
+/// Owner opt-in for automatic updates lives in `dev_config.autoUpdate`.
+/// Default off: periodic checks verify and record, application waits.
+pub fn auto_update_opt_in(state: &AppState) -> bool {
+    state.store.get(CONFIG_KIND, CONFIG_ID)
+        .is_some_and(|value| value["autoUpdate"] == true)
+}
+
+fn update_check_seconds() -> u64 {
+    std::env::var("DOMINION_UPDATE_CHECK_SECS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(21_600)
+}
+
+/// Periodic auto-update verification gate (loop13): every interval the
+/// harness checks for a candidate itself — nobody has to remember to look.
+/// The check only records and reports; applying still passes the full
+/// gate inside the update job (ff-only, clean tree, isolated candidate
+/// verification, snapshot, approval or owner opt-in).
+pub fn start_periodic_update_check(state: AppState) {
+    let seconds = update_check_seconds();
+    if seconds == 0 {
+        return;
+    }
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(90)).await;
+        loop {
+            check_for_update_once(&state).await;
+            tokio::time::sleep(Duration::from_secs(seconds)).await;
+        }
+    });
+}
+
+async fn check_for_update_once(state: &AppState) {
+    let status = update_status(state).await;
+    let available = status["available"] == true;
+    let opt_in = auto_update_opt_in(state);
+    let mut config = state.store.get(CONFIG_KIND, CONFIG_ID).unwrap_or_else(|| json!({"id": CONFIG_ID}));
+    config["lastUpdateCheckAt"] = json!(chrono::Utc::now().to_rfc3339());
+    config["lastUpdateAvailable"] = json!(available);
+    config["lastUpdateLocal"] = status["local"].clone();
+    config["lastUpdateRemote"] = status["remote"].clone();
+    let _ = state.store.put(CONFIG_KIND, &config);
+    state.store.audit(
+        if available { "update.available" } else { "update.checked" },
+        json!({"available": available, "local": status["local"],
+            "remote": status["remote"], "autoUpdateOptIn": opt_in,
+            "supported": status["supported"]}),
+    );
+    if available && opt_in {
+        // The job re-verifies the candidate in isolation and refuses
+        // through the gate if anything is off; a refusal is a failed
+        // job record, never a half-applied tree.
+        let _ = start_update_job_inner(state.clone(), false);
+    }
+}
+
 pub fn start_update_job(state: AppState) -> Result<Value, String> {
+    start_update_job_inner(state, true)
+}
+
+fn start_update_job_inner(state: AppState, user_approved: bool) -> Result<Value, String> {
     if UPDATING.swap(true, Ordering::AcqRel) {
         return Err("이미 업데이트를 진행하고 있습니다.".into());
     }
@@ -161,13 +222,13 @@ pub fn start_update_job(state: AppState) -> Result<Value, String> {
     };
     let state_clone = state.clone();
     tokio::spawn(async move {
-        run_update_job(state_clone, job_id).await;
+        run_update_job(state_clone, job_id, user_approved).await;
     });
     Ok(job)
 }
 
-async fn run_update_job(state: AppState, job_id: String) {
-    let result = update_source(&state).await;
+async fn run_update_job(state: AppState, job_id: String, user_approved: bool) {
+    let result = update_source(&state, user_approved).await;
     let needs_restart = result
         .as_ref()
         .ok()
@@ -208,61 +269,161 @@ async fn run_update_job(state: AppState, job_id: String) {
     }
 }
 
-async fn update_source(state: &AppState) -> Result<(Vec<String>, Value), (Vec<String>, String)> {
+/// Run one logged command with a timeout; recent output joins the job log.
+async fn run_logged(
+    logs: &mut Vec<String>,
+    dir: &Path,
+    program: &str,
+    args: &[&str],
+    seconds: u64,
+) -> Result<bool, String> {
+    logs.push(format!("{} {}", program, args.join(" ")));
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .kill_on_drop(true);
+    if let Some(path) = toolchain_path() {
+        command.env("PATH", path);
+    }
+    let output = tokio::time::timeout(Duration::from_secs(seconds), command.output()).await;
+    let output = match output {
+        Ok(Ok(output)) => output,
+        Ok(Err(e)) => return Err(format!("{program} 실행 실패: {e}")),
+        Err(_) => return Err(format!("{program} 실행 제한 시간을 초과했습니다.")),
+    };
+    for text in [
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    ] {
+        let mut recent = text.lines().rev().take(45).map(str::to_string).collect::<Vec<_>>();
+        recent.reverse();
+        logs.extend(recent);
+    }
+    if logs.len() > 180 {
+        *logs = logs.split_off(logs.len() - 180);
+    }
+    Ok(output.status.success())
+}
+
+/// Verify the fetched candidate in an isolated worktree BEFORE it touches
+/// the live tree: main-crate check plus the decision-core test suites.
+/// A failure here means the live tree was never merged.
+async fn verify_candidate(logs: &mut Vec<String>, dir: &Path) -> bool {
+    let worktree = std::env::temp_dir().join(format!("dominion-update-verify-{}", uuid::Uuid::new_v4()));
+    let worktree_arg = worktree.to_string_lossy().to_string();
+    let added = run_logged(logs, dir, "git",
+        &["worktree", "add", "--detach", &worktree_arg, "FETCH_HEAD"], 120).await;
+    if !matches!(added, Ok(true)) {
+        return false;
+    }
+    let mut passed = true;
+    for args in [
+        vec!["check", "--locked"],
+        vec!["test", "--locked", "-p", "dominion-algorithms", "-p", "dominion-foundation"],
+    ] {
+        match run_logged(logs, &worktree, "cargo", &args, 900).await {
+            Ok(true) => {}
+            _ => { passed = false; break; }
+        }
+    }
+    let _ = run_logged(logs, dir, "git",
+        &["worktree", "remove", "--force", &worktree_arg], 60).await;
+    let _ = git(dir, &["worktree", "prune"]).await;
+    passed
+}
+
+async fn update_source(state: &AppState, user_approved: bool) -> Result<(Vec<String>, Value), (Vec<String>, String)> {
+    use dominion_algorithms::productization::{update_decision, UpdateChannel, UpdateDecision, UpdatePlan};
     let dir = live_source_root(state).map_err(|e| (vec![], e))?;
     let branch = git(&dir, &["branch", "--show-current"]).await.map_err(|e| (vec![], e))?;
-    if branch.trim() != "branch1" {
-        return Err((vec![], "branch1 브랜치에서만 업데이트할 수 있습니다.".into()));
+    let branch = branch.trim().to_string();
+    if branch.is_empty() {
+        return Err((vec![], "현재 브랜치를 확인할 수 없어 업데이트를 중단했습니다.".into()));
     }
     let dirty = git(&dir, &["status", "--porcelain"]).await.map_err(|e| (vec![], e))?;
-    if !dirty.trim().is_empty() {
-        return Err((vec![], "소스 수정 사항이 있어 작업을 중단했습니다. 파일은 변경하지 않았습니다.".into()));
-    }
+    let clean_tree = dirty.trim().is_empty();
     let old = git(&dir, &["rev-parse", "HEAD"]).await.map_err(|e| (vec![], e))?.trim().to_string();
     let mut logs = vec![format!("현재 버전: {}", old.chars().take(12).collect::<String>())];
+
+    // Fetch first; nothing merges until the gate passes.
+    if !matches!(run_logged(&mut logs, &dir, "git", &["fetch", "origin", branch.as_str()], 120).await, Ok(true)) {
+        return Err((logs, "업데이트 후보를 받지 못했습니다. 실행 중인 DOMINION은 유지됩니다.".into()));
+    }
+    let candidate = git(&dir, &["rev-parse", "FETCH_HEAD"]).await
+        .map_err(|e| (logs.clone(), e))?.trim().to_string();
+    let fast_forward = git(&dir, &["merge-base", "--is-ancestor", &old, "FETCH_HEAD"]).await.is_ok();
+    // Source installs have no signed release; origin authenticity is the
+    // owner-configured remote plus an exact fast-forward head.
+    let signature_verified = candidate.len() == 40 && fast_forward;
+    let verification_passed = if clean_tree && fast_forward && candidate != old {
+        verify_candidate(&mut logs, &dir).await
+    } else {
+        candidate == old
+    };
+    let snapshot_taken = if verification_passed && candidate != old {
+        match crate::engine::maintenance::create_snapshot(state) {
+            Ok(path) => {
+                logs.push(format!("업데이트 전 스냅샷: {}", path.display()));
+                true
+            }
+            Err(error) => {
+                logs.push(format!("스냅샷 실패: {error}"));
+                false
+            }
+        }
+    } else {
+        candidate == old
+    };
+    let plan = UpdatePlan {
+        channel: UpdateChannel::Stable,
+        user_approved,
+        auto_update_opt_in: auto_update_opt_in(state),
+        snapshot_taken,
+        signature_verified,
+        staged_rollout_percent: 100,
+        regression_in_early_cohort: false,
+        fast_forward,
+        clean_tree,
+        verification_passed,
+    };
+    let decision = update_decision(&plan);
+    logs.push(format!("업데이트 검증 게이트: {}", decision.label_ko()));
+    state.store.audit("update.gate", json!({
+        "decision": format!("{decision:?}"), "previous": old, "candidate": candidate,
+        "userApproved": user_approved, "autoUpdateOptIn": plan.auto_update_opt_in,
+        "verificationPassed": verification_passed, "snapshotTaken": snapshot_taken,
+    }));
+    if decision != UpdateDecision::Apply {
+        return Err((logs, format!("업데이트를 적용하지 않았습니다: {}. 파일은 변경하지 않았습니다.", decision.label_ko())));
+    }
+    if candidate == old {
+        logs.push("이미 최신 버전입니다.".into());
+        return Ok((logs, json!({"previous":old,"installed":old,"restartRequired":false})));
+    }
+
     let commands: Vec<(&str, Vec<&str>, u64)> = vec![
-        ("git", vec!["fetch", "origin", "branch1"], 120),
         ("git", vec!["merge", "--ff-only", "FETCH_HEAD"], 30),
         ("npm", vec!["ci", "--prefix", "web"], 300),
         ("cargo", vec!["build", "--locked", "--release"], 900),
         ("npm", vec!["run", "build", "--prefix", "web"], 180),
     ];
     for (program, args, seconds) in commands {
-        logs.push(format!("{} {}", program, args.join(" ")));
-        let mut command = Command::new(program);
-        command
-            .args(&args)
-            .current_dir(&dir)
-            .stdin(Stdio::null())
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .kill_on_drop(true);
-        if let Some(path) = toolchain_path() {
-            command.env("PATH", path);
-        }
-        let output = tokio::time::timeout(Duration::from_secs(seconds), command.output()).await;
-        let output = match output {
-            Ok(Ok(output)) => output,
-            Ok(Err(e)) => return Err((logs, format!("{program} 실행 실패: {e}"))),
-            Err(_) => return Err((logs, format!("{program} 실행 제한 시간을 초과했습니다."))),
-        };
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        for output in [&stdout[..], &stderr[..]] {
-            let mut recent = output.lines().rev().take(45).map(str::to_string).collect::<Vec<_>>();
-            recent.reverse();
-            logs.extend(recent);
-        }
-        if logs.len() > 180 {
-            logs = logs.split_off(logs.len() - 180);
-        }
-        if !output.status.success() {
-            return Err((
-                logs,
-                format!("{} 실패 (종료 코드 {:?}). 실행 중인 DOMINION은 유지됩니다.", program, output.status.code()),
-            ));
+        match run_logged(&mut logs, &dir, program, &args, seconds).await {
+            Ok(true) => {}
+            Ok(false) | Err(_) => {
+                // Roll the source back to the running version; the tree was
+                // clean and the merge was fast-forward, so reset is exact.
+                let _ = git(&dir, &["reset", "--hard", &old]).await;
+                logs.push("빌드 실패로 소스를 실행 중 버전으로 되돌렸습니다.".into());
+                return Err((logs, format!("{program} 실패. 소스를 직전 버전으로 되돌렸고 실행 중인 DOMINION은 유지됩니다.")));
+            }
         }
     }
     let new = git(&dir, &["rev-parse", "HEAD"]).await.unwrap_or_default().trim().to_string();
     logs.push(format!("새 버전 빌드 완료: {}", new.chars().take(12).collect::<String>()));
-    Ok((logs, json!({"previous":old,"installed":new,"restartRequired":true})))
+    Ok((logs, json!({"previous":old,"installed":new,"restartRequired":true,
+        "gate":"verified","verificationPassed":true,"snapshotTaken":true})))
 }

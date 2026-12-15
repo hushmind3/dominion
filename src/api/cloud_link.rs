@@ -16,7 +16,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
-
 const CLOUD: &str = "https://dominion-cloud.dominion-hushmind.workers.dev";
 const SESSION_SECRET: &str = "cloud_link_session";
 const STATE_FILE: &str = "cloud-link.json";
@@ -29,6 +28,11 @@ const SYNC_KINDS: [&str; 4] = [
 const STRATA_BASE: &str = "http://127.0.0.1:8080/v1";
 const SYNC_LIMIT_BYTES: usize = 1_850_000;
 const SYNC_MESSAGE_LIMIT: usize = 4000;
+/// The relay Worker caps its long poll at 5 s; a longer `wait` exceeds the
+/// free-plan 10 ms CPU budget and the request is cut off.
+const RELAY_WAIT_SECS: u64 = 5;
+/// Backoff for relay connect/HTTP/parse failures: 5 s -> 15 s -> 60 s.
+const RELAY_BACKOFF_SECS: [u64; 3] = [5, 15, 60];
 /// The D1 snapshot moves between machines, not between turns: automatic sync
 /// runs at most once a day. Manual sync (`sync_now`) is never gated.
 const AUTO_SYNC_INTERVAL_SECS: i64 = 86_400;
@@ -42,7 +46,6 @@ const AUTO_SYNC_RETRY_SECS: i64 = 900;
 /// before its 25 s long poll, so a timestamp stored there would be rolled back
 /// and the daily sync would repeat.
 const AUTO_SYNC_FILE: &str = "cloud-auto-sync";
-
 #[derive(Clone, Serialize, Deserialize, Default)]
 struct LinkState {
     device_id: String,
@@ -128,14 +131,14 @@ fn save(state: &AppState, value: &LinkState) {
     let _ = write();
 }
 
-fn token(state: &AppState) -> Option<String> {
+pub(crate) fn token(state: &AppState) -> Option<String> {
     state
         .read_secret(SESSION_SECRET)
         .map(|value| value.trim().to_string())
         .filter(|value| value.len() >= 32)
 }
 
-fn url(path: &str) -> String {
+pub(crate) fn url(path: &str) -> String {
     format!("{CLOUD}{path}")
 }
 
@@ -354,39 +357,33 @@ async fn run_local(model: &LocalModel, body: &Value) -> Result<Value, String> {
     serde_json::from_str::<Value>(&text).map_err(|error| format!("로컬 모델 응답 형식 오류: {error}"))
 }
 
-async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, link: &mut LinkState, models: &[LocalModel]) {
-    // A 25 s long poll turns an idle device into ~3,500 polls a day instead of
-    // one every few seconds, and still starts a relayed turn immediately.
-    let endpoint = url(&format!("/v1/devices/relay?device_id={}&wait=25", link.device_id));
+fn relay_backoff_secs(failures: usize) -> u64 {
+    RELAY_BACKOFF_SECS[failures.min(RELAY_BACKOFF_SECS.len() - 1)]
+}
+
+async fn relay_once(client: &reqwest::Client, session: &str, link: &mut LinkState, models: &[LocalModel]) -> Result<(), String> {
+    // Keep the poll inside the Worker's 5 s cap; longer waits hit the
+    // Cloudflare free-plan 10 ms CPU limit and disconnect on every turn.
+    let endpoint = url(&format!("/v1/devices/relay?device_id={}&wait={RELAY_WAIT_SECS}", link.device_id));
     let response = match client.get(&endpoint).bearer_auth(session).send().await {
         Ok(response) => response,
-        Err(error) => {
-            link.last_error = format!("중계 연결 실패: {error}");
-            return;
-        }
+        Err(error) => return Err(format!("중계 연결 실패: {error}")),
     };
     if response.status() == StatusCode::UNAUTHORIZED {
-        link.last_error = "Cloud 세션이 만료됐습니다. 다시 로그인하세요.".into();
-        save(state, link);
-        tokio::time::sleep(Duration::from_secs(60)).await;
-        return;
+        return Err("Cloud 세션이 만료됐습니다. 다시 로그인하세요.".into());
     }
     if !response.status().is_success() {
-        link.last_error = format!("중계 요청 거부: HTTP {}", response.status());
-        return;
+        return Err(format!("중계 요청 거부: HTTP {}", response.status()));
     }
     let value: Value = match response.json().await {
         Ok(value) => value,
-        Err(error) => {
-            link.last_error = format!("중계 응답 오류: {error}");
-            return;
-        }
+        Err(error) => return Err(format!("중계 응답 오류: {error}")),
     };
     link.last_error.clear();
-    let Some(request) = value["request"].as_object() else { return };
-    let Some(id) = request.get("id").and_then(Value::as_str).map(str::to_owned) else { return };
-    let Some(model_id) = request.get("model").and_then(Value::as_str).map(str::to_owned) else { return };
-    let Some(body) = request.get("body").cloned() else { return };
+    let Some(request) = value["request"].as_object() else { return Ok(()) };
+    let Some(id) = request.get("id").and_then(Value::as_str).map(str::to_owned) else { return Ok(()) };
+    let Some(model_id) = request.get("model").and_then(Value::as_str).map(str::to_owned) else { return Ok(()) };
+    let Some(body) = request.get("body").cloned() else { return Ok(()) };
     let Some(model) = models.iter().find(|entry| entry.id == model_id).cloned() else {
         let _ = client
             .post(url(&format!("/v1/devices/relay/{id}")))
@@ -394,7 +391,7 @@ async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, l
             .json(&json!({"device_id": link.device_id, "ok": false, "error": format!("모델을 찾을 수 없습니다: {model_id}")}))
             .send()
             .await;
-        return;
+        return Ok(());
     };
     // Run the turn and its result upload off the polling loop. A room or a
     // second device can send several requests at once; each one is claimed and
@@ -416,6 +413,7 @@ async fn relay_once(state: &AppState, client: &reqwest::Client, session: &str, l
             .send()
             .await;
     });
+    Ok(())
 }
 
 fn snapshot(state: &AppState, link: &LinkState) -> (Value, bool) {
@@ -435,7 +433,7 @@ fn snapshot(state: &AppState, link: &LinkState) -> (Value, bool) {
         "records": records,
         "messages": messages,
         "truncated": truncated,
-        "deleted_sync": false,
+        "deleted_sync": true, "tombstones": state.store.all("sync_tombstone"),
     });
     let mut size = document.to_string().len();
     // Trim the oldest messages first; a snapshot must stay inside the D1 route limit.
@@ -465,6 +463,7 @@ fn digest(document: &Value) -> String {
 fn apply_remote(state: &AppState, payload: &Value) -> (usize, usize) {
     let mut records = 0;
     let mut messages = 0;
+    super::cloud_tombstone::apply_tombstones(state, payload, &SYNC_KINDS);
     if let Some(kinds) = payload["records"].as_object() {
         for kind in SYNC_KINDS {
             let Some(list) = kinds.get(kind).and_then(Value::as_array) else { continue };
@@ -472,6 +471,7 @@ fn apply_remote(state: &AppState, payload: &Value) -> (usize, usize) {
                 let Some(id) = record["id"].as_str() else { continue };
                 let updated = record["updatedAt"].as_str().unwrap_or("");
                 let local = state.store.get(kind, id);
+                if state.store.tombstone_deleted_at(kind, id).is_some_and(|d| d.as_str() >= updated) { continue }
                 let newer = match local.as_ref().and_then(|value| value["updatedAt"].as_str()) {
                     Some(current) => updated > current,
                     None => true,
@@ -589,6 +589,7 @@ pub fn start(state: AppState) {
             .unwrap_or_else(|_| reqwest::Client::new());
         let mut registered_at = 0i64;
         let mut refreshed_at = 0i64;
+        let mut relay_failures = 0usize;
         loop {
             let Some(session) = token(&relay_state) else {
                 tokio::time::sleep(Duration::from_secs(5)).await;
@@ -628,8 +629,20 @@ pub fn start(state: AppState) {
                 refreshed_at = now();
             }
             save(&relay_state, &link);
-            relay_once(&relay_state, &client, &session, &mut link, &models).await;
-            save(&relay_state, &link);
+            match relay_once(&client, &session, &mut link, &models).await {
+                Ok(()) => {
+                    relay_failures = 0;
+                    save(&relay_state, &link);
+                }
+                Err(error) => {
+                    link.last_error = error;
+                    let delay = relay_backoff_secs(relay_failures);
+                    relay_failures = relay_failures.saturating_add(1);
+                    save(&relay_state, &link);
+                    // Do not reconnect immediately on a failed/aborted poll.
+                    tokio::time::sleep(Duration::from_secs(delay)).await;
+                }
+            }
         }
     });
     let sync_state = state.clone();
@@ -676,7 +689,7 @@ pub fn start(state: AppState) {
 
 #[derive(Deserialize)]
 pub struct SessionBody {
-    token: String,
+    pub(crate) token: String,
 }
 
 pub async fn set_session(State(state): State<AppState>, Json(body): Json<SessionBody>) -> Response {
@@ -715,13 +728,6 @@ fn rotate_cloud_provider_keys(state: &AppState, session: &str) -> usize {
         state.store.audit("cloud.session_providers_rotated", json!({"providers": rotated}));
     }
     rotated
-}
-
-/// Hands the stored session back to the local UI so a new window (or a restart
-/// after this browser lost its storage) does not look signed out while the
-/// engine still holds a valid session.
-pub async fn get_session(State(state): State<AppState>) -> Response {
-    Json(json!({"token": token(&state)})).into_response()
 }
 
 pub async fn clear_session(State(state): State<AppState>) -> Response {
@@ -766,7 +772,6 @@ pub async fn sync_now(State(state): State<AppState>) -> Response {
         Err(error) => return super::response::error(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     };
     let mut link = load(&state);
-    link.sync_enabled = true;
     match sync_session(&state, &client, &session, &mut link).await {
         Ok(message) => {
             link.last_sync_error.clear();
@@ -859,6 +864,15 @@ mod tests {
         assert!(loopback("http://localhost:11434/v1"));
         assert!(!loopback("https://api.openai.com/v1"));
         assert!(!loopback("https://127.0.0.1.example.com/v1"));
+    }
+
+    #[test]
+    fn relay_failures_back_off_and_cap_at_sixty_seconds() {
+        assert_eq!(relay_backoff_secs(0), 5);
+        assert_eq!(relay_backoff_secs(1), 15);
+        assert_eq!(relay_backoff_secs(2), 60);
+        assert_eq!(relay_backoff_secs(3), 60);
+        assert!(RELAY_WAIT_SECS <= 5);
     }
 
     #[test]
