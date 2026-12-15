@@ -5,11 +5,12 @@
 ## 단일 디자인 출처
 
 - `web/src/design-system/tokens.css`의 `@theme`가 브랜드 색상, 배경·문자·구분선 색상, 상태 색상, 그림자, 반경, 글꼴 크기(`--text-ui-*`)의 단일 출처다.
-- `web/src/theme.css`는 Tailwind 진입점과 공통 컴포넌트 규칙이다. `@layer theme, base, openclaw, components, utilities` 순서로 외부 스타일보다 제품 컴포넌트와 Tailwind 유틸리티가 우선 적용된다.
+- `web/src/theme.css`는 Tailwind 진입점과 공통 컴포넌트 규칙이다. `@layer theme, base, components, utilities` 순서로 제품 컴포넌트와 Tailwind 유틸리티가 우선 적용된다.
 - 각 React 컴포넌트는 `bg-surface`, `text-ink`, `border-divider`, `text-muted`, `shadow-panel` 같은 **정적인 의미 기반 클래스**를 조합한다.
 - `Primitives.tsx`의 Button, TextInput, TextArea, SelectInput, Card, DataTable과 `Dialog.tsx` 등의 공유 컴포넌트를 우선 재사용한다.
-- 채팅, 그룹, 플러그인 화면에 꼭 필요한 복잡한 요소·가상 상태는 `@layer components`의 기능별 CSS에 둘 수 있다. **색상은 `var(--color-...)`로 테마를 참조**한다.
-- `web/src/vendor/openclaw/` 내부의 저작권 표기된 외부 CSS는 별도 업데이트 경계다. `plugin-workspace.css`가 `layer(openclaw)`로 외부 CSS를 가져오고 같은 파일의 제품 컴포넌트 계층에서 DOMINION 토큰을 공급한다.
+- 생 CSS 파일은 Tailwind 진입점(`theme.css`)과 토큰 정의(`tokens.css`)만 허용한다. 화면별 스타일은 React 컴포넌트의 Tailwind 유틸리티와 공유 컴포넌트로 표현한다.
+- OpenClaw 같은 외부 서비스는 코드를 베껴 넣지 않고 API로 불러온다. `vendor/` 복사본은 두지 않는다.
+- 이 규칙은 지침이 아니라 기계적 게이트로 강제한다: `npm run gate:frontend` (`scripts/check-frontend-consistency.mjs`)가 허용 목록 밖 CSS, vendor 복사본, 하드코딩 HEX/RGB 색상을 실패시킨다.
 
 ## 변경 규칙
 

@@ -13,6 +13,7 @@ pub mod tasks;
 pub mod experience;
 pub mod memory;
 pub mod browser;
+pub mod session_profiles;
 pub mod extensions;
 pub mod extension_registry;
 pub mod extension_process;
@@ -22,10 +23,14 @@ pub mod sessions;
 pub mod agents;
 pub mod sdk;
 mod sdk_plugins;
+pub mod provider_registry;
 pub mod providers;
 pub mod cli_oauth;
 pub mod cloud_auth;
 pub mod cloud_link;
+pub mod cloud_proxy;
+mod page_csp;
+mod cloud_tombstone;
 pub mod benchmark;
 pub mod experiments;
 pub mod chat;
@@ -35,17 +40,25 @@ pub mod remote_registry;
 pub mod remote_artifacts;
 pub mod system;
 pub mod attachments;
+pub mod backup_destination;
 pub mod channels;
 pub mod voice;
 pub mod collections;
 pub mod compat;
 pub mod mobile;
 pub mod dev;
-pub mod gateways;
 pub mod models;
 pub mod oauth;
 pub mod personas;
 pub mod rooms;
+pub mod stage_hij;
+pub mod quarantine;
+pub mod relay;
+pub mod accessibility;
+pub mod spare_phone;
+pub mod setup;
+mod guard;
+use guard::{guard_owner_host, guard_writes};
 
 use crate::state::AppState;
 use axum::{
@@ -63,6 +76,7 @@ pub fn router(state: AppState) -> Router {
     let mut router = Router::new()
         // core
         .route("/api/health", get(system::health))
+        .route("/.well-known/agent-card.json", get(system::agent_card))
         .route("/api/benchmark/strategies", post(benchmark::seed_strategy))
         .route("/api/benchmark/experiments", post(benchmark::record_experiment))
         .route("/api/benchmark/policies", post(benchmark::register_policy))
@@ -103,6 +117,32 @@ pub fn router(state: AppState) -> Router {
         .route("/api/voice/speak", post(voice::speak))
         .route("/api/events", get(system::events))
         .route("/api/model-usage", get(system::model_usage))
+        // Stages H/I/J: engine adapter, resident operation, productization.
+        .route("/api/engine/hardware", get(stage_hij::hardware))
+        .route("/api/engine/recommend", post(stage_hij::recommend))
+        .route("/api/engine/licenses", get(stage_hij::licenses).post(stage_hij::register_license))
+        .route("/api/engine/promotion", post(stage_hij::promotion))
+        .route("/api/resident/inbox", get(stage_hij::inbox_list).post(stage_hij::inbox_ingest))
+        .route("/api/resident/timers", post(stage_hij::timer_save))
+        .route("/api/resident/tick", post(stage_hij::resident_tick))
+        .route("/api/resident/report", get(stage_hij::resident_report))
+        .route("/api/resident/relay/pairing", post(relay::start_pairing).get(relay::pairing_status))
+        .route("/api/resident/relay/sync", post(relay::sync))
+        .route("/api/resident/relay/report", post(relay::enqueue_report))
+        .route("/api/resident/outbox", get(relay::outbox_list))
+        .route("/api/accessibility/status", get(accessibility::status))
+        .route("/api/spare-phone/status", get(spare_phone::status))
+        .route("/api/spare-phone/tree", post(spare_phone::tree))
+        .route("/api/spare-phone/tap", post(spare_phone::tap))
+        .route("/api/spare-phone/type", post(spare_phone::type_text))
+        .route("/api/spare-phone/notification-reply", post(spare_phone::notification_reply))
+        .route("/api/product/doctor", get(stage_hij::doctor))
+        .route("/api/product/install/plan", post(stage_hij::install_plan))
+        .route("/api/product/install/transition", post(stage_hij::install_transition))
+        .route("/api/product/golden", get(stage_hij::golden_registry))
+        .route("/api/product/golden/run", post(stage_hij::golden_run))
+        .route("/api/product/golden/canary", post(stage_hij::golden_canary))
+        .route("/api/events/projection", get(system::event_projection))
         .route("/api/run-wakes", get(system::run_wakes))
         .route("/api/experiment-requests", get(system::experiment_requests))
         .route("/api/algorithms", get(algorithms::list).post(algorithms::register))
@@ -125,7 +165,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/policies", get(system::policies))
         .route("/api/scheduler-runs", get(system::scheduler_runs))
         .route("/api/policy-searches", get(system::policy_searches))
-        .route("/api/policy-patches", get(system::policy_patches))
         .route("/api/system/backup", post(system::create_backup))
         .route("/api/system/backup-keys", get(system::backup_keys))
         .route(
@@ -138,6 +177,10 @@ pub fn router(state: AppState) -> Router {
             post(system::rotate_secret_key),
         )
         .route("/api/system/backups", get(system::list_backups))
+        .route(
+            "/api/system/backup-destination",
+            get(backup_destination::backup_destination).post(backup_destination::save_backup_destination),
+        )
         .route(
             "/api/system/maintenance",
             get(system::maintenance_status).post(system::maintenance),
@@ -186,7 +229,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/extensions/apps/:id/requests/:request/review",post(extension_requests::review))
         .route("/api/extensions/apps/:id/requests/:request/publish",post(extension_requests::publish))
         .route("/api/extensions/apps/:id/requests/:request/artifacts",post(extension_requests::share_artifact))
-        .route("/api/extensions/apps/:id/requests/:request/artifacts/:artifact",get(extension_requests::artifact))
         .route("/api/extensions/apps/:id/package",get(extension_process::status).post(extension_process::install).delete(extension_process::uninstall))
         .route("/api/extensions/apps/:id/process/start",post(extension_process::start))
         .route("/api/extensions/apps/:id/process/stop",post(extension_process::stop))
@@ -227,15 +269,18 @@ pub fn router(state: AppState) -> Router {
             get(extensions::runtime_extensions).post(extensions::set_runtime_extensions))
         .route("/api/browser/status", get(browser::status))
         .route("/api/browser/screenshot", get(browser::screenshot))
-        .route("/api/browser/action", post(browser::action))
+        .route("/api/session-profiles", get(session_profiles::list).post(session_profiles::create))
+        .route("/api/session-profiles/:id/activate", post(session_profiles::mark_active))
+        .route("/api/session-profiles/:id/handoff", post(session_profiles::request_handoff))
+        .route("/api/session-profiles/:id/handoff/complete", post(session_profiles::complete_handoff))
+        .route("/api/session-profiles/:id/revoke", post(session_profiles::revoke))
         .route("/api/policy", get(approvals::get_policy).post(approvals::save_policy))
         .route("/api/audit", get(system::audit_log))
-        .route("/api/model-route", get(system::model_route))
         .route("/api/memory/overview", get(memory::memory_overview))
         .route("/api/memory/sources/:id", get(memory::source_message))
         .route("/api/memory/transitions/:id", get(memory::memory_transitions))
+        .route("/api/memory/learning/review", post(memory::learning_review))
         .route("/api/translate", post(translation::translate))
-        .route("/api/translate/config", get(translation::translate_config))
         .route("/api/upload", post(compat::upload))
         // providers
         .route(
@@ -249,10 +294,23 @@ pub fn router(state: AppState) -> Router {
         .route("/api/cloud-link/status", get(cloud_link::status))
         .route(
             "/api/cloud-link/session",
-            get(cloud_link::get_session)
+            get(cloud_proxy::get_session)
                 .post(cloud_link::set_session)
                 .delete(cloud_link::clear_session),
         )
+        // Account calls (billing, identity, models, app links) go through the
+        // engine so the browser never holds the Cloud session value.
+        .route("/api/cloud/proxy/billing", get(cloud_proxy::proxy_billing))
+        .route("/api/cloud/proxy/identity", get(cloud_proxy::proxy_identity))
+        .route("/api/cloud/proxy/identity/start", post(cloud_proxy::proxy_identity_start))
+        .route("/api/cloud/proxy/identity/confirm", post(cloud_proxy::proxy_identity_confirm))
+        .route("/api/cloud/proxy/billing/checkout", post(cloud_proxy::proxy_billing_checkout))
+        .route("/api/cloud/proxy/billing/confirm", post(cloud_proxy::proxy_billing_confirm))
+        .route("/api/cloud/proxy/models", get(cloud_proxy::proxy_models))
+        .route("/api/cloud/proxy/apps", get(cloud_proxy::proxy_apps))
+        .route("/api/cloud/proxy/apps/inspect", post(cloud_proxy::proxy_apps_inspect))
+        .route("/api/cloud/proxy/apps/approve", post(cloud_proxy::proxy_apps_approve))
+        .route("/api/cloud/proxy/apps/revoke", post(cloud_proxy::proxy_apps_revoke))
         .route("/api/cloud-link/share", post(cloud_link::share))
         .route("/api/cloud-link/sync", post(cloud_link::sync_now))
         .route("/api/providers/catalog", get(providers::provider_catalog))
@@ -272,9 +330,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/providers/cli/import", post(providers::import_cli_credential))
         .route("/api/providers/:id/models", get(providers::provider_models))
         .route("/api/providers/:id/test", post(providers::test_provider))
-        .route("/api/providers/:id/probe-tools", post(providers::probe_tools))
-        .route("/api/gateways/freellmapi", get(gateways::freellmapi))
-        .route("/api/providers/:id/gateway", get(gateways::inspect))
         // agents
         .route("/api/agents", get(agents::list_agents).post(agents::save_agent))
         .route("/api/agents/bulk-model", post(agents::bulk_agent_model))
@@ -285,6 +340,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/agents/:id/avatar", get(personas::avatar))
         .route("/api/agents/:id", axum::routing::delete(agents::delete_agent))
         .route("/api/rooms", get(rooms::list).post(rooms::save))
+        .route("/api/setup/command", post(setup::command))
+        .route("/api/search-connect", get(setup::search_connect_status).post(setup::search_connect))
+        .route("/api/search-connect/disconnect", post(setup::search_disconnect))
         .route(
             "/api/rooms/:id",
             get(rooms::one).post(rooms::update).delete(rooms::remove),
@@ -298,7 +356,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/rooms/:id/knowledge", get(rooms::knowledge))
         .route("/api/rooms/:id/system-prompt", get(rooms::system_prompt))
         .route("/api/rooms/:id/knowledge/learn", post(rooms::learn))
-        .route("/api/rooms/:id/run", post(rooms::run))
         .route("/api/rooms/:id/team-launches", post(rooms::team_launch))
         .route("/api/rooms/:id/team-launches/:launch_id", get(rooms::team_launch_status))
         .route("/api/rooms/:id/reset", post(rooms::reset))
@@ -322,21 +379,16 @@ pub fn router(state: AppState) -> Router {
         .route("/api/sessions/:id/fork", post(sessions::fork_session))
         .route("/api/sessions/:id/compact", post(sessions::compact_session))
         .route("/api/sessions/:id/cancel", post(sessions::cancel_session))
-        .route("/api/sessions/:id/archive", post(sessions::archive_session))
         .route("/api/sessions/:id/learn", post(sessions::learn))
         .route(
             "/api/executions/:id/operations",
             get(executions::execution_operations),
         )
-        .route("/api/skills/:id/export", get(extensions::export_skill))
         // approvals
         .route(
             "/api/approvals",
             get(approvals::list_approvals).post(approvals::resolve_approval),
         )
-        // capabilities + commands
-        .route("/api/capabilities", get(system::capabilities))
-        .route("/api/commands", get(system::commands))
         // compatibility surface
         .route("/api/market/ai-trends", get(market::ai_trends))
         .route("/api/market/manifests", get(market::manifests))
@@ -353,11 +405,12 @@ pub fn router(state: AppState) -> Router {
         .route("/api/plugins/install", post(plugin_host::install))
         .route("/api/plugins/operations", get(plugin_host::operations))
         .route("/api/plugins/operations/:id", get(plugin_host::operation))
+        .route("/api/mcp/quarantine", get(quarantine::list))
+        .route("/api/mcp/quarantine/decide", post(quarantine::decide_handler))
         .route("/api/mcp/presets", get(extensions::mcp_presets))
         .route("/api/mcp/catalog", get(extensions::mcp_catalog))
         .route("/api/mcp/discover", get(extensions::mcp_discover))
         .route("/api/skill-catalog", get(extensions::skill_catalog))
-        .route("/api/skill-catalog/meta", get(extensions::skill_catalog_meta))
         .route("/api/skill-catalog/import", post(extensions::import_skill))
         .route("/api/skills/import-repo", post(extensions::import_skill_repo))
         .route("/api/model-library/catalog", get(models::catalog))
@@ -410,7 +463,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/executions/:id", get(executions::one))
         .route("/api/executions/:id/events", get(executions::run_events))
         .route("/api/executions/:id/decisions",get(executions::decisions))
-        .route("/api/executions/:id/budget/reconcile",post(executions::reconcile_budget))
         .route("/api/executions/:id/cancel", post(executions::cancel))
         .route("/api/webhooks/:id", post(compat::webhook));
 
@@ -425,11 +477,13 @@ pub fn router(state: AppState) -> Router {
                 get(collections::one)
                     .delete(collections::remove)
                     .post(collections::save),
-            )
-            .route(
+            );
+        if *kind == "memories" {
+            router = router.route(
                 &format!("/api/{kind}/:id/:action"),
                 post(collections::action),
             );
+        }
     }
 
     let static_files =
@@ -489,12 +543,20 @@ async fn api_not_found(OriginalUri(uri): OriginalUri) -> Response {
 /// HTML is served without a long-lived cache so a rebuilt UI is picked up
 /// immediately instead of showing an old bundle after a restart.
 async fn no_stale_ui(request: Request, next: Next) -> Response {
+    let needs_csp = page_csp::page_needs_csp(request.uri().path());
     let mut response = next.run(request).await;
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    if needs_csp && !response.headers().contains_key(header::CONTENT_SECURITY_POLICY) {
+        response.headers_mut().insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(page_csp::PAGE_CSP),
+        );
+    }
     response
 }
+
 
 /// While maintenance mode is on, only reads and `/api/system/*` mutations are
 /// allowed. Restore cannot race with normal writes.
@@ -523,134 +585,4 @@ async fn maintenance_guard(State(state): State<AppState>, request: Request, next
         })),
     )
         .into_response()
-}
-
-/// Worker-only ingress has its own mandatory per-device or legacy secret.
-/// It must not require the separate owner admin credential.
-fn worker_ingress(path:&str)->bool{
-    path=="/api/remote/claim"||(path.starts_with("/api/remote/jobs/")
-        &&(path.ends_with("/heartbeat")||path.ends_with("/finish")
-            ||path.ends_with("/artifact/upload")))
-}
-/// Browser DNS rebinding and forwarded Host spoofing must not make owner
-/// GET endpoints readable. The listener binds loopback; remote Worker ingress
-/// has its own credential, while remote owner control always needs admin auth.
-fn is_local_owner_host(host: &str, port: u16) -> bool {
-    let normalized=host.to_ascii_lowercase();
-    normalized==format!("localhost:{port}")
-        || normalized==format!("127.0.0.1:{port}")
-}
-async fn guard_owner_host(State(state): State<AppState>, request: Request, next: Next) -> Response {
-    let path=request.uri().path();
-    // Remote coordinator endpoints are handled by their dedicated admin token
-    // guard; device ingress is authenticated by per-device credentials.
-    if path.starts_with("/api/remote/") {
-        return next.run(request).await;
-    }
-    let host=request.headers().get(header::HOST)
-        .and_then(|value|value.to_str().ok());
-    let local=host.is_some_and(|host|is_local_owner_host(host,state.config.port));
-    // In-process Router::oneshot unit tests omit the Host header entirely.
-    // Network binaries are compiled without cfg(test) and reject that case.
-    let internal_test_request=cfg!(test) && host.is_none();
-    if local || internal_test_request {
-        return next.run(request).await;
-    }
-    // Explicitly authenticated reverse-proxied owner control is permitted.
-    // Merely choosing a different Host or supplying an Origin cannot grant it.
-    let configured=std::env::var("DOMINION_ADMIN_TOKEN").unwrap_or_default();
-    let presented=request.headers().get("x-dominion-token")
-        .and_then(|value|value.to_str().ok()).unwrap_or("");
-    if !configured.trim().is_empty() && presented==configured {
-        return next.run(request).await;
-    }
-    (StatusCode::FORBIDDEN,
-        Json(json!({"error":"untrusted Host for local owner API"}))
-    ).into_response()
-}
-
-/// Rejects cross-origin writes so a random website cannot drive the local
-/// computer-control API. Owner-controlled distributed endpoints require an
-/// explicit admin secret whenever exposed, regardless of the local default.
-async fn guard_writes(State(state): State<AppState>, request: Request, next: Next) -> Response {
-    let is_worker=worker_ingress(request.uri().path());
-    let is_plugin=sdk_plugins::ingress(request.method(),request.uri().path());
-    let is_remote_owner=request.uri().path().starts_with("/api/remote/")&&!is_worker;
-    let configured=std::env::var("DOMINION_ADMIN_TOKEN").unwrap_or_default();
-    if is_remote_owner{
-        if configured.trim().is_empty(){
-            return (StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({"error":"Remote coordinator requires DOMINION_ADMIN_TOKEN"}))
-            ).into_response();
-        }
-        let presented=request.headers().get("x-dominion-token")
-            .and_then(|v|v.to_str().ok()).unwrap_or("");
-        if presented!=configured{
-            return (StatusCode::UNAUTHORIZED,
-                Json(json!({"error":"remote owner admin token required"}))).into_response();
-        }
-    }
-    let method = request.method().clone();
-    if !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS) {
-        let port = state.config.port;
-        if let Some(origin) = request
-            .headers()
-            .get(header::ORIGIN)
-            .and_then(|value| value.to_str().ok())
-        {
-            let allowed = origin == format!("http://127.0.0.1:{port}")
-                || origin == format!("http://localhost:{port}");
-            if !allowed {
-                return (
-                    StatusCode::FORBIDDEN,
-                    Json(json!({ "error": "cross-origin write blocked" })),
-                )
-                    .into_response();
-            }
-        }
-        if !is_worker&&!is_plugin&&!configured.trim().is_empty(){
-                let token=configured;
-                let provided = request
-                    .headers()
-                    .get("x-dominion-token")
-                    .and_then(|value| value.to_str().ok())
-                    .unwrap_or("");
-                if provided != token {
-                    return (
-                        StatusCode::UNAUTHORIZED,
-                        Json(json!({ "error": "admin token required" })),
-                    )
-                        .into_response();
-                }
-        }
-    }
-    next.run(request).await
-}
-
-#[cfg(test)]
-mod remote_worker_route_tests{
-    use super::*;
-    #[test]
-    fn only_loopback_host_and_exact_listener_port_are_local_owner_authority(){
-        assert!(is_local_owner_host("127.0.0.1:4317",4317));
-        assert!(is_local_owner_host("LOCALHOST:4317",4317));
-        for rejected in ["evil.example:4317","localhost.evil:4317",
-            "127.0.0.1:9999","localhost:4318","127.0.0.1",
-            "[::1]:4317","127.0.0.1:4317.evil"] {
-            assert!(!is_local_owner_host(rejected,4317),"{rejected}");
-        }
-    }
-    #[test]
-    fn remote_machine_write_paths_never_bypass_owner_admin_policy(){
-        assert!(worker_ingress("/api/remote/claim"));
-        assert!(worker_ingress("/api/remote/jobs/remote:123/heartbeat"));
-        assert!(worker_ingress("/api/remote/jobs/remote:123/finish"));
-        assert!(worker_ingress("/api/remote/jobs/remote:123/artifact/upload"));
-        assert!(!worker_ingress("/api/remote/jobs/remote:123/artifact/review"));
-        for path in ["/api/remote/workers","/api/remote/workers/a/rotate",
-            "/api/remote/workers/a/state","/api/remote/jobs","/api/remote/reconcile",
-            "/api/remote/jobs/a/review","/api/remote/jobs/a/cancel"]{
-            assert!(!worker_ingress(path),"{path}");
-        }
-    }
 }

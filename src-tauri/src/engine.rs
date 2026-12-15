@@ -1,3 +1,4 @@
+use dominion_foundation::identity;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -55,7 +56,15 @@ impl EngineConnection {
             .build()
             .map_err(|e| e.to_string())?;
         let standalone = std::env::var("DOMINION_DESKTOP_STANDALONE").ok().as_deref() == Some("1");
-        if !standalone && health(&client, "http://127.0.0.1:4317", None) {
+        // Borrowing an existing engine on the well-known port requires it to
+        // prove it holds the identity token from this app's data directory.
+        // Constant health strings alone would let any local process squat
+        // the port and become the trusted origin. When proof is missing we
+        // simply spawn our own engine below, as in the normal flow.
+        if !standalone
+            && identity_token(app_data)
+                .is_some_and(|token| health_verified(&client, "http://127.0.0.1:4317", &token))
+        {
             return Ok(Self {
                 origin: "http://127.0.0.1:4317".into(),
                 child: None,
@@ -164,6 +173,36 @@ fn preferred_listener(port: Option<u16>) -> Result<TcpListener, String> {
     }
     TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())
 }
+/// Read the engine identity token from the locations the engine writes it
+/// to. The token is only used locally to verify an HMAC proof; it is never
+/// sent over HTTP.
+fn identity_token(app_data: &Path) -> Option<String> {
+    if let Some(data) = std::env::var_os("DOMINION_DATA") {
+        if let Some(token) = identity::load_token(Path::new(&data)) {
+            return Some(token);
+        }
+    }
+    identity::load_token(&app_data.join("runtime"))
+}
+fn is_verified_borrowed(value: &Value, token: &str, nonce: &str) -> bool {
+    if !is_dominion(value, None) {
+        return false;
+    }
+    value["identityProof"]
+        .as_str()
+        .is_some_and(|candidate| identity::verify_proof(token, nonce, candidate))
+}
+fn health_verified(client: &Client, origin: &str, token: &str) -> bool {
+    let nonce = uuid::Uuid::new_v4().to_string();
+    client
+        .get(format!("{origin}/api/health"))
+        .header(identity::CHALLENGE_HEADER, &nonce)
+        .send()
+        .ok()
+        .filter(|response| response.status().is_success())
+        .and_then(|response| response.json::<Value>().ok())
+        .is_some_and(|health| is_verified_borrowed(&health, token, &nonce))
+}
 fn health(client: &Client, origin: &str, instance: Option<&str>) -> bool {
     client
         .get(format!("{origin}/api/health"))
@@ -221,13 +260,29 @@ mod tests {
     #[test]
     fn existing_server_must_be_dominion_and_owned_server_must_match_instance() {
         let healthy = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust","instanceId":"ours"});
-        assert!(is_dominion(&healthy, None));
         assert!(is_dominion(&healthy, Some("ours")));
         assert!(!is_dominion(&healthy, Some("other")));
         assert!(!is_dominion(
             &json!({"ok":true,"service":"other","runtime":"rust","engine":"rust"}),
             None
         ));
+    }
+    #[test]
+    fn borrowed_server_must_prove_the_identity_token() {
+        let token = "a".repeat(64);
+        let nonce = "fresh-nonce";
+        // A squatter can copy every constant health field but not the proof.
+        let squatter = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust","instanceId":"ours"});
+        assert!(!is_verified_borrowed(&squatter, &token, nonce));
+        let forged = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust",
+            "identityProof": identity::proof(&"b".repeat(64), nonce)});
+        assert!(!is_verified_borrowed(&forged, &token, nonce));
+        let replayed = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust",
+            "identityProof": identity::proof(&token, "old-nonce")});
+        assert!(!is_verified_borrowed(&replayed, &token, nonce));
+        let genuine = json!({"ok":true,"service":"dominion","runtime":"rust","engine":"rust",
+            "identityProof": identity::proof(&token, nonce)});
+        assert!(is_verified_borrowed(&genuine, &token, nonce));
     }
     #[test]
     fn occupied_remembered_port_uses_another_available_port() {

@@ -3,7 +3,7 @@ import {translateError} from './i18n/errors'
 import {SseFrameDecoder} from './sseFrames'
 
 export type RecordItem = {id:string;name?:string;createdAt?:string;updatedAt?:string;[key:string]:any}
-export type Provider = RecordItem & {name:string;baseUrl:string;kind:string;enabled:boolean;hasKey?:boolean;model?:string;learning?:boolean;reflection?:boolean;reflectionModel?:string;accountId?:string;allowRemoteFallback?:boolean;allowCredentialedFallback?:boolean}
+export type Provider = RecordItem & {name:string;baseUrl:string;kind:string;enabled:boolean;hasKey?:boolean;model?:string;learning?:boolean;reflection?:boolean;reflectionModel?:string;accountId?:string;allowRemoteFallback?:boolean;allowCredentialedFallback?:boolean;dataClass?:string;presetTier?:string}
 export type Agent = RecordItem & {name:string;description?:string;systemPrompt:string;providerId:string;model:string;reasoningEffort?:string;thinking?:boolean;color?:string;aliases?:string[];avatarUrl?:string;personaSource?:string;sourceProfile?:string;role?:string;maxUtterances?:number}
 export type ChatMessage = {id:string;session_id:string;role:string;content:string;reasoning?:string;agent_id?:string;tool_calls?:any[];tool_call_id?:string;metadata?:{authorKind?:string;roomId?:string;replyToMessageId?:string;executionId?:string;usage?:{promptTokens?:number;cachedPromptTokens?:number|null;uncachedPromptTokens?:number|null;completionTokens?:number;totalTokens?:number;estimated?:boolean;model?:string;providerId?:string};[key:string]:unknown};created_at:string}
 export type ChatSession = RecordItem & {title:string;agentId:string;chatMode?:'chat'|'agent';providerId?:string;model?:string;roomId?:string}
@@ -41,15 +41,15 @@ async function readJson(res: Response) {
  const content = await res.text()
  try { return JSON.parse(content) }
  catch {
-  throw new ApiError(res.status, !res.ok && content && !content.trimStart().startsWith('<')
-   ? content : 'Server response is not JSON (' + res.status + ')')
+  // Never surface a raw proxy/server body (HTML, stack text) to the owner.
+  throw new ApiError(res.status, t('common.badResponse'))
  }
 }
 
 export async function request<T = any>(url: string, init?: RequestInit): Promise<T> {
  const res = await apiFetch(url, init)
  const data = await readJson(res)
- if (!res.ok) throw new ApiError(res.status, translateError(data?.error || 'HTTP ' + res.status))
+ if (!res.ok) throw new ApiError(res.status, translateError(data?.error || t('common.requestFailed')))
  return data as T
 }
 
@@ -59,7 +59,9 @@ export const post = <T = any>(url: string, data: unknown) =>
 export const del = (url: string) => request(url, {method: 'DELETE'})
 
 export type ModelOption = {id: string; name?: string; free?: boolean|null; freeStatus?: 'free'|'paid'|'unknown'; freeSource?: string; reasoningEfforts?: string[]; defaultReasoningEffort?: string|null; catalogStale?: boolean}
-export type Approval = {id: string; tool: string; args: unknown; status: string; sessionId: string}
+export type ApprovalCard = {effect: string; target: string; reversible: boolean;
+ risk: 'routine'|'sensitive'|'payment'; individualOnly: boolean; batchable: boolean; scopes: string[]}
+export type Approval = {id: string; tool: string; args: unknown; status: string; sessionId: string; card?: ApprovalCard}
 export async function resolveApproval(id: string, allow: boolean) {
  const result = await post<{resolved: boolean; error?: string}>('/api/approvals', {id, allow})
  if (!result.resolved) throw Error(result.error ? translateError(result.error) : t('chat.approvalGone'))
