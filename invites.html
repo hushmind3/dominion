@@ -126,41 +126,24 @@
   .lang[aria-pressed="true"] { background: var(--accent-soft); border-color: rgba(125,140,255,.42); color: #cfd5ff; }
   .lang:focus-visible { outline: 2px solid rgba(125,140,255,.6); outline-offset: 1px; }
 
-  /* DOMINION 미끼 배너 */
-  .bait {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px 18px; flex-wrap: wrap;
-    margin: 16px 0 0; padding: 12px 16px;
-    border: 1px solid rgba(125,140,255,.3); border-radius: 14px;
-    background: radial-gradient(120% 160% at 0% 0%, rgba(125,140,255,.14), transparent 62%), linear-gradient(180deg, var(--panel), var(--bg-soft));
+  /* 확인된 코드: 슬림 1줄 바 */
+  .feat { margin: 12px 0 0; }
+  .feat-bar {
+    display: flex; align-items: center; gap: 5px 10px; flex-wrap: wrap;
+    padding: 7px 10px 7px 12px; border: 1px solid rgba(125,140,255,.36); border-radius: 999px;
+    background: linear-gradient(180deg, rgba(125,140,255,.11), rgba(125,140,255,.035));
   }
-  .bait-t { margin: 0; font-size: 13.6px; line-height: 1.55; color: #dfe3f2; }
-  .bait-t b { color: #fff; font-weight: 700; }
-  .bait-t span { color: var(--muted); }
-  .bait-btn {
-    display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
-    padding: 9px 16px; border-radius: 10px; border: 1px solid #e9ebf5; background: #e9ebf5; color: #0a0b0e;
-    font-size: 13px; font-weight: 700;
-  }
-  .bait-btn:hover { background: #fff; color: #0a0b0e; }
-
-  /* 확인된 코드 */
-  .feat { margin: 18px 0 0; }
-  .feat-label { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; color: var(--accent); font-size: 11.5px; font-weight: 800; letter-spacing: .16em; }
-  .feat-card {
-    display: flex; align-items: center; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap;
-    padding: 16px 18px; border: 1px solid rgba(125,140,255,.44); border-radius: 16px;
-    background: radial-gradient(130% 120% at 100% 0%, rgba(125,140,255,.16), transparent 58%), linear-gradient(180deg, #141824, var(--bg-soft));
-  }
-  .feat-main { min-width: 0; }
-  .feat-svc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 7px; }
-  .feat-svc .name { font-size: 14px; font-weight: 750; color: var(--text); }
+  .feat-label { color: var(--accent); font-size: 10.5px; font-weight: 800; letter-spacing: .14em; white-space: nowrap; }
+  .feat-svc { display: inline-flex; align-items: center; gap: 5px; }
+  .feat-svc .name { font-size: 12.5px; font-weight: 750; color: var(--text); }
   .feat-code {
-    display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: clamp(21px, 3.6vw, 26px); font-weight: 800; letter-spacing: .14em; color: #fff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 15px; font-weight: 800; letter-spacing: .12em; color: #fff;
   }
-  .feat-benefit { margin: 6px 0 0; color: #b9c0cf; font-size: 13px; line-height: 1.55; }
-  .feat-side { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .feat-side .guide { color: #cfd5ff; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+  .feat-sum { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .feat-side { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+  .feat-side .cp { padding: 5px 10px; }
+  .feat-side .guide { color: #cfd5ff; font-size: 12px; font-weight: 650; white-space: nowrap; }
   .feat-side .guide:hover { color: #fff; }
 
   /* 보드 */
@@ -186,24 +169,17 @@
   /* 서비스 아이콘 (공식 favicon 을 data URI 로 내장) */
   .sico { display: block; width: 16px; height: 16px; border-radius: 4px; object-fit: contain; flex: 0 0 auto; }
   .tab .sico { width: 15px; height: 15px; }
-  .feat-svc .sico { width: 18px; height: 18px; }
+  .feat-svc .sico { width: 15px; height: 15px; }
 
-  .tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 14px; }
-  .search {
-    flex: 1 1 220px; min-width: 0; display: flex; align-items: center; gap: 8px;
-    padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-soft);
-  }
-  .search input {
-    flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text);
-    font-family: inherit; font-size: 13.5px; outline: none;
-  }
-  .search input::placeholder { color: var(--dim); }
-  .search .ico { color: var(--dim); font-size: 13px; }
+  /* 탭 + 정렬·개수: 한 줄에 두고, 폭이 모자라면 다음 줄로 */
+  .filterbar { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 0 0 14px; }
+  .filterbar .tabs { flex: 1 1 auto; }
+  .tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
   .sort {
-    appearance: none; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-soft);
-    color: var(--muted); font-family: inherit; font-size: 13px; padding: 9px 12px; cursor: pointer;
+    appearance: none; border: 1px solid var(--line); border-radius: 9px; background: var(--bg-soft);
+    color: var(--muted); font-family: inherit; font-size: 12.5px; padding: 7px 10px; cursor: pointer;
   }
-  .count { color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; margin: 0 0 0 auto; }
+  .count { color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; margin: 0; white-space: nowrap; }
 
   .ib-grid { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 18px; align-items: start; }
   .list { display: grid; gap: 10px; }
@@ -337,15 +313,12 @@
     .ib-grid { grid-template-columns: 1fr; }
     .ib-grid > aside { order: -1; }
     .reg { position: static; }
-    .count { margin-left: 0; }
   }
   @media (max-width: 560px) {
     .ib-head { padding-top: 18px; }
     .ib-row h1 { font-size: 20px; }
-    .bait { padding: 12px 13px; }
-    .bait-btn { width: 100%; justify-content: center; }
-    .feat-card { padding: 14px 14px 15px; }
-    .feat-side { width: 100%; justify-content: space-between; }
+    .feat-bar { border-radius: 14px; padding: 9px 11px; }
+    .feat-side { margin-left: 0; }
     .row2 { grid-template-columns: 1fr; }
     .inv { padding: 14px 13px 12px; }
   }
@@ -412,47 +385,34 @@
       </div>
     </div>
 
-    <div class="bait">
-      <p class="bait-t"><b data-i18n="bait.t">초대코드·구독 없이 평생 무료로 쓰는 내 컴퓨터 로컬 AI — DOMINION</b><br />
-        <span data-i18n="bait.s">내 PC에서 모델을 돌리고, 내가 고른 API로 에이전트를 실행하는 오픈소스 워크스페이스. Windows·macOS.</span></p>
-      <a class="bait-btn" href="/download.html" data-i18n="bait.btn">무료 다운로드 ↓</a>
-    </div>
-
     <section class="feat" aria-labelledby="feat-label">
-      <p class="feat-label" id="feat-label"><span data-i18n="feat.eyebrow">확인된 코드</span></p>
-      <div class="feat-card">
-        <div class="feat-main">
-          <p class="feat-svc">
-            <img class="sico" data-ico="Meta Muse" alt="" aria-hidden="true" width="18" height="18" />
-            <span class="name" data-i18n="feat.svc">Muse</span>
-            <span class="chip2" data-i18n="feat.left">잔여 29회 · 2026-12-15 기준</span>
-            <span class="chip2" data-i18n="feat.48">48시간 내 입력</span>
-          </p>
-          <span class="feat-code" id="feat-code">HZIVTM</span>
-          <p class="feat-benefit" data-i18n="feat.benefit">가입 후 48시간 안에 입력하면 나와 코드 주인 모두 10억(1B) Muse 토큰을 받습니다.</p>
-        </div>
-        <div class="feat-side">
+      <div class="feat-bar">
+        <span class="feat-label" id="feat-label" data-i18n="feat.eyebrow">확인된 코드</span>
+        <span class="feat-svc">
+          <img class="sico" data-ico="Meta Muse" alt="" aria-hidden="true" width="15" height="15" />
+          <span class="name" data-i18n="feat.svc">Muse</span>
+        </span>
+        <span class="feat-code" id="feat-code">HZIVTM</span>
+        <span class="feat-sum" data-i18n="feat.sum">잔여 29회 · 10억 토큰</span>
+        <span class="feat-side">
           <button class="cp" type="button" data-copy="HZIVTM" data-i18n="card.copy">복사</button>
-          <a class="guide" href="/tips/muse.html" data-i18n="feat.guide">가이드 보기 →</a>
-        </div>
+          <a class="guide" href="/tips/muse.html" data-i18n="feat.guide">가이드 →</a>
+        </span>
       </div>
     </section>
   </div>
 
   <section class="wrap ib-body">
-    <div class="tabs" role="group" aria-label="service filter" id="tabs"></div>
-
-    <div class="tools">
-      <label class="search">
-        <span class="ico" aria-hidden="true">⌕</span>
-        <input type="search" id="q" autocomplete="off" placeholder="서비스명·코드 검색" data-i18n-ph="search.ph" aria-label="search" />
-      </label>
-      <select class="sort" id="sort" aria-label="sort">
-        <option value="new" data-i18n="sort.new">최신순</option>
-        <option value="used" data-i18n="sort.used">사용 많은 순</option>
-        <option value="left" data-i18n="sort.left">잔여 많은 순</option>
-      </select>
-      <p class="count" id="count"></p>
+    <div class="filterbar">
+      <div class="tabs" role="group" aria-label="service filter" id="tabs"></div>
+      <div class="tools">
+        <select class="sort" id="sort" aria-label="sort">
+          <option value="new" data-i18n="sort.new">최신순</option>
+          <option value="used" data-i18n="sort.used">사용 많은 순</option>
+          <option value="left" data-i18n="sort.left">잔여 많은 순</option>
+        </select>
+        <p class="count" id="count"></p>
+      </div>
     </div>
 
     <div class="ib-grid">
@@ -594,18 +554,12 @@
     ko: {
       'h1': 'AI 초대코드 · 레퍼럴 보드',
       'sub': '초대제(invite-only) AI 에이전트의 초대코드와 초대 링크를 로그인 없이 올리고, 바로 복사해서 쓰세요.',
-      'bait.t': '초대코드·구독 없이 평생 무료로 쓰는 내 컴퓨터 로컬 AI — DOMINION',
-      'bait.s': '내 PC에서 모델을 돌리고, 내가 고른 API로 에이전트를 실행하는 오픈소스 워크스페이스. Windows·macOS.',
-      'bait.btn': '무료 다운로드 ↓',
       'feat.eyebrow': '확인된 코드',
       'feat.svc': 'Muse',
-      'feat.left': '잔여 29회 · 2026-12-15 기준',
-      'feat.48': '48시간 내 입력',
-      'feat.benefit': '가입 후 48시간 안에 입력하면 나와 코드 주인 모두 10억(1B) Muse 토큰을 받습니다.',
-      'feat.guide': '가이드 보기 →',
+      'feat.sum': '잔여 29회 · 10억 토큰',
+      'feat.guide': '가이드 →',
       'tabs.all': '전체',
       'tabs.custom': '기타 / 직접 추가',
-      'search.ph': '서비스명·코드 검색',
       'sort.new': '최신순',
       'sort.used': '사용 많은 순',
       'sort.left': '잔여 많은 순',
@@ -657,18 +611,12 @@
     en: {
       'h1': 'AI invite codes · referral board',
       'sub': 'Post and grab invite codes and invite links for invite-only AI agents worldwide. No login needed.',
-      'bait.t': 'Local AI on your own computer, free forever — no invite code, no subscription: DOMINION',
-      'bait.s': 'Open-source workspace that runs local models and your own API keys on your PC. Windows & macOS.',
-      'bait.btn': 'Free download ↓',
       'feat.eyebrow': 'VERIFIED CODE',
       'feat.svc': 'Muse',
-      'feat.left': '29 uses left · as of 2026-12-15',
-      'feat.48': 'redeem within 48h',
-      'feat.benefit': 'Redeem within 48 hours of signing up and both you and the code owner get 1B Muse tokens.',
-      'feat.guide': 'Read the guide →',
+      'feat.sum': '29 left · 1B tokens',
+      'feat.guide': 'Guide →',
       'tabs.all': 'All',
       'tabs.custom': 'Other / add your own',
-      'search.ph': 'Search service or code',
       'sort.new': 'Newest',
       'sort.used': 'Most used',
       'sort.left': 'Most left',
@@ -720,18 +668,12 @@
     ja: {
       'h1': 'AI 招待コード・リファラルボード',
       'sub': '招待制（invite-only）の AI エージェントの招待コードと招待リンクを、ログインなしで投稿してすぐ使えます。',
-      'bait.t': '招待コードもサブスクも不要、自分の PC で生涯無料で使うローカル AI — DOMINION',
-      'bait.s': '自分の PC でモデルを動かし、選んだ API でエージェントを動かすオープンソースのワークスペース。Windows・macOS。',
-      'bait.btn': '無料ダウンロード ↓',
       'feat.eyebrow': '確認済みコード',
       'feat.svc': 'Muse',
-      'feat.left': '残り 29 回・2026-12-15 時点',
-      'feat.48': '48時間以内に入力',
-      'feat.benefit': '登録後48時間以内に入力すると、自分とコードの持ち主の双方に 10 億（1B）Muse トークンが付きます。',
-      'feat.guide': 'ガイドを読む →',
+      'feat.sum': '残り 29 回・10 億トークン',
+      'feat.guide': 'ガイド →',
       'tabs.all': 'すべて',
       'tabs.custom': 'その他 / 直接追加',
-      'search.ph': 'サービス名・コードを検索',
       'sort.new': '新しい順',
       'sort.used': '使用が多い順',
       'sort.left': '残りが多い順',
@@ -783,18 +725,12 @@
     zh: {
       'h1': 'AI 邀請碼・推薦碼看板',
       'sub': '邀請制（invite-only）AI 代理的邀請碼與邀請連結，免登入即可張貼並直接複製使用。',
-      'bait.t': '不用邀請碼、不用訂閱，在自己電腦上永久免費用的本地 AI — DOMINION',
-      'bait.s': '在自己的電腦跑模型、用自選 API 執行代理的開源工作區。Windows・macOS。',
-      'bait.btn': '免費下載 ↓',
       'feat.eyebrow': '已確認的邀請碼',
       'feat.svc': 'Muse',
-      'feat.left': '剩 29 次・2026-12-15 為準',
-      'feat.48': '48 小時內輸入',
-      'feat.benefit': '註冊後 48 小時內輸入，自己與邀請碼主人都可獲得 10 億（1B）Muse 代幣。',
-      'feat.guide': '閱讀指南 →',
+      'feat.sum': '剩 29 次・10 億代幣',
+      'feat.guide': '指南 →',
       'tabs.all': '全部',
       'tabs.custom': '其他 / 自行新增',
-      'search.ph': '搜尋服務名稱或邀請碼',
       'sort.new': '最新',
       'sort.used': '使用最多',
       'sort.left': '剩餘最多',
@@ -1222,7 +1158,6 @@
           if (res.d.item) {
             state.items.unshift(res.d.item);
             state.service = 'all';
-            document.getElementById('q').value = '';
             state.q = '';
             buildTabs();
             render();
@@ -1264,10 +1199,6 @@
         toast(t('toast.copied'));
         setTimeout(function () { b.textContent = t('card.copy'); b.classList.remove('ok'); }, 1600);
       });
-    });
-    document.getElementById('q').addEventListener('input', function (ev) {
-      state.q = ev.target.value;
-      render();
     });
     document.getElementById('sort').addEventListener('change', function (ev) {
       state.sort = ev.target.value;
