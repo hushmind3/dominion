@@ -108,6 +108,49 @@ pub(crate) fn available_memory() -> u64 {
     0
 }
 
+/// Free bytes on the volume holding `path`; 0 when the platform cannot
+/// report it (callers treat 0 as unknown, never as "empty disk").
+pub(crate) fn disk_free_bytes(path: &std::path::Path) -> u64 {
+    #[cfg(target_os = "windows")]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetDiskFreeSpaceExW(
+                dir: *const u16,
+                free_to_caller: *mut u64,
+                total: *mut u64,
+                total_free: *mut u64,
+            ) -> i32;
+        }
+        let wide: Vec<u16> = path.to_string_lossy().encode_utf16().chain([0]).collect();
+        let mut free = 0u64;
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut())
+        };
+        return if ok != 0 { free } else { 0 };
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        // `df -k` is available on macOS and Linux.
+        let Ok(output) = std::process::Command::new("df")
+            .args(["-k", &path.to_string_lossy()])
+            .output()
+        else {
+            return 0;
+        };
+        if !output.status.success() {
+            return 0;
+        }
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .nth(1)
+            .and_then(|line| line.split_whitespace().nth(3))
+            .and_then(|kb| kb.parse::<u64>().ok())
+            .map(|kb| kb.saturating_mul(1024))
+            .unwrap_or(0)
+    }
+}
+
 // Discrete NVIDIA VRAM only. Apple MLX/Metal shares system memory and must not
 // add a synthetic GPU budget to the system RAM estimate.
 pub(crate) fn gpu_memory_snapshot() -> Value {

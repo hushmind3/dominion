@@ -215,7 +215,6 @@ pub fn method_applicability(method: &Value, observation: &Value) -> &'static str
     if unknown { "unknown" } else { "true" }
 }
 
-#[allow(dead_code)] // retained for agent-private cases and direct tests
 pub fn record(
     state: &AppState,
     scope: &MemoryScope,

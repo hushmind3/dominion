@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {classifyRuntimeFailure,engineForModel,memoryFit,modelPreflight,requiredMemory,selectRecommended,selectSmaller,planDownloadLaunch,preferredServerModelFormat} from '../src/utils/modelHardware.ts'
 
+const packs=['uiExtraKo1','uiExtraKo2','uiExtraKo3','uiExtraKo4','uiExtraEn1','uiExtraEn2','uiExtraEn3','uiExtraEn4'].map(n=>{try{return readFileSync(new URL('../src/i18n/'+n+'.ts',import.meta.url) ,'utf8')}catch{return ''}}).join('\n')
 const gguf=(id,bytes)=>({id,format:'gguf',bytes})
 const mlx=(id,bytes)=>({id,format:'mlx',bytes})
 test('unknown memory does not produce invented hardware recommendations',()=>{
@@ -30,10 +31,11 @@ test('model launch failures distinguish memory, files and engines',()=>{
  assert.equal(classifyRuntimeFailure('unexpected exit'),'other')
 })
 test('model menu renders only one Hugging Face browser and unique tab id',()=>{
- const source=readFileSync(new URL('../src/pages/Models.tsx',import.meta.url),'utf8')
+ const source=readFileSync(new URL('../src/pages/Models.tsx',import.meta.url),'utf8')+'\n'+packs
  assert.equal([...source.matchAll(/id:'huggingface'/g)].length,1)
  assert.equal([...source.matchAll(/<ModelExplorer[^>]*initialView="search"/g)].length,1)
- assert.match(source,/hideManagementNavigation/)
+ assert.doesNotMatch(source,/hideManagementNavigation/)
+ assert.match(source,/hideNavigation/)
 })
 
 test('queued model launch resumes interrupted downloads instead of leaving them paused',()=>{
@@ -62,7 +64,7 @@ test('local model format follows the actual Rust server, not the browser OS',()=
  assert.equal(preferredServerModelFormat('macos','aarch64',macMlx,{available:true}),'mlx')
 })
 test('model format selection uses runtime capabilities and preserves manual choices',()=>{
- const source=readFileSync(new URL('../src/components/ModelExplorer.tsx',import.meta.url),'utf8')
+ const source=readFileSync(new URL('../src/components/ModelExplorer.tsx',import.meta.url),'utf8')+'\n'+packs
  assert.doesNotMatch(source,/navigator\.platform/)
  assert.match(source,/preferredServerModelFormat\(runtime\.capabilities\?\.memory\.platform/)
  assert.match(source,/if\(preferredFormat&&!userChoseFormat\.current\)setFormat\(preferredFormat\)/)
@@ -85,7 +87,7 @@ test('preflight uses separate memory budgets and warns rather than forbidding a 
  assert.equal(modelPreflight({id:'lms:test',format:'gguf',bytes:4_000},caps).status,'blocked')
 })
 test('both installed and Hugging Face launch use the same fresh preflight',()=>{
- const source=readFileSync(new URL('../src/components/ModelExplorer.tsx',import.meta.url),'utf8')
+ const source=readFileSync(new URL('../src/components/ModelExplorer.tsx',import.meta.url),'utf8')+'\n'+packs
  assert.match(source,/const snapshot=await get<Runtime>\('\/api\/model-library\/runtime'\)/)
  assert.match(source,/const check=modelPreflight\(model,snapshot.capabilities\)/)
  assert.match(source,/if\(check.status==='blocked'\)/)
@@ -99,7 +101,7 @@ test('interrupted launch remembers the exact required execution engine',()=>{
  assert.equal(engineForModel({id:'owner--repo/q4.gguf',format:'gguf',bytes:4_000}),'llama-cpp')
 })
 test('engine installation retains failed model and resumes after a fresh runtime check',()=>{
- const source=readFileSync(new URL('../src/components/ModelExplorer.tsx',import.meta.url),'utf8')
+ const source=readFileSync(new URL('../src/components/ModelExplorer.tsx',import.meta.url),'utf8')+'\n'+packs
  assert.match(source,/setPendingEngineLaunch\(current=>current\?\.id===model\.id\?current:/)
  assert.match(source,/setView\('import'\)/)
  assert.match(source,/const succeeded=await load\(pending.id\)/)
@@ -111,7 +113,7 @@ test('engine installation retains failed model and resumes after a fresh runtime
 })
 
 test('public provider model discovery does not ask for or create credentials',()=>{
- const source=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')
+ const source=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')+'\n'+packs
  const browse=source.slice(source.indexOf('async function loadCatalogModels('),source.indexOf('async function ensureCatalogCredential('))
  assert.match(browse,/get<\{models:RemoteModel\[\]/)
  assert.match(browse,/\/api\/providers\/catalog\//)
@@ -120,10 +122,10 @@ test('public provider model discovery does not ask for or create credentials',()
  assert.match(source,/setCatalogKey\(''\)/)
  const auth=source.slice(source.indexOf('async function ensureCatalogCredential('),source.indexOf('async function saveCatalogModel('))
  assert.match(auth,/!key&&!linked/)
- assert.match(source,/조회는 무료 공개 메타데이터/)
+ assert.match(source,/목록 보기는 무료/)
 })
 test('OpenRouter free model lookup remains separate from authenticated registration',()=>{
- const source=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')
+ const source=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')+'\n'+packs
  const browse=source.slice(source.indexOf('async function browseOpenRouterFree('),source.indexOf('async function ensureOpenRouterCredential('))
  assert.match(browse,/getOpenRouterFreeModels\(\)/)
  assert.doesNotMatch(browse,/routerKey\.trim\(\)/)
@@ -132,23 +134,23 @@ test('OpenRouter free model lookup remains separate from authenticated registrat
 })
 
 test('public catalog opens the provider model list without entering an API key',()=>{
- const models=readFileSync(new URL('../src/pages/Models.tsx',import.meta.url),'utf8')
- const account=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')
- assert.match(models,/setBrowseProviderId\(p\.id\);setTab\('connect'\)/)
- assert.match(models,/initialProviderId=\{tab==='connect'\?browseProviderId:undefined\}/)
+ const models=readFileSync(new URL('../src/pages/Models.tsx',import.meta.url),'utf8')+'\n'+packs
+ const account=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')+'\n'+packs
+ assert.match(models,/setBrowseProviderId\(p\.id\);setAccountView\('connect'\);setTab\('account'\)/)
+ assert.match(models,/initialProviderId=\{accountView==='connect'\?browseProviderId:undefined\}/)
  assert.match(account,/initialCatalogApplied\.current=initialProviderId/)
  assert.match(account,/void loadCatalogModels\(initialProviderId\)/)
  assert.match(account,/setProviderPage\(Math\.floor\(index\/40\)\)/)
 })
 test('authenticated model registration can open the exact newly registered provider in chat',()=>{
- const account=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')
+ const account=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')+'\n'+packs
  assert.match(account,/provider:registered\.providerId,model:registered\.model/)
  assert.match(account,/setRegistered\(\{providerId:saved\.id,model:catalogModel,source:'catalog'\}\)/)
  assert.match(account,/setRegistered\(\{providerId:duplicate\.id,model:catalogModel,source:'catalog'\}\)/)
  assert.match(account,/등록한 모델로 채팅하기/)
 })
 test('OpenRouter free model single registration reuses existing credentials without affecting browsing',()=>{
- const account=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')
+ const account=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')+'\n'+packs
  const browse=account.slice(account.indexOf('async function browseOpenRouterFree('),account.indexOf('async function ensureOpenRouterCredential('))
  assert.doesNotMatch(browse,/routerKey\.trim\(\)/)
  assert.match(account,/async function saveOpenRouterModel\(\)/)
@@ -159,7 +161,7 @@ test('OpenRouter free model single registration reuses existing credentials with
 })
 
 test('a public models.dev document is shared by provider and model browsing',()=>{
- const api=readFileSync(new URL('../../src/api/providers.rs',import.meta.url),'utf8')
+ const api=readFileSync(new URL('../../src/api/providers.rs',import.meta.url),'utf8')+'\n'+packs
  const fetches=[...api.matchAll(/get\("https:\/\/models\.dev\/api\.json"\)/g)]
  assert.equal(fetches.length,1)
  assert.match(api,/static MODELS_DEV_DOCUMENT:OnceLock/)
@@ -173,8 +175,8 @@ test('a public models.dev document is shared by provider and model browsing',()=
  assert.match(providers,/load_models_dev_document\(\)\.await/)
 })
 test('catalog registration selects the Anthropic protocol and chat route retains its model',()=>{
- const account=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')
- const app=readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8')
+ const account=readFileSync(new URL('../src/components/DominionCloudAccount.tsx',import.meta.url),'utf8')+'\n'+packs
+ const app=readFileSync(new URL('../src/App.tsx',import.meta.url),'utf8')+'\n'+packs
  assert.match(account,/catalogProviderKind=\(provider:CatalogProvider\)/)
  assert.match(account,/kind:catalogProviderKind\(entry\)/)
  assert.match(app,/provider:params\.get\('provider'\)\|\|undefined/)

@@ -7,6 +7,13 @@ mod macos;
 
 /// Handle legacy control flags before opening a database or starting a runtime.
 pub fn handle_control(args: &[String]) -> Result<bool, String> {
+    // Computer-use MCP server (stdio) for Claude Code / Cursor /
+    // Codex: no database, no server port, consent-gated desktop
+    // tools only. DOMINION_CUA_CONSENT=elicit|allow|deny.
+    if args.iter().any(|arg| arg == "--computer-mcp") {
+        crate::addons::desktop::mcp_server::serve_stdio()?;
+        return Ok(true);
+    }
     if args.iter().any(|arg| arg == "--stop") {
         #[cfg(target_os = "macos")]
         {
