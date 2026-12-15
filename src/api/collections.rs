@@ -14,10 +14,9 @@ pub const COLLECTIONS: &[&str] = &[
     "memories",
     "skills",
     "mcp",
-    "knowledge",
 ];
 
-/// Only the four routes in COLLECTIONS use this mapper. Other domain routes
+/// Only the routes in COLLECTIONS use this mapper. Other domain routes
 /// have dedicated API handlers and should not leak aliases into this layer.
 pub fn store_kind(route_kind: &str) -> &str {
     match route_kind {
@@ -83,6 +82,24 @@ pub async fn save(
             .map(str::to_string)
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         body["id"] = json!(id);
+        // Merge over the stored record so a partial save (enable/disable)
+        // cannot wipe approval/env/cwd set elsewhere.
+        if let Some(existing) = state.store.get("mcp", &id) {
+            if let (Some(base), Some(patch)) = (existing.as_object(), body.as_object()) {
+                let mut merged = base.clone();
+                for (key, value) in patch {
+                    merged.insert(key.clone(), value.clone());
+                }
+                body = Value::Object(merged);
+            }
+        }
+        // The settings form sends the credential as `token`; route it to
+        // the secret store exactly like `apiKey`, never persist it plain.
+        if body.get("apiKey").is_none() {
+            if let Some(token) = body.get("token").cloned() {
+                body["apiKey"] = token;
+            }
+        }
         if let Some(key) = body
             .get("apiKey")
             .and_then(|value| value.as_str())
@@ -93,18 +110,69 @@ pub async fn save(
         }
         if let Value::Object(ref mut map) = body {
             map.remove("apiKey");
+            map.remove("token");
         }
+        // Seal every declared env value into the secret store; the record
+        // keeps only a marker. Env is where MCP credentials actually live,
+        // so plaintext here was the real leak surface. A marker sent back
+        // by the settings form means "unchanged".
+        if let Some(env) = body.get_mut("env").and_then(|v| v.as_object_mut()) {
+            for (name, value) in env.iter_mut() {
+                let Some(text) = value.as_str().map(str::to_string) else { continue };
+                if text.is_empty() || text == crate::engine::mcp::SEALED_ENV_MARKER {
+                    if !text.is_empty() {
+                        *value = json!(crate::engine::mcp::SEALED_ENV_MARKER);
+                    }
+                    continue;
+                }
+                state.save_secret(&crate::engine::mcp::env_secret_name(&id, name), &text);
+                *value = json!(crate::engine::mcp::SEALED_ENV_MARKER);
+            }
+        }
+        // Re-saving a server is the owner's re-approval: clear pinned tool
+        // definitions so the next listing pins what the owner just reviewed.
+        state.store.remove(crate::kinds::plugin::MCP_TOOL_PIN, &id);
         crate::engine::mcp::invalidate();
     }
     if kind == "skill" {
+        // Fill fields a partial toggle omitted from the stored record,
+        // so trust/instructions are judged on the real skill.
+        if let Some(id) = body["id"].as_str().map(str::to_string) {
+            if let Some(existing) = state.store.get(crate::kinds::agent::SKILL, &id) {
+                if let (Some(body_map), Some(existing_map)) =
+                    (body.as_object_mut(), existing.as_object())
+                {
+                    for (key, value) in existing_map {
+                        body_map.entry(key.clone()).or_insert_with(|| value.clone());
+                    }
+                }
+            }
+        }
         // The execution path ignores `draft` even when `enabled` is true.
         // Make the public toggle and the engine contract agree.
         let enabled = body["enabled"].as_bool() == Some(true);
         if enabled {
+            // Owner save is the review surface: hash pin refreshes via
+            // stamp, but an undeclared/unmet external or self-authored
+            // skill still cannot be switched on from here.
+            let blockers = crate::engine::skill_manifest::record_blockers(&body, false);
+            if !blockers.is_empty() {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "error": crate::engine::skill_manifest::blocker_message_ko(&blockers),
+                        "activationBlockers": blockers,
+                    })),
+                )
+                    .into_response();
+            }
             let status = body["status"].as_str().unwrap_or("");
             if status.is_empty() || status == "draft" {
                 body["status"] = json!("active");
             }
+        }
+        if body["instructions"].as_str().is_some() {
+            crate::engine::skill_manifest::stamp(&mut body);
         }
     }
     match state.store.put(&kind, &body) {
@@ -144,6 +212,14 @@ pub async fn remove(State(state): State<AppState>, OriginalUri(uri): OriginalUri
     if let Some(id) = id_from_uri(&uri) {
         if kind == "mcp" {
             state.store.remove_secret(&format!("mcp:{id}"));
+            if let Some(record) = state.store.get("mcp", &id) {
+                if let Some(env) = record["env"].as_object() {
+                    for name in env.keys() {
+                        state.store.remove_secret(&crate::engine::mcp::env_secret_name(&id, name));
+                    }
+                }
+            }
+            state.store.remove(crate::kinds::plugin::MCP_TOOL_PIN, &id);
             crate::engine::mcp::invalidate();
         }
         state.store.remove(&kind, &id);
@@ -239,14 +315,6 @@ pub async fn action(
                 },
                 Err(message)=>(StatusCode::BAD_REQUEST,Json(json!({"error":message}))).into_response(),
             }
-        },
-        ("skill", "export") => match state.store.get(crate::kinds::agent::SKILL, &id) {
-            Some(skill) => Json(skill).into_response(),
-            None => (
-                StatusCode::NOT_FOUND,
-                Json(json!({ "error": "스킬을 찾을 수 없습니다." })),
-            )
-                .into_response(),
         },
         _ => (
             StatusCode::NOT_FOUND,

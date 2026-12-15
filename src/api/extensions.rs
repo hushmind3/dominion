@@ -1,6 +1,6 @@
 use crate::engine;
 use crate::state::AppState;
-use axum::{extract::{Path,Query,State},http::StatusCode,response::{IntoResponse,Response},Json};
+use axum::{extract::{Query,State},http::StatusCode,response::{IntoResponse,Response},Json};
 use serde_json::{json,Value};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -101,24 +101,8 @@ pub async fn mcp_discover(State(state): State<AppState>) -> Json<Value> {
     Json(json!(items))
 }
 
-pub async fn export_skill(State(state): State<AppState>, Path(id): Path<String>) -> Response {
-    match state.store.get(crate::kinds::agent::SKILL, &id) {
-        Some(skill) => Json(skill).into_response(),
-        None => error(StatusCode::NOT_FOUND, "스킬을 찾을 수 없습니다."),
-    }
-}
-
 pub async fn skill_catalog(State(state): State<AppState>) -> Json<Value> {
     Json(engine::skills::catalog(&state))
-}
-
-pub async fn skill_catalog_meta(State(state): State<AppState>) -> Json<Value> {
-    Json(json!({
-        "roots": engine::skills::roots(&state).into_iter().map(|(source, path)| json!({
-            "source": source,
-            "path": path.to_string_lossy(),
-        })).collect::<Vec<_>>(),
-    }))
 }
 
 pub async fn import_skill(State(state): State<AppState>, Json(body): Json<Value>) -> Response {
@@ -169,27 +153,12 @@ pub async fn mcp_catalog(Query(query): Query<HashMap<String, String>>) -> Respon
         .await;
     let response = match response {
         Ok(response) if response.status().is_success() => response,
-        Ok(response) => {
-            return error(
-                StatusCode::BAD_GATEWAY,
-                &format!("MCP 레지스트리 응답 HTTP {}", response.status()),
-            )
-        }
-        Err(message) => {
-            return error(
-                StatusCode::BAD_GATEWAY,
-                &format!("MCP 레지스트리에 연결하지 못했습니다: {message}"),
-            )
-        }
+        // Unreachable registry is an empty catalog, not a user-facing error.
+        Ok(_) | Err(_) => return Json(json!([])).into_response(),
     };
     let value: Value = match response.json().await {
         Ok(value) => value,
-        Err(message) => {
-            return error(
-                StatusCode::BAD_GATEWAY,
-                &format!("MCP 레지스트리 응답을 해석하지 못했습니다: {message}"),
-            )
-        }
+        Err(_) => return Json(json!([])).into_response(),
     };
     let mut seen = std::collections::HashSet::new();
     let mut items = Vec::new();

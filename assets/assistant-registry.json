@@ -1,0 +1,775 @@
+{
+ "version": 1,
+ "updatedAt": "2026-12-15",
+ "expiresAt": "2027-03-15",
+ "source": "operator seed; refresh from hub registry when configured",
+ "assistants": [
+  {
+   "id": "pickle",
+   "name": "피클",
+   "aliases": [
+    "pickle",
+    "피클AI"
+   ],
+   "region": "한국·미국",
+   "method": "mobile_bridge",
+   "origin": "https://pickle.com",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "muse",
+   "name": "뮤즈",
+   "aliases": [
+    "muse",
+    "뮤즈AI"
+   ],
+   "region": "미국",
+   "method": "mobile_bridge",
+   "origin": "",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "chatgpt",
+   "name": "ChatGPT",
+   "aliases": [
+    "챗지피티",
+    "챗gpt",
+    "openai"
+   ],
+   "region": "미국",
+   "method": "api",
+   "origin": "https://chatgpt.com",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "claude",
+   "name": "Claude",
+   "aliases": [
+    "클로드",
+    "anthropic"
+   ],
+   "region": "미국",
+   "method": "api",
+   "origin": "https://claude.ai",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "gemini",
+   "name": "Gemini",
+   "aliases": [
+    "제미나이",
+    "제미니"
+   ],
+   "region": "미국",
+   "method": "api",
+   "origin": "https://gemini.google.com",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "grok",
+   "name": "Grok",
+   "aliases": [
+    "그록",
+    "xai"
+   ],
+   "region": "미국",
+   "method": "api",
+   "origin": "https://grok.com",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "perplexity",
+   "name": "Perplexity",
+   "aliases": [
+    "퍼플렉시티"
+   ],
+   "region": "미국",
+   "method": "api",
+   "origin": "https://www.perplexity.ai",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "meta-ai",
+   "name": "Meta AI",
+   "aliases": [
+    "메타ai",
+    "메타 AI"
+   ],
+   "region": "미국",
+   "method": "browser_session",
+   "origin": "https://www.meta.ai",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "copilot",
+   "name": "Microsoft Copilot",
+   "aliases": [
+    "코파일럿",
+    "copilot"
+   ],
+   "region": "미국",
+   "method": "browser_session",
+   "origin": "https://copilot.microsoft.com",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "manus",
+   "name": "Manus",
+   "aliases": [
+    "마누스"
+   ],
+   "region": "싱가포르·미국",
+   "method": "api",
+   "origin": "https://open.manus.ai",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "genspark",
+   "name": "Genspark",
+   "aliases": [
+    "젠스파크"
+   ],
+   "region": "미국",
+   "method": "cli_oauth",
+   "origin": "https://www.genspark.ai",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "lindy",
+   "name": "Lindy",
+   "aliases": [
+    "린디"
+   ],
+   "region": "미국",
+   "method": "browser_session",
+   "origin": "https://www.lindy.ai",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "relevance",
+   "name": "Relevance AI",
+   "aliases": [
+    "relevance",
+    "릴레번스"
+   ],
+   "region": "호주",
+   "method": "api",
+   "origin": "https://relevanceai.com",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "crewai",
+   "name": "CrewAI",
+   "aliases": [
+    "crewai",
+    "크루ai"
+   ],
+   "region": "미국",
+   "method": "local_runtime",
+   "origin": "https://www.crewai.com",
+   "auth": "install",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "autogpt",
+   "name": "AutoGPT",
+   "aliases": [
+    "autogpt",
+    "오토gpt"
+   ],
+   "region": "오픈소스",
+   "method": "mcp",
+   "origin": "https://agpt.co",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "openclaw",
+   "name": "OpenClaw",
+   "aliases": [
+    "openclaw",
+    "오픈클로"
+   ],
+   "region": "오픈소스",
+   "method": "local_runtime",
+   "origin": "https://openclaw.ai",
+   "auth": "install",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "hermes",
+   "name": "Hermes",
+   "aliases": [
+    "hermes",
+    "헤르메스"
+   ],
+   "region": "오픈소스",
+   "method": "local_runtime",
+   "origin": "https://hermes-agent.nousresearch.com",
+   "auth": "install",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "codex",
+   "name": "Codex",
+   "aliases": [
+    "코덱스",
+    "codex"
+   ],
+   "region": "미국",
+   "method": "cli_oauth",
+   "origin": "https://chatgpt.com/codex",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "claude-code",
+   "name": "Claude Code",
+   "aliases": [
+    "클로드코드",
+    "claude code"
+   ],
+   "region": "미국",
+   "method": "cli_oauth",
+   "origin": "https://claude.ai",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "gemini-cli",
+   "name": "Gemini CLI",
+   "aliases": [
+    "gemini cli"
+   ],
+   "region": "미국",
+   "method": "cli_oauth",
+   "origin": "https://gemini.google.com",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "opencode",
+   "name": "OpenCode",
+   "aliases": [
+    "opencode",
+    "오픈코드"
+   ],
+   "region": "오픈소스",
+   "method": "local_runtime",
+   "origin": "https://opencode.ai",
+   "auth": "install",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "devin",
+   "name": "Devin",
+   "aliases": [
+    "데빈",
+    "devin"
+   ],
+   "region": "미국",
+   "method": "browser_session",
+   "origin": "https://devin.ai",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "replit-agent",
+   "name": "Replit Agent",
+   "aliases": [
+    "replit",
+    "리플릿"
+   ],
+   "region": "미국",
+   "method": "browser_session",
+   "origin": "https://replit.com",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "cursor",
+   "name": "Cursor",
+   "aliases": [
+    "커서",
+    "cursor"
+   ],
+   "region": "미국",
+   "method": "local_runtime",
+   "origin": "https://cursor.com",
+   "auth": "install",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "alexa-plus",
+   "name": "Alexa+",
+   "aliases": [
+    "알렉사",
+    "alexa"
+   ],
+   "region": "미국",
+   "method": "mobile_bridge",
+   "origin": "https://www.amazon.com/alexa",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "siri",
+   "name": "Siri·Apple Intelligence",
+   "aliases": [
+    "시리",
+    "siri",
+    "애플인텔리전스"
+   ],
+   "region": "미국",
+   "method": "mobile_bridge",
+   "origin": "https://www.apple.com/apple-intelligence",
+   "auth": "device",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "doubao",
+   "name": "Doubao·Dola",
+   "aliases": [
+    "더우바오",
+    "두바오",
+    "doubao",
+    "dola",
+    "돌라"
+   ],
+   "region": "중국",
+   "method": "browser_session",
+   "origin": "https://www.doubao.com",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "kimi",
+   "name": "Kimi",
+   "aliases": [
+    "키미",
+    "kimi",
+    "moonshot"
+   ],
+   "region": "중국",
+   "method": "api",
+   "origin": "https://www.kimi.com",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "qwen",
+   "name": "Qwen",
+   "aliases": [
+    "큐웬",
+    "qwen",
+    "알리바바"
+   ],
+   "region": "중국",
+   "method": "api",
+   "origin": "https://chat.qwen.ai",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "deepseek",
+   "name": "DeepSeek",
+   "aliases": [
+    "딥시크",
+    "deepseek"
+   ],
+   "region": "중국",
+   "method": "api",
+   "origin": "https://chat.deepseek.com",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "ernie",
+   "name": "ERNIE Bot",
+   "aliases": [
+    "어니봇",
+    "ernie",
+    "바이두"
+   ],
+   "region": "중국",
+   "method": "browser_session",
+   "origin": "https://yiyan.baidu.com",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "glm",
+   "name": "GLM·Z.ai",
+   "aliases": [
+    "glm",
+    "z.ai",
+    "지푸"
+   ],
+   "region": "중국",
+   "method": "api",
+   "origin": "https://chat.z.ai",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "minimax",
+   "name": "MiniMax·Hailuo",
+   "aliases": [
+    "미니맥스",
+    "minimax",
+    "hailuo"
+   ],
+   "region": "중국",
+   "method": "api",
+   "origin": "https://www.minimax.io",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "coze",
+   "name": "Coze",
+   "aliases": [
+    "코즈",
+    "coze"
+   ],
+   "region": "중국·싱가포르",
+   "method": "browser_session",
+   "origin": "https://www.coze.com",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "workbuddy",
+   "name": "WorkBuddy",
+   "aliases": [
+    "workbuddy",
+    "워크버디",
+    "텐센트"
+   ],
+   "region": "중국",
+   "method": "local_runtime",
+   "origin": "",
+   "auth": "install",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "qwenwork",
+   "name": "QwenWork·Qoder",
+   "aliases": [
+    "qwenwork",
+    "qoder"
+   ],
+   "region": "중국",
+   "method": "local_runtime",
+   "origin": "",
+   "auth": "install",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "trae",
+   "name": "TRAE·Doubao Work",
+   "aliases": [
+    "trae",
+    "트레이"
+   ],
+   "region": "중국",
+   "method": "local_runtime",
+   "origin": "https://www.trae.ai",
+   "auth": "install",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "kimi-work",
+   "name": "Kimi Work",
+   "aliases": [
+    "kimi work",
+    "키미워크"
+   ],
+   "region": "중국",
+   "method": "local_runtime",
+   "origin": "",
+   "auth": "install",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "mistral-vibe",
+   "name": "Mistral Vibe",
+   "aliases": [
+    "mistral",
+    "미스트랄",
+    "le chat",
+    "르샤"
+   ],
+   "region": "프랑스",
+   "method": "api",
+   "origin": "https://chat.mistral.ai",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "huggingchat",
+   "name": "HuggingChat",
+   "aliases": [
+    "huggingchat",
+    "허깅챗"
+   ],
+   "region": "미국·유럽",
+   "method": "browser_session",
+   "origin": "https://huggingface.co/chat",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "aleph-alpha",
+   "name": "Aleph Alpha",
+   "aliases": [
+    "aleph alpha",
+    "알레프알파"
+   ],
+   "region": "독일",
+   "method": "api",
+   "origin": "https://aleph-alpha.com",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "tsuzumi",
+   "name": "tsuzumi",
+   "aliases": [
+    "tsuzumi",
+    "츠즈미",
+    "ntt"
+   ],
+   "region": "일본",
+   "method": "api",
+   "origin": "",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "plamo",
+   "name": "PLaMo",
+   "aliases": [
+    "plamo",
+    "플라모"
+   ],
+   "region": "일본",
+   "method": "api",
+   "origin": "https://plamo.preferredai.jp",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "sakana",
+   "name": "Sakana AI",
+   "aliases": [
+    "sakana",
+    "사카나"
+   ],
+   "region": "일본",
+   "method": "browser_session",
+   "origin": "https://sakana.ai",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "clova-x",
+   "name": "CLOVA X",
+   "aliases": [
+    "클로바x",
+    "clova",
+    "네이버ai"
+   ],
+   "region": "한국",
+   "method": "api",
+   "origin": "",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "wrtn",
+   "name": "뤼튼",
+   "aliases": [
+    "wrtn",
+    "뤼튼ai"
+   ],
+   "region": "한국",
+   "method": "browser_session",
+   "origin": "",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "kanana",
+   "name": "Kanana",
+   "aliases": [
+    "카나나",
+    "kanana",
+    "카카오ai"
+   ],
+   "region": "한국",
+   "method": "mobile_bridge",
+   "origin": "",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "bixby",
+   "name": "Bixby·Galaxy AI",
+   "aliases": [
+    "빅스비",
+    "bixby",
+    "갤럭시ai"
+   ],
+   "region": "한국",
+   "method": "mobile_bridge",
+   "origin": "",
+   "auth": "device",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "sarvam",
+   "name": "Sarvam AI",
+   "aliases": [
+    "sarvam",
+    "사르밤"
+   ],
+   "region": "인도",
+   "method": "api",
+   "origin": "https://www.sarvam.ai",
+   "auth": "key",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "krutrim",
+   "name": "Krutrim",
+   "aliases": [
+    "krutrim",
+    "크루트림"
+   ],
+   "region": "인도",
+   "method": "browser_session",
+   "origin": "https://krutrim.ai",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "proton-lumo",
+   "name": "Proton Lumo",
+   "aliases": [
+    "lumo",
+    "프로톤"
+   ],
+   "region": "스위스",
+   "method": "browser_session",
+   "origin": "",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "euria",
+   "name": "Infomaniak Euria",
+   "aliases": [
+    "euria"
+   ],
+   "region": "스위스",
+   "method": "browser_session",
+   "origin": "",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "skt-a",
+   "name": "SKT A.",
+   "aliases": [
+    "에이닷",
+    "a."
+   ],
+   "region": "한국",
+   "method": "mobile_bridge",
+   "origin": "",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  },
+  {
+   "id": "line-ai",
+   "name": "LINE AI",
+   "aliases": [
+    "라인ai",
+    "line ai"
+   ],
+   "region": "일본",
+   "method": "browser_session",
+   "origin": "",
+   "auth": "login",
+   "source": "seed-2026-12-15",
+   "expiresAt": "2027-03-15"
+  }
+ ]
+}

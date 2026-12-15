@@ -67,7 +67,7 @@
             model: None, tools_enabled: true, tools_execution_enabled: true,
             thinking: None, reasoning_effort: None, reasoning_language: None,
             auto_learning: false, system_override: None, task_id: None,
-            parent_task_id: None, task_revision: None, verification_owner: None,
+            parent_task_id: None, task_revision: None, verification_owner: None, max_output_tokens: None,
         };
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         let metrics = std::sync::Mutex::new(Metrics::default());
@@ -170,7 +170,7 @@
             model:None,tools_enabled:true,tools_execution_enabled:true,
             thinking:None,reasoning_effort:None,reasoning_language:None,
             auto_learning:false,system_override:None,task_id:None,
-            parent_task_id:None,task_revision:None,verification_owner:None,
+            parent_task_id:None,task_revision:None,verification_owner:None,max_output_tokens:None,
         };
         let (tx,_rx)=tokio::sync::mpsc::unbounded_channel();
         let metrics=std::sync::Mutex::new(Metrics::default());
@@ -289,7 +289,7 @@
             task_id: None,
             parent_task_id: None,
             task_revision: None,
-            verification_owner: None,
+            verification_owner: None, max_output_tokens: None,
         };
         let program = json!({
             "revision":"p-resume",
@@ -361,7 +361,7 @@
             model: None, tools_enabled: true, tools_execution_enabled: true,
             thinking: None, reasoning_effort: None, reasoning_language: None,
             auto_learning: false, system_override: None, task_id: None,
-            parent_task_id: None, task_revision: None, verification_owner: None,
+            parent_task_id: None, task_revision: None, verification_owner: None, max_output_tokens: None,
         };
         let program = json!({
             "revision":"p-loop",
@@ -428,7 +428,7 @@
             task_id: None,
             parent_task_id: None,
             task_revision: None,
-            verification_owner: None,
+            verification_owner: None, max_output_tokens: None,
         };
         let program = json!({
             "revision":"p-revision-failure",
@@ -493,7 +493,7 @@
             task_id: None,
             parent_task_id: None,
             task_revision: None,
-            verification_owner: None,
+            verification_owner: None, max_output_tokens: None,
         };
         let strategies = vec![
             json!({
