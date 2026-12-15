@@ -5,7 +5,7 @@ export type Category={slug:string;label:string;description:string;icon:string}
 export type Connection={id?:string;name?:string;description?:string;packageName?:string;packageVersion?:string;url?:string;transport?:'http'|'stdio';command?:string;args?:string[];enabled?:boolean}
 export type HostPlugin={id:string;name:string;description?:string;installed:boolean;enabled:boolean;state?:string;packageName?:string;clawhubPackage?:string;categories?:string[];version?:string;removable?:boolean;hasIcon?:boolean}
 export type Plugin={name:string;displayName?:string;summary?:string;categories?:string[];ownerHandle?:string;ownerOfficial?:boolean;icon?:string|null;ownerImage?:string;latestVersion?:string;family?:string;runtimeId?:string;featured?:boolean;featuredRank?:number;trending?:boolean;trendingRank?:number;stats?:{downloads?:number};connection?:Connection;installed?:boolean;enabled?:boolean;host?:HostPlugin;appId?:string;nativeKind?:string;nativeTools?:{name:string;description:string}[]}
-type Page={items:Plugin[];nextCursor?:string|null}
+type Page={items:Plugin[];nextCursor?:string|null;offline?:boolean}
 type Overview=Page&{categories:Category[]}
 export function usePluginDirectory(filter:string,query:string,installedOnly=false){
  const overview=useRemote<Overview>('/api/plugins/catalog?view=overview',{items:[],categories:[]},false)
@@ -42,5 +42,5 @@ export function usePluginDirectory(filter:string,query:string,installedOnly=fals
  const items=[...remoteItems,...localItems].filter(item=>(!installedOnly||item.installed)&&(!query||[item.displayName,item.name,item.summary].join(' ').toLowerCase().includes(query.toLowerCase()))&&(filter==='all'||filter==='featured'||filter==='popular'||item.categories?.includes(filter)))
  const loadMore=async()=>{if(!cursor||request.current)return;const controller=new AbortController();request.current=controller;setMoreBusy(true);setMoreError('');try{const next=await get<Page>(endpoint+'&cursor='+encodeURIComponent(cursor),controller.signal);if(!controller.signal.aborted)setMore(previous=>({key:endpoint,items:[...(previous.key===endpoint?previous.items:[]),...next.items],cursor:next.nextCursor}))}catch(e){if(!controller.signal.aborted)setMoreError((e as Error).message)}finally{if(request.current===controller){request.current=null;setMoreBusy(false)}}}
  const reload=()=>Promise.all([overview.reload(),page.reload(),mcp.reload(),installed.reload(),host.reload()])
- return {categories:overview.value.categories,items,loading:feed.loading,error:feed.error||overview.error||mcp.error||installed.error||host.error||moreError,hasMore:!isOverview&&!installedOnly&&Boolean(cursor),moreBusy,loadMore,reload,installed}
+ return {offline:Boolean(overview.value.offline||page.value.offline),categories:overview.value.categories,items,loading:feed.loading,error:feed.error||overview.error||mcp.error||installed.error||host.error||moreError,hasMore:!isOverview&&!installedOnly&&Boolean(cursor),moreBusy,loadMore,reload,installed}
 }

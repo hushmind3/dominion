@@ -3,7 +3,21 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
+use sha2::{Digest, Sha256};
 use tokio::process::Command;
+
+/// Pinned mlx-lm release (PyPI latest verified 2026-12-14). Installing
+/// whatever is newest on the day is a supply-chain coin flip; bump this
+/// deliberately, or override per-install with DOMINION_MLX_LM_VERSION.
+pub(crate) const MLX_LM_PINNED_VERSION: &str = "0.32.2";
+
+fn mlx_lm_requirement() -> String {
+    let version = std::env::var("DOMINION_MLX_LM_VERSION")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| MLX_LM_PINNED_VERSION.to_string());
+    format!("mlx-lm=={}", version.trim())
+}
 
 // Detection helpers and the runtime snapshot stay in the parent module;
 // child modules reach them through `super::`.
@@ -39,26 +53,11 @@ pub(crate) async fn install_mlx_runtime(state: &AppState) -> Result<Value, Strin
     set_install(json!({
         "status": "downloading", "engine": "mlx", "backend": "mlx-lm",
         "tag": "mlx-lm", "downloaded": 0, "total": 0,
-        "file": "pip install mlx-lm", "error": "",
+        "file": mlx_lm_requirement(), "error": "",
     }));
     let installed = tokio::time::timeout(
-        Duration::from_secs(900),
-        Command::new(&pip)
-            .args(["install", "--upgrade", "pip"])
-            .output(),
-    )
-    .await
-    .map_err(|_| "pip 업그레이드 시간 초과".to_string())?
-    .map_err(|error| format!("pip 실행 실패: {error}"))?;
-    if !installed.status.success() {
-        return Err(format!(
-            "pip 업그레이드 실패: {}",
-            String::from_utf8_lossy(&installed.stderr).trim()
-        ));
-    }
-    let installed = tokio::time::timeout(
         Duration::from_secs(1800),
-        Command::new(&pip).args(["install", "mlx-lm"]).output(),
+        Command::new(&pip).args(["install", &mlx_lm_requirement()]).output(),
     )
     .await
     .map_err(|_| "mlx-lm 설치 시간 초과".to_string())?
@@ -90,6 +89,13 @@ pub(crate) async fn install_mlx_runtime(state: &AppState) -> Result<Value, Strin
         ));
     }
     let version = String::from_utf8_lossy(&check.stdout).trim().to_string();
+    let pinned = mlx_lm_requirement();
+    let expected = pinned.trim_start_matches("mlx-lm==");
+    if version != expected {
+        return Err(format!(
+            "mlx-lm 버전이 고정값과 다릅니다: 설치됨 {version}, 고정 {expected}"
+        ));
+    }
     std::fs::write(dir.join(".ready"), &version).map_err(|error| error.to_string())?;
     Ok(json!({
         "status": "installed",
@@ -213,8 +219,17 @@ async fn install_from_release(state: &AppState) -> Result<(PathBuf, String), Str
         return Err("이 플랫폼의 llama.cpp 자동 설치 자산이 없습니다.".into());
     }
     let client = reqwest::Client::new();
+    // DOMINION_LLAMA_CPP_TAG pins a release (e.g. "b7000"); default tracks
+    // latest but only with digest verification below — never unverified.
+    let release_url = match std::env::var("DOMINION_LLAMA_CPP_TAG") {
+        Ok(tag) if !tag.trim().is_empty() => format!(
+            "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/{}",
+            tag.trim()
+        ),
+        _ => "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest".to_string(),
+    };
     let release = client
-        .get("https://api.github.com/repos/ggml-org/llama.cpp/releases/latest")
+        .get(&release_url)
         .header("User-Agent", "dominion")
         .timeout(Duration::from_secs(30))
         .send()
@@ -242,6 +257,11 @@ async fn install_from_release(state: &AppState) -> Result<(PathBuf, String), Str
     let url = asset["browser_download_url"]
         .as_str()
         .ok_or("llama.cpp 다운로드 주소가 없습니다.")?;
+    // GitHub publishes a sha256 digest per release asset. Fail closed when
+    // it is absent: an unverified executable download is code execution
+    // trusting whoever controls the release that day.
+    let expected_digest = asset_digest(asset)
+        .ok_or("llama.cpp 릴리스 자산에 SHA-256 다이제스트가 없어 설치를 거부했습니다.")?;
     let temp = state
         .config
         .data_dir
@@ -272,6 +292,9 @@ async fn install_from_release(state: &AppState) -> Result<(PathBuf, String), Str
         .await
         .map_err(|error| format!("llama.cpp 다운로드 본문 오류: {error}"))?
     {
+        if bytes.len() + chunk.len() > MAX_LLAMA_ARCHIVE_BYTES {
+            return Err("llama.cpp 다운로드가 허용 크기를 초과했습니다.".into());
+        }
         bytes.extend_from_slice(&chunk);
         set_install(install_progress(
             "downloading",
@@ -282,6 +305,8 @@ async fn install_from_release(state: &AppState) -> Result<(PathBuf, String), Str
             &asset_name,
         ));
     }
+    verify_sha256(&bytes, &expected_digest)
+        .map_err(|error| format!("llama.cpp 체크섬 검증 실패: {error}"))?;
     std::fs::write(&archive, &bytes).map_err(|error| error.to_string())?;
     set_install(install_progress(
         "extracting",
@@ -897,3 +922,57 @@ pub(crate) async fn install_piper(state: AppState) -> Result<Value, String> {
     Ok(json!({"status": "installing", "engine": "piper", "setup": install_snapshot()}))
 }
 
+
+/// Hard cap for a llama.cpp release archive held in memory.
+const MAX_LLAMA_ARCHIVE_BYTES: usize = 512 * 1024 * 1024;
+
+/// Extract the `sha256:<hex>` digest GitHub attaches to a release asset.
+fn asset_digest(asset: &Value) -> Option<String> {
+    let digest = asset["digest"].as_str()?;
+    let hex = digest.strip_prefix("sha256:")?;
+    (hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()))
+        .then(|| hex.to_ascii_lowercase())
+}
+
+/// Constant-shape checksum check shared by the install path and its tests.
+fn verify_sha256(bytes: &[u8], expected_hex: &str) -> Result<(), String> {
+    let actual = format!("{:x}", Sha256::digest(bytes));
+    if actual == expected_hex.to_ascii_lowercase() {
+        Ok(())
+    } else {
+        Err(format!("기대 {expected_hex}, 실제 {actual}"))
+    }
+}
+
+#[cfg(test)]
+mod checksum_tests {
+    use super::*;
+
+    #[test]
+    fn sha256_verification_accepts_match_and_rejects_tampering() {
+        // Known vector: sha256("abc").
+        let expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert!(verify_sha256(b"abc", expected).is_ok());
+        assert!(verify_sha256(b"abd", expected).is_err());
+        assert!(verify_sha256(b"", expected).is_err());
+    }
+
+    #[test]
+    fn asset_digest_requires_well_formed_sha256() {
+        let good = json!({"digest": format!("sha256:{}", "a".repeat(64))});
+        assert_eq!(asset_digest(&good).unwrap(), "a".repeat(64));
+        for bad in [
+            json!({}),
+            json!({"digest": "md5:abc"}),
+            json!({"digest": "sha256:xyz"}),
+            json!({"digest": format!("sha256:{}", "a".repeat(63))}),
+        ] {
+            assert!(asset_digest(&bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn mlx_lm_requirement_is_pinned() {
+        assert_eq!(mlx_lm_requirement(), format!("mlx-lm=={MLX_LM_PINNED_VERSION}"));
+    }
+}

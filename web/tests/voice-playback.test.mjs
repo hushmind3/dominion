@@ -33,3 +33,11 @@ test('splits long non-whitespace text safely, without corrupting emoji',()=>{
  assert.deepEqual(splitSpeechText('  '),[])
  assert.throws(()=>splitSpeechText('abc',4),RangeError)
 })
+
+test('first speech chunk is short for fast first audio, rest stay bounded',()=>{
+ const source=('첫 문장입니다. '+('긴 설명이 이어집니다. '.repeat(80)))
+ const chunks=splitSpeechText(source)
+ assert.ok(Array.from(chunks[0]).length<=180)
+ assert.ok(chunks.slice(1).every(chunk=>Array.from(chunk).length<=600))
+ assert.equal(chunks.join(' ').replace(/\s+/g,' '),source.trim().replace(/\s+/g,' '))
+})

@@ -397,16 +397,15 @@ pub(super) async fn dispatch_tool_call(
     let tool_started = std::time::Instant::now();
     let _ = tx.send(json!({ "type": "tool_start", "name": call.name, "id": call.id }));
 
-    let needs_approval = if call.name.starts_with("mcp__") {
-        crate::engine::extensions::tools::mcp_requires_approval(state, &call.name)
-    } else {
-        tools::requires_approval_for(&call.name,&arguments)
-    };
+    // Every call goes through the single permission verdict
+    // (engine::permission via request_approval): routine work returns
+    // Allow immediately, sensitive work asks, credential paths deny.
+    // There is no second, weaker gate for "observational" tools.
     let operation_id = format!("{execution_id}:{round}:{call_index}:{}", call.id);
     let mut allowed = if !role_admitted || effect_block.is_some() {
         false
-    } else if needs_approval {
-        request_approval(
+    } else {
+        crate::engine::chat::approval::request_approval_directed(
             state,
             tx,
             session_id,
@@ -415,10 +414,9 @@ pub(super) async fn dispatch_tool_call(
             execution_id,
             &operation_id,
             procedure_node,
+            origin == "deterministic_shortcut" && call.name == "web_search",
         )
         .await
-    } else {
-        true
     };
 
     if let Some(control)=state.store.get(crate::kinds::execution::EXECUTION,execution_id).and_then(|e|e.get("ownerControl").cloned()){
@@ -465,6 +463,7 @@ pub(super) async fn dispatch_tool_call(
         )
         .ok_or("도구 실행 시작을 저장할 수 없습니다.")?;
     let mut file_observation = None;
+    let mut admission_id: Option<u64> = None;
     let (result, ok) = if !role_admitted {
         let error="위임 역할에 허용되지 않는 도구 또는 명령입니다.";
         let _=tx.send(json!({"type":"tool_error","name":call.name,
@@ -494,6 +493,15 @@ pub(super) async fn dispatch_tool_call(
         }));
         (value, false)
     } else if allowed {
+        // Loop27: commit the admitted argument bytes exactly once and
+        // execute those bytes. Replay/conflict fails closed.
+        let admitted = crate::engine::chat::approval::admission_commit(
+            state, &operation_id, &call.name, &arguments,
+        );
+        let arguments = match &admitted {
+            Ok((id, parsed)) => { admission_id = Some(*id); parsed.clone() }
+            Err(_) => arguments.clone(),
+        };
         let context = ToolContext {
             workspace: &state.config.workspace,
             store: &state.store,
@@ -503,7 +511,9 @@ pub(super) async fn dispatch_tool_call(
             tools_enabled: request.tools_enabled,
             tools_execution_enabled: request.tools_execution_enabled,
         };
-        let outcome = if let Some(error) = bridge_error.as_ref() {
+        let outcome = if let Err(error) = &admitted {
+            Err(error.clone())
+        } else if let Some(error) = bridge_error.as_ref() {
             Err(error.clone())
         } else if session["delegationWorkspace"].is_object()&&(call.name.starts_with("mcp__")||matches!(call.name.as_str(),"github_api"|"github_file_read"|"github_file_update"|"browser_control")){
             Err("격리 위임 작업에서는 외부 변경 도구를 실행할 수 없습니다.".into())
@@ -572,12 +582,39 @@ pub(super) async fn dispatch_tool_call(
         (json!({ "error": "Denied by the user" }), false)
     };
 
+    if let Some(id) = admission_id {
+        let unknown = result.get("outcomeUnknown").and_then(Value::as_bool) == Some(true);
+        crate::engine::chat::approval::admission_finish(state, id, ok, unknown);
+    }
     {
         let mut counters = metrics.lock().unwrap();
         counters.tool_calls += 1;
         counters.tool_elapsed_ms += tool_started.elapsed().as_millis() as u64;
     }
     record_tool_stat(state, session_id, request.agent_id.as_deref(), &call.name, ok);
+    // Rule-of-Two session tags: accumulate the legs of tools that actually
+    // ran, so the next verdict sees the session's true capability shape.
+    // A completed trifecta that ran was owner-approved (or explicitly
+    // rule-allowed); remember that so it asks once per session, not per call.
+    if ok {
+        let outside = crate::engine::permission::is_outside_read(
+            &call.name, &arguments, Some(&state.config.workspace));
+        let added = crate::engine::permission::tool_legs(&call.name, outside);
+        if added.count() > 0 {
+            if let Some(current) = state.store.get(crate::kinds::session::SESSION, session_id) {
+                let combined = crate::engine::permission::Legs::from_record(&current).union(added);
+                let mut patch = json!({"ruleOfTwo": combined.to_record()});
+                if combined.count() >= 3 {
+                    patch["ruleOfTwoApproved"] = json!(true);
+                }
+                state.store.patch_records(
+                    crate::kinds::session::SESSION,
+                    &[session_id.to_string()],
+                    &patch,
+                );
+            }
+        }
+    }
     state.store.audit(
         "tool.call",
         json!({

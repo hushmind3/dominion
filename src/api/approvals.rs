@@ -54,17 +54,79 @@ pub async fn get_policy(State(state): State<AppState>) -> Json<Value> {
         json!({
             "autoApproveAll": false,
             "autoApproveMcp": false,
-            "autoApprove": []
+            "autoApprove": [],
+            // Conservative default: unset policy asks before sensitive
+            // work. Report it so every screen shows the truth.
+            "autonomyLevel": "minimum",
+            "permissionMode": "default",
+            "permissionRules": []
         })
     }))
 }
 
-pub async fn save_policy(State(state): State<AppState>, Json(mut record): Json<Value>) -> Response {
+pub async fn save_policy(State(state): State<AppState>, Json(record): Json<Value>) -> Response {
     if !record.is_object() {
         return error(StatusCode::BAD_REQUEST, "권한 정책 JSON 객체가 필요합니다.");
     }
-    record["id"] = json!("default");
-    let Some(saved) = state.store.put(crate::kinds::policy::POLICY, &record) else {
+    if let Some(mode) = record.get("permissionMode") {
+        if !matches!(mode.as_str(), Some("plan" | "default" | "acceptEdits" | "auto" | "dontAsk" | "full")) {
+            return error(StatusCode::BAD_REQUEST, "permissionMode은 plan/default/acceptEdits/auto/dontAsk/full 중 하나입니다.");
+        }
+    }
+    if let Some(rules) = record.get("permissionRules") {
+        let valid = rules.as_array().is_some_and(|list| list.iter().all(|entry|
+            matches!(entry["effect"].as_str(), Some("allow" | "ask" | "deny"))
+                && entry["tool"].as_str().is_some_and(|tool| !tool.is_empty())));
+        if !valid {
+            return error(StatusCode::BAD_REQUEST, "permissionRules는 effect(allow/ask/deny)와 tool을 가진 배열이어야 합니다.");
+        }
+    }
+    if let Some(level) = record.get("autonomyLevel") {
+        if !matches!(level.as_str(), Some("minimum" | "middle" | "maximum" | "full")) {
+            return error(StatusCode::BAD_REQUEST, "autonomyLevel은 minimum/middle/maximum/full 중 하나입니다.");
+        }
+    }
+    // Merge over the stored policy so a partial save (chat permission mode,
+    // settings toggles) cannot silently wipe fields another screen set.
+    let mut merged = state
+        .store
+        .get(crate::kinds::policy::POLICY, "default")
+        .unwrap_or_else(|| json!({}));
+    if let (Some(base), Some(patch)) = (merged.as_object_mut(), record.as_object()) {
+        for (key, value) in patch {
+            base.insert(key.clone(), value.clone());
+        }
+    } else {
+        merged = record.clone();
+    }
+    // Downgrading the mode must actually tighten: stale auto-approve
+    // grants from a looser mode are cleared unless this same save
+    // explicitly re-grants them. Merge-keep would let an old
+    // autoApprove/autoApproveMcp outvote plan/default (toggle audit P0).
+    match record.get("permissionMode").and_then(|m| m.as_str()) {
+        Some("plan" | "default") => {
+            if record.get("autoApprove").is_none() {
+                merged["autoApprove"] = json!([]);
+            }
+            if record.get("autoApproveMcp").is_none() {
+                merged["autoApproveMcp"] = json!(false);
+            }
+            if record.get("autoApproveAll").is_none() {
+                merged["autoApproveAll"] = json!(false);
+            }
+        }
+        Some("acceptEdits") => {
+            if record.get("autoApproveMcp").is_none() {
+                merged["autoApproveMcp"] = json!(false);
+            }
+            if record.get("autoApproveAll").is_none() {
+                merged["autoApproveAll"] = json!(false);
+            }
+        }
+        _ => {}
+    }
+    merged["id"] = json!("default");
+    let Some(saved) = state.store.put(crate::kinds::policy::POLICY, &merged) else {
         return error(StatusCode::INTERNAL_SERVER_ERROR, "권한 정책을 저장하지 못했습니다.");
     };
     state.bus.record(crate::kinds::policy::POLICY, &saved);
@@ -137,6 +199,38 @@ mod outstanding_approval_api_tests {
         let remaining:Vec<Value>=serde_json::from_slice(&bytes).unwrap();
         assert_eq!(remaining.len(),1);
         assert_eq!(remaining[0]["id"],"broken-worker");
+        drop(state);
+        let _=std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn downgrading_permission_mode_clears_stale_auto_approve_grants(){
+        // Toggle audit P0: plan/default must actually tighten. A merge
+        // save that kept autoApprove/autoApproveMcp let old grants
+        // outvote the tighter mode.
+        let dir=std::env::temp_dir().join(format!("dominion-policy-downgrade-{}",uuid::Uuid::new_v4()));
+        let cfg=Config{port:0,data_dir:dir.clone(),web_dir:dir.join("web"),workspace:dir.clone()};
+        let state=AppState::new(cfg.clone(),Store::open(&cfg.db_path()).unwrap(),
+            Vault::open(&cfg.key_path()));
+        state.store.put(crate::kinds::policy::POLICY,&json!({
+            "id":"default","permissionMode":"auto","autonomyLevel":"maximum",
+            "autoApprove":["workspace_write","shell_exec"],
+            "autoApproveMcp":true,"autoApproveAll":true})).unwrap();
+        let response=save_policy(State(state.clone()),
+            Json(json!({"id":"default","permissionMode":"plan","autonomyLevel":"minimum"}))).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        let saved=state.store.get(crate::kinds::policy::POLICY,"default").unwrap();
+        assert_eq!(saved["permissionMode"],"plan");
+        assert_eq!(saved["autoApprove"],json!([]));
+        assert_eq!(saved["autoApproveMcp"],false);
+        assert_eq!(saved["autoApproveAll"],false);
+        // Explicit re-grant in the same save is honored.
+        let response=save_policy(State(state.clone()),
+            Json(json!({"id":"default","permissionMode":"default",
+                "autoApprove":["workspace_read"]}))).await;
+        assert_eq!(response.status(),StatusCode::OK);
+        let saved=state.store.get(crate::kinds::policy::POLICY,"default").unwrap();
+        assert_eq!(saved["autoApprove"],json!(["workspace_read"]));
         drop(state);
         let _=std::fs::remove_dir_all(dir);
     }
