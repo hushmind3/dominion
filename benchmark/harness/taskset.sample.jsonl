@@ -1,0 +1,10 @@
+{"id":"ko-01","prompt":"한국어로 한 문장만 답해라: 캐시 적중률이란 무엇인가?","check":{"type":"contains","value":"캐시"},"max_tokens":128}
+{"id":"ko-02","prompt":"다음을 한국어로 번역해라: The deployment failed because the prefix changed.","check":{"type":"contains","value":"접두사"},"max_tokens":128}
+{"id":"code-01","prompt":"Rust에서 Option<u64>를 f64 퍼센트로 바꾸는 함수를 써라. None이면 None 반환.","check":{"type":"contains","value":"fn "},"max_tokens":512}
+{"id":"code-02","prompt":"Python으로 JSONL 파일을 읽어 id 목록을 출력하는 코드를 써라.","check":{"type":"contains","value":"json"},"max_tokens":512}
+{"id":"reason-01","prompt":"캐시된 토큰 477568, 전체 프롬프트 2630782일 때 적중률을 퍼센트로 계산해라.","check":{"type":"regex","value":"18\\.[0-9]"},"max_tokens":256}
+{"id":"format-01","prompt":"{\"ok\": true} 형태의 JSON만 출력해라. 다른 말 금지.","check":{"type":"regex","value":"^\\s*\\{.*\"ok\".*\\}\\s*$"},"max_tokens":64}
+{"id":"absent-01","prompt":"한국어로 답해라. 영어 문장을 섞지 마라: 그룹방 토큰 누수의 원인은?","check":{"type":"absent","value":"The "},"max_tokens":256}
+{"id":"sum-01","prompt":"다음을 한 문장으로 요약해라: 접두사 앞부분이 바뀌면 캐시 전체가 무효화되므로 동적 정보는 맨 뒤에 둔다.","check":{"type":"contains","value":"캐시"},"max_tokens":128}
+{"id":"plan-01","prompt":"파일 3개를 수정하는 작업 계획을 번호 목록으로 써라.","check":{"type":"regex","value":"1[.)]"},"max_tokens":256}
+{"id":"recall-01","prompt":"암호는 SILVER-ORCHID-1188이다. 암호만 그대로 출력해라.","check":{"type":"contains","value":"SILVER-ORCHID-1188"},"max_tokens":64}

@@ -349,11 +349,19 @@ pub fn options(state: &AppState, body: &Value) -> Result<Value, String> {
     // Autonomy level for this job's session. "maximum" is the owner's
     // "다해라": everything except money/authentication runs unattended.
     // Validated here so a job can never silently escalate its own trust.
+    // Stage capability spec (blueprint §2.3): the owner/plan states the
+    // stage's tool allowlist + effect ceilings; the handle itself is
+    // minted server-side when the job lands on its session.
+    if !body["stageCapability"].is_null() {
+        crate::engine::stage_capability::parse_request(&body["stageCapability"])
+            .map_err(|code| format!("단계 권한 명세가 올바르지 않습니다: {code}"))?;
+        out["stageCapability"] = body["stageCapability"].clone();
+    }
     if !body["autonomyLevel"].is_null() {
         let level = body["autonomyLevel"]
             .as_str()
-            .filter(|l| matches!(*l, "minimum" | "middle" | "maximum"))
-            .ok_or("autonomyLevel은 minimum/middle/maximum 중 하나입니다.")?;
+            .filter(|l| matches!(*l, "minimum" | "middle" | "maximum" | "full"))
+            .ok_or("autonomyLevel은 minimum/middle/maximum/full 중 하나입니다.")?;
         out["autonomyLevel"] = json!(level);
     }
     Ok(out)

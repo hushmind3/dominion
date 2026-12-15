@@ -135,6 +135,7 @@ pub mod plugin {
     pub const PLUGIN_INVENTORY: &str = "plugin_inventory";
     pub const PLUGIN_CHANGED: &str = "plugin_changed";
     pub const MCP: &str = "mcp";
+    pub const MCP_TOOL_PIN: &str = "mcp_tool_pin";
 }
 
 pub mod auth {
@@ -171,6 +172,25 @@ pub mod infrastructure {
     pub const WEBHOOK: &str = "webhook";
 }
 
+pub mod engine_adapter {
+    pub const ENGINE_LICENSE: &str = "engine_license";
+    pub const ENGINE_PROMOTION: &str = "engine_promotion";
+}
+
+pub mod resident {
+    pub const RESIDENT_INBOX: &str = "resident_inbox";
+    pub const RESIDENT_TIMER: &str = "resident_timer";
+    pub const RESIDENT_REPORT: &str = "resident_report";
+    pub const RESIDENT_OUTBOX: &str = "resident_outbox";
+    pub const RELAY_DEVICE: &str = "relay_device";
+    pub const RELAY_PAIRING: &str = "relay_pairing";
+}
+
+pub mod product {
+    pub const INSTALL_STATE: &str = "install_state";
+    pub const GOLDEN_RUN: &str = "golden_run";
+}
+
 pub const ALL: &[&str] = &[
     room::ROOM, room::ROOM_KNOWLEDGE, room::ROOM_LEARNING_CHECKPOINT,
     room::ROOM_LEARNING_STATE, room::ROOM_STATE, room::ROOM_TEAM_LAUNCH,
@@ -205,7 +225,7 @@ pub const ALL: &[&str] = &[
     learning::LEARNING_REVIEW_STATE, learning::DISTILL_CHECKPOINT,
     learning::SUCCESS_EXPERIENCE_MARKER, learning::SEARCH_EPISODE,
     plugin::PLUGIN_INSTALL, plugin::PLUGIN_INVENTORY, plugin::PLUGIN_CHANGED,
-    plugin::MCP,
+    plugin::MCP, plugin::MCP_TOOL_PIN,
     auth::OAUTH_CONFIG, auth::OAUTH_STATE, auth::CODEX_LOGIN,
     task::TASK_EPISODE, task::GOAL, task::RUN_LEASE, task::RUN_WAKE,
     infrastructure::MIGRATION, infrastructure::CODEX_INDEX,
@@ -217,6 +237,10 @@ pub const ALL: &[&str] = &[
     infrastructure::PRINCIPLE_USAGE, infrastructure::TOOL_STAT,
     infrastructure::ATTACHMENT, infrastructure::ATTACHMENT_EXTRACTION,
     infrastructure::CAPABILITY, infrastructure::WEBHOOK,
+    engine_adapter::ENGINE_LICENSE, engine_adapter::ENGINE_PROMOTION,
+    resident::RESIDENT_INBOX, resident::RESIDENT_TIMER, resident::RESIDENT_REPORT,
+    resident::RESIDENT_OUTBOX, resident::RELAY_DEVICE, resident::RELAY_PAIRING,
+    product::INSTALL_STATE, product::GOLDEN_RUN,
 ];
 
 #[cfg(test)]

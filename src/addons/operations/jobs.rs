@@ -396,6 +396,8 @@ pub fn start(state: AppState) {
             tokio::time::sleep(Duration::from_secs(30)).await;
             // Approval expiration must run whether the UI is connected or not.
             crate::engine::chat::expire_stale_approvals(&state);
+            // Unknown-outcome probes surface on their backoff schedule.
+            crate::engine::chat::claim_due_probes(&state);
         }
     });
 
@@ -650,6 +652,23 @@ async fn run_job(state: AppState, job: Value) {
     if let Some(session)=job["input"][crate::fields::identity::SESSION_ID].as_str(){
         crate::engine::execution_budget::close_unstarted_child(&state,session);
     }
+    // Stage closure: terminal job state revokes the stage grant
+    // (tombstone + generation bump). Deferred jobs return earlier and
+    // keep their grant; expiry/operation cap bound the rest.
+    let stage_session = state.store.get(crate::kinds::job::JOB,&job_id)
+        .and_then(|row| row[crate::fields::identity::SESSION_ID].as_str()
+            .or_else(|| row["input"][crate::fields::identity::SESSION_ID].as_str())
+            .map(str::to_string));
+    if let Some(session_id)=stage_session {
+        if let Some(mut session)=state.store.get(crate::kinds::session::SESSION,&session_id) {
+            if crate::engine::stage_capability::close_in_session(&mut session,"job_terminal") {
+                state.store.put(crate::kinds::session::SESSION,&session);
+                state.store.audit("stage_capability.closed",json!({
+                    "sessionId":session_id,"jobId":job_id,
+                }));
+            }
+        }
+    }
 }
 
 /// readOnly (general/inspection) team workers execute a synthesized derived
@@ -696,6 +715,7 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
     // producing an instant kill, an unbounded run, or an instantly-closed
     // approval window.
     if input["maxElapsedSeconds"].is_number()
+        || input["stageCapability"].is_object()
         || input["autoApprove"].is_array()
         || input["autoApproveAll"].is_boolean()
         || input["approvalWaitSeconds"].is_number()
@@ -713,6 +733,29 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
             }
             if let Some(seconds) = input["approvalWaitSeconds"].as_u64() {
                 session["approvalWaitSeconds"] = json!(seconds.clamp(60, 3600));
+            }
+            if input["stageCapability"].is_object() {
+                match crate::engine::stage_capability::parse_request(&input["stageCapability"])
+                    .and_then(|request| {
+                        crate::engine::stage_capability::issue_into_session(
+                            &mut session,
+                            &request,
+                            chrono::Utc::now().timestamp(),
+                        )
+                    }) {
+                    Ok(grant) => {
+                        context.state.store.audit("stage_capability.issued", json!({
+                            "sessionId": session_id, "stage": grant.stage,
+                            "generation": grant.generation,
+                            "tools": grant.tools.len(),
+                        }));
+                    }
+                    Err(code) => {
+                        // Fail closed: a malformed stage spec must not
+                        // silently run under plain mode rules.
+                        return Err(format!("단계 권한을 발급할 수 없습니다: {code}"));
+                    }
+                }
             }
             if let Some(level) = input["autonomyLevel"].as_str() {
                 if matches!(level, "minimum" | "middle" | "maximum") {
@@ -741,7 +784,7 @@ pub(crate) async fn run_prompt(context: &JobContext, job: &Value) -> Result<Valu
         reasoning_effort: input["reasoningEffort"].as_str().map(str::to_string),
         reasoning_language: None, system_override: None,
         task_id: None, parent_task_id: None, task_revision: None,
-        verification_owner: team_worker_verification_owner(&input),
+        verification_owner: team_worker_verification_owner(&input), max_output_tokens: None,
     };
     let mut scoped = context.state.clone();
     if let Some(session)=context.state.store.get(crate::kinds::session::SESSION,&session_id) {
@@ -844,7 +887,7 @@ async fn run_resume(context: &JobContext, job: &Value) -> Result<Value, String> 
         task_id: input["taskId"].as_str().map(str::to_string),
         parent_task_id: None,
         task_revision: input["taskRevision"].as_str().map(str::to_string),
-        verification_owner: None,
+        verification_owner: None, max_output_tokens: None,
     };
     let message = crate::engine::run_quiet_resume(&context.state, &request).await?;
     let result = json!({

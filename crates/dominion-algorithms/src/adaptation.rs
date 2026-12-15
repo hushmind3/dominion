@@ -30,44 +30,9 @@ pub fn adaptation_prompt(
 /// interventions. Local thinking models often wrap JSON in prose or markdown,
 /// so parsing the outermost braces is not reliable.
 pub fn parse_adaptation(raw: &str) -> Option<Value> {
-    let bytes = raw.as_bytes();
-    for (start, _) in raw.match_indices('{') {
-        let mut depth = 0i32;
-        let mut in_string = false;
-        let mut escape = false;
-        for index in start..bytes.len() {
-            let byte = bytes[index];
-            if in_string {
-                if escape {
-                    escape = false;
-                } else if byte == b'\\' {
-                    escape = true;
-                } else if byte == b'"' {
-                    in_string = false;
-                }
-                continue;
-            }
-            match byte {
-                b'"' => in_string = true,
-                b'{' => depth += 1,
-                b'}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        if let Ok(value) = serde_json::from_str::<Value>(&raw[start..=index]) {
-                            if value["hypotheses"].is_array()
-                                && value["interventions"].is_array()
-                            {
-                                return Some(value);
-                            }
-                        }
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    None
+    dominion_core::program::extract_json_object(raw, |value| {
+        value["hypotheses"].is_array() && value["interventions"].is_array()
+    })
 }
 
 /// Structural validation used before execution. Field errors are returned to
@@ -347,5 +312,15 @@ mod tests{
   ]});
   let selected=choose_intervention_with_context(&proposals,"workspace_write",&json!({"path":"a"}),false,&Value::Null,&["h2".into()]).unwrap();
   assert_eq!(selected["id"],"other");
+ }
+
+ #[test]
+ fn parse_adaptation_keeps_acceptance_and_scan_semantics(){
+  // Prose-wrapped, string braces, and a rejected first object.
+  let raw=r#"plan {"note":"} {"} then {"hypotheses":[],"interventions":[]} done"#;
+  assert_eq!(parse_adaptation(raw),Some(json!({"hypotheses":[],"interventions":[]})));
+  // Missing either array is rejected even though it is a valid object.
+  assert_eq!(parse_adaptation(r#"{"hypotheses":[]}"#),None);
+  assert_eq!(parse_adaptation("none"),None);
  }
 }

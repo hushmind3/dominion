@@ -12,7 +12,11 @@ unconfigured models, and unsupported options.
 ## Provisioning
 
 Create a Cloudflare D1 database, replace the placeholder ID in `wrangler.toml`,
-and apply `schema.sql` with Wrangler D1 migrations/execute. Create a Google OAuth
+and apply the schema with `wrangler d1 migrations apply` (from `cloud/`).
+`cloud/migrations/` is the single source of truth for the D1 schema: files
+apply in filename order, `0000_baseline.sql` reproduces the deployed shape
+on a fresh database and is a no-op on the existing one, and new schema
+changes go in a new numbered migration (never edit an applied one). Create a Google OAuth
 **web** client ID with your deployed frontend origin authorized.
 
 Configure Worker vars: `GOOGLE_CLIENT_ID`, `ALLOWED_ORIGIN` (exact HTTPS origin),
@@ -98,7 +102,7 @@ availability and upstream quotas are not guaranteed; OpenRouter free models
 have shared per-account rate limits. Never publish the upstream key or offer
 unrestricted resale of provider free-tier capacity without permission.
 
-Apply `cloud/schema.sql` to D1 before calling free models; `free_quota`
+Apply `cloud/migrations/` to D1 (`wrangler d1 migrations apply`) before calling free models; `free_quota`
 is required. Configure `FREE_DAILY_LIMIT` conservatively. This code has not
 been deployed or verified end-to-end with real Google/Cloudflare credentials.
 
@@ -186,7 +190,7 @@ replayed or expired attempts cannot mint another session. Mail sends are
 rate-limited by originating IP and destination email hash, with raw links and
 session tokens absent from database columns.
 
-Provision the additional D1 table/indexes in `cloud/schema.sql` **before**
+Provision the additional D1 table/indexes from `cloud/migrations/` **before**
 enabling the login provider. Apply the SQL to the existing D1 instance using
 Wrangler after reviewing the database/backup state. Changes to tracked SQL
 files alone do not migrate the deployed database.
@@ -215,7 +219,7 @@ live end-to-end verification test. The 2026 Cloudflare send binding reference:
 https://developers.cloudflare.com/email-service/api/send-emails/workers-api/
 
 ## External apps (DOMINION Assist / Pickle)
-Use the same Cloud account with separate, revocable credentials. An app generates a random dapp_ bearer and sends only its SHA-256 base64url hash to POST /v1/apps/start with app_name. Display the returned pairing id. The user signs in to DOMINION Cloud, previews and approves that code in External apps. The app polls GET /v1/apps/status with its own token; approval grants seven days of free model inference, sharing the account quota. No billing, paid inference, owner administration, Google credentials, or local engine data are granted. Revoke from the owner UI or POST /v1/apps/disconnect with the app token. Apply the additive cloud/migrations/0001_app_sessions.sql before deploying. Native Google OAuth and email sending still require operator-provisioned settings. Do not copy the owner's bearer or provider API key into external apps.
+Use the same Cloud account with separate, revocable credentials. An app generates a random dapp_ bearer and sends only its SHA-256 base64url hash to POST /v1/apps/start with app_name. Display the returned pairing id. The user signs in to DOMINION Cloud, previews and approves that code in External apps. The app polls GET /v1/apps/status with its own token; approval grants seven days of free model inference, sharing the account quota. No billing, paid inference, owner administration, Google credentials, or local engine data are granted. Revoke from the owner UI or POST /v1/apps/disconnect with the app token. Apply pending migrations (`wrangler d1 migrations apply`) before deploying. Native Google OAuth and email sending still require operator-provisioned settings. Do not copy the owner's bearer or provider API key into external apps.
 
 The pairing response also contains verification_uri: open this URL in the system browser for direct Google approval without running DOMINION. The Google web OAuth application's Authorized JavaScript origins must include the Worker HTTPS origin. The signed Google ID token nonce must match the pairing code. If Google rejects this origin, use the existing desktop approval fallback until the operator registers it. No owner bearer session is issued by this page.
 

@@ -1,31 +1,31 @@
-import {useRef,useState} from 'react'
-import {Archive, Check, KeyRound, RefreshCw, RotateCcw, ShieldAlert, TriangleAlert} from 'lucide-react'
+import {useEffect,useRef,useState} from 'react'
+import {Archive, KeyRound, RefreshCw, RotateCcw, ShieldAlert, TriangleAlert} from 'lucide-react'
 import {post} from '../../api'
 import {Button, TextInput} from '../../components/Primitives'
-import {Action, Notice, Panel, StateTag, Subheading, useRemote} from '../../components/UI'
-import {formatDateTime, t} from '../../i18n'
+import {Action, Notice, Panel, StateTag, Subheading, useRemote,SuccessNotice} from '../../components/UI'
+import {t} from '../../i18n'
+import {tx} from '../../i18n/uiExtra'
 type Backup = {name: string; path: string; bytes: number; encrypted: boolean; modifiedAt?: string}
 type KeyStatus = {activeVersion?: number; versions?: number[]; error?: string}
 type SecretStatus = {previousKeys?: number; oldKeyFiles?: string[]; error?: string}
 type MaintenanceState = {maintenance: boolean}
-
-function formatBytes(bytes?: number) {
-  if (!bytes) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB']
-  let value = bytes
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit += 1
-  }
-  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`
-}
+type Destination = {offsiteDir?: string | null; remoteUrl?: string | null; tokenConnected?: boolean}
 
 export function BackupPanel() {
   const backups = useRemote<Backup[]>('/api/system/backups', [])
   const backupKeys = useRemote<KeyStatus>('/api/system/backup-keys', {})
   const secretKey = useRemote<SecretStatus>('/api/system/secret-key', {})
   const maintenance = useRemote<MaintenanceState>('/api/system/maintenance', {maintenance: false})
+  const destination = useRemote<Destination>('/api/system/backup-destination', {})
+  const [folder, setFolder] = useState('')
+  const [remoteUrl, setRemoteUrl] = useState('')
+  const [token, setToken] = useState('')
+  useEffect(() => {
+    if (destination.value && destination.value.offsiteDir !== undefined) {
+      setFolder(destination.value.offsiteDir ?? '')
+      setRemoteUrl(destination.value.remoteUrl ?? '')
+    }
+  }, [destination.value])
   const [busy, setBusy] = useState('')
   const operationInFlight = useRef(false)
   const [error, setError] = useState('')
@@ -63,12 +63,18 @@ export function BackupPanel() {
     const remote = result.remote
     setMessage(
       remote?.attempted
-        ? t('ops.backup.createdRemote', {
-            size: formatBytes(result.bytes),
+        ? tx('stage35.backup.createdRemote', {
             state: remote.uploaded && remote.verified ? t('ops.backup.remoteVerified') : t('ops.backup.remotePending'),
           })
-        : t('ops.backup.created', {size: formatBytes(result.bytes)}),
+        : tx('stage35.backup.created'),
     )
+  })
+
+  const saveDestination = () => run('destination', async () => {
+    await post('/api/system/backup-destination', {offsiteDir: folder, remoteUrl, token})
+    setToken('')
+    await destination.reload()
+    setMessage(tx('stage38.backup.saved'))
   })
 
   const toggleMaintenance = () => run('maintenance', async () => {
@@ -88,13 +94,13 @@ export function BackupPanel() {
   const rotateBackupKeys = () => run('backupKeys', async () => {
     const result = await post<{activeVersion: number; retainedVersions: number[]; reencrypted: number}>('/api/system/backup-keys/rotate', {keepOld})
     await reload()
-    setMessage(t('ops.backup.keysRotated', {version: result.activeVersion, count: result.reencrypted}))
+    setMessage(t('ops.backup.keysRotated'))
   })
 
   const rotateSecretKey = () => run('secretKey', async () => {
     const result = await post<{secretsReencrypted: number; legacyBackupsMigrated: number}>('/api/system/secret-key/rotate', {keepOld})
     await reload()
-    setMessage(t('ops.backup.secretRotated', {secrets: result.secretsReencrypted, backups: result.legacyBackupsMigrated}))
+    setMessage(t('ops.backup.secretRotated'))
   })
 
   return <Panel className="min-w-0 p-5 xl:col-span-2">
@@ -116,9 +122,8 @@ export function BackupPanel() {
       <div className="rounded-xl border border-divider-soft bg-surface-soft p-3">
         <div className="flex items-center justify-between gap-2">
           <strong className="text-ui-xs text-ink-soft">{t('ops.backup.keys')}</strong>
-          <span className="text-ui-tiny text-muted">{t('ops.backup.activeVersion', {version: backupKeys.value.activeVersion ?? 1})}</span>
         </div>
-        <p className="mt-1 text-ui-tiny leading-5 text-muted">{t('ops.backup.keys.desc', {count: backupKeys.value.versions?.length ?? 1})}</p>
+        <p className="mt-1 text-ui-tiny leading-5 text-muted">{t('ops.backup.keys.desc')}</p>
         <Button variant="secondary" className="mt-2" onClick={rotateBackupKeys} disabled={!active || Boolean(busy)}>
           <KeyRound size={15}/> {busy === 'backupKeys' ? t('ops.backup.rotating') : t('ops.backup.rotateKeys')}
         </Button>
@@ -126,7 +131,6 @@ export function BackupPanel() {
       <div className="rounded-xl border border-divider-soft bg-surface-soft p-3">
         <div className="flex items-center justify-between gap-2">
           <strong className="text-ui-xs text-ink-soft">{t('ops.backup.secret')}</strong>
-          <span className="text-ui-tiny text-muted">{t('ops.backup.previousKeys', {count: secretKey.value.previousKeys ?? 0})}</span>
         </div>
         <p className="mt-1 text-ui-tiny leading-5 text-muted">{t('ops.backup.secret.desc')}</p>
         <Button variant="secondary" className="mt-2" onClick={rotateSecretKey} disabled={!active || Boolean(busy)}>
@@ -134,25 +138,39 @@ export function BackupPanel() {
         </Button>
       </div>
     </div>
+    <div className="mt-4 rounded-xl border border-divider-soft bg-surface-soft p-3">
+      <div className="flex items-center justify-between gap-2">
+        <strong className="text-ui-xs text-ink-soft">{tx('stage38.backup.destination')}</strong>
+        <StateTag online={Boolean(folder || remoteUrl)}>{folder || remoteUrl ? tx('stage38.backup.connected') : tx('stage38.backup.notConnected')}</StateTag>
+      </div>
+      <p className="mt-1 text-ui-tiny leading-5 text-muted">{tx('stage38.backup.destinationDesc')}</p>
+      <div className="mt-2 grid gap-2">
+        <TextInput value={folder} onChange={event => setFolder(event.target.value)} placeholder={tx('stage38.backup.folder')} aria-label={tx('stage38.backup.folder')}/>
+        <TextInput value={remoteUrl} onChange={event => setRemoteUrl(event.target.value)} placeholder={tx('stage38.backup.url')} aria-label={tx('stage38.backup.url')}/>
+        <TextInput type="password" value={token} onChange={event => setToken(event.target.value)} placeholder={tx('stage38.backup.token')} aria-label={tx('stage38.backup.token')}/>
+      </div>
+      <Button variant="secondary" className="mt-2" onClick={saveDestination} disabled={Boolean(busy)}>
+        {tx('stage38.backup.save')}
+      </Button>
+    </div>
     <label className="mt-3 flex items-center gap-2 text-ui-tiny text-ink-muted">
       <TextInput type="checkbox" checked={keepOld} onChange={event => setKeepOld(event.target.checked)}/>
       {t('ops.backup.keepOld')}
     </label>
     {error && <Notice message={error}/>}
-    {message && <div className="my-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"><Check size={16}/>{message}</div>}
+    <SuccessNotice>{message}</SuccessNotice>
     <div className="mt-5 border-t border-divider-soft pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-ui-sm text-ink-soft">{t('ops.backup.files')}</strong>
-        <span className="text-ui-micro font-bold uppercase tracking-widest text-muted">{backups.value.length} FILES</span>
       </div>
       {backups.value.length ? <div className="mt-2 grid gap-2">
         {backups.value.map(backup => <label key={backup.name} className={'flex min-w-0 flex-wrap items-center gap-3 rounded-xl border px-3 py-2 text-ui-tiny ' + (selected === backup.name ? 'border-muted-faint bg-divider-soft' : 'border-divider-soft bg-white')}>
           <TextInput type="radio" name="backup" disabled={!backup.encrypted} checked={selected === backup.name} onChange={() => { setSelected(backup.name); setConfirm(false) }}/>
-          <span className="min-w-0 flex-1"><strong className="block break-all text-ui-tiny text-ink-soft">{backup.name}</strong><small className="text-ui-micro text-muted">{formatBytes(backup.bytes)} · {backup.modifiedAt ? formatDateTime(backup.modifiedAt) : ''} · {backup.encrypted ? t('ops.backup.encrypted') : t('ops.backup.plain')}</small></span>
+          <span className="min-w-0 flex-1"><strong className="block break-all text-ui-tiny text-ink-soft">{backup.name}</strong><small className="text-ui-micro text-muted">{backup.encrypted ? t('ops.backup.encrypted') : t('ops.backup.plain')}</small></span>
         </label>)}
       </div> : <p className="mt-2 text-ui-tiny text-muted">{t('ops.backup.noFiles')}</p>}
       <div className="mt-3 rounded-xl border border-brand-wash bg-brand-subtle p-3">
-        <div className="flex items-start gap-2 text-ui-tiny leading-5 text-feature-gold-ink"><TriangleAlert size={15} className="mt-0.5 shrink-0"/><span>{t('ops.backup.restoreWarning')}</span></div>
+        <div className="flex items-start gap-2 text-ui-tiny leading-5 text-ink-muted"><TriangleAlert size={15} className="mt-0.5 shrink-0"/><span>{t('ops.backup.restoreWarning')}</span></div>
         <label className="mt-2 flex items-center gap-2 text-ui-tiny text-ink-muted">
           <TextInput type="checkbox" checked={confirm} disabled={!selected || !active} onChange={event => setConfirm(event.target.checked)}/>
           {t('ops.backup.restoreConfirm')}
@@ -160,7 +178,7 @@ export function BackupPanel() {
         <Button variant="danger" className="mt-2" disabled={!active || !selected || !confirm || Boolean(busy)} onClick={restore}>
           {busy === 'restore' ? <RefreshCw size={15} className="animate-spin"/> : <RotateCcw size={15}/>} {busy === 'restore' ? t('ops.backup.restoring') : t('ops.backup.restore')}
         </Button>
-        {!active && <p className="mt-1 text-ui-micro text-brand-warm">{t('ops.backup.needMaintenance')}</p>}
+        {!active && <p className="mt-1 text-ui-micro text-muted">{t('ops.backup.needMaintenance')}</p>}
       </div>
     </div>
   </Panel>

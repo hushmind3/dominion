@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@cloudflare/puppeteer": "^2.0.1"
+    "@cloudflare/puppeteer": "2.0.1"
+  },
+  "scripts": {
+    "check:schema": "node ../scripts/check-cloud-schema.mjs",
+    "test": "node --test tests/*.test.mjs"
   }
 }

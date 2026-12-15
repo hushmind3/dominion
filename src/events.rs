@@ -74,7 +74,14 @@ impl Bus {
         }
     }
 
-    pub fn emit(&self, mut value: Value) {
+    pub fn emit(&self, value: Value) {
+        self.emit_idempotent(value);
+    }
+
+    /// Emit with an idempotency key. A caller that retries after a crash
+    /// or timeout reuses its `eventId`; the log returns the original seq
+    /// and nothing is broadcast twice. Returns the committed seq.
+    pub fn emit_idempotent(&self, mut value: Value) -> Option<u64> {
         // Add a typed, versioned correlation reference without renaming any
         // existing wire fields. Room/job presentation states remain distinct
         // from authoritative execution lifecycle states.
@@ -83,17 +90,33 @@ impl Bus {
                 value["runRef"]=json!(reference);
             }
         }
+        if value["eventId"].as_str().is_none_or(|id|id.trim().is_empty()) {
+            value["eventId"]=json!(uuid::Uuid::new_v4().to_string());
+        }
+        if value.get("schemaVersion").is_none() {
+            value["schemaVersion"]=json!(crate::db::EVENT_SCHEMA_VER);
+        }
         let _guard=self.emit_lock.lock().unwrap();
         let seq=self.seq.load(Ordering::SeqCst).saturating_add(1);
         value["seq"]=json!(seq);
         // A failed DB commit must never publish a non-durable event or
         // advance the reconnect cursor past a missing row.
-        if let Err(error)=self.store.append_event(seq,&value){
-            self.store.audit("event.persist_failed",json!({"seq":seq,"error":error}));
-            return;
+        match self.store.append_event(seq,&value){
+            Ok(crate::db::AppendOutcome::Inserted(committed))=>{
+                self.seq.store(committed,Ordering::SeqCst);
+                let _=self.sender.send(value);
+                Some(committed)
+            }
+            Ok(crate::db::AppendOutcome::Duplicate(original))=>{
+                // Already durable and already broadcast once; the
+                // tentative seq is not consumed.
+                Some(original)
+            }
+            Err(error)=>{
+                self.store.audit("event.persist_failed",json!({"seq":seq,"error":error}));
+                None
+            }
         }
-        self.seq.store(seq,Ordering::SeqCst);
-        let _=self.sender.send(value);
     }
 
     pub fn record(&self, kind: &str, record: &Value) {
@@ -306,5 +329,95 @@ mod tests {
         assert!(!recent.is_empty());
         assert_eq!(recent.last().unwrap()["index"], 599);
         assert!(recent.len() <= 600);
+    }
+    #[test]
+    fn emit_retry_with_same_event_id_never_duplicates_or_rebroadcasts() {
+        let store=store();
+        let bus=Bus::new(store.clone());
+        let mut receiver=bus.subscribe();
+        let event=json!({"type":"record","kind":"session","eventId":"retry-1",
+            "record":{"id":"s1","status":"running"}});
+        assert_eq!(bus.emit_idempotent(event.clone()),Some(1));
+        assert_eq!(bus.emit_idempotent(event),Some(1));
+        assert_eq!(bus.replay(0,10).len(),1);
+        assert_eq!(receiver.try_recv().unwrap()["seq"],1);
+        assert!(receiver.try_recv().is_err(),"duplicate must not rebroadcast");
+        // The tentative seq was not consumed by the duplicate.
+        assert_eq!(bus.emit_idempotent(json!({"type":"next"})),Some(2));
+        let status=store.projection_status();
+        assert_eq!(status["checkpointSeq"],2);
+        assert_eq!(status["hashMatch"],true,"{status}");
+    }
+
+    /// Child-process helper for the kill -9 recovery test. Ignored in
+    /// normal runs; the parent test spawns this exact test binary.
+    #[test]
+    #[ignore]
+    fn kill_recovery_child_writer() {
+        let db=std::env::var("DOMINION_KILL_TEST_DB").unwrap();
+        let marker=std::env::var("DOMINION_KILL_TEST_MARKER").unwrap();
+        let store=Store::open(std::path::Path::new(&db)).unwrap();
+        let bus=Bus::new(store);
+        let mut seq=0u64;
+        loop {
+            seq+=1;
+            bus.emit(json!({"type":"record","kind":"session",
+                "eventId":format!("kill-{seq}"),
+                "record":{"id":"kill-session","status":format!("v{seq}")}}));
+            if seq==50 {
+                std::fs::write(&marker,"ready").unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn kill_minus_9_mid_append_recovers_checkpoint_hash_and_chain() {
+        let dir=std::env::temp_dir().join(format!("dominion-kill-{}",uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db=dir.join("kill.db");
+        let marker=dir.join("ready");
+        let exe=std::env::current_exe().unwrap();
+        let mut child=std::process::Command::new(exe)
+            .args(["--exact","events::tests::kill_recovery_child_writer",
+                   "--ignored","--nocapture"])
+            .env("DOMINION_KILL_TEST_DB",&db)
+            .env("DOMINION_KILL_TEST_MARKER",&marker)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn().unwrap();
+        let deadline=std::time::Instant::now()+std::time::Duration::from_secs(60);
+        while !marker.exists() {
+            assert!(std::time::Instant::now()<deadline,"child writer never became ready");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // Let it run past the marker so the kill lands mid-stream, then
+        // SIGKILL: no destructors, no flush, no checkpoint write-back.
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        child.kill().unwrap();
+        child.wait().unwrap();
+
+        let store=Store::open(&db).unwrap();
+        let status=store.projection_status();
+        let last=status["lastSeq"].as_i64().unwrap();
+        assert!(last>=50,"expected at least the marker batch, got {status}");
+        assert_eq!(status["checkpointSeq"],last,
+            "checkpoint commits with the append, so kill cannot split them: {status}");
+        assert_eq!(status["hashMatch"],true,"projection hash must equal log fold: {status}");
+        assert_eq!(status["chainValid"],true,"{status}");
+        assert_eq!(status["chainEvents"],last);
+        // A retry of the last committed event is a duplicate, not a copy.
+        let bus=Bus::new(store.clone());
+        let retry=bus.emit_idempotent(json!({"type":"record","kind":"session",
+            "eventId":format!("kill-{last}"),
+            "record":{"id":"kill-session","status":format!("v{last}")}}));
+        assert_eq!(retry,Some(last as u64));
+        assert_eq!(store.last_event_seq(),last as u64);
+        // And the sequence continues without reuse after recovery.
+        assert_eq!(bus.emit_idempotent(json!({"type":"after-recovery"})),
+            Some(last as u64+1));
+        assert_eq!(store.projection_status()["hashMatch"],true);
+        drop(bus);
+        drop(store);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

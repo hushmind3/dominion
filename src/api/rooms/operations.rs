@@ -1,5 +1,5 @@
 //! Team launch, stop/remove/reset lifecycle and the room state snapshot.
-use super::{bad, conflict, failed, lock, response, room, submit, ApiResult};
+use super::{bad, conflict, failed, lock, response, room, ApiResult};
 use crate::engine::{memory, rooms};
 use crate::state::AppState;
 use axum::{Json, extract::{Path, State}, http::StatusCode, response::Response};
@@ -156,15 +156,6 @@ pub async fn team_launch_status(
         }
         Ok(row)
     })())
-}
-
-/// The historical /run endpoint uses exactly the same persisted owner flow.
-pub async fn run(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    Json(body): Json<Value>,
-) -> Response {
-    response(submit(&state, &id, &body))
 }
 
 pub(crate) fn stop_room(state: &AppState, id: &str) -> ApiResult {

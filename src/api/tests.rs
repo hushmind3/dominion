@@ -1,5 +1,5 @@
 use super::{sessions::*,settings::*};
-use axum::{extract::{Path,State},http::StatusCode,Json};
+use axum::{extract::State,http::StatusCode,Json};
 use crate::state::AppState;
 use serde_json::json;
 #[cfg(test)]
@@ -43,36 +43,8 @@ mod settings_tests {
             crate::engine::chat::harness_prompts::spec("chat.direct_no_tools").unwrap().default);
     }
     #[tokio::test]
-    async fn archive_preserves_transcript_and_creation_cannot_rebind_room() {
+    async fn creation_cannot_rebind_room_and_settings_persist() {
         let state = state();
-        state
-            .store
-            .put(crate::kinds::session::SESSION, &json!({"id":"private","title":"보관할 대화"}));
-        state.store.write_message(
-            &json!({"session_id":"private","role":"user","content":"지워지면 안 되는 원문"}),
-        );
-        let response = archive_session(
-            State(state.clone()),
-            Path("private".into()),
-            Json(json!({"archived":true})),
-        )
-        .await;
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            state.store.get(crate::kinds::session::SESSION, "private").unwrap()["archived"],
-            true
-        );
-        assert_eq!(state.store.messages("private").len(), 1);
-        archive_session(
-            State(state.clone()),
-            Path("private".into()),
-            Json(json!({"archived":false})),
-        )
-        .await;
-        assert_eq!(
-            state.store.get(crate::kinds::session::SESSION, "private").unwrap()["archived"],
-            false
-        );
         state
             .store
             .put(crate::kinds::session::SESSION, &json!({"id":"bound","roomId":"real-room"}));
