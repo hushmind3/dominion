@@ -1,9 +1,9 @@
 {
   "site": "dominionai.kr",
   "title": "AI 트렌드 — 신모델 · 오픈웨이트 · GitHub 급상승",
-  "generatedAt": "2026-12-15T07:46:50+09:00",
+  "generatedAt": "2026-12-15T19:47:36+09:00",
   "checkedWindow": "2026-12-02 ~ 12-15 KST",
-  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일(트렌딩 항목은 확인일), 스타 수는 GitHub API로 확인한 2026-12-15 07:46 KST 기준 값입니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
+  "disclaimer": "공개되거나 GitHub에서 급상승한 굵직한 항목을 지우지 않고 누적해 담았습니다. 날짜는 공개일(트렌딩 항목은 확인일), 스타 수는 GitHub API로 확인한 2026-12-15 19:47 KST 기준 값입니다. 모델 성능 수치는 각 발표자가 공개한 벤치마크이며 독립 검증과 다를 수 있으니 원문 링크에서 확인하세요.",
   "sources": [
     {
       "name": "과학기술정보통신부",
@@ -38,10 +38,74 @@
     {
       "name": "GitHub Trending · GitHub API",
       "url": "https://github.com/trending?since=daily",
-      "note": "일간 트렌딩 목록과 저장소별 스타 수를 2026-12-15 07:46 KST에 조회"
+      "note": "일간 트렌딩 목록과 저장소별 스타 수를 2026-12-15 19:47 KST에 조회"
+    },
+    {
+      "name": "Sakana AI",
+      "url": "https://sakana.ai/sakana-code-release/",
+      "note": "Sakana Code · Fugu Max v2 공식 발표(12-15)"
+    },
+    {
+      "name": "Kling AI",
+      "url": "https://kling.ai/blog/kling45preview-is-now-live-subscribers-get-early-access",
+      "note": "Kling 4.5 Preview 공식 발표(12-14 밤, 12-15 05:00 CST부터 멤버 개방)"
+    },
+    {
+      "name": "MiniMax API Docs",
+      "url": "https://platform.minimax.io/docs/guides/pricing",
+      "note": "MiniMax-M4-Highspeed 가격표 확인(12-15)"
     }
   ],
   "items": [
+    {
+      "id": "ai-2026-12-15-kling-4-5-preview",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-15",
+      "title": "Kling 4.5 Preview (45초 한 번에 생성)",
+      "summary": "콰이쇼우 Kling이 한 번의 생성으로 최대 45초 영상을 만드는 Kling 4.5 Preview를 구독자에게 먼저 열었습니다. 프롬프트를 16,000토큰까지 받아 샷 순서·화면 디테일·연기까지 지시할 수 있고, 480p 드래프트로 저렴하게 테스트한 뒤 1080p로 완성하는 모드가 새로 들어갔습니다. 대사·립싱크는 프랑스어·아랍어·태국어 등 18개 언어가 추가되고 음악·효과음도 장면에 맞춰 변합니다(수치는 회사 시연 기준).",
+      "meta": "45초 단일 생성 · 16,000토큰 프롬프트 · 480p 드래프트→1080p",
+      "url": "https://kling.ai/blog/kling45preview-is-now-live-subscribers-get-early-access",
+      "urlLabel": "Kling AI",
+      "source": "Kling AI"
+    },
+    {
+      "id": "ai-2026-12-15-sakana-code",
+      "cat": "tool",
+      "catLabel": "툴·플러그인",
+      "date": "2026-12-15",
+      "title": "Sakana Code + Fugu Max v2 (오픈소스 코딩 에이전트)",
+      "summary": "Sakana AI가 사내에서 쓰던 코딩 에이전트 Sakana Code를 Apache 2.0으로 공개하고, 함께 내놓은 오케스트레이션 모델 Fugu Max v2를 기본 모델로 붙였습니다. 맥 데스크톱 앱과 맥·리눅스 CLI로 바로 쓰고 제어 루프·도구·UI·시스템 프롬프트를 플러그인과 설정에서 바꿀 수 있습니다. Fugu Max v2는 100만 토큰당 입력 $1.0·출력 $4.5·캐시 $0.1이고, 회사 평가로는 Terminal-Bench 4.0·DeepSWE 등에서 작업당 비용을 크게 낮췄다고 합니다(자체 측정).",
+      "meta": "Apache 2.0 · Fugu Max v2 $1/$4.5 · 1월 31일까지 $10 크레딧",
+      "url": "https://sakana.ai/sakana-code-release/",
+      "urlLabel": "Sakana AI",
+      "source": "Sakana AI"
+    },
+    {
+      "id": "ai-2026-12-15-minimax-m4-highspeed",
+      "cat": "frontier",
+      "catLabel": "프론티어",
+      "date": "2026-12-15",
+      "title": "MiniMax M4 Highspeed (200+ TPS)",
+      "summary": "미니맥스가 M4와 같은 성능을 유지하면서 출력을 2~3배 빠르게 낸다는 M4 Highspeed를 API에 올렸습니다. 값은 100만 토큰당 입력 $1.60·출력 $6.20·캐시 $0.10으로 표준 M4($0.80·$3.10·$0.05)의 두 배이고 종량제에서만 됩니다. 200+ TPS와 2~3배는 회사 발표 수치이며 문서에 절대 속도 기준은 따로 없습니다.",
+      "meta": "표준 M4의 2배 가격 · 200+ TPS · 종량제 전용",
+      "url": "https://platform.minimax.io/docs/guides/models-intro",
+      "urlLabel": "MiniMax Docs",
+      "source": "MiniMax"
+    },
+    {
+      "id": "ai-2026-12-15-walidboulanouar-freefall",
+      "cat": "github",
+      "catLabel": "GitHub 급상승",
+      "date": "2026-12-15",
+      "title": "walidboulanouar/freefall",
+      "summary": "OpenAI Skydive의 오픈소스 대안으로 나온 macOS 음성·화면 에이전트입니다. 화면 스트림과 음성을 실시간으로 받아 말을 마치기 전에 클릭·입력을 시작하고, OpenAI·Anthropic·Gemini·OpenRouter는 물론 Ollama·LM Studio 같은 로컬 모델까지 고를 수 있습니다(MIT). 공개 하루 만에 스타 1,300개를 넘겼습니다.",
+      "meta": "MIT · macOS 14+ · 오늘 +1,332 스타",
+      "stars": 1332,
+      "url": "https://github.com/walidboulanouar/freefall",
+      "urlLabel": "GitHub",
+      "source": "GitHub Trending"
+    },
     {
       "id": "ai-2026-12-15-moduui-ai",
       "cat": "tool",
