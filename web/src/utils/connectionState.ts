@@ -60,7 +60,7 @@ export function channelsByKind(channels:ChannelBinding[]):Map<string,ChannelBind
   return grouped
 }
 
-/** Installed records first; within each group working drivers precede unavailable placeholders. */
+/** Installed records first; unavailable (planned) channels are hidden. */
 export function visibleChannelCatalog(
   entries:ChannelEntry[],byKind:Map<string,ChannelBinding[]>,query:string,
   category:string,onlyConfigured:boolean,
@@ -72,6 +72,9 @@ export function visibleChannelCatalog(
     const bindings=byKind.get(key)||[]
     if(category!=='all'&&entry.category!==category)continue
     if(onlyConfigured&&!bindings.length)continue
+    // Planned channels are not shown at all (blueprint §3.2); an already
+    // configured binding stays visible so it can be removed.
+    if(!entry.available&&!bindings.length)continue
     const haystack=[entry.name,entry.id,entry.description,...bindings.map(b=>b.name)].join(' ').toLocaleLowerCase()
     if(term&&!haystack.includes(term))continue
     if(!unique.has(key))unique.set(key,entry)

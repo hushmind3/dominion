@@ -26,3 +26,36 @@ export function encodePcm16Wav(samples: Float32Array, inputRate: number): Blob {
  }
  return new Blob([buffer], {type: 'audio/wav'})
 }
+
+/** End-of-turn without a tap: once real speech was heard, ~900ms of
+ * silence ends the turn so transcription starts immediately instead of
+ * waiting for the user to press stop. Pure and unit-testable; the
+ * thresholds are defaults the operator ships, never user settings. */
+export class SilenceEndpoint {
+ private speechMs = 0
+ private silenceMs = 0
+ private readonly silenceLimitMs: number
+ private readonly minSpeechMs: number
+ private readonly rmsThreshold: number
+ constructor(silenceLimitMs = 900, minSpeechMs = 350, rmsThreshold = 0.015) {
+  this.silenceLimitMs = silenceLimitMs
+  this.minSpeechMs = minSpeechMs
+  this.rmsThreshold = rmsThreshold
+ }
+ /** Feed one capture chunk; returns true when the turn should end. */
+ feed(samples: Float32Array, sampleRate: number): boolean {
+  if (!samples.length || !Number.isFinite(sampleRate) || sampleRate <= 0) return false
+  let energy = 0
+  for (let i = 0; i < samples.length; i++) energy += samples[i] * samples[i]
+  const rms = Math.sqrt(energy / samples.length)
+  const chunkMs = (samples.length / sampleRate) * 1000
+  if (rms >= this.rmsThreshold) {
+   this.speechMs += chunkMs
+   this.silenceMs = 0
+   return false
+  }
+  if (this.speechMs < this.minSpeechMs) return false
+  this.silenceMs += chunkMs
+  return this.silenceMs >= this.silenceLimitMs
+ }
+}

@@ -574,7 +574,7 @@ pub(crate) fn prepare(
         provider.account_id.as_deref().unwrap_or(""), &provider.kind,
         &provider.reasoning_protocol, &identity,
     ]);
-    let key = format!("dominion_{affinity}");
+    let agent_key = format!("dominion_{affinity}");
     // Cloudflare's affinity is a routing hint, not a conversation cursor.
     // Use the room session for identical provider/model routes so all nine
     // speakers can land on the same prefix-cache instance. Durable history
@@ -586,8 +586,35 @@ pub(crate) fn prepare(
             &provider.base_url,&provider.model,
             provider.account_id.as_deref().unwrap_or(""),&provider.kind])
     } else { affinity.clone() };
+    // The prompt cache key belongs to the bot: instructions differ per
+    // persona, so a shared room key cannot hit another speaker's prefix
+    // and only breaks per-bot continuity identity. Shared routing
+    // affinity above still lands speakers on one cache instance.
+    let key = agent_key;
     let previous = state.store.get(crate::kinds::infrastructure::MODEL_CONVERSATION, &id);
     let same_prefix = previous.as_ref().is_some_and(|record|record["prefixDigest"] == prefix);
+    // Silent cache breaks bill at full price: compare this turn's
+    // prefix fingerprints (settings/tools first, then instructions)
+    // with the previous turn's and audit an alert naming the segment
+    // that changed. Fingerprints only — prompt text is never stored.
+    let settings_bytes = reasoning.to_string();
+    let prefix_material = format!("{settings_bytes}\u{0}{instructions}");
+    let segments = super::prefix::segment_hashes(&prefix_material);
+    let previous_segments: Vec<String> = previous.as_ref()
+        .and_then(|record|record["prefixSegmentHashes"].as_array())
+        .map(|items|items.iter().filter_map(|item|item.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    let previous_len = previous.as_ref()
+        .and_then(|record|record["prefixBytes"].as_u64()).unwrap_or(0) as usize;
+    let regression = super::prefix::prefix_regression(
+        &previous_segments, &segments, previous_len, prefix_material.len(), settings_bytes.len());
+    if regression.alert {
+        state.store.audit("prefix.cache_regression", json!({
+            "sessionId":session_id,"agentId":request.agent_id,
+            "providerId":provider.id,"model":provider.model,
+            "cause":regression.cause,"firstDiffOffset":regression.first_diff_offset,
+            "reusableShare":regression.reusable_share}));
+    }
     let mut record = previous.unwrap_or_else(||json!({
         "id":id,"sessionId":session_id,"agentId":request.agent_id,
         "providerId":provider.id,"model":provider.model,
@@ -598,6 +625,8 @@ pub(crate) fn prepare(
     record["cacheRoutingAffinityId"] = json!(cache_routing_affinity);
     record["cacheKey"] = json!(key);
     record["prefixDigest"] = json!(prefix);
+    record["prefixSegmentHashes"] = json!(segments);
+    record["prefixBytes"] = json!(prefix_material.len());
     record["lastRequestedAt"] = json!(chrono::Utc::now().to_rfc3339());
     state.store.put(crate::kinds::infrastructure::MODEL_CONVERSATION, &record)
         .ok_or("봇의 지속 대화 상태를 저장할 수 없습니다.")?;
@@ -607,6 +636,9 @@ pub(crate) fn prepare(
         "cacheRoutingAffinityId":cache_routing_affinity,
         "cacheKey":key,"prefixDigest":prefix,
         "samePrefixAsPreviousRequest":same_prefix,
+        "prefixRegression":{"alert":regression.alert,"cause":regression.cause,
+            "firstDiffOffset":regression.first_diff_offset,
+            "reusableShare":regression.reusable_share},
         "previousReplyMessageId":participant.get("lastReplyMessageId").unwrap_or(&record["lastReplyMessageId"]),
         "participantBaseReplyMessageId":participant["lastReplyMessageId"],
         "previousRouteReplyMessageId":record["lastReplyMessageId"],
@@ -870,6 +902,8 @@ mod tests {
         let second=prepare(&state,&provider,&next,"room:one","full persona",&json!({"effort":"low"})).unwrap();
         assert_eq!(first["cacheKey"],second["cacheKey"]);
         assert_eq!(second["samePrefixAsPreviousRequest"],true);
+        assert_eq!(first["prefixRegression"]["alert"],false);
+        assert_eq!(second["prefixRegression"]["alert"],false);
         commit(&state,&first,&json!({"id":"not-persisted"}));
         let id=first["id"].as_str().unwrap();
         assert!(state.store.get(crate::kinds::infrastructure::MODEL_CONVERSATION,id).unwrap()["lastReplyMessageId"].is_null());
@@ -895,6 +929,7 @@ mod tests {
         let changed_contract=other(&provider,&request,"room:one","edited room contract");
         assert_eq!(first["cacheKey"],changed_contract["cacheKey"]);
         assert_eq!(changed_contract["samePrefixAsPreviousRequest"],false);
+        assert_eq!(changed_contract["prefixRegression"]["alert"],true);
         state.store.put(crate::kinds::agent::AGENT,&json!({"id":"a","systemPrompt":"edited persona"}));
         assert_ne!(first["cacheKey"],other(&provider,&request,"room:one","full persona")["cacheKey"]);
         state.store.remove(crate::kinds::agent::AGENT,"a");
@@ -915,6 +950,29 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    #[test]
+    fn room_speakers_share_routing_affinity_but_not_cache_key_or_history() {
+        let root=std::env::temp_dir().join(format!("dominion-room-cache-{}",uuid::Uuid::new_v4()));
+        let state=state(&root);
+        state.store.put(crate::kinds::session::SESSION,
+            &json!({"id":"room-session","roomId":"room-one"})).unwrap();
+        let provider=route();
+        let mut plans=Vec::new();
+        for agent in ["a","b","c"] {
+            let request=TurnRequest::from_value(&json!({"input":"hi","agentId":agent})).unwrap();
+            plans.push(prepare(&state,&provider,&request,"room-session",
+                &format!("common contract\npersona {agent}"),&json!({"effort":"low"})).unwrap());
+        }
+        // Shared routing affinity, distinct per-bot cache keys.
+        assert_eq!(plans[0]["cacheRoutingAffinityId"],plans[1]["cacheRoutingAffinityId"]);
+        assert_ne!(plans[0]["cacheKey"],plans[1]["cacheKey"]);
+        assert_ne!(plans[1]["cacheKey"],plans[2]["cacheKey"]);
+        // History scopes stay per-agent.
+        assert_ne!(plans[0]["participantId"],plans[1]["participantId"]);
+        assert_ne!(plans[0]["transportSessionId"],plans[1]["transportSessionId"]);
+        assert_ne!(plans[0]["cacheAffinityId"],plans[1]["cacheAffinityId"]);
+        let _=std::fs::remove_dir_all(root);
+    }
     #[test]
     fn first_party_new_models_mark_only_stable_cache_prefix(){
         let mut provider=route();

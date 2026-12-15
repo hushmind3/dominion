@@ -126,15 +126,8 @@ pub(super) async fn stream_anthropic_once(
 ) -> Result<Completion, String> {
     let started = std::time::Instant::now();
     let mut fitted_messages = messages.to_vec();
-    let schema_chars = tools.iter().map(|tool| tool.to_string().chars().count()).sum();
-    let reclaimed = fit_tool_context(provider, &mut fitted_messages, schema_chars);
-    if reclaimed > 0 {
-        state.store.audit("chat.context_edit_prepared", json!({
-            "sessionId":session_id,"providerId":provider.id,"model":provider.model,
-            "wire":"anthropic","removedJsonCharsEstimate":reclaimed,
-            "billedTokenSavings":Value::Null
-        }));
-    }
+    let reclaimed = fit_tool_context(provider, &mut fitted_messages, tool_schema_chars(tools));
+    audit_context_edit(state, session_id, provider, "anthropic", reclaimed);
     let (system, provider_messages) = anthropic_messages(&fitted_messages);
     let mut body = json!({
         "model": provider.model,
@@ -177,18 +170,12 @@ pub(super) async fn stream_anthropic_once(
     if !response.status().is_success() {
         let status = response.status();
         let text = response.text().await.unwrap_or_default();
-        return Err(format!(
-            "{} 호출 실패 (HTTP {status}): {}",
-            provider.name,
-            text.chars().take(600).collect::<String>()
-        ));
+        return Err(http_call_error(&provider.name, status, &text));
     }
 
     let mut completion = Completion::default();
     let mut calls: Vec<ToolCall> = Vec::new();
     let mut blocks = std::collections::BTreeMap::<usize, (String, String, String)>::new();
-    let mut buffer = SseBuffer::default();
-    let mut stream = response.bytes_stream();
     let mut terminated = false;
     let mut text_pending = String::new();
     let mut in_text_tool_call = false;
@@ -201,21 +188,17 @@ pub(super) async fn stream_anthropic_once(
     let mut cache_write_reported = false;
     let mut output_tokens = 0u64;
 
-    'stream: while let Some(chunk) = stream.next().await {
-        if state.is_cancelled(session_id) {
-            return Err("실행이 중단되었습니다.".into());
-        }
-        let chunk = chunk.map_err(|error| format!("스트림 오류: {error}"))?;
-        buffer.push(&chunk)?;
-        while let Some(block) = buffer.pop()? {
-            let payload = block
-                .lines()
-                .filter(|line| line.starts_with("data:"))
-                .map(|line| line[5..].trim_start())
-                .collect::<Vec<_>>()
-                .join("\n");
+    drive_sse_stream(state, session_id, response, |step| {
+        let payload = match step {
+            SseStep::ChunkEnd => {
+                ensure_response_within_limit(&completion, 0)?;
+                return Ok(SseFlow::Continue);
+            }
+            SseStep::Payload(payload) => payload,
+        };
+        {
             if payload.is_empty() || payload == "[DONE]" {
-                continue;
+                return Ok(SseFlow::Continue);
             }
             let piece: Value = serde_json::from_str(&payload)
                 .map_err(|_| "Anthropic 스트림 JSON이 올바르지 않습니다.")?;
@@ -245,9 +228,7 @@ pub(super) async fn stream_anthropic_once(
                                 initial,
                             ),
                         );
-                        if completion.first_delta_ms.is_none() {
-                            completion.first_delta_ms = Some(started.elapsed().as_millis() as u64);
-                        }
+                        mark_first_delta(&mut completion, started);
                     }
                 }
                 "content_block_delta" => {
@@ -256,22 +237,14 @@ pub(super) async fn stream_anthropic_once(
                         "text_delta" => {
                             let text = delta["text"].as_str().unwrap_or("");
                             if !text.is_empty() {
-                                if completion.first_delta_ms.is_none() {
-                                    completion.first_delta_ms = Some(started.elapsed().as_millis() as u64);
-                                }
+                                mark_first_delta(&mut completion, started);
                                 completion.content.push_str(text);
                                 stream_visible_text(tx, text, &mut text_pending, &mut in_text_tool_call);
                             }
                         }
                         "thinking_delta" => {
-                            let text = delta["thinking"].as_str().unwrap_or("");
-                            if !text.is_empty() {
-                                if completion.first_delta_ms.is_none() {
-                                    completion.first_delta_ms = Some(started.elapsed().as_millis() as u64);
-                                }
-                                completion.reasoning.push_str(text);
-                                let _ = tx.send(json!({"type": "reasoning", "text": text}));
-                            }
+                            push_reasoning_delta(&mut completion, tx, started,
+                                delta["thinking"].as_str().unwrap_or(""));
                         }
                         "input_json_delta" => {
                             let index = piece["index"].as_u64().unwrap_or(0) as usize;
@@ -306,7 +279,7 @@ pub(super) async fn stream_anthropic_once(
                 }
                 "message_stop" => {
                     terminated = true;
-                    break 'stream;
+                    return Ok(SseFlow::Break);
                 }
                 "error" => {
                     return Err(format!("Anthropic 오류: {}", piece["error"]));
@@ -314,16 +287,9 @@ pub(super) async fn stream_anthropic_once(
                 _ => {}
             }
         }
-        if completion.content.len() + completion.reasoning.len() > 2_000_000 {
-            return Err("모델 응답 크기 제한을 초과했습니다.".into());
-        }
-    }
-    if !in_text_tool_call
-        && !text_pending.is_empty()
-        && !TEXT_TOOL_OPEN.starts_with(&text_pending)
-    {
-        let _ = tx.send(json!({"type": "text", "text": text_pending}));
-    }
+        Ok(SseFlow::Continue)
+    }).await?;
+    flush_pending_text(tx, &text_pending, in_text_tool_call);
     if !terminated {
         return Err("Anthropic 스트림이 완료 신호 없이 종료되었습니다.".into());
     }
@@ -334,20 +300,8 @@ pub(super) async fn stream_anthropic_once(
     completion.usage = completion.prompt_tokens + output_tokens;
     completion.usage_exact = input_reported&&output_reported;
     fill_estimated_usage(messages,&tools,&mut completion);
-    crate::engine::gateway::record_usage_tokens_with_cache(
-        state,
-        &provider.id,
-        &provider.model,
-        provider.local,
-        "chat",
-        Some(session_id),
-        completion.prompt_tokens,
-        completion.completion_tokens,
-        completion.usage,
-        completion.cached_prompt_tokens,
-        cache_write_reported.then_some(cache_write_tokens),
-        !completion.usage_exact,
-    );
+    record_chat_usage(state, provider, session_id, &completion,
+        cache_write_reported.then_some(cache_write_tokens));
     Ok(completion)
 }
 

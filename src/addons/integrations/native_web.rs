@@ -1,5 +1,7 @@
 //! Optional web/HTTP implementation.
 use super::*;
+#[path = "native_search_cache.rs"] mod search_cache_mod;
+use search_cache_mod::{grace_for, search_cache, search_cache_key, search_client, ProviderReply, SEARCH_CACHE_TTL};
 
 fn public_http_ip(ip: std::net::IpAddr) -> bool {
     use std::net::{IpAddr, Ipv4Addr};
@@ -144,7 +146,7 @@ const SEARCH_RESULT_LIMIT: usize = 10;
 const SEARCH_TITLE_CHARS: usize = 180;
 const SEARCH_SNIPPET_CHARS: usize = 400;
 const SEARCH_BODY_LIMIT: usize = 512 * 1024;
-const SEARCH_PROVIDER_TIMEOUT: Duration = Duration::from_secs(8);
+const SEARCH_PROVIDER_TIMEOUT: Duration = Duration::from_secs(4);
 
 /// The test-only override is constrained to a loopback HTTP endpoint, so
 /// a test cannot accidentally query public providers or arbitrary LAN hosts.
@@ -156,22 +158,6 @@ fn web_search_test_endpoint()->Option<String>{
     ).then_some(raw)
 }
 
-fn search_client()->Result<reqwest::Client,String>{
-    // The keyless search endpoints answer requests shaped like a browser and
-    // reject a bare product client with HTTP 403. http_fetch keeps DOMINION's
-    // own identity for the pages it reads.
-    let mut headers=reqwest::header::HeaderMap::new();
-    headers.insert(reqwest::header::ACCEPT,
-        reqwest::header::HeaderValue::from_static("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"));
-    headers.insert(reqwest::header::ACCEPT_LANGUAGE,
-        reqwest::header::HeaderValue::from_static("ko-KR,ko;q=0.9,en;q=0.8"));
-    reqwest::Client::builder()
-        .timeout(SEARCH_PROVIDER_TIMEOUT)
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-        .default_headers(headers)
-        .build()
-        .map_err(|error|format!("검색 HTTP 클라이언트를 만들지 못했습니다: {error}"))
-}
 
 fn clamp_chars(text:&str,limit:usize)->String{
     let trimmed=text.trim();
@@ -513,25 +499,6 @@ async fn read_search_body(mut response: reqwest::Response) -> Result<String, Str
 }
 
 /// A provider answer: its hits, or the concrete reason it produced none.
-struct ProviderReply {
-    provider: &'static str,
-    hits: Vec<Value>,
-    error: Option<String>,
-}
-
-impl ProviderReply {
-    fn failed(provider: &'static str, error: String) -> Self {
-        Self { provider, hits: Vec::new(), error: Some(error) }
-    }
-    fn report(&self) -> Value {
-        json!({
-            "provider":self.provider,
-            "ok":self.error.is_none() && !self.hits.is_empty(),
-            "count":self.hits.len(),
-            "error":self.error,
-        })
-    }
-}
 
 async fn duckduckgo_html_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
     const PROVIDER: &str = "duckduckgo_html";
@@ -561,7 +528,7 @@ async fn duckduckgo_html_reply(client: &reqwest::Client, query: &str) -> Provide
             },
         );
     }
-    ProviderReply { provider: PROVIDER, hits, error: None }
+    ProviderReply { provider: PROVIDER, hits, error: None, elapsed_ms: 0 }
 }
 
 async fn duckduckgo_lite_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
@@ -582,7 +549,7 @@ async fn duckduckgo_lite_reply(client: &reqwest::Client, query: &str) -> Provide
     if hits.is_empty() {
         return ProviderReply::failed(PROVIDER, "응답에 결과 링크가 없습니다.".to_string());
     }
-    ProviderReply { provider: PROVIDER, hits, error: None }
+    ProviderReply { provider: PROVIDER, hits, error: None, elapsed_ms: 0 }
 }
 
 async fn bing_rss_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
@@ -604,7 +571,7 @@ async fn bing_rss_reply(client: &reqwest::Client, query: &str) -> ProviderReply 
     if hits.is_empty() {
         return ProviderReply::failed(PROVIDER, "RSS 피드에 item 항목이 없습니다.".to_string());
     }
-    ProviderReply { provider: PROVIDER, hits, error: None }
+    ProviderReply { provider: PROVIDER, hits, error: None, elapsed_ms: 0 }
 }
 
 async fn duckduckgo_instant_reply(client: &reqwest::Client, query: &str) -> ProviderReply {
@@ -636,7 +603,106 @@ async fn duckduckgo_instant_reply(client: &reqwest::Client, query: &str) -> Prov
             "이 검색어에 대한 즉답/관련 주제가 없습니다.".to_string(),
         );
     }
-    ProviderReply { provider: PROVIDER, hits, error: None }
+    ProviderReply { provider: PROVIDER, hits, error: None, elapsed_ms: 0 }
+}
+
+
+// Keyed best-in-class providers (loop20): used only when the user has
+// connected a key; the free providers below remain the no-account default.
+// Benchmarks (Nov 2026, cloro open benchmark): Perplexity Search median
+// 0.34s, Exa 0.74s (fast/instant modes lower), Brave 1.21s with the
+// tightest p99 tail. Keys come from the environment the operator set;
+// they are never logged or returned.
+fn search_key(names: &[&str]) -> Option<String> {
+    names.iter().find_map(|name| std::env::var(name).ok())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+/// Keys the user connected through the connect button, unsealed from the
+/// vault by the caller at call time. The model only ever passes the
+/// query; key values never enter its context, logs, or tool results.
+/// Environment keys remain an operator fallback.
+#[derive(Default)]
+pub(super) struct SearchKeys {
+    pub perplexity: Option<String>,
+    pub exa: Option<String>,
+    pub brave: Option<String>,
+}
+
+impl SearchKeys {
+    fn pick(connected: &Option<String>, env_names: &[&str]) -> Option<String> {
+        connected.clone()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .or_else(|| search_key(env_names))
+    }
+}
+
+fn parse_keyed_results(value: &Value, provider: &'static str) -> Vec<Value> {
+    let rows = match provider {
+        "brave" => value.pointer("/web/results").and_then(Value::as_array),
+        _ => value.get("results").and_then(Value::as_array),
+    };
+    let Some(rows) = rows else { return Vec::new() };
+    rows.iter().filter_map(|row| {
+        let url = row["url"].as_str()?;
+        let title = row["title"].as_str().unwrap_or(url);
+        let snippet = row["snippet"].as_str()
+            .or_else(|| row["description"].as_str())
+            .or_else(|| row["text"].as_str())
+            .or_else(|| row["highlights"].as_array()
+                .and_then(|items| items.first()).and_then(Value::as_str))
+            .map(str::to_string);
+        let published = row["publishedDate"].as_str()
+            .or_else(|| row["date"].as_str())
+            .or_else(|| row["last_updated"].as_str())
+            .or_else(|| row["age"].as_str())
+            .map(str::to_string);
+        Some(search_hit(title, url, snippet, published, provider))
+    }).take(SEARCH_RESULT_LIMIT).collect()
+}
+
+async fn keyed_json_reply(
+    provider: &'static str,
+    request: reqwest::RequestBuilder,
+) -> ProviderReply {
+    let text = match request.send().await {
+        Ok(response) => match read_search_body(response).await {
+            Ok(text) => text,
+            Err(error) => return ProviderReply::failed(provider, error),
+        },
+        Err(error) => return ProviderReply::failed(provider, error.to_string()),
+    };
+    let Ok(value) = serde_json::from_str::<Value>(text.as_str()) else {
+        return ProviderReply::failed(provider, "응답이 JSON이 아닙니다.".to_string());
+    };
+    let hits = parse_keyed_results(&value, provider);
+    if hits.is_empty() {
+        return ProviderReply::failed(provider, "응답에 결과가 없습니다.".to_string());
+    }
+    ProviderReply { provider, hits, error: None, elapsed_ms: 0 }
+}
+
+async fn exa_reply(client: &reqwest::Client, query: &str, key: String) -> ProviderReply {
+    keyed_json_reply("exa", client.post("https://api.exa.ai/search")
+        .header("x-api-key", key)
+        .json(&json!({"query": query, "type": "fast",
+            "numResults": SEARCH_RESULT_LIMIT,
+            "contents": {"highlights": true}}))).await
+}
+
+async fn brave_reply(client: &reqwest::Client, query: &str, key: String) -> ProviderReply {
+    keyed_json_reply("brave", client
+        .get("https://api.search.brave.com/res/v1/web/search")
+        .header("X-Subscription-Token", key)
+        .query(&[("q", query), ("count", "10")])).await
+}
+
+async fn perplexity_reply(client: &reqwest::Client, query: &str, key: String) -> ProviderReply {
+    keyed_json_reply("perplexity", client.post("https://api.perplexity.ai/search")
+        .bearer_auth(key)
+        .json(&json!({"query": query, "max_results": SEARCH_RESULT_LIMIT}))).await
 }
 
 fn search_payload(query: &str, used: &[ProviderReply]) -> Value {
@@ -678,9 +744,25 @@ fn search_payload(query: &str, used: &[ProviderReply]) -> Value {
 /// feed (structured items with publication dates). A failed provider is never
 /// reported as an empty success: when nothing is confirmed the tool returns an
 /// error that names each provider and its reason.
-pub(super) async fn web_search(query: &str) -> Result<Value, String> {
+
+
+pub(super) async fn web_search(query: &str, keys: &SearchKeys) -> Result<Value, String> {
     if query.trim().is_empty() || query.chars().count() > 512 {
         return Err("검색어는 1~512자로 입력하십시오.".into());
+    }
+    let started = std::time::Instant::now();
+    let cache_key = search_cache_key(query, keys);
+    if web_search_test_endpoint().is_none() {
+        if let Ok(cache) = search_cache().lock() {
+            if let Some((at, payload)) = cache.get(&cache_key) {
+                if at.elapsed() < SEARCH_CACHE_TTL {
+                    let mut payload = payload.clone();
+                    payload["cached"] = json!(true);
+                    payload["elapsedMs"] = json!(started.elapsed().as_millis() as u64);
+                    return Ok(payload);
+                }
+            }
+        }
     }
     let client = search_client()?;
     // Tests must not reach public providers: one loopback request, one parser.
@@ -694,49 +776,91 @@ pub(super) async fn web_search(query: &str) -> Result<Value, String> {
         if hits.is_empty() {
             return Err("검색 공급자가 확인 가능한 결과를 반환하지 않았습니다.".into());
         }
-        let used = vec![ProviderReply { provider: "test_endpoint", hits, error: None }];
+        let used = vec![ProviderReply { provider: "test_endpoint", hits, error: None, elapsed_ms: 0 }];
         return Ok(search_payload(query, &used));
     }
-    let (mut html, mut lite, mut bing) = futures_util::future::join3(
-        duckduckgo_html_reply(&client, query),
-        duckduckgo_lite_reply(&client, query),
-        bing_rss_reply(&client, query),
-    )
-    .await;
-    for reply in [&mut html, &mut lite, &mut bing] {
-        reply.hits.retain(|hit| hit["url"].as_str().is_some());
+    // Race every provider instead of waiting for the slowest: keyed
+    // best-in-class tools (when connected) plus the free defaults run
+    // together, and once a good answer lands we only wait a short grace
+    // window for enrichments (snippets/dates) before returning. Search is
+    // a reflex, not a ceremony the user watches.
+    use futures_util::stream::{FuturesUnordered, StreamExt};
+    let query_owned = query.to_string();
+    let mut pending: FuturesUnordered<std::pin::Pin<Box<dyn std::future::Future<Output = ProviderReply> + Send>>> =
+        FuturesUnordered::new();
+    if let Some(key) = SearchKeys::pick(&keys.perplexity, &["PERPLEXITY_API_KEY"]) {
+        let (client, query) = (client.clone(), query_owned.clone());
+        pending.push(Box::pin(async move { let t = std::time::Instant::now(); let mut reply = perplexity_reply(&client, &query, key).await; reply.elapsed_ms = t.elapsed().as_millis() as u64; reply }));
     }
-    if html.hits.is_empty() && lite.hits.is_empty() && bing.hits.is_empty() {
+    if let Some(key) = SearchKeys::pick(&keys.exa, &["EXA_API_KEY"]) {
+        let (client, query) = (client.clone(), query_owned.clone());
+        pending.push(Box::pin(async move { let t = std::time::Instant::now(); let mut reply = exa_reply(&client, &query, key).await; reply.elapsed_ms = t.elapsed().as_millis() as u64; reply }));
+    }
+    if let Some(key) = SearchKeys::pick(&keys.brave, &["BRAVE_API_KEY", "BRAVE_SEARCH_API_KEY"]) {
+        let (client, query) = (client.clone(), query_owned.clone());
+        pending.push(Box::pin(async move { let t = std::time::Instant::now(); let mut reply = brave_reply(&client, &query, key).await; reply.elapsed_ms = t.elapsed().as_millis() as u64; reply }));
+    }
+    {
+        let (c, q) = (client.clone(), query_owned.clone());
+        pending.push(Box::pin(async move { let t = std::time::Instant::now(); let mut reply = duckduckgo_html_reply(&c, &q).await; reply.elapsed_ms = t.elapsed().as_millis() as u64; reply }));
+        let (c, q) = (client.clone(), query_owned.clone());
+        pending.push(Box::pin(async move { let t = std::time::Instant::now(); let mut reply = duckduckgo_lite_reply(&c, &q).await; reply.elapsed_ms = t.elapsed().as_millis() as u64; reply }));
+        let (c, q) = (client.clone(), query_owned.clone());
+        pending.push(Box::pin(async move { let t = std::time::Instant::now(); let mut reply = bing_rss_reply(&c, &q).await; reply.elapsed_ms = t.elapsed().as_millis() as u64; reply }));
+    }
+    let mut used: Vec<ProviderReply> = Vec::new();
+    let mut grace_deadline: Option<tokio::time::Instant> = None;
+    loop {
+        if pending.is_empty() { break; }
+        let next = match grace_deadline {
+            Some(deadline) => tokio::time::timeout_at(deadline, pending.next()).await
+                .unwrap_or(None),
+            None => pending.next().await,
+        };
+        let Some(mut reply) = next else { break };
+        reply.hits.retain(|hit| hit["url"].as_str().is_some());
+        let grace = grace_for(reply.hits.len());
+        used.push(reply);
+        if grace_deadline.is_none() {
+            if let Some(grace) = grace {
+                grace_deadline = Some(tokio::time::Instant::now() + grace);
+            }
+        }
+    }
+    if used.iter().all(|reply| reply.hits.is_empty()) {
         let instant = duckduckgo_instant_reply(&client, query).await;
         if instant.hits.is_empty() {
-            let reasons = [html.report(), lite.report(), bing.report(), instant.report()]
-                .iter()
-                .map(|report| format!(
+            let reasons = used.iter().chain(std::iter::once(&instant))
+                .map(|reply| format!(
                     "{}: {}",
-                    report["provider"].as_str().unwrap_or("?"),
-                    report["error"].as_str().unwrap_or("결과 없음"),
+                    reply.provider,
+                    reply.error.as_deref().unwrap_or("결과 없음"),
                 ))
                 .collect::<Vec<_>>()
                 .join(" / ");
             return Err(format!("공개 웹 검색 결과를 확보하지 못했습니다. {reasons}"));
         }
-        let used = vec![instant];
-        return Ok(search_payload(query, &used));
+        return Ok(search_payload(query, &[instant]));
     }
-    // DuckDuckGo answers both endpoints in the user's language and stays first;
-    // Bing RSS is the structured fallback (publication dates) used only when
-    // DuckDuckGo returns nothing, because its feed can answer a Korean query
-    // with unrelated pages. Its duplicates still enrich snippets and dates.
-    let duck_found = !html.hits.is_empty() || !lite.hits.is_empty();
-    let used = vec![html, lite, bing];
+    // Keyed/DuckDuckGo answers stay first; Bing RSS only enriches duplicates
+    // (its feed can answer a Korean query with unrelated pages), so its own
+    // hits are dropped whenever another provider found something.
+    let non_bing_found = used.iter()
+        .any(|reply| reply.provider != "bing_rss" && !reply.hits.is_empty());
     let mut payload = search_payload(query, &used);
-    if duck_found {
+    if non_bing_found {
         if let Some(results) = payload["results"].as_array_mut() {
             results.retain(|hit| hit["provider"] != "bing_rss");
         }
         let count = payload["results"].as_array().map(Vec::len).unwrap_or(0);
         payload["provider"] = json!(payload_providers(&payload["results"]));
         payload["count"] = json!(count);
+    }
+    payload["cached"] = json!(false);
+    payload["elapsedMs"] = json!(started.elapsed().as_millis() as u64);
+    if let Ok(mut cache) = search_cache().lock() {
+        cache.retain(|_, (at, _)| at.elapsed() < SEARCH_CACHE_TTL);
+        cache.insert(cache_key, (std::time::Instant::now(), payload.clone()));
     }
     Ok(payload)
 }
@@ -756,6 +880,7 @@ fn payload_providers(results: &Value) -> String {
 #[cfg(test)]
 mod web_search_tests {
     use super::*;
+
 
     #[test]
     fn duckduckgo_html_yields_title_url_and_snippet_per_result() {
@@ -816,6 +941,27 @@ mod web_search_tests {
     }
 
     #[test]
+    fn keyed_providers_parse_into_the_same_hit_shape() {
+        let exa = parse_keyed_results(&json!({"results":[
+            {"title":"Exa doc","url":"https://exa.example/doc",
+             "highlights":["빠른 요약"],"publishedDate":"2026-12-01"}]}), "exa");
+        assert_eq!(exa[0]["provider"], "exa");
+        assert_eq!(exa[0]["snippet"], "빠른 요약");
+        assert_eq!(exa[0]["publishedAt"], "2026-12-01");
+        let brave = parse_keyed_results(&json!({"web":{"results":[
+            {"title":"Brave doc","url":"https://brave.example/doc",
+             "description":"설명"}]}}), "brave");
+        assert_eq!(brave[0]["provider"], "brave");
+        assert_eq!(brave[0]["snippet"], "설명");
+        let pplx = parse_keyed_results(&json!({"results":[
+            {"title":"Pplx doc","url":"https://pplx.example/doc",
+             "snippet":"조각","date":"2026-12-10"}]}), "perplexity");
+        assert_eq!(pplx[0]["provider"], "perplexity");
+        assert_eq!(pplx[0]["publishedAt"], "2026-12-10");
+        assert!(parse_keyed_results(&json!({}), "exa").is_empty());
+    }
+
+    #[test]
     fn bing_rss_reads_items_dates_and_cdata_without_string_splitting() {
         let rss = r#"<?xml version="1.0" encoding="utf-8"?>
         <rss version="2.0"><channel><title>Bing</title>
@@ -860,12 +1006,14 @@ mod web_search_tests {
             provider: "duckduckgo_html",
             hits: vec![search_hit("Same page", "https://same.example/doc", None, None, "duckduckgo_html")],
             error: None,
+            elapsed_ms: 0,
         };
         let bing = ProviderReply {
             provider: "bing_rss",
             hits: vec![search_hit("Same page", "https://same.example/doc/", Some("요약".into()),
                 Some("2026-12-12T15:18:00+00:00".into()), "bing_rss")],
             error: None,
+            elapsed_ms: 0,
         };
         let payload = search_payload("q", &[duck, bing]);
         assert_eq!(payload["count"], 1, "one page is one source");
@@ -880,6 +1028,7 @@ mod web_search_tests {
             provider: "duckduckgo_html",
             hits: vec![search_hit("A", "https://a.example/", Some("s".into()), None, "duckduckgo_html")],
             error: None,
+            elapsed_ms: 0,
         };
         let bing = ProviderReply::failed("bing_rss", "HTTP 503".into());
         let payload = search_payload("q", &[duck, bing]);
